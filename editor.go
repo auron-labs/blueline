@@ -92,6 +92,9 @@ type session struct {
 	// open live-browser windows keyed by node ID (IO-07)
 	browserWins map[string]*mygo.Window
 
+	// presentIdx: slide being presented, -1 when not presenting (SLIDE-01)
+	presentIdx int
+
 	// per-frame expanded tree for hit tests and panels
 	roots  []*expanded
 	boxes  map[*expanded]Rect
@@ -130,6 +133,7 @@ func newSession(doc *Document) *session {
 		ws: NewWorkspace(doc), doc: doc, images: NewImageCache(),
 		zoom: 1, panX: 80, panY: 80, snapOn: true, tool: toolSelect,
 		collapsed: map[string]bool{}, showLayers: true, showInspector: true,
+		presentIdx: -1,
 	}
 }
 
@@ -979,7 +983,22 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 	cmd := ev.Mods&ui.Cmd != 0
 	shift := ev.Mods&ui.Shift != 0
 	alt := ev.Mods&ui.Alt != 0
+	// SLIDE-01: presentation mode keys take precedence.
+	if s.presenting() {
+		switch ev.Key {
+		case ui.KeyEscape:
+			s.presentIdx = -1
+		case ui.KeyRight, ui.KeyDown, ui.KeySpace, ui.KeyEnter:
+			s.presentNav(1)
+		case ui.KeyLeft, ui.KeyUp:
+			s.presentNav(-1)
+		}
+		return true
+	}
 	switch {
+	case ev.Key == ui.KeyF5:
+		s.startPresent()
+		return true
 	case cmd && ev.Key == ui.KeyZ && !shift:
 		s.ws.Undo()
 		return true

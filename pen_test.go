@@ -5,6 +5,8 @@ package main
 // workspace transactions (undo/redo), and v1 migration.
 
 import (
+	"archive/zip"
+	"fmt"
 	"bytes"
 	"encoding/json"
 	"os"
@@ -1072,5 +1074,47 @@ func TestHeadlessCLI(t *testing.T) {
 	}
 	if b, err := os.ReadFile(out); err != nil || !strings.Contains(string(b), "<rect") {
 		t.Fatalf("cli export: %v", err)
+	}
+}
+
+// TestSlides covers SLIDE-01: slide ordering, presentation nav/exit,
+// and ZIP export.
+func TestSlides(t *testing.T) {
+	d := NewDocument()
+	d.SetDir(t.TempDir())
+	TextMeasure = estimateMeasure{}
+	for i := 0; i < 2; i++ {
+		d.AddChild(nil, &Node{Type: "frame", ID: fmt.Sprintf("f%d", i), Props: map[string]any{
+			"name": fmt.Sprintf("Slide %d", i), "x": float64(i * 200), "y": 0.0, "width": 100.0, "height": 100.0,
+		}})
+	}
+	d.AddChild(nil, &Node{Type: "rectangle", ID: "notaslide", Props: map[string]any{"x": 0.0, "y": 0.0, "width": 5.0, "height": 5.0}})
+	s := newSession(d)
+	s.refresh()
+	if len(s.slides()) != 2 {
+		t.Fatalf("slides=%d", len(s.slides()))
+	}
+	s.startPresent()
+	if !s.presenting() || s.presentSlide().node.ID != "f0" {
+		t.Fatal("present start")
+	}
+	s.presentNav(1)
+	if s.presentSlide().node.ID != "f1" {
+		t.Fatal("nav")
+	}
+	s.presentNav(1) // past end exits
+	if s.presenting() {
+		t.Fatal("should have exited")
+	}
+	out := filepath.Join(t.TempDir(), "slides.zip")
+	if err := s.ExportSlides(out, 1); err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.OpenReader(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(zr.File) != 2 {
+		t.Fatalf("zip entries=%d", len(zr.File))
 	}
 }

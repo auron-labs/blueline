@@ -545,7 +545,22 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect) {
 			}
 		}
 
-			p.Transform(ui.Scaling(float32(s.zoom), float32(s.zoom)).Then(ui.Translation(r.X+float32(s.panX), r.Y+float32(s.panY))), 0, 0, func() {
+			// SLIDE-01: presentation mode fits the current slide.
+		if e := s.presentSlide(); e != nil {
+			b, ok := s.boxes[e]
+			if ok {
+				scale := math.Min(float64(r.W)/b.W, float64(r.H)/b.H) * 0.9
+				ox := float64(r.X) + (float64(r.W)-b.W*scale)/2 - b.X*scale
+				oy := float64(r.Y) + (float64(r.H)-b.H*scale)/2 - b.Y*scale
+				p.Fill(r, ui.RGBA(0, 0, 0, 1), 0)
+				p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(ox), float32(oy))), 0, 0, func() {
+					s.doc.Render(p, s.boxes, []*expanded{e}, canvasMeasurer{p}, s.images)
+				})
+			}
+			return
+		}
+
+		p.Transform(ui.Scaling(float32(s.zoom), float32(s.zoom)).Then(ui.Translation(r.X+float32(s.panX), r.Y+float32(s.panY))), 0, 0, func() {
 			s.doc.Render(p, s.boxes, s.roots, canvasMeasurer{p}, s.images)
 		})
 
@@ -1141,6 +1156,8 @@ func (a *editorApp) exportButtons(c *ui.Context) {
 	export("Export JPEG", "export.jpg", func(p string) error { return s.ExportImage(p, 2) })
 	export("Export SVG", "export.svg", s.ExportSVG)
 	export("Export HTML", "export.html", s.ExportHTML)
+	export("Export slides ZIP", "slides.zip", func(p string) error { return s.ExportSlides(p, 2) })
+	components.Button(c, "Present (F5)", components.ButtonSecondary).OnClick(s.startPresent)
 }
 
 // importButtons offer image/SVG file import (IO-01).
