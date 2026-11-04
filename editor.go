@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -87,6 +88,9 @@ type session struct {
 	// in-canvas text editing
 	textEdit string // expanded path being edited, "" none
 	textBuf  string
+
+	// open live-browser windows keyed by node ID (IO-07)
+	browserWins map[string]*mygo.Window
 
 	// per-frame expanded tree for hit tests and panels
 	roots  []*expanded

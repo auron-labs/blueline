@@ -840,3 +840,91 @@ func must(b []byte, err error) string {
 	}
 	return string(b)
 }
+
+// TestDOMCaptureImport covers the browser/extension DOM-capture →
+// editable layers path (IO-03/08).
+func TestDOMCaptureImport(t *testing.T) {
+	d := NewDocument()
+	d.SetDir(t.TempDir())
+	TextMeasure = estimateMeasure{}
+	s := newSession(d)
+	s.refresh()
+	payload := `{"w":800,"h":600,"nodes":[
+		{"tag":"div","x":0,"y":0,"w":800,"h":80,"bg":"rgb(30,30,40)","color":"rgb(255,255,255)","fs":16,"fw":"400","radius":8,"text":""},
+		{"tag":"h1","x":20,"y":20,"w":400,"h":40,"bg":"rgba(0,0,0,0)","color":"rgb(255,0,0)","fs":24,"fw":"700","radius":0,"text":"Hello"}
+	]}`
+	if err := s.ImportDOMCapture([]byte(payload), "test", 10, 10); err != nil {
+		t.Fatal(err)
+	}
+	g := d.Children[0]
+	if len(g.Children) != 2 {
+		t.Fatalf("got %d children", len(g.Children))
+	}
+	h := g.Children[1]
+	if h.Type != "text" || h.Str("content") != "Hello" {
+		t.Fatalf("h1 became %v %q", h.Type, h.Str("content"))
+	}
+	if w, _ := g.Num("width"); w != 800 {
+		t.Fatalf("group w=%g", w)
+	}
+	if got := cssColor("rgba(10,20,30,0.5)"); got != "#0A141E7F" {
+		t.Fatalf("cssColor rgba: %s", got)
+	}
+	if got := cssColor("transparent"); got != "" {
+		t.Fatalf("cssColor transparent: %q", got)
+	}
+	// Garbage payloads must fail without mutating the doc.
+	before := d.NodeCount()
+	if err := s.ImportDOMCapture([]byte("{bad"), "x", 0, 0); err == nil {
+		t.Fatal("expected error")
+	}
+	if d.NodeCount() != before {
+		t.Fatal("failed import mutated document")
+	}
+}
+
+// TestCSSTokenSync covers code↔design variable exchange (IO-06).
+func TestCSSTokenSync(t *testing.T) {
+	dir := t.TempDir()
+	d := NewDocument()
+	d.SetDir(dir)
+	TextMeasure = estimateMeasure{}
+	s := newSession(d)
+	s.refresh()
+
+	css := `:root{ --accent: #3366FF; --pad: 12px; --dark: true; --label: hello; }`
+	cp := filepath.Join(dir, "tokens.css")
+	os.WriteFile(cp, []byte(css), 0644)
+	if err := s.ImportCSSVariables(cp); err != nil {
+		t.Fatal(err)
+	}
+	if v := d.Variables["accent"]; v == nil || v.Type != "color" || v.Value != "#3366FF" {
+		t.Fatalf("accent: %+v", d.Variables["accent"])
+	}
+	if v := d.Variables["pad"]; v == nil || v.Type != "number" || v.Value != 12.0 {
+		t.Fatalf("pad: %+v", d.Variables["pad"])
+	}
+	if v := d.Variables["dark"]; v == nil || v.Value != true {
+		t.Fatalf("dark: %+v", d.Variables["dark"])
+	}
+
+	h := filepath.Join(dir, "out.html")
+	if err := s.ExportHTML(h); err != nil {
+		t.Fatal(err)
+	}
+	out := must(os.ReadFile(h))
+	if !strings.Contains(out, "--accent:#3366FF") || !strings.Contains(out, "--pad:12px") {
+		t.Fatalf("html export missing tokens:\n%s", out[:400])
+	}
+	// Round-trip: importing the exported CSS yields the same variables.
+	d2 := NewDocument()
+	d2.SetDir(dir)
+	s2 := newSession(d2)
+	s2.refresh()
+	if err := s2.ImportCSSVariables(h); err != nil {
+		t.Fatal(err)
+	}
+	if v := d2.Variables["accent"]; v == nil || v.Value != "#3366FF" {
+		t.Fatalf("round-trip accent: %+v", d2.Variables["accent"])
+	}
+}

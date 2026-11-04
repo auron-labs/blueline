@@ -804,6 +804,17 @@ func (a *editorApp) docInspector(c *ui.Context) {
 		}
 	}
 	a.importButtons(c)
+	// IO-03/07: add a live browser node to the canvas
+	components.Button(c, "New browser node", components.ButtonSecondary).OnClick(func() {
+		s.ws.EditSimple("New browser node", func(d *Document) {
+			d.AddChild(s.drawParent(), &Node{Type: "browser", ID: d.newID("browser"), Props: map[string]any{
+				"name": "Browser", "x": 80.0, "y": 80.0, "width": 800.0, "height": 600.0,
+				"url": "https://example.com/", "zoom": 1.0, "scrollX": 0.0, "scrollY": 0.0,
+				"cornerRadius": 12.0, "stroke": "#202430", "strokeWidth": 1.0,
+			}})
+		})
+		s.refresh()
+	})
 	// LIB-01: convert a copy of this document into a library file
 	components.Button(c, "Save copy as .lib.pen", components.ButtonSecondary).OnClick(func() {
 		data, err := s.doc.Bytes()
@@ -996,6 +1007,33 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *expanded) {
 		ui.Select(c.Key("ic-"+s.pathOf(e)), &name, iconNames()).OnChange(func() {
 			s.ws.EditSimple("Set icon", func(d *Document) { s.setProp(e, "icon", name) })
 		})
+	}
+
+	// browser node: persisted live-page state + live window (IO-03/07)
+	if n.Type == "browser" {
+		components.Text(c, "BROWSER").Bold()
+		a.strField(c, e, "url", "URL")
+		a.numField(c, e, "zoom", "Zoom", 0.25, 4)
+		ui.Row(c).Gap(4).Children(func() {
+			for _, d := range [][3]float64{{1280, 800, 0}, {768, 1024, 0}, {390, 844, 0}} {
+				label := map[float64]string{1280: "Desktop", 768: "Tablet", 390: "Phone"}[d[0]]
+				w, h := d[0], d[1]
+				components.Button(c.Key("dev-"+label), label, components.ButtonSecondary).OnClick(func() {
+					s.SetBrowserDevice(e, w, h)
+				})
+			}
+		})
+		components.Button(c, "Open live view", components.ButtonSecondary).OnClick(func() {
+			s.OpenBrowserWindow(e)
+		})
+		if p := s.BrowserPage(e); p != nil {
+			components.Button(c, "Import page as layers", components.ButtonSecondary).OnClick(func() {
+				if err := s.ImportPage(p, e); err != nil {
+					s.status = err.Error()
+				}
+			})
+			components.Text(c, "Live: "+p.URL()).Wrap()
+		}
 	}
 
 	// container layout

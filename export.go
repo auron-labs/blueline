@@ -9,6 +9,9 @@ import (
 	"image/png"
 	"math"
 	"os"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -175,7 +178,14 @@ func (s *session) ExportHTML(path string) error {
 	box, roots := s.exportBox()
 	var b strings.Builder
 	b.WriteString(`<!doctype html><meta charset="utf-8"><title>penpoc export</title>`)
-	b.WriteString("<style>.n{position:absolute;box-sizing:border-box}</style>")
+	// IO-06: document variables export as CSS custom properties so the
+	// generated markup can sync tokens with code.
+	var vars []string
+	for name, v := range s.doc.Variables {
+		vars = append(vars, fmt.Sprintf("--%s:%s", name, cssVarValue(v)))
+	}
+	sort.Strings(vars)
+	b.WriteString("<style>:root{" + strings.Join(vars, ";") + "}.n{position:absolute;box-sizing:border-box}</style>")
 	fmt.Fprintf(&b, `<div style="position:relative;width:%gpx;height:%gpx">`, box.W, box.H)
 	lc := &layoutCtx{d: s.doc}
 	var emit func(list []*expanded)
@@ -237,3 +247,65 @@ func max64(a, b float64) float64 {
 	}
 	return b
 }
+
+// cssVarValue renders a document Variable as a CSS custom-property
+// value (IO-06 token sync).
+func cssVarValue(v *Variable) string {
+	switch x := v.Value.(type) {
+	case string:
+		return x
+	case float64:
+		if v.Type == "number" {
+			return fmt.Sprintf("%gpx", x)
+		}
+		return fmt.Sprintf("%g", x)
+	case bool:
+		return fmt.Sprintf("%v", x)
+	}
+	return ""
+}
+
+// ImportCSSVariables reads `--name: value` declarations (from a :root
+// block or plain list) into document variables — requested code→design
+// token sync (IO-06).
+func (s *session) ImportCSSVariables(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	re := cssVarRe
+	m := re.FindAllStringSubmatch(string(data), -1)
+	if len(m) == 0 {
+		return fmt.Errorf("no --custom properties in %s", path)
+	}
+	return s.ws.Edit("Import CSS variables", func(d *Document) error {
+		if d.Variables == nil {
+			d.Variables = map[string]*Variable{}
+		}
+		for _, mm := range m {
+			name, val := mm[1], strings.TrimSpace(mm[2])
+			switch {
+			case strings.HasSuffix(val, "px"):
+				f, _ := strconv.ParseFloat(strings.TrimSuffix(val, "px"), 64)
+				d.Variables[name] = &Variable{Type: "number", Value: f}
+			case val == "true" || val == "false":
+				d.Variables[name] = &Variable{Type: "boolean", Value: val == "true"}
+			case strings.HasPrefix(val, "#") || strings.HasPrefix(val, "rgb"):
+				if c := cssColor(val); c != "" {
+					d.Variables[name] = &Variable{Type: "color", Value: c}
+				} else {
+					d.Variables[name] = &Variable{Type: "string", Value: val}
+				}
+			default:
+				if f, err := strconv.ParseFloat(val, 64); err == nil {
+					d.Variables[name] = &Variable{Type: "number", Value: f}
+				} else {
+					d.Variables[name] = &Variable{Type: "string", Value: val}
+				}
+			}
+		}
+		return nil
+	})
+}
+
+var cssVarRe = regexp.MustCompile(`--([A-Za-z0-9_-]+)\s*:\s*([^;}]+)`)
