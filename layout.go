@@ -1,0 +1,590 @@
+package main
+
+// layout.go implements the .pen flexbox-style layout: horizontal and
+// vertical directions, padding, gap, justifyContent, alignItems,
+// fixed/fit_content/fill_container sizing (with fallbacks), absolute
+// children, and frame clipping flags.
+
+import (
+	"strconv"
+	"strings"
+)
+
+// Rect is a resolved box in document units.
+type Rect struct {
+	X, Y, W, H float64
+}
+
+// Measurer measures rendered text extents so layout can size text
+// nodes without depending on a UI backend.
+type Measurer interface {
+	MeasureText(n *Node, d *Document, t Theme, content string, wrapWidth float64, growth string) (w, h float64)
+}
+
+// TextMeasure is the engine-wide measurer; the app installs a real
+// one, tests install a deterministic fake. nil falls back to a rough
+// estimate so headless layout still works.
+var TextMeasure Measurer
+
+// sizing is a resolved width/height intent.
+type sizing struct {
+	mode     string // "fixed" | "fit" | "fill"
+	fixed    float64
+	fallback float64 // for fit/fill without a valid context
+	hasFB    bool
+}
+
+// parseSizing interprets a width/height value: number, $variable
+// (resolved by eval to a number), or a behavior string.
+func (d *Document) parseSizing(raw any, t Theme) sizing {
+	if raw == nil {
+		return sizing{mode: "auto"}
+	}
+	if v, err := d.eval(raw, t); err == nil {
+		if f, ok := num(v); ok {
+			return sizing{mode: "fixed", fixed: f}
+		}
+		if s, ok := v.(string); ok {
+			name, arg, _ := strings.Cut(s, "(")
+			fb := 0.0
+			hasFB := false
+			if arg != "" {
+				if f, err := strconv.ParseFloat(strings.TrimSuffix(arg, ")"), 64); err == nil {
+					fb, hasFB = f, true
+				}
+			}
+			switch name {
+			case "fit_content":
+				return sizing{mode: "fit", fallback: fb, hasFB: hasFB}
+			case "fill_container":
+				return sizing{mode: "fill", fallback: fb, hasFB: hasFB}
+			}
+			if f, err := strconv.ParseFloat(s, 64); err == nil {
+				return sizing{mode: "fixed", fixed: f}
+			}
+		}
+	}
+	return sizing{mode: "auto"}
+}
+
+func (s sizing) resolve(available, natural float64) float64 {
+	switch s.mode {
+	case "fixed":
+		return s.fixed
+	case "fill":
+		if available >= 0 {
+			return available
+		}
+		if s.hasFB {
+			return s.fallback
+		}
+		return natural
+	case "fit":
+		return natural
+	default: // auto
+		return natural
+	}
+}
+
+// padding is [top,right,bottom,left].
+func (d *Document) padding(n *Node, t Theme) [4]float64 {
+	raw, ok := n.get("padding")
+	if !ok {
+		return [4]float64{}
+	}
+	v, err := d.eval(raw, t)
+	if err != nil {
+		return [4]float64{}
+	}
+	if f, ok := num(v); ok {
+		return [4]float64{f, f, f, f}
+	}
+	if list, ok := v.([]any); ok {
+		vals := make([]float64, 0, 4)
+		for _, item := range list {
+			f, _ := num(item)
+			vals = append(vals, f)
+		}
+		switch len(vals) {
+		case 2:
+			return [4]float64{vals[0], vals[1], vals[0], vals[1]}
+		case 4:
+			return [4]float64{vals[0], vals[1], vals[2], vals[3]}
+		}
+	}
+	return [4]float64{}
+}
+
+// naturalSize measures a node's own size (text measurement, path
+// geometry bounds) when no layout applies.
+func (d *Document) naturalSize(e *expanded, t Theme, meas Measurer) (w, h float64) {
+	n := e.node
+	switch n.Type {
+	case "text":
+		content, _ := d.EvalStr(n, "content", t)
+		growth, _ := d.EvalStr(n, "textGrowth", t)
+		m := meas
+		if m == nil {
+			m = TextMeasure
+		}
+		if m != nil {
+			// For fixed-width growth the width comes from the property;
+			// measure wraps at it.
+			wrap := -1.0
+			if growth == "fixed-width" || growth == "fixed-width-height" {
+				if f, ok := d.EvalNum(n, "width", t); ok {
+					wrap = f
+				}
+			}
+			mw, mh := m.MeasureText(n, d, t, content, wrap, growth)
+			return mw, mh
+		}
+		// Headless estimate: 0.6em average advance, 1.2em line height.
+		fs, _ := d.EvalNum(n, "fontSize", t)
+		if fs <= 0 {
+			fs = 16
+		}
+		lines := strings.Split(content, "\n")
+		maxLen := 0
+		for _, l := range lines {
+			if len(l) > maxLen {
+				maxLen = len(l)
+			}
+		}
+		return float64(maxLen) * fs * 0.6, float64(len(lines)) * fs * 1.2
+	case "path":
+		if vb, ok := n.get("viewBox"); ok {
+			if list, ok := vb.([]any); ok && len(list) == 4 {
+				wv, _ := num(list[2])
+				hv, _ := num(list[3])
+				return wv, hv
+			}
+		}
+	}
+	return 0, 0
+}
+
+// Layout computes parent-relative boxes for every expanded node.
+// avail is the containing box (window-size for top level or the
+// parent's content box); x,y is the node's offset within it.
+type layoutCtx struct {
+	d     *Document
+	meas  Measurer
+	boxes map[*expanded]Rect
+}
+
+// LayoutDocument resolves boxes for the full expanded forest.
+func (d *Document) Layout(meas Measurer) (map[*expanded]Rect, []*expanded) {
+	ctx := &layoutCtx{d: d, meas: meas, boxes: map[*expanded]Rect{}}
+	var roots []*expanded
+	for _, c := range d.Children {
+		e := ctx.expand(c)
+		if e == nil {
+			continue
+		}
+		roots = append(roots, e)
+		ctx.layoutTop(e)
+	}
+	return ctx.boxes, roots
+}
+
+func (ctx *layoutCtx) expand(n *Node) *expanded {
+	if n.Type == "ref" {
+		return ctx.d.expandRef(n)
+	}
+	e := &expanded{node: n, source: n}
+	for _, c := range n.Children {
+		ce := ctx.expand(c)
+		if ce == nil {
+			continue
+		}
+		ce.owner = e
+		e.kids = append(e.kids, ce)
+	}
+	return e
+}
+
+// themeAt resolves the effective theme for an expanded node by walking
+// its expanded ancestry (instances keep origin-side theme contexts).
+func (ctx *layoutCtx) themeAt(e *expanded) Theme {
+	var chain []*expanded
+	for p := e; p != nil; p = p.owner {
+		chain = append(chain, p)
+	}
+	t := ctx.d.defaultTheme()
+	for i := len(chain) - 1; i >= 0; i-- {
+		if m, ok := chain[i].node.get("theme"); ok {
+			if tm, ok := m.(map[string]any); ok {
+				for k, v := range tm {
+					if s, ok := v.(string); ok {
+						t[k] = s
+					}
+				}
+			}
+		}
+	}
+	return t
+}
+
+// layoutTop places a top-level node at its x/y.
+func (ctx *layoutCtx) layoutTop(e *expanded) {
+	t := ctx.themeAt(e)
+	x := e.node.NumOr("x", 0)
+	y := e.node.NumOr("y", 0)
+	w, h := ctx.resolveSize(e, t, -1, -1)
+	ctx.boxes[e] = Rect{X: x, Y: y, W: w, H: h}
+	ctx.layoutChildren(e, t)
+}
+
+// resolveSize computes a node's outer size given available cross/main
+// extents (-1 = unconstrained).
+func (ctx *layoutCtx) resolveSize(e *expanded, t Theme, availW, availH float64) (w, h float64) {
+	n := e.node
+	ws := ctx.d.parseSizing(rawOf(n, "width"), t)
+	hs := ctx.d.parseSizing(rawOf(n, "height"), t)
+
+	natural := ctx.natural(e, t)
+	// Defaults per type: frames fit content, leaves use natural size.
+	wAuto, hAuto := "fit", "fit"
+	if n.Type != "frame" {
+		nw, nh := ctx.d.naturalSize(e, t, ctx.meas)
+		natural = Rect{W: nw, H: nh}
+		wAuto, hAuto = "fixed", "fixed"
+		// Shapes with no natural size default to 100 like design tools'
+		// default dragged size when nothing constrains them; but absent
+		// width/height on a raw rectangle means 0 per schema literalness.
+		if nw == 0 && nh == 0 {
+			wAuto, hAuto = "fixed", "fixed"
+		}
+	}
+	wMode, hMode := ws.mode, hs.mode
+	if wMode == "auto" {
+		wMode = wAuto
+	}
+	if hMode == "auto" {
+		hMode = hAuto
+	}
+	ws.mode, hs.mode = wMode, hMode
+	w = ws.resolve(availW, natural.W)
+	h = hs.resolve(availH, natural.H)
+	return w, h
+}
+
+// natural measures a container's content-driven size (fit_content),
+// or a leaf's natural size.
+func (ctx *layoutCtx) natural(e *expanded, t Theme) Rect {
+	n := e.node
+	if n.Type != "frame" && n.Type != "group" {
+		nw, nh := ctx.d.naturalSize(e, t, ctx.meas)
+		return Rect{W: nw, H: nh}
+	}
+	if len(e.kids) == 0 {
+		return Rect{W: 0, H: 0}
+	}
+	pad := ctx.d.padding(n, t)
+	layout, _ := ctx.d.EvalStr(n, "layout", t)
+	if layout == "" {
+		layout = "horizontal" // frame default per schema
+	}
+	gap, _ := ctx.d.EvalNum(n, "gap", t)
+
+	// First pass: measure each in-flow child at natural size.
+	var maxW, maxH float64
+	var sumMain float64
+	flow := 0
+	for _, k := range e.kids {
+		kt := ctx.themeAt(k)
+		if isAbsolute(k.node, ctx.d, kt) {
+			continue
+		}
+		flow++
+		kw, kh := ctx.naturalChildSize(k, kt)
+		if layout == "horizontal" {
+			sumMain += kw
+			if kh > maxH {
+				maxH = kh
+			}
+		} else {
+			sumMain += kh
+			if kw > maxW {
+				maxW = kw
+			}
+		}
+	}
+	if flow > 1 {
+		sumMain += gap * float64(flow-1)
+	}
+	cw, ch := maxW, maxH
+	if layout == "horizontal" {
+		cw = sumMain
+	} else {
+		ch = sumMain
+	}
+	return Rect{W: cw + pad[1] + pad[3], H: ch + pad[0] + pad[2]}
+}
+
+// naturalChildSize measures a child without layout context (used for
+// fit_content parents and un-laid-out groups).
+func (ctx *layoutCtx) naturalChildSize(e *expanded, t Theme) (w, h float64) {
+	n := e.node
+	ws := ctx.d.parseSizing(rawOf(n, "width"), t)
+	hs := ctx.d.parseSizing(rawOf(n, "height"), t)
+	nat := ctx.natural(e, t)
+	w = ws.resolve(-1, nat.W)
+	if ws.mode == "auto" {
+		if n.Type == "frame" {
+			w = nat.W
+		}
+	}
+	h = hs.resolve(-1, nat.H)
+	if hs.mode == "auto" {
+		if n.Type == "frame" {
+			h = nat.H
+		}
+	}
+	return w, h
+}
+
+func isAbsolute(n *Node, d *Document, t Theme) bool {
+	v, ok := d.EvalStr(n, "layoutPosition", t)
+	return ok && v == "absolute"
+}
+
+// layoutChildren positions children inside an already-sized container
+// whose box is in ctx.boxes.
+func (ctx *layoutCtx) layoutChildren(e *expanded, t Theme) {
+	box := ctx.boxes[e]
+	n := e.node
+	pad := ctx.d.padding(n, t)
+	layout, _ := ctx.d.EvalStr(n, "layout", t)
+	if layout == "" {
+		layout = "horizontal"
+	}
+	if n.Type == "group" {
+		layout = "none"
+	}
+	justify, _ := ctx.d.EvalStr(n, "justifyContent", t)
+	align, _ := ctx.d.EvalStr(n, "alignItems", t)
+	gap, _ := ctx.d.EvalNum(n, "gap", t)
+	cx, cy := box.X+pad[3], box.Y+pad[0]
+	cw, ch := box.W-pad[1]-pad[3], box.H-pad[0]-pad[2]
+	if cw < 0 {
+		cw = 0
+	}
+	if ch < 0 {
+		ch = 0
+	}
+	content := Rect{X: cx, Y: cy, W: cw, H: ch}
+	horizontal := layout == "horizontal"
+	noLayout := layout == "none" || n.Type == "group"
+
+	// Split children into flow vs absolute.
+	var flow, abs []*expanded
+	for _, k := range e.kids {
+		kt := ctx.themeAt(k)
+		if noLayout || isAbsolute(k.node, ctx.d, kt) {
+			abs = append(abs, k)
+			continue
+		}
+		flow = append(flow, k)
+	}
+
+	for _, k := range abs {
+		ctx.layoutAbsolute(k, ctx.themeAt(k), box, content)
+	}
+	if len(flow) == 0 {
+		return
+	}
+
+	// Main-axis pass: resolve each child's main size.
+	type item struct {
+		e  *expanded
+		t  Theme
+		mw float64 // main size
+		cw float64 // cross size
+	}
+	items := make([]item, len(flow))
+	var fixedMain, fillWeight float64
+	fills := 0
+	for i, k := range flow {
+		kt := ctx.themeAt(k)
+		ws := ctx.d.parseSizing(rawOf(k.node, "width"), kt)
+		hs := ctx.d.parseSizing(rawOf(k.node, "height"), kt)
+		mainIsW := horizontal
+		var ms sizing
+		if mainIsW {
+			ms = ws
+		} else {
+			ms = hs
+		}
+		av := -1.0
+		it := item{e: k, t: kt}
+		if ms.mode == "fill" {
+			fills++
+			fillWeight++
+			it.mw = -1 // resolved after remaining space is known
+		} else {
+			mw, mh := ctx.resolveFlowSize(k, kt, horizontal, cw, ch)
+			if mainIsW {
+				it.mw, it.cw = mw, mh
+			} else {
+				it.cw, it.mw = mh, mw
+			}
+			fixedMain += it.mw
+			_ = av
+		}
+		items[i] = it
+	}
+	gaps := gap * float64(len(flow)-1)
+	avail := cw
+	if !horizontal {
+		avail = ch
+	}
+	remaining := avail - gaps - fixedMain
+	if remaining < 0 {
+		remaining = 0
+	}
+	fillShare := 0.0
+	if fills > 0 {
+		fillShare = remaining / fillWeight
+	}
+	var usedMain float64
+	for i := range items {
+		if items[i].mw < 0 {
+			items[i].mw = fillShare
+		}
+		usedMain += items[i].mw
+	}
+	usedMain += gaps
+
+	// Justify: offset and spacing adjustments.
+	extra := avail - usedMain
+	start := content.X
+	gapBonus := 0.0
+	if !horizontal {
+		start = content.Y
+	}
+	switch justify {
+	case "center":
+		start += extra / 2
+	case "end":
+		start += extra
+	case "space_between":
+		if len(items) > 1 {
+			gapBonus = extra / float64(len(items)-1)
+		}
+	case "space_around":
+		if len(items) > 0 {
+			gapBonus = extra / float64(len(items))
+			start += gapBonus / 2
+		}
+	}
+
+	cursor := start
+	for i := range items {
+		it := &items[i]
+		kt := it.t
+		// Cross axis: fill or align.
+		cross := it.cw
+		crossAvail := ch
+		if !horizontal {
+			crossAvail = cw
+		}
+		cs := sizing{mode: "auto"}
+		if horizontal {
+			cs = ctx.d.parseSizing(rawOf(it.e.node, "height"), kt)
+		} else {
+			cs = ctx.d.parseSizing(rawOf(it.e.node, "width"), kt)
+		}
+		crossPos := content.Y
+		if !horizontal {
+			crossPos = content.X
+		}
+		if cs.mode == "fill" {
+			cross = crossAvail
+		} else if cross <= 0 || cs.mode == "auto" {
+			// auto cross: use measured/natural
+			mw, mh := ctx.resolveFlowSize(it.e, kt, horizontal, cw, ch)
+			if horizontal {
+				cross = mh
+			} else {
+				cross = mw
+			}
+		}
+		switch align {
+		case "center":
+			crossPos += (crossAvail - cross) / 2
+		case "end":
+			crossPos += crossAvail - cross
+		}
+		var r Rect
+		if horizontal {
+			r = Rect{X: cursor, Y: crossPos, W: it.mw, H: cross}
+		} else {
+			r = Rect{X: crossPos, Y: cursor, W: cross, H: it.mw}
+		}
+		ctx.boxes[it.e] = r
+		ctx.layoutChildrenWithBox(it.e, kt, r)
+		cursor += it.mw + gap + gapBonus
+	}
+}
+
+// layoutAbsolute places an absolutely-positioned child relative to the
+// parent's top-left corner (fill_container still measures against the
+// padded content box).
+func (ctx *layoutCtx) layoutAbsolute(e *expanded, t Theme, box, content Rect) {
+	n := e.node
+	x := n.NumOr("x", 0)
+	y := n.NumOr("y", 0)
+	w, h := ctx.resolveSize(e, t, content.W, content.H)
+	ctx.boxes[e] = Rect{X: box.X + x, Y: box.Y + y, W: w, H: h}
+	ctx.layoutChildren(e, t)
+}
+
+// resolveFlowSize resolves a flow child's (width,height) where fill on
+// the main axis is handled by the caller (ms.mode == fill).
+func (ctx *layoutCtx) resolveFlowSize(e *expanded, t Theme, horizontal bool, cw, ch float64) (w, h float64) {
+	n := e.node
+	ws := ctx.d.parseSizing(rawOf(n, "width"), t)
+	hs := ctx.d.parseSizing(rawOf(n, "height"), t)
+	nat := ctx.natural(e, t)
+	resolveOne := func(s sizing, avail, natv float64, isMain bool) float64 {
+		switch s.mode {
+		case "fixed":
+			return s.fixed
+		case "fit":
+			return natv
+		case "fill":
+			if !isMain && avail >= 0 {
+				return avail
+			}
+			if s.hasFB {
+				return s.fallback
+			}
+			return natv
+		default: // auto
+			if n.Type == "frame" {
+				return natv
+			}
+			return natv
+		}
+	}
+	if horizontal {
+		w = resolveOne(ws, cw, nat.W, true)
+		h = resolveOne(hs, ch, nat.H, false)
+	} else {
+		w = resolveOne(ws, cw, nat.W, false)
+		h = resolveOne(hs, ch, nat.H, true)
+	}
+	return w, h
+}
+
+// layoutChildrenWithBox records a child box and recurses.
+func (ctx *layoutCtx) layoutChildrenWithBox(e *expanded, t Theme, r Rect) {
+	ctx.layoutChildren(e, t)
+}
+
+func rawOf(n *Node, key string) any {
+	v, _ := n.get(key)
+	return v
+}

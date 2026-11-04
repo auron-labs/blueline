@@ -1,0 +1,48 @@
+{
+  "schema": "penpoc-compare-1",
+  "fixture": "imports.pen",
+  "nodes": 2,
+  "expanded": [
+    {
+      "path": "badge-1",
+      "type": "frame",
+      "ref": "kit:lib-badge",
+      "x": 0,
+      "y": 0,
+      "w": 53,
+      "h": 22.4
+    },
+    {
+      "path": "badge-1/lib-badge-label",
+      "type": "text",
+      "ref": "kit:lib-badge",
+      "x": 10,
+      "y": 4,
+      "w": 33,
+      "h": 14.4,
+      "fill": "#FFFFFF",
+      "content": "Badge"
+    },
+    {
+      "path": "badge-2",
+      "type": "frame",
+      "ref": "kit:lib-badge",
+      "x": 0,
+      "y": 60,
+      "w": 72.8,
+      "h": 22.4
+    },
+    {
+      "path": "badge-2/lib-badge-label",
+      "type": "text",
+      "ref": "kit:lib-badge",
+      "x": 10,
+      "y": 64,
+      "w": 52.8,
+      "h": 14.4,
+      "fill": "#FFFFFF",
+      "content": "Imported"
+    }
+  ],
+  "renderHash": "43937f6e8eebbd911743063fba4efc64a0a7a8479c57f3ff4242927bdf23a739"
+}

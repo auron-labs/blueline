@@ -1,0 +1,16 @@
+{
+  "schema": "penpoc-compare-1",
+  "fixture": "script-node.pen",
+  "nodes": 1,
+  "expanded": [
+    {
+      "path": "gen",
+      "type": "script",
+      "x": 0,
+      "y": 0,
+      "w": 200,
+      "h": 100
+    }
+  ],
+  "renderHash": "38e897b44874ae916fd1c75533e501db880e44c644d00efadc835cd29ff6ff89"
+}

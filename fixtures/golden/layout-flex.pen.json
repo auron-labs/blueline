@@ -1,0 +1,121 @@
+{
+  "schema": "penpoc-compare-1",
+  "fixture": "layout-flex.pen",
+  "nodes": 13,
+  "expanded": [
+    {
+      "path": "row",
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "w": 400,
+      "h": 100
+    },
+    {
+      "path": "row/a",
+      "type": "rectangle",
+      "x": 20,
+      "y": 30,
+      "w": 50,
+      "h": 40,
+      "fill": "#FF0000"
+    },
+    {
+      "path": "row/b",
+      "type": "rectangle",
+      "x": 80,
+      "y": 20,
+      "w": 60,
+      "h": 60,
+      "fill": "#00FF00"
+    },
+    {
+      "path": "row/c",
+      "type": "rectangle",
+      "x": 150,
+      "y": 40,
+      "w": 230,
+      "h": 20,
+      "fill": "#0000FF"
+    },
+    {
+      "path": "hug",
+      "type": "frame",
+      "x": 0,
+      "y": 140,
+      "w": 96,
+      "h": 70
+    },
+    {
+      "path": "hug/h1",
+      "type": "rectangle",
+      "x": 8,
+      "y": 148,
+      "w": 20,
+      "h": 80,
+      "fill": "#111111"
+    },
+    {
+      "path": "hug/h2",
+      "type": "rectangle",
+      "x": 8,
+      "y": 232,
+      "w": 30,
+      "h": 40,
+      "fill": "#222222"
+    },
+    {
+      "path": "abs",
+      "type": "frame",
+      "x": 0,
+      "y": 300,
+      "w": 200,
+      "h": 100
+    },
+    {
+      "path": "abs/flow",
+      "type": "rectangle",
+      "x": 10,
+      "y": 310,
+      "w": 30,
+      "h": 30,
+      "fill": "#333333"
+    },
+    {
+      "path": "abs/pinned",
+      "type": "rectangle",
+      "x": 150,
+      "y": 360,
+      "w": 40,
+      "h": 30,
+      "fill": "#444444"
+    },
+    {
+      "path": "justify-end",
+      "type": "frame",
+      "x": 240,
+      "y": 300,
+      "w": 160,
+      "h": 60
+    },
+    {
+      "path": "justify-end/j1",
+      "type": "rectangle",
+      "x": 360,
+      "y": 340,
+      "w": 20,
+      "h": 20,
+      "fill": "#555555"
+    },
+    {
+      "path": "justify-end/j2",
+      "type": "rectangle",
+      "x": 380,
+      "y": 340,
+      "w": 20,
+      "h": 20,
+      "fill": "#666666"
+    }
+  ],
+  "renderHash": "e20bc2f1c02773dacb8f3599c0fdc2d12e3847ff8124ad7eac39cc79e44c0e46"
+}

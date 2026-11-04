@@ -1,258 +1,231 @@
 package main
 
+// main.go wires the pen document engine to mygo's document system:
+// .pen files open in native editor windows with autosave, recovery,
+// file watching and the standard File/Edit menus.
+
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/shells/plain"
-	"github.com/oneo-me/onevra/source/theme"
+	"io"
 	"log"
-	"math"
-	"mygo-framework/settings"
-	store "mygo-framework/settings/bbolt"
 	"os"
 	"path/filepath"
+	"strconv"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	settingsbbolt "mygo-framework/settings/bbolt"
 )
 
-var documentKey = settings.NewKey("document", initial(), func(d Document) error { return d.validate() })
+var docs *mygo.Documents[*Document]
 
-type editor struct {
-	doc               Document
-	selected          int
-	zoom, px, py      float32
-	down, pan, resize bool
-	lx, ly            float32
-	status            string
-	values            *settings.Values
-}
-
-func (a *editor) selectedLayer() *Layer {
-	for i := range a.doc.Layers {
-		if a.doc.Layers[i].ID == a.selected {
-			return &a.doc.Layers[i]
-		}
-	}
-	return nil
-}
-func button(c *ui.Context, label string, fn func()) {
-	components.Button(c, label, components.ButtonSecondary).OnClick(fn)
-}
-func (a *editor) save() error {
-	err := settings.Set(context.Background(), a.values, documentKey, a.doc)
-	if err != nil {
-		a.status = err.Error()
-	} else {
-		a.status = "Saved locally"
-	}
-	return err
-}
-func (a *editor) view(c *ui.Context) {
-	ui.Column(c).Fill().Children(func() {
-		ui.Row(c).Padding(12).Gap(10).Children(func() {
-			components.Text(c, "P / PENPOC").Bold()
-			components.Text(c, "Untitled · Canvas study")
-			ui.Spacer(c).Grow(1)
-			button(c, "Add rectangle", func() { a.selected = a.doc.add() })
-			button(c, "Save", func() { _ = a.save() })
-			button(c, "−", func() { a.zoom = max(.2, a.zoom/1.2) })
-			components.Text(c, fmt.Sprintf("%.0f%%", a.zoom*100))
-			button(c, "+", func() { a.zoom = min(4, a.zoom*1.2) })
-			button(c, "Reset view", func() { a.zoom = 1; a.px = 0; a.py = 0 })
-		})
-		ui.Row(c).Grow(1).Children(func() {
-			ui.Scroll(c).Width(220).FillHeight().Padding(16).Gap(10).Children(func() {
-				components.Text(c, "LAYERS").Bold()
-				for _, l := range a.doc.Layers {
-					label := l.Name
-					if l.ID == a.selected {
-						label = "• " + label
-					}
-					button(c.Key(fmt.Sprint(l.ID)), label, func() { a.selected = l.ID })
-				}
-				components.Text(c, "COMPONENTS").Bold()
-				for _, l := range a.doc.Components {
-					button(c.Key(fmt.Sprint("component", l.ID)), "◇ "+l.Name, func() { a.selected = a.doc.instance(l.ID) })
-				}
-				components.Text(c, "Click a component to insert a linked instance.").Wrap()
-			})
-			ui.Column(c).Grow(1).FillHeight().Background(ui.RGB(231, 233, 238)).Clip().Draw(a.draw).HandleInput(a.input).Label("Design canvas: drag layers; drag empty space to pan; scroll to zoom")
-			ui.Scroll(c).Width(250).FillHeight().Padding(16).Gap(12).Children(func() {
-				components.Text(c, "DESIGN").Bold()
-				if l := a.selectedLayer(); l != nil {
-					components.Text(c, "Layer name")
-					ui.TextInput(c.Key("name"), &l.Name).Label("Layer name")
-					for _, n := range []struct {
-						label string
-						value *float64
-						lo    float64
-					}{{"X", &l.X, -100000}, {"Y", &l.Y, -100000}, {"Width", &l.W, 16}, {"Height", &l.H, 16}} {
-						components.Text(c, n.label)
-						components.NumberInput(c.Key(n.label), n.value, n.lo, 100000, 1).Label(n.label)
-					}
-					components.Checkbox(c, &l.Hidden, "Hide layer")
-					if l.Component != 0 {
-						components.Text(c, "◇ Linked component")
-						components.Checkbox(c, &l.Override, "Override style")
-					}
-					if l.Component == 0 || l.Override {
-						components.Text(c, "Text")
-						ui.TextInput(c.Key("text"), &l.Style.Text).Label("Layer text")
-						components.Checkbox(c, &l.Style.Blue, "Accent fill")
-					}
-					if l.Component == 0 {
-						button(c, "Create component", func() { a.doc.component(a.selected) })
-					}
-					for i := range a.doc.Components {
-						if a.doc.Components[i].ID == l.Component {
-							m := &a.doc.Components[i]
-							components.Text(c, "Component master text")
-							ui.TextInput(c.Key("master"), &m.Style.Text).Label("Component master text")
-							components.Checkbox(c, &m.Style.Blue, "Master accent fill")
-						}
-					}
-					button(c, "Delete layer", func() {
-						for i, l := range a.doc.Layers {
-							if l.ID == a.selected {
-								a.doc.Layers = append(a.doc.Layers[:i], a.doc.Layers[i+1:]...)
-								break
-							}
-						}
-						a.selected = 0
-					})
-				} else {
-					components.Text(c, "Select a layer to edit its properties.").Wrap()
-				}
-			})
-		})
-		ui.Row(c).Padding(10).Gap(20).Children(func() {
-			components.Text(c, "Drag to move · Corner to resize · Empty canvas to pan · Scroll to zoom")
-			components.Text(c, a.status)
-		})
-	})
-}
-func (a *editor) draw(p *ui.Painter, r ui.Rect) {
-	p.Clip(r, 0, func() {
-		for x := float32(math.Mod(float64(a.px), 24)); x < r.W; x += 24 {
-			for y := float32(math.Mod(float64(a.py), 24)); y < r.H; y += 24 {
-				p.Fill(ui.Rect{X: r.X + x, Y: r.Y + y, W: 2, H: 2}, ui.RGB(200, 204, 214), 1)
-			}
-		}
-		for _, l := range a.doc.Layers {
-			if l.Hidden {
-				continue
-			}
-			box := ui.Rect{X: r.X + a.px + float32(l.X)*a.zoom, Y: r.Y + a.py + float32(l.Y)*a.zoom, W: float32(l.W) * a.zoom, H: float32(l.H) * a.zoom}
-			s := a.doc.resolved(l)
-			fill, ink := ui.RGB(255, 255, 255), ui.RGB(32, 36, 48)
-			if s.Blue {
-				fill = ui.RGB(86, 70, 229)
-				ink = ui.RGB(255, 255, 255)
-			}
-			p.Fill(box, fill, 10*a.zoom)
-			p.Clip(box, 10*a.zoom, func() { p.Text(box.X+16*a.zoom, box.Y+24*a.zoom, s.Text, 18*a.zoom, ink) })
-			if l.ID == a.selected {
-				p.Stroke(box, ui.RGB(112, 74, 240), 10*a.zoom, 2)
-				p.Fill(ui.Rect{X: box.X + box.W - 8, Y: box.Y + box.H - 8, W: 8, H: 8}, ui.RGB(112, 74, 240), 0)
-			}
-		}
-	})
-}
-func (a *editor) input(e ui.InputEvent) bool {
-	switch e.Kind {
-	case ui.InputScroll:
-		z := max(float32(.2), min(float32(4), a.zoom*float32(math.Exp(float64(-e.DY)*.002))))
-		a.px = e.X - (e.X-a.px)*z/a.zoom
-		a.py = e.Y - (e.Y-a.py)*z/a.zoom
-		a.zoom = z
-		return true
-	case ui.InputPointerDown:
-		if e.Button != 0 {
-			return false
-		}
-		a.down = true
-		a.lx = e.X
-		a.ly = e.Y
-		a.pan = true
-		a.resize = false
-		a.selected = 0
-		x, y := float64((e.X-a.px)/a.zoom), float64((e.Y-a.py)/a.zoom)
-		for i := len(a.doc.Layers) - 1; i >= 0; i-- {
-			l := a.doc.Layers[i]
-			if !l.Hidden && x >= l.X && y >= l.Y && x <= l.X+l.W && y <= l.Y+l.H {
-				a.selected = l.ID
-				a.pan = false
-				a.resize = (l.X+l.W-x)*float64(a.zoom) < 12 && (l.Y+l.H-y)*float64(a.zoom) < 12
-				break
-			}
-		}
-		return true
-	case ui.InputPointerMove:
-		if !a.down {
-			return false
-		}
-		dx, dy := e.X-a.lx, e.Y-a.ly
-		a.lx = e.X
-		a.ly = e.Y
-		if a.pan {
-			a.px += dx
-			a.py += dy
-		} else if l := a.selectedLayer(); l != nil {
-			if a.resize {
-				l.W = max(16, min(100000, l.W+float64(dx/a.zoom)))
-				l.H = max(16, min(100000, l.H+float64(dy/a.zoom)))
-			} else {
-				l.X = max(-100000, min(100000, l.X+float64(dx/a.zoom)))
-				l.Y = max(-100000, min(100000, l.Y+float64(dy/a.zoom)))
-			}
-		}
-		return true
-	case ui.InputPointerUp:
-		a.down = false
-		return true
-	}
-	return false
-}
 func run() error {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return err
-	}
-	dir = filepath.Join(dir, "penpoc")
-	if err = os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	db, err := store.Open(filepath.Join(dir, "document.db"))
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	values, err := settings.New(db, documentKey)
-	if err != nil {
-		return err
-	}
-	doc, err := settings.Get(context.Background(), values, documentKey)
-	if err != nil {
-		return err
-	}
-	a := &editor{doc: doc, zoom: 1, values: values, status: "Local workspace"}
-	mygo.App.SetName("Penpoc")
-	mygo.App.WhenReady(func() {
-		shell := plain.NewShell(plain.ShellOptions{Title: "Penpoc — Canvas", Width: 1280, Height: 800, MinWidth: 1000, MinHeight: 650, Theme: theme.Onevra, Content: a.view})
-		w := shell.Window()
-		w.OnClose(func(e *mygo.CloseEvent) {
-			if a.save() != nil {
-				e.PreventDefault()
-				w.Invalidate()
-			}
-		})
-		w.OnClosed(func() { mygo.App.Quit() })
+	migrateLegacyStore()
+
+	docs = mygo.NewDocuments[*Document](mygo.DocumentsOptions[*Document]{
+		Types: []mygo.DocumentType{
+			{Name: "Pen Document", Extensions: []string{"pen"}},
+		},
+		New: func() *Document { return NewDocument() },
+		Read: func(r io.Reader) (*Document, error) {
+			return Parse(r, "")
+		},
+		Write: func(w io.Writer, d *Document) error {
+			return d.Write(w)
+		},
+		Snapshot: func(d *Document) *Document { return d.Clone() },
+		Window:   makeWindow,
+		Autosave: mygo.AutosaveInPlace,
 	})
+
+	mygo.App.SetName("Penpoc")
 	return mygo.App.Run()
 }
+
+// makeWindow builds the editor window for one document.
+func makeWindow(doc *mygo.Document[*Document]) *mygo.Window {
+	app := &editorApp{doc: doc}
+	return mygo.NewWindow(mygo.WindowOptions{
+		Title:     "Penpoc",
+		Width:     1280,
+		Height:    840,
+		MinWidth:  960,
+		MinHeight: 620,
+		Content: ui.View(func(c *ui.Context) {
+			if app.sess == nil {
+				app.sess = openSession(doc)
+			}
+			app.view(c)
+		}),
+	})
+}
+
+func itoa(v int) string { return strconv.Itoa(v) }
+
+// readBboltSetting reads one raw value from a mygo-framework bbolt
+// settings store.
+func readBboltSetting(dbPath, key string) ([]byte, error) {
+	store, err := settingsbbolt.Open(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	defer store.Close()
+	raw, ok, err := store.Read(context.Background(), key)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return raw, nil
+}
+
+var _ = fmt.Sprintf
+
 func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// ---------- DOC-04: migrate the bbolt prototype store ----------
+
+// legacyDoc mirrors the flat prototype document stored in bbolt.
+type legacyDoc struct {
+	Layers     []legacyLayer
+	Components []legacyLayer
+	Next       int
+}
+
+type legacyLayer struct {
+	ID        int
+	Name      string
+	X, Y, W, H float64
+	Style     struct {
+		Text string
+		Blue bool
+	}
+	Component int
+	Override  bool
+	Hidden    bool
+}
+
+// migrateV1 converts a serialized prototype document into a .pen
+// document: layers become framed cards with text children, component
+// masters become reusable frames, and instances become refs with
+// descendant text overrides.
+func migrateV1(raw []byte) (*Document, error) {
+	var old legacyDoc
+	if err := json.Unmarshal(raw, &old); err != nil {
+		return nil, err
+	}
+	if old.Layers == nil && old.Components == nil {
+		return nil, errors.New("not a v1 document")
+	}
+	d := NewDocument()
+	d.SetDir("")
+	masters := map[int]string{}
+	var err error
+	add := func(parent *Node, n *Node) {
+		if err == nil {
+			d.AddChild(parent, n)
+		}
+	}
+	for _, c := range old.Components {
+		masters[c.ID] = "component-" + itoa(c.ID)
+	}
+	for _, c := range old.Components {
+		n := cardNode(d, c, masters[c.ID])
+		n.Set("reusable", true)
+		add(nil, n)
+	}
+	for _, l := range old.Layers {
+		var n *Node
+		if l.Component != 0 {
+			if mid, ok := masters[l.Component]; ok {
+				n = &Node{Type: "ref", ID: d.newID("ref"), Props: map[string]any{
+					"ref": mid, "x": l.X, "y": l.Y, "width": l.W, "height": l.H,
+				}}
+				if l.Override && l.Style.Text != "" {
+					n.Set("descendants", map[string]any{
+						masters[l.Component] + "-text": map[string]any{"content": l.Style.Text},
+					})
+				}
+				if l.Hidden {
+					n.Set("enabled", false)
+				}
+				add(nil, n)
+				continue
+			}
+		}
+		n = cardNode(d, legacyLayer(l), "")
+		add(nil, n)
+	}
+	return d, nil
+}
+
+// cardNode builds the framed card a prototype layer rendered as: a
+// rounded filled frame holding centered text.
+func cardNode(d *Document, l legacyLayer, id string) *Node {
+	if id == "" {
+		id = d.newID("frame")
+	}
+	fill := "#FFFFFF"
+	ink := "#202430"
+	if l.Style.Blue {
+		fill = "#5646E5"
+		ink = "#FFFFFF"
+	}
+	name := l.Name
+	if name == "" {
+		name = "Card"
+	}
+	f := &Node{Type: "frame", ID: id, Props: map[string]any{
+		"name": name, "x": l.X, "y": l.Y, "width": l.W, "height": l.H,
+		"fill": fill, "cornerRadius": 10.0,
+	}}
+	if l.Hidden {
+		f.Set("enabled", false)
+	}
+	if l.Style.Text != "" {
+		t := &Node{Type: "text", ID: id + "-text", Props: map[string]any{
+			"content": l.Style.Text, "fontSize": 18.0, "fill": ink,
+			"x": 16.0, "y": 24.0, "width": "fit", "height": "fit",
+		}}
+		f.Children = append(f.Children, t)
+	}
+	return f
+}
+
+// migrateLegacyStore imports the prototype's bbolt document once,
+// writing it to a .pen file beside the store and leaving a backup.
+func migrateLegacyStore() {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return
+	}
+	dbPath := filepath.Join(dir, "penpoc", "document.db")
+	raw, err := readBboltSetting(dbPath, "document")
+	if err != nil || len(raw) == 0 {
+		return
+	}
+	if !bytes.Contains(raw, []byte(`"layers"`)) && !bytes.Contains(raw, []byte(`"Layers"`)) {
+		return // already new format or empty
+	}
+	doc, err := migrateV1(raw)
+	if err != nil {
+		return
+	}
+	out := filepath.Join(dir, "penpoc", "migrated.pen")
+	if err := os.MkdirAll(filepath.Dir(out), 0700); err != nil {
+		return
+	}
+	f, err := os.Create(out)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_ = doc.Write(f)
+	_ = os.WriteFile(dbPath+".v1-backup", raw, 0600)
 }

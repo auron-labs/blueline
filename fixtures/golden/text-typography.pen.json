@@ -1,0 +1,44 @@
+{
+  "schema": "penpoc-compare-1",
+  "fixture": "text-typography.pen",
+  "nodes": 4,
+  "expanded": [
+    {
+      "path": "auto",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "content": "Auto sized label"
+    },
+    {
+      "path": "wrapped",
+      "type": "text",
+      "x": 0,
+      "y": 60,
+      "w": 200,
+      "h": 0,
+      "content": "This is a longer paragraph that must wrap onto multiple lines inside its fixed width to test text layout."
+    },
+    {
+      "path": "fixed",
+      "type": "text",
+      "x": 0,
+      "y": 180,
+      "w": 180,
+      "h": 40,
+      "content": "Fixed box text that may overflow its bounds when too long to fit."
+    },
+    {
+      "path": "multilingual",
+      "type": "text",
+      "x": 0,
+      "y": 260,
+      "w": 0,
+      "h": 0,
+      "content": "Hello — こんにちは — مرحبا —  — 😀"
+    }
+  ],
+  "renderHash": "eae1e87edddbde3064879c73582aa95c3acc828474a1da5a4fc00279ff7b98a6"
+}

@@ -1,0 +1,45 @@
+{
+  "schema": "penpoc-compare-1",
+  "fixture": "exports.pen",
+  "nodes": 4,
+  "expanded": [
+    {
+      "path": "export-card",
+      "type": "frame",
+      "x": 40,
+      "y": 40,
+      "w": 240,
+      "h": 140,
+      "fill": "#FFFFFF"
+    },
+    {
+      "path": "export-card/export-title",
+      "type": "text",
+      "x": 60,
+      "y": 60,
+      "w": 99,
+      "h": 99,
+      "fill": "#202430",
+      "content": "Export me"
+    },
+    {
+      "path": "export-card/export-chip",
+      "type": "rectangle",
+      "x": 60,
+      "y": 167,
+      "w": 24,
+      "h": 60,
+      "fill": "#5646E5"
+    },
+    {
+      "path": "export-dot",
+      "type": "ellipse",
+      "x": 320,
+      "y": 60,
+      "w": 64,
+      "h": 64,
+      "fill": "#E5446D"
+    }
+  ],
+  "renderHash": "176d71abd383f47c4d9a26748d908ddca7ea4a09334edec382c7f7a5b13ec8c9"
+}
