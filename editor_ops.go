@@ -165,6 +165,32 @@ func (s *session) pasteRaw(raw string, replace bool) {
 			if err != nil {
 				return err
 			}
+			// Pasting a component that already lives here creates an
+			// instance of it rather than a second origin (COMP-01).
+			if n.Reusable() && d.Find(n.ID) != nil {
+				ref := &Node{Type: "ref", Props: map[string]any{"ref": n.ID}}
+				if x, ok := n.Num("x"); ok {
+					ref.Set("x", x+16)
+				}
+				if y, ok := n.Num("y"); ok {
+					ref.Set("y", y+16)
+				}
+				if w, ok := n.Num("width"); ok {
+					ref.Set("width", w)
+				}
+				if h, ok := n.Num("height"); ok {
+					ref.Set("height", h)
+				}
+				reID(d, ref)
+				if idx >= 0 {
+					d.Insert(parent, idx, ref)
+					idx++
+				} else {
+					d.AddChild(parent, ref)
+				}
+				newNodes = append(newNodes, ref)
+				continue
+			}
 			reID(d, n)
 			if !replace {
 				if x, ok := n.Num("x"); ok {

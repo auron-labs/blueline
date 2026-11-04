@@ -5,6 +5,7 @@ package main
 // mutations flow through Workspace transactions (undo/redo).
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -991,6 +992,12 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 		s.copySelection(c, true)
 		return true
 	case cmd && ev.Key == ui.KeyV && !alt && !shift:
+		if sel := s.selectionNodes(); len(sel) == 1 {
+			if _, _, ok := s.slotTarget(sel[0]); ok {
+				s.pasteIntoSlot(c.ReadClipboard())
+				return true
+			}
+		}
 		s.paste(c, false)
 		return true
 	case cmd && ev.Key == ui.KeyR && shift:
@@ -1200,13 +1207,27 @@ func (s *session) duplicate() {
 		for _, n := range docNodes {
 			parent := n.Parent()
 			idx := n.Index() + 1
-			cp := n.Clone()
-			reID(d, cp)
-			if x, ok := cp.Num("x"); ok {
-				cp.Set("x", x+12)
-			}
-			if y, ok := cp.Num("y"); ok {
-				cp.Set("y", y+12)
+			var cp *Node
+			if n.Reusable() {
+				// duplicating an origin creates an instance, not a copy
+				// of the component (COMP-01).
+				cp = &Node{Type: "ref", Props: map[string]any{"ref": n.ID}}
+				if x, ok := n.Num("x"); ok {
+					cp.Set("x", x+12)
+				}
+				if y, ok := n.Num("y"); ok {
+					cp.Set("y", y+12)
+				}
+				cp.ID = d.newID("ref")
+			} else {
+				cp = n.Clone()
+				reID(d, cp)
+				if x, ok := cp.Num("x"); ok {
+					cp.Set("x", x+12)
+				}
+				if y, ok := cp.Num("y"); ok {
+					cp.Set("y", y+12)
+				}
 			}
 			d.Insert(parent, idx, cp)
 			created = append(created, cp)
@@ -1378,6 +1399,116 @@ func (s *session) detachInstance() {
 	}
 	s.refresh()
 	s.sel = done
+}
+
+// goToComponent selects the selected instance's origin on the canvas
+// (COMP-04).
+func (s *session) goToComponent() {
+	for _, e := range s.selectionNodes() {
+		ref, _ := s.refOwner(e)
+		if ref == nil {
+			continue
+		}
+		origin := s.doc.Reusable(ref.RefID())
+		if origin == nil {
+			s.status = "Component lives in a library: " + ref.RefID()
+			return
+		}
+		s.refresh()
+		var target *expanded
+		var visit func(list []*expanded)
+		visit = func(list []*expanded) {
+			for _, x := range list {
+				if x.source == origin {
+					target = x
+					return
+				}
+				visit(x.kids)
+			}
+		}
+		visit(s.roots)
+		if target != nil {
+			s.sel = []string{s.pathOf(target)}
+		} else {
+			s.status = "Component has no canvas origin to focus"
+		}
+		return
+	}
+}
+
+// slotTarget reports whether e is an empty container inside an
+// instance — a slot — and returns the owning ref + descendant path.
+// Eligible empty origin frames become drop targets (COMP-06).
+func (s *session) slotTarget(e *expanded) (*Node, string, bool) {
+	if e == nil || len(e.kids) > 0 {
+		return nil, "", false
+	}
+	if e.node.Type != "frame" && e.node.Type != "group" {
+		return nil, "", false
+	}
+	ref, path := s.refOwner(e)
+	if ref == nil || path == "" {
+		return nil, "", false
+	}
+	return ref, path, true
+}
+
+// insertIntoSlot puts a component instance into the selected slot via a
+// children-list replacement on the owning ref (COMP-06).
+func (s *session) insertIntoSlot(comp *Node) {
+	for _, e := range s.selectionNodes() {
+		ref, path, ok := s.slotTarget(e)
+		if !ok {
+			continue
+		}
+		s.ws.EditSimple("Insert into slot", func(d *Document) {
+			s.setDescendant(ref, path, "children", []any{map[string]any{
+				"type": "ref", "ref": comp.ID,
+				"id":   d.newID("ref"),
+				"x":    0.0, "y": 0.0,
+				"width": "fill", "height": "fill",
+			}})
+		})
+		s.refresh()
+	}
+}
+
+// pasteIntoSlot writes clipboard nodes into the selected slot as a
+// children-list replacement.
+func (s *session) pasteIntoSlot(raw string) {
+	var p clipPayload
+	if json.Unmarshal([]byte(raw), &p) != nil || p.Type != clipType || len(p.Nodes) == 0 {
+		s.status = "Nothing to paste"
+		return
+	}
+	sel := s.selectionNodes()
+	if len(sel) != 1 {
+		return
+	}
+	ref, path, ok := s.slotTarget(sel[0])
+	if !ok {
+		return
+	}
+	err := s.ws.Edit("Paste into slot", func(d *Document) error {
+		var kids []any
+		for _, rawN := range p.Nodes {
+			n, err := nodeFromRaw(rawN)
+			if err != nil {
+				return err
+			}
+			reID(d, n)
+			raw, _ := json.Marshal(n)
+			var m map[string]any
+			json.Unmarshal(raw, &m)
+			kids = append(kids, m)
+		}
+		s.setDescendant(ref, path, "children", kids)
+		return nil
+	})
+	if err != nil {
+		s.status = err.Error()
+	}
+	s.refresh()
 }
 
 // ---------- viewport ----------

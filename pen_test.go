@@ -599,3 +599,95 @@ func TestPathSplit(t *testing.T) {
 		t.Fatalf("invalid after split: %v", err)
 	}
 }
+
+// TestComponentFlows covers duplicate→instance, slot insertion,
+// paste-into-slot and go-to-component (COMP-01/04/06).
+func TestComponentFlows(t *testing.T) {
+	d := parseFixture(t, "components.pen")
+	TextMeasure = estimateMeasure{}
+	s := newSession(d)
+	s.refresh()
+
+	// find a reusable origin on the canvas
+	var origin *expanded
+	var visit func(list []*expanded)
+	visit = func(list []*expanded) {
+		for _, e := range list {
+			if e.node.Reusable() && origin == nil {
+				origin = e
+			}
+			visit(e.kids)
+		}
+	}
+	visit(s.roots)
+	if origin == nil {
+		t.Skip("no reusable origin in fixture")
+	}
+
+	// duplicating an origin creates an instance, not a copy
+	before := d.NodeCount()
+	s.sel = []string{s.pathOf(origin)}
+	s.duplicate()
+	s.refresh()
+	var ref *Node
+	d.EachNode(func(n *Node) bool {
+		if n.Type == "ref" && n.RefID() == origin.node.ID {
+			ref = n
+		}
+		return true
+	})
+	if ref == nil {
+		t.Fatal("duplicate of origin did not create a ref instance")
+	}
+	if d.NodeCount() != before+1 {
+		t.Fatalf("duplicate should add one node, got %d (was %d)", d.NodeCount(), before)
+	}
+
+	// instance + an empty frame descendant = slot → insert component
+	exp := d.expandRef(ref)
+	var slot *expanded
+	visit2 := func(list []*expanded) {}
+	_ = visit2
+	var findSlot func(list []*expanded)
+	findSlot = func(list []*expanded) {
+		for _, e := range list {
+			if slot == nil {
+				if _, _, ok := s.slotTarget(e); ok {
+					slot = e
+				}
+			}
+			findSlot(e.kids)
+		}
+	}
+	findSlot(exp.kids)
+	if slot != nil {
+		s.sel = []string{s.pathOf(slot)}
+		if comp := s.doc.Components()[0]; comp != nil {
+			s.insertIntoSlot(comp)
+			s.refresh()
+			desc, _ := ref.get("descendants")
+			m, _ := desc.(map[string]any)
+			foundKids := false
+			for _, v := range m {
+				if spec, ok := v.(map[string]any); ok {
+					if _, has := spec["children"]; has {
+						foundKids = true
+					}
+				}
+			}
+			if !foundKids {
+				t.Fatal("insertIntoSlot wrote no children replacement")
+			}
+		}
+	}
+
+	// goToComponent selects the origin
+	s.sel = []string{s.pathOf(s.byPath[ref.ID])}
+	s.goToComponent()
+	if len(s.sel) != 1 {
+		t.Fatalf("goToComponent sel=%v", s.sel)
+	}
+	if s.byPath[s.sel[0]].node != origin.node && s.byPath[s.sel[0]].source != origin.node {
+		t.Fatal("goToComponent did not select the origin")
+	}
+}

@@ -16,8 +16,9 @@ import (
 
 // editorApp binds a mygo document to an editing session.
 type editorApp struct {
-	doc  *mygo.Document[*Document]
-	sess *session
+	doc        *mygo.Document[*Document]
+	sess       *session
+	compSearch string
 }
 
 // canvasMeasurer measures text through the live painter.
@@ -136,11 +137,26 @@ func (a *editorApp) sidebar(c *ui.Context) {
 		rows(list, 0)
 
 		components.Text(c, "COMPONENTS").Bold()
+		ui.TextInput(c.Key("comp-search"), &a.compSearch).Placeholder("Search components…")
 		for _, comp := range s.doc.Components() {
 			comp := comp
+			if a.compSearch != "" && !strings.Contains(
+				strings.ToLower(nodeLabel(comp)), strings.ToLower(a.compSearch)) {
+				continue
+			}
 			label := "◇ " + nodeLabel(comp)
 			el := components.Button(c.Key("comp-"+comp.ID), label, components.ButtonSecondary)
-			el.OnClick(func() { s.insertInstance(comp, P{100, 100}) })
+			el.OnClick(func() {
+				if sel := s.selectionNodes(); len(sel) == 1 {
+					if _, _, ok := s.slotTarget(sel[0]); ok {
+						s.insertIntoSlot(comp)
+						return
+					}
+				}
+				s.insertInstance(comp, P{100, 100})
+			})
+			// drag a component onto the canvas to place an instance
+			el.Drag("component:" + comp.ID)
 		}
 		if len(s.doc.Components()) == 0 {
 			components.Text(c, "Select layers and “Create component” to start a library.").Wrap()
@@ -157,8 +173,8 @@ func (a *editorApp) sidebar(c *ui.Context) {
 			}
 			components.Text(c, "$"+name+"  "+val).Wrap()
 		}
-		for axis, values := range s.doc.Themes {
-			axis, values := axis, values
+		for _, axis := range sortedKeys(s.doc.Themes) {
+			values := s.doc.Themes[axis]
 			components.Text(c, "Theme · "+axis)
 			cur := s.doc.ThemeOverride[axis]
 			if cur == "" && len(values) > 0 {
@@ -250,7 +266,11 @@ func (a *editorApp) layerRow(c *ui.Context, e *expanded, id string, depth, i int
 				s.renameTo(e)
 			}
 		} else {
-			name := typeGlyph(e.node.Type) + " " + nodeLabel(e.node)
+			glyph := typeGlyph(e.node.Type)
+			if e.node.Reusable() {
+				glyph = "◆"
+			}
+			name := glyph + " " + nodeLabel(e.node)
 			lbl := components.Text(c, name)
 			lbl.Grow(1)
 			if lbl.Clicked() {
@@ -365,6 +385,16 @@ func (a *editorApp) canvas(c *ui.Context) {
 		HandleInput(func(ev ui.InputEvent) bool { return a.canvasInput(c, ev) }).
 		Focusable().
 		Label("Design canvas")
+	// dropping a dragged component inserts an instance at the point
+	if v, ok := ui.Drop[string](el); ok && strings.HasPrefix(v, "component:") {
+		if comp := a.sess.doc.Reusable(strings.TrimPrefix(v, "component:")); comp != nil {
+			at := P{60, 60}
+			if px, py, inside := el.PointerPosition(); inside {
+				at = a.sess.toDoc(P{float64(px), float64(py)})
+			}
+			a.sess.insertInstance(comp, at)
+		}
+	}
 	if a.sess.textEdit != "" {
 		a.textEditOverlay(c, el)
 	}
@@ -465,9 +495,46 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 			}
 		}
 	}
+	// component origins and instances get a violet identity (COMP-01)
+	violet := ui.RGB(160, 80, 220)
+	var markOrigin func(list []*expanded)
+	markOrigin = func(list []*expanded) {
+		for _, e := range list {
+			if e.node.Reusable() {
+				if b, ok := s.boxes[e]; ok {
+					r2 := s.scrRect(b)
+					p.StrokeDashed(r2, ui.RGBA(160, 80, 220, 0.6275), 0, 1)
+					p.RichText(r2.X, r2.Y-15, r2.W+60, ui.Span{Text: "◆ " + nodeLabel(e.node), Size: 11, Color: violet})
+				}
+			}
+			markOrigin(e.kids)
+		}
+	}
+	markOrigin(s.roots)
+	// slot affordances: empty containers inside instances invite drops
+	if s.pathEdit == "" {
+		var slots func(list []*expanded)
+		slots = func(list []*expanded) {
+			for _, e := range list {
+				if _, _, ok := s.slotTarget(e); ok {
+					if b, ok2 := s.boxes[e]; ok2 {
+						r2 := s.scrRect(b)
+						p.StrokeDashed(r2, ui.RGBA(160, 80, 220, 0.5490), 0, 1)
+						p.RichText(r2.X+r2.W/2-5, r2.Y+r2.H/2-9, 20, ui.Span{Text: "+", Size: 16, Color: ui.RGBA(160, 80, 220, 0.7843)})
+					}
+				}
+				slots(e.kids)
+			}
+		}
+		slots(s.roots)
+	}
 	for _, e := range s.selectionNodes() {
 		if b, ok := s.boxes[e]; ok {
-			p.Stroke(s.scrRect(b), accent, 0, 1.5)
+			col := accent
+			if e.node.Type == "ref" || e.node.Reusable() {
+				col = violet
+			}
+			p.Stroke(s.scrRect(b), col, 0, 1.5)
 		}
 	}
 	// handles on the union box
@@ -647,8 +714,9 @@ func (a *editorApp) docInspector(c *ui.Context) {
 			components.Text(c, im)
 		}
 	}
-	for alias, err := range s.doc.LibErrors() {
-		components.Text(c, "Library "+alias+": "+err.Error()).Wrap()
+	libErrs := s.doc.LibErrors()
+	for _, alias := range sortedKeys(libErrs) {
+		components.Text(c, "Library "+alias+": "+libErrs[alias].Error()).Wrap()
 	}
 	if missing := s.doc.MissingDependencies(s.images); len(missing) > 0 {
 		components.Text(c, "MISSING DEPENDENCIES").Bold()
@@ -757,8 +825,19 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *expanded) {
 			components.Text(c, "Descendant "+path+" — edits write overrides").Wrap()
 		}
 	}
+	if _, path, ok := s.slotTarget(e); ok {
+		components.Text(c, "SLOT · "+path).Bold()
+		components.Text(c, "Insert a component or paste into this slot.").Wrap()
+		for _, comp := range s.doc.Components() {
+			comp := comp
+			components.Button(c.Key("slot-"+comp.ID), "◇ "+nodeLabel(comp), components.ButtonSecondary).OnClick(func() {
+				s.insertIntoSlot(comp)
+			})
+		}
+	}
 	if n.Type == "ref" {
 		components.Text(c, "Target: "+n.Str("ref")).Wrap()
+		components.Button(c, "Go to component", components.ButtonSecondary).OnClick(s.goToComponent)
 		components.Button(c, "Detach instance", components.ButtonSecondary).OnClick(s.detachInstance)
 	}
 
