@@ -101,13 +101,18 @@ func makeWindow(doc *mygo.Document[*Document]) *mygo.Window {
 	// already-open file is focused, not opened twice).
 	w.OnFileDrop(func(e *mygo.FileDropEvent) {
 		for _, p := range e.Paths {
-			if !strings.EqualFold(filepath.Ext(p), ".pen") {
-				continue
-			}
-			if _, err := docs.Open(p); err != nil {
-				reportError(err)
-			} else {
-				addRecent(p)
+			ext := strings.ToLower(filepath.Ext(p))
+			switch ext {
+			case ".pen":
+				if _, err := docs.Open(p); err != nil {
+					reportError(err)
+				} else {
+					addRecent(p)
+				}
+			case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg":
+				if app.sess != nil {
+					app.sess.importPath(p)
+				}
 			}
 		}
 	})

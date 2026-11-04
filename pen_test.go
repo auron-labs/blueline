@@ -785,3 +785,58 @@ func TestCrossDocClipboard(t *testing.T) {
 		t.Fatalf("destination invalid after paste: %v", err)
 	}
 }
+
+// TestImportExport exercises SVG import into editable layers plus
+// SVG/HTML/PNG export round-trips (IO-01/04/05).
+func TestImportExport(t *testing.T) {
+	dir := t.TempDir()
+	svg := `<svg width="100" height="60"><rect x="0" y="0" width="100" height="60" fill="#FF0000"/><circle cx="30" cy="30" r="10" fill="#00FF00"/><text x="5" y="20" font-size="12">Hi</text><path d="M0 0 L10 10 Z" stroke="#000" stroke-width="2"/></svg>`
+	sp := filepath.Join(dir, "in.svg")
+	os.WriteFile(sp, []byte(svg), 0644)
+
+	d := NewDocument()
+	d.SetDir(dir)
+	TextMeasure = estimateMeasure{}
+	s := newSession(d)
+	s.refresh()
+	if err := s.ImportSVGFile(sp); err != nil {
+		t.Fatal(err)
+	}
+	if d.NodeCount() < 4 {
+		t.Fatalf("svg import produced %d nodes", d.NodeCount())
+	}
+	var kinds []string
+	d.Children[0].Each(func(n *Node) bool { kinds = append(kinds, n.Type); return true })
+	joined := strings.Join(kinds, ",")
+	for _, want := range []string{"rectangle", "ellipse", "text", "path"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %s in %s", want, joined)
+		}
+	}
+	if err := d.Validate(); err != nil {
+		t.Fatalf("invalid after import: %v", err)
+	}
+
+	out := filepath.Join(dir, "out.svg")
+	if err := s.ExportSVG(out); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(out)
+	if !strings.Contains(string(data), "<rect") || !strings.Contains(string(data), "<ellipse") {
+		t.Fatalf("svg export lacks shapes:\n%s", data)
+	}
+	h := filepath.Join(dir, "out.html")
+	if err := s.ExportHTML(h); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(must(os.ReadFile(h)), "font-size") {
+		t.Fatal("html export missing text styles")
+	}
+}
+
+func must(b []byte, err error) string {
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}

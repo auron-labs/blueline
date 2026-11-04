@@ -803,6 +803,7 @@ func (a *editorApp) docInspector(c *ui.Context) {
 			components.Text(c, m).Wrap()
 		}
 	}
+	a.importButtons(c)
 	// LIB-01: convert a copy of this document into a library file
 	components.Button(c, "Save copy as .lib.pen", components.ButtonSecondary).OnClick(func() {
 		data, err := s.doc.Bytes()
@@ -1024,6 +1025,50 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *expanded) {
 	if !n.Reusable() && n.Type != "ref" {
 		components.Button(c, "Create component", components.ButtonSecondary).OnClick(s.createComponent)
 	}
+	a.exportButtons(c)
+}
+
+// exportButtons offers per-format export of the current selection
+// (IO-04/05).
+func (a *editorApp) exportButtons(c *ui.Context) {
+	s := a.sess
+	export := func(label, def string, fn func(string) error) {
+		components.Button(c.Key("exp-"+label), label, components.ButtonSecondary).OnClick(func() {
+			go func() {
+				path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: label, DefaultPath: def})
+				if err == nil && path != "" {
+					if err := fn(path); err != nil {
+						reportError(err)
+					}
+				}
+			}()
+		})
+	}
+	export("Export PNG", "export.png", func(p string) error { return s.ExportImage(p, 2) })
+	export("Export JPEG", "export.jpg", func(p string) error { return s.ExportImage(p, 2) })
+	export("Export SVG", "export.svg", s.ExportSVG)
+	export("Export HTML", "export.html", s.ExportHTML)
+}
+
+// importButtons offer image/SVG file import (IO-01).
+func (a *editorApp) importButtons(c *ui.Context) {
+	s := a.sess
+	pick := func(label string, exts []string, fn func(string) error) {
+		components.Button(c.Key("imp-"+label), label, components.ButtonSecondary).OnClick(func() {
+			go func() {
+				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+					Title: label, Filters: []mygo.FileFilter{{Name: label, Extensions: exts}},
+				})
+				if err == nil && len(paths) > 0 {
+					if err := fn(paths[0]); err != nil {
+						reportError(err)
+					}
+				}
+			}()
+		})
+	}
+	pick("Import image…", []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}, s.ImportImageFile)
+	pick("Import SVG…", []string{"svg"}, s.ImportSVGFile)
 }
 
 // ---------- status bar ----------

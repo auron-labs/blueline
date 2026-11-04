@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -141,12 +143,38 @@ func (s *session) clipboardString() (string, int, error) {
 
 // paste inserts clipboard nodes under the current container; replace
 // first deletes the selection and puts the new nodes at its spot.
+// IO-01: image files and raw PNG/SVG clipboard data import as layers.
 func (s *session) paste(c *ui.Context, replace bool) {
+	if files, err := mygo.Clipboard.ReadFiles(); err == nil && len(files) > 0 {
+		for _, f := range files {
+			s.importPath(f)
+		}
+		return
+	}
+	if data, err := mygo.Clipboard.ReadFormat(transfer.PNG); err == nil && len(data) > 0 {
+		tmp, err := os.CreateTemp("", "penpoc-paste-*.png")
+		if err == nil {
+			tmp.Write(data)
+			tmp.Close()
+			defer os.Remove(tmp.Name())
+			if err := s.ImportImageFile(tmp.Name()); err != nil {
+				s.status = err.Error()
+			}
+			return
+		}
+	}
 	s.pasteRaw(c.ReadClipboard(), replace)
 }
 
-// pasteRaw pastes a serialized clipPayload string.
+// pasteRaw pastes a serialized clipPayload string; SVG markup on the
+// clipboard (Figma, browsers) imports as editable layers (IO-01/02).
 func (s *session) pasteRaw(raw string, replace bool) {
+	if strings.HasPrefix(strings.TrimSpace(raw), "<svg") {
+		if err := s.ImportSVGString(raw, "clipboard.svg"); err != nil {
+			s.status = err.Error()
+		}
+		return
+	}
 	var p clipPayload
 	if json.Unmarshal([]byte(raw), &p) != nil || p.Type != clipType || len(p.Nodes) == 0 {
 		s.status = "Nothing to paste"
