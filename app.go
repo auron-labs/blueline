@@ -35,12 +35,17 @@ func (m canvasMeasurer) MeasureText(n *Node, d *Document, t Theme, content strin
 }
 
 func (a *editorApp) view(c *ui.Context) {
+	applyAppearance(c)
 	ui.Column(c).Fill().Children(func() {
 		a.toolbar(c)
 		ui.Row(c).Grow(1).Children(func() {
-			a.sidebar(c)
+			if a.sess.showLayers {
+				a.sidebar(c)
+			}
 			a.canvas(c)
-			a.inspector(c)
+			if a.sess.showInspector {
+				a.inspector(c)
+			}
 		})
 		a.statusbar(c)
 	})
@@ -75,9 +80,22 @@ func (a *editorApp) toolbar(c *ui.Context) {
 		components.Button(c, "−", components.ButtonSecondary).OnClick(func() { s.zoom /= 1.25 })
 		components.Text(c, fmt.Sprintf("%.0f%%", s.zoom*100))
 		components.Button(c, "+", components.ButtonSecondary).OnClick(func() { s.zoom *= 1.25 })
-		components.Button(c, "Fit", components.ButtonSecondary).OnClick(func() { s.zoomFit(900, 700) })
+		components.Button(c, "Fit", components.ButtonSecondary).OnClick(func() { s.zoomFit(s.viewW, s.viewH) })
 		components.Button(c, "100%", components.ButtonSecondary).OnClick(func() { s.zoom = 1 })
 		components.Button(c, "Snap", snapVariant(s.snapOn)).OnClick(func() { s.snapOn = !s.snapOn })
+		components.Button(c, "Px", snapVariant(appPrefs.SnapPixel)).OnClick(func() {
+			appPrefs.SnapPixel = !appPrefs.SnapPixel
+			appPrefs.save()
+		})
+		components.Button(c, "☰", snapVariant(s.showLayers)).OnClick(func() { s.showLayers = !s.showLayers })
+		components.Button(c, "▤", snapVariant(s.showInspector)).OnClick(func() { s.showInspector = !s.showInspector })
+		components.Button(c, "?", components.ButtonSecondary).OnClick(func() {
+			mygo.Dialog.Message(mygo.MessageOptions{
+				Title:   "Keyboard shortcuts",
+				Message: "Penpoc shortcuts",
+				Detail:  shortcutReference,
+			})
+		})
 	})
 }
 
@@ -109,32 +127,10 @@ func (a *editorApp) sidebar(c *ui.Context) {
 			for i := len(list) - 1; i >= 0; i-- {
 				e := list[i]
 				id := s.pathOf(e)
-				label := strings.Repeat("  ", depth) + typeGlyph(e.node.Type) + " " + nodeLabel(e.node)
-				sel := false
-				for _, x := range s.sel {
-					if x == id {
-						sel = true
-					}
+				a.layerRow(c, e, id, depth, i)
+				if len(e.kids) > 0 && !s.collapsed[id] {
+					rows(e.kids, depth+1)
 				}
-				if id == s.enter {
-					label += " ‹inside›"
-				}
-				if e.node.BoolOr("enabled", true) == false {
-					label += " (hidden)"
-				}
-				if sel {
-					label = "▸ " + label
-				}
-				e2, id2 := e, id
-				el := components.Button(c.Key("layer-"+id2), label, components.ButtonSecondary)
-				el.OnClick(func() {
-					if sel && len(e2.kids) > 0 {
-						s.enterNode(e2)
-						return
-					}
-					s.sel = []string{id2}
-				})
-				rows(e.kids, depth+1)
 			}
 		}
 		rows(list, 0)
@@ -211,12 +207,162 @@ func typeGlyph(t string) string {
 	return "·"
 }
 
-// ---------- canvas ----------
+// layerRow renders one Layers-tree row: disclosure, icon, name,
+// visibility toggle, selection, inline rename, drag reorder/reparent
+// and a context menu (EDIT-03).
+func (a *editorApp) layerRow(c *ui.Context, e *expanded, id string, depth, i int) {
+	s := a.sess
+	sel := false
+	for _, x := range s.sel {
+		if x == id {
+			sel = true
+		}
+	}
+	hidden := !e.node.BoolOr("enabled", true)
+	row := ui.Row(c.Key("layer-"+id)).Gap(3).AlignItems(ui.Center).FillWidth().
+		Padding(2, 4, 2, float32(4+depth*12)).Radius(4)
+	if sel {
+		row.Background(ui.RGBA(112, 74, 240, 0.18))
+	}
+	if id == s.enter {
+		row.Background(ui.RGBA(112, 74, 240, 0.32))
+	}
+	if hidden {
+		row.Opacity(0.45)
+	}
+	row.Children(func() {
+		if len(e.kids) > 0 {
+			arrow := "▾"
+			if s.collapsed[id] {
+				arrow = "▸"
+			}
+			ar := components.Text(c, arrow)
+			ar.Width(12)
+			if ar.Clicked() {
+				s.collapsed[id] = !s.collapsed[id]
+			}
+		} else {
+			components.Text(c, " ").Width(12)
+		}
+		if s.renaming == id {
+			ti := ui.TextInput(c.Key("rename-"+id), &s.renameBuf).Grow(1)
+			if ti.Submitted() {
+				s.renameTo(e)
+			}
+		} else {
+			name := typeGlyph(e.node.Type) + " " + nodeLabel(e.node)
+			lbl := components.Text(c, name)
+			lbl.Grow(1)
+			if lbl.Clicked() {
+				if sel && len(e.kids) > 0 {
+					s.enterNode(e)
+					return
+				}
+				s.sel = []string{id}
+			}
+			if lbl.DoubleClicked() {
+				s.renaming = id
+				s.renameBuf = nodeLabel(e.node)
+			}
+		}
+		eye := "◉"
+		if hidden {
+			eye = "◌"
+		}
+		eb := components.Text(c, eye)
+		eb.Width(16)
+		if eb.Clicked() {
+			s.setProp(e, "enabled", hidden)
+		}
+	})
+	row.Drag(id)
+	if from, ok := ui.Drop[string](row); ok {
+		s.dropOnLayer(e, from, false)
+	}
+	row.ContextMenu(func(m *ui.Menu) {
+		if m.Item("Rename").Chosen() {
+			s.renaming = id
+			s.renameBuf = nodeLabel(e.node)
+		}
+		if len(e.kids) > 0 && m.Item("Enter").Chosen() {
+			s.enterNode(e)
+		}
+		if m.Item("Duplicate").Chosen() {
+			s.sel = []string{id}
+			s.duplicate()
+		}
+		if m.Item(hiddenText(hidden)).Chosen() {
+			s.setProp(e, "enabled", hidden)
+		}
+		m.Separator()
+		if m.Item("Group").Chosen() {
+			s.sel = []string{id}
+			s.groupSelection()
+		}
+		if m.Item("Delete").Chosen() {
+			s.sel = []string{id}
+			s.deleteSelection()
+		}
+	})
+}
+
+func hiddenText(hidden bool) string {
+	if hidden {
+		return "Show"
+	}
+	return "Hide"
+}
+
+// renameTo commits an inline layer rename.
+func (s *session) renameTo(e *expanded) {
+	name := strings.TrimSpace(s.renameBuf)
+	s.renaming = ""
+	if name == "" {
+		return
+	}
+	s.ws.EditSimple("Rename", func(d *Document) {
+		s.setProp(e, "name", name)
+	})
+}
+
+// dropOnLayer reparents the dragged row onto/into the drop target:
+// containers take it as their last child, other nodes as a sibling
+// after them (EDIT-03 reordering and reparenting).
+func (s *session) dropOnLayer(target *expanded, fromPath string, after bool) {
+	from := s.findPath(fromPath)
+	if from == nil || from == target {
+		return
+	}
+	fn := s.docNode(from)
+	tn := s.docNode(target)
+	if fn == nil || tn == nil {
+		return
+	}
+	// don't drop into own descendant
+	for p := tn; p != nil; p = p.Parent() {
+		if p == fn {
+			return
+		}
+	}
+	var parent *Node
+	idx := 0
+	if (tn.Type == "frame" || tn.Type == "group") && !after {
+		parent, idx = tn, len(tn.Children)
+	} else {
+		parent, idx = tn.Parent(), tn.Index()+1
+	}
+	if parent == fn.Parent() && idx > fn.Index() {
+		idx--
+	}
+	if err := s.ws.MoveNode(fn, parent, idx, "Move layer"); err != nil {
+		s.status = err.Error()
+	}
+}
 
 func (a *editorApp) canvas(c *ui.Context) {
 	ui.Column(c).Grow(1).FillHeight().Background(ui.RGB(231, 233, 238)).Clip().
 		Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r) }).
-		HandleInput(a.canvasInput).
+		HandleInput(func(ev ui.InputEvent) bool { return a.canvasInput(c, ev) }).
 		Focusable().
 		Label("Design canvas")
 }
@@ -224,6 +370,7 @@ func (a *editorApp) canvas(c *ui.Context) {
 func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect) {
 	s := a.sess
 	TextMeasure = canvasMeasurer{p}
+	s.viewW, s.viewH = float64(r.W), float64(r.H)
 	s.refresh()
 
 	p.Clip(r, 0, func() {
@@ -235,6 +382,18 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect) {
 		for x := float32(ox); x < r.W; x += float32(step) {
 			for y := float32(oy); y < r.H; y += float32(step) {
 				p.Fill(ui.Rect{X: r.X + x, Y: r.Y + y, W: 2, H: 2}, dot, 1)
+			}
+		}
+		// pixel grid at high zoom (⌘')
+		if appPrefs.PixelGrid && s.zoom >= 4 {
+			gx := mathMod(s.panX, s.zoom)
+			gy := mathMod(s.panY, s.zoom)
+			line := ui.RGBA(60, 64, 74, 0.14)
+			for x := float32(gx); x < r.W; x += float32(s.zoom) {
+				p.Line(r.X+x, r.Y, r.X+x, r.Y+r.H, 1, line)
+			}
+			for y := float32(gy); y < r.H; y += float32(s.zoom) {
+				p.Line(r.X, r.Y+y, r.X+r.W, r.Y+y, 1, line)
 			}
 		}
 
@@ -317,12 +476,20 @@ func abs64(v float64) float64 {
 	return v
 }
 
-func (a *editorApp) canvasInput(ev ui.InputEvent) bool {
+func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 	s := a.sess
 	switch ev.Kind {
 	case ui.InputScroll:
-		if ev.Mods&ui.Ctrl != 0 || ev.Mods&ui.Cmd != 0 {
-			s.zoomAt(evPt(ev), math.Exp(-float64(ev.DY)*0.002))
+		// ⌘/Ctrl+scroll always zooms; WheelZoom makes bare scroll zoom
+		// too. Shift turns vertical scroll into horizontal pan.
+		if ev.Mods&ui.Ctrl != 0 || ev.Mods&ui.Cmd != 0 || appPrefs.WheelZoom {
+			f := math.Exp(-float64(ev.DY) * 0.002)
+			if appPrefs.InvertWheel {
+				f = 1 / f
+			}
+			s.zoomAt(evPt(ev), f)
+		} else if ev.Mods&ui.Shift != 0 {
+			s.panX -= float64(ev.DY)
 		} else {
 			s.panX -= float64(ev.DX)
 			s.panY -= float64(ev.DY)
@@ -351,7 +518,16 @@ func (a *editorApp) canvasInput(ev ui.InputEvent) bool {
 		s.drop(evPt(ev), ev)
 		return true
 	case ui.InputKeyDown:
-		return s.key(ev)
+		if ev.Key == ui.KeySpace && !ev.Repeat {
+			s.spaceDown = true
+			return true
+		}
+		return s.key(c, ev)
+	case ui.InputKeyUp:
+		if ev.Key == ui.KeySpace {
+			s.spaceDown = false
+			return true
+		}
 	}
 	return false
 }
@@ -397,6 +573,25 @@ func (a *editorApp) docInspector(c *ui.Context) {
 			components.Text(c, m).Wrap()
 		}
 	}
+	a.settingsSection(c)
+}
+
+// settingsSection holds the app-level editor preferences (stored in
+// prefs.json, not in the document) — EDIT-04.
+func (a *editorApp) settingsSection(c *ui.Context) {
+	components.Text(c, "EDITOR SETTINGS").Bold()
+	components.NumberInput(c, &appPrefs.NudgeSmall, 0.1, 100, 0.5).Label("Nudge (px)").OnChange(func() { appPrefs.save() })
+	components.NumberInput(c, &appPrefs.NudgeBig, 1, 200, 1).Label("Shift-nudge (px)").OnChange(func() { appPrefs.save() })
+	components.Checkbox(c, &appPrefs.WheelZoom, "Scroll to zoom").OnChange(func() { appPrefs.save() })
+	components.Checkbox(c, &appPrefs.InvertWheel, "Invert zoom direction").OnChange(func() { appPrefs.save() })
+	components.Checkbox(c, &appPrefs.SnapPixel, "Snap to pixel").OnChange(func() { appPrefs.save() })
+	components.Checkbox(c, &appPrefs.PixelGrid, "Pixel grid (⌘')").OnChange(func() { appPrefs.save() })
+	components.Checkbox(c, &appPrefs.ReduceMotion, "Reduce motion").OnChange(func() { appPrefs.save() })
+	ap := appPrefs.Appearance
+	ui.Select(c.Key("pref-appearance"), &ap, []string{"system", "light", "dark"}).OnChange(func() {
+		appPrefs.Appearance = ap
+		appPrefs.save()
+	})
 }
 
 func (a *editorApp) multiActions(c *ui.Context) {

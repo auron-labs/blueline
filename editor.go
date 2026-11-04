@@ -56,9 +56,18 @@ type session struct {
 	zoom float64
 	panX float64
 	panY float64
+	viewW float64
+	viewH float64
 
 	drag   *gesture
 	status string
+
+	spaceDown bool              // Space held: canvas pans whatever the tool
+	collapsed map[string]bool   // collapsed layer rows
+	renaming  string            // expanded path being renamed, "" none
+	renameBuf string            // rename field text
+	showLayers    bool
+	showInspector bool
 
 	// per-frame expanded tree for hit tests and panels
 	roots  []*expanded
@@ -67,17 +76,22 @@ type session struct {
 }
 
 type gesture struct {
-	kind    string // "pan" "move" "resize" "marquee" "draw" "press"
+	kind    string // "pan" "move" "resize" "marquee" "draw" "press" "rotate"
 	start   P      // document-space press point
 	last    P
 	screen  P // last screen point (pan)
 	handle  int
 	moved   bool
 	additive bool
+	deep    bool // ⌘ held at gesture start: deep select
 	basePos map[string]P
 	baseBox map[string]Rect
 	drawR   Rect
 	guides  []guide
+	// rotate gesture state
+	rotCenter P
+	rotStart  map[string]float64 // per-node base rotation
+	rotPos    map[string]P       // per-node base x/y
 }
 
 type guide struct {
@@ -92,6 +106,7 @@ func newSession(doc *Document) *session {
 	return &session{
 		ws: NewWorkspace(doc), doc: doc, images: NewImageCache(),
 		zoom: 1, panX: 80, panY: 80, snapOn: true, tool: toolSelect,
+		collapsed: map[string]bool{}, showLayers: true, showInspector: true,
 	}
 }
 
@@ -185,8 +200,18 @@ func (s *session) selectable(e *expanded) *expanded {
 	return nil
 }
 
-// hit returns the deepest expanded node at a document point.
+// hit returns the expanded node a click selects at a document point:
+// normally the outermost level, the deepest with ⌘.
 func (s *session) hit(p P) *expanded {
+	best := s.hitRaw(p)
+	if best == nil {
+		return nil
+	}
+	return s.selectable(best)
+}
+
+// hitRaw returns the deepest expanded node at a document point.
+func (s *session) hitRaw(p P) *expanded {
 	var best *expanded
 	var visit func(e *expanded)
 	visit = func(e *expanded) {
@@ -216,10 +241,7 @@ func (s *session) hit(p P) *expanded {
 	for i := len(s.roots) - 1; i >= 0; i-- {
 		visit(s.roots[i])
 	}
-	if best == nil {
-		return nil
-	}
-	return s.selectable(best)
+	return best
 }
 
 // selBox unions selected boxes (document space).
@@ -318,11 +340,19 @@ func (s *session) docNode(e *expanded) *Node {
 
 func (s *session) press(pt P, ev ui.InputEvent) {
 	dp := s.toDoc(pt)
+	if s.spaceDown {
+		s.drag = &gesture{kind: "pan", screen: pt}
+		return
+	}
 	switch s.tool {
 	case toolHand:
 		s.drag = &gesture{kind: "pan", screen: pt}
 		return
 	case toolSelect:
+		if h := s.handleAt(pt); h >= 8 {
+			s.beginRotate(pt)
+			return
+		}
 		if h := s.handleAt(pt); h >= 0 {
 			g := &gesture{kind: "resize", handle: h, start: dp, baseBox: map[string]Rect{}, basePos: map[string]P{}}
 			for _, e := range s.selectionNodes() {
@@ -334,12 +364,21 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 			s.drag = g
 			return
 		}
-		if e := s.hit(dp); e != nil {
+		e := s.hit(dp)
+		if ev.Mods&ui.Cmd != 0 {
+			// ⌘+click selects the deepest node directly (deep select).
+			e = s.hitRaw(dp)
+		}
+		if e != nil {
 			if ev.Clicks >= 2 {
 				s.enterNode(e)
 				return
 			}
 			s.clickSelect(e, ev.Mods&ui.Shift != 0)
+			if ev.Mods&ui.Alt != 0 {
+				// ⌥+drag drags off a duplicate.
+				s.duplicate()
+			}
 			g := &gesture{kind: "press", start: dp, additive: ev.Mods&ui.Shift != 0,
 				basePos: map[string]P{}, baseBox: map[string]Rect{}}
 			for _, e2 := range s.selectionNodes() {
@@ -354,7 +393,8 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 			s.drag = g
 			return
 		}
-		s.drag = &gesture{kind: "marquee", start: dp, last: dp, additive: ev.Mods&ui.Shift != 0}
+		s.drag = &gesture{kind: "marquee", start: dp, last: dp,
+			additive: ev.Mods&ui.Shift != 0, deep: ev.Mods&ui.Cmd != 0}
 		if !s.drag.additive {
 			s.sel = nil
 		}
@@ -415,6 +455,14 @@ func (s *session) handleAt(pt P) int {
 			return i
 		}
 	}
+	// rotate zones: just outside the four corners (handles 8–11).
+	corners := [4]P{handles[0], handles[2], handles[4], handles[6]}
+	for i, h := range corners {
+		d := math.Hypot(pt.X-h.X, pt.Y-h.Y)
+		if d > 6 && d <= 15 {
+			return 8 + i
+		}
+	}
 	return -1
 }
 
@@ -446,7 +494,10 @@ func (s *session) dragMove(pt P, ev ui.InputEvent) {
 		s.applyMove(g, dx, dy, ev.Mods&ui.Shift != 0)
 	case "resize":
 		g.moved = true
-		s.applyResize(g, dp)
+		s.applyResize(g, dp, ev.Mods&ui.Shift != 0)
+	case "rotate":
+		g.moved = true
+		s.applyRotate(g, dp, ev.Mods&ui.Shift != 0)
 	case "marquee":
 		g.last = dp
 		s.applyMarquee(g)
@@ -493,6 +544,9 @@ func (s *session) moveTo(e *expanded, x, y float64, baseBox Rect) {
 				}
 			}
 		}
+		if appPrefs.SnapPixel {
+			x, y = math.Round(x), math.Round(y)
+		}
 		s.setProp(e, "x", float64(x))
 		s.setProp(e, "y", float64(y))
 	})
@@ -503,7 +557,7 @@ func (s *session) themeOf(e *expanded) Theme {
 	return lc.themeAt(e)
 }
 
-func (s *session) applyResize(g *gesture, dp P) {
+func (s *session) applyResize(g *gesture, dp P, constrain bool) {
 	b, ok := unionAll(g.baseBox)
 	if !ok {
 		return
@@ -517,6 +571,15 @@ func (s *session) applyResize(g *gesture, dp P) {
 	if b.H > 0 {
 		sy = nb.H / b.H
 	}
+	// Shift on a corner handle constrains the aspect ratio.
+	if constrain && g.handle%2 == 0 {
+		s := sx
+		if math.Abs(sy-1) > math.Abs(sx-1) {
+			s = sy
+		}
+		sx, sy = s, s
+		nb.W, nb.H = b.W*s, b.H*s
+	}
 	s.ws.EditSimple("Resize", func(d *Document) {
 		for id, bb := range g.baseBox {
 			e := s.findPath(id)
@@ -525,10 +588,15 @@ func (s *session) applyResize(g *gesture, dp P) {
 			}
 			nx := nb.X + (bb.X-b.X)*sx
 			ny := nb.Y + (bb.Y-b.Y)*sy
+			nw, nh := bb.W*sx, bb.H*sy
+			if appPrefs.SnapPixel {
+				nx, ny = math.Round(nx), math.Round(ny)
+				nw, nh = math.Round(nw), math.Round(nh)
+			}
 			s.setProp(e, "x", nx)
 			s.setProp(e, "y", ny)
-			s.setProp(e, "width", bb.W*sx)
-			s.setProp(e, "height", bb.H*sy)
+			s.setProp(e, "width", nw)
+			s.setProp(e, "height", nh)
 		}
 	})
 }
@@ -599,6 +667,41 @@ func (s *session) applyMarquee(g *gesture) {
 		for _, id := range sel {
 			seen[id] = true
 		}
+	}
+	if g.deep {
+		// ⌘+drag selects the deepest nodes the box covers: collect
+		// every intersected node, then drop ancestors of other hits.
+		var hits []*expanded
+		var walk func(list []*expanded)
+		walk = func(list []*expanded) {
+			for _, e := range list {
+				if b, ok := s.boxes[e]; ok && intersects(mr, b) {
+					hits = append(hits, e)
+				}
+				walk(e.kids)
+			}
+		}
+		walk(list)
+		paths := map[string]bool{}
+		for _, e := range hits {
+			paths[s.pathOf(e)] = true
+		}
+		for _, e := range hits {
+			p := s.pathOf(e)
+			ancestor := false
+			for cur := e.owner; cur != nil; cur = cur.owner {
+				if paths[s.pathOf(cur)] {
+					ancestor = true
+					break
+				}
+			}
+			if !ancestor && !seen[p] {
+				seen[p] = true
+				sel = append(sel, p)
+			}
+		}
+		s.sel = sel
+		return
 	}
 	for _, c := range list {
 		b, ok := s.boxes[c]
@@ -700,7 +803,7 @@ func (s *session) drop(pt P, ev ui.InputEvent) {
 		return
 	}
 	switch g.kind {
-	case "move", "resize":
+	case "move", "resize", "rotate":
 		s.ws.EndGesture()
 	case "press":
 		if !g.moved {
@@ -809,9 +912,10 @@ func (s *session) newShape(d *Document, r Rect, clicked bool) *Node {
 
 // ---------- keyboard ----------
 
-func (s *session) key(ev ui.InputEvent) bool {
+func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 	cmd := ev.Mods&ui.Cmd != 0
 	shift := ev.Mods&ui.Shift != 0
+	alt := ev.Mods&ui.Alt != 0
 	switch {
 	case cmd && ev.Key == ui.KeyZ && !shift:
 		s.ws.Undo()
@@ -819,8 +923,26 @@ func (s *session) key(ev ui.InputEvent) bool {
 	case cmd && (ev.Key == ui.KeyY || (ev.Key == ui.KeyZ && shift)):
 		s.ws.Redo()
 		return true
-	case cmd && ev.Key == ui.KeyD:
+	case cmd && ev.Key == ui.KeyA && !alt:
+		s.selectAll()
+		return true
+	case cmd && ev.Key == ui.KeyC && !alt:
+		s.copySelection(c, false)
+		return true
+	case cmd && ev.Key == ui.KeyX && !alt:
+		s.copySelection(c, true)
+		return true
+	case cmd && ev.Key == ui.KeyV && !alt && !shift:
+		s.paste(c, false)
+		return true
+	case cmd && ev.Key == ui.KeyR && shift:
+		s.paste(c, true)
+		return true
+	case cmd && ev.Key == ui.KeyD && !alt:
 		s.duplicate()
+		return true
+	case cmd && ev.Key == ui.KeyG && alt:
+		s.wrapFrame()
 		return true
 	case cmd && ev.Key == ui.KeyG && !shift:
 		s.groupSelection()
@@ -828,11 +950,78 @@ func (s *session) key(ev ui.InputEvent) bool {
 	case cmd && ev.Key == ui.KeyG && shift:
 		s.ungroup()
 		return true
+	case cmd && ev.Key == ui.KeyK && alt:
+		s.createComponent()
+		return true
+	case cmd && ev.Key == ui.KeyX && alt:
+		s.detachInstance()
+		return true
 	case cmd && ev.Key == ui.KeyBracketRight:
 		s.reorder(1)
 		return true
 	case cmd && ev.Key == ui.KeyBracketLeft:
 		s.reorder(-1)
+		return true
+	case ev.Key == ui.KeyBracketRight && !cmd:
+		s.reorder(1)
+		return true
+	case ev.Key == ui.KeyBracketLeft && !cmd:
+		s.reorder(-1)
+		return true
+	case ev.Key == ui.KeyA && shift && !cmd && !alt:
+		s.setFlex(true)
+		return true
+	case ev.Key == ui.KeyA && shift && alt:
+		s.setFlex(false)
+		return true
+	case ev.Key == ui.KeyH && shift && !cmd:
+		s.flip(true)
+		return true
+	case ev.Key == ui.KeyV && shift && !cmd:
+		s.flip(false)
+		return true
+	case ev.Key == ui.KeyW && alt && !cmd:
+		s.alignSelection("top")
+		return true
+	case ev.Key == ui.KeyA && alt && !cmd:
+		s.alignSelection("left")
+		return true
+	case ev.Key == ui.KeyS && alt && !cmd:
+		s.alignSelection("bottom")
+		return true
+	case ev.Key == ui.KeyD && alt && !cmd:
+		s.alignSelection("right")
+		return true
+	case ev.Key == ui.KeyH && alt && !cmd:
+		s.alignSelection("hcenter")
+		return true
+	case ev.Key == ui.KeyV && alt && !cmd:
+		s.alignSelection("vcenter")
+		return true
+	case ev.Key == ui.Key1 && shift:
+		s.zoomFitAll()
+		return true
+	case ev.Key == ui.Key2 && shift:
+		s.zoomFitSel()
+		return true
+	case cmd && ev.Key == ui.Key0:
+		s.zoomAt(P{s.viewW / 2, s.viewH / 2}, 1/s.zoom)
+		return true
+	case cmd && (ev.Key == ui.KeyEqual || ev.Key == ui.KeyMinus):
+		f := math.Exp(0.2)
+		if ev.Key == ui.KeyMinus {
+			f = 1 / f
+		}
+		s.zoomAt(P{s.viewW / 2, s.viewH / 2}, f)
+		return true
+	case cmd && ev.Key == ui.KeyQuote && !shift:
+		appPrefs.PixelGrid = !appPrefs.PixelGrid
+		appPrefs.save()
+		return true
+	case cmd && ev.Key == ui.KeyQuote && shift:
+		appPrefs.SnapPixel = !appPrefs.SnapPixel
+		appPrefs.save()
+		s.status = map[bool]string{true: "Snap to pixel on", false: "Snap to pixel off"}[appPrefs.SnapPixel]
 		return true
 	case ev.Key == ui.KeyEscape:
 		if s.enter != "" {
@@ -845,9 +1034,9 @@ func (s *session) key(ev ui.InputEvent) bool {
 		s.deleteSelection()
 		return true
 	case ev.Key == ui.KeyLeft, ev.Key == ui.KeyRight, ev.Key == ui.KeyUp, ev.Key == ui.KeyDown:
-		d := float64(1)
+		d := appPrefs.NudgeSmall
 		if shift {
-			d = 10
+			d = appPrefs.NudgeBig
 		}
 		var dx, dy float64
 		switch ev.Key {
@@ -1128,7 +1317,27 @@ func (s *session) zoomFit(viewW, viewH float64) {
 	if first {
 		return
 	}
+	s.fitRect(u, viewW, viewH)
+}
+
+// zoomFitAll fits the whole document (⇧1).
+func (s *session) zoomFitAll() { s.zoomFit(s.viewW, s.viewH) }
+
+// zoomFitSel fits the current selection (⇧2).
+func (s *session) zoomFitSel() {
+	u, ok := s.selBox()
+	if !ok {
+		s.zoomFitAll()
+		return
+	}
+	s.fitRect(u, s.viewW, s.viewH)
+}
+
+func (s *session) fitRect(u Rect, viewW, viewH float64) {
 	pad := float64(60)
+	if viewW <= 0 || viewH <= 0 {
+		viewW, viewH = 800, 600
+	}
 	z := min((viewW-pad*2)/u.W, (viewH-pad*2)/u.H)
 	z = math.Max(0.05, math.Min(64, z))
 	s.zoom = z

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func parseFixture(t *testing.T, name string) *Document {
@@ -386,5 +388,79 @@ func TestSVGPathParser(t *testing.T) {
 	}
 	if len(g2.cmds) != 3 {
 		t.Fatalf("relative cmds = %d", len(g2.cmds))
+	}
+}
+
+// TestEditorOps exercises arrange/clipboard/align/flip/rotate/select
+// operations on a session — the EDIT-05..07 surface.
+func TestEditorOps(t *testing.T) {
+	d := parseFixture(t, "nested-frame.pen")
+	TextMeasure = estimateMeasure{}
+	s := newSession(d)
+	s.refresh()
+
+	// select the outer frame then everything at top level
+	var top string
+	for _, e := range s.roots {
+		top = s.pathOf(e)
+		break
+	}
+	s.sel = []string{top}
+	s.selectAll()
+	if len(s.sel) != len(s.roots) {
+		t.Fatalf("selectAll: %d sel, want %d", len(s.sel), len(s.roots))
+	}
+
+	// clipboard round-trip
+	raw, n, err := s.clipboardString()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := d.NodeCount()
+	s.sel = []string{top}
+	s.pasteRaw(raw, false)
+	if d.NodeCount() <= before || d.NodeCount()-before < n {
+		t.Fatalf("paste: %d nodes (was %d, payload %d)", d.NodeCount(), before, n)
+	}
+	if !s.ws.Undo() || d.NodeCount() != before {
+		t.Fatal("undo did not restore node count after paste")
+	}
+
+	// flip writes flipX on the doc node
+	s.sel = []string{top}
+	s.flip(true)
+	e := s.findPath(top)
+	if v, _ := d.EvalBool(e.node, "flipX", s.themeOf(e)); !v {
+		t.Fatal("flip did not set flipX")
+	}
+	s.ws.Undo()
+	s.refresh() // a "frame": undo restores fresh nodes
+
+	// align moves the node to the union's left edge (itself → no-op-ish but no error)
+	s.alignSelection("hcenter")
+	s.refresh()
+	if s.status != "" {
+		t.Fatalf("align status: %s", s.status)
+	}
+
+	// rotate writes a rotation prop and keeps the document valid
+	s.sel = []string{top}
+	s.beginRotate(P{50, 50})
+	if s.drag == nil {
+		t.Fatal("beginRotate did not start a gesture")
+	}
+	s.applyRotate(s.drag, P{50, 90}, false)
+	s.drop(P{50, 90}, ui.InputEvent{})
+	s.refresh()
+	e = s.findPath(top)
+	rot, _ := d.EvalNum(e.node, "rotation", s.themeOf(e))
+	if rot == 0 {
+		t.Fatal("rotation not applied")
+	}
+	if err := d.Validate(); err != nil {
+		t.Fatalf("doc invalid after rotate: %v", err)
+	}
+	if !s.ws.Undo() {
+		t.Fatal("rotate undo missing")
 	}
 }

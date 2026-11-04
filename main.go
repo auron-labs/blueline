@@ -26,6 +26,7 @@ import (
 var docs *mygo.Documents[*Document]
 
 func run() error {
+	loadPrefs()
 	migrateLegacyStore()
 
 	docs = mygo.NewDocuments[*Document](mygo.DocumentsOptions[*Document]{

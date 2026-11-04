@@ -251,6 +251,7 @@ func (d *dashboard) cards() []docCard {
 }
 
 func (d *dashboard) view(c *ui.Context) {
+	applyAppearance(c)
 	ui.Column(c).Grow(1).FillHeight().Padding(24).Gap(16).Children(func() {
 		// header
 		ui.Row(c).Gap(10).FillWidth().Children(func() {
