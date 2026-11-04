@@ -691,3 +691,97 @@ func TestComponentFlows(t *testing.T) {
 		t.Fatal("goToComponent did not select the origin")
 	}
 }
+
+// TestVariableOps covers add/rename/duplicate/delete and missing-ref
+// reporting (TOKEN-01).
+func TestVariableOps(t *testing.T) {
+	d := parseFixture(t, "themes.pen")
+	if len(d.Variables) == 0 {
+		t.Skip("no variables in fixture")
+	}
+	var name string
+	for name = range d.Variables {
+		break
+	}
+	// bind a prop to it, then rename — the binding must follow
+	n := d.Children[0]
+	n.Set("fill", "$"+name)
+	if err := d.RenameVariable(name, "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := n.get("fill"); s != "$renamed" {
+		t.Fatalf("prop not rebound: %v", s)
+	}
+	if d.Variables["renamed"] == nil {
+		t.Fatal("variable not renamed")
+	}
+	if err := d.RenameVariable("renamed", "renamed"); err != nil {
+		t.Fatal("self-rename should be a no-op")
+	}
+	if err := d.RenameVariable("missing", "x"); err == nil {
+		t.Fatal("renaming a missing variable should fail")
+	}
+	d.DuplicateVariable("renamed")
+	if len(d.Variables) < 2 {
+		t.Fatal("duplicate")
+	}
+	d.DeleteVariable("renamed")
+	if miss := d.MissingVariables(); len(miss) == 0 {
+		t.Fatal("deleted variable should surface as missing")
+	}
+}
+
+// TestCrossDocClipboard pastes a component ref + variables from one
+// document into another and verifies defs/vars travel and conflicts
+// keep both values (LIB-03).
+func TestCrossDocClipboard(t *testing.T) {
+	src := parseFixture(t, "components.pen")
+	TextMeasure = estimateMeasure{}
+	s := newSession(src)
+	s.refresh()
+
+	// copy an instance node if any ref exists, else the origin
+	var target *expanded
+	var visit func(list []*expanded)
+	visit = func(list []*expanded) {
+		for _, e := range list {
+			if target == nil && (e.node.Type == "ref" || e.node.Reusable()) {
+				target = e
+			}
+			visit(e.kids)
+		}
+	}
+	visit(s.roots)
+	if target == nil {
+		t.Skip("no component in fixture")
+	}
+	// source doc gets a variable the copy needs
+	src.Variables = map[string]*Variable{"brand": {Type: "color", Value: "#FF0000"}}
+	target.node.Set("fill", "$brand")
+	s.sel = []string{s.pathOf(target)}
+	raw, _, err := s.clipboardString()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dst := NewDocument()
+	// conflicting variable of a different value stays; incoming renames
+	dst.Variables = map[string]*Variable{"brand": {Type: "color", Value: "#0000FF"}}
+	s2 := newSession(dst)
+	s2.refresh()
+	s2.pasteRaw(raw, false)
+
+	if dst.Variables["brand"].Value != "#0000FF" {
+		t.Fatal("existing variable was clobbered")
+	}
+	if len(dst.Variables) != 2 {
+		t.Fatalf("conflicting var not kept both: %v", dst.Variables)
+	}
+	// if the copied node was a ref, its origin must have been imported
+	if target.node.Type == "ref" && dst.Reusable(target.node.RefID()) == nil {
+		t.Fatal("ref origin was not carried into destination doc")
+	}
+	if err := dst.Validate(); err != nil {
+		t.Fatalf("destination invalid after paste: %v", err)
+	}
+}

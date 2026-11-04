@@ -12,6 +12,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -83,6 +84,10 @@ func applyAppearance(c *ui.Context) {
 type clipPayload struct {
 	Type  string            `json:"type"` // "penpoc-clipboard"
 	Nodes []json.RawMessage `json:"nodes"`
+	// Defs/Vars carry the component origins and variables the copied
+	// subtree depends on, so cross-document paste can import them.
+	Defs []json.RawMessage      `json:"defs,omitempty"`
+	Vars map[string]*Variable `json:"vars,omitempty"`
 }
 
 const clipType = "penpoc-clipboard"
@@ -122,6 +127,14 @@ func (s *session) clipboardString() (string, int, error) {
 		}
 		p.Nodes = append(p.Nodes, raw)
 	}
+	defs, vars := s.doc.clipboardDeps(nodes)
+	for _, o := range defs {
+		raw, err := json.Marshal(o)
+		if err == nil {
+			p.Defs = append(p.Defs, raw)
+		}
+	}
+	p.Vars = vars
 	raw, _ := json.Marshal(p)
 	return string(raw), len(nodes), nil
 }
@@ -155,16 +168,31 @@ func (s *session) pasteRaw(raw string, replace bool) {
 	if parent == nil {
 		parent = s.drawParent()
 	}
+	// carried origins/variables from another document
+	var defNodes []*Node
+	for _, rawD := range p.Defs {
+		if dn, err := nodeFromRaw(rawD); err == nil {
+			defNodes = append(defNodes, dn)
+		}
+	}
+	var parsed []*Node
+	for _, rawN := range p.Nodes {
+		n, err := nodeFromRaw(rawN)
+		if err != nil {
+			s.status = err.Error()
+			return
+		}
+		parsed = append(parsed, n)
+	}
 	err := s.ws.Edit("Paste", func(d *Document) error {
 		if parent != nil && parent.Doc() != d {
 			// remap parent to the transaction document
 			parent = d.Find(parent.ID)
 		}
-		for _, rawN := range p.Nodes {
-			n, err := nodeFromRaw(rawN)
-			if err != nil {
-				return err
-			}
+		if notes := d.mergeClipDefs(defNodes, p.Vars, parsed); len(notes) > 0 {
+			s.status = strings.Join(notes, "; ")
+		}
+		for _, n := range parsed {
 			// Pasting a component that already lives here creates an
 			// instance of it rather than a second origin (COMP-01).
 			if n.Reusable() && d.Find(n.ID) != nil {

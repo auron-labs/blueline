@@ -6,7 +6,9 @@ package main
 import (
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -19,6 +21,7 @@ type editorApp struct {
 	doc        *mygo.Document[*Document]
 	sess       *session
 	compSearch string
+	newVarType string
 }
 
 // canvasMeasurer measures text through the live painter.
@@ -161,18 +164,94 @@ func (a *editorApp) sidebar(c *ui.Context) {
 		if len(s.doc.Components()) == 0 {
 			components.Text(c, "Select layers and “Create component” to start a library.").Wrap()
 		}
+		components.Button(c, "＋ Starter kit", components.ButtonSecondary).OnClick(s.insertStarterKit)
+		// imported libraries: browse + insert their components (LIB-01)
+		for _, alias := range sortedKeys(s.doc.Imports) {
+			alias := alias
+			lib := s.doc.Library(alias)
+			if lib == nil {
+				continue
+			}
+			components.Text(c, "Library · "+alias).Bold()
+			for _, comp := range lib.Components() {
+				comp := comp
+				if a.compSearch != "" && !strings.Contains(
+					strings.ToLower(nodeLabel(comp)), strings.ToLower(a.compSearch)) {
+					continue
+				}
+				id := alias + ":" + comp.ID
+				el := components.Button(c.Key("lcomp-"+id), "◇ "+nodeLabel(comp), components.ButtonSecondary)
+				el.OnClick(func() { s.insertInstanceID(id, P{100, 100}) })
+				el.Drag("component:" + id)
+			}
+		}
 
 		components.Text(c, "VARIABLES").Bold()
+		if miss := s.doc.MissingVariables(); len(miss) > 0 {
+			components.Text(c, "Missing: "+strings.Join(miss, " ")).Wrap()
+		}
 		for _, name := range sortedKeys(s.doc.Variables) {
+			name := name
 			v := s.doc.Variables[name]
+			ui.Row(c).Gap(4).Children(func() {
+				components.Text(c, "$"+name).Grow(1).Wrap()
+				components.Text(c, "· "+v.Type)
+			})
 			val := ""
 			if s2, ok := v.Value.(string); ok {
 				val = s2
-			} else if b, ok := v.Value.([]any); ok {
-				val = fmt.Sprintf("%d themed", len(b))
+			} else if f, ok := v.Value.(float64); ok {
+				val = fmt.Sprintf("%g", f)
+			} else if b, ok := v.Value.(bool); ok {
+				val = fmt.Sprintf("%v", b)
+			} else if lst, ok := v.Value.([]any); ok {
+				val = fmt.Sprintf("%d themed", len(lst))
 			}
-			components.Text(c, "$"+name+"  "+val).Wrap()
+			ui.Row(c).Gap(4).Children(func() {
+				ui.TextInput(c.Key("var-"+name), &val).Grow(1).OnChange(func() {
+					s.ws.Coalesce("var:" + name)
+					s.ws.EditSimple("Set variable", func(d *Document) {
+						if vv := d.Variables[name]; vv != nil {
+							switch vv.Type {
+							case "number":
+								if f, err := strconv.ParseFloat(val, 64); err == nil {
+									vv.Value = f
+								}
+							case "boolean":
+								vv.Value = val == "true"
+							default:
+								vv.Value = val
+							}
+						}
+					})
+				})
+				components.Button(c.Key("varr-"+name), "✎", components.ButtonSecondary).OnClick(func() {
+					s.ws.EditSimple("Rename variable", func(d *Document) {
+						if err := d.RenameVariable(name, name+"-2"); err != nil {
+							s.status = err.Error()
+						}
+					})
+					s.refresh()
+				})
+				components.Button(c.Key("vard-"+name), "⧉", components.ButtonSecondary).OnClick(func() {
+					s.ws.EditSimple("Duplicate variable", func(d *Document) { d.DuplicateVariable(name) })
+					s.refresh()
+				})
+				components.Button(c.Key("varx-"+name), "×", components.ButtonSecondary).OnClick(func() {
+					s.ws.EditSimple("Delete variable", func(d *Document) { d.DeleteVariable(name) })
+					s.refresh()
+				})
+			})
 		}
+		ui.Row(c).Gap(4).Children(func() {
+			vtype := a.newVarType
+			ui.Select(c.Key("newvar-type"), &vtype, variableTypes).OnChange(func() { a.newVarType = vtype })
+			components.Button(c, "+ Variable", components.ButtonSecondary).OnClick(func() {
+				def := map[string]any{"color": "#5646E5", "number": 16.0, "string": "text", "boolean": true}[a.newVarType]
+				s.ws.EditSimple("Add variable", func(d *Document) { d.AddVariable(a.newVarType, def) })
+				s.refresh()
+			})
+		})
 		for _, axis := range sortedKeys(s.doc.Themes) {
 			values := s.doc.Themes[axis]
 			components.Text(c, "Theme · "+axis)
@@ -724,6 +803,28 @@ func (a *editorApp) docInspector(c *ui.Context) {
 			components.Text(c, m).Wrap()
 		}
 	}
+	// LIB-01: convert a copy of this document into a library file
+	components.Button(c, "Save copy as .lib.pen", components.ButtonSecondary).OnClick(func() {
+		data, err := s.doc.Bytes()
+		if err != nil {
+			s.status = err.Error()
+			return
+		}
+		go func() {
+			path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
+				Title: "Save library", DefaultPath: "library.lib.pen",
+			})
+			if err != nil || path == "" {
+				return
+			}
+			if !strings.HasSuffix(path, ".pen") {
+				path += ".lib.pen"
+			}
+			if err := os.WriteFile(path, data, 0644); err != nil {
+				return
+			}
+		}()
+	})
 	a.settingsSection(c)
 }
 

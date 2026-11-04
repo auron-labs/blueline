@@ -1370,8 +1370,14 @@ func (s *session) createComponent() {
 
 // insertInstance places a ref to a component.
 func (s *session) insertInstance(comp *Node, at P) {
+	s.insertInstanceID(comp.ID, at)
+}
+
+// insertInstanceID places a ref by id, including library aliases
+// ("alias:id") — LIB-01.
+func (s *session) insertInstanceID(id string, at P) {
 	parent := s.drawParent()
-	n, err := s.ws.Instantiate(comp.ID, parent, at.X, at.Y)
+	n, err := s.ws.Instantiate(id, parent, at.X, at.Y)
 	if err != nil {
 		s.status = err.Error()
 		return
