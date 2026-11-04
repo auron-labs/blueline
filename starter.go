@@ -12,6 +12,11 @@ import (
 //go:embed assets/starter.lib.pen
 var starterKit []byte
 
+// starterLibrary parses the bundled starter kit (MCP get_style).
+func starterLibrary() (*Document, error) {
+	return Parse(bytes.NewReader(starterKit), "")
+}
+
 // insertStarterKit merges the bundled starter library into the open
 // document: its $kit.* variables and reusable origins are copied in
 // (skipping ids that already exist), so instances can be placed

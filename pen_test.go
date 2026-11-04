@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -230,27 +231,6 @@ func TestFlexLayout(t *testing.T) {
 	}
 }
 
-// estimateMeasure is the deterministic test measurer.
-type estimateMeasure struct{}
-
-func (estimateMeasure) MeasureText(n *Node, d *Document, t Theme, content string, wrap float64, growth string) (w, h float64) {
-	fs, _ := d.EvalNum(n, "fontSize", t)
-	if fs <= 0 {
-		fs = 16
-	}
-	w = float64(len(content)) * fs * 0.55
-	if growth == "fixed-width" || growth == "fixed-width-height" {
-		if wrap > 0 && w > wrap {
-			w = wrap
-		}
-		lines := 1
-		if wrap > 0 {
-			lines = int((float64(len(content))*fs*0.55)/wrap) + 1
-		}
-		return w, float64(lines) * fs * 1.2
-	}
-	return w, fs * 1.2
-}
 
 func TestWorkspaceUndoRedo(t *testing.T) {
 	d := parseFixture(t, "nested-frame.pen")
@@ -1022,5 +1002,75 @@ func TestScriptErrors(t *testing.T) {
 	// Errors never corrupted the tree.
 	if err := d.Validate(); err != nil {
 		t.Fatalf("doc invalid after script errors: %v", err)
+	}
+}
+
+// TestToolHost covers MCP-01/02: get_app_state, execute over the
+// tool-request protocol, get_style, read_skill.
+func TestToolHost(t *testing.T) {
+	d := NewDocument()
+	d.SetDir(t.TempDir())
+	TextMeasure = estimateMeasure{}
+	s := newSession(d)
+	s.refresh()
+	h := &toolHost{sessions: map[string]*session{"/tmp/a.pen": s}}
+
+	st, err := h.call("get_app_state", nil)
+	if err != nil || st.(map[string]any)["app"] != "penpoc" {
+		t.Fatalf("app state: %v %v", st, err)
+	}
+	res, err := h.call("execute", json.RawMessage(
+		`{"filePath":"/tmp/a.pen","input":"doc.create('rectangle',{x:1,y:2,width:5,height:6,fill:'#FF0000'})"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.NodeCount() != 1 {
+		t.Fatalf("execute added %d nodes", d.NodeCount())
+	}
+	r := res.(map[string]any)
+	if r["ok"] != true {
+		t.Fatalf("execute result: %v", r)
+	}
+	// Bad input reports an error and leaves the doc alone.
+	before := d.NodeCount()
+	if _, err := h.call("execute", json.RawMessage(
+		`{"filePath":"/tmp/a.pen","input":"syntax((("}`)); err == nil {
+		t.Fatal("expected execute error")
+	}
+	if d.NodeCount() != before {
+		t.Fatal("failed execute mutated document")
+	}
+	if _, err := h.call("execute", json.RawMessage(
+		`{"filePath":"/tmp/missing.pen","input":"1"}`)); err == nil {
+		t.Fatal("expected doc-not-open error")
+	}
+	st2, err := h.call("get_style", json.RawMessage(`{"name":"starter"}`))
+	if err != nil || st2.(map[string]any)["name"] != "starter" {
+		t.Fatalf("get_style: %v %v", st2, err)
+	}
+	if txt := readSkill(""); !strings.Contains(txt, "execute") {
+		t.Fatal("SKILL.md missing")
+	}
+}
+
+// TestHeadlessCLI covers CLI-01/02: validate, info, export.
+func TestHeadlessCLI(t *testing.T) {
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "bad.pen")
+	os.WriteFile(bad, []byte(`{"version":"2.22","children":[{"id":"a","type":"nope"}]}`), 0644)
+	if handled, code := runCLI([]string{"validate", bad}); !handled || code == 0 {
+		t.Fatalf("validate bad: handled=%v code=%d", handled, code)
+	}
+	good := filepath.Join(dir, "ok.pen")
+	os.WriteFile(good, []byte(`{"version":"2.22","children":[{"id":"r","type":"rectangle","x":0,"y":0,"width":10,"height":10,"fill":"#F00"}]}`), 0644)
+	if _, code := runCLI([]string{"validate", good}); code != 0 {
+		t.Fatalf("validate good: %d", code)
+	}
+	out := filepath.Join(dir, "out.svg")
+	if _, code := runCLI([]string{"export", good, "-f", "svg", "-o", out}); code != 0 {
+		t.Fatalf("export: %d", code)
+	}
+	if b, err := os.ReadFile(out); err != nil || !strings.Contains(string(b), "<rect") {
+		t.Fatalf("cli export: %v", err)
 	}
 }

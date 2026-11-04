@@ -77,9 +77,18 @@ func run() error {
 	)
 	mygo.App.SetMenu(mygo.NewMenu(items))
 
+	// MCP-02: the tool bus serves every open document's session on the
+	// app socket, filePath-keyed like the reference pencil-<app>.sock.
+	home, _ := os.UserHomeDir()
+	sock := filepath.Join(home, ".penpoc", "socket", "penpoc.sock")
+	serveToolSocket(appTools, sock)
+
 	mygo.App.WhenReady(openDashboard)
 	return mygo.App.Run()
 }
+
+// appTools routes MCP tool calls to open document sessions.
+var appTools = &toolHost{sessions: map[string]*session{}}
 
 // makeWindow builds the editor window for one document.
 func makeWindow(doc *mygo.Document[*Document]) *mygo.Window {
@@ -93,6 +102,9 @@ func makeWindow(doc *mygo.Document[*Document]) *mygo.Window {
 		Content: ui.View(func(c *ui.Context) {
 			if app.sess == nil {
 				app.sess = openSession(doc)
+				if p := doc.Path(); p != "" {
+					appTools.sessions[p] = app.sess
+				}
 			}
 			app.view(c)
 		}),
@@ -139,6 +151,10 @@ func readBboltSetting(dbPath, key string) ([]byte, error) {
 var _ = fmt.Sprintf
 
 func main() {
+	// CLI-01: headless subcommands run before any GUI startup.
+	if handled, code := runCLI(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}

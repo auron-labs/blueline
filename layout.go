@@ -602,3 +602,24 @@ func rawOf(n *Node, key string) any {
 	v, _ := n.get(key)
 	return v
 }
+// estimateMeasure is the deterministic test measurer.
+type estimateMeasure struct{}
+
+func (estimateMeasure) MeasureText(n *Node, d *Document, t Theme, content string, wrap float64, growth string) (w, h float64) {
+	fs, _ := d.EvalNum(n, "fontSize", t)
+	if fs <= 0 {
+		fs = 16
+	}
+	w = float64(len(content)) * fs * 0.55
+	if growth == "fixed-width" || growth == "fixed-width-height" {
+		if wrap > 0 && w > wrap {
+			w = wrap
+		}
+		lines := 1
+		if wrap > 0 {
+			lines = int((float64(len(content))*fs*0.55)/wrap) + 1
+		}
+		return w, float64(lines) * fs * 1.2
+	}
+	return w, fs * 1.2
+}
