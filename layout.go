@@ -193,6 +193,20 @@ func (ctx *layoutCtx) expand(n *Node) *expanded {
 		return ctx.d.expandRef(n)
 	}
 	e := &expanded{node: n, source: n}
+	// SCRIPT-01/02: script children are generated, not serialized.
+	if n.Type == "script" {
+		kids, err := ctx.d.scriptKids(n)
+		e.scriptErr = err
+		for _, c := range kids {
+			ce := ctx.expand(c)
+			if ce == nil {
+				continue
+			}
+			ce.owner = e
+			e.kids = append(e.kids, ce)
+		}
+		return e
+	}
 	for _, c := range n.Children {
 		ce := ctx.expand(c)
 		if ce == nil {
@@ -360,7 +374,7 @@ func (ctx *layoutCtx) layoutChildren(e *expanded, t Theme) {
 	if layout == "" {
 		layout = "horizontal"
 	}
-	if n.Type == "group" {
+	if n.Type == "group" || n.Type == "script" {
 		layout = "none"
 	}
 	justify, _ := ctx.d.EvalStr(n, "justifyContent", t)
@@ -376,7 +390,7 @@ func (ctx *layoutCtx) layoutChildren(e *expanded, t Theme) {
 	}
 	content := Rect{X: cx, Y: cy, W: cw, H: ch}
 	horizontal := layout == "horizontal"
-	noLayout := layout == "none" || n.Type == "group"
+	noLayout := layout == "none" || n.Type == "group" || n.Type == "script"
 
 	// Split children into flow vs absolute.
 	var flow, abs []*expanded

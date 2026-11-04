@@ -208,6 +208,7 @@ type expanded struct {
 	ref    *Node  // top ref node responsible for this subtree
 	owner  *expanded // expanded parent (nil at expansion root)
 	kids   []*expanded
+	scriptErr error // script node run error, surfaced on canvas+inspector
 }
 
 // expandRef builds the visible tree for a ref node: the origin's clone

@@ -257,10 +257,18 @@ func (st *drawState) icon(p *ui.Painter, e *expanded, box Rect, t Theme, opacity
 }
 
 // scriptPlaceholder marks a script node's region when it produced no
-// children (errors surface on the node badge in the UI layer).
+// children; run errors are lettered on the node (SCRIPT-02).
 func (st *drawState) scriptPlaceholder(p *ui.Painter, e *expanded, box Rect, t Theme, opacity float32) {
 	r := boxRect(box)
 	p.StrokeDashed(r, ui.RGBA(90, 140, 240, 0.5490), 4, 1)
+	msg := "ƒ script"
+	if e.scriptErr != nil {
+		msg = "ƒ " + e.scriptErr.Error()
+		if len(msg) > 60 {
+			msg = msg[:60] + "…"
+		}
+	}
+	p.Text(float32(box.X+4), float32(box.Y+4), msg, 11, ui.RGBA(90, 140, 240, 1).Alpha(opacity))
 }
 
 // browserNode draws a framed placeholder with the node's URL.

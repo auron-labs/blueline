@@ -10,7 +10,34 @@
       "y": 0,
       "w": 200,
       "h": 100
+    },
+    {
+      "path": "gen/row-0",
+      "type": "rectangle",
+      "x": 0,
+      "y": 0,
+      "w": 200,
+      "h": 20,
+      "fill": "#5646E5"
+    },
+    {
+      "path": "gen/row-1",
+      "type": "rectangle",
+      "x": 0,
+      "y": 24,
+      "w": 200,
+      "h": 20,
+      "fill": "#5646E5"
+    },
+    {
+      "path": "gen/row-2",
+      "type": "rectangle",
+      "x": 0,
+      "y": 48,
+      "w": 200,
+      "h": 20,
+      "fill": "#5646E5"
     }
   ],
-  "renderHash": "947b03bc5f3207f8c6e918a95a5e5b631a60a67172c65e00c7a18bf913e9c68e"
+  "renderHash": "9ed26c7079681a605797329ebfe9dbf1c35d9a83fe13970319e41ed23ec5f405"
 }

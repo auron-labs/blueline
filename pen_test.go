@@ -928,3 +928,99 @@ func TestCSSTokenSync(t *testing.T) {
 		t.Fatalf("round-trip accent: %+v", d2.Variables["accent"])
 	}
 }
+
+// TestScriptNode covers SCRIPT-01..03: header inputs, isolated run,
+// generated children, error surfacing, and convert-to-layers undo.
+func TestScriptNode(t *testing.T) {
+	f, err := os.Open("fixtures/script-node.pen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	abs, _ := filepath.Abs("fixtures")
+	d, err := Parse(f, abs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	TextMeasure = estimateMeasure{}
+	s := newSession(d)
+	s.refresh()
+
+	var sn *expanded
+	for _, r := range s.roots {
+		if r.node.Type == "script" {
+			sn = r
+		}
+	}
+	if sn == nil {
+		t.Fatal("no script node")
+	}
+	if len(sn.kids) != 3 {
+		t.Fatalf("generator produced %d kids", len(sn.kids))
+	}
+	if b, ok := s.boxes[sn.kids[2]]; !ok || b.Y <= 0 {
+		t.Fatalf("generated kid layout wrong: %v", b)
+	}
+	// Inputs flow through: count=3 honored; a rerun with different
+	// inputs regenerates.
+	sn.node.Set("inputs", map[string]any{"count": 2, "label": "X"})
+	s.refresh()
+	sn = s.roots[0]
+	if len(sn.kids) != 2 {
+		t.Fatalf("inputs rerun produced %d", len(sn.kids))
+	}
+
+	// Convert to layers: one undoable transaction (SCRIPT-03).
+	before := s.roots[0].node.Type
+	if err := s.convertScript(s.roots[0]); err != nil {
+		t.Fatal(err)
+	}
+	s.refresh()
+	if g := s.roots[0].node; g.Type != "group" || len(g.Children) != 2 {
+		t.Fatalf("converted: %s kids=%d", g.Type, len(g.Children))
+	}
+	s.ws.Undo()
+	s.refresh()
+	if s.roots[0].node.Type != before {
+		t.Fatalf("undo did not restore script node: %s", s.roots[0].node.Type)
+	}
+}
+
+// TestScriptErrors covers SCRIPT-02 containment: missing file,
+// infinite loop, and no-host-access errors surface without mutating
+// the document.
+func TestScriptErrors(t *testing.T) {
+	dir := t.TempDir()
+	d := NewDocument()
+	d.SetDir(dir)
+	TextMeasure = estimateMeasure{}
+	s := newSession(d)
+	s.refresh()
+
+	mk := func(uri string) *expanded {
+		n := &Node{Type: "script", ID: d.newID("s"), Props: map[string]any{
+			"x": 0.0, "y": 0.0, "width": 100.0, "height": 100.0, "scriptUri": uri,
+		}}
+		d.AddChild(nil, n)
+		s.refresh()
+		return s.byPath[s.pathOf(s.roots[len(s.roots)-1])]
+	}
+	e := mk("nope.js")
+	if e.scriptErr == nil {
+		t.Fatal("missing file should error")
+	}
+	os.WriteFile(filepath.Join(dir, "loop.js"), []byte(`function generate(){ for(;;){} }`), 0644)
+	e = mk("loop.js")
+	if e.scriptErr == nil || !strings.Contains(e.scriptErr.Error(), "limit") {
+		t.Fatalf("loop not contained: %v", e.scriptErr)
+	}
+	os.WriteFile(filepath.Join(dir, "io.js"), []byte(`function generate(){ return {children: fetch('x')} }`), 0644)
+	e = mk("io.js")
+	if e.scriptErr == nil {
+		t.Fatal("fetch must not exist in the sandbox")
+	}
+	// Errors never corrupted the tree.
+	if err := d.Validate(); err != nil {
+		t.Fatalf("doc invalid after script errors: %v", err)
+	}
+}

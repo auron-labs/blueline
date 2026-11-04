@@ -230,6 +230,10 @@ type Document struct {
 	Variables map[string]*Variable `json:"variables,omitempty"`
 	Children  []*Node             `json:"children"`
 
+	// scripts caches script-node runs keyed by node ID (derived, not
+	// serialized).
+	scripts map[string]*scriptRun
+
 	// dir resolves relative imports, images, scripts and shader URLs.
 	dir string
 	// libs caches imported documents by alias.

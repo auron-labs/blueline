@@ -1036,6 +1036,61 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *expanded) {
 		}
 	}
 
+	// script node: typed inputs, errors, convert (SCRIPT-01..03)
+	if n.Type == "script" {
+		components.Text(c, "SCRIPT").Bold()
+		a.strField(c, e, "scriptUri", "File")
+		r := s.doc.scriptRunFor(n)
+		if r.err != nil {
+			components.Text(c, "Error: "+r.err.Error()).Wrap()
+		}
+		for _, in := range r.inputs {
+			in := in
+			cur, _ := n.get("inputs")
+			m, _ := cur.(map[string]any)
+			v := in.Def
+			if m != nil {
+				if x, ok := m[in.Name]; ok {
+					v = x
+				}
+			}
+			setInput := func(x any) {
+				s.ws.EditSimple("Set input", func(d *Document) {
+					mm := map[string]any{}
+					if m != nil {
+						for k, val := range m {
+							mm[k] = val
+						}
+					}
+					mm[in.Name] = x
+					n.Set("inputs", mm)
+				})
+				s.refresh()
+			}
+			switch in.Type {
+			case "number":
+				f, _ := v.(float64)
+				ui.NumberInput(c.Key("si-"+in.Name), &f, -1e9, 1e9, 1).OnChange(func() { setInput(f) })
+			case "boolean":
+				b, _ := v.(bool)
+				ui.Checkbox(c.Key("si-"+in.Name), &b, in.Name).OnChange(func() { setInput(b) })
+			default:
+				str, _ := v.(string)
+				ui.TextInput(c.Key("si-"+in.Name), &str).Placeholder(in.Name).OnChange(func() { setInput(str) })
+			}
+			if in.Desc != "" {
+				components.Text(c, in.Name+" — "+in.Desc).Wrap()
+			}
+		}
+		components.Button(c, "Convert to layers", components.ButtonSecondary).OnClick(func() {
+			if err := s.convertScript(e); err != nil {
+				s.status = err.Error()
+			} else {
+				s.refresh()
+			}
+		})
+	}
+
 	// container layout
 	if n.Type == "frame" || n.Type == "group" {
 		components.Text(c, "LAYOUT").Bold()
