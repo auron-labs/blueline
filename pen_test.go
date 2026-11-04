@@ -464,3 +464,138 @@ func TestEditorOps(t *testing.T) {
 		t.Fatal("rotate undo missing")
 	}
 }
+
+// TestPenToolAndPathEdit exercises the pen tool commit, geometry
+// round-trip, node-edit mode, point moves/inserts/deletes, and smooth
+// toggling (DRAW-01).
+func TestPenToolAndPathEdit(t *testing.T) {
+	d := NewDocument()
+	TextMeasure = estimateMeasure{}
+	s := newSession(d)
+	s.refresh()
+
+	// pen: three corner points + one smooth, closed
+	s.tool = toolPen
+	s.penPress(P{0, 0})
+	s.penPress(P{100, 0})
+	s.penPress(P{100, 100})
+	s.penDragPull(P{140, 100}) // smooth handles on the last point
+	if s.drag == nil {
+		t.Fatal("pen drag not active")
+	}
+	s.drag = nil
+	s.penClosed = true
+	s.commitPen()
+	if d.NodeCount() != 1 {
+		t.Fatalf("pen commit: %d nodes", d.NodeCount())
+	}
+	s.refresh()
+	if len(d.Children) != 1 {
+		t.Fatalf("roots = %d", len(d.Children))
+	}
+	n := d.Children[0]
+	if n.Type != "path" {
+		t.Fatalf("type = %s", n.Type)
+	}
+	geom := n.Str("geometry")
+	if geom == "" || geom[0] != 'M' {
+		t.Fatalf("geometry = %q", geom)
+	}
+
+	// round-trip through geoToPen
+	g, err := parseSVGPath(geom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pts, closed, ok := geoToPen(g)
+	if !ok || !closed || len(pts) != 3 {
+		t.Fatalf("geoToPen: %v %v %d", ok, closed, len(pts))
+	}
+	if pts[2].C2 == nil {
+		t.Fatal("smooth point lost C2 in round-trip")
+	}
+
+	// enter node-edit mode and move a point
+	e := s.findPath(s.pathOf(s.roots[0]))
+	s.enterPathEdit(e)
+	if s.pathEdit == "" || len(s.editPts) != 3 {
+		t.Fatalf("enterPathEdit: %q %d", s.pathEdit, len(s.editPts))
+	}
+	s.editPts[1].P = P{120, 0}
+	s.writeBackPoints("move")
+	s.refresh()
+	if n2 := s.byPath[s.pathEdit]; n2 == nil {
+		t.Fatal("path edit lost node")
+	}
+	if g2, _ := parseSVGPath(s.byPath[s.pathEdit].node.Str("geometry")); g2 == nil {
+		t.Fatal("geometry invalid after move")
+	}
+
+	// insert on segment 0→1, then delete it again
+	before := len(s.editPts)
+	s.insertPoint(0, 0.5)
+	if len(s.editPts) != before+1 {
+		t.Fatalf("insert: %d pts", len(s.editPts))
+	}
+	s.editSel = 1
+	s.deletePoint()
+	if len(s.editPts) != before {
+		t.Fatalf("delete: %d pts", len(s.editPts))
+	}
+
+	// smooth toggle and exit
+	s.togglePointSmooth(0)
+	s.exitPathEdit()
+	if s.pathEdit != "" {
+		t.Fatal("exitPathEdit")
+	}
+	if err := d.Validate(); err != nil {
+		t.Fatalf("doc invalid: %v", err)
+	}
+}
+
+// TestPathSplit covers closed-loop opening and open-path splitting.
+func TestPathSplit(t *testing.T) {
+	d := NewDocument()
+	TextMeasure = estimateMeasure{}
+	s := newSession(d)
+	s.refresh()
+	root := &Node{Type: "path", ID: "p1", Props: map[string]any{
+		"x": 0.0, "y": 0.0, "width": 100.0, "height": 100.0,
+		"geometry": "M0 0 L100 0 L100 100 L0 100 Z",
+		"stroke":   "#202430",
+	}}
+	d.AddChild(nil, root)
+	s.refresh()
+
+	// open the closed loop at corner 1 (100,0)
+	e := s.byPath[s.pathOf(s.roots[0])]
+	s.enterPathEdit(e)
+	s.editSel = 1
+	s.splitAtPoint()
+	s.refresh()
+	if n := d.Find("p1"); n == nil || strings.HasSuffix(n.Str("geometry"), "Z") {
+		t.Fatalf("closed split should open the path: %v", n)
+	}
+	if !s.ws.Undo() {
+		t.Fatal("split undo")
+	}
+	s.refresh()
+	s.exitPathEdit()
+	if !s.ws.Redo() {
+		t.Fatal("split redo")
+	}
+	s.refresh()
+
+	// split the open path at a middle point → two nodes
+	e = s.byPath[s.pathOf(s.roots[0])]
+	s.enterPathEdit(e)
+	s.editSel = 2
+	s.splitAtPoint()
+	if d.NodeCount() != 2 {
+		t.Fatalf("open split: %d nodes", d.NodeCount())
+	}
+	if err := d.Validate(); err != nil {
+		t.Fatalf("invalid after split: %v", err)
+	}
+}

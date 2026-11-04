@@ -6,10 +6,22 @@ package main
 // those are not vendored — bundled equivalents render for common
 // names and everything else falls back to the labeled placeholder.
 
+import "sort"
+
 // builtinIcon returns the path for a common icon name.
 func builtinIcon(name string) (*geoPath, bool) {
 	g, ok := builtinIcons[name]
 	return g, ok
+}
+
+// iconNames lists the bundled icon set (sorted for the picker).
+func iconNames() []string {
+	out := make([]string, 0, len(builtinIcons))
+	for k := range builtinIcons {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func gpath(cmds ...any) *geoPath {

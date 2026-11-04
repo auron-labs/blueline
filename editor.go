@@ -24,6 +24,9 @@ const (
 	toolText
 	toolNote
 	toolLine
+	toolPen
+	toolPolygon
+	toolIcon
 )
 
 var toolOrder = []struct {
@@ -39,6 +42,9 @@ var toolOrder = []struct {
 	{toolText, "Text", ui.KeyT},
 	{toolNote, "Note", ui.KeyN},
 	{toolLine, "Line", ui.KeyL},
+	{toolPen, "Pen", ui.KeyP},
+	{toolPolygon, "Polygon", ui.KeyY},
+	{toolIcon, "Icon", ui.KeyI},
 }
 
 // session is the per-document editing state.
@@ -68,6 +74,18 @@ type session struct {
 	renameBuf string            // rename field text
 	showLayers    bool
 	showInspector bool
+
+	// pen tool in-progress path
+	penPts    []penPoint
+	penClosed bool
+	// node-edit mode (double-click a path): point/handle editing
+	pathEdit   string
+	editPts    []penPoint
+	editClosed bool
+	editSel    int
+	// in-canvas text editing
+	textEdit string // expanded path being edited, "" none
+	textBuf  string
 
 	// per-frame expanded tree for hit tests and panels
 	roots  []*expanded
@@ -344,6 +362,20 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 		s.drag = &gesture{kind: "pan", screen: pt}
 		return
 	}
+	if s.textEdit != "" {
+		// clicking away commits the text edit
+		s.commitTextEdit()
+	}
+	if s.tool == toolPen {
+		s.penPress(dp)
+		return
+	}
+	if s.pathEdit != "" {
+		if s.pathEditPress(dp, mods{dbl: ev.Clicks >= 2, alt: ev.Mods&ui.Alt != 0}) {
+			return
+		}
+		s.exitPathEdit()
+	}
 	switch s.tool {
 	case toolHand:
 		s.drag = &gesture{kind: "pan", screen: pt}
@@ -371,7 +403,14 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 		}
 		if e != nil {
 			if ev.Clicks >= 2 {
-				s.enterNode(e)
+				switch {
+				case e.node.Type == "text" || e.node.Type == "note":
+					s.startTextEdit(e)
+				case e.node.Type == "path":
+					s.enterPathEdit(e)
+				default:
+					s.enterNode(e)
+				}
 				return
 			}
 			s.clickSelect(e, ev.Mods&ui.Shift != 0)
@@ -508,6 +547,12 @@ func (s *session) dragMove(pt P, ev ui.InputEvent) {
 			W: math.Abs(g.last.X - g.start.X),
 			H: math.Abs(g.last.Y - g.start.Y),
 		}
+	case "penpoint":
+		s.penDragPull(dp)
+	case "ptmove":
+		s.ptMove(g.handle, dp)
+	case "hmove":
+		s.hMove(g.handle, g.rotPos["which"].X, dp, ev.Mods&ui.Alt != 0)
 	}
 }
 
@@ -805,6 +850,9 @@ func (s *session) drop(pt P, ev ui.InputEvent) {
 	switch g.kind {
 	case "move", "resize", "rotate":
 		s.ws.EndGesture()
+	case "ptmove", "hmove":
+		s.ws.EndGesture()
+		s.writeBackPoints("Edit path")
 	case "press":
 		if !g.moved {
 			// plain click: selection already applied on press
@@ -906,6 +954,16 @@ func (s *session) newShape(d *Document, r Rect, clicked bool) *Node {
 			"strokeWidth": 2.0,
 		})
 		return n
+	case toolPolygon:
+		if clicked {
+			w, h = 100, 100
+		}
+		return mk("polygon", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": "#D9D9D9", "polygonCount": 5.0})
+	case toolIcon:
+		if clicked {
+			w, h = 24, 24
+		}
+		return mk("icon", map[string]any{"x": x, "y": y, "width": w, "height": h, "icon": "star", "fill": "#202430"})
 	}
 	return nil
 }
@@ -1024,14 +1082,40 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 		s.status = map[bool]string{true: "Snap to pixel on", false: "Snap to pixel off"}[appPrefs.SnapPixel]
 		return true
 	case ev.Key == ui.KeyEscape:
-		if s.enter != "" {
+		switch {
+		case s.pathEdit != "":
+			s.exitPathEdit()
+		case len(s.penPts) > 0:
+			s.commitPen()
+			s.tool = toolSelect
+		case s.textEdit != "":
+			s.commitTextEdit()
+		case s.enter != "":
 			s.exitEnter()
-		} else {
+		default:
 			s.sel = nil
 		}
 		return true
+	case ev.Key == ui.KeyEnter:
+		if len(s.penPts) > 0 {
+			s.commitPen()
+			s.tool = toolSelect
+			return true
+		}
+		if s.pathEdit != "" {
+			s.exitPathEdit()
+			return true
+		}
+		return false
 	case ev.Key == ui.KeyDelete || ev.Key == ui.KeyBackspace:
+		if s.pathEdit != "" {
+			s.deletePoint()
+			return true
+		}
 		s.deleteSelection()
+		return true
+	case ev.Key == ui.KeyX && s.pathEdit != "" && !cmd:
+		s.splitAtPoint()
 		return true
 	case ev.Key == ui.KeyLeft, ev.Key == ui.KeyRight, ev.Key == ui.KeyUp, ev.Key == ui.KeyDown:
 		d := appPrefs.NudgeSmall
@@ -1055,6 +1139,9 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 	if !cmd && !shift && ev.Mods&ui.Alt == 0 {
 		for _, t := range toolOrder {
 			if ev.Key == t.key {
+				if len(s.penPts) > 0 {
+					s.commitPen()
+				}
 				s.tool = t.kind
 				return true
 			}

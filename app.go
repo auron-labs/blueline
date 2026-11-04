@@ -360,11 +360,50 @@ func (s *session) dropOnLayer(target *expanded, fromPath string, after bool) {
 }
 
 func (a *editorApp) canvas(c *ui.Context) {
-	ui.Column(c).Grow(1).FillHeight().Background(ui.RGB(231, 233, 238)).Clip().
+	el := ui.Column(c).Grow(1).FillHeight().Background(ui.RGB(231, 233, 238)).Clip().
 		Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r) }).
 		HandleInput(func(ev ui.InputEvent) bool { return a.canvasInput(c, ev) }).
 		Focusable().
 		Label("Design canvas")
+	if a.sess.textEdit != "" {
+		a.textEditOverlay(c, el)
+	}
+}
+
+// textEditOverlay floats a live text editor over the edited node
+// (DRAW-02). Edits write through on every keystroke, coalesced.
+func (a *editorApp) textEditOverlay(c *ui.Context, canvasEl ui.Element) {
+	s := a.sess
+	e := s.findPath(s.textEdit)
+	if e == nil {
+		s.commitTextEdit()
+		return
+	}
+	box, ok := s.boxes[e]
+	if !ok {
+		return
+	}
+	cb := canvasEl.Bounds()
+	sr := s.scrRect(box)
+	fs := propNum(s, e, "fontSize") * s.zoom
+	if fs <= 0 {
+		fs = 16 * s.zoom
+	}
+	ui.Overlay(c, func() {
+		ui.TextArea(c.Key("textedit-"+s.textEdit), &s.textBuf).
+			Absolute().Left(cb.X+sr.X).Top(cb.Y+sr.Y).
+			Width(maxf(80, sr.W+12)).Height(maxf(float32(fs)*1.6, sr.H+12)).
+			Font(propStr(s, e, "fontFamily")).FontSize(float32(fs)).
+			Focus().
+			OnChange(s.liveTextEdit).
+			OnTextKey(func(k ui.TextKey) bool {
+				if k.Key == ui.KeyEscape {
+					s.commitTextEdit()
+					return true
+				}
+				return false
+			})
+	})
 }
 
 func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect) {
@@ -466,6 +505,50 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 		if g.kind == "draw" && g.drawR.W > 0 {
 			p.StrokeDashed(s.scrRect(g.drawR), accent, 0, 1)
 		}
+	}
+
+	// pen-tool in-progress path
+	if len(s.penPts) > 0 {
+		a.drawPenChrome(p, s.penPts, s.penClosed, -1)
+	}
+	// node-edit mode: editable points + handles
+	if s.pathEdit != "" {
+		a.drawPenChrome(p, s.editPts, s.editClosed, s.editSel)
+	}
+}
+
+// drawPenChrome strokes a pen-point path and draws its anchors and
+// bezier handles (screen space).
+func (a *editorApp) drawPenChrome(p *ui.Painter, pts []penPoint, closed bool, sel int) {
+	s := a.sess
+	accent := ui.RGB(112, 74, 240)
+	sp := func(pt P) (float32, float32) {
+		return float32(pt.X*s.zoom + s.panX), float32(pt.Y*s.zoom + s.panY)
+	}
+	if len(pts) > 1 {
+		b := penBounds(pts)
+		if g, err := parseSVGPath(penGeometry(pts, closed, b.X, b.Y)); err == nil {
+			path := g.Path(float32(b.X*s.zoom+s.panX), float32(b.Y*s.zoom+s.panY), float32(s.zoom), float32(s.zoom))
+			p.StrokePath(path, 1.5, ui.RGBA(112, 74, 240, 0.7843))
+		}
+	}
+	for i, pt := range pts {
+		px, py := sp(pt.P)
+		for _, h := range [2]*P{pt.C1, pt.C2} {
+			if h == nil {
+				continue
+			}
+			hx, hy := sp(*h)
+			p.Line(px, py, hx, hy, 1, ui.RGBA(112, 74, 240, 0.4706))
+			p.Fill(ui.Rect{X: hx - 3, Y: hy - 3, W: 6, H: 6}, ui.RGB(255, 255, 255), 3)
+			p.Stroke(ui.Rect{X: hx - 3, Y: hy - 3, W: 6, H: 6}, accent, 3, 1)
+		}
+		fill := ui.RGB(255, 255, 255)
+		if i == sel || i == 0 && len(pts) > 2 && s.tool == toolPen {
+			fill = accent
+		}
+		p.Fill(ui.Rect{X: px - 4, Y: py - 4, W: 8, H: 8}, fill, 1)
+		p.Stroke(ui.Rect{X: px - 4, Y: py - 4, W: 8, H: 8}, accent, 1, 1.5)
 	}
 }
 
@@ -703,8 +786,35 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *expanded) {
 	if n.Type == "text" || n.Type == "note" {
 		components.Text(c, "TEXT").Bold()
 		a.strField(c, e, "content", "Content")
+		a.strField(c, e, "fontFamily", "Font")
+		a.strField(c, e, "fontWeight", "Weight")
 		a.numField(c, e, "fontSize", "Size", 1, 400)
+		a.numField(c, e, "letterSpacing", "Spacing", -20, 100)
+		a.numField(c, e, "lineHeight", "Leading", 0, 500)
 		a.colorField(c, e, "fill", "Color")
+		align := propStr(s, e, "textAlign")
+		ui.Select(c.Key("ta-"+s.pathOf(e)), &align, []string{"", "left", "center", "right", "justify"}).OnChange(func() {
+			s.ws.EditSimple("Set align", func(d *Document) { s.setProp(e, "textAlign", align) })
+		})
+		growth := propStr(s, e, "textGrowth")
+		ui.Select(c.Key("tg-"+s.pathOf(e)), &growth, []string{"", "auto", "fixed-width", "fixed-width-height"}).OnChange(func() {
+			s.ws.EditSimple("Set growth", func(d *Document) { s.setProp(e, "textGrowth", growth) })
+		})
+	}
+	if n.Type == "note" {
+		a.colorField(c, e, "color", "Note color")
+	}
+	if n.Type == "polygon" {
+		a.numField(c, e, "polygonCount", "Sides", 3, 24)
+	}
+	if n.Type == "path" {
+		components.Button(c, "Edit points", components.ButtonSecondary).OnClick(func() { s.enterPathEdit(e) })
+	}
+	if n.Type == "icon" {
+		name := propStr(s, e, "icon")
+		ui.Select(c.Key("ic-"+s.pathOf(e)), &name, iconNames()).OnChange(func() {
+			s.ws.EditSimple("Set icon", func(d *Document) { s.setProp(e, "icon", name) })
+		})
 	}
 
 	// container layout
