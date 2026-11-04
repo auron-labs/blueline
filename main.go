@@ -14,7 +14,9 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -38,18 +40,50 @@ func run() error {
 			return d.Write(w)
 		},
 		Snapshot: func(d *Document) *Document { return d.Clone() },
+		// Equal makes undoing back to the saved text clear the dirty
+		// state: serialized .pen output is deterministic.
+		Equal: func(a, b *Document) bool {
+			var ba, bb bytes.Buffer
+			if a != nil {
+				_ = a.Write(&ba)
+			}
+			if b != nil {
+				_ = b.Write(&bb)
+			}
+			return bytes.Equal(ba.Bytes(), bb.Bytes())
+		},
 		Window:   makeWindow,
 		Autosave: mygo.AutosaveInPlace,
+		// The dashboard is the launch surface, not an empty document.
+		NoUntitled: true,
 	})
 
 	mygo.App.SetName("Penpoc")
+
+	items := []*mygo.MenuItem{}
+	if runtime.GOOS == "darwin" {
+		items = append(items, &mygo.MenuItem{Role: mygo.RoleAppMenu})
+	}
+	items = append(items,
+		&mygo.MenuItem{Role: mygo.RoleFileMenu},
+		&mygo.MenuItem{Role: mygo.RoleEditMenu},
+		&mygo.MenuItem{Label: "Window", Submenu: []*mygo.MenuItem{
+			{Label: "Dashboard", Accelerator: "CmdOrCtrl+Shift+D",
+				Click: func(*mygo.MenuItem, *mygo.Window) { openDashboard() }},
+			{Type: mygo.MenuItemSeparator},
+			{Role: mygo.RoleMinimize}, {Role: mygo.RoleZoom}, {Role: mygo.RoleClose},
+		}},
+	)
+	mygo.App.SetMenu(mygo.NewMenu(items))
+
+	mygo.App.WhenReady(openDashboard)
 	return mygo.App.Run()
 }
 
 // makeWindow builds the editor window for one document.
 func makeWindow(doc *mygo.Document[*Document]) *mygo.Window {
 	app := &editorApp{doc: doc}
-	return mygo.NewWindow(mygo.WindowOptions{
+	w := mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Penpoc",
 		Width:     1280,
 		Height:    840,
@@ -62,6 +96,21 @@ func makeWindow(doc *mygo.Document[*Document]) *mygo.Window {
 			app.view(c)
 		}),
 	})
+	// FILE-01: drop .pen files on an editor window to open them (an
+	// already-open file is focused, not opened twice).
+	w.OnFileDrop(func(e *mygo.FileDropEvent) {
+		for _, p := range e.Paths {
+			if !strings.EqualFold(filepath.Ext(p), ".pen") {
+				continue
+			}
+			if _, err := docs.Open(p); err != nil {
+				reportError(err)
+			} else {
+				addRecent(p)
+			}
+		}
+	})
+	return w
 }
 
 func itoa(v int) string { return strconv.Itoa(v) }

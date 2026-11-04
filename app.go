@@ -569,9 +569,16 @@ func openSession(doc *mygo.Document[*Document]) *session {
 	s := newSession(doc.Content())
 	if p := doc.Path(); p != "" {
 		s.doc.SetDir(filepath.Dir(p))
+		addRecent(p)
 	}
 	s.changedFn = func() { doc.Changed() }
 	s.ws.OnChange = func() { doc.Changed() }
+	doc.OnStateChange(func(st mygo.DocumentState) {
+		if st.Path != "" {
+			s.doc.SetDir(filepath.Dir(st.Path))
+			addRecent(st.Path)
+		}
+	})
 	doc.OnReload(func() {
 		s.doc = doc.Content()
 		s.ws.Doc = s.doc
