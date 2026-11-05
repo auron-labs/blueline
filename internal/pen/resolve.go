@@ -26,9 +26,9 @@ import (
 // Theme is the effective axis->value map during evaluation.
 type Theme map[string]string
 
-// defaultTheme derives the document's default theme (first value of
+// DefaultTheme derives the document's default theme (first value of
 // each axis, overridden by the app's ThemeOverride selection).
-func (d *Document) defaultTheme() Theme {
+func (d *Document) DefaultTheme() Theme {
 	t := Theme{}
 	for axis, values := range d.Themes {
 		if len(values) > 0 {
@@ -43,14 +43,14 @@ func (d *Document) defaultTheme() Theme {
 	return t
 }
 
-// nodeTheme returns the theme in effect at a node (document default
+// NodeTheme returns the theme in effect at a node (document default
 // overridden by every ancestor's `theme` property, nearest last).
-func (d *Document) nodeTheme(n *Node) Theme {
+func (d *Document) NodeTheme(n *Node) Theme {
 	var chain []*Node
 	for p := n; p != nil; p = p.parent {
 		chain = append(chain, p)
 	}
-	t := d.defaultTheme()
+	t := d.DefaultTheme()
 	for i := len(chain) - 1; i >= 0; i-- {
 		if m, ok := chain[i].get("theme"); ok {
 			if tm, ok := m.(map[string]any); ok {
@@ -81,16 +81,20 @@ func themeSatisfied(entry map[string]any, t Theme) bool {
 	return true
 }
 
-// variableValue resolves a variable's value for a theme. The last
+// VariableValue resolves a variable's value for a theme. The last
 // themed entry satisfied wins; unthemed literal values apply directly.
-func (d *Document) variableValue(name string, t Theme) (any, bool) {
-	v, ok := d.Variables[name]
-	if !ok || v == nil {
+func (d *Document) VariableValue(name string, t Theme) (any, bool) {
+	owner, v := d.VariableDefinition(name)
+	if v == nil {
 		return nil, false
+	}
+	effective := owner.DefaultTheme()
+	for axis, value := range t {
+		effective[axis] = value
 	}
 	if list, isList := v.Value.([]any); isList {
 		for i := len(list) - 1; i >= 0; i-- {
-			if entry, ok := list[i].(map[string]any); ok && themeSatisfied(entry, t) {
+			if entry, ok := list[i].(map[string]any); ok && themeSatisfied(entry, effective) {
 				return entry["value"], true
 			}
 		}
@@ -99,8 +103,43 @@ func (d *Document) variableValue(name string, t Theme) (any, bool) {
 	return v.Value, true
 }
 
-// varName reports the variable a "$name" value references.
-func varName(v any) (string, bool) {
+// VariableDefinition follows only the explicit import chain and returns its owner.
+func (d *Document) VariableDefinition(name string) (*Document, *Variable) {
+	for {
+		alias, rest, qualified := strings.Cut(name, ":")
+		if !qualified {
+			return d, d.Variables[name]
+		}
+		d = d.Library(alias)
+		if d == nil {
+			return nil, nil
+		}
+		name = rest
+	}
+}
+
+// AvailableThemes adds attached-system choices without editing canvas axes.
+func (d *Document) AvailableThemes() map[string][]string {
+	axes := cloneStringSlices(d.Themes)
+	if axes == nil {
+		axes = map[string][]string{}
+	}
+	if d.Penpoc != nil {
+		if lib := d.Library(d.Penpoc.DesignSystemAlias); lib != nil {
+			for axis, values := range lib.Themes {
+				for _, value := range values {
+					if !slices.Contains(axes[axis], value) {
+						axes[axis] = append(axes[axis], value)
+					}
+				}
+			}
+		}
+	}
+	return axes
+}
+
+// VarName reports the variable a "$name" value references.
+func VarName(v any) (string, bool) {
 	s, ok := v.(string)
 	if ok && strings.HasPrefix(s, "$") && len(s) > 1 {
 		return s[1:], true
@@ -109,21 +148,52 @@ func varName(v any) (string, bool) {
 }
 
 // Eval resolves a raw property value for a node+theme, following $name
-// chains (bounded against cycles). It returns the literal value; the
+// chains (detecting cycles). It returns the literal value; the
 // caller coerces to the property's expected type.
 func (d *Document) Eval(v any, t Theme) (any, error) {
-	for i := 0; i < 32; i++ {
-		name, isVar := varName(v)
+	return d.eval(v, t)
+}
+
+// eval resolves a raw property value for a node+theme, following $name
+// chains (detecting cycles). It returns the literal value; the
+// caller coerces to the property's expected type.
+func (d *Document) eval(v any, t Theme) (any, error) {
+	v, _, err := d.evalOwned(v, t)
+	return v, err
+}
+
+// evalOwned retains the final literal's owner for relative asset URLs.
+func (d *Document) evalOwned(v any, t Theme) (any, *Document, error) {
+	prefix := ""
+	type variableKey struct {
+		owner *Document
+		value *Variable
+	}
+	seen := map[variableKey]bool{}
+	for {
+		name, isVar := VarName(v)
 		if !isVar {
-			return v, nil
+			return v, d, nil
 		}
-		next, ok := d.variableValue(name, t)
+		owner, definition := d.VariableDefinition(name)
+		next, ok := d.VariableValue(name, t)
+		if definition == nil {
+			return nil, nil, fmt.Errorf("unknown variable $%s%s", prefix, name)
+		}
 		if !ok {
-			return nil, fmt.Errorf("unknown variable $%s", name)
+			return nil, nil, fmt.Errorf("variable $%s%s has no value for the selected theme", prefix, name)
+		}
+		key := variableKey{owner, definition}
+		if seen[key] {
+			return nil, nil, errors.New("variable reference cycle")
+		}
+		seen[key] = true
+		if i := strings.LastIndexByte(name, ':'); i >= 0 {
+			prefix += name[:i+1]
 		}
 		v = next
+		d = owner
 	}
-	return nil, errors.New("variable reference cycle")
 }
 
 // EvalNum resolves a property to a number (variables may be number
@@ -221,7 +291,14 @@ func (d *Document) expandRef(ref *Node) *Expanded {
 	if origin == nil {
 		return nil
 	}
-	root := d.instantiate(origin, ref)
+	prefix := ""
+	if i := strings.LastIndexByte(ref.RefID(), ':'); i >= 0 {
+		prefix = ref.RefID()[:i+1]
+	}
+	root := d.instantiate(origin, ref, prefix)
+	if root == nil {
+		return nil
+	}
 	// Root identity and per-ref overrides.
 	root.Node.ID = ref.ID
 	mergeProps(root.Node, ref, map[string]bool{
@@ -233,25 +310,43 @@ func (d *Document) expandRef(ref *Node) *Expanded {
 
 // instantiate clones an origin subtree for an instance, expanding
 // nested refs recursively.
-func (d *Document) instantiate(origin *Node, ref *Node) *Expanded {
+func (d *Document) instantiate(origin *Node, ref *Node, prefix string) *Expanded {
+	if origin.Type == "ref" {
+		variant := &Node{ID: origin.ID, Type: origin.Type, Props: originProps(origin, prefix)}
+		delete(variant.Props, "reusable")
+		root := d.expandRef(variant)
+		if root == nil {
+			return nil
+		}
+		var rebind func(*Expanded)
+		rebind = func(e *Expanded) {
+			if e.Ref == variant {
+				e.Ref = ref
+			}
+			for _, child := range e.Children {
+				rebind(child)
+			}
+		}
+		rebind(root)
+		root.Source = origin
+		return root
+	}
 	e := &Expanded{Source: origin, Ref: ref, Node: &Node{ID: origin.ID, Type: origin.Type}}
 	if origin.Props != nil {
-		e.Node.Props = map[string]any{}
-		for k, v := range origin.Props {
-			e.Node.Props[k] = CloneValue(v)
-		}
+		e.Node.Props = originProps(origin, prefix)
 		// A clone is not itself a reusable origin.
 		delete(e.Node.Props, "reusable")
 	}
 	for _, oc := range origin.Children {
 		var ce *Expanded
 		if oc.Type == "ref" {
-			if sub := d.expandRef(oc); sub != nil {
+			qualified := &Node{ID: oc.ID, Type: oc.Type, Props: originProps(oc, prefix)}
+			if sub := d.expandRef(qualified); sub != nil {
 				ce = sub
 				ce.Source = oc // descendant keys use the ref's own id
 			}
 		} else {
-			ce = d.instantiate(oc, ref)
+			ce = d.instantiate(oc, ref, prefix)
 		}
 		if ce == nil {
 			continue
@@ -261,6 +356,38 @@ func (d *Document) instantiate(origin *Node, ref *Node) *Expanded {
 		e.Node.Children = append(e.Node.Children, ce.Node)
 	}
 	return e
+}
+
+// Origin values are qualified before consumer-authored overrides are merged.
+func originProps(origin *Node, prefix string) map[string]any {
+	if origin.Props == nil {
+		return nil
+	}
+	props := MapVariableRefs(origin.Props, func(name string) string { return prefix + name }).(map[string]any)
+	if prefix == "" {
+		return props
+	}
+	var qualifyRefs func(any)
+	qualifyRefs = func(value any) {
+		switch value := value.(type) {
+		case map[string]any:
+			for key, item := range value {
+				if key == "ref" {
+					if id, ok := item.(string); ok {
+						value[key] = prefix + id
+					}
+				} else if key != "theme" {
+					qualifyRefs(item)
+				}
+			}
+		case []any:
+			for _, item := range value {
+				qualifyRefs(item)
+			}
+		}
+	}
+	qualifyRefs(props)
+	return RebaseImageURLs(props, origin.doc.dir, "").(map[string]any)
 }
 
 // mergeProps copies override props from ref onto the expanded node
@@ -351,6 +478,18 @@ func applyDescendantSpec(d *Document, target *Expanded, spec map[string]any, ref
 	if _, hasType := spec["type"]; hasType {
 		repl, err := nodeFromAny(spec)
 		if err != nil {
+			return
+		}
+		if repl.ID == "" {
+			repl.ID = target.Node.ID
+		}
+		if repl.Type == "ref" {
+			if replacement := d.expandRef(repl); replacement != nil {
+				target.Node, target.Children = replacement.Node, replacement.Children
+				for _, child := range target.Children {
+					child.Parent = target
+				}
+			}
 			return
 		}
 		target.Node.ID = repl.ID

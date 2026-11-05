@@ -53,10 +53,14 @@ var toolOrder = []struct {
 
 // session is the per-document editing state.
 type session struct {
-	ws        *pen.Workspace
-	doc       *pen.Document
-	images    *ImageCache
-	changedFn func()
+	ws               *pen.Workspace
+	doc              *pen.Document
+	images           *ImageCache
+	changedFn        func()
+	invalidateFn     func()
+	libraryError     string
+	systemSavedPath  string
+	systemSavedBytes []byte
 
 	sel    []string // expanded paths, paint order
 	enter  string   // expanded path of container whose interior is selectable
@@ -131,12 +135,14 @@ type guide struct {
 type P struct{ X, Y float64 }
 
 func newSession(doc *pen.Document) *session {
-	return &session{
+	s := &session{
 		ws: pen.NewWorkspace(doc), doc: doc, images: NewImageCache(),
 		zoom: 1, panX: 80, panY: 80, snapOn: true, tool: toolSelect,
 		collapsed: map[string]bool{}, showLayers: true, showInspector: true,
 		presentIdx: -1,
 	}
+	s.ws.OnHistoryError = func(err error) { s.status = err.Error() }
+	return s
 }
 
 // ---------- coordinates ----------
@@ -359,7 +365,10 @@ func (s *session) setDescendant(ref *pen.Node, path, key string, v any) {
 // docNode returns the document node for e when it is one (no instance
 // in between).
 func (s *session) docNode(e *pen.Expanded) *pen.Node {
-	if ref, _ := s.refOwner(e); ref != nil {
+	if ref, path := s.refOwner(e); ref != nil {
+		if path == "" {
+			return ref
+		}
 		return nil
 	}
 	return e.Node
@@ -478,7 +487,7 @@ func (s *session) enterNode(e *pen.Expanded) {
 	}
 	s.enter = s.pathOf(e)
 	s.sel = []string{s.enter}
-	s.status = "Entered " + nodeLabel(e.Node) + " — Esc to exit"
+	s.status = "Entered " + e.Node.Label() + " — Esc to exit"
 }
 
 func (s *session) exitEnter() {
@@ -919,14 +928,6 @@ func (s *session) drawParent() *pen.Node {
 // isContainer reports whether the node type holds children.
 func isContainer(n *pen.Node) bool {
 	return n.Type == "frame" || n.Type == "group" || n.Type == "ref"
-}
-
-// nodeLabel is a short display name for the layers tree and status bar.
-func nodeLabel(n *pen.Node) string {
-	if name := n.Name(); name != "" {
-		return name
-	}
-	return n.Type + " " + n.ID
 }
 
 func (s *session) newShape(d *pen.Document, r pen.Rect, clicked bool) *pen.Node {

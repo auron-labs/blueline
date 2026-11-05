@@ -1,7 +1,7 @@
 package pen
 
 // layout.go implements the .pen flexbox-style layout: horizontal and
-// vertical directions, padding, gap, justifyContent, alignItems,
+// vertical directions, Padding, gap, justifyContent, alignItems,
 // fixed/fit_content/fill_container sizing (with fallbacks), absolute
 // children, and frame clipping flags.
 
@@ -86,8 +86,8 @@ func (s sizing) resolve(available, natural float64) float64 {
 	}
 }
 
-// padding is [top,right,bottom,left].
-func (d *Document) padding(n *Node, t Theme) [4]float64 {
+// Padding is [top,right,bottom,left].
+func (d *Document) Padding(n *Node, t Theme) [4]float64 {
 	raw, ok := n.get("padding")
 	if !ok {
 		return [4]float64{}
@@ -102,7 +102,11 @@ func (d *Document) padding(n *Node, t Theme) [4]float64 {
 	if list, ok := v.([]any); ok {
 		vals := make([]float64, 0, 4)
 		for _, item := range list {
-			f, _ := Number(item)
+			value, err := d.eval(item, t)
+			if err != nil {
+				return [4]float64{}
+			}
+			f, _ := Number(value)
 			vals = append(vals, f)
 		}
 		switch len(vals) {
@@ -225,7 +229,7 @@ func (d *Document) ThemeAt(e *Expanded) Theme {
 	for p := e; p != nil; p = p.Parent {
 		chain = append(chain, p)
 	}
-	t := d.defaultTheme()
+	t := d.DefaultTheme()
 	for i := len(chain) - 1; i >= 0; i-- {
 		if m, ok := chain[i].Node.get("theme"); ok {
 			if tm, ok := m.(map[string]any); ok {
@@ -264,6 +268,9 @@ func (ctx *layoutCtx) resolveSize(e *Expanded, t Theme, availW, availH float64) 
 		nw, nh := ctx.d.naturalSize(e, t, ctx.meas)
 		natural = Rect{W: nw, H: nh}
 		wAuto, hAuto = "fixed", "fixed"
+		if growth, _ := ctx.d.EvalStr(n, "textGrowth", t); n.Type == "text" && (growth == "fixed-width" || growth == "fixed-width-height") {
+			hAuto = "fit"
+		}
 		// Shapes with no natural size default to 100 like design tools'
 		// default dragged size when nothing constrains them; but absent
 		// width/height on a raw rectangle means 0 per schema literalness.
@@ -280,6 +287,7 @@ func (ctx *layoutCtx) resolveSize(e *Expanded, t Theme, availW, availH float64) 
 	}
 	ws.mode, hs.mode = wMode, hMode
 	w = ws.resolve(availW, natural.W)
+	natural.H = ctx.textHeightAtWidth(e, t, w, natural.H)
 	h = hs.resolve(availH, natural.H)
 	return w, h
 }
@@ -295,7 +303,7 @@ func (ctx *layoutCtx) natural(e *Expanded, t Theme) Rect {
 	if len(e.Children) == 0 {
 		return Rect{W: 0, H: 0}
 	}
-	pad := ctx.d.padding(n, t)
+	pad := ctx.d.Padding(n, t)
 	layout, _ := ctx.d.EvalStr(n, "layout", t)
 	if layout == "" {
 		layout = "horizontal" // frame default per schema
@@ -369,7 +377,7 @@ func isAbsolute(n *Node, d *Document, t Theme) bool {
 func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 	box := ctx.boxes[e]
 	n := e.Node
-	pad := ctx.d.padding(n, t)
+	pad := ctx.d.Padding(n, t)
 	layout, _ := ctx.d.EvalStr(n, "layout", t)
 	if layout == "" {
 		layout = "horizontal"
@@ -442,7 +450,7 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 			if mainIsW {
 				it.mw, it.cw = mw, mh
 			} else {
-				it.cw, it.mw = mh, mw
+				it.cw, it.mw = mw, mh
 			}
 			fixedMain += it.mw
 			_ = av
@@ -525,6 +533,9 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 				cross = mw
 			}
 		}
+		if horizontal && cs.mode != "fixed" && cs.mode != "fill" {
+			cross = ctx.textHeightAtWidth(it.e, kt, it.mw, cross)
+		}
 		switch align {
 		case "center":
 			crossPos += (crossAvail - cross) / 2
@@ -583,14 +594,31 @@ func (ctx *layoutCtx) resolveFlowSize(e *Expanded, t Theme, horizontal bool, cw,
 			return natv
 		}
 	}
-	if horizontal {
-		w = resolveOne(ws, cw, nat.W, true)
-		h = resolveOne(hs, ch, nat.H, false)
-	} else {
-		w = resolveOne(ws, cw, nat.W, false)
-		h = resolveOne(hs, ch, nat.H, true)
-	}
+	w = resolveOne(ws, cw, nat.W, horizontal)
+	nat.H = ctx.textHeightAtWidth(e, t, w, nat.H)
+	h = resolveOne(hs, ch, nat.H, !horizontal)
 	return w, h
+}
+
+// Fixed-width text needs its final layout width to measure wrapped height.
+func (ctx *layoutCtx) textHeightAtWidth(e *Expanded, t Theme, width, fallback float64) float64 {
+	if e.Node.Type != "text" || width <= 0 {
+		return fallback
+	}
+	growth, _ := ctx.d.EvalStr(e.Node, "textGrowth", t)
+	if growth != "fixed-width" && growth != "fixed-width-height" {
+		return fallback
+	}
+	measurer := ctx.meas
+	if measurer == nil {
+		measurer = TextMeasure
+	}
+	if measurer == nil {
+		return fallback
+	}
+	content, _ := ctx.d.EvalStr(e.Node, "content", t)
+	_, height := measurer.MeasureText(e.Node, ctx.d, t, content, width, growth)
+	return height
 }
 
 // layoutChildrenWithBox records a child box and recurses.

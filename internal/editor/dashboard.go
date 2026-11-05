@@ -181,6 +181,7 @@ type dashboard struct {
 	designs            []projects.Design
 	designsErr         error
 	designsLoading     bool
+	systemDialog       systemDocumentDialog
 }
 
 var dash *dashboard
@@ -646,6 +647,9 @@ func (d *dashboard) projectsView(c *ui.Context) {
 	})
 	d.addProjectDialog(c)
 	d.projectSettingsDialog(c)
+	d.systemDialog.view(c, func() {
+		d.systemDialog.create(d.win, func(path string) { d.openProjectDesign(path); d.selectProject(d.projectIndex) })
+	})
 }
 
 func displayProjectPath(path string) string {
@@ -657,6 +661,9 @@ func displayProjectPath(path string) string {
 }
 
 func (d *dashboard) projectMenu(m *ui.Menu, index int) {
+	if m.Item("New design system").Chosen() {
+		d.systemDialog = newSystemDocumentDialog(d.projects[index])
+	}
 	if m.Item("Project settings").Chosen() {
 		d.selectProject(index)
 		d.projectName = d.projects[index].Name
@@ -694,7 +701,10 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 				components.Text(c, displayProjectPath(p.Path)).FontSize(13).TextColor(colors.muted).Wrap()
 			})
 		})
-		projectButton(c, "Open folder", lucide.ArrowUpRight(), components.ButtonSecondary).OnClick(func() { d.openProjectFolder(p.Path) })
+		ui.Column(c).Gap(8).Children(func() {
+			projectButton(c, "Open folder", lucide.ArrowUpRight(), components.ButtonSecondary).OnClick(func() { d.openProjectFolder(p.Path) })
+			components.Button(c, "New design system", components.ButtonSecondary).Disabled(d.projectBusy).OnClick(func() { d.systemDialog = newSystemDocumentDialog(p) })
+		})
 	})
 	if d.projectError != "" {
 		components.Text(c, d.projectError).Wrap().TextColor(c.Theme().Danger)
@@ -725,54 +735,73 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 				break
 			}
 		}
-		ui.Column(c).FillWidth().Gap(16).Children(func() {
-			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-				components.Text(c, "Designs").Bold().FontSize(18)
-				components.Text(c, fmt.Sprint(len(d.designs))).FontSize(12).TextColor(colors.muted)
-				ui.Box(c).Grow(1)
-				projectButton(c, "Import design", lucide.Download(), components.ButtonSecondary).Disabled(d.projectBusy).OnClick(d.importDesignDialog)
-				projectButton(c, "New design", lucide.Plus(), components.ButtonSecondary).Disabled(d.projectBusy).OnClick(d.newProjectDesign)
-			})
-			ui.Column(c).FillWidth().Children(func() {
-				ui.Row(c).FillWidth().Padding(8, 14).Gap(16).Children(func() {
-					components.Text(c, "NAME").FontSize(10).TextColor(colors.muted).Grow(1)
-					components.Text(c, "MODIFIED").FontSize(10).TextColor(colors.muted).Width(140)
-					ui.Box(c).Width(24)
-				})
-				for _, design := range d.designs {
-					design := design
-					ui.Column(c.Key(design.Path)).FillWidth().Children(func() {
-						ui.Row(c).FillWidth().MinHeight(84).Padding(0, 14).Gap(16).AlignItems(ui.Center).Children(func() {
-							components.Icon(c, lucide.FilePenLine()).Size(21, 21).TextColor(colors.muted)
-							ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-								components.Button(c, design.Name, components.ButtonGhost).Padding(0).AlignItems(ui.Start).Justify(ui.Start).TextAlign(ui.Start).FontSize(14).Disabled(design.Err != nil).OnClick(func() { d.openProjectDesign(design.Path) })
-								components.Text(c, filepath.Base(design.Path)).FontSize(12).TextColor(colors.muted)
-								if design.Err != nil {
-									components.Text(c, "Unavailable: "+design.Err.Error()).Wrap().FontSize(12).TextColor(c.Theme().Warning)
-								}
-							})
-							components.Text(c, projectModified(design.Modified)).Width(140).FontSize(12).TextColor(colors.muted)
-							components.IconButton(c, lucide.Ellipsis(), "Actions for "+design.Name, components.IconButtonCompact).Menu(func(m *ui.Menu) {
-								if m.Item("Open design").Disabled(design.Err != nil).Chosen() {
-									d.openProjectDesign(design.Path)
-								}
-								if m.Item("Show in folder").Chosen() {
-									d.openProjectFolder(filepath.Dir(design.Path))
-								}
-								if m.Item("Copy file path").Chosen() {
-									c.WriteClipboard(design.Path)
-								}
-							})
-						})
-						ui.Box(c).FillWidth().Height(1).Background(colors.border)
-					})
+		for _, section := range []struct {
+			title  string
+			system bool
+		}{{"Designs", false}, {"Design systems", true}} {
+			var designs []projects.Design
+			for _, design := range d.designs {
+				if design.System == section.system {
+					designs = append(designs, design)
 				}
+			}
+			if section.system && len(designs) == 0 {
+				continue
+			}
+			ui.Column(c).FillWidth().Gap(16).Children(func() {
+				ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+					components.Text(c, section.title).Bold().FontSize(18)
+					components.Text(c, fmt.Sprint(len(designs))).FontSize(12).TextColor(colors.muted)
+					ui.Box(c).Grow(1)
+					if !section.system {
+						projectButton(c, "Import design", lucide.Download(), components.ButtonSecondary).Disabled(d.projectBusy).OnClick(d.importDesignDialog)
+						projectButton(c, "New design", lucide.Plus(), components.ButtonSecondary).Disabled(d.projectBusy).OnClick(d.newProjectDesign)
+					}
+				})
+				ui.Column(c).FillWidth().Children(func() {
+					ui.Row(c).FillWidth().Padding(8, 14).Gap(16).Children(func() {
+						components.Text(c, "NAME").FontSize(10).TextColor(colors.muted).Grow(1)
+						components.Text(c, "MODIFIED").FontSize(10).TextColor(colors.muted).Width(140)
+						ui.Box(c).Width(24)
+					})
+					for _, design := range designs {
+						design := design
+						ui.Column(c.Key(design.Path)).FillWidth().Children(func() {
+							ui.Row(c).FillWidth().MinHeight(84).Padding(0, 14).Gap(16).AlignItems(ui.Center).Children(func() {
+								components.Icon(c, lucide.FilePenLine()).Size(21, 21).TextColor(colors.muted)
+								ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
+									components.Button(c, design.Name, components.ButtonGhost).Padding(0).AlignItems(ui.Start).Justify(ui.Start).TextAlign(ui.Start).FontSize(14).Disabled(design.Err != nil).OnClick(func() { d.openProjectDesign(design.Path) })
+									components.Text(c, filepath.Base(design.Path)).FontSize(12).TextColor(colors.muted)
+									if design.System {
+										components.Button(c, "New design using this system", components.ButtonGhost).FontSize(12).Disabled(design.Err != nil).OnClick(func() { d.systemDialog = newDesignUsingSystemDialog(p, design.Path) })
+									}
+									if design.Err != nil {
+										components.Text(c, "Unavailable: "+design.Err.Error()).Wrap().FontSize(12).TextColor(c.Theme().Warning)
+									}
+								})
+								components.Text(c, projectModified(design.Modified)).Width(140).FontSize(12).TextColor(colors.muted)
+								components.IconButton(c, lucide.Ellipsis(), "Actions for "+design.Name, components.IconButtonCompact).Menu(func(m *ui.Menu) {
+									if m.Item("Open design").Disabled(design.Err != nil).Chosen() {
+										d.openProjectDesign(design.Path)
+									}
+									if m.Item("Show in folder").Chosen() {
+										d.openProjectFolder(filepath.Dir(design.Path))
+									}
+									if m.Item("Copy file path").Chosen() {
+										c.WriteClipboard(design.Path)
+									}
+								})
+							})
+							ui.Box(c).FillWidth().Height(1).Background(colors.border)
+						})
+					}
+				})
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					components.Icon(c, lucide.FolderClosed()).Size(14, 14).TextColor(colors.muted)
+					components.Text(c, "Saved in "+filepath.Base(p.Path)+"/.pen").FontSize(12).TextColor(colors.muted)
+				})
 			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, lucide.FolderClosed()).Size(14, 14).TextColor(colors.muted)
-				components.Text(c, "Saved in "+filepath.Base(p.Path)+"/.pen").FontSize(12).TextColor(colors.muted)
-			})
-		})
+		}
 	}
 	ui.Box(c).Grow(1).MinHeight(24)
 	ui.Column(c).FillWidth().Gap(16).Children(func() {

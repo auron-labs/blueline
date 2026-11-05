@@ -155,9 +155,9 @@ func executeScript(d *Document, src string, defs []ScriptInput, n *Node, w, h fl
 	}
 	// Resolved variables are read-only script inputs.
 	vars := map[string]any{}
-	t := d.nodeTheme(n)
+	t := d.NodeTheme(n)
 	for name := range d.Variables {
-		if v, ok := d.variableValue(name, t); ok {
+		if v, ok := d.VariableValue(name, t); ok {
 			vars[name] = v
 		}
 	}

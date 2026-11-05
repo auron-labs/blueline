@@ -105,6 +105,7 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 		}),
 	})
 	app.win = w
+	app.sess.invalidateFn = w.Invalidate
 	app.startNavigation()
 	app.refreshAgentProviders()
 	off := doc.OnStateChange(func(st mygo.DocumentState) {
@@ -125,6 +126,8 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 		for _, p := range e.Paths {
 			ext := strings.ToLower(filepath.Ext(p))
 			switch ext {
+			case ".json", ".tokens":
+				app.readTokenImport(p)
 			case ".pen":
 				if _, err := docs.Open(p); err != nil {
 					reportError(err)

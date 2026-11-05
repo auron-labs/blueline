@@ -4,6 +4,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -102,7 +103,7 @@ func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 		t.Fatal("Redo did not restore the drawn rectangle")
 	}
 	tt.Frame()
-	name := nodeLabel(a.sess.doc.Children[0])
+	name := a.sess.doc.Children[0].Label()
 	if err := tt.Click("Hide layer " + name); err != nil {
 		t.Fatal(err)
 	}
@@ -142,8 +143,10 @@ func TestEditorChromeDocumentActions(t *testing.T) {
 	if err := tt.Click("Export…"); err != nil {
 		t.Fatal(err)
 	}
-	if len(tt.Menu()) != 5 {
-		t.Fatalf("export menu omitted a supported format: %v", tt.Menu())
+	for _, format := range []string{"Export token JSON…", "Export PNG", "Export JPEG", "Export SVG", "Export HTML", "Export slides ZIP"} {
+		if !slices.Contains(tt.Menu(), format) {
+			t.Fatalf("export menu omitted %s: %v", format, tt.Menu())
+		}
 	}
 	tt.CloseMenu()
 	if err := tt.Click("Document actions…"); err != nil {

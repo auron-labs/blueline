@@ -27,6 +27,8 @@ type Workspace struct {
 	Dirty bool
 	// OnChange fires after every committed mutation (including undo).
 	OnChange func()
+	// OnHistoryError reports a history step invalidated by changed dependencies.
+	OnHistoryError func(error)
 }
 
 type txn struct {
@@ -50,16 +52,15 @@ func (w *Workspace) snapshot() []byte {
 }
 
 // restore replaces the document contents from a snapshot, preserving
-// the workspace's dir/libraries and object identity of w.Doc.
-func (w *Workspace) restore(snap []byte) {
-	nd, err := Parse(bytes.NewReader(snap), w.Doc.dir)
+// the workspace's directory, session theme and object identity of w.Doc.
+func (w *Workspace) restore(snap []byte, cached *Document) error {
+	nd, err := parseDocument(bytes.NewReader(snap), w.Doc.dir, map[string]bool{}, cached)
 	if err != nil {
-		panic(fmt.Errorf("corrupt undo snapshot: %w", err))
+		return err
 	}
-	nd.dir = w.Doc.dir
-	nd.libs = w.Doc.libs
-	nd.libErrs = w.Doc.libErrs
+	nd.ThemeOverride = w.Doc.ThemeOverride
 	w.Doc.ReplaceWith(nd)
+	return nil
 }
 
 // Edit applies fn to the document as one labeled undo step. The
@@ -67,6 +68,7 @@ func (w *Workspace) restore(snap []byte) {
 // state and the workspace is unchanged.
 func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
 	before := w.snapshot()
+	dependencies := &Document{dir: w.Doc.dir, Imports: cloneStringMap(w.Doc.Imports), libs: w.Doc.libs}
 	if w.open != nil && w.open.before == nil {
 		w.open.before = before
 	}
@@ -75,7 +77,9 @@ func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
 		err = w.Doc.Validate()
 	}
 	if err != nil {
-		w.restore(before)
+		if restoreErr := w.restore(before, dependencies); restoreErr != nil {
+			panic(fmt.Errorf("cannot restore rejected edit: %w", restoreErr))
+		}
 		return err
 	}
 	after := w.snapshot()
@@ -143,6 +147,23 @@ func (w *Workspace) push(t *txn) {
 	w.redo = w.redo[:0]
 }
 
+// UndoDepth reports how many steps Undo can revert.
+func (w *Workspace) UndoDepth() int { return len(w.undo) }
+
+// RedoDepth reports how many steps Redo can replay.
+func (w *Workspace) RedoDepth() int { return len(w.redo) }
+
+// HistoryLabels returns the undo and redo step labels in order, oldest first.
+func (w *Workspace) HistoryLabels() (undo, redo []string) {
+	for _, t := range w.undo {
+		undo = append(undo, t.label)
+	}
+	for _, t := range w.redo {
+		redo = append(redo, t.label)
+	}
+	return undo, redo
+}
+
 // UndoLabel names the step Undo would revert.
 func (w *Workspace) UndoLabel() string {
 	if len(w.undo) == 0 {
@@ -159,7 +180,8 @@ func (w *Workspace) RedoLabel() string {
 	return w.redo[len(w.redo)-1].label
 }
 
-// Undo reverts the latest step.
+// Undo reverts the latest step. An invalidated step stays in history and
+// reports its error through OnHistoryError without changing the document.
 func (w *Workspace) Undo() bool {
 	if w.open != nil {
 		return false
@@ -168,8 +190,13 @@ func (w *Workspace) Undo() bool {
 		return false
 	}
 	t := w.undo[len(w.undo)-1]
+	if err := w.restore(t.before, w.Doc); err != nil {
+		if w.OnHistoryError != nil {
+			w.OnHistoryError(fmt.Errorf("Cannot undo %q with the current libraries: %w. No changes applied", t.label, err))
+		}
+		return false
+	}
 	w.undo = w.undo[:len(w.undo)-1]
-	w.restore(t.before)
 	w.redo = append(w.redo, t)
 	w.Dirty = true
 	if w.OnChange != nil {
@@ -178,14 +205,19 @@ func (w *Workspace) Undo() bool {
 	return true
 }
 
-// Redo replays the latest undone step.
+// Redo replays the latest undone step, retaining it on validation failure.
 func (w *Workspace) Redo() bool {
 	if len(w.redo) == 0 {
 		return false
 	}
 	t := w.redo[len(w.redo)-1]
+	if err := w.restore(t.after, w.Doc); err != nil {
+		if w.OnHistoryError != nil {
+			w.OnHistoryError(fmt.Errorf("Cannot redo %q with the current libraries: %w. No changes applied", t.label, err))
+		}
+		return false
+	}
 	w.redo = w.redo[:len(w.redo)-1]
-	w.restore(t.after)
 	w.undo = append(w.undo, t)
 	w.Dirty = true
 	if w.OnChange != nil {
@@ -367,6 +399,12 @@ func (w *Workspace) Detach(n *Node) error {
 			return fmt.Errorf("missing component %q", n.RefID())
 		}
 		clone := e.Node.Clone()
+		clone.Each(func(c *Node) bool {
+			if c.Props != nil {
+				c.Props = RebaseImageURLs(c.Props, d.dir, d.dir).(map[string]any)
+			}
+			return true
+		})
 		// Detached nodes must not keep reusable markers or slot flags
 		// that would re-link them to the source, and every descendant
 		// needs a fresh id (clone ids collide with the origin's).

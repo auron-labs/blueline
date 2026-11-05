@@ -301,6 +301,11 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 			components.Text(c, "Project designs").FontSize(12).Grow(1)
 			components.IconButton(c, lucide.Plus(), "New project design", components.IconButtonCompact).Disabled(a.nav.creating).OnClick(a.newNavigationDocument)
 			components.IconButton(c, lucide.Ellipsis(), "Project actions", components.IconButtonCompact).Menu(func(m *ui.Menu) {
+				if m.Item("New design system").Disabled(a.activeProject() == nil).Chosen() {
+					if p := a.activeProject(); p != nil {
+						a.systemDialog = newSystemDocumentDialog(*p)
+					}
+				}
 				if m.Item("All projects").Chosen() {
 					a.showProjectDashboard("", false)
 				}
@@ -325,17 +330,25 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 		if len(designs) > 0 {
 			ui.Scroll(c).MaxHeight(140).FillWidth().Children(func() {
 				ui.Column(c).Gap(3).FillWidth().Children(func() {
-					for _, design := range designs {
-						variant := components.ButtonGhost
-						if design.Path == a.nav.documentPath {
-							variant = components.ButtonSecondary
+					for _, system := range []bool{false, true} {
+						if system {
+							components.Text(c, "Design systems").FontSize(11).TextColor(p.muted)
 						}
-						components.Button(c.Key(design.Path), "", variant).FillWidth().Padding(8).TextAlign(ui.Start).Label(filepath.Base(design.Path)).Children(func() {
-							ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-								components.Icon(c, lucide.FilePen()).Size(14, 14)
-								components.Text(c, filepath.Base(design.Path)).FontSize(12).SingleLine()
-							})
-						}).OnClick(func() { a.openNavigationDocument(design.Path) })
+						for _, design := range designs {
+							if design.System != system {
+								continue
+							}
+							variant := components.ButtonGhost
+							if design.Path == a.nav.documentPath {
+								variant = components.ButtonSecondary
+							}
+							components.Button(c.Key(design.Path), "", variant).FillWidth().Padding(8).TextAlign(ui.Start).Label(filepath.Base(design.Path)).Children(func() {
+								ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+									components.Icon(c, lucide.FilePen()).Size(14, 14)
+									components.Text(c, filepath.Base(design.Path)).FontSize(12).SingleLine()
+								})
+							}).OnClick(func() { a.openNavigationDocument(design.Path) })
+						}
 					}
 				})
 			})

@@ -34,6 +34,22 @@ Project designs appear above the sidebar tabs. The project switcher returns to a
 
 **Starter kit** adds the bundled component library to a document.
 
+## Use a design system
+
+1. In a project, choose **New design system**. Its normal `.lib.pen` file stores tokens, modes, reusable artwork, and catalogue notes.
+2. Edit **Overview**, **Colors**, **Typography**, **Spacing and shape**, and **Components** in the catalogue. Create reusable artwork in **Canvas**; catalogue previews use that same native renderer. Cabinet/Console are example mode names, not built-in themes.
+3. Choose **New design using this system**, or save an existing design and select **Assets → Choose design system**. Apply colors and text styles in Assets, or use the inspector's binding picker. Click or drag a component to insert a linked instance.
+4. Switch the preview/canvas mode to inspect another theme. Save a source token edit to refresh open consumers. Local instance overrides remain intact. **Reload system** reads external edits and labels the last loaded version when a reload fails.
+5. Rename system tokens through the catalogue to retain aliases for older designs. Undo/redo belongs to each document; undoing a consumer edit does not undo a separately saved library.
+
+Use **File → Open** with [romlin.lib.pen](fixtures/romlin.lib.pen) and [romlin.pen](fixtures/romlin.pen) for the complete example. Romlin includes Cabinet/Console modes, a Body style, Button, a card containing a nested Button, and a consumer override. The example uses installed DejaVu Sans and needs no downloaded assets.
+
+**Import tokens** accepts a declared DTCG 2025.10 subset: nested groups, scalar aliases, sRGB colors, `px` dimensions, numbers, numeric font weights, and single font families. Legacy hex colors are accepted as compatibility input. Choose the destination mode, review diagnostics, then import supported entries. Dropping a token JSON file opens the same flow. Try [romlin.tokens.json](fixtures/romlin.tokens.json).
+
+**Export tokens** writes the supported subset for one chosen mode, with a visible omission report. sRGB/alpha values use 8-bit channels. Composite typography, shadows, gradients, unsupported color spaces/units, and full resolver/theme manifests are reported rather than approximated. There is no verified Claude-specific token adapter.
+
+Keep the native library for all modes, artwork, and notes. Relative images and imported libraries remain dependencies; a `.lib.pen` is not a self-contained asset archive. Project **Import design** copies local dependencies.
+
 ## Use the Agent
 
 Install a supported local harness and sign in through its CLI. Open the **Agent** tab, choose a **Local agent**, enter a request, and send it. Penpoc discovers agents when an editor window opens; use **Refresh agents** after installing a harness or adapter. Detection does not launch agents or install software.
@@ -57,6 +73,8 @@ The existing **Codex · GPT-6.1-sol** option remains available when `codex` is i
 
 Penpoc validates the returned document before applying it as one undo step. If the document changed or reloaded while the agent worked, the result is rejected so it cannot overwrite those edits. **Stop** cancels the turn and stops its process; an unresponsive ACP process is terminated after a short cleanup deadline. Provider and validation errors appear in the conversation.
 
+The Agent receives the attached system's compact catalogue directly, including qualified tokens, mode values, text styles, and component guidance. Ask it to build an empty system from a prompt or PNG/JPEG reference, or to use the attached system in a consumer. Each request edits only the current document. Existing system metadata and the selected library import are preserved; attach another system through the UI.
+
 Conversations last for the editor session. Agent requests send document content, conversation history, and attached images through the selected harness to its configured model service, using that account's model access and usage limits. Switching agents sends the current conversation to the newly selected harness on the next request.
 
 ## Local storage
@@ -73,7 +91,7 @@ go vet ./...
 go build -o penpoc ./cmd/penpoc
 ```
 
-Tests cover document operations, project registration/import/recovery, native editor controls and navigation, local-agent discovery, ACP streaming/permissions/cancellation, document validation, and rendered fixtures. Run `./penpoc` to open the compiled application.
+Tests cover document operations, project registration/import/recovery, native editor controls and navigation, local-agent discovery, ACP streaming/permissions/cancellation, design-system bindings/interchange, saved Agent responses, and rendered fixtures. Run `./penpoc` to open the compiled application.
 
 The live Agent test is opt-in and makes a real request using your Codex account:
 

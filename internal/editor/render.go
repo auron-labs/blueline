@@ -172,7 +172,11 @@ func (st *drawState) radii(n *pen.Node, t pen.Theme) (float64, [4]float64, bool)
 	if list, ok := v.([]any); ok && len(list) == 4 {
 		var r [4]float64
 		for i, x := range list {
-			f, _ := pen.Number(x)
+			value, err := st.d.Eval(x, t)
+			if err != nil {
+				return 0, [4]float64{}, false
+			}
+			f, _ := pen.Number(value)
 			r[i] = f
 		}
 		m := r[0]
@@ -386,7 +390,7 @@ func (st *drawState) imageFill(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius
 		p.Fill(r, ui.RGBA(160, 160, 170, 0.2353), radius)
 		return
 	}
-	url, _ := m["url"].(string)
+	url, _ := st.d.ImageURI(m["url"], t)
 	img := st.images.Get(st.d, url)
 	if img == nil {
 		p.Fill(r, ui.RGBA(160, 160, 170, 0.2353), radius)

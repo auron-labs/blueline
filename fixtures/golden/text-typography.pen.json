@@ -18,7 +18,7 @@
       "x": 0,
       "y": 60,
       "w": 200,
-      "h": 0,
+      "h": 84,
       "content": "This is a longer paragraph that must wrap onto multiple lines inside its fixed width to test text layout."
     },
     {

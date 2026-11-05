@@ -116,6 +116,7 @@ func TestCompareFixtures(t *testing.T) {
 		"text-typography.pen", "appearance.pen", "themes.pen",
 		"imports.pen", "exports.pen", "browser-node.pen",
 		"script-node.pen",
+		"romlin.lib.pen", "romlin.pen",
 	}
 	update := os.Getenv("UPDATE_GOLDEN") == "1"
 	for _, name := range names {

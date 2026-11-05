@@ -3,11 +3,52 @@ package editor
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 
 	"penpoc/internal/pen"
 )
+
+func TestDocumentStyleSelectsFileAndAddsSystemContext(t *testing.T) {
+	consumer := newSession(parseFixture(t, "romlin.pen"))
+	library := newSession(parseFixture(t, "romlin.lib.pen"))
+	plain := newSession(pen.NewDocument())
+	h := &toolHost{sessions: map[string]*session{"/consumer.pen": consumer, "/system.lib.pen": library, "/plain.pen": plain}}
+	for _, file := range []string{"", "/missing.pen"} {
+		payload, _ := json.Marshal(map[string]string{"name": "document", "filePath": file})
+		if _, err := h.call("get_style", payload); err == nil {
+			t.Fatalf("ambiguous/missing file %q accepted", file)
+		}
+	}
+	for path, alias := range map[string]string{"/consumer.pen": "romlin", "/system.lib.pen": ""} {
+		payload, _ := json.Marshal(map[string]string{"name": "document", "filePath": path})
+		value, err := h.call("get_style", payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := value.(map[string]any)
+		context := result["designSystem"].(*pen.DesignSystemContext)
+		if result["name"] != "document" || result["variables"] == nil || result["themes"] == nil || context.Alias != alias || context.Title != "Romlin" {
+			t.Fatalf("wrong document/additive fields: %+v", result)
+		}
+		if alias != "" && len(result["variables"].(map[string]*pen.Variable)) != 1 {
+			t.Fatal("context replaced the consumer's existing variable result")
+		}
+	}
+	value, err := h.call("get_style", json.RawMessage(`{"name":"document","filePath":"/plain.pen"}`))
+	if err != nil || value.(map[string]any)["designSystem"] != nil {
+		t.Fatalf("ordinary document style changed: %v %v", value, err)
+	}
+	// Qualified bindings and nested refs use the established transactional execute surface.
+	_, err = h.call("execute", json.RawMessage(`{"filePath":"/consumer.pen","input":"doc.set('body-copy','fill','$romlin:color.ink'); doc.create('ref',{ref:'romlin:game-card',x:20,y:460})"}`))
+	if err != nil || consumer.ws.UndoLabel() != "MCP execute" || consumer.doc.FindLocal("body-copy").Str("fill") != "$romlin:color.ink" {
+		t.Fatalf("qualified execute: %v", err)
+	}
+	if !consumer.ws.Undo() || !strings.Contains(readSkill("SKILL.md"), "filePath") {
+		t.Fatal("execute undo or bundled tool discovery missing")
+	}
+}
 
 func TestToolHostDocumentLifecycle(t *testing.T) {
 	s := newSession(pen.NewDocument())

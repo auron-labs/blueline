@@ -85,8 +85,11 @@ type clipPayload struct {
 	Nodes []json.RawMessage `json:"nodes"`
 	// Defs/Vars carry the component origins and variables the copied
 	// subtree depends on, so cross-document paste can import them.
-	Defs []json.RawMessage        `json:"defs,omitempty"`
-	Vars map[string]*pen.Variable `json:"vars,omitempty"`
+	Defs      []json.RawMessage        `json:"defs,omitempty"`
+	Vars      map[string]*pen.Variable `json:"vars,omitempty"`
+	Imports   map[string]string        `json:"imports,omitempty"`
+	Themes    map[string][]string      `json:"themes,omitempty"`
+	Directory string                   `json:"directory,omitempty"`
 }
 
 const clipType = "penpoc-clipboard"
@@ -109,7 +112,7 @@ func (s *session) copySelection(c *ui.Context, cut bool) {
 
 // clipboardString builds the clipboard payload for the selection.
 func (s *session) clipboardString() (string, int, error) {
-	p := clipPayload{Type: clipType}
+	p := clipPayload{Type: clipType, Directory: s.doc.Dir()}
 	var nodes []*pen.Node
 	for _, e := range s.selectionNodes() {
 		if n := s.docNode(e); n != nil {
@@ -126,16 +129,17 @@ func (s *session) clipboardString() (string, int, error) {
 		}
 		p.Nodes = append(p.Nodes, raw)
 	}
-	defs, vars := s.doc.ClipboardDependencies(nodes)
+	defs, vars, imports, themes := s.doc.ClipboardDeps(nodes)
 	for _, o := range defs {
 		raw, err := json.Marshal(o)
-		if err == nil {
-			p.Defs = append(p.Defs, raw)
+		if err != nil {
+			return "", 0, err
 		}
+		p.Defs = append(p.Defs, raw)
 	}
-	p.Vars = vars
-	raw, _ := json.Marshal(p)
-	return string(raw), len(nodes), nil
+	p.Vars, p.Imports, p.Themes = vars, imports, themes
+	raw, err := json.Marshal(p)
+	return string(raw), len(nodes), err
 }
 
 // paste inserts clipboard nodes under the current container; replace
@@ -180,25 +184,29 @@ func (s *session) pasteRaw(raw string, replace bool) {
 	var newNodes []*pen.Node
 	var parent *pen.Node
 	idx := -1
+	var replaceNodes []*pen.Node
 	if replace {
-		s.ws.BeginGesture()
-		defer s.ws.EndGesture()
-		if sel := s.selectionNodes(); len(sel) > 0 {
-			if n := s.docNode(sel[0]); n != nil {
-				parent, idx = n.Parent(), n.Index()
+		for _, e := range s.selectionNodes() {
+			if n := s.docNode(e); n != nil {
+				replaceNodes = append(replaceNodes, n)
 			}
-			s.deleteSelection()
+		}
+		if len(replaceNodes) > 0 {
+			parent, idx = replaceNodes[0].Parent(), replaceNodes[0].Index()
 		}
 	}
-	if parent == nil {
+	if parent == nil && idx < 0 {
 		parent = s.drawParent()
 	}
 	// carried origins/variables from another document
 	var defNodes []*pen.Node
 	for _, rawD := range p.Defs {
-		if dn, err := pen.ParseNode(rawD); err == nil {
-			defNodes = append(defNodes, dn)
+		dn, err := pen.ParseNode(rawD)
+		if err != nil {
+			s.status = err.Error()
+			return
 		}
+		defNodes = append(defNodes, dn)
 	}
 	var parsed []*pen.Node
 	for _, rawN := range p.Nodes {
@@ -214,8 +222,15 @@ func (s *session) pasteRaw(raw string, replace bool) {
 			// remap parent to the transaction document
 			parent = d.Find(parent.ID)
 		}
-		if notes := d.MergeClipboardDependencies(defNodes, p.Vars, parsed); len(notes) > 0 {
+		notes, err := d.MergeClipDefs(defNodes, p.Vars, parsed, p.Imports, p.Themes, p.Directory)
+		if err != nil {
+			return err
+		}
+		if len(notes) > 0 {
 			s.status = strings.Join(notes, "; ")
+		}
+		for _, n := range replaceNodes {
+			n.Remove()
 		}
 		for _, n := range parsed {
 			// Pasting a component that already lives here creates an
@@ -265,6 +280,7 @@ func (s *session) pasteRaw(raw string, replace bool) {
 	})
 	if err != nil {
 		s.status = err.Error()
+		s.refresh()
 		return
 	}
 	s.refresh()

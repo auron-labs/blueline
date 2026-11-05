@@ -1,0 +1,189 @@
+package editor
+
+import (
+	"maps"
+	"path/filepath"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/oneo-me/onevra/source/components"
+
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
+)
+
+// systemDocumentDialog is shared by the project and editor creation actions.
+type systemDocumentDialog struct {
+	open    bool
+	busy    bool
+	project projects.Project
+	title   string
+	source  string
+	system  *pen.Document
+	modes   pen.Theme
+	err     string
+}
+
+func newSystemDocumentDialog(p projects.Project) systemDocumentDialog {
+	return systemDocumentDialog{open: true, project: p, title: "Untitled system"}
+}
+
+func newDesignUsingSystemDialog(p projects.Project, path string) systemDocumentDialog {
+	d := systemDocumentDialog{open: true, project: p, source: path, modes: pen.Theme{}}
+	system, err := pen.ReadDesignSystem(path)
+	if err != nil {
+		d.err = err.Error()
+		return d
+	}
+	d.system = system
+	for axis, values := range system.Themes {
+		if len(values) > 0 {
+			d.modes[axis] = values[0]
+		}
+	}
+	return d
+}
+
+func (d *systemDocumentDialog) view(c *ui.Context, create func()) {
+	title := "New design system"
+	if d.source != "" {
+		title = "New design using this system"
+	}
+	components.Dialog(c, &d.open, components.DialogOptions{Label: title}, func(panel ui.Element) {
+		panel.Width(480).Padding(24).Gap(16).Background(appPalette(c).panel)
+		components.Text(c, title).FontSize(20).Bold()
+		if d.source == "" {
+			components.Text(c, "System name")
+			components.TextBox(c.Key("system-title"), &d.title, components.TextBoxOptions{}).Label("System name").Disabled(d.busy)
+			components.Text(c, "Saved in your project’s .pen folder as a native .lib.pen document.").Wrap().TextColor(appPalette(c).muted)
+		} else if d.system != nil {
+			components.Text(c, d.system.DesignSystem().Title)
+			components.Text(c, "Choose the design’s initial modes. These control the artwork, independently of app appearance.").Wrap().TextColor(appPalette(c).muted)
+			for _, axis := range sortedKeys(d.system.Themes) {
+				axis := axis
+				components.Text(c, "Initial "+axis)
+				selected := d.modes[axis]
+				ui.Select(c.Key("initial-mode-"+axis), &selected, d.system.Themes[axis]).Label("Initial " + axis).Disabled(d.busy).OnChange(func() { d.modes[axis] = selected })
+			}
+			if len(d.system.Themes) == 0 {
+				components.Text(c, "This system has no modes yet.").TextColor(appPalette(c).muted)
+			}
+		}
+		if d.err != "" {
+			components.Text(c, d.err).Wrap().TextColor(c.Theme().Danger)
+		}
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			components.Button(c, "Cancel", components.ButtonSecondary).Disabled(d.busy).OnClick(func() { d.open = false })
+			label := "Create system"
+			if d.source != "" {
+				label = "Create design"
+			}
+			components.Button(c, label, components.ButtonPrimary).Disabled(d.busy || d.source != "" && d.system == nil).OnClick(create)
+		})
+	})
+}
+
+func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
+	if d.busy || win == nil {
+		return
+	}
+	d.busy, d.err = true, ""
+	p, title, source, modes := d.project, d.title, d.source, pen.Theme(maps.Clone(d.modes))
+	go func() {
+		var path string
+		var err error
+		if source == "" {
+			path, err = projects.CreateProjectDesignSystem(p, title)
+		} else {
+			path, err = projects.CreateProjectDesignUsingSystem(p, source, modes)
+		}
+		win.Update(func() {
+			d.busy = false
+			if err != nil {
+				d.err = err.Error()
+				return
+			}
+			d.open = false
+			open(path)
+		})
+	}()
+}
+
+func (a *editorApp) systemAssets(c *ui.Context) {
+	s := a.sess
+	components.Text(c, "DESIGN SYSTEM").FontSize(11).LetterSpacing(.8).TextColor(appPalette(c).muted)
+	if s.doc.DesignSystem() != nil {
+		components.Text(c, s.doc.DesignSystem().Title).Bold()
+		components.Button(c, "New design using this system", components.ButtonSecondary).Disabled(a.activeProject() == nil).OnClick(func() {
+			if p := a.activeProject(); p != nil && a.doc != nil {
+				a.systemDialog = newDesignUsingSystemDialog(*p, a.doc.Path())
+			}
+		})
+		if a.activeProject() == nil {
+			components.Text(c, "Import this system into a project to create a project design.").Wrap().TextColor(appPalette(c).muted)
+		}
+		return
+	}
+	saved := a.doc != nil && a.doc.Path() != ""
+	components.Button(c, "Choose design system", components.ButtonSecondary).Disabled(!saved).OnClick(a.chooseDesignSystem)
+	if !saved {
+		components.Text(c, "Save the design before attaching a system.").Wrap().TextColor(appPalette(c).muted)
+	}
+	if s.doc.Penpoc != nil && s.doc.Penpoc.DesignSystemAlias != "" {
+		alias := s.doc.Penpoc.DesignSystemAlias
+		label := alias
+		if lib := s.doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
+			label = lib.DesignSystem().Title
+		}
+		components.Text(c, label).Bold()
+		components.Button(c, "Open system", components.ButtonSecondary).OnClick(func() {
+			a.openNavigationDocument(s.doc.ImportPath(alias))
+		})
+		components.Button(c, "Reload system", components.ButtonSecondary).OnClick(a.reloadDesignSystem)
+		if lib := s.doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
+			a.systemApplyAssets(c, alias, lib)
+		}
+		if err := s.doc.LibErrors()[alias]; err != nil {
+			components.Text(c, "System unavailable: "+err.Error()).Wrap().TextColor(c.Theme().Danger)
+		}
+	}
+	if s.libraryError != "" {
+		components.Text(c, s.libraryError).Wrap().TextColor(c.Theme().Danger)
+	}
+	if a.systemError != "" {
+		components.Text(c, a.systemError).Wrap().TextColor(c.Theme().Danger)
+	}
+}
+
+func (a *editorApp) chooseDesignSystem() {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: "Choose design system", Filters: []mygo.FileFilter{{Name: "Design system (.lib.pen)", Extensions: []string{"pen"}}}})
+	if err != nil {
+		if err != mygo.ErrCanceled {
+			a.systemError = err.Error()
+		}
+		return
+	}
+	if len(paths) == 0 {
+		return
+	}
+	a.attachDesignSystem(paths[0])
+}
+
+func (a *editorApp) attachDesignSystem(path string) {
+	if err := a.sess.ws.AttachDesignSystem(path); err != nil {
+		a.systemError = err.Error()
+		return
+	}
+	a.systemError = ""
+	a.sess.libraryError = ""
+	a.sess.status = "Attached " + filepath.Base(path)
+	a.sess.refresh()
+}
+
+func (a *editorApp) reloadDesignSystem() {
+	a.systemError = ""
+	if err := a.sess.reloadLibraries(); err != nil {
+		return
+	}
+	a.sess.status = "Design system reloaded"
+}

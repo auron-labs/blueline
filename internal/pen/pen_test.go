@@ -54,6 +54,7 @@ func TestParseRoundtripFixtures(t *testing.T) {
 		"text-typography.pen", "appearance.pen", "themes.pen",
 		"imports.pen", "exports.pen", "browser-node.pen",
 		"script-node.pen",
+		"romlin.lib.pen", "romlin.pen",
 	}
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
@@ -174,7 +175,7 @@ func TestVariablesAndThemes(t *testing.T) {
 	if len(d.Themes) == 0 {
 		t.Skip("fixture has no themes axes")
 	}
-	base := d.defaultTheme()
+	base := d.DefaultTheme()
 	for axis, v := range base {
 		if v == "" {
 			t.Fatalf("axis %s resolved empty", axis)
@@ -187,7 +188,7 @@ func TestVariablesAndThemes(t *testing.T) {
 		}
 	}
 	if len(d.ThemeOverride) > 0 {
-		alt := d.defaultTheme()
+		alt := d.DefaultTheme()
 		same := true
 		for k, v := range alt {
 			if base[k] != v {
@@ -208,7 +209,7 @@ func TestFlexLayout(t *testing.T) {
 	}
 	var row *Expanded
 	for _, r := range roots {
-		if lay, _ := d.EvalStr(r.Node, "layout", d.defaultTheme()); lay == "horizontal" {
+		if lay, _ := d.EvalStr(r.Node, "layout", d.DefaultTheme()); lay == "horizontal" {
 			row = r
 		}
 	}

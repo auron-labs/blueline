@@ -1,0 +1,229 @@
+package editor
+
+import (
+	"bytes"
+	"os"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"path/filepath"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
+)
+
+func TestRomlinSystemWorkflow(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	p := projects.Project{Name: "Romlin example", Path: t.TempDir()}
+	if _, _, err := projects.Register(nil, p.Name, p.Path); err != nil {
+		t.Fatal(err)
+	}
+	systemPath, err := projects.ImportDesign(p, filepath.Join("..", "..", "fixtures", "romlin.lib.pen"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	consumerPath, err := projects.CreateProjectDesignUsingSystem(p, systemPath, pen.Theme{"mode": "Cabinet"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	library, err := pen.ReadDesignSystem(systemPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, catalogue := newCatalogueTester(t, library, 1440, 900)
+	for _, section := range catalogueSections {
+		if err := catalogue.Click(section); err != nil {
+			t.Fatal(err)
+		}
+		saveSystemUIArtifact(t, catalogue, "romlin-"+section+"-cabinet.png")
+	}
+	d, err := loadDocFile(consumerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newSession(d)
+	sample := parseFixture(t, "romlin.pen")
+	if err := s.ws.EditSimple("Draw example", func(d *pen.Document) {
+		d.Variables = sample.Clone().Variables
+		d.AddChild(nil, sample.Children[0].Clone())
+		d.FindLocal("screen").Set("fill", "#FFFFFF")
+		d.FindLocal("screen").Set("gap", "$romlin:space.md")
+		for property, value := range map[string]any{"fontFamily": "DejaVu Sans", "fontSize": 12., "fontWeight": 400., "fill": "#000000"} {
+			d.FindLocal("body-copy").Set(property, value)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.refresh()
+	a := &editorApp{sess: s, sidebarTab: "Assets"}
+	s.sel = []string{"screen"}
+	canvas := ui.NewTester(a.view, 1440, 1000)
+	reveal := func(label string) {
+		t.Helper()
+		for i := 0; i < 35; i++ {
+			viewport, ok := canvas.Find("Assets and layers")
+			if !ok {
+				t.Fatal("missing Assets scroll area")
+			}
+			delta := float32(100)
+			if target, ok := canvas.Find(label); ok {
+				if target.W > 0 && target.H > 0 && target.Y >= viewport.Y && target.Y+target.H <= viewport.Y+viewport.H {
+					return
+				}
+				if target.Y <= viewport.Y {
+					delta = -delta
+				}
+			}
+			canvas.Scroll(viewport.X+viewport.W/2, viewport.Y+viewport.H/2, 0, delta)
+		}
+		saveSystemUIArtifact(t, canvas, "romlin-workflow-unreachable.png")
+		target, _ := canvas.Find(label)
+		viewport, _ := canvas.Find("Assets and layers")
+		t.Fatalf("%s is unreachable: target=%+v, viewport=%+v", label, target, viewport)
+	}
+	reveal("Apply fill color.surface.page")
+	if err := canvas.Click("Apply fill color.surface.page"); err != nil {
+		t.Fatal(err)
+	}
+	s.sel = []string{"screen/body-copy"}
+	canvas.Frame()
+	reveal("Apply text style body")
+	if err := canvas.Click("Apply text style body"); err != nil {
+		t.Fatal(err)
+	}
+	if d.FindLocal("screen").Str("fill") != "$romlin:color.surface.page" || d.FindLocal("body-copy").Str("fontSize") != "$romlin:type.body.size" {
+		t.Fatal("UI application copied values instead of bindings")
+	}
+	reveal("◇ Game card")
+	button, _ := canvas.Find("◇ Game card")
+	area, _ := canvas.Find("Design canvas")
+	canvas.Press(button.X+button.W/2, button.Y+button.H/2)
+	canvas.Move(area.X+300, area.Y+540)
+	canvas.Release(area.X+300, area.Y+540)
+	if len(d.Children) != 2 || d.Children[1].RefID() != "romlin:game-card" {
+		t.Fatal("drag did not insert the linked nested component")
+	}
+	oldTools := appTools
+	appTools = &toolHost{sessions: map[string]*session{systemPath: source.sess, consumerPath: s}}
+	t.Cleanup(func() { appTools = oldTools })
+	source.sess.systemSavedPath = canonicalDocumentPath(systemPath)
+	source.sess.systemSavedBytes, _ = os.ReadFile(systemPath)
+	beforeConsumer, _ := d.Bytes()
+	steps := s.ws.UndoDepth()
+	if err := catalogue.Click("Colors"); err != nil {
+		t.Fatal(err)
+	}
+	replaceCatalogueInput(t, catalogue, "Value palette.accent mode=Cabinet", "#A8D5BA")
+	if err := catalogue.Click("Undo"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := library.Eval("$palette.accent", pen.Theme{"mode": "Cabinet"}); got != "#B5A8DC" {
+		t.Fatal("catalogue undo failed", got)
+	}
+	if err := catalogue.Click("Redo"); err != nil {
+		t.Fatal(err)
+	}
+	saveBindingDocument(t, library, systemPath)
+	source.sess.refreshSavedSystem(systemPath, false, false)
+	if after, _ := d.Bytes(); !bytes.Equal(beforeConsumer, after) || s.ws.UndoDepth() != steps {
+		t.Fatal("source save overwrote consumer bytes/history")
+	}
+	for path, want := range map[string]string{"screen/play-card/nested-button": "#A8D5BA", "screen/custom-card/nested-button": "#FFCC80"} {
+		e := s.byPath[path]
+		if e == nil {
+			t.Fatal("missing nested component", path)
+		}
+		if got, _ := d.EvalStr(e.Node, "fill", s.themeOf(e)); got != want {
+			t.Fatalf("source/local ownership %s: %s, want %s", path, got, want)
+		}
+	}
+	canvas.Frame()
+	saveSystemUIArtifact(t, canvas, "romlin-canvas-cabinet.png")
+	if err := catalogue.Click("Components"); err != nil {
+		t.Fatal(err)
+	}
+	replaceCatalogueInput(t, catalogue, "Search design system", "game-card")
+	saveSystemUIArtifact(t, catalogue, "romlin-game-card-cabinet.png")
+	reveal("Canvas theme mode")
+	if err := canvas.Click("Canvas theme mode"); err != nil {
+		t.Fatal(err)
+	}
+	if err := canvas.ChooseMenuItem("Console"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := d.Eval("$romlin:color.surface.page", d.DefaultTheme()); got != "#E8E5ED" {
+		t.Fatal("consumer mode failed", got)
+	}
+	saveSystemUIArtifact(t, canvas, "romlin-canvas-console.png")
+	if err := catalogue.Click("Preview mode"); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalogue.ChooseMenuItem("Console"); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalogue.Click("Components"); err != nil {
+		t.Fatal(err)
+	}
+	saveSystemUIArtifact(t, catalogue, "romlin-components-console.png")
+	replaceCatalogueInput(t, catalogue, "Search design system", "game-card")
+	saveSystemUIArtifact(t, catalogue, "romlin-game-card-console.png")
+	saveBindingDocument(t, d, consumerPath)
+	if err := source.sess.ws.Edit("Rename spacing", func(d *pen.Document) error { return d.RenameVariable("space.md", "space.medium") }); err != nil {
+		t.Fatal(err)
+	}
+	saveBindingDocument(t, library, systemPath)
+	reopened, err := loadDocFile(consumerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gap, ok := reopened.EvalNum(reopened.FindLocal("screen"), "gap", nil); !ok || gap != 16 || reopened.FindLocal("body-copy").Str("fontSize") != "$romlin:type.body.size" {
+		t.Fatal("reopen lost public alias or Body binding")
+	}
+	tokenJSON, err := os.ReadFile("../../fixtures/romlin.tokens.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.beginTokenImport("romlin.tokens.json", tokenJSON)
+	catalogue.Frame()
+	if err := catalogue.Click("Token mode mode"); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalogue.ChooseMenuItem("Console"); err != nil {
+		t.Fatal(err)
+	}
+	cancel, _ := catalogue.Find("Cancel")
+	catalogue.Press(cancel.X+cancel.W+24, cancel.Y+cancel.H/2)
+	catalogue.Release(cancel.X+cancel.W+24, cancel.Y+cancel.H/2)
+	if library.Variables["color.imported.action"] == nil || source.sess.ws.UndoLabel() != "Import design tokens" || source.tokenExchange.open {
+		t.Fatal("UI token import failed", source.tokenExchange.err)
+	}
+	saveBindingDocument(t, library, systemPath)
+	source.sess.refreshSavedSystem(systemPath, false, false)
+	s.sel = []string{"screen/body-copy"}
+	canvas.Frame()
+	reveal("Apply fill color.imported.action")
+	if err := canvas.Click("Apply fill color.imported.action"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := d.Eval(d.FindLocal("body-copy").Str("fill"), d.DefaultTheme()); got != "#339966" {
+		t.Fatal("imported alias application failed", got)
+	}
+	exported, report, err := pen.ExportDesignTokens(library, pen.Theme{"mode": "Console"})
+	if err != nil || len(report.Diagnostics) != 0 {
+		t.Fatalf("selected-mode export: %v %+v", err, report)
+	}
+	parsed, err := pen.ParseDesignTokens(exported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imported := pen.NewDesignSystem("Roundtrip")
+	if _, err := pen.NewWorkspace(imported).ImportDesignTokens(parsed, pen.Theme{"mode": "Console"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := imported.Eval("$color.imported.action", nil); got != "#339966" || imported.Variables["color.action.primary"].Value.([]any)[0].(map[string]any)["value"] != "$palette.accent" {
+		t.Fatal("selected-mode export lost values or aliases", got)
+	}
+	saveBindingDocument(t, d, consumerPath)
+	if _, err := loadDocFile(consumerPath); err != nil {
+		t.Fatal("final consumer reopen", err)
+	}
+}

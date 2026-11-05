@@ -206,10 +206,15 @@ func (s *session) executeTool(payload json.RawMessage) (any, error) {
 // parameters (MCP-01).
 func (h *toolHost) getStyle(payload json.RawMessage) (any, error) {
 	var p struct {
-		Name   string         `json:"name"`
-		Params map[string]any `json:"params"`
+		Name     string         `json:"name"`
+		Params   map[string]any `json:"params"`
+		FilePath string         `json:"filePath"`
 	}
-	json.Unmarshal(payload, &p)
+	if len(payload) > 0 {
+		if err := json.Unmarshal(payload, &p); err != nil {
+			return nil, fmt.Errorf("invalid style payload: %w", err)
+		}
+	}
 	if p.Name == "" {
 		return map[string]any{"styles": []map[string]any{
 			{"name": "starter", "description": "Bundled starter kit (assets/starter.lib.pen)"},
@@ -217,10 +222,15 @@ func (h *toolHost) getStyle(payload json.RawMessage) (any, error) {
 		}}, nil
 	}
 	if p.Name == "document" {
-		for _, s := range h.sessions {
-			return map[string]any{"name": "document", "variables": s.doc.Variables, "themes": s.doc.Themes}, nil
+		s, err := h.pick(p.FilePath)
+		if err != nil {
+			return nil, err
 		}
-		return nil, fmt.Errorf("no document open")
+		result := map[string]any{"name": "document", "variables": s.doc.Variables, "themes": s.doc.Themes}
+		if system := s.doc.DesignSystemContext(); system != nil {
+			result["designSystem"] = system
+		}
+		return result, nil
 	}
 	if p.Name == "starter" {
 		lib, err := starterLibrary()

@@ -8,6 +8,10 @@ package pen
 import (
 	"encoding/json"
 	"fmt"
+	"math"
+	"path/filepath"
+	"slices"
+	"strings"
 )
 
 // VariableTypes is the schema's set of variable kinds.
@@ -57,72 +61,134 @@ func (d *Document) freshVarName(base string) string {
 	}
 }
 
-// RenameVariable renames a variable and rewrites every "$old" property
-// reference in the document (TOKEN-01: rename keeps bindings alive).
+// RenameVariable updates owned bindings; systems retain their old public name.
 func (d *Document) RenameVariable(old, new string) error {
 	if old == new {
 		return nil
 	}
-	if _, ok := d.Variables[old]; !ok {
+	if strings.TrimSpace(new) == "" || strings.ContainsAny(new, "$:") {
+		return fmt.Errorf("invalid variable name %q", new)
+	}
+	v := d.Variables[old]
+	if v == nil {
 		return fmt.Errorf("no variable $%s", old)
 	}
-	if _, clash := d.Variables[new]; clash {
+	if d.Variables[new] != nil {
 		return fmt.Errorf("variable $%s already exists", new)
 	}
-	d.Variables[new] = d.Variables[old]
+	d.Variables[new] = v
 	delete(d.Variables, old)
-	oldRef, newRef := "$"+old, "$"+new
+	rename := func(name string) string {
+		if name == old {
+			return new
+		}
+		return name
+	}
 	d.EachNode(func(n *Node) bool {
-		for k, v := range n.Props {
-			if s, ok := v.(string); ok && s == oldRef {
-				n.Set(k, newRef)
-			}
+		if n.Props != nil {
+			n.Props = MapVariableRefs(n.Props, rename).(map[string]any)
 		}
 		return true
 	})
-	// rebind other variables that alias this one
-	for _, v := range d.Variables {
-		if s, ok := v.Value.(string); ok && s == oldRef {
-			v.Value = newRef
+	for _, variable := range d.Variables {
+		variable.Value = MapVariableRefs(variable.Value, rename)
+	}
+	if system := d.DesignSystem(); system != nil {
+		if system.Tokens == nil {
+			system.Tokens = map[string]TokenMetadata{}
 		}
-		if themed, ok := v.Value.([]any); ok {
-			for _, e := range themed {
-				if m, ok := e.(map[string]any); ok {
-					if s2, ok2 := m["value"].(string); ok2 && s2 == oldRef {
-						m["value"] = newRef
-					}
-				}
+		meta := system.Tokens[old]
+		meta.RenamedTo = ""
+		system.Tokens[new] = meta
+		aliasMetadata := meta
+		aliasMetadata.RenamedTo = new
+		aliasMetadata.Description = fmt.Sprintf("Renamed to %s. Retained for existing designs; use the new name.", new)
+		system.Tokens[old] = aliasMetadata
+		for name, metadata := range system.Tokens {
+			if metadata.RenamedTo == old {
+				metadata.RenamedTo = new
+				metadata.Description = fmt.Sprintf("Renamed to %s. Retained for existing designs; use the new name.", new)
+				system.Tokens[name] = metadata
 			}
 		}
+		for name, style := range system.TextStyles {
+			for property, value := range style.Properties {
+				style.Properties[property] = MapVariableRefs(value, rename).(string)
+			}
+			system.TextStyles[name] = style
+		}
+		d.Variables[old] = &Variable{Type: v.Type, Value: "$" + new}
 	}
 	return nil
 }
 
-// MissingVariables reports variable references with no definition —
-// the invalid-reference surface for TOKEN-01.
+// MapVariableRefs copies JSON values, mapping whole references, never IDs or themes.
+func MapVariableRefs(value any, rename func(string) string) any {
+	switch value := value.(type) {
+	case string:
+		if name, ok := VarName(value); ok {
+			return "$" + rename(name)
+		}
+	case map[string]any:
+		out := make(map[string]any, len(value))
+		for key, item := range value {
+			if key == "id" || key == "ref" || key == "theme" {
+				out[key] = CloneValue(item)
+			} else {
+				out[key] = MapVariableRefs(item, rename)
+			}
+		}
+		return out
+	case []any:
+		out := make([]any, len(value))
+		for i, item := range value {
+			out[i] = MapVariableRefs(item, rename)
+		}
+		return out
+	}
+	return value
+}
+
+// MissingVariables includes expanded library bindings and alias failures.
 func (d *Document) MissingVariables() []string {
+	_, roots := d.Layout(nil)
+	return d.BindingErrors(roots)
+}
+
+func (d *Document) BindingErrors(roots []*Expanded) []string {
 	seen := map[string]bool{}
 	var out []string
-	report := func(raw any) {
-		if name, ok := varName(raw); ok && d.Variables[name] == nil && !seen[name] {
-			seen[name] = true
-			out = append(out, "$"+name)
-		}
-	}
-	d.EachNode(func(n *Node) bool {
-		for _, v := range n.Props {
-			report(v)
-		}
-		return true
-	})
-	for _, v := range d.Variables {
-		report(v.Value)
-		if themed, ok := v.Value.([]any); ok {
-			for _, e := range themed {
-				if m, ok := e.(map[string]any); ok {
-					report(m["value"])
+	report := func(value any, context string, theme Theme) {
+		MapVariableRefs(value, func(name string) string {
+			if _, err := d.eval("$"+name, theme); err != nil {
+				message := fmt.Sprintf("%s: $%s: %v", context, name, err)
+				if !seen[message] {
+					seen[message] = true
+					out = append(out, message)
 				}
 			}
+			return name
+		})
+	}
+	var walk func(*Expanded, string)
+	walk = func(e *Expanded, prefix string) {
+		path := prefix + e.Node.ID
+		theme := d.ThemeAt(e)
+		for _, property := range sortedKeys(e.Node.Props) {
+			if property != "theme" && property != "ref" && property != "descendants" {
+				report(e.Node.Props[property], path+"."+property, theme)
+			}
+		}
+		for _, child := range e.Children {
+			walk(child, path+"/")
+		}
+	}
+	for _, root := range roots {
+		walk(root, "")
+	}
+	for _, name := range sortedKeys(d.Variables) {
+		if _, selected := d.VariableValue(name, d.DefaultTheme()); selected {
+			report("$"+name, "variable $"+name, d.DefaultTheme())
 		}
 	}
 	return out
@@ -130,91 +196,230 @@ func (d *Document) MissingVariables() []string {
 
 // ---------- cross-document clipboard ----------
 
-// ClipboardDependencies gathers the reusable origins and variables a copied
-// subtree needs so pasting into another document can carry them
-// (LIB-03).
-func (d *Document) ClipboardDependencies(nodes []*Node) (defs []*Node, vars map[string]*Variable) {
-	vars = map[string]*Variable{}
-	seenDef := map[string]bool{}
-	var grabRefs func(n *Node)
-	grabRefs = func(n *Node) {
-		if n.Type == "ref" {
-			if o := d.Reusable(n.RefID()); o != nil && !seenDef[o.ID] {
-				seenDef[o.ID] = true
-				defs = append(defs, o)
-				grabRefs(o) // nested components inside the origin
-			}
-		}
-		for _, v := range n.Props {
-			if name, ok := varName(v); ok {
-				if vv := d.Variables[name]; vv != nil {
-					vars[name] = &Variable{Type: vv.Type, Value: CloneValue(vv.Value)}
+// MapComponentRefs maps only component target values, leaving IDs and path keys intact.
+func MapComponentRefs(value any, rename func(string) string) any {
+	switch value := value.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(value))
+		for key, item := range value {
+			if key == "ref" {
+				if id, ok := item.(string); ok {
+					out[key] = rename(id)
+					continue
 				}
 			}
+			if key == "id" || key == "theme" {
+				out[key] = CloneValue(item)
+			} else {
+				out[key] = MapComponentRefs(item, rename)
+			}
 		}
-		for _, ch := range n.Children {
-			grabRefs(ch)
+		return out
+	case []any:
+		out := make([]any, len(value))
+		for i, item := range value {
+			out[i] = MapComponentRefs(item, rename)
+		}
+		return out
+	}
+	return value
+}
+
+// ClipboardDeps carries local definitions transitively, but keeps imported items linked.
+func (d *Document) ClipboardDeps(nodes []*Node) (defs []*Node, vars map[string]*Variable, imports map[string]string, themes map[string][]string) {
+	vars, imports, themes = map[string]*Variable{}, map[string]string{}, map[string][]string{}
+	var grabThemes func(any)
+	grabThemes = func(value any) {
+		switch value := value.(type) {
+		case map[string]any:
+			for key, item := range value {
+				if key == "theme" {
+					if constraints, ok := item.(map[string]any); ok {
+						for axis := range constraints {
+							if modes := d.Themes[axis]; len(modes) > 0 {
+								themes[axis] = append([]string(nil), modes...)
+							}
+						}
+					}
+				} else {
+					grabThemes(item)
+				}
+			}
+		case []any:
+			for _, item := range value {
+				grabThemes(item)
+			}
+		}
+	}
+	seenDef := map[string]bool{}
+	grabImport := func(name string) bool {
+		alias, _, qualified := strings.Cut(name, ":")
+		if qualified {
+			if _, ok := d.Imports[alias]; ok {
+				imports[alias] = canonicalDocumentPath(d.ImportPath(alias))
+			}
+		}
+		return qualified
+	}
+	var grabVariable func(string) string
+	grabVariable = func(name string) string {
+		if grabImport(name) {
+			return name
+		}
+		if variable := d.Variables[name]; variable != nil && vars[name] == nil {
+			vars[name] = &Variable{Type: variable.Type, Value: CloneValue(variable.Value)}
+			MapVariableRefs(variable.Value, grabVariable)
+			grabThemes(variable.Value)
+		}
+		return name
+	}
+	var grabNode func(*Node)
+	var grabComponent func(string) string
+	grabComponent = func(id string) string {
+		if !grabImport(id) && !seenDef[id] {
+			if origin := d.Reusable(id); origin != nil {
+				seenDef[id] = true
+				defs = append(defs, origin)
+				grabNode(origin)
+			}
+		}
+		return id
+	}
+	grabNode = func(n *Node) {
+		grabThemes(n.Props)
+		MapVariableRefs(n.Props, grabVariable)
+		MapComponentRefs(n.Props, grabComponent)
+		for _, child := range n.Children {
+			grabNode(child)
 		}
 	}
 	for _, n := range nodes {
-		grabRefs(n)
+		grabNode(n)
 	}
-	// variables referenced inside defs also travel
-	for _, o := range defs {
-		grabRefs(o)
-	}
-	return defs, vars
+	return defs, vars, imports, themes
 }
 
-// MergeClipboardDependencies installs carried component origins and variables into
-// this document for a paste. Conflicting variable names with different
-// values import under a "-copy" suffix and the pasted nodes' refs are
-// rewritten to it — both values are preserved (LIB-03).
-func (d *Document) MergeClipboardDependencies(defs []*Node, vars map[string]*Variable, nodes []*Node) []string {
+// MergeClipDefs rewrites only incoming artwork; destination definitions keep their meaning.
+func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes []*Node, imports map[string]string, themes map[string][]string, sourceDir string) ([]string, error) {
 	var notes []string
-	for _, o := range defs {
-		if d.Reusable(o.ID) == nil && d.Find(o.ID) == nil {
-			d.AddChild(nil, o.Clone())
+	aliases := map[string]string{}
+	if len(imports) > 0 && d.dir == "" {
+		return nil, fmt.Errorf("save the design before pasting linked library items")
+	}
+	if d.Imports == nil && len(imports) > 0 {
+		d.Imports = map[string]string{}
+	}
+	for _, incoming := range sortedKeys(imports) {
+		path := canonicalDocumentPath(imports[incoming])
+		alias := ""
+		for _, existing := range sortedKeys(d.Imports) {
+			if canonicalDocumentPath(d.ImportPath(existing)) == path {
+				alias = existing
+				break
+			}
+		}
+		if alias == "" {
+			alias = incoming
+			for i := 2; d.Imports[alias] != ""; i++ {
+				alias = fmt.Sprintf("%s-%d", incoming, i)
+			}
+			rel, err := filepath.Rel(d.dir, path)
+			if err != nil {
+				return nil, err
+			}
+			d.Imports[alias] = filepath.ToSlash(rel)
+		}
+		aliases[incoming] = alias
+	}
+	rebaseAlias := func(name string) string {
+		if alias, rest, qualified := strings.Cut(name, ":"); qualified {
+			if mapped, ok := aliases[alias]; ok {
+				return mapped + ":" + rest
+			}
+		}
+		return name
+	}
+	if len(imports) > 0 {
+		if err := d.ReloadLibraries(); err != nil {
+			return nil, fmt.Errorf("paste libraries: %w", err)
 		}
 	}
-	rewrite := map[string]string{}
-	for name, v := range vars {
-		cur := d.Variables[name]
-		if cur == nil {
-			if d.Variables == nil {
-				d.Variables = map[string]*Variable{}
-			}
-			d.Variables[name] = &Variable{Type: v.Type, Value: CloneValue(v.Value)}
-			continue
+	if d.Themes == nil && len(themes) > 0 {
+		d.Themes = map[string][]string{}
+	}
+	for _, axis := range sortedKeys(themes) {
+		for _, mode := range themes[axis] {
+			d.AddThemeValue(axis, mode)
 		}
-		a, _ := json.Marshal(cur.Value)
-		b, _ := json.Marshal(v.Value)
-		if string(a) != string(b) || cur.Type != v.Type {
-			fresh := d.freshVarName(name)
-			d.Variables[fresh] = &Variable{Type: v.Type, Value: CloneValue(v.Value)}
-			rewrite["$"+name] = "$" + fresh
+	}
+	if d.Variables == nil && len(vars) > 0 {
+		d.Variables = map[string]*Variable{}
+	}
+	rewrite := map[string]string{}
+	reserved := map[string]bool{}
+	for name := range d.Variables {
+		reserved[name] = true
+	}
+	for name, variable := range vars {
+		if variable == nil {
+			return nil, fmt.Errorf("clipboard variable %s is null", name)
+		}
+		reserved[name] = true
+	}
+	renameVariable := func(name string) string {
+		if mapped, ok := rewrite[name]; ok {
+			return mapped
+		}
+		return rebaseAlias(name)
+	}
+	// Conflicts can propagate through otherwise identical local aliases.
+	for changed := true; changed; {
+		changed = false
+		for _, name := range sortedKeys(vars) {
+			if rewrite[name] != "" || d.Variables[name] == nil {
+				continue
+			}
+			incoming, _ := json.Marshal(&Variable{Type: vars[name].Type, Value: MapVariableRefs(vars[name].Value, renameVariable)})
+			existing, _ := json.Marshal(d.Variables[name])
+			if string(incoming) == string(existing) {
+				continue
+			}
+			fresh := name + "-copy"
+			for i := 1; reserved[fresh]; i++ {
+				fresh = fmt.Sprintf("%s-copy%d", name, i)
+			}
+			reserved[fresh], rewrite[name], changed = true, fresh, true
 			notes = append(notes, fmt.Sprintf("variable $%s kept both: incoming is $%s", name, fresh))
 		}
 	}
-	if len(rewrite) > 0 {
-		var walk func(n *Node)
-		walk = func(n *Node) {
-			for k, v := range n.Props {
-				if s, ok := v.(string); ok {
-					if r, ok2 := rewrite[s]; ok2 {
-						n.Set(k, r)
-					}
-				}
-			}
-			for _, ch := range n.Children {
-				walk(ch)
-			}
+	for _, name := range sortedKeys(vars) {
+		target := name
+		if rewrite[name] != "" {
+			target = rewrite[name]
 		}
-		for _, n := range nodes {
-			walk(n)
+		if d.Variables[target] == nil {
+			d.Variables[target] = &Variable{Type: vars[name].Type, Value: MapVariableRefs(vars[name].Value, renameVariable)}
 		}
 	}
-	return notes
+	rewriteNode := func(n *Node) bool {
+		if n.Props != nil {
+			props := MapVariableRefs(n.Props, renameVariable)
+			props = MapComponentRefs(props, rebaseAlias)
+			n.Props = RebaseImageURLs(props, sourceDir, d.dir).(map[string]any)
+		}
+		return true
+	}
+	for _, n := range nodes {
+		n.Each(rewriteNode)
+	}
+	for _, origin := range defs {
+		if d.FindLocal(origin.ID) == nil {
+			cp := origin.Clone()
+			cp.Each(rewriteNode)
+			d.AddChild(nil, cp)
+		}
+	}
+	return notes, nil
 }
 
 // ---------- theme axes ----------
@@ -237,6 +442,96 @@ func (d *Document) AddThemeValue(axis, value string) {
 		}
 	}
 	d.Themes[axis] = append(d.Themes[axis], value)
+}
+
+// SetVariableThemeValue edits an exact selection without broadening an existing fallback.
+func (d *Document) SetVariableThemeValue(name string, theme Theme, value any) error {
+	if number, ok := Number(value); ok && (math.IsNaN(number) || math.IsInf(number, 0)) {
+		return fmt.Errorf("variable $%s needs a finite number", name)
+	}
+	v := d.Variables[name]
+	if v == nil {
+		return fmt.Errorf("unknown variable $%s", name)
+	}
+	choices := d.AvailableThemes()
+	for axis, mode := range theme {
+		if !slices.Contains(choices[axis], mode) {
+			return fmt.Errorf("unknown theme %s / %s", axis, mode)
+		}
+	}
+	entries, themed := v.Value.([]any)
+	if !themed && len(theme) == 0 {
+		v.Value = CloneValue(value)
+		return nil
+	}
+	if !themed {
+		entries = []any{map[string]any{"value": CloneValue(v.Value)}}
+	}
+	for i := len(entries) - 1; i >= 0; i-- {
+		entry, ok := entries[i].(map[string]any)
+		if !ok || !themeSatisfied(entry, theme) {
+			continue
+		}
+		constraint, _ := entry["theme"].(map[string]any)
+		if len(constraint) == len(theme) {
+			entry["value"] = CloneValue(value)
+			v.Value = entries
+			return nil
+		}
+		break
+	}
+	constraint := map[string]any{}
+	for axis, mode := range theme {
+		constraint[axis] = mode
+	}
+	v.Value = append(entries, map[string]any{"value": CloneValue(value), "theme": constraint})
+	return nil
+}
+
+// CopyThemeMode copies ordered source entries, preserving every other-axis constraint.
+func (d *Document) CopyThemeMode(axis, source, target string) error {
+	axis, target = strings.TrimSpace(axis), strings.TrimSpace(target)
+	if axis == "" || target == "" {
+		return fmt.Errorf("axis and mode names are required")
+	}
+	if slices.Contains(d.Themes[axis], target) {
+		return fmt.Errorf("mode %s already exists", target)
+	}
+	if len(d.Themes[axis]) > 0 && !slices.Contains(d.Themes[axis], source) {
+		return fmt.Errorf("choose an existing mode to copy")
+	}
+	for _, variable := range d.Variables {
+		entries, themed := variable.Value.([]any)
+		if !themed {
+			entries = []any{map[string]any{"value": CloneValue(variable.Value)}}
+		}
+		copies := []any{}
+		for _, raw := range entries {
+			entry, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			constraint, _ := entry["theme"].(map[string]any)
+			if mode, constrained := constraint[axis]; constrained && mode != source {
+				continue
+			}
+			copy := CloneValue(entry).(map[string]any)
+			theme, _ := copy["theme"].(map[string]any)
+			if theme == nil {
+				theme = map[string]any{}
+				copy["theme"] = theme
+			}
+			theme[axis] = target
+			copies = append(copies, copy)
+		}
+		variable.Value = append(entries, copies...)
+	}
+	if len(d.Themes[axis]) == 0 {
+		d.AddThemeAxis(axis, target)
+	} else {
+		d.AddThemeValue(axis, target)
+	}
+	return nil
 }
 
 // SetNodeTheme writes the node-level theme override map (per-axis

@@ -49,7 +49,7 @@ func (s *session) insertStarterKit() {
 			cp.Set("y", 0.0)
 			x += 80
 			d.AddChild(nil, cp)
-			added = append(added, nodeLabel(cp))
+			added = append(added, cp.Label())
 		}
 		return nil
 	})

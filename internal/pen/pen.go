@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -145,6 +147,14 @@ func (n *Node) Name() string {
 	return strings.ToUpper(n.Type[:1]) + n.Type[1:]
 }
 
+// Label is a short display name for the layers tree and catalogues.
+func (n *Node) Label() string {
+	if name := n.Name(); name != "" {
+		return name
+	}
+	return n.Type + " " + n.ID
+}
+
 // Path returns the slash-joined id path from the document root.
 func (n *Node) Path() string {
 	parts := []string{n.ID}
@@ -228,6 +238,7 @@ type Document struct {
 	Imports   map[string]string    `json:"imports,omitempty"`
 	Variables map[string]*Variable `json:"variables,omitempty"`
 	Children  []*Node              `json:"children"`
+	Penpoc    *PenpocMetadata      `json:"penpoc,omitempty"`
 
 	// scripts caches script-node runs keyed by node ID (derived, not
 	// serialized).
@@ -290,6 +301,17 @@ func (d *Document) Library(alias string) *Document {
 		return nil
 	}
 	return d.libs[alias]
+}
+
+// DropLibrary removes a loaded library, simulating an unavailable dependency.
+func (d *Document) DropLibrary(alias string) { delete(d.libs, alias) }
+
+func (d *Document) ImportPath(alias string) string {
+	path := d.Imports[alias]
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(d.dir, path)
+	}
+	return path
 }
 
 // Find locates a top-level-visible node by id ("alias:id" resolves into
@@ -407,10 +429,10 @@ func Parse(r io.Reader, dir string) (*Document, error) {
 			dir = filepath.Dir(file.Name())
 		}
 	}
-	return parseDocument(r, dir, map[string]bool{})
+	return parseDocument(r, dir, map[string]bool{}, nil)
 }
 
-func parseDocument(r io.Reader, dir string, importing map[string]bool) (*Document, error) {
+func parseDocument(r io.Reader, dir string, importing map[string]bool, cached *Document) (*Document, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
@@ -423,6 +445,7 @@ func parseDocument(r io.Reader, dir string, importing map[string]bool) (*Documen
 		Imports   map[string]string    `json:"imports"`
 		Variables map[string]*Variable `json:"variables"`
 		Children  []*nodeJSON          `json:"children"`
+		Penpoc    *PenpocMetadata      `json:"penpoc"`
 	}
 	if err := dec.Decode(&raw); err != nil {
 		return nil, fmt.Errorf("not a .pen document: %w", err)
@@ -435,7 +458,11 @@ func parseDocument(r io.Reader, dir string, importing map[string]bool) (*Documen
 		Themes:    raw.Themes,
 		Imports:   raw.Imports,
 		Variables: raw.Variables,
+		Penpoc:    raw.Penpoc,
 		dir:       dir,
+	}
+	if raw.Children != nil {
+		d.Children = make([]*Node, 0, len(raw.Children))
 	}
 	for _, cj := range raw.Children {
 		n, err := nodeFromJSON(cj)
@@ -445,7 +472,7 @@ func parseDocument(r io.Reader, dir string, importing map[string]bool) (*Documen
 		d.Children = append(d.Children, n)
 	}
 	d.attach()
-	if err := d.loadLibraries(importing); err != nil {
+	if err := d.loadLibrariesFrom(importing, cached); err != nil {
 		return nil, err
 	}
 	if err := d.Validate(); err != nil {
@@ -461,6 +488,17 @@ func parseDocument(r io.Reader, dir string, importing map[string]bool) (*Documen
 var ErrCyclicImport = errors.New("cyclic library import")
 
 func (d *Document) loadLibraries(importing map[string]bool) error {
+	return d.loadLibrariesFrom(importing, nil)
+}
+
+// LoadLibrariesFrom resolves the document's imports reusing unchanged
+// libraries already loaded in cached (e.g. an agent candidate checked
+// against the live document).
+func (d *Document) LoadLibrariesFrom(cached *Document) error {
+	return d.loadLibrariesFrom(map[string]bool{}, cached)
+}
+
+func (d *Document) loadLibrariesFrom(importing map[string]bool, cached *Document) error {
 	d.libs = nil
 	d.libErrs = nil
 	if len(d.Imports) == 0 {
@@ -469,10 +507,12 @@ func (d *Document) loadLibraries(importing map[string]bool) error {
 	d.libs = map[string]*Document{}
 	d.libErrs = map[string]error{}
 	for alias, rel := range d.Imports {
-		path := rel
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(d.dir, rel)
+		// Canvas history keeps the latest loaded library only for the same source.
+		if cached != nil && cached.Library(alias) != nil && canonicalDocumentPath(cached.ImportPath(alias)) == canonicalDocumentPath(d.ImportPath(alias)) {
+			d.libs[alias] = cached.Library(alias)
+			continue
 		}
+		path := d.ImportPath(alias)
 		if resolved, err := filepath.EvalSymlinks(path); err == nil {
 			path = resolved
 		}
@@ -492,7 +532,7 @@ func (d *Document) loadLibraries(importing map[string]bool) error {
 			continue
 		}
 		importing[path] = true
-		lib, err := parseDocument(f, filepath.Dir(path), importing)
+		lib, err := parseDocument(f, filepath.Dir(path), importing, nil)
 		delete(importing, path)
 		f.Close()
 		if err != nil {
@@ -595,16 +635,21 @@ func (d *Document) Bytes() ([]byte, error) {
 // Clone deep-copies the document (libraries are shared, not cloned).
 func (d *Document) Clone() *Document {
 	c := &Document{
-		Version:   d.Version,
-		dir:       d.dir,
-		libs:      d.libs,
-		libErrs:   d.libErrs,
-		Themes:    cloneStringSlices(d.Themes),
-		Imports:   cloneStringMap(d.Imports),
-		Variables: map[string]*Variable{},
+		Version:       d.Version,
+		dir:           d.dir,
+		libs:          d.libs,
+		libErrs:       d.libErrs,
+		Themes:        cloneStringSlices(d.Themes),
+		Imports:       cloneStringMap(d.Imports),
+		Variables:     map[string]*Variable{},
+		Penpoc:        d.Penpoc.Clone(),
+		ThemeOverride: Theme(cloneStringMap(d.ThemeOverride)),
 	}
 	for k, v := range d.Variables {
 		c.Variables[k] = &Variable{Type: v.Type, Value: CloneValue(v.Value)}
+	}
+	if d.Children != nil {
+		c.Children = make([]*Node, 0, len(d.Children))
 	}
 	for _, ch := range d.Children {
 		c.Children = append(c.Children, ch.Clone())
@@ -640,6 +685,19 @@ func cloneStringSlices(m map[string][]string) map[string][]string {
 // sane geometry where literal, valid refs (existing reusable targets,
 // acyclic), valid descendant paths and import aliases.
 func (d *Document) Validate() error {
+	if d.Penpoc != nil {
+		if d.Penpoc.SchemaVersion != 1 {
+			return fmt.Errorf("unsupported penpoc schema version %d (supported: 1)", d.Penpoc.SchemaVersion)
+		}
+		if alias := d.Penpoc.DesignSystemAlias; alias != "" {
+			if d.Imports[alias] == "" {
+				return fmt.Errorf("design system alias %q has no import", alias)
+			}
+			if lib := d.Library(alias); lib != nil && lib.DesignSystem() == nil {
+				return fmt.Errorf("library %q is not a design system", alias)
+			}
+		}
+	}
 	ids := map[string]*Node{}
 	var verr error
 	count := 0
@@ -704,8 +762,35 @@ func (d *Document) checkRefCycles() error {
 	graph := map[string][]string{}
 	d.EachNode(func(n *Node) bool {
 		if n.Type == "ref" {
+			targets := []string{n.RefID()}
+			var visitSpec func(map[string]any)
+			visitSpec = func(spec map[string]any) {
+				if spec["type"] == "ref" {
+					if id, ok := spec["ref"].(string); ok {
+						targets = append(targets, id)
+					}
+				}
+				if descendants, ok := spec["descendants"].(map[string]any); ok {
+					for _, value := range descendants {
+						if child, ok := value.(map[string]any); ok {
+							visitSpec(child)
+						}
+					}
+				}
+				if children, ok := spec["children"].([]any); ok {
+					for _, value := range children {
+						if child, ok := value.(map[string]any); ok {
+							visitSpec(child)
+						}
+					}
+				}
+			}
+			visitSpec(n.Props)
 			if holder := n.componentOwner(); holder != nil {
-				graph[holder.ID] = append(graph[holder.ID], n.RefID())
+				graph[holder.ID] = append(graph[holder.ID], targets...)
+			}
+			if n.Reusable() {
+				graph[n.ID] = append(graph[n.ID], targets...)
 			}
 		}
 		return true
@@ -837,4 +922,9 @@ func (d *Document) NewID(prefix string) string {
 			return id
 		}
 	}
+}
+
+// sortedKeys maps deterministically for stable output.
+func sortedKeys[V any](m map[string]V) []string {
+	return slices.Sorted(maps.Keys(m))
 }

@@ -11,6 +11,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
@@ -57,16 +58,23 @@ func (c *ImageCache) Info(d *pen.Document, url string) (w, h int, err error) {
 func (c *ImageCache) lookup(d *pen.Document, url string) *cacheItem {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if it, ok := c.items[url]; ok {
+	path, err := d.ResolveURI(url)
+	key := path
+	if err != nil {
+		key = url
+	} else {
+		path, err = filepath.Abs(path)
+		key = path
+	}
+	if it, ok := c.items[key]; ok {
 		return it
 	}
 	it := &cacheItem{}
-	path, err := d.ResolveURI(url)
 	if err == nil {
 		it.w, it.h, it.bmp, err = decodeImage(path)
 	}
 	it.err = err
-	c.items[url] = it
+	c.items[key] = it
 	return it
 }
 
@@ -97,34 +105,46 @@ func missingDependencies(d *pen.Document, c *ImageCache) []string {
 	var out []string
 	seen := map[string]bool{}
 	d.EachNode(func(n *pen.Node) bool {
-		for _, key := range []string{"scriptUri"} {
-			if uri := n.Str(key); uri != "" && !seen[uri] {
-				seen[uri] = true
-				if _, err := d.ResolveURI(uri); err != nil {
-					out = append(out, uri)
-				} else if p, _ := d.ResolveURI(uri); fileMissing(p) {
-					out = append(out, uri)
-				}
-			}
-		}
-		if v, ok := n.Props["fill"]; ok {
-			for _, f := range fillList(v) {
-				if m, ok := f.(map[string]any); ok && m["type"] == "image" {
-					if uri, _ := m["url"].(string); uri != "" && !seen[uri] {
-						seen[uri] = true
-						if c != nil {
-							if _, _, err := c.Info(d, uri); err != nil {
-								out = append(out, uri)
-							}
-						} else if p, err := d.ResolveURI(uri); err != nil || fileMissing(p) {
-							out = append(out, uri)
-						}
-					}
-				}
+		if uri := n.Str("scriptUri"); uri != "" && !seen[uri] {
+			seen[uri] = true
+			if path, err := d.ResolveURI(uri); err != nil || fileMissing(path) {
+				out = append(out, uri)
 			}
 		}
 		return true
 	})
+	_, roots := d.Layout(nil)
+	var visit func(*pen.Expanded)
+	visit = func(e *pen.Expanded) {
+		if value, ok := e.Node.Props["fill"]; ok {
+			for _, fill := range fillList(value) {
+				m, ok := fill.(map[string]any)
+				if !ok || m["type"] != "image" {
+					continue
+				}
+				uri, err := d.ImageURI(m["url"], d.ThemeAt(e))
+				if err != nil {
+					uri = fmt.Sprint(m["url"])
+				}
+				if seen[uri] {
+					continue
+				}
+				seen[uri] = true
+				if err == nil && c != nil {
+					_, _, err = c.Info(d, uri)
+				}
+				if err != nil || fileMissing(uri) {
+					out = append(out, uri)
+				}
+			}
+		}
+		for _, child := range e.Children {
+			visit(child)
+		}
+	}
+	for _, root := range roots {
+		visit(root)
+	}
 	return out
 }
 

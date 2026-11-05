@@ -46,7 +46,7 @@ func runACPAgent(ctx context.Context, provider Provider, prompt, attachment stri
 	if err := ctx.Err(); err != nil {
 		return reply, err
 	}
-	blocks := []acp.ContentBlock{acp.TextBlock(prompt + "\nReturn only the JSON object, without Markdown or commentary.")}
+	blocks := []acp.ContentBlock{acp.TextBlock(prompt)}
 	if attachment != "" {
 		data, format, err := readAgentImage(attachment)
 		if err != nil {
@@ -184,5 +184,5 @@ func runACPAgent(ctx context.Context, provider Provider, prompt, attachment stri
 	client.mu.Lock()
 	text := client.text.String()
 	client.mu.Unlock()
-	return decodeAgentReply([]byte(text), dir)
+	return DecodeReply([]byte(text), dir)
 }

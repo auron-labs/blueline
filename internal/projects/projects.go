@@ -23,6 +23,7 @@ type Design struct {
 	Name     string
 	Modified time.Time
 	Screens  int
+	System   bool
 	Err      error
 }
 
@@ -193,6 +194,10 @@ func DiscoverDesigns(p Project) ([]Design, error) {
 				f.Close()
 				d.Err = err
 				if err == nil {
+					d.System = doc.DesignSystem() != nil
+					if d.System {
+						d.Name = doc.DesignSystem().Title
+					}
 					for _, node := range doc.Children {
 						if node.Type == "frame" {
 							d.Screens++
@@ -237,16 +242,79 @@ func CreateDesign(p Project) (string, error) {
 	if err := pen.NewDocument().Write(&data); err != nil {
 		return "", err
 	}
-	return writeProjectDesign(p, "Untitled", []byte(data.String()))
+	return WriteProjectDesign(p, "Untitled", []byte(data.String()))
 }
 
-func writeProjectDesign(p Project, name string, data []byte) (string, error) {
+func CreateProjectDesignSystem(p Project, title string) (string, error) {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return "", fmt.Errorf("design system name is required")
+	}
+	data, err := pen.NewDesignSystem(title).Bytes()
+	if err != nil {
+		return "", err
+	}
+	return WriteProjectDesign(p, title+".lib.pen", data)
+}
+
+func CreateProjectDesignUsingSystem(p Project, path string, modes pen.Theme) (string, error) {
+	system, err := pen.ReadDesignSystem(path)
+	if err != nil {
+		return "", err
+	}
+	root, err := projectLocation(p.Path)
+	if err != nil {
+		return "", err
+	}
+	doc := pen.NewDocument()
+	doc.SetDir(filepath.Join(root, ".pen"))
+	for axis, values := range system.Themes {
+		selected := modes[axis]
+		valid := false
+		for _, value := range values {
+			if value == selected {
+				valid = true
+			}
+		}
+		if !valid {
+			return "", fmt.Errorf("choose a valid initial %s mode", axis)
+		}
+		if doc.Themes == nil {
+			doc.Themes = map[string][]string{}
+		}
+		doc.Themes[axis] = []string{selected}
+		for _, value := range values {
+			if value != selected {
+				doc.Themes[axis] = append(doc.Themes[axis], value)
+			}
+		}
+	}
+	if err := pen.NewWorkspace(doc).AttachDesignSystem(path); err != nil {
+		return "", err
+	}
+	data, err := doc.Bytes()
+	if err != nil {
+		return "", err
+	}
+	return WriteProjectDesign(p, "Untitled", data)
+}
+
+func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 	root, err := projectLocation(p.Path)
 	if err != nil {
 		return "", err
 	}
 	dir := filepath.Join(root, ".pen")
-	name = strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
+	ext := ".pen"
+	name = filepath.Base(name)
+	if strings.HasSuffix(name, ".lib.pen") {
+		ext = ".lib.pen"
+	}
+	if ext == ".lib.pen" {
+		name = strings.TrimSuffix(name, ext)
+	} else {
+		name = strings.TrimSuffix(name, filepath.Ext(name))
+	}
 	if name == "" || name == "." {
 		name = "Untitled"
 	}
@@ -255,7 +323,7 @@ func writeProjectDesign(p Project, name string, data []byte) (string, error) {
 		if i > 1 {
 			base = fmt.Sprintf("%s %d", name, i)
 		}
-		path := filepath.Join(dir, base+".pen")
+		path := filepath.Join(dir, base+ext)
 		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 		if errors.Is(err, os.ErrExist) {
 			continue
@@ -442,7 +510,7 @@ func ImportDesign(p Project, source string) (string, error) {
 	if err := os.Remove(staged); err != nil {
 		return "", err
 	}
-	path, err := writeProjectDesign(p, filepath.Base(source), []byte(out.String()))
+	path, err := WriteProjectDesign(p, filepath.Base(source), []byte(out.String()))
 	if err != nil {
 		return "", err
 	}

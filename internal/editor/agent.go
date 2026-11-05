@@ -170,19 +170,13 @@ func (a *editorApp) startAgent() {
 		p.notice = err.Error()
 		return
 	}
-	if len(snapshot) > agent.Limit {
-		p.notice = "This document exceeds the agent's 16 MiB input limit."
-		return
-	}
 	conversation := p.conversation()
 	request := strings.TrimSpace(p.prompt)
-	transcript, _ := json.Marshal(conversation.messages)
-	// History is session-local; avoid silently discarding context for a large conversation.
-	if len(transcript)+len(snapshot)+len(request) > agent.Limit {
-		p.notice = "Conversation is too large. Start a new conversation."
+	prompt, err := buildAgentPrompt(a.sess.doc, snapshot, conversation.messages, request)
+	if err != nil {
+		p.notice = err.Error()
 		return
 	}
-	prompt := agent.Instructions + "\nPrevious conversation:\n" + string(transcript) + "\nCurrent document:\n" + string(snapshot) + "\nUser request:\n" + request
 	shown := request
 	if p.attachment != "" {
 		shown += "\nReference: " + filepath.Base(p.attachment)
@@ -250,4 +244,21 @@ func (a *editorApp) finishAgent(request agentRequest, reply agent.Reply, candida
 	}
 	p.notice = ""
 	request.conversation.messages = append(request.conversation.messages, agentMessage{"Agent", text})
+}
+
+func buildAgentPrompt(d *pen.Document, snapshot []byte, messages []agentMessage, request string) (string, error) {
+	transcript, err := json.Marshal(messages)
+	if err != nil {
+		return "", err
+	}
+	catalogue, err := json.Marshal(d.DesignSystemContext())
+	if err != nil {
+		return "", err
+	}
+	prompt := agent.Instructions + "\nDesign system catalogue:\n" + string(catalogue) + "\nPrevious conversation:\n" + string(transcript) + "\nCurrent document:\n" + string(snapshot) + "\nUser request:\n" + request
+	// Count the exact text shared by Codex and ACP, including instructions and catalogue.
+	if len(prompt) > agent.Limit {
+		return "", errors.New("Document, design system and conversation exceed the agent's 16 MiB input limit. Shorten the request or start a new conversation.")
+	}
+	return prompt, nil
 }

@@ -1,0 +1,450 @@
+package editor
+
+import (
+	"bytes"
+	"image"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"image/color"
+	"image/png"
+	"path/filepath"
+	"penpoc/internal/pen"
+)
+
+func writeLibraryJSON(t *testing.T, path, source string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func libraryResolutionFixture(t *testing.T) *pen.Document {
+	t.Helper()
+	dir := t.TempDir()
+	writeLibraryJSON(t, filepath.Join(dir, "base", "base.lib.pen"), `{
+		"version":"2.22","themes":{"mode":["Cabinet","Console"]},
+		"variables":{
+			"accent":{"type":"color","value":[{"value":"#0000FF","theme":{"mode":"Cabinet"}},{"value":"#00FFFF","theme":{"mode":"Console"}},{"value":"#FF00FF","theme":{"mode":"Console"}}]},
+			"alias":{"type":"color","value":"$accent"},"size":{"type":"number","value":12},
+			"asset":{"type":"string","value":"image.png"}
+		},
+		"children":[{"id":"inner","type":"frame","reusable":true,"width":"$size","height":30,"fill":"$alias",
+			"cornerRadius":["$size",2,3,4],"children":[{"id":"label","type":"text","content":"Nested","fill":"$alias","fontSize":12}]}]
+	}`)
+	writeLibraryJSON(t, filepath.Join(dir, "kit", "kit.lib.pen"), `{
+		"version":"2.22","imports":{"base":"../base/base.lib.pen"},"themes":{"mode":["Cabinet","Console"]},
+		"penpoc":{"schemaVersion":1,"designSystem":{"title":"Kit"}},
+		"variables":{"accent":{"type":"color","value":"#00FF00"},"pad":{"type":"number","value":6},"alias":{"type":"color","value":"$base:alias"}},
+		"children":[{"id":"button","type":"frame","name":"Nested library button","reusable":true,"width":128,"height":80,
+			"padding":["$pad",8],"fill":"$alias","children":[
+				{"id":"nested","type":"ref","ref":"base:inner","descendants":{"label":{"fill":"$accent"}}},
+				{"id":"own-label","type":"text","content":"Kit","fill":"$accent","fontSize":12}
+			]}]
+	}`)
+	d, err := pen.Parse(strings.NewReader(`{
+		"version":"2.22","imports":{"kit":"kit/kit.lib.pen"},
+		"penpoc":{"schemaVersion":1,"designSystemAlias":"kit"},
+		"variables":{"accent":{"type":"color","value":"#FF0000"},"pad":{"type":"number","value":3}},
+		"children":[{"id":"original","type":"ref","ref":"kit:button"},
+			{"id":"override","type":"ref","ref":"kit:button","x":160,"fill":"$accent",
+			"descendants":{"nested/label":{"fill":"$accent"},"nested":{"cornerRadius":["$pad",2,3,4]}}}]
+	}`), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestLibraryResolutionOwnershipAndThemes(t *testing.T) {
+	d := libraryResolutionFixture(t)
+	before, _ := d.Library("kit").Bytes()
+	s := newSession(d)
+	s.refresh()
+	str := func(path, property, want string) {
+		t.Helper()
+		e := s.byPath[path]
+		if e == nil {
+			t.Fatalf("missing pen.expanded descendant %s", path)
+		}
+		if got, ok := d.EvalStr(e.Node, property, s.themeOf(e)); !ok || got != want {
+			t.Fatalf("%s.%s = %q (%v), want %q", path, property, got, ok, want)
+		}
+	}
+	str("original", "fill", "#0000FF")
+	str("original/nested", "fill", "#0000FF")
+	str("original/nested/label", "fill", "#00FF00")
+	str("override", "fill", "#FF0000")
+	str("override/nested/label", "fill", "#FF0000")
+	if owner, variable := d.VariableDefinition("kit:base:size"); owner != d.Library("kit").Library("base") || variable.Type != "number" {
+		t.Fatal("explicit nested token lookup lost its definition owner")
+	}
+	if _, err := d.Eval("$accent.missing", nil); err == nil {
+		t.Fatal("an unqualified missing token must not search imported libraries")
+	}
+	if pad := d.Padding(s.byPath["original"].Node, s.themeOf(s.byPath["original"])); pad != [4]float64{6, 8, 6, 8} {
+		t.Fatalf("imported array padding = %v", pad)
+	}
+	for path, want := range map[string][4]float64{"original/nested": {12, 2, 3, 4}, "override/nested": {3, 2, 3, 4}} {
+		e := s.byPath[path]
+		_, got, ok := (&drawState{d: d}).radii(e.Node, s.themeOf(e))
+		if !ok || got != want {
+			t.Fatalf("%s radius = %v (%v), want %v", path, got, ok, want)
+		}
+	}
+	d.ThemeOverride = pen.Theme{"mode": "Console"}
+	str("original/nested", "fill", "#FF00FF")
+	d.FindLocal("original").SetNodeTheme("mode", "Cabinet")
+	s.refresh()
+	str("original/nested", "fill", "#0000FF")
+	str("override/nested", "fill", "#FF00FF")
+	if after, _ := d.Library("kit").Bytes(); !bytes.Equal(before, after) {
+		t.Fatal("rendering or consumer overrides mutated the library source")
+	}
+	if got := s.byPath["original/nested"].Source; got != d.Find("kit:nested") || got.ID != "nested" {
+		t.Fatal("qualification changed the source node or descendant addressing")
+	}
+	if errors := d.MissingVariables(); len(errors) != 0 {
+		t.Fatalf("valid qualified bindings reported missing: %v", errors)
+	}
+}
+
+func TestLibraryDescendantReplacementsKeepTheirAuthorsScope(t *testing.T) {
+	d := libraryResolutionFixture(t)
+	kit := d.Library("kit")
+	kit.Find("nested").Set("descendants", map[string]any{"label": map[string]any{
+		"children": []any{map[string]any{"type": "ref", "id": "inside", "ref": "base:inner", "fill": "$accent"}},
+	}})
+	d.FindLocal("override").Set("descendants", map[string]any{
+		"nested/label": map[string]any{"type": "frame", "id": "replacement", "fill": "$accent", "children": []any{
+			map[string]any{"type": "ref", "id": "local-child", "ref": "kit:base:inner", "fill": "$accent"},
+		}},
+	})
+	s := newSession(d)
+	s.refresh()
+	for path, want := range map[string]string{
+		"original/nested/label/inside":            "#00FF00",
+		"override/nested/replacement":             "#FF0000",
+		"override/nested/replacement/local-child": "#FF0000",
+	} {
+		e := s.byPath[path]
+		if e == nil {
+			t.Fatalf("missing replacement %s", path)
+		}
+		if got, _ := d.EvalStr(e.Node, "fill", s.themeOf(e)); got != want {
+			t.Fatalf("%s.fill = %s, want %s", path, got, want)
+		}
+	}
+	// Full replacement by a ref must expand that ref, retaining the addressed ID.
+	d.FindLocal("override").Set("descendants", map[string]any{"nested/label": map[string]any{"type": "ref", "ref": "kit:base:inner", "fill": "$accent"}})
+	s.refresh()
+	if e := s.byPath["override/nested/label/label"]; e == nil {
+		t.Fatal("a ref replacement did not expand its reusable tree")
+	}
+}
+
+func TestLibraryBindingErrorsAndExactReferenceWalker(t *testing.T) {
+	d := libraryResolutionFixture(t)
+	d.Library("kit").Variables["alias"].Value = "$base:missing"
+	d.FindLocal("override").Set("padding", []any{"$missing.padding", 4})
+	errors := strings.Join(d.MissingVariables(), "\n")
+	for _, want := range []string{"original.fill", "$kit:alias", "$kit:base:missing", "override.padding", "$missing.padding"} {
+		if !strings.Contains(errors, want) {
+			t.Fatalf("binding diagnostics lack %q: %s", want, errors)
+		}
+	}
+	d.Variables["cycle"] = &pen.Variable{Type: "color", Value: "$cycle"}
+	if _, err := d.Eval("$cycle", nil); err == nil || !strings.Contains(err.Error(), "cycle") {
+		t.Fatal("cyclic aliases must report a failure")
+	}
+	input := map[string]any{"id": "$old", "ref": "$old", "theme": map[string]any{"mode": "$old"}, "fill": []any{map[string]any{"color": "$old"}}, "content": "Keep $old here", "descendants": map[string]any{"$old": map[string]any{"fill": "$old"}}}
+	output := pen.MapVariableRefs(input, func(name string) string { return "new." + name }).(map[string]any)
+	if output["id"] != "$old" || output["ref"] != "$old" || !reflect.DeepEqual(output["theme"], input["theme"]) || output["content"] != "Keep $old here" {
+		t.Fatal("reference mapping rewrote an identifier, theme or substring")
+	}
+	if got := output["fill"].([]any)[0].(map[string]any)["color"]; got != "$new.old" || input["fill"].([]any)[0].(map[string]any)["color"] != "$old" {
+		t.Fatal("nested exact reference was not mapped on an independent copy")
+	}
+	if output["descendants"].(map[string]any)["$old"].(map[string]any)["fill"] != "$new.old" {
+		t.Fatal("descendant path keys must stay stable while their values are mapped")
+	}
+	a, tt := newChromeTester(t, 1440, 900)
+	a.sess = newSession(d)
+	a.sess.refresh()
+	tt.Frame()
+	if !tt.HasText(d.BindingErrors(a.sess.roots)[0]) {
+		t.Fatal("missing binding context did not reach the existing status bar")
+	}
+}
+
+func TestLibraryModeSpecificAliasesAndOpaqueComponentIDs(t *testing.T) {
+	d, err := pen.Parse(strings.NewReader(`{"version":"2.22","themes":{"mode":["Cabinet","Console"]},"variables":{
+		"console":{"type":"color","value":[{"value":"#FF0000","theme":{"mode":"Console"}}]},
+		"tone":{"type":"color","value":[{"value":"#0000FF","theme":{"mode":"Cabinet"}},{"value":"$console","theme":{"mode":"Console"}}]}},
+		"children":[{"id":"surface","type":"rectangle","fill":"$tone"}]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"Cabinet", "Console"} {
+		d.ThemeOverride = pen.Theme{"mode": mode}
+		if errors := d.MissingVariables(); len(errors) != 0 {
+			t.Fatalf("valid %s aliases reported missing: %v", mode, errors)
+		}
+	}
+	d.Variables["tone"].Value = []any{map[string]any{"value": "$console"}, map[string]any{"value": "#0000FF", "theme": map[string]any{"mode": "Cabinet"}}}
+	for _, mode := range []string{"Cabinet", "Console"} {
+		d.ThemeOverride = pen.Theme{"mode": mode}
+		if errors := d.MissingVariables(); len(errors) != 0 {
+			t.Fatalf("shadowed %s fallback reported missing: %v", mode, errors)
+		}
+	}
+	d = libraryResolutionFixture(t)
+	kit := d.Library("kit")
+	kit.AddChild(nil, &pen.Node{ID: "$button", Type: "rectangle", Props: map[string]any{"reusable": true, "fill": "$accent"}})
+	kit.FindLocal("nested").Set("ref", "$button")
+	s := newSession(d)
+	s.refresh()
+	e := s.byPath["original/nested"]
+	if e == nil || e.Node.Str("fill") != "$kit:accent" || e.Source.RefID() != "$button" {
+		t.Fatal("component reference identifiers were rewritten as variable bindings")
+	}
+}
+
+func TestLibraryReusableReferenceOrigins(t *testing.T) {
+	for _, origin := range []string{"button", "base:inner"} {
+		t.Run(origin, func(t *testing.T) {
+			d := libraryResolutionFixture(t)
+			kit := d.Library("kit")
+			label := "own-label"
+			if origin == "base:inner" {
+				label = "label"
+			}
+			variant := &pen.Node{ID: "variant", Type: "ref", Props: map[string]any{"ref": origin, "reusable": true, "fill": "$accent",
+				"descendants": map[string]any{label: map[string]any{"content": "Variant", "fill": "$accent"}},
+			}}
+			kit.AddChild(nil, variant)
+			d.FindLocal("original").Set("ref", "kit:variant")
+			d.FindLocal("override").Set("ref", "kit:variant")
+			d.FindLocal("override").Set("descendants", map[string]any{label: map[string]any{"fill": "$accent"}})
+			s := newSession(d)
+			s.refresh()
+			for path, want := range map[string]string{"original": "#00FF00", "original/" + label: "#00FF00", "override": "#FF0000", "override/" + label: "#FF0000"} {
+				e := s.byPath[path]
+				if e == nil {
+					t.Fatalf("missing reusable-ref artwork %s", path)
+				}
+				if got, _ := d.EvalStr(e.Node, "fill", s.themeOf(e)); got != want {
+					t.Fatalf("%s.fill = %s, want %s", path, got, want)
+				}
+			}
+			if e := s.byPath["original"]; e.Source != variant || e.Node.Type != "frame" || e.Ref != d.FindLocal("original") || e.Node.Reusable() {
+				t.Fatal("variant source identity, outer instance ownership or pen.expanded type was lost")
+			}
+			if s.byPath["original/"+label].Node.Str("content") != "Variant" {
+				t.Fatal("variant's library-authored descendant override was lost")
+			}
+		})
+	}
+	for _, source := range []string{
+		`{"version":"2.22","children":[{"id":"a","type":"ref","ref":"b","reusable":true},{"id":"b","type":"ref","ref":"a","reusable":true}]}`,
+		`{"version":"2.22","children":[{"id":"a","type":"frame","reusable":true,"children":[{"id":"b","type":"ref","ref":"c","reusable":true}]},{"id":"c","type":"frame","reusable":true,"children":[{"id":"back","type":"ref","ref":"a"}]}]}`,
+	} {
+		if _, err := pen.Parse(strings.NewReader(source), ""); err == nil || !strings.Contains(err.Error(), "cycle") {
+			t.Fatal("reusable reference cycles must be rejected before recursive expansion")
+		}
+	}
+}
+
+func TestLibraryReplacementReferenceCyclesRejected(t *testing.T) {
+	for _, replacement := range []string{
+		`{"type":"ref","id":"again","ref":"a"}`,
+		`{"children":[{"type":"ref","id":"again","ref":"a"}]}`,
+	} {
+		source := `{"version":"2.22","children":[
+			{"id":"a","type":"frame","reusable":true,"children":[{"id":"use-b","type":"ref","ref":"b","descendants":{"slot":` + replacement + `}}]},
+			{"id":"b","type":"frame","reusable":true,"children":[{"id":"slot","type":"rectangle"}]}]}`
+		if _, err := pen.Parse(strings.NewReader(source), ""); err == nil || !strings.Contains(err.Error(), "cycle") {
+			t.Fatal("a ref in descendant or children replacement must participate in cycle validation")
+		}
+	}
+}
+
+func writeLibraryImage(t *testing.T, path string, col color.RGBA) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	for i := 0; i < len(img.Pix); i += 4 {
+		copy(img.Pix[i:i+4], []byte{col.R, col.G, col.B, col.A})
+	}
+	if err := png.Encode(f, img); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLibraryImageOwnershipAndCache(t *testing.T) {
+	d := libraryResolutionFixture(t)
+	base := d.Library("kit").Library("base")
+	kit := d.Library("kit")
+	red, green, blue := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 255, 0, 255}, color.RGBA{0, 0, 255, 255}
+	for dir, col := range map[string]color.RGBA{d.Dir(): red, kit.Dir(): green, base.Dir(): blue} {
+		writeLibraryImage(t, filepath.Join(dir, "image.png"), col)
+	}
+	kit.Variables["asset"] = &pen.Variable{Type: "string", Value: "$base:asset"}
+	d.Variables["asset"] = &pen.Variable{Type: "string", Value: "image.png"}
+	kit.Find("button").Set("fill", map[string]any{"type": "image", "url": "image.png"})
+	kit.Find("button").Children = nil
+	tokenImage := kit.Find("button").Clone()
+	tokenImage.ID = "token-image"
+	tokenImage.Set("fill", map[string]any{"type": "image", "url": "$asset"})
+	kit.AddChild(nil, tokenImage)
+	d.Children = nil
+	for i, fill := range []any{nil, nil, map[string]any{"type": "image", "url": "$asset"}} {
+		n := &pen.Node{ID: string(rune('a' + i)), Type: "ref", Props: map[string]any{"ref": "kit:button", "x": i * 40, "width": 32, "height": 32}}
+		if i == 1 {
+			n.Set("ref", "kit:token-image")
+		}
+		if fill != nil {
+			n.Set("fill", fill)
+		}
+		d.AddChild(nil, n)
+	}
+	before, _ := kit.Bytes()
+	cache := NewImageCache()
+	boxes, roots := d.Layout(nil)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Draw(func(p *ui.Painter, _ ui.Rect) { renderDocument(d, p, boxes, roots, nil, cache) })
+	}, 160, 50)
+	for i, want := range []color.RGBA{green, blue, red} {
+		if got := tt.Image().RGBAAt(i*40+16, 16); got != want {
+			t.Fatalf("image %d pixel = %v, want %v", i, got, want)
+		}
+	}
+	if missing := missingDependencies(d, cache); len(missing) != 0 {
+		t.Fatalf("valid derived image sources reported missing: %v", missing)
+	}
+	if after, _ := kit.Bytes(); !bytes.Equal(before, after) {
+		t.Fatal("image resolution changed portable source URLs")
+	}
+	first := cache.lookup(d, "image.png")
+	second := cache.lookup(kit, "image.png")
+	if first == second || first.bmp == nil || second.bmp == nil {
+		t.Fatal("one raw image filename collided across source directories")
+	}
+	// A relative document directory must be resolved once, not twice.
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, err := filepath.Rel(wd, d.Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.SetDir(rel)
+	path, err := d.ImageURI("$asset", nil)
+	if err != nil || !filepath.IsAbs(path) || cache.Get(d, path) != first.bmp {
+		t.Fatalf("relative document directory was rebased twice: %s, %v", path, err)
+	}
+	derived := roots[0].Node.Props
+	relativeDestination, err := filepath.Rel(wd, base.Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rebased := pen.RebaseImageURLs(derived, kit.Dir(), relativeDestination).(map[string]any)
+	uri := rebased["fill"].(map[string]any)["url"].(string)
+	if filepath.IsAbs(uri) || filepath.Clean(filepath.Join(base.Dir(), uri)) != filepath.Join(kit.Dir(), "image.png") {
+		t.Fatalf("detached image did not become portable to destination: %s", uri)
+	}
+	if output := os.Getenv("PENPOC_LIBRARY_ARTIFACT_DIR"); output != "" {
+		if err := os.MkdirAll(output, 0755); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Create(filepath.Join(output, "imported-image-owners.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
+	a, tt := newChromeTester(t, 1440, 900)
+	a.sess = newSession(libraryResolutionFixture(t))
+	a.sess.doc.Library("kit").Find("button").Set("layout", "vertical")
+	a.sess.doc.Library("kit").Library("base").Find("inner").Set("width", 100)
+	a.sess.doc.Children = nil
+	a.sess.refresh()
+	if err := tt.Click("Assets"); err != nil {
+		t.Fatal(err)
+	}
+	reveal := func(label string) {
+		t.Helper()
+		for i := 0; i < 12; i++ {
+			viewport, ok := tt.Find("Assets and layers")
+			if !ok {
+				t.Fatal("missing Assets scroll area")
+			}
+			if target, ok := tt.Find(label); ok && target.W > 0 && target.H > 0 && target.Y >= viewport.Y && target.Y+target.H <= viewport.Y+viewport.H {
+				return
+			}
+			tt.Scroll(viewport.X+viewport.W/2, viewport.Y+viewport.H/2, 0, 180)
+		}
+		t.Fatalf("%s is unreachable in Assets after scrolling", label)
+	}
+	label := "◇ Nested library button"
+	reveal(label)
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	button, ok := tt.Find(label)
+	if !ok {
+		t.Fatal("imported component disappeared after click")
+	}
+	canvas, ok := tt.Find("Design canvas")
+	if !ok {
+		t.Fatal("missing canvas")
+	}
+	tt.Press(button.X+button.W/2, button.Y+button.H/2)
+	tt.Move(canvas.X+380, canvas.Y+260)
+	tt.Release(canvas.X+380, canvas.Y+260)
+	if children := a.sess.doc.Children; len(children) != 2 || children[0].RefID() != "kit:button" || children[1].RefID() != children[0].RefID() {
+		t.Fatalf("click and drag must store the same qualified ref: %v", children)
+	}
+	var before map[string][]string
+	for k, v := range a.sess.doc.Themes {
+		if before == nil {
+			before = map[string][]string{}
+		}
+		before[k] = slices.Clone(v)
+	}
+	reveal("Canvas theme mode")
+	if err := tt.Click("Canvas theme mode"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Console"); err != nil {
+		t.Fatal(err)
+	}
+	if a.sess.doc.ThemeOverride["mode"] != "Console" || !reflect.DeepEqual(before, a.sess.doc.Themes) {
+		t.Fatal("attached library mode did not apply or changed canvas definitions")
+	}
+	saveSystemUIArtifact(t, tt, "imported-click-drag-console.png")
+}

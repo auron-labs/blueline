@@ -10,7 +10,8 @@
       "x": 0,
       "y": 0,
       "w": 53,
-      "h": 22.4
+      "h": 22.4,
+      "fill": "#0A7AFF"
     },
     {
       "path": "badge-1/lib-badge-label",
@@ -30,7 +31,8 @@
       "x": 0,
       "y": 60,
       "w": 72.8,
-      "h": 22.4
+      "h": 22.4,
+      "fill": "#0A7AFF"
     },
     {
       "path": "badge-2/lib-badge-label",
@@ -44,5 +46,5 @@
       "content": "Imported"
     }
   ],
-  "renderHash": "152f79ddef0c6fdb1d86b9a01df65922d22a2a71fd4410057242935ec19f5342"
+  "renderHash": "3bf7a8f9241de6972d97dfed18077835a766ce742757e498108e78721bb00051"
 }

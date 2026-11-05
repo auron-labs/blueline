@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -32,6 +31,10 @@ type editorApp struct {
 	agent             agentPanel
 	sidebarTab        string
 	inspectorSettings bool
+	catalogue         catalogueState
+	systemDialog      systemDocumentDialog
+	systemError       string
+	tokenExchange     tokenExchangeState
 }
 
 // canvasMeasurer measures text through the live painter.
@@ -52,8 +55,19 @@ func (a *editorApp) view(c *ui.Context) {
 	applyAppearance(c)
 	ui.Column(c).Fill().Background(appPalette(c).bg).Children(func() {
 		a.documentbar(c)
-		a.toolbar(c)
+		isSystem := a.sess.doc.DesignSystem() != nil
+		if isSystem {
+			a.systemViewSwitch(c)
+		}
+		catalogue := isSystem && a.catalogue.view == 0
+		if !catalogue {
+			a.toolbar(c)
+		}
 		ui.Row(c).Grow(1).Children(func() {
+			if catalogue {
+				a.designSystemView(c)
+				return
+			}
 			if a.sess.showLayers {
 				a.sidebar(c)
 			}
@@ -64,6 +78,8 @@ func (a *editorApp) view(c *ui.Context) {
 		})
 		a.statusbar(c)
 	})
+	a.systemDialog.view(c, func() { a.systemDialog.create(a.win, a.openNavigationDocument) })
+	a.tokenExchangeView(c)
 }
 
 // ---------- toolbar ----------
@@ -153,7 +169,7 @@ func (a *editorApp) sidebar(c *ui.Context) {
 			a.projectFooter(c)
 			return
 		}
-		ui.Scroll(c.Key("sidebar-content")).Grow(1).FillWidth().Padding(16).Gap(10).Children(func() {
+		ui.Scroll(c.Key("sidebar-content")).Label("Assets and layers").Grow(1).FillWidth().Padding(16).Gap(10).Children(func() {
 			if a.sidebarTab == "Assets" {
 				a.assets(c)
 				a.variables(c)
@@ -171,7 +187,7 @@ func (a *editorApp) layers(c *ui.Context) {
 	var list []*pen.Expanded
 	if s.enter != "" {
 		if e := s.findPath(s.enter); e != nil {
-			components.Button(c, "← "+nodeLabel(e.Node), components.ButtonSecondary).OnClick(s.exitEnter)
+			components.Button(c, "← "+e.Node.Label(), components.ButtonSecondary).OnClick(s.exitEnter)
 			list = e.Children
 		}
 	}
@@ -198,15 +214,16 @@ func (a *editorApp) layers(c *ui.Context) {
 
 func (a *editorApp) assets(c *ui.Context) {
 	s := a.sess
+	a.systemAssets(c)
 	components.Text(c, "COMPONENTS").FontSize(11).LetterSpacing(.8).TextColor(appPalette(c).muted)
 	ui.TextInput(c.Key("comp-search"), &a.compSearch).Placeholder("Search components…")
 	for _, comp := range s.doc.Components() {
 		comp := comp
 		if a.compSearch != "" && !strings.Contains(
-			strings.ToLower(nodeLabel(comp)), strings.ToLower(a.compSearch)) {
+			strings.ToLower(comp.Label()), strings.ToLower(a.compSearch)) {
 			continue
 		}
-		label := "◇ " + nodeLabel(comp)
+		label := "◇ " + comp.Label()
 		el := components.Button(c.Key("comp-"+comp.ID), label, components.ButtonSecondary)
 		el.OnClick(func() {
 			if sel := s.selectionNodes(); len(sel) == 1 {
@@ -235,11 +252,11 @@ func (a *editorApp) assets(c *ui.Context) {
 		for _, comp := range lib.Components() {
 			comp := comp
 			if a.compSearch != "" && !strings.Contains(
-				strings.ToLower(nodeLabel(comp)), strings.ToLower(a.compSearch)) {
+				strings.ToLower(comp.Label()), strings.ToLower(a.compSearch)) {
 				continue
 			}
 			id := alias + ":" + comp.ID
-			el := components.Button(c.Key("lcomp-"+id), "◇ "+nodeLabel(comp), components.ButtonSecondary)
+			el := components.Button(c.Key("lcomp-"+id), "◇ "+comp.Label(), components.ButtonSecondary)
 			el.OnClick(func() { s.insertInstanceID(id, P{100, 100}) })
 			el.Drag("component:" + id)
 		}
@@ -252,90 +269,66 @@ func (a *editorApp) variables(c *ui.Context) {
 	if a.newVarType == "" {
 		a.newVarType = "color"
 	}
-
 	components.Text(c, "VARIABLES").FontSize(11).LetterSpacing(.8).TextColor(appPalette(c).muted)
-	if miss := s.doc.MissingVariables(); len(miss) > 0 {
-		components.Text(c, "Missing: "+strings.Join(miss, " ")).Wrap()
+	if missing := s.doc.BindingErrors(s.roots); len(missing) > 0 {
+		components.Text(c, strings.Join(missing, "\n")).Wrap()
+	}
+	for _, axis := range sortedKeys(s.doc.AvailableThemes()) {
+		axis := axis
+		values := s.doc.AvailableThemes()[axis]
+		if len(values) == 0 {
+			continue
+		}
+		selected := s.doc.DefaultTheme()[axis]
+		if selected == "" {
+			selected = values[0]
+		}
+		ui.Column(c.Key("asset-theme-" + axis)).FillWidth().Gap(4).Children(func() {
+			components.Text(c, "Theme · "+axis)
+			a.catalogueSelect(c, "Canvas theme "+axis, selected, values, func(value string) {
+				if s.doc.ThemeOverride == nil {
+					s.doc.ThemeOverride = pen.Theme{}
+				}
+				s.doc.ThemeOverride[axis] = value
+				s.refresh()
+			})
+		})
 	}
 	for _, name := range slices.Sorted(maps.Keys(s.doc.Variables)) {
 		name := name
-		v := s.doc.Variables[name]
-		ui.Row(c).Gap(4).Children(func() {
-			components.Text(c, "$"+name).Grow(1).Wrap()
-			components.Text(c, "· "+v.Type)
-		})
-		val := ""
-		if s2, ok := v.Value.(string); ok {
-			val = s2
-		} else if f, ok := v.Value.(float64); ok {
-			val = fmt.Sprintf("%g", f)
-		} else if b, ok := v.Value.(bool); ok {
-			val = fmt.Sprintf("%v", b)
-		} else if lst, ok := v.Value.([]any); ok {
-			val = fmt.Sprintf("%d themed", len(lst))
-		}
-		ui.Row(c).Gap(4).Children(func() {
-			ui.TextInput(c.Key("var-"+name), &val).Grow(1).OnChange(func() {
-				s.ws.Coalesce("var:" + name)
-				s.ws.EditSimple("Set variable", func(d *pen.Document) {
-					if vv := d.Variables[name]; vv != nil {
-						switch vv.Type {
-						case "number":
-							if f, err := strconv.ParseFloat(val, 64); err == nil {
-								vv.Value = f
-							}
-						case "boolean":
-							vv.Value = val == "true"
-						default:
-							vv.Value = val
-						}
+		ui.Column(c.Key("asset-variable-"+name)).FillWidth().Gap(6).Padding(8).Border(1, appPalette(c).border).Radius(6).Children(func() {
+			a.tokenNameField(c, name)
+			theme := pen.Theme{}
+			for axis, values := range s.doc.AvailableThemes() {
+				if len(values) > 0 {
+					theme[axis] = s.doc.DefaultTheme()[axis]
+					if theme[axis] == "" {
+						theme[axis] = values[0]
 					}
+				}
+			}
+			a.tokenValueField(c, name, theme, true)
+			ui.Row(c).Gap(6).Children(func() {
+				components.Button(c, "Duplicate", components.ButtonGhost).Label("Duplicate token " + name).OnClick(func() {
+					s.ws.EditSimple("Duplicate variable", func(d *pen.Document) { d.DuplicateVariable(name) })
+					s.refresh()
 				})
-			})
-			components.Button(c.Key("varr-"+name), "✎", components.ButtonSecondary).OnClick(func() {
-				s.ws.EditSimple("Rename variable", func(d *pen.Document) {
-					if err := d.RenameVariable(name, name+"-2"); err != nil {
-						s.status = err.Error()
-					}
+				components.Button(c, "Delete", components.ButtonGhost).Label("Delete token " + name).OnClick(func() {
+					s.ws.EditSimple("Delete variable", func(d *pen.Document) { d.DeleteVariable(name) })
+					s.refresh()
 				})
-				s.refresh()
-			})
-			components.Button(c.Key("vard-"+name), "⧉", components.ButtonSecondary).OnClick(func() {
-				s.ws.EditSimple("Duplicate variable", func(d *pen.Document) { d.DuplicateVariable(name) })
-				s.refresh()
-			})
-			components.Button(c.Key("varx-"+name), "×", components.ButtonSecondary).OnClick(func() {
-				s.ws.EditSimple("Delete variable", func(d *pen.Document) { d.DeleteVariable(name) })
-				s.refresh()
 			})
 		})
 	}
-	ui.Row(c).Gap(4).Children(func() {
-		vtype := a.newVarType
-		ui.Select(c.Key("newvar-type"), &vtype, pen.VariableTypes).OnChange(func() { a.newVarType = vtype })
+	ui.Row(c.Key("add-variable")).Gap(6).Children(func() {
+		a.catalogueSelect(c, "Variable type", a.newVarType, pen.VariableTypes, func(value string) { a.newVarType = value })
 		components.Button(c, "+ Variable", components.ButtonSecondary).OnClick(func() {
-			def := map[string]any{"color": "#5646E5", "number": 16.0, "string": "text", "boolean": true}[a.newVarType]
-			s.ws.EditSimple("Add variable", func(d *pen.Document) { d.AddVariable(a.newVarType, def) })
+			s.ws.EditSimple("Add variable", func(d *pen.Document) {
+				d.AddVariable(a.newVarType, map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}[a.newVarType])
+			})
 			s.refresh()
 		})
 	})
-	for _, axis := range slices.Sorted(maps.Keys(s.doc.Themes)) {
-		values := s.doc.Themes[axis]
-		components.Text(c, "Theme · "+axis)
-		cur := s.doc.ThemeOverride[axis]
-		if cur == "" && len(values) > 0 {
-			cur = values[0]
-		}
-		ui.Select(c.Key("theme-"+axis), &cur, values).OnChange(func() {
-			if s.doc.ThemeOverride == nil {
-				s.doc.ThemeOverride = pen.Theme{}
-			}
-			s.doc.ThemeOverride[axis] = cur
-			if s.changedFn != nil {
-				s.changedFn()
-			}
-		})
-	}
 }
 
 func typeGlyph(t string) string {
@@ -393,9 +386,9 @@ func (a *editorApp) layerRow(c *ui.Context, e *pen.Expanded, id string, depth, i
 	}
 	row.Children(func() {
 		if len(e.Children) > 0 {
-			arrow, label := lucide.ChevronDown(), "Collapse "+nodeLabel(e.Node)
+			arrow, label := lucide.ChevronDown(), "Collapse "+e.Node.Label()
 			if s.collapsed[id] {
-				arrow, label = lucide.ChevronRight(), "Expand "+nodeLabel(e.Node)
+				arrow, label = lucide.ChevronRight(), "Expand "+e.Node.Label()
 			}
 			ar := components.IconButton(c, arrow, label, components.IconButtonCompact)
 			if ar.Clicked() {
@@ -414,8 +407,8 @@ func (a *editorApp) layerRow(c *ui.Context, e *pen.Expanded, id string, depth, i
 			if e.Node.Reusable() {
 				glyph = "◆"
 			}
-			name := glyph + " " + nodeLabel(e.Node)
-			lbl := components.Button(c, "", components.ButtonGhost).Label("Select layer " + nodeLabel(e.Node)).Grow(1).Padding(0).Height(24)
+			name := glyph + " " + e.Node.Label()
+			lbl := components.Button(c, "", components.ButtonGhost).Label("Select layer " + e.Node.Label()).Grow(1).Padding(0).Height(24)
 			lbl.Children(func() {
 				ui.Row(c).FillWidth().Children(func() { components.Text(c, name).SingleLine() })
 			})
@@ -428,12 +421,12 @@ func (a *editorApp) layerRow(c *ui.Context, e *pen.Expanded, id string, depth, i
 			}
 			if lbl.DoubleClicked() {
 				s.renaming = id
-				s.renameBuf = nodeLabel(e.Node)
+				s.renameBuf = e.Node.Label()
 			}
 		}
-		eye, label := lucide.Eye(), "Hide layer "+nodeLabel(e.Node)
+		eye, label := lucide.Eye(), "Hide layer "+e.Node.Label()
 		if hidden {
-			eye, label = lucide.EyeOff(), "Show layer "+nodeLabel(e.Node)
+			eye, label = lucide.EyeOff(), "Show layer "+e.Node.Label()
 		}
 		eb := components.IconButton(c, eye, label, components.IconButtonCompact)
 		if eb.Clicked() {
@@ -447,7 +440,7 @@ func (a *editorApp) layerRow(c *ui.Context, e *pen.Expanded, id string, depth, i
 	row.ContextMenu(func(m *ui.Menu) {
 		if m.Item("Rename").Chosen() {
 			s.renaming = id
-			s.renameBuf = nodeLabel(e.Node)
+			s.renameBuf = e.Node.Label()
 		}
 		if len(e.Children) > 0 && m.Item("Enter").Chosen() {
 			s.enterNode(e)
@@ -533,12 +526,13 @@ func (a *editorApp) canvas(c *ui.Context) {
 			Label("Design canvas")
 		// dropping a dragged component inserts an instance at the point
 		if v, ok := ui.Drop[string](el); ok && strings.HasPrefix(v, "component:") {
-			if comp := a.sess.doc.Reusable(strings.TrimPrefix(v, "component:")); comp != nil {
+			id := strings.TrimPrefix(v, "component:")
+			if a.sess.doc.Reusable(id) != nil {
 				at := P{60, 60}
 				if px, py, inside := el.PointerPosition(); inside {
 					at = a.sess.toDoc(P{float64(px), float64(py)})
 				}
-				a.sess.insertInstance(comp, at)
+				a.sess.insertInstanceID(id, at)
 			}
 		}
 		p := appPalette(c)
@@ -659,7 +653,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 		if e.Node.Type == "frame" && !e.Node.Reusable() {
 			if b, ok := s.boxes[e]; ok {
 				r2 := s.scrRect(b)
-				p.RichText(r2.X, r2.Y-20, maxf(r2.W, 80), ui.Span{Text: nodeLabel(e.Node), Size: 11, Font: "Inter", Color: ui.Hex("#5F636B")})
+				p.RichText(r2.X, r2.Y-20, maxf(r2.W, 80), ui.Span{Text: e.Node.Label(), Size: 11, Font: "Inter", Color: ui.Hex("#5F636B")})
 			}
 		}
 	}
@@ -680,7 +674,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 				if b, ok := s.boxes[e]; ok {
 					r2 := s.scrRect(b)
 					p.StrokeDashed(r2, ui.RGBA(160, 80, 220, 0.6275), 0, 1)
-					p.RichText(r2.X, r2.Y-15, r2.W+60, ui.Span{Text: "◆ " + nodeLabel(e.Node), Size: 11, Color: violet})
+					p.RichText(r2.X, r2.Y-15, r2.W+60, ui.Span{Text: "◆ " + e.Node.Label(), Size: 11, Color: violet})
 				}
 			}
 			markOrigin(e.Children)
@@ -1021,41 +1015,16 @@ func propNum(s *session, e *pen.Expanded, key string) float64 {
 	return v
 }
 
-// edit binds a float field to a node property via OnChange.
 func (a *editorApp) numField(c *ui.Context, e *pen.Expanded, key, label string, lo, hi float64) {
-	s := a.sess
-	val := propNum(s, e, key)
-	ui.Row(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-		components.Text(c, label)
-		components.NumberInput(c.Key("f-"+s.pathOf(e)+"-"+key), &val, lo, hi, 1).Grow(1).MinWidth(0).Label(label).OnChange(func() {
-			s.ws.Coalesce("prop:" + key + ":" + s.pathOf(e))
-			s.ws.EditSimple("Set "+label, func(d *pen.Document) { s.setProp(e, key, val) })
-		})
-	})
+	a.inspectorField(c, e, key, label, "number", lo, hi)
 }
 
 func (a *editorApp) strField(c *ui.Context, e *pen.Expanded, key, label string) {
-	s := a.sess
-	val := propStr(s, e, key)
-	ui.Row(c).Gap(6).Children(func() {
-		components.Text(c, label)
-		ui.TextInput(c.Key("s-"+s.pathOf(e)+"-"+key), &val).Grow(1).MinWidth(0).Label(label).OnChange(func() {
-			s.ws.Coalesce("prop:" + key + ":" + s.pathOf(e))
-			s.ws.EditSimple("Set "+label, func(d *pen.Document) { s.setProp(e, key, val) })
-		})
-	})
+	a.inspectorField(c, e, key, label, "string", 0, 0)
 }
 
 func (a *editorApp) colorField(c *ui.Context, e *pen.Expanded, key, label string) {
-	s := a.sess
-	val := propStr(s, e, key)
-	ui.Row(c).Gap(6).Children(func() {
-		components.Text(c, label)
-		ui.TextInput(c.Key("c-"+s.pathOf(e)+"-"+key), &val).Grow(1).MinWidth(0).Label(label).OnChange(func() {
-			s.ws.Coalesce("prop:" + key + ":" + s.pathOf(e))
-			s.ws.EditSimple("Set "+label, func(d *pen.Document) { s.setProp(e, key, val) })
-		})
-	})
+	a.inspectorField(c, e, key, label, "color", 0, 0)
 }
 
 func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
@@ -1079,13 +1048,13 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 		components.Text(c, "Insert a component or paste into this slot.").Wrap()
 		for _, comp := range s.doc.Components() {
 			comp := comp
-			components.Button(c.Key("slot-"+comp.ID), "◇ "+nodeLabel(comp), components.ButtonSecondary).OnClick(func() {
+			components.Button(c.Key("slot-"+comp.ID), "◇ "+comp.Label(), components.ButtonSecondary).OnClick(func() {
 				s.insertIntoSlot(comp)
 			})
 		}
 	}
-	if n.Type == "ref" {
-		components.Text(c, "Target: "+n.Str("ref")).Wrap()
+	if ref, path := s.refOwner(e); ref != nil && path == "" {
+		components.Text(c, "Target: "+ref.Str("ref")).Wrap()
 		components.Button(c, "Go to component", components.ButtonSecondary).OnClick(s.goToComponent)
 		components.Button(c, "Detach instance", components.ButtonSecondary).OnClick(s.detachInstance)
 	}
@@ -1115,10 +1084,10 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 		components.Text(c, "TEXT").Bold()
 		a.strField(c, e, "content", "Content")
 		a.strField(c, e, "fontFamily", "Font")
-		a.strField(c, e, "fontWeight", "Weight")
+		a.numField(c, e, "fontWeight", "Weight", 1, 1000)
+		a.strField(c, e, "fontStyle", "Style")
 		a.numField(c, e, "fontSize", "Size", 1, 400)
 		a.numField(c, e, "letterSpacing", "Spacing", -20, 100)
-		a.numField(c, e, "lineHeight", "Leading", 0, 500)
 		a.colorField(c, e, "fill", "Color")
 		align := propStr(s, e, "textAlign")
 		ui.Select(c.Key("ta-"+s.pathOf(e)), &align, []string{"", "left", "center", "right", "justify"}).OnChange(func() {
@@ -1238,6 +1207,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 			s.ws.EditSimple("Set layout", func(d *pen.Document) { s.setProp(e, "layout", cur) })
 		})
 		a.numField(c, e, "gap", "Gap", 0, 400)
+		a.numField(c, e, "padding", "Padding", 0, 400)
 	}
 	clip := n.BoolOr("clip", false)
 	ui.Checkbox(c, &clip, "Clip content").OnChange(func() {
@@ -1258,6 +1228,9 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 func (a *editorApp) exportButtons(c *ui.Context) {
 	s := a.sess
 	components.Button(c, "Export…", components.ButtonSecondary).FillWidth().Height(32).Menu(func(m *ui.Menu) {
+		if m.Item("Export token JSON…").Chosen() {
+			a.beginTokenExport()
+		}
 		export := func(label, def string, fn func(string) error) {
 			if m.Item(label).Chosen() {
 				go func() {
@@ -1282,6 +1255,9 @@ func (a *editorApp) exportButtons(c *ui.Context) {
 func (a *editorApp) importButtons(c *ui.Context) {
 	s := a.sess
 	components.Button(c, "Import…", components.ButtonSecondary).FillWidth().Height(32).Menu(func(m *ui.Menu) {
+		if m.Item("Import token JSON…").Chosen() {
+			a.chooseTokenImport()
+		}
 		pick := func(label string, exts []string, fn func(string) error) {
 			if m.Item(label).Chosen() {
 				go func() {
@@ -1315,7 +1291,13 @@ func (a *editorApp) statusbar(c *ui.Context) {
 		if s.ws.Dirty {
 			components.Text(c, "Edited").FontSize(11).TextColor(p.muted)
 		}
-		components.Text(c, s.status).Grow(1).SingleLine().FontSize(11).TextColor(p.muted)
+		status := s.status
+		if status == "" {
+			if errors := s.doc.BindingErrors(s.roots); len(errors) > 0 {
+				status = errors[0]
+			}
+		}
+		components.Text(c, status).Grow(1).SingleLine().FontSize(11).TextColor(p.muted)
 		components.Text(c, fmt.Sprintf("Schema %s · %d nodes · %s", s.doc.Version, s.doc.NodeCount(), a.documentStatus())).SingleLine().FontSize(11).TextColor(p.muted)
 	})
 }
@@ -1329,6 +1311,10 @@ func openSession(doc *mygo.Document[*pen.Document]) *session {
 		s.doc.SetDir(filepath.Dir(p))
 		addRecent(p)
 	}
+	if p := doc.Path(); p != "" && s.doc.DesignSystem() != nil {
+		s.systemSavedPath = canonicalDocumentPath(p)
+		s.systemSavedBytes, _ = os.ReadFile(p)
+	}
 	s.changedFn = func() { doc.Changed() }
 	s.ws.OnChange = func() { doc.Changed() }
 	doc.OnStateChange(func(st mygo.DocumentState) {
@@ -1337,9 +1323,12 @@ func openSession(doc *mygo.Document[*pen.Document]) *session {
 			s.doc.SetDir(filepath.Dir(st.Path))
 			addRecent(st.Path)
 		}
+		s.refreshSavedSystem(st.Path, st.Conflict, st.Deleted)
 	})
 	doc.OnReload(func() {
+		theme := s.doc.ThemeOverride
 		s.doc = doc.Content()
+		s.doc.ThemeOverride = theme
 		s.ws.Doc = s.doc
 		if p := doc.Path(); p != "" {
 			s.doc.SetDir(filepath.Dir(p))
