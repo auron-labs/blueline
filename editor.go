@@ -856,6 +856,7 @@ func (s *session) drop(pt P, ev ui.InputEvent) {
 	if g == nil {
 		return
 	}
+	s.status = ""
 	switch g.kind {
 	case "move", "resize", "rotate":
 		s.ws.EndGesture()
@@ -870,7 +871,6 @@ func (s *session) drop(pt P, ev ui.InputEvent) {
 		s.finishDraw(g)
 	}
 	g.guides = nil
-	s.status = ""
 }
 
 // finishDraw creates the drawn node as one transaction.
@@ -945,7 +945,7 @@ func (s *session) newShape(d *Document, r Rect, clicked bool) *Node {
 		if clicked {
 			w, h = 100, 100
 		}
-		return mk("rect", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": "#D9D9D9"})
+		return mk("rectangle", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": "#D9D9D9"})
 	case toolEllipse:
 		if clicked {
 			w, h = 100, 100

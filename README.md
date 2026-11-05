@@ -2,7 +2,7 @@
 
 # Penpoc
 
-A native desktop proof of concept of [pen.dev](https://pen.dev)'s canvas and reusable components, built with [auron-labs/mygo-framework](https://github.com/auron-labs/mygo-framework), MyGo, and Onevra. No browser frontend or JavaScript toolchain is required.
+A native desktop design editor with local projects, `.pen` documents, reusable components, and a Codex Agent panel. Built with [MyGo](https://github.com/egoist/mygo), Onevra, and [mygo-framework](https://github.com/auron-labs/mygo-framework). The interface follows [penpoc.pen](penpoc.pen).
 
 ## Run
 
@@ -12,24 +12,41 @@ Install Go 1.27.3 and use a desktop session with the native libraries required b
 go run .
 ```
 
-The window opens with a card and a button-shaped layer. Drag either layer to move it, or drag its bottom-right corner to resize. Drag empty space to pan. Scroll over the canvas to zoom around the pointer; toolbar controls also zoom and reset the view.
+The app opens **Projects**. Choose **Add project**, select an existing folder, and give it a name. Penpoc creates a `.pen` directory inside that folder and discovers designs already stored there.
 
-Use **Add rectangle** to create a layer. Select it in the canvas or Layers list, then use the inspector to change its name, text, position, size, visibility, and accent fill. Inspector inputs provide an alternative to pointer editing. Side panels scroll when their content exceeds the window.
+Choose **New design** to create and open a document. **Import design** copies an existing `.pen` document and its local assets and libraries into the project. Existing filenames receive a numeric suffix instead of being overwritten. **Resume design** returns to the last design opened in that project.
+
+Use **Documents** to reach standalone files and recovered drafts. Missing project folders offer **Locate folder**; removing a project from the list leaves its files on disk.
+
+## Edit a design
+
+Choose a toolbar tool, then drag on the canvas to draw. **Layers** selects and organizes the document; **Assets** contains components, imported libraries, and variables. The inspector edits the selection. Undo and redo apply to document changes, including Agent edits.
+
+Use the hand tool or Space-drag to pan. **Fit**, the canvas zoom controls, and the wheel settings control the viewport. The inspector's editor settings select system, light, or dark appearance and configure nudging and snapping.
+
+Project designs appear above the sidebar tabs. The project switcher returns to another project's home; document tabs focus its open native window. Closing a tab follows the normal document save/close flow. Import, export, and presentation actions remain available in the inspector.
 
 ## Try linked components
 
-1. Select **Primary button**, then **Create component**.
-2. Click its entry under **Components** twice to insert two linked instances.
-3. Edit **Component master text** or **Master accent fill** in the inspector. Every instance without an override updates immediately.
-4. Enable **Override style** on one instance, then edit its text or fill. The other instances continue to follow the master.
+1. Draw and select a layer, then choose **Create component** in its inspector.
+2. Open **Assets** and insert instances from **Components**.
+3. Edit the reusable source to update linked instances. Instance edits become overrides; **Detach instance** makes an independent copy.
 
-Each instance keeps its own position, size, name, and visibility. Deleting an instance leaves its master available in the component palette.
+**Starter kit** adds the bundled component library to a document.
+
+## Use the Agent
+
+Install the Codex CLI and sign in with `codex login`. Open the **Agent** tab, enter a request, and send it. The panel uses GPT-6.1-sol through that local sign-in. The model runs in a temporary, read-only Codex session and receives the current document and conversation. Optional PNG/JPEG attachments provide visual references.
+
+Penpoc validates the returned document before applying it as one undo step. If the document changed or reloaded while the agent worked, the result is rejected so it cannot overwrite those edits. **Stop** cancels the process. Provider and validation errors appear in the conversation.
+
+Conversations last for the editor session. Agent requests send document content and attached images to the configured Codex service and use your account's model access and usage limits.
 
 ## Local storage
 
-**Save** writes the document to `penpoc/document.db` beneath the operating system's user configuration directory (`$XDG_CONFIG_HOME`, or `~/.config` on Linux). Closing the window also saves. Restarting reloads the same workspace. A failed save displays an error and prevents closing; invalid stored documents cause a startup error instead of being overwritten. The bbolt store locks the workspace against concurrent app processes.
+Project documents live in `<project>/.pen/`. MyGo manages in-place autosave, unsaved-document recovery, external-change detection, and the standard File menu. Use the editor status bar to distinguish saved, edited, missing, or conflicting files.
 
-The framework supplies typed settings, validation, and the transactional bbolt storage adapter. The dependency is pinned to commit `9e436370a399`; its module declares `mygo-framework`, so `go.mod` maps that name to the GitHub repository with a versioned replacement. MyGo v0.7.4 and Onevra v0.2026.17 match the framework's dependencies.
+The project list, recent files, selected project, and editor preferences live beneath the operating system's configuration directory (`$XDG_CONFIG_HOME/penpoc`, or `~/.config/penpoc` on Linux). The old bbolt prototype document is migrated when present; new designs use `.pen` files.
 
 ## Check and build
 
@@ -39,12 +56,18 @@ go vet ./...
 go build -o penpoc .
 ```
 
-Tests cover linked component inheritance, isolated overrides, invalid references, canvas movement/resizing, zoom anchoring, and the UI's Add action. Run `./penpoc` to open the compiled application.
+Tests cover document operations, project registration/import/recovery, native editor controls and navigation, Agent cancellation and validation, and rendered fixtures. Run `./penpoc` to open the compiled application.
+
+The live Agent test is opt-in and makes a real request using your Codex account:
+
+```sh
+PENPOC_TEST_LIVE_AGENT=1 go test -run '^TestAgentLiveCodex$' -count=1
+```
 
 ## Scope
 
 See [the full parity checklist](TODO.md) for the staged work, source references, and acceptance checks needed to progress beyond this prototype.
 
-This is an independent interaction prototype, not a pen.dev file-compatible implementation. Layers are rounded rectangles with text and two fill styles. Components are single-layer symbols with a whole-style override. There is one local workspace. It does not implement nested components, arbitrary vectors, undo/redo, snapping, Figma/HTML import, export, collaboration, or AI agents. The `.pen` format is not read or written. These are limits of this proof of concept, not claims of pen.dev feature parity.
+This is an independent implementation of the pinned `.pen` 2.22 schema, not a claim of complete pen.dev compatibility. Projects and files are local. There are no cloud accounts, paid tiers, or collaboration service; the reference design's sample account and conversation data are not displayed as real state.
 
 Created in [T3 Code](https://t3.codes).

@@ -1,0 +1,417 @@
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/oneo-me/onevra/source/components"
+	"github.com/oneo-me/onevra/source/icons/lucide"
+)
+
+// editorNavigation holds disk discoveries; builders only read this snapshot.
+type editorNavigation struct {
+	projects       []project
+	projectsLoaded bool
+	current        *project
+	designs        []projectDesign
+	err            error
+	path           string
+	documentPath   string
+	switcher       bool
+	creating       bool
+	closed         bool
+	refresh        chan string
+	stop           chan struct{}
+	off            func()
+}
+
+func canonicalDocumentPath(path string) string {
+	if path == "" {
+		return ""
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return filepath.Clean(path)
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real
+	}
+	// Missing files still belong to their project after deletion on disk.
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
+		return filepath.Join(dir, filepath.Base(abs))
+	}
+	return abs
+}
+
+func projectForDocument(projects []project, path string) *project {
+	path = canonicalDocumentPath(path)
+	if path == "" {
+		return nil
+	}
+	var found *project
+	for _, p := range projects {
+		p.Path = canonicalDocumentPath(p.Path)
+		root := canonicalDocumentPath(filepath.Join(p.Path, ".pen"))
+		rel, err := filepath.Rel(root, path)
+		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+			continue
+		}
+		if found == nil || len(p.Path) > len(found.Path) {
+			copy := p
+			found = &copy
+		}
+	}
+	return found
+}
+
+func (a *editorApp) startNavigation() {
+	n := &a.nav
+	n.refresh, n.stop = make(chan string, 1), make(chan struct{})
+	n.off = a.doc.OnStateChange(func(st mygo.DocumentState) { a.refreshNavigation(st.Path) })
+	a.refreshNavigation(a.doc.Path())
+	go func() {
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		path := ""
+		for {
+			select {
+			case <-n.stop:
+				return
+			case path = <-n.refresh:
+			case <-ticker.C:
+			}
+			projects, err := loadProjects()
+			projectsLoaded := err == nil
+			p := projectForDocument(projects, path)
+			var designs []projectDesign
+			if err == nil && p != nil {
+				designs, err = discoverDesigns(*p)
+			}
+			resolvedPath := path
+			documentPath := canonicalDocumentPath(path)
+			if p != nil {
+				if rel, err := filepath.Rel(canonicalDocumentPath(filepath.Join(p.Path, ".pen")), documentPath); err == nil {
+					documentPath = filepath.Join(p.Path, ".pen", rel)
+				}
+			}
+			a.win.Update(func() {
+				if n.closed || a.doc.Path() != resolvedPath {
+					return
+				}
+				n.projects, n.current, n.designs, n.err, n.path = projects, p, designs, err, resolvedPath
+				n.documentPath = documentPath
+				n.projectsLoaded = projectsLoaded
+			})
+		}
+	}()
+}
+
+func (a *editorApp) refreshNavigation(path string) {
+	if a.nav.closed || a.nav.refresh == nil {
+		return
+	}
+	select {
+	case <-a.nav.refresh:
+	default:
+	}
+	a.nav.refresh <- path
+}
+
+func (n *editorNavigation) close() {
+	if n.closed {
+		return
+	}
+	n.closed = true
+	if n.off != nil {
+		n.off()
+	}
+	if n.stop != nil {
+		close(n.stop)
+	}
+}
+
+func (a *editorApp) activeProject() *project {
+	if a.doc != nil && a.doc.Path() == a.nav.path {
+		return a.nav.current
+	}
+	return nil
+}
+
+func (a *editorApp) documentbar(c *ui.Context) {
+	p := appPalette(c)
+	ui.Row(c).FillWidth().Height(44).Padding(6, 12).Gap(8).AlignItems(ui.Center).
+		Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
+		components.IconButton(c, lucide.House(), "Home", components.IconButtonPlain).Size(30, 30).OnClick(openDashboard)
+		a.projectSwitcher(c)
+		ui.Column(c).Width(1).Height(22).Background(p.border)
+		ui.ScrollHorizontal(c).Grow(1).Height(32).Children(func() {
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+				var open []*mygo.Document[*Document]
+				if docs != nil {
+					open = docs.Documents()
+				}
+				if len(open) == 0 && a.doc != nil {
+					open = append(open, a.doc)
+				}
+				for _, doc := range open {
+					st := doc.State()
+					key := fmt.Sprintf("document-%p", doc)
+					ui.Row(c.Key(key)).Gap(2).AlignItems(ui.Center).Radius(5).Children(func() {
+						variant := components.ButtonGhost
+						if doc == a.doc {
+							variant = components.ButtonSecondary
+						}
+						label := st.Name
+						if st.Edited {
+							label += " •"
+						}
+						components.Button(c, label, variant).FontSize(12).Padding(6, 10).OnClick(func() {
+							if w := doc.Window(); w != nil {
+								w.Focus()
+							}
+						}).Tooltip(st.Path)
+						components.IconButton(c, lucide.X(), "Close "+st.Name, components.IconButtonCompact).OnClick(doc.Close)
+					})
+				}
+				components.IconButton(c, lucide.Plus(), "New document", components.IconButtonCompact).OnClick(a.newNavigationDocument)
+			})
+		})
+	})
+}
+
+func (a *editorApp) projectSwitcher(c *ui.Context) {
+	p := appPalette(c)
+	name := "Document"
+	if current := a.activeProject(); current != nil {
+		name = current.Name
+	}
+	anchor := components.Button(c, "", components.ButtonGhost).Label("Switch project").Padding(5, 8)
+	anchor.Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			components.Icon(c, lucide.Folder()).Size(15, 15).TextColor(p.accent)
+			components.Text(c, name).FontSize(12)
+			components.Icon(c, lucide.ChevronDown()).Size(12, 12)
+		})
+	})
+	anchor.OnClick(func() { a.nav.switcher = !a.nav.switcher })
+	components.Popover(c, anchor, &a.nav.switcher, func(panel ui.Element) {
+		panel.Width(340).Padding(8).Gap(6).Background(p.raised).Children(func() {
+			components.Text(c, "SWITCH PROJECT").FontSize(10).TextColor(p.muted).Padding(8)
+			ui.Scroll(c).MaxHeight(300).FillWidth().Children(func() {
+				ui.Column(c).Gap(4).FillWidth().Children(func() {
+					for _, project := range a.nav.projects {
+						components.Button(c.Key(project.Path), "", components.ButtonGhost).FillWidth().Padding(10).TextAlign(ui.Start).Label(project.Name).Children(func() {
+							ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+								components.Icon(c, lucide.Folder()).Size(18, 18)
+								ui.Column(c).Grow(1).Gap(3).Children(func() {
+									components.Text(c, project.Name).FontSize(13)
+									components.Text(c, project.Path).FontSize(11).TextColor(p.muted).SingleLine()
+								})
+								if active := a.activeProject(); active != nil && active.Path == project.Path {
+									components.Icon(c, lucide.Check()).Size(16, 16).TextColor(p.accent)
+								}
+							})
+						}).OnClick(func() { a.showProjectDashboard(project.Path, false) })
+					}
+				})
+			})
+			ui.Column(c).Height(1).FillWidth().Background(p.border)
+			components.Button(c, "All projects", components.ButtonGhost).FillWidth().OnClick(func() { a.showProjectDashboard("", false) })
+			components.Button(c, "Add project…", components.ButtonGhost).FillWidth().OnClick(func() { a.showProjectDashboard("", true) })
+		})
+	})
+}
+
+func (a *editorApp) showProjectDashboard(path string, adding bool) {
+	a.nav.switcher = false
+	openDashboard()
+	dash.documents = false
+	if a.nav.projectsLoaded {
+		dash.projects = append([]project(nil), a.nav.projects...)
+	}
+	dash.selectProject(-1)
+	if path != "" {
+		for i, p := range dash.projects {
+			if p.Path == path {
+				dash.selectProject(i)
+				break
+			}
+		}
+	}
+	if adding {
+		dash.beginAddProject()
+	}
+	dash.win.Invalidate()
+}
+
+func (a *editorApp) newNavigationDocument() {
+	if docs == nil || a.nav.creating {
+		return
+	}
+	p := a.activeProject()
+	if p == nil {
+		docs.New()
+		return
+	}
+	a.nav.creating = true
+	project := *p
+	go func() {
+		path, err := createProjectDesign(project)
+		a.win.Update(func() {
+			if a.nav.closed {
+				return
+			}
+			a.nav.creating = false
+			if err != nil {
+				reportError(err)
+				return
+			}
+			a.openNavigationDocument(path)
+			a.refreshNavigation(a.doc.Path())
+		})
+	}()
+}
+
+func (a *editorApp) openNavigationDocument(path string) {
+	if docs == nil {
+		return
+	}
+	if _, err := docs.Open(path); err != nil {
+		reportError(err)
+		return
+	}
+	addRecent(path)
+	if err := rememberProjectDesign(path); err != nil {
+		reportError(err)
+	}
+	a.refreshNavigation(a.doc.Path())
+}
+
+func (a *editorApp) projectNavigation(c *ui.Context) {
+	p := appPalette(c)
+	ui.Column(c).FillWidth().Gap(10).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+			components.Text(c, "Project designs").FontSize(12).Grow(1)
+			components.IconButton(c, lucide.Plus(), "New project design", components.IconButtonCompact).Disabled(a.nav.creating).OnClick(a.newNavigationDocument)
+			components.IconButton(c, lucide.Ellipsis(), "Project actions", components.IconButtonCompact).Menu(func(m *ui.Menu) {
+				if m.Item("All projects").Chosen() {
+					a.showProjectDashboard("", false)
+				}
+				if m.Item("Open document…").Chosen() && docs != nil {
+					if _, err := docs.OpenDialog(); err != nil && err != mygo.ErrCanceled {
+						reportError(err)
+					}
+				}
+			})
+		})
+		if a.nav.err != nil {
+			components.Text(c, a.nav.err.Error()).FontSize(11).TextColor(p.muted).Wrap()
+		} else if a.activeProject() == nil {
+			components.Text(c, "This document is outside a registered project.").FontSize(11).TextColor(p.muted).Wrap()
+		} else if len(a.nav.designs) == 0 {
+			components.Text(c, "No designs yet").FontSize(11).TextColor(p.muted)
+		}
+		designs := a.nav.designs
+		if a.activeProject() == nil {
+			designs = nil
+		}
+		if len(designs) > 0 {
+			ui.Scroll(c).MaxHeight(140).FillWidth().Children(func() {
+				ui.Column(c).Gap(3).FillWidth().Children(func() {
+					for _, design := range designs {
+						variant := components.ButtonGhost
+						if design.Path == a.nav.documentPath {
+							variant = components.ButtonSecondary
+						}
+						components.Button(c.Key(design.Path), "", variant).FillWidth().Padding(8).TextAlign(ui.Start).Label(filepath.Base(design.Path)).Children(func() {
+							ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+								components.Icon(c, lucide.FilePen()).Size(14, 14)
+								components.Text(c, filepath.Base(design.Path)).FontSize(12).SingleLine()
+							})
+						}).OnClick(func() { a.openNavigationDocument(design.Path) })
+					}
+				})
+			})
+		}
+		ui.Column(c).FillWidth().Height(1).Background(p.border).Margin(0, 0, 8, 0)
+		if a.doc != nil {
+			st := a.doc.State()
+			components.Text(c, strings.TrimSuffix(st.Name, filepath.Ext(st.Name))).FontSize(13)
+			path := st.Path
+			if current := a.activeProject(); current != nil {
+				if rel, err := filepath.Rel(current.Path, a.nav.documentPath); err == nil {
+					path = filepath.ToSlash(rel)
+				}
+			}
+			if path == "" {
+				path = "Unsaved draft"
+			}
+			components.Text(c, path).FontSize(11).TextColor(p.muted).Wrap()
+		}
+	})
+}
+
+func (a *editorApp) projectFooter(c *ui.Context) {
+	p := appPalette(c)
+	ui.Row(c).FillWidth().Height(42).Padding(8, 12).AlignItems(ui.Center).Border(1, p.border).BorderWidth(1, 0, 0, 0).Children(func() {
+		current := a.activeProject()
+		label := "Open project folder"
+		if current == nil {
+			label = "Open document folder"
+		}
+		components.Button(c, label, components.ButtonGhost).FontSize(11).FillWidth().Justify(ui.Start).TextAlign(ui.Start).Disabled(current == nil && (a.doc == nil || a.doc.Path() == "")).OnClick(func() {
+			path := ""
+			if current != nil {
+				path = current.Path
+			} else if a.doc != nil {
+				path = filepath.Dir(a.doc.Path())
+			}
+			if path != "" {
+				if err := mygo.Shell.OpenPath(path); err != nil {
+					reportError(err)
+				}
+			}
+		})
+	})
+}
+
+func documentStateStatus(st mygo.DocumentState, p *project) string {
+	state := "Saved"
+	switch {
+	case st.Conflict:
+		state = "Conflict"
+	case st.Deleted:
+		state = "Missing"
+	case st.Edited:
+		state = "Edited"
+	case st.Path == "":
+		state = "Unsaved draft"
+	case st.ReadOnly:
+		state = "Read only"
+	}
+	path := st.Path
+	if path == "" {
+		return state
+	}
+	if p != nil {
+		if rel, err := filepath.Rel(p.Path, path); err == nil {
+			path = filepath.Join(filepath.Base(p.Path), rel)
+		}
+	}
+	return state + " · " + filepath.ToSlash(path)
+}
+
+func (a *editorApp) documentStatus() string {
+	if a.doc == nil {
+		return "Unsaved draft"
+	}
+	st := a.doc.State()
+	if st.Path == a.nav.path {
+		st.Path = a.nav.documentPath
+	}
+	return documentStateStatus(st, a.activeProject())
+}

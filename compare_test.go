@@ -29,24 +29,24 @@ import (
 )
 
 type goldenFile struct {
-	Schema     string                    `json:"schema"`
-	Fixture    string                    `json:"fixture"`
-	Nodes      int                       `json:"nodes"`
-	Expanded   []goldenNode              `json:"expanded"`
-	RenderHash string                    `json:"renderHash"`
-	Errors     []string                  `json:"errors,omitempty"`
+	Schema     string       `json:"schema"`
+	Fixture    string       `json:"fixture"`
+	Nodes      int          `json:"nodes"`
+	Expanded   []goldenNode `json:"expanded"`
+	RenderHash string       `json:"renderHash"`
+	Errors     []string     `json:"errors,omitempty"`
 }
 
 type goldenNode struct {
-	Path      string  `json:"path"`
-	Type      string  `json:"type"`
-	Ref       string  `json:"ref,omitempty"`
-	X         float64 `json:"x"`
-	Y         float64 `json:"y"`
-	W         float64 `json:"w"`
-	H         float64 `json:"h"`
-	Fill      string  `json:"fill,omitempty"`
-	Content   string  `json:"content,omitempty"`
+	Path    string  `json:"path"`
+	Type    string  `json:"type"`
+	Ref     string  `json:"ref,omitempty"`
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+	W       float64 `json:"w"`
+	H       float64 `json:"h"`
+	Fill    string  `json:"fill,omitempty"`
+	Content string  `json:"content,omitempty"`
 }
 
 // collect walks the expanded tree in paint order gathering the
@@ -172,11 +172,11 @@ func dumpRender(t *testing.T, name string, pngData []byte) {
 // recorded class of error.
 func TestCompareMalformed(t *testing.T) {
 	expect := map[string]string{
-		"broken.pen":     "not a .pen document",
+		"broken.pen":      "not a .pen document",
 		"bad-version.pen": "unsupported .pen version",
-		"dup-ids.pen":    "duplicate id",
+		"dup-ids.pen":     "duplicate id",
 		"missing-ref.pen": "targets missing node",
-		"cycle.pen":      "cycle",
+		"cycle.pen":       "cycle",
 	}
 	for name, want := range expect {
 		t.Run(name, func(t *testing.T) {
@@ -243,7 +243,7 @@ func TestDashboardView(t *testing.T) {
 		}
 		addRecent(p)
 	}
-	d := &dashboard{grid: true, thumbs: map[string]*docThumb{}}
+	d := &dashboard{grid: true, documents: true, thumbs: map[string]*docThumb{}}
 	img := ui.Render(func(c *ui.Context) { d.view(c) }, 980, 680, 1)
 	// The dashboard must draw previews: the frame must not be a flat
 	// background. Sample ink coverage.

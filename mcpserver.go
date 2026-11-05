@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/dop251/goja"
 )
@@ -46,6 +47,27 @@ type toolResponse struct {
 // a payload selects among open documents when several exist (MCP-02).
 type toolHost struct {
 	sessions map[string]*session // file path → session
+	dispatch func(func())        // GUI hosts run socket requests on the document's UI thread.
+	mu       sync.Mutex          // Headless hosts serialize requests from concurrent clients.
+}
+
+// Registration follows the document's owner thread, including Save As and close.
+func (h *toolHost) registerSession(oldPath, newPath string, s *session) {
+	if oldPath != newPath && h.sessions[oldPath] == s {
+		delete(h.sessions, oldPath)
+	}
+	if newPath != "" {
+		if h.sessions == nil {
+			h.sessions = make(map[string]*session)
+		}
+		h.sessions[newPath] = s
+	}
+}
+
+func (h *toolHost) unregisterSession(path string, s *session) {
+	if h.sessions[path] == s {
+		delete(h.sessions, path)
+	}
 }
 
 func (h *toolHost) pick(filePath string) (*session, error) {
@@ -67,7 +89,11 @@ func (h *toolHost) call(name string, payload json.RawMessage) (any, error) {
 	var p struct {
 		FilePath string `json:"filePath"`
 	}
-	json.Unmarshal(payload, &p)
+	if len(payload) > 0 {
+		if err := json.Unmarshal(payload, &p); err != nil {
+			return nil, fmt.Errorf("invalid tool payload: %w", err)
+		}
+	}
 	switch name {
 	case "get_app_state":
 		docs := []map[string]any{}
@@ -243,22 +269,49 @@ func serveToolSocket(h *toolHost, sockPath string) (net.Listener, error) {
 func handleToolConn(h *toolHost, c net.Conn) {
 	defer c.Close()
 	sc := bufio.NewScanner(c)
-	enc := json.NewEncoder(c)
+	sc.Buffer(make([]byte, 4096), 8<<20)
 	for sc.Scan() {
 		var req toolRequest
 		if err := json.Unmarshal(sc.Bytes(), &req); err != nil || req.Type != "tool_request" {
 			continue
 		}
-		var resp toolResponse
-		resp.Type = "tool_response"
-		resp.Data.RequestID = req.Data.RequestID
-		if res, err := h.call(req.Data.Name, req.Data.Payload); err != nil {
-			resp.Data.Error = err.Error()
-		} else {
-			resp.Data.Result = res
+		raw, err := h.response(req)
+		if err != nil {
+			return
 		}
-		enc.Encode(resp)
+		if _, err := c.Write(append(raw, '\n')); err != nil {
+			return
+		}
 	}
+}
+
+func (h *toolHost) response(req toolRequest) ([]byte, error) {
+	var resp toolResponse
+	resp.Type = "tool_response"
+	resp.Data.RequestID = req.Data.RequestID
+	resp.Data.Error = "application closed"
+	var raw []byte
+	var err error
+	run := func() {
+		resp.Data.Result, err = h.call(req.Data.Name, req.Data.Payload)
+		resp.Data.Error = ""
+		if err != nil {
+			resp.Data.Error = err.Error()
+		}
+		// Results may contain live document maps; serialize before leaving their owner.
+		raw, err = json.Marshal(resp)
+	}
+	if h.dispatch != nil {
+		h.dispatch(run)
+	} else {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		run()
+	}
+	if raw == nil && err == nil {
+		return json.Marshal(resp)
+	}
+	return raw, err
 }
 
 // skills embed: read_skill payloads.

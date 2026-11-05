@@ -224,11 +224,11 @@ type Variable struct {
 // Document is a .pen file: versioned variables, theme axes, imports and
 // the top-level object tree, plus resolved library documents.
 type Document struct {
-	Version   string              `json:"version"`
-	Themes    map[string][]string `json:"themes,omitempty"`
-	Imports   map[string]string   `json:"imports,omitempty"`
+	Version   string               `json:"version"`
+	Themes    map[string][]string  `json:"themes,omitempty"`
+	Imports   map[string]string    `json:"imports,omitempty"`
 	Variables map[string]*Variable `json:"variables,omitempty"`
-	Children  []*Node             `json:"children"`
+	Children  []*Node              `json:"children"`
 
 	// scripts caches script-node runs keyed by node ID (derived, not
 	// serialized).
@@ -267,8 +267,14 @@ func NewDocument() *Document {
 // Dir is the directory used to resolve relative URIs.
 func (d *Document) Dir() string { return d.dir }
 
-// SetDir changes the base directory and clears the library cache.
-func (d *Document) SetDir(dir string) { d.dir = dir; d.libs = nil }
+// SetDir resolves libraries again only when the document moves.
+func (d *Document) SetDir(dir string) {
+	if d.dir == dir {
+		return
+	}
+	d.dir = dir
+	_ = d.loadLibraries(map[string]bool{})
+}
 
 // LibErrors reports per-alias import failures (nil when none).
 func (d *Document) LibErrors() map[string]error { return d.libErrs }
@@ -391,6 +397,15 @@ func stripJSONC(src []byte) []byte {
 // versions and malformed input are errors and never produce a partial
 // document.
 func Parse(r io.Reader, dir string) (*Document, error) {
+	if dir == "" {
+		if file, ok := r.(*os.File); ok {
+			dir = filepath.Dir(file.Name())
+		}
+	}
+	return parseDocument(r, dir, map[string]bool{})
+}
+
+func parseDocument(r io.Reader, dir string, importing map[string]bool) (*Document, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
@@ -425,7 +440,9 @@ func Parse(r io.Reader, dir string) (*Document, error) {
 		d.Children = append(d.Children, n)
 	}
 	d.attach()
-	d.loadLibraries()
+	if err := d.loadLibraries(importing); err != nil {
+		return nil, err
+	}
 	if err := d.Validate(); err != nil {
 		return nil, err
 	}
@@ -436,9 +453,13 @@ func Parse(r io.Reader, dir string) (*Document, error) {
 // directory. Failures are recorded in libErrs and reported by the UI;
 // a library that fails to load leaves its refs dangling, which
 // Validate flags as missing targets.
-func (d *Document) loadLibraries() {
+var errCyclicImport = errors.New("cyclic library import")
+
+func (d *Document) loadLibraries(importing map[string]bool) error {
+	d.libs = nil
+	d.libErrs = nil
 	if len(d.Imports) == 0 {
-		return
+		return nil
 	}
 	d.libs = map[string]*Document{}
 	d.libErrs = map[string]error{}
@@ -447,26 +468,45 @@ func (d *Document) loadLibraries() {
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(d.dir, rel)
 		}
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			path = resolved
+		}
+		path, err := filepath.Abs(path)
+		if err != nil {
+			d.libErrs[alias] = err
+			continue
+		}
+		if importing[path] {
+			err := fmt.Errorf("%w: %s", errCyclicImport, path)
+			d.libErrs[alias] = err
+			return err
+		}
 		f, err := os.Open(path)
 		if err != nil {
 			d.libErrs[alias] = fmt.Errorf("import %q: %w", rel, err)
 			continue
 		}
-		lib, err := Parse(f, filepath.Dir(path))
+		importing[path] = true
+		lib, err := parseDocument(f, filepath.Dir(path), importing)
+		delete(importing, path)
 		f.Close()
 		if err != nil {
 			d.libErrs[alias] = fmt.Errorf("import %q: %w", rel, err)
+			if errors.Is(err, errCyclicImport) {
+				return d.libErrs[alias]
+			}
 			continue
 		}
 		d.libs[alias] = lib
 	}
+	return nil
 }
 
 type nodeJSON struct {
-	ID       string              `json:"id"`
-	Type     string              `json:"type"`
-	Children []*nodeJSON         `json:"children"`
-	rest     map[string]any      `json:"-"`
+	ID       string         `json:"id"`
+	Type     string         `json:"type"`
+	Children []*nodeJSON    `json:"children"`
+	rest     map[string]any `json:"-"`
 }
 
 func (n *nodeJSON) UnmarshalJSON(data []byte) error {
@@ -500,6 +540,9 @@ func (n *nodeJSON) UnmarshalJSON(data []byte) error {
 }
 
 func nodeFromJSON(cj *nodeJSON) (*Node, error) {
+	if cj == nil {
+		return nil, errors.New("null node in document")
+	}
 	n := &Node{ID: cj.ID, Type: cj.Type, Props: cj.rest}
 	for _, c := range cj.Children {
 		cn, err := nodeFromJSON(c)

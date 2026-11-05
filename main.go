@@ -27,6 +27,7 @@ var docs *mygo.Documents[*Document]
 
 func run() error {
 	loadPrefs()
+	mygo.Theme.SetSource(mygo.ThemeSource(appPrefs.Appearance))
 	migrateLegacyStore()
 
 	docs = mygo.NewDocuments[*Document](mygo.DocumentsOptions[*Document]{
@@ -81,6 +82,7 @@ func run() error {
 	// app socket, filePath-keyed like the reference pencil-<app>.sock.
 	home, _ := os.UserHomeDir()
 	sock := filepath.Join(home, ".penpoc", "socket", "penpoc.sock")
+	appTools.dispatch = mygo.RunOnMain
 	serveToolSocket(appTools, sock)
 
 	mygo.App.WhenReady(openDashboard)
@@ -93,21 +95,32 @@ var appTools = &toolHost{sessions: map[string]*session{}}
 // makeWindow builds the editor window for one document.
 func makeWindow(doc *mygo.Document[*Document]) *mygo.Window {
 	app := &editorApp{doc: doc}
+	app.sess = openSession(doc)
+	registeredPath := doc.Path()
+	appTools.registerSession("", registeredPath, app.sess)
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Penpoc",
-		Width:     1280,
-		Height:    840,
+		Width:     1440,
+		Height:    900,
 		MinWidth:  960,
 		MinHeight: 620,
 		Content: ui.View(func(c *ui.Context) {
-			if app.sess == nil {
-				app.sess = openSession(doc)
-				if p := doc.Path(); p != "" {
-					appTools.sessions[p] = app.sess
-				}
-			}
 			app.view(c)
 		}),
+	})
+	app.win = w
+	app.startNavigation()
+	off := doc.OnStateChange(func(st mygo.DocumentState) {
+		if registeredPath != st.Path {
+			appTools.registerSession(registeredPath, st.Path, app.sess)
+			registeredPath = st.Path
+		}
+	})
+	w.OnClosed(func() {
+		off()
+		app.nav.close()
+		app.cancelAgent()
+		appTools.unregisterSession(registeredPath, app.sess)
 	})
 	// FILE-01: drop .pen files on an editor window to open them (an
 	// already-open file is focused, not opened twice).
@@ -170,10 +183,10 @@ type legacyDoc struct {
 }
 
 type legacyLayer struct {
-	ID        int
-	Name      string
+	ID         int
+	Name       string
 	X, Y, W, H float64
-	Style     struct {
+	Style      struct {
 		Text string
 		Blue bool
 	}

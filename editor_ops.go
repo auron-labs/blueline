@@ -22,14 +22,14 @@ import (
 // ---------- preferences (EDIT-01/04/07) ----------
 
 type prefs struct {
-	NudgeSmall  float64 `json:"nudgeSmall"`
-	NudgeBig    float64 `json:"nudgeBig"`
-	WheelZoom   bool    `json:"wheelZoom"`   // scroll zooms without holding Cmd
-	InvertWheel bool    `json:"invertWheel"` // reverse zoom direction
-	SnapPixel   bool    `json:"snapPixel"`
-	PixelGrid   bool    `json:"pixelGrid"`
-	ReduceMotion bool   `json:"reduceMotion"`
-	Appearance   string `json:"appearance"` // "system" | "light" | "dark"
+	NudgeSmall   float64 `json:"nudgeSmall"`
+	NudgeBig     float64 `json:"nudgeBig"`
+	WheelZoom    bool    `json:"wheelZoom"`   // scroll zooms without holding Cmd
+	InvertWheel  bool    `json:"invertWheel"` // reverse zoom direction
+	SnapPixel    bool    `json:"snapPixel"`
+	PixelGrid    bool    `json:"pixelGrid"`
+	ReduceMotion bool    `json:"reduceMotion"`
+	Appearance   string  `json:"appearance"` // "system" | "light" | "dark"
 }
 
 var appPrefs = prefs{NudgeSmall: 1, NudgeBig: 10, Appearance: "system"}
@@ -72,12 +72,7 @@ func (p *prefs) save() {
 
 // applyAppearance applies the appearance preference to a window root.
 func applyAppearance(c *ui.Context) {
-	switch appPrefs.Appearance {
-	case "light":
-		c.SetTheme(ui.LightTheme())
-	case "dark":
-		c.SetTheme(ui.DarkTheme())
-	}
+	c.SetTheme(appearanceTheme(c))
 }
 
 // ---------- clipboard (EDIT-05) ----------
@@ -88,7 +83,7 @@ type clipPayload struct {
 	Nodes []json.RawMessage `json:"nodes"`
 	// Defs/Vars carry the component origins and variables the copied
 	// subtree depends on, so cross-document paste can import them.
-	Defs []json.RawMessage      `json:"defs,omitempty"`
+	Defs []json.RawMessage    `json:"defs,omitempty"`
 	Vars map[string]*Variable `json:"vars,omitempty"`
 }
 
