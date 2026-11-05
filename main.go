@@ -110,6 +110,7 @@ func makeWindow(doc *mygo.Document[*Document]) *mygo.Window {
 	})
 	app.win = w
 	app.startNavigation()
+	app.refreshAgentProviders()
 	off := doc.OnStateChange(func(st mygo.DocumentState) {
 		if registeredPath != st.Path {
 			appTools.registerSession(registeredPath, st.Path, app.sess)

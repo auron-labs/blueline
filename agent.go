@@ -1,6 +1,6 @@
 package main
 
-// The agent proposes a whole document in a read-only Codex session. Only the
+// The agent proposes a whole document through a local harness. Only the
 // editor's UI thread can validate and commit that proposal as one undo step.
 import (
 	"bytes"
@@ -33,12 +33,15 @@ type agentConversation struct {
 	messages []agentMessage
 }
 type agentPanel struct {
-	prompt, attachment, selected, model, notice string
-	conversations                               []*agentConversation
-	running                                     bool
-	started                                     time.Time
-	cancel                                      context.CancelFunc
-	closed                                      bool
+	prompt, attachment, selected, provider, notice string
+	conversations                                  []*agentConversation
+	providers                                      []agentProvider
+	discovering                                    bool
+	discoveryNotice                                string
+	running                                        bool
+	started                                        time.Time
+	cancel                                         context.CancelFunc
+	closed                                         bool
 }
 
 func (p *agentPanel) conversation() *agentConversation {
@@ -59,9 +62,7 @@ func (p *agentPanel) newConversation() {
 func (a *editorApp) agentView(c *ui.Context) {
 	p, colors := &a.agent, appPalette(c)
 	conversation := p.conversation()
-	if p.model == "" {
-		p.model = "Codex · GPT-6.1-sol"
-	}
+	_, hasProvider := p.selectedProvider()
 	ui.Column(c).Grow(1).FillWidth().Children(func() {
 		ui.Row(c).Padding(12).Gap(6).BorderWidth(0, 0, 1, 0).BorderColor(colors.border).Children(func() {
 			titles := make([]string, len(p.conversations))
@@ -74,14 +75,14 @@ func (a *editorApp) agentView(c *ui.Context) {
 		ui.Scroll(c.Key("agent-transcript-" + conversation.title)).Grow(1).FillWidth().Padding(16).Gap(14).Children(func() {
 			if len(conversation.messages) == 0 {
 				components.Text(c, "Design with your agent").Bold().FontSize(15)
-				components.Text(c, "Describe a change to this document. The agent uses your local Codex sign-in; applied changes can be undone.").Wrap().TextColor(colors.muted)
+				components.Text(c, "Describe a change to this document. Choose a local agent below; applied changes can be undone.").Wrap().TextColor(colors.muted)
 			}
 			for i, message := range conversation.messages {
 				ui.Column(c.Key(fmt.Sprintf("message-%d", i))).FillWidth().Gap(6).Children(func() {
 					if message.Role == "You" {
 						ui.Column(c).Padding(12).Radius(10).Background(colors.raised).FillWidth().Children(func() { components.Text(c, message.Text).Wrap() })
 					} else {
-						components.Text(c, "● Agent · GPT-6.1-sol").FontSize(12).TextColor(colors.muted)
+						components.Text(c, "● Agent").FontSize(12).TextColor(colors.muted)
 						components.Text(c, message.Text).Wrap().TextColor(colors.text)
 					}
 				})
@@ -115,11 +116,21 @@ func (a *editorApp) agentView(c *ui.Context) {
 							}
 						})
 					} else {
-						components.Button(c, "↑", components.ButtonPrimary).Label("Send to agent").Disabled(strings.TrimSpace(p.prompt) == "" || a.win == nil).OnClick(a.startAgent)
+						components.Button(c, "↑", components.ButtonPrimary).Label("Send to agent").Disabled(strings.TrimSpace(p.prompt) == "" || a.win == nil || !hasProvider || p.discovering).OnClick(a.startAgent)
 					}
 				})
 			})
-			ui.Select(c.Key("agent-model"), &p.model, []string{"Codex · GPT-6.1-sol"}).FillWidth().Label("Agent provider and model").Disabled(p.running)
+			names := make([]string, len(p.providers))
+			for i, provider := range p.providers {
+				names[i] = provider.name
+			}
+			ui.Select(c.Key("agent-provider"), &p.provider, names).FillWidth().Label("Local agent").Disabled(p.running || p.discovering || len(names) == 0)
+			components.Button(c, "Refresh agents", components.ButtonSecondary).Label("Refresh local agents").Disabled(p.running || p.discovering || a.win == nil).OnClick(a.refreshAgentProviders)
+			if p.discovering {
+				components.Text(c, "Looking for local agents…").Wrap().FontSize(12).TextColor(colors.muted)
+			} else if p.discoveryNotice != "" {
+				components.Text(c, p.discoveryNotice).Wrap().FontSize(12).TextColor(colors.muted)
+			}
 		})
 	})
 }
@@ -150,7 +161,12 @@ func (a *editorApp) cancelAgent() {
 
 func (a *editorApp) startAgent() {
 	p := &a.agent
-	if p.running || p.closed || a.win == nil || strings.TrimSpace(p.prompt) == "" {
+	if p.running || p.discovering || p.closed || a.win == nil || strings.TrimSpace(p.prompt) == "" {
+		return
+	}
+	provider, ok := p.selectedProvider()
+	if !ok {
+		p.notice = "Choose a local agent, or refresh to detect installed agents."
 		return
 	}
 	snapshot, err := a.sess.doc.Bytes()
@@ -170,11 +186,6 @@ func (a *editorApp) startAgent() {
 		p.notice = "Conversation is too large. Start a new conversation."
 		return
 	}
-	executable, err := exec.LookPath("codex")
-	if err != nil {
-		p.notice = "Codex CLI is unavailable. Install Codex and run codex login, then retry."
-		return
-	}
 	prompt := agentInstructions + "\nPrevious conversation:\n" + string(transcript) + "\nCurrent document:\n" + string(snapshot) + "\nUser request:\n" + request
 	shown := request
 	if p.attachment != "" {
@@ -189,7 +200,13 @@ func (a *editorApp) startAgent() {
 	requestState := agentRequest{ctx, conversation, original, snapshot, dir}
 	win := a.win
 	go func() {
-		reply, err := runAgent(ctx, executable, prompt, attachment)
+		var reply agentReply
+		var err error
+		if provider.codex {
+			reply, err = runAgent(ctx, provider.executable, prompt, attachment)
+		} else {
+			reply, err = runACPAgent(ctx, provider, prompt, attachment)
+		}
 		var candidate *Document
 		if err == nil {
 			candidate, err = parseAgentDocument(reply.Document, snapshot, dir)
@@ -277,13 +294,9 @@ func runAgent(ctx context.Context, executable, prompt, attachment string) (agent
 	}
 	args := []string{"exec", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--model", agentModel, "--color", "never", "--cd", dir, "--output-schema", schemaPath, "--output-last-message", out}
 	if attachment != "" {
-		data, err := readAgentFile(attachment, 20<<20)
+		data, format, err := readAgentImage(attachment)
 		if err != nil {
-			return reply, fmt.Errorf("reference image: %w", err)
-		}
-		_, format, err := image.DecodeConfig(bytes.NewReader(data))
-		if err != nil || (format != "png" && format != "jpeg") {
-			return reply, errors.New("reference image must be a PNG or JPEG")
+			return reply, err
 		}
 		path := filepath.Join(dir, "reference."+format)
 		if err = os.WriteFile(path, data, 0600); err != nil {
@@ -310,17 +323,38 @@ func runAgent(ctx context.Context, executable, prompt, attachment string) (agent
 	if err != nil {
 		return reply, fmt.Errorf("read agent response: %w", err)
 	}
-	if err = json.Unmarshal(raw, &reply); err != nil {
+	return decodeAgentReply(raw, dir)
+}
+
+func decodeAgentReply(raw []byte, dir string) (agentReply, error) {
+	var reply agentReply
+	if len(raw) > agentLimit*2 {
+		return reply, errors.New("agent response exceeds 32 MiB")
+	}
+	if err := json.Unmarshal(raw, &reply); err != nil {
 		return reply, fmt.Errorf("invalid agent response: %w", err)
 	}
 	if strings.TrimSpace(reply.Summary) == "" || strings.TrimSpace(reply.Document) == "" {
 		return reply, errors.New("agent returned an incomplete response")
 	}
-	if strings.Contains(reply.Document, dir) {
+	if dir != "" && strings.Contains(reply.Document, dir) {
 		return reply, errors.New("agent output contains a temporary asset path")
 	}
 	return reply, nil
 }
+
+func readAgentImage(path string) ([]byte, string, error) {
+	data, err := readAgentFile(path, 20<<20)
+	if err != nil {
+		return nil, "", fmt.Errorf("reference image: %w", err)
+	}
+	_, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || (format != "png" && format != "jpeg") {
+		return nil, "", errors.New("reference image must be a PNG or JPEG")
+	}
+	return data, format, nil
+}
+
 func readAgentFile(path string, limit int64) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {

@@ -2,7 +2,7 @@
 
 # Penpoc
 
-A native desktop design editor with local projects, `.pen` documents, reusable components, and a Codex Agent panel. Built with [MyGo](https://github.com/egoist/mygo), Onevra, and [mygo-framework](https://github.com/auron-labs/mygo-framework). The interface follows [penpoc.pen](penpoc.pen).
+A native desktop design editor with local projects, `.pen` documents, reusable components, and a local AI Agent panel. Built with [MyGo](https://github.com/egoist/mygo), Onevra, and [mygo-framework](https://github.com/auron-labs/mygo-framework). The interface follows [penpoc.pen](penpoc.pen).
 
 ## Run
 
@@ -36,11 +36,28 @@ Project designs appear above the sidebar tabs. The project switcher returns to a
 
 ## Use the Agent
 
-Install the Codex CLI and sign in with `codex login`. Open the **Agent** tab, enter a request, and send it. The panel uses GPT-6.1-sol through that local sign-in. The model runs in a temporary, read-only Codex session and receives the current document and conversation. Optional PNG/JPEG attachments provide visual references.
+Install a supported local harness and sign in through its CLI. Open the **Agent** tab, choose a **Local agent**, enter a request, and send it. Penpoc discovers agents when an editor window opens; use **Refresh agents** after installing a harness or adapter. Detection does not launch agents or install software.
 
-Penpoc validates the returned document before applying it as one undo step. If the document changed or reloaded while the agent worked, the result is rejected so it cannot overwrite those edits. **Stop** cancels the process. Provider and validation errors appear in the conversation.
+ACP support uses [harness-detect](https://github.com/auron-labs/harness-detect) for discovery and [acp-go-sdk](https://github.com/caelis-labs/acp-go-sdk) for communication. These executables must be on the desktop application's `PATH`:
 
-Conversations last for the editor session. Agent requests send document content and attached images to the configured Codex service and use your account's model access and usage limits.
+| Harness | Executable | ACP launch |
+| --- | --- | --- |
+| Gemini CLI | `gemini` | `gemini --acp` |
+| OpenCode | `opencode` | `opencode acp` |
+| Kimi Code CLI | `kimi` | `kimi acp` |
+| Kiro CLI | `kiro-cli` | `kiro-cli acp` |
+| Codex ACP adapter | `codex-acp` | `codex-acp` |
+| Claude Code ACP adapter | `claude-agent-acp` | `claude-agent-acp` |
+
+Codex and Claude require their ACP adapters to appear as ACP choices; the base CLIs alone do not provide these entries. Config directories without executables are not offered. A detected executable can still need a newer version, authentication, or additional runtime dependencies. Sign-in and protocol errors appear in the conversation. The desktop application's `PATH` can differ from a terminal's, especially on macOS.
+
+Each ACP request starts a fresh process and session in a temporary directory, receives the current document and conversation, and uses the harness's configured model and account. Penpoc denies ACP tool-permission requests, advertises no client filesystem or terminal access, and selects an advertised `read-only` or `plan` mode when available. **ACP does not sandbox a process or disable its own tools, plugins, or saved permissions. Use trusted harnesses and configure their own tool/sandbox policies.** ACP replies must contain the requested JSON proposal; malformed or incomplete replies are rejected. Optional PNG/JPEG references are sent as image content only when the agent advertises image support.
+
+The existing **Codex · GPT-6.1-sol** option remains available when `codex` is installed. It uses `codex login` and a temporary, read-only Codex CLI session without requiring an ACP adapter.
+
+Penpoc validates the returned document before applying it as one undo step. If the document changed or reloaded while the agent worked, the result is rejected so it cannot overwrite those edits. **Stop** cancels the turn and stops its process; an unresponsive ACP process is terminated after a short cleanup deadline. Provider and validation errors appear in the conversation.
+
+Conversations last for the editor session. Agent requests send document content, conversation history, and attached images through the selected harness to its configured model service, using that account's model access and usage limits. Switching agents sends the current conversation to the newly selected harness on the next request.
 
 ## Local storage
 
@@ -56,7 +73,7 @@ go vet ./...
 go build -o penpoc .
 ```
 
-Tests cover document operations, project registration/import/recovery, native editor controls and navigation, Agent cancellation and validation, and rendered fixtures. Run `./penpoc` to open the compiled application.
+Tests cover document operations, project registration/import/recovery, native editor controls and navigation, local-agent discovery, ACP streaming/permissions/cancellation, document validation, and rendered fixtures. Run `./penpoc` to open the compiled application.
 
 The live Agent test is opt-in and makes a real request using your Codex account:
 

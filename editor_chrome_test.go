@@ -201,6 +201,8 @@ func TestEditorChromeRenderedArtifacts(t *testing.T) {
 	if err := tt.Click("Agent"); err != nil {
 		t.Fatal(err)
 	}
+	a.agent.setProviders([]agentProvider{{name: "OpenCode · ACP"}, {name: "Codex · " + agentModel, codex: true}}, nil)
+	tt.Frame()
 	save("editor-agent-dark")
 	if err := tt.Click("Assets"); err != nil {
 		t.Fatal(err)
