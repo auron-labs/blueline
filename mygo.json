@@ -1,1 +1,1 @@
-{"name":"Penpoc","identifier":"dev.penpoc.app"}
+{"name":"Penpoc","identifier":"dev.penpoc.app","main":"./cmd/penpoc"}

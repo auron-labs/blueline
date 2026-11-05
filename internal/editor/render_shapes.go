@@ -1,0 +1,288 @@
+package editor
+
+// render_shapes.go: per-node-type paint implementations — text, notes,
+// shape paths (ellipse arcs/rings, polygons, SVG geometry), icons,
+// script and browser node placeholders.
+
+import (
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"penpoc/internal/pen"
+)
+
+// textSpan converts a text node into a ui.Span honoring the schema's
+// TextStyle fields.
+func (st *drawState) textSpan(n *pen.Node, t pen.Theme, content string) ui.Span {
+	fs, _ := st.d.EvalNum(n, "fontSize", t)
+	if fs <= 0 {
+		fs = 16
+	}
+	family, _ := st.d.EvalStr(n, "fontFamily", t)
+	weight := 400
+	if w, ok := st.d.EvalStr(n, "fontWeight", t); ok {
+		switch strings.ToLower(w) {
+		case "bold":
+			weight = 700
+		default:
+			if f, err := strconv.Atoi(w); err == nil {
+				weight = f
+			}
+		}
+	}
+	italic := false
+	if s, ok := st.d.EvalStr(n, "fontStyle", t); ok {
+		italic = s == "italic" || s == "oblique"
+	}
+	ls, _ := st.d.EvalNum(n, "letterSpacing", t)
+	underline, _ := st.d.EvalBool(n, "underline", t)
+	strike, _ := st.d.EvalBool(n, "strikethrough", t)
+	c, ok := evalColor(st.d, defaultFill(n), t)
+	if !ok {
+		c = ui.RGB(32, 36, 48) // default text ink
+	}
+	return ui.Span{
+		Text: content, Font: family, Size: float32(fs), Weight: weight,
+		Italic: italic, Color: c, Underline: underline,
+		Strikethrough: strike, LetterSpacing: float32(ls),
+	}
+}
+
+func defaultFill(n *pen.Node) any {
+	v, _ := n.Props["fill"]
+	return v
+}
+
+// lineHeightSpan applies the lineHeight multiplier by scaling the span
+// size used for layout only when measuring — painter spans take the
+// font's natural leading; we emulate via padding when needed.
+func (st *drawState) text(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
+	n := e.Node
+	content, _ := st.d.EvalStr(n, "content", t)
+	span := st.textSpan(n, t, content)
+	span.Color = withAlpha(span.Color, opacity)
+	growth, _ := st.d.EvalStr(n, "textGrowth", t)
+	align, _ := st.d.EvalStr(n, "textAlign", t)
+	valign, _ := st.d.EvalStr(n, "textAlignVertical", t)
+	r := boxRect(box)
+	var wrap float32
+	if growth == "fixed-width" || growth == "fixed-width-height" {
+		wrap = r.W
+	}
+	w, h := p.MeasureText(wrap, span)
+	dx := float32(0)
+	switch align {
+	case "center":
+		dx = (r.W - w) / 2
+	case "right":
+		dx = r.W - w
+	case "justify":
+		dx = 0
+	}
+	dy := float32(0)
+	switch valign {
+	case "middle":
+		dy = (r.H - h) / 2
+	case "bottom":
+		dy = r.H - h
+	}
+	p.RichText(r.X+dx, r.Y+dy, wrap, span)
+}
+
+// note paints a sticky note: colored card + content text.
+func (st *drawState) note(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
+	n := e.Node
+	c, ok := evalColor(st.d, firstNonNil(n.Props["color"], "#FEE484"), t)
+	if !ok {
+		c = ui.RGB(254, 228, 132)
+	}
+	r := boxRect(box)
+	p.Fill(r, withAlpha(c, opacity), 4)
+	content, _ := st.d.EvalStr(n, "content", t)
+	ink := ui.RGB(60, 50, 10)
+	p.RichText(r.X+8, r.Y+8, r.W-16, ui.Span{Text: content, Size: 13, Color: withAlpha(ink, opacity)})
+}
+
+// ellipseFull returns the plain full-ellipse path for a rect.
+func ellipseFull(r ui.Rect) *ui.Path {
+	path := &ui.Path{}
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	rx, ry := r.W/2, r.H/2
+	const k = 0.5522847498307936
+	path.MoveTo(cx+rx, cy)
+	path.CubeTo(cx+rx, cy-ry*k, cx+rx*k, cy-ry, cx, cy-ry)
+	path.CubeTo(cx-rx*k, cy-ry, cx-rx, cy-ry*k, cx-rx, cy)
+	path.CubeTo(cx-rx, cy+ry*k, cx-rx*k, cy+ry, cx, cy+ry)
+	path.CubeTo(cx+rx*k, cy+ry, cx+rx, cy+ry*k, cx+rx, cy)
+	path.Close()
+	return path
+}
+
+// ellipsePath builds a ring-sector or pie path (angles CCW from right,
+// matching the schema: positive sweep = CCW; screen y is down so CCW
+// maps to decreasing angle in our y-down space — handled by negating
+// the angle when sampling).
+func ellipsePath(x, y, w, h, inner, start, sweep float32) *ui.Path {
+	path := &ui.Path{}
+	cx, cy := x+w/2, y+h/2
+	rx, ry := w/2, h/2
+	steps := int(math.Ceil(math.Abs(float64(sweep)) / 45))
+	if steps < 1 {
+		steps = 1
+	}
+	seg := sweep / float32(steps)
+	pt := func(a, rxx, ryy float32) (float32, float32) {
+		rad := float64(-a) * math.Pi / 180 // CCW in y-up = negative in y-down
+		return cx + rxx*float32(math.Cos(rad)), cy + ryy*float32(math.Sin(rad))
+	}
+	cubic := func(a0, a1, rxx, ryy float32) (c1x, c1y, c2x, c2y, px, py float32) {
+		r0 := float64(-a0) * math.Pi / 180
+		r1 := float64(-a1) * math.Pi / 180
+		da := r1 - r0
+		k := 4.0 / 3.0 * math.Tan(da/4)
+		p0x := cx + rxx*float32(math.Cos(r0))
+		p0y := cy + ryy*float32(math.Sin(r0))
+		px, py = cx+rxx*float32(math.Cos(r1)), cy+ryy*float32(math.Sin(r1))
+		c1x = p0x - rxx*float32(k*math.Sin(r0))
+		c1y = p0y + ryy*float32(k*math.Cos(r0))
+		c2x = px + rxx*float32(k*math.Sin(r1))
+		c2y = py - ryy*float32(k*math.Cos(r1))
+		return
+	}
+	for i := 0; i <= steps; i++ {
+		a := start + float32(i)*seg
+		px, py := pt(a, rx, ry)
+		if i == 0 {
+			path.MoveTo(px, py)
+		} else {
+			a0 := start + float32(i-1)*seg
+			c1x, c1y, c2x, c2y, px, py := cubic(a0, a, rx, ry)
+			path.CubeTo(c1x, c1y, c2x, c2y, px, py)
+		}
+	}
+	if inner > 0 {
+		irx, iry := rx*inner, ry*inner
+		for i := steps; i >= 0; i-- {
+			a := start + float32(i)*seg
+			px, py := pt(a, irx, iry)
+			if i == steps {
+				path.LineTo(px, py)
+			} else {
+				a0 := start + float32(i+1)*seg
+				c1x, c1y, c2x, c2y, px, py := cubic(a0, a, irx, iry)
+				path.CubeTo(c1x, c1y, c2x, c2y, px, py)
+			}
+		}
+	} else if math.Abs(float64(sweep)) < 360 {
+		path.LineTo(cx, cy)
+	}
+	path.Close()
+	return path
+}
+
+// polygonPath builds a regular polygon of n sides inside r.
+func polygonPath(r ui.Rect, sides int) *ui.Path {
+	if sides < 3 {
+		sides = 3
+	}
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	rx, ry := r.W/2, r.H/2
+	path := &ui.Path{}
+	for i := 0; i < sides; i++ {
+		a := -math.Pi/2 + 2*math.Pi*float64(i)/float64(sides)
+		px, py := cx+rx*float32(math.Cos(a)), cy+ry*float32(math.Sin(a))
+		if i == 0 {
+			path.MoveTo(px, py)
+		} else {
+			path.LineTo(px, py)
+		}
+	}
+	path.Close()
+	return path
+}
+
+// svgGeometry parses the node's SVG path data and maps it onto r via
+// the node's viewBox (or the geometry's tight bounds).
+func (st *drawState) svgGeometry(n *pen.Node, r ui.Rect, t pen.Theme) *ui.Path {
+	geom, _ := st.d.EvalStr(n, "geometry", t)
+	if geom == "" {
+		return nil
+	}
+	sp, err := parseSVGPath(geom)
+	if err != nil {
+		return nil
+	}
+	vb := sp.bounds
+	if v, ok := n.Props["viewBox"]; ok {
+		if list, ok := v.([]any); ok && len(list) == 4 {
+			vx, _ := pen.Number(list[0])
+			vy, _ := pen.Number(list[1])
+			vw, _ := pen.Number(list[2])
+			vh, _ := pen.Number(list[3])
+			vb = rect4{float32(vx), float32(vy), float32(vw), float32(vh)}
+		}
+	}
+	sx, sy := float32(1), float32(1)
+	if vb.w > 0 {
+		sx = r.W / vb.w
+	}
+	if vb.h > 0 {
+		sy = r.H / vb.h
+	}
+	cap_, join := st.capJoin(n, t)
+	sp.cap, sp.join = cap_, join
+	return sp.Path(r.X-vb.x*sx, r.Y-vb.y*sy, sx, sy)
+}
+
+// icon draws the icon's path when bundled, else a labeled placeholder.
+func (st *drawState) icon(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
+	n := e.Node
+	name, _ := st.d.EvalStr(n, "icon", t)
+	r := boxRect(box)
+	c, ok := evalColor(st.d, defaultFill(n), t)
+	if !ok {
+		c = ui.RGB(32, 36, 48)
+	}
+	if name == "" {
+		name = "?"
+	}
+	if ic, ok := builtinIcon(name); ok {
+		p.StrokePath(ic.scaled(r), maxf(1.5, r.W/14), withAlpha(c, opacity))
+		return
+	}
+	p.Stroke(r, withAlpha(c, opacity), r.W/6, 1.5)
+	w, _ := p.MeasureText(0, ui.Span{Text: name[:1], Size: r.H / 2, Color: withAlpha(c, opacity)})
+	p.RichText(r.X+(r.W-w)/2, r.Y+r.H/4, r.W, ui.Span{Text: name[:1], Size: r.H / 2, Color: withAlpha(c, opacity)})
+}
+
+// scriptPlaceholder marks a script node's region when it produced no
+// children; run errors are lettered on the node (SCRIPT-02).
+func (st *drawState) scriptPlaceholder(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
+	r := boxRect(box)
+	p.StrokeDashed(r, ui.RGBA(90, 140, 240, 0.5490), 4, 1)
+	msg := "ƒ script"
+	if e.ScriptError != nil {
+		msg = "ƒ " + e.ScriptError.Error()
+		if len(msg) > 60 {
+			msg = msg[:60] + "…"
+		}
+	}
+	p.Text(float32(box.X+4), float32(box.Y+4), msg, 11, ui.RGBA(90, 140, 240, 1).Alpha(opacity))
+}
+
+// browserNode draws a framed placeholder with the node's URL.
+func (st *drawState) browserNode(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
+	r := boxRect(box)
+	p.Fill(r, ui.RGBA(240, 242, 248, 1.0000), 8)
+	url, _ := st.d.EvalStr(e.Node, "url", t)
+	bar := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 28}
+	p.Fill(bar, ui.RGBA(226, 230, 240, 1.0000), 8)
+	if url != "" {
+		p.RichText(r.X+10, r.Y+7, r.W-20, ui.Span{Text: url, Size: 12, Color: ui.RGB(70, 74, 90)})
+	}
+	p.RichText(r.X+16, r.Y+48, r.W-32, ui.Span{Text: "Browser node", Size: 15, Weight: 600, Color: ui.RGB(70, 74, 90)})
+	p.RichText(r.X+16, r.Y+72, r.W-32, ui.Span{Text: "Live page embedding requires a web runtime host.", Size: 12, Color: ui.RGB(120, 124, 140)})
+}

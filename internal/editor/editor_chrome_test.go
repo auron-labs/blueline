@@ -1,0 +1,226 @@
+package editor
+
+import (
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"penpoc/internal/agent"
+	"penpoc/internal/pen"
+)
+
+func newChromeTester(t *testing.T, width, height int) (*editorApp, *ui.Tester) {
+	t.Helper()
+	before := appPrefs
+	t.Cleanup(func() { appPrefs = before })
+	appPrefs.Appearance = "dark"
+	a := &editorApp{sess: newSession(pen.NewDocument())}
+	a.sess.refresh()
+	tt := ui.NewTester(a.view, width, height)
+	return a, tt
+}
+
+func TestEditorChromeToolsTabsAndZoom(t *testing.T) {
+	a, tt := newChromeTester(t, 1440, 900)
+	for _, tool := range toolOrder {
+		if err := tt.Click(tool.label); err != nil {
+			t.Fatal(err)
+		}
+		if a.sess.tool != tool.kind {
+			t.Fatalf("%s did not activate its canvas tool", tool.label)
+		}
+	}
+	if err := tt.Click("Assets"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("COMPONENTS") || !tt.HasText("VARIABLES") {
+		t.Fatal("Assets must expose the real component and variable libraries")
+	}
+	if err := tt.Click("Layers"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("LAYERS") {
+		t.Fatal("Layers tab did not restore the layer tree")
+	}
+	oldZoom := a.sess.zoom
+	if err := tt.Click("Zoom in"); err != nil {
+		t.Fatal(err)
+	}
+	if a.sess.zoom <= oldZoom {
+		t.Fatal("zoom control did not change the canvas viewport")
+	}
+	if err := tt.Click("Zoom out"); err != nil {
+		t.Fatal(err)
+	}
+	if a.sess.zoom != oldZoom {
+		t.Fatal("zoom in/out must be reversible")
+	}
+	if err := tt.Click("Zoom level"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("100%"); err != nil {
+		t.Fatal(err)
+	}
+	if a.sess.zoom != 1 {
+		t.Fatal("100% must reset the canvas zoom")
+	}
+}
+
+func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
+	a, tt := newChromeTester(t, 1440, 900)
+	if err := tt.Click("Rectangle"); err != nil {
+		t.Fatal(err)
+	}
+	canvas, ok := tt.Find("Design canvas")
+	if !ok {
+		t.Fatal("missing canvas")
+	}
+	x, y := canvas.X+100, canvas.Y+100
+	tt.Press(x, y)
+	tt.Move(x+160, y+80)
+	tt.Release(x+160, y+80)
+	if a.sess.doc.NodeCount() != 1 {
+		t.Fatalf("toolbar drawing created %d nodes, want 1", a.sess.doc.NodeCount())
+	}
+	edge := tt.Image().RGBAAt(int(x), int(y+30))
+	if edge.B < edge.R+80 {
+		t.Fatalf("selection outline is not aligned with the drawn rectangle: %v", edge)
+	}
+	if err := tt.Click("Undo"); err != nil {
+		t.Fatal(err)
+	}
+	if a.sess.doc.NodeCount() != 0 {
+		t.Fatal("Undo did not remove the drawn rectangle")
+	}
+	if err := tt.Click("Redo"); err != nil {
+		t.Fatal(err)
+	}
+	if a.sess.doc.NodeCount() != 1 {
+		t.Fatal("Redo did not restore the drawn rectangle")
+	}
+	tt.Frame()
+	name := nodeLabel(a.sess.doc.Children[0])
+	if err := tt.Click("Hide layer " + name); err != nil {
+		t.Fatal(err)
+	}
+	if a.sess.doc.Children[0].BoolOr("enabled", true) {
+		t.Fatal("layer visibility control did not hide the layer")
+	}
+	if err := tt.Click("Show layer " + name); err != nil {
+		t.Fatal(err)
+	}
+	if !a.sess.doc.Children[0].BoolOr("enabled", true) {
+		t.Fatal("layer visibility control did not restore the layer")
+	}
+
+}
+
+func TestEditorChromeFitsMinimumWindow(t *testing.T) {
+	_, tt := newChromeTester(t, 960, 620)
+	for _, label := range []string{"Select", "Icon", "Undo", "Redo", "Fit", "Snap", "View options", "Layers", "Assets", "Agent", "Editor settings", "Design canvas", "Zoom in", "Theme", "Nudge step", "Export…", "Import…", "Document actions…"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("%s is missing", label)
+		}
+		if r.X < 0 || r.Y < 0 || r.X+r.W > 960 || r.Y+r.H > 620 {
+			t.Errorf("%s is outside the minimum window: %+v", label, r)
+		}
+	}
+	if err := tt.Click("Editor settings"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Scroll to zoom") {
+		t.Fatal("editor settings are unreachable at the minimum size")
+	}
+}
+
+func TestEditorChromeDocumentActions(t *testing.T) {
+	a, tt := newChromeTester(t, 960, 620)
+	if err := tt.Click("Export…"); err != nil {
+		t.Fatal(err)
+	}
+	if len(tt.Menu()) != 5 {
+		t.Fatalf("export menu omitted a supported format: %v", tt.Menu())
+	}
+	tt.CloseMenu()
+	if err := tt.Click("Document actions…"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("New browser node"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.sess.doc.Children) != 1 || a.sess.doc.Children[0].Type != "browser" {
+		t.Fatal("document action did not insert a real browser node")
+	}
+	if err := tt.Click("Undo"); err != nil {
+		t.Fatal(err)
+	}
+	if a.sess.doc.NodeCount() != 0 {
+		t.Fatal("document action must remain undoable")
+	}
+}
+
+func TestEditorChromeAppearance(t *testing.T) {
+	_, tt := newChromeTester(t, 1440, 900)
+	dark := tt.Image().RGBAAt(600, 4)
+	appPrefs.Appearance = "light"
+	tt.Frame()
+	light := tt.Image().RGBAAt(600, 4)
+	if dark == light {
+		t.Fatal("appearance preference did not change the editor chrome")
+	}
+	appPrefs.Appearance = "system"
+	tt.SetDark(true)
+	if got := tt.Image().RGBAAt(600, 4); got != dark {
+		t.Fatalf("system dark preference was ignored: %v != %v", got, dark)
+	}
+}
+
+func TestEditorChromeRenderedArtifacts(t *testing.T) {
+	dir := os.Getenv("PENPOC_UI_ARTIFACT_DIR")
+	if dir == "" {
+		t.Skip("set PENPOC_UI_ARTIFACT_DIR to capture rendered editor views")
+	}
+	a, tt := newChromeTester(t, 1440, 900)
+	save := func(name string) {
+		t.Helper()
+		f, err := os.Create(filepath.Join(dir, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("editor-layers-dark")
+	if err := tt.Click("Assets"); err != nil {
+		t.Fatal(err)
+	}
+	save("editor-assets-dark")
+	if err := tt.Click("Agent"); err != nil {
+		t.Fatal(err)
+	}
+	a.agent.setProviders([]agent.Provider{{Name: "OpenCode · ACP"}, {Name: "Codex · GPT-6.1-sol"}}, nil)
+	tt.Frame()
+	save("editor-agent-dark")
+	if err := tt.Click("Assets"); err != nil {
+		t.Fatal(err)
+	}
+	appPrefs.Appearance = "light"
+	tt.Frame()
+	save("editor-assets-light")
+	appPrefs.Appearance = "dark"
+	tt.SetSize(960, 620)
+	save("editor-minimum-dark")
+	tt.SetSize(1440, 900)
+	a.sidebarTab = "Layers"
+	a.sess.doc.AddChild(nil, &pen.Node{ID: "frame", Type: "frame", Props: map[string]any{"name": "Desktop", "x": 0., "y": 0., "width": 420., "height": 260., "fill": "#FFFFFF"}})
+	a.sess.refresh()
+	a.sess.sel = []string{"frame"}
+	tt.Frame()
+	save("editor-inspector-dark")
+}

@@ -1,0 +1,527 @@
+package projects
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"penpoc/internal/pen"
+)
+
+type Project struct {
+	Name       string `json:"name"`
+	Path       string `json:"path"`
+	LastDesign string `json:"lastDesign,omitempty"`
+}
+type Design struct {
+	Path     string
+	Name     string
+	Modified time.Time
+	Screens  int
+	Err      error
+}
+
+func projectsPath() (string, error) {
+	d, e := os.UserConfigDir()
+	if e != nil {
+		return "", e
+	}
+	return filepath.Join(d, "penpoc", "projects.json"), nil
+}
+func Load() ([]Project, error) {
+	p, e := projectsPath()
+	if e != nil {
+		return nil, e
+	}
+	b, e := os.ReadFile(p)
+	if errors.Is(e, os.ErrNotExist) {
+		return nil, nil
+	}
+	if e != nil {
+		return nil, e
+	}
+	var ps []Project
+	if e = json.Unmarshal(b, &ps); e != nil {
+		return nil, fmt.Errorf("read projects: %w", e)
+	}
+	return ps, nil
+}
+func Save(ps []Project) error {
+	p, e := projectsPath()
+	if e != nil {
+		return e
+	}
+	b, e := json.MarshalIndent(ps, "", "  ")
+	if e != nil {
+		return e
+	}
+	if e = os.MkdirAll(filepath.Dir(p), 0700); e != nil {
+		return e
+	}
+	f, e := os.CreateTemp(filepath.Dir(p), ".projects-*")
+	if e != nil {
+		return e
+	}
+	defer os.Remove(f.Name())
+	if e = f.Chmod(0600); e == nil {
+		_, e = f.Write(b)
+	}
+	if e == nil {
+		e = f.Sync()
+	}
+	if ce := f.Close(); e == nil {
+		e = ce
+	}
+	if e != nil {
+		return e
+	}
+	return os.Rename(f.Name(), p)
+}
+func projectLocation(path string) (string, error) {
+	if strings.TrimSpace(path) == "" {
+		return "", fmt.Errorf("choose a project folder")
+	}
+	p, e := filepath.Abs(strings.TrimSpace(path))
+	if e != nil {
+		return "", e
+	}
+	p, e = filepath.EvalSymlinks(p)
+	if e != nil {
+		return "", fmt.Errorf("project folder: %w", e)
+	}
+	fi, e := os.Stat(p)
+	if e != nil {
+		return "", e
+	}
+	if !fi.IsDir() {
+		return "", fmt.Errorf("project location is not a folder")
+	}
+	return p, nil
+}
+func Register(ps []Project, name, path string) ([]Project, int, error) {
+	p, e := projectLocation(path)
+	if e != nil {
+		return ps, -1, e
+	}
+	for i, x := range ps {
+		existing, err := projectLocation(x.Path)
+		if x.Path == p || (err == nil && existing == p) {
+			return ps, i, nil
+		}
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ps, -1, fmt.Errorf("project name is required")
+	}
+	dir := filepath.Join(p, ".pen")
+	if e = os.MkdirAll(dir, 0755); e != nil {
+		return ps, -1, fmt.Errorf("cannot create design folder (check that the location is writable): %w", e)
+	}
+	f, e := os.CreateTemp(dir, ".penpoc-write-test-*")
+	if e != nil {
+		return ps, -1, fmt.Errorf("design folder is not writable: %w", e)
+	}
+	n := f.Name()
+	e = f.Close()
+	if re := os.Remove(n); e == nil {
+		e = re
+	}
+	if e != nil {
+		return ps, -1, e
+	}
+	next := append(append([]Project(nil), ps...), Project{Name: name, Path: p})
+	if e = Save(next); e != nil {
+		return ps, -1, e
+	}
+	return next, len(next) - 1, nil
+}
+func Relink(ps []Project, index int, path string) ([]Project, error) {
+	if index < 0 || index >= len(ps) {
+		return ps, fmt.Errorf("project no longer exists")
+	}
+	p, e := projectLocation(path)
+	if e != nil {
+		return ps, e
+	}
+	for i, x := range ps {
+		if i != index && x.Path == p {
+			return ps, fmt.Errorf("folder is already registered")
+		}
+	}
+	dir := filepath.Join(p, ".pen")
+	fi, e := os.Stat(dir)
+	if e != nil {
+		return ps, fmt.Errorf("design folder: %w", e)
+	}
+	if !fi.IsDir() {
+		return ps, fmt.Errorf("design folder is not a directory")
+	}
+	next := append([]Project(nil), ps...)
+	next[index].Path = p
+	if e = Save(next); e != nil {
+		return ps, e
+	}
+	return next, nil
+}
+func DiscoverDesigns(p Project) ([]Design, error) {
+	entries, e := os.ReadDir(filepath.Join(p.Path, ".pen"))
+	if e != nil {
+		return nil, e
+	}
+	var designs []Design
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".pen") {
+			continue
+		}
+		path := filepath.Join(p.Path, ".pen", entry.Name())
+		d := Design{Path: path, Name: strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name()))}
+		fi, e := entry.Info()
+		if e != nil {
+			d.Err = e
+		} else {
+			d.Modified = fi.ModTime()
+			f, e := os.Open(path)
+			if e != nil {
+				d.Err = e
+			} else {
+				doc, err := pen.Parse(f, filepath.Dir(path))
+				f.Close()
+				d.Err = err
+				if err == nil {
+					for _, node := range doc.Children {
+						if node.Type == "frame" {
+							d.Screens++
+						}
+					}
+				}
+			}
+		}
+		designs = append(designs, d)
+	}
+	sort.Slice(designs, func(i, j int) bool { return strings.ToLower(designs[i].Name) < strings.ToLower(designs[j].Name) })
+	return designs, nil
+}
+
+// watchProjectDesigns keeps disk discovery off the UI thread and refreshes the
+// currently selected project until the dashboard closes.
+func WatchDesigns(selections <-chan Project, stop <-chan struct{}, interval time.Duration, publish func(Project, []Design, error)) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	var selected Project
+	refresh := func() {
+		if selected.Path != "" {
+			designs, err := DiscoverDesigns(selected)
+			publish(selected, designs, err)
+		}
+	}
+	for {
+		select {
+		case <-stop:
+			return
+		case selected = <-selections:
+			refresh()
+		case <-ticker.C:
+			refresh()
+		}
+	}
+}
+
+// createProjectDesign reserves a fresh filename so existing designs are never overwritten.
+func CreateDesign(p Project) (string, error) {
+	var data strings.Builder
+	if err := pen.NewDocument().Write(&data); err != nil {
+		return "", err
+	}
+	return writeProjectDesign(p, "Untitled", []byte(data.String()))
+}
+
+func writeProjectDesign(p Project, name string, data []byte) (string, error) {
+	root, err := projectLocation(p.Path)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(root, ".pen")
+	name = strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
+	if name == "" || name == "." {
+		name = "Untitled"
+	}
+	for i := 1; ; i++ {
+		base := name
+		if i > 1 {
+			base = fmt.Sprintf("%s %d", name, i)
+		}
+		path := filepath.Join(dir, base+".pen")
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, err = f.Write(data)
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			_ = os.Remove(path)
+			return "", err
+		}
+		return path, nil
+	}
+}
+
+// importProjectDesign gives each import its own dependency directory. References
+// are rewritten, so collisions and ../ paths cannot overwrite project files.
+func ImportDesign(p Project, source string) (string, error) {
+	root, err := projectLocation(p.Path)
+	if err != nil {
+		return "", err
+	}
+	bundle, err := os.MkdirTemp(filepath.Join(root, ".pen"), ".import-")
+	if err != nil {
+		return "", err
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			_ = os.RemoveAll(bundle)
+		}
+	}()
+	copied := map[string]string{}
+	visiting := map[string]bool{}
+	var copyFile func(string, bool) (string, error)
+	copyFile = func(src string, document bool) (string, error) {
+		src, err := filepath.Abs(src)
+		if err != nil {
+			return "", err
+		}
+		src, err = filepath.EvalSymlinks(src)
+		if err != nil {
+			return "", err
+		}
+		info, err := os.Stat(src)
+		if err != nil {
+			return "", err
+		}
+		if !info.Mode().IsRegular() {
+			return "", fmt.Errorf("import dependency is not a regular file: %s", src)
+		}
+		if visiting[src] {
+			return "", fmt.Errorf("cyclic design import: %s", src)
+		}
+		if dest, ok := copied[src]; ok {
+			return dest, nil
+		}
+		data, err := os.ReadFile(src)
+		if err != nil {
+			return "", fmt.Errorf("import dependency %s: %w", src, err)
+		}
+		dest := filepath.Join(bundle, fmt.Sprintf("%d-%s", len(copied)+1, filepath.Base(src)))
+		copied[src], visiting[src] = dest, true
+		defer delete(visiting, src)
+		if document {
+			var value map[string]any
+			decoder := json.NewDecoder(strings.NewReader(string(pen.StripJSONC(data))))
+			decoder.UseNumber()
+			if err := decoder.Decode(&value); err != nil {
+				return "", fmt.Errorf("read design: %w", err)
+			}
+			if value["version"] != pen.PenVersion {
+				return "", fmt.Errorf("unsupported .pen version %v", value["version"])
+			}
+			reference := func(uri string, isDocument bool) (string, error) {
+				if strings.Contains(uri, "://") && !strings.HasPrefix(uri, "file://") {
+					return uri, nil
+				}
+				path := strings.TrimPrefix(uri, "file://")
+				if !filepath.IsAbs(path) {
+					path = filepath.Join(filepath.Dir(src), path)
+				}
+				target, err := copyFile(path, isDocument)
+				if err != nil {
+					return "", err
+				}
+				rel, err := filepath.Rel(filepath.Dir(dest), target)
+				return filepath.ToSlash(rel), err
+			}
+			if imports, ok := value["imports"].(map[string]any); ok {
+				for alias, raw := range imports {
+					uri, ok := raw.(string)
+					if !ok {
+						return "", fmt.Errorf("invalid import %s", alias)
+					}
+					imports[alias], err = reference(uri, true)
+					if err != nil {
+						return "", err
+					}
+				}
+			}
+			var rewrite func(any) error
+			rewrite = func(v any) error {
+				switch v := v.(type) {
+				case map[string]any:
+					for key, child := range v {
+						if uri, ok := child.(string); ok && uri != "" && (key == "url" || key == "scriptUri") {
+							v[key], err = reference(uri, false)
+							if err != nil {
+								return err
+							}
+						} else if err := rewrite(child); err != nil {
+							return err
+						}
+					}
+				case []any:
+					for _, child := range v {
+						if err := rewrite(child); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
+			}
+			if err := rewrite(value["children"]); err != nil {
+				return "", err
+			}
+			data, err = json.MarshalIndent(value, "", "  ")
+			if err != nil {
+				return "", err
+			}
+		}
+		if err := os.WriteFile(dest, data, 0600); err != nil {
+			return "", err
+		}
+		return dest, nil
+	}
+	staged, err := copyFile(source, true)
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Open(staged)
+	if err != nil {
+		return "", err
+	}
+	doc, err := pen.Parse(f, bundle)
+	_ = f.Close()
+	if err != nil {
+		return "", err
+	}
+	if len(doc.LibErrors()) > 0 {
+		return "", fmt.Errorf("imported design has unavailable libraries: %v", doc.LibErrors())
+	}
+	// The top-level file lives one directory above its staged dependencies.
+	for alias, rel := range doc.Imports {
+		doc.Imports[alias] = filepath.ToSlash(filepath.Join(filepath.Base(bundle), rel))
+	}
+	var rewriteRoot func(any)
+	rewriteRoot = func(v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			for k, child := range v {
+				if uri, ok := child.(string); ok && (k == "url" || k == "scriptUri") && uri != "" && !strings.Contains(uri, "://") {
+					v[k] = filepath.ToSlash(filepath.Join(filepath.Base(bundle), uri))
+				} else {
+					rewriteRoot(child)
+				}
+			}
+		case []any:
+			for _, child := range v {
+				rewriteRoot(child)
+			}
+		}
+	}
+	doc.EachNode(func(n *pen.Node) bool { rewriteRoot(n.Props); return true })
+	var out strings.Builder
+	if err := doc.Write(&out); err != nil {
+		return "", err
+	}
+	if err := os.Remove(staged); err != nil {
+		return "", err
+	}
+	path, err := writeProjectDesign(p, filepath.Base(source), []byte(out.String()))
+	if err != nil {
+		return "", err
+	}
+	keep = true
+	return path, nil
+}
+
+func Rename(ps []Project, index int, name string) ([]Project, error) {
+	if index < 0 || index >= len(ps) {
+		return ps, fmt.Errorf("project no longer exists")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ps, fmt.Errorf("project name is required")
+	}
+	next := append([]Project(nil), ps...)
+	next[index].Name = name
+	if err := Save(next); err != nil {
+		return ps, err
+	}
+	return next, nil
+}
+
+func selectedProjectPath() (string, error) {
+	p, err := projectsPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(p), "selected-project"), nil
+}
+
+func LoadSelected(ps []Project) int {
+	path, err := selectedProjectPath()
+	if err == nil {
+		data, err := os.ReadFile(path)
+		if err == nil {
+			for i, p := range ps {
+				if p.Path == string(data) {
+					return i
+				}
+			}
+		}
+	}
+	if len(ps) > 0 {
+		return 0
+	}
+	return -1
+}
+
+func SaveSelected(path string) error {
+	p, err := selectedProjectPath()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(p, []byte(path), 0600)
+}
+
+// rememberProjectDesign is shared by dashboard and editor document navigation.
+func RememberDesign(path string) error {
+	ps, err := Load()
+	if err != nil {
+		return err
+	}
+	canonical, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+	for i, p := range ps {
+		dir, err := filepath.EvalSymlinks(filepath.Join(p.Path, ".pen"))
+		if err != nil {
+			continue
+		}
+		if filepath.Dir(canonical) == dir {
+			ps[i].LastDesign = filepath.Base(path)
+			return Save(ps)
+		}
+	}
+	return nil
+}

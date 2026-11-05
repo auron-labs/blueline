@@ -1,0 +1,517 @@
+package editor
+
+// editor_ops.go implements the EDIT clipboard, arrange and settings
+// operations: cut/copy/paste/paste-to-replace, alignment, flips,
+// rotation gestures, select-all, and the app-level editor preferences
+// (nudge sizes, wheel zoom, pixel grid, reduced motion, appearance)
+// stored separately from documents in ~/.config/penpoc/prefs.json.
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
+
+	"penpoc/internal/pen"
+)
+
+// ---------- preferences (EDIT-01/04/07) ----------
+
+type prefs struct {
+	NudgeSmall   float64 `json:"nudgeSmall"`
+	NudgeBig     float64 `json:"nudgeBig"`
+	WheelZoom    bool    `json:"wheelZoom"`   // scroll zooms without holding Cmd
+	InvertWheel  bool    `json:"invertWheel"` // reverse zoom direction
+	SnapPixel    bool    `json:"snapPixel"`
+	PixelGrid    bool    `json:"pixelGrid"`
+	ReduceMotion bool    `json:"reduceMotion"`
+	Appearance   string  `json:"appearance"` // "system" | "light" | "dark"
+}
+
+var appPrefs = prefs{NudgeSmall: 1, NudgeBig: 10, Appearance: "system"}
+
+func prefsPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "penpoc", "prefs.json"), nil
+}
+
+func loadPrefs() {
+	path, err := prefsPath()
+	if err != nil {
+		return
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	_ = json.Unmarshal(raw, &appPrefs)
+	if appPrefs.NudgeSmall <= 0 {
+		appPrefs.NudgeSmall = 1
+	}
+	if appPrefs.NudgeBig <= 0 {
+		appPrefs.NudgeBig = 10
+	}
+}
+
+func (p *prefs) save() {
+	path, err := prefsPath()
+	if err != nil {
+		return
+	}
+	_ = os.MkdirAll(filepath.Dir(path), 0o700)
+	raw, _ := json.MarshalIndent(p, "", "  ")
+	_ = os.WriteFile(path, raw, 0o600)
+}
+
+// applyAppearance applies the appearance preference to a window root.
+func applyAppearance(c *ui.Context) {
+	c.SetTheme(appearanceTheme(c))
+}
+
+// ---------- clipboard (EDIT-05) ----------
+
+// clipPayload is what copy/cut put on the system clipboard.
+type clipPayload struct {
+	Type  string            `json:"type"` // "penpoc-clipboard"
+	Nodes []json.RawMessage `json:"nodes"`
+	// Defs/Vars carry the component origins and variables the copied
+	// subtree depends on, so cross-document paste can import them.
+	Defs []json.RawMessage        `json:"defs,omitempty"`
+	Vars map[string]*pen.Variable `json:"vars,omitempty"`
+}
+
+const clipType = "penpoc-clipboard"
+
+// copySelection serializes the selected document nodes to the clipboard;
+// cut additionally deletes them.
+func (s *session) copySelection(c *ui.Context, cut bool) {
+	raw, n, err := s.clipboardString()
+	if err != nil {
+		s.status = err.Error()
+		return
+	}
+	c.WriteClipboard(raw)
+	if cut {
+		s.deleteSelection()
+	} else {
+		s.status = fmt.Sprintf("Copied %d layer(s)", n)
+	}
+}
+
+// clipboardString builds the clipboard payload for the selection.
+func (s *session) clipboardString() (string, int, error) {
+	p := clipPayload{Type: clipType}
+	var nodes []*pen.Node
+	for _, e := range s.selectionNodes() {
+		if n := s.docNode(e); n != nil {
+			nodes = append(nodes, n)
+		}
+	}
+	if len(nodes) == 0 {
+		return "", 0, fmt.Errorf("nothing to copy")
+	}
+	for _, n := range nodes {
+		raw, err := json.Marshal(n)
+		if err != nil {
+			return "", 0, err
+		}
+		p.Nodes = append(p.Nodes, raw)
+	}
+	defs, vars := s.doc.ClipboardDependencies(nodes)
+	for _, o := range defs {
+		raw, err := json.Marshal(o)
+		if err == nil {
+			p.Defs = append(p.Defs, raw)
+		}
+	}
+	p.Vars = vars
+	raw, _ := json.Marshal(p)
+	return string(raw), len(nodes), nil
+}
+
+// paste inserts clipboard nodes under the current container; replace
+// first deletes the selection and puts the new nodes at its spot.
+// IO-01: image files and raw PNG/SVG clipboard data import as layers.
+func (s *session) paste(c *ui.Context, replace bool) {
+	if files, err := mygo.Clipboard.ReadFiles(); err == nil && len(files) > 0 {
+		for _, f := range files {
+			s.importPath(f)
+		}
+		return
+	}
+	if data, err := mygo.Clipboard.ReadFormat(transfer.PNG); err == nil && len(data) > 0 {
+		tmp, err := os.CreateTemp("", "penpoc-paste-*.png")
+		if err == nil {
+			tmp.Write(data)
+			tmp.Close()
+			defer os.Remove(tmp.Name())
+			if err := s.ImportImageFile(tmp.Name()); err != nil {
+				s.status = err.Error()
+			}
+			return
+		}
+	}
+	s.pasteRaw(c.ReadClipboard(), replace)
+}
+
+// pasteRaw pastes a serialized clipPayload string; SVG markup on the
+// clipboard (Figma, browsers) imports as editable layers (IO-01/02).
+func (s *session) pasteRaw(raw string, replace bool) {
+	if strings.HasPrefix(strings.TrimSpace(raw), "<svg") {
+		if err := s.ImportSVGString(raw, "clipboard.svg"); err != nil {
+			s.status = err.Error()
+		}
+		return
+	}
+	var p clipPayload
+	if json.Unmarshal([]byte(raw), &p) != nil || p.Type != clipType || len(p.Nodes) == 0 {
+		s.status = "Nothing to paste"
+		return
+	}
+	var newNodes []*pen.Node
+	var parent *pen.Node
+	idx := -1
+	if replace {
+		s.ws.BeginGesture()
+		defer s.ws.EndGesture()
+		if sel := s.selectionNodes(); len(sel) > 0 {
+			if n := s.docNode(sel[0]); n != nil {
+				parent, idx = n.Parent(), n.Index()
+			}
+			s.deleteSelection()
+		}
+	}
+	if parent == nil {
+		parent = s.drawParent()
+	}
+	// carried origins/variables from another document
+	var defNodes []*pen.Node
+	for _, rawD := range p.Defs {
+		if dn, err := pen.ParseNode(rawD); err == nil {
+			defNodes = append(defNodes, dn)
+		}
+	}
+	var parsed []*pen.Node
+	for _, rawN := range p.Nodes {
+		n, err := pen.ParseNode(rawN)
+		if err != nil {
+			s.status = err.Error()
+			return
+		}
+		parsed = append(parsed, n)
+	}
+	err := s.ws.Edit("Paste", func(d *pen.Document) error {
+		if parent != nil && parent.Doc() != d {
+			// remap parent to the transaction document
+			parent = d.Find(parent.ID)
+		}
+		if notes := d.MergeClipboardDependencies(defNodes, p.Vars, parsed); len(notes) > 0 {
+			s.status = strings.Join(notes, "; ")
+		}
+		for _, n := range parsed {
+			// Pasting a component that already lives here creates an
+			// instance of it rather than a second origin (COMP-01).
+			if n.Reusable() && d.Find(n.ID) != nil {
+				ref := &pen.Node{Type: "ref", Props: map[string]any{"ref": n.ID}}
+				if x, ok := n.Num("x"); ok {
+					ref.Set("x", x+16)
+				}
+				if y, ok := n.Num("y"); ok {
+					ref.Set("y", y+16)
+				}
+				if w, ok := n.Num("width"); ok {
+					ref.Set("width", w)
+				}
+				if h, ok := n.Num("height"); ok {
+					ref.Set("height", h)
+				}
+				reID(d, ref)
+				if idx >= 0 {
+					d.Insert(parent, idx, ref)
+					idx++
+				} else {
+					d.AddChild(parent, ref)
+				}
+				newNodes = append(newNodes, ref)
+				continue
+			}
+			reID(d, n)
+			if !replace {
+				if x, ok := n.Num("x"); ok {
+					n.Set("x", x+16)
+				}
+				if y, ok := n.Num("y"); ok {
+					n.Set("y", y+16)
+				}
+			}
+			if idx >= 0 {
+				d.Insert(parent, idx, n)
+				idx++
+			} else {
+				d.AddChild(parent, n)
+			}
+			newNodes = append(newNodes, n)
+		}
+		return nil
+	})
+	if err != nil {
+		s.status = err.Error()
+		return
+	}
+	s.refresh()
+	s.sel = nil
+	for _, n := range newNodes {
+		if e := s.findPath(n.ID); e != nil {
+			s.sel = append(s.sel, s.pathOf(e))
+		}
+	}
+}
+
+// ---------- arrange (EDIT-05) ----------
+
+// alignSelection aligns the selected boxes along their union box;
+// kind: left|hcenter|right|top|vcenter|bottom|hdist|vdist.
+func (s *session) alignSelection(kind string) {
+	sel := s.selectionNodes()
+	if len(sel) == 0 {
+		return
+	}
+	u, ok := s.selBox()
+	if !ok {
+		return
+	}
+	s.ws.EditSimple("Align "+kind, func(d *pen.Document) {
+		gap := float64(0)
+		if kind == "hdist" || kind == "vdist" {
+			// equal gaps across the union box, sorted by position
+			sorted := append([]*pen.Expanded(nil), sel...)
+			var lo, hi float64
+			if kind == "hdist" {
+				s.sortSelAxis(sorted, true)
+				lo, hi = u.X, u.X+u.W
+				total := float64(0)
+				for _, e := range sorted {
+					total += s.boxes[e].W
+				}
+				gap = (hi - lo - total) / float64(len(sorted)-1)
+			} else {
+				s.sortSelAxis(sorted, false)
+				lo, hi = u.Y, u.Y+u.H
+				total := float64(0)
+				for _, e := range sorted {
+					total += s.boxes[e].H
+				}
+				gap = (hi - lo - total) / float64(len(sorted)-1)
+			}
+			pos := lo
+			for _, e := range sorted {
+				b := s.boxes[e]
+				if kind == "hdist" {
+					s.moveTo(e, pos, b.Y, b)
+					pos += b.W + gap
+				} else {
+					s.moveTo(e, b.X, pos, b)
+					pos += b.H + gap
+				}
+			}
+			return
+		}
+		for _, e := range sel {
+			b, ok := s.boxes[e]
+			if !ok {
+				continue
+			}
+			nx, ny := b.X, b.Y
+			switch kind {
+			case "left":
+				nx = u.X
+			case "hcenter":
+				nx = u.X + (u.W-b.W)/2
+			case "right":
+				nx = u.X + u.W - b.W
+			case "top":
+				ny = u.Y
+			case "vcenter":
+				ny = u.Y + (u.H-b.H)/2
+			case "bottom":
+				ny = u.Y + u.H - b.H
+			}
+			s.moveTo(e, nx, ny, b)
+		}
+	})
+}
+
+// sortSelAxis sorts expanded nodes by their laid-out box position.
+func (s *session) sortSelAxis(list []*pen.Expanded, horizontal bool) {
+	for i := 1; i < len(list); i++ {
+		for j := i; j > 0; j-- {
+			ba, bb := s.boxes[list[j-1]], s.boxes[list[j]]
+			less := false
+			if horizontal {
+				less = bb.X < ba.X
+			} else {
+				less = bb.Y < ba.Y
+			}
+			if !less {
+				break
+			}
+			list[j-1], list[j] = list[j], list[j-1]
+		}
+	}
+}
+
+// flip toggles flipX/flipY on every selected node.
+func (s *session) flip(horizontal bool) {
+	sel := s.selectionNodes()
+	if len(sel) == 0 {
+		return
+	}
+	key := "flipX"
+	if !horizontal {
+		key = "flipY"
+	}
+	s.ws.EditSimple("Flip", func(d *pen.Document) {
+		for _, e := range sel {
+			cur, _ := d.EvalBool(e.Node, key, s.themeOf(e))
+			s.setProp(e, key, !cur)
+		}
+	})
+}
+
+// selectAll selects every node at the current level.
+func (s *session) selectAll() {
+	list := s.roots
+	if s.enter != "" {
+		if e := s.findPath(s.enter); e != nil {
+			list = e.Children
+		}
+	}
+	s.sel = s.sel[:0]
+	for _, e := range list {
+		s.sel = append(s.sel, s.pathOf(e))
+	}
+}
+
+// wrapFrame wraps the selection in a new frame (⌘⌥G).
+func (s *session) wrapFrame() {
+	sel := s.selectionNodes()
+	var nodes []*pen.Node
+	for _, e := range sel {
+		if n := s.docNode(e); n != nil {
+			nodes = append(nodes, n)
+		}
+	}
+	if len(nodes) == 0 {
+		return
+	}
+	f, err := s.ws.WrapInFrame(nodes)
+	if err != nil {
+		s.status = err.Error()
+		return
+	}
+	s.refresh()
+	if e := s.findPath(f.ID); e != nil {
+		s.sel = []string{s.pathOf(e)}
+	}
+}
+
+// setFlex adds or removes a horizontal layout on selected frames (⇧A / ⇧⌥A).
+func (s *session) setFlex(on bool) {
+	sel := s.selectionNodes()
+	if len(sel) == 0 {
+		return
+	}
+	s.ws.EditSimple("Layout", func(d *pen.Document) {
+		for _, e := range sel {
+			if !isContainer(e.Node) {
+				continue
+			}
+			if on {
+				s.setProp(e, "layout", "horizontal")
+			} else {
+				s.setProp(e, "layout", "none")
+			}
+		}
+	})
+}
+
+// ---------- rotation (EDIT-06) ----------
+
+// beginRotate starts a rotate gesture around the selection-box center.
+func (s *session) beginRotate(pt P) {
+	b, ok := s.selBox()
+	if !ok {
+		return
+	}
+	g := &gesture{kind: "rotate", start: s.toDoc(pt),
+		baseBox: map[string]pen.Rect{}, basePos: map[string]P{},
+		rotCenter: P{b.X + b.W/2, b.Y + b.H/2},
+		rotStart:  map[string]float64{}, rotPos: map[string]P{}}
+	for _, e := range s.selectionNodes() {
+		if bb, ok := s.boxes[e]; ok {
+			id := s.pathOf(e)
+			g.baseBox[id] = bb
+			g.rotPos[id] = P{bb.X, bb.Y}
+			if n := s.docNode(e); n != nil {
+				r, _ := s.doc.EvalNum(n, "rotation", s.themeOf(e))
+				g.rotStart[id] = r
+			}
+		}
+	}
+	s.ws.BeginGesture()
+	s.drag = g
+}
+
+// applyRotate rotates the selection around its union center; shift
+// snaps to 15°.
+func (s *session) applyRotate(g *gesture, dp P, snap bool) {
+	c := g.rotCenter
+	a0 := math.Atan2(g.start.Y-c.Y, g.start.X-c.X)
+	a1 := math.Atan2(dp.Y-c.Y, dp.X-c.X)
+	deg := (a1 - a0) * 180 / math.Pi
+	if snap {
+		deg = math.Round(deg/15) * 15
+	}
+	s.ws.EditSimple("Rotate", func(d *pen.Document) {
+		for id, bb := range g.baseBox {
+			e := s.findPath(id)
+			if e == nil {
+				continue
+			}
+			base := g.rotStart[id]
+			ang := (base + deg) * math.Pi / 180
+			s.setProp(e, "rotation", base+deg)
+			// keep the visual center fixed: rotation pivots the
+			// node's own top-left, so compensate x/y.
+			pos := g.rotPos[id]
+			cx, cy := pos.X+bb.W/2, pos.Y+bb.H/2
+			sx, sy := cx-c.X, cy-c.Y
+			rx := c.X + sx*math.Cos(deg*math.Pi/180) - sy*math.Sin(deg*math.Pi/180)
+			ry := c.Y + sx*math.Sin(deg*math.Pi/180) + sy*math.Cos(deg*math.Pi/180)
+			nx := rx - (bb.W/2*math.Cos(ang) - bb.H/2*math.Sin(ang))
+			ny := ry - (bb.W/2*math.Sin(ang) + bb.H/2*math.Cos(ang))
+			s.setProp(e, "x", nx)
+			s.setProp(e, "y", ny)
+		}
+	})
+}
+
+// shortcutReference is the in-app shortcut help (⌘? / ? button) — EDIT-05.
+const shortcutReference = `Tools       V select · H pan · F frame · R rect · O ellipse · T text · N note · L line
+Canvas      Space/middle-drag pan · ⌘scroll zoom · ⇧scroll pan-X · ⌘+/−/0 zoom · ⇧1 fit · ⇧2 fit sel
+Select      click · ⇧click add · marquee · double-click enter · Esc exit/clear · ⌘A all
+Edit        ⌘C/X/V copy/cut/paste · ⌘⇧R paste-replace · ⌘D duplicate · ⌫/Del delete
+Arrange     ⌘G/⌘⇧G group · ⌘⌥G frame · [ ] reorder · ⇧A/⇧⌥A flex · ⇧H/⇧V flip · ⌥WASD align · ⌥H/V center
+Component   ⌘⌥K create · ⌘⌥X detach
+View        ⌘' pixel grid · ⌘⇧' snap-pixel · arrows nudge (⇧ = big)
+Layers      click select · double-click enter/rename · eye hide · drag reparent · right-click menu
+Undo        ⌘Z undo · ⌘⇧Z/⌘Y redo`

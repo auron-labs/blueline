@@ -9,7 +9,7 @@ A native desktop design editor with local projects, `.pen` documents, reusable c
 Install Go 1.27.3 and use a desktop session with the native libraries required by [MyGo](https://github.com/egoist/mygo). From this directory:
 
 ```sh
-go run .
+go run ./cmd/penpoc
 ```
 
 The app opens **Projects**. Choose **Add project**, select an existing folder, and give it a name. Penpoc creates a `.pen` directory inside that folder and discovers designs already stored there.
@@ -70,7 +70,7 @@ The project list, recent files, selected project, and editor preferences live be
 ```sh
 go test ./...
 go vet ./...
-go build -o penpoc .
+go build -o penpoc ./cmd/penpoc
 ```
 
 Tests cover document operations, project registration/import/recovery, native editor controls and navigation, local-agent discovery, ACP streaming/permissions/cancellation, document validation, and rendered fixtures. Run `./penpoc` to open the compiled application.
@@ -78,8 +78,17 @@ Tests cover document operations, project registration/import/recovery, native ed
 The live Agent test is opt-in and makes a real request using your Codex account:
 
 ```sh
-PENPOC_TEST_LIVE_AGENT=1 go test -run '^TestAgentLiveCodex$' -count=1
+PENPOC_TEST_LIVE_AGENT=1 go test ./internal/agent -run '^TestAgentLiveCodex$' -count=1
 ```
+
+## Source layout
+
+- `cmd/penpoc`: executable entry point for the desktop app and headless commands.
+- `internal/pen`: document parsing, validation, components, variables, layout, scripts, and undo/redo.
+- `internal/agent`: local harness discovery, Codex/ACP communication, and document proposal validation and application.
+- `internal/projects`: project registration, discovery, selection persistence, and design imports.
+- `internal/editor`: native windows, editing sessions, rendering, import/export, headless commands, and the tool socket. Bundled runtime assets and design skills live beside their consumers here.
+- `fixtures`: shared documents and rendering goldens; tests stay with their owning packages.
 
 ## Scope
 
