@@ -132,6 +132,8 @@ type gesture struct {
 	drawR    pen.Rect
 	guides   []guide
 	spacing  []spacingMark // equal-gap indicators shown while moving
+	// resize of a lone rotated node: its transform and its ancestors'
+	oriented *orientedResize
 	// rotate gesture state
 	rotCenter P
 	rotStart  map[string]float64 // per-node base rotation
@@ -167,6 +169,8 @@ func newSession(doc *pen.Document) *session {
 // ---------- coordinates ----------
 
 func (s *session) toDoc(p P) P { return P{(p.X - s.panX) / s.zoom, (p.Y - s.panY) / s.zoom} }
+
+func (s *session) toScreen(p P) P { return P{p.X*s.zoom + s.panX, p.Y*s.zoom + s.panY} }
 
 func (s *session) scrRect(r pen.Rect) ui.Rect {
 	return ui.Rect{
@@ -264,13 +268,20 @@ func (s *session) hit(p P) *pen.Expanded {
 	return s.selectable(best)
 }
 
-// hitRaw returns the deepest expanded node at a document point.
+// hitRaw returns the deepest expanded node at a document point. A rotated
+// or flipped node is hit where it is drawn: the point is carried into each
+// node's layout frame through the inverse of its ancestors' transforms and
+// its own, so the empty corners of a rotated node's bounds fall through.
 func (s *session) hitRaw(p P) *pen.Expanded {
 	var best *pen.Expanded
-	var visit func(e *pen.Expanded)
-	visit = func(e *pen.Expanded) {
+	var visit func(e *pen.Expanded, q P)
+	visit = func(e *pen.Expanded, q P) {
 		b, ok := s.boxes[e]
-		if !ok || !(p.X >= b.X && p.X <= b.X+b.W && p.Y >= b.Y && p.Y <= b.Y+b.H) {
+		if !ok {
+			return
+		}
+		q = nodeXform(s.doc, e, b).invert(q)
+		if !(q.X >= b.X && q.X <= b.X+b.W && q.Y >= b.Y && q.Y <= b.Y+b.H) {
 			return
 		}
 		if s.enter != "" {
@@ -286,14 +297,14 @@ func (s *session) hitRaw(p P) *pen.Expanded {
 			}
 		}
 		for i := len(e.Children) - 1; i >= 0; i-- {
-			visit(e.Children[i])
+			visit(e.Children[i], q)
 		}
 		if best == nil {
 			best = e
 		}
 	}
 	for i := len(s.roots) - 1; i >= 0; i-- {
-		visit(s.roots[i])
+		visit(s.roots[i], p)
 	}
 	return best
 }
@@ -436,6 +447,9 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 					g.baseBox[s.pathOf(e)] = b
 				}
 			}
+			if e, c, ok := s.orientedSelection(); ok {
+				g.oriented = &orientedResize{id: s.pathOf(e), ancestors: c[:len(c)-1], own: c[len(c)-1]}
+			}
 			s.ws.BeginGesture()
 			s.drag = g
 			return
@@ -522,16 +536,44 @@ func (s *session) exitEnter() {
 	s.enter = ""
 }
 
-func (s *session) handleAt(pt P) int {
+// orientedSelection is the lone selected node, when the select tool shows
+// it with handles that follow its drawn shape because rotation or flips
+// (its own or an ancestor's) move it away from its layout box.
+func (s *session) orientedSelection() (*pen.Expanded, xchain, bool) {
+	nodes := s.selectionNodes()
+	if s.tool != toolSelect || len(nodes) != 1 {
+		return nil, nil, false
+	}
+	c := s.xchainOf(nodes[0])
+	return nodes[0], c, !c.identity()
+}
+
+// handlePoints are the eight handle positions in screen space, clockwise
+// from the top-left corner: on the drawn shape of a lone rotated node,
+// otherwise on the union box. Drawing and hit testing both read them.
+func (s *session) handlePoints() ([8]P, bool) {
+	if e, c, ok := s.orientedSelection(); ok {
+		h := quadHandles(c.quad(s.boxes[e]))
+		for i := range h {
+			h[i] = s.toScreen(h[i])
+		}
+		return h, true
+	}
 	b, ok := s.selBox()
 	if !ok {
-		return -1
+		return [8]P{}, false
 	}
-	r := s.scrRect(b)
-	f := func(x float32) float64 { return float64(x) }
-	handles := [8]P{
-		{f(r.X), f(r.Y)}, {f(r.X + r.W/2), f(r.Y)}, {f(r.X + r.W), f(r.Y)}, {f(r.X + r.W), f(r.Y + r.H/2)},
-		{f(r.X + r.W), f(r.Y + r.H)}, {f(r.X + r.W/2), f(r.Y + r.H)}, {f(r.X), f(r.Y + r.H)}, {f(r.X), f(r.Y + r.H/2)},
+	var h [8]P
+	for i := range h {
+		h[i] = s.toScreen(boxHandle(b, i))
+	}
+	return h, true
+}
+
+func (s *session) handleAt(pt P) int {
+	handles, ok := s.handlePoints()
+	if !ok {
+		return -1
 	}
 	for i, h := range handles {
 		if math.Abs(pt.X-h.X) <= 6 && math.Abs(pt.Y-h.Y) <= 6 {
@@ -654,6 +696,10 @@ func (s *session) themeOf(e *pen.Expanded) pen.Theme {
 }
 
 func (s *session) applyResize(g *gesture, dp P, constrain bool) {
+	if g.oriented != nil {
+		s.applyOrientedResize(g, dp, constrain)
+		return
+	}
 	b, ok := unionAll(g.baseBox)
 	if !ok {
 		return
@@ -774,7 +820,7 @@ func (s *session) applyMarquee(g *gesture) {
 		var walk func(list []*pen.Expanded)
 		walk = func(list []*pen.Expanded) {
 			for _, e := range list {
-				if b, ok := s.boxes[e]; ok && intersects(mr, b) {
+				if s.drawnOverlaps(e, mr) {
 					hits = append(hits, e)
 				}
 				walk(e.Children)
@@ -803,8 +849,7 @@ func (s *session) applyMarquee(g *gesture) {
 		return
 	}
 	for _, c := range list {
-		b, ok := s.boxes[c]
-		if !ok || !intersects(mr, b) {
+		if !s.drawnOverlaps(c, mr) {
 			continue
 		}
 		if id := s.pathOf(c); !seen[id] {
@@ -815,8 +860,12 @@ func (s *session) applyMarquee(g *gesture) {
 	s.sel = sel
 }
 
-func intersects(a, b pen.Rect) bool {
-	return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
+// drawnOverlaps reports whether e as drawn, rotation included, overlaps r.
+// Marquee selection takes any node the marquee touches, so a rotated node
+// is tested by its rotated outline rather than its layout box.
+func (s *session) drawnOverlaps(e *pen.Expanded, r pen.Rect) bool {
+	q, ok := s.quadOf(e)
+	return ok && quadOverlapsRect(q, r)
 }
 
 // ---------- snapping ----------

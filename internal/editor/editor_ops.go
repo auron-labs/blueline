@@ -508,6 +508,12 @@ func (s *session) beginRotate(pt P) {
 		baseBox: map[string]pen.Rect{}, basePos: map[string]P{},
 		rotCenter: P{b.X + b.W/2, b.Y + b.H/2},
 		rotStart:  map[string]float64{}, rotPos: map[string]P{}}
+	if nodes := s.selectionNodes(); len(nodes) == 1 {
+		// a rotated node turns about the middle of its drawn shape
+		if q, ok := s.quadOf(nodes[0]); ok {
+			g.rotCenter = P{(q[0].X + q[2].X) / 2, (q[0].Y + q[2].Y) / 2}
+		}
+	}
 	for _, e := range s.selectionNodes() {
 		if bb, ok := s.boxes[e]; ok {
 			id := s.pathOf(e)
@@ -543,9 +549,11 @@ func (s *session) applyRotate(g *gesture, dp P, snap bool) {
 			ang := (base + deg) * math.Pi / 180
 			s.setProp(e, "rotation", base+deg)
 			// keep the visual center fixed: rotation pivots the
-			// node's own top-left, so compensate x/y.
+			// node's own top-left, so compensate x/y. A node already
+			// rotated has its centre away from the unrotated box's.
 			pos := g.rotPos[id]
-			cx, cy := pos.X+bb.W/2, pos.Y+bb.H/2
+			mid := rotate(P{bb.W / 2, bb.H / 2}, base)
+			cx, cy := pos.X+mid.X, pos.Y+mid.Y
 			sx, sy := cx-c.X, cy-c.Y
 			rx := c.X + sx*math.Cos(deg*math.Pi/180) - sy*math.Sin(deg*math.Pi/180)
 			ry := c.Y + sx*math.Sin(deg*math.Pi/180) + sy*math.Cos(deg*math.Pi/180)

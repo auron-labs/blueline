@@ -729,18 +729,23 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 			if e.Node.Type == "ref" || e.Node.Reusable() {
 				col = violet
 			}
+			if c := s.xchainOf(e); !c.identity() {
+				// a rotated node is outlined where it is drawn
+				q := c.quad(b)
+				outline := make([][2]float32, 0, 5)
+				for i := 0; i < 5; i++ {
+					pt := s.toScreen(q[i%4])
+					outline = append(outline, [2]float32{float32(pt.X), float32(pt.Y)})
+				}
+				p.StrokePolyline(outline, 1.5, col)
+				continue
+			}
 			p.Stroke(s.scrRect(b), col, 0, 1.5)
 		}
 	}
-	// handles on the union box
-	if b, ok := s.selBox(); ok {
-		r2 := s.scrRect(b)
-		for _, hx := range [8]P{
-			{float64(r2.X), float64(r2.Y)}, {float64(r2.X + r2.W/2), float64(r2.Y)},
-			{float64(r2.X + r2.W), float64(r2.Y)}, {float64(r2.X + r2.W), float64(r2.Y + r2.H/2)},
-			{float64(r2.X + r2.W), float64(r2.Y + r2.H)}, {float64(r2.X + r2.W/2), float64(r2.Y + r2.H)},
-			{float64(r2.X), float64(r2.Y + r2.H)}, {float64(r2.X), float64(r2.Y + r2.H/2)},
-		} {
+	// handles on the union box, or on the drawn shape of a lone rotated node
+	if handles, ok := s.handlePoints(); ok {
+		for _, hx := range handles {
 			p.Fill(ui.Rect{X: float32(hx.X) - 3.5, Y: float32(hx.Y) - 3.5, W: 7, H: 7}, ui.RGB(255, 255, 255), 1)
 			p.Stroke(ui.Rect{X: float32(hx.X) - 3.5, Y: float32(hx.Y) - 3.5, W: 7, H: 7}, accent, 1, 1)
 		}

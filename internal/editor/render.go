@@ -105,9 +105,7 @@ func (st *drawState) node(p *ui.Painter, e *pen.Expanded, opacity float32) {
 	if op, ok := st.d.EvalNum(n, "opacity", t); ok {
 		opacity *= float32(op)
 	}
-	rot, _ := st.d.EvalNum(n, "rotation", t)
-	flipX, _ := st.d.EvalBool(n, "flipX", t)
-	flipY, _ := st.d.EvalBool(n, "flipY", t)
+	xf := nodeXform(st.d, e, box)
 
 	draw := func() {
 		st.paint(p, e, box, t, opacity)
@@ -119,30 +117,31 @@ func (st *drawState) node(p *ui.Painter, e *pen.Expanded, opacity float32) {
 	if cl, ok := st.d.EvalBool(n, "clip", t); ok && cl {
 		radius, _ := st.d.EvalNum(n, "cornerRadius", t)
 		p.Clip(boxRect(box), float32(radius), func() {
-			st.withTransform(p, box, rot, flipX, flipY, draw)
+			st.withTransform(p, xf, draw)
 		})
 		clipped = true
 	}
 	if !clipped {
-		st.withTransform(p, box, rot, flipX, flipY, draw)
+		st.withTransform(p, xf, draw)
 	}
 }
 
-// withTransform applies rotation (CCW degrees about top-left corner)
-// and axis flips around a node's box.
-func (st *drawState) withTransform(p *ui.Painter, box pen.Rect, rot float64, fx, fy bool, fn func()) {
-	if rot == 0 && !fx && !fy {
+// withTransform draws fn inside x, the transform that rotation.go inverts
+// for hit testing: axis flips about the box centre, then clockwise rotation
+// about the box's top-left corner.
+func (st *drawState) withTransform(p *ui.Painter, x xform, fn func()) {
+	if x.identity() {
 		fn()
 		return
 	}
-	// Rotation is about the top-left corner in document space.
-	p.Transform(ui.Rotation(float32(rot)), float32(box.X), float32(box.Y), func() {
-		if fx || fy {
+	box := x.box
+	p.Transform(ui.Rotation(float32(x.rot)), float32(box.X), float32(box.Y), func() {
+		if x.flipX || x.flipY {
 			sx, sy := float32(1), float32(1)
-			if fx {
+			if x.flipX {
 				sx = -1
 			}
-			if fy {
+			if x.flipY {
 				sy = -1
 			}
 			p.Transform(ui.Scaling(sx, sy), float32(box.X+box.W/2), float32(box.Y+box.H/2), fn)
