@@ -32,6 +32,7 @@ func (h *toolHost) updateDesignSystem(turn *agentTurn, payload json.RawMessage) 
 	var p struct {
 		FilePath   string          `json:"filePath"`
 		Operations json.RawMessage `json:"operations"`
+		Consumers  *bool           `json:"consumers"`
 	}
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return nil, fmt.Errorf("update_design_system: invalid payload: %w", err)
@@ -44,6 +45,13 @@ func (h *toolHost) updateDesignSystem(turn *agentTurn, payload json.RawMessage) 
 	if err != nil {
 		return nil, err
 	}
+	renames, removed := tokenChanges(ops)
+	var consumers []systemConsumer
+	if len(renames)+len(removed) > 0 {
+		if consumers, err = h.systemConsumers(p.FilePath); err != nil {
+			return nil, fmt.Errorf("update_design_system: %w", err)
+		}
+	}
 	apply := func() (any, error) {
 		err := s.ws.Edit("Update design system", func(d *pen.Document) error { return d.ApplySystemOps(ops) })
 		if err != nil {
@@ -52,8 +60,47 @@ func (h *toolHost) updateDesignSystem(turn *agentTurn, payload json.RawMessage) 
 		s.refresh()
 		return map[string]any{"ok": true, "filePath": p.FilePath, "applied": len(ops), "designSystem": s.doc.DesignSystemContext()}, nil
 	}
+	var result any
 	if turn != nil {
-		return h.editInTurn(turn, p.FilePath, s, apply)
+		result, err = h.editInTurn(turn, p.FilePath, s, apply)
+	} else {
+		result, err = apply()
 	}
-	return apply()
+	if err != nil {
+		return nil, err
+	}
+	out := result.(map[string]any)
+	if len(renames) > 0 && (p.Consumers == nil || *p.Consumers) {
+		changed, failed := h.renameInConsumers(turn, consumers, renames)
+		if len(changed) > 0 {
+			out["renamedIn"] = changed
+		}
+		if len(failed) > 0 {
+			out["consumerErrors"] = failed
+		}
+	}
+	var referenced []tokenUse
+	for _, token := range removed {
+		for _, use := range tokenUses(consumers, token) {
+			use.Token = token
+			referenced = append(referenced, use)
+		}
+	}
+	if len(referenced) > 0 {
+		out["stillReferencedBy"] = referenced
+	}
+	return out, nil
+}
+
+// tokenChanges lists the token renames and removals in ops, in order.
+func tokenChanges(ops []pen.SystemOp) (renames []tokenRename, removed []string) {
+	for _, op := range ops {
+		switch op.Op {
+		case "renameToken":
+			renames = append(renames, tokenRename{op.From, op.To})
+		case "removeToken":
+			removed = append(removed, op.Name)
+		}
+	}
+	return renames, removed
 }

@@ -288,7 +288,7 @@
  },
  {
   "name": "update_design_system",
-  "description": "Edit a design system (.lib.pen) with structured operations: add, change, rename and remove tokens (including per-mode values and aliases), add and remove modes, edit text styles, the overview and component notes. The operations apply in order as one validated, undoable edit: if any fails, nothing changes and the error names its index. Each operation must leave every token, text style and binding in the system resolving in every mode. The system is opened in Penpoc if it is closed. Returns the resulting tokens, modes, text styles and components. Call save to write the file before creating or checking designs that use the system, which read the saved file; saving also updates open designs that already use it. Reusable components are edited with execute on the library file.",
+  "description": "Edit a design system (.lib.pen) with structured operations: add, change, rename and remove tokens (including per-mode values and aliases), add and remove modes, edit text styles, the overview and component notes. The operations apply in order as one validated, undoable edit: if any fails, nothing changes and the error names its index. Each operation must leave every token, text style and binding in the system resolving in every mode. The system is opened in Penpoc if it is closed. Returns the resulting tokens, modes, text styles and components, plus renamedIn (designs rewritten for a renamed token), stillReferencedBy (designs that still bind a removed token) and consumerErrors (designs that could not be rewritten). Save the system and each design in renamedIn to keep the changes on disk. Call save on the system before creating or checking designs that use the system, which read the saved file; saving also updates open designs that already use it. Reusable components are edited with execute on the library file.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
@@ -302,6 +302,11 @@
     "filePath": {
      "type": "string",
      "description": "Absolute path of the design system (.lib.pen) in the project's .pen folder."
+    },
+    "consumers": {
+     "type": "boolean",
+     "default": true,
+     "description": "Whether renameToken also rewrites the bindings in the project's designs that import this system (any alias). Default true: each such design is opened in Penpoc and changed in one undoable edit, and the result lists them in renamedIn. Pass false to rename in the system alone; designs keep working through the retained old name. removeToken never changes designs."
     },
     "operations": {
      "type": "array",
@@ -400,7 +405,7 @@
        },
        {
         "type": "object",
-        "description": "Rename a token and the bindings that use it inside this system. The old name stays as an alias to the new one so designs already using it keep resolving.",
+        "description": "Rename a token and the bindings that use it inside this system, and (unless consumers is false) in the project's designs that import it. The old name stays in the system as an alias to the new one so designs outside the project, or left alone, keep resolving.",
         "properties": {
          "op": {
           "const": "renameToken"
@@ -423,7 +428,7 @@
        },
        {
         "type": "object",
-        "description": "Remove a token. Refused while another token, text style or component in this system still uses it; change those first. Designs attached to the system are not changed.",
+        "description": "Remove a token. Refused while another token, text style or component in this system still uses it; change those first. Designs that import the system are not changed; the result lists the ones that still bind the token in stillReferencedBy (token, filePath, nodes), so rebind or accept them.",
         "properties": {
          "op": {
           "const": "removeToken"

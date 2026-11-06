@@ -23,6 +23,7 @@ type catalogueState struct {
 	fields                                        map[string]*catalogueDraft
 	newType, newAxis, newMode, copyMode, newStyle string
 	surface                                       string
+	prompt                                        *tokenPrompt
 	matrixAxis                                    string
 	initialized                                   bool
 	revealNotes                                   bool
@@ -404,6 +405,7 @@ func (a *editorApp) catalogueTokens(c *ui.Context, colors bool) {
 	}
 	a.catalogueHeading(c, title, description)
 	a.addTokenControls(c, colors)
+	a.tokenPromptView(c)
 	names := a.tokenNames(colors)
 	if len(names) == 0 {
 		components.Text(c, "No matching tokens. Add a token or change your search.").Wrap().TextColor(appPalette(c).muted)
@@ -438,7 +440,7 @@ func (a *editorApp) catalogueTokens(c *ui.Context, colors bool) {
 			for _, mode := range modes {
 				columns = append(columns, ui.TableColumn{Title: mode, Width: 190, Fixed: true})
 			}
-			columns = append(columns, ui.TableColumn{Title: "Usage", Width: 90, Fixed: true})
+			columns = append(columns, ui.TableColumn{Title: "Usage", Width: 120, Fixed: true})
 			ui.ScrollHorizontal(c.Key("token-table-scroll")).FillWidth().Children(func() {
 				components.Table(c.Key("token-table"), nil, columns, func() {
 					for _, name := range names {
@@ -466,6 +468,7 @@ func (a *editorApp) catalogueTokens(c *ui.Context, colors bool) {
 											a.catalogue.revealNotes = true
 										}
 									})
+									components.Button(c, "Remove", components.ButtonGhost).Padding(4, 8).Label("Remove " + name).OnClick(func() { a.requestTokenRemoval(name) })
 								}
 							})
 						})
@@ -504,7 +507,7 @@ func (a *editorApp) tokenNameField(c *ui.Context, name string) {
 		if value == "" || strings.ContainsAny(value, "$:") {
 			return fmt.Errorf("use a nonempty local token name without $ or :")
 		}
-		return a.catalogueEdit("Rename token", "rename-"+name, func(d *pen.Document) error { return d.RenameVariable(name, value) })
+		return a.requestTokenRename(name, value)
 	})
 	components.Text(c, kind).FontSize(10).TextColor(appPalette(c).muted)
 }
