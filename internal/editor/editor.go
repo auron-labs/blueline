@@ -67,6 +67,7 @@ type session struct {
 	systemSavedBytes []byte
 	missingFonts     []missingFontUse // refreshed with the layout
 	fillFocus        fillFocus        // the fill the inspector edits
+	effectFocus      effectFocus      // the effect the inspector edits
 
 	sel    []string // expanded paths, paint order
 	enter  string   // expanded path of container whose interior is selectable

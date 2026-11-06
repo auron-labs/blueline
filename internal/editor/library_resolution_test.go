@@ -329,7 +329,7 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 	cache := NewImageCache()
 	boxes, roots := d.Layout(nil)
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Draw(func(p *ui.Painter, _ ui.Rect) { renderDocument(d, p, boxes, roots, nil, cache) })
+		ui.Column(c).Fill().Draw(func(p *ui.Painter, _ ui.Rect) { renderDocument(d, p, boxes, roots, nil, cache, 1) })
 	}, 160, 50)
 	for i, want := range []color.RGBA{green, blue, red} {
 		if got := tt.Image().RGBAAt(i*40+16, 16); got != want {

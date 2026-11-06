@@ -253,7 +253,7 @@ func TestCataloguePreviewIsIsolatedAndMatchesCanvas(t *testing.T) {
 			p.Fill(r, a.previewSurface(canvasDoc, node, theme), 6)
 			measurer := canvasMeasurer{p}
 			layout, forest := canvasDoc.Layout(measurer)
-			renderDocument(canvasDoc, p, layout, forest[len(forest)-1:], measurer, a.sess.images)
+			renderDocument(canvasDoc, p, layout, forest[len(forest)-1:], measurer, a.sess.images, 1)
 		})
 	}, 240, 160)
 	if !bytes.Equal(preview.Image().Pix, canvas.Image().Pix) {

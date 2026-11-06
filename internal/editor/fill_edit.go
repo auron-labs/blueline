@@ -296,16 +296,21 @@ func cropPaint(d *fillDrag, paint map[string]any, box pen.Rect, local pen.Pt) {
 	paint["transform"] = pen.CropForImageRect(r, box.W, box.H).Value()
 }
 
-// setFill writes a layer's fill value as one undo step. An emptied fill is
-// removed, or set to an empty list on an instance, where removing the key
-// would show the component's fill again.
+// setFill writes a layer's fill value as one undo step.
 func (s *session) setFill(e *pen.Expanded, label string, fill any) {
-	if fill == nil {
+	s.setListProp(e, "fill", label, fill)
+}
+
+// setListProp writes a layer's list property (`fill` or `effect`) as one undo
+// step. An emptied list is removed, or set to an empty list on an instance,
+// where removing the key would show the component's list again.
+func (s *session) setListProp(e *pen.Expanded, key, label string, list any) {
+	if list == nil {
 		if ref, _ := s.refOwner(e); ref != nil {
-			fill = []any{}
+			list = []any{}
 		}
 	}
-	s.ws.EditSimple(label, func(*pen.Document) { s.setProp(e, "fill", fill) })
+	s.ws.EditSimple(label, func(*pen.Document) { s.setProp(e, key, list) })
 }
 
 // drawFillChrome paints the focused fill's gradient handles or image frame.

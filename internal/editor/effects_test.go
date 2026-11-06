@@ -1,0 +1,206 @@
+package editor
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"penpoc/internal/pen"
+)
+
+const effectsFixture = `{"version":"2.22","variables":{"shade":{"type":"color","value":"#11223380"}},"children":[
+ {"id":"card","type":"rectangle","x":0,"y":0,"width":100,"height":100,"fill":"#FFFFFF"},
+ {"id":"base","type":"rectangle","reusable":true,"x":200,"y":0,"width":50,"height":50,"fill":"#FF0000","effect":{"type":"blur","radius":4}},
+ {"id":"inst","type":"ref","ref":"base","x":300,"y":0}]}`
+
+func effectsSession(t *testing.T) *session {
+	t.Helper()
+	pen.TextMeasure = pen.EstimateMeasurer{}
+	doc, err := pen.Parse(strings.NewReader(effectsFixture), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newSession(doc)
+	s.refresh()
+	return s
+}
+
+func effectJSON(t *testing.T, s *session, id string) string {
+	t.Helper()
+	b, err := json.Marshal(s.doc.Find(id).Props["effect"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// inspectEffects renders the Effects section of a layer and returns the tester.
+func inspectEffects(s *session, id string) *ui.Tester {
+	s.sel = []string{id}
+	a := &editorApp{sess: s}
+	tt := ui.NewTester(func(c *ui.Context) {
+		s.refresh()
+		ui.Scroll(c).Width(288).FillHeight().Padding(16).Gap(12).Children(func() { a.effectSection(c, s.byPath[id]) })
+	}, 288, 900)
+	tt.Frame()
+	return tt
+}
+
+func TestEffectEditsAreOneUndoStepEach(t *testing.T) {
+	s := effectsSession(t)
+	tt := inspectEffects(s, "card")
+	if got := effectJSON(t, s, "card"); got != `null` || s.ws.UndoDepth() != 0 {
+		t.Fatalf("showing the section changed the document: %s, undo %d", got, s.ws.UndoDepth())
+	}
+	const shadow = `{"blur":8,"color":"#00000040","offset":{"x":0,"y":4},"shadowType":"outer","type":"shadow"}`
+	const blur = `{"radius":8,"type":"background_blur"}`
+	steps := []struct {
+		do   func() error
+		want string
+	}{
+		{func() error { return chooseAdd(tt, "Drop shadow") }, shadow},
+		{func() error { return chooseAdd(tt, "Background blur") }, `[` + shadow + `,` + blur + `]`},
+		{func() error { return tt.Click("Hide effect 1") }, `[{"blur":8,"color":"#00000040","enabled":false,"offset":{"x":0,"y":4},"shadowType":"outer","type":"shadow"},` + blur + `]`},
+		{func() error { return tt.Click("Show effect 1") }, `[` + shadow + `,` + blur + `]`},
+		{func() error { return tt.Click("Remove effect 1") }, `[` + blur + `]`},
+		{func() error { return tt.Click("Remove effect 1") }, `null`},
+	}
+	for n, step := range steps {
+		if err := step.do(); err != nil {
+			t.Fatalf("step %d: %v", n, err)
+		}
+		tt.Frame()
+		if got := effectJSON(t, s, "card"); got != step.want {
+			t.Errorf("step %d: %s, want %s", n, got, step.want)
+		}
+		if s.ws.UndoDepth() != n+1 {
+			t.Errorf("step %d: undo depth %d, want %d", n, s.ws.UndoDepth(), n+1)
+		}
+	}
+	for n := len(steps) - 2; n >= 0; n-- {
+		s.ws.Undo()
+		if got := effectJSON(t, s, "card"); got != steps[n].want {
+			t.Errorf("undo to step %d: %s, want %s", n, got, steps[n].want)
+		}
+	}
+	s.ws.Undo()
+	if got := effectJSON(t, s, "card"); got != `null` {
+		t.Errorf("fully undone: %s", got)
+	}
+}
+
+func chooseAdd(tt *ui.Tester, label string) error {
+	if err := tt.Click("Add effect"); err != nil {
+		return err
+	}
+	return tt.ChooseMenuItem(label)
+}
+
+func TestEffectFieldsEditTheChosenEffect(t *testing.T) {
+	s := effectsSession(t)
+	s.doc.Find("card").Set("effect", []any{
+		map[string]any{"type": "shadow", "shadowType": "outer", "offset": map[string]any{"x": 0.0, "y": 4.0}, "blur": 8.0, "color": "$shade"},
+		map[string]any{"type": "blur", "radius": 6.0},
+	})
+	tt := inspectEffects(s, "card")
+	if !tt.HasText("Drop shadow") || !tt.HasText("Layer blur") {
+		t.Fatalf("effects not listed: %v", tt.Texts())
+	}
+	if !tt.HasText("$shade") {
+		t.Errorf("the shadow colour binding is not shown: %v", tt.Texts())
+	}
+
+	// Select the blur and change its type: its amount carries over.
+	if err := tt.Click("Select effect 2, Layer blur"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Effect type"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Background blur"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := effectJSON(t, s, "card"); !strings.Contains(got, `{"radius":6,"type":"background_blur"}`) {
+		t.Errorf("after changing the type: %s", got)
+	}
+	if s.ws.UndoDepth() != 1 {
+		t.Errorf("undo depth %d, want 1", s.ws.UndoDepth())
+	}
+
+	// Typing a radius, then stepping it, is one more undo step.
+	typeInto(t, tt, "Effect radius", "12")
+	tt.Key(0, ui.KeyUp)
+	tt.Frame()
+	if got := effectJSON(t, s, "card"); !strings.Contains(got, `{"radius":13,"type":"background_blur"}`) {
+		t.Errorf("after editing the radius: %s", got)
+	}
+	if s.ws.UndoDepth() != 2 {
+		t.Errorf("undo depth %d, want 2 (consecutive edits of one field are one step)", s.ws.UndoDepth())
+	}
+
+	// Unlinking the bound shadow colour keeps its value.
+	if err := tt.Click("Select effect 1, Drop shadow"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Unlink Shadow color"); err != nil {
+		t.Fatal(err)
+	}
+	if got := effectJSON(t, s, "card"); !strings.Contains(got, `"color":"#11223380"`) {
+		t.Errorf("after unlinking: %s", got)
+	}
+}
+
+func TestInstanceEffectRemovalOverridesWithAnEmptyList(t *testing.T) {
+	s := effectsSession(t)
+	e := s.byPath["inst"]
+	s.setEffect(e, "Remove effect", pen.RemoveEffect(e.Node.Props["effect"], 0))
+	s.refresh()
+	if got := effectJSON(t, s, "inst"); got != `[]` {
+		t.Errorf("instance effect = %s, want an empty override", got)
+	}
+	if got := effectJSON(t, s, "base"); got != `{"radius":4,"type":"blur"}` {
+		t.Errorf("component changed: %s", got)
+	}
+	s.ws.Undo()
+	if got := effectJSON(t, s, "inst"); got != `null` {
+		t.Errorf("after undo: %s", got)
+	}
+}
+
+// typeInto replaces the text of the number input with the given label.
+func typeInto(t *testing.T, tt *ui.Tester, label, text string) {
+	t.Helper()
+	r, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("no %q field in %v", label, tt.Texts())
+	}
+	tt.ClickAt(r.X+10, r.Y+r.H/2)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type(text)
+	tt.Frame()
+}
+
+func TestShadowFieldsWriteOffsetAndBlur(t *testing.T) {
+	s := effectsSession(t)
+	s.doc.Find("card").Set("effect", pen.NewEffect(pen.EffectDropShadow))
+	tt := inspectEffects(s, "card")
+	typeInto(t, tt, "Effect x", "7")
+	typeInto(t, tt, "Effect blur", "20")
+	want := `{"blur":20,"color":"#00000040","offset":{"x":7,"y":4},"shadowType":"outer","type":"shadow"}`
+	if got := effectJSON(t, s, "card"); got != want {
+		t.Errorf("shadow = %s, want %s", got, want)
+	}
+	if s.ws.UndoDepth() != 2 {
+		t.Errorf("undo depth %d, want one step per field", s.ws.UndoDepth())
+	}
+	s.ws.Undo()
+	s.ws.Undo()
+	if got := effectJSON(t, s, "card"); got != `{"blur":8,"color":"#00000040","offset":{"x":0,"y":4},"shadowType":"outer","type":"shadow"}` {
+		t.Errorf("undone = %s", got)
+	}
+}

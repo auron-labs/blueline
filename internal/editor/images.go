@@ -21,8 +21,39 @@ import (
 
 // ImageCache maps image URLs to decoded bitmaps per document.
 type ImageCache struct {
-	mu    sync.Mutex
-	items map[string]*cacheItem
+	mu     sync.Mutex
+	items  map[string]*cacheItem
+	layers map[layerKey]*ui.Canvas
+}
+
+// layerKey names one offscreen stage of a node's blur.
+type layerKey struct {
+	node  *pen.Node
+	stage int
+}
+
+// maxLayers bounds the offscreen canvases kept; the rest are rebuilt on demand.
+const maxLayers = 48
+
+// layer returns the canvas for key of exactly w×h pixels, reusing the last one
+// when its size has not changed.
+func (c *ImageCache) layer(key layerKey, w, h int) *ui.Canvas {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if cv := c.layers[key]; cv != nil {
+		if cw, ch := cv.Size(); cw == w && ch == h {
+			return cv
+		}
+	}
+	if len(c.layers) >= maxLayers {
+		clear(c.layers)
+	}
+	if c.layers == nil {
+		c.layers = map[layerKey]*ui.Canvas{}
+	}
+	cv := ui.NewCanvas(w, h)
+	c.layers[key] = cv
+	return cv
 }
 
 type cacheItem struct {

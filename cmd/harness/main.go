@@ -1,5 +1,6 @@
 // Command harness serves seeded Penpoc views as mygo-mcp fixtures. It needs no
-// window or display, so it cannot host system webviews or OS dialogs.
+// window or display, so it cannot host system webviews or OS dialogs. The
+// fixtures are 1280 wide to stay inside the harness's total pixel budget.
 package main
 
 import (
@@ -32,7 +33,7 @@ func main() {
 
 	sized := func(name string, height int, build func(string) (func(*ui.Context), func(), error)) mygomcp.Fixture {
 		return mygomcp.Fixture{
-			Name: name, Width: 1440, Height: height,
+			Name: name, Width: 1280, Height: height,
 			Factory: func() (func(*ui.Context), func(), error) { return build(*fixtures) },
 		}
 	}
@@ -55,6 +56,7 @@ func main() {
 		sized("Fills dragged", 1100, editor.HarnessFillsDragged),
 		sized("Image crop", 1100, editor.HarnessImageCrop),
 		sized("Image crop dragged", 1100, editor.HarnessImageCropDragged),
+		sized("Effects", 1100, editor.HarnessEffects),
 	})
 	if err != nil {
 		log.Printf("harness: %v", err)

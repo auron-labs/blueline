@@ -126,7 +126,7 @@ func (s *session) renderNode(e *pen.Expanded, b pen.Rect, scale float64) image.I
 				p.Transform(
 					ui.Scaling(float32(scale), float32(scale)).
 						Then(ui.Translation(float32(-b.X*scale), float32(-b.Y*scale))), 0, 0,
-					func() { renderDocument(s.doc, p, s.boxes, []*pen.Expanded{e}, canvasMeasurer{p}, s.images) })
+					func() { renderDocument(s.doc, p, s.boxes, []*pen.Expanded{e}, canvasMeasurer{p}, s.images, scale) })
 			})
 	}, int(b.W*scale), int(b.H*scale), 1)
 }

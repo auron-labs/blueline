@@ -647,14 +647,14 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect) {
 				oy := float64(r.Y) + (float64(r.H)-b.H*scale)/2 - b.Y*scale
 				p.Fill(r, ui.RGBA(0, 0, 0, 1), 0)
 				p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(ox), float32(oy))), 0, 0, func() {
-					renderDocument(s.doc, p, s.boxes, []*pen.Expanded{e}, canvasMeasurer{p}, s.images)
+					renderDocument(s.doc, p, s.boxes, []*pen.Expanded{e}, canvasMeasurer{p}, s.images, scale)
 				})
 			}
 			return
 		}
 
 		p.Transform(ui.Scaling(float32(s.zoom), float32(s.zoom)).Then(ui.Translation(r.X+float32(s.panX), r.Y+float32(s.panY))), 0, 0, func() {
-			renderDocument(s.doc, p, s.boxes, s.roots, canvasMeasurer{p}, s.images)
+			renderDocument(s.doc, p, s.boxes, s.roots, canvasMeasurer{p}, s.images, s.zoom)
 		})
 
 		p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() { a.drawChrome(p, ui.Rect{W: r.W, H: r.H}) })
@@ -1122,6 +1122,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 	a.colorField(c, e, "stroke", "Stroke")
 	a.numField(c, e, "strokeWidth", "Border", 0, 200)
 	a.numField(c, e, "cornerRadius", "Radius", 0, 500)
+	a.effectSection(c, e)
 
 	// text props
 	if n.Type == "text" || n.Type == "note" {

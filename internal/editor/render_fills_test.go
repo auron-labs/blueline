@@ -28,7 +28,7 @@ func renderNode(t *testing.T, dir, fill string) *image.RGBA {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Width(100).Height(100).Draw(func(p *ui.Painter, r ui.Rect) {
 			boxes, roots := doc.Layout(pen.TextMeasure)
-			renderDocument(doc, p, boxes, roots, pen.TextMeasure, images)
+			renderDocument(doc, p, boxes, roots, pen.TextMeasure, images, 1)
 		})
 	}, 100, 100)
 	tt.Frame()

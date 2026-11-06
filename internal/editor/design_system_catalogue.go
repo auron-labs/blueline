@@ -856,7 +856,7 @@ func (a *editorApp) drawCataloguePreview(p *ui.Painter, r ui.Rect, node *pen.Nod
 	x := float64(r.X) + (float64(r.W)-bounds.W*scale)/2 - bounds.X*scale
 	y := float64(r.Y) + (float64(r.H)-bounds.H*scale)/2 - bounds.Y*scale
 	p.Clip(r, 6, func() {
-		p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(x), float32(y))), 0, 0, func() { renderDocument(d, p, boxes, []*pen.Expanded{root}, measurer, a.sess.images) })
+		p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(x), float32(y))), 0, 0, func() { renderDocument(d, p, boxes, []*pen.Expanded{root}, measurer, a.sess.images, scale) })
 	})
 }
 

@@ -134,7 +134,7 @@ func renderDocPreview(d *pen.Document, w, h int) *image.RGBA {
 				tx := r.X + (r.W-float32(b.W*s))/2 - float32(b.X*s)
 				ty := r.Y + (r.H-float32(b.H*s))/2 - float32(b.Y*s)
 				p.Transform(ui.Scaling(float32(s), float32(s)).Then(ui.Translation(tx, ty)), 0, 0, func() {
-					renderDocument(d, p, boxes, roots, canvasMeasurer{p}, NewImageCache())
+					renderDocument(d, p, boxes, roots, canvasMeasurer{p}, NewImageCache(), s)
 				})
 			})
 	}, w, h, 1)

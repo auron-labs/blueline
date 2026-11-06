@@ -77,14 +77,16 @@ type drawState struct {
 	boxes  map[*pen.Expanded]pen.Rect
 	meas   pen.Measurer
 	images *ImageCache
+	// zoom is how many of the painter's units one document unit spans.
+	zoom float64
 	// selOut records boxes of selected nodes for chrome drawing.
 	debug bool
 }
 
 // renderDocument paints the whole document into p at origin (canvas transform
-// is applied by the caller).
-func renderDocument(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache) {
-	st := &drawState{d: d, boxes: boxes, meas: meas, images: images}
+// is applied by the caller, which passes its scale as zoom).
+func renderDocument(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64) {
+	st := &drawState{d: d, boxes: boxes, meas: meas, images: images, zoom: zoom}
 	for _, e := range roots {
 		st.node(p, e, 1)
 	}
@@ -106,25 +108,30 @@ func (st *drawState) node(p *ui.Painter, e *pen.Expanded, opacity float32) {
 	if op, ok := st.d.EvalNum(n, "opacity", t); ok {
 		opacity *= float32(op)
 	}
-	xf := nodeXform(st.d, e, box)
+	if sigma := st.layerBlurSigma(e, t); sigma > 0 {
+		st.blurredLayer(p, e, sigma, opacity)
+		return
+	}
+	st.content(p, e, box, t, opacity)
+}
 
+// content paints the node and its children inside the node's transform and clip.
+func (st *drawState) content(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
+	xf := nodeXform(st.d, e, box)
 	draw := func() {
 		st.paint(p, e, box, t, opacity)
 		for _, k := range e.Children {
 			st.node(p, k, opacity)
 		}
 	}
-	clipped := false
-	if cl, ok := st.d.EvalBool(n, "clip", t); ok && cl {
-		radius, _ := st.d.EvalNum(n, "cornerRadius", t)
+	if cl, ok := st.d.EvalBool(e.Node, "clip", t); ok && cl {
+		radius, _ := st.d.EvalNum(e.Node, "cornerRadius", t)
 		p.Clip(boxRect(box), float32(radius), func() {
 			st.withTransform(p, xf, draw)
 		})
-		clipped = true
+		return
 	}
-	if !clipped {
-		st.withTransform(p, xf, draw)
-	}
+	st.withTransform(p, xf, draw)
 }
 
 // withTransform draws fn inside x, the transform that rotation.go inverts
@@ -225,8 +232,8 @@ func (st *drawState) paint(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.T
 	maxR, _, _ := st.radii(n, t)
 	path := st.shapePath(e, r, t)
 
-	// Effects that draw behind the fill: outer shadows.
-	st.effects(p, e, r, float32(maxR), t, opacity, false)
+	// Effects that draw behind the fill: outer shadows and background blur.
+	st.effects(p, e, r, t, opacity, false)
 
 	// Fills in order (text/icon use fill as ink, handled by their
 	// type painters instead).
@@ -258,7 +265,7 @@ func (st *drawState) paint(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.T
 	st.stroke(p, e, r, path, float32(maxR), t, opacity)
 
 	// Inner shadows and remaining effects on top.
-	st.effects(p, e, r, float32(maxR), t, opacity, true)
+	st.effects(p, e, r, t, opacity, true)
 
 	// Slot affordance: dashed highlight for slot frames inside
 	// expanded instances of other components (visual guide only).
@@ -498,64 +505,6 @@ func (st *drawState) paintStroke(p *ui.Painter, r ui.Rect, path *ui.Path, c ui.C
 		p.StrokePath(path, width, c)
 	} else {
 		p.Stroke(r, c, radius, width)
-	}
-}
-
-// effects paints outer (before fill) or inner/post (after) effects.
-func (st *drawState) effects(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius float32, t pen.Theme, opacity float32, inner bool) {
-	raw, ok := e.Node.Props["effect"]
-	if !ok {
-		return
-	}
-	for _, eff := range fillList(raw) {
-		m, ok := eff.(map[string]any)
-		if !ok {
-			continue
-		}
-		if en, ok := m["enabled"].(bool); ok && !en {
-			continue
-		}
-		typ, _ := m["type"].(string)
-		switch typ {
-		case "shadow":
-			isInner := false
-			if s, ok := m["shadowType"].(string); ok && s == "inner" {
-				isInner = true
-			}
-			if isInner != inner {
-				continue
-			}
-			var ox, oy, blur float64
-			if o, ok := m["offset"].(map[string]any); ok {
-				ox, _ = pen.Number(o["x"])
-				oy, _ = pen.Number(o["y"])
-			}
-			blur, _ = pen.Number(m["blur"])
-			c, ok := evalColor(st.d, firstNonNil(m["color"], "#00000040"), t)
-			if !ok {
-				c = ui.RGBA(0, 0, 0, 0.2510)
-			}
-			if isInner {
-				st.innerShadow(p, r, radius, float32(ox), float32(oy), float32(blur), withAlpha(c, opacity))
-			} else {
-				p.Shadow(r, radius, float32(ox), float32(oy), float32(blur), 0, withAlpha(c, opacity))
-			}
-		case "blur":
-			if inner {
-				// Layer blur approximates as translucency.
-				if rad, ok := pen.Number(m["radius"]); ok && rad > 0 {
-					p.Fill(r, withAlpha(ui.RGBA(255, 255, 255, 0.1569), opacity), radius)
-				}
-			}
-		case "background_blur":
-			if !inner {
-				p.EffectBackdrop(r, float32(mnum(m["radius"], 8)), ui.Point{})
-			}
-		case "shader":
-			if inner {
-				p.StrokeDashed(r, ui.RGBA(120, 90, 240, 0.4706), radius, 1)
-			}
-		}
 	}
 }
 
