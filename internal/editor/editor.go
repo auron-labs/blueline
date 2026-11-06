@@ -82,6 +82,8 @@ type session struct {
 
 	drag   *gesture
 	status string
+	// htmlFiles exports HTML images into an assets folder instead of embedding them.
+	htmlFiles bool
 
 	// hover state for Alt-hover distance measurements
 	hoverPt P    // last pointer position, screen space

@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -237,13 +236,6 @@ func xmlEscape(s string) string {
 	return r.Replace(s)
 }
 
-// ExportHTML writes a self-contained HTML+CSS version of the selection, or of
-// the whole document when nothing is selected (absolute boxes; flex for
-// layout containers) — IO-05.
-func (s *session) ExportHTML(path string) error {
-	return os.WriteFile(path, []byte(s.selectionHTML()), 0644)
-}
-
 // selectionRoots is the selected layers without those nested inside another
 // selected layer, or every top-level layer when nothing is selected. Call
 // refresh first.
@@ -269,101 +261,11 @@ func (s *session) selectionRoots() []*pen.Expanded {
 	return out
 }
 
-// selectionHTML renders the selection as a self-contained HTML document.
-func (s *session) selectionHTML() string {
-	box, _ := s.exportBox()
-	roots := s.selectionRoots()
-	var b strings.Builder
-	b.WriteString(`<!doctype html><meta charset="utf-8"><title>penpoc export</title>`)
-	// IO-06: document variables export as CSS custom properties so the
-	// generated markup can sync tokens with code.
-	var vars []string
-	for name, v := range s.doc.Variables {
-		vars = append(vars, fmt.Sprintf("--%s:%s", name, cssVarValue(v)))
-	}
-	sort.Strings(vars)
-	b.WriteString("<style>:root{" + strings.Join(vars, ";") + "}.n{position:absolute;box-sizing:border-box}</style>")
-	fmt.Fprintf(&b, `<div style="position:relative;width:%gpx;height:%gpx">`, box.W, box.H)
-	// Boxes are document coordinates; each div is positioned inside its parent.
-	var emit func(list []*pen.Expanded, origin pen.Rect)
-	emit = func(list []*pen.Expanded, origin pen.Rect) {
-		for _, e := range list {
-			r, ok := s.boxes[e]
-			if !ok {
-				continue
-			}
-			n := e.Node
-			t := s.doc.ThemeAt(e)
-			css := fmt.Sprintf("left:%gpx;top:%gpx;width:%gpx;height:%gpx;", r.X-origin.X, r.Y-origin.Y, r.W, r.H)
-			if c, ok := evalColor(s.doc, n.Props["fill"], t); ok && n.Type != "text" {
-				css += "background:" + svgColor(c) + ";"
-			}
-			if rad, ok := s.doc.EvalNum(n, "cornerRadius", t); ok {
-				css += fmt.Sprintf("border-radius:%gpx;", rad)
-			}
-			if lay, _ := s.doc.EvalStr(n, "layout", t); lay == "horizontal" || lay == "vertical" {
-				dir := "row"
-				if lay == "vertical" {
-					dir = "column"
-				}
-				css += "display:flex;flex-direction:" + dir + ";"
-				if gap, ok := s.doc.EvalNum(n, "gap", t); ok {
-					css += fmt.Sprintf("gap:%gpx;", gap)
-				}
-			}
-			if n.Type == "ellipse" {
-				css += "border-radius:50%;"
-			}
-			content := ""
-			if n.Type == "text" || n.Type == "note" {
-				if txt, ok := s.doc.EvalStr(n, "content", t); ok {
-					fs, _ := s.doc.EvalNum(n, "fontSize", t)
-					if fs <= 0 {
-						fs = 16
-					}
-					css += fmt.Sprintf("font-size:%gpx;", fs)
-					if r.W <= 0 {
-						// Auto-width text has no box width; keep it on one line.
-						css += "white-space:nowrap;"
-					}
-					if c, ok := evalColor(s.doc, n.Props["fill"], t); ok {
-						css += "color:" + svgColor(c) + ";"
-					}
-					content = xmlEscape(txt)
-				}
-			}
-			fmt.Fprintf(&b, `<div class="n" style="%s">%s`, css, content)
-			emit(e.Children, r)
-			b.WriteString("</div>")
-		}
-	}
-	emit(roots, box)
-	b.WriteString("</div>\n")
-	return b.String()
-}
-
 func max64(a, b float64) float64 {
 	if a > b {
 		return a
 	}
 	return b
-}
-
-// cssVarValue renders a document Variable as a CSS custom-property
-// value (IO-06 token sync).
-func cssVarValue(v *pen.Variable) string {
-	switch x := v.Value.(type) {
-	case string:
-		return x
-	case float64:
-		if v.Type == "number" {
-			return fmt.Sprintf("%gpx", x)
-		}
-		return fmt.Sprintf("%g", x)
-	case bool:
-		return fmt.Sprintf("%v", x)
-	}
-	return ""
 }
 
 // ImportCSSVariables reads `--name: value` declarations (from a :root

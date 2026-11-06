@@ -102,6 +102,9 @@ func RunCLI(args []string) (bool, int) {
 //	--scale n                          raster scale (default 2; also --export-scale)
 //	--node id[,id...]                  export these layers instead of the whole design
 //	--slides                           export the top-level frames as slides
+//	--html-mode plain|tailwind         html: plain CSS (default) or Tailwind v4 utilities
+//	--assets embed|files               html: images as data URIs (default) or copied to assets/
+//	--scaffold single|project          html: one file (default) or a folder with index.html, styles.css, assets/
 func cliExport(s *session, path string, args []string) (string, error) {
 	format := strings.ToLower(flagVal(args, "-f", flagVal(args, "--export-type", "")))
 	out := flagVal(args, "-o", "")
@@ -114,6 +117,11 @@ func cliExport(s *session, path string, args []string) (string, error) {
 		}
 		scale = f
 	}
+	html := htmlOptions{
+		Mode:     strings.ToLower(flagVal(args, "--html-mode", "")),
+		Assets:   strings.ToLower(flagVal(args, "--assets", "")),
+		Scaffold: strings.ToLower(flagVal(args, "--scaffold", "")),
+	}
 	bundle := strings.EqualFold(filepath.Ext(out), ".zip")
 	if format == "" && out != "" && !bundle {
 		format = strings.TrimPrefix(strings.ToLower(filepath.Ext(out)), ".")
@@ -124,8 +132,14 @@ func cliExport(s *session, path string, args []string) (string, error) {
 			format = "pdf"
 		}
 	}
+	if format != "html" && (html != htmlOptions{}) {
+		return "", fmt.Errorf("--html-mode, --assets and --scaffold apply to html export only")
+	}
 	if out == "" {
 		out = strings.TrimSuffix(path, filepath.Ext(path)) + "." + format
+		if format == "html" && html.Scaffold == scaffoldProject {
+			out = strings.TrimSuffix(path, filepath.Ext(path)) + "-html"
+		}
 	}
 
 	if ids := flagVal(args, "--node", ""); ids != "" {
@@ -155,7 +169,11 @@ func cliExport(s *session, path string, args []string) (string, error) {
 	case format == "svg":
 		err = s.ExportSVG(out)
 	case format == "html":
-		err = s.ExportHTML(out)
+		var warnings []string
+		warnings, err = s.ExportHTMLAs(out, html)
+		for _, w := range warnings {
+			fmt.Fprintln(os.Stderr, "warning:", w)
+		}
 	default:
 		err = fmt.Errorf("unsupported format %q", format)
 	}
@@ -277,6 +295,7 @@ HEADLESS:
   penpoc info <file.pen>              document stats
   penpoc render <file.pen> -o out.png rasterize document
   penpoc export <file.pen> -f png|jpg|webp|pdf|svg|html -o out [--scale n]
+  penpoc export <file.pen> -f html -o out.html [--html-mode plain|tailwind] [--assets embed|files] [--scaffold single|project]
   penpoc export <file.pen> --node a,b -o layers.zip [-f webp]   one file per layer
   penpoc export <file.pen> --node a,b -f pdf -o pages.pdf        one page per layer
   penpoc export <file.pen> --slides -o slides.pdf                one page per frame

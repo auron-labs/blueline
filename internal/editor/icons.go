@@ -53,23 +53,33 @@ func iconLibraryBundled(library string) bool {
 	return false
 }
 
-// lookupIcon returns the SVG for a library and icon name. When there is none
-// it returns why, worded for the person fixing the node.
-func lookupIcon(library, name string) (*ui.SVG, string) {
+// resolveIconName returns the Lucide name for a library and icon name. When
+// there is none it returns why, worded for the person fixing the node.
+func resolveIconName(library, name string) (string, string) {
 	if !iconLibraryBundled(library) {
-		return nil, fmt.Sprintf("the %q icon library is not bundled; use a Lucide icon name", library)
+		return "", fmt.Sprintf("the %q icon library is not bundled; use a Lucide icon name", library)
 	}
 	canonical := canonicalIconName(name)
 	if canonical == "" {
-		return nil, "no icon name is set"
+		return "", "no icon name is set"
 	}
 	if target, ok := lucideAliases[canonical]; ok {
 		canonical = target
 	}
-	if accessor, ok := lucideAccessors[canonical]; ok {
-		return accessor(), ""
+	if _, ok := lucideAccessors[canonical]; ok {
+		return canonical, ""
 	}
-	return nil, fmt.Sprintf("there is no Lucide icon named %q", name)
+	return "", fmt.Sprintf("there is no Lucide icon named %q", name)
+}
+
+// lookupIcon returns the SVG for a library and icon name, or why there is
+// none.
+func lookupIcon(library, name string) (*ui.SVG, string) {
+	canonical, problem := resolveIconName(library, name)
+	if problem != "" {
+		return nil, problem
+	}
+	return lucideAccessors[canonical](), ""
 }
 
 // iconNames lists every Lucide icon name, sorted.

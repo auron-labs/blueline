@@ -67,6 +67,13 @@ func (d *Document) parseSizing(raw any, t Theme) sizing {
 	return sizing{mode: "auto"}
 }
 
+// SizingMode classifies a node's width or height: "fixed" with its size in
+// pixels, "fill" (fill_container), "fit" (fit_content) or "auto" when unset.
+func (d *Document) SizingMode(n *Node, prop string, t Theme) (mode string, fixed float64) {
+	s := d.parseSizing(rawOf(n, prop), t)
+	return s.mode, s.fixed
+}
+
 func (s sizing) resolve(available, natural float64) float64 {
 	switch s.mode {
 	case "fixed":

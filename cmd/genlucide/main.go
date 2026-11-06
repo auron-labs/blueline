@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
 	"go/format"
@@ -14,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -22,8 +24,19 @@ const module = "github.com/oneo-me/onevra/source"
 // accessor matches the doc comment of a generated Lucide accessor.
 var accessor = regexp.MustCompile(`(?m)^// (\w+) returns the Lucide (\S+) icon\.$`)
 
+// iconSource matches an accessor and the quoted SVG it parses.
+var iconSource = regexp.MustCompile(`(?s)// \w+ returns the Lucide (\S+) icon\.\n.*?\.get\(("(?:[^"\\]|\\.)*")\)`)
+
+// lucideFrame is the opening tag every Lucide icon shares; icons differ only
+// in the shapes inside it.
+const lucideFrame = "<svg\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>"
+
+// whitespaceBetweenTags is indentation the exported markup does not need.
+var whitespaceBetweenTags = regexp.MustCompile(`>\s+<`)
+
 func main() {
 	out := flag("-out", "lucide_gen.go")
+	markupOut := flag("-markup", "lucide_markup.json.gz")
 	licence := flag("-licence", "../../docs/third-party/lucide-LICENSE")
 
 	dirBytes, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", module).Output()
@@ -71,6 +84,10 @@ func main() {
 		log.Fatal(err)
 	}
 
+	if err := writeMarkup(markupOut, string(source), upstream.IconCount); err != nil {
+		log.Fatal(err)
+	}
+
 	text, err := os.ReadFile(filepath.Join(dir, "LICENSE"))
 	if err != nil {
 		log.Fatal(err)
@@ -88,4 +105,34 @@ func flag(name, def string) string {
 		}
 	}
 	return def
+}
+
+// writeMarkup writes the shapes of every icon, by name, as gzipped JSON so
+// HTML export can inline the SVG that the painter only keeps parsed.
+func writeMarkup(path, source string, count int) error {
+	shapes := map[string]string{}
+	for _, m := range iconSource.FindAllStringSubmatch(source, -1) {
+		svg, err := strconv.Unquote(m[2])
+		if err != nil {
+			return fmt.Errorf("icon %s: %w", m[1], err)
+		}
+		inner, ok := strings.CutPrefix(svg, lucideFrame)
+		if !ok {
+			return fmt.Errorf("icon %s does not use the shared frame", m[1])
+		}
+		inner = strings.TrimSuffix(strings.TrimSpace(inner), "</svg>")
+		shapes[m[1]] = whitespaceBetweenTags.ReplaceAllString(strings.TrimSpace(inner), "><")
+	}
+	if len(shapes) != count {
+		return fmt.Errorf("found the shapes of %d icons, upstream.json lists %d", len(shapes), count)
+	}
+	var buf bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if err := json.NewEncoder(zw).Encode(shapes); err != nil {
+		return err
+	}
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	return os.WriteFile(path, buf.Bytes(), 0o644)
 }

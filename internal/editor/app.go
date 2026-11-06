@@ -1292,7 +1292,7 @@ func (a *editorApp) exportButtons(c *ui.Context) {
 		export(m, "Export WEBP", "export.webp", func(p string) error { return s.ExportImage(p, 2) })
 		export(m, "Export PDF", "export.pdf", func(p string) error { return s.ExportImage(p, 2) })
 		export(m, "Export SVG", "export.svg", s.ExportSVG)
-		export(m, "Export HTML", "export.html", s.ExportHTML)
+		m.Submenu("Export HTML", func(m *ui.Menu) { a.htmlExportMenu(m) })
 		m.Separator()
 		m.Submenu("Export selection as ZIP", func(m *ui.Menu) {
 			for _, f := range []string{"png", "jpg", "webp", "svg"} {
@@ -1304,6 +1304,58 @@ func (a *editorApp) exportButtons(c *ui.Context) {
 		export(m, "Export slides ZIP", "slides.zip", func(p string) error { return s.ExportSlides(p, 2) })
 	})
 	components.Button(c, "Present (F5)", components.ButtonSecondary).FillWidth().Height(32).OnClick(s.startPresent)
+}
+
+// htmlExportMenu lists the HTML export choices: plain CSS or Tailwind, as one
+// file or a project folder, with images embedded or copied beside the page.
+func (a *editorApp) htmlExportMenu(m *ui.Menu) {
+	s := a.sess
+	assets := assetsEmbed
+	if s.htmlFiles {
+		assets = assetsFiles
+	}
+	for _, c := range []struct {
+		label string
+		opts  htmlOptions
+	}{
+		{"Plain CSS file…", htmlOptions{Mode: htmlPlain, Scaffold: scaffoldSingle}},
+		{"Tailwind file…", htmlOptions{Mode: htmlTailwind, Scaffold: scaffoldSingle}},
+		{"Plain CSS project folder…", htmlOptions{Mode: htmlPlain, Scaffold: scaffoldProject}},
+		{"Tailwind project folder…", htmlOptions{Mode: htmlTailwind, Scaffold: scaffoldProject}},
+	} {
+		if !m.Item(c.label).Chosen() {
+			continue
+		}
+		opts := c.opts
+		opts.Assets = assets
+		go func() {
+			defer errreport.Recover()
+			var path string
+			var err error
+			if opts.Scaffold == scaffoldProject {
+				var paths []string
+				paths, err = mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Choose export folder", Directory: true})
+				if len(paths) > 0 {
+					path = paths[0]
+				}
+			} else {
+				path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Title: "Export HTML", DefaultPath: "export.html"})
+			}
+			if err == nil && path != "" {
+				if _, err = s.ExportHTMLAs(path, opts); err != nil {
+					reportError(err)
+				}
+			}
+		}()
+	}
+	m.Separator()
+	label := "Images: embedded in the page"
+	if s.htmlFiles {
+		label = "Images: copied to assets/"
+	}
+	if m.Item(label).Chosen() {
+		s.htmlFiles = !s.htmlFiles
+	}
 }
 
 func (a *editorApp) importButtons(c *ui.Context) {
