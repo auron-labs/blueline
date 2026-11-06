@@ -128,9 +128,7 @@ func TestMCPServerAgainstToolHost(t *testing.T) {
 	if got["save"] == nil {
 		t.Fatal("save not advertised")
 	}
-	if got["browser"] != nil {
-		t.Fatal("browser advertised without a standalone browser")
-	}
+	assertBrowserToolActionsArePinned(t, got["browser"])
 
 	state := callTool(t, cs, "get_app_state", nil)
 	if state.IsError || !strings.Contains(resultText(t, state), `"filePath":"/p/a.pen"`) {

@@ -261,13 +261,21 @@ func (s *session) ImportDOMCapture(data []byte, x, y float64) error {
 	if err != nil {
 		return err
 	}
-	return s.importDOMCapture(capture, x, y)
+	_, err = s.importDOMCapture(capture, x, y)
+	return err
 }
 
-func (s *session) importDOMCapture(capture *domCapture, x, y float64) error {
+// domImport is what an import added: its top-level frame and the summary.
+type domImport struct {
+	RootID  string
+	Name    string
+	Summary importSummary
+}
+
+func (s *session) importDOMCapture(capture *domCapture, x, y float64) (domImport, error) {
 	files, missing, err := s.storeImages(capture)
 	if err != nil {
-		return err
+		return domImport{}, err
 	}
 	summary := importSummary{MissingImages: missing}
 	var root *pen.Node
@@ -284,14 +292,14 @@ func (s *session) importDOMCapture(capture *domCapture, x, y float64) error {
 		return nil
 	})
 	if err != nil {
-		return err
+		return domImport{}, err
 	}
 	s.refresh()
 	if e := s.findPath(root.ID); e != nil {
 		s.sel = []string{s.pathOf(e)}
 	}
 	s.status = summary.String()
-	return nil
+	return domImport{RootID: root.ID, Name: root.Str("name"), Summary: summary}, nil
 }
 
 // freeSpot is the top-left for imported content: level with and to the right
@@ -319,7 +327,7 @@ func (b *domBuilder) element(el *domElement, flex *domFlex) *pen.Node {
 	if el.Tag == "#text" {
 		return b.text(el, flex)
 	}
-	n := &pen.Node{ID: b.newID(idPrefix(el.Tag)), Type: "rectangle", Props: map[string]any{"name": el.Name}}
+	n := &pen.Node{ID: b.newID(idPrefix(el.Tag)), Type: "rectangle", Props: map[string]any{"name": el.Name, "context": el.Tag}}
 	b.place(n, el, flex)
 	b.paint(n, el)
 	switch {
@@ -339,7 +347,11 @@ func (b *domBuilder) element(el *domElement, flex *domFlex) *pen.Node {
 			slices.Reverse(children)
 		}
 		for _, child := range children {
-			n.Children = append(n.Children, b.element(child, el.Flex))
+			layer := b.element(child, el.Flex)
+			if child.Tag == "#text" {
+				layer.Set("context", el.Tag)
+			}
+			n.Children = append(n.Children, layer)
 		}
 	}
 	return n

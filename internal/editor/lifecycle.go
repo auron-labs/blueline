@@ -107,6 +107,7 @@ var appTools = &toolHost{sessions: map[string]*session{}}
 func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 	app := &editorApp{doc: doc}
 	app.sess = openSession(doc)
+	app.sess.browser = app
 	registeredPath := doc.Path()
 	appTools.registerSession("", registeredPath, app.sess)
 	w := mygo.NewWindow(mygo.WindowOptions{

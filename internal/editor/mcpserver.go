@@ -191,6 +191,9 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 		return h.importCSSVariables(turn, payload)
 	case "export_tokens":
 		return h.exportTokens(turn, payload)
+	case browserToolName:
+		// Reached only without a UI thread to protect (see response).
+		return h.browserTool(clientID, payload)
 	case "delete_design":
 		// The delete tools are only reached here without a UI thread to protect (see response).
 		return h.deleteDesignTool(clientID, payload)
@@ -448,13 +451,18 @@ func (h *toolHost) response(req toolRequest) ([]byte, error) {
 	resp.Data.Error = "application closed"
 	var raw []byte
 	var err error
-	// The delete tools wait for the user, so they must not hold the UI thread;
-	// they take the thread themselves for their short steps.
-	_, isDelete := deleteKinds[req.Data.Name]
-	offMain := h.dispatch != nil && isDelete
+	// The delete tools wait for the user and the browser tool for the page, so
+	// they must not hold the UI thread; they take the thread themselves for
+	// their short steps.
+	kind, isDelete := deleteKinds[req.Data.Name]
+	offMain := h.dispatch != nil && (isDelete || req.Data.Name == browserToolName)
 	run := func() {
 		if offMain {
-			resp.Data.Result, err = h.deleteTool(deleteKinds[req.Data.Name], req.Data.ClientID, req.Data.Payload)
+			if isDelete {
+				resp.Data.Result, err = h.deleteTool(kind, req.Data.ClientID, req.Data.Payload)
+			} else {
+				resp.Data.Result, err = h.browserTool(req.Data.ClientID, req.Data.Payload)
+			}
 		} else {
 			resp.Data.Result, err = h.callFrom(req.Data.ClientID, req.Data.Name, req.Data.Payload)
 		}

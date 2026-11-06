@@ -7,6 +7,8 @@ package editor
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -33,10 +35,28 @@ type browserPane struct {
 	importing, picking bool
 	pickToken          string
 	stopPick           context.CancelFunc
+	// load is the load an agent waits for, settled by the page's events.
+	load *agentLoad
 }
 
-// toggleBrowser shows or hides the pane, creating its web view the first
-// time.
+// agentLoad is an agent's load-page waiting for its page. The page's events
+// settle it, on the UI thread: a failure at any time, a finish once the
+// navigation has committed (a finish before that belongs to the page it
+// replaces, such as the blank page a new view starts on).
+type agentLoad struct {
+	done      chan error
+	committed bool
+}
+
+// settleLoad ends the agent's load, if any, with its outcome.
+func (b *browserPane) settleLoad(err error) {
+	if b.load != nil {
+		b.load.done <- err
+		b.load = nil
+	}
+}
+
+// toggleBrowser shows or hides the pane.
 func (a *editorApp) toggleBrowser() {
 	b := &a.browser
 	if b.open {
@@ -44,21 +64,31 @@ func (a *editorApp) toggleBrowser() {
 		b.open = false
 		return
 	}
-	if b.view == nil && !a.createBrowserView() {
-		return
+	if err := a.showBrowser(); err != nil {
+		a.sess.status = "Could not open the browser: " + err.Error()
 	}
-	b.open = true
 }
 
-func (a *editorApp) createBrowserView() bool {
+// showBrowser opens the pane, creating its web view the first time.
+func (a *editorApp) showBrowser() error {
+	b := &a.browser
+	if b.view == nil {
+		if err := a.createBrowserView(); err != nil {
+			return err
+		}
+	}
+	b.open = true
+	return nil
+}
+
+func (a *editorApp) createBrowserView() error {
 	if a.win == nil {
-		return false
+		return errors.New("the editor window is not ready")
 	}
 	b := &a.browser
 	view, err := a.win.NewWebView(mygo.WebViewOptions{URL: "about:blank", Page: browserPageOptions})
 	if err != nil {
-		a.sess.status = "Could not open the browser: " + err.Error()
-		return false
+		return err
 	}
 	b.view = view
 	b.device = browserDevices[0].Label()
@@ -78,6 +108,9 @@ func (a *editorApp) createBrowserView() bool {
 				}
 				return
 			}
+			if b.load != nil {
+				b.load.committed = true
+			}
 			b.addr, b.pending = url, ""
 			if url != b.failed {
 				b.notice = ""
@@ -88,13 +121,23 @@ func (a *editorApp) createBrowserView() bool {
 		a.win.Update(func() {
 			b.failed, b.pending = e.URL, ""
 			b.notice = "Could not load " + e.URL + ". " + e.Description
+			b.settleLoad(errors.New(b.notice))
 		})
 	})
-	page.OnDidFinishLoad(func() { a.win.Invalidate() })
-	guardBrowserPage(page, func(blocked string) {
-		a.win.Update(func() { b.notice = "Blocked navigation to " + blocked })
+	page.OnDidFinishLoad(func() {
+		a.win.Update(func() {
+			if b.load != nil && b.load.committed {
+				b.settleLoad(nil)
+			}
+		})
 	})
-	return true
+	guardBrowserPage(page, func(blocked string) {
+		a.win.Update(func() {
+			b.notice = "Blocked navigation to " + blocked
+			b.settleLoad(errors.New(b.notice))
+		})
+	})
+	return nil
 }
 
 // loadBrowserAddress loads what the URL field holds.
@@ -185,4 +228,45 @@ func (a *editorApp) browserImportRow(c *ui.Context) {
 			components.Text(c, "Importing…").TextColor(p.muted).FontSize(12)
 		}
 	})
+}
+
+// openBrowser shows the pane for the browser tool and returns its page.
+func (a *editorApp) openBrowser() (browserPage, error) {
+	if err := a.showBrowser(); err != nil {
+		return nil, err
+	}
+	a.win.Invalidate()
+	return panePage{Page: a.browser.view.Page(), app: a}, nil
+}
+
+// panePage is the pane's page, with a load that waits for the page.
+type panePage struct {
+	*mygo.Page
+	app *editorApp
+}
+
+// Load starts the load on the UI thread and waits for the page's events to
+// settle it.
+func (p panePage) Load(ctx context.Context, address string) error {
+	b := &p.app.browser
+	done := make(chan error, 1)
+	p.app.win.Update(func() {
+		b.settleLoad(errors.New("another load replaced this one"))
+		b.load = &agentLoad{done: done}
+		b.notice, b.failed, b.pending, b.addr = "", "", address, address
+		if err := p.Page.LoadURL(address); err != nil {
+			b.settleLoad(err)
+		}
+	})
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		p.app.win.Update(func() {
+			if b.load != nil && b.load.done == done {
+				b.load = nil
+			}
+		})
+		return fmt.Errorf("timed out waiting for %s to load", address)
+	}
 }

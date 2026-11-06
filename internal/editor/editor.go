@@ -97,6 +97,9 @@ type session struct {
 	textEdit string // expanded path being edited, "" none
 	textBuf  string
 
+	// browser is the window's browser pane, which the browser tool drives;
+	// nil for a session without an editor window.
+	browser browserSurface
 	// open live-browser windows keyed by node ID (IO-07)
 	browserWins map[string]*mygo.Window
 

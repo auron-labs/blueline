@@ -31,10 +31,15 @@ const (
 	pickPollInterval  = 150 * time.Millisecond
 )
 
+// pageScripts is what reading a page needs of it: running script in it.
+type pageScripts interface {
+	EvalContext(ctx context.Context, code string) (any, error)
+}
+
 // captureDOM reads the element rootExpr evaluates to in the page, or the
 // whole page, and gathers its images. It blocks, so callers keep it off the
 // UI thread.
-func captureDOM(page *mygo.Page, rootExpr string, isPage bool) (*domCapture, error) {
+func captureDOM(page pageScripts, rootExpr string, isPage bool) (*domCapture, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), domCaptureTimeout)
 	defer cancel()
 	raw, err := page.EvalContext(ctx, fmt.Sprintf("(%s)(%s, %t)", domCaptureJS, rootExpr, isPage))
@@ -58,7 +63,7 @@ func (a *editorApp) importPageContent(page *mygo.Page, rootExpr string, isPage b
 		a.win.Update(func() {
 			if err == nil {
 				x, y := place()
-				err = a.sess.importDOMCapture(capture, x, y)
+				_, err = a.sess.importDOMCapture(capture, x, y)
 			}
 			done(err)
 		})
@@ -126,7 +131,7 @@ func (a *editorApp) togglePick() {
 		a.win.Update(func() {
 			if err == nil {
 				x, y := a.sess.freeSpot()
-				err = a.sess.importDOMCapture(capture, x, y)
+				_, err = a.sess.importDOMCapture(capture, x, y)
 			}
 			a.endPick(token, err)
 		})
