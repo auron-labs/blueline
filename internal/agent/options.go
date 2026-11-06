@@ -1,0 +1,189 @@
+package agent
+
+// Models and reasoning efforts a provider exposes. Nothing is listed for a
+// provider that does not report them.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os/exec"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	acp "github.com/caelis-labs/acp-go-sdk"
+)
+
+// Choice is one selectable model or effort.
+type Choice struct{ ID, Name string }
+
+// Efforts are the reasoning efforts a model offers.
+type Efforts struct {
+	Choices []Choice
+	Default string // ID of the effort used when none is chosen
+}
+
+// Options lists what a provider lets a request choose. Both lists are empty
+// when the provider exposes neither.
+type Options struct {
+	Models       []Choice
+	DefaultModel string // ID of the model used when none is chosen
+	Efforts      Efforts
+	ByModel      map[string]Efforts // efforts that differ by model; others use Efforts
+}
+
+// EffortsFor returns the efforts available for model ("" for the default model).
+func (o Options) EffortsFor(model string) Efforts {
+	if model == "" {
+		model = o.DefaultModel
+	}
+	if efforts, ok := o.ByModel[model]; ok {
+		return efforts
+	}
+	return o.Efforts
+}
+
+const optionsTimeout = 20 * time.Second
+
+// Options asks the provider which models and efforts it offers. dir is the
+// working directory for providers that must start a session to say.
+func (p Provider) Options(ctx context.Context, dir string) (Options, error) {
+	ctx, cancel := context.WithTimeout(ctx, optionsTimeout)
+	defer cancel()
+	if p.codex {
+		return codexOptions(ctx, p.executable)
+	}
+	return acpOptions(ctx, p, dir)
+}
+
+// codexOptions reads the model catalog the installed Codex reports, keeping
+// the models it lists for selection.
+func codexOptions(ctx context.Context, executable string) (Options, error) {
+	out, err := exec.CommandContext(ctx, executable, "debug", "models").Output()
+	if err != nil {
+		return Options{}, fmt.Errorf("list Codex models: %w", err)
+	}
+	var catalog struct {
+		Models []struct {
+			Slug                     string `json:"slug"`
+			DisplayName              string `json:"display_name"`
+			Visibility               string `json:"visibility"`
+			DefaultReasoningLevel    string `json:"default_reasoning_level"`
+			SupportedReasoningLevels []struct {
+				Effort string `json:"effort"`
+			} `json:"supported_reasoning_levels"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(out, &catalog); err != nil {
+		return Options{}, fmt.Errorf("read Codex models: %w", err)
+	}
+	opts := Options{ByModel: map[string]Efforts{}}
+	for _, m := range catalog.Models {
+		if m.Visibility != "list" || m.Slug == "" {
+			continue
+		}
+		set := Efforts{Default: m.DefaultReasoningLevel}
+		for _, level := range m.SupportedReasoningLevels {
+			set.Choices = append(set.Choices, Choice{ID: level.Effort, Name: effortName(level.Effort)})
+		}
+		name := m.DisplayName
+		if name == "" {
+			name = m.Slug
+		}
+		opts.Models = append(opts.Models, Choice{ID: m.Slug, Name: name})
+		opts.ByModel[m.Slug] = set
+	}
+	if len(opts.Models) > 0 {
+		opts.DefaultModel = opts.Models[0].ID
+	}
+	return opts, nil
+}
+
+func effortName(id string) string {
+	if id == "xhigh" {
+		return "Extra high"
+	}
+	r, size := utf8.DecodeRuneInString(id)
+	return string(unicode.ToUpper(r)) + id[size:]
+}
+
+// acpOptions starts a session without tools, only to read the options the
+// agent advertises for it.
+func acpOptions(ctx context.Context, provider Provider, dir string) (opts Options, err error) {
+	process, _, stop, err := startACP(ctx, &agentACPClient{}, provider, dir)
+	if err != nil {
+		return Options{}, err
+	}
+	defer func() { err = stop(err) }()
+	if _, err = initializeACP(ctx, process.Connection); err != nil {
+		return Options{}, err
+	}
+	session, err := process.Connection.NewSession(ctx, acp.NewSessionRequest{Cwd: dir, McpServers: []acp.McpServer{}})
+	if err != nil {
+		return Options{}, fmt.Errorf("create ACP session: %w", err)
+	}
+	return acpConfigOptions(session.ConfigOptions), nil
+}
+
+// acpConfigOptions reads the model and reasoning selectors from a session's
+// configuration options.
+func acpConfigOptions(configs []acp.SessionConfigOption) Options {
+	var opts Options
+	if model := acpSelect(configs, acp.SessionConfigOptionCategoryModel); model != nil {
+		opts.Models, opts.DefaultModel = acpChoices(model), string(model.CurrentValue)
+	}
+	if effort := acpSelect(configs, acp.SessionConfigOptionCategoryThoughtLevel); effort != nil {
+		opts.Efforts = Efforts{Choices: acpChoices(effort), Default: string(effort.CurrentValue)}
+	}
+	return opts
+}
+
+func acpSelect(configs []acp.SessionConfigOption, category acp.SessionConfigOptionCategory) *acp.SessionConfigOptionSelect {
+	for _, config := range configs {
+		if s := config.Select; s != nil && s.Category != nil && *s.Category == category {
+			return s
+		}
+	}
+	return nil
+}
+
+func acpChoices(s *acp.SessionConfigOptionSelect) []Choice {
+	var choices []Choice
+	add := func(options []acp.SessionConfigSelectOption) {
+		for _, option := range options {
+			choices = append(choices, Choice{ID: string(option.Value), Name: strings.TrimSpace(option.Name)})
+		}
+	}
+	if s.Options.Ungrouped != nil {
+		add(*s.Options.Ungrouped)
+	}
+	if s.Options.Grouped != nil {
+		for _, group := range *s.Options.Grouped {
+			add(group.Options)
+		}
+	}
+	return choices
+}
+
+// applyACPSelection sets the requested model and effort on a new session.
+// A selector the agent does not expose is left alone.
+func applyACPSelection(ctx context.Context, conn *acp.ClientSideConnection, session acp.SessionId, configs []acp.SessionConfigOption, req Request) error {
+	for _, pick := range []struct {
+		category acp.SessionConfigOptionCategory
+		value    string
+	}{{acp.SessionConfigOptionCategoryModel, req.Model}, {acp.SessionConfigOptionCategoryThoughtLevel, req.Effort}} {
+		config := acpSelect(configs, pick.category)
+		if config == nil || pick.value == "" || string(config.CurrentValue) == pick.value {
+			continue
+		}
+		_, err := conn.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{ValueId: &acp.SetSessionConfigOptionValueId{
+			SessionId: session, ConfigId: config.Id, Value: acp.SessionConfigValueId(pick.value),
+		}})
+		if err != nil {
+			return fmt.Errorf("set %s %q: %w", config.Name, pick.value, err)
+		}
+	}
+	return nil
+}

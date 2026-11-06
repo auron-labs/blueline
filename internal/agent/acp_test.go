@@ -66,6 +66,47 @@ func TestAgentACP(t *testing.T) {
 	}
 }
 
+func TestAgentACPActivityAndSelection(t *testing.T) {
+	provider := fakeACPAgent(t, "config")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req := testRequest(t, "A real request")
+	req.Model, req.Effort = "fast", "high"
+	var events []Event
+	req.OnEvent = func(e Event) { events = append(events, e) }
+	if _, err := provider.Run(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"call c1 mcp__penpoc__execute running Add a card",
+		"call c1  done Tool call",
+		"call c2 mcp__penpoc__save running Save",
+		"call c2  failed Tool call: disk full",
+		"message new Added two ",
+		"message designs",
+	}
+	if got := describeEvents(events); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("events:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func TestACPOptions(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	opts, err := fakeACPAgent(t, "options").Options(ctx, testRequest(t, "").Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	efforts := opts.EffortsFor("")
+	if opts.DefaultModel != "default" || len(opts.Models) != 2 || opts.Models[1] != (Choice{"fast", "Fast"}) ||
+		len(efforts.Choices) != 2 || efforts.Choices[1] != (Choice{"high", "High"}) || efforts.Default != "medium" {
+		t.Fatalf("options=%+v", opts)
+	}
+	if none := acpConfigOptions(nil); len(none.Models) != 0 || none.DefaultModel != "" {
+		t.Fatalf("agent without selectors listed options: %+v", none)
+	}
+}
+
 func TestAgentACPImage(t *testing.T) {
 	for _, mode := range []string{"image", "no-image"} {
 		t.Run(mode, func(t *testing.T) {
@@ -171,7 +212,20 @@ func serveTestACP(mode string) error {
 	}
 	var promptID json.RawMessage
 	readOnly := false
+	configured := map[string]string{}
 	finish := func() error {
+		if mode == "config" {
+			for _, update := range []map[string]any{
+				{"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "mcp__penpoc__execute", "status": "in_progress", "rawInput": map[string]any{"description": "Add a card"}},
+				{"sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed"},
+				{"sessionUpdate": "tool_call", "toolCallId": "c2", "title": "mcp__penpoc__save", "status": "in_progress"},
+				{"sessionUpdate": "tool_call_update", "toolCallId": "c2", "status": "failed", "content": []map[string]any{{"type": "content", "content": map[string]any{"type": "text", "text": "disk full"}}}},
+			} {
+				if err := send(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": "test", "update": update}}); err != nil {
+					return err
+				}
+			}
+		}
 		for _, chunk := range []struct{ session, kind, text string }{
 			{"other", "agent_message_chunk", "ignore unrelated session"},
 			{"test", "agent_thought_chunk", "ignore reasoning"},
@@ -179,7 +233,7 @@ func serveTestACP(mode string) error {
 			{"test", "agent_message_chunk", "designs"},
 		} {
 			if err := send(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
-				"sessionId": chunk.session, "update": map[string]any{"sessionUpdate": chunk.kind, "content": map[string]any{"type": "text", "text": chunk.text}},
+				"sessionId": chunk.session, "update": map[string]any{"sessionUpdate": chunk.kind, "messageId": "m1", "content": map[string]any{"type": "text", "text": chunk.text}},
 			}}); err != nil {
 				return err
 			}
@@ -231,21 +285,50 @@ func serveTestACP(mode string) error {
 			if params.Cwd != cwd {
 				return fmt.Errorf("session cwd %q is not the agent's working directory %q", params.Cwd, cwd)
 			}
-			if len(params.McpServers) != 1 || params.McpServers[0].Stdio == nil {
-				return errors.New("session/new did not carry the Penpoc MCP server")
-			}
-			server := params.McpServers[0].Stdio
-			if server.Name != "penpoc" || server.Command != "/opt/penpoc" || strings.Join(server.Args, " ") != "mcp" ||
-				len(server.Env) != 1 || server.Env[0].Name != "PENPOC_AGENT_TURN" || server.Env[0].Value != "turn-1" {
-				return fmt.Errorf("unexpected MCP server %+v", server)
+			if mode == "options" {
+				if len(params.McpServers) != 0 {
+					return errors.New("options probe must not start tools")
+				}
+			} else {
+				if len(params.McpServers) != 1 || params.McpServers[0].Stdio == nil {
+					return errors.New("session/new did not carry the Penpoc MCP server")
+				}
+				server := params.McpServers[0].Stdio
+				if server.Name != "penpoc" || server.Command != "/opt/penpoc" || strings.Join(server.Args, " ") != "mcp" ||
+					len(server.Env) != 1 || server.Env[0].Name != "PENPOC_AGENT_TURN" || server.Env[0].Value != "turn-1" {
+					return fmt.Errorf("unexpected MCP server %+v", server)
+				}
 			}
 			if mode == "auth" {
 				if err := send(map[string]any{"jsonrpc": "2.0", "id": request.ID, "error": map[string]any{"code": -32000, "message": "Authentication required"}}); err != nil {
 					return err
 				}
-			} else if err := respond(request.ID, map[string]any{"sessionId": "test", "modes": map[string]any{
-				"currentModeId": "agent", "availableModes": []map[string]string{{"id": "agent", "name": "Agent"}, {"id": "read-only", "name": "Read only"}},
-			}}); err != nil {
+			} else {
+				result := map[string]any{"sessionId": "test", "modes": map[string]any{
+					"currentModeId": "agent", "availableModes": []map[string]string{{"id": "agent", "name": "Agent"}, {"id": "read-only", "name": "Read only"}},
+				}}
+				if mode == "config" || mode == "options" {
+					result["configOptions"] = []map[string]any{
+						{"type": "select", "id": "model", "name": "Model", "category": "model", "currentValue": "default", "options": []map[string]string{{"value": "default", "name": "Default"}, {"value": "fast", "name": "Fast"}}},
+						{"type": "select", "id": "effort", "name": "Effort", "category": "thought_level", "currentValue": "medium", "options": []map[string]any{
+							{"group": "levels", "name": "Levels", "options": []map[string]string{{"value": "medium", "name": "Medium"}, {"value": "high", "name": "High"}}},
+						}},
+					}
+				}
+				if err := respond(request.ID, result); err != nil {
+					return err
+				}
+			}
+		case "session/set_config_option":
+			var params struct {
+				ConfigID string `json:"configId"`
+				Value    string `json:"value"`
+			}
+			if err := json.Unmarshal(request.Params, &params); err != nil {
+				return err
+			}
+			configured[params.ConfigID] = params.Value
+			if err := respond(request.ID, map[string]any{"configOptions": []any{}}); err != nil {
 				return err
 			}
 		case "session/set_mode":
@@ -262,6 +345,9 @@ func serveTestACP(mode string) error {
 				return errors.New("prompt sent before selecting read-only mode")
 			}
 			promptID = request.ID
+			if mode == "config" && (configured["model"] != "fast" || configured["effort"] != "high") {
+				return fmt.Errorf("prompt sent without the chosen model and effort: %v", configured)
+			}
 			var params acp.PromptRequest
 			if err := json.Unmarshal(request.Params, &params); err != nil {
 				return err

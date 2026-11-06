@@ -22,7 +22,7 @@ func TestAgentConversationUI(t *testing.T) {
 	if !tt.HasText("Design with your agent") {
 		t.Fatalf("missing empty state: %v", tt.Texts())
 	}
-	a.agent.conversation().messages = append(a.agent.conversation().messages, agentMessage{"You", "Make the frame blue"}, agentMessage{"Agent", "Updated the frame"})
+	a.agent.conversation().messages = append(a.agent.conversation().messages, agentMessage{Role: "You", Text: "Make the frame blue"}, agentMessage{Role: "Agent", Text: "Updated the frame"})
 	tt.Frame()
 	if !tt.HasText("Make the frame blue") || !tt.HasText("Updated the frame") {
 		t.Fatal("conversation missing")

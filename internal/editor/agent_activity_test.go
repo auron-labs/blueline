@@ -1,0 +1,136 @@
+package editor
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"penpoc/internal/agent"
+	"penpoc/internal/pen"
+)
+
+func TestAgentActivityStreamsAndKeepsFailureDetails(t *testing.T) {
+	a := &editorApp{sess: newSession(pen.NewDocument())}
+	a.agent.running, a.agent.turn = true, "turn"
+	for _, event := range []agent.Event{
+		{Text: "Looking at ", NewMessage: true},
+		{Text: "the project."},
+		{Call: &agent.Call{ID: "1", Name: "mcp__penpoc__get_app_state", Status: agent.ToolRunning}},
+		{Call: &agent.Call{ID: "1", Status: agent.ToolDone}},
+		{Call: &agent.Call{ID: "2", Name: "execute", Description: "Add a sign-in card", Status: agent.ToolRunning}},
+		{Call: &agent.Call{ID: "2", Status: agent.ToolFailed, Error: "node frame-1 not found\n" + strings.Repeat("stack line\n", 8)}},
+		{Text: "That edit failed.", NewMessage: true},
+	} {
+		a.agent.apply(event)
+	}
+	live := a.agent.live
+	if len(live) != 4 || live[0].text != "Looking at the project." || live[1].call.Label() != "Get app state" || live[1].call.Status != agent.ToolDone ||
+		live[2].call.Label() != "Add a sign-in card" || live[2].call.Status != agent.ToolFailed {
+		t.Fatalf("steps=%+v", live)
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
+	for _, want := range []string{"Looking at the project.", "Get app state", "Add a sign-in card", "node frame-1 not found"} {
+		if !tt.HasText(want) {
+			t.Fatalf("live view missing %q: %v", want, tt.Texts())
+		}
+	}
+	if strings.Count(strings.Join(tt.Texts(), "\n"), "stack line") > 2 {
+		t.Fatalf("long error was not collapsed: %v", tt.Texts())
+	}
+	if err := tt.Click("Show details for Add a sign-in card"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(strings.Join(tt.Texts(), "\n"), "stack line"); got != 8 {
+		t.Fatalf("expanded error shows %d stack lines", got)
+	}
+
+	// The finished turn keeps its steps with the closing message.
+	h := &toolHost{}
+	saved := appTools
+	appTools = h
+	defer func() { appTools = saved }()
+	token, _ := h.beginTurn(nil, "/tmp/x.pen")
+	a.agent.turn = token
+	conversation := a.agent.conversation()
+	a.finishAgent(context.Background(), conversation, token, "That edit failed.", nil)
+	message := conversation.messages[len(conversation.messages)-1]
+	if message.Text != "That edit failed." || len(message.Steps) != 3 || a.agent.live != nil {
+		t.Fatalf("message=%+v live=%v", message, a.agent.live)
+	}
+	tt.Frame()
+	if !tt.HasText("Add a sign-in card") || !tt.HasText("That edit failed.") {
+		t.Fatalf("finished transcript lost its steps: %v", tt.Texts())
+	}
+}
+
+func TestClosingMessage(t *testing.T) {
+	say := func(text string) agentStep { return agentStep{text: text} }
+	call := agentStep{call: &agent.Call{ID: "1"}}
+	for _, tc := range []struct {
+		name  string
+		steps []agentStep
+		want  string
+		rest  int
+	}{
+		{"not streamed", nil, "summary", 0},
+		{"only tools", []agentStep{call}, "summary", 1},
+		{"ends with a message", []agentStep{say("first"), call, say("last ")}, "last", 2},
+		{"ends on a tool call", []agentStep{say("first"), call}, "", 2},
+	} {
+		text, rest := closingMessage(tc.steps, "summary")
+		if text != tc.want || len(rest) != tc.rest {
+			t.Errorf("%s: text=%q rest=%d", tc.name, text, len(rest))
+		}
+	}
+}
+
+func TestAgentModelAndEffortSelection(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	saved := appPrefs
+	defer func() { appPrefs = saved }()
+	appPrefs.AgentChoices = nil
+
+	a := &editorApp{sess: newSession(pen.NewDocument())}
+	a.agent.setProviders([]agent.Provider{{Name: "Codex · CLI"}, {Name: "Other · ACP"}}, nil)
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
+	if tt.HasText("Model") {
+		t.Fatal("selectors shown for a provider that exposes none")
+	}
+	a.agent.options = agent.Options{
+		Models:       []agent.Choice{{ID: "big", Name: "Big"}, {ID: "small", Name: "Small"}},
+		DefaultModel: "big",
+		Efforts:      agent.Efforts{Choices: []agent.Choice{{ID: "low", Name: "Low"}, {ID: "high", Name: "High"}}, Default: "low"},
+		ByModel:      map[string]agent.Efforts{"small": {Choices: []agent.Choice{{ID: "medium", Name: "Medium"}}, Default: "medium"}},
+	}
+	tt.Frame()
+	if model, effort := a.agent.selection(); model != "big" || effort != "low" {
+		t.Fatalf("default selection=%q/%q", model, effort)
+	}
+	if err := tt.Click("Effort"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("High"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Model"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Small"); err != nil {
+		t.Fatal(err)
+	}
+	// An effort the new model lacks falls back to its default; the choice is kept per provider.
+	if model, effort := a.agent.selection(); model != "small" || effort != "medium" {
+		t.Fatalf("selection=%q/%q", model, effort)
+	}
+	if got := appPrefs.AgentChoices["Codex · CLI"]; got != (agentChoice{Model: "small", Effort: "high"}) {
+		t.Fatalf("saved choice=%+v", got)
+	}
+	a.agent.provider = "Other · ACP"
+	if model, _ := a.agent.selection(); model != "big" {
+		t.Fatalf("another provider inherited the choice: %q", model)
+	}
+}

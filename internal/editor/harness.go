@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -96,24 +97,68 @@ func HarnessEditor(fixtures string) (view func(*ui.Context), cleanup func(), err
 }
 
 // HarnessAgent builds the editor with the Agent panel open on a short
-// conversation.
+// conversation whose last reply shows labelled tool calls, one of them failed.
 func HarnessAgent(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+	a, cleanup, err := newHarnessAgentPanel(fixtures)
+	if err != nil {
+		return nil, nil, err
+	}
+	conversation := a.agent.conversation()
+	conversation.messages = append(conversation.messages,
+		agentMessage{Role: "You", Text: "Add a settings screen next to this one"},
+		agentMessage{Role: "Agent", Text: "Created settings.pen with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false)},
+	)
+	return a.view, cleanup, nil
+}
+
+// HarnessAgentWorking builds the Agent panel in the middle of a turn, with the
+// activity streamed so far.
+func HarnessAgentWorking(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+	a, cleanup, err := newHarnessAgentPanel(fixtures)
+	if err != nil {
+		return nil, nil, err
+	}
+	a.agent.running, a.agent.started = true, time.Now().Add(-14*time.Second)
+	a.agent.conversation().messages = append(a.agent.conversation().messages, agentMessage{Role: "You", Text: "Add a settings screen next to this one"})
+	a.agent.live = harnessAgentSteps(true)
+	return a.view, cleanup, nil
+}
+
+func harnessAgentSteps(working bool) []agentStep {
+	steps := []agentStep{
+		{text: "I'll check the project and its design system first."},
+		{call: &agent.Call{ID: "1", Name: "get_app_state", Status: agent.ToolDone}},
+		{call: &agent.Call{ID: "2", Name: "create_design", Description: "Create the settings design with the Romlin system", Status: agent.ToolDone}},
+		{call: &agent.Call{ID: "3", Name: "execute", Description: "Lay out the profile and notification sections", Status: agent.ToolDone}},
+	}
+	if working {
+		return append(steps, agentStep{call: &agent.Call{ID: "4", Name: "execute", Description: "Bind the card fills to palette tokens", Status: agent.ToolRunning}})
+	}
+	return append(steps, agentStep{call: &agent.Call{ID: "4", Name: "save", Status: agent.ToolFailed,
+		Error: "save settings.pen: open /project/.pen/settings.pen: permission denied\nThe design has unsaved changes. Fix the file's permissions and save again.\nNo changes were written to disk.\nPath: /project/.pen/settings.pen\nMode: -r--r--r--"}})
+}
+
+func newHarnessAgentPanel(fixtures string) (*editorApp, func(), error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
 		return nil, nil, err
 	}
 	a.sidebarTab = "Agent"
-	a.agent.providers = []agent.Provider{{Name: "Codex"}, {Name: "Claude Code"}}
-	a.agent.provider = "Codex"
+	a.agent.providers = []agent.Provider{{Name: "Codex · CLI"}, {Name: "Claude Code · ACP"}}
+	a.agent.provider = "Codex · CLI"
+	a.agent.optionsFor = a.agent.provider
+	efforts := agent.Efforts{Choices: []agent.Choice{{ID: "low", Name: "Low"}, {ID: "medium", Name: "Medium"}, {ID: "high", Name: "High"}, {ID: "xhigh", Name: "Extra high"}}, Default: "low"}
+	a.agent.options = agent.Options{
+		Models:       []agent.Choice{{ID: "gpt-6.1-sol", Name: "GPT-6.1-Sol"}, {ID: "gpt-6-astra", Name: "GPT-6-Astra"}},
+		DefaultModel: "gpt-6.1-sol",
+		Efforts:      efforts,
+	}
 	a.agent.conversations = []*agentConversation{{title: "Conversation 1", messages: []agentMessage{
 		{Role: "You", Text: "Add a short welcome line under the title using the body text style."},
 		{Role: "Agent", Text: "Added a welcome line below the title, bound to type.body.\nApplied as one undo step."},
-		{Role: "You", Text: "Make the second card use the accent colour for its button."},
-		{Role: "Agent", Text: "The Continue button now uses palette.accent.\nApplied as one undo step."},
 	}}}
 	a.agent.selected = "Conversation 1"
-	a.agent.prompt = "Add a settings screen next to this one"
-	return a.view, cleanup, nil
+	return a, cleanup, nil
 }
 
 // HarnessChecks builds the editor on a design with a copied colour and a

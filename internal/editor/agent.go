@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,12 +24,21 @@ import (
 )
 
 type agentMessage struct {
-	Role string `json:"role"`
-	Text string `json:"text"`
+	Role  string      `json:"role"`
+	Text  string      `json:"text"`
+	Steps []agentStep `json:"-"` // what the agent said and did before its closing message
+}
+
+// agentStep is one thing the agent did during a turn: say something (text) or call a tool.
+type agentStep struct {
+	text     string
+	call     *agent.Call
+	expanded bool // a failed call's full error is shown
 }
 type agentConversation struct {
 	title    string
 	messages []agentMessage
+	scroll   ui.ScrollState
 }
 type agentPanel struct {
 	prompt, attachment, selected, provider, notice string
@@ -39,8 +49,48 @@ type agentPanel struct {
 	running                                        bool
 	started                                        time.Time
 	cancel                                         context.CancelFunc
-	turn                                           string // tool host token of the running turn
+	turn                                           string        // tool host token of the running turn
+	live                                           []agentStep   // activity of the running turn so far
+	options                                        agent.Options // models and efforts of the selected provider
+	optionsFor                                     string        // provider whose options are loaded or loading
 	closed                                         bool
+}
+
+// apply adds provider activity to the running turn: text continues the last
+// message, and a call updates the step with the same ID.
+func (p *agentPanel) apply(event agent.Event) {
+	if call := event.Call; call != nil {
+		for i := range p.live {
+			if step := &p.live[i]; step.call != nil && step.call.ID == call.ID {
+				step.call = mergeCall(*step.call, *call)
+				return
+			}
+		}
+		p.live = append(p.live, agentStep{call: call})
+		return
+	}
+	if last := len(p.live) - 1; last >= 0 && p.live[last].call == nil && !event.NewMessage {
+		p.live[last].text += event.Text
+		return
+	}
+	p.live = append(p.live, agentStep{text: event.Text})
+}
+
+// mergeCall overlays what an update reports onto what is already known.
+func mergeCall(known, update agent.Call) *agent.Call {
+	if update.Name != "" {
+		known.Name = update.Name
+	}
+	if update.Description != "" {
+		known.Description = update.Description
+	}
+	if update.Status != "" {
+		known.Status = update.Status
+	}
+	if update.Error != "" {
+		known.Error = update.Error
+	}
+	return &known
 }
 
 func (p *agentPanel) conversation() *agentConversation {
@@ -72,7 +122,11 @@ func (a *editorApp) agentView(c *ui.Context) {
 			ui.Select(c.Key("agent-conversation"), &p.selected, titles).Grow(1).MinWidth(0).Label("Agent conversation").Disabled(p.running)
 			components.Button(c, "+", components.ButtonSecondary).Label("New conversation").Disabled(p.running).OnClick(p.newConversation)
 		})
-		ui.Scroll(c.Key("agent-transcript-" + conversation.title)).Grow(1).FillWidth().Padding(16).Gap(14).Children(func() {
+		// The transcript follows new activity unless the user scrolled up from its end.
+		if conversation.scroll.Y >= conversation.scroll.MaxY {
+			conversation.scroll.Y = math.MaxFloat32
+		}
+		ui.Scroll(c.Key("agent-transcript-" + conversation.title)).TrackScroll(&conversation.scroll).Grow(1).FillWidth().Padding(16).Gap(14).Children(func() {
 			if len(conversation.messages) == 0 {
 				components.Text(c, "Design with your agent").Bold().FontSize(15)
 				components.Text(c, "Describe what to design. The agent works in this project through Penpoc's tools; every change can be undone.").Wrap().TextColor(colors.muted)
@@ -83,12 +137,14 @@ func (a *editorApp) agentView(c *ui.Context) {
 						ui.Column(c).Padding(12).Radius(10).Background(colors.raised).FillWidth().Children(func() { components.Text(c, message.Text).Wrap() })
 					} else {
 						components.Text(c, "● Agent").FontSize(12).TextColor(colors.muted)
+						agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors)
 						components.Text(c, message.Text).Wrap().TextColor(colors.text)
 					}
 				})
 			}
 			if p.running {
 				c.After(time.Second)
+				agentSteps(c, p.live, "live", colors)
 				components.Text(c, fmt.Sprintf("Working · %ds", int(time.Since(p.started).Seconds()))).TextColor(colors.accent)
 				components.Text(c, "Changes appear in the editor as the agent works.").Wrap().TextColor(colors.muted)
 			}
@@ -127,8 +183,11 @@ func (a *editorApp) agentView(c *ui.Context) {
 			for i, provider := range p.providers {
 				names[i] = provider.Name
 			}
-			ui.Select(c.Key("agent-provider"), &p.provider, names).FillWidth().Label("Local agent").Disabled(p.running || p.discovering || len(names) == 0)
-			components.Button(c, "Refresh agents", components.ButtonSecondary).Label("Refresh local agents").Disabled(p.running || p.discovering || a.win == nil).OnClick(a.refreshAgentProviders)
+			ui.Row(c).FillWidth().Gap(6).Children(func() {
+				ui.Select(c.Key("agent-provider"), &p.provider, names).Grow(1).MinWidth(0).Label("Local agent").Disabled(p.running || p.discovering || len(names) == 0).OnChange(a.loadAgentOptions)
+				components.Button(c, "↻", components.ButtonSecondary).Label("Refresh local agents").Disabled(p.running || p.discovering || a.win == nil).OnClick(a.refreshAgentProviders)
+			})
+			a.agentOptionSelectors(c)
 			if p.discovering {
 				components.Text(c, "Looking for local agents…").Wrap().FontSize(12).TextColor(colors.muted)
 			} else if p.discoveryNotice != "" {
@@ -193,10 +252,7 @@ func (a *editorApp) startAgent() {
 		return
 	}
 	project := a.activeProject()
-	dir := filepath.Dir(path)
-	if project != nil {
-		dir = project.Path
-	}
+	dir := a.agentWorkDir()
 	conversation := p.conversation()
 	request := strings.TrimSpace(p.prompt)
 	prompt, err := buildAgentPrompt(path, project, a.sess.doc.DesignSystemContext(), conversation.messages, request)
@@ -213,15 +269,22 @@ func (a *editorApp) startAgent() {
 	if p.attachment != "" {
 		shown += "\nReference: " + filepath.Base(p.attachment)
 	}
-	conversation.messages = append(conversation.messages, agentMessage{"You", shown})
+	conversation.messages = append(conversation.messages, agentMessage{Role: "You", Text: shown})
 	attachment := p.attachment
 	p.prompt, p.attachment, p.notice = "", "", ""
 	ctx, cancel := context.WithCancel(context.Background())
-	p.cancel, p.running, p.started, p.turn = cancel, true, time.Now(), token
-	req := agent.Request{Prompt: prompt, Attachment: attachment, Dir: dir, Tools: agent.ToolServer{
-		Command: executable, Args: []string{"mcp"}, Env: map[string]string{agentTurnEnv: token},
-	}}
+	p.cancel, p.running, p.started, p.turn, p.live = cancel, true, time.Now(), token, nil
+	model, effort := p.selection()
 	win := a.win
+	req := agent.Request{Prompt: prompt, Attachment: attachment, Dir: dir, Model: model, Effort: effort, Tools: agent.ToolServer{
+		Command: executable, Args: []string{"mcp"}, Env: map[string]string{agentTurnEnv: token},
+	}, OnEvent: func(event agent.Event) {
+		win.Update(func() {
+			if !p.closed && p.turn == token {
+				p.apply(event)
+			}
+		})
+	}}
 	go func() {
 		summary, err := provider.Run(ctx, req)
 		win.Update(func() {
@@ -231,6 +294,14 @@ func (a *editorApp) startAgent() {
 	}()
 }
 
+// agentWorkDir is the folder an agent works in: the project, else the design's folder.
+func (a *editorApp) agentWorkDir() string {
+	if project := a.activeProject(); project != nil {
+		return project.Path
+	}
+	return filepath.Dir(a.doc.Path())
+}
+
 // finishAgent runs on the UI thread; cancellation wins over a result. Edits the
 // agent made before it stopped stay in their designs and remain undoable.
 func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversation, token, summary string, err error) {
@@ -238,12 +309,17 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	if p.closed {
 		return
 	}
-	p.running, p.cancel, p.turn = false, nil, ""
+	steps := p.live
+	p.running, p.cancel, p.turn, p.live = false, nil, "", nil
 	changed := appTools.endTurn(token)
 	if ctx.Err() != nil {
 		err = ctx.Err()
 	}
 	text := summary
+	if err == nil {
+		// The agent's closing message is its last one; earlier ones stay with the steps.
+		text, steps = closingMessage(steps, summary)
+	}
 	switch {
 	case errors.Is(err, context.Canceled):
 		text = "Stopped before finishing."
@@ -260,8 +336,23 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 		text += "\nChanged " + strings.Join(names, ", ") + ". Undo reverts each design's changes in one step."
 	}
 	p.notice = ""
-	conversation.messages = append(conversation.messages, agentMessage{"Agent", text})
+	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: text, Steps: steps})
 	a.sess.refresh()
+}
+
+// closingMessage splits a finished turn into its closing message and the
+// steps before it. With no streamed text it is the provider's summary.
+func closingMessage(steps []agentStep, summary string) (string, []agentStep) {
+	if last := len(steps) - 1; last >= 0 && steps[last].call == nil {
+		return strings.TrimSpace(steps[last].text), steps[:last]
+	}
+	for _, step := range steps {
+		if step.call == nil {
+			// The turn spoke but ended on a tool call; the summary would repeat it.
+			return "", steps
+		}
+	}
+	return summary, steps
 }
 
 func buildAgentPrompt(path string, project *projects.Project, system *pen.DesignSystemContext, messages []agentMessage, request string) (string, error) {

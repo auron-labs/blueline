@@ -41,7 +41,7 @@ func DetectProviders() ([]Provider, error) {
 			continue
 		}
 		if harness.Key == "codex" {
-			codex = &Provider{Name: "Codex · " + agentModel, executable: *harness.ExecutablePath, codex: true}
+			codex = &Provider{Name: "Codex · CLI", executable: *harness.ExecutablePath, codex: true}
 		}
 		if args, ok := commands[harness.Key]; ok {
 			providers = append(providers, Provider{Name: harness.Name + " · ACP", executable: *harness.ExecutablePath, args: args})
@@ -80,6 +80,9 @@ type Request struct {
 	Attachment string // optional reference image path
 	Dir        string // working directory: the project folder
 	Tools      ToolServer
+	Model      string      // model ID from Options; empty uses the provider's own choice
+	Effort     string      // reasoning effort ID from Options; empty uses the model's default
+	OnEvent    func(Event) // optional; receives activity as it happens, from the goroutine running the turn
 }
 
 // Run sends one request using this provider's protocol and launch settings and

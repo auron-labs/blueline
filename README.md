@@ -70,7 +70,9 @@ Codex and Claude require their ACP adapters to appear as ACP choices; the base C
 
 Each request starts a fresh agent process in the project folder (or the design's folder outside a project) and gives it Penpoc's MCP server, `penpoc mcp`, launched from the running Penpoc binary. ACP agents receive it in `session/new`; Codex receives it through per-invocation `-c` overrides, so your own Codex configuration is untouched. The agent designs through the same tools as an external agent: `get_style` to read the attached system, `list_designs`, `create_design`, `open_design` and `rename_design` for the project's files, `execute` to edit, `check_design` to find values that should be bound to the system, `get_screenshot` to look at the result, and `save`. It uses the harness's configured model and account. Penpoc allows its own tools, denies every other ACP permission request, advertises no client filesystem or terminal access, and selects an advertised `read-only` mode when available. **ACP does not sandbox a process or disable its own tools, plugins, or saved permissions. Use trusted harnesses and configure their own tool/sandbox policies.** Optional PNG/JPEG references are sent as image content only when the agent advertises image support. Save a design before asking the agent to change it.
 
-The existing **Codex · GPT-6.1-sol** option remains available when `codex` is installed. It uses `codex login` and a read-only Codex CLI session without requiring an ACP adapter.
+The existing **Codex · CLI** option remains available when `codex` is installed. It uses `codex login` and a read-only Codex CLI session without requiring an ACP adapter.
+
+The panel streams what the agent says and each tool call as it happens, labelled by the call's `description` (or a readable tool name). A failed call shows its error, with a toggle for long details. Model and effort selectors appear when the provider reports them: Codex lists the models and efforts of its own catalogue (`codex debug models`), and an ACP agent lists the `model` and `thought_level` options it advertises in `session/new`. Choices are remembered per provider; a provider that reports none shows no selectors.
 
 Tool edits appear in the editor as the agent works. Within one turn, all of the agent's changes to a design are one undo step, and each design the agent changes gets one "Before agent changes" version. Designs the agent creates open in their own tabs and are undoable the same way. **Stop** cancels the turn and stops its process; changes made before it stopped stay and can be undone, and the conversation says the agent was stopped. An unresponsive ACP process is terminated after a short cleanup deadline. Provider errors appear in the conversation.
 
@@ -98,7 +100,7 @@ Tests cover document operations, project registration/import/recovery, native ed
 
 ## UI harness
 
-`cmd/harness` serves seeded Dashboard, Editor and Agent panel views as [mygo-mcp](https://github.com/auron-labs/mygo-mcp) fixtures, so an MCP client can inspect, click, type into and screenshot them without a display. Run it from the module root:
+`cmd/harness` serves seeded Dashboard, Editor, Agent panel (finished and mid-turn) and Design check views as [mygo-mcp](https://github.com/auron-labs/mygo-mcp) fixtures, so an MCP client can inspect, click, type into and screenshot them without a display. Run it from the module root:
 
 ```sh
 go run ./cmd/harness -listen 127.0.0.1:8080

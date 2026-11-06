@@ -28,7 +28,7 @@ func TestAgentCommandAndResponse(t *testing.T) {
 	// The fixture checks the working directory and the per-invocation MCP configuration.
 	executable := fakeAgentCLI(t, `test "$1" = exec
 shift
-model= sandbox= output= cd= ignored= rules= ephemeral= command= args= env= approval=
+model= sandbox= output= cd= ignored= rules= ephemeral= command= args= env= approval= effort= json=
 while [ "$#" -gt 0 ]; do
  case "$1" in
  --model) shift; model=$1;;
@@ -40,14 +40,18 @@ while [ "$#" -gt 0 ]; do
    mcp_servers.penpoc.args=*) args=${1#*=};;
    mcp_servers.penpoc.env=*) env=${1#*=};;
    mcp_servers.penpoc.default_tools_approval_mode=*) approval=${1#*=};;
+   model_reasoning_effort=*) effort=${1#*=};;
   esac;;
+ --json) json=yes;;
  --ignore-user-config) ignored=yes;;
  --ignore-rules) rules=yes;;
  --ephemeral) ephemeral=yes;;
  esac
  shift
 done
-test "$model" = gpt-6.1-sol
+test "$model" = gpt-6-astra
+test "$effort" = '"high"'
+test "$json" = yes
 test "$sandbox" = read-only
 test "$cd" = "`+dir+`"
 test "$PWD" = "`+dir+`"
@@ -59,10 +63,22 @@ test "$approval" = '"approve"'
 prompt=$(cat)
 test "$prompt" = 'A real request'
 echo ' Added two designs ' > "$output"
+echo '{"type":"thread.started","thread_id":"t"}'
+echo '{"type":"item.completed","item":{"id":"i0","type":"agent_message","text":"Looking at the project."}}'
+echo '{"type":"item.started","item":{"id":"i1","type":"mcp_tool_call","server":"penpoc","tool":"execute","arguments":{"description":"Add a sign-in card","input":"x"},"result":null,"error":null,"status":"in_progress"}}'
+echo '{"type":"item.completed","item":{"id":"i1","type":"mcp_tool_call","server":"penpoc","tool":"execute","arguments":{"description":"Add a sign-in card","input":"x"},"result":{"content":[{"type":"text","text":"ok"}]},"error":null,"status":"completed"}}'
+echo '{"type":"item.started","item":{"id":"i2","type":"mcp_tool_call","server":"penpoc","tool":"get_app_state","arguments":{},"result":null,"error":null,"status":"in_progress"}}'
+echo '{"type":"item.completed","item":{"id":"i2","type":"mcp_tool_call","server":"penpoc","tool":"get_app_state","arguments":{},"result":{"content":[{"type":"text","text":"Penpoc is not running."}]},"error":null,"status":"failed"}}'
+echo '{"type":"item.started","item":{"id":"i3","type":"mcp_tool_call","server":"penpoc","tool":"save","arguments":{"filePath":"a.pen"},"result":null,"error":null,"status":"in_progress"}}'
+echo '{"type":"item.completed","item":{"id":"i3","type":"mcp_tool_call","server":"penpoc","tool":"save","arguments":{"filePath":"a.pen"},"result":null,"error":{"message":"read-only file system"},"status":"failed"}}'
+echo 'not json'
+echo '{"type":"item.completed","item":{"id":"i4","type":"command_execution","command":"ls","status":"completed"}}'
+echo '{"type":"item.completed","item":{"id":"i5","type":"agent_message","text":"Added two designs"}}'
 `)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	req := Request{Prompt: "A real request", Dir: dir, Tools: ToolServer{Command: "/opt/pen poc", Args: []string{"mcp"}, Env: map[string]string{"PENPOC_AGENT_TURN": "turn-1"}}}
+	var events []Event
+	req := Request{Prompt: "A real request", Dir: dir, Model: "gpt-6-astra", Effort: "high", OnEvent: func(e Event) { events = append(events, e) }, Tools: ToolServer{Command: "/opt/pen poc", Args: []string{"mcp"}, Env: map[string]string{"PENPOC_AGENT_TURN": "turn-1"}}}
 	got, err := (Provider{executable: executable, codex: true}).Run(ctx, req)
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +88,55 @@ echo ' Added two designs ' > "$output"
 	}
 	if ctx.Err() != nil {
 		t.Fatalf("successful run canceled request: %v", ctx.Err())
+	}
+	want := []string{
+		"message new Looking at the project.",
+		"call i1 execute running Add a sign-in card",
+		"call i1 execute done Add a sign-in card",
+		"call i2 get_app_state running Get app state",
+		"call i2 get_app_state failed Get app state: Penpoc is not running.",
+		"call i3 save running Save",
+		"call i3 save failed Save: read-only file system",
+		"message new Added two designs",
+	}
+	if got := describeEvents(events); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("events:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func describeEvents(events []Event) []string {
+	var lines []string
+	for _, e := range events {
+		switch {
+		case e.Call != nil:
+			line := "call " + e.Call.ID + " " + e.Call.Name + " " + string(e.Call.Status) + " " + e.Call.Label()
+			if e.Call.Error != "" {
+				line += ": " + e.Call.Error
+			}
+			lines = append(lines, line)
+		case e.NewMessage:
+			lines = append(lines, "message new "+e.Text)
+		default:
+			lines = append(lines, "message "+e.Text)
+		}
+	}
+	return lines
+}
+
+func TestCodexFallbackModelAndFailureDetails(t *testing.T) {
+	executable := fakeAgentCLI(t, `while [ "$#" -gt 0 ]; do
+ case "$1" in
+ --model) shift; test "$1" = gpt-6.1-sol;;
+ -c) shift; case "$1" in model_reasoning_effort=*) exit 3;; esac;;
+ esac
+ shift
+done
+echo '{"type":"error","message":"model unavailable"}'
+exit 1
+`)
+	_, err := runAgent(context.Background(), executable, Request{Prompt: "request", Dir: t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), "model unavailable") {
+		t.Fatalf("error=%v", err)
 	}
 }
 
@@ -105,4 +170,29 @@ func TestAgentCommandFailuresAndCancel(t *testing.T) {
 			t.Fatalf("error=%v", err)
 		}
 	})
+}
+
+func TestCodexOptionsFromCatalog(t *testing.T) {
+	executable := fakeAgentCLI(t, `test "$1 $2" = "debug models"
+cat <<'JSON'
+{"models":[
+ {"slug":"big","display_name":"Big","visibility":"list","default_reasoning_level":"low","supported_reasoning_levels":[{"effort":"low"},{"effort":"xhigh"},{"effort":"ultra"}]},
+ {"slug":"hidden","display_name":"Hidden","visibility":"hide","default_reasoning_level":"low","supported_reasoning_levels":[{"effort":"low"}]},
+ {"slug":"small","visibility":"list","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"medium"}]}
+]}
+JSON
+`)
+	opts, err := (Provider{executable: executable, codex: true}).Options(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.DefaultModel != "big" || len(opts.Models) != 2 || opts.Models[1] != (Choice{"small", "small"}) {
+		t.Fatalf("models=%+v default=%q", opts.Models, opts.DefaultModel)
+	}
+	if e := opts.EffortsFor(""); len(e.Choices) != 3 || e.Choices[1] != (Choice{"xhigh", "Extra high"}) || e.Default != "low" {
+		t.Fatalf("efforts=%+v", e)
+	}
+	if e := opts.EffortsFor("small"); len(e.Choices) != 1 || e.Default != "medium" {
+		t.Fatalf("small efforts=%+v", e)
+	}
 }

@@ -182,7 +182,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 
 func TestAgentPromptNamesDesignProjectAndSystem(t *testing.T) {
 	system := &pen.DesignSystemContext{Title: "Romlin"}
-	prompt, err := buildAgentPrompt("/work/app/.pen/home.pen", &projects.Project{Name: "App", Path: "/work/app"}, system, []agentMessage{{"You", "earlier"}}, "design a sign-in screen")
+	prompt, err := buildAgentPrompt("/work/app/.pen/home.pen", &projects.Project{Name: "App", Path: "/work/app"}, system, []agentMessage{{Role: "You", Text: "earlier"}}, "design a sign-in screen")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -32,6 +32,8 @@ type prefs struct {
 	PixelGrid    bool    `json:"pixelGrid"`
 	ReduceMotion bool    `json:"reduceMotion"`
 	Appearance   string  `json:"appearance"` // "system" | "light" | "dark"
+
+	AgentChoices map[string]agentChoice `json:"agentChoices,omitempty"` // model and effort per agent provider
 }
 
 var appPrefs = prefs{NudgeSmall: 1, NudgeBig: 10, Appearance: "system"}

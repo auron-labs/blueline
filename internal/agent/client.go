@@ -15,10 +15,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
-const agentModel = "gpt-6.1-sol"
+// codexFallbackModel runs when no model is chosen, for example when the
+// installed Codex does not report its model catalog.
+const codexFallbackModel = "gpt-6.1-sol"
 const Limit = 16 << 20
 const summaryLimit = 1 << 20
 
@@ -51,8 +54,15 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 	}
 	defer os.RemoveAll(dir)
 	out := filepath.Join(dir, "response.txt")
+	model := req.Model
+	if model == "" {
+		model = codexFallbackModel
+	}
 	// -c overrides apply to this invocation only; the user's Codex config is untouched.
-	args := []string{"exec", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--model", agentModel, "--color", "never", "--cd", req.Dir, "--output-last-message", out}
+	args := []string{"exec", "--json", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--model", model, "--color", "never", "--cd", req.Dir, "--output-last-message", out}
+	if req.Effort != "" {
+		args = append(args, "-c", "model_reasoning_effort="+strconv.Quote(req.Effort))
+	}
 	args = append(args, req.Tools.codexConfig(toolServerName)...)
 	if req.Attachment != "" {
 		data, format, err := readAgentImage(req.Attachment)
@@ -70,12 +80,26 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 	cmd.Dir, cmd.Stdin = req.Dir, strings.NewReader(req.Prompt)
 	isolateAgentProcess(cmd)
 	var diagnostics cappedAgentLog
-	cmd.Stdout, cmd.Stderr = &diagnostics, &diagnostics
-	if err = cmd.Run(); err != nil {
+	cmd.Stderr = &diagnostics
+	events, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	if err = cmd.Start(); err != nil {
+		return "", fmt.Errorf("Codex: %w", err)
+	}
+	emit := req.OnEvent
+	if emit == nil {
+		emit = func(Event) {}
+	}
+	failures, readErr := readCodexEvents(events, emit)
+	err = errors.Join(cmd.Wait(), readErr)
+	if err != nil {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
-		return "", fmt.Errorf("Codex: %w\n%s", err, strings.TrimSpace(diagnostics.String()))
+		details := strings.TrimSpace(strings.Join(append(failures, diagnostics.String()), "\n"))
+		return "", fmt.Errorf("Codex: %w\n%s", err, details)
 	}
 	if ctx.Err() != nil {
 		return "", ctx.Err()
