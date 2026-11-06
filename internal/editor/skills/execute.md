@@ -1,7 +1,7 @@
 # execute tool
 
 `execute {filePath, input, description}` evaluates `input` as JavaScript with a `doc` binding,
-inside a single undoable edit transaction labeled `MCP execute`. `description` is accepted by the wire contract but does not change that label.
+inside a single undoable edit transaction (labeled `MCP execute`; in the Agent panel, one turn's calls to a design merge into one undo step). `description` is accepted by the wire contract but does not change that label.
 
 Example — add a red rectangle:
     const id = doc.create("rectangle", {x: 10, y: 10, width: 100, height: 60, fill: "#FF0000"});
@@ -21,4 +21,4 @@ Use the actual IDs and recipe returned by `get_style {name:"document", filePath}
 
     doc.set(id, "descendants", {"nested-button/button-label": {content: "Continue"}});
 
-The supported `doc` methods are listed in `SKILL.md`. There are no save, attach-system, token-import or multi-document transaction methods. Native autosave handles saved documents after successful edits.
+The supported `doc` methods are listed in `SKILL.md`. There are no attach-system, token-import or multi-document transaction methods in `doc`; use `create_design` for another file and the `save` tool to write a design.

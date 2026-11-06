@@ -145,5 +145,32 @@
    "type": "object"
   },
   "name": "save"
+ },
+ {
+  "name": "create_design",
+  "description": "Create a new design in the current project's .pen folder and open it in Penpoc. Returns its filePath for use with execute, get_style and save. Pass designSystem to bind the design to a design system in the project.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Create Penpoc design"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "The design's name, without extension. A number is added if the name is taken."
+    },
+    "designSystem": {
+     "type": "string",
+     "description": "Name of a design system in this project, for example the one the current design uses. Omit for an unbound design."
+    }
+   },
+   "required": [
+    "name"
+   ]
+  }
  }
 ]

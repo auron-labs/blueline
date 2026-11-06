@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -288,15 +289,28 @@ func (a *editorApp) openNavigationDocument(path string) {
 	if docs == nil {
 		return
 	}
-	if _, err := docs.Open(path); err != nil {
+	if _, err := openProjectDesign(path); err != nil {
 		reportError(err)
 		return
+	}
+	a.refreshNavigation(a.doc.Path())
+}
+
+// openProjectDesign opens a project design in its editor window and returns
+// the path its tool session is registered under.
+func openProjectDesign(path string) (string, error) {
+	if docs == nil {
+		return "", errors.New("the editor is not running")
+	}
+	doc, err := docs.Open(path)
+	if err != nil {
+		return "", err
 	}
 	addRecent(path)
 	if err := projects.RememberDesign(path); err != nil {
 		reportError(err)
 	}
-	a.refreshNavigation(a.doc.Path())
+	return doc.Path(), nil
 }
 
 func (a *editorApp) projectNavigation(c *ui.Context) {

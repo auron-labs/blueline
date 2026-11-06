@@ -1,0 +1,203 @@
+package editor
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"penpoc/internal/agent"
+	"penpoc/internal/history"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
+)
+
+type recordedVersion struct {
+	data   []byte
+	reason history.Reason
+}
+
+func recordVersions(h *toolHost) map[string][]recordedVersion {
+	versions := map[string][]recordedVersion{}
+	h.recordVersion = func(path string, data []byte, reason history.Reason) {
+		versions[path] = append(versions[path], recordedVersion{data, reason})
+	}
+	return versions
+}
+
+func TestAgentTurnGroupsEditsPerDesign(t *testing.T) {
+	pen.TextMeasure = pen.EstimateMeasurer{}
+	a, b, c := newSession(pen.NewDocument()), newSession(pen.NewDocument()), newSession(pen.NewDocument())
+	h := &toolHost{sessions: map[string]*session{"/p/a.pen": a, "/p/b.pen": b, "/p/c.pen": c}}
+	versions := recordVersions(h)
+	originalA, _ := a.doc.Bytes()
+	sock := shortSockPath(t)
+	ln, err := serveToolSocket(h, sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	cs := connectMCP(t, sock)
+
+	// The MCP server identifies itself with the turn token it was launched with.
+	token := h.beginTurn(nil)
+	t.Setenv(agentTurnEnv, token)
+	edit := func(path, input string) {
+		t.Helper()
+		if res := callTool(t, cs, "execute", map[string]any{"filePath": path, "input": input}); res.IsError {
+			t.Fatal(resultText(t, res))
+		}
+	}
+	edit("/p/a.pen", "doc.create('rectangle',{id:'a1',width:10,height:10})")
+	edit("/p/b.pen", "doc.create('rectangle',{id:'b1',width:10,height:10})")
+	edit("/p/a.pen", "doc.create('rectangle',{id:'a2',width:20,height:10})")
+	edit("/p/b.pen", "doc.create('rectangle',{id:'b2',width:20,height:10})")
+	edit("/p/c.pen", "doc.children()") // reads leave no version and no step
+
+	for path, s := range map[string]*session{"/p/a.pen": a, "/p/b.pen": b} {
+		if s.ws.UndoDepth() != 1 || s.ws.UndoLabel() != "Agent changes" || s.doc.NodeCount() != 2 {
+			t.Fatalf("%s: undo depth %d (%q), nodes %d; want one step covering both edits", path, s.ws.UndoDepth(), s.ws.UndoLabel(), s.doc.NodeCount())
+		}
+		if got := versions[path]; len(got) != 1 || got[0].reason != history.BeforeAgent || !bytes.Equal(got[0].data, originalA) {
+			t.Fatalf("%s: versions %+v; want one BeforeAgent version of the unedited design", path, got)
+		}
+	}
+	if len(versions["/p/c.pen"]) != 0 || c.ws.UndoDepth() != 0 {
+		t.Fatalf("read-only call recorded a version or step: %+v", versions["/p/c.pen"])
+	}
+	if touched := h.endTurn(token); strings.Join(touched, ",") != "/p/a.pen,/p/b.pen" {
+		t.Fatalf("touched designs %v", touched)
+	}
+
+	// Once the turn ends, the same client is an ordinary one and its edits stand alone.
+	edit("/p/a.pen", "doc.create('rectangle',{id:'a3',width:5,height:5})")
+	if a.ws.UndoDepth() != 2 || a.ws.UndoLabel() != "MCP execute" || len(versions["/p/a.pen"]) != 1 {
+		t.Fatalf("post-turn edit joined the agent step: depth %d %q", a.ws.UndoDepth(), a.ws.UndoLabel())
+	}
+	a.ws.Undo()
+	a.ws.Undo()
+	if after, _ := a.doc.Bytes(); !bytes.Equal(after, originalA) {
+		t.Fatal("two undos did not restore the design from before the turn")
+	}
+	b.ws.Undo()
+	if b.doc.NodeCount() != 0 || b.ws.UndoDepth() != 0 {
+		t.Fatal("one undo did not revert all of the turn's edits to the second design")
+	}
+}
+
+func TestCreateDesignForAgentTurn(t *testing.T) {
+	pen.TextMeasure = pen.EstimateMeasurer{}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root := t.TempDir()
+	registered, _, err := projects.Register(nil, "Example", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := registered[0]
+	writeSystemFixture(t, filepath.Join(root, ".pen"), "Romlin")
+
+	h := &toolHost{}
+	versions := recordVersions(h)
+	h.openDesign = func(path string) (string, error) {
+		f, err := os.Open(path)
+		if err != nil {
+			return "", err
+		}
+		defer f.Close()
+		doc, err := pen.Parse(f, filepath.Dir(path))
+		if err != nil {
+			return "", err
+		}
+		h.registerSession("", path, newSession(doc))
+		return path, nil
+	}
+	create := func(token, name, system string) (string, error) {
+		payload, _ := json.Marshal(map[string]string{"name": name, "designSystem": system})
+		out, err := h.callFrom(token, "create_design", payload)
+		if err != nil {
+			return "", err
+		}
+		return out.(map[string]any)["filePath"].(string), nil
+	}
+
+	if _, err := create("", "Sign in", "Romlin"); err == nil {
+		t.Fatal("create_design worked outside an agent turn")
+	}
+	token := h.beginTurn(&project)
+	if _, err := create(token, "Sign in", "Missing"); err == nil || !strings.Contains(err.Error(), "available: Romlin") {
+		t.Fatalf("unknown system: %v", err)
+	}
+	signIn, err := create(token, "Sign in", "romlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dashboard, err := create(token, "Dashboard", "Romlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(signIn) != "Sign in.pen" || filepath.Base(dashboard) != "Dashboard.pen" || filepath.Dir(signIn) != filepath.Join(root, ".pen") {
+		t.Fatalf("designs created at %s and %s", signIn, dashboard)
+	}
+	designs, err := projects.DiscoverDesigns(project)
+	if err != nil || len(designs) != 3 {
+		t.Fatalf("project designs %v (%v); want the system and both new designs", designs, err)
+	}
+
+	for _, path := range []string{signIn, dashboard} {
+		s := h.sessions[path]
+		if s == nil || s.doc.Library("Romlin") == nil || s.doc.Penpoc.DesignSystemAlias != "Romlin" {
+			t.Fatalf("%s is not bound to the system", path)
+		}
+		for _, input := range []string{"doc.create('ref',{ref:'Romlin:button',x:10,y:10})", "doc.create('rectangle',{width:50,height:50})"} {
+			payload, _ := json.Marshal(map[string]string{"filePath": path, "input": input})
+			if _, err := h.callFrom(token, "execute", payload); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if s.ws.UndoDepth() != 1 || s.doc.NodeCount() != 2 {
+			t.Fatalf("%s: undo depth %d; want one step", path, s.ws.UndoDepth())
+		}
+		if got := versions[path]; len(got) != 1 || got[0].reason != history.BeforeAgent {
+			t.Fatalf("%s: versions %+v", path, got)
+		}
+		s.ws.Undo()
+		if s.doc.NodeCount() != 0 {
+			t.Fatalf("%s: undo left agent edits", path)
+		}
+	}
+	if touched := h.endTurn(token); len(touched) != 2 {
+		t.Fatalf("touched %v", touched)
+	}
+}
+
+func TestAgentPromptNamesDesignProjectAndSystem(t *testing.T) {
+	system := &pen.DesignSystemContext{Title: "Romlin"}
+	prompt, err := buildAgentPrompt("/work/app/.pen/home.pen", &projects.Project{Name: "App", Path: "/work/app"}, system, []agentMessage{{"You", "earlier"}}, "design a sign-in screen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Current design: /work/app/.pen/home.pen", "Project: App (/work/app)", `Design system: "Romlin"`, "earlier", "design a sign-in screen"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt missing %q", want)
+		}
+	}
+	if strings.Contains(prompt, `"children"`) {
+		t.Error("prompt carries document JSON instead of leaving it to the tools")
+	}
+}
+
+func TestAgentPromptCountsConversationInInputLimit(t *testing.T) {
+	base, err := buildAgentPrompt("/p.pen", nil, nil, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := strings.Repeat("x", agent.Limit-len(base))
+	if exact, err := buildAgentPrompt("/p.pen", nil, nil, nil, request); err != nil || len(exact) != agent.Limit {
+		t.Fatalf("exact input boundary: %d, %v", len(exact), err)
+	}
+	if _, err := buildAgentPrompt("/p.pen", nil, nil, nil, request+"x"); err == nil {
+		t.Fatal("accepted oversized prompt")
+	}
+}

@@ -14,8 +14,6 @@ import (
 	"time"
 
 	acp "github.com/caelis-labs/acp-go-sdk"
-
-	"penpoc/internal/pen"
 )
 
 func fakeACPAgent(t *testing.T, mode string) Provider {
@@ -28,23 +26,30 @@ func fakeACPAgent(t *testing.T, mode string) Provider {
 	return Provider{Name: "Test ACP", executable: executable, args: []string{"-test.run=^TestACPHelperProcess$"}}
 }
 
+// testRequest runs in a real directory and names a tool server, so the fixtures can check both on the wire.
+func testRequest(t *testing.T, prompt string) Request {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Request{Prompt: prompt, Dir: dir, Tools: ToolServer{Command: "/opt/penpoc", Args: []string{"mcp"}, Env: map[string]string{"PENPOC_AGENT_TURN": "turn-1"}}}
+}
+
 func TestAgentACP(t *testing.T) {
 	for _, tc := range []struct{ mode, wantError string }{
 		{"success", ""},
 		{"permission", ""},
 		{"auth", "sign in with this agent's CLI"},
 		{"protocol", "unsupported ACP protocol version"},
-		{"malformed", "invalid agent response"},
-		{"incomplete", "incomplete response"},
 		{"max_tokens", "max_tokens"},
-		{"temporary-path", "temporary asset path"},
 		{"exit", "agent startup failed"},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			provider := fakeACPAgent(t, tc.mode)
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			reply, err := provider.Run(ctx, "A real request", "")
+			summary, err := provider.Run(ctx, testRequest(t, "A real request"))
 			if tc.wantError != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantError) {
 					t.Fatalf("error=%v, want %q", err, tc.wantError)
@@ -54,17 +59,8 @@ func TestAgentACP(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			before, _ := pen.NewDocument().Bytes()
-			candidate, err := ParseDocument(reply.Document, before, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			ws := pen.NewWorkspace(pen.NewDocument())
-			if changed, err := ApplyDocument(ws, before, "", candidate); err != nil || !changed || ws.Doc.Find("blue") == nil {
-				t.Fatalf("proposal not applied: changed=%v err=%v", changed, err)
-			}
-			if ws.UndoLabel() != "Agent changes" || reply.Summary != "Added a blue rectangle" {
-				t.Fatalf("reply=%+v, undo=%q", reply, ws.UndoLabel())
+			if summary != "Added two designs" {
+				t.Fatalf("summary=%q", summary)
 			}
 		})
 	}
@@ -82,7 +78,9 @@ func TestAgentACPImage(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			_, err := runACPAgent(ctx, provider, "A real request", path)
+			req := testRequest(t, "A real request")
+			req.Attachment = path
+			_, err := runACPAgent(ctx, provider, req)
 			if mode == "image" && err != nil {
 				t.Fatal(err)
 			}
@@ -102,7 +100,7 @@ func TestAgentACPCancel(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			done := make(chan error, 1)
-			go func() { _, err := runACPAgent(ctx, provider, "A real request", ""); done <- err }()
+			go func() { _, err := runACPAgent(ctx, provider, testRequest(t, "A real request")); done <- err }()
 			deadline := time.NewTimer(5 * time.Second)
 			defer deadline.Stop()
 			ticker := time.NewTicker(10 * time.Millisecond)
@@ -139,10 +137,10 @@ func TestAgentACPOutputLimit(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
 	client := &agentACPClient{session: "test", cancel: cancel}
-	for _, text := range []string{strings.Repeat("x", Limit*2), "x"} {
+	for _, text := range []string{strings.Repeat("x", summaryLimit), "x"} {
 		_ = client.SessionUpdate(ctx, acp.SessionNotification{SessionId: "test", Update: acp.UpdateAgentMessageText(text)})
 	}
-	if context.Cause(ctx) == nil || !strings.Contains(context.Cause(ctx).Error(), "32 MiB") || client.text.Len() != Limit*2 {
+	if context.Cause(ctx) == nil || !strings.Contains(context.Cause(ctx).Error(), "1 MiB") || client.text.Len() != summaryLimit {
 		t.Fatalf("cause=%v, buffered=%d", context.Cause(ctx), client.text.Len())
 	}
 }
@@ -174,23 +172,11 @@ func serveTestACP(mode string) error {
 	var promptID json.RawMessage
 	readOnly := false
 	finish := func() error {
-		doc := `{"version":"2.22","children":[{"id":"blue","type":"rectangle","width":120,"height":80,"fill":"#0000FF"}]}`
-		if mode == "temporary-path" {
-			cwd, _ := os.Getwd()
-			doc = `{"asset":"` + cwd + `/asset.png"}`
-		}
-		raw, _ := json.Marshal(Reply{Summary: "Added a blue rectangle", Document: doc})
-		switch mode {
-		case "malformed":
-			raw = []byte("not JSON")
-		case "incomplete":
-			raw = []byte(`{"summary":"missing document"}`)
-		}
 		for _, chunk := range []struct{ session, kind, text string }{
 			{"other", "agent_message_chunk", "ignore unrelated session"},
 			{"test", "agent_thought_chunk", "ignore reasoning"},
-			{"test", "agent_message_chunk", string(raw[:len(raw)/2])},
-			{"test", "agent_message_chunk", string(raw[len(raw)/2:])},
+			{"test", "agent_message_chunk", "Added two "},
+			{"test", "agent_message_chunk", "designs"},
 		} {
 			if err := send(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
 				"sessionId": chunk.session, "update": map[string]any{"sessionUpdate": chunk.kind, "content": map[string]any{"type": "text", "text": chunk.text}},
@@ -203,6 +189,12 @@ func serveTestACP(mode string) error {
 			stop = "max_tokens"
 		}
 		return respond(promptID, map[string]any{"stopReason": stop})
+	}
+	askPermission := func(id, name string) error {
+		return send(map[string]any{"jsonrpc": "2.0", "id": id, "method": "session/request_permission", "params": map[string]any{
+			"sessionId": "test", "toolCall": map[string]any{"toolCallId": id, "title": name},
+			"options": []map[string]string{{"optionId": "allow", "name": "Allow", "kind": "allow_once"}},
+		}})
 	}
 	for scanner.Scan() {
 		var request struct {
@@ -236,8 +228,16 @@ func serveTestACP(mode string) error {
 				return err
 			}
 			cwd, _ := os.Getwd()
-			if params.Cwd != cwd || !strings.HasPrefix(filepath.Base(cwd), "penpoc-agent-") || len(params.McpServers) != 0 {
-				return errors.New("session was not isolated from the document workspace")
+			if params.Cwd != cwd {
+				return fmt.Errorf("session cwd %q is not the agent's working directory %q", params.Cwd, cwd)
+			}
+			if len(params.McpServers) != 1 || params.McpServers[0].Stdio == nil {
+				return errors.New("session/new did not carry the Penpoc MCP server")
+			}
+			server := params.McpServers[0].Stdio
+			if server.Name != "penpoc" || server.Command != "/opt/penpoc" || strings.Join(server.Args, " ") != "mcp" ||
+				len(server.Env) != 1 || server.Env[0].Name != "PENPOC_AGENT_TURN" || server.Env[0].Value != "turn-1" {
+				return fmt.Errorf("unexpected MCP server %+v", server)
 			}
 			if mode == "auth" {
 				if err := send(map[string]any{"jsonrpc": "2.0", "id": request.ID, "error": map[string]any{"code": -32000, "message": "Authentication required"}}); err != nil {
@@ -282,10 +282,7 @@ func serveTestACP(mode string) error {
 					return err
 				}
 			} else if mode == "permission" {
-				if err := send(map[string]any{"jsonrpc": "2.0", "id": "permission", "method": "session/request_permission", "params": map[string]any{
-					"sessionId": "test", "toolCall": map[string]any{"toolCallId": "shell", "title": "Run a command"},
-					"options": []map[string]string{{"optionId": "allow", "name": "Allow", "kind": "allow_once"}},
-				}}); err != nil {
+				if err := askPermission("permission-penpoc", "mcp__penpoc__execute"); err != nil {
 					return err
 				}
 			} else if err := finish(); err != nil {
@@ -302,11 +299,23 @@ func serveTestACP(mode string) error {
 				return err
 			}
 		case "":
-			if string(request.ID) != `"permission"` || !strings.Contains(string(request.Result), `"cancelled"`) {
-				return errors.New("tool permission was not denied")
-			}
-			if err := finish(); err != nil {
-				return err
+			switch string(request.ID) {
+			case `"permission-penpoc"`:
+				if !strings.Contains(string(request.Result), `"optionId":"allow"`) {
+					return errors.New("Penpoc's own tool was not allowed")
+				}
+				if err := askPermission("permission-shell", "Run a command"); err != nil {
+					return err
+				}
+			case `"permission-shell"`:
+				if !strings.Contains(string(request.Result), `"cancelled"`) {
+					return errors.New("other tool permission was not denied")
+				}
+				if err := finish(); err != nil {
+					return err
+				}
+			default:
+				return fmt.Errorf("unexpected response %s", request.ID)
 			}
 		default:
 			return fmt.Errorf("unexpected ACP method %q", request.Method)

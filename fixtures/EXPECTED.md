@@ -67,7 +67,7 @@ renderer-dependent — text bounds checks accept ±10%.
 - `color.action.primary` aliases `palette.accent`. Imported Button fills resolve the library token, even though the consumer has a same-named local token.
 - Game card contains a linked nested Button. `custom-card` overrides its fill with the consumer's `$palette.accent` and label with "Continue"; the other card remains bound to the source.
 - Body recipes persist font family/size/weight and ink token references. All example fonts are installed DejaVu Sans.
-- `romlin.tokens.json` supplies supported colors, an alias, px spacing and scalar font tokens. `romlin-agent-response.json` is a representative saved `{summary, document}` response which changes only the footer and preserves the system import/metadata.
+- `romlin.tokens.json` supplies supported colors, an alias, px spacing and scalar font tokens.
 
 ## Malformed files
 

@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"penpoc/internal/history"
 	"penpoc/internal/pen"
 )
 
@@ -76,6 +77,8 @@ func Run() error {
 	// MCP-02: the tool bus serves every open document's session on the
 	// app socket, filePath-keyed like the reference pencil-<app>.sock.
 	appTools.dispatch = mygo.RunOnMain
+	appTools.recordVersion = func(path string, data []byte, reason history.Reason) { recordVersion(path, data, reason) }
+	appTools.openDesign = openProjectDesign
 	serveToolSocket(appTools, appSocketPath())
 
 	mygo.App.WhenReady(openDashboard)

@@ -2,11 +2,16 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/auron-labs/harness-detect/packages/golang/harnessdetect"
+	acp "github.com/caelis-labs/acp-go-sdk"
 )
 
 type Provider struct {
@@ -58,10 +63,61 @@ func DetectProviders() ([]Provider, error) {
 	return providers, nil
 }
 
-// Run sends one request using this provider's protocol and launch settings.
-func (p Provider) Run(ctx context.Context, prompt, attachment string) (Reply, error) {
+// toolServerName is how agents see Penpoc's MCP server; ACP agents prefix tool
+// names with it, which the permission check relies on.
+const toolServerName = "penpoc"
+
+// ToolServer is the stdio MCP server an agent launches to reach Penpoc's tools.
+type ToolServer struct {
+	Command string
+	Args    []string
+	Env     map[string]string
+}
+
+// Request is one agent turn.
+type Request struct {
+	Prompt     string
+	Attachment string // optional reference image path
+	Dir        string // working directory: the project folder
+	Tools      ToolServer
+}
+
+// Run sends one request using this provider's protocol and launch settings and
+// returns the agent's closing message. The agent edits designs through the
+// tool server, so there is no document to return.
+func (p Provider) Run(ctx context.Context, req Request) (string, error) {
 	if p.codex {
-		return runAgent(ctx, p.executable, prompt, attachment)
+		return runAgent(ctx, p.executable, req)
 	}
-	return runACPAgent(ctx, p, prompt, attachment)
+	return runACPAgent(ctx, p, req)
+}
+
+// codexConfig renders the server as per-invocation `-c` overrides. Codex
+// refuses tools annotated as destructive, such as execute, under its
+// non-interactive "never" approval policy unless the server's tools are
+// approved, so Penpoc's own tools are approved here and nothing else is.
+func (s ToolServer) codexConfig(name string) []string {
+	quote := func(v any) string {
+		b, _ := json.Marshal(v) // JSON strings and arrays are valid TOML values
+		return string(b)
+	}
+	prefix := "mcp_servers." + name + "."
+	args := []string{"-c", prefix + "command=" + quote(s.Command), "-c", prefix + "args=" + quote(append([]string{}, s.Args...)), "-c", prefix + "default_tools_approval_mode=\"approve\""}
+	if len(s.Env) > 0 {
+		pairs := make([]string, 0, len(s.Env))
+		for _, key := range slices.Sorted(maps.Keys(s.Env)) {
+			pairs = append(pairs, quote(key)+"="+quote(s.Env[key]))
+		}
+		args = append(args, "-c", prefix+"env={"+strings.Join(pairs, ",")+"}")
+	}
+	return args
+}
+
+// acpServer renders the server for ACP session/new.
+func (s ToolServer) acpServer(name string) acp.McpServer {
+	env := []acp.EnvVariable{}
+	for _, key := range slices.Sorted(maps.Keys(s.Env)) {
+		env = append(env, acp.EnvVariable{Name: key, Value: s.Env[key]})
+	}
+	return acp.McpServer{Stdio: &acp.McpServerStdio{Name: name, Command: s.Command, Args: append([]string{}, s.Args...), Env: env}}
 }

@@ -67,15 +67,15 @@ ACP support uses [harness-detect](https://github.com/auron-labs/harness-detect) 
 
 Codex and Claude require their ACP adapters to appear as ACP choices; the base CLIs alone do not provide these entries. Config directories without executables are not offered. A detected executable can still need a newer version, authentication, or additional runtime dependencies. Sign-in and protocol errors appear in the conversation. The desktop application's `PATH` can differ from a terminal's, especially on macOS.
 
-Each ACP request starts a fresh process and session in a temporary directory, receives the current document and conversation, and uses the harness's configured model and account. Penpoc denies ACP tool-permission requests, advertises no client filesystem or terminal access, and selects an advertised `read-only` or `plan` mode when available. **ACP does not sandbox a process or disable its own tools, plugins, or saved permissions. Use trusted harnesses and configure their own tool/sandbox policies.** ACP replies must contain the requested JSON proposal; malformed or incomplete replies are rejected. Optional PNG/JPEG references are sent as image content only when the agent advertises image support.
+Each request starts a fresh agent process in the project folder (or the design's folder outside a project) and gives it Penpoc's MCP server, `penpoc mcp`, launched from the running Penpoc binary. ACP agents receive it in `session/new`; Codex receives it through per-invocation `-c` overrides, so your own Codex configuration is untouched. The agent designs through the same tools as an external agent: `get_style` to read the attached system, `create_design` for extra files, `execute` to edit, and `save`. It uses the harness's configured model and account. Penpoc allows its own tools, denies every other ACP permission request, advertises no client filesystem or terminal access, and selects an advertised `read-only` mode when available. **ACP does not sandbox a process or disable its own tools, plugins, or saved permissions. Use trusted harnesses and configure their own tool/sandbox policies.** Optional PNG/JPEG references are sent as image content only when the agent advertises image support. Save a design before asking the agent to change it.
 
-The existing **Codex · GPT-6.1-sol** option remains available when `codex` is installed. It uses `codex login` and a temporary, read-only Codex CLI session without requiring an ACP adapter.
+The existing **Codex · GPT-6.1-sol** option remains available when `codex` is installed. It uses `codex login` and a read-only Codex CLI session without requiring an ACP adapter.
 
-Penpoc validates the returned document before applying it as one undo step. If the document changed or reloaded while the agent worked, the result is rejected so it cannot overwrite those edits. **Stop** cancels the turn and stops its process; an unresponsive ACP process is terminated after a short cleanup deadline. Provider and validation errors appear in the conversation.
+Tool edits appear in the editor as the agent works. Within one turn, all of the agent's changes to a design are one undo step, and each design the agent changes gets one "Before agent changes" version. Designs the agent creates open in their own tabs and are undoable the same way. **Stop** cancels the turn and stops its process; changes made before it stopped stay and can be undone. An unresponsive ACP process is terminated after a short cleanup deadline. Provider errors appear in the conversation.
 
-The Agent receives the attached system's compact catalogue directly, including qualified tokens, mode values, text styles, and component guidance. Ask it to build an empty system from a prompt or PNG/JPEG reference, or to use the attached system in a consumer. Each request edits only the current document. Existing system metadata and the selected library import are preserved; attach another system through the UI.
+Ask the agent to design with the attached system, for example "design a sign-in screen and a dashboard as two files using the attached system". It reads the system's tokens, modes, text styles and components through `get_style`, and creates the new designs bound to it. Attaching another system to an existing design is done in the UI.
 
-Conversations last for the editor session. Agent requests send document content, conversation history, and attached images through the selected harness to its configured model service, using that account's model access and usage limits. Switching agents sends the current conversation to the newly selected harness on the next request.
+Conversations last for the editor session. Agent requests send the conversation history and attached images through the selected harness to its configured model service, using that account's model access and usage limits; the agent reads design content through the tools. Switching agents sends the current conversation to the newly selected harness on the next request.
 
 ## Local storage
 
@@ -91,13 +91,7 @@ go vet ./...
 go build -o penpoc ./cmd/penpoc
 ```
 
-Tests cover document operations, project registration/import/recovery, native editor controls and navigation, local-agent discovery, ACP streaming/permissions/cancellation, design-system bindings/interchange, saved Agent responses, and rendered fixtures. Run `./penpoc` to open the compiled application.
-
-The live Agent test is opt-in and makes a real request using your Codex account:
-
-```sh
-PENPOC_TEST_LIVE_AGENT=1 go test ./internal/agent -run '^TestAgentLiveCodex$' -count=1
-```
+Tests cover document operations, project registration/import/recovery, native editor controls and navigation, local-agent discovery, ACP streaming/permissions/cancellation, design-system bindings/interchange, per-turn Agent undo grouping and design creation, and rendered fixtures. Run `./penpoc` to open the compiled application.
 
 ## UI harness
 
@@ -114,7 +108,7 @@ Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`; see t
 - `cmd/penpoc`: executable entry point for the desktop app and headless commands.
 - `cmd/harness`: development entry point serving seeded views as mygo-mcp fixtures.
 - `internal/pen`: document parsing, validation, components, variables, layout, scripts, and undo/redo.
-- `internal/agent`: local harness discovery, Codex/ACP communication, and document proposal validation and application.
+- `internal/agent`: local harness discovery, Codex/ACP communication, and the MCP server configuration passed to agents.
 - `internal/projects`: project registration, discovery, selection persistence, and design imports.
 - `internal/editor`: native windows, editing sessions, rendering, import/export, headless commands, and the tool socket. Bundled runtime assets and design skills live beside their consumers here.
 - `fixtures`: shared documents and rendering goldens; tests stay with their owning packages.

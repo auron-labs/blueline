@@ -64,6 +64,17 @@ func TestRecordSkipsContentEqualToNewestVersion(t *testing.T) {
 	}
 }
 
+func TestKeptVersionEqualToAutosaveSurvivesCoalescing(t *testing.T) {
+	f := newFixture(t)
+	f.record("one", Autosaved)
+	f.record("one", BeforeAgent)
+	f.record("two", Autosaved)
+	vs := f.list()
+	if len(vs) != 2 || vs[1].Reason != BeforeAgent {
+		t.Fatalf("versions = %+v, want the agent's starting point kept", vs)
+	}
+}
+
 func TestListIsNewestFirstAndReadReturnsContent(t *testing.T) {
 	f := newFixture(t)
 	f.record("old", BeforeAgent)

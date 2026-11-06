@@ -237,12 +237,16 @@ func WatchDesigns(selections <-chan Project, stop <-chan struct{}, interval time
 }
 
 // createProjectDesign reserves a fresh filename so existing designs are never overwritten.
-func CreateDesign(p Project) (string, error) {
+func CreateDesign(p Project) (string, error) { return CreateNamedDesign(p, "Untitled") }
+
+// CreateNamedDesign writes an empty design called name, adding a number when
+// that name is taken.
+func CreateNamedDesign(p Project, name string) (string, error) {
 	var data strings.Builder
 	if err := pen.NewDocument().Write(&data); err != nil {
 		return "", err
 	}
-	return WriteProjectDesign(p, "Untitled", []byte(data.String()))
+	return WriteProjectDesign(p, name, []byte(data.String()))
 }
 
 func CreateProjectDesignSystem(p Project, title string) (string, error) {
@@ -257,7 +261,23 @@ func CreateProjectDesignSystem(p Project, title string) (string, error) {
 	return WriteProjectDesign(p, title+".lib.pen", data)
 }
 
+// DefaultModes selects each axis's first mode, the system's own default.
+func DefaultModes(system *pen.Document) pen.Theme {
+	modes := pen.Theme{}
+	for axis, values := range system.Themes {
+		if len(values) > 0 {
+			modes[axis] = values[0]
+		}
+	}
+	return modes
+}
+
 func CreateProjectDesignUsingSystem(p Project, path string, modes pen.Theme) (string, error) {
+	return CreateNamedDesignUsingSystem(p, "Untitled", path, modes)
+}
+
+// CreateNamedDesignUsingSystem is CreateProjectDesignUsingSystem with a chosen name.
+func CreateNamedDesignUsingSystem(p Project, name, path string, modes pen.Theme) (string, error) {
 	system, err := pen.ReadDesignSystem(path)
 	if err != nil {
 		return "", err
@@ -296,7 +316,7 @@ func CreateProjectDesignUsingSystem(p Project, path string, modes pen.Theme) (st
 	if err != nil {
 		return "", err
 	}
-	return WriteProjectDesign(p, "Untitled", data)
+	return WriteProjectDesign(p, name, data)
 }
 
 func WriteProjectDesign(p Project, name string, data []byte) (string, error) {

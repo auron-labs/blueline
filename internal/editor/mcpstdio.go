@@ -31,6 +31,15 @@ const mcpAppNotRunning = "Penpoc is not running. Open Penpoc with this project, 
 
 var mcpRequestID atomic.Int64
 
+// mcpClientID identifies this server to the app. The in-app agent launches it
+// with its turn's token, which lets the app group that turn's edits.
+func mcpClientID() string {
+	if token := os.Getenv(agentTurnEnv); token != "" {
+		return token
+	}
+	return "penpoc-mcp"
+}
+
 // cliMCP serves MCP on stdin/stdout until the client disconnects.
 func cliMCP() int {
 	server, err := newMCPServer(appSocketPath())
@@ -91,7 +100,7 @@ func callToolBus(ctx context.Context, sock, name string, args json.RawMessage) (
 	}
 	var req toolRequest
 	req.Type = "tool_request"
-	req.Data.ClientID = "penpoc-mcp"
+	req.Data.ClientID = mcpClientID()
 	req.Data.RequestID = int(mcpRequestID.Add(1))
 	req.Data.Name = name
 	req.Data.Payload = args

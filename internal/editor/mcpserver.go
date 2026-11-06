@@ -16,6 +16,7 @@ import (
 
 	"github.com/dop251/goja"
 
+	"penpoc/internal/history"
 	"penpoc/internal/pen"
 )
 
@@ -51,6 +52,10 @@ type toolHost struct {
 	sessions map[string]*session // file path → session
 	dispatch func(func())        // GUI hosts run socket requests on the document's UI thread.
 	mu       sync.Mutex          // Headless hosts serialize requests from concurrent clients.
+
+	turns         map[string]*agentTurn // in-app agent turns by token
+	recordVersion func(path string, data []byte, reason history.Reason)
+	openDesign    func(path string) (string, error) // opens a design in the editor; returns its registered path
 }
 
 // Registration follows the document's owner thread, including Save As and close.
@@ -88,6 +93,13 @@ func (h *toolHost) pick(filePath string) (*session, error) {
 }
 
 func (h *toolHost) call(name string, payload json.RawMessage) (any, error) {
+	return h.callFrom("", name, payload)
+}
+
+// callFrom runs a tool for a client; an in-app agent turn's token as client
+// groups its edits (see agent_turn.go).
+func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any, error) {
+	turn := h.turns[clientID]
 	var p struct {
 		FilePath string `json:"filePath"`
 		Path     string `json:"path"`
@@ -118,7 +130,12 @@ func (h *toolHost) call(name string, payload json.RawMessage) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return s.executeTool(payload)
+		if turn != nil {
+			return h.executeInTurn(turn, p.FilePath, s, payload)
+		}
+		return s.executeTool(payload, "MCP execute")
+	case "create_design":
+		return h.createDesign(turn, payload)
 	default:
 		return nil, fmt.Errorf("unknown tool %q", name)
 	}
@@ -146,7 +163,7 @@ func (h *toolHost) saveDocument(filePath string) (any, error) {
 // executeTool runs a JavaScript snippet against the document inside a
 // Workspace transaction (undoable), matching the reference `execute`
 // contract: a `doc` binding exposes find/create/set/remove.
-func (s *session) executeTool(payload json.RawMessage) (any, error) {
+func (s *session) executeTool(payload json.RawMessage, label string) (any, error) {
 	var p struct {
 		Input string `json:"input"`
 	}
@@ -154,7 +171,7 @@ func (s *session) executeTool(payload json.RawMessage) (any, error) {
 		return nil, fmt.Errorf("execute: input required")
 	}
 	var out any
-	err := s.ws.Edit("MCP execute", func(d *pen.Document) error {
+	err := s.ws.Edit(label, func(d *pen.Document) error {
 		vm := goja.New()
 		find := func(id string) *pen.Node {
 			var hit *pen.Node
@@ -333,7 +350,7 @@ func (h *toolHost) response(req toolRequest) ([]byte, error) {
 	var raw []byte
 	var err error
 	run := func() {
-		resp.Data.Result, err = h.call(req.Data.Name, req.Data.Payload)
+		resp.Data.Result, err = h.callFrom(req.Data.ClientID, req.Data.Name, req.Data.Payload)
 		resp.Data.Error = ""
 		if err != nil {
 			resp.Data.Error = err.Error()

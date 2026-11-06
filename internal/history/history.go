@@ -96,7 +96,13 @@ func (s *Store) Record(path string, data []byte, reason Reason) (bool, error) {
 	if n := len(idx.Versions); n > 0 {
 		last := idx.Versions[n-1]
 		if last.SHA256 == v.SHA256 {
-			return false, nil
+			// Relabel an equal autosave so a later autosave in the same
+			// bucket cannot coalesce the explicitly kept version away.
+			if reason == Autosaved || last.Reason != Autosaved {
+				return false, nil
+			}
+			idx.Versions[n-1].Reason = reason
+			return false, writeIndex(dir, idx)
 		}
 		// Coalescing by wall-clock bucket keeps the newest autosave's own
 		// time without a window that slides forever during long sessions.

@@ -1,13 +1,14 @@
 package editor
 
-// The agent proposes a whole document through a local harness. Only the
-// editor's UI thread can validate and commit that proposal as one undo step.
+// The agent edits designs through Penpoc's MCP tools. Each turn's edits are
+// grouped per design by the tool host (see agent_turn.go).
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -17,8 +18,8 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"penpoc/internal/agent"
-	"penpoc/internal/history"
 	"penpoc/internal/pen"
+	"penpoc/internal/projects"
 )
 
 type agentMessage struct {
@@ -38,6 +39,7 @@ type agentPanel struct {
 	running                                        bool
 	started                                        time.Time
 	cancel                                         context.CancelFunc
+	turn                                           string // tool host token of the running turn
 	closed                                         bool
 }
 
@@ -72,7 +74,7 @@ func (a *editorApp) agentView(c *ui.Context) {
 		ui.Scroll(c.Key("agent-transcript-" + conversation.title)).Grow(1).FillWidth().Padding(16).Gap(14).Children(func() {
 			if len(conversation.messages) == 0 {
 				components.Text(c, "Design with your agent").Bold().FontSize(15)
-				components.Text(c, "Describe a change to this document. Choose a local agent below; applied changes can be undone.").Wrap().TextColor(colors.muted)
+				components.Text(c, "Describe what to design. The agent works in this project through Penpoc's tools; every change can be undone.").Wrap().TextColor(colors.muted)
 			}
 			for i, message := range conversation.messages {
 				ui.Column(c.Key(fmt.Sprintf("message-%d", i))).FillWidth().Gap(6).Children(func() {
@@ -87,7 +89,7 @@ func (a *editorApp) agentView(c *ui.Context) {
 			if p.running {
 				c.After(time.Second)
 				components.Text(c, fmt.Sprintf("Working · %ds", int(time.Since(p.started).Seconds()))).TextColor(colors.accent)
-				components.Text(c, "Generating and validating document changes…").Wrap().TextColor(colors.muted)
+				components.Text(c, "Changes appear in the editor as the agent works.").Wrap().TextColor(colors.muted)
 			}
 		})
 		ui.Column(c).Padding(12).Gap(8).Children(func() {
@@ -154,6 +156,10 @@ func (a *editorApp) cancelAgent() {
 	if a.agent.cancel != nil {
 		a.agent.cancel()
 	}
+	if a.agent.turn != "" {
+		appTools.endTurn(a.agent.turn)
+		a.agent.turn = ""
+	}
 }
 
 func (a *editorApp) startAgent() {
@@ -166,17 +172,24 @@ func (a *editorApp) startAgent() {
 		p.notice = "Choose a local agent, or refresh to detect installed agents."
 		return
 	}
-	snapshot, err := a.sess.doc.Bytes()
+	path := a.doc.Path()
+	if path == "" {
+		p.notice = "Save this design before asking the agent to change it."
+		return
+	}
+	executable, err := os.Executable()
 	if err != nil {
 		p.notice = err.Error()
 		return
 	}
-	if a.doc != nil {
-		recordVersion(a.doc.Path(), snapshot, history.BeforeAgent)
+	project := a.activeProject()
+	dir := filepath.Dir(path)
+	if project != nil {
+		dir = project.Path
 	}
 	conversation := p.conversation()
 	request := strings.TrimSpace(p.prompt)
-	prompt, err := buildAgentPrompt(a.sess.doc, snapshot, conversation.messages, request)
+	prompt, err := buildAgentPrompt(path, project, a.sess.doc.DesignSystemContext(), conversation.messages, request)
 	if err != nil {
 		p.notice = err.Error()
 		return
@@ -186,83 +199,75 @@ func (a *editorApp) startAgent() {
 		shown += "\nReference: " + filepath.Base(p.attachment)
 	}
 	conversation.messages = append(conversation.messages, agentMessage{"You", shown})
-	attachment, dir := p.attachment, a.sess.doc.Dir()
-	original := a.sess.doc
+	attachment := p.attachment
 	p.prompt, p.attachment, p.notice = "", "", ""
+	token := appTools.beginTurn(project)
 	ctx, cancel := context.WithCancel(context.Background())
-	p.cancel, p.running, p.started = cancel, true, time.Now()
-	requestState := agentRequest{ctx, conversation, original, snapshot, dir}
+	p.cancel, p.running, p.started, p.turn = cancel, true, time.Now(), token
+	req := agent.Request{Prompt: prompt, Attachment: attachment, Dir: dir, Tools: agent.ToolServer{
+		Command: executable, Args: []string{"mcp"}, Env: map[string]string{agentTurnEnv: token},
+	}}
 	win := a.win
 	go func() {
-		reply, err := provider.Run(ctx, prompt, attachment)
-		var candidate *pen.Document
-		if err == nil {
-			candidate, err = agent.ParseDocument(reply.Document, snapshot, dir)
-		}
+		summary, err := provider.Run(ctx, req)
 		win.Update(func() {
 			defer cancel()
-			a.finishAgent(requestState, reply, candidate, err)
+			a.finishAgent(ctx, conversation, token, summary, err)
 		})
 	}()
 }
 
-type agentRequest struct {
-	ctx          context.Context
-	conversation *agentConversation
-	document     *pen.Document
-	snapshot     []byte
-	dir          string
-}
-
-// finishAgent runs on the UI thread; cancellation and reloads win over a result.
-func (a *editorApp) finishAgent(request agentRequest, reply agent.Reply, candidate *pen.Document, err error) {
+// finishAgent runs on the UI thread; cancellation wins over a result. Edits the
+// agent made before it stopped stay in their designs and remain undoable.
+func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversation, token, summary string, err error) {
 	p := &a.agent
 	if p.closed {
 		return
 	}
-	p.running, p.cancel = false, nil
-	if request.ctx.Err() != nil {
-		err = request.ctx.Err()
+	p.running, p.cancel, p.turn = false, nil, ""
+	changed := appTools.endTurn(token)
+	if ctx.Err() != nil {
+		err = ctx.Err()
 	}
-	if err == nil && a.sess.doc != request.document {
-		err = errors.New("The document was reloaded while the agent worked. No changes applied; send the request again.")
+	text := summary
+	switch {
+	case errors.Is(err, context.Canceled):
+		text = "Canceled."
+	case err != nil:
+		text = "The agent stopped: " + err.Error()
+	case text == "":
+		text = "Done."
 	}
-	changed := false
-	if err == nil {
-		changed, err = agent.ApplyDocument(a.sess.ws, request.snapshot, request.dir, candidate)
-	}
-	text := reply.Summary
-	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			text = "Canceled. No document changes applied."
-		} else {
-			text = "Could not apply changes: " + err.Error()
+	if len(changed) > 0 {
+		names := make([]string, len(changed))
+		for i, path := range changed {
+			names[i] = filepath.Base(path)
 		}
-	} else {
-		if changed {
-			text += "\nApplied as one undo step."
-		} else {
-			text += "\nNo document changes were needed."
-		}
-		a.sess.refresh()
+		text += "\nChanged " + strings.Join(names, ", ") + ". Undo reverts each design's changes in one step."
 	}
 	p.notice = ""
-	request.conversation.messages = append(request.conversation.messages, agentMessage{"Agent", text})
+	conversation.messages = append(conversation.messages, agentMessage{"Agent", text})
+	a.sess.refresh()
 }
 
-func buildAgentPrompt(d *pen.Document, snapshot []byte, messages []agentMessage, request string) (string, error) {
+func buildAgentPrompt(path string, project *projects.Project, system *pen.DesignSystemContext, messages []agentMessage, request string) (string, error) {
 	transcript, err := json.Marshal(messages)
 	if err != nil {
 		return "", err
 	}
-	catalogue, err := json.Marshal(d.DesignSystemContext())
-	if err != nil {
-		return "", err
+	var info strings.Builder
+	fmt.Fprintf(&info, "Current design: %s\n", path)
+	if project != nil {
+		fmt.Fprintf(&info, "Project: %s (%s)\n", project.Name, project.Path)
+	} else {
+		info.WriteString("Project: none. This design is outside a Penpoc project, so create_design is unavailable.\n")
 	}
-	prompt := agent.Instructions + "\nDesign system catalogue:\n" + string(catalogue) + "\nPrevious conversation:\n" + string(transcript) + "\nCurrent document:\n" + string(snapshot) + "\nUser request:\n" + request
-	// Count the exact text shared by Codex and ACP, including instructions and catalogue.
+	if system != nil && system.Title != "" {
+		fmt.Fprintf(&info, "Design system: %q. Pass it as designSystem to create_design.\n", system.Title)
+	}
+	prompt := agent.Instructions + "\n\n" + info.String() + "Previous conversation:\n" + string(transcript) + "\nUser request:\n" + request
 	if len(prompt) > agent.Limit {
-		return "", errors.New("Document, design system and conversation exceed the agent's 16 MiB input limit. Shorten the request or start a new conversation.")
+		return "", errors.New("The conversation exceeds the agent's 16 MiB input limit. Shorten the request or start a new conversation.")
 	}
 	return prompt, nil
 }

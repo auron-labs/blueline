@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -21,8 +20,24 @@ type agentACPClient struct {
 	cancel  context.CancelCauseFunc
 }
 
-func (*agentACPClient) RequestPermission(context.Context, acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
+// RequestPermission allows Penpoc's own tools and refuses everything else
+// until the panel can ask the user.
+func (*agentACPClient) RequestPermission(_ context.Context, req acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
+	if isPenpocTool(req.ToolCall) {
+		for _, option := range req.Options {
+			if option.Kind == acp.PermissionOptionKindAllowOnce {
+				return acp.RequestPermissionResponse{Outcome: acp.NewRequestPermissionOutcomeSelected(option.OptionId)}, nil
+			}
+		}
+	}
 	return acp.RequestPermissionResponse{Outcome: acp.NewRequestPermissionOutcomeCancelled()}, nil
+}
+
+// isPenpocTool recognises MCP calls to Penpoc's server by the `mcp__penpoc__`
+// prefix agents give its tool names.
+func isPenpocTool(call acp.ToolCallUpdate) bool {
+	prefix := "mcp__" + toolServerName + "__"
+	return call.Name != nil && strings.HasPrefix(*call.Name, prefix) || call.Title != nil && strings.HasPrefix(*call.Title, prefix)
 }
 
 func (c *agentACPClient) SessionUpdate(_ context.Context, notification acp.SessionNotification) error {
@@ -33,8 +48,8 @@ func (c *agentACPClient) SessionUpdate(_ context.Context, notification acp.Sessi
 		return nil
 	}
 	text := chunk.Content.Text.Text
-	if len(text) > Limit*2-c.text.Len() {
-		err := errors.New("agent response exceeds 32 MiB")
+	if len(text) > summaryLimit-c.text.Len() {
+		err := errors.New("agent response exceeds 1 MiB")
 		c.cancel(err)
 		return err
 	}
@@ -42,23 +57,18 @@ func (c *agentACPClient) SessionUpdate(_ context.Context, notification acp.Sessi
 	return nil
 }
 
-func runACPAgent(ctx context.Context, provider Provider, prompt, attachment string) (reply Reply, err error) {
+func runACPAgent(ctx context.Context, provider Provider, req Request) (reply string, err error) {
 	if err := ctx.Err(); err != nil {
-		return reply, err
+		return "", err
 	}
-	blocks := []acp.ContentBlock{acp.TextBlock(prompt)}
-	if attachment != "" {
-		data, format, err := readAgentImage(attachment)
+	blocks := []acp.ContentBlock{acp.TextBlock(req.Prompt)}
+	if req.Attachment != "" {
+		data, format, err := readAgentImage(req.Attachment)
 		if err != nil {
-			return reply, err
+			return "", err
 		}
 		blocks = append(blocks, acp.ImageBlock(base64.StdEncoding.EncodeToString(data), "image/"+format))
 	}
-	dir, err := os.MkdirTemp("", "penpoc-agent-")
-	if err != nil {
-		return reply, err
-	}
-	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
 
 	// Own the process separately so cancellation can send session/cancel before teardown.
 	processCtx, stopProcess := context.WithCancel(context.WithoutCancel(ctx))
@@ -70,16 +80,16 @@ func runACPAgent(ctx context.Context, provider Provider, prompt, attachment stri
 	process, err := stdio.StartClient(processCtx, client, stdio.Command{
 		Executable: provider.executable,
 		Args:       provider.args,
-		Dir:        dir,
+		Dir:        req.Dir,
 		Stderr:     &diagnostics,
 		WaitDelay:  time.Second,
 	}, acp.ConnectionOptions{
-		// The response envelope and ACP string encoding add overhead to the document budget.
+		// Tool results such as a document's style context travel in these frames.
 		MaxFrameSize:         Limit * 8,
 		MaxNotificationBytes: Limit * 8,
 	})
 	if err != nil {
-		return reply, fmt.Errorf("start %s: %w", provider.Name, err)
+		return "", fmt.Errorf("start %s: %w", provider.Name, err)
 	}
 	defer func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -112,16 +122,16 @@ func runACPAgent(ctx context.Context, provider Provider, prompt, attachment stri
 		ClientInfo:      &acp.Implementation{Name: "penpoc", Version: "dev"},
 	})
 	if err != nil {
-		return reply, fmt.Errorf("initialize ACP: %w", err)
+		return "", fmt.Errorf("initialize ACP: %w", err)
 	}
 	if initialized.ProtocolVersion != acp.ProtocolVersion(acp.WireProtocolVersion) {
-		return reply, fmt.Errorf("unsupported ACP protocol version %d", initialized.ProtocolVersion)
+		return "", fmt.Errorf("unsupported ACP protocol version %d", initialized.ProtocolVersion)
 	}
-	if attachment != "" && !initialized.AgentCapabilities.PromptCapabilities.Image {
-		return reply, errors.New("this agent does not support reference images; remove the attachment and retry")
+	if req.Attachment != "" && !initialized.AgentCapabilities.PromptCapabilities.Image {
+		return "", errors.New("this agent does not support reference images; remove the attachment and retry")
 	}
 	session, err := process.Connection.NewSessionWithResponseHook(connectCtx, acp.NewSessionRequest{
-		Cwd: dir, McpServers: []acp.McpServer{},
+		Cwd: req.Dir, McpServers: []acp.McpServer{req.Tools.acpServer(toolServerName)},
 	}, func(_ context.Context, response acp.NewSessionResponse) error {
 		if response.SessionId == "" {
 			return errors.New("agent returned an empty session ID")
@@ -132,15 +142,15 @@ func runACPAgent(ctx context.Context, provider Provider, prompt, attachment stri
 		return nil
 	})
 	if err != nil {
-		return reply, fmt.Errorf("create ACP session: %w", err)
+		return "", fmt.Errorf("create ACP session: %w", err)
 	}
 	if session.Modes != nil {
 		for _, mode := range session.Modes.AvailableModes {
-			if mode.Id == "read-only" || mode.Id == "plan" {
+			if mode.Id == "read-only" {
 				if _, err := process.Connection.SetSessionMode(connectCtx, acp.SetSessionModeRequest{
 					SessionId: session.SessionId, ModeId: mode.Id,
 				}); err != nil {
-					return reply, fmt.Errorf("set ACP mode: %w", err)
+					return "", fmt.Errorf("set ACP mode: %w", err)
 				}
 				break
 			}
@@ -173,16 +183,16 @@ func runACPAgent(ctx context.Context, provider Provider, prompt, attachment stri
 	close(promptDone)
 	<-cancelDone
 	if promptCtx.Err() != nil {
-		return reply, errors.Join(context.Cause(promptCtx), cancelErr)
+		return "", errors.Join(context.Cause(promptCtx), cancelErr)
 	}
 	if err != nil {
-		return reply, fmt.Errorf("ACP prompt: %w", err)
+		return "", fmt.Errorf("ACP prompt: %w", err)
 	}
 	if response.StopReason != acp.StopReasonEndTurn {
-		return reply, fmt.Errorf("agent stopped with %q; no changes applied", response.StopReason)
+		return "", fmt.Errorf("agent stopped with %q; no changes applied", response.StopReason)
 	}
 	client.mu.Lock()
 	text := client.text.String()
 	client.mu.Unlock()
-	return DecodeReply([]byte(text), dir)
+	return strings.TrimSpace(text), nil
 }

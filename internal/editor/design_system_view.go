@@ -36,11 +36,7 @@ func newDesignUsingSystemDialog(p projects.Project, path string) systemDocumentD
 		return d
 	}
 	d.system = system
-	for axis, values := range system.Themes {
-		if len(values) > 0 {
-			d.modes[axis] = values[0]
-		}
-	}
+	d.modes = projects.DefaultModes(system)
 	return d
 }
 

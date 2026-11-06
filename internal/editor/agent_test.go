@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
-	"penpoc/internal/agent"
+	"penpoc/internal/history"
 	"penpoc/internal/pen"
 )
 
@@ -42,45 +43,66 @@ func TestAgentConversationUI(t *testing.T) {
 }
 
 func TestAgentCompletion(t *testing.T) {
-	for _, mode := range []string{"success", "cancel", "reload", "closed"} {
+	for _, mode := range []string{"success", "failure", "cancel", "closed", "answer"} {
 		t.Run(mode, func(t *testing.T) {
-			doc := pen.NewDocument()
-			a := &editorApp{sess: newSession(doc)}
+			a := &editorApp{sess: newSession(pen.NewDocument())}
 			conversation := a.agent.conversation()
-			snapshot, _ := doc.Bytes()
-			candidate, err := agent.ParseDocument(`{"version":"2.22","children":[{"id":"added","type":"rectangle","width":120,"height":80}]}`, snapshot, "")
-			if err != nil {
-				t.Fatal(err)
-			}
+			h := &toolHost{}
+			h.recordVersion = func(string, []byte, history.Reason) {}
+			saved := appTools
+			appTools = h
+			defer func() { appTools = saved }()
+			token := h.beginTurn(nil)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			request := agentRequest{ctx, conversation, doc, snapshot, ""}
-			a.agent.running = true
+			a.agent.running, a.agent.turn = true, token
+			if mode != "answer" && mode != "failure" {
+				doc := newSession(pen.NewDocument())
+				h.sessions = map[string]*session{"/p/home.pen": doc}
+				payload := json.RawMessage(`{"filePath":"/p/home.pen","input":"doc.create('rectangle',{width:10,height:10})"}`)
+				if _, err := h.callFrom(token, "execute", payload); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var err error
 			switch mode {
+			case "failure":
+				err = errors.New("provider failed")
 			case "cancel":
 				cancel()
-			case "reload":
-				a.sess.doc = pen.NewDocument()
-				a.sess.ws.Doc = a.sess.doc
 			case "closed":
 				a.agent.closed = true
 			}
-			a.finishAgent(request, agent.Reply{Summary: "Added the requested rectangle"}, candidate, nil)
-			if mode == "success" {
-				if a.sess.doc.Find("added") == nil || a.sess.ws.UndoLabel() != "Agent changes" {
-					t.Fatal("successful response was not applied")
-				}
-				if !strings.Contains(conversation.messages[0].Text, "Applied as one undo step") {
-					t.Fatalf("success message=%q", conversation.messages[0].Text)
-				}
-				if ctx.Err() != nil {
-					t.Fatalf("completion canceled successful context: %v", ctx.Err())
-				}
-			} else if a.sess.doc.Find("added") != nil {
-				t.Fatal("canceled, reloaded, or closed document accepted response")
+			a.finishAgent(ctx, conversation, token, "Made the home screen", err)
+			text := ""
+			if len(conversation.messages) > 0 {
+				text = conversation.messages[0].Text
 			}
-			if mode != "closed" && a.agent.running {
-				t.Fatal("completion left running state set")
+			switch mode {
+			case "success":
+				if !strings.Contains(text, "Made the home screen") || !strings.Contains(text, "Changed home.pen") {
+					t.Fatalf("success message=%q", text)
+				}
+			case "answer":
+				if text != "Made the home screen" {
+					t.Fatalf("answer message=%q", text)
+				}
+			case "failure":
+				if !strings.Contains(text, "provider failed") {
+					t.Fatalf("failure message=%q", text)
+				}
+			case "cancel":
+				if !strings.HasPrefix(text, "Canceled.") || !strings.Contains(text, "Changed home.pen") {
+					t.Fatalf("canceled message=%q", text)
+				}
+			case "closed":
+				if len(conversation.messages) != 0 {
+					t.Fatal("closed panel received a result")
+				}
+				return
+			}
+			if a.agent.running || a.agent.turn != "" || len(h.turns) != 0 {
+				t.Fatal("completion left the turn running")
 			}
 		})
 	}
