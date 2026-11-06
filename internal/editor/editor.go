@@ -288,7 +288,7 @@ func (s *session) hitRaw(p P) *pen.Expanded {
 		if !ok {
 			return
 		}
-		q = nodeXform(s.doc, e, b).invert(q)
+		q = nodeXform(s.doc, e, b, s.themeOf(e)).invert(q)
 		if !(q.X >= b.X && q.X <= b.X+b.W && q.Y >= b.Y && q.Y <= b.Y+b.H) {
 			return
 		}

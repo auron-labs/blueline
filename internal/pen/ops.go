@@ -23,6 +23,12 @@ type Workspace struct {
 	open       *txn // gesture transaction accumulating snapshots
 	coalesce   string
 
+	// serialized is the document as last committed by Edit, valid only for
+	// serializedDoc. The next Edit reuses it as its before state instead of
+	// serializing the unchanged document again.
+	serialized    []byte
+	serializedDoc *Document
+
 	// Dirty is set by every committed edit; the file layer clears it.
 	Dirty bool
 	// OnChange fires after every committed mutation (including undo).
@@ -51,6 +57,15 @@ func (w *Workspace) snapshot() []byte {
 	return b
 }
 
+// committed returns the serialized document, reusing the bytes the last Edit
+// produced when nothing has replaced the document since.
+func (w *Workspace) committed() []byte {
+	if w.serialized != nil && w.serializedDoc == w.Doc {
+		return w.serialized
+	}
+	return w.snapshot()
+}
+
 // restore replaces the document contents from a snapshot, preserving
 // the workspace's directory, session theme and object identity of w.Doc.
 func (w *Workspace) restore(snap []byte, cached *Document) error {
@@ -67,7 +82,7 @@ func (w *Workspace) restore(snap []byte, cached *Document) error {
 // mutation is validated before commit; an error restores the prior
 // state and the workspace is unchanged.
 func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
-	before := w.snapshot()
+	before := w.committed()
 	dependencies := &Document{dir: w.Doc.dir, Imports: cloneStringMap(w.Doc.Imports), libs: w.Doc.libs}
 	if w.open != nil && w.open.before == nil {
 		w.open.before = before
@@ -77,12 +92,14 @@ func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
 		err = w.Doc.Validate()
 	}
 	if err != nil {
+		w.serialized = nil
 		if restoreErr := w.restore(before, dependencies); restoreErr != nil {
 			panic(fmt.Errorf("cannot restore rejected edit: %w", restoreErr))
 		}
 		return err
 	}
 	after := w.snapshot()
+	w.serialized, w.serializedDoc = after, w.Doc
 	if bytes.Equal(before, after) {
 		return nil // no-op edits leave no step
 	}
@@ -198,6 +215,7 @@ func (w *Workspace) Undo() bool {
 	}
 	w.undo = w.undo[:len(w.undo)-1]
 	w.redo = append(w.redo, t)
+	w.serialized = nil
 	w.Dirty = true
 	if w.OnChange != nil {
 		w.OnChange()
@@ -219,6 +237,7 @@ func (w *Workspace) Redo() bool {
 	}
 	w.redo = w.redo[:len(w.redo)-1]
 	w.undo = append(w.undo, t)
+	w.serialized = nil
 	w.Dirty = true
 	if w.OnChange != nil {
 		w.OnChange()

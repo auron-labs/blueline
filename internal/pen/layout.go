@@ -6,6 +6,7 @@ package pen
 // children, and frame clipping flags.
 
 import (
+	"maps"
 	"strconv"
 	"strings"
 )
@@ -179,14 +180,19 @@ func (d *Document) naturalSize(e *Expanded, t Theme, meas Measurer) (w, h float6
 // avail is the containing box (window-size for top level or the
 // parent's content box); x,y is the node's offset within it.
 type layoutCtx struct {
-	d     *Document
-	meas  Measurer
-	boxes map[*Expanded]Rect
+	d      *Document
+	meas   Measurer
+	boxes  map[*Expanded]Rect
+	themes *ThemeCache
+	// naturals memoises natural: it depends only on the node and its theme,
+	// and nested fit-content frames would otherwise re-measure their subtree
+	// at every ancestor.
+	naturals map[*Expanded]Rect
 }
 
 // LayoutDocument resolves boxes for the full expanded forest.
 func (d *Document) Layout(meas Measurer) (map[*Expanded]Rect, []*Expanded) {
-	ctx := &layoutCtx{d: d, meas: meas, boxes: map[*Expanded]Rect{}}
+	ctx := &layoutCtx{d: d, meas: meas, boxes: map[*Expanded]Rect{}, themes: d.NewThemeCache(), naturals: map[*Expanded]Rect{}}
 	var roots []*Expanded
 	for _, c := range d.Children {
 		e := ctx.expand(c)
@@ -238,22 +244,64 @@ func (d *Document) ThemeAt(e *Expanded) Theme {
 	}
 	t := d.DefaultTheme()
 	for i := len(chain) - 1; i >= 0; i-- {
-		if m, ok := chain[i].Node.get("theme"); ok {
-			if tm, ok := m.(map[string]any); ok {
-				for k, v := range tm {
-					if s, ok := v.(string); ok {
-						t[k] = s
-					}
-				}
-			}
+		applyThemeProp(t, chain[i].Node)
+	}
+	return t
+}
+
+// applyThemeProp overlays a node's own `theme` axes onto t.
+func applyThemeProp(t Theme, n *Node) {
+	m, ok := n.get("theme")
+	if !ok {
+		return
+	}
+	tm, ok := m.(map[string]any)
+	if !ok {
+		return
+	}
+	for k, v := range tm {
+		if s, ok := v.(string); ok {
+			t[k] = s
 		}
 	}
+}
+
+// ThemeCache memoises ThemeAt for one pass over an expanded tree (layout or a
+// paint). Build a fresh cache per pass: it does not observe edits to the
+// document or its theme selection.
+type ThemeCache struct {
+	d      *Document
+	base   Theme
+	themes map[*Expanded]Theme
+}
+
+// NewThemeCache starts a cache for the document's current default theme.
+func (d *Document) NewThemeCache() *ThemeCache {
+	return &ThemeCache{d: d, base: d.DefaultTheme(), themes: map[*Expanded]Theme{}}
+}
+
+// At returns the same theme ThemeAt would. Nodes without a `theme` property
+// share their parent's map, so callers must not modify the result.
+func (c *ThemeCache) At(e *Expanded) Theme {
+	if t, ok := c.themes[e]; ok {
+		return t
+	}
+	t := c.base
+	if e.Parent != nil {
+		t = c.At(e.Parent)
+	}
+	if _, ok := e.Node.get("theme"); ok {
+		own := maps.Clone(t)
+		applyThemeProp(own, e.Node)
+		t = own
+	}
+	c.themes[e] = t
 	return t
 }
 
 // layoutTop places a top-level node at its x/y.
 func (ctx *layoutCtx) layoutTop(e *Expanded) {
-	t := ctx.d.ThemeAt(e)
+	t := ctx.themes.At(e)
 	x := e.Node.NumOr("x", 0)
 	y := e.Node.NumOr("y", 0)
 	w, h := ctx.resolveSize(e, t, -1, -1)
@@ -302,6 +350,15 @@ func (ctx *layoutCtx) resolveSize(e *Expanded, t Theme, availW, availH float64) 
 // natural measures a container's content-driven size (fit_content),
 // or a leaf's natural size.
 func (ctx *layoutCtx) natural(e *Expanded, t Theme) Rect {
+	if r, ok := ctx.naturals[e]; ok {
+		return r
+	}
+	r := ctx.measureNatural(e, t)
+	ctx.naturals[e] = r
+	return r
+}
+
+func (ctx *layoutCtx) measureNatural(e *Expanded, t Theme) Rect {
 	n := e.Node
 	if n.Type != "frame" && n.Type != "group" {
 		nw, nh := ctx.d.naturalSize(e, t, ctx.meas)
@@ -322,7 +379,7 @@ func (ctx *layoutCtx) natural(e *Expanded, t Theme) Rect {
 	var sumMain float64
 	flow := 0
 	for _, k := range e.Children {
-		kt := ctx.d.ThemeAt(k)
+		kt := ctx.themes.At(k)
 		if isAbsolute(k.Node, ctx.d, kt) {
 			continue
 		}
@@ -410,7 +467,7 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 	// Split children into flow vs absolute.
 	var flow, abs []*Expanded
 	for _, k := range e.Children {
-		kt := ctx.d.ThemeAt(k)
+		kt := ctx.themes.At(k)
 		if noLayout || isAbsolute(k.Node, ctx.d, kt) {
 			abs = append(abs, k)
 			continue
@@ -419,7 +476,7 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 	}
 
 	for _, k := range abs {
-		ctx.layoutAbsolute(k, ctx.d.ThemeAt(k), box, content)
+		ctx.layoutAbsolute(k, ctx.themes.At(k), box, content)
 	}
 	if len(flow) == 0 {
 		return
@@ -436,7 +493,7 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 	var fixedMain, fillWeight float64
 	fills := 0
 	for i, k := range flow {
-		kt := ctx.d.ThemeAt(k)
+		kt := ctx.themes.At(k)
 		ws := ctx.d.parseSizing(rawOf(k.Node, "width"), kt)
 		hs := ctx.d.parseSizing(rawOf(k.Node, "height"), kt)
 		mainIsW := horizontal

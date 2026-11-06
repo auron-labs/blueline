@@ -469,7 +469,7 @@ func (d *Document) SetVariableThemeValue(name string, theme Theme, value any) er
 	}
 	for i := len(entries) - 1; i >= 0; i-- {
 		entry, ok := entries[i].(map[string]any)
-		if !ok || !themeSatisfied(entry, theme) {
+		if !ok || !themeSatisfied(entry, theme, nil) {
 			continue
 		}
 		constraint, _ := entry["theme"].(map[string]any)

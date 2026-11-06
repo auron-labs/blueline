@@ -6,6 +6,7 @@ package editor
 
 import (
 	"math"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
@@ -169,8 +170,10 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *pen.Expanded, sigma float64,
 	source, across, result := st.layerCanvas(e, 0, w, h), st.layerCanvas(e, 1, w, h), st.layerCanvas(e, 2, w, h)
 	nested := *st
 	nested.zoom = k
+	// Content just outside the visible region still blurs into it.
+	nested.visible = nil
 	box := st.boxes[e]
-	t := st.d.ThemeAt(e)
+	t := st.themeAt(e)
 	source.Draw(p, func(cp *ui.Painter) {
 		cp.Transform(ui.Scaling(float32(k), float32(k)).Then(ui.Translation(-float32(area.X*k), -float32(area.Y*k))), 0, 0, func() {
 			nested.content(cp, e, box, t, 1)
@@ -203,11 +206,29 @@ func (st *drawState) layerCanvas(e *pen.Expanded, stage, w, h int) *ui.Canvas {
 // children, shadows and stroke, carried through its transform, and the reach
 // of its layer blur.
 func (st *drawState) visualBounds(e *pen.Expanded) (pen.Rect, bool) {
+	if x, ok := st.extents[e]; ok {
+		return x.bounds, x.painted
+	}
+	b, ok := st.computeVisualBounds(e)
+	if st.extents == nil {
+		st.extents = map[*pen.Expanded]extent{}
+	}
+	st.extents[e] = extent{b, ok}
+	return b, ok
+}
+
+// extent is a memoised visualBounds result.
+type extent struct {
+	bounds  pen.Rect
+	painted bool
+}
+
+func (st *drawState) computeVisualBounds(e *pen.Expanded) (pen.Rect, bool) {
 	box, ok := st.boxes[e]
 	if !ok {
 		return pen.Rect{}, false
 	}
-	t := st.d.ThemeAt(e)
+	t := st.themeAt(e)
 	if en, ok := st.d.EvalBool(e.Node, "enabled", t); ok && !en {
 		return pen.Rect{}, false
 	}
@@ -217,7 +238,7 @@ func (st *drawState) visualBounds(e *pen.Expanded) (pen.Rect, bool) {
 			b = union(b, cb)
 		}
 	}
-	if x := nodeXform(st.d, e, box); !x.identity() {
+	if x := nodeXform(st.d, e, box, st.themeAt(e)); !x.identity() {
 		b = quadBounds([4]P{
 			x.apply(P{b.X, b.Y}), x.apply(P{b.X + b.W, b.Y}),
 			x.apply(P{b.X + b.W, b.Y + b.H}), x.apply(P{b.X, b.Y + b.H}),
@@ -226,9 +247,25 @@ func (st *drawState) visualBounds(e *pen.Expanded) (pen.Rect, bool) {
 	return inflate(b, 3*st.layerBlurSigma(e, t)), true
 }
 
+// textReach bounds how far text can run past its box, which does not clip it.
+// No glyph advances more than 1.5em, so that plus letter spacing per character is enough
+// whether the text is one long line or wraps into one-character lines.
+func (st *drawState) textReach(n *pen.Node, t pen.Theme) float64 {
+	content, _ := st.d.EvalStr(n, "content", t)
+	size, _ := st.d.EvalNum(n, "fontSize", t)
+	if size <= 0 {
+		size = 16
+	}
+	spacing, _ := st.d.EvalNum(n, "letterSpacing", t)
+	return float64(utf8.RuneCountInString(content)) * (size*1.5 + max(spacing, 0))
+}
+
 // overflow is how far e's own shadows and stroke paint beyond its box.
 func (st *drawState) overflow(e *pen.Expanded, t pen.Theme) float64 {
 	reach, _ := st.d.EvalNum(e.Node, "strokeWidth", t)
+	if e.Node.Type == "text" {
+		reach = max(reach, st.textReach(e.Node, t))
+	}
 	for _, m := range st.effectMaps(e.Node, t) {
 		if pen.EffectKind(m) != pen.EffectDropShadow {
 			continue

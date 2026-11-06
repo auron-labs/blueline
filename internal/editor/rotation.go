@@ -21,8 +21,7 @@ type xform struct {
 }
 
 // nodeXform reads e's transform properties for its layout box.
-func nodeXform(d *pen.Document, e *pen.Expanded, box pen.Rect) xform {
-	t := d.ThemeAt(e)
+func nodeXform(d *pen.Document, e *pen.Expanded, box pen.Rect, t pen.Theme) xform {
 	rot, _ := d.EvalNum(e.Node, "rotation", t)
 	flipX, _ := d.EvalBool(e.Node, "flipX", t)
 	flipY, _ := d.EvalBool(e.Node, "flipY", t)
@@ -128,7 +127,7 @@ func (s *session) xchainOf(e *pen.Expanded) xchain {
 	var c xchain
 	for cur := e; cur != nil; cur = cur.Parent {
 		if b, ok := s.boxes[cur]; ok {
-			c = append(c, nodeXform(s.doc, cur, b))
+			c = append(c, nodeXform(s.doc, cur, b, s.themeOf(cur)))
 		}
 	}
 	for i, j := 0, len(c)-1; i < j; i, j = i+1, j-1 {

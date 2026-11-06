@@ -79,17 +79,56 @@ type drawState struct {
 	images *ImageCache
 	// zoom is how many of the painter's units one document unit spans.
 	zoom float64
+	// themes memoises ThemeAt for this paint.
+	themes *pen.ThemeCache
+	// visible, when set, is the document-space region being painted; nodes
+	// whose visual bounds miss it are skipped. extents memoises those bounds.
+	visible *pen.Rect
+	extents map[*pen.Expanded]extent
+	// transformed counts the rotated or flipped ancestors being painted
+	// inside; their local frame is no longer the document's, so no culling.
+	transformed int
 	// selOut records boxes of selected nodes for chrome drawing.
 	debug bool
+}
+
+// themeAt is the theme at e, memoised for this paint. The result is shared and
+// must not be modified.
+func (st *drawState) themeAt(e *pen.Expanded) pen.Theme {
+	if st.themes == nil {
+		st.themes = st.d.NewThemeCache()
+	}
+	return st.themes.At(e)
 }
 
 // renderDocument paints the whole document into p at origin (canvas transform
 // is applied by the caller, which passes its scale as zoom).
 func renderDocument(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64) {
-	st := &drawState{d: d, boxes: boxes, meas: meas, images: images, zoom: zoom}
+	renderVisible(d, p, boxes, roots, meas, images, zoom, nil)
+}
+
+// renderVisible is renderDocument for a painter that shows only the visible
+// document region (nil paints everything); elements outside it are skipped.
+func renderVisible(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64, visible *pen.Rect) {
+	st := &drawState{d: d, boxes: boxes, meas: meas, images: images, zoom: zoom, visible: visible}
 	for _, e := range roots {
 		st.node(p, e, 1)
 	}
+}
+
+// culled reports whether e paints entirely outside the visible region.
+func (st *drawState) culled(e *pen.Expanded) bool {
+	if st.visible == nil || st.transformed > 0 {
+		return false
+	}
+	b, ok := st.visualBounds(e)
+	if !ok {
+		return false
+	}
+	// A pixel of margin keeps anti-aliased edges of touching shapes.
+	margin := 1 / st.zoom
+	v := inflate(*st.visible, margin)
+	return b.X > v.X+v.W || b.X+b.W < v.X || b.Y > v.Y+v.H || b.Y+b.H < v.Y
 }
 
 // node paints one expanded element and its children.
@@ -98,8 +137,11 @@ func (st *drawState) node(p *ui.Painter, e *pen.Expanded, opacity float32) {
 	if !ok {
 		return
 	}
+	if st.culled(e) {
+		return
+	}
 	n := e.Node
-	t := st.d.ThemeAt(e)
+	t := st.themeAt(e)
 
 	// enabled=false hides the node entirely (schema `enabled`).
 	if en, ok := st.d.EvalBool(n, "enabled", t); ok && !en {
@@ -117,9 +159,13 @@ func (st *drawState) node(p *ui.Painter, e *pen.Expanded, opacity float32) {
 
 // content paints the node and its children inside the node's transform and clip.
 func (st *drawState) content(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
-	xf := nodeXform(st.d, e, box)
+	xf := nodeXform(st.d, e, box, st.themeAt(e))
 	draw := func() {
 		st.paint(p, e, box, t, opacity)
+		if !xf.identity() {
+			st.transformed++
+			defer func() { st.transformed-- }()
+		}
 		for _, k := range e.Children {
 			st.node(p, k, opacity)
 		}

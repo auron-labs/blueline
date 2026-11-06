@@ -65,16 +65,32 @@ func (d *Document) NodeTheme(n *Node) Theme {
 	return t
 }
 
+// defaultAxis is DefaultTheme()[axis] without building the map.
+func (d *Document) defaultAxis(axis string) (string, bool) {
+	if v := d.ThemeOverride[axis]; v != "" {
+		return v, true
+	}
+	if values := d.Themes[axis]; len(values) > 0 {
+		return values[0], true
+	}
+	return "", false
+}
+
 // themeSatisfied reports whether a variable entry's theme constraint is
-// satisfied by the effective theme.
-func themeSatisfied(entry map[string]any, t Theme) bool {
+// satisfied by the effective theme. A non-nil owner supplies its default
+// theme for axes t does not set.
+func themeSatisfied(entry map[string]any, t Theme, owner *Document) bool {
 	tm, ok := entry["theme"].(map[string]any)
 	if !ok {
 		return true
 	}
 	for axis, want := range tm {
 		ws, _ := want.(string)
-		if got, ok := t[axis]; !ok || got != ws {
+		got, ok := t[axis]
+		if !ok && owner != nil {
+			got, ok = owner.defaultAxis(axis)
+		}
+		if !ok || got != ws {
 			return false
 		}
 	}
@@ -88,13 +104,9 @@ func (d *Document) VariableValue(name string, t Theme) (any, bool) {
 	if v == nil {
 		return nil, false
 	}
-	effective := owner.DefaultTheme()
-	for axis, value := range t {
-		effective[axis] = value
-	}
 	if list, isList := v.Value.([]any); isList {
 		for i := len(list) - 1; i >= 0; i-- {
-			if entry, ok := list[i].(map[string]any); ok && themeSatisfied(entry, effective) {
+			if entry, ok := list[i].(map[string]any); ok && themeSatisfied(entry, t, owner) {
 				return entry["value"], true
 			}
 		}

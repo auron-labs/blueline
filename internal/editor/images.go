@@ -7,6 +7,7 @@ package editor
 import (
 	"fmt"
 	"image"
+	"image/draw"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
@@ -122,11 +123,7 @@ func decodeImage(path string) (w, h int, bmp *ui.Bitmap, err error) {
 	}
 	b := img.Bounds()
 	rgba := image.NewRGBA(b)
-	for y := b.Min.Y; y < b.Max.Y; y++ {
-		for x := b.Min.X; x < b.Max.X; x++ {
-			rgba.Set(x, y, img.At(x, y))
-		}
-	}
+	draw.Draw(rgba, b, img, b.Min, draw.Src)
 	bmp = ui.NewBitmap(rgba)
 	return b.Dx(), b.Dy(), bmp, nil
 }

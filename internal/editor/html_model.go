@@ -612,7 +612,7 @@ func (b *htmlBuilder) common(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Th
 		}
 	}
 	b.effects(el, n, t)
-	if x := nodeXform(d, e, r); !x.identity() {
+	if x := nodeXform(d, e, r, d.ThemeAt(e)); !x.identity() {
 		b.transform(el, x)
 	}
 }

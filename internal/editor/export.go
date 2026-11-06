@@ -60,7 +60,9 @@ func (s *session) renderRegion(box pen.Rect, scale float64) *image.RGBA {
 				p.Transform(
 					ui.Scaling(float32(scale), float32(scale)).
 						Then(ui.Translation(float32(-box.X*scale), float32(-box.Y*scale))), 0, 0,
-					func() { renderDocument(s.doc, p, s.boxes, s.roots, canvasMeasurer{p}, s.images, scale) })
+					func() {
+						renderVisible(s.doc, p, s.boxes, s.roots, canvasMeasurer{p}, s.images, scale, &box)
+					})
 			})
 	}, int(box.W*scale), int(box.H*scale), 1)
 }

@@ -655,7 +655,8 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect) {
 		}
 
 		p.Transform(ui.Scaling(float32(s.zoom), float32(s.zoom)).Then(ui.Translation(r.X+float32(s.panX), r.Y+float32(s.panY))), 0, 0, func() {
-			renderDocument(s.doc, p, s.boxes, s.roots, canvasMeasurer{p}, s.images, s.zoom)
+			view := pen.Rect{X: -s.panX / s.zoom, Y: -s.panY / s.zoom, W: float64(r.W) / s.zoom, H: float64(r.H) / s.zoom}
+			renderVisible(s.doc, p, s.boxes, s.roots, canvasMeasurer{p}, s.images, s.zoom, &view)
 		})
 
 		p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() { a.drawChrome(p, ui.Rect{W: r.W, H: r.H}) })
