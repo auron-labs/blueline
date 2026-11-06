@@ -1,0 +1,197 @@
+package pen
+
+import (
+	"reflect"
+	"testing"
+)
+
+func addNode(d *Document, parent *Node, typ string, props map[string]any) *Node {
+	n := &Node{Type: typ, ID: d.NewID(typ), Props: props}
+	d.AddChild(parent, n)
+	return n
+}
+
+func findingsFor(findings []BindingFinding, nodeID string) []BindingFinding {
+	var out []BindingFinding
+	for _, f := range findings {
+		if f.NodeID == nodeID {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func TestCheckBindingsBoundDocumentIsClean(t *testing.T) {
+	d := parseFixture(t, "romlin.pen")
+	if got := d.CheckBindings(); len(got) != 0 {
+		t.Fatalf("a bound design reported %+v", got)
+	}
+}
+
+func TestCheckBindingsLiteralsMatchTokensInTheCurrentMode(t *testing.T) {
+	d := parseFixture(t, "romlin.pen")
+	cabinet := addNode(d, nil, "rectangle", map[string]any{"fill": "#F4F0FAFF"}) // ink in Cabinet, opaque alpha
+	stroked := addNode(d, nil, "rectangle", map[string]any{"stroke": map[string]any{"fill": "#1f1c24", "thickness": 2.}})
+	translucent := addNode(d, nil, "rectangle", map[string]any{"fill": "#f4f0fa80"})
+	console := addNode(d, nil, "frame", map[string]any{"theme": map[string]any{"mode": "Console"}})
+	inConsole := addNode(d, console, "rectangle", map[string]any{"fill": "#f4f0fa"}) // Cabinet value, wrong mode here
+
+	findings := d.CheckBindings()
+	want := []BindingFinding{{NodeID: cabinet.ID, Property: "fill", Kind: FindingLiteral, Value: "#F4F0FAFF", SuggestedTokens: []string{"$romlin:color.ink"}}}
+	if got := findingsFor(findings, cabinet.ID); !reflect.DeepEqual(got, want) {
+		t.Errorf("opaque alpha: got %+v want %+v", got, want)
+	}
+	if got := findingsFor(findings, stroked.ID); len(got) != 1 || got[0].Property != "stroke" || got[0].SuggestedTokens[0] != "$romlin:color.surface.page" {
+		t.Errorf("stroke: got %+v", got)
+	}
+	if got := findingsFor(findings, translucent.ID); len(got) != 0 {
+		t.Errorf("a translucent colour is not the token: %+v", got)
+	}
+	if got := findingsFor(findings, inConsole.ID); len(got) != 0 {
+		t.Errorf("flagged a value that differs in the node's mode: %+v", got)
+	}
+
+	d.ThemeOverride = Theme{"mode": "Console"}
+	if got := findingsFor(d.CheckBindings(), cabinet.ID); len(got) != 0 {
+		t.Errorf("Console mode still matched the Cabinet value: %+v", got)
+	}
+	if got := findingsFor(d.CheckBindings(), inConsole.ID); len(got) != 0 {
+		t.Errorf("Console frame: %+v", got)
+	}
+}
+
+func TestCheckBindingsTypeAndSpacing(t *testing.T) {
+	d := parseFixture(t, "romlin.pen")
+	text := addNode(d, nil, "text", map[string]any{"content": "Hi", "fontFamily": "DejaVu Sans", "fontSize": 14., "fontWeight": 400., "letterSpacing": 0.})
+	other := addNode(d, nil, "frame", map[string]any{"gap": 16., "cornerRadius": 8., "padding": []any{16., 24.}})
+	near := addNode(d, nil, "frame", map[string]any{"gap": 14., "padding": 0.})      // no spacing token is 14, 0 is the default
+	body := addNode(d, nil, "text", map[string]any{"content": "x", "fontSize": 16.}) // spacing token, not a size token
+
+	findings := d.CheckBindings()
+	got := map[string]string{}
+	for _, f := range findingsFor(findings, text.ID) {
+		got[f.Property] = f.SuggestedTokens[0]
+	}
+	wantText := map[string]string{"fontFamily": "$romlin:type.body.family", "fontSize": "$romlin:type.body.size", "fontWeight": "$romlin:type.body.weight"}
+	if !reflect.DeepEqual(got, wantText) {
+		t.Errorf("text: got %v want %v", got, wantText)
+	}
+	got = map[string]string{}
+	for _, f := range findingsFor(findings, other.ID) {
+		got[f.Property] = f.SuggestedTokens[0]
+	}
+	wantFrame := map[string]string{"gap": "$romlin:space.md", "cornerRadius": "$romlin:radius.md", "padding[0]": "$romlin:space.md"}
+	if !reflect.DeepEqual(got, wantFrame) {
+		t.Errorf("frame: got %v want %v", got, wantFrame)
+	}
+	if f := findingsFor(findings, near.ID); len(f) != 0 {
+		t.Errorf("near.ID: %+v", f)
+	}
+	if f := findingsFor(findings, body.ID); len(f) != 0 {
+		t.Errorf("font size matched a spacing token: %+v", f)
+	}
+}
+
+func TestCheckBindingsNeedsAnAttachedSystem(t *testing.T) {
+	d := NewDocument()
+	addNode(d, nil, "rectangle", map[string]any{"fill": "#ffffff"})
+	if got := d.CheckBindings(); len(got) != 0 {
+		t.Fatalf("no system, got %+v", got)
+	}
+}
+
+func TestCheckBindingsMissingTokens(t *testing.T) {
+	d := parseFixture(t, "romlin.pen")
+	gone := addNode(d, nil, "rectangle", map[string]any{"fill": "$romlin:color.gone"})
+	unqualified := addNode(d, nil, "rectangle", map[string]any{"fill": "$color.ink"})
+	nested := addNode(d, nil, "rectangle", map[string]any{"stroke": map[string]any{"fill": "$stroke.missing", "thickness": 1.}})
+
+	findings := d.CheckBindings()
+	if got := findingsFor(findings, gone.ID); len(got) != 1 || got[0].Kind != FindingMissingToken || got[0].Value != "$romlin:color.gone" || len(got[0].SuggestedTokens) != 0 {
+		t.Errorf("gone: %+v", got)
+	}
+	if got := findingsFor(findings, unqualified.ID); len(got) != 1 || got[0].Kind != FindingMissingToken || !reflect.DeepEqual(got[0].SuggestedTokens, []string{"$romlin:color.ink"}) {
+		t.Errorf("unqualified: %+v", got)
+	}
+	if got := findingsFor(findings, nested.ID); len(got) != 1 || got[0].Property != "stroke" || got[0].Value != "$stroke.missing" {
+		t.Errorf("nested: %+v", got)
+	}
+}
+
+func TestCheckBindingsDetachedInstances(t *testing.T) {
+	d := parseFixture(t, "romlin.pen")
+	ws := NewWorkspace(d)
+	if err := ws.Detach(d.Find("play-card")); err != nil {
+		t.Fatal(err)
+	}
+	got := findingsFor(d.CheckBindings(), "play-card")
+	if len(got) != 1 || got[0].Kind != FindingDetachedInstance || got[0].Component != "romlin:game-card" {
+		t.Fatalf("detached card: %+v", got)
+	}
+	for _, f := range d.CheckBindings() {
+		if f.NodeID == "custom-card" {
+			t.Errorf("a linked instance was flagged: %+v", f)
+		}
+	}
+
+	// Edited text and a new position keep the match; restyling does not.
+	card := d.Find("play-card")
+	card.Set("x", 900.)
+	card.Children[0].Set("content", "Another game")
+	if got := findingsFor(d.CheckBindings(), "play-card"); len(got) != 1 {
+		t.Fatalf("edited copy: %+v", got)
+	}
+	card.Children[0].Set("fontSize", 40.)
+	for _, f := range findingsFor(d.CheckBindings(), "play-card") {
+		if f.Kind == FindingDetachedInstance {
+			t.Fatalf("a restyled copy is no longer the component: %+v", f)
+		}
+	}
+}
+
+func TestBindTokenIsOneUndoableStep(t *testing.T) {
+	d := parseFixture(t, "romlin.pen")
+	ws := NewWorkspace(d)
+	n := addNode(d, nil, "frame", map[string]any{"fill": "#F4F0FA", "stroke": map[string]any{"fill": "#1f1c24", "thickness": 2.}, "padding": []any{16., 24.}})
+	before := ws.UndoDepth()
+
+	if err := ws.BindToken(n.ID, "fill", "$romlin:color.ink"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.BindToken(n.ID, "stroke", "$romlin:color.surface.page"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.BindToken(n.ID, "padding[0]", "$romlin:space.md"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ws.UndoDepth() - before; got != 3 {
+		t.Fatalf("each fix is one undo step, got %d steps for 3 fixes", got)
+	}
+	n = d.Find(n.ID)
+	if n.Props["fill"] != "$romlin:color.ink" {
+		t.Errorf("fill = %v", n.Props["fill"])
+	}
+	if stroke := n.Props["stroke"].(map[string]any); stroke["fill"] != "$romlin:color.surface.page" || stroke["thickness"] != 2. {
+		t.Errorf("stroke = %v", stroke)
+	}
+	if padding := n.Props["padding"].([]any); padding[0] != "$romlin:space.md" || padding[1] != 24. {
+		t.Errorf("padding = %v", padding)
+	}
+	if got := findingsFor(d.CheckBindings(), n.ID); len(got) != 0 {
+		t.Errorf("bound values still reported: %+v", got)
+	}
+	ws.Undo()
+	if padding := d.Find(n.ID).Props["padding"].([]any); padding[0] == "$romlin:space.md" {
+		t.Errorf("undo left padding = %v", padding)
+	}
+
+	if err := ws.BindToken(n.ID, "gap", "$romlin:color.ink"); err == nil {
+		t.Error("bound a colour token to a number property")
+	}
+	if err := ws.BindToken(n.ID, "width", "$romlin:space.md"); err == nil {
+		t.Error("bound an unsupported property")
+	}
+	if err := ws.BindToken("missing", "fill", "$romlin:color.ink"); err == nil {
+		t.Error("bound a missing node")
+	}
+}

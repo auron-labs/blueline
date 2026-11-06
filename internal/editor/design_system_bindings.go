@@ -22,54 +22,17 @@ func tokenType(property string) string {
 	return ""
 }
 
-// Color edits preserve the surrounding stroke/fill settings and other layers.
-func paintColor(value any) any {
-	switch value := value.(type) {
-	case map[string]any:
-		if fill, ok := value["fill"]; ok {
-			return paintColor(fill)
-		}
-		return value["color"]
-	case []any:
-		if len(value) > 0 {
-			return paintColor(value[0])
-		}
-		return nil
-	}
-	return value
-}
-
-func withPaintColor(value, color any) any {
-	switch value := pen.CloneValue(value).(type) {
-	case map[string]any:
-		if fill, ok := value["fill"]; ok {
-			value["fill"] = withPaintColor(fill, color)
-			return value
-		}
-		if value["type"] == nil || value["type"] == "color" {
-			value["color"] = color
-			return value
-		}
-	case []any:
-		if len(value) > 0 {
-			value[0] = withPaintColor(value[0], color)
-			return value
-		}
-	}
-	return color
-}
-
 func bindingValue(e *pen.Expanded, property string) any {
 	raw := e.Node.Props[property]
 	if tokenType(property) == "color" {
-		return paintColor(raw)
+		return pen.PaintColor(raw)
 	}
 	return raw
 }
 
 func (s *session) setBindingValue(e *pen.Expanded, property string, value any) {
 	if tokenType(property) == "color" {
-		value = withPaintColor(e.Node.Props[property], value)
+		value = pen.WithPaintColor(e.Node.Props[property], value)
 	}
 	s.setProp(e, property, value)
 }

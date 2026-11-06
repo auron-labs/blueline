@@ -1,0 +1,445 @@
+package pen
+
+// check.go reports values that should be bindings to the attached design
+// system: literals that equal a token, bindings to tokens the system does not
+// have, and copies of system components that are no longer instances.
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Finding kinds.
+const (
+	FindingLiteral          = "literal"
+	FindingMissingToken     = "missing-token"
+	FindingDetachedInstance = "detached-instance"
+)
+
+// BindingFinding is one value that should be, or is wrongly, bound.
+type BindingFinding struct {
+	NodeID   string `json:"nodeId"`
+	Property string `json:"property"` // "padding[1]" addresses one entry of a padding list
+	Kind     string `json:"kind"`
+	// Value is the literal, the unresolved "$token" reference, or empty for a
+	// detached instance.
+	Value any `json:"value,omitempty"`
+	// SuggestedTokens are qualified "$alias:name" references, best match first.
+	SuggestedTokens []string `json:"suggestedTokens,omitempty"`
+	// Component is the system component a detached instance copies.
+	Component string `json:"component,omitempty"`
+}
+
+// checkedProperty is a property whose literals can be bound to a token.
+type checkedProperty struct {
+	kind       string // token type: color, number or string
+	typography bool   // bound through a text style's token for the same property
+	textOnly   bool
+	hint       string // token names and groups containing it rank first
+}
+
+var checkedProperties = map[string]checkedProperty{
+	"fill":          {kind: "color"},
+	"stroke":        {kind: "color"},
+	"gap":           {kind: "number", hint: "space"},
+	"padding":       {kind: "number", hint: "space"},
+	"cornerRadius":  {kind: "number", hint: "radius"},
+	"fontFamily":    {kind: "string", typography: true, textOnly: true},
+	"fontSize":      {kind: "number", typography: true, textOnly: true},
+	"fontWeight":    {kind: "number", typography: true, textOnly: true},
+	"letterSpacing": {kind: "number", typography: true, textOnly: true},
+	"lineHeight":    {kind: "number", typography: true, textOnly: true},
+}
+
+// zeroIsDefault properties are not flagged at 0, which is the unstyled value.
+var zeroIsDefault = map[string]bool{"gap": true, "padding": true, "cornerRadius": true, "letterSpacing": true}
+
+type systemToken struct {
+	ref, group string
+}
+
+type bindingChecker struct {
+	d          *Document
+	context    *DesignSystemContext
+	tokens     map[string]systemToken // by qualified reference
+	styleRefs  map[string][]string    // text style property -> token references
+	typography map[string]bool        // references used by any text style or grouped as typography
+	resolved   map[string]map[string]any
+}
+
+// CheckBindings reports bindings the document should use, judged in the
+// document's current mode (node `theme` overrides included).
+func (d *Document) CheckBindings() []BindingFinding {
+	c := &bindingChecker{d: d, context: d.DesignSystemContext(), resolved: map[string]map[string]any{}}
+	c.indexSystem()
+	var findings []BindingFinding
+	var walk func(n *Node, inComponent bool)
+	walk = func(n *Node, inComponent bool) {
+		findings = append(findings, c.missingTokens(n)...)
+		findings = append(findings, c.literals(n)...)
+		inComponent = inComponent || n.Reusable()
+		if !inComponent && n.Type != "ref" {
+			if component := c.detachedFrom(n); component != "" {
+				findings = append(findings, BindingFinding{NodeID: n.ID, Kind: FindingDetachedInstance, Component: component})
+				return
+			}
+		}
+		for _, child := range n.Children {
+			walk(child, inComponent)
+		}
+	}
+	for _, root := range d.Children {
+		walk(root, false)
+	}
+	return findings
+}
+
+func (c *bindingChecker) indexSystem() {
+	c.tokens, c.styleRefs, c.typography = map[string]systemToken{}, map[string][]string{}, map[string]bool{}
+	if c.context == nil || c.context.Unavailable != "" {
+		c.context = nil
+		return
+	}
+	for ref, token := range c.context.Tokens {
+		if token.RenamedTo == "" {
+			c.tokens[ref] = systemToken{ref: ref, group: token.Group}
+			c.typography[ref] = token.Group == "Typography"
+		}
+	}
+	for _, style := range c.context.TextStyles {
+		for property, ref := range style.Properties {
+			if _, ok := c.tokens[ref]; ok {
+				c.styleRefs[property] = append(c.styleRefs[property], ref)
+				c.typography[ref] = true
+			}
+		}
+	}
+}
+
+// resolvedTokens evaluates every system token once per mode.
+func (c *bindingChecker) resolvedTokens(theme Theme) map[string]any {
+	key := fmt.Sprint(theme)
+	if values, ok := c.resolved[key]; ok {
+		return values
+	}
+	values := map[string]any{}
+	for ref := range c.tokens {
+		if value, err := c.d.Eval(ref, theme); err == nil {
+			values[ref] = value
+		}
+	}
+	c.resolved[key] = values
+	return values
+}
+
+// literals flags checked properties holding a value equal to a system token.
+func (c *bindingChecker) literals(n *Node) []BindingFinding {
+	if c.context == nil {
+		return nil
+	}
+	var findings []BindingFinding
+	for _, property := range sortedKeys(checkedProperties) {
+		spec := checkedProperties[property]
+		raw, ok := n.get(property)
+		if !ok || spec.textOnly && n.Type != "text" {
+			continue
+		}
+		for _, entry := range literalEntries(property, spec, raw) {
+			if tokens := c.matchingTokens(n, property, spec, entry.value); len(tokens) > 0 {
+				findings = append(findings, BindingFinding{NodeID: n.ID, Property: entry.property, Kind: FindingLiteral, Value: entry.value, SuggestedTokens: tokens})
+			}
+		}
+	}
+	return findings
+}
+
+type literalEntry struct {
+	property string
+	value    any
+}
+
+// literalEntries lists the unbound values of a property.
+func literalEntries(property string, spec checkedProperty, raw any) []literalEntry {
+	if spec.kind == "color" {
+		if color, ok := PaintColor(raw).(string); ok {
+			if _, bound := VarName(color); !bound {
+				return []literalEntry{{property, color}}
+			}
+		}
+		return nil
+	}
+	if list, ok := raw.([]any); ok && property == "padding" {
+		var entries []literalEntry
+		for i, item := range list {
+			if _, bound := VarName(item); !bound {
+				entries = append(entries, literalEntry{fmt.Sprintf("padding[%d]", i), item})
+			}
+		}
+		return entries
+	}
+	if _, bound := VarName(raw); bound {
+		return nil
+	}
+	return []literalEntry{{property, raw}}
+}
+
+func (c *bindingChecker) matchingTokens(n *Node, property string, spec checkedProperty, value any) []string {
+	want, ok := comparableValue(spec.kind, value)
+	if !ok || zeroIsDefault[property] && want == "0" {
+		return nil
+	}
+	values := c.resolvedTokens(c.d.NodeTheme(n))
+	var matches []string
+	for _, ref := range c.candidates(spec, property) {
+		if got, ok := comparableValue(spec.kind, values[ref]); ok && got == want {
+			matches = append(matches, ref)
+		}
+	}
+	sort.SliceStable(matches, func(i, j int) bool {
+		return spec.hint != "" && c.hinted(matches[i], spec.hint) && !c.hinted(matches[j], spec.hint)
+	})
+	return matches
+}
+
+// candidates are the tokens a property may bind: text-style tokens for type,
+// ordinary tokens of the right type for everything else.
+func (c *bindingChecker) candidates(spec checkedProperty, property string) []string {
+	if spec.typography {
+		return c.styleRefs[property]
+	}
+	var refs []string
+	for _, ref := range slices.Sorted(maps.Keys(c.tokens)) {
+		if c.context.Tokens[ref].Type == spec.kind && (spec.kind != "number" || !c.typography[ref]) {
+			refs = append(refs, ref)
+		}
+	}
+	return refs
+}
+
+func (c *bindingChecker) hinted(ref, hint string) bool {
+	return strings.Contains(strings.ToLower(ref+" "+c.tokens[ref].group), hint)
+}
+
+// comparableValue normalises a value so equal values compare equal: colours
+// without case or an opaque alpha, numbers (also numeric strings) exactly.
+func comparableValue(kind string, value any) (string, bool) {
+	switch kind {
+	case "color":
+		color, ok := value.(string)
+		return normalizeColor(color), ok && normalizeColor(color) != ""
+	case "number":
+		if f, ok := Number(value); ok {
+			return strconv.FormatFloat(f, 'g', -1, 64), true
+		}
+		if s, ok := value.(string); ok {
+			if f, err := strconv.ParseFloat(s, 64); err == nil {
+				return strconv.FormatFloat(f, 'g', -1, 64), true
+			}
+		}
+	case "string":
+		s, ok := value.(string)
+		return s, ok && s != ""
+	}
+	return "", false
+}
+
+// normalizeColor returns lower-case #rrggbb[aa] with an opaque alpha dropped,
+// or "" for anything that is not a hex colour.
+func normalizeColor(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if !strings.HasPrefix(s, "#") {
+		return ""
+	}
+	hex := s[1:]
+	if len(hex) == 3 || len(hex) == 4 {
+		var expanded strings.Builder
+		for _, r := range hex {
+			expanded.WriteRune(r)
+			expanded.WriteRune(r)
+		}
+		hex = expanded.String()
+	}
+	if len(hex) != 6 && len(hex) != 8 {
+		return ""
+	}
+	if _, err := strconv.ParseUint(hex, 16, 32); err != nil {
+		return ""
+	}
+	if len(hex) == 8 && strings.HasSuffix(hex, "ff") {
+		hex = hex[:6]
+	}
+	return "#" + hex
+}
+
+// missingTokens flags bindings to tokens that no loaded document defines.
+func (c *bindingChecker) missingTokens(n *Node) []BindingFinding {
+	var findings []BindingFinding
+	for _, property := range sortedKeys(n.Props) {
+		if property == "theme" || property == "ref" {
+			continue
+		}
+		seen := map[string]bool{}
+		MapVariableRefs(n.Props[property], func(name string) string {
+			if _, variable := c.d.VariableDefinition(name); variable == nil && !seen[name] {
+				seen[name] = true
+				findings = append(findings, BindingFinding{
+					NodeID: n.ID, Property: property, Kind: FindingMissingToken, Value: "$" + name,
+					SuggestedTokens: c.sameTokenInSystem(property, name),
+				})
+			}
+			return name
+		})
+	}
+	return findings
+}
+
+// sameTokenInSystem suggests the system's token when only its alias is missing,
+// for properties a fix can rebind.
+func (c *bindingChecker) sameTokenInSystem(property, name string) []string {
+	if _, fixable := checkedProperties[property]; !fixable || c.context == nil || strings.Contains(name, ":") {
+		return nil
+	}
+	qualified := "$" + c.context.Alias
+	if c.context.Alias != "" {
+		qualified += ":"
+	}
+	if _, ok := c.tokens[qualified+name]; ok {
+		return []string{qualified + name}
+	}
+	return nil
+}
+
+// detachedFrom names the system component n copies. A detached instance
+// keeps no link, so the match is structural: the same node types and styling
+// as the expanded component, ignoring text content and the root's position,
+// size and name.
+func (c *bindingChecker) detachedFrom(n *Node) string {
+	if c.context == nil || len(n.Children) == 0 {
+		return ""
+	}
+	for _, id := range slices.Sorted(maps.Keys(c.context.Components)) {
+		origin := c.d.Reusable(id)
+		if origin == nil || origin.Type != n.Type || len(origin.Children) != len(n.Children) {
+			continue
+		}
+		expanded := c.d.expandRef(&Node{ID: n.ID, Type: "ref", Props: map[string]any{"ref": id}})
+		if expanded != nil && mirrors(n, expanded.Node, true) {
+			return id
+		}
+	}
+	return ""
+}
+
+func mirrors(n, expanded *Node, root bool) bool {
+	if n.Type != expanded.Type || len(n.Children) != len(expanded.Children) || comparableProps(n, root) != comparableProps(expanded, root) {
+		return false
+	}
+	for i, child := range n.Children {
+		if !mirrors(child, expanded.Children[i], false) {
+			return false
+		}
+	}
+	return true
+}
+
+func comparableProps(n *Node, root bool) string {
+	props := maps.Clone(n.Props)
+	for _, key := range []string{"reusable", "content"} {
+		delete(props, key)
+	}
+	if root {
+		for _, key := range []string{"x", "y", "width", "height", "name"} {
+			delete(props, key)
+		}
+	}
+	raw, _ := json.Marshal(props)
+	return string(raw)
+}
+
+// BindToken binds one checked property of a node to a token as a single undo
+// step. A "padding[i]" property rebinds that list entry.
+func (w *Workspace) BindToken(nodeID, property, token string) error {
+	name, index, indexed := splitIndexedProperty(property)
+	spec, ok := checkedProperties[name]
+	if !ok {
+		return fmt.Errorf("%s cannot be bound to a token", property)
+	}
+	tokenName, isToken := VarName(token)
+	if _, variable := w.Doc.VariableDefinition(tokenName); !isToken || variable == nil || variable.Type != spec.kind {
+		return fmt.Errorf("choose a %s token for %s", spec.kind, property)
+	}
+	return w.Edit("Bind "+property, func(d *Document) error {
+		n := d.FindLocal(nodeID)
+		if n == nil {
+			return fmt.Errorf("no node %q", nodeID)
+		}
+		switch {
+		case spec.kind == "color":
+			n.Set(name, WithPaintColor(n.Props[name], token))
+		case indexed:
+			list, _ := n.Props[name].([]any)
+			if index >= len(list) {
+				return fmt.Errorf("%s has no entry %d", name, index)
+			}
+			list = slices.Clone(list)
+			list[index] = token
+			n.Set(name, list)
+		default:
+			n.Set(name, token)
+		}
+		return nil
+	})
+}
+
+func splitIndexedProperty(property string) (name string, index int, indexed bool) {
+	name, rest, found := strings.Cut(property, "[")
+	if !found {
+		return property, 0, false
+	}
+	index, err := strconv.Atoi(strings.TrimSuffix(rest, "]"))
+	return name, index, err == nil
+}
+
+// PaintColor reads the colour of a fill or stroke: the value itself, or the
+// first layer's colour of a paint object or list.
+func PaintColor(value any) any {
+	switch value := value.(type) {
+	case map[string]any:
+		if fill, ok := value["fill"]; ok {
+			return PaintColor(fill)
+		}
+		return value["color"]
+	case []any:
+		if len(value) > 0 {
+			return PaintColor(value[0])
+		}
+		return nil
+	}
+	return value
+}
+
+// WithPaintColor replaces a paint's colour and keeps its other settings and layers.
+func WithPaintColor(value, color any) any {
+	switch value := CloneValue(value).(type) {
+	case map[string]any:
+		if fill, ok := value["fill"]; ok {
+			value["fill"] = WithPaintColor(fill, color)
+			return value
+		}
+		if value["type"] == nil || value["type"] == "color" {
+			value["color"] = color
+			return value
+		}
+	case []any:
+		if len(value) > 0 {
+			value[0] = WithPaintColor(value[0], color)
+			return value
+		}
+	}
+	return color
+}

@@ -883,6 +883,7 @@ func (a *editorApp) inspector(c *ui.Context) {
 				a.settingsSection(c)
 				return
 			}
+			a.checksSection(c)
 			sel := s.selectionNodes()
 			if len(sel) == 0 {
 				components.Text(c, "Select a layer to edit its properties.").Wrap().TextColor(p.muted)

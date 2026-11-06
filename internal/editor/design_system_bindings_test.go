@@ -332,7 +332,7 @@ func TestClipboardTransitiveVariablesThemesAndAtomicReplacement(t *testing.T) {
 	if !reflect.DeepEqual(dst.Themes["mode"], []string{"Dark", "Light"}) {
 		t.Fatal("paste changed destination default mode")
 	}
-	color, err := dst.Eval(paintColor((dst.Children[0]).Props["fill"]), dst.NodeTheme(dst.Children[0]))
+	color, err := dst.Eval(pen.PaintColor((dst.Children[0]).Props["fill"]), dst.NodeTheme(dst.Children[0]))
 	if err != nil || color != "#000000" {
 		t.Fatalf("copied aliases did not follow destination mode: %v,%v", color, err)
 	}

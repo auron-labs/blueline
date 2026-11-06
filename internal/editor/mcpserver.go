@@ -140,6 +140,8 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 		return s.executeTool(payload, executeLabel(payload))
 	case "get_screenshot":
 		return h.screenshot(payload)
+	case "check_design":
+		return h.checkDesign(payload)
 	case "list_designs":
 		return h.listDesigns(turn)
 	case "create_design":

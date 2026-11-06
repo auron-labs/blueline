@@ -116,6 +116,18 @@ func HarnessAgent(fixtures string) (view func(*ui.Context), cleanup func(), err 
 	return a.view, cleanup, nil
 }
 
+// HarnessChecks builds the editor on a design with a copied colour and a
+// missing token, so the inspector shows its Design check.
+func HarnessChecks(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+	a, cleanup, err := newHarnessEditor(fixtures)
+	if err != nil {
+		return nil, nil, err
+	}
+	seedCheckFindings(a.sess.doc)
+	a.sess.refresh()
+	return a.view, cleanup, nil
+}
+
 func newHarnessEditor(fixtures string) (*editorApp, func(), error) {
 	seed, cleanup, err := seedHarnessProject(fixtures)
 	if err != nil {
@@ -144,4 +156,16 @@ func newHarnessEditor(fixtures string) (*editorApp, func(), error) {
 	}
 	a.sess.refresh()
 	return a, cleanup, nil
+}
+
+// seedCheckFindings adds a copied colour and a binding to a missing token, so
+// the Design check has something to report.
+func seedCheckFindings(doc *pen.Document) {
+	screen := doc.Find("screen")
+	doc.AddChild(screen, &pen.Node{ID: "copied-ink", Type: "rectangle", Props: map[string]any{
+		"name": "Divider", "x": 24., "y": 300., "width": 200., "height": 4., "fill": "#f4f0fa",
+	}})
+	doc.AddChild(screen, &pen.Node{ID: "lost-token", Type: "rectangle", Props: map[string]any{
+		"name": "Badge", "x": 240., "y": 300., "width": 60., "height": 20., "fill": "$romlin:color.gone",
+	}})
 }

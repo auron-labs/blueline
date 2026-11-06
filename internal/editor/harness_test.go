@@ -18,6 +18,7 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		{"dashboard", HarnessDashboard, []string{"Romlin", "Resume design", "romlin.lib.pen"}},
 		{"editor", HarnessEditor, []string{"romlin.pen", "Romlin library", "LAYERS"}},
 		{"agent", HarnessAgent, []string{"Conversation 1", "The Continue button now uses palette.accent.\nApplied as one undo step."}},
+		{"design check", HarnessChecks, []string{"DESIGN CHECK · 2", "Fill #f4f0fa matches $romlin:color.ink", "Bind to token"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -33,5 +34,33 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	before := appPrefs
+	t.Cleanup(func() { appPrefs = before })
+	a, cleanup, err := newHarnessEditor("../../fixtures")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	seedCheckFindings(a.sess.doc)
+	a.sess.refresh()
+	tt := ui.NewTester(a.view, 1440, 900)
+	undo := a.sess.ws.UndoDepth()
+
+	if err := tt.Click("Bind to token"); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.sess.doc.Find("copied-ink").Props["fill"]; got != "$romlin:color.ink" {
+		t.Errorf("fill = %v", got)
+	}
+	if got := a.sess.ws.UndoDepth() - undo; got != 1 {
+		t.Errorf("bind added %d undo steps", got)
+	}
+	if !tt.HasText("DESIGN CHECK · 1") || tt.HasText("Bind to token") {
+		t.Errorf("list after the fix: %v", tt.Texts())
 	}
 }

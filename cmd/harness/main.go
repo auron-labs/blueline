@@ -42,6 +42,7 @@ func main() {
 		fixture("Dashboard", editor.HarnessDashboard),
 		fixture("Editor", editor.HarnessEditor),
 		fixture("Agent panel", editor.HarnessAgent),
+		fixture("Design check", editor.HarnessChecks),
 	})
 	if err != nil {
 		log.Printf("harness: %v", err)
