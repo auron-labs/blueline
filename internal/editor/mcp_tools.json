@@ -662,6 +662,42 @@
   }
  },
  {
+  "name": "import_css_variables",
+  "description": "Import CSS custom properties (--name: value) from CSS text you read from the project (a stylesheet's :root, Tailwind v4 @theme, dark/light selectors) into a design system, using the same import as import_tokens. Declarations in :root, html, body, * or @theme go to the default mode (or mode); declarations under a dark or light selector (.dark, [data-theme=dark], @media (prefers-color-scheme: dark)) go to a Dark or Light mode, which is created from the default mode if the system lacks it. A system with no modes gets Light as its default when the CSS has a dark scheme. Values become typed tokens: colours (hex, rgb, hsl, oklch and bare H S% L% triplets convert to hex), px/rem sizes (rem is 16px), plain numbers, and other text (font stacks, shadows) as strings; var(--other) becomes an alias. Names stay as written (--color-primary becomes the token color-primary); rename with update_design_system. Re-importing updates tokens of the same name and type. Rules scoped to other selectors or media queries are skipped and listed in diagnostics. One undoable edit; invalid CSS or nothing importable changes nothing. The system is opened in Penpoc if it is closed. Call save to write the file before designs that use it read it.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Import CSS variables into a Penpoc design system"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design system (.lib.pen) in the project's .pen folder."
+    },
+    "css": {
+     "type": "string",
+     "description": "The CSS text to read custom properties from. Pass the file's contents as you read them; several files take several calls."
+    },
+    "axis": {
+     "type": "string",
+     "description": "The mode axis. Defaults to \"mode\", else the system's first axis."
+    },
+    "mode": {
+     "type": "string",
+     "description": "The mode that unscoped (:root, @theme) declarations go to. Defaults to the system's default mode."
+    }
+   },
+   "required": [
+    "filePath",
+    "css"
+   ]
+  }
+ },
+ {
   "name": "export_tokens",
   "description": "Export a design system's tokens as W3C design tokens JSON (DTCG 2025.10 subset), using the editor's token export. The export holds one mode (the default, or mode); tokens that cannot be represented are omitted and listed in diagnostics. Reads the open system, including unsaved edits, and opens it if it is closed. Nothing is written to disk.",
   "annotations": {

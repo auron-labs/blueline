@@ -454,54 +454,61 @@ func (w *Workspace) ImportDesignTokens(source *TokenImport, theme, copyFrom Them
 		return plan, fmt.Errorf("no supported tokens to import")
 	}
 	err := w.Edit("Import design tokens", func(d *Document) error {
-		for _, axis := range sortedKeys(theme) {
-			if axis == "" || strings.TrimSpace(theme[axis]) == "" {
-				return fmt.Errorf("choose a nonempty destination axis and mode")
-			}
-			if !slices.Contains(d.Themes[axis], theme[axis]) {
-				sourceMode := d.DefaultTheme()[axis]
-				if copyFrom[axis] != "" {
-					sourceMode = copyFrom[axis]
-				}
-				if err := d.CopyThemeMode(axis, sourceMode, theme[axis]); err != nil {
-					return err
-				}
-			}
-		}
-		if d.Variables == nil {
-			d.Variables = map[string]*Variable{}
-		}
-		if d.DesignSystem().Tokens == nil {
-			d.DesignSystem().Tokens = map[string]TokenMetadata{}
-		}
-		for _, name := range sortedKeys(plan.Tokens) {
-			entry := plan.Tokens[name]
-			if d.Variables[name] == nil {
-				value := CloneValue(entry.Value)
-				if len(theme) > 0 {
-					value = []any{}
-				}
-				d.Variables[name] = &Variable{Type: entry.NativeType, Value: value}
-			}
-			if err := d.SetVariableThemeValue(name, theme, entry.Value); err != nil {
-				return err
-			}
-			metadata := d.DesignSystem().Tokens[name]
-			if metadata.Group == "" {
-				metadata.Group = entry.Group
-			}
-			metadata.DTCGType = entry.DTCGType
-			if entry.DTCGType == "dimension" {
-				metadata.Unit = "px"
-			}
-			if entry.Description != nil {
-				metadata.Description = *entry.Description
-			}
-			d.DesignSystem().Tokens[name] = metadata
-		}
-		return nil
+		return d.applyTokenImport(plan, theme, copyFrom)
 	})
 	return plan, err
+}
+
+// applyTokenImport writes a planned import into one mode of a design system,
+// creating the mode from copyFrom when it does not exist. Callers wrap it in
+// Workspace.Edit.
+func (d *Document) applyTokenImport(plan *TokenImport, theme, copyFrom Theme) error {
+	for _, axis := range sortedKeys(theme) {
+		if axis == "" || strings.TrimSpace(theme[axis]) == "" {
+			return fmt.Errorf("choose a nonempty destination axis and mode")
+		}
+		if !slices.Contains(d.Themes[axis], theme[axis]) {
+			sourceMode := d.DefaultTheme()[axis]
+			if copyFrom[axis] != "" {
+				sourceMode = copyFrom[axis]
+			}
+			if err := d.CopyThemeMode(axis, sourceMode, theme[axis]); err != nil {
+				return err
+			}
+		}
+	}
+	if d.Variables == nil {
+		d.Variables = map[string]*Variable{}
+	}
+	if d.DesignSystem().Tokens == nil {
+		d.DesignSystem().Tokens = map[string]TokenMetadata{}
+	}
+	for _, name := range sortedKeys(plan.Tokens) {
+		entry := plan.Tokens[name]
+		if d.Variables[name] == nil {
+			value := CloneValue(entry.Value)
+			if len(theme) > 0 {
+				value = []any{}
+			}
+			d.Variables[name] = &Variable{Type: entry.NativeType, Value: value}
+		}
+		if err := d.SetVariableThemeValue(name, theme, entry.Value); err != nil {
+			return err
+		}
+		metadata := d.DesignSystem().Tokens[name]
+		if metadata.Group == "" {
+			metadata.Group = entry.Group
+		}
+		metadata.DTCGType = entry.DTCGType
+		if entry.DTCGType == "dimension" {
+			metadata.Unit = "px"
+		}
+		if entry.Description != nil {
+			metadata.Description = *entry.Description
+		}
+		d.DesignSystem().Tokens[name] = metadata
+	}
+	return nil
 }
 
 func ExportDesignTokens(d *Document, theme Theme) ([]byte, *TokenImport, error) {

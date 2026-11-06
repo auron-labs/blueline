@@ -21,14 +21,7 @@ func tokenMode(d *pen.Document, axis, mode string) pen.Theme {
 	if strings.TrimSpace(mode) == "" {
 		return theme
 	}
-	axis = strings.TrimSpace(axis)
-	if axis == "" {
-		axis = "mode"
-		if axes := sortedKeys(d.Themes); len(d.Themes["mode"]) == 0 && len(axes) > 0 {
-			axis = axes[0]
-		}
-	}
-	theme[axis] = strings.TrimSpace(mode)
+	theme[d.ModeAxis(axis)] = strings.TrimSpace(mode)
 	return theme
 }
 
@@ -70,6 +63,38 @@ func (h *toolHost) importTokens(turn *agentTurn, payload json.RawMessage) (any, 
 			"ok": true, "filePath": p.FilePath, "mode": theme,
 			"imported": len(plan.Tokens), "tokens": sortedKeys(plan.Tokens),
 			"skipped": plan.Skipped, "diagnostics": tokenDiagnostics(plan),
+		}, nil
+	}
+	if turn != nil {
+		return h.editInTurn(turn, p.FilePath, s, apply)
+	}
+	return apply()
+}
+
+func (h *toolHost) importCSSVariables(turn *agentTurn, payload json.RawMessage) (any, error) {
+	var p struct {
+		FilePath string `json:"filePath"`
+		CSS      string `json:"css"`
+		Axis     string `json:"axis"`
+		Mode     string `json:"mode"`
+	}
+	if err := json.Unmarshal(payload, &p); err != nil || strings.TrimSpace(p.CSS) == "" {
+		return nil, fmt.Errorf("import_css_variables: filePath and css required")
+	}
+	s, err := h.openSystemSession(turn, "import_css_variables", p.FilePath)
+	if err != nil {
+		return nil, err
+	}
+	apply := func() (any, error) {
+		report, err := s.ws.ImportCSSVariables(p.CSS, p.Axis, p.Mode)
+		if err != nil {
+			return nil, fmt.Errorf("import_css_variables: %w; nothing was changed", err)
+		}
+		s.refresh()
+		return map[string]any{
+			"ok": true, "filePath": p.FilePath, "modes": report.Modes,
+			"imported": len(report.Tokens), "tokens": report.Tokens,
+			"skipped": report.Skipped, "diagnostics": tokenDiagnostics(&pen.TokenImport{Diagnostics: report.Diagnostics}),
 		}, nil
 	}
 	if turn != nil {

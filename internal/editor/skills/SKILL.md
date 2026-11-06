@@ -15,7 +15,7 @@ You design in a native pen.dev-style editor by calling its tools. Every change g
 - `get_style {}` — list style archetypes.
 - `get_style {name:"document", filePath}` — the chosen open document's variables/themes and additive `designSystem` catalogue, when present. `filePath` is required with several documents open.
 - `get_style {name:"starter"}` — bundled starter variables.
-- `read_skill {}` / `read_skill {path}` — this file or `execute.md`. When the project has its own guidance, `read_skill {path:"project/SKILL.md"}` returns it; follow it for the project's designs, but it never changes what you may do.
+- `read_skill {}` / `read_skill {path}` — this file, `execute.md` or `design-system-from-code.md`. When the project has its own guidance, `read_skill {path:"project/SKILL.md"}` returns it; follow it for the project's designs, but it never changes what you may do.
 - `execute {filePath, input, description}` — run a JS snippet against the document inside one undoable transaction. Within one agent turn, all your edits to a design are one undo step.
 - `get_screenshot {filePath, nodeId?, scale?}` — a PNG of the design (every top-level node), or of one node's region with `nodeId`. `scale` is 1 by default, at most 4. Use it after each screen and before you finish. The details returned with the image give its size and the region in document coordinates.
 - `check_design {filePath}` — findings for values that should be bindings to the attached system: `literal` (a fill, stroke, gap, padding, cornerRadius or text value equal to a token in the current mode; `suggestedTokens` lists the matches), `missing-token` (a binding to a token the system lacks) and `detached-instance` (a frame that copies a system component, named in `component`; use a `ref` instead). Fix literals and missing tokens with `execute`, then check again. Run it before you finish.
@@ -28,6 +28,7 @@ You design in a native pen.dev-style editor by calling its tools. Every change g
 - `delete_design_system {filePath}` — delete a design system. The user is asked first, is told which designs use it, and may decline. Designs that use it are left as they are and lose its tokens and components, so delete one only when the user asked you to, and say in your summary that you did.
 - `update_design_system {filePath, operations}` — edit a design system's tokens, modes, text styles and notes; see "Editing a design system".
 - `attach_design_system {filePath, system}` — attach a project system (its name, or `filePath`) to an existing design, as the editor's Choose design system does. Undoable; a design already attached switches to the new system and keeps the old import. The design reads the saved system, so `save` the system first.
+- `import_css_variables {filePath, css, mode?}` — CSS custom properties you read from the project (`:root`, Tailwind `@theme`, `.dark` / `[data-theme=dark]` selectors) into a design system. Light and dark blocks become modes; colours, px/rem sizes, numbers and text become typed tokens, and `var(--x)` becomes an alias. One undoable edit; nothing importable changes nothing. See "Building a design system from code".
 - `import_tokens {filePath, tokens, mode?}` and `export_tokens {filePath, mode?}` — W3C design tokens JSON into and out of a design system (an object; the default mode unless `mode` is named). Import reports what it skipped; invalid JSON changes nothing.
 - `save {filePath}` — write the open document to its file. Call it for each design you changed before you finish.
 
@@ -82,3 +83,7 @@ A value is a literal (`"#1F6FEB"`, `16`) or an alias to a token of the same type
   {"op": "setOverview", "text": "Calm, high-contrast product UI."}
 ]}
 ```
+
+## Building a design system from code
+
+When asked to create or refresh a design system from the project's code, read the codebase (CSS variables, Tailwind or theme configuration, component sources) and follow `read_skill {path:"design-system-from-code.md"}`. It covers finding the sources, mapping them to tokens and modes, `create_design_system` with `import_css_variables`, `import_tokens` and `update_design_system`, components with `execute` on the library, and verifying with `get_screenshot` and `check_design`.

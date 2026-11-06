@@ -187,6 +187,8 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 		return h.attachDesignSystem(turn, payload)
 	case "import_tokens":
 		return h.importTokens(turn, payload)
+	case "import_css_variables":
+		return h.importCSSVariables(turn, payload)
 	case "export_tokens":
 		return h.exportTokens(turn, payload)
 	case "delete_design":

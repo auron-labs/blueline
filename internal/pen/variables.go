@@ -567,3 +567,15 @@ func (n *Node) NodeTheme() map[string]string {
 	}
 	return out
 }
+
+// ModeAxis picks the mode axis for an import: the named one, else "mode", else
+// the first axis the document has.
+func (d *Document) ModeAxis(axis string) string {
+	if axis = strings.TrimSpace(axis); axis != "" {
+		return axis
+	}
+	if axes := sortedKeys(d.Themes); len(d.Themes[DefaultModeAxis]) == 0 && len(axes) > 0 {
+		return axes[0]
+	}
+	return DefaultModeAxis
+}
