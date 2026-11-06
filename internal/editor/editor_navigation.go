@@ -11,7 +11,6 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
-	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 )
 
@@ -153,9 +152,11 @@ func (a *editorApp) documentbar(c *ui.Context) {
 		ui.Column(c).Width(1).Height(22).Background(p.border)
 		ui.ScrollHorizontal(c).Grow(1).Height(32).Children(func() {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				var open []*mygo.Document[*pen.Document]
+				var open []documentHandle
 				if docs != nil {
-					open = docs.Documents()
+					for _, doc := range docs.Documents() {
+						open = append(open, doc)
+					}
 				}
 				if len(open) == 0 && a.doc != nil {
 					open = append(open, a.doc)

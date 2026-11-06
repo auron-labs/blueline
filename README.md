@@ -99,9 +99,20 @@ The live Agent test is opt-in and makes a real request using your Codex account:
 PENPOC_TEST_LIVE_AGENT=1 go test ./internal/agent -run '^TestAgentLiveCodex$' -count=1
 ```
 
+## UI harness
+
+`cmd/harness` serves seeded Dashboard, Editor and Agent panel views as [mygo-mcp](https://github.com/auron-labs/mygo-mcp) fixtures, so an MCP client can inspect, click, type into and screenshot them without a display. Run it from the module root:
+
+```sh
+go run ./cmd/harness -listen 127.0.0.1:8080
+```
+
+Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`; see the mygo-mcp guide for its tools. Each fixture opens a throwaway project built from `fixtures/` and leaves your Penpoc configuration alone. Native windows, file dialogs, webviews and agent runs are not available in the harness.
+
 ## Source layout
 
 - `cmd/penpoc`: executable entry point for the desktop app and headless commands.
+- `cmd/harness`: development entry point serving seeded views as mygo-mcp fixtures.
 - `internal/pen`: document parsing, validation, components, variables, layout, scripts, and undo/redo.
 - `internal/agent`: local harness discovery, Codex/ACP communication, and document proposal validation and application.
 - `internal/projects`: project registration, discovery, selection persistence, and design imports.

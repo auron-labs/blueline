@@ -20,9 +20,19 @@ import (
 	"penpoc/internal/pen"
 )
 
+// documentHandle is the part of a mygo document the editor chrome reads, so
+// the views can be built without a real document and window.
+type documentHandle interface {
+	Path() string
+	State() mygo.DocumentState
+	Close()
+	Window() *mygo.Window
+	OnStateChange(func(mygo.DocumentState)) func()
+}
+
 // editorApp binds a mygo document to an editing session.
 type editorApp struct {
-	doc               *mygo.Document[*pen.Document]
+	doc               documentHandle
 	sess              *session
 	compSearch        string
 	newVarType        string

@@ -4,6 +4,8 @@ github.com/auron-labs/harness-detect/packages/golang v0.2.1 h1:2UAv9zvimqdqNdsIS
 github.com/auron-labs/harness-detect/packages/golang v0.2.1/go.mod h1:5XSAwA6Yr/07yXI9uQtG4q66dEG9HMbVkECUjd4ZnD8=
 github.com/auron-labs/mygo-framework v0.0.0-20261102082908-9e436370a399 h1:aAyn3YtQ69hGI7jcdVd49UCCDC1H/lnoHJcDlrcJNL8=
 github.com/auron-labs/mygo-framework v0.0.0-20261102082908-9e436370a399/go.mod h1:l8ZZ3GrVuqhMvGEtIlwHi9wW0q8DccvwYwS0P34Qi0k=
+github.com/auron-labs/mygo-mcp v0.1.0 h1:paIt8gO7UClcLJphqXAwtQlzpD8Y2RU7Ief0HLrXlv8=
+github.com/auron-labs/mygo-mcp v0.1.0/go.mod h1:zxzXVUX7RikX2Qz/wN96vj1Tk+ISdIUqs+dV3na6TTk=
 github.com/caelis-labs/acp-go-sdk v1.6.0 h1:pg6a+DermG9a0Abau40VW6DuR0GXHSvrjbac7kqdt8s=
 github.com/caelis-labs/acp-go-sdk v1.6.0/go.mod h1:e7QRdJfJFrPtixgiJBRwqQMLCrwV7X6e2X2ZDF06ohg=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=

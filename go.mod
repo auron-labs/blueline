@@ -4,6 +4,7 @@ go 1.27.3
 
 require (
 	github.com/auron-labs/harness-detect/packages/golang v0.2.1
+	github.com/auron-labs/mygo-mcp v0.1.0
 	github.com/caelis-labs/acp-go-sdk v1.6.0
 	github.com/dop251/goja v0.0.0-20261103214539-f5d1d0025744
 	github.com/egoist/mygo v0.7.4
