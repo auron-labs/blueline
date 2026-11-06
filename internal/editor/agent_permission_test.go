@@ -1,0 +1,130 @@
+package editor
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"penpoc/internal/agent"
+	"penpoc/internal/pen"
+)
+
+// permissionPanel is a panel mid-turn whose "UI thread" is the test: updates
+// the turn's goroutines post run only when the test pumps them.
+type permissionPanel struct {
+	a       *editorApp
+	tt      *ui.Tester
+	updates chan func()
+}
+
+func newPermissionPanel(t *testing.T) *permissionPanel {
+	t.Helper()
+	a := &editorApp{sess: newSession(pen.NewDocument())}
+	a.agent.running, a.agent.turn, a.agent.started = true, "turn-1", time.Now()
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
+	return &permissionPanel{a: a, tt: tt, updates: make(chan func(), 8)}
+}
+
+func (p *permissionPanel) update(fn func()) { p.updates <- fn }
+
+// pump runs the next posted update on the test's thread.
+func (p *permissionPanel) pump(t *testing.T) {
+	t.Helper()
+	select {
+	case fn := <-p.updates:
+		fn()
+	case <-time.After(5 * time.Second):
+		t.Fatal("no update was posted")
+	}
+	p.tt.Frame()
+}
+
+type permissionAnswer struct {
+	decision agent.Decision
+	err      error
+}
+
+func (p *permissionPanel) ask(ctx context.Context, request agent.Permission) <-chan permissionAnswer {
+	answered := make(chan permissionAnswer, 1)
+	go func() {
+		decision, err := p.a.askAgentPermission(ctx, p.update, "turn-1", request)
+		answered <- permissionAnswer{decision, err}
+	}()
+	return answered
+}
+
+func TestAgentPanelAsksBeforeActing(t *testing.T) {
+	request := agent.Permission{Title: "Run rm -rf build", Kind: "execute", Detail: "rm -rf build", CanAlways: true}
+	for _, tc := range []struct {
+		click string
+		want  agent.Decision
+	}{
+		{"Allow once: Run rm -rf build", agent.AllowOnce},
+		{"Deny: Run rm -rf build", agent.Deny},
+		{"Always allow for this turn: Run rm -rf build", agent.AllowAlways},
+	} {
+		t.Run(tc.click, func(t *testing.T) {
+			p := newPermissionPanel(t)
+			answered := p.ask(context.Background(), request)
+			p.pump(t)
+			if !p.tt.HasText("Run rm -rf build") || !p.tt.HasText("rm -rf build") {
+				t.Fatalf("the card does not show the action: %v", p.tt.Texts())
+			}
+			select {
+			case <-answered:
+				t.Fatal("the turn did not wait for the answer")
+			default:
+			}
+			if err := p.tt.Click(tc.click); err != nil {
+				t.Fatal(err)
+			}
+			if got := <-answered; got.decision != tc.want || got.err != nil {
+				t.Fatalf("answer=%+v, want %v", got, tc.want)
+			}
+			p.tt.Frame()
+			if p.tt.HasText("Run rm -rf build") || len(p.a.agent.pending) != 0 {
+				t.Fatal("the card stayed after the answer")
+			}
+		})
+	}
+}
+
+func TestAgentPanelOffersAlwaysOnlyWhenTheProviderDoes(t *testing.T) {
+	p := newPermissionPanel(t)
+	p.ask(context.Background(), agent.Permission{Title: "Delete design", Detail: "Old.pen"})
+	p.pump(t)
+	if err := p.tt.Click("Always allow for this turn: Delete design"); err == nil {
+		t.Fatal("offered Always allow without a provider option")
+	}
+}
+
+func TestStopCancelsAPendingPermission(t *testing.T) {
+	p := newPermissionPanel(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	answered := p.ask(ctx, agent.Permission{Title: "Run ls", Kind: "execute", Detail: "ls"})
+	p.pump(t)
+	if !p.tt.HasText("Run ls") {
+		t.Fatal("card missing")
+	}
+	cancel()
+	if got := <-answered; !errors.Is(got.err, context.Canceled) || got.decision != agent.Deny {
+		t.Fatalf("answer=%+v", got)
+	}
+	p.pump(t)
+	if p.tt.HasText("Run ls") {
+		t.Fatal("the card stayed after Stop")
+	}
+}
+
+func TestPermissionAfterTheTurnEndedIsDenied(t *testing.T) {
+	p := newPermissionPanel(t)
+	p.a.agent.turn = "another-turn"
+	answered := p.ask(context.Background(), agent.Permission{Title: "Run ls"})
+	p.pump(t)
+	if got := <-answered; got.decision != agent.Deny || len(p.a.agent.pending) != 0 {
+		t.Fatalf("answer=%+v pending=%d", got, len(p.a.agent.pending))
+	}
+}

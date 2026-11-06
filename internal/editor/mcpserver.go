@@ -18,6 +18,7 @@ import (
 
 	"github.com/dop251/goja"
 
+	"penpoc/internal/agent"
 	"penpoc/internal/history"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
@@ -59,9 +60,11 @@ type toolHost struct {
 	turns         map[string]*agentTurn // in-app agent turns by token
 	endedTurns    map[string]bool       // tokens of finished turns, refused so a lingering agent cannot act unscoped
 	recordVersion func(path string, data []byte, reason history.Reason)
-	openDesign    func(path string) (string, error)     // opens a design in the editor; returns its registered path
-	renameDesign  func(from, to string) (string, error) // renames an open or closed design's file; returns its new path
-	activeProject func() *projects.Project              // the project for clients that are not Agent panel turns
+	openDesign    func(path string) (string, error)              // opens a design in the editor; returns its registered path
+	renameDesign  func(from, to string) (string, error)          // renames an open or closed design's file; returns its new path
+	activeProject func() *projects.Project                       // the project for clients that are not Agent panel turns
+	closeDesign   func(path string)                              // closes a design's editor window without keeping its unsaved edits
+	askExternal   func(agent.Permission) (agent.Decision, error) // asks the user for clients that are not Agent panel turns
 }
 
 // Registration follows the document's owner thread, including Save As and close.
@@ -151,7 +154,7 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 	case "get_style":
 		return h.getStyle(turn, payload)
 	case "read_skill":
-		return readSkill(p.Path), nil
+		return h.readSkillTool(turn, p.Path), nil
 	case "save":
 		return h.saveDocument(turn, p.FilePath)
 	case "execute":
@@ -175,6 +178,9 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 		return h.openDesignTool(payload)
 	case "rename_design":
 		return h.renameDesignTool(payload)
+	case "delete_design":
+		// Only reached without a UI thread to protect (see response).
+		return h.deleteDesignTool(clientID, payload)
 	default:
 		return nil, fmt.Errorf("unknown tool %q", name)
 	}
@@ -346,6 +352,28 @@ func readSkill(path string) string {
 	return fmt.Sprintf("no such skill file: %s", path)
 }
 
+// readSkillTool answers read_skill: the bundled skill, which points at the
+// project's own guidance when it has some, and that guidance itself as
+// "project/SKILL.md".
+func (h *toolHost) readSkillTool(turn *agentTurn, path string) string {
+	project, err := h.project(turn)
+	if path == projectSkillPath {
+		if err != nil {
+			return "no project guidance: " + err.Error()
+		}
+		text, err := readProjectSkill(project)
+		if err != nil {
+			return "no project guidance: " + err.Error()
+		}
+		return projectSkillNotice + text
+	}
+	text := readSkill(path)
+	if (path == "" || path == "SKILL.md") && err == nil && hasProjectSkill(project) {
+		text += "\n\n## Project guidance\n\nThis project has its own guidance. Read it with `read_skill {path:\"" + projectSkillPath + "\"}` after this file.\n"
+	}
+	return text
+}
+
 // ---------- socket server (MCP-02) ----------
 
 // appSocketPath is where the running GUI serves its tool bus.
@@ -403,8 +431,15 @@ func (h *toolHost) response(req toolRequest) ([]byte, error) {
 	resp.Data.Error = "application closed"
 	var raw []byte
 	var err error
+	// delete_design waits for the user, so it must not hold the UI thread; it
+	// takes the thread itself for its short steps.
+	offMain := h.dispatch != nil && req.Data.Name == "delete_design"
 	run := func() {
-		resp.Data.Result, err = h.callFrom(req.Data.ClientID, req.Data.Name, req.Data.Payload)
+		if offMain {
+			resp.Data.Result, err = h.deleteDesignTool(req.Data.ClientID, req.Data.Payload)
+		} else {
+			resp.Data.Result, err = h.callFrom(req.Data.ClientID, req.Data.Name, req.Data.Payload)
+		}
 		resp.Data.Error = ""
 		if err != nil {
 			resp.Data.Error = err.Error()
@@ -412,7 +447,9 @@ func (h *toolHost) response(req toolRequest) ([]byte, error) {
 		// Results may contain live document maps; serialize before leaving their owner.
 		raw, err = json.Marshal(resp)
 	}
-	if h.dispatch != nil {
+	if offMain {
+		run()
+	} else if h.dispatch != nil {
 		h.dispatch(run)
 	} else {
 		h.mu.Lock()

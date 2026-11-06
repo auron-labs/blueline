@@ -43,6 +43,8 @@ func main() {
 		fixture("Editor", editor.HarnessEditor),
 		fixture("Agent panel", editor.HarnessAgent),
 		fixture("Agent working", editor.HarnessAgentWorking),
+		fixture("Agent permission", editor.HarnessAgentPermission),
+		fixture("Agent delete", editor.HarnessAgentDelete),
 		fixture("Design check", editor.HarnessChecks),
 	})
 	if err != nil {

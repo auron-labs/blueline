@@ -64,7 +64,7 @@ func DetectProviders() ([]Provider, error) {
 }
 
 // toolServerName is how agents see Penpoc's MCP server; ACP agents prefix tool
-// names with it, which the permission check relies on.
+// names with it, which permission requests are matched on.
 const toolServerName = "penpoc"
 
 // ToolServer is the stdio MCP server an agent launches to reach Penpoc's tools.
@@ -83,6 +83,7 @@ type Request struct {
 	Model      string      // model ID from Options; empty uses the provider's own choice
 	Effort     string      // reasoning effort ID from Options; empty uses the model's default
 	OnEvent    func(Event) // optional; receives activity as it happens, from the goroutine running the turn
+	Permit     Permit      // optional; asks the user before ACP agents act beyond Penpoc's tools. Without it they are refused.
 }
 
 // Run sends one request using this provider's protocol and launch settings and
@@ -98,14 +99,15 @@ func (p Provider) Run(ctx context.Context, req Request) (string, error) {
 // codexConfig renders the server as per-invocation `-c` overrides. Codex
 // refuses tools annotated as destructive, such as execute, under its
 // non-interactive "never" approval policy unless the server's tools are
-// approved, so Penpoc's own tools are approved here and nothing else is.
+// approved, so Penpoc's own tools are approved here and nothing else is. The
+// tool timeout is long because delete_design waits for the user's decision.
 func (s ToolServer) codexConfig(name string) []string {
 	quote := func(v any) string {
 		b, _ := json.Marshal(v) // JSON strings and arrays are valid TOML values
 		return string(b)
 	}
 	prefix := "mcp_servers." + name + "."
-	args := []string{"-c", prefix + "command=" + quote(s.Command), "-c", prefix + "args=" + quote(append([]string{}, s.Args...)), "-c", prefix + "default_tools_approval_mode=\"approve\""}
+	args := []string{"-c", prefix + "command=" + quote(s.Command), "-c", prefix + "args=" + quote(append([]string{}, s.Args...)), "-c", prefix + "default_tools_approval_mode=\"approve\"", "-c", prefix + "tool_timeout_sec=3600"}
 	if len(s.Env) > 0 {
 		pairs := make([]string, 0, len(s.Env))
 		for _, key := range slices.Sorted(maps.Keys(s.Env)) {

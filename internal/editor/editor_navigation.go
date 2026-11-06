@@ -318,6 +318,24 @@ func openProjectDesign(path string) (string, error) {
 	return doc.Path(), nil
 }
 
+// closeProjectDesign closes a design's editor window for good: its unsaved
+// edits are dropped rather than kept as a recovery copy.
+func closeProjectDesign(path string) {
+	if docs == nil {
+		return
+	}
+	want := canonicalDocumentPath(path)
+	for _, doc := range docs.Documents() {
+		if canonicalDocumentPath(doc.Path()) != want {
+			continue
+		}
+		doc.SetEdited(false)
+		if w := doc.Window(); w != nil {
+			w.Destroy()
+		}
+	}
+}
+
 // renameProjectDesign renames a design's file through its editor window,
 // opening the design first when it is closed. The window, its history and the
 // project's last design follow the new path.

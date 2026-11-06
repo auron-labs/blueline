@@ -26,6 +26,7 @@ const (
 	Autosaved     Reason = "Autosaved"
 	BeforeAgent   Reason = "Before agent changes"
 	BeforeRestore Reason = "Before restoring a version"
+	BeforeDelete  Reason = "Before deleting the design"
 )
 
 const (

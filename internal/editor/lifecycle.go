@@ -81,6 +81,8 @@ func Run() error {
 	appTools.openDesign = openProjectDesign
 	appTools.renameDesign = renameProjectDesign
 	appTools.activeProject = focusedProject
+	appTools.closeDesign = closeProjectDesign
+	appTools.askExternal = askInDialog
 	serveToolSocket(appTools, appSocketPath())
 
 	mygo.App.WhenReady(openDashboard)

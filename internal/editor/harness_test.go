@@ -19,6 +19,8 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		{"editor", HarnessEditor, []string{"romlin.pen", "Romlin library", "LAYERS"}},
 		{"agent", HarnessAgent, []string{"Conversation 1", "Create the settings design with the Romlin system", "Save", "Model", "Effort"}},
 		{"agent working", HarnessAgentWorking, []string{"Bind the card fills to palette tokens", "Get app state"}},
+		{"agent permission", HarnessAgentPermission, []string{"The agent needs your OK", "Run rm -rf build", "Allow once", "Deny", "Always allow for this turn"}},
+		{"agent delete", HarnessAgentDelete, []string{"Delete design", "Settings.pen", "Allow once", "Deny"}},
 		{"design check", HarnessChecks, []string{"DESIGN CHECK · 2", "Fill #f4f0fa matches $romlin:color.ink", "Bind to token"}},
 	}
 	for _, tc := range cases {

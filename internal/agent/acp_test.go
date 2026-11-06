@@ -39,7 +39,6 @@ func testRequest(t *testing.T, prompt string) Request {
 func TestAgentACP(t *testing.T) {
 	for _, tc := range []struct{ mode, wantError string }{
 		{"success", ""},
-		{"permission", ""},
 		{"auth", "sign in with this agent's CLI"},
 		{"protocol", "unsupported ACP protocol version"},
 		{"max_tokens", "max_tokens"},
@@ -63,6 +62,101 @@ func TestAgentACP(t *testing.T) {
 				t.Fatalf("summary=%q", summary)
 			}
 		})
+	}
+}
+
+func TestAgentACPPermissions(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		decision Decision
+		offered  bool // the shell request is passed to Permit
+		want     string
+	}{
+		{"allow once", AllowOnce, true, "penpoc=allow shell=allow"},
+		{"allow for the turn", AllowAlways, true, "penpoc=allow shell=always"},
+		{"deny", Deny, true, "penpoc=allow shell=reject"},
+		{"no one to ask", Deny, false, "penpoc=allow shell=cancelled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			provider := fakeACPAgent(t, "permission")
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			req := testRequest(t, "A real request")
+			var asked []Permission
+			if tc.offered {
+				req.Permit = func(_ context.Context, p Permission) (Decision, error) {
+					asked = append(asked, p)
+					return tc.decision, nil
+				}
+			}
+			summary, err := provider.Run(ctx, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if summary != tc.want {
+				t.Fatalf("outcomes=%q, want %q", summary, tc.want)
+			}
+			if tc.offered && (len(asked) != 1 || asked[0] != (Permission{Title: "Run rm -rf build", Kind: "execute", Detail: "rm -rf build", CanAlways: true})) {
+				t.Fatalf("Penpoc's tool must not be asked about, the shell command must be: %+v", asked)
+			}
+		})
+	}
+}
+
+func TestAgentACPStopWhilePermissionPending(t *testing.T) {
+	provider := fakeACPAgent(t, "permission")
+	t.Setenv("PENPOC_TEST_ACP_MARKER", filepath.Join(t.TempDir(), "state"))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req := testRequest(t, "A real request")
+	asked := make(chan struct{})
+	var permitErr error
+	req.Permit = func(ctx context.Context, _ Permission) (Decision, error) {
+		close(asked)
+		<-ctx.Done()
+		permitErr = ctx.Err()
+		return Deny, ctx.Err()
+	}
+	done := make(chan error, 1)
+	go func() { _, err := provider.Run(ctx, req); done <- err }()
+	select {
+	case <-asked:
+	case err := <-done:
+		t.Fatalf("turn ended before the request: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("permission was not requested")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("error=%v", err)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("Stop did not end the turn while a permission was pending")
+	}
+	if !errors.Is(permitErr, context.Canceled) {
+		t.Fatalf("pending request was not cancelled: %v", permitErr)
+	}
+}
+
+func TestPenpocToolRecognition(t *testing.T) {
+	str := func(s string) *string { return &s }
+	for _, tc := range []struct {
+		name string
+		call acp.ToolCallUpdate
+		want string
+	}{
+		{"shell command titled like a penpoc tool", acp.ToolCallUpdate{Title: str("mcp__penpoc__execute && rm -rf ~")}, ""},
+		{"programmatic name", acp.ToolCallUpdate{Name: str("mcp__penpoc__delete_design"), Title: str("Delete")}, "delete_design"},
+		{"claude meta", acp.ToolCallUpdate{Title: str("Execute"), Meta: map[string]json.RawMessage{"claudeCode": json.RawMessage(`{"toolName":"mcp__penpoc__save"}`)}}, "save"},
+		{"another server", acp.ToolCallUpdate{Title: str("mcp__other__execute")}, ""},
+		{"shell", acp.ToolCallUpdate{Title: str("Run a command")}, ""},
+		{"unknown form", acp.ToolCallUpdate{Title: str("penpoc/execute")}, ""},
+	} {
+		if got := penpocToolName(tc.call); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 
@@ -213,7 +307,7 @@ func serveTestACP(mode string) error {
 	var promptID json.RawMessage
 	readOnly := false
 	configured := map[string]string{}
-	finish := func() error {
+	finish := func(summary string) error {
 		if mode == "config" {
 			for _, update := range []map[string]any{
 				{"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "mcp__penpoc__execute", "status": "in_progress", "rawInput": map[string]any{"description": "Add a card"}},
@@ -226,11 +320,12 @@ func serveTestACP(mode string) error {
 				}
 			}
 		}
+		split := strings.LastIndex(summary, " ") + 1
 		for _, chunk := range []struct{ session, kind, text string }{
 			{"other", "agent_message_chunk", "ignore unrelated session"},
 			{"test", "agent_thought_chunk", "ignore reasoning"},
-			{"test", "agent_message_chunk", "Added two "},
-			{"test", "agent_message_chunk", "designs"},
+			{"test", "agent_message_chunk", summary[:split]},
+			{"test", "agent_message_chunk", summary[split:]},
 		} {
 			if err := send(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
 				"sessionId": chunk.session, "update": map[string]any{"sessionUpdate": chunk.kind, "messageId": "m1", "content": map[string]any{"type": "text", "text": chunk.text}},
@@ -244,12 +339,18 @@ func serveTestACP(mode string) error {
 		}
 		return respond(promptID, map[string]any{"stopReason": stop})
 	}
-	askPermission := func(id, name string) error {
+	askPermission := func(id string, toolCall map[string]any) error {
+		toolCall["toolCallId"] = id
 		return send(map[string]any{"jsonrpc": "2.0", "id": id, "method": "session/request_permission", "params": map[string]any{
-			"sessionId": "test", "toolCall": map[string]any{"toolCallId": id, "title": name},
-			"options": []map[string]string{{"optionId": "allow", "name": "Allow", "kind": "allow_once"}},
+			"sessionId": "test", "toolCall": toolCall,
+			"options": []map[string]string{
+				{"optionId": "allow", "name": "Allow", "kind": "allow_once"},
+				{"optionId": "always", "name": "Always allow", "kind": "allow_always"},
+				{"optionId": "reject", "name": "Reject", "kind": "reject_once"},
+			},
 		}})
 	}
+	outcomes := []string{}
 	for scanner.Scan() {
 		var request struct {
 			ID     json.RawMessage `json:"id"`
@@ -367,11 +468,11 @@ func serveTestACP(mode string) error {
 				if err := os.WriteFile(os.Getenv("PENPOC_TEST_ACP_MARKER"), []byte("prompt received"), 0600); err != nil {
 					return err
 				}
-			} else if mode == "permission" {
-				if err := askPermission("permission-penpoc", "mcp__penpoc__execute"); err != nil {
+			} else if strings.HasPrefix(mode, "permission") {
+				if err := askPermission("permission-penpoc", map[string]any{"title": "mcp__penpoc__execute", "_meta": map[string]any{"claudeCode": map[string]any{"toolName": "mcp__penpoc__execute"}}}); err != nil {
 					return err
 				}
-			} else if err := finish(); err != nil {
+			} else if err := finish("Added two designs"); err != nil {
 				return err
 			}
 		case "session/cancel":
@@ -387,17 +488,13 @@ func serveTestACP(mode string) error {
 		case "":
 			switch string(request.ID) {
 			case `"permission-penpoc"`:
-				if !strings.Contains(string(request.Result), `"optionId":"allow"`) {
-					return errors.New("Penpoc's own tool was not allowed")
-				}
-				if err := askPermission("permission-shell", "Run a command"); err != nil {
+				outcomes = append(outcomes, "penpoc="+permissionOutcome(request.Result))
+				if err := askPermission("permission-shell", map[string]any{"title": "Run rm -rf build", "kind": "execute", "rawInput": map[string]any{"command": []string{"rm", "-rf", "build"}}}); err != nil {
 					return err
 				}
 			case `"permission-shell"`:
-				if !strings.Contains(string(request.Result), `"cancelled"`) {
-					return errors.New("other tool permission was not denied")
-				}
-				if err := finish(); err != nil {
+				outcomes = append(outcomes, "shell="+permissionOutcome(request.Result))
+				if err := finish(strings.Join(outcomes, " ")); err != nil {
 					return err
 				}
 			default:
@@ -408,4 +505,21 @@ func serveTestACP(mode string) error {
 		}
 	}
 	return scanner.Err()
+}
+
+// permissionOutcome names the option a permission response selected.
+func permissionOutcome(result json.RawMessage) string {
+	var response struct {
+		Outcome struct {
+			Outcome  string `json:"outcome"`
+			OptionID string `json:"optionId"`
+		} `json:"outcome"`
+	}
+	if err := json.Unmarshal(result, &response); err != nil {
+		return "invalid"
+	}
+	if response.Outcome.OptionID != "" {
+		return response.Outcome.OptionID
+	}
+	return response.Outcome.Outcome
 }

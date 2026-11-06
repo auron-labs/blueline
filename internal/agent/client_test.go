@@ -28,7 +28,7 @@ func TestAgentCommandAndResponse(t *testing.T) {
 	// The fixture checks the working directory and the per-invocation MCP configuration.
 	executable := fakeAgentCLI(t, `test "$1" = exec
 shift
-model= sandbox= output= cd= ignored= rules= ephemeral= command= args= env= approval= effort= json=
+model= sandbox= output= cd= ignored= rules= ephemeral= command= args= env= approval= timeout= effort= json=
 while [ "$#" -gt 0 ]; do
  case "$1" in
  --model) shift; model=$1;;
@@ -40,6 +40,7 @@ while [ "$#" -gt 0 ]; do
    mcp_servers.penpoc.args=*) args=${1#*=};;
    mcp_servers.penpoc.env=*) env=${1#*=};;
    mcp_servers.penpoc.default_tools_approval_mode=*) approval=${1#*=};;
+   mcp_servers.penpoc.tool_timeout_sec=*) timeout=${1#*=};;
    model_reasoning_effort=*) effort=${1#*=};;
   esac;;
  --json) json=yes;;
@@ -60,6 +61,7 @@ test "$command" = '"/opt/pen poc"'
 test "$args" = '["mcp"]'
 test "$env" = '{"PENPOC_AGENT_TURN"="turn-1"}'
 test "$approval" = '"approve"'
+test "$timeout" = 3600
 prompt=$(cat)
 test "$prompt" = 'A real request'
 echo ' Added two designs ' > "$output"

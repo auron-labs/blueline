@@ -20,27 +20,9 @@ type agentACPClient struct {
 	text      strings.Builder
 	cancel    context.CancelCauseFunc
 	emit      func(Event)
-	messageID string // the message chunks currently belong to
-}
-
-// RequestPermission allows Penpoc's own tools and refuses everything else
-// until the panel can ask the user.
-func (*agentACPClient) RequestPermission(_ context.Context, req acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
-	if isPenpocTool(req.ToolCall) {
-		for _, option := range req.Options {
-			if option.Kind == acp.PermissionOptionKindAllowOnce {
-				return acp.RequestPermissionResponse{Outcome: acp.NewRequestPermissionOutcomeSelected(option.OptionId)}, nil
-			}
-		}
-	}
-	return acp.RequestPermissionResponse{Outcome: acp.NewRequestPermissionOutcomeCancelled()}, nil
-}
-
-// isPenpocTool recognises MCP calls to Penpoc's server by the `mcp__penpoc__`
-// prefix agents give its tool names.
-func isPenpocTool(call acp.ToolCallUpdate) bool {
-	prefix := "mcp__" + toolServerName + "__"
-	return call.Name != nil && strings.HasPrefix(*call.Name, prefix) || call.Title != nil && strings.HasPrefix(*call.Title, prefix)
+	messageID string          // the message chunks currently belong to
+	ctx       context.Context // the prompt's; ends when the turn is stopped
+	permit    Permit
 }
 
 func (c *agentACPClient) SessionUpdate(_ context.Context, notification acp.SessionNotification) error {
@@ -224,7 +206,7 @@ func runACPAgent(ctx context.Context, provider Provider, req Request) (reply str
 
 	promptCtx, cancelPrompt := context.WithCancelCause(ctx)
 	defer cancelPrompt(nil)
-	client := &agentACPClient{cancel: cancelPrompt, emit: req.OnEvent}
+	client := &agentACPClient{cancel: cancelPrompt, emit: req.OnEvent, ctx: promptCtx, permit: req.Permit}
 	process, processCtx, stop, err := startACP(ctx, client, provider, req.Dir)
 	if err != nil {
 		return "", err

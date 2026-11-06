@@ -6,6 +6,7 @@ package editor
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -121,6 +122,36 @@ func HarnessAgentWorking(fixtures string) (view func(*ui.Context), cleanup func(
 	a.agent.running, a.agent.started = true, time.Now().Add(-14*time.Second)
 	a.agent.conversation().messages = append(a.agent.conversation().messages, agentMessage{Role: "You", Text: "Add a settings screen next to this one"})
 	a.agent.live = harnessAgentSteps(true)
+	return a.view, cleanup, nil
+}
+
+// HarnessAgentPermission builds the Agent panel mid-turn with the agent
+// waiting to run a shell command. The answer is logged.
+func HarnessAgentPermission(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+	return harnessPermission(fixtures, agent.Permission{
+		Title: "Run rm -rf build", Kind: "execute", Detail: "rm -rf build", CanAlways: true,
+	})
+}
+
+// HarnessAgentDelete builds the Agent panel mid-turn with the agent waiting to
+// delete a design.
+func HarnessAgentDelete(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+	return harnessPermission(fixtures, agent.Permission{Title: "Delete design", Kind: "delete", Detail: "Settings.pen"})
+}
+
+func harnessPermission(fixtures string, request agent.Permission) (view func(*ui.Context), cleanup func(), err error) {
+	a, cleanup, err := newHarnessAgentPanel(fixtures)
+	if err != nil {
+		return nil, nil, err
+	}
+	a.agent.running, a.agent.started = true, time.Now().Add(-6*time.Second)
+	a.agent.conversation().messages = append(a.agent.conversation().messages, agentMessage{Role: "You", Text: "Clean up the build output and remove the old settings design"})
+	a.agent.live = harnessAgentSteps(true)[:2]
+	perm := &agentPermission{request: request, reply: make(chan agent.Decision, 1)}
+	a.agent.pending = []*agentPermission{perm}
+	go func() {
+		log.Printf("harness: %q answered %d (0 deny, 1 allow once, 2 always)", request.Title, <-perm.reply)
+	}()
 	return a.view, cleanup, nil
 }
 

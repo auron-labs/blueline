@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"penpoc/internal/agent"
 	"penpoc/internal/history"
 	"penpoc/internal/projects"
 )
@@ -25,7 +26,8 @@ type agentTurn struct {
 	project *projects.Project // nil when the design is outside a project
 	design  string            // the design the turn started from; the whole scope when project is nil
 	changed map[*session]bool
-	paths   []string // changed designs in first-change order
+	paths   []string                                       // changed designs in first-change order
+	ask     func(agent.Permission) (agent.Decision, error) // asks the user in the turn's panel
 }
 
 // scopeKey identifies what a turn may reach: its project, or for a design
@@ -92,6 +94,15 @@ func (h *toolHost) beginTurn(project *projects.Project, design string) (string, 
 	}
 	h.turns[token] = &agentTurn{token: token, project: project, design: design, changed: map[*session]bool{}}
 	return token, nil
+}
+
+// askInTurn lets the turn ask the user for a decision through its panel.
+func (h *toolHost) askInTurn(token string, ask func(agent.Permission) (agent.Decision, error)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if turn := h.turns[token]; turn != nil {
+		turn.ask = ask
+	}
 }
 
 // endTurn forgets the turn and returns the designs it changed.
