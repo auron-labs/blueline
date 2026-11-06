@@ -28,6 +28,7 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		{"image crop", HarnessImageCrop, []string{"Drag the image to move it, or a corner to scale it.", "Done"}},
 		{"image crop dragged", HarnessImageCropDragged, []string{"Reset crop"}},
 		{"effects", HarnessEffects, []string{"Select effect 1, Drop shadow", "Select effect 2, Background blur", "Effect radius", "Add effect"}},
+		{"icons", HarnessIcons, []string{"Search icons", "arrow-right", "arrow-up-right"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

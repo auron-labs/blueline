@@ -57,6 +57,7 @@ func main() {
 		sized("Image crop", 1100, editor.HarnessImageCrop),
 		sized("Image crop dragged", 1100, editor.HarnessImageCropDragged),
 		sized("Effects", 1100, editor.HarnessEffects),
+		sized("Icons", 1100, editor.HarnessIcons),
 	})
 	if err != nil {
 		log.Printf("harness: %v", err)

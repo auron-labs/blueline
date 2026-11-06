@@ -1,185 +1,143 @@
 package editor
 
-// icons.go: a small bundled icon set drawn as 24×24 stroke paths
-// (lucide-style, MIT-redistributable equivalents). The schema names
-// external libraries (lucide, feather, Material Symbols, phosphor);
-// those are not vendored — bundled equivalents render for common
-// names and everything else falls back to the labeled placeholder.
+// icons.go resolves `icon` nodes to the bundled Lucide set. The schema's
+// `library` also names Feather, whose icons Lucide continues, so both draw
+// from the same set; the Material Symbols and Phosphor libraries are not
+// bundled.
+
+//go:generate go run ../../cmd/genlucide
 
 import (
-	"sort"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/egoist/mygo/ui"
 )
 
-// builtinIcon returns the path for a common icon name.
-func builtinIcon(name string) (*geoPath, bool) {
-	g, ok := builtinIcons[name]
-	return g, ok
+// lucideAliases maps names Lucide has since renamed, and the names the
+// editor's earlier icon subset used, to the current icon.
+var lucideAliases = map[string]string{
+	"home": "house", "edit": "square-pen", "edit-2": "pencil", "edit-3": "pen-line",
+	"trash-2": "trash", "sidebar": "panel-left", "unlock": "lock-open",
+	"user-circle": "circle-user", "wand-2": "wand-sparkles", "loader-2": "loader-circle",
+	"alert-circle": "circle-alert", "alert-octagon": "octagon-alert", "alert-triangle": "triangle-alert",
+	"check-circle": "circle-check", "check-circle-2": "circle-check-big", "check-square": "square-check",
+	"x-circle": "circle-x", "x-octagon": "octagon-x", "x-square": "square-x",
+	"plus-circle": "circle-plus", "plus-square": "square-plus",
+	"minus-circle": "circle-minus", "minus-square": "square-minus",
+	"help-circle":        "circle-question-mark",
+	"arrow-up-circle":    "circle-arrow-up",
+	"arrow-down-circle":  "circle-arrow-down",
+	"arrow-left-circle":  "circle-arrow-left",
+	"arrow-right-circle": "circle-arrow-right",
+	"more-horizontal":    "ellipsis", "more-vertical": "ellipsis-vertical",
+	"pie-chart": "chart-pie", "line-chart": "chart-line",
 }
 
-// iconNames lists the bundled icon set (sorted for the picker).
-func iconNames() []string {
-	out := make([]string, 0, len(builtinIcons))
-	for k := range builtinIcons {
-		out = append(out, k)
+// canonicalIconName lowercases a name and turns spaces and underscores into
+// hyphens, so "Arrow_Right" finds arrow-right.
+func canonicalIconName(name string) string {
+	name = strings.ToLower(strings.TrimSpace(name))
+	return strings.NewReplacer("_", "-", " ", "-").Replace(name)
+}
+
+// iconLibraryBundled reports whether library names a set drawn from Lucide.
+// An unset library means Lucide, the editor's default.
+func iconLibraryBundled(library string) bool {
+	switch strings.ToLower(strings.TrimSpace(library)) {
+	case "", "lucide", "feather":
+		return true
 	}
-	sort.Strings(out)
+	return false
+}
+
+// lookupIcon returns the SVG for a library and icon name. When there is none
+// it returns why, worded for the person fixing the node.
+func lookupIcon(library, name string) (*ui.SVG, string) {
+	if !iconLibraryBundled(library) {
+		return nil, fmt.Sprintf("the %q icon library is not bundled; use a Lucide icon name", library)
+	}
+	canonical := canonicalIconName(name)
+	if canonical == "" {
+		return nil, "no icon name is set"
+	}
+	if target, ok := lucideAliases[canonical]; ok {
+		canonical = target
+	}
+	if accessor, ok := lucideAccessors[canonical]; ok {
+		return accessor(), ""
+	}
+	return nil, fmt.Sprintf("there is no Lucide icon named %q", name)
+}
+
+// iconNames lists every Lucide icon name, sorted.
+var iconNames = sync.OnceValue(func() []string {
+	names := make([]string, 0, len(lucideAccessors))
+	for name := range lucideAccessors {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+})
+
+// searchIcons returns up to limit icon names matching every word of query:
+// names starting with the query first, then names with a hyphen-separated
+// word starting with it, then the rest. A renamed icon's old name finds its
+// current icon.
+func searchIcons(query string, limit int) []string {
+	canonical := canonicalIconName(query)
+	if canonical == "" || limit <= 0 {
+		return nil
+	}
+	words := strings.Split(canonical, "-")
+	type match struct {
+		name string
+		rank int
+	}
+	var matches []match
+	for _, name := range iconNames() {
+		if !containsAll(name, words) {
+			continue
+		}
+		rank := 3
+		switch {
+		case name == canonical:
+			rank = 0
+		case strings.HasPrefix(name, canonical):
+			rank = 1
+		case strings.Contains(name, "-"+canonical):
+			rank = 2
+		}
+		matches = append(matches, match{name, rank})
+	}
+	if target, ok := lucideAliases[canonical]; ok {
+		matches = append(matches, match{target, 0})
+	}
+	slices.SortStableFunc(matches, func(a, b match) int {
+		if a.rank != b.rank {
+			return a.rank - b.rank
+		}
+		return strings.Compare(a.name, b.name)
+	})
+	var out []string
+	for _, m := range matches {
+		if len(out) == limit {
+			break
+		}
+		if !slices.Contains(out, m.name) {
+			out = append(out, m.name)
+		}
+	}
 	return out
 }
 
-func gpath(cmds ...any) *geoPath {
-	g := &geoPath{} // RoundCap/RoundJoin defaults match icon stroke style
-	for i := 0; i < len(cmds); i++ {
-		op := cmds[i].(rune)
-		if op == 'Z' {
-			g.append('Z')
-			continue
+func containsAll(name string, words []string) bool {
+	for _, word := range words {
+		if !strings.Contains(name, word) {
+			return false
 		}
-		i++
-		pts := cmds[i].([]float32)
-		g.append(byte(op), pts...)
 	}
-	g.bounds = rect4{0, 0, 24, 24}
-	return g
-}
-
-var builtinIcons = map[string]*geoPath{
-	"check": gpath(
-		'M', []float32{4, 12.5},
-		'L', []float32{9.5, 18},
-		'L', []float32{20, 6},
-	),
-	"x": gpath(
-		'M', []float32{6, 6},
-		'L', []float32{18, 18},
-		'M', []float32{18, 6},
-		'L', []float32{6, 18},
-	),
-	"plus": gpath(
-		'M', []float32{12, 5},
-		'L', []float32{12, 19},
-		'M', []float32{5, 12},
-		'L', []float32{19, 12},
-	),
-	"minus": gpath(
-		'M', []float32{5, 12},
-		'L', []float32{19, 12},
-	),
-	"chevron-down": gpath(
-		'M', []float32{6, 9},
-		'L', []float32{12, 15},
-		'L', []float32{18, 9},
-	),
-	"chevron-up": gpath(
-		'M', []float32{6, 15},
-		'L', []float32{12, 9},
-		'L', []float32{18, 15},
-	),
-	"chevron-left": gpath(
-		'M', []float32{15, 6},
-		'L', []float32{9, 12},
-		'L', []float32{15, 18},
-	),
-	"chevron-right": gpath(
-		'M', []float32{9, 6},
-		'L', []float32{15, 12},
-		'L', []float32{9, 18},
-	),
-	"arrow-right": gpath(
-		'M', []float32{4, 12},
-		'L', []float32{20, 12},
-		'M', []float32{13, 5},
-		'L', []float32{20, 12},
-		'L', []float32{13, 19},
-	),
-	"arrow-left": gpath(
-		'M', []float32{20, 12},
-		'L', []float32{4, 12},
-		'M', []float32{11, 5},
-		'L', []float32{4, 12},
-		'L', []float32{11, 19},
-	),
-	"search": gpath(
-		'M', []float32{17.5, 17.5},
-		'L', []float32{21, 21},
-		'M', []float32{11, 11},
-		// circle approximated by arcs → use ellipseFull at draw time is
-		// simpler; keep a square-ish ring here
-	),
-	"settings": gpath(
-		'M', []float32{12, 8},
-		'C', []float32{14.2, 8, 16, 9.8, 16, 12},
-		'C', []float32{16, 14.2, 14.2, 16, 12, 16},
-		'C', []float32{9.8, 16, 8, 14.2, 8, 12},
-		'C', []float32{8, 9.8, 9.8, 8, 12, 8},
-		'Z',
-		'M', []float32{12, 3},
-		'L', []float32{12, 6},
-		'M', []float32{12, 18},
-		'L', []float32{12, 21},
-		'M', []float32{3, 12},
-		'L', []float32{6, 12},
-		'M', []float32{18, 12},
-		'L', []float32{21, 12},
-	),
-	"star": gpath(
-		'M', []float32{12, 3},
-		'L', []float32{14.7, 9},
-		'L', []float32{21, 9.4},
-		'L', []float32{16.2, 13.8},
-		'L', []float32{17.8, 20.4},
-		'L', []float32{12, 16.8},
-		'L', []float32{6.2, 20.4},
-		'L', []float32{7.8, 13.8},
-		'L', []float32{3, 9.4},
-		'L', []float32{9.3, 9},
-		'Z',
-	),
-	"heart": gpath(
-		'M', []float32{12, 20},
-		'C', []float32{7, 15.5, 3, 12, 3, 8.5},
-		'C', []float32{3, 6, 5, 4, 7.5, 4},
-		'C', []float32{9, 4, 10.5, 5, 12, 7},
-		'C', []float32{13.5, 5, 15, 4, 16.5, 4},
-		'C', []float32{19, 4, 21, 6, 21, 8.5},
-		'C', []float32{21, 12, 17, 15.5, 12, 20},
-		'Z',
-	),
-	"home": gpath(
-		'M', []float32{4, 11},
-		'L', []float32{12, 4},
-		'L', []float32{20, 11},
-		'M', []float32{6, 9.5},
-		'L', []float32{6, 20},
-		'L', []float32{18, 20},
-		'L', []float32{18, 9.5},
-	),
-	"trash": gpath(
-		'M', []float32{4, 7},
-		'L', []float32{20, 7},
-		'M', []float32{9, 7},
-		'L', []float32{9, 4},
-		'L', []float32{15, 4},
-		'L', []float32{15, 7},
-		'M', []float32{6, 7},
-		'L', []float32{7, 20},
-		'L', []float32{17, 20},
-		'L', []float32{18, 7},
-	),
-	"edit": gpath(
-		'M', []float32{16.5, 3.5},
-		'L', []float32{20.5, 7.5},
-		'L', []float32{8, 20},
-		'L', []float32{4, 20},
-		'L', []float32{4, 16},
-		'Z',
-	),
-	"download": gpath(
-		'M', []float32{12, 4},
-		'L', []float32{12, 15},
-		'M', []float32{6, 11},
-		'L', []float32{12, 17},
-		'L', []float32{18, 11},
-		'M', []float32{5, 20},
-		'L', []float32{19, 20},
-	),
+	return true
 }

@@ -19,6 +19,7 @@ const (
 	FindingLiteral          = "literal"
 	FindingMissingToken     = "missing-token"
 	FindingDetachedInstance = "detached-instance"
+	FindingUnknownIcon      = "unknown-icon"
 )
 
 // BindingFinding is one value that should be, or is wrongly, bound.
@@ -33,6 +34,8 @@ type BindingFinding struct {
 	SuggestedTokens []string `json:"suggestedTokens,omitempty"`
 	// Component is the system component a detached instance copies.
 	Component string `json:"component,omitempty"`
+	// Problem says why an icon cannot be drawn.
+	Problem string `json:"problem,omitempty"`
 }
 
 // checkedProperty is a property whose literals can be bound to a token.

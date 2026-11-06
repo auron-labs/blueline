@@ -36,6 +36,7 @@ type editorApp struct {
 	doc               documentHandle
 	sess              *session
 	compSearch        string
+	iconQuery         string
 	newVarType        string
 	win               *mygo.Window
 	nav               editorNavigation
@@ -1101,6 +1102,10 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 		components.Button(c, "Detach instance", components.ButtonSecondary).OnClick(s.detachInstance)
 	}
 
+	if n.Type == "icon" {
+		a.iconPicker(c, e)
+	}
+
 	// geometry
 	ui.Row(c).Gap(8).Children(func() {
 		a.numField(c, e, "x", "X", -1e6, 1e6)
@@ -1152,12 +1157,6 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 	}
 	if n.Type == "path" {
 		components.Button(c, "Edit points", components.ButtonSecondary).OnClick(func() { s.enterPathEdit(e) })
-	}
-	if n.Type == "icon" {
-		name := propStr(s, e, "icon")
-		ui.Select(c.Key("ic-"+s.pathOf(e)), &name, iconNames()).OnChange(func() {
-			s.ws.EditSimple("Set icon", func(d *pen.Document) { s.setProp(e, "icon", name) })
-		})
 	}
 
 	// browser node: persisted live-page state + live window (IO-03/07)

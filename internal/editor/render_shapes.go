@@ -237,25 +237,26 @@ func (st *drawState) svgGeometry(n *pen.Node, r ui.Rect, t pen.Theme) *ui.Path {
 	return sp.Path(r.X-vb.x*sx, r.Y-vb.y*sy, sx, sy)
 }
 
-// icon draws the icon's path when bundled, else a labeled placeholder.
+// icon draws the bundled Lucide icon, else a dashed box with a question mark
+// that check_design and the inspector explain.
 func (st *drawState) icon(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
 	n := e.Node
 	name, _ := st.d.EvalStr(n, "icon", t)
+	library, _ := st.d.EvalStr(n, "library", t)
 	r := boxRect(box)
 	c, ok := evalColor(st.d, defaultFill(n), t)
 	if !ok {
 		c = ui.RGB(32, 36, 48)
 	}
-	if name == "" {
-		name = "?"
-	}
-	if ic, ok := builtinIcon(name); ok {
-		p.StrokePath(ic.scaled(r), maxf(1.5, r.W/14), withAlpha(c, opacity))
+	c = withAlpha(c, opacity)
+	if svg, problem := lookupIcon(library, name); problem == "" {
+		p.Icon(svg, r, c)
 		return
 	}
-	p.Stroke(r, withAlpha(c, opacity), r.W/6, 1.5)
-	w, _ := p.MeasureText(0, ui.Span{Text: name[:1], Size: r.H / 2, Color: withAlpha(c, opacity)})
-	p.RichText(r.X+(r.W-w)/2, r.Y+r.H/4, r.W, ui.Span{Text: name[:1], Size: r.H / 2, Color: withAlpha(c, opacity)})
+	p.StrokeDashed(r, c, maxf(2, r.W/12), 1.5)
+	span := ui.Span{Text: "?", Size: r.H / 2, Color: c}
+	w, _ := p.MeasureText(0, span)
+	p.RichText(r.X+(r.W-w)/2, r.Y+r.H/4, r.W, span)
 }
 
 // scriptPlaceholder marks a script node's region when it produced no

@@ -38,9 +38,38 @@ func (h *toolHost) checkDesign(turn *agentTurn, payload json.RawMessage) (any, e
 
 // checkFindings is never nil, so it serializes as a list.
 func (s *session) checkFindings() []pen.BindingFinding {
-	findings := s.doc.CheckBindings()
-	if findings == nil {
-		findings = []pen.BindingFinding{}
+	findings := append([]pen.BindingFinding{}, s.doc.CheckBindings()...)
+	return append(findings, s.iconFindings()...)
+}
+
+// similarIcons suggests icons for a name that is not one, trying its first
+// word when no icon contains the whole name.
+func similarIcons(name string) []string {
+	if similar := searchIcons(name, 3); len(similar) > 0 {
+		return similar
+	}
+	first, _, _ := strings.Cut(canonicalIconName(name), "-")
+	return searchIcons(first, 3)
+}
+
+// iconFindings reports icon layers that draw as a placeholder.
+func (s *session) iconFindings() []pen.BindingFinding {
+	var findings []pen.BindingFinding
+	for _, root := range s.doc.Children {
+		root.Each(func(n *pen.Node) bool {
+			if n.Type != "icon" {
+				return true
+			}
+			name, _ := s.doc.EvalStr(n, "icon", nil)
+			library, _ := s.doc.EvalStr(n, "library", nil)
+			if _, problem := lookupIcon(library, name); problem != "" {
+				if similar := similarIcons(name); len(similar) > 0 {
+					problem += "; similar: " + strings.Join(similar, ", ")
+				}
+				findings = append(findings, pen.BindingFinding{NodeID: n.ID, Property: "icon", Kind: pen.FindingUnknownIcon, Value: name, Problem: problem})
+			}
+			return true
+		})
 	}
 	return findings
 }
@@ -87,7 +116,7 @@ func (s *session) bindFinding(f pen.BindingFinding, token string) error {
 }
 
 var checkPropertyLabels = map[string]string{
-	"fill": "Fill", "stroke": "Stroke", "gap": "Gap", "padding": "Padding", "cornerRadius": "Corner radius",
+	"icon": "Icon", "fill": "Fill", "stroke": "Stroke", "gap": "Gap", "padding": "Padding", "cornerRadius": "Corner radius",
 	"fontFamily": "Font family", "fontSize": "Font size", "fontWeight": "Font weight",
 	"letterSpacing": "Letter spacing", "lineHeight": "Line height",
 }
@@ -106,6 +135,8 @@ func findingDetail(f pen.BindingFinding) string {
 		return fmt.Sprintf("%s %v matches %s", findingProperty(f), f.Value, f.SuggestedTokens[0])
 	case pen.FindingMissingToken:
 		return fmt.Sprintf("%s uses %v, which the design system doesn't have", findingProperty(f), f.Value)
+	case pen.FindingUnknownIcon:
+		return "Icon can't be drawn: " + f.Problem
 	}
 	return "Copy of " + f.Component + " that is no longer linked to it"
 }
