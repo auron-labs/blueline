@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
 )
 
@@ -76,6 +77,7 @@ func RunCLI(args []string) (bool, int) {
 			out = filepath.Join(os.TempDir(), "render.png")
 		}
 		if err := s.ExportImage(out, 2); err != nil {
+			errreport.Capture(err)
 			fmt.Fprintln(os.Stderr, "render:", err)
 			return true, 1
 		}
@@ -103,15 +105,19 @@ func RunCLI(args []string) (bool, int) {
 }
 
 func cliExport(s *session, out, format string) error {
+	var err error
 	switch strings.ToLower(format) {
 	case "png", "jpg", "jpeg":
-		return s.ExportImage(out, 2)
+		err = s.ExportImage(out, 2)
 	case "svg":
-		return s.ExportSVG(out)
+		err = s.ExportSVG(out)
 	case "html":
-		return s.ExportHTML(out)
+		err = s.ExportHTML(out)
+	default:
+		return fmt.Errorf("unsupported format %q", format)
 	}
-	return fmt.Errorf("unsupported format %q", format)
+	errreport.Capture(err)
+	return err
 }
 
 func flagVal(args []string, name, def string) string {

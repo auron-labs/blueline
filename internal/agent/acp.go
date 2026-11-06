@@ -12,6 +12,8 @@ import (
 
 	acp "github.com/caelis-labs/acp-go-sdk"
 	"github.com/caelis-labs/acp-go-sdk/transport/stdio"
+
+	"penpoc/internal/errreport"
 )
 
 type agentACPClient struct {
@@ -255,6 +257,7 @@ func runACPAgent(ctx context.Context, provider Provider, req Request) (reply str
 	promptDone, cancelDone := make(chan struct{}), make(chan struct{})
 	var cancelErr error
 	go func() {
+		defer errreport.Recover()
 		defer close(cancelDone)
 		select {
 		case <-promptDone:

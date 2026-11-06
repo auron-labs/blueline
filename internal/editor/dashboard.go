@@ -21,6 +21,7 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
+	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 )
@@ -211,18 +212,21 @@ func openDashboard() {
 	d.projectUpdates = make(chan projects.Project, 1)
 	d.projectStop = make(chan struct{})
 	d.win.OnClosed(func() { close(d.projectStop) })
-	go projects.WatchDesigns(d.projectUpdates, d.projectStop, 2*time.Second, func(p projects.Project, designs []projects.Design, err error) {
-		d.win.Update(func() {
-			if d.projectIndex >= 0 && d.projectIndex < len(d.projects) && d.projects[d.projectIndex].Path == p.Path {
-				d.designs, d.designsErr, d.designsLoading = designs, err, false
-				if d.projectUnavailable == nil {
-					d.projectUnavailable = map[string]bool{}
+	go func() {
+		defer errreport.Recover()
+		projects.WatchDesigns(d.projectUpdates, d.projectStop, 2*time.Second, func(p projects.Project, designs []projects.Design, err error) {
+			d.win.Update(func() {
+				if d.projectIndex >= 0 && d.projectIndex < len(d.projects) && d.projects[d.projectIndex].Path == p.Path {
+					d.designs, d.designsErr, d.designsLoading = designs, err, false
+					if d.projectUnavailable == nil {
+						d.projectUnavailable = map[string]bool{}
+					}
+					d.projectUnavailable[p.Path] = err != nil
+					d.refreshProjectAvailability()
 				}
-				d.projectUnavailable[p.Path] = err != nil
-				d.refreshProjectAvailability()
-			}
+			})
 		})
-	})
+	}()
 	d.selectProject(projects.LoadSelected(registered))
 }
 
@@ -532,6 +536,7 @@ func (d *dashboard) thumbFor(card docCard) *ui.Bitmap {
 // reportError surfaces a file error to the user through a dialog.
 func reportError(err error) {
 	if err != nil {
+		errreport.Capture(err)
 		mygo.Dialog.Error("Penpoc", err.Error())
 	}
 }
@@ -1019,6 +1024,7 @@ func (d *dashboard) runProjectDesignOperation(operation func(projects.Project) (
 	d.projectBusy = true
 	d.projectError = ""
 	go func() {
+		defer errreport.Recover()
 		path, err := operation(p)
 		d.win.Update(func() {
 			d.projectBusy = false
@@ -1063,6 +1069,7 @@ func (d *dashboard) refreshProjectAvailability() {
 	}
 	projects := append([]projects.Project(nil), d.projects...)
 	go func() {
+		defer errreport.Recover()
 		missing := map[string]bool{}
 		for _, p := range projects {
 			info, err := os.Stat(filepath.Join(p.Path, ".pen"))

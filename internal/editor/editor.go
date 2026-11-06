@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
 )
 
@@ -142,7 +143,10 @@ func newSession(doc *pen.Document) *session {
 		collapsed: map[string]bool{}, showLayers: true, showInspector: true,
 		presentIdx: -1,
 	}
-	s.ws.OnHistoryError = func(err error) { s.status = err.Error() }
+	s.ws.OnHistoryError = func(err error) {
+		errreport.Capture(err)
+		s.status = err.Error()
+	}
 	return s
 }
 

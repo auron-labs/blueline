@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 
+	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 )
@@ -86,6 +87,7 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 	d.busy, d.err = true, ""
 	p, title, source, modes := d.project, d.title, d.source, pen.Theme(maps.Clone(d.modes))
 	go func() {
+		defer errreport.Recover()
 		var path string
 		var err error
 		if source == "" {

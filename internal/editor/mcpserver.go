@@ -19,6 +19,7 @@ import (
 	"github.com/dop251/goja"
 
 	"penpoc/internal/agent"
+	"penpoc/internal/errreport"
 	"penpoc/internal/history"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
@@ -394,6 +395,7 @@ func serveToolSocket(h *toolHost, sockPath string) (net.Listener, error) {
 		return nil, err
 	}
 	go func() {
+		defer errreport.Recover()
 		for {
 			c, err := ln.Accept()
 			if err != nil {
@@ -407,6 +409,7 @@ func serveToolSocket(h *toolHost, sockPath string) (net.Listener, error) {
 
 func handleToolConn(h *toolHost, c net.Conn) {
 	defer c.Close()
+	defer errreport.Recover()
 	sc := bufio.NewScanner(c)
 	sc.Buffer(make([]byte, 4096), 8<<20)
 	for sc.Scan() {

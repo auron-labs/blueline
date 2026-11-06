@@ -19,6 +19,7 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"penpoc/internal/agent"
+	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 )
@@ -204,6 +205,7 @@ func (a *editorApp) agentView(c *ui.Context) {
 func (a *editorApp) attachAgentImage() {
 	win := a.win
 	go func() {
+		defer errreport.Recover()
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Attach reference image", Filters: []mygo.FileFilter{{Name: "Images", Extensions: []string{"png", "jpg", "jpeg"}}}})
 		win.Update(func() {
 			if a.agent.closed {
@@ -294,6 +296,7 @@ func (a *editorApp) startAgent() {
 		})
 	}}
 	go func() {
+		defer errreport.Recover()
 		summary, err := provider.Run(ctx, req)
 		win.Update(func() {
 			defer cancel()
@@ -332,6 +335,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	case errors.Is(err, context.Canceled):
 		text = "Stopped before finishing."
 	case err != nil:
+		errreport.Capture(err)
 		text = "The agent stopped: " + err.Error()
 	case text == "":
 		text = "Done."

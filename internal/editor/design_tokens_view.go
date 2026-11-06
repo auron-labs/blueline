@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 
+	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 )
@@ -78,6 +79,7 @@ func (a *editorApp) showTokenImport(path string, source *pen.TokenImport, err er
 
 func (a *editorApp) readTokenImport(path string) {
 	go func() {
+		defer errreport.Recover()
 		data, err := os.ReadFile(path)
 		var source *pen.TokenImport
 		if err == nil {
@@ -353,6 +355,7 @@ func (a *editorApp) saveTokenExport() {
 	data := append([]byte(nil), x.data...)
 	x.busy = true
 	go func() {
+		defer errreport.Recover()
 		err := writeTokenExport(path, data)
 		a.win.Update(func() {
 			x.busy = false

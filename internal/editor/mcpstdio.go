@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"penpoc/internal/errreport"
 )
 
 //go:embed mcp_tools.json
@@ -48,6 +50,7 @@ func cliMCP() int {
 		return 1
 	}
 	if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+		errreport.Capture(err)
 		fmt.Fprintln(os.Stderr, "mcp:", err)
 		return 1
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
+	"penpoc/internal/errreport"
 	"penpoc/internal/projects"
 )
 
@@ -82,6 +83,7 @@ func (a *editorApp) startNavigation() {
 	n.off = a.doc.OnStateChange(func(st mygo.DocumentState) { a.refreshNavigation(st.Path) })
 	a.refreshNavigation(a.doc.Path())
 	go func() {
+		defer errreport.Recover()
 		ticker := time.NewTicker(2 * time.Second)
 		defer ticker.Stop()
 		path := ""
@@ -274,6 +276,7 @@ func (a *editorApp) newNavigationDocument() {
 	a.nav.creating = true
 	project := *p
 	go func() {
+		defer errreport.Recover()
 		path, err := projects.CreateDesign(project)
 		a.win.Update(func() {
 			if a.nav.closed {

@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"penpoc/internal/agent"
+	"penpoc/internal/errreport"
 )
 
 // agentChoice is the model and effort chosen for one provider; empty means
@@ -28,6 +29,7 @@ func (p *agentPanel) setProviders(providers []agent.Provider, err error) {
 	p.providers, p.discovering = providers, false
 	p.discoveryNotice = ""
 	if err != nil {
+		errreport.Capture(err)
 		p.discoveryNotice = err.Error()
 	} else if len(providers) == 0 {
 		p.discoveryNotice = "No supported local agents found. Install an ACP harness or adapter, sign in with its CLI, then refresh."
@@ -105,6 +107,7 @@ func (a *editorApp) loadAgentOptions() {
 	p.optionsFor, p.options = name, agent.Options{}
 	dir := a.agentWorkDir()
 	go func() {
+		defer errreport.Recover()
 		options, err := provider.Options(context.Background(), dir)
 		if err != nil {
 			log.Printf("agent: options for %s: %v", name, err)
@@ -124,6 +127,7 @@ func (a *editorApp) refreshAgentProviders() {
 	}
 	p.discovering = true
 	go func() {
+		defer errreport.Recover()
 		providers, err := agent.DetectProviders()
 		win.Update(func() {
 			if !p.closed {

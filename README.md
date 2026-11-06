@@ -88,6 +88,10 @@ Project documents live in `<project>/.pen/`. MyGo manages in-place autosave, uns
 
 The project list, recent files, selected project, and editor preferences live beneath the operating system's configuration directory (`$XDG_CONFIG_HOME/penpoc`, or `~/.config/penpoc` on Linux). The old bbolt prototype document is migrated when present; new designs use `.pen` files.
 
+## Error reporting
+
+Set `SENTRY_DSN` to report unexpected errors and panics from the app and from `penpoc mcp`/`serve-tools` to your Sentry project; `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured. Nothing is sent when `SENTRY_DSN` is unset. Events carry error text and stack traces, not design contents or personal data.
+
 ## Check and build
 
 ```sh
@@ -114,6 +118,7 @@ Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`; see t
 - `cmd/harness`: development entry point serving seeded views as mygo-mcp fixtures.
 - `internal/pen`: document parsing, validation, components, variables, layout, scripts, and undo/redo.
 - `internal/agent`: local harness discovery, Codex/ACP communication, and the MCP server configuration passed to agents.
+- `internal/errreport`: optional Sentry reporting of errors and panics.
 - `internal/projects`: project registration, discovery, selection persistence, and design imports.
 - `internal/editor`: native windows, editing sessions, rendering, import/export, headless commands, and the tool socket. Bundled runtime assets and design skills live beside their consumers here.
 - `fixtures`: shared documents and rendering goldens; tests stay with their owning packages.

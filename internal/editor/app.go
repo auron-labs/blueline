@@ -17,6 +17,7 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
+	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
 )
 
@@ -969,6 +970,7 @@ func (a *editorApp) saveLibrary() {
 		return
 	}
 	go func() {
+		defer errreport.Recover()
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Title: "Save library", DefaultPath: "library.lib.pen",
 		})
@@ -1247,6 +1249,7 @@ func (a *editorApp) exportButtons(c *ui.Context) {
 		export := func(label, def string, fn func(string) error) {
 			if m.Item(label).Chosen() {
 				go func() {
+					defer errreport.Recover()
 					path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: label, DefaultPath: def})
 					if err == nil && path != "" {
 						if err := fn(path); err != nil {
@@ -1274,6 +1277,7 @@ func (a *editorApp) importButtons(c *ui.Context) {
 		pick := func(label string, exts []string, fn func(string) error) {
 			if m.Item(label).Chosen() {
 				go func() {
+					defer errreport.Recover()
 					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: label, Filters: []mygo.FileFilter{{Name: label, Extensions: exts}}})
 					if err == nil && len(paths) > 0 {
 						if err := fn(paths[0]); err != nil {
