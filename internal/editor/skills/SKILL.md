@@ -9,6 +9,7 @@ You are driving a native pen.dev-style editor over the tool socket.
 - `get_style {name:"starter"}` — bundled starter variables.
 - `read_skill {}` / `read_skill {path}` — this file or `execute.md`.
 - `execute {filePath, input, description}` — run a JS snippet against the document inside one undoable transaction.
+- `save {filePath}` — write the open document to its file. `execute` edits stay unsaved until then.
 
 ## The `doc` object in `execute`
 - `doc.find(id)` → node or null

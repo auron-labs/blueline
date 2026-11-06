@@ -1,0 +1,149 @@
+[
+ {
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Edit pen.dev design"
+  },
+  "description": "Use read_skill if you don't have execute documentation",
+  "inputSchema": {
+   "properties": {
+    "description": {
+     "description": "Shown to the user as the label of this call. Write it first, before `input` or `edits`. A short, specific phrase of 3-8 words starting with an imperative verb that says what this call does to the design, e.g. \"Add pricing section with 3 tiers\", \"Fix header alignment\", \"Generate hero illustration\". No trailing period.",
+     "type": "string"
+    },
+    "editId": {
+     "description": "The id of the failed snippet to patch, as printed in that call's failure message. Send it only together with `edits`, and always use a valid editId that is referencing a failed execute call. Never send it alongside `input`.",
+     "type": "string"
+    },
+    "edits": {
+     "description": "When an execute call fails, ALWAYS retry with this instead of resending the snippet in `input`. Each edit replaces `find` with `replace` in the failed snippet, then the patched snippet re-runs from scratch. Edits apply in order: each `find` must match the snippet as already modified by the preceding edits. Requires `editId`; omit `input` when using it. If the patched snippet fails again, keep fixing it with further `edits` under the same editId - `find` must then match the already-patched snippet.",
+     "items": {
+      "additionalProperties": false,
+      "properties": {
+       "all": {
+        "description": "Replace every occurrence instead of requiring a unique match.",
+        "type": "boolean"
+       },
+       "find": {
+        "description": "Exact text in the failed snippet to replace. Must match exactly once unless `all` is true.",
+        "type": "string"
+       },
+       "replace": {
+        "description": "The replacement text.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "find",
+       "replace"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "filePath": {
+     "description": "An optional file path to access a .pen file.",
+     "type": "string"
+    },
+    "input": {
+     "description": "The JavaScript snippet to execute. Required unless `edits` is provided.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "filePath"
+   ],
+   "type": "object"
+  },
+  "name": "execute"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true,
+   "title": "Get pen.dev app state"
+  },
+  "description": "Get info about the current state of the Penpoc app, open documents, current user selections and other essential information to get started on a task.",
+  "inputSchema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  },
+  "name": "get_app_state"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true,
+   "title": "Get pen.dev style"
+  },
+  "description": "Load visual style archetypes for working with .pen files. Styles provide configurable fonts, colors, and imagery. Styles do not save variables, they only provide reference values.\n\nUsage:\n1. get_style(): list available styles\n2. get_style({ name }): load style with no params or get required params when required\n3. get_style({ name, params }): load style",
+  "inputSchema": {
+   "properties": {
+    "name": {
+     "description": "Style name from the listing",
+     "type": "string"
+    },
+    "params": {
+     "description": "Key-value pairs for required params returned in step 2",
+     "properties": {},
+     "type": "object"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "name": "get_style"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true,
+   "title": "Read pen.dev skill"
+  },
+  "description": "Read the Penpoc skill that teaches how to design on the Penpoc canvas.\n\nUsage:\n1. read_skill(): returns the skill's SKILL.md\n2. read_skill({ path }): read a file referenced from SKILL.md (e.g. \"execute.md\")",
+  "inputSchema": {
+   "properties": {
+    "path": {
+     "description": "Relative path of a file referenced from SKILL.md. Omit to read SKILL.md itself.",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "name": "read_skill"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Save Penpoc design"
+  },
+  "description": "Save an open document to its file. Call after edits that should be written to disk.",
+  "inputSchema": {
+   "properties": {
+    "filePath": {
+     "description": "The file path of the open .pen document to save.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "filePath"
+   ],
+   "type": "object"
+  },
+  "name": "save"
+ }
+]

@@ -2,9 +2,10 @@ package editor
 
 // cli.go: headless CLI mode (CLI-01/02) — `penpoc <command>` drives the
 // same document engine without opening windows. Commands: validate,
-// info, export, render, serve-tools.
+// info, export, render, serve-tools, mcp.
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,7 +21,7 @@ func RunCLI(args []string) (bool, int) {
 		return false, 0
 	}
 	switch args[0] {
-	case "validate", "info", "export", "render", "serve-tools":
+	case "validate", "info", "export", "render", "serve-tools", "mcp":
 		// headless commands
 	case "-h", "--help", "help":
 		cliUsage()
@@ -37,8 +38,11 @@ func RunCLI(args []string) (bool, int) {
 
 	cmd := args[0]
 	rest := args[1:]
-	if cmd == "serve-tools" {
+	switch cmd {
+	case "serve-tools":
 		return true, cliServeTools(rest)
+	case "mcp":
+		return true, cliMCP()
 	}
 	if len(rest) == 0 {
 		fmt.Fprintf(os.Stderr, "%s: file required\n", cmd)
@@ -137,16 +141,11 @@ func cliServeTools(args []string) int {
 		fmt.Fprintln(os.Stderr, "serve-tools: file required")
 		return 2
 	}
-	d, err := loadDocFile(args[0])
+	h, err := headlessToolHost(args[0])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "serve-tools:", err)
 		return 1
 	}
-	abs, _ := filepath.Abs(args[0])
-	pen.TextMeasure = pen.EstimateMeasurer{}
-	s := newSession(d)
-	s.refresh()
-	h := &toolHost{sessions: map[string]*session{abs: s}}
 	sock := filepath.Join(os.TempDir(), "penpoc-tools.sock")
 	ln, err := serveToolSocket(h, sock)
 	if err != nil {
@@ -158,6 +157,31 @@ func cliServeTools(args []string) int {
 	select {}
 }
 
+// headlessToolHost opens one document as a tool host whose save writes
+// the file directly.
+func headlessToolHost(path string) (*toolHost, error) {
+	d, err := loadDocFile(path)
+	if err != nil {
+		return nil, err
+	}
+	abs, _ := filepath.Abs(path)
+	pen.TextMeasure = pen.EstimateMeasurer{}
+	s := newSession(d)
+	s.refresh()
+	s.save = func() error {
+		var buf bytes.Buffer
+		if err := d.Write(&buf); err != nil {
+			return err
+		}
+		if err := os.WriteFile(abs, buf.Bytes(), 0o644); err != nil {
+			return err
+		}
+		s.ws.Dirty = false
+		return nil
+	}
+	return &toolHost{sessions: map[string]*session{abs: s}}, nil
+}
+
 func cliUsage() {
 	fmt.Println(`penpoc — native pen.dev editor PoC
 
@@ -167,5 +191,6 @@ HEADLESS:
   penpoc info <file.pen>              document stats
   penpoc render <file.pen> -o out.png rasterize document
   penpoc export <file.pen> -f svg -o out.svg
-  penpoc serve-tools <file.pen>       MCP tool socket`)
+  penpoc serve-tools <file.pen>       MCP tool socket
+  penpoc mcp                          stdio MCP server for the running app`)
 }

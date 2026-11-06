@@ -57,6 +57,7 @@ type session struct {
 	doc              *pen.Document
 	images           *ImageCache
 	changedFn        func()
+	save             func() error // writes the document to its file; nil when it has none
 	invalidateFn     func()
 	libraryError     string
 	systemSavedPath  string

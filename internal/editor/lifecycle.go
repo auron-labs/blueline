@@ -7,7 +7,6 @@ package editor
 import (
 	"bytes"
 	"io"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -76,10 +75,8 @@ func Run() error {
 
 	// MCP-02: the tool bus serves every open document's session on the
 	// app socket, filePath-keyed like the reference pencil-<app>.sock.
-	home, _ := os.UserHomeDir()
-	sock := filepath.Join(home, ".penpoc", "socket", "penpoc.sock")
 	appTools.dispatch = mygo.RunOnMain
-	serveToolSocket(appTools, sock)
+	serveToolSocket(appTools, appSocketPath())
 
 	mygo.App.WhenReady(openDashboard)
 	return mygo.App.Run()

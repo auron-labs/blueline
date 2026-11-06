@@ -1318,6 +1318,7 @@ func openSession(doc *mygo.Document[*pen.Document]) *session {
 		s.systemSavedBytes, _ = os.ReadFile(p)
 	}
 	s.changedFn = func() { doc.Changed() }
+	s.save = doc.Save
 	s.ws.OnChange = func() { doc.Changed() }
 	doc.OnStateChange(func(st mygo.DocumentState) {
 		s.ws.Dirty = st.Edited

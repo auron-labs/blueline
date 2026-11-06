@@ -90,6 +90,7 @@ func (h *toolHost) pick(filePath string) (*session, error) {
 func (h *toolHost) call(name string, payload json.RawMessage) (any, error) {
 	var p struct {
 		FilePath string `json:"filePath"`
+		Path     string `json:"path"`
 	}
 	if len(payload) > 0 {
 		if err := json.Unmarshal(payload, &p); err != nil {
@@ -109,7 +110,9 @@ func (h *toolHost) call(name string, payload json.RawMessage) (any, error) {
 	case "get_style":
 		return h.getStyle(payload)
 	case "read_skill":
-		return readSkill(p.FilePath), nil
+		return readSkill(p.Path), nil
+	case "save":
+		return h.saveDocument(p.FilePath)
 	case "execute":
 		s, err := h.pick(p.FilePath)
 		if err != nil {
@@ -119,6 +122,25 @@ func (h *toolHost) call(name string, payload json.RawMessage) (any, error) {
 	default:
 		return nil, fmt.Errorf("unknown tool %q", name)
 	}
+}
+
+// saveDocument writes an open document through its session's save hook,
+// which keeps the editor's saved/dirty state in step with the file.
+func (h *toolHost) saveDocument(filePath string) (any, error) {
+	if filePath == "" {
+		return nil, fmt.Errorf("save: filePath required")
+	}
+	s, err := h.pick(filePath)
+	if err != nil {
+		return nil, err
+	}
+	if s.save == nil {
+		return nil, fmt.Errorf("save: %s cannot be saved", filePath)
+	}
+	if err := s.save(); err != nil {
+		return nil, fmt.Errorf("save %s: %w", filePath, err)
+	}
+	return map[string]any{"ok": true, "filePath": filePath}, nil
 }
 
 // executeTool runs a JavaScript snippet against the document inside a
@@ -254,6 +276,12 @@ func readSkill(path string) string {
 }
 
 // ---------- socket server (MCP-02) ----------
+
+// appSocketPath is where the running GUI serves its tool bus.
+func appSocketPath() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".penpoc", "socket", "penpoc.sock")
+}
 
 // serveToolSocket listens on the tool bus socket and answers
 // tool_request frames until the app exits.
