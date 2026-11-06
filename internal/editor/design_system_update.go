@@ -6,12 +6,27 @@ package editor
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
 	"penpoc/internal/pen"
 )
+
+// openSystemSession returns the open session of the design system at filePath,
+// opening it first when it is closed. tool prefixes its errors.
+func (h *toolHost) openSystemSession(turn *agentTurn, tool, filePath string) (*session, error) {
+	if !strings.HasSuffix(strings.ToLower(filePath), ".lib.pen") {
+		return nil, fmt.Errorf("%s: %q is not a design system (.lib.pen); edit designs with execute", tool, filePath)
+	}
+	s, err := h.pickOrOpen(turn, filePath)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", tool, err)
+	}
+	if s.doc.DesignSystem() == nil {
+		return nil, fmt.Errorf("%s: %s is not a design system; edit designs with execute", tool, filePath)
+	}
+	return s, nil
+}
 
 func (h *toolHost) updateDesignSystem(turn *agentTurn, payload json.RawMessage) (any, error) {
 	var p struct {
@@ -21,19 +36,13 @@ func (h *toolHost) updateDesignSystem(turn *agentTurn, payload json.RawMessage) 
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return nil, fmt.Errorf("update_design_system: invalid payload: %w", err)
 	}
-	if !strings.HasSuffix(strings.ToLower(p.FilePath), ".lib.pen") {
-		return nil, fmt.Errorf("update_design_system: %q is not a design system (.lib.pen); edit designs with execute", p.FilePath)
-	}
 	ops, err := pen.ParseSystemOps(p.Operations)
 	if err != nil {
 		return nil, fmt.Errorf("update_design_system: %w", err)
 	}
-	s, err := h.pickOrOpen(turn, p.FilePath)
+	s, err := h.openSystemSession(turn, "update_design_system", p.FilePath)
 	if err != nil {
-		return nil, fmt.Errorf("update_design_system: %w", err)
-	}
-	if s.doc.DesignSystem() == nil {
-		return nil, errors.New("update_design_system: " + p.FilePath + " is not a design system; edit designs with execute")
+		return nil, err
 	}
 	apply := func() (any, error) {
 		err := s.ws.Edit("Update design system", func(d *pen.Document) error { return d.ApplySystemOps(ops) })

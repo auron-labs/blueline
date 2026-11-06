@@ -593,6 +593,101 @@
   }
  },
  {
+  "name": "attach_design_system",
+  "description": "Attach a design system of the project to a design, as Choose design system does in the editor: the design imports the system and uses it as its primary one, so its tokens, text styles and components resolve under the system's alias. One undoable edit; the design is opened in Penpoc if it is closed. A design already attached to another system switches to the new one and keeps the old import, so bindings to the old system still resolve. The design must be saved, and it reads the saved system file, so save the system first if you changed it. Design systems cannot be attached to.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Attach Penpoc design system"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design (not a .lib.pen) in the project's .pen folder."
+    },
+    "system": {
+     "type": "string",
+     "description": "The design system's name as create_design_system and list_designs give it, or its filePath."
+    }
+   },
+   "required": [
+    "filePath",
+    "system"
+   ]
+  }
+ },
+ {
+  "name": "import_tokens",
+  "description": "Import W3C design tokens JSON (DTCG 2025.10 subset: color, dimension in px, number, fontFamily, fontWeight, aliases) into a design system, using the editor's token import. Groups become dotted token names. Tokens go into one mode: the default mode, or mode, which is created from the default mode's values when it does not exist. Existing tokens of the same name and type are updated; conflicts and unsupported tokens are skipped and listed in diagnostics. One undoable edit; if the JSON is invalid or nothing can be imported, nothing changes. The system is opened in Penpoc if it is closed. Call save to write the file before designs that use it read it.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Import Penpoc design tokens"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design system (.lib.pen) in the project's .pen folder."
+    },
+    "tokens": {
+     "type": "object",
+     "description": "The token JSON document, as an object."
+    },
+    "axis": {
+     "type": "string",
+     "description": "The mode axis. Defaults to \"mode\", else the system's first axis. Only used with mode."
+    },
+    "mode": {
+     "type": "string",
+     "description": "The mode to use. Defaults to the system's default mode on every axis."
+    }
+   },
+   "required": [
+    "filePath",
+    "tokens"
+   ]
+  }
+ },
+ {
+  "name": "export_tokens",
+  "description": "Export a design system's tokens as W3C design tokens JSON (DTCG 2025.10 subset), using the editor's token export. The export holds one mode (the default, or mode); tokens that cannot be represented are omitted and listed in diagnostics. Reads the open system, including unsaved edits, and opens it if it is closed. Nothing is written to disk.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true,
+   "title": "Export Penpoc design tokens"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design system (.lib.pen) in the project's .pen folder."
+    },
+    "axis": {
+     "type": "string",
+     "description": "The mode axis. Defaults to \"mode\", else the system's first axis. Only used with mode."
+    },
+    "mode": {
+     "type": "string",
+     "description": "The mode to use. Defaults to the system's default mode on every axis."
+    }
+   },
+   "required": [
+    "filePath"
+   ]
+  }
+ },
+ {
   "name": "delete_design_system",
   "description": "Delete a design system from its project folder. The user is asked first, is told which designs use it, and may decline; a declined call returns an error and deletes nothing. Designs that use it are not changed: their bindings and components stop resolving and check_design reports them as missing tokens. If the system is open its window closes, and its last state stays in its version history.",
   "annotations": {

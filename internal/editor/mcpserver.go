@@ -183,6 +183,12 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 		return h.createDesignSystem(turn, payload)
 	case "update_design_system":
 		return h.updateDesignSystem(turn, payload)
+	case "attach_design_system":
+		return h.attachDesignSystem(turn, payload)
+	case "import_tokens":
+		return h.importTokens(turn, payload)
+	case "export_tokens":
+		return h.exportTokens(turn, payload)
 	case "delete_design":
 		// The delete tools are only reached here without a UI thread to protect (see response).
 		return h.deleteDesignTool(clientID, payload)

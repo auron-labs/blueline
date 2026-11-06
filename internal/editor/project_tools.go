@@ -180,7 +180,9 @@ func (h *toolHost) createDesignSystem(turn *agentTurn, payload json.RawMessage) 
 	return map[string]any{"ok": true, "filePath": opened, "designSystem": title}, nil
 }
 
-func createDesignUsingSystem(project projects.Project, name, system string) (string, error) {
+// findProjectSystem returns the file of the project's design system that
+// system names: its name, file name without extension, file name or path.
+func findProjectSystem(project projects.Project, system string) (string, error) {
 	designs, err := projects.DiscoverDesigns(project)
 	if err != nil {
 		return "", err
@@ -192,16 +194,25 @@ func createDesignUsingSystem(project projects.Project, name, system string) (str
 		}
 		base := strings.TrimSuffix(filepath.Base(design.Path), ".pen")
 		base = strings.TrimSuffix(base, ".lib")
-		if strings.EqualFold(system, design.Name) || strings.EqualFold(system, base) || strings.EqualFold(system, filepath.Base(design.Path)) {
-			source, err := pen.ReadDesignSystem(design.Path)
-			if err != nil {
-				return "", err
-			}
-			return projects.CreateNamedDesignUsingSystem(project, name, design.Path, projects.DefaultModes(source))
+		if strings.EqualFold(system, design.Name) || strings.EqualFold(system, base) || strings.EqualFold(system, filepath.Base(design.Path)) ||
+			system != "" && canonicalDocumentPath(system) == canonicalDocumentPath(design.Path) {
+			return design.Path, nil
 		}
 		available = append(available, design.Name)
 	}
 	return "", fmt.Errorf("design system %q not found in this project; available: %s", system, strings.Join(available, ", "))
+}
+
+func createDesignUsingSystem(project projects.Project, name, system string) (string, error) {
+	path, err := findProjectSystem(project, system)
+	if err != nil {
+		return "", err
+	}
+	source, err := pen.ReadDesignSystem(path)
+	if err != nil {
+		return "", err
+	}
+	return projects.CreateNamedDesignUsingSystem(project, name, path, projects.DefaultModes(source))
 }
 
 // projectDesignFile checks that path is a .pen file in a registered project's
