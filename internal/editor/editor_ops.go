@@ -558,9 +558,10 @@ func (s *session) applyRotate(g *gesture, dp P, snap bool) {
 }
 
 // shortcutReference is the in-app shortcut help (⌘? / ? button) — EDIT-05.
-const shortcutReference = `Tools       V select · H pan · F frame · R rect · O ellipse · T text · N note · L line
+const shortcutReference = `Tools       V select · H pan · K scale · F frame · R rect · O ellipse · T text · N note · L line
 Canvas      Space/middle-drag pan · ⌘scroll zoom · ⇧scroll pan-X · ⌘+/−/0 zoom · ⇧1 fit · ⇧2 fit sel
 Select      click · ⇧click add · marquee · double-click enter · Esc exit/clear · ⌘A all
+Scale       K, then drag a handle: size, strokes, effects, radii and text scale together · ⌥ from centre
 Edit        ⌘C/X/V copy/cut/paste · ⌘⇧R paste-replace · ⌘⇧C copy as PNG · ⌘⌥C copy as HTML · ⌘D duplicate · ⌫/Del delete
 Arrange     ⌘G/⌘⇧G group · ⌘⌥G frame · [ ] reorder · ⇧A/⇧⌥A flex · ⇧H/⇧V flip · ⌥WASD align · ⌥H/V center
 Component   ⌘⌥K create · ⌘⌥X detach

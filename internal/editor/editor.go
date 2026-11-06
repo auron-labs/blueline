@@ -32,6 +32,7 @@ const (
 	toolPen
 	toolPolygon
 	toolIcon
+	toolScale
 )
 
 var toolOrder = []struct {
@@ -41,6 +42,7 @@ var toolOrder = []struct {
 }{
 	{toolSelect, "Select", ui.KeyV},
 	{toolHand, "Pan", ui.KeyH},
+	{toolScale, "Scale", ui.KeyK},
 	{toolFrame, "Frame", ui.KeyF},
 	{toolRect, "Rectangle", ui.KeyR},
 	{toolEllipse, "Ellipse", ui.KeyO},
@@ -129,6 +131,10 @@ type gesture struct {
 	rotCenter P
 	rotStart  map[string]float64 // per-node base rotation
 	rotPos    map[string]P       // per-node base x/y
+	// scale gesture state: the nodes as they were when the drag began
+	scaleIDs  []string
+	scaleBase []*pen.Node
+	scaleBox  pen.Rect // selection bounds when the drag began
 }
 
 type guide struct {
@@ -408,12 +414,17 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 	case toolHand:
 		s.drag = &gesture{kind: "pan", screen: pt}
 		return
-	case toolSelect:
-		if h := s.handleAt(pt); h >= 8 {
+	case toolSelect, toolScale:
+		h := s.handleAt(pt)
+		if h >= 8 && s.tool == toolSelect {
 			s.beginRotate(pt)
 			return
 		}
-		if h := s.handleAt(pt); h >= 0 {
+		if h >= 0 && h < 8 && s.tool == toolScale {
+			s.beginScale(h)
+			return
+		}
+		if h >= 0 && s.tool == toolSelect {
 			g := &gesture{kind: "resize", handle: h, start: dp, baseBox: map[string]pen.Rect{}, basePos: map[string]P{}}
 			for _, e := range s.selectionNodes() {
 				if b, ok := s.boxes[e]; ok {
@@ -565,6 +576,9 @@ func (s *session) dragMove(pt P, ev ui.InputEvent) {
 	case "rotate":
 		g.moved = true
 		s.applyRotate(g, dp, ev.Mods&ui.Shift != 0)
+	case "scale":
+		g.moved = true
+		s.applyScale(g, dp, ev.Mods&ui.Alt != 0)
 	case "marquee":
 		g.last = dp
 		s.applyMarquee(g)
@@ -876,7 +890,7 @@ func (s *session) drop(pt P, ev ui.InputEvent) {
 	}
 	s.status = ""
 	switch g.kind {
-	case "move", "resize", "rotate":
+	case "move", "resize", "rotate", "scale":
 		s.ws.EndGesture()
 	case "ptmove", "hmove":
 		s.ws.EndGesture()

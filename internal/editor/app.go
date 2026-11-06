@@ -108,7 +108,7 @@ func (a *editorApp) toolbar(c *ui.Context) {
 		Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 		components.Text(c, "PEN").Bold().LetterSpacing(1.6).Width(50)
 		ui.Column(c).Size(1, 20).Background(p.border)
-		icons := []func() *ui.SVG{lucide.MousePointer2, lucide.Hand, lucide.Frame, lucide.Square, lucide.Circle, lucide.Type, lucide.StickyNote, lucide.Minus, lucide.PenTool, lucide.Pentagon, lucide.Shapes}
+		icons := []func() *ui.SVG{lucide.MousePointer2, lucide.Hand, lucide.Scaling, lucide.Frame, lucide.Square, lucide.Circle, lucide.Type, lucide.StickyNote, lucide.Minus, lucide.PenTool, lucide.Pentagon, lucide.Shapes}
 		for i, t := range toolOrder {
 			t := t
 			ui.Row(c.Key("tool-" + t.label)).Children(func() {
@@ -118,7 +118,7 @@ func (a *editorApp) toolbar(c *ui.Context) {
 				}
 				b.OnClick(func() { s.tool = t.kind })
 			})
-			if i == 1 {
+			if i == 2 {
 				ui.Column(c).Size(1, 20).Background(p.border)
 			}
 		}
