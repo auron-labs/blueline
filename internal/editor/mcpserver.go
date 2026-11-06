@@ -164,7 +164,7 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 			return nil, err
 		}
 		if turn != nil {
-			return h.executeInTurn(turn, p.FilePath, s, payload)
+			return h.editInTurn(turn, p.FilePath, s, func() (any, error) { return s.executeTool(payload, "Agent changes") })
 		}
 		return s.executeTool(payload, executeLabel(payload))
 	case "get_screenshot":
@@ -181,6 +181,8 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 		return h.renameDesignTool(payload)
 	case "create_design_system":
 		return h.createDesignSystem(turn, payload)
+	case "update_design_system":
+		return h.updateDesignSystem(turn, payload)
 	case "delete_design":
 		// The delete tools are only reached here without a UI thread to protect (see response).
 		return h.deleteDesignTool(clientID, payload)

@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,8 @@ import (
 
 	"penpoc/internal/agent"
 	"penpoc/internal/history"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
 )
 
 func TestCreateDesignSystemOpensItAndRefusesATakenName(t *testing.T) {
@@ -182,4 +185,282 @@ func TestDeleteDesignSystemRejectsWithoutAsking(t *testing.T) {
 	if len(d.asked) != 0 || !exists(d.system) || !exists(plain["filePath"].(string)) {
 		t.Fatalf("asked %v; files were removed", d.asked)
 	}
+}
+
+// updateFixture is a system with a mode axis (Cabinet, Console) and a button.
+type updateFixture struct {
+	t    *testing.T
+	call func(name string, args map[string]any) (map[string]any, string)
+	h    *toolHost
+	path string
+	s    *session
+}
+
+func newUpdateFixture(t *testing.T) *updateFixture {
+	t.Helper()
+	call, root, h := projectToolsFixture(t)
+	path := filepath.Join(root, ".pen", "Romlin.lib.pen")
+	if _, err := h.openDesign(path); err != nil {
+		t.Fatal(err)
+	}
+	return &updateFixture{t: t, call: call, h: h, path: path, s: h.sessions[path]}
+}
+
+func (f *updateFixture) update(ops ...map[string]any) (map[string]any, string) {
+	f.t.Helper()
+	return f.call("update_design_system", map[string]any{"filePath": f.path, "operations": ops})
+}
+
+func (f *updateFixture) mustUpdate(ops ...map[string]any) map[string]any {
+	f.t.Helper()
+	out, errText := f.update(ops...)
+	if errText != "" {
+		f.t.Fatal(errText)
+	}
+	return out
+}
+
+func (f *updateFixture) bytes() string {
+	f.t.Helper()
+	data, err := f.s.doc.Bytes()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return string(data)
+}
+
+func (f *updateFixture) value(name, mode string) any {
+	f.t.Helper()
+	v, err := f.s.doc.Eval("$"+name, pen.Theme{"mode": mode})
+	if err != nil {
+		f.t.Fatalf("$%s in %s: %v", name, mode, err)
+	}
+	return v
+}
+
+func op(kind string, fields map[string]any) map[string]any {
+	fields["op"] = kind
+	return fields
+}
+
+func TestUpdateDesignSystemAppliesEveryOperationAsOneUndoStep(t *testing.T) {
+	f := newUpdateFixture(t)
+	before, depth := f.bytes(), f.s.ws.UndoDepth()
+
+	out := f.mustUpdate(
+		op("addToken", map[string]any{"name": "color.brand", "type": "color", "value": "#1f6feb", "group": "Colors", "description": "Primary action"}),
+		op("addToken", map[string]any{"name": "color.page", "type": "color", "values": map[string]any{"Cabinet": "#FFFFFF", "Console": "#0B1220"}}),
+		op("addToken", map[string]any{"name": "color.action", "type": "color", "value": "$color.brand"}),
+		op("addToken", map[string]any{"name": "space.md", "type": "number", "value": 16, "values": map[string]any{"Console": 12}}),
+		op("setToken", map[string]any{"name": "color.page", "values": map[string]any{"Console": "#000000"}}),
+		op("setToken", map[string]any{"name": "space.md", "description": "Default gap", "group": "Spacing"}),
+		op("addMode", map[string]any{"name": "Compact", "copyFrom": "Console"}),
+		op("setTextStyle", map[string]any{"name": "heading", "group": "Headings", "properties": map[string]any{"fontSize": 28, "fontWeight": 700, "fill": "$color.brand"}}),
+		op("setOverview", map[string]any{"text": "Calm, high-contrast UI."}),
+		op("setComponentNote", map[string]any{"component": "button", "text": "Primary action", "group": "Actions"}),
+		op("renameToken", map[string]any{"from": "color.brand", "to": "color.accent"}),
+	)
+	if out["applied"] != float64(11) {
+		t.Fatalf("result %v", out)
+	}
+	if f.s.ws.UndoDepth() != depth+1 || f.s.ws.UndoLabel() != "Update design system" {
+		t.Fatalf("undo depth %d (%q), want one step over %d", f.s.ws.UndoDepth(), f.s.ws.UndoLabel(), depth)
+	}
+
+	// Per-mode values and the fallback.
+	if f.value("color.page", "Cabinet") != "#FFFFFF" || f.value("color.page", "Console") != "#000000" {
+		t.Error("per-mode values were not kept")
+	}
+	if f.value("space.md", "Cabinet") != 16. || f.value("space.md", "Console") != 12. || f.value("space.md", "Compact") != 12. {
+		t.Errorf("space.md: %v %v %v", f.value("space.md", "Cabinet"), f.value("space.md", "Console"), f.value("space.md", "Compact"))
+	}
+	// The alias and the rename: bindings inside the system follow the new name,
+	// the old name keeps resolving.
+	doc := f.s.doc
+	for _, name := range []string{"color.action", "color.brand"} {
+		if target, _ := doc.VariableValue(name, pen.Theme{"mode": "Cabinet"}); target != "$color.accent" {
+			t.Errorf("$%s is bound to %v, want $color.accent", name, target)
+		}
+	}
+	if f.value("color.action", "Cabinet") != "#1F6FEB" {
+		t.Errorf("alias resolves to %v", f.value("color.action", "Cabinet"))
+	}
+	system := doc.DesignSystem()
+	if system.TextStyles["heading"].Properties["fill"] != "$color.accent" || system.TextStyles["heading"].Group != "Headings" {
+		t.Errorf("text style %+v", system.TextStyles["heading"])
+	}
+	if f.value("type.heading.size", "Cabinet") != 28. || f.value("type.heading.weight", "Cabinet") != 700. {
+		t.Error("text style literals were not written to its tokens")
+	}
+	if system.Overview != "Calm, high-contrast UI." || system.Components["button"].Description != "Primary action" || system.Components["button"].Group != "Actions" {
+		t.Errorf("notes: %q %+v", system.Overview, system.Components)
+	}
+	if meta := system.Tokens["color.accent"]; meta.Group != "Colors" || meta.Description != "Primary action" {
+		t.Errorf("metadata followed the rename badly: %+v", meta)
+	}
+	if system.Tokens["space.md"].Group != "Spacing" || system.Tokens["space.md"].Description != "Default gap" {
+		t.Errorf("space.md metadata %+v", system.Tokens["space.md"])
+	}
+
+	// The summary lists what resulted.
+	summary := out["designSystem"].(map[string]any)
+	modes := summary["themes"].(map[string]any)["mode"].([]any)
+	if len(modes) != 3 || modes[2] != "Compact" || summary["overview"] != "Calm, high-contrast UI." {
+		t.Errorf("summary modes %v overview %v", modes, summary["overview"])
+	}
+	if token := summary["tokens"].(map[string]any)["$color.accent"].(map[string]any); token["type"] != "color" || token["group"] != "Colors" {
+		t.Errorf("summary token %v", token)
+	}
+
+	// Removals are one more step; two undos restore the start.
+	f.mustUpdate(
+		op("removeTextStyle", map[string]any{"name": "heading"}),
+		op("removeToken", map[string]any{"name": "color.action"}),
+		op("removeMode", map[string]any{"name": "Compact"}),
+	)
+	if doc.Variables["color.action"] != nil || len(system.TextStyles) != 0 || len(doc.Themes["mode"]) != 2 {
+		t.Error("removals did not apply")
+	}
+	if !f.s.ws.Undo() || !f.s.ws.Undo() || f.bytes() != before || f.s.ws.UndoDepth() != depth {
+		t.Fatal("two undos did not restore the original system")
+	}
+}
+
+func TestUpdateDesignSystemRemovesModesAndTheirValues(t *testing.T) {
+	f := newUpdateFixture(t)
+	f.mustUpdate(op("addToken", map[string]any{"name": "color.page", "type": "color", "values": map[string]any{"Cabinet": "#FFFFFF", "Console": "#0B1220"}}))
+	f.mustUpdate(op("removeMode", map[string]any{"name": "Cabinet"}))
+	if f.value("color.page", "Console") != "#0B1220" || len(f.s.doc.Themes["mode"]) != 1 {
+		t.Fatalf("modes %v, value %v", f.s.doc.Themes, f.value("color.page", "Console"))
+	}
+	f.mustUpdate(op("removeMode", map[string]any{"name": "Console"}))
+	if len(f.s.doc.Themes) != 0 || f.s.doc.Variables["color.page"].Value != "#0B1220" {
+		t.Fatalf("last mode: themes %v, value %v", f.s.doc.Themes, f.s.doc.Variables["color.page"].Value)
+	}
+	// A system without modes creates the axis with its first mode.
+	f.mustUpdate(op("addMode", map[string]any{"name": "Light"}))
+	if got := f.s.doc.Themes["mode"]; len(got) != 1 || got[0] != "Light" {
+		t.Fatalf("themes %v", f.s.doc.Themes)
+	}
+}
+
+func TestUpdateDesignSystemFailureChangesNothing(t *testing.T) {
+	f := newUpdateFixture(t)
+	f.mustUpdate(
+		op("addToken", map[string]any{"name": "color.brand", "type": "color", "value": "#112233"}),
+		op("addToken", map[string]any{"name": "color.action", "type": "color", "value": "$color.brand"}),
+	)
+	before, depth, redo := f.bytes(), f.s.ws.UndoDepth(), f.s.ws.RedoDepth()
+
+	good := op("addToken", map[string]any{"name": "color.extra", "type": "color", "value": "#445566"})
+	for name, c := range map[string]struct {
+		bad  map[string]any
+		want string
+	}{
+		"unknown token":        {op("setToken", map[string]any{"name": "nope", "value": 1}), "no token $nope"},
+		"duplicate":            {op("addToken", map[string]any{"name": "color.brand", "type": "color", "value": "#000"}), "already exists"},
+		"bad type":             {op("addToken", map[string]any{"name": "x", "type": "length", "value": 1}), "type must be one of"},
+		"bad color":            {op("addToken", map[string]any{"name": "x", "type": "color", "value": "blue"}), "not a color value"},
+		"wrong literal":        {op("setToken", map[string]any{"name": "color.brand", "value": 3}), "not a color value"},
+		"alias to nothing":     {op("addToken", map[string]any{"name": "x", "type": "color", "value": "$missing"}), "no such token"},
+		"alias of wrong type":  {op("addToken", map[string]any{"name": "x", "type": "number", "value": "$color.brand"}), "is a color token"},
+		"unknown mode":         {op("addToken", map[string]any{"name": "x", "type": "number", "values": map[string]any{"Sepia": 1}}), "no mode \"Sepia\""},
+		"mode left uncovered":  {op("addToken", map[string]any{"name": "x", "type": "number", "values": map[string]any{"Cabinet": 1}}), "no value for the selected theme"},
+		"alias cycle":          {op("setToken", map[string]any{"name": "color.brand", "value": "$color.action"}), "unresolved"},
+		"remove in use":        {op("removeToken", map[string]any{"name": "color.brand"}), "token $color.action"},
+		"rename to taken name": {op("renameToken", map[string]any{"from": "color.brand", "to": "color.action"}), "already exists"},
+		"rename with colon":    {op("renameToken", map[string]any{"from": "color.brand", "to": "a:b"}), "invalid variable name"},
+		"unknown component":    {op("setComponentNote", map[string]any{"component": "ghost", "text": "x"}), "no reusable component"},
+		"unknown style prop":   {op("setTextStyle", map[string]any{"name": "body", "properties": map[string]any{"kerning": 1}}), "unknown text style property"},
+		"remove missing style": {op("removeTextStyle", map[string]any{"name": "ghost"}), "no text style"},
+		"unknown mode removed": {op("removeMode", map[string]any{"name": "Sepia"}), "no mode"},
+		"nothing to change":    {op("setToken", map[string]any{"name": "color.brand"}), "nothing to change"},
+		"unknown field":        {op("setToken", map[string]any{"name": "color.brand", "valeu": "#000000"}), "unknown field \"valeu\""},
+		"unknown op":           {map[string]any{"op": "deleteEverything"}, "unknown op"},
+	} {
+		_, errText := f.update(good, c.bad)
+		if errText == "" || !strings.Contains(errText, c.want) {
+			t.Errorf("%s: error %q, want it to contain %q", name, errText, c.want)
+			continue
+		}
+		if !strings.Contains(errText, "operations[1]") {
+			t.Errorf("%s: error does not name the failing operation: %s", name, errText)
+		}
+		if f.bytes() != before || f.s.ws.UndoDepth() != depth || f.s.ws.RedoDepth() != redo || f.s.doc.Variables["color.extra"] != nil {
+			t.Fatalf("%s: a rejected list changed the system or its history", name)
+		}
+	}
+	if _, errText := f.call("update_design_system", map[string]any{"filePath": f.path, "operations": []any{}}); errText == "" {
+		t.Error("an empty list was accepted")
+	}
+}
+
+func TestUpdateDesignSystemRefusesRemovingAModeAComponentPins(t *testing.T) {
+	f := newUpdateFixture(t)
+	f.mustUpdate(op("addToken", map[string]any{"name": "color.ink", "type": "color", "values": map[string]any{"Cabinet": "#111111", "Console": "#EEEEEE"}}))
+	if _, err := f.s.executeTool(json.RawMessage(`{"input":"doc.set('button','fill','$color.ink'); doc.set('button','theme',{mode:'Console'})"}`), "pin"); err != nil {
+		t.Fatal(err)
+	}
+	before := f.bytes()
+	if _, errText := f.update(op("removeMode", map[string]any{"name": "Console"})); !strings.Contains(errText, "operations[0]") || f.bytes() != before {
+		t.Fatalf("removing a pinned mode: %q", errText)
+	}
+}
+
+func TestUpdateDesignSystemRejectsNonSystems(t *testing.T) {
+	f := newUpdateFixture(t)
+	design, errText := f.call("create_design", map[string]any{"name": "Home", "designSystem": "Romlin"})
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	ops := []any{op("setOverview", map[string]any{"text": "x"})}
+	for name, path := range map[string]string{
+		"design":  design["filePath"].(string),
+		"missing": filepath.Join(filepath.Dir(f.path), "Ghost.lib.pen"),
+		"outside": filepath.Join(t.TempDir(), "Other.lib.pen"),
+		"empty":   "",
+	} {
+		if _, errText := f.call("update_design_system", map[string]any{"filePath": path, "operations": ops}); errText == "" {
+			t.Errorf("%s: accepted %q", name, path)
+		}
+	}
+	if f.s.doc.DesignSystem().Overview != "" {
+		t.Error("a rejected call edited the system")
+	}
+}
+
+func TestUpdateDesignSystemOpensAClosedSystem(t *testing.T) {
+	f := newUpdateFixture(t)
+	delete(f.h.sessions, f.path)
+	out := f.mustUpdate(op("addToken", map[string]any{"name": "color.brand", "type": "color", "value": "#AABBCC"}))
+	opened := f.h.sessions[f.path]
+	if out["applied"] != float64(1) || opened == nil {
+		t.Fatalf("closed system: %v", out)
+	}
+	if v, _ := opened.doc.Eval("$color.brand", nil); v != "#AABBCC" || opened.ws.UndoDepth() != 1 {
+		t.Fatalf("value %v, undo depth %d", v, opened.ws.UndoDepth())
+	}
+}
+
+func TestUpdateDesignSystemInAnAgentTurnIsOneUndoStepWithOtherEdits(t *testing.T) {
+	f := newUpdateFixture(t)
+	versions := recordVersions(f.h)
+	before := f.bytes()
+	token, err := f.h.beginTurn(&projects.Project{Name: "Example", Path: filepath.Dir(filepath.Dir(f.path))}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(agentTurnEnv, token)
+	f.mustUpdate(op("addToken", map[string]any{"name": "space.md", "type": "number", "value": 16}))
+	f.mustUpdate(op("setOverview", map[string]any{"text": "Compact"}))
+	if _, errText := f.call("execute", map[string]any{"filePath": f.path, "input": "doc.create('rectangle',{id:'swatch',width:8,height:8})"}); errText != "" {
+		t.Fatal(errText)
+	}
+	if f.s.ws.UndoDepth() != 1 {
+		t.Fatalf("undo depth %d, want one step for the turn's edits", f.s.ws.UndoDepth())
+	}
+	if got := versions[f.path]; len(got) != 1 || got[0].reason != history.BeforeAgent || string(got[0].data) != before {
+		t.Fatalf("versions %+v", got)
+	}
+	f.h.endTurn(token)
 }

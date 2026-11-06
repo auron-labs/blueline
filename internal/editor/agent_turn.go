@@ -9,7 +9,6 @@ package editor
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 
 	"penpoc/internal/agent"
@@ -121,8 +120,9 @@ func (h *toolHost) endTurn(token string) []string {
 	return turn.paths
 }
 
-// executeInTurn runs execute for an agent turn.
-func (h *toolHost) executeInTurn(turn *agentTurn, path string, s *session, payload json.RawMessage) (any, error) {
+// editInTurn runs an editing tool for an agent turn: all the turn's edits to a
+// design are one undo step, and the design's state before the turn is kept.
+func (h *toolHost) editInTurn(turn *agentTurn, path string, s *session, edit func() (any, error)) (any, error) {
 	var before []byte
 	if !turn.changed[s] {
 		var err error
@@ -132,7 +132,7 @@ func (h *toolHost) executeInTurn(turn *agentTurn, path string, s *session, paylo
 	}
 	s.ws.Coalesce("agent:" + turn.token)
 	defer s.ws.Coalesce("")
-	result, err := s.executeTool(payload, "Agent changes")
+	result, err := edit()
 	if err != nil || before == nil {
 		return result, err
 	}

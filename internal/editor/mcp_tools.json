@@ -287,6 +287,312 @@
   }
  },
  {
+  "name": "update_design_system",
+  "description": "Edit a design system (.lib.pen) with structured operations: add, change, rename and remove tokens (including per-mode values and aliases), add and remove modes, edit text styles, the overview and component notes. The operations apply in order as one validated, undoable edit: if any fails, nothing changes and the error names its index. Each operation must leave every token, text style and binding in the system resolving in every mode. The system is opened in Penpoc if it is closed. Returns the resulting tokens, modes, text styles and components. Call save to write the file before creating or checking designs that use the system, which read the saved file; saving also updates open designs that already use it. Reusable components are edited with execute on the library file.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Update Penpoc design system"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design system (.lib.pen) in the project's .pen folder."
+    },
+    "operations": {
+     "type": "array",
+     "minItems": 1,
+     "description": "Operations, applied in order.",
+     "items": {
+      "oneOf": [
+       {
+        "type": "object",
+        "description": "Add a token. Give value (used by every mode), values (by mode), or both (value is the fallback for modes values does not name).",
+        "properties": {
+         "op": {
+          "const": "addToken"
+         },
+         "name": {
+          "type": "string",
+          "description": "Token name, e.g. color.surface.page. No $ or :."
+         },
+         "type": {
+          "enum": [
+           "color",
+           "number",
+           "string",
+           "boolean"
+          ]
+         },
+         "value": {
+          "description": "A literal of the token's type (color \"#RRGGBB\" or \"#RRGGBBAA\", number, string, boolean) or an alias \"$other.token\" to a token of the same type."
+         },
+         "values": {
+          "type": "object",
+          "description": "Values by mode name on the axis, each a literal or alias as for value. Modes not named keep what they had (addToken needs every mode covered by value or values).",
+          "additionalProperties": {
+           "description": "A literal of the token's type (color \"#RRGGBB\" or \"#RRGGBBAA\", number, string, boolean) or an alias \"$other.token\" to a token of the same type."
+          }
+         },
+         "axis": {
+          "type": "string",
+          "description": "The mode axis. Optional when the system has exactly one axis."
+         },
+         "group": {
+          "type": "string",
+          "description": "Catalogue group, e.g. Colors."
+         },
+         "description": {
+          "type": "string",
+          "description": "Usage notes for people and agents."
+         }
+        },
+        "required": [
+         "op",
+         "name",
+         "type"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "description": "Change a token. value replaces the token's values for every mode; values then sets the named modes. group and description edit its catalogue entry.",
+        "properties": {
+         "op": {
+          "const": "setToken"
+         },
+         "name": {
+          "type": "string",
+          "description": "An existing token."
+         },
+         "value": {
+          "description": "A literal of the token's type (color \"#RRGGBB\" or \"#RRGGBBAA\", number, string, boolean) or an alias \"$other.token\" to a token of the same type."
+         },
+         "values": {
+          "type": "object",
+          "description": "Values by mode name on the axis, each a literal or alias as for value. Modes not named keep what they had (addToken needs every mode covered by value or values).",
+          "additionalProperties": {
+           "description": "A literal of the token's type (color \"#RRGGBB\" or \"#RRGGBBAA\", number, string, boolean) or an alias \"$other.token\" to a token of the same type."
+          }
+         },
+         "axis": {
+          "type": "string",
+          "description": "The mode axis. Optional when the system has exactly one axis."
+         },
+         "group": {
+          "type": "string",
+          "description": "Catalogue group."
+         },
+         "description": {
+          "type": "string",
+          "description": "Usage notes."
+         }
+        },
+        "required": [
+         "op",
+         "name"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "description": "Rename a token and the bindings that use it inside this system. The old name stays as an alias to the new one so designs already using it keep resolving.",
+        "properties": {
+         "op": {
+          "const": "renameToken"
+         },
+         "from": {
+          "type": "string",
+          "description": "Current token name."
+         },
+         "to": {
+          "type": "string",
+          "description": "New token name."
+         }
+        },
+        "required": [
+         "op",
+         "from",
+         "to"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "description": "Remove a token. Refused while another token, text style or component in this system still uses it; change those first. Designs attached to the system are not changed.",
+        "properties": {
+         "op": {
+          "const": "removeToken"
+         },
+         "name": {
+          "type": "string",
+          "description": "An existing token."
+         }
+        },
+        "required": [
+         "op",
+         "name"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "description": "Add a mode, copying the values of an existing mode (the axis's first mode by default). The first mode of an axis is its default. With no axis in the system the axis is created, named \"mode\" unless axis is given.",
+        "properties": {
+         "op": {
+          "const": "addMode"
+         },
+         "name": {
+          "type": "string",
+          "description": "New mode name, e.g. Dark."
+         },
+         "axis": {
+          "type": "string",
+          "description": "The mode axis. Optional when the system has exactly one axis."
+         },
+         "copyFrom": {
+          "type": "string",
+          "description": "Existing mode to copy values from."
+         }
+        },
+        "required": [
+         "op",
+         "name"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "description": "Remove a mode and the values written for it. Refused if something still needs a value in that mode.",
+        "properties": {
+         "op": {
+          "const": "removeMode"
+         },
+         "name": {
+          "type": "string",
+          "description": "An existing mode."
+         },
+         "axis": {
+          "type": "string",
+          "description": "The mode axis. Optional when the system has exactly one axis."
+         }
+        },
+        "required": [
+         "op",
+         "name"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "description": "Create or edit a text style. A new style gets linked tokens type.<name>.family, size, weight, tracking, color and style with defaults.",
+        "properties": {
+         "op": {
+          "const": "setTextStyle"
+         },
+         "name": {
+          "type": "string",
+          "description": "Text style name, e.g. body. No $ or :."
+         },
+         "group": {
+          "type": "string",
+          "description": "Catalogue group."
+         },
+         "description": {
+          "type": "string",
+          "description": "Usage notes."
+         },
+         "properties": {
+          "type": "object",
+          "description": "Properties fontFamily, fontSize, fontWeight, letterSpacing, fill, fontStyle. A literal is written to the style's own token type.<name>.<suffix> (replacing that token's values for every mode; use setToken on it for per-mode values). A \"$token\" alias binds the property to that token.",
+          "additionalProperties": {
+           "description": "A literal of the token's type (color \"#RRGGBB\" or \"#RRGGBBAA\", number, string, boolean) or an alias \"$other.token\" to a token of the same type."
+          }
+         }
+        },
+        "required": [
+         "op",
+         "name"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "description": "Remove a text style. Its type.<name>.* tokens are kept; remove them with removeToken.",
+        "properties": {
+         "op": {
+          "const": "removeTextStyle"
+         },
+         "name": {
+          "type": "string",
+          "description": "An existing text style."
+         }
+        },
+        "required": [
+         "op",
+         "name"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "description": "Set the system's overview: brand guidance shown first in the catalogue and given to agents.",
+        "properties": {
+         "op": {
+          "const": "setOverview"
+         },
+         "text": {
+          "type": "string",
+          "description": "The overview text. Empty clears it."
+         }
+        },
+        "required": [
+         "op",
+         "text"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "description": "Set a reusable component's usage note and group. Components themselves are edited with execute on this file.",
+        "properties": {
+         "op": {
+          "const": "setComponentNote"
+         },
+         "component": {
+          "type": "string",
+          "description": "The reusable component's node id."
+         },
+         "text": {
+          "type": "string",
+          "description": "Usage notes. Empty clears them."
+         },
+         "group": {
+          "type": "string",
+          "description": "Catalogue group."
+         }
+        },
+        "required": [
+         "op",
+         "component"
+        ],
+        "additionalProperties": false
+       }
+      ]
+     }
+    }
+   },
+   "required": [
+    "filePath",
+    "operations"
+   ]
+  }
+ },
+ {
   "name": "delete_design_system",
   "description": "Delete a design system from its project folder. The user is asked first, is told which designs use it, and may decline; a declined call returns an error and deletes nothing. Designs that use it are not changed: their bindings and components stop resolving and check_design reports them as missing tokens. If the system is open its window closes, and its last state stays in its version history.",
   "annotations": {
