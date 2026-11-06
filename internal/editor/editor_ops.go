@@ -98,18 +98,52 @@ const clipType = "penpoc-clipboard"
 
 // copySelection serializes the selected document nodes to the clipboard;
 // cut additionally deletes them.
-func (s *session) copySelection(c *ui.Context, cut bool) {
+func (s *session) copySelection(cut bool) {
 	raw, n, err := s.clipboardString()
 	if err != nil {
 		s.status = err.Error()
 		return
 	}
-	c.WriteClipboard(raw)
+	// Not c.WriteClipboard: on X11 that text write does not replace data
+	// written through mygo.Clipboard (Copy as PNG / HTML).
+	mygo.Clipboard.WriteText(raw)
 	if cut {
 		s.deleteSelection()
 	} else {
 		s.status = fmt.Sprintf("Copied %d layer(s)", n)
 	}
+}
+
+// copyScale is the PNG scale for Copy as PNG, matching the export menu.
+const copyScale = 2
+
+// copyAsPNG puts the selection (the whole document when nothing is selected)
+// on the clipboard as a PNG image — EDIT-05.
+func (s *session) copyAsPNG() {
+	data, err := s.selectionPNG(copyScale)
+	if err == nil {
+		err = mygo.Clipboard.WriteImage(data)
+	}
+	if err != nil {
+		s.status = "Copy as PNG failed: " + err.Error()
+		return
+	}
+	s.status = "Copied as PNG"
+}
+
+// copyAsHTML puts the selection's HTML on the clipboard as markup and as
+// plain text — EDIT-05.
+func (s *session) copyAsHTML() {
+	markup := []byte(s.selectionHTML())
+	err := mygo.Clipboard.Write(transfer.New(transfer.NewItem(
+		transfer.Bytes(transfer.Text, markup),
+		transfer.Bytes(transfer.HTML, markup),
+	)))
+	if err != nil {
+		s.status = "Copy as HTML failed: " + err.Error()
+		return
+	}
+	s.status = "Copied as HTML"
 }
 
 // clipboardString builds the clipboard payload for the selection.
@@ -527,7 +561,7 @@ func (s *session) applyRotate(g *gesture, dp P, snap bool) {
 const shortcutReference = `Tools       V select · H pan · F frame · R rect · O ellipse · T text · N note · L line
 Canvas      Space/middle-drag pan · ⌘scroll zoom · ⇧scroll pan-X · ⌘+/−/0 zoom · ⇧1 fit · ⇧2 fit sel
 Select      click · ⇧click add · marquee · double-click enter · Esc exit/clear · ⌘A all
-Edit        ⌘C/X/V copy/cut/paste · ⌘⇧R paste-replace · ⌘D duplicate · ⌫/Del delete
+Edit        ⌘C/X/V copy/cut/paste · ⌘⇧R paste-replace · ⌘⇧C copy as PNG · ⌘⌥C copy as HTML · ⌘D duplicate · ⌫/Del delete
 Arrange     ⌘G/⌘⇧G group · ⌘⌥G frame · [ ] reorder · ⇧A/⇧⌥A flex · ⇧H/⇧V flip · ⌥WASD align · ⌥H/V center
 Component   ⌘⌥K create · ⌘⌥X detach
 View        ⌘' pixel grid · ⌘⇧' snap-pixel · arrows nudge (⇧ = big) · ⌘⇧B browser

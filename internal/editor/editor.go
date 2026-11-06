@@ -307,7 +307,7 @@ func (s *session) selBox() (pen.Rect, bool) {
 
 func union(a, b pen.Rect) pen.Rect {
 	x0, y0 := min(a.X, b.X), min(a.Y, b.Y)
-	x1, y1 := max(a.X+a.W, b.X+b.W), max(a.Y+b.H, b.Y+b.H)
+	x1, y1 := max(a.X+a.W, b.X+b.W), max(a.Y+a.H, b.Y+b.H)
 	return pen.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
@@ -1018,11 +1018,17 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 	case cmd && ev.Key == ui.KeyA && !alt:
 		s.selectAll()
 		return true
-	case cmd && ev.Key == ui.KeyC && !alt:
-		s.copySelection(c, false)
+	case cmd && ev.Key == ui.KeyC && shift && !alt:
+		s.copyAsPNG()
+		return true
+	case cmd && ev.Key == ui.KeyC && alt && !shift:
+		s.copyAsHTML()
+		return true
+	case cmd && ev.Key == ui.KeyC && !alt && !shift:
+		s.copySelection(false)
 		return true
 	case cmd && ev.Key == ui.KeyX && !alt:
-		s.copySelection(c, true)
+		s.copySelection(true)
 		return true
 	case cmd && ev.Key == ui.KeyV && !alt && !shift:
 		if sel := s.selectionNodes(); len(sel) == 1 {

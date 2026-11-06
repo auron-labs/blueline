@@ -4,6 +4,7 @@ package editor
 // document, rendering through the real layout+paint pipeline (IO-04/05).
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -62,16 +63,38 @@ func (s *session) renderRegion(box pen.Rect, scale float64) *image.RGBA {
 	}, int(box.W*scale), int(box.H*scale), 1)
 }
 
+// renderSelection paints the selection (the whole document when nothing is
+// selected) at scale.
+func (s *session) renderSelection(scale float64) (*image.RGBA, error) {
+	box, _ := s.exportBox()
+	if box.W <= 0 || box.H <= 0 {
+		return nil, fmt.Errorf("nothing to export")
+	}
+	return s.renderRegion(box, scale), nil
+}
+
+// selectionPNG encodes the selection as PNG bytes at scale.
+func (s *session) selectionPNG(scale float64) ([]byte, error) {
+	img, err := s.renderSelection(scale)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 // ExportImage renders the selection to a PNG or JPEG file at scale.
 func (s *session) ExportImage(path string, scale float64) error {
 	if scale <= 0 {
 		scale = 2
 	}
-	box, _ := s.exportBox()
-	if box.W <= 0 || box.H <= 0 {
-		return fmt.Errorf("nothing to export")
+	img, err := s.renderSelection(scale)
+	if err != nil {
+		return err
 	}
-	img := s.renderRegion(box, scale)
 	f, err := os.Create(path)
 	if err != nil {
 		return err
@@ -186,10 +209,42 @@ func xmlEscape(s string) string {
 	return r.Replace(s)
 }
 
-// ExportHTML writes a self-contained HTML+CSS version of the document
-// (absolute boxes; flex for layout containers) — IO-05.
+// ExportHTML writes a self-contained HTML+CSS version of the selection, or of
+// the whole document when nothing is selected (absolute boxes; flex for
+// layout containers) — IO-05.
 func (s *session) ExportHTML(path string) error {
-	box, roots := s.exportBox()
+	return os.WriteFile(path, []byte(s.selectionHTML()), 0644)
+}
+
+// selectionRoots is the selected layers without those nested inside another
+// selected layer, or every top-level layer when nothing is selected. Call
+// refresh first.
+func (s *session) selectionRoots() []*pen.Expanded {
+	sel := s.selectionNodes()
+	if len(sel) == 0 {
+		return s.roots
+	}
+	picked := map[*pen.Expanded]bool{}
+	for _, e := range sel {
+		picked[e] = true
+	}
+	var out []*pen.Expanded
+	for _, e := range sel {
+		nested := false
+		for p := e.Parent; p != nil; p = p.Parent {
+			nested = nested || picked[p]
+		}
+		if !nested {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// selectionHTML renders the selection as a self-contained HTML document.
+func (s *session) selectionHTML() string {
+	box, _ := s.exportBox()
+	roots := s.selectionRoots()
 	var b strings.Builder
 	b.WriteString(`<!doctype html><meta charset="utf-8"><title>penpoc export</title>`)
 	// IO-06: document variables export as CSS custom properties so the
@@ -201,8 +256,9 @@ func (s *session) ExportHTML(path string) error {
 	sort.Strings(vars)
 	b.WriteString("<style>:root{" + strings.Join(vars, ";") + "}.n{position:absolute;box-sizing:border-box}</style>")
 	fmt.Fprintf(&b, `<div style="position:relative;width:%gpx;height:%gpx">`, box.W, box.H)
-	var emit func(list []*pen.Expanded)
-	emit = func(list []*pen.Expanded) {
+	// Boxes are document coordinates; each div is positioned inside its parent.
+	var emit func(list []*pen.Expanded, origin pen.Rect)
+	emit = func(list []*pen.Expanded, origin pen.Rect) {
 		for _, e := range list {
 			r, ok := s.boxes[e]
 			if !ok {
@@ -210,7 +266,7 @@ func (s *session) ExportHTML(path string) error {
 			}
 			n := e.Node
 			t := s.doc.ThemeAt(e)
-			css := fmt.Sprintf("left:%gpx;top:%gpx;width:%gpx;height:%gpx;", r.X-box.X, r.Y-box.Y, r.W, r.H)
+			css := fmt.Sprintf("left:%gpx;top:%gpx;width:%gpx;height:%gpx;", r.X-origin.X, r.Y-origin.Y, r.W, r.H)
 			if c, ok := evalColor(s.doc, n.Props["fill"], t); ok && n.Type != "text" {
 				css += "background:" + svgColor(c) + ";"
 			}
@@ -238,6 +294,10 @@ func (s *session) ExportHTML(path string) error {
 						fs = 16
 					}
 					css += fmt.Sprintf("font-size:%gpx;", fs)
+					if r.W <= 0 {
+						// Auto-width text has no box width; keep it on one line.
+						css += "white-space:nowrap;"
+					}
 					if c, ok := evalColor(s.doc, n.Props["fill"], t); ok {
 						css += "color:" + svgColor(c) + ";"
 					}
@@ -245,13 +305,13 @@ func (s *session) ExportHTML(path string) error {
 				}
 			}
 			fmt.Fprintf(&b, `<div class="n" style="%s">%s`, css, content)
-			emit(e.Children)
+			emit(e.Children, r)
 			b.WriteString("</div>")
 		}
 	}
-	emit(roots)
+	emit(roots, box)
 	b.WriteString("</div>\n")
-	return os.WriteFile(path, []byte(b.String()), 0644)
+	return b.String()
 }
 
 func max64(a, b float64) float64 {

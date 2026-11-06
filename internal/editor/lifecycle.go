@@ -64,7 +64,17 @@ func Run() error {
 	}
 	items = append(items,
 		&mygo.MenuItem{Role: mygo.RoleFileMenu},
-		&mygo.MenuItem{Role: mygo.RoleEditMenu},
+		&mygo.MenuItem{Role: mygo.RoleEditMenu, Submenu: []*mygo.MenuItem{
+			{Role: mygo.RoleUndo}, {Role: mygo.RoleRedo},
+			{Type: mygo.MenuItemSeparator},
+			{Role: mygo.RoleCut}, {Role: mygo.RoleCopy}, {Role: mygo.RolePaste},
+			{Role: mygo.RoleDelete}, {Role: mygo.RoleSelectAll},
+			{Type: mygo.MenuItemSeparator},
+			{Label: "Copy as PNG", Accelerator: "CmdOrCtrl+Shift+C",
+				Click: func(_ *mygo.MenuItem, w *mygo.Window) { copyFromMenu(w, (*session).copyAsPNG) }},
+			{Label: "Copy as HTML", Accelerator: "CmdOrCtrl+Alt+C",
+				Click: func(_ *mygo.MenuItem, w *mygo.Window) { copyFromMenu(w, (*session).copyAsHTML) }},
+		}},
 		&mygo.MenuItem{Label: "Window", Submenu: []*mygo.MenuItem{
 			{Label: "Dashboard", Accelerator: "CmdOrCtrl+Shift+D",
 				Click: func(*mygo.MenuItem, *mygo.Window) { openDashboard() }},
@@ -94,6 +104,14 @@ func Run() error {
 
 	mygo.App.WhenReady(openDashboard)
 	return mygo.App.Run()
+}
+
+// copyFromMenu runs a copy command on the focused editor window's session.
+func copyFromMenu(w *mygo.Window, copy func(*session)) {
+	if app := editorApps[w]; app != nil {
+		copy(app.sess)
+		w.Invalidate()
+	}
 }
 
 // editorApps maps each editor window to its app, for menu commands that
