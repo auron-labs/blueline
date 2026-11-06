@@ -99,6 +99,7 @@ func (s *session) ImportSVGString(markup, name string) error {
 	}
 	ox, oy := 60.0, 60.0
 	var nodes []*pen.Node
+	newID := s.doc.IDAllocator()
 	var conv func(x *svgXML, parent *pen.Node)
 	conv = func(x *svgXML, parent *pen.Node) {
 		at := attrMap(x)
@@ -108,11 +109,11 @@ func (s *session) ImportSVGString(markup, name string) error {
 				conv(&x.Children[i], parent)
 			}
 		case "rect":
-			n := mkNode(s.doc, "rectangle", at, ox, oy)
+			n := mkNode(newID, "rectangle", at, ox, oy)
 			nodes = append(nodes, n)
 			parent.Children = append(parent.Children, n)
 		case "circle", "ellipse":
-			n := mkNode(s.doc, "ellipse", at, ox, oy)
+			n := mkNode(newID, "ellipse", at, ox, oy)
 			if x.XMLName.Local == "circle" {
 				r := atf(at, "r")
 				n.Set("x", ox+atf(at, "cx")-r)
@@ -130,7 +131,7 @@ func (s *session) ImportSVGString(markup, name string) error {
 		case "line":
 			x1, y1 := atf(at, "x1"), atf(at, "y1")
 			x2, y2 := atf(at, "x2"), atf(at, "y2")
-			n := mkNode(s.doc, "path", at, ox+math.Min(x1, x2), oy+math.Min(y1, y2))
+			n := mkNode(newID, "path", at, ox+math.Min(x1, x2), oy+math.Min(y1, y2))
 			n.Set("geometry", fmt.Sprintf("M%g %g L%g %g", x1-math.Min(x1, x2), y1-math.Min(y1, y2), x2-math.Min(x1, x2), y2-math.Min(y1, y2)))
 			nodes = append(nodes, n)
 			parent.Children = append(parent.Children, n)
@@ -143,14 +144,14 @@ func (s *session) ImportSVGString(markup, name string) error {
 			if err != nil {
 				return
 			}
-			n := mkNode(s.doc, "path", at, ox+float64(g.bounds.x), oy+float64(g.bounds.y))
+			n := mkNode(newID, "path", at, ox+float64(g.bounds.x), oy+float64(g.bounds.y))
 			n.Set("width", float64(max32(g.bounds.w, 1)))
 			n.Set("height", float64(max32(g.bounds.h, 1)))
 			n.Set("geometry", gd)
 			nodes = append(nodes, n)
 			parent.Children = append(parent.Children, n)
 		case "text":
-			n := mkNode(s.doc, "text", at, ox, oy)
+			n := mkNode(newID, "text", at, ox, oy)
 			n.Set("content", strings.TrimSpace(innerText(*x)))
 			n.Set("width", "fit")
 			n.Set("height", "fit")
@@ -158,7 +159,7 @@ func (s *session) ImportSVGString(markup, name string) error {
 			parent.Children = append(parent.Children, n)
 		}
 	}
-	rootN := &pen.Node{Type: "group", ID: s.doc.NewID("svg"), Props: map[string]any{
+	rootN := &pen.Node{Type: "group", ID: newID("svg"), Props: map[string]any{
 		"name": name,
 	}}
 	conv(&root, rootN)
@@ -225,8 +226,8 @@ func atf(at map[string]string, k string) float64 {
 }
 
 // mkNode builds a node honoring basic SVG attrs.
-func mkNode(d *pen.Document, typ string, at map[string]string, x, y float64) *pen.Node {
-	n := &pen.Node{Type: typ, ID: d.NewID(typ), Props: map[string]any{"x": x, "y": y}}
+func mkNode(newID func(string) string, typ string, at map[string]string, x, y float64) *pen.Node {
+	n := &pen.Node{Type: typ, ID: newID(typ), Props: map[string]any{"x": x, "y": y}}
 	if w := atf(at, "width"); w > 0 {
 		n.Set("width", w)
 	}

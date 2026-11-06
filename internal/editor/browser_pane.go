@@ -6,6 +6,8 @@ package editor
 // their running app (localhost included) and look at it next to the design.
 
 import (
+	"context"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
@@ -25,6 +27,12 @@ type browserPane struct {
 	// failed is the address whose load failed, which the engine then shows
 	// as its error page.
 	pending, failed string
+	// importing is set while a page capture runs; picking while the page
+	// waits for the person to click an element. pickToken names the pick
+	// and stopPick ends it.
+	importing, picking bool
+	pickToken          string
+	stopPick           context.CancelFunc
 }
 
 // toggleBrowser shows or hides the pane, creating its web view the first
@@ -32,6 +40,7 @@ type browserPane struct {
 func (a *editorApp) toggleBrowser() {
 	b := &a.browser
 	if b.open {
+		a.cancelPick()
 		b.open = false
 		return
 	}
@@ -130,6 +139,7 @@ func (a *editorApp) browserPane(c *ui.Context) {
 				page.SetZoomFactor(browserZoomByLabel(b.zoom))
 			}
 		})
+		a.browserImportRow(c)
 		if b.notice != "" {
 			components.Text(c, b.notice).Wrap().TextColor(c.Theme().Danger).FontSize(12).Padding(0, 12, 8, 12)
 		}
@@ -151,5 +161,28 @@ func (a *editorApp) browserViewport(c *ui.Context) {
 		// The 1px border is inside the element's size: add it so the page
 		// gets exactly the preset's viewport.
 		ui.WebView(c, b.view).Size(w+2, h+2).Border(1, p.border)
+	})
+}
+
+// browserImportRow offers importing the page, or one element picked in it,
+// as layers in the active design.
+func (a *editorApp) browserImportRow(c *ui.Context) {
+	b := &a.browser
+	loaded := b.view.Page().URL() != "" && b.view.Page().URL() != "about:blank"
+	p := appPalette(c)
+	ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+		components.Button(c.Key("browser-import-page"), "Import page", components.ButtonSecondary).
+			Disabled(!loaded || b.importing || b.picking).OnClick(a.importBrowserPage)
+		pick := "Pick element"
+		if b.picking {
+			pick = "Cancel pick"
+		}
+		components.Button(c.Key("browser-pick"), pick, components.ButtonSecondary).
+			Disabled(!loaded || b.importing).OnClick(a.togglePick)
+		if b.picking {
+			components.Text(c, "Click an element. Esc cancels.").TextColor(p.muted).FontSize(12)
+		} else if b.importing {
+			components.Text(c, "Importing…").TextColor(p.muted).FontSize(12)
+		}
 	})
 }

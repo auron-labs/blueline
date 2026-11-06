@@ -1,0 +1,723 @@
+package editor
+
+// dom_import.go turns a captured page (see dom_capture.js, or a payload from
+// a browser extension) into editable layers: frames with auto layout for flex
+// containers, strokes, radii, shadows, text, image fills copied into the
+// project, and vector paths for inline SVG. The payload is untrusted data:
+// no page script runs in the native process.
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	"io"
+	"math"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"penpoc/internal/pen"
+)
+
+type domCapture struct {
+	Root *domElement `json:"root"`
+	// Images holds the bytes the page could read, as data URLs by source.
+	Images map[string]string `json:"images"`
+	// imageData is Images decoded, plus what the app fetched itself.
+	imageData map[string][]byte
+}
+
+// domElement is a box of the page, positioned relative to its parent's box,
+// or a run of text (Tag "#text").
+type domElement struct {
+	Tag      string  `json:"tag"`
+	Name     string  `json:"name"`
+	X        float64 `json:"x"`
+	Y        float64 `json:"y"`
+	W        float64 `json:"w"`
+	H        float64 `json:"h"`
+	Opacity  float64 `json:"opacity"` // 0 when not captured
+	BG       string  `json:"bg"`
+	BGImage  string  `json:"bgImage"`
+	BGFit    string  `json:"bgFit"`
+	Radius   []float64
+	Border   *domBorder `json:"border"`
+	Shadow   string     `json:"shadow"`
+	Clip     bool       `json:"clip"`
+	Absolute bool       `json:"absolute"` // out of the parent's flex flow
+	Grow     float64    `json:"grow"`
+	Src      string     `json:"src"`
+	Fit      string     `json:"fit"`
+	Text     string     `json:"text"`
+	Lines    int        `json:"lines"`
+	Font     *domFont   `json:"font"`
+	Flex     *domFlex   `json:"flex"`
+	SVG      *domSVG    `json:"svg"`
+	Children []*domElement
+}
+
+// domBorder lists top, right, bottom and left.
+type domBorder struct {
+	Widths [4]float64 `json:"widths"`
+	Colors [4]string  `json:"colors"`
+	Styles [4]string  `json:"styles"`
+}
+
+type domFont struct {
+	Family        string  `json:"family"`
+	Size          float64 `json:"size"`
+	Weight        string  `json:"weight"`
+	Style         string  `json:"style"`
+	LineHeight    float64 `json:"lineHeight"` // px, 0 for normal
+	LetterSpacing float64 `json:"letterSpacing"`
+	Color         string  `json:"color"`
+	Align         string  `json:"align"`
+	Decoration    string  `json:"decoration"`
+}
+
+type domFlex struct {
+	Dir     string     `json:"dir"` // "row" or "column"
+	Reverse bool       `json:"reverse"`
+	Gap     float64    `json:"gap"`
+	Padding [4]float64 `json:"padding"`
+	Justify string     `json:"justify"`
+	Align   string     `json:"align"`
+}
+
+type domSVG struct {
+	ViewBox [4]float64 `json:"viewBox"`
+	Shapes  []struct {
+		D           string  `json:"d"`
+		Fill        string  `json:"fill"`
+		Stroke      string  `json:"stroke"`
+		StrokeWidth float64 `json:"strokeWidth"`
+		Opacity     float64 `json:"opacity"`
+		Cap         string  `json:"cap"`
+		Join        string  `json:"join"`
+	} `json:"shapes"`
+}
+
+const (
+	maxCaptureImageBytes = 8 << 20
+	imageFetchTimeout    = 15 * time.Second
+)
+
+// importSummary reports what an import produced.
+type importSummary struct {
+	Layers        int
+	Bound         int // literals bound to design system tokens
+	MissingImages int // images that could not be copied into the project
+}
+
+func (r importSummary) String() string {
+	msg := fmt.Sprintf("Imported %d layers", r.Layers)
+	if r.Bound > 0 {
+		msg += fmt.Sprintf(", %d values bound to tokens", r.Bound)
+	}
+	if r.MissingImages > 0 {
+		msg += fmt.Sprintf("; %d images could not be copied", r.MissingImages)
+	}
+	return msg + "."
+}
+
+// prepareDOMCapture parses a payload and gathers the image bytes it refers
+// to, fetching from the network what the page could not hand over. It does
+// blocking I/O, so callers keep it off the UI thread.
+func prepareDOMCapture(data []byte) (*domCapture, error) {
+	var capture domCapture
+	if err := json.Unmarshal(data, &capture); err != nil {
+		return nil, fmt.Errorf("dom capture: %w", err)
+	}
+	if capture.Root == nil {
+		return nil, errors.New("dom capture: no visible elements")
+	}
+	capture.loadImages()
+	return &capture, nil
+}
+
+func (c *domCapture) imageSources() []string {
+	var sources []string
+	var visit func(el *domElement)
+	visit = func(el *domElement) {
+		for _, src := range []string{el.Src, el.BGImage} {
+			if src != "" && !slices.Contains(sources, src) {
+				sources = append(sources, src)
+			}
+		}
+		for _, child := range el.Children {
+			visit(child)
+		}
+	}
+	visit(c.Root)
+	return sources
+}
+
+func (c *domCapture) loadImages() {
+	c.imageData = map[string][]byte{}
+	ctx, cancel := context.WithTimeout(context.Background(), imageFetchTimeout)
+	defer cancel()
+	for _, src := range c.imageSources() {
+		var data []byte
+		var err error
+		if dataURL, ok := c.Images[src]; ok {
+			data, err = decodeDataURL(dataURL)
+		} else {
+			data, err = fetchImage(ctx, src)
+		}
+		if err == nil {
+			c.imageData[src] = data
+		}
+	}
+}
+
+func decodeDataURL(raw string) ([]byte, error) {
+	meta, payload, ok := strings.Cut(strings.TrimPrefix(raw, "data:"), ",")
+	if !ok || !strings.HasPrefix(raw, "data:") {
+		return nil, errors.New("not a data URL")
+	}
+	if strings.HasSuffix(meta, ";base64") {
+		return base64.StdEncoding.DecodeString(payload)
+	}
+	text, err := url.PathUnescape(payload)
+	return []byte(text), err
+}
+
+// fetchImage downloads an http(s) image the page could not read itself.
+func fetchImage(ctx context.Context, src string) ([]byte, error) {
+	u, err := url.Parse(src)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return nil, fmt.Errorf("cannot fetch %q", src)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("fetch %s: %s", src, resp.Status)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxCaptureImageBytes+1))
+	if err == nil && len(data) > maxCaptureImageBytes {
+		err = fmt.Errorf("image %s is larger than %d MB", src, maxCaptureImageBytes>>20)
+	}
+	return data, err
+}
+
+// storeImages copies the captured images the project can decode next to the
+// document and returns their file names by source.
+func (s *session) storeImages(c *domCapture) (files map[string]string, missing int, err error) {
+	files = map[string]string{}
+	for _, src := range c.imageSources() {
+		data, ok := c.imageData[src]
+		if !ok {
+			missing++
+			continue
+		}
+		_, format, decodeErr := image.DecodeConfig(bytes.NewReader(data))
+		if decodeErr != nil {
+			missing++
+			continue
+		}
+		if s.doc.Dir() == "" {
+			return nil, 0, errors.New("save the design before importing images")
+		}
+		sum := sha256.Sum256(data)
+		ext := map[string]string{"jpeg": ".jpg"}[format]
+		if ext == "" {
+			ext = "." + format
+		}
+		name := "web-" + hex.EncodeToString(sum[:5]) + ext
+		path := filepath.Join(s.doc.Dir(), name)
+		if _, statErr := os.Stat(path); statErr != nil {
+			if err := os.WriteFile(path, data, 0o644); err != nil {
+				return nil, 0, err
+			}
+		}
+		files[src] = name
+	}
+	return files, missing, nil
+}
+
+// ImportDOMCapture converts a captured page payload, from the browser pane
+// or an extension, into layers at (x, y) in the entered container or on the
+// canvas, as one undoable edit.
+func (s *session) ImportDOMCapture(data []byte, x, y float64) error {
+	capture, err := prepareDOMCapture(data)
+	if err != nil {
+		return err
+	}
+	return s.importDOMCapture(capture, x, y)
+}
+
+func (s *session) importDOMCapture(capture *domCapture, x, y float64) error {
+	files, missing, err := s.storeImages(capture)
+	if err != nil {
+		return err
+	}
+	summary := importSummary{MissingImages: missing}
+	var root *pen.Node
+	err = s.ws.Edit("Import page", func(d *pen.Document) error {
+		b := &domBuilder{newID: d.IDAllocator(), files: files}
+		root = b.element(capture.Root, nil)
+		root.Set("x", x)
+		root.Set("y", y)
+		d.AddChild(s.drawParent(), root)
+		added := map[string]bool{}
+		root.Each(func(n *pen.Node) bool { added[n.ID] = true; return true })
+		summary.Layers = len(added)
+		summary.Bound = d.BindLiterals(func(id string) bool { return added[id] })
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	s.refresh()
+	if e := s.findPath(root.ID); e != nil {
+		s.sel = []string{s.pathOf(e)}
+	}
+	s.status = summary.String()
+	return nil
+}
+
+// freeSpot is the top-left for imported content: level with and to the right
+// of what is already on the canvas, or the origin on an empty canvas.
+func (s *session) freeSpot() (x, y float64) {
+	if s.drawParent() != nil || len(s.roots) == 0 {
+		return 0, 0
+	}
+	right, top := math.Inf(-1), math.Inf(1)
+	for _, root := range s.roots {
+		box := s.boxes[root]
+		right, top = math.Max(right, box.X+box.W), math.Min(top, box.Y)
+	}
+	return right + 80, top
+}
+
+// ---------- layers ----------
+
+type domBuilder struct {
+	newID func(prefix string) string
+	files map[string]string // image source -> file name in the project
+}
+
+func (b *domBuilder) element(el *domElement, flex *domFlex) *pen.Node {
+	if el.Tag == "#text" {
+		return b.text(el, flex)
+	}
+	n := &pen.Node{ID: b.newID(idPrefix(el.Tag)), Type: "rectangle", Props: map[string]any{"name": el.Name}}
+	b.place(n, el, flex)
+	b.paint(n, el)
+	switch {
+	case el.SVG != nil:
+		b.svg(n, el)
+	case el.Src != "" || len(el.Children) == 0:
+		// An image or an empty box stays a single rectangle.
+	default:
+		n.Type = "frame"
+		n.Set("layout", "none")
+		if el.Flex != nil {
+			b.flexLayout(n, el)
+		}
+		children := el.Children
+		if el.Flex != nil && el.Flex.Reverse {
+			children = slices.Clone(children)
+			slices.Reverse(children)
+		}
+		for _, child := range children {
+			n.Children = append(n.Children, b.element(child, el.Flex))
+		}
+	}
+	return n
+}
+
+// idPrefix keeps ids readable and free of characters ids may not contain.
+func idPrefix(tag string) string {
+	var out strings.Builder
+	for _, r := range strings.ToLower(tag) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' {
+			out.WriteRune(r)
+		}
+	}
+	if out.Len() == 0 {
+		return "node"
+	}
+	return out.String()
+}
+
+// place sets the size and the position.
+func (b *domBuilder) place(n *pen.Node, el *domElement, flex *domFlex) {
+	n.Set("width", roundPx(el.W))
+	n.Set("height", roundPx(el.H))
+	if !position(n, el, flex) {
+		return
+	}
+	switch {
+	case el.Grow > 0 && flex.Dir == "column":
+		n.Set("height", "fill_container")
+	case el.Grow > 0:
+		n.Set("width", "fill_container")
+	}
+}
+
+// position places a node by coordinates and reports false, unless it is a
+// child in a flex flow, which the parent's layout positions.
+func position(n *pen.Node, el *domElement, flex *domFlex) (inFlow bool) {
+	if flex != nil && !el.Absolute {
+		return true
+	}
+	if flex != nil {
+		n.Set("layoutPosition", "absolute")
+	}
+	n.Set("x", roundPx(el.X))
+	n.Set("y", roundPx(el.Y))
+	return false
+}
+
+// paint sets fills, stroke, corner radius, shadows, opacity and clipping.
+func (b *domBuilder) paint(n *pen.Node, el *domElement) {
+	var fills []any
+	if color, ok := captureColor(el.BG); ok {
+		fills = append(fills, color)
+	}
+	if file, ok := b.files[el.BGImage]; ok && el.BGImage != "" {
+		fills = append(fills, imageFill(file, el.BGFit))
+	}
+	if file, ok := b.files[el.Src]; ok && el.Src != "" {
+		fills = append(fills, imageFill(file, el.Fit))
+	}
+	switch len(fills) {
+	case 0:
+	case 1:
+		n.Set("fill", fills[0])
+	default:
+		n.Set("fill", fills)
+	}
+	if radius := cornerRadius(el.Radius); radius != nil {
+		n.Set("cornerRadius", radius)
+	}
+	b.stroke(n, el.Border)
+	if effects := boxShadows(el.Shadow); len(effects) > 0 {
+		n.Set("effect", effects)
+	}
+	if el.Opacity > 0 && el.Opacity < 1 {
+		n.Set("opacity", roundPx(el.Opacity))
+	}
+	if el.Clip {
+		n.Set("clip", true)
+	}
+}
+
+func imageFill(file, fit string) map[string]any {
+	mode := "cover"
+	switch fit {
+	case "contain", "scale-down":
+		mode = "contain"
+	case "fill":
+		mode = "stretch"
+	}
+	return map[string]any{"type": "image", "url": file, "mode": mode}
+}
+
+func cornerRadius(radii []float64) any {
+	if len(radii) != 4 || radii[0] == 0 && radii[1] == 0 && radii[2] == 0 && radii[3] == 0 {
+		return nil
+	}
+	if radii[0] == radii[1] && radii[1] == radii[2] && radii[2] == radii[3] {
+		return roundPx(radii[0])
+	}
+	return []any{roundPx(radii[0]), roundPx(radii[1]), roundPx(radii[2]), roundPx(radii[3])}
+}
+
+// stroke maps borders onto the node's stroke. The model has one stroke
+// colour, so the first visible side's colour wins; widths stay per side.
+func (b *domBuilder) stroke(n *pen.Node, border *domBorder) {
+	if border == nil {
+		return
+	}
+	var widths [4]float64
+	color := ""
+	for i, w := range border.Widths {
+		if w <= 0 || border.Styles[i] == "none" || border.Styles[i] == "hidden" {
+			continue
+		}
+		c, ok := captureColor(border.Colors[i])
+		if !ok {
+			continue
+		}
+		widths[i] = roundPx(w)
+		if color == "" {
+			color = c
+		}
+	}
+	if color == "" {
+		return
+	}
+	n.Set("stroke", color)
+	n.Set("strokeAlignment", "inner")
+	if widths[0] == widths[1] && widths[1] == widths[2] && widths[2] == widths[3] {
+		n.Set("strokeWidth", widths[0])
+		return
+	}
+	n.Set("strokeWidth", map[string]any{"top": widths[0], "right": widths[1], "bottom": widths[2], "left": widths[3]})
+}
+
+// flexLayout maps a flex container to auto layout. Borders are strokes in
+// the model, so they count as padding to keep children where the page has them.
+func (b *domBuilder) flexLayout(n *pen.Node, el *domElement) {
+	f := el.Flex
+	n.Set("layout", map[string]string{"row": "horizontal", "column": "vertical"}[f.Dir])
+	if f.Gap > 0 {
+		n.Set("gap", roundPx(f.Gap))
+	}
+	padding := f.Padding
+	if el.Border != nil {
+		for i, w := range el.Border.Widths {
+			padding[i] += w
+		}
+	}
+	if padding != [4]float64{} {
+		if padding[0] == padding[1] && padding[1] == padding[2] && padding[2] == padding[3] {
+			n.Set("padding", roundPx(padding[0]))
+		} else {
+			n.Set("padding", []any{roundPx(padding[0]), roundPx(padding[1]), roundPx(padding[2]), roundPx(padding[3])})
+		}
+	}
+	if justify := flexJustify(f.Justify, f.Reverse); justify != "" {
+		n.Set("justifyContent", justify)
+	}
+	if align := flexAlign(f.Align); align != "" {
+		n.Set("alignItems", align)
+	}
+}
+
+func flexJustify(value string, reversed bool) string {
+	switch value {
+	case "center":
+		return "center"
+	case "flex-end", "end", "right":
+		if reversed {
+			return ""
+		}
+		return "end"
+	case "space-between":
+		return "space_between"
+	case "space-around", "space-evenly":
+		return "space_around"
+	case "flex-start", "start", "left", "normal", "":
+		if reversed {
+			return "end"
+		}
+	}
+	return ""
+}
+
+func flexAlign(value string) string {
+	switch value {
+	case "center":
+		return "center"
+	case "flex-end", "end", "self-end":
+		return "end"
+	}
+	return "" // start, stretch and baseline keep the default
+}
+
+func (b *domBuilder) text(el *domElement, flex *domFlex) *pen.Node {
+	n := &pen.Node{ID: b.newID("text"), Type: "text", Props: map[string]any{
+		"name": truncate(el.Text, 32), "content": el.Text,
+	}}
+	position(n, el, flex)
+	n.Set("height", "fit_content")
+	if el.Lines > 1 {
+		n.Set("textGrowth", "fixed-width")
+		n.Set("width", roundPx(el.W))
+	} else {
+		n.Set("width", "fit_content")
+	}
+	if f := el.Font; f != nil {
+		b.font(n, f)
+	}
+	return n
+}
+
+func (b *domBuilder) font(n *pen.Node, f *domFont) {
+	if color, ok := captureColor(f.Color); ok {
+		n.Set("fill", color)
+	}
+	if family := firstFontFamily(f.Family); family != "" {
+		n.Set("fontFamily", family)
+	}
+	if f.Size > 0 {
+		n.Set("fontSize", roundPx(f.Size))
+		if f.LineHeight > 0 {
+			n.Set("lineHeight", math.Round(f.LineHeight/f.Size*1000)/1000)
+		}
+	}
+	if weight := fontWeight(f.Weight); weight > 0 {
+		n.Set("fontWeight", weight)
+	}
+	if f.Style == "italic" || f.Style == "oblique" {
+		n.Set("fontStyle", "italic")
+	}
+	if f.LetterSpacing != 0 {
+		n.Set("letterSpacing", roundPx(f.LetterSpacing))
+	}
+	switch f.Align {
+	case "center", "right", "justify":
+		n.Set("textAlign", f.Align)
+	case "end":
+		n.Set("textAlign", "right")
+	}
+	if strings.Contains(f.Decoration, "underline") {
+		n.Set("underline", true)
+	}
+	if strings.Contains(f.Decoration, "line-through") {
+		n.Set("strikethrough", true)
+	}
+}
+
+func firstFontFamily(list string) string {
+	first, _, _ := strings.Cut(list, ",")
+	return strings.Trim(strings.TrimSpace(first), `"'`)
+}
+
+func fontWeight(css string) float64 {
+	switch css {
+	case "normal":
+		return 400
+	case "bold":
+		return 700
+	}
+	w, _ := strconv.ParseFloat(css, 64)
+	return w
+}
+
+// svg turns inline SVG into one path layer per shape, each mapped from the
+// SVG's view box onto the element's box.
+func (b *domBuilder) svg(n *pen.Node, el *domElement) {
+	n.Type = "frame"
+	n.Set("layout", "none")
+	vb := el.SVG.ViewBox
+	scale := 1.0
+	if vb[2] > 0 {
+		scale = el.W / vb[2]
+	}
+	for _, shape := range el.SVG.Shapes {
+		p := &pen.Node{ID: b.newID("path"), Type: "path", Props: map[string]any{
+			"name": "path", "x": 0.0, "y": 0.0, "width": roundPx(el.W), "height": roundPx(el.H),
+			"geometry": shape.D, "viewBox": []any{vb[0], vb[1], vb[2], vb[3]},
+		}}
+		if color, ok := captureColor(shape.Fill); ok {
+			p.Set("fill", color)
+		}
+		if color, ok := captureColor(shape.Stroke); ok && shape.StrokeWidth > 0 {
+			p.Set("stroke", color)
+			p.Set("strokeWidth", roundPx(shape.StrokeWidth*scale))
+			if shape.Cap == "round" || shape.Cap == "square" {
+				p.Set("strokeCap", shape.Cap)
+			}
+			if shape.Join == "round" || shape.Join == "bevel" {
+				p.Set("strokeJoin", shape.Join)
+			}
+		}
+		if shape.Opacity > 0 && shape.Opacity < 1 {
+			p.Set("opacity", roundPx(shape.Opacity))
+		}
+		n.Children = append(n.Children, p)
+	}
+}
+
+// ---------- values ----------
+
+// captureColor converts a CSS colour to the document's #RRGGBB[AA] form,
+// reporting false for anything invisible or not a colour.
+func captureColor(css string) (string, bool) {
+	hex, ok := pen.ParseCSSColor(css)
+	if !ok || len(hex) == 9 && strings.HasSuffix(hex, "00") {
+		return "", false
+	}
+	return strings.ToUpper(hex), true
+}
+
+func roundPx(v float64) float64 { return math.Round(v*100) / 100 }
+
+func truncate(s string, max int) string {
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	return string(runes[:max]) + "…"
+}
+
+// boxShadows maps a computed box-shadow list to shadow effects.
+func boxShadows(css string) []any {
+	var effects []any
+	for _, part := range splitTopLevel(css, ',') {
+		var lengths []float64
+		var color string
+		inner := false
+		for _, token := range splitTopLevel(part, ' ') {
+			if token == "inset" {
+				inner = true
+			} else if v, err := strconv.ParseFloat(strings.TrimSuffix(token, "px"), 64); err == nil {
+				lengths = append(lengths, v)
+			} else if c, ok := captureColor(token); ok {
+				color = c
+			}
+		}
+		if len(lengths) < 2 || color == "" {
+			continue
+		}
+		for len(lengths) < 4 {
+			lengths = append(lengths, 0)
+		}
+		shadowType := "outer"
+		if inner {
+			shadowType = "inner"
+		}
+		effects = append(effects, map[string]any{
+			"type": "shadow", "shadowType": shadowType,
+			"offset": map[string]any{"x": roundPx(lengths[0]), "y": roundPx(lengths[1])},
+			"blur":   roundPx(lengths[2]), "spread": roundPx(lengths[3]), "color": color,
+		})
+	}
+	return effects
+}
+
+// splitTopLevel splits on sep outside parentheses, dropping empty parts.
+func splitTopLevel(s string, sep rune) []string {
+	var parts []string
+	depth, start := 0, 0
+	flush := func(end int) {
+		if part := strings.TrimSpace(s[start:end]); part != "" {
+			parts = append(parts, part)
+		}
+	}
+	for i, r := range s {
+		switch {
+		case r == '(':
+			depth++
+		case r == ')':
+			depth--
+		case r == sep && depth == 0:
+			flush(i)
+			start = i + len(string(r))
+		}
+	}
+	flush(len(s))
+	return parts
+}

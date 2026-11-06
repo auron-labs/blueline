@@ -195,3 +195,36 @@ func TestBindTokenIsOneUndoableStep(t *testing.T) {
 		t.Error("bound a missing node")
 	}
 }
+
+func TestBindLiteralsBindsOnlyAcceptedNodes(t *testing.T) {
+	d := parseFixture(t, "romlin.pen")
+	ws := NewWorkspace(d)
+	var in, out *Node
+	err := ws.Edit("Add", func(d *Document) error {
+		in = addNode(d, nil, "rectangle", map[string]any{"fill": "#F4F0FA", "cornerRadius": 8.})
+		out = addNode(d, nil, "rectangle", map[string]any{"fill": "#F4F0FA"})
+		if got := d.BindLiterals(func(id string) bool { return id == in.ID }); got != 2 {
+			t.Errorf("bound %d, want 2", got)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Props["fill"] != "$romlin:color.ink" || in.Props["cornerRadius"] != "$romlin:radius.md" {
+		t.Errorf("accepted node = %v", in.Props)
+	}
+	if out.Props["fill"] != "#F4F0FA" {
+		t.Errorf("other node = %v", out.Props)
+	}
+}
+
+func TestIDAllocatorNeverRepeats(t *testing.T) {
+	d := NewDocument()
+	d.AddChild(nil, &Node{ID: "p-1", Type: "frame"})
+	next := d.IDAllocator()
+	got := []string{next("p"), next("p"), next("p")}
+	if got[0] != "p-2" || got[1] != "p-3" || got[2] != "p-4" {
+		t.Fatalf("ids = %v", got)
+	}
+}

@@ -364,36 +364,51 @@ func comparableProps(n *Node, root bool) string {
 // BindToken binds one checked property of a node to a token as a single undo
 // step. A "padding[i]" property rebinds that list entry.
 func (w *Workspace) BindToken(nodeID, property, token string) error {
+	return w.Edit("Bind "+property, func(d *Document) error { return d.bindToken(nodeID, property, token) })
+}
+
+// BindLiterals binds every literal CheckBindings reports on the nodes that
+// in accepts to the token it suggests, and returns how many it bound. It
+// edits the document directly, so callers wrap it in their own edit.
+func (d *Document) BindLiterals(in func(nodeID string) bool) int {
+	bound := 0
+	for _, f := range d.CheckBindings() {
+		if f.Kind == FindingLiteral && in(f.NodeID) && d.bindToken(f.NodeID, f.Property, f.SuggestedTokens[0]) == nil {
+			bound++
+		}
+	}
+	return bound
+}
+
+func (d *Document) bindToken(nodeID, property, token string) error {
 	name, index, indexed := splitIndexedProperty(property)
 	spec, ok := checkedProperties[name]
 	if !ok {
 		return fmt.Errorf("%s cannot be bound to a token", property)
 	}
 	tokenName, isToken := VarName(token)
-	if _, variable := w.Doc.VariableDefinition(tokenName); !isToken || variable == nil || variable.Type != spec.kind {
+	if _, variable := d.VariableDefinition(tokenName); !isToken || variable == nil || variable.Type != spec.kind {
 		return fmt.Errorf("choose a %s token for %s", spec.kind, property)
 	}
-	return w.Edit("Bind "+property, func(d *Document) error {
-		n := d.FindLocal(nodeID)
-		if n == nil {
-			return fmt.Errorf("no node %q", nodeID)
+	n := d.FindLocal(nodeID)
+	if n == nil {
+		return fmt.Errorf("no node %q", nodeID)
+	}
+	switch {
+	case spec.kind == "color":
+		n.Set(name, WithPaintColor(n.Props[name], token))
+	case indexed:
+		list, _ := n.Props[name].([]any)
+		if index >= len(list) {
+			return fmt.Errorf("%s has no entry %d", name, index)
 		}
-		switch {
-		case spec.kind == "color":
-			n.Set(name, WithPaintColor(n.Props[name], token))
-		case indexed:
-			list, _ := n.Props[name].([]any)
-			if index >= len(list) {
-				return fmt.Errorf("%s has no entry %d", name, index)
-			}
-			list = slices.Clone(list)
-			list[index] = token
-			n.Set(name, list)
-		default:
-			n.Set(name, token)
-		}
-		return nil
-	})
+		list = slices.Clone(list)
+		list[index] = token
+		n.Set(name, list)
+	default:
+		n.Set(name, token)
+	}
+	return nil
 }
 
 func splitIndexedProperty(property string) (name string, index int, indexed bool) {

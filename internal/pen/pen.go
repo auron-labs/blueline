@@ -924,6 +924,26 @@ func (d *Document) NewID(prefix string) string {
 	}
 }
 
+// IDAllocator returns a generator of ids that are unused in the document and
+// never repeat, so a batch of nodes can be built before any is added.
+// NewID alone repeats an id until its node is in the tree.
+func (d *Document) IDAllocator() func(prefix string) string {
+	used := map[string]bool{}
+	d.EachNode(func(n *Node) bool { used[n.ID] = true; return true })
+	return func(prefix string) string {
+		if prefix == "" {
+			prefix = "node"
+		}
+		for i := 1; ; i++ {
+			id := fmt.Sprintf("%s-%d", prefix, i)
+			if !used[id] {
+				used[id] = true
+				return id
+			}
+		}
+	}
+}
+
 // sortedKeys maps deterministically for stable output.
 func sortedKeys[V any](m map[string]V) []string {
 	return slices.Sorted(maps.Keys(m))

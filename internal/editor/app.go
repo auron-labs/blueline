@@ -1160,9 +1160,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 		})
 		if p := s.BrowserPage(e); p != nil {
 			components.Button(c, "Import page as layers", components.ButtonSecondary).OnClick(func() {
-				if err := s.ImportPage(p, e); err != nil {
-					s.status = err.Error()
-				}
+				a.importNodePage(p, e)
 			})
 			components.Text(c, "Live: "+p.URL()).Wrap()
 		}
