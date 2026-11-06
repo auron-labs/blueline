@@ -18,14 +18,36 @@ import (
 
 // ---------- live browser window (IO-07) ----------
 
+// browserPageOptions keeps web content apart from native APIs: the page
+// calls no Go method, and permissions, downloads and pop-up windows are
+// refused.
+var browserPageOptions = mygo.PageOptions{Untrusted: true}
+
+// guardBrowserPage cancels navigations to addresses the browser does not
+// open (file:, javascript:, plain http beyond loopback) and tells onBlock.
+func guardBrowserPage(p *mygo.Page, onBlock func(url string)) {
+	p.OnWillNavigate(func(e *mygo.NavigateEvent) {
+		if browserURLAllowed(e.URL) {
+			return
+		}
+		e.PreventDefault()
+		onBlock(e.URL)
+	})
+}
+
 // OpenBrowserWindow opens the browser node's persisted URL in a real
 // webview window sized to the node, restores its zoom and scroll, and
 // writes live state back when the window navigates or closes.
 func (s *session) OpenBrowserWindow(e *pen.Expanded) {
 	n := e.Node
-	url := n.Str("url")
-	if url == "" {
-		url = "about:blank"
+	url := "about:blank"
+	if saved := n.Str("url"); saved != "" {
+		u, err := normalizeBrowserURL(saved)
+		if err != nil {
+			s.status = err.Error()
+			return
+		}
+		url = u
 	}
 	w, _ := n.Num("width")
 	h, _ := n.Num("height")
@@ -35,11 +57,13 @@ func (s *session) OpenBrowserWindow(e *pen.Expanded) {
 		Width:          int(w),
 		Height:         int(h),
 		UseContentSize: true,
+		Page:           browserPageOptions,
 	})
 	p := win.Page()
 	if p == nil {
 		return
 	}
+	guardBrowserPage(p, func(blocked string) { s.status = "Blocked navigation to " + blocked })
 	if s.browserWins == nil {
 		s.browserWins = map[string]*mygo.Window{}
 	}

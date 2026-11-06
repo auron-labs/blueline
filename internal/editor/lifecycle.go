@@ -68,6 +68,13 @@ func Run() error {
 		&mygo.MenuItem{Label: "Window", Submenu: []*mygo.MenuItem{
 			{Label: "Dashboard", Accelerator: "CmdOrCtrl+Shift+D",
 				Click: func(*mygo.MenuItem, *mygo.Window) { openDashboard() }},
+			{Label: "Browser", Accelerator: "CmdOrCtrl+Shift+B",
+				Click: func(_ *mygo.MenuItem, w *mygo.Window) {
+					if app := editorApps[w]; app != nil {
+						app.toggleBrowser()
+						w.Invalidate()
+					}
+				}},
 			{Type: mygo.MenuItemSeparator},
 			{Role: mygo.RoleMinimize}, {Role: mygo.RoleZoom}, {Role: mygo.RoleClose},
 		}},
@@ -89,6 +96,10 @@ func Run() error {
 	return mygo.App.Run()
 }
 
+// editorApps maps each editor window to its app, for menu commands that
+// arrive with only the focused window. Main thread only.
+var editorApps = map[*mygo.Window]*editorApp{}
+
 // appTools routes MCP tool calls to open document sessions.
 var appTools = &toolHost{sessions: map[string]*session{}}
 
@@ -109,6 +120,7 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 		}),
 	})
 	app.win = w
+	editorApps[w] = app
 	app.sess.invalidateFn = w.Invalidate
 	app.startNavigation()
 	app.refreshAgentProviders()
@@ -120,6 +132,7 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 	})
 	stopVersions := trackVersions(doc)
 	w.OnClosed(func() {
+		delete(editorApps, w)
 		off()
 		stopVersions()
 		app.nav.close()

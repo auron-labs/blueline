@@ -47,6 +47,7 @@ type editorApp struct {
 	systemError       string
 	tokenExchange     tokenExchangeState
 	versions          *versionBrowser
+	browser           browserPane
 }
 
 // canvasMeasurer measures text through the live painter.
@@ -84,6 +85,9 @@ func (a *editorApp) view(c *ui.Context) {
 				a.sidebar(c)
 			}
 			a.canvas(c)
+			if a.browser.open {
+				a.browserPane(c)
+			}
 			if a.sess.showInspector {
 				a.inspector(c)
 			}
@@ -122,6 +126,14 @@ func (a *editorApp) toolbar(c *ui.Context) {
 		components.IconButton(c, lucide.Undo2(), "Undo", components.IconButtonPlain).Disabled(s.ws.UndoLabel() == "").OnClick(func() { s.ws.Undo(); s.refresh() })
 		components.IconButton(c, lucide.Redo2(), "Redo", components.IconButtonPlain).Disabled(s.ws.RedoLabel() == "").OnClick(func() { s.ws.Redo(); s.refresh() })
 		ui.Column(c).Size(1, 20).Background(p.border)
+		browserLabel, browserVariant := "Open browser", components.IconButtonPlain
+		if a.browser.open {
+			browserLabel = "Close browser"
+		}
+		browserButton := components.IconButton(c, lucide.Globe(), browserLabel, browserVariant).OnClick(a.toggleBrowser)
+		if a.browser.open {
+			browserButton.Background(p.accent).TextColor(c.Theme().AccentText)
+		}
 		components.Button(c, "Fit", components.ButtonGhost).Height(32).Padding(0, 10).OnClick(s.zoomFitAll)
 		components.Button(c, "Snap", snapVariant(s.snapOn)).Height(32).Padding(0, 10).OnClick(func() { s.snapOn = !s.snapOn })
 		components.Button(c, "Px", snapVariant(appPrefs.SnapPixel)).Height(32).Padding(0, 10).Label("Snap to pixel").OnClick(func() { appPrefs.SnapPixel = !appPrefs.SnapPixel; appPrefs.save() })

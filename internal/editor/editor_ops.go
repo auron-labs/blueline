@@ -530,6 +530,6 @@ Select      click · ⇧click add · marquee · double-click enter · Esc exit/c
 Edit        ⌘C/X/V copy/cut/paste · ⌘⇧R paste-replace · ⌘D duplicate · ⌫/Del delete
 Arrange     ⌘G/⌘⇧G group · ⌘⌥G frame · [ ] reorder · ⇧A/⇧⌥A flex · ⇧H/⇧V flip · ⌥WASD align · ⌥H/V center
 Component   ⌘⌥K create · ⌘⌥X detach
-View        ⌘' pixel grid · ⌘⇧' snap-pixel · arrows nudge (⇧ = big)
+View        ⌘' pixel grid · ⌘⇧' snap-pixel · arrows nudge (⇧ = big) · ⌘⇧B browser
 Layers      click select · double-click enter/rename · eye hide · drag reparent · right-click menu
 Undo        ⌘Z undo · ⌘⇧Z/⌘Y redo`
