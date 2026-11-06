@@ -267,3 +267,59 @@ func TestProjectImportFailureCleansStaging(t *testing.T) {
 		t.Fatalf("cyclic import: %v", err)
 	}
 }
+
+func TestRenamedDesignKeepsLastDesignAndSystemLink(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root := t.TempDir()
+	ps, _, err := Register(nil, "Example", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	system, err := CreateProjectDesignSystem(ps[0], "Brand")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := CreateProjectDesignUsingSystem(ps[0], system, pen.Theme{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := CreateNamedDesign(ps[0], "Second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := RememberDesign(first); err != nil {
+		t.Fatal(err)
+	}
+	designs, err := DiscoverDesigns(ps[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range designs {
+		if want := map[string]string{first: system}[d.Path]; d.Uses != want {
+			t.Errorf("%s attached to %q, want %q", d.Path, d.Uses, want)
+		}
+	}
+
+	renamed := filepath.Join(filepath.Dir(first), "Renamed.pen")
+	if err := os.Rename(first, renamed); err != nil {
+		t.Fatal(err)
+	}
+	if err := RenameRememberedDesign(first, renamed); err != nil {
+		t.Fatal(err)
+	}
+	if loaded, _ := Load(); loaded[0].LastDesign != "Renamed.pen" {
+		t.Fatalf("last design %q after renaming it", loaded[0].LastDesign)
+	}
+
+	// Renaming some other design leaves the last design alone.
+	other := filepath.Join(filepath.Dir(second), "Other.pen")
+	if err := os.Rename(second, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := RenameRememberedDesign(second, other); err != nil {
+		t.Fatal(err)
+	}
+	if loaded, _ := Load(); loaded[0].LastDesign != "Renamed.pen" {
+		t.Fatalf("last design %q after renaming another", loaded[0].LastDesign)
+	}
+}

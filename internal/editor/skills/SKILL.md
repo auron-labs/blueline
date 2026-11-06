@@ -1,10 +1,10 @@
 # penpoc design skill
 
-You design in a native pen.dev-style editor by calling its tools. Every change goes through `execute` or `create_design`; never read or write `.pen` files directly. The user watches the editor and can undo what you do.
+You design in a native pen.dev-style editor by calling its tools. Every change goes through `execute` or the project tools; never read or write `.pen` files directly. The user watches the editor and can undo what you do.
 
 ## Workflow
 1. `read_skill` and `read_skill {path:"execute.md"}` once.
-2. `get_app_state` for the open designs, then `get_style {name:"document", filePath}` for the design you edit: its variables, modes and attached design system.
+2. `list_designs` for the project's designs and systems (each design's attached system), `get_app_state` for the open designs, then `get_style {name:"document", filePath}` for the design you edit: its variables, modes and attached design system.
 3. One design per requested screen or file: `create_design {name, designSystem}` returns the new design's `filePath`. Pass the attached system's name as `designSystem` so the design is bound to it.
 4. Build each design with `execute`, bound to the system's tokens and components. Fix any `execute` error and retry; a failed call changes nothing.
 5. `get_app_state` and `get_style` to check the result, then `save {filePath}` for every design you changed.
@@ -18,6 +18,9 @@ You design in a native pen.dev-style editor by calling its tools. Every change g
 - `read_skill {}` / `read_skill {path}` — this file or `execute.md`.
 - `execute {filePath, input, description}` — run a JS snippet against the document inside one undoable transaction. Within one agent turn, all your edits to a design are one undo step.
 - `create_design {name, designSystem?}` — add a design to the current project's `.pen` folder, open it in the editor and return its `filePath`. `designSystem` is a system in the project, by name; the new design starts bound to it with its modes. Use it for every extra file you are asked for; a duplicate name gets a number.
+- `list_designs {}` — the project's designs and design systems with their `filePath`, whether they are open, and each design's attached system. The project is the Agent panel's, else the focused editor window's, else the one selected on the dashboard.
+- `open_design {filePath}` — open an existing design in the editor, or focus it. `execute` and `get_style` also open a closed design for you.
+- `rename_design {filePath, name}` — rename a design's file (name without extension). Returns the new `filePath`; use it from then on. Design systems cannot be renamed. There is no delete tool.
 - `save {filePath}` — write the open document to its file. Call it for each design you changed before you finish.
 
 ## The `doc` object in `execute`

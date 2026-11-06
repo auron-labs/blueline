@@ -79,6 +79,8 @@ func Run() error {
 	appTools.dispatch = mygo.RunOnMain
 	appTools.recordVersion = func(path string, data []byte, reason history.Reason) { recordVersion(path, data, reason) }
 	appTools.openDesign = openProjectDesign
+	appTools.renameDesign = renameProjectDesign
+	appTools.activeProject = focusedProject
 	serveToolSocket(appTools, appSocketPath())
 
 	mygo.App.WhenReady(openDashboard)

@@ -313,6 +313,26 @@ func openProjectDesign(path string) (string, error) {
 	return doc.Path(), nil
 }
 
+// renameProjectDesign renames a design's file through its editor window,
+// opening the design first when it is closed. The window, its history and the
+// project's last design follow the new path.
+func renameProjectDesign(from, to string) (string, error) {
+	if docs == nil {
+		return "", errors.New("the editor is not running")
+	}
+	doc, err := docs.Open(from)
+	if err != nil {
+		return "", err
+	}
+	if err := doc.Rename(filepath.Base(to)); err != nil {
+		return "", err
+	}
+	if err := projects.RenameRememberedDesign(from, doc.Path()); err != nil {
+		reportError(err)
+	}
+	return doc.Path(), nil
+}
+
 func (a *editorApp) projectNavigation(c *ui.Context) {
 	p := appPalette(c)
 	ui.Column(c).FillWidth().Gap(10).Children(func() {

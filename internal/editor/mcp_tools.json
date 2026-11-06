@@ -131,7 +131,7 @@
    "readOnlyHint": false,
    "title": "Save Penpoc design"
   },
-  "description": "Save an open document to its file. Call after edits that should be written to disk.",
+  "description": "Save an open document to its file. Call after edits that should be written to disk. Designs that execute or get_style opened, and designs from create_design, open_design and rename_design, are open documents.",
   "inputSchema": {
    "properties": {
     "filePath": {
@@ -148,7 +148,7 @@
  },
  {
   "name": "create_design",
-  "description": "Create a new design in the current project's .pen folder and open it in Penpoc. Returns its filePath for use with execute, get_style and save. Pass designSystem to bind the design to a design system in the project.",
+  "description": "Create a new design in the project's .pen folder and open it in Penpoc. Returns its filePath for use with execute, get_style and save. Pass designSystem to bind the design to a design system in the project. The project is the Agent panel's project, otherwise the project of the focused editor window, otherwise the project selected on the dashboard.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
@@ -169,6 +169,73 @@
     }
    },
    "required": [
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "list_designs",
+  "description": "List the designs and design systems in the project's .pen folder. Each design reports its filePath, screens, whether it is open in the editor, and the name of the design system it is attached to (pass that name as designSystem to create_design). Use the filePath values with open_design, rename_design, execute, get_style and save.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true,
+   "title": "List Penpoc designs"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": []
+  }
+ },
+ {
+  "name": "open_design",
+  "description": "Open an existing design of a Penpoc project in the editor, or focus it when it is already open, and return its filePath. execute and get_style also open a closed design themselves.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Open Penpoc design"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of a .pen design in a Penpoc project, as listed by list_designs."
+    }
+   },
+   "required": [
+    "filePath"
+   ]
+  }
+ },
+ {
+  "name": "rename_design",
+  "description": "Rename a design's file in its project folder. The design opens in the editor if it is closed; its window, version history and place as the project's last design follow the new name. Returns the new filePath, which replaces the old one in later calls. Design systems cannot be renamed.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Rename Penpoc design"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design to rename, as listed by list_designs."
+    },
+    "name": {
+     "type": "string",
+     "description": "The new name, without extension."
+    }
+   },
+   "required": [
+    "filePath",
     "name"
    ]
   }

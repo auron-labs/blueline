@@ -18,6 +18,7 @@ import (
 
 	"penpoc/internal/history"
 	"penpoc/internal/pen"
+	"penpoc/internal/projects"
 )
 
 //go:embed skills
@@ -55,7 +56,9 @@ type toolHost struct {
 
 	turns         map[string]*agentTurn // in-app agent turns by token
 	recordVersion func(path string, data []byte, reason history.Reason)
-	openDesign    func(path string) (string, error) // opens a design in the editor; returns its registered path
+	openDesign    func(path string) (string, error)     // opens a design in the editor; returns its registered path
+	renameDesign  func(from, to string) (string, error) // renames an open or closed design's file; returns its new path
+	activeProject func() *projects.Project              // the project for clients that are not Agent panel turns
 }
 
 // Registration follows the document's owner thread, including Save As and close.
@@ -126,7 +129,7 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 	case "save":
 		return h.saveDocument(p.FilePath)
 	case "execute":
-		s, err := h.pick(p.FilePath)
+		s, err := h.pickOrOpen(p.FilePath)
 		if err != nil {
 			return nil, err
 		}
@@ -134,8 +137,14 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 			return h.executeInTurn(turn, p.FilePath, s, payload)
 		}
 		return s.executeTool(payload, "MCP execute")
+	case "list_designs":
+		return h.listDesigns(turn)
 	case "create_design":
 		return h.createDesign(turn, payload)
+	case "open_design":
+		return h.openDesignTool(payload)
+	case "rename_design":
+		return h.renameDesignTool(payload)
 	default:
 		return nil, fmt.Errorf("unknown tool %q", name)
 	}
@@ -261,7 +270,7 @@ func (h *toolHost) getStyle(payload json.RawMessage) (any, error) {
 		}}, nil
 	}
 	if p.Name == "document" {
-		s, err := h.pick(p.FilePath)
+		s, err := h.pickOrOpen(p.FilePath)
 		if err != nil {
 			return nil, err
 		}

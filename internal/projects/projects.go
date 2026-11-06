@@ -24,6 +24,7 @@ type Design struct {
 	Modified time.Time
 	Screens  int
 	System   bool
+	Uses     string // path of the design system a design is attached to
 	Err      error
 }
 
@@ -195,6 +196,9 @@ func DiscoverDesigns(p Project) ([]Design, error) {
 				d.Err = err
 				if err == nil {
 					d.System = doc.DesignSystem() != nil
+					if doc.Penpoc != nil && doc.Imports[doc.Penpoc.DesignSystemAlias] != "" {
+						d.Uses = doc.ImportPath(doc.Penpoc.DesignSystemAlias)
+					}
 					if d.System {
 						d.Name = doc.DesignSystem().Title
 					}
@@ -591,15 +595,37 @@ func SaveSelected(path string) error {
 	return os.WriteFile(p, []byte(path), 0600)
 }
 
-// rememberProjectDesign is shared by dashboard and editor document navigation.
+// RememberDesign records path as its project's last opened design.
 func RememberDesign(path string) error {
+	ps, i, err := designProject(path)
+	if err != nil || i < 0 {
+		return err
+	}
+	ps[i].LastDesign = filepath.Base(path)
+	return Save(ps)
+}
+
+// RenameRememberedDesign keeps a project's last opened design pointing at a
+// design that moved from one path to another.
+func RenameRememberedDesign(from, to string) error {
+	ps, i, err := designProject(to)
+	if err != nil || i < 0 || ps[i].LastDesign != filepath.Base(from) {
+		return err
+	}
+	ps[i].LastDesign = filepath.Base(to)
+	return Save(ps)
+}
+
+// designProject loads the projects and finds the index of the one whose .pen
+// folder holds path, or -1.
+func designProject(path string) ([]Project, int, error) {
 	ps, err := Load()
 	if err != nil {
-		return err
+		return nil, -1, err
 	}
 	canonical, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return err
+		return nil, -1, err
 	}
 	for i, p := range ps {
 		dir, err := filepath.EvalSymlinks(filepath.Join(p.Path, ".pen"))
@@ -607,9 +633,8 @@ func RememberDesign(path string) error {
 			continue
 		}
 		if filepath.Dir(canonical) == dir {
-			ps[i].LastDesign = filepath.Base(path)
-			return Save(ps)
+			return ps, i, nil
 		}
 	}
-	return nil
+	return ps, -1, nil
 }
