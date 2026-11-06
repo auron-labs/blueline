@@ -238,19 +238,27 @@ func (w *Workspace) SetProp(n *Node, key string, v any, label string) error {
 
 // MoveNode reparents a node to an index under a new parent.
 func (w *Workspace) MoveNode(n *Node, parent *Node, index int, label string) error {
-	return w.Edit(label, func(d *Document) error {
-		if parent == n {
-			return errors.New("cannot move a node into itself")
+	return w.Edit(label, func(d *Document) error { return d.MoveNode(n, parent, index) })
+}
+
+// MoveNode places n at index among the children of parent (nil = top
+// level), counted after n has left its old position. Moving a node into
+// itself or its descendants, or into an instance, is rejected.
+func (d *Document) MoveNode(n *Node, parent *Node, index int) error {
+	if parent == n {
+		return errors.New("cannot move a node into itself")
+	}
+	for p := parent; p != nil; p = p.parent {
+		if p == n {
+			return errors.New("cannot move a node into its descendant")
 		}
-		for p := parent; p != nil; p = p.parent {
-			if p == n {
-				return errors.New("cannot move a node into its descendant")
-			}
-		}
-		n.Remove()
-		d.Insert(parent, index, n)
-		return nil
-	})
+	}
+	if parent != nil && parent.Type == "ref" {
+		return fmt.Errorf("cannot move a node into instance %q: instances take descendant overrides", parent.ID)
+	}
+	n.Remove()
+	d.Insert(parent, index, n)
+	return nil
 }
 
 // Delete removes nodes (and their subtrees).

@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/dop251/goja"
@@ -136,7 +137,9 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 		if turn != nil {
 			return h.executeInTurn(turn, p.FilePath, s, payload)
 		}
-		return s.executeTool(payload, "MCP execute")
+		return s.executeTool(payload, executeLabel(payload))
+	case "get_screenshot":
+		return h.screenshot(payload)
 	case "list_designs":
 		return h.listDesigns(turn)
 	case "create_design":
@@ -167,6 +170,20 @@ func (h *toolHost) saveDocument(filePath string) (any, error) {
 		return nil, fmt.Errorf("save %s: %w", filePath, err)
 	}
 	return map[string]any{"ok": true, "filePath": filePath}, nil
+}
+
+// executeLabel is the undo step label of an execute call: its `description`,
+// which the contract defines as the label of the call.
+func executeLabel(payload json.RawMessage) string {
+	var p struct {
+		Description string `json:"description"`
+	}
+	if json.Unmarshal(payload, &p) == nil {
+		if label := strings.TrimSpace(p.Description); label != "" {
+			return label
+		}
+	}
+	return "MCP execute"
 }
 
 // executeTool runs a JavaScript snippet against the document inside a
@@ -235,6 +252,7 @@ func (s *session) executeTool(payload json.RawMessage, label string) (any, error
 			},
 			"variables": func() map[string]*pen.Variable { return d.Variables },
 		}
+		installDocHelpers(doc, d, find)
 		vm.Set("doc", doc)
 		v, err := vm.RunString(p.Input)
 		if err != nil {

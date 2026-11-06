@@ -239,5 +239,36 @@
     "name"
    ]
   }
+ },
+ {
+  "name": "get_screenshot",
+  "description": "Render a design with Penpoc's own renderer and return it as a PNG image, to check what you built. Without nodeId the whole design (every top-level node) is rendered; with nodeId only that node's region. Scale defaults to 1 and is limited to 0.1-4, and to 4096 pixels on the longer side. The reply also lists the image size, scale used and the rendered region in document coordinates. A design that is not open is opened first.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true,
+   "title": "Screenshot Penpoc design"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design to render, as listed by list_designs."
+    },
+    "nodeId": {
+     "type": "string",
+     "description": "Render only this node's region. A node inside a component instance is addressed as \"instanceId/path\", with a path from doc.descendants in execute, for example \"card-1/nested-button/button-label\"."
+    },
+    "scale": {
+     "type": "number",
+     "description": "Pixels per design unit; default 1, clamped to 0.1-4."
+    }
+   },
+   "required": [
+    "filePath"
+   ]
+  }
  }
 ]

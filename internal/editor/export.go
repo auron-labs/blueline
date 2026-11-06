@@ -5,6 +5,7 @@ package editor
 
 import (
 	"fmt"
+	"image"
 	"image/jpeg"
 	"image/png"
 	"math"
@@ -19,13 +20,18 @@ import (
 	"penpoc/internal/pen"
 )
 
-// renderSelection returns the selection's union box (whole doc when
-// nothing is selected) plus its expanded roots.
+// exportBox returns the selection's union box (whole doc when nothing is
+// selected) plus its expanded roots.
 func (s *session) exportBox() (pen.Rect, []*pen.Expanded) {
 	s.refresh()
 	if b, ok := s.selBox(); ok {
 		return b, s.roots
 	}
+	return s.documentBox(), s.roots
+}
+
+// documentBox is the union of the top-level nodes' boxes; call refresh first.
+func (s *session) documentBox() pen.Rect {
 	var u pen.Rect
 	first := true
 	for _, e := range s.roots {
@@ -37,7 +43,23 @@ func (s *session) exportBox() (pen.Rect, []*pen.Expanded) {
 			}
 		}
 	}
-	return u, s.roots
+	return u
+}
+
+// renderRegion paints the document region box at scale; call refresh first.
+func (s *session) renderRegion(box pen.Rect, scale float64) *image.RGBA {
+	// Painting measures text with the offscreen painter; later layout keeps the editor's measurer.
+	defer func(prev pen.Measurer) { pen.TextMeasure = prev }(pen.TextMeasure)
+	return ui.Render(func(c *ui.Context) {
+		ui.Column(c).Width(float32(box.W * scale)).Height(float32(box.H * scale)).Clip().
+			Draw(func(p *ui.Painter, r ui.Rect) {
+				pen.TextMeasure = canvasMeasurer{p}
+				p.Transform(
+					ui.Scaling(float32(scale), float32(scale)).
+						Then(ui.Translation(float32(-box.X*scale), float32(-box.Y*scale))), 0, 0,
+					func() { renderDocument(s.doc, p, s.boxes, s.roots, canvasMeasurer{p}, s.images) })
+			})
+	}, int(box.W*scale), int(box.H*scale), 1)
 }
 
 // ExportImage renders the selection to a PNG or JPEG file at scale.
@@ -45,20 +67,11 @@ func (s *session) ExportImage(path string, scale float64) error {
 	if scale <= 0 {
 		scale = 2
 	}
-	box, roots := s.exportBox()
+	box, _ := s.exportBox()
 	if box.W <= 0 || box.H <= 0 {
 		return fmt.Errorf("nothing to export")
 	}
-	img := ui.Render(func(c *ui.Context) {
-		ui.Column(c).Width(float32(box.W * scale)).Height(float32(box.H * scale)).Clip().
-			Draw(func(p *ui.Painter, r ui.Rect) {
-				pen.TextMeasure = canvasMeasurer{p}
-				p.Transform(
-					ui.Scaling(float32(scale), float32(scale)).
-						Then(ui.Translation(float32(-box.X*scale), float32(-box.Y*scale))), 0, 0,
-					func() { renderDocument(s.doc, p, s.boxes, roots, canvasMeasurer{p}, s.images) })
-			})
-	}, int(box.W*scale), int(box.H*scale), 1)
+	img := s.renderRegion(box, scale)
 	f, err := os.Create(path)
 	if err != nil {
 		return err

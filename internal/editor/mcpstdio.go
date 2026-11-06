@@ -79,18 +79,18 @@ func newMCPServer(sock string) (*mcp.Server, error) {
 // response into a tool result; failures become isError results so the
 // agent sees them rather than a protocol error.
 func relayToolCall(ctx context.Context, sock, name string, args json.RawMessage) *mcp.CallToolResult {
-	text, err := callToolBus(ctx, sock, name, args)
+	content, err := callToolBus(ctx, sock, name, args)
 	if err != nil {
 		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}
 	}
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+	return &mcp.CallToolResult{Content: content}
 }
 
-func callToolBus(ctx context.Context, sock, name string, args json.RawMessage) (string, error) {
+func callToolBus(ctx context.Context, sock, name string, args json.RawMessage) ([]mcp.Content, error) {
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "unix", sock)
 	if err != nil {
-		return "", fmt.Errorf("%s (%v)", mcpAppNotRunning, err)
+		return nil, fmt.Errorf("%s (%v)", mcpAppNotRunning, err)
 	}
 	defer conn.Close()
 	defer context.AfterFunc(ctx, func() { conn.Close() })()
@@ -106,19 +106,19 @@ func callToolBus(ctx context.Context, sock, name string, args json.RawMessage) (
 	req.Data.Payload = args
 	raw, err := json.Marshal(req)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if _, err := conn.Write(append(raw, '\n')); err != nil {
-		return "", fmt.Errorf("send to Penpoc: %w", err)
+		return nil, fmt.Errorf("send to Penpoc: %w", err)
 	}
 
 	sc := bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 64<<10), 64<<20)
 	if !sc.Scan() {
 		if err := sc.Err(); err != nil {
-			return "", fmt.Errorf("read from Penpoc: %w", err)
+			return nil, fmt.Errorf("read from Penpoc: %w", err)
 		}
-		return "", errors.New("Penpoc closed the connection without replying")
+		return nil, errors.New("Penpoc closed the connection without replying")
 	}
 	var resp struct {
 		Data struct {
@@ -127,15 +127,29 @@ func callToolBus(ctx context.Context, sock, name string, args json.RawMessage) (
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(sc.Bytes(), &resp); err != nil {
-		return "", fmt.Errorf("invalid reply from Penpoc: %w", err)
+		return nil, fmt.Errorf("invalid reply from Penpoc: %w", err)
 	}
 	if resp.Data.Error != "" {
-		return "", errors.New(resp.Data.Error)
+		return nil, errors.New(resp.Data.Error)
 	}
-	// Text results (read_skill) are returned as plain text, not a JSON string.
+	return resultContent(resp.Data.Result), nil
+}
+
+// resultContent turns a tool result into MCP content: image results (see
+// imageResult) become image content with their details as text, text results
+// (read_skill) plain text, and everything else its JSON.
+func resultContent(result json.RawMessage) []mcp.Content {
+	var image imageResult
+	if json.Unmarshal(result, &image) == nil && image.Type == "image" {
+		content := []mcp.Content{&mcp.ImageContent{Data: image.Data, MIMEType: image.MimeType}}
+		if info, err := json.Marshal(image.Info); err == nil && len(image.Info) > 0 {
+			content = append(content, &mcp.TextContent{Text: string(info)})
+		}
+		return content
+	}
 	var text string
-	if json.Unmarshal(resp.Data.Result, &text) == nil {
-		return text, nil
+	if json.Unmarshal(result, &text) == nil {
+		return []mcp.Content{&mcp.TextContent{Text: text}}
 	}
-	return string(resp.Data.Result), nil
+	return []mcp.Content{&mcp.TextContent{Text: string(result)}}
 }

@@ -1,7 +1,7 @@
 # execute tool
 
 `execute {filePath, input, description}` evaluates `input` as JavaScript with a `doc` binding,
-inside a single undoable edit transaction (labeled `MCP execute`; in the Agent panel, one turn's calls to a design merge into one undo step). `description` is accepted by the wire contract but does not change that label.
+inside a single undoable edit transaction. `description` (3-8 words, imperative, for example "Add pricing section") labels the undo step; without it the label is `MCP execute`. In the Agent panel, one turn's calls to a design merge into one undo step.
 
 Example — add a red rectangle:
     const id = doc.create("rectangle", {x: 10, y: 10, width: 100, height: 60, fill: "#FF0000"});
@@ -21,4 +21,33 @@ Use the actual IDs and recipe returned by `get_style {name:"document", filePath}
 
     doc.set(id, "descendants", {"nested-button/button-label": {content: "Continue"}});
 
-The supported `doc` methods are listed in `SKILL.md`. There are no attach-system, token-import or multi-document transaction methods in `doc`; use `create_design` for another file and the `save` tool to write a design.
+## Inspecting and restructuring
+
+Layout is computed from the design as it stands inside the call, so read bounds after creating or changing nodes.
+
+    const col = doc.create("frame", {x: 100, y: 200, width: 200, layout: "vertical", gap: 8, padding: 10});
+    const row = doc.create("rectangle", {width: "fill_container", height: 30}, col);
+    doc.bounds(row);                 // {x: 110, y: 210, width: 180, height: 30}
+    doc.get(row);                    // {id, type, width, height, ..., children: [ids]}
+    doc.get(row, "width");           // "fill_container"
+
+- `doc.bounds(id)` is `{x, y, width, height}` in document coordinates after layout, or `null`. Pass an array of ids for a map by id. A node inside an instance is addressed by the instance id and a path from `doc.descendants`, such as `"card-1/nested-button/button-label"`.
+- `doc.get(id)` is the node's stored properties plus `id`, `type` and its child ids; `doc.get(id, key)` is one of those values (variable references stay as written).
+- `doc.move(id, x, y)` sets `x` and `y`. They are relative to the parent, and children of an auto layout frame ignore them; use `reorder` there.
+- `doc.reparent(id, parentId|null, [index])` moves a node under another parent (`null` = top level), at the end unless `index` is given. `x` and `y` are kept as written, so the node may move on the canvas.
+- `doc.reorder(id, index)` moves a node to `index` among its siblings; later siblings shift. Z-order and auto layout order follow this order.
+- Moving a node into itself, its descendant or an instance is rejected.
+
+These throw on an unknown id or invalid change, and nothing is committed.
+
+Instance overrides live in the instance's `descendants` map, keyed by path. Use these instead of rewriting the map:
+
+    doc.descendants(id);                                   // [{path: "button", type: "ref"}, {path: "button/button-label", type: "text"}, ...]
+    doc.setOverride(id, "button/button-label", {content: "Continue"});  // merges into any existing override
+    doc.override(id, "button/button-label");               // {content: "Continue"} or null
+    doc.clearOverride(id, "button/button-label", "content"); // remove listed properties
+    doc.clearOverride(id, "button/button-label");          // remove the whole override
+
+`setOverride` rejects a path that does not exist in the instance and the keys `id`, `type` and `children`; replace a descendant's type or children by writing the `descendants` map with `doc.set`.
+
+The other `doc` methods are listed in `SKILL.md`. There are no attach-system, token-import or multi-document transaction methods in `doc`; use `create_design` for another file and the `save` tool to write a design.

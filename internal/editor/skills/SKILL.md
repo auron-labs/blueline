@@ -7,7 +7,7 @@ You design in a native pen.dev-style editor by calling its tools. Every change g
 2. `list_designs` for the project's designs and systems (each design's attached system), `get_app_state` for the open designs, then `get_style {name:"document", filePath}` for the design you edit: its variables, modes and attached design system.
 3. One design per requested screen or file: `create_design {name, designSystem}` returns the new design's `filePath`. Pass the attached system's name as `designSystem` so the design is bound to it.
 4. Build each design with `execute`, bound to the system's tokens and components. Fix any `execute` error and retry; a failed call changes nothing.
-5. `get_app_state` and `get_style` to check the result, then `save {filePath}` for every design you changed.
+5. Check the result: `get_screenshot {filePath}` to look at it, `doc.bounds` in `execute` for exact positions, `get_app_state` and `get_style` for structure. Fix what looks wrong, then `save {filePath}` for every design you changed.
 6. Reply with a short summary of what changed and in which files.
 
 ## Tools
@@ -17,6 +17,7 @@ You design in a native pen.dev-style editor by calling its tools. Every change g
 - `get_style {name:"starter"}` — bundled starter variables.
 - `read_skill {}` / `read_skill {path}` — this file or `execute.md`.
 - `execute {filePath, input, description}` — run a JS snippet against the document inside one undoable transaction. Within one agent turn, all your edits to a design are one undo step.
+- `get_screenshot {filePath, nodeId?, scale?}` — a PNG of the design (every top-level node), or of one node's region with `nodeId`. `scale` is 1 by default, at most 4. Use it after each screen and before you finish. The details returned with the image give its size and the region in document coordinates.
 - `create_design {name, designSystem?}` — add a design to the current project's `.pen` folder, open it in the editor and return its `filePath`. `designSystem` is a system in the project, by name; the new design starts bound to it with its modes. Use it for every extra file you are asked for; a duplicate name gets a number.
 - `list_designs {}` — the project's designs and design systems with their `filePath`, whether they are open, and each design's attached system. The project is the Agent panel's, else the focused editor window's, else the one selected on the dashboard.
 - `open_design {filePath}` — open an existing design in the editor, or focus it. `execute` and `get_style` also open a closed design for you.
@@ -30,9 +31,15 @@ You design in a native pen.dev-style editor by calling its tools. Every change g
 - `doc.set(id, key, value)` → bool
 - `doc.remove(id)` → bool
 - `doc.variables()` → variable map
+- `doc.bounds(id)` → laid-out `{x, y, width, height}` in document coordinates, or null
+- `doc.get(id, [key])` → stored properties (with child ids), or one property
+- `doc.move(id, x, y)`, `doc.reparent(id, parentId|null, [index])`, `doc.reorder(id, index)`
+- `doc.descendants(refId)`, `doc.override(refId, path)`, `doc.setOverride(refId, path, props)`, `doc.clearOverride(refId, path, [keys])` → component instance overrides
+
+`execute.md` describes these.
 
 Types: frame, group, rectangle, ellipse, polygon, line, path, text, icon, note, image, ref, script, browser.
-Sizes may be numbers, "fit", or "fill". Colors are #RRGGBB(AA) or "$variable".
+Sizes may be numbers, "fit_content", or "fill_container". Colors are #RRGGBB(AA) or "$variable".
 
 ## Attached design systems
 
