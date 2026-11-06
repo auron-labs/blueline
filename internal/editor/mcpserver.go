@@ -179,9 +179,13 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 		return h.openDesignTool(payload)
 	case "rename_design":
 		return h.renameDesignTool(payload)
+	case "create_design_system":
+		return h.createDesignSystem(turn, payload)
 	case "delete_design":
-		// Only reached without a UI thread to protect (see response).
+		// The delete tools are only reached here without a UI thread to protect (see response).
 		return h.deleteDesignTool(clientID, payload)
+	case "delete_design_system":
+		return h.deleteDesignSystemTool(clientID, payload)
 	default:
 		return nil, fmt.Errorf("unknown tool %q", name)
 	}
@@ -434,12 +438,13 @@ func (h *toolHost) response(req toolRequest) ([]byte, error) {
 	resp.Data.Error = "application closed"
 	var raw []byte
 	var err error
-	// delete_design waits for the user, so it must not hold the UI thread; it
-	// takes the thread itself for its short steps.
-	offMain := h.dispatch != nil && req.Data.Name == "delete_design"
+	// The delete tools wait for the user, so they must not hold the UI thread;
+	// they take the thread themselves for their short steps.
+	_, isDelete := deleteKinds[req.Data.Name]
+	offMain := h.dispatch != nil && isDelete
 	run := func() {
 		if offMain {
-			resp.Data.Result, err = h.deleteDesignTool(req.Data.ClientID, req.Data.Payload)
+			resp.Data.Result, err = h.deleteTool(deleteKinds[req.Data.Name], req.Data.ClientID, req.Data.Payload)
 		} else {
 			resp.Data.Result, err = h.callFrom(req.Data.ClientID, req.Data.Name, req.Data.Payload)
 		}

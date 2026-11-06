@@ -242,7 +242,7 @@
  },
  {
   "name": "delete_design",
-  "description": "Delete a design from its project folder. The user is asked first and may decline; a declined call returns an error and deletes nothing. If the design is open its window closes, and its last state stays in the design's version history. Design systems cannot be deleted.",
+  "description": "Delete a design from its project folder. The user is asked first and may decline; a declined call returns an error and deletes nothing. If the design is open its window closes, and its last state stays in the design's version history. Design systems are deleted with delete_design_system.",
   "annotations": {
    "destructiveHint": true,
    "idempotentHint": false,
@@ -256,6 +256,52 @@
     "filePath": {
      "type": "string",
      "description": "Absolute path of the design to delete, as listed by list_designs."
+    }
+   },
+   "required": [
+    "filePath"
+   ]
+  }
+ },
+ {
+  "name": "create_design_system",
+  "description": "Create an empty design system (a .lib.pen file) in the project's .pen folder and open it in Penpoc. Returns its filePath, and the designSystem name to pass to create_design so a design is bound to it. Fails when the project already has a design system with that name. The project is chosen as for create_design.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Create Penpoc design system"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "The design system's name, without extension. Designs attach it by this name."
+    }
+   },
+   "required": [
+    "title"
+   ]
+  }
+ },
+ {
+  "name": "delete_design_system",
+  "description": "Delete a design system from its project folder. The user is asked first, is told which designs use it, and may decline; a declined call returns an error and deletes nothing. Designs that use it are not changed: their bindings and components stop resolving and check_design reports them as missing tokens. If the system is open its window closes, and its last state stays in its version history.",
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Delete Penpoc design system"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design system to delete, as listed by list_designs."
     }
    },
    "required": [

@@ -139,6 +139,47 @@ func (h *toolHost) createDesign(turn *agentTurn, payload json.RawMessage) (any, 
 	return map[string]any{"ok": true, "filePath": opened}, nil
 }
 
+// createDesignSystem adds an empty design system to the project and opens it.
+// Unlike create_design it refuses a taken name: designs attach a system by
+// name, so a numbered copy would be ambiguous.
+func (h *toolHost) createDesignSystem(turn *agentTurn, payload json.RawMessage) (any, error) {
+	var p struct {
+		Title string `json:"title"`
+	}
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return nil, fmt.Errorf("create_design_system: invalid payload: %w", err)
+	}
+	title := strings.TrimSpace(p.Title)
+	if title == "" || title == "." || title == ".." || strings.ContainsAny(title, `/\`) {
+		return nil, fmt.Errorf("create_design_system: %q is not a valid design system name", p.Title)
+	}
+	if h.openDesign == nil {
+		return nil, errors.New("create_design_system needs the Penpoc editor")
+	}
+	project, err := h.project(turn)
+	if err != nil {
+		return nil, fmt.Errorf("create_design_system: %w", err)
+	}
+	found, err := projects.DiscoverDesigns(project)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range found {
+		if strings.EqualFold(filepath.Base(d.Path), title+".lib.pen") || (d.System && strings.EqualFold(d.Name, title)) {
+			return nil, fmt.Errorf("create_design_system: the project already has a design system named %q (%s)", d.Name, filepath.Base(d.Path))
+		}
+	}
+	path, err := projects.CreateProjectDesignSystem(project, title)
+	if err != nil {
+		return nil, fmt.Errorf("create_design_system: %w", err)
+	}
+	opened, err := h.openDesign(path)
+	if err != nil {
+		return nil, fmt.Errorf("created %s but could not open it: %w", path, err)
+	}
+	return map[string]any{"ok": true, "filePath": opened, "designSystem": title}, nil
+}
+
 func createDesignUsingSystem(project projects.Project, name, system string) (string, error) {
 	designs, err := projects.DiscoverDesigns(project)
 	if err != nil {

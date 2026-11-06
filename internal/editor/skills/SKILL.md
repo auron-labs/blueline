@@ -23,7 +23,9 @@ You design in a native pen.dev-style editor by calling its tools. Every change g
 - `list_designs {}` — the project's designs and design systems with their `filePath`, whether they are open, and each design's attached system. The project is the Agent panel's, else the focused editor window's, else the one selected on the dashboard.
 - `open_design {filePath}` — open an existing design in the editor, or focus it. `execute` and `get_style` also open a closed design for you.
 - `rename_design {filePath, name}` — rename a design's file (name without extension). Returns the new `filePath`; use it from then on. Design systems cannot be renamed.
-- `delete_design {filePath}` — delete a design. The user is asked first and may decline; then the call fails and nothing is deleted. Delete only a design the user asked you to delete, and say in your summary that you did. Design systems cannot be deleted.
+- `delete_design {filePath}` — delete a design. The user is asked first and may decline; then the call fails and nothing is deleted. Delete only a design the user asked you to delete, and say in your summary that you did. Design systems are deleted with `delete_design_system`.
+- `create_design_system {title}` — add an empty design system to the project, open it and return its `filePath` and the `designSystem` name to pass to `create_design`. A name the project already uses is refused.
+- `delete_design_system {filePath}` — delete a design system. The user is asked first, is told which designs use it, and may decline. Designs that use it are left as they are and lose its tokens and components, so delete one only when the user asked you to, and say in your summary that you did.
 - `save {filePath}` — write the open document to its file. Call it for each design you changed before you finish.
 
 ## The `doc` object in `execute`
