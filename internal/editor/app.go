@@ -745,7 +745,13 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 			p.Stroke(ui.Rect{X: float32(hx.X) - 3.5, Y: float32(hx.Y) - 3.5, W: 7, H: 7}, accent, 1, 1)
 		}
 	}
+	if s.drag == nil {
+		a.drawHoverDistances(p)
+	}
 	if g := s.drag; g != nil {
+		for _, mk := range g.spacing {
+			s.drawSpacingMark(p, mk, spacingPink)
+		}
 		for _, gd := range g.guides {
 			if gd.vertical {
 				x := gd.at*s.zoom + s.panX
@@ -858,7 +864,7 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 			s.dragMove(evPt(ev), ev)
 			return true
 		}
-		return false
+		return s.trackHover(evPt(ev), ev.Mods&ui.Alt != 0)
 	case ui.InputPointerUp:
 		s.drop(evPt(ev), ev)
 		return true
@@ -867,12 +873,14 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 			s.spaceDown = true
 			return true
 		}
+		s.trackHover(s.hoverPt, ev.Mods&ui.Alt != 0)
 		return s.key(c, ev)
 	case ui.InputKeyUp:
 		if ev.Key == ui.KeySpace {
 			s.spaceDown = false
 			return true
 		}
+		return s.trackHover(s.hoverPt, ev.Mods&ui.Alt != 0)
 	}
 	return false
 }

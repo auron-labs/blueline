@@ -80,6 +80,10 @@ type session struct {
 	drag   *gesture
 	status string
 
+	// hover state for Alt-hover distance measurements
+	hoverPt P    // last pointer position, screen space
+	altHeld bool // Alt was down at the last pointer or key event
+
 	spaceDown     bool            // Space held: canvas pans whatever the tool
 	collapsed     map[string]bool // collapsed layer rows
 	renaming      string          // expanded path being renamed, "" none
@@ -127,6 +131,7 @@ type gesture struct {
 	baseBox  map[string]pen.Rect
 	drawR    pen.Rect
 	guides   []guide
+	spacing  []spacingMark // equal-gap indicators shown while moving
 	// rotate gesture state
 	rotCenter P
 	rotStart  map[string]float64 // per-node base rotation
@@ -552,6 +557,7 @@ func (s *session) dragMove(pt P, ev ui.InputEvent) {
 	}
 	dp := s.toDoc(pt)
 	g.guides = nil
+	g.spacing = nil
 	switch g.kind {
 	case "pan":
 		s.panX += pt.X - g.screen.X
@@ -615,7 +621,11 @@ func (s *session) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 			continue
 		}
 		b := g.baseBox[id]
-		s.moveTo(e, base.X+dx, base.Y+dy, b)
+		x, y := base.X+dx, base.Y+dy
+		if !appPrefs.SnapPixel {
+			x, y = roundHalf(x), roundHalf(y)
+		}
+		s.moveTo(e, x, y, b)
 	}
 }
 
@@ -678,6 +688,9 @@ func (s *session) applyResize(g *gesture, dp P, constrain bool) {
 			if appPrefs.SnapPixel {
 				nx, ny = math.Round(nx), math.Round(ny)
 				nw, nh = math.Round(nw), math.Round(nh)
+			} else {
+				nx, ny = roundHalf(nx), roundHalf(ny)
+				nw, nh = roundHalf(nw), roundHalf(nh)
 			}
 			s.setProp(e, "x", nx)
 			s.setProp(e, "y", ny)
@@ -855,6 +868,20 @@ func (s *session) snapDelta(g *gesture, dx, dy float64) (float64, float64) {
 			}
 		}
 	}
+	sibs := s.siblingBoxes(g)
+	spX := equalSpacingSnap(moving, sibs, true, cx.tol)
+	spY := equalSpacingSnap(moving, sibs, false, cx.tol)
+	// the closest snap wins; an equal-spacing snap replaces the edge guide
+	if spX.OK && (!cx.ok || math.Abs(spX.Delta) < math.Abs(cx.delta)) {
+		cx.ok = false
+		dx += spX.Delta
+		g.spacing = append(g.spacing, spX.Marks...)
+	}
+	if spY.OK && (!cy.ok || math.Abs(spY.Delta) < math.Abs(cy.delta)) {
+		cy.ok = false
+		dy += spY.Delta
+		g.spacing = append(g.spacing, spY.Marks...)
+	}
 	if cx.ok {
 		dx += cx.delta
 		g.guides = append(g.guides, guide{vertical: true, at: cx.at, from: moving.Y - 40, to: moving.Y + moving.H + 40})
@@ -864,6 +891,31 @@ func (s *session) snapDelta(g *gesture, dx, dy float64) (float64, float64) {
 		g.guides = append(g.guides, guide{vertical: false, at: cy.at, from: moving.X - 40, to: moving.X + moving.W + 40})
 	}
 	return dx, dy
+}
+
+// siblingBoxes returns the boxes of the moving node's siblings.
+func (s *session) siblingBoxes(g *gesture) []pen.Rect {
+	var id string
+	for id = range g.baseBox {
+	}
+	e := s.findPath(id)
+	if e == nil {
+		return nil
+	}
+	list := s.roots
+	if e.Parent != nil {
+		list = e.Parent.Children
+	}
+	var out []pen.Rect
+	for _, sib := range list {
+		if sib == e {
+			continue
+		}
+		if b, ok := s.boxes[sib]; ok {
+			out = append(out, b)
+		}
+	}
+	return out
 }
 
 type snapAxis struct {
@@ -903,6 +955,7 @@ func (s *session) drop(pt P, ev ui.InputEvent) {
 		s.finishDraw(g)
 	}
 	g.guides = nil
+	g.spacing = nil
 }
 
 // finishDraw creates the drawn node as one transaction.
