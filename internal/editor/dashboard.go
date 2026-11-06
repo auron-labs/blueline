@@ -783,6 +783,7 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 									if design.Err != nil {
 										components.Text(c, "Unavailable: "+design.Err.Error()).Wrap().FontSize(12).TextColor(c.Theme().Warning)
 									}
+									d.missingFontsLine(c, design)
 								})
 								components.Text(c, projectModified(design.Modified)).Width(140).FontSize(12).TextColor(colors.muted)
 								components.IconButton(c, lucide.Ellipsis(), "Actions for "+design.Name, components.IconButtonCompact).Menu(func(m *ui.Menu) {

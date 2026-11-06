@@ -15,13 +15,14 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		build func(string) (func(*ui.Context), func(), error)
 		texts []string
 	}{
-		{"dashboard", HarnessDashboard, []string{"Romlin", "Resume design", "romlin.lib.pen"}},
+		{"dashboard", HarnessDashboard, []string{"Romlin", "Resume design", "romlin.lib.pen", "Missing fonts: Nonexistent Sans"}},
 		{"editor", HarnessEditor, []string{"romlin.pen", "Romlin library", "LAYERS"}},
 		{"agent", HarnessAgent, []string{"Conversation 1", "Create the settings design with the Romlin system", "Save", "Model", "Effort"}},
 		{"agent working", HarnessAgentWorking, []string{"Bind the card fills to palette tokens", "Get app state"}},
 		{"agent permission", HarnessAgentPermission, []string{"The agent needs your OK", "Run rm -rf build", "Allow once", "Deny", "Always allow for this turn"}},
 		{"agent delete", HarnessAgentDelete, []string{"Delete design", "Settings.pen", "Allow once", "Deny"}},
 		{"design check", HarnessChecks, []string{"DESIGN CHECK · 2", "Fill #f4f0fa matches $romlin:color.ink", "Bind to token"}},
+		{"missing font", HarnessMissingFont, []string{"Nonexistent Sans is not installed. Showing the system font."}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -65,5 +66,28 @@ func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
 	}
 	if !tt.HasText("DESIGN CHECK · 1") || tt.HasText("Bind to token") {
 		t.Errorf("list after the fix: %v", tt.Texts())
+	}
+}
+
+func TestHarnessMissingFontsSectionSelectsTheirLayers(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	before := appPrefs
+	t.Cleanup(func() { appPrefs = before })
+	a, cleanup, err := newHarnessEditor("../../fixtures")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	addMissingFontText(a.sess.doc)
+	a.sess.refresh()
+	tt := ui.NewTester(a.view, 1440, 900)
+	if !tt.HasText("MISSING FONTS") || !tt.HasText("Nonexistent Sans · 1 layer") {
+		t.Fatalf("section missing in %v", tt.Texts())
+	}
+	if err := tt.Click("Select layers"); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.sess.selectionNodes(); len(got) != 1 || got[0].Node.ID != missingFontNodeID {
+		t.Errorf("selection %v", a.sess.sel)
 	}
 }

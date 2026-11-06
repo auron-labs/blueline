@@ -24,7 +24,8 @@ type Design struct {
 	Modified time.Time
 	Screens  int
 	System   bool
-	Uses     string // path of the design system a design is attached to
+	Uses     string   // path of the design system a design is attached to
+	Fonts    []string // font family values its text requests, in order of first use
 	Err      error
 }
 
@@ -201,6 +202,9 @@ func DiscoverDesigns(p Project) ([]Design, error) {
 					}
 					if d.System {
 						d.Name = doc.DesignSystem().Title
+					}
+					for _, use := range doc.FontUses() {
+						d.Fonts = append(d.Fonts, use.Family)
 					}
 					for _, node := range doc.Children {
 						if node.Type == "frame" {

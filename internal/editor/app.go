@@ -967,6 +967,7 @@ func (a *editorApp) docInspector(c *ui.Context) {
 	for _, alias := range slices.Sorted(maps.Keys(libErrs)) {
 		components.Text(c, "Library "+alias+": "+libErrs[alias].Error()).Wrap()
 	}
+	a.missingFontsSection(c)
 	if missing := missingDependencies(s.doc, s.images); len(missing) > 0 {
 		components.Text(c, "MISSING DEPENDENCIES").Bold()
 		for _, m := range missing {
@@ -1124,6 +1125,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 		components.Text(c, "TEXT").Bold()
 		a.strField(c, e, "content", "Content")
 		a.strField(c, e, "fontFamily", "Font")
+		a.missingFontNote(c, e)
 		a.numField(c, e, "fontWeight", "Weight", 1, 1000)
 		a.strField(c, e, "fontStyle", "Style")
 		a.numField(c, e, "fontSize", "Size", 1, 400)

@@ -65,6 +65,7 @@ type session struct {
 	libraryError     string
 	systemSavedPath  string
 	systemSavedBytes []byte
+	missingFonts     []missingFontUse // refreshed with the layout
 
 	sel    []string // expanded paths, paint order
 	enter  string   // expanded path of container whose interior is selectable
@@ -187,6 +188,7 @@ func evPt(ev ui.InputEvent) P { return P{float64(ev.X), float64(ev.Y)} }
 // refresh recomputes the expanded tree, layout boxes and the path index.
 func (s *session) refresh() {
 	s.boxes, s.roots = s.doc.Layout(pen.TextMeasure)
+	s.missingFonts = missingFontsIn(s.doc.FontUses())
 	s.byPath = map[string]*pen.Expanded{}
 	var walk func(e *pen.Expanded, prefix string)
 	walk = func(e *pen.Expanded, prefix string) {

@@ -46,6 +46,7 @@ func main() {
 		fixture("Agent permission", editor.HarnessAgentPermission),
 		fixture("Agent delete", editor.HarnessAgentDelete),
 		fixture("Design check", editor.HarnessChecks),
+		fixture("Missing font", editor.HarnessMissingFont),
 	})
 	if err != nil {
 		log.Printf("harness: %v", err)

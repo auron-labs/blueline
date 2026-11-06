@@ -84,6 +84,10 @@ func HarnessDashboard(fixtures string) (view func(*ui.Context), cleanup func(), 
 		return nil, nil, err
 	}
 	appPrefs.Appearance = "dark"
+	if err := seedMissingFontDesign(seed); err != nil {
+		cleanup()
+		return nil, nil, err
+	}
 	d := &dashboard{grid: true, thumbs: map[string]*docThumb{}, projects: []projects.Project{seed.project}, projectIndex: 0, designs: seed.designs}
 	return d.projectsView, cleanup, nil
 }
@@ -204,6 +208,19 @@ func HarnessChecks(fixtures string) (view func(*ui.Context), cleanup func(), err
 	return a.view, cleanup, nil
 }
 
+// HarnessMissingFont builds the editor with a text layer in a font that is not
+// installed selected, so the inspector shows the warning.
+func HarnessMissingFont(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+	a, cleanup, err := newHarnessEditor(fixtures)
+	if err != nil {
+		return nil, nil, err
+	}
+	addMissingFontText(a.sess.doc)
+	a.sess.refresh()
+	a.sess.selectNodes([]string{missingFontNodeID})
+	return a.view, cleanup, nil
+}
+
 func newHarnessEditor(fixtures string) (*editorApp, func(), error) {
 	seed, cleanup, err := seedHarnessProject(fixtures)
 	if err != nil {
@@ -244,4 +261,36 @@ func seedCheckFindings(doc *pen.Document) {
 	doc.AddChild(screen, &pen.Node{ID: "lost-token", Type: "rectangle", Props: map[string]any{
 		"name": "Badge", "x": 240., "y": 300., "width": 60., "height": 20., "fill": "$romlin:color.gone",
 	}})
+}
+
+const missingFontNodeID = "missing-font-title"
+
+// addMissingFontText adds a heading in a family no machine has.
+func addMissingFontText(doc *pen.Document) {
+	doc.AddChild(doc.Find("screen"), &pen.Node{ID: missingFontNodeID, Type: "text", Props: map[string]any{
+		"name": "Poster title", "content": "Summer sale", "x": 24., "y": 300.,
+		"fontFamily": "Nonexistent Sans", "fontSize": 28., "fontWeight": 700.,
+	}})
+}
+
+// seedMissingFontDesign writes a second design whose text uses a family that
+// is not installed, and rediscovers the project's designs.
+func seedMissingFontDesign(seed *harnessProject) error {
+	doc := pen.NewDocument()
+	poster := &pen.Node{ID: "poster", Type: "frame", Props: map[string]any{
+		"name": "Poster", "x": 0., "y": 0., "width": 360., "height": 240.,
+	}}
+	doc.AddChild(nil, poster)
+	doc.AddChild(poster, &pen.Node{ID: missingFontNodeID, Type: "text", Props: map[string]any{
+		"content": "Summer sale", "x": 24., "y": 24., "fontFamily": "Nonexistent Sans", "fontSize": 28.,
+	}})
+	data, err := doc.Bytes()
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(seed.project.Path, ".pen", "poster.pen"), data, 0o644); err != nil {
+		return err
+	}
+	seed.designs, err = projects.DiscoverDesigns(seed.project)
+	return err
 }

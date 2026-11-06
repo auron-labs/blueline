@@ -557,3 +557,38 @@ func nodeFromAny(v any) (*Node, error) {
 	}
 	return nodeFromJSON(cj)
 }
+
+// FontUse is one font family value and the text nodes that request it.
+type FontUse struct {
+	Family  string
+	NodeIDs []string
+}
+
+// FontUses lists the font family values the document's text and note nodes
+// request, in order of first use. Token-bound values are resolved in the mode
+// in effect at each node.
+func (d *Document) FontUses() []FontUse {
+	var uses []FontUse
+	index := map[string]int{}
+	for _, root := range d.Children {
+		root.Each(func(n *Node) bool {
+			if n.Type != "text" && n.Type != "note" {
+				return true
+			}
+			family, ok := d.EvalStr(n, "fontFamily", d.NodeTheme(n))
+			if family = strings.TrimSpace(family); !ok || family == "" {
+				return true
+			}
+			key := strings.ToLower(family)
+			i, seen := index[key]
+			if !seen {
+				i = len(uses)
+				index[key] = i
+				uses = append(uses, FontUse{Family: family})
+			}
+			uses[i].NodeIDs = append(uses[i].NodeIDs, n.ID)
+			return true
+		})
+	}
+	return uses
+}
