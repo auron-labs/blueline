@@ -1,0 +1,357 @@
+package editor
+
+import (
+	"encoding/json"
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"penpoc/internal/pen"
+)
+
+const fillsFixture = `{"version":"2.22","children":[
+ {"id":"box","type":"rectangle","x":0,"y":0,"width":200,"height":100,"fill":"#FF0000"},
+ {"id":"grad","type":"rectangle","x":0,"y":200,"width":200,"height":100,"fill":{"type":"gradient","gradientType":"linear","rotation":270,
+   "colors":[{"color":"#FF0000","position":0},{"color":"#00FF00","position":0.5},{"color":"#0000FF","position":1}]}},
+ {"id":"pic","type":"rectangle","x":0,"y":400,"width":100,"height":100,"fill":{"type":"image","url":"./two.png","mode":"cover"}}]}`
+
+func fillsSession(t *testing.T) *session {
+	t.Helper()
+	pen.TextMeasure = pen.EstimateMeasurer{}
+	dir := t.TempDir()
+	writeTwoTonePNG(t, dir)
+	doc, err := pen.Parse(strings.NewReader(fillsFixture), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newSession(doc)
+	s.refresh()
+	return s
+}
+
+func fillJSON(t *testing.T, s *session, id string) string {
+	t.Helper()
+	b, err := json.Marshal(s.doc.Find(id).Props["fill"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// inspect renders the Fill section of a layer and returns the tester.
+func inspect(s *session, id string) *ui.Tester {
+	s.sel = []string{id}
+	a := &editorApp{sess: s}
+	tt := ui.NewTester(func(c *ui.Context) {
+		s.refresh()
+		ui.Scroll(c).Width(288).FillHeight().Padding(16).Gap(12).Children(func() { a.fillSection(c, s.byPath[id]) })
+	}, 288, 900)
+	tt.Frame()
+	return tt
+}
+
+func TestFillListEditsAreOneUndoStepEach(t *testing.T) {
+	s := fillsSession(t)
+	tt := inspect(s, "box")
+	if got := fillJSON(t, s, "box"); got != `"#FF0000"` || s.ws.UndoDepth() != 0 {
+		t.Fatalf("showing the section changed the document: %s, undo %d", got, s.ws.UndoDepth())
+	}
+	steps := []struct {
+		click string
+		want  string
+	}{
+		{"Add fill", `["#FF0000","#D9D9D9"]`},
+		{"Hide fill 2", `["#FF0000",{"color":"#D9D9D9","enabled":false,"type":"color"}]`},
+		{"Show fill 2", `["#FF0000",{"color":"#D9D9D9","type":"color"}]`},
+		{"Lower fill 2", `[{"color":"#D9D9D9","type":"color"},"#FF0000"]`},
+		{"Remove fill 1", `["#FF0000"]`},
+		{"Remove fill 1", `null`},
+	}
+	for n, step := range steps {
+		if err := tt.Click(step.click); err != nil {
+			t.Fatalf("%s: %v", step.click, err)
+		}
+		tt.Frame()
+		if got := fillJSON(t, s, "box"); got != step.want {
+			t.Errorf("after %q: %s, want %s", step.click, got, step.want)
+		}
+		if s.ws.UndoDepth() != n+1 {
+			t.Errorf("after %q: undo depth %d, want %d", step.click, s.ws.UndoDepth(), n+1)
+		}
+	}
+	for n := len(steps) - 2; n >= 0; n-- {
+		s.ws.Undo()
+		if got := fillJSON(t, s, "box"); got != steps[n].want {
+			t.Errorf("undo to step %d: %s, want %s", n, got, steps[n].want)
+		}
+	}
+	s.ws.Undo()
+	if got := fillJSON(t, s, "box"); got != `"#FF0000"` {
+		t.Errorf("fully undone: %s", got)
+	}
+}
+
+func TestFillListShowsEveryFillTopMostFirst(t *testing.T) {
+	s := fillsSession(t)
+	s.doc.Find("box").Set("fill", []any{"#FF0000", map[string]any{"type": "gradient"}, map[string]any{"type": "image", "url": "./two.png"}})
+	tt := inspect(s, "box")
+	texts := strings.Join(tt.Texts(), "|")
+	image, gradient, solid := strings.Index(texts, "Image"), strings.Index(texts, "Linear gradient"), strings.Index(texts, "#FF0000")
+	if image < 0 || gradient < 0 || solid < 0 || !(image < gradient && gradient < solid) {
+		t.Errorf("rows are not top-most first: %v", tt.Texts())
+	}
+}
+
+func TestTokenBoundFillColourKeepsItsBinding(t *testing.T) {
+	pen.TextMeasure = pen.EstimateMeasurer{}
+	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","variables":{"brand":{"type":"color","value":"#112233"}},
+	 "children":[{"id":"box","type":"rectangle","x":0,"y":0,"width":50,"height":50,"fill":["$brand","#FF0000"]}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newSession(doc)
+	s.refresh()
+	tt := inspect(s, "box")
+	s.fillFocus.index = 0
+	tt.Frame()
+	if !tt.HasText("$brand") {
+		t.Errorf("the bound colour is not shown as a token: %v", tt.Texts())
+	}
+	if err := tt.Click("Unlink Color"); err != nil {
+		t.Fatal(err)
+	}
+	if got := fillJSON(t, s, "box"); got != `["#112233","#FF0000"]` {
+		t.Errorf("after unlinking: %s", got)
+	}
+	if s.ws.UndoDepth() != 1 {
+		t.Errorf("undo depth %d", s.ws.UndoDepth())
+	}
+}
+
+func TestInstanceFillRemovalOverridesWithAnEmptyList(t *testing.T) {
+	pen.TextMeasure = pen.EstimateMeasurer{}
+	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
+	 {"id":"comp","type":"rectangle","reusable":true,"x":0,"y":0,"width":50,"height":50,"fill":"#FF0000"},
+	 {"id":"inst","type":"ref","ref":"comp","x":100,"y":0}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newSession(doc)
+	s.refresh()
+	e := s.byPath["inst"]
+	s.setFill(e, "Remove fill", pen.RemoveFill(e.Node.Props["fill"], 0))
+	s.refresh()
+	if got := fillJSON(t, s, "inst"); got != `[]` {
+		t.Errorf("instance fill = %s, want an empty override", got)
+	}
+	if got := fillJSON(t, s, "comp"); got != `"#FF0000"` {
+		t.Errorf("component changed: %s", got)
+	}
+}
+
+// dragFillHandle presses the fill handle of the given kind and drags it to a
+// document-space point.
+func dragFillHandle(t *testing.T, s *session, kind string, index int, to P) {
+	t.Helper()
+	handles, ok := s.gradientHandles()
+	if !ok {
+		t.Fatal("no gradient handles")
+	}
+	for _, h := range handles {
+		if h.Kind == kind && (kind != pen.HandleStop || h.Index == index) {
+			s.press(h.at, ui.InputEvent{})
+			if s.drag == nil || s.drag.kind != "fill" {
+				t.Fatalf("pressing the %s handle did not start a fill drag", kind)
+			}
+			s.dragMove(P{h.at.X + 1, h.at.Y}, ui.InputEvent{})
+			s.dragMove(s.toScreen(to), ui.InputEvent{})
+			s.drop(s.toScreen(to), ui.InputEvent{})
+			s.refresh()
+			return
+		}
+	}
+	t.Fatalf("no %s handle in %v", kind, handles)
+}
+
+func gradientOf(t *testing.T, s *session, id string) map[string]any {
+	t.Helper()
+	return pen.FillList(s.doc.Find(id).Props["fill"])[0].(map[string]any)
+}
+
+func focusGradient(s *session) {
+	s.sel = []string{"grad"}
+	s.fillFocusFor(s.byPath["grad"])
+}
+
+func TestGradientHandlesFollowTheFillAndDragIsOneUndoStep(t *testing.T) {
+	s := fillsSession(t)
+	focusGradient(s)
+	// rotation 270 runs left to right across the 200x100 box at y=200.
+	handles, _ := s.gradientHandles()
+	var start, end P
+	for _, h := range handles {
+		switch h.Kind {
+		case pen.HandleStart:
+			start = s.toDoc(h.at)
+		case pen.HandleEnd:
+			end = s.toDoc(h.at)
+		}
+	}
+	if math.Abs(start.X) > 1e-6 || math.Abs(start.Y-250) > 1e-6 || math.Abs(end.X-200) > 1e-6 {
+		t.Fatalf("line = %v -> %v, want (0,250) -> (200,250)", start, end)
+	}
+
+	dragFillHandle(t, s, pen.HandleEnd, 0, P{200, 300}) // end to the bottom-right corner
+	g := pen.ReadGradient(gradientOf(t, s, "grad"))
+	startAfter, endAfter := g.LinearLine(200, 100)
+	if math.Abs(startAfter.X) > 0.01 || math.Abs(startAfter.Y-50) > 0.01 || math.Abs(endAfter.X-200) > 0.01 || math.Abs(endAfter.Y-100) > 0.01 {
+		t.Errorf("line after the drag = %v -> %v, want (0,50) -> (200,100)", startAfter, endAfter)
+	}
+	if s.ws.UndoDepth() != 1 {
+		t.Fatalf("undo depth %d, want one step for the drag", s.ws.UndoDepth())
+	}
+	if len(gradientOf(t, s, "grad")["colors"].([]any)) != 3 {
+		t.Error("the drag changed the stops")
+	}
+	s.ws.Undo()
+	if g := pen.ReadGradient(gradientOf(t, s, "grad")); g.Rotation != 270 {
+		t.Errorf("undo left rotation %v", g.Rotation)
+	}
+}
+
+func TestDraggingAMiddleStopMovesItAlongTheLine(t *testing.T) {
+	s := fillsSession(t)
+	focusGradient(s)
+	dragFillHandle(t, s, pen.HandleStop, 1, P{150, 260}) // 75% along the line; off-line pointer projects onto it
+	stops := pen.StopPositions(gradientOf(t, s, "grad"))
+	if stops[0] != 0 || stops[2] != 1 || math.Abs(stops[1]-0.75) > 1e-6 {
+		t.Errorf("stop positions = %v", stops)
+	}
+	if s.ws.UndoDepth() != 1 {
+		t.Errorf("undo depth %d", s.ws.UndoDepth())
+	}
+}
+
+func TestDraggingARadialCentreAndRadius(t *testing.T) {
+	s := fillsSession(t)
+	s.doc.Find("grad").Set("fill", map[string]any{"type": "gradient", "gradientType": "radial", "colors": []any{
+		map[string]any{"color": "#FFFFFF", "position": 0.0}, map[string]any{"color": "#000000", "position": 1.0}}})
+	focusGradient(s)
+	dragFillHandle(t, s, pen.HandleCenter, 0, P{50, 225})
+	g := pen.ReadGradient(gradientOf(t, s, "grad"))
+	if math.Abs(g.CenterX-0.25) > 1e-6 || math.Abs(g.CenterY-0.25) > 1e-6 {
+		t.Errorf("centre = %v,%v", g.CenterX, g.CenterY)
+	}
+	dragFillHandle(t, s, pen.HandleRadiusX, 0, P{100, 225}) // 50 from the centre: half the 200 width
+	if g := pen.ReadGradient(gradientOf(t, s, "grad")); math.Abs(g.SizeW-0.5) > 1e-6 || g.SizeH != 1 {
+		t.Errorf("size = %v x %v", g.SizeW, g.SizeH)
+	}
+	if s.ws.UndoDepth() != 2 {
+		t.Errorf("undo depth %d, want one step per drag", s.ws.UndoDepth())
+	}
+}
+
+func TestNoGradientHandlesForOtherFills(t *testing.T) {
+	s := fillsSession(t)
+	s.sel = []string{"box"}
+	s.fillFocusFor(s.byPath["box"])
+	if _, ok := s.gradientHandles(); ok {
+		t.Error("a solid fill shows gradient handles")
+	}
+	focusGradient(s)
+	s.doc.Find("grad").Set("fill", pen.SetPaintEnabled(s.doc.Find("grad").Props["fill"], 0, false))
+	s.refresh()
+	if _, ok := s.gradientHandles(); ok {
+		t.Error("a hidden gradient shows handles")
+	}
+}
+
+func focusCrop(s *session) {
+	s.sel = []string{"pic"}
+	s.fillFocusFor(s.byPath["pic"])
+	s.fillFocus.crop = true
+}
+
+func picRect(t *testing.T, s *session) pen.Rect {
+	t.Helper()
+	paint := pen.FillList(s.doc.Find("pic").Props["fill"])[0].(map[string]any)
+	r, ok := s.imageRect(s.byPath["pic"], paint, s.boxes[s.byPath["pic"]])
+	if !ok {
+		t.Fatal("no image")
+	}
+	return r
+}
+
+func cropDrag(s *session, from, to P) {
+	s.press(s.toScreen(from), ui.InputEvent{})
+	s.dragMove(s.toScreen(P{from.X + 1, from.Y}), ui.InputEvent{})
+	s.dragMove(s.toScreen(to), ui.InputEvent{})
+	s.drop(s.toScreen(to), ui.InputEvent{})
+	s.refresh()
+}
+
+func TestCropDragMovesTheImageInOneUndoStep(t *testing.T) {
+	s := fillsSession(t)
+	focusCrop(s)
+	if r := picRect(t, s); math.Abs(r.X+50) > 1e-6 || math.Abs(r.W-200) > 1e-6 {
+		t.Fatalf("start rect = %+v, want the 40x20 image covering the 100x100 box", r)
+	}
+	cropDrag(s, P{50, 450}, P{20, 450}) // 30 to the left, inside the image
+	if r := picRect(t, s); math.Abs(r.X+80) > 1e-3 || math.Abs(r.Y) > 1e-3 || math.Abs(r.W-200) > 1e-3 {
+		t.Errorf("rect after the move = %+v, want x -80", r)
+	}
+	if s.ws.UndoDepth() != 1 {
+		t.Errorf("undo depth %d, want one step", s.ws.UndoDepth())
+	}
+	// Dragging further than the image allows stops where the box is still covered.
+	cropDrag(s, P{20, 450}, P{-200, 450})
+	if r := picRect(t, s); math.Abs(r.X+100) > 1e-3 {
+		t.Errorf("rect = %+v, want it stopped with its right edge on the box's", r)
+	}
+	s.ws.Undo()
+	s.ws.Undo()
+	if _, has := s.doc.Find("pic").Props["fill"].(map[string]any)["transform"]; has {
+		t.Error("undo kept the crop")
+	}
+}
+
+func TestCropDragScalesFromTheOppositeCorner(t *testing.T) {
+	s := fillsSession(t)
+	focusCrop(s)
+	frame, _ := s.fillFrameOf(s.byPath["pic"])
+	corner := frame.screen(pen.Pt{X: 150, Y: 100}) // bottom-right of the image frame
+	to := s.toDoc(P{corner.X + 100, corner.Y + 50})
+	s.press(corner, ui.InputEvent{})
+	if s.drag == nil || s.drag.fill.kind != "crop-scale" {
+		t.Fatalf("pressing the image corner started %+v", s.drag)
+	}
+	s.dragMove(s.toScreen(to), ui.InputEvent{})
+	s.drop(s.toScreen(to), ui.InputEvent{})
+	s.refresh()
+	if r := picRect(t, s); math.Abs(r.X+50) > 1e-3 || math.Abs(r.Y) > 1e-3 || math.Abs(r.W-300) > 1e-3 || math.Abs(r.H-150) > 1e-3 {
+		t.Errorf("rect = %+v, want 300x150 anchored at (-50,0)", r)
+	}
+	if s.ws.UndoDepth() != 1 {
+		t.Errorf("undo depth %d", s.ws.UndoDepth())
+	}
+}
+
+func TestCropModeEndsOnEscapeAndOnClickingAway(t *testing.T) {
+	s := fillsSession(t)
+	focusCrop(s)
+	s.key(nil, ui.InputEvent{Key: ui.KeyEscape})
+	if s.fillFocus.crop {
+		t.Error("Esc left crop mode on")
+	}
+	focusCrop(s)
+	s.press(s.toScreen(P{600, 600}), ui.InputEvent{}) // empty canvas
+	s.drop(s.toScreen(P{600, 600}), ui.InputEvent{})
+	if s.fillFocus.crop {
+		t.Error("clicking away left crop mode on")
+	}
+	if s.ws.UndoDepth() != 0 {
+		t.Errorf("undo depth %d, want no edits", s.ws.UndoDepth())
+	}
+}

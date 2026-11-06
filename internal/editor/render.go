@@ -10,6 +10,7 @@ package editor
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -327,7 +328,6 @@ func (st *drawState) paintFill(p *ui.Painter, r ui.Rect, path *ui.Path, c ui.Col
 
 // gradientFill maps pen gradients to the painter's gradient ops.
 func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius float32, m map[string]any, t pen.Theme, opacity float32) {
-	gt, _ := m["gradientType"].(string)
 	var stops []ui.GradientStop
 	if cols, ok := m["colors"].([]any); ok {
 		for _, item := range cols {
@@ -353,37 +353,36 @@ func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radiu
 			}
 		}
 	}
-	rot, _ := pen.Number(m["rotation"])
-	center := ui.Point{X: 0.5, Y: 0.5}
-	if c, ok := m["center"].(map[string]any); ok {
-		cx, _ := pen.Number(c["x"])
-		cy, _ := pen.Number(c["y"])
-		center = ui.Point{X: float32(cx), Y: float32(cy)}
-	}
+	sort.SliceStable(stops, func(i, j int) bool { return stops[i].At < stops[j].At })
 
-	switch gt {
+	spec := pen.ReadGradient(m)
+	switch spec.Type {
 	case "radial":
 		if path != nil {
 			p.FillPath(path, stops[0].Color)
-		} else {
-			p.FillRadialGradient(r, ui.RadialGradient{Center: center, Stops: stops}, radius)
+			return
 		}
+		fillEllipseGradient(p, r, radius, spec, stops)
 	case "angular":
+		g := ui.ConicGradient{Center: ui.Point{X: float32(spec.CenterX), Y: float32(spec.CenterY)}, Angle: float32(360 - spec.Rotation), Stops: stops}
 		if path != nil {
-			p.FillPathConicGradient(path, ui.ConicGradient{Center: center, Angle: float32(rot), Stops: stops})
+			p.FillPathConicGradient(path, g)
 		} else {
-			p.FillConicGradient(r, ui.ConicGradient{Center: center, Angle: float32(rot), Stops: stops}, radius)
+			p.FillConicGradient(r, g, radius)
 		}
 	default: // linear
+		angle, from, to := pen.CSSLinear(spec, float64(r.W), float64(r.H))
+		g := ui.LinearGradient{Angle: float32(angle), Stops: stretchStops(stops, from, to)}
 		if path != nil {
-			p.FillPathGradient(path, ui.LinearGradient{Angle: float32(rot), Stops: stops})
+			p.FillPathGradient(path, g)
 		} else {
-			p.FillGradient(r, ui.LinearGradient{Angle: float32(rot), Stops: stops}, radius)
+			p.FillGradient(r, g, radius)
 		}
 	}
 }
 
-// imageFill draws an image fill honoring mode cover|contain|stretch.
+// imageFill draws an image fill honoring mode cover|contain|stretch, its crop
+// transform and its opacity.
 func (st *drawState) imageFill(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius float32, m map[string]any, t pen.Theme, opacity float32) {
 	if st.images == nil {
 		p.Fill(r, ui.RGBA(160, 160, 170, 0.2353), radius)
@@ -397,6 +396,15 @@ func (st *drawState) imageFill(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius
 		return
 	}
 	mode, _ := m["mode"].(string)
+	crop := pen.ReadCrop(m["transform"])
+	alpha := opacity
+	if o, ok := pen.Number(m["opacity"]); ok {
+		alpha *= float32(o)
+	}
+	if crop != pen.IdentityCrop || alpha < 1 {
+		drawCroppedImage(p, img, r, radius, mode, crop, alpha)
+		return
+	}
 	var fit ui.Fit
 	switch mode {
 	case "contain":

@@ -37,20 +37,9 @@ func (s *session) importPath(p string) {
 // ImportImageFile copies a bitmap next to the document and inserts an
 // image-fill node at the canvas center.
 func (s *session) ImportImageFile(src string) error {
-	data, err := os.ReadFile(src)
+	name, cfg, err := s.copyImageBeside(src)
 	if err != nil {
 		return err
-	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return fmt.Errorf("image import: %w", err)
-	}
-	dir := s.doc.Dir()
-	dst := filepath.Join(dir, filepath.Base(src))
-	if src != dst {
-		if err := os.WriteFile(dst, data, 0644); err != nil {
-			return err
-		}
 	}
 	w, h := float64(cfg.Width), float64(cfg.Height)
 	if maxDim := 800.0; w > maxDim || h > maxDim {
@@ -59,8 +48,8 @@ func (s *session) ImportImageFile(src string) error {
 	}
 	err = s.ws.Edit("Import image", func(d *pen.Document) error {
 		n := &pen.Node{Type: "rectangle", ID: d.NewID("image"), Props: map[string]any{
-			"name": filepath.Base(src), "x": 60.0, "y": 60.0, "width": w, "height": h,
-			"fill": []any{map[string]any{"type": "image", "url": filepath.Base(src), "mode": "fill"}},
+			"name": name, "x": 60.0, "y": 60.0, "width": w, "height": h,
+			"fill": []any{map[string]any{"type": "image", "url": name, "mode": "cover"}},
 		}}
 		d.AddChild(s.drawParent(), n)
 		return nil
@@ -70,6 +59,26 @@ func (s *session) ImportImageFile(src string) error {
 	}
 	s.refresh()
 	return nil
+}
+
+// copyImageBeside copies a bitmap into the document's folder and returns the
+// URL to reference it by and its size.
+func (s *session) copyImageBeside(src string) (string, image.Config, error) {
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return "", image.Config{}, err
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return "", image.Config{}, fmt.Errorf("image import: %w", err)
+	}
+	dst := filepath.Join(s.doc.Dir(), filepath.Base(src))
+	if src != dst {
+		if err := os.WriteFile(dst, data, 0644); err != nil {
+			return "", image.Config{}, err
+		}
+	}
+	return filepath.Base(src), cfg, nil
 }
 
 // ---------- editable SVG import ----------

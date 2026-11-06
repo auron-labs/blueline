@@ -30,11 +30,14 @@ func main() {
 	os.Setenv("XDG_CONFIG_HOME", config)
 	os.Setenv("HOME", config)
 
-	fixture := func(name string, build func(string) (func(*ui.Context), func(), error)) mygomcp.Fixture {
+	sized := func(name string, height int, build func(string) (func(*ui.Context), func(), error)) mygomcp.Fixture {
 		return mygomcp.Fixture{
-			Name: name, Width: 1440, Height: 900,
+			Name: name, Width: 1440, Height: height,
 			Factory: func() (func(*ui.Context), func(), error) { return build(*fixtures) },
 		}
+	}
+	fixture := func(name string, build func(string) (func(*ui.Context), func(), error)) mygomcp.Fixture {
+		return sized(name, 900, build)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -47,6 +50,11 @@ func main() {
 		fixture("Agent delete", editor.HarnessAgentDelete),
 		fixture("Design check", editor.HarnessChecks),
 		fixture("Missing font", editor.HarnessMissingFont),
+		// Taller than the rest so more of the inspector shows at once.
+		sized("Fills", 1100, editor.HarnessFills),
+		sized("Fills dragged", 1100, editor.HarnessFillsDragged),
+		sized("Image crop", 1100, editor.HarnessImageCrop),
+		sized("Image crop dragged", 1100, editor.HarnessImageCropDragged),
 	})
 	if err != nil {
 		log.Printf("harness: %v", err)

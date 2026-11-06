@@ -66,6 +66,7 @@ type session struct {
 	systemSavedPath  string
 	systemSavedBytes []byte
 	missingFonts     []missingFontUse // refreshed with the layout
+	fillFocus        fillFocus        // the fill the inspector edits
 
 	sel    []string // expanded paths, paint order
 	enter  string   // expanded path of container whose interior is selectable
@@ -143,6 +144,8 @@ type gesture struct {
 	scaleIDs  []string
 	scaleBase []*pen.Node
 	scaleBox  pen.Rect // selection bounds when the drag began
+	// fill gesture: a gradient handle or the cropped image being dragged
+	fill *fillDrag
 }
 
 type guide struct {
@@ -433,6 +436,9 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 		s.drag = &gesture{kind: "pan", screen: pt}
 		return
 	case toolSelect, toolScale:
+		if s.beginFillDrag(pt) {
+			return
+		}
 		h := s.handleAt(pt)
 		if h >= 8 && s.tool == toolSelect {
 			s.beginRotate(pt)
@@ -629,6 +635,9 @@ func (s *session) dragMove(pt P, ev ui.InputEvent) {
 	case "scale":
 		g.moved = true
 		s.applyScale(g, dp, ev.Mods&ui.Alt != 0)
+	case "fill":
+		g.moved = true
+		s.applyFillDrag(g.fill, pt)
 	case "marquee":
 		g.last = dp
 		s.applyMarquee(g)
@@ -993,7 +1002,7 @@ func (s *session) drop(pt P, ev ui.InputEvent) {
 	}
 	s.status = ""
 	switch g.kind {
-	case "move", "resize", "rotate", "scale":
+	case "move", "resize", "rotate", "scale", "fill":
 		s.ws.EndGesture()
 	case "ptmove", "hmove":
 		s.ws.EndGesture()
@@ -1247,6 +1256,8 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 		return true
 	case ev.Key == ui.KeyEscape:
 		switch {
+		case s.fillFocus.crop:
+			s.fillFocus.crop = false
 		case s.pathEdit != "":
 			s.exitPathEdit()
 		case len(s.penPts) > 0:
@@ -1261,6 +1272,10 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 		}
 		return true
 	case ev.Key == ui.KeyEnter:
+		if s.fillFocus.crop {
+			s.fillFocus.crop = false
+			return true
+		}
 		if len(s.penPts) > 0 {
 			s.commitPen()
 			s.tool = toolSelect

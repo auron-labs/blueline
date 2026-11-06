@@ -743,6 +743,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 			p.Stroke(s.scrRect(b), col, 0, 1.5)
 		}
 	}
+	s.drawFillChrome(p)
 	// handles on the union box, or on the drawn shape of a lone rotated node
 	if handles, ok := s.handlePoints(); ok {
 		for _, hx := range handles {
@@ -1113,7 +1114,9 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 	a.numField(c, e, "opacity", "Opacity", 0, 1)
 
 	// appearance
-	if n.Type != "text" && n.Type != "note" {
+	if hasFillList(e) {
+		a.fillSection(c, e)
+	} else if n.Type == "icon" {
 		a.colorField(c, e, "fill", "Fill")
 	}
 	a.colorField(c, e, "stroke", "Stroke")

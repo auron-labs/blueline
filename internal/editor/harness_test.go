@@ -23,6 +23,10 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		{"agent delete", HarnessAgentDelete, []string{"Delete design", "Settings.pen", "Allow once", "Deny"}},
 		{"design check", HarnessChecks, []string{"DESIGN CHECK · 2", "Fill #f4f0fa matches $romlin:color.ink", "Bind to token"}},
 		{"missing font", HarnessMissingFont, []string{"Nonexistent Sans is not installed. Showing the system font."}},
+		{"fills", HarnessFills, []string{"Select fill 1, #2F2A6B", "Select fill 2, Linear gradient", "Select fill 3, Image", "Add stop", "Add fill"}},
+		{"fills dragged", HarnessFillsDragged, []string{"Select fill 2, Linear gradient"}},
+		{"image crop", HarnessImageCrop, []string{"Drag the image to move it, or a corner to scale it.", "Done"}},
+		{"image crop dragged", HarnessImageCropDragged, []string{"Reset crop"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
