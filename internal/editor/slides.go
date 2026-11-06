@@ -2,9 +2,8 @@ package editor
 
 // slides.go: presentation support (SLIDE-01) — top-level frames are
 // slides in document order; presentation mode navigates them
-// full-canvas; export writes each slide as a PNG inside one ZIP.
-// (Frame-sized PDF pages need a PDF encoder the framework lacks — the
-// PNG bundle is the honest deliverable; gap noted in TODO.)
+// full-canvas; export writes the slides as one PDF with a frame-sized
+// page each (export_batch.go) or as a ZIP of PNGs.
 
 import (
 	"archive/zip"
@@ -118,7 +117,9 @@ func (s *session) ExportSlides(path string, scale float64) error {
 }
 
 // renderNode draws one expanded subtree at scale into an image.
-func (s *session) renderNode(e *pen.Expanded, b pen.Rect, scale float64) image.Image {
+func (s *session) renderNode(e *pen.Expanded, b pen.Rect, scale float64) *image.RGBA {
+	// Painting measures text with the offscreen painter; later layout keeps the editor's measurer.
+	defer func(prev pen.Measurer) { pen.TextMeasure = prev }(pen.TextMeasure)
 	return ui.Render(func(c *ui.Context) {
 		ui.Column(c).Width(float32(b.W * scale)).Height(float32(b.H * scale)).Clip().
 			Draw(func(p *ui.Painter, r ui.Rect) {

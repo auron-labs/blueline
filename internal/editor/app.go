@@ -1274,7 +1274,7 @@ func (a *editorApp) exportButtons(c *ui.Context) {
 		if m.Item("Export token JSON…").Chosen() {
 			a.beginTokenExport()
 		}
-		export := func(label, def string, fn func(string) error) {
+		export := func(m *ui.Menu, label, def string, fn func(string) error) {
 			if m.Item(label).Chosen() {
 				go func() {
 					defer errreport.Recover()
@@ -1287,11 +1287,21 @@ func (a *editorApp) exportButtons(c *ui.Context) {
 				}()
 			}
 		}
-		export("Export PNG", "export.png", func(p string) error { return s.ExportImage(p, 2) })
-		export("Export JPEG", "export.jpg", func(p string) error { return s.ExportImage(p, 2) })
-		export("Export SVG", "export.svg", s.ExportSVG)
-		export("Export HTML", "export.html", s.ExportHTML)
-		export("Export slides ZIP", "slides.zip", func(p string) error { return s.ExportSlides(p, 2) })
+		export(m, "Export PNG", "export.png", func(p string) error { return s.ExportImage(p, 2) })
+		export(m, "Export JPEG", "export.jpg", func(p string) error { return s.ExportImage(p, 2) })
+		export(m, "Export WEBP", "export.webp", func(p string) error { return s.ExportImage(p, 2) })
+		export(m, "Export PDF", "export.pdf", func(p string) error { return s.ExportImage(p, 2) })
+		export(m, "Export SVG", "export.svg", s.ExportSVG)
+		export(m, "Export HTML", "export.html", s.ExportHTML)
+		m.Separator()
+		m.Submenu("Export selection as ZIP", func(m *ui.Menu) {
+			for _, f := range []string{"png", "jpg", "webp", "svg"} {
+				export(m, "Each layer as "+strings.ToUpper(f), "export.zip", func(p string) error { return s.ExportSelectionZip(p, f, 2) })
+			}
+		})
+		export(m, "Export selection as PDF", "export.pdf", func(p string) error { return s.ExportSelectionPDF(p, 2) })
+		export(m, "Export slides as PDF", "slides.pdf", func(p string) error { return s.ExportSlidesPDF(p, 2) })
+		export(m, "Export slides ZIP", "slides.zip", func(p string) error { return s.ExportSlides(p, 2) })
 	})
 	components.Button(c, "Present (F5)", components.ButtonSecondary).FillWidth().Height(32).OnClick(s.startPresent)
 }

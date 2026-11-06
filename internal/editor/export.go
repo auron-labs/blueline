@@ -1,6 +1,6 @@
 package editor
 
-// export.go: PNG/JPEG/SVG/HTML export of the selection or the whole
+// export.go: PNG/JPEG/WEBP/PDF/SVG/HTML export of the selection or the whole
 // document, rendering through the real layout+paint pipeline (IO-04/05).
 
 import (
@@ -9,13 +9,16 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"math"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/HugoSmits86/nativewebp"
 	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/pen"
@@ -86,8 +89,15 @@ func (s *session) selectionPNG(scale float64) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// ExportImage renders the selection to a PNG or JPEG file at scale.
+// ExportImage renders the selection to a PNG, JPEG, WEBP or PDF file at
+// scale, chosen by the file extension.
 func (s *session) ExportImage(path string, scale float64) error {
+	return s.exportImageAs(path, strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."), scale)
+}
+
+// exportImageAs renders the selection to path as format (png, jpg, jpeg,
+// webp or pdf; anything else is PNG) at scale.
+func (s *session) exportImageAs(path, format string, scale float64) error {
 	if scale <= 0 {
 		scale = 2
 	}
@@ -95,20 +105,38 @@ func (s *session) ExportImage(path string, scale float64) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.Create(path)
+	var buf bytes.Buffer
+	if format == "pdf" {
+		box, _ := s.exportBox()
+		err = writePDF(&buf, []pdfPage{{img: img, w: box.W, h: box.H}})
+	} else {
+		err = encodeImage(&buf, img, format)
+	}
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	if strings.HasSuffix(strings.ToLower(path), ".jpg") || strings.HasSuffix(strings.ToLower(path), ".jpeg") {
-		return jpeg.Encode(f, img, &jpeg.Options{Quality: 92})
+	return os.WriteFile(path, buf.Bytes(), 0o644)
+}
+
+// encodeImage encodes img as jpg/jpeg, webp (lossless) or, by default, PNG.
+func encodeImage(w io.Writer, img image.Image, format string) error {
+	switch format {
+	case "jpg", "jpeg":
+		return jpeg.Encode(w, img, &jpeg.Options{Quality: 92})
+	case "webp":
+		return nativewebp.Encode(w, img, nil)
 	}
-	return png.Encode(f, img)
+	return png.Encode(w, img)
 }
 
 // ExportSVG writes the selection as an SVG file.
 func (s *session) ExportSVG(path string) error {
 	box, roots := s.exportBox()
+	return os.WriteFile(path, []byte(s.svgDocument(box, roots)), 0644)
+}
+
+// svgDocument draws roots (and their descendants) inside box.
+func (s *session) svgDocument(box pen.Rect, roots []*pen.Expanded) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="%g %g %g %g" width="%g" height="%g">`,
 		box.X, box.Y, box.W, box.H, box.W, box.H)
@@ -129,7 +157,7 @@ func (s *session) ExportSVG(path string) error {
 	}
 	emit(roots)
 	b.WriteString("</svg>\n")
-	return os.WriteFile(path, []byte(b.String()), 0644)
+	return b.String()
 }
 
 // svgNode emits one node's primitive shape.

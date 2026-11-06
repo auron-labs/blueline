@@ -3,6 +3,7 @@ module penpoc
 go 1.27.3
 
 require (
+	github.com/HugoSmits86/nativewebp v1.3.0
 	github.com/auron-labs/harness-detect/packages/golang v0.2.1
 	github.com/auron-labs/mygo-mcp v0.1.0
 	github.com/caelis-labs/acp-go-sdk v1.6.0
@@ -11,6 +12,7 @@ require (
 	github.com/getsentry/sentry-go v0.50.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/oneo-me/onevra/source v0.2026.17
+	golang.org/x/image v0.47.0
 	mygo-framework v0.0.0
 )
 
@@ -25,7 +27,6 @@ require (
 	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	go.etcd.io/bbolt v1.5.0 // indirect
-	golang.org/x/image v0.47.0 // indirect
 	golang.org/x/net v0.61.0 // indirect
 	golang.org/x/oauth2 v0.35.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
