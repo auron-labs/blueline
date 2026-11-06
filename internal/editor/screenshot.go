@@ -30,7 +30,7 @@ type imageResult struct {
 	Info     map[string]any `json:"info,omitempty"`
 }
 
-func (h *toolHost) screenshot(payload []byte) (any, error) {
+func (h *toolHost) screenshot(turn *agentTurn, payload []byte) (any, error) {
 	var p struct {
 		FilePath string   `json:"filePath"`
 		NodeID   string   `json:"nodeId"`
@@ -46,7 +46,7 @@ func (h *toolHost) screenshot(payload []byte) (any, error) {
 	if p.Scale != nil {
 		scale = *p.Scale
 	}
-	s, err := h.pickOrOpen(p.FilePath)
+	s, err := h.pickOrOpen(turn, p.FilePath)
 	if err != nil {
 		return nil, err
 	}

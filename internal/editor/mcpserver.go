@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -56,6 +57,7 @@ type toolHost struct {
 	mu       sync.Mutex          // Headless hosts serialize requests from concurrent clients.
 
 	turns         map[string]*agentTurn // in-app agent turns by token
+	endedTurns    map[string]bool       // tokens of finished turns, refused so a lingering agent cannot act unscoped
 	recordVersion func(path string, data []byte, reason history.Reason)
 	openDesign    func(path string) (string, error)     // opens a design in the editor; returns its registered path
 	renameDesign  func(from, to string) (string, error) // renames an open or closed design's file; returns its new path
@@ -81,17 +83,33 @@ func (h *toolHost) unregisterSession(path string, s *session) {
 	}
 }
 
-func (h *toolHost) pick(filePath string) (*session, error) {
-	if s, ok := h.sessions[filePath]; ok {
+// openSessions are the open documents a client may use: all of them, or for
+// an agent turn those in its scope.
+func (h *toolHost) openSessions(turn *agentTurn) map[string]*session {
+	if turn == nil {
+		return h.sessions
+	}
+	open := map[string]*session{}
+	for path, s := range h.sessions {
+		if turn.allows(path) {
+			open[path] = s
+		}
+	}
+	return open
+}
+
+func (h *toolHost) pick(turn *agentTurn, filePath string) (*session, error) {
+	open := h.openSessions(turn)
+	if s, ok := open[filePath]; ok {
 		return s, nil
 	}
-	if filePath == "" && len(h.sessions) == 1 {
-		for _, s := range h.sessions {
+	if filePath == "" && len(open) == 1 {
+		for _, s := range open {
 			return s, nil
 		}
 	}
 	if filePath == "" {
-		return nil, fmt.Errorf("filePath required: %d documents open", len(h.sessions))
+		return nil, fmt.Errorf("filePath required: %d documents open", len(open))
 	}
 	return nil, fmt.Errorf("document not open: %s", filePath)
 }
@@ -103,6 +121,9 @@ func (h *toolHost) call(name string, payload json.RawMessage) (any, error) {
 // callFrom runs a tool for a client; an in-app agent turn's token as client
 // groups its edits (see agent_turn.go).
 func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any, error) {
+	if h.endedTurns[clientID] {
+		return nil, errors.New("this agent turn has ended")
+	}
 	turn := h.turns[clientID]
 	var p struct {
 		FilePath string `json:"filePath"`
@@ -113,10 +134,14 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 			return nil, fmt.Errorf("invalid tool payload: %w", err)
 		}
 	}
+	// An agent turn's session is confined to its scope, whichever tool it calls.
+	if turn != nil && p.FilePath != "" && !turn.allows(p.FilePath) {
+		return nil, turn.scopeError(p.FilePath)
+	}
 	switch name {
 	case "get_app_state":
 		docs := []map[string]any{}
-		for path, s := range h.sessions {
+		for path, s := range h.openSessions(turn) {
 			docs = append(docs, map[string]any{
 				"filePath": path, "nodes": s.doc.NodeCount(),
 				"selection": s.sel, "tool": s.tool,
@@ -124,13 +149,13 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 		}
 		return map[string]any{"app": "penpoc", "documents": docs}, nil
 	case "get_style":
-		return h.getStyle(payload)
+		return h.getStyle(turn, payload)
 	case "read_skill":
 		return readSkill(p.Path), nil
 	case "save":
-		return h.saveDocument(p.FilePath)
+		return h.saveDocument(turn, p.FilePath)
 	case "execute":
-		s, err := h.pickOrOpen(p.FilePath)
+		s, err := h.pickOrOpen(turn, p.FilePath)
 		if err != nil {
 			return nil, err
 		}
@@ -139,9 +164,9 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 		}
 		return s.executeTool(payload, executeLabel(payload))
 	case "get_screenshot":
-		return h.screenshot(payload)
+		return h.screenshot(turn, payload)
 	case "check_design":
-		return h.checkDesign(payload)
+		return h.checkDesign(turn, payload)
 	case "list_designs":
 		return h.listDesigns(turn)
 	case "create_design":
@@ -157,11 +182,11 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 
 // saveDocument writes an open document through its session's save hook,
 // which keeps the editor's saved/dirty state in step with the file.
-func (h *toolHost) saveDocument(filePath string) (any, error) {
+func (h *toolHost) saveDocument(turn *agentTurn, filePath string) (any, error) {
 	if filePath == "" {
 		return nil, fmt.Errorf("save: filePath required")
 	}
-	s, err := h.pick(filePath)
+	s, err := h.pick(turn, filePath)
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +297,7 @@ func (s *session) executeTool(payload json.RawMessage, label string) (any, error
 
 // getStyle lists bundled style archetypes or returns one style's
 // parameters (MCP-01).
-func (h *toolHost) getStyle(payload json.RawMessage) (any, error) {
+func (h *toolHost) getStyle(turn *agentTurn, payload json.RawMessage) (any, error) {
 	var p struct {
 		Name     string         `json:"name"`
 		Params   map[string]any `json:"params"`
@@ -290,7 +315,7 @@ func (h *toolHost) getStyle(payload json.RawMessage) (any, error) {
 		}}, nil
 	}
 	if p.Name == "document" {
-		s, err := h.pickOrOpen(p.FilePath)
+		s, err := h.pickOrOpen(turn, p.FilePath)
 		if err != nil {
 			return nil, err
 		}

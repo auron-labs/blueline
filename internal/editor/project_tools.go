@@ -214,8 +214,8 @@ func (h *toolHost) openDesignTool(payload json.RawMessage) (any, error) {
 
 // pickOrOpen is pick for tools that edit a design: a project design that is
 // not open yet is opened in the editor first.
-func (h *toolHost) pickOrOpen(filePath string) (*session, error) {
-	s, err := h.pick(filePath)
+func (h *toolHost) pickOrOpen(turn *agentTurn, filePath string) (*session, error) {
+	s, err := h.pick(turn, filePath)
 	if err == nil || filePath == "" {
 		return s, err
 	}
@@ -226,7 +226,7 @@ func (h *toolHost) pickOrOpen(filePath string) (*session, error) {
 	if openErr != nil {
 		return nil, fmt.Errorf("%w (and it could not be opened: %v)", err, openErr)
 	}
-	return h.pick(opened)
+	return h.pick(turn, opened)
 }
 
 func (h *toolHost) renameDesignTool(payload json.RawMessage) (any, error) {

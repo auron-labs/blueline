@@ -3,12 +3,14 @@ package editor
 // agent_turn.go groups the tool calls of one in-app agent turn. Calls carry
 // the turn's token as their client ID. The first change to each design
 // records its BeforeAgent version, and every change to it merges into one
-// undo step.
+// undo step. A turn is also the scope of its session: it may only reach the
+// designs of its own project, and a project runs at most one turn at a time.
 
 import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 
 	"penpoc/internal/history"
 	"penpoc/internal/projects"
@@ -21,21 +23,75 @@ const agentTurnEnv = "PENPOC_AGENT_TURN"
 type agentTurn struct {
 	token   string
 	project *projects.Project // nil when the design is outside a project
+	design  string            // the design the turn started from; the whole scope when project is nil
 	changed map[*session]bool
 	paths   []string // changed designs in first-change order
 }
 
-func (h *toolHost) beginTurn(project *projects.Project) string {
+// scopeKey identifies what a turn may reach: its project, or for a design
+// outside any project, that design alone.
+func scopeKey(project *projects.Project, design string) string {
+	if project != nil {
+		return canonicalDocumentPath(project.Path)
+	}
+	return canonicalDocumentPath(design)
+}
+
+func (t *agentTurn) scopeKey() string { return scopeKey(t.project, t.design) }
+
+// allows reports whether path is a design this turn may use.
+func (t *agentTurn) allows(path string) bool {
+	if t.project == nil {
+		return canonicalDocumentPath(path) == canonicalDocumentPath(t.design)
+	}
+	return pathInProject(*t.project, path)
+}
+
+// scopeName describes the turn's scope in errors.
+func (t *agentTurn) scopeName() string {
+	if t.project == nil {
+		return "the design it was started from (" + t.design + ")"
+	}
+	return "project " + t.project.Name
+}
+
+// scopeError rejects a path outside the turn's scope.
+func (t *agentTurn) scopeError(path string) error {
+	return fmt.Errorf("%s is outside this agent's scope: this session may only use designs in %s", path, t.scopeName())
+}
+
+// projectBusy reports whether an agent turn is running in the scope of
+// project (or of design, when it is outside a project).
+func (h *toolHost) projectBusy(project *projects.Project, design string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	key := scopeKey(project, design)
+	for _, turn := range h.turns {
+		if turn.scopeKey() == key {
+			return true
+		}
+	}
+	return false
+}
+
+// beginTurn starts an agent turn, refusing when its project already has one.
+func (h *toolHost) beginTurn(project *projects.Project, design string) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	key := scopeKey(project, design)
+	for _, turn := range h.turns {
+		if turn.scopeKey() == key {
+			return "", fmt.Errorf("An agent is already working in %s. Wait for it to finish or stop it first.", (&agentTurn{project: project, design: design}).scopeName())
+		}
+	}
 	var raw [8]byte
 	_, _ = rand.Read(raw[:])
 	token := hex.EncodeToString(raw[:])
 	if h.turns == nil {
 		h.turns = map[string]*agentTurn{}
 	}
-	h.turns[token] = &agentTurn{token: token, project: project, changed: map[*session]bool{}}
-	return token
+	h.turns[token] = &agentTurn{token: token, project: project, design: design, changed: map[*session]bool{}}
+	return token, nil
 }
 
 // endTurn forgets the turn and returns the designs it changed.
@@ -44,6 +100,10 @@ func (h *toolHost) endTurn(token string) []string {
 	defer h.mu.Unlock()
 	turn := h.turns[token]
 	delete(h.turns, token)
+	if h.endedTurns == nil {
+		h.endedTurns = map[string]bool{}
+	}
+	h.endedTurns[token] = true
 	if turn == nil {
 		return nil
 	}

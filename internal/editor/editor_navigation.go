@@ -51,16 +51,10 @@ func canonicalDocumentPath(path string) string {
 }
 
 func projectForDocument(registered []projects.Project, path string) *projects.Project {
-	path = canonicalDocumentPath(path)
-	if path == "" {
-		return nil
-	}
 	var found *projects.Project
 	for _, p := range registered {
 		p.Path = canonicalDocumentPath(p.Path)
-		root := canonicalDocumentPath(filepath.Join(p.Path, ".pen"))
-		rel, err := filepath.Rel(root, path)
-		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		if !pathInProject(p, path) {
 			continue
 		}
 		if found == nil || len(p.Path) > len(found.Path) {
@@ -69,6 +63,17 @@ func projectForDocument(registered []projects.Project, path string) *projects.Pr
 		}
 	}
 	return found
+}
+
+// pathInProject reports whether path is inside the project's .pen folder.
+func pathInProject(p projects.Project, path string) bool {
+	path = canonicalDocumentPath(path)
+	if path == "" {
+		return false
+	}
+	root := canonicalDocumentPath(filepath.Join(canonicalDocumentPath(p.Path), ".pen"))
+	rel, err := filepath.Rel(root, path)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
 func (a *editorApp) startNavigation() {

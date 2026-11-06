@@ -201,7 +201,10 @@ func TestProjectToolsNeedAProject(t *testing.T) {
 	}
 	// An Agent panel turn acts on its own project, whatever else is focused.
 	other := projects.Project{Name: "Other", Path: t.TempDir()}
-	token := h.beginTurn(&other)
+	token, err := h.beginTurn(&other, "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := h.callFrom(token, "list_designs", nil); err == nil || strings.Contains(err.Error(), "no Penpoc project") {
 		t.Errorf("turn project not used: %v", err)
 	}

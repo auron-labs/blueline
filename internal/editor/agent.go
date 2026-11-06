@@ -62,6 +62,7 @@ func (a *editorApp) agentView(c *ui.Context) {
 	p, colors := &a.agent, appPalette(c)
 	conversation := p.conversation()
 	_, hasProvider := p.selectedProvider()
+	busy := !p.running && a.agentBusyElsewhere()
 	ui.Column(c).Grow(1).FillWidth().Children(func() {
 		ui.Row(c).Padding(12).Gap(6).BorderWidth(0, 0, 1, 0).BorderColor(colors.border).Children(func() {
 			titles := make([]string, len(p.conversations))
@@ -93,6 +94,9 @@ func (a *editorApp) agentView(c *ui.Context) {
 			}
 		})
 		ui.Column(c).Padding(12).Gap(8).Children(func() {
+			if busy {
+				components.Text(c, "An agent is already working in this project. Send is available when it finishes.").Wrap().FontSize(12).TextColor(colors.muted)
+			}
 			if p.notice != "" {
 				components.Text(c, p.notice).Wrap().FontSize(12).TextColor(colors.muted)
 			}
@@ -115,7 +119,7 @@ func (a *editorApp) agentView(c *ui.Context) {
 							}
 						})
 					} else {
-						components.Button(c, "↑", components.ButtonPrimary).Label("Send to agent").Disabled(strings.TrimSpace(p.prompt) == "" || a.win == nil || !hasProvider || p.discovering).OnClick(a.startAgent)
+						components.Button(c, "↑", components.ButtonPrimary).Label("Send to agent").Disabled(strings.TrimSpace(p.prompt) == "" || a.win == nil || !hasProvider || p.discovering || busy).OnClick(a.startAgent)
 					}
 				})
 			})
@@ -162,6 +166,12 @@ func (a *editorApp) cancelAgent() {
 	}
 }
 
+// agentBusyElsewhere reports whether another window's agent is already
+// working in this window's project; a project runs one agent at a time.
+func (a *editorApp) agentBusyElsewhere() bool {
+	return a.doc != nil && appTools.projectBusy(a.activeProject(), a.doc.Path())
+}
+
 func (a *editorApp) startAgent() {
 	p := &a.agent
 	if p.running || p.discovering || p.closed || a.win == nil || strings.TrimSpace(p.prompt) == "" {
@@ -194,6 +204,11 @@ func (a *editorApp) startAgent() {
 		p.notice = err.Error()
 		return
 	}
+	token, err := appTools.beginTurn(project, path)
+	if err != nil {
+		p.notice = err.Error()
+		return
+	}
 	shown := request
 	if p.attachment != "" {
 		shown += "\nReference: " + filepath.Base(p.attachment)
@@ -201,7 +216,6 @@ func (a *editorApp) startAgent() {
 	conversation.messages = append(conversation.messages, agentMessage{"You", shown})
 	attachment := p.attachment
 	p.prompt, p.attachment, p.notice = "", "", ""
-	token := appTools.beginTurn(project)
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel, p.running, p.started, p.turn = cancel, true, time.Now(), token
 	req := agent.Request{Prompt: prompt, Attachment: attachment, Dir: dir, Tools: agent.ToolServer{
@@ -232,7 +246,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	text := summary
 	switch {
 	case errors.Is(err, context.Canceled):
-		text = "Canceled."
+		text = "Stopped before finishing."
 	case err != nil:
 		text = "The agent stopped: " + err.Error()
 	case text == "":

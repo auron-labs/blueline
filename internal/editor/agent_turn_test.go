@@ -30,7 +30,10 @@ func recordVersions(h *toolHost) map[string][]recordedVersion {
 func TestAgentTurnGroupsEditsPerDesign(t *testing.T) {
 	pen.TextMeasure = pen.EstimateMeasurer{}
 	a, b, c := newSession(pen.NewDocument()), newSession(pen.NewDocument()), newSession(pen.NewDocument())
-	h := &toolHost{sessions: map[string]*session{"/p/a.pen": a, "/p/b.pen": b, "/p/c.pen": c}}
+	dir := filepath.Join(t.TempDir(), ".pen")
+	pa, pb, pc := filepath.Join(dir, "a.pen"), filepath.Join(dir, "b.pen"), filepath.Join(dir, "c.pen")
+	project := projects.Project{Name: "P", Path: filepath.Dir(dir)}
+	h := &toolHost{sessions: map[string]*session{pa: a, pb: b, pc: c}}
 	versions := recordVersions(h)
 	originalA, _ := a.doc.Bytes()
 	sock := shortSockPath(t)
@@ -42,7 +45,10 @@ func TestAgentTurnGroupsEditsPerDesign(t *testing.T) {
 	cs := connectMCP(t, sock)
 
 	// The MCP server identifies itself with the turn token it was launched with.
-	token := h.beginTurn(nil)
+	token, err := h.beginTurn(&project, "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv(agentTurnEnv, token)
 	edit := func(path, input string) {
 		t.Helper()
@@ -50,13 +56,13 @@ func TestAgentTurnGroupsEditsPerDesign(t *testing.T) {
 			t.Fatal(resultText(t, res))
 		}
 	}
-	edit("/p/a.pen", "doc.create('rectangle',{id:'a1',width:10,height:10})")
-	edit("/p/b.pen", "doc.create('rectangle',{id:'b1',width:10,height:10})")
-	edit("/p/a.pen", "doc.create('rectangle',{id:'a2',width:20,height:10})")
-	edit("/p/b.pen", "doc.create('rectangle',{id:'b2',width:20,height:10})")
-	edit("/p/c.pen", "doc.children()") // reads leave no version and no step
+	edit(pa, "doc.create('rectangle',{id:'a1',width:10,height:10})")
+	edit(pb, "doc.create('rectangle',{id:'b1',width:10,height:10})")
+	edit(pa, "doc.create('rectangle',{id:'a2',width:20,height:10})")
+	edit(pb, "doc.create('rectangle',{id:'b2',width:20,height:10})")
+	edit(pc, "doc.children()") // reads leave no version and no step
 
-	for path, s := range map[string]*session{"/p/a.pen": a, "/p/b.pen": b} {
+	for path, s := range map[string]*session{pa: a, pb: b} {
 		if s.ws.UndoDepth() != 1 || s.ws.UndoLabel() != "Agent changes" || s.doc.NodeCount() != 2 {
 			t.Fatalf("%s: undo depth %d (%q), nodes %d; want one step covering both edits", path, s.ws.UndoDepth(), s.ws.UndoLabel(), s.doc.NodeCount())
 		}
@@ -64,22 +70,21 @@ func TestAgentTurnGroupsEditsPerDesign(t *testing.T) {
 			t.Fatalf("%s: versions %+v; want one BeforeAgent version of the unedited design", path, got)
 		}
 	}
-	if len(versions["/p/c.pen"]) != 0 || c.ws.UndoDepth() != 0 {
-		t.Fatalf("read-only call recorded a version or step: %+v", versions["/p/c.pen"])
+	if len(versions[pc]) != 0 || c.ws.UndoDepth() != 0 {
+		t.Fatalf("read-only call recorded a version or step: %+v", versions[pc])
 	}
-	if touched := h.endTurn(token); strings.Join(touched, ",") != "/p/a.pen,/p/b.pen" {
+	if touched := h.endTurn(token); strings.Join(touched, ",") != pa+","+pb {
 		t.Fatalf("touched designs %v", touched)
 	}
 
-	// Once the turn ends, the same client is an ordinary one and its edits stand alone.
-	edit("/p/a.pen", "doc.create('rectangle',{id:'a3',width:5,height:5})")
-	if a.ws.UndoDepth() != 2 || a.ws.UndoLabel() != "MCP execute" || len(versions["/p/a.pen"]) != 1 {
-		t.Fatalf("post-turn edit joined the agent step: depth %d %q", a.ws.UndoDepth(), a.ws.UndoLabel())
+	// A lingering agent process cannot act once its turn ends.
+	res := callTool(t, cs, "execute", map[string]any{"filePath": pa, "input": "doc.create('rectangle',{id:'a3',width:5,height:5})"})
+	if !res.IsError || !strings.Contains(resultText(t, res), "ended") || a.ws.UndoDepth() != 1 {
+		t.Fatalf("ended turn's call ran: %s, depth %d", resultText(t, res), a.ws.UndoDepth())
 	}
 	a.ws.Undo()
-	a.ws.Undo()
 	if after, _ := a.doc.Bytes(); !bytes.Equal(after, originalA) {
-		t.Fatal("two undos did not restore the design from before the turn")
+		t.Fatal("one undo did not restore the design from before the turn")
 	}
 	b.ws.Undo()
 	if b.doc.NodeCount() != 0 || b.ws.UndoDepth() != 0 {
@@ -125,7 +130,10 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 	if _, err := create("", "Sign in", "Romlin"); err == nil {
 		t.Fatal("create_design worked outside an agent turn")
 	}
-	token := h.beginTurn(&project)
+	token, err := h.beginTurn(&project, "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := create(token, "Sign in", "Missing"); err == nil || !strings.Contains(err.Error(), "available: Romlin") {
 		t.Fatalf("unknown system: %v", err)
 	}

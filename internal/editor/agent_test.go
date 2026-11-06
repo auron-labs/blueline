@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 
 	"penpoc/internal/history"
 	"penpoc/internal/pen"
+	"penpoc/internal/projects"
 )
 
 func TestAgentConversationUI(t *testing.T) {
@@ -52,19 +54,24 @@ func TestAgentCompletion(t *testing.T) {
 			saved := appTools
 			appTools = h
 			defer func() { appTools = saved }()
-			token := h.beginTurn(nil)
+			dir := filepath.Join(t.TempDir(), ".pen")
+			home := filepath.Join(dir, "home.pen")
+			project := projects.Project{Name: "P", Path: filepath.Dir(dir)}
+			token, err := h.beginTurn(&project, "")
+			if err != nil {
+				t.Fatal(err)
+			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			a.agent.running, a.agent.turn = true, token
 			if mode != "answer" && mode != "failure" {
 				doc := newSession(pen.NewDocument())
-				h.sessions = map[string]*session{"/p/home.pen": doc}
-				payload := json.RawMessage(`{"filePath":"/p/home.pen","input":"doc.create('rectangle',{width:10,height:10})"}`)
+				h.sessions = map[string]*session{home: doc}
+				payload, _ := json.Marshal(map[string]string{"filePath": home, "input": "doc.create('rectangle',{width:10,height:10})"})
 				if _, err := h.callFrom(token, "execute", payload); err != nil {
 					t.Fatal(err)
 				}
 			}
-			var err error
 			switch mode {
 			case "failure":
 				err = errors.New("provider failed")
@@ -92,7 +99,7 @@ func TestAgentCompletion(t *testing.T) {
 					t.Fatalf("failure message=%q", text)
 				}
 			case "cancel":
-				if !strings.HasPrefix(text, "Canceled.") || !strings.Contains(text, "Changed home.pen") {
+				if !strings.HasPrefix(text, "Stopped before finishing.") || !strings.Contains(text, "Changed home.pen") {
 					t.Fatalf("canceled message=%q", text)
 				}
 			case "closed":

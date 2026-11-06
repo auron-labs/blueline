@@ -72,7 +72,9 @@ Each request starts a fresh agent process in the project folder (or the design's
 
 The existing **Codex · GPT-6.1-sol** option remains available when `codex` is installed. It uses `codex login` and a read-only Codex CLI session without requiring an ACP adapter.
 
-Tool edits appear in the editor as the agent works. Within one turn, all of the agent's changes to a design are one undo step, and each design the agent changes gets one "Before agent changes" version. Designs the agent creates open in their own tabs and are undoable the same way. **Stop** cancels the turn and stops its process; changes made before it stopped stay and can be undone. An unresponsive ACP process is terminated after a short cleanup deadline. Provider errors appear in the conversation.
+Tool edits appear in the editor as the agent works. Within one turn, all of the agent's changes to a design are one undo step, and each design the agent changes gets one "Before agent changes" version. Designs the agent creates open in their own tabs and are undoable the same way. **Stop** cancels the turn and stops its process; changes made before it stopped stay and can be undone, and the conversation says the agent was stopped. An unresponsive ACP process is terminated after a short cleanup deadline. Provider errors appear in the conversation.
+
+Agents in different projects run at the same time; a project runs one agent at a time, and Send is disabled in its other windows until it finishes. An agent's tools reach only its own project: paths outside the project's `.pen` folder are rejected, and `get_app_state` lists only that project's open designs. Stopping one project's agent leaves the others running. External `penpoc mcp` clients are not confined to a project.
 
 Ask the agent to design with the attached system, for example "design a sign-in screen and a dashboard as two files using the attached system". It reads the system's tokens, modes, text styles and components through `get_style`, and creates the new designs bound to it. Attaching another system to an existing design is done in the UI.
 

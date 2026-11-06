@@ -15,7 +15,7 @@ import (
 	"penpoc/internal/pen"
 )
 
-func (h *toolHost) checkDesign(payload json.RawMessage) (any, error) {
+func (h *toolHost) checkDesign(turn *agentTurn, payload json.RawMessage) (any, error) {
 	var p struct {
 		FilePath string `json:"filePath"`
 	}
@@ -25,7 +25,7 @@ func (h *toolHost) checkDesign(payload json.RawMessage) (any, error) {
 	if p.FilePath == "" {
 		return nil, errors.New("check_design: filePath required")
 	}
-	s, err := h.pickOrOpen(p.FilePath)
+	s, err := h.pickOrOpen(turn, p.FilePath)
 	if err != nil {
 		return nil, err
 	}

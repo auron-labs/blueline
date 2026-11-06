@@ -55,18 +55,18 @@ func TestToolHostDocumentLifecycle(t *testing.T) {
 	h := &toolHost{}
 	h.registerSession("", "/old.pen", s)
 	h.registerSession("/old.pen", "/new.pen", s)
-	if _, err := h.pick("/old.pen"); err == nil {
+	if _, err := h.pick(nil, "/old.pen"); err == nil {
 		t.Fatal("Save As left the old path registered")
 	}
-	if got, err := h.pick("/new.pen"); err != nil || got != s {
+	if got, err := h.pick(nil, "/new.pen"); err != nil || got != s {
 		t.Fatalf("saved document: %v, %v", got, err)
 	}
 	h.unregisterSession("/new.pen", newSession(pen.NewDocument()))
-	if _, err := h.pick("/new.pen"); err != nil {
+	if _, err := h.pick(nil, "/new.pen"); err != nil {
 		t.Fatal("closing an older session removed a newer registration")
 	}
 	h.unregisterSession("/new.pen", s)
-	if _, err := h.pick("/new.pen"); err == nil {
+	if _, err := h.pick(nil, "/new.pen"); err == nil {
 		t.Fatal("closed document remained callable")
 	}
 }
