@@ -17,6 +17,7 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"penpoc/internal/agent"
+	"penpoc/internal/history"
 	"penpoc/internal/pen"
 )
 
@@ -169,6 +170,9 @@ func (a *editorApp) startAgent() {
 	if err != nil {
 		p.notice = err.Error()
 		return
+	}
+	if a.doc != nil {
+		recordVersion(a.doc.Path(), snapshot, history.BeforeAgent)
 	}
 	conversation := p.conversation()
 	request := strings.TrimSpace(p.prompt)

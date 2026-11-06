@@ -183,6 +183,10 @@ func (a *editorApp) documentbar(c *ui.Context) {
 				components.IconButton(c, lucide.Plus(), "New document", components.IconButtonCompact).OnClick(a.newNavigationDocument)
 			})
 		})
+		if a.doc != nil {
+			components.IconButton(c, lucide.Clock(), "Browse Versions…", components.IconButtonPlain).Size(30, 30).
+				Disabled(a.doc.Path() == "").OnClick(a.openVersionBrowser)
+		}
 	})
 }
 

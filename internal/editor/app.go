@@ -35,6 +35,7 @@ type editorApp struct {
 	systemDialog      systemDocumentDialog
 	systemError       string
 	tokenExchange     tokenExchangeState
+	versions          *versionBrowser
 }
 
 // canvasMeasurer measures text through the live painter.
@@ -80,6 +81,7 @@ func (a *editorApp) view(c *ui.Context) {
 	})
 	a.systemDialog.view(c, func() { a.systemDialog.create(a.win, a.openNavigationDocument) })
 	a.tokenExchangeView(c)
+	a.versionBrowserView(c)
 }
 
 // ---------- toolbar ----------

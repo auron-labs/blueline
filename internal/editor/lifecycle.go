@@ -114,8 +114,10 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 			registeredPath = st.Path
 		}
 	})
+	stopVersions := trackVersions(doc)
 	w.OnClosed(func() {
 		off()
+		stopVersions()
 		app.nav.close()
 		app.cancelAgent()
 		appTools.unregisterSession(registeredPath, app.sess)
