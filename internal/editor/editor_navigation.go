@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 
@@ -31,6 +32,16 @@ type editorNavigation struct {
 	refresh        chan string
 	stop           chan struct{}
 	off            func()
+}
+
+type navSnapshot struct {
+	projects       []projects.Project
+	current        *projects.Project
+	designs        []projects.Design
+	err            error
+	path           string
+	documentPath   string
+	projectsLoaded bool
 }
 
 func canonicalDocumentPath(path string) string {
@@ -87,11 +98,14 @@ func (a *editorApp) startNavigation() {
 		ticker := time.NewTicker(2 * time.Second)
 		defer ticker.Stop()
 		path := ""
+		var last *navSnapshot
 		for {
+			forced := false
 			select {
 			case <-n.stop:
 				return
 			case path = <-n.refresh:
+				forced = true
 			case <-ticker.C:
 			}
 			registered, err := projects.Load()
@@ -108,6 +122,12 @@ func (a *editorApp) startNavigation() {
 					documentPath = filepath.Join(p.Path, ".pen", rel)
 				}
 			}
+			snap := &navSnapshot{registered, p, designs, err, resolvedPath, documentPath, projectsLoaded}
+			// Periodic ticks redraw only when discovery found something new.
+			if !forced && last != nil && reflect.DeepEqual(snap, last) {
+				continue
+			}
+			last = snap
 			a.win.Update(func() {
 				if n.closed || a.doc.Path() != resolvedPath {
 					return

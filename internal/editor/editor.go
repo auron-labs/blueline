@@ -118,9 +118,10 @@ type session struct {
 	presentIdx int
 
 	// per-frame expanded tree for hit tests and panels
-	roots  []*pen.Expanded
-	boxes  map[*pen.Expanded]pen.Rect
-	byPath map[string]*pen.Expanded
+	roots   []*pen.Expanded
+	boxes   map[*pen.Expanded]pen.Rect
+	byPath  map[string]*pen.Expanded
+	pathIdx map[*pen.Expanded]string
 }
 
 type gesture struct {
@@ -196,10 +197,12 @@ func (s *session) refresh() {
 	s.boxes, s.roots = s.doc.Layout(pen.TextMeasure)
 	s.missingFonts = missingFontsIn(s.doc.FontUses())
 	s.byPath = map[string]*pen.Expanded{}
+	s.pathIdx = map[*pen.Expanded]string{}
 	var walk func(e *pen.Expanded, prefix string)
 	walk = func(e *pen.Expanded, prefix string) {
 		path := prefix + e.Node.ID
 		s.byPath[path] = e
+		s.pathIdx[e] = path
 		for _, k := range e.Children {
 			walk(k, path+"/")
 		}
@@ -222,12 +225,7 @@ func (s *session) refresh() {
 
 // pathOf returns the slash-joined expanded address of e.
 func (s *session) pathOf(e *pen.Expanded) string {
-	for p, ex := range s.byPath {
-		if ex == e {
-			return p
-		}
-	}
-	return ""
+	return s.pathIdx[e]
 }
 
 func (s *session) findPath(path string) *pen.Expanded { return s.byPath[path] }

@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"penpoc/internal/pen"
@@ -182,42 +184,80 @@ func DiscoverDesigns(p Project) ([]Design, error) {
 			continue
 		}
 		path := filepath.Join(p.Path, ".pen", entry.Name())
-		d := Design{Path: path, Name: strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name()))}
 		fi, e := entry.Info()
 		if e != nil {
-			d.Err = e
-		} else {
-			d.Modified = fi.ModTime()
-			f, e := os.Open(path)
-			if e != nil {
-				d.Err = e
-			} else {
-				doc, err := pen.Parse(f, filepath.Dir(path))
-				f.Close()
-				d.Err = err
-				if err == nil {
-					d.System = doc.DesignSystem() != nil
-					if doc.Penpoc != nil && doc.Imports[doc.Penpoc.DesignSystemAlias] != "" {
-						d.Uses = doc.ImportPath(doc.Penpoc.DesignSystemAlias)
-					}
-					if d.System {
-						d.Name = doc.DesignSystem().Title
-					}
-					for _, use := range doc.FontUses() {
-						d.Fonts = append(d.Fonts, use.Family)
-					}
-					for _, node := range doc.Children {
-						if node.Type == "frame" {
-							d.Screens++
-						}
-					}
-				}
-			}
+			designs = append(designs, Design{Path: path, Name: designName(entry.Name()), Err: e})
+			continue
 		}
-		designs = append(designs, d)
+		designs = append(designs, cachedDesign(path, entry.Name(), fi))
 	}
 	sort.Slice(designs, func(i, j int) bool { return strings.ToLower(designs[i].Name) < strings.ToLower(designs[j].Name) })
 	return designs, nil
+}
+
+func designName(file string) string { return strings.TrimSuffix(file, filepath.Ext(file)) }
+
+type designStamp struct {
+	modified time.Time
+	size     int64
+}
+
+type designCacheEntry struct {
+	stamp  designStamp
+	design Design
+}
+
+var (
+	designCacheMu sync.Mutex
+	designCache   = map[string]designCacheEntry{}
+)
+
+// cachedDesign parses a design only when its mtime or size changed since the
+// last discovery, so periodic refreshes do not re-parse unchanged files.
+func cachedDesign(path, file string, fi os.FileInfo) Design {
+	stamp := designStamp{fi.ModTime(), fi.Size()}
+	designCacheMu.Lock()
+	hit, ok := designCache[path]
+	designCacheMu.Unlock()
+	if ok && hit.stamp == stamp {
+		return hit.design
+	}
+	d := readDesign(path, file, fi)
+	designCacheMu.Lock()
+	designCache[path] = designCacheEntry{stamp, d}
+	designCacheMu.Unlock()
+	return d
+}
+
+func readDesign(path, file string, fi os.FileInfo) Design {
+	d := Design{Path: path, Name: designName(file), Modified: fi.ModTime()}
+	f, e := os.Open(path)
+	if e != nil {
+		d.Err = e
+		return d
+	}
+	doc, err := pen.Parse(f, filepath.Dir(path))
+	f.Close()
+	d.Err = err
+	if err != nil {
+		return d
+	}
+	d.System = doc.DesignSystem() != nil
+	if doc.Penpoc != nil && doc.Imports[doc.Penpoc.DesignSystemAlias] != "" {
+		d.Uses = doc.ImportPath(doc.Penpoc.DesignSystemAlias)
+	}
+	if d.System {
+		d.Name = doc.DesignSystem().Title
+	}
+	for _, use := range doc.FontUses() {
+		d.Fonts = append(d.Fonts, use.Family)
+	}
+	for _, node := range doc.Children {
+		if node.Type == "frame" {
+			d.Screens++
+		}
+	}
+	return d
 }
 
 // watchProjectDesigns keeps disk discovery off the UI thread and refreshes the
@@ -226,20 +266,30 @@ func WatchDesigns(selections <-chan Project, stop <-chan struct{}, interval time
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	var selected Project
-	refresh := func() {
-		if selected.Path != "" {
-			designs, err := DiscoverDesigns(selected)
-			publish(selected, designs, err)
+	var lastDesigns []Design
+	var lastErr error
+	haveLast := false
+	// A selection always publishes; ticks publish only when the result changed,
+	// so an idle window is not redrawn.
+	refresh := func(force bool) {
+		if selected.Path == "" {
+			return
 		}
+		designs, err := DiscoverDesigns(selected)
+		if !force && haveLast && reflect.DeepEqual(designs, lastDesigns) && reflect.DeepEqual(err, lastErr) {
+			return
+		}
+		lastDesigns, lastErr, haveLast = designs, err, true
+		publish(selected, designs, err)
 	}
 	for {
 		select {
 		case <-stop:
 			return
 		case selected = <-selections:
-			refresh()
+			refresh(true)
 		case <-ticker.C:
-			refresh()
+			refresh(false)
 		}
 	}
 }

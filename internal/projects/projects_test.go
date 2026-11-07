@@ -323,3 +323,54 @@ func TestRenamedDesignKeepsLastDesignAndSystemLink(t *testing.T) {
 		t.Fatalf("last design %q after renaming another", loaded[0].LastDesign)
 	}
 }
+
+func TestDiscoverDesignsReflectsEditedAndRemovedFiles(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ".pen")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "a.pen")
+	write := func(doc string, mod time.Time) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(doc), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(file, mod, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"version":"2.22","children":[]}`, time.Unix(1000, 0))
+	p := Project{Path: root}
+	designs, err := DiscoverDesigns(p)
+	if err != nil || len(designs) != 1 || designs[0].Screens != 0 {
+		t.Fatalf("initial: %+v %v", designs, err)
+	}
+	write(`{"version":"2.22","children":[{"type":"frame","id":"f1"}]}`, time.Unix(2000, 0))
+	if designs, _ = DiscoverDesigns(p); len(designs) != 1 || designs[0].Screens != 1 {
+		t.Fatalf("edited: %+v", designs)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if designs, _ = DiscoverDesigns(p); len(designs) != 0 {
+		t.Fatalf("removed: %+v", designs)
+	}
+}
+
+func TestWatchDesignsPublishesOnlyChanges(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".pen"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	selections := make(chan Project, 1)
+	stop := make(chan struct{})
+	published := make(chan struct{}, 100)
+	go WatchDesigns(selections, stop, 10*time.Millisecond, func(Project, []Design, error) { published <- struct{}{} })
+	selections <- Project{Path: root}
+	time.Sleep(200 * time.Millisecond)
+	close(stop)
+	if n := len(published); n != 1 {
+		t.Fatalf("idle watcher published %d times, want 1", n)
+	}
+}
