@@ -66,6 +66,9 @@ type toolHost struct {
 	activeProject func() *projects.Project                       // the project for clients that are not Agent panel turns
 	closeDesign   func(path string)                              // closes a design's editor window without keeping its unsaved edits
 	askExternal   func(agent.Permission) (agent.Decision, error) // asks the user for clients that are not Agent panel turns
+
+	failedSnippets map[string]string // editId → latest failed execute snippet, kept for `edits` retries
+	editSeq        int
 }
 
 // Registration follows the document's owner thread, including Save As and close.
@@ -164,9 +167,9 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 			return nil, err
 		}
 		if turn != nil {
-			return h.editInTurn(turn, p.FilePath, s, func() (any, error) { return s.executeTool(payload, "Agent changes") })
+			return h.editInTurn(turn, p.FilePath, s, func() (any, error) { return h.execute(s, payload, "Agent changes") })
 		}
-		return s.executeTool(payload, executeLabel(payload))
+		return h.execute(s, payload, executeLabel(payload))
 	case "get_screenshot":
 		return h.screenshot(turn, payload)
 	case "check_design":
@@ -237,16 +240,75 @@ func executeLabel(payload json.RawMessage) string {
 	return "MCP execute"
 }
 
-// executeTool runs a JavaScript snippet against the document inside a
-// Workspace transaction (undoable), matching the reference `execute`
-// contract: a `doc` binding exposes find/create/set/remove.
-func (s *session) executeTool(payload json.RawMessage, label string) (any, error) {
+// execute resolves an execute call's snippet from `input`, or from `edits`
+// applied to the failed snippet stored under `editId`, and runs it. A failure
+// keeps the snippet under an editId, named in the error, so the agent can
+// patch it instead of resending it.
+func (h *toolHost) execute(s *session, payload json.RawMessage, label string) (any, error) {
 	var p struct {
-		Input string `json:"input"`
+		Input  string `json:"input"`
+		EditID string `json:"editId"`
+		Edits  []struct {
+			Find    string `json:"find"`
+			Replace string `json:"replace"`
+			All     bool   `json:"all"`
+		} `json:"edits"`
 	}
-	if err := json.Unmarshal(payload, &p); err != nil || p.Input == "" {
-		return nil, fmt.Errorf("execute: input required")
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return nil, fmt.Errorf("execute: invalid payload: %w", err)
 	}
+	snippet, editID := p.Input, p.EditID
+	switch {
+	case editID != "" && p.Input != "":
+		return nil, errors.New("execute: editId must not be sent with input; send input alone, or edits with editId")
+	case len(p.Edits) > 0 && editID == "":
+		return nil, errors.New("execute: edits requires the editId printed by the failed execute call")
+	case editID != "":
+		if len(p.Edits) == 0 {
+			return nil, errors.New("execute: editId requires edits")
+		}
+		failed, ok := h.failedSnippets[editID]
+		if !ok {
+			return nil, fmt.Errorf("execute: unknown editId %q; it must come from a failed execute call", editID)
+		}
+		snippet = failed
+		for i, e := range p.Edits {
+			if e.Find == "" {
+				return nil, fmt.Errorf("execute: edits[%d].find is empty", i)
+			}
+			n := strings.Count(snippet, e.Find)
+			if n == 0 {
+				return nil, fmt.Errorf("execute: edits[%d].find %q does not match the snippet", i, e.Find)
+			}
+			if n > 1 && !e.All {
+				return nil, fmt.Errorf("execute: edits[%d].find %q matches %d times; make it unique or set all", i, e.Find, n)
+			}
+			snippet = strings.ReplaceAll(snippet, e.Find, e.Replace)
+		}
+	case p.Input == "":
+		return nil, errors.New("execute: input required")
+	}
+	out, err := s.runSnippet(snippet, label)
+	if err == nil {
+		delete(h.failedSnippets, editID)
+		return out, nil
+	}
+	if editID == "" {
+		h.editSeq++
+		editID = fmt.Sprintf("edit-%d", h.editSeq)
+	}
+	if h.failedSnippets == nil {
+		h.failedSnippets = make(map[string]string)
+	}
+	h.failedSnippets[editID] = snippet
+	return nil, fmt.Errorf("%w\n\nTo fix, retry with edits and editId %q instead of resending input; nothing was committed", err, editID)
+}
+
+// runSnippet runs a JavaScript snippet against the document inside a
+// Workspace transaction (undoable), matching the reference `execute`
+// contract: a `doc` binding exposes find/create/set/remove. The snippet's
+// result is its top-level `return` value or, without one, its last expression.
+func (s *session) runSnippet(input, label string) (any, error) {
 	var out any
 	err := s.ws.Edit(label, func(d *pen.Document) error {
 		vm := goja.New()
@@ -305,7 +367,11 @@ func (s *session) executeTool(payload json.RawMessage, label string) (any, error
 		}
 		installDocHelpers(doc, d, find)
 		vm.Set("doc", doc)
-		v, err := vm.RunString(p.Input)
+		prog, err := compileSnippet(input)
+		if err != nil {
+			return err
+		}
+		v, err := vm.RunProgram(prog)
 		if err != nil {
 			return err
 		}
@@ -317,6 +383,21 @@ func (s *session) executeTool(payload json.RawMessage, label string) (any, error
 	}
 	s.refresh()
 	return map[string]any{"ok": true, "result": out}, nil
+}
+
+// compileSnippet compiles a snippet as a script, so its last expression is
+// the result. Only a script that does not compile is retried inside a function
+// body, where a top-level `return` is legal. Compiling first (rather than
+// RunString) avoids goja doubling the "SyntaxError:" prefix on syntax errors.
+func compileSnippet(src string) (*goja.Program, error) {
+	prog, err := goja.Compile("", src, false)
+	if err == nil {
+		return prog, nil
+	}
+	if wrapped, werr := goja.Compile("", "(function(){"+src+"\n})()", false); werr == nil {
+		return wrapped, nil
+	}
+	return nil, err
 }
 
 // getStyle lists bundled style archetypes or returns one style's

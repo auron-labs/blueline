@@ -6,7 +6,7 @@ You design in a native pen.dev-style editor by calling its tools. Every change g
 1. `read_skill` and `read_skill {path:"execute.md"}` once.
 2. `list_designs` for the project's designs and systems (each design's attached system), `get_app_state` for the open designs, then `get_style {name:"document", filePath}` for the design you edit: its variables, modes and attached design system.
 3. One design per requested screen or file: `create_design {name, designSystem}` returns the new design's `filePath`. Pass the attached system's name as `designSystem` so the design is bound to it.
-4. Build each design with `execute`, bound to the system's tokens and components. Fix any `execute` error and retry; a failed call changes nothing.
+4. Build each design with `execute`, bound to the system's tokens and components. Fix any `execute` error by retrying with `edits` and the error's `editId`; a failed call changes nothing.
 5. Check the result: `check_design {filePath}` for values that should be bindings, `get_screenshot {filePath}` to look at it, `doc.bounds` in `execute` for exact positions, `get_app_state` and `get_style` for structure. Fix what looks wrong, then `save {filePath}` for every design you changed.
 6. Reply with a short summary of what changed and in which files.
 

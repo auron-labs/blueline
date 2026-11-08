@@ -7,7 +7,12 @@ Example — add a red rectangle:
     const id = doc.create("rectangle", {x: 10, y: 10, width: 100, height: 60, fill: "#FF0000"});
     doc.set(id, "cornerRadius", 8);
 
-On failure, the response error describes the problem; nothing is committed.
+The call's `result` is the snippet's top-level `return` value or, without one, the value of its last expression. Return plain data (ids, numbers, strings, arrays, objects).
+
+    const id = doc.create("frame", {width: 100, height: 100});
+    return {id, bounds: doc.bounds(id)};
+
+On failure, the response error describes the problem and prints an `editId`; nothing is committed. Retry with `edits` and that `editId` instead of resending `input`: `execute {filePath, editId, edits: [{find, replace, all?}]}`. Edits apply in order to the failed snippet, each `find` must match exactly once unless `all` is true, and the patched snippet runs from scratch. If it fails again, patch further under the same `editId`. Never send `editId` with `input`.
 
 Example — use an attached system's linked component and Body recipe:
 

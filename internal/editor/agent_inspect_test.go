@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"image/png"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -353,5 +354,101 @@ func TestScreenshotOpensClosedDesign(t *testing.T) {
 	}
 	if h.sessions[path] == nil {
 		t.Error("get_screenshot did not open the closed design")
+	}
+}
+
+func TestExecuteReturnsTopLevelReturnAndLastExpression(t *testing.T) {
+	f := newInspectFixture(t)
+	if got := f.mustExecute(`const a = 2; return a * 3;`); got != float64(6) {
+		t.Fatalf("return: %v", got)
+	}
+	if got := f.mustExecute(`const a = 2; a * 4`); got != float64(8) {
+		t.Fatalf("last expression: %v", got)
+	}
+}
+
+func TestExecuteSyntaxErrorHasOnePrefix(t *testing.T) {
+	f := newInspectFixture(t)
+	_, errText := f.execute(`var (`)
+	if !strings.HasPrefix(errText, "SyntaxError: Unexpected") || strings.Contains(errText, "SyntaxError: SyntaxError") {
+		t.Fatalf("error: %q", errText)
+	}
+}
+
+// failExecute runs a failing snippet and returns the editId from its error.
+func (f *inspectFixture) failExecute(js string) string {
+	f.t.Helper()
+	_, errText := f.execute(js)
+	m := regexp.MustCompile(`editId "([^"]+)"`).FindStringSubmatch(errText)
+	if m == nil {
+		f.t.Fatalf("no editId in %q", errText)
+	}
+	return m[1]
+}
+
+func (f *inspectFixture) retry(args map[string]any) (any, string) {
+	f.t.Helper()
+	args["filePath"] = inspectPath
+	res := callTool(f.t, f.cs, "execute", args)
+	text := resultText(f.t, res)
+	if res.IsError {
+		return nil, text
+	}
+	var out struct{ Result any }
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		f.t.Fatal(err)
+	}
+	return out.Result, ""
+}
+
+func TestExecuteEditsRetryPatchesFailedSnippet(t *testing.T) {
+	f := newInspectFixture(t)
+	id := f.failExecute(`doc.create("frame", {width: 10, height: 10}); return missing + 1;`)
+	if n := f.s.doc.NodeCount(); n != 0 {
+		t.Fatalf("failed call committed %d nodes", n)
+	}
+	// A patch that still fails keeps the patched snippet under the same editId.
+	_, errText := f.retry(map[string]any{"editId": id, "edits": []map[string]any{{"find": "missing + 1", "replace": "other"}}})
+	if !strings.Contains(errText, "other is not defined") || !strings.Contains(errText, `editId "`+id+`"`) {
+		t.Fatalf("second failure: %q", errText)
+	}
+	got, errText := f.retry(map[string]any{"editId": id, "edits": []map[string]any{{"find": "other", "replace": "7"}}})
+	if errText != "" || got != float64(7) {
+		t.Fatalf("retry: %v %q", got, errText)
+	}
+	if n := f.s.doc.NodeCount(); n != 1 {
+		t.Fatalf("nodes: %d", n)
+	}
+	if _, errText := f.retry(map[string]any{"editId": id, "edits": []map[string]any{{"find": "7", "replace": "8"}}}); !strings.Contains(errText, "unknown editId") {
+		t.Fatalf("editId reuse after success: %q", errText)
+	}
+}
+
+func TestExecuteEditsContract(t *testing.T) {
+	f := newInspectFixture(t)
+	id := f.failExecute(`const a = 1; const b = 1; nope();`)
+	edit := func(find, replace string, all bool) []map[string]any {
+		return []map[string]any{{"find": find, "replace": replace, "all": all}}
+	}
+	cases := []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"unknown id", map[string]any{"editId": "nope", "edits": edit("a", "b", false)}, "unknown editId"},
+		{"no match", map[string]any{"editId": id, "edits": edit("zzz", "b", false)}, "does not match"},
+		{"multiple matches", map[string]any{"editId": id, "edits": edit("= 1", "= 2", false)}, "matches 2 times"},
+		{"editId with input", map[string]any{"editId": id, "input": "1", "edits": edit("nope", "1", false)}, "must not be sent with input"},
+		{"edits without editId", map[string]any{"edits": edit("nope", "1", false)}, "requires the editId"},
+	}
+	for _, c := range cases {
+		if _, errText := f.retry(c.args); !strings.Contains(errText, c.want) {
+			t.Errorf("%s: %q", c.name, errText)
+		}
+	}
+	// A rejected patch leaves the stored snippet intact; `all` replaces every match.
+	got, errText := f.retry(map[string]any{"editId": id, "edits": []map[string]any{{"find": "= 1", "replace": "= 2", "all": true}, {"find": "nope();", "replace": "return a + b;"}}})
+	if errText != "" || got != float64(4) {
+		t.Fatalf("patched: %v %q", got, errText)
 	}
 }

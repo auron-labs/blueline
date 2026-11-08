@@ -1,7 +1,6 @@
 package editor
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -398,7 +397,7 @@ func TestUpdateDesignSystemFailureChangesNothing(t *testing.T) {
 func TestUpdateDesignSystemRefusesRemovingAModeAComponentPins(t *testing.T) {
 	f := newUpdateFixture(t)
 	f.mustUpdate(op("addToken", map[string]any{"name": "color.ink", "type": "color", "values": map[string]any{"Cabinet": "#111111", "Console": "#EEEEEE"}}))
-	if _, err := f.s.executeTool(json.RawMessage(`{"input":"doc.set('button','fill','$color.ink'); doc.set('button','theme',{mode:'Console'})"}`), "pin"); err != nil {
+	if _, err := f.s.runSnippet("doc.set('button','fill','$color.ink'); doc.set('button','theme',{mode:'Console'})", "pin"); err != nil {
 		t.Fatal(err)
 	}
 	before := f.bytes()
