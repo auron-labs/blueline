@@ -49,6 +49,7 @@ type editorApp struct {
 	tokenExchange     tokenExchangeState
 	versions          *versionBrowser
 	browser           browserPane
+	layerList         ui.ListState
 }
 
 // canvasMeasurer measures text through the live painter.
@@ -195,16 +196,43 @@ func (a *editorApp) sidebar(c *ui.Context) {
 			a.projectFooter(c)
 			return
 		}
-		ui.Scroll(c.Key("sidebar-content")).Label("Assets and layers").Grow(1).FillWidth().Padding(16).Gap(10).Children(func() {
-			if a.sidebarTab == "Assets" {
+		if a.sidebarTab == "Assets" {
+			ui.Scroll(c.Key("sidebar-content")).Label("Assets and layers").Grow(1).FillWidth().Padding(16).Gap(10).Children(func() {
 				a.assets(c)
 				a.variables(c)
-			} else {
-				a.layers(c)
-			}
-		})
+			})
+		} else {
+			ui.Column(c.Key("sidebar-layers")).Grow(1).FillWidth().Padding(16, 16, 0).Gap(10).Children(func() { a.layers(c) })
+		}
 		a.projectFooter(c)
 	})
+}
+
+// layerEntry is one visible row of the Layers panel.
+type layerEntry struct {
+	e     *pen.Expanded
+	id    string
+	depth int
+	i     int
+}
+
+// layerEntries flattens the expanded tree into the rows the panel shows,
+// bottom layer last, skipping the children of collapsed layers.
+func (s *session) layerEntries(list []*pen.Expanded) []layerEntry {
+	var out []layerEntry
+	var walk func(list []*pen.Expanded, depth int)
+	walk = func(list []*pen.Expanded, depth int) {
+		for i := len(list) - 1; i >= 0; i-- {
+			e := list[i]
+			id := s.pathOf(e)
+			out = append(out, layerEntry{e, id, depth, i})
+			if len(e.Children) > 0 && !s.collapsed[id] {
+				walk(e.Children, depth+1)
+			}
+		}
+	}
+	walk(list, 0)
+	return out
 }
 
 func (a *editorApp) layers(c *ui.Context) {
@@ -220,22 +248,17 @@ func (a *editorApp) layers(c *ui.Context) {
 	if list == nil && s.enter == "" {
 		list = s.roots
 	}
-	var rows func(list []*pen.Expanded, depth int)
-	rows = func(list []*pen.Expanded, depth int) {
-		for i := len(list) - 1; i >= 0; i-- {
-			e := list[i]
-			id := s.pathOf(e)
-			a.layerRow(c, e, id, depth, i)
-			if len(e.Children) > 0 && !s.collapsed[id] {
-				rows(e.Children, depth+1)
-			}
-		}
-	}
-	rows(list, 0)
-
 	if len(list) == 0 {
 		components.Text(c, "Draw on the canvas to add your first layer.").Wrap().TextColor(appPalette(c).muted)
+		return
 	}
+	// Only the rows in view are built; a large document has thousands.
+	entries := s.layerEntries(list)
+	a.layerList.Key = func(row int) any { return entries[row].id }
+	ui.List(c, &a.layerList, len(entries), func(row int) {
+		en := entries[row]
+		a.layerRow(c, en.e, en.id, en.depth, en.i)
+	}).Label("Layers").Grow(1).FillWidth().Gap(10)
 }
 
 func (a *editorApp) assets(c *ui.Context) {
@@ -296,7 +319,7 @@ func (a *editorApp) variables(c *ui.Context) {
 		a.newVarType = "color"
 	}
 	components.Text(c, "VARIABLES").FontSize(11).LetterSpacing(.8).TextColor(appPalette(c).muted)
-	if missing := s.doc.BindingErrors(s.roots); len(missing) > 0 {
+	if missing := s.bindingErrors(); len(missing) > 0 {
 		components.Text(c, strings.Join(missing, "\n")).Wrap()
 	}
 	for _, axis := range sortedKeys(s.doc.AvailableThemes()) {
@@ -623,7 +646,7 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect) {
 	s := a.sess
 	pen.TextMeasure = canvasMeasurer{p}
 	s.viewW, s.viewH = float64(r.W), float64(r.H)
-	s.refresh()
+	s.refreshForCanvas()
 
 	p.Clip(r, 0, func() {
 		// pixel grid at high zoom (⌘')
@@ -971,7 +994,7 @@ func (a *editorApp) docInspector(c *ui.Context) {
 		components.Text(c, "Library "+alias+": "+libErrs[alias].Error()).Wrap()
 	}
 	a.missingFontsSection(c)
-	if missing := missingDependencies(s.doc, s.images); len(missing) > 0 {
+	if missing := missingDependencies(s.doc, s.roots, s.images); len(missing) > 0 {
 		components.Text(c, "MISSING DEPENDENCIES").Bold()
 		for _, m := range missing {
 			components.Text(c, m).Wrap()
@@ -1401,7 +1424,7 @@ func (a *editorApp) statusbar(c *ui.Context) {
 		}
 		status := s.status
 		if status == "" {
-			if errors := s.doc.BindingErrors(s.roots); len(errors) > 0 {
+			if errors := s.bindingErrors(); len(errors) > 0 {
 				status = errors[0]
 			}
 		}

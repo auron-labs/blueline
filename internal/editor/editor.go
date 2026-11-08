@@ -121,7 +121,12 @@ type session struct {
 	roots   []*pen.Expanded
 	boxes   map[*pen.Expanded]pen.Rect
 	byPath  map[string]*pen.Expanded
-	pathIdx map[*pen.Expanded]string
+	derived documentChecks
+	// canvasLaidOut and layoutRev say the canvas has laid the document out
+	// with its own text measurer, at that pen.Revision.
+	canvasLaidOut bool
+	layoutRev     uint64
+	pathIdx       map[*pen.Expanded]string
 }
 
 type gesture struct {
@@ -194,6 +199,8 @@ func evPt(ev ui.InputEvent) P { return P{float64(ev.X), float64(ev.Y)} }
 
 // refresh recomputes the expanded tree, layout boxes and the path index.
 func (s *session) refresh() {
+	s.derived = documentChecks{}
+	s.canvasLaidOut = false
 	s.boxes, s.roots = s.doc.Layout(pen.TextMeasure)
 	s.missingFonts = missingFontsIn(s.doc.FontUses())
 	s.byPath = map[string]*pen.Expanded{}
@@ -221,6 +228,34 @@ func (s *session) refresh() {
 	if s.enter != "" && s.byPath[s.enter] == nil {
 		s.enter = ""
 	}
+}
+
+// documentChecks holds whole-document results the panels read every frame.
+// refresh clears them, so they are recomputed once per document change
+// instead of once per frame.
+type documentChecks struct {
+	findings    []pen.BindingFinding
+	findingsSet bool
+	errors      []string
+	errorsSet   bool
+}
+
+// bindingErrors is the document's unresolved variable references.
+func (s *session) bindingErrors() []string {
+	if !s.derived.errorsSet {
+		s.derived.errors, s.derived.errorsSet = s.doc.BindingErrors(s.roots), true
+	}
+	return s.derived.errors
+}
+
+// refreshForCanvas lays the document out with the canvas's text measurer,
+// and does it again only when the document may have changed since.
+func (s *session) refreshForCanvas() {
+	if s.canvasLaidOut && s.layoutRev == pen.Revision() {
+		return
+	}
+	s.refresh()
+	s.canvasLaidOut, s.layoutRev = true, pen.Revision()
 }
 
 // pathOf returns the slash-joined expanded address of e.

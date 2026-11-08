@@ -38,8 +38,11 @@ func (h *toolHost) checkDesign(turn *agentTurn, payload json.RawMessage) (any, e
 
 // checkFindings is never nil, so it serializes as a list.
 func (s *session) checkFindings() []pen.BindingFinding {
-	findings := append([]pen.BindingFinding{}, s.doc.CheckBindings()...)
-	return append(findings, s.iconFindings()...)
+	if !s.derived.findingsSet {
+		findings := append([]pen.BindingFinding{}, s.doc.CheckBindings()...)
+		s.derived.findings, s.derived.findingsSet = append(findings, s.iconFindings()...), true
+	}
+	return append([]pen.BindingFinding{}, s.derived.findings...)
 }
 
 // similarIcons suggests icons for a name that is not one, trying its first

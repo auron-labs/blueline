@@ -129,7 +129,7 @@ func decodeImage(path string) (w, h int, bmp *ui.Bitmap, err error) {
 }
 
 // missingDependencies lists image/script/dependency URLs that failed to resolve.
-func missingDependencies(d *pen.Document, c *ImageCache) []string {
+func missingDependencies(d *pen.Document, roots []*pen.Expanded, c *ImageCache) []string {
 	var out []string
 	seen := map[string]bool{}
 	d.EachNode(func(n *pen.Node) bool {
@@ -141,7 +141,6 @@ func missingDependencies(d *pen.Document, c *ImageCache) []string {
 		}
 		return true
 	})
-	_, roots := d.Layout(nil)
 	var visit func(*pen.Expanded)
 	visit = func(e *pen.Expanded) {
 		if value, ok := e.Node.Props["fill"]; ok {

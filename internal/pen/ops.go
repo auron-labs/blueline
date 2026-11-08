@@ -110,6 +110,7 @@ func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
 	} else {
 		w.push(&txn{label: label, before: before, after: after})
 	}
+	revision.Add(1)
 	if w.OnChange != nil {
 		w.OnChange()
 	}
@@ -217,6 +218,7 @@ func (w *Workspace) Undo() bool {
 	w.redo = append(w.redo, t)
 	w.serialized = nil
 	w.Dirty = true
+	revision.Add(1)
 	if w.OnChange != nil {
 		w.OnChange()
 	}
@@ -239,6 +241,7 @@ func (w *Workspace) Redo() bool {
 	w.undo = append(w.undo, t)
 	w.serialized = nil
 	w.Dirty = true
+	revision.Add(1)
 	if w.OnChange != nil {
 		w.OnChange()
 	}

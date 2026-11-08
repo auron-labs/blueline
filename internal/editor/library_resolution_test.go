@@ -336,7 +336,7 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 			t.Fatalf("image %d pixel = %v, want %v", i, got, want)
 		}
 	}
-	if missing := missingDependencies(d, cache); len(missing) != 0 {
+	if missing := missingDependencies(d, roots, cache); len(missing) != 0 {
 		t.Fatalf("valid derived image sources reported missing: %v", missing)
 	}
 	if after, _ := kit.Bytes(); !bytes.Equal(before, after) {

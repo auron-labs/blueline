@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 )
 
 // PenVersion is the schema version this engine reads and writes.
@@ -48,8 +49,19 @@ func (n *Node) get(key string) (any, bool) {
 	return v, ok
 }
 
+// revision counts mutations made through the model's node and workspace
+// operations, so a view can tell that something may have changed without
+// comparing documents.
+var revision atomic.Uint64
+
+// Revision returns a value that differs after any node mutation or
+// committed workspace change. It is process-wide: a change to any document
+// advances it.
+func Revision() uint64 { return revision.Load() }
+
 // Set writes a property; nil deletes it, restoring "absent".
 func (n *Node) Set(key string, v any) {
+	revision.Add(1)
 	if n.Props == nil {
 		n.Props = map[string]any{}
 	}
@@ -837,6 +849,7 @@ func (n *Node) componentOwner() *Node {
 // AddChild appends a node under parent (nil = top level), assigning a
 // fresh unique id when the node has none.
 func (d *Document) AddChild(parent *Node, n *Node) {
+	revision.Add(1)
 	if n.ID == "" {
 		n.ID = d.NewID(n.Type)
 	}
@@ -851,6 +864,7 @@ func (d *Document) AddChild(parent *Node, n *Node) {
 
 // Remove detaches a node from its parent.
 func (n *Node) Remove() {
+	revision.Add(1)
 	if n.parent == nil {
 		d := n.doc
 		for i, c := range d.Children {
@@ -873,6 +887,7 @@ func (n *Node) Remove() {
 
 // Insert places a node at index under parent (nil = top level).
 func (d *Document) Insert(parent *Node, index int, n *Node) {
+	revision.Add(1)
 	if n.ID == "" {
 		n.ID = d.NewID(n.Type)
 	}

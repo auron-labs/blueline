@@ -118,6 +118,15 @@ func copyFromMenu(w *mygo.Window, copy func(*session)) {
 // arrive with only the focused window. Main thread only.
 var editorApps = map[*mygo.Window]*editorApp{}
 
+// releaseCanvasMeasurer drops the painter a closed window left installed as
+// the text measurer: it keeps the window's views, and so its document,
+// reachable. Windows install their own painter every time they paint.
+func releaseCanvasMeasurer() {
+	if _, ok := pen.TextMeasure.(canvasMeasurer); ok {
+		pen.TextMeasure = nil
+	}
+}
+
 // appTools routes MCP tool calls to open document sessions.
 var appTools = &toolHost{sessions: map[string]*session{}}
 
@@ -152,6 +161,7 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 	stopVersions := trackVersions(doc)
 	w.OnClosed(func() {
 		delete(editorApps, w)
+		releaseCanvasMeasurer()
 		off()
 		stopVersions()
 		app.nav.close()
