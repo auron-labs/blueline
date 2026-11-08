@@ -112,7 +112,7 @@ func (a *editorApp) inspectorField(c *ui.Context, e *pen.Expanded, property, lab
 				}
 			}
 			if tokenType(property) != "" {
-				components.Button(c, "◇", components.ButtonGhost).Label("Bind "+label).Padding(0, 5).Menu(func(m *ui.Menu) {
+				components.Button(c, "◇", components.ButtonGhost).Label("Bind "+label).Padding(0, 5).PopoverMenuButton(func(m *ui.Menu) {
 					refs := tokenReferences(s.doc, tokenType(property))
 					if len(refs) == 0 {
 						m.Item("No applicable tokens").Disabled(true)

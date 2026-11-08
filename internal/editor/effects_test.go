@@ -95,7 +95,7 @@ func chooseAdd(tt *ui.Tester, label string) error {
 	if err := tt.Click("Add effect"); err != nil {
 		return err
 	}
-	return tt.ChooseMenuItem(label)
+	return tt.Click(label)
 }
 
 func TestEffectFieldsEditTheChosenEffect(t *testing.T) {

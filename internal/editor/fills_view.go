@@ -362,7 +362,7 @@ func (a *editorApp) paintColorField(c *ui.Context, e *pen.Expanded, key, label s
 					set(text)
 				})
 			}
-			components.Button(c, "◇", components.ButtonGhost).Label("Bind "+label).Padding(0, 5).Menu(func(m *ui.Menu) {
+			components.Button(c, "◇", components.ButtonGhost).Label("Bind "+label).Padding(0, 5).PopoverMenuButton(func(m *ui.Menu) {
 				refs := tokenReferences(s.doc, "color")
 				if len(refs) == 0 {
 					m.Item("No applicable tokens").Disabled(true)

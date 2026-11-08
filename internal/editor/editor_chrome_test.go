@@ -62,7 +62,7 @@ func TestEditorChromeToolsTabsAndZoom(t *testing.T) {
 	if err := tt.Click("Zoom level"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("100%"); err != nil {
+	if err := tt.Click("100%"); err != nil {
 		t.Fatal(err)
 	}
 	if a.sess.zoom != 1 {
@@ -144,15 +144,15 @@ func TestEditorChromeDocumentActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, format := range []string{"Export token JSON…", "Export PNG", "Export JPEG", "Export SVG", "Export HTML", "Export slides ZIP"} {
-		if !slices.Contains(tt.Menu(), format) {
-			t.Fatalf("export menu omitted %s: %v", format, tt.Menu())
+		if !slices.Contains(tt.Texts(), format) {
+			t.Fatalf("export menu omitted %s: %v", format, tt.Texts())
 		}
 	}
-	tt.CloseMenu()
+	tt.Key(0, ui.KeyEscape)
 	if err := tt.Click("Document actions…"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("New browser node"); err != nil {
+	if err := tt.Click("New browser node"); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.sess.doc.Children) != 1 || a.sess.doc.Children[0].Type != "browser" {

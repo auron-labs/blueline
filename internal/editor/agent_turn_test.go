@@ -2,11 +2,14 @@ package editor
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo"
 
 	"penpoc/internal/agent"
 	"penpoc/internal/history"
@@ -207,5 +210,57 @@ func TestAgentPromptCountsConversationInInputLimit(t *testing.T) {
 	}
 	if _, err := buildAgentPrompt("/p.pen", nil, nil, nil, request+"x"); err == nil {
 		t.Fatal("accepted oversized prompt")
+	}
+}
+
+// A window whose project had a turn running elsewhere is redrawn when that
+// turn ends, so Send enables without a keystroke.
+func TestSendEnablesWhenAnotherWindowsTurnEnds(t *testing.T) {
+	h := &toolHost{}
+	saved := appTools
+	appTools = h
+	t.Cleanup(func() { appTools = saved })
+
+	project := projects.Project{Name: "P", Path: t.TempDir()}
+	design := func(name string) *editorApp {
+		path := filepath.Join(project.Path, ".pen", name+".pen")
+		a := &editorApp{
+			doc:  &harnessDocument{state: mygo.DocumentState{Name: name, Path: path}},
+			sess: newSession(pen.NewDocument()),
+			nav:  editorNavigation{current: &project, path: path},
+		}
+		a.agent.setProviders([]agent.Provider{{Name: "First · ACP"}}, nil)
+		h.registerSession("", path, a.sess)
+		return a
+	}
+	working, waiting := design("working"), design("waiting")
+	redraws := 0
+	waiting.sess.invalidateFn = func() { redraws++ }
+	waiting.agent.prompt = "Make it blue"
+
+	if waiting.sendBlocked() {
+		t.Fatal("Send blocked with a prompt, an agent and no turn running")
+	}
+	if working.sendBlocked() == false {
+		t.Fatal("Send enabled for an empty prompt")
+	}
+
+	token, err := h.beginTurn(&project, working.nav.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	working.agent.running, working.agent.turn = true, token
+	if !waiting.sendBlocked() {
+		t.Fatal("Send enabled while the project has a turn running")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	working.finishAgent(ctx, working.agent.conversation(), token, "Done", nil)
+	if redraws == 0 {
+		t.Fatal("the waiting window was not redrawn when the turn ended")
+	}
+	if waiting.sendBlocked() {
+		t.Fatal("Send still blocked after the turn ended")
 	}
 }

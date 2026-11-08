@@ -170,7 +170,7 @@ func (a *editorApp) checksSection(c *ui.Context) {
 					bind.OnClick(func() { a.bindingResult(s.bindFinding(f, f.SuggestedTokens[0])) })
 					return
 				}
-				bind.Menu(func(m *ui.Menu) {
+				bind.PopoverMenuButton(func(m *ui.Menu) {
 					for _, token := range f.SuggestedTokens {
 						if m.Item(token).Chosen() {
 							a.bindingResult(s.bindFinding(f, token))

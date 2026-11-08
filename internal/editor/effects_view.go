@@ -66,7 +66,7 @@ func (a *editorApp) effectSection(c *ui.Context, e *pen.Expanded) {
 	ui.Column(c.Key("effects-" + s.pathOf(e))).FillWidth().Gap(6).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			components.Text(c, "Effects").Grow(1)
-			components.IconButton(c, lucide.Plus(), "Add effect", components.IconButtonCompact).Menu(func(m *ui.Menu) {
+			components.IconButton(c, lucide.Plus(), "Add effect", components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
 				for _, choice := range effectChoices {
 					if m.Item(choice.label).Chosen() {
 						s.effectFocus.index = len(effects)

@@ -621,7 +621,7 @@ func (d *dashboard) projectsView(c *ui.Context) {
 									}
 									components.Icon(c, lucide.Folder()).Size(18, 18).TextColor(tint)
 									components.Button(c, p.Name, components.ButtonGhost).Padding(0).MinWidth(0).Grow(1).AlignItems(ui.Start).Justify(ui.Start).TextAlign(ui.Start).FontSize(14).OnClick(func() { d.selectProject(i) })
-									components.IconButton(c, lucide.Ellipsis(), "Actions for "+p.Name, components.IconButtonCompact).Menu(func(m *ui.Menu) { d.projectMenu(m, i) })
+									components.IconButton(c, lucide.Ellipsis(), "Actions for "+p.Name, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) { d.projectMenu(m, i) })
 								})
 								components.Text(c, displayProjectPath(p.Path)).FontSize(12).TextColor(colors.muted).SingleLine()
 								if d.projectUnavailable[p.Path] {
@@ -786,7 +786,7 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 									d.missingFontsLine(c, design)
 								})
 								components.Text(c, projectModified(design.Modified)).Width(140).FontSize(12).TextColor(colors.muted)
-								components.IconButton(c, lucide.Ellipsis(), "Actions for "+design.Name, components.IconButtonCompact).Menu(func(m *ui.Menu) {
+								components.IconButton(c, lucide.Ellipsis(), "Actions for "+design.Name, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
 									if m.Item("Open design").Disabled(design.Err != nil).Chosen() {
 										d.openProjectDesign(design.Path)
 									}

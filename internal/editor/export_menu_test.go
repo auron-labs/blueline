@@ -3,6 +3,8 @@ package editor
 import (
 	"slices"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestExportMenuListsEveryFormat(t *testing.T) {
@@ -14,11 +16,11 @@ func TestExportMenuListsEveryFormat(t *testing.T) {
 		"Export token JSON…", "Export PNG", "Export JPEG", "Export WEBP", "Export PDF", "Export SVG",
 		"Export HTML", "Export selection as ZIP", "Export selection as PDF", "Export slides as PDF", "Export slides ZIP",
 	} {
-		if !slices.Contains(tt.Menu(), label) {
-			t.Errorf("export menu omitted %q: %v", label, tt.Menu())
+		if !slices.Contains(tt.Texts(), label) {
+			t.Errorf("export menu omitted %q: %v", label, tt.Texts())
 		}
 	}
-	tt.CloseMenu()
+	tt.Key(0, ui.KeyEscape)
 }
 
 // The image-handling choice sits in the HTML submenu and opens no dialog, so
@@ -35,7 +37,12 @@ func TestExportHTMLImageChoiceTogglesFromTheMenu(t *testing.T) {
 		if err := tt.Click("Export…"); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.ChooseMenuItem("Export HTML", step.item); err != nil {
+		r, ok := tt.Find("Export HTML")
+		if !ok {
+			t.Fatal("export menu has no HTML entry")
+		}
+		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		if err := tt.Click(step.item); err != nil {
 			t.Fatal(err)
 		}
 		if a.sess.htmlFiles != step.wantSet {

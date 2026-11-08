@@ -181,9 +181,9 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 	if err := tt.Click("Preview mode"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Console"); err != nil {
-		t.Fatal(err)
-	}
+	// The open popup highlights the current mode, Cabinet; Down moves to Console.
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
 	if a.catalogue.preview["mode"] != "Console" || len(a.sess.doc.ThemeOverride) != 0 {
 		t.Fatal("preview selection leaked")
 	}
@@ -361,7 +361,7 @@ func TestCatalogueModeAuthoringDefaultsAndLegacyVariables(t *testing.T) {
 	if err := tt.Click("Copy mode"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Console"); err != nil {
+	if err := tt.Click("Console"); err != nil {
 		t.Fatal(err)
 	}
 	replaceCatalogueInput(t, tt, "New mode name", "Handheld")

@@ -440,7 +440,7 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 	if err := tt.Click("Canvas theme mode"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Console"); err != nil {
+	if err := tt.Click("Console"); err != nil {
 		t.Fatal(err)
 	}
 	if a.sess.doc.ThemeOverride["mode"] != "Console" || !reflect.DeepEqual(before, a.sess.doc.Themes) {

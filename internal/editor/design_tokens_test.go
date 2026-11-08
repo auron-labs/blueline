@@ -335,7 +335,7 @@ func TestTokenInterchangeNewModeCopiesChosenExistingMode(t *testing.T) {
 	if err := tt.Click("Token mode mode"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Console"); err != nil {
+	if err := tt.Click("Console"); err != nil {
 		t.Fatal(err)
 	}
 	replaceCatalogueInput(t, tt, "Import destination mode", "Night")

@@ -147,7 +147,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if err := canvas.Click("Canvas theme mode"); err != nil {
 		t.Fatal(err)
 	}
-	if err := canvas.ChooseMenuItem("Console"); err != nil {
+	if err := canvas.Click("Console"); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := d.Eval("$romlin:color.surface.page", d.DefaultTheme()); got != "#E8E5ED" {
@@ -157,7 +157,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if err := catalogue.Click("Preview mode"); err != nil {
 		t.Fatal(err)
 	}
-	if err := catalogue.ChooseMenuItem("Console"); err != nil {
+	if err := catalogue.Click("Console"); err != nil {
 		t.Fatal(err)
 	}
 	if err := catalogue.Click("Components"); err != nil {
@@ -187,7 +187,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if err := catalogue.Click("Token mode mode"); err != nil {
 		t.Fatal(err)
 	}
-	if err := catalogue.ChooseMenuItem("Console"); err != nil {
+	if err := catalogue.Click("Console"); err != nil {
 		t.Fatal(err)
 	}
 	cancel, _ := catalogue.Find("Cancel")

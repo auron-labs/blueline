@@ -221,20 +221,19 @@ func (a *editorApp) catalogueMatrixAxis() string {
 	return ""
 }
 
+// catalogueSelect draws its popup in the window: a native menu opened from an
+// editor window gets no trigger event on X11 and so no grab.
 func (a *editorApp) catalogueSelect(c *ui.Context, label, value string, options []string, set func(string)) {
-	sel := components.NativeSelect(c, &value, stringSelectOptions(options))
-	sel.Trigger.Label(label).MinWidth(110)
-	if sel.Changed() {
+	sel := components.Select(c, &value)
+	sel.Trigger.Label(label).MinWidth(110).Children(func() { components.Text(c, value).SingleLine() })
+	sel.Popup(func(panel ui.Element) {
+		for _, option := range options {
+			sel.Item(option).Label(option).Children(func() { components.Text(c, option).SingleLine() })
+		}
+	})
+	if sel.Trigger.Changed() {
 		set(value)
 	}
-}
-
-func stringSelectOptions(values []string) []components.NativeSelectOption[string] {
-	options := make([]components.NativeSelectOption[string], len(values))
-	for i, value := range values {
-		options[i] = components.NativeSelectOption[string]{Value: value, Label: value}
-	}
-	return options
 }
 
 func (a *editorApp) matches(values ...string) bool {

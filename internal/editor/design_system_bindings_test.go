@@ -61,7 +61,7 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	if err := tt.Click("Bind Fill"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("$romlin:color.action.primary"); err != nil {
+	if err := tt.Click("$romlin:color.action.primary"); err != nil {
 		t.Fatal(err)
 	}
 	if s.doc.FindLocal("screen").Str("fill") != "$romlin:color.action.primary" || !tt.HasText("#B5A8DC") {
@@ -76,7 +76,7 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	if err := tt.Click("Bind Stroke"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("$romlin:color.action.primary"); err != nil {
+	if err := tt.Click("$romlin:color.action.primary"); err != nil {
 		t.Fatal(err)
 	}
 	stroke := (s.doc.FindLocal("screen")).Props["stroke"].(map[string]any)
@@ -86,7 +86,7 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	if err := tt.Click("Bind Width"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("$romlin:space.md"); err != nil {
+	if err := tt.Click("$romlin:space.md"); err != nil {
 		t.Fatal(err)
 	}
 	if s.doc.FindLocal("screen").Str("width") != "$romlin:space.md" {

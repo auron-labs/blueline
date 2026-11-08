@@ -138,7 +138,7 @@ func (a *editorApp) toolbar(c *ui.Context) {
 		components.Button(c, "Fit", components.ButtonGhost).Height(32).Padding(0, 10).OnClick(s.zoomFitAll)
 		components.Button(c, "Snap", snapVariant(s.snapOn)).Height(32).Padding(0, 10).OnClick(func() { s.snapOn = !s.snapOn })
 		components.Button(c, "Px", snapVariant(appPrefs.SnapPixel)).Height(32).Padding(0, 10).Label("Snap to pixel").OnClick(func() { appPrefs.SnapPixel = !appPrefs.SnapPixel; appPrefs.save() })
-		components.IconButton(c, lucide.Settings2(), "View options", components.IconButtonPlain).Menu(func(m *ui.Menu) {
+		components.IconButton(c, lucide.Settings2(), "View options", components.IconButtonPlain).PopoverMenuButton(func(m *ui.Menu) {
 			if m.Item("Layers panel").Checked(s.showLayers).Chosen() {
 				s.showLayers = !s.showLayers
 			}
@@ -564,7 +564,7 @@ func (a *editorApp) canvas(c *ui.Context) {
 		p := appPalette(c)
 		ui.Row(c).Absolute().Right(16).Bottom(16).Height(40).Padding(3).Gap(2).AlignItems(ui.Center).Background(p.panel).Border(1, p.border).Radius(10).Children(func() {
 			components.IconButton(c, lucide.Minus(), "Zoom out", components.IconButtonPlain).OnClick(func() { a.sess.zoomAt(P{a.sess.viewW / 2, a.sess.viewH / 2}, 1/1.25) })
-			components.Button(c, fmt.Sprintf("%.0f%%", a.sess.zoom*100), components.ButtonGhost).Width(58).Height(32).Padding(0).Label("Zoom level").Menu(func(m *ui.Menu) {
+			components.Button(c, fmt.Sprintf("%.0f%%", a.sess.zoom*100), components.ButtonGhost).Width(58).Height(32).Padding(0).Label("Zoom level").PopoverMenuButton(func(m *ui.Menu) {
 				if m.Item("100%").Chosen() {
 					a.sess.zoomAt(P{a.sess.viewW / 2, a.sess.viewH / 2}, 1/a.sess.zoom)
 				}
@@ -931,7 +931,7 @@ func (a *editorApp) inspector(c *ui.Context) {
 			components.Text(c, "ACTIONS").FontSize(11).LetterSpacing(.8).TextColor(p.muted)
 			a.exportButtons(c)
 			a.importButtons(c)
-			components.Button(c, "Document actions…", components.ButtonSecondary).FillWidth().Height(32).Menu(func(m *ui.Menu) {
+			components.Button(c, "Document actions…", components.ButtonSecondary).FillWidth().Height(32).PopoverMenuButton(func(m *ui.Menu) {
 				if m.Item("New browser node").Chosen() {
 					a.newBrowserNode()
 				}
@@ -1271,7 +1271,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 // (IO-04/05).
 func (a *editorApp) exportButtons(c *ui.Context) {
 	s := a.sess
-	components.Button(c, "Export…", components.ButtonSecondary).FillWidth().Height(32).Menu(func(m *ui.Menu) {
+	components.Button(c, "Export…", components.ButtonSecondary).FillWidth().Height(32).PopoverMenuButton(func(m *ui.Menu) {
 		if m.Item("Export token JSON…").Chosen() {
 			a.beginTokenExport()
 		}
@@ -1361,7 +1361,7 @@ func (a *editorApp) htmlExportMenu(m *ui.Menu) {
 
 func (a *editorApp) importButtons(c *ui.Context) {
 	s := a.sess
-	components.Button(c, "Import…", components.ButtonSecondary).FillWidth().Height(32).Menu(func(m *ui.Menu) {
+	components.Button(c, "Import…", components.ButtonSecondary).FillWidth().Height(32).PopoverMenuButton(func(m *ui.Menu) {
 		if m.Item("Import token JSON…").Chosen() {
 			a.chooseTokenImport()
 		}

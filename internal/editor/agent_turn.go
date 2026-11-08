@@ -75,6 +75,15 @@ func (h *toolHost) projectBusy(project *projects.Project, design string) bool {
 	return false
 }
 
+// invalidateSessions redraws every open design's window. Main thread only.
+func (h *toolHost) invalidateSessions() {
+	for _, s := range h.sessions {
+		if s.invalidateFn != nil {
+			s.invalidateFn()
+		}
+	}
+}
+
 // beginTurn starts an agent turn, refusing when its project already has one.
 func (h *toolHost) beginTurn(project *projects.Project, design string) (string, error) {
 	h.mu.Lock()

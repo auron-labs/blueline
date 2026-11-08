@@ -385,7 +385,7 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			components.Text(c, "Project designs").FontSize(12).Grow(1)
 			components.IconButton(c, lucide.Plus(), "New project design", components.IconButtonCompact).Disabled(a.nav.creating).OnClick(a.newNavigationDocument)
-			components.IconButton(c, lucide.Ellipsis(), "Project actions", components.IconButtonCompact).Menu(func(m *ui.Menu) {
+			components.IconButton(c, lucide.Ellipsis(), "Project actions", components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
 				if m.Item("New design system").Disabled(a.activeProject() == nil).Chosen() {
 					if p := a.activeProject(); p != nil {
 						a.systemDialog = newSystemDocumentDialog(*p)

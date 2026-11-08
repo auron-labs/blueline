@@ -113,7 +113,6 @@ func (p *agentPanel) newConversation() {
 func (a *editorApp) agentView(c *ui.Context) {
 	p, colors := &a.agent, appPalette(c)
 	conversation := p.conversation()
-	_, hasProvider := p.selectedProvider()
 	busy := !p.running && a.agentBusyElsewhere()
 	ui.Column(c).Grow(1).FillWidth().Children(func() {
 		ui.Row(c).Padding(12).Gap(6).BorderWidth(0, 0, 1, 0).BorderColor(colors.border).Children(func() {
@@ -180,7 +179,7 @@ func (a *editorApp) agentView(c *ui.Context) {
 							}
 						})
 					} else {
-						components.Button(c, "↑", components.ButtonPrimary).Label("Send to agent").Disabled(strings.TrimSpace(p.prompt) == "" || a.win == nil || !hasProvider || p.discovering || busy).OnClick(a.startAgent)
+						components.Button(c, "↑", components.ButtonPrimary).Label("Send to agent").Disabled(a.win == nil || a.sendBlocked()).OnClick(a.startAgent)
 					}
 				})
 			})
@@ -235,6 +234,15 @@ func (a *editorApp) cancelAgent() {
 // working in this window's project; a project runs one agent at a time.
 func (a *editorApp) agentBusyElsewhere() bool {
 	return a.doc != nil && appTools.projectBusy(a.activeProject(), a.doc.Path())
+}
+
+// sendBlocked reports whether the panel cannot start a turn now: the prompt is
+// empty, no agent is chosen or still being found, or this project already has
+// a turn running.
+func (a *editorApp) sendBlocked() bool {
+	p := &a.agent
+	_, hasProvider := p.selectedProvider()
+	return strings.TrimSpace(p.prompt) == "" || !hasProvider || p.discovering || p.running || a.agentBusyElsewhere()
 }
 
 func (a *editorApp) startAgent() {
@@ -323,6 +331,9 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	steps := p.live
 	p.running, p.cancel, p.turn, p.live, p.pending = false, nil, "", nil, nil
 	changed := appTools.endTurn(token)
+	// Other windows in the project were waiting on this turn; nothing else
+	// would redraw them to enable their Send.
+	appTools.invalidateSessions()
 	if ctx.Err() != nil {
 		err = ctx.Err()
 	}
