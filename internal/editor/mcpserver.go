@@ -345,6 +345,9 @@ func (s *session) runSnippet(input, label string) (any, error) {
 				if raw := call.Arguments[1].Export(); raw != nil {
 					props, _ = raw.(map[string]any)
 				}
+				if err := strokeError(props["stroke"]); err != nil {
+					panic(vm.NewGoError(err))
+				}
 				n := &pen.Node{Type: typ, ID: d.NewID(typ), Props: props}
 				var parent *pen.Node
 				if len(call.Arguments) > 2 {
@@ -356,13 +359,18 @@ func (s *session) runSnippet(input, label string) (any, error) {
 				written = append(written, n.ID)
 				return vm.ToValue(n.ID)
 			},
-			"set": func(id, key string, v any) bool {
+			"set": func(id, key string, v any) (bool, error) {
+				if key == "stroke" {
+					if err := strokeError(v); err != nil {
+						return false, err
+					}
+				}
 				if n := find(id); n != nil {
 					n.Set(key, v)
 					written = append(written, id)
-					return true
+					return true, nil
 				}
-				return false
+				return false, nil
 			},
 			"remove": func(id string) bool {
 				if n := find(id); n != nil {
@@ -451,6 +459,9 @@ func (h *toolHost) getStyle(turn *agentTurn, payload json.RawMessage) (any, erro
 		result := map[string]any{"name": "document", "variables": s.doc.Variables, "themes": s.doc.Themes}
 		if system := s.doc.DesignSystemContext(); system != nil {
 			result["designSystem"] = system
+		} else if available := h.availableDesignSystems(turn); len(available) > 0 {
+			result["availableDesignSystems"] = available
+			result["note"] = "This design has no design system attached. Attach one with attach_design_system, then call get_style again."
 		}
 		return result, nil
 	}

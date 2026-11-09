@@ -78,3 +78,46 @@ func TestBakedZoomMatchesScaledPainter(t *testing.T) {
 		}
 	}
 }
+
+// TestZoomedOutTextStaysInItsBox paints text at a size below the theme's font,
+// where the painter's own line height would push it out of its box.
+func TestZoomedOutTextStaysInItsBox(t *testing.T) {
+	prev := pen.TextMeasure
+	pen.TextMeasure = pen.EstimateMeasurer{}
+	t.Cleanup(func() { pen.TextMeasure = prev })
+	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
+	 {"id":"f","type":"frame","x":0,"y":0,"width":800,"height":400,"layout":"none","fill":"#FFFFFF","children":[
+	  {"id":"t","type":"text","x":20,"y":100,"width":300,"height":20,"content":"Search","fontSize":14,"lineHeight":1.4,"textGrowth":"fixed-width-height","fill":"#000000"}]}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const zoom = 0.4
+	boxes, roots := doc.Layout(pen.TextMeasure)
+	view := pen.Rect{W: 600 / zoom, H: 500 / zoom}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Width(600).Height(500).Draw(func(p *ui.Painter, _ ui.Rect) {
+			renderScaled(doc, p, boxes, roots, canvasMeasurer{p}, NewImageCache(), zoom, &view, true)
+		})
+	}, 600, 500)
+	tt.Frame()
+	img := tt.Image()
+	top, bottom := -1, -1
+	for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y++ {
+		for x := img.Bounds().Min.X; x < img.Bounds().Max.X; x++ {
+			if r, _, _, _ := img.At(x, y).RGBA(); r < 0x8000 {
+				if top < 0 {
+					top = y
+				}
+				bottom = y
+				break
+			}
+		}
+	}
+	if top < 0 {
+		t.Fatal("no text painted")
+	}
+	// The box runs from 40 to 48 on screen.
+	if top < 38 || bottom > 50 {
+		t.Errorf("text ink spans y %d to %d, outside its box at 40 to 48", top, bottom)
+	}
+}

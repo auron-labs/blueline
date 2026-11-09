@@ -116,7 +116,7 @@ type textPlacement struct {
 // height with the glyphs centred in it; unset keeps the font's own line
 // height and returns no lines.
 func (st *drawState) measureSpan(p *ui.Painter, n *pen.Node, t pen.Theme, span ui.Span, wrap float32) (w, h float32, lines []textLine) {
-	w, h = p.MeasureText(wrap, span)
+	onSpanMetrics(p, span, func() { w, h = p.MeasureText(wrap, span) })
 	lh, _ := st.d.EvalNum(n, "lineHeight", t)
 	if lh <= 0 {
 		return w, h, nil
@@ -157,19 +157,39 @@ func (st *drawState) placeText(p *ui.Painter, n *pen.Node, box pen.Rect, t pen.T
 	return textPlacement{x: float64(dx) + box.X, y: float64(dy) + box.Y, w: float64(w), h: float64(h), wrap: wrap, lines: lines}
 }
 
+// onSpanMetrics runs fn with the painter's theme font set to span's. The
+// painter gives every line at least the height and baseline of the theme font,
+// so without this a span smaller than it, as all text is when zoomed out,
+// sits below where its layout put it.
+func onSpanMetrics(p *ui.Painter, span ui.Span, fn func()) {
+	t := p.Theme()
+	font, size := t.Font, t.FontSize
+	if span.Font != "" {
+		t.Font = span.Font
+	}
+	t.FontSize = span.Size
+	fn()
+	t.Font, t.FontSize = font, size
+}
+
+// richText paints span on lines of its own font's height.
+func richText(p *ui.Painter, x, y, width float32, span ui.Span) {
+	onSpanMetrics(p, span, func() { p.RichText(x, y, width, span) })
+}
+
 // drawSpan paints the placed text with the span's colour.
 func (st *drawState) drawSpan(p *ui.Painter, span ui.Span, pl textPlacement) {
 	lines := pl.lines
 	if lines == nil {
 		if !st.baked {
-			p.RichText(float32(pl.x), float32(pl.y), pl.wrap, span)
+			richText(p, float32(pl.x), float32(pl.y), pl.wrap, span)
 			return
 		}
 		// Text that fits one line needs no breaking.
 		if natural, _ := p.MeasureText(0, span); pl.wrap == 0 || natural <= pl.wrap && !strings.Contains(span.Text, "\n") {
 			scaled := span
 			scaled.Size, scaled.LetterSpacing = st.px(float64(span.Size)), st.px(float64(span.LetterSpacing))
-			p.RichText(st.px(pl.x), st.px(pl.y), 0, scaled)
+			richText(p, st.px(pl.x), st.px(pl.y), 0, scaled)
 			return
 		}
 		lines = wrappedLines(span, pl.wrap)
@@ -178,7 +198,7 @@ func (st *drawState) drawSpan(p *ui.Painter, span ui.Span, pl textPlacement) {
 	scaled.Size, scaled.LetterSpacing = st.px(float64(span.Size)), st.px(float64(span.LetterSpacing))
 	for _, line := range lines {
 		scaled.Text = line.text
-		p.RichText(st.px(pl.x), st.px(pl.y+float64(line.y)), 0, scaled)
+		richText(p, st.px(pl.x), st.px(pl.y+float64(line.y)), 0, scaled)
 	}
 }
 
@@ -259,7 +279,7 @@ func (st *drawState) note(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 	p.Fill(r, withAlpha(c, opacity), st.px(4))
 	content, _ := st.d.EvalStr(n, "content", t)
 	ink := ui.RGB(60, 50, 10)
-	p.RichText(r.X+st.px(8), r.Y+st.px(8), r.W-st.px(16), ui.Span{Text: content, Size: st.px(13), Color: withAlpha(ink, opacity)})
+	richText(p, r.X+st.px(8), r.Y+st.px(8), r.W-st.px(16), ui.Span{Text: content, Size: st.px(13), Color: withAlpha(ink, opacity)})
 }
 
 // pathBuilder is the part of path construction that the painter's ui.Path and
@@ -509,7 +529,7 @@ func (st *drawState) icon(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 	p.StrokeDashed(r, c, maxf(st.px(2), r.W/12), st.px(1.5))
 	span := ui.Span{Text: "?", Size: r.H / 2, Color: c}
 	w, _ := p.MeasureText(0, span)
-	p.RichText(r.X+(r.W-w)/2, r.Y+r.H/4, r.W, span)
+	richText(p, r.X+(r.W-w)/2, r.Y+r.H/4, r.W, span)
 }
 
 // scriptPlaceholder marks a script node's region when it produced no
@@ -535,8 +555,8 @@ func (st *drawState) browserNode(p *ui.Painter, e *pen.Expanded, box pen.Rect, t
 	bar := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: st.px(28)}
 	p.Fill(bar, ui.RGBA(226, 230, 240, 1.0000), st.px(8))
 	if url != "" {
-		p.RichText(r.X+st.px(10), r.Y+st.px(7), r.W-st.px(20), ui.Span{Text: url, Size: st.px(12), Color: ui.RGB(70, 74, 90)})
+		richText(p, r.X+st.px(10), r.Y+st.px(7), r.W-st.px(20), ui.Span{Text: url, Size: st.px(12), Color: ui.RGB(70, 74, 90)})
 	}
-	p.RichText(r.X+st.px(16), r.Y+st.px(48), r.W-st.px(32), ui.Span{Text: "Browser node", Size: st.px(15), Weight: 600, Color: ui.RGB(70, 74, 90)})
-	p.RichText(r.X+st.px(16), r.Y+st.px(72), r.W-st.px(32), ui.Span{Text: "Live page embedding requires a web runtime host.", Size: st.px(12), Color: ui.RGB(120, 124, 140)})
+	richText(p, r.X+st.px(16), r.Y+st.px(48), r.W-st.px(32), ui.Span{Text: "Browser node", Size: st.px(15), Weight: 600, Color: ui.RGB(70, 74, 90)})
+	richText(p, r.X+st.px(16), r.Y+st.px(72), r.W-st.px(32), ui.Span{Text: "Live page embedding requires a web runtime host.", Size: st.px(12), Color: ui.RGB(120, 124, 140)})
 }

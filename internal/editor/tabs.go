@@ -81,18 +81,32 @@ func (a *editorApp) selectTab() {
 	}
 	tabSequence++
 	a.tabOrder = tabSequence
+	disableWindowAnimation(a.win)
 	a.win.Show()
 	a.win.Focus()
-	for _, peer := range shown {
-		peer.win.Hide()
-	}
+	a.replacing = shown
 }
 
-// tabFocused runs when a's window gains focus: if another tab is on screen,
-// a takes its place.
+// hideReplacedTabs hides the windows a replaced, once a has painted. Hiding
+// them any earlier would show the desktop or a blank window between the two.
+func (a *editorApp) hideReplacedTabs() {
+	if len(a.replacing) == 0 {
+		return
+	}
+	replaced := a.replacing
+	a.replacing = nil
+	a.win.Update(func() {
+		for _, peer := range replaced {
+			peer.win.Hide()
+		}
+	})
+}
+
+// tabFocused runs when a's window gains focus: if another tab is on screen and
+// was not replaced by a, a takes its place.
 func (a *editorApp) tabFocused() {
 	for _, peer := range a.tabPeers() {
-		if peer.win.IsVisible() {
+		if peer.win.IsVisible() && peer.tabOrder >= a.tabOrder {
 			a.selectTab()
 			return
 		}

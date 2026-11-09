@@ -117,6 +117,24 @@ func plainJS(v any) (any, error) {
 	return out, err
 }
 
+// strokeError rejects a stroke written as a {fill, thickness} object. The
+// schema's stroke is a list of fills, and such an object would save but paint
+// nothing.
+func strokeError(v any) error {
+	for _, f := range pen.FillList(v) {
+		m, ok := f.(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, key := range []string{"fill", "thickness", "align", "join", "cap"} {
+			if _, found := m[key]; found {
+				return fmt.Errorf("stroke has no %q key: stroke is a colour, a $variable or a fill object such as {type: \"color\", color: \"#000000\"}; set strokeWidth, strokeAlignment, strokeLinecap and strokeLinejoin as properties of the node", key)
+			}
+		}
+	}
+	return nil
+}
+
 // installDocHelpers adds the inspection and structure methods to doc. find
 // reads the transaction's live document; note reports the layers a helper
 // read or changed, for the canvas highlight. Methods that name a missing node or
@@ -154,6 +172,83 @@ func installDocHelpers(doc map[string]any, d *pen.Document, find func(string) *p
 			return 0, errors.New("index must be an integer")
 		}
 		return int(f), nil
+	}
+
+	// tree([id], [depth]) → an outline small enough to read back from a design
+	// of thousands of layers: id, type, name and text content, with deeper
+	// levels reduced to a childCount.
+	var outline func(n *pen.Node, depth int) map[string]any
+	outline = func(n *pen.Node, depth int) map[string]any {
+		entry := map[string]any{"id": n.ID, "type": n.Type}
+		if name := n.Str("name"); name != "" {
+			entry["name"] = name
+		}
+		if n.Type == "text" {
+			entry["content"] = truncate(n.Str("content"), 40)
+		}
+		switch {
+		case len(n.Children) == 0:
+		case depth <= 0:
+			entry["childCount"] = len(n.Children)
+		default:
+			children := make([]map[string]any, len(n.Children))
+			for i, child := range n.Children {
+				children[i] = outline(child, depth-1)
+			}
+			entry["children"] = children
+		}
+		return entry
+	}
+	doc["tree"] = func(id, depthArg any) (any, error) {
+		depth := 2
+		if depthArg != nil {
+			var err error
+			if depth, err = index(depthArg); err != nil {
+				return nil, err
+			}
+		}
+		parent, err := mustParent(id)
+		if err != nil {
+			return nil, err
+		}
+		if parent != nil {
+			note(false, parent.ID)
+			return outline(parent, depth), nil
+		}
+		roots := make([]map[string]any, len(d.Children))
+		for i, root := range d.Children {
+			roots[i] = outline(root, depth)
+		}
+		return roots, nil
+	}
+
+	// resizeHeight(id, height) sets a node's height and adds the same change
+	// to every ancestor with a fixed height, which do not follow their content.
+	doc["resizeHeight"] = func(id string, value any) ([]string, error) {
+		n, err := mustFind(id)
+		if err != nil {
+			return nil, err
+		}
+		height, ok := pen.Number(value)
+		if !ok || height < 0 {
+			return nil, errors.New("height must be a number of at least 0")
+		}
+		boxes, roots := d.Layout(pen.TextMeasure)
+		bounds := newLayoutIndex(boxes, roots).bounds(d, id)
+		if bounds == nil {
+			return nil, fmt.Errorf("%q has no layout", id)
+		}
+		delta := height - bounds["height"].(float64)
+		n.Set("height", height)
+		changed := []string{id}
+		for parent := n.Parent(); parent != nil; parent = parent.Parent() {
+			if h, ok := pen.Number(parent.Props["height"]); ok {
+				parent.Set("height", max(h+delta, 0))
+				changed = append(changed, parent.ID)
+			}
+		}
+		note(true, changed...)
+		return changed, nil
 	}
 
 	// bounds(id) → {x, y, width, height} in document coordinates after
@@ -299,6 +394,9 @@ func installDocHelpers(doc map[string]any, d *pen.Document, find func(string) *p
 	doc["setOverride"] = func(refID, path string, props map[string]any) (bool, error) {
 		ref, err := mustInstance(refID)
 		if err != nil {
+			return false, err
+		}
+		if err := strokeError(props["stroke"]); err != nil {
 			return false, err
 		}
 		plain, err := plainJS(props)

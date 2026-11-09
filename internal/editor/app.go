@@ -48,6 +48,7 @@ type editorApp struct {
 	tabKey            string      // project folder shared by the tab group
 	tabOrder          int
 	selecting         bool
+	replacing         []*editorApp // tabs to hide once this window has painted
 	sidebarTab        string
 	inspectorSettings bool
 	catalogue         catalogueState
@@ -81,7 +82,7 @@ func (m canvasMeasurer) MeasureText(n *pen.Node, d *pen.Document, t pen.Theme, c
 func (a *editorApp) view(c *ui.Context) {
 	applyAppearance(c)
 	a.sess.layerHover = ""
-	ui.Column(c).Fill().Background(appPalette(c).bg).Children(func() {
+	ui.Column(c).Fill().Background(appPalette(c).bg).Draw(func(*ui.Painter, ui.Rect) { a.hideReplacedTabs() }).Children(func() {
 		a.documentbar(c)
 		isSystem := a.sess.doc.DesignSystem() != nil
 		if isSystem {

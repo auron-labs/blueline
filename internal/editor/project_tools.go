@@ -105,6 +105,26 @@ func (h *toolHost) listDesigns(turn *agentTurn) (any, error) {
 	}, nil
 }
 
+// availableDesignSystems lists the design systems of the tool's project, for
+// a design not attached to one. Without a project there are none to offer.
+func (h *toolHost) availableDesignSystems(turn *agentTurn) []map[string]any {
+	project, err := h.project(turn)
+	if err != nil {
+		return nil
+	}
+	found, err := projects.DiscoverDesigns(project)
+	if err != nil {
+		return nil
+	}
+	var systems []map[string]any
+	for _, d := range found {
+		if d.System && d.Err == nil {
+			systems = append(systems, map[string]any{"name": d.Name, "filePath": d.Path})
+		}
+	}
+	return systems
+}
+
 // createDesign adds a design to the project and opens it, so that the caller
 // can edit it and the user can see and undo the edits.
 func (h *toolHost) createDesign(turn *agentTurn, payload json.RawMessage) (any, error) {

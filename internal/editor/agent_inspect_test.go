@@ -452,3 +452,67 @@ func TestExecuteEditsContract(t *testing.T) {
 		t.Fatalf("patched: %v %q", got, errText)
 	}
 }
+
+func TestExecuteRejectsStrokeWithoutSchemaShape(t *testing.T) {
+	f := newInspectFixture(t)
+	for _, js := range []string{
+		`doc.create("rectangle", {width: 10, height: 10, stroke: {fill: "#000000", thickness: 1}})`,
+		`const id = doc.create("rectangle", {width: 10, height: 10}); doc.set(id, "stroke", [{fill: "#000000"}])`,
+	} {
+		if _, errText := f.execute(js); !strings.Contains(errText, "strokeWidth") {
+			t.Errorf("%s: error = %q, want guidance naming strokeWidth", js, errText)
+		}
+	}
+	if got := len(f.s.doc.Children); got != 0 {
+		t.Errorf("rejected strokes left %d nodes", got)
+	}
+	if _, errText := f.execute(`doc.create("rectangle", {width: 10, height: 10, stroke: {type: "color", color: "#000000"}, strokeWidth: 2})`); errText != "" {
+		t.Errorf("schema stroke rejected: %s", errText)
+	}
+}
+
+func TestExecuteTreeLimitsDepth(t *testing.T) {
+	f := newInspectFixture(t)
+	result, errText := f.execute(`
+		const a = doc.create("frame", {name: "Page", width: 100, height: 100});
+		const b = doc.create("frame", {width: 100, height: 100}, a);
+		const c = doc.create("frame", {width: 100, height: 100}, b);
+		doc.create("text", {content: "Hello"}, c);
+		return {shallow: doc.tree(a, 1), whole: doc.tree(null, 3), deep: doc.tree(c, 1)};`)
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	got := result.(map[string]any)
+	shallow := got["shallow"].(map[string]any)
+	if shallow["name"] != "Page" {
+		t.Errorf("name = %v", shallow["name"])
+	}
+	child := shallow["children"].([]any)[0].(map[string]any)
+	if child["childCount"] != 1. || child["children"] != nil {
+		t.Errorf("child past the depth = %v", child)
+	}
+	if roots := got["whole"].([]any); len(roots) != 1 {
+		t.Errorf("whole design has %d roots", len(roots))
+	}
+	text := got["deep"].(map[string]any)["children"].([]any)[0].(map[string]any)
+	if text["content"] != "Hello" {
+		t.Errorf("text entry = %v", text)
+	}
+}
+
+func TestExecuteResizeHeightMovesFixedAncestors(t *testing.T) {
+	f := newInspectFixture(t)
+	result, errText := f.execute(`
+		const page = doc.create("frame", {width: 100, height: 500});
+		const hug = doc.create("frame", {width: 100, layout: "vertical"}, page);
+		const card = doc.create("frame", {width: 100, height: 200}, hug);
+		const changed = doc.resizeHeight(card, 260);
+		return {changed, page: doc.get(page, "height"), card: doc.get(card, "height"), hug: doc.get(hug, "height") ?? null};`)
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	got := result.(map[string]any)
+	if got["page"] != 560. || got["card"] != 260. || got["hug"] != nil || len(got["changed"].([]any)) != 2 {
+		t.Errorf("after resize: %v", got)
+	}
+}

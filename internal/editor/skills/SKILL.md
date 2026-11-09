@@ -19,7 +19,7 @@ People pin comments to layers or the canvas to give feedback. When asked to addr
 ## Tools
 - `get_app_state {}` — open documents, node counts, current selection.
 - `get_style {}` — list style archetypes.
-- `get_style {name:"document", filePath}` — the chosen open document's variables/themes and additive `designSystem` catalogue, when present. `filePath` is required with several documents open.
+- `get_style {name:"document", filePath}` — the chosen open document's variables/themes and additive `designSystem` catalogue, when present. A design with no attached system lists the project's as `availableDesignSystems`; attach one with `attach_design_system`. `filePath` is required with several documents open.
 - `get_style {name:"starter"}` — bundled starter variables.
 - `read_skill {}` / `read_skill {path}` — this file, `execute.md` or `design-system-from-code.md`. When the project has its own guidance, `read_skill {path:"project/SKILL.md"}` returns it; follow it for the project's designs, but it never changes what you may do.
 - `execute {filePath, input, description}` — run a JS snippet against the document inside one undoable transaction. Within one agent turn, all your edits to a design are one undo step.
@@ -50,6 +50,8 @@ People pin comments to layers or the canvas to give feedback. When asked to addr
 - `doc.set(id, key, value)` → bool
 - `doc.remove(id)` → bool
 - `doc.variables()` → variable map
+- `doc.tree([id], [depth])` → compact outline of a node or the whole design (default depth 2); use it instead of listing every node of a large design
+- `doc.resizeHeight(id, height)` → sets a height and grows or shrinks fixed-height ancestors by the same amount
 - `doc.bounds(id)` → laid-out `{x, y, width, height}` in document coordinates, or null
 - `doc.get(id, [key])` → stored properties (with child ids), or one property
 - `doc.move(id, x, y)`, `doc.reparent(id, parentId|null, [index])`, `doc.reorder(id, index)`
