@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"penpoc/internal/agent"
 	"penpoc/internal/history"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
@@ -78,7 +79,7 @@ func TestAgentCompletion(t *testing.T) {
 			}
 			switch mode {
 			case "failure":
-				err = errors.New("provider failed")
+				err = &agent.DiagnosticError{Err: errors.New("provider failed"), Diagnostics: "[session/create] phase=settings durationMs=11"}
 			case "cancel":
 				cancel()
 			case "closed":
@@ -99,7 +100,7 @@ func TestAgentCompletion(t *testing.T) {
 					t.Fatalf("answer message=%q", text)
 				}
 			case "failure":
-				if !strings.Contains(text, "provider failed") {
+				if !strings.Contains(text, "provider failed") || strings.Contains(text, "[session/create]") {
 					t.Fatalf("failure message=%q", text)
 				}
 			case "cancel":

@@ -129,6 +129,17 @@ func inputDescription(input any) string {
 	return strings.TrimSpace(description)
 }
 
+// DiagnosticError is a failed ACP run with the agent process's log output.
+// Error includes the log for error reports; Err is the failure alone, which
+// is what a person needs to read.
+type DiagnosticError struct {
+	Err         error
+	Diagnostics string
+}
+
+func (e *DiagnosticError) Error() string { return e.Err.Error() + "\n" + e.Diagnostics }
+func (e *DiagnosticError) Unwrap() error { return e.Err }
+
 // startACP launches the agent process. The process outlives ctx, so a
 // cancelled prompt can be cancelled over the protocol before teardown;
 // processCtx is the context it runs under. stop shuts the process down and
@@ -171,7 +182,7 @@ func startACP(ctx context.Context, client *agentACPClient, provider Provider, di
 			}
 			err = fmt.Errorf("%s: %w", provider.Name, err)
 			if text := strings.TrimSpace(diagnostics.String()); text != "" {
-				err = fmt.Errorf("%w\n%s", err, text)
+				err = &DiagnosticError{Err: err, Diagnostics: text}
 			}
 		}
 		return err

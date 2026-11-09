@@ -395,7 +395,12 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 		text = "Stopped before finishing."
 	case err != nil:
 		errreport.Capture(err)
-		text = "The agent stopped: " + err.Error()
+		// The provider's process log is for the error report, not the transcript.
+		shown := err
+		if diagnostic := (*agent.DiagnosticError)(nil); errors.As(err, &diagnostic) {
+			shown = diagnostic.Err
+		}
+		text = "The agent stopped: " + shown.Error()
 	case text == "":
 		text = "Done."
 	}
