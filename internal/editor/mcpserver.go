@@ -66,6 +66,7 @@ type toolHost struct {
 	activeProject func() *projects.Project                       // the project for clients that are not Agent panel turns
 	closeDesign   func(path string)                              // closes a design's editor window without keeping its unsaved edits
 	askExternal   func(agent.Permission) (agent.Decision, error) // asks the user for clients that are not Agent panel turns
+	projects      func() []projects.Project                      // the projects paths belong to; the app's registered projects when nil
 
 	failedSnippets map[string]string // editId → latest failed execute snippet, kept for `edits` retries
 	editSeq        int

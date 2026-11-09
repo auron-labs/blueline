@@ -119,7 +119,7 @@ func (h *toolHost) planDeletion(kind deleteKind, clientID string, payload json.R
 	if turn != nil && !turn.allows(p.FilePath) {
 		return deletion{}, turn.scopeError(p.FilePath)
 	}
-	project, err := projectDesignFile(p.FilePath)
+	project, err := h.projectDesignFile(p.FilePath)
 	if err != nil {
 		return deletion{}, err
 	}

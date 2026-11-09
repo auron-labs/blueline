@@ -1,0 +1,164 @@
+package editor
+
+// A fake Codex for the headless agent tests. A script named codex on PATH
+// re-runs this test binary, which reads the arguments Penpoc gives Codex and
+// reaches the tool host through the same MCP relay `penpoc mcp` uses.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+const (
+	fakeCodexEnv = "PENPOC_FAKE_CODEX" // scenario to play
+	fakeLogEnv   = "PENPOC_FAKE_LOG"   // file that receives the invocation, as JSON
+	fakeReadyEnv = "PENPOC_FAKE_READY" // file the "wait" scenario creates once it has edited
+)
+
+// installFakeCodex puts a codex executable on PATH, and nothing else.
+func installFakeCodex(t *testing.T, scenario string) (logPath string) {
+	t.Helper()
+	bin := t.TempDir()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\nexec '" + self + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logPath = filepath.Join(t.TempDir(), "invocation.json")
+	t.Setenv("PATH", bin)
+	t.Setenv(fakeCodexEnv, scenario)
+	t.Setenv(fakeLogEnv, logPath)
+	return logPath
+}
+
+type fakeInvocation struct {
+	Args   []string
+	Prompt string
+}
+
+func readInvocation(t *testing.T, path string) fakeInvocation {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("the agent was not run: %v", err)
+	}
+	var inv fakeInvocation
+	if err := json.Unmarshal(raw, &inv); err != nil {
+		t.Fatal(err)
+	}
+	return inv
+}
+
+func (inv fakeInvocation) after(flag string) string {
+	for i, a := range inv.Args {
+		if a == flag && i+1 < len(inv.Args) {
+			return inv.Args[i+1]
+		}
+	}
+	return ""
+}
+
+func runFakeCodex(scenario string, args []string) int {
+	if len(args) > 0 && args[0] == "debug" {
+		fmt.Println(`{"models":[{"slug":"fake-1","display_name":"Fake One","visibility":"list","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"}]}]}`)
+		return 0
+	}
+	prompt, _ := io.ReadAll(os.Stdin)
+	raw, _ := json.Marshal(fakeInvocation{Args: args, Prompt: string(prompt)})
+	_ = os.WriteFile(os.Getenv(fakeLogEnv), raw, 0o644)
+	if scenario == "fail" {
+		fmt.Fprintln(os.Stderr, "the model is unavailable")
+		return 3
+	}
+
+	var out string
+	env := map[string]string{}
+	for i, a := range args {
+		switch {
+		case a == "--output-last-message":
+			out = args[i+1]
+		case strings.HasPrefix(a, "mcp_servers.penpoc.env="):
+			for _, m := range regexp.MustCompile(`"([A-Z_]+)"="([^"]*)"`).FindAllStringSubmatch(a, -1) {
+				env[m[1]] = m[2]
+			}
+		}
+	}
+	os.Setenv(agentTurnEnv, env[agentTurnEnv])
+	sock := env[toolSocketEnv]
+	design := regexp.MustCompile(`Current design: (\S+)`).FindStringSubmatch(string(prompt))[1]
+
+	n := 0
+	call := func(tool, description string, args any) (string, error) {
+		n++
+		id := fmt.Sprintf("c%d", n)
+		input, _ := json.Marshal(args)
+		event := func(kind, status string) {
+			fmt.Printf(`{"type":"item.%s","item":{"id":%q,"type":"mcp_tool_call","server":"penpoc","tool":%q,"arguments":{"description":%q},"status":%q}}`+"\n", kind, id, tool, description, status)
+		}
+		event("started", "in_progress")
+		content, err := callToolBus(context.Background(), sock, tool, input)
+		status := "completed"
+		if err != nil {
+			status = "failed"
+		}
+		event("completed", status)
+		text := ""
+		if len(content) > 0 {
+			if t, ok := content[0].(*mcp.TextContent); ok {
+				text = t.Text
+			}
+		}
+		return text, err
+	}
+	say := func(text string) {
+		line, _ := json.Marshal(map[string]any{"type": "item.completed", "item": map[string]any{"id": "m", "type": "agent_message", "text": text}})
+		fmt.Println(string(line))
+	}
+
+	say("Starting.")
+	if _, err := call("execute", "Add a login frame", map[string]any{"filePath": design, "input": `doc.create("frame", {name: "Login", x: 0, y: 0, width: 360, height: 640})`}); err != nil {
+		say("execute failed: " + err.Error())
+		return 1
+	}
+	summary := "Done."
+	switch scenario {
+	case "design":
+		text, err := call("create_design", "Add a second screen", map[string]any{"name": "Second"})
+		if err != nil {
+			say("create_design failed: " + err.Error())
+			return 1
+		}
+		var created struct{ FilePath string }
+		_ = json.Unmarshal([]byte(text), &created)
+		if _, err := call("execute", "Fill the second screen", map[string]any{"filePath": created.FilePath, "input": `doc.create("frame", {name: "Second", x: 0, y: 0, width: 100, height: 100})`}); err != nil {
+			say("execute failed: " + err.Error())
+			return 1
+		}
+	case "delete":
+		_, err := call("delete_design", "Remove the design", map[string]any{"filePath": design})
+		if err == nil {
+			summary = "Deleted."
+		} else {
+			summary = "Not deleted: " + err.Error()
+		}
+	case "wait":
+		_ = os.WriteFile(os.Getenv(fakeReadyEnv), nil, 0o644)
+		time.Sleep(time.Minute)
+	}
+	say(summary)
+	_ = os.WriteFile(out, []byte(summary), 0o644)
+	return 0
+}

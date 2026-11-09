@@ -42,9 +42,17 @@ func mcpClientID() string {
 	return "penpoc-mcp"
 }
 
+// toolSocketEnv names the tool socket `penpoc mcp` relays to, for agents
+// started by a headless run, which serves its own rather than the app's.
+const toolSocketEnv = "PENPOC_TOOL_SOCKET"
+
 // cliMCP serves MCP on stdin/stdout until the client disconnects.
 func cliMCP() int {
-	server, err := newMCPServer(appSocketPath())
+	sock := os.Getenv(toolSocketEnv)
+	if sock == "" {
+		sock = appSocketPath()
+	}
+	server, err := newMCPServer(sock)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "mcp:", err)
 		return 1

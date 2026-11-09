@@ -94,6 +94,25 @@ Conversations are saved per project (or per design outside a project) and listed
 
 While an agent works, the layers it reads (`get_screenshot` of a layer, `doc.get`, `doc.bounds`) get a thin teal outline and the layers it creates or changes a stronger one with a light tint, each with a small "Agent" label, for about a second and a half. This follows tool calls from the Agent panel and from external `penpoc mcp` clients alike. It is drawn only on the canvas: it is not part of the document, undo history, selection, exports, screenshots or copied images, and with **Reduce motion** on it shows steadily and then disappears instead of fading.
 
+## Command line
+
+`penpoc` runs without a window or display when given a command: `validate`, `info`, `render`, `export` (see `penpoc help`), `mcp` and `serve-tools`, and the two below.
+
+`penpoc agent` runs a local agent (the same discovery, `Instructions` and tools as the Agent panel) on a design:
+
+```sh
+penpoc agent -o .pen/login.pen -p "Design a sign-in screen using the attached system"
+penpoc agent -i login.pen -o login-v2.pen -p "Add a social sign-in row" -f reference.png --export login-v2.png
+penpoc agent --list-agents
+penpoc agent --list-models --agent codex
+```
+
+`-o`/`--out` is the design the agent writes; it is created when missing and edited in place when it exists. `-i`/`--in` starts from another design: it is copied to `--out` first and never changed, and an existing `--out` that differs from `--in` is refused unless `--force` is given. The prompt is `-p`/`--prompt` or the text after `--`. `-f`/`--prompt-file` (repeatable) attaches a PNG or JPEG image or a text file, with the same checks and limits as the Agent panel. `--agent` (a name from `--list-agents`; `codex` matches `Codex · CLI`, default the first found), `--model` and `--effort` choose the harness settings, as `--list-models` shows them. `--export path`, `--export-type` and `--export-scale` export the finished design as `penpoc export` does; with `--in` and no prompt they export without running an agent.
+
+A design directly inside a folder's `.pen` directory belongs to that folder's project: the agent works in the folder and can list, create and open the project's other designs. Any other design stands alone, with its own folder as the working directory. The agent's text and labelled tool calls stream to stderr (symbols on a terminal, `tool:` lines when piped); the design path is printed on stdout, followed by the export path when one was exported. The design is saved when the turn ends, including when it fails or is interrupted with Ctrl-C, which stops the agent process; edits are validated one by one, so the file is always a valid design. Exit status is 0 on success, 1 when the agent fails, refuses, is not found or the files cannot be written, 2 for a usage error and 130 when interrupted. No one is there to approve a request, so deleting a design or any other action beyond Penpoc's own tools is denied and reported; there is no approve-all option. `browser` tool actions need the app and report so. Headless runs keep no version history.
+
+`penpoc interactive -i design.pen` reads one tool call per line from stdin (`execute {"filePath":"...","input":"..."}`, `get_screenshot {...}`; `tools` lists them) and prints each result. Changes stay in memory until `save` is called.
+
 ## Comments and agent export
 
 Comments are review notes for people and agents; they are separate from `note` layers, which are visible sticky notes on the canvas. Choose the **Comment** tool (C) and click a layer or an empty spot to pin a comment, or choose **Comment on selection** in the **Comments** tab. Open comments show as numbered pins at the top right of their layer (or at their canvas point); pins are editor chrome only and never appear in exports, screenshots or renders. The tab lists comments with an Open/Resolved filter, **Go to** (selects the layer and centres the view), **Resolve**/**Reopen** and delete. A comment whose layer was deleted stays in the list as "Layer removed". Comments are undoable edits stored in the `.pen` file under the `penpoc` extension, which pen.dev ignores.

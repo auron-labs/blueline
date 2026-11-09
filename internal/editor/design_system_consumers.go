@@ -59,7 +59,7 @@ func (h *toolHost) designDoc(path string) (*pen.Document, error) {
 // systemConsumers lists the designs in the system's project that import it
 // under any alias. A system outside every project has none.
 func (h *toolHost) systemConsumers(systemPath string) ([]systemConsumer, error) {
-	registered, err := projects.Load()
+	registered, err := h.registeredProjects()
 	if err != nil {
 		return nil, err
 	}

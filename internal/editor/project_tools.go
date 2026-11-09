@@ -215,16 +215,25 @@ func createDesignUsingSystem(project projects.Project, name, system string) (str
 	return projects.CreateNamedDesignUsingSystem(project, name, path, projects.DefaultModes(source))
 }
 
+// registeredProjects are the projects a path may belong to: the app's, or the
+// one a headless host serves.
+func (h *toolHost) registeredProjects() ([]projects.Project, error) {
+	if h.projects != nil {
+		return h.projects(), nil
+	}
+	return projects.Load()
+}
+
 // projectDesignFile checks that path is a .pen file in a registered project's
 // .pen folder and returns that project.
-func projectDesignFile(path string) (projects.Project, error) {
+func (h *toolHost) projectDesignFile(path string) (projects.Project, error) {
 	if path == "" {
 		return projects.Project{}, errors.New("filePath required")
 	}
 	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Ext(path), ".pen") {
 		return projects.Project{}, fmt.Errorf("%q is not the absolute path of a .pen design", path)
 	}
-	registered, err := projects.Load()
+	registered, err := h.registeredProjects()
 	if err != nil {
 		return projects.Project{}, err
 	}
@@ -244,7 +253,7 @@ func (h *toolHost) openProjectFile(path string) (string, error) {
 	if h.openDesign == nil {
 		return "", errors.New("opening a design needs the Penpoc editor")
 	}
-	if _, err := projectDesignFile(path); err != nil {
+	if _, err := h.projectDesignFile(path); err != nil {
 		return "", err
 	}
 	return h.openDesign(path)
@@ -292,7 +301,7 @@ func (h *toolHost) renameDesignTool(payload json.RawMessage) (any, error) {
 	if h.renameDesign == nil {
 		return nil, errors.New("rename_design needs the Penpoc editor")
 	}
-	project, err := projectDesignFile(p.FilePath)
+	project, err := h.projectDesignFile(p.FilePath)
 	if err != nil {
 		return nil, fmt.Errorf("rename_design: %w", err)
 	}

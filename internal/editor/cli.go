@@ -2,10 +2,9 @@ package editor
 
 // cli.go: headless CLI mode (CLI-01/02) — `penpoc <command>` drives the
 // same document engine without opening windows. Commands: validate,
-// info, export, render, serve-tools, mcp.
+// info, export, render, serve-tools, mcp, agent, interactive.
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,7 +22,7 @@ func RunCLI(args []string) (bool, int) {
 		return false, 0
 	}
 	switch args[0] {
-	case "validate", "info", "export", "render", "serve-tools", "mcp":
+	case "validate", "info", "export", "render", "serve-tools", "mcp", "agent", "interactive":
 		// headless commands
 	case "-h", "--help", "help":
 		cliUsage()
@@ -45,6 +44,10 @@ func RunCLI(args []string) (bool, int) {
 		return true, cliServeTools(rest)
 	case "mcp":
 		return true, cliMCP()
+	case "agent":
+		return true, cliAgent(rest)
+	case "interactive":
+		return true, cliInteractive(rest)
 	}
 	if len(rest) == 0 {
 		fmt.Fprintf(os.Stderr, "%s: file required\n", cmd)
@@ -272,26 +275,15 @@ func cliServeTools(args []string) int {
 // headlessToolHost opens one document as a tool host whose save writes
 // the file directly.
 func headlessToolHost(path string) (*toolHost, error) {
-	d, err := loadDocFile(path)
+	abs, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
 	}
-	abs, _ := filepath.Abs(path)
-	pen.TextMeasure = pen.EstimateMeasurer{}
-	s := newSession(d)
-	s.refresh()
-	s.save = func() error {
-		var buf bytes.Buffer
-		if err := d.Write(&buf); err != nil {
-			return err
-		}
-		if err := os.WriteFile(abs, buf.Bytes(), 0o644); err != nil {
-			return err
-		}
-		s.ws.Dirty = false
-		return nil
+	h := newHeadlessHost(nil)
+	if _, err := h.openHeadless(abs); err != nil {
+		return nil, err
 	}
-	return &toolHost{sessions: map[string]*session{abs: s}}, nil
+	return h, nil
 }
 
 func cliUsage() {
@@ -307,6 +299,10 @@ HEADLESS:
   penpoc export <file.pen> --node a,b -o layers.zip [-f webp]   one file per layer
   penpoc export <file.pen> --node a,b -f pdf -o pages.pdf        one page per layer
   penpoc export <file.pen> --slides -o slides.pdf                one page per frame
+  penpoc agent -o out.pen -p "prompt" [-i in.pen] [-f file]... [--export file --export-type png|jpeg|webp|pdf|svg] [--export-scale n]
+                                      run a local agent on a design; flags: --agent --model --effort --force
+  penpoc agent --list-agents | --list-models [--agent name]
+  penpoc interactive -i <file.pen>    call tools by name from a line-based shell
   penpoc serve-tools <file.pen>       MCP tool socket
   penpoc mcp                          stdio MCP server for the running app`)
 }

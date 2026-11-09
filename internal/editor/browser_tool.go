@@ -199,7 +199,7 @@ func (h *toolHost) openBrowserTarget(clientID string, req browserRequest) (brows
 		return browserTarget{}, err
 	}
 	if s.browser == nil {
-		return browserTarget{}, errors.New("browser: this design has no editor window with a browser")
+		return browserTarget{}, errors.New("browser: this design has no editor window with a browser; the browser needs the Penpoc app")
 	}
 	page, err := s.browser.openBrowser()
 	if err != nil {

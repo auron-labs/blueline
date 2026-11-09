@@ -72,24 +72,32 @@ func textSize(list []agentAttachment) int64 {
 	return total
 }
 
-// addAttachments attaches each acceptable file and returns a message naming
-// every file it refused.
-func (p *agentPanel) addAttachments(paths []string) string {
+// acceptAttachments inspects each file and returns the list extended with the
+// acceptable ones, plus a message per file it refused.
+func acceptAttachments(list []agentAttachment, paths []string) ([]agentAttachment, []string) {
 	var refused []string
 	for _, path := range paths {
-		if slices.ContainsFunc(p.attachments, func(a agentAttachment) bool { return a.path == path }) {
+		if slices.ContainsFunc(list, func(a agentAttachment) bool { return a.path == path }) {
 			continue
 		}
 		attachment, _, err := inspectAttachment(path)
-		if err == nil && textSize(p.attachments)+attachment.size > maxTextAttachments {
+		if err == nil && textSize(list)+attachment.size > maxTextAttachments {
 			err = fmt.Errorf("Adding %s would take the text attachments over %d KiB in total.", attachment.name(), maxTextAttachments>>10)
 		}
 		if err != nil {
 			refused = append(refused, err.Error())
 			continue
 		}
-		p.attachments = append(p.attachments, attachment)
+		list = append(list, attachment)
 	}
+	return list, refused
+}
+
+// addAttachments attaches each acceptable file and returns a message naming
+// every file it refused.
+func (p *agentPanel) addAttachments(paths []string) string {
+	var refused []string
+	p.attachments, refused = acceptAttachments(p.attachments, paths)
 	return strings.Join(refused, "\n")
 }
 
