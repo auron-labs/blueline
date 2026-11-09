@@ -1297,6 +1297,9 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 		}
 	})
 	inspectorSection(c, "", func() { a.effectSection(c, e) })
+	if len(e.Children) > 0 {
+		a.selectionColorsSection(c, []*pen.Expanded{e})
+	}
 
 	if n.Type == "text" || n.Type == "note" {
 		inspectorSection(c, "Typography", func() {

@@ -336,6 +336,7 @@ func (a *editorApp) multiInspector(c *ui.Context, sel []*pen.Expanded) {
 		a.multiField(c, sel, "stroke", "Color", "color", 0, 0)
 		a.multiField(c, sel, "strokeWidth", "Width", "number", 0, 200)
 	})
+	a.selectionColorsSection(c, sel)
 }
 
 // multiText is the text a field shows for one layer; layers agree when their

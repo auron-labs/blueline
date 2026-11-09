@@ -20,7 +20,7 @@ Use **Documents** to reach standalone files and recovered drafts. Missing projec
 
 ## Edit a design
 
-Choose a toolbar tool, then drag on the canvas to draw. **Layers** selects and organizes the document; **Assets** contains components, imported libraries, and variables. The inspector edits the selection. Undo and redo apply to document changes, including Agent edits.
+Choose a toolbar tool, then drag on the canvas to draw. **Layers** selects and organizes the document; **Assets** contains components, imported libraries, and variables. The inspector edits the selection. Undo and redo apply to document changes, including Agent edits. When a selection (or a container and what it holds, instances included) uses several colors, **Selection colors** lists each one once with its number of uses. Changing a color recolors every use in one undo step; token-bound colors are listed by token and stay bound until you unlink them or pick another token with ◇.
 
 Use the hand tool or Space-drag to pan. **Fit**, the canvas zoom controls, and the wheel settings control the viewport. The inspector's editor settings select system, light, or dark appearance and configure nudging and snapping.
 
