@@ -118,9 +118,10 @@ func plainJS(v any) (any, error) {
 }
 
 // installDocHelpers adds the inspection and structure methods to doc. find
-// reads the transaction's live document. Methods that name a missing node or
+// reads the transaction's live document; note reports the layers a helper
+// read or changed, for the canvas highlight. Methods that name a missing node or
 // an invalid change throw, which rolls the whole execute back.
-func installDocHelpers(doc map[string]any, d *pen.Document, find func(string) *pen.Node) {
+func installDocHelpers(doc map[string]any, d *pen.Document, find func(string) *pen.Node, note func(write bool, ids ...string)) {
 	mustFind := func(id string) (*pen.Node, error) {
 		if n := find(id); n != nil {
 			return n, nil
@@ -164,12 +165,14 @@ func installDocHelpers(doc map[string]any, d *pen.Document, find func(string) *p
 			out := map[string]any{}
 			for _, v := range ids {
 				if id, ok := v.(string); ok {
+					note(false, id)
 					out[id] = idx.bounds(d, id)
 				}
 			}
 			return out
 		}
 		id, _ := arg.(string)
+		note(false, id)
 		return idx.bounds(d, id)
 	}
 	// get(id) → the node's serialized properties plus id, type and child
@@ -179,6 +182,7 @@ func installDocHelpers(doc map[string]any, d *pen.Document, find func(string) *p
 		if n == nil {
 			return nil
 		}
+		note(false, id)
 		out := map[string]any{}
 		for k, v := range n.Props {
 			out[k] = pen.CloneValue(v)
@@ -208,6 +212,7 @@ func installDocHelpers(doc map[string]any, d *pen.Document, find func(string) *p
 		}
 		n.Set("x", xf)
 		n.Set("y", yf)
+		note(true, id)
 		return true, nil
 	}
 	// reparent(id, parentId|null, [index]) appends by default.
@@ -229,6 +234,7 @@ func installDocHelpers(doc map[string]any, d *pen.Document, find func(string) *p
 				return false, err
 			}
 		}
+		note(true, id)
 		return true, d.MoveNode(n, parent, pos)
 	}
 	// reorder(id, index) moves a node within its parent.
@@ -241,6 +247,7 @@ func installDocHelpers(doc map[string]any, d *pen.Document, find func(string) *p
 		if err != nil {
 			return false, err
 		}
+		note(true, id)
 		return true, d.MoveNode(n, n.Parent(), pos)
 	}
 
@@ -280,6 +287,7 @@ func installDocHelpers(doc map[string]any, d *pen.Document, find func(string) *p
 			return false, err
 		}
 		spec, _ := plain.(map[string]any)
+		note(true, refID)
 		return true, d.SetOverride(ref, path, spec)
 	}
 	doc["clearOverride"] = func(refID, path string, keys ...string) (bool, error) {
@@ -287,6 +295,7 @@ func installDocHelpers(doc map[string]any, d *pen.Document, find func(string) *p
 		if err != nil {
 			return false, err
 		}
+		note(true, refID)
 		return d.ClearOverride(ref, path, keys...), nil
 	}
 }

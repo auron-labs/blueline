@@ -310,7 +310,9 @@ func (h *toolHost) execute(s *session, payload json.RawMessage, label string) (a
 // result is its top-level `return` value or, without one, its last expression.
 func (s *session) runSnippet(input, label string) (any, error) {
 	var out any
+	var read, written []string
 	err := s.ws.Edit(label, func(d *pen.Document) error {
+		read, written = read[:0], written[:0] // the edit may run more than once
 		vm := goja.New()
 		find := func(id string) *pen.Node {
 			var hit *pen.Node
@@ -342,17 +344,22 @@ func (s *session) runSnippet(input, label string) (any, error) {
 					}
 				}
 				d.AddChild(parent, n)
+				written = append(written, n.ID)
 				return vm.ToValue(n.ID)
 			},
 			"set": func(id, key string, v any) bool {
 				if n := find(id); n != nil {
 					n.Set(key, v)
+					written = append(written, id)
 					return true
 				}
 				return false
 			},
 			"remove": func(id string) bool {
 				if n := find(id); n != nil {
+					if parent := n.Parent(); parent != nil {
+						written = append(written, parent.ID)
+					}
 					n.Remove()
 					return true
 				}
@@ -365,7 +372,13 @@ func (s *session) runSnippet(input, label string) (any, error) {
 			},
 			"variables": func() map[string]*pen.Variable { return d.Variables },
 		}
-		installDocHelpers(doc, d, find)
+		installDocHelpers(doc, d, find, func(write bool, ids ...string) {
+			if write {
+				written = append(written, ids...)
+			} else {
+				read = append(read, ids...)
+			}
+		})
 		vm.Set("doc", doc)
 		prog, err := compileSnippet(input)
 		if err != nil {
@@ -382,6 +395,8 @@ func (s *session) runSnippet(input, label string) (any, error) {
 		return nil, err
 	}
 	s.refresh()
+	s.markAgent(false, read...)
+	s.markAgent(true, written...)
 	return map[string]any{"ok": true, "result": out}, nil
 }
 

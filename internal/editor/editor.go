@@ -141,7 +141,13 @@ type session struct {
 	pathIdx       map[*pen.Expanded]string
 	// layoutGen counts refreshes; the painted scene is valid for one value.
 	layoutGen uint64
-	scene     sceneCache
+
+	// agentMarks are layers an agent tool call just read or changed; see
+	// agent_presence.go. agentResolved caches their layers for agentResolvedGen.
+	agentMarks       []agentMark
+	agentResolved    []*pen.Expanded
+	agentResolvedGen uint64
+	scene            sceneCache
 	// components and slots are the nodes the canvas marks, gathered with the
 	// layout so painting does not walk the whole tree.
 	components []*pen.Expanded

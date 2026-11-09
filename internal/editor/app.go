@@ -832,6 +832,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 		s.outlineNode(p, e, col, 1.5)
 	}
 	a.drawHoverOutline(p, accent)
+	s.drawAgentActivity(p, r)
 	s.drawFillChrome(p)
 	// handles on the union box, or on the drawn shape of a lone rotated node
 	if handles, ok := s.handlePoints(); ok {

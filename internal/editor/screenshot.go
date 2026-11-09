@@ -54,6 +54,7 @@ func (h *toolHost) screenshot(turn *agentTurn, payload []byte) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get_screenshot: %w", err)
 	}
+	s.markAgent(false, strings.TrimSpace(p.NodeID))
 	res.Info["filePath"] = p.FilePath
 	return res, nil
 }
