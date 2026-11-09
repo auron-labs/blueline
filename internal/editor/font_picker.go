@@ -95,6 +95,18 @@ func (s *session) loadDocumentFonts() {
 	}
 }
 
+// registerFont adds a font to the text engine under family and drops the
+// installed-families snapshot, which no longer matches what it renders.
+func registerFont(data []byte, family string) error {
+	if err := ui.RegisterFont(data, family); err != nil {
+		return err
+	}
+	installedMu.Lock()
+	installedSet = nil
+	installedMu.Unlock()
+	return nil
+}
+
 // registerFontFile loads a font file for text and remembers its family
 // under the document path file.
 func (s *session) registerFontFile(src, file string) (string, error) {
@@ -110,12 +122,9 @@ func (s *session) registerFontFile(src, file string) (string, error) {
 	if err != nil || family == "" {
 		return "", fmt.Errorf("%s has no family name", filepath.Base(src))
 	}
-	if err := ui.RegisterFont(data, family); err != nil {
+	if err := registerFont(data, family); err != nil {
 		return "", fmt.Errorf("%s: %w", filepath.Base(src), err)
 	}
-	installedMu.Lock()
-	installedSet = nil
-	installedMu.Unlock()
 	if s.fontFamilies == nil {
 		s.fontFamilies = map[string]string{}
 	}

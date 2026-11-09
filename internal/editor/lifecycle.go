@@ -172,6 +172,8 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 	app.win = w
 	editorApps[w] = app
 	app.sess.invalidateFn = w.Invalidate
+	app.sess.runOnMain = w.Update
+	app.sess.loadMissingFonts()
 	app.startNavigation()
 	app.refreshAgentProviders()
 	off := doc.OnStateChange(func(st mygo.DocumentState) {

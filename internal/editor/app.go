@@ -70,7 +70,7 @@ func (m canvasMeasurer) MeasureText(n *pen.Node, d *pen.Document, t pen.Theme, c
 	if growth == "fixed-width" || growth == "fixed-width-height" {
 		wrapF = float32(wrap)
 	}
-	mw, mh := m.p.MeasureText(wrapF, span)
+	mw, mh, _ := st.measureSpan(m.p, n, t, span, wrapF)
 	return float64(mw), float64(mh)
 }
 
@@ -1611,6 +1611,7 @@ func openSession(doc *mygo.Document[*pen.Document]) *session {
 			s.doc.SetDir(filepath.Dir(p))
 		}
 		s.loadDocumentFonts()
+		s.loadMissingFonts()
 		s.refresh()
 	})
 	return s

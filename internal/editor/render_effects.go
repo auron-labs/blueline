@@ -271,6 +271,9 @@ func (st *drawState) textReach(n *pen.Node, t pen.Theme) float64 {
 // overflow is how far e's own shadows and stroke paint beyond its box.
 func (st *drawState) overflow(e *pen.Expanded, t pen.Theme) float64 {
 	reach, _ := st.d.EvalNum(e.Node, "strokeWidth", t)
+	if _, perSide := e.Node.Props["strokeWidth"].(map[string]any); perSide {
+		reach = strokeWidth(st.d, e.Node, t)
+	}
 	if e.Node.Type == "text" {
 		reach = max(reach, st.textReach(e.Node, t))
 	}

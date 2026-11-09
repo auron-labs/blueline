@@ -521,15 +521,19 @@ func (st *drawState) stroke(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.
 	if !ok || w <= 0 {
 		w = 1
 	}
+	align, _ := st.d.EvalStr(n, "strokeAlignment", t)
 	if m, isMap := n.Props["strokeWidth"].(map[string]any); isMap {
+		sides := [4]float64{} // top, right, bottom, left
 		w = 0
-		for _, k := range []string{"top", "right", "bottom", "left"} {
-			if f, ok := pen.Number(m[k]); ok && f > w {
-				w = f
-			}
+		for i, k := range []string{"top", "right", "bottom", "left"} {
+			sides[i], _ = pen.Number(m[k])
+			w = max(w, sides[i])
+		}
+		if path == nil && sides != [4]float64{w, w, w, w} {
+			st.strokeSides(p, e, r, radius, sides, align, t, opacity)
+			return
 		}
 	}
-	align, _ := st.d.EvalStr(n, "strokeAlignment", t)
 	sw := st.px(w)
 	if path != nil {
 		st.strokeFills(p, e, r, path, radius, sw, t, opacity)
@@ -550,10 +554,69 @@ func (st *drawState) stroke(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.
 	}
 }
 
+// strokeSides paints only the sides of r that have a width, each at its own
+// width (top, right, bottom, left), as strips along the edges. The top and
+// bottom strips own the corners.
+func (st *drawState) strokeSides(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius float32, sides [4]float64, align string, t pen.Theme, opacity float32) {
+	var w, out [4]float32 // each side's width and how far it reaches outside r
+	var reach float32
+	for i, v := range sides {
+		w[i] = st.px(max(v, 0))
+		switch align {
+		case "inner":
+		case "outer":
+			out[i] = w[i]
+		default:
+			out[i] = w[i] / 2
+		}
+		reach = maxf(reach, out[i])
+	}
+	const top, right, bottom, left = 0, 1, 2, 3
+	x0, x1 := r.X-out[left], r.X+r.W+out[right]
+	y0, y1 := r.Y-out[top], r.Y+r.H+out[bottom]
+	strips := []ui.Rect{
+		{X: x0, Y: y0, W: x1 - x0, H: w[top]},
+		{X: x0, Y: y1 - w[bottom], W: x1 - x0, H: w[bottom]},
+		{X: x0, Y: y0 + w[top], W: w[left], H: y1 - w[bottom] - y0 - w[top]},
+		{X: x1 - w[right], Y: y0 + w[top], W: w[right], H: y1 - w[bottom] - y0 - w[top]},
+	}
+	clip, clipRadius := r, radius
+	if align != "inner" {
+		clip, clipRadius = ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}, radius+reach
+	}
+	st.eachStrokeFill(p, e, inflateRect(clip, 1), t, opacity, func(cp *ui.Painter, c ui.Color) {
+		paint := func() {
+			for _, s := range strips {
+				if s.W > 0 && s.H > 0 {
+					cp.Fill(s, c, 0)
+				}
+			}
+		}
+		if radius > 0 {
+			cp.Clip(clip, clipRadius, paint)
+			return
+		}
+		paint()
+	})
+}
+
 // strokeFills paints each stroke fill entry as a stroke.
 func (st *drawState) strokeFills(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Path, radius, width float32, t pen.Theme, opacity float32) {
-	raw, _ := e.Node.Props["stroke"]
 	cap_, join := st.capJoin(e.Node, t)
+	// Joins can reach past the stroke's width.
+	area := inflateRect(r, 2*width+1)
+	if path != nil {
+		area = inflateRect(path.Bounds(), 2*width+1)
+	}
+	st.eachStrokeFill(p, e, area, t, opacity, func(cp *ui.Painter, c ui.Color) {
+		st.paintStroke(cp, r, path, c, radius, width, cap_, join)
+	})
+}
+
+// eachStrokeFill calls paint for each stroke fill entry with its colour,
+// inside a blend layer over area when the fill has a blend mode.
+func (st *drawState) eachStrokeFill(p *ui.Painter, e *pen.Expanded, area ui.Rect, t pen.Theme, opacity float32, paint func(*ui.Painter, ui.Color)) {
+	raw, _ := e.Node.Props["stroke"]
 	for i, f := range fillList(raw) {
 		c, ok := st.strokeColor(f, t)
 		if !ok {
@@ -562,17 +625,10 @@ func (st *drawState) strokeFills(p *ui.Painter, e *pen.Expanded, r ui.Rect, path
 		c = withAlpha(c, opacity)
 		mode := pen.PaintBlendMode(f)
 		if mode == pen.BlendModes[0] {
-			st.paintStroke(p, r, path, c, radius, width, cap_, join)
+			paint(p, c)
 			continue
 		}
-		// Joins can reach past the stroke's width.
-		area := inflateRect(r, 2*width+1)
-		if path != nil {
-			area = inflateRect(path.Bounds(), 2*width+1)
-		}
-		st.blendedPaint(p, e, blendStage+2*i+1, area, mode, func(cp *ui.Painter) {
-			st.paintStroke(cp, r, path, c, radius, width, cap_, join)
-		})
+		st.blendedPaint(p, e, blendStage+2*i+1, area, mode, func(cp *ui.Painter) { paint(cp, c) })
 	}
 }
 

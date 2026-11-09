@@ -63,6 +63,9 @@ func RunCLI(args []string) (bool, int) {
 	}
 	pen.TextMeasure = pen.EstimateMeasurer{}
 	s := newSession(d)
+	if cmd == "render" || cmd == "export" {
+		s.loadMissingFonts()
+	}
 	s.refresh()
 
 	switch cmd {

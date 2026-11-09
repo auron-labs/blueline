@@ -65,6 +65,7 @@ type session struct {
 	changedFn        func()
 	save             func() error // writes the document to its file; nil when it has none
 	invalidateFn     func()
+	runOnMain        func(func()) // runs a function on the window's thread; nil without a window
 	libraryError     string
 	systemSavedPath  string
 	systemSavedBytes []byte

@@ -17,16 +17,10 @@ import (
 	"penpoc/internal/pen"
 )
 
-// textSpan converts a text node into a ui.Span honoring the schema's
-// TextStyle fields.
-func (st *drawState) textSpan(n *pen.Node, t pen.Theme, content string) ui.Span {
-	fs, _ := st.d.EvalNum(n, "fontSize", t)
-	if fs <= 0 {
-		fs = 16
-	}
-	family, _ := st.d.EvalStr(n, "fontFamily", t)
-	weight := 400
-	if w, ok := st.d.EvalStr(n, "fontWeight", t); ok {
+// fontFaceOf is the weight and slant a text node asks for.
+func fontFaceOf(d *pen.Document, n *pen.Node, t pen.Theme) (weight int, italic bool) {
+	weight = 400
+	if w, ok := d.EvalStr(n, "fontWeight", t); ok {
 		switch strings.ToLower(w) {
 		case "bold":
 			weight = 700
@@ -36,10 +30,21 @@ func (st *drawState) textSpan(n *pen.Node, t pen.Theme, content string) ui.Span 
 			}
 		}
 	}
-	italic := false
-	if s, ok := st.d.EvalStr(n, "fontStyle", t); ok {
+	if s, ok := d.EvalStr(n, "fontStyle", t); ok {
 		italic = s == "italic" || s == "oblique"
 	}
+	return weight, italic
+}
+
+// textSpan converts a text node into a ui.Span honoring the schema's
+// TextStyle fields.
+func (st *drawState) textSpan(n *pen.Node, t pen.Theme, content string) ui.Span {
+	fs, _ := st.d.EvalNum(n, "fontSize", t)
+	if fs <= 0 {
+		fs = 16
+	}
+	family, _ := st.d.EvalStr(n, "fontFamily", t)
+	weight, italic := fontFaceOf(st.d, n, t)
 	ls, _ := st.d.EvalNum(n, "letterSpacing", t)
 	underline, _ := st.d.EvalBool(n, "underline", t)
 	strike, _ := st.d.EvalBool(n, "strikethrough", t)
@@ -98,9 +103,30 @@ func (st *drawState) text(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 }
 
 // textPlacement is where a text node's laid-out lines go, in document units.
+// lines is set when the node has a lineHeight, with each line's top already
+// inside its line box; otherwise the painter lays the lines out itself.
 type textPlacement struct {
 	x, y, w, h float64
 	wrap       float32
+	lines      []textLine
+}
+
+// measureSpan is the size span takes wrapped at wrap, in document units.
+// lineHeight, a multiple of the font size, gives every line a box of that
+// height with the glyphs centred in it; unset keeps the font's own line
+// height and returns no lines.
+func (st *drawState) measureSpan(p *ui.Painter, n *pen.Node, t pen.Theme, span ui.Span, wrap float32) (w, h float32, lines []textLine) {
+	w, h = p.MeasureText(wrap, span)
+	lh, _ := st.d.EvalNum(n, "lineHeight", t)
+	if lh <= 0 {
+		return w, h, nil
+	}
+	box := float32(lh) * span.Size
+	lines = wrappedLines(span, wrap)
+	for i := range lines {
+		lines[i].y = float32(i)*box + (box-lines[i].h)/2
+	}
+	return w, float32(len(lines)) * box, lines
 }
 
 // placeText lays the text out at document size, so that zooming moves and
@@ -113,7 +139,7 @@ func (st *drawState) placeText(p *ui.Painter, n *pen.Node, box pen.Rect, t pen.T
 	if growth == "fixed-width" || growth == "fixed-width-height" {
 		wrap = float32(box.W)
 	}
-	w, h := p.MeasureText(wrap, span)
+	w, h, lines := st.measureSpan(p, n, t, span, wrap)
 	dx := float32(0)
 	switch align {
 	case "center":
@@ -128,32 +154,39 @@ func (st *drawState) placeText(p *ui.Painter, n *pen.Node, box pen.Rect, t pen.T
 	case "bottom":
 		dy = float32(box.H) - h
 	}
-	return textPlacement{x: float64(dx) + box.X, y: float64(dy) + box.Y, w: float64(w), h: float64(h), wrap: wrap}
+	return textPlacement{x: float64(dx) + box.X, y: float64(dy) + box.Y, w: float64(w), h: float64(h), wrap: wrap, lines: lines}
 }
 
 // drawSpan paints the placed text with the span's colour.
 func (st *drawState) drawSpan(p *ui.Painter, span ui.Span, pl textPlacement) {
-	if !st.baked {
-		p.RichText(float32(pl.x), float32(pl.y), pl.wrap, span)
-		return
+	lines := pl.lines
+	if lines == nil {
+		if !st.baked {
+			p.RichText(float32(pl.x), float32(pl.y), pl.wrap, span)
+			return
+		}
+		// Text that fits one line needs no breaking.
+		if natural, _ := p.MeasureText(0, span); pl.wrap == 0 || natural <= pl.wrap && !strings.Contains(span.Text, "\n") {
+			scaled := span
+			scaled.Size, scaled.LetterSpacing = st.px(float64(span.Size)), st.px(float64(span.LetterSpacing))
+			p.RichText(st.px(pl.x), st.px(pl.y), 0, scaled)
+			return
+		}
+		lines = wrappedLines(span, pl.wrap)
 	}
 	scaled := span
 	scaled.Size, scaled.LetterSpacing = st.px(float64(span.Size)), st.px(float64(span.LetterSpacing))
-	// Text that fits one line needs no breaking.
-	if natural, _ := p.MeasureText(0, span); pl.wrap == 0 || natural <= pl.wrap && !strings.Contains(span.Text, "\n") {
-		p.RichText(st.px(pl.x), st.px(pl.y), 0, scaled)
-		return
-	}
-	for _, line := range wrappedLines(span, pl.wrap) {
+	for _, line := range lines {
 		scaled.Text = line.text
 		p.RichText(st.px(pl.x), st.px(pl.y+float64(line.y)), 0, scaled)
 	}
 }
 
-// textLine is one line of wrapped text and its top, below the text's top.
+// textLine is one line of wrapped text, its top below the text's top and
+// its height.
 type textLine struct {
 	text string
-	y    float32
+	y, h float32
 }
 
 // wrappedLines breaks span at width as the painter lays it out at its own
@@ -165,7 +198,7 @@ func wrappedLines(span ui.Span, width float32) []textLine {
 	out := make([]textLine, 0, len(lines))
 	for _, l := range lines {
 		start, end := min(l.Start, len(units)), min(l.End, len(units))
-		out = append(out, textLine{text: strings.TrimRight(string(utf16.Decode(units[start:end])), " \t"), y: l.Rect.Y})
+		out = append(out, textLine{text: strings.TrimRight(string(utf16.Decode(units[start:end])), " \t"), y: l.Rect.Y, h: l.Rect.H})
 	}
 	return out
 }
@@ -193,7 +226,11 @@ func (st *drawState) greekText(p *ui.Painter, e *pen.Expanded, box pen.Rect, t p
 		c = ui.RGB(32, 36, 48)
 	}
 	c = withAlpha(c, opacity*0.45)
-	lines := max(1, int(math.Round(box.H/(fs*1.3))))
+	pitch := fs * 1.3
+	if lh, _ := st.d.EvalNum(e.Node, "lineHeight", t); lh > 0 {
+		pitch = fs * lh
+	}
+	lines := max(1, int(math.Round(box.H/pitch)))
 	width := min(box.W, float64(utf8.RuneCountInString(content))*fs*0.5/float64(lines))
 	align, _ := st.d.EvalStr(e.Node, "textAlign", t)
 	k := float64(st.px(1))
