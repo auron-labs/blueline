@@ -49,6 +49,15 @@ func TestAgentConversationUI(t *testing.T) {
 	}
 }
 
+func TestAgentRepliesRenderMarkdown(t *testing.T) {
+	a := &editorApp{sess: newSession(pen.NewDocument())}
+	a.agent.conversation().messages = []agentMessage{{Role: "Agent", Text: "Updated **three** screens"}}
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
+	if tt.HasText("Updated **three** screens") || !tt.HasText("three") {
+		t.Fatalf("reply was not rendered as markdown: %v", tt.Texts())
+	}
+}
+
 func TestAgentCompletion(t *testing.T) {
 	for _, mode := range []string{"success", "failure", "cancel", "closed", "answer"} {
 		t.Run(mode, func(t *testing.T) {

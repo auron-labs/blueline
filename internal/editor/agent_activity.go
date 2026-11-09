@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 	"github.com/oneo-me/onevra/source/components"
 
 	"penpoc/internal/agent"
@@ -25,7 +26,7 @@ func agentSteps(c *ui.Context, steps []agentStep, key string, colors chromePalet
 		step := &steps[i]
 		ui.Column(c.Key(fmt.Sprintf("%s-step-%d", key, i))).FillWidth().Gap(4).Children(func() {
 			if step.call == nil {
-				components.Text(c, step.text).Wrap().TextColor(colors.text)
+				markdown.View(c, step.text, &agentMarkdown).FillWidth()
 				return
 			}
 			glyph, tint := "…", colors.muted
