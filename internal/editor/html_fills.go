@@ -20,13 +20,27 @@ import (
 // cannot be read.
 const missingImageFill = "#A0A0AA3C"
 
+// cssBlendModes maps a blend mode to its CSS name. Linear burn has none.
+var cssBlendModes = map[string]string{
+	"darken": "darken", "multiply": "multiply", "colorBurn": "color-burn",
+	"light": "lighten", "screen": "screen", "linearDodge": "plus-lighter", "colorDodge": "color-dodge",
+	"overlay": "overlay", "softLight": "soft-light", "hardLight": "hard-light",
+	"difference": "difference", "exclusion": "exclusion",
+	"hue": "hue", "saturation": "saturation", "color": "color", "luminosity": "luminosity",
+}
+
 // fills writes the fill paints of a rectangle-like layer. Colours and
 // gradients become CSS backgrounds; an image makes every paint a layer
-// element so that paints above the image stay above it.
+// element so that paints above the image stay above it. Paints with a blend
+// mode are layer elements too, so that they blend with what is beneath the
+// layer as well as with the paints below them.
 func (b *htmlBuilder) fills(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) {
 	var list []map[string]any
 	hasImage := false
 	for _, paint := range paints(e.Node.Props["fill"]) {
+		if pen.PaintBlendMode(paint) != pen.BlendModes[0] {
+			hasImage = true
+		}
 		switch pen.PaintType(paint) {
 		case pen.PaintColorType, pen.PaintGradientType:
 			list = append(list, paint)
@@ -40,7 +54,11 @@ func (b *htmlBuilder) fills(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.The
 	}
 	if hasImage {
 		for _, paint := range list {
-			el.Children = append(el.Children, b.paintLayer(paint, r, t))
+			layer := b.paintLayer(paint, r, t)
+			if mode := cssBlendModes[pen.PaintBlendMode(paint)]; mode != "" {
+				layer.set("mix-blend-mode", mode)
+			}
+			el.Children = append(el.Children, layer)
 		}
 		return
 	}

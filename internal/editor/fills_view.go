@@ -6,6 +6,7 @@ package editor
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -62,6 +63,15 @@ func paintLabel(paint any) string {
 		return name
 	}
 	return t
+}
+
+// blendLabels name pen.BlendModes for people, in the same order.
+var blendLabels = []string{
+	"Normal", "Darken", "Multiply", "Linear burn", "Color burn",
+	"Lighten", "Screen", "Linear dodge", "Color dodge",
+	"Overlay", "Soft light", "Hard light",
+	"Difference", "Exclusion",
+	"Hue", "Saturation", "Color", "Luminosity",
 }
 
 func (a *editorApp) fillSection(c *ui.Context, e *pen.Expanded) {
@@ -228,6 +238,11 @@ func (a *editorApp) fillDetail(c *ui.Context, e *pen.Expanded, i int) {
 				})
 			})
 		}
+
+		blend := blendLabels[slices.Index(pen.BlendModes, pen.PaintBlendMode(paint))]
+		ui.Select(c.Key("fill-blend-"+key), &blend, blendLabels).Label("Blend mode").FillWidth().OnChange(func() {
+			edit("Set blend mode", pen.SetPaintBlendMode(value, i, pen.BlendModes[slices.Index(blendLabels, blend)]))
+		})
 
 		switch kind {
 		case pen.PaintColorType:

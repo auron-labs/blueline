@@ -8,6 +8,7 @@ package pen
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -18,6 +19,39 @@ const (
 	PaintGradientType = "gradient"
 	PaintImageType    = "image"
 )
+
+// BlendModes are the schema's blend modes in the order a menu lists them; the
+// first is the default.
+var BlendModes = []string{
+	"normal", "darken", "multiply", "linearBurn", "colorBurn",
+	"light", "screen", "linearDodge", "colorDodge",
+	"overlay", "softLight", "hardLight",
+	"difference", "exclusion",
+	"hue", "saturation", "color", "luminosity",
+}
+
+// PaintBlendMode is how the paint composites with what is beneath it. A paint
+// without a mode, or with one the schema does not define, is normal.
+func PaintBlendMode(paint any) string {
+	m, _ := paint.(map[string]any)
+	mode, _ := m["blendMode"].(string)
+	if !slices.Contains(BlendModes, mode) {
+		return BlendModes[0]
+	}
+	return mode
+}
+
+// SetPaintBlendMode writes the blend mode of paint i; normal drops the key,
+// since it is the default.
+func SetPaintBlendMode(value any, i int, mode string) any {
+	return UpdateFill(value, i, func(paint map[string]any) {
+		if mode == BlendModes[0] {
+			delete(paint, "blendMode")
+		} else {
+			paint["blendMode"] = mode
+		}
+	})
+}
 
 // FillList returns the paints of a fill value in painting order.
 func FillList(value any) []any {

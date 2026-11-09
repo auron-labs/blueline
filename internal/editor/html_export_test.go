@@ -321,3 +321,30 @@ func TestCLIExportHTMLOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestHTMLBlendModesBecomeMixBlendLayers(t *testing.T) {
+	pen.TextMeasure = pen.EstimateMeasurer{}
+	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[{"type":"frame","id":"board","layout":"none","x":0,"y":0,"width":100,"height":100,"fill":"#FFFFFF","children":[
+ {"type":"rectangle","id":"blended","x":0,"y":0,"width":50,"height":50,"fill":["#FF0000",{"type":"color","color":"#00FF00","blendMode":"overlay"},{"type":"color","color":"#0000FF","blendMode":"linearBurn"}]},
+ {"type":"rectangle","id":"plain","x":50,"y":0,"width":50,"height":50,"fill":[{"type":"color","color":"#FF0000","blendMode":"normal"}]}]}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newSession(doc)
+	s.refresh()
+	board := modelOf(t, s, defaultHTMLOptions()).Children[0]
+	blended, plain := board.Children[0], board.Children[1]
+	if len(blended.Children) != 3 {
+		t.Fatalf("blended fills should stack as layers: %+v", blended.Children)
+	}
+	if got := declsOf(blended.Children[0])["mix-blend-mode"]; got != "" {
+		t.Errorf("a normal paint got mix-blend-mode %q", got)
+	}
+	wantDecls(t, "overlay layer", blended.Children[1], map[string]string{"mix-blend-mode": "overlay"})
+	if got := declsOf(blended.Children[2])["mix-blend-mode"]; got != "" {
+		t.Errorf("linear burn has no CSS mode but got %q", got)
+	}
+	if len(plain.Children) != 0 || declsOf(plain)["background-color"] != "#FF0000" {
+		t.Errorf("an explicit normal mode should stay a plain background: %+v", plain)
+	}
+}

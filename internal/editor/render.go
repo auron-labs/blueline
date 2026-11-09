@@ -339,9 +339,7 @@ func (st *drawState) paint(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.T
 	case "text", "icon":
 	default:
 		if v, ok := n.Props["fill"]; ok {
-			for _, f := range fillList(v) {
-				st.fill(p, e, r, path, float32(maxR), f, t, opacity)
-			}
+			st.paintFills(p, e, r, path, float32(maxR), fillList(v), t, opacity)
 		}
 	}
 
@@ -550,33 +548,50 @@ func (st *drawState) stroke(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.
 func (st *drawState) strokeFills(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Path, radius, width float32, t pen.Theme, opacity float32) {
 	raw, _ := e.Node.Props["stroke"]
 	cap_, join := st.capJoin(e.Node, t)
-	for _, f := range fillList(raw) {
-		if m, ok := f.(map[string]any); ok {
-			if en, ok := m["enabled"].(bool); ok && !en {
-				continue
-			}
-			switch m["type"] {
-			case "color", nil:
-				if c, ok := evalColor(st.d, m["color"], t); ok {
-					st.paintStroke(p, r, path, withAlpha(c, opacity), radius, width, cap_, join)
-				}
-			case "gradient":
-				// Gradient strokes approximate with the first stop's
-				// color (painter has no gradient stroke on rects).
-				if cols, ok := m["colors"].([]any); ok && len(cols) > 0 {
-					if cm, ok := cols[0].(map[string]any); ok {
-						if c, ok := evalColor(st.d, cm["color"], t); ok {
-							st.paintStroke(p, r, path, withAlpha(c, opacity), radius, width, cap_, join)
-						}
-					}
-				}
-			}
+	for i, f := range fillList(raw) {
+		c, ok := st.strokeColor(f, t)
+		if !ok {
 			continue
 		}
-		if c, ok := evalColor(st.d, f, t); ok {
-			st.paintStroke(p, r, path, withAlpha(c, opacity), radius, width, cap_, join)
+		c = withAlpha(c, opacity)
+		mode := pen.PaintBlendMode(f)
+		if mode == pen.BlendModes[0] {
+			st.paintStroke(p, r, path, c, radius, width, cap_, join)
+			continue
+		}
+		// Joins can reach past the stroke's width.
+		area := inflateRect(r, 2*width+1)
+		if path != nil {
+			area = inflateRect(path.Bounds(), 2*width+1)
+		}
+		st.blendedPaint(p, e, blendStage+2*i+1, area, mode, func(cp *ui.Painter) {
+			st.paintStroke(cp, r, path, c, radius, width, cap_, join)
+		})
+	}
+}
+
+// strokeColor is the colour a stroke fill paints with. Gradient strokes
+// approximate with the first stop's colour (the painter has no gradient
+// stroke on rects); images, meshes and shaders do not stroke.
+func (st *drawState) strokeColor(f any, t pen.Theme) (ui.Color, bool) {
+	m, ok := f.(map[string]any)
+	if !ok {
+		return evalColor(st.d, f, t)
+	}
+	if !pen.PaintEnabled(m) {
+		return ui.Color{}, false
+	}
+	switch m["type"] {
+	case "color", nil:
+		return evalColor(st.d, m["color"], t)
+	case "gradient":
+		if cols, ok := m["colors"].([]any); ok && len(cols) > 0 {
+			if cm, ok := cols[0].(map[string]any); ok {
+				return evalColor(st.d, cm["color"], t)
+			}
 		}
 	}
+	return ui.Color{}, false
 }
 
 // paintStroke strokes a path or a rounded rect.
