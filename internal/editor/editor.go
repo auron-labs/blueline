@@ -101,6 +101,7 @@ type session struct {
 	reveal string
 
 	spaceDown     bool            // Space held: canvas pans whatever the tool
+	zoomDown      bool            // Z held: click or drag zooms whatever the tool
 	collapsed     map[string]bool // collapsed layer rows
 	renaming      string          // expanded path being renamed, "" none
 	renameBuf     string          // rename field text
@@ -151,7 +152,7 @@ type session struct {
 }
 
 type gesture struct {
-	kind     string // "pan" "move" "resize" "marquee" "draw" "press" "rotate"
+	kind     string // "pan" "move" "resize" "marquee" "zoom" "draw" "press" "rotate"
 	start    P      // document-space press point
 	last     P
 	screen   P // last screen point (pan)
@@ -595,6 +596,10 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 		s.drag = &gesture{kind: "pan", screen: pt}
 		return
 	}
+	if s.zoomDown {
+		s.drag = &gesture{kind: "zoom", start: dp, last: dp}
+		return
+	}
 	if s.textEdit != "" {
 		// clicking away commits the text edit
 		s.commitTextEdit()
@@ -844,6 +849,8 @@ func (s *session) dragMove(pt P, ev ui.InputEvent) {
 	case "marquee":
 		g.last = dp
 		s.applyMarquee(g)
+	case "zoom":
+		g.last = dp
 	case "draw":
 		g.last = dp
 		g.drawR = pen.Rect{
@@ -1330,9 +1337,28 @@ func (s *session) drop(pt P, ev ui.InputEvent) {
 		}
 	case "draw":
 		s.finishDraw(g)
+	case "zoom":
+		s.finishZoom(g, pt, ev.Mods&ui.Alt != 0)
 	}
 	g.guides = nil
 	g.spacing = nil
+}
+
+// finishZoom zooms in or out at pt for a click, or fits the dragged region
+// to the view. A drag under 4 screen px on either axis counts as a click.
+func (s *session) finishZoom(g *gesture, pt P, out bool) {
+	r := pen.Rect{
+		X: min(g.start.X, g.last.X), Y: min(g.start.Y, g.last.Y),
+		W: math.Abs(g.last.X - g.start.X), H: math.Abs(g.last.Y - g.start.Y),
+	}
+	switch {
+	case out:
+		s.zoomAt(pt, 0.5)
+	case r.W*s.zoom < 4 || r.H*s.zoom < 4:
+		s.zoomAt(pt, 2)
+	default:
+		s.fitRect(r, s.viewW, s.viewH)
+	}
 }
 
 // finishDraw creates the drawn node as one transaction.

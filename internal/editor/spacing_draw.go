@@ -43,6 +43,9 @@ func (s *session) hoverTarget() (string, ui.Cursor) {
 	if s.textEdit != "" || s.pathEdit != "" || s.presenting() || s.pointerOff {
 		return "", ui.CursorDefault
 	}
+	if s.zoomDown {
+		return "", ui.CursorCrosshair
+	}
 	if s.spaceDown || s.tool == toolHand {
 		return "", ui.CursorGrab
 	}

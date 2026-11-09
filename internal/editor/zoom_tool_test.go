@@ -1,0 +1,172 @@
+package editor
+
+import (
+	"math"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"penpoc/internal/pen"
+)
+
+type zoomRig struct {
+	t *testing.T
+	a *editorApp
+	c *ui.Context
+}
+
+func newZoomRig(t *testing.T) *zoomRig {
+	s := scaleSession(t)
+	s.viewW, s.viewH = 800, 600
+	a := &editorApp{sess: s}
+	r := &zoomRig{t: t, a: a}
+	tt := ui.NewTester(func(c *ui.Context) { r.c = c }, 100, 100)
+	tt.Frame()
+	return r
+}
+
+func (r *zoomRig) send(kind ui.InputKind, x, y float64, key ui.Key, mods ui.Modifiers) {
+	r.a.canvasInput(r.c, ui.InputEvent{Kind: kind, Key: key, Mods: mods, X: float32(x), Y: float32(y)})
+}
+
+func (r *zoomRig) drag(from, to P, mods ui.Modifiers) {
+	r.send(ui.InputPointerDown, from.X, from.Y, 0, mods)
+	r.send(ui.InputPointerMove, to.X, to.Y, 0, mods)
+	r.send(ui.InputPointerUp, to.X, to.Y, 0, mods)
+}
+
+func closeTo(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
+
+func TestZoomToolClickZoomsAtPointer(t *testing.T) {
+	r := newZoomRig(t)
+	s := r.a.sess
+	s.panX, s.panY = 30, 40
+	pt := P{300, 200}
+	before := s.toDoc(pt)
+	z := s.zoom
+	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, 0)
+	r.drag(pt, pt, 0)
+	if s.zoom <= z {
+		t.Fatalf("zoom %v, want above %v", s.zoom, z)
+	}
+	if after := s.toDoc(pt); !closeTo(after.X, before.X) || !closeTo(after.Y, before.Y) {
+		t.Errorf("point under pointer moved: %v -> %v", before, after)
+	}
+	if len(s.sel) != 1 || s.sel[0] != "card" || s.ws.UndoDepth() != 0 {
+		t.Errorf("sel %v undo %d", s.sel, s.ws.UndoDepth())
+	}
+	z = s.zoom
+	r.drag(pt, pt, ui.Alt)
+	if s.zoom >= z {
+		t.Errorf("alt-click zoom %v, want below %v", s.zoom, z)
+	}
+	if after := s.toDoc(pt); !closeTo(after.X, before.X) || !closeTo(after.Y, before.Y) {
+		t.Errorf("point moved on zoom out: %v -> %v", before, after)
+	}
+}
+
+func TestZoomToolDragFitsRegionCentred(t *testing.T) {
+	r := newZoomRig(t)
+	s := r.a.sess
+	from, to := P{100, 100}, P{300, 200}
+	region := pen.Rect{X: s.toDoc(from).X, Y: s.toDoc(from).Y, W: 200 / s.zoom, H: 100 / s.zoom}
+	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, 0)
+	r.drag(from, to, 0)
+	c := P{region.X + region.W/2, region.Y + region.H/2}
+	sc := P{c.X*s.zoom + s.panX, c.Y*s.zoom + s.panY}
+	if !closeTo(sc.X, 400) || !closeTo(sc.Y, 300) {
+		t.Errorf("region centre at %v, want view centre", sc)
+	}
+	if w := region.W * s.zoom; w > 800 || w < 600 {
+		t.Errorf("region width on screen %v does not fill the view", w)
+	}
+}
+
+func TestZoomToolTinyDragIsClick(t *testing.T) {
+	r := newZoomRig(t)
+	s := r.a.sess
+	z := s.zoom
+	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, 0)
+	r.drag(P{100, 100}, P{102, 101}, 0)
+	if !closeTo(s.zoom, z*2) {
+		t.Errorf("zoom %v, want %v", s.zoom, z*2)
+	}
+}
+
+func TestZoomToolNeedsZHeldAndPlainPress(t *testing.T) {
+	r := newZoomRig(t)
+	s := r.a.sess
+	z := s.zoom
+	r.drag(P{10, 10}, P{12, 12}, 0) // no Z
+	if s.zoom != z {
+		t.Errorf("zoom changed without Z")
+	}
+	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, ui.Cmd)
+	if s.zoomDown {
+		t.Errorf("Cmd+Z engaged the zoom tool")
+	}
+	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, 0)
+	r.send(ui.InputKeyUp, 0, 0, ui.KeyZ, 0)
+	if s.zoomDown {
+		t.Errorf("zoom tool stuck after key up")
+	}
+}
+
+func TestZoomToolCmdZStillUndoes(t *testing.T) {
+	r := newZoomRig(t)
+	s := r.a.sess
+	if err := s.ws.SetProp(s.doc.Find("card"), "x", 5.0, "Edit"); err != nil {
+		t.Fatal(err)
+	}
+	d := s.ws.UndoDepth()
+	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, ui.Cmd)
+	if s.ws.UndoDepth() != d-1 {
+		t.Errorf("undo depth %d, want %d", s.ws.UndoDepth(), d-1)
+	}
+}
+
+func TestZoomToolReleaseMidDragFinishesGesture(t *testing.T) {
+	r := newZoomRig(t)
+	s := r.a.sess
+	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, 0)
+	r.send(ui.InputPointerDown, 100, 100, 0, 0)
+	r.send(ui.InputPointerMove, 300, 250, 0, 0)
+	r.send(ui.InputKeyUp, 0, 0, ui.KeyZ, 0)
+	r.send(ui.InputPointerUp, 300, 250, 0, 0)
+	if s.drag != nil || s.zoomDown {
+		t.Errorf("stuck state: drag=%v zoomDown=%v", s.drag, s.zoomDown)
+	}
+	if s.ws.UndoDepth() != 0 {
+		t.Errorf("undo depth %d", s.ws.UndoDepth())
+	}
+}
+
+func TestHeldZoomKeyDoesNotOutliveCanvasFocus(t *testing.T) {
+	for name, leave := range map[string]func(*ui.Tester) error{
+		"another control": func(tt *ui.Tester) error { return tt.Click("Search layers") },
+		"another window":  func(tt *ui.Tester) error { tt.SetFocused(false); tt.Frame(); return nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := scaleSession(t)
+			a := &editorApp{doc: &harnessDocument{}, sess: s}
+			tt := ui.NewTester(a.view, 1200, 800)
+			tt.Frame()
+			bounds, ok := tt.Find("Design canvas")
+			if !ok {
+				t.Fatal("no canvas")
+			}
+			tt.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+			tt.KeyDown(ui.KeyZ)
+			tt.Frame()
+			if !s.zoomDown {
+				t.Fatal("holding Z on the focused canvas did not engage the tool")
+			}
+			if err := leave(tt); err != nil {
+				t.Fatal(err)
+			}
+			if s.zoomDown {
+				t.Fatal("the tool stayed on after the canvas lost focus")
+			}
+		})
+	}
+}

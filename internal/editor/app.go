@@ -660,6 +660,10 @@ func (a *editorApp) canvas(c *ui.Context) {
 			Focusable().
 			Cursor(a.sess.cursor).
 			Label("Design canvas")
+		// A held key's release goes elsewhere once the canvas loses focus.
+		if !el.Focused() {
+			a.sess.spaceDown, a.sess.zoomDown = false, false
+		}
 		if a.sess.pointerOff = !el.Hovered(); a.sess.pointerOff {
 			a.sess.updateHover()
 		}
@@ -861,7 +865,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 			}
 			p.Fill(r, accent, 0)
 		}
-		if g.kind == "marquee" {
+		if g.kind == "marquee" || g.kind == "zoom" {
 			mr := pen.Rect{
 				X: min(g.start.X, g.last.X), Y: min(g.start.Y, g.last.Y),
 				W: abs64(g.last.X - g.start.X), H: abs64(g.last.Y - g.start.Y),
@@ -1020,6 +1024,12 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 			s.updateHover()
 			return true
 		}
+		if ev.Key == ui.KeyZ && !ev.Repeat && ev.Mods&(ui.Cmd|ui.Ctrl|ui.Shift) == 0 &&
+			s.textEdit == "" && s.pathEdit == "" && !s.presenting() {
+			s.zoomDown = true
+			s.updateHover()
+			return true
+		}
 		s.deepHeld = ev.Mods&ui.Cmd != 0
 		handled := s.key(c, ev)
 		return s.trackHover(s.hoverPt, ev.Mods&ui.Alt != 0) || handled
@@ -1027,6 +1037,11 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 		s.deepHeld = ev.Mods&ui.Cmd != 0
 		if ev.Key == ui.KeySpace {
 			s.spaceDown = false
+			s.updateHover()
+			return true
+		}
+		if ev.Key == ui.KeyZ {
+			s.zoomDown = false
 			s.updateHover()
 			return true
 		}
