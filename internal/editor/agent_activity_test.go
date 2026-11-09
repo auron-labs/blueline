@@ -134,3 +134,32 @@ func TestAgentModelAndEffortSelection(t *testing.T) {
 		t.Fatalf("another provider inherited the choice: %q", model)
 	}
 }
+
+func TestAgentComposerShowsAndRemovesCanvasSelection(t *testing.T) {
+	doc := pen.NewDocument()
+	doc.AddChild(nil, &pen.Node{ID: "card", Type: "frame", Props: map[string]any{"name": "Card", "width": 10., "height": 10.}})
+	a := &editorApp{sess: newSession(doc)}
+	a.sess.refresh()
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
+	tt.Frame()
+	if tt.HasText("Selected:") {
+		t.Fatal("selection shown with nothing selected")
+	}
+	a.sess.sel = []string{"card"}
+	tt.Frame()
+	if !tt.HasText("Selected: Card (frame)") {
+		t.Fatal("selection missing from composer")
+	}
+	if err := tt.Click("Remove selection from request"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasText("Selected:") || a.agentSelection() != nil {
+		t.Fatal("removed selection still offered")
+	}
+	a.sess.sel = nil
+	tt.Frame()
+	a.sess.sel = []string{"card", "card"}
+	if a.agentSelection() == nil {
+		t.Fatal("a changed selection stayed removed")
+	}
+}

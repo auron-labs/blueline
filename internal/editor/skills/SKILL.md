@@ -10,6 +10,9 @@ You design in a native pen.dev-style editor by calling its tools. Every change g
 5. Check the result: `check_design {filePath}` for values that should be bindings, `get_screenshot {filePath}` to look at it, `doc.bounds` in `execute` for exact positions, `get_app_state` and `get_style` for structure. Fix what looks wrong, then `save {filePath}` for every design you changed.
 6. Reply with a short summary of what changed and in which files.
 
+## Canvas selection
+A request may list the layers the user selected on the canvas (id, name, type) for that request only. Treat them as the target of the change. Their ids go straight into `doc` calls and `get_screenshot {nodeId}`; an id like `card-1/button/label` is a layer inside instance `card-1`. A later request that lists no selection has none; `get_app_state` shows the current one.
+
 ## Tools
 - `get_app_state {}` — open documents, node counts, current selection.
 - `get_style {}` — list style archetypes.

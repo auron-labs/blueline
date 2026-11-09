@@ -72,6 +72,8 @@ Each request starts a fresh agent process in the project folder (or the design's
 
 The existing **Codex · CLI** option remains available when `codex` is installed. It uses `codex login` and a read-only Codex CLI session without requiring an ACP adapter.
 
+The composer shows the layers selected on the canvas (by name and type, collapsing a long selection) and updates as the selection changes; the × removes them from the request. On send, the request lists each selected layer's id (an instance's descendant as `instanceId/descendant/...`), name and type for that request only, and a request with no selection is unchanged.
+
 The panel streams what the agent says and each tool call as it happens, labelled by the call's `description` (or a readable tool name). A failed call shows its error, with a toggle for long details. Model and effort selectors appear when the provider reports them: Codex lists the models and efforts of its own catalogue (`codex debug models`), and an ACP agent lists the `model` and `thought_level` options it advertises in `session/new`. Choices are remembered per provider; a provider that reports none shows no selectors.
 
 Tool edits appear in the editor as the agent works. Within one turn, all of the agent's changes to a design are one undo step, and each design the agent changes gets one "Before agent changes" version. Designs the agent creates open in their own tabs and are undoable the same way. **Stop** cancels the turn and stops its process; changes made before it stopped stay and can be undone, and the conversation says the agent was stopped. An unresponsive ACP process is terminated after a short cleanup deadline. Provider errors appear in the conversation.

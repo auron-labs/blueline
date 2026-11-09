@@ -185,7 +185,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 
 func TestAgentPromptNamesDesignProjectAndSystem(t *testing.T) {
 	system := &pen.DesignSystemContext{Title: "Romlin"}
-	prompt, err := buildAgentPrompt("/work/app/.pen/home.pen", &projects.Project{Name: "App", Path: "/work/app"}, system, []agentMessage{{Role: "You", Text: "earlier"}}, "design a sign-in screen")
+	prompt, err := buildAgentPrompt("/work/app/.pen/home.pen", &projects.Project{Name: "App", Path: "/work/app"}, system, []agentMessage{{Role: "You", Text: "earlier"}}, "design a sign-in screen", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,15 +200,15 @@ func TestAgentPromptNamesDesignProjectAndSystem(t *testing.T) {
 }
 
 func TestAgentPromptCountsConversationInInputLimit(t *testing.T) {
-	base, err := buildAgentPrompt("/p.pen", nil, nil, nil, "")
+	base, err := buildAgentPrompt("/p.pen", nil, nil, nil, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	request := strings.Repeat("x", agent.Limit-len(base))
-	if exact, err := buildAgentPrompt("/p.pen", nil, nil, nil, request); err != nil || len(exact) != agent.Limit {
+	if exact, err := buildAgentPrompt("/p.pen", nil, nil, nil, request, nil); err != nil || len(exact) != agent.Limit {
 		t.Fatalf("exact input boundary: %d, %v", len(exact), err)
 	}
-	if _, err := buildAgentPrompt("/p.pen", nil, nil, nil, request+"x"); err == nil {
+	if _, err := buildAgentPrompt("/p.pen", nil, nil, nil, request+"x", nil); err == nil {
 		t.Fatal("accepted oversized prompt")
 	}
 }
@@ -262,5 +262,29 @@ func TestSendEnablesWhenAnotherWindowsTurnEnds(t *testing.T) {
 	}
 	if waiting.sendBlocked() {
 		t.Fatal("Send still blocked after the turn ended")
+	}
+}
+
+func TestAgentPromptListsCanvasSelectionOnlyWhenPresent(t *testing.T) {
+	without, err := buildAgentPrompt("/p.pen", nil, nil, nil, "tidy", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layers := []selectedLayer{{path: "card-1/button/label", name: "Label", kind: "text"}}
+	with, err := buildAgentPrompt("/p.pen", nil, nil, nil, "tidy", layers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(without, "Canvas selection in") {
+		t.Error("prompt without a selection mentions one")
+	}
+	if !strings.Contains(with, `"card-1/button/label"`) || !strings.Contains(with, `"Label"`) || !strings.Contains(with, "text") {
+		t.Errorf("prompt lacks the selected layer:\n%s", with)
+	}
+	if got := summarizeLayers(append(layers, layers...)); got != "Label (text), Label (text)" {
+		t.Errorf("summary=%q", got)
+	}
+	if got := summarizeLayers(append(layers, layers[0], layers[0])); !strings.HasSuffix(got, "+1 more") {
+		t.Errorf("summary=%q", got)
 	}
 }
