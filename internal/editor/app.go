@@ -52,6 +52,8 @@ type editorApp struct {
 	browser           browserPane
 	layerList         ui.ListState
 	multiEdit         multiEditState
+	exportFormat      string // inspector export choices, kept while the selection changes
+	exportScale       string
 }
 
 // canvasMeasurer measures text through the live painter.
@@ -998,6 +1000,9 @@ func (a *editorApp) inspector(c *ui.Context) {
 				a.multiActions(c)
 			} else {
 				a.nodeInspector(c, sel[0])
+			}
+			if len(sel) > 0 {
+				a.exportSection(c, sel)
 			}
 		})
 		if a.inspectorSettings {

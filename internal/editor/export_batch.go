@@ -131,13 +131,19 @@ func layerName(e *pen.Expanded) string {
 	return e.Node.ID
 }
 
+// safeFileName makes a layer name usable as a file name.
+func safeFileName(name string) string {
+	name = strings.TrimSpace(strings.NewReplacer("/", "-", "\\", "-", ":", "-").Replace(name))
+	if name == "" {
+		return "layer"
+	}
+	return name
+}
+
 // uniqueFileName returns base+ext made safe for a ZIP entry and distinct from
 // names already taken (case-insensitively), numbering repeats "name-2.ext".
 func uniqueFileName(base, ext string, taken map[string]bool) string {
-	base = strings.TrimSpace(strings.NewReplacer("/", "-", "\\", "-", ":", "-").Replace(base))
-	if base == "" {
-		base = "layer"
-	}
+	base = safeFileName(base)
 	name := base + ext
 	for n := 2; taken[strings.ToLower(name)]; n++ {
 		name = fmt.Sprintf("%s-%d%s", base, n, ext)
