@@ -1,0 +1,112 @@
+[tools]
+go = "1.27.3"
+
+[tasks.build]
+description = "Build the app to bin/penpoc"
+run = "go build -o bin/penpoc ./cmd/penpoc"
+
+[tasks.dev]
+description = "Run the app from source; extra args are appended to the command"
+run = "go run ./cmd/penpoc"
+
+[tasks."build:e2e"]
+description = "Build the e2e/profiling binary (pprof via PENPOC_PPROF) to bin/penpoc-e2e"
+run = "go build -tags e2e -o bin/penpoc-e2e ./cmd/penpoc"
+
+[tasks.perf]
+description = """
+Build the e2e binary and run it with frame stats and pprof.
+frames.log (perf-out/<timestamp>/frames.log) records stderr continuously from app launch until quit.
+Terminal 1: mise run perf
+Terminal 2: mise run perf:capture while the app feels slow; it is a separate timed window and
+appends its start/end clock times to captures.txt so you can find that window in frames.log.
+Override the pprof address with PENPOC_PPROF (default 127.0.0.1:6060)."""
+depends = ["build:e2e"]
+run = '''
+set -eu
+dir="perf-out/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$dir"
+echo "frame log: $dir/frames.log" >&2
+MYGO_FRAME_STATS=all PENPOC_PPROF="${PENPOC_PPROF:-127.0.0.1:6060}" \
+  bin/penpoc-e2e 2> >(tee "$dir/frames.log" >&2)
+'''
+shell = "bash -c"
+
+[tasks."perf:capture"]
+description = """
+Record a timed CPU profile plus a heap snapshot from the running `mise run perf` app.
+frames.log records continuously from app launch until quit; this task is a separate window
+(PROFILE_SECONDS, default 20) during which you should pan/zoom/interact in the app.
+Files go to the newest perf-out/<timestamp>/ as cpu-HHMMSS.pprof and heap-HHMMSS.pprof
+(HHMMSS = capture start), so repeated captures never overwrite each other.
+Each capture appends one line to captures.txt (start, end, files, address) in the same
+"YYYY/MM/DD HH:MM:SS" local clock format as frames.log, mapping capture windows to frames.log lines.
+Env: PROFILE_SECONDS (default 20), PENPOC_PPROF (default 127.0.0.1:6060).
+Inspect with: go tool pprof -http=:0 <file>"""
+run = '''
+set -eu
+secs="${PROFILE_SECONDS:-20}"
+addr="${PENPOC_PPROF:-127.0.0.1:6060}"
+newest="$(ls -1 perf-out 2>/dev/null | sort | tail -n 1 || true)"
+if [ -z "$newest" ]; then
+  echo "perf-out/ is missing or empty: start the app with 'mise run perf' first." >&2
+  exit 1
+fi
+dir="perf-out/$newest"
+if ! curl -fsS -o /dev/null "http://$addr/debug/pprof/"; then
+  echo "cannot reach pprof at http://$addr: start the app with 'mise run perf' first." >&2
+  exit 1
+fi
+tag="$(date +%H%M%S)"
+start="$(date '+%Y/%m/%d %H:%M:%S')"
+cpu="cpu-$tag.pprof"
+heap="heap-$tag.pprof"
+echo "Recording CPU profile for ${secs}s starting NOW ($(date +%H:%M:%S)) - pan/zoom/interact in the app until it says done" >&2
+curl -fsS -o "$dir/$cpu" "http://$addr/debug/pprof/profile?seconds=$secs" &
+pid=$!
+i=$secs
+while [ "$i" -gt 0 ] && kill -0 "$pid" 2>/dev/null; do
+  printf '\r  %ss left ' "$i" >&2
+  sleep 1
+  i=$((i - 1))
+done
+printf '\r              \r' >&2
+if ! wait "$pid"; then
+  rm -f "$dir/$cpu"
+  echo "cannot reach pprof at http://$addr: start the app with 'mise run perf' first." >&2
+  exit 1
+fi
+if ! curl -fsS -o "$dir/$heap" "http://$addr/debug/pprof/heap"; then
+  rm -f "$dir/$heap"
+  echo "heap snapshot failed at http://$addr: is 'mise run perf' still running?" >&2
+  exit 1
+fi
+end="$(date '+%Y/%m/%d %H:%M:%S')"
+echo "$start - $end cpu=$cpu heap=$heap pprof=$addr" >> "$dir/captures.txt"
+echo "Done at $(date +%H:%M:%S)" >&2
+echo "$dir/$cpu"
+echo "$dir/$heap"
+'''
+shell = "bash -c"
+
+[tasks.bench]
+description = "Run editor benchmarks"
+# Throwaway HOME: on macOS os.UserConfigDir ignores XDG_CONFIG_HOME, so tests would
+# otherwise touch the real ~/Library/Application Support/penpoc. Go env is captured first.
+run = '''
+set -eu
+export GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)" GOPATH="$(go env GOPATH)"
+HOME="$(mktemp -d)" go test ./internal/editor -bench . -run '^$' -benchmem
+'''
+shell = "bash -c"
+
+[tasks.test]
+description = "Run all tests"
+# Throwaway HOME: on macOS os.UserConfigDir ignores XDG_CONFIG_HOME, so tests would
+# otherwise touch the real ~/Library/Application Support/penpoc. Go env is captured first.
+run = '''
+set -eu
+export GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)" GOPATH="$(go env GOPATH)"
+HOME="$(mktemp -d)" go test ./...
+'''
+shell = "bash -c"

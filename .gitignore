@@ -2,3 +2,5 @@
 /dist/
 /.scratch/design-implementation/
 .mygo
+/bin/
+/perf-out/
