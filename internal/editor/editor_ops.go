@@ -34,6 +34,7 @@ type prefs struct {
 	Appearance   string  `json:"appearance"` // "system" | "light" | "dark"
 
 	AgentChoices map[string]agentChoice `json:"agentChoices,omitempty"` // model and effort per agent provider
+	Skills       []string               `json:"skills,omitempty"`       // SKILL.md files the person added to the Agent composer
 }
 
 var appPrefs = prefs{NudgeSmall: 1, NudgeBig: 10, Appearance: "system"}

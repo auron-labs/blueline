@@ -185,7 +185,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 
 func TestAgentPromptNamesDesignProjectAndSystem(t *testing.T) {
 	system := &pen.DesignSystemContext{Title: "Romlin"}
-	prompt, err := buildAgentPrompt("/work/app/.pen/home.pen", &projects.Project{Name: "App", Path: "/work/app"}, system, []agentMessage{{Role: "You", Text: "earlier"}}, "design a sign-in screen", nil)
+	prompt, err := buildAgentPrompt("/work/app/.pen/home.pen", &projects.Project{Name: "App", Path: "/work/app"}, system, []agentMessage{{Role: "You", Text: "earlier"}}, "design a sign-in screen", nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,15 +200,15 @@ func TestAgentPromptNamesDesignProjectAndSystem(t *testing.T) {
 }
 
 func TestAgentPromptCountsConversationInInputLimit(t *testing.T) {
-	base, err := buildAgentPrompt("/p.pen", nil, nil, nil, "", nil)
+	base, err := buildAgentPrompt("/p.pen", nil, nil, nil, "", nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	request := strings.Repeat("x", agent.Limit-len(base))
-	if exact, err := buildAgentPrompt("/p.pen", nil, nil, nil, request, nil); err != nil || len(exact) != agent.Limit {
+	if exact, err := buildAgentPrompt("/p.pen", nil, nil, nil, request, nil, ""); err != nil || len(exact) != agent.Limit {
 		t.Fatalf("exact input boundary: %d, %v", len(exact), err)
 	}
-	if _, err := buildAgentPrompt("/p.pen", nil, nil, nil, request+"x", nil); err == nil {
+	if _, err := buildAgentPrompt("/p.pen", nil, nil, nil, request+"x", nil, ""); err == nil {
 		t.Fatal("accepted oversized prompt")
 	}
 }
@@ -266,12 +266,12 @@ func TestSendEnablesWhenAnotherWindowsTurnEnds(t *testing.T) {
 }
 
 func TestAgentPromptListsCanvasSelectionOnlyWhenPresent(t *testing.T) {
-	without, err := buildAgentPrompt("/p.pen", nil, nil, nil, "tidy", nil)
+	without, err := buildAgentPrompt("/p.pen", nil, nil, nil, "tidy", nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	layers := []selectedLayer{{path: "card-1/button/label", name: "Label", kind: "text"}}
-	with, err := buildAgentPrompt("/p.pen", nil, nil, nil, "tidy", layers)
+	with, err := buildAgentPrompt("/p.pen", nil, nil, nil, "tidy", layers, "")
 	if err != nil {
 		t.Fatal(err)
 	}

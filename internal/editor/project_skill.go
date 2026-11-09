@@ -33,10 +33,16 @@ func hasProjectSkill(project projects.Project) bool {
 }
 
 func readProjectSkill(project projects.Project) (string, error) {
-	f, err := os.Open(projectSkillFile(project))
+	text, err := readSkillFile(projectSkillFile(project))
 	if os.IsNotExist(err) {
 		return "", fmt.Errorf("%s has no .pen/SKILL.md", project.Name)
 	}
+	return text, err
+}
+
+// readSkillFile reads a SKILL.md from disk, bounded in size.
+func readSkillFile(path string) (string, error) {
+	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
@@ -46,7 +52,7 @@ func readProjectSkill(project projects.Project) (string, error) {
 		return "", err
 	}
 	if len(data) > projectSkillLimit {
-		return "", fmt.Errorf(".pen/SKILL.md is larger than %d KiB", projectSkillLimit>>10)
+		return "", fmt.Errorf("%s is larger than %d KiB", filepath.Base(path), projectSkillLimit>>10)
 	}
 	return strings.TrimSpace(string(data)), nil
 }
