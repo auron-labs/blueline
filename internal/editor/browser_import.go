@@ -102,8 +102,55 @@ func (a *editorApp) importNodePage(page *mygo.Page, origin *pen.Expanded) {
 		})
 }
 
-// togglePick starts picking an element in the page, or cancels the pick.
-func (a *editorApp) togglePick() {
+// shotModes are the screenshot choices; the last is an element picked in the
+// page.
+var shotModes = []string{"Visible area", "Full page", "Picked element"}
+
+// screenshotBrowser adds a screenshot of what the chosen mode covers to the
+// design as an image layer.
+func (a *editorApp) screenshotBrowser() {
+	b := &a.browser
+	switch b.shotMode {
+	case "Picked element":
+		a.startPick(true)
+		return
+	case "Full page":
+		a.screenshotPage(shotPage, "document.documentElement")
+	default:
+		a.screenshotPage(shotVisible, "")
+	}
+}
+
+// screenshotPage captures in the background, then places the image on the UI
+// thread.
+func (a *editorApp) screenshotPage(scope shotScope, rootExpr string) {
+	b := &a.browser
+	b.importing, b.notice = true, ""
+	page := a.panePage()
+	go func() {
+		defer errreport.Recover()
+		shot, err := page.Capture(context.Background(), scope, rootExpr)
+		a.win.Update(func() { b.importDone(a.placeShot(shot, err)) })
+	}()
+}
+
+// placeShot adds a captured image beside the design's content.
+func (a *editorApp) placeShot(shot pageShot, err error) error {
+	if err != nil {
+		return err
+	}
+	x, y := a.sess.freeSpot()
+	_, err = a.sess.addScreenshot(shot, x, y)
+	return err
+}
+
+// togglePick starts picking an element in the page to import, or cancels the
+// pick.
+func (a *editorApp) togglePick() { a.startPick(false) }
+
+// startPick starts picking an element in the page, to import as layers or
+// (forShot) to capture as an image, or cancels the pick in progress.
+func (a *editorApp) startPick(forShot bool) {
 	b := &a.browser
 	if b.picking {
 		a.cancelPick()
@@ -116,7 +163,7 @@ func (a *editorApp) togglePick() {
 	_, _ = rand.Read(id[:])
 	token := "__penpoc_" + hex.EncodeToString(id[:])
 	ctx, cancel := context.WithCancel(context.Background())
-	b.picking, b.pickToken, b.stopPick, b.notice = true, token, cancel, ""
+	b.picking, b.pickForShot, b.pickToken, b.stopPick, b.notice = true, forShot, token, cancel, ""
 	page := b.view.Page()
 	b.view.Focus() // so Escape reaches the page
 	go func() {
@@ -124,6 +171,12 @@ func (a *editorApp) togglePick() {
 		picked, err := pickElement(ctx, page, token)
 		if !picked {
 			a.win.Update(func() { a.endPick(token, err) })
+			return
+		}
+		if forShot {
+			shot, err := a.panePage().Capture(context.Background(), shotElement, fmt.Sprintf("window[%q].el", token))
+			forgetPick(page, token)
+			a.win.Update(func() { a.endPick(token, a.placeShot(shot, err)) })
 			return
 		}
 		capture, err := captureDOM(page, fmt.Sprintf("window[%q].el", token), false)

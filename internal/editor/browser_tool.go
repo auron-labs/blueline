@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+
+	"penpoc/internal/pen"
 )
 
 //go:embed dom_read.js
@@ -44,6 +46,8 @@ type browserSurface interface {
 // are called off the UI thread.
 type browserPage interface {
 	pageScripts
+	// Capture photographs the page, or the element rootExpr evaluates to.
+	Capture(ctx context.Context, scope shotScope, rootExpr string) (pageShot, error)
 	// Load navigates to a normalised address and returns when the page has
 	// loaded, or fails with the reason it did not.
 	Load(ctx context.Context, url string) error
@@ -63,9 +67,8 @@ type browserRequest struct {
 }
 
 var (
-	errScreenshotsUnavailable = errors.New("browser: screenshots are not available in this version of Penpoc, because the browser cannot capture its page as an image yet. Use return-element to read the page's DOM and styles, or import-to-canvas to bring it onto the canvas as editable layers.")
-	errNoSelection            = errors.New("browser: there is no picked element. Penpoc imports an element as soon as it is picked in the browser pane, so use target \"query\" with a querySelector instead.")
-	errNodeUnsupported        = errors.New("browser: driving a browser node is not supported yet. Omit nodeId to use the browser pane.")
+	errNoSelection     = errors.New("browser: there is no picked element. Penpoc imports an element as soon as it is picked in the browser pane, so use target \"query\" with a querySelector instead.")
+	errNodeUnsupported = errors.New("browser: driving a browser node is not supported yet. Omit nodeId to use the browser pane.")
 )
 
 // cdpUnsupported explains why cdp cannot run here: the DevTools protocol is
@@ -148,8 +151,6 @@ func (h *toolHost) browserTool(clientID string, payload json.RawMessage) (any, e
 		return nil, err
 	}
 	switch req.Action {
-	case "screenshot-to-canvas", "return-screenshot":
-		return nil, errScreenshotsUnavailable
 	case "cdp":
 		return nil, cdpUnsupported()
 	}
@@ -166,6 +167,10 @@ func (h *toolHost) browserTool(clientID string, payload json.RawMessage) (any, e
 		return target.load(req)
 	case "return-element":
 		return target.readElement(req)
+	case "return-screenshot":
+		return target.screenshot(req)
+	case "screenshot-to-canvas":
+		return h.placeScreenshot(clientID, target, req)
 	default:
 		return h.importElement(clientID, target, req)
 	}
@@ -242,6 +247,53 @@ func (t browserTarget) readElement(req browserRequest) (any, error) {
 	return text, nil
 }
 
+// screenshot returns the target as an image, leaving the design alone.
+func (t browserTarget) screenshot(req browserRequest) (*imageResult, error) {
+	shot, err := t.capture(req)
+	if err != nil {
+		return nil, err
+	}
+	return &imageResult{Type: "image", MimeType: "image/png", Data: shot.PNG, Info: map[string]any{"width": shot.Width, "height": shot.Height}}, nil
+}
+
+func (t browserTarget) capture(req browserRequest) (pageShot, error) {
+	scope := shotPage
+	if req.Target == "query" {
+		scope = shotElement
+	}
+	shot, err := t.page.Capture(context.Background(), scope, req.rootExpr())
+	if err != nil {
+		return pageShot{}, pageError(err)
+	}
+	return shot, nil
+}
+
+// placeScreenshot captures the target off the UI thread, then adds it to the
+// design as an image layer on the UI thread, as one undo step of the agent's
+// turn.
+func (h *toolHost) placeScreenshot(clientID string, t browserTarget, req browserRequest) (any, error) {
+	shot, err := t.capture(req)
+	if err != nil {
+		return nil, err
+	}
+	var node *pen.Node
+	h.onMain(func() {
+		err = h.editBrowserDesign(clientID, t, func(x, y float64) error {
+			var addErr error
+			node, addErr = t.session.addScreenshot(shot, x, y)
+			return addErr
+		})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("browser: %w", err)
+	}
+	return map[string]any{
+		"ok": true, "filePath": t.path, "nodeId": node.ID, "name": node.Str("name"),
+		"width": shot.Width, "height": shot.Height,
+		"message": "Added the screenshot as an image layer.",
+	}, nil
+}
+
 // importElement captures the target off the UI thread, then imports it as
 // layers on the UI thread, as one undo step of the agent's turn.
 func (h *toolHost) importElement(clientID string, t browserTarget, req browserRequest) (any, error) {
@@ -250,7 +302,13 @@ func (h *toolHost) importElement(clientID string, t browserTarget, req browserRe
 		return nil, pageError(err)
 	}
 	var imported domImport
-	h.onMain(func() { imported, err = h.importCapture(clientID, t, capture) })
+	h.onMain(func() {
+		err = h.editBrowserDesign(clientID, t, func(x, y float64) error {
+			var importErr error
+			imported, importErr = t.session.importDOMCapture(capture, x, y)
+			return importErr
+		})
+	})
 	if err != nil {
 		return nil, fmt.Errorf("browser: %w", err)
 	}
@@ -261,23 +319,20 @@ func (h *toolHost) importElement(clientID string, t browserTarget, req browserRe
 	}, nil
 }
 
-// importCapture adds a capture to the design beside its content. UI thread only.
-func (h *toolHost) importCapture(clientID string, t browserTarget, capture *domCapture) (domImport, error) {
+// editBrowserDesign runs an edit that adds content beside the design's
+// existing content, inside the agent's turn when there is one. UI thread only.
+func (h *toolHost) editBrowserDesign(clientID string, t browserTarget, add func(x, y float64) error) error {
 	if h.endedTurns[clientID] {
-		return domImport{}, errors.New("this agent turn ended before the page was imported")
+		return errors.New("this agent turn ended before the capture was added")
 	}
-	var imported domImport
-	importIt := func() (any, error) {
+	run := func() (any, error) {
 		x, y := t.session.freeSpot()
-		var err error
-		imported, err = t.session.importDOMCapture(capture, x, y)
-		return nil, err
+		return nil, add(x, y)
 	}
-	var err error
-	if t.turn != nil {
-		_, err = h.editInTurn(t.turn, t.path, t.session, importIt)
-	} else {
-		_, err = importIt()
+	if t.turn == nil {
+		_, err := run()
+		return err
 	}
-	return imported, err
+	_, err := h.editInTurn(t.turn, t.path, t.session, run)
+	return err
 }

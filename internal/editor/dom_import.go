@@ -233,24 +233,34 @@ func (s *session) storeImages(c *domCapture) (files map[string]string, missing i
 			missing++
 			continue
 		}
-		if s.doc.Dir() == "" {
-			return nil, 0, errors.New("save the design before importing images")
-		}
-		sum := sha256.Sum256(data)
-		ext := map[string]string{"jpeg": ".jpg"}[format]
-		if ext == "" {
-			ext = "." + format
-		}
-		name := "web-" + hex.EncodeToString(sum[:5]) + ext
-		path := filepath.Join(s.doc.Dir(), name)
-		if _, statErr := os.Stat(path); statErr != nil {
-			if err := os.WriteFile(path, data, 0o644); err != nil {
-				return nil, 0, err
-			}
+		name, err := s.storeImage(data, format)
+		if err != nil {
+			return nil, 0, err
 		}
 		files[src] = name
 	}
 	return files, missing, nil
+}
+
+// storeImage writes an encoded image of the given format next to the document,
+// once per content, and returns its file name.
+func (s *session) storeImage(data []byte, format string) (string, error) {
+	if s.doc.Dir() == "" {
+		return "", errors.New("save the design before importing images")
+	}
+	sum := sha256.Sum256(data)
+	ext := map[string]string{"jpeg": ".jpg"}[format]
+	if ext == "" {
+		ext = "." + format
+	}
+	name := "web-" + hex.EncodeToString(sum[:5]) + ext
+	path := filepath.Join(s.doc.Dir(), name)
+	if _, statErr := os.Stat(path); statErr != nil {
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			return "", err
+		}
+	}
+	return name, nil
 }
 
 // ImportDOMCapture converts a captured page payload, from the browser pane

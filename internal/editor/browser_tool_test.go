@@ -1,9 +1,12 @@
 package editor
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,6 +32,16 @@ type stubPage struct {
 	loaded   []string
 	scripts  []string
 	finalURL string
+	shot     pageShot
+	shotErr  error
+	shots    []shotScope
+	shotRoot []string
+}
+
+func (p *stubPage) Capture(_ context.Context, scope shotScope, rootExpr string) (pageShot, error) {
+	p.shots = append(p.shots, scope)
+	p.shotRoot = append(p.shotRoot, rootExpr)
+	return p.shot, p.shotErr
 }
 
 func (p *stubPage) EvalContext(_ context.Context, code string) (any, error) {
@@ -136,13 +149,8 @@ func TestBrowserToolRejectsBadArguments(t *testing.T) {
 	}
 }
 
-func TestBrowserToolReportsUnavailableAndUnsupportedActions(t *testing.T) {
+func TestBrowserToolReportsUnsupportedActions(t *testing.T) {
 	h, s, surface := browserToolHost(t)
-	for _, action := range []string{"screenshot-to-canvas", "return-screenshot"} {
-		if _, err := callBrowser(h, map[string]any{"action": action}); err == nil || !strings.Contains(err.Error(), "screenshots are not available") {
-			t.Errorf("%s: error %v, want the screenshots-unavailable error", action, err)
-		}
-	}
 	_, err := callBrowser(h, map[string]any{"action": "cdp", "method": "Runtime.evaluate", "params": map[string]any{"expression": "1"}})
 	if err == nil || !strings.Contains(err.Error(), "cdp") || !strings.Contains(err.Error(), "Chromium") {
 		t.Errorf("cdp: error %v, want an unsupported-platform error", err)
@@ -241,6 +249,69 @@ func TestBrowserToolImportsAPageAndAnElement(t *testing.T) {
 	}
 }
 
+// samplePNG is a small opaque image of the given size.
+func samplePNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, w, h))); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestBrowserToolReturnsAScreenshotWithoutChangingTheDesign(t *testing.T) {
+	h, s, surface := browserToolHost(t)
+	surface.page.shot = pageShot{PNG: samplePNG(t, 40, 20), Width: 20, Height: 10}
+	res, err := callBrowser(h, map[string]any{"action": "return-screenshot", "target": "query", "querySelector": ".card"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, ok := res.(*imageResult)
+	if !ok || img.MimeType != "image/png" || !bytes.Equal(img.Data, surface.page.shot.PNG) || img.Info["width"] != 20.0 {
+		t.Fatalf("return-screenshot returned %+v", res)
+	}
+	if surface.page.shots[0] != shotElement || !strings.Contains(surface.page.shotRoot[0], `".card"`) {
+		t.Fatalf("captured %v of %v", surface.page.shots, surface.page.shotRoot)
+	}
+	if _, err := callBrowser(h, map[string]any{"action": "return-screenshot"}); err != nil || surface.page.shots[1] != shotPage {
+		t.Fatalf("a default target did not capture the page: %v, %v", surface.page.shots, err)
+	}
+	if s.doc.NodeCount() != 0 || s.ws.UndoDepth() != 0 {
+		t.Fatal("return-screenshot changed the design")
+	}
+
+	surface.page.shotErr = errors.New("capture failed: no snapshot")
+	if _, err := callBrowser(h, map[string]any{"action": "return-screenshot"}); err == nil || !strings.Contains(err.Error(), "no snapshot") {
+		t.Fatalf("a failed capture returned %v", err)
+	}
+}
+
+func TestBrowserToolPlacesAScreenshotOnTheCanvas(t *testing.T) {
+	h, s, surface := browserToolHost(t)
+	dir := s.doc.Dir()
+	surface.page.shot = pageShot{PNG: samplePNG(t, 40, 20), Width: 20, Height: 10}
+	res, err := callBrowser(h, map[string]any{"action": "screenshot-to-canvas"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := res.(map[string]any)
+	if len(s.doc.Children) != 1 || got["nodeId"] != s.doc.Children[0].ID || s.ws.UndoDepth() != 1 {
+		t.Fatalf("result %v; %d top-level nodes, undo depth %d", got, len(s.doc.Children), s.ws.UndoDepth())
+	}
+	node := s.doc.Children[0]
+	fill, _ := node.Props["fill"].([]any)
+	file, _ := fill[0].(map[string]any)["url"].(string)
+	if node.Type != "rectangle" || node.NumOr("width", 0) != 20 || node.NumOr("height", 0) != 10 {
+		t.Fatalf("screenshot layer %+v", node)
+	}
+	if stored, err := os.ReadFile(filepath.Join(dir, file)); err != nil || !bytes.Equal(stored, surface.page.shot.PNG) {
+		t.Fatalf("image beside the design: %v", err)
+	}
+	if !s.ws.Undo() || len(s.doc.Children) != 0 {
+		t.Fatalf("one undo left %d nodes", len(s.doc.Children))
+	}
+}
+
 func TestBrowserToolImportsWithinAnAgentTurn(t *testing.T) {
 	h, s, _ := browserToolHost(t)
 	path := h.pathOfSession(s)
@@ -303,7 +374,6 @@ func TestBrowserToolThroughTheToolHost(t *testing.T) {
 		t.Fatal("the tool never took the UI thread")
 	}
 	for _, args := range []map[string]any{
-		{"action": "return-screenshot"},
 		{"action": "cdp", "method": "Page.captureScreenshot"},
 	} {
 		if res := callTool(t, cs, "browser", args); !res.IsError {

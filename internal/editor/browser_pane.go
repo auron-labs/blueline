@@ -34,7 +34,11 @@ type browserPane struct {
 	// and stopPick ends it.
 	importing, picking bool
 	pickToken          string
-	stopPick           context.CancelFunc
+	// shotMode is the chosen kind of screenshot; pickForShot is set while
+	// the pick in progress is for a screenshot rather than an import.
+	shotMode    string
+	pickForShot bool
+	stopPick    context.CancelFunc
 	// load is the load an agent waits for, settled by the page's events.
 	load *agentLoad
 }
@@ -93,6 +97,7 @@ func (a *editorApp) createBrowserView() error {
 	b.view = view
 	b.device = browserDevices[0].Label()
 	b.zoom = browserZoomLabel(1)
+	b.shotMode = shotModes[0]
 	page := view.Page()
 	// Page events arrive from the web engine; Update moves the state
 	// change onto the UI and redraws.
@@ -225,8 +230,13 @@ func (a *editorApp) browserImportRow(c *ui.Context) {
 		if b.picking {
 			components.Text(c, "Click an element. Esc cancels.").TextColor(p.muted).FontSize(12)
 		} else if b.importing {
-			components.Text(c, "Importing…").TextColor(p.muted).FontSize(12)
+			components.Text(c, "Working…").TextColor(p.muted).FontSize(12)
 		}
+	})
+	ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Select(c.Key("browser-shot-mode"), &b.shotMode, shotModes).Label("Screenshot of").Grow(1).MinWidth(0)
+		components.Button(c.Key("browser-shot"), "Screenshot", components.ButtonSecondary).
+			Disabled(!loaded || b.importing || b.picking).OnClick(a.screenshotBrowser)
 	})
 }
 
@@ -236,13 +246,24 @@ func (a *editorApp) openBrowser() (browserPage, error) {
 		return nil, err
 	}
 	a.win.Invalidate()
-	return panePage{Page: a.browser.view.Page(), app: a}, nil
+	return a.panePage(), nil
 }
 
-// panePage is the pane's page, with a load that waits for the page.
+func (a *editorApp) panePage() panePage {
+	return panePage{Page: a.browser.view.Page(), view: a.browser.view, app: a}
+}
+
+// panePage is the pane's page, with a load that waits for the page and a
+// capture of what it shows.
 type panePage struct {
 	*mygo.Page
-	app *editorApp
+	view *mygo.WebView
+	app  *editorApp
+}
+
+// Capture photographs the page; see capturePage.
+func (p panePage) Capture(ctx context.Context, scope shotScope, rootExpr string) (pageShot, error) {
+	return capturePage(ctx, p.Page, p.view.CapturePage, scope, rootExpr)
 }
 
 // Load starts the load on the UI thread and waits for the page's events to
