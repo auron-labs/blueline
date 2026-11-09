@@ -57,9 +57,19 @@ func canonicalDocumentPath(path string) string {
 	if real, err := filepath.EvalSymlinks(abs); err == nil {
 		return real
 	}
-	// Missing files still belong to their project after deletion on disk.
-	if dir, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
-		return filepath.Join(dir, filepath.Base(abs))
+	// Missing files still belong to their project after deletion on disk, so
+	// resolve symlinks in the nearest existing ancestor and keep the rest.
+	rest := ""
+	for dir := abs; ; {
+		parent := filepath.Dir(dir)
+		rest = filepath.Join(filepath.Base(dir), rest)
+		if parent == dir {
+			break
+		}
+		if real, err := filepath.EvalSymlinks(parent); err == nil {
+			return filepath.Join(real, rest)
+		}
+		dir = parent
 	}
 	return abs
 }

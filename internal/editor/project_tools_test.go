@@ -17,7 +17,7 @@ func projectToolsFixture(t *testing.T) (call func(name string, args map[string]a
 	t.Helper()
 	pen.TextMeasure = pen.EstimateMeasurer{}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root = t.TempDir()
+	root = canonicalDocumentPath(t.TempDir()) // macOS temp dirs sit behind the /var symlink
 	registered, _, err := projects.Register(nil, "Example", root)
 	if err != nil {
 		t.Fatal(err)

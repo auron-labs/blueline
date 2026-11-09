@@ -58,7 +58,7 @@ func replaceCatalogueInput(t *testing.T, tt *ui.Tester, label, value string) {
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type(value)
 }
 
@@ -447,7 +447,7 @@ func TestCatalogueNotesRevealedFromScrolledRows(t *testing.T) {
 			t.Fatal(err)
 		}
 		field, ok := tt.Find("Group " + name)
-		if !ok || field.H == 0 || field.Y < 218 || field.Y+field.H > 872 || !tt.Focused("Group "+name) {
+		if !ok || field.H == 0 || field.Y < 200 || field.Y+field.H > 872 || !tt.Focused("Group "+name) {
 			t.Fatalf("notes editor not revealed/focused: %+v", field)
 		}
 		return

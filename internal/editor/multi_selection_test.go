@@ -87,7 +87,7 @@ func typeInField(t *testing.T, tt *ui.Tester, label, text string) {
 		t.Fatalf("no %q field in %v", label, tt.Texts())
 	}
 	tt.ClickAt(r.X+r.W+40, r.Y+r.H/2)
-	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyA)
 	for _, r := range text { // one keystroke per frame, as a person types
 		tt.Type(string(r))
 		tt.Frame()

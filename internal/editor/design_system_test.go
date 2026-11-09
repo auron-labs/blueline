@@ -381,7 +381,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	beforePreferences := appPrefs
 	t.Cleanup(func() { appPrefs = beforePreferences })
 	appPrefs.Appearance = "light"
-	root := t.TempDir()
+	root := canonicalDocumentPath(t.TempDir()) // projects register canonical paths
 	ps, _, err := projects.Register(nil, "Example", root)
 	if err != nil {
 		t.Fatal(err)

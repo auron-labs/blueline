@@ -31,7 +31,7 @@ func TestProjectForDocument(t *testing.T) {
 	if err := os.Symlink(root, alias); err != nil {
 		t.Fatal(err)
 	}
-	if got := projectForDocument(registered, filepath.Join(alias, ".pen", "missing.pen")); got == nil || got.Path != root {
+	if got := projectForDocument(registered, filepath.Join(alias, ".pen", "missing.pen")); got == nil || got.Path != canonicalDocumentPath(root) {
 		t.Fatalf("symlink context = %v", got)
 	}
 	outside := t.TempDir()

@@ -148,7 +148,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(signIn) != "Sign in.pen" || filepath.Base(dashboard) != "Dashboard.pen" || filepath.Dir(signIn) != filepath.Join(root, ".pen") {
+	if filepath.Base(signIn) != "Sign in.pen" || filepath.Base(dashboard) != "Dashboard.pen" || filepath.Dir(signIn) != filepath.Join(canonicalDocumentPath(root), ".pen") {
 		t.Fatalf("designs created at %s and %s", signIn, dashboard)
 	}
 	designs, err := projects.DiscoverDesigns(project)
