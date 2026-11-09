@@ -144,7 +144,7 @@ func (p *agentPanel) newConversation() {
 
 func (a *editorApp) agentView(c *ui.Context) {
 	a.syncAgentScope()
-	p, colors := &a.agent, appPalette(c)
+	p, colors := a.panel(), appPalette(c)
 	conversation := p.conversation()
 	busy := !p.running && a.agentBusyElsewhere()
 	ui.Column(c).Grow(1).FillWidth().Children(func() {
@@ -257,14 +257,21 @@ func (a *editorApp) agentView(c *ui.Context) {
 	})
 }
 
+// cancelAgent runs when a's window closes. The panel and its running turn
+// are shared by the windows of a project, so they stop with the last one.
 func (a *editorApp) cancelAgent() {
-	a.agent.closed = true
-	if a.agent.cancel != nil {
-		a.agent.cancel()
+	for _, other := range editorApps {
+		if other != a && other.panel() == a.panel() {
+			return
+		}
 	}
-	if a.agent.turn != "" {
-		appTools.endTurn(a.agent.turn)
-		a.agent.turn = ""
+	a.panel().closed = true
+	if a.panel().cancel != nil {
+		a.panel().cancel()
+	}
+	if a.panel().turn != "" {
+		appTools.endTurn(a.panel().turn)
+		a.panel().turn = ""
 	}
 }
 
@@ -278,13 +285,13 @@ func (a *editorApp) agentBusyElsewhere() bool {
 // empty, no agent is chosen or still being found, or this project already has
 // a turn running.
 func (a *editorApp) sendBlocked() bool {
-	p := &a.agent
+	p := a.panel()
 	_, hasProvider := p.selectedProvider()
 	return strings.TrimSpace(p.prompt) == "" || !hasProvider || p.discovering || p.running || a.agentBusyElsewhere()
 }
 
 func (a *editorApp) startAgent() {
-	p := &a.agent
+	p := a.panel()
 	if p.running || p.discovering || p.closed || a.win == nil || strings.TrimSpace(p.prompt) == "" {
 		return
 	}
@@ -345,15 +352,26 @@ func (a *editorApp) startAgent() {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel, p.running, p.started, p.turn, p.live = cancel, true, time.Now(), token, nil
 	model, effort := p.selection()
-	win := a.win
+	// The turn's windows share the panel; redraw them all, as the one that
+	// started the turn may be hidden behind another tab or closed.
+	update := func(fn func()) {
+		a.win.Update(func() {
+			fn()
+			for w, other := range editorApps {
+				if other.panel() == p {
+					w.Invalidate()
+				}
+			}
+		})
+	}
 	permit := func(ctx context.Context, request agent.Permission) (agent.Decision, error) {
-		return a.askAgentPermission(ctx, win.Update, token, request)
+		return a.askAgentPermission(ctx, update, token, request)
 	}
 	appTools.askInTurn(token, func(request agent.Permission) (agent.Decision, error) { return permit(ctx, request) })
 	req := agent.Request{Prompt: prompt, Images: images, Dir: dir, Model: model, Effort: effort, Tools: agent.ToolServer{
 		Command: executable, Args: []string{"mcp"}, Env: map[string]string{agentTurnEnv: token},
 	}, Permit: permit, OnEvent: func(event agent.Event) {
-		win.Update(func() {
+		update(func() {
 			if !p.closed && p.turn == token {
 				p.apply(event)
 			}
@@ -362,7 +380,7 @@ func (a *editorApp) startAgent() {
 	go func() {
 		defer errreport.Recover()
 		summary, err := provider.Run(ctx, req)
-		win.Update(func() {
+		update(func() {
 			defer cancel()
 			a.finishAgent(ctx, conversation, token, summary, err)
 		})
@@ -380,7 +398,7 @@ func (a *editorApp) agentWorkDir() string {
 // finishAgent runs on the UI thread; cancellation wins over a result. Edits the
 // agent made before it stopped stay in their designs and remain undoable.
 func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversation, token, summary string, err error) {
-	p := &a.agent
+	p := a.panel()
 	if p.closed {
 		return
 	}

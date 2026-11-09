@@ -80,7 +80,7 @@ func errorPreview(details string) (string, bool) {
 // agentOptionSelectors shows model and effort selectors for the options the
 // selected provider reports; a provider that reports none shows nothing.
 func (a *editorApp) agentOptionSelectors(c *ui.Context) {
-	p := &a.agent
+	p := a.panel()
 	model, effort := p.selection()
 	efforts := p.options.EffortsFor(model).Choices
 	if len(p.options.Models) == 0 && len(efforts) == 0 {

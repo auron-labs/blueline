@@ -112,7 +112,7 @@ func Run() error {
 	// app socket, filePath-keyed like the reference pencil-<app>.sock.
 	appTools.dispatch = mygo.RunOnMain
 	appTools.recordVersion = func(path string, data []byte, reason history.Reason) { recordVersion(path, data, reason) }
-	appTools.openDesign = openProjectDesign
+	appTools.openDesign = openDesignAsTab
 	appTools.renameDesign = renameProjectDesign
 	appTools.activeProject = focusedProject
 	appTools.closeDesign = closeProjectDesign
@@ -156,13 +156,18 @@ var appTools = &toolHost{sessions: map[string]*session{}}
 
 // makeWindow builds the editor window for one document.
 func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
-	app := &editorApp{doc: doc}
+	app := &editorApp{doc: doc, tabKey: tabKeyFor(doc.Path())}
+	peers := app.tabPeers()
+	if len(peers) > 0 {
+		app.sharedPanel = peers[0].panel()
+	}
 	app.sess = openSession(doc)
 	app.sess.browser = app
 	registeredPath := doc.Path()
 	appTools.registerSession("", registeredPath, app.sess)
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Penpoc",
+		Hidden:    len(peers) > 0, // joins the project's window as a tab
 		Width:     1440,
 		Height:    900,
 		MinWidth:  960,
@@ -177,7 +182,9 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 	app.sess.runOnMain = w.Update
 	app.sess.loadMissingFonts()
 	app.startNavigation()
-	app.refreshAgentProviders()
+	if app.sharedPanel == nil {
+		app.refreshAgentProviders()
+	}
 	off := doc.OnStateChange(func(st mygo.DocumentState) {
 		if registeredPath != st.Path {
 			appTools.registerSession(registeredPath, st.Path, app.sess)
@@ -193,7 +200,11 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 		app.nav.close()
 		app.cancelAgent()
 		appTools.unregisterSession(registeredPath, app.sess)
+		app.tabClosed()
 	})
+	// A tab brought forward by other means, as opening its design again does,
+	// takes the place of the one shown.
+	w.OnFocus(app.tabFocused)
 	// FILE-01: drop .pen files on an editor window to open them (an
 	// already-open file is focused, not opened twice).
 	w.OnFileDrop(func(e *mygo.FileDropEvent) {
@@ -215,6 +226,9 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 			}
 		}
 	})
+	if len(peers) > 0 && !backgroundTabs {
+		app.selectTab()
+	}
 	return w
 }
 

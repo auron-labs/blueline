@@ -147,13 +147,13 @@ func (a *editorApp) attachAgentFiles() {
 		defer errreport.Recover()
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Attach files", Multiple: true})
 		win.Update(func() {
-			if a.agent.closed || a.agent.running {
+			if a.panel().closed || a.panel().running {
 				return
 			}
 			if err != nil {
-				a.agent.notice = err.Error()
+				a.panel().notice = err.Error()
 			} else {
-				a.agent.notice = a.agent.addAttachments(paths)
+				a.panel().notice = a.panel().addAttachments(paths)
 			}
 		})
 	}()

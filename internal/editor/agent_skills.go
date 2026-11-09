@@ -131,7 +131,7 @@ func addSkill(chosen string) (agentSkill, error) {
 func (a *editorApp) removeSkill(s agentSkill) {
 	appPrefs.Skills = slices.DeleteFunc(appPrefs.Skills, func(file string) bool { return file == s.path })
 	appPrefs.save()
-	if p := &a.agent; p.skill != nil && *p.skill == s {
+	if p := a.panel(); p.skill != nil && *p.skill == s {
 		p.skill = nil
 	}
 }
@@ -151,7 +151,7 @@ func (p *agentPanel) skillMenuOpen() bool {
 // chooseSkill attaches the skill to the next request. A typed "/query" is
 // consumed.
 func (a *editorApp) chooseSkill(s agentSkill) {
-	p := &a.agent
+	p := a.panel()
 	if _, slash := p.slashQuery(); slash {
 		p.prompt = ""
 	}
@@ -160,7 +160,7 @@ func (a *editorApp) chooseSkill(s agentSkill) {
 
 // skillMenuKey handles the keys that drive the menu from the message field.
 func (a *editorApp) skillMenuKey(k ui.TextKey) bool {
-	p := &a.agent
+	p := a.panel()
 	if !p.skillMenuOpen() {
 		return false
 	}
@@ -188,11 +188,11 @@ func (a *editorApp) skillMenuKey(k ui.TextKey) bool {
 }
 
 func (a *editorApp) closeSkillMenu(prompt string) {
-	a.agent.skillMenu, a.agent.skillDismissed, a.agent.skillIndex = false, prompt, 0
+	a.panel().skillMenu, a.panel().skillDismissed, a.panel().skillIndex = false, prompt, 0
 }
 
 func (a *editorApp) skillMenuView(c *ui.Context, colors chromePalette) {
-	p := &a.agent
+	p := a.panel()
 	query, _ := p.slashQuery()
 	choices := a.availableSkills(query)
 	p.skillIndex = max(0, min(p.skillIndex, len(choices)-1))
@@ -235,7 +235,7 @@ func (a *editorApp) addSkillDialog(folder bool) {
 		defer errreport.Recover()
 		paths, err := mygo.Dialog.Open(options)
 		win.Update(func() {
-			p := &a.agent
+			p := a.panel()
 			if p.closed || (err == nil && len(paths) == 0) {
 				return
 			}

@@ -102,9 +102,9 @@ func choiceNames(choices []agent.Choice) []string {
 
 // loadAgentOptions asks the selected provider for its models and efforts,
 // once per selection. A provider that cannot say simply shows no selectors.
-func (a *editorApp) loadAgentOptions() { a.agent.loadOptions(a.win, a.agentWorkDir) }
+func (a *editorApp) loadAgentOptions() { a.panel().loadOptions(a.win, a.agentWorkDir) }
 
-func (a *editorApp) refreshAgentProviders() { a.agent.refreshProviders(a.win, a.agentWorkDir) }
+func (a *editorApp) refreshAgentProviders() { a.panel().refreshProviders(a.win, a.agentWorkDir) }
 
 // loadOptions runs the provider's session in the folder workDir names.
 func (p *agentPanel) loadOptions(win *mygo.Window, workDir func() string) {

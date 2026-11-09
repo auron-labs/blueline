@@ -27,7 +27,7 @@ type agentPermission struct {
 func (a *editorApp) askAgentPermission(ctx context.Context, update func(func()), token string, request agent.Permission) (agent.Decision, error) {
 	perm := &agentPermission{request: request, reply: make(chan agent.Decision, 1)}
 	update(func() {
-		p := &a.agent
+		p := a.panel()
 		if p.closed || p.turn != token {
 			perm.reply <- agent.Deny
 			return
@@ -38,7 +38,7 @@ func (a *editorApp) askAgentPermission(ctx context.Context, update func(func()),
 	case decision := <-perm.reply:
 		return decision, nil
 	case <-ctx.Done():
-		update(func() { a.agent.dropPending(perm) })
+		update(func() { a.panel().dropPending(perm) })
 		return agent.Deny, ctx.Err()
 	}
 }
@@ -61,7 +61,7 @@ func (p *agentPanel) answer(perm *agentPermission, decision agent.Decision) {
 
 // agentPermissionCard shows the oldest unanswered question.
 func (a *editorApp) agentPermissionCard(c *ui.Context, colors chromePalette) {
-	p := &a.agent
+	p := a.panel()
 	if len(p.pending) == 0 {
 		return
 	}

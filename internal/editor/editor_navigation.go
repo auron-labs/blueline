@@ -194,8 +194,11 @@ func (a *editorApp) documentbar(c *ui.Context) {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 				var open []documentHandle
 				if docs != nil {
+					// The tabs are this project's designs; each has a window of its own.
 					for _, doc := range docs.Documents() {
-						open = append(open, doc)
+						if peer := editorApps[doc.Window()]; peer == a || (peer != nil && a.tabKey != "" && peer.tabKey == a.tabKey) {
+							open = append(open, doc)
+						}
 					}
 				}
 				if len(open) == 0 && a.doc != nil {
@@ -214,8 +217,8 @@ func (a *editorApp) documentbar(c *ui.Context) {
 							label += " •"
 						}
 						components.Button(c, label, variant).FontSize(12).Padding(6, 10).OnClick(func() {
-							if w := doc.Window(); w != nil {
-								w.Focus()
+							if peer := editorApps[doc.Window()]; peer != nil {
+								peer.selectTab()
 							}
 						}).Tooltip(st.Path)
 						components.IconButton(c, lucide.X(), "Close "+st.Name, components.IconButtonCompact).OnClick(doc.Close)
@@ -351,6 +354,23 @@ func openProjectDesign(path string) (string, error) {
 		reportError(err)
 	}
 	return doc.Path(), nil
+}
+
+// openDesignAsTab opens a design for an agent's tool: it joins its project's
+// tabs without taking the selection from the design being worked on, and an
+// open design stays where it is.
+func openDesignAsTab(path string) (string, error) {
+	want := canonicalDocumentPath(path)
+	if docs != nil {
+		for _, doc := range docs.Documents() {
+			if canonicalDocumentPath(doc.Path()) == want {
+				return doc.Path(), nil
+			}
+		}
+	}
+	backgroundTabs = true
+	defer func() { backgroundTabs = false }()
+	return openProjectDesign(path)
 }
 
 // closeProjectDesign closes a design's editor window for good: its unsaved

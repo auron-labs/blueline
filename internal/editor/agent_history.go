@@ -78,7 +78,7 @@ func (a *editorApp) agentHistoryDir() string {
 // belongs to. It waits while a turn runs so its output reaches the
 // conversation that started it.
 func (a *editorApp) syncAgentScope() {
-	p := &a.agent
+	p := a.panel()
 	dir := a.agentHistoryDir()
 	if p.running || dir == p.scope {
 		return
@@ -189,7 +189,7 @@ func writeStoredConversation(path string, stored storedConversation) error {
 // removeConversation deletes a saved conversation; removing the current one
 // leaves an empty panel.
 func (a *editorApp) removeConversation(id string) {
-	p := &a.agent
+	p := a.panel()
 	conversation := p.find(id)
 	if p.running || conversation == nil {
 		return
@@ -245,7 +245,7 @@ func relativeTime(t, now time.Time) string {
 // conversationMenu is the row at the top of the panel: the current
 // conversation, a list of earlier ones, and New.
 func (a *editorApp) conversationMenu(c *ui.Context, colors chromePalette) {
-	p := &a.agent
+	p := a.panel()
 	current := p.conversation()
 	ui.Column(c.Key("agent-history")).FillWidth().Padding(12).Gap(6).BorderWidth(0, 0, 1, 0).BorderColor(colors.border).Children(func() {
 		ui.Row(c).FillWidth().Gap(6).Children(func() {

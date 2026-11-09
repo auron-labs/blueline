@@ -44,6 +44,10 @@ type editorApp struct {
 	win               *mygo.Window
 	nav               editorNavigation
 	agent             agentPanel
+	sharedPanel       *agentPanel // the tab group's panel, in place of agent
+	tabKey            string      // project folder shared by the tab group
+	tabOrder          int
+	selecting         bool
 	sidebarTab        string
 	inspectorSettings bool
 	catalogue         catalogueState

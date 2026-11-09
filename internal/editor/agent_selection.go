@@ -16,7 +16,7 @@ type selectedLayer struct{ path, name, kind string }
 // agentSelection is the canvas selection the composer offers as context. It is
 // empty once the person removed it, until the selection changes.
 func (a *editorApp) agentSelection() []selectedLayer {
-	if a.sess == nil || a.agent.droppedSelection == selectionKey(a.sess.sel) {
+	if a.sess == nil || a.panel().droppedSelection == selectionKey(a.sess.sel) {
 		return nil
 	}
 	var layers []selectedLayer

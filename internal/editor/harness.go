@@ -108,7 +108,7 @@ func HarnessAgent(fixtures string) (view func(*ui.Context), cleanup func(), err 
 	if err != nil {
 		return nil, nil, err
 	}
-	conversation := a.agent.conversation()
+	conversation := a.panel().conversation()
 	conversation.messages = append(conversation.messages,
 		agentMessage{Role: "You", Text: "Add a settings screen next to this one"},
 		agentMessage{Role: "Agent", Text: "Created settings.pen with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false)},
@@ -123,9 +123,9 @@ func HarnessAgentWorking(fixtures string) (view func(*ui.Context), cleanup func(
 	if err != nil {
 		return nil, nil, err
 	}
-	a.agent.running, a.agent.started = true, time.Now().Add(-14*time.Second)
-	a.agent.conversation().messages = append(a.agent.conversation().messages, agentMessage{Role: "You", Text: "Add a settings screen next to this one"})
-	a.agent.live = harnessAgentSteps(true)
+	a.panel().running, a.panel().started = true, time.Now().Add(-14*time.Second)
+	a.panel().conversation().messages = append(a.panel().conversation().messages, agentMessage{Role: "You", Text: "Add a settings screen next to this one"})
+	a.panel().live = harnessAgentSteps(true)
 	return a.view, cleanup, nil
 }
 
@@ -148,11 +148,11 @@ func harnessPermission(fixtures string, request agent.Permission) (view func(*ui
 	if err != nil {
 		return nil, nil, err
 	}
-	a.agent.running, a.agent.started = true, time.Now().Add(-6*time.Second)
-	a.agent.conversation().messages = append(a.agent.conversation().messages, agentMessage{Role: "You", Text: "Clean up the build output and remove the old settings design"})
-	a.agent.live = harnessAgentSteps(true)[:2]
+	a.panel().running, a.panel().started = true, time.Now().Add(-6*time.Second)
+	a.panel().conversation().messages = append(a.panel().conversation().messages, agentMessage{Role: "You", Text: "Clean up the build output and remove the old settings design"})
+	a.panel().live = harnessAgentSteps(true)[:2]
 	perm := &agentPermission{request: request, reply: make(chan agent.Decision, 1)}
-	a.agent.pending = []*agentPermission{perm}
+	a.panel().pending = []*agentPermission{perm}
 	go func() {
 		log.Printf("harness: %q answered %d (0 deny, 1 allow once, 2 always)", request.Title, <-perm.reply)
 	}()
@@ -179,21 +179,21 @@ func newHarnessAgentPanel(fixtures string) (*editorApp, func(), error) {
 		return nil, nil, err
 	}
 	a.sidebarTab = "Agent"
-	a.agent.providers = []agent.Provider{{Name: "Codex · CLI"}, {Name: "Claude Code · ACP"}}
-	a.agent.provider = "Codex · CLI"
-	a.agent.optionsFor = a.agent.provider
+	a.panel().providers = []agent.Provider{{Name: "Codex · CLI"}, {Name: "Claude Code · ACP"}}
+	a.panel().provider = "Codex · CLI"
+	a.panel().optionsFor = a.panel().provider
 	efforts := agent.Efforts{Choices: []agent.Choice{{ID: "low", Name: "Low"}, {ID: "medium", Name: "Medium"}, {ID: "high", Name: "High"}, {ID: "xhigh", Name: "Extra high"}}, Default: "low"}
-	a.agent.options = agent.Options{
+	a.panel().options = agent.Options{
 		Models:       []agent.Choice{{ID: "gpt-6.1-sol", Name: "GPT-6.1-Sol"}, {ID: "gpt-6-astra", Name: "GPT-6-Astra"}},
 		DefaultModel: "gpt-6.1-sol",
 		Efforts:      efforts,
 	}
-	a.agent.conversations = []*agentConversation{{id: "harness", created: time.Now(), updated: time.Now(), messages: []agentMessage{
+	a.panel().conversations = []*agentConversation{{id: "harness", created: time.Now(), updated: time.Now(), messages: []agentMessage{
 		{Role: "You", Text: "Add a short welcome line under the title using the body text style."},
 		{Role: "Agent", Text: "Added a welcome line below the title, bound to type.body.\nApplied as one undo step."},
 	}}}
-	a.agent.selected = "harness"
-	a.agent.scope = a.agentHistoryDir()
+	a.panel().selected = "harness"
+	a.panel().scope = a.agentHistoryDir()
 	return a, cleanup, nil
 }
 

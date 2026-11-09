@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/agent"
@@ -55,6 +56,30 @@ func TestAgentRepliesRenderMarkdown(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
 	if tt.HasText("Updated **three** screens") || !tt.HasText("three") {
 		t.Fatalf("reply was not rendered as markdown: %v", tt.Texts())
+	}
+}
+
+func TestAgentStopsWithLastTabOfProject(t *testing.T) {
+	first, second := &editorApp{tabKey: "/p"}, &editorApp{tabKey: "/p"}
+	second.sharedPanel = first.panel()
+	saved := editorApps
+	editorApps = map[*mygo.Window]*editorApp{{}: first, {}: second}
+	defer func() { editorApps = saved }()
+	for w, app := range editorApps {
+		if app == first {
+			delete(editorApps, w)
+		}
+	}
+	first.cancelAgent()
+	if second.panel().closed {
+		t.Fatal("closing one tab stopped the project's agent")
+	}
+	for w := range editorApps {
+		delete(editorApps, w)
+	}
+	second.cancelAgent()
+	if !second.panel().closed {
+		t.Fatal("the agent kept running after the last tab closed")
 	}
 }
 
