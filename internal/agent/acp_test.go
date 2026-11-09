@@ -214,7 +214,7 @@ func TestAgentACPImage(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			req := testRequest(t, "A real request")
-			req.Attachment = path
+			req.Images = []string{path}
 			_, err := runACPAgent(ctx, provider, req)
 			if mode == "image" && err != nil {
 				t.Fatal(err)

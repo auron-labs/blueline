@@ -53,14 +53,14 @@ type ToolServer struct {
 
 // Request is one agent turn.
 type Request struct {
-	Prompt     string
-	Attachment string // optional reference image path
-	Dir        string // working directory: the project folder
-	Tools      ToolServer
-	Model      string      // model ID from Options; empty uses the provider's own choice
-	Effort     string      // reasoning effort ID from Options; empty uses the model's default
-	OnEvent    func(Event) // optional; receives activity as it happens, from the goroutine running the turn
-	Permit     Permit      // optional; asks the user before ACP agents act beyond Penpoc's tools. Without it they are refused.
+	Prompt  string
+	Images  []string // reference image paths (PNG or JPEG)
+	Dir     string   // working directory: the project folder
+	Tools   ToolServer
+	Model   string      // model ID from Options; empty uses the provider's own choice
+	Effort  string      // reasoning effort ID from Options; empty uses the model's default
+	OnEvent func(Event) // optional; receives activity as it happens, from the goroutine running the turn
+	Permit  Permit      // optional; asks the user before ACP agents act beyond Penpoc's tools. Without it they are refused.
 }
 
 // Run sends one request using this provider's protocol and launch settings and

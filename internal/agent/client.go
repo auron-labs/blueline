@@ -68,12 +68,12 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 		args = append(args, "-c", "model_reasoning_effort="+strconv.Quote(req.Effort))
 	}
 	args = append(args, req.Tools.codexConfig(toolServerName)...)
-	if req.Attachment != "" {
-		data, format, err := readAgentImage(req.Attachment)
+	for i, image := range req.Images {
+		data, format, err := readAgentImage(image)
 		if err != nil {
 			return "", err
 		}
-		path := filepath.Join(dir, "reference."+format)
+		path := filepath.Join(dir, fmt.Sprintf("reference-%d.%s", i, format))
 		if err = os.WriteFile(path, data, 0600); err != nil {
 			return "", err
 		}
@@ -118,11 +118,11 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 func readAgentImage(path string) ([]byte, string, error) {
 	data, err := readAgentFile(path, 20<<20)
 	if err != nil {
-		return nil, "", fmt.Errorf("reference image: %w", err)
+		return nil, "", fmt.Errorf("reference image %s: %w", filepath.Base(path), err)
 	}
 	_, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || (format != "png" && format != "jpeg") {
-		return nil, "", errors.New("reference image must be a PNG or JPEG")
+		return nil, "", fmt.Errorf("reference image %s must be a PNG or JPEG", filepath.Base(path))
 	}
 	return data, format, nil
 }

@@ -11,10 +11,10 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 
@@ -44,27 +44,28 @@ type agentConversation struct {
 	scroll           ui.ScrollState
 }
 type agentPanel struct {
-	prompt, attachment, selected, provider, notice string
-	droppedSelection                               string      // selectionKey the person removed from the composer
-	skill                                          *agentSkill // chosen for the next request
-	skillMenu                                      bool        // opened with the control rather than a typed "/"
-	skillDismissed                                 string      // prompt for which Esc closed the typed menu
-	skillIndex                                     int         // highlighted menu row
-	conversations                                  []*agentConversation
-	scope                                          string // folder the conversations are saved in
-	historyOpen                                    bool
-	providers                                      []agent.Provider
-	discovering                                    bool
-	discoveryNotice                                string
-	running                                        bool
-	started                                        time.Time
-	cancel                                         context.CancelFunc
-	turn                                           string             // tool host token of the running turn
-	live                                           []agentStep        // activity of the running turn so far
-	options                                        agent.Options      // models and efforts of the selected provider
-	optionsFor                                     string             // provider whose options are loaded or loading
-	pending                                        []*agentPermission // questions the running turn waits on
-	closed                                         bool
+	prompt, selected, provider, notice string
+	attachments                        []agentAttachment
+	droppedSelection                   string      // selectionKey the person removed from the composer
+	skill                              *agentSkill // chosen for the next request
+	skillMenu                          bool        // opened with the control rather than a typed "/"
+	skillDismissed                     string      // prompt for which Esc closed the typed menu
+	skillIndex                         int         // highlighted menu row
+	conversations                      []*agentConversation
+	scope                              string // folder the conversations are saved in
+	historyOpen                        bool
+	providers                          []agent.Provider
+	discovering                        bool
+	discoveryNotice                    string
+	running                            bool
+	started                            time.Time
+	cancel                             context.CancelFunc
+	turn                               string             // tool host token of the running turn
+	live                               []agentStep        // activity of the running turn so far
+	options                            agent.Options      // models and efforts of the selected provider
+	optionsFor                         string             // provider whose options are loaded or loading
+	pending                            []*agentPermission // questions the running turn waits on
+	closed                             bool
 }
 
 // apply adds provider activity to the running turn: text continues the last
@@ -123,7 +124,7 @@ func (p *agentPanel) find(id string) *agentConversation {
 
 // newConversation selects an empty conversation, reusing one already empty.
 func (p *agentPanel) newConversation() {
-	p.prompt, p.attachment, p.notice, p.skill, p.skillMenu, p.historyOpen = "", "", "", nil, false, false
+	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
 	for _, conversation := range p.conversations {
 		if len(conversation.messages) == 0 {
 			p.selected = conversation.id
@@ -185,10 +186,12 @@ func (a *editorApp) agentView(c *ui.Context) {
 					components.Button(c, "×", components.ButtonSecondary).Label("Remove selection from request").OnClick(func() { p.droppedSelection = selectionKey(a.sess.sel) })
 				})
 			}
-			if p.attachment != "" {
-				ui.Row(c).Gap(6).Children(func() {
-					components.Text(c, filepath.Base(p.attachment)).Grow(1).Wrap().FontSize(12)
-					components.Button(c, "×", components.ButtonSecondary).Label("Remove reference image").Disabled(p.running).OnClick(func() { p.attachment = "" })
+			for _, attachment := range p.attachments {
+				ui.Row(c.Key("attachment-" + attachment.path)).Gap(6).Children(func() {
+					components.Text(c, attachment.name()).Grow(1).Wrap().FontSize(12)
+					components.Button(c, "×", components.ButtonSecondary).Label("Remove " + attachment.name()).Disabled(p.running).OnClick(func() {
+						p.attachments = slices.DeleteFunc(p.attachments, func(other agentAttachment) bool { return other.path == attachment.path })
+					})
 				})
 			}
 			if p.skill != nil {
@@ -200,10 +203,20 @@ func (a *editorApp) agentView(c *ui.Context) {
 			if p.skillMenuOpen() {
 				a.skillMenuView(c, colors)
 			}
-			ui.Column(c).Padding(10).Radius(10).Border(1, colors.border).Gap(8).Children(func() {
+			composer := ui.Column(c).Padding(10).Radius(10).Gap(8)
+			// Claiming the drop here keeps it from also reaching the window's import handler.
+			if dropped := composer.DroppedFiles(); len(dropped) > 0 && !p.running {
+				p.notice = p.addAttachments(dropped)
+			}
+			if composer.FileDragOver() {
+				composer.Border(2, colors.accent)
+			} else {
+				composer.Border(1, colors.border)
+			}
+			composer.Children(func() {
 				ui.TextArea(c.Key("agent-prompt"), &p.prompt).Height(70).FillWidth().Placeholder("Ask the agent to design something, or type / for skills…").Label("Message to agent").Disabled(p.running).OnTextKey(a.skillMenuKey)
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					components.Button(c, "+ Image", components.ButtonSecondary).Label("Attach reference image").Disabled(p.running || a.win == nil).OnClick(a.attachAgentImage)
+					components.Button(c, "+ File", components.ButtonSecondary).Label("Attach files").Disabled(p.running || a.win == nil).OnClick(a.attachAgentFiles)
 					components.Button(c, "/ Skill", components.ButtonSecondary).Label("Choose skill").Disabled(p.running).OnClick(func() { p.skillMenu = !p.skillMenu })
 					ui.Spacer(c).Grow(1)
 					if p.running {
@@ -235,24 +248,6 @@ func (a *editorApp) agentView(c *ui.Context) {
 			}
 		})
 	})
-}
-
-func (a *editorApp) attachAgentImage() {
-	win := a.win
-	go func() {
-		defer errreport.Recover()
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Attach reference image", Filters: []mygo.FileFilter{{Name: "Images", Extensions: []string{"png", "jpg", "jpeg"}}}})
-		win.Update(func() {
-			if a.agent.closed {
-				return
-			}
-			if err != nil {
-				a.agent.notice = err.Error()
-			} else if len(paths) > 0 && !a.agent.running {
-				a.agent.attachment = paths[0]
-			}
-		})
-	}()
 }
 
 func (a *editorApp) cancelAgent() {
@@ -312,7 +307,12 @@ func (a *editorApp) startAgent() {
 		p.notice = err.Error()
 		return
 	}
-	prompt, err := buildAgentPrompt(path, project, a.sess.doc.DesignSystemContext(), conversation.messages, request, layers, skill)
+	images, attached, err := readAttachments(p.attachments)
+	if err != nil {
+		p.notice = err.Error()
+		return
+	}
+	prompt, err := buildAgentPrompt(path, project, a.sess.doc.DesignSystemContext(), conversation.messages, request+attached, layers, skill)
 	if err != nil {
 		p.notice = err.Error()
 		return
@@ -329,13 +329,12 @@ func (a *editorApp) startAgent() {
 	if p.skill != nil {
 		shown += "\nSkill: " + p.skill.name
 	}
-	if p.attachment != "" {
-		shown += "\nReference: " + filepath.Base(p.attachment)
+	if len(p.attachments) > 0 {
+		shown += "\nAttached: " + attachmentNames(p.attachments)
 	}
 	conversation.messages = append(conversation.messages, agentMessage{Role: "You", Text: shown})
 	conversation.save()
-	attachment := p.attachment
-	p.prompt, p.attachment, p.notice, p.skill, p.skillMenu = "", "", "", nil, false
+	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu = "", nil, "", nil, false
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel, p.running, p.started, p.turn, p.live = cancel, true, time.Now(), token, nil
 	model, effort := p.selection()
@@ -344,7 +343,7 @@ func (a *editorApp) startAgent() {
 		return a.askAgentPermission(ctx, win.Update, token, request)
 	}
 	appTools.askInTurn(token, func(request agent.Permission) (agent.Decision, error) { return permit(ctx, request) })
-	req := agent.Request{Prompt: prompt, Attachment: attachment, Dir: dir, Model: model, Effort: effort, Tools: agent.ToolServer{
+	req := agent.Request{Prompt: prompt, Images: images, Dir: dir, Model: model, Effort: effort, Tools: agent.ToolServer{
 		Command: executable, Args: []string{"mcp"}, Env: map[string]string{agentTurnEnv: token},
 	}, Permit: permit, OnEvent: func(event agent.Event) {
 		win.Update(func() {

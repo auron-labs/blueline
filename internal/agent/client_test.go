@@ -167,7 +167,7 @@ func TestAgentCommandFailuresAndCancel(t *testing.T) {
 	t.Run("bad image", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "reference.png")
 		_ = os.WriteFile(path, []byte("not an image"), 0600)
-		_, err := runAgent(context.Background(), fakeAgentCLI(t, "exit 0\n"), Request{Prompt: "request", Dir: t.TempDir(), Attachment: path})
+		_, err := runAgent(context.Background(), fakeAgentCLI(t, "exit 0\n"), Request{Prompt: "request", Dir: t.TempDir(), Images: []string{path}})
 		if err == nil || !strings.Contains(err.Error(), "PNG or JPEG") {
 			t.Fatalf("error=%v", err)
 		}

@@ -144,8 +144,8 @@ func readConversation(path string) (*agentConversation, error) {
 }
 
 // save writes the conversation if it is kept and has messages. Only the
-// transcript is stored; an attached image appears as its file name, so the
-// image itself is never copied.
+// transcript is stored; an attached file appears as its file name, so the
+// file itself is never copied.
 func (c *agentConversation) save() {
 	if c.dir == "" || len(c.messages) == 0 {
 		return

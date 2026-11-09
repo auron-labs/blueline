@@ -198,8 +198,8 @@ func runACPAgent(ctx context.Context, provider Provider, req Request) (reply str
 		return "", err
 	}
 	blocks := []acp.ContentBlock{acp.TextBlock(req.Prompt)}
-	if req.Attachment != "" {
-		data, format, err := readAgentImage(req.Attachment)
+	for _, image := range req.Images {
+		data, format, err := readAgentImage(image)
 		if err != nil {
 			return "", err
 		}
@@ -221,7 +221,7 @@ func runACPAgent(ctx context.Context, provider Provider, req Request) (reply str
 	if err != nil {
 		return "", err
 	}
-	if req.Attachment != "" && !initialized.AgentCapabilities.PromptCapabilities.Image {
+	if len(req.Images) > 0 && !initialized.AgentCapabilities.PromptCapabilities.Image {
 		return "", errors.New("this agent does not support reference images; remove the attachment and retry")
 	}
 	session, err := process.Connection.NewSessionWithResponseHook(connectCtx, acp.NewSessionRequest{
