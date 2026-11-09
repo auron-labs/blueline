@@ -96,6 +96,10 @@ type drawState struct {
 	images *ImageCache
 	// zoom is how many of the painter's units one document unit spans.
 	zoom float64
+	// baked says the painter has no scale: every length and position is
+	// multiplied by zoom as it is drawn. A scaling transform would turn each
+	// clip into a mask the GPU must rasterise on the CPU.
+	baked bool
 	// themes memoises ThemeAt for this paint.
 	themes *pen.ThemeCache
 	// visible, when set, is the document-space region being painted; nodes
@@ -127,10 +131,32 @@ func renderDocument(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.
 // renderVisible is renderDocument for a painter that shows only the visible
 // document region (nil paints everything); elements outside it are skipped.
 func renderVisible(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64, visible *pen.Rect) {
-	st := &drawState{d: d, boxes: boxes, meas: meas, images: images, zoom: zoom, visible: visible}
+	renderScaled(d, p, boxes, roots, meas, images, zoom, visible, false)
+}
+
+// renderScaled is renderVisible for a painter whose only transform is a
+// translation: the zoom is baked into the geometry instead of the painter.
+func renderScaled(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64, visible *pen.Rect, baked bool) {
+	st := &drawState{d: d, boxes: boxes, meas: meas, images: images, zoom: zoom, visible: visible, baked: baked}
 	for _, e := range roots {
 		st.node(p, e, 1)
 	}
+}
+
+// px converts a length in document units to the painter's units.
+func (st *drawState) px(v float64) float32 {
+	if st.baked {
+		v *= st.zoom
+	}
+	return float32(v)
+}
+
+// scaleBox converts a document-space box to the painter's units.
+func (st *drawState) scaleBox(b pen.Rect) pen.Rect {
+	if !st.baked {
+		return b
+	}
+	return pen.Rect{X: b.X * st.zoom, Y: b.Y * st.zoom, W: b.W * st.zoom, H: b.H * st.zoom}
 }
 
 // culled reports whether e paints entirely outside the visible region.
@@ -195,7 +221,7 @@ func (st *drawState) content(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen
 	}
 	if cl, ok := st.d.EvalBool(e.Node, "clip", t); ok && cl {
 		radius, _ := st.d.EvalNum(e.Node, "cornerRadius", t)
-		p.Clip(boxRect(box), float32(radius), func() {
+		p.Clip(boxRect(st.scaleBox(box)), st.px(radius), func() {
 			st.withTransform(p, xf, draw)
 		})
 		return
@@ -211,7 +237,7 @@ func (st *drawState) withTransform(p *ui.Painter, x xform, fn func()) {
 		fn()
 		return
 	}
-	box := x.box
+	box := st.scaleBox(x.box)
 	p.Transform(ui.Rotation(float32(x.rot)), float32(box.X), float32(box.Y), func() {
 		if x.flipX || x.flipY {
 			sx, sy := float32(1), float32(1)
@@ -297,8 +323,11 @@ func (st *drawState) shapePath(e *pen.Expanded, r ui.Rect, t pen.Theme) *ui.Path
 // paint draws the node's own appearance (fills, stroke, effects, text).
 func (st *drawState) paint(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
 	n := e.Node
+	world := box
+	box = st.scaleBox(box)
 	r := boxRect(box)
 	maxR, _, _ := st.radii(n, t)
+	maxR = float64(st.px(maxR))
 	path := st.shapePath(e, r, t)
 
 	// Effects that draw behind the fill: outer shadows and background blur.
@@ -319,7 +348,7 @@ func (st *drawState) paint(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.T
 	// Type-specific content.
 	switch n.Type {
 	case "text":
-		st.text(p, e, box, t, opacity)
+		st.text(p, e, world, t, opacity)
 	case "note":
 		st.note(p, e, box, t, opacity)
 	case "icon":
@@ -339,7 +368,7 @@ func (st *drawState) paint(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.T
 	// Slot affordance: dashed highlight for slot frames inside
 	// expanded instances of other components (visual guide only).
 	if (e.Source != nil && hasSlotProp(e.Source)) || hasSlotProp(n) {
-		p.StrokeDashed(r, ui.RGBA(120, 90, 240, 0.6275), float32(maxR), 1)
+		p.StrokeDashed(r, ui.RGBA(120, 90, 240, 0.6275), float32(maxR), st.px(1))
 	}
 }
 
@@ -382,7 +411,7 @@ func (st *drawState) fill(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Pa
 			// Approximation: flat tint + dashed outline so the fill's
 			// presence is visible without shader support.
 			st.paintFill(p, r, path, ui.RGBA(120, 90, 240, 0.1569), radius)
-			p.StrokeDashed(r, ui.RGBA(120, 90, 240, 0.6275), radius, 1)
+			p.StrokeDashed(r, ui.RGBA(120, 90, 240, 0.6275), radius, st.px(1))
 			return
 		}
 		return
@@ -468,7 +497,7 @@ func (st *drawState) imageFill(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius
 	img := st.images.Get(st.d, url)
 	if img == nil {
 		p.Fill(r, ui.RGBA(160, 160, 170, 0.2353), radius)
-		p.StrokeDashed(r, ui.RGBA(160, 160, 170, 0.7843), radius, 1)
+		p.StrokeDashed(r, ui.RGBA(160, 160, 170, 0.7843), radius, st.px(1))
 		return
 	}
 	mode, _ := m["mode"].(string)
@@ -514,7 +543,7 @@ func (st *drawState) stroke(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.
 		}
 	}
 	align, _ := st.d.EvalStr(n, "strokeAlignment", t)
-	sw := float32(w)
+	sw := st.px(w)
 	if path != nil {
 		st.strokeFills(p, e, r, path, radius, sw, t, opacity)
 		return
@@ -582,7 +611,7 @@ func (st *drawState) paintStroke(p *ui.Painter, r ui.Rect, path *ui.Path, c ui.C
 func (st *drawState) innerShadow(p *ui.Painter, r ui.Rect, radius, x, y, blur float32, c ui.Color) {
 	p.Clip(r, radius, func() {
 		shrunk := ui.Rect{X: r.X + x, Y: r.Y + y, W: r.W, H: r.H}
-		p.Stroke(shrunk, c, radius, maxf(1, blur/2))
+		p.Stroke(shrunk, c, radius, maxf(st.px(1), blur/2))
 	})
 }
 

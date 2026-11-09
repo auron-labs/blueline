@@ -55,6 +55,10 @@ func (st *drawState) effectMaps(n *pen.Node, t pen.Theme) []map[string]any {
 func (st *drawState) effects(p *ui.Painter, e *pen.Expanded, r ui.Rect, t pen.Theme, opacity float32, inner bool) {
 	n := e.Node
 	radius, corners, _ := st.radii(n, t)
+	radius = float64(st.px(radius))
+	for i := range corners {
+		corners[i] = float64(st.px(corners[i]))
+	}
 	for _, m := range st.effectMaps(n, t) {
 		switch kind := pen.EffectKind(m); kind {
 		case pen.EffectDropShadow, pen.EffectInnerShadow:
@@ -65,7 +69,8 @@ func (st *drawState) effects(p *ui.Painter, e *pen.Expanded, r ui.Rect, t pen.Th
 			if o, ok := m["offset"].(map[string]any); ok {
 				ox, oy = st.effectNum(o["x"], t, 0), st.effectNum(o["y"], t, 0)
 			}
-			blur := st.effectNum(m["blur"], t, 0)
+			ox, oy = float64(st.px(ox)), float64(st.px(oy))
+			blur := float64(st.px(st.effectNum(m["blur"], t, 0)))
 			c, ok := evalColor(st.d, firstNonNil(m["color"], "#00000040"), t)
 			if !ok {
 				c = ui.RGBA(0, 0, 0, 0.2510)
@@ -81,7 +86,7 @@ func (st *drawState) effects(p *ui.Painter, e *pen.Expanded, r ui.Rect, t pen.Th
 			}
 		case pen.EffectShader:
 			if inner {
-				p.StrokeDashed(r, ui.RGBA(120, 90, 240, 0.4706), float32(radius), 1)
+				p.StrokeDashed(r, ui.RGBA(120, 90, 240, 0.4706), float32(radius), st.px(1))
 			}
 		}
 	}
@@ -153,6 +158,9 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *pen.Expanded, sigma float64,
 	}
 	// Only the visible part of the layer, and what blurs into it, is drawn.
 	vis := p.Visible()
+	if kk := float64(st.px(1)); kk != 1 {
+		vis = ui.Rect{X: float32(float64(vis.X) / kk), Y: float32(float64(vis.Y) / kk), W: float32(float64(vis.W) / kk), H: float32(float64(vis.H) / kk)}
+	}
 	reach := 3 * sigma
 	area := intersect(bounds, pen.Rect{X: float64(vis.X) - reach, Y: float64(vis.Y) - reach, W: float64(vis.W) + 2*reach, H: float64(vis.H) + 2*reach})
 	if area.W <= 0 || area.H <= 0 {
@@ -169,13 +177,13 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *pen.Expanded, sigma float64,
 
 	source, across, result := st.layerCanvas(e, 0, w, h), st.layerCanvas(e, 1, w, h), st.layerCanvas(e, 2, w, h)
 	nested := *st
-	nested.zoom = k
+	nested.zoom, nested.baked = k, true
 	// Content just outside the visible region still blurs into it.
 	nested.visible = nil
 	box := st.boxes[e]
 	t := st.themeAt(e)
 	source.Draw(p, func(cp *ui.Painter) {
-		cp.Transform(ui.Scaling(float32(k), float32(k)).Then(ui.Translation(-float32(area.X*k), -float32(area.Y*k))), 0, 0, func() {
+		cp.Transform(ui.Translation(-float32(area.X*k), -float32(area.Y*k)), 0, 0, func() {
 			nested.content(cp, e, box, t, 1)
 		})
 	})
@@ -190,7 +198,7 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *pen.Expanded, sigma float64,
 	if opacity < 1 {
 		tint = ui.RGBA(255, 255, 255, opacity)
 	}
-	p.ImageRegion(result.Bitmap(), ui.Rect{}, ui.Rect{X: float32(area.X), Y: float32(area.Y), W: float32(float64(w) / k), H: float32(float64(h) / k)}, ui.ImageOptions{Tint: tint})
+	p.ImageRegion(result.Bitmap(), ui.Rect{}, ui.Rect{X: st.px(area.X), Y: st.px(area.Y), W: st.px(float64(w) / k), H: st.px(float64(h) / k)}, ui.ImageOptions{Tint: tint})
 }
 
 // layerCanvas returns the offscreen canvas for one stage of e's blur, kept

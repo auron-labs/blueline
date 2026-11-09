@@ -8,6 +8,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -71,29 +72,63 @@ func (st *drawState) text(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 	growth, _ := st.d.EvalStr(n, "textGrowth", t)
 	align, _ := st.d.EvalStr(n, "textAlign", t)
 	valign, _ := st.d.EvalStr(n, "textAlignVertical", t)
-	r := boxRect(box)
 	var wrap float32
 	if growth == "fixed-width" || growth == "fixed-width-height" {
-		wrap = r.W
+		wrap = float32(box.W)
 	}
+	// Placed from the text laid out at document size, so that zooming moves
+	// and sizes it without wrapping it differently.
 	w, h := p.MeasureText(wrap, span)
 	dx := float32(0)
 	switch align {
 	case "center":
-		dx = (r.W - w) / 2
+		dx = (float32(box.W) - w) / 2
 	case "right":
-		dx = r.W - w
-	case "justify":
-		dx = 0
+		dx = float32(box.W) - w
 	}
 	dy := float32(0)
 	switch valign {
 	case "middle":
-		dy = (r.H - h) / 2
+		dy = (float32(box.H) - h) / 2
 	case "bottom":
-		dy = r.H - h
+		dy = float32(box.H) - h
 	}
-	p.RichText(r.X+dx, r.Y+dy, wrap, span)
+	x, y := float64(dx)+box.X, float64(dy)+box.Y
+	if !st.baked {
+		p.RichText(float32(x), float32(y), wrap, span)
+		return
+	}
+	scaled := span
+	scaled.Size, scaled.LetterSpacing = st.px(float64(span.Size)), st.px(float64(span.LetterSpacing))
+	// Text that fits one line needs no breaking.
+	if natural, _ := p.MeasureText(0, span); wrap == 0 || natural <= wrap && !strings.Contains(content, "\n") {
+		p.RichText(st.px(x), st.px(y), 0, scaled)
+		return
+	}
+	for _, line := range wrappedLines(span, wrap) {
+		scaled.Text = line.text
+		p.RichText(st.px(x), st.px(y+float64(line.y)), 0, scaled)
+	}
+}
+
+// textLine is one line of wrapped text and its top, below the text's top.
+type textLine struct {
+	text string
+	y    float32
+}
+
+// wrappedLines breaks span at width as the painter lays it out at its own
+// size, so a zoomed paint keeps the lines of the document.
+func wrappedLines(span ui.Span, width float32) []textLine {
+	layout := ui.ShapeRichText([]ui.Span{span}, ui.Font{Family: span.Font, Size: span.Size, Weight: span.Weight, Italic: span.Italic}, width)
+	units := utf16.Encode([]rune(span.Text))
+	lines := layout.Lines()
+	out := make([]textLine, 0, len(lines))
+	for _, l := range lines {
+		start, end := min(l.Start, len(units)), min(l.End, len(units))
+		out = append(out, textLine{text: strings.TrimRight(string(utf16.Decode(units[start:end])), " \t"), y: l.Rect.Y})
+	}
+	return out
 }
 
 // greekFontPixels is the font size in device pixels below which glyphs are
@@ -122,6 +157,7 @@ func (st *drawState) greekText(p *ui.Painter, e *pen.Expanded, box pen.Rect, t p
 	lines := max(1, int(math.Round(box.H/(fs*1.3))))
 	width := min(box.W, float64(utf8.RuneCountInString(content))*fs*0.5/float64(lines))
 	align, _ := st.d.EvalStr(e.Node, "textAlign", t)
+	k := float64(st.px(1))
 	x := box.X
 	switch align {
 	case "center":
@@ -131,7 +167,7 @@ func (st *drawState) greekText(p *ui.Painter, e *pen.Expanded, box pen.Rect, t p
 	}
 	step := box.H / float64(lines)
 	for i := range lines {
-		p.Fill(ui.Rect{X: float32(x), Y: float32(box.Y + float64(i)*step + (step-fs*0.55)/2), W: float32(width), H: float32(fs * 0.55)}, c, 0)
+		p.Fill(ui.Rect{X: float32(x * k), Y: float32((box.Y + float64(i)*step + (step-fs*0.55)/2) * k), W: float32(width * k), H: float32(fs * 0.55 * k)}, c, 0)
 	}
 	return true
 }
@@ -144,10 +180,10 @@ func (st *drawState) note(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 		c = ui.RGB(254, 228, 132)
 	}
 	r := boxRect(box)
-	p.Fill(r, withAlpha(c, opacity), 4)
+	p.Fill(r, withAlpha(c, opacity), st.px(4))
 	content, _ := st.d.EvalStr(n, "content", t)
 	ink := ui.RGB(60, 50, 10)
-	p.RichText(r.X+8, r.Y+8, r.W-16, ui.Span{Text: content, Size: 13, Color: withAlpha(ink, opacity)})
+	p.RichText(r.X+st.px(8), r.Y+st.px(8), r.W-st.px(16), ui.Span{Text: content, Size: st.px(13), Color: withAlpha(ink, opacity)})
 }
 
 // ellipseFull returns the plain full-ellipse path for a rect.
@@ -297,7 +333,7 @@ func (st *drawState) icon(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 		p.Icon(svg, r, c)
 		return
 	}
-	p.StrokeDashed(r, c, maxf(2, r.W/12), 1.5)
+	p.StrokeDashed(r, c, maxf(st.px(2), r.W/12), st.px(1.5))
 	span := ui.Span{Text: "?", Size: r.H / 2, Color: c}
 	w, _ := p.MeasureText(0, span)
 	p.RichText(r.X+(r.W-w)/2, r.Y+r.H/4, r.W, span)
@@ -307,7 +343,7 @@ func (st *drawState) icon(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 // children; run errors are lettered on the node (SCRIPT-02).
 func (st *drawState) scriptPlaceholder(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
 	r := boxRect(box)
-	p.StrokeDashed(r, ui.RGBA(90, 140, 240, 0.5490), 4, 1)
+	p.StrokeDashed(r, ui.RGBA(90, 140, 240, 0.5490), st.px(4), st.px(1))
 	msg := "ƒ script"
 	if e.ScriptError != nil {
 		msg = "ƒ " + e.ScriptError.Error()
@@ -315,19 +351,19 @@ func (st *drawState) scriptPlaceholder(p *ui.Painter, e *pen.Expanded, box pen.R
 			msg = msg[:60] + "…"
 		}
 	}
-	p.Text(float32(box.X+4), float32(box.Y+4), msg, 11, ui.RGBA(90, 140, 240, 1).Alpha(opacity))
+	p.Text(r.X+st.px(4), r.Y+st.px(4), msg, st.px(11), ui.RGBA(90, 140, 240, 1).Alpha(opacity))
 }
 
 // browserNode draws a framed placeholder with the node's URL.
 func (st *drawState) browserNode(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
 	r := boxRect(box)
-	p.Fill(r, ui.RGBA(240, 242, 248, 1.0000), 8)
+	p.Fill(r, ui.RGBA(240, 242, 248, 1.0000), st.px(8))
 	url, _ := st.d.EvalStr(e.Node, "url", t)
-	bar := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 28}
-	p.Fill(bar, ui.RGBA(226, 230, 240, 1.0000), 8)
+	bar := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: st.px(28)}
+	p.Fill(bar, ui.RGBA(226, 230, 240, 1.0000), st.px(8))
 	if url != "" {
-		p.RichText(r.X+10, r.Y+7, r.W-20, ui.Span{Text: url, Size: 12, Color: ui.RGB(70, 74, 90)})
+		p.RichText(r.X+st.px(10), r.Y+st.px(7), r.W-st.px(20), ui.Span{Text: url, Size: st.px(12), Color: ui.RGB(70, 74, 90)})
 	}
-	p.RichText(r.X+16, r.Y+48, r.W-32, ui.Span{Text: "Browser node", Size: 15, Weight: 600, Color: ui.RGB(70, 74, 90)})
-	p.RichText(r.X+16, r.Y+72, r.W-32, ui.Span{Text: "Live page embedding requires a web runtime host.", Size: 12, Color: ui.RGB(120, 124, 140)})
+	p.RichText(r.X+st.px(16), r.Y+st.px(48), r.W-st.px(32), ui.Span{Text: "Browser node", Size: st.px(15), Weight: 600, Color: ui.RGB(70, 74, 90)})
+	p.RichText(r.X+st.px(16), r.Y+st.px(72), r.W-st.px(32), ui.Span{Text: "Live page embedding requires a web runtime host.", Size: st.px(12), Color: ui.RGB(120, 124, 140)})
 }

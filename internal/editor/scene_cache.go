@@ -44,8 +44,10 @@ func (s *session) paintScene(p *ui.Painter, r ui.Rect) {
 		c.canvas.Draw(p, func(cp *ui.Painter) {
 			zoom := s.zoom * float64(scale)
 			view := pen.Rect{X: -s.panX / s.zoom, Y: -s.panY / s.zoom, W: float64(r.W) / s.zoom, H: float64(r.H) / s.zoom}
-			cp.Transform(ui.Scaling(float32(zoom), float32(zoom)).Then(ui.Translation(float32(s.panX)*scale, float32(s.panY)*scale)), 0, 0, func() {
-				renderVisible(s.doc, cp, s.boxes, s.roots, canvasMeasurer{cp}, s.images, zoom, &view)
+			// Zoom is baked into the geometry: a scaling transform would turn
+			// every clip into a mask the GPU rasterises on the CPU.
+			cp.Transform(ui.Translation(float32(s.panX)*scale, float32(s.panY)*scale), 0, 0, func() {
+				renderScaled(s.doc, cp, s.boxes, s.roots, canvasMeasurer{cp}, s.images, zoom, &view, true)
 			})
 		})
 	}
