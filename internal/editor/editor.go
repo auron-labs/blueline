@@ -990,12 +990,15 @@ func (s *session) dropFlowChildren(g *gesture) bool {
 
 // moveTo moves e so its box starts at the document-space point x, y.
 func (s *session) moveTo(e *pen.Expanded, x, y float64, baseBox pen.Rect) {
-	s.ws.EditSimple("Move", func(d *pen.Document) {
-		if appPrefs.SnapPixel {
-			x, y = math.Round(x), math.Round(y)
-		}
-		s.setPosition(e, x, y)
-	})
+	s.ws.EditSimple("Move", func(d *pen.Document) { s.placeAt(e, x, y) })
+}
+
+// placeAt is moveTo's write, for callers already inside an edit.
+func (s *session) placeAt(e *pen.Expanded, x, y float64) {
+	if appPrefs.SnapPixel {
+		x, y = math.Round(x), math.Round(y)
+	}
+	s.setPosition(e, x, y)
 }
 
 // setPosition writes a document-space point as e's x and y, which the format
@@ -1727,7 +1730,7 @@ func (s *session) nudge(dx, dy float64) {
 			if !ok || s.inFlow(e) {
 				continue
 			}
-			s.moveTo(e, b.X+dx, b.Y+dy, b)
+			s.placeAt(e, b.X+dx, b.Y+dy)
 		}
 	})
 }

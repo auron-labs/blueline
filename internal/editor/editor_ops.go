@@ -330,58 +330,43 @@ func (s *session) pasteRaw(raw string, replace bool) {
 
 // ---------- arrange (EDIT-05) ----------
 
-// alignSelection aligns the selected boxes along their union box;
-// kind: left|hcenter|right|top|vcenter|bottom|hdist|vdist.
-func (s *session) alignSelection(kind string) {
+// alignTarget returns the selected layers an align or distribute can move and
+// the box they align to: the parent's for a lone layer, otherwise the union
+// of the movable layers. Layers placed by auto layout are left out.
+func (s *session) alignTarget() (movable []*pen.Expanded, ref pen.Rect, ok bool) {
 	sel := s.selectionNodes()
-	if len(sel) == 0 {
-		return
+	for _, e := range sel {
+		if _, has := s.boxes[e]; has && !s.inFlow(e) {
+			movable = append(movable, e)
+		}
 	}
-	u, ok := s.selBox()
+	switch {
+	case len(movable) == 0:
+		return nil, ref, false
+	case len(sel) == 1:
+		if movable[0].Parent == nil {
+			return nil, ref, false
+		}
+		ref, ok = s.boxes[movable[0].Parent]
+		return movable, ref, ok
+	}
+	ref = s.boxes[movable[0]]
+	for _, e := range movable[1:] {
+		ref = union(ref, s.boxes[e])
+	}
+	return movable, ref, true
+}
+
+// alignSelection aligns the movable selected layers to their target box;
+// kind: left|hcenter|right|top|vcenter|bottom.
+func (s *session) alignSelection(kind string) {
+	movable, u, ok := s.alignTarget()
 	if !ok {
 		return
 	}
 	s.ws.EditSimple("Align "+kind, func(d *pen.Document) {
-		gap := float64(0)
-		if kind == "hdist" || kind == "vdist" {
-			// equal gaps across the union box, sorted by position
-			sorted := append([]*pen.Expanded(nil), sel...)
-			var lo, hi float64
-			if kind == "hdist" {
-				s.sortSelAxis(sorted, true)
-				lo, hi = u.X, u.X+u.W
-				total := float64(0)
-				for _, e := range sorted {
-					total += s.boxes[e].W
-				}
-				gap = (hi - lo - total) / float64(len(sorted)-1)
-			} else {
-				s.sortSelAxis(sorted, false)
-				lo, hi = u.Y, u.Y+u.H
-				total := float64(0)
-				for _, e := range sorted {
-					total += s.boxes[e].H
-				}
-				gap = (hi - lo - total) / float64(len(sorted)-1)
-			}
-			pos := lo
-			for _, e := range sorted {
-				b := s.boxes[e]
-				if kind == "hdist" {
-					s.moveTo(e, pos, b.Y, b)
-					pos += b.W + gap
-				} else {
-					s.moveTo(e, b.X, pos, b)
-					pos += b.H + gap
-				}
-			}
-			return
-		}
-		for _, e := range sel {
-			b, ok := s.boxes[e]
-			if !ok {
-				continue
-			}
+		for _, e := range movable {
+			b := s.boxes[e]
 			nx, ny := b.X, b.Y
 			switch kind {
 			case "left":
@@ -397,7 +382,48 @@ func (s *session) alignSelection(kind string) {
 			case "bottom":
 				ny = u.Y + u.H - b.H
 			}
-			s.moveTo(e, nx, ny, b)
+			s.placeAt(e, nx, ny)
+		}
+	})
+}
+
+// distributeSelection keeps the outermost movable layers where they are and
+// evens out the gaps between the layers along an axis.
+func (s *session) distributeSelection(horizontal bool) {
+	movable, _, ok := s.alignTarget()
+	if !ok || len(movable) < 3 {
+		return
+	}
+	s.sortSelAxis(movable, horizontal)
+	lo := func(b pen.Rect) float64 {
+		if horizontal {
+			return b.X
+		}
+		return b.Y
+	}
+	size := func(b pen.Rect) float64 {
+		if horizontal {
+			return b.W
+		}
+		return b.H
+	}
+	first, last := s.boxes[movable[0]], s.boxes[movable[len(movable)-1]]
+	inner := movable[1 : len(movable)-1]
+	free := lo(last) + size(last) - lo(first) - size(first) - size(last)
+	for _, e := range inner {
+		free -= size(s.boxes[e])
+	}
+	gap := free / float64(len(movable)-1)
+	s.ws.EditSimple("Distribute", func(d *pen.Document) {
+		pos := lo(first) + size(first) + gap
+		for _, e := range inner {
+			b := s.boxes[e]
+			if horizontal {
+				s.placeAt(e, pos, b.Y)
+			} else {
+				s.placeAt(e, b.X, pos)
+			}
+			pos += size(b) + gap
 		}
 	})
 }

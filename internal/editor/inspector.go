@@ -116,6 +116,7 @@ func sizingMode(n *pen.Node, property string) string {
 // geometrySection edits where the layer sits and how it is sized.
 func (a *editorApp) geometrySection(c *ui.Context, e *pen.Expanded) {
 	s := a.sess
+	a.alignmentSection(c)
 	flow := s.inFlow(e)
 	inLayout := e.Parent != nil && e.Parent.Node.Type == "frame" && (flow || e.Node.Str("layoutPosition") == "absolute")
 	inspectorSection(c, "Position", func() {
@@ -253,6 +254,37 @@ func (a *editorApp) selectField(c *ui.Context, e *pen.Expanded, key, label, def 
 	})
 }
 
+// alignmentSection offers align and distribute for the layers that can move.
+func (a *editorApp) alignmentSection(c *ui.Context) {
+	s := a.sess
+	movable, _, ok := s.alignTarget()
+	if !ok {
+		return
+	}
+	inspectorSection(c, "Alignment", func() {
+		ui.Row(c).FillWidth().Gap(2).Children(func() {
+			for _, b := range []struct {
+				icon  func() *ui.SVG
+				label string
+				kind  string
+			}{
+				{lucide.AlignHorizontalJustifyStart, "Align left", "left"},
+				{lucide.AlignHorizontalJustifyCenter, "Align horizontal centres", "hcenter"},
+				{lucide.AlignHorizontalJustifyEnd, "Align right", "right"},
+				{lucide.AlignVerticalJustifyStart, "Align top", "top"},
+				{lucide.AlignVerticalJustifyCenter, "Align vertical centres", "vcenter"},
+				{lucide.AlignVerticalJustifyEnd, "Align bottom", "bottom"},
+			} {
+				components.IconButton(c, b.icon(), b.label, components.IconButtonCompact).OnClick(func() { s.alignSelection(b.kind) })
+			}
+			if len(movable) >= 3 {
+				components.IconButton(c, lucide.AlignHorizontalSpaceBetween(), "Distribute horizontal spacing", components.IconButtonCompact).OnClick(func() { s.distributeSelection(true) })
+				components.IconButton(c, lucide.AlignVerticalSpaceBetween(), "Distribute vertical spacing", components.IconButtonCompact).OnClick(func() { s.distributeSelection(false) })
+			}
+		})
+	})
+}
+
 // multiEditState holds what is being typed into the multi-selection fields.
 // They apply every keystroke that parses and otherwise show the document, so
 // partial input such as "12." or "-" must outlive the rebuild it causes.
@@ -273,6 +305,7 @@ func (a *editorApp) multiInspector(c *ui.Context, sel []*pen.Expanded) {
 	if selection := strings.Join(paths, "|"); a.multiEdit.selection != selection || a.multiEdit.inputs == nil {
 		a.multiEdit = multiEditState{selection: selection, inputs: map[string]*ui.Handle{}, drafts: map[string]string{}}
 	}
+	a.alignmentSection(c)
 	free, solid := true, true
 	for _, e := range sel {
 		fills := pen.FillList(e.Node.Props["fill"])
