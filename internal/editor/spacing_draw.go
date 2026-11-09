@@ -25,8 +25,9 @@ func (s *session) trackHover(pt P, alt bool) bool {
 // cursor over it, and reports whether either changed.
 func (s *session) updateHover() bool {
 	hover, cursor := s.hoverTarget()
-	changed := hover != s.hover || cursor != s.cursor
-	s.hover, s.cursor = hover, cursor
+	sig := s.spacingSignature()
+	changed := hover != s.hover || cursor != s.cursor || sig != s.spacingSig
+	s.hover, s.cursor, s.spacingSig = hover, cursor, sig
 	return changed
 }
 
@@ -57,6 +58,9 @@ func (s *session) hoverTarget() (string, ui.Cursor) {
 		return "", ui.CursorGrab
 	case h >= 0:
 		return "", handleCursors[h]
+	}
+	if h, ok := s.spacingHandleAt(s.hoverPt); ok {
+		return "", h.cursor()
 	}
 	dp := s.toDoc(s.hoverPt)
 	e := s.hit(dp)

@@ -95,6 +95,7 @@ type session struct {
 	// hover is what a click at the pointer would select, layerHover the row
 	// under the pointer in the Layers panel; expanded paths, "" none.
 	hover      string
+	spacingSig int // which spacing handles are revealed and hot; see spacingSignature
 	layerHover string
 	cursor     ui.Cursor
 	pointerOff bool // the pointer is not over the canvas
@@ -196,6 +197,8 @@ type gesture struct {
 	scaleBox  pen.Rect // selection bounds when the drag began
 	// fill gesture: a gradient handle or the cropped image being dragged
 	fill *fillDrag
+	// spacing gesture: a padding or gap handle being dragged
+	space *spaceDrag
 }
 
 type guide struct {
@@ -658,6 +661,9 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 			s.drag = g
 			return
 		}
+		if s.tool == toolSelect && s.beginSpacingDrag(pt) {
+			return
+		}
 		e := s.hit(dp)
 		if ev.Mods&ui.Cmd != 0 {
 			// ⌘+click selects the deepest node directly (deep select).
@@ -859,6 +865,9 @@ func (s *session) dragMove(pt P, ev ui.InputEvent) {
 	case "fill":
 		g.moved = true
 		s.applyFillDrag(g.fill, pt)
+	case "spacing":
+		g.moved = true
+		s.applySpacingDrag(g, dp, ev.Mods)
 	case "marquee":
 		g.last = dp
 		s.applyMarquee(g)
@@ -1336,7 +1345,7 @@ func (s *session) drop(pt P, ev ui.InputEvent) {
 		s.status = ""
 	}
 	switch g.kind {
-	case "move", "resize", "rotate", "scale", "fill":
+	case "move", "resize", "rotate", "scale", "fill", "spacing":
 		s.ws.EndGesture()
 	case "ptmove", "hmove":
 		s.ws.EndGesture()

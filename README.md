@@ -24,6 +24,8 @@ Choose a toolbar tool, then drag on the canvas to draw. **Layers** selects and o
 
 Use the hand tool or Space-drag to pan. **Fit**, the canvas zoom controls, and the wheel settings control the viewport. The inspector's editor settings select system, light, or dark appearance and configure nudging and snapping.
 
+Select an auto-layout frame and hover it to reveal grips over its padding bands and the gaps between children. Drag a padding grip to change that side (Alt also changes the opposite side, Shift all sides) and a gap grip to change the gap; values snap like other moves and show live. Spacing bound to a token shows a muted grip that does nothing until you unlink the token in the inspector. Grips are hidden when the zone is thin, the zoom is low, or `justifyContent` spaces the children.
+
 Project designs appear above the sidebar tabs. The project switcher returns to another project's home; document tabs focus its open native window. Closing a tab follows the normal document save/close flow. Import, export, and presentation actions remain available in the inspector.
 
 ## Try linked components

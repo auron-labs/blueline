@@ -853,6 +853,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 	s.drawAgentActivity(p, r)
 	s.drawCommentPins(p, r)
 	s.drawFillChrome(p)
+	s.drawSpacingHandles(p)
 	// handles on the union box, or on the drawn shape of a lone rotated node
 	if handles, ok := s.handlePoints(); ok {
 		for _, hx := range handles {
