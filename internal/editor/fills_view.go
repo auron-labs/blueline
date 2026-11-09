@@ -26,12 +26,15 @@ func hasFillList(e *pen.Expanded) bool {
 	return true
 }
 
+// meshGridMax is the largest grid the inspector sets; files may hold bigger ones.
+const meshGridMax = 8
+
 // paintChoices are the fill types the inspector can create, in menu order.
 var paintChoices = []struct{ kind, label string }{
-	{pen.PaintColorType, "Solid"}, {pen.PaintGradientType, "Gradient"}, {pen.PaintImageType, "Image"},
+	{pen.PaintColorType, "Solid"}, {pen.PaintGradientType, "Gradient"}, {pen.PaintMeshGradientType, "Mesh gradient"}, {pen.PaintImageType, "Image"},
 }
 
-var otherPaintNames = map[string]string{"shader": "Shader", "mesh_gradient": "Mesh gradient"}
+var otherPaintNames = map[string]string{"shader": "Shader"}
 
 func paintLabel(paint any) string {
 	t := pen.PaintType(paint)
@@ -152,6 +155,18 @@ func (a *editorApp) paintSwatch(c *ui.Context, e *pen.Expanded, paint any) {
 		if len(stops) > 0 {
 			swatch.LinearGradient(ui.LinearGradient{Angle: 90, Stops: stops})
 		}
+	case pen.PaintMeshGradientType:
+		m := paint.(map[string]any)
+		spec := pen.ReadMesh(m)
+		var stops []ui.GradientStop
+		for i, raw := range pen.MeshColors(m, spec) {
+			if color, ok := evalColor(s.doc, raw, theme); ok && i < spec.Columns {
+				stops = append(stops, ui.GradientStop{Color: color, At: float32(i) / float32(max(spec.Columns-1, 1))})
+			}
+		}
+		if len(stops) > 1 {
+			swatch.LinearGradient(ui.LinearGradient{Angle: 90, Stops: stops})
+		}
 	default:
 		swatch.Background(ui.RGBA(160, 160, 170, 0.35))
 	}
@@ -222,6 +237,8 @@ func (a *editorApp) fillDetail(c *ui.Context, e *pen.Expanded, i int) {
 			})
 		case pen.PaintGradientType:
 			a.gradientDetail(c, e, key, value, i, paint.(map[string]any), edit, typed)
+		case pen.PaintMeshGradientType:
+			a.meshDetail(c, e, key, value, i, paint.(map[string]any), edit)
 		case pen.PaintImageType:
 			a.imageDetail(c, e, key, value, i, paint.(map[string]any), edit, typed)
 		}
@@ -283,6 +300,30 @@ func (a *editorApp) stopRow(c *ui.Context, e *pen.Expanded, key string, value an
 			}))
 		})
 	})
+}
+
+// meshDetail edits a mesh gradient: its grid size and each vertex's colour.
+// Vertices are moved on the canvas.
+func (a *editorApp) meshDetail(c *ui.Context, e *pen.Expanded, key string, value any, i int, paint map[string]any, edit func(string, any)) {
+	spec := pen.ReadMesh(paint)
+	columns, rows := float64(spec.Columns), float64(spec.Rows)
+	resize := func() {
+		edit("Resize mesh gradient", pen.UpdateFill(value, i, func(p map[string]any) { pen.ResizeMesh(p, int(columns), int(rows)) }))
+	}
+	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+		components.Text(c, "Columns").Grow(1)
+		components.NumberInput(c.Key("mesh-columns-"+key), &columns, 2, meshGridMax, 1).Width(72).Label("Mesh columns").OnChange(resize)
+	})
+	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+		components.Text(c, "Rows").Grow(1)
+		components.NumberInput(c.Key("mesh-rows-"+key), &rows, 2, meshGridMax, 1).Width(72).Label("Mesh rows").OnChange(resize)
+	})
+	for k, color := range pen.MeshColors(paint, spec) {
+		label := fmt.Sprintf("Vertex %d, %d", k%spec.Columns+1, k/spec.Columns+1)
+		a.paintColorField(c, e, fmt.Sprintf("mesh-color-%s-%d", key, k), label, color, func(v any) {
+			edit("Set mesh vertex color", pen.UpdateFill(value, i, func(p map[string]any) { pen.SetMeshColor(p, k, v) }))
+		})
+	}
 }
 
 func (a *editorApp) imageDetail(c *ui.Context, e *pen.Expanded, key string, value any, i int, paint map[string]any, edit, typed func(string, any)) {

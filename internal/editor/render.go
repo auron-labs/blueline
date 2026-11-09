@@ -4,7 +4,7 @@ package editor
 // every appearance property of the schema that the mygo painter can
 // express: solid/gradient fills, images, strokes (alignment/cap/join),
 // corner radii, shadows, opacity, rotation, flips, clipping, text and
-// notes. Shader fills/effects, mesh gradients and blend modes that the
+// notes. Shader fills/effects and blend modes that the
 // painter cannot express fall back to documented approximations.
 
 import (
@@ -407,7 +407,10 @@ func (st *drawState) fill(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Pa
 		case "image":
 			st.imageFill(p, e, r, radius, m, t, opacity)
 			return
-		case "shader", "mesh_gradient":
+		case pen.PaintMeshGradientType:
+			st.meshFill(p, r, path, radius, m, t, opacity)
+			return
+		case "shader":
 			// Approximation: flat tint + dashed outline so the fill's
 			// presence is visible without shader support.
 			st.paintFill(p, r, path, ui.RGBA(120, 90, 240, 0.1569), radius)

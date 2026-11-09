@@ -7,6 +7,7 @@ package editor
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha1"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -80,6 +81,24 @@ func (a *htmlAssets) add(file string) (src string, w, h int, err error) {
 	asset := a.read(file)
 	a.added[file] = asset
 	return asset.src, asset.w, asset.h, asset.err
+}
+
+// addPNG references rendered image data, named by its content so the same
+// pixels are stored once.
+func (a *htmlAssets) addPNG(data []byte) string {
+	sum := sha1.Sum(data)
+	name := fmt.Sprintf("mesh-%x.png", sum[:5])
+	if known, ok := a.added[name]; ok {
+		return known.src
+	}
+	src := "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
+	if !a.embed {
+		file := a.uniqueName(name)
+		a.files[path.Join(assetsDir, file)] = data
+		src = assetsDir + "/" + file
+	}
+	a.added[name] = htmlAsset{src: src}
+	return src
 }
 
 func (a *htmlAssets) read(file string) htmlAsset {

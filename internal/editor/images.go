@@ -25,6 +25,7 @@ type ImageCache struct {
 	mu     sync.Mutex
 	items  map[string]*cacheItem
 	layers map[layerKey]*ui.Canvas
+	meshes map[string]*ui.Bitmap // rasterised mesh gradients by their inputs
 }
 
 // layerKey names one offscreen stage of a node's blur.

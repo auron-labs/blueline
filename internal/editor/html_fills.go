@@ -4,10 +4,14 @@ package editor
 // layer elements when an image is among them.
 
 import (
+	"bytes"
 	"fmt"
+	"image/png"
 	"math"
 	"sort"
 	"strings"
+
+	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/pen"
 )
@@ -26,7 +30,7 @@ func (b *htmlBuilder) fills(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.The
 		switch pen.PaintType(paint) {
 		case pen.PaintColorType, pen.PaintGradientType:
 			list = append(list, paint)
-		case pen.PaintImageType:
+		case pen.PaintImageType, pen.PaintMeshGradientType:
 			list = append(list, paint)
 			hasImage = true
 		}
@@ -65,8 +69,11 @@ func (b *htmlBuilder) fills(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.The
 
 // paintLayer is one paint as an element covering its parent.
 func (b *htmlBuilder) paintLayer(paint map[string]any, r pen.Rect, t pen.Theme) *htmlElem {
-	if pen.PaintType(paint) == pen.PaintImageType {
+	switch pen.PaintType(paint) {
+	case pen.PaintImageType:
 		return b.imageLayer(paint, r, t)
+	case pen.PaintMeshGradientType:
+		return b.meshLayer(paint, t)
 	}
 	layer := &htmlElem{Tag: "div"}
 	cover(layer)
@@ -126,6 +133,37 @@ func (b *htmlBuilder) imageLayer(paint map[string]any, r pen.Rect, t pen.Theme) 
 		target.set("opacity", fmtNum(o))
 	}
 	return layer
+}
+
+// meshLayer is a mesh gradient as the image of its grid, which the browser
+// stretches over the layer and smooths as the editor does. Colours are
+// resolved for the layer's theme.
+func (b *htmlBuilder) meshLayer(paint map[string]any, t pen.Theme) *htmlElem {
+	spec := pen.ReadMesh(paint)
+	layer := &htmlElem{Tag: "div"}
+	cover(layer)
+	if !spec.Valid() {
+		return layer
+	}
+	raw := pen.MeshColors(paint, spec)
+	colors := make([]ui.Color, len(raw))
+	for i, c := range raw {
+		colors[i], _ = evalColor(b.s.doc, c, t)
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, rasterizeMesh(spec, colors)); err != nil {
+		b.assets.warn(fmt.Sprintf("mesh gradient: %v", err))
+		return layer
+	}
+	img := &htmlElem{Tag: "img"}
+	img.attr("src", b.assets.addPNG(buf.Bytes()))
+	img.attr("alt", "")
+	cover(img)
+	img.set("object-fit", "fill")
+	if o := paintOpacity(paint); o < 1 {
+		img.set("opacity", fmtNum(o))
+	}
+	return img
 }
 
 // imageSource returns the src for an image paint's url, adding a local file

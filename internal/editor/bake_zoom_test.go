@@ -34,7 +34,7 @@ func paintAtZoom(t *testing.T, doc *pen.Document, zoom float64, baked bool) *ima
 }
 
 // bakedZoomDoc has clipped rounded frames, strokes of each alignment, shadows,
-// gradients, shapes, a rotated child and a blurred layer: everything but text,
+// gradients, mesh gradients, shapes, a rotated child and a blurred layer: everything but text,
 // whose glyph advances differ at each size.
 const bakedZoomDoc = `{"version":"2.22","children":[
  {"id":"a","type":"frame","x":10,"y":10,"width":120,"height":90,"clip":true,"cornerRadius":16,"fill":"#E8EEF8",
@@ -46,7 +46,9 @@ const bakedZoomDoc = `{"version":"2.22","children":[
  {"id":"d","type":"rectangle","x":150,"y":20,"width":90,"height":60,"cornerRadius":10,"fill":"#FFCC00","stroke":{"fill":"#AA0000"},"strokeWidth":4,"strokeAlignment":"outer"},
  {"id":"e","type":"polygon","x":20,"y":130,"width":80,"height":80,"polygonCount":6,"fill":"#8844CC","stroke":{"fill":"#000000"},"strokeWidth":2},
  {"id":"f","type":"frame","x":130,"y":120,"width":100,"height":80,"cornerRadius":8,"fill":"#CCEEDD","effect":[{"type":"blur","blurType":"layer","radius":6}],
-  "children":[{"id":"g","type":"rectangle","x":10,"y":10,"width":50,"height":30,"fill":"#CC2244"}]}
+  "children":[{"id":"g","type":"rectangle","x":10,"y":10,"width":50,"height":30,"fill":"#CC2244"}]},
+ {"id":"h","type":"rectangle","x":250,"y":20,"width":90,"height":70,"cornerRadius":14,"fill":{"type":"mesh_gradient","columns":2,"rows":2,"colors":["#FF0000","#00FF00","#0000FF","#FFFF00"]}},
+ {"id":"i","type":"polygon","x":250,"y":120,"width":80,"height":80,"polygonCount":5,"fill":{"type":"mesh_gradient","columns":2,"rows":2,"colors":["#FF0000","#00FF00","#0000FF","#FFFF00"]}}
 ]}`
 
 // TestBakedZoomMatchesScaledPainter checks that putting the zoom in the

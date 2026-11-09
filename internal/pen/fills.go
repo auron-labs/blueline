@@ -170,6 +170,8 @@ func ConvertPaint(paint any, to string) any {
 		out = NewGradient(paintColorOf(paint))
 	case PaintImageType:
 		out = map[string]any{"type": PaintImageType, "mode": "cover"}
+	case PaintMeshGradientType:
+		out = NewMeshGradient(paintColorOf(paint))
 	default:
 		color := paintColorOf(paint)
 		if color == nil {
@@ -199,6 +201,9 @@ func paintColorOf(paint any) any {
 	stops, _ := m["colors"].([]any)
 	if len(stops) == 0 {
 		return nil
+	}
+	if PaintType(m) == PaintMeshGradientType {
+		return stops[0]
 	}
 	stop, _ := stops[0].(map[string]any)
 	return stop["color"]
