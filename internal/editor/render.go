@@ -260,11 +260,17 @@ func boxRect(b pen.Rect) ui.Rect {
 
 // radii resolves cornerRadius (uniform or [4]).
 func (st *drawState) radii(n *pen.Node, t pen.Theme) (float64, [4]float64, bool) {
+	return cornerRadii(st.d, n, t)
+}
+
+// cornerRadii resolves cornerRadius (uniform or [4]) as the largest radius
+// and the per-corner values.
+func cornerRadii(d *pen.Document, n *pen.Node, t pen.Theme) (float64, [4]float64, bool) {
 	raw, ok := n.Props["cornerRadius"]
 	if !ok {
 		return 0, [4]float64{}, false
 	}
-	v, err := st.d.Eval(raw, t)
+	v, err := d.Eval(raw, t)
 	if err != nil {
 		return 0, [4]float64{}, false
 	}
@@ -274,7 +280,7 @@ func (st *drawState) radii(n *pen.Node, t pen.Theme) (float64, [4]float64, bool)
 	if list, ok := v.([]any); ok && len(list) == 4 {
 		var r [4]float64
 		for i, x := range list {
-			value, err := st.d.Eval(x, t)
+			value, err := d.Eval(x, t)
 			if err != nil {
 				return 0, [4]float64{}, false
 			}

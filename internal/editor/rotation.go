@@ -124,10 +124,16 @@ func (c xchain) quad(b pen.Rect) [4]P {
 
 // xchainOf is the transform chain of e from its outermost ancestor.
 func (s *session) xchainOf(e *pen.Expanded) xchain {
+	return xchainFor(s.doc, s.boxes, e)
+}
+
+// xchainFor is the transform chain of e from its outermost ancestor, for a
+// laid-out document.
+func xchainFor(d *pen.Document, boxes map[*pen.Expanded]pen.Rect, e *pen.Expanded) xchain {
 	var c xchain
 	for cur := e; cur != nil; cur = cur.Parent {
-		if b, ok := s.boxes[cur]; ok {
-			c = append(c, nodeXform(s.doc, cur, b, s.themeOf(cur)))
+		if b, ok := boxes[cur]; ok {
+			c = append(c, nodeXform(d, cur, b, d.ThemeAt(cur)))
 		}
 	}
 	for i, j := 0, len(c)-1; i < j; i, j = i+1, j-1 {

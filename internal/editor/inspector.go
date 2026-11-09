@@ -5,6 +5,7 @@ package editor
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -285,6 +286,20 @@ func (a *editorApp) alignmentSection(c *ui.Context) {
 	})
 }
 
+// combineSection offers the boolean operations when every selected layer is
+// a shape.
+func (a *editorApp) combineSection(c *ui.Context, sel []*pen.Expanded) {
+	if !slices.ContainsFunc(sel, func(e *pen.Expanded) bool { return !pathEditable(e) }) {
+		inspectorSection(c, "Combine shapes", func() {
+			ui.Row(c).FillWidth().Gap(4).Children(func() {
+				for _, op := range []string{"union", "subtract", "intersect", "exclude"} {
+					components.Button(c, booleanLabels[op], components.ButtonSecondary).Grow(1).MinWidth(0).Padding(0, 4).OnClick(func() { a.sess.combineSelection(op) })
+				}
+			})
+		})
+	}
+}
+
 // multiEditState holds what is being typed into the multi-selection fields.
 // They apply every keystroke that parses and otherwise show the document, so
 // partial input such as "12." or "-" must outlive the rebuild it causes.
@@ -306,6 +321,7 @@ func (a *editorApp) multiInspector(c *ui.Context, sel []*pen.Expanded) {
 		a.multiEdit = multiEditState{selection: selection, inputs: map[string]*ui.Handle{}, drafts: map[string]string{}}
 	}
 	a.alignmentSection(c)
+	a.combineSection(c, sel)
 	free, solid := true, true
 	for _, e := range sel {
 		fills := pen.FillList(e.Node.Props["fill"])

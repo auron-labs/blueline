@@ -71,9 +71,16 @@ func Run() error {
 			{Role: mygo.RoleDelete}, {Role: mygo.RoleSelectAll},
 			{Type: mygo.MenuItemSeparator},
 			{Label: "Copy as PNG", Accelerator: "CmdOrCtrl+Shift+C",
-				Click: func(_ *mygo.MenuItem, w *mygo.Window) { copyFromMenu(w, (*session).copyAsPNG) }},
+				Click: func(_ *mygo.MenuItem, w *mygo.Window) { commandFromMenu(w, (*session).copyAsPNG) }},
 			{Label: "Copy as HTML", Accelerator: "CmdOrCtrl+Alt+C",
-				Click: func(_ *mygo.MenuItem, w *mygo.Window) { copyFromMenu(w, (*session).copyAsHTML) }},
+				Click: func(_ *mygo.MenuItem, w *mygo.Window) { commandFromMenu(w, (*session).copyAsHTML) }},
+			{Type: mygo.MenuItemSeparator},
+			{Label: "Union", Click: shapeCommand("union")},
+			{Label: "Subtract", Click: shapeCommand("subtract")},
+			{Label: "Intersect", Click: shapeCommand("intersect")},
+			{Label: "Exclude", Click: shapeCommand("exclude")},
+			{Label: "Outline Stroke",
+				Click: func(_ *mygo.MenuItem, w *mygo.Window) { commandFromMenu(w, (*session).outlineSelection) }},
 		}},
 		&mygo.MenuItem{Label: "Window", Submenu: []*mygo.MenuItem{
 			{Label: "Dashboard", Accelerator: "CmdOrCtrl+Shift+D",
@@ -106,11 +113,18 @@ func Run() error {
 	return mygo.App.Run()
 }
 
-// copyFromMenu runs a copy command on the focused editor window's session.
-func copyFromMenu(w *mygo.Window, copy func(*session)) {
+// commandFromMenu runs a command on the focused editor window's session.
+func commandFromMenu(w *mygo.Window, command func(*session)) {
 	if app := editorApps[w]; app != nil {
-		copy(app.sess)
+		command(app.sess)
 		w.Invalidate()
+	}
+}
+
+// shapeCommand is the menu action that combines the selected shapes.
+func shapeCommand(op string) func(*mygo.MenuItem, *mygo.Window) {
+	return func(_ *mygo.MenuItem, w *mygo.Window) {
+		commandFromMenu(w, func(s *session) { s.combineSelection(op) })
 	}
 }
 

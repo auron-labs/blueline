@@ -60,3 +60,13 @@ Instance overrides live in the instance's `descendants` map, keyed by path. Use 
 `setOverride` rejects a path that does not exist in the instance and the keys `id`, `type` and `children`; replace a descendant's type or children by writing the `descendants` map with `doc.set`.
 
 The other `doc` methods are listed in `SKILL.md`. There are no attach-system, token-import or multi-document transaction methods in `doc`; use `create_design` for another file and the `save` tool to write a design.
+
+## Combining shapes and outlining strokes
+
+    const ring = doc.boolean("subtract", [disc, hole]);   // disc minus hole
+    const line = doc.outlineStroke(arrow);                // the arrow's stroke as a filled path
+
+- `doc.boolean(op, ids)` merges two or more rectangles, ellipses (including arcs and rings), polygons or paths into one `path` layer and returns its id. `op` is `union`, `subtract`, `intersect` or `exclude`. The shapes are deleted; the result sits where the bottom-most shape was (same parent and z-order) and takes its fill, stroke and effects. `subtract` removes every other shape from the bottom-most one. Rotation and flips are applied to the geometry, so the result has none.
+- `doc.outlineStroke(id)` turns the shape's stroke into a filled `path` layer just above it, using the stroke's width, cap, join and (for rectangles) inside, centre or outside alignment. The stroke's paint, including a `$token`, becomes the new layer's `fill`. The shape keeps its fill and loses its stroke; a shape with no fill is replaced.
+- Curves are flattened to 0.01 units, so results are polylines. Text, icons, frames and anything inside a component instance cannot be combined or outlined. Both throw, changing nothing, when the shapes do not overlap (`intersect`), nothing is left, or the shape has no stroke.
+- In an auto layout parent the result gets `layoutPosition: "absolute"` so it stays where the shapes were.

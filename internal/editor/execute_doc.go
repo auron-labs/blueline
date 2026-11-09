@@ -251,6 +251,25 @@ func installDocHelpers(doc map[string]any, d *pen.Document, find func(string) *p
 		return true, d.MoveNode(n, n.Parent(), pos)
 	}
 
+	// boolean(op, ids) merges shapes into one path layer and returns its id;
+	// outlineStroke(id) turns a shape's stroke into a filled path layer.
+	doc["boolean"] = func(op string, ids []string) (string, error) {
+		result, err := booleanShapes(d, op, ids)
+		if err != nil {
+			return "", err
+		}
+		note(true, append([]string{result.ID}, ids...)...)
+		return result.ID, nil
+	}
+	doc["outlineStroke"] = func(id string) (string, error) {
+		result, err := outlineStroke(d, id)
+		if err != nil {
+			return "", err
+		}
+		note(true, id, result.ID)
+		return result.ID, nil
+	}
+
 	// descendants(refId) lists the paths inside an instance that overrides can address.
 	doc["descendants"] = func(refID string) ([]map[string]any, error) {
 		ref, err := mustInstance(refID)

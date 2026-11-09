@@ -26,6 +26,8 @@ Use the hand tool or Space-drag to pan. **Fit**, the canvas zoom controls, and t
 
 Select an auto-layout frame and hover it to reveal grips over its padding bands and the gaps between children. Drag a padding grip to change that side (Alt also changes the opposite side, Shift all sides) and a gap grip to change the gap; values snap like other moves and show live. Spacing bound to a token shows a muted grip that does nothing until you unlink the token in the inspector. Grips are hidden when the zone is thin, the zoom is low, or `justifyContent` spaces the children.
 
+Select two or more rectangles, ellipses (including arcs and rings), polygons or paths and choose **Union**, **Subtract**, **Intersect** or **Exclude** in the inspector or the Edit menu to merge them into one editable path. The result takes the bottom-most shape's place, parent, fill, stroke and effects; Subtract removes every other shape from the bottom-most one. Rotation and flips are applied to the outline, and the whole change is one undo step. **Outline stroke** (in the Stroke section, or Edit > Outline Stroke) turns a shape's stroke into a filled path above it using the stroke's width, cap, join and, for rectangles, inside, centre or outside alignment; a token-bound stroke colour becomes the path's bound fill. Text, icons, frames and layers inside component instances are refused with a message. Agents use `doc.boolean(op, ids)` and `doc.outlineStroke(id)` in `execute`.
+
 Project designs appear above the sidebar tabs. The project switcher returns to another project's home; document tabs focus its open native window. Closing a tab follows the normal document save/close flow. Import, export, and presentation actions remain available in the inspector.
 
 ## Try linked components

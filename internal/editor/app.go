@@ -1295,6 +1295,9 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 		if n.Has("stroke") {
 			a.numField(c, e, "strokeWidth", "Width", 0, 200)
 			a.selectField(c, e, "strokeAlignment", "Align", "center", []string{"inner", "center", "outer"})
+			if pathEditable(e) {
+				components.Button(c, "Outline stroke", components.ButtonSecondary).FillWidth().OnClick(s.outlineSelection)
+			}
 		}
 	})
 	inspectorSection(c, "", func() { a.effectSection(c, e) })

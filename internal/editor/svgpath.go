@@ -33,25 +33,30 @@ type geoPath struct {
 	dash   []float32
 }
 
-// Path emits a ui.Path transformed by translate(dx,dy) then scale.
-func (g *geoPath) Path(dx, dy, sx, sy float32) *ui.Path {
-	p := &ui.Path{}
-	tx := func(x float32) float32 { return dx + x*sx }
-	ty := func(y float32) float32 { return dy + y*sy }
+// emit sends the commands to b, transformed by scale then translate(dx,dy).
+func (g *geoPath) emit(b pathBuilder, dx, dy, sx, sy float64) {
+	tx := func(x float32) float64 { return dx + float64(x)*sx }
+	ty := func(y float32) float64 { return dy + float64(y)*sy }
 	for _, c := range g.cmds {
 		switch c.op {
 		case 'M':
-			p.MoveTo(tx(c.pts[0]), ty(c.pts[1]))
+			b.MoveTo(tx(c.pts[0]), ty(c.pts[1]))
 		case 'L':
-			p.LineTo(tx(c.pts[0]), ty(c.pts[1]))
+			b.LineTo(tx(c.pts[0]), ty(c.pts[1]))
 		case 'C':
-			p.CubeTo(tx(c.pts[0]), ty(c.pts[1]), tx(c.pts[2]), ty(c.pts[3]), tx(c.pts[4]), ty(c.pts[5]))
+			b.CubeTo(tx(c.pts[0]), ty(c.pts[1]), tx(c.pts[2]), ty(c.pts[3]), tx(c.pts[4]), ty(c.pts[5]))
 		case 'Q':
-			p.QuadTo(tx(c.pts[0]), ty(c.pts[1]), tx(c.pts[2]), ty(c.pts[3]))
+			b.QuadTo(tx(c.pts[0]), ty(c.pts[1]), tx(c.pts[2]), ty(c.pts[3]))
 		case 'Z':
-			p.Close()
+			b.Close()
 		}
 	}
+}
+
+// Path emits a ui.Path transformed by translate(dx,dy) then scale.
+func (g *geoPath) Path(dx, dy, sx, sy float32) *ui.Path {
+	p := &ui.Path{}
+	g.emit(uiBuilder{p}, float64(dx), float64(dy), float64(sx), float64(sy))
 	p.Cap(g.cap).Join(g.join)
 	if len(g.dash) > 0 {
 		p.Dash(0, g.dash...)

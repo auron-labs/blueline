@@ -54,6 +54,7 @@ People pin comments to layers or the canvas to give feedback. When asked to addr
 - `doc.get(id, [key])` → stored properties (with child ids), or one property
 - `doc.move(id, x, y)`, `doc.reparent(id, parentId|null, [index])`, `doc.reorder(id, index)`
 - `doc.descendants(refId)`, `doc.override(refId, path)`, `doc.setOverride(refId, path, props)`, `doc.clearOverride(refId, path, [keys])` → component instance overrides
+- `doc.boolean(op, ids)` → id of the combined path; `doc.outlineStroke(id)` → id of the new stroke outline path
 
 `execute.md` describes these.
 

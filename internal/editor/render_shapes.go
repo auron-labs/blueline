@@ -5,6 +5,7 @@ package editor
 // script and browser node placeholders.
 
 import (
+	"errors"
 	"math"
 	"strconv"
 	"strings"
@@ -224,59 +225,110 @@ func (st *drawState) note(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 	p.RichText(r.X+st.px(8), r.Y+st.px(8), r.W-st.px(16), ui.Span{Text: content, Size: st.px(13), Color: withAlpha(ink, opacity)})
 }
 
+// pathBuilder is the part of path construction that the painter's ui.Path and
+// the boolean-operation paths share, so one function describes each shape for
+// both.
+type pathBuilder interface {
+	MoveTo(x, y float64)
+	LineTo(x, y float64)
+	QuadTo(cx, cy, x, y float64)
+	CubeTo(c1x, c1y, c2x, c2y, x, y float64)
+	Close()
+}
+
+// uiBuilder adapts a ui.Path to pathBuilder.
+type uiBuilder struct{ p *ui.Path }
+
+func (b uiBuilder) MoveTo(x, y float64) { b.p.MoveTo(float32(x), float32(y)) }
+func (b uiBuilder) LineTo(x, y float64) { b.p.LineTo(float32(x), float32(y)) }
+func (b uiBuilder) QuadTo(cx, cy, x, y float64) {
+	b.p.QuadTo(float32(cx), float32(cy), float32(x), float32(y))
+}
+func (b uiBuilder) CubeTo(c1x, c1y, c2x, c2y, x, y float64) {
+	b.p.CubeTo(float32(c1x), float32(c1y), float32(c2x), float32(c2y), float32(x), float32(y))
+}
+func (b uiBuilder) Close() { b.p.Close() }
+
+// kappa is the cubic control distance, relative to the radius, that
+// approximates a quarter circle.
+const kappa = 0.5522847498307936
+
+// fullEllipseTo draws the plain ellipse inscribed in the box.
+func fullEllipseTo(b pathBuilder, x, y, w, h float64) {
+	cx, cy := x+w/2, y+h/2
+	rx, ry := w/2, h/2
+	b.MoveTo(cx+rx, cy)
+	b.CubeTo(cx+rx, cy-ry*kappa, cx+rx*kappa, cy-ry, cx, cy-ry)
+	b.CubeTo(cx-rx*kappa, cy-ry, cx-rx, cy-ry*kappa, cx-rx, cy)
+	b.CubeTo(cx-rx, cy+ry*kappa, cx-rx*kappa, cy+ry, cx, cy+ry)
+	b.CubeTo(cx+rx*kappa, cy+ry, cx+rx, cy+ry*kappa, cx+rx, cy)
+	b.Close()
+}
+
+// ellipseShapeTo draws an ellipse node's silhouette: the full ellipse, or a
+// ring-sector or pie when it has an inner radius or a partial sweep.
+func ellipseShapeTo(b pathBuilder, x, y, w, h, inner, start, sweep float64) {
+	if sweep == 0 {
+		sweep = 360
+	}
+	if inner <= 0 && math.Abs(sweep) >= 360 {
+		fullEllipseTo(b, x, y, w, h)
+		return
+	}
+	ellipseSectorTo(b, x, y, w, h, inner, start, sweep)
+}
+
 // ellipseFull returns the plain full-ellipse path for a rect.
 func ellipseFull(r ui.Rect) *ui.Path {
 	path := &ui.Path{}
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	rx, ry := r.W/2, r.H/2
-	const k = 0.5522847498307936
-	path.MoveTo(cx+rx, cy)
-	path.CubeTo(cx+rx, cy-ry*k, cx+rx*k, cy-ry, cx, cy-ry)
-	path.CubeTo(cx-rx*k, cy-ry, cx-rx, cy-ry*k, cx-rx, cy)
-	path.CubeTo(cx-rx, cy+ry*k, cx-rx*k, cy+ry, cx, cy+ry)
-	path.CubeTo(cx+rx*k, cy+ry, cx+rx, cy+ry*k, cx+rx, cy)
-	path.Close()
+	fullEllipseTo(uiBuilder{path}, float64(r.X), float64(r.Y), float64(r.W), float64(r.H))
 	return path
 }
 
-// ellipsePath builds a ring-sector or pie path (angles CCW from right,
+// ellipsePath builds a ring-sector or pie path.
+func ellipsePath(x, y, w, h, inner, start, sweep float32) *ui.Path {
+	path := &ui.Path{}
+	ellipseSectorTo(uiBuilder{path}, float64(x), float64(y), float64(w), float64(h), float64(inner), float64(start), float64(sweep))
+	return path
+}
+
+// ellipseSectorTo draws a ring-sector or pie (angles CCW from right,
 // matching the schema: positive sweep = CCW; screen y is down so CCW
 // maps to decreasing angle in our y-down space — handled by negating
 // the angle when sampling).
-func ellipsePath(x, y, w, h, inner, start, sweep float32) *ui.Path {
-	path := &ui.Path{}
+func ellipseSectorTo(path pathBuilder, x, y, w, h, inner, start, sweep float64) {
 	cx, cy := x+w/2, y+h/2
 	rx, ry := w/2, h/2
-	steps := int(math.Ceil(math.Abs(float64(sweep)) / 45))
+	steps := int(math.Ceil(math.Abs(sweep) / 45))
 	if steps < 1 {
 		steps = 1
 	}
-	seg := sweep / float32(steps)
-	pt := func(a, rxx, ryy float32) (float32, float32) {
-		rad := float64(-a) * math.Pi / 180 // CCW in y-up = negative in y-down
-		return cx + rxx*float32(math.Cos(rad)), cy + ryy*float32(math.Sin(rad))
+	seg := sweep / float64(steps)
+	pt := func(a, rxx, ryy float64) (float64, float64) {
+		rad := -a * math.Pi / 180 // CCW in y-up = negative in y-down
+		return cx + rxx*math.Cos(rad), cy + ryy*math.Sin(rad)
 	}
-	cubic := func(a0, a1, rxx, ryy float32) (c1x, c1y, c2x, c2y, px, py float32) {
-		r0 := float64(-a0) * math.Pi / 180
-		r1 := float64(-a1) * math.Pi / 180
+	cubic := func(a0, a1, rxx, ryy float64) (c1x, c1y, c2x, c2y, px, py float64) {
+		r0 := -a0 * math.Pi / 180
+		r1 := -a1 * math.Pi / 180
 		da := r1 - r0
 		k := 4.0 / 3.0 * math.Tan(da/4)
-		p0x := cx + rxx*float32(math.Cos(r0))
-		p0y := cy + ryy*float32(math.Sin(r0))
-		px, py = cx+rxx*float32(math.Cos(r1)), cy+ryy*float32(math.Sin(r1))
-		c1x = p0x - rxx*float32(k*math.Sin(r0))
-		c1y = p0y + ryy*float32(k*math.Cos(r0))
-		c2x = px + rxx*float32(k*math.Sin(r1))
-		c2y = py - ryy*float32(k*math.Cos(r1))
+		p0x := cx + rxx*math.Cos(r0)
+		p0y := cy + ryy*math.Sin(r0)
+		px, py = cx+rxx*math.Cos(r1), cy+ryy*math.Sin(r1)
+		c1x = p0x - rxx*k*math.Sin(r0)
+		c1y = p0y + ryy*k*math.Cos(r0)
+		c2x = px + rxx*k*math.Sin(r1)
+		c2y = py - ryy*k*math.Cos(r1)
 		return
 	}
 	for i := 0; i <= steps; i++ {
-		a := start + float32(i)*seg
+		a := start + float64(i)*seg
 		px, py := pt(a, rx, ry)
 		if i == 0 {
 			path.MoveTo(px, py)
 		} else {
-			a0 := start + float32(i-1)*seg
+			a0 := start + float64(i-1)*seg
 			c1x, c1y, c2x, c2y, px, py := cubic(a0, a, rx, ry)
 			path.CubeTo(c1x, c1y, c2x, c2y, px, py)
 		}
@@ -284,34 +336,40 @@ func ellipsePath(x, y, w, h, inner, start, sweep float32) *ui.Path {
 	if inner > 0 {
 		irx, iry := rx*inner, ry*inner
 		for i := steps; i >= 0; i-- {
-			a := start + float32(i)*seg
+			a := start + float64(i)*seg
 			px, py := pt(a, irx, iry)
 			if i == steps {
 				path.LineTo(px, py)
 			} else {
-				a0 := start + float32(i+1)*seg
+				a0 := start + float64(i+1)*seg
 				c1x, c1y, c2x, c2y, px, py := cubic(a0, a, irx, iry)
 				path.CubeTo(c1x, c1y, c2x, c2y, px, py)
 			}
 		}
-	} else if math.Abs(float64(sweep)) < 360 {
+	} else if math.Abs(sweep) < 360 {
 		path.LineTo(cx, cy)
 	}
 	path.Close()
-	return path
 }
 
 // polygonPath builds a regular polygon of n sides inside r.
 func polygonPath(r ui.Rect, sides int) *ui.Path {
+	path := &ui.Path{}
+	polygonTo(uiBuilder{path}, float64(r.X), float64(r.Y), float64(r.W), float64(r.H), sides)
+	return path
+}
+
+// polygonTo draws a regular polygon of the given sides (at least 3) with a
+// vertex at the top, inscribed in the box.
+func polygonTo(path pathBuilder, x, y, w, h float64, sides int) {
 	if sides < 3 {
 		sides = 3
 	}
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	rx, ry := r.W/2, r.H/2
-	path := &ui.Path{}
+	cx, cy := x+w/2, y+h/2
+	rx, ry := w/2, h/2
 	for i := 0; i < sides; i++ {
 		a := -math.Pi/2 + 2*math.Pi*float64(i)/float64(sides)
-		px, py := cx+rx*float32(math.Cos(a)), cy+ry*float32(math.Sin(a))
+		px, py := cx+rx*math.Cos(a), cy+ry*math.Sin(a)
 		if i == 0 {
 			path.MoveTo(px, py)
 		} else {
@@ -319,19 +377,43 @@ func polygonPath(r ui.Rect, sides int) *ui.Path {
 		}
 	}
 	path.Close()
-	return path
 }
 
-// svgGeometry parses the node's SVG path data and maps it onto r via
-// the node's viewBox (or the geometry's tight bounds).
-func (st *drawState) svgGeometry(n *pen.Node, r ui.Rect, t pen.Theme) *ui.Path {
-	geom, _ := st.d.EvalStr(n, "geometry", t)
+// roundedRectTo draws a rectangle whose corners (top-left, top-right,
+// bottom-right, bottom-left) have the given radii, reduced where
+// neighbouring radii would overlap.
+func roundedRectTo(b pathBuilder, x, y, w, h float64, radii [4]float64) {
+	f := 1.0
+	for _, side := range [][3]float64{
+		{w, radii[0], radii[1]}, {h, radii[1], radii[2]}, {w, radii[2], radii[3]}, {h, radii[3], radii[0]},
+	} {
+		if sum := side[1] + side[2]; sum > side[0] && sum > 0 {
+			f = math.Min(f, side[0]/sum)
+		}
+	}
+	tl, tr, br, bl := radii[0]*f, radii[1]*f, radii[2]*f, radii[3]*f
+	b.MoveTo(x+tl, y)
+	b.LineTo(x+w-tr, y)
+	b.CubeTo(x+w-tr*(1-kappa), y, x+w, y+tr*(1-kappa), x+w, y+tr)
+	b.LineTo(x+w, y+h-br)
+	b.CubeTo(x+w, y+h-br*(1-kappa), x+w-br*(1-kappa), y+h, x+w-br, y+h)
+	b.LineTo(x+bl, y+h)
+	b.CubeTo(x+bl*(1-kappa), y+h, x, y+h-bl*(1-kappa), x, y+h-bl)
+	b.LineTo(x, y+tl)
+	b.CubeTo(x, y+tl*(1-kappa), x+tl*(1-kappa), y, x+tl, y)
+	b.Close()
+}
+
+// nodeGeometry parses the node's SVG path data with the viewBox that maps
+// it onto the node's box (the geometry's bounds when none is set).
+func nodeGeometry(d *pen.Document, n *pen.Node, t pen.Theme) (*geoPath, rect4, error) {
+	geom, _ := d.EvalStr(n, "geometry", t)
 	if geom == "" {
-		return nil
+		return nil, rect4{}, errors.New("no geometry")
 	}
 	sp, err := parseSVGPath(geom)
 	if err != nil {
-		return nil
+		return nil, rect4{}, err
 	}
 	vb := sp.bounds
 	if v, ok := n.Props["viewBox"]; ok {
@@ -343,15 +425,30 @@ func (st *drawState) svgGeometry(n *pen.Node, r ui.Rect, t pen.Theme) *ui.Path {
 			vb = rect4{float32(vx), float32(vy), float32(vw), float32(vh)}
 		}
 	}
-	sx, sy := float32(1), float32(1)
-	if vb.w > 0 {
-		sx = r.W / vb.w
+	return sp, vb, nil
+}
+
+// scaleOf is the factor that maps a viewBox of size vw by vh onto w by h.
+func scaleOf(vw, vh, w, h float32) (sx, sy float32) {
+	sx, sy = 1, 1
+	if vw > 0 {
+		sx = w / vw
 	}
-	if vb.h > 0 {
-		sy = r.H / vb.h
+	if vh > 0 {
+		sy = h / vh
 	}
-	cap_, join := st.capJoin(n, t)
-	sp.cap, sp.join = cap_, join
+	return sx, sy
+}
+
+// svgGeometry parses the node's SVG path data and maps it onto r via
+// the node's viewBox (or the geometry's tight bounds).
+func (st *drawState) svgGeometry(n *pen.Node, r ui.Rect, t pen.Theme) *ui.Path {
+	sp, vb, err := nodeGeometry(st.d, n, t)
+	if err != nil {
+		return nil
+	}
+	sx, sy := scaleOf(vb.w, vb.h, r.W, r.H)
+	sp.cap, sp.join = st.capJoin(n, t)
 	return sp.Path(r.X-vb.x*sx, r.Y-vb.y*sy, sx, sy)
 }
 
