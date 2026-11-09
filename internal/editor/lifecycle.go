@@ -74,6 +74,14 @@ func Run() error {
 				Click: func(_ *mygo.MenuItem, w *mygo.Window) { commandFromMenu(w, (*session).copyAsPNG) }},
 			{Label: "Copy as HTML", Accelerator: "CmdOrCtrl+Alt+C",
 				Click: func(_ *mygo.MenuItem, w *mygo.Window) { commandFromMenu(w, (*session).copyAsHTML) }},
+			{Label: "Copy as React", Accelerator: "Alt+R",
+				Click: func(_ *mygo.MenuItem, w *mygo.Window) {
+					commandFromMenu(w, func(s *session) { s.copyAsReact(htmlReact) })
+				}},
+			{Label: "Copy as Tailwind React", Accelerator: "Alt+T",
+				Click: func(_ *mygo.MenuItem, w *mygo.Window) {
+					commandFromMenu(w, func(s *session) { s.copyAsReact(htmlReactTailwind) })
+				}},
 			{Type: mygo.MenuItemSeparator},
 			{Label: "Union", Click: shapeCommand("union")},
 			{Label: "Subtract", Click: shapeCommand("subtract")},

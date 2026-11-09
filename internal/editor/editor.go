@@ -1519,6 +1519,12 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 	case cmd && ev.Key == ui.KeyC && alt && !shift:
 		s.copyAsHTML()
 		return true
+	case !cmd && alt && !shift && ev.Key == ui.KeyR:
+		s.copyAsReact(htmlReact)
+		return true
+	case !cmd && alt && !shift && ev.Key == ui.KeyT:
+		s.copyAsReact(htmlReactTailwind)
+		return true
 	case cmd && ev.Key == ui.KeyC && !alt && !shift:
 		s.copySelection(false)
 		return true

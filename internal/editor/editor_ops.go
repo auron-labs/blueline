@@ -147,6 +147,22 @@ func (s *session) copyAsHTML() {
 	s.status = "Copied as HTML"
 }
 
+// copyAsReact puts the selection on the clipboard as TSX components, styled
+// with inline styles or with Tailwind classes.
+func (s *session) copyAsReact(mode string) {
+	label := "React"
+	if mode == htmlReactTailwind {
+		label = "Tailwind React"
+	}
+	code, err := s.selectionReact(mode)
+	if err != nil {
+		s.status = "Copy as " + label + " failed: " + err.Error()
+		return
+	}
+	mygo.Clipboard.WriteText(code)
+	s.status = "Copied as " + label
+}
+
 // clipboardString builds the clipboard payload for the selection.
 func (s *session) clipboardString() (string, int, error) {
 	p := clipPayload{Type: clipType, Directory: s.doc.Dir()}

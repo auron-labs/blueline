@@ -102,7 +102,7 @@ func RunCLI(args []string) (bool, int) {
 //	--scale n                          raster scale (default 2; also --export-scale)
 //	--node id[,id...]                  export these layers instead of the whole design
 //	--slides                           export the top-level frames as slides
-//	--html-mode plain|tailwind         html: plain CSS (default) or Tailwind v4 utilities
+//	--html-mode plain|tailwind|react|react-tailwind  html: plain CSS (default), Tailwind v4 utilities, or TSX components (written as .tsx)
 //	--assets embed|files               html: images as data URIs (default) or copied to assets/
 //	--scaffold single|project          html: one file (default) or a folder with index.html, styles.css, assets/
 //	--for-agents                       write each top-level frame as a PNG plus manifest.json (layers, notes, open comments)
@@ -142,6 +142,9 @@ func cliExport(s *session, path string, args []string) (string, error) {
 	}
 	if out == "" {
 		out = strings.TrimSuffix(path, filepath.Ext(path)) + "." + format
+		if format == "html" && isReactMode(html.Mode) {
+			out = strings.TrimSuffix(path, filepath.Ext(path)) + ".tsx"
+		}
 		if format == "html" && html.Scaffold == scaffoldProject {
 			out = strings.TrimSuffix(path, filepath.Ext(path)) + "-html"
 		}
@@ -300,7 +303,7 @@ HEADLESS:
   penpoc info <file.pen>              document stats
   penpoc render <file.pen> -o out.png rasterize document
   penpoc export <file.pen> -f png|jpg|webp|pdf|svg|html -o out [--scale n]
-  penpoc export <file.pen> -f html -o out.html [--html-mode plain|tailwind] [--assets embed|files] [--scaffold single|project]
+  penpoc export <file.pen> -f html -o out.html [--html-mode plain|tailwind|react|react-tailwind] [--assets embed|files] [--scaffold single|project]
   penpoc export <file.pen> --node a,b -o layers.zip [-f webp]   one file per layer
   penpoc export <file.pen> --node a,b -f pdf -o pages.pdf        one page per layer
   penpoc export <file.pen> --slides -o slides.pdf                one page per frame

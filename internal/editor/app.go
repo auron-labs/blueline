@@ -1469,7 +1469,7 @@ func (a *editorApp) exportButtons(c *ui.Context) {
 }
 
 // htmlExportMenu lists the HTML export choices: plain CSS or Tailwind, as one
-// file or a project folder, with images embedded or copied beside the page.
+// file or a project folder, or React components in one file, with images embedded or copied beside the page.
 func (a *editorApp) htmlExportMenu(m *ui.Menu) {
 	s := a.sess
 	assets := assetsEmbed
@@ -1484,6 +1484,8 @@ func (a *editorApp) htmlExportMenu(m *ui.Menu) {
 		{"Tailwind file…", htmlOptions{Mode: htmlTailwind, Scaffold: scaffoldSingle}},
 		{"Plain CSS project folder…", htmlOptions{Mode: htmlPlain, Scaffold: scaffoldProject}},
 		{"Tailwind project folder…", htmlOptions{Mode: htmlTailwind, Scaffold: scaffoldProject}},
+		{"React file…", htmlOptions{Mode: htmlReact, Scaffold: scaffoldSingle}},
+		{"Tailwind React file…", htmlOptions{Mode: htmlReactTailwind, Scaffold: scaffoldSingle}},
 	} {
 		if !m.Item(c.label).Chosen() {
 			continue
@@ -1501,7 +1503,11 @@ func (a *editorApp) htmlExportMenu(m *ui.Menu) {
 					path = paths[0]
 				}
 			} else {
-				path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Title: "Export HTML", DefaultPath: "export.html"})
+				title, name := "Export HTML", "export.html"
+				if isReactMode(opts.Mode) {
+					title, name = "Export React", "export.tsx"
+				}
+				path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Title: title, DefaultPath: name})
 			}
 			if err == nil && path != "" {
 				if _, err = s.ExportHTMLAs(path, opts); err != nil {

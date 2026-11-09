@@ -15,12 +15,14 @@ import (
 
 // HTML export modes, asset handling and scaffolds.
 const (
-	htmlPlain       = "plain"
-	htmlTailwind    = "tailwind"
-	assetsEmbed     = "embed"
-	assetsFiles     = "files"
-	scaffoldSingle  = "single"
-	scaffoldProject = "project"
+	htmlPlain         = "plain"
+	htmlTailwind      = "tailwind"
+	htmlReact         = "react"
+	htmlReactTailwind = "react-tailwind"
+	assetsEmbed       = "embed"
+	assetsFiles       = "files"
+	scaffoldSingle    = "single"
+	scaffoldProject   = "project"
 )
 
 // tailwindCDN is Tailwind CSS v4's in-browser build, which compiles the
@@ -29,7 +31,7 @@ const tailwindCDN = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"
 
 // htmlOptions chooses how a design becomes HTML.
 type htmlOptions struct {
-	Mode     string // htmlPlain or htmlTailwind
+	Mode     string // htmlPlain, htmlTailwind, htmlReact or htmlReactTailwind
 	Assets   string // assetsEmbed or assetsFiles
 	Scaffold string // scaffoldSingle or scaffoldProject
 }
@@ -48,7 +50,7 @@ func (o htmlOptions) withDefaults() (htmlOptions, error) {
 		def   string
 		valid []string
 	}{
-		{"html mode", &o.Mode, def.Mode, []string{htmlPlain, htmlTailwind}},
+		{"html mode", &o.Mode, def.Mode, []string{htmlPlain, htmlTailwind, htmlReact, htmlReactTailwind}},
 		{"assets", &o.Assets, def.Assets, []string{assetsEmbed, assetsFiles}},
 		{"scaffold", &o.Scaffold, def.Scaffold, []string{scaffoldSingle, scaffoldProject}},
 	} {
@@ -58,6 +60,9 @@ func (o htmlOptions) withDefaults() (htmlOptions, error) {
 		if !slices.Contains(f.valid, *f.value) {
 			return o, fmt.Errorf("unknown %s %q (use %s)", f.name, *f.value, strings.Join(f.valid, " or "))
 		}
+	}
+	if isReactMode(o.Mode) && o.Scaffold == scaffoldProject {
+		return o, fmt.Errorf("%s export is a single file; use the single scaffold", o.Mode)
 	}
 	return o, nil
 }
@@ -84,6 +89,9 @@ func (s *session) buildHTML(opts htmlOptions) (*htmlExport, error) {
 	opts, err := opts.withDefaults()
 	if err != nil {
 		return nil, err
+	}
+	if isReactMode(opts.Mode) {
+		return s.buildReact(opts)
 	}
 	box, _ := s.exportBox()
 	roots := s.selectionRoots()
@@ -285,7 +293,7 @@ func (s *session) ExportHTMLAs(path string, opts htmlOptions) ([]string, error) 
 	sort.Strings(names)
 	for _, name := range names {
 		target := filepath.Join(dir, filepath.FromSlash(name))
-		if opts.Scaffold == scaffoldSingle && name == indexFile {
+		if opts.Scaffold == scaffoldSingle && (name == indexFile || name == componentFile) {
 			target = path
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
@@ -306,4 +314,14 @@ func (s *session) selectionHTML() string {
 		return ""
 	}
 	return string(export.Files[indexFile])
+}
+
+// selectionReact renders the selection as TSX components for the clipboard,
+// with images embedded.
+func (s *session) selectionReact(mode string) (string, error) {
+	export, err := s.buildHTML(htmlOptions{Mode: mode})
+	if err != nil {
+		return "", err
+	}
+	return string(export.Files[componentFile]), nil
 }
