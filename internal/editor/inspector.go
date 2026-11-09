@@ -160,7 +160,7 @@ func (a *editorApp) sizeField(c *ui.Context, e *pen.Expanded, property, label st
 			return
 		}
 		mode := sizingMode(e.Node, property)
-		ui.Select(c.Key("mode"), &mode, options).MinWidth(0).MaxWidth(76).Width(76).Label(label + " sizing").OnChange(func() {
+		ui.Select(c.Key("mode"), &mode, options).MinWidth(0).MaxWidth(90).Width(90).Label(label + " sizing").OnChange(func() {
 			box := s.boxes[e]
 			var value any = box.W
 			if property == "height" {
