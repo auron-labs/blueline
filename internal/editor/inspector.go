@@ -4,6 +4,8 @@ package editor
 // shared section and field helpers.
 
 import (
+	"math"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -247,6 +249,157 @@ func (a *editorApp) selectField(c *ui.Context, e *pen.Expanded, key, label, def 
 		components.Text(c, label).Grow(1)
 		ui.Select(c.Key("value"), &cur, options).Width(150).Label(label).OnChange(func() {
 			s.ws.EditSimple("Set "+label, func(d *pen.Document) { s.setProp(e, key, cur) })
+		})
+	})
+}
+
+// multiEditState holds what is being typed into the multi-selection fields.
+// They apply every keystroke that parses and otherwise show the document, so
+// partial input such as "12." or "-" must outlive the rebuild it causes.
+type multiEditState struct {
+	selection string
+	inputs    map[string]*ui.Handle
+	drafts    map[string]string
+}
+
+// multiInspector edits the properties the selected layers share. A field shows
+// the common value, or stays blank when the layers differ.
+func (a *editorApp) multiInspector(c *ui.Context, sel []*pen.Expanded) {
+	s := a.sess
+	paths := make([]string, len(sel))
+	for i, e := range sel {
+		paths[i] = s.pathOf(e)
+	}
+	if selection := strings.Join(paths, "|"); a.multiEdit.selection != selection || a.multiEdit.inputs == nil {
+		a.multiEdit = multiEditState{selection: selection, inputs: map[string]*ui.Handle{}, drafts: map[string]string{}}
+	}
+	free, solid := true, true
+	for _, e := range sel {
+		fills := pen.FillList(e.Node.Props["fill"])
+		free = free && !s.inFlow(e)
+		solid = solid && hasFillList(e) && len(fills) <= 1 && (len(fills) == 0 || pen.PaintType(fills[0]) == pen.PaintColorType)
+	}
+	inspectorSection(c, "Position", func() {
+		if free {
+			ui.Row(c).FillWidth().Gap(8).Children(func() {
+				a.multiField(c, sel, "x", "X", "number", -1e6, 1e6)
+				a.multiField(c, sel, "y", "Y", "number", -1e6, 1e6)
+			})
+		}
+		a.multiField(c, sel, "rotation", "Rotation", "number", -360, 360)
+	})
+	inspectorSection(c, "Size", func() {
+		a.multiField(c, sel, "width", "W", "number", 0, 1e6)
+		a.multiField(c, sel, "height", "H", "number", 0, 1e6)
+	})
+	inspectorSection(c, "Appearance", func() {
+		a.multiField(c, sel, "opacity", "Opacity", "percent", 0, 100)
+		a.multiField(c, sel, "cornerRadius", "Radius", "number", 0, 1e6)
+	})
+	if solid {
+		inspectorSection(c, "Fill", func() { a.multiField(c, sel, "fill", "Color", "color", 0, 0) })
+	}
+	inspectorSection(c, "Stroke", func() {
+		a.multiField(c, sel, "stroke", "Color", "color", 0, 0)
+		a.multiField(c, sel, "strokeWidth", "Width", "number", 0, 200)
+	})
+}
+
+// multiText is the text a field shows for one layer; layers agree when their
+// texts do.
+func (s *session) multiText(e *pen.Expanded, property, kind string) string {
+	raw := bindingValue(e, property)
+	if kind == "color" {
+		if col, ok := evalColor(s.doc, raw, s.themeOf(e)); ok {
+			return colorHex(col)
+		}
+		return ""
+	}
+	value, _ := s.doc.Eval(raw, s.themeOf(e))
+	if v, ok := s.computedNumber(e, property, value); ok {
+		value = v
+	}
+	n, ok := pen.Number(value)
+	if str, isText := value.(string); !ok && isText {
+		n, _ = strconv.ParseFloat(str, 64)
+	}
+	if kind == "percent" {
+		n *= 100
+	}
+	return strconv.FormatFloat(math.Round(n*100)/100, 'f', -1, 64)
+}
+
+// multiValue is the first layer's text, whether every layer shows the same
+// one, and whether any layer binds the property to a token.
+func (s *session) multiValue(sel []*pen.Expanded, property, kind string) (text string, common, bound bool) {
+	text, common = s.multiText(sel[0], property, kind), true
+	for _, e := range sel {
+		_, isBound := pen.VarName(bindingValue(e, property))
+		bound = bound || isBound
+		common = common && s.multiText(e, property, kind) == text
+	}
+	return text, common, bound
+}
+
+// multiField edits one property of every selected layer. A property bound to a
+// token in any of them is left alone.
+func (a *editorApp) multiField(c *ui.Context, sel []*pen.Expanded, property, label, kind string, lo, hi float64) {
+	s := a.sess
+	text, common, bound := s.multiValue(sel, property, kind)
+	edit := &a.multiEdit
+	commit := func(v any) {
+		s.ws.Coalesce("multi:" + property + ":" + edit.selection)
+		a.bindingResult(s.ws.EditSimple("Set "+label, func(d *pen.Document) {
+			for _, e := range sel {
+				s.setBindingValue(e, property, v)
+			}
+		}))
+	}
+	ui.Column(c.Key("multi-" + property + "-" + edit.selection)).Grow(1).MinWidth(0).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
+			components.Text(c, label)
+			if bound {
+				components.Text(c, "Bound to tokens").Grow(1).SingleLine().TextColor(appPalette(c).muted)
+				return
+			}
+			placeholder := ""
+			if !common {
+				text, placeholder = "", "Mixed"
+			}
+			input := edit.inputs[property]
+			if input == nil {
+				input = &ui.Handle{}
+				edit.inputs[property] = input
+			}
+			draft, drafting := edit.drafts[property]
+			if drafting && input.Focused(c) {
+				text = draft
+			} else if drafting {
+				delete(edit.drafts, property)
+				drafting = false
+			}
+			if col, ok := colorParse(text); kind == "color" && ok && !drafting {
+				ui.ColorWell(c.Key("well"), &col).Label(label + " colour").OnChange(func() { commit(colorHex(col)) })
+				return
+			}
+			ui.TextInput(c.Key("value"), &text).Bind(input).Grow(1).MinWidth(0).Label(label).Placeholder(placeholder).OnChange(func() {
+				edit.drafts[property] = text
+				if kind == "color" {
+					if col, ok := colorParse(strings.TrimSpace(text)); ok {
+						commit(colorHex(col))
+					}
+					return
+				}
+				n, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+				if err != nil {
+					return
+				}
+				n = math.Min(math.Max(n, lo), hi)
+				if kind == "percent" {
+					n /= 100
+				}
+				commit(n)
+			})
 		})
 	})
 }

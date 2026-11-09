@@ -658,7 +658,10 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 			// A press on the content of a selected container may still drag
 			// the container; the content is selected on release instead.
 			drill := ""
-			if ev.Mods&(ui.Shift|ui.Alt|ui.Cmd) == 0 && s.insideSelection(e) {
+			// A press on a member of a multi-selection drags the whole group;
+			// it narrows to that member on release.
+			plain := ev.Mods&(ui.Shift|ui.Alt|ui.Cmd) == 0
+			if plain && (s.insideSelection(e) || len(s.sel) > 1 && slices.Contains(s.sel, s.pathOf(e))) {
 				drill = s.pathOf(e)
 			} else {
 				s.clickSelect(e, ev.Mods&ui.Shift != 0)

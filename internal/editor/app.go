@@ -50,6 +50,7 @@ type editorApp struct {
 	versions          *versionBrowser
 	browser           browserPane
 	layerList         ui.ListState
+	multiEdit         multiEditState
 }
 
 // canvasMeasurer measures text through the live painter.
@@ -992,6 +993,7 @@ func (a *editorApp) inspector(c *ui.Context) {
 				a.docInspector(c)
 			} else if len(sel) > 1 {
 				components.Text(c, fmt.Sprintf("%d layers selected", len(sel)))
+				a.multiInspector(c, sel)
 				a.multiActions(c)
 			} else {
 				a.nodeInspector(c, sel[0])
