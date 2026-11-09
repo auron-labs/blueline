@@ -32,6 +32,8 @@ Project designs appear above the sidebar tabs. The project switcher returns to a
 2. Open **Assets** and insert instances from **Components**.
 3. Edit the reusable source to update linked instances. Instance edits become overrides; **Detach instance** makes an independent copy.
 
+To give a component a flexible region, select an empty frame inside its source and choose **Make slot** at the top of the inspector. The frame is hatched on the canvas (not in exports). Use **+** beside **Slot** to pick suggested components from this file and attached libraries, × to drop one, and **Remove slot** to turn it back into a plain frame. In an instance, select the slot and choose a suggestion to insert a linked instance; you can still drag from **Assets** or paste into it. Content added belongs to that instance.
+
 **Starter kit** adds the bundled component library to a document.
 
 ## Use a design system

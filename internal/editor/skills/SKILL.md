@@ -57,6 +57,8 @@ People pin comments to layers or the canvas to give feedback. When asked to addr
 
 `execute.md` describes these.
 
+Slots (`slot` on an empty frame in a component origin, listing suggested component ids) are described in `execute.md`.
+
 Types: frame, group, rectangle, ellipse, polygon, line, path, text, icon, note, image, ref, script, browser.
 Icons: `doc.create("icon", {icon: "shopping-cart", library: "lucide", width: 24, height: 24, fill: "#202430"})`. The full Lucide set (about 1,900 icons) is bundled, so use its kebab-case names (`arrow-right`, `circle-check`, `house`); names are case-insensitive and older Lucide names such as `home`, `edit` and `alert-circle` resolve to their current icon. `library` may be `lucide` or `feather` (Feather's icons are in Lucide) or left out; `fill` is the stroke colour and `weight` is ignored. Material Symbols and Phosphor are not bundled, so an icon in those libraries or with a name Lucide lacks draws as a dashed `?` box and `check_design` reports it as `unknown-icon`.
 Sizes may be numbers, "fit_content", or "fill_container". Colors are #RRGGBB(AA) or "$variable".

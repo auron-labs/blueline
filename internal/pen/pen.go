@@ -131,6 +131,24 @@ func (n *Node) IsRef() bool { return n.Type == "ref" }
 // Reusable reports whether this node is a component origin.
 func (n *Node) Reusable() bool { return n.BoolOr("reusable", false) }
 
+// Slot reports whether this frame is a slot and lists the component ids it
+// suggests. `slot: false` and an absent property are not slots; an empty list
+// is a slot with no suggestions.
+func (n *Node) Slot() (suggested []string, ok bool) {
+	switch v := n.Props["slot"].(type) {
+	case []string:
+		return v, true
+	case []any:
+		for _, id := range v {
+			if s, isStr := id.(string); isStr {
+				suggested = append(suggested, s)
+			}
+		}
+		return suggested, true
+	}
+	return nil, false
+}
+
 // Parent returns the containing node, nil at top level.
 func (n *Node) Parent() *Node { return n.parent }
 

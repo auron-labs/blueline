@@ -1,5 +1,7 @@
 package pen
 
+import "strings"
+
 type DesignSystemContext struct {
 	Alias       string                           `json:"alias,omitempty"`
 	Title       string                           `json:"title,omitempty"`
@@ -20,6 +22,9 @@ type DesignSystemToken struct {
 
 type DesignSystemComponent struct {
 	Name string `json:"name"`
+	// Slots maps the id of each slot frame inside the component to the
+	// component ids it suggests.
+	Slots map[string][]string `json:"slots,omitempty"`
 	ComponentMetadata
 }
 
@@ -65,7 +70,21 @@ func (d *Document) DesignSystemContext() *DesignSystemContext {
 		context.TextStyles[name] = style
 	}
 	for _, node := range owner.Components() {
-		context.Components[qualify(node.ID)] = DesignSystemComponent{node.Label(), system.Components[node.ID]}
+		slots := map[string][]string{}
+		node.Each(func(c *Node) bool {
+			if suggested, ok := c.Slot(); ok {
+				qualified := make([]string, len(suggested))
+				for i, id := range suggested {
+					qualified[i] = id
+					if !strings.Contains(id, ":") {
+						qualified[i] = qualify(id)
+					}
+				}
+				slots[c.ID] = qualified
+			}
+			return true
+		})
+		context.Components[qualify(node.ID)] = DesignSystemComponent{node.Label(), slots, system.Components[node.ID]}
 	}
 	return context
 }

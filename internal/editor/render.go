@@ -364,26 +364,6 @@ func (st *drawState) paint(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.T
 
 	// Inner shadows and remaining effects on top.
 	st.effects(p, e, r, t, opacity, true)
-
-	// Slot affordance: dashed highlight for slot frames inside
-	// expanded instances of other components (visual guide only).
-	if (e.Source != nil && hasSlotProp(e.Source)) || hasSlotProp(n) {
-		p.StrokeDashed(r, ui.RGBA(120, 90, 240, 0.6275), float32(maxR), st.px(1))
-	}
-}
-
-func hasSlotProp(n *pen.Node) bool {
-	v, ok := n.Props["slot"]
-	if !ok {
-		return false
-	}
-	if b, ok := v.(bool); ok {
-		return !b // slot:false is not a slot
-	}
-	if l, ok := v.([]any); ok {
-		return len(l) > 0
-	}
-	return false
 }
 
 // fillOne paints one fill entry, into path when non-nil else the

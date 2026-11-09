@@ -37,6 +37,7 @@ type editorApp struct {
 	doc               documentHandle
 	sess              *session
 	compSearch        string
+	slotPicking       bool
 	iconQuery         string
 	fontPicker        fontPickerState
 	newVarType        string
@@ -369,7 +370,7 @@ func (a *editorApp) assets(c *ui.Context) {
 		el.OnClick(func() {
 			if sel := s.selectionNodes(); len(sel) == 1 {
 				if _, _, ok := s.slotTarget(sel[0]); ok {
-					s.insertIntoSlot(comp)
+					s.insertIntoSlot(comp.ID)
 					return
 				}
 			}
@@ -832,12 +833,12 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 			p.RichText(r2.X, r2.Y-15, r2.W+60, ui.Span{Text: "◆ " + e.Node.Label(), Size: 11, Color: violet})
 		}
 	}
-	// slot affordances: empty containers inside instances invite drops
+	// empty slots are hatched with diagonal lines; this is canvas chrome and
+	// never part of an export
 	if s.pathEdit == "" {
 		for _, e := range s.slots {
 			if r2 := s.scrRect(s.boxes[e]); onScreen(r2) {
-				p.StrokeDashed(r2, ui.RGBA(160, 80, 220, 0.5490), 0, 1)
-				p.RichText(r2.X+r2.W/2-5, r2.Y+r2.H/2-9, 20, ui.Span{Text: "+", Size: 16, Color: ui.RGBA(160, 80, 220, 0.7843)})
+				drawSlotHatch(p, r2)
 			}
 		}
 	}
@@ -1225,6 +1226,18 @@ func propNum(s *session, e *pen.Expanded, key string) float64 {
 	return v
 }
 
+// drawSlotHatch fills r with the diagonal lines that mark a slot.
+func drawSlotHatch(p *ui.Painter, r ui.Rect) {
+	const gap = 8
+	line := ui.RGBA(160, 80, 220, 0.4)
+	p.Clip(r, 0, func() {
+		for off := -r.H; off < r.W; off += gap {
+			p.Line(r.X+off, r.Y+r.H, r.X+off+r.H, r.Y, 1, line)
+		}
+	})
+	p.Stroke(r, ui.RGBA(160, 80, 220, 0.55), 0, 1)
+}
+
 func (a *editorApp) numField(c *ui.Context, e *pen.Expanded, key, label string, lo, hi float64) {
 	a.inspectorField(c, e, key, label, "number", lo, hi)
 }
@@ -1250,16 +1263,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 			components.Text(c, "Descendant "+path+" — edits write overrides").Wrap()
 		}
 	}
-	if _, path, ok := s.slotTarget(e); ok {
-		components.Text(c, "SLOT · "+path).Bold()
-		components.Text(c, "Insert a component or paste into this slot.").Wrap()
-		for _, comp := range s.doc.Components() {
-			comp := comp
-			components.Button(c.Key("slot-"+comp.ID), "◇ "+comp.Label(), components.ButtonSecondary).OnClick(func() {
-				s.insertIntoSlot(comp)
-			})
-		}
-	}
+	a.slotSection(c, e)
 	if ref, path := s.refOwner(e); ref != nil && path == "" {
 		components.Button(c, "Go to component", components.ButtonSecondary).OnClick(s.goToComponent)
 		components.Button(c, "Detach instance", components.ButtonSecondary).OnClick(s.detachInstance)

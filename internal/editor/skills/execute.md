@@ -26,6 +26,10 @@ Use the actual IDs and recipe returned by `get_style {name:"document", filePath}
 
     doc.set(id, "descendants", {"nested-button/button-label": {content: "Continue"}});
 
+## Slots
+
+A slot is an empty frame inside a component origin (`reusable: true`) that instances may fill. Mark one with `doc.set(frameId, "slot", ["button", "romlin:icon-button"])`: the list holds suggested component ids (qualified with the library alias for attached systems) and may be empty; `doc.set(frameId, "slot", false)` removes slot status. Suggestions guide what belongs there and do not restrict it. Read them with `doc.get(frameId, "slot")`, or for every component of an attached system from `get_style {name:"document"}`, where each `designSystem.components` entry lists its `slots` by frame id. To fill a slot in an instance, write the content as the slot's `children` in the instance's `descendants` map: `doc.set(instanceId, "descendants", {"body": {children: [{type: "ref", ref: "button", id: "cta", width: "fill_container", height: "fill_container"}]}})`, keeping any other overrides.
+
 ## Inspecting and restructuring
 
 Layout is computed from the design as it stands inside the call, so read bounds after creating or changing nodes.

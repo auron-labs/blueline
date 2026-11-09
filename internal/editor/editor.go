@@ -152,7 +152,7 @@ type session struct {
 	scene            sceneCache
 	// comments is the review state drawn as canvas pins; see comments.go.
 	comments commentState
-	// components and slots are the nodes the canvas marks, gathered with the
+	// components and slots (empty slot frames) are the nodes the canvas marks, gathered with the
 	// layout so painting does not walk the whole tree.
 	components []*pen.Expanded
 	slots      []*pen.Expanded
@@ -258,7 +258,7 @@ func (s *session) refresh() {
 		if e.Node.Reusable() {
 			s.components = append(s.components, e)
 		}
-		if _, _, ok := s.slotTarget(e); ok {
+		if _, ok := slotSuggestions(e); ok && len(e.Children) == 0 {
 			s.slots = append(s.slots, e)
 		}
 		for _, k := range e.Children {
@@ -2060,9 +2060,10 @@ func (s *session) slotTarget(e *pen.Expanded) (*pen.Node, string, bool) {
 	return ref, path, true
 }
 
-// insertIntoSlot puts a component instance into the selected slot via a
-// children-list replacement on the owning ref (COMP-06).
-func (s *session) insertIntoSlot(comp *pen.Node) {
+// insertIntoSlot puts an instance of the component with the given id, which
+// may be library-qualified, into the selected slot via a children-list
+// replacement on the owning ref.
+func (s *session) insertIntoSlot(compID string) {
 	for _, e := range s.selectionNodes() {
 		ref, path, ok := s.slotTarget(e)
 		if !ok {
@@ -2070,7 +2071,7 @@ func (s *session) insertIntoSlot(comp *pen.Node) {
 		}
 		s.ws.EditSimple("Insert into slot", func(d *pen.Document) {
 			s.setDescendant(ref, path, "children", []any{map[string]any{
-				"type": "ref", "ref": comp.ID,
+				"type": "ref", "ref": compID,
 				"id": d.NewID("ref"),
 				"x":  0.0, "y": 0.0,
 				"width": "fill", "height": "fill",

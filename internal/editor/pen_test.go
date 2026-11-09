@@ -378,7 +378,7 @@ func TestComponentFlows(t *testing.T) {
 	if slot != nil {
 		s.sel = []string{s.pathOf(slot)}
 		if comp := s.doc.Components()[0]; comp != nil {
-			s.insertIntoSlot(comp)
+			s.insertIntoSlot(comp.ID)
 			s.refresh()
 			desc, _ := ref.Props["descendants"]
 			m, _ := desc.(map[string]any)
