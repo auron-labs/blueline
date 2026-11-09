@@ -51,6 +51,8 @@ type editorApp struct {
 	versions          *versionBrowser
 	browser           browserPane
 	layerList         ui.ListState
+	layerQuery        string
+	layerSearch       layerSearchCache
 	multiEdit         multiEditState
 	exportFormat      string // inspector export choices, kept while the selection changes
 	exportScale       string
@@ -240,6 +242,36 @@ func (s *session) layerEntries(list []*pen.Expanded) []layerEntry {
 	return out
 }
 
+// layerSearchCache holds the matches for one query, document revision and
+// scope, so frames where none changed skip the tree walk.
+type layerSearchCache struct {
+	query   string
+	gen     uint64
+	scope   string
+	entries []layerEntry
+	valid   bool
+	active  bool // a query was showing last frame
+}
+
+// searchLayerEntries returns every layer under list, collapsed or not,
+// whose label contains the query, in panel order.
+func (s *session) searchLayerEntries(list []*pen.Expanded, query string) []layerEntry {
+	query = strings.ToLower(query)
+	var out []layerEntry
+	var walk func(list []*pen.Expanded)
+	walk = func(list []*pen.Expanded) {
+		for i := len(list) - 1; i >= 0; i-- {
+			e := list[i]
+			if strings.Contains(strings.ToLower(e.Node.Label()), query) {
+				out = append(out, layerEntry{e, s.pathOf(e), 0, i})
+			}
+			walk(e.Children)
+		}
+	}
+	walk(list)
+	return out
+}
+
 func (a *editorApp) layers(c *ui.Context) {
 	s := a.sess
 	components.Text(c, "LAYERS").FontSize(11).TextColor(appPalette(c).muted).LetterSpacing(.8)
@@ -257,6 +289,19 @@ func (a *editorApp) layers(c *ui.Context) {
 		components.Text(c, "Draw on the canvas to add your first layer.").Wrap().TextColor(appPalette(c).muted)
 		return
 	}
+	ui.TextInput(c.Key("layer-search"), &a.layerQuery).Placeholder("Search layers…").Label("Search layers").
+		OnTextKey(func(k ui.TextKey) bool {
+			if k.Key != ui.KeyEscape {
+				return false
+			}
+			k.SetText("")
+			return true
+		})
+	searching := a.layerQuery != ""
+	if a.layerSearch.active && !searching && len(s.sel) > 0 {
+		s.reveal = s.sel[len(s.sel)-1]
+	}
+	a.layerSearch.active = searching
 	if id := s.reveal; id != "" {
 		s.reveal = ""
 		for cur := s.findPath(id); cur != nil && cur.Parent != nil; cur = cur.Parent {
@@ -269,11 +314,25 @@ func (a *editorApp) layers(c *ui.Context) {
 		}()
 	}
 	// Only the rows in view are built; a large document has thousands.
-	entries := s.layerEntries(list)
+	var entries []layerEntry
+	if searching {
+		cache := &a.layerSearch
+		if !cache.valid || cache.query != a.layerQuery || cache.gen != s.layoutGen || cache.scope != s.enter {
+			cache.query, cache.gen, cache.scope, cache.valid = a.layerQuery, s.layoutGen, s.enter, true
+			cache.entries = s.searchLayerEntries(list, a.layerQuery)
+		}
+		entries = cache.entries
+		if len(entries) == 0 {
+			components.Text(c, "No layers match.").TextColor(appPalette(c).muted)
+			return
+		}
+	} else {
+		entries = s.layerEntries(list)
+	}
 	a.layerList.Key = func(row int) any { return entries[row].id }
 	ui.List(c, &a.layerList, len(entries), func(row int) {
 		en := entries[row]
-		a.layerRow(c, en.e, en.id, en.depth, en.i)
+		a.layerRow(c, en.e, en.id, en.depth, en.i, searching)
 	}).Label("Layers").Grow(1).FillWidth().Gap(1)
 }
 
@@ -432,7 +491,7 @@ func layerIcon(n *pen.Node) *ui.SVG {
 // layerRow renders one Layers-tree row: disclosure, icon, name,
 // visibility toggle, selection, inline rename, drag reorder/reparent
 // and a context menu (EDIT-03).
-func (a *editorApp) layerRow(c *ui.Context, e *pen.Expanded, id string, depth, i int) {
+func (a *editorApp) layerRow(c *ui.Context, e *pen.Expanded, id string, depth, i int, flat bool) {
 	s := a.sess
 	sel := false
 	for _, x := range s.sel {
@@ -458,7 +517,10 @@ func (a *editorApp) layerRow(c *ui.Context, e *pen.Expanded, id string, depth, i
 		row.Opacity(0.45)
 	}
 	row.Children(func() {
-		if len(e.Children) > 0 {
+		switch {
+		case flat:
+			// Search results are a flat list: no disclosure.
+		case len(e.Children) > 0:
 			arrow, label := lucide.ChevronDown(), "Collapse "+e.Node.Label()
 			if s.collapsed[id] {
 				arrow, label = lucide.ChevronRight(), "Expand "+e.Node.Label()
@@ -467,7 +529,7 @@ func (a *editorApp) layerRow(c *ui.Context, e *pen.Expanded, id string, depth, i
 			if ar.Clicked() {
 				s.collapsed[id] = !s.collapsed[id]
 			}
-		} else {
+		default:
 			ui.Box(c).Width(20)
 		}
 		if s.renaming == id {
@@ -481,6 +543,9 @@ func (a *editorApp) layerRow(c *ui.Context, e *pen.Expanded, id string, depth, i
 				ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 					components.Icon(c, layerIcon(e.Node)).Size(13, 13).TextColor(appPalette(c).muted)
 					components.Text(c, e.Node.Label()).Grow(1).MinWidth(0).SingleLine()
+					if flat && e.Parent != nil {
+						components.Text(c, e.Parent.Node.Label()).FontSize(11).TextColor(appPalette(c).muted).MinWidth(0).SingleLine()
+					}
 				})
 			})
 			if lbl.Clicked() {
