@@ -108,19 +108,134 @@ func TestMovingANestedLayerStaysRelativeToItsParent(t *testing.T) {
 	}
 }
 
-func TestDraggingAnAutoLayoutChildLeavesTheDocumentAlone(t *testing.T) {
-	s := selectionSession(t)
-	s.sel = []string{"board/one/side/item1"}
+const reorderDoc = `{"version":"2.22","children":[
+ {"type":"frame","id":"row","x":0,"y":0,"width":400,"height":100,"gap":10,"children":[
+  {"type":"rectangle","id":"a","width":50,"height":50},
+  {"type":"rectangle","id":"b","width":50,"height":50},
+  {"type":"rectangle","id":"x","layoutPosition":"absolute","x":300,"y":0,"width":20,"height":20},
+  {"type":"rectangle","id":"h","enabled":false,"width":50,"height":50},
+  {"type":"rectangle","id":"c","width":50,"height":50}]},
+ {"type":"frame","id":"col","x":0,"y":200,"width":100,"height":400,"layout":"vertical","gap":10,"children":[
+  {"type":"rectangle","id":"p","width":50,"height":50},
+  {"type":"rectangle","id":"q","width":50,"height":50},
+  {"type":"rectangle","id":"r","width":50,"height":50}]}]}`
+
+func reorderSession(t *testing.T) *session {
+	t.Helper()
+	before := appPrefs
+	t.Cleanup(func() { appPrefs = before })
+	doc, err := pen.Parse(strings.NewReader(reorderDoc), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newSession(doc)
+	s.panX, s.panY = 0, 0
+	s.refresh()
+	return s
+}
+
+// dragLayer drags the selected layer by its centre to the given point.
+func dragLayer(s *session, id string, to P) {
+	b := s.boxes[s.findPath(id)]
+	from := P{b.X + b.W/2, b.Y + b.H/2}
+	s.sel = []string{id}
+	s.press(from, ui.InputEvent{})
+	s.dragMove(P{from.X + 10, from.Y + 10}, ui.InputEvent{})
+	s.dragMove(to, ui.InputEvent{})
+	s.drop(to, ui.InputEvent{})
+	s.refresh()
+}
+
+func childOrder(s *session, id string) string {
+	var out string
+	for _, c := range s.findPath(id).Children {
+		out += c.Node.ID
+	}
+	return out
+}
+
+func TestDraggingAnAutoLayoutChildReorders(t *testing.T) {
+	cases := []struct {
+		name, parent, layer string
+		to                  P
+		want                string
+	}{
+		{"row forward", "row", "a", P{145, 25}, "baxhc"},
+		{"row to the front", "row", "c", P{5, 25}, "cabxh"},
+		{"row backward", "row", "c", P{70, 25}, "acbxh"},
+		{"column forward", "col", "p", P{25, 460}, "qrp"},
+		{"column backward", "col", "r", P{25, 205}, "rpq"},
+		{"column middle", "col", "p", P{25, 320}, "qpr"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := reorderSession(t)
+			dragLayer(s, tc.parent+"/"+tc.layer, tc.to)
+			if got := childOrder(s, tc.parent); got != tc.want {
+				t.Fatalf("order = %s, want %s", got, tc.want)
+			}
+			if len(s.sel) != 1 || s.sel[0] != tc.parent+"/"+tc.layer {
+				t.Fatalf("selection = %v, want the dragged layer", s.sel)
+			}
+		})
+	}
+}
+
+func TestReorderIsOneUndoStepAndDropInPlaceWritesNothing(t *testing.T) {
+	s := reorderSession(t)
 	before, _ := s.doc.Bytes()
-	s.press(P{50, 45}, ui.InputEvent{})
-	s.dragMove(P{90, 90}, ui.InputEvent{})
-	s.drop(P{90, 90}, ui.InputEvent{})
-	after, _ := s.doc.Bytes()
-	if string(before) != string(after) {
-		t.Fatal("dragging a child placed by auto layout changed the document")
+	depth := s.ws.UndoDepth()
+	dragLayer(s, "row/b", P{60, 30}) // still between a and c
+	if after, _ := s.doc.Bytes(); string(after) != string(before) || s.ws.UndoDepth() != depth {
+		t.Fatal("dropping in the original position changed the document or history")
+	}
+	dragLayer(s, "row/a", P{145, 25})
+	if s.ws.UndoDepth() != depth+1 {
+		t.Fatalf("undo depth = %d, want %d", s.ws.UndoDepth(), depth+1)
+	}
+	s.ws.Undo()
+	s.refresh()
+	if got := childOrder(s, "row"); got != "abxhc" {
+		t.Fatalf("after undo order = %s", got)
+	}
+}
+
+func TestReorderIgnoresAbsoluteAndHiddenSiblings(t *testing.T) {
+	s := reorderSession(t)
+	// Past c's midpoint: lands after c, not between the hidden or absolute layers.
+	dragLayer(s, "row/b", P{390, 25})
+	if got := childOrder(s, "row"); got != "axhcb" {
+		t.Fatalf("order = %s, want axhcb", got)
+	}
+}
+
+func TestDraggingSeveralAutoLayoutChildrenLeavesTheDocumentAlone(t *testing.T) {
+	s := selectionSession(t)
+	s.sel = []string{"board/one", "board/two"}
+	before, _ := s.doc.Bytes()
+	s.press(P{220, 70}, ui.InputEvent{}) // inside a selected screen: no re-selection
+	s.dragMove(P{700, 70}, ui.InputEvent{})
+	s.drop(P{700, 70}, ui.InputEvent{})
+	if after, _ := s.doc.Bytes(); string(before) != string(after) {
+		t.Fatal("dragging a multi-selection changed the document")
 	}
 	if s.status == "" {
 		t.Fatal("the drag gave no explanation")
+	}
+}
+
+func TestDraggingAHuggedScreenReordersItInsteadOfDrilling(t *testing.T) {
+	s := selectionSession(t)
+	s.sel = []string{"board/one"}
+	s.press(P{220, 70}, ui.InputEvent{})
+	s.dragMove(P{700, 70}, ui.InputEvent{})
+	s.drop(P{700, 70}, ui.InputEvent{})
+	s.refresh()
+	if len(s.sel) != 1 || s.sel[0] != "board/one" {
+		t.Fatalf("selection = %v, want the screen", s.sel)
+	}
+	if got := childOrder(s, "board"); got != "twoone" {
+		t.Fatalf("order = %s, want twoone", got)
 	}
 }
 

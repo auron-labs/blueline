@@ -783,6 +783,15 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 				p.Line(r.X+float32(gd.from*s.zoom+s.panX), r.Y+float32(y), r.X+float32(gd.to*s.zoom+s.panX), r.Y+float32(y), 1, ui.RGB(240, 80, 120))
 			}
 		}
+		if g.kind == "reorder" {
+			r := s.scrRect(g.flowLine)
+			if g.flowVert {
+				r.Y, r.H = r.Y-1, 2
+			} else {
+				r.X, r.W = r.X-1, 2
+			}
+			p.Fill(r, accent, 0)
+		}
 		if g.kind == "marquee" {
 			mr := pen.Rect{
 				X: min(g.start.X, g.last.X), Y: min(g.start.Y, g.last.Y),

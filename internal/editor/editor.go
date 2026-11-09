@@ -165,6 +165,13 @@ type gesture struct {
 	drawR    pen.Rect
 	guides   []guide
 	spacing  []spacingMark // equal-gap indicators shown while moving
+	// reorder gesture: the dragged auto-layout child, the index MoveNode
+	// takes, and the insertion line (document space, zero thickness along
+	// the parent's main axis)
+	flow     *pen.Expanded
+	flowTo   int
+	flowLine pen.Rect
+	flowVert bool
 	// resize of a lone rotated node: its transform and its ancestors'
 	oriented *orientedResize
 	// rotate gesture state
@@ -796,6 +803,11 @@ func (s *session) dragMove(pt P, ev ui.InputEvent) {
 		dx, dy := dp.X-g.start.X, dp.Y-g.start.Y
 		if !g.moved && math.Hypot(dx*s.zoom, dy*s.zoom) > 3 {
 			g.drill = "" // a drag, not a click
+			if s.startReorder(g) {
+				g.moved = true
+				s.updateReorder(g, dp)
+				break
+			}
 			if s.dropFlowChildren(g) {
 				g.moved, g.pinned = true, true
 				break
@@ -810,6 +822,8 @@ func (s *session) dragMove(pt P, ev ui.InputEvent) {
 	case "move":
 		dx, dy := dp.X-g.start.X, dp.Y-g.start.Y
 		s.applyMove(g, dx, dy, ev.Mods&ui.Shift != 0)
+	case "reorder":
+		s.updateReorder(g, dp)
 	case "resize":
 		g.moved = true
 		s.applyResize(g, dp, ev.Mods&ui.Shift != 0)
@@ -878,6 +892,82 @@ func (s *session) inFlow(e *pen.Expanded) bool {
 	}
 	pos, _ := s.doc.EvalStr(e.Node, "layoutPosition", s.themeOf(e))
 	return pos != "absolute"
+}
+
+// startReorder turns a press on a lone auto-layout child into a reorder drag.
+func (s *session) startReorder(g *gesture) bool {
+	sel := s.selectionNodes()
+	if len(sel) != 1 || !s.inFlow(sel[0]) || s.docNode(sel[0]) == nil {
+		return false
+	}
+	g.kind, g.flow = "reorder", sel[0]
+	return true
+}
+
+// updateReorder finds where the dragged layer would land among its in-flow
+// siblings by comparing the pointer with their midpoints along the parent's
+// main axis, and places the insertion line in that gap.
+func (s *session) updateReorder(g *gesture, dp P) {
+	e, parent := g.flow, g.flow.Parent
+	lay, _ := s.doc.EvalStr(parent.Node, "layout", s.themeOf(parent))
+	g.flowVert = lay == "vertical"
+	axis := func(r pen.Rect) (lo, hi float64) {
+		if g.flowVert {
+			return r.Y, r.Y + r.H
+		}
+		return r.X, r.X + r.W
+	}
+	ptr := dp.X
+	if g.flowVert {
+		ptr = dp.Y
+	}
+	own := s.docNode(e).Index()
+	gap, _ := axis(s.boxes[e])
+	// Land after the previous in-flow sibling, so hidden and absolute layers
+	// between neighbours do not make an unchanged position look like a move.
+	slot, prevEnd, found, placed := own, 0.0, false, false
+	for _, sib := range parent.Children {
+		b, ok := s.boxes[sib]
+		if sib == e || !ok || !s.inFlow(sib) {
+			continue
+		}
+		if on, ok := s.doc.EvalBool(sib.Node, "enabled", s.themeOf(sib)); ok && !on {
+			continue
+		}
+		lo, hi := axis(b)
+		idx := s.docNode(sib).Index()
+		if !placed && ptr < (lo+hi)/2 {
+			placed, gap = true, lo
+			if found {
+				gap = (prevEnd + lo) / 2
+			} else {
+				slot = idx
+			}
+		}
+		if !placed {
+			slot, gap = idx+1, hi
+		}
+		prevEnd, found = hi, true
+	}
+	if slot > own {
+		slot-- // MoveNode counts after the layer has left its place
+	}
+	g.flowTo = slot
+	pb := s.boxes[parent]
+	g.flowLine = pen.Rect{X: pb.X, Y: gap, W: pb.W}
+	if !g.flowVert {
+		g.flowLine = pen.Rect{X: gap, Y: pb.Y, H: pb.H}
+	}
+}
+
+func (s *session) finishReorder(g *gesture) {
+	n := s.docNode(g.flow)
+	if g.flowTo == n.Index() {
+		return
+	}
+	if err := s.ws.MoveNode(n, n.Parent(), g.flowTo, "Reorder"); err != nil {
+		s.status = err.Error()
+	}
 }
 
 // dropFlowChildren takes layers that auto layout places out of a starting
@@ -1223,6 +1313,8 @@ func (s *session) drop(pt P, ev ui.InputEvent) {
 	case "ptmove", "hmove":
 		s.ws.EndGesture()
 		s.writeBackPoints("Edit path")
+	case "reorder":
+		s.finishReorder(g)
 	case "press":
 		if !g.moved && g.drill != "" {
 			s.sel = []string{g.drill}
