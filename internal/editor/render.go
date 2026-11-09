@@ -619,10 +619,10 @@ func maxf(a, b float32) float32 {
 	return b
 }
 
-// capJoin resolves strokeCap/strokeJoin to painter values.
+// capJoin resolves strokeLinecap/strokeLinejoin to painter values.
 func (st *drawState) capJoin(n *pen.Node, t pen.Theme) (ui.LineCap, ui.LineJoin) {
 	cap_ := ui.ButtCap
-	if s, ok := st.d.EvalStr(n, "strokeCap", t); ok {
+	if s, ok := st.d.StrokeLinecap(n, t); ok {
 		switch s {
 		case "round":
 			cap_ = ui.RoundCap
@@ -631,7 +631,7 @@ func (st *drawState) capJoin(n *pen.Node, t pen.Theme) (ui.LineCap, ui.LineJoin)
 		}
 	}
 	join := ui.MiterJoin
-	if s, ok := st.d.EvalStr(n, "strokeJoin", t); ok {
+	if s, ok := st.d.StrokeLinejoin(n, t); ok {
 		switch s {
 		case "round":
 			join = ui.RoundJoin

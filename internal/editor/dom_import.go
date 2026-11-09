@@ -640,10 +640,10 @@ func (b *domBuilder) svg(n *pen.Node, el *domElement) {
 			p.Set("stroke", color)
 			p.Set("strokeWidth", roundPx(shape.StrokeWidth*scale))
 			if shape.Cap == "round" || shape.Cap == "square" {
-				p.Set("strokeCap", shape.Cap)
+				p.Set("strokeLinecap", shape.Cap)
 			}
 			if shape.Join == "round" || shape.Join == "bevel" {
-				p.Set("strokeJoin", shape.Join)
+				p.Set("strokeLinejoin", shape.Join)
 			}
 		}
 		if shape.Opacity > 0 && shape.Opacity < 1 {

@@ -230,6 +230,24 @@ func (d *Document) EvalNum(n *Node, prop string, t Theme) (float64, bool) {
 	return 0, false
 }
 
+// StrokeLinecap and StrokeLinejoin resolve the schema's stroke end and corner
+// styles. Documents written before Penpoc adopted the schema names carry
+// strokeCap and strokeJoin, so those are honoured when the schema name is absent.
+func (d *Document) StrokeLinecap(n *Node, t Theme) (string, bool) {
+	return d.evalStrAlias(n, "strokeLinecap", "strokeCap", t)
+}
+
+func (d *Document) StrokeLinejoin(n *Node, t Theme) (string, bool) {
+	return d.evalStrAlias(n, "strokeLinejoin", "strokeJoin", t)
+}
+
+func (d *Document) evalStrAlias(n *Node, prop, legacy string, t Theme) (string, bool) {
+	if _, ok := n.get(prop); ok {
+		return d.EvalStr(n, prop, t)
+	}
+	return d.EvalStr(n, legacy, t)
+}
+
 // EvalStr resolves a property to a string.
 func (d *Document) EvalStr(n *Node, prop string, t Theme) (string, bool) {
 	raw, ok := n.get(prop)

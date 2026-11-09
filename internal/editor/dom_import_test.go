@@ -178,7 +178,7 @@ func TestImportDOMCaptureBuildsLayers(t *testing.T) {
 	}
 	stroke := icon.Children[0]
 	if stroke.Type != "path" || stroke.Str("geometry") != "M5 12h14" || stroke.Props["strokeWidth"] != 2.0 ||
-		stroke.Props["strokeCap"] != "round" || stroke.Has("fill") {
+		stroke.Props["strokeLinecap"] != "round" || stroke.Has("strokeCap") || stroke.Has("fill") {
 		t.Errorf("svg path = %v", stroke.Props)
 	}
 

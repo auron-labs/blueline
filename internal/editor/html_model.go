@@ -868,10 +868,10 @@ func (b *htmlBuilder) vectorStroke(el *htmlElem, n *pen.Node, t pen.Theme) {
 		}
 		el.set("stroke", c.Text)
 		el.set("stroke-width", fmtNum(w.Num))
-		if cap, _ := b.s.doc.EvalStr(n, "strokeCap", t); cap == "round" || cap == "square" {
+		if cap, _ := b.s.doc.StrokeLinecap(n, t); cap == "round" || cap == "square" {
 			el.set("stroke-linecap", cap)
 		}
-		if join, _ := b.s.doc.EvalStr(n, "strokeJoin", t); join == "round" || join == "bevel" {
+		if join, _ := b.s.doc.StrokeLinejoin(n, t); join == "round" || join == "bevel" {
 			el.set("stroke-linejoin", join)
 		}
 		return
