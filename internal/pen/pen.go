@@ -701,6 +701,9 @@ func (d *Document) Validate() error {
 		if d.Penpoc.SchemaVersion != 1 {
 			return fmt.Errorf("unsupported penpoc schema version %d (supported: 1)", d.Penpoc.SchemaVersion)
 		}
+		if err := validateComments(d.Penpoc.Comments); err != nil {
+			return err
+		}
 		if alias := d.Penpoc.DesignSystemAlias; alias != "" {
 			if d.Imports[alias] == "" {
 				return fmt.Errorf("design system alias %q has no import", alias)

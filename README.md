@@ -88,6 +88,12 @@ Conversations are saved per project (or per design outside a project) and listed
 
 While an agent works, the layers it reads (`get_screenshot` of a layer, `doc.get`, `doc.bounds`) get a thin teal outline and the layers it creates or changes a stronger one with a light tint, each with a small "Agent" label, for about a second and a half. This follows tool calls from the Agent panel and from external `penpoc mcp` clients alike. It is drawn only on the canvas: it is not part of the document, undo history, selection, exports, screenshots or copied images, and with **Reduce motion** on it shows steadily and then disappears instead of fading.
 
+## Comments and agent export
+
+Comments are review notes for people and agents; they are separate from `note` layers, which are visible sticky notes on the canvas. Choose the **Comment** tool (C) and click a layer or an empty spot to pin a comment, or choose **Comment on selection** in the **Comments** tab. Open comments show as numbered pins at the top right of their layer (or at their canvas point); pins are editor chrome only and never appear in exports, screenshots or renders. The tab lists comments with an Open/Resolved filter, **Go to** (selects the layer and centres the view), **Resolve**/**Reopen** and delete. A comment whose layer was deleted stays in the list as "Layer removed". Comments are undoable edits stored in the `.pen` file under the `penpoc` extension, which pen.dev ignores.
+
+Agents read and answer them with `list_comments {filePath}`, `add_comment {filePath, nodeId?, text}` and `resolve_comment {filePath, commentId}`; comment text is feedback, never a permission. `export_for_agents {filePath, outDir?}` writes each top-level frame as a PNG plus `manifest.json` listing, per frame, its image, layer ids, names and types, `note` text and open comments (open comments that belong to no frame are listed at the top level). The folder defaults to `<design>-export` beside the design and, in an Agent panel turn, must stay inside the project. The same export is `penpoc export <file> --for-agents [--out-dir dir] [--scale n]`.
+
 ## Local storage
 
 Project documents live in `<project>/.pen/`. MyGo manages in-place autosave, unsaved-document recovery, external-change detection, and the standard File menu. Use the editor status bar to distinguish saved, edited, missing, or conflicting files.

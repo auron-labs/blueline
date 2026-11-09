@@ -34,6 +34,7 @@ const (
 	toolPolygon
 	toolIcon
 	toolScale
+	toolComment
 )
 
 var toolOrder = []struct {
@@ -53,6 +54,7 @@ var toolOrder = []struct {
 	{toolPen, "Pen", ui.KeyP},
 	{toolPolygon, "Polygon", ui.KeyY},
 	{toolIcon, "Icon", ui.KeyI},
+	{toolComment, "Comment", ui.KeyC},
 }
 
 // session is the per-document editing state.
@@ -148,6 +150,8 @@ type session struct {
 	agentResolved    []*pen.Expanded
 	agentResolvedGen uint64
 	scene            sceneCache
+	// comments is the review state drawn as canvas pins; see comments.go.
+	comments commentState
 	// components and slots are the nodes the canvas marks, gathered with the
 	// layout so painting does not walk the whole tree.
 	components []*pen.Expanded
@@ -619,6 +623,9 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 			return
 		}
 		s.exitPathEdit()
+	}
+	if s.pressComments(pt) {
+		return
 	}
 	switch s.tool {
 	case toolHand:

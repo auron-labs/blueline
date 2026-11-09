@@ -41,6 +41,7 @@ var penpocOnlyTools = []string{
 	"create_design_system", "update_design_system", "attach_design_system",
 	"import_tokens", "import_css_variables", "export_tokens", "delete_design_system",
 	"get_screenshot", "check_design",
+	"list_comments", "add_comment", "resolve_comment", "export_for_agents",
 }
 
 func TestAdvertisedToolsMatchThePinnedPenDevContract(t *testing.T) {

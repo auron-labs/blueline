@@ -105,7 +105,12 @@ func RunCLI(args []string) (bool, int) {
 //	--html-mode plain|tailwind         html: plain CSS (default) or Tailwind v4 utilities
 //	--assets embed|files               html: images as data URIs (default) or copied to assets/
 //	--scaffold single|project          html: one file (default) or a folder with index.html, styles.css, assets/
+//	--for-agents                       write each top-level frame as a PNG plus manifest.json (layers, notes, open comments)
+//	--out-dir dir                      --for-agents folder (default: <file>-export beside the file)
 func cliExport(s *session, path string, args []string) (string, error) {
+	if hasFlag(args, "--for-agents") {
+		return cliExportForAgents(s, path, args)
+	}
 	format := strings.ToLower(flagVal(args, "-f", flagVal(args, "--export-type", "")))
 	out := flagVal(args, "-o", "")
 	slides := hasFlag(args, "--slides")
@@ -301,4 +306,27 @@ HEADLESS:
   penpoc export <file.pen> --slides -o slides.pdf                one page per frame
   penpoc serve-tools <file.pen>       MCP tool socket
   penpoc mcp                          stdio MCP server for the running app`)
+}
+
+// cliExportForAgents runs `penpoc export <file> --for-agents [--out-dir dir] [--scale n]`
+// and returns the manifest path.
+func cliExportForAgents(s *session, path string, args []string) (string, error) {
+	for _, flag := range []string{"-f", "--export-type", "-o", "--node", "--slides", "--html-mode", "--assets", "--scaffold"} {
+		if hasFlag(args, flag) {
+			return "", fmt.Errorf("--for-agents cannot be combined with %s", flag)
+		}
+	}
+	scale := 2.0
+	if v := flagVal(args, "--scale", flagVal(args, "--export-scale", "")); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || f <= 0 {
+			return "", fmt.Errorf("invalid scale %q", v)
+		}
+		scale = f
+	}
+	dir := flagVal(args, "--out-dir", defaultAgentExportDir(path))
+	if _, err := s.exportForAgents(path, dir, scale); err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, agentManifestName), nil
 }

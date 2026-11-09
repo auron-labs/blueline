@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -117,7 +118,7 @@ func (a *editorApp) toolbar(c *ui.Context) {
 		Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 		components.Text(c, "PEN").Bold().LetterSpacing(1.6).Width(50)
 		ui.Column(c).Size(1, 20).Background(p.border)
-		icons := []func() *ui.SVG{lucide.MousePointer2, lucide.Hand, lucide.Scaling, lucide.Frame, lucide.Square, lucide.Circle, lucide.Type, lucide.StickyNote, lucide.Minus, lucide.PenTool, lucide.Pentagon, lucide.Shapes}
+		icons := []func() *ui.SVG{lucide.MousePointer2, lucide.Hand, lucide.Scaling, lucide.Frame, lucide.Square, lucide.Circle, lucide.Type, lucide.StickyNote, lucide.Minus, lucide.PenTool, lucide.Pentagon, lucide.Shapes, lucide.MessageSquare}
 		for i, t := range toolOrder {
 			t := t
 			ui.Row(c.Key("tool-" + t.label)).Children(func() {
@@ -180,13 +181,16 @@ func snapVariant(on bool) components.ButtonVariant {
 
 func (a *editorApp) sidebar(c *ui.Context) {
 	p := appPalette(c)
+	if a.sess.comments.reveal {
+		a.sess.comments.reveal, a.sidebarTab = false, "Comments"
+	}
 	ui.Column(c).Width(300).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 1, 0, 0).Children(func() {
 		ui.Column(c).FillWidth().Padding(8, 12).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() { a.projectNavigation(c) })
 		ui.Row(c).Height(48).FillWidth().Padding(0, 12).Gap(4).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 			for _, tab := range []struct {
 				name string
 				icon func() *ui.SVG
-			}{{"Layers", lucide.Layers}, {"Assets", lucide.Package}, {"Agent", lucide.Sparkles}} {
+			}{{"Layers", lucide.Layers}, {"Assets", lucide.Package}, {"Comments", lucide.MessageSquare}, {"Agent", lucide.Sparkles}} {
 				tab := tab
 				variant := components.ButtonGhost
 				active := a.sidebarTab == tab.name || a.sidebarTab == "" && tab.name == "Layers"
@@ -194,12 +198,25 @@ func (a *editorApp) sidebar(c *ui.Context) {
 					variant = components.ButtonSecondary
 				}
 				components.Button(c, "", variant).Label(tab.name).Height(32).Padding(0, 8).OnClick(func() { a.sidebarTab = tab.name }).Children(func() {
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() { components.Icon(c, tab.icon()).Size(14, 14); components.Text(c, tab.name) })
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						components.Icon(c, tab.icon()).Size(14, 14)
+						switch n := a.sess.commentsCount(); {
+						case tab.name != "Comments":
+							components.Text(c, tab.name)
+						case n > 0: // the tab is an icon to leave room for the others
+							components.Text(c, strconv.Itoa(n))
+						}
+					})
 				})
 			}
 		})
 		if a.sidebarTab == "Agent" {
 			a.agentView(c)
+			a.projectFooter(c)
+			return
+		}
+		if a.sidebarTab == "Comments" {
+			a.commentsPanel(c)
 			a.projectFooter(c)
 			return
 		}
@@ -833,6 +850,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 	}
 	a.drawHoverOutline(p, accent)
 	s.drawAgentActivity(p, r)
+	s.drawCommentPins(p, r)
 	s.drawFillChrome(p)
 	// handles on the union box, or on the drawn shape of a lone rotated node
 	if handles, ok := s.handlePoints(); ok {

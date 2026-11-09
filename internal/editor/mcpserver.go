@@ -174,6 +174,14 @@ func (h *toolHost) callFrom(clientID, name string, payload json.RawMessage) (any
 		return h.screenshot(turn, payload)
 	case "check_design":
 		return h.checkDesign(turn, payload)
+	case "list_comments":
+		return h.listComments(turn, payload)
+	case "add_comment":
+		return h.addComment(turn, payload)
+	case "resolve_comment":
+		return h.resolveComment(turn, payload)
+	case "export_for_agents":
+		return h.exportForAgents(turn, payload)
 	case "list_designs":
 		return h.listDesigns(turn)
 	case "create_design":

@@ -17,6 +17,8 @@ type PenpocMetadata struct {
 	// Fonts are font files imported into this document, as paths relative to
 	// the document's folder.
 	Fonts []string `json:"fonts,omitempty"`
+	// Comments are review notes pinned to layers.
+	Comments []Comment `json:"comments,omitempty"`
 }
 
 type DesignSystemMetadata struct {
@@ -52,6 +54,7 @@ func (p *PenpocMetadata) Clone() *PenpocMetadata {
 	}
 	c := *p
 	c.Fonts = slices.Clone(p.Fonts)
+	c.Comments = cloneComments(p.Comments)
 	if p.DesignSystem != nil {
 		s := *p.DesignSystem
 		if s.Tokens != nil {
