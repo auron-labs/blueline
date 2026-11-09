@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +28,7 @@ type editorNavigation struct {
 	path           string
 	documentPath   string
 	switcher       bool
+	folded         bool // the sidebar's designs list is hidden
 	creating       bool
 	closed         bool
 	refresh        chan string
@@ -382,7 +384,12 @@ func renameProjectDesign(from, to string) (string, error) {
 func (a *editorApp) projectNavigation(c *ui.Context) {
 	p := appPalette(c)
 	ui.Column(c).FillWidth().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Gap(2).AlignItems(ui.Center).Children(func() {
+			fold, foldLabel := lucide.ChevronDown(), "Hide project designs"
+			if a.nav.folded {
+				fold, foldLabel = lucide.ChevronRight(), "Show project designs"
+			}
+			components.IconButton(c, fold, foldLabel, components.IconButtonCompact).OnClick(func() { a.nav.folded = !a.nav.folded })
 			components.Text(c, "Project designs").FontSize(12).Grow(1)
 			components.IconButton(c, lucide.Plus(), "New project design", components.IconButtonCompact).Disabled(a.nav.creating).OnClick(a.newNavigationDocument)
 			components.IconButton(c, lucide.Ellipsis(), "Project actions", components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
@@ -401,6 +408,9 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 				}
 			})
 		})
+		if a.nav.folded {
+			return
+		}
 		if a.nav.err != nil {
 			components.Text(c, a.nav.err.Error()).FontSize(11).TextColor(p.muted).Wrap()
 		} else if a.activeProject() == nil {
@@ -413,10 +423,10 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 			designs = nil
 		}
 		if len(designs) > 0 {
-			ui.Scroll(c).MaxHeight(140).FillWidth().Children(func() {
-				ui.Column(c).Gap(3).FillWidth().Children(func() {
+			ui.Scroll(c).MaxHeight(116).FillWidth().Children(func() {
+				ui.Column(c).Gap(1).FillWidth().Children(func() {
 					for _, system := range []bool{false, true} {
-						if system {
+						if system && slices.ContainsFunc(designs, func(d projects.Design) bool { return d.System }) {
 							components.Text(c, "Design systems").FontSize(11).TextColor(p.muted)
 						}
 						for _, design := range designs {
@@ -427,7 +437,7 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 							if design.Path == a.nav.documentPath {
 								variant = components.ButtonSecondary
 							}
-							components.Button(c.Key(design.Path), "", variant).FillWidth().Padding(8).TextAlign(ui.Start).Label(filepath.Base(design.Path)).Children(func() {
+							components.Button(c.Key(design.Path), "", variant).FillWidth().Height(26).Padding(0, 8).TextAlign(ui.Start).Label(filepath.Base(design.Path)).Children(func() {
 								ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 									components.Icon(c, lucide.FilePen()).Size(14, 14)
 									components.Text(c, filepath.Base(design.Path)).FontSize(12).SingleLine()
@@ -437,21 +447,6 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 					}
 				})
 			})
-		}
-		ui.Column(c).FillWidth().Height(1).Background(p.border).Margin(0, 0, 8, 0)
-		if a.doc != nil {
-			st := a.doc.State()
-			components.Text(c, strings.TrimSuffix(st.Name, filepath.Ext(st.Name))).FontSize(13)
-			path := st.Path
-			if current := a.activeProject(); current != nil {
-				if rel, err := filepath.Rel(current.Path, a.nav.documentPath); err == nil {
-					path = filepath.ToSlash(rel)
-				}
-			}
-			if path == "" {
-				path = "Unsaved draft"
-			}
-			components.Text(c, path).FontSize(11).TextColor(p.muted).Wrap()
 		}
 	})
 }

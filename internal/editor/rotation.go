@@ -250,8 +250,7 @@ func (s *session) applyOrientedResize(g *gesture, dp P, constrain bool) {
 	}
 	nb := o.own.resizedBox(g.handle, P{to.X - from.X, to.Y - from.Y}, constrain, round)
 	s.ws.EditSimple("Resize", func(d *pen.Document) {
-		s.setProp(e, "x", nb.X)
-		s.setProp(e, "y", nb.Y)
+		s.setPosition(e, nb.X, nb.Y)
 		s.setProp(e, "width", nb.W)
 		s.setProp(e, "height", nb.H)
 	})

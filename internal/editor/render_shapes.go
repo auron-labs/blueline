@@ -8,6 +8,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 
@@ -62,6 +63,9 @@ func defaultFill(n *pen.Node) any {
 func (st *drawState) text(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
 	n := e.Node
 	content, _ := st.d.EvalStr(n, "content", t)
+	if st.greekText(p, e, box, t, opacity, content) {
+		return
+	}
 	span := st.textSpan(n, t, content)
 	span.Color = withAlpha(span.Color, opacity)
 	growth, _ := st.d.EvalStr(n, "textGrowth", t)
@@ -90,6 +94,46 @@ func (st *drawState) text(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 		dy = r.H - h
 	}
 	p.RichText(r.X+dx, r.Y+dy, wrap, span)
+}
+
+// greekFontPixels is the font size in device pixels below which glyphs are
+// unreadable and a viewport paint draws text as bars. Shaping and uploading
+// thousands of such runs is the bulk of a zoomed-out frame.
+const greekFontPixels = 3.5
+
+// greekText paints e's lines as bars when its text is too small to read, and
+// reports whether it did.
+func (st *drawState) greekText(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32, content string) bool {
+	if st.visible == nil {
+		return false
+	}
+	fs, _ := st.d.EvalNum(e.Node, "fontSize", t)
+	if fs <= 0 {
+		fs = 16
+	}
+	if fs*st.zoom >= greekFontPixels {
+		return false
+	}
+	c, ok := evalColor(st.d, defaultFill(e.Node), t)
+	if !ok {
+		c = ui.RGB(32, 36, 48)
+	}
+	c = withAlpha(c, opacity*0.45)
+	lines := max(1, int(math.Round(box.H/(fs*1.3))))
+	width := min(box.W, float64(utf8.RuneCountInString(content))*fs*0.5/float64(lines))
+	align, _ := st.d.EvalStr(e.Node, "textAlign", t)
+	x := box.X
+	switch align {
+	case "center":
+		x += (box.W - width) / 2
+	case "right":
+		x += box.W - width
+	}
+	step := box.H / float64(lines)
+	for i := range lines {
+		p.Fill(ui.Rect{X: float32(x), Y: float32(box.Y + float64(i)*step + (step-fs*0.55)/2), W: float32(width), H: float32(fs * 0.55)}, c, 0)
+	}
+	return true
 }
 
 // note paints a sticky note: colored card + content text.

@@ -90,6 +90,11 @@ func (a *editorApp) inspectorField(c *ui.Context, e *pen.Expanded, property, lab
 	if err != nil {
 		text = err.Error()
 	}
+	if kind == "number" || kind == "percent" {
+		if v, ok := s.computedNumber(e, property, value); ok {
+			value = v
+		}
+	}
 	ui.Column(c.Key("field-" + s.pathOf(e) + "-" + property)).Grow(1).MinWidth(0).Gap(3).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
 			components.Text(c, label)
@@ -101,7 +106,15 @@ func (a *editorApp) inspectorField(c *ui.Context, e *pen.Expanded, property, lab
 					s.ws.Coalesce("prop:" + property + ":" + s.pathOf(e))
 					a.bindingResult(s.ws.EditSimple("Set "+label, func(d *pen.Document) { s.setBindingValue(e, property, v) }))
 				}
-				if kind == "number" {
+				if kind == "color" {
+					col, _ := evalColor(s.doc, raw, s.themeOf(e))
+					ui.ColorWell(c.Key("well"), &col).Label(label + " colour").OnChange(func() { commit(colorHex(col)) })
+				}
+				if kind == "percent" {
+					val, _ := pen.Number(value)
+					val *= 100
+					components.NumberInput(c.Key("value"), &val, lo, hi, 1).Grow(1).MinWidth(0).Label(label).OnChange(func() { commit(val / 100) })
+				} else if kind == "number" {
 					val, _ := pen.Number(value)
 					if str, ok := value.(string); ok {
 						val, _ = strconv.ParseFloat(str, 64)
@@ -129,6 +142,14 @@ func (a *editorApp) inspectorField(c *ui.Context, e *pen.Expanded, property, lab
 			components.Text(c, text).FontSize(11).TextColor(appPalette(c).muted).Wrap()
 		}
 	})
+}
+
+// colorHex formats c as the format's "#RRGGBB", with alpha when not opaque.
+func colorHex(c ui.Color) string {
+	if c.A == 255 {
+		return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
+	}
+	return fmt.Sprintf("#%02X%02X%02X%02X", c.R, c.G, c.B, c.A)
 }
 
 func (a *editorApp) bindingResult(err error) {

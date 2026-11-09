@@ -559,8 +559,7 @@ func (s *session) applyRotate(g *gesture, dp P, snap bool) {
 			ry := c.Y + sx*math.Sin(deg*math.Pi/180) + sy*math.Cos(deg*math.Pi/180)
 			nx := rx - (bb.W/2*math.Cos(ang) - bb.H/2*math.Sin(ang))
 			ny := ry - (bb.W/2*math.Sin(ang) + bb.H/2*math.Cos(ang))
-			s.setProp(e, "x", nx)
-			s.setProp(e, "y", ny)
+			s.setPosition(e, nx, ny)
 		}
 	})
 }
@@ -568,11 +567,11 @@ func (s *session) applyRotate(g *gesture, dp P, snap bool) {
 // shortcutReference is the in-app shortcut help (⌘? / ? button) — EDIT-05.
 const shortcutReference = `Tools       V select · H pan · K scale · F frame · R rect · O ellipse · T text · N note · L line
 Canvas      Space/middle-drag pan · ⌘scroll zoom · ⇧scroll pan-X · ⌘+/−/0 zoom · ⇧1 fit · ⇧2 fit sel
-Select      click · ⇧click add · marquee · double-click enter · Esc exit/clear · ⌘A all
+Select      click a screen, then the elements inside it · ⌘click deepest · ⇧click add · marquee · Enter children · ⇧Enter parent · Esc exit/clear · ⌘A all
 Scale       K, then drag a handle: size, strokes, effects, radii and text scale together · ⌥ from centre
 Edit        ⌘C/X/V copy/cut/paste · ⌘⇧R paste-replace · ⌘⇧C copy as PNG · ⌘⌥C copy as HTML · ⌘D duplicate · ⌫/Del delete
 Arrange     ⌘G/⌘⇧G group · ⌘⌥G frame · [ ] reorder · ⇧A/⇧⌥A flex · ⇧H/⇧V flip · ⌥WASD align · ⌥H/V center
 Component   ⌘⌥K create · ⌘⌥X detach
 View        ⌘' pixel grid · ⌘⇧' snap-pixel · arrows nudge (⇧ = big) · ⌘⇧B browser
-Layers      click select · double-click enter/rename · eye hide · drag reparent · right-click menu
+Layers      click select · double-click rename · eye hide · drag reparent · right-click menu
 Undo        ⌘Z undo · ⌘⇧Z/⌘Y redo`

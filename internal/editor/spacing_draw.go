@@ -18,7 +18,52 @@ var (
 func (s *session) trackHover(pt P, alt bool) bool {
 	changed := alt != s.altHeld || (alt && pt != s.hoverPt)
 	s.hoverPt, s.altHeld = pt, alt
+	return s.updateHover() || changed
+}
+
+// updateHover recomputes what a click at the pointer would select and the
+// cursor over it, and reports whether either changed.
+func (s *session) updateHover() bool {
+	hover, cursor := s.hoverTarget()
+	changed := hover != s.hover || cursor != s.cursor
+	s.hover, s.cursor = hover, cursor
 	return changed
+}
+
+// handleCursors are the resize cursors of the eight handles, in handlePoints order.
+var handleCursors = [8]ui.Cursor{
+	ui.CursorResizeNWSE, ui.CursorResizeNS, ui.CursorResizeNESW, ui.CursorResizeEW,
+	ui.CursorResizeNWSE, ui.CursorResizeNS, ui.CursorResizeNESW, ui.CursorResizeEW,
+}
+
+func (s *session) hoverTarget() (string, ui.Cursor) {
+	if s.drag != nil {
+		return "", s.cursor // a gesture keeps the cursor it started with
+	}
+	if s.textEdit != "" || s.pathEdit != "" || s.presenting() || s.pointerOff {
+		return "", ui.CursorDefault
+	}
+	if s.spaceDown || s.tool == toolHand {
+		return "", ui.CursorGrab
+	}
+	if s.tool != toolSelect && s.tool != toolScale {
+		return "", ui.CursorCrosshair
+	}
+	switch h := s.handleAt(s.hoverPt); {
+	case h >= 8:
+		return "", ui.CursorGrab
+	case h >= 0:
+		return "", handleCursors[h]
+	}
+	dp := s.toDoc(s.hoverPt)
+	e := s.hit(dp)
+	if s.deepHeld {
+		e = s.hitRaw(dp)
+	}
+	if e == nil || slices.Contains(s.sel, s.pathOf(e)) {
+		return "", ui.CursorDefault
+	}
+	return s.pathOf(e), ui.CursorDefault
 }
 
 // hoverMeasureTarget is the layer under the pointer when Alt measurements

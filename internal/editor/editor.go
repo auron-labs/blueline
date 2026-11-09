@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -85,9 +86,18 @@ type session struct {
 	// htmlFiles exports HTML images into an assets folder instead of embedding them.
 	htmlFiles bool
 
-	// hover state for Alt-hover distance measurements
-	hoverPt P    // last pointer position, screen space
-	altHeld bool // Alt was down at the last pointer or key event
+	hoverPt  P    // last pointer position, screen space
+	altHeld  bool // Alt was down at the last pointer or key event
+	deepHeld bool // ⌘ was down at the last pointer or key event
+	// hover is what a click at the pointer would select, layerHover the row
+	// under the pointer in the Layers panel; expanded paths, "" none.
+	hover      string
+	layerHover string
+	cursor     ui.Cursor
+	pointerOff bool // the pointer is not over the canvas
+	// reveal is a layer selected on the canvas that the Layers panel has yet
+	// to scroll to.
+	reveal string
 
 	spaceDown     bool            // Space held: canvas pans whatever the tool
 	collapsed     map[string]bool // collapsed layer rows
@@ -127,6 +137,16 @@ type session struct {
 	canvasLaidOut bool
 	layoutRev     uint64
 	pathIdx       map[*pen.Expanded]string
+	// layoutGen counts refreshes; the painted scene is valid for one value.
+	layoutGen uint64
+	scene     sceneCache
+	// components and slots are the nodes the canvas marks, gathered with the
+	// layout so painting does not walk the whole tree.
+	components []*pen.Expanded
+	slots      []*pen.Expanded
+	// hitThemes memoises themes for hit testing between refreshes.
+	hitThemes      *pen.ThemeCache
+	layersCollapse bool // default collapse of deep layers has been applied
 }
 
 type gesture struct {
@@ -137,7 +157,9 @@ type gesture struct {
 	handle   int
 	moved    bool
 	additive bool
-	deep     bool // ⌘ held at gesture start: deep select
+	deep     bool   // ⌘ held at gesture start: deep select
+	drill    string // press on a selection's content: selected on release if no drag follows
+	pinned   bool   // the status message explains the gesture and outlives it
 	basePos  map[string]P
 	baseBox  map[string]pen.Rect
 	drawR    pen.Rect
@@ -201,6 +223,9 @@ func evPt(ev ui.InputEvent) P { return P{float64(ev.X), float64(ev.Y)} }
 func (s *session) refresh() {
 	s.derived = documentChecks{}
 	s.canvasLaidOut = false
+	s.layoutGen++
+	s.hitThemes = nil
+	s.components, s.slots = s.components[:0], s.slots[:0]
 	s.boxes, s.roots = s.doc.Layout(pen.TextMeasure)
 	s.missingFonts = missingFontsIn(s.doc.FontUses())
 	s.byPath = map[string]*pen.Expanded{}
@@ -210,6 +235,12 @@ func (s *session) refresh() {
 		path := prefix + e.Node.ID
 		s.byPath[path] = e
 		s.pathIdx[e] = path
+		if e.Node.Reusable() {
+			s.components = append(s.components, e)
+		}
+		if _, _, ok := s.slotTarget(e); ok {
+			s.slots = append(s.slots, e)
+		}
 		for _, k := range e.Children {
 			walk(k, path+"/")
 		}
@@ -217,6 +248,7 @@ func (s *session) refresh() {
 	for _, r := range s.roots {
 		walk(r, "")
 	}
+	s.collapseDeepLayers()
 	// drop dead selections
 	var keep []string
 	for _, id := range s.sel {
@@ -228,6 +260,32 @@ func (s *session) refresh() {
 	if s.enter != "" && s.byPath[s.enter] == nil {
 		s.enter = ""
 	}
+	if s.byPath[s.hover] == nil {
+		s.hover = ""
+	}
+}
+
+// collapseDeepLayers starts a document with its containers below the first
+// two levels folded, once, so the Layers panel opens on the screens and not
+// on thousands of rows.
+func (s *session) collapseDeepLayers() {
+	if s.layersCollapse || len(s.roots) == 0 {
+		return
+	}
+	s.layersCollapse = true
+	var walk func(list []*pen.Expanded, depth int)
+	walk = func(list []*pen.Expanded, depth int) {
+		for _, e := range list {
+			if len(e.Children) == 0 {
+				continue
+			}
+			if depth >= 2 {
+				s.collapsed[s.pathOf(e)] = true
+			}
+			walk(e.Children, depth+1)
+		}
+	}
+	walk(s.roots, 0)
 }
 
 // documentChecks holds whole-document results the panels read every frame.
@@ -279,24 +337,92 @@ func (s *session) selectionNodes() []*pen.Expanded {
 	return out
 }
 
-// selectable maps a hit node to what the click selects: outside an
-// entered container a hit inside an instance lands on the instance.
+// selectable maps the deepest node under the pointer to what a click selects:
+// the outermost screen or component instance that the selection is not already
+// inside, else the node itself. So the first click takes a whole screen and
+// later clicks reach what is inside it. Inside an entered container a hit
+// selects directly, and hits outside it are nil.
 func (s *session) selectable(e *pen.Expanded) *pen.Expanded {
-	if s.enter == "" {
-		cur := e
-		for cur.Parent != nil {
-			cur = cur.Parent
+	if s.enter != "" {
+		for cur := e; cur != nil; cur = cur.Parent {
+			if s.pathOf(cur) == s.enter {
+				return e
+			}
 		}
-		return cur
+		return nil
 	}
-	// entered: hits must stay inside the entered container
+	var chain []*pen.Expanded
 	for cur := e; cur != nil; cur = cur.Parent {
-		path := s.pathOf(cur)
-		if path == s.enter {
-			return e
+		chain = append(chain, cur)
+	}
+	slices.Reverse(chain)
+	top := 0
+	for i, cur := range chain {
+		if isScreen(cur) {
+			top = i
+			break
 		}
 	}
-	return nil
+	for i, cur := range chain[top:] {
+		if (i == 0 || isInstanceRoot(cur)) && !s.selectionWithin(cur) {
+			return cur
+		}
+	}
+	return e
+}
+
+// isScreen reports whether e is a designed surface: a frame of a fixed size.
+// Frames that hug their contents, as the boards and rows that lay screens out
+// on the canvas, are arrangement and a click passes through them.
+func isScreen(e *pen.Expanded) bool {
+	if e.Node.Type != "frame" || len(e.Children) == 0 {
+		return false
+	}
+	_, hasW := e.Node.Num("width")
+	_, hasH := e.Node.Num("height")
+	return hasW && hasH
+}
+
+// screensIn replaces the arrangement frames of list with the screens they hold.
+func screensIn(list []*pen.Expanded) []*pen.Expanded {
+	var out []*pen.Expanded
+	for _, e := range list {
+		if !isScreen(e) && holdsScreen(e) {
+			out = append(out, screensIn(e.Children)...)
+		} else {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func holdsScreen(e *pen.Expanded) bool {
+	return slices.ContainsFunc(e.Children, func(k *pen.Expanded) bool { return isScreen(k) || holdsScreen(k) })
+}
+
+func isInstanceRoot(e *pen.Expanded) bool {
+	return e.Ref != nil && e.Node.ID == e.Ref.ID
+}
+
+// selectionWithin reports whether e or anything inside it is selected.
+func (s *session) selectionWithin(e *pen.Expanded) bool {
+	path := s.pathOf(e)
+	for _, id := range s.sel {
+		if id == path || strings.HasPrefix(id, path+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// insideSelection reports whether a strict ancestor of e is selected.
+func (s *session) insideSelection(e *pen.Expanded) bool {
+	for cur := e.Parent; cur != nil; cur = cur.Parent {
+		if slices.Contains(s.sel, s.pathOf(cur)) {
+			return true
+		}
+	}
+	return false
 }
 
 // hit returns the expanded node a click selects at a document point:
@@ -321,7 +447,14 @@ func (s *session) hitRaw(p P) *pen.Expanded {
 		if !ok {
 			return
 		}
-		q = nodeXform(s.doc, e, b, s.themeOf(e)).invert(q)
+		if s.hitThemes == nil {
+			s.hitThemes = s.doc.NewThemeCache()
+		}
+		t := s.hitThemes.At(e)
+		if enabled, ok := s.doc.EvalBool(e.Node, "enabled", t); ok && !enabled {
+			return
+		}
+		q = nodeXform(s.doc, e, b, t).invert(q)
 		if !(q.X >= b.X && q.X <= b.X+b.W && q.Y >= b.Y && q.Y <= b.Y+b.H) {
 			return
 		}
@@ -515,12 +648,19 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 				}
 				return
 			}
-			s.clickSelect(e, ev.Mods&ui.Shift != 0)
+			// A press on the content of a selected container may still drag
+			// the container; the content is selected on release instead.
+			drill := ""
+			if ev.Mods&(ui.Shift|ui.Alt|ui.Cmd) == 0 && s.insideSelection(e) {
+				drill = s.pathOf(e)
+			} else {
+				s.clickSelect(e, ev.Mods&ui.Shift != 0)
+			}
 			if ev.Mods&ui.Alt != 0 {
 				// ⌥+drag drags off a duplicate.
 				s.duplicate()
 			}
-			g := &gesture{kind: "press", start: dp, additive: ev.Mods&ui.Shift != 0,
+			g := &gesture{kind: "press", start: dp, additive: ev.Mods&ui.Shift != 0, drill: drill,
 				basePos: map[string]P{}, baseBox: map[string]pen.Rect{}}
 			for _, e2 := range s.selectionNodes() {
 				b, ok := s.boxes[e2]
@@ -534,6 +674,8 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 			s.drag = g
 			return
 		}
+		// A press outside the entered container leaves it.
+		s.enter = ""
 		s.drag = &gesture{kind: "marquee", start: dp, last: dp,
 			additive: ev.Mods&ui.Shift != 0, deep: ev.Mods&ui.Cmd != 0}
 		if !s.drag.additive {
@@ -547,6 +689,7 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 
 func (s *session) clickSelect(e *pen.Expanded, additive bool) {
 	id := s.pathOf(e)
+	s.reveal = id
 	if additive {
 		for i, x := range s.sel {
 			if x == id {
@@ -652,11 +795,16 @@ func (s *session) dragMove(pt P, ev ui.InputEvent) {
 	case "press":
 		dx, dy := dp.X-g.start.X, dp.Y-g.start.Y
 		if !g.moved && math.Hypot(dx*s.zoom, dy*s.zoom) > 3 {
+			g.drill = "" // a drag, not a click
+			if s.dropFlowChildren(g) {
+				g.moved, g.pinned = true, true
+				break
+			}
 			g.moved = true
 			g.kind = "move"
 			s.ws.BeginGesture()
 		}
-		if g.moved {
+		if g.moved && !g.pinned {
 			s.applyMove(g, dx, dy, ev.Mods&ui.Shift != 0)
 		}
 	case "move":
@@ -718,24 +866,53 @@ func (s *session) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 	}
 }
 
-// moveTo writes x/y on e; children dragged inside a running flex layout
-// become absolutely positioned at their visual spot.
+// inFlow reports whether e is placed by its parent's auto layout, where x and
+// y have no effect.
+func (s *session) inFlow(e *pen.Expanded) bool {
+	if e.Parent == nil || e.Parent.Node.Type != "frame" {
+		return false
+	}
+	lay, _ := s.doc.EvalStr(e.Parent.Node, "layout", s.themeOf(e.Parent))
+	if lay == "none" {
+		return false
+	}
+	pos, _ := s.doc.EvalStr(e.Node, "layoutPosition", s.themeOf(e))
+	return pos != "absolute"
+}
+
+// dropFlowChildren takes layers that auto layout places out of a starting
+// move, and reports whether none are left to move.
+func (s *session) dropFlowChildren(g *gesture) bool {
+	for id := range g.basePos {
+		if e := s.findPath(id); e != nil && s.inFlow(e) {
+			delete(g.basePos, id)
+			delete(g.baseBox, id)
+			s.status = "Auto layout places this layer. Turn on Absolute position to move it freely."
+		}
+	}
+	return len(g.basePos) == 0
+}
+
+// moveTo moves e so its box starts at the document-space point x, y.
 func (s *session) moveTo(e *pen.Expanded, x, y float64, baseBox pen.Rect) {
 	s.ws.EditSimple("Move", func(d *pen.Document) {
-		if e.Parent != nil {
-			t := s.themeOf(e.Parent)
-			if lay, _ := d.EvalStr(e.Parent.Node, "layout", t); lay != "none" && lay != "" {
-				if pos, _ := d.EvalStr(e.Node, "position", s.themeOf(e)); pos != "absolute" {
-					s.setProp(e, "position", "absolute")
-				}
-			}
-		}
 		if appPrefs.SnapPixel {
 			x, y = math.Round(x), math.Round(y)
 		}
-		s.setProp(e, "x", float64(x))
-		s.setProp(e, "y", float64(y))
+		s.setPosition(e, x, y)
 	})
+}
+
+// setPosition writes a document-space point as e's x and y, which the format
+// holds relative to the parent.
+func (s *session) setPosition(e *pen.Expanded, x, y float64) {
+	if e.Parent != nil {
+		if b, ok := s.boxes[e.Parent]; ok {
+			x, y = x-b.X, y-b.Y
+		}
+	}
+	s.setProp(e, "x", x)
+	s.setProp(e, "y", y)
 }
 
 func (s *session) themeOf(e *pen.Expanded) pen.Theme {
@@ -785,8 +962,9 @@ func (s *session) applyResize(g *gesture, dp P, constrain bool) {
 				nx, ny = roundHalf(nx), roundHalf(ny)
 				nw, nh = roundHalf(nw), roundHalf(nh)
 			}
-			s.setProp(e, "x", nx)
-			s.setProp(e, "y", ny)
+			if !s.inFlow(e) {
+				s.setPosition(e, nx, ny)
+			}
 			s.setProp(e, "width", nw)
 			s.setProp(e, "height", nh)
 		}
@@ -844,7 +1022,7 @@ func (s *session) applyMarquee(g *gesture) {
 	if mr.W < 2 && mr.H < 2 {
 		return
 	}
-	list := s.roots
+	list := screensIn(s.roots)
 	if s.enter != "" {
 		if e := s.findPath(s.enter); e != nil {
 			list = e.Children
@@ -1036,7 +1214,9 @@ func (s *session) drop(pt P, ev ui.InputEvent) {
 	if g == nil {
 		return
 	}
-	s.status = ""
+	if !g.pinned {
+		s.status = ""
+	}
 	switch g.kind {
 	case "move", "resize", "rotate", "scale", "fill":
 		s.ws.EndGesture()
@@ -1044,8 +1224,9 @@ func (s *session) drop(pt P, ev ui.InputEvent) {
 		s.ws.EndGesture()
 		s.writeBackPoints("Edit path")
 	case "press":
-		if !g.moved {
-			// plain click: selection already applied on press
+		if !g.moved && g.drill != "" {
+			s.sel = []string{g.drill}
+			s.reveal = g.drill
 		}
 	case "draw":
 		s.finishDraw(g)
@@ -1321,7 +1502,10 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 			s.exitPathEdit()
 			return true
 		}
-		return false
+		if shift {
+			return s.selectParents()
+		}
+		return s.selectChildren()
 	case ev.Key == ui.KeyDelete || ev.Key == ui.KeyBackspace:
 		if s.pathEdit != "" {
 			s.deletePoint()
@@ -1348,7 +1532,9 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 		case ui.KeyDown:
 			dy = d
 		}
-		s.nudge(dx, dy)
+		if !s.reorderInFlow(dx, dy) {
+			s.nudge(dx, dy)
+		}
 		return true
 	}
 	if !cmd && !shift && ev.Mods&ui.Alt == 0 {
@@ -1365,6 +1551,74 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 	return false
 }
 
+// selectChildren is Enter: edit a lone text or path, else select the children
+// of the selected containers.
+func (s *session) selectChildren() bool {
+	sel := s.selectionNodes()
+	if len(sel) == 1 {
+		switch sel[0].Node.Type {
+		case "text", "note":
+			s.startTextEdit(sel[0])
+			return true
+		case "path":
+			s.enterPathEdit(sel[0])
+			return true
+		}
+	}
+	var kids []string
+	for _, e := range sel {
+		for _, k := range e.Children {
+			kids = append(kids, s.pathOf(k))
+		}
+	}
+	if len(kids) == 0 {
+		return false
+	}
+	s.sel = kids
+	s.reveal = kids[0]
+	return true
+}
+
+// selectParents is Shift+Enter: select the parents of the selected layers.
+func (s *session) selectParents() bool {
+	var parents []string
+	for _, e := range s.selectionNodes() {
+		if e.Parent == nil {
+			return false
+		}
+		if id := s.pathOf(e.Parent); !slices.Contains(parents, id) {
+			parents = append(parents, id)
+		}
+	}
+	if len(parents) == 0 {
+		return false
+	}
+	s.sel = parents
+	s.reveal = parents[0]
+	return true
+}
+
+// reorderInFlow turns an arrow key on a lone auto-layout child into a swap
+// with its neighbour along the layout's axis, and reports whether it did.
+func (s *session) reorderInFlow(dx, dy float64) bool {
+	sel := s.selectionNodes()
+	if len(sel) != 1 || !s.inFlow(sel[0]) {
+		return false
+	}
+	lay, _ := s.doc.EvalStr(sel[0].Parent.Node, "layout", s.themeOf(sel[0].Parent))
+	d := dx
+	if lay == "vertical" {
+		d = dy
+	}
+	switch {
+	case d > 0:
+		s.reorder(1)
+	case d < 0:
+		s.reorder(-1)
+	}
+	return true
+}
+
 func (s *session) nudge(dx, dy float64) {
 	sel := s.selectionNodes()
 	if len(sel) == 0 {
@@ -1373,7 +1627,7 @@ func (s *session) nudge(dx, dy float64) {
 	s.ws.EditSimple("Nudge", func(d *pen.Document) {
 		for _, e := range sel {
 			b, ok := s.boxes[e]
-			if !ok {
+			if !ok || s.inFlow(e) {
 				continue
 			}
 			s.moveTo(e, b.X+dx, b.Y+dy, b)

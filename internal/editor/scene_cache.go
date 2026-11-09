@@ -1,0 +1,53 @@
+package editor
+
+import (
+	"math"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"penpoc/internal/pen"
+)
+
+// sceneKey is everything the painted document depends on besides the document
+// itself, whose changes all pass through session.refresh.
+type sceneKey struct {
+	gen              uint64
+	zoom, panX, panY float64
+}
+
+// sceneCache keeps the painted document in a bitmap the size of the canvas.
+// Hover, selection and the panels redraw the window constantly; a document of
+// thousands of layers is painted again only when it or the viewport changes.
+type sceneCache struct {
+	canvas  *ui.Canvas
+	key     sceneKey
+	drawnAt time.Time
+}
+
+// paintScene shows the document in r, painting it only if the bitmap is stale.
+func (s *session) paintScene(p *ui.Painter, r ui.Rect) {
+	scale := p.Scale()
+	w, h := int(math.Ceil(float64(r.W*scale))), int(math.Ceil(float64(r.H*scale)))
+	key := sceneKey{s.layoutGen, s.zoom, s.panX, s.panY}
+	c := &s.scene
+	// A frame whose glyph atlas fills is painted again with its glyphs moved;
+	// what this frame already drew must be drawn again too, or text corrupts.
+	stale := c.key != key || p.Now().Equal(c.drawnAt)
+	if c.canvas == nil {
+		c.canvas, stale = ui.NewCanvas(w, h), true
+	} else if cw, ch := c.canvas.Size(); cw != w || ch != h {
+		c.canvas, stale = ui.NewCanvas(w, h), true
+	}
+	if stale {
+		c.key, c.drawnAt = key, p.Now()
+		c.canvas.Draw(p, func(cp *ui.Painter) {
+			zoom := s.zoom * float64(scale)
+			view := pen.Rect{X: -s.panX / s.zoom, Y: -s.panY / s.zoom, W: float64(r.W) / s.zoom, H: float64(r.H) / s.zoom}
+			cp.Transform(ui.Scaling(float32(zoom), float32(zoom)).Then(ui.Translation(float32(s.panX)*scale, float32(s.panY)*scale)), 0, 0, func() {
+				renderVisible(s.doc, cp, s.boxes, s.roots, canvasMeasurer{cp}, s.images, zoom, &view)
+			})
+		})
+	}
+	p.Image(c.canvas.Bitmap(), ui.Rect{X: r.X, Y: r.Y, W: float32(w) / scale, H: float32(h) / scale}, ui.FillBox)
+}

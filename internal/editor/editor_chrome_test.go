@@ -121,7 +121,7 @@ func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 
 func TestEditorChromeFitsMinimumWindow(t *testing.T) {
 	_, tt := newChromeTester(t, 960, 620)
-	for _, label := range []string{"Select", "Icon", "Undo", "Redo", "Fit", "Snap", "View options", "Layers", "Assets", "Agent", "Editor settings", "Design canvas", "Zoom in", "Theme", "Nudge step", "Export…", "Import…", "Document actions…"} {
+	for _, label := range []string{"Select", "Icon", "Undo", "Redo", "Fit", "Snap", "View options", "Layers", "Assets", "Agent", "Editor settings", "Design canvas", "Zoom in", "Export…", "Import…", "Present", "Document actions"} {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("%s is missing", label)
@@ -133,7 +133,7 @@ func TestEditorChromeFitsMinimumWindow(t *testing.T) {
 	if err := tt.Click("Editor settings"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Scroll to zoom") {
+	if !tt.HasText("Scroll to zoom") || !tt.HasText("Reduce motion") {
 		t.Fatal("editor settings are unreachable at the minimum size")
 	}
 }
@@ -149,7 +149,7 @@ func TestEditorChromeDocumentActions(t *testing.T) {
 		}
 	}
 	tt.Key(0, ui.KeyEscape)
-	if err := tt.Click("Document actions…"); err != nil {
+	if err := tt.Click("Document actions"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("New browser node"); err != nil {

@@ -8,7 +8,6 @@ package editor
 // painter cannot express fall back to documented approximations.
 
 import (
-	"fmt"
 	"math"
 	"sort"
 	"strings"
@@ -18,28 +17,46 @@ import (
 	"penpoc/internal/pen"
 )
 
-// colorParse converts "#RGB" | "#RRGGBB" | "#RRGGBBAA" to ui.Color.
+// colorParse converts "#RGB" | "#RRGGBB" | "#RRGGBBAA" to ui.Color. Every
+// colour of every node passes through it on each paint.
 func colorParse(s string) (ui.Color, bool) {
 	s = strings.TrimPrefix(s, "#")
-	var r, g, b, a uint64 = 0, 0, 0, 255
+	var v [4]uint8
+	v[3] = 255
 	switch len(s) {
 	case 3:
-		if _, err := fmt.Sscanf(s, "%1x%1x%1x", &r, &g, &b); err != nil {
-			return ui.Color{}, false
+		for i := range 3 {
+			d, ok := hexDigit(s[i])
+			if !ok {
+				return ui.Color{}, false
+			}
+			v[i] = d * 17
 		}
-		r, g, b = r*17, g*17, b*17
-	case 6:
-		if _, err := fmt.Sscanf(s, "%2x%2x%2x", &r, &g, &b); err != nil {
-			return ui.Color{}, false
-		}
-	case 8:
-		if _, err := fmt.Sscanf(s, "%2x%2x%2x%2x", &r, &g, &b, &a); err != nil {
-			return ui.Color{}, false
+	case 6, 8:
+		for i := 0; i < len(s); i += 2 {
+			hi, ok1 := hexDigit(s[i])
+			lo, ok2 := hexDigit(s[i+1])
+			if !ok1 || !ok2 {
+				return ui.Color{}, false
+			}
+			v[i/2] = hi<<4 | lo
 		}
 	default:
 		return ui.Color{}, false
 	}
-	return ui.RGBA(uint8(r), uint8(g), uint8(b), float32(a)/255), true
+	return ui.RGBA(v[0], v[1], v[2], float32(v[3])/255), true
+}
+
+func hexDigit(c byte) (uint8, bool) {
+	switch {
+	case c >= '0' && c <= '9':
+		return c - '0', true
+	case c >= 'a' && c <= 'f':
+		return c - 'a' + 10, true
+	case c >= 'A' && c <= 'F':
+		return c - 'A' + 10, true
+	}
+	return 0, false
 }
 
 // evalColor resolves a fill-ish value to a color when it is a plain
@@ -131,13 +148,19 @@ func (st *drawState) culled(e *pen.Expanded) bool {
 	return b.X > v.X+v.W || b.X+b.W < v.X || b.Y > v.Y+v.H || b.Y+b.H < v.Y
 }
 
+// tooSmall reports whether a layer covers under half a pixel both ways on a
+// viewport paint. Exports paint at full detail.
+func (st *drawState) tooSmall(box pen.Rect) bool {
+	return st.visible != nil && box.W*st.zoom < 0.5 && box.H*st.zoom < 0.5
+}
+
 // node paints one expanded element and its children.
 func (st *drawState) node(p *ui.Painter, e *pen.Expanded, opacity float32) {
 	box, ok := st.boxes[e]
 	if !ok {
 		return
 	}
-	if st.culled(e) {
+	if st.culled(e) || st.tooSmall(box) {
 		return
 	}
 	n := e.Node

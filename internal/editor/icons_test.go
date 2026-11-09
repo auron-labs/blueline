@@ -154,6 +154,7 @@ func TestIconPickerSearchesAndSetsTheIcon(t *testing.T) {
 	}
 	defer cleanup()
 	a.iconQuery = "shopping"
+	a.sess.showLayers = false // a layer row shows the same name as the picker's result
 	tt := ui.NewTester(a.view, 1440, 900)
 	if !tt.HasText("Search icons") {
 		t.Fatalf("no search box in %v", tt.Texts())
