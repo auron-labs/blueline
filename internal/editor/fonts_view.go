@@ -24,8 +24,13 @@ func fontWarning(c *ui.Context, text string) {
 // not installed.
 func (a *editorApp) missingFontNote(c *ui.Context, e *pen.Expanded) {
 	value := propStr(a.sess, e, "fontFamily")
-	if family, missing := missingFont(value); missing {
-		fontWarning(c, family+" is not installed. Showing "+fontFallbackName(value)+".")
+	family, missing := missingFont(value)
+	if !missing {
+		return
+	}
+	fontWarning(c, family+" is not installed. Showing "+fontFallbackName(value)+".")
+	if _, bound := pen.VarName(bindingValue(e, "fontFamily")); !bound {
+		components.Button(c, "Replace font", components.ButtonSecondary).Label("Replace " + family).OnClick(func() { a.fontPicker.open = true })
 	}
 }
 

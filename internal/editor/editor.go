@@ -66,9 +66,10 @@ type session struct {
 	libraryError     string
 	systemSavedPath  string
 	systemSavedBytes []byte
-	missingFonts     []missingFontUse // refreshed with the layout
-	fillFocus        fillFocus        // the fill the inspector edits
-	effectFocus      effectFocus      // the effect the inspector edits
+	missingFonts     []missingFontUse  // refreshed with the layout
+	fontFamilies     map[string]string // family of each loaded font file, by its path in the document
+	fillFocus        fillFocus         // the fill the inspector edits
+	effectFocus      effectFocus       // the effect the inspector edits
 
 	sel    []string // expanded paths, paint order
 	enter  string   // expanded path of container whose interior is selectable
@@ -201,6 +202,7 @@ func newSession(doc *pen.Document) *session {
 		collapsed: map[string]bool{}, showLayers: true, showInspector: true,
 		presentIdx: -1,
 	}
+	s.loadDocumentFonts()
 	s.ws.OnHistoryError = func(err error) {
 		errreport.Capture(err)
 		s.status = err.Error()

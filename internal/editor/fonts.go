@@ -14,16 +14,25 @@ import (
 	"penpoc/internal/pen"
 )
 
+var (
+	installedMu  sync.Mutex
+	installedSet map[string]bool
+)
+
 // installedFonts lists the text engine's families by lowercased name. The
 // engine caches its own list until a font is registered, so this snapshot
-// matches what it will render.
-var installedFonts = sync.OnceValue(func() map[string]bool {
-	set := map[string]bool{}
-	for _, f := range ui.FontFamilies() {
-		set[strings.ToLower(f.Name)] = true
+// matches what it will render; registering a font drops the snapshot.
+func installedFonts() map[string]bool {
+	installedMu.Lock()
+	defer installedMu.Unlock()
+	if installedSet == nil {
+		installedSet = map[string]bool{}
+		for _, f := range ui.FontFamilies() {
+			installedSet[strings.ToLower(f.Name)] = true
+		}
 	}
-	return set
-})
+	return installedSet
+}
 
 // genericFonts are the family names the text engine maps to a system font.
 var genericFonts = map[string]bool{

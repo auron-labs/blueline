@@ -37,6 +37,7 @@ type editorApp struct {
 	sess              *session
 	compSearch        string
 	iconQuery         string
+	fontPicker        fontPickerState
 	newVarType        string
 	win               *mygo.Window
 	nav               editorNavigation
@@ -1192,7 +1193,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 	if n.Type == "text" || n.Type == "note" {
 		inspectorSection(c, "Typography", func() {
 			a.strField(c, e, "content", "Content")
-			a.strField(c, e, "fontFamily", "Font")
+			a.inspectorField(c, e, "fontFamily", "Font", "font", 0, 0)
 			a.missingFontNote(c, e)
 			ui.Row(c).FillWidth().Gap(8).Children(func() {
 				a.numField(c, e, "fontSize", "Size", 1, 400)
@@ -1461,6 +1462,7 @@ func openSession(doc *mygo.Document[*pen.Document]) *session {
 	if p := doc.Path(); p != "" {
 		s.doc.SetDir(filepath.Dir(p))
 		addRecent(p)
+		s.loadDocumentFonts()
 	}
 	if p := doc.Path(); p != "" && s.doc.DesignSystem() != nil {
 		s.systemSavedPath = canonicalDocumentPath(p)
@@ -1485,6 +1487,7 @@ func openSession(doc *mygo.Document[*pen.Document]) *session {
 		if p := doc.Path(); p != "" {
 			s.doc.SetDir(filepath.Dir(p))
 		}
+		s.loadDocumentFonts()
 		s.refresh()
 	})
 	return s

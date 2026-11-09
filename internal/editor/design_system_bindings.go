@@ -120,6 +120,8 @@ func (a *editorApp) inspectorField(c *ui.Context, e *pen.Expanded, property, lab
 						val, _ = strconv.ParseFloat(str, 64)
 					}
 					components.NumberInput(c.Key("value"), &val, lo, hi, 1).Grow(1).MinWidth(0).Label(label).OnChange(func() { commit(val) })
+				} else if kind == "font" {
+					a.fontPickerButton(c, e, text)
 				} else {
 					ui.TextInput(c.Key("value"), &text).Grow(1).MinWidth(0).Label(label).OnChange(func() { commit(text) })
 				}

@@ -14,6 +14,9 @@ type PenpocMetadata struct {
 	SchemaVersion     int                   `json:"schemaVersion"`
 	DesignSystem      *DesignSystemMetadata `json:"designSystem,omitempty"`
 	DesignSystemAlias string                `json:"designSystemAlias,omitempty"`
+	// Fonts are font files imported into this document, as paths relative to
+	// the document's folder.
+	Fonts []string `json:"fonts,omitempty"`
 }
 
 type DesignSystemMetadata struct {
@@ -48,6 +51,7 @@ func (p *PenpocMetadata) Clone() *PenpocMetadata {
 		return nil
 	}
 	c := *p
+	c.Fonts = slices.Clone(p.Fonts)
 	if p.DesignSystem != nil {
 		s := *p.DesignSystem
 		if s.Tokens != nil {
