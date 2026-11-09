@@ -74,9 +74,10 @@ func writePDF(w io.Writer, pages []pdfPage) error {
 	return err
 }
 
-// writePDFImage adds an RGB image object and returns its id. Rendering
-// composites onto an opaque backdrop, so alpha is dropped.
+// writePDFImage adds an RGB image object and returns its id. The image is
+// flattened on white because the object carries no alpha.
 func writePDFImage(obj func(string, []byte) int, img *image.RGBA) (int, error) {
+	img = onWhite(img)
 	b := img.Bounds()
 	rgb := make([]byte, 0, b.Dx()*b.Dy()*3)
 	for y := b.Min.Y; y < b.Max.Y; y++ {

@@ -101,6 +101,7 @@ func (s *session) ExportSlides(path string, scale float64) error {
 		if img == nil {
 			continue
 		}
+		img = onWhite(img) // a slide is a full page
 		name := e.Node.Str("name")
 		if name == "" {
 			name = e.Node.ID
@@ -116,11 +117,13 @@ func (s *session) ExportSlides(path string, scale float64) error {
 	return nil
 }
 
-// renderNode draws one expanded subtree at scale into an image.
+// renderNode draws one expanded subtree at scale into an image with a
+// transparent backdrop.
 func (s *session) renderNode(e *pen.Expanded, b pen.Rect, scale float64) *image.RGBA {
 	// Painting measures text with the offscreen painter; later layout keeps the editor's measurer.
 	defer func(prev pen.Measurer) { pen.TextMeasure = prev }(pen.TextMeasure)
 	return ui.Render(func(c *ui.Context) {
+		c.Root().Background(ui.Transparent)
 		ui.Column(c).Width(float32(b.W * scale)).Height(float32(b.H * scale)).Clip().
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				pen.TextMeasure = canvasMeasurer{p}

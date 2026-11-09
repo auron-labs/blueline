@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"golang.org/x/image/webp"
 
 	"penpoc/internal/pen"
 )
@@ -191,5 +193,77 @@ func TestExportingANestedLayerLeavesOutWhatIsBehindIt(t *testing.T) {
 	}
 	if r, g, b, _ := img.At(0, 0).RGBA(); r>>8 == 255 && g>>8 == 0 && b>>8 == 0 {
 		t.Fatalf("the screen behind the layer was exported: %v", img.At(0, 0))
+	}
+	if _, _, _, a := img.At(0, 0).RGBA(); a != 0 {
+		t.Fatalf("the corner outside the ellipse has alpha %d, want 0", a>>8)
+	}
+}
+
+// exportFixture exports the layer "shape" of a 40x40 document holding fill
+// as a 40x40 ellipse or rectangle, in format, and decodes the result.
+func exportFixture(t *testing.T, shape, fill, format string) image.Image {
+	t.Helper()
+	prev := pen.TextMeasure
+	pen.TextMeasure = pen.EstimateMeasurer{}
+	t.Cleanup(func() { pen.TextMeasure = prev })
+	dir := t.TempDir()
+	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
+	 {"type":"`+shape+`","id":"shape","x":0,"y":0,"width":40,"height":40,"fill":"`+fill+`"}]}`), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newSession(doc)
+	s.refresh()
+	s.sel = []string{"shape"}
+	path := filepath.Join(dir, "out."+format)
+	if err := s.exportSelected(path, strings.ToUpper(format), 1); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var img image.Image
+	switch format {
+	case "webp":
+		img, err = webp.Decode(f)
+	case "jpeg":
+		img, err = jpeg.Decode(f)
+	default:
+		img, err = png.Decode(f)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return img
+}
+
+func TestPNGAndWEBPExportsKeepTransparency(t *testing.T) {
+	for _, format := range []string{"png", "webp"} {
+		img := exportFixture(t, "ellipse", "#3366FF", format)
+		if _, _, _, a := img.At(0, 0).RGBA(); a != 0 {
+			t.Errorf("%s corner alpha %d, want 0", format, a>>8)
+		}
+		if r, g, b, a := img.At(20, 20).RGBA(); a>>8 != 255 || r>>8 != 0x33 || g>>8 != 0x66 || b>>8 != 0xFF {
+			t.Errorf("%s centre %02x%02x%02x/%d, want 3366ff/255", format, r>>8, g>>8, b>>8, a>>8)
+		}
+	}
+}
+
+func TestSemiTransparentFillExportsPartialAlphaWithoutFringe(t *testing.T) {
+	for _, format := range []string{"png", "webp"} {
+		img := exportFixture(t, "rectangle", "#FF000080", format)
+		c := color.NRGBAModel.Convert(img.At(20, 20)).(color.NRGBA)
+		if c.A < 126 || c.A > 130 || c.R < 253 || c.G > 2 || c.B > 2 {
+			t.Errorf("%s 50%% red exported as %+v, want about {255 0 0 128}", format, c)
+		}
+	}
+}
+
+func TestJPEGExportFlattensOnWhite(t *testing.T) {
+	img := exportFixture(t, "ellipse", "#3366FF", "jpeg")
+	if r, g, b, _ := img.At(0, 0).RGBA(); r>>8 < 240 || g>>8 < 240 || b>>8 < 240 {
+		t.Fatalf("JPEG corner %02x%02x%02x, want white", r>>8, g>>8, b>>8)
 	}
 }

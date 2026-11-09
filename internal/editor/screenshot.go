@@ -81,7 +81,7 @@ func (s *session) screenshotPNG(nodeID string, scale float64) (*imageResult, err
 	if side := math.Max(box.W, box.H) * scale; side > maxScreenshotSide {
 		scale *= maxScreenshotSide / side
 	}
-	img := s.renderRegion(box, scale)
+	img := onWhite(s.renderRegion(box, scale)) // the model sees a page, not a transparent canvas
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		return nil, err

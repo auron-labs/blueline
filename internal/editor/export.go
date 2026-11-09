@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/color"
+	"image/draw"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -49,11 +51,13 @@ func (s *session) documentBox() pen.Rect {
 	return u
 }
 
-// renderRegion paints the document region box at scale; call refresh first.
+// renderRegion paints the document region box at scale with a transparent
+// backdrop (premultiplied, as image.RGBA is); call refresh first.
 func (s *session) renderRegion(box pen.Rect, scale float64) *image.RGBA {
 	// Painting measures text with the offscreen painter; later layout keeps the editor's measurer.
 	defer func(prev pen.Measurer) { pen.TextMeasure = prev }(pen.TextMeasure)
 	return ui.Render(func(c *ui.Context) {
+		c.Root().Background(ui.Transparent)
 		ui.Column(c).Width(float32(box.W * scale)).Height(float32(box.H * scale)).Clip().
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				pen.TextMeasure = canvasMeasurer{p}
@@ -119,11 +123,22 @@ func (s *session) exportImageAs(path, format string, scale float64) error {
 	return os.WriteFile(path, buf.Bytes(), 0o644)
 }
 
-// encodeImage encodes img as jpg/jpeg, webp (lossless) or, by default, PNG.
+// onWhite composites img over opaque white, for formats and consumers
+// without alpha.
+func onWhite(img image.Image) *image.RGBA {
+	b := img.Bounds()
+	dst := image.NewRGBA(b)
+	draw.Draw(dst, b, image.NewUniform(color.White), image.Point{}, draw.Src)
+	draw.Draw(dst, b, img, b.Min, draw.Over)
+	return dst
+}
+
+// encodeImage encodes img as jpg/jpeg (flattened on white), webp (lossless)
+// or, by default, PNG; the last two keep alpha.
 func encodeImage(w io.Writer, img image.Image, format string) error {
 	switch format {
 	case "jpg", "jpeg":
-		return jpeg.Encode(w, img, &jpeg.Options{Quality: 92})
+		return jpeg.Encode(w, onWhite(img), &jpeg.Options{Quality: 92})
 	case "webp":
 		return nativewebp.Encode(w, img, nil)
 	}
