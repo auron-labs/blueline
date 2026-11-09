@@ -188,11 +188,12 @@ func newHarnessAgentPanel(fixtures string) (*editorApp, func(), error) {
 		DefaultModel: "gpt-6.1-sol",
 		Efforts:      efforts,
 	}
-	a.agent.conversations = []*agentConversation{{title: "Conversation 1", messages: []agentMessage{
+	a.agent.conversations = []*agentConversation{{id: "harness", created: time.Now(), updated: time.Now(), messages: []agentMessage{
 		{Role: "You", Text: "Add a short welcome line under the title using the body text style."},
 		{Role: "Agent", Text: "Added a welcome line below the title, bound to type.body.\nApplied as one undo step."},
 	}}}
-	a.agent.selected = "Conversation 1"
+	a.agent.selected = "harness"
+	a.agent.scope = a.agentHistoryDir()
 	return a, cleanup, nil
 }
 

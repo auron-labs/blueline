@@ -1,0 +1,278 @@
+package editor
+
+// Agent conversations are saved under the app's configuration directory, keyed
+// by project, so they survive restarts without being written into a project
+// folder where `.pen/` discovery or version control could pick them up. A
+// conversation outside a project is keyed by its design's path.
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/oneo-me/onevra/source/components"
+
+	"penpoc/internal/agent"
+)
+
+type storedConversation struct {
+	Created  time.Time       `json:"created"`
+	Updated  time.Time       `json:"updated"`
+	Messages []storedMessage `json:"messages"`
+}
+
+type storedMessage struct {
+	Role  string       `json:"role"`
+	Text  string       `json:"text"`
+	Steps []storedStep `json:"steps,omitempty"`
+}
+
+type storedStep struct {
+	Text string      `json:"text,omitempty"`
+	Call *agent.Call `json:"call,omitempty"`
+}
+
+var conversationFile = regexp.MustCompile(`^[0-9a-f]{16}\.json$`)
+
+func newConversationID() string {
+	raw := make([]byte, 8)
+	if _, err := rand.Read(raw); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(raw)
+}
+
+// agentHistoryDir is where the current project's (or standalone design's)
+// conversations are saved, or "" when there is nowhere to keep them.
+func (a *editorApp) agentHistoryDir() string {
+	scope := ""
+	if project := a.activeProject(); project != nil {
+		scope = project.Path
+	} else if a.doc != nil {
+		scope = a.doc.Path()
+	}
+	if scope == "" {
+		return ""
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		log.Printf("agent: conversation history unavailable: %v", err)
+		return ""
+	}
+	sum := sha256.Sum256([]byte(scope))
+	return filepath.Join(base, "penpoc", "conversations", hex.EncodeToString(sum[:16]))
+}
+
+// syncAgentScope loads the saved conversations of the project the panel now
+// belongs to. It waits while a turn runs so its output reaches the
+// conversation that started it.
+func (a *editorApp) syncAgentScope() {
+	p := &a.agent
+	dir := a.agentHistoryDir()
+	if p.running || dir == p.scope {
+		return
+	}
+	p.scope, p.conversations, p.selected = dir, loadConversations(dir), ""
+	p.historyOpen = false
+}
+
+// loadConversations reads every saved conversation in dir. One that cannot be
+// read is logged and skipped.
+func loadConversations(dir string) []*agentConversation {
+	if dir == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			log.Printf("agent: reading conversations: %v", err)
+		}
+		return nil
+	}
+	var conversations []*agentConversation
+	for _, entry := range entries {
+		if !conversationFile.MatchString(entry.Name()) {
+			continue
+		}
+		conversation, err := readConversation(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			log.Printf("agent: skipping saved conversation %s: %v", entry.Name(), err)
+			continue
+		}
+		conversations = append(conversations, conversation)
+	}
+	return conversations
+}
+
+func readConversation(path string) (*agentConversation, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var stored storedConversation
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return nil, err
+	}
+	conversation := &agentConversation{
+		id:       strings.TrimSuffix(filepath.Base(path), ".json"),
+		dir:      filepath.Dir(path),
+		created:  stored.Created,
+		updated:  stored.Updated,
+		messages: make([]agentMessage, len(stored.Messages)),
+	}
+	for i, message := range stored.Messages {
+		if message.Role != "You" && message.Role != "Agent" {
+			return nil, fmt.Errorf("message %d has role %q", i, message.Role)
+		}
+		conversation.messages[i] = agentMessage{Role: message.Role, Text: message.Text}
+		for _, step := range message.Steps {
+			conversation.messages[i].Steps = append(conversation.messages[i].Steps, agentStep{text: step.Text, call: step.Call})
+		}
+	}
+	return conversation, nil
+}
+
+// save writes the conversation if it is kept and has messages. Only the
+// transcript is stored; an attached image appears as its file name, so the
+// image itself is never copied.
+func (c *agentConversation) save() {
+	if c.dir == "" || len(c.messages) == 0 {
+		return
+	}
+	c.updated = time.Now()
+	stored := storedConversation{Created: c.created, Updated: c.updated, Messages: make([]storedMessage, len(c.messages))}
+	for i, message := range c.messages {
+		stored.Messages[i] = storedMessage{Role: message.Role, Text: message.Text}
+		for _, step := range message.Steps {
+			stored.Messages[i].Steps = append(stored.Messages[i].Steps, storedStep{Text: step.text, Call: step.call})
+		}
+	}
+	if err := writeStoredConversation(filepath.Join(c.dir, c.id+".json"), stored); err != nil {
+		log.Printf("agent: saving conversation: %v", err)
+	}
+}
+
+func writeStoredConversation(path string, stored storedConversation) error {
+	raw, err := json.Marshal(stored)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".conversation-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(raw); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+// removeConversation deletes a saved conversation; removing the current one
+// leaves an empty panel.
+func (a *editorApp) removeConversation(id string) {
+	p := &a.agent
+	conversation := p.find(id)
+	if p.running || conversation == nil {
+		return
+	}
+	if conversation.dir != "" {
+		if err := os.Remove(filepath.Join(conversation.dir, id+".json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("agent: removing conversation: %v", err)
+			p.notice = "Could not remove the conversation."
+			return
+		}
+	}
+	p.conversations = slices.DeleteFunc(p.conversations, func(c *agentConversation) bool { return c.id == id })
+	if p.selected == id {
+		p.selected = ""
+		p.newConversation()
+	}
+}
+
+// title names a conversation by its first request.
+func (c *agentConversation) title() string {
+	for _, message := range c.messages {
+		if message.Role != "You" {
+			continue
+		}
+		first, _, _ := strings.Cut(strings.TrimSpace(message.Text), "\n")
+		words := strings.Fields(first)
+		title := strings.Join(words, " ")
+		if runes := []rune(title); len(runes) > 40 {
+			title = strings.TrimSpace(string(runes[:40])) + "…"
+		}
+		if title != "" {
+			return title
+		}
+	}
+	return "New conversation"
+}
+
+func relativeTime(t, now time.Time) string {
+	d := now.Sub(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d/time.Minute))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d/time.Hour))
+	case d < 7*24*time.Hour:
+		return fmt.Sprintf("%dd ago", int(d/(24*time.Hour)))
+	}
+	return t.Format("Jan 2, 2006")
+}
+
+// conversationMenu is the row at the top of the panel: the current
+// conversation, a list of earlier ones, and New.
+func (a *editorApp) conversationMenu(c *ui.Context, colors chromePalette) {
+	p := &a.agent
+	current := p.conversation()
+	ui.Column(c.Key("agent-history")).FillWidth().Padding(12).Gap(6).BorderWidth(0, 0, 1, 0).BorderColor(colors.border).Children(func() {
+		ui.Row(c).FillWidth().Gap(6).Children(func() {
+			label := current.title()
+			if p.historyOpen {
+				label += " ▴"
+			} else {
+				label += " ▾"
+			}
+			components.Button(c.Key("toggle"), label, components.ButtonSecondary).Grow(1).MinWidth(0).TextAlign(ui.Start).Label("Agent conversations").Disabled(p.running).OnClick(func() { p.historyOpen = !p.historyOpen })
+			components.Button(c, "+", components.ButtonSecondary).Label("New conversation").Disabled(p.running).OnClick(p.newConversation)
+		})
+		if !p.historyOpen {
+			return
+		}
+		ordered := slices.Clone(p.conversations)
+		slices.SortStableFunc(ordered, func(x, y *agentConversation) int { return y.updated.Compare(x.updated) })
+		now := time.Now()
+		for _, conversation := range ordered {
+			ui.Row(c.Key("conversation-" + conversation.id)).FillWidth().Gap(4).Children(func() {
+				row := components.Button(c.Key("open"), conversation.title()+" · "+relativeTime(conversation.updated, now), components.ButtonGhost).Grow(1).MinWidth(0).TextAlign(ui.Start).Label("Open conversation " + conversation.title())
+				if conversation.id == current.id {
+					row.Background(colors.selected)
+				}
+				row.OnClick(func() { p.selected, p.historyOpen = conversation.id, false })
+				components.Button(c.Key("remove"), "×", components.ButtonGhost).Label("Remove conversation " + conversation.title()).OnClick(func() { a.removeConversation(conversation.id) })
+			})
+		}
+	})
+}

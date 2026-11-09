@@ -84,7 +84,7 @@ Type `/` at the start of the message, or use **/ Skill**, to pick a skill for on
 
 Ask the agent to design with the attached system, for example "design a sign-in screen and a dashboard as two files using the attached system". It reads the system's tokens, modes, text styles and components through `get_style`, and creates the new designs bound to it. Attaching another system to an existing design is done in the UI.
 
-Conversations last for the editor session. Agent requests send the conversation history and attached images through the selected harness to its configured model service, using that account's model access and usage limits; the agent reads design content through the tools. Switching agents sends the current conversation to the newly selected harness on the next request.
+Conversations are saved per project (or per design outside a project) and listed newest first in the menu at the top of the Agent panel, titled by their first request. Choose one to reopen its transcript, including tool calls and errors, and continue it; **+** starts a new conversation and **×** removes one. The menu is unavailable while an agent is working. Each request still starts a fresh agent process that is sent the conversation as history, and a reference image is kept in the transcript as its file name only. They are stored in Penpoc's configuration directory, not in the project folder, so they are not committed with it. Agent requests send the conversation history and attached images through the selected harness to its configured model service, using that account's model access and usage limits; the agent reads design content through the tools. Switching agents sends the current conversation to the newly selected harness on the next request.
 
 ## Local storage
 

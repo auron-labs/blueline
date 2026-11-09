@@ -34,11 +34,15 @@ func TestAgentConversationUI(t *testing.T) {
 	if err := tt.Click("New conversation"); err != nil {
 		t.Fatal(err)
 	}
-	if len(a.agent.conversations) != 2 || a.agent.selected != "Conversation 2" || tt.HasText("Make the frame blue") {
+	if len(a.agent.conversations) != 2 || tt.HasText("Make the frame blue") {
 		t.Fatal("new conversation did not reset transcript")
 	}
-	a.agent.selected = "Conversation 1"
-	tt.Frame()
+	if err := tt.Click("Agent conversations"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Open conversation Make the frame blue"); err != nil {
+		t.Fatal(err)
+	}
 	if !tt.HasText("Make the frame blue") {
 		t.Fatal("previous conversation lost")
 	}

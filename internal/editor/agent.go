@@ -37,9 +37,11 @@ type agentStep struct {
 	expanded bool // a failed call's full error is shown
 }
 type agentConversation struct {
-	title    string
-	messages []agentMessage
-	scroll   ui.ScrollState
+	id               string
+	dir              string // where it is saved; empty when it is not kept
+	created, updated time.Time
+	messages         []agentMessage
+	scroll           ui.ScrollState
 }
 type agentPanel struct {
 	prompt, attachment, selected, provider, notice string
@@ -49,6 +51,8 @@ type agentPanel struct {
 	skillDismissed                                 string      // prompt for which Esc closed the typed menu
 	skillIndex                                     int         // highlighted menu row
 	conversations                                  []*agentConversation
+	scope                                          string // folder the conversations are saved in
+	historyOpen                                    bool
 	providers                                      []agent.Provider
 	discovering                                    bool
 	discoveryNotice                                string
@@ -101,38 +105,49 @@ func mergeCall(known, update agent.Call) *agent.Call {
 }
 
 func (p *agentPanel) conversation() *agentConversation {
+	if conversation := p.find(p.selected); conversation != nil {
+		return conversation
+	}
+	p.newConversation()
+	return p.find(p.selected)
+}
+
+func (p *agentPanel) find(id string) *agentConversation {
 	for _, conversation := range p.conversations {
-		if conversation.title == p.selected {
+		if conversation.id == id {
 			return conversation
 		}
 	}
-	p.newConversation()
-	return p.conversations[len(p.conversations)-1]
+	return nil
 }
+
+// newConversation selects an empty conversation, reusing one already empty.
 func (p *agentPanel) newConversation() {
-	title := fmt.Sprintf("Conversation %d", len(p.conversations)+1)
-	p.conversations = append(p.conversations, &agentConversation{title: title})
-	p.selected, p.prompt, p.attachment, p.notice, p.skill, p.skillMenu = title, "", "", "", nil, false
+	p.prompt, p.attachment, p.notice, p.skill, p.skillMenu, p.historyOpen = "", "", "", nil, false, false
+	for _, conversation := range p.conversations {
+		if len(conversation.messages) == 0 {
+			p.selected = conversation.id
+			return
+		}
+	}
+	conversation := &agentConversation{id: newConversationID(), dir: p.scope, created: time.Now()}
+	conversation.updated = conversation.created
+	p.conversations = append(p.conversations, conversation)
+	p.selected = conversation.id
 }
 
 func (a *editorApp) agentView(c *ui.Context) {
+	a.syncAgentScope()
 	p, colors := &a.agent, appPalette(c)
 	conversation := p.conversation()
 	busy := !p.running && a.agentBusyElsewhere()
 	ui.Column(c).Grow(1).FillWidth().Children(func() {
-		ui.Row(c).Padding(12).Gap(6).BorderWidth(0, 0, 1, 0).BorderColor(colors.border).Children(func() {
-			titles := make([]string, len(p.conversations))
-			for i, conversation := range p.conversations {
-				titles[i] = conversation.title
-			}
-			ui.Select(c.Key("agent-conversation"), &p.selected, titles).Grow(1).MinWidth(0).Label("Agent conversation").Disabled(p.running)
-			components.Button(c, "+", components.ButtonSecondary).Label("New conversation").Disabled(p.running).OnClick(p.newConversation)
-		})
+		a.conversationMenu(c, colors)
 		// The transcript follows new activity unless the user scrolled up from its end.
 		if conversation.scroll.Y >= conversation.scroll.MaxY {
 			conversation.scroll.Y = math.MaxFloat32
 		}
-		ui.Scroll(c.Key("agent-transcript-" + conversation.title)).TrackScroll(&conversation.scroll).Grow(1).FillWidth().Padding(16).Gap(14).Children(func() {
+		ui.Scroll(c.Key("agent-transcript-" + conversation.id)).TrackScroll(&conversation.scroll).Grow(1).FillWidth().Padding(16).Gap(14).Children(func() {
 			if len(conversation.messages) == 0 {
 				components.Text(c, "Design with your agent").Bold().FontSize(15)
 				components.Text(c, "Describe what to design. The agent works in this project through Penpoc's tools; every change can be undone.").Wrap().TextColor(colors.muted)
@@ -271,6 +286,7 @@ func (a *editorApp) startAgent() {
 	if p.running || p.discovering || p.closed || a.win == nil || strings.TrimSpace(p.prompt) == "" {
 		return
 	}
+	a.syncAgentScope()
 	provider, ok := p.selectedProvider()
 	if !ok {
 		p.notice = "Choose a local agent, or refresh to detect installed agents."
@@ -317,6 +333,7 @@ func (a *editorApp) startAgent() {
 		shown += "\nReference: " + filepath.Base(p.attachment)
 	}
 	conversation.messages = append(conversation.messages, agentMessage{Role: "You", Text: shown})
+	conversation.save()
 	attachment := p.attachment
 	p.prompt, p.attachment, p.notice, p.skill, p.skillMenu = "", "", "", nil, false
 	ctx, cancel := context.WithCancel(context.Background())
@@ -393,6 +410,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	}
 	p.notice = ""
 	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: text, Steps: steps})
+	conversation.save()
 	a.sess.refresh()
 }
 

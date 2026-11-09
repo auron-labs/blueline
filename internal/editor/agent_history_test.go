@@ -1,0 +1,109 @@
+package editor
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"penpoc/internal/agent"
+	"penpoc/internal/pen"
+)
+
+func savedConversation(t *testing.T, dir, request string, age time.Duration) *agentConversation {
+	t.Helper()
+	at := time.Now().Add(-age)
+	c := &agentConversation{id: newConversationID(), dir: dir, created: at, messages: []agentMessage{
+		{Role: "You", Text: request + "\nReference: gone.png"},
+		{Role: "Agent", Text: "The agent stopped: boom", Steps: []agentStep{
+			{text: "Looking"},
+			{call: &agent.Call{ID: "1", Name: "execute", Description: "Recolour", Status: agent.ToolFailed, Error: "no such node"}},
+		}},
+	}}
+	c.save()
+	c.updated = at
+	c.save()
+	return c
+}
+
+func TestSavedConversationsReopenWithTranscriptAndSkipCorruptFiles(t *testing.T) {
+	dir := t.TempDir()
+	older := savedConversation(t, dir, "Design a sign-in screen", time.Hour)
+	newer := savedConversation(t, dir, "Add a dashboard", time.Minute)
+	if err := os.WriteFile(filepath.Join(dir, "0123456789abcdef.json"), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded := loadConversations(dir)
+	if len(loaded) != 2 {
+		t.Fatalf("loaded %d conversations, want the 2 readable ones", len(loaded))
+	}
+	var got *agentConversation
+	for _, c := range loaded {
+		if c.id == older.id {
+			got = c
+		}
+	}
+	if got == nil || got.title() != "Design a sign-in screen" {
+		t.Fatalf("older conversation not restored: %+v", got)
+	}
+	steps := got.messages[1].Steps
+	if len(steps) != 2 || steps[0].text != "Looking" || steps[1].call.Status != agent.ToolFailed || steps[1].call.Error != "no such node" {
+		t.Fatalf("tool rows not restored: %+v", steps)
+	}
+	if newer.title() != "Add a dashboard" {
+		t.Fatalf("title %q", newer.title())
+	}
+}
+
+func TestConversationMenuSwitchesAndRemoves(t *testing.T) {
+	dir := t.TempDir()
+	first := savedConversation(t, dir, "Design a sign-in screen", time.Hour)
+	a := &editorApp{sess: newSession(pen.NewDocument())}
+	a.agent.conversations = loadConversations(dir)
+	a.agent.selected = first.id
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
+	if !tt.HasText("Design a sign-in screen") || !tt.HasText("no such node") && !tt.HasText("The agent stopped: boom") {
+		t.Fatalf("transcript missing: %v", tt.Texts())
+	}
+
+	if err := tt.Click("New conversation"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasText("The agent stopped: boom") {
+		t.Fatal("new conversation shows the old transcript")
+	}
+	if err := tt.Click("Agent conversations"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Open conversation Design a sign-in screen"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("The agent stopped: boom") {
+		t.Fatal("conversation did not reopen")
+	}
+
+	if err := tt.Click("Agent conversations"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Remove conversation Design a sign-in screen"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasText("The agent stopped: boom") || !tt.HasText("Design with your agent") {
+		t.Fatal("removing the current conversation did not leave an empty panel")
+	}
+	if left := loadConversations(dir); len(left) != 0 {
+		t.Fatalf("removed conversation still saved: %d", len(left))
+	}
+}
+
+func TestRelativeTime(t *testing.T) {
+	now := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	for age, want := range map[time.Duration]string{10 * time.Second: "just now", 5 * time.Minute: "5m ago", 3 * time.Hour: "3h ago", 48 * time.Hour: "2d ago"} {
+		if got := relativeTime(now.Add(-age), now); got != want {
+			t.Errorf("%v: got %q, want %q", age, got, want)
+		}
+	}
+}
