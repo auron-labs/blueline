@@ -16,11 +16,11 @@ import (
 	"penpoc/internal/pen"
 )
 
-// hasFillList reports whether the layer's fill is edited as a list; text and
+// hasFillList reports whether the layer's fill is edited as a list; notes and
 // icons use their fill as a single ink colour.
 func hasFillList(e *pen.Expanded) bool {
 	switch e.Node.Type {
-	case "text", "note", "icon":
+	case "note", "icon":
 		return false
 	}
 	return true

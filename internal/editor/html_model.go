@@ -217,7 +217,7 @@ func (b *htmlBuilder) node(e *pen.Expanded, p parentCtx) *htmlElem {
 	var border [4]float64
 	switch n.Type {
 	case "text":
-		b.text(el, e, t)
+		b.text(el, e, r, t)
 	case "icon":
 		b.icon(el, e, r, t)
 	case "path", "polygon":
@@ -696,7 +696,7 @@ func (b *htmlBuilder) effects(el *htmlElem, n *pen.Node, t pen.Theme) {
 }
 
 // text styles a text layer and sets its content.
-func (b *htmlBuilder) text(el *htmlElem, e *pen.Expanded, t pen.Theme) {
+func (b *htmlBuilder) text(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) {
 	d, n := b.s.doc, e.Node
 	content, _ := d.EvalStr(n, "content", t)
 	el.Text = xmlEscape(content)
@@ -723,7 +723,13 @@ func (b *htmlBuilder) text(el *htmlElem, e *pen.Expanded, t pen.Theme) {
 	if ls := b.length(n.Props["letterSpacing"], t, 0); ls.Num != 0 {
 		el.setToken("letter-spacing", ls)
 	}
-	el.setToken("color", b.ink(n, t).val())
+	if bg := b.textBackground(e, r, t); bg != "" {
+		el.set("background-image", bg)
+		el.set("background-clip", "text")
+		el.set("color", "transparent")
+	} else {
+		el.setToken("color", b.ink(n, t).val())
+	}
 	if align, _ := d.EvalStr(n, "textAlign", t); align == "center" || align == "right" || align == "justify" {
 		el.set("text-align", align)
 	}

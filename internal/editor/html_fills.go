@@ -139,11 +139,28 @@ func (b *htmlBuilder) imageLayer(paint map[string]any, r pen.Rect, t pen.Theme) 
 // stretches over the layer and smooths as the editor does. Colours are
 // resolved for the layer's theme.
 func (b *htmlBuilder) meshLayer(paint map[string]any, t pen.Theme) *htmlElem {
-	spec := pen.ReadMesh(paint)
 	layer := &htmlElem{Tag: "div"}
 	cover(layer)
-	if !spec.Valid() {
+	src, ok := b.meshSource(paint, t)
+	if !ok {
 		return layer
+	}
+	img := &htmlElem{Tag: "img"}
+	img.attr("src", src)
+	img.attr("alt", "")
+	cover(img)
+	img.set("object-fit", "fill")
+	if o := paintOpacity(paint); o < 1 {
+		img.set("opacity", fmtNum(o))
+	}
+	return img
+}
+
+// meshSource is the src of a mesh gradient's grid image.
+func (b *htmlBuilder) meshSource(paint map[string]any, t pen.Theme) (string, bool) {
+	spec := pen.ReadMesh(paint)
+	if !spec.Valid() {
+		return "", false
 	}
 	raw := pen.MeshColors(paint, spec)
 	colors := make([]ui.Color, len(raw))
@@ -153,17 +170,47 @@ func (b *htmlBuilder) meshLayer(paint map[string]any, t pen.Theme) *htmlElem {
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, rasterizeMesh(spec, colors)); err != nil {
 		b.assets.warn(fmt.Sprintf("mesh gradient: %v", err))
-		return layer
+		return "", false
 	}
-	img := &htmlElem{Tag: "img"}
-	img.attr("src", b.assets.addPNG(buf.Bytes()))
-	img.attr("alt", "")
-	cover(img)
-	img.set("object-fit", "fill")
-	if o := paintOpacity(paint); o < 1 {
-		img.set("opacity", fmtNum(o))
+	return b.assets.addPNG(buf.Bytes()), true
+}
+
+// textBackground is the CSS background that shows through a text layer's
+// glyphs, or "" when its ink is a single colour. A paint's own opacity applies
+// to gradients and colours; an image's crop and opacity are not carried over.
+func (b *htmlBuilder) textBackground(e *pen.Expanded, r pen.Rect, t pen.Theme) string {
+	list := paints(e.Node.Props["fill"])
+	if len(list) == 1 && pen.PaintType(list[0]) == pen.PaintColorType {
+		return ""
 	}
-	return img
+	var layers []string
+	for i := len(list) - 1; i >= 0; i-- {
+		paint := list[i]
+		switch pen.PaintType(paint) {
+		case pen.PaintColorType:
+			if c, ok := b.paintColor(paint, t); ok {
+				layers = append(layers, fmt.Sprintf("linear-gradient(%s,%s)", c.Text, c.Text))
+			}
+		case pen.PaintGradientType:
+			if g, ok := b.gradient(paint, r, t); ok {
+				layers = append(layers, g)
+			}
+		case pen.PaintImageType:
+			src, _, _, err := b.imageSource(paint["url"], t)
+			if err != nil {
+				b.assets.warn(fmt.Sprintf("image fill: %v", err))
+				continue
+			}
+			mode, _ := paint["mode"].(string)
+			size := map[string]string{"contain": "contain", "stretch": "100% 100%"}[mode]
+			layers = append(layers, fmt.Sprintf("url(%q) center/%s no-repeat", src, orDefault(size, "cover")))
+		case pen.PaintMeshGradientType:
+			if src, ok := b.meshSource(paint, t); ok {
+				layers = append(layers, fmt.Sprintf("url(%q) center/100%% 100%% no-repeat", src))
+			}
+		}
+	}
+	return strings.Join(layers, ",")
 }
 
 // imageSource returns the src for an image paint's url, adding a local file

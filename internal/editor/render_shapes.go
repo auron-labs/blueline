@@ -42,9 +42,11 @@ func (st *drawState) textSpan(n *pen.Node, t pen.Theme, content string) ui.Span 
 	ls, _ := st.d.EvalNum(n, "letterSpacing", t)
 	underline, _ := st.d.EvalBool(n, "underline", t)
 	strike, _ := st.d.EvalBool(n, "strikethrough", t)
-	c, ok := evalColor(st.d, defaultFill(n), t)
-	if !ok {
-		c = ui.RGB(32, 36, 48) // default text ink
+	c := ui.RGB(32, 36, 48) // default text ink
+	if list := enabledFills(n); len(list) == 1 {
+		if solid, ok := evalColor(st.d, list[0], t); ok {
+			c = solid
+		}
 	}
 	return ui.Span{
 		Text: content, Font: family, Size: float32(fs), Weight: weight,
@@ -58,9 +60,26 @@ func defaultFill(n *pen.Node) any {
 	return v
 }
 
-// lineHeightSpan applies the lineHeight multiplier by scaling the span
-// size used for layout only when measuring — painter spans take the
-// font's natural leading; we emulate via padding when needed.
+// enabledFills lists n's fills that paint, bottom first.
+func enabledFills(n *pen.Node) []any {
+	var out []any
+	for _, f := range pen.FillList(n.Props["fill"]) {
+		if pen.PaintEnabled(f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// inkIsPaint reports whether n's text needs its fills painted through the
+// glyphs rather than a single colour.
+func (st *drawState) inkIsPaint(n *pen.Node) bool {
+	list := enabledFills(n)
+	return len(list) > 1 || len(list) == 1 && pen.PaintType(list[0]) != pen.PaintColorType
+}
+
+// text paints a text node. A single solid fill is the glyphs' colour; any
+// other fills are painted through the glyphs.
 func (st *drawState) text(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
 	n := e.Node
 	content, _ := st.d.EvalStr(n, "content", t)
@@ -69,6 +88,23 @@ func (st *drawState) text(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 	}
 	span := st.textSpan(n, t, content)
 	span.Color = withAlpha(span.Color, opacity)
+	pl := st.placeText(p, n, box, t, span)
+	if st.inkIsPaint(n) {
+		st.paintedText(p, e, box, t, opacity, span, pl)
+		return
+	}
+	st.drawSpan(p, span, pl)
+}
+
+// textPlacement is where a text node's laid-out lines go, in document units.
+type textPlacement struct {
+	x, y, w, h float64
+	wrap       float32
+}
+
+// placeText lays the text out at document size, so that zooming moves and
+// sizes it without wrapping it differently.
+func (st *drawState) placeText(p *ui.Painter, n *pen.Node, box pen.Rect, t pen.Theme, span ui.Span) textPlacement {
 	growth, _ := st.d.EvalStr(n, "textGrowth", t)
 	align, _ := st.d.EvalStr(n, "textAlign", t)
 	valign, _ := st.d.EvalStr(n, "textAlignVertical", t)
@@ -76,8 +112,6 @@ func (st *drawState) text(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 	if growth == "fixed-width" || growth == "fixed-width-height" {
 		wrap = float32(box.W)
 	}
-	// Placed from the text laid out at document size, so that zooming moves
-	// and sizes it without wrapping it differently.
 	w, h := p.MeasureText(wrap, span)
 	dx := float32(0)
 	switch align {
@@ -93,21 +127,25 @@ func (st *drawState) text(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 	case "bottom":
 		dy = float32(box.H) - h
 	}
-	x, y := float64(dx)+box.X, float64(dy)+box.Y
+	return textPlacement{x: float64(dx) + box.X, y: float64(dy) + box.Y, w: float64(w), h: float64(h), wrap: wrap}
+}
+
+// drawSpan paints the placed text with the span's colour.
+func (st *drawState) drawSpan(p *ui.Painter, span ui.Span, pl textPlacement) {
 	if !st.baked {
-		p.RichText(float32(x), float32(y), wrap, span)
+		p.RichText(float32(pl.x), float32(pl.y), pl.wrap, span)
 		return
 	}
 	scaled := span
 	scaled.Size, scaled.LetterSpacing = st.px(float64(span.Size)), st.px(float64(span.LetterSpacing))
 	// Text that fits one line needs no breaking.
-	if natural, _ := p.MeasureText(0, span); wrap == 0 || natural <= wrap && !strings.Contains(content, "\n") {
-		p.RichText(st.px(x), st.px(y), 0, scaled)
+	if natural, _ := p.MeasureText(0, span); pl.wrap == 0 || natural <= pl.wrap && !strings.Contains(span.Text, "\n") {
+		p.RichText(st.px(pl.x), st.px(pl.y), 0, scaled)
 		return
 	}
-	for _, line := range wrappedLines(span, wrap) {
+	for _, line := range wrappedLines(span, pl.wrap) {
 		scaled.Text = line.text
-		p.RichText(st.px(x), st.px(y+float64(line.y)), 0, scaled)
+		p.RichText(st.px(pl.x), st.px(pl.y+float64(line.y)), 0, scaled)
 	}
 }
 

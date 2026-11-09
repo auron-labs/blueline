@@ -1307,7 +1307,9 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 				a.numField(c, e, "lineHeight", "Line", 0, 10)
 				a.numField(c, e, "letterSpacing", "Spacing", -20, 100)
 			})
-			a.colorField(c, e, "fill", "Color")
+			if n.Type == "note" {
+				a.colorField(c, e, "fill", "Color")
+			}
 			a.strField(c, e, "fontStyle", "Style")
 			a.selectField(c, e, "textAlign", "Align", "left", []string{"left", "center", "right", "justify"})
 			a.selectField(c, e, "textGrowth", "Resize", "auto", []string{"auto", "fixed-width", "fixed-width-height"})
