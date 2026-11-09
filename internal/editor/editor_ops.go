@@ -598,6 +598,7 @@ Select      click a screen, then the elements inside it · ⌘click deepest · �
 Scale       K, then drag a handle: size, strokes, effects, radii and text scale together · ⌥ from centre
 Edit        ⌘C/X/V copy/cut/paste · ⌘⇧R paste-replace · ⌘⇧C copy as PNG · ⌘⌥C copy as HTML · ⌘D duplicate · ⌫/Del delete
 Arrange     ⌘G/⌘⇧G group · ⌘⌥G frame · [ ] reorder · ⇧A/⇧⌥A flex · ⇧H/⇧V flip · ⌥WASD align · ⌥H/V center
+Text        ⌘B bold · ⌘I italic · ⌘⇧, . size · ⌘⌥, . weight · ⌥, . letter spacing · ⌥⇧, . line height
 Component   ⌘⌥K create · ⌘⌥X detach
 View        ⌘' pixel grid · ⌘⇧' snap-pixel · arrows nudge (⇧ = big) · ⌘⇧B browser
 Layers      click select · double-click rename · eye hide · drag reparent · right-click menu

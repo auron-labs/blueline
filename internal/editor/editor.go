@@ -1497,6 +1497,9 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 		}
 		return true
 	}
+	if s.textHotkey(ev) {
+		return true
+	}
 	switch {
 	case ev.Key == ui.KeyF5:
 		s.startPresent()
