@@ -47,12 +47,12 @@ func (s *session) checkFindings() []pen.BindingFinding {
 
 // similarIcons suggests icons for a name that is not one, trying its first
 // word when no icon contains the whole name.
-func similarIcons(name string) []string {
-	if similar := searchIcons(name, 3); len(similar) > 0 {
+func similarIcons(lib *iconLibrary, name string) []string {
+	if similar := searchIcons(lib, name, 3); len(similar) > 0 {
 		return similar
 	}
 	first, _, _ := strings.Cut(canonicalIconName(name), "-")
-	return searchIcons(first, 3)
+	return searchIcons(lib, first, 3)
 }
 
 // iconFindings reports icon layers that draw as a placeholder.
@@ -65,9 +65,12 @@ func (s *session) iconFindings() []pen.BindingFinding {
 			}
 			name, _ := s.doc.EvalStr(n, "icon", nil)
 			library, _ := s.doc.EvalStr(n, "library", nil)
-			if _, problem := lookupIcon(library, name); problem != "" {
-				if similar := similarIcons(name); len(similar) > 0 {
-					problem += "; similar: " + strings.Join(similar, ", ")
+			weight, _ := s.doc.EvalNum(n, "weight", nil)
+			if _, problem := lookupIcon(library, name, weight); problem != "" {
+				if lib, ok := findIconLibrary(library); ok {
+					if similar := similarIcons(lib, name); len(similar) > 0 {
+						problem += "; similar: " + strings.Join(similar, ", ")
+					}
 				}
 				findings = append(findings, pen.BindingFinding{NodeID: n.ID, Property: "icon", Kind: pen.FindingUnknownIcon, Value: name, Problem: problem})
 			}

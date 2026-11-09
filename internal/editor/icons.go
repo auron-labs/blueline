@@ -1,13 +1,17 @@
 package editor
 
-// icons.go resolves `icon` nodes to the bundled Lucide set. The schema's
-// `library` also names Feather, whose icons Lucide continues, so both draw
-// from the same set; the Material Symbols and Phosphor libraries are not
-// bundled.
+// icons.go resolves `icon` nodes to the bundled icon sets: Lucide (which also
+// draws the schema's Feather library, whose icons Lucide continues), Material
+// Symbols in three styles, and Phosphor.
 
 //go:generate go run ../../cmd/genlucide
+//go:generate go run ../../cmd/genicons
 
 import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"embed"
 	"fmt"
 	"slices"
 	"strings"
@@ -43,47 +47,188 @@ func canonicalIconName(name string) string {
 	return strings.NewReplacer("_", "-", " ", "-").Replace(name)
 }
 
-// iconLibraryBundled reports whether library names a set drawn from Lucide.
-// An unset library means Lucide, the editor's default.
-func iconLibraryBundled(library string) bool {
-	switch strings.ToLower(strings.TrimSpace(library)) {
-	case "", "lucide", "feather":
-		return true
-	}
-	return false
+// iconData holds the Material Symbols and Phosphor sets, one gzipped file per
+// style or weight, written by `go generate ./internal/editor`.
+//
+//go:embed icondata/*.tsv.gz
+var iconData embed.FS
+
+// glyphSet is one style of a filled icon library, decoded on first use.
+type glyphSet struct {
+	file    string
+	viewBox string
+
+	once    sync.Once
+	paths   map[string]string // icon name to path data
+	byCanon map[string]string // canonical name to icon name
+	names   []string          // sorted
+	svgs    sync.Map          // icon name to *ui.SVG
 }
 
-// resolveIconName returns the Lucide name for a library and icon name. When
-// there is none it returns why, worded for the person fixing the node.
-func resolveIconName(library, name string) (string, string) {
-	if !iconLibraryBundled(library) {
-		return "", fmt.Sprintf("the %q icon library is not bundled; use a Lucide icon name", library)
+func (g *glyphSet) load() {
+	g.once.Do(func() {
+		g.paths, g.byCanon = map[string]string{}, map[string]string{}
+		raw, err := iconData.ReadFile("icondata/" + g.file)
+		if err != nil {
+			panic(err)
+		}
+		zr, err := gzip.NewReader(bytes.NewReader(raw))
+		if err != nil {
+			panic(err)
+		}
+		defer zr.Close()
+		scanner := bufio.NewScanner(zr)
+		scanner.Buffer(nil, 1<<20)
+		for scanner.Scan() {
+			name, d, ok := strings.Cut(scanner.Text(), "\t")
+			if !ok {
+				continue
+			}
+			g.paths[name] = d
+			g.byCanon[canonicalIconName(name)] = name
+			g.names = append(g.names, name)
+		}
+		if err := scanner.Err(); err != nil {
+			panic(err)
+		}
+	})
+}
+
+func (g *glyphSet) svg(name string) *ui.SVG {
+	if cached, ok := g.svgs.Load(name); ok {
+		return cached.(*ui.SVG)
+	}
+	svg := ui.MustParseSVG([]byte(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="%s" fill="currentColor"><path d="%s"/></svg>`, g.viewBox, g.paths[name])))
+	cached, _ := g.svgs.LoadOrStore(name, svg)
+	return cached.(*ui.SVG)
+}
+
+// iconLibrary is a library the schema's `library` property can name.
+type iconLibrary struct {
+	value string   // what the picker writes to `library`
+	label string   // what the picker shows
+	keys  []string // canonical names accepted in `library`
+	// sets is nil for Lucide; otherwise it picks the style for a node weight.
+	sets func(weight float64) *glyphSet
+}
+
+func materialSet(style string) func(float64) *glyphSet {
+	set := &glyphSet{file: "material-" + style + ".tsv.gz", viewBox: "0 -960 960 960"}
+	return func(float64) *glyphSet { return set }
+}
+
+// phosphorSets maps the schema's 100-700 weight to the nearest weight Phosphor
+// draws.
+func phosphorSets() func(float64) *glyphSet {
+	mk := func(w string) *glyphSet { return &glyphSet{file: "phosphor-" + w + ".tsv.gz", viewBox: "0 0 256 256"} }
+	thin, light, regular, bold := mk("thin"), mk("light"), mk("regular"), mk("bold")
+	return func(weight float64) *glyphSet {
+		switch {
+		case weight <= 0:
+			return regular
+		case weight < 200:
+			return thin
+		case weight < 350:
+			return light
+		case weight <= 500:
+			return regular
+		}
+		return bold
+	}
+}
+
+var iconLibraries = []iconLibrary{
+	{value: "lucide", label: "Lucide", keys: []string{"lucide", "feather"}},
+	{value: "Material Symbols Outlined", label: "Material Outlined", keys: []string{"material-symbols-outlined"}, sets: materialSet("outlined")},
+	{value: "Material Symbols Rounded", label: "Material Rounded", keys: []string{"material-symbols-rounded"}, sets: materialSet("rounded")},
+	{value: "Material Symbols Sharp", label: "Material Sharp", keys: []string{"material-symbols-sharp"}, sets: materialSet("sharp")},
+	{value: "phosphor", label: "Phosphor", keys: []string{"phosphor"}, sets: phosphorSets()},
+}
+
+// findIconLibrary returns the library a `library` value names; an unset value
+// means Lucide, the editor's default.
+func findIconLibrary(library string) (*iconLibrary, bool) {
+	key := canonicalIconName(library)
+	for i := range iconLibraries {
+		if key == "" && i == 0 || slices.Contains(iconLibraries[i].keys, key) {
+			return &iconLibraries[i], true
+		}
+	}
+	return nil, false
+}
+
+// iconRef is a resolved icon: its library, drawing weight and exact name.
+type iconRef struct {
+	lib    *iconLibrary
+	weight float64
+	name   string
+}
+
+// resolveIcon finds an icon by library and name. When there is none it
+// returns why, worded for the person fixing the node.
+func resolveIcon(library, name string, weight float64) (iconRef, string) {
+	lib, ok := findIconLibrary(library)
+	if !ok {
+		return iconRef{}, fmt.Sprintf("there is no %q icon library; use %s", library, iconLibraryChoices())
 	}
 	canonical := canonicalIconName(name)
 	if canonical == "" {
-		return "", "no icon name is set"
+		return iconRef{}, "no icon name is set"
 	}
-	if target, ok := lucideAliases[canonical]; ok {
-		canonical = target
+	if lib.sets == nil {
+		if target, ok := lucideAliases[canonical]; ok {
+			canonical = target
+		}
+		if _, ok := lucideAccessors[canonical]; ok {
+			return iconRef{lib, weight, canonical}, ""
+		}
+		return iconRef{}, fmt.Sprintf("there is no Lucide icon named %q", name)
 	}
-	if _, ok := lucideAccessors[canonical]; ok {
-		return canonical, ""
+	set := lib.sets(weight)
+	set.load()
+	if real, ok := set.byCanon[canonical]; ok {
+		return iconRef{lib, weight, real}, ""
 	}
-	return "", fmt.Sprintf("there is no Lucide icon named %q", name)
+	return iconRef{}, fmt.Sprintf("there is no %s icon named %q", lib.label, name)
 }
 
-// lookupIcon returns the SVG for a library and icon name, or why there is
-// none.
-func lookupIcon(library, name string) (*ui.SVG, string) {
-	canonical, problem := resolveIconName(library, name)
+func iconLibraryChoices() string {
+	values := make([]string, len(iconLibraries))
+	for i, lib := range iconLibraries {
+		values[i] = lib.value
+	}
+	return strings.Join(values, ", ")
+}
+
+func (r iconRef) svg() *ui.SVG {
+	if r.lib.sets == nil {
+		return lucideAccessors[r.name]()
+	}
+	return r.lib.sets(r.weight).svg(r.name)
+}
+
+// lookupIcon returns the SVG for a library, icon name and weight, or why
+// there is none.
+func lookupIcon(library, name string, weight float64) (*ui.SVG, string) {
+	ref, problem := resolveIcon(library, name, weight)
 	if problem != "" {
 		return nil, problem
 	}
-	return lucideAccessors[canonical](), ""
+	return ref.svg(), ""
 }
 
-// iconNames lists every Lucide icon name, sorted.
-var iconNames = sync.OnceValue(func() []string {
+// iconLibraryNames lists a library's icon names, sorted.
+func iconLibraryNames(lib *iconLibrary) []string {
+	if lib.sets != nil {
+		set := lib.sets(0)
+		set.load()
+		return set.names
+	}
+	return lucideNames()
+}
+
+// lucideNames lists every Lucide icon name, sorted.
+var lucideNames = sync.OnceValue(func() []string {
 	names := make([]string, 0, len(lucideAccessors))
 	for name := range lucideAccessors {
 		names = append(names, name)
@@ -96,7 +241,7 @@ var iconNames = sync.OnceValue(func() []string {
 // names starting with the query first, then names with a hyphen-separated
 // word starting with it, then the rest. A renamed icon's old name finds its
 // current icon.
-func searchIcons(query string, limit int) []string {
+func searchIcons(lib *iconLibrary, query string, limit int) []string {
 	canonical := canonicalIconName(query)
 	if canonical == "" || limit <= 0 {
 		return nil
@@ -107,22 +252,23 @@ func searchIcons(query string, limit int) []string {
 		rank int
 	}
 	var matches []match
-	for _, name := range iconNames() {
-		if !containsAll(name, words) {
+	for _, name := range iconLibraryNames(lib) {
+		key := canonicalIconName(name)
+		if !containsAll(key, words) {
 			continue
 		}
 		rank := 3
 		switch {
-		case name == canonical:
+		case key == canonical:
 			rank = 0
-		case strings.HasPrefix(name, canonical):
+		case strings.HasPrefix(key, canonical):
 			rank = 1
-		case strings.Contains(name, "-"+canonical):
+		case strings.Contains(key, "-"+canonical):
 			rank = 2
 		}
 		matches = append(matches, match{name, rank})
 	}
-	if target, ok := lucideAliases[canonical]; ok {
+	if target, ok := lucideAliases[canonical]; ok && lib.sets == nil {
 		matches = append(matches, match{target, 0})
 	}
 	slices.SortStableFunc(matches, func(a, b match) int {

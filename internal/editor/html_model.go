@@ -784,28 +784,36 @@ func (b *htmlBuilder) fontWeight(n *pen.Node, t pen.Theme) cssVal {
 	return cssVal{Text: fmtNum(w), Num: w}
 }
 
-// icon inlines the Lucide icon, or marks a missing one with a dashed box.
+// icon inlines the bundled icon, or marks a missing one with a dashed box.
 func (b *htmlBuilder) icon(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) {
 	d, n := b.s.doc, e.Node
 	name, _ := d.EvalStr(n, "icon", t)
 	library, _ := d.EvalStr(n, "library", t)
+	weight, _ := d.EvalNum(n, "weight", t)
 	el.setToken("color", b.ink(n, t).val())
-	canonical, problem := resolveIconName(library, name)
-	shapes, found := lucideShapes()[canonical]
-	if problem != "" || !found {
+	ref, problem := resolveIcon(library, name, weight)
+	shapes, found := lucideShapes()[ref.name]
+	if problem != "" || ref.lib.sets == nil && !found {
 		el.set("border", "1.5px dashed currentColor")
 		return
 	}
 	el.Tag = "svg"
 	el.attr("xmlns", "http://www.w3.org/2000/svg")
-	el.attr("viewBox", "0 0 24 24")
-	el.attr("fill", "none")
-	el.attr("stroke", "currentColor")
-	el.attr("stroke-width", "2")
-	el.attr("stroke-linecap", "round")
-	el.attr("stroke-linejoin", "round")
 	el.attr("aria-hidden", "true")
-	el.Inner = shapes
+	if ref.lib.sets == nil {
+		el.attr("viewBox", "0 0 24 24")
+		el.attr("fill", "none")
+		el.attr("stroke", "currentColor")
+		el.attr("stroke-width", "2")
+		el.attr("stroke-linecap", "round")
+		el.attr("stroke-linejoin", "round")
+		el.Inner = shapes
+		return
+	}
+	set := ref.lib.sets(ref.weight)
+	el.attr("viewBox", set.viewBox)
+	el.attr("fill", "currentColor")
+	el.Inner = fmt.Sprintf(`<path d="%s"/>`, set.paths[ref.name])
 }
 
 // vector draws a path or polygon as an inline svg stretched to its box.

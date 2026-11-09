@@ -355,19 +355,20 @@ func (st *drawState) svgGeometry(n *pen.Node, r ui.Rect, t pen.Theme) *ui.Path {
 	return sp.Path(r.X-vb.x*sx, r.Y-vb.y*sy, sx, sy)
 }
 
-// icon draws the bundled Lucide icon, else a dashed box with a question mark
+// icon draws the bundled icon, else a dashed box with a question mark
 // that check_design and the inspector explain.
 func (st *drawState) icon(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
 	n := e.Node
 	name, _ := st.d.EvalStr(n, "icon", t)
 	library, _ := st.d.EvalStr(n, "library", t)
+	weight, _ := st.d.EvalNum(n, "weight", t)
 	r := boxRect(box)
 	c, ok := evalColor(st.d, defaultFill(n), t)
 	if !ok {
 		c = ui.RGB(32, 36, 48)
 	}
 	c = withAlpha(c, opacity)
-	if svg, problem := lookupIcon(library, name); problem == "" {
+	if svg, problem := lookupIcon(library, name, weight); problem == "" {
 		p.Icon(svg, r, c)
 		return
 	}
