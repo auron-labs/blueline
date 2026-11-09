@@ -18,9 +18,10 @@ func TestAgentDiscovery(t *testing.T) {
 		want        map[string][]string
 	}{
 		{"native", []string{"gemini", "opencode", "kimi", "kiro-cli", "codex"}, map[string][]string{
-			"Gemini CLI · ACP": {"--acp"}, "OpenCode · ACP": {"acp"}, "Kimi Code CLI · ACP": {"acp"}, "Kiro CLI · ACP": {"acp"}, "Codex · CLI": nil,
+			"Gemini CLI": {"--acp"}, "OpenCode": {"acp"}, "Kimi Code CLI": {"acp"}, "Kiro CLI": {"acp", "--agent-engine=v3"}, "Codex · CLI": nil,
 		}},
-		{"adapter without base CLI", []string{"codex-acp", "claude-agent-acp"}, map[string][]string{"Codex · ACP": nil, "Claude Code · ACP": nil}},
+		{"adapter without base CLI", []string{"codex-acp", "claude-agent-acp"}, map[string][]string{"Codex ACP": {}, "Claude Agent ACP": {}}},
+		{"any installed ACP harness", []string{"goose"}, map[string][]string{"Goose": {"acp"}}},
 		{"base CLI without adapter", []string{"claude"}, map[string][]string{}},
 		{"config without executable", nil, map[string][]string{}},
 	} {

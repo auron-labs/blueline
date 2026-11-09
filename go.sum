@@ -2,8 +2,8 @@ github.com/HugoSmits86/nativewebp v1.3.0 h1:n1egtEzSV4KwFtealr7dzdYq1wI/uj/bOQ/Q
 github.com/HugoSmits86/nativewebp v1.3.0/go.mod h1:YNQuWenlVmSUUASVNhTDwf4d7FwYQGbGhklC8p72Vr8=
 github.com/Masterminds/semver/v3 v3.5.0 h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAwZ/2OOE=
 github.com/Masterminds/semver/v3 v3.5.0/go.mod h1:4V+yj/TJE1HU9XfppCwVMZq3I84lprf4nC11bSS5beM=
-github.com/auron-labs/harness-detect/packages/golang v0.2.1 h1:2UAv9zvimqdqNdsISuAx6z9OtZpwC5HmBzigHvIPnFs=
-github.com/auron-labs/harness-detect/packages/golang v0.2.1/go.mod h1:5XSAwA6Yr/07yXI9uQtG4q66dEG9HMbVkECUjd4ZnD8=
+github.com/auron-labs/harness-detect/packages/golang v0.4.0 h1:TCOU/XlJzDgTmnOeOY1e3fKtbXJzHG7E0rCxaUQHkIU=
+github.com/auron-labs/harness-detect/packages/golang v0.4.0/go.mod h1:O3+nm0yB6RNpdvj7xaeWkC26NSOh07MHJuMCbcDMja4=
 github.com/auron-labs/mygo-framework v0.0.0-20261102082908-9e436370a399 h1:aAyn3YtQ69hGI7jcdVd49UCCDC1H/lnoHJcDlrcJNL8=
 github.com/auron-labs/mygo-framework v0.0.0-20261102082908-9e436370a399/go.mod h1:l8ZZ3GrVuqhMvGEtIlwHi9wW0q8DccvwYwS0P34Qi0k=
 github.com/auron-labs/mygo-mcp v0.1.0 h1:paIt8gO7UClcLJphqXAwtQlzpD8Y2RU7Ief0HLrXlv8=

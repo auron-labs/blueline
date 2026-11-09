@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,43 +21,21 @@ type Provider struct {
 }
 
 func DetectProviders() ([]Provider, error) {
-	found, err := harnessdetect.DetectInstalledHarnesses(harnessdetect.CheckOptions{})
+	var providers []Provider
+	codex, err := harnessdetect.CheckHarness("codex", harnessdetect.CheckOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("detect local agents: %w", err)
 	}
-	var providers []Provider
-	var codex *Provider
-	// shortcut: harness-detect has no ACP launch metadata; move these recipes upstream when it does.
-	commands := map[string][]string{
-		"gemini-cli":    {"--acp"},
-		"opencode":      {"acp"},
-		"kimi-code-cli": {"acp"},
-		"kiro-cli":      {"acp"},
+	// Config directories alone do not establish that Codex is runnable.
+	if codex.ExecutablePath != nil && filepath.IsAbs(*codex.ExecutablePath) {
+		providers = append(providers, Provider{Name: "Codex · CLI", executable: *codex.ExecutablePath, codex: true})
 	}
-	for _, harness := range found {
-		// Config directories alone do not establish that a harness is runnable.
-		if harness.ExecutablePath == nil || !filepath.IsAbs(*harness.ExecutablePath) {
-			continue
-		}
-		if harness.Key == "codex" {
-			codex = &Provider{Name: "Codex · CLI", executable: *harness.ExecutablePath, codex: true}
-		}
-		if args, ok := commands[harness.Key]; ok {
-			providers = append(providers, Provider{Name: harness.Name + " · ACP", executable: *harness.ExecutablePath, args: args})
-		}
+	launches, err := harnessdetect.DetectInstalledACPLaunches(harnessdetect.CheckOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("detect local agents: %w", err)
 	}
-	// Adapters can bundle the harness and are not yet in harness-detect's registry.
-	for _, adapter := range []struct{ name, executable string }{
-		{"Codex · ACP", "codex-acp"},
-		{"Claude Code · ACP", "claude-agent-acp"},
-	} {
-		path, err := exec.LookPath(adapter.executable)
-		if err == nil && filepath.IsAbs(path) {
-			providers = append(providers, Provider{Name: adapter.name, executable: path})
-		}
-	}
-	if codex != nil {
-		providers = append([]Provider{*codex}, providers...)
+	for _, launch := range launches {
+		providers = append(providers, Provider{Name: launch.Name, executable: launch.Command, args: launch.Args})
 	}
 	return providers, nil
 }
