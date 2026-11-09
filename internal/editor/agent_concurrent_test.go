@@ -228,7 +228,7 @@ func TestStoppingOneProjectsAgentLeavesTheOtherRunning(t *testing.T) {
 	mu.Lock()
 	a.app.finishAgent(a.ctx, a.panel, a.token, "Made the home screen", nil)
 	mu.Unlock()
-	if text := a.panel.messages[0].Text; !strings.HasPrefix(text, "Stopped before finishing.") || strings.Contains(text, "Made the home screen") || !strings.Contains(text, "Changed home.pen") {
+	if text := a.panel.messages[0].Text; text != "Stopped before finishing." {
 		t.Fatalf("stopped agent reported %q", text)
 	}
 	if !h.projectBusy(&two.project, "") || h.projectBusy(&one.project, "") {
@@ -247,7 +247,7 @@ func TestStoppingOneProjectsAgentLeavesTheOtherRunning(t *testing.T) {
 	mu.Lock()
 	b.app.finishAgent(context.Background(), b.panel, b.token, "Made the profile screen", nil)
 	mu.Unlock()
-	if text := b.panel.messages[0].Text; !strings.HasPrefix(text, "Made the profile screen") || !strings.Contains(text, "Changed profile.pen") {
+	if text := b.panel.messages[0].Text; text != "Made the profile screen" {
 		t.Fatalf("running agent reported %q", text)
 	}
 	if h.sessions[one.designs[0]].doc.NodeCount() != 1 || h.sessions[two.designs[0]].doc.NodeCount() != 2 {

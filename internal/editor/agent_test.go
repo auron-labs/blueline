@@ -91,7 +91,7 @@ func TestAgentCompletion(t *testing.T) {
 			}
 			switch mode {
 			case "success":
-				if !strings.Contains(text, "Made the home screen") || !strings.Contains(text, "Changed home.pen") {
+				if text != "Made the home screen" {
 					t.Fatalf("success message=%q", text)
 				}
 			case "answer":
@@ -103,7 +103,7 @@ func TestAgentCompletion(t *testing.T) {
 					t.Fatalf("failure message=%q", text)
 				}
 			case "cancel":
-				if !strings.HasPrefix(text, "Stopped before finishing.") || !strings.Contains(text, "Changed home.pen") {
+				if text != "Stopped before finishing." {
 					t.Fatalf("canceled message=%q", text)
 				}
 			case "closed":

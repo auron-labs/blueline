@@ -168,7 +168,6 @@ func (a *editorApp) agentView(c *ui.Context) {
 				c.After(time.Second)
 				agentSteps(c, p.live, "live", colors)
 				components.Text(c, fmt.Sprintf("Working · %ds", int(time.Since(p.started).Seconds()))).TextColor(colors.accent)
-				components.Text(c, "Changes appear in the editor as the agent works.").Wrap().TextColor(colors.muted)
 			}
 		})
 		ui.Column(c).Padding(12).Gap(8).Children(func() {
@@ -379,7 +378,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	}
 	steps := p.live
 	p.running, p.cancel, p.turn, p.live, p.pending = false, nil, "", nil, nil
-	changed := appTools.endTurn(token)
+	appTools.endTurn(token)
 	// Other windows in the project were waiting on this turn; nothing else
 	// would redraw them to enable their Send.
 	appTools.invalidateSessions()
@@ -399,13 +398,6 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 		text = "The agent stopped: " + err.Error()
 	case text == "":
 		text = "Done."
-	}
-	if len(changed) > 0 {
-		names := make([]string, len(changed))
-		for i, path := range changed {
-			names[i] = filepath.Base(path)
-		}
-		text += "\nChanged " + strings.Join(names, ", ") + ". Undo reverts each design's changes in one step."
 	}
 	p.notice = ""
 	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: text, Steps: steps})
