@@ -586,6 +586,7 @@ func (d *dashboard) projectsView(c *ui.Context) {
 			ui.Box(c).Grow(1)
 			components.TextBox(c, &d.projectSearch, components.TextBoxOptions{}).Placeholder("Search projects…").Label("Search projects").Width(min(320, max(180, width-680))).Height(36)
 			projectButton(c, "Documents", nil, components.ButtonSecondary).OnClick(func() { d.documents = true })
+			projectButton(c, "Settings", lucide.Settings(), components.ButtonSecondary).OnClick(openSettings)
 			if !d.adding {
 				projectButton(c, "Add project", lucide.Plus(), components.ButtonPrimary).OnClick(d.beginAddProject)
 			}

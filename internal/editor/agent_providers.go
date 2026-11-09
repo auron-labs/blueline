@@ -5,6 +5,8 @@ import (
 	"log"
 	"slices"
 
+	"github.com/egoist/mygo"
+
 	"penpoc/internal/agent"
 	"penpoc/internal/errreport"
 )
@@ -38,6 +40,9 @@ func (p *agentPanel) setProviders(providers []agent.Provider, err error) {
 		p.provider = ""
 		if len(providers) > 0 {
 			p.provider = providers[0].Name
+		}
+		if slices.ContainsFunc(providers, func(provider agent.Provider) bool { return provider.Name == appPrefs.DefaultAgent }) {
+			p.provider = appPrefs.DefaultAgent
 		}
 	}
 }
@@ -97,15 +102,19 @@ func choiceNames(choices []agent.Choice) []string {
 
 // loadAgentOptions asks the selected provider for its models and efforts,
 // once per selection. A provider that cannot say simply shows no selectors.
-func (a *editorApp) loadAgentOptions() {
-	p, win := &a.agent, a.win
+func (a *editorApp) loadAgentOptions() { a.agent.loadOptions(a.win, a.agentWorkDir) }
+
+func (a *editorApp) refreshAgentProviders() { a.agent.refreshProviders(a.win, a.agentWorkDir) }
+
+// loadOptions runs the provider's session in the folder workDir names.
+func (p *agentPanel) loadOptions(win *mygo.Window, workDir func() string) {
 	provider, ok := p.selectedProvider()
 	if !ok || win == nil || p.closed || p.optionsFor == p.provider {
 		return
 	}
 	name := p.provider
 	p.optionsFor, p.options = name, agent.Options{}
-	dir := a.agentWorkDir()
+	dir := workDir()
 	go func() {
 		defer errreport.Recover()
 		options, err := provider.Options(context.Background(), dir)
@@ -120,8 +129,7 @@ func (a *editorApp) loadAgentOptions() {
 	}()
 }
 
-func (a *editorApp) refreshAgentProviders() {
-	p, win := &a.agent, a.win
+func (p *agentPanel) refreshProviders(win *mygo.Window, workDir func() string) {
 	if win == nil || p.closed || p.discovering || p.running {
 		return
 	}
@@ -133,7 +141,7 @@ func (a *editorApp) refreshAgentProviders() {
 			if !p.closed {
 				p.setProviders(providers, err)
 				p.optionsFor = ""
-				a.loadAgentOptions()
+				p.loadOptions(win, workDir)
 			}
 		})
 	}()

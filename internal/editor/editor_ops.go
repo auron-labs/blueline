@@ -33,6 +33,7 @@ type prefs struct {
 	ReduceMotion bool    `json:"reduceMotion"`
 	Appearance   string  `json:"appearance"` // "system" | "light" | "dark"
 
+	DefaultAgent string                 `json:"defaultAgent,omitempty"` // agent provider new Agent panels start with
 	AgentChoices map[string]agentChoice `json:"agentChoices,omitempty"` // model and effort per agent provider
 	Skills       []string               `json:"skills,omitempty"`       // SKILL.md files the person added to the Agent composer
 }

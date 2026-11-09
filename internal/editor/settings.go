@@ -1,0 +1,90 @@
+package editor
+
+// settings.go: the app-wide settings window. Settings are stored in
+// prefs.json and apply to every project.
+
+import (
+	"os"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/oneo-me/onevra/source/components"
+
+	"penpoc/internal/projects"
+)
+
+type settingsWindow struct {
+	win *mygo.Window
+	// agent reuses the Agent panel's provider discovery and model choices.
+	agent agentPanel
+}
+
+var settings *settingsWindow
+
+// openSettings shows the settings window, focusing it if it is already open.
+func openSettings() {
+	if settings != nil && !settings.win.IsDestroyed() {
+		settings.win.Focus()
+		return
+	}
+	s := &settingsWindow{}
+	settings = s
+	s.win = mygo.NewWindow(mygo.WindowOptions{
+		Title:     "Settings",
+		Width:     560,
+		Height:    420,
+		MinWidth:  420,
+		MinHeight: 300,
+		Content:   ui.View(s.view),
+	})
+	s.win.OnClosed(func() { s.agent.closed = true })
+	s.agent.refreshProviders(s.win, settingsWorkDir)
+}
+
+// settingsWorkDir is where agents are started to read their models: the
+// selected project, else the home folder.
+func settingsWorkDir() string {
+	if registered, err := projects.Load(); err == nil {
+		if i := projects.LoadSelected(registered); i >= 0 && i < len(registered) {
+			return registered[i].Path
+		}
+	}
+	home, _ := os.UserHomeDir()
+	return home
+}
+
+func (s *settingsWindow) view(c *ui.Context) {
+	applyAppearance(c)
+	colors := appPalette(c)
+	p := &s.agent
+	names := make([]string, len(p.providers))
+	for i, provider := range p.providers {
+		names[i] = provider.Name
+	}
+	ui.Column(c).Fill().Background(colors.bg).Padding(32).Gap(24).Children(func() {
+		components.Text(c, "Settings").Bold().FontSize(22)
+		ui.Column(c).FillWidth().Gap(12).Children(func() {
+			components.Text(c, "Default agent").Bold()
+			ui.Row(c).FillWidth().Gap(6).Children(func() {
+				ui.Select(c.Key("settings-agent"), &p.provider, names).Grow(1).MinWidth(0).Label("Agent").Disabled(p.discovering || len(names) == 0).OnChange(func() {
+					appPrefs.DefaultAgent = p.provider
+					appPrefs.save()
+					p.loadOptions(s.win, settingsWorkDir)
+				})
+				components.Button(c, "↻", components.ButtonSecondary).Label("Refresh local agents").Disabled(p.discovering).OnClick(func() { p.refreshProviders(s.win, settingsWorkDir) })
+			})
+			if len(p.options.Models) > 0 {
+				model, _ := p.selection()
+				name := choiceName(p.options.Models, model)
+				ui.Select(c.Key("settings-model"), &name, choiceNames(p.options.Models)).FillWidth().Label("Model").OnChange(func() {
+					p.choose(p.options.Models, name, func(choice *agentChoice, id string) { choice.Model = id })
+				})
+			}
+			if p.discovering {
+				components.Text(c, "Looking for local agents…").Wrap().FontSize(12).TextColor(colors.muted)
+			} else if p.discoveryNotice != "" {
+				components.Text(c, p.discoveryNotice).Wrap().FontSize(12).TextColor(colors.muted)
+			}
+		})
+	})
+}

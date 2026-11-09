@@ -93,6 +93,8 @@ func Run() error {
 		&mygo.MenuItem{Label: "Window", Submenu: []*mygo.MenuItem{
 			{Label: "Dashboard", Accelerator: "CmdOrCtrl+Shift+D",
 				Click: func(*mygo.MenuItem, *mygo.Window) { openDashboard() }},
+			{Label: "Settings…", Accelerator: "CmdOrCtrl+,",
+				Click: func(*mygo.MenuItem, *mygo.Window) { openSettings() }},
 			{Label: "Browser", Accelerator: "CmdOrCtrl+Shift+B",
 				Click: func(_ *mygo.MenuItem, w *mygo.Window) {
 					if app := editorApps[w]; app != nil {
