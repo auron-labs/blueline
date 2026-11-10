@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -171,10 +172,14 @@ func startACP(ctx context.Context, client *agentACPClient, provider Provider, di
 		if errors.Is(cleanupErr, context.DeadlineExceeded) {
 			cleanupErr = process.Close()
 		}
+		// The turn's outcome is already decided; a descendant the OS will not
+		// let us signal must not turn a finished turn into a failure.
+		if cleanupErr != nil {
+			log.Printf("agent: stopping %s: %v", provider.Name, cleanupErr)
+		}
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		err = errors.Join(err, cleanupErr)
 		if err != nil {
 			var rpcErr *acp.RequestError
 			if errors.As(err, &rpcErr) && rpcErr.Code == -32000 {
