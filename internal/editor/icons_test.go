@@ -3,14 +3,13 @@ package editor
 import (
 	"encoding/json"
 	"image"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 func renderIcon(t *testing.T, props string) (*image.RGBA, *session.Session) {
@@ -179,12 +178,45 @@ func TestPhosphorWeightChangesTheRendering(t *testing.T) {
 	if len(pixels) != 4 {
 		t.Errorf("weights drew %d distinct images, want 4 (ink %v)", len(pixels), ink)
 	}
-	if !(ink[100] < ink[300] && ink[300] < ink[400] && ink[400] < ink[700]) {
+	if ink[100] >= ink[300] || ink[300] >= ink[400] || ink[400] >= ink[700] {
 		t.Errorf("ink does not grow with weight: %v", ink)
 	}
 	unset, _ := renderIcon(t, `"library":"phosphor","icon":"heart"`)
 	regular, _ := renderIcon(t, `"library":"phosphor","icon":"heart","weight":400`)
 	if string(unset.Pix) != string(regular.Pix) {
 		t.Error("an unset weight does not draw regular")
+	}
+}
+
+// Icons the Lucide set lacks (a reported run saw them drawn as a scan glyph
+// and not flagged) must draw the placeholder and be reported, whichever way
+// the library is written.
+func TestMissingLucideIconsDrawThePlaceholderAndAreReported(t *testing.T) {
+	scan, _ := renderIcon(t, `"icon":"scan"`)
+	placeholder, _ := renderIcon(t, `"icon":"no-such-icon"`)
+	for _, name := range []string{"history", "align-justify"} {
+		for _, props := range []string{
+			`"icon":"` + name + `"`,
+			`"library":"lucide","icon":"` + name + `"`,
+			`"library":"Lucide","icon":"` + strings.ToUpper(name) + `"`,
+			`"library":"lucide","icon":"` + name + `","name":"` + name + `"`,
+		} {
+			img, s := renderIcon(t, props)
+			if string(img.Pix) == string(scan.Pix) {
+				t.Errorf("%s drew the scan glyph", props)
+			}
+			if string(img.Pix) != string(placeholder.Pix) {
+				t.Errorf("%s did not draw the placeholder", props)
+			}
+			var found []pen.BindingFinding
+			for _, f := range s.CheckFindings() {
+				if f.Kind == pen.FindingUnknownIcon {
+					found = append(found, f)
+				}
+			}
+			if len(found) != 1 || !strings.Contains(found[0].Problem, "similar: ") {
+				t.Errorf("%s: findings %+v", props, found)
+			}
+		}
 	}
 }

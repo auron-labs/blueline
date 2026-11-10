@@ -15,11 +15,20 @@ func (s *Session) CheckFindings() []pen.BindingFinding {
 	return append([]pen.BindingFinding{}, s.derived.findings...)
 }
 
+// iconSynonyms names the icon to suggest for a common name other libraries use
+// that has no Lucide match by text. They are only suggestions, never aliases.
+var iconSynonyms = map[string]string{"history": "clock"}
+
 // similarIcons suggests icons for a name that is not one, trying its first
 // word when no icon contains the whole name.
 func similarIcons(lib *icons.Library, name string) []string {
 	if similar := icons.Search(lib, name, 3); len(similar) > 0 {
 		return similar
+	}
+	if synonym, ok := iconSynonyms[icons.Canonical(name)]; ok {
+		if similar := icons.Search(lib, synonym, 3); len(similar) > 0 {
+			return similar
+		}
 	}
 	first, _, _ := strings.Cut(icons.Canonical(name), "-")
 	return icons.Search(lib, first, 3)
