@@ -15,6 +15,7 @@ import (
 
 	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
 )
 
 // hasFillList reports whether the layer's fill is edited as a list; notes and
@@ -75,10 +76,10 @@ var blendLabels = []string{
 }
 
 func (a *editorApp) fillSection(c *ui.Context, e *pen.Expanded) {
-	s := a.sess
+	s := a.cv
 	s.fillFocusFor(e)
 	fills := pen.FillList(e.Node.Props["fill"])
-	ui.Column(c.Key("fills-" + s.pathOf(e))).FillWidth().Gap(6).Children(func() {
+	ui.Column(c.Key("fills-" + e.Path())).FillWidth().Gap(6).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			components.Text(c, "Fill").Grow(1)
 			components.IconButton(c, lucide.Plus(), "Add fill", components.IconButtonCompact).OnClick(func() {
@@ -99,11 +100,11 @@ func (a *editorApp) fillSection(c *ui.Context, e *pen.Expanded) {
 }
 
 func (a *editorApp) fillRow(c *ui.Context, e *pen.Expanded, fills []any, i int) {
-	s := a.sess
+	s := a.cv
 	p := appPalette(c)
 	paint := fills[i]
 	enabled := pen.PaintEnabled(paint)
-	row := ui.Row(c.Key(fmt.Sprintf("fill-%s-%d", s.pathOf(e), i))).FillWidth().Gap(2).AlignItems(ui.Center).Padding(0, 2).Radius(6)
+	row := ui.Row(c.Key(fmt.Sprintf("fill-%s-%d", e.Path(), i))).FillWidth().Gap(2).AlignItems(ui.Center).Padding(0, 2).Radius(6)
 	if i == s.fillFocus.index {
 		row.Background(p.selected)
 	}
@@ -126,7 +127,8 @@ func (a *editorApp) fillRow(c *ui.Context, e *pen.Expanded, fills []any, i int) 
 			pick.Opacity(0.5)
 		}
 		if pick.Clicked() {
-			s.fillFocus = fillFocus{path: s.pathOf(e), index: i}
+			s.fillFocus = fillFocus{path: e.Path(), index: i}
+			s.crop.on = false
 		}
 		components.IconButton(c, lucide.ChevronUp(), fmt.Sprintf("Raise fill %d", i+1), components.IconButtonCompact).Disabled(i == len(fills)-1).OnClick(func() {
 			s.fillFocus.index = i + 1
@@ -143,21 +145,20 @@ func (a *editorApp) fillRow(c *ui.Context, e *pen.Expanded, fills []any, i int) 
 	})
 }
 
-// paintSwatch is a small preview of a paint.
 func (a *editorApp) paintSwatch(c *ui.Context, e *pen.Expanded, paint any) {
-	s := a.sess
-	theme := s.themeOf(e)
+	s := a.cv
+	theme := s.Doc.ThemeAt(e)
 	swatch := ui.Box(c).Width(18).Height(18).Radius(4).Border(1, appPalette(c).border)
 	switch pen.PaintType(paint) {
 	case pen.PaintColorType:
-		if color, ok := evalColor(s.doc, pen.PaintColor(paint), theme); ok {
+		if color, ok := render.EvalColor(s.Doc, pen.PaintColor(paint), theme); ok {
 			swatch.Background(color)
 		}
 	case pen.PaintGradientType:
 		m := paint.(map[string]any)
 		var stops []ui.GradientStop
 		for _, stop := range gradientStops(m) {
-			if color, ok := evalColor(s.doc, stop["color"], theme); ok {
+			if color, ok := render.EvalColor(s.Doc, stop["color"], theme); ok {
 				pos, _ := pen.Number(stop["position"])
 				stops = append(stops, ui.GradientStop{Color: color, At: float32(pos)})
 			}
@@ -170,7 +171,7 @@ func (a *editorApp) paintSwatch(c *ui.Context, e *pen.Expanded, paint any) {
 		spec := pen.ReadMesh(m)
 		var stops []ui.GradientStop
 		for i, raw := range pen.MeshColors(m, spec) {
-			if color, ok := evalColor(s.doc, raw, theme); ok && i < spec.Columns {
+			if color, ok := render.EvalColor(s.Doc, raw, theme); ok && i < spec.Columns {
 				stops = append(stops, ui.GradientStop{Color: color, At: float32(i) / float32(max(spec.Columns-1, 1))})
 			}
 		}
@@ -193,17 +194,16 @@ func gradientStops(paint map[string]any) []map[string]any {
 	return stops
 }
 
-// fillDetail edits fill i of the layer.
 func (a *editorApp) fillDetail(c *ui.Context, e *pen.Expanded, i int) {
-	s := a.sess
+	s := a.cv
 	value := e.Node.Props["fill"]
 	paint := pen.FillList(value)[i]
 	kind := pen.PaintType(paint)
-	key := fmt.Sprintf("%s-%d", s.pathOf(e), i)
+	key := fmt.Sprintf("%s-%d", e.Path(), i)
 	edit := func(label string, next any) { s.setFill(e, label, next) }
 	// typed edits to one field merge into a single undo step
 	typed := func(label string, next any) {
-		s.ws.Coalesce("fill:" + label + ":" + key)
+		s.WS.Coalesce("fill:" + label + ":" + key)
 		edit(label, next)
 	}
 
@@ -220,7 +220,7 @@ func (a *editorApp) fillDetail(c *ui.Context, e *pen.Expanded, i int) {
 			ui.Select(c.Key("fill-type-"+key), &current, labels).Label("Fill type").FillWidth().OnChange(func() {
 				for _, choice := range paintChoices {
 					if choice.label == current && choice.kind != kind {
-						s.fillFocus.crop = false
+						s.crop.on = false
 						edit("Change fill type", pen.ReplaceFill(value, i, pen.ConvertPaint(paint, choice.kind)))
 					}
 				}
@@ -342,7 +342,7 @@ func (a *editorApp) meshDetail(c *ui.Context, e *pen.Expanded, key string, value
 }
 
 func (a *editorApp) imageDetail(c *ui.Context, e *pen.Expanded, key string, value any, i int, paint map[string]any, edit, typed func(string, any)) {
-	s := a.sess
+	s := a.cv
 	url, _ := paint["url"].(string)
 	ui.TextInput(c.Key("image-url-"+key), &url).Placeholder("Image path").Label("Image path").FillWidth().OnChange(func() {
 		typed("Set image", pen.UpdateFill(value, i, func(p map[string]any) { p["url"] = url }))
@@ -367,11 +367,11 @@ func (a *editorApp) imageDetail(c *ui.Context, e *pen.Expanded, key string, valu
 		edit("Set image fit", pen.UpdateFill(value, i, func(p map[string]any) { p["mode"] = mode }))
 	})
 	_, cropped := paint["transform"]
-	if s.fillFocus.crop {
+	if s.crop.active() {
 		components.Text(c, "Drag the image to move it, or a corner to scale it.").Wrap().TextColor(appPalette(c).muted)
-		components.Button(c, "Done", components.ButtonPrimary).FillWidth().OnClick(func() { s.fillFocus.crop = false })
+		components.Button(c, "Done", components.ButtonPrimary).FillWidth().OnClick(func() { s.crop.on = false })
 	} else {
-		components.Button(c, "Crop", components.ButtonSecondary).FillWidth().OnClick(func() { s.fillFocus.crop = true })
+		components.Button(c, "Crop", components.ButtonSecondary).FillWidth().OnClick(func() { s.crop.on = true })
 	}
 	if cropped {
 		components.Button(c, "Reset crop", components.ButtonGhost).FillWidth().OnClick(func() {
@@ -381,8 +381,8 @@ func (a *editorApp) imageDetail(c *ui.Context, e *pen.Expanded, key string, valu
 }
 
 // setFillImage points image fill i at a file, copied next to the document.
-func (s *session) setFillImage(e *pen.Expanded, i int, src string) error {
-	name, _, err := s.copyImageBeside(src)
+func (s *canvas) setFillImage(e *pen.Expanded, i int, src string) error {
+	name, _, err := s.CopyImageBeside(src)
 	if err != nil {
 		return err
 	}
@@ -397,9 +397,9 @@ func (s *session) setFillImage(e *pen.Expanded, i int, src string) error {
 // same way as the inspector's other colour fields.
 // Typing merges into one undo step; binding and unlinking are steps of their own.
 func (a *editorApp) paintColorField(c *ui.Context, e *pen.Expanded, key, label string, raw any, set func(any)) {
-	s := a.sess
+	s := a.cv
 	name, bound := pen.VarName(raw)
-	value, err := s.doc.Eval(raw, s.themeOf(e))
+	value, err := s.Doc.Eval(raw, s.Doc.ThemeAt(e))
 	text := fmt.Sprint(value)
 	if value == nil {
 		text = ""
@@ -414,12 +414,12 @@ func (a *editorApp) paintColorField(c *ui.Context, e *pen.Expanded, key, label s
 				components.Button(c, "×", components.ButtonGhost).Label("Unlink "+label).Padding(0, 5).OnClick(func() { set(value) })
 			} else {
 				ui.TextInput(c.Key("value-"+key), &text).Grow(1).MinWidth(0).Label(label).OnChange(func() {
-					s.ws.Coalesce("fill-color:" + key)
+					s.WS.Coalesce("fill-color:" + key)
 					set(text)
 				})
 			}
 			components.Button(c, "◇", components.ButtonGhost).Label("Bind "+label).Padding(0, 5).PopoverMenuButton(func(m *ui.Menu) {
-				refs := tokenReferences(s.doc, "color")
+				refs := tokenReferences(s.Doc, "color")
 				if len(refs) == 0 {
 					m.Item("No applicable tokens").Disabled(true)
 				}

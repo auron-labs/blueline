@@ -3,6 +3,7 @@ package editor
 import (
 	"maps"
 	"path/filepath"
+	"slices"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -56,7 +57,7 @@ func (d *systemDocumentDialog) view(c *ui.Context, create func()) {
 		} else if d.system != nil {
 			components.Text(c, d.system.DesignSystem().Title)
 			components.Text(c, "Choose the design’s initial modes. These control the artwork, independently of app appearance.").Wrap().TextColor(appPalette(c).muted)
-			for _, axis := range sortedKeys(d.system.Themes) {
+			for _, axis := range slices.Sorted(maps.Keys(d.system.Themes)) {
 				axis := axis
 				components.Text(c, "Initial "+axis)
 				selected := d.modes[axis]
@@ -93,7 +94,7 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 		if source == "" {
 			path, err = projects.CreateProjectDesignSystem(p, title)
 		} else {
-			path, err = projects.CreateProjectDesignUsingSystem(p, source, modes)
+			path, err = projects.CreateNamedDesignUsingSystem(p, "Untitled", source, modes)
 		}
 		win.Update(func() {
 			d.busy = false
@@ -108,10 +109,10 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 }
 
 func (a *editorApp) systemAssets(c *ui.Context) {
-	s := a.sess
+	s := a.cv
 	components.Text(c, "DESIGN SYSTEM").FontSize(11).LetterSpacing(.8).TextColor(appPalette(c).muted)
-	if s.doc.DesignSystem() != nil {
-		components.Text(c, s.doc.DesignSystem().Title).Bold()
+	if s.Doc.DesignSystem() != nil {
+		components.Text(c, s.Doc.DesignSystem().Title).Bold()
 		components.Button(c, "New design using this system", components.ButtonSecondary).Disabled(a.activeProject() == nil).OnClick(func() {
 			if p := a.activeProject(); p != nil && a.doc != nil {
 				a.systemDialog = newDesignUsingSystemDialog(*p, a.doc.Path())
@@ -130,26 +131,26 @@ func (a *editorApp) systemAssets(c *ui.Context) {
 	if !saved {
 		components.Text(c, "Save the design before attaching a system.").Wrap().TextColor(appPalette(c).muted)
 	}
-	if s.doc.Penpoc != nil && s.doc.Penpoc.DesignSystemAlias != "" {
-		alias := s.doc.Penpoc.DesignSystemAlias
+	if s.Doc.Penpoc != nil && s.Doc.Penpoc.DesignSystemAlias != "" {
+		alias := s.Doc.Penpoc.DesignSystemAlias
 		label := alias
-		if lib := s.doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
+		if lib := s.Doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
 			label = lib.DesignSystem().Title
 		}
 		components.Text(c, label).Bold()
 		components.Button(c, "Open system", components.ButtonSecondary).OnClick(func() {
-			a.openNavigationDocument(s.doc.ImportPath(alias))
+			a.openNavigationDocument(s.Doc.ImportPath(alias))
 		})
 		components.Button(c, "Reload system", components.ButtonSecondary).OnClick(a.reloadDesignSystem)
-		if lib := s.doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
+		if lib := s.Doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
 			a.systemApplyAssets(c, alias, lib)
 		}
-		if err := s.doc.LibErrors()[alias]; err != nil {
+		if err := s.Doc.LibErrors()[alias]; err != nil {
 			components.Text(c, "System unavailable: "+err.Error()).Wrap().TextColor(c.Theme().Danger)
 		}
 	}
-	if s.libraryError != "" {
-		components.Text(c, s.libraryError).Wrap().TextColor(c.Theme().Danger)
+	if s.LibraryError != "" {
+		components.Text(c, s.LibraryError).Wrap().TextColor(c.Theme().Danger)
 	}
 	if a.systemError != "" {
 		components.Text(c, a.systemError).Wrap().TextColor(c.Theme().Danger)
@@ -186,20 +187,19 @@ func (a *editorApp) chooseDesignSystem() {
 }
 
 func (a *editorApp) attachDesignSystem(path string) {
-	if err := a.sess.ws.AttachDesignSystem(path); err != nil {
+	if err := a.cv.WS.AttachDesignSystem(path); err != nil {
 		a.systemError = err.Error()
 		return
 	}
 	a.systemError = ""
-	a.sess.libraryError = ""
-	a.sess.status = "Attached " + filepath.Base(path)
-	a.sess.refresh()
+	a.cv.LibraryError = ""
+	a.cv.Status = "Attached " + filepath.Base(path)
 }
 
 func (a *editorApp) reloadDesignSystem() {
 	a.systemError = ""
-	if err := a.sess.reloadLibraries(); err != nil {
+	if err := a.cv.ReloadLibraries(); err != nil {
 		return
 	}
-	a.sess.status = "Design system reloaded"
+	a.cv.Status = "Design system reloaded"
 }

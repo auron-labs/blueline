@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
 
 // copyAsSession opens two frames; the first holds a nested text layer.
-func copyAsSession(t *testing.T) *session {
+func copyAsSession(t *testing.T) *session.Session {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
 		{"type":"frame","id":"card","layout":"none","x":100,"y":50,"width":200,"height":120,"fill":"#3366FF","children":[
 			{"type":"text","id":"label","x":10,"y":20,"content":"SelectedLabel","fontSize":14,"fill":"#FFFFFF"}]},
@@ -21,15 +21,14 @@ func copyAsSession(t *testing.T) *session {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
+	s := session.New(doc)
 	return s
 }
 
 func TestSelectionPNGMatchesSelectionAtScale(t *testing.T) {
 	s := copyAsSession(t)
-	s.sel = []string{"card"}
-	data, err := s.selectionPNG(copyScale)
+	s.Sel = []string{"card"}
+	data, err := s.SelectionPNG(copyScale)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,8 +41,8 @@ func TestSelectionPNGMatchesSelectionAtScale(t *testing.T) {
 	}
 
 	// Nothing selected falls back to the whole document: 100..480 x 50..380.
-	s.sel = nil
-	data, err = s.selectionPNG(copyScale)
+	s.Sel = nil
+	data, err = s.SelectionPNG(copyScale)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,8 +54,8 @@ func TestSelectionPNGMatchesSelectionAtScale(t *testing.T) {
 
 func TestSelectionHTMLHoldsOnlyTheSelection(t *testing.T) {
 	s := copyAsSession(t)
-	s.sel = []string{"card"}
-	out := s.selectionHTML()
+	s.Sel = []string{"card"}
+	out := s.SelectionHTML()
 	if !strings.Contains(out, "SelectedLabel") || !strings.Contains(out, "#3366FF") {
 		t.Fatalf("selected layer missing:\n%s", out)
 	}
@@ -69,8 +68,8 @@ func TestSelectionHTMLHoldsOnlyTheSelection(t *testing.T) {
 		t.Fatalf("nested layer not positioned inside its parent:\n%s", out)
 	}
 
-	s.sel = nil
-	out = s.selectionHTML()
+	s.Sel = nil
+	out = s.SelectionHTML()
 	if !strings.Contains(out, "SelectedLabel") || !strings.Contains(out, "UnselectedLabel") {
 		t.Fatalf("whole document expected when nothing is selected:\n%s", out)
 	}

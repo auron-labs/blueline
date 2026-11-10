@@ -18,11 +18,12 @@ import (
 	"golang.org/x/image/webp"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
 
 func TestExportSelectedHonoursScaleAndFormat(t *testing.T) {
 	s, dir := batchSession(t)
-	s.sel = []string{"a"} // 200x120
+	s.Sel = []string{"a"} // 200x120
 	for _, tc := range []struct {
 		format string
 		scale  float64
@@ -50,7 +51,7 @@ func TestExportSelectedHonoursScaleAndFormat(t *testing.T) {
 
 func TestExportSeveralLayersZipsOneFileEach(t *testing.T) {
 	s, dir := batchSession(t)
-	s.sel = []string{"a", "b"}
+	s.Sel = []string{"a", "b"}
 	for format, want := range map[string][]string{
 		"PNG": {"Card.png", "card-2.png"},
 		"SVG": {"Card.svg", "card-2.svg"},
@@ -97,10 +98,10 @@ func TestExportSelectedNeedsASelection(t *testing.T) {
 
 func TestExportFileNames(t *testing.T) {
 	s, _ := batchSession(t)
-	s.sel = []string{"a"}
-	one := s.selectionNodes()
-	s.sel = []string{"a", "b"}
-	two := s.selectionNodes()
+	s.Sel = []string{"a"}
+	one := s.SelectionNodes()
+	s.Sel = []string{"a", "b"}
+	two := s.SelectionNodes()
 	for _, tc := range []struct {
 		sel    int
 		format string
@@ -117,22 +118,22 @@ func TestExportFileNames(t *testing.T) {
 			t.Errorf("%d layers as %s = %q, want %q", tc.sel, tc.format, got, tc.want)
 		}
 	}
-	if got, want := safeFileName("a/b\\c:d"), "a-b-c-d"; got != want {
-		t.Errorf("safeFileName = %q, want %q", got, want)
+	if got, want := session.SafeFileName("a/b\\c:d"), "a-b-c-d"; got != want {
+		t.Errorf("session.SafeFileName = %q, want %q", got, want)
 	}
-	if got := safeFileName("  "); got != "layer" {
+	if got := session.SafeFileName("  "); got != "layer" {
 		t.Errorf("empty name = %q, want a placeholder", got)
 	}
 }
 
 func TestExportSectionKeepsChoicesAcrossSelections(t *testing.T) {
 	s, _ := batchSession(t)
-	a := &editorApp{sess: s}
+	a := &editorApp{cv: s}
 	tt := ui.NewTester(a.view, 1440, 2400)
 	if tt.HasText("Format") {
 		t.Fatal("export section shown with nothing selected")
 	}
-	s.sel = []string{"a"}
+	s.Sel = []string{"a"}
 	tt.Frame()
 	if !tt.HasText("2x") {
 		t.Fatalf("raster export should offer a scale: %v", tt.Texts())
@@ -148,7 +149,7 @@ func TestExportSectionKeepsChoicesAcrossSelections(t *testing.T) {
 	if err := tt.Click("WEBP"); err != nil {
 		t.Fatal(err)
 	}
-	s.sel = []string{"a", "b"}
+	s.Sel = []string{"a", "b"}
 	tt.Frame()
 	if a.exportFormat != "WEBP" || a.exportScale != "4x" || !tt.HasText("4x") {
 		t.Fatalf("choices after reselecting = %s %s", a.exportFormat, a.exportScale)
@@ -165,9 +166,6 @@ func TestExportSectionKeepsChoicesAcrossSelections(t *testing.T) {
 }
 
 func TestExportingANestedLayerLeavesOutWhatIsBehindIt(t *testing.T) {
-	prev := pen.TextMeasure
-	pen.TextMeasure = pen.EstimateMeasurer{}
-	t.Cleanup(func() { pen.TextMeasure = prev })
 	dir := t.TempDir()
 	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
 	 {"type":"frame","id":"screen","x":0,"y":0,"width":200,"height":200,"layout":"none","fill":"#FF0000","children":[
@@ -175,9 +173,8 @@ func TestExportingANestedLayerLeavesOutWhatIsBehindIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
-	s.sel = []string{"screen/dot"}
+	s := newCanvas(doc)
+	s.Sel = []string{"screen/dot"}
 	path := filepath.Join(dir, "dot.png")
 	if err := s.exportSelected(path, "PNG", 1); err != nil {
 		t.Fatal(err)
@@ -203,18 +200,14 @@ func TestExportingANestedLayerLeavesOutWhatIsBehindIt(t *testing.T) {
 // as a 40x40 ellipse or rectangle, in format, and decodes the result.
 func exportFixture(t *testing.T, shape, fill, format string) image.Image {
 	t.Helper()
-	prev := pen.TextMeasure
-	pen.TextMeasure = pen.EstimateMeasurer{}
-	t.Cleanup(func() { pen.TextMeasure = prev })
 	dir := t.TempDir()
 	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
 	 {"type":"`+shape+`","id":"shape","x":0,"y":0,"width":40,"height":40,"fill":"`+fill+`"}]}`), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
-	s.sel = []string{"shape"}
+	s := newCanvas(doc)
+	s.Sel = []string{"shape"}
 	path := filepath.Join(dir, "out."+format)
 	if err := s.exportSelected(path, strings.ToUpper(format), 1); err != nil {
 		t.Fatal(err)

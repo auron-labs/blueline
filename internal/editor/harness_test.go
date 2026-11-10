@@ -56,18 +56,18 @@ func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	seedCheckFindings(a.sess.doc)
-	a.sess.refresh()
+	seedCheckFindings(a.cv.Doc)
+	a.cv.InvalidateLayout()
 	tt := ui.NewTester(a.view, 1440, 900)
-	undo := a.sess.ws.UndoDepth()
+	undo := a.cv.WS.UndoDepth()
 
 	if err := tt.Click("Bind to token"); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.sess.doc.Find("copied-ink").Props["fill"]; got != "$romlin:color.ink" {
+	if got := a.cv.Doc.Find("copied-ink").Props["fill"]; got != "$romlin:color.ink" {
 		t.Errorf("fill = %v", got)
 	}
-	if got := a.sess.ws.UndoDepth() - undo; got != 1 {
+	if got := a.cv.WS.UndoDepth() - undo; got != 1 {
 		t.Errorf("bind added %d undo steps", got)
 	}
 	if !tt.HasText("DESIGN CHECK · 1") || tt.HasText("Bind to token") {
@@ -87,8 +87,8 @@ func TestHarnessMissingFontsSectionSelectsTheirLayers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	addMissingFontText(a.sess.doc)
-	a.sess.refresh()
+	addMissingFontText(a.cv.Doc)
+	a.cv.InvalidateLayout()
 	tt := ui.NewTester(a.view, 1440, 900)
 	if !tt.HasText("MISSING FONTS") || !tt.HasText("Nonexistent Sans · 1 layer") {
 		t.Fatalf("section missing in %v", tt.Texts())
@@ -96,7 +96,7 @@ func TestHarnessMissingFontsSectionSelectsTheirLayers(t *testing.T) {
 	if err := tt.Click("Select layers"); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.sess.selectionNodes(); len(got) != 1 || got[0].Node.ID != missingFontNodeID {
-		t.Errorf("selection %v", a.sess.sel)
+	if got := a.cv.SelectionNodes(); len(got) != 1 || got[0].Node.ID != missingFontNodeID {
+		t.Errorf("selection %v", a.cv.Sel)
 	}
 }

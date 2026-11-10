@@ -4,19 +4,20 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
 
 // checkFixture opens the Romlin design, with a copied colour and a missing
 // token added, behind the tool socket.
-func checkFixture(t *testing.T) (*session, string) {
+func checkFixture(t *testing.T) (*canvas, string) {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc := seededCheckDocument(t)
-	s := newSession(doc)
+	s := newCanvas(doc)
 	path := filepath.Join(doc.Dir(), "romlin.pen")
 	return s, path
 }
@@ -48,26 +49,19 @@ func seededCheckDocument(t *testing.T) *pen.Document {
 
 func TestCheckDesignToolReportsFindings(t *testing.T) {
 	s, path := checkFixture(t)
-	h := &toolHost{sessions: map[string]*session{path: s}}
-	sock := shortSockPath(t)
-	ln, err := serveToolSocket(h, sock)
+	h := newTestHost(map[string]*session.Session{path: s.Session})
+	before := s.WS.UndoDepth()
+	res, err := h.Call("check_design", json.RawMessage(`{"filePath":`+strconv.Quote(path)+`}`))
 	if err != nil {
 		t.Fatal(err)
-	}
-	t.Cleanup(func() { ln.Close() })
-	cs := connectMCP(t, sock)
-
-	before := s.ws.UndoDepth()
-	res := callTool(t, cs, "check_design", map[string]any{"filePath": path})
-	if res.IsError {
-		t.Fatal(resultText(t, res))
 	}
 	var out struct {
 		FilePath string
 		Message  string
 		Findings []pen.BindingFinding
 	}
-	if err := json.Unmarshal([]byte(resultText(t, res)), &out); err != nil {
+	raw, _ := json.Marshal(res)
+	if err := json.Unmarshal(raw, &out); err != nil {
 		t.Fatal(err)
 	}
 	if out.FilePath != path || out.Message != "" {
@@ -86,34 +80,18 @@ func TestCheckDesignToolReportsFindings(t *testing.T) {
 	if len(out.Findings) != 2 {
 		t.Errorf("findings = %+v", out.Findings)
 	}
-	if s.ws.UndoDepth() != before {
+	if s.WS.UndoDepth() != before {
 		t.Error("check_design edited the design")
 	}
 
-	if res := callTool(t, cs, "check_design", map[string]any{}); !res.IsError || !strings.Contains(resultText(t, res), "filePath") {
-		t.Errorf("missing filePath: %+v", res)
-	}
-}
-
-func TestCheckDesignWithoutSystemSaysSo(t *testing.T) {
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[]}`), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := &toolHost{sessions: map[string]*session{"/p/plain.pen": newSession(doc)}}
-	got, err := h.call("check_design", json.RawMessage(`{"filePath":"/p/plain.pen"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := got.(map[string]any)
-	if result["message"] == nil || len(result["findings"].([]pen.BindingFinding)) != 0 {
-		t.Errorf("result = %+v", result)
+	if _, err := h.Call("check_design", json.RawMessage(`{}`)); err == nil || !strings.Contains(err.Error(), "filePath") {
+		t.Errorf("missing filePath: %v", err)
 	}
 }
 
 func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 	s, _ := checkFixture(t)
-	s.refresh()
+	s.InvalidateLayout()
 	findings := s.scopedFindings()
 	if len(findings) != 2 {
 		t.Fatalf("findings = %+v", findings)
@@ -122,14 +100,14 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 	if literal.Kind != pen.FindingLiteral {
 		literal = findings[1]
 	}
-	before := s.ws.UndoDepth()
+	before := s.WS.UndoDepth()
 	if err := s.bindFinding(literal, literal.SuggestedTokens[0]); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.ws.UndoDepth() - before; got != 1 {
+	if got := s.WS.UndoDepth() - before; got != 1 {
 		t.Fatalf("bind took %d undo steps", got)
 	}
-	if v := s.doc.Find(literal.NodeID).Props["fill"]; v != literal.SuggestedTokens[0] {
+	if v := s.Doc.Find(literal.NodeID).Props["fill"]; v != literal.SuggestedTokens[0] {
 		t.Errorf("fill = %v", v)
 	}
 	if rest := s.scopedFindings(); len(rest) != 1 || rest[0].Kind != pen.FindingMissingToken {
@@ -146,8 +124,8 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 		t.Errorf("screen-title scoped = %+v", scoped)
 	}
 
-	s.ws.Undo()
-	if v := s.doc.Find(literal.NodeID).Props["fill"]; v != "#f4f0fa" {
+	s.WS.Undo()
+	if v := s.Doc.Find(literal.NodeID).Props["fill"]; v != "#f4f0fa" {
 		t.Errorf("undo left fill = %v", v)
 	}
 }

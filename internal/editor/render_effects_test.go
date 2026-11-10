@@ -6,18 +6,17 @@ import (
 	"testing"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
 
 func effectsRender(t *testing.T, children string, scale float64) *image.RGBA {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[{"id":"page","type":"frame","layout":"none","x":0,"y":0,"width":100,"height":100,"fill":"#FFFFFF","children":[`+children+`]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
-	return s.renderRegion(pen.Rect{W: 100, H: 100}, scale)
+	s := session.New(doc)
+	return exportedPixels(t, s, scale)
 }
 
 // row returns the red channel along y for x0..x1.

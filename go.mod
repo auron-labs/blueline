@@ -15,7 +15,6 @@ require (
 	github.com/oneo-me/onevra/source v0.2026.17
 	github.com/tdewolff/canvas v0.0.0-20260923214215-09804640d00c
 	golang.org/x/image v0.47.0
-	mygo-framework v0.0.0
 )
 
 require (
@@ -44,7 +43,6 @@ require (
 	github.com/tdewolff/parse/v2 v2.8.16 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	github.com/yuin/goldmark v1.8.5 // indirect
-	go.etcd.io/bbolt v1.5.0 // indirect
 	golang.org/x/net v0.61.0 // indirect
 	golang.org/x/oauth2 v0.35.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
@@ -55,5 +53,3 @@ require (
 	modernc.org/token v1.1.0 // indirect
 	star-tex.org/x/tex v0.7.1 // indirect
 )
-
-replace mygo-framework => github.com/auron-labs/mygo-framework v0.0.0-20261102082908-9e436370a399

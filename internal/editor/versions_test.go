@@ -13,25 +13,25 @@ func frameNode(id string) *pen.Node {
 }
 
 func TestRestoreVersionReplacesContentAsUndoableEdit(t *testing.T) {
-	s := newSession(pen.NewDocument())
-	s.doc.AddChild(nil, frameNode("first"))
-	old, err := s.doc.Bytes()
+	s := newCanvas(pen.NewDocument())
+	s.Doc.AddChild(nil, frameNode("first"))
+	old, err := s.Doc.Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.ws.EditSimple("Add frame", func(d *pen.Document) { d.AddChild(nil, frameNode("second")) })
-	edited, _ := s.doc.Bytes()
+	s.WS.EditSimple("Add frame", func(d *pen.Document) { d.AddChild(nil, frameNode("second")) })
+	edited, _ := s.Doc.Bytes()
 
 	if err := s.restoreVersion(old); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.doc.Bytes(); string(got) != string(old) {
+	if got, _ := s.Doc.Bytes(); string(got) != string(old) {
 		t.Fatalf("restored content differs from the stored version:\n%s", got)
 	}
-	if !s.ws.Undo() {
+	if !s.WS.Undo() {
 		t.Fatal("restore left nothing to undo")
 	}
-	if got, _ := s.doc.Bytes(); string(got) != string(edited) {
+	if got, _ := s.Doc.Bytes(); string(got) != string(edited) {
 		t.Fatal("undo did not bring back the content from before the restore")
 	}
 }

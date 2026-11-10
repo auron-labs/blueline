@@ -14,6 +14,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
+
+	"penpoc/internal/tools"
 )
 
 // browserPane is a window's browser. The web view is created on first open
@@ -52,7 +54,6 @@ type agentLoad struct {
 	committed bool
 }
 
-// settleLoad ends the agent's load, if any, with its outcome.
 func (b *browserPane) settleLoad(err error) {
 	if b.load != nil {
 		b.load.done <- err
@@ -60,7 +61,6 @@ func (b *browserPane) settleLoad(err error) {
 	}
 }
 
-// toggleBrowser shows or hides the pane.
 func (a *editorApp) toggleBrowser() {
 	b := &a.browser
 	if b.open {
@@ -69,7 +69,7 @@ func (a *editorApp) toggleBrowser() {
 		return
 	}
 	if err := a.showBrowser(); err != nil {
-		a.sess.status = "Could not open the browser: " + err.Error()
+		a.cv.Status = "Could not open the browser: " + err.Error()
 	}
 }
 
@@ -145,10 +145,9 @@ func (a *editorApp) createBrowserView() error {
 	return nil
 }
 
-// loadBrowserAddress loads what the URL field holds.
 func (a *editorApp) loadBrowserAddress() {
 	b := &a.browser
-	u, err := normalizeBrowserURL(b.addr)
+	u, err := tools.NormalizeBrowserURL(b.addr)
 	if err != nil {
 		b.notice = err.Error()
 		return
@@ -226,7 +225,7 @@ func (a *editorApp) browserImportRow(c *ui.Context) {
 			pick = "Cancel pick"
 		}
 		components.Button(c.Key("browser-pick"), pick, components.ButtonSecondary).
-			Disabled(!loaded || b.importing).OnClick(a.togglePick)
+			Disabled(!loaded || b.importing).OnClick(func() { a.startPick(false) })
 		if b.picking {
 			components.Text(c, "Click an element. Esc cancels.").TextColor(p.muted).FontSize(12)
 		} else if b.importing {
@@ -240,8 +239,7 @@ func (a *editorApp) browserImportRow(c *ui.Context) {
 	})
 }
 
-// openBrowser shows the pane for the browser tool and returns its page.
-func (a *editorApp) openBrowser() (browserPage, error) {
+func (a *editorApp) openBrowser() (tools.BrowserPage, error) {
 	if err := a.showBrowser(); err != nil {
 		return nil, err
 	}
@@ -261,8 +259,7 @@ type panePage struct {
 	app  *editorApp
 }
 
-// Capture photographs the page; see capturePage.
-func (p panePage) Capture(ctx context.Context, scope shotScope, rootExpr string) (pageShot, error) {
+func (p panePage) Capture(ctx context.Context, scope tools.ShotScope, rootExpr string) (tools.PageShot, error) {
 	return capturePage(ctx, p.Page, p.view.CapturePage, scope, rootExpr)
 }
 

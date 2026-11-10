@@ -36,10 +36,10 @@ func harnessEffectsDocument(doc *pen.Document) {
 // HarnessEffects builds the editor on a glass card with a drop shadow and a
 // background blur over striped colour, next to a layer-blurred orb.
 func HarnessEffects(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
-	a, cleanup, err := newHarnessFillEditor(fixtures, harnessEffectsDocument, func(s *session) {
-		s.sel = []string{harnessEffectsNode}
-		s.effectFocusFor(s.byPath[harnessEffectsNode])
-		s.effectFocus.index = 1
+	a, cleanup, err := newHarnessFillEditor(fixtures, harnessEffectsDocument, func(cv *canvas) {
+		cv.Sel = []string{harnessEffectsNode}
+		cv.effectFocusFor(cv.FindPath(harnessEffectsNode))
+		cv.effectFocus.index = 1
 	})
 	if err != nil {
 		return nil, nil, err

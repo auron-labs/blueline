@@ -71,7 +71,7 @@ func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &editorApp{sess: newSession(pen.NewDocument())}
+	a := &editorApp{cv: newCanvas(pen.NewDocument())}
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
 	tt.Frame()
 	if tt.HasText("Design system from code") {
@@ -122,17 +122,13 @@ func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
 	}
 }
 
-func TestAgentPromptCarriesTheChosenSkill(t *testing.T) {
+func TestChosenSkillIsWordedAsTheUsersChoice(t *testing.T) {
 	a := &editorApp{}
 	skill, err := a.skillPrompt(&pickableBundledSkills[0])
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || !strings.Contains(skill, "Design system from code") || !strings.Contains(skill, "Skill chosen by the user") {
+		t.Fatalf("skill prompt %q: %v", skill, err)
 	}
-	prompt, err := buildAgentPrompt("/p.pen", nil, nil, nil, "go", nil, skill)
-	if err != nil || !strings.Contains(prompt, "Design system from code") || !strings.Contains(prompt, "Skill chosen by the user") {
-		t.Fatalf("skill missing from prompt: %v", err)
-	}
-	if bare, _ := buildAgentPrompt("/p.pen", nil, nil, nil, "go", nil, ""); strings.Contains(bare, "Skill chosen") {
-		t.Fatal("a request without a skill mentions one")
+	if none, err := a.skillPrompt(nil); err != nil || none != "" {
+		t.Fatalf("a request without a skill carries %q: %v", none, err)
 	}
 }

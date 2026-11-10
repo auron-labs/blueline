@@ -19,23 +19,19 @@ const textHotkeyDoc = `{"version":"2.22","variables":{"size":{"type":"number","v
  {"type":"frame","id":"card","reusable":true,"x":0,"y":500,"children":[{"type":"text","id":"label","content":"L","fontSize":14}]},
  {"type":"ref","id":"inst","ref":"card","x":300,"y":500}]}`
 
-func textHotkeySession(t *testing.T, paths ...string) *session {
+func textHotkeySession(t *testing.T, paths ...string) *canvas {
 	t.Helper()
-	prev := pen.TextMeasure
-	pen.TextMeasure = pen.EstimateMeasurer{}
-	t.Cleanup(func() { pen.TextMeasure = prev })
 	doc, err := pen.Parse(strings.NewReader(textHotkeyDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
-	s.sel = paths
+	s := newCanvas(doc)
+	s.Sel = paths
 	return s
 }
 
-func press(s *session, mods ui.Modifiers, key ui.Key) bool {
-	return s.key(nil, ui.InputEvent{Mods: mods, Key: key})
+func press(cv *canvas, mods ui.Modifiers, key ui.Key) bool {
+	return cv.key(nil, ui.InputEvent{Mods: mods, Key: key})
 }
 
 func TestTextHotkeysAdjustEverySelectedTextLayerInOneUndoStep(t *testing.T) {
@@ -57,7 +53,7 @@ func TestTextHotkeysAdjustEverySelectedTextLayerInOneUndoStep(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := textHotkeySession(t, "one/a", "one/b")
-			depth := s.ws.UndoDepth()
+			depth := s.WS.UndoDepth()
 			if !press(s, tc.mods, tc.key) {
 				t.Fatal("key was not handled")
 			}
@@ -67,10 +63,10 @@ func TestTextHotkeysAdjustEverySelectedTextLayerInOneUndoStep(t *testing.T) {
 			if got := multiNum(t, s, "b", tc.property); got != tc.b {
 				t.Errorf("b %s = %v, want %v", tc.property, got, tc.b)
 			}
-			if got := s.ws.UndoDepth(); got != depth+1 {
+			if got := s.WS.UndoDepth(); got != depth+1 {
 				t.Errorf("undo depth = %d, want %d", got, depth+1)
 			}
-			s.ws.Undo()
+			s.WS.Undo()
 			if got := multiNum(t, s, "a", tc.property); got == tc.a {
 				t.Errorf("undo left a %s at %v", tc.property, got)
 			}
@@ -80,9 +76,9 @@ func TestTextHotkeysAdjustEverySelectedTextLayerInOneUndoStep(t *testing.T) {
 
 func TestTextHotkeysClampValues(t *testing.T) {
 	s := textHotkeySession(t, "one/a")
-	s.doc.Find("a").Set("fontSize", 1.0)
-	s.doc.Find("a").Set("fontWeight", 900.0)
-	s.refresh()
+	s.Doc.Find("a").Set("fontSize", 1.0)
+	s.Doc.Find("a").Set("fontWeight", 900.0)
+	s.InvalidateLayout()
 	press(s, ui.Cmd|ui.Shift, ui.KeyComma)
 	press(s, ui.Cmd|ui.Alt, ui.KeyPeriod)
 	if got := multiNum(t, s, "a", "fontSize"); got != 1 {
@@ -104,11 +100,11 @@ func TestBoldAndItalicToggleAcrossTheSelection(t *testing.T) {
 		t.Fatal("all-bold selection should return to regular")
 	}
 	press(s, ui.Cmd, ui.KeyI)
-	if got := s.doc.Find("a").Props["fontStyle"]; got != "italic" {
+	if got := s.Doc.Find("a").Props["fontStyle"]; got != "italic" {
 		t.Fatalf("a fontStyle = %v, want italic", got)
 	}
 	press(s, ui.Cmd, ui.KeyI)
-	if got := s.doc.Find("b").Props["fontStyle"]; got != "normal" {
+	if got := s.Doc.Find("b").Props["fontStyle"]; got != "normal" {
 		t.Fatalf("b fontStyle = %v, want normal", got)
 	}
 }
@@ -116,13 +112,13 @@ func TestBoldAndItalicToggleAcrossTheSelection(t *testing.T) {
 func TestTextHotkeysLeaveTokenBoundValuesAlone(t *testing.T) {
 	s := textHotkeySession(t, "one/a", "one/bound")
 	press(s, ui.Cmd|ui.Shift, ui.KeyPeriod)
-	if got := s.doc.Find("bound").Props["fontSize"]; got != "$size" {
+	if got := s.Doc.Find("bound").Props["fontSize"]; got != "$size" {
 		t.Errorf("bound size = %v, want it untouched", got)
 	}
 	if got := multiNum(t, s, "a", "fontSize"); got != 17 {
 		t.Errorf("unbound layer size = %v, want 17", got)
 	}
-	if s.status == "" {
+	if s.Status == "" {
 		t.Error("no hint shown for the bound layer")
 	}
 }
@@ -130,7 +126,7 @@ func TestTextHotkeysLeaveTokenBoundValuesAlone(t *testing.T) {
 func TestTextHotkeysWriteInstanceOverrides(t *testing.T) {
 	s := textHotkeySession(t, "inst/label")
 	press(s, ui.Cmd|ui.Shift, ui.KeyPeriod)
-	desc, _ := s.doc.Find("inst").Props["descendants"].(map[string]any)
+	desc, _ := s.Doc.Find("inst").Props["descendants"].(map[string]any)
 	spec, _ := desc["label"].(map[string]any)
 	if spec["fontSize"] != 15.0 {
 		t.Fatalf("override = %v, want fontSize 15", desc)
@@ -145,12 +141,12 @@ func TestTextHotkeysIgnoreNonTextAndTextEditing(t *testing.T) {
 	if press(s, ui.Cmd, ui.KeyB) {
 		t.Error("a rectangle should not consume the key")
 	}
-	s.sel = []string{"one/a"}
-	s.textEdit = "one/a"
-	depth := s.ws.UndoDepth()
+	s.Sel = []string{"one/a"}
+	s.textEdit.path = "one/a"
+	depth := s.WS.UndoDepth()
 	press(s, ui.Cmd|ui.Shift, ui.KeyPeriod)
 	press(s, ui.Cmd, ui.KeyB)
-	if s.ws.UndoDepth() != depth || multiNum(t, s, "a", "fontSize") != 16 {
+	if s.WS.UndoDepth() != depth || multiNum(t, s, "a", "fontSize") != 16 {
 		t.Error("keys changed the layer while its text was being edited")
 	}
 }

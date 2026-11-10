@@ -14,11 +14,11 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
 
 const pinRadius = 10
 
-// commentPin is an open comment's pin, centred at a screen position.
 type commentPin struct {
 	id     string
 	number int
@@ -27,29 +27,28 @@ type commentPin struct {
 
 // commentPins lays out the pins of open, placed comments; pins sharing a spot
 // sit side by side.
-func (s *session) commentPins() []commentPin {
+func (cv *canvas) commentPins() []commentPin {
 	var pins []commentPin
 	stacked := map[[2]int]int{}
-	for i, c := range s.doc.Comments() {
+	for i, c := range cv.Doc.Comments() {
 		if c.Resolved {
 			continue
 		}
-		at, ok := s.commentPosition(c)
+		at, ok := cv.commentPosition(c)
 		if !ok {
 			continue
 		}
 		key := [2]int{int(math.Round(at.X)), int(math.Round(at.Y))}
 		slot := stacked[key]
 		stacked[key]++
-		sp := s.toScreen(at)
+		sp := cv.toScreen(at)
 		pins = append(pins, commentPin{c.ID, i + 1, float32(sp.X) + float32(slot*(2*pinRadius+2)), float32(sp.Y)})
 	}
 	return pins
 }
 
-// pinAt is the comment whose pin is under a screen point.
-func (s *session) pinAt(pt P) string {
-	pins := s.commentPins()
+func (cv *canvas) pinAt(pt P) string {
+	pins := cv.commentPins()
 	for i := len(pins) - 1; i >= 0; i-- {
 		dx, dy := pt.X-float64(pins[i].x), pt.Y-float64(pins[i].y)
 		if dx*dx+dy*dy <= (pinRadius+2)*(pinRadius+2) {
@@ -61,33 +60,33 @@ func (s *session) pinAt(pt P) string {
 
 // pressComments handles a press with the comment tool, or on a pin with the
 // select tool. It reports whether the press was used.
-func (s *session) pressComments(pt P) bool {
-	if s.tool != toolComment && s.tool != toolSelect {
+func (cv *canvas) pressComments(pt P) bool {
+	if cv.Tool != session.ToolComment && cv.Tool != session.ToolSelect {
 		return false
 	}
-	if id := s.pinAt(pt); id != "" {
-		s.comments.focus, s.comments.reveal, s.showLayers = id, true, true
-		if c, ok := s.doc.Comment(id); ok {
-			s.jumpToComment(c)
+	if id := cv.pinAt(pt); id != "" {
+		cv.comments.focus, cv.comments.reveal, cv.showLayers = id, true, true
+		if c, ok := cv.Doc.Comment(id); ok {
+			cv.jumpToComment(c)
 		}
 		return true
 	}
-	if s.tool != toolComment {
+	if cv.Tool != session.ToolComment {
 		return false
 	}
-	dp := s.toDoc(pt)
-	if e := s.hit(dp); e != nil {
-		s.startCommentDraft(s.anchorID(e), nil)
+	dp := cv.toDoc(pt)
+	if e := cv.hit(dp); e != nil {
+		cv.startCommentDraft(cv.AnchorID(e), nil)
 	} else {
-		s.startCommentDraft("", &pen.CommentPoint{X: math.Round(dp.X), Y: math.Round(dp.Y)})
+		cv.startCommentDraft("", &pen.CommentPoint{X: math.Round(dp.X), Y: math.Round(dp.Y)})
 	}
-	s.tool = toolSelect
+	cv.Tool = session.ToolSelect
 	return true
 }
 
 // drawCommentPins paints the pins, and the spot of a comment being written.
 // They are chrome: exports and renders never see them.
-func (s *session) drawCommentPins(p *ui.Painter, r ui.Rect) {
+func (cv *canvas) drawCommentPins(p *ui.Painter, r ui.Rect) {
 	accent := ui.Hex("#087CFA")
 	pin := func(x, y float32, label string, fill, ring ui.Color) {
 		if x < -pinRadius || y < -pinRadius || x > r.W+pinRadius || y > r.H+pinRadius {
@@ -100,25 +99,24 @@ func (s *session) drawCommentPins(p *ui.Painter, r ui.Rect) {
 		w, h := p.MeasureText(0, span)
 		p.RichText(x-w/2, y-h/2, 0, span)
 	}
-	for _, pin2 := range s.commentPins() {
+	for _, pin2 := range cv.commentPins() {
 		ring := ui.RGB(255, 255, 255)
-		if pin2.id == s.comments.focus {
+		if pin2.id == cv.comments.focus {
 			ring = ui.RGB(32, 36, 48)
 		}
 		pin(pin2.x, pin2.y, strconv.Itoa(pin2.number), accent, ring)
 	}
-	if d := s.comments.draft; d != nil {
-		if at, ok := s.commentPosition(pen.Comment{NodeID: d.nodeID, Point: d.point}); ok {
-			sp := s.toScreen(at)
+	if d := cv.comments.draft; d != nil {
+		if at, ok := cv.commentPosition(pen.Comment{NodeID: d.nodeID, Point: d.point}); ok {
+			sp := cv.toScreen(at)
 			pin(float32(sp.X), float32(sp.Y), "+", ui.RGBA(8, 124, 250, 0.7), ui.RGB(255, 255, 255))
 		}
 	}
 }
 
-// commentsCount is the number of open comments, for the panel's tab.
-func (s *session) commentsCount() int {
+func (s *canvas) commentsCount() int {
 	n := 0
-	for _, c := range s.doc.Comments() {
+	for _, c := range s.Doc.Comments() {
 		if !c.Resolved {
 			n++
 		}
@@ -126,8 +124,7 @@ func (s *session) commentsCount() int {
 	return n
 }
 
-// commentWhere says what a comment is attached to.
-func (s *session) commentWhere(c pen.Comment) string {
+func (s *canvas) commentWhere(c pen.Comment) string {
 	switch {
 	case c.NodeID == "":
 		if c.Point != nil {
@@ -137,13 +134,13 @@ func (s *session) commentWhere(c pen.Comment) string {
 	case s.commentDetached(c):
 		return "Layer removed"
 	}
-	return "On " + layerName(s.commentLayer(c.NodeID))
+	return "On " + s.CommentLayer(c.NodeID).Name()
 }
 
 func (a *editorApp) commentsPanel(c *ui.Context) {
-	s := a.sess
+	s := a.cv
 	p := appPalette(c)
-	open, done := s.commentsCount(), len(s.doc.Comments())-s.commentsCount()
+	open, done := s.commentsCount(), len(s.Doc.Comments())-s.commentsCount()
 	showing := s.comments.filter
 	if showing == "" {
 		showing = "open"
@@ -166,7 +163,7 @@ func (a *editorApp) commentsPanel(c *ui.Context) {
 		})
 		shown := 0
 		now := time.Now()
-		for _, cm := range s.doc.Comments() {
+		for _, cm := range s.Doc.Comments() {
 			if cm.Resolved != (showing == "resolved") {
 				continue
 			}
@@ -186,7 +183,7 @@ func (a *editorApp) commentsPanel(c *ui.Context) {
 // commentComposer is the text box for a comment being written, or the button
 // that starts one on the selected layer.
 func (a *editorApp) commentComposer(c *ui.Context) {
-	s := a.sess
+	s := a.cv
 	d := s.comments.draft
 	if d == nil {
 		if id, ok := s.selectedAnchor(); ok {
@@ -215,9 +212,9 @@ func (a *editorApp) commentComposer(c *ui.Context) {
 }
 
 func (a *editorApp) commentRow(c *ui.Context, cm pen.Comment, now time.Time) {
-	s := a.sess
+	s := a.cv
 	p := appPalette(c)
-	number := s.commentNumber(cm.ID)
+	number := s.CommentNumber(cm.ID)
 	row := ui.Column(c.Key("comment-"+cm.ID)).FillWidth().Gap(4).Padding(8).Radius(6).Border(1, p.border)
 	if s.comments.focus == cm.ID {
 		row.Background(p.selected)
@@ -243,16 +240,16 @@ func (a *editorApp) commentRow(c *ui.Context, cm pen.Comment, now time.Time) {
 				resolve = "Reopen"
 			}
 			components.Button(c.Key("resolve"), resolve, components.ButtonSecondary).Label(fmt.Sprintf("%s comment %d", resolve, number)).Height(24).Padding(0, 8).
-				OnClick(func() { a.commentResult(s.ws.SetCommentResolved(cm.ID, !cm.Resolved)) })
+				OnClick(func() { a.commentResult(s.WS.SetCommentResolved(cm.ID, !cm.Resolved)) })
 			ui.Spacer(c).Grow(1)
 			components.IconButton(c.Key("delete"), lucide.Trash(), fmt.Sprintf("Delete comment %d", number), components.IconButtonCompact).
-				OnClick(func() { a.commentResult(s.ws.DeleteComment(cm.ID)) })
+				OnClick(func() { a.commentResult(s.WS.DeleteComment(cm.ID)) })
 		})
 	})
 }
 
 func (a *editorApp) commentResult(err error) {
 	if err != nil {
-		a.sess.status = err.Error()
+		a.cv.Status = err.Error()
 	}
 }

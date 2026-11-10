@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"penpoc/internal/render"
 )
 
 // frameLabelMinWidth keeps a label readable over a board too small to hold it.
@@ -13,14 +15,14 @@ const frameLabelMinWidth = 48
 // ellipsis where it would run past the board's on-screen width.
 func drawFrameLabel(p *ui.Painter, x, y, boardW float32, name string) {
 	span := ui.Span{Size: 11, Font: "Inter", Color: ui.Hex("#5F636B")}
-	width := maxf(boardW, frameLabelMinWidth)
+	width := max(boardW, frameLabelMinWidth)
 	span.Text = ellipsize(name, width, func(s string) float32 {
 		span.Text = s
 		var w float32
-		onSpanMetrics(p, span, func() { w, _ = p.MeasureText(0, span) })
+		render.OnSpanMetrics(p, span, func() { w, _ = p.MeasureText(0, span) })
 		return w
 	})
-	richText(p, x, y, width+1, span)
+	render.RichText(p, x, y, width+1, span)
 }
 
 // ellipsize shortens text so that measure(result) fits within width, cutting

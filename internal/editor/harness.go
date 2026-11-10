@@ -25,7 +25,6 @@ var harnessFiles = []string{"romlin.lib.pen", "romlin.pen"}
 
 const harnessDesign = "romlin.pen"
 
-// harnessDocument stands in for a mygo document that has no window.
 type harnessDocument struct{ state mygo.DocumentState }
 
 func (d *harnessDocument) Path() string                                  { return d.state.Path }
@@ -65,7 +64,7 @@ func seedHarnessProject(fixtures string) (*harnessProject, func(), error) {
 			return fail(err)
 		}
 	}
-	// Resolve symlinks so the project root matches canonicalDocumentPath.
+	// Resolve symlinks so the project root matches pen.CanonicalDocumentPath.
 	if resolved, err := filepath.EvalSymlinks(root); err == nil {
 		root = resolved
 	}
@@ -77,7 +76,6 @@ func seedHarnessProject(fixtures string) (*harnessProject, func(), error) {
 	return &harnessProject{project: project, designs: designs, design: filepath.Join(root, ".pen", harnessDesign)}, cleanup, nil
 }
 
-// HarnessDashboard builds the project dashboard over a seeded project.
 func HarnessDashboard(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
 	seed, cleanup, err := seedHarnessProject(fixtures)
 	if err != nil {
@@ -92,7 +90,6 @@ func HarnessDashboard(fixtures string) (view func(*ui.Context), cleanup func(), 
 	return d.projectsView, cleanup, nil
 }
 
-// HarnessEditor builds the editor around the seeded design.
 func HarnessEditor(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
@@ -204,8 +201,8 @@ func HarnessChecks(fixtures string) (view func(*ui.Context), cleanup func(), err
 	if err != nil {
 		return nil, nil, err
 	}
-	seedCheckFindings(a.sess.doc)
-	a.sess.refresh()
+	seedCheckFindings(a.cv.Doc)
+	a.cv.InvalidateLayout()
 	return a.view, cleanup, nil
 }
 
@@ -216,9 +213,9 @@ func HarnessMissingFont(fixtures string) (view func(*ui.Context), cleanup func()
 	if err != nil {
 		return nil, nil, err
 	}
-	addMissingFontText(a.sess.doc)
-	a.sess.refresh()
-	a.sess.selectNodes([]string{missingFontNodeID})
+	addMissingFontText(a.cv.Doc)
+	a.cv.InvalidateLayout()
+	a.cv.selectNodes([]string{missingFontNodeID})
 	return a.view, cleanup, nil
 }
 
@@ -241,7 +238,7 @@ func newHarnessEditor(fixtures string) (*editorApp, func(), error) {
 	appPrefs.Appearance = "dark"
 	a := &editorApp{
 		doc:        &harnessDocument{state: mygo.DocumentState{Name: harnessDesign, Path: seed.design}},
-		sess:       newSession(doc),
+		cv:         newCanvas(doc),
 		sidebarTab: "Layers",
 		nav: editorNavigation{
 			projects: []projects.Project{seed.project}, projectsLoaded: true,
@@ -249,7 +246,6 @@ func newHarnessEditor(fixtures string) (*editorApp, func(), error) {
 			path: seed.design, documentPath: seed.design,
 		},
 	}
-	a.sess.refresh()
 	return a, cleanup, nil
 }
 
@@ -267,7 +263,6 @@ func seedCheckFindings(doc *pen.Document) {
 
 const missingFontNodeID = "missing-font-title"
 
-// addMissingFontText adds a heading in a family no machine has.
 func addMissingFontText(doc *pen.Document) {
 	doc.AddChild(doc.Find("screen"), &pen.Node{ID: missingFontNodeID, Type: "text", Props: map[string]any{
 		"name": "Poster title", "content": "Summer sale", "x": 24., "y": 300.,

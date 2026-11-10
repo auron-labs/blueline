@@ -10,7 +10,6 @@ import (
 
 func renderStrokedRect(t *testing.T, props string) *image.RGBA {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[{"id":"r","type":"rectangle","x":20,"y":20,"width":60,"height":60,`+props+`}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)

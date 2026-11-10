@@ -9,10 +9,6 @@ import (
 // ignores XDG_CONFIG_HOME and uses $HOME/Library/Application Support, so
 // without this tests would read and overwrite the developer's real app state.
 func TestMain(m *testing.M) {
-	// The fake agent harness is this binary, started by a script named codex.
-	if scenario := os.Getenv(fakeCodexEnv); scenario != "" {
-		os.Exit(runFakeCodex(scenario, os.Args[1:]))
-	}
 	home, err := os.MkdirTemp("", "penpoc-test-home")
 	if err != nil {
 		panic(err)

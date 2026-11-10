@@ -9,23 +9,25 @@ import (
 	"io"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"penpoc/internal/agent"
+	"penpoc/internal/errreport"
 	"penpoc/internal/history"
 	"penpoc/internal/pen"
+	"penpoc/internal/projects"
+	"penpoc/internal/session"
+	"penpoc/internal/tools"
 )
 
 var docs *mygo.Documents[*pen.Document]
 
-func Run() error {
-	loadPrefs()
-	mygo.Theme.SetSource(mygo.ThemeSource(appPrefs.Appearance))
-	migrateLegacyStore()
-
+// docs is built before Run, which the document service allows; makeWindow
+// refers to docs, so a variable initializer would be an initialization cycle.
+func init() {
 	docs = mygo.NewDocuments[*pen.Document](mygo.DocumentsOptions[*pen.Document]{
 		Types: []mygo.DocumentType{
 			{Name: "Pen Document", Extensions: []string{"pen"}},
@@ -55,6 +57,11 @@ func Run() error {
 		// The dashboard is the launch surface, not an empty document.
 		NoUntitled: true,
 	})
+}
+
+func Run() error {
+	loadPrefs()
+	mygo.Theme.SetSource(mygo.ThemeSource(appPrefs.Appearance))
 
 	mygo.App.SetName("Penpoc")
 
@@ -70,101 +77,119 @@ func Run() error {
 			{Role: mygo.RoleCut}, {Role: mygo.RoleCopy}, {Role: mygo.RolePaste},
 			{Role: mygo.RoleDelete}, {Role: mygo.RoleSelectAll},
 			{Type: mygo.MenuItemSeparator},
-			{Label: "Copy as PNG", Accelerator: "CmdOrCtrl+Shift+C",
-				Click: func(_ *mygo.MenuItem, w *mygo.Window) { commandFromMenu(w, (*session).copyAsPNG) }},
-			{Label: "Copy as HTML", Accelerator: "CmdOrCtrl+Alt+C",
-				Click: func(_ *mygo.MenuItem, w *mygo.Window) { commandFromMenu(w, (*session).copyAsHTML) }},
-			{Label: "Copy as React", Accelerator: "Alt+R",
-				Click: func(_ *mygo.MenuItem, w *mygo.Window) {
-					commandFromMenu(w, func(s *session) { s.copyAsReact(htmlReact) })
-				}},
-			{Label: "Copy as Tailwind React", Accelerator: "Alt+T",
-				Click: func(_ *mygo.MenuItem, w *mygo.Window) {
-					commandFromMenu(w, func(s *session) { s.copyAsReact(htmlReactTailwind) })
-				}},
+			menuItem("copyAsPNG"), menuItem("copyAsHTML"), menuItem("copyAsReact"), menuItem("copyAsTailwindReact"),
 			{Type: mygo.MenuItemSeparator},
-			{Label: "Union", Click: shapeCommand("union")},
-			{Label: "Subtract", Click: shapeCommand("subtract")},
-			{Label: "Intersect", Click: shapeCommand("intersect")},
-			{Label: "Exclude", Click: shapeCommand("exclude")},
-			{Label: "Outline Stroke",
-				Click: func(_ *mygo.MenuItem, w *mygo.Window) { commandFromMenu(w, (*session).outlineSelection) }},
+			menuItem("union"), menuItem("subtract"), menuItem("intersect"), menuItem("exclude"),
+			menuItem("outlineStroke"),
 		}},
 		&mygo.MenuItem{Label: "Window", Submenu: []*mygo.MenuItem{
-			{Label: "Dashboard", Accelerator: "CmdOrCtrl+Shift+D",
-				Click: func(*mygo.MenuItem, *mygo.Window) { openDashboard() }},
-			{Label: "Settings…", Accelerator: "CmdOrCtrl+,",
-				Click: func(*mygo.MenuItem, *mygo.Window) { openSettings() }},
-			{Label: "Browser", Accelerator: "CmdOrCtrl+Shift+B",
-				Click: func(_ *mygo.MenuItem, w *mygo.Window) {
-					if app := editorApps[w]; app != nil {
-						app.toggleBrowser()
-						w.Invalidate()
-					}
-				}},
+			menuItem("dashboard"), menuItem("settings"), menuItem("browser"),
 			{Type: mygo.MenuItemSeparator},
 			{Role: mygo.RoleMinimize}, {Role: mygo.RoleZoom}, {Role: mygo.RoleClose},
 		}},
 	)
 	mygo.App.SetMenu(mygo.NewMenu(items))
 
-	// MCP-02: the tool bus serves every open document's session on the
+	// the tool bus serves every open document's session on the
 	// app socket, filePath-keyed like the reference pencil-<app>.sock.
-	appTools.dispatch = mygo.RunOnMain
-	appTools.recordVersion = func(path string, data []byte, reason history.Reason) { recordVersion(path, data, reason) }
-	appTools.openDesign = openDesignAsTab
-	appTools.renameDesign = renameProjectDesign
-	appTools.activeProject = focusedProject
-	appTools.closeDesign = closeProjectDesign
-	appTools.askExternal = askInDialog
-	serveToolSocket(appTools, appSocketPath())
+	if _, err := tools.ServeSocket(appTools, tools.AppSocketPath()); err != nil {
+		errreport.Capture(err)
+	}
 
 	mygo.App.WhenReady(openDashboard)
 	return mygo.App.Run()
 }
 
-// commandFromMenu runs a command on the focused editor window's session.
-func commandFromMenu(w *mygo.Window, command func(*session)) {
+func commandFromMenu(w *mygo.Window, command func(*canvas)) {
 	if app := editorApps[w]; app != nil {
-		command(app.sess)
+		command(app.cv)
 		w.Invalidate()
 	}
 }
 
-// shapeCommand is the menu action that combines the selected shapes.
-func shapeCommand(op string) func(*mygo.MenuItem, *mygo.Window) {
-	return func(_ *mygo.MenuItem, w *mygo.Window) {
-		commandFromMenu(w, func(s *session) { s.combineSelection(op) })
-	}
-}
-
 // editorApps maps each editor window to its app, for menu commands that
-// arrive with only the focused window. Main thread only.
+// arrive with only the focused window. Main thread only. Open editors are
+// also registered with appTools, keyed by the design's path.
 var editorApps = map[*mygo.Window]*editorApp{}
 
-// releaseCanvasMeasurer drops the painter a closed window left installed as
-// the text measurer: it keeps the window's views, and so its document,
-// reachable. Windows install their own painter every time they paint.
-func releaseCanvasMeasurer() {
-	if _, ok := pen.TextMeasure.(canvasMeasurer); ok {
-		pen.TextMeasure = nil
-	}
+func registerEditor(w *mygo.Window, app *editorApp, path string) {
+	editorApps[w] = app
+	appTools.RegisterSession("", path, app.cv.Session)
 }
 
-// appTools routes MCP tool calls to open document sessions.
-var appTools = &toolHost{sessions: map[string]*session{}}
+func moveEditor(app *editorApp, from, to string) {
+	appTools.RegisterSession(from, to, app.cv.Session)
+}
 
-// makeWindow builds the editor window for one document.
+func unregisterEditor(w *mygo.Window, app *editorApp, path string) {
+	delete(editorApps, w)
+	appTools.UnregisterSession(path, app.cv.Session)
+}
+
+var appTools = tools.NewHost(appEnv{})
+
+// appEnv is the tool environment of the running editor: designs open in
+// windows, and the UI thread owns the tool host's state.
+type appEnv struct{}
+
+func (appEnv) Serve(offUI bool, run func()) {
+	if offUI {
+		run()
+		return
+	}
+	mygo.RunOnMain(run)
+}
+
+func (appEnv) OnMain(fn func()) { mygo.RunOnMain(fn) }
+
+func (appEnv) RecordVersion(path string, data []byte, reason history.Reason) {
+	recordVersion(path, data, reason)
+}
+
+func (appEnv) OpenBrowser(s *session.Session) (tools.BrowserPage, error) {
+	for _, app := range editorApps {
+		if app.cv.Session == s {
+			return app.openBrowser()
+		}
+	}
+	return nil, tools.ErrNoBrowser
+}
+
+func (appEnv) OpenDesign(path string) (string, error)       { return openDesignAsTab(path) }
+func (appEnv) RenameDesign(from, to string) (string, error) { return renameProjectDesign(from, to) }
+func (appEnv) CloseDesign(path string)                      { closeProjectDesign(path) }
+func (appEnv) ActiveProject() *projects.Project             { return focusedProject() }
+func (appEnv) RegisteredProjects() ([]projects.Project, error) {
+	return projects.Load()
+}
+func (appEnv) AskUser(p agent.Permission) (agent.Decision, error) { return askInDialog(p) }
+
+// focusedProject is the project of the focused editor window's design, else
+// the project selected on the dashboard.
+func focusedProject() *projects.Project {
+	registered, err := projects.Load()
+	if err != nil {
+		return nil
+	}
+	if doc := docs.ForWindow(mygo.FocusedWindow()); doc != nil {
+		if p := projects.ForDocument(registered, doc.Path()); p != nil {
+			return p
+		}
+	}
+	if i := projects.LoadSelected(registered); i >= 0 {
+		return &registered[i]
+	}
+	return nil
+}
+
 func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 	app := &editorApp{doc: doc, tabKey: tabKeyFor(doc.Path())}
 	peers := app.tabPeers()
 	if len(peers) > 0 {
 		app.sharedPanel = peers[0].panel()
 	}
-	app.sess = openSession(doc)
-	app.sess.browser = app
+	app.cv = openCanvas(doc)
 	registeredPath := doc.Path()
-	appTools.registerSession("", registeredPath, app.sess)
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Penpoc",
 		Hidden:    len(peers) > 0, // joins the project's window as a tab
@@ -177,35 +202,33 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 		}),
 	})
 	app.win = w
-	editorApps[w] = app
-	app.sess.invalidateFn = w.Invalidate
-	app.sess.runOnMain = w.Update
-	app.sess.loadMissingFonts()
+	registerEditor(w, app, registeredPath)
+	app.cv.Redraw = w.Invalidate
+	app.cv.runOnMain = w.Update
+	app.cv.loadMissingFonts()
 	app.startNavigation()
 	if app.sharedPanel == nil {
 		app.refreshAgentProviders()
 	}
 	off := doc.OnStateChange(func(st mygo.DocumentState) {
 		if registeredPath != st.Path {
-			appTools.registerSession(registeredPath, st.Path, app.sess)
+			moveEditor(app, registeredPath, st.Path)
 			registeredPath = st.Path
 		}
 	})
 	stopVersions := trackVersions(doc)
 	w.OnClosed(func() {
-		delete(editorApps, w)
-		releaseCanvasMeasurer()
+		unregisterEditor(w, app, registeredPath)
 		off()
 		stopVersions()
 		app.nav.close()
 		app.cancelAgent()
-		appTools.unregisterSession(registeredPath, app.sess)
 		app.tabClosed()
 	})
 	// A tab brought forward by other means, as opening its design again does,
 	// takes the place of the one shown.
 	w.OnFocus(app.tabFocused)
-	// FILE-01: drop .pen files on an editor window to open them (an
+	// drop .pen files on an editor window to open them (an
 	// already-open file is focused, not opened twice).
 	w.OnFileDrop(func(e *mygo.FileDropEvent) {
 		for _, p := range e.Paths {
@@ -220,8 +243,8 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 					addRecent(p)
 				}
 			case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg":
-				if app.sess != nil {
-					app.sess.importPath(p)
+				if app.cv != nil {
+					app.cv.ImportPath(p)
 				}
 			}
 		}
@@ -231,5 +254,3 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 	}
 	return w
 }
-
-func itoa(v int) string { return strconv.Itoa(v) }

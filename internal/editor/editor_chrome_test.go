@@ -18,8 +18,8 @@ func newChromeTester(t *testing.T, width, height int) (*editorApp, *ui.Tester) {
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
 	appPrefs.Appearance = "dark"
-	a := &editorApp{sess: newSession(pen.NewDocument())}
-	a.sess.refresh()
+	a := &editorApp{cv: newCanvas(pen.NewDocument())}
+	a.cv.InvalidateLayout()
 	tt := ui.NewTester(a.view, width, height)
 	return a, tt
 }
@@ -30,7 +30,7 @@ func TestEditorChromeToolsTabsAndZoom(t *testing.T) {
 		if err := tt.Click(tool.label); err != nil {
 			t.Fatal(err)
 		}
-		if a.sess.tool != tool.kind {
+		if a.cv.Tool != tool.kind {
 			t.Fatalf("%s did not activate its canvas tool", tool.label)
 		}
 	}
@@ -46,17 +46,17 @@ func TestEditorChromeToolsTabsAndZoom(t *testing.T) {
 	if !tt.HasText("LAYERS") {
 		t.Fatal("Layers tab did not restore the layer tree")
 	}
-	oldZoom := a.sess.zoom
+	oldZoom := a.cv.zoom
 	if err := tt.Click("Zoom in"); err != nil {
 		t.Fatal(err)
 	}
-	if a.sess.zoom <= oldZoom {
+	if a.cv.zoom <= oldZoom {
 		t.Fatal("zoom control did not change the canvas viewport")
 	}
 	if err := tt.Click("Zoom out"); err != nil {
 		t.Fatal(err)
 	}
-	if a.sess.zoom != oldZoom {
+	if a.cv.zoom != oldZoom {
 		t.Fatal("zoom in/out must be reversible")
 	}
 	if err := tt.Click("Zoom level"); err != nil {
@@ -65,7 +65,7 @@ func TestEditorChromeToolsTabsAndZoom(t *testing.T) {
 	if err := tt.Click("100%"); err != nil {
 		t.Fatal(err)
 	}
-	if a.sess.zoom != 1 {
+	if a.cv.zoom != 1 {
 		t.Fatal("100% must reset the canvas zoom")
 	}
 }
@@ -86,8 +86,8 @@ func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 	tt.Press(x, y)
 	tt.Move(x+160, y+80)
 	tt.Release(x+160, y+80)
-	if a.sess.doc.NodeCount() != 1 {
-		t.Fatalf("toolbar drawing created %d nodes, want 1", a.sess.doc.NodeCount())
+	if a.cv.Doc.NodeCount() != 1 {
+		t.Fatalf("toolbar drawing created %d nodes, want 1", a.cv.Doc.NodeCount())
 	}
 	edge := tt.Image().RGBAAt(int(x), int(y+30))
 	if edge.B < edge.R+80 {
@@ -96,27 +96,27 @@ func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 	if err := tt.Click("Undo"); err != nil {
 		t.Fatal(err)
 	}
-	if a.sess.doc.NodeCount() != 0 {
+	if a.cv.Doc.NodeCount() != 0 {
 		t.Fatal("Undo did not remove the drawn rectangle")
 	}
 	if err := tt.Click("Redo"); err != nil {
 		t.Fatal(err)
 	}
-	if a.sess.doc.NodeCount() != 1 {
+	if a.cv.Doc.NodeCount() != 1 {
 		t.Fatal("Redo did not restore the drawn rectangle")
 	}
 	tt.Frame()
-	name := a.sess.doc.Children[0].Label()
+	name := a.cv.Doc.Children[0].Label()
 	if err := tt.Click("Hide layer " + name); err != nil {
 		t.Fatal(err)
 	}
-	if a.sess.doc.Children[0].BoolOr("enabled", true) {
+	if a.cv.Doc.Children[0].BoolOr("enabled", true) {
 		t.Fatal("layer visibility control did not hide the layer")
 	}
 	if err := tt.Click("Show layer " + name); err != nil {
 		t.Fatal(err)
 	}
-	if !a.sess.doc.Children[0].BoolOr("enabled", true) {
+	if !a.cv.Doc.Children[0].BoolOr("enabled", true) {
 		t.Fatal("layer visibility control did not restore the layer")
 	}
 
@@ -158,13 +158,13 @@ func TestEditorChromeDocumentActions(t *testing.T) {
 	if err := tt.Click("New browser node"); err != nil {
 		t.Fatal(err)
 	}
-	if len(a.sess.doc.Children) != 1 || a.sess.doc.Children[0].Type != "browser" {
+	if len(a.cv.Doc.Children) != 1 || a.cv.Doc.Children[0].Type != "browser" {
 		t.Fatal("document action did not insert a real browser node")
 	}
 	if err := tt.Click("Undo"); err != nil {
 		t.Fatal(err)
 	}
-	if a.sess.doc.NodeCount() != 0 {
+	if a.cv.Doc.NodeCount() != 0 {
 		t.Fatal("document action must remain undoable")
 	}
 }
@@ -224,9 +224,9 @@ func TestEditorChromeRenderedArtifacts(t *testing.T) {
 	save("editor-minimum-dark")
 	tt.SetSize(1440, 900)
 	a.sidebarTab = "Layers"
-	a.sess.doc.AddChild(nil, &pen.Node{ID: "frame", Type: "frame", Props: map[string]any{"name": "Desktop", "x": 0., "y": 0., "width": 420., "height": 260., "fill": "#FFFFFF"}})
-	a.sess.refresh()
-	a.sess.sel = []string{"frame"}
+	a.cv.Doc.AddChild(nil, &pen.Node{ID: "frame", Type: "frame", Props: map[string]any{"name": "Desktop", "x": 0., "y": 0., "width": 420., "height": 260., "fill": "#FFFFFF"}})
+	a.cv.InvalidateLayout()
+	a.cv.Sel = []string{"frame"}
 	tt.Frame()
 	save("editor-inspector-dark")
 }

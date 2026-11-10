@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"penpoc/internal/tools"
 	"strconv"
 	"strings"
 	"testing"
@@ -60,7 +61,7 @@ func (p *scrollingPage) grab() ([]byte, error) {
 
 func TestCapturePageJoinsPiecesOfATallPage(t *testing.T) {
 	page := &scrollingPage{}
-	shot, err := capturePage(context.Background(), page, page.grab, shotPage, "document.documentElement")
+	shot, err := capturePage(context.Background(), page, page.grab, tools.ShotPage, "document.documentElement")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,7 @@ func TestCapturePageRefusesAMismatchedCapture(t *testing.T) {
 		err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 200, 120)))
 		return buf.Bytes(), err
 	}
-	if _, err := capturePage(context.Background(), page, grab, shotPage, "document.documentElement"); err == nil || !strings.Contains(err.Error(), "does not match") {
+	if _, err := capturePage(context.Background(), page, grab, tools.ShotPage, "document.documentElement"); err == nil || !strings.Contains(err.Error(), "does not match") {
 		t.Fatalf("a capture with the wrong proportions returned %v", err)
 	}
 }

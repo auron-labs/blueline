@@ -16,26 +16,25 @@ const minScale = 0.01
 
 // beginScale starts a scale drag from handle h (0–7, clockwise from the
 // top-left corner) over the current selection.
-func (s *session) beginScale(h int) {
-	box, ok := s.selBox()
+func (cv *canvas) beginScale(h int) {
+	box, ok := cv.SelBox()
 	if !ok {
 		return
 	}
-	g := &gesture{kind: "scale", handle: h, scaleBox: box}
-	for _, e := range s.selectionNodes() {
-		n := s.docNode(e)
+	g := &gesture{kind: gestScale, handle: h, scaleBox: box}
+	for _, e := range cv.SelectionNodes() {
+		n := cv.DocNode(e)
 		if n == nil {
-			s.status = "Select the whole instance to scale it"
+			cv.Status = "Select the whole instance to scale it"
 			return
 		}
 		g.scaleIDs = append(g.scaleIDs, n.ID)
 		g.scaleBase = append(g.scaleBase, n.Clone())
 	}
-	s.ws.BeginGesture()
-	s.drag = g
+	cv.WS.BeginGesture()
+	cv.drag = g
 }
 
-// boxHandle is the position of handle i on b.
 func boxHandle(b pen.Rect, i int) P {
 	x := [8]float64{b.X, b.X + b.W/2, b.X + b.W, b.X + b.W, b.X + b.W, b.X + b.W/2, b.X, b.X}
 	y := [8]float64{b.Y, b.Y, b.Y, b.Y + b.H/2, b.Y + b.H, b.Y + b.H, b.Y + b.H, b.Y + b.H/2}
@@ -59,7 +58,7 @@ func scaleFactor(grab, anchor, dp P) float64 {
 	return max(factor, minScale)
 }
 
-func (s *session) applyScale(g *gesture, dp P, fromCentre bool) {
+func (s *canvas) applyScale(g *gesture, dp P, fromCentre bool) {
 	b := g.scaleBox
 	grab := boxHandle(b, g.handle)
 	anchor := boxHandle(b, (g.handle+4)%8)
@@ -68,17 +67,17 @@ func (s *session) applyScale(g *gesture, dp P, fromCentre bool) {
 	}
 	factor := scaleFactor(grab, anchor, dp)
 
-	err := s.ws.Edit("Scale", func(d *pen.Document) error {
+	err := s.WS.Edit("Scale", func(d *pen.Document) error {
 		for _, base := range g.scaleBase {
 			if err := d.RestoreNode(base); err != nil {
 				return err
 			}
 		}
-		return d.ScaleNodes(g.scaleIDs, factor, pen.Point{X: anchor.X, Y: anchor.Y})
+		return d.ScaleNodes(g.scaleIDs, factor, pen.Point{X: anchor.X, Y: anchor.Y}, s.Measurer())
 	})
 	if err != nil {
-		s.status = err.Error()
+		s.Status = err.Error()
 		return
 	}
-	s.status = fmt.Sprintf("Scale %.0f%%", factor*100)
+	s.Status = fmt.Sprintf("Scale %.0f%%", factor*100)
 }

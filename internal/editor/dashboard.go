@@ -1,6 +1,6 @@
 package editor
 
-// dashboard.go implements FILE-02: the document dashboard. It lists
+// dashboard.go implements the document dashboard. It lists
 // autosaved drafts (open, unsaved documents) and recent files with live
 // previews, offers list/grid views, sorting and search, and actions per
 // document. Recents are kept in our own store so a single entry can be
@@ -21,12 +21,13 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
+	"penpoc/internal/appdata"
 	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
+	"penpoc/internal/render"
+	"penpoc/internal/session"
 )
-
-// ---------- recents store ----------
 
 type recentEntry struct {
 	Path   string    `json:"path"`
@@ -34,11 +35,11 @@ type recentEntry struct {
 }
 
 func recentsPath() (string, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := appdata.Dir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "penpoc", "recents.json"), nil
+	return filepath.Join(dir, "recents.json"), nil
 }
 
 func loadRecents() []recentEntry {
@@ -51,7 +52,8 @@ func loadRecents() []recentEntry {
 		return nil
 	}
 	var es []recentEntry
-	if json.Unmarshal(raw, &es) != nil {
+	if err := json.Unmarshal(raw, &es); err != nil {
+		errreport.Capture(fmt.Errorf("read recents.json: %w", err))
 		return nil
 	}
 	return es
@@ -62,14 +64,9 @@ func saveRecents(es []recentEntry) {
 	if err != nil {
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return
-	}
-	raw, _ := json.MarshalIndent(es, "", "  ")
-	_ = os.WriteFile(path, raw, 0o600)
+	saveAppJSON(path, es)
 }
 
-// addRecent moves path to the front of the recents list.
 func addRecent(path string) {
 	if path == "" {
 		return
@@ -86,7 +83,6 @@ func addRecent(path string) {
 	saveRecents(es)
 }
 
-// removeRecent drops one entry; the file itself is never touched.
 func removeRecent(path string) {
 	var es []recentEntry
 	for _, e := range loadRecents() {
@@ -97,57 +93,29 @@ func removeRecent(path string) {
 	saveRecents(es)
 }
 
-// ---------- document previews ----------
-
 // renderDocPreview renders d scaled into w×h device pixels, white on
 // transparent, via a headless view so it shares the editor's painter.
 func renderDocPreview(d *pen.Document, w, h int) *image.RGBA {
-	return ui.Render(func(c *ui.Context) {
-		ui.Column(c).Grow(1).FillHeight().Background(ui.RGB(255, 255, 255)).Clip().
-			Draw(func(p *ui.Painter, r ui.Rect) {
-				pen.TextMeasure = canvasMeasurer{p}
-				boxes, roots := d.Layout(canvasMeasurer{p})
-				var b pen.Rect
-				first := true
-				for _, e := range roots {
-					if bb, ok := boxes[e]; ok {
-						if first {
-							b = bb
-							first = false
-						} else {
-							b = union(b, bb)
-						}
-					}
-				}
-				if first || b.W <= 0 || b.H <= 0 {
-					return
-				}
-				sx := float64(r.W-16) / b.W
-				sy := float64(r.H-16) / b.H
-				s := sx
-				if sy < s {
-					s = sy
-				}
-				if s > 1 {
-					s = 1
-				}
-				tx := r.X + (r.W-float32(b.W*s))/2 - float32(b.X*s)
-				ty := r.Y + (r.H-float32(b.H*s))/2 - float32(b.Y*s)
-				p.Transform(ui.Scaling(float32(s), float32(s)).Then(ui.Translation(tx, ty)), 0, 0, func() {
-					renderDocument(d, p, boxes, roots, canvasMeasurer{p}, NewImageCache(), s)
-				})
-			})
-	}, w, h, 1)
+	return session.RenderOffscreen(float64(w), float64(h), ui.RGB(255, 255, 255), func(p *ui.Painter, r ui.Rect) {
+		laid := d.Layout(render.Measurer{Painter: p})
+		b, ok := laid.Bounds()
+		if !ok || b.W <= 0 || b.H <= 0 {
+			return
+		}
+		s := min(float64(r.W-16)/b.W, float64(r.H-16)/b.H, 1)
+		tx := r.X + (r.W-float32(b.W*s))/2 - float32(b.X*s)
+		ty := r.Y + (r.H-float32(b.H*s))/2 - float32(b.Y*s)
+		p.Transform(ui.Scaling(float32(s), float32(s)).Then(ui.Translation(tx, ty)), 0, 0, func() {
+			render.Draw(d, p, laid.Boxes, laid.Roots, render.Measurer{Painter: p}, render.NewImageCache(), s)
+		})
+	})
 }
 
-// docThumb caches a preview bitmap keyed by file modification time.
 type docThumb struct {
 	img *ui.Bitmap
 	mod time.Time
 	doc *pen.Document
 }
-
-// ---------- dashboard window ----------
 
 type docCard struct {
 	doc      *mygo.Document[*pen.Document] // non-nil: a live open document (draft)
@@ -188,7 +156,6 @@ type dashboard struct {
 
 var dash *dashboard
 
-// openDashboard shows the dashboard, focusing it if it is already open.
 func openDashboard() {
 	if dash != nil && !dash.win.IsDestroyed() {
 		dash.win.Focus()
@@ -257,15 +224,10 @@ func (d *dashboard) selectProject(index int) {
 	d.projectUpdates <- p
 }
 
-// cards merges live drafts with recent files, newest first.
 func (d *dashboard) cards() []docCard {
 	var cards []docCard
 	openPaths := map[string]bool{}
-	var openDocs []*mygo.Document[*pen.Document]
-	if docs != nil {
-		openDocs = docs.Documents()
-	}
-	for _, doc := range openDocs {
+	for _, doc := range docs.Documents() {
 		st := doc.State()
 		p := st.Path
 		openPaths[p] = true
@@ -330,7 +292,6 @@ func (d *dashboard) view(c *ui.Context) {
 	}
 	applyAppearance(c)
 	ui.Column(c).Grow(1).FillHeight().Padding(24).Gap(16).Children(func() {
-		// header
 		ui.Row(c).Gap(10).FillWidth().Children(func() {
 			components.Text(c, "PENPOC").Bold()
 			components.Button(c, "Projects", components.ButtonSecondary).OnClick(func() { d.documents = false })
@@ -346,7 +307,6 @@ func (d *dashboard) view(c *ui.Context) {
 			})
 		})
 
-		// controls row
 		ui.Row(c).Gap(12).FillWidth().Children(func() {
 			if d.grid {
 				components.Button(c, "▦ Grid", components.ButtonPrimary).OnClick(func() { d.grid = true })
@@ -479,7 +439,6 @@ func (d *dashboard) badges(c *ui.Context, card docCard) {
 	}
 }
 
-// openCard focuses the live document or opens the file.
 func (d *dashboard) openCard(card docCard) {
 	if card.doc != nil {
 		if w := card.doc.Window(); w != nil {
@@ -498,7 +457,6 @@ func (d *dashboard) openCard(card docCard) {
 	addRecent(card.path)
 }
 
-// thumbFor returns a cached preview bitmap for the card.
 func (d *dashboard) thumbFor(card docCard) *ui.Bitmap {
 	key := card.path
 	if key == "" && card.doc != nil {
@@ -534,7 +492,6 @@ func (d *dashboard) thumbFor(card docCard) *ui.Bitmap {
 	return bmp
 }
 
-// reportError surfaces a file error to the user through a dialog.
 func reportError(err error) {
 	if err != nil {
 		errreport.Capture(err)
@@ -660,7 +617,6 @@ func (d *dashboard) projectsView(c *ui.Context) {
 	})
 }
 
-// projectCount is "1 project" or "N projects".
 func projectCount(n int) string {
 	if n == 1 {
 		return "1 project"
@@ -1054,17 +1010,13 @@ func (d *dashboard) runProjectDesignOperation(operation func(projects.Project) (
 }
 
 func (d *dashboard) openProjectDesign(path string) {
-	if docs == nil {
-		d.projectError = "Document service is unavailable"
-		return
-	}
 	if _, err := docs.Open(path); err != nil {
 		d.projectError = err.Error()
 		return
 	}
 	next := append([]projects.Project(nil), d.projects...)
 	for i, p := range next {
-		if filepath.Dir(path) == filepath.Join(p.Path, ".pen") {
+		if filepath.Dir(path) == projects.DesignDir(p.Path) {
 			next[i].LastDesign = filepath.Base(path)
 		}
 	}
@@ -1080,12 +1032,12 @@ func (d *dashboard) refreshProjectAvailability() {
 	if d.win == nil {
 		return
 	}
-	projects := append([]projects.Project(nil), d.projects...)
+	snapshot := append([]projects.Project(nil), d.projects...)
 	go func() {
 		defer errreport.Recover()
 		missing := map[string]bool{}
-		for _, p := range projects {
-			info, err := os.Stat(filepath.Join(p.Path, ".pen"))
+		for _, p := range snapshot {
+			info, err := os.Stat(projects.DesignDir(p.Path))
 			missing[p.Path] = err != nil || !info.IsDir()
 		}
 		d.win.Update(func() { d.projectUnavailable = missing })

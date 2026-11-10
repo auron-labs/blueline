@@ -22,7 +22,7 @@ type permissionPanel struct {
 
 func newPermissionPanel(t *testing.T) *permissionPanel {
 	t.Helper()
-	a := &editorApp{sess: newSession(pen.NewDocument())}
+	a := &editorApp{cv: newCanvas(pen.NewDocument())}
 	a.agent.running, a.agent.turn, a.agent.started = true, "turn-1", time.Now()
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
 	return &permissionPanel{a: a, tt: tt, updates: make(chan func(), 8)}
@@ -30,7 +30,6 @@ func newPermissionPanel(t *testing.T) *permissionPanel {
 
 func (p *permissionPanel) update(fn func()) { p.updates <- fn }
 
-// pump runs the next posted update on the test's thread.
 func (p *permissionPanel) pump(t *testing.T) {
 	t.Helper()
 	select {

@@ -13,6 +13,7 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
 )
 
 // Catalogue drafts and preview choices belong to the view, never the saved library.
@@ -41,8 +42,8 @@ func (a *editorApp) systemViewSwitch(c *ui.Context) {
 		components.Button(c, "Import tokens", components.ButtonGhost).OnClick(a.chooseTokenImport)
 		components.Button(c, "Export tokens", components.ButtonGhost).OnClick(a.beginTokenExport)
 		if a.catalogue.view == 0 {
-			components.IconButton(c, lucide.Undo2(), "Undo", components.IconButtonPlain).Disabled(a.sess.ws.UndoLabel() == "").OnClick(func() { a.sess.ws.Undo(); a.sess.refresh() })
-			components.IconButton(c, lucide.Redo2(), "Redo", components.IconButtonPlain).Disabled(a.sess.ws.RedoLabel() == "").OnClick(func() { a.sess.ws.Redo(); a.sess.refresh() })
+			components.IconButton(c, lucide.Undo2(), "Undo", components.IconButtonPlain).Disabled(a.cv.WS.UndoLabel() == "").OnClick(func() { a.cv.WS.Undo() })
+			components.IconButton(c, lucide.Redo2(), "Redo", components.IconButtonPlain).Disabled(a.cv.WS.RedoLabel() == "").OnClick(func() { a.cv.WS.Redo() })
 		}
 	})
 }
@@ -52,7 +53,7 @@ func (a *editorApp) catalogueTheme() pen.Theme {
 	if a.catalogue.preview == nil {
 		a.catalogue.preview = pen.Theme{}
 	}
-	for axis, values := range a.sess.doc.Themes {
+	for axis, values := range a.cv.Doc.Themes {
 		if len(values) == 0 {
 			continue
 		}
@@ -119,7 +120,7 @@ func (a *editorApp) designSystemView(c *ui.Context) {
 	})
 	ui.Column(c.Key("catalogue-main")).Grow(1).MinWidth(0).FillHeight().Children(func() {
 		ui.Column(c).FillWidth().Padding(24, 28, 16).Gap(12).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
-			components.Text(c, a.sess.doc.DesignSystem().Title).FontSize(24).Bold().Wrap()
+			components.Text(c, a.cv.Doc.DesignSystem().Title).FontSize(24).Bold().Wrap()
 			a.previewControls(c)
 		})
 		ui.Scroll(c.Key("catalogue-content-"+a.catalogue.section)).Grow(1).FillWidth().MinWidth(0).Padding(24, 28).Gap(24).Children(func() {
@@ -158,7 +159,7 @@ func (a *editorApp) designSystemView(c *ui.Context) {
 }
 
 func (a *editorApp) catalogueSectionMatches(section string) bool {
-	system := a.sess.doc.DesignSystem()
+	system := a.cv.Doc.DesignSystem()
 	switch section {
 	case "Overview":
 		return a.matches(system.Title, system.Overview, section)
@@ -173,7 +174,7 @@ func (a *editorApp) catalogueSectionMatches(section string) bool {
 			}
 		}
 	case "Components":
-		for _, node := range a.sess.doc.Components() {
+		for _, node := range a.cv.Doc.Components() {
 			notes := system.Components[node.ID]
 			if a.matches(node.Label(), node.ID, notes.Group, notes.Description) {
 				return true
@@ -187,17 +188,17 @@ func (a *editorApp) previewControls(c *ui.Context) {
 	theme := a.catalogueTheme()
 	ui.Row(c.Key("preview-controls")).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
 		components.Text(c, "Preview").TextColor(appPalette(c).muted)
-		if axes := sortedKeys(a.sess.doc.Themes); len(axes) > 1 {
+		if axes := slices.Sorted(maps.Keys(a.cv.Doc.Themes)); len(axes) > 1 {
 			ui.Column(c.Key("matrix-axis")).Gap(3).Children(func() {
 				components.Text(c, "Table columns").FontSize(10).TextColor(appPalette(c).muted)
 				a.catalogueSelect(c, "Table axis", a.catalogueMatrixAxis(), axes, func(value string) { a.catalogue.matrixAxis = value })
 			})
 		}
-		for _, axis := range sortedKeys(a.sess.doc.Themes) {
+		for _, axis := range slices.Sorted(maps.Keys(a.cv.Doc.Themes)) {
 			axis := axis
 			ui.Column(c.Key("preview-" + axis)).Gap(3).Children(func() {
 				components.Text(c, axis).FontSize(10).TextColor(appPalette(c).muted)
-				a.catalogueSelect(c, "Preview "+axis, theme[axis], a.sess.doc.Themes[axis], func(value string) { a.catalogue.preview[axis] = value })
+				a.catalogueSelect(c, "Preview "+axis, theme[axis], a.cv.Doc.Themes[axis], func(value string) { a.catalogue.preview[axis] = value })
 			})
 		}
 		ui.Column(c.Key("preview-surface")).Gap(3).Children(func() {
@@ -208,7 +209,7 @@ func (a *editorApp) previewControls(c *ui.Context) {
 }
 
 func (a *editorApp) catalogueMatrixAxis() string {
-	axes := sortedKeys(a.sess.doc.Themes)
+	axes := slices.Sorted(maps.Keys(a.cv.Doc.Themes))
 	if slices.Contains(axes, a.catalogue.matrixAxis) {
 		return a.catalogue.matrixAxis
 	}
@@ -248,17 +249,16 @@ func (a *editorApp) catalogueHeading(c *ui.Context, title, description string) {
 }
 
 func (a *editorApp) catalogueEdit(label, key string, mutate func(*pen.Document) error) error {
-	defer a.sess.ws.Coalesce("")
+	defer a.cv.WS.Coalesce("")
 	if key != "" {
-		a.sess.ws.Coalesce("catalogue:" + key)
+		a.cv.WS.Coalesce("catalogue:" + key)
 	} else {
-		a.sess.ws.Coalesce("")
+		a.cv.WS.Coalesce("")
 	}
-	if err := a.sess.ws.Edit(label, mutate); err != nil {
-		a.sess.status = err.Error()
+	if err := a.cv.WS.Edit(label, mutate); err != nil {
+		a.cv.Status = err.Error()
 		return err
 	}
-	a.sess.refresh()
 	return nil
 }
 
@@ -303,7 +303,7 @@ func (a *editorApp) editCatalogueField(c *ui.Context, key, label, source string,
 }
 
 func (a *editorApp) catalogueOverview(c *ui.Context) {
-	system := a.sess.doc.DesignSystem()
+	system := a.cv.Doc.DesignSystem()
 	if !a.matches(system.Title, system.Overview, "Overview") {
 		return
 	}
@@ -324,9 +324,9 @@ func (a *editorApp) catalogueOverview(c *ui.Context) {
 }
 
 func (a *editorApp) modeAuthoring(c *ui.Context) {
-	d := a.sess.doc
+	d := a.cv.Doc
 	theme := a.catalogueTheme()
-	for _, axis := range sortedKeys(d.Themes) {
+	for _, axis := range slices.Sorted(maps.Keys(d.Themes)) {
 		axis := axis
 		if len(d.Themes[axis]) == 0 {
 			continue
@@ -376,7 +376,7 @@ func (a *editorApp) modeAuthoring(c *ui.Context) {
 }
 
 func (a *editorApp) tokenNames(colors bool) []string {
-	d := a.sess.doc
+	d := a.cv.Doc
 	system := d.DesignSystem()
 	var names []string
 	for name, variable := range d.Variables {
@@ -410,7 +410,7 @@ func (a *editorApp) catalogueTokens(c *ui.Context, colors bool) {
 		components.Text(c, "No matching tokens. Add a token or change your search.").Wrap().TextColor(appPalette(c).muted)
 		return
 	}
-	d := a.sess.doc
+	d := a.cv.Doc
 	theme := a.catalogueTheme()
 	if slices.Contains(names, a.catalogue.details) {
 		a.tokenMetadataFields(c, a.catalogue.details)
@@ -500,7 +500,7 @@ func (a *editorApp) addTokenControls(c *ui.Context, colors bool) {
 }
 
 func (a *editorApp) tokenNameField(c *ui.Context, name string) {
-	kind := a.sess.doc.Variables[name].Type
+	kind := a.cv.Doc.Variables[name].Type
 	a.editCatalogueField(c, "token-name-"+name, "Rename token "+name, name, false, true, func(value string) error {
 		value = strings.TrimSpace(value)
 		if value == "" || strings.ContainsAny(value, "$:") {
@@ -546,7 +546,7 @@ func parseCatalogueValue(d *pen.Document, kind, text string) (any, error) {
 		}
 		return value, nil
 	case "color":
-		if _, ok := colorParse(text); !ok {
+		if _, ok := render.ParseColor(text); !ok {
 			return nil, fmt.Errorf("enter a hex color or $token")
 		}
 	}
@@ -554,14 +554,14 @@ func parseCatalogueValue(d *pen.Document, kind, text string) (any, error) {
 }
 
 func (a *editorApp) tokenValueField(c *ui.Context, name string, theme pen.Theme, sample bool) {
-	d := a.sess.doc
+	d := a.cv.Doc
 	value, _ := d.VariableValue(name, theme)
 	key := "token-value-" + name
-	for _, axis := range sortedKeys(theme) {
+	for _, axis := range slices.Sorted(maps.Keys(theme)) {
 		key += "/" + axis + "=" + theme[axis]
 	}
 	a.editCatalogueField(c, key, "Value "+name+" "+themeLabel(theme), tokenString(value), false, false, func(text string) error {
-		value, err := parseCatalogueValue(a.sess.doc, a.sess.doc.Variables[name].Type, text)
+		value, err := parseCatalogueValue(a.cv.Doc, a.cv.Doc.Variables[name].Type, text)
 		if err != nil {
 			return err
 		}
@@ -573,7 +573,7 @@ func (a *editorApp) tokenValueField(c *ui.Context, name string, theme pen.Theme,
 			return err
 		})
 		if err == nil {
-			raw, _ := a.sess.doc.VariableValue(name, theme)
+			raw, _ := a.cv.Doc.VariableValue(name, theme)
 			a.catalogue.fields[key].source = tokenString(raw)
 		}
 		return err
@@ -593,7 +593,7 @@ func (a *editorApp) tokenValueField(c *ui.Context, name string, theme pen.Theme,
 
 func themeLabel(theme pen.Theme) string {
 	parts := []string{}
-	for _, axis := range sortedKeys(theme) {
+	for _, axis := range slices.Sorted(maps.Keys(theme)) {
 		parts = append(parts, axis+"="+theme[axis])
 	}
 	if len(parts) == 0 {
@@ -603,8 +603,8 @@ func themeLabel(theme pen.Theme) string {
 }
 
 func (a *editorApp) tokenSample(c *ui.Context, name string, value any) {
-	if variable := a.sess.doc.Variables[name]; variable != nil && variable.Type == "color" {
-		if color, ok := colorParse(tokenString(value)); ok {
+	if variable := a.cv.Doc.Variables[name]; variable != nil && variable.Type == "color" {
+		if color, ok := render.ParseColor(tokenString(value)); ok {
 			ui.Box(c).Height(24).FillWidth().Radius(4).Background(color).Border(1, appPalette(c).border)
 		}
 		return
@@ -621,7 +621,7 @@ func (a *editorApp) tokenSample(c *ui.Context, name string, value any) {
 }
 
 func (a *editorApp) tokenMetadataFields(c *ui.Context, name string) {
-	metadata := a.sess.doc.DesignSystem().Tokens[name]
+	metadata := a.cv.Doc.DesignSystem().Tokens[name]
 	ui.Column(c.Key("token-notes-" + name)).FillWidth().Gap(6).Padding(12).Background(appPalette(c).panel).Radius(6).Children(func() {
 		components.Text(c, "Group · "+name).Bold()
 		group := a.editCatalogueField(c, "token-group-"+name, "Group "+name, metadata.Group, false, false, func(value string) error {
@@ -662,11 +662,11 @@ func (a *editorApp) catalogueTypography(c *ui.Context) {
 			a.catalogueEdit("Add text style", "", func(d *pen.Document) error { return d.AddCatalogueTextStyle(a.catalogue.newStyle) })
 		})
 	})
-	d := a.sess.doc
+	d := a.cv.Doc
 	theme := a.catalogueTheme()
 	system := d.DesignSystem()
 	count, group := 0, ""
-	names := sortedKeys(system.TextStyles)
+	names := slices.Sorted(maps.Keys(system.TextStyles))
 	slices.SortStableFunc(names, func(x, y string) int { return strings.Compare(system.TextStyles[x].Group, system.TextStyles[y].Group) })
 	for _, name := range names {
 		style := system.TextStyles[name]
@@ -773,8 +773,8 @@ func (a *editorApp) catalogueNotes(c *ui.Context, key, group, note string, set f
 
 func (a *editorApp) catalogueComponents(c *ui.Context) {
 	a.catalogueHeading(c, "Components", "Live native artwork. Group reusable variants together; Edit source opens the same definition in Canvas.")
-	components.Button(c, "Create component in Canvas", components.ButtonSecondary).OnClick(func() { a.catalogue.view = 1; a.sidebarTab = "Layers"; a.sess.showInspector = true })
-	d := a.sess.doc
+	components.Button(c, "Create component in Canvas", components.ButtonSecondary).OnClick(func() { a.catalogue.view = 1; a.sidebarTab = "Layers"; a.cv.showInspector = true })
+	d := a.cv.Doc
 	system := d.DesignSystem()
 	componentsList := d.Components()
 	slices.SortStableFunc(componentsList, func(x, y *pen.Node) int {
@@ -821,12 +821,11 @@ func (a *editorApp) catalogueComponents(c *ui.Context) {
 func (a *editorApp) editComponentSource(id string) {
 	a.catalogue.view = 1
 	a.sidebarTab = "Layers"
-	a.sess.showLayers = true
-	a.sess.showInspector = true
-	a.sess.refresh()
-	if origin := a.sess.doc.FindLocal(id); origin != nil && a.sess.findPath(origin.Path()) != nil {
-		a.sess.sel = []string{origin.Path()}
-		a.sess.zoomFitSel()
+	a.cv.showLayers = true
+	a.cv.showInspector = true
+	if origin := a.cv.Doc.FindLocal(id); origin != nil && a.cv.FindPath(origin.Path()) != nil {
+		a.cv.Sel = []string{origin.Path()}
+		a.cv.zoomFitSel()
 	}
 }
 
@@ -836,14 +835,14 @@ func (a *editorApp) nativeCataloguePreview(c *ui.Context, label string, node *pe
 }
 
 func (a *editorApp) drawCataloguePreview(p *ui.Painter, r ui.Rect, node *pen.Node, theme pen.Theme) {
-	d := pen.PreviewDocument(a.sess.doc, node, theme)
-	measurer := canvasMeasurer{p}
-	boxes, roots := d.Layout(measurer)
-	if len(roots) == 0 {
+	d := pen.PreviewDocument(a.cv.Doc, node, theme)
+	measurer := render.Measurer{Painter: p}
+	laid := d.Layout(measurer)
+	if len(laid.Roots) == 0 {
 		return
 	}
-	root := roots[len(roots)-1]
-	bounds := boxes[root]
+	root := laid.Roots[len(laid.Roots)-1]
+	bounds := laid.Boxes[root]
 	p.Fill(r, a.previewSurface(d, node, theme), 6)
 	if bounds.W <= 0 || bounds.H <= 0 {
 		return
@@ -855,7 +854,7 @@ func (a *editorApp) drawCataloguePreview(p *ui.Painter, r ui.Rect, node *pen.Nod
 	x := float64(r.X) + (float64(r.W)-bounds.W*scale)/2 - bounds.X*scale
 	y := float64(r.Y) + (float64(r.H)-bounds.H*scale)/2 - bounds.Y*scale
 	p.Clip(r, 6, func() {
-		p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(x), float32(y))), 0, 0, func() { renderDocument(d, p, boxes, []*pen.Expanded{root}, measurer, a.sess.images, scale) })
+		p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(x), float32(y))), 0, 0, func() { render.Draw(d, p, laid.Boxes, []*pen.Expanded{root}, measurer, a.cv.Images(), scale) })
 	})
 }
 
@@ -868,7 +867,7 @@ func (a *editorApp) previewSurface(d *pen.Document, node *pen.Node, theme pen.Th
 	}
 	for _, name := range []string{"color.surface.page", "color.background", "surface.page"} {
 		if d.Variables[name] != nil {
-			if color, ok := evalColor(d, "$"+name, theme); ok {
+			if color, ok := render.EvalColor(d, "$"+name, theme); ok {
 				return color
 			}
 		}
@@ -882,7 +881,7 @@ func (a *editorApp) previewSurface(d *pen.Document, node *pen.Node, theme pen.Th
 	if origin != nil {
 		origin.Each(func(n *pen.Node) bool {
 			if n.Type == "text" && !found {
-				if color, ok := evalColor(d, defaultFill(n), theme); ok {
+				if color, ok := render.EvalColor(d, n.Props["fill"], theme); ok {
 					ink = color
 					found = true
 				}

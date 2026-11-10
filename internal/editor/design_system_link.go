@@ -7,15 +7,17 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
+
+	"penpoc/internal/pen"
 )
 
 // linkedSystem is the canonical path and title of the design system the open
 // design is attached to, or empty strings when it has none.
 func (a *editorApp) linkedSystem() (path, title string) {
-	if a.sess == nil {
+	if a.cv == nil {
 		return "", ""
 	}
-	doc := a.sess.doc
+	doc := a.cv.Doc
 	if doc.Penpoc == nil || doc.Penpoc.DesignSystemAlias == "" {
 		return "", ""
 	}
@@ -24,13 +26,13 @@ func (a *editorApp) linkedSystem() (path, title string) {
 	if lib := doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
 		title = lib.DesignSystem().Title
 	}
-	return canonicalDocumentPath(doc.ImportPath(alias)), title
+	return pen.CanonicalDocumentPath(doc.ImportPath(alias)), title
 }
 
 // designSystemLink shows the linked design system with a menu of the
 // project's systems to link or change it. A design system itself has none.
 func (a *editorApp) designSystemLink(c *ui.Context) {
-	if a.sess.doc.DesignSystem() != nil {
+	if a.cv.Doc.DesignSystem() != nil {
 		return
 	}
 	p := appPalette(c)
@@ -56,7 +58,7 @@ func (a *editorApp) designSystemLink(c *ui.Context) {
 						}
 						listed = true
 						path := d.Path
-						if m.Item(d.Name).Checked(canonicalDocumentPath(path) == linked).Chosen() {
+						if m.Item(d.Name).Checked(pen.CanonicalDocumentPath(path) == linked).Chosen() {
 							a.attachDesignSystem(path)
 						}
 					}

@@ -13,6 +13,7 @@ import (
 	"image/png"
 	"path/filepath"
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
 )
 
 func catalogueFixture(t *testing.T) *pen.Document {
@@ -48,8 +49,8 @@ func newCatalogueTester(t *testing.T, d *pen.Document, width, height int) (*edit
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
 	appPrefs.Appearance = "dark"
-	a := &editorApp{sess: newSession(d)}
-	a.sess.refresh()
+	a := &editorApp{cv: newCanvas(d)}
+	a.cv.InvalidateLayout()
 	return a, ui.NewTester(a.view, width, height)
 }
 
@@ -111,15 +112,15 @@ func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 	a, tt := newCatalogueTester(t, pen.NewDesignSystem("Untitled system"), 1440, 900)
 	replaceCatalogueInput(t, tt, "System title", "Handmade")
 	replaceCatalogueInput(t, tt, "Brand guidance", "Make the important action clear.")
-	if a.sess.doc.DesignSystem().Title != "Handmade" || a.sess.doc.DesignSystem().Overview != "Make the important action clear." {
-		t.Fatalf("overview inputs did not persist: title=%q overview=%q", a.sess.doc.DesignSystem().Title, a.sess.doc.DesignSystem().Overview)
+	if a.cv.Doc.DesignSystem().Title != "Handmade" || a.cv.Doc.DesignSystem().Overview != "Make the important action clear." {
+		t.Fatalf("overview inputs did not persist: title=%q overview=%q", a.cv.Doc.DesignSystem().Title, a.cv.Doc.DesignSystem().Overview)
 	}
 	replaceCatalogueInput(t, tt, "New mode name", "Light")
 	if err := tt.Click("Add mode"); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(a.sess.doc.Themes["mode"], []string{"Light"}) {
-		t.Fatal(a.sess.doc.Themes)
+	if !reflect.DeepEqual(a.cv.Doc.Themes["mode"], []string{"Light"}) {
+		t.Fatal(a.cv.Doc.Themes)
 	}
 	if err := tt.Click("Colors"); err != nil {
 		t.Fatal(err)
@@ -129,11 +130,11 @@ func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 	}
 	replaceCatalogueInput(t, tt, "Rename token color", "color.brand")
 	tt.Key(0, ui.KeyEnter)
-	if a.sess.doc.Variables["color.brand"] == nil {
+	if a.cv.Doc.Variables["color.brand"] == nil {
 		t.Fatal("rename input did not create intended token name")
 	}
 	replaceCatalogueInput(t, tt, "Value color.brand mode=Light", "#8844CC")
-	if got, _ := a.sess.doc.Eval("$color.brand", pen.Theme{"mode": "Light"}); got != "#8844CC" {
+	if got, _ := a.cv.Doc.Eval("$color.brand", pen.Theme{"mode": "Light"}); got != "#8844CC" {
 		t.Fatal(got)
 	}
 	if err := tt.Click("Notes color.brand"); err != nil {
@@ -141,7 +142,7 @@ func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 	}
 	replaceCatalogueInput(t, tt, "Group color.brand", "Brand")
 	replaceCatalogueInput(t, tt, "Usage notes color.brand", "Reserved for the primary action.")
-	if a.sess.doc.DesignSystem().Tokens["color.brand"].Group != "Brand" {
+	if a.cv.Doc.DesignSystem().Tokens["color.brand"].Group != "Brand" {
 		t.Fatal("group edit failed")
 	}
 	if err := tt.Click("Typography"); err != nil {
@@ -150,15 +151,15 @@ func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 	if err := tt.Click("Add text style"); err != nil {
 		t.Fatal(err)
 	}
-	style := a.sess.doc.DesignSystem().TextStyles["body"]
+	style := a.cv.Doc.DesignSystem().TextStyles["body"]
 	if len(style.Properties) != 6 {
 		t.Fatal(style)
 	}
 	replaceCatalogueInput(t, tt, "Value type.body.size mode=Light", "22")
-	if got, _ := a.sess.doc.Eval(style.Properties["fontSize"], pen.Theme{"mode": "Light"}); got != 22. {
+	if got, _ := a.cv.Doc.Eval(style.Properties["fontSize"], pen.Theme{"mode": "Light"}); got != 22. {
 		t.Fatalf("style token not edited: %v", got)
 	}
-	if a.sess.doc.DesignSystem().Tokens["type.body.size"].Unit != "px" {
+	if a.cv.Doc.DesignSystem().Tokens["type.body.size"].Unit != "px" {
 		t.Fatal("missing style dimension hint")
 	}
 	if err := tt.Click("Agent"); err != nil {
@@ -175,7 +176,7 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 		t.Fatal(err)
 	}
 	replaceCatalogueInput(t, tt, "Value color.action.primary mode=Console", "#8844CC")
-	if got, _ := a.sess.doc.Eval("$color.action.primary", pen.Theme{"mode": "Cabinet"}); got != "#B5A8DC" {
+	if got, _ := a.cv.Doc.Eval("$color.action.primary", pen.Theme{"mode": "Cabinet"}); got != "#B5A8DC" {
 		t.Fatalf("other mode overwritten: %v", got)
 	}
 	if err := tt.Click("Preview mode"); err != nil {
@@ -184,7 +185,7 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 	// The open popup highlights the current mode, Cabinet; Down moves to Console.
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if a.catalogue.preview["mode"] != "Console" || len(a.sess.doc.ThemeOverride) != 0 {
+	if a.catalogue.preview["mode"] != "Console" || len(a.cv.Doc.ThemeOverride) != 0 {
 		t.Fatal("preview selection leaked")
 	}
 	if err := tt.Click("Undo"); err != nil {
@@ -193,7 +194,7 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 	if a.catalogue.preview["mode"] != "Console" {
 		t.Fatal("undo switched preview")
 	}
-	if got, _ := a.sess.doc.Eval("$color.action.primary", pen.Theme{"mode": "Console"}); got != "#B5A8DC" {
+	if got, _ := a.cv.Doc.Eval("$color.action.primary", pen.Theme{"mode": "Console"}); got != "#B5A8DC" {
 		t.Fatal(got)
 	}
 	replaceCatalogueInput(t, tt, "Search design system", "focused task")
@@ -213,11 +214,11 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 	if a.catalogue.fields[key].value != "-" {
 		t.Fatal("partial draft was discarded")
 	}
-	if got, _ := a.sess.doc.Eval("$radius.md", pen.Theme{"mode": "Console"}); tokenString(got) != "8" {
+	if got, _ := a.cv.Doc.Eval("$radius.md", pen.Theme{"mode": "Console"}); tokenString(got) != "8" {
 		t.Fatal("invalid draft changed value")
 	}
 	replaceCatalogueInput(t, tt, "Value radius.md mode=Console", "NaN")
-	if got, _ := a.sess.doc.Eval("$radius.md", pen.Theme{"mode": "Console"}); tokenString(got) != "8" {
+	if got, _ := a.cv.Doc.Eval("$radius.md", pen.Theme{"mode": "Console"}); tokenString(got) != "8" {
 		t.Fatal("nonfinite input changed value")
 	}
 	if err := tt.Click("Components"); err != nil {
@@ -226,20 +227,20 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 	if err := tt.Click("Edit source button-primary"); err != nil {
 		t.Fatal(err)
 	}
-	if a.catalogue.view != 1 || !reflect.DeepEqual(a.sess.sel, []string{"button-primary"}) {
-		t.Fatalf("source navigation = view %d selection %v", a.catalogue.view, a.sess.sel)
+	if a.catalogue.view != 1 || !reflect.DeepEqual(a.cv.Sel, []string{"button-primary"}) {
+		t.Fatalf("source navigation = view %d selection %v", a.catalogue.view, a.cv.Sel)
 	}
 }
 
 func TestCataloguePreviewIsIsolatedAndMatchesCanvas(t *testing.T) {
 	d := catalogueFixture(t)
 	d.ThemeOverride = pen.Theme{"mode": "Cabinet"}
-	a := &editorApp{sess: newSession(d)}
-	a.sess.refresh()
-	a.sess.sel = []string{"button-primary"}
+	a := &editorApp{cv: newCanvas(d)}
+	a.cv.InvalidateLayout()
+	a.cv.Sel = []string{"button-primary"}
 	before, _ := d.Bytes()
-	roots, boxes := a.sess.roots, a.sess.boxes
-	history := a.sess.ws.UndoLabel()
+	roots, boxes := a.cv.layout().Roots, a.cv.layout().Boxes
+	history := a.cv.WS.UndoLabel()
 	theme := pen.Theme{"mode": "Console"}
 	node := &pen.Node{Type: "ref", Props: map[string]any{"ref": "button-primary", "x": 0., "y": 0.}}
 	preview := ui.NewTester(func(c *ui.Context) {
@@ -251,16 +252,16 @@ func TestCataloguePreviewIsIsolatedAndMatchesCanvas(t *testing.T) {
 	canvas := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(r, a.previewSurface(canvasDoc, node, theme), 6)
-			measurer := canvasMeasurer{p}
-			layout, forest := canvasDoc.Layout(measurer)
-			renderDocument(canvasDoc, p, layout, forest[len(forest)-1:], measurer, a.sess.images, 1)
+			measurer := render.Measurer{Painter: p}
+			laid := canvasDoc.Layout(measurer)
+			render.Draw(canvasDoc, p, laid.Boxes, laid.Roots[len(laid.Roots)-1:], measurer, a.cv.Images(), 1)
 		})
 	}, 240, 160)
 	if !bytes.Equal(preview.Image().Pix, canvas.Image().Pix) {
 		t.Fatal("native preview differs from same-mode canvas instance")
 	}
 	after, _ := d.Bytes()
-	if !bytes.Equal(before, after) || a.sess.ws.UndoLabel() != history || !reflect.DeepEqual(a.sess.sel, []string{"button-primary"}) || d.ThemeOverride["mode"] != "Cabinet" || !reflect.DeepEqual(roots, a.sess.roots) || !reflect.DeepEqual(boxes, a.sess.boxes) {
+	if !bytes.Equal(before, after) || a.cv.WS.UndoLabel() != history || !reflect.DeepEqual(a.cv.Sel, []string{"button-primary"}) || d.ThemeOverride["mode"] != "Cabinet" || !reflect.DeepEqual(roots, a.cv.layout().Roots) || !reflect.DeepEqual(boxes, a.cv.layout().Boxes) {
 		t.Fatal("preview mutated workspace/session")
 	}
 }
@@ -299,7 +300,7 @@ func TestCatalogueRenderedArtifacts(t *testing.T) {
 	tt.Frame()
 	save("catalogue-components-console")
 	a.editComponentSource("button-primary")
-	a.sess.doc.ThemeOverride = pen.Theme{"mode": "Console"}
+	a.cv.Doc.ThemeOverride = pen.Theme{"mode": "Console"}
 	tt.Frame()
 	save("catalogue-source-console")
 	a.catalogue.view = 0
@@ -374,18 +375,18 @@ func TestCatalogueModeAuthoringDefaultsAndLegacyVariables(t *testing.T) {
 	if err := tt.Click("Set default mode"); err != nil {
 		t.Fatal(err)
 	}
-	if a.sess.doc.Themes["mode"][0] != "Handheld" {
+	if a.cv.Doc.Themes["mode"][0] != "Handheld" {
 		t.Fatal("default did not change axis order")
 	}
 	if err := tt.Click("Undo"); err != nil {
 		t.Fatal(err)
 	}
-	if a.sess.doc.Themes["mode"][0] != "Cabinet" || a.catalogue.preview["mode"] != "Handheld" {
+	if a.cv.Doc.Themes["mode"][0] != "Cabinet" || a.catalogue.preview["mode"] != "Handheld" {
 		t.Fatal("default undo changed preview")
 	}
 	for _, name := range []string{"color.ink", "color.surface.page"} {
-		source, _ := a.sess.doc.Eval("$"+name, pen.Theme{"mode": "Console"})
-		copied, _ := a.sess.doc.Eval("$"+name, pen.Theme{"mode": "Handheld"})
+		source, _ := a.cv.Doc.Eval("$"+name, pen.Theme{"mode": "Console"})
+		copied, _ := a.cv.Doc.Eval("$"+name, pen.Theme{"mode": "Handheld"})
 		if !reflect.DeepEqual(source, copied) {
 			t.Fatal("new mode values differ")
 		}
@@ -393,8 +394,8 @@ func TestCatalogueModeAuthoringDefaultsAndLegacyVariables(t *testing.T) {
 	d := pen.NewDocument()
 	d.Themes = map[string][]string{"mode": {"A", "B"}}
 	d.Variables = map[string]*pen.Variable{"gap": {Type: "number", Value: []any{map[string]any{"value": json.Number("12"), "theme": map[string]any{"mode": "A"}}, map[string]any{"value": json.Number("20"), "theme": map[string]any{"mode": "B"}}}}}
-	legacy := &editorApp{sess: newSession(d)}
-	legacy.sess.refresh()
+	legacy := &editorApp{cv: newCanvas(d)}
+	legacy.cv.InvalidateLayout()
 	lt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); ui.Column(c).Fill().Children(func() { legacy.variables(c) }) }, 300, 900)
 	replaceCatalogueInput(t, lt, "Value gap mode=A", "14")
 	if got, _ := d.Eval("$gap", pen.Theme{"mode": "B"}); tokenString(got) != "20" {
@@ -411,16 +412,16 @@ func TestCatalogueEditSourceSelectsSerializedDefinition(t *testing.T) {
 	d := catalogueFixture(t)
 	d.AddChild(nil, &pen.Node{ID: "panel", Type: "frame", Props: map[string]any{"reusable": true, "width": 300., "height": 100.}, Children: []*pen.Node{{ID: "nested-button", Type: "ref", Props: map[string]any{"ref": "button-primary"}}}})
 	d.AddChild(nil, &pen.Node{ID: "button-variant", Type: "ref", Props: map[string]any{"ref": "button-primary", "reusable": true}})
-	a := &editorApp{sess: newSession(d)}
+	a := &editorApp{cv: newCanvas(d)}
 	for range 20 {
 		a.editComponentSource("button-primary")
-		if !reflect.DeepEqual(a.sess.sel, []string{"button-primary"}) {
-			t.Fatal("selected nested use instead of definition", a.sess.sel)
+		if !reflect.DeepEqual(a.cv.Sel, []string{"button-primary"}) {
+			t.Fatal("selected nested use instead of definition", a.cv.Sel)
 		}
 	}
 	a.editComponentSource("button-variant")
-	if !reflect.DeepEqual(a.sess.sel, []string{"button-variant"}) {
-		t.Fatal("reference-based definition not selected", a.sess.sel)
+	if !reflect.DeepEqual(a.cv.Sel, []string{"button-variant"}) {
+		t.Fatal("reference-based definition not selected", a.cv.Sel)
 	}
 }
 
@@ -498,13 +499,13 @@ func TestCatalogueColorEditsRefreshAllNativePreviews(t *testing.T) {
 			t.Fatal("color edit did not reach", target.label)
 		}
 	}
-	if a.sess.doc.ThemeOverride != nil {
+	if a.cv.Doc.ThemeOverride != nil {
 		t.Fatal("preview mode leaked into canvas")
 	}
 }
 
 func TestCatalogueInitialChoicesAndNoopHistory(t *testing.T) {
-	a := &editorApp{sess: newSession(pen.NewDesignSystem("Original")), catalogue: catalogueState{surface: "Light", newStyle: "caption"}}
+	a := &editorApp{cv: newCanvas(pen.NewDesignSystem("Original")), catalogue: catalogueState{surface: "Light", newStyle: "caption"}}
 	ui.NewTester(a.view, 960, 620)
 	if a.catalogue.surface != "Light" || a.catalogue.newStyle != "caption" {
 		t.Fatal("initialization overwrote explicit choices")
@@ -515,10 +516,10 @@ func TestCatalogueInitialChoicesAndNoopHistory(t *testing.T) {
 	if err := a.catalogueEdit("Unchanged title", "title", func(d *pen.Document) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.sess.ws.EditSimple("Separate action", func(d *pen.Document) { d.DesignSystem().Overview = "Guidance" }); err != nil {
+	if err := a.cv.WS.EditSimple("Separate action", func(d *pen.Document) { d.DesignSystem().Overview = "Guidance" }); err != nil {
 		t.Fatal(err)
 	}
-	if !a.sess.ws.Undo() || a.sess.doc.DesignSystem().Title != "Draft" || a.sess.doc.DesignSystem().Overview != "" {
+	if !a.cv.WS.Undo() || a.cv.Doc.DesignSystem().Title != "Draft" || a.cv.Doc.DesignSystem().Overview != "" {
 		t.Fatal("no-op inline edit leaked coalescing into a separate action")
 	}
 }

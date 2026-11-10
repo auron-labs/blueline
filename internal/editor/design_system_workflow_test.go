@@ -5,10 +5,13 @@ import (
 	"os"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"path/filepath"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
+	"penpoc/internal/session"
+	"penpoc/internal/tools"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestRomlinSystemWorkflow(t *testing.T) {
@@ -21,7 +24,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	consumerPath, err := projects.CreateProjectDesignUsingSystem(p, systemPath, pen.Theme{"mode": "Cabinet"})
+	consumerPath, err := projects.CreateNamedDesignUsingSystem(p, "Untitled", systemPath, pen.Theme{"mode": "Cabinet"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,13 +39,13 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		}
 		saveSystemUIArtifact(t, catalogue, "romlin-"+section+"-cabinet.png")
 	}
-	d, err := loadDocFile(consumerPath)
+	d, err := tools.LoadDesign(consumerPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(d)
+	s := newCanvas(d)
 	sample := parseFixture(t, "romlin.pen")
-	if err := s.ws.EditSimple("Draw example", func(d *pen.Document) {
+	if err := s.WS.EditSimple("Draw example", func(d *pen.Document) {
 		d.Variables = sample.Clone().Variables
 		d.AddChild(nil, sample.Children[0].Clone())
 		d.FindLocal("screen").Set("fill", "#FFFFFF")
@@ -53,9 +56,9 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s.refresh()
-	a := &editorApp{sess: s, sidebarTab: "Assets"}
-	s.sel = []string{"screen"}
+	s.InvalidateLayout()
+	a := &editorApp{cv: s, sidebarTab: "Assets"}
+	s.Sel = []string{"screen"}
 	canvas := ui.NewTester(a.view, 1440, 1000)
 	reveal := func(label string) {
 		t.Helper()
@@ -84,7 +87,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if err := canvas.Click("Apply fill color.surface.page"); err != nil {
 		t.Fatal(err)
 	}
-	s.sel = []string{"screen/body-copy"}
+	s.Sel = []string{"screen/body-copy"}
 	canvas.Frame()
 	reveal("Apply text style body")
 	if err := canvas.Click("Apply text style body"); err != nil {
@@ -103,12 +106,12 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		t.Fatal("drag did not insert the linked nested component")
 	}
 	oldTools := appTools
-	appTools = &toolHost{sessions: map[string]*session{systemPath: source.sess, consumerPath: s}}
+	appTools = newTestHost(map[string]*session.Session{systemPath: source.cv.Session, consumerPath: s.Session})
 	t.Cleanup(func() { appTools = oldTools })
-	source.sess.systemSavedPath = canonicalDocumentPath(systemPath)
-	source.sess.systemSavedBytes, _ = os.ReadFile(systemPath)
+	source.cv.systemSavedPath = pen.CanonicalDocumentPath(systemPath)
+	source.cv.systemSavedBytes, _ = os.ReadFile(systemPath)
 	beforeConsumer, _ := d.Bytes()
-	steps := s.ws.UndoDepth()
+	steps := s.WS.UndoDepth()
 	if err := catalogue.Click("Colors"); err != nil {
 		t.Fatal(err)
 	}
@@ -123,16 +126,16 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	saveBindingDocument(t, library, systemPath)
-	source.sess.refreshSavedSystem(systemPath, false, false)
-	if after, _ := d.Bytes(); !bytes.Equal(beforeConsumer, after) || s.ws.UndoDepth() != steps {
+	source.cv.refreshSavedSystem(systemPath, false, false)
+	if after, _ := d.Bytes(); !bytes.Equal(beforeConsumer, after) || s.WS.UndoDepth() != steps {
 		t.Fatal("source save overwrote consumer bytes/history")
 	}
 	for path, want := range map[string]string{"screen/play-card/nested-button": "#A8D5BA", "screen/custom-card/nested-button": "#FFCC80"} {
-		e := s.byPath[path]
+		e := s.FindPath(path)
 		if e == nil {
 			t.Fatal("missing nested component", path)
 		}
-		if got, _ := d.EvalStr(e.Node, "fill", s.themeOf(e)); got != want {
+		if got, _ := d.EvalStr(e.Node, "fill", s.Doc.ThemeAt(e)); got != want {
 			t.Fatalf("source/local ownership %s: %s, want %s", path, got, want)
 		}
 	}
@@ -167,11 +170,11 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	replaceCatalogueInput(t, catalogue, "Search design system", "game-card")
 	saveSystemUIArtifact(t, catalogue, "romlin-game-card-console.png")
 	saveBindingDocument(t, d, consumerPath)
-	if err := source.sess.ws.Edit("Rename spacing", func(d *pen.Document) error { return d.RenameVariable("space.md", "space.medium") }); err != nil {
+	if err := source.cv.WS.Edit("Rename spacing", func(d *pen.Document) error { return d.RenameVariable("space.md", "space.medium") }); err != nil {
 		t.Fatal(err)
 	}
 	saveBindingDocument(t, library, systemPath)
-	reopened, err := loadDocFile(consumerPath)
+	reopened, err := tools.LoadDesign(consumerPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +185,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source.beginTokenImport("romlin.tokens.json", tokenJSON)
+	importTokens(source, "romlin.tokens.json", tokenJSON)
 	catalogue.Frame()
 	if err := catalogue.Click("Token mode mode"); err != nil {
 		t.Fatal(err)
@@ -193,12 +196,12 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	cancel, _ := catalogue.Find("Cancel")
 	catalogue.Press(cancel.X+cancel.W+24, cancel.Y+cancel.H/2)
 	catalogue.Release(cancel.X+cancel.W+24, cancel.Y+cancel.H/2)
-	if library.Variables["color.imported.action"] == nil || source.sess.ws.UndoLabel() != "Import design tokens" || source.tokenExchange.open {
+	if library.Variables["color.imported.action"] == nil || source.cv.WS.UndoLabel() != "Import design tokens" || source.tokenExchange.open {
 		t.Fatal("UI token import failed", source.tokenExchange.err)
 	}
 	saveBindingDocument(t, library, systemPath)
-	source.sess.refreshSavedSystem(systemPath, false, false)
-	s.sel = []string{"screen/body-copy"}
+	source.cv.refreshSavedSystem(systemPath, false, false)
+	s.Sel = []string{"screen/body-copy"}
 	canvas.Frame()
 	reveal("Apply fill color.imported.action")
 	if err := canvas.Click("Apply fill color.imported.action"); err != nil {
@@ -223,7 +226,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		t.Fatal("selected-mode export lost values or aliases", got)
 	}
 	saveBindingDocument(t, d, consumerPath)
-	if _, err := loadDocFile(consumerPath); err != nil {
+	if _, err := tools.LoadDesign(consumerPath); err != nil {
 		t.Fatal("final consumer reopen", err)
 	}
 }

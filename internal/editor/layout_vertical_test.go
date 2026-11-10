@@ -6,11 +6,12 @@ import (
 	"testing"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
 
 func TestVerticalFlowKeepsWidthAndHeight(t *testing.T) {
 	d := parseFixture(t, "layout-flex.pen")
-	boxes, _ := d.Layout(pen.EstimateMeasurer{})
+	boxes := d.Layout(pen.EstimateMeasurer{}).Boxes
 	want := map[string]pen.Rect{
 		"h1": {X: 8, Y: 148, W: 80, H: 20},
 		"h2": {X: 8, Y: 172, W: 40, H: 30},
@@ -26,17 +27,16 @@ func TestVerticalFlowKeepsWidthAndHeight(t *testing.T) {
 	if len(want) != 0 {
 		t.Fatal("vertical children missing", want)
 	}
-	s := newSession(parseFixture(t, "romlin.pen"))
-	s.refresh()
-	e := s.byPath["screen/play-card/nested-button"]
-	if e == nil || s.boxes[e].W != 144 || s.boxes[e].H != 44 {
+	s := session.New(parseFixture(t, "romlin.pen"))
+	e := s.FindPath("screen/play-card/nested-button")
+	if e == nil || s.Layout().Boxes[e].W != 144 || s.Layout().Boxes[e].H != 44 {
 		t.Fatal("nested Button dimensions were swapped")
 	}
 }
 
 func TestWrappedTextUsesResolvedLayoutWidth(t *testing.T) {
 	d := parseFixture(t, "nested-frame.pen")
-	boxes, _ := d.Layout(pen.EstimateMeasurer{})
+	boxes := d.Layout(pen.EstimateMeasurer{}).Boxes
 	var title, cta pen.Rect
 	for e, box := range boxes {
 		if e.Node.ID == "title" {
@@ -61,7 +61,7 @@ func TestWrappedTextUsesResolvedLayoutWidth(t *testing.T) {
 			}
 			for _, height := range []any{nil, 19., "fill_container"} {
 				d.FindLocal("text").Set("height", height)
-				boxes, _ := d.Layout(pen.EstimateMeasurer{})
+				boxes := d.Layout(pen.EstimateMeasurer{}).Boxes
 				for e, box := range boxes {
 					if e.Node.ID != "text" {
 						continue

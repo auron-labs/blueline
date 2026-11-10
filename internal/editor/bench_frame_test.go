@@ -11,16 +11,13 @@ import (
 
 	"penpoc/internal/benchdoc"
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// newBenchEditor opens a generated multi-screen document in a full editor view.
 func newBenchEditor(tb testing.TB) *editorApp {
 	tb.Helper()
-	prev := pen.TextMeasure
-	pen.TextMeasure = pen.EstimateMeasurer{}
-	tb.Cleanup(func() { pen.TextMeasure = prev })
 	before := appPrefs
 	tb.Cleanup(func() { appPrefs = before })
 	paths, err := benchdoc.MultiScreen(tb.TempDir())
@@ -35,9 +32,8 @@ func newBenchEditor(tb testing.TB) *editorApp {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
-	return &editorApp{doc: &harnessDocument{}, sess: s}
+	s := newCanvas(doc)
+	return &editorApp{doc: &harnessDocument{}, cv: s}
 }
 
 // BenchmarkViewFrame builds, lays out and paints the whole editor window once
@@ -57,41 +53,39 @@ func TestCanvasRelayoutsOnlyWhenDocumentChanges(t *testing.T) {
 	a := newBenchEditor(t)
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
-	layers := func() int { return len(a.sess.boxes) }
-	boxes := a.sess.boxes
+	layers := func() int { return len(a.cv.layout().Boxes) }
+	boxes := a.cv.layout().Boxes
 	tt.Wheel(800, 400, 0, 10)
-	if reflect.ValueOf(a.sess.boxes).Pointer() != reflect.ValueOf(boxes).Pointer() {
+	if reflect.ValueOf(a.cv.layout().Boxes).Pointer() != reflect.ValueOf(boxes).Pointer() {
 		t.Fatal("panning laid the document out again")
 	}
 	n := layers()
-	title := a.sess.findPath("s0/s0-hd/s0-hd-title")
+	title := a.cv.FindPath("s0/s0-hd/s0-hd-title")
 	if title == nil {
 		t.Fatal("fixture title not found")
 	}
-	before := a.sess.boxes[title]
-	a.sess.setProp(title, "fontSize", 48.)
+	before := a.cv.layout().Boxes[title]
+	a.cv.setProp(title, "fontSize", 48.)
 	tt.Frame()
-	if after := a.sess.boxes[a.sess.findPath("s0/s0-hd/s0-hd-title")]; after == before || layers() != n {
+	if after := a.cv.layout().Boxes[a.cv.FindPath("s0/s0-hd/s0-hd-title")]; after == before || layers() != n {
 		t.Fatalf("edit without refresh not laid out: before %+v after %+v", before, after)
 	}
 }
 
 // A closed document must not stay reachable from package-level state: the
-// tool host's session map, the window registry or the paint-time text
-// measurer.
+// tool host's session map or the window registry.
 func TestClosedDocumentIsReleased(t *testing.T) {
 	var docRef weak.Pointer[pen.Document]
 	func() {
 		a := newBenchEditor(t)
-		docRef = weak.Make(a.sess.doc)
-		host := &toolHost{sessions: map[string]*session{}}
-		host.registerSession("", "/tmp/large.pen", a.sess)
+		docRef = weak.Make(a.cv.Doc)
+		host := newTestHost(map[string]*session.Session{})
+		host.RegisterSession("", "/tmp/large.pen", a.cv.Session)
 		tt := ui.NewTester(a.view, 1440, 900)
 		tt.Frame()
 		tt.Wheel(800, 400, 0, 10)
-		host.unregisterSession("/tmp/large.pen", a.sess)
+		host.UnregisterSession("/tmp/large.pen", a.cv.Session)
 	}()
-	releaseCanvasMeasurer()
 	for range 5 {
 		runtime.GC()
 	}

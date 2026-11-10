@@ -58,7 +58,6 @@ func readCodexEvents(r io.Reader, emit func(Event)) (failures []string, err erro
 	}
 }
 
-// dispatch reports the event and returns the failure text of an error event.
 func (ev codexEvent) dispatch(emit func(Event)) string {
 	switch ev.Type {
 	case "error":
@@ -89,7 +88,6 @@ func (ev codexEvent) dispatch(emit func(Event)) string {
 	return ""
 }
 
-// failure explains a failed tool call: Codex's own error, else the tool's reply.
 func (item codexItem) failure() string {
 	var object struct {
 		Message string `json:"message"`
@@ -110,7 +108,6 @@ func (item codexItem) failure() string {
 	return strings.Join(parts, "\n")
 }
 
-// argumentDescription reads the `description` of tool arguments given as a JSON object.
 func argumentDescription(raw json.RawMessage) string {
 	var args struct {
 		Description string `json:"description"`
@@ -121,7 +118,6 @@ func argumentDescription(raw json.RawMessage) string {
 	return strings.TrimSpace(args.Description)
 }
 
-// readLine returns the next line, or its first limit bytes when it is longer.
 func readLine(r *bufio.Reader, limit int) ([]byte, error) {
 	var line []byte
 	for {

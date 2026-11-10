@@ -18,7 +18,7 @@ type zoomRig struct {
 func newZoomRig(t *testing.T) *zoomRig {
 	s := scaleSession(t)
 	s.viewW, s.viewH = 800, 600
-	a := &editorApp{sess: s}
+	a := &editorApp{cv: s}
 	r := &zoomRig{t: t, a: a}
 	tt := ui.NewTester(func(c *ui.Context) { r.c = c }, 100, 100)
 	tt.Frame()
@@ -39,7 +39,7 @@ func closeTo(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
 
 func TestZoomToolClickZoomsAtPointer(t *testing.T) {
 	r := newZoomRig(t)
-	s := r.a.sess
+	s := r.a.cv
 	s.panX, s.panY = 30, 40
 	pt := P{300, 200}
 	before := s.toDoc(pt)
@@ -52,8 +52,8 @@ func TestZoomToolClickZoomsAtPointer(t *testing.T) {
 	if after := s.toDoc(pt); !closeTo(after.X, before.X) || !closeTo(after.Y, before.Y) {
 		t.Errorf("point under pointer moved: %v -> %v", before, after)
 	}
-	if len(s.sel) != 1 || s.sel[0] != "card" || s.ws.UndoDepth() != 0 {
-		t.Errorf("sel %v undo %d", s.sel, s.ws.UndoDepth())
+	if len(s.Sel) != 1 || s.Sel[0] != "card" || s.WS.UndoDepth() != 0 {
+		t.Errorf("sel %v undo %d", s.Sel, s.WS.UndoDepth())
 	}
 	z = s.zoom
 	r.drag(pt, pt, ui.Alt)
@@ -67,7 +67,7 @@ func TestZoomToolClickZoomsAtPointer(t *testing.T) {
 
 func TestZoomToolDragFitsRegionCentred(t *testing.T) {
 	r := newZoomRig(t)
-	s := r.a.sess
+	s := r.a.cv
 	from, to := P{100, 100}, P{300, 200}
 	region := pen.Rect{X: s.toDoc(from).X, Y: s.toDoc(from).Y, W: 200 / s.zoom, H: 100 / s.zoom}
 	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, 0)
@@ -84,7 +84,7 @@ func TestZoomToolDragFitsRegionCentred(t *testing.T) {
 
 func TestZoomToolTinyDragIsClick(t *testing.T) {
 	r := newZoomRig(t)
-	s := r.a.sess
+	s := r.a.cv
 	z := s.zoom
 	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, 0)
 	r.drag(P{100, 100}, P{102, 101}, 0)
@@ -95,7 +95,7 @@ func TestZoomToolTinyDragIsClick(t *testing.T) {
 
 func TestZoomToolNeedsZHeldAndPlainPress(t *testing.T) {
 	r := newZoomRig(t)
-	s := r.a.sess
+	s := r.a.cv
 	z := s.zoom
 	r.drag(P{10, 10}, P{12, 12}, 0) // no Z
 	if s.zoom != z {
@@ -114,20 +114,20 @@ func TestZoomToolNeedsZHeldAndPlainPress(t *testing.T) {
 
 func TestZoomToolCmdZStillUndoes(t *testing.T) {
 	r := newZoomRig(t)
-	s := r.a.sess
-	if err := s.ws.SetProp(s.doc.Find("card"), "x", 5.0, "Edit"); err != nil {
+	s := r.a.cv
+	if err := s.WS.EditSimple("Edit", func(d *pen.Document) { d.Find("card").Set("x", 5.0) }); err != nil {
 		t.Fatal(err)
 	}
-	d := s.ws.UndoDepth()
+	d := s.WS.UndoDepth()
 	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, ui.Cmd)
-	if s.ws.UndoDepth() != d-1 {
-		t.Errorf("undo depth %d, want %d", s.ws.UndoDepth(), d-1)
+	if s.WS.UndoDepth() != d-1 {
+		t.Errorf("undo depth %d, want %d", s.WS.UndoDepth(), d-1)
 	}
 }
 
 func TestZoomToolReleaseMidDragFinishesGesture(t *testing.T) {
 	r := newZoomRig(t)
-	s := r.a.sess
+	s := r.a.cv
 	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, 0)
 	r.send(ui.InputPointerDown, 100, 100, 0, 0)
 	r.send(ui.InputPointerMove, 300, 250, 0, 0)
@@ -136,8 +136,8 @@ func TestZoomToolReleaseMidDragFinishesGesture(t *testing.T) {
 	if s.drag != nil || s.zoomDown {
 		t.Errorf("stuck state: drag=%v zoomDown=%v", s.drag, s.zoomDown)
 	}
-	if s.ws.UndoDepth() != 0 {
-		t.Errorf("undo depth %d", s.ws.UndoDepth())
+	if s.WS.UndoDepth() != 0 {
+		t.Errorf("undo depth %d", s.WS.UndoDepth())
 	}
 }
 
@@ -148,7 +148,7 @@ func TestHeldZoomKeyDoesNotOutliveCanvasFocus(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := scaleSession(t)
-			a := &editorApp{doc: &harnessDocument{}, sess: s, sidebarTab: "Layers"}
+			a := &editorApp{doc: &harnessDocument{}, cv: s, sidebarTab: "Layers"}
 			tt := ui.NewTester(a.view, 1200, 800)
 			tt.Frame()
 			bounds, ok := tt.Find("Design canvas")
@@ -173,12 +173,12 @@ func TestHeldZoomKeyDoesNotOutliveCanvasFocus(t *testing.T) {
 
 func TestEditMenuCommandReachesCanvas(t *testing.T) {
 	r := newZoomRig(t)
-	s := r.a.sess
-	s.sel = nil
+	s := r.a.cv
+	s.Sel = nil
 	if !r.a.canvasInput(r.c, ui.InputEvent{Kind: ui.InputCommand, Text: "selectAll"}) {
 		t.Fatal("canvas ignored the command")
 	}
-	if len(s.sel) == 0 {
+	if len(s.Sel) == 0 {
 		t.Fatal("Select All selected nothing")
 	}
 }

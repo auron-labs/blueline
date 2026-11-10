@@ -8,22 +8,22 @@ import (
 	"strings"
 	"testing"
 
+	"penpoc/internal/markup"
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
 
 // exportText exports a document holding one 400x120 text layer with the
 // given fill, at the given scale.
 func exportText(t *testing.T, fill string, scale float64) *image.RGBA {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	src := `{"version":"2.22","children":[{"id":"t","type":"text","x":0,"y":0,"width":400,"height":120,
 	 "content":"MMMM","fontFamily":"Inter","fontSize":110,"fontWeight":"900","fill":` + fill + `}]}`
 	doc, err := pen.Parse(strings.NewReader(src), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
+	s := session.New(doc)
 	path := filepath.Join(t.TempDir(), "out.png")
 	if err := s.ExportImage(path, scale); err != nil {
 		t.Fatal(err)
@@ -108,7 +108,6 @@ func TestDisabledGradientTextFallsBackToTheSolidFill(t *testing.T) {
 }
 
 func TestHTMLGradientAndMeshTextClipToGlyphs(t *testing.T) {
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	src := `{"version":"2.22","children":[
 	 {"id":"g","type":"text","x":0,"y":0,"content":"Gradient","fontSize":40,"fill":` + redToBlue + `},
 	 {"id":"m","type":"text","x":0,"y":60,"content":"Mesh","fontSize":40,"fill":{"type":"mesh_gradient","columns":2,"rows":2,"colors":["#FF0000","#00FF00","#0000FF","#FFFF00"]}},
@@ -117,14 +116,10 @@ func TestHTMLGradientAndMeshTextClipToGlyphs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
-	for _, mode := range []string{htmlPlain, htmlTailwind} {
-		out, err := s.buildHTML(htmlOptions{Mode: mode})
-		if err != nil {
-			t.Fatal(err)
-		}
-		html := string(out.Files[indexFile])
+	s := session.New(doc)
+	for _, mode := range []string{markup.ModePlain, markup.ModeTailwind} {
+		out := exportMarkup(t, s, markup.Options{Mode: mode})
+		html := string(out.Files[out.Main])
 		if n := strings.Count(html, "background-clip"); n != 2 {
 			t.Errorf("mode %v: %d layers clip their background to the text, want the gradient and the mesh", mode, n)
 		}
@@ -135,24 +130,22 @@ func TestHTMLGradientAndMeshTextClipToGlyphs(t *testing.T) {
 }
 
 func TestTextLayersEditTheirFillsAsAList(t *testing.T) {
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	src := `{"version":"2.22","children":[{"id":"t","type":"text","x":0,"y":0,"width":200,"height":100,"content":"Hi","fontSize":40,"fill":"#FF0000"}]}`
 	doc, err := pen.Parse(strings.NewReader(src), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
+	s := newCanvas(doc)
 	tt := inspect(s, "t")
 	tt.Click("Add fill")
 	if got := fillJSON(t, s, "t"); got != `["#FF0000","#D9D9D9"]` {
 		t.Fatalf("fill after Add fill = %s", got)
 	}
-	s.setFill(s.byPath["t"], "Gradient", map[string]any{"type": "gradient", "gradientType": "linear", "rotation": 270.0,
+	s.setFill(s.FindPath("t"), "Gradient", map[string]any{"type": "gradient", "gradientType": "linear", "rotation": 270.0,
 		"colors": []any{map[string]any{"color": "#FF0000", "position": 0.0}, map[string]any{"color": "#0000FF", "position": 1.0}}})
-	s.refresh()
-	s.sel = []string{"t"}
-	s.fillFocusFor(s.byPath["t"])
+	s.InvalidateLayout()
+	s.Sel = []string{"t"}
+	s.fillFocusFor(s.FindPath("t"))
 	if handles, ok := s.gradientHandles(); !ok || len(handles) < 2 {
 		t.Errorf("a gradient text fill has %d handles, want its start, end and stops", len(handles))
 	}

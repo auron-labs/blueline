@@ -6,37 +6,34 @@ import (
 	"testing"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
 )
 
-func pathSession(t *testing.T, document string) *session {
+func pathSession(t *testing.T, document string) *canvas {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc, err := pen.Parse(strings.NewReader(document), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
+	s := newCanvas(doc)
 	return s
 }
 
-// pagedSession puts children in a 300 by 300 white page frame at (200, 100).
-func pagedSession(t *testing.T, children string) *session {
+func pagedSession(t *testing.T, children string) *canvas {
 	return pathSession(t, `{"version":"2.22","variables":{"ink":{"type":"color","value":"#112233"}},"children":[
 	  {"id":"page","type":"frame","layout":"none","x":200,"y":100,"width":300,"height":300,"fill":"#FFFFFF","children":[`+children+`]}]}`)
 }
 
-// pathArea is the area enclosed by a path node's geometry, curves sampled.
 func pathArea(t *testing.T, n *pen.Node) float64 {
 	t.Helper()
-	g, err := parseSVGPath(n.Str("geometry"))
+	g, err := render.ParseSVGPath(n.Str("geometry"))
 	if err != nil {
 		t.Fatalf("geometry %q: %v", n.Str("geometry"), err)
 	}
 	var area, x0, y0, cx, cy float64
-	for _, c := range g.cmds {
-		p := func(i int) (float64, float64) { return float64(c.pts[i]), float64(c.pts[i+1]) }
-		switch c.op {
+	for _, c := range g.Cmds {
+		p := func(i int) (float64, float64) { return float64(c.Pts[i]), float64(c.Pts[i+1]) }
+		switch c.Op {
 		case 'M':
 			x0, y0 = p(0)
 			cx, cy = x0, y0
@@ -66,17 +63,16 @@ func pathArea(t *testing.T, n *pen.Node) float64 {
 	return math.Abs(area) / 2
 }
 
-// selectIDs selects children of the page frame by id.
-func (s *session) selectIDs(ids ...string) {
-	s.sel = nil
+func (s *canvas) selectIDs(ids ...string) {
+	s.Sel = nil
 	for _, id := range ids {
-		s.sel = append(s.sel, "page/"+id)
+		s.Sel = append(s.Sel, "page/"+id)
 	}
 }
 
-func nodeByID(t *testing.T, s *session, id string) *pen.Node {
+func nodeByID(t *testing.T, s *canvas, id string) *pen.Node {
 	t.Helper()
-	n := s.doc.FindLocal(id)
+	n := s.Doc.FindLocal(id)
 	if n == nil {
 		t.Fatalf("no node %q", id)
 	}
@@ -97,9 +93,9 @@ func TestBooleanOperationsOfOverlappingSquares(t *testing.T) {
 	for op, want := range map[string]float64{"union": 15000, "subtract": 5000, "intersect": 5000, "exclude": 10000} {
 		s := pagedSession(t, squares)
 		s.selectIDs("a", "b")
-		s.combineSelection(op)
-		if s.status != "" {
-			t.Fatalf("%s: %s", op, s.status)
+		s.CombineSelection(op)
+		if s.Status != "" {
+			t.Fatalf("%s: %s", op, s.Status)
 		}
 		page := nodeByID(t, s, "page")
 		if len(page.Children) != 1 || page.Children[0].Type != "path" {
@@ -131,9 +127,9 @@ func TestBooleanOperationsKeepCurvesAccurate(t *testing.T) {
 			want = pathArea(t, nodeByID(t, s, "s"))
 		}
 		s.selectIDs("big", "s")
-		s.combineSelection("intersect")
-		if s.status != "" {
-			t.Fatalf("%s: %s", c.name, s.status)
+		s.CombineSelection("intersect")
+		if s.Status != "" {
+			t.Fatalf("%s: %s", c.name, s.Status)
 		}
 		checkArea(t, c.name, pathArea(t, nodeByID(t, s, "page").Children[0]), want)
 	}
@@ -143,13 +139,14 @@ func TestSubtractCutsAHoleThatRendersAsOne(t *testing.T) {
 	s := pagedSession(t, `{"id":"disc","type":"ellipse","x":50,"y":50,"width":200,"height":200,"fill":"#FF0000"},
 	  {"id":"hole","type":"ellipse","x":100,"y":100,"width":100,"height":100,"fill":"#0000FF"}`)
 	s.selectIDs("disc", "hole")
-	s.combineSelection("subtract")
-	if s.status != "" {
-		t.Fatal(s.status)
+	s.CombineSelection("subtract")
+	if s.Status != "" {
+		t.Fatal(s.Status)
 	}
 	checkArea(t, "ring", pathArea(t, nodeByID(t, s, "page").Children[0]), math.Pi*(100*100-50*50))
 
-	img := s.renderRegion(pen.Rect{X: 200, Y: 100, W: 300, H: 300}, 1)
+	s.Sel = nil // export the page, not the result
+	img := exportedPixels(t, s, 1)
 	at := func(x, y int) [3]uint8 { c := img.RGBAAt(x, y); return [3]uint8{c.R, c.G, c.B} }
 	if got := at(150, 70); got != [3]uint8{255, 0, 0} {
 		t.Errorf("ring pixel = %v, want red", got)
@@ -166,9 +163,9 @@ func TestBooleanHonoursRotationAndFlips(t *testing.T) {
 	s := pagedSession(t, `{"id":"anchor","type":"rectangle","x":0,"y":0,"width":10,"height":10,"fill":"#FF0000"},
 	  {"id":"bar","type":"rectangle","x":50,"y":0,"width":100,"height":20,"rotation":90}`)
 	s.selectIDs("anchor", "bar")
-	s.combineSelection("union")
-	if s.status != "" {
-		t.Fatal(s.status)
+	s.CombineSelection("union")
+	if s.Status != "" {
+		t.Fatal(s.Status)
 	}
 	n := nodeByID(t, s, "page").Children[0]
 	// The bar turns clockwise about its top-left corner onto x 30..50, y 0..100.
@@ -187,9 +184,9 @@ func TestBooleanHonoursRotationAndFlips(t *testing.T) {
 		s := pagedSession(t, `{"id":"tri","type":"path","x":0,"y":0,"width":100,"height":100,"geometry":"M0 0L100 0L0 100Z"`+flip.prop+`},
 		  {"id":"box","type":"rectangle","x":50,"y":0,"width":50,"height":50}`)
 		s.selectIDs("tri", "box")
-		s.combineSelection("intersect")
-		if s.status != "" {
-			t.Fatal(s.status)
+		s.CombineSelection("intersect")
+		if s.Status != "" {
+			t.Fatal(s.Status)
 		}
 		checkArea(t, "triangle"+flip.prop, pathArea(t, nodeByID(t, s, "page").Children[0]), flip.want)
 	}
@@ -202,9 +199,9 @@ func TestBooleanResultKeepsParentZOrderAndBottomStyle(t *testing.T) {
 	  {"id":"b","type":"ellipse","x":50,"y":50,"width":100,"height":100,"fill":"#00FF00"},
 	  {"id":"above","type":"rectangle","x":0,"y":0,"width":10,"height":10}`)
 	s.selectIDs("b", "a")
-	s.combineSelection("union")
-	if s.status != "" {
-		t.Fatal(s.status)
+	s.CombineSelection("union")
+	if s.Status != "" {
+		t.Fatal(s.Status)
 	}
 	page := nodeByID(t, s, "page")
 	var order []string
@@ -218,8 +215,8 @@ func TestBooleanResultKeepsParentZOrderAndBottomStyle(t *testing.T) {
 	if r.Props["fill"] != "$ink" || r.Props["stroke"] != "#FF0000" || r.NumOr("opacity", 0) != 0.5 || r.NumOr("strokeWidth", 0) != 3 {
 		t.Errorf("result did not take the bottom shape's appearance: %v", r.Props)
 	}
-	if len(s.sel) != 1 || s.sel[0] != "page/"+r.ID {
-		t.Errorf("selection = %v, want the result", s.sel)
+	if len(s.Sel) != 1 || s.Sel[0] != "page/"+r.ID {
+		t.Errorf("selection = %v, want the result", s.Sel)
 	}
 	// Placed relative to its parent, not the canvas.
 	if x, y := r.NumOr("x", -1), r.NumOr("y", -1); x != 0 || y != 0 {
@@ -230,10 +227,10 @@ func TestBooleanResultKeepsParentZOrderAndBottomStyle(t *testing.T) {
 func TestBooleanInsideAutoLayoutStaysWhereTheShapesWere(t *testing.T) {
 	s := pathSession(t, `{"version":"2.22","children":[{"id":"row","type":"frame","layout":"horizontal","gap":10,"padding":20,"x":0,"y":0,"width":400,"height":200,"children":[
 	  {"id":"a","type":"rectangle","width":50,"height":50},{"id":"b","type":"rectangle","width":50,"height":50}]}]}`)
-	s.sel = []string{"row/a", "row/b"}
-	s.combineSelection("union")
-	if s.status != "" {
-		t.Fatal(s.status)
+	s.Sel = []string{"row/a", "row/b"}
+	s.CombineSelection("union")
+	if s.Status != "" {
+		t.Fatal(s.Status)
 	}
 	r := nodeByID(t, s, "row").Children[0]
 	if r.Str("layoutPosition") != "absolute" || r.NumOr("x", -1) != 20 || r.NumOr("y", -1) != 20 || r.NumOr("width", 0) != 110 {
@@ -243,15 +240,15 @@ func TestBooleanInsideAutoLayoutStaysWhereTheShapesWere(t *testing.T) {
 
 func TestBooleanIsOneUndoStep(t *testing.T) {
 	s := pagedSession(t, squares)
-	before, _ := s.doc.Bytes()
-	depth := s.ws.UndoDepth()
+	before, _ := s.Doc.Bytes()
+	depth := s.WS.UndoDepth()
 	s.selectIDs("a", "b")
-	s.combineSelection("exclude")
-	if got := s.ws.UndoDepth() - depth; got != 1 {
+	s.CombineSelection("exclude")
+	if got := s.WS.UndoDepth() - depth; got != 1 {
 		t.Fatalf("added %d undo steps", got)
 	}
-	s.ws.Undo()
-	after, _ := s.doc.Bytes()
+	s.WS.Undo()
+	after, _ := s.Doc.Bytes()
 	if string(before) != string(after) {
 		t.Error("undo did not restore the shapes")
 	}
@@ -270,15 +267,15 @@ func TestBooleanRefusesWithoutChangingTheDesign(t *testing.T) {
 	}
 	for _, c := range cases {
 		s := pagedSession(t, c.children)
-		before, _ := s.doc.Bytes()
-		depth := s.ws.UndoDepth()
+		before, _ := s.Doc.Bytes()
+		depth := s.WS.UndoDepth()
 		s.selectIDs(c.ids...)
-		s.combineSelection(c.op)
-		after, _ := s.doc.Bytes()
-		if !strings.Contains(s.status, c.want) {
-			t.Errorf("%s: status %q, want %q", c.name, s.status, c.want)
+		s.CombineSelection(c.op)
+		after, _ := s.Doc.Bytes()
+		if !strings.Contains(s.Status, c.want) {
+			t.Errorf("%s: status %q, want %q", c.name, s.Status, c.want)
 		}
-		if string(before) != string(after) || s.ws.UndoDepth() != depth {
+		if string(before) != string(after) || s.WS.UndoDepth() != depth {
 			t.Errorf("%s changed the design", c.name)
 		}
 	}
@@ -289,9 +286,9 @@ func TestBooleanSelfIntersectingPathResolvesItsOverlap(t *testing.T) {
 	s := pagedSession(t, `{"id":"bow","type":"path","x":0,"y":0,"width":100,"height":100,"geometry":"M0 0L100 100L100 0L0 100Z"},
 	  {"id":"cover","type":"rectangle","x":-10,"y":-10,"width":200,"height":200}`)
 	s.selectIDs("bow", "cover")
-	s.combineSelection("intersect")
-	if s.status != "" {
-		t.Fatal(s.status)
+	s.CombineSelection("intersect")
+	if s.Status != "" {
+		t.Fatal(s.Status)
 	}
 	checkArea(t, "bow tie", pathArea(t, nodeByID(t, s, "page").Children[0]), 5000)
 }
@@ -308,9 +305,9 @@ func TestOutlineStrokeAreaIsWidthTimesLength(t *testing.T) {
 	for _, c := range cases {
 		s := pagedSession(t, `{"id":"line","type":"path","x":0,"y":0,"width":100,"height":0.001,"geometry":"M0 0L100 0","stroke":"#FF0000","strokeWidth":10`+c.props+`}`)
 		s.selectIDs("line")
-		s.outlineSelection()
-		if s.status != "" {
-			t.Fatalf("%s: %s", c.name, s.status)
+		s.OutlineSelection()
+		if s.Status != "" {
+			t.Fatalf("%s: %s", c.name, s.Status)
 		}
 		page := nodeByID(t, s, "page")
 		if len(page.Children) != 1 {
@@ -324,9 +321,9 @@ func TestOutlineStrokeHonoursAlignmentAndKeepsTheFill(t *testing.T) {
 	for align, want := range map[string]float64{"center": 4000, "inner": 3600, "outer": 4400} {
 		s := pagedSession(t, `{"id":"box","type":"rectangle","x":20,"y":20,"width":100,"height":100,"fill":"#FFFFFF","stroke":"#FF0000","strokeWidth":10,"strokeAlignment":"`+align+`"}`)
 		s.selectIDs("box")
-		s.outlineSelection()
-		if s.status != "" {
-			t.Fatalf("%s: %s", align, s.status)
+		s.OutlineSelection()
+		if s.Status != "" {
+			t.Fatalf("%s: %s", align, s.Status)
 		}
 		page := nodeByID(t, s, "page")
 		if len(page.Children) != 2 || page.Children[0].ID != "box" {
@@ -346,12 +343,12 @@ func TestOutlineStrokeHonoursAlignmentAndKeepsTheFill(t *testing.T) {
 func TestOutlineStrokeKeepsTheTokenBinding(t *testing.T) {
 	s := pagedSession(t, `{"id":"ring","type":"ellipse","x":20,"y":20,"width":100,"height":100,"stroke":"$ink","strokeWidth":6,"rotation":30}`)
 	s.selectIDs("ring")
-	depth := s.ws.UndoDepth()
-	s.outlineSelection()
-	if s.status != "" {
-		t.Fatal(s.status)
+	depth := s.WS.UndoDepth()
+	s.OutlineSelection()
+	if s.Status != "" {
+		t.Fatal(s.Status)
 	}
-	if got := s.ws.UndoDepth() - depth; got != 1 {
+	if got := s.WS.UndoDepth() - depth; got != 1 {
 		t.Errorf("added %d undo steps", got)
 	}
 	out := nodeByID(t, s, "page").Children[0]
@@ -364,59 +361,29 @@ func TestOutlineStrokeKeepsTheTokenBinding(t *testing.T) {
 
 func TestOutlineStrokeNeedsAStroke(t *testing.T) {
 	s := pagedSession(t, `{"id":"box","type":"rectangle","x":0,"y":0,"width":10,"height":10,"fill":"#FFFFFF"}`)
-	before, _ := s.doc.Bytes()
+	before, _ := s.Doc.Bytes()
 	s.selectIDs("box")
-	s.outlineSelection()
-	after, _ := s.doc.Bytes()
-	if !strings.Contains(s.status, "no stroke") || string(before) != string(after) {
-		t.Errorf("status %q, changed %v", s.status, string(before) != string(after))
-	}
-}
-
-func TestAgentsCombineAndOutlineThroughExecute(t *testing.T) {
-	f := newInspectFixture(t)
-	f.mustExecute(`doc.create("rectangle", {x: 0, y: 0, width: 100, height: 100, fill: "#FF0000"}); doc.create("ellipse", {x: 50, y: 0, width: 100, height: 100, fill: "#00FF00"})`)
-	var ids []string
-	f.s.doc.EachNode(func(n *pen.Node) bool { ids = append(ids, n.ID); return true })
-	f.editsOne(`const id = doc.boolean("union", ["` + ids[0] + `", "` + ids[1] + `"]); doc.set(id, "stroke", "#000000"); doc.outlineStroke(id)`)
-	var types []string
-	f.s.doc.EachNode(func(n *pen.Node) bool { types = append(types, n.Type); return true })
-	if strings.Join(types, " ") != "path path" {
-		t.Fatalf("types after union and outline = %v", types)
-	}
-	f.rejects(`doc.boolean("union", ["nothing", "nowhere"])`, "no node")
-	f.rejects(`doc.boolean("blend", ["`+ids[0]+`"])`, "unknown boolean operation")
-}
-
-func TestAgentSubtractRendersAHoleInTheScreenshot(t *testing.T) {
-	f := newInspectFixture(t)
-	f.editsOne(`const page = doc.create("frame", {x: 0, y: 0, width: 200, height: 200, layout: "none", fill: "#FFFFFF"});
-	  const disc = doc.create("ellipse", {x: 20, y: 20, width: 160, height: 160, fill: "#FF0000"}, page);
-	  const hole = doc.create("ellipse", {x: 60, y: 60, width: 80, height: 80, fill: "#0000FF"}, page);
-	  doc.boolean("subtract", [disc, hole])`)
-	_, _, px := decodePNG(t, f.screenshot(map[string]any{}))
-	if got := px(100, 40); got != [3]uint8{255, 0, 0} {
-		t.Errorf("ring pixel = %v, want red", got)
-	}
-	if got := px(100, 100); got != [3]uint8{255, 255, 255} {
-		t.Errorf("hole pixel = %v, want the page", got)
+	s.OutlineSelection()
+	after, _ := s.Doc.Bytes()
+	if !strings.Contains(s.Status, "no stroke") || string(before) != string(after) {
+		t.Errorf("status %q, changed %v", s.Status, string(before) != string(after))
 	}
 }
 
 func TestInspectorOffersTheOperationsForShapesOnly(t *testing.T) {
 	a, tt := newChromeTester(t, 1440, 900)
-	a.sess = pagedSession(t, squares+`,{"id":"t","type":"text","content":"Hi","x":0,"y":0}`)
-	a.sess.selectIDs("a", "b")
+	a.cv = pagedSession(t, squares+`,{"id":"t","type":"text","content":"Hi","x":0,"y":0}`)
+	a.cv.selectIDs("a", "b")
 	tt.Frame()
 	if err := tt.Click("Subtract"); err != nil {
 		t.Fatal(err)
 	}
-	if page := nodeByID(t, a.sess, "page"); len(page.Children) != 2 || page.Children[0].Type != "path" {
+	if page := nodeByID(t, a.cv, "page"); len(page.Children) != 2 || page.Children[0].Type != "path" {
 		t.Fatalf("subtract from the inspector left %v", page.Children)
 	}
 
-	a.sess.selectIDs("path-1", "t")
-	a.sess.refresh()
+	a.cv.selectIDs("path-1", "t")
+	a.cv.InvalidateLayout()
 	tt.Frame()
 	if tt.HasText("Combine shapes") {
 		t.Error("the inspector offered shape operations for a selection with text")
@@ -425,13 +392,13 @@ func TestInspectorOffersTheOperationsForShapesOnly(t *testing.T) {
 
 func TestInspectorOutlinesAShapesStroke(t *testing.T) {
 	a, tt := newChromeTester(t, 1440, 900)
-	a.sess = pagedSession(t, `{"id":"box","type":"rectangle","x":0,"y":0,"width":100,"height":100,"stroke":"#FF0000","strokeWidth":4}`)
-	a.sess.selectIDs("box")
+	a.cv = pagedSession(t, `{"id":"box","type":"rectangle","x":0,"y":0,"width":100,"height":100,"stroke":"#FF0000","strokeWidth":4}`)
+	a.cv.selectIDs("box")
 	tt.Frame()
 	if err := tt.Click("Outline stroke"); err != nil {
 		t.Fatal(err)
 	}
-	if page := nodeByID(t, a.sess, "page"); len(page.Children) != 1 || page.Children[0].Type != "path" {
+	if page := nodeByID(t, a.cv, "page"); len(page.Children) != 1 || page.Children[0].Type != "path" {
 		t.Fatalf("outline left %v", page.Children)
 	}
 }

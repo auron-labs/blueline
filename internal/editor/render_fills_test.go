@@ -13,22 +13,23 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
 )
 
 // renderNode draws a document made of one 100x100 rectangle with the given
 // fill JSON and returns the pixels at 1x.
 func renderNode(t *testing.T, dir, fill string) *image.RGBA {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[{"id":"r","type":"rectangle","x":0,"y":0,"width":100,"height":100,"fill":`+fill+`}]}`), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	images := NewImageCache()
+	images := render.NewImageCache()
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Width(100).Height(100).Draw(func(p *ui.Painter, r ui.Rect) {
-			boxes, roots := doc.Layout(pen.TextMeasure)
-			renderDocument(doc, p, boxes, roots, pen.TextMeasure, images, 1)
+			laid := doc.Layout(pen.EstimateMeasurer{})
+			boxes, roots := laid.Boxes, laid.Roots
+			render.Draw(doc, p, boxes, roots, pen.EstimateMeasurer{}, images, 1)
 		})
 	}, 100, 100)
 	tt.Frame()

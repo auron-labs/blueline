@@ -1,20 +1,18 @@
 package editor
 
-// browser.go implements the built-in browser workflows (IO-03/07/08):
+// browser.go implements the built-in browser workflows:
 // browser nodes keep persisted url/zoom/scroll state in the document
 // and can open a real webview window that writes its live state back;
 // DOM capture (dom_import.go) turns a loaded page into editable layers.
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/tools"
 )
-
-// ---------- live browser window (IO-07) ----------
 
 // browserPageOptions keeps web content apart from native APIs: the page
 // calls no Go method, and permissions, downloads and pop-up windows are
@@ -36,13 +34,13 @@ func guardBrowserPage(p *mygo.Page, onBlock func(url string)) {
 // OpenBrowserWindow opens the browser node's persisted URL in a real
 // webview window sized to the node, restores its zoom and scroll, and
 // writes live state back when the window navigates or closes.
-func (s *session) OpenBrowserWindow(e *pen.Expanded) {
+func (cv *canvas) OpenBrowserWindow(e *pen.Expanded) {
 	n := e.Node
 	url := "about:blank"
 	if saved := n.Str("url"); saved != "" {
-		u, err := normalizeBrowserURL(saved)
+		u, err := tools.NormalizeBrowserURL(saved)
 		if err != nil {
-			s.status = err.Error()
+			cv.Status = err.Error()
 			return
 		}
 		url = u
@@ -61,12 +59,12 @@ func (s *session) OpenBrowserWindow(e *pen.Expanded) {
 	if p == nil {
 		return
 	}
-	guardBrowserPage(p, func(blocked string) { s.status = "Blocked navigation to " + blocked })
-	if s.browserWins == nil {
-		s.browserWins = map[string]*mygo.Window{}
+	guardBrowserPage(p, func(blocked string) { cv.Status = "Blocked navigation to " + blocked })
+	if cv.browserWins == nil {
+		cv.browserWins = map[string]*mygo.Window{}
 	}
-	s.browserWins[n.ID] = win
-	win.OnClosed(func() { delete(s.browserWins, n.ID) })
+	cv.browserWins[n.ID] = win
+	win.OnClosed(func() { delete(cv.browserWins, n.ID) })
 	if z, ok := n.Num("zoom"); ok && z > 0 {
 		p.SetZoomFactor(z)
 	}
@@ -77,72 +75,40 @@ func (s *session) OpenBrowserWindow(e *pen.Expanded) {
 		p.Eval(fmt.Sprintf("scrollTo(%g,%g)", sx, sy))
 	})
 	p.OnDidNavigate(func(newURL string) {
-		s.setNodeProp(n, "url", newURL)
+		cv.setNodeProp(n, "url", newURL)
 	})
 	// Persist scroll+zoom while the page still exists.
 	win.OnClose(func(e *mygo.CloseEvent) {
 		if st, err := mygo.EvalAs[map[string]any](p,
 			"({x: scrollX, y: scrollY})"); err == nil {
 			if x, ok := st["x"].(float64); ok {
-				s.setNodeProp(n, "scrollX", x)
+				cv.setNodeProp(n, "scrollX", x)
 			}
 			if y, ok := st["y"].(float64); ok {
-				s.setNodeProp(n, "scrollY", y)
+				cv.setNodeProp(n, "scrollY", y)
 			}
 		}
-		s.setNodeProp(n, "zoom", p.ZoomFactor())
+		cv.setNodeProp(n, "zoom", p.ZoomFactor())
 	})
 }
 
-// BrowserPage returns the live window's page for a browser node, if open.
-func (s *session) BrowserPage(e *pen.Expanded) *mygo.Page {
-	if win := s.browserWins[e.Node.ID]; win != nil && win.Page() != nil {
+func (cv *canvas) BrowserPage(e *pen.Expanded) *mygo.Page {
+	if win := cv.browserWins[e.Node.ID]; win != nil && win.Page() != nil {
 		return win.Page()
 	}
 	return nil
 }
 
 // SetBrowserDevice applies a device preset's viewport size to a browser
-// node; the live window adopts it on next open (IO-03 device controls).
-func (s *session) SetBrowserDevice(e *pen.Expanded, w, h float64) {
+// node; the live window adopts it on next open.
+func (s *canvas) SetBrowserDevice(e *pen.Expanded, w, h float64) {
 	n := e.Node
-	s.ws.EditSimple("Set device", func(d *pen.Document) {
+	s.WS.EditSimple("Set device", func(d *pen.Document) {
 		n.Set("width", w)
 		n.Set("height", h)
 	})
-	s.refresh()
 }
 
-func (s *session) setNodeProp(n *pen.Node, key string, v any) {
-	s.ws.EditSimple("Browser state", func(d *pen.Document) { n.Set(key, v) })
-	s.refresh()
-}
-
-// cssColor converts "rgb(r,g,b)"/"rgba(r,g,b,a)"/"#hex" to the
-// document's #RRGGBB(AA) convention, "" for transparent.
-func cssColor(c string) string {
-	c = strings.TrimSpace(c)
-	if c == "" || c == "transparent" {
-		return ""
-	}
-	if strings.HasPrefix(c, "#") {
-		return strings.ToUpper(c)
-	}
-	var r, g, b, a int
-	a = 255
-	if strings.HasPrefix(c, "rgba(") {
-		var af float64
-		if _, err := fmt.Sscanf(c, "rgba(%d,%d,%d,%g)", &r, &g, &b, &af); err == nil {
-			a = int(af * 255)
-		}
-	} else if _, err := fmt.Sscanf(c, "rgb(%d,%d,%d)", &r, &g, &b); err != nil {
-		return ""
-	}
-	if a == 0 {
-		return ""
-	}
-	if a < 255 {
-		return fmt.Sprintf("#%02X%02X%02X%02X", r, g, b, a)
-	}
-	return fmt.Sprintf("#%02X%02X%02X", r, g, b)
+func (s *canvas) setNodeProp(n *pen.Node, key string, v any) {
+	s.WS.EditSimple("Browser state", func(d *pen.Document) { n.Set(key, v) })
 }

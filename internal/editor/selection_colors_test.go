@@ -24,24 +24,20 @@ const selectionColorsDoc = `{"version":"2.22","themes":{"mode":["Light","Dark"]}
    {"type":"rectangle","id":"themed","width":10,"height":10,"fill":"$accent"}]}]},
  {"type":"ref","ref":"card","id":"inst","x":0,"y":200}]}`
 
-func selectionColorsSession(t *testing.T, paths ...string) *session {
+func selectionColorsSession(t *testing.T, paths ...string) *canvas {
 	t.Helper()
-	prev := pen.TextMeasure
-	pen.TextMeasure = pen.EstimateMeasurer{}
-	t.Cleanup(func() { pen.TextMeasure = prev })
 	doc, err := pen.Parse(strings.NewReader(selectionColorsDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
-	s.sel = paths
+	s := newCanvas(doc)
+	s.Sel = paths
 	return s
 }
 
-func colorGroupFor(t *testing.T, s *session, key string) colorGroup {
+func colorGroupFor(t *testing.T, s *canvas, key string) colorGroup {
 	t.Helper()
-	for _, g := range s.selectionColors(s.selectionNodes()) {
+	for _, g := range s.selectionColors(s.SelectionNodes()) {
 		if (g.token != "" && "$"+g.token == key) || (g.token == "" && colorHex(g.color) == key) {
 			return g
 		}
@@ -50,12 +46,12 @@ func colorGroupFor(t *testing.T, s *session, key string) colorGroup {
 	return colorGroup{}
 }
 
-func selFill(s *session, id string) any { return s.doc.Find(id).Props["fill"] }
+func selFill(s *canvas, id string) any { return s.Doc.Find(id).Props["fill"] }
 
 func TestSelectionColorsCoverNestedLayersAndInstances(t *testing.T) {
 	s := selectionColorsSession(t, "screen", "inst")
 	counts := map[string]int{}
-	for _, g := range s.selectionColors(s.selectionNodes()) {
+	for _, g := range s.selectionColors(s.SelectionNodes()) {
 		key := colorHex(g.color)
 		if g.token != "" {
 			key = "$" + g.token
@@ -86,14 +82,14 @@ func TestSelectionColorsCoverNestedLayersAndInstances(t *testing.T) {
 
 func TestRecolorChangesEveryUseInOneUndoStep(t *testing.T) {
 	s := selectionColorsSession(t, "screen", "inst")
-	depth := s.ws.UndoDepth()
+	depth := s.WS.UndoDepth()
 	g := colorGroupFor(t, s, "#FF0000")
 	if err := s.recolor("Set colors", g.uses, func(colorUse) any { return "#010203" }); err != nil {
 		t.Fatal(err)
 	}
-	s.refresh()
-	if s.ws.UndoDepth() != depth+1 {
-		t.Fatalf("undo depth %d, want one step more than %d", s.ws.UndoDepth(), depth)
+	s.InvalidateLayout()
+	if s.WS.UndoDepth() != depth+1 {
+		t.Fatalf("undo depth %d, want one step more than %d", s.WS.UndoDepth(), depth)
 	}
 	if selFill(s, "r1") != "#010203" || selFill(s, "r2") != "#010203" {
 		t.Fatalf("fills = %v, %v", selFill(s, "r1"), selFill(s, "r2"))
@@ -112,8 +108,8 @@ func TestRecolorChangesEveryUseInOneUndoStep(t *testing.T) {
 		t.Fatalf("recoloured group has %d uses, want 4", len(g.uses))
 	}
 
-	s.ws.Undo()
-	s.refresh()
+	s.WS.Undo()
+	s.InvalidateLayout()
 	if selFill(s, "r1") != "#FF0000" || selFill(s, "inst") != nil {
 		t.Fatalf("after undo: r1=%v inst=%v", selFill(s, "r1"), selFill(s, "inst"))
 	}
@@ -125,8 +121,8 @@ func TestRecolorWritesInstanceOverridesForItsContents(t *testing.T) {
 	if err := s.recolor("Set colors", g.uses, func(colorUse) any { return "#00FFFF" }); err != nil {
 		t.Fatal(err)
 	}
-	s.refresh()
-	inst := s.doc.Find("inst")
+	s.InvalidateLayout()
+	inst := s.Doc.Find("inst")
 	spec := inst.Props["descendants"].(map[string]any)["label"].(map[string]any)
 	if spec["fill"] != "#00FFFF" {
 		t.Fatalf("override = %v", spec)
@@ -142,7 +138,7 @@ func TestRecolorLeavesTokenBoundColorsUntilDeliberate(t *testing.T) {
 	if err := s.recolor("Set colors", literal.uses, func(colorUse) any { return "#112233" }); err != nil {
 		t.Fatal(err)
 	}
-	s.refresh()
+	s.InvalidateLayout()
 	if selFill(s, "bound") != "$brand" {
 		t.Fatalf("literal recolour overwrote a bound fill: %v", selFill(s, "bound"))
 	}
@@ -153,7 +149,7 @@ func TestRecolorLeavesTokenBoundColorsUntilDeliberate(t *testing.T) {
 	if err := s.recolor("Bind colors", colorGroupFor(t, s, "#112233").uses, func(colorUse) any { return "$brand" }); err != nil {
 		t.Fatal(err)
 	}
-	s.refresh()
+	s.InvalidateLayout()
 	if selFill(s, "r1") != "$brand" || selFill(s, "bound") != "$brand" {
 		t.Fatal("binding a literal group did not bind every use")
 	}
@@ -162,7 +158,7 @@ func TestRecolorLeavesTokenBoundColorsUntilDeliberate(t *testing.T) {
 	if err := s.recolor("Unlink colors", bound.uses, s.literalColor); err != nil {
 		t.Fatal(err)
 	}
-	s.refresh()
+	s.InvalidateLayout()
 	if selFill(s, "bound") != "#112233" || selFill(s, "r2") != "#112233" {
 		t.Fatalf("unlinking left %v, %v", selFill(s, "bound"), selFill(s, "r2"))
 	}
@@ -180,7 +176,7 @@ func TestSelectionColorsSectionAppearsOnlyForSeveralColours(t *testing.T) {
 		t.Fatalf("lists colours outside the selection: %v", tt.Texts())
 	}
 	s = selectionColorsSession(t, "screen/bound")
-	s.sel = []string{"screen/bound", "screen/bound"}
+	s.Sel = []string{"screen/bound", "screen/bound"}
 	tt, _ = multiInspectorTester(s)
 	if tt.HasText("Selection colors") {
 		t.Fatal("section shown for a single colour")

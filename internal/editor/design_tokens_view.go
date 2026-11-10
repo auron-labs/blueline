@@ -2,6 +2,7 @@ package editor
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,16 +13,18 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 
+	"penpoc/internal/appdata"
 	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
+	"penpoc/internal/session"
 )
 
 type tokenExchangeState struct {
 	open, exporting, busy bool
 	sourcePath, err       string
 	source                *pen.TokenImport
-	target                *session
+	target                *session.Session
 	targetPath            string
 	destination, title    string
 	axis, mode            string
@@ -30,27 +33,20 @@ type tokenExchangeState struct {
 	data                  []byte
 }
 
-func (a *editorApp) tokenSystemDestination() (*session, string, *pen.Document) {
-	if a.sess.doc.DesignSystem() != nil {
-		return a.sess, "", a.sess.doc
+func (a *editorApp) tokenSystemDestination() (*session.Session, string, *pen.Document) {
+	if a.cv.Doc.DesignSystem() != nil {
+		return a.cv.Session, "", a.cv.Doc
 	}
-	if p := a.sess.doc.Penpoc; p != nil && p.DesignSystemAlias != "" {
-		path := canonicalDocumentPath(a.sess.doc.ImportPath(p.DesignSystemAlias))
-		for existing, s := range appTools.sessions {
-			if canonicalDocumentPath(existing) == path && s.doc.DesignSystem() != nil {
-				return s, path, s.doc
-			}
+	if p := a.cv.Doc.Penpoc; p != nil && p.DesignSystemAlias != "" {
+		path := pen.CanonicalDocumentPath(a.cv.Doc.ImportPath(p.DesignSystemAlias))
+		if s := appTools.Session(path); s != nil && s.Doc.DesignSystem() != nil {
+			return s, path, s.Doc
 		}
-		if library := a.sess.doc.Library(p.DesignSystemAlias); library != nil && library.DesignSystem() != nil {
+		if library := a.cv.Doc.Library(p.DesignSystemAlias); library != nil && library.DesignSystem() != nil {
 			return nil, path, library
 		}
 	}
 	return nil, "", nil
-}
-
-func (a *editorApp) beginTokenImport(path string, data []byte) {
-	source, err := pen.ParseDesignTokens(data)
-	a.showTokenImport(path, source, err)
 }
 
 func (a *editorApp) showTokenImport(path string, source *pen.TokenImport, err error) {
@@ -63,10 +59,10 @@ func (a *editorApp) showTokenImport(path string, source *pen.TokenImport, err er
 		state.destination = "New system"
 	} else {
 		state.theme = d.DefaultTheme()
-		if target == a.sess && a.catalogue.view == 0 {
+		if target == a.cv.Session && a.catalogue.view == 0 {
 			state.theme = a.catalogueTheme()
 		}
-		axes := sortedKeys(d.Themes)
+		axes := slices.Sorted(maps.Keys(d.Themes))
 		if !slices.Contains(axes, "mode") && len(axes) > 0 {
 			state.axis = axes[0]
 		}
@@ -112,7 +108,7 @@ func (a *editorApp) beginTokenExport() {
 		state.err = "Open or attach a design system before exporting tokens."
 	} else {
 		state.theme = d.DefaultTheme()
-		if target == a.sess && d.DesignSystem() != nil && a.catalogue.view == 0 {
+		if target == a.cv.Session && d.DesignSystem() != nil && a.catalogue.view == 0 {
 			state.theme = a.catalogueTheme()
 		}
 	}
@@ -125,16 +121,14 @@ func (a *editorApp) tokenPreviewDocument() *pen.Document {
 		return pen.NewDesignSystem(x.title)
 	}
 	if x.targetPath != "" {
-		for path, target := range appTools.sessions {
-			if canonicalDocumentPath(path) == canonicalDocumentPath(x.targetPath) {
-				return target.doc
-			}
+		if target := appTools.Session(x.targetPath); target != nil {
+			return target.Doc
 		}
 		_, _, d := a.tokenSystemDestination()
 		return d
 	}
 	if x.target != nil {
-		return x.target.doc
+		return x.target.Doc
 	}
 	return nil
 }
@@ -172,7 +166,7 @@ func (a *editorApp) tokenExchangeView(c *ui.Context) {
 				x.theme = pen.Theme{}
 			}
 			ui.Row(c).FillWidth().Gap(12).Wrap().Children(func() {
-				for _, axis := range sortedKeys(d.Themes) {
+				for _, axis := range slices.Sorted(maps.Keys(d.Themes)) {
 					if len(d.Themes[axis]) == 0 {
 						continue
 					}
@@ -218,7 +212,7 @@ func (a *editorApp) tokenExchangeView(c *ui.Context) {
 					for _, diagnostic := range x.plan.Diagnostics {
 						components.Text(c, diagnostic.Path+": "+diagnostic.Message).FontSize(12).Wrap().TextColor(c.Theme().Warning)
 					}
-					for _, name := range sortedKeys(x.plan.Tokens) {
+					for _, name := range slices.Sorted(maps.Keys(x.plan.Tokens)) {
 						entry := x.plan.Tokens[name]
 						components.Text(c, name+" · "+entry.DTCGType).FontSize(12).Wrap()
 					}
@@ -254,22 +248,15 @@ func (a *editorApp) tokenExchangeView(c *ui.Context) {
 	})
 }
 
-func openTokenSystemSession(path string) (*session, error) {
-	for existing, target := range appTools.sessions {
-		if canonicalDocumentPath(existing) == canonicalDocumentPath(path) {
-			return target, nil
-		}
-	}
-	if docs == nil {
-		return nil, fmt.Errorf("native document service is unavailable")
+func openTokenSystemSession(path string) (*session.Session, error) {
+	if target := appTools.Session(path); target != nil {
+		return target, nil
 	}
 	if _, err := docs.Open(path); err != nil {
 		return nil, err
 	}
-	for existing, target := range appTools.sessions {
-		if canonicalDocumentPath(existing) == canonicalDocumentPath(path) {
-			return target, nil
-		}
+	if target := appTools.Session(path); target != nil {
+		return target, nil
 	}
 	return nil, fmt.Errorf("design system session did not open")
 }
@@ -315,30 +302,27 @@ func (a *editorApp) acceptTokenImport() {
 		x.err = "Choose a design system destination."
 		return
 	}
-	plan := pen.PlanTokenImport(target.doc, x.source)
+	plan := pen.PlanTokenImport(target.Doc, x.source)
 	if !reflect.DeepEqual(plan, x.plan) {
 		x.target, x.destination, x.plan = target, "Current system", plan
 		x.err = "The destination changed. Review the refreshed preview before importing."
 		return
 	}
 	theme := pen.Theme{}
-	for axis := range target.doc.Themes {
+	for axis := range target.Doc.Themes {
 		theme[axis] = x.theme[axis]
-		if theme[axis] == "" && len(target.doc.Themes[axis]) > 0 {
-			theme[axis] = target.doc.Themes[axis][0]
+		if theme[axis] == "" && len(target.Doc.Themes[axis]) > 0 {
+			theme[axis] = target.Doc.Themes[axis][0]
 		}
 	}
 	theme[strings.TrimSpace(x.axis)] = strings.TrimSpace(x.mode)
-	result, err := target.ws.ImportDesignTokens(x.source, theme, x.theme)
+	result, err := target.WS.ImportDesignTokens(x.source, theme, x.theme)
 	if err != nil {
 		x.err = err.Error()
 		return
 	}
-	target.refresh()
-	if target.invalidateFn != nil {
-		target.invalidateFn()
-	}
-	a.sess.status = fmt.Sprintf("Imported %d tokens; skipped %d. Source JSON unchanged.", len(result.Tokens), result.Skipped)
+	target.Redraw()
+	a.cv.Status = fmt.Sprintf("Imported %d tokens; skipped %d. Source JSON unchanged.", len(result.Tokens), result.Skipped)
 	x.open = false
 }
 
@@ -364,7 +348,7 @@ func (a *editorApp) saveTokenExport() {
 				return
 			}
 			x.open = false
-			a.sess.status = "Exported supported tokens to " + filepath.Base(path)
+			a.cv.Status = "Exported supported tokens to " + filepath.Base(path)
 		})
 	}()
 }
@@ -398,17 +382,5 @@ func writeTokenSystem(p *projects.Project, title, path string) (string, error) {
 
 // Replace only after a complete write so an export failure keeps the previous file.
 func writeTokenExport(path string, data []byte) error {
-	file, err := os.CreateTemp(filepath.Dir(path), ".tokens-export-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	_, err = file.Write(data)
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(file.Name(), path)
+	return appdata.WriteFileAtomic(path, data, 0o600)
 }

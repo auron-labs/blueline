@@ -15,7 +15,6 @@ import (
 	"penpoc/internal/agent"
 )
 
-// agentPermission is a question waiting for the user.
 type agentPermission struct {
 	request agent.Permission
 	reply   chan agent.Decision // buffered; answered once
@@ -59,7 +58,6 @@ func (p *agentPanel) answer(perm *agentPermission, decision agent.Decision) {
 	}
 }
 
-// agentPermissionCard shows the oldest unanswered question.
 func (a *editorApp) agentPermissionCard(c *ui.Context, colors chromePalette) {
 	p := a.panel()
 	if len(p.pending) == 0 {

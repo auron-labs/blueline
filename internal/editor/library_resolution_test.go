@@ -9,11 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"image/color"
 	"image/png"
 	"path/filepath"
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
+	"penpoc/internal/session"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func writeLibraryJSON(t *testing.T, path, source string) {
@@ -66,15 +69,14 @@ func libraryResolutionFixture(t *testing.T) *pen.Document {
 func TestLibraryResolutionOwnershipAndThemes(t *testing.T) {
 	d := libraryResolutionFixture(t)
 	before, _ := d.Library("kit").Bytes()
-	s := newSession(d)
-	s.refresh()
+	s := session.New(d)
 	str := func(path, property, want string) {
 		t.Helper()
-		e := s.byPath[path]
+		e := s.FindPath(path)
 		if e == nil {
 			t.Fatalf("missing pen.expanded descendant %s", path)
 		}
-		if got, ok := d.EvalStr(e.Node, property, s.themeOf(e)); !ok || got != want {
+		if got, ok := d.EvalStr(e.Node, property, s.Doc.ThemeAt(e)); !ok || got != want {
 			t.Fatalf("%s.%s = %q (%v), want %q", path, property, got, ok, want)
 		}
 	}
@@ -89,26 +91,26 @@ func TestLibraryResolutionOwnershipAndThemes(t *testing.T) {
 	if _, err := d.Eval("$accent.missing", nil); err == nil {
 		t.Fatal("an unqualified missing token must not search imported libraries")
 	}
-	if pad := d.Padding(s.byPath["original"].Node, s.themeOf(s.byPath["original"])); pad != [4]float64{6, 8, 6, 8} {
+	if pad := d.Padding(s.FindPath("original").Node, s.Doc.ThemeAt(s.FindPath("original"))); pad != [4]float64{6, 8, 6, 8} {
 		t.Fatalf("imported array padding = %v", pad)
 	}
 	for path, want := range map[string][4]float64{"original/nested": {12, 2, 3, 4}, "override/nested": {3, 2, 3, 4}} {
-		e := s.byPath[path]
-		_, got, ok := (&drawState{d: d}).radii(e.Node, s.themeOf(e))
+		e := s.FindPath(path)
+		_, got, ok := d.CornerRadii(e.Node, s.Doc.ThemeAt(e))
 		if !ok || got != want {
 			t.Fatalf("%s radius = %v (%v), want %v", path, got, ok, want)
 		}
 	}
 	d.ThemeOverride = pen.Theme{"mode": "Console"}
 	str("original/nested", "fill", "#FF00FF")
-	d.FindLocal("original").SetNodeTheme("mode", "Cabinet")
-	s.refresh()
+	d.FindLocal("original").Set("theme", map[string]any{"mode": "Cabinet"})
+	s.InvalidateLayout()
 	str("original/nested", "fill", "#0000FF")
 	str("override/nested", "fill", "#FF00FF")
 	if after, _ := d.Library("kit").Bytes(); !bytes.Equal(before, after) {
 		t.Fatal("rendering or consumer overrides mutated the library source")
 	}
-	if got := s.byPath["original/nested"].Source; got != d.Find("kit:nested") || got.ID != "nested" {
+	if got := s.FindPath("original/nested").Source; got != d.Find("kit:nested") || got.ID != "nested" {
 		t.Fatal("qualification changed the source node or descendant addressing")
 	}
 	if errors := d.MissingVariables(); len(errors) != 0 {
@@ -127,25 +129,24 @@ func TestLibraryDescendantReplacementsKeepTheirAuthorsScope(t *testing.T) {
 			map[string]any{"type": "ref", "id": "local-child", "ref": "kit:base:inner", "fill": "$accent"},
 		}},
 	})
-	s := newSession(d)
-	s.refresh()
+	s := session.New(d)
 	for path, want := range map[string]string{
 		"original/nested/label/inside":            "#00FF00",
 		"override/nested/replacement":             "#FF0000",
 		"override/nested/replacement/local-child": "#FF0000",
 	} {
-		e := s.byPath[path]
+		e := s.FindPath(path)
 		if e == nil {
 			t.Fatalf("missing replacement %s", path)
 		}
-		if got, _ := d.EvalStr(e.Node, "fill", s.themeOf(e)); got != want {
+		if got, _ := d.EvalStr(e.Node, "fill", s.Doc.ThemeAt(e)); got != want {
 			t.Fatalf("%s.fill = %s, want %s", path, got, want)
 		}
 	}
 	// Full replacement by a ref must expand that ref, retaining the addressed ID.
 	d.FindLocal("override").Set("descendants", map[string]any{"nested/label": map[string]any{"type": "ref", "ref": "kit:base:inner", "fill": "$accent"}})
-	s.refresh()
-	if e := s.byPath["override/nested/label/label"]; e == nil {
+	s.InvalidateLayout()
+	if e := s.FindPath("override/nested/label/label"); e == nil {
 		t.Fatal("a ref replacement did not expand its reusable tree")
 	}
 }
@@ -176,10 +177,10 @@ func TestLibraryBindingErrorsAndExactReferenceWalker(t *testing.T) {
 		t.Fatal("descendant path keys must stay stable while their values are mapped")
 	}
 	a, tt := newChromeTester(t, 1440, 900)
-	a.sess = newSession(d)
-	a.sess.refresh()
+	a.cv = newCanvas(d)
+	a.cv.InvalidateLayout()
 	tt.Frame()
-	if !tt.HasText(d.BindingErrors(a.sess.roots)[0]) {
+	if !tt.HasText(d.BindingErrors(a.cv.layout().Roots)[0]) {
 		t.Fatal("missing binding context did not reach the existing status bar")
 	}
 }
@@ -209,9 +210,8 @@ func TestLibraryModeSpecificAliasesAndOpaqueComponentIDs(t *testing.T) {
 	kit := d.Library("kit")
 	kit.AddChild(nil, &pen.Node{ID: "$button", Type: "rectangle", Props: map[string]any{"reusable": true, "fill": "$accent"}})
 	kit.FindLocal("nested").Set("ref", "$button")
-	s := newSession(d)
-	s.refresh()
-	e := s.byPath["original/nested"]
+	s := session.New(d)
+	e := s.FindPath("original/nested")
 	if e == nil || e.Node.Str("fill") != "$kit:accent" || e.Source.RefID() != "$button" {
 		t.Fatal("component reference identifiers were rewritten as variable bindings")
 	}
@@ -233,21 +233,20 @@ func TestLibraryReusableReferenceOrigins(t *testing.T) {
 			d.FindLocal("original").Set("ref", "kit:variant")
 			d.FindLocal("override").Set("ref", "kit:variant")
 			d.FindLocal("override").Set("descendants", map[string]any{label: map[string]any{"fill": "$accent"}})
-			s := newSession(d)
-			s.refresh()
+			s := session.New(d)
 			for path, want := range map[string]string{"original": "#00FF00", "original/" + label: "#00FF00", "override": "#FF0000", "override/" + label: "#FF0000"} {
-				e := s.byPath[path]
+				e := s.FindPath(path)
 				if e == nil {
 					t.Fatalf("missing reusable-ref artwork %s", path)
 				}
-				if got, _ := d.EvalStr(e.Node, "fill", s.themeOf(e)); got != want {
+				if got, _ := d.EvalStr(e.Node, "fill", s.Doc.ThemeAt(e)); got != want {
 					t.Fatalf("%s.fill = %s, want %s", path, got, want)
 				}
 			}
-			if e := s.byPath["original"]; e.Source != variant || e.Node.Type != "frame" || e.Ref != d.FindLocal("original") || e.Node.Reusable() {
+			if e := s.FindPath("original"); e.Source != variant || e.Node.Type != "frame" || e.Ref != d.FindLocal("original") || e.Node.Reusable() {
 				t.Fatal("variant source identity, outer instance ownership or pen.expanded type was lost")
 			}
-			if s.byPath["original/"+label].Node.Str("content") != "Variant" {
+			if s.FindPath("original/"+label).Node.Str("content") != "Variant" {
 				t.Fatal("variant's library-authored descendant override was lost")
 			}
 		})
@@ -326,10 +325,11 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 		d.AddChild(nil, n)
 	}
 	before, _ := kit.Bytes()
-	cache := NewImageCache()
-	boxes, roots := d.Layout(nil)
+	cache := render.NewImageCache()
+	laid := d.Layout(nil)
+	boxes, roots := laid.Boxes, laid.Roots
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Draw(func(p *ui.Painter, _ ui.Rect) { renderDocument(d, p, boxes, roots, nil, cache, 1) })
+		ui.Column(c).Fill().Draw(func(p *ui.Painter, _ ui.Rect) { render.Draw(d, p, boxes, roots, nil, cache, 1) })
 	}, 160, 50)
 	for i, want := range []color.RGBA{green, blue, red} {
 		if got := tt.Image().RGBAAt(i*40+16, 16); got != want {
@@ -342,9 +342,9 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 	if after, _ := kit.Bytes(); !bytes.Equal(before, after) {
 		t.Fatal("image resolution changed portable source URLs")
 	}
-	first := cache.lookup(d, "image.png")
-	second := cache.lookup(kit, "image.png")
-	if first == second || first.bmp == nil || second.bmp == nil {
+	first := cache.Get(d, "image.png")
+	second := cache.Get(kit, "image.png")
+	if first == second || first == nil || second == nil {
 		t.Fatal("one raw image filename collided across source directories")
 	}
 	// A relative document directory must be resolved once, not twice.
@@ -358,7 +358,7 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 	}
 	d.SetDir(rel)
 	path, err := d.ImageURI("$asset", nil)
-	if err != nil || !filepath.IsAbs(path) || cache.Get(d, path) != first.bmp {
+	if err != nil || !filepath.IsAbs(path) || cache.Get(d, path) != first {
 		t.Fatalf("relative document directory was rebased twice: %s, %v", path, err)
 	}
 	derived := roots[0].Node.Props
@@ -388,11 +388,11 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 
 func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 	a, tt := newChromeTester(t, 1440, 900)
-	a.sess = newSession(libraryResolutionFixture(t))
-	a.sess.doc.Library("kit").Find("button").Set("layout", "vertical")
-	a.sess.doc.Library("kit").Library("base").Find("inner").Set("width", 100)
-	a.sess.doc.Children = nil
-	a.sess.refresh()
+	a.cv = newCanvas(libraryResolutionFixture(t))
+	a.cv.Doc.Library("kit").Find("button").Set("layout", "vertical")
+	a.cv.Doc.Library("kit").Library("base").Find("inner").Set("width", 100)
+	a.cv.Doc.Children = nil
+	a.cv.InvalidateLayout()
 	if err := tt.Click("Assets"); err != nil {
 		t.Fatal(err)
 	}
@@ -426,11 +426,11 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 	tt.Press(button.X+button.W/2, button.Y+button.H/2)
 	tt.Move(canvas.X+380, canvas.Y+260)
 	tt.Release(canvas.X+380, canvas.Y+260)
-	if children := a.sess.doc.Children; len(children) != 2 || children[0].RefID() != "kit:button" || children[1].RefID() != children[0].RefID() {
+	if children := a.cv.Doc.Children; len(children) != 2 || children[0].RefID() != "kit:button" || children[1].RefID() != children[0].RefID() {
 		t.Fatalf("click and drag must store the same qualified ref: %v", children)
 	}
 	var before map[string][]string
-	for k, v := range a.sess.doc.Themes {
+	for k, v := range a.cv.Doc.Themes {
 		if before == nil {
 			before = map[string][]string{}
 		}
@@ -443,7 +443,7 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 	if err := tt.Click("Console"); err != nil {
 		t.Fatal(err)
 	}
-	if a.sess.doc.ThemeOverride["mode"] != "Console" || !reflect.DeepEqual(before, a.sess.doc.Themes) {
+	if a.cv.Doc.ThemeOverride["mode"] != "Console" || !reflect.DeepEqual(before, a.cv.Doc.Themes) {
 		t.Fatal("attached library mode did not apply or changed canvas definitions")
 	}
 	saveSystemUIArtifact(t, tt, "imported-click-drag-console.png")

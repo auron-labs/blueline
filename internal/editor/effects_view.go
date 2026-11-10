@@ -43,27 +43,26 @@ func effectLabel(effect any) string {
 
 // effectFocusFor points the focus at e's first effect, unless e is already the
 // focused layer, which keeps the chosen effect.
-func (s *session) effectFocusFor(e *pen.Expanded) {
-	path := s.pathOf(e)
+func (cv *canvas) effectFocusFor(e *pen.Expanded) {
+	path := e.Path()
 	n := len(pen.EffectList(e.Node.Props["effect"]))
-	if s.effectFocus.path != path {
-		s.effectFocus = effectFocus{path: path}
+	if cv.effectFocus.path != path {
+		cv.effectFocus = effectFocus{path: path}
 	}
-	if s.effectFocus.index >= n {
-		s.effectFocus.index = max(0, n-1)
+	if cv.effectFocus.index >= n {
+		cv.effectFocus.index = max(0, n-1)
 	}
 }
 
-// setEffect writes a layer's effect value as one undo step.
-func (s *session) setEffect(e *pen.Expanded, label string, effect any) {
+func (s *canvas) setEffect(e *pen.Expanded, label string, effect any) {
 	s.setListProp(e, "effect", label, effect)
 }
 
 func (a *editorApp) effectSection(c *ui.Context, e *pen.Expanded) {
-	s := a.sess
+	s := a.cv
 	s.effectFocusFor(e)
 	effects := pen.EffectList(e.Node.Props["effect"])
-	ui.Column(c.Key("effects-" + s.pathOf(e))).FillWidth().Gap(6).Children(func() {
+	ui.Column(c.Key("effects-" + e.Path())).FillWidth().Gap(6).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			components.Text(c, "Effects").Grow(1)
 			components.IconButton(c, lucide.Plus(), "Add effect", components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
@@ -85,10 +84,10 @@ func (a *editorApp) effectSection(c *ui.Context, e *pen.Expanded) {
 }
 
 func (a *editorApp) effectRow(c *ui.Context, e *pen.Expanded, effects []any, i int) {
-	s := a.sess
+	s := a.cv
 	effect := effects[i]
 	enabled := pen.EffectEnabled(effect)
-	row := ui.Row(c.Key(fmt.Sprintf("effect-%s-%d", s.pathOf(e), i))).FillWidth().Gap(2).AlignItems(ui.Center).Padding(0, 2).Radius(6)
+	row := ui.Row(c.Key(fmt.Sprintf("effect-%s-%d", e.Path(), i))).FillWidth().Gap(2).AlignItems(ui.Center).Padding(0, 2).Radius(6)
 	if i == s.effectFocus.index {
 		row.Background(appPalette(c).selected)
 	}
@@ -108,7 +107,7 @@ func (a *editorApp) effectRow(c *ui.Context, e *pen.Expanded, effects []any, i i
 			pick.Opacity(0.5)
 		}
 		if pick.Clicked() {
-			s.effectFocus = effectFocus{path: s.pathOf(e), index: i}
+			s.effectFocus = effectFocus{path: e.Path(), index: i}
 		}
 		components.IconButton(c, lucide.X(), fmt.Sprintf("Remove effect %d", i+1), components.IconButtonCompact).OnClick(func() {
 			s.effectFocus.index = max(0, min(s.effectFocus.index, len(effects)-2))
@@ -117,18 +116,17 @@ func (a *editorApp) effectRow(c *ui.Context, e *pen.Expanded, effects []any, i i
 	})
 }
 
-// effectDetail edits effect i of the layer.
 func (a *editorApp) effectDetail(c *ui.Context, e *pen.Expanded, i int) {
-	s := a.sess
+	s := a.cv
 	value := e.Node.Props["effect"]
 	effect := pen.EffectList(value)[i]
 	m, _ := effect.(map[string]any)
 	kind := pen.EffectKind(effect)
-	key := fmt.Sprintf("%s-%d", s.pathOf(e), i)
+	key := fmt.Sprintf("%s-%d", e.Path(), i)
 	edit := func(label string, next any) { s.setEffect(e, label, next) }
 	// typed edits to one field merge into a single undo step
 	typed := func(label string, next any) {
-		s.ws.Coalesce("effect:" + label + ":" + key)
+		s.WS.Coalesce("effect:" + label + ":" + key)
 		edit(label, next)
 	}
 
@@ -190,9 +188,9 @@ func (a *editorApp) effectDetail(c *ui.Context, e *pen.Expanded, i int) {
 // effectNumber edits a number of an effect, showing the token a bound value
 // comes from; typing writes a literal.
 func (a *editorApp) effectNumber(c *ui.Context, e *pen.Expanded, key, label string, raw any, lo, hi float64, set func(float64)) {
-	s := a.sess
+	s := a.cv
 	name, bound := pen.VarName(raw)
-	resolved, _ := s.doc.Eval(raw, s.themeOf(e))
+	resolved, _ := s.Doc.Eval(raw, s.Doc.ThemeAt(e))
 	val, _ := pen.Number(resolved)
 	ui.Column(c.Key(key)).Grow(1).MinWidth(0).Gap(2).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {

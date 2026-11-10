@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"penpoc/internal/markup"
 	"penpoc/internal/pen"
 )
 
@@ -32,13 +33,11 @@ const meshFixture = `{"version":"2.22","themes":{"mode":["Light","Dark"]},
 // exportedMesh exports the fixture's whole document through the PNG export.
 func exportedMesh(t *testing.T) image.Image {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc, err := pen.Parse(strings.NewReader(meshFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
+	s := newCanvas(doc)
 	path := filepath.Join(t.TempDir(), "out.png")
 	if err := s.ExportImage(path, 1); err != nil {
 		t.Fatal(err)
@@ -95,24 +94,16 @@ func TestMeshGradientVertexColourFollowsTheTheme(t *testing.T) {
 }
 
 func TestMeshGradientHTMLExportCarriesTheRenderedGrid(t *testing.T) {
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc, err := pen.Parse(strings.NewReader(meshFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
-	embedded, err := s.buildHTML(htmlOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if html := string(embedded.Files[indexFile]); !strings.Contains(html, "data:image/png;base64,") {
+	s := newCanvas(doc)
+	embedded := exportMarkup(t, s, markup.Options{})
+	if html := string(embedded.Files[embedded.Main]); !strings.Contains(html, "data:image/png;base64,") {
 		t.Error("an embedded export has no mesh image")
 	}
-	files, err := s.buildHTML(htmlOptions{Assets: assetsFiles})
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := exportMarkup(t, s, markup.Options{Assets: markup.AssetsFiles})
 	var meshes int
 	for name, data := range files.Files {
 		if !strings.HasPrefix(name, "assets/mesh-") {
@@ -122,7 +113,7 @@ func TestMeshGradientHTMLExportCarriesTheRenderedGrid(t *testing.T) {
 		if _, err := png.Decode(strings.NewReader(string(data))); err != nil {
 			t.Errorf("%s is no PNG: %v", name, err)
 		}
-		if !strings.Contains(string(files.Files[indexFile]), name) {
+		if !strings.Contains(string(files.Files[files.Main]), name) {
 			t.Errorf("the page does not reference %s", name)
 		}
 	}
@@ -132,60 +123,58 @@ func TestMeshGradientHTMLExportCarriesTheRenderedGrid(t *testing.T) {
 	}
 }
 
-func meshSession(t *testing.T) *session {
+func meshSession(t *testing.T) *canvas {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
  {"id":"m","type":"rectangle","x":0,"y":0,"width":200,"height":100,"fill":"#D9D9D9"}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
-	s.sel = []string{"m"}
-	s.fillFocusFor(s.byPath["m"])
+	s := newCanvas(doc)
+	s.Sel = []string{"m"}
+	s.fillFocusFor(s.FindPath("m"))
 	return s
 }
 
 func TestMeshVertexDragIsOneUndoStepAndEdgesStay(t *testing.T) {
 	s := meshSession(t)
-	fill := pen.ConvertPaint(s.doc.Find("m").Props["fill"], pen.PaintMeshGradientType)
-	s.doc.Find("m").Set("fill", fill)
-	s.refresh()
+	fill := pen.ConvertPaint(s.Doc.Find("m").Props["fill"], pen.PaintMeshGradientType)
+	s.Doc.Find("m").Set("fill", fill)
+	s.InvalidateLayout()
 	handles, ok := s.meshHandles()
 	if !ok || len(handles) != 9 {
 		t.Fatalf("mesh handles = %v, %v", handles, ok)
 	}
 	centre, edge := handles[4].at, handles[1].at
 	s.press(edge, ui.InputEvent{})
-	if s.drag != nil && s.drag.kind == "fill" {
+	if s.drag != nil && s.drag.kind == gestFill {
 		t.Error("an edge vertex can be dragged")
 	}
 	s.drop(edge, ui.InputEvent{})
 
 	to := s.toScreen(P{150, 20})
 	s.press(centre, ui.InputEvent{})
-	if s.drag == nil || s.drag.kind != "fill" {
+	if s.drag == nil || s.drag.kind != gestFill {
 		t.Fatal("pressing the centre vertex did not start a fill drag")
 	}
 	s.dragMove(P{centre.X + 1, centre.Y}, ui.InputEvent{})
 	s.dragMove(to, ui.InputEvent{})
 	s.drop(to, ui.InputEvent{})
-	s.refresh()
+	s.InvalidateLayout()
 
-	paint := pen.FillList(s.doc.Find("m").Props["fill"])[0].(map[string]any)
+	paint := pen.FillList(s.Doc.Find("m").Props["fill"])[0].(map[string]any)
 	if got := pen.ReadMesh(paint).Points[4].Pos; math.Abs(got.X-0.75) > 1e-3 || math.Abs(got.Y-0.2) > 1e-3 {
 		t.Errorf("vertex at %v, want (0.75, 0.2)", got)
 	}
-	if s.ws.UndoDepth() != 1 {
-		t.Errorf("undo depth %d, want one step for the drag", s.ws.UndoDepth())
+	if s.WS.UndoDepth() != 1 {
+		t.Errorf("undo depth %d, want one step for the drag", s.WS.UndoDepth())
 	}
 }
 
 func TestMeshInspectorEditsColoursAndGridInSingleSteps(t *testing.T) {
 	s := meshSession(t)
-	s.doc.Find("m").Set("fill", pen.ConvertPaint("#D9D9D9", pen.PaintMeshGradientType))
-	s.refresh()
+	s.Doc.Find("m").Set("fill", pen.ConvertPaint("#D9D9D9", pen.PaintMeshGradientType))
+	s.InvalidateLayout()
 	tt := inspect(s, "m")
 	texts := strings.Join(tt.Texts(), "|")
 	for _, want := range []string{"Columns", "Rows"} {
@@ -193,7 +182,7 @@ func TestMeshInspectorEditsColoursAndGridInSingleSteps(t *testing.T) {
 			t.Errorf("inspector lacks %q: %s", want, texts)
 		}
 	}
-	if s.ws.UndoDepth() != 0 {
+	if s.WS.UndoDepth() != 0 {
 		t.Errorf("showing the mesh editor changed the document")
 	}
 }

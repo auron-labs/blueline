@@ -5,7 +5,6 @@ import (
 	"strings"
 )
 
-// maxPromptLayers bounds how many selected layers one request lists.
 const maxPromptLayers = 50
 
 // selectedLayer is a canvas-selected layer as the agent addresses it: path is
@@ -16,12 +15,12 @@ type selectedLayer struct{ path, name, kind string }
 // agentSelection is the canvas selection the composer offers as context. It is
 // empty once the person removed it, until the selection changes.
 func (a *editorApp) agentSelection() []selectedLayer {
-	if a.sess == nil || a.panel().droppedSelection == selectionKey(a.sess.sel) {
+	if a.cv == nil || a.panel().droppedSelection == selectionKey(a.cv.Sel) {
 		return nil
 	}
 	var layers []selectedLayer
-	for _, e := range a.sess.selectionNodes() {
-		layers = append(layers, selectedLayer{path: a.sess.pathOf(e), name: layerName(e), kind: e.Node.Type})
+	for _, e := range a.cv.SelectionNodes() {
+		layers = append(layers, selectedLayer{path: e.Path(), name: e.Name(), kind: e.Node.Type})
 	}
 	return layers
 }
@@ -33,7 +32,6 @@ func selectionKey(sel []string) string {
 	return strings.Join(sel, "\x00")
 }
 
-// summarizeLayers names the first layers and counts the rest.
 func summarizeLayers(layers []selectedLayer) string {
 	const shown = 2
 	names := make([]string, 0, shown)
@@ -47,7 +45,6 @@ func summarizeLayers(layers []selectedLayer) string {
 	return text
 }
 
-// selectionPrompt describes the selection for one request.
 func selectionPrompt(layers []selectedLayer) string {
 	if len(layers) == 0 {
 		return ""

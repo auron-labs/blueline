@@ -8,12 +8,14 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"penpoc/internal/markup"
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
+	"penpoc/internal/session"
 )
 
 func strokedPathDoc(t *testing.T, strokeProps string) *pen.Document {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[{"id":"p","type":"path","x":20,"y":40,"width":60,"height":20,
 "geometry":"M0 10 L60 10","fill":"#00000000","stroke":"#000000","strokeWidth":16,`+strokeProps+`}]}`), t.TempDir())
 	if err != nil {
@@ -23,11 +25,12 @@ func strokedPathDoc(t *testing.T, strokeProps string) *pen.Document {
 }
 
 func renderDoc(doc *pen.Document) *image.RGBA {
-	images := NewImageCache()
+	images := render.NewImageCache()
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Width(100).Height(100).Draw(func(p *ui.Painter, r ui.Rect) {
-			boxes, roots := doc.Layout(pen.TextMeasure)
-			renderDocument(doc, p, boxes, roots, pen.TextMeasure, images, 1)
+			laid := doc.Layout(pen.EstimateMeasurer{})
+			boxes, roots := laid.Boxes, laid.Roots
+			render.Draw(doc, p, boxes, roots, pen.EstimateMeasurer{}, images, 1)
 		})
 	}, 100, 100)
 	tt.Frame()
@@ -53,12 +56,8 @@ func TestStrokeLinecapRendersAndLegacyNameMatches(t *testing.T) {
 
 func TestHTMLExportHonoursStrokeLinecapAndLinejoin(t *testing.T) {
 	for _, props := range []string{`"strokeLinecap":"round","strokeLinejoin":"bevel"`, `"strokeCap":"round","strokeJoin":"bevel"`} {
-		s := newSession(strokedPathDoc(t, props))
-		s.refresh()
-		out, err := s.buildHTML(defaultHTMLOptions())
-		if err != nil {
-			t.Fatal(err)
-		}
+		s := session.New(strokedPathDoc(t, props))
+		out := exportMarkup(t, s, markup.Options{})
 		var html string
 		for _, data := range out.Files {
 			html += string(data)

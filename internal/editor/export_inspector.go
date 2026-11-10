@@ -15,6 +15,7 @@ import (
 
 	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
 
 // Export choices: format labels with their file extensions, and scales.
@@ -45,7 +46,7 @@ func (a *editorApp) exportSection(c *ui.Context, sel []*pen.Expanded) {
 // dialog waits off the UI thread; the export runs on it because it reads the
 // session.
 func (a *editorApp) exportSelection(sel []*pen.Expanded) {
-	s := a.sess
+	s := a.cv
 	format, scale := a.exportFormat, exportScaleValue(a.exportScale)
 	def := exportFileName(sel, format)
 	go func() {
@@ -73,7 +74,7 @@ func exportFileName(sel []*pen.Expanded, format string) string {
 	ext := exportExtensions[format]
 	switch {
 	case len(sel) == 1:
-		return safeFileName(layerName(sel[0])) + "." + ext
+		return session.SafeFileName(sel[0].Name()) + "." + ext
 	case ext == "pdf":
 		return "export.pdf"
 	}
@@ -82,9 +83,9 @@ func exportFileName(sel []*pen.Expanded, format string) string {
 
 // exportSelected writes the selection to path: one file for a single layer,
 // and for several a ZIP with a file per layer (PDF: one page per layer).
-func (s *session) exportSelected(path, format string, scale float64) error {
+func (s *canvas) exportSelected(path, format string, scale float64) error {
 	ext := exportExtensions[format]
-	layers, err := s.selectedLayers()
+	layers, err := s.SelectedLayers()
 	if err != nil {
 		return err
 	}
@@ -96,7 +97,7 @@ func (s *session) exportSelected(path, format string, scale float64) error {
 	}
 	// The layer alone, as in a ZIP: not what its box covers on the canvas,
 	// which for a nested layer includes the screen behind it.
-	data, err := s.layerBytes(layers[0], ext, scale)
+	data, err := s.LayerBytes(layers[0], ext, scale)
 	if err != nil {
 		return err
 	}

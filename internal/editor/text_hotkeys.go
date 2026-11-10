@@ -7,14 +7,15 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
 
 // textHotkey maps a typography shortcut to the selected text layers. Size is
 // Cmd+Shift, weight Cmd+Alt, letter spacing Alt and line height Alt+Shift, each
 // with comma to decrease and period to increase; Cmd+B and Cmd+I toggle bold and
 // italic. It reports whether the key was consumed.
-func (s *session) textHotkey(ev ui.InputEvent) bool {
-	if s.textEdit != "" {
+func (cv *canvas) textHotkey(ev ui.InputEvent) bool {
+	if cv.textEdit.active() {
 		return false
 	}
 	cmd := ev.Mods&ui.Cmd != 0
@@ -22,9 +23,9 @@ func (s *session) textHotkey(ev ui.InputEvent) bool {
 	alt := ev.Mods&ui.Alt != 0
 	switch {
 	case cmd && !shift && !alt && ev.Key == ui.KeyB:
-		return s.toggleBold()
+		return cv.toggleBold()
 	case cmd && !shift && !alt && ev.Key == ui.KeyI:
-		return s.toggleItalic()
+		return cv.toggleItalic()
 	case ev.Key != ui.KeyComma && ev.Key != ui.KeyPeriod:
 		return false
 	}
@@ -34,24 +35,24 @@ func (s *session) textHotkey(ev ui.InputEvent) bool {
 	}
 	switch {
 	case cmd && shift && !alt:
-		return s.stepText("fontSize", "Font size", dir, func(cur float64) float64 { return math.Max(1, cur+dir) }, 16)
+		return cv.stepText("fontSize", "Font size", dir, func(cur float64) float64 { return math.Max(1, cur+dir) }, 16)
 	case cmd && alt && !shift:
-		return s.stepText("fontWeight", "Font weight", dir, nil, 400)
+		return cv.stepText("fontWeight", "Font weight", dir, nil, 400)
 	case alt && !cmd && !shift:
-		return s.stepText("letterSpacing", "Letter spacing", dir, func(cur float64) float64 {
+		return cv.stepText("letterSpacing", "Letter spacing", dir, func(cur float64) float64 {
 			return math.Max(-20, math.Min(100, math.Round(cur*10+dir)/10))
 		}, 0)
 	case alt && shift && !cmd:
-		return s.stepText("lineHeight", "Line height", dir, func(cur float64) float64 {
+		return cv.stepText("lineHeight", "Line height", dir, func(cur float64) float64 {
 			return math.Max(0.1, math.Min(10, math.Round(cur*10+dir)/10))
 		}, 1.2)
 	}
 	return false
 }
 
-func (s *session) selectedText() []*pen.Expanded {
+func (s *canvas) selectedText() []*pen.Expanded {
 	var out []*pen.Expanded
-	for _, e := range s.selectionNodes() {
+	for _, e := range s.SelectionNodes() {
 		if e.Node.Type == "text" {
 			out = append(out, e)
 		}
@@ -61,7 +62,7 @@ func (s *session) selectedText() []*pen.Expanded {
 
 // stepText applies next to a numeric property of every selected text layer.
 // unset is the value assumed for a layer that does not set the property.
-func (s *session) stepText(property, label string, dir float64, next func(float64) float64, unset float64) bool {
+func (s *canvas) stepText(property, label string, dir float64, next func(float64) float64, unset float64) bool {
 	texts := s.selectedText()
 	if len(texts) == 0 {
 		return false
@@ -78,20 +79,20 @@ func (s *session) stepText(property, label string, dir float64, next func(float6
 	return s.setText(texts, property, label, "step:"+property, func(e *pen.Expanded) any {
 		cur := unset
 		if _, set := e.Node.Props[property]; set {
-			cur = propNum(s, e, property)
+			cur = propNum(s.Session, e, property)
 		}
 		return next(cur)
 	})
 }
 
-func (s *session) toggleBold() bool {
+func (s *canvas) toggleBold() bool {
 	texts := s.selectedText()
 	if len(texts) == 0 {
 		return false
 	}
 	bold := true
 	for _, e := range texts {
-		if _, isBound := pen.VarName(e.Node.Props["fontWeight"]); !isBound && textWeight(s, e) < 600 {
+		if _, isBound := pen.VarName(e.Node.Props["fontWeight"]); !isBound && textWeight(s.Session, e) < 600 {
 			bold = false
 		}
 	}
@@ -102,7 +103,7 @@ func (s *session) toggleBold() bool {
 	return s.setText(texts, "fontWeight", "Font weight", "bold", func(*pen.Expanded) any { return weight })
 }
 
-func (s *session) toggleItalic() bool {
+func (s *canvas) toggleItalic() bool {
 	texts := s.selectedText()
 	if len(texts) == 0 {
 		return false
@@ -112,7 +113,7 @@ func (s *session) toggleItalic() bool {
 		if _, isBound := pen.VarName(e.Node.Props["fontStyle"]); isBound {
 			continue
 		}
-		if style, _ := s.doc.EvalStr(e.Node, "fontStyle", s.themeOf(e)); style != "italic" && style != "oblique" {
+		if style, _ := s.Doc.EvalStr(e.Node, "fontStyle", s.Doc.ThemeAt(e)); style != "italic" && style != "oblique" {
 			italic = false
 		}
 	}
@@ -123,9 +124,8 @@ func (s *session) toggleItalic() bool {
 	return s.setText(texts, "fontStyle", "Font style", "italic", func(*pen.Expanded) any { return style })
 }
 
-// textWeight reads a layer's weight, which files store as a number or "bold".
-func textWeight(s *session, e *pen.Expanded) float64 {
-	if w, ok := s.doc.EvalStr(e.Node, "fontWeight", s.themeOf(e)); ok && strings.EqualFold(w, "bold") {
+func textWeight(s *session.Session, e *pen.Expanded) float64 {
+	if w, ok := s.Doc.EvalStr(e.Node, "fontWeight", s.Doc.ThemeAt(e)); ok && strings.EqualFold(w, "bold") {
 		return 700
 	}
 	if _, set := e.Node.Props["fontWeight"]; !set {
@@ -136,7 +136,7 @@ func textWeight(s *session, e *pen.Expanded) float64 {
 
 // setText writes value(e) to property on every unbound layer in one undo step.
 // Layers bound to a token are left alone and reported once.
-func (s *session) setText(texts []*pen.Expanded, property, label, coalesce string, value func(*pen.Expanded) any) bool {
+func (s *canvas) setText(texts []*pen.Expanded, property, label, coalesce string, value func(*pen.Expanded) any) bool {
 	var targets []*pen.Expanded
 	skipped := false
 	for _, e := range texts {
@@ -147,18 +147,18 @@ func (s *session) setText(texts []*pen.Expanded, property, label, coalesce strin
 		targets = append(targets, e)
 	}
 	if skipped {
-		s.status = label + " is bound to a token and was left unchanged"
+		s.Status = label + " is bound to a token and was left unchanged"
 	}
 	if len(targets) == 0 {
 		return true
 	}
-	s.ws.Coalesce("text-hotkey:" + coalesce + ":" + strings.Join(s.sel, ","))
-	if err := s.ws.EditSimple("Set "+strings.ToLower(label), func(d *pen.Document) {
+	s.WS.Coalesce("text-hotkey:" + coalesce + ":" + strings.Join(s.Sel, ","))
+	if err := s.WS.EditSimple("Set "+strings.ToLower(label), func(d *pen.Document) {
 		for _, e := range targets {
 			s.setBindingValue(e, property, value(e))
 		}
 	}); err != nil {
-		s.status = err.Error()
+		s.Status = err.Error()
 	}
 	return true
 }

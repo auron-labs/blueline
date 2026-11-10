@@ -99,7 +99,6 @@ func acpStatus(status acp.ToolCallStatus, fallback Status) Status {
 	return fallback
 }
 
-// acpFailure explains a failed call from the text it returned.
 func acpFailure(status acp.ToolCallStatus, content []acp.ToolCallContent, output any) string {
 	if status != acp.ToolCallStatusFailed {
 		return ""
@@ -120,7 +119,6 @@ func acpFailure(status acp.ToolCallStatus, content []acp.ToolCallContent, output
 	return clipError(strings.Join(parts, "\n"))
 }
 
-// inputDescription reads the `description` argument of a call's raw input.
 func inputDescription(input any) string {
 	args, ok := input.(map[string]any)
 	if !ok {

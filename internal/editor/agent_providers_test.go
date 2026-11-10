@@ -10,7 +10,7 @@ import (
 )
 
 func TestAgentProviderSelection(t *testing.T) {
-	a := &editorApp{sess: newSession(pen.NewDocument())}
+	a := &editorApp{cv: newCanvas(pen.NewDocument())}
 	providers := []agent.Provider{{Name: "First · ACP"}, {Name: "Second · ACP"}}
 	a.agent.setProviders(providers, nil)
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 800)

@@ -9,10 +9,11 @@ import (
 
 	"penpoc/internal/agent"
 	"penpoc/internal/pen"
+	"penpoc/internal/tools"
 )
 
 func TestAgentActivityStreamsAndKeepsFailureDetails(t *testing.T) {
-	a := &editorApp{sess: newSession(pen.NewDocument())}
+	a := &editorApp{cv: newCanvas(pen.NewDocument())}
 	a.agent.running, a.agent.turn = true, "turn"
 	for _, event := range []agent.Event{
 		{Text: "Looking at ", NewMessage: true},
@@ -48,11 +49,11 @@ func TestAgentActivityStreamsAndKeepsFailureDetails(t *testing.T) {
 	}
 
 	// The finished turn keeps its steps with the closing message.
-	h := &toolHost{}
+	h := newTestHost(nil)
 	saved := appTools
 	appTools = h
 	defer func() { appTools = saved }()
-	token, _ := h.beginTurn(nil, "/tmp/x.pen")
+	token, _, _ := h.StartTurn(context.Background(), tools.TurnStart{Design: "/tmp/x.pen", Request: "tidy"})
 	a.agent.turn = token
 	conversation := a.agent.conversation()
 	a.finishAgent(context.Background(), conversation, token, "That edit failed.", nil)
@@ -94,7 +95,7 @@ func TestAgentModelAndEffortSelection(t *testing.T) {
 	defer func() { appPrefs = saved }()
 	appPrefs.AgentChoices = nil
 
-	a := &editorApp{sess: newSession(pen.NewDocument())}
+	a := &editorApp{cv: newCanvas(pen.NewDocument())}
 	a.agent.setProviders([]agent.Provider{{Name: "Codex · CLI"}, {Name: "Other · ACP"}}, nil)
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
 	if tt.HasText("Model") {
@@ -138,14 +139,14 @@ func TestAgentModelAndEffortSelection(t *testing.T) {
 func TestAgentComposerShowsAndRemovesCanvasSelection(t *testing.T) {
 	doc := pen.NewDocument()
 	doc.AddChild(nil, &pen.Node{ID: "card", Type: "frame", Props: map[string]any{"name": "Card", "width": 10., "height": 10.}})
-	a := &editorApp{sess: newSession(doc)}
-	a.sess.refresh()
+	a := &editorApp{cv: newCanvas(doc)}
+	a.cv.InvalidateLayout()
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
 	tt.Frame()
 	if tt.HasText("Selected:") {
 		t.Fatal("selection shown with nothing selected")
 	}
-	a.sess.sel = []string{"card"}
+	a.cv.Sel = []string{"card"}
 	tt.Frame()
 	if !tt.HasText("Selected: Card (frame)") {
 		t.Fatal("selection missing from composer")
@@ -156,9 +157,9 @@ func TestAgentComposerShowsAndRemovesCanvasSelection(t *testing.T) {
 	if tt.HasText("Selected:") || a.agentSelection() != nil {
 		t.Fatal("removed selection still offered")
 	}
-	a.sess.sel = nil
+	a.cv.Sel = nil
 	tt.Frame()
-	a.sess.sel = []string{"card", "card"}
+	a.cv.Sel = []string{"card", "card"}
 	if a.agentSelection() == nil {
 		t.Fatal("a changed selection stayed removed")
 	}

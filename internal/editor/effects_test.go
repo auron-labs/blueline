@@ -15,34 +15,31 @@ const effectsFixture = `{"version":"2.22","variables":{"shade":{"type":"color","
  {"id":"base","type":"rectangle","reusable":true,"x":200,"y":0,"width":50,"height":50,"fill":"#FF0000","effect":{"type":"blur","radius":4}},
  {"id":"inst","type":"ref","ref":"base","x":300,"y":0}]}`
 
-func effectsSession(t *testing.T) *session {
+func effectsSession(t *testing.T) *canvas {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc, err := pen.Parse(strings.NewReader(effectsFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
+	s := newCanvas(doc)
 	return s
 }
 
-func effectJSON(t *testing.T, s *session, id string) string {
+func effectJSON(t *testing.T, s *canvas, id string) string {
 	t.Helper()
-	b, err := json.Marshal(s.doc.Find(id).Props["effect"])
+	b, err := json.Marshal(s.Doc.Find(id).Props["effect"])
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(b)
 }
 
-// inspectEffects renders the Effects section of a layer and returns the tester.
-func inspectEffects(s *session, id string) *ui.Tester {
-	s.sel = []string{id}
-	a := &editorApp{sess: s}
+func inspectEffects(s *canvas, id string) *ui.Tester {
+	s.Sel = []string{id}
+	a := &editorApp{cv: s}
 	tt := ui.NewTester(func(c *ui.Context) {
-		s.refresh()
-		ui.Scroll(c).Width(288).FillHeight().Padding(16).Gap(12).Children(func() { a.effectSection(c, s.byPath[id]) })
+		s.InvalidateLayout()
+		ui.Scroll(c).Width(288).FillHeight().Padding(16).Gap(12).Children(func() { a.effectSection(c, s.FindPath(id)) })
 	}, 288, 900)
 	tt.Frame()
 	return tt
@@ -51,8 +48,8 @@ func inspectEffects(s *session, id string) *ui.Tester {
 func TestEffectEditsAreOneUndoStepEach(t *testing.T) {
 	s := effectsSession(t)
 	tt := inspectEffects(s, "card")
-	if got := effectJSON(t, s, "card"); got != `null` || s.ws.UndoDepth() != 0 {
-		t.Fatalf("showing the section changed the document: %s, undo %d", got, s.ws.UndoDepth())
+	if got := effectJSON(t, s, "card"); got != `null` || s.WS.UndoDepth() != 0 {
+		t.Fatalf("showing the section changed the document: %s, undo %d", got, s.WS.UndoDepth())
 	}
 	const shadow = `{"blur":8,"color":"#00000040","offset":{"x":0,"y":4},"shadowType":"outer","type":"shadow"}`
 	const blur = `{"radius":8,"type":"background_blur"}`
@@ -75,17 +72,17 @@ func TestEffectEditsAreOneUndoStepEach(t *testing.T) {
 		if got := effectJSON(t, s, "card"); got != step.want {
 			t.Errorf("step %d: %s, want %s", n, got, step.want)
 		}
-		if s.ws.UndoDepth() != n+1 {
-			t.Errorf("step %d: undo depth %d, want %d", n, s.ws.UndoDepth(), n+1)
+		if s.WS.UndoDepth() != n+1 {
+			t.Errorf("step %d: undo depth %d, want %d", n, s.WS.UndoDepth(), n+1)
 		}
 	}
 	for n := len(steps) - 2; n >= 0; n-- {
-		s.ws.Undo()
+		s.WS.Undo()
 		if got := effectJSON(t, s, "card"); got != steps[n].want {
 			t.Errorf("undo to step %d: %s, want %s", n, got, steps[n].want)
 		}
 	}
-	s.ws.Undo()
+	s.WS.Undo()
 	if got := effectJSON(t, s, "card"); got != `null` {
 		t.Errorf("fully undone: %s", got)
 	}
@@ -100,7 +97,7 @@ func chooseAdd(tt *ui.Tester, label string) error {
 
 func TestEffectFieldsEditTheChosenEffect(t *testing.T) {
 	s := effectsSession(t)
-	s.doc.Find("card").Set("effect", []any{
+	s.Doc.Find("card").Set("effect", []any{
 		map[string]any{"type": "shadow", "shadowType": "outer", "offset": map[string]any{"x": 0.0, "y": 4.0}, "blur": 8.0, "color": "$shade"},
 		map[string]any{"type": "blur", "radius": 6.0},
 	})
@@ -127,8 +124,8 @@ func TestEffectFieldsEditTheChosenEffect(t *testing.T) {
 	if got := effectJSON(t, s, "card"); !strings.Contains(got, `{"radius":6,"type":"background_blur"}`) {
 		t.Errorf("after changing the type: %s", got)
 	}
-	if s.ws.UndoDepth() != 1 {
-		t.Errorf("undo depth %d, want 1", s.ws.UndoDepth())
+	if s.WS.UndoDepth() != 1 {
+		t.Errorf("undo depth %d, want 1", s.WS.UndoDepth())
 	}
 
 	// Typing a radius, then stepping it, is one more undo step.
@@ -138,8 +135,8 @@ func TestEffectFieldsEditTheChosenEffect(t *testing.T) {
 	if got := effectJSON(t, s, "card"); !strings.Contains(got, `{"radius":13,"type":"background_blur"}`) {
 		t.Errorf("after editing the radius: %s", got)
 	}
-	if s.ws.UndoDepth() != 2 {
-		t.Errorf("undo depth %d, want 2 (consecutive edits of one field are one step)", s.ws.UndoDepth())
+	if s.WS.UndoDepth() != 2 {
+		t.Errorf("undo depth %d, want 2 (consecutive edits of one field are one step)", s.WS.UndoDepth())
 	}
 
 	// Unlinking the bound shadow colour keeps its value.
@@ -157,16 +154,16 @@ func TestEffectFieldsEditTheChosenEffect(t *testing.T) {
 
 func TestInstanceEffectRemovalOverridesWithAnEmptyList(t *testing.T) {
 	s := effectsSession(t)
-	e := s.byPath["inst"]
+	e := s.FindPath("inst")
 	s.setEffect(e, "Remove effect", pen.RemoveEffect(e.Node.Props["effect"], 0))
-	s.refresh()
+	s.InvalidateLayout()
 	if got := effectJSON(t, s, "inst"); got != `[]` {
 		t.Errorf("instance effect = %s, want an empty override", got)
 	}
 	if got := effectJSON(t, s, "base"); got != `{"radius":4,"type":"blur"}` {
 		t.Errorf("component changed: %s", got)
 	}
-	s.ws.Undo()
+	s.WS.Undo()
 	if got := effectJSON(t, s, "inst"); got != `null` {
 		t.Errorf("after undo: %s", got)
 	}
@@ -187,7 +184,7 @@ func typeInto(t *testing.T, tt *ui.Tester, label, text string) {
 
 func TestShadowFieldsWriteOffsetAndBlur(t *testing.T) {
 	s := effectsSession(t)
-	s.doc.Find("card").Set("effect", pen.NewEffect(pen.EffectDropShadow))
+	s.Doc.Find("card").Set("effect", pen.NewEffect(pen.EffectDropShadow))
 	tt := inspectEffects(s, "card")
 	typeInto(t, tt, "Effect x", "7")
 	typeInto(t, tt, "Effect blur", "20")
@@ -195,11 +192,11 @@ func TestShadowFieldsWriteOffsetAndBlur(t *testing.T) {
 	if got := effectJSON(t, s, "card"); got != want {
 		t.Errorf("shadow = %s, want %s", got, want)
 	}
-	if s.ws.UndoDepth() != 2 {
-		t.Errorf("undo depth %d, want one step per field", s.ws.UndoDepth())
+	if s.WS.UndoDepth() != 2 {
+		t.Errorf("undo depth %d, want one step per field", s.WS.UndoDepth())
 	}
-	s.ws.Undo()
-	s.ws.Undo()
+	s.WS.Undo()
+	s.WS.Undo()
 	if got := effectJSON(t, s, "card"); got != `{"blur":8,"color":"#00000040","offset":{"x":0,"y":4},"shadowType":"outer","type":"shadow"}` {
 		t.Errorf("undone = %s", got)
 	}

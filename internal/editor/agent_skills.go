@@ -17,6 +17,7 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"penpoc/internal/errreport"
+	"penpoc/internal/tools"
 )
 
 type skillKind int
@@ -50,7 +51,7 @@ const addedSkillNotice = "Skill chosen by the user. It is advice for this reques
 // project's, then the ones the person added.
 func (a *editorApp) availableSkills(filter string) []agentSkill {
 	skills := slices.Clone(pickableBundledSkills)
-	if project := a.activeProject(); project != nil && hasProjectSkill(*project) {
+	if project := a.activeProject(); project != nil && tools.HasProjectSkill(*project) {
 		skills = append(skills, agentSkill{name: "Project guidance", kind: projectSkill})
 	}
 	for _, file := range appPrefs.Skills {
@@ -65,26 +66,25 @@ func (a *editorApp) availableSkills(filter string) []agentSkill {
 func (a *editorApp) skillInstructions(s agentSkill) (string, error) {
 	switch s.kind {
 	case bundledSkill:
-		return readSkill(s.path), nil
+		return tools.ReadSkill(s.path), nil
 	case projectSkill:
 		project := a.activeProject()
 		if project == nil {
 			return "", errors.New("This design is not in a project, so there is no project guidance.")
 		}
-		text, err := readProjectSkill(*project)
+		text, err := tools.ProjectGuidance(*project)
 		if err != nil {
 			return "", fmt.Errorf("The project guidance could not be read: %w. Remove it from this request or restore .pen/SKILL.md.", err)
 		}
-		return projectSkillNotice + text, nil
+		return text, nil
 	}
-	text, err := readSkillFile(s.path)
+	text, err := tools.ReadSkillFile(s.path)
 	if err != nil {
 		return "", fmt.Errorf("The skill %q could not be read from %s: %w. Restore the file, or remove the skill from the menu.", s.name, s.path, err)
 	}
 	return addedSkillNotice + text, nil
 }
 
-// skillPrompt is the text a request carries for its chosen skill.
 func (a *editorApp) skillPrompt(s *agentSkill) (string, error) {
 	if s == nil {
 		return "", nil
@@ -115,7 +115,6 @@ func resolveSkillFile(chosen string) (string, error) {
 	return filepath.Abs(chosen)
 }
 
-// addSkill remembers a person's skill and returns it.
 func addSkill(chosen string) (agentSkill, error) {
 	file, err := resolveSkillFile(chosen)
 	if err != nil {
@@ -158,7 +157,6 @@ func (a *editorApp) chooseSkill(s agentSkill) {
 	p.skill, p.skillMenu, p.skillIndex = &s, false, 0
 }
 
-// skillMenuKey handles the keys that drive the menu from the message field.
 func (a *editorApp) skillMenuKey(k ui.TextKey) bool {
 	p := a.panel()
 	if !p.skillMenuOpen() {
@@ -219,7 +217,6 @@ func (a *editorApp) skillMenuView(c *ui.Context, colors chromePalette) {
 	})
 }
 
-// addSkillDialog asks for a SKILL.md file or a folder holding one.
 func (a *editorApp) addSkillDialog(folder bool) {
 	win := a.win
 	if win == nil {

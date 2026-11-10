@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
 
 var (
@@ -15,91 +16,90 @@ var (
 
 // trackHover records the pointer and Alt state, and reports whether the
 // canvas needs redrawing for the hover measurements.
-func (s *session) trackHover(pt P, alt bool) bool {
-	changed := alt != s.altHeld || (alt && pt != s.hoverPt)
-	s.hoverPt, s.altHeld = pt, alt
-	return s.updateHover() || changed
+func (cv *canvas) trackHover(pt P, alt bool) bool {
+	changed := alt != cv.altHeld || (alt && pt != cv.hoverPt)
+	cv.hoverPt, cv.altHeld = pt, alt
+	return cv.updateHover() || changed
 }
 
 // updateHover recomputes what a click at the pointer would select and the
 // cursor over it, and reports whether either changed.
-func (s *session) updateHover() bool {
-	hover, cursor := s.hoverTarget()
-	sig := s.spacingSignature()
-	changed := hover != s.hover || cursor != s.cursor || sig != s.spacingSig
-	s.hover, s.cursor, s.spacingSig = hover, cursor, sig
+func (cv *canvas) updateHover() bool {
+	hover, cursor := cv.hoverTarget()
+	sig := cv.spacingSignature()
+	changed := hover != cv.hover || cursor != cv.cursor || sig != cv.spacingSig
+	cv.hover, cv.cursor, cv.spacingSig = hover, cursor, sig
 	return changed
 }
 
-// handleCursors are the resize cursors of the eight handles, in handlePoints order.
 var handleCursors = [8]ui.Cursor{
 	ui.CursorResizeNWSE, ui.CursorResizeNS, ui.CursorResizeNESW, ui.CursorResizeEW,
 	ui.CursorResizeNWSE, ui.CursorResizeNS, ui.CursorResizeNESW, ui.CursorResizeEW,
 }
 
-func (s *session) hoverTarget() (string, ui.Cursor) {
-	if s.drag != nil {
-		return "", s.cursor // a gesture keeps the cursor it started with
+func (cv *canvas) hoverTarget() (string, ui.Cursor) {
+	if cv.drag != nil {
+		return "", cv.cursor // a gesture keeps the cursor it started with
 	}
-	if s.textEdit != "" || s.pathEdit != "" || s.presenting() || s.pointerOff {
+	if cv.textEdit.active() || cv.pathEdit.active() || cv.present.active() || cv.pointerOff {
 		return "", ui.CursorDefault
 	}
-	if s.zoomDown {
+	if cv.zoomDown {
 		return "", ui.CursorCrosshair
 	}
-	if s.spaceDown || s.tool == toolHand {
+	if cv.spaceDown || cv.Tool == session.ToolHand {
 		return "", ui.CursorGrab
 	}
-	if s.tool != toolSelect && s.tool != toolScale {
+	if cv.Tool != session.ToolSelect && cv.Tool != session.ToolScale {
 		return "", ui.CursorCrosshair
 	}
-	switch h := s.handleAt(s.hoverPt); {
+	switch h := cv.handleAt(cv.hoverPt); {
 	case h >= 8:
 		return "", ui.CursorGrab
 	case h >= 0:
 		return "", handleCursors[h]
 	}
-	if h, ok := s.spacingHandleAt(s.hoverPt); ok {
+	if h, ok := cv.spacingHandleAt(cv.hoverPt); ok {
 		return "", h.cursor()
 	}
-	dp := s.toDoc(s.hoverPt)
-	e := s.hit(dp)
-	if s.deepHeld {
-		e = s.hitRaw(dp)
+	dp := cv.toDoc(cv.hoverPt)
+	e := cv.hit(dp)
+	if cv.deepHeld {
+		e = cv.hitRaw(dp)
 	}
-	if e == nil || slices.Contains(s.sel, s.pathOf(e)) {
+	if e == nil || slices.Contains(cv.Sel, e.Path()) {
 		return "", ui.CursorDefault
 	}
-	return s.pathOf(e), ui.CursorDefault
+	return e.Path(), ui.CursorDefault
 }
 
 // hoverMeasureTarget is the layer under the pointer when Alt measurements
 // apply: something is selected, and the pointer is over a layer outside it.
-func (s *session) hoverMeasureTarget() (sel, target pen.Rect, ok bool) {
-	if !s.altHeld || s.tool != toolSelect || s.textEdit != "" || s.pathEdit != "" {
+func (cv *canvas) hoverMeasureTarget() (sel, target pen.Rect, ok bool) {
+	if !cv.altHeld || cv.Tool != session.ToolSelect || cv.textEdit.active() || cv.pathEdit.active() {
 		return
 	}
-	sel, ok = s.selBox()
+	sel, ok = cv.SelBox()
 	if !ok {
 		return
 	}
-	e := s.hit(s.toDoc(s.hoverPt))
+	e := cv.hit(cv.toDoc(cv.hoverPt))
 	if e == nil {
 		return pen.Rect{}, pen.Rect{}, false
 	}
 	for cur := e; cur != nil; cur = cur.Parent {
-		if slices.Contains(s.sel, s.pathOf(cur)) {
+		if slices.Contains(cv.Sel, cur.Path()) {
 			return pen.Rect{}, pen.Rect{}, false
 		}
 	}
-	target, ok = s.boxes[e]
+	target, ok = cv.layout().Boxes[e]
 	return sel, target, ok
 }
 
 // drawHoverDistances draws the Alt-hover measurements and outlines the
 // hovered layer.
 func (a *editorApp) drawHoverDistances(p *ui.Painter) {
-	s := a.sess
+	s := a.cv
 	sel, target, ok := s.hoverMeasureTarget()
 	if !ok {
 		return
@@ -110,16 +110,15 @@ func (a *editorApp) drawHoverDistances(p *ui.Painter) {
 	}
 }
 
-// drawSpacingMark draws a gap as a capped line with its value in a pill.
-func (s *session) drawSpacingMark(p *ui.Painter, mk spacingMark, col ui.Color) {
-	from, to, at := float32(mk.From*s.zoom), float32(mk.To*s.zoom), float32(mk.At*s.zoom)
+func (cv *canvas) drawSpacingMark(p *ui.Painter, mk spacingMark, col ui.Color) {
+	from, to, at := float32(mk.From*cv.zoom), float32(mk.To*cv.zoom), float32(mk.At*cv.zoom)
 	var x0, y0, x1, y1, cx, cy float32
 	if mk.Horizontal {
-		x0, x1, y0, y1 = from+float32(s.panX), to+float32(s.panX), at+float32(s.panY), at+float32(s.panY)
+		x0, x1, y0, y1 = from+float32(cv.panX), to+float32(cv.panX), at+float32(cv.panY), at+float32(cv.panY)
 		p.Line(x0, y0-4, x0, y0+4, 1, col)
 		p.Line(x1, y1-4, x1, y1+4, 1, col)
 	} else {
-		x0, x1, y0, y1 = at+float32(s.panX), at+float32(s.panX), from+float32(s.panY), to+float32(s.panY)
+		x0, x1, y0, y1 = at+float32(cv.panX), at+float32(cv.panX), from+float32(cv.panY), to+float32(cv.panY)
 		p.Line(x0-4, y0, x0+4, y0, 1, col)
 		p.Line(x1-4, y1, x1+4, y1, 1, col)
 	}

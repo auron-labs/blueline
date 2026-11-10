@@ -98,8 +98,8 @@ func TestFillBlendModeIsChosenInTheInspectorAsOneUndoStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if got := fillJSON(t, s, "box"); got != `{"blendMode":"softLight","color":"#FF0000","type":"color"}` || s.ws.UndoDepth() != 1 {
-		t.Fatalf("after choosing Soft light: %s, undo %d", got, s.ws.UndoDepth())
+	if got := fillJSON(t, s, "box"); got != `{"blendMode":"softLight","color":"#FF0000","type":"color"}` || s.WS.UndoDepth() != 1 {
+		t.Fatalf("after choosing Soft light: %s, undo %d", got, s.WS.UndoDepth())
 	}
 	if err := tt.Click("Blend mode"); err != nil {
 		t.Fatal(err)
@@ -108,8 +108,8 @@ func TestFillBlendModeIsChosenInTheInspectorAsOneUndoStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if got := fillJSON(t, s, "box"); got != `{"color":"#FF0000","type":"color"}` || s.ws.UndoDepth() != 2 {
-		t.Fatalf("after choosing Normal: %s, undo %d", got, s.ws.UndoDepth())
+	if got := fillJSON(t, s, "box"); got != `{"color":"#FF0000","type":"color"}` || s.WS.UndoDepth() != 2 {
+		t.Fatalf("after choosing Normal: %s, undo %d", got, s.WS.UndoDepth())
 	}
 }
 

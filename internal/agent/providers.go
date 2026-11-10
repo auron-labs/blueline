@@ -51,7 +51,6 @@ type ToolServer struct {
 	Env     map[string]string
 }
 
-// Request is one agent turn.
 type Request struct {
 	Prompt  string
 	Images  []string // reference image paths (PNG or JPEG)
@@ -95,7 +94,6 @@ func (s ToolServer) codexConfig(name string) []string {
 	return args
 }
 
-// acpServer renders the server for ACP session/new.
 func (s ToolServer) acpServer(name string) acp.McpServer {
 	env := []acp.EnvVariable{}
 	for _, key := range slices.Sorted(maps.Keys(s.Env)) {

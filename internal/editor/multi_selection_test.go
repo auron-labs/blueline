@@ -20,29 +20,26 @@ const multiDoc = `{"version":"2.22","variables":{"brand":{"type":"color","value"
    {"type":"rectangle","id":"f1","width":80,"height":30},
    {"type":"rectangle","id":"f2","width":80,"height":30}]}]}]}`
 
-func multiSession(t *testing.T, ids ...string) *session {
+func multiSession(t *testing.T, ids ...string) *canvas {
 	t.Helper()
-	prev := pen.TextMeasure
-	pen.TextMeasure = pen.EstimateMeasurer{}
-	t.Cleanup(func() { pen.TextMeasure = prev })
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
 	doc, err := pen.Parse(strings.NewReader(multiDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
+	s := newCanvas(doc)
 	s.panX, s.panY = 0, 0
-	s.refresh()
+	s.InvalidateLayout()
 	for _, id := range ids {
-		s.sel = append(s.sel, "one/"+id)
+		s.Sel = append(s.Sel, "one/"+id)
 	}
 	return s
 }
 
-func multiNum(t *testing.T, s *session, id, key string) float64 {
+func multiNum(t *testing.T, s *canvas, id, key string) float64 {
 	t.Helper()
-	n, _ := pen.Number(s.doc.Find(id).Props[key])
+	n, _ := pen.Number(s.Doc.Find(id).Props[key])
 	return n
 }
 
@@ -51,8 +48,8 @@ func TestDraggingAMemberMovesTheWholeSelection(t *testing.T) {
 	s.press(P{150, 50}, ui.InputEvent{}) // on b
 	s.dragMove(P{170, 60}, ui.InputEvent{})
 	s.drop(P{170, 60}, ui.InputEvent{})
-	if len(s.sel) != 2 {
-		t.Fatalf("selection after drag = %v, want both layers", s.sel)
+	if len(s.Sel) != 2 {
+		t.Fatalf("selection after drag = %v, want both layers", s.Sel)
 	}
 	for _, id := range []string{"a", "b"} {
 		if x := multiNum(t, s, id, "x"); x != map[string]float64{"a": 40, "b": 140}[id] {
@@ -67,13 +64,13 @@ func TestDraggingAMemberMovesTheWholeSelection(t *testing.T) {
 func TestReleasingOnAMemberNarrowsTheSelection(t *testing.T) {
 	s := multiSession(t, "a", "b")
 	clickAt(s, 150, 50)
-	if len(s.sel) != 1 || s.sel[0] != "one/b" {
-		t.Fatalf("selection after click = %v, want the pressed layer", s.sel)
+	if len(s.Sel) != 1 || s.Sel[0] != "one/b" {
+		t.Fatalf("selection after click = %v, want the pressed layer", s.Sel)
 	}
 }
 
-func multiInspectorTester(s *session) (*ui.Tester, *editorApp) {
-	a := &editorApp{sess: s}
+func multiInspectorTester(s *canvas) (*ui.Tester, *editorApp) {
+	a := &editorApp{cv: s}
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.inspector(c) }, 288, 1600)
 	return tt, a
 }
@@ -96,7 +93,7 @@ func typeInField(t *testing.T, tt *ui.Tester, label, text string) {
 
 func TestMultiInspectorShowsCommonValuesAndMixedOnes(t *testing.T) {
 	s := multiSession(t, "a", "b")
-	sel := s.selectionNodes()
+	sel := s.SelectionNodes()
 	for _, tc := range []struct {
 		property, kind, text string
 		common               bool
@@ -126,14 +123,14 @@ func TestMultiInspectorEditAppliesToEveryLayerInOneUndoStep(t *testing.T) {
 	if o := multiNum(t, s, "a", "opacity"); o != 0.25 {
 		t.Fatalf("opacity = %v, want a quarter", o)
 	}
-	s.ws.Undo()
+	s.WS.Undo()
 	if o := multiNum(t, s, "b", "opacity"); o != 0.5 {
 		t.Fatalf("opacity after undo = %v, want it restored on every layer", o)
 	}
 	if h := multiNum(t, s, "b", "height"); h != 75 {
 		t.Fatalf("undo went past the opacity edit: height = %v", h)
 	}
-	s.ws.Undo()
+	s.WS.Undo()
 	if h, h2 := multiNum(t, s, "a", "height"), multiNum(t, s, "b", "height"); h != 40 || h2 != 60 {
 		t.Fatalf("heights after undo = %v, %v, want the originals", h, h2)
 	}
@@ -148,11 +145,11 @@ func TestMultiInspectorLeavesTokenBoundValuesAlone(t *testing.T) {
 	if _, ok := tt.Find("Color colour"); ok {
 		t.Fatal("bound fill offers a colour picker")
 	}
-	if fill := s.doc.Find("c").Props["fill"]; fill != "$brand" {
+	if fill := s.Doc.Find("c").Props["fill"]; fill != "$brand" {
 		t.Fatalf("fill = %v, want the token kept", fill)
 	}
 	typeInField(t, tt, "W", "90")
-	if fill, w := s.doc.Find("c").Props["fill"], multiNum(t, s, "c", "width"); fill != "$brand" || w != 90 {
+	if fill, w := s.Doc.Find("c").Props["fill"], multiNum(t, s, "c", "width"); fill != "$brand" || w != 90 {
 		t.Fatalf("fill=%v width=%v, want other properties edited and the token kept", fill, w)
 	}
 }
@@ -197,7 +194,7 @@ func TestMixedColourFieldAcceptsATypedHex(t *testing.T) {
 	tt, _ := multiInspectorTester(s)
 	typeInField(t, tt, "Color", "#ff0000")
 	for _, id := range []string{"a", "b"} {
-		if got := s.doc.Find(id).Props["fill"]; got != "#FF0000" {
+		if got := s.Doc.Find(id).Props["fill"]; got != "#FF0000" {
 			t.Fatalf("%s fill = %v", id, got)
 		}
 	}

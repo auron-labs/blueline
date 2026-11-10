@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
+	"penpoc/internal/session"
+	"penpoc/internal/tools"
 )
 
 const interchangeFixture = `{
@@ -80,9 +82,8 @@ func TestTokenInterchangeSupportedRoundtripAndBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	consumer.AddChild(nil, &pen.Node{ID: "frame", Type: "frame", Props: map[string]any{"width": 100., "height": 100.}})
-	s := newSession(consumer)
-	s.refresh()
-	s.sel = []string{"frame"}
+	s := newCanvas(consumer)
+	s.Sel = []string{"frame"}
 	if err := s.applyToken("fill", "$imported:color.action"); err != nil {
 		t.Fatal(err)
 	}
@@ -238,24 +239,24 @@ func TestTokenInterchangeExportOmissionsAndPathConflicts(t *testing.T) {
 func TestTokenInterchangePreviewCancelPartialAndExport(t *testing.T) {
 	a, tt := newCatalogueTester(t, pen.NewDesignSystem("Preview"), 1440, 900)
 	source := `{"color":{"$type":"color","$value":"#8844CC"},"unsupported":{"$type":"shadow","$value":[]}}`
-	a.beginTokenImport("sample.tokens.json", []byte(source))
+	importTokens(a, "sample.tokens.json", []byte(source))
 	tt.Frame()
-	if !tt.HasText("Import supported tokens") || !tt.HasText("1 supported tokens · 1 skipped tokens · 1 diagnostics") || len(a.sess.doc.Variables) != 0 {
+	if !tt.HasText("Import supported tokens") || !tt.HasText("1 supported tokens · 1 skipped tokens · 1 diagnostics") || len(a.cv.Doc.Variables) != 0 {
 		t.Fatal(tt.Texts())
 	}
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	if a.tokenExchange.open || a.sess.ws.UndoLabel() != "" {
+	if a.tokenExchange.open || a.cv.WS.UndoLabel() != "" {
 		t.Fatal("cancel mutated document")
 	}
-	a.beginTokenImport("sample.tokens.json", []byte(source))
+	importTokens(a, "sample.tokens.json", []byte(source))
 	tt.Frame()
 	replaceCatalogueInput(t, tt, "Import destination mode", "Console")
 	if err := tt.Click("Import supported tokens"); err != nil {
 		t.Fatal(err)
 	}
-	if a.tokenExchange.open || a.sess.doc.Variables["color"] == nil || a.sess.doc.Themes["mode"][0] != "Console" {
+	if a.tokenExchange.open || a.cv.Doc.Variables["color"] == nil || a.cv.Doc.Themes["mode"][0] != "Console" {
 		t.Fatalf("accept: %+v", a.tokenExchange)
 	}
 	if err := tt.Click("Export tokens"); err != nil {
@@ -271,13 +272,13 @@ func TestTokenInterchangePreviewCancelPartialAndExport(t *testing.T) {
 }
 
 func TestTokenInterchangeAttachedImportUsesReopenedSource(t *testing.T) {
-	previous := appTools.sessions
-	appTools.sessions = map[string]*session{}
-	t.Cleanup(func() { appTools.sessions = previous })
+	previous := appTools
+	appTools = tools.NewHost(appEnv{})
+	t.Cleanup(func() { appTools = previous })
 	path := filepath.Join(t.TempDir(), "source.lib.pen")
-	first := newSession(pen.NewDesignSystem("Source"))
-	first.doc.SetDir(filepath.Dir(path))
-	if err := os.WriteFile(path, []byte(must(first.doc.Bytes())), 0600); err != nil {
+	first := session.New(pen.NewDesignSystem("Source"))
+	first.Doc.SetDir(filepath.Dir(path))
+	if err := os.WriteFile(path, []byte(must(first.Doc.Bytes())), 0600); err != nil {
 		t.Fatal(err)
 	}
 	consumer := pen.NewDocument()
@@ -285,41 +286,41 @@ func TestTokenInterchangeAttachedImportUsesReopenedSource(t *testing.T) {
 	if err := pen.NewWorkspace(consumer).AttachDesignSystem(path); err != nil {
 		t.Fatal(err)
 	}
-	appTools.registerSession("", path, first)
+	appTools.RegisterSession("", path, first)
 	a, tt := newCatalogueTester(t, consumer, 1440, 900)
-	a.beginTokenImport("source.tokens.json", []byte(`{"value":{"$type":"number","$value":42}}`))
-	appTools.unregisterSession(path, first)
-	second := newSession(first.doc.Clone())
-	appTools.registerSession("", path, second)
+	importTokens(a, "source.tokens.json", []byte(`{"value":{"$type":"number","$value":42}}`))
+	appTools.UnregisterSession(path, first)
+	second := session.New(first.Doc.Clone())
+	appTools.RegisterSession("", path, second)
 	tt.Frame()
 	if err := tt.Click("Import tokens"); err != nil {
 		t.Fatal(err)
 	}
-	if first.doc.Variables["value"] != nil || first.ws.UndoLabel() != "" || second.doc.Variables["value"] == nil || second.ws.UndoLabel() != "Import design tokens" || consumer.Variables["value"] != nil {
+	if first.Doc.Variables["value"] != nil || first.WS.UndoLabel() != "" || second.Doc.Variables["value"] == nil || second.WS.UndoLabel() != "Import design tokens" || consumer.Variables["value"] != nil {
 		t.Fatal("import did not reach only the current source session and its history")
 	}
 	if cached := consumer.Library(consumer.Penpoc.DesignSystemAlias); cached.Variables["value"] != nil {
 		t.Fatal("import mutated the cached consumer library")
 	}
-	a.beginTokenImport("next.tokens.json", []byte(`{"value":{"$type":"number","$value":7}}`))
-	second.doc.Variables["value"].Type = "color"
+	importTokens(a, "next.tokens.json", []byte(`{"value":{"$type":"number","$value":7}}`))
+	second.Doc.Variables["value"].Type = "color"
 	tt.Frame()
 	if !tt.HasText("0 supported tokens · 1 skipped tokens · 1 diagnostics") {
 		t.Fatal(tt.Texts())
 	}
-	before := must(second.doc.Bytes())
+	before := must(second.Doc.Bytes())
 	a.acceptTokenImport()
-	if before != must(second.doc.Bytes()) {
+	if before != must(second.Doc.Bytes()) {
 		t.Fatal("stale preview bypassed a new type conflict")
 	}
-	second.doc.Penpoc = nil
+	second.Doc.Penpoc = nil
 	tt.Frame()
 	if !tt.HasText("0 supported tokens · 1 skipped tokens · 1 diagnostics") || !hasTokenDiagnostic(a.tokenExchange.plan, "#/value", "no longer") {
 		t.Fatal("source classification change was not reported safely")
 	}
-	before = must(second.doc.Bytes())
+	before = must(second.Doc.Bytes())
 	a.acceptTokenImport()
-	if before != must(second.doc.Bytes()) {
+	if before != must(second.Doc.Bytes()) {
 		t.Fatal("ordinary source document was mutated")
 	}
 }
@@ -330,7 +331,7 @@ func TestTokenInterchangeNewModeCopiesChosenExistingMode(t *testing.T) {
 	d.Variables = map[string]*pen.Variable{"unrelated": {Type: "number", Value: []any{map[string]any{"value": 10., "theme": map[string]any{"mode": "Cabinet"}}, map[string]any{"value": 20., "theme": map[string]any{"mode": "Console"}}}}}
 	a, tt := newCatalogueTester(t, d, 1440, 900)
 	before := must(d.Bytes())
-	a.beginTokenImport("new.tokens.json", []byte(`{"incoming":{"$type":"number","$value":7}}`))
+	importTokens(a, "new.tokens.json", []byte(`{"incoming":{"$type":"number","$value":7}}`))
 	tt.Frame()
 	if err := tt.Click("Token mode mode"); err != nil {
 		t.Fatal(err)
@@ -356,7 +357,7 @@ func TestTokenInterchangeNewModeCopiesChosenExistingMode(t *testing.T) {
 	if _, ok := d.VariableValue("incoming", pen.Theme{"mode": "Console"}); ok {
 		t.Fatal("new token escaped its destination mode")
 	}
-	if !a.sess.ws.Undo() || must(d.Bytes()) != before {
+	if !a.cv.WS.Undo() || must(d.Bytes()) != before {
 		t.Fatal("mode copy and import were not one undo step")
 	}
 }
@@ -421,7 +422,7 @@ func TestTokenInterchangeRenderedArtifacts(t *testing.T) {
 	for _, appearance := range []string{"dark", "light"} {
 		a, tt := newCatalogueTester(t, catalogueFixture(t), 960, 620)
 		appPrefs.Appearance = appearance
-		a.beginTokenImport("romlin.tokens.json", []byte(strings.TrimSuffix(interchangeFixture, "}")+`,"shadow":{"$type":"shadow","$value":[]}}`))
+		importTokens(a, "romlin.tokens.json", []byte(strings.TrimSuffix(interchangeFixture, "}")+`,"shadow":{"$type":"shadow","$value":[]}}`))
 		tt.Frame()
 		tt.Advance(250 * time.Millisecond)
 		for _, state := range []string{"import", "export"} {
@@ -445,4 +446,11 @@ func TestTokenInterchangeRenderedArtifacts(t *testing.T) {
 			t.Fatal("export action unavailable")
 		}
 	}
+}
+
+// importTokens opens the token exchange on data as if the file at path had
+// been read.
+func importTokens(a *editorApp, path string, data []byte) {
+	source, err := pen.ParseDesignTokens(data)
+	a.showTokenImport(path, source, err)
 }

@@ -11,14 +11,15 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
+	"penpoc/internal/session"
 )
 
 // fillFocus is the fill the inspector is editing: an index into the layer's
-// fill list, and whether its image is being cropped.
+// fill list.
 type fillFocus struct {
 	path  string
 	index int
-	crop  bool
 }
 
 // fillGrab is how close, in screen pixels, a pointer must be to a handle.
@@ -40,29 +41,30 @@ type fillDrag struct {
 
 // fillFocusFor points the focus at e: its top-most fill, unless e is already
 // the focused layer, which keeps the chosen fill.
-func (s *session) fillFocusFor(e *pen.Expanded) {
-	path := s.pathOf(e)
+func (cv *canvas) fillFocusFor(e *pen.Expanded) {
+	path := e.Path()
 	n := len(pen.FillList(e.Node.Props["fill"]))
-	if s.fillFocus.path != path {
-		s.fillFocus = fillFocus{path: path, index: max(0, n-1)}
+	if cv.fillFocus.path != path {
+		cv.fillFocus = fillFocus{path: path, index: max(0, n-1)}
+		cv.crop.on = false
 	}
-	if s.fillFocus.index >= n {
-		s.fillFocus.index = max(0, n-1)
+	if cv.fillFocus.index >= n {
+		cv.fillFocus.index = max(0, n-1)
 	}
 }
 
 // activeFill is the focused fill of the lone selected layer, when it is a
 // paint object that can be edited on the canvas.
-func (s *session) activeFill() (e *pen.Expanded, index int, paint map[string]any, ok bool) {
-	if s.tool != toolSelect || len(s.sel) != 1 || s.fillFocus.path != s.sel[0] {
+func (cv *canvas) activeFill() (e *pen.Expanded, index int, paint map[string]any, ok bool) {
+	if cv.Tool != session.ToolSelect || len(cv.Sel) != 1 || cv.fillFocus.path != cv.Sel[0] {
 		return nil, 0, nil, false
 	}
-	e = s.byPath[s.sel[0]]
+	e = cv.FindPath(cv.Sel[0])
 	if e == nil {
 		return nil, 0, nil, false
 	}
 	list := pen.FillList(e.Node.Props["fill"])
-	index = s.fillFocus.index
+	index = cv.fillFocus.index
 	if index < 0 || index >= len(list) {
 		return nil, 0, nil, false
 	}
@@ -73,17 +75,17 @@ func (s *session) activeFill() (e *pen.Expanded, index int, paint map[string]any
 // fillFrame maps between a layer's box pixels and the screen, through the
 // layer's own and its ancestors' rotation and flips.
 type fillFrame struct {
-	s     *session
+	s     *canvas
 	box   pen.Rect
 	chain xchain
 }
 
-func (s *session) fillFrameOf(e *pen.Expanded) (fillFrame, bool) {
-	box, ok := s.boxes[e]
+func (cv *canvas) fillFrameOf(e *pen.Expanded) (fillFrame, bool) {
+	box, ok := cv.layout().Boxes[e]
 	if !ok || box.W <= 0 || box.H <= 0 {
 		return fillFrame{}, false
 	}
-	return fillFrame{s: s, box: box, chain: s.xchainOf(e)}, true
+	return fillFrame{s: cv, box: box, chain: cv.xchainOf(e)}, true
 }
 
 func (f fillFrame) screen(p pen.Pt) P {
@@ -95,29 +97,25 @@ func (f fillFrame) local(pt P) pen.Pt {
 	return pen.Pt{X: p.X - f.box.X, Y: p.Y - f.box.Y}
 }
 
-// fillHandle is a gradient handle placed on the screen.
 type fillHandle struct {
 	pen.GradientHandle
 	at P
 }
 
-// meshVertexHandle is a mesh gradient vertex placed on the screen.
 type meshVertexHandle struct {
 	index int
 	at    P
 	fixed bool // an edge vertex, which stays where it is
 }
 
-// fillDragMeshVertex is the fillDrag kind of a mesh vertex.
 const fillDragMeshVertex = "mesh"
 
-// gradientHandles are the focused gradient's handles on the screen.
-func (s *session) gradientHandles() (handles []fillHandle, ok bool) {
-	e, _, paint, ok := s.activeFill()
-	if !ok || s.fillFocus.crop || pen.PaintType(paint) != pen.PaintGradientType {
+func (cv *canvas) gradientHandles() (handles []fillHandle, ok bool) {
+	e, _, paint, ok := cv.activeFill()
+	if !ok || cv.crop.active() || pen.PaintType(paint) != pen.PaintGradientType {
 		return nil, false
 	}
-	frame, ok := s.fillFrameOf(e)
+	frame, ok := cv.fillFrameOf(e)
 	if !ok {
 		return nil, false
 	}
@@ -130,40 +128,40 @@ func (s *session) gradientHandles() (handles []fillHandle, ok bool) {
 
 // beginFillDrag starts dragging a gradient handle or the cropped image under
 // the pointer, and reports whether it took the press.
-func (s *session) beginFillDrag(pt P) bool {
-	e, index, paint, ok := s.activeFill()
+func (cv *canvas) beginFillDrag(pt P) bool {
+	e, index, paint, ok := cv.activeFill()
 	if !ok {
 		return false
 	}
-	frame, ok := s.fillFrameOf(e)
+	frame, ok := cv.fillFrameOf(e)
 	if !ok {
 		return false
 	}
-	drag := &fillDrag{path: s.pathOf(e), index: index, baseFill: pen.CloneValue(e.Node.Props["fill"]), basePaint: pen.CloneValue(paint).(map[string]any), grab: frame.local(pt)}
+	drag := &fillDrag{path: e.Path(), index: index, baseFill: pen.CloneValue(e.Node.Props["fill"]), basePaint: pen.CloneValue(paint).(map[string]any), grab: frame.local(pt)}
 	switch {
-	case s.fillFocus.crop && pen.PaintType(paint) == pen.PaintImageType:
-		if !s.beginCropDrag(drag, frame, paint, pt) {
-			s.fillFocus.crop = false // clicking away finishes the crop
+	case cv.crop.active() && pen.PaintType(paint) == pen.PaintImageType:
+		if !cv.beginCropDrag(drag, frame, paint, pt) {
+			cv.crop.on = false // clicking away finishes the crop
 			return false
 		}
 	case pen.PaintType(paint) == pen.PaintGradientType:
-		if !s.beginGradientDrag(drag, paint, pt) {
+		if !cv.beginGradientDrag(drag, paint, pt) {
 			return false
 		}
 	case pen.PaintType(paint) == pen.PaintMeshGradientType:
-		if !s.beginMeshDrag(drag, pt) {
+		if !cv.beginMeshDrag(drag, pt) {
 			return false
 		}
 	default:
 		return false
 	}
-	s.ws.BeginGesture()
-	s.drag = &gesture{kind: "fill", fill: drag, start: s.toDoc(pt)}
+	cv.WS.BeginGesture()
+	cv.drag = &gesture{kind: gestFill, fill: drag, start: cv.toDoc(pt)}
 	return true
 }
 
-func (s *session) beginGradientDrag(drag *fillDrag, paint map[string]any, pt P) bool {
-	handles, ok := s.gradientHandles()
+func (cv *canvas) beginGradientDrag(drag *fillDrag, paint map[string]any, pt P) bool {
+	handles, ok := cv.gradientHandles()
 	if !ok {
 		return false
 	}
@@ -184,13 +182,12 @@ func (s *session) beginGradientDrag(drag *fillDrag, paint map[string]any, pt P) 
 	return false
 }
 
-// meshHandles are the focused mesh gradient's vertices on the screen.
-func (s *session) meshHandles() (handles []meshVertexHandle, ok bool) {
-	e, _, paint, ok := s.activeFill()
-	if !ok || s.fillFocus.crop || pen.PaintType(paint) != pen.PaintMeshGradientType {
+func (cv *canvas) meshHandles() (handles []meshVertexHandle, ok bool) {
+	e, _, paint, ok := cv.activeFill()
+	if !ok || cv.crop.active() || pen.PaintType(paint) != pen.PaintMeshGradientType {
 		return nil, false
 	}
-	frame, ok := s.fillFrameOf(e)
+	frame, ok := cv.fillFrameOf(e)
 	if !ok {
 		return nil, false
 	}
@@ -207,8 +204,8 @@ func (s *session) meshHandles() (handles []meshVertexHandle, ok bool) {
 
 // beginMeshDrag picks the movable vertex under the pointer. Edge vertices stay
 // where they are.
-func (s *session) beginMeshDrag(drag *fillDrag, pt P) bool {
-	handles, ok := s.meshHandles()
+func (cv *canvas) beginMeshDrag(drag *fillDrag, pt P) bool {
+	handles, ok := cv.meshHandles()
 	if !ok {
 		return false
 	}
@@ -223,18 +220,17 @@ func (s *session) beginMeshDrag(drag *fillDrag, pt P) bool {
 
 func withinGrab(a, b P) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) <= fillGrab }
 
-// imageRect is where an image paint's whole image sits in the layer's box.
-func (s *session) imageRect(e *pen.Expanded, paint map[string]any, box pen.Rect) (pen.Rect, bool) {
+func (s *canvas) imageRect(e *pen.Expanded, paint map[string]any, box pen.Rect) (pen.Rect, bool) {
 	rect, _, ok := s.imageRectAndBitmap(e, paint, box)
 	return rect, ok
 }
 
-func (s *session) imageRectAndBitmap(e *pen.Expanded, paint map[string]any, box pen.Rect) (pen.Rect, *ui.Bitmap, bool) {
-	url, err := s.doc.ImageURI(paint["url"], s.themeOf(e))
+func (s *canvas) imageRectAndBitmap(e *pen.Expanded, paint map[string]any, box pen.Rect) (pen.Rect, *ui.Bitmap, bool) {
+	url, err := s.Doc.ImageURI(paint["url"], s.Doc.ThemeAt(e))
 	if err != nil {
 		return pen.Rect{}, nil, false
 	}
-	img := s.images.Get(s.doc, url)
+	img := s.Images().Get(s.Doc, url)
 	if img == nil {
 		return pen.Rect{}, nil, false
 	}
@@ -257,32 +253,32 @@ func cropCorners(frame fillFrame, r pen.Rect) [4]P {
 type cropView struct {
 	corners [4]P
 	ghost   *ui.Bitmap
-	node    ui.Rect // the layer's box on the screen
+	node    ui.Rect
 }
 
-func (s *session) cropFrame() (cropView, bool) {
-	e, _, paint, ok := s.activeFill()
-	if !ok || !s.fillFocus.crop || pen.PaintType(paint) != pen.PaintImageType {
+func (cv *canvas) cropFrame() (cropView, bool) {
+	e, _, paint, ok := cv.activeFill()
+	if !ok || !cv.crop.active() || pen.PaintType(paint) != pen.PaintImageType {
 		return cropView{}, false
 	}
-	frame, ok := s.fillFrameOf(e)
+	frame, ok := cv.fillFrameOf(e)
 	if !ok {
 		return cropView{}, false
 	}
-	rect, img, ok := s.imageRectAndBitmap(e, paint, frame.box)
+	rect, img, ok := cv.imageRectAndBitmap(e, paint, frame.box)
 	if !ok {
 		return cropView{}, false
 	}
 	view := cropView{corners: cropCorners(frame, rect)}
 	if frame.chain.identity() {
 		view.ghost = img
-		view.node = s.scrRect(frame.box)
+		view.node = cv.scrRect(frame.box)
 	}
 	return view, true
 }
 
-func (s *session) beginCropDrag(drag *fillDrag, frame fillFrame, paint map[string]any, pt P) bool {
-	e := s.byPath[drag.path]
+func (s *canvas) beginCropDrag(drag *fillDrag, frame fillFrame, paint map[string]any, pt P) bool {
+	e := s.FindPath(drag.path)
 	rect, ok := s.imageRect(e, paint, frame.box)
 	if !ok {
 		return false
@@ -304,12 +300,12 @@ func (s *session) beginCropDrag(drag *fillDrag, frame fillFrame, paint map[strin
 
 // applyFillDrag moves the dragged handle or image to the pointer, writing the
 // fill into the open gesture.
-func (s *session) applyFillDrag(d *fillDrag, pt P) {
-	e := s.byPath[d.path]
+func (cv *canvas) applyFillDrag(d *fillDrag, pt P) {
+	e := cv.FindPath(d.path)
 	if e == nil {
 		return
 	}
-	frame, ok := s.fillFrameOf(e)
+	frame, ok := cv.fillFrameOf(e)
 	if !ok {
 		return
 	}
@@ -328,8 +324,8 @@ func (s *session) applyFillDrag(d *fillDrag, pt P) {
 	default:
 		pen.WriteGradient(paint, pen.DragGradientHandle(d.spec, d.kind, local, frame.box.W, frame.box.H))
 	}
-	s.ws.EditSimple("Edit fill", func(*pen.Document) {
-		s.setProp(e, "fill", pen.ReplaceFill(d.baseFill, d.index, paint))
+	cv.WS.EditSimple("Edit fill", func(*pen.Document) {
+		cv.setProp(e, "fill", pen.ReplaceFill(d.baseFill, d.index, paint))
 	})
 }
 
@@ -349,40 +345,38 @@ func cropPaint(d *fillDrag, paint map[string]any, box pen.Rect, local pen.Pt) {
 	paint["transform"] = pen.CropForImageRect(r, box.W, box.H).Value()
 }
 
-// setFill writes a layer's fill value as one undo step.
-func (s *session) setFill(e *pen.Expanded, label string, fill any) {
+func (s *canvas) setFill(e *pen.Expanded, label string, fill any) {
 	s.setListProp(e, "fill", label, fill)
 }
 
 // setListProp writes a layer's list property (`fill` or `effect`) as one undo
 // step. An emptied list is removed, or set to an empty list on an instance,
 // where removing the key would show the component's list again.
-func (s *session) setListProp(e *pen.Expanded, key, label string, list any) {
+func (s *canvas) setListProp(e *pen.Expanded, key, label string, list any) {
 	if list == nil {
-		if ref, _ := s.refOwner(e); ref != nil {
+		if ref, _ := s.RefOwner(e); ref != nil {
 			list = []any{}
 		}
 	}
-	s.ws.EditSimple(label, func(*pen.Document) { s.setProp(e, key, list) })
+	s.WS.EditSimple(label, func(*pen.Document) { s.setProp(e, key, list) })
 }
 
-// drawFillChrome paints the focused fill's gradient handles or image frame.
-func (s *session) drawFillChrome(p *ui.Painter) {
-	if view, ok := s.cropFrame(); ok {
-		s.drawCropFrame(p, view)
+func (cv *canvas) drawFillChrome(p *ui.Painter) {
+	if view, ok := cv.cropFrame(); ok {
+		cv.drawCropFrame(p, view)
 		return
 	}
-	if handles, ok := s.meshHandles(); ok {
-		s.drawMeshChrome(p, handles)
+	if handles, ok := cv.meshHandles(); ok {
+		cv.drawMeshChrome(p, handles)
 		return
 	}
-	handles, ok := s.gradientHandles()
+	handles, ok := cv.gradientHandles()
 	if !ok {
 		return
 	}
-	e, _, paint, _ := s.activeFill()
+	e, _, paint, _ := cv.activeFill()
 	accent, white := ui.Hex("#087CFA"), ui.RGB(255, 255, 255)
-	frame, _ := s.fillFrameOf(e)
+	frame, _ := cv.fillFrameOf(e)
 	spec := pen.ReadGradient(paint)
 	byKind := map[string]P{}
 	for _, h := range handles {
@@ -397,7 +391,7 @@ func (s *session) drawFillChrome(p *ui.Painter) {
 	}
 	switch spec.Type {
 	case "radial":
-		s.drawEllipse(p, frame, spec)
+		cv.drawEllipse(p, frame, spec)
 		line(byKind[pen.HandleCenter], byKind[pen.HandleRadiusX])
 		line(byKind[pen.HandleCenter], byKind[pen.HandleRadiusY])
 	case "angular":
@@ -412,22 +406,22 @@ func (s *session) drawFillChrome(p *ui.Painter) {
 		p.Stroke(rc, accent, r, 1)
 	}
 	stops, _ := paint["colors"].([]any)
-	theme := s.themeOf(e)
+	theme := cv.Doc.ThemeAt(e)
 	for _, h := range handles {
 		if h.Kind != pen.HandleStop {
 			dot(h.at, 6, white)
 			continue
 		}
 		stop, _ := stops[h.Index].(map[string]any)
-		c, _ := evalColor(s.doc, stop["color"], theme)
+		c, _ := render.EvalColor(cv.Doc, stop["color"], theme)
 		dot(h.at, 5, c)
 	}
 }
 
 // drawMeshChrome draws the mesh's grid lines and its vertices, the movable ones
 // filled with their colour.
-func (s *session) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
-	e, _, paint, _ := s.activeFill()
+func (cv *canvas) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
+	e, _, paint, _ := cv.activeFill()
 	spec := pen.ReadMesh(paint)
 	colors := pen.MeshColors(paint, spec)
 	accent, white := ui.Hex("#087CFA"), ui.RGB(255, 255, 255)
@@ -446,9 +440,9 @@ func (s *session) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
 			}
 		}
 	}
-	theme := s.themeOf(e)
+	theme := cv.Doc.ThemeAt(e)
 	for _, h := range handles {
-		c, _ := evalColor(s.doc, colors[h.index], theme)
+		c, _ := render.EvalColor(cv.Doc, colors[h.index], theme)
 		r := float32(5)
 		rc := ui.Rect{X: float32(h.at.X) - r, Y: float32(h.at.Y) - r, W: 2 * r, H: 2 * r}
 		p.Fill(rc, white, r)
@@ -462,8 +456,7 @@ func (s *session) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
 	}
 }
 
-// drawEllipse outlines a radial gradient's ellipse.
-func (s *session) drawEllipse(p *ui.Painter, frame fillFrame, spec pen.GradientSpec) {
+func (s *canvas) drawEllipse(p *ui.Painter, frame fillFrame, spec pen.GradientSpec) {
 	const steps = 48
 	points := make([][2]float32, 0, steps+1)
 	for i := 0; i <= steps; i++ {
@@ -475,7 +468,7 @@ func (s *session) drawEllipse(p *ui.Painter, frame fillFrame, spec pen.GradientS
 
 // drawCropFrame outlines the image and, upright, shows the part of it that the
 // layer hides faintly beside the layer.
-func (s *session) drawCropFrame(p *ui.Painter, view cropView) {
+func (s *canvas) drawCropFrame(p *ui.Painter, view cropView) {
 	accent := ui.Hex("#087CFA")
 	corners := view.corners
 	if view.ghost != nil {
@@ -507,4 +500,8 @@ func (s *session) drawCropFrame(p *ui.Painter, view cropView) {
 		p.Fill(rc, ui.RGB(255, 255, 255), 1)
 		p.Stroke(rc, accent, 1, 1.5)
 	}
+}
+
+func insetRect(r ui.Rect, d float32) ui.Rect {
+	return ui.Rect{X: r.X + d, Y: r.Y + d, W: r.W - 2*d, H: r.H - 2*d}
 }

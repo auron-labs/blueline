@@ -20,27 +20,23 @@ const alignDoc = `{"version":"2.22","children":[
    {"type":"frame","id":"stack","x":0,"y":150,"width":100,"height":50,"layout":"vertical","children":[
     {"type":"rectangle","id":"f1","width":80,"height":20}]}]}]}]}`
 
-func alignSession(t *testing.T, ids ...string) *session {
+func alignSession(t *testing.T, ids ...string) *canvas {
 	t.Helper()
-	prev := pen.TextMeasure
-	pen.TextMeasure = pen.EstimateMeasurer{}
-	t.Cleanup(func() { pen.TextMeasure = prev })
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
 	doc, err := pen.Parse(strings.NewReader(alignDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
+	s := newCanvas(doc)
 	for _, id := range ids {
-		s.sel = append(s.sel, "screen/box/"+id)
+		s.Sel = append(s.Sel, "screen/box/"+id)
 	}
 	return s
 }
 
 // pos reads a layer's x and y as the document stores them, relative to its parent.
-func pos(t *testing.T, s *session, id string) (x, y float64) {
+func pos(t *testing.T, s *canvas, id string) (x, y float64) {
 	t.Helper()
 	return multiNum(t, s, id, "x"), multiNum(t, s, id, "y")
 }
@@ -88,8 +84,8 @@ func TestAlignLoneLayerWithinItsParent(t *testing.T) {
 func TestAlignIsOneUndoStep(t *testing.T) {
 	s := alignSession(t, "a", "b", "c")
 	s.alignSelection("left")
-	s.ws.Undo()
-	s.refresh()
+	s.WS.Undo()
+	s.InvalidateLayout()
 	for id, want := range map[string][2]float64{"a": {10, 20}, "b": {70, 60}, "c": {200, 100}} {
 		if x, y := pos(t, s, id); x != want[0] || y != want[1] {
 			t.Errorf("%s at %v,%v after undoing, want %v,%v", id, x, y, want[0], want[1])
@@ -110,8 +106,8 @@ func TestDistributeEqualisesGapsAndKeepsTheOutermostLayers(t *testing.T) {
 	if x, y := pos(t, s, "b"); x != 75 || y != 60 {
 		t.Errorf("b at %v,%v, want x 75 with y unchanged", x, y)
 	}
-	s.ws.Undo()
-	s.refresh()
+	s.WS.Undo()
+	s.InvalidateLayout()
 	if x, _ := pos(t, s, "b"); x != 70 {
 		t.Errorf("b x = %v after one undo, want 70", x)
 	}
@@ -124,7 +120,7 @@ func TestDistributeEqualisesGapsAndKeepsTheOutermostLayers(t *testing.T) {
 
 func TestAlignLeavesAutoLayoutChildrenAlone(t *testing.T) {
 	s := alignSession(t, "a", "c", "stack/f1")
-	if _, ok := s.boxes[s.byPath["screen/box/stack/f1"]]; !ok {
+	if _, ok := s.layout().Boxes[s.FindPath("screen/box/stack/f1")]; !ok {
 		t.Fatal("auto layout child has no box")
 	}
 	s.alignSelection("right")
@@ -132,7 +128,7 @@ func TestAlignLeavesAutoLayoutChildrenAlone(t *testing.T) {
 	if x, _ := pos(t, s, "a"); x != 180 {
 		t.Errorf("a x = %v, want 180", x)
 	}
-	if got := s.doc.Find("f1").Props["x"]; got != nil {
+	if got := s.Doc.Find("f1").Props["x"]; got != nil {
 		t.Errorf("auto layout child given x = %v", got)
 	}
 
@@ -145,8 +141,8 @@ func TestAlignLeavesAutoLayoutChildrenAlone(t *testing.T) {
 func TestAlignSnapsToWholePixels(t *testing.T) {
 	s := alignSession(t, "b")
 	appPrefs.SnapPixel = true
-	s.setProp(s.byPath["screen/box/b"], "width", 101.0) // centre lands on x 99.5
-	s.refresh()
+	s.setProp(s.FindPath("screen/box/b"), "width", 101.0) // centre lands on x 99.5
+	s.InvalidateLayout()
 	s.alignSelection("hcenter")
 	if x, _ := pos(t, s, "b"); x != 100 {
 		t.Errorf("b x = %v, want a whole pixel", x)

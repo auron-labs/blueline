@@ -1,137 +1,18 @@
 package editor
 
-// images.go: the document image cache — decodes PNG/JPEG/GIF/WebP-free
-// image files referenced by image fills, resolving URLs relative to
-// the document and reporting missing dependencies.
+// images.go: reports the image and script files a design could not load.
 
 import (
 	"fmt"
-	"image"
-	"image/draw"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
-
-	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
 )
 
-// ImageCache maps image URLs to decoded bitmaps per document.
-type ImageCache struct {
-	mu     sync.Mutex
-	items  map[string]*cacheItem
-	layers map[layerKey]*ui.Canvas
-	meshes map[string]*ui.Bitmap // rasterised mesh gradients by their inputs
-}
-
-// layerKey names one offscreen stage of a node's blur.
-type layerKey struct {
-	node  *pen.Node
-	stage int
-}
-
-// maxLayers bounds the offscreen canvases kept; the rest are rebuilt on demand.
-const maxLayers = 48
-
-// layer returns the canvas for key of exactly w×h pixels, reusing the last one
-// when its size has not changed.
-func (c *ImageCache) layer(key layerKey, w, h int) *ui.Canvas {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if cv := c.layers[key]; cv != nil {
-		if cw, ch := cv.Size(); cw == w && ch == h {
-			return cv
-		}
-	}
-	if len(c.layers) >= maxLayers {
-		clear(c.layers)
-	}
-	if c.layers == nil {
-		c.layers = map[layerKey]*ui.Canvas{}
-	}
-	cv := ui.NewCanvas(w, h)
-	c.layers[key] = cv
-	return cv
-}
-
-type cacheItem struct {
-	bmp *ui.Bitmap
-	err error
-	w   int
-	h   int
-}
-
-// NewImageCache creates an empty cache.
-func NewImageCache() *ImageCache {
-	return &ImageCache{items: map[string]*cacheItem{}}
-}
-
-// Get returns the decoded image for a URL, or nil on failure.
-func (c *ImageCache) Get(d *pen.Document, url string) *ui.Bitmap {
-	it := c.lookup(d, url)
-	if it == nil {
-		return nil
-	}
-	return it.bmp
-}
-
-// Info returns decode status for surfacing missing dependencies.
-func (c *ImageCache) Info(d *pen.Document, url string) (w, h int, err error) {
-	it := c.lookup(d, url)
-	if it == nil {
-		return 0, 0, fmt.Errorf("not requested")
-	}
-	return it.w, it.h, it.err
-}
-
-func (c *ImageCache) lookup(d *pen.Document, url string) *cacheItem {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	path, err := d.ResolveURI(url)
-	key := path
-	if err != nil {
-		key = url
-	} else {
-		path, err = filepath.Abs(path)
-		key = path
-	}
-	if it, ok := c.items[key]; ok {
-		return it
-	}
-	it := &cacheItem{}
-	if err == nil {
-		it.w, it.h, it.bmp, err = decodeImage(path)
-	}
-	it.err = err
-	c.items[key] = it
-	return it
-}
-
-// decodeImage loads an image file into a ui.Bitmap.
-func decodeImage(path string) (w, h int, bmp *ui.Bitmap, err error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return 0, 0, nil, err
-	}
-	defer f.Close()
-	img, _, err := image.Decode(f)
-	if err != nil {
-		return 0, 0, nil, err
-	}
-	b := img.Bounds()
-	rgba := image.NewRGBA(b)
-	draw.Draw(rgba, b, img, b.Min, draw.Src)
-	bmp = ui.NewBitmap(rgba)
-	return b.Dx(), b.Dy(), bmp, nil
-}
-
-// missingDependencies lists image/script/dependency URLs that failed to resolve.
-func missingDependencies(d *pen.Document, roots []*pen.Expanded, c *ImageCache) []string {
+func missingDependencies(d *pen.Document, roots []*pen.Expanded, c *render.ImageCache) []string {
 	var out []string
 	seen := map[string]bool{}
 	d.EachNode(func(n *pen.Node) bool {
@@ -146,7 +27,7 @@ func missingDependencies(d *pen.Document, roots []*pen.Expanded, c *ImageCache) 
 	var visit func(*pen.Expanded)
 	visit = func(e *pen.Expanded) {
 		if value, ok := e.Node.Props["fill"]; ok {
-			for _, fill := range fillList(value) {
+			for _, fill := range pen.FillList(value) {
 				m, ok := fill.(map[string]any)
 				if !ok || m["type"] != "image" {
 					continue
@@ -177,9 +58,8 @@ func missingDependencies(d *pen.Document, roots []*pen.Expanded, c *ImageCache) 
 	return out
 }
 
-// reportMissingFiles puts the files a design could not load in the status line.
-func (s *session) reportMissingFiles() {
-	missing := missingDependencies(s.doc, s.roots, s.images)
+func (s *canvas) reportMissingFiles() {
+	missing := missingDependencies(s.Doc, s.layout().Roots, s.Images())
 	if len(missing) == 0 {
 		return
 	}
@@ -187,7 +67,7 @@ func (s *session) reportMissingFiles() {
 	for i, uri := range missing {
 		names[i] = filepath.Base(uri)
 	}
-	s.status = "Missing files: " + strings.Join(names, ", ")
+	s.Status = "Missing files: " + strings.Join(names, ", ")
 }
 
 func fileMissing(p string) bool {

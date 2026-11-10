@@ -1,36 +1,27 @@
 package editor
 
-// starter.go: the bundled starter kit — a small redistributable design
-// library (LIB-04) merged into a document on demand.
+// starter.go merges the bundled starter kit (tools.StarterLibrary) into a
+// document on demand.
 
 import (
-	"bytes"
-	_ "embed"
 	"fmt"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/tools"
 )
-
-//go:embed assets/starter.lib.pen
-var starterKit []byte
-
-// starterLibrary parses the bundled starter kit (MCP get_style).
-func starterLibrary() (*pen.Document, error) {
-	return pen.Parse(bytes.NewReader(starterKit), "")
-}
 
 // insertStarterKit merges the bundled starter library into the open
 // document: its $kit.* variables and reusable origins are copied in
 // (skipping ids that already exist), so instances can be placed
 // immediately. Undoable.
-func (s *session) insertStarterKit() {
-	kit, err := pen.Parse(bytes.NewReader(starterKit), s.doc.Dir())
+func (s *canvas) insertStarterKit() {
+	kit, err := tools.StarterLibrary(s.Doc.Dir())
 	if err != nil {
-		s.status = "starter kit: " + err.Error()
+		s.Status = "starter kit: " + err.Error()
 		return
 	}
 	var added []string
-	err = s.ws.Edit("Insert starter kit", func(d *pen.Document) error {
+	err = s.WS.Edit("Insert starter kit", func(d *pen.Document) error {
 		if d.Variables == nil {
 			d.Variables = map[string]*pen.Variable{}
 		}
@@ -54,9 +45,8 @@ func (s *session) insertStarterKit() {
 		return nil
 	})
 	if err != nil {
-		s.status = err.Error()
+		s.Status = err.Error()
 		return
 	}
-	s.refresh()
-	s.status = fmt.Sprintf("Starter kit: %d component(s) added", len(added))
+	s.Status = fmt.Sprintf("Starter kit: %d component(s) added", len(added))
 }

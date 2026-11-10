@@ -123,15 +123,13 @@ const spacingFixture = `{"version":"2.22","children":[
  {"id":"c","type":"frame","x":400,"y":0,"width":100,"height":100},
  {"id":"d","type":"frame","x":700,"y":0,"width":100,"height":100}]}`
 
-func spacingSession(t *testing.T) *session {
+func spacingSession(t *testing.T) *canvas {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc, err := pen.Parse(strings.NewReader(spacingFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
+	s := newCanvas(doc)
 	return s
 }
 
@@ -144,8 +142,8 @@ func TestDraggingNodeSnapsToEqualSpacing(t *testing.T) {
 		t.Errorf("%d spacing marks while dragging, want 3", n)
 	}
 	s.drop(from, ui.InputEvent{})
-	s.refresh()
-	if x := s.doc.Find("d").NumOr("x", -1); x != 600 {
+	s.InvalidateLayout()
+	if x := s.Doc.Find("d").NumOr("x", -1); x != 600 {
 		t.Errorf("x = %v, want 600 (a 100 gap after c)", x)
 	}
 	if s.drag != nil {
@@ -162,8 +160,8 @@ func TestDraggingFarFromEqualSpacingStaysPut(t *testing.T) {
 		t.Errorf("spacing marks 10 away: %+v", s.drag.spacing)
 	}
 	s.drop(from, ui.InputEvent{})
-	s.refresh()
-	if x := s.doc.Find("d").NumOr("x", -1); x != 610 {
+	s.InvalidateLayout()
+	if x := s.Doc.Find("d").NumOr("x", -1); x != 610 {
 		t.Errorf("x = %v, want 610", x)
 	}
 }
@@ -178,8 +176,8 @@ func TestDragWithoutPixelSnapLandsOnHalfPixels(t *testing.T) {
 	s.press(from, ui.InputEvent{})
 	s.dragMove(P{from.X - 20.3*s.zoom, from.Y + 7.8*s.zoom}, ui.InputEvent{})
 	s.drop(from, ui.InputEvent{})
-	s.refresh()
-	d := s.doc.Find("d")
+	s.InvalidateLayout()
+	d := s.Doc.Find("d")
 	if d.NumOr("x", -1) != 679.5 || d.NumOr("y", -1) != 8 {
 		t.Errorf("position = %v,%v, want 679.5,8", d.NumOr("x", -1), d.NumOr("y", -1))
 	}
@@ -192,7 +190,7 @@ func TestDragWithoutPixelSnapLandsOnHalfPixels(t *testing.T) {
 
 func TestHoverMeasureTargetNeedsAltAndAnotherLayer(t *testing.T) {
 	s := spacingSession(t)
-	s.sel = []string{"a"}
+	s.Sel = []string{"a"}
 	at := func(x float64) P { return P{s.panX + x*s.zoom, s.panY + 50*s.zoom} }
 	s.trackHover(at(250), false)
 	if _, _, ok := s.hoverMeasureTarget(); ok {

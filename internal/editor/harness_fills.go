@@ -46,7 +46,7 @@ func writeHarnessPhoto(dir string) error {
 
 // newHarnessFillEditor opens an editor on a fresh document made by build, in
 // the seeded project's folder so the picture beside it resolves.
-func newHarnessFillEditor(fixtures string, build func(doc *pen.Document), prepare func(s *session)) (*editorApp, func(), error) {
+func newHarnessFillEditor(fixtures string, build func(doc *pen.Document), prepare func(cv *canvas)) (*editorApp, func(), error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -59,12 +59,11 @@ func newHarnessFillEditor(fixtures string, build func(doc *pen.Document), prepar
 	doc := pen.NewDocument()
 	doc.SetDir(dir)
 	build(doc)
-	s := newSession(doc)
-	s.zoom, s.panX, s.panY = 1.5, 70, 70
-	s.refresh()
-	prepare(s)
-	s.refresh()
-	a.sess = s
+	cv := newCanvas(doc)
+	cv.zoom, cv.panX, cv.panY = 1.5, 70, 70
+	prepare(cv)
+	cv.InvalidateLayout()
+	a.cv = cv
 	return a, cleanup, nil
 }
 
@@ -93,57 +92,54 @@ func harnessCropDocument(doc *pen.Document) {
 	}})
 }
 
-func focusHarnessFill(s *session, id string, index int) {
-	s.sel = []string{id}
-	s.fillFocusFor(s.byPath[id])
-	s.fillFocus.index = index
+func focusHarnessFill(cv *canvas, id string, index int) {
+	cv.Sel = []string{id}
+	cv.fillFocusFor(cv.FindPath(id))
+	cv.fillFocus.index = index
 }
 
-// harnessDragFrom presses at a screen point, drags to another and drops.
-func harnessDragFrom(s *session, from, to P) {
-	s.press(from, ui.InputEvent{})
-	s.dragMove(P{from.X + 2, from.Y}, ui.InputEvent{})
-	s.dragMove(to, ui.InputEvent{})
-	s.drop(to, ui.InputEvent{})
-	s.refresh()
+func harnessDragFrom(cv *canvas, from, to P) {
+	cv.press(from, ui.InputEvent{})
+	cv.dragMove(P{from.X + 2, from.Y}, ui.InputEvent{})
+	cv.dragMove(to, ui.InputEvent{})
+	cv.drop(to, ui.InputEvent{})
 }
 
-func harnessMoveGradientEnd(s *session) {
-	handles, _ := s.gradientHandles()
+func harnessMoveGradientEnd(cv *canvas) {
+	handles, _ := cv.gradientHandles()
 	for _, h := range handles {
 		if h.Kind == pen.HandleEnd {
-			harnessDragFrom(s, h.at, P{h.at.X - 150, h.at.Y - 60})
+			harnessDragFrom(cv, h.at, P{h.at.X - 150, h.at.Y - 60})
 			return
 		}
 	}
 }
 
-func harnessMoveCroppedImage(s *session) {
-	e := s.byPath[harnessCropNode]
-	frame, _ := s.fillFrameOf(e)
+func harnessMoveCroppedImage(cv *canvas) {
+	e := cv.FindPath(harnessCropNode)
+	frame, _ := cv.fillFrameOf(e)
 	paint := pen.FillList(e.Node.Props["fill"])[0].(map[string]any)
-	rect, _ := s.imageRect(e, paint, frame.box)
+	rect, _ := cv.imageRect(e, paint, frame.box)
 	corner := frame.screen(pen.Pt{X: rect.X + rect.W, Y: rect.Y + rect.H})
-	harnessDragFrom(s, corner, P{corner.X + 90, corner.Y + 60})
+	harnessDragFrom(cv, corner, P{corner.X + 90, corner.Y + 60})
 	middle := frame.screen(pen.Pt{X: frame.box.W / 2, Y: frame.box.H / 2})
-	harnessDragFrom(s, middle, P{middle.X - 120, middle.Y - 40})
+	harnessDragFrom(cv, middle, P{middle.X - 120, middle.Y - 40})
 }
 
 // HarnessFills builds the editor on a layer with three fills, the gradient
 // chosen so its handles show on the canvas.
 func HarnessFills(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
-	a, cleanup, err := newHarnessFillEditor(fixtures, harnessFillsDocument, func(s *session) { focusHarnessFill(s, harnessFillsNode, 1) })
+	a, cleanup, err := newHarnessFillEditor(fixtures, harnessFillsDocument, func(cv *canvas) { focusHarnessFill(cv, harnessFillsNode, 1) })
 	if err != nil {
 		return nil, nil, err
 	}
 	return a.view, cleanup, nil
 }
 
-// HarnessFillsDragged is HarnessFills after dragging the gradient's end handle.
 func HarnessFillsDragged(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
-	a, cleanup, err := newHarnessFillEditor(fixtures, harnessFillsDocument, func(s *session) {
-		focusHarnessFill(s, harnessFillsNode, 1)
-		harnessMoveGradientEnd(s)
+	a, cleanup, err := newHarnessFillEditor(fixtures, harnessFillsDocument, func(cv *canvas) {
+		focusHarnessFill(cv, harnessFillsNode, 1)
+		harnessMoveGradientEnd(cv)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -151,11 +147,10 @@ func HarnessFillsDragged(fixtures string) (view func(*ui.Context), cleanup func(
 	return a.view, cleanup, nil
 }
 
-// HarnessImageCrop builds the editor with an image fill in crop mode.
 func HarnessImageCrop(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
-	a, cleanup, err := newHarnessFillEditor(fixtures, harnessCropDocument, func(s *session) {
-		focusHarnessFill(s, harnessCropNode, 0)
-		s.fillFocus.crop = true
+	a, cleanup, err := newHarnessFillEditor(fixtures, harnessCropDocument, func(cv *canvas) {
+		focusHarnessFill(cv, harnessCropNode, 0)
+		cv.crop.on = true
 	})
 	if err != nil {
 		return nil, nil, err
@@ -163,12 +158,11 @@ func HarnessImageCrop(fixtures string) (view func(*ui.Context), cleanup func(), 
 	return a.view, cleanup, nil
 }
 
-// HarnessImageCropDragged is HarnessImageCrop after scaling and moving the image.
 func HarnessImageCropDragged(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
-	a, cleanup, err := newHarnessFillEditor(fixtures, harnessCropDocument, func(s *session) {
-		focusHarnessFill(s, harnessCropNode, 0)
-		s.fillFocus.crop = true
-		harnessMoveCroppedImage(s)
+	a, cleanup, err := newHarnessFillEditor(fixtures, harnessCropDocument, func(cv *canvas) {
+		focusHarnessFill(cv, harnessCropNode, 0)
+		cv.crop.on = true
+		harnessMoveCroppedImage(cv)
 	})
 	if err != nil {
 		return nil, nil, err

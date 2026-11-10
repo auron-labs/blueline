@@ -3,6 +3,7 @@ package editor
 import (
 	"os"
 	"path/filepath"
+	"penpoc/internal/tools"
 	"testing"
 )
 
@@ -11,14 +12,13 @@ func TestOpeningReportsMissingFiles(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"version":"2.22","children":[{"id":"image","type":"rectangle","width":10,"height":10,"fill":{"type":"image","url":"missing.png","mode":"cover"}}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := loadDocFile(path)
+	doc, err := tools.LoadDesign(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
+	s := newCanvas(doc)
 	s.reportMissingFiles()
-	if s.status != "Missing files: missing.png" {
-		t.Fatalf("status %q", s.status)
+	if s.Status != "Missing files: missing.png" {
+		t.Fatalf("status %q", s.Status)
 	}
 }

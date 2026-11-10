@@ -7,10 +7,11 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
 )
 
 // sceneKey is everything the painted document depends on besides the document
-// itself, whose changes all pass through session.refresh.
+// itself, whose changes all pass through Session.InvalidateLayout.
 type sceneKey struct {
 	gen              uint64
 	zoom, panX, panY float64
@@ -25,12 +26,11 @@ type sceneCache struct {
 	drawnAt time.Time
 }
 
-// paintScene shows the document in r, painting it only if the bitmap is stale.
-func (s *session) paintScene(p *ui.Painter, r ui.Rect) {
+func (cv *canvas) paintScene(p *ui.Painter, r ui.Rect) {
 	scale := p.Scale()
 	w, h := int(math.Ceil(float64(r.W*scale))), int(math.Ceil(float64(r.H*scale)))
-	key := sceneKey{s.layoutGen, s.zoom, s.panX, s.panY}
-	c := &s.scene
+	key := sceneKey{cv.LayoutGen(), cv.zoom, cv.panX, cv.panY}
+	c := &cv.scene
 	// A frame whose glyph atlas fills is painted again with its glyphs moved;
 	// what this frame already drew must be drawn again too, or text corrupts.
 	stale := c.key != key || p.Now().Equal(c.drawnAt)
@@ -42,14 +42,14 @@ func (s *session) paintScene(p *ui.Painter, r ui.Rect) {
 	if stale {
 		c.key, c.drawnAt = key, p.Now()
 		c.canvas.Draw(p, func(cp *ui.Painter) {
-			zoom := s.zoom * float64(scale)
-			view := pen.Rect{X: -s.panX / s.zoom, Y: -s.panY / s.zoom, W: float64(r.W) / s.zoom, H: float64(r.H) / s.zoom}
+			zoom := cv.zoom * float64(scale)
+			view := pen.Rect{X: -cv.panX / cv.zoom, Y: -cv.panY / cv.zoom, W: float64(r.W) / cv.zoom, H: float64(r.H) / cv.zoom}
 			// Zoom is baked into the geometry: a scaling transform would turn
 			// every clip into a mask the GPU rasterises on the CPU.
 			// Whole pixels only: the painter has already rounded every edge to
 			// the pixel grid, and a fractional shift would smear them across two.
-			cp.Transform(ui.Translation(roundf(float32(s.panX)*scale), roundf(float32(s.panY)*scale)), 0, 0, func() {
-				renderScaled(s.doc, cp, s.boxes, s.roots, canvasMeasurer{cp}, s.images, zoom, &view, true)
+			cp.Transform(ui.Translation(float32(math.Round(float64(float32(cv.panX)*scale))), float32(math.Round(float64(float32(cv.panY)*scale)))), 0, 0, func() {
+				render.DrawScaled(cv.Doc, cp, cv.layout().Boxes, cv.layout().Roots, render.Measurer{Painter: cp}, cv.Images(), zoom, &view, true)
 			})
 		})
 	}

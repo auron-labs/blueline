@@ -67,7 +67,6 @@ func (p *agentPanel) selection() (model, effort string) {
 	return model, effort
 }
 
-// choose records the model or effort picked by its display name.
 func (p *agentPanel) choose(choices []agent.Choice, name string, set func(*agentChoice, string)) {
 	for _, c := range choices {
 		if c.Name == name {
@@ -106,7 +105,6 @@ func (a *editorApp) loadAgentOptions() { a.panel().loadOptions(a.win, a.agentWor
 
 func (a *editorApp) refreshAgentProviders() { a.panel().refreshProviders(a.win, a.agentWorkDir) }
 
-// loadOptions runs the provider's session in the folder workDir names.
 func (p *agentPanel) loadOptions(win *mygo.Window, workDir func() string) {
 	provider, ok := p.selectedProvider()
 	if !ok || win == nil || p.closed || p.optionsFor == p.provider {

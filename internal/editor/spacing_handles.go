@@ -8,9 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
-
-// On-canvas padding and gap handles of a selected auto-layout frame.
 
 const (
 	spacingMinZoom   = 0.25 // below this the handles are hidden
@@ -46,20 +45,20 @@ type spaceDrag struct {
 
 // spacingFrame is the frame whose spacing handles apply: a lone selected
 // auto-layout frame under the select tool, drawn upright.
-func (s *session) spacingFrame() (*pen.Expanded, string, bool) {
-	nodes := s.selectionNodes()
-	if s.tool != toolSelect || len(nodes) != 1 || s.textEdit != "" || s.pathEdit != "" ||
-		s.presenting() || s.spaceDown || s.zoomDown || s.zoom < spacingMinZoom {
+func (cv *canvas) spacingFrame() (*pen.Expanded, string, bool) {
+	nodes := cv.SelectionNodes()
+	if cv.Tool != session.ToolSelect || len(nodes) != 1 || cv.textEdit.active() || cv.pathEdit.active() ||
+		cv.present.active() || cv.spaceDown || cv.zoomDown || cv.zoom < spacingMinZoom {
 		return nil, "", false
 	}
 	e := nodes[0]
 	if e.Node.Type != "frame" || len(e.Children) == 0 {
 		return nil, "", false
 	}
-	if _, _, rotated := s.orientedSelection(); rotated {
+	if _, _, rotated := cv.orientedSelection(); rotated {
 		return nil, "", false
 	}
-	layout, _ := s.doc.EvalStr(e.Node, "layout", s.themeOf(e))
+	layout, _ := cv.Doc.EvalStr(e.Node, "layout", cv.Doc.ThemeAt(e))
 	if layout == "" {
 		layout = "horizontal"
 	}
@@ -68,18 +67,18 @@ func (s *session) spacingFrame() (*pen.Expanded, string, bool) {
 
 // spacingHandles are the grips shown for a pointer at pt (screen space), or
 // nil when the pointer is not over the frame. A drag keeps its handles.
-func (s *session) spacingHandles(pt P) []spacingHandle {
-	e, layout, ok := s.spacingFrame()
+func (cv *canvas) spacingHandles(pt P) []spacingHandle {
+	e, layout, ok := cv.spacingFrame()
 	if !ok {
 		return nil
 	}
-	box, ok := s.boxes[e]
+	box, ok := cv.layout().Boxes[e]
 	if !ok {
 		return nil
 	}
-	frame := s.scrRect(box)
-	dragging := s.drag != nil && s.drag.kind == "spacing"
-	if s.drag != nil && !dragging || s.pointerOff {
+	frame := cv.scrRect(box)
+	dragging := cv.drag != nil && cv.drag.kind == gestSpacing
+	if cv.drag != nil && !dragging || cv.pointerOff {
 		return nil
 	}
 	if !dragging && (pt.X < float64(frame.X) || pt.X > float64(frame.X+frame.W) || pt.Y < float64(frame.Y) || pt.Y > float64(frame.Y+frame.H)) {
@@ -88,10 +87,10 @@ func (s *session) spacingHandles(pt P) []spacingHandle {
 	if frame.W < spacingMinFrame || frame.H < spacingMinFrame {
 		return nil
 	}
-	th := s.themeOf(e)
-	pad := s.doc.Padding(e.Node, th)
+	th := cv.Doc.ThemeAt(e)
+	pad := cv.Doc.Padding(e.Node, th)
 	rawPad := paddingSides(e.Node.Props["padding"])
-	z := float32(s.zoom)
+	z := float32(cv.zoom)
 	var out []spacingHandle
 
 	for side := range 4 {
@@ -114,17 +113,17 @@ func (s *session) spacingHandles(pt P) []spacingHandle {
 		out = append(out, h)
 	}
 
-	justify, _ := s.doc.EvalStr(e.Node, "justifyContent", th)
+	justify, _ := cv.Doc.EvalStr(e.Node, "justifyContent", th)
 	if justify != "space_between" && justify != "space_around" {
-		gap, _ := s.doc.EvalNum(e.Node, "gap", th)
+		gap, _ := cv.Doc.EvalNum(e.Node, "gap", th)
 		var flow []pen.Rect
 		for _, k := range e.Children {
-			if s.inFlow(k) {
-				flow = append(flow, s.boxes[k])
+			if cv.inFlow(k) {
+				flow = append(flow, cv.layout().Boxes[k])
 			}
 		}
 		for i := 0; i+1 < len(flow); i++ {
-			a, b := s.scrRect(flow[i]), s.scrRect(flow[i+1])
+			a, b := cv.scrRect(flow[i]), cv.scrRect(flow[i+1])
 			h := spacingHandle{gap: true, vertical: layout == "vertical", value: gap, disabled: isBound(e.Node.Props["gap"])}
 			if h.vertical {
 				h.zone = ui.Rect{X: frame.X, Y: a.Y + a.H, W: frame.W, H: b.Y - a.Y - a.H}
@@ -145,11 +144,11 @@ func (s *session) spacingHandles(pt P) []spacingHandle {
 
 	// Children and the resize handles keep their own presses wherever a grip
 	// would cover them.
-	handles, haveHandles := s.handlePoints()
+	handles, haveHandles := cv.handlePoints()
 	return slices.DeleteFunc(out, func(h spacingHandle) bool {
 		grab := gripGrab(h.grip)
 		for _, k := range e.Children {
-			if rectsOverlap(grab, s.scrRect(s.boxes[k])) {
+			if rectsOverlap(grab, cv.scrRect(cv.layout().Boxes[k])) {
 				return true
 			}
 		}
@@ -187,9 +186,8 @@ func (h spacingHandle) contains(pt P) bool {
 	return pt.X >= float64(g.X) && pt.X <= float64(g.X+g.W) && pt.Y >= float64(g.Y) && pt.Y <= float64(g.Y+g.H)
 }
 
-// spacingHandleAt is the grip under pt, if any.
-func (s *session) spacingHandleAt(pt P) (spacingHandle, bool) {
-	for _, h := range s.spacingHandles(pt) {
+func (cv *canvas) spacingHandleAt(pt P) (spacingHandle, bool) {
+	for _, h := range cv.spacingHandles(pt) {
 		if h.contains(pt) {
 			return h, true
 		}
@@ -250,28 +248,27 @@ func paddingForm(raw any) int {
 	return 1
 }
 
-// beginSpacingDrag starts dragging the grip under pt.
-func (s *session) beginSpacingDrag(pt P) bool {
-	h, ok := s.spacingHandleAt(pt)
+func (cv *canvas) beginSpacingDrag(pt P) bool {
+	h, ok := cv.spacingHandleAt(pt)
 	if !ok {
 		return false
 	}
 	if h.disabled {
-		s.status = "Unlink the token in the inspector to adjust this spacing"
+		cv.Status = "Unlink the token in the inspector to adjust this spacing"
 		return true
 	}
-	e, _, _ := s.spacingFrame()
-	d := &spaceDrag{path: s.pathOf(e), handle: h, startVal: h.value, startRaw: paddingSides(e.Node.Props["padding"]), form: paddingForm(e.Node.Props["padding"]), shown: h.value}
-	s.ws.BeginGesture()
-	s.drag = &gesture{kind: "spacing", start: s.toDoc(pt), last: s.toDoc(pt), space: d}
+	e, _, _ := cv.spacingFrame()
+	d := &spaceDrag{path: e.Path(), handle: h, startVal: h.value, startRaw: paddingSides(e.Node.Props["padding"]), form: paddingForm(e.Node.Props["padding"]), shown: h.value}
+	cv.WS.BeginGesture()
+	cv.drag = &gesture{kind: gestSpacing, start: cv.toDoc(pt), last: cv.toDoc(pt), space: d}
 	return true
 }
 
 // applySpacingDrag sets the dragged padding or gap for the pointer at dp.
 // Alt also moves the opposite padding side and Shift every side.
-func (s *session) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
+func (s *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 	d := g.space
-	e := s.findPath(d.path)
+	e := s.FindPath(d.path)
 	if e == nil {
 		return
 	}
@@ -292,7 +289,7 @@ func (s *session) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 	v = max(v, 0)
 	d.shown = v
 
-	s.ws.EditSimple(map[bool]string{true: "Set gap", false: "Set padding"}[h.gap], func(*pen.Document) {
+	s.WS.EditSimple(map[bool]string{true: "Set gap", false: "Set padding"}[h.gap], func(*pen.Document) {
 		if h.gap {
 			s.setProp(e, "gap", v)
 			return
@@ -308,7 +305,6 @@ func (s *session) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 	})
 }
 
-// cursor is the resize cursor of an enabled grip.
 func (h spacingHandle) cursor() ui.Cursor {
 	switch {
 	case h.disabled:
@@ -319,14 +315,13 @@ func (h spacingHandle) cursor() ui.Cursor {
 	return ui.CursorResizeEW
 }
 
-// drawSpacingHandles paints the revealed zones, grips and the live value.
-func (s *session) drawSpacingHandles(p *ui.Painter) {
+func (cv *canvas) drawSpacingHandles(p *ui.Painter) {
 	accent := ui.Hex("#087CFA")
-	pt := s.hoverPt
-	handles := s.spacingHandles(pt)
+	pt := cv.hoverPt
+	handles := cv.spacingHandles(pt)
 	for _, h := range handles {
-		active := s.drag != nil && s.drag.space != nil && s.drag.space.handle.gap == h.gap && s.drag.space.handle.side == h.side
-		hot := active || s.drag == nil && h.contains(pt)
+		active := cv.drag != nil && cv.drag.space != nil && cv.drag.space.handle.gap == h.gap && cv.drag.space.handle.side == h.side
+		hot := active || cv.drag == nil && h.contains(pt)
 		col, fill := accent, ui.RGBA(8, 124, 250, 0.07)
 		if h.disabled {
 			col, fill = ui.Hex("#8A8F98"), ui.RGBA(138, 143, 152, 0.07)
@@ -340,15 +335,15 @@ func (s *session) drawSpacingHandles(p *ui.Painter) {
 		p.Fill(h.zone, fill, 0)
 		p.Fill(h.grip, col, 3)
 		if hot {
-			s.drawSpacingLabel(p, h, active, col)
+			cv.drawSpacingLabel(p, h, active, col)
 		}
 	}
 }
 
-func (s *session) drawSpacingLabel(p *ui.Painter, h spacingHandle, active bool, col ui.Color) {
+func (cv *canvas) drawSpacingLabel(p *ui.Painter, h spacingHandle, active bool, col ui.Color) {
 	value := h.value
 	if active {
-		value = s.drag.space.shown
+		value = cv.drag.space.shown
 	}
 	label := formatDistance(value)
 	w := float32(len(label))*6.5 + 10
@@ -362,11 +357,11 @@ func (s *session) drawSpacingLabel(p *ui.Painter, h spacingHandle, active bool, 
 
 // spacingSignature changes whenever the revealed handles or the hot one do,
 // so the canvas redraws for the hover without a pointer-move per pixel.
-func (s *session) spacingSignature() int {
-	handles := s.spacingHandles(s.hoverPt)
+func (cv *canvas) spacingSignature() int {
+	handles := cv.spacingHandles(cv.hoverPt)
 	sig := len(handles)
 	for i, h := range handles {
-		if h.contains(s.hoverPt) {
+		if h.contains(cv.hoverPt) {
 			sig += (i + 1) << 8
 		}
 	}

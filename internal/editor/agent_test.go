@@ -13,13 +13,13 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/agent"
-	"penpoc/internal/history"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
+	"penpoc/internal/tools"
 )
 
 func TestAgentConversationUI(t *testing.T) {
-	a := &editorApp{sess: newSession(pen.NewDocument())}
+	a := &editorApp{cv: newCanvas(pen.NewDocument())}
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
 	if !tt.HasText("Design with your agent") {
 		t.Fatalf("missing empty state: %v", tt.Texts())
@@ -51,7 +51,7 @@ func TestAgentConversationUI(t *testing.T) {
 }
 
 func TestAgentRepliesRenderMarkdown(t *testing.T) {
-	a := &editorApp{sess: newSession(pen.NewDocument())}
+	a := &editorApp{cv: newCanvas(pen.NewDocument())}
 	a.agent.conversation().messages = []agentMessage{{Role: "Agent", Text: "Updated **three** screens"}}
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
 	if tt.HasText("Updated **three** screens") || !tt.HasText("three") {
@@ -86,31 +86,21 @@ func TestAgentStopsWithLastTabOfProject(t *testing.T) {
 func TestAgentCompletion(t *testing.T) {
 	for _, mode := range []string{"success", "failure", "cancel", "closed", "answer"} {
 		t.Run(mode, func(t *testing.T) {
-			a := &editorApp{sess: newSession(pen.NewDocument())}
+			a := &editorApp{cv: newCanvas(pen.NewDocument())}
 			conversation := a.agent.conversation()
-			h := &toolHost{}
-			h.recordVersion = func(string, []byte, history.Reason) {}
+			h := newTestHost(nil)
 			saved := appTools
 			appTools = h
 			defer func() { appTools = saved }()
 			dir := filepath.Join(t.TempDir(), ".pen")
-			home := filepath.Join(dir, "home.pen")
 			project := projects.Project{Name: "P", Path: filepath.Dir(dir)}
-			token, err := h.beginTurn(&project, "")
+			token, _, err := h.StartTurn(context.Background(), tools.TurnStart{Project: &project, Request: "tidy"})
 			if err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			a.agent.running, a.agent.turn = true, token
-			if mode != "answer" && mode != "failure" {
-				doc := newSession(pen.NewDocument())
-				h.sessions = map[string]*session{home: doc}
-				payload, _ := json.Marshal(map[string]string{"filePath": home, "input": "doc.create('rectangle',{width:10,height:10})"})
-				if _, err := h.callFrom(token, "execute", payload); err != nil {
-					t.Fatal(err)
-				}
-			}
 			switch mode {
 			case "failure":
 				err = &agent.DiagnosticError{Err: errors.New("provider failed"), Diagnostics: "[session/create] phase=settings durationMs=11"}
@@ -147,7 +137,7 @@ func TestAgentCompletion(t *testing.T) {
 				}
 				return
 			}
-			if a.agent.running || a.agent.turn != "" || len(h.turns) != 0 {
+			if a.agent.running || a.agent.turn != "" || h.ProjectBusy(&project, "") {
 				t.Fatal("completion left the turn running")
 			}
 		})

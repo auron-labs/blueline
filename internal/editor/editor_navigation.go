@@ -1,12 +1,10 @@
 package editor
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -15,6 +13,7 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
 	"penpoc/internal/errreport"
+	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 )
 
@@ -46,60 +45,6 @@ type navSnapshot struct {
 	projectsLoaded bool
 }
 
-func canonicalDocumentPath(path string) string {
-	if path == "" {
-		return ""
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return filepath.Clean(path)
-	}
-	if real, err := filepath.EvalSymlinks(abs); err == nil {
-		return real
-	}
-	// Missing files still belong to their project after deletion on disk, so
-	// resolve symlinks in the nearest existing ancestor and keep the rest.
-	rest := ""
-	for dir := abs; ; {
-		parent := filepath.Dir(dir)
-		rest = filepath.Join(filepath.Base(dir), rest)
-		if parent == dir {
-			break
-		}
-		if real, err := filepath.EvalSymlinks(parent); err == nil {
-			return filepath.Join(real, rest)
-		}
-		dir = parent
-	}
-	return abs
-}
-
-func projectForDocument(registered []projects.Project, path string) *projects.Project {
-	var found *projects.Project
-	for _, p := range registered {
-		p.Path = canonicalDocumentPath(p.Path)
-		if !pathInProject(p, path) {
-			continue
-		}
-		if found == nil || len(p.Path) > len(found.Path) {
-			copy := p
-			found = &copy
-		}
-	}
-	return found
-}
-
-// pathInProject reports whether path is inside the project's .pen folder.
-func pathInProject(p projects.Project, path string) bool {
-	path = canonicalDocumentPath(path)
-	if path == "" {
-		return false
-	}
-	root := canonicalDocumentPath(filepath.Join(canonicalDocumentPath(p.Path), ".pen"))
-	rel, err := filepath.Rel(root, path)
-	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
-}
-
 func (a *editorApp) startNavigation() {
 	n := &a.nav
 	n.refresh, n.stop = make(chan string, 1), make(chan struct{})
@@ -122,15 +67,15 @@ func (a *editorApp) startNavigation() {
 			}
 			registered, err := projects.Load()
 			projectsLoaded := err == nil
-			p := projectForDocument(registered, path)
+			p := projects.ForDocument(registered, path)
 			var designs []projects.Design
 			if err == nil && p != nil {
 				designs, err = projects.DiscoverDesigns(*p)
 			}
 			resolvedPath := path
-			documentPath := canonicalDocumentPath(path)
+			documentPath := pen.CanonicalDocumentPath(path)
 			if p != nil {
-				if rel, err := filepath.Rel(canonicalDocumentPath(filepath.Join(p.Path, ".pen")), documentPath); err == nil {
+				if rel, err := filepath.Rel(pen.CanonicalDocumentPath(projects.DesignDir(p.Path)), documentPath); err == nil {
 					documentPath = filepath.Join(p.Path, ".pen", rel)
 				}
 			}
@@ -193,12 +138,10 @@ func (a *editorApp) documentbar(c *ui.Context) {
 		ui.ScrollHorizontal(c).Grow(1).Height(32).Children(func() {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 				var open []documentHandle
-				if docs != nil {
-					// The tabs are this project's designs; each has a window of its own.
-					for _, doc := range docs.Documents() {
-						if peer := editorApps[doc.Window()]; peer == a || (peer != nil && a.tabKey != "" && peer.tabKey == a.tabKey) {
-							open = append(open, doc)
-						}
+				// The tabs are this project's designs; each has a window of its own.
+				for _, doc := range docs.Documents() {
+					if peer := editorApps[doc.Window()]; peer == a || (peer != nil && a.tabKey != "" && peer.tabKey == a.tabKey) {
+						open = append(open, doc)
 					}
 				}
 				if len(open) == 0 && a.doc != nil {
@@ -300,7 +243,7 @@ func (a *editorApp) showProjectDashboard(path string, adding bool) {
 }
 
 func (a *editorApp) newNavigationDocument() {
-	if docs == nil || a.nav.creating {
+	if a.nav.creating {
 		return
 	}
 	p := a.activeProject()
@@ -329,9 +272,6 @@ func (a *editorApp) newNavigationDocument() {
 }
 
 func (a *editorApp) openNavigationDocument(path string) {
-	if docs == nil {
-		return
-	}
 	if _, err := openProjectDesign(path); err != nil {
 		reportError(err)
 		return
@@ -342,9 +282,6 @@ func (a *editorApp) openNavigationDocument(path string) {
 // openProjectDesign opens a project design in its editor window and returns
 // the path its tool session is registered under.
 func openProjectDesign(path string) (string, error) {
-	if docs == nil {
-		return "", errors.New("the editor is not running")
-	}
 	doc, err := docs.Open(path)
 	if err != nil {
 		return "", err
@@ -360,12 +297,10 @@ func openProjectDesign(path string) (string, error) {
 // tabs without taking the selection from the design being worked on, and an
 // open design stays where it is.
 func openDesignAsTab(path string) (string, error) {
-	want := canonicalDocumentPath(path)
-	if docs != nil {
-		for _, doc := range docs.Documents() {
-			if canonicalDocumentPath(doc.Path()) == want {
-				return doc.Path(), nil
-			}
+	want := pen.CanonicalDocumentPath(path)
+	for _, doc := range docs.Documents() {
+		if pen.CanonicalDocumentPath(doc.Path()) == want {
+			return doc.Path(), nil
 		}
 	}
 	backgroundTabs = true
@@ -376,12 +311,9 @@ func openDesignAsTab(path string) (string, error) {
 // closeProjectDesign closes a design's editor window for good: its unsaved
 // edits are dropped rather than kept as a recovery copy.
 func closeProjectDesign(path string) {
-	if docs == nil {
-		return
-	}
-	want := canonicalDocumentPath(path)
+	want := pen.CanonicalDocumentPath(path)
 	for _, doc := range docs.Documents() {
-		if canonicalDocumentPath(doc.Path()) != want {
+		if pen.CanonicalDocumentPath(doc.Path()) != want {
 			continue
 		}
 		doc.SetEdited(false)
@@ -395,9 +327,6 @@ func closeProjectDesign(path string) {
 // opening the design first when it is closed. The window, its history and the
 // project's last design follow the new path.
 func renameProjectDesign(from, to string) (string, error) {
-	if docs == nil {
-		return "", errors.New("the editor is not running")
-	}
 	doc, err := docs.Open(from)
 	if err != nil {
 		return "", err
@@ -431,7 +360,7 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 				if m.Item("All projects").Chosen() {
 					a.showProjectDashboard("", false)
 				}
-				if m.Item("Open document…").Chosen() && docs != nil {
+				if m.Item("Open document…").Chosen() {
 					if _, err := docs.OpenDialog(); err != nil && err != mygo.ErrCanceled {
 						reportError(err)
 					}
@@ -472,7 +401,7 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 								ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 									components.Icon(c, lucide.FilePen()).Size(14, 14)
 									components.Text(c, filepath.Base(design.Path)).FontSize(12).SingleLine().Grow(1)
-									if design.System && linked != "" && canonicalDocumentPath(design.Path) == linked {
+									if design.System && linked != "" && pen.CanonicalDocumentPath(design.Path) == linked {
 										components.Text(c, "Linked").FontSize(11).TextColor(p.accent)
 									}
 								})

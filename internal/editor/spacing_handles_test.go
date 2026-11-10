@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
 
 const handleFixture = `{"version":"2.22",
@@ -22,9 +23,8 @@ const handleFixture = `{"version":"2.22",
    {"id":"k2","type":"rectangle","width":80,"height":80}]},
  {"id":"inst","type":"ref","ref":"comp","x":500,"y":300}]}`
 
-func handleSession(t *testing.T, mutate func(*pen.Node)) *session {
+func handleSession(t *testing.T, mutate func(*pen.Node)) *canvas {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc, err := pen.Parse(strings.NewReader(handleFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -32,16 +32,15 @@ func handleSession(t *testing.T, mutate func(*pen.Node)) *session {
 	if mutate != nil {
 		mutate(doc.Find("card"))
 	}
-	s := newSession(doc)
+	s := newCanvas(doc)
 	s.zoom, s.panX, s.panY = 1, 0, 0
-	s.refresh()
-	s.sel = []string{"card"}
+	s.InvalidateLayout()
+	s.Sel = []string{"card"}
 	return s
 }
 
-// padding is a frame's padding with numbers as float64.
-func padding(s *session, id string) any {
-	raw := s.doc.Find(id).Props["padding"]
+func padding(s *canvas, id string) any {
+	raw := s.Doc.Find(id).Props["padding"]
 	list, ok := raw.([]any)
 	if !ok {
 		f, _ := pen.Number(raw)
@@ -60,12 +59,11 @@ func padding(s *session, id string) any {
 	return out
 }
 
-// dragFrom presses at from, drags by (dx, dy) and releases.
-func dragFrom(s *session, from P, dx, dy float64, mods ui.Modifiers) {
-	s.press(from, ui.InputEvent{})
-	s.dragMove(P{from.X + dx, from.Y + dy}, ui.InputEvent{Mods: mods})
-	s.drop(P{from.X + dx, from.Y + dy}, ui.InputEvent{})
-	s.refresh()
+func dragFrom(cv *canvas, from P, dx, dy float64, mods ui.Modifiers) {
+	cv.press(from, ui.InputEvent{})
+	cv.dragMove(P{from.X + dx, from.Y + dy}, ui.InputEvent{Mods: mods})
+	cv.drop(P{from.X + dx, from.Y + dy}, ui.InputEvent{})
+	cv.InvalidateLayout()
 }
 
 var (
@@ -81,10 +79,10 @@ func TestPaddingDragChangesOneSideAndWidensTheForm(t *testing.T) {
 	if got := padding(s, "card"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("padding = %v, want %v", got, want)
 	}
-	if s.ws.UndoDepth() != 1 {
-		t.Fatalf("undo depth = %d, want one step", s.ws.UndoDepth())
+	if s.WS.UndoDepth() != 1 {
+		t.Fatalf("undo depth = %d, want one step", s.WS.UndoDepth())
 	}
-	s.ws.Undo()
+	s.WS.Undo()
 	if got := padding(s, "card"); got != 40.0 {
 		t.Errorf("undo left padding %v", got)
 	}
@@ -148,8 +146,8 @@ func TestGapDragChangesGapInOneStep(t *testing.T) {
 	if got := gapOf(s); got != 40.0 {
 		t.Fatalf("gap = %v, want 40", got)
 	}
-	if s.ws.UndoDepth() != 1 {
-		t.Errorf("undo depth = %d, want one step", s.ws.UndoDepth())
+	if s.WS.UndoDepth() != 1 {
+		t.Errorf("undo depth = %d, want one step", s.WS.UndoDepth())
 	}
 	dragFrom(s, P{140, 100}, -500, 0, 0)
 	if got := gapOf(s); got != 0.0 {
@@ -161,12 +159,12 @@ func TestBoundSpacingIsNotOverwritten(t *testing.T) {
 	s := handleSession(t, func(n *pen.Node) { n.Set("padding", "$space"); n.Set("gap", "$space") })
 	dragFrom(s, topGrip, 0, 20, ui.Shift)
 	dragFrom(s, gapGrip, 10, 0, 0)
-	card := s.doc.Find("card")
+	card := s.Doc.Find("card")
 	if card.Props["padding"] != "$space" || card.Props["gap"] != "$space" {
 		t.Errorf("bound spacing changed: padding %v gap %v", card.Props["padding"], card.Props["gap"])
 	}
-	if s.ws.UndoDepth() != 0 {
-		t.Errorf("undo depth = %d, want no edit", s.ws.UndoDepth())
+	if s.WS.UndoDepth() != 0 {
+		t.Errorf("undo depth = %d, want no edit", s.WS.UndoDepth())
 	}
 }
 
@@ -182,7 +180,7 @@ func TestShiftDragLeavesBoundSidesAlone(t *testing.T) {
 func TestNoGapHandleWhenJustificationComputesTheGap(t *testing.T) {
 	s := handleSession(t, func(n *pen.Node) { n.Set("justifyContent", "space_between") })
 	s.press(P{200, 100}, ui.InputEvent{})
-	if s.drag == nil || s.drag.kind == "spacing" {
+	if s.drag == nil || s.drag.kind == gestSpacing {
 		t.Fatalf("press between children started %+v", s.drag)
 	}
 }
@@ -190,7 +188,7 @@ func TestNoGapHandleWhenJustificationComputesTheGap(t *testing.T) {
 func TestSpacingHandlesStayOutOfTheWay(t *testing.T) {
 	s := handleSession(t, nil)
 	dragHandle(s, 1, 0, 30, 0) // top-middle resize handle, which sits on the top band
-	card := s.doc.Find("card")
+	card := s.Doc.Find("card")
 	if card.NumOr("y", 0) != 30 || padding(s, "card") != 40.0 {
 		t.Errorf("resize handle drag changed %v", card.Props)
 	}
@@ -198,8 +196,8 @@ func TestSpacingHandlesStayOutOfTheWay(t *testing.T) {
 	s = handleSession(t, nil)
 	s.press(P{80, 100}, ui.InputEvent{}) // a child beside a grip
 	s.drop(P{80, 100}, ui.InputEvent{})
-	if !reflect.DeepEqual(s.sel, []string{"card/a"}) && !reflect.DeepEqual(s.sel, []string{"a"}) {
-		t.Errorf("selection = %v, want the child", s.sel)
+	if !reflect.DeepEqual(s.Sel, []string{"card/a"}) && !reflect.DeepEqual(s.Sel, []string{"a"}) {
+		t.Errorf("selection = %v, want the child", s.Sel)
 	}
 
 	s = handleSession(t, nil)
@@ -208,12 +206,12 @@ func TestSpacingHandlesStayOutOfTheWay(t *testing.T) {
 		t.Errorf("%d handles at low zoom", len(hs))
 	}
 	s.zoom = 1
-	s.sel = []string{"a"}
+	s.Sel = []string{"a"}
 	if hs := s.spacingHandles(P{20, 20}); len(hs) != 0 {
 		t.Errorf("%d handles for a non-container selection", len(hs))
 	}
-	s.sel = []string{"card"}
-	s.tool = toolScale
+	s.Sel = []string{"card"}
+	s.Tool = session.ToolScale
 	if hs := s.spacingHandles(P{20, 20}); len(hs) != 0 {
 		t.Errorf("%d handles under the scale tool", len(hs))
 	}
@@ -221,7 +219,7 @@ func TestSpacingHandlesStayOutOfTheWay(t *testing.T) {
 
 func TestSpacingDragInInstanceWritesOverride(t *testing.T) {
 	s := handleSession(t, nil)
-	s.sel = []string{"inst"}
+	s.Sel = []string{"inst"}
 	dragFrom(s, P{700, 320}, 0, 20, 0) // the instance's top padding band
 	if !reflect.DeepEqual(padding(s, "inst"), []any{60.0, 40.0, 40.0, 40.0}) {
 		t.Errorf("instance padding = %v", padding(s, "inst"))
@@ -231,7 +229,7 @@ func TestSpacingDragInInstanceWritesOverride(t *testing.T) {
 	}
 }
 
-func gapOf(s *session) float64 {
-	f, _ := pen.Number(s.doc.Find("card").Props["gap"])
+func gapOf(s *canvas) float64 {
+	f, _ := pen.Number(s.Doc.Find("card").Props["gap"])
 	return f
 }

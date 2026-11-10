@@ -6,12 +6,14 @@ package editor
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/tools"
 )
 
 // tokenPrompt is the question or outcome shown above the tokens after a token
@@ -19,12 +21,13 @@ import (
 type tokenPrompt struct {
 	remove   bool
 	from, to string
-	uses     []tokenUse
+	uses     []tools.TokenUse
 	message  string // an outcome or error; replaces the question
 	failed   bool
 }
 
-// designCount is "1 design" or "N designs".
+func designName(path string) string { return strings.TrimSuffix(filepath.Base(path), ".pen") }
+
 func designCount(n int) string {
 	if n == 1 {
 		return "1 design"
@@ -32,8 +35,7 @@ func designCount(n int) string {
 	return fmt.Sprintf("%d designs", n)
 }
 
-// useSummary names the designs and how many places each binds the token.
-func useSummary(uses []tokenUse) string {
+func useSummary(uses []tools.TokenUse) string {
 	parts := make([]string, len(uses))
 	for i, use := range uses {
 		parts[i] = fmt.Sprintf("%s (%d)", designName(use.FilePath), use.Nodes+use.Variables)
@@ -41,7 +43,6 @@ func useSummary(uses []tokenUse) string {
 	return strings.Join(parts, ", ")
 }
 
-// systemPath is the file of the design system being edited.
 func (a *editorApp) systemPath() string {
 	if a.doc == nil {
 		return ""
@@ -49,19 +50,18 @@ func (a *editorApp) systemPath() string {
 	return a.doc.Path()
 }
 
-// consumerUses lists the project designs that bind the token of this system.
-func (a *editorApp) consumerUses(token string) ([]tokenUse, error) {
-	consumers, err := appTools.systemConsumers(a.systemPath())
+func (a *editorApp) consumerUses(token string) ([]tools.TokenUse, error) {
+	consumers, err := appTools.SystemConsumers(a.systemPath())
 	if err != nil {
 		return nil, err
 	}
-	return tokenUses(consumers, token), nil
+	return tools.TokenUses(consumers, token), nil
 }
 
 // requestTokenRename renames a token at once when no other design binds it,
 // else asks whether to rename it in those designs too.
 func (a *editorApp) requestTokenRename(from, to string) error {
-	if err := a.sess.doc.Clone().RenameVariable(from, to); err != nil {
+	if err := a.cv.Doc.Clone().RenameVariable(from, to); err != nil {
 		return err
 	}
 	uses, err := a.consumerUses(from)
@@ -84,12 +84,12 @@ func (a *editorApp) renameToken(from, to string, inConsumers bool) error {
 		a.catalogue.prompt = nil
 		return err
 	}
-	consumers, err := appTools.systemConsumers(a.systemPath())
+	consumers, err := appTools.SystemConsumers(a.systemPath())
 	if err != nil {
 		a.catalogue.prompt = &tokenPrompt{message: "Renamed in this system only: " + err.Error(), failed: true}
 		return nil
 	}
-	changed, failed := appTools.renameInConsumers(nil, consumers, []tokenRename{{from, to}})
+	changed, failed := appTools.RenameInConsumers(consumers, []tools.TokenRename{{From: from, To: to}})
 	prompt := &tokenPrompt{message: "Renamed in " + designCount(len(changed)) + "."}
 	if len(failed) > 0 {
 		prompt.failed = true
@@ -114,7 +114,6 @@ func (a *editorApp) requestTokenRemoval(name string) {
 	a.catalogue.prompt = &tokenPrompt{remove: true, from: name, uses: uses}
 }
 
-// removeToken removes the token from this system; designs are not changed.
 func (a *editorApp) removeToken(name string) {
 	err := a.catalogueEdit("Remove token", "", func(d *pen.Document) error {
 		return d.ApplySystemOps([]pen.SystemOp{{Op: "removeToken", Name: name}})
@@ -127,7 +126,6 @@ func (a *editorApp) removeToken(name string) {
 	a.catalogue.prompt = nil
 }
 
-// tokenPromptView shows the pending question or outcome above the token tables.
 func (a *editorApp) tokenPromptView(c *ui.Context) {
 	prompt := a.catalogue.prompt
 	if prompt == nil {

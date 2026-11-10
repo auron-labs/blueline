@@ -11,9 +11,9 @@ import (
 
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
+	"penpoc/internal/session"
 )
 
-// installedFamily returns a family the text engine lists, or skips.
 func installedFamily(t *testing.T) string {
 	t.Helper()
 	families := ui.FontFamilies()
@@ -23,40 +23,9 @@ func installedFamily(t *testing.T) string {
 	return families[0].Name
 }
 
-func TestFontAvailability(t *testing.T) {
-	installed := installedFamily(t)
-	for _, family := range []string{installed, strings.ToUpper(installed), " " + installed + " ", "sans-serif", "system-ui", "monospace", ""} {
-		if !fontAvailable(family) {
-			t.Errorf("%q reported missing", family)
-		}
-	}
-	if fontAvailable("Nonexistent Sans") {
-		t.Error("a made-up family reported installed")
-	}
-}
-
-func TestMissingFontNamesTheRequestedFamilyAndFallback(t *testing.T) {
-	installed := installedFamily(t)
-	cases := []struct {
-		value, family, fallback string
-		missing                 bool
-	}{
-		{value: installed},
-		{value: ""},
-		{value: "Nonexistent Sans", family: "Nonexistent Sans", fallback: "the system font", missing: true},
-		{value: `"Nonexistent Sans", sans-serif`, family: "Nonexistent Sans", fallback: "the system font", missing: true},
-		{value: "Nonexistent Sans, " + installed, family: "Nonexistent Sans", fallback: installed, missing: true},
-		{value: installed + ", Nonexistent Sans"},
-	}
-	for _, tc := range cases {
-		family, missing := missingFont(tc.value)
-		if family != tc.family || missing != tc.missing {
-			t.Errorf("%q: got %q missing=%v", tc.value, family, missing)
-		}
-		if missing && fontFallbackName(tc.value) != tc.fallback {
-			t.Errorf("%q: fallback %q, want %q", tc.value, fontFallbackName(tc.value), tc.fallback)
-		}
-	}
+func fontAvailable(family string) bool {
+	_, missing := session.MissingFont(family)
+	return !missing
 }
 
 const missingFontDocument = `{
@@ -82,29 +51,30 @@ func TestSessionListsMissingFontsPerMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
-	if got, want := s.missingFonts, []missingFontUse{{Family: "Nonexistent Sans", NodeIDs: []string{"literal", "again"}}}; !slices.EqualFunc(got, want, equalFontUse) {
+	s := newCanvas(doc)
+	s.layout()
+	if got, want := s.MissingFonts(), []session.MissingFontUse{{Family: "Nonexistent Sans", NodeIDs: []string{"literal", "again"}}}; !slices.EqualFunc(got, want, equalFontUse) {
 		t.Errorf("light: got %+v want %+v", got, want)
 	}
 
 	doc.ThemeOverride = pen.Theme{"mode": "Dark"}
-	s.refresh()
-	want := []missingFontUse{
+	s.InvalidateLayout()
+	s.layout()
+	want := []session.MissingFontUse{
 		{Family: "Nonexistent Mono", NodeIDs: []string{"bound"}},
 		{Family: "Nonexistent Sans", NodeIDs: []string{"literal", "again"}},
 	}
-	if !slices.EqualFunc(s.missingFonts, want, equalFontUse) {
-		t.Errorf("dark: got %+v want %+v", s.missingFonts, want)
+	if !slices.EqualFunc(s.MissingFonts(), want, equalFontUse) {
+		t.Errorf("dark: got %+v want %+v", s.MissingFonts(), want)
 	}
 
 	s.selectNodes([]string{"literal", "again"})
-	if !slices.Equal(s.sel, []string{"literal", "again"}) {
-		t.Errorf("selected %v", s.sel)
+	if !slices.Equal(s.Sel, []string{"literal", "again"}) {
+		t.Errorf("selected %v", s.Sel)
 	}
 }
 
-func equalFontUse(a, b missingFontUse) bool {
+func equalFontUse(a, b session.MissingFontUse) bool {
 	return a.Family == b.Family && slices.Equal(a.NodeIDs, b.NodeIDs)
 }
 

@@ -1,7 +1,7 @@
 package editor
 
 // importer.go: image (PNG/JPEG/GIF/WebP/BMP) and editable-SVG import
-// into real layers (IO-01).
+// into real layers.
 
 import (
 	"bytes"
@@ -15,10 +15,10 @@ import (
 	"strings"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
 )
 
-// importPath routes a dropped/copied file path to the right importer.
-func (s *session) importPath(p string) {
+func (s *canvas) ImportPath(p string) {
 	var err error
 	switch strings.ToLower(filepath.Ext(p)) {
 	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp":
@@ -26,18 +26,18 @@ func (s *session) importPath(p string) {
 	case ".svg":
 		err = s.ImportSVGFile(p)
 	default:
-		s.status = "Unsupported file: " + filepath.Base(p)
+		s.Status = "Unsupported file: " + filepath.Base(p)
 		return
 	}
 	if err != nil {
-		s.status = err.Error()
+		s.Status = err.Error()
 	}
 }
 
 // ImportImageFile copies a bitmap next to the document and inserts an
 // image-fill node at the canvas center.
-func (s *session) ImportImageFile(src string) error {
-	name, cfg, err := s.copyImageBeside(src)
+func (s *canvas) ImportImageFile(src string) error {
+	name, cfg, err := s.CopyImageBeside(src)
 	if err != nil {
 		return err
 	}
@@ -46,24 +46,23 @@ func (s *session) ImportImageFile(src string) error {
 		f := maxDim / math.Max(w, h)
 		w, h = w*f, h*f
 	}
-	err = s.ws.Edit("Import image", func(d *pen.Document) error {
+	err = s.WS.Edit("Import image", func(d *pen.Document) error {
 		n := &pen.Node{Type: "rectangle", ID: d.NewID("image"), Props: map[string]any{
 			"name": name, "x": 60.0, "y": 60.0, "width": w, "height": h,
 			"fill": []any{map[string]any{"type": "image", "url": name, "mode": "cover"}},
 		}}
-		d.AddChild(s.drawParent(), n)
+		d.AddChild(s.DrawParent(), n)
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	s.refresh()
 	return nil
 }
 
-// copyImageBeside copies a bitmap into the document's folder and returns the
+// CopyImageBeside copies a bitmap into the document's folder and returns the
 // URL to reference it by and its size.
-func (s *session) copyImageBeside(src string) (string, image.Config, error) {
+func (s *canvas) CopyImageBeside(src string) (string, image.Config, error) {
 	data, err := os.ReadFile(src)
 	if err != nil {
 		return "", image.Config{}, err
@@ -72,7 +71,7 @@ func (s *session) copyImageBeside(src string) (string, image.Config, error) {
 	if err != nil {
 		return "", image.Config{}, fmt.Errorf("image import: %w", err)
 	}
-	dst := filepath.Join(s.doc.Dir(), filepath.Base(src))
+	dst := filepath.Join(s.Doc.Dir(), filepath.Base(src))
 	if src != dst {
 		if err := os.WriteFile(dst, data, 0644); err != nil {
 			return "", image.Config{}, err
@@ -81,8 +80,6 @@ func (s *session) copyImageBeside(src string) (string, image.Config, error) {
 	return filepath.Base(src), cfg, nil
 }
 
-// ---------- editable SVG import ----------
-
 type svgXML struct {
 	XMLName  xml.Name
 	Text     string     `xml:",chardata"`
@@ -90,8 +87,8 @@ type svgXML struct {
 	Children []svgXML   `xml:",any"`
 }
 
-// ImportSVGFile parses an SVG file into editable layers (IO-01).
-func (s *session) ImportSVGFile(path string) error {
+// ImportSVGFile parses an SVG file into editable layers.
+func (s *canvas) ImportSVGFile(path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -101,14 +98,14 @@ func (s *session) ImportSVGFile(path string) error {
 
 // ImportSVGString parses SVG markup (e.g. copied from Figma) into
 // editable layers.
-func (s *session) ImportSVGString(markup, name string) error {
+func (s *canvas) ImportSVGString(markup, name string) error {
 	var root svgXML
 	if err := xml.Unmarshal([]byte(markup), &root); err != nil {
 		return fmt.Errorf("svg import: %w", err)
 	}
 	ox, oy := 60.0, 60.0
 	var nodes []*pen.Node
-	newID := s.doc.IDAllocator()
+	newID := s.Doc.IDAllocator()
 	var conv func(x *svgXML, parent *pen.Node)
 	conv = func(x *svgXML, parent *pen.Node) {
 		at := attrMap(x)
@@ -149,13 +146,13 @@ func (s *session) ImportSVGString(markup, name string) error {
 			if gd == "" {
 				return
 			}
-			g, err := parseSVGPath(gd)
+			g, err := render.ParseSVGPath(gd)
 			if err != nil {
 				return
 			}
-			n := mkNode(newID, "path", at, ox+float64(g.bounds.x), oy+float64(g.bounds.y))
-			n.Set("width", float64(max32(g.bounds.w, 1)))
-			n.Set("height", float64(max32(g.bounds.h, 1)))
+			n := mkNode(newID, "path", at, ox+float64(g.Bounds.X), oy+float64(g.Bounds.Y))
+			n.Set("width", float64(max32(g.Bounds.W, 1)))
+			n.Set("height", float64(max32(g.Bounds.H, 1)))
 			n.Set("geometry", gd)
 			nodes = append(nodes, n)
 			parent.Children = append(parent.Children, n)
@@ -175,7 +172,6 @@ func (s *session) ImportSVGString(markup, name string) error {
 	if len(rootN.Children) == 0 {
 		return fmt.Errorf("svg import: no drawable elements in %s", name)
 	}
-	// Size the wrapper group to its children's bounding box.
 	minX, minY, maxX, maxY := math.MaxFloat64, math.MaxFloat64, -math.MaxFloat64, -math.MaxFloat64
 	for _, ch := range rootN.Children {
 		x, _ := ch.Num("x")
@@ -195,17 +191,16 @@ func (s *session) ImportSVGString(markup, name string) error {
 		ch.Set("x", x-minX)
 		ch.Set("y", y-minY)
 	}
-	err := s.ws.Edit("Import SVG", func(d *pen.Document) error {
-		d.AddChild(s.drawParent(), rootN)
+	err := s.WS.Edit("Import SVG", func(d *pen.Document) error {
+		d.AddChild(s.DrawParent(), rootN)
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	s.refresh()
 	for _, n := range nodes {
-		if e := s.findPath(n.ID); e != nil {
-			s.sel = []string{s.pathOf(e)}
+		if e := s.FindPath(n.ID); e != nil {
+			s.Sel = []string{e.Path()}
 			break
 		}
 	}
@@ -234,7 +229,6 @@ func atf(at map[string]string, k string) float64 {
 	return f
 }
 
-// mkNode builds a node honoring basic SVG attrs.
 func mkNode(newID func(string) string, typ string, at map[string]string, x, y float64) *pen.Node {
 	n := &pen.Node{Type: typ, ID: newID(typ), Props: map[string]any{"x": x, "y": y}}
 	if w := atf(at, "width"); w > 0 {

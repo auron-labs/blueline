@@ -121,7 +121,7 @@ func TestAttachDesignSystemDependenciesUndoRedoAndAliases(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !w.Undo() || canonicalDocumentPath(doc.Library("Brand").Dir()) != canonicalDocumentPath(dir) {
+	if !w.Undo() || pen.CanonicalDocumentPath(doc.Library("Brand").Dir()) != pen.CanonicalDocumentPath(dir) {
 		t.Fatal("undo reused a same-alias cache from a different import path")
 	}
 }
@@ -239,8 +239,8 @@ func TestDesignSystemInvalidatedHistoryLeavesCurrentStateIntact(t *testing.T) {
 			path := writeSystemFixture(t, dir, "Brand")
 			doc := pen.NewDocument()
 			doc.SetDir(dir)
-			s := newSession(doc)
-			w := s.ws
+			s := newCanvas(doc)
+			w := s.WS
 			if err := w.AttachDesignSystem(path); err != nil {
 				t.Fatal(err)
 			}
@@ -264,13 +264,13 @@ func TestDesignSystemInvalidatedHistoryLeavesCurrentStateIntact(t *testing.T) {
 			}
 			doc.ThemeOverride = pen.Theme{"mode": "Console"}
 			w.Dirty = false
-			s.refresh()
+			s.InvalidateLayout()
 			before, _ := doc.Bytes()
 			loaded := doc.Library("Brand")
 			undo, redo := w.HistoryLabels()
 			changes := 0
 			w.OnChange = func() { changes++ }
-			a := &editorApp{sess: s}
+			a := &editorApp{cv: s}
 			tt := ui.NewTester(func(c *ui.Context) {
 				applyAppearance(c)
 				ui.Column(c).Fill().Children(func() { a.toolbar(c); a.statusbar(c) })
@@ -298,8 +298,8 @@ func TestDesignSystemInvalidatedHistoryLeavesCurrentStateIntact(t *testing.T) {
 			if !slices.Equal(redoAfter, redo) {
 				t.Fatal("redo stack was replaced")
 			}
-			if !strings.Contains(s.status, "Cannot "+strings.ToLower(direction)) || !strings.Contains(s.status, "Brand:button") || !tt.HasText(s.status) {
-				t.Fatalf("history failure is not visible with component context: %q, %v", s.status, tt.Texts())
+			if !strings.Contains(s.Status, "Cannot "+strings.ToLower(direction)) || !strings.Contains(s.Status, "Brand:button") || !tt.HasText(s.Status) {
+				t.Fatalf("history failure is not visible with component context: %q, %v", s.Status, tt.Texts())
 			}
 			if doc.Find("Brand:button") != nil || doc.Library("Brand").DesignSystem().Title != "New source without Button" {
 				t.Fatal("history failure resurrected the older library")
@@ -328,7 +328,7 @@ func TestProjectSystemCreationDiscoveryImportAndInitialMode(t *testing.T) {
 		t.Fatal("empty system title accepted")
 	}
 	system := writeSystemFixture(t, filepath.Join(root, ".pen"), "Romlin")
-	consumer, err := projects.CreateProjectDesignUsingSystem(p, system, pen.Theme{"mode": "Console"})
+	consumer, err := projects.CreateNamedDesignUsingSystem(p, "Untitled", system, pen.Theme{"mode": "Console"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +341,7 @@ func TestProjectSystemCreationDiscoveryImportAndInitialMode(t *testing.T) {
 	if err != nil || doc.Penpoc.DesignSystemAlias != "Romlin" || doc.DefaultTheme()["mode"] != "Console" || doc.Library("Romlin") == nil {
 		t.Fatalf("new design did not persist its system and chosen mode: %+v %v", doc, err)
 	}
-	if _, err := projects.CreateProjectDesignUsingSystem(p, system, pen.Theme{"mode": "Missing"}); err == nil {
+	if _, err := projects.CreateNamedDesignUsingSystem(p, "Untitled", system, pen.Theme{"mode": "Missing"}); err == nil {
 		t.Fatal("invalid initial mode accepted")
 	}
 	ordinary := filepath.Join(root, ".pen", "ordinary.lib.pen")
@@ -381,7 +381,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	beforePreferences := appPrefs
 	t.Cleanup(func() { appPrefs = beforePreferences })
 	appPrefs.Appearance = "light"
-	root := canonicalDocumentPath(t.TempDir()) // projects register canonical paths
+	root := pen.CanonicalDocumentPath(t.TempDir()) // projects register canonical paths
 	ps, _, err := projects.Register(nil, "Example", root)
 	if err != nil {
 		t.Fatal(err)
@@ -434,7 +434,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 
 	doc := pen.NewDocument()
 	doc.SetDir(filepath.Dir(path))
-	a := &editorApp{sess: newSession(doc)}
+	a := &editorApp{cv: newCanvas(doc)}
 	a.attachDesignSystem(path)
 	assets := ui.NewTester(func(c *ui.Context) {
 		applyAppearance(c)
@@ -450,7 +450,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	if err := assets.Click("Reload system"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(a.sess.libraryError, "last loaded") || !assets.HasText(a.sess.libraryError) || doc.Library("Romlin") == nil {
+	if !strings.Contains(a.cv.LibraryError, "last loaded") || !assets.HasText(a.cv.LibraryError) || doc.Library("Romlin") == nil {
 		t.Fatalf("reload failure has no retained-version feedback: %v", assets.Texts())
 	}
 	if after, _ := doc.Bytes(); !bytes.Equal(before, after) {

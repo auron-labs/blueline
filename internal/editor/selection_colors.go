@@ -12,9 +12,9 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
 )
 
-// colorUse is one colour value held by a layer, with the means to rewrite it.
 type colorUse struct {
 	owner *pen.Expanded
 	prop  string // the layer property holding it: fill, stroke or effect
@@ -24,7 +24,6 @@ type colorUse struct {
 	rewrite func(cur, color any) any
 }
 
-// colorGroup is the uses that share one literal colour or one token.
 type colorGroup struct {
 	token string // the bound token's name, empty for a literal colour
 	color ui.Color
@@ -35,13 +34,13 @@ type colorGroup struct {
 // everything inside them, instance contents included. Hidden layers and
 // disabled paints and effects are left out. Groups are ordered by use count,
 // then by first appearance.
-func (s *session) selectionColors(sel []*pen.Expanded) []colorGroup {
+func (s *canvas) selectionColors(sel []*pen.Expanded) []colorGroup {
 	var groups []colorGroup
 	index := map[string]int{}
 	add := func(u colorUse) {
-		theme := s.themeOf(u.owner)
+		theme := s.Doc.ThemeAt(u.owner)
 		key, token := "", ""
-		col, resolved := evalColor(s.doc, u.raw, theme)
+		col, resolved := render.EvalColor(s.Doc, u.raw, theme)
 		if name, bound := pen.VarName(u.raw); bound {
 			key, token = "$"+name, name
 		} else if resolved {
@@ -64,7 +63,7 @@ func (s *session) selectionColors(sel []*pen.Expanded) []colorGroup {
 			return
 		}
 		seen[e] = true
-		if on, ok := s.doc.EvalBool(e.Node, "enabled", s.themeOf(e)); ok && !on {
+		if on, ok := s.Doc.EvalBool(e.Node, "enabled", s.Doc.ThemeAt(e)); ok && !on {
 			return
 		}
 		s.nodeColorUses(e, add)
@@ -81,14 +80,13 @@ func (s *session) selectionColors(sel []*pen.Expanded) []colorGroup {
 
 // nodeColorUses reports each colour a layer paints with: solid fills and
 // strokes, gradient and mesh stops, and shadows.
-func (s *session) nodeColorUses(e *pen.Expanded, add func(colorUse)) {
-	path := s.pathOf(e)
+func (s *canvas) nodeColorUses(e *pen.Expanded, add func(colorUse)) {
+	path := e.Path()
 	paints := func(prop string) {
 		for i, paint := range pen.FillList(e.Node.Props[prop]) {
 			if !pen.PaintEnabled(paint) {
 				continue
 			}
-			// edit rewrites paint i inside the paint list.
 			use := func(name string, raw any, edit func(list, color any) any) {
 				add(colorUse{
 					owner: e, prop: prop, raw: raw,
@@ -145,12 +143,12 @@ func (s *session) nodeColorUses(e *pen.Expanded, add func(colorUse)) {
 // recolor rewrites every use in one undo step. Uses on the same property are
 // applied to one running value, since the layers hold the old values until the
 // edit is done.
-func (s *session) recolor(label string, uses []colorUse, colorFor func(colorUse) any) error {
+func (s *canvas) recolor(label string, uses []colorUse, colorFor func(colorUse) any) error {
 	type slot struct {
 		e    *pen.Expanded
 		prop string
 	}
-	return s.ws.EditSimple(label, func(*pen.Document) {
+	return s.WS.EditSimple(label, func(*pen.Document) {
 		next := map[slot]any{}
 		var order []slot
 		for _, u := range uses {
@@ -168,9 +166,8 @@ func (s *session) recolor(label string, uses []colorUse, colorFor func(colorUse)
 	})
 }
 
-// literalColor is the colour a use shows now, as a literal.
-func (s *session) literalColor(u colorUse) any {
-	if col, ok := evalColor(s.doc, u.raw, s.themeOf(u.owner)); ok {
+func (s *canvas) literalColor(u colorUse) any {
+	if col, ok := render.EvalColor(s.Doc, u.raw, s.Doc.ThemeAt(u.owner)); ok {
 		return colorHex(col)
 	}
 	return u.raw
@@ -180,7 +177,7 @@ func (s *session) literalColor(u colorUse) any {
 // are several. A literal colour is changed in place, and a token-bound one
 // keeps its token until the person unlinks or rebinds it.
 func (a *editorApp) selectionColorsSection(c *ui.Context, sel []*pen.Expanded) {
-	s := a.sess
+	s := a.cv
 	groups := s.selectionColors(sel)
 	if len(groups) < 2 {
 		return
@@ -191,7 +188,7 @@ func (a *editorApp) selectionColorsSection(c *ui.Context, sel []*pen.Expanded) {
 			for _, g := range groups {
 				id := g.uses[0].id
 				bindMenu := func(m *ui.Menu) {
-					refs := tokenReferences(s.doc, "color")
+					refs := tokenReferences(s.Doc, "color")
 					if len(refs) == 0 {
 						m.Item("No applicable tokens").Disabled(true)
 					}
@@ -210,7 +207,7 @@ func (a *editorApp) selectionColorsSection(c *ui.Context, sel []*pen.Expanded) {
 					} else {
 						col := g.color
 						ui.ColorWell(c.Key("well"), &col).Label("Recolor " + colorHex(g.color)).OnChange(func() {
-							s.ws.Coalesce("selection-color:" + id)
+							s.WS.Coalesce("selection-color:" + id)
 							hex := colorHex(col)
 							a.bindingResult(s.recolor("Set colors", g.uses, func(colorUse) any { return hex }))
 						})

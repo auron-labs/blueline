@@ -14,6 +14,8 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
+	"penpoc/internal/session"
 )
 
 // inspectorSection is a titled group with a divider above it. Sections whose
@@ -31,7 +33,7 @@ func inspectorSection(c *ui.Context, title string, body func()) {
 // selectionHeader names the layer and links its nearest ancestors, so a layer
 // selected deep inside a screen can be walked back up.
 func (a *editorApp) selectionHeader(c *ui.Context, e *pen.Expanded) {
-	s := a.sess
+	s := a.cv
 	p := appPalette(c)
 	var trail []*pen.Expanded
 	for cur := e.Parent; cur != nil && len(trail) < 2; cur = cur.Parent {
@@ -40,10 +42,10 @@ func (a *editorApp) selectionHeader(c *ui.Context, e *pen.Expanded) {
 	ui.Row(c).FillWidth().Gap(2).AlignItems(ui.Center).Children(func() {
 		for i := len(trail) - 1; i >= 0; i-- {
 			parent := trail[i]
-			components.Button(c.Key("trail-"+s.pathOf(parent)), parent.Node.Label(), components.ButtonGhost).
+			components.Button(c.Key("trail-"+parent.Path()), parent.Node.Label(), components.ButtonGhost).
 				Label("Select parent "+parent.Node.Label()).FontSize(11).Height(22).Padding(0, 4).MinWidth(0).Grow(1).Justify(ui.Start).TextAlign(ui.Start).TextColor(p.muted).
-				Tooltip(s.pathOf(parent)).
-				OnClick(func() { s.sel = []string{s.pathOf(parent)}; s.reveal = s.pathOf(parent) })
+				Tooltip(parent.Path()).
+				OnClick(func() { s.Sel = []string{parent.Path()}; s.reveal = parent.Path() })
 			if i > 0 {
 				components.Icon(c, lucide.ChevronRight()).Size(11, 11).TextColor(p.muted)
 			}
@@ -55,17 +57,17 @@ func (a *editorApp) selectionHeader(c *ui.Context, e *pen.Expanded) {
 
 // computedNumber is the value to show for a numeric field the document leaves
 // to layout or to a default: a hugging frame's real size, say, not 0.
-func (s *session) computedNumber(e *pen.Expanded, property string, value any) (float64, bool) {
+func (s *canvas) computedNumber(e *pen.Expanded, property string, value any) (float64, bool) {
 	if _, ok := pen.Number(value); ok {
 		return 0, false
 	}
-	box, ok := s.boxes[e]
+	box, ok := s.layout().Boxes[e]
 	if !ok {
 		return 0, false
 	}
 	var parent pen.Rect
 	if e.Parent != nil {
-		parent = s.boxes[e.Parent]
+		parent = s.layout().Boxes[e.Parent]
 	}
 	switch property {
 	case "width":
@@ -86,7 +88,6 @@ func (s *session) computedNumber(e *pen.Expanded, property string, value any) (f
 	return 0, false
 }
 
-// sizing choices of the W and H fields.
 const (
 	sizeFixed = "Fixed"
 	sizeHug   = "Hug"
@@ -114,9 +115,8 @@ func sizingMode(n *pen.Node, property string) string {
 	return sizeFixed
 }
 
-// geometrySection edits where the layer sits and how it is sized.
 func (a *editorApp) geometrySection(c *ui.Context, e *pen.Expanded) {
-	s := a.sess
+	s := a.cv
 	a.alignmentSection(c)
 	flow := s.inFlow(e)
 	inLayout := e.Parent != nil && e.Parent.Node.Type == "frame" && (flow || e.Node.Str("layoutPosition") == "absolute")
@@ -131,8 +131,8 @@ func (a *editorApp) geometrySection(c *ui.Context, e *pen.Expanded) {
 		if inLayout {
 			absolute := !flow
 			ui.Checkbox(c, &absolute, "Absolute position").OnChange(func() {
-				box := s.boxes[e]
-				s.ws.EditSimple("Set absolute position", func(d *pen.Document) {
+				box := s.layout().Boxes[e]
+				s.WS.EditSimple("Set absolute position", func(d *pen.Document) {
 					if absolute {
 						s.setProp(e, "layoutPosition", "absolute")
 						s.setPosition(e, box.X, box.Y)
@@ -150,7 +150,7 @@ func (a *editorApp) geometrySection(c *ui.Context, e *pen.Expanded) {
 }
 
 func (a *editorApp) sizeField(c *ui.Context, e *pen.Expanded, property, label string, flow bool) {
-	s := a.sess
+	s := a.cv
 	ui.Row(c.Key("size-" + property)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 		a.numField(c, e, property, label, 0, 1e6)
 		options := []string{sizeFixed}
@@ -165,7 +165,7 @@ func (a *editorApp) sizeField(c *ui.Context, e *pen.Expanded, property, label st
 		}
 		mode := sizingMode(e.Node, property)
 		ui.Select(c.Key("mode"), &mode, options).MinWidth(0).MaxWidth(90).Width(90).Label(label + " sizing").OnChange(func() {
-			box := s.boxes[e]
+			box := s.layout().Boxes[e]
 			var value any = box.W
 			if property == "height" {
 				value = box.H
@@ -176,14 +176,13 @@ func (a *editorApp) sizeField(c *ui.Context, e *pen.Expanded, property, label st
 			case sizeFill:
 				value = "fill_container"
 			}
-			s.ws.EditSimple("Set "+label+" sizing", func(d *pen.Document) { s.setProp(e, property, value) })
+			s.WS.EditSimple("Set "+label+" sizing", func(d *pen.Document) { s.setProp(e, property, value) })
 		})
 	})
 }
 
-// layoutSection edits a container's auto layout.
 func (a *editorApp) layoutSection(c *ui.Context, e *pen.Expanded) {
-	s := a.sess
+	s := a.cv
 	inspectorSection(c, "Layout", func() {
 		// An absent layout is horizontal on a frame, as the format defines it.
 		def := "horizontal"
@@ -191,7 +190,7 @@ func (a *editorApp) layoutSection(c *ui.Context, e *pen.Expanded) {
 			def = "none"
 		}
 		a.selectField(c, e, "layout", "Direction", def, []string{"none", "horizontal", "vertical"})
-		lay, _ := s.doc.EvalStr(e.Node, "layout", s.themeOf(e))
+		lay, _ := s.Doc.EvalStr(e.Node, "layout", s.Doc.ThemeAt(e))
 		if lay == "" {
 			lay = def
 		}
@@ -208,56 +207,54 @@ func (a *editorApp) layoutSection(c *ui.Context, e *pen.Expanded) {
 // paddingField edits padding as one value, or per side when the document
 // holds a list.
 func (a *editorApp) paddingField(c *ui.Context, e *pen.Expanded) {
-	s := a.sess
+	s := a.cv
 	if _, sides := e.Node.Props["padding"].([]any); !sides {
 		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 			a.numField(c, e, "padding", "Padding", 0, 400)
 			components.Button(c, "Sides", components.ButtonGhost).Label("Set padding per side").Height(24).Padding(0, 6).OnClick(func() {
-				v, _ := s.doc.EvalNum(e.Node, "padding", s.themeOf(e))
-				s.ws.EditSimple("Set padding", func(d *pen.Document) { s.setProp(e, "padding", []any{v, v, v, v}) })
+				v, _ := s.Doc.EvalNum(e.Node, "padding", s.Doc.ThemeAt(e))
+				s.WS.EditSimple("Set padding", func(d *pen.Document) { s.setProp(e, "padding", []any{v, v, v, v}) })
 			})
 		})
 		return
 	}
-	pad := s.doc.Padding(e.Node, s.themeOf(e))
+	pad := s.Doc.Padding(e.Node, s.Doc.ThemeAt(e))
 	side := func(i int, label string) {
 		components.Text(c, label).TextColor(appPalette(c).muted).Width(10)
 		val := pad[i]
 		components.NumberInput(c.Key("pad-"+label), &val, 0, 400, 1).Grow(1).MinWidth(0).Label("Padding " + label).OnChange(func() {
 			next := []any{pad[0], pad[1], pad[2], pad[3]}
 			next[i] = val
-			s.ws.Coalesce("prop:padding:" + s.pathOf(e))
-			a.bindingResult(s.ws.EditSimple("Set padding", func(d *pen.Document) { s.setProp(e, "padding", next) }))
+			s.WS.Coalesce("prop:padding:" + e.Path())
+			a.bindingResult(s.WS.EditSimple("Set padding", func(d *pen.Document) { s.setProp(e, "padding", next) }))
 		})
 	}
 	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 		components.Text(c, "Padding").Grow(1)
 		components.Button(c, "All sides", components.ButtonGhost).Label("Set one padding for all sides").Height(22).Padding(0, 4).OnClick(func() {
-			s.ws.EditSimple("Set padding", func(d *pen.Document) { s.setProp(e, "padding", pad[0]) })
+			s.WS.EditSimple("Set padding", func(d *pen.Document) { s.setProp(e, "padding", pad[0]) })
 		})
 	})
 	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() { side(0, "T"); side(1, "R") })
 	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() { side(2, "B"); side(3, "L") })
 }
 
-// selectField edits a property with a fixed set of values.
 func (a *editorApp) selectField(c *ui.Context, e *pen.Expanded, key, label, def string, options []string) {
-	s := a.sess
-	cur := propStr(s, e, key)
+	s := a.cv
+	cur := propStr(s.Session, e, key)
 	if cur == "" {
 		cur = def
 	}
 	ui.Row(c.Key("select-" + key)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		components.Text(c, label).Grow(1)
 		ui.Select(c.Key("value"), &cur, options).Width(150).Label(label).OnChange(func() {
-			s.ws.EditSimple("Set "+label, func(d *pen.Document) { s.setProp(e, key, cur) })
+			s.WS.EditSimple("Set "+label, func(d *pen.Document) { s.setProp(e, key, cur) })
 		})
 	})
 }
 
-// alignmentSection offers align and distribute for the layers that can move.
 func (a *editorApp) alignmentSection(c *ui.Context) {
-	s := a.sess
+	s := a.cv
 	movable, _, ok := s.alignTarget()
 	if !ok {
 		return
@@ -289,11 +286,11 @@ func (a *editorApp) alignmentSection(c *ui.Context) {
 // combineSection offers the boolean operations when every selected layer is
 // a shape.
 func (a *editorApp) combineSection(c *ui.Context, sel []*pen.Expanded) {
-	if !slices.ContainsFunc(sel, func(e *pen.Expanded) bool { return !pathEditable(e) }) {
+	if !slices.ContainsFunc(sel, func(e *pen.Expanded) bool { return !session.PathEditable(e) }) {
 		inspectorSection(c, "Combine shapes", func() {
 			ui.Row(c).FillWidth().Gap(4).Children(func() {
 				for _, op := range []string{"union", "subtract", "intersect", "exclude"} {
-					components.Button(c, booleanLabels[op], components.ButtonSecondary).Grow(1).MinWidth(0).Padding(0, 4).OnClick(func() { a.sess.combineSelection(op) })
+					components.Button(c, session.BooleanLabels[op], components.ButtonSecondary).Grow(1).MinWidth(0).Padding(0, 4).OnClick(func() { a.cv.CombineSelection(op) })
 				}
 			})
 		})
@@ -312,10 +309,10 @@ type multiEditState struct {
 // multiInspector edits the properties the selected layers share. A field shows
 // the common value, or stays blank when the layers differ.
 func (a *editorApp) multiInspector(c *ui.Context, sel []*pen.Expanded) {
-	s := a.sess
+	s := a.cv
 	paths := make([]string, len(sel))
 	for i, e := range sel {
-		paths[i] = s.pathOf(e)
+		paths[i] = e.Path()
 	}
 	if selection := strings.Join(paths, "|"); a.multiEdit.selection != selection || a.multiEdit.inputs == nil {
 		a.multiEdit = multiEditState{selection: selection, inputs: map[string]*ui.Handle{}, drafts: map[string]string{}}
@@ -357,15 +354,15 @@ func (a *editorApp) multiInspector(c *ui.Context, sel []*pen.Expanded) {
 
 // multiText is the text a field shows for one layer; layers agree when their
 // texts do.
-func (s *session) multiText(e *pen.Expanded, property, kind string) string {
+func (s *canvas) multiText(e *pen.Expanded, property, kind string) string {
 	raw := bindingValue(e, property)
 	if kind == "color" {
-		if col, ok := evalColor(s.doc, raw, s.themeOf(e)); ok {
+		if col, ok := render.EvalColor(s.Doc, raw, s.Doc.ThemeAt(e)); ok {
 			return colorHex(col)
 		}
 		return ""
 	}
-	value, _ := s.doc.Eval(raw, s.themeOf(e))
+	value, _ := s.Doc.Eval(raw, s.Doc.ThemeAt(e))
 	if v, ok := s.computedNumber(e, property, value); ok {
 		value = v
 	}
@@ -381,7 +378,7 @@ func (s *session) multiText(e *pen.Expanded, property, kind string) string {
 
 // multiValue is the first layer's text, whether every layer shows the same
 // one, and whether any layer binds the property to a token.
-func (s *session) multiValue(sel []*pen.Expanded, property, kind string) (text string, common, bound bool) {
+func (s *canvas) multiValue(sel []*pen.Expanded, property, kind string) (text string, common, bound bool) {
 	text, common = s.multiText(sel[0], property, kind), true
 	for _, e := range sel {
 		_, isBound := pen.VarName(bindingValue(e, property))
@@ -394,12 +391,12 @@ func (s *session) multiValue(sel []*pen.Expanded, property, kind string) (text s
 // multiField edits one property of every selected layer. A property bound to a
 // token in any of them is left alone.
 func (a *editorApp) multiField(c *ui.Context, sel []*pen.Expanded, property, label, kind string, lo, hi float64) {
-	s := a.sess
+	s := a.cv
 	text, common, bound := s.multiValue(sel, property, kind)
 	edit := &a.multiEdit
 	commit := func(v any) {
-		s.ws.Coalesce("multi:" + property + ":" + edit.selection)
-		a.bindingResult(s.ws.EditSimple("Set "+label, func(d *pen.Document) {
+		s.WS.Coalesce("multi:" + property + ":" + edit.selection)
+		a.bindingResult(s.WS.EditSimple("Set "+label, func(d *pen.Document) {
 			for _, e := range sel {
 				s.setBindingValue(e, property, v)
 			}
@@ -428,14 +425,14 @@ func (a *editorApp) multiField(c *ui.Context, sel []*pen.Expanded, property, lab
 				delete(edit.drafts, property)
 				drafting = false
 			}
-			if col, ok := colorParse(text); kind == "color" && ok && !drafting {
+			if col, ok := render.ParseColor(text); kind == "color" && ok && !drafting {
 				ui.ColorWell(c.Key("well"), &col).Label(label + " colour").OnChange(func() { commit(colorHex(col)) })
 				return
 			}
 			ui.TextInput(c.Key("value"), &text).Bind(input).Grow(1).MinWidth(0).Label(label).Placeholder(placeholder).OnChange(func() {
 				edit.drafts[property] = text
 				if kind == "color" {
-					if col, ok := colorParse(strings.TrimSpace(text)); ok {
+					if col, ok := render.ParseColor(strings.TrimSpace(text)); ok {
 						commit(colorHex(col))
 					}
 					return

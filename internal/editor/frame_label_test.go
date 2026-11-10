@@ -38,17 +38,15 @@ func TestOpeningADesignFitsItToTheCanvas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
-	a := &editorApp{sess: s}
+	s := newCanvas(doc)
+	a := &editorApp{cv: s}
 	draw := func() {
 		ui.NewTester(func(c *ui.Context) {
 			ui.Box(c).Width(900).Height(600).Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r) })
 		}, 900, 600).Frame()
 	}
 	draw()
-	want := newSession(doc)
-	want.refresh()
+	want := newCanvas(doc)
 	want.fitRect(pen.Rect{W: 2680, H: 800}, 900, 600)
 	if s.zoom != want.zoom || s.panX != want.panX || s.panY != want.panY {
 		t.Fatalf("opened at zoom %v pan (%v,%v), want fitted %v (%v,%v)", s.zoom, s.panX, s.panY, want.zoom, want.panX, want.panY)

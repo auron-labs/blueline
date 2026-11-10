@@ -18,10 +18,8 @@ import (
 
 	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
+	"penpoc/internal/tools"
 )
-
-//go:embed dom_capture.js
-var domCaptureJS string
 
 //go:embed dom_pick.js
 var domPickJS string
@@ -31,53 +29,30 @@ const (
 	pickPollInterval  = 150 * time.Millisecond
 )
 
-// pageScripts is what reading a page needs of it: running script in it.
-type pageScripts interface {
-	EvalContext(ctx context.Context, code string) (any, error)
-}
-
-// captureDOM reads the element rootExpr evaluates to in the page, or the
-// whole page, and gathers its images. It blocks, so callers keep it off the
-// UI thread.
-func captureDOM(page pageScripts, rootExpr string, isPage bool) (*domCapture, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), domCaptureTimeout)
-	defer cancel()
-	raw, err := page.EvalContext(ctx, fmt.Sprintf("(%s)(%s, %t)", domCaptureJS, rootExpr, isPage))
-	if err != nil {
-		return nil, fmt.Errorf("page capture: %w", err)
-	}
-	text, ok := raw.(string)
-	if !ok {
-		return nil, errors.New("page capture: the page returned nothing")
-	}
-	return prepareDOMCapture([]byte(text))
-}
-
 // importPageContent captures in the background, then imports on the UI
 // thread at the spot place returns then. done runs on the UI thread with the
 // outcome.
 func (a *editorApp) importPageContent(page *mygo.Page, rootExpr string, isPage bool, place func() (x, y float64), done func(error)) {
 	go func() {
 		defer errreport.Recover()
-		capture, err := captureDOM(page, rootExpr, isPage)
+		capture, err := tools.CaptureDOM(page, rootExpr, isPage)
 		a.win.Update(func() {
 			if err == nil {
 				x, y := place()
-				_, err = a.sess.importDOMCapture(capture, x, y)
+				_, err = a.cv.ImportDOMCapture(capture, x, y)
 			}
 			done(err)
 		})
 	}()
 }
 
-// importBrowserPage imports the whole page shown in the pane.
 func (a *editorApp) importBrowserPage() {
 	b := &a.browser
 	if b.importing {
 		return
 	}
 	b.importing, b.notice = true, ""
-	a.importPageContent(b.view.Page(), "document.documentElement", true, a.sess.freeSpot, b.importDone)
+	a.importPageContent(b.view.Page(), "document.documentElement", true, a.cv.FreeSpot, b.importDone)
 }
 
 func (b *browserPane) importDone(err error) {
@@ -87,17 +62,16 @@ func (b *browserPane) importDone(err error) {
 	}
 }
 
-// importNodePage imports a browser node's live page beside the node.
 func (a *editorApp) importNodePage(page *mygo.Page, origin *pen.Expanded) {
 	x, y := 0.0, 0.0
-	if box, ok := a.sess.boxes[origin]; ok {
+	if box, ok := a.cv.layout().Boxes[origin]; ok {
 		x, y = box.X+box.W+40, box.Y
 	}
 	a.importPageContent(page, "document.documentElement", true,
 		func() (float64, float64) { return x, y },
 		func(err error) {
 			if err != nil {
-				a.sess.status = err.Error()
+				a.cv.Status = err.Error()
 			}
 		})
 }
@@ -115,15 +89,15 @@ func (a *editorApp) screenshotBrowser() {
 		a.startPick(true)
 		return
 	case "Full page":
-		a.screenshotPage(shotPage, "document.documentElement")
+		a.screenshotPage(tools.ShotPage, "document.documentElement")
 	default:
-		a.screenshotPage(shotVisible, "")
+		a.screenshotPage(tools.ShotVisible, "")
 	}
 }
 
 // screenshotPage captures in the background, then places the image on the UI
 // thread.
-func (a *editorApp) screenshotPage(scope shotScope, rootExpr string) {
+func (a *editorApp) screenshotPage(scope tools.ShotScope, rootExpr string) {
 	b := &a.browser
 	b.importing, b.notice = true, ""
 	page := a.panePage()
@@ -134,19 +108,14 @@ func (a *editorApp) screenshotPage(scope shotScope, rootExpr string) {
 	}()
 }
 
-// placeShot adds a captured image beside the design's content.
-func (a *editorApp) placeShot(shot pageShot, err error) error {
+func (a *editorApp) placeShot(shot tools.PageShot, err error) error {
 	if err != nil {
 		return err
 	}
-	x, y := a.sess.freeSpot()
-	_, err = a.sess.addScreenshot(shot, x, y)
+	x, y := a.cv.FreeSpot()
+	_, err = a.cv.AddScreenshot(shot.PNG, shot.Width, shot.Height, x, y)
 	return err
 }
-
-// togglePick starts picking an element in the page to import, or cancels the
-// pick.
-func (a *editorApp) togglePick() { a.startPick(false) }
 
 // startPick starts picking an element in the page, to import as layers or
 // (forShot) to capture as an image, or cancels the pick in progress.
@@ -174,24 +143,23 @@ func (a *editorApp) startPick(forShot bool) {
 			return
 		}
 		if forShot {
-			shot, err := a.panePage().Capture(context.Background(), shotElement, fmt.Sprintf("window[%q].el", token))
+			shot, err := a.panePage().Capture(context.Background(), tools.ShotElement, fmt.Sprintf("window[%q].el", token))
 			forgetPick(page, token)
 			a.win.Update(func() { a.endPick(token, a.placeShot(shot, err)) })
 			return
 		}
-		capture, err := captureDOM(page, fmt.Sprintf("window[%q].el", token), false)
+		capture, err := tools.CaptureDOM(page, fmt.Sprintf("window[%q].el", token), false)
 		forgetPick(page, token)
 		a.win.Update(func() {
 			if err == nil {
-				x, y := a.sess.freeSpot()
-				_, err = a.sess.importDOMCapture(capture, x, y)
+				x, y := a.cv.FreeSpot()
+				_, err = a.cv.ImportDOMCapture(capture, x, y)
 			}
 			a.endPick(token, err)
 		})
 	}()
 }
 
-// cancelPick ends the pick in progress and removes its highlight.
 func (a *editorApp) cancelPick() {
 	b := &a.browser
 	if !b.picking {
@@ -242,7 +210,6 @@ func pickElement(ctx context.Context, page *mygo.Page, token string) (picked boo
 	}
 }
 
-// forgetPick removes the highlight and the page-side record of a pick.
 func forgetPick(page *mygo.Page, token string) {
 	_, _ = page.Eval(fmt.Sprintf("if (window[%q]) { window[%q].cancel(); delete window[%q]; }", token, token, token))
 }

@@ -1,97 +1,55 @@
 package editor
 
-// editor.go: the editing session — canvas viewport, tools, selection,
-// drag/move/resize gestures, snapping and keyboard shortcuts. All
-// mutations flow through Workspace transactions (undo/redo).
+// editor.go: the canvas, which adds a window's viewport, tools,
+// drag/move/resize gestures, snapping and keyboard shortcuts to a
+// session.Session. All mutations flow through Workspace transactions
+// (undo/redo).
 
 import (
 	"encoding/json"
 	"fmt"
 	"math"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
-)
-
-type toolKind int
-
-const (
-	toolSelect toolKind = iota
-	toolHand
-	toolFrame
-	toolRect
-	toolEllipse
-	toolText
-	toolNote
-	toolLine
-	toolPen
-	toolPolygon
-	toolIcon
-	toolScale
-	toolComment
+	"penpoc/internal/session"
 )
 
 var toolOrder = []struct {
-	kind  toolKind
+	kind  session.Tool
 	label string
 	key   ui.Key
 }{
-	{toolSelect, "Select", ui.KeyV},
-	{toolHand, "Pan", ui.KeyH},
-	{toolScale, "Scale", ui.KeyK},
-	{toolFrame, "Frame", ui.KeyF},
-	{toolRect, "Rectangle", ui.KeyR},
-	{toolEllipse, "Ellipse", ui.KeyO},
-	{toolText, "Text", ui.KeyT},
-	{toolNote, "Note", ui.KeyN},
-	{toolLine, "Line", ui.KeyL},
-	{toolPen, "Pen", ui.KeyP},
-	{toolPolygon, "Polygon", ui.KeyY},
-	{toolIcon, "Icon", ui.KeyI},
-	{toolComment, "Comment", ui.KeyC},
+	{session.ToolSelect, "Select", ui.KeyV},
+	{session.ToolHand, "Pan", ui.KeyH},
+	{session.ToolScale, "Scale", ui.KeyK},
+	{session.ToolFrame, "Frame", ui.KeyF},
+	{session.ToolRect, "Rectangle", ui.KeyR},
+	{session.ToolEllipse, "Ellipse", ui.KeyO},
+	{session.ToolText, "Text", ui.KeyT},
+	{session.ToolNote, "Note", ui.KeyN},
+	{session.ToolLine, "Line", ui.KeyL},
+	{session.ToolPen, "Pen", ui.KeyP},
+	{session.ToolPolygon, "Polygon", ui.KeyY},
+	{session.ToolIcon, "Icon", ui.KeyI},
+	{session.ToolComment, "Comment", ui.KeyC},
 }
 
-// session is the per-document editing state.
-type session struct {
-	ws               *pen.Workspace
-	doc              *pen.Document
-	images           *ImageCache
-	changedFn        func()
-	save             func() error // writes the document to its file; nil when it has none
-	invalidateFn     func()
-	runOnMain        func(func()) // runs a function on the window's thread; nil without a window
-	libraryError     string
-	systemSavedPath  string
-	systemSavedBytes []byte
-	missingFonts     []missingFontUse  // refreshed with the layout
-	fontFamilies     map[string]string // family of each loaded font file, by its path in the document
-	fillFocus        fillFocus         // the fill the inspector edits
-	effectFocus      effectFocus       // the effect the inspector edits
+// canvas is a design's editing window: its session plus the viewport,
+// pointer, modes and panels that only a window has.
+type canvas struct {
+	*session.Session
+	viewport
 
-	sel    []string // expanded paths, paint order
-	enter  string   // expanded path of container whose interior is selectable
-	tool   toolKind
-	snapOn bool
+	snapOn      bool
+	fillFocus   fillFocus   // the fill the inspector edits
+	effectFocus effectFocus // the effect the inspector edits
 
-	zoom  float64
-	panX  float64
-	panY  float64
-	viewW float64
-	viewH float64
-	// fitPending asks for the first drawn frame to fit the content, since the
-	// canvas size is unknown until then.
-	fitPending bool
-
-	drag   *gesture
-	status string
-	// htmlFiles exports HTML images into an assets folder instead of embedding them.
-	htmlFiles bool
+	drag *gesture
 
 	hoverPt  P    // last pointer position, screen space
 	altHeld  bool // Alt was down at the last pointer or key event
@@ -99,7 +57,8 @@ type session struct {
 	// hover is what a click at the pointer would select, layerHover the row
 	// under the pointer in the Layers panel; expanded paths, "" none.
 	hover      string
-	spacingSig int // which spacing handles are revealed and hot; see spacingSignature
+	hoverGen   uint64 // layoutGen hover was last checked against
+	spacingSig int    // which spacing handles are revealed and hot; see spacingSignature
 	layerHover string
 	cursor     ui.Cursor
 	pointerOff bool // the pointer is not over the canvas
@@ -115,60 +74,68 @@ type session struct {
 	showLayers    bool
 	showInspector bool
 
-	// pen tool in-progress path
-	penPts    []penPoint
-	penClosed bool
-	// node-edit mode (double-click a path): point/handle editing
-	pathEdit   string
-	editPts    []penPoint
-	editClosed bool
-	editSel    int
-	// in-canvas text editing
-	textEdit string // expanded path being edited, "" none
-	textBuf  string
+	// The canvas modes. Their state is independent: more than one can hold
+	// state at once (see modes.go).
+	pen      penMode
+	pathEdit pathEditMode
+	textEdit textEditMode
+	crop     cropMode
+	present  presentMode
 
-	// browser is the window's browser pane, which the browser tool drives;
-	// nil for a session without an editor window.
-	browser browserSurface
-	// open live-browser windows keyed by node ID (IO-07)
+	// open live-browser windows keyed by node ID
 	browserWins map[string]*mygo.Window
 
-	// presentIdx: slide being presented, -1 when not presenting (SLIDE-01)
-	presentIdx int
+	runOnMain func(func())
 
-	// per-frame expanded tree for hit tests and panels
-	roots   []*pen.Expanded
-	boxes   map[*pen.Expanded]pen.Rect
-	byPath  map[string]*pen.Expanded
-	derived documentChecks
-	// canvasLaidOut and layoutRev say the canvas has laid the document out
-	// with its own text measurer, at that pen.Revision.
-	canvasLaidOut bool
-	layoutRev     uint64
-	pathIdx       map[*pen.Expanded]string
-	// layoutGen counts refreshes; the painted scene is valid for one value.
-	layoutGen uint64
-
-	// agentMarks are layers an agent tool call just read or changed; see
-	// agent_presence.go. agentResolved caches their layers for agentResolvedGen.
-	agentMarks       []agentMark
-	agentResolved    []*pen.Expanded
-	agentResolvedGen uint64
-	scene            sceneCache
-	// comments is the review state drawn as canvas pins; see comments.go.
-	comments commentState
-	// components and slots (empty slot frames) are the nodes the canvas marks, gathered with the
-	// layout so painting does not walk the whole tree.
-	components []*pen.Expanded
-	slots      []*pen.Expanded
-	// hitThemes memoises themes for hit testing between refreshes.
+	scene sceneCache
+	// hitThemes memoises themes for hit testing until the layout changes.
 	hitThemes      *pen.ThemeCache
+	hitThemesGen   uint64
 	layersCollapse bool // default collapse of deep layers has been applied
+
+	comments commentState
+	// systemSavedPath and systemSavedBytes are the design system file last seen
+	// saved and its content; see refreshSavedSystem.
+	systemSavedPath  string
+	systemSavedBytes []byte
 }
 
+// viewport maps between document and screen space.
+type viewport struct {
+	zoom  float64
+	panX  float64
+	panY  float64
+	viewW float64
+	viewH float64
+	// fitPending asks for the first drawn frame to fit the content, since the
+	// canvas size is unknown until then.
+	fitPending bool
+}
+
+type gestureKind int
+
+const (
+	gestPan gestureKind = iota + 1
+	gestZoom
+	gestPress // a press that becomes gestMove or gestReorder once it drags
+	gestMove
+	gestReorder
+	gestResize
+	gestRotate
+	gestScale
+	gestFill
+	gestSpacing
+	gestMarquee
+	gestDraw
+	gestPenPoint
+	gestPointMove
+	gestHandleMove
+)
+
 type gesture struct {
-	kind     string // "pan" "move" "resize" "marquee" "zoom" "draw" "press" "rotate"
-	start    P      // document-space press point
+	kind     gestureKind
+	mode     mode // the mode that started the gesture and continues it, nil for none
+	start    P    // document-space press point
 	last     P
 	screen   P // last screen point (pan)
 	handle   int
@@ -182,10 +149,10 @@ type gesture struct {
 	drawR    pen.Rect
 	guides   []guide
 	spacing  []spacingMark // equal-gap indicators shown while moving
-	// reorder gesture: the dragged auto-layout child, the index MoveNode
-	// takes, and the insertion line (document space, zero thickness along
-	// the parent's main axis)
-	flow     *pen.Expanded
+	// reorder gesture: the path of the dragged auto-layout child, the index
+	// MoveNode takes, and the insertion line (document space, zero thickness
+	// along the parent's main axis)
+	flowPath string
 	flowTo   int
 	flowLine pen.Rect
 	flowVert bool
@@ -213,93 +180,77 @@ type guide struct {
 
 type P struct{ X, Y float64 }
 
-func newSession(doc *pen.Document) *session {
-	s := &session{
-		ws: pen.NewWorkspace(doc), doc: doc, images: NewImageCache(),
-		zoom: 1, panX: 80, panY: 80, snapOn: true, tool: toolSelect,
-		collapsed: map[string]bool{}, showLayers: true, showInspector: true,
-		presentIdx: -1, fitPending: true,
+func newCanvas(doc *pen.Document) *canvas { return canvasOn(session.New(doc)) }
+
+func canvasOn(s *session.Session) *canvas {
+	return &canvas{
+		Session:  s,
+		viewport: viewport{zoom: 1, panX: 80, panY: 80, fitPending: true},
+		snapOn:   true, collapsed: map[string]bool{},
+		showLayers: true, showInspector: true, present: presentMode{idx: -1},
+		runOnMain: func(f func()) { f() },
 	}
-	s.loadDocumentFonts()
-	s.ws.OnHistoryError = func(err error) {
-		errreport.Capture(err)
-		s.status = err.Error()
-	}
-	return s
 }
 
-// ---------- coordinates ----------
+func (v *viewport) toDoc(p P) P { return P{(p.X - v.panX) / v.zoom, (p.Y - v.panY) / v.zoom} }
 
-func (s *session) toDoc(p P) P { return P{(p.X - s.panX) / s.zoom, (p.Y - s.panY) / s.zoom} }
+func (v *viewport) toScreen(p P) P { return P{p.X*v.zoom + v.panX, p.Y*v.zoom + v.panY} }
 
-func (s *session) toScreen(p P) P { return P{p.X*s.zoom + s.panX, p.Y*s.zoom + s.panY} }
-
-func (s *session) scrRect(r pen.Rect) ui.Rect {
+func (v *viewport) scrRect(r pen.Rect) ui.Rect {
 	return ui.Rect{
-		X: float32(r.X*s.zoom + s.panX), Y: float32(r.Y*s.zoom + s.panY),
-		W: float32(r.W * s.zoom), H: float32(r.H * s.zoom),
+		X: float32(r.X*v.zoom + v.panX), Y: float32(r.Y*v.zoom + v.panY),
+		W: float32(r.W * v.zoom), H: float32(r.H * v.zoom),
 	}
 }
 
-// evPt converts an input event's screen position to P.
+func (v *viewport) zoomAt(pt P, factor float64) {
+	z := math.Max(0.05, math.Min(64, v.zoom*factor))
+	v.panX = pt.X - (pt.X-v.panX)*z/v.zoom
+	v.panY = pt.Y - (pt.Y-v.panY)*z/v.zoom
+	v.zoom = z
+}
+
+func (v *viewport) zoomCentre(factor float64) { v.zoomAt(P{v.viewW / 2, v.viewH / 2}, factor) }
+
+// fitRect zooms and pans to centre u in a view of the given size, or in
+// 800x600 when the size is not yet known.
+func (v *viewport) fitRect(u pen.Rect, viewW, viewH float64) {
+	pad := float64(60)
+	if viewW <= 0 || viewH <= 0 {
+		viewW, viewH = 800, 600
+	}
+	z := min((viewW-pad*2)/u.W, (viewH-pad*2)/u.H)
+	z = math.Max(0.05, math.Min(64, z))
+	v.zoom = z
+	v.panX = pad + (viewW-pad*2-u.W*z)/2 - u.X*z
+	v.panY = pad + (viewH-pad*2-u.H*z)/2 - u.Y*z
+}
+
 func evPt(ev ui.InputEvent) P { return P{float64(ev.X), float64(ev.Y)} }
 
-// ---------- tree / selection ----------
-
-// refresh recomputes the expanded tree, layout boxes and the path index.
-func (s *session) refresh() {
-	s.derived = documentChecks{}
-	s.canvasLaidOut = false
-	s.layoutGen++
-	s.hitThemes = nil
-	s.components, s.slots = s.components[:0], s.slots[:0]
-	s.boxes, s.roots = s.doc.Layout(pen.TextMeasure)
-	s.missingFonts = missingFontsIn(s.doc.FontUses())
-	s.byPath = map[string]*pen.Expanded{}
-	s.pathIdx = map[*pen.Expanded]string{}
-	var walk func(e *pen.Expanded, prefix string)
-	walk = func(e *pen.Expanded, prefix string) {
-		path := prefix + e.Node.ID
-		s.byPath[path] = e
-		s.pathIdx[e] = path
-		if e.Node.Reusable() {
-			s.components = append(s.components, e)
+// layout is the session's layout, with the hover dropped if its layer is gone
+// and the Layers panel folded when a design first has layers.
+func (cv *canvas) layout() *pen.LaidOut {
+	laid := cv.Session.Layout()
+	if cv.hoverGen != cv.LayoutGen() {
+		cv.hoverGen = cv.LayoutGen()
+		if laid.ByPath(cv.hover) == nil {
+			cv.hover = ""
 		}
-		if _, ok := slotSuggestions(e); ok && len(e.Children) == 0 {
-			s.slots = append(s.slots, e)
-		}
-		for _, k := range e.Children {
-			walk(k, path+"/")
-		}
+		cv.collapseDeepLayers(laid)
 	}
-	for _, r := range s.roots {
-		walk(r, "")
-	}
-	s.collapseDeepLayers()
-	// drop dead selections
-	var keep []string
-	for _, id := range s.sel {
-		if s.byPath[id] != nil {
-			keep = append(keep, id)
-		}
-	}
-	s.sel = keep
-	if s.enter != "" && s.byPath[s.enter] == nil {
-		s.enter = ""
-	}
-	if s.byPath[s.hover] == nil {
-		s.hover = ""
-	}
+	return laid
 }
 
 // collapseDeepLayers starts a document with its containers below the first
 // two levels folded, once, so the Layers panel opens on the screens and not
 // on thousands of rows.
-func (s *session) collapseDeepLayers() {
-	if s.layersCollapse || len(s.roots) == 0 {
+func (cv *canvas) collapseDeepLayers(laid *pen.LaidOut) {
+	roots := laid.Roots
+	if cv.layersCollapse || len(roots) == 0 {
 		return
 	}
-	s.layersCollapse = true
+	cv.layersCollapse = true
 	var walk func(list []*pen.Expanded, depth int)
 	walk = func(list []*pen.Expanded, depth int) {
 		for _, e := range list {
@@ -307,61 +258,12 @@ func (s *session) collapseDeepLayers() {
 				continue
 			}
 			if depth >= 2 {
-				s.collapsed[s.pathOf(e)] = true
+				cv.collapsed[e.Path()] = true
 			}
 			walk(e.Children, depth+1)
 		}
 	}
-	walk(s.roots, 0)
-}
-
-// documentChecks holds whole-document results the panels read every frame.
-// refresh clears them, so they are recomputed once per document change
-// instead of once per frame.
-type documentChecks struct {
-	findings    []pen.BindingFinding
-	findingsSet bool
-	errors      []string
-	errorsSet   bool
-}
-
-// bindingErrors is the document's unresolved variable references.
-func (s *session) bindingErrors() []string {
-	if !s.derived.errorsSet {
-		s.derived.errors, s.derived.errorsSet = s.doc.BindingErrors(s.roots), true
-	}
-	return s.derived.errors
-}
-
-// refreshForCanvas lays the document out with the canvas's text measurer,
-// and does it again only when the document may have changed since.
-func (s *session) refreshForCanvas() {
-	if s.canvasLaidOut && s.layoutRev == pen.Revision() {
-		return
-	}
-	s.refresh()
-	s.canvasLaidOut, s.layoutRev = true, pen.Revision()
-}
-
-// pathOf returns the slash-joined expanded address of e.
-func (s *session) pathOf(e *pen.Expanded) string {
-	return s.pathIdx[e]
-}
-
-func (s *session) findPath(path string) *pen.Expanded { return s.byPath[path] }
-
-// exParent returns the expanded parent via the node chain.
-func (s *session) exParent(e *pen.Expanded) *pen.Expanded { return e.Parent }
-
-// selectionNodes resolves selected paths to expanded nodes.
-func (s *session) selectionNodes() []*pen.Expanded {
-	var out []*pen.Expanded
-	for _, id := range s.sel {
-		if e := s.byPath[id]; e != nil {
-			out = append(out, e)
-		}
-	}
-	return out
+	walk(roots, 0)
 }
 
 // selectable maps the deepest node under the pointer to what a click selects:
@@ -369,10 +271,10 @@ func (s *session) selectionNodes() []*pen.Expanded {
 // inside, else the node itself. So the first click takes a whole screen and
 // later clicks reach what is inside it. Inside an entered container a hit
 // selects directly, and hits outside it are nil.
-func (s *session) selectable(e *pen.Expanded) *pen.Expanded {
-	if s.enter != "" {
+func (s *canvas) selectable(e *pen.Expanded) *pen.Expanded {
+	if s.Enter != "" {
 		for cur := e; cur != nil; cur = cur.Parent {
-			if s.pathOf(cur) == s.enter {
+			if cur.Path() == s.Enter {
 				return e
 			}
 		}
@@ -431,10 +333,9 @@ func isInstanceRoot(e *pen.Expanded) bool {
 	return e.Ref != nil && e.Node.ID == e.Ref.ID
 }
 
-// selectionWithin reports whether e or anything inside it is selected.
-func (s *session) selectionWithin(e *pen.Expanded) bool {
-	path := s.pathOf(e)
-	for _, id := range s.sel {
+func (s *canvas) selectionWithin(e *pen.Expanded) bool {
+	path := e.Path()
+	for _, id := range s.Sel {
 		if id == path || strings.HasPrefix(id, path+"/") {
 			return true
 		}
@@ -442,10 +343,9 @@ func (s *session) selectionWithin(e *pen.Expanded) bool {
 	return false
 }
 
-// insideSelection reports whether a strict ancestor of e is selected.
-func (s *session) insideSelection(e *pen.Expanded) bool {
+func (s *canvas) insideSelection(e *pen.Expanded) bool {
 	for cur := e.Parent; cur != nil; cur = cur.Parent {
-		if slices.Contains(s.sel, s.pathOf(cur)) {
+		if slices.Contains(s.Sel, cur.Path()) {
 			return true
 		}
 	}
@@ -454,41 +354,41 @@ func (s *session) insideSelection(e *pen.Expanded) bool {
 
 // hit returns the expanded node a click selects at a document point:
 // normally the outermost level, the deepest with ⌘.
-func (s *session) hit(p P) *pen.Expanded {
-	best := s.hitRaw(p)
+func (cv *canvas) hit(p P) *pen.Expanded {
+	best := cv.hitRaw(p)
 	if best == nil {
 		return nil
 	}
-	return s.selectable(best)
+	return cv.selectable(best)
 }
 
 // hitRaw returns the deepest expanded node at a document point. A rotated
 // or flipped node is hit where it is drawn: the point is carried into each
 // node's layout frame through the inverse of its ancestors' transforms and
 // its own, so the empty corners of a rotated node's bounds fall through.
-func (s *session) hitRaw(p P) *pen.Expanded {
+func (cv *canvas) hitRaw(p P) *pen.Expanded {
 	var best *pen.Expanded
 	var visit func(e *pen.Expanded, q P)
 	visit = func(e *pen.Expanded, q P) {
-		b, ok := s.boxes[e]
+		b, ok := cv.layout().Boxes[e]
 		if !ok {
 			return
 		}
-		if s.hitThemes == nil {
-			s.hitThemes = s.doc.NewThemeCache()
+		if cv.hitThemes == nil || cv.hitThemesGen != cv.LayoutGen() {
+			cv.hitThemes, cv.hitThemesGen = cv.Doc.NewThemeCache(), cv.LayoutGen()
 		}
-		t := s.hitThemes.At(e)
-		if enabled, ok := s.doc.EvalBool(e.Node, "enabled", t); ok && !enabled {
+		t := cv.hitThemes.At(e)
+		if enabled, ok := cv.Doc.EvalBool(e.Node, "enabled", t); ok && !enabled {
 			return
 		}
-		q = nodeXform(s.doc, e, b, t).invert(q)
+		q = P(cv.Doc.NodeTransform(e, b, t).Invert(pen.Point(q)))
 		if !(q.X >= b.X && q.X <= b.X+b.W && q.Y >= b.Y && q.Y <= b.Y+b.H) {
 			return
 		}
-		if s.enter != "" {
+		if cv.Enter != "" {
 			inside := false
 			for cur := e; cur != nil; cur = cur.Parent {
-				if s.pathOf(cur) == s.enter {
+				if cur.Path() == cv.Enter {
 					inside = true
 					break
 				}
@@ -504,69 +404,16 @@ func (s *session) hitRaw(p P) *pen.Expanded {
 			best = e
 		}
 	}
-	for i := len(s.roots) - 1; i >= 0; i-- {
-		visit(s.roots[i], p)
+	for i := len(cv.layout().Roots) - 1; i >= 0; i-- {
+		visit(cv.layout().Roots[i], p)
 	}
 	return best
 }
 
-// selBox unions selected boxes (document space).
-func (s *session) selBox() (pen.Rect, bool) {
-	var u pen.Rect
-	first := true
-	for _, e := range s.selectionNodes() {
-		b, ok := s.boxes[e]
-		if !ok {
-			continue
-		}
-		if first {
-			u, first = b, false
-		} else {
-			u = union(u, b)
-		}
-	}
-	return u, !first
-}
-
-func union(a, b pen.Rect) pen.Rect {
-	x0, y0 := min(a.X, b.X), min(a.Y, b.Y)
-	x1, y1 := max(a.X+a.W, b.X+b.W), max(a.Y+a.H, b.Y+b.H)
-	return pen.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
-}
-
-// ---------- mutation helpers ----------
-
-// refOwner finds the document ref node whose subtree contains e, and
-// the descendant path below it; nil when e is plain document content.
-func (s *session) refOwner(e *pen.Expanded) (*pen.Node, string) {
-	// the innermost expanded ancestor that is itself an instance root
-	var root *pen.Expanded
-	for cur := e; cur != nil; cur = cur.Parent {
-		if cur.Ref != nil && cur.Node.ID == cur.Ref.ID {
-			root = cur
-		}
-	}
-	if root == nil {
-		return nil, ""
-	}
-	if root == e {
-		return e.Ref, ""
-	}
-	var segs []string
-	var chain []*pen.Expanded
-	for cur := e; cur != nil && cur != root; cur = cur.Parent {
-		chain = append(chain, cur)
-	}
-	for i := len(chain) - 1; i >= 0; i-- {
-		segs = append(segs, chain[i].Source.ID)
-	}
-	return root.Ref, strings.Join(segs, "/")
-}
-
 // setProp writes a property on the document node backing e, going
 // through the ref's descendants map when e is inside an instance.
-func (s *session) setProp(e *pen.Expanded, key string, v any) {
-	if ref, path := s.refOwner(e); ref != nil {
+func (s *canvas) setProp(e *pen.Expanded, key string, v any) {
+	if ref, path := s.RefOwner(e); ref != nil {
 		if path == "" {
 			ref.Set(key, v)
 		} else {
@@ -577,8 +424,7 @@ func (s *session) setProp(e *pen.Expanded, key string, v any) {
 	e.Node.Set(key, v)
 }
 
-// setDescendant merges key:v into ref's descendants[path] spec.
-func (s *session) setDescendant(ref *pen.Node, path, key string, v any) {
+func (s *canvas) setDescendant(ref *pen.Node, path, key string, v any) {
 	desc, _ := ref.Props["descendants"]
 	m, _ := desc.(map[string]any)
 	if m == nil {
@@ -593,95 +439,72 @@ func (s *session) setDescendant(ref *pen.Node, path, key string, v any) {
 	ref.Set("descendants", m)
 }
 
-// docNode returns the document node for e when it is one (no instance
-// in between).
-func (s *session) docNode(e *pen.Expanded) *pen.Node {
-	if ref, path := s.refOwner(e); ref != nil {
-		if path == "" {
-			return ref
-		}
-		return nil
-	}
-	return e.Node
-}
-
-// ---------- gestures ----------
-
-func (s *session) press(pt P, ev ui.InputEvent) {
-	dp := s.toDoc(pt)
-	if s.spaceDown {
-		s.drag = &gesture{kind: "pan", screen: pt}
+func (cv *canvas) press(pt P, ev ui.InputEvent) {
+	dp := cv.toDoc(pt)
+	if cv.spaceDown {
+		cv.drag = &gesture{kind: gestPan, screen: pt}
 		return
 	}
-	if s.zoomDown {
-		s.drag = &gesture{kind: "zoom", start: dp, last: dp}
+	if cv.zoomDown {
+		cv.drag = &gesture{kind: gestZoom, start: dp, last: dp}
 		return
 	}
-	if s.textEdit != "" {
-		// clicking away commits the text edit
-		s.commitTextEdit()
-	}
-	if s.tool == toolPen {
-		s.penPress(dp)
-		return
-	}
-	if s.pathEdit != "" {
-		if s.pathEditPress(dp, mods{dbl: ev.Clicks >= 2, alt: ev.Mods&ui.Alt != 0}) {
+	for _, m := range cv.pressModes() {
+		if m.press(cv, dp, ev) {
 			return
 		}
-		s.exitPathEdit()
 	}
-	if s.pressComments(pt) {
+	if cv.pressComments(pt) {
 		return
 	}
-	switch s.tool {
-	case toolHand:
-		s.drag = &gesture{kind: "pan", screen: pt}
+	switch cv.Tool {
+	case session.ToolHand:
+		cv.drag = &gesture{kind: gestPan, screen: pt}
 		return
-	case toolSelect, toolScale:
-		if s.beginFillDrag(pt) {
+	case session.ToolSelect, session.ToolScale:
+		if cv.beginFillDrag(pt) {
 			return
 		}
-		h := s.handleAt(pt)
-		if h >= 8 && s.tool == toolSelect {
-			s.beginRotate(pt)
+		h := cv.handleAt(pt)
+		if h >= 8 && cv.Tool == session.ToolSelect {
+			cv.beginRotate(pt)
 			return
 		}
-		if h >= 0 && h < 8 && s.tool == toolScale {
-			s.beginScale(h)
+		if h >= 0 && h < 8 && cv.Tool == session.ToolScale {
+			cv.beginScale(h)
 			return
 		}
-		if h >= 0 && s.tool == toolSelect {
-			g := &gesture{kind: "resize", handle: h, start: dp, baseBox: map[string]pen.Rect{}, basePos: map[string]P{}}
-			for _, e := range s.selectionNodes() {
-				if b, ok := s.boxes[e]; ok {
-					g.baseBox[s.pathOf(e)] = b
+		if h >= 0 && cv.Tool == session.ToolSelect {
+			g := &gesture{kind: gestResize, handle: h, start: dp, baseBox: map[string]pen.Rect{}, basePos: map[string]P{}}
+			for _, e := range cv.SelectionNodes() {
+				if b, ok := cv.layout().Boxes[e]; ok {
+					g.baseBox[e.Path()] = b
 				}
 			}
-			if e, c, ok := s.orientedSelection(); ok {
-				g.oriented = &orientedResize{id: s.pathOf(e), ancestors: c[:len(c)-1], own: c[len(c)-1]}
+			if e, c, ok := cv.orientedSelection(); ok {
+				g.oriented = &orientedResize{id: e.Path(), ancestors: c[:len(c)-1], own: c[len(c)-1]}
 			}
-			s.ws.BeginGesture()
-			s.drag = g
+			cv.WS.BeginGesture()
+			cv.drag = g
 			return
 		}
-		if s.tool == toolSelect && s.beginSpacingDrag(pt) {
+		if cv.Tool == session.ToolSelect && cv.beginSpacingDrag(pt) {
 			return
 		}
-		e := s.hit(dp)
+		e := cv.hit(dp)
 		if ev.Mods&ui.Cmd != 0 {
 			// ⌘+click selects the deepest node directly (deep select).
-			e = s.hitRaw(dp)
+			e = cv.hitRaw(dp)
 		}
 		if e != nil {
 			if ev.Clicks >= 2 {
 				switch {
 				case e.Node.Type == "text" || e.Node.Type == "note":
-					s.startTextEdit(e)
+					cv.startTextEdit(e)
 				case e.Node.Type == "path":
-					s.enterPathEdit(e)
+					cv.enterPathEdit(e)
 				default:
-					s.enterNode(e)
+					cv.enterNode(e)
 				}
 				return
 			}
@@ -691,84 +514,84 @@ func (s *session) press(pt P, ev ui.InputEvent) {
 			// A press on a member of a multi-selection drags the whole group;
 			// it narrows to that member on release.
 			plain := ev.Mods&(ui.Shift|ui.Alt|ui.Cmd) == 0
-			if plain && (s.insideSelection(e) || len(s.sel) > 1 && slices.Contains(s.sel, s.pathOf(e))) {
-				drill = s.pathOf(e)
+			if plain && (cv.insideSelection(e) || len(cv.Sel) > 1 && slices.Contains(cv.Sel, e.Path())) {
+				drill = e.Path()
 			} else {
-				s.clickSelect(e, ev.Mods&ui.Shift != 0)
+				cv.clickSelect(e, ev.Mods&ui.Shift != 0)
 			}
 			if ev.Mods&ui.Alt != 0 {
 				// ⌥+drag drags off a duplicate.
-				s.duplicate()
+				cv.duplicate()
 			}
-			g := &gesture{kind: "press", start: dp, additive: ev.Mods&ui.Shift != 0, drill: drill,
+			g := &gesture{kind: gestPress, start: dp, additive: ev.Mods&ui.Shift != 0, drill: drill,
 				basePos: map[string]P{}, baseBox: map[string]pen.Rect{}}
-			for _, e2 := range s.selectionNodes() {
-				b, ok := s.boxes[e2]
+			for _, e2 := range cv.SelectionNodes() {
+				b, ok := cv.layout().Boxes[e2]
 				if !ok {
 					continue
 				}
-				id := s.pathOf(e2)
+				id := e2.Path()
 				g.baseBox[id] = b
 				g.basePos[id] = P{b.X, b.Y}
 			}
-			s.drag = g
+			cv.drag = g
 			return
 		}
 		// A press outside the entered container leaves it.
-		s.enter = ""
-		s.drag = &gesture{kind: "marquee", start: dp, last: dp,
+		cv.Enter = ""
+		cv.drag = &gesture{kind: gestMarquee, start: dp, last: dp,
 			additive: ev.Mods&ui.Shift != 0, deep: ev.Mods&ui.Cmd != 0}
-		if !s.drag.additive {
-			s.sel = nil
+		if !cv.drag.additive {
+			cv.Sel = nil
 		}
 		return
 	default:
-		s.drag = &gesture{kind: "draw", start: dp, last: dp}
+		cv.drag = &gesture{kind: gestDraw, start: dp, last: dp}
 	}
 }
 
-func (s *session) clickSelect(e *pen.Expanded, additive bool) {
-	id := s.pathOf(e)
-	s.reveal = id
+func (cv *canvas) clickSelect(e *pen.Expanded, additive bool) {
+	id := e.Path()
+	cv.reveal = id
 	if additive {
-		for i, x := range s.sel {
+		for i, x := range cv.Sel {
 			if x == id {
-				s.sel = append(s.sel[:i], s.sel[i+1:]...)
+				cv.Sel = append(cv.Sel[:i], cv.Sel[i+1:]...)
 				return
 			}
 		}
-		s.sel = append(s.sel, id)
+		cv.Sel = append(cv.Sel, id)
 		return
 	}
-	if len(s.sel) != 1 || s.sel[0] != id {
-		s.sel = []string{id}
+	if len(cv.Sel) != 1 || cv.Sel[0] != id {
+		cv.Sel = []string{id}
 	}
 }
 
-func (s *session) enterNode(e *pen.Expanded) {
+func (s *canvas) enterNode(e *pen.Expanded) {
 	if len(e.Children) == 0 {
-		s.sel = []string{s.pathOf(e)}
+		s.Sel = []string{e.Path()}
 		return
 	}
-	s.enter = s.pathOf(e)
-	s.sel = []string{s.enter}
-	s.status = "Entered " + e.Node.Label() + " — Esc to exit"
+	s.Enter = e.Path()
+	s.Sel = []string{s.Enter}
+	s.Status = "Entered " + e.Node.Label() + " — Esc to exit"
 }
 
-func (s *session) exitEnter() {
-	if s.enter == "" {
+func (s *canvas) exitEnter() {
+	if s.Enter == "" {
 		return
 	}
-	s.sel = []string{s.enter}
-	s.enter = ""
+	s.Sel = []string{s.Enter}
+	s.Enter = ""
 }
 
 // orientedSelection is the lone selected node, when the select tool shows
 // it with handles that follow its drawn shape because rotation or flips
 // (its own or an ancestor's) move it away from its layout box.
-func (s *session) orientedSelection() (*pen.Expanded, xchain, bool) {
-	nodes := s.selectionNodes()
-	if s.tool != toolSelect || len(nodes) != 1 {
+func (s *canvas) orientedSelection() (*pen.Expanded, xchain, bool) {
+	nodes := s.SelectionNodes()
+	if s.Tool != session.ToolSelect || len(nodes) != 1 {
 		return nil, nil, false
 	}
 	c := s.xchainOf(nodes[0])
@@ -778,27 +601,27 @@ func (s *session) orientedSelection() (*pen.Expanded, xchain, bool) {
 // handlePoints are the eight handle positions in screen space, clockwise
 // from the top-left corner: on the drawn shape of a lone rotated node,
 // otherwise on the union box. Drawing and hit testing both read them.
-func (s *session) handlePoints() ([8]P, bool) {
-	if e, c, ok := s.orientedSelection(); ok {
-		h := quadHandles(c.quad(s.boxes[e]))
+func (cv *canvas) handlePoints() ([8]P, bool) {
+	if e, c, ok := cv.orientedSelection(); ok {
+		h := quadHandles(c.quad(cv.layout().Boxes[e]))
 		for i := range h {
-			h[i] = s.toScreen(h[i])
+			h[i] = cv.toScreen(h[i])
 		}
 		return h, true
 	}
-	b, ok := s.selBox()
+	b, ok := cv.SelBox()
 	if !ok {
 		return [8]P{}, false
 	}
 	var h [8]P
 	for i := range h {
-		h[i] = s.toScreen(boxHandle(b, i))
+		h[i] = cv.toScreen(boxHandle(b, i))
 	}
 	return h, true
 }
 
-func (s *session) handleAt(pt P) int {
-	handles, ok := s.handlePoints()
+func (cv *canvas) handleAt(pt P) int {
+	handles, ok := cv.handlePoints()
 	if !ok {
 		return -1
 	}
@@ -818,82 +641,79 @@ func (s *session) handleAt(pt P) int {
 	return -1
 }
 
-// dragMove advances the gesture; pt is screen space.
-func (s *session) dragMove(pt P, ev ui.InputEvent) {
-	g := s.drag
+func (cv *canvas) dragMove(pt P, ev ui.InputEvent) {
+	g := cv.drag
 	if g == nil {
 		return
 	}
-	dp := s.toDoc(pt)
+	dp := cv.toDoc(pt)
 	g.guides = nil
 	g.spacing = nil
+	if g.mode != nil {
+		g.mode.drag(cv, g, dp, ev)
+		return
+	}
 	switch g.kind {
-	case "pan":
-		s.panX += pt.X - g.screen.X
-		s.panY += pt.Y - g.screen.Y
+	case gestPan:
+		cv.panX += pt.X - g.screen.X
+		cv.panY += pt.Y - g.screen.Y
 		g.screen = pt
-	case "press":
+	case gestPress:
 		dx, dy := dp.X-g.start.X, dp.Y-g.start.Y
-		if !g.moved && math.Hypot(dx*s.zoom, dy*s.zoom) > 3 {
+		if !g.moved && math.Hypot(dx*cv.zoom, dy*cv.zoom) > 3 {
 			g.drill = "" // a drag, not a click
-			if s.startReorder(g) {
+			if cv.startReorder(g) {
 				g.moved = true
-				s.updateReorder(g, dp)
+				cv.updateReorder(g, dp)
 				break
 			}
-			if s.dropFlowChildren(g) {
+			if cv.dropFlowChildren(g) {
 				g.moved, g.pinned = true, true
 				break
 			}
 			g.moved = true
-			g.kind = "move"
-			s.ws.BeginGesture()
+			g.kind = gestMove
+			cv.WS.BeginGesture()
 		}
 		if g.moved && !g.pinned {
-			s.applyMove(g, dx, dy, ev.Mods&ui.Shift != 0)
+			cv.applyMove(g, dx, dy, ev.Mods&ui.Shift != 0)
 		}
-	case "move":
+	case gestMove:
 		dx, dy := dp.X-g.start.X, dp.Y-g.start.Y
-		s.applyMove(g, dx, dy, ev.Mods&ui.Shift != 0)
-	case "reorder":
-		s.updateReorder(g, dp)
-	case "resize":
+		cv.applyMove(g, dx, dy, ev.Mods&ui.Shift != 0)
+	case gestReorder:
+		cv.updateReorder(g, dp)
+	case gestResize:
 		g.moved = true
-		s.applyResize(g, dp, ev.Mods&ui.Shift != 0)
-	case "rotate":
+		cv.applyResize(g, dp, ev.Mods&ui.Shift != 0)
+	case gestRotate:
 		g.moved = true
-		s.applyRotate(g, dp, ev.Mods&ui.Shift != 0)
-	case "scale":
+		cv.applyRotate(g, dp, ev.Mods&ui.Shift != 0)
+	case gestScale:
 		g.moved = true
-		s.applyScale(g, dp, ev.Mods&ui.Alt != 0)
-	case "fill":
+		cv.applyScale(g, dp, ev.Mods&ui.Alt != 0)
+	case gestFill:
 		g.moved = true
-		s.applyFillDrag(g.fill, pt)
-	case "spacing":
+		cv.applyFillDrag(g.fill, pt)
+	case gestSpacing:
 		g.moved = true
-		s.applySpacingDrag(g, dp, ev.Mods)
-	case "marquee":
+		cv.applySpacingDrag(g, dp, ev.Mods)
+	case gestMarquee:
 		g.last = dp
-		s.applyMarquee(g)
-	case "zoom":
+		cv.applyMarquee(g)
+	case gestZoom:
 		g.last = dp
-	case "draw":
+	case gestDraw:
 		g.last = dp
 		g.drawR = pen.Rect{
 			X: min(g.start.X, g.last.X), Y: min(g.start.Y, g.last.Y),
 			W: math.Abs(g.last.X - g.start.X),
 			H: math.Abs(g.last.Y - g.start.Y),
 		}
-	case "penpoint":
-		s.penDragPull(dp)
-	case "ptmove":
-		s.ptMove(g.handle, dp)
-	case "hmove":
-		s.hMove(g.handle, g.rotPos["which"].X, dp, ev.Mods&ui.Alt != 0)
 	}
 }
 
-func (s *session) applyMove(g *gesture, dx, dy float64, axisLock bool) {
+func (cv *canvas) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 	if axisLock {
 		if math.Abs(dx) > math.Abs(dy) {
 			dy = 0
@@ -901,11 +721,11 @@ func (s *session) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 			dx = 0
 		}
 	}
-	if s.snapOn && len(g.baseBox) == 1 {
-		dx, dy = s.snapDelta(g, dx, dy)
+	if cv.snapOn && len(g.baseBox) == 1 {
+		dx, dy = cv.snapDelta(g, dx, dy)
 	}
 	for id, base := range g.basePos {
-		e := s.findPath(id)
+		e := cv.FindPath(id)
 		if e == nil {
 			continue
 		}
@@ -914,40 +734,43 @@ func (s *session) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 		if !appPrefs.SnapPixel {
 			x, y = roundHalf(x), roundHalf(y)
 		}
-		s.moveTo(e, x, y, b)
+		cv.moveTo(e, x, y, b)
 	}
 }
 
 // inFlow reports whether e is placed by its parent's auto layout, where x and
 // y have no effect.
-func (s *session) inFlow(e *pen.Expanded) bool {
+func (s *canvas) inFlow(e *pen.Expanded) bool {
 	if e.Parent == nil || e.Parent.Node.Type != "frame" {
 		return false
 	}
-	lay, _ := s.doc.EvalStr(e.Parent.Node, "layout", s.themeOf(e.Parent))
+	lay, _ := s.Doc.EvalStr(e.Parent.Node, "layout", s.Doc.ThemeAt(e.Parent))
 	if lay == "none" {
 		return false
 	}
-	pos, _ := s.doc.EvalStr(e.Node, "layoutPosition", s.themeOf(e))
+	pos, _ := s.Doc.EvalStr(e.Node, "layoutPosition", s.Doc.ThemeAt(e))
 	return pos != "absolute"
 }
 
-// startReorder turns a press on a lone auto-layout child into a reorder drag.
-func (s *session) startReorder(g *gesture) bool {
-	sel := s.selectionNodes()
-	if len(sel) != 1 || !s.inFlow(sel[0]) || s.docNode(sel[0]) == nil {
+func (s *canvas) startReorder(g *gesture) bool {
+	sel := s.SelectionNodes()
+	if len(sel) != 1 || !s.inFlow(sel[0]) || s.DocNode(sel[0]) == nil {
 		return false
 	}
-	g.kind, g.flow = "reorder", sel[0]
+	g.kind, g.flowPath = gestReorder, sel[0].Path()
 	return true
 }
 
 // updateReorder finds where the dragged layer would land among its in-flow
 // siblings by comparing the pointer with their midpoints along the parent's
 // main axis, and places the insertion line in that gap.
-func (s *session) updateReorder(g *gesture, dp P) {
-	e, parent := g.flow, g.flow.Parent
-	lay, _ := s.doc.EvalStr(parent.Node, "layout", s.themeOf(parent))
+func (s *canvas) updateReorder(g *gesture, dp P) {
+	e := s.FindPath(g.flowPath)
+	if e == nil {
+		return
+	}
+	parent := e.Parent
+	lay, _ := s.Doc.EvalStr(parent.Node, "layout", s.Doc.ThemeAt(parent))
 	g.flowVert = lay == "vertical"
 	axis := func(r pen.Rect) (lo, hi float64) {
 		if g.flowVert {
@@ -959,21 +782,21 @@ func (s *session) updateReorder(g *gesture, dp P) {
 	if g.flowVert {
 		ptr = dp.Y
 	}
-	own := s.docNode(e).Index()
-	gap, _ := axis(s.boxes[e])
+	own := s.DocNode(e).Index()
+	gap, _ := axis(s.layout().Boxes[e])
 	// Land after the previous in-flow sibling, so hidden and absolute layers
 	// between neighbours do not make an unchanged position look like a move.
 	slot, prevEnd, found, placed := own, 0.0, false, false
 	for _, sib := range parent.Children {
-		b, ok := s.boxes[sib]
+		b, ok := s.layout().Boxes[sib]
 		if sib == e || !ok || !s.inFlow(sib) {
 			continue
 		}
-		if on, ok := s.doc.EvalBool(sib.Node, "enabled", s.themeOf(sib)); ok && !on {
+		if on, ok := s.Doc.EvalBool(sib.Node, "enabled", s.Doc.ThemeAt(sib)); ok && !on {
 			continue
 		}
 		lo, hi := axis(b)
-		idx := s.docNode(sib).Index()
+		idx := s.DocNode(sib).Index()
 		if !placed && ptr < (lo+hi)/2 {
 			placed, gap = true, lo
 			if found {
@@ -991,43 +814,46 @@ func (s *session) updateReorder(g *gesture, dp P) {
 		slot-- // MoveNode counts after the layer has left its place
 	}
 	g.flowTo = slot
-	pb := s.boxes[parent]
+	pb := s.layout().Boxes[parent]
 	g.flowLine = pen.Rect{X: pb.X, Y: gap, W: pb.W}
 	if !g.flowVert {
 		g.flowLine = pen.Rect{X: gap, Y: pb.Y, H: pb.H}
 	}
 }
 
-func (s *session) finishReorder(g *gesture) {
-	n := s.docNode(g.flow)
+func (s *canvas) finishReorder(g *gesture) {
+	e := s.FindPath(g.flowPath)
+	if e == nil {
+		return
+	}
+	n := s.DocNode(e)
 	if g.flowTo == n.Index() {
 		return
 	}
-	if err := s.ws.MoveNode(n, n.Parent(), g.flowTo, "Reorder"); err != nil {
-		s.status = err.Error()
+	if err := s.WS.MoveNode(n, n.Parent(), g.flowTo, "Reorder"); err != nil {
+		s.Status = err.Error()
 	}
 }
 
 // dropFlowChildren takes layers that auto layout places out of a starting
 // move, and reports whether none are left to move.
-func (s *session) dropFlowChildren(g *gesture) bool {
+func (s *canvas) dropFlowChildren(g *gesture) bool {
 	for id := range g.basePos {
-		if e := s.findPath(id); e != nil && s.inFlow(e) {
+		if e := s.FindPath(id); e != nil && s.inFlow(e) {
 			delete(g.basePos, id)
 			delete(g.baseBox, id)
-			s.status = "Auto layout places this layer. Turn on Absolute position to move it freely."
+			s.Status = "Auto layout places this layer. Turn on Absolute position to move it freely."
 		}
 	}
 	return len(g.basePos) == 0
 }
 
-// moveTo moves e so its box starts at the document-space point x, y.
-func (s *session) moveTo(e *pen.Expanded, x, y float64, baseBox pen.Rect) {
-	s.ws.EditSimple("Move", func(d *pen.Document) { s.placeAt(e, x, y) })
+func (s *canvas) moveTo(e *pen.Expanded, x, y float64, baseBox pen.Rect) {
+	s.WS.EditSimple("Move", func(d *pen.Document) { s.placeAt(e, x, y) })
 }
 
 // placeAt is moveTo's write, for callers already inside an edit.
-func (s *session) placeAt(e *pen.Expanded, x, y float64) {
+func (s *canvas) placeAt(e *pen.Expanded, x, y float64) {
 	if appPrefs.SnapPixel {
 		x, y = math.Round(x), math.Round(y)
 	}
@@ -1036,9 +862,9 @@ func (s *session) placeAt(e *pen.Expanded, x, y float64) {
 
 // setPosition writes a document-space point as e's x and y, which the format
 // holds relative to the parent.
-func (s *session) setPosition(e *pen.Expanded, x, y float64) {
+func (s *canvas) setPosition(e *pen.Expanded, x, y float64) {
 	if e.Parent != nil {
-		if b, ok := s.boxes[e.Parent]; ok {
+		if b, ok := s.layout().Boxes[e.Parent]; ok {
 			x, y = x-b.X, y-b.Y
 		}
 	}
@@ -1046,11 +872,7 @@ func (s *session) setPosition(e *pen.Expanded, x, y float64) {
 	s.setProp(e, "y", y)
 }
 
-func (s *session) themeOf(e *pen.Expanded) pen.Theme {
-	return s.doc.ThemeAt(e)
-}
-
-func (s *session) applyResize(g *gesture, dp P, constrain bool) {
+func (s *canvas) applyResize(g *gesture, dp P, constrain bool) {
 	if g.oriented != nil {
 		s.applyOrientedResize(g, dp, constrain)
 		return
@@ -1077,9 +899,9 @@ func (s *session) applyResize(g *gesture, dp P, constrain bool) {
 		sx, sy = s, s
 		nb.W, nb.H = b.W*s, b.H*s
 	}
-	s.ws.EditSimple("Resize", func(d *pen.Document) {
+	s.WS.EditSimple("Resize", func(d *pen.Document) {
 		for id, bb := range g.baseBox {
-			e := s.findPath(id)
+			e := s.FindPath(id)
 			if e == nil {
 				continue
 			}
@@ -1109,7 +931,7 @@ func unionAll(m map[string]pen.Rect) (pen.Rect, bool) {
 		if first {
 			u, first = b, false
 		} else {
-			u = union(u, b)
+			u = u.Union(b)
 		}
 	}
 	return u, !first
@@ -1144,7 +966,7 @@ func resizeRect(b pen.Rect, h int, dx, dy float64) pen.Rect {
 	return pen.Rect{X: x0, Y: y0, W: max(1, x1-x0), H: max(1, y1-y0)}
 }
 
-func (s *session) applyMarquee(g *gesture) {
+func (s *canvas) applyMarquee(g *gesture) {
 	mr := pen.Rect{
 		X: min(g.start.X, g.last.X), Y: min(g.start.Y, g.last.Y),
 		W: math.Abs(g.last.X - g.start.X),
@@ -1153,9 +975,9 @@ func (s *session) applyMarquee(g *gesture) {
 	if mr.W < 2 && mr.H < 2 {
 		return
 	}
-	list := screensIn(s.roots)
-	if s.enter != "" {
-		if e := s.findPath(s.enter); e != nil {
+	list := screensIn(s.layout().Roots)
+	if s.Enter != "" {
+		if e := s.FindPath(s.Enter); e != nil {
 			list = e.Children
 		} else {
 			list = nil
@@ -1164,7 +986,7 @@ func (s *session) applyMarquee(g *gesture) {
 	seen := map[string]bool{}
 	var sel []string
 	if g.additive {
-		sel = append(sel, s.sel...)
+		sel = append(sel, s.Sel...)
 		for _, id := range sel {
 			seen[id] = true
 		}
@@ -1185,13 +1007,13 @@ func (s *session) applyMarquee(g *gesture) {
 		walk(list)
 		paths := map[string]bool{}
 		for _, e := range hits {
-			paths[s.pathOf(e)] = true
+			paths[e.Path()] = true
 		}
 		for _, e := range hits {
-			p := s.pathOf(e)
+			p := e.Path()
 			ancestor := false
 			for cur := e.Parent; cur != nil; cur = cur.Parent {
-				if paths[s.pathOf(cur)] {
+				if paths[cur.Path()] {
 					ancestor = true
 					break
 				}
@@ -1201,40 +1023,38 @@ func (s *session) applyMarquee(g *gesture) {
 				sel = append(sel, p)
 			}
 		}
-		s.sel = sel
+		s.Sel = sel
 		return
 	}
 	for _, c := range list {
 		if !s.drawnOverlaps(c, mr) {
 			continue
 		}
-		if id := s.pathOf(c); !seen[id] {
+		if id := c.Path(); !seen[id] {
 			seen[id] = true
 			sel = append(sel, id)
 		}
 	}
-	s.sel = sel
+	s.Sel = sel
 }
 
 // drawnOverlaps reports whether e as drawn, rotation included, overlaps r.
 // Marquee selection takes any node the marquee touches, so a rotated node
 // is tested by its rotated outline rather than its layout box.
-func (s *session) drawnOverlaps(e *pen.Expanded, r pen.Rect) bool {
+func (s *canvas) drawnOverlaps(e *pen.Expanded, r pen.Rect) bool {
 	q, ok := s.quadOf(e)
 	return ok && quadOverlapsRect(q, r)
 }
 
-// ---------- snapping ----------
-
-func (s *session) snapDelta(g *gesture, dx, dy float64) (float64, float64) {
+func (cv *canvas) snapDelta(g *gesture, dx, dy float64) (float64, float64) {
 	var moving pen.Rect
 	for _, b := range g.baseBox {
 		moving = b
 	}
 	moving.X += dx
 	moving.Y += dy
-	cx := &snapAxis{tol: 6 / s.zoom}
-	cy := &snapAxis{tol: 6 / s.zoom}
+	cx := &snapAxis{tol: 6 / cv.zoom}
+	cy := &snapAxis{tol: 6 / cv.zoom}
 	var all []*pen.Expanded
 	var gather func(list []*pen.Expanded)
 	gather = func(list []*pen.Expanded) {
@@ -1243,22 +1063,22 @@ func (s *session) snapDelta(g *gesture, dx, dy float64) (float64, float64) {
 			gather(e.Children)
 		}
 	}
-	gather(s.roots)
+	gather(cv.layout().Roots)
 	for _, e := range all {
-		if _, skip := g.baseBox[s.pathOf(e)]; skip {
+		if _, skip := g.baseBox[e.Path()]; skip {
 			continue
 		}
 		// skip descendants of a moving node
 		skip := false
 		for cur := e; cur != nil; cur = cur.Parent {
-			if _, ok := g.baseBox[s.pathOf(cur)]; ok {
+			if _, ok := g.baseBox[cur.Path()]; ok {
 				skip = true
 			}
 		}
 		if skip {
 			continue
 		}
-		b, ok := s.boxes[e]
+		b, ok := cv.layout().Boxes[e]
 		if !ok {
 			continue
 		}
@@ -1273,7 +1093,7 @@ func (s *session) snapDelta(g *gesture, dx, dy float64) (float64, float64) {
 			}
 		}
 	}
-	sibs := s.siblingBoxes(g)
+	sibs := cv.siblingBoxes(g)
 	spX := equalSpacingSnap(moving, sibs, true, cx.tol)
 	spY := equalSpacingSnap(moving, sibs, false, cx.tol)
 	// the closest snap wins; an equal-spacing snap replaces the edge guide
@@ -1298,16 +1118,15 @@ func (s *session) snapDelta(g *gesture, dx, dy float64) (float64, float64) {
 	return dx, dy
 }
 
-// siblingBoxes returns the boxes of the moving node's siblings.
-func (s *session) siblingBoxes(g *gesture) []pen.Rect {
+func (s *canvas) siblingBoxes(g *gesture) []pen.Rect {
 	var id string
 	for id = range g.baseBox {
 	}
-	e := s.findPath(id)
+	e := s.FindPath(id)
 	if e == nil {
 		return nil
 	}
-	list := s.roots
+	list := s.layout().Roots
 	if e.Parent != nil {
 		list = e.Parent.Children
 	}
@@ -1316,7 +1135,7 @@ func (s *session) siblingBoxes(g *gesture) []pen.Rect {
 		if sib == e {
 			continue
 		}
-		if b, ok := s.boxes[sib]; ok {
+		if b, ok := s.layout().Boxes[sib]; ok {
 			out = append(out, b)
 		}
 	}
@@ -1337,34 +1156,35 @@ func (s *snapAxis) consider(from, to float64) {
 	}
 }
 
-// ---------- drop ----------
-
-func (s *session) drop(pt P, ev ui.InputEvent) {
-	g := s.drag
-	s.drag = nil
+func (cv *canvas) drop(pt P, ev ui.InputEvent) {
+	g := cv.drag
+	cv.drag = nil
 	if g == nil {
 		return
 	}
 	if !g.pinned {
-		s.status = ""
+		cv.Status = ""
+	}
+	if g.mode != nil {
+		g.mode.release(cv, g)
+		g.guides = nil
+		g.spacing = nil
+		return
 	}
 	switch g.kind {
-	case "move", "resize", "rotate", "scale", "fill", "spacing":
-		s.ws.EndGesture()
-	case "ptmove", "hmove":
-		s.ws.EndGesture()
-		s.writeBackPoints("Edit path")
-	case "reorder":
-		s.finishReorder(g)
-	case "press":
+	case gestMove, gestResize, gestRotate, gestScale, gestFill, gestSpacing:
+		cv.WS.EndGesture()
+	case gestReorder:
+		cv.finishReorder(g)
+	case gestPress:
 		if !g.moved && g.drill != "" {
-			s.sel = []string{g.drill}
-			s.reveal = g.drill
+			cv.Sel = []string{g.drill}
+			cv.reveal = g.drill
 		}
-	case "draw":
-		s.finishDraw(g)
-	case "zoom":
-		s.finishZoom(g, pt, ev.Mods&ui.Alt != 0)
+	case gestDraw:
+		cv.finishDraw(g)
+	case gestZoom:
+		cv.finishZoom(g, pt, ev.Mods&ui.Alt != 0)
 	}
 	g.guides = nil
 	g.spacing = nil
@@ -1372,32 +1192,31 @@ func (s *session) drop(pt P, ev ui.InputEvent) {
 
 // finishZoom zooms in or out at pt for a click, or fits the dragged region
 // to the view. A drag under 4 screen px on either axis counts as a click.
-func (s *session) finishZoom(g *gesture, pt P, out bool) {
+func (cv *canvas) finishZoom(g *gesture, pt P, out bool) {
 	r := pen.Rect{
 		X: min(g.start.X, g.last.X), Y: min(g.start.Y, g.last.Y),
 		W: math.Abs(g.last.X - g.start.X), H: math.Abs(g.last.Y - g.start.Y),
 	}
 	switch {
 	case out:
-		s.zoomAt(pt, 0.5)
-	case r.W*s.zoom < 4 || r.H*s.zoom < 4:
-		s.zoomAt(pt, 2)
+		cv.zoomAt(pt, 0.5)
+	case r.W*cv.zoom < 4 || r.H*cv.zoom < 4:
+		cv.zoomAt(pt, 2)
 	default:
-		s.fitRect(r, s.viewW, s.viewH)
+		cv.fitRect(r, cv.viewW, cv.viewH)
 	}
 }
 
-// finishDraw creates the drawn node as one transaction.
-func (s *session) finishDraw(g *gesture) {
+func (s *canvas) finishDraw(g *gesture) {
 	r := g.drawR
 	clicked := r.W < 4 && r.H < 4
-	if clicked && s.tool != toolText && s.tool != toolNote {
-		s.tool = toolSelect
+	if clicked && s.Tool != session.ToolText && s.Tool != session.ToolNote {
+		s.Tool = session.ToolSelect
 		return
 	}
-	parent := s.drawParent()
+	parent := s.DrawParent()
 	var created *pen.Node
-	err := s.ws.Edit("Draw", func(d *pen.Document) error {
+	err := s.WS.Edit("Draw", func(d *pen.Document) error {
 		n := s.newShape(d, r, clicked)
 		if n == nil {
 			return fmt.Errorf("no shape for tool")
@@ -1407,61 +1226,44 @@ func (s *session) finishDraw(g *gesture) {
 		return nil
 	})
 	if err != nil {
-		s.status = err.Error()
+		s.Status = err.Error()
 	}
-	s.tool = toolSelect
+	s.Tool = session.ToolSelect
 	if created != nil {
-		s.refresh()
-		if e := s.findPath(created.ID); e != nil {
-			s.sel = []string{s.pathOf(e)}
+		if e := s.FindPath(created.ID); e != nil {
+			s.Sel = []string{e.Path()}
 		}
 	}
 }
 
-// drawParent is the container a drawn node lands in (the entered
-// container, else the canvas root).
-func (s *session) drawParent() *pen.Node {
-	if s.enter != "" {
-		if e := s.findPath(s.enter); e != nil && isContainer(e.Node) {
-			return e.Node
-		}
-	}
-	return nil
-}
-
-// isContainer reports whether the node type holds children.
-func isContainer(n *pen.Node) bool {
-	return n.Type == "frame" || n.Type == "group" || n.Type == "ref"
-}
-
-func (s *session) newShape(d *pen.Document, r pen.Rect, clicked bool) *pen.Node {
+func (s *canvas) newShape(d *pen.Document, r pen.Rect, clicked bool) *pen.Node {
 	mk := func(t string, props map[string]any) *pen.Node {
 		n := &pen.Node{Type: t, ID: d.NewID(t), Props: props}
 		return n
 	}
 	x, y := r.X, r.Y
 	w, h := r.W, r.H
-	switch s.tool {
-	case toolFrame:
+	switch s.Tool {
+	case session.ToolFrame:
 		if clicked {
 			w, h = 100, 100
 		}
 		return mk("frame", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": "#FFFFFF", "clip": true})
-	case toolRect:
+	case session.ToolRect:
 		if clicked {
 			w, h = 100, 100
 		}
 		return mk("rectangle", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": "#D9D9D9"})
-	case toolEllipse:
+	case session.ToolEllipse:
 		if clicked {
 			w, h = 100, 100
 		}
 		return mk("ellipse", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": "#D9D9D9"})
-	case toolText:
+	case session.ToolText:
 		return mk("text", map[string]any{"x": x, "y": y, "width": "fit", "height": "fit", "content": "Text", "fontSize": 16.0, "fill": "#202430"})
-	case toolNote:
+	case session.ToolNote:
 		return mk("note", map[string]any{"x": x, "y": y, "width": 160.0, "height": 120.0, "content": "Note"})
-	case toolLine:
+	case session.ToolLine:
 		n := mk("path", map[string]any{
 			"x": x, "y": y, "width": w, "height": h,
 			"geometry":    fmt.Sprintf("M0 0 L%g %g", r.W, r.H),
@@ -1469,12 +1271,12 @@ func (s *session) newShape(d *pen.Document, r pen.Rect, clicked bool) *pen.Node 
 			"strokeWidth": 2.0,
 		})
 		return n
-	case toolPolygon:
+	case session.ToolPolygon:
 		if clicked {
 			w, h = 100, 100
 		}
 		return mk("polygon", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": "#D9D9D9", "polygonCount": 5.0})
-	case toolIcon:
+	case session.ToolIcon:
 		if clicked {
 			w, h = 24, 24
 		}
@@ -1483,193 +1285,40 @@ func (s *session) newShape(d *pen.Document, r pen.Rect, clicked bool) *pen.Node 
 	return nil
 }
 
-// ---------- keyboard ----------
-
-func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
+func (cv *canvas) key(c *ui.Context, ev ui.InputEvent) bool {
 	cmd := ev.Mods&ui.Cmd != 0
 	shift := ev.Mods&ui.Shift != 0
-	alt := ev.Mods&ui.Alt != 0
-	// SLIDE-01: presentation mode keys take precedence.
-	if s.presenting() {
-		switch ev.Key {
-		case ui.KeyEscape:
-			s.presentIdx = -1
-		case ui.KeyRight, ui.KeyDown, ui.KeySpace, ui.KeyEnter:
-			s.presentNav(1)
-		case ui.KeyLeft, ui.KeyUp:
-			s.presentNav(-1)
-		}
+	// Presentation owns every key.
+	if cv.present.active() {
+		return cv.present.key(cv, ev)
+	}
+	if cv.textHotkey(ev) {
 		return true
 	}
-	if s.textHotkey(ev) {
+	if found := keyCommand(ev); found != nil {
+		found.run(cv, c)
 		return true
+	}
+	for _, m := range cv.keyModes(ev.Key) {
+		if m.active() && m.key(cv, ev) {
+			return true
+		}
 	}
 	switch {
-	case ev.Key == ui.KeyF5:
-		s.startPresent()
-		return true
-	case cmd && ev.Key == ui.KeyZ && !shift:
-		s.ws.Undo()
-		return true
-	case cmd && (ev.Key == ui.KeyY || (ev.Key == ui.KeyZ && shift)):
-		s.ws.Redo()
-		return true
-	case cmd && ev.Key == ui.KeyA && !alt:
-		s.selectAll()
-		return true
-	case cmd && ev.Key == ui.KeyC && shift && !alt:
-		s.copyAsPNG()
-		return true
-	case cmd && ev.Key == ui.KeyC && alt && !shift:
-		s.copyAsHTML()
-		return true
-	case !cmd && alt && !shift && ev.Key == ui.KeyR:
-		s.copyAsReact(htmlReact)
-		return true
-	case !cmd && alt && !shift && ev.Key == ui.KeyT:
-		s.copyAsReact(htmlReactTailwind)
-		return true
-	case cmd && ev.Key == ui.KeyC && !alt && !shift:
-		s.copySelection(false)
-		return true
-	case cmd && ev.Key == ui.KeyX && !alt:
-		s.copySelection(true)
-		return true
-	case cmd && ev.Key == ui.KeyV && !alt && !shift:
-		s.pasteAtSelection(c)
-		return true
-	case cmd && ev.Key == ui.KeyR && shift:
-		s.paste(c, true)
-		return true
-	case cmd && ev.Key == ui.KeyD && !alt:
-		s.duplicate()
-		return true
-	case cmd && ev.Key == ui.KeyG && alt:
-		s.wrapFrame()
-		return true
-	case cmd && ev.Key == ui.KeyG && !shift:
-		s.groupSelection()
-		return true
-	case cmd && ev.Key == ui.KeyG && shift:
-		s.ungroup()
-		return true
-	case cmd && ev.Key == ui.KeyK && alt:
-		s.createComponent()
-		return true
-	case cmd && ev.Key == ui.KeyX && alt:
-		s.detachInstance()
-		return true
-	case cmd && ev.Key == ui.KeyBracketRight:
-		s.reorder(1)
-		return true
-	case cmd && ev.Key == ui.KeyBracketLeft:
-		s.reorder(-1)
-		return true
-	case ev.Key == ui.KeyBracketRight && !cmd:
-		s.reorder(1)
-		return true
-	case ev.Key == ui.KeyBracketLeft && !cmd:
-		s.reorder(-1)
-		return true
-	case ev.Key == ui.KeyA && shift && !cmd && !alt:
-		s.setFlex(true)
-		return true
-	case ev.Key == ui.KeyA && shift && alt:
-		s.setFlex(false)
-		return true
-	case ev.Key == ui.KeyH && shift && !cmd:
-		s.flip(true)
-		return true
-	case ev.Key == ui.KeyV && shift && !cmd:
-		s.flip(false)
-		return true
-	case ev.Key == ui.KeyW && alt && !cmd:
-		s.alignSelection("top")
-		return true
-	case ev.Key == ui.KeyA && alt && !cmd:
-		s.alignSelection("left")
-		return true
-	case ev.Key == ui.KeyS && alt && !cmd:
-		s.alignSelection("bottom")
-		return true
-	case ev.Key == ui.KeyD && alt && !cmd:
-		s.alignSelection("right")
-		return true
-	case ev.Key == ui.KeyH && alt && !cmd:
-		s.alignSelection("hcenter")
-		return true
-	case ev.Key == ui.KeyV && alt && !cmd:
-		s.alignSelection("vcenter")
-		return true
-	case ev.Key == ui.Key1 && shift:
-		s.zoomFitAll()
-		return true
-	case ev.Key == ui.Key2 && shift:
-		s.zoomFitSel()
-		return true
-	case cmd && ev.Key == ui.Key0:
-		s.zoomAt(P{s.viewW / 2, s.viewH / 2}, 1/s.zoom)
-		return true
-	case cmd && (ev.Key == ui.KeyEqual || ev.Key == ui.KeyMinus):
-		f := math.Exp(0.2)
-		if ev.Key == ui.KeyMinus {
-			f = 1 / f
-		}
-		s.zoomAt(P{s.viewW / 2, s.viewH / 2}, f)
-		return true
-	case cmd && ev.Key == ui.KeyQuote && !shift:
-		appPrefs.PixelGrid = !appPrefs.PixelGrid
-		appPrefs.save()
-		return true
-	case cmd && ev.Key == ui.KeyQuote && shift:
-		appPrefs.SnapPixel = !appPrefs.SnapPixel
-		appPrefs.save()
-		s.status = map[bool]string{true: "Snap to pixel on", false: "Snap to pixel off"}[appPrefs.SnapPixel]
-		return true
 	case ev.Key == ui.KeyEscape:
-		switch {
-		case s.fillFocus.crop:
-			s.fillFocus.crop = false
-		case s.pathEdit != "":
-			s.exitPathEdit()
-		case len(s.penPts) > 0:
-			s.commitPen()
-			s.tool = toolSelect
-		case s.textEdit != "":
-			s.commitTextEdit()
-		case s.enter != "":
-			s.exitEnter()
-		default:
-			s.sel = nil
+		if cv.Enter != "" {
+			cv.exitEnter()
+		} else {
+			cv.Sel = nil
 		}
 		return true
 	case ev.Key == ui.KeyEnter:
-		if s.fillFocus.crop {
-			s.fillFocus.crop = false
-			return true
-		}
-		if len(s.penPts) > 0 {
-			s.commitPen()
-			s.tool = toolSelect
-			return true
-		}
-		if s.pathEdit != "" {
-			s.exitPathEdit()
-			return true
-		}
 		if shift {
-			return s.selectParents()
+			return cv.selectParents()
 		}
-		return s.selectChildren()
+		return cv.selectChildren()
 	case ev.Key == ui.KeyDelete || ev.Key == ui.KeyBackspace:
-		if s.pathEdit != "" {
-			s.deletePoint()
-			return true
-		}
-		s.deleteSelection()
-		return true
-	case ev.Key == ui.KeyX && s.pathEdit != "" && !cmd:
-		s.splitAtPoint()
+		cv.deleteSelection()
 		return true
 	case ev.Key == ui.KeyLeft, ev.Key == ui.KeyRight, ev.Key == ui.KeyUp, ev.Key == ui.KeyDown:
 		d := appPrefs.NudgeSmall
@@ -1687,18 +1336,18 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 		case ui.KeyDown:
 			dy = d
 		}
-		if !s.reorderInFlow(dx, dy) {
-			s.nudge(dx, dy)
+		if !cv.reorderInFlow(dx, dy) {
+			cv.nudge(dx, dy)
 		}
 		return true
 	}
 	if !cmd && !shift && ev.Mods&ui.Alt == 0 {
 		for _, t := range toolOrder {
 			if ev.Key == t.key {
-				if len(s.penPts) > 0 {
-					s.commitPen()
+				if cv.pen.active() {
+					cv.commitPen()
 				}
-				s.tool = t.kind
+				cv.Tool = t.kind
 				return true
 			}
 		}
@@ -1708,59 +1357,58 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 
 // selectChildren is Enter: edit a lone text or path, else select the children
 // of the selected containers.
-func (s *session) selectChildren() bool {
-	sel := s.selectionNodes()
+func (cv *canvas) selectChildren() bool {
+	sel := cv.SelectionNodes()
 	if len(sel) == 1 {
 		switch sel[0].Node.Type {
 		case "text", "note":
-			s.startTextEdit(sel[0])
+			cv.startTextEdit(sel[0])
 			return true
 		case "path":
-			s.enterPathEdit(sel[0])
+			cv.enterPathEdit(sel[0])
 			return true
 		}
 	}
 	var kids []string
 	for _, e := range sel {
 		for _, k := range e.Children {
-			kids = append(kids, s.pathOf(k))
+			kids = append(kids, k.Path())
 		}
 	}
 	if len(kids) == 0 {
 		return false
 	}
-	s.sel = kids
-	s.reveal = kids[0]
+	cv.Sel = kids
+	cv.reveal = kids[0]
 	return true
 }
 
-// selectParents is Shift+Enter: select the parents of the selected layers.
-func (s *session) selectParents() bool {
+func (cv *canvas) selectParents() bool {
 	var parents []string
-	for _, e := range s.selectionNodes() {
+	for _, e := range cv.SelectionNodes() {
 		if e.Parent == nil {
 			return false
 		}
-		if id := s.pathOf(e.Parent); !slices.Contains(parents, id) {
+		if id := e.Parent.Path(); !slices.Contains(parents, id) {
 			parents = append(parents, id)
 		}
 	}
 	if len(parents) == 0 {
 		return false
 	}
-	s.sel = parents
-	s.reveal = parents[0]
+	cv.Sel = parents
+	cv.reveal = parents[0]
 	return true
 }
 
 // reorderInFlow turns an arrow key on a lone auto-layout child into a swap
 // with its neighbour along the layout's axis, and reports whether it did.
-func (s *session) reorderInFlow(dx, dy float64) bool {
-	sel := s.selectionNodes()
+func (s *canvas) reorderInFlow(dx, dy float64) bool {
+	sel := s.SelectionNodes()
 	if len(sel) != 1 || !s.inFlow(sel[0]) {
 		return false
 	}
-	lay, _ := s.doc.EvalStr(sel[0].Parent.Node, "layout", s.themeOf(sel[0].Parent))
+	lay, _ := s.Doc.EvalStr(sel[0].Parent.Node, "layout", s.Doc.ThemeAt(sel[0].Parent))
 	d := dx
 	if lay == "vertical" {
 		d = dy
@@ -1774,14 +1422,14 @@ func (s *session) reorderInFlow(dx, dy float64) bool {
 	return true
 }
 
-func (s *session) nudge(dx, dy float64) {
-	sel := s.selectionNodes()
+func (s *canvas) nudge(dx, dy float64) {
+	sel := s.SelectionNodes()
 	if len(sel) == 0 {
 		return
 	}
-	s.ws.EditSimple("Nudge", func(d *pen.Document) {
+	s.WS.EditSimple("Nudge", func(d *pen.Document) {
 		for _, e := range sel {
-			b, ok := s.boxes[e]
+			b, ok := s.layout().Boxes[e]
 			if !ok || s.inFlow(e) {
 				continue
 			}
@@ -1790,29 +1438,29 @@ func (s *session) nudge(dx, dy float64) {
 	})
 }
 
-func (s *session) deleteSelection() {
+func (s *canvas) deleteSelection() {
 	var nodes []*pen.Node
-	for _, e := range s.selectionNodes() {
-		if n := s.docNode(e); n != nil {
+	for _, e := range s.SelectionNodes() {
+		if n := s.DocNode(e); n != nil {
 			nodes = append(nodes, n)
 		} else {
-			s.status = "Instance contents can't be deleted; detach or override"
+			s.Status = "Instance contents can't be deleted; detach or override"
 		}
 	}
 	if len(nodes) == 0 {
 		return
 	}
-	if err := s.ws.Delete(nodes...); err != nil {
-		s.status = err.Error()
+	if err := s.WS.Delete(nodes...); err != nil {
+		s.Status = err.Error()
 	}
-	s.sel = nil
+	s.Sel = nil
 }
 
-func (s *session) duplicate() {
-	sel := s.selectionNodes()
+func (s *canvas) duplicate() {
+	sel := s.SelectionNodes()
 	var docNodes []*pen.Node
 	for _, e := range sel {
-		if n := s.docNode(e); n != nil {
+		if n := s.DocNode(e); n != nil {
 			docNodes = append(docNodes, n)
 		}
 	}
@@ -1820,14 +1468,14 @@ func (s *session) duplicate() {
 		return
 	}
 	var created []*pen.Node
-	s.ws.EditSimple("Duplicate", func(d *pen.Document) {
+	s.WS.EditSimple("Duplicate", func(d *pen.Document) {
 		for _, n := range docNodes {
 			parent := n.Parent()
 			idx := n.Index() + 1
 			var cp *pen.Node
 			if n.Reusable() {
 				// duplicating an origin creates an instance, not a copy
-				// of the component (COMP-01).
+				// of the component.
 				cp = &pen.Node{Type: "ref", Props: map[string]any{"ref": n.ID}}
 				if x, ok := n.Num("x"); ok {
 					cp.Set("x", x+12)
@@ -1851,17 +1499,15 @@ func (s *session) duplicate() {
 		}
 	})
 	if len(created) > 0 {
-		s.refresh()
-		s.sel = nil
+		s.Sel = nil
 		for _, n := range created {
-			if e := s.findPath(n.ID); e != nil {
-				s.sel = append(s.sel, s.pathOf(e))
+			if e := s.FindPath(n.ID); e != nil {
+				s.Sel = append(s.Sel, e.Path())
 			}
 		}
 	}
 }
 
-// reID assigns fresh IDs through a cloned subtree.
 func reID(d *pen.Document, n *pen.Node) {
 	used := map[string]bool{}
 	d.EachNode(func(x *pen.Node) bool { used[x.ID] = true; return true })
@@ -1881,47 +1527,45 @@ func reID(d *pen.Document, n *pen.Node) {
 	walk(n)
 }
 
-func (s *session) groupSelection() {
-	sel := s.selectionNodes()
+func (s *canvas) groupSelection() {
+	sel := s.SelectionNodes()
 	var nodes []*pen.Node
 	for _, e := range sel {
-		if n := s.docNode(e); n != nil {
+		if n := s.DocNode(e); n != nil {
 			nodes = append(nodes, n)
 		}
 	}
-	g, err := s.ws.Group(nodes, "Group")
+	g, err := s.WS.Group(nodes, "Group")
 	if err != nil {
-		s.status = err.Error()
+		s.Status = err.Error()
 		return
 	}
-	s.refresh()
-	if e := s.findPath(g.ID); e != nil {
-		s.sel = []string{s.pathOf(e)}
+	if e := s.FindPath(g.ID); e != nil {
+		s.Sel = []string{e.Path()}
 	}
 }
 
-func (s *session) ungroup() {
-	sel := s.selectionNodes()
+func (s *canvas) ungroup() {
+	sel := s.SelectionNodes()
 	var nodes []*pen.Node
 	for _, e := range sel {
-		if n := s.docNode(e); n != nil {
+		if n := s.DocNode(e); n != nil {
 			nodes = append(nodes, n)
 		}
 	}
-	if err := s.ws.Ungroup(nodes...); err != nil {
-		s.status = err.Error()
+	if err := s.WS.Ungroup(nodes...); err != nil {
+		s.Status = err.Error()
 	}
-	s.refresh()
 }
 
-func (s *session) reorder(dir int) {
-	sel := s.selectionNodes()
+func (s *canvas) reorder(dir int) {
+	sel := s.SelectionNodes()
 	if len(sel) == 0 {
 		return
 	}
-	s.ws.EditSimple("Reorder", func(d *pen.Document) {
+	s.WS.EditSimple("Reorder", func(d *pen.Document) {
 		for _, e := range sel {
-			n := s.docNode(e)
+			n := s.DocNode(e)
 			if n == nil {
 				continue
 			}
@@ -1949,95 +1593,86 @@ func (s *session) reorder(dir int) {
 	})
 }
 
-// ---------- component actions ----------
-
-func (s *session) createComponent() {
-	sel := s.selectionNodes()
+func (s *canvas) createComponent() {
+	sel := s.SelectionNodes()
 	var nodes []*pen.Node
 	for _, e := range sel {
-		if n := s.docNode(e); n != nil {
+		if n := s.DocNode(e); n != nil {
 			nodes = append(nodes, n)
 		}
 	}
 	if len(nodes) == 0 {
-		s.status = "Select layers to make a component"
+		s.Status = "Select layers to make a component"
 		return
 	}
 	var target *pen.Node
 	if len(nodes) == 1 {
 		target = nodes[0]
-		s.ws.EditSimple("Create component", func(d *pen.Document) {
+		s.WS.EditSimple("Create component", func(d *pen.Document) {
 			target.Set("reusable", true)
 		})
 		return
 	}
-	g, err := s.ws.Group(nodes, "Create component")
+	g, err := s.WS.Group(nodes, "Create component")
 	if err != nil {
-		s.status = err.Error()
+		s.Status = err.Error()
 		return
 	}
-	s.ws.EditSimple("Create component", func(d *pen.Document) {
+	s.WS.EditSimple("Create component", func(d *pen.Document) {
 		g.Set("reusable", true)
 	})
-	s.refresh()
-	if e := s.findPath(g.ID); e != nil {
-		s.sel = []string{s.pathOf(e)}
+	if e := s.FindPath(g.ID); e != nil {
+		s.Sel = []string{e.Path()}
 	}
 }
 
-// insertInstance places a ref to a component.
-func (s *session) insertInstance(comp *pen.Node, at P) {
+func (s *canvas) insertInstance(comp *pen.Node, at P) {
 	s.insertInstanceID(comp.ID, at)
 }
 
 // insertInstanceID places a ref by id, including library aliases
-// ("alias:id") — LIB-01.
-func (s *session) insertInstanceID(id string, at P) {
-	parent := s.drawParent()
-	n, err := s.ws.Instantiate(id, parent, at.X, at.Y)
+// ("alias:id").
+func (s *canvas) insertInstanceID(id string, at P) {
+	parent := s.DrawParent()
+	n, err := s.WS.Instantiate(id, parent, at.X, at.Y)
 	if err != nil {
-		s.status = err.Error()
+		s.Status = err.Error()
 		return
 	}
-	s.refresh()
-	if e := s.findPath(n.ID); e != nil {
-		s.sel = []string{s.pathOf(e)}
+	if e := s.FindPath(n.ID); e != nil {
+		s.Sel = []string{e.Path()}
 	}
 }
 
-// detachInstance expands a ref into an editable subtree copy.
-func (s *session) detachInstance() {
-	sel := s.selectionNodes()
+func (s *canvas) detachInstance() {
+	sel := s.SelectionNodes()
 	var done []string
 	for _, e := range sel {
-		n := s.docNode(e)
+		n := s.DocNode(e)
 		if n == nil || n.Type != "ref" {
 			continue
 		}
-		if err := s.ws.Detach(n); err != nil {
-			s.status = err.Error()
+		if err := s.WS.Detach(n); err != nil {
+			s.Status = err.Error()
 			continue
 		}
 		done = append(done, n.ID)
 	}
-	s.refresh()
-	s.sel = done
+	s.Sel = done
 }
 
 // goToComponent selects the selected instance's origin on the canvas
-// (COMP-04).
-func (s *session) goToComponent() {
-	for _, e := range s.selectionNodes() {
-		ref, _ := s.refOwner(e)
+func (s *canvas) goToComponent() {
+	for _, e := range s.SelectionNodes() {
+		ref, _ := s.RefOwner(e)
 		if ref == nil {
 			continue
 		}
-		origin := s.doc.Reusable(ref.RefID())
+		origin := s.Doc.Reusable(ref.RefID())
 		if origin == nil {
-			s.status = "Component lives in a library: " + ref.RefID()
+			s.Status = "Component lives in a library: " + ref.RefID()
 			return
 		}
-		s.refresh()
 		var target *pen.Expanded
 		var visit func(list []*pen.Expanded)
 		visit = func(list []*pen.Expanded) {
@@ -2049,11 +1684,11 @@ func (s *session) goToComponent() {
 				visit(x.Children)
 			}
 		}
-		visit(s.roots)
+		visit(s.layout().Roots)
 		if target != nil {
-			s.sel = []string{s.pathOf(target)}
+			s.Sel = []string{target.Path()}
 		} else {
-			s.status = "Component has no canvas origin to focus"
+			s.Status = "Component has no canvas origin to focus"
 		}
 		return
 	}
@@ -2061,15 +1696,15 @@ func (s *session) goToComponent() {
 
 // slotTarget reports whether e is an empty container inside an
 // instance — a slot — and returns the owning ref + descendant path.
-// Eligible empty origin frames become drop targets (COMP-06).
-func (s *session) slotTarget(e *pen.Expanded) (*pen.Node, string, bool) {
+// Eligible empty origin frames become drop targets.
+func (s *canvas) slotTarget(e *pen.Expanded) (*pen.Node, string, bool) {
 	if e == nil || len(e.Children) > 0 {
 		return nil, "", false
 	}
 	if e.Node.Type != "frame" && e.Node.Type != "group" {
 		return nil, "", false
 	}
-	ref, path := s.refOwner(e)
+	ref, path := s.RefOwner(e)
 	if ref == nil || path == "" {
 		return nil, "", false
 	}
@@ -2079,13 +1714,13 @@ func (s *session) slotTarget(e *pen.Expanded) (*pen.Node, string, bool) {
 // insertIntoSlot puts an instance of the component with the given id, which
 // may be library-qualified, into the selected slot via a children-list
 // replacement on the owning ref.
-func (s *session) insertIntoSlot(compID string) {
-	for _, e := range s.selectionNodes() {
+func (s *canvas) insertIntoSlot(compID string) {
+	for _, e := range s.SelectionNodes() {
 		ref, path, ok := s.slotTarget(e)
 		if !ok {
 			continue
 		}
-		s.ws.EditSimple("Insert into slot", func(d *pen.Document) {
+		s.WS.EditSimple("Insert into slot", func(d *pen.Document) {
 			s.setDescendant(ref, path, "children", []any{map[string]any{
 				"type": "ref", "ref": compID,
 				"id": d.NewID("ref"),
@@ -2093,19 +1728,18 @@ func (s *session) insertIntoSlot(compID string) {
 				"width": "fill", "height": "fill",
 			}})
 		})
-		s.refresh()
 	}
 }
 
 // pasteIntoSlot writes clipboard nodes into the selected slot as a
 // children-list replacement.
-func (s *session) pasteIntoSlot(raw string) {
+func (s *canvas) pasteIntoSlot(raw string) {
 	var p clipPayload
 	if json.Unmarshal([]byte(raw), &p) != nil || p.Type != clipType || len(p.Nodes) == 0 {
-		s.status = "Nothing to paste"
+		s.Status = "Nothing to paste"
 		return
 	}
-	sel := s.selectionNodes()
+	sel := s.SelectionNodes()
 	if len(sel) != 1 {
 		return
 	}
@@ -2113,7 +1747,7 @@ func (s *session) pasteIntoSlot(raw string) {
 	if !ok {
 		return
 	}
-	err := s.ws.Edit("Paste into slot", func(d *pen.Document) error {
+	err := s.WS.Edit("Paste into slot", func(d *pen.Document) error {
 		var kids []any
 		for _, rawN := range p.Nodes {
 			n, err := pen.ParseNode(rawN)
@@ -2130,77 +1764,23 @@ func (s *session) pasteIntoSlot(raw string) {
 		return nil
 	})
 	if err != nil {
-		s.status = err.Error()
+		s.Status = err.Error()
 	}
-	s.refresh()
 }
 
-// ---------- viewport ----------
-
-func (s *session) zoomAt(pt P, factor float64) {
-	z := math.Max(0.05, math.Min(64, s.zoom*factor))
-	s.panX = pt.X - (pt.X-s.panX)*z/s.zoom
-	s.panY = pt.Y - (pt.Y-s.panY)*z/s.zoom
-	s.zoom = z
+func (cv *canvas) zoomFit(viewW, viewH float64) {
+	if u, ok := cv.layout().Bounds(); ok {
+		cv.fitRect(u, viewW, viewH)
+	}
 }
 
-func (s *session) zoomFit(viewW, viewH float64) {
-	var u pen.Rect
-	first := true
-	for _, e := range s.roots {
-		if b, ok := s.boxes[e]; ok {
-			if first {
-				u, first = b, false
-			} else {
-				u = union(u, b)
-			}
-		}
-	}
-	if first {
-		return
-	}
-	s.fitRect(u, viewW, viewH)
-}
+func (cv *canvas) zoomFitAll() { cv.zoomFit(cv.viewW, cv.viewH) }
 
-// zoomFitAll fits the whole document (⇧1).
-func (s *session) zoomFitAll() { s.zoomFit(s.viewW, s.viewH) }
-
-// zoomFitSel fits the current selection (⇧2).
-func (s *session) zoomFitSel() {
-	u, ok := s.selBox()
+func (cv *canvas) zoomFitSel() {
+	u, ok := cv.SelBox()
 	if !ok {
-		s.zoomFitAll()
+		cv.zoomFitAll()
 		return
 	}
-	s.fitRect(u, s.viewW, s.viewH)
-}
-
-func (s *session) fitRect(u pen.Rect, viewW, viewH float64) {
-	pad := float64(60)
-	if viewW <= 0 || viewH <= 0 {
-		viewW, viewH = 800, 600
-	}
-	z := min((viewW-pad*2)/u.W, (viewH-pad*2)/u.H)
-	z = math.Max(0.05, math.Min(64, z))
-	s.zoom = z
-	s.panX = pad + (viewW-pad*2-u.W*z)/2 - u.X*z
-	s.panY = pad + (viewH-pad*2-u.H*z)/2 - u.Y*z
-}
-
-func (s *session) sortSel() {
-	order := map[string]int{}
-	var all []string
-	var walk func(list []*pen.Expanded)
-	walk = func(list []*pen.Expanded) {
-		for _, e := range list {
-			p := s.pathOf(e)
-			all = append(all, p)
-			walk(e.Children)
-		}
-	}
-	walk(s.roots)
-	for i, p := range all {
-		order[p] = i
-	}
-	sort.Slice(s.sel, func(i, j int) bool { return order[s.sel[i]] < order[s.sel[j]] })
+	cv.fitRect(u, cv.viewW, cv.viewH)
 }

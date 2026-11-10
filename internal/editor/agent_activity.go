@@ -63,7 +63,6 @@ func agentSteps(c *ui.Context, steps []agentStep, key string, colors chromePalet
 	}
 }
 
-// errorPreview shortens long or many-lined error details, reporting whether it did.
 func errorPreview(details string) (string, bool) {
 	lines := strings.Split(details, "\n")
 	preview := strings.Join(lines[:min(len(lines), errorPreviewLines)], "\n")

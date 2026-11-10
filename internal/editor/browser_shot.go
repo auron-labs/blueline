@@ -17,7 +17,7 @@ import (
 	"math"
 	"time"
 
-	"penpoc/internal/pen"
+	"penpoc/internal/tools"
 )
 
 //go:embed page_shot.js
@@ -30,22 +30,6 @@ const (
 	maxShotSide = 16000
 )
 
-// shotScope is what a capture covers.
-type shotScope int
-
-const (
-	shotVisible shotScope = iota // what the view shows now
-	shotPage                     // the whole page, scrolled through
-	shotElement                  // one element, scrolled through
-)
-
-// pageShot is a captured image and its size in page pixels.
-type pageShot struct {
-	PNG           []byte
-	Width, Height float64
-}
-
-// shotRegion is an area of the page in document pixels.
 type shotRegion struct{ X, Y, W, H float64 }
 
 // shotMeasure is what the page reports before a capture.
@@ -57,7 +41,7 @@ type shotMeasure struct {
 // capturePage photographs the page, or the element rootExpr evaluates to.
 // grab returns a PNG of what the view shows. It blocks, so callers keep it
 // off the UI thread.
-func capturePage(ctx context.Context, page pageScripts, grab func() ([]byte, error), scope shotScope, rootExpr string) (pageShot, error) {
+func capturePage(ctx context.Context, page tools.PageScripts, grab func() ([]byte, error), scope tools.ShotScope, rootExpr string) (tools.PageShot, error) {
 	ctx, cancel := context.WithTimeout(ctx, shotTimeout)
 	defer cancel()
 	run := func(args string) (string, error) {
@@ -69,67 +53,67 @@ func capturePage(ctx context.Context, page pageScripts, grab func() ([]byte, err
 		return text, nil
 	}
 	root := "null"
-	if scope != shotVisible {
+	if scope != tools.ShotVisible {
 		root = rootExpr
 	}
-	text, err := run(fmt.Sprintf("'measure', %s, %t", root, scope == shotPage))
+	text, err := run(fmt.Sprintf("'measure', %s, %t", root, scope == tools.ShotPage))
 	if err != nil {
-		return pageShot{}, err
+		return tools.PageShot{}, err
 	}
 	var m shotMeasure
 	if err := json.Unmarshal([]byte(text), &m); err != nil {
-		return pageShot{}, errors.New("the page returned nothing")
+		return tools.PageShot{}, errors.New("the page returned nothing")
 	}
 	if m.Region.W > maxShotSide || m.Region.H > maxShotSide {
-		return pageShot{}, fmt.Errorf("the area is %.0f x %.0f pixels, too large to capture; choose a smaller element", m.Region.W, m.Region.H)
+		return tools.PageShot{}, fmt.Errorf("the area is %.0f x %.0f pixels, too large to capture; choose a smaller element", m.Region.W, m.Region.H)
 	}
-	if scope == shotVisible {
+	if scope == tools.ShotVisible {
 		data, err := grab()
 		if err != nil {
-			return pageShot{}, fmt.Errorf("capture failed: %w", err)
+			return tools.PageShot{}, fmt.Errorf("capture failed: %w", err)
 		}
 		img, err := png.Decode(bytes.NewReader(data))
 		if err != nil {
-			return pageShot{}, fmt.Errorf("capture failed: %w", err)
+			return tools.PageShot{}, fmt.Errorf("capture failed: %w", err)
 		}
 		ratio, err := shotRatio(img, m)
 		if err != nil {
-			return pageShot{}, err
+			return tools.PageShot{}, err
 		}
 		b := img.Bounds()
-		return pageShot{PNG: data, Width: float64(b.Dx()) / ratio, Height: float64(b.Dy()) / ratio}, nil
+		return tools.PageShot{PNG: data, Width: float64(b.Dx()) / ratio, Height: float64(b.Dy()) / ratio}, nil
 	}
 	defer func() {
 		_, _ = page.EvalContext(context.WithoutCancel(ctx), fmt.Sprintf("(%s)('restore')", pageShotJS))
 	}()
 
 	scrollRoot := "null"
-	if scope == shotElement {
+	if scope == tools.ShotElement {
 		scrollRoot = rootExpr
 	}
 	var canvas *shotCanvas
 	tiles := shotTiles(m.Region, m.VW, m.VH)
 	for i, want := range tiles {
-		text, err := run(fmt.Sprintf("'scroll', %s, %g, %g, %t", scrollRoot, want[0], want[1], i > 0 || scope == shotElement))
+		text, err := run(fmt.Sprintf("'scroll', %s, %g, %g, %t", scrollRoot, want[0], want[1], i > 0 || scope == tools.ShotElement))
 		if err != nil {
-			return pageShot{}, err
+			return tools.PageShot{}, err
 		}
 		var got [2]float64
 		if err := json.Unmarshal([]byte(text), &got); err != nil {
-			return pageShot{}, errors.New("the page returned nothing")
+			return tools.PageShot{}, errors.New("the page returned nothing")
 		}
 		data, err := grab()
 		if err != nil {
-			return pageShot{}, fmt.Errorf("capture failed: %w", err)
+			return tools.PageShot{}, fmt.Errorf("capture failed: %w", err)
 		}
 		tile, err := png.Decode(bytes.NewReader(data))
 		if err != nil {
-			return pageShot{}, fmt.Errorf("capture failed: %w", err)
+			return tools.PageShot{}, fmt.Errorf("capture failed: %w", err)
 		}
 		if canvas == nil {
 			ratio, err := shotRatio(tile, m)
 			if err != nil {
-				return pageShot{}, err
+				return tools.PageShot{}, err
 			}
 			canvas = newShotCanvas(m, ratio)
 		}
@@ -137,9 +121,9 @@ func capturePage(ctx context.Context, page pageScripts, grab func() ([]byte, err
 	}
 	var out bytes.Buffer
 	if err := png.Encode(&out, canvas.img); err != nil {
-		return pageShot{}, err
+		return tools.PageShot{}, err
 	}
-	return pageShot{PNG: out.Bytes(), Width: m.Region.W, Height: m.Region.H}, nil
+	return tools.PageShot{PNG: out.Bytes(), Width: m.Region.W, Height: m.Region.H}, nil
 }
 
 // shotRatio is how many image pixels the capture has per page pixel. A
@@ -154,7 +138,6 @@ func shotRatio(img image.Image, m shotMeasure) (float64, error) {
 	return rx, nil
 }
 
-// shotTiles lists the scroll positions whose view-sized pieces cover region.
 func shotTiles(r shotRegion, vw, vh float64) [][2]float64 {
 	var tiles [][2]float64
 	for y := r.Y; y < r.Y+r.H; y += vh {
@@ -165,7 +148,6 @@ func shotTiles(r shotRegion, vw, vh float64) [][2]float64 {
 	return tiles
 }
 
-// shotCanvas joins the pieces of a region.
 type shotCanvas struct {
 	region shotRegion
 	vw, vh float64
@@ -199,31 +181,4 @@ func span(want, got, view, start, length float64) (from, to float64) {
 	from = math.Max(math.Max(want, got), start)
 	to = math.Min(math.Min(want+view, got+view), start+length)
 	return from, to
-}
-
-// addScreenshot places a captured image in the design at (x, y) as an image
-// layer, as one undoable edit, and selects it.
-func (s *session) addScreenshot(shot pageShot, x, y float64) (*pen.Node, error) {
-	file, err := s.storeImage(shot.PNG, "png")
-	if err != nil {
-		return nil, err
-	}
-	var node *pen.Node
-	err = s.ws.Edit("Add screenshot", func(d *pen.Document) error {
-		node = &pen.Node{Type: "rectangle", ID: d.NewID("screenshot"), Props: map[string]any{
-			"name": "Screenshot", "x": x, "y": y,
-			"width": roundPx(shot.Width), "height": roundPx(shot.Height),
-			"fill": []any{imageFill(file, "cover")},
-		}}
-		d.AddChild(s.drawParent(), node)
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	s.refresh()
-	if e := s.findPath(node.ID); e != nil {
-		s.sel = []string{s.pathOf(e)}
-	}
-	return node, nil
 }

@@ -12,8 +12,8 @@ import (
 
 const harnessIconsNode = "icon-selected"
 
-// harnessIconNames mixes icons the earlier 18-icon subset lacked with a
-// renamed one (home), a Feather name (alert-triangle) and a name Lucide lacks.
+// harnessIconNames mixes icons with a renamed one (home), a Feather name (alert-triangle)
+// and a name Lucide lacks.
 var harnessIconNames = []string{
 	"camera", "bell", "calendar", "credit-card", "shopping-cart", "user",
 	"mail", "map-pin", "message-circle", "music", "phone", "wifi",
@@ -39,8 +39,8 @@ func harnessIconsDocument(doc *pen.Document) {
 // HarnessIcons builds the editor on a grid of Lucide icons with an icon
 // selected and "arrow" typed into the picker search.
 func HarnessIcons(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
-	a, cleanup, err := newHarnessFillEditor(fixtures, harnessIconsDocument, func(s *session) {
-		s.sel = []string{harnessIconsNode}
+	a, cleanup, err := newHarnessFillEditor(fixtures, harnessIconsDocument, func(cv *canvas) {
+		cv.Sel = []string{harnessIconsNode}
 	})
 	if err != nil {
 		return nil, nil, err

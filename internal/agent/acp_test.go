@@ -507,7 +507,6 @@ func serveTestACP(mode string) error {
 	return scanner.Err()
 }
 
-// permissionOutcome names the option a permission response selected.
 func permissionOutcome(result json.RawMessage) string {
 	var response struct {
 		Outcome struct {

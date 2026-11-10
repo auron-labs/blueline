@@ -24,6 +24,7 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"penpoc/internal/agent"
+	"penpoc/internal/appdata"
 )
 
 type storedConversation struct {
@@ -65,13 +66,13 @@ func (a *editorApp) agentHistoryDir() string {
 	if scope == "" {
 		return ""
 	}
-	base, err := os.UserConfigDir()
+	base, err := appdata.Dir()
 	if err != nil {
 		log.Printf("agent: conversation history unavailable: %v", err)
 		return ""
 	}
 	sum := sha256.Sum256([]byte(scope))
-	return filepath.Join(base, "penpoc", "conversations", hex.EncodeToString(sum[:16]))
+	return filepath.Join(base, "conversations", hex.EncodeToString(sum[:16]))
 }
 
 // syncAgentScope loads the saved conversations of the project the panel now
@@ -171,19 +172,7 @@ func writeStoredConversation(path string, stored storedConversation) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".conversation-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(raw); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return appdata.WriteFileAtomic(path, raw, 0o600)
 }
 
 // removeConversation deletes a saved conversation; removing the current one
@@ -208,7 +197,6 @@ func (a *editorApp) removeConversation(id string) {
 	}
 }
 
-// title names a conversation by its first request.
 func (c *agentConversation) title() string {
 	for _, message := range c.messages {
 		if message.Role != "You" {

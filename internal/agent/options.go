@@ -16,7 +16,6 @@ import (
 	acp "github.com/caelis-labs/acp-go-sdk"
 )
 
-// Choice is one selectable model or effort.
 type Choice struct{ ID, Name string }
 
 // Efforts are the reasoning efforts a model offers.
@@ -34,7 +33,6 @@ type Options struct {
 	ByModel      map[string]Efforts // efforts that differ by model; others use Efforts
 }
 
-// EffortsFor returns the efforts available for model ("" for the default model).
 func (o Options) EffortsFor(model string) Efforts {
 	if model == "" {
 		model = o.DefaultModel

@@ -94,21 +94,19 @@ func moveVersions(from, to string) {
 
 // restoreVersion replaces the session's document with a stored version as
 // one undo step.
-func (s *session) restoreVersion(data []byte) error {
-	version, err := pen.Parse(bytes.NewReader(data), s.doc.Dir())
+func (s *canvas) restoreVersion(data []byte) error {
+	version, err := pen.Parse(bytes.NewReader(data), s.Doc.Dir())
 	if err != nil {
 		return err
 	}
-	version.ThemeOverride = s.doc.ThemeOverride
-	s.ws.Coalesce("")
-	if err := s.ws.Edit("Restore version", func(d *pen.Document) error { d.ReplaceWith(version); return nil }); err != nil {
+	version.ThemeOverride = s.Doc.ThemeOverride
+	s.WS.Coalesce("")
+	if err := s.WS.Edit("Restore version", func(d *pen.Document) error { d.ReplaceWith(version); return nil }); err != nil {
 		return err
 	}
-	s.refresh()
 	return nil
 }
 
-// versionBrowser is the dialog listing a document's saved versions.
 type versionBrowser struct {
 	open     bool
 	path     string
@@ -175,10 +173,10 @@ func (a *editorApp) restoreSelectedVersion() {
 	data, err := a.readVersion(b.versions[b.selected])
 	if err == nil {
 		// Keep the current content recoverable from the list.
-		if current, serr := a.sess.doc.Bytes(); serr == nil {
+		if current, serr := a.cv.Doc.Bytes(); serr == nil {
 			recordVersion(b.path, current, history.BeforeRestore)
 		}
-		err = a.sess.restoreVersion(data)
+		err = a.cv.restoreVersion(data)
 	}
 	if err != nil {
 		log.Printf("history: restore %s: %v", b.path, err)

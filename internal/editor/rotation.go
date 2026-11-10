@@ -1,8 +1,8 @@
 package editor
 
-// rotation.go: the visual transform of a node (rotation and flips), shared
-// by the renderer and by hit testing, marquee selection and the selection
-// handles so that what is clicked is what is drawn.
+// rotation.go: hit testing, marquee selection and the selection handles
+// follow the same pen.Transform the renderer draws with, so that what is
+// clicked is what is drawn.
 
 import (
 	"math"
@@ -10,108 +10,15 @@ import (
 	"penpoc/internal/pen"
 )
 
-// xform is a node's own visual transform as the renderer applies it: the
-// layout box is flipped about its centre, then rotated clockwise by rot
-// degrees about the box's top-left corner. Layout ignores it, so boxes stay
-// axis-aligned; a child is drawn inside every ancestor's transform.
-type xform struct {
-	box          pen.Rect
-	rot          float64
-	flipX, flipY bool
-}
+// xchain is the transforms from the outermost ancestor down to a node, in
+// the editor's point type.
+type xchain pen.Chain
 
-// nodeXform reads e's transform properties for its layout box.
-func nodeXform(d *pen.Document, e *pen.Expanded, box pen.Rect, t pen.Theme) xform {
-	rot, _ := d.EvalNum(e.Node, "rotation", t)
-	flipX, _ := d.EvalBool(e.Node, "flipX", t)
-	flipY, _ := d.EvalBool(e.Node, "flipY", t)
-	return xform{box: box, rot: rot, flipX: flipX, flipY: flipY}
-}
+func (c xchain) identity() bool { return pen.Chain(c).Identity() }
 
-func (x xform) identity() bool { return math.Mod(x.rot, 360) == 0 && !x.flipX && !x.flipY }
+func (c xchain) toLayout(p P) P { return P(pen.Chain(c).ToLayout(pen.Point(p))) }
 
-func (x xform) origin() P { return P{x.box.X, x.box.Y} }
-
-// apply maps a point of the node's layout frame to its parent's frame.
-func (x xform) apply(p P) P {
-	if x.identity() {
-		return p
-	}
-	if x.flipX {
-		p.X = 2*(x.box.X+x.box.W/2) - p.X
-	}
-	if x.flipY {
-		p.Y = 2*(x.box.Y+x.box.H/2) - p.Y
-	}
-	return rotateAbout(p, x.origin(), x.rot)
-}
-
-// invert maps a point of the parent's frame back to the node's layout frame.
-func (x xform) invert(p P) P {
-	if x.identity() {
-		return p
-	}
-	p = rotateAbout(p, x.origin(), -x.rot)
-	if x.flipX {
-		p.X = 2*(x.box.X+x.box.W/2) - p.X
-	}
-	if x.flipY {
-		p.Y = 2*(x.box.Y+x.box.H/2) - p.Y
-	}
-	return p
-}
-
-// linearInverse maps a displacement in the parent's frame to the node's
-// layout frame.
-func (x xform) linearInverse(d P) P {
-	d = rotate(d, -x.rot)
-	if x.flipX {
-		d.X = -d.X
-	}
-	if x.flipY {
-		d.Y = -d.Y
-	}
-	return d
-}
-
-// rotate turns v clockwise by deg degrees (y points down).
-func rotate(v P, deg float64) P {
-	s, c := math.Sincos(deg * math.Pi / 180)
-	return P{v.X*c - v.Y*s, v.X*s + v.Y*c}
-}
-
-func rotateAbout(p, o P, deg float64) P {
-	v := rotate(P{p.X - o.X, p.Y - o.Y}, deg)
-	return P{o.X + v.X, o.Y + v.Y}
-}
-
-// xchain is the transforms from the outermost ancestor down to a node.
-type xchain []xform
-
-func (c xchain) identity() bool {
-	for _, x := range c {
-		if !x.identity() {
-			return false
-		}
-	}
-	return true
-}
-
-// toLayout maps a document point into the frame of the chain's last node.
-func (c xchain) toLayout(p P) P {
-	for _, x := range c {
-		p = x.invert(p)
-	}
-	return p
-}
-
-// toDoc maps a point of the chain's last node's layout frame to the document.
-func (c xchain) toDoc(p P) P {
-	for i := len(c) - 1; i >= 0; i-- {
-		p = c[i].apply(p)
-	}
-	return p
-}
+func (c xchain) toDoc(p P) P { return P(pen.Chain(c).ToDoc(pen.Point(p))) }
 
 // quad is the chain's last node's box as drawn, in document space: corners
 // clockwise from the box's top-left.
@@ -122,29 +29,12 @@ func (c xchain) quad(b pen.Rect) [4]P {
 	}
 }
 
-// xchainOf is the transform chain of e from its outermost ancestor.
-func (s *session) xchainOf(e *pen.Expanded) xchain {
-	return xchainFor(s.doc, s.boxes, e)
+func (s *canvas) xchainOf(e *pen.Expanded) xchain {
+	return xchain(s.Doc.ChainOf(s.layout(), e))
 }
 
-// xchainFor is the transform chain of e from its outermost ancestor, for a
-// laid-out document.
-func xchainFor(d *pen.Document, boxes map[*pen.Expanded]pen.Rect, e *pen.Expanded) xchain {
-	var c xchain
-	for cur := e; cur != nil; cur = cur.Parent {
-		if b, ok := boxes[cur]; ok {
-			c = append(c, nodeXform(d, cur, b, d.ThemeAt(cur)))
-		}
-	}
-	for i, j := 0, len(c)-1; i < j; i, j = i+1, j-1 {
-		c[i], c[j] = c[j], c[i]
-	}
-	return c
-}
-
-// quadOf is e's box as drawn, in document space.
-func (s *session) quadOf(e *pen.Expanded) ([4]P, bool) {
-	b, ok := s.boxes[e]
+func (s *canvas) quadOf(e *pen.Expanded) ([4]P, bool) {
+	b, ok := s.layout().Boxes[e]
 	if !ok {
 		return [4]P{}, false
 	}
@@ -182,16 +72,6 @@ func quadOverlapsRect(q [4]P, r pen.Rect) bool {
 	return true
 }
 
-// quadBounds is the axis-aligned bounds of a quad.
-func quadBounds(q [4]P) pen.Rect {
-	x0, y0, x1, y1 := q[0].X, q[0].Y, q[0].X, q[0].Y
-	for _, p := range q[1:] {
-		x0, y0 = math.Min(x0, p.X), math.Min(y0, p.Y)
-		x1, y1 = math.Max(x1, p.X), math.Max(y1, p.Y)
-	}
-	return pen.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
-}
-
 // quadHandles are the eight resize handles of a quad: the corners clockwise
 // from the top-left, each followed by the midpoint of the edge after it.
 func quadHandles(q [4]P) [8]P {
@@ -204,9 +84,9 @@ func quadHandles(q [4]P) [8]P {
 // opposite the handle stays where it is drawn: the box rotates about its own
 // top-left corner, so moving that corner would otherwise move the whole shape.
 // constrain keeps the aspect ratio on a corner handle; round snaps the size.
-func (x xform) resizedBox(h int, d P, constrain bool, round func(float64) float64) pen.Rect {
-	b := x.box
-	local := x.linearInverse(d)
+func resizedBox(x pen.Transform, h int, d P, constrain bool, round func(float64) float64) pen.Rect {
+	b := x.Box
+	local := P(x.LinearInverse(pen.Point(d)))
 	nb := resizeRect(b, h, local.X, local.Y)
 	anchor := boxHandle(b, (h+4)%8)
 	// where the anchor sits within the new box, as a fraction of each side
@@ -229,9 +109,9 @@ func (x xform) resizedBox(h int, d P, constrain bool, round func(float64) float6
 	nb.W, nb.H = round(nb.W), round(nb.H)
 	// the anchor's position as drawn before the resize, and its offset from
 	// the top-left in the resized box
-	fixed := x.apply(anchor)
-	resized := xform{box: pen.Rect{W: nb.W, H: nb.H}, rot: x.rot, flipX: x.flipX, flipY: x.flipY}
-	off := resized.apply(P{fx * nb.W, fy * nb.H})
+	fixed := P(x.Apply(pen.Point(anchor)))
+	resized := pen.Transform{Box: pen.Rect{W: nb.W, H: nb.H}, Rot: x.Rot, FlipX: x.FlipX, FlipY: x.FlipY}
+	off := P(resized.Apply(pen.Point{X: fx * nb.W, Y: fy * nb.H}))
 	nb.X, nb.Y = fixed.X-off.X, fixed.Y-off.Y
 	return nb
 }
@@ -239,13 +119,13 @@ func (x xform) resizedBox(h int, d P, constrain bool, round func(float64) float6
 // orientedResize is a resize drag on a lone rotated node.
 type orientedResize struct {
 	id        string
-	ancestors xchain // transforms above the node
-	own       xform  // the node's transform with its box as the drag began
+	ancestors xchain        // transforms above the node
+	own       pen.Transform // the node's transform with its box as the drag began
 }
 
-func (s *session) applyOrientedResize(g *gesture, dp P, constrain bool) {
+func (s *canvas) applyOrientedResize(g *gesture, dp P, constrain bool) {
 	o := g.oriented
-	e := s.findPath(o.id)
+	e := s.FindPath(o.id)
 	if e == nil {
 		return
 	}
@@ -254,8 +134,8 @@ func (s *session) applyOrientedResize(g *gesture, dp P, constrain bool) {
 	if appPrefs.SnapPixel {
 		round = math.Round
 	}
-	nb := o.own.resizedBox(g.handle, P{to.X - from.X, to.Y - from.Y}, constrain, round)
-	s.ws.EditSimple("Resize", func(d *pen.Document) {
+	nb := resizedBox(o.own, g.handle, P{to.X - from.X, to.Y - from.Y}, constrain, round)
+	s.WS.EditSimple("Resize", func(d *pen.Document) {
 		s.setPosition(e, nb.X, nb.Y)
 		s.setProp(e, "width", nb.W)
 		s.setProp(e, "height", nb.H)

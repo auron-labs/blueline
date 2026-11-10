@@ -17,15 +17,12 @@ type spacingMark struct {
 	At         float64
 }
 
-// Value is the gap length.
 func (m spacingMark) Value() float64 { return m.To - m.From }
 
-// formatDistance renders a measurement without trailing zeros: 12, 12.5.
 func formatDistance(v float64) string {
 	return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64)
 }
 
-// roundHalf rounds to the nearest half pixel.
 func roundHalf(v float64) float64 { return math.Round(v*2) / 2 }
 
 // spacingSnap is the result of snapping a moving rect to an equal gap.
@@ -141,7 +138,6 @@ func equalSpacingSnapRow(moving pen.Rect, sibs []pen.Rect, tol float64) spacingS
 
 func overlap(a0, a1, b0, b1 float64) float64 { return min(a1, b1) - max(a0, b0) }
 
-// overlapMid is the middle of the vertical overlap of a and b.
 func overlapMid(a, b pen.Rect) float64 {
 	return (max(a.Y, b.Y) + min(a.Y+a.H, b.Y+b.H)) / 2
 }

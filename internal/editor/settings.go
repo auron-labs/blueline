@@ -21,7 +21,6 @@ type settingsWindow struct {
 
 var settings *settingsWindow
 
-// openSettings shows the settings window, focusing it if it is already open.
 func openSettings() {
 	if settings != nil && !settings.win.IsDestroyed() {
 		settings.win.Focus()

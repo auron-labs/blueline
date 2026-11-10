@@ -8,7 +8,6 @@ import (
 	acp "github.com/caelis-labs/acp-go-sdk"
 )
 
-// Decision is the user's answer to a Permission.
 type Decision int
 
 const (
@@ -17,7 +16,6 @@ const (
 	AllowAlways // the rest of the turn
 )
 
-// Permission describes an action that needs the user's decision.
 type Permission struct {
 	Title     string // what the agent wants to do, for example "Run a command"
 	Kind      string // the tool kind: execute, edit, delete, ...
@@ -25,7 +23,6 @@ type Permission struct {
 	CanAlways bool   // an allow can be remembered for the rest of the turn
 }
 
-// Permit asks the user. It returns an error when the turn ends first.
 type Permit func(ctx context.Context, p Permission) (Decision, error)
 
 // RequestPermission answers an agent's permission request. Penpoc's own tools
@@ -119,7 +116,6 @@ func describePermission(req acp.RequestPermissionRequest) Permission {
 	return p
 }
 
-// permissionDetail is the command or file path the request is about.
 func permissionDetail(call acp.ToolCallUpdate) string {
 	if input, ok := call.RawInput.(map[string]any); ok {
 		for _, key := range []string{"command", "cmd", "file_path", "filePath", "path"} {

@@ -16,13 +16,13 @@ import (
 	"golang.org/x/image/webp"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
 
 // batchSession has two frames named alike plus a loose rectangle, so name
 // de-duplication and slide filtering both have something to do.
-func batchSession(t *testing.T) (*session, string) {
+func batchSession(t *testing.T) (*canvas, string) {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	dir := t.TempDir()
 	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
 		{"type":"frame","id":"a","name":"Card","x":0,"y":0,"width":200,"height":120,"fill":"#3366FF"},
@@ -31,8 +31,7 @@ func batchSession(t *testing.T) (*session, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
+	s := newCanvas(doc)
 	return s, dir
 }
 
@@ -90,7 +89,7 @@ func readPDF(t *testing.T, data []byte) pdfInfo {
 
 func TestExportWEBPDecodesToTheRenderedSelection(t *testing.T) {
 	s, dir := batchSession(t)
-	s.sel = []string{"a"}
+	s.Sel = []string{"a"}
 	out := filepath.Join(dir, "card.webp")
 	if err := s.ExportImage(out, 2); err != nil {
 		t.Fatal(err)
@@ -114,7 +113,7 @@ func TestExportWEBPDecodesToTheRenderedSelection(t *testing.T) {
 
 func TestExportSelectionZipNamesLayersUniquely(t *testing.T) {
 	s, dir := batchSession(t)
-	s.sel = []string{"b", "a", "c"}
+	s.Sel = []string{"b", "a", "c"}
 	out := filepath.Join(dir, "layers.zip")
 	if err := s.ExportSelectionZip(out, "webp", 1); err != nil {
 		t.Fatal(err)
@@ -145,7 +144,7 @@ func TestExportSelectionZipNamesLayersUniquely(t *testing.T) {
 
 func TestExportSelectionZipSVGAndPNG(t *testing.T) {
 	s, dir := batchSession(t)
-	s.sel = []string{"a", "b"}
+	s.Sel = []string{"a", "b"}
 	for format, check := range map[string]func([]byte) bool{
 		"svg": func(b []byte) bool { return bytes.Contains(b, []byte("<svg")) && !bytes.Contains(b, []byte("#FF0000")) },
 		"png": func(b []byte) bool { _, err := png.Decode(bytes.NewReader(b)); return err == nil },
@@ -170,7 +169,7 @@ func TestExportSelectionZipSVGAndPNG(t *testing.T) {
 
 func TestExportSelectionPDFHasOnePageSizedPerLayer(t *testing.T) {
 	s, dir := batchSession(t)
-	s.sel = []string{"b", "a"}
+	s.Sel = []string{"b", "a"}
 	out := filepath.Join(dir, "pages.pdf")
 	if err := s.ExportSelectionPDF(out, 2); err != nil {
 		t.Fatal(err)
@@ -218,61 +217,13 @@ func TestBatchExportsRejectEmptyInput(t *testing.T) {
 	if err := s.ExportSelectionPDF(filepath.Join(dir, "x.pdf"), 1); err == nil {
 		t.Error("pdf with no selection should fail")
 	}
-	empty := newSession(pen.NewDocument())
-	empty.refresh()
+	empty := session.New(pen.NewDocument())
 	if err := empty.ExportSlidesPDF(filepath.Join(dir, "y.pdf"), 1); err == nil {
 		t.Error("slide pdf with no frames should fail")
 	}
 	for _, name := range []string{"x.zip", "x.pdf", "y.pdf"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
 			t.Errorf("%s was written despite the failure", name)
-		}
-	}
-}
-
-func TestCLIExportFormatsAndFailures(t *testing.T) {
-	_, dir := batchSession(t)
-	src := filepath.Join(dir, "d.pen")
-	os.WriteFile(src, []byte(`{"version":"2.22","children":[
-		{"type":"frame","id":"a","name":"Card","x":0,"y":0,"width":200,"height":120,"fill":"#3366FF"},
-		{"type":"frame","id":"b","name":"Card","x":300,"y":0,"width":80,"height":60,"fill":"#FF0000"}]}`), 0o644)
-	ok := func(want string, args ...string) {
-		t.Helper()
-		if _, code := RunCLI(append([]string{"export", src}, args...)); code != 0 {
-			t.Errorf("export %v: exit %d", args, code)
-		} else if st, err := os.Stat(filepath.Join(dir, want)); err != nil || st.Size() == 0 {
-			t.Errorf("export %v wrote no %s", args, want)
-		}
-	}
-	ok("a.webp", "-f", "webp", "--node", "a", "-o", filepath.Join(dir, "a.webp"))
-	ok("noext", "-f", "webp", "-o", filepath.Join(dir, "noext"))
-	ok("all.pdf", "-o", filepath.Join(dir, "all.pdf"))
-	ok("pages.pdf", "-f", "pdf", "--node", "b,a", "--scale", "1", "-o", filepath.Join(dir, "pages.pdf"))
-	ok("layers.zip", "--node", "a,b", "-f", "jpg", "-o", filepath.Join(dir, "layers.zip"))
-	ok("slides.pdf", "--slides", "-o", filepath.Join(dir, "slides.pdf"))
-	ok("d.pdf", "--slides")
-
-	data, _ := os.ReadFile(filepath.Join(dir, "pages.pdf"))
-	if pages := readPDF(t, data).pages; len(pages) != 2 || pages[0] != [2]float64{80, 60} {
-		t.Errorf("cli pages %v", pages)
-	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "noext")); !bytes.HasPrefix(b, []byte("RIFF")) {
-		t.Error("-f webp without an extension should still write WEBP")
-	}
-
-	fails := map[string][]string{
-		"unknown format":      {"-f", "tiff", "-o", filepath.Join(dir, "f1")},
-		"unknown node":        {"--node", "nope", "-f", "pdf", "-o", filepath.Join(dir, "f2.pdf")},
-		"zip without layers":  {"-o", filepath.Join(dir, "f3.zip")},
-		"zip of pdf":          {"--node", "a", "-f", "pdf", "-o", filepath.Join(dir, "f4.zip")},
-		"bad scale":           {"--scale", "0", "-o", filepath.Join(dir, "f5.png")},
-		"slides as svg":       {"--slides", "-f", "svg", "-o", filepath.Join(dir, "f6.svg")},
-		"node with slides":    {"--node", "a", "--slides", "-o", filepath.Join(dir, "f7.pdf")},
-		"unwritable location": {"-f", "webp", "-o", filepath.Join(dir, "missing", "f8.webp")},
-	}
-	for name, args := range fails {
-		if _, code := RunCLI(append([]string{"export", src}, args...)); code == 0 {
-			t.Errorf("%s: want a nonzero exit", name)
 		}
 	}
 }

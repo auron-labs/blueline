@@ -22,27 +22,24 @@ const selectionDoc = `{"version":"2.22","children":[
   {"type":"frame","id":"two","name":"Two","width":400,"height":300,"fill":"#111111","children":[
    {"type":"rectangle","id":"other","width":100,"height":100}]}]}]}`
 
-func selectionSession(t *testing.T) *session {
+func selectionSession(t *testing.T) *canvas {
 	t.Helper()
-	prev := pen.TextMeasure
-	pen.TextMeasure = pen.EstimateMeasurer{}
-	t.Cleanup(func() { pen.TextMeasure = prev })
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
 	doc, err := pen.Parse(strings.NewReader(selectionDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
+	s := newCanvas(doc)
 	s.panX, s.panY = 0, 0
-	s.refresh()
+	s.InvalidateLayout()
 	return s
 }
 
-func clickAt(s *session, x, y float64) {
-	s.press(P{x, y}, ui.InputEvent{})
-	s.drop(P{x, y}, ui.InputEvent{})
-	s.updateHover()
+func clickAt(cv *canvas, x, y float64) {
+	cv.press(P{x, y}, ui.InputEvent{})
+	cv.drop(P{x, y}, ui.InputEvent{})
+	cv.updateHover()
 }
 
 func TestClicksReachTheScreenThenWhatIsInsideIt(t *testing.T) {
@@ -52,24 +49,24 @@ func TestClicksReachTheScreenThenWhatIsInsideIt(t *testing.T) {
 		t.Fatalf("hover before any selection = %q, want the screen", s.hover)
 	}
 	clickAt(s, 220, 70)
-	if len(s.sel) != 1 || s.sel[0] != "board/one" {
-		t.Fatalf("first click selected %v, want the screen", s.sel)
+	if len(s.Sel) != 1 || s.Sel[0] != "board/one" {
+		t.Fatalf("first click selected %v, want the screen", s.Sel)
 	}
 	s.trackHover(P{220, 70}, false)
 	if s.hover != "board/one/badge" {
 		t.Fatalf("hover in the selected screen = %q, want the element under the pointer", s.hover)
 	}
 	clickAt(s, 220, 70)
-	if len(s.sel) != 1 || s.sel[0] != "board/one/badge" {
-		t.Fatalf("second click selected %v, want the element", s.sel)
+	if len(s.Sel) != 1 || s.Sel[0] != "board/one/badge" {
+		t.Fatalf("second click selected %v, want the element", s.Sel)
 	}
 	clickAt(s, 40, 40) // the sidebar's own padding
-	if len(s.sel) != 1 || s.sel[0] != "board/one/side/item1" && s.sel[0] != "board/one/side" {
-		t.Fatalf("click on a sibling selected %v, want it directly", s.sel)
+	if len(s.Sel) != 1 || s.Sel[0] != "board/one/side/item1" && s.Sel[0] != "board/one/side" {
+		t.Fatalf("click on a sibling selected %v, want it directly", s.Sel)
 	}
 	clickAt(s, 520, 100) // the other screen
-	if len(s.sel) != 1 || s.sel[0] != "board/two" {
-		t.Fatalf("click on another screen selected %v, want that screen", s.sel)
+	if len(s.Sel) != 1 || s.Sel[0] != "board/two" {
+		t.Fatalf("click on another screen selected %v, want that screen", s.Sel)
 	}
 }
 
@@ -79,8 +76,8 @@ func TestDraggingASelectedScreenMovesItNotItsContent(t *testing.T) {
 	s.press(P{220, 70}, ui.InputEvent{})
 	s.dragMove(P{240, 70}, ui.InputEvent{})
 	s.drop(P{240, 70}, ui.InputEvent{})
-	if len(s.sel) != 1 || s.sel[0] != "board/one" {
-		t.Fatalf("selection after drag = %v, want the screen", s.sel)
+	if len(s.Sel) != 1 || s.Sel[0] != "board/one" {
+		t.Fatalf("selection after drag = %v, want the screen", s.Sel)
 	}
 }
 
@@ -99,7 +96,7 @@ func TestMovingANestedLayerStaysRelativeToItsParent(t *testing.T) {
 	s.press(P{220, 70}, ui.InputEvent{})
 	s.dragMove(P{235, 80}, ui.InputEvent{})
 	s.drop(P{235, 80}, ui.InputEvent{})
-	n := s.doc.FindLocal("badge")
+	n := s.Doc.FindLocal("badge")
 	if x, _ := n.Num("x"); x != 215 {
 		t.Fatalf("x = %v, want 215 relative to the screen", x)
 	}
@@ -120,7 +117,7 @@ const reorderDoc = `{"version":"2.22","children":[
   {"type":"rectangle","id":"q","width":50,"height":50},
   {"type":"rectangle","id":"r","width":50,"height":50}]}]}`
 
-func reorderSession(t *testing.T) *session {
+func reorderSession(t *testing.T) *canvas {
 	t.Helper()
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
@@ -128,27 +125,26 @@ func reorderSession(t *testing.T) *session {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
+	s := newCanvas(doc)
 	s.panX, s.panY = 0, 0
-	s.refresh()
+	s.InvalidateLayout()
 	return s
 }
 
-// dragLayer drags the selected layer by its centre to the given point.
-func dragLayer(s *session, id string, to P) {
-	b := s.boxes[s.findPath(id)]
+func dragLayer(cv *canvas, id string, to P) {
+	b := cv.layout().Boxes[cv.FindPath(id)]
 	from := P{b.X + b.W/2, b.Y + b.H/2}
-	s.sel = []string{id}
-	s.press(from, ui.InputEvent{})
-	s.dragMove(P{from.X + 10, from.Y + 10}, ui.InputEvent{})
-	s.dragMove(to, ui.InputEvent{})
-	s.drop(to, ui.InputEvent{})
-	s.refresh()
+	cv.Sel = []string{id}
+	cv.press(from, ui.InputEvent{})
+	cv.dragMove(P{from.X + 10, from.Y + 10}, ui.InputEvent{})
+	cv.dragMove(to, ui.InputEvent{})
+	cv.drop(to, ui.InputEvent{})
+	cv.InvalidateLayout()
 }
 
-func childOrder(s *session, id string) string {
+func childOrder(s *canvas, id string) string {
 	var out string
-	for _, c := range s.findPath(id).Children {
+	for _, c := range s.FindPath(id).Children {
 		out += c.Node.ID
 	}
 	return out
@@ -174,8 +170,8 @@ func TestDraggingAnAutoLayoutChildReorders(t *testing.T) {
 			if got := childOrder(s, tc.parent); got != tc.want {
 				t.Fatalf("order = %s, want %s", got, tc.want)
 			}
-			if len(s.sel) != 1 || s.sel[0] != tc.parent+"/"+tc.layer {
-				t.Fatalf("selection = %v, want the dragged layer", s.sel)
+			if len(s.Sel) != 1 || s.Sel[0] != tc.parent+"/"+tc.layer {
+				t.Fatalf("selection = %v, want the dragged layer", s.Sel)
 			}
 		})
 	}
@@ -183,18 +179,18 @@ func TestDraggingAnAutoLayoutChildReorders(t *testing.T) {
 
 func TestReorderIsOneUndoStepAndDropInPlaceWritesNothing(t *testing.T) {
 	s := reorderSession(t)
-	before, _ := s.doc.Bytes()
-	depth := s.ws.UndoDepth()
+	before, _ := s.Doc.Bytes()
+	depth := s.WS.UndoDepth()
 	dragLayer(s, "row/b", P{60, 30}) // still between a and c
-	if after, _ := s.doc.Bytes(); string(after) != string(before) || s.ws.UndoDepth() != depth {
+	if after, _ := s.Doc.Bytes(); string(after) != string(before) || s.WS.UndoDepth() != depth {
 		t.Fatal("dropping in the original position changed the document or history")
 	}
 	dragLayer(s, "row/a", P{145, 25})
-	if s.ws.UndoDepth() != depth+1 {
-		t.Fatalf("undo depth = %d, want %d", s.ws.UndoDepth(), depth+1)
+	if s.WS.UndoDepth() != depth+1 {
+		t.Fatalf("undo depth = %d, want %d", s.WS.UndoDepth(), depth+1)
 	}
-	s.ws.Undo()
-	s.refresh()
+	s.WS.Undo()
+	s.InvalidateLayout()
 	if got := childOrder(s, "row"); got != "abxhc" {
 		t.Fatalf("after undo order = %s", got)
 	}
@@ -211,28 +207,28 @@ func TestReorderIgnoresAbsoluteAndHiddenSiblings(t *testing.T) {
 
 func TestDraggingSeveralAutoLayoutChildrenLeavesTheDocumentAlone(t *testing.T) {
 	s := selectionSession(t)
-	s.sel = []string{"board/one", "board/two"}
-	before, _ := s.doc.Bytes()
+	s.Sel = []string{"board/one", "board/two"}
+	before, _ := s.Doc.Bytes()
 	s.press(P{220, 70}, ui.InputEvent{}) // inside a selected screen: no re-selection
 	s.dragMove(P{700, 70}, ui.InputEvent{})
 	s.drop(P{700, 70}, ui.InputEvent{})
-	if after, _ := s.doc.Bytes(); string(before) != string(after) {
+	if after, _ := s.Doc.Bytes(); string(before) != string(after) {
 		t.Fatal("dragging a multi-selection changed the document")
 	}
-	if s.status == "" {
+	if s.Status == "" {
 		t.Fatal("the drag gave no explanation")
 	}
 }
 
 func TestDraggingAHuggedScreenReordersItInsteadOfDrilling(t *testing.T) {
 	s := selectionSession(t)
-	s.sel = []string{"board/one"}
+	s.Sel = []string{"board/one"}
 	s.press(P{220, 70}, ui.InputEvent{})
 	s.dragMove(P{700, 70}, ui.InputEvent{})
 	s.drop(P{700, 70}, ui.InputEvent{})
-	s.refresh()
-	if len(s.sel) != 1 || s.sel[0] != "board/one" {
-		t.Fatalf("selection = %v, want the screen", s.sel)
+	s.InvalidateLayout()
+	if len(s.Sel) != 1 || s.Sel[0] != "board/one" {
+		t.Fatalf("selection = %v, want the screen", s.Sel)
 	}
 	if got := childOrder(s, "board"); got != "twoone" {
 		t.Fatalf("order = %s, want twoone", got)
@@ -241,18 +237,18 @@ func TestDraggingAHuggedScreenReordersItInsteadOfDrilling(t *testing.T) {
 
 func TestEnterAndShiftEnterWalkTheHierarchy(t *testing.T) {
 	s := selectionSession(t)
-	s.sel = []string{"board/one/side"}
-	if !s.selectChildren() || len(s.sel) != 2 || s.sel[0] != "board/one/side/item1" {
-		t.Fatalf("Enter selected %v", s.sel)
+	s.Sel = []string{"board/one/side"}
+	if !s.selectChildren() || len(s.Sel) != 2 || s.Sel[0] != "board/one/side/item1" {
+		t.Fatalf("Enter selected %v", s.Sel)
 	}
-	if !s.selectParents() || len(s.sel) != 1 || s.sel[0] != "board/one/side" {
-		t.Fatalf("Shift+Enter selected %v", s.sel)
+	if !s.selectParents() || len(s.Sel) != 1 || s.Sel[0] != "board/one/side" {
+		t.Fatalf("Shift+Enter selected %v", s.Sel)
 	}
 }
 
 func TestInspectorShowsComputedSizeAndDefaultOpacity(t *testing.T) {
 	s := selectionSession(t)
-	board := s.findPath("board")
+	board := s.FindPath("board")
 	if w, ok := s.computedNumber(board, "width", nil); !ok || w != 900 {
 		t.Fatalf("hugging board width = %v, %v, want 900", w, ok)
 	}
@@ -263,7 +259,7 @@ func TestInspectorShowsComputedSizeAndDefaultOpacity(t *testing.T) {
 
 func TestCanvasShowsDocumentChanges(t *testing.T) {
 	s := selectionSession(t)
-	a := &editorApp{doc: &harnessDocument{}, sess: s}
+	a := &editorApp{doc: &harnessDocument{}, cv: s}
 	s.showLayers, s.showInspector = false, false
 	s.fitPending = false // sample a pixel at the 100% viewport
 	tt := ui.NewTester(a.view, 800, 600)
@@ -275,7 +271,7 @@ func TestCanvasShowsDocumentChanges(t *testing.T) {
 	x, y := int(bounds.X)+220, int(bounds.Y)+70
 	before := tt.Image().RGBAAt(x, y)
 
-	s.ws.EditSimple("Recolour", func(d *pen.Document) { d.FindLocal("badge").Set("fill", "#FF0000") })
+	s.WS.EditSimple("Recolour", func(d *pen.Document) { d.FindLocal("badge").Set("fill", "#FF0000") })
 	tt.Frame()
 	after := tt.Image().RGBAAt(x, y)
 	if after == before || after.R != 255 {

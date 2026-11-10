@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 
+	"penpoc/internal/icons"
 	"penpoc/internal/pen"
 )
 
@@ -17,30 +18,30 @@ import (
 const iconPickerLimit = 48
 
 func (a *editorApp) iconPicker(c *ui.Context, e *pen.Expanded) {
-	s := a.sess
+	s := a.cv
 	p := appPalette(c)
-	library, _ := s.doc.EvalStr(e.Node, "library", s.themeOf(e))
-	name, _ := s.doc.EvalStr(e.Node, "icon", s.themeOf(e))
-	weight, _ := s.doc.EvalNum(e.Node, "weight", s.themeOf(e))
-	lib, known := findIconLibrary(library)
+	library, _ := s.Doc.EvalStr(e.Node, "library", s.Doc.ThemeAt(e))
+	name, _ := s.Doc.EvalStr(e.Node, "icon", s.Doc.ThemeAt(e))
+	weight, _ := s.Doc.EvalNum(e.Node, "weight", s.Doc.ThemeAt(e))
+	lib, known := icons.FindLibrary(library)
 
 	a.strField(c, e, "icon", "Icon")
-	labels := make([]string, len(iconLibraries))
+	labels := make([]string, len(icons.Libraries))
 	chosen := ""
-	for i, l := range iconLibraries {
-		labels[i] = l.label
-		if known && l.value == lib.value {
-			chosen = l.label
+	for i, l := range icons.Libraries {
+		labels[i] = l.Label
+		if known && l.Value == lib.Value {
+			chosen = l.Label
 		}
 	}
 	ui.Select(c.Key("icon-library"), &chosen, labels).Label("Library").OnChange(func() {
 		i := slices.Index(labels, chosen)
-		s.ws.EditSimple("Set icon library", func(d *pen.Document) { s.setProp(e, "library", iconLibraries[i].value) })
+		s.WS.EditSimple("Set icon library", func(d *pen.Document) { s.setProp(e, "library", icons.Libraries[i].Value) })
 	})
-	if lib != nil && lib.value == "phosphor" {
+	if lib != nil && lib.Value == "phosphor" {
 		a.numField(c, e, "weight", "Weight", 100, 700)
 	}
-	if _, problem := lookupIcon(library, name, weight); problem != "" {
+	if _, problem := icons.Lookup(library, name, weight); problem != "" {
 		components.Text(c, "Can't be drawn: "+problem).FontSize(11).TextColor(c.Theme().Warning).Wrap()
 	}
 	if !known {
@@ -51,21 +52,21 @@ func (a *editorApp) iconPicker(c *ui.Context, e *pen.Expanded) {
 	if a.iconQuery == "" {
 		return
 	}
-	matches := searchIcons(lib, a.iconQuery, iconPickerLimit)
+	matches := icons.Search(lib, a.iconQuery, iconPickerLimit)
 	if len(matches) == 0 {
 		components.Text(c, "No icons match.").FontSize(11).TextColor(p.muted)
 		return
 	}
-	current := canonicalIconName(name)
+	current := icons.Canonical(name)
 	ui.Row(c.Key("icon-results")).FillWidth().Wrap().Gap(2).Children(func() {
 		for _, match := range matches {
-			ref, _ := resolveIcon(lib.value, match, weight)
-			button := components.IconButton(c.Key("icon-"+match), ref.svg(), match, components.IconButtonCompact).Size(26, 26)
-			if canonicalIconName(match) == current {
+			ref, _ := icons.Resolve(lib.Value, match, weight)
+			button := components.IconButton(c.Key("icon-"+match), ref.SVG(), match, components.IconButtonCompact).Size(26, 26)
+			if icons.Canonical(match) == current {
 				button.Background(p.selected)
 			}
 			button.OnClick(func() {
-				s.ws.EditSimple("Set icon", func(d *pen.Document) { s.setProp(e, "icon", match) })
+				s.WS.EditSimple("Set icon", func(d *pen.Document) { s.setProp(e, "icon", match) })
 			})
 		}
 	})

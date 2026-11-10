@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 )
 
-// Status is where a tool call stands.
 type Status string
 
 const (
@@ -25,12 +24,27 @@ type Call struct {
 	Error       string // why a failed call failed
 }
 
-// Label names the call for people: its description, else a readable tool name.
 func (c Call) Label() string {
 	if c.Description != "" {
 		return c.Description
 	}
 	return readableTool(c.Name)
+}
+
+func (c Call) Merge(update Call) *Call {
+	if update.Name != "" {
+		c.Name = update.Name
+	}
+	if update.Description != "" {
+		c.Description = update.Description
+	}
+	if update.Status != "" {
+		c.Status = update.Status
+	}
+	if update.Error != "" {
+		c.Error = update.Error
+	}
+	return &c
 }
 
 // Event reports agent activity during a turn, in order, whichever provider
@@ -41,7 +55,6 @@ type Event struct {
 	Call       *Call
 }
 
-// errorLimit bounds the failure details kept for one tool call.
 const errorLimit = 4000
 
 // readableTool turns "mcp__penpoc__get_app_state" or "get_app_state" into "Get app state".

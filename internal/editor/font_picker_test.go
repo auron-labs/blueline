@@ -12,6 +12,7 @@ import (
 	"golang.org/x/image/font/gofont/goregular"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/session"
 )
 
 const fontTextNode = "title"
@@ -30,12 +31,12 @@ func fontPickerEditor(t *testing.T, family string, build ...func(doc *pen.Docume
 		doc.AddChild(nil, &pen.Node{ID: fontTextNode, Type: "text", Props: map[string]any{
 			"content": "Hello", "fontFamily": family, "fontSize": 20., "x": 20., "y": 20.,
 		}})
-	}, func(s *session) { s.sel = []string{fontTextNode} })
+	}, func(s *canvas) { s.Sel = []string{fontTextNode} })
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(cleanup)
-	a.sess.showLayers = false
+	a.cv.showLayers = false
 	return a
 }
 
@@ -86,14 +87,14 @@ func TestFontPickerChoiceIsOneUndoStep(t *testing.T) {
 	installed := installedFamily(t)
 	a := fontPickerEditor(t, "Nonexistent Sans")
 	tt := openFontPicker(t, a)
-	undo := a.sess.ws.UndoDepth()
+	undo := a.cv.WS.UndoDepth()
 	if err := tt.Click(installed); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.sess.doc.Find(fontTextNode).Props["fontFamily"]; got != installed {
+	if got := a.cv.Doc.Find(fontTextNode).Props["fontFamily"]; got != installed {
 		t.Errorf("fontFamily = %v, want %q", got, installed)
 	}
-	if got := a.sess.ws.UndoDepth() - undo; got != 1 {
+	if got := a.cv.WS.UndoDepth() - undo; got != 1 {
 		t.Errorf("choosing added %d undo steps", got)
 	}
 	if a.fontPicker.open {
@@ -139,7 +140,7 @@ func TestAddedFontSurvivesReopeningTheDocument(t *testing.T) {
 	}
 	doc := pen.NewDocument()
 	doc.SetDir(dir)
-	s := newSession(doc)
+	s := newCanvas(doc)
 	family, err := s.AddFontFile(src)
 	if err != nil {
 		t.Fatal(err)
@@ -163,21 +164,21 @@ func TestAddedFontSurvivesReopeningTheDocument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s2 := newSession(reopened)
-	if got := s2.documentFontFamilies(); !slices.Equal(got, []string{family}) {
+	s2 := newCanvas(reopened)
+	if got := s2.DocumentFontFamilies(); !slices.Equal(got, []string{family}) {
 		t.Errorf("reopened document fonts = %v, want [%s]", got, family)
 	}
 	if !slices.Contains(fontChoiceNames(s2.pickableFonts("")), family) {
 		t.Error("document font missing from the picker")
 	}
 
-	other := newSession(pen.NewDocument())
+	other := newCanvas(pen.NewDocument())
 	if slices.Contains(fontChoiceNames(other.pickableFonts("")), family) {
 		t.Error("another document lists this document's font")
 	}
 
-	s.ws.Undo()
-	if got := s.documentFontFamilies(); len(got) != 0 {
+	s.WS.Undo()
+	if got := s.DocumentFontFamilies(); len(got) != 0 {
 		t.Errorf("fonts after undoing the import: %v", got)
 	}
 }
@@ -196,8 +197,8 @@ func TestFontsOutsideTheDocumentFolderAreNotLoaded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	if len(s.fontFamilies) != 0 || s.status == "" {
-		t.Fatalf("families = %v, status = %q", s.fontFamilies, s.status)
+	s := session.New(doc)
+	if len(s.DocumentFontFamilies()) != 0 || s.Status == "" {
+		t.Fatalf("families = %v, status = %q", s.DocumentFontFamilies(), s.Status)
 	}
 }

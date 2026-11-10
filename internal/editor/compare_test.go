@@ -1,6 +1,6 @@
 package editor
 
-// compare_test.go is the BASE-04 reference-comparison harness. For every
+// compare_test.go is the reference-comparison harness. For every
 // fixture it records the expanded tree's boxes and key effective
 // properties into a golden file, renders the document through the real
 // view/painter into an RGBA image compared with its reference PNG in
@@ -51,10 +51,9 @@ type goldenNode struct {
 	Content string  `json:"content,omitempty"`
 }
 
-// collect walks the expanded tree in paint order gathering the
-// comparison-relevant record per node.
 func collect(d *pen.Document) []goldenNode {
-	boxes, roots := d.Layout(pen.EstimateMeasurer{})
+	laid := d.Layout(pen.EstimateMeasurer{})
+	boxes, roots := laid.Boxes, laid.Roots
 	var out []goldenNode
 	var walk func(e *pen.Expanded, prefix string)
 	walk = func(e *pen.Expanded, prefix string) {
@@ -88,20 +87,17 @@ func round2(v float64) float64 {
 	return float64(int(v*100+0.5)) / 100
 }
 
-// goldenPath maps a fixture to its golden file.
 func goldenPath(name string) string {
 	return filepath.Join("../../fixtures", "golden", name+".json")
 }
 
-// renderedPath maps a fixture to its reference render.
 func renderedPath(name string) string {
 	return filepath.Join("../../fixtures", "rendered", name+".png")
 }
 
-// renderFixture draws a document through the real view+renderer.
 func renderFixture(d *pen.Document) *image.RGBA {
-	sess := newSession(d)
-	app := &editorApp{sess: sess}
+	sess := newCanvas(d)
+	app := &editorApp{cv: sess}
 	tt := ui.NewTester(func(c *ui.Context) { app.view(c) }, 1280, 860)
 	tt.Frame()
 	return tt.Image()
@@ -273,7 +269,6 @@ func TestDashboardView(t *testing.T) {
 	// Point the recents store at a temp HOME so the test owns it.
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("HOME", tmp)
-	fixture := filepath.Join("..", "../../fixtures")
 	for _, name := range []string{"nested-frame.pen", "components.pen", "missing-file.pen"} {
 		p := filepath.Join(tmp, name)
 		if name != "missing-file.pen" {
@@ -319,5 +314,4 @@ func TestDashboardView(t *testing.T) {
 	if _, err := os.Stat(target); err != nil {
 		t.Fatalf("removeRecent removed the file: %v", err)
 	}
-	_ = fixture
 }

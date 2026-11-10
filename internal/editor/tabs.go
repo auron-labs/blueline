@@ -6,6 +6,7 @@ package editor
 // replaces, and the others are hidden until selected.
 
 import (
+	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 )
 
@@ -25,8 +26,8 @@ func tabKeyFor(path string) string {
 	if err != nil {
 		return ""
 	}
-	if project := projectForDocument(registered, path); project != nil {
-		return canonicalDocumentPath(project.Path)
+	if project := projects.ForDocument(registered, path); project != nil {
+		return pen.CanonicalDocumentPath(project.Path)
 	}
 	return ""
 }
@@ -40,7 +41,6 @@ func (a *editorApp) panel() *agentPanel {
 	return &a.agent
 }
 
-// tabPeers lists the other windows in a's tab group.
 func (a *editorApp) tabPeers() []*editorApp {
 	if a.tabKey == "" {
 		return nil

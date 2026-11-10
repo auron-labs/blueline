@@ -9,24 +9,26 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
 )
 
 // paintAtZoom paints the fixture at zoom either under a scaling transform or
 // with the zoom baked into the geometry, panned by (-20, -10).
 func paintAtZoom(t *testing.T, doc *pen.Document, zoom float64, baked bool) *image.RGBA {
 	t.Helper()
-	boxes, roots := doc.Layout(pen.TextMeasure)
+	laid := doc.Layout(pen.EstimateMeasurer{})
+	boxes, roots := laid.Boxes, laid.Roots
 	view := pen.Rect{X: 20 / zoom, Y: 10 / zoom, W: 600 / zoom, H: 500 / zoom}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Width(600).Height(500).Draw(func(p *ui.Painter, _ ui.Rect) {
 			if baked {
 				p.Transform(ui.Translation(-20, -10), 0, 0, func() {
-					renderScaled(doc, p, boxes, roots, canvasMeasurer{p}, NewImageCache(), zoom, &view, true)
+					render.DrawScaled(doc, p, boxes, roots, render.Measurer{Painter: p}, render.NewImageCache(), zoom, &view, true)
 				})
 				return
 			}
 			p.Transform(ui.Scaling(float32(zoom), float32(zoom)).Then(ui.Translation(-20, -10)), 0, 0, func() {
-				renderVisible(doc, p, boxes, roots, canvasMeasurer{p}, NewImageCache(), zoom, &view)
+				render.DrawVisible(doc, p, boxes, roots, render.Measurer{Painter: p}, render.NewImageCache(), zoom, &view)
 			})
 		})
 	}, 600, 500)
@@ -55,9 +57,6 @@ const bakedZoomDoc = `{"version":"2.22","children":[
 // TestBakedZoomMatchesScaledPainter checks that putting the zoom in the
 // geometry draws what a scaling painter transform does.
 func TestBakedZoomMatchesScaledPainter(t *testing.T) {
-	prev := pen.TextMeasure
-	pen.TextMeasure = pen.EstimateMeasurer{}
-	t.Cleanup(func() { pen.TextMeasure = prev })
 	doc, err := pen.Parse(strings.NewReader(bakedZoomDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -85,9 +84,6 @@ func TestBakedZoomMatchesScaledPainter(t *testing.T) {
 // TestZoomedOutTextStaysInItsBox paints text at a size below the theme's font,
 // where the painter's own line height would push it out of its box.
 func TestZoomedOutTextStaysInItsBox(t *testing.T) {
-	prev := pen.TextMeasure
-	pen.TextMeasure = pen.EstimateMeasurer{}
-	t.Cleanup(func() { pen.TextMeasure = prev })
 	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
 	 {"id":"f","type":"frame","x":0,"y":0,"width":800,"height":400,"layout":"none","fill":"#FFFFFF","children":[
 	  {"id":"t","type":"text","x":20,"y":100,"width":300,"height":20,"content":"Search","fontSize":14,"lineHeight":1.4,"textGrowth":"fixed-width-height","fill":"#000000"}]}]}`), t.TempDir())
@@ -95,11 +91,12 @@ func TestZoomedOutTextStaysInItsBox(t *testing.T) {
 		t.Fatal(err)
 	}
 	const zoom = 0.4
-	boxes, roots := doc.Layout(pen.TextMeasure)
+	laid := doc.Layout(pen.EstimateMeasurer{})
+	boxes, roots := laid.Boxes, laid.Roots
 	view := pen.Rect{W: 600 / zoom, H: 500 / zoom}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Width(600).Height(500).Draw(func(p *ui.Painter, _ ui.Rect) {
-			renderScaled(doc, p, boxes, roots, canvasMeasurer{p}, NewImageCache(), zoom, &view, true)
+			render.DrawScaled(doc, p, boxes, roots, render.Measurer{Painter: p}, render.NewImageCache(), zoom, &view, true)
 		})
 	}, 600, 500)
 	tt.Frame()
@@ -129,8 +126,7 @@ func TestZoomedOutTextStaysInItsBox(t *testing.T) {
 // by (panX, 0).
 func paintSceneAt(t *testing.T, doc *pen.Document, zoom, panX float64) *image.RGBA {
 	t.Helper()
-	s := newSession(doc)
-	s.refresh()
+	s := newCanvas(doc)
 	s.zoom, s.panX, s.panY = zoom, panX, 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Width(400).Height(100).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -142,7 +138,6 @@ func paintSceneAt(t *testing.T, doc *pen.Document, zoom, panX float64) *image.RG
 	return tt.Image()
 }
 
-// darkestIn is the lowest red value in the given span of a row or column.
 func darkestIn(img *image.RGBA, x0, y0, x1, y1 int) uint8 {
 	darkest := uint8(255)
 	for y := y0; y <= y1; y++ {
@@ -156,9 +151,6 @@ func darkestIn(img *image.RGBA, x0, y0, x1, y1 int) uint8 {
 // TestSubPixelStrokesKeepTheirWeight places 1-unit strokes at many pixel
 // phases: zoomed out, each must show on every side at its proportional weight.
 func TestSubPixelStrokesKeepTheirWeight(t *testing.T) {
-	prev := pen.TextMeasure
-	pen.TextMeasure = pen.EstimateMeasurer{}
-	t.Cleanup(func() { pen.TextMeasure = prev })
 
 	const zoom = 0.3
 	const want = 255 * (1 - zoom)

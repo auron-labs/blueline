@@ -10,26 +10,13 @@ import (
 	"penpoc/internal/pen"
 )
 
-func near(a, b P) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) < 1e-6 }
+func applyTo(x pen.Transform, p P) P { return P(x.Apply(pen.Point(p))) }
 
-func TestXformRoundTripAndOrder(t *testing.T) {
-	x := xform{box: rect(10, 20, 100, 40), rot: 90, flipX: true}
-	// the box is flipped about its centre, then rotated about its top-left
-	// corner: the top-left corner lands on the top-right after the flip, and
-	// 90 degrees clockwise carries (100,0) from the pivot to (0,100).
-	if got := x.apply(P{10, 20}); !near(got, P{10, 120}) {
-		t.Errorf("apply(top-left) = %+v, want {10 120}", got)
-	}
-	for _, p := range []P{{0, 0}, {10, 20}, {57, 31}, {-30, 400}} {
-		if got := x.invert(x.apply(p)); !near(got, p) {
-			t.Errorf("invert(apply(%+v)) = %+v", p, got)
-		}
-	}
-}
+func near(a, b P) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) < 1e-6 }
 
 func TestQuadOverlapsRect(t *testing.T) {
 	// a 100x100 square turned 45 degrees about (150,50): a diamond
-	c := xchain{{box: rect(150, 50, 100, 100), rot: 45}}
+	c := xchain{{Box: rect(150, 50, 100, 100), Rot: 45}}
 	q := c.quad(rect(150, 50, 100, 100))
 	cases := []struct {
 		name string
@@ -48,21 +35,21 @@ func TestQuadOverlapsRect(t *testing.T) {
 			t.Errorf("%s: overlap = %v, want %v", tc.name, got, tc.want)
 		}
 	}
-	plain := xchain{{box: rect(0, 0, 10, 10)}}.quad(rect(0, 0, 10, 10))
+	plain := xchain{{Box: rect(0, 0, 10, 10)}}.quad(rect(0, 0, 10, 10))
 	if quadOverlapsRect(plain, rect(10, 0, 5, 5)) || !quadOverlapsRect(plain, rect(9, 9, 5, 5)) {
 		t.Error("an axis-aligned quad must overlap exactly like intersecting rects")
 	}
 }
 
 func TestResizedBoxKeepsOppositeCornerFixed(t *testing.T) {
-	x := xform{box: rect(150, 50, 100, 60), rot: 30, flipY: true}
+	x := pen.Transform{Box: rect(150, 50, 100, 60), Rot: 30, FlipY: true}
 	anchor := func(box pen.Rect, h int) P {
-		return xform{box: box, rot: x.rot, flipY: x.flipY}.apply(boxHandle(box, h))
+		return applyTo(pen.Transform{Box: box, Rot: x.Rot, FlipY: x.FlipY}, boxHandle(box, h))
 	}
 	for h := 0; h < 8; h++ {
-		fixed := anchor(x.box, (h+4)%8)
+		fixed := anchor(x.Box, (h+4)%8)
 		for _, constrain := range []bool{false, true} {
-			nb := x.resizedBox(h, P{23, -17}, constrain, func(v float64) float64 { return v })
+			nb := resizedBox(x, h, P{23, -17}, constrain, func(v float64) float64 { return v })
 			if got := anchor(nb, (h+4)%8); !near(got, fixed) {
 				t.Errorf("handle %d constrain=%v: opposite handle moved from %+v to %+v", h, constrain, fixed, got)
 			}
@@ -71,11 +58,11 @@ func TestResizedBoxKeepsOppositeCornerFixed(t *testing.T) {
 }
 
 func TestResizedBoxFollowsThePointer(t *testing.T) {
-	x := xform{box: rect(150, 50, 100, 100), rot: 45}
-	grab := x.apply(boxHandle(x.box, 4))
+	x := pen.Transform{Box: rect(150, 50, 100, 100), Rot: 45}
+	grab := applyTo(x, boxHandle(x.Box, 4))
 	to := P{grab.X + 10, grab.Y + 40}
-	nb := x.resizedBox(4, P{10, 40}, false, func(v float64) float64 { return v })
-	moved := xform{box: nb, rot: 45}.apply(boxHandle(nb, 4))
+	nb := resizedBox(x, 4, P{10, 40}, false, func(v float64) float64 { return v })
+	moved := applyTo(pen.Transform{Box: nb, Rot: 45}, boxHandle(nb, 4))
 	if !near(moved, to) {
 		t.Errorf("dragged corner ends at %+v, want %+v", moved, to)
 	}
@@ -87,26 +74,24 @@ const rotationFixture = `{"version":"2.22","children":[
  {"id":"outer","type":"frame","x":600,"y":0,"width":300,"height":100,"rotation":90,"layout":"none","fill":"#DDDDDD","children":[
   {"id":"inner","type":"rectangle","x":200,"y":20,"width":60,"height":40,"rotation":90,"fill":"#0000FF"}]}]}`
 
-func rotationSession(t *testing.T) *session {
+func rotationSession(t *testing.T) *canvas {
 	t.Helper()
-	pen.TextMeasure = pen.EstimateMeasurer{}
 	doc, err := pen.Parse(strings.NewReader(rotationFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(doc)
-	s.refresh()
+	s := newCanvas(doc)
 	return s
 }
 
-func (s *session) screenOf(x, y float64) P { return s.toScreen(P{x, y}) }
+func (cv *canvas) screenOf(x, y float64) P { return cv.toScreen(P{x, y}) }
 
-func hitID(s *session, x, y float64, deep bool) string {
+func hitID(cv *canvas, x, y float64, deep bool) string {
 	var e *pen.Expanded
 	if deep {
-		e = s.hitRaw(P{x, y})
+		e = cv.hitRaw(P{x, y})
 	} else {
-		e = s.hit(P{x, y})
+		e = cv.hit(P{x, y})
 	}
 	if e == nil {
 		return ""
@@ -138,13 +123,13 @@ func TestClickThroughTheEntryPointSelectsTheUnderlyingNode(t *testing.T) {
 	s := rotationSession(t)
 	s.press(s.screenOf(90, 60), ui.InputEvent{})
 	s.drop(s.screenOf(90, 60), ui.InputEvent{})
-	if len(s.sel) != 1 || s.sel[0] != "under" {
-		t.Errorf("selection after clicking a bounds corner = %v, want [under]", s.sel)
+	if len(s.Sel) != 1 || s.Sel[0] != "under" {
+		t.Errorf("selection after clicking a bounds corner = %v, want [under]", s.Sel)
 	}
 	s.press(s.screenOf(150, 120), ui.InputEvent{})
 	s.drop(s.screenOf(150, 120), ui.InputEvent{})
-	if len(s.sel) != 1 || s.sel[0] != "spin" {
-		t.Errorf("selection after clicking the shape = %v, want [spin]", s.sel)
+	if len(s.Sel) != 1 || s.Sel[0] != "spin" {
+		t.Errorf("selection after clicking the shape = %v, want [spin]", s.Sel)
 	}
 }
 
@@ -170,11 +155,11 @@ func TestHitInRotatedChildOfRotatedParent(t *testing.T) {
 	}
 }
 
-func marquee(s *session, x0, y0, x1, y1 float64) {
-	from, to := s.screenOf(x0, y0), s.screenOf(x1, y1)
-	s.press(from, ui.InputEvent{})
-	s.dragMove(to, ui.InputEvent{})
-	s.drop(to, ui.InputEvent{})
+func marquee(cv *canvas, x0, y0, x1, y1 float64) {
+	from, to := cv.screenOf(x0, y0), cv.screenOf(x1, y1)
+	cv.press(from, ui.InputEvent{})
+	cv.dragMove(to, ui.InputEvent{})
+	cv.drop(to, ui.InputEvent{})
 }
 
 func contains(list []string, id string) bool {
@@ -190,23 +175,23 @@ func TestMarqueeUsesTheRotatedOutline(t *testing.T) {
 	s := rotationSession(t)
 	// overlaps spin's bounds corner but not the diamond; it does touch under
 	marquee(s, -50, -50, 100, 70)
-	if contains(s.sel, "spin") || !contains(s.sel, "under") {
-		t.Errorf("marquee over the bounds corner selected %v, want under only", s.sel)
+	if contains(s.Sel, "spin") || !contains(s.Sel, "under") {
+		t.Errorf("marquee over the bounds corner selected %v, want under only", s.Sel)
 	}
 	// reaches into the diamond
 	marquee(s, -50, -50, 150, 100)
-	if !contains(s.sel, "spin") {
-		t.Errorf("marquee into the shape selected %v, want spin included", s.sel)
+	if !contains(s.Sel, "spin") {
+		t.Errorf("marquee into the shape selected %v, want spin included", s.Sel)
 	}
 	// a node inside a rotated parent is tested where it is drawn
 	marquee(s, 450, 150, 570, 220)
-	if !contains(s.sel, "outer") {
-		t.Errorf("marquee over the rotated frame selected %v, want outer", s.sel)
+	if !contains(s.Sel, "outer") {
+		t.Errorf("marquee over the rotated frame selected %v, want outer", s.Sel)
 	}
-	s.sel = nil
+	s.Sel = nil
 	marquee(s, 450, 500, 700, 600)
-	if len(s.sel) != 0 {
-		t.Errorf("marquee over nothing selected %v", s.sel)
+	if len(s.Sel) != 0 {
+		t.Errorf("marquee over nothing selected %v", s.Sel)
 	}
 }
 
@@ -219,18 +204,18 @@ func TestDeepMarqueeUsesTheRotatedOutline(t *testing.T) {
 		s.drop(to, ui.InputEvent{})
 	}
 	deep(700, 20, 850, 80) // where the frame's unrotated box was
-	if len(s.sel) != 0 {
-		t.Errorf("deep marquee over the unrotated box selected %v, want nothing", s.sel)
+	if len(s.Sel) != 0 {
+		t.Errorf("deep marquee over the unrotated box selected %v, want nothing", s.Sel)
 	}
 	deep(450, 150, 570, 220)
-	if len(s.sel) != 1 || s.sel[0] != "outer" {
-		t.Errorf("deep marquee over the rotated frame selected %v, want [outer]", s.sel)
+	if len(s.Sel) != 1 || s.Sel[0] != "outer" {
+		t.Errorf("deep marquee over the rotated frame selected %v, want [outer]", s.Sel)
 	}
 }
 
 func TestHandlesFollowTheRotatedNode(t *testing.T) {
 	s := rotationSession(t)
-	s.sel = []string{"spin"}
+	s.Sel = []string{"spin"}
 	diamondRight := s.screenOf(220.710678, 120.710678)
 	if h := s.handleAt(diamondRight); h != 2 {
 		t.Errorf("handle at the drawn top-right corner = %d, want 2", h)
@@ -251,17 +236,17 @@ func TestHandlesFollowTheRotatedNode(t *testing.T) {
 
 func TestResizingARotatedNodeFromItsDrawnHandle(t *testing.T) {
 	s := rotationSession(t)
-	s.sel = []string{"spin"}
+	s.Sel = []string{"spin"}
 	bottom := s.screenOf(150, 50+100*math.Sqrt2) // bottom-right corner as drawn
 	if h := s.handleAt(bottom); h != 4 {
 		t.Fatalf("handle at the drawn bottom-right corner = %d, want 4", h)
 	}
-	before, _ := s.quadOf(s.findPath("spin"))
+	before, _ := s.quadOf(s.FindPath("spin"))
 	s.press(bottom, ui.InputEvent{})
 	s.dragMove(P{bottom.X, bottom.Y + 50*s.zoom}, ui.InputEvent{})
 	s.drop(bottom, ui.InputEvent{})
-	s.refresh()
-	spin := s.doc.Find("spin")
+	s.InvalidateLayout()
+	spin := s.Doc.Find("spin")
 	if x, y := spin.NumOr("x", 0), spin.NumOr("y", 0); math.Abs(x-150) > 1e-6 || math.Abs(y-50) > 1e-6 {
 		t.Errorf("the pinned corner moved to %v,%v", x, y)
 	}
@@ -269,7 +254,7 @@ func TestResizingARotatedNodeFromItsDrawnHandle(t *testing.T) {
 	if math.Abs(w-(100+50/math.Sqrt2)) > 0.5 || math.Abs(h-w) > 1e-6 {
 		t.Errorf("size = %vx%v, want both about %v", w, h, 100+50/math.Sqrt2)
 	}
-	after, _ := s.quadOf(s.findPath("spin"))
+	after, _ := s.quadOf(s.FindPath("spin"))
 	if !near(after[0], before[0]) {
 		t.Errorf("top-left corner as drawn moved from %+v to %+v", before[0], after[0])
 	}
@@ -280,7 +265,7 @@ func TestResizingARotatedNodeFromItsDrawnHandle(t *testing.T) {
 
 func TestRotatingAnAlreadyRotatedNodeKeepsItsCentre(t *testing.T) {
 	s := rotationSession(t)
-	s.sel = []string{"spin"}
+	s.Sel = []string{"spin"}
 	centre := P{150, 50 + 50*math.Sqrt2}
 	corner := s.screenOf(220.710678, 120.710678)
 	from := P{corner.X + 10, corner.Y}
@@ -289,11 +274,11 @@ func TestRotatingAnAlreadyRotatedNodeKeepsItsCentre(t *testing.T) {
 	s.press(from, ui.InputEvent{})
 	s.dragMove(to, ui.InputEvent{})
 	s.drop(to, ui.InputEvent{})
-	s.refresh()
-	if got := s.doc.Find("spin").NumOr("rotation", 0); math.Abs(got-135) > 1e-6 {
+	s.InvalidateLayout()
+	if got := s.Doc.Find("spin").NumOr("rotation", 0); math.Abs(got-135) > 1e-6 {
 		t.Errorf("rotation = %v, want 135", got)
 	}
-	q, _ := s.quadOf(s.findPath("spin"))
+	q, _ := s.quadOf(s.FindPath("spin"))
 	if got := (P{(q[0].X + q[2].X) / 2, (q[0].Y + q[2].Y) / 2}); !near(got, centre) {
 		t.Errorf("centre moved from %+v to %+v", centre, got)
 	}

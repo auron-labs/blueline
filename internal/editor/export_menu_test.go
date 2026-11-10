@@ -45,8 +45,8 @@ func TestExportHTMLImageChoiceTogglesFromTheMenu(t *testing.T) {
 		if err := tt.Click(step.item); err != nil {
 			t.Fatal(err)
 		}
-		if a.sess.htmlFiles != step.wantSet {
-			t.Fatalf("after %q htmlFiles = %v, want %v", step.item, a.sess.htmlFiles, step.wantSet)
+		if a.cv.HTMLFiles != step.wantSet {
+			t.Fatalf("after %q htmlFiles = %v, want %v", step.item, a.cv.HTMLFiles, step.wantSet)
 		}
 	}
 }

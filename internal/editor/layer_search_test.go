@@ -21,7 +21,7 @@ func layerSearchEditor(t *testing.T) (*editorApp, *ui.Tester) {
 		doc.AddChild(outer, card)
 		doc.AddChild(card, &pen.Node{ID: "needle", Type: "text", Props: map[string]any{"name": "Needle Label", "content": "Hi", "x": 5., "y": 5.}})
 		doc.AddChild(outer, &pen.Node{ID: "other", Type: "rectangle", Props: map[string]any{"name": "Plain", "x": 0., "y": 200., "width": 20., "height": 20.}})
-	}, func(s *session) { s.collapsed["outer"] = true })
+	}, func(cv *canvas) { cv.collapsed["outer"] = true })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,8 +64,8 @@ func TestLayerSearchResultSelectsAndClearingRevealsIt(t *testing.T) {
 	if err := tt.Click("Select layer Needle Label"); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(a.sess.sel, []string{"outer/card/needle"}) {
-		t.Fatalf("selection = %v", a.sess.sel)
+	if !slices.Equal(a.cv.Sel, []string{"outer/card/needle"}) {
+		t.Fatalf("selection = %v", a.cv.Sel)
 	}
 	if a.layerQuery != "needle" || !tt.HasText("Needle Label") {
 		t.Fatal("search did not stay active after selecting a result")
@@ -84,7 +84,7 @@ func TestLayerSearchResultSelectsAndClearingRevealsIt(t *testing.T) {
 	if !tt.HasText("Plain") || !tt.HasText("Needle Label") {
 		t.Errorf("tree not restored with the selection revealed: %v", tt.Texts())
 	}
-	if a.sess.collapsed["outer"] {
+	if a.cv.collapsed["outer"] {
 		t.Error("ancestor of the selected layer is still collapsed")
 	}
 }
@@ -104,14 +104,14 @@ func TestLayerSearchEscapeClears(t *testing.T) {
 
 func TestLayerSearchTypingDoesNotTriggerToolShortcuts(t *testing.T) {
 	a, tt := layerSearchEditor(t)
-	before := a.sess.tool
+	before := a.cv.Tool
 	tt.ClickAt(800, 700)
 	tt.TypeKey(0, ui.KeyR, "r")
 	tt.Frame()
-	if a.sess.tool == before {
+	if a.cv.Tool == before {
 		t.Fatal("control: R on the canvas should switch tools")
 	}
-	a.sess.tool = before
+	a.cv.Tool = before
 	if err := tt.Click("Search layers"); err != nil {
 		t.Fatal(err)
 	}
@@ -122,8 +122,8 @@ func TestLayerSearchTypingDoesNotTriggerToolShortcuts(t *testing.T) {
 	if len(a.layerQuery) != 3 {
 		t.Fatalf("query = %q", a.layerQuery)
 	}
-	if a.sess.tool != before {
-		t.Fatalf("typing changed the active tool to %v", a.sess.tool)
+	if a.cv.Tool != before {
+		t.Fatalf("typing changed the active tool to %v", a.cv.Tool)
 	}
 }
 
@@ -145,7 +145,7 @@ func TestLayerSearchResultsRebuildOnlyWhenInputsChange(t *testing.T) {
 	if reflect.ValueOf(a.layerSearch.entries).Pointer() != built {
 		t.Fatal("idle frames rebuilt the results")
 	}
-	a.sess.refresh()
+	a.cv.InvalidateLayout()
 	tt.Frame()
 	if reflect.ValueOf(a.layerSearch.entries).Pointer() == built {
 		t.Fatal("a document refresh kept stale results")
