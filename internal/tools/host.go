@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"penpoc/internal/pen"
 	"penpoc/internal/session"
+	"slices"
 	"sync"
 )
 
@@ -110,12 +112,48 @@ func (h *Host) callFrom(clientID, name string, payload json.RawMessage) (any, er
 func (c *toolCall) appState() (any, error) {
 	docs := []map[string]any{}
 	for path, s := range c.openSessions(c.turn) {
-		docs = append(docs, map[string]any{
+		info := map[string]any{
 			"filePath": path, "nodes": s.Doc.NodeCount(),
 			"selection": s.Sel, "tool": s.Tool,
-		})
+		}
+		if images := imageLayers(s); len(images) > 0 {
+			info["images"] = images
+		}
+		docs = append(docs, info)
 	}
 	return map[string]any{"app": "penpoc", "documents": docs}, nil
+}
+
+// maxListedImages caps get_app_state's list of image layers.
+const maxListedImages = 20
+
+// imageLayers lists the first layers of the session's document with an image
+// fill, as {id, name, bounds}, so an agent can find a pasted screenshot
+// without listing every layer.
+func imageLayers(s *session.Session) []map[string]any {
+	var images []map[string]any
+	laid := s.Layout()
+	s.Doc.EachNode(func(n *pen.Node) bool {
+		if len(images) >= maxListedImages {
+			return false
+		}
+		hasImage := slices.ContainsFunc(pen.FillList(n.Props["fill"]), func(paint any) bool {
+			return pen.PaintType(paint) == pen.PaintImageType && pen.PaintEnabled(paint)
+		})
+		if !hasImage {
+			return true
+		}
+		entry := map[string]any{"id": n.ID}
+		if name := n.Str("name"); name != "" {
+			entry["name"] = name
+		}
+		if bounds := layoutBounds(laid, n.ID); bounds != nil {
+			entry["bounds"] = bounds
+		}
+		images = append(images, entry)
+		return true
+	})
+	return images
 }
 
 // saveDocument writes an open document through its session's save hook,

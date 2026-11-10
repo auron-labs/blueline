@@ -5,15 +5,14 @@ package editor
 // action to import a font file into the document.
 
 import (
+	"penpoc/internal/errreport"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 type fontPickerState struct {

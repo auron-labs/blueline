@@ -5,7 +5,6 @@ package editor
 
 import (
 	"fmt"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/tools"
 )

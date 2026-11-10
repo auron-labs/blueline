@@ -25,7 +25,12 @@ type inspectFixture struct {
 
 func newInspectFixture(t *testing.T) *inspectFixture {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[]}`), t.TempDir())
+	return newInspectFixtureFrom(t, `{"version":"2.22","children":[]}`)
+}
+
+func newInspectFixtureFrom(t *testing.T, source string) *inspectFixture {
+	t.Helper()
+	doc, err := pen.Parse(strings.NewReader(source), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,12 +5,11 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"strings"
-	"testing"
-
 	"penpoc/internal/markup"
 	"penpoc/internal/pen"
 	"penpoc/internal/session"
+	"strings"
+	"testing"
 )
 
 // exportText exports a document holding one 400x120 text layer with the
@@ -141,8 +140,10 @@ func TestTextLayersEditTheirFillsAsAList(t *testing.T) {
 	if got := fillJSON(t, s, "t"); got != `["#FF0000","#D9D9D9"]` {
 		t.Fatalf("fill after Add fill = %s", got)
 	}
-	s.setFill(s.FindPath("t"), "Gradient", map[string]any{"type": "gradient", "gradientType": "linear", "rotation": 270.0,
-		"colors": []any{map[string]any{"color": "#FF0000", "position": 0.0}, map[string]any{"color": "#0000FF", "position": 1.0}}})
+	s.setFill(s.FindPath("t"), "Gradient", map[string]any{
+		"type": "gradient", "gradientType": "linear", "rotation": 270.0,
+		"colors": []any{map[string]any{"color": "#FF0000", "position": 0.0}, map[string]any{"color": "#0000FF", "position": 1.0}},
+	})
 	s.InvalidateLayout()
 	s.Sel = []string{"t"}
 	s.fillFocusFor(s.FindPath("t"))

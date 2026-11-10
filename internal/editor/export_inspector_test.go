@@ -10,15 +10,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/webp"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 func TestExportSelectedHonoursScaleAndFormat(t *testing.T) {
@@ -107,8 +106,12 @@ func TestExportFileNames(t *testing.T) {
 		format string
 		want   string
 	}{
-		{1, "PNG", "Card.png"}, {1, "JPEG", "Card.jpg"}, {1, "SVG", "Card.svg"},
-		{2, "WEBP", "export.zip"}, {2, "SVG", "export.zip"}, {2, "PDF", "export.pdf"},
+		{1, "PNG", "Card.png"},
+		{1, "JPEG", "Card.jpg"},
+		{1, "SVG", "Card.svg"},
+		{2, "WEBP", "export.zip"},
+		{2, "SVG", "export.zip"},
+		{2, "PDF", "export.pdf"},
 	} {
 		sel := one
 		if tc.sel == 2 {

@@ -9,7 +9,7 @@ import (
 
 func TestForDocument(t *testing.T) {
 	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, ".pen"), 0755); err != nil {
+	if err := os.Mkdir(filepath.Join(root, ".pen"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	registered := []Project{{Name: "Actual project", Path: root}}
@@ -31,7 +31,7 @@ func TestForDocument(t *testing.T) {
 		t.Fatalf("symlink context = %v", got)
 	}
 	outside := t.TempDir()
-	if err := os.WriteFile(filepath.Join(outside, "external.pen"), []byte(`{}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(outside, "external.pen"), []byte(`{}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(filepath.Join(outside, "external.pen"), filepath.Join(root, ".pen", "linked.pen")); err != nil {

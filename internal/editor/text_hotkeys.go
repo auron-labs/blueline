@@ -2,12 +2,11 @@ package editor
 
 import (
 	"math"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 // textHotkey maps a typography shortcut to the selected text layers. Size is

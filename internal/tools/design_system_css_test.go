@@ -2,13 +2,12 @@ package tools
 
 import (
 	"path/filepath"
-	"strings"
-	"testing"
-
 	"penpoc/internal/history"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
+	"strings"
+	"testing"
 )
 
 const siteCSS = `

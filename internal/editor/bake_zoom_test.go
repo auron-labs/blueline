@@ -3,13 +3,12 @@ package editor
 import (
 	"fmt"
 	"image"
+	"penpoc/internal/pen"
+	"penpoc/internal/render"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 )
 
 // paintAtZoom paints the fixture at zoom either under a scaling transform or
@@ -151,7 +150,6 @@ func darkestIn(img *image.RGBA, x0, y0, x1, y1 int) uint8 {
 // TestSubPixelStrokesKeepTheirWeight places 1-unit strokes at many pixel
 // phases: zoomed out, each must show on every side at its proportional weight.
 func TestSubPixelStrokesKeepTheirWeight(t *testing.T) {
-
 	const zoom = 0.3
 	const want = 255 * (1 - zoom)
 	var nodes []string

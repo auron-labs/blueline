@@ -1,11 +1,10 @@
 package editor
 
 import (
+	"penpoc/internal/render"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/render"
 )
 
 // frameLabelMinWidth keeps a label readable over a board too small to hold it.

@@ -6,13 +6,12 @@ package editor
 
 import (
 	"fmt"
+	"penpoc/internal/pen"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
-
-	"penpoc/internal/pen"
 )
 
 // effectFocus is the effect the inspector is editing: an index into the
@@ -24,8 +23,10 @@ type effectFocus struct {
 
 // effectChoices are the kinds the inspector can create, in menu order.
 var effectChoices = []struct{ kind, label string }{
-	{pen.EffectDropShadow, "Drop shadow"}, {pen.EffectInnerShadow, "Inner shadow"},
-	{pen.EffectLayerBlur, "Layer blur"}, {pen.EffectBackgroundBlur, "Background blur"},
+	{pen.EffectDropShadow, "Drop shadow"},
+	{pen.EffectInnerShadow, "Inner shadow"},
+	{pen.EffectLayerBlur, "Layer blur"},
+	{pen.EffectBackgroundBlur, "Background blur"},
 }
 
 func effectLabel(effect any) string {

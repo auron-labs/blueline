@@ -7,16 +7,16 @@ package editor
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"slices"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 var toolOrder = []struct {
@@ -231,7 +231,7 @@ func evPt(ev ui.InputEvent) P { return P{float64(ev.X), float64(ev.Y)} }
 // layout is the session's layout, with the hover dropped if its layer is gone
 // and the Layers panel folded when a design first has layers.
 func (cv *canvas) layout() *pen.LaidOut {
-	laid := cv.Session.Layout()
+	laid := cv.Layout()
 	if cv.hoverGen != cv.LayoutGen() {
 		cv.hoverGen = cv.LayoutGen()
 		if laid.ByPath(cv.hover) == nil {
@@ -498,10 +498,10 @@ func (cv *canvas) press(pt P, ev ui.InputEvent) {
 		}
 		if e != nil {
 			if ev.Clicks >= 2 {
-				switch {
-				case e.Node.Type == "text" || e.Node.Type == "note":
+				switch e.Node.Type {
+				case "text", "note":
 					cv.startTextEdit(e)
-				case e.Node.Type == "path":
+				case "path":
 					cv.enterPathEdit(e)
 				default:
 					cv.enterNode(e)
@@ -523,8 +523,10 @@ func (cv *canvas) press(pt P, ev ui.InputEvent) {
 				// ⌥+drag drags off a duplicate.
 				cv.duplicate()
 			}
-			g := &gesture{kind: gestPress, start: dp, additive: ev.Mods&ui.Shift != 0, drill: drill,
-				basePos: map[string]P{}, baseBox: map[string]pen.Rect{}}
+			g := &gesture{
+				kind: gestPress, start: dp, additive: ev.Mods&ui.Shift != 0, drill: drill,
+				basePos: map[string]P{}, baseBox: map[string]pen.Rect{},
+			}
 			for _, e2 := range cv.SelectionNodes() {
 				b, ok := cv.layout().Boxes[e2]
 				if !ok {
@@ -539,8 +541,10 @@ func (cv *canvas) press(pt P, ev ui.InputEvent) {
 		}
 		// A press outside the entered container leaves it.
 		cv.Enter = ""
-		cv.drag = &gesture{kind: gestMarquee, start: dp, last: dp,
-			additive: ev.Mods&ui.Shift != 0, deep: ev.Mods&ui.Cmd != 0}
+		cv.drag = &gesture{
+			kind: gestMarquee, start: dp, last: dp,
+			additive: ev.Mods&ui.Shift != 0, deep: ev.Mods&ui.Cmd != 0,
+		}
 		if !cv.drag.additive {
 			cv.Sel = nil
 		}
@@ -1219,7 +1223,7 @@ func (s *canvas) finishDraw(g *gesture) {
 	err := s.WS.Edit("Draw", func(d *pen.Document) error {
 		n := s.newShape(d, r, clicked)
 		if n == nil {
-			return fmt.Errorf("no shape for tool")
+			return errors.New("no shape for tool")
 		}
 		d.AddChild(parent, n)
 		created = n
@@ -1304,23 +1308,23 @@ func (cv *canvas) key(c *ui.Context, ev ui.InputEvent) bool {
 			return true
 		}
 	}
-	switch {
-	case ev.Key == ui.KeyEscape:
+	switch ev.Key {
+	case ui.KeyEscape:
 		if cv.Enter != "" {
 			cv.exitEnter()
 		} else {
 			cv.Sel = nil
 		}
 		return true
-	case ev.Key == ui.KeyEnter:
+	case ui.KeyEnter:
 		if shift {
 			return cv.selectParents()
 		}
 		return cv.selectChildren()
-	case ev.Key == ui.KeyDelete || ev.Key == ui.KeyBackspace:
+	case ui.KeyDelete, ui.KeyBackspace:
 		cv.deleteSelection()
 		return true
-	case ev.Key == ui.KeyLeft, ev.Key == ui.KeyRight, ev.Key == ui.KeyUp, ev.Key == ui.KeyDown:
+	case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown:
 		d := appPrefs.NudgeSmall
 		if shift {
 			d = appPrefs.NudgeBig
@@ -1661,7 +1665,7 @@ func (s *canvas) detachInstance() {
 	s.Sel = done
 }
 
-// goToComponent selects the selected instance's origin on the canvas
+// goToComponent selects the selected instance's origin on the canvas.
 func (s *canvas) goToComponent() {
 	for _, e := range s.SelectionNodes() {
 		ref, _ := s.RefOwner(e)

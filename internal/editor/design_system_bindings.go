@@ -1,16 +1,16 @@
 package editor
 
 import (
+	"errors"
 	"fmt"
 	"maps"
+	"penpoc/internal/pen"
+	"penpoc/internal/render"
 	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 )
 
 func bindingValue(e *pen.Expanded, property string) any {
@@ -101,19 +101,20 @@ func (a *editorApp) inspectorField(c *ui.Context, e *pen.Expanded, property, lab
 					col, _ := render.EvalColor(s.Doc, raw, s.Doc.ThemeAt(e))
 					ui.ColorWell(c.Key("well"), &col).Label(label + " colour").OnChange(func() { commit(colorHex(col)) })
 				}
-				if kind == "percent" {
+				switch kind {
+				case "percent":
 					val, _ := pen.Number(value)
 					val *= 100
 					components.NumberInput(c.Key("value"), &val, lo, hi, 1).Grow(1).MinWidth(0).Label(label).OnChange(func() { commit(val / 100) })
-				} else if kind == "number" {
+				case "number":
 					val, _ := pen.Number(value)
 					if str, ok := value.(string); ok {
 						val, _ = strconv.ParseFloat(str, 64)
 					}
 					components.NumberInput(c.Key("value"), &val, lo, hi, 1).Grow(1).MinWidth(0).Label(label).OnChange(func() { commit(val) })
-				} else if kind == "font" {
+				case "font":
 					a.fontPickerButton(c, e, text)
-				} else {
+				default:
 					ui.TextInput(c.Key("value"), &text).Grow(1).MinWidth(0).Label(label).OnChange(func() { commit(text) })
 				}
 			}
@@ -166,7 +167,7 @@ func (s *canvas) applyToken(property, reference string) error {
 	name, ok := pen.VarName(reference)
 	_, variable := s.Doc.VariableDefinition(name)
 	if !ok || variable == nil || variable.Type != "color" {
-		return fmt.Errorf("choose a color token")
+		return errors.New("choose a color token")
 	}
 	selected := s.SelectionNodes()
 	return s.WS.EditSimple("Apply "+property, func(d *pen.Document) {
@@ -186,7 +187,7 @@ func (s *canvas) applyTextStyle(alias, name string) error {
 		prefix = alias + ":"
 	}
 	if owner == nil || owner.DesignSystem() == nil {
-		return fmt.Errorf("design system unavailable")
+		return errors.New("design system unavailable")
 	}
 	style, ok := owner.DesignSystem().TextStyles[name]
 	if !ok {

@@ -3,7 +3,6 @@ package main
 import (
 	"log"
 	"os"
-
 	"penpoc/internal/cli"
 	"penpoc/internal/editor"
 	"penpoc/internal/errreport"

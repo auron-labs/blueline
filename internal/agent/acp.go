@@ -7,14 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"penpoc/internal/errreport"
 	"strings"
 	"sync"
 	"time"
 
 	acp "github.com/caelis-labs/acp-go-sdk"
 	"github.com/caelis-labs/acp-go-sdk/transport/stdio"
-
-	"penpoc/internal/errreport"
 )
 
 type agentACPClient struct {

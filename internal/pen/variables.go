@@ -6,6 +6,7 @@ package pen
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -267,8 +268,7 @@ func (d *Document) ClipboardDeps(nodes []*Node) (defs []*Node, vars map[string]*
 		return name
 	}
 	var grabNode func(*Node)
-	var grabComponent func(string) string
-	grabComponent = func(id string) string {
+	grabComponent := func(id string) string {
 		if !grabImport(id) && !seenDef[id] {
 			if origin := d.Reusable(id); origin != nil {
 				seenDef[id] = true
@@ -297,7 +297,7 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 	var notes []string
 	aliases := map[string]string{}
 	if len(imports) > 0 && d.dir == "" {
-		return nil, fmt.Errorf("save the design before pasting linked library items")
+		return nil, errors.New("save the design before pasting linked library items")
 	}
 	if d.Imports == nil && len(imports) > 0 {
 		d.Imports = map[string]string{}
@@ -481,13 +481,13 @@ func (d *Document) SetVariableThemeValue(name string, theme Theme, value any) er
 func (d *Document) CopyThemeMode(axis, source, target string) error {
 	axis, target = strings.TrimSpace(axis), strings.TrimSpace(target)
 	if axis == "" || target == "" {
-		return fmt.Errorf("axis and mode names are required")
+		return errors.New("axis and mode names are required")
 	}
 	if slices.Contains(d.Themes[axis], target) {
 		return fmt.Errorf("mode %s already exists", target)
 	}
 	if len(d.Themes[axis]) > 0 && !slices.Contains(d.Themes[axis], source) {
-		return fmt.Errorf("choose an existing mode to copy")
+		return errors.New("choose an existing mode to copy")
 	}
 	for _, variable := range d.Variables {
 		entries, themed := variable.Value.([]any)

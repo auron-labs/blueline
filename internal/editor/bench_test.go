@@ -3,13 +3,12 @@ package editor
 import (
 	"os"
 	"path/filepath"
-	"strings"
-	"testing"
-
 	"penpoc/internal/benchdoc"
 	"penpoc/internal/pen"
 	"penpoc/internal/render"
 	"penpoc/internal/session"
+	"strings"
+	"testing"
 )
 
 // editorBenchKinds are the large documents the editor benchmarks run against.

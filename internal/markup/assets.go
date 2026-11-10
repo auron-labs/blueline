@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"crypto/sha1"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"image"
 	"net/http"
@@ -94,7 +95,8 @@ func (a *htmlAssets) read(file string) htmlAsset {
 }
 
 func unwrapPathError(err error) error {
-	if pe, ok := err.(*os.PathError); ok {
+	pe := &os.PathError{}
+	if errors.As(err, &pe) {
 		return pe.Err
 	}
 	return err

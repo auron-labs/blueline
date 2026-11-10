@@ -17,7 +17,7 @@ func fakeAgentCLI(t *testing.T, body string) string {
 		t.Skip("shell process fixture requires Unix")
 	}
 	path := filepath.Join(t.TempDir(), "codex")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nset -eu\n"+body), 0700); err != nil {
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nset -eu\n"+body), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	return path
@@ -166,7 +166,7 @@ func TestAgentCommandFailuresAndCancel(t *testing.T) {
 	})
 	t.Run("bad image", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "reference.png")
-		_ = os.WriteFile(path, []byte("not an image"), 0600)
+		_ = os.WriteFile(path, []byte("not an image"), 0o600)
 		_, err := runAgent(context.Background(), fakeAgentCLI(t, "exit 0\n"), Request{Prompt: "request", Dir: t.TempDir(), Images: []string{path}})
 		if err == nil || !strings.Contains(err.Error(), "PNG or JPEG") {
 			t.Fatalf("error=%v", err)

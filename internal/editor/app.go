@@ -9,6 +9,11 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"penpoc/internal/errreport"
+	"penpoc/internal/markup"
+	"penpoc/internal/pen"
+	"penpoc/internal/render"
+	"penpoc/internal/session"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,12 +22,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
-
-	"penpoc/internal/errreport"
-	"penpoc/internal/markup"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
-	"penpoc/internal/session"
 )
 
 // documentHandle is the part of a mygo document the editor chrome reads, so
@@ -113,7 +112,6 @@ func (a *editorApp) toolbar(c *ui.Context) {
 		ui.Column(c).Size(1, 20).Background(p.border)
 		icons := []func() *ui.SVG{lucide.MousePointer2, lucide.Hand, lucide.Scaling, lucide.Frame, lucide.Square, lucide.Circle, lucide.Type, lucide.StickyNote, lucide.Minus, lucide.PenTool, lucide.Pentagon, lucide.Shapes, lucide.MessageSquare}
 		for i, t := range toolOrder {
-			t := t
 			ui.Row(c.Key("tool-" + t.label)).Children(func() {
 				b := components.IconButton(c, icons[i](), t.label, components.IconButtonPlain).Size(36, 36)
 				if s.Tool == t.kind {
@@ -181,7 +179,6 @@ func (a *editorApp) sidebar(c *ui.Context) {
 				name string
 				icon func() *ui.SVG
 			}{{"Agent", lucide.Sparkles}, {"Layers", lucide.Layers}, {"Assets", lucide.Package}, {"Comments", lucide.MessageSquare}} {
-				tab := tab
 				variant := components.ButtonGhost
 				if a.leftTab() == tab.name {
 					variant = components.ButtonSecondary
@@ -358,7 +355,6 @@ func (a *editorApp) assets(c *ui.Context) {
 	components.Text(c, "COMPONENTS").FontSize(11).LetterSpacing(.8).TextColor(appPalette(c).muted)
 	ui.TextInput(c.Key("comp-search"), &a.compSearch).Placeholder("Search components…")
 	for _, comp := range s.Doc.Components() {
-		comp := comp
 		if a.compSearch != "" && !strings.Contains(
 			strings.ToLower(comp.Label()), strings.ToLower(a.compSearch)) {
 			continue
@@ -378,19 +374,17 @@ func (a *editorApp) assets(c *ui.Context) {
 		el.Drag("component:" + comp.ID)
 	}
 	if len(s.Doc.Components()) == 0 {
-		components.Text(c, "Select layers and “Create component” to start a library.").Wrap()
+		components.Text(c, "Select layers and \u201cCreate component\u201d to start a library.").Wrap()
 	}
 	components.Button(c, "＋ Starter kit", components.ButtonSecondary).OnClick(s.insertStarterKit)
 	// imported libraries: browse + insert their components
 	for _, alias := range slices.Sorted(maps.Keys(s.Doc.Imports)) {
-		alias := alias
 		lib := s.Doc.Library(alias)
 		if lib == nil {
 			continue
 		}
 		components.Text(c, "Library · "+alias).Bold()
 		for _, comp := range lib.Components() {
-			comp := comp
 			if a.compSearch != "" && !strings.Contains(
 				strings.ToLower(comp.Label()), strings.ToLower(a.compSearch)) {
 				continue
@@ -401,7 +395,6 @@ func (a *editorApp) assets(c *ui.Context) {
 			el.Drag("component:" + id)
 		}
 	}
-
 }
 
 func (a *editorApp) variables(c *ui.Context) {
@@ -414,7 +407,6 @@ func (a *editorApp) variables(c *ui.Context) {
 		components.Text(c, strings.Join(missing, "\n")).Wrap()
 	}
 	for _, axis := range slices.Sorted(maps.Keys(s.Doc.AvailableThemes())) {
-		axis := axis
 		values := s.Doc.AvailableThemes()[axis]
 		if len(values) == 0 {
 			continue
@@ -435,7 +427,6 @@ func (a *editorApp) variables(c *ui.Context) {
 		})
 	}
 	for _, name := range slices.Sorted(maps.Keys(s.Doc.Variables)) {
-		name := name
 		ui.Column(c.Key("asset-variable-"+name)).FillWidth().Gap(6).Padding(8).Border(1, appPalette(c).border).Radius(6).Children(func() {
 			a.tokenNameField(c, name)
 			theme := pen.Theme{}
@@ -945,7 +936,7 @@ func (cv *canvas) outlineNode(p *ui.Painter, e *pen.Expanded, col ui.Color, widt
 	if c := cv.xchainOf(e); !c.identity() {
 		q := c.quad(b)
 		outline := make([][2]float32, 0, 5)
-		for i := 0; i < 5; i++ {
+		for i := range 5 {
 			pt := cv.toScreen(q[i%4])
 			outline = append(outline, [2]float32{float32(pt.X), float32(pt.Y)})
 		}
@@ -1073,7 +1064,6 @@ func (a *editorApp) inspector(c *ui.Context) {
 				name string
 				icon func() *ui.SVG
 			}{{"Design", lucide.SlidersHorizontal}, {"Project", lucide.FolderOpen}} {
-				tab := tab
 				variant := components.ButtonGhost
 				if a.rightTab() == tab.name {
 					variant = components.ButtonSecondary
@@ -1184,7 +1174,7 @@ func (a *editorApp) saveLibrary() {
 		if !strings.HasSuffix(path, ".pen") {
 			path += ".lib.pen"
 		}
-		if err := os.WriteFile(path, data, 0644); err != nil {
+		if err := os.WriteFile(path, data, 0o644); err != nil {
 			return
 		}
 	}()
@@ -1374,7 +1364,6 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 			components.Text(c, "Error: "+r.Err.Error()).Wrap()
 		}
 		for _, in := range r.Inputs {
-			in := in
 			cur, _ := n.Props["inputs"]
 			m, _ := cur.(map[string]any)
 			v := in.Def
@@ -1431,7 +1420,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 	})
 }
 
-// exportButtons offers per-format export of the current selection
+// exportButtons offers per-format export of the current selection.
 func (a *editorApp) exportButtons(c *ui.Context) {
 	s := a.cv
 	components.Button(c, "Export…", components.ButtonSecondary).Grow(1).MinWidth(0).Height(30).Padding(0, 4).PopoverMenuButton(func(m *ui.Menu) {

@@ -1,10 +1,9 @@
 package markup
 
 import (
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
-
-	"penpoc/internal/pen"
 )
 
 func TestHTMLExportInlinesEachLibrary(t *testing.T) {

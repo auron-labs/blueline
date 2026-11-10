@@ -5,6 +5,8 @@ package editor
 import (
 	"fmt"
 	"math"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"strconv"
 	"strings"
 	"time"
@@ -12,9 +14,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 const pinRadius = 10

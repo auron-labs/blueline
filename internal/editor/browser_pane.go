@@ -9,13 +9,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"penpoc/internal/tools"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
-
-	"penpoc/internal/tools"
 )
 
 // browserPane is a window's browser. The web view is created on first open
@@ -272,7 +271,7 @@ func (p panePage) Load(ctx context.Context, address string) error {
 		b.settleLoad(errors.New("another load replaced this one"))
 		b.load = &agentLoad{done: done}
 		b.notice, b.failed, b.pending, b.addr = "", "", address, address
-		if err := p.Page.LoadURL(address); err != nil {
+		if err := p.LoadURL(address); err != nil {
 			b.settleLoad(err)
 		}
 	})

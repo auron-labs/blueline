@@ -5,7 +5,7 @@ package render
 // offscreen layers and rasterised meshes a paint reuses.
 
 import (
-	"fmt"
+	"errors"
 	"image"
 	"image/draw"
 	_ "image/gif"
@@ -13,11 +13,10 @@ import (
 	_ "image/png"
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 type ImageCache struct {
@@ -79,7 +78,7 @@ func (c *ImageCache) Get(d *pen.Document, url string) *ui.Bitmap {
 func (c *ImageCache) Info(d *pen.Document, url string) (w, h int, err error) {
 	it := c.lookup(d, url)
 	if it == nil {
-		return 0, 0, fmt.Errorf("not requested")
+		return 0, 0, errors.New("not requested")
 	}
 	return it.w, it.h, it.err
 }

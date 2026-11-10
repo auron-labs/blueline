@@ -2,29 +2,28 @@ package editor
 
 import (
 	"bytes"
-	"os"
-	"reflect"
-	"strings"
-	"testing"
-
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"penpoc/internal/pen"
 	"penpoc/internal/session"
+	"reflect"
+	"strings"
+	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
 func saveBindingDocument(t *testing.T, d *pen.Document, path string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := d.Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, raw, 0600); err != nil {
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -35,7 +34,7 @@ func bindingConsumer(t *testing.T) (*canvas, string) {
 	saveBindingDocument(t, catalogueFixture(t), path)
 	d := pen.NewDocument()
 	d.SetDir(filepath.Join(filepath.Dir(path), "..", "designs"))
-	if err := os.MkdirAll(d.Dir(), 0700); err != nil {
+	if err := os.MkdirAll(d.Dir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	s := newCanvas(d)
@@ -81,7 +80,7 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	if err := tt.Click("$romlin:color.action.primary"); err != nil {
 		t.Fatal(err)
 	}
-	stroke := (s.Doc.FindLocal("screen")).Props["stroke"].(map[string]any)
+	stroke := s.Doc.FindLocal("screen").Props["stroke"].(map[string]any)
 	if stroke["color"] != "$romlin:color.action.primary" || stroke["enabled"] != true {
 		t.Fatalf("stroke settings were lost: %v", stroke)
 	}
@@ -151,7 +150,7 @@ func TestCanvasTextStyleOneTransactionAndDescendantOverrides(t *testing.T) {
 		}
 	}
 	ref := s.Doc.FindLocal(id)
-	if (ref).Props["descendants"].(map[string]any)["button-label"].(map[string]any)["fontSize"] != "$romlin:type.body.size" {
+	if ref.Props["descendants"].(map[string]any)["button-label"].(map[string]any)["fontSize"] != "$romlin:type.body.size" {
 		t.Fatal("instance style did not use descendant override")
 	}
 	if s.Doc.FindLocal("screen").Has("fontSize") {
@@ -184,7 +183,7 @@ func TestSystemRenameKeepsOldConsumersAndNestedBindings(t *testing.T) {
 	if library.Variables["space.md"].Value != "$space.medium" || library.DesignSystem().Tokens["space.md"].RenamedTo != "space.medium" || library.DesignSystem().Tokens["space.md"].Unit != "px" {
 		t.Fatal("public alias lost its target or semantic metadata")
 	}
-	desc := (library.Children[0]).Props["descendants"].(map[string]any)["button-label"].(map[string]any)
+	desc := library.Children[0].Props["descendants"].(map[string]any)["button-label"].(map[string]any)
 	if desc["id"] != "$space.md" || desc["content"] != "Use $space.md for gaps" || desc["width"] != "$space.medium" {
 		t.Fatalf("rename did not distinguish exact bindings/identifiers/prose: %v", desc)
 	}
@@ -247,7 +246,7 @@ func TestClipboardImportedInstanceCollisionsAndPortableReopen(t *testing.T) {
 	}
 
 	destination := filepath.Join(t.TempDir(), "designs")
-	if err := os.MkdirAll(destination, 0700); err != nil {
+	if err := os.MkdirAll(destination, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	other := filepath.Join(destination, "other.lib.pen")
@@ -330,7 +329,7 @@ func TestClipboardTransitiveVariablesThemesAndAtomicReplacement(t *testing.T) {
 	if !reflect.DeepEqual(dst.Themes["mode"], []string{"Dark", "Light"}) {
 		t.Fatal("paste changed destination default mode")
 	}
-	color, err := dst.Eval(pen.PaintColor((dst.Children[0]).Props["fill"]), dst.NodeTheme(dst.Children[0]))
+	color, err := dst.Eval(pen.PaintColor(dst.Children[0].Props["fill"]), dst.NodeTheme(dst.Children[0]))
 	if err != nil || color != "#000000" {
 		t.Fatalf("copied aliases did not follow destination mode: %v,%v", color, err)
 	}
@@ -369,7 +368,7 @@ func TestInstanceDetachDeleteAndPortableAssets(t *testing.T) {
 	if detached == nil || detached.Type == "ref" {
 		t.Fatal("selected instance did not detach")
 	}
-	uri := (detached).Props["fill"].(map[string]any)["url"].(string)
+	uri := detached.Props["fill"].(map[string]any)["url"].(string)
 	if filepath.IsAbs(uri) || pen.CanonicalDocumentPath(filepath.Join(s.Doc.Dir(), uri)) != pen.CanonicalDocumentPath(filepath.Join(filepath.Dir(path), "art.png")) {
 		t.Fatalf("detached asset is not portable: %s", uri)
 	}
@@ -453,7 +452,7 @@ func TestSystemSaveRefreshAndExternalReloadPreserveConsumerHistory(t *testing.T)
 
 	current, _ := s.Doc.Bytes()
 	currentSteps := s.WS.UndoDepth()
-	if err := os.WriteFile(path, []byte("broken"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte("broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ReloadLibraries(); err == nil || !strings.Contains(s.LibraryError, "last loaded") || s.Status != s.LibraryError {

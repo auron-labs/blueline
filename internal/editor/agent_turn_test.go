@@ -3,16 +3,15 @@ package editor
 import (
 	"context"
 	"path/filepath"
-	"strings"
-	"testing"
-
-	"github.com/egoist/mygo"
-
 	"penpoc/internal/agent"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
 	"penpoc/internal/tools"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo"
 )
 
 func newTestHost(sessions map[string]*session.Session) *tools.Host {

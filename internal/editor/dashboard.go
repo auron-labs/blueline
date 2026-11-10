@@ -8,11 +8,19 @@ package editor
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"os"
 	"path/filepath"
+	"penpoc/internal/appdata"
+	"penpoc/internal/errreport"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
+	"penpoc/internal/render"
+	"penpoc/internal/session"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,13 +28,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
-
-	"penpoc/internal/appdata"
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/render"
-	"penpoc/internal/session"
 )
 
 type recentEntry struct {
@@ -301,7 +302,7 @@ func (d *dashboard) view(c *ui.Context) {
 				docs.New()
 			})
 			components.Button(c, "Open…", components.ButtonSecondary).OnClick(func() {
-				if _, err := docs.OpenDialog(); err != nil && err != mygo.ErrCanceled {
+				if _, err := docs.OpenDialog(); err != nil && !errors.Is(err, mygo.ErrCanceled) {
 					reportError(err)
 				}
 			})
@@ -346,7 +347,6 @@ func (d *dashboard) view(c *ui.Context) {
 func (d *dashboard) gridCards(c *ui.Context, cards []docCard) {
 	ui.Row(c).Wrap().Gap(14).FillWidth().Children(func() {
 		for _, card := range cards {
-			card := card
 			ui.Column(c).Width(190).Gap(6).Children(func() {
 				d.cardBody(c, card, 190, 120)
 			})
@@ -357,7 +357,6 @@ func (d *dashboard) gridCards(c *ui.Context, cards []docCard) {
 func (d *dashboard) listCards(c *ui.Context, cards []docCard) {
 	ui.Column(c).Gap(8).FillWidth().Children(func() {
 		for _, card := range cards {
-			card := card
 			ui.Row(c).Gap(12).FillWidth().AlignItems(ui.Center).Children(func() {
 				d.cardBody(c, card, 72, 48)
 				ui.Column(c).Gap(2).Grow(1).Children(func() {
@@ -502,7 +501,7 @@ func reportError(err error) {
 func (d *dashboard) chooseProjectFolder() string {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: d.win, Title: "Choose project folder", Directory: true})
 	if err != nil {
-		if err != mygo.ErrCanceled {
+		if !errors.Is(err, mygo.ErrCanceled) {
 			reportError(err)
 		}
 		return ""
@@ -724,7 +723,7 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 			ui.Column(c).FillWidth().Gap(16).Children(func() {
 				ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 					components.Text(c, section.title).Bold().FontSize(18)
-					components.Text(c, fmt.Sprint(len(designs))).FontSize(12).TextColor(colors.muted)
+					components.Text(c, strconv.Itoa(len(designs))).FontSize(12).TextColor(colors.muted)
 					ui.Box(c).Grow(1)
 					if !section.system {
 						projectButton(c, "Import design", lucide.Download(), components.ButtonSecondary).Disabled(d.projectBusy).OnClick(d.importDesignDialog)
@@ -738,7 +737,6 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 						ui.Box(c).Width(24)
 					})
 					for _, design := range designs {
-						design := design
 						ui.Column(c.Key(design.Path)).FillWidth().Children(func() {
 							ui.Row(c).FillWidth().MinHeight(84).Padding(0, 14).Gap(16).AlignItems(ui.Center).Children(func() {
 								components.Icon(c, lucide.FilePenLine()).Size(21, 21).TextColor(colors.muted)
@@ -886,7 +884,7 @@ func (d *dashboard) addProjectDialog(c *ui.Context) {
 			})
 			components.Text(c, "This folder will be created in your project to hold designs and their assets.").Wrap().TextColor(colors.muted).FontSize(13)
 		})
-		components.Text(c, "Already has a .pen folder? We’ll open the designs that are there.").Wrap().TextColor(colors.muted).FontSize(12)
+		components.Text(c, "Already has a .pen folder? We'll open the designs that are there.").Wrap().TextColor(colors.muted).FontSize(12)
 		if d.projectError != "" {
 			components.Text(c, d.projectError).Wrap().TextColor(c.Theme().Danger)
 		}
@@ -944,6 +942,7 @@ func (d *dashboard) openProjectFolder(path string) {
 		d.projectError = err.Error()
 	}
 }
+
 func (d *dashboard) relocateProject(index int) {
 	if path := d.chooseProjectFolder(); path != "" {
 		ps, err := projects.Relink(d.projects, index, path)
@@ -955,6 +954,7 @@ func (d *dashboard) relocateProject(index int) {
 		d.selectProject(index)
 	}
 }
+
 func (d *dashboard) removeProject(index int) {
 	if index < 0 || index >= len(d.projects) {
 		return
@@ -969,13 +969,15 @@ func (d *dashboard) removeProject(index int) {
 	d.settings = false
 	d.selectProject(projects.LoadSelected(next))
 }
+
 func (d *dashboard) newProjectDesign() {
 	d.runProjectDesignOperation(func(p projects.Project) (string, error) { return projects.CreateDesign(p) })
 }
+
 func (d *dashboard) importDesignDialog() {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: d.win, Title: "Import design", Filters: []mygo.FileFilter{{Name: "Pen Document", Extensions: []string{"pen"}}}})
 	if err != nil {
-		if err != mygo.ErrCanceled {
+		if !errors.Is(err, mygo.ErrCanceled) {
 			d.projectError = err.Error()
 		}
 		return
@@ -985,6 +987,7 @@ func (d *dashboard) importDesignDialog() {
 	}
 	d.runProjectDesignOperation(func(p projects.Project) (string, error) { return projects.ImportDesign(p, paths[0]) })
 }
+
 func (d *dashboard) runProjectDesignOperation(operation func(projects.Project) (string, error)) {
 	if d.projectBusy || d.projectIndex < 0 || d.projectIndex >= len(d.projects) {
 		return

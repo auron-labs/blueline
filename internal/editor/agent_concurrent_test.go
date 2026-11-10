@@ -3,11 +3,10 @@ package editor
 import (
 	"context"
 	"path/filepath"
-	"testing"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 	"penpoc/internal/tools"
+	"testing"
 )
 
 // Two turns run at once. Stopping one reports it as stopped and leaves the

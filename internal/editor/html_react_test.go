@@ -3,10 +3,9 @@ package editor
 import (
 	"os"
 	"path/filepath"
+	"penpoc/internal/markup"
 	"strings"
 	"testing"
-
-	"penpoc/internal/markup"
 )
 
 func TestReactCopyFallsBackToEveryTopLevelLayer(t *testing.T) {

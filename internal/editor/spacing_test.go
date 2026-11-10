@@ -1,17 +1,16 @@
 package editor
 
 import (
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 func rect(x, y, w, h float64) pen.Rect { return pen.Rect{X: x, Y: y, W: w, H: h} }
 
-// three 100x100 boxes in a row with 100 gaps
+// three 100x100 boxes in a row with 100 gaps.
 var row3 = []pen.Rect{rect(0, 0, 100, 100), rect(200, 0, 100, 100), rect(400, 0, 100, 100)}
 
 func TestEqualSpacingSnapRow(t *testing.T) {

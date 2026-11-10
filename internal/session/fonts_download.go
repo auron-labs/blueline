@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"penpoc/internal/appdata"
+	"penpoc/internal/pen"
 	"regexp"
 	"slices"
 	"strconv"
@@ -22,9 +24,6 @@ import (
 	"time"
 
 	"golang.org/x/image/font/sfnt"
-
-	"penpoc/internal/appdata"
-	"penpoc/internal/pen"
 )
 
 // googleFontsCSS is the Google Fonts CSS2 endpoint; tests point it at a

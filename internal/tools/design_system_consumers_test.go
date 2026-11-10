@@ -3,14 +3,13 @@ package tools
 import (
 	"os"
 	"path/filepath"
-	"reflect"
-	"strings"
-	"testing"
-
 	"penpoc/internal/history"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
+	"reflect"
+	"strings"
+	"testing"
 )
 
 // consumerFixture is a system with a color.brand token and three designs:

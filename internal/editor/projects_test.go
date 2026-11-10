@@ -3,13 +3,12 @@ package editor
 import (
 	"os"
 	"path/filepath"
+	"penpoc/internal/projects"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/projects"
 )
 
 func TestProjectRegistrationViewDuplicateAndErrors(t *testing.T) {
@@ -130,7 +129,7 @@ func TestProjectsHomeResumeAndRemove(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(root, ".pen", "work.pen")
-	if err := os.WriteFile(path, []byte(`{"version":"2.22","children":[]}`), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"version":"2.22","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ps[0].LastDesign = "work.pen"

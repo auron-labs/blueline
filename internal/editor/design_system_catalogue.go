@@ -1,9 +1,12 @@
 package editor
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"math"
+	"penpoc/internal/pen"
+	"penpoc/internal/render"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,9 +14,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 )
 
 // Catalogue drafts and preview choices belong to the view, never the saved library.
@@ -91,7 +91,6 @@ func (a *editorApp) designSystemView(c *ui.Context) {
 		ui.Column(c).FillWidth().Padding(16).Children(func() { a.projectNavigation(c) })
 		ui.Row(c).Padding(8, 12).Gap(4).Children(func() {
 			for _, tab := range []string{"Catalogue", "Agent"} {
-				tab := tab
 				variant := components.ButtonGhost
 				if a.sidebarTab == tab || tab == "Catalogue" && a.sidebarTab != "Agent" {
 					variant = components.ButtonSecondary
@@ -106,7 +105,6 @@ func (a *editorApp) designSystemView(c *ui.Context) {
 				components.TextBox(c.Key("catalogue-search"), &a.catalogue.query, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Label("Search design system").Placeholder("Search names, groups, notes").FillWidth().MinWidth(0)
 				components.Text(c, "DESIGN SYSTEM").FontSize(10).LetterSpacing(1).TextColor(p.muted).Margin(12, 0, 4)
 				for _, section := range catalogueSections {
-					section := section
 					variant := components.ButtonGhost
 					if a.catalogue.section == section {
 						variant = components.ButtonSecondary
@@ -125,7 +123,7 @@ func (a *editorApp) designSystemView(c *ui.Context) {
 		})
 		ui.Scroll(c.Key("catalogue-content-"+a.catalogue.section)).Grow(1).FillWidth().MinWidth(0).Padding(24, 28).Gap(24).Children(func() {
 			if a.catalogue.query != "" {
-				components.Text(c, "Search results for “"+a.catalogue.query+"”").FontSize(16).Bold().Wrap()
+				components.Text(c, "Search results for \u201c"+a.catalogue.query+"\u201d").FontSize(16).Bold().Wrap()
 			}
 			matches := 0
 			for _, section := range catalogueSections {
@@ -195,7 +193,6 @@ func (a *editorApp) previewControls(c *ui.Context) {
 			})
 		}
 		for _, axis := range slices.Sorted(maps.Keys(a.cv.Doc.Themes)) {
-			axis := axis
 			ui.Column(c.Key("preview-" + axis)).Gap(3).Children(func() {
 				components.Text(c, axis).FontSize(10).TextColor(appPalette(c).muted)
 				a.catalogueSelect(c, "Preview "+axis, theme[axis], a.cv.Doc.Themes[axis], func(value string) { a.catalogue.preview[axis] = value })
@@ -327,7 +324,6 @@ func (a *editorApp) modeAuthoring(c *ui.Context) {
 	d := a.cv.Doc
 	theme := a.catalogueTheme()
 	for _, axis := range slices.Sorted(maps.Keys(d.Themes)) {
-		axis := axis
 		if len(d.Themes[axis]) == 0 {
 			continue
 		}
@@ -338,7 +334,7 @@ func (a *editorApp) modeAuthoring(c *ui.Context) {
 					values := d.Themes[axis]
 					index := slices.Index(values, theme[axis])
 					if index < 0 {
-						return fmt.Errorf("mode is no longer available")
+						return errors.New("mode is no longer available")
 					}
 					d.Themes[axis] = append([]string{values[index]}, append(slices.Clone(values[:index]), values[index+1:]...)...)
 					return nil
@@ -428,7 +424,6 @@ func (a *editorApp) catalogueTokens(c *ui.Context, colors bool) {
 		}
 	}
 	for _, group := range groups {
-		group := group
 		ui.Column(c.Key("token-group-" + group)).FillWidth().MinWidth(0).Gap(8).Children(func() {
 			label := group
 			if label == "" {
@@ -446,7 +441,7 @@ func (a *editorApp) catalogueTokens(c *ui.Context, colors bool) {
 						if d.DesignSystem().Tokens[name].Group != group {
 							continue
 						}
-						name := name
+
 						components.TableRow(c, name, "$"+name, false, func(col int) {
 							ui.Column(c).FillWidth().MinWidth(0).Padding(8, 6).Gap(5).Children(func() {
 								switch {
@@ -504,7 +499,7 @@ func (a *editorApp) tokenNameField(c *ui.Context, name string) {
 	a.editCatalogueField(c, "token-name-"+name, "Rename token "+name, name, false, true, func(value string) error {
 		value = strings.TrimSpace(value)
 		if value == "" || strings.ContainsAny(value, "$:") {
-			return fmt.Errorf("use a nonempty local token name without $ or :")
+			return errors.New("use a nonempty local token name without $ or :")
 		}
 		return a.requestTokenRename(name, value)
 	})
@@ -536,18 +531,18 @@ func parseCatalogueValue(d *pen.Document, kind, text string) (any, error) {
 	case "number":
 		value, err := strconv.ParseFloat(text, 64)
 		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
-			return nil, fmt.Errorf("enter a finite number or $token")
+			return nil, errors.New("enter a finite number or $token")
 		}
 		return value, nil
 	case "boolean":
 		value, err := strconv.ParseBool(text)
 		if err != nil {
-			return nil, fmt.Errorf("enter true, false or $token")
+			return nil, errors.New("enter true, false or $token")
 		}
 		return value, nil
 	case "color":
 		if _, ok := render.ParseColor(text); !ok {
-			return nil, fmt.Errorf("enter a hex color or $token")
+			return nil, errors.New("enter a hex color or $token")
 		}
 	}
 	return text, nil
@@ -557,9 +552,11 @@ func (a *editorApp) tokenValueField(c *ui.Context, name string, theme pen.Theme,
 	d := a.cv.Doc
 	value, _ := d.VariableValue(name, theme)
 	key := "token-value-" + name
+	var keySb560 strings.Builder
 	for _, axis := range slices.Sorted(maps.Keys(theme)) {
-		key += "/" + axis + "=" + theme[axis]
+		keySb560.WriteString("/" + axis + "=" + theme[axis])
 	}
+	key += keySb560.String()
 	a.editCatalogueField(c, key, "Value "+name+" "+themeLabel(theme), tokenString(value), false, false, func(text string) error {
 		value, err := parseCatalogueValue(a.cv.Doc, a.cv.Doc.Variables[name].Type, text)
 		if err != nil {
@@ -682,7 +679,7 @@ func (a *editorApp) catalogueTypography(c *ui.Context) {
 			}
 			components.Text(c, label).FontSize(14).Bold()
 		}
-		name := name
+
 		ui.Column(c.Key("style-"+name)).FillWidth().MinWidth(0).Gap(10).Padding(16).Background(appPalette(c).panel).Radius(8).Border(1, appPalette(c).border).Children(func() {
 			components.Text(c, name).FontSize(16).Bold()
 			node := &pen.Node{Type: "text", Props: map[string]any{"content": "The quick brown fox jumps over the lazy dog.", "width": "fit_content", "height": "fit_content"}}
@@ -702,7 +699,6 @@ func (a *editorApp) catalogueTypography(c *ui.Context) {
 			}
 			ui.Row(c).FillWidth().Gap(8).Wrap().Children(func() {
 				for _, field := range pen.CatalogueTextFields {
-					field := field
 					ui.Column(c.Key(field.Property)).Width(180).Gap(5).Children(func() {
 						components.Text(c, field.Label).Bold().FontSize(11)
 						ref := style.Properties[field.Property]
@@ -782,7 +778,6 @@ func (a *editorApp) catalogueComponents(c *ui.Context) {
 	})
 	count, group := 0, ""
 	for _, component := range componentsList {
-		component := component
 		metadata := system.Components[component.ID]
 		if !a.matches(component.Label(), component.ID, metadata.Group, metadata.Description) {
 			continue

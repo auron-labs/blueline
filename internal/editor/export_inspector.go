@@ -5,6 +5,9 @@ package editor
 
 import (
 	"os"
+	"penpoc/internal/errreport"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"strconv"
 	"strings"
 
@@ -12,10 +15,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 // Export choices: format labels with their file extensions, and scales.

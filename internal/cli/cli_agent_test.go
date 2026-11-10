@@ -6,14 +6,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"penpoc/internal/agent"
+	"penpoc/internal/pen"
+	"penpoc/internal/tools"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
-
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
-	"penpoc/internal/tools"
 )
 
 func runCLI(t *testing.T, stdin string, args ...string) (stdout, stderr string, code int) {
@@ -208,7 +207,7 @@ func TestAgentCommandInterruptKeepsAValidDesign(t *testing.T) {
 	t.Setenv(fakeReadyEnv, ready)
 	_, out := newProjectDir(t)
 	go func() {
-		for i := 0; i < 500; i++ {
+		for range 500 {
 			if _, err := os.Stat(ready); err == nil {
 				syscall.Kill(os.Getpid(), syscall.SIGINT)
 				return

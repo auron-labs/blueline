@@ -10,14 +10,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
-
 	"penpoc/internal/agent"
 	"penpoc/internal/appdata"
 	"penpoc/internal/history"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
+	"sync"
 )
 
 var errNoWindowToAsk = errors.New("there is no window to ask the user in; open the design in Penpoc and retry")

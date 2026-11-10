@@ -8,12 +8,6 @@ import (
 	"bytes"
 	"io"
 	"path/filepath"
-	"runtime"
-	"strings"
-
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
-
 	"penpoc/internal/agent"
 	"penpoc/internal/errreport"
 	"penpoc/internal/history"
@@ -21,6 +15,11 @@ import (
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
 	"penpoc/internal/tools"
+	"runtime"
+	"strings"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 var docs *mygo.Documents[*pen.Document]
@@ -72,10 +71,14 @@ func Run() error {
 	items = append(items,
 		&mygo.MenuItem{Role: mygo.RoleFileMenu},
 		&mygo.MenuItem{Role: mygo.RoleEditMenu, Submenu: []*mygo.MenuItem{
-			{Role: mygo.RoleUndo}, {Role: mygo.RoleRedo},
+			{Role: mygo.RoleUndo},
+			{Role: mygo.RoleRedo},
 			{Type: mygo.MenuItemSeparator},
-			{Role: mygo.RoleCut}, {Role: mygo.RoleCopy}, {Role: mygo.RolePaste},
-			{Role: mygo.RoleDelete}, {Role: mygo.RoleSelectAll},
+			{Role: mygo.RoleCut},
+			{Role: mygo.RoleCopy},
+			{Role: mygo.RolePaste},
+			{Role: mygo.RoleDelete},
+			{Role: mygo.RoleSelectAll},
 			{Type: mygo.MenuItemSeparator},
 			menuItem("copyAsPNG"), menuItem("copyAsHTML"), menuItem("copyAsReact"), menuItem("copyAsTailwindReact"),
 			{Type: mygo.MenuItemSeparator},
@@ -85,7 +88,9 @@ func Run() error {
 		&mygo.MenuItem{Label: "Window", Submenu: []*mygo.MenuItem{
 			menuItem("dashboard"), menuItem("settings"), menuItem("browser"),
 			{Type: mygo.MenuItemSeparator},
-			{Role: mygo.RoleMinimize}, {Role: mygo.RoleZoom}, {Role: mygo.RoleClose},
+			{Role: mygo.RoleMinimize},
+			{Role: mygo.RoleZoom},
+			{Role: mygo.RoleClose},
 		}},
 	)
 	mygo.App.SetMenu(mygo.NewMenu(items))

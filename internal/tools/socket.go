@@ -9,12 +9,11 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-
 	"penpoc/internal/errreport"
 )
 
 // toolRequest/toolResponse mirror the observed reference wire shape:
-// {"type":"tool_request","data":{"client_id","request_id","name","payload"}}
+// {"type":"tool_request","data":{"client_id","request_id","name","payload"}}.
 type toolRequest struct {
 	Type string `json:"type"`
 	Data struct {
@@ -42,7 +41,7 @@ func AppSocketPath() string {
 // ServeSocket listens on the tool bus socket and answers
 // tool_request frames until the app exits.
 func ServeSocket(h *Host, sockPath string) (net.Listener, error) {
-	if err := os.MkdirAll(filepath.Dir(sockPath), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(sockPath), 0o755); err != nil {
 		return nil, err
 	}
 	os.Remove(sockPath)

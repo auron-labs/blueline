@@ -9,14 +9,13 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"penpoc/internal/agent"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
 )
 
 // harnessFiles are copied from the fixtures directory into the seeded
@@ -166,8 +165,10 @@ func harnessAgentSteps(working bool) []agentStep {
 	if working {
 		return append(steps, agentStep{call: &agent.Call{ID: "4", Name: "execute", Description: "Bind the card fills to palette tokens", Status: agent.ToolRunning}})
 	}
-	return append(steps, agentStep{call: &agent.Call{ID: "4", Name: "save", Status: agent.ToolFailed,
-		Error: "save settings.pen: open /project/.pen/settings.pen: permission denied\nThe design has unsaved changes. Fix the file's permissions and save again.\nNo changes were written to disk.\nPath: /project/.pen/settings.pen\nMode: -r--r--r--"}})
+	return append(steps, agentStep{call: &agent.Call{
+		ID: "4", Name: "save", Status: agent.ToolFailed,
+		Error: "save settings.pen: open /project/.pen/settings.pen: permission denied\nThe design has unsaved changes. Fix the file's permissions and save again.\nNo changes were written to disk.\nPath: /project/.pen/settings.pen\nMode: -r--r--r--",
+	}})
 }
 
 func newHarnessAgentPanel(fixtures string) (*editorApp, func(), error) {

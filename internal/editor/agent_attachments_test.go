@@ -6,13 +6,12 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
+	"penpoc/internal/tools"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/tools"
 )
 
 func writeAttachmentFile(t *testing.T, name string, data []byte) string {

@@ -208,7 +208,7 @@ func TestAgentACPImage(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "reference.png")
 			// A valid 1x1 PNG; the fixture checks bytes and MIME on the wire.
 			data, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1kAAAAASUVORK5CYII=")
-			if err := os.WriteFile(path, data, 0600); err != nil {
+			if err := os.WriteFile(path, data, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -465,7 +465,7 @@ func serveTestACP(mode string) error {
 				}
 			}
 			if mode == "cancel" || mode == "ignore-cancel" {
-				if err := os.WriteFile(os.Getenv("PENPOC_TEST_ACP_MARKER"), []byte("prompt received"), 0600); err != nil {
+				if err := os.WriteFile(os.Getenv("PENPOC_TEST_ACP_MARKER"), []byte("prompt received"), 0o600); err != nil {
 					return err
 				}
 			} else if strings.HasPrefix(mode, "permission") {
@@ -476,7 +476,7 @@ func serveTestACP(mode string) error {
 				return err
 			}
 		case "session/cancel":
-			if err := os.WriteFile(os.Getenv("PENPOC_TEST_ACP_MARKER")+".cancelled", []byte("cancel received"), 0600); err != nil {
+			if err := os.WriteFile(os.Getenv("PENPOC_TEST_ACP_MARKER")+".cancelled", []byte("cancel received"), 0o600); err != nil {
 				return err
 			}
 			if mode == "ignore-cancel" {

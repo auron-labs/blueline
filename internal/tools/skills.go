@@ -5,7 +5,6 @@ package tools
 
 import (
 	"embed"
-	"fmt"
 	"path/filepath"
 )
 
@@ -19,7 +18,7 @@ func ReadSkill(path string) string {
 	if b, err := skillFiles.ReadFile("skills/" + filepath.Clean(path)); err == nil {
 		return string(b)
 	}
-	return fmt.Sprintf("no such skill file: %s", path)
+	return "no such skill file: " + path
 }
 
 // readSkillTool answers read_skill: the bundled skill, which points at the

@@ -4,12 +4,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
-	"testing"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
+	"strings"
+	"testing"
 )
 
 // projectToolsFixture serves a tool host whose "editor" opens a design as a
@@ -83,7 +82,7 @@ func saveTo(s *session.Session, path string) func() error {
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(path, data, 0600)
+		return os.WriteFile(path, data, 0o600)
 	}
 }
 

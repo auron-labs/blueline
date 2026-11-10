@@ -3,14 +3,13 @@ package tools
 import (
 	"encoding/json"
 	"path/filepath"
-	"reflect"
-	"strings"
-	"testing"
-
 	"penpoc/internal/history"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
+	"reflect"
+	"strings"
+	"testing"
 )
 
 func docBytes(t *testing.T, s *session.Session) string {

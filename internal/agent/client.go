@@ -21,9 +21,11 @@ import (
 
 // codexFallbackModel runs when no model is chosen, for example when the
 // installed Codex does not report its model catalog.
-const codexFallbackModel = "gpt-6.1-sol"
-const Limit = 16 << 20
-const summaryLimit = 1 << 20
+const (
+	codexFallbackModel = "gpt-6.1-sol"
+	Limit              = 16 << 20
+	summaryLimit       = 1 << 20
+)
 
 const Instructions = `You are Penpoc's design agent. You work in the user's open Penpoc project by calling the penpoc MCP tools. Do not reply with a document; make the changes with tools, then summarise them.
 
@@ -73,7 +75,7 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 			return "", err
 		}
 		path := filepath.Join(dir, fmt.Sprintf("reference-%d.%s", i, format))
-		if err = os.WriteFile(path, data, 0600); err != nil {
+		if err = os.WriteFile(path, data, 0o600); err != nil {
 			return "", err
 		}
 		args = append(args, "--image", path)

@@ -22,13 +22,12 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
 	"runtime"
 	"sort"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 type goldenFile struct {
@@ -167,13 +166,13 @@ func TestCompareFixtures(t *testing.T) {
 			got, _ := json.MarshalIndent(g, "", "  ")
 			path := goldenPath(name)
 			if update {
-				if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(path, got, 0644); err != nil {
+				if err := os.WriteFile(path, got, 0o644); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(renderedPath(name), encodePNG(t, img), 0644); err != nil {
+				if err := os.WriteFile(renderedPath(name), encodePNG(t, img), 0o644); err != nil {
 					t.Fatal(err)
 				}
 				return
@@ -201,7 +200,7 @@ func TestCompareFixtures(t *testing.T) {
 			}
 			if diff := firstRenderDifference(img, reference); diff != "" {
 				failed := filepath.Join(os.TempDir(), "penpoc-render-"+name+".png")
-				_ = os.WriteFile(failed, encodePNG(t, img), 0644)
+				_ = os.WriteFile(failed, encodePNG(t, img), 0o644)
 				t.Fatalf("%s render differs: %s; this render is at %s", name, diff, failed)
 			}
 		})
@@ -242,7 +241,7 @@ func TestCompareMalformed(t *testing.T) {
 func containsFold(s, sub string) bool {
 	for i := 0; i+len(sub) <= len(s); i++ {
 		match := true
-		for j := 0; j < len(sub); j++ {
+		for j := range len(sub) {
 			c1, c2 := s[i+j], sub[j]
 			if c1 >= 'A' && c1 <= 'Z' {
 				c1 += 32
@@ -276,7 +275,7 @@ func TestDashboardView(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(p, src, 0644); err != nil {
+			if err := os.WriteFile(p, src, 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}

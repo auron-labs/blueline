@@ -3,11 +3,10 @@ package markup
 import (
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
 	"sort"
 	"strings"
 	"testing"
-
-	"penpoc/internal/pen"
 )
 
 func sourceOf(doc *pen.Document) Source {

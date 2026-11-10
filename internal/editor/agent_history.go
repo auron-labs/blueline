@@ -15,6 +15,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"penpoc/internal/agent"
+	"penpoc/internal/appdata"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,9 +24,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/agent"
-	"penpoc/internal/appdata"
 )
 
 type storedConversation struct {

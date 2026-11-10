@@ -5,6 +5,7 @@ package pen
 // Tokens go through the same plan and apply path as the token JSON import.
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -67,7 +68,7 @@ func ParseCSSDeclarations(css string) ([]CSSDeclaration, error) {
 			continue
 		case parens == 0 && r == '}':
 			if len(scope) == 0 {
-				return nil, fmt.Errorf("invalid CSS: unexpected }")
+				return nil, errors.New("invalid CSS: unexpected }")
 			}
 			flush()
 			scope = scope[:len(scope)-1]
@@ -266,7 +267,7 @@ type CSSImport struct {
 // same name and type. Nothing changes if no token can be imported.
 func (w *Workspace) ImportCSSVariables(css, axis, mode string) (*CSSImport, error) {
 	if w.Doc.DesignSystem() == nil {
-		return nil, fmt.Errorf("choose a native design system as the import destination")
+		return nil, errors.New("choose a native design system as the import destination")
 	}
 	decls, err := ParseCSSDeclarations(css)
 	if err != nil {

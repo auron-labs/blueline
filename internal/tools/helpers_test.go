@@ -3,10 +3,9 @@ package tools
 import (
 	"os"
 	"path/filepath"
-	"testing"
-
 	"penpoc/internal/history"
 	"penpoc/internal/pen"
+	"testing"
 )
 
 func parseFixture(t *testing.T, name string) *pen.Document {
@@ -33,7 +32,7 @@ func writeSystemFixture(t *testing.T, dir, name string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, data, 0600); err != nil {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return path

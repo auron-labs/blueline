@@ -4,13 +4,12 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"penpoc/internal/agent"
+	"penpoc/internal/pen"
 	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
 )
 
 func newChromeTester(t *testing.T, width, height int) (*editorApp, *ui.Tester) {
@@ -119,7 +118,6 @@ func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 	if !a.cv.Doc.Children[0].BoolOr("enabled", true) {
 		t.Fatal("layer visibility control did not restore the layer")
 	}
-
 }
 
 func TestEditorChromeFitsMinimumWindow(t *testing.T) {

@@ -117,3 +117,20 @@ func TestBlurScalesWithExportScale(t *testing.T) {
 		}
 	}
 }
+
+func TestDropShadowDarkensPixelsOutsideTheShape(t *testing.T) {
+	square := `{"id":"sq","type":"rectangle","x":30,"y":30,"width":40,"height":40,"fill":"#FFFFFF"%s}`
+	plain := effectsRender(t, strings.Replace(square, "%s", "", 1), 1)
+	shadowed := effectsRender(t, strings.Replace(square, "%s", `,"effect":{"type":"shadow","shadowType":"outer","offset":{"x":0,"y":8},"blur":8,"color":"#000000CC"}`, 1), 1)
+
+	// Below the box the shadow falls on the page; above it nothing does.
+	if v := plain.RGBAAt(50, 76).R; v != 255 {
+		t.Fatalf("page below the unshadowed shape = %d", v)
+	}
+	if v := shadowed.RGBAAt(50, 76).R; v > 200 {
+		t.Errorf("no shadow below the shape: red channel %d", v)
+	}
+	if v := shadowed.RGBAAt(50, 15).R; v != 255 {
+		t.Errorf("shadow reached above the shape: %d", v)
+	}
+}

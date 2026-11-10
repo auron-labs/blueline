@@ -3,12 +3,11 @@ package editor
 import (
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 func writeSkill(t *testing.T, dir, text string) string {

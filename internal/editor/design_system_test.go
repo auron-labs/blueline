@@ -2,17 +2,17 @@ package editor
 
 import (
 	"bytes"
+	"image/png"
 	"os"
+	"path/filepath"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"image/png"
-	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
 )
 
 func writeSystemFixture(t *testing.T, dir, name string) string {
@@ -25,7 +25,7 @@ func writeSystemFixture(t *testing.T, dir, name string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, data, 0600); err != nil {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return path
@@ -142,7 +142,7 @@ func TestDesignSystemAttachmentAndReloadFailuresKeepState(t *testing.T) {
 		"broken.pen":   `{"version":"2.22","penpoc":{"schemaVersion":1,"designSystem":{"title":"Broken"}},"imports":{"missing":"missing.pen"},"children":[]}`,
 	} {
 		bad := filepath.Join(dir, name)
-		if err := os.WriteFile(bad, []byte(content), 0600); err != nil {
+		if err := os.WriteFile(bad, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := w.AttachDesignSystem(bad); err == nil {
@@ -154,7 +154,7 @@ func TestDesignSystemAttachmentAndReloadFailuresKeepState(t *testing.T) {
 	}
 	loaded := doc.Library("Brand")
 	unmarked, _ := pen.NewDocument().Bytes()
-	if err := os.WriteFile(path, unmarked, 0600); err != nil {
+	if err := os.WriteFile(path, unmarked, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := doc.ReloadLibraries(); err == nil || doc.Library("Brand") != loaded {
@@ -192,7 +192,7 @@ func TestDesignSystemCanvasHistoryKeepsLastLoadedSource(t *testing.T) {
 	}
 	lastLoaded := doc.Library("Brand")
 	changed, _ := pen.NewDesignSystem("Brand").Bytes()
-	if err := os.WriteFile(path, changed, 0600); err != nil {
+	if err := os.WriteFile(path, changed, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := doc.ReloadLibraries(); err == nil {
@@ -256,7 +256,7 @@ func TestDesignSystemInvalidatedHistoryLeavesCurrentStateIntact(t *testing.T) {
 				t.Fatal("could not prepare redo step")
 			}
 			updated, _ := pen.NewDesignSystem("New source without Button").Bytes()
-			if err := os.WriteFile(path, updated, 0600); err != nil {
+			if err := os.WriteFile(path, updated, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := doc.ReloadLibraries(); err != nil {
@@ -345,7 +345,7 @@ func TestProjectSystemCreationDiscoveryImportAndInitialMode(t *testing.T) {
 		t.Fatal("invalid initial mode accepted")
 	}
 	ordinary := filepath.Join(root, ".pen", "ordinary.lib.pen")
-	if err := os.WriteFile(ordinary, []byte(`{"version":"2.22","children":[]}`), 0600); err != nil {
+	if err := os.WriteFile(ordinary, []byte(`{"version":"2.22","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	designs, err := projects.DiscoverDesigns(p)
@@ -444,7 +444,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 		t.Fatalf("attachment actions missing: %v, %s", assets.Texts(), a.systemError)
 	}
 	before, _ := doc.Bytes()
-	if err := os.WriteFile(path, []byte(`broken`), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(`broken`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := assets.Click("Reload system"); err != nil {
@@ -462,7 +462,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 func saveSystemUIArtifact(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	if dir := os.Getenv("PENPOC_UI_ARTIFACT_DIR"); dir != "" {
-		if err := os.MkdirAll(dir, 0700); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
 		f, err := os.Create(filepath.Join(dir, name))

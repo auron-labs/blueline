@@ -7,13 +7,12 @@ package render
 import (
 	"cmp"
 	"math"
+	"penpoc/internal/pen"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
-
-	"penpoc/internal/pen"
 )
 
 // effectEnabled reports whether the effect applies; an unresolvable flag counts as enabled.

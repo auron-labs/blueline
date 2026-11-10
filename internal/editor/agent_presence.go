@@ -5,9 +5,9 @@ package editor
 // never reaches the document, undo history, exports or screenshots.
 
 import (
-	"github.com/egoist/mygo/ui"
-
 	"penpoc/internal/session"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // drawAgentActivity outlines layers the agent just touched, fading out. Reads

@@ -7,10 +7,9 @@ package tools
 import (
 	"errors"
 	"fmt"
-	"strings"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/session"
+	"strings"
 )
 
 func (c *toolCall) attachDesignSystem() (any, error) {

@@ -6,10 +6,9 @@ package render
 
 import (
 	"math"
+	"penpoc/internal/pen"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 // stretchStops places stops given on the gradient's own 0..1 line onto the

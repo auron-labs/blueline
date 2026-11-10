@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -109,11 +110,11 @@ func ParseDesignTokens(data []byte) (*TokenImport, error) {
 		return nil, fmt.Errorf("token JSON: %w", err)
 	}
 	if _, err := dec.Token(); err != io.EOF {
-		return nil, fmt.Errorf("token JSON #: expected one complete JSON document")
+		return nil, errors.New("token JSON #: expected one complete JSON document")
 	}
 	root, ok := value.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("token JSON #: expected a token-group object")
+		return nil, errors.New("token JSON #: expected a token-group object")
 	}
 	result := &TokenImport{Tokens: map[string]InterchangeToken{}}
 	if _, resolver := root["resolutionOrder"]; resolver || root["$themes"] != nil || root["$metadata"] != nil {
@@ -387,11 +388,11 @@ func ImportTokenValue(typ string, value any) (any, string, error) {
 
 func TokenHex(text string) (string, error) {
 	if !strings.HasPrefix(text, "#") || !slices.Contains([]int{4, 5, 7, 9}, len(text)) {
-		return "", fmt.Errorf("expected legacy #RGB, #RGBA, #RRGGBB, or #RRGGBBAA color; token skipped")
+		return "", errors.New("expected legacy #RGB, #RGBA, #RRGGBB, or #RRGGBBAA color; token skipped")
 	}
 	r, g, b, a, ok := ParseHexColor(text)
 	if !ok {
-		return "", fmt.Errorf("invalid legacy hex color; token skipped")
+		return "", errors.New("invalid legacy hex color; token skipped")
 	}
 	if a == 255 {
 		return fmt.Sprintf("#%02X%02X%02X", r, g, b), nil
@@ -439,11 +440,11 @@ func (result *TokenImport) pruneAliases() {
 
 func (w *Workspace) ImportDesignTokens(source *TokenImport, theme, copyFrom Theme) (*TokenImport, error) {
 	if w.Doc.DesignSystem() == nil {
-		return nil, fmt.Errorf("choose a native design system as the import destination")
+		return nil, errors.New("choose a native design system as the import destination")
 	}
 	plan := PlanTokenImport(w.Doc, source)
 	if len(plan.Tokens) == 0 {
-		return plan, fmt.Errorf("no supported tokens to import")
+		return plan, errors.New("no supported tokens to import")
 	}
 	err := w.Edit("Import design tokens", func(d *Document) error {
 		return d.applyTokenImport(plan, theme, copyFrom)
@@ -457,7 +458,7 @@ func (w *Workspace) ImportDesignTokens(source *TokenImport, theme, copyFrom Them
 func (d *Document) applyTokenImport(plan *TokenImport, theme, copyFrom Theme) error {
 	for _, axis := range sortedKeys(theme) {
 		if axis == "" || strings.TrimSpace(theme[axis]) == "" {
-			return fmt.Errorf("choose a nonempty destination axis and mode")
+			return errors.New("choose a nonempty destination axis and mode")
 		}
 		if !slices.Contains(d.Themes[axis], theme[axis]) {
 			sourceMode := d.DefaultTheme()[axis]
@@ -505,7 +506,7 @@ func (d *Document) applyTokenImport(plan *TokenImport, theme, copyFrom Theme) er
 
 func ExportDesignTokens(d *Document, theme Theme) ([]byte, *TokenImport, error) {
 	if d.DesignSystem() == nil {
-		return nil, nil, fmt.Errorf("choose a native design system to export")
+		return nil, nil, errors.New("choose a native design system to export")
 	}
 	result := &TokenImport{Tokens: map[string]InterchangeToken{}}
 	for _, name := range sortedKeys(d.Variables) {
@@ -608,7 +609,7 @@ func ExportTokenValue(typ string, value any) (any, error) {
 		text, ok := value.(string)
 		color, err := TokenHex(text)
 		if !ok || err != nil {
-			return nil, fmt.Errorf("Color is not a supported native hex value; omitted")
+			return nil, errors.New("Color is not a supported native hex value; omitted")
 		}
 		r, g, b, a, _ := ParseHexColor(color)
 		return map[string]any{"colorSpace": "srgb", "components": []float64{float64(r) / 255, float64(g) / 255, float64(b) / 255}, "alpha": float64(a) / 255}, nil

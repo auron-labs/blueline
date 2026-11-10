@@ -7,10 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
-
 	"penpoc/internal/history"
 	"penpoc/internal/session"
+	"slices"
 )
 
 // tool is an agent tool. A tool with offUI waits for something outside the

@@ -1,13 +1,12 @@
 package editor
 
 import (
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 const scaleFixture = `{"version":"2.22","children":[

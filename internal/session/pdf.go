@@ -8,6 +8,7 @@ package session
 import (
 	"bytes"
 	"compress/zlib"
+	"errors"
 	"fmt"
 	"image"
 	"io"
@@ -23,7 +24,7 @@ type pdfPage struct {
 
 func writePDF(w io.Writer, pages []pdfPage) error {
 	if len(pages) == 0 {
-		return fmt.Errorf("no pages to export")
+		return errors.New("no pages to export")
 	}
 	var out bytes.Buffer
 	var offsets []int // offsets[i] is the byte offset of object i+1

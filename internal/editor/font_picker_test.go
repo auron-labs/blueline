@@ -4,15 +4,14 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/font/gofont/goregular"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 const fontTextNode = "title"

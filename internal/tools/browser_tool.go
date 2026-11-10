@@ -12,15 +12,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 //go:embed dom_read.js

@@ -9,6 +9,7 @@ package pen
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -129,7 +130,7 @@ func executeScript(d *Document, src string, defs []ScriptInput, n *Node, w, h fl
 	}
 	gen, ok := goja.AssertFunction(vm.Get("generate"))
 	if !ok {
-		return nil, fmt.Errorf("script: no generate(ctx) function")
+		return nil, errors.New("script: no generate(ctx) function")
 	}
 
 	inputs := map[string]any{}
@@ -161,7 +162,7 @@ func executeScript(d *Document, src string, defs []ScriptInput, n *Node, w, h fl
 	out := res.Export()
 	m, ok := out.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("script: generate must return {children: [...]}")
+		return nil, errors.New("script: generate must return {children: [...]}")
 	}
 	ch, _ := m["children"].([]any)
 	var kids []*Node
@@ -199,7 +200,7 @@ func (w *Workspace) ConvertScript(n *Node) error {
 		return fmt.Errorf("convert: %w", r.Err)
 	}
 	if len(r.Children) == 0 {
-		return fmt.Errorf("convert: script produced no children")
+		return errors.New("convert: script produced no children")
 	}
 	parent, idx := n.Parent(), n.Index()
 	return w.Edit("Convert to layers", func(d *Document) error {

@@ -3,13 +3,12 @@ package editor
 import (
 	"os"
 	"path/filepath"
+	"penpoc/internal/agent"
+	"penpoc/internal/pen"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
 )
 
 func savedConversation(t *testing.T, dir, request string, age time.Duration) *agentConversation {

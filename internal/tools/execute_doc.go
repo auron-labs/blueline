@@ -74,7 +74,30 @@ func propError(key string, v any) error {
 	return nil
 }
 
-// newNode builds a validated node of type typ. A frame without a layout gets
+// textStyleProps returns the token references of the named text style of the
+// design's own or attached system, qualified with the system's alias.
+func textStyleProps(d *pen.Document, name string) (map[string]any, error) {
+	context := d.DesignSystemContext()
+	if context == nil {
+		return nil, errors.New("this design has no design system, so it has no text styles")
+	}
+	if context.Unavailable != "" {
+		return nil, errors.New(context.Unavailable)
+	}
+	style, ok := context.TextStyles[name]
+	if !ok {
+		available := slices.Sorted(maps.Keys(context.TextStyles))
+		return nil, fmt.Errorf("unknown text style %q; available: %s", name, strings.Join(available, ", "))
+	}
+	props := make(map[string]any, len(style.Properties))
+	for property, ref := range style.Properties {
+		props[property] = ref
+	}
+	return props, nil
+}
+
+// newNode builds a validated node of type typ. A textStyle prop names a text
+// style whose token references fill in the properties the call leaves out. A frame without a layout gets
 // "none" so that its children keep their own x and y; an absent layout would
 // read as horizontal auto layout.
 func newNode(d *pen.Document, typ string, props map[string]any) (*pen.Node, error) {
@@ -89,6 +112,23 @@ func newNode(d *pen.Document, typ string, props map[string]any) (*pen.Node, erro
 				props = map[string]any{}
 			}
 			props["layout"] = "none"
+		}
+	}
+	if name, ok := props["textStyle"]; ok {
+		props = maps.Clone(props)
+		delete(props, "textStyle")
+		styleName, isString := name.(string)
+		if !isString || typ != "text" {
+			return nil, errors.New("textStyle is the name of a text style and applies to text nodes only")
+		}
+		style, err := textStyleProps(d, styleName)
+		if err != nil {
+			return nil, err
+		}
+		for property, ref := range style {
+			if _, set := props[property]; !set {
+				props[property] = ref
+			}
 		}
 	}
 	return &pen.Node{Type: typ, ID: d.NewID(typ), Props: props}, nil
@@ -165,6 +205,27 @@ func installDocHelpers(doc map[string]any, d *pen.Document, meas pen.Measurer, f
 			return 0, errors.New("index must be an integer")
 		}
 		return int(f), nil
+	}
+
+	// applyTextStyle(id, name) binds a text node to a text style's tokens.
+	doc["applyTextStyle"] = func(id, name string) ([]string, error) {
+		n, err := mustFind(id)
+		if err != nil {
+			return nil, err
+		}
+		if n.Type != "text" {
+			return nil, fmt.Errorf("%q is a %s node; applyTextStyle needs a text node", id, n.Type)
+		}
+		style, err := textStyleProps(d, name)
+		if err != nil {
+			return nil, err
+		}
+		applied := slices.Sorted(maps.Keys(style))
+		for _, property := range applied {
+			n.Set(property, style[property])
+		}
+		note(true, id)
+		return applied, nil
 	}
 
 	// createTree(parentId, spec) builds spec = {type, ...props, children: [spec]}

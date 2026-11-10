@@ -9,15 +9,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"penpoc/internal/errreport"
+	"penpoc/internal/tools"
 	"slices"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/errreport"
-	"penpoc/internal/tools"
 )
 
 type skillKind int

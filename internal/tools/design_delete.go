@@ -10,12 +10,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
-
 	"penpoc/internal/agent"
 	"penpoc/internal/history"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
+	"strings"
 )
 
 type deleteKind struct {

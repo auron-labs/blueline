@@ -7,15 +7,15 @@ package session
 
 import (
 	"archive/zip"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
 	"os"
-
-	"github.com/egoist/mygo/ui"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/render"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func (s *Session) Slides() []*pen.Expanded {
@@ -33,7 +33,7 @@ func (s *Session) Slides() []*pen.Expanded {
 func (s *Session) ExportSlides(path string, scale float64) error {
 	sl := s.Slides()
 	if len(sl) == 0 {
-		return fmt.Errorf("no slides to export")
+		return errors.New("no slides to export")
 	}
 	if scale <= 0 {
 		scale = 2

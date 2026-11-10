@@ -1,12 +1,12 @@
 package editor
 
 import (
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
-	"penpoc/internal/pen"
 )
 
 // runeWidth measures every rune as 6 units.

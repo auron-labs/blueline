@@ -2,9 +2,8 @@ package editor
 
 import (
 	"os"
-	"sort"
-
 	"penpoc/internal/pen"
+	"sort"
 )
 
 // State changes also include edits; compare persisted bytes to detect completed saves.

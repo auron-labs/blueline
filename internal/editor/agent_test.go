@@ -6,16 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"penpoc/internal/agent"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
+	"penpoc/internal/tools"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/tools"
 )
 
 func TestAgentConversationUI(t *testing.T) {

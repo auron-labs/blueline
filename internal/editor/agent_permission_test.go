@@ -3,13 +3,12 @@ package editor
 import (
 	"context"
 	"errors"
+	"penpoc/internal/agent"
+	"penpoc/internal/pen"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
 )
 
 // permissionPanel is a panel mid-turn whose "UI thread" is the test: updates

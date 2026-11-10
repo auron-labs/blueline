@@ -4,11 +4,11 @@ package editor
 // is linked to and links or changes it, and the right panel's Project tab.
 
 import (
+	"penpoc/internal/pen"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
-
-	"penpoc/internal/pen"
 )
 
 // linkedSystem is the canonical path and title of the design system the open

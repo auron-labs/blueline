@@ -1,12 +1,11 @@
 package editor
 
 import (
+	"penpoc/internal/agent"
+	"penpoc/internal/pen"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
 )
 
 func TestAgentProviderSelection(t *testing.T) {

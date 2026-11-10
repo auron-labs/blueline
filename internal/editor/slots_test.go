@@ -4,11 +4,10 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"strings"
-	"testing"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/session"
+	"strings"
+	"testing"
 )
 
 const slotDoc = `{"version":"2.22","children":[

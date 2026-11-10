@@ -8,13 +8,12 @@ import (
 	"fmt"
 	"image/png"
 	"math"
+	"penpoc/internal/pen"
+	"penpoc/internal/render"
 	"sort"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 )
 
 // missingImageFill is the placeholder the renderer paints for an image that

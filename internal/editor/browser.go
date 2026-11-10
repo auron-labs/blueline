@@ -7,11 +7,10 @@ package editor
 
 import (
 	"fmt"
-
-	"github.com/egoist/mygo"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/tools"
+
+	"github.com/egoist/mygo"
 )
 
 // browserPageOptions keeps web content apart from native APIs: the page

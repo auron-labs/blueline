@@ -15,9 +15,8 @@ import (
 	"image/draw"
 	"image/png"
 	"math"
-	"time"
-
 	"penpoc/internal/tools"
+	"time"
 )
 
 //go:embed page_shot.js

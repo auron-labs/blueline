@@ -6,6 +6,7 @@ package pen
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -52,7 +53,7 @@ func ParseSystemOps(raw json.RawMessage) ([]SystemOp, error) {
 		return nil, fmt.Errorf("operations must be an array of operation objects: %w", err)
 	}
 	if len(items) == 0 {
-		return nil, fmt.Errorf("operations is empty")
+		return nil, errors.New("operations is empty")
 	}
 	ops := make([]SystemOp, len(items))
 	for i, item := range items {
@@ -86,7 +87,7 @@ func ParseSystemOps(raw json.RawMessage) ([]SystemOp, error) {
 // it atomic by applying inside Workspace.Edit.
 func (d *Document) ApplySystemOps(ops []SystemOp) error {
 	if d.DesignSystem() == nil {
-		return fmt.Errorf("not a design system")
+		return errors.New("not a design system")
 	}
 	baseline := d.systemProblems()
 	for i, op := range ops {
@@ -155,7 +156,7 @@ func (d *Document) applySystemOp(op SystemOp) error {
 		return nil
 	case "setOverview":
 		if op.Text == nil {
-			return fmt.Errorf("text is required")
+			return errors.New("text is required")
 		}
 		system.Overview = *op.Text
 		return nil
@@ -187,7 +188,7 @@ func (d *Document) systemAxis(axis string, create bool) (string, error) {
 	case len(axes) == 0 && create:
 		return DefaultModeAxis, nil
 	case len(axes) == 0:
-		return "", fmt.Errorf("the system has no modes; add one with addMode")
+		return "", errors.New("the system has no modes; add one with addMode")
 	}
 	return "", fmt.Errorf("the system has several mode axes; set axis to one of %s", strings.Join(axes, ", "))
 }
@@ -293,7 +294,7 @@ func (d *Document) addSystemToken(op SystemOp) error {
 		return fmt.Errorf("type must be one of %s", strings.Join(VariableTypes, ", "))
 	}
 	if op.Value == nil && len(op.Values) == 0 {
-		return fmt.Errorf("give value, or values by mode")
+		return errors.New("give value, or values by mode")
 	}
 	if d.Variables == nil {
 		d.Variables = map[string]*Variable{}
@@ -311,7 +312,7 @@ func (d *Document) setSystemToken(op SystemOp) error {
 		return fmt.Errorf("no token $%s; use addToken", op.Name)
 	}
 	if op.Value == nil && len(op.Values) == 0 && op.Group == nil && op.Description == nil {
-		return fmt.Errorf("nothing to change: give value, values, group or description")
+		return errors.New("nothing to change: give value, values, group or description")
 	}
 	if err := d.setTokenValues(op.Name, op); err != nil {
 		return err
@@ -437,7 +438,7 @@ func (d *Document) setSystemComponentNote(op SystemOp) error {
 		return fmt.Errorf("no reusable component %q in this system", op.Component)
 	}
 	if op.Text == nil && op.Group == nil {
-		return fmt.Errorf("give text or group")
+		return errors.New("give text or group")
 	}
 	system := d.DesignSystem()
 	if system.Components == nil {

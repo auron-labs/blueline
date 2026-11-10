@@ -1,12 +1,11 @@
 package editor
 
 import (
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 const textHotkeyDoc = `{"version":"2.22","variables":{"size":{"type":"number","value":20}},"children":[

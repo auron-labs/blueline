@@ -6,9 +6,8 @@ package tools
 import (
 	"errors"
 	"fmt"
-	"strings"
-
 	"penpoc/internal/pen"
+	"strings"
 )
 
 const defaultScreenshotScale = 1.0

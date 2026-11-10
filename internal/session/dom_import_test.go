@@ -5,11 +5,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
-	"testing"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/render"
+	"strings"
+	"testing"
 )
 
 func readCapture(t *testing.T) []byte {

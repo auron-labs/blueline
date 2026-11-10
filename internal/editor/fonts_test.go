@@ -3,15 +3,14 @@ package editor
 import (
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
+	"penpoc/internal/session"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 )
 
 func installedFamily(t *testing.T) string {

@@ -3,12 +3,11 @@ package editor
 import (
 	"encoding/json"
 	"math"
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 const fillsFixture = `{"version":"2.22","children":[
@@ -96,7 +95,7 @@ func TestFillListShowsEveryFillTopMostFirst(t *testing.T) {
 	tt := inspect(s, "box")
 	texts := strings.Join(tt.Texts(), "|")
 	image, gradient, solid := strings.Index(texts, "Image"), strings.Index(texts, "Linear gradient"), strings.Index(texts, "#FF0000")
-	if image < 0 || gradient < 0 || solid < 0 || !(image < gradient && gradient < solid) {
+	if image < 0 || gradient < 0 || solid < 0 || (image >= gradient || gradient >= solid) {
 		t.Errorf("rows are not top-most first: %v", tt.Texts())
 	}
 }
@@ -230,7 +229,8 @@ func TestDraggingAMiddleStopMovesItAlongTheLine(t *testing.T) {
 func TestDraggingARadialCentreAndRadius(t *testing.T) {
 	s := fillsSession(t)
 	s.Doc.Find("grad").Set("fill", map[string]any{"type": "gradient", "gradientType": "radial", "colors": []any{
-		map[string]any{"color": "#FFFFFF", "position": 0.0}, map[string]any{"color": "#000000", "position": 1.0}}})
+		map[string]any{"color": "#FFFFFF", "position": 0.0}, map[string]any{"color": "#000000", "position": 1.0},
+	}})
 	focusGradient(s)
 	dragFillHandle(t, s, pen.HandleCenter, 0, P{50, 225})
 	g := pen.ReadGradient(gradientOf(t, s, "grad"))

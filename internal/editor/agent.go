@@ -9,6 +9,9 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"penpoc/internal/agent"
+	"penpoc/internal/errreport"
+	"penpoc/internal/tools"
 	"slices"
 	"strings"
 	"time"
@@ -16,10 +19,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/agent"
-	"penpoc/internal/errreport"
-	"penpoc/internal/tools"
 )
 
 // agentMarkdown renders the agent's replies. Its selection belongs to the

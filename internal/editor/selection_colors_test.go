@@ -1,10 +1,9 @@
 package editor
 
 import (
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
-
-	"penpoc/internal/pen"
 )
 
 const selectionColorsDoc = `{"version":"2.22","themes":{"mode":["Light","Dark"]},"variables":{

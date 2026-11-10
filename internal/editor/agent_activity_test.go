@@ -2,14 +2,13 @@ package editor
 
 import (
 	"context"
+	"penpoc/internal/agent"
+	"penpoc/internal/pen"
+	"penpoc/internal/tools"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
-	"penpoc/internal/tools"
 )
 
 func TestAgentActivityStreamsAndKeepsFailureDetails(t *testing.T) {

@@ -3,12 +3,11 @@ package editor
 import (
 	"os"
 	"path/filepath"
-	"strings"
-	"testing"
-
 	"penpoc/internal/markup"
 	"penpoc/internal/pen"
 	"penpoc/internal/session"
+	"strings"
+	"testing"
 )
 
 func htmlFixture(t *testing.T) string {

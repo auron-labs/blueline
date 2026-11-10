@@ -7,13 +7,12 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"penpoc/internal/markup"
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/markup"
-	"penpoc/internal/pen"
 )
 
 const meshFixture = `{"version":"2.22","themes":{"mode":["Light","Dark"]},

@@ -4,10 +4,9 @@ package editor
 
 import (
 	"fmt"
+	"penpoc/internal/pen"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 const harnessIconsNode = "icon-selected"

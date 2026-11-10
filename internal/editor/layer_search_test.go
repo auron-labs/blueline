@@ -1,13 +1,12 @@
 package editor
 
 import (
+	"penpoc/internal/pen"
 	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 // layerSearchEditor opens an editor whose "Needle Label" text sits two

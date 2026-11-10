@@ -6,12 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"strings"
 
 	"github.com/dop251/goja"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 // executeLabel is the undo step label of an execute call: its `description`,

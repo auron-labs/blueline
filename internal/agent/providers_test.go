@@ -29,11 +29,11 @@ func TestAgentDiscovery(t *testing.T) {
 			home, bin := t.TempDir(), t.TempDir()
 			t.Setenv("HOME", home)
 			t.Setenv("PATH", bin)
-			if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0700); err != nil {
+			if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0o700); err != nil {
 				t.Fatal(err)
 			}
 			for _, name := range tc.executables {
-				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -63,7 +63,7 @@ func TestAgentDiscoveryRejectsRelativePATH(t *testing.T) {
 	t.Chdir(dir)
 	t.Setenv("PATH", ".")
 	for _, name := range []string{"gemini", "codex-acp"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}

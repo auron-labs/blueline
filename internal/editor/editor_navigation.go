@@ -1,8 +1,12 @@
 package editor
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
+	"penpoc/internal/errreport"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
 	"reflect"
 	"slices"
 	"time"
@@ -11,10 +15,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
-
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
 )
 
 // editorNavigation holds disk discoveries; builders only read this snapshot.
@@ -361,7 +361,7 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 					a.showProjectDashboard("", false)
 				}
 				if m.Item("Open document…").Chosen() {
-					if _, err := docs.OpenDialog(); err != nil && err != mygo.ErrCanceled {
+					if _, err := docs.OpenDialog(); err != nil && !errors.Is(err, mygo.ErrCanceled) {
 						reportError(err)
 					}
 				}

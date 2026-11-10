@@ -10,11 +10,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
+	"strings"
 )
 
 // project is the project a tool acts on: the Agent panel turn's project, or
@@ -263,7 +262,7 @@ func (h *Host) pickOrOpen(turn *agentTurn, filePath string) (*session.Session, e
 	}
 	opened, openErr := h.openProjectFile(filePath)
 	if openErr != nil {
-		return nil, fmt.Errorf("%w (and it could not be opened: %v)", err, openErr)
+		return nil, fmt.Errorf("%w (and it could not be opened: %w)", err, openErr)
 	}
 	return h.pick(turn, opened)
 }

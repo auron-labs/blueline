@@ -3,9 +3,8 @@ package tools
 import (
 	"errors"
 	"fmt"
-	"strings"
-
 	"penpoc/internal/pen"
+	"strings"
 )
 
 func (c *toolCall) listComments() (any, error) {

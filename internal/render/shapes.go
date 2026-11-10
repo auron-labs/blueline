@@ -9,14 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"penpoc/internal/icons"
+	"penpoc/internal/pen"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/icons"
-	"penpoc/internal/pen"
 )
 
 func (st *drawState) textSpan(n *pen.Node, t pen.Theme, content string) ui.Span {
@@ -279,6 +278,7 @@ func (b uiBuilder) LineTo(x, y float64) { b.p.LineTo(float32(x), float32(y)) }
 func (b uiBuilder) QuadTo(cx, cy, x, y float64) {
 	b.p.QuadTo(float32(cx), float32(cy), float32(x), float32(y))
 }
+
 func (b uiBuilder) CubeTo(c1x, c1y, c2x, c2y, x, y float64) {
 	b.p.CubeTo(float32(c1x), float32(c1y), float32(c2x), float32(c2y), float32(x), float32(y))
 }

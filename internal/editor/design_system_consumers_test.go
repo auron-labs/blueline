@@ -4,15 +4,14 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"testing"
-
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
 	"penpoc/internal/tools"
+	"testing"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 // consumerFixture is a system with a color.brand token and three designs in a

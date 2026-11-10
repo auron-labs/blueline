@@ -6,13 +6,13 @@ package editor
 
 import (
 	"fmt"
+	"penpoc/internal/pen"
+	"penpoc/internal/render"
 	"slices"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 )
 
 type colorUse struct {
@@ -105,7 +105,7 @@ func (s *canvas) nodeColorUses(e *pen.Expanded, add func(colorUse)) {
 					if !ok {
 						continue
 					}
-					use(fmt.Sprint(k), stop["color"], func(list, color any) any {
+					use(strconv.Itoa(k), stop["color"], func(list, color any) any {
 						return pen.UpdateFill(list, i, func(p map[string]any) {
 							p["colors"].([]any)[k].(map[string]any)["color"] = color
 						})
@@ -113,7 +113,7 @@ func (s *canvas) nodeColorUses(e *pen.Expanded, add func(colorUse)) {
 				}
 			case pen.PaintMeshGradientType:
 				for k, raw := range pen.MeshColors(m, pen.ReadMesh(m)) {
-					use(fmt.Sprint(k), raw, func(list, color any) any {
+					use(strconv.Itoa(k), raw, func(list, color any) any {
 						return pen.UpdateFill(list, i, func(p map[string]any) { pen.SetMeshColor(p, k, color) })
 					})
 				}

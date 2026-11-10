@@ -8,12 +8,11 @@ package markup
 import (
 	"fmt"
 	"maps"
+	"penpoc/internal/pen"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
-
-	"penpoc/internal/pen"
 )
 
 // tokenKey names a variable by the document that defines it, so a library's
@@ -217,7 +216,7 @@ func cssSafe(s string) bool { return !strings.ContainsAny(s, ";{}<>\n") }
 func (ts *htmlTokens) declarations(t pen.Theme, keep func(tokenKey) bool) []string {
 	var out []string
 	done := map[tokenKey]bool{}
-	for i := 0; i < len(ts.keys); i++ {
+	for i := range len(ts.keys) {
 		key := ts.keys[i]
 		if done[key] || (keep != nil && !keep(key)) {
 			continue

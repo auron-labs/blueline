@@ -2,9 +2,8 @@ package editor
 
 import (
 	"bytes"
-	"testing"
-
 	"penpoc/internal/pen"
+	"testing"
 )
 
 func TestDesignSystemContextBindingsAndIsolation(t *testing.T) {

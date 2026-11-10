@@ -14,10 +14,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
-	"sync"
-	"syscall"
-
 	"penpoc/internal/agent"
 	"penpoc/internal/appdata"
 	"penpoc/internal/errreport"
@@ -25,6 +21,9 @@ import (
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
 	"penpoc/internal/tools"
+	"strings"
+	"sync"
+	"syscall"
 )
 
 const (
@@ -76,9 +75,15 @@ func parseAgentFlags(args []string) (f agentFlags, code int, ok bool) {
 		dst   *string
 		names []string
 	}{
-		{&f.in, []string{"in", "i"}}, {&f.out, []string{"out", "o"}}, {&f.prompt, []string{"prompt", "p"}},
-		{&f.export, []string{"export"}}, {&f.exportType, []string{"export-type"}}, {&f.exportScale, []string{"export-scale"}},
-		{&f.agent, []string{"agent"}}, {&f.model, []string{"model"}}, {&f.effort, []string{"effort"}},
+		{&f.in, []string{"in", "i"}},
+		{&f.out, []string{"out", "o"}},
+		{&f.prompt, []string{"prompt", "p"}},
+		{&f.export, []string{"export"}},
+		{&f.exportType, []string{"export-type"}},
+		{&f.exportScale, []string{"export-scale"}},
+		{&f.agent, []string{"agent"}},
+		{&f.model, []string{"model"}},
+		{&f.effort, []string{"effort"}},
 	} {
 		for _, name := range v.names {
 			fs.StringVar(v.dst, name, "", "")

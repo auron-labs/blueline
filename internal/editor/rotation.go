@@ -6,7 +6,6 @@ package editor
 
 import (
 	"math"
-
 	"penpoc/internal/pen"
 )
 
@@ -47,7 +46,7 @@ func (s *canvas) quadOf(e *pen.Expanded) ([4]P, bool) {
 func quadOverlapsRect(q [4]P, r pen.Rect) bool {
 	rc := [4]P{{r.X, r.Y}, {r.X + r.W, r.Y}, {r.X + r.W, r.Y + r.H}, {r.X, r.Y + r.H}}
 	axes := [4]P{{1, 0}, {0, 1}}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		edge := P{q[i+1].X - q[i].X, q[i+1].Y - q[i].Y}
 		axes[2+i] = P{-edge.Y, edge.X}
 	}

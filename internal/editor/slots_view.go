@@ -1,13 +1,12 @@
 package editor
 
 import (
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 // slotSection is the inspector block for slots: Make slot on an eligible
@@ -42,14 +41,12 @@ func (a *editorApp) slotSection(c *ui.Context, e *pen.Expanded) {
 			})
 		})
 		for _, id := range suggested {
-			id := id
 			components.Button(c.Key("slot-suggested-"+id), "◇ "+label(id)+"  ×", components.ButtonSecondary).Label("Remove suggestion " + label(id)).OnClick(func() {
 				s.toggleSlotSuggestion(e, id)
 			})
 		}
 		if a.slotPicking {
 			for _, ch := range choices {
-				ch := ch
 				if slices.Contains(suggested, ch.ID) {
 					continue
 				}
@@ -63,7 +60,6 @@ func (a *editorApp) slotSection(c *ui.Context, e *pen.Expanded) {
 	if _, path, ok := s.slotTarget(e); ok {
 		components.Text(c, "Slot · "+path).Bold()
 		for _, id := range suggested {
-			id := id
 			components.Button(c.Key("slot-"+id), "◇ "+label(id), components.ButtonSecondary).OnClick(func() { s.insertIntoSlot(id) })
 		}
 	}

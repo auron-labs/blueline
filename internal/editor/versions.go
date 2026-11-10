@@ -9,14 +9,13 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"penpoc/internal/history"
+	"penpoc/internal/pen"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
 )
 
 func historyStore() (*history.Store, error) {

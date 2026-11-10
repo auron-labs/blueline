@@ -5,13 +5,12 @@ package editor
 // matches.
 
 import (
+	"penpoc/internal/icons"
+	"penpoc/internal/pen"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/icons"
-	"penpoc/internal/pen"
 )
 
 // iconPickerLimit caps the matches drawn, so a broad query stays cheap.

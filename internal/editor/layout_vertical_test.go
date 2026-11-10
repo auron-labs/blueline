@@ -2,11 +2,10 @@ package editor
 
 import (
 	"math"
-	"strings"
-	"testing"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/session"
+	"strings"
+	"testing"
 )
 
 func TestVerticalFlowKeepsWidthAndHeight(t *testing.T) {

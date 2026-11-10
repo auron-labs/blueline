@@ -6,15 +6,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
-	"testing"
-
-	"github.com/egoist/mygo/ui"
-
 	"penpoc/internal/markup"
 	"penpoc/internal/pen"
 	"penpoc/internal/render"
 	"penpoc/internal/session"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func parseFixture(t *testing.T, name string) *pen.Document {
@@ -425,7 +424,7 @@ func TestImportExport(t *testing.T) {
 	dir := t.TempDir()
 	svg := `<svg width="100" height="60"><rect x="0" y="0" width="100" height="60" fill="#FF0000"/><circle cx="30" cy="30" r="10" fill="#00FF00"/><text x="5" y="20" font-size="12">Hi</text><path d="M0 0 L10 10 Z" stroke="#000" stroke-width="2"/></svg>`
 	sp := filepath.Join(dir, "in.svg")
-	os.WriteFile(sp, []byte(svg), 0644)
+	os.WriteFile(sp, []byte(svg), 0o644)
 
 	d := pen.NewDocument()
 	d.SetDir(dir)
@@ -481,7 +480,7 @@ func TestCSSTokenSync(t *testing.T) {
 
 	css := `:root{ --accent: #3366FF; --pad: 12px; --dark: true; --label: hello; }`
 	cp := filepath.Join(dir, "tokens.css")
-	os.WriteFile(cp, []byte(css), 0644)
+	os.WriteFile(cp, []byte(css), 0o644)
 	if err := s.ImportCSSVariables(cp); err != nil {
 		t.Fatal(err)
 	}
@@ -591,12 +590,12 @@ func TestScriptErrors(t *testing.T) {
 	if e.ScriptError == nil {
 		t.Fatal("missing file should error")
 	}
-	os.WriteFile(filepath.Join(dir, "loop.js"), []byte(`function generate(){ for(;;){} }`), 0644)
+	os.WriteFile(filepath.Join(dir, "loop.js"), []byte(`function generate(){ for(;;){} }`), 0o644)
 	e = mk("loop.js")
 	if e.ScriptError == nil || !strings.Contains(e.ScriptError.Error(), "limit") {
 		t.Fatalf("loop not contained: %v", e.ScriptError)
 	}
-	os.WriteFile(filepath.Join(dir, "io.js"), []byte(`function generate(){ return {children: fetch('x')} }`), 0644)
+	os.WriteFile(filepath.Join(dir, "io.js"), []byte(`function generate(){ return {children: fetch('x')} }`), 0o644)
 	e = mk("io.js")
 	if e.ScriptError == nil {
 		t.Fatal("fetch must not exist in the sandbox")
@@ -611,7 +610,7 @@ func TestScriptErrors(t *testing.T) {
 func TestSlides(t *testing.T) {
 	d := pen.NewDocument()
 	d.SetDir(t.TempDir())
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		d.AddChild(nil, &pen.Node{Type: "frame", ID: fmt.Sprintf("f%d", i), Props: map[string]any{
 			"name": fmt.Sprintf("Slide %d", i), "x": float64(i * 200), "y": 0.0, "width": 100.0, "height": 100.0,
 		}})

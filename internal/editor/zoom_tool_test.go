@@ -2,11 +2,10 @@ package editor
 
 import (
 	"math"
+	"penpoc/internal/pen"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 type zoomRig struct {

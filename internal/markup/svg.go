@@ -9,13 +9,12 @@ package markup
 import (
 	"fmt"
 	"math"
-	"strings"
-
-	"github.com/egoist/mygo/ui"
-
 	"penpoc/internal/icons"
 	"penpoc/internal/pen"
 	"penpoc/internal/render"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // svgWriter accumulates an SVG document: the shapes in order, and the
@@ -380,6 +379,7 @@ func (p *pathData) LineTo(x, y float64) { fmt.Fprintf(p, "L%g %g", x, y) }
 func (p *pathData) QuadTo(cx, cy, x, y float64) {
 	fmt.Fprintf(p, "Q%g %g %g %g", cx, cy, x, y)
 }
+
 func (p *pathData) CubeTo(c1x, c1y, c2x, c2y, x, y float64) {
 	fmt.Fprintf(p, "C%g %g %g %g %g %g", c1x, c1y, c2x, c2y, x, y)
 }

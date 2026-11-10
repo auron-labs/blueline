@@ -2,18 +2,18 @@ package editor
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"image/png"
 	"math"
 	"os"
-	"reflect"
-	"testing"
-
-	"encoding/json"
-	"github.com/egoist/mygo/ui"
-	"image/png"
 	"path/filepath"
 	"penpoc/internal/pen"
 	"penpoc/internal/render"
+	"reflect"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func catalogueFixture(t *testing.T) *pen.Document {
@@ -271,7 +271,7 @@ func TestCatalogueRenderedArtifacts(t *testing.T) {
 	if dir == "" {
 		t.Skip("set PENPOC_CATALOGUE_ARTIFACT_DIR to capture catalogue")
 	}
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	a, tt := newCatalogueTester(t, catalogueFixture(t), 1440, 900)

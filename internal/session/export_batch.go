@@ -7,13 +7,13 @@ package session
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	"os"
-	"strings"
-
 	"penpoc/internal/markup"
 	"penpoc/internal/pen"
+	"strings"
 )
 
 // ExportSelectionZip writes one file per selected layer, in selection order,
@@ -59,7 +59,7 @@ func (s *Session) ExportSelectionPDF(path string, scale float64) error {
 func (s *Session) ExportSlidesPDF(path string, scale float64) error {
 	slides := s.Slides()
 	if len(slides) == 0 {
-		return fmt.Errorf("no slides to export")
+		return errors.New("no slides to export")
 	}
 	return s.exportPDF(path, slides, scale)
 }
@@ -89,7 +89,7 @@ func (s *Session) exportPDF(path string, layers []*pen.Expanded, scale float64) 
 func (s *Session) SelectedLayers() ([]*pen.Expanded, error) {
 	layers := s.SelectionNodes()
 	if len(layers) == 0 {
-		return nil, fmt.Errorf("select the layers to export")
+		return nil, errors.New("select the layers to export")
 	}
 	return layers, nil
 }

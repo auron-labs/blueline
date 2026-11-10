@@ -5,9 +5,8 @@ package editor
 // chrome, so exports, screenshots and renders never show them.
 
 import (
-	"strings"
-
 	"penpoc/internal/pen"
+	"strings"
 )
 
 // commentState is a canvas's comment panel: the filter, the draft being

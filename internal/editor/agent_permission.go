@@ -6,13 +6,12 @@ package editor
 
 import (
 	"context"
+	"penpoc/internal/agent"
 	"slices"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/agent"
 )
 
 type agentPermission struct {

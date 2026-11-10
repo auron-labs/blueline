@@ -9,12 +9,11 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"penpoc/internal/editor"
 	"syscall"
 
 	mygomcp "github.com/auron-labs/mygo-mcp"
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/editor"
 )
 
 func main() {

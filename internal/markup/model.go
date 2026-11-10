@@ -10,14 +10,13 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"penpoc/internal/icons"
+	"penpoc/internal/pen"
+	"penpoc/internal/render"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/icons"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 )
 
 // cssDecl is one CSS declaration. Token names the custom property when Value

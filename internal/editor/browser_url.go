@@ -7,7 +7,6 @@ package editor
 import (
 	"fmt"
 	"math"
-
 	"penpoc/internal/tools"
 )
 

@@ -1,10 +1,16 @@
 package editor
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+	"penpoc/internal/appdata"
+	"penpoc/internal/errreport"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
+	"penpoc/internal/session"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,12 +18,6 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/appdata"
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 )
 
 type tokenExchangeState struct {
@@ -92,7 +92,7 @@ func (a *editorApp) readTokenImport(path string) {
 
 func (a *editorApp) chooseTokenImport() {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: "Import token JSON", Filters: []mygo.FileFilter{{Name: "Token JSON", Extensions: []string{"json", "tokens"}}}})
-	if err != nil && err != mygo.ErrCanceled {
+	if err != nil && !errors.Is(err, mygo.ErrCanceled) {
 		a.tokenExchange = tokenExchangeState{open: true, err: err.Error()}
 		return
 	}
@@ -258,7 +258,7 @@ func openTokenSystemSession(path string) (*session.Session, error) {
 	if target := appTools.Session(path); target != nil {
 		return target, nil
 	}
-	return nil, fmt.Errorf("design system session did not open")
+	return nil, errors.New("design system session did not open")
 }
 
 func (a *editorApp) acceptTokenImport() {
@@ -272,7 +272,7 @@ func (a *editorApp) acceptTokenImport() {
 		var err error
 		if a.activeProject() == nil {
 			path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: a.win, Title: "Create imported design system", DefaultPath: strings.TrimSpace(x.title) + ".lib.pen"})
-			if err == mygo.ErrCanceled || path == "" {
+			if errors.Is(err, mygo.ErrCanceled) || path == "" {
 				return
 			}
 		}
@@ -329,7 +329,7 @@ func (a *editorApp) acceptTokenImport() {
 func (a *editorApp) saveTokenExport() {
 	x := &a.tokenExchange
 	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: a.win, Title: "Export token JSON", DefaultPath: "design.tokens.json"})
-	if err == mygo.ErrCanceled || path == "" {
+	if errors.Is(err, mygo.ErrCanceled) || path == "" {
 		return
 	}
 	if err != nil {
@@ -356,7 +356,7 @@ func (a *editorApp) saveTokenExport() {
 func writeTokenSystem(p *projects.Project, title, path string) (string, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
-		return "", fmt.Errorf("design system name is required")
+		return "", errors.New("design system name is required")
 	}
 	data, err := pen.NewDesignSystem(title).Bytes()
 	if err != nil {
@@ -365,7 +365,7 @@ func writeTokenSystem(p *projects.Project, title, path string) (string, error) {
 	if p != nil {
 		return projects.WriteProjectDesign(*p, title+".lib.pen", data)
 	}
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return "", err
 	}

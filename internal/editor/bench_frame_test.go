@@ -3,15 +3,14 @@ package editor
 import (
 	"os"
 	"path/filepath"
+	"penpoc/internal/benchdoc"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"reflect"
 	"runtime"
 	"strings"
 	"testing"
 	"weak"
-
-	"penpoc/internal/benchdoc"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 
 	"github.com/egoist/mygo/ui"
 )

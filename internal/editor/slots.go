@@ -2,9 +2,8 @@ package editor
 
 import (
 	"maps"
-	"slices"
-
 	"penpoc/internal/pen"
+	"slices"
 )
 
 // slotChoice is a component a slot can suggest: one in this file or in an

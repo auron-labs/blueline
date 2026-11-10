@@ -12,13 +12,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"time"
-
-	"github.com/egoist/mygo"
-
 	"penpoc/internal/errreport"
 	"penpoc/internal/pen"
 	"penpoc/internal/tools"
+	"time"
+
+	"github.com/egoist/mygo"
 )
 
 //go:embed dom_pick.js

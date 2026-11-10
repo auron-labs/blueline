@@ -4,13 +4,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"penpoc/internal/pen"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"golang.org/x/image/font/gofont/goregular"
-
-	"penpoc/internal/pen"
 )
 
 func fontSession(t *testing.T, family string) *Session {

@@ -4,16 +4,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
-
-	"penpoc/internal/pen"
 )
 
 func TestDiscoveryRejectsMalformedAndCyclicDesigns(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, ".pen")
-	if err := os.Mkdir(dir, 0700); err != nil {
+	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for name, data := range map[string]string{
@@ -21,7 +20,7 @@ func TestDiscoveryRejectsMalformedAndCyclicDesigns(t *testing.T) {
 		"a.pen":    `{"version":"2.22","imports":{"b":"b.pen"},"children":[]}`,
 		"b.pen":    `{"version":"2.22","imports":{"a":"a.pen"},"children":[]}`,
 	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

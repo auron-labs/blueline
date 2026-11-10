@@ -8,15 +8,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 
 	"golang.org/x/image/webp"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 // batchSession has two frames named alike plus a loose rectangle, so name

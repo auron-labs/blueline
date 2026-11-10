@@ -42,7 +42,7 @@ func TestCommentsAreUndoableAndSurviveSaveAndLoad(t *testing.T) {
 	if err := ws.DeleteComment(second.ID); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		ws.Undo()
 	}
 	if len(ws.Doc.Comments()) != 0 {

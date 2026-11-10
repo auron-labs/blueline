@@ -12,8 +12,10 @@ type chromePalette struct {
 
 func appPalette(c *ui.Context) chromePalette {
 	t := c.Theme()
-	p := chromePalette{bg: t.Background, panel: ui.Hex("#FFFFFF"), raised: t.Surface, border: t.Border,
-		text: t.Text, muted: t.TextMuted, accent: t.Accent, canvas: ui.Hex("#E6E7EB"), selected: t.Selection}
+	p := chromePalette{
+		bg: t.Background, panel: ui.Hex("#FFFFFF"), raised: t.Surface, border: t.Border,
+		text: t.Text, muted: t.TextMuted, accent: t.Accent, canvas: ui.Hex("#E6E7EB"), selected: t.Selection,
+	}
 	if t.Dark {
 		p.panel = ui.Hex("#141416")
 	}

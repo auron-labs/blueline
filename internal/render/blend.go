@@ -7,12 +7,11 @@ package render
 
 import (
 	"math"
+	"penpoc/internal/pen"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
-
-	"penpoc/internal/pen"
 )
 
 // Stages of a node's blend layers, apart from those of its blur and text

@@ -1,6 +1,7 @@
 package pen
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -62,7 +63,7 @@ func cloneComments(list []Comment) []Comment {
 func (c Comment) validate() error {
 	switch {
 	case c.ID == "":
-		return fmt.Errorf("comment needs an id")
+		return errors.New("comment needs an id")
 	case strings.TrimSpace(c.Text) == "":
 		return fmt.Errorf("comment %s has no text", c.ID)
 	case c.Author != CommentByPerson && c.Author != CommentByAgent:

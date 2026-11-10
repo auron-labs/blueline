@@ -2,21 +2,20 @@ package editor
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"image/png"
 	"math"
 	"os"
-	"reflect"
-	"strings"
-	"testing"
-	"time"
-
-	"encoding/json"
-	"image/png"
 	"path/filepath"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
 	"penpoc/internal/tools"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
 )
 
 const interchangeFixture = `{
@@ -72,7 +71,7 @@ func TestTokenInterchangeSupportedRoundtripAndBindings(t *testing.T) {
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "imported.lib.pen")
-	if err := os.WriteFile(path, []byte(must(d.Bytes())), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(must(d.Bytes())), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	consumer := pen.NewDocument()
@@ -87,7 +86,7 @@ func TestTokenInterchangeSupportedRoundtripAndBindings(t *testing.T) {
 	if err := s.applyToken("fill", "$imported:color.action"); err != nil {
 		t.Fatal(err)
 	}
-	if value, err := consumer.Eval((consumer.Children[0]).Props["fill"], pen.Theme{"mode": "Console"}); err != nil || value != "#B5A8DB80" {
+	if value, err := consumer.Eval(consumer.Children[0].Props["fill"], pen.Theme{"mode": "Console"}); err != nil || value != "#B5A8DB80" {
 		t.Fatalf("binding: %v %v", value, err)
 	}
 }
@@ -162,7 +161,7 @@ func TestTokenInterchangeColorPrecisionAndBoundaries(t *testing.T) {
 
 func TestTokenInterchangeLongAliasChainAndRealCycle(t *testing.T) {
 	object := map[string]any{"v40": map[string]any{"$type": "number", "$value": 16.}}
-	for i := 0; i < 40; i++ {
+	for i := range 40 {
 		object[fmt.Sprintf("v%02d", i)] = map[string]any{"$value": fmt.Sprintf("{v%02d}", i+1)}
 	}
 	data, err := json.Marshal(object)
@@ -278,7 +277,7 @@ func TestTokenInterchangeAttachedImportUsesReopenedSource(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "source.lib.pen")
 	first := session.New(pen.NewDesignSystem("Source"))
 	first.Doc.SetDir(filepath.Dir(path))
-	if err := os.WriteFile(path, []byte(must(first.Doc.Bytes())), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(must(first.Doc.Bytes())), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	consumer := pen.NewDocument()
@@ -384,7 +383,7 @@ func TestTokenInterchangeNewSystemFilesAndExportFailures(t *testing.T) {
 		t.Fatal("new-system import cannot undo to empty system")
 	}
 	p := projects.Project{Name: "Project", Path: dir}
-	if err := os.Mkdir(filepath.Join(dir, ".pen"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, ".pen"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	one, err := writeTokenSystem(&p, "Project system", "")
@@ -396,7 +395,7 @@ func TestTokenInterchangeNewSystemFilesAndExportFailures(t *testing.T) {
 		t.Fatalf("collision: %s %s %v", one, two, err)
 	}
 	output := filepath.Join(dir, "out.tokens.json")
-	if err := os.WriteFile(output, []byte("old output"), 0600); err != nil {
+	if err := os.WriteFile(output, []byte("old output"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := writeTokenExport(output, []byte("new output")); err != nil || must(os.ReadFile(output)) != "new output" {
@@ -416,7 +415,7 @@ func TestTokenInterchangeRenderedArtifacts(t *testing.T) {
 	if dir == "" {
 		t.Skip("set PENPOC_TOKEN_ARTIFACT_DIR for conversion preview renders")
 	}
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, appearance := range []string{"dark", "light"} {

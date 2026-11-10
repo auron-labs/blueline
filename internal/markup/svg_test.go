@@ -2,12 +2,12 @@ package markup
 
 import (
 	"encoding/xml"
+	"errors"
 	"io"
+	"penpoc/internal/pen"
 	"regexp"
 	"strings"
 	"testing"
-
-	"penpoc/internal/pen"
 )
 
 func exportedSVG(t *testing.T, src Source) string {
@@ -15,7 +15,7 @@ func exportedSVG(t *testing.T, src Source) string {
 	data := SVG(src)
 	dec := xml.NewDecoder(strings.NewReader(data))
 	for {
-		if _, err := dec.Token(); err == io.EOF {
+		if _, err := dec.Token(); errors.Is(err, io.EOF) {
 			break
 		} else if err != nil {
 			t.Fatalf("svg is not well-formed: %v\n%s", err, data)

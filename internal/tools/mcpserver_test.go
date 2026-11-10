@@ -3,12 +3,11 @@ package tools
 import (
 	"encoding/json"
 	"fmt"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"strings"
 	"sync"
 	"testing"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 func TestDocumentStyleSelectsFileAndAddsSystemContext(t *testing.T) {

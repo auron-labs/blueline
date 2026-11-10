@@ -7,13 +7,12 @@ package editor
 import (
 	"fmt"
 	"path/filepath"
+	"penpoc/internal/pen"
+	"penpoc/internal/tools"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/tools"
 )
 
 // tokenPrompt is the question or outcome shown above the tokens after a token

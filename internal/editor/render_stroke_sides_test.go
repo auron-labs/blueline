@@ -2,10 +2,9 @@ package editor
 
 import (
 	"image"
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
-
-	"penpoc/internal/pen"
 )
 
 func renderStrokedRect(t *testing.T, props string) *image.RGBA {

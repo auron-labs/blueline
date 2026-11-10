@@ -10,10 +10,9 @@ package render
 
 import (
 	"math"
+	"penpoc/internal/pen"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 // ParseColor converts a hex colour to ui.Color. Every colour of every node

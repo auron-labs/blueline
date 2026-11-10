@@ -11,11 +11,10 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/render"
+	"strconv"
+	"strings"
 )
 
 func (s *canvas) ImportPath(p string) {
@@ -73,7 +72,7 @@ func (s *canvas) CopyImageBeside(src string) (string, image.Config, error) {
 	}
 	dst := filepath.Join(s.Doc.Dir(), filepath.Base(src))
 	if src != dst {
-		if err := os.WriteFile(dst, data, 0644); err != nil {
+		if err := os.WriteFile(dst, data, 0o644); err != nil {
 			return "", image.Config{}, err
 		}
 	}

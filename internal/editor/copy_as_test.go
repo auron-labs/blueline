@@ -3,11 +3,10 @@ package editor
 import (
 	"bytes"
 	"image/png"
-	"strings"
-	"testing"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/session"
+	"strings"
+	"testing"
 )
 
 // copyAsSession opens two frames; the first holds a nested text layer.

@@ -9,10 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"penpoc/internal/pen"
 	"slices"
 	"strings"
-
-	"penpoc/internal/pen"
 )
 
 // tokenMode is the theme a token exchange reads or writes: the system's

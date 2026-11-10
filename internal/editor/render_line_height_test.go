@@ -2,10 +2,9 @@ package editor
 
 import (
 	"image"
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
-
-	"penpoc/internal/pen"
 )
 
 // inkSpan returns the first and last rows holding ink.

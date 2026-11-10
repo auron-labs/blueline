@@ -4,10 +4,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"penpoc/internal/projects"
 	"strings"
 	"testing"
-
-	"penpoc/internal/projects"
 )
 
 func TestProjectSkillIsOfferedAlongsideTheBundledSkill(t *testing.T) {

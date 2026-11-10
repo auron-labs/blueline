@@ -5,11 +5,10 @@ package editor
 
 import (
 	"fmt"
+	"penpoc/internal/pen"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/pen"
 )
 
 // scopedFindings keeps the findings inside the selected layers, or all of them

@@ -1,10 +1,10 @@
 package editor
 
 import (
-	"github.com/egoist/mygo/ui"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/session"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // mode is one way of editing the canvas that takes over keys and pointer

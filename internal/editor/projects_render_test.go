@@ -4,12 +4,11 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"penpoc/internal/projects"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/projects"
 )
 
 func TestProjectsRenderedStates(t *testing.T) {
@@ -20,7 +19,7 @@ func TestProjectsRenderedStates(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	previous := appPrefs.Appearance
 	t.Cleanup(func() { appPrefs.Appearance = previous })
-	if err := os.MkdirAll(output, 0755); err != nil {
+	if err := os.MkdirAll(output, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	ps := []projects.Project{{Name: "MusicBrainz", Path: "/example/musicbrainz-rs", LastDesign: "library.pen"}, {Name: "Onevra", Path: "/example/onevra"}, {Name: "Storefront", Path: "/Volumes/Work/storefront"}}

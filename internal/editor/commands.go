@@ -2,12 +2,11 @@ package editor
 
 import (
 	"math"
+	"penpoc/internal/markup"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/markup"
 )
 
 // shortcut is a key chord. mods are the Cmd, Shift and Alt modifiers that must
@@ -66,11 +65,12 @@ type command struct {
 	window func(w *mygo.Window)
 }
 
-func plain(key ui.Key) shortcut                     { return shortcut{key: key} }
-func cmdKey(key ui.Key) shortcut                    { return shortcut{key: key, mods: ui.Cmd} }
-func shiftKey(key ui.Key) shortcut                  { return shortcut{key: key, mods: ui.Shift} }
-func altKey(key ui.Key) shortcut                    { return shortcut{key: key, mods: ui.Alt} }
-func cmdShiftKey(key ui.Key) shortcut               { return shortcut{key: key, mods: ui.Cmd | ui.Shift} }
+func plain(key ui.Key) shortcut       { return shortcut{key: key} }
+func cmdKey(key ui.Key) shortcut      { return shortcut{key: key, mods: ui.Cmd} }
+func shiftKey(key ui.Key) shortcut    { return shortcut{key: key, mods: ui.Shift} }
+func altKey(key ui.Key) shortcut      { return shortcut{key: key, mods: ui.Alt} }
+func cmdShiftKey(key ui.Key) shortcut { return shortcut{key: key, mods: ui.Cmd | ui.Shift} }
+
 func cmdAltKey(key ui.Key) shortcut                 { return shortcut{key: key, mods: ui.Cmd | ui.Alt} }
 func ignoring(sc shortcut, m ui.Modifiers) shortcut { sc.ignore = m; return sc }
 
@@ -80,111 +80,191 @@ var commands []command
 
 func init() {
 	commands = []command{
-		{id: "present", keys: []shortcut{ignoring(plain(ui.KeyF5), ui.Cmd|anyMods)},
-			run: func(cv *canvas, _ *ui.Context) { cv.startPresent() }},
+		{
+			id: "present", keys: []shortcut{ignoring(plain(ui.KeyF5), ui.Cmd|anyMods)},
+			run: func(cv *canvas, _ *ui.Context) { cv.startPresent() },
+		},
 
-		{id: "undo", keys: []shortcut{ignoring(cmdKey(ui.KeyZ), ui.Alt)},
-			run: func(cv *canvas, _ *ui.Context) { cv.WS.Undo() }},
-		{id: "redo", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyZ), ui.Alt), ignoring(cmdKey(ui.KeyY), anyMods)},
-			run: func(cv *canvas, _ *ui.Context) { cv.WS.Redo() }},
-		{id: "selectAll", keys: []shortcut{ignoring(cmdKey(ui.KeyA), ui.Shift)},
-			run: func(cv *canvas, _ *ui.Context) { cv.selectAll() }},
-		{id: "copy", keys: []shortcut{cmdKey(ui.KeyC)},
-			run: func(cv *canvas, _ *ui.Context) { cv.copySelection(false) }},
-		{id: "cut", keys: []shortcut{ignoring(cmdKey(ui.KeyX), ui.Shift)},
-			run: func(cv *canvas, _ *ui.Context) { cv.copySelection(true) }},
-		{id: "paste", keys: []shortcut{cmdKey(ui.KeyV)},
-			run: func(cv *canvas, c *ui.Context) { cv.pasteAtSelection(c) }},
-		{id: "pasteReplace", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyR), ui.Alt)},
-			run: func(cv *canvas, c *ui.Context) { cv.paste(c, true) }},
+		{
+			id: "undo", keys: []shortcut{ignoring(cmdKey(ui.KeyZ), ui.Alt)},
+			run: func(cv *canvas, _ *ui.Context) { cv.WS.Undo() },
+		},
+		{
+			id: "redo", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyZ), ui.Alt), ignoring(cmdKey(ui.KeyY), anyMods)},
+			run: func(cv *canvas, _ *ui.Context) { cv.WS.Redo() },
+		},
+		{
+			id: "selectAll", keys: []shortcut{ignoring(cmdKey(ui.KeyA), ui.Shift)},
+			run: func(cv *canvas, _ *ui.Context) { cv.selectAll() },
+		},
+		{
+			id: "copy", keys: []shortcut{cmdKey(ui.KeyC)},
+			run: func(cv *canvas, _ *ui.Context) { cv.copySelection(false) },
+		},
+		{
+			id: "cut", keys: []shortcut{ignoring(cmdKey(ui.KeyX), ui.Shift)},
+			run: func(cv *canvas, _ *ui.Context) { cv.copySelection(true) },
+		},
+		{
+			id: "paste", keys: []shortcut{cmdKey(ui.KeyV)},
+			run: func(cv *canvas, c *ui.Context) { cv.pasteAtSelection(c) },
+		},
+		{
+			id: "pasteReplace", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyR), ui.Alt)},
+			run: func(cv *canvas, c *ui.Context) { cv.paste(c, true) },
+		},
 		{id: "delete", run: func(cv *canvas, _ *ui.Context) { cv.deleteSelection() }},
 
-		{id: "copyAsPNG", label: "Copy as PNG", keys: []shortcut{cmdShiftKey(ui.KeyC)},
-			run: func(cv *canvas, _ *ui.Context) { cv.copyAsPNG() }},
-		{id: "copyAsHTML", label: "Copy as HTML", keys: []shortcut{cmdAltKey(ui.KeyC)},
-			run: func(cv *canvas, _ *ui.Context) { cv.copyAsHTML() }},
-		{id: "copyAsReact", label: "Copy as React", keys: []shortcut{altKey(ui.KeyR)},
-			run: func(cv *canvas, _ *ui.Context) { cv.copyAsReact(markup.ModeReact) }},
-		{id: "copyAsTailwindReact", label: "Copy as Tailwind React", keys: []shortcut{altKey(ui.KeyT)},
-			run: func(cv *canvas, _ *ui.Context) { cv.copyAsReact(markup.ModeReactTailwind) }},
+		{
+			id: "copyAsPNG", label: "Copy as PNG", keys: []shortcut{cmdShiftKey(ui.KeyC)},
+			run: func(cv *canvas, _ *ui.Context) { cv.copyAsPNG() },
+		},
+		{
+			id: "copyAsHTML", label: "Copy as HTML", keys: []shortcut{cmdAltKey(ui.KeyC)},
+			run: func(cv *canvas, _ *ui.Context) { cv.copyAsHTML() },
+		},
+		{
+			id: "copyAsReact", label: "Copy as React", keys: []shortcut{altKey(ui.KeyR)},
+			run: func(cv *canvas, _ *ui.Context) { cv.copyAsReact(markup.ModeReact) },
+		},
+		{
+			id: "copyAsTailwindReact", label: "Copy as Tailwind React", keys: []shortcut{altKey(ui.KeyT)},
+			run: func(cv *canvas, _ *ui.Context) { cv.copyAsReact(markup.ModeReactTailwind) },
+		},
 		{id: "union", label: "Union", run: func(cv *canvas, _ *ui.Context) { cv.CombineSelection("union") }},
 		{id: "subtract", label: "Subtract", run: func(cv *canvas, _ *ui.Context) { cv.CombineSelection("subtract") }},
 		{id: "intersect", label: "Intersect", run: func(cv *canvas, _ *ui.Context) { cv.CombineSelection("intersect") }},
 		{id: "exclude", label: "Exclude", run: func(cv *canvas, _ *ui.Context) { cv.CombineSelection("exclude") }},
 		{id: "outlineStroke", label: "Outline Stroke", run: func(cv *canvas, _ *ui.Context) { cv.OutlineSelection() }},
 
-		{id: "dashboard", label: "Dashboard", keys: []shortcut{cmdShiftKey(ui.KeyD)},
-			window: func(*mygo.Window) { openDashboard() }},
-		{id: "settings", label: "Settings…", keys: []shortcut{cmdKey(ui.KeyComma)},
-			window: func(*mygo.Window) { openSettings() }},
-		{id: "browser", label: "Browser", keys: []shortcut{cmdShiftKey(ui.KeyB)},
+		{
+			id: "dashboard", label: "Dashboard", keys: []shortcut{cmdShiftKey(ui.KeyD)},
+			window: func(*mygo.Window) { openDashboard() },
+		},
+		{
+			id: "settings", label: "Settings…", keys: []shortcut{cmdKey(ui.KeyComma)},
+			window: func(*mygo.Window) { openSettings() },
+		},
+		{
+			id: "browser", label: "Browser", keys: []shortcut{cmdShiftKey(ui.KeyB)},
 			window: func(w *mygo.Window) {
 				if app := editorApps[w]; app != nil {
 					app.toggleBrowser()
 					w.Invalidate()
 				}
-			}},
+			},
+		},
 
-		{id: "duplicate", keys: []shortcut{ignoring(cmdKey(ui.KeyD), ui.Shift)},
-			run: func(cv *canvas, _ *ui.Context) { cv.duplicate() }},
-		{id: "wrapFrame", keys: []shortcut{ignoring(cmdAltKey(ui.KeyG), ui.Shift)},
-			run: func(cv *canvas, _ *ui.Context) { cv.wrapFrame() }},
-		{id: "group", keys: []shortcut{cmdKey(ui.KeyG)},
-			run: func(cv *canvas, _ *ui.Context) { cv.groupSelection() }},
-		{id: "ungroup", keys: []shortcut{cmdShiftKey(ui.KeyG)},
-			run: func(cv *canvas, _ *ui.Context) { cv.ungroup() }},
-		{id: "createComponent", keys: []shortcut{ignoring(cmdAltKey(ui.KeyK), ui.Shift)},
-			run: func(cv *canvas, _ *ui.Context) { cv.createComponent() }},
-		{id: "detachInstance", keys: []shortcut{ignoring(cmdAltKey(ui.KeyX), ui.Shift)},
-			run: func(cv *canvas, _ *ui.Context) { cv.detachInstance() }},
-		{id: "bringForward", keys: []shortcut{ignoring(plain(ui.KeyBracketRight), ui.Cmd|anyMods)},
-			run: func(cv *canvas, _ *ui.Context) { cv.reorder(1) }},
-		{id: "sendBackward", keys: []shortcut{ignoring(plain(ui.KeyBracketLeft), ui.Cmd|anyMods)},
-			run: func(cv *canvas, _ *ui.Context) { cv.reorder(-1) }},
+		{
+			id: "duplicate", keys: []shortcut{ignoring(cmdKey(ui.KeyD), ui.Shift)},
+			run: func(cv *canvas, _ *ui.Context) { cv.duplicate() },
+		},
+		{
+			id: "wrapFrame", keys: []shortcut{ignoring(cmdAltKey(ui.KeyG), ui.Shift)},
+			run: func(cv *canvas, _ *ui.Context) { cv.wrapFrame() },
+		},
+		{
+			id: "group", keys: []shortcut{cmdKey(ui.KeyG)},
+			run: func(cv *canvas, _ *ui.Context) { cv.groupSelection() },
+		},
+		{
+			id: "ungroup", keys: []shortcut{cmdShiftKey(ui.KeyG)},
+			run: func(cv *canvas, _ *ui.Context) { cv.ungroup() },
+		},
+		{
+			id: "createComponent", keys: []shortcut{ignoring(cmdAltKey(ui.KeyK), ui.Shift)},
+			run: func(cv *canvas, _ *ui.Context) { cv.createComponent() },
+		},
+		{
+			id: "detachInstance", keys: []shortcut{ignoring(cmdAltKey(ui.KeyX), ui.Shift)},
+			run: func(cv *canvas, _ *ui.Context) { cv.detachInstance() },
+		},
+		{
+			id: "bringForward", keys: []shortcut{ignoring(plain(ui.KeyBracketRight), ui.Cmd|anyMods)},
+			run: func(cv *canvas, _ *ui.Context) { cv.reorder(1) },
+		},
+		{
+			id: "sendBackward", keys: []shortcut{ignoring(plain(ui.KeyBracketLeft), ui.Cmd|anyMods)},
+			run: func(cv *canvas, _ *ui.Context) { cv.reorder(-1) },
+		},
 
-		{id: "autoLayout", keys: []shortcut{shiftKey(ui.KeyA)},
-			run: func(cv *canvas, _ *ui.Context) { cv.setFlex(true) }},
-		{id: "removeAutoLayout", keys: []shortcut{ignoring(shortcut{key: ui.KeyA, mods: ui.Shift | ui.Alt}, ui.Cmd)},
-			run: func(cv *canvas, _ *ui.Context) { cv.setFlex(false) }},
-		{id: "flipHorizontal", keys: []shortcut{ignoring(shiftKey(ui.KeyH), ui.Alt)},
-			run: func(cv *canvas, _ *ui.Context) { cv.flip(true) }},
-		{id: "flipVertical", keys: []shortcut{ignoring(shiftKey(ui.KeyV), ui.Alt)},
-			run: func(cv *canvas, _ *ui.Context) { cv.flip(false) }},
-		{id: "alignTop", keys: []shortcut{ignoring(altKey(ui.KeyW), ui.Shift)},
-			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("top") }},
-		{id: "alignLeft", keys: []shortcut{altKey(ui.KeyA)},
-			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("left") }},
-		{id: "alignBottom", keys: []shortcut{ignoring(altKey(ui.KeyS), ui.Shift)},
-			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("bottom") }},
-		{id: "alignRight", keys: []shortcut{ignoring(altKey(ui.KeyD), ui.Shift)},
-			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("right") }},
-		{id: "alignHCenter", keys: []shortcut{altKey(ui.KeyH)},
-			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("hcenter") }},
-		{id: "alignVCenter", keys: []shortcut{altKey(ui.KeyV)},
-			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("vcenter") }},
+		{
+			id: "autoLayout", keys: []shortcut{shiftKey(ui.KeyA)},
+			run: func(cv *canvas, _ *ui.Context) { cv.setFlex(true) },
+		},
+		{
+			id: "removeAutoLayout", keys: []shortcut{ignoring(shortcut{key: ui.KeyA, mods: ui.Shift | ui.Alt}, ui.Cmd)},
+			run: func(cv *canvas, _ *ui.Context) { cv.setFlex(false) },
+		},
+		{
+			id: "flipHorizontal", keys: []shortcut{ignoring(shiftKey(ui.KeyH), ui.Alt)},
+			run: func(cv *canvas, _ *ui.Context) { cv.flip(true) },
+		},
+		{
+			id: "flipVertical", keys: []shortcut{ignoring(shiftKey(ui.KeyV), ui.Alt)},
+			run: func(cv *canvas, _ *ui.Context) { cv.flip(false) },
+		},
+		{
+			id: "alignTop", keys: []shortcut{ignoring(altKey(ui.KeyW), ui.Shift)},
+			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("top") },
+		},
+		{
+			id: "alignLeft", keys: []shortcut{altKey(ui.KeyA)},
+			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("left") },
+		},
+		{
+			id: "alignBottom", keys: []shortcut{ignoring(altKey(ui.KeyS), ui.Shift)},
+			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("bottom") },
+		},
+		{
+			id: "alignRight", keys: []shortcut{ignoring(altKey(ui.KeyD), ui.Shift)},
+			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("right") },
+		},
+		{
+			id: "alignHCenter", keys: []shortcut{altKey(ui.KeyH)},
+			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("hcenter") },
+		},
+		{
+			id: "alignVCenter", keys: []shortcut{altKey(ui.KeyV)},
+			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("vcenter") },
+		},
 
-		{id: "zoomFitAll", keys: []shortcut{ignoring(shiftKey(ui.Key1), ui.Cmd|ui.Alt)},
-			run: func(cv *canvas, _ *ui.Context) { cv.zoomFitAll() }},
-		{id: "zoomFitSelection", keys: []shortcut{ignoring(shiftKey(ui.Key2), ui.Cmd|ui.Alt)},
-			run: func(cv *canvas, _ *ui.Context) { cv.zoomFitSel() }},
-		{id: "zoomActual", keys: []shortcut{ignoring(cmdKey(ui.Key0), anyMods)},
-			run: func(cv *canvas, _ *ui.Context) { cv.zoomCentre(1 / cv.zoom) }},
-		{id: "zoomIn", keys: []shortcut{ignoring(cmdKey(ui.KeyEqual), anyMods)},
-			run: func(cv *canvas, _ *ui.Context) { cv.zoomCentre(math.Exp(0.2)) }},
-		{id: "zoomOut", keys: []shortcut{ignoring(cmdKey(ui.KeyMinus), anyMods)},
-			run: func(cv *canvas, _ *ui.Context) { cv.zoomCentre(1 / math.Exp(0.2)) }},
+		{
+			id: "zoomFitAll", keys: []shortcut{ignoring(shiftKey(ui.Key1), ui.Cmd|ui.Alt)},
+			run: func(cv *canvas, _ *ui.Context) { cv.zoomFitAll() },
+		},
+		{
+			id: "zoomFitSelection", keys: []shortcut{ignoring(shiftKey(ui.Key2), ui.Cmd|ui.Alt)},
+			run: func(cv *canvas, _ *ui.Context) { cv.zoomFitSel() },
+		},
+		{
+			id: "zoomActual", keys: []shortcut{ignoring(cmdKey(ui.Key0), anyMods)},
+			run: func(cv *canvas, _ *ui.Context) { cv.zoomCentre(1 / cv.zoom) },
+		},
+		{
+			id: "zoomIn", keys: []shortcut{ignoring(cmdKey(ui.KeyEqual), anyMods)},
+			run: func(cv *canvas, _ *ui.Context) { cv.zoomCentre(math.Exp(0.2)) },
+		},
+		{
+			id: "zoomOut", keys: []shortcut{ignoring(cmdKey(ui.KeyMinus), anyMods)},
+			run: func(cv *canvas, _ *ui.Context) { cv.zoomCentre(1 / math.Exp(0.2)) },
+		},
 
-		{id: "pixelGrid", keys: []shortcut{ignoring(cmdKey(ui.KeyQuote), ui.Alt)},
+		{
+			id: "pixelGrid", keys: []shortcut{ignoring(cmdKey(ui.KeyQuote), ui.Alt)},
 			run: func(cv *canvas, _ *ui.Context) {
 				appPrefs.PixelGrid = !appPrefs.PixelGrid
 				appPrefs.save()
-			}},
-		{id: "snapToPixel", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyQuote), ui.Alt)},
+			},
+		},
+		{
+			id: "snapToPixel", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyQuote), ui.Alt)},
 			run: func(cv *canvas, _ *ui.Context) {
 				appPrefs.SnapPixel = !appPrefs.SnapPixel
 				appPrefs.save()
 				cv.Status = map[bool]string{true: "Snap to pixel on", false: "Snap to pixel off"}[appPrefs.SnapPixel]
-			}},
+			},
+		},
 	}
 }
 

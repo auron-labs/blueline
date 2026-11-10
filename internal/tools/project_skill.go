@@ -9,9 +9,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
-
 	"penpoc/internal/projects"
+	"strings"
 )
 
 const projectSkillPath = "project/SKILL.md"

@@ -1,9 +1,8 @@
 package session
 
 import (
-	"testing"
-
 	"penpoc/internal/pen"
+	"testing"
 )
 
 func TestEditAfterRejectedEditUsesTheRestoredNodes(t *testing.T) {

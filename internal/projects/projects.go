@@ -6,14 +6,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"penpoc/internal/appdata"
+	"penpoc/internal/pen"
 	"reflect"
 	"sort"
 	"strings"
 	"sync"
 	"time"
-
-	"penpoc/internal/appdata"
-	"penpoc/internal/pen"
 )
 
 // DesignDirName is the folder inside a project that holds its designs.
@@ -73,6 +72,7 @@ func projectsPath() (string, error) {
 	}
 	return filepath.Join(d, "projects.json"), nil
 }
+
 func Load() ([]Project, error) {
 	p, e := projectsPath()
 	if e != nil {
@@ -91,6 +91,7 @@ func Load() ([]Project, error) {
 	}
 	return ps, nil
 }
+
 func Save(ps []Project) error {
 	p, e := projectsPath()
 	if e != nil {
@@ -100,14 +101,15 @@ func Save(ps []Project) error {
 	if e != nil {
 		return e
 	}
-	if e = os.MkdirAll(filepath.Dir(p), 0700); e != nil {
+	if e = os.MkdirAll(filepath.Dir(p), 0o700); e != nil {
 		return e
 	}
-	return appdata.WriteFileAtomic(p, b, 0600)
+	return appdata.WriteFileAtomic(p, b, 0o600)
 }
+
 func projectLocation(path string) (string, error) {
 	if strings.TrimSpace(path) == "" {
-		return "", fmt.Errorf("choose a project folder")
+		return "", errors.New("choose a project folder")
 	}
 	p, e := filepath.Abs(strings.TrimSpace(path))
 	if e != nil {
@@ -122,10 +124,11 @@ func projectLocation(path string) (string, error) {
 		return "", e
 	}
 	if !fi.IsDir() {
-		return "", fmt.Errorf("project location is not a folder")
+		return "", errors.New("project location is not a folder")
 	}
 	return p, nil
 }
+
 func Register(ps []Project, name, path string) ([]Project, int, error) {
 	p, e := projectLocation(path)
 	if e != nil {
@@ -139,10 +142,10 @@ func Register(ps []Project, name, path string) ([]Project, int, error) {
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return ps, -1, fmt.Errorf("project name is required")
+		return ps, -1, errors.New("project name is required")
 	}
 	dir := DesignDir(p)
-	if e = os.MkdirAll(dir, 0755); e != nil {
+	if e = os.MkdirAll(dir, 0o755); e != nil {
 		return ps, -1, fmt.Errorf("cannot create design folder (check that the location is writable): %w", e)
 	}
 	f, e := os.CreateTemp(dir, ".penpoc-write-test-*")
@@ -163,9 +166,10 @@ func Register(ps []Project, name, path string) ([]Project, int, error) {
 	}
 	return next, len(next) - 1, nil
 }
+
 func Relink(ps []Project, index int, path string) ([]Project, error) {
 	if index < 0 || index >= len(ps) {
-		return ps, fmt.Errorf("project no longer exists")
+		return ps, errors.New("project no longer exists")
 	}
 	p, e := projectLocation(path)
 	if e != nil {
@@ -173,7 +177,7 @@ func Relink(ps []Project, index int, path string) ([]Project, error) {
 	}
 	for i, x := range ps {
 		if i != index && x.Path == p {
-			return ps, fmt.Errorf("folder is already registered")
+			return ps, errors.New("folder is already registered")
 		}
 	}
 	dir := DesignDir(p)
@@ -182,7 +186,7 @@ func Relink(ps []Project, index int, path string) ([]Project, error) {
 		return ps, fmt.Errorf("design folder: %w", e)
 	}
 	if !fi.IsDir() {
-		return ps, fmt.Errorf("design folder is not a directory")
+		return ps, errors.New("design folder is not a directory")
 	}
 	next := append([]Project(nil), ps...)
 	next[index].Path = p
@@ -191,6 +195,7 @@ func Relink(ps []Project, index int, path string) ([]Project, error) {
 	}
 	return next, nil
 }
+
 func DiscoverDesigns(p Project) ([]Design, error) {
 	entries, e := os.ReadDir(DesignDir(p.Path))
 	if e != nil {
@@ -327,7 +332,7 @@ func CreateNamedDesign(p Project, name string) (string, error) {
 func CreateProjectDesignSystem(p Project, title string) (string, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
-		return "", fmt.Errorf("design system name is required")
+		return "", errors.New("design system name is required")
 	}
 	data, err := pen.NewDesignSystem(title).Bytes()
 	if err != nil {
@@ -413,7 +418,7 @@ func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 			base = fmt.Sprintf("%s %d", name, i)
 		}
 		path := filepath.Join(dir, base+ext)
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}
@@ -556,7 +561,7 @@ func ImportDesign(p Project, source string) (string, error) {
 				return "", err
 			}
 		}
-		if err := os.WriteFile(dest, data, 0600); err != nil {
+		if err := os.WriteFile(dest, data, 0o600); err != nil {
 			return "", err
 		}
 		return dest, nil
@@ -619,11 +624,11 @@ func ImportDesign(p Project, source string) (string, error) {
 
 func Rename(ps []Project, index int, name string) ([]Project, error) {
 	if index < 0 || index >= len(ps) {
-		return ps, fmt.Errorf("project no longer exists")
+		return ps, errors.New("project no longer exists")
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return ps, fmt.Errorf("project name is required")
+		return ps, errors.New("project name is required")
 	}
 	next := append([]Project(nil), ps...)
 	next[index].Name = name
@@ -664,10 +669,10 @@ func SaveSelected(path string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(p, []byte(path), 0600)
+	return os.WriteFile(p, []byte(path), 0o600)
 }
 
 func RememberDesign(path string) error {

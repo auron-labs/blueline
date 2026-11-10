@@ -46,9 +46,9 @@ func (p *scrollingPage) EvalContext(_ context.Context, code string) (any, error)
 
 func (p *scrollingPage) grab() ([]byte, error) {
 	img := image.NewNRGBA(image.Rect(0, 0, 200, 200))
-	for row := 0; row < 200; row++ {
+	for row := range 200 {
 		docRow := int(p.y) + row/2
-		for col := 0; col < 200; col++ {
+		for col := range 200 {
 			img.Set(col, row, color.NRGBA{R: uint8(docRow), G: uint8(col / 2), A: 255})
 		}
 	}
@@ -75,7 +75,7 @@ func TestCapturePageJoinsPiecesOfATallPage(t *testing.T) {
 	if b := img.Bounds(); b.Dx() != 200 || b.Dy() != 500 {
 		t.Fatalf("image %v, want 200x500", b)
 	}
-	for row := 0; row < 500; row++ {
+	for row := range 500 {
 		want := uint8(row / 2)
 		if got := color.NRGBAModel.Convert(img.At(37, row)).(color.NRGBA).R; got != want {
 			t.Fatalf("image row %d shows page row %d, want %d", row, got, want)

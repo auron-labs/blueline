@@ -1,12 +1,11 @@
 package editor
 
 import (
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 // selectionDoc is a hugging board holding two fixed-size screens side by side;
@@ -144,9 +143,11 @@ func dragLayer(cv *canvas, id string, to P) {
 
 func childOrder(s *canvas, id string) string {
 	var out string
+	var outSb147 strings.Builder
 	for _, c := range s.FindPath(id).Children {
-		out += c.Node.ID
+		outSb147.WriteString(c.Node.ID)
 	}
+	out += outSb147.String()
 	return out
 }
 

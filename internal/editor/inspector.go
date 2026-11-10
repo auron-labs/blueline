@@ -5,6 +5,9 @@ package editor
 
 import (
 	"math"
+	"penpoc/internal/pen"
+	"penpoc/internal/render"
+	"penpoc/internal/session"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,10 +15,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
-	"penpoc/internal/session"
 )
 
 // inspectorSection is a titled group with a divider above it. Sections whose

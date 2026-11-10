@@ -5,12 +5,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"penpoc/internal/session"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"penpoc/internal/session"
 )
 
 // shortSockPath keeps unix socket paths under the OS length limit.

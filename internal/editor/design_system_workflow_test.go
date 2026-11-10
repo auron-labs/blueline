@@ -3,13 +3,12 @@ package editor
 import (
 	"bytes"
 	"os"
-	"testing"
-
 	"path/filepath"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
 	"penpoc/internal/tools"
+	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -62,7 +61,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	canvas := ui.NewTester(a.view, 1440, 1000)
 	reveal := func(label string) {
 		t.Helper()
-		for i := 0; i < 35; i++ {
+		for range 35 {
 			viewport, ok := canvas.Find("Assets and layers")
 			if !ok {
 				t.Fatal("missing Assets scroll area")

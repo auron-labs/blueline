@@ -3,9 +3,9 @@ package editor
 // Seeded view for the effects inspector and blur rendering.
 
 import (
-	"github.com/egoist/mygo/ui"
-
 	"penpoc/internal/pen"
+
+	"github.com/egoist/mygo/ui"
 )
 
 const harnessEffectsNode = "glass"

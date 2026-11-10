@@ -2,12 +2,11 @@ package editor
 
 import (
 	"path/filepath"
+	"penpoc/internal/projects"
 	"testing"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/projects"
 )
 
 func TestDocumentStateStatus(t *testing.T) {

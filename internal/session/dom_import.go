@@ -22,12 +22,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"penpoc/internal/pen"
 )
 
 type DOMCapture struct {

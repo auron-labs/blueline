@@ -27,7 +27,7 @@ func TestAppStateListsImageLayers(t *testing.T) {
 	}
 
 	var many strings.Builder
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		many.WriteString(`{"id":"img` + strconv.Itoa(i) + `","type":"rectangle","width":5,"height":5,"fill":{"type":"image","url":"a.png"}},`)
 	}
 	f = newInspectFixtureFrom(t, `{"version":"2.22","children":[`+strings.TrimSuffix(many.String(), ",")+`]}`)

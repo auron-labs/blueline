@@ -2,12 +2,11 @@ package editor
 
 import (
 	"math"
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 func applyTo(x pen.Transform, p P) P { return P(x.Apply(pen.Point(p))) }
@@ -46,7 +45,7 @@ func TestResizedBoxKeepsOppositeCornerFixed(t *testing.T) {
 	anchor := func(box pen.Rect, h int) P {
 		return applyTo(pen.Transform{Box: box, Rot: x.Rot, FlipY: x.FlipY}, boxHandle(box, h))
 	}
-	for h := 0; h < 8; h++ {
+	for h := range 8 {
 		fixed := anchor(x.Box, (h+4)%8)
 		for _, constrain := range []bool{false, true} {
 			nb := resizedBox(x, h, P{23, -17}, constrain, func(v float64) float64 { return v })

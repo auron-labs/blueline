@@ -7,10 +7,9 @@ package tools
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/session"
+	"strings"
 )
 
 // openSystemSession returns the open session of the design system at filePath,

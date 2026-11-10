@@ -2,13 +2,12 @@ package editor
 
 import (
 	"math"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"reflect"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 const (

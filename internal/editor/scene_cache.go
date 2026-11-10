@@ -2,12 +2,11 @@ package editor
 
 import (
 	"math"
+	"penpoc/internal/pen"
+	"penpoc/internal/render"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 )
 
 // sceneKey is everything the painted document depends on besides the document

@@ -2,16 +2,15 @@ package editor
 
 import (
 	"fmt"
+	"penpoc/internal/errreport"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
+	"penpoc/internal/session"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
-
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 )
 
 func fontWarning(c *ui.Context, text string) {

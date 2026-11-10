@@ -1,12 +1,11 @@
 package tools
 
 import (
-	"sync"
-
 	"penpoc/internal/agent"
 	"penpoc/internal/history"
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
+	"sync"
 )
 
 // fakeEnv is a Env for tests: each hook a test sets replaces the default,

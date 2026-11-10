@@ -5,13 +5,12 @@ package editor
 
 import (
 	"fmt"
+	"penpoc/internal/agent"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/agent"
 )
 
 const (

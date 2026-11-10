@@ -3,15 +3,14 @@ package editor
 import (
 	"bytes"
 	"image"
-	"strings"
-	"testing"
-
-	"github.com/egoist/mygo/ui"
-
 	"penpoc/internal/markup"
 	"penpoc/internal/pen"
 	"penpoc/internal/render"
 	"penpoc/internal/session"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func strokedPathDoc(t *testing.T, strokeProps string) *pen.Document {
@@ -59,9 +58,11 @@ func TestHTMLExportHonoursStrokeLinecapAndLinejoin(t *testing.T) {
 		s := session.New(strokedPathDoc(t, props))
 		out := exportMarkup(t, s, markup.Options{})
 		var html string
+		var htmlSb62 strings.Builder
 		for _, data := range out.Files {
-			html += string(data)
+			htmlSb62.WriteString(string(data))
 		}
+		html += htmlSb62.String()
 		if !strings.Contains(html, "stroke-linecap:round") && !strings.Contains(html, `stroke-linecap="round"`) {
 			t.Errorf("%s: no round linecap in export", props)
 		}

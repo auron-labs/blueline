@@ -5,13 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"penpoc/internal/errreport"
+	"penpoc/internal/tools"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
-
-	"penpoc/internal/errreport"
-	"penpoc/internal/tools"
 )
 
 func (p *agentPanel) addAttachments(paths []string) string {

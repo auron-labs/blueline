@@ -1,12 +1,11 @@
 package editor
 
 import (
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 var (

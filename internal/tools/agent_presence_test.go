@@ -2,12 +2,11 @@ package tools
 
 import (
 	"encoding/json"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"strings"
 	"testing"
 	"time"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 func presenceHost(t *testing.T) (*Host, *session.Session) {

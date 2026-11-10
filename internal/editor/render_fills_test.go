@@ -7,13 +7,12 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
+	"penpoc/internal/render"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 )
 
 // renderNode draws a document made of one 100x100 rectangle with the given
@@ -88,8 +87,8 @@ func TestRadialGradientEllipse(t *testing.T) {
 func writeTwoTonePNG(t *testing.T, dir string) {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 40, 20))
-	for y := 0; y < 20; y++ {
-		for x := 0; x < 40; x++ {
+	for y := range 20 {
+		for x := range 40 {
 			if x < 20 {
 				img.Set(x, y, color.RGBA{255, 0, 0, 255})
 			} else {

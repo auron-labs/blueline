@@ -1,6 +1,7 @@
 package pen
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -126,7 +127,7 @@ func (d *Document) libraryLoadError() error {
 // AttachDesignSystem commits the relative import and primary alias together.
 func (w *Workspace) AttachDesignSystem(path string) error {
 	if w.Doc.dir == "" {
-		return fmt.Errorf("save the design before attaching a design system")
+		return errors.New("save the design before attaching a design system")
 	}
 	path = CanonicalDocumentPath(path)
 	if _, err := ReadDesignSystem(path); err != nil {
@@ -233,11 +234,11 @@ var CatalogueTextFields = []CatalogueTextField{
 func (d *Document) AddCatalogueTextStyle(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" || strings.ContainsAny(name, "$:") {
-		return fmt.Errorf("enter a text style name without $ or :")
+		return errors.New("enter a text style name without $ or :")
 	}
 	system := d.DesignSystem()
 	if system == nil {
-		return fmt.Errorf("open a design system to add a text style")
+		return errors.New("open a design system to add a text style")
 	}
 	if _, exists := system.TextStyles[name]; exists {
 		return fmt.Errorf("text style %s already exists", name)

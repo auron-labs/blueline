@@ -9,13 +9,12 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"penpoc/internal/pen"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
-
-	"penpoc/internal/pen"
 )
 
 // meshResolution is the side, in pixels, of the bitmap a mesh is rasterised to.
@@ -116,8 +115,8 @@ func RasterizeMesh(spec pen.MeshSpec, colors []ui.Color) *image.RGBA {
 	steps := max(2, min(24, meshResolution/max(spec.Columns-1, spec.Rows-1)))
 	row := make([]meshVertex, steps+1)
 	prev := make([]meshVertex, steps+1)
-	for cy := 0; cy < spec.Rows-1; cy++ {
-		for cx := 0; cx < spec.Columns-1; cx++ {
+	for cy := range spec.Rows - 1 {
+		for cx := range spec.Columns - 1 {
 			cell := spec.Cell(cx, cy)
 			corner := cell.Vertices()
 			for j := 0; j <= steps; j++ {
@@ -134,7 +133,7 @@ func RasterizeMesh(spec pen.MeshSpec, colors []ui.Color) *image.RGBA {
 					row[i] = meshVertex{pt.X * meshResolution, pt.Y * meshResolution, c[0], c[1], c[2], c[3]}
 				}
 				if j > 0 {
-					for i := 0; i < steps; i++ {
+					for i := range steps {
 						fillTriangle(img, prev[i], prev[i+1], row[i])
 						fillTriangle(img, prev[i+1], row[i+1], row[i])
 					}

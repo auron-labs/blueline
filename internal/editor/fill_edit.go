@@ -7,12 +7,11 @@ package editor
 
 import (
 	"math"
-
-	"github.com/egoist/mygo/ui"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/render"
 	"penpoc/internal/session"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // fillFocus is the fill the inspector is editing: an index into the layer's
@@ -429,8 +428,8 @@ func (cv *canvas) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
 		h := handles[row*spec.Columns+col].at
 		return [2]float32{float32(h.X), float32(h.Y)}
 	}
-	for row := 0; row < spec.Rows; row++ {
-		for col := 0; col < spec.Columns; col++ {
+	for row := range spec.Rows {
+		for col := range spec.Columns {
 			for _, next := range [][2]int{{col + 1, row}, {col, row + 1}} {
 				if next[0] < spec.Columns && next[1] < spec.Rows {
 					line := [][2]float32{at(col, row), at(next[0], next[1])}
@@ -489,7 +488,7 @@ func (s *canvas) drawCropFrame(p *ui.Painter, view cropView) {
 		}
 	}
 	outline := make([][2]float32, 0, 5)
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		c := corners[i%4]
 		outline = append(outline, [2]float32{float32(c.X), float32(c.Y)})
 	}

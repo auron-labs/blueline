@@ -1,6 +1,7 @@
 package pen
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -11,7 +12,7 @@ import (
 // native app; remote fills are a missing-dependency report).
 func (d *Document) ResolveURI(uri string) (string, error) {
 	if uri == "" {
-		return "", fmt.Errorf("empty uri")
+		return "", errors.New("empty uri")
 	}
 	if strings.HasPrefix(uri, "http://") || strings.HasPrefix(uri, "https://") {
 		return "", fmt.Errorf("remote uri %q not fetchable offline", uri)
@@ -32,7 +33,7 @@ func (d *Document) ImageURI(raw any, theme Theme) (string, error) {
 	}
 	uri, ok := value.(string)
 	if !ok {
-		return "", fmt.Errorf("image url must resolve to a string")
+		return "", errors.New("image url must resolve to a string")
 	}
 	path, err := owner.ResolveURI(uri)
 	if err != nil {

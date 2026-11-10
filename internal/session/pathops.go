@@ -10,14 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"penpoc/internal/pen"
+	"penpoc/internal/render"
 	"slices"
 	"strconv"
 	"strings"
 
 	vec "github.com/tdewolff/canvas"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 )
 
 // BooleanLabels names each boolean operation for the result layer and for

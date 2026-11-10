@@ -8,10 +8,9 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 const (
@@ -24,8 +23,8 @@ const (
 // or move of it is easy to see.
 func writeHarnessPhoto(dir string) error {
 	img := image.NewRGBA(image.Rect(0, 0, 320, 200))
-	for y := 0; y < 200; y++ {
-		for x := 0; x < 320; x++ {
+	for y := range 200 {
+		for x := range 320 {
 			c := color.RGBA{R: uint8(40 + x*180/320), G: uint8(60 + y*140/200), B: 200, A: 255}
 			if (x/40+y/40)%2 == 0 {
 				c = color.RGBA{R: c.R / 2, G: c.G / 2, B: c.B / 2, A: 255}

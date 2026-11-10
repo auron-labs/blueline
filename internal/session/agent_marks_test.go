@@ -2,15 +2,14 @@ package session
 
 import (
 	"fmt"
+	"penpoc/internal/pen"
 	"testing"
 	"time"
-
-	"penpoc/internal/pen"
 )
 
 func TestAgentMarksStayBounded(t *testing.T) {
 	s := New(pen.NewDocument())
-	for i := 0; i < 500; i++ {
+	for i := range 500 {
 		s.MarkAgent(true, fmt.Sprintf("n%d", i))
 	}
 	live, _ := s.LiveAgentMarks(time.Now())

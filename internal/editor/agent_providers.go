@@ -3,12 +3,11 @@ package editor
 import (
 	"context"
 	"log"
+	"penpoc/internal/agent"
+	"penpoc/internal/errreport"
 	"slices"
 
 	"github.com/egoist/mygo"
-
-	"penpoc/internal/agent"
-	"penpoc/internal/errreport"
 )
 
 // agentChoice is the model and effort chosen for one provider; empty means

@@ -2,12 +2,11 @@ package editor
 
 import (
 	"encoding/json"
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 const effectsFixture = `{"version":"2.22","variables":{"shade":{"type":"color","value":"#11223380"}},"children":[

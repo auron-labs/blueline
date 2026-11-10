@@ -6,10 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/render"
+	"strings"
 )
 
 func missingDependencies(d *pen.Document, roots []*pen.Expanded, c *render.ImageCache) []string {

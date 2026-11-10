@@ -6,11 +6,10 @@ package render
 
 import (
 	"math"
+	"penpoc/internal/pen"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
-
-	"penpoc/internal/pen"
 )
 
 const (

@@ -3,10 +3,9 @@ package pen
 import (
 	"bytes"
 	"os"
+	"penpoc/internal/benchdoc"
 	"strings"
 	"testing"
-
-	"penpoc/internal/benchdoc"
 )
 
 var benchKinds = []struct {

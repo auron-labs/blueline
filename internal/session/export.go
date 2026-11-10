@@ -5,6 +5,7 @@ package session
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -14,16 +15,15 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"penpoc/internal/markup"
+	"penpoc/internal/pen"
+	"penpoc/internal/render"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/HugoSmits86/nativewebp"
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/markup"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 )
 
 // exportBox returns the selection's union box (whole doc when nothing is
@@ -71,7 +71,7 @@ func (s *Session) renderRegion(box pen.Rect, scale float64) *image.RGBA {
 func (s *Session) renderSelection(scale float64) (*image.RGBA, error) {
 	box, _ := s.exportBox()
 	if box.W <= 0 || box.H <= 0 {
-		return nil, fmt.Errorf("nothing to export")
+		return nil, errors.New("nothing to export")
 	}
 	return s.renderRegion(box, scale), nil
 }
@@ -141,7 +141,7 @@ func encodeImage(w io.Writer, img image.Image, format string) error {
 
 func (s *Session) ExportSVG(path string) error {
 	box, roots := s.exportBox()
-	return os.WriteFile(path, []byte(markup.SVG(s.markupSource(box, roots))), 0644)
+	return os.WriteFile(path, []byte(markup.SVG(s.markupSource(box, roots))), 0o644)
 }
 
 // selectionRoots is the selected layers without those nested inside another

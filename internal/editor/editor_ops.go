@@ -8,21 +8,21 @@ package editor
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
-	"strings"
-
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/transfer"
-	"github.com/egoist/mygo/ui"
-
 	"penpoc/internal/appdata"
 	"penpoc/internal/errreport"
 	"penpoc/internal/markup"
 	"penpoc/internal/pen"
 	"penpoc/internal/session"
+	"strings"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
 )
 
 type prefs struct {
@@ -189,7 +189,7 @@ func (s *canvas) clipboardString() (string, int, error) {
 		}
 	}
 	if len(nodes) == 0 {
-		return "", 0, fmt.Errorf("nothing to copy")
+		return "", 0, errors.New("nothing to copy")
 	}
 	for _, n := range nodes {
 		raw, err := json.Marshal(n)
@@ -570,10 +570,12 @@ func (cv *canvas) beginRotate(pt P) {
 	if !ok {
 		return
 	}
-	g := &gesture{kind: gestRotate, start: cv.toDoc(pt),
+	g := &gesture{
+		kind: gestRotate, start: cv.toDoc(pt),
 		baseBox: map[string]pen.Rect{}, basePos: map[string]P{},
 		rotCenter: P{b.X + b.W/2, b.Y + b.H/2},
-		rotStart:  map[string]float64{}, rotPos: map[string]P{}}
+		rotStart:  map[string]float64{}, rotPos: map[string]P{},
+	}
 	if nodes := cv.SelectionNodes(); len(nodes) == 1 {
 		// a rotated node turns about the middle of its drawn shape
 		if q, ok := cv.quadOf(nodes[0]); ok {

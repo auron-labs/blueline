@@ -1,10 +1,9 @@
 package editor
 
 import (
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
-
-	"penpoc/internal/pen"
 )
 
 // alignDoc nests the layers under offset parents, so a mix-up between

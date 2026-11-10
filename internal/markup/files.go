@@ -7,10 +7,9 @@ package markup
 
 import (
 	"fmt"
+	"penpoc/internal/pen"
 	"slices"
 	"strings"
-
-	"penpoc/internal/pen"
 )
 
 const (

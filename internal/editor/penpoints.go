@@ -7,12 +7,11 @@ package editor
 import (
 	"fmt"
 	"math"
+	"penpoc/internal/pen"
+	"penpoc/internal/render"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 )
 
 // penPoint is an editable anchor. C1/C2 are absolute doc-space control
@@ -369,7 +368,7 @@ func (cv *canvas) nearestSegment(dp P) (seg int, t float64) {
 	if cv.pathEdit.closed {
 		last = n
 	}
-	for i := 0; i < last; i++ {
+	for i := range last {
 		j := (i + 1) % n
 		a, b := cv.pathEdit.pts[i].P, cv.pathEdit.pts[j].P
 		tt, d := segDist(dp, a, b)

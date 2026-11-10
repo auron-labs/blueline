@@ -2,11 +2,10 @@ package editor
 
 import (
 	"math"
-	"strings"
-	"testing"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/render"
+	"strings"
+	"testing"
 )
 
 func pathSession(t *testing.T, document string) *canvas {

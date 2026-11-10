@@ -82,18 +82,21 @@ func (n *Node) Str(key string) string {
 	}
 	return ""
 }
+
 func (n *Node) Num(key string) (float64, bool) {
 	if v, ok := n.get(key); ok {
 		return Number(v)
 	}
 	return 0, false
 }
+
 func (n *Node) NumOr(key string, d float64) float64 {
 	if v, ok := n.Num(key); ok {
 		return v
 	}
 	return d
 }
+
 func (n *Node) boolean(key string) (bool, bool) {
 	if v, ok := n.get(key); ok {
 		b, ok := v.(bool)
@@ -101,6 +104,7 @@ func (n *Node) boolean(key string) (bool, bool) {
 	}
 	return false, false
 }
+
 func (n *Node) BoolOr(key string, d bool) bool {
 	if v, ok := n.boolean(key); ok {
 		return v
@@ -416,7 +420,7 @@ func StripJSONC(src []byte) []byte {
 			}
 		case c == '/' && i+1 < len(src) && src[i+1] == '*':
 			i += 2
-			for i+1 < len(src) && !(src[i] == '*' && src[i+1] == '/') {
+			for i+1 < len(src) && (src[i] != '*' || src[i+1] != '/') {
 				i++
 			}
 			i = min(i+2, len(src))
@@ -666,6 +670,7 @@ func cloneStringMap(m map[string]string) map[string]string {
 	}
 	return c
 }
+
 func cloneStringSlices(m map[string][]string) map[string][]string {
 	if m == nil {
 		return nil

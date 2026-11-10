@@ -3,28 +3,27 @@ package editor
 import (
 	"bytes"
 	"image"
-	"os"
-	"reflect"
-	"slices"
-	"strings"
-	"testing"
-
 	"image/color"
 	"image/png"
+	"os"
 	"path/filepath"
 	"penpoc/internal/pen"
 	"penpoc/internal/render"
 	"penpoc/internal/session"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
 func writeLibraryJSON(t *testing.T, path, source string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -226,7 +225,8 @@ func TestLibraryReusableReferenceOrigins(t *testing.T) {
 			if origin == "base:inner" {
 				label = "label"
 			}
-			variant := &pen.Node{ID: "variant", Type: "ref", Props: map[string]any{"ref": origin, "reusable": true, "fill": "$accent",
+			variant := &pen.Node{ID: "variant", Type: "ref", Props: map[string]any{
+				"ref": origin, "reusable": true, "fill": "$accent",
 				"descendants": map[string]any{label: map[string]any{"content": "Variant", "fill": "$accent"}},
 			}}
 			kit.AddChild(nil, variant)
@@ -277,7 +277,7 @@ func TestLibraryReplacementReferenceCyclesRejected(t *testing.T) {
 
 func writeLibraryImage(t *testing.T, path string, col color.RGBA) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Create(path)
@@ -372,7 +372,7 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 		t.Fatalf("detached image did not become portable to destination: %s", uri)
 	}
 	if output := os.Getenv("PENPOC_LIBRARY_ARTIFACT_DIR"); output != "" {
-		if err := os.MkdirAll(output, 0755); err != nil {
+		if err := os.MkdirAll(output, 0o755); err != nil {
 			t.Fatal(err)
 		}
 		f, err := os.Create(filepath.Join(output, "imported-image-owners.png"))
@@ -398,7 +398,7 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 	}
 	reveal := func(label string) {
 		t.Helper()
-		for i := 0; i < 12; i++ {
+		for range 12 {
 			viewport, ok := tt.Find("Assets and layers")
 			if !ok {
 				t.Fatal("missing Assets scroll area")

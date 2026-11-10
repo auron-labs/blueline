@@ -7,9 +7,8 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"time"
-
 	"penpoc/internal/session"
+	"time"
 )
 
 //go:embed dom_capture.js

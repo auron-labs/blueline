@@ -4,12 +4,11 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"penpoc/internal/benchdoc"
+	"penpoc/internal/pen"
 	"runtime"
 	"strings"
 	"testing"
-
-	"penpoc/internal/benchdoc"
-	"penpoc/internal/pen"
 )
 
 const cullDoc = `{"version":"2.22","children":[
@@ -42,8 +41,8 @@ func TestRegionRenderMatchesTheSameRegionOfTheWholeRender(t *testing.T) {
 	} {
 		got := s.renderRegion(region, 1)
 		want := whole.SubImage(image.Rect(int(region.X), int(region.Y), int(region.X+region.W), int(region.Y+region.H))).(*image.RGBA)
-		for y := 0; y < int(region.H); y++ {
-			for x := 0; x < int(region.W); x++ {
+		for y := range int(region.H) {
+			for x := range int(region.W) {
 				if g, w := got.RGBAAt(x, y), want.RGBAAt(want.Rect.Min.X+x, want.Rect.Min.Y+y); g != w {
 					t.Fatalf("region %v differs at (%d,%d): %v, want %v", region, x, y, g, w)
 				}

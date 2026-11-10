@@ -3,10 +3,9 @@ package editor
 import (
 	"cmp"
 	"math"
+	"penpoc/internal/pen"
 	"slices"
 	"strconv"
-
-	"penpoc/internal/pen"
 )
 
 // spacingMark is one measured gap: a segment from From to To along an axis,

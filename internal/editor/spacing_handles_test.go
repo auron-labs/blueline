@@ -1,14 +1,13 @@
 package editor
 
 import (
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 const handleFixture = `{"version":"2.22",

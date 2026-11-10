@@ -6,10 +6,9 @@ package session
 import (
 	"os"
 	"path/filepath"
-	"sort"
-
 	"penpoc/internal/markup"
 	"penpoc/internal/pen"
+	"sort"
 )
 
 func (s *Session) markupSource(box pen.Rect, roots []*pen.Expanded) markup.Source {

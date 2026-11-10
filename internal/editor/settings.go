@@ -5,12 +5,11 @@ package editor
 
 import (
 	"os"
+	"penpoc/internal/projects"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/projects"
 )
 
 type settingsWindow struct {

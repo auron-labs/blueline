@@ -96,24 +96,30 @@ func designSystem() map[string]any {
 			"radius": number(8), "text-sm": number(12), "text-md": number(14),
 		},
 		"children": []any{
-			map[string]any{"id": "tile", "type": "frame", "reusable": true, "name": "Tile",
+			map[string]any{
+				"id": "tile", "type": "frame", "reusable": true, "name": "Tile",
 				"layout": "vertical", "gap": "$space-1", "padding": "$space-1", "width": 52, "height": "fit_content",
 				"fill": "$raised", "cornerRadius": "$radius", "children": []any{
 					map[string]any{"id": "tile-icon", "type": "rectangle", "width": 20, "height": 20, "fill": "$accent", "cornerRadius": "$space-1"},
 					map[string]any{"id": "tile-label", "type": "text", "content": "Label", "fontSize": "$text-sm", "fill": "$ink"},
-				}},
-			map[string]any{"id": "button", "type": "frame", "reusable": true, "name": "Button",
+				},
+			},
+			map[string]any{
+				"id": "button", "type": "frame", "reusable": true, "name": "Button",
 				"layout": "horizontal", "padding": []any{"$space-1", "$space-3"}, "width": "fit_content", "height": "fit_content",
 				"fill": "$accent", "cornerRadius": "$radius", "children": []any{
 					map[string]any{"id": "button-label", "type": "text", "content": "Button", "fontSize": "$text-md", "fill": "$surface"},
-				}},
-			map[string]any{"id": "card", "type": "frame", "reusable": true, "name": "Card",
+				},
+			},
+			map[string]any{
+				"id": "card", "type": "frame", "reusable": true, "name": "Card",
 				"layout": "vertical", "gap": "$space-2", "padding": "$space-1", "width": 52, "height": "fit_content",
 				"fill": "$surface", "stroke": "$border", "strokeWidth": 1, "cornerRadius": "$radius",
 				"children": []any{
 					map[string]any{"id": "card-title", "type": "text", "content": "Title", "fontSize": "$text-md", "fill": "$ink"},
 					map[string]any{"id": "card-cta", "type": "ref", "ref": "button"},
-				}},
+				},
+			},
 		},
 	}
 }
@@ -125,7 +131,7 @@ func screen(i int) map[string]any {
 		theme = "Dark"
 	}
 	kids := []any{header(id)}
-	for s := 0; s < SectionsPerScreen; s++ {
+	for s := range SectionsPerScreen {
 		kids = append(kids, section(fmt.Sprintf("%s-sec%d", id, s), s))
 	}
 	kids = append(kids, tabBar(id))
@@ -138,38 +144,50 @@ func screen(i int) map[string]any {
 }
 
 func header(id string) map[string]any {
-	return map[string]any{"id": id + "-hd", "type": "frame", "layout": "horizontal", "gap": "$ds:space-2",
+	return map[string]any{
+		"id": id + "-hd", "type": "frame", "layout": "horizontal", "gap": "$ds:space-2",
 		"width": "fill_container", "height": 40, "alignItems": "center", "children": []any{
 			map[string]any{"id": id + "-hd-icon", "type": "rectangle", "width": 24, "height": 24, "fill": "$brand", "cornerRadius": 6},
 			map[string]any{"id": id + "-hd-title", "type": "text", "content": "Overview", "fontSize": 18, "fontWeight": "700", "fill": "$ds:ink"},
 			map[string]any{"id": id + "-hd-sub", "type": "text", "content": "Updated just now", "fontSize": "$ds:text-sm", "fill": "$ds:muted"},
-		}}
+		},
+	}
 }
 
 func tabBar(id string) map[string]any {
 	tabs := make([]any, 4)
 	for i := range tabs {
-		tabs[i] = map[string]any{"id": fmt.Sprintf("%s-tab%d", id, i), "type": "text", "content": fmt.Sprintf("Tab %d", i),
-			"fontSize": "$ds:text-sm", "fill": "$ds:muted"}
+		tabs[i] = map[string]any{
+			"id": fmt.Sprintf("%s-tab%d", id, i), "type": "text", "content": fmt.Sprintf("Tab %d", i),
+			"fontSize": "$ds:text-sm", "fill": "$ds:muted",
+		}
 	}
-	return map[string]any{"id": id + "-tabs", "type": "frame", "layout": "horizontal", "gap": "$ds:space-3",
-		"width": "fill_container", "height": 32, "children": tabs}
+	return map[string]any{
+		"id": id + "-tabs", "type": "frame", "layout": "horizontal", "gap": "$ds:space-3",
+		"width": "fill_container", "height": 32, "children": tabs,
+	}
 }
 
 func section(id string, n int) map[string]any {
-	kids := []any{map[string]any{"id": id + "-title", "type": "text", "content": fmt.Sprintf("Section %d", n),
-		"fontSize": "$ds:text-md", "fontWeight": "600", "fill": "$ds:ink"}}
-	for r := 0; r < RowsPerSection; r++ {
+	kids := []any{map[string]any{
+		"id": id + "-title", "type": "text", "content": fmt.Sprintf("Section %d", n),
+		"fontSize": "$ds:text-md", "fontWeight": "600", "fill": "$ds:ink",
+	}}
+	for r := range RowsPerSection {
 		cells := make([]any, CellsPerRow)
 		for c := range cells {
 			cid := fmt.Sprintf("%s-r%dc%d", id, r, c)
 			cells[c] = cell(cid, (n+r+c)%4)
 		}
-		kids = append(kids, map[string]any{"id": fmt.Sprintf("%s-r%d", id, r), "type": "frame", "layout": "horizontal",
-			"gap": "$ds:space-1", "width": "fill_container", "height": "fit_content", "children": cells})
+		kids = append(kids, map[string]any{
+			"id": fmt.Sprintf("%s-r%d", id, r), "type": "frame", "layout": "horizontal",
+			"gap": "$ds:space-1", "width": "fill_container", "height": "fit_content", "children": cells,
+		})
 	}
-	return map[string]any{"id": id, "type": "frame", "layout": "vertical", "gap": "$ds:space-2", "padding": "$ds:space-2",
-		"width": "fill_container", "height": "fit_content", "fill": "$ds:raised", "cornerRadius": "$ds:radius", "children": kids}
+	return map[string]any{
+		"id": id, "type": "frame", "layout": "vertical", "gap": "$ds:space-2", "padding": "$ds:space-2",
+		"width": "fill_container", "height": "fit_content", "fill": "$ds:raised", "cornerRadius": "$ds:radius", "children": kids,
+	}
 }
 
 // cell is a plain tile for kinds 0-1 and a component instance with
@@ -187,19 +205,23 @@ func cell(id string, kind int) map[string]any {
 			"card-cta/button-label": map[string]any{"content": "Open"},
 		}}
 	}
-	return map[string]any{"id": id, "type": "frame", "layout": "vertical", "gap": "$ds:space-1", "padding": "$ds:space-1",
+	return map[string]any{
+		"id": id, "type": "frame", "layout": "vertical", "gap": "$ds:space-1", "padding": "$ds:space-1",
 		"width": 52, "height": "fit_content", "fill": "$ds:surface", "cornerRadius": "$ds:radius", "children": []any{
 			map[string]any{"id": id + "-i", "type": "rectangle", "width": 20, "height": 20, "fill": "$ds:accent"},
-			map[string]any{"id": id + "-t", "type": "text", "content": "Wrapping label", "textGrowth": "fixed-width",
-				"width": 44, "fontSize": "$ds:text-sm", "fill": "$ds:ink"},
-		}}
+			map[string]any{
+				"id": id + "-t", "type": "text", "content": "Wrapping label", "textGrowth": "fixed-width",
+				"width": 44, "fontSize": "$ds:text-sm", "fill": "$ds:ink",
+			},
+		},
+	}
 }
 
 // ImageHeavy writes DistinctImages PNGs and a design whose Boards boards hold
 // ImagesPerBoard image-filled rectangles each, reusing the PNGs by index.
 func ImageHeavy(dir string) (Paths, error) {
 	p := Paths{Design: filepath.Join(dir, "gallery.pen")}
-	for i := 0; i < DistinctImages; i++ {
+	for i := range DistinctImages {
 		w := minImageW + (maxImageW-minImageW)*i/(DistinctImages-1)
 		if err := writePNG(filepath.Join(dir, fmt.Sprintf("photo-%02d.png", i)), w, w*imageAspectNum/imageAspectDen, int64(i)); err != nil {
 			return p, err
@@ -211,24 +233,32 @@ func ImageHeavy(dir string) (Paths, error) {
 	img := 0
 	for b := range boards {
 		rows := make([]any, 0, ImagesPerBoard/imagesPerRow)
-		for r := 0; r < ImagesPerBoard/imagesPerRow; r++ {
+		for r := range ImagesPerBoard / imagesPerRow {
 			cards := make([]any, imagesPerRow)
 			for c := range cards {
 				id := fmt.Sprintf("b%d-r%d-c%d", b, r, c)
-				cards[c] = map[string]any{"id": id, "type": "frame", "layout": "vertical", "gap": 4,
+				cards[c] = map[string]any{
+					"id": id, "type": "frame", "layout": "vertical", "gap": 4,
 					"width": imageCellW, "height": "fit_content", "children": []any{
-						map[string]any{"id": id + "-img", "type": "rectangle", "width": imageCellW, "height": imageCellH, "cornerRadius": 8,
-							"fill": map[string]any{"type": "image", "url": fmt.Sprintf("./photo-%02d.png", img%DistinctImages), "mode": modes[img%len(modes)]}},
+						map[string]any{
+							"id": id + "-img", "type": "rectangle", "width": imageCellW, "height": imageCellH, "cornerRadius": 8,
+							"fill": map[string]any{"type": "image", "url": fmt.Sprintf("./photo-%02d.png", img%DistinctImages), "mode": modes[img%len(modes)]},
+						},
 						map[string]any{"id": id + "-cap", "type": "text", "content": fmt.Sprintf("Photo %d", img), "fontSize": 12, "fill": "#374151"},
-					}}
+					},
+				}
 				img++
 			}
-			rows = append(rows, map[string]any{"id": fmt.Sprintf("b%d-r%d", b, r), "type": "frame", "layout": "horizontal", "gap": 8,
-				"width": "fill_container", "height": "fit_content", "children": cards})
+			rows = append(rows, map[string]any{
+				"id": fmt.Sprintf("b%d-r%d", b, r), "type": "frame", "layout": "horizontal", "gap": 8,
+				"width": "fill_container", "height": "fit_content", "children": cards,
+			})
 		}
-		boards[b] = map[string]any{"id": fmt.Sprintf("b%d", b), "type": "frame", "name": fmt.Sprintf("Board %d", b),
+		boards[b] = map[string]any{
+			"id": fmt.Sprintf("b%d", b), "type": "frame", "name": fmt.Sprintf("Board %d", b),
 			"x": float64(b%boardColumns) * float64(boardW+boardGap), "y": float64(b/boardColumns) * 1100,
-			"width": boardW, "height": "fit_content", "layout": "vertical", "gap": 8, "padding": 8, "fill": "#FFFFFF", "children": rows}
+			"width": boardW, "height": "fit_content", "layout": "vertical", "gap": 8, "padding": 8, "fill": "#FFFFFF", "children": rows,
+		}
 	}
 	return p, writeJSON(p.Design, map[string]any{"version": "2.22", "children": boards})
 }
@@ -239,8 +269,8 @@ func writePNG(path string, w, h int, seed int64) error {
 	rng := rand.New(rand.NewSource(seed))
 	im := image.NewNRGBA(image.Rect(0, 0, w, h))
 	r0, g0, b0 := rng.Intn(256), rng.Intn(256), rng.Intn(256)
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			n := rng.Intn(24)
 			im.SetNRGBA(x, y, color.NRGBA{
 				R: uint8((r0 + x*255/w + n) % 256), G: uint8((g0 + y*255/h + n) % 256),

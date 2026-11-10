@@ -1,12 +1,11 @@
 package editor
 
 import (
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 // multiDoc has free-positioned rectangles (a, b, c), a vertical stack whose

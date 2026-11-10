@@ -12,6 +12,11 @@ tombi = "1.11.1"
 description = "Build the app to bin/penpoc"
 run = "go build -o bin/penpoc ./cmd/penpoc"
 
+[tasks.run]
+description = "Build and run penpoc"
+depends = ["build"]
+run = "open ./bin/penpoc"
+
 [tasks.dev]
 description = "Run the app from source; extra args are appended to the command"
 run = "go run ./cmd/penpoc"

@@ -8,12 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"html"
+	"penpoc/internal/pen"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
-
-	"penpoc/internal/pen"
 )
 
 const componentFile = "components.tsx"

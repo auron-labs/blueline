@@ -6,12 +6,11 @@ package session
 
 import (
 	"fmt"
+	"penpoc/internal/pen"
 	"strings"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
 )
 
 var (

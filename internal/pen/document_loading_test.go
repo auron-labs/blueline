@@ -11,7 +11,7 @@ func TestNativeReaderPreservesRelativeLibraries(t *testing.T) {
 	library := `{"version":"2.22","children":[{"id":"button","type":"frame","reusable":true,"width":120,"height":40}]}`
 	design := `{"version":"2.22","imports":{"ui":"library.lib.pen"},"children":[{"id":"instance","type":"ref","ref":"ui:button"}]}`
 	for name, data := range map[string]string{"library.lib.pen": library, "design.pen": design} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

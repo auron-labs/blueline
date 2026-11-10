@@ -3,11 +3,10 @@ package projects
 import (
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
 	"time"
-
-	"penpoc/internal/pen"
 )
 
 func TestProjectRegistryDiscovery(t *testing.T) {
@@ -33,10 +32,10 @@ func TestProjectRegistryDiscovery(t *testing.T) {
 		t.Fatalf("load: %v %v", loaded, err)
 	}
 	dir := filepath.Join(root, ".pen")
-	if err := os.WriteFile(filepath.Join(dir, "valid.pen"), []byte(`{"version":"2.22","children":[]}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "valid.pen"), []byte(`{"version":"2.22","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "bad.pen"), []byte(`invalid`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "bad.pen"), []byte(`invalid`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	designs, err := DiscoverDesigns(ps[0])
@@ -74,7 +73,7 @@ func TestProjectRegistryDiscovery(t *testing.T) {
 
 func TestProjectWatchRefreshesExternalChanges(t *testing.T) {
 	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, ".pen"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(root, ".pen"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	selections := make(chan Project, 1)
@@ -98,7 +97,7 @@ func TestProjectWatchRefreshesExternalChanges(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("no initial discovery")
 	}
-	if err := os.WriteFile(filepath.Join(root, ".pen", "new.pen"), []byte(`{"version":"2.22","children":[]}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".pen", "new.pen"), []byte(`{"version":"2.22","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	timeout := time.After(time.Second)
@@ -126,10 +125,10 @@ func TestProjectDiscoveryMetadataAndLocationErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "valid.pen"), fixture, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "valid.pen"), fixture, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "unsupported.pen"), []byte(`{"version":"0.1","children":[]}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "unsupported.pen"), []byte(`{"version":"0.1","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	designs, err := DiscoverDesigns(ps[0])
@@ -140,7 +139,7 @@ func TestProjectDiscoveryMetadataAndLocationErrors(t *testing.T) {
 		t.Fatalf("metadata: %#v", designs)
 	}
 	conflict := t.TempDir()
-	if err := os.WriteFile(filepath.Join(conflict, ".pen"), []byte("existing"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(conflict, ".pen"), []byte("existing"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := Register(ps, "conflict", conflict); err == nil {
@@ -173,19 +172,19 @@ func TestProjectNewAndImportPreserveFilesAndDependencies(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := t.TempDir()
-	if err := os.Mkdir(filepath.Join(source, "assets"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(source, "assets"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(source, "assets", "image.png"), []byte("image fixture"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(source, "assets", "image.png"), []byte("image fixture"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	lib := `{"version":"2.22","children":[{"id":"component","type":"frame","reusable":true,"width":100,"height":100,"fill":{"type":"image","url":"assets/image.png"}}]}`
-	if err := os.WriteFile(filepath.Join(source, "library.pen"), []byte(lib), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(source, "library.pen"), []byte(lib), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	raw := `{"version":"2.22","imports":{"ui":"library.pen"},"children":[{"id":"screen","type":"frame","width":100,"height":100,"fill":{"type":"image","url":"assets/image.png"},"children":[{"id":"ref","type":"ref","ref":"ui:component"}]}]}`
 	sourcePath := filepath.Join(source, "Untitled.pen")
-	if err := os.WriteFile(sourcePath, []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(sourcePath, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	imported, err := ImportDesign(ps[0], sourcePath)
@@ -250,7 +249,7 @@ func TestImportDesignKeepsMissingImageReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := filepath.Join(t.TempDir(), "gone.pen")
-	if err := os.WriteFile(source, []byte(`{"version":"2.22","children":[{"id":"image","type":"rectangle","fill":{"type":"image","url":"missing.png"}}]}`), 0600); err != nil {
+	if err := os.WriteFile(source, []byte(`{"version":"2.22","children":[{"id":"image","type":"rectangle","fill":{"type":"image","url":"missing.png"}}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	imported, err := ImportDesign(ps[0], source)
@@ -278,7 +277,7 @@ func TestProjectImportFailureCleansStaging(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := filepath.Join(t.TempDir(), "bad.pen")
-	if err := os.WriteFile(source, []byte(`{"version":"2.22","imports":{"kit":"missing.lib.pen"},"children":[]}`), 0600); err != nil {
+	if err := os.WriteFile(source, []byte(`{"version":"2.22","imports":{"kit":"missing.lib.pen"},"children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ImportDesign(ps[0], source); err == nil {
@@ -288,7 +287,7 @@ func TestProjectImportFailureCleansStaging(t *testing.T) {
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("partial import left behind: %v %v", entries, err)
 	}
-	if err := os.WriteFile(source, []byte(`{"version":"2.22","imports":{"self":"bad.pen"},"children":[]}`), 0600); err != nil {
+	if err := os.WriteFile(source, []byte(`{"version":"2.22","imports":{"self":"bad.pen"},"children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ImportDesign(ps[0], source); err == nil || !strings.Contains(err.Error(), "cyclic") {
@@ -355,13 +354,13 @@ func TestRenamedDesignKeepsLastDesignAndSystemLink(t *testing.T) {
 func TestDiscoverDesignsReflectsEditedAndRemovedFiles(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, ".pen")
-	if err := os.Mkdir(dir, 0700); err != nil {
+	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	file := filepath.Join(dir, "a.pen")
 	write := func(doc string, mod time.Time) {
 		t.Helper()
-		if err := os.WriteFile(file, []byte(doc), 0600); err != nil {
+		if err := os.WriteFile(file, []byte(doc), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chtimes(file, mod, mod); err != nil {
@@ -388,7 +387,7 @@ func TestDiscoverDesignsReflectsEditedAndRemovedFiles(t *testing.T) {
 
 func TestWatchDesignsPublishesOnlyChanges(t *testing.T) {
 	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, ".pen"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(root, ".pen"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	selections := make(chan Project, 1)

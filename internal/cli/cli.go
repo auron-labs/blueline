@@ -5,16 +5,16 @@ package cli
 // info, export, render, serve-tools, mcp, agent, interactive.
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
-
 	"penpoc/internal/errreport"
 	"penpoc/internal/markup"
 	"penpoc/internal/session"
 	"penpoc/internal/tools"
+	"strconv"
+	"strings"
 )
 
 // Run handles `penpoc <command> [flags]` headlessly. Returns
@@ -143,7 +143,7 @@ func cliExport(s *session.Session, path string, args []string) (string, error) {
 		}
 	}
 	if format != "html" && (html != markup.Options{}) {
-		return "", fmt.Errorf("--html-mode, --assets and --scaffold apply to html export only")
+		return "", errors.New("--html-mode, --assets and --scaffold apply to html export only")
 	}
 	if out == "" {
 		out = strings.TrimSuffix(path, filepath.Ext(path)) + "." + format
@@ -157,7 +157,7 @@ func cliExport(s *session.Session, path string, args []string) (string, error) {
 
 	if ids := flagVal(args, "--node", ""); ids != "" {
 		if slides {
-			return "", fmt.Errorf("--node and --slides cannot be combined")
+			return "", errors.New("--node and --slides cannot be combined")
 		}
 		if err := s.SelectByID(strings.Split(ids, ",")); err != nil {
 			return "", err
@@ -172,7 +172,7 @@ func cliExport(s *session.Session, path string, args []string) (string, error) {
 	case slides:
 		err = fmt.Errorf("slides export as pdf or a .zip of PNGs, not %q", format)
 	case bundle && format == "pdf":
-		err = fmt.Errorf("a .zip holds png, jpg, webp or svg files; use a .pdf output for pages")
+		err = errors.New("a .zip holds png, jpg, webp or svg files; use a .pdf output for pages")
 	case bundle:
 		err = s.ExportSelectionZip(out, format, scale)
 	case format == "pdf" && len(s.Sel) > 0:

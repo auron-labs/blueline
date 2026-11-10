@@ -1,17 +1,17 @@
 package editor
 
 import (
+	"errors"
 	"maps"
 	"path/filepath"
+	"penpoc/internal/errreport"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
 	"slices"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
 )
 
 // systemDocumentDialog is shared by the project and editor creation actions.
@@ -53,12 +53,11 @@ func (d *systemDocumentDialog) view(c *ui.Context, create func()) {
 		if d.source == "" {
 			components.Text(c, "System name")
 			components.TextBox(c.Key("system-title"), &d.title, components.TextBoxOptions{}).Label("System name").Disabled(d.busy)
-			components.Text(c, "Saved in your project’s .pen folder as a native .lib.pen document.").Wrap().TextColor(appPalette(c).muted)
+			components.Text(c, "Saved in your project's .pen folder as a native .lib.pen document.").Wrap().TextColor(appPalette(c).muted)
 		} else if d.system != nil {
 			components.Text(c, d.system.DesignSystem().Title)
-			components.Text(c, "Choose the design’s initial modes. These control the artwork, independently of app appearance.").Wrap().TextColor(appPalette(c).muted)
+			components.Text(c, "Choose the design's initial modes. These control the artwork, independently of app appearance.").Wrap().TextColor(appPalette(c).muted)
 			for _, axis := range slices.Sorted(maps.Keys(d.system.Themes)) {
-				axis := axis
 				components.Text(c, "Initial "+axis)
 				selected := d.modes[axis]
 				ui.Select(c.Key("initial-mode-"+axis), &selected, d.system.Themes[axis]).Label("Initial " + axis).Disabled(d.busy).OnChange(func() { d.modes[axis] = selected })
@@ -175,7 +174,7 @@ func (a *editorApp) suggestProjectSystems(c *ui.Context) {
 func (a *editorApp) chooseDesignSystem() {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: "Choose design system", Filters: []mygo.FileFilter{{Name: "Design system (.lib.pen)", Extensions: []string{"pen"}}}})
 	if err != nil {
-		if err != mygo.ErrCanceled {
+		if !errors.Is(err, mygo.ErrCanceled) {
 			a.systemError = err.Error()
 		}
 		return

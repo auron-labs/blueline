@@ -1,10 +1,9 @@
 package render
 
 import (
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
-
-	"penpoc/internal/pen"
 )
 
 const cullDoc = `{"version":"2.22","children":[

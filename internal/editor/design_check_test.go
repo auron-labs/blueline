@@ -4,12 +4,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"strconv"
 	"strings"
 	"testing"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 // checkFixture opens the Romlin design, with a copied colour and a missing

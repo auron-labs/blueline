@@ -13,11 +13,10 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"penpoc/internal/errreport"
 	"sync/atomic"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"penpoc/internal/errreport"
 )
 
 //go:embed mcp_tools.json
@@ -114,7 +113,7 @@ func callToolBus(ctx context.Context, sock, name string, args json.RawMessage) (
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "unix", sock)
 	if err != nil {
-		return nil, fmt.Errorf("%s (%v)", mcpAppNotRunning, err)
+		return nil, fmt.Errorf("%s (%w)", mcpAppNotRunning, err)
 	}
 	defer conn.Close()
 	defer context.AfterFunc(ctx, func() { conn.Close() })()

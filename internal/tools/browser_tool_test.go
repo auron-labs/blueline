@@ -9,16 +9,15 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"penpoc/internal/history"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
+	"penpoc/internal/session"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 )
 
 // stubPage answers the scripts the browser tool runs, as a page would: the
