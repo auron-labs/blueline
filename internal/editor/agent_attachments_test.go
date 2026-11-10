@@ -105,3 +105,13 @@ func TestAttachmentLimitsAndMissingFile(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+func TestPromptOmitsEmptyConversation(t *testing.T) {
+	prompt, err := buildAgentPrompt("/p.pen", nil, nil, nil, "go", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(prompt, "Previous conversation") {
+		t.Fatalf("empty history in prompt: %s", prompt[len(prompt)-120:])
+	}
+}

@@ -455,10 +455,6 @@ func closingMessage(steps []agentStep, summary string) (string, []agentStep) {
 }
 
 func buildAgentPrompt(path string, project *projects.Project, system *pen.DesignSystemContext, messages []agentMessage, request string, selection []selectedLayer, skill string) (string, error) {
-	transcript, err := json.Marshal(messages)
-	if err != nil {
-		return "", err
-	}
 	var info strings.Builder
 	fmt.Fprintf(&info, "Current design: %s\n", path)
 	if project != nil {
@@ -474,7 +470,14 @@ func buildAgentPrompt(path string, project *projects.Project, system *pen.Design
 	}
 	info.WriteString(selectionPrompt(selection))
 	info.WriteString(skill)
-	prompt := agent.Instructions + "\n\n" + info.String() + "Previous conversation:\n" + string(transcript) + "\nUser request:\n" + request
+	if len(messages) > 0 {
+		transcript, err := json.Marshal(messages)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&info, "Previous conversation:\n%s\n", transcript)
+	}
+	prompt := agent.Instructions + "\n\n" + info.String() + "User request:\n" + request
 	if len(prompt) > agent.Limit {
 		return "", errors.New("The conversation exceeds the agent's 16 MiB input limit. Shorten the request or start a new conversation.")
 	}
