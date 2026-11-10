@@ -41,9 +41,11 @@ func (d *Document) ImageURI(raw any, theme Theme) (string, error) {
 	return filepath.Abs(path)
 }
 
-// canonicalDocumentPath normalizes a document path so library identity
-// survives lexical differences (relative spelling, symlinks).
-func canonicalDocumentPath(path string) string {
+// CanonicalDocumentPath normalizes a document path so identity survives
+// lexical differences (relative spelling, symlinks). A path that no longer
+// exists keeps its place: symlinks are resolved in its nearest existing
+// ancestor.
+func CanonicalDocumentPath(path string) string {
 	if path == "" {
 		return ""
 	}
@@ -54,9 +56,17 @@ func canonicalDocumentPath(path string) string {
 	if real, err := filepath.EvalSymlinks(abs); err == nil {
 		return real
 	}
-	// Missing files still belong to their project after deletion on disk.
-	if dir, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
-		return filepath.Join(dir, filepath.Base(abs))
+	rest := ""
+	for dir := abs; ; {
+		parent := filepath.Dir(dir)
+		rest = filepath.Join(filepath.Base(dir), rest)
+		if parent == dir {
+			break
+		}
+		if real, err := filepath.EvalSymlinks(parent); err == nil {
+			return filepath.Join(real, rest)
+		}
+		dir = parent
 	}
 	return abs
 }

@@ -48,7 +48,7 @@ func TestInstanceOverrides(t *testing.T) {
 	if got := inst.Override("action/label"); got["content"] != "Continue" || got["fontSize"] != 20.0 {
 		t.Fatalf("overrides merge: %v", got)
 	}
-	_, roots := d.Layout(EstimateMeasurer{})
+	roots := d.Layout(EstimateMeasurer{}).Roots
 	card := roots[len(roots)-1].Children[0]
 	if got := card.Children[0].Node.Str("content"); got != "Welcome" {
 		t.Errorf("title content = %q", got)

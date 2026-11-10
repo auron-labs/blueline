@@ -389,22 +389,14 @@ func TokenHex(text string) (string, error) {
 	if !strings.HasPrefix(text, "#") || !slices.Contains([]int{4, 5, 7, 9}, len(text)) {
 		return "", fmt.Errorf("expected legacy #RGB, #RGBA, #RRGGBB, or #RRGGBBAA color; token skipped")
 	}
-	digits := text[1:]
-	if len(digits) < 5 {
-		var expanded strings.Builder
-		for _, digit := range digits {
-			expanded.WriteRune(digit)
-			expanded.WriteRune(digit)
-		}
-		digits = expanded.String()
-	}
-	if _, err := hex.DecodeString(digits); err != nil {
+	r, g, b, a, ok := ParseHexColor(text)
+	if !ok {
 		return "", fmt.Errorf("invalid legacy hex color; token skipped")
 	}
-	if len(digits) == 8 && strings.EqualFold(digits[6:], "ff") {
-		digits = digits[:6]
+	if a == 255 {
+		return fmt.Sprintf("#%02X%02X%02X", r, g, b), nil
 	}
-	return "#" + strings.ToUpper(digits), nil
+	return fmt.Sprintf("#%02X%02X%02X%02X", r, g, b, a), nil
 }
 
 func PlanTokenImport(d *Document, source *TokenImport) *TokenImport {
@@ -576,7 +568,6 @@ func ExportDesignTokens(d *Document, theme Theme) ([]byte, *TokenImport, error) 
 		}
 	}
 	result.pruneAliases()
-	// Reuse the native evaluator for cycles and verify semantic alias compatibility.
 	for _, name := range sortedKeys(result.Tokens) {
 		entry := result.Tokens[name]
 		if target, alias := VarName(entry.Value); alias {
@@ -619,12 +610,8 @@ func ExportTokenValue(typ string, value any) (any, error) {
 		if !ok || err != nil {
 			return nil, fmt.Errorf("Color is not a supported native hex value; omitted")
 		}
-		channels, _ := hex.DecodeString(color[1:])
-		alpha := 1.
-		if len(channels) == 4 {
-			alpha = float64(channels[3]) / 255
-		}
-		return map[string]any{"colorSpace": "srgb", "components": []float64{float64(channels[0]) / 255, float64(channels[1]) / 255, float64(channels[2]) / 255}, "alpha": alpha}, nil
+		r, g, b, a, _ := ParseHexColor(color)
+		return map[string]any{"colorSpace": "srgb", "components": []float64{float64(r) / 255, float64(g) / 255, float64(b) / 255}, "alpha": float64(a) / 255}, nil
 	case "dimension":
 		if _, _, err := ImportTokenValue("number", value); err != nil {
 			return nil, err

@@ -145,7 +145,6 @@ func (t *cssTokens) diag(name, message string) {
 	*t.diags = append(*t.diags, TokenDiagnostic{Path: "--" + name, Message: message})
 }
 
-// token returns the typed token for a declared name.
 func (t *cssTokens) token(name string) (InterchangeToken, bool) {
 	if t.failed[name] {
 		return InterchangeToken{}, false
@@ -172,7 +171,6 @@ func (t *cssTokens) token(name string) (InterchangeToken, bool) {
 	return entry, true
 }
 
-// literal returns a token's final value, following aliases.
 func (t *cssTokens) literal(name string) (InterchangeToken, bool) {
 	entry, ok := t.token(name)
 	if !ok {
@@ -251,7 +249,6 @@ func (t *cssTokens) all() map[string]InterchangeToken {
 	return out
 }
 
-// CSSImport reports what ImportCSSVariables wrote.
 type CSSImport struct {
 	Modes       []string
 	Tokens      []string
@@ -374,7 +371,6 @@ func (w *Workspace) ImportCSSVariables(css, axis, mode string) (*CSSImport, erro
 	return result, nil
 }
 
-// existingMode returns the mode of modes that matches name in any case, else name.
 func existingMode(modes []string, name string) string {
 	for _, mode := range modes {
 		if strings.EqualFold(mode, name) {

@@ -14,7 +14,6 @@ import (
 	"strings"
 )
 
-// Finding kinds.
 const (
 	FindingLiteral          = "literal"
 	FindingMissingToken     = "missing-token"
@@ -22,7 +21,6 @@ const (
 	FindingUnknownIcon      = "unknown-icon"
 )
 
-// BindingFinding is one value that should be, or is wrongly, bound.
 type BindingFinding struct {
 	NodeID   string `json:"nodeId"`
 	Property string `json:"property"` // "padding[1]" addresses one entry of a padding list
@@ -32,31 +30,55 @@ type BindingFinding struct {
 	Value any `json:"value,omitempty"`
 	// SuggestedTokens are qualified "$alias:name" references, best match first.
 	SuggestedTokens []string `json:"suggestedTokens,omitempty"`
-	// Component is the system component a detached instance copies.
-	Component string `json:"component,omitempty"`
+	Component       string   `json:"component,omitempty"`
 	// Problem says why an icon cannot be drawn.
 	Problem string `json:"problem,omitempty"`
 }
 
-// checkedProperty is a property whose literals can be bound to a token.
 type checkedProperty struct {
 	kind       string // token type: color, number or string
-	typography bool   // bound through a text style's token for the same property
+	label      string
+	typography bool // bound through a text style's token for the same property
 	textOnly   bool
 	hint       string // token names and groups containing it rank first
 }
 
 var checkedProperties = map[string]checkedProperty{
-	"fill":          {kind: "color"},
-	"stroke":        {kind: "color"},
-	"gap":           {kind: "number", hint: "space"},
-	"padding":       {kind: "number", hint: "space"},
-	"cornerRadius":  {kind: "number", hint: "radius"},
-	"fontFamily":    {kind: "string", typography: true, textOnly: true},
-	"fontSize":      {kind: "number", typography: true, textOnly: true},
-	"fontWeight":    {kind: "number", typography: true, textOnly: true},
-	"letterSpacing": {kind: "number", typography: true, textOnly: true},
-	"lineHeight":    {kind: "number", typography: true, textOnly: true},
+	"fill":          {kind: "color", label: "Fill"},
+	"stroke":        {kind: "color", label: "Stroke"},
+	"gap":           {kind: "number", label: "Gap", hint: "space"},
+	"padding":       {kind: "number", label: "Padding", hint: "space"},
+	"cornerRadius":  {kind: "number", label: "Corner radius", hint: "radius"},
+	"fontFamily":    {kind: "string", label: "Font family", typography: true, textOnly: true},
+	"fontSize":      {kind: "number", label: "Font size", typography: true, textOnly: true},
+	"fontWeight":    {kind: "number", label: "Font weight", typography: true, textOnly: true},
+	"letterSpacing": {kind: "number", label: "Letter spacing", typography: true, textOnly: true},
+	"lineHeight":    {kind: "number", label: "Line height", typography: true, textOnly: true},
+}
+
+// uncheckedTokenTypes are bindable properties whose literals the check leaves alone.
+var uncheckedTokenTypes = map[string]string{"color": "color", "width": "number", "height": "number", "fontStyle": "string"}
+
+// PropertyTokenType is the type of token a property can be bound to, "" when
+// it cannot be bound.
+func PropertyTokenType(property string) string {
+	if spec, ok := checkedProperties[property]; ok {
+		return spec.kind
+	}
+	return uncheckedTokenTypes[property]
+}
+
+// PropertyLabel names a property, or an indexed part of one such as
+// "fill[1]", for a person.
+func PropertyLabel(property string) string {
+	name, _, _ := strings.Cut(property, "[")
+	if name == "icon" {
+		return "Icon"
+	}
+	if spec, ok := checkedProperties[name]; ok {
+		return spec.label
+	}
+	return name
 }
 
 // zeroIsDefault properties are not flagged at 0, which is the unstyled value.
@@ -69,9 +91,9 @@ type systemToken struct {
 type bindingChecker struct {
 	d          *Document
 	context    *DesignSystemContext
-	tokens     map[string]systemToken // by qualified reference
-	styleRefs  map[string][]string    // text style property -> token references
-	typography map[string]bool        // references used by any text style or grouped as typography
+	tokens     map[string]systemToken
+	styleRefs  map[string][]string // text style property -> token references
+	typography map[string]bool     // references used by any text style or grouped as typography
 	resolved   map[string]map[string]any
 }
 
@@ -124,7 +146,6 @@ func (c *bindingChecker) indexSystem() {
 	}
 }
 
-// resolvedTokens evaluates every system token once per mode.
 func (c *bindingChecker) resolvedTokens(theme Theme) map[string]any {
 	key := fmt.Sprint(theme)
 	if values, ok := c.resolved[key]; ok {
@@ -140,7 +161,6 @@ func (c *bindingChecker) resolvedTokens(theme Theme) map[string]any {
 	return values
 }
 
-// literals flags checked properties holding a value equal to a system token.
 func (c *bindingChecker) literals(n *Node) []BindingFinding {
 	if c.context == nil {
 		return nil
@@ -166,7 +186,6 @@ type literalEntry struct {
 	value    any
 }
 
-// literalEntries lists the unbound values of a property.
 func literalEntries(property string, spec checkedProperty, raw any) []literalEntry {
 	if spec.kind == "color" {
 		if color, ok := PaintColor(raw).(string); ok {
@@ -254,32 +273,20 @@ func comparableValue(kind string, value any) (string, bool) {
 // normalizeColor returns lower-case #rrggbb[aa] with an opaque alpha dropped,
 // or "" for anything that is not a hex colour.
 func normalizeColor(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.TrimSpace(s)
 	if !strings.HasPrefix(s, "#") {
 		return ""
 	}
-	hex := s[1:]
-	if len(hex) == 3 || len(hex) == 4 {
-		var expanded strings.Builder
-		for _, r := range hex {
-			expanded.WriteRune(r)
-			expanded.WriteRune(r)
-		}
-		hex = expanded.String()
-	}
-	if len(hex) != 6 && len(hex) != 8 {
+	r, g, b, a, ok := ParseHexColor(s)
+	if !ok {
 		return ""
 	}
-	if _, err := strconv.ParseUint(hex, 16, 32); err != nil {
-		return ""
+	if a == 255 {
+		return fmt.Sprintf("#%02x%02x%02x", r, g, b)
 	}
-	if len(hex) == 8 && strings.HasSuffix(hex, "ff") {
-		hex = hex[:6]
-	}
-	return "#" + hex
+	return fmt.Sprintf("#%02x%02x%02x%02x", r, g, b, a)
 }
 
-// missingTokens flags bindings to tokens that no loaded document defines.
 func (c *bindingChecker) missingTokens(n *Node) []BindingFinding {
 	var findings []BindingFinding
 	for _, property := range sortedKeys(n.Props) {
@@ -441,7 +448,6 @@ func PaintColor(value any) any {
 	return value
 }
 
-// WithPaintColor replaces a paint's colour and keeps its other settings and layers.
 func WithPaintColor(value, color any) any {
 	switch value := CloneValue(value).(type) {
 	case map[string]any:

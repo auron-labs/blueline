@@ -2,8 +2,7 @@ package pen
 
 // variables.go: variable CRUD (typed bindings, rename propagation,
 // duplicate/delete), theme-axis editing helpers, invalid-reference
-// reporting, and cross-document clipboard support — TOKEN-01..03,
-// LIB-03.
+// reporting, and cross-document clipboard support.
 
 import (
 	"encoding/json"
@@ -14,10 +13,8 @@ import (
 	"strings"
 )
 
-// VariableTypes is the schema's set of variable kinds.
 var VariableTypes = []string{"color", "number", "string", "boolean"}
 
-// AddVariable creates a variable with a unique name.
 func (d *Document) AddVariable(vtype string, value any) *Variable {
 	if d.Variables == nil {
 		d.Variables = map[string]*Variable{}
@@ -41,7 +38,6 @@ func (d *Document) DeleteVariable(name string) {
 	delete(d.Variables, name)
 }
 
-// DuplicateVariable clones a variable under a fresh name.
 func (d *Document) DuplicateVariable(name string) {
 	v := d.Variables[name]
 	if v == nil {
@@ -151,8 +147,7 @@ func MapVariableRefs(value any, rename func(string) string) any {
 
 // MissingVariables includes expanded library bindings and alias failures.
 func (d *Document) MissingVariables() []string {
-	_, roots := d.Layout(nil)
-	return d.BindingErrors(roots)
+	return d.BindingErrors(d.Layout(nil).Roots)
 }
 
 func (d *Document) BindingErrors(roots []*Expanded) []string {
@@ -194,10 +189,8 @@ func (d *Document) BindingErrors(roots []*Expanded) []string {
 	return out
 }
 
-// ---------- cross-document clipboard ----------
-
-// MapComponentRefs maps only component target values, leaving IDs and path keys intact.
-func MapComponentRefs(value any, rename func(string) string) any {
+// mapComponentRefs maps only component target values, leaving IDs and path keys intact.
+func mapComponentRefs(value any, rename func(string) string) any {
 	switch value := value.(type) {
 	case map[string]any:
 		out := make(map[string]any, len(value))
@@ -211,14 +204,14 @@ func MapComponentRefs(value any, rename func(string) string) any {
 			if key == "id" || key == "theme" {
 				out[key] = CloneValue(item)
 			} else {
-				out[key] = MapComponentRefs(item, rename)
+				out[key] = mapComponentRefs(item, rename)
 			}
 		}
 		return out
 	case []any:
 		out := make([]any, len(value))
 		for i, item := range value {
-			out[i] = MapComponentRefs(item, rename)
+			out[i] = mapComponentRefs(item, rename)
 		}
 		return out
 	}
@@ -256,7 +249,7 @@ func (d *Document) ClipboardDeps(nodes []*Node) (defs []*Node, vars map[string]*
 		alias, _, qualified := strings.Cut(name, ":")
 		if qualified {
 			if _, ok := d.Imports[alias]; ok {
-				imports[alias] = canonicalDocumentPath(d.ImportPath(alias))
+				imports[alias] = CanonicalDocumentPath(d.ImportPath(alias))
 			}
 		}
 		return qualified
@@ -288,7 +281,7 @@ func (d *Document) ClipboardDeps(nodes []*Node) (defs []*Node, vars map[string]*
 	grabNode = func(n *Node) {
 		grabThemes(n.Props)
 		MapVariableRefs(n.Props, grabVariable)
-		MapComponentRefs(n.Props, grabComponent)
+		mapComponentRefs(n.Props, grabComponent)
 		for _, child := range n.Children {
 			grabNode(child)
 		}
@@ -310,10 +303,10 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 		d.Imports = map[string]string{}
 	}
 	for _, incoming := range sortedKeys(imports) {
-		path := canonicalDocumentPath(imports[incoming])
+		path := CanonicalDocumentPath(imports[incoming])
 		alias := ""
 		for _, existing := range sortedKeys(d.Imports) {
-			if canonicalDocumentPath(d.ImportPath(existing)) == path {
+			if CanonicalDocumentPath(d.ImportPath(existing)) == path {
 				alias = existing
 				break
 			}
@@ -404,7 +397,7 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 	rewriteNode := func(n *Node) bool {
 		if n.Props != nil {
 			props := MapVariableRefs(n.Props, renameVariable)
-			props = MapComponentRefs(props, rebaseAlias)
+			props = mapComponentRefs(props, rebaseAlias)
 			n.Props = RebaseImageURLs(props, sourceDir, d.dir).(map[string]any)
 		}
 		return true
@@ -422,10 +415,7 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 	return notes, nil
 }
 
-// ---------- theme axes ----------
-
-// AddThemeAxis registers a new axis with its first value.
-func (d *Document) AddThemeAxis(axis, value string) {
+func (d *Document) addThemeAxis(axis, value string) {
 	if d.Themes == nil {
 		d.Themes = map[string][]string{}
 	}
@@ -434,7 +424,6 @@ func (d *Document) AddThemeAxis(axis, value string) {
 	}
 }
 
-// AddThemeValue appends a value to an existing axis.
 func (d *Document) AddThemeValue(axis, value string) {
 	for _, v := range d.Themes[axis] {
 		if v == value {
@@ -527,31 +516,11 @@ func (d *Document) CopyThemeMode(axis, source, target string) error {
 		variable.Value = append(entries, copies...)
 	}
 	if len(d.Themes[axis]) == 0 {
-		d.AddThemeAxis(axis, target)
+		d.addThemeAxis(axis, target)
 	} else {
 		d.AddThemeValue(axis, target)
 	}
 	return nil
-}
-
-// SetNodeTheme writes the node-level theme override map (per-axis
-// values or "" to inherit) — TOKEN-02 local overrides.
-func (n *Node) SetNodeTheme(axis, value string) {
-	m, _ := n.get("theme")
-	tm, _ := m.(map[string]any)
-	if tm == nil {
-		tm = map[string]any{}
-	}
-	if value == "" {
-		delete(tm, axis)
-	} else {
-		tm[axis] = value
-	}
-	if len(tm) == 0 {
-		n.Set("theme", nil)
-		return
-	}
-	n.Set("theme", tm)
 }
 
 // NodeTheme returns the node's own theme overrides (not inherited).

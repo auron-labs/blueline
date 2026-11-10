@@ -6,12 +6,12 @@ package pen
 // children, and frame clipping flags.
 
 import (
+	"iter"
 	"maps"
 	"strconv"
 	"strings"
 )
 
-// Rect is a resolved box in document units.
 type Rect struct {
 	X, Y, W, H float64
 }
@@ -22,12 +22,6 @@ type Measurer interface {
 	MeasureText(n *Node, d *Document, t Theme, content string, wrapWidth float64, growth string) (w, h float64)
 }
 
-// TextMeasure is the engine-wide measurer; the app installs a real
-// one, tests install a deterministic fake. nil falls back to a rough
-// estimate so headless layout still works.
-var TextMeasure Measurer
-
-// sizing is a resolved width/height intent.
 type sizing struct {
 	mode     string // "fixed" | "fit" | "fill"
 	fixed    float64
@@ -89,12 +83,11 @@ func (s sizing) resolve(available, natural float64) float64 {
 		return natural
 	case "fit":
 		return natural
-	default: // auto
+	default:
 		return natural
 	}
 }
 
-// Padding is [top,right,bottom,left].
 func (d *Document) Padding(n *Node, t Theme) [4]float64 {
 	raw, ok := n.get("padding")
 	if !ok {
@@ -127,43 +120,21 @@ func (d *Document) Padding(n *Node, t Theme) [4]float64 {
 	return [4]float64{}
 }
 
-// naturalSize measures a node's own size (text measurement, path
-// geometry bounds) when no layout applies.
 func (d *Document) naturalSize(e *Expanded, t Theme, meas Measurer) (w, h float64) {
 	n := e.Node
 	switch n.Type {
 	case "text":
 		content, _ := d.EvalStr(n, "content", t)
 		growth, _ := d.EvalStr(n, "textGrowth", t)
-		m := meas
-		if m == nil {
-			m = TextMeasure
-		}
-		if m != nil {
-			// For fixed-width growth the width comes from the property;
-			// measure wraps at it.
-			wrap := -1.0
-			if growth == "fixed-width" || growth == "fixed-width-height" {
-				if f, ok := d.EvalNum(n, "width", t); ok {
-					wrap = f
-				}
-			}
-			mw, mh := m.MeasureText(n, d, t, content, wrap, growth)
-			return mw, mh
-		}
-		// Headless estimate: 0.6em average advance, 1.2em line height.
-		fs, _ := d.EvalNum(n, "fontSize", t)
-		if fs <= 0 {
-			fs = 16
-		}
-		lines := strings.Split(content, "\n")
-		maxLen := 0
-		for _, l := range lines {
-			if len(l) > maxLen {
-				maxLen = len(l)
+		// For fixed-width growth the width comes from the property;
+		// measure wraps at it.
+		wrap := -1.0
+		if growth == "fixed-width" || growth == "fixed-width-height" {
+			if f, ok := d.EvalNum(n, "width", t); ok {
+				wrap = f
 			}
 		}
-		return float64(maxLen) * fs * 0.6, float64(len(lines)) * fs * 1.2
+		return meas.MeasureText(n, d, t, content, wrap, growth)
 	case "path":
 		if vb, ok := n.get("viewBox"); ok {
 			if list, ok := vb.([]any); ok && len(list) == 4 {
@@ -190,19 +161,145 @@ type layoutCtx struct {
 	naturals map[*Expanded]Rect
 }
 
-// LayoutDocument resolves boxes for the full expanded forest.
-func (d *Document) Layout(meas Measurer) (map[*Expanded]Rect, []*Expanded) {
+// LaidOut is a document laid out with one measurer: the expanded forest, a
+// box for each node and the slash-joined address of each node through
+// instances.
+type LaidOut struct {
+	Roots []*Expanded
+	Boxes map[*Expanded]Rect
+
+	doc    *Document
+	byPath map[string]*Expanded
+}
+
+// Layout resolves boxes for the full expanded forest. A nil measurer
+// estimates text extents.
+func (d *Document) Layout(meas Measurer) *LaidOut {
+	if meas == nil {
+		meas = EstimateMeasurer{}
+	}
 	ctx := &layoutCtx{d: d, meas: meas, boxes: map[*Expanded]Rect{}, themes: d.NewThemeCache(), naturals: map[*Expanded]Rect{}}
-	var roots []*Expanded
+	l := &LaidOut{Boxes: ctx.boxes, doc: d, byPath: map[string]*Expanded{}}
 	for _, c := range d.Children {
 		e := ctx.expand(c)
 		if e == nil {
 			continue
 		}
-		roots = append(roots, e)
+		l.Roots = append(l.Roots, e)
 		ctx.layoutTop(e)
 	}
-	return ctx.boxes, roots
+	var index func(e *Expanded, prefix string)
+	index = func(e *Expanded, prefix string) {
+		path := prefix + e.Node.ID
+		l.byPath[path] = e
+		e.path = path
+		for _, k := range e.Children {
+			index(k, path+"/")
+		}
+	}
+	for _, r := range l.Roots {
+		index(r, "")
+	}
+	return l
+}
+
+// Path is the slash-joined address of e through instances. It belongs to the
+// node, so it answers for one from an earlier layout too.
+func (e *Expanded) Path() string {
+	if e == nil {
+		return ""
+	}
+	return e.path
+}
+
+func (e *Expanded) Name() string {
+	if name := e.Node.Str("name"); name != "" {
+		return name
+	}
+	return e.Node.ID
+}
+
+func (l *LaidOut) ByPath(path string) *Expanded { return l.byPath[path] }
+
+func (l *LaidOut) Paths() iter.Seq2[string, *Expanded] { return maps.All(l.byPath) }
+
+// Find resolves id: a document node's id, or a path through an instance such
+// as "card-1/nested-button/label" (the keys of its descendants map, led by the
+// instance id). A path from the top-level node down also works.
+func (l *LaidOut) Find(id string) *Expanded {
+	head, rest, nested := strings.Cut(id, "/")
+	n := l.doc.FindLocal(head)
+	if n == nil {
+		return l.byPath[id]
+	}
+	e := l.expandedNode(n)
+	if !nested || e == nil {
+		return e
+	}
+	for _, seg := range strings.Split(rest, "/") {
+		if e = nearestDescendant(e, seg); e == nil {
+			return l.byPath[id]
+		}
+	}
+	return e
+}
+
+func (l *LaidOut) expandedNode(n *Node) *Expanded {
+	var hit *Expanded
+	var walk func(e *Expanded)
+	walk = func(e *Expanded) {
+		if hit != nil {
+			return
+		}
+		if e.Node == n || (n.Type == "ref" && e.Ref == n && (e.Parent == nil || e.Parent.Ref != n)) {
+			hit = e
+			return
+		}
+		for _, k := range e.Children {
+			walk(k)
+		}
+	}
+	for _, r := range l.Roots {
+		walk(r)
+	}
+	return hit
+}
+
+func nearestDescendant(e *Expanded, id string) *Expanded {
+	level := e.Children
+	for len(level) > 0 {
+		var next []*Expanded
+		for _, k := range level {
+			if k.Node.ID == id {
+				return k
+			}
+			next = append(next, k.Children...)
+		}
+		level = next
+	}
+	return nil
+}
+
+func (l *LaidOut) Bounds() (Rect, bool) {
+	var u Rect
+	first := true
+	for _, e := range l.Roots {
+		b, ok := l.Boxes[e]
+		if !ok {
+			continue
+		}
+		if first {
+			u, first = b, false
+		} else {
+			u = u.Union(b)
+		}
+	}
+	return u, !first
+}
+
+func (r Rect) Union(o Rect) Rect {
+	x, y := min(r.X, o.X), min(r.Y, o.Y)
+	return Rect{X: x, Y: y, W: max(r.X+r.W, o.X+o.W) - x, H: max(r.Y+r.H, o.Y+o.H) - y}
 }
 
 func (ctx *layoutCtx) expand(n *Node) *Expanded {
@@ -210,7 +307,7 @@ func (ctx *layoutCtx) expand(n *Node) *Expanded {
 		return ctx.d.expandRef(n)
 	}
 	e := &Expanded{Node: n, Source: n}
-	// SCRIPT-01/02: script children are generated, not serialized.
+	// script children are generated, not serialized.
 	if n.Type == "script" {
 		kids, err := ctx.d.scriptKids(n)
 		e.ScriptError = err
@@ -249,7 +346,6 @@ func (d *Document) ThemeAt(e *Expanded) Theme {
 	return t
 }
 
-// applyThemeProp overlays a node's own `theme` axes onto t.
 func applyThemeProp(t Theme, n *Node) {
 	m, ok := n.get("theme")
 	if !ok {
@@ -275,7 +371,6 @@ type ThemeCache struct {
 	themes map[*Expanded]Theme
 }
 
-// NewThemeCache starts a cache for the document's current default theme.
 func (d *Document) NewThemeCache() *ThemeCache {
 	return &ThemeCache{d: d, base: d.DefaultTheme(), themes: map[*Expanded]Theme{}}
 }
@@ -299,7 +394,6 @@ func (c *ThemeCache) At(e *Expanded) Theme {
 	return t
 }
 
-// layoutTop places a top-level node at its x/y.
 func (ctx *layoutCtx) layoutTop(e *Expanded) {
 	t := ctx.themes.At(e)
 	x := e.Node.NumOr("x", 0)
@@ -309,15 +403,12 @@ func (ctx *layoutCtx) layoutTop(e *Expanded) {
 	ctx.layoutChildren(e, t)
 }
 
-// resolveSize computes a node's outer size given available cross/main
-// extents (-1 = unconstrained).
 func (ctx *layoutCtx) resolveSize(e *Expanded, t Theme, availW, availH float64) (w, h float64) {
 	n := e.Node
 	ws := ctx.d.parseSizing(rawOf(n, "width"), t)
 	hs := ctx.d.parseSizing(rawOf(n, "height"), t)
 
 	natural := ctx.natural(e, t)
-	// Defaults per type: frames fit content, leaves use natural size.
 	wAuto, hAuto := "fit", "fit"
 	if n.Type != "frame" {
 		nw, nh := ctx.d.naturalSize(e, t, ctx.meas)
@@ -347,8 +438,6 @@ func (ctx *layoutCtx) resolveSize(e *Expanded, t Theme, availW, availH float64) 
 	return w, h
 }
 
-// natural measures a container's content-driven size (fit_content),
-// or a leaf's natural size.
 func (ctx *layoutCtx) natural(e *Expanded, t Theme) Rect {
 	if r, ok := ctx.naturals[e]; ok {
 		return r
@@ -370,11 +459,10 @@ func (ctx *layoutCtx) measureNatural(e *Expanded, t Theme) Rect {
 	pad := ctx.d.Padding(n, t)
 	layout, _ := ctx.d.EvalStr(n, "layout", t)
 	if layout == "" {
-		layout = "horizontal" // frame default per schema
+		layout = "horizontal"
 	}
 	gap, _ := ctx.d.EvalNum(n, "gap", t)
 
-	// First pass: measure each in-flow child at natural size.
 	var maxW, maxH float64
 	var sumMain float64
 	flow := 0
@@ -436,8 +524,6 @@ func isAbsolute(n *Node, d *Document, t Theme) bool {
 	return ok && v == "absolute"
 }
 
-// layoutChildren positions children inside an already-sized container
-// whose box is in ctx.boxes.
 func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 	box := ctx.boxes[e]
 	n := e.Node
@@ -464,7 +550,6 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 	horizontal := layout == "horizontal"
 	noLayout := layout == "none" || n.Type == "group" || n.Type == "script"
 
-	// Split children into flow vs absolute.
 	var flow, abs []*Expanded
 	for _, k := range e.Children {
 		kt := ctx.themes.At(k)
@@ -482,12 +567,11 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 		return
 	}
 
-	// Main-axis pass: resolve each child's main size.
 	type item struct {
 		e  *Expanded
 		t  Theme
-		mw float64 // main size
-		cw float64 // cross size
+		mw float64
+		cw float64
 	}
 	items := make([]item, len(flow))
 	var fixedMain, fillWeight float64
@@ -503,7 +587,6 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 		} else {
 			ms = hs
 		}
-		av := -1.0
 		it := item{e: k, t: kt}
 		if ms.mode == "fill" {
 			fills++
@@ -517,7 +600,6 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 				it.cw, it.mw = mw, mh
 			}
 			fixedMain += it.mw
-			_ = av
 		}
 		items[i] = it
 	}
@@ -543,7 +625,6 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 	}
 	usedMain += gaps
 
-	// Justify: offset and spacing adjustments.
 	extra := avail - usedMain
 	start := content.X
 	gapBonus := 0.0
@@ -570,7 +651,6 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 	for i := range items {
 		it := &items[i]
 		kt := it.t
-		// Cross axis: fill or align.
 		cross := it.cw
 		crossAvail := ch
 		if !horizontal {
@@ -589,7 +669,6 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 		if cs.mode == "fill" {
 			cross = crossAvail
 		} else if cross <= 0 || cs.mode == "auto" {
-			// auto cross: use measured/natural
 			mw, mh := ctx.resolveFlowSize(it.e, kt, horizontal, cw, ch)
 			if horizontal {
 				cross = mh
@@ -613,7 +692,7 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 			r = Rect{X: crossPos, Y: cursor, W: cross, H: it.mw}
 		}
 		ctx.boxes[it.e] = r
-		ctx.layoutChildrenWithBox(it.e, kt, r)
+		ctx.layoutChildren(it.e, kt)
 		cursor += it.mw + gap + gapBonus
 	}
 }
@@ -651,7 +730,7 @@ func (ctx *layoutCtx) resolveFlowSize(e *Expanded, t Theme, horizontal bool, cw,
 				return s.fallback
 			}
 			return natv
-		default: // auto
+		default:
 			if n.Type == "frame" {
 				return natv
 			}
@@ -673,21 +752,9 @@ func (ctx *layoutCtx) textHeightAtWidth(e *Expanded, t Theme, width, fallback fl
 	if growth != "fixed-width" && growth != "fixed-width-height" {
 		return fallback
 	}
-	measurer := ctx.meas
-	if measurer == nil {
-		measurer = TextMeasure
-	}
-	if measurer == nil {
-		return fallback
-	}
 	content, _ := ctx.d.EvalStr(e.Node, "content", t)
-	_, height := measurer.MeasureText(e.Node, ctx.d, t, content, width, growth)
+	_, height := ctx.meas.MeasureText(e.Node, ctx.d, t, content, width, growth)
 	return height
-}
-
-// layoutChildrenWithBox records a child box and recurses.
-func (ctx *layoutCtx) layoutChildrenWithBox(e *Expanded, t Theme, r Rect) {
-	ctx.layoutChildren(e, t)
 }
 
 func rawOf(n *Node, key string) any {
@@ -695,7 +762,6 @@ func rawOf(n *Node, key string) any {
 	return v
 }
 
-// EstimateMeasurer is the deterministic test measurer.
 type EstimateMeasurer struct{}
 
 func (EstimateMeasurer) MeasureText(n *Node, d *Document, t Theme, content string, wrap float64, growth string) (w, h float64) {

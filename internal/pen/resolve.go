@@ -23,7 +23,6 @@ import (
 	"strings"
 )
 
-// Theme is the effective axis->value map during evaluation.
 type Theme map[string]string
 
 // DefaultTheme derives the document's default theme (first value of
@@ -65,7 +64,6 @@ func (d *Document) NodeTheme(n *Node) Theme {
 	return t
 }
 
-// defaultAxis is DefaultTheme()[axis] without building the map.
 func (d *Document) defaultAxis(axis string) (string, bool) {
 	if v := d.ThemeOverride[axis]; v != "" {
 		return v, true
@@ -130,7 +128,6 @@ func (d *Document) VariableDefinition(name string) (*Document, *Variable) {
 	}
 }
 
-// AvailableThemes adds attached-system choices without editing canvas axes.
 func (d *Document) AvailableThemes() map[string][]string {
 	axes := cloneStringSlices(d.Themes)
 	if axes == nil {
@@ -150,7 +147,6 @@ func (d *Document) AvailableThemes() map[string][]string {
 	return axes
 }
 
-// VarName reports the variable a "$name" value references.
 func VarName(v any) (string, bool) {
 	s, ok := v.(string)
 	if ok && strings.HasPrefix(s, "$") && len(s) > 1 {
@@ -166,9 +162,6 @@ func (d *Document) Eval(v any, t Theme) (any, error) {
 	return d.eval(v, t)
 }
 
-// eval resolves a raw property value for a node+theme, following $name
-// chains (detecting cycles). It returns the literal value; the
-// caller coerces to the property's expected type.
 func (d *Document) eval(v any, t Theme) (any, error) {
 	v, _, err := d.evalOwned(v, t)
 	return v, err
@@ -231,8 +224,8 @@ func (d *Document) EvalNum(n *Node, prop string, t Theme) (float64, bool) {
 }
 
 // StrokeLinecap and StrokeLinejoin resolve the schema's stroke end and corner
-// styles. Documents written before Penpoc adopted the schema names carry
-// strokeCap and strokeJoin, so those are honoured when the schema name is absent.
+// styles. Older documents carry strokeCap and strokeJoin, so those are honoured
+// when the schema name is absent.
 func (d *Document) StrokeLinecap(n *Node, t Theme) (string, bool) {
 	return d.evalStrAlias(n, "strokeLinecap", "strokeCap", t)
 }
@@ -248,7 +241,6 @@ func (d *Document) evalStrAlias(n *Node, prop, legacy string, t Theme) (string, 
 	return d.EvalStr(n, legacy, t)
 }
 
-// EvalStr resolves a property to a string.
 func (d *Document) EvalStr(n *Node, prop string, t Theme) (string, bool) {
 	raw, ok := n.get(prop)
 	if !ok {
@@ -272,7 +264,6 @@ func (d *Document) EvalStr(n *Node, prop string, t Theme) (string, bool) {
 	return "", false
 }
 
-// EvalBool resolves a property to a boolean.
 func (d *Document) EvalBool(n *Node, prop string, t Theme) (bool, bool) {
 	raw, ok := n.get(prop)
 	if !ok {
@@ -299,8 +290,6 @@ func (d *Document) EvalBool(n *Node, prop string, t Theme) (bool, bool) {
 	return false, false
 }
 
-// ---------- component expansion ----------
-
 // Expanded wraps a clone produced from a ref: it remembers which source
 // (origin) node and which ref produced each expanded node for
 // descendant-override keying, inspector display and detach.
@@ -310,7 +299,8 @@ type Expanded struct {
 	Ref         *Node     // top ref node responsible for this subtree
 	Parent      *Expanded // expanded parent (nil at expansion root)
 	Children    []*Expanded
-	ScriptError error // script node run error, surfaced on canvas+inspector
+	ScriptError error  // script node run error, surfaced on canvas+inspector
+	path        string // slash-joined ids from the top, set by Layout
 }
 
 // expandRef builds the visible tree for a ref node: the origin's clone
@@ -329,7 +319,6 @@ func (d *Document) expandRef(ref *Node) *Expanded {
 	if root == nil {
 		return nil
 	}
-	// Root identity and per-ref overrides.
 	root.Node.ID = ref.ID
 	mergeProps(root.Node, ref, map[string]bool{
 		"ref": true, "descendants": true, "type": true, "children": true,
@@ -373,7 +362,7 @@ func (d *Document) instantiate(origin *Node, ref *Node, prefix string) *Expanded
 			qualified := &Node{ID: oc.ID, Type: oc.Type, Props: originProps(oc, prefix)}
 			if sub := d.expandRef(qualified); sub != nil {
 				ce = sub
-				ce.Source = oc // descendant keys use the ref's own id
+				ce.Source = oc
 			}
 		} else {
 			ce = d.instantiate(oc, ref, prefix)
@@ -465,14 +454,6 @@ func applyDescendants(d *Document, root *Expanded, ref *Node) {
 	}
 }
 
-// findExpanded locates a direct-or-deeper expanded child whose *source*
-// id equals seg (descendant keys name origin ids, and nested-instance
-// refs are addressed by their own id).
-func findExpanded(e *Expanded, seg string) *Node {
-	return findExpandedE(e, seg).Node
-}
-
-// findExpandedE returns the expanded child addressed by seg.
 func findExpandedE(e *Expanded, seg string) *Expanded {
 	var found *Expanded
 	var visit func(x *Expanded)
@@ -483,7 +464,7 @@ func findExpandedE(e *Expanded, seg string) *Expanded {
 		for _, k := range x.Children {
 			sid := k.Source.ID
 			if k.Source.Type == "ref" {
-				sid = k.Source.ID // ref descendants use the ref's id
+				sid = k.Source.ID
 			}
 			if sid == seg {
 				found = k
@@ -527,7 +508,6 @@ func applyDescendantSpec(d *Document, target *Expanded, spec map[string]any, ref
 		target.Node.Props = repl.Props
 		target.Node.Children = repl.Children
 		target.Children = nil
-		// Expand nested refs inside the replacement tree.
 		target.Children, target.Node.Children = expandClones(d, target.Node.Children, ref, target)
 		return
 	}
@@ -575,7 +555,6 @@ func expandClones(d *Document, nodes []*Node, ref *Node, owner *Expanded) ([]*Ex
 	return out, flat
 }
 
-// nodeFromAny rebuilds a Node from a decoded JSON object.
 func nodeFromAny(v any) (*Node, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -588,7 +567,6 @@ func nodeFromAny(v any) (*Node, error) {
 	return nodeFromJSON(cj)
 }
 
-// FontUse is one font family value and the text nodes that request it.
 type FontUse struct {
 	Family  string
 	NodeIDs []string

@@ -41,7 +41,7 @@ func TestScaleNodesScalesLengthsAndContents(t *testing.T) {
 	ws := parseScaleDoc(t)
 	d := ws.Doc
 	if err := ws.EditSimple("Scale", func(d *Document) {
-		if err := d.ScaleNodes([]string{"screen"}, 2, Point{X: 100, Y: 50}); err != nil {
+		if err := d.ScaleNodes([]string{"screen"}, 2, Point{X: 100, Y: 50}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}); err != nil {
@@ -98,7 +98,7 @@ func TestScaleNodesScalesLengthsAndContents(t *testing.T) {
 func TestScaleNodesLeavesBindingsAndComponentsAlone(t *testing.T) {
 	ws := parseScaleDoc(t)
 	d := ws.Doc
-	if err := d.ScaleNodes([]string{"screen"}, 2, Point{}); err != nil {
+	if err := d.ScaleNodes([]string{"screen"}, 2, Point{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	bound := d.Find("bound")
@@ -117,7 +117,7 @@ func TestScaleNodesLeavesBindingsAndComponentsAlone(t *testing.T) {
 func TestScaleNodesInstanceScalesThroughOverrides(t *testing.T) {
 	ws := parseScaleDoc(t)
 	d := ws.Doc
-	if err := d.ScaleNodes([]string{"tag"}, 2, Point{}); err != nil {
+	if err := d.ScaleNodes([]string{"tag"}, 2, Point{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	tag := d.Find("tag")
@@ -137,7 +137,7 @@ func TestScaleNodesRoundTripAndUndo(t *testing.T) {
 	ws.BeginGesture()
 	for _, f := range []float64{2, 1.5, 0.5} {
 		if err := ws.EditSimple("Scale", func(d *Document) {
-			if err := d.ScaleNodes([]string{"screen", "tag"}, f, anchor); err != nil {
+			if err := d.ScaleNodes([]string{"screen", "tag"}, f, anchor, nil); err != nil {
 				t.Fatal(err)
 			}
 		}); err != nil {
@@ -161,10 +161,10 @@ func TestScaleNodesRoundTripAndUndo(t *testing.T) {
 
 func TestScaleNodesRejectsBadInput(t *testing.T) {
 	ws := parseScaleDoc(t)
-	if err := ws.Doc.ScaleNodes([]string{"screen"}, 0, Point{}); err == nil {
+	if err := ws.Doc.ScaleNodes([]string{"screen"}, 0, Point{}, nil); err == nil {
 		t.Error("zero factor accepted")
 	}
-	if err := ws.Doc.ScaleNodes([]string{"missing"}, 2, Point{}); err == nil {
+	if err := ws.Doc.ScaleNodes([]string{"missing"}, 2, Point{}, nil); err == nil {
 		t.Error("missing node accepted")
 	}
 }
@@ -176,7 +176,7 @@ func TestRestoreNodeRescalesFromTheStart(t *testing.T) {
 		if err := ws.Doc.RestoreNode(base); err != nil {
 			t.Fatal(err)
 		}
-		if err := ws.Doc.ScaleNodes([]string{"screen"}, f, Point{X: 100, Y: 50}); err != nil {
+		if err := ws.Doc.ScaleNodes([]string{"screen"}, f, Point{X: 100, Y: 50}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

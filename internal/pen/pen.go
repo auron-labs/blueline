@@ -19,10 +19,8 @@ import (
 	"sync/atomic"
 )
 
-// PenVersion is the schema version this engine reads and writes.
 const PenVersion = "2.22"
 
-// NodeTypes enumerates every type the 2.22 schema admits for Child.
 var NodeTypes = map[string]bool{
 	"frame": true, "group": true, "rectangle": true, "ellipse": true,
 	"polygon": true, "path": true, "text": true, "note": true,
@@ -49,19 +47,21 @@ func (n *Node) get(key string) (any, bool) {
 	return v, ok
 }
 
-// revision counts mutations made through the model's node and workspace
-// operations, so a view can tell that something may have changed without
-// comparing documents.
-var revision atomic.Uint64
+// Revision returns a value that differs after any node mutation, library
+// load or committed workspace change of this document, so a view can tell
+// that something may have changed without comparing documents.
+func (d *Document) Revision() uint64 { return atomic.LoadUint64(&d.rev) }
 
-// Revision returns a value that differs after any node mutation or
-// committed workspace change. It is process-wide: a change to any document
-// advances it.
-func Revision() uint64 { return revision.Load() }
+// touch advances the revision; a detached node has no document to advance.
+func (d *Document) touch() {
+	if d != nil {
+		atomic.AddUint64(&d.rev, 1)
+	}
+}
 
 // Set writes a property; nil deletes it, restoring "absent".
 func (n *Node) Set(key string, v any) {
-	revision.Add(1)
+	n.doc.touch()
 	if n.Props == nil {
 		n.Props = map[string]any{}
 	}
@@ -94,7 +94,7 @@ func (n *Node) NumOr(key string, d float64) float64 {
 	}
 	return d
 }
-func (n *Node) Bool(key string) (bool, bool) {
+func (n *Node) boolean(key string) (bool, bool) {
 	if v, ok := n.get(key); ok {
 		b, ok := v.(bool)
 		return b, ok
@@ -102,7 +102,7 @@ func (n *Node) Bool(key string) (bool, bool) {
 	return false, false
 }
 func (n *Node) BoolOr(key string, d bool) bool {
-	if v, ok := n.Bool(key); ok {
+	if v, ok := n.boolean(key); ok {
 		return v
 	}
 	return d
@@ -125,10 +125,6 @@ func Number(v any) (float64, bool) {
 	return 0, false
 }
 
-// IsRef reports whether this node instantiates a component.
-func (n *Node) IsRef() bool { return n.Type == "ref" }
-
-// Reusable reports whether this node is a component origin.
 func (n *Node) Reusable() bool { return n.BoolOr("reusable", false) }
 
 // Slot reports whether this frame is a slot and lists the component ids it
@@ -149,7 +145,6 @@ func (n *Node) Slot() (suggested []string, ok bool) {
 	return nil, false
 }
 
-// Parent returns the containing node, nil at top level.
 func (n *Node) Parent() *Node { return n.parent }
 
 // Doc returns the owning document (nil for detached clones).
@@ -163,7 +158,6 @@ func (n *Node) RefID() string {
 	return n.Str("ref")
 }
 
-// Name returns the display name, defaulting to a title-cased type.
 func (n *Node) Name() string {
 	if s := n.Str("name"); s != "" {
 		return s
@@ -177,7 +171,6 @@ func (n *Node) Name() string {
 	return strings.ToUpper(n.Type[:1]) + n.Type[1:]
 }
 
-// Label is a short display name for the layers tree and catalogues.
 func (n *Node) Label() string {
 	if name := n.Name(); name != "" {
 		return name
@@ -185,7 +178,6 @@ func (n *Node) Label() string {
 	return n.Type + " " + n.ID
 }
 
-// Path returns the slash-joined id path from the document root.
 func (n *Node) Path() string {
 	parts := []string{n.ID}
 	for p := n.parent; p != nil; p = p.parent {
@@ -194,7 +186,6 @@ func (n *Node) Path() string {
 	return strings.Join(parts, "/")
 }
 
-// Clone deep-copies the node, detaching it from any document/parent.
 func (n *Node) Clone() *Node {
 	c := &Node{ID: n.ID, Type: n.Type}
 	if n.Props != nil {
@@ -230,7 +221,6 @@ func CloneValue(v any) any {
 	}
 }
 
-// Each walks the subtree depth-first (self first).
 func (n *Node) Each(fn func(*Node) bool) {
 	if !fn(n) {
 		return
@@ -240,7 +230,6 @@ func (n *Node) Each(fn func(*Node) bool) {
 	}
 }
 
-// Find locates a node by id inside this subtree.
 func (n *Node) Find(id string) *Node {
 	if n.ID == id {
 		return n
@@ -274,20 +263,19 @@ type Document struct {
 	// serialized).
 	scripts map[string]*ScriptRun
 
-	// dir resolves relative imports, images, scripts and shader URLs.
-	dir string
-	// libs caches imported documents by alias.
-	libs map[string]*Document
-	// libErrs records import load failures for surfacing in the UI.
+	dir     string
+	libs    map[string]*Document
+	rev     uint64
 	libErrs map[string]error
 	// ThemeOverride is the app's active theme selection per axis
 	// (session-level, not serialized).
 	ThemeOverride Theme `json:"-"`
 }
 
-// ReplaceWith replaces the document contents and reattaches its tree to this document.
 func (d *Document) ReplaceWith(other *Document) {
+	rev := d.Revision()
 	*d = *other
+	atomic.StoreUint64(&d.rev, rev+1)
 	d.attach()
 }
 
@@ -304,13 +292,11 @@ func (d *Document) attach() {
 	}
 }
 
-// NewDocument returns an empty 2.22 document.
 func NewDocument() *Document {
 	d := &Document{Version: PenVersion, Children: []*Node{}}
 	return d
 }
 
-// Dir is the directory used to resolve relative URIs.
 func (d *Document) Dir() string { return d.dir }
 
 // SetDir resolves libraries again only when the document moves.
@@ -322,10 +308,8 @@ func (d *Document) SetDir(dir string) {
 	_ = d.loadLibraries(map[string]bool{})
 }
 
-// LibErrors reports per-alias import failures (nil when none).
 func (d *Document) LibErrors() map[string]error { return d.libErrs }
 
-// Library returns the imported document for an alias.
 func (d *Document) Library(alias string) *Document {
 	if d.libs == nil {
 		return nil
@@ -361,7 +345,6 @@ func (d *Document) Find(id string) *Node {
 	return nil
 }
 
-// FindLocal is Find restricted to this document's own tree.
 func (d *Document) FindLocal(id string) *Node {
 	for _, c := range d.Children {
 		if f := c.Find(id); f != nil {
@@ -381,21 +364,18 @@ func (d *Document) Reusable(id string) *Node {
 	return nil
 }
 
-// EachNode visits every node in the tree.
 func (d *Document) EachNode(fn func(*Node) bool) {
 	for _, c := range d.Children {
 		c.Each(fn)
 	}
 }
 
-// NodeCount reports the serialized tree size.
 func (d *Document) NodeCount() int {
 	n := 0
 	d.EachNode(func(*Node) bool { n++; return true })
 	return n
 }
 
-// Components lists all reusable origins (document order).
 func (d *Document) Components() []*Node {
 	var out []*Node
 	d.EachNode(func(n *Node) bool {
@@ -406,8 +386,6 @@ func (d *Document) Components() []*Node {
 	})
 	return out
 }
-
-// ---------- JSONC parsing ----------
 
 // StripJSONC removes // line and /* block */ comments while preserving
 // string literals (the docs state .pen accepts JSON comments).
@@ -521,14 +499,8 @@ func (d *Document) loadLibraries(importing map[string]bool) error {
 	return d.loadLibrariesFrom(importing, nil)
 }
 
-// LoadLibrariesFrom resolves the document's imports reusing unchanged
-// libraries already loaded in cached (e.g. an agent candidate checked
-// against the live document).
-func (d *Document) LoadLibrariesFrom(cached *Document) error {
-	return d.loadLibrariesFrom(map[string]bool{}, cached)
-}
-
 func (d *Document) loadLibrariesFrom(importing map[string]bool, cached *Document) error {
+	d.touch()
 	d.libs = nil
 	d.libErrs = nil
 	if len(d.Imports) == 0 {
@@ -538,7 +510,7 @@ func (d *Document) loadLibrariesFrom(importing map[string]bool, cached *Document
 	d.libErrs = map[string]error{}
 	for alias, rel := range d.Imports {
 		// Canvas history keeps the latest loaded library only for the same source.
-		if cached != nil && cached.Library(alias) != nil && canonicalDocumentPath(cached.ImportPath(alias)) == canonicalDocumentPath(d.ImportPath(alias)) {
+		if cached != nil && cached.Library(alias) != nil && CanonicalDocumentPath(cached.ImportPath(alias)) == CanonicalDocumentPath(d.ImportPath(alias)) {
 			d.libs[alias] = cached.Library(alias)
 			continue
 		}
@@ -630,8 +602,6 @@ func nodeFromJSON(cj *nodeJSON) (*Node, error) {
 	return n, nil
 }
 
-// ---------- serialization ----------
-
 func (n *Node) MarshalJSON() ([]byte, error) {
 	m := map[string]any{}
 	for k, v := range n.Props {
@@ -645,7 +615,6 @@ func (n *Node) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
-// Write serializes the document deterministically (indented JSON).
 func (d *Document) Write(w io.Writer) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
@@ -653,7 +622,6 @@ func (d *Document) Write(w io.Writer) error {
 	return enc.Encode(d)
 }
 
-// Bytes returns the serialized document.
 func (d *Document) Bytes() ([]byte, error) {
 	var b bytes.Buffer
 	if err := d.Write(&b); err != nil {
@@ -708,8 +676,6 @@ func cloneStringSlices(m map[string][]string) map[string][]string {
 	}
 	return c
 }
-
-// ---------- validation ----------
 
 // Validate enforces structural invariants: unique ids, known types,
 // sane geometry where literal, valid refs (existing reusable targets,
@@ -870,7 +836,7 @@ func (n *Node) componentOwner() *Node {
 // AddChild appends a node under parent (nil = top level), assigning a
 // fresh unique id when the node has none.
 func (d *Document) AddChild(parent *Node, n *Node) {
-	revision.Add(1)
+	d.touch()
 	if n.ID == "" {
 		n.ID = d.NewID(n.Type)
 	}
@@ -883,9 +849,8 @@ func (d *Document) AddChild(parent *Node, n *Node) {
 	}
 }
 
-// Remove detaches a node from its parent.
 func (n *Node) Remove() {
-	revision.Add(1)
+	n.doc.touch()
 	if n.parent == nil {
 		d := n.doc
 		for i, c := range d.Children {
@@ -906,9 +871,8 @@ func (n *Node) Remove() {
 	n.parent = nil
 }
 
-// Insert places a node at index under parent (nil = top level).
 func (d *Document) Insert(parent *Node, index int, n *Node) {
-	revision.Add(1)
+	d.touch()
 	if n.ID == "" {
 		n.ID = d.NewID(n.Type)
 	}
@@ -924,8 +888,8 @@ func (d *Document) Insert(parent *Node, index int, n *Node) {
 	(*sibs)[index] = n
 }
 
-// Siblings returns the child list containing n (top-level if nil-safe).
-func (n *Node) Siblings() []*Node {
+// siblings returns the child list containing n (top-level if nil-safe).
+func (n *Node) siblings() []*Node {
 	if n == nil {
 		return nil
 	}
@@ -935,9 +899,8 @@ func (n *Node) Siblings() []*Node {
 	return n.parent.Children
 }
 
-// Index reports n's position among its siblings.
 func (n *Node) Index() int {
-	for i, c := range n.Siblings() {
+	for i, c := range n.siblings() {
 		if c == n {
 			return i
 		}
@@ -945,7 +908,6 @@ func (n *Node) Index() int {
 	return -1
 }
 
-// NewID mints an id unique in the document.
 func (d *Document) NewID(prefix string) string {
 	if prefix == "" {
 		prefix = "node"
@@ -980,7 +942,6 @@ func (d *Document) IDAllocator() func(prefix string) string {
 	}
 }
 
-// sortedKeys maps deterministically for stable output.
 func sortedKeys[V any](m map[string]V) []string {
 	return slices.Sorted(maps.Keys(m))
 }

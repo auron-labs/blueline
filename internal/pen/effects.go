@@ -14,10 +14,8 @@ const (
 	EffectShader         = "shader"
 )
 
-// EffectList returns the effects of an effect value in order.
 func EffectList(value any) []any { return FillList(value) }
 
-// EffectEnabled reports whether the effect applies.
 func EffectEnabled(effect any) bool { return PaintEnabled(effect) }
 
 // EffectKind names an effect's kind. A shadow without `shadowType` is a drop
@@ -39,12 +37,10 @@ func EffectKind(effect any) string {
 	}
 }
 
-// IsShadowKind reports whether kind is a drop or inner shadow.
 func IsShadowKind(kind string) bool {
 	return kind == EffectDropShadow || kind == EffectInnerShadow
 }
 
-// NewEffect is a new effect of kind with the defaults the editor starts from.
 func NewEffect(kind string) map[string]any {
 	switch kind {
 	case EffectInnerShadow:
@@ -96,21 +92,20 @@ func ConvertEffect(effect any, kind string) map[string]any {
 	return out
 }
 
-// AddEffect appends an effect, which paints last.
 func AddEffect(value, effect any) any { return AddFill(value, effect) }
 
 // RemoveEffect drops effect i. Removing the last effect clears the value (nil).
 func RemoveEffect(value any, i int) any { return RemoveFill(value, i) }
 
-// ReplaceEffect swaps effect i for another.
 func ReplaceEffect(value any, i int, effect any) any { return ReplaceFill(value, i, effect) }
 
-// UpdateEffect applies fn to effect i as an object.
 func UpdateEffect(value any, i int, fn func(effect map[string]any)) any {
 	return UpdateFill(value, i, fn)
 }
 
-// SetEffectEnabled shows or hides effect i.
 func SetEffectEnabled(value any, i int, enabled bool) any {
 	return SetPaintEnabled(value, i, enabled)
 }
+
+// BlurSigma is the standard deviation of the Gaussian for a blur radius.
+func BlurSigma(radius float64) float64 { return radius / 2 }

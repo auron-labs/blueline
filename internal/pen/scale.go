@@ -1,6 +1,6 @@
 package pen
 
-// scale.go: proportional scaling (EDIT-06). Unlike resizing, which only
+// scale.go: proportional scaling. Unlike resizing, which only
 // changes box geometry, scaling multiplies every absolute length a node
 // carries: strokes, radii, effects, type, spacing and children.
 //
@@ -17,10 +17,8 @@ import (
 	"strings"
 )
 
-// Point is a position in document coordinates.
 type Point struct{ X, Y float64 }
 
-// defaultFontSize is the size text renders at when it carries none.
 const defaultFontSize = 16
 
 // ScaleNodes scales the subtrees of the nodes with the given ids by
@@ -28,8 +26,8 @@ const defaultFontSize = 16
 // keep their slot; only their size and contents scale. Instances scale
 // their expansion through descendant overrides, leaving the component
 // untouched. A node whose ancestor is also listed is scaled with that
-// ancestor.
-func (d *Document) ScaleNodes(ids []string, factor float64, anchor Point) error {
+// ancestor. meas sizes text for the layout that positions the nodes.
+func (d *Document) ScaleNodes(ids []string, factor float64, anchor Point, meas Measurer) error {
 	if factor <= 0 || math.IsNaN(factor) || math.IsInf(factor, 0) {
 		return fmt.Errorf("scale factor %v must be positive", factor)
 	}
@@ -44,7 +42,7 @@ func (d *Document) ScaleNodes(ids []string, factor float64, anchor Point) error 
 	nodes = withoutScaledAncestors(nodes)
 
 	// Resolve positions before editing: sizes feed the layout.
-	boxes, roots := d.Layout(TextMeasure)
+	laid := d.Layout(meas)
 	expanded := map[*Node]*Expanded{}
 	var index func(e *Expanded)
 	index = func(e *Expanded) {
@@ -57,7 +55,7 @@ func (d *Document) ScaleNodes(ids []string, factor float64, anchor Point) error 
 			index(c)
 		}
 	}
-	for _, r := range roots {
+	for _, r := range laid.Roots {
 		index(r)
 	}
 
@@ -70,7 +68,7 @@ func (d *Document) ScaleNodes(ids []string, factor float64, anchor Point) error 
 		}
 		var origin Rect
 		if e.Parent != nil {
-			origin = boxes[e.Parent]
+			origin = laid.Boxes[e.Parent]
 		}
 		place[n] = &placement{
 			x: anchor.X + (origin.X+n.NumOr("x", 0)-anchor.X)*factor - origin.X,
@@ -124,8 +122,6 @@ func withoutScaledAncestors(nodes []*Node) []*Node {
 	return out
 }
 
-// freelyPositioned reports whether the node's x/y place it, rather than
-// a flow layout.
 func (d *Document) freelyPositioned(e *Expanded) bool {
 	if e.Parent == nil {
 		return true
@@ -140,7 +136,6 @@ func (d *Document) freelyPositioned(e *Expanded) bool {
 	return isAbsolute(e.Node, d, d.ThemeAt(e))
 }
 
-// setScaledPosition writes an axis position unless it is bound to a variable.
 func setScaledPosition(n *Node, key string, v float64) {
 	if raw, ok := n.get(key); ok {
 		if _, numeric := Number(raw); !numeric {
@@ -202,8 +197,6 @@ func (d *Document) scaleInstance(ref *Node, factor float64) error {
 	return walk(root, "")
 }
 
-// scaledProps returns the scaled replacement for every scalable property
-// the node carries whose value changes.
 func scaledProps(nodeType string, props map[string]any, f float64) map[string]any {
 	out := map[string]any{}
 	for _, key := range []string{"x", "y", "gap", "letterSpacing", "cornerRadius", "strokeWidth", "padding"} {

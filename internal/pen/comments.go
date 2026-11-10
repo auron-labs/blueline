@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// Comment authors.
 const (
 	CommentByPerson = "person"
 	CommentByAgent  = "agent"
@@ -33,7 +32,6 @@ type Comment struct {
 	Point    *CommentPoint `json:"point,omitempty"`
 }
 
-// Comments returns the document's comments in the order they were added.
 func (d *Document) Comments() []Comment {
 	if d.Penpoc == nil {
 		return nil
@@ -41,7 +39,6 @@ func (d *Document) Comments() []Comment {
 	return d.Penpoc.Comments
 }
 
-// Comment finds a comment by id.
 func (d *Document) Comment(id string) (Comment, bool) {
 	for _, c := range d.Comments() {
 		if c.ID == id {
@@ -119,7 +116,6 @@ func (w *Workspace) AddComment(author, text, nodeID string, point *CommentPoint)
 	return added, err
 }
 
-// SetCommentResolved marks a comment resolved or open again.
 func (w *Workspace) SetCommentResolved(id string, resolved bool) error {
 	label := "Reopen comment"
 	if resolved {
@@ -130,7 +126,6 @@ func (w *Workspace) SetCommentResolved(id string, resolved bool) error {
 	})
 }
 
-// DeleteComment removes a comment.
 func (w *Workspace) DeleteComment(id string) error {
 	return w.editComment("Delete comment", id, func(d *Document, i int) {
 		d.Penpoc.Comments = slices.Delete(d.Penpoc.Comments, i, i+1)

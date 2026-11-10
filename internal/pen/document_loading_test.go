@@ -25,7 +25,7 @@ func TestNativeReaderPreservesRelativeLibraries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc.SetDir(dir) // opening and autosave state notifications retain resolved libraries
+	doc.SetDir(dir)
 	if doc.Find("ui:button") == nil || doc.Library("ui") == nil {
 		t.Fatal("opening the editor discarded the imported component")
 	}

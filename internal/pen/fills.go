@@ -9,11 +9,9 @@ package pen
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 )
 
-// Paint types an editor can create and convert between.
 const (
 	PaintColorType    = "color"
 	PaintGradientType = "gradient"
@@ -53,7 +51,6 @@ func SetPaintBlendMode(value any, i int, mode string) any {
 	})
 }
 
-// FillList returns the paints of a fill value in painting order.
 func FillList(value any) []any {
 	switch value := value.(type) {
 	case nil:
@@ -77,7 +74,6 @@ func PaintType(paint any) string {
 	return PaintColorType
 }
 
-// PaintEnabled reports whether the paint is painted.
 func PaintEnabled(paint any) bool {
 	m, ok := paint.(map[string]any)
 	if !ok {
@@ -87,16 +83,15 @@ func PaintEnabled(paint any) bool {
 	return !ok || enabled
 }
 
-// PaintObject returns the paint as an editable object, converting a bare
+// paintObject returns the paint as an editable object, converting a bare
 // colour string to {"type":"color"}.
-func PaintObject(paint any) map[string]any {
+func paintObject(paint any) map[string]any {
 	if m, ok := CloneValue(paint).(map[string]any); ok {
 		return m
 	}
 	return map[string]any{"type": PaintColorType, "color": paint}
 }
 
-// AddFill puts a paint on top of a fill value.
 func AddFill(value, paint any) any {
 	switch value := CloneValue(value).(type) {
 	case nil:
@@ -124,7 +119,6 @@ func RemoveFill(value any, i int) any {
 	return list
 }
 
-// MoveFill moves paint i to index to.
 func MoveFill(value any, i, to int) any {
 	list := FillList(CloneValue(value))
 	if i < 0 || i >= len(list) || to < 0 || to >= len(list) || i == to {
@@ -136,7 +130,6 @@ func MoveFill(value any, i, to int) any {
 	return list
 }
 
-// ReplaceFill swaps paint i for another.
 func ReplaceFill(value any, i int, paint any) any {
 	list := FillList(CloneValue(value))
 	if i < 0 || i >= len(list) {
@@ -149,13 +142,12 @@ func ReplaceFill(value any, i int, paint any) any {
 	return list
 }
 
-// UpdateFill applies fn to paint i as an object.
 func UpdateFill(value any, i int, fn func(paint map[string]any)) any {
 	list := FillList(value)
 	if i < 0 || i >= len(list) {
 		return value
 	}
-	paint := PaintObject(list[i])
+	paint := paintObject(list[i])
 	fn(paint)
 	return ReplaceFill(value, i, paint)
 }
@@ -252,7 +244,7 @@ func PaintOpacity(paint any) (opacity float64, ok bool) {
 		if !isString {
 			return 1, false
 		}
-		return ColorAlpha(color)
+		return colorAlpha(color)
 	}
 	raw := paint.(map[string]any)["opacity"]
 	if raw == nil {
@@ -275,7 +267,6 @@ func SetPaintColor(value any, i int, color any) any {
 	return UpdateFill(value, i, func(paint map[string]any) { paint["color"] = color })
 }
 
-// SetPaintOpacity writes the opacity of paint i, as alpha for a literal colour.
 func SetPaintOpacity(value any, i int, opacity float64) any {
 	opacity = max(0, min(1, opacity))
 	if list := FillList(value); i >= 0 && i < len(list) {
@@ -301,31 +292,22 @@ func SetPaintOpacity(value any, i int, opacity float64) any {
 
 // hexRGB returns the six hex digits of #RGB, #RRGGBB or #RRGGBBAA.
 func hexRGB(s string) (string, bool) {
-	s = strings.TrimPrefix(s, "#")
-	switch len(s) {
-	case 3:
-		s = string([]byte{s[0], s[0], s[1], s[1], s[2], s[2]})
-	case 6, 8:
-		s = s[:6]
-	default:
+	if len(strings.TrimPrefix(s, "#")) == 4 {
 		return "", false
 	}
-	_, err := strconv.ParseUint(s, 16, 32)
-	return strings.ToUpper(s), err == nil
+	r, g, b, _, ok := ParseHexColor(s)
+	if !ok {
+		return "", false
+	}
+	return fmt.Sprintf("%02X%02X%02X", r, g, b), true
 }
 
-// ColorAlpha reads the alpha of a literal hex colour.
-func ColorAlpha(color string) (float64, bool) {
-	rgb, ok := hexRGB(color)
-	if !ok {
+func colorAlpha(color string) (float64, bool) {
+	if _, ok := hexRGB(color); !ok {
 		return 0, false
 	}
-	hex := strings.TrimPrefix(color, "#")
-	if len(hex) != 8 {
-		return 1, rgb != ""
-	}
-	a, err := strconv.ParseUint(hex[6:], 16, 8)
-	return round4(float64(a) / 255), err == nil
+	_, _, _, a, _ := ParseHexColor(color)
+	return round4(float64(a) / 255), true
 }
 
 // WithColorAlpha sets the alpha of a literal hex colour; ok is false for

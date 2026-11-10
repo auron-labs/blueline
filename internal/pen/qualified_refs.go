@@ -4,18 +4,15 @@ package pen
 // imported design system ("$alias:token"), the consumer-side counterpart of
 // RenameVariable.
 
-// QualifiedUse counts the nodes and local variables that bind to a token.
 type QualifiedUse struct{ Nodes, Variables int }
 
-// Total is the number of places the token is bound.
 func (u QualifiedUse) Total() int { return u.Nodes + u.Variables }
 
-// ImportAliases lists the aliases under which d imports the document at path.
 func (d *Document) ImportAliases(path string) []string {
-	path = canonicalDocumentPath(path)
+	path = CanonicalDocumentPath(path)
 	var aliases []string
 	for _, alias := range sortedKeys(d.Imports) {
-		if canonicalDocumentPath(d.ImportPath(alias)) == path {
+		if CanonicalDocumentPath(d.ImportPath(alias)) == path {
 			aliases = append(aliases, alias)
 		}
 	}

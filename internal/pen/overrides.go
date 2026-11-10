@@ -13,13 +13,11 @@ import (
 // Descendant is one node inside an instance's expansion that an override can
 // address.
 type Descendant struct {
-	Path string // key for the instance's descendants map
+	Path string
 	Type string
 	Name string
 }
 
-// InstanceDescendants lists the nodes of an instance that can carry
-// overrides, in tree order.
 func (d *Document) InstanceDescendants(ref *Node) ([]Descendant, error) {
 	root, err := d.instanceRoot(ref)
 	if err != nil {

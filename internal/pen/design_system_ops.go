@@ -11,10 +11,8 @@ import (
 	"strings"
 )
 
-// DefaultModeAxis names the axis addMode creates when a system has none.
 const DefaultModeAxis = "mode"
 
-// SystemOp is one design system operation; Op selects which fields apply.
 type SystemOp struct {
 	Op          string         `json:"op"`
 	Name        string         `json:"name,omitempty"`
@@ -146,7 +144,7 @@ func (d *Document) applySystemOp(op SystemOp) error {
 		if err != nil {
 			return err
 		}
-		return d.RemoveThemeMode(axis, op.Name)
+		return d.removeThemeMode(axis, op.Name)
 	case "setTextStyle":
 		return d.setSystemTextStyle(op)
 	case "removeTextStyle":
@@ -324,9 +322,9 @@ func (d *Document) setSystemToken(op SystemOp) error {
 	return nil
 }
 
-// RemoveThemeMode deletes a mode and the token values written for it. Removing
+// removeThemeMode deletes a mode and the token values written for it. Removing
 // an axis's last mode removes the axis and keeps its values unconditional.
-func (d *Document) RemoveThemeMode(axis, mode string) error {
+func (d *Document) removeThemeMode(axis, mode string) error {
 	modes := d.Themes[axis]
 	if !slices.Contains(modes, mode) {
 		return fmt.Errorf("axis %s has no mode %q (modes: %s)", axis, mode, strings.Join(modes, ", "))
@@ -470,8 +468,6 @@ func (d *Document) systemThemes() []Theme {
 	return themes
 }
 
-// systemProblems lists what fails to resolve: node bindings, token values and
-// text style references, in every mode.
 func (d *Document) systemProblems() map[string]bool {
 	problems := map[string]bool{}
 	for _, problem := range d.MissingVariables() {

@@ -28,7 +28,8 @@ func parseThemed(t *testing.T, src string) *Document {
 }
 
 func sizeOf(d *Document, id string) Rect {
-	boxes, roots := d.Layout(EstimateMeasurer{})
+	laid := d.Layout(EstimateMeasurer{})
+	boxes, roots := laid.Boxes, laid.Roots
 	var found Rect
 	var walk func(*Expanded)
 	walk = func(e *Expanded) {
@@ -47,7 +48,7 @@ func sizeOf(d *Document, id string) Rect {
 
 func TestThemeCacheMatchesThemeAtEverywhere(t *testing.T) {
 	d := parseThemed(t, themedDoc)
-	_, roots := d.Layout(EstimateMeasurer{})
+	roots := d.Layout(EstimateMeasurer{}).Roots
 	cache := d.NewThemeCache()
 	var walk func(*Expanded)
 	walk = func(e *Expanded) {

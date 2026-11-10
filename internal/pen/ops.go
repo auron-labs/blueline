@@ -1,7 +1,7 @@
 package pen
 
-// ops.go centralizes document mutations (DOC-05) and undo/redo
-// transactions (DOC-06). Every edit flows through Workspace.Edit which
+// ops.go centralizes document mutations and undo/redo
+// transactions. Every edit flows through Workspace.Edit which
 // validates the result; a rejected edit restores the prior document so
 // invalid operations can never leave an unsavable workspace.
 //
@@ -15,7 +15,6 @@ import (
 	"fmt"
 )
 
-// Workspace wraps a Document with editing transactions.
 type Workspace struct {
 	Doc *Document
 
@@ -29,11 +28,11 @@ type Workspace struct {
 	serialized    []byte
 	serializedDoc *Document
 
-	// Dirty is set by every committed edit; the file layer clears it.
-	Dirty bool
-	// OnChange fires after every committed mutation (including undo).
+	Dirty    bool
 	OnChange func()
-	// OnHistoryError reports a history step invalidated by changed dependencies.
+	// OnRestore fires after a rejected edit has restored the document from its
+	// snapshot, which replaces every node.
+	OnRestore      func()
 	OnHistoryError func(error)
 }
 
@@ -48,7 +47,6 @@ func NewWorkspace(d *Document) *Workspace {
 	return &Workspace{Doc: d}
 }
 
-// snapshot serializes the document state.
 func (w *Workspace) snapshot() []byte {
 	b, err := w.Doc.Bytes()
 	if err != nil {
@@ -96,12 +94,15 @@ func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
 		if restoreErr := w.restore(before, dependencies); restoreErr != nil {
 			panic(fmt.Errorf("cannot restore rejected edit: %w", restoreErr))
 		}
+		if w.OnRestore != nil {
+			w.OnRestore()
+		}
 		return err
 	}
 	after := w.snapshot()
 	w.serialized, w.serializedDoc = after, w.Doc
 	if bytes.Equal(before, after) {
-		return nil // no-op edits leave no step
+		return nil
 	}
 	w.Dirty = true
 	if w.open != nil {
@@ -110,14 +111,13 @@ func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
 	} else {
 		w.push(&txn{label: label, before: before, after: after})
 	}
-	revision.Add(1)
+	w.Doc.touch()
 	if w.OnChange != nil {
 		w.OnChange()
 	}
 	return nil
 }
 
-// EditSimple is Edit for infallible mutations.
 func (w *Workspace) EditSimple(label string, fn func(d *Document)) error {
 	return w.Edit(label, func(d *Document) error { fn(d); return nil })
 }
@@ -131,7 +131,6 @@ func (w *Workspace) BeginGesture() {
 	}
 }
 
-// EndGesture commits the open gesture.
 func (w *Workspace) EndGesture() {
 	if w.open == nil {
 		return
@@ -142,9 +141,6 @@ func (w *Workspace) EndGesture() {
 		w.push(t)
 	}
 }
-
-// InGesture reports whether a gesture transaction is open.
-func (w *Workspace) InGesture() bool { return w.open != nil }
 
 // Coalesce merges the next Edit into the previous undo step when the
 // key matches (e.g. typing into the same field).
@@ -165,13 +161,10 @@ func (w *Workspace) push(t *txn) {
 	w.redo = w.redo[:0]
 }
 
-// UndoDepth reports how many steps Undo can revert.
 func (w *Workspace) UndoDepth() int { return len(w.undo) }
 
-// RedoDepth reports how many steps Redo can replay.
 func (w *Workspace) RedoDepth() int { return len(w.redo) }
 
-// HistoryLabels returns the undo and redo step labels in order, oldest first.
 func (w *Workspace) HistoryLabels() (undo, redo []string) {
 	for _, t := range w.undo {
 		undo = append(undo, t.label)
@@ -182,7 +175,6 @@ func (w *Workspace) HistoryLabels() (undo, redo []string) {
 	return undo, redo
 }
 
-// UndoLabel names the step Undo would revert.
 func (w *Workspace) UndoLabel() string {
 	if len(w.undo) == 0 {
 		return ""
@@ -190,7 +182,6 @@ func (w *Workspace) UndoLabel() string {
 	return w.undo[len(w.undo)-1].label
 }
 
-// RedoLabel names the step Redo would replay.
 func (w *Workspace) RedoLabel() string {
 	if len(w.redo) == 0 {
 		return ""
@@ -218,14 +209,13 @@ func (w *Workspace) Undo() bool {
 	w.redo = append(w.redo, t)
 	w.serialized = nil
 	w.Dirty = true
-	revision.Add(1)
+	w.Doc.touch()
 	if w.OnChange != nil {
 		w.OnChange()
 	}
 	return true
 }
 
-// Redo replays the latest undone step, retaining it on validation failure.
 func (w *Workspace) Redo() bool {
 	if len(w.redo) == 0 {
 		return false
@@ -241,24 +231,13 @@ func (w *Workspace) Redo() bool {
 	w.undo = append(w.undo, t)
 	w.serialized = nil
 	w.Dirty = true
-	revision.Add(1)
+	w.Doc.touch()
 	if w.OnChange != nil {
 		w.OnChange()
 	}
 	return true
 }
 
-// ---------- common mutations used by UI, CLI and agents ----------
-
-// SetProp changes one property (nil removes it).
-func (w *Workspace) SetProp(n *Node, key string, v any, label string) error {
-	return w.Edit(label, func(d *Document) error {
-		n.Set(key, v)
-		return nil
-	})
-}
-
-// MoveNode reparents a node to an index under a new parent.
 func (w *Workspace) MoveNode(n *Node, parent *Node, index int, label string) error {
 	return w.Edit(label, func(d *Document) error { return d.MoveNode(n, parent, index) })
 }
@@ -283,7 +262,6 @@ func (d *Document) MoveNode(n *Node, parent *Node, index int) error {
 	return nil
 }
 
-// Delete removes nodes (and their subtrees).
 func (w *Workspace) Delete(nodes ...*Node) error {
 	return w.Edit("Delete", func(d *Document) error {
 		for _, n := range nodes {
@@ -293,7 +271,6 @@ func (w *Workspace) Delete(nodes ...*Node) error {
 	})
 }
 
-// Group wraps nodes in a new group node at their common parent.
 func (w *Workspace) Group(nodes []*Node, label string) (*Node, error) {
 	if len(nodes) == 0 {
 		return nil, errors.New("nothing to group")
@@ -319,7 +296,6 @@ func (w *Workspace) Group(nodes []*Node, label string) (*Node, error) {
 	return g, err
 }
 
-// WrapInFrame is Group with a frame container.
 func (w *Workspace) WrapInFrame(nodes []*Node) (*Node, error) {
 	if len(nodes) == 0 {
 		return nil, errors.New("nothing to wrap")
@@ -376,31 +352,6 @@ func (w *Workspace) Ungroup(nodes ...*Node) error {
 	})
 }
 
-// MakeComponent marks nodes reusable (component origins stay on the
-// canvas, preserving the selected source — COMP-01).
-func (w *Workspace) MakeComponent(nodes ...*Node) error {
-	return w.Edit("Create component", func(d *Document) error {
-		for _, n := range nodes {
-			if n.Type == "ref" {
-				return fmt.Errorf("%q is an instance; detach it first", n.ID)
-			}
-			n.Set("reusable", true)
-		}
-		return nil
-	})
-}
-
-// UnmakeComponent converts an origin back to a standard element.
-func (w *Workspace) UnmakeComponent(nodes ...*Node) error {
-	return w.Edit("Convert to element", func(d *Document) error {
-		for _, n := range nodes {
-			n.Set("reusable", nil)
-		}
-		return nil
-	})
-}
-
-// Instantiate inserts an instance of a component near a position.
 func (w *Workspace) Instantiate(originID string, parent *Node, x, y float64) (*Node, error) {
 	var inst *Node
 	err := w.Edit("Insert instance", func(d *Document) error {
@@ -418,7 +369,7 @@ func (w *Workspace) Instantiate(originID string, parent *Node, x, y float64) (*N
 
 // Detach replaces a ref instance with an independent copy of its
 // expanded content, retaining nested-instance links (descendants on
-// the detached clone keep working — COMP-04).
+// the detached clone keep working).
 func (w *Workspace) Detach(n *Node) error {
 	if n.Type != "ref" {
 		return errors.New("only instances can be detached")

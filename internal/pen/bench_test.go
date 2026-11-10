@@ -9,7 +9,6 @@ import (
 	"penpoc/internal/benchdoc"
 )
 
-// benchKinds are the large documents the model benchmarks run against.
 var benchKinds = []struct {
 	name     string
 	generate func(dir string) (benchdoc.Paths, error)
@@ -18,7 +17,6 @@ var benchKinds = []struct {
 	{"image-heavy", benchdoc.ImageHeavy},
 }
 
-// benchSource is a generated document on disk with its bytes read once.
 type benchSource struct {
 	dir  string
 	data []byte
@@ -47,8 +45,6 @@ func (s benchSource) parse(b *testing.B) *Document {
 	return d
 }
 
-// forEachKind runs fn as one sub-benchmark per document kind with a freshly
-// loaded document.
 func forEachKind(b *testing.B, fn func(b *testing.B, d *Document, src benchSource)) {
 	for _, k := range benchKinds {
 		b.Run(k.name, func(b *testing.B) {
@@ -61,8 +57,6 @@ func forEachKind(b *testing.B, fn func(b *testing.B, d *Document, src benchSourc
 	}
 }
 
-// BenchmarkLoad parses the document and its imported design system, and
-// reports the heap the loaded model keeps alive.
 func BenchmarkLoad(b *testing.B) {
 	forEachKind(b, func(b *testing.B, d *Document, src benchSource) {
 		for b.Loop() {
@@ -75,7 +69,6 @@ func BenchmarkLoad(b *testing.B) {
 	})
 }
 
-// BenchmarkSave serialises the document to its .pen bytes.
 func BenchmarkSave(b *testing.B) {
 	forEachKind(b, func(b *testing.B, d *Document, _ benchSource) {
 		for b.Loop() {
@@ -86,7 +79,6 @@ func BenchmarkSave(b *testing.B) {
 	})
 }
 
-// BenchmarkLayout expands every instance and lays out the whole document.
 func BenchmarkLayout(b *testing.B) {
 	forEachKind(b, func(b *testing.B, d *Document, _ benchSource) {
 		for b.Loop() {
@@ -95,14 +87,11 @@ func BenchmarkLayout(b *testing.B) {
 	})
 }
 
-// BenchmarkResolveReferences covers the reference steps of an edit:
-// validating ref targets and cycles, expanding every instance with its
-// descendant overrides, and evaluating every token-bound property.
 func BenchmarkResolveReferences(b *testing.B) {
 	forEachKind(b, func(b *testing.B, d *Document, _ benchSource) {
 		var refs, bound []*Node
 		d.EachNode(func(n *Node) bool {
-			if n.IsRef() {
+			if n.Type == "ref" {
 				refs = append(refs, n)
 			}
 			for _, v := range n.Props {

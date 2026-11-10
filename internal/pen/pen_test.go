@@ -1,9 +1,5 @@
 package pen
 
-// pen_test.go: engine tests — parse/serialize roundtrip, validation,
-// expansion with descendant overrides, variables/themes, flex layout,
-// workspace transactions (undo/redo).
-
 import (
 	"bytes"
 	"os"
@@ -105,32 +101,13 @@ func TestCommentsAndJSONC(t *testing.T) {
 	}
 }
 
-func TestTypedTreeAndGeometry(t *testing.T) {
-	d := parseFixture(t, "nested-frame.pen")
-	if len(d.Children) == 0 {
-		t.Fatal("empty document")
-	}
-	root := d.Children[0]
-	if root.Type != "frame" {
-		t.Fatalf("root type = %q, want frame", root.Type)
-	}
-	if len(root.Children) == 0 {
-		t.Fatal("frame has no children")
-	}
-	for _, c := range root.Children {
-		if c.Parent() != root {
-			t.Fatalf("child %s parent not set", c.ID)
-		}
-	}
-}
-
 func TestComponentExpansionAndOverrides(t *testing.T) {
 	d := parseFixture(t, "components.pen")
-	boxes, roots := d.Layout(EstimateMeasurer{})
+	laid := d.Layout(EstimateMeasurer{})
+	boxes, roots := laid.Boxes, laid.Roots
 	if len(roots) == 0 {
 		t.Fatal("no expanded roots")
 	}
-	// find the instance
 	var inst *Expanded
 	var walk func(e *Expanded)
 	walk = func(e *Expanded) {
@@ -152,7 +129,6 @@ func TestComponentExpansionAndOverrides(t *testing.T) {
 	if inst.Ref == nil {
 		t.Fatal("instance root has no ref")
 	}
-	// descendant override: instance changes label text
 	var label *Expanded
 	for _, k := range inst.Children {
 		if k.Node.Type == "text" {
@@ -173,7 +149,7 @@ func TestVariablesAndThemes(t *testing.T) {
 		t.Fatal("no variables parsed")
 	}
 	if len(d.Themes) == 0 {
-		t.Skip("fixture has no themes axes")
+		t.Fatal("fixture has no themes axes")
 	}
 	base := d.DefaultTheme()
 	for axis, v := range base {
@@ -203,7 +179,8 @@ func TestVariablesAndThemes(t *testing.T) {
 
 func TestFlexLayout(t *testing.T) {
 	d := parseFixture(t, "layout-flex.pen")
-	boxes, roots := d.Layout(EstimateMeasurer{})
+	laid := d.Layout(EstimateMeasurer{})
+	boxes, roots := laid.Boxes, laid.Roots
 	if len(roots) == 0 {
 		t.Fatal("nothing laid out")
 	}
@@ -214,7 +191,7 @@ func TestFlexLayout(t *testing.T) {
 		}
 	}
 	if row == nil {
-		t.Skip("no horizontal container at top level")
+		t.Fatal("no horizontal container at top level")
 	}
 	prev := -1e18
 	for _, k := range row.Children {
@@ -261,7 +238,7 @@ func TestWorkspaceValidatedEdit(t *testing.T) {
 	ws := NewWorkspace(d)
 	before, _ := d.Bytes()
 	err := ws.Edit("bad", func(d *Document) error {
-		d.Children[0].ID = d.Children[0].Children[0].ID // force duplicate ids
+		d.Children[0].ID = d.Children[0].Children[0].ID
 		return nil
 	})
 	if err == nil {
@@ -278,7 +255,7 @@ func TestGroupUngroup(t *testing.T) {
 	ws := NewWorkspace(d)
 	kids := d.Children[0].Children
 	if len(kids) < 2 {
-		t.Skip("need two children")
+		t.Fatal("need two children")
 	}
 	g, err := ws.Group([]*Node{kids[0], kids[1]}, "Group")
 	if err != nil {
@@ -306,7 +283,7 @@ func TestInstantiateAndDetach(t *testing.T) {
 		}
 	}
 	if comp == nil {
-		t.Skip("no non-ref component in fixture")
+		t.Fatal("no non-ref component in fixture")
 	}
 	inst, err := ws.Instantiate(comp.ID, nil, 500, 500)
 	if err != nil {
@@ -326,18 +303,15 @@ func TestInstantiateAndDetach(t *testing.T) {
 	}
 }
 
-// TestVariableOps covers add/rename/duplicate/delete and missing-ref
-// reporting (TOKEN-01).
 func TestVariableOps(t *testing.T) {
 	d := parseFixture(t, "themes.pen")
 	if len(d.Variables) == 0 {
-		t.Skip("no variables in fixture")
+		t.Fatal("no variables in fixture")
 	}
 	var name string
 	for name = range d.Variables {
 		break
 	}
-	// bind a prop to it, then rename — the binding must follow
 	n := d.Children[0]
 	n.Set("fill", "$"+name)
 	if err := d.RenameVariable(name, "renamed"); err != nil {

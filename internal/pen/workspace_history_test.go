@@ -7,6 +7,13 @@ import (
 	"testing"
 )
 
+func (w *Workspace) SetProp(n *Node, key string, v any, label string) error {
+	return w.Edit(label, func(d *Document) error {
+		n.Set(key, v)
+		return nil
+	})
+}
+
 func historyDoc(t *testing.T) (*Workspace, func() []byte) {
 	t.Helper()
 	d, err := Parse(strings.NewReader(`{"version":"2.22","children":[

@@ -11,10 +11,8 @@ package pen
 
 import "math"
 
-// Affine is the schema's [a b c d tx ty].
 type Affine [6]float64
 
-// IdentityCrop shows the whole image.
 var IdentityCrop = Affine{1, 0, 0, 1, 0, 0}
 
 // ReadCrop reads an image fill's `transform`, or the identity when it is
@@ -38,7 +36,6 @@ func ReadCrop(v any) Affine {
 	return t
 }
 
-// Value is the transform as a JSON array.
 func (t Affine) Value() []any {
 	out := make([]any, len(t))
 	for i, f := range t {

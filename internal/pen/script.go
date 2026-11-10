@@ -1,6 +1,6 @@
 package pen
 
-// script.go: linked .js script nodes (SCRIPT-01..03). A script node
+// script.go: linked .js script nodes. A script node
 // references a JS file declaring typed inputs in a /** @input */
 // header; generate(ctx) runs synchronously in an isolated goja VM (no
 // DOM, network or filesystem), producing derived children rendered
@@ -19,8 +19,6 @@ import (
 	"github.com/dop251/goja"
 )
 
-// ---------- header parsing (SCRIPT-01) ----------
-
 type ScriptInput struct {
 	Name string
 	Type string // number|string|boolean|color
@@ -30,8 +28,6 @@ type ScriptInput struct {
 
 var inputRe = regexp.MustCompile(`@input\s+\{(\w+)\}\s+([\w-]+)\s*-?\s*([^\n*]*)`)
 
-// parseScriptInputs extracts the /** @input {type} name - desc */
-// declarations from a script header.
 func parseScriptInputs(src string) []ScriptInput {
 	var out []ScriptInput
 	for _, m := range inputRe.FindAllStringSubmatch(src, -1) {
@@ -49,8 +45,6 @@ func parseScriptInputs(src string) []ScriptInput {
 	return out
 }
 
-// ---------- run cache ----------
-
 type ScriptRun struct {
 	key      string
 	Children []*Node
@@ -59,8 +53,8 @@ type ScriptRun struct {
 }
 
 // RunScript returns the cached run for a script node, re-running
-// when the file, inputs or node size changed (SCRIPT-01 file-change
-// reruns ride on mtime in the cache key).
+// when the file, inputs or node size changed (a file change reruns it through the
+// mtime in the cache key).
 func (d *Document) RunScript(n *Node) *ScriptRun {
 	uri := n.Str("scriptUri")
 	w, h := n.NumOr("width", 0), n.NumOr("height", 0)
@@ -99,8 +93,6 @@ func (d *Document) RunScript(n *Node) *ScriptRun {
 	return r
 }
 
-// ---------- isolated execution (SCRIPT-02) ----------
-
 const scriptTimeLimit = 300 * time.Millisecond
 
 // executeScript runs generate(ctx) in a fresh goja VM. The VM has no
@@ -112,7 +104,6 @@ func executeScript(d *Document, src string, defs []ScriptInput, n *Node, w, h fl
 	timer := time.AfterFunc(scriptTimeLimit, func() { vm.Interrupt("script time limit exceeded") })
 	defer timer.Stop()
 
-	// Deterministic Math.random (xorshift32 seeded by node ID).
 	seed := uint32(2166136261)
 	for _, c := range n.ID {
 		seed = seed*16777619 ^ uint32(c)
@@ -141,7 +132,6 @@ func executeScript(d *Document, src string, defs []ScriptInput, n *Node, w, h fl
 		return nil, fmt.Errorf("script: no generate(ctx) function")
 	}
 
-	// Merge header defaults with the node's inputs map.
 	inputs := map[string]any{}
 	for _, in := range defs {
 		inputs[in.Name] = in.Def
@@ -196,8 +186,6 @@ func executeScript(d *Document, src string, defs []ScriptInput, n *Node, w, h fl
 	return kids, nil
 }
 
-// ---------- expansion + convert (SCRIPT-03) ----------
-
 // scriptKids returns generated children for a script node, for the
 // expanded tree; they are derived output, never serialized.
 func (d *Document) scriptKids(n *Node) ([]*Node, error) {
@@ -205,8 +193,6 @@ func (d *Document) scriptKids(n *Node) ([]*Node, error) {
 	return r.Children, r.Err
 }
 
-// ConvertScript replaces a script node with a group holding a snapshot
-// of its generated output — one undoable transaction (SCRIPT-03).
 func (w *Workspace) ConvertScript(n *Node) error {
 	r := w.Doc.RunScript(n)
 	if r.Err != nil {

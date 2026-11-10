@@ -9,15 +9,13 @@ import (
 	"unicode"
 )
 
-// PenpocMetadata is PenPOC's optional extension to the .pen format.
 type PenpocMetadata struct {
 	SchemaVersion     int                   `json:"schemaVersion"`
 	DesignSystem      *DesignSystemMetadata `json:"designSystem,omitempty"`
 	DesignSystemAlias string                `json:"designSystemAlias,omitempty"`
 	// Fonts are font files imported into this document, as paths relative to
 	// the document's folder.
-	Fonts []string `json:"fonts,omitempty"`
-	// Comments are review notes pinned to layers.
+	Fonts    []string  `json:"fonts,omitempty"`
 	Comments []Comment `json:"comments,omitempty"`
 }
 
@@ -130,7 +128,7 @@ func (w *Workspace) AttachDesignSystem(path string) error {
 	if w.Doc.dir == "" {
 		return fmt.Errorf("save the design before attaching a design system")
 	}
-	path = canonicalDocumentPath(path)
+	path = CanonicalDocumentPath(path)
 	if _, err := ReadDesignSystem(path); err != nil {
 		return err
 	}
@@ -145,7 +143,7 @@ func (w *Workspace) AttachDesignSystem(path string) error {
 		}
 		alias := ""
 		for _, name := range sortedKeys(d.Imports) {
-			if canonicalDocumentPath(d.ImportPath(name)) == path {
+			if CanonicalDocumentPath(d.ImportPath(name)) == path {
 				alias = name
 				break
 			}
@@ -183,8 +181,7 @@ func (w *Workspace) AttachDesignSystem(path string) error {
 		if err := d.Validate(); err != nil {
 			return err
 		}
-		*current = *d
-		current.attach()
+		current.ReplaceWith(d)
 		return nil
 	})
 }
@@ -202,13 +199,14 @@ func (d *Document) ReloadLibraries() error {
 		return err
 	}
 	d.libs, d.libErrs = candidate.libs, candidate.libErrs
+	d.touch()
 	return nil
 }
 
 func (d *Document) DependsOnSystem(path string) bool {
-	path = canonicalDocumentPath(path)
+	path = CanonicalDocumentPath(path)
 	for alias := range d.Imports {
-		if canonicalDocumentPath(d.ImportPath(alias)) == path {
+		if CanonicalDocumentPath(d.ImportPath(alias)) == path {
 			return true
 		}
 		if library := d.Library(alias); library != nil && library.DependsOnSystem(path) {
@@ -218,7 +216,6 @@ func (d *Document) DependsOnSystem(path string) bool {
 	return false
 }
 
-// CatalogueTextField enumerates the token-backed properties of a text style.
 type CatalogueTextField struct {
 	Property, Suffix, Label, Kind string
 	Value                         any
