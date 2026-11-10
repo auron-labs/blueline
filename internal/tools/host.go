@@ -8,9 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
-
 	"penpoc/internal/session"
+	"sync"
 )
 
 // Host executes MCP tools against the open designs' sessions. filePath in
@@ -124,7 +123,7 @@ func (c *toolCall) appState() (any, error) {
 func (c *toolCall) saveDocument() (any, error) {
 	filePath := c.filePath
 	if filePath == "" {
-		return nil, fmt.Errorf("save: filePath required")
+		return nil, errors.New("save: filePath required")
 	}
 	s, err := c.pick(c.turn, filePath)
 	if err != nil {
