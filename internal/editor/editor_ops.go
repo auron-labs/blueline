@@ -196,6 +196,40 @@ func (s *session) clipboardString() (string, int, error) {
 	return string(raw), len(nodes), err
 }
 
+// editCommand performs an Edit menu command on the canvas.
+func (s *session) editCommand(c *ui.Context, name string) bool {
+	switch name {
+	case "copy":
+		s.copySelection(false)
+	case "cut":
+		s.copySelection(true)
+	case "paste":
+		s.pasteAtSelection(c)
+	case "undo":
+		s.ws.Undo()
+	case "redo":
+		s.ws.Redo()
+	case "selectAll":
+		s.selectAll()
+	case "delete":
+		s.deleteSelection()
+	default:
+		return false
+	}
+	return true
+}
+
+// pasteAtSelection pastes into the selected slot, else as a normal paste.
+func (s *session) pasteAtSelection(c *ui.Context) {
+	if sel := s.selectionNodes(); len(sel) == 1 {
+		if _, _, ok := s.slotTarget(sel[0]); ok {
+			s.pasteIntoSlot(c.ReadClipboard())
+			return
+		}
+	}
+	s.paste(c, false)
+}
+
 // paste inserts clipboard nodes under the current container; replace
 // first deletes the selection and puts the new nodes at its spot.
 // IO-01: image files and raw PNG/SVG clipboard data import as layers.

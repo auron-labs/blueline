@@ -170,3 +170,15 @@ func TestHeldZoomKeyDoesNotOutliveCanvasFocus(t *testing.T) {
 		})
 	}
 }
+
+func TestEditMenuCommandReachesCanvas(t *testing.T) {
+	r := newZoomRig(t)
+	s := r.a.sess
+	s.sel = nil
+	if !r.a.canvasInput(r.c, ui.InputEvent{Kind: ui.InputCommand, Text: "selectAll"}) {
+		t.Fatal("canvas ignored the command")
+	}
+	if len(s.sel) == 0 {
+		t.Fatal("Select All selected nothing")
+	}
+}

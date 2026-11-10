@@ -1536,13 +1536,7 @@ func (s *session) key(c *ui.Context, ev ui.InputEvent) bool {
 		s.copySelection(true)
 		return true
 	case cmd && ev.Key == ui.KeyV && !alt && !shift:
-		if sel := s.selectionNodes(); len(sel) == 1 {
-			if _, _, ok := s.slotTarget(sel[0]); ok {
-				s.pasteIntoSlot(c.ReadClipboard())
-				return true
-			}
-		}
-		s.paste(c, false)
+		s.pasteAtSelection(c)
 		return true
 	case cmd && ev.Key == ui.KeyR && shift:
 		s.paste(c, true)

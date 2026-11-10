@@ -1012,6 +1012,8 @@ func abs64(v float64) float64 {
 func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 	s := a.sess
 	switch ev.Kind {
+	case ui.InputCommand:
+		return s.editCommand(c, ev.Text)
 	case ui.InputScroll:
 		// ⌘/Ctrl+scroll always zooms; WheelZoom makes bare scroll zoom
 		// too. Shift turns vertical scroll into horizontal pan.
