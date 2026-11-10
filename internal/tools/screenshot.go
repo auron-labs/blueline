@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"penpoc/internal/pen"
 )
 
 const defaultScreenshotScale = 1.0
@@ -23,6 +25,12 @@ func (c *toolCall) screenshot() (any, error) {
 		FilePath string   `json:"filePath"`
 		NodeID   string   `json:"nodeId"`
 		Scale    *float64 `json:"scale"`
+		Region   *struct {
+			X      float64 `json:"x"`
+			Y      float64 `json:"y"`
+			Width  float64 `json:"width"`
+			Height float64 `json:"height"`
+		} `json:"region"`
 	}](c, invalidPayload("get_screenshot"))
 	if err != nil {
 		return nil, err
@@ -30,15 +38,15 @@ func (c *toolCall) screenshot() (any, error) {
 	if p.FilePath == "" {
 		return nil, errors.New("get_screenshot: filePath required")
 	}
-	scale := defaultScreenshotScale
-	if p.Scale != nil {
-		scale = *p.Scale
+	var region *pen.Rect
+	if r := p.Region; r != nil {
+		region = &pen.Rect{X: r.X, Y: r.Y, W: r.Width, H: r.Height}
 	}
 	s, err := c.pickOrOpen(c.turn, p.FilePath)
 	if err != nil {
 		return nil, err
 	}
-	data, info, err := s.ScreenshotPNG(strings.TrimSpace(p.NodeID), scale)
+	data, info, err := s.ScreenshotPNG(strings.TrimSpace(p.NodeID), p.Scale, region)
 	if err != nil {
 		return nil, fmt.Errorf("get_screenshot: %w", err)
 	}

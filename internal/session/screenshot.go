@@ -16,14 +16,21 @@ const (
 	minScreenshotScale = 0.1
 	maxScreenshotScale = 4.0
 	maxScreenshotSide  = 4096 // pixels; larger regions are scaled down
+	regionTargetSide   = 1024.0
 )
 
 // ScreenshotPNG renders node nodeId, or every top-level node when it is
-// empty, as a PNG. Scale is clamped to a range that keeps the image
+// empty, as a PNG. A region crops the render: its x and y are relative to the
+// node's box with nodeId and are document coordinates without. A nil scale is
+// 1, or for a region large enough upscaling to about 1024 pixels so that small
+// text stays legible. Scale is clamped to a range that keeps the image
 // affordable.
-func (s *Session) ScreenshotPNG(nodeID string, scale float64) ([]byte, map[string]any, error) {
-	if math.IsNaN(scale) || scale <= 0 {
+func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *pen.Rect) ([]byte, map[string]any, error) {
+	if scaleArg != nil && (math.IsNaN(*scaleArg) || *scaleArg <= 0) {
 		return nil, nil, errors.New("scale must be a positive number")
+	}
+	if region != nil && (math.IsNaN(region.W) || math.IsNaN(region.H) || region.W <= 0 || region.H <= 0) {
+		return nil, nil, errors.New("region width and height must be greater than 0")
 	}
 	box := s.documentBox()
 	if nodeID != "" {
@@ -36,7 +43,22 @@ func (s *Session) ScreenshotPNG(nodeID string, scale float64) ([]byte, map[strin
 	if box.W <= 0 || box.H <= 0 {
 		return nil, nil, errors.New("nothing to render: the region is empty")
 	}
-	scale = math.Min(math.Max(scale, minScreenshotScale), maxScreenshotScale)
+	if region != nil {
+		origin := pen.Rect{}
+		if nodeID != "" {
+			origin = pen.Rect{X: box.X, Y: box.Y}
+		}
+		box = pen.Rect{X: origin.X + region.X, Y: origin.Y + region.Y, W: region.W, H: region.H}
+	}
+	factor := 1.0
+	switch {
+	case scaleArg != nil:
+		factor = *scaleArg
+	case region != nil:
+		factor = math.Min(maxScreenshotScale, regionTargetSide/math.Max(box.W, box.H))
+		factor = math.Max(factor, 1)
+	}
+	scale := math.Min(math.Max(factor, minScreenshotScale), maxScreenshotScale)
 	if side := math.Max(box.W, box.H) * scale; side > maxScreenshotSide {
 		scale *= maxScreenshotSide / side
 	}
@@ -51,6 +73,9 @@ func (s *Session) ScreenshotPNG(nodeID string, scale float64) ([]byte, map[strin
 	}
 	if nodeID != "" {
 		info["nodeId"] = nodeID
+	}
+	if region != nil {
+		info["region"] = BoxInfo(box)
 	}
 	return buf.Bytes(), info, nil
 }

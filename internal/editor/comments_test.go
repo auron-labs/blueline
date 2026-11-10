@@ -3,14 +3,13 @@ package editor
 import (
 	"bytes"
 	"encoding/json"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
+	"penpoc/internal/tools"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
-	"penpoc/internal/tools"
 )
 
 const commentsDoc = `{"version":"2.22","children":[
