@@ -46,7 +46,8 @@ People pin comments to layers or the canvas to give feedback. When asked to addr
 ## The `doc` object in `execute`
 - `doc.find(id)` → the node as it is written in the `.pen` file (`id`, `type`, properties, nested `children`), or null
 - `doc.children()` → all node ids
-- `doc.create(type, props, [parentId])` → new node id
+- `doc.create(type, props, [parentId])` → new node id (a frame without `layout` gets `layout: "none"`; `textGrowth` must be `auto`, `fixed-width` or `fixed-width-height`)
+- `doc.createTree(parentId | null, {type, ...props, children: [...]})` → root node id; builds a nested subtree with parent-relative `x`/`y`
 - `doc.set(id, key, value)` → bool
 - `doc.remove(id)` → bool
 - `doc.variables()` → variable map

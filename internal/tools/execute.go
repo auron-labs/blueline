@@ -125,33 +125,16 @@ func runSnippet(s *session.Session, input, label string) (any, error) {
 				return plainJS(n)
 			},
 			"create": func(call goja.FunctionCall) goja.Value {
-				if len(call.Arguments) < 2 {
-					return vm.ToValue(nil)
-				}
-				typ := call.Arguments[0].String()
-				var props map[string]any
-				if raw := call.Arguments[1].Export(); raw != nil {
-					props, _ = raw.(map[string]any)
-				}
-				if err := strokeError(props["stroke"]); err != nil {
+				n, err := createFromCall(d, find, call.Arguments)
+				if err != nil {
 					panic(vm.NewGoError(err))
 				}
-				n := &pen.Node{Type: typ, ID: d.NewID(typ), Props: props}
-				var parent *pen.Node
-				if len(call.Arguments) > 2 {
-					if pid, ok := call.Arguments[2].Export().(string); ok {
-						parent = find(pid)
-					}
-				}
-				d.AddChild(parent, n)
 				written = append(written, n.ID)
 				return vm.ToValue(n.ID)
 			},
 			"set": func(id, key string, v any) (bool, error) {
-				if key == "stroke" {
-					if err := strokeError(v); err != nil {
-						return false, err
-					}
+				if err := propError(key, v); err != nil {
+					return false, err
 				}
 				if n := find(id); n != nil {
 					n.Set(key, v)

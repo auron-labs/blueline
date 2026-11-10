@@ -9,7 +9,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 
+	"github.com/dop251/goja"
 	"penpoc/internal/pen"
 	"penpoc/internal/session"
 )
@@ -54,6 +58,75 @@ func strokeError(v any) error {
 	return nil
 }
 
+// textGrowths are the schema's textGrowth values.
+var textGrowths = []string{"auto", "fixed-width", "fixed-width-height"}
+
+// propError rejects a value the schema does not allow for key.
+func propError(key string, v any) error {
+	switch key {
+	case "stroke":
+		return strokeError(v)
+	case "textGrowth":
+		if s, ok := v.(string); !ok || !slices.Contains(textGrowths, s) {
+			return fmt.Errorf("textGrowth %v is not one of %s", v, strings.Join(textGrowths, ", "))
+		}
+	}
+	return nil
+}
+
+// newNode builds a validated node of type typ. A frame without a layout gets
+// "none" so that its children keep their own x and y; an absent layout would
+// read as horizontal auto layout.
+func newNode(d *pen.Document, typ string, props map[string]any) (*pen.Node, error) {
+	for key, v := range props {
+		if err := propError(key, v); err != nil {
+			return nil, err
+		}
+	}
+	if typ == "frame" {
+		if _, ok := props["layout"]; !ok {
+			if props == nil {
+				props = map[string]any{}
+			}
+			props["layout"] = "none"
+		}
+	}
+	return &pen.Node{Type: typ, ID: d.NewID(typ), Props: props}, nil
+}
+
+// createFromCall implements doc.create(type, props, [parentId]).
+func createFromCall(d *pen.Document, find func(string) *pen.Node, args []goja.Value) (*pen.Node, error) {
+	if len(args) < 2 {
+		return nil, errors.New("doc.create(type, props, [parentId]) needs a type and a props object")
+	}
+	typ, ok := args[0].Export().(string)
+	if !ok || typ == "" {
+		return nil, errors.New("doc.create: type must be a non-empty string")
+	}
+	var props map[string]any
+	if raw := args[1].Export(); raw != nil {
+		if props, ok = raw.(map[string]any); !ok {
+			return nil, errors.New("doc.create: props must be an object")
+		}
+	}
+	var parent *pen.Node
+	if len(args) > 2 && args[2].Export() != nil {
+		pid, ok := args[2].Export().(string)
+		if !ok {
+			return nil, errors.New("doc.create: parent must be a node id")
+		}
+		if parent = find(pid); parent == nil {
+			return nil, fmt.Errorf("no node %q", pid)
+		}
+	}
+	n, err := newNode(d, typ, props)
+	if err != nil {
+		return nil, err
+	}
+	d.AddChild(parent, n)
+	return n, nil
+}
+
 // installDocHelpers adds the inspection and structure methods to doc. Layout
 // reads (bounds, resizeHeight) lay the transaction's live document out with
 // meas; find reads that document too; note reports the layers a helper
@@ -92,6 +165,45 @@ func installDocHelpers(doc map[string]any, d *pen.Document, meas pen.Measurer, f
 			return 0, errors.New("index must be an integer")
 		}
 		return int(f), nil
+	}
+
+	// createTree(parentId, spec) builds spec = {type, ...props, children: [spec]}
+	// under parentId (null for the top level) and returns the root's id. Child
+	// x and y are relative to their parent.
+	var build func(parent *pen.Node, spec any) (*pen.Node, error)
+	build = func(parent *pen.Node, spec any) (*pen.Node, error) {
+		m, ok := spec.(map[string]any)
+		typ, _ := m["type"].(string)
+		if !ok || typ == "" {
+			return nil, errors.New("doc.createTree: each spec must be an object with a type")
+		}
+		children, _ := m["children"].([]any)
+		props := maps.Clone(m)
+		delete(props, "type")
+		delete(props, "children")
+		n, err := newNode(d, typ, props)
+		if err != nil {
+			return nil, err
+		}
+		d.AddChild(parent, n)
+		note(true, n.ID)
+		for _, child := range children {
+			if _, err := build(n, child); err != nil {
+				return nil, err
+			}
+		}
+		return n, nil
+	}
+	doc["createTree"] = func(parentID, spec any) (string, error) {
+		parent, err := mustParent(parentID)
+		if err != nil {
+			return "", err
+		}
+		root, err := build(parent, spec)
+		if err != nil {
+			return "", err
+		}
+		return root.ID, nil
 	}
 
 	// tree([id], [depth]) → an outline small enough to read back from a design

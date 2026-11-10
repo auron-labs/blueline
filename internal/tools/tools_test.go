@@ -112,3 +112,72 @@ func TestToolHost(t *testing.T) {
 		t.Fatal("SKILL.md missing")
 	}
 }
+
+func TestExecuteFrameDefaultsToNoLayout(t *testing.T) {
+	s := plainSession(t)
+	out, err := runSnippet(s, "const f = doc.create('frame', {width: 200, height: 100}); const g = doc.create('frame', {width: 50, height: 50, layout: 'vertical'}); const a = doc.create('rectangle', {x: 10, y: 20, width: 5, height: 5}, f); return {f: doc.get(f, 'layout'), g: doc.get(g, 'layout'), a: doc.bounds(a)}", "frame")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := out.(map[string]any)["result"].(map[string]any)
+	if r["f"] != "none" || r["g"] != "vertical" {
+		t.Fatalf("layouts = %v, %v", r["f"], r["g"])
+	}
+	if b := r["a"].(map[string]any); b["x"] != float64(10) || b["y"] != float64(20) {
+		t.Fatalf("child moved by an implicit layout: %v", b)
+	}
+}
+
+func TestExecuteTextWithoutSizeHasNaturalBounds(t *testing.T) {
+	s := plainSession(t)
+	out, err := runSnippet(s, "const a = doc.create('text', {content: 'Hello', fontSize: 20}); const b = doc.create('text', {content: 'Hello', fontSize: 20, textGrowth: 'auto'}); return [doc.bounds(a), doc.bounds(b)]", "text")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range out.(map[string]any)["result"].([]any) {
+		box := b.(map[string]any)
+		if box["width"].(float64) <= 0 || box["height"].(float64) <= 0 {
+			t.Fatalf("auto-size text has bounds %v", box)
+		}
+	}
+}
+
+func TestExecuteRejectsInvalidInput(t *testing.T) {
+	for _, snippet := range []string{
+		"doc.create('text', {content: 'x', textGrowth: 'wrap'})",
+		"const id = doc.create('text', {content: 'x'}); doc.set(id, 'textGrowth', 'fixed')",
+		"doc.create('frame')",
+		"doc.create('frame', 'oops')",
+		"doc.create('frame', {}, 'missing')",
+		"doc.createTree(null, {type: 'frame', children: [{type: 'text', textGrowth: 'bogus'}]})",
+		"doc.createTree(null, {width: 5})",
+	} {
+		s := plainSession(t)
+		if _, err := runSnippet(s, snippet, "bad"); err == nil {
+			t.Errorf("%s did not fail", snippet)
+		}
+	}
+}
+
+func TestExecuteCreateTree(t *testing.T) {
+	s := plainSession(t)
+	out, err := runSnippet(s, `const root = doc.createTree(null, {type: 'frame', x: 100, y: 50, width: 300, height: 200, children: [
+		{type: 'rectangle', x: 10, y: 20, width: 40, height: 30},
+		{type: 'frame', x: 60, y: 70, width: 100, height: 80, children: [{type: 'text', content: 'Hi'}]}]});
+		return {root, tree: doc.tree(root, 3), inner: doc.bounds(doc.tree(root, 3).children[0].id)}`, "tree")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := out.(map[string]any)["result"].(map[string]any)
+	tree := r["tree"].(map[string]any)
+	kids := tree["children"].([]map[string]any)
+	if len(kids) != 2 || len(kids[1]["children"].([]map[string]any)) != 1 {
+		t.Fatalf("tree = %v", tree)
+	}
+	if b := r["inner"].(map[string]any); b["x"] != float64(110) || b["y"] != float64(70) {
+		t.Fatalf("child bounds %v are not parent-relative", b)
+	}
+	if len(s.WS.Doc.Children) != 1 {
+		t.Fatal("createTree added more than one top-level node")
+	}
+}

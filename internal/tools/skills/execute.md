@@ -12,6 +12,16 @@ The call's `result` is the snippet's top-level `return` value or, without one, t
     const id = doc.create("frame", {width: 100, height: 100});
     return {id, bounds: doc.bounds(id)};
 
+A `frame` created without `layout` gets `layout: "none"`, so its children keep their own `x` and `y`; pass `layout: "horizontal"` or `"vertical"` for auto layout. `doc.create` throws when `type` or `props` is missing or invalid, or when the parent id does not exist.
+
+Text sizes itself to its content unless `width`/`height` is set. `textGrowth` is one of `auto` (the default; no wrapping), `fixed-width` (wraps at `width`; height follows) or `fixed-width-height` (wraps in the fixed box). Any other value throws.
+
+To build a whole subtree in one call, use `doc.createTree(parentId | null, spec)`, where `spec` is `{type, ...props, children: [spec]}`. Child `x`/`y` are relative to their parent. It goes through `doc.create` for each node, returns the root id, and highlights every new layer.
+
+    const card = doc.createTree(null, {type: "frame", x: 0, y: 0, width: 240, height: 120, fill: "#FFFFFF", children: [
+      {type: "text", x: 16, y: 16, content: "Title", fontSize: 18},
+      {type: "rectangle", x: 16, y: 56, width: 208, height: 40, cornerRadius: 8, fill: "#EEEEEE"}]});
+
 On failure, the response error describes the problem and prints an `editId`; nothing is committed. Retry with `edits` and that `editId` instead of resending `input`: `execute {filePath, editId, edits: [{find, replace, all?}]}`. Edits apply in order to the failed snippet, each `find` must match exactly once unless `all` is true, and the patched snippet runs from scratch. If it fails again, patch further under the same `editId`. Never send `editId` with `input`.
 
 Example — use an attached system's linked component and Body recipe:

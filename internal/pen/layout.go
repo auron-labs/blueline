@@ -414,8 +414,9 @@ func (ctx *layoutCtx) resolveSize(e *Expanded, t Theme, availW, availH float64) 
 		nw, nh := ctx.d.naturalSize(e, t, ctx.meas)
 		natural = Rect{W: nw, H: nh}
 		wAuto, hAuto = "fixed", "fixed"
-		if growth, _ := ctx.d.EvalStr(n, "textGrowth", t); n.Type == "text" && (growth == "fixed-width" || growth == "fixed-width-height") {
-			hAuto = "fit"
+		if n.Type == "text" {
+			// Text without an explicit size takes its measured size.
+			wAuto, hAuto = "fit", "fit"
 		}
 		// Shapes with no natural size default to 100 like design tools'
 		// default dragged size when nothing constrains them; but absent
