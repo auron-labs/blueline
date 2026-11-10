@@ -40,10 +40,11 @@ func TestAgentComposerAcceptsDroppedFilesAndRejectsBinary(t *testing.T) {
 	a := &editorApp{sess: newSession(pen.NewDocument())}
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
 	tt.Frame()
-	// The composer sits at the bottom of the panel; a drop elsewhere is left to the window.
-	if tt.DropFiles(160, 100, notes) {
-		t.Fatal("the transcript took a drop")
+	// Anywhere on the panel attaches, so a file meant for the agent never lands on the canvas.
+	if !tt.DropFiles(160, 100, notes) {
+		t.Fatal("the transcript did not take the drop")
 	}
+	tt.Frame()
 	if !tt.DropFiles(160, 780, notes, source, shot, blob) {
 		t.Fatal("the composer did not take the drop")
 	}
@@ -103,6 +104,31 @@ func TestAttachmentLimitsAndMissingFile(t *testing.T) {
 	}
 	if _, _, err := readAttachments(p.attachments); err == nil || !strings.Contains(err.Error(), "b.txt") {
 		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestPastedImageIsAttachedAndDiscarded(t *testing.T) {
+	p := &agentPanel{}
+	p.attachPastedImage(pngBytes(t))
+	if len(p.attachments) != 1 || !p.attachments[0].image || !p.attachments[0].pasted {
+		t.Fatalf("attachments: %+v, notice %q", p.attachments, p.notice)
+	}
+	path := p.attachments[0].path
+	images, _, err := readAttachments(p.attachments)
+	if err != nil || len(images) != 1 || images[0] != path {
+		t.Fatalf("images %v, err %v", images, err)
+	}
+	discardPasted(p.attachments)
+	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
+		t.Fatalf("temporary folder remains: %v", err)
+	}
+}
+
+func TestPastedDataThatIsNotAnImageIsRefused(t *testing.T) {
+	p := &agentPanel{}
+	p.attachPastedImage([]byte{0, 1, 2})
+	if len(p.attachments) != 0 || p.notice == "" {
+		t.Fatalf("attachments %+v, notice %q", p.attachments, p.notice)
 	}
 }
 

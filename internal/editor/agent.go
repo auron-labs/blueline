@@ -129,6 +129,7 @@ func (p *agentPanel) find(id string) *agentConversation {
 
 // newConversation selects an empty conversation, reusing one already empty.
 func (p *agentPanel) newConversation() {
+	discardPasted(p.attachments)
 	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
 	for _, conversation := range p.conversations {
 		if len(conversation.messages) == 0 {
@@ -147,7 +148,13 @@ func (a *editorApp) agentView(c *ui.Context) {
 	p, colors := a.panel(), appPalette(c)
 	conversation := p.conversation()
 	busy := !p.running && a.agentBusyElsewhere()
-	ui.Column(c).Grow(1).FillWidth().Children(func() {
+	panel := ui.Column(c).Grow(1).FillWidth()
+	// Claiming the drop here keeps it from also reaching the window's import handler.
+	if dropped := panel.DroppedFiles(); len(dropped) > 0 && !p.running {
+		p.notice = p.addAttachments(dropped)
+	}
+	fileOver := panel.FileDragOver()
+	panel.Children(func() {
 		if a.sess.doc.DesignSystem() == nil {
 			ui.Column(c).FillWidth().Padding(12, 12, 0).Children(func() { a.designSystemLink(c) })
 		}
@@ -201,6 +208,7 @@ func (a *editorApp) agentView(c *ui.Context) {
 					components.Text(c, attachment.name()).Grow(1).Wrap().FontSize(12)
 					components.Button(c, "×", components.ButtonSecondary).Label("Remove " + attachment.name()).Disabled(p.running).OnClick(func() {
 						p.attachments = slices.DeleteFunc(p.attachments, func(other agentAttachment) bool { return other.path == attachment.path })
+						discardPasted([]agentAttachment{attachment})
 					})
 				})
 			}
@@ -214,17 +222,13 @@ func (a *editorApp) agentView(c *ui.Context) {
 				a.skillMenuView(c, colors)
 			}
 			composer := ui.Column(c).Padding(10).Radius(10).Gap(8)
-			// Claiming the drop here keeps it from also reaching the window's import handler.
-			if dropped := composer.DroppedFiles(); len(dropped) > 0 && !p.running {
-				p.notice = p.addAttachments(dropped)
-			}
-			if composer.FileDragOver() {
+			if fileOver {
 				composer.Border(2, colors.accent)
 			} else {
 				composer.Border(1, colors.border)
 			}
 			composer.Children(func() {
-				ui.TextArea(c.Key("agent-prompt"), &p.prompt).Height(70).FillWidth().Placeholder("Ask the agent to design something, or type / for skills…").Label("Message to agent").Disabled(p.running).OnTextKey(a.skillMenuKey)
+				ui.TextArea(c.Key("agent-prompt"), &p.prompt).Height(70).FillWidth().Placeholder("Ask the agent to design something, or type / for skills…").Label("Message to agent").Disabled(p.running).OnTextKey(a.skillMenuKey).OnPaste(p.pasteIntoPrompt)
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					components.Button(c, "+ File", components.ButtonSecondary).Label("Attach files").Disabled(p.running || a.win == nil).OnClick(a.attachAgentFiles)
 					components.Button(c, "/ Skill", components.ButtonSecondary).Label("Choose skill").Disabled(p.running).OnClick(func() { p.skillMenu = !p.skillMenu })
@@ -351,6 +355,7 @@ func (a *editorApp) startAgent() {
 	}
 	conversation.messages = append(conversation.messages, agentMessage{Role: "You", Text: shown})
 	conversation.save()
+	sent := p.attachments
 	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu = "", nil, "", nil, false
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel, p.running, p.started, p.turn, p.live = cancel, true, time.Now(), token, nil
@@ -382,6 +387,7 @@ func (a *editorApp) startAgent() {
 	}}
 	go func() {
 		defer errreport.Recover()
+		defer discardPasted(sent)
 		summary, err := provider.Run(ctx, req)
 		update(func() {
 			defer cancel()

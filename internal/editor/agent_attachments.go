@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
 
 	"penpoc/internal/errreport"
 )
@@ -27,6 +28,8 @@ type agentAttachment struct {
 	path  string
 	image bool
 	size  int64 // text size when attached
+	// pasted marks a temporary file made from the clipboard, removed with the attachment.
+	pasted bool
 }
 
 func (a agentAttachment) name() string { return filepath.Base(a.path) }
@@ -99,6 +102,59 @@ func (p *agentPanel) addAttachments(paths []string) string {
 	var refused []string
 	p.attachments, refused = acceptAttachments(p.attachments, paths)
 	return strings.Join(refused, "\n")
+}
+
+// pasteIntoPrompt attaches files or an image on the clipboard; anything else
+// pastes as text.
+func (p *agentPanel) pasteIntoPrompt(text string) bool {
+	if files, err := mygo.Clipboard.ReadFiles(); err == nil && len(files) > 0 {
+		p.notice = p.addAttachments(files)
+		return true
+	}
+	if text != "" {
+		return false
+	}
+	data, err := mygo.Clipboard.ReadFormat(transfer.PNG)
+	if errors.Is(err, transfer.ErrFormat) {
+		return false
+	}
+	if err != nil {
+		p.notice = err.Error()
+		return true
+	}
+	p.attachPastedImage(data)
+	return true
+}
+
+// attachPastedImage saves clipboard image data to a temporary file and attaches it.
+func (p *agentPanel) attachPastedImage(data []byte) {
+	dir, err := os.MkdirTemp("", "penpoc-paste-")
+	if err != nil {
+		p.notice = err.Error()
+		return
+	}
+	path := filepath.Join(dir, fmt.Sprintf("pasted-image-%d.png", len(p.attachments)+1))
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		os.RemoveAll(dir)
+		p.notice = err.Error()
+		return
+	}
+	before := len(p.attachments)
+	p.notice = p.addAttachments([]string{path})
+	if len(p.attachments) == before {
+		os.RemoveAll(dir)
+		return
+	}
+	p.attachments[before].pasted = true
+}
+
+// discardPasted removes the temporary files of pasted images.
+func discardPasted(list []agentAttachment) {
+	for _, a := range list {
+		if a.pasted {
+			os.RemoveAll(filepath.Dir(a.path))
+		}
+	}
 }
 
 // attachmentNames lists the attached files for the transcript.
