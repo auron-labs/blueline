@@ -36,6 +36,15 @@ Use the actual IDs and recipe returned by `get_style {name:"document", filePath}
 
     doc.set(id, "descendants", {"nested-button/button-label": {content: "Continue"}});
 
+## Layout, clipping and effects
+
+- `justifyContent` (main axis) is `start` (default), `center`, `end`, `space_between` or `space_around`; `alignItems` (cross axis) is `start` (default), `center` or `end`. They apply to frames with `layout: "horizontal"` or `"vertical"`.
+- `clip: true` on a frame clips its children to its bounds (and rounded corners).
+- `effect` is one effect object or a list. A drop shadow is `{type: "shadow", shadowType: "outer", offset: {x: 0, y: 4}, blur: 8, color: "#00000040"}`; `shadowType: "inner"` draws inside the shape. Layer blur is `{type: "blur", radius: 8}` and background blur `{type: "background_blur", radius: 8}`. Set `enabled: false` to hide one.
+
+        doc.create("rectangle", {width: 200, height: 80, fill: "#FFFFFF", cornerRadius: 12,
+          effect: {type: "shadow", shadowType: "outer", offset: {x: 0, y: 4}, blur: 12, color: "#00000033"}});
+
 ## Text styles
 
 With a design system attached (or when editing the system itself), bind a text node to a named text style instead of copying its values: `doc.applyTextStyle(id, "caption")` sets each of the style's properties (font family, size, weight, letter spacing, colour, style, and line height when the style has it) to the style's token references and returns the property names. An unknown style throws and lists the available names; a non-text node throws. In `doc.create` and `doc.createTree`, `textStyle: "caption"` does the same for a new text node; properties you also pass win over the style's.

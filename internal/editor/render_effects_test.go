@@ -2,11 +2,10 @@ package editor
 
 import (
 	"image"
-	"strings"
-	"testing"
-
 	"penpoc/internal/pen"
 	"penpoc/internal/session"
+	"strings"
+	"testing"
 )
 
 func effectsRender(t *testing.T, children string, scale float64) *image.RGBA {
