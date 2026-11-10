@@ -31,7 +31,7 @@ func TestCheckBindingsBoundDocumentIsClean(t *testing.T) {
 func TestCheckBindingsLiteralsMatchTokensInTheCurrentMode(t *testing.T) {
 	d := parseFixture(t, "romlin.pen")
 	cabinet := addNode(d, nil, "rectangle", map[string]any{"fill": "#F4F0FAFF"}) // ink in Cabinet, opaque alpha
-	stroked := addNode(d, nil, "rectangle", map[string]any{"stroke": map[string]any{"fill": "#1f1c24", "thickness": 2.}})
+	stroked := addNode(d, nil, "rectangle", map[string]any{"stroke": "#1f1c24", "strokeWidth": 2.})
 	translucent := addNode(d, nil, "rectangle", map[string]any{"fill": "#f4f0fa80"})
 	console := addNode(d, nil, "frame", map[string]any{"theme": map[string]any{"mode": "Console"}})
 	inConsole := addNode(d, console, "rectangle", map[string]any{"fill": "#f4f0fa"}) // Cabinet value, wrong mode here
@@ -104,7 +104,7 @@ func TestCheckBindingsMissingTokens(t *testing.T) {
 	d := parseFixture(t, "romlin.pen")
 	gone := addNode(d, nil, "rectangle", map[string]any{"fill": "$romlin:color.gone"})
 	unqualified := addNode(d, nil, "rectangle", map[string]any{"fill": "$color.ink"})
-	nested := addNode(d, nil, "rectangle", map[string]any{"stroke": map[string]any{"fill": "$stroke.missing", "thickness": 1.}})
+	nested := addNode(d, nil, "rectangle", map[string]any{"stroke": "$stroke.missing", "strokeWidth": 1.})
 
 	findings := d.CheckBindings()
 	if got := findingsFor(findings, gone.ID); len(got) != 1 || got[0].Kind != FindingMissingToken || got[0].Value != "$romlin:color.gone" || len(got[0].SuggestedTokens) != 0 {
@@ -152,7 +152,7 @@ func TestCheckBindingsDetachedInstances(t *testing.T) {
 func TestBindTokenIsOneUndoableStep(t *testing.T) {
 	d := parseFixture(t, "romlin.pen")
 	ws := NewWorkspace(d)
-	n := addNode(d, nil, "frame", map[string]any{"fill": "#F4F0FA", "stroke": map[string]any{"fill": "#1f1c24", "thickness": 2.}, "padding": []any{16., 24.}})
+	n := addNode(d, nil, "frame", map[string]any{"fill": "#F4F0FA", "stroke": "#1f1c24", "strokeWidth": 2., "padding": []any{16., 24.}})
 	before := ws.UndoDepth()
 
 	if err := ws.BindToken(n.ID, "fill", "$romlin:color.ink"); err != nil {
@@ -171,8 +171,8 @@ func TestBindTokenIsOneUndoableStep(t *testing.T) {
 	if n.Props["fill"] != "$romlin:color.ink" {
 		t.Errorf("fill = %v", n.Props["fill"])
 	}
-	if stroke := n.Props["stroke"].(map[string]any); stroke["fill"] != "$romlin:color.surface.page" || stroke["thickness"] != 2. {
-		t.Errorf("stroke = %v", stroke)
+	if n.Props["stroke"] != "$romlin:color.surface.page" || n.Props["strokeWidth"] != 2. {
+		t.Errorf("stroke = %v, width = %v", n.Props["stroke"], n.Props["strokeWidth"])
 	}
 	if padding := n.Props["padding"].([]any); padding[0] != "$romlin:space.md" || padding[1] != 24. {
 		t.Errorf("padding = %v", padding)

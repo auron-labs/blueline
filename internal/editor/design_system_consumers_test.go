@@ -45,7 +45,7 @@ func newConsumerFixture(t *testing.T) *consumerFixture {
 	f.settings = filepath.Join(dir, "Settings.pen")
 	f.plain = filepath.Join(dir, "Plain.pen")
 	settings := `{"version":"2.22","imports":{"ui":"Romlin.lib.pen"},"penpoc":{"schemaVersion":1,"designSystemAlias":"ui"},"children":[
-	 {"id":"bar","type":"rectangle","width":8,"height":8,"fill":"$ui:color.brand","stroke":{"fill":"$ui:color.brand","thickness":1}},
+	 {"id":"bar","type":"rectangle","width":8,"height":8,"fill":"$ui:color.brand","stroke":"$ui:color.brand","strokeWidth":1},
 	 {"id":"inst","type":"ref","ref":"ui:button","descendants":{"x":{"fill":"$ui:color.brand"}}},
 	 {"id":"spare","type":"rectangle","width":8,"height":8,"fill":"$ui:color.spare"}]}`
 	if err := os.WriteFile(f.settings, []byte(settings), 0o600); err != nil {
@@ -125,9 +125,9 @@ func TestRenameTokenRewritesEveryConsumerAsOneUndoStepEach(t *testing.T) {
 	if got := fillsOf(home); !reflect.DeepEqual(got, []any{"$Romlin:color.primary", "$Romlin:color.spare"}) {
 		t.Errorf("Home fills %v", got)
 	}
-	stroke := settings.doc.Find("bar").Props["stroke"].(map[string]any)
+	stroke := settings.doc.Find("bar").Props["stroke"]
 	override := settings.doc.Find("inst").Props["descendants"].(map[string]any)["x"].(map[string]any)
-	if fillOf(t, settings, "bar") != "$ui:color.primary" || stroke["fill"] != "$ui:color.primary" || override["fill"] != "$ui:color.primary" || fillOf(t, settings, "spare") != "$ui:color.spare" {
+	if fillOf(t, settings, "bar") != "$ui:color.primary" || stroke != "$ui:color.primary" || override["fill"] != "$ui:color.primary" || fillOf(t, settings, "spare") != "$ui:color.spare" {
 		t.Errorf("Settings not rewritten:\n%s", docBytes(t, settings))
 	}
 	if f.diskBytes(f.plain) != plainBefore {

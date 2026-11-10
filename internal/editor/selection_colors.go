@@ -31,27 +31,6 @@ type colorGroup struct {
 	uses  []colorUse
 }
 
-// paintSplit finds the paint list inside a property value and puts a changed
-// list back, so a stroke object and a plain fill are edited alike.
-type paintSplit func(cur any) (paints any, put func(paints any) any)
-
-func wholeValue(cur any) (any, func(any) any) {
-	return cur, func(paints any) any { return paints }
-}
-
-func strokeFill(cur any) (any, func(any) any) {
-	if m, ok := cur.(map[string]any); ok {
-		if fill, has := m["fill"]; has {
-			return fill, func(paints any) any {
-				out := pen.CloneValue(m).(map[string]any)
-				out["fill"] = paints
-				return out
-			}
-		}
-	}
-	return wholeValue(cur)
-}
-
 // selectionColors groups the colours used by the selected layers and
 // everything inside them, instance contents included. Hidden layers and
 // disabled paints and effects are left out. Groups are ordered by use count,
@@ -104,9 +83,8 @@ func (s *session) selectionColors(sel []*pen.Expanded) []colorGroup {
 // strokes, gradient and mesh stops, and shadows.
 func (s *session) nodeColorUses(e *pen.Expanded, add func(colorUse)) {
 	path := s.pathOf(e)
-	paints := func(prop string, split paintSplit) {
-		list, _ := split(e.Node.Props[prop])
-		for i, paint := range pen.FillList(list) {
+	paints := func(prop string) {
+		for i, paint := range pen.FillList(e.Node.Props[prop]) {
 			if !pen.PaintEnabled(paint) {
 				continue
 			}
@@ -114,11 +92,8 @@ func (s *session) nodeColorUses(e *pen.Expanded, add func(colorUse)) {
 			use := func(name string, raw any, edit func(list, color any) any) {
 				add(colorUse{
 					owner: e, prop: prop, raw: raw,
-					id: fmt.Sprintf("%s:%s:%d:%s", path, prop, i, name),
-					rewrite: func(cur, color any) any {
-						inner, put := split(cur)
-						return put(edit(inner, color))
-					},
+					id:      fmt.Sprintf("%s:%s:%d:%s", path, prop, i, name),
+					rewrite: edit,
 				})
 			}
 			m, _ := paint.(map[string]any)
@@ -148,10 +123,10 @@ func (s *session) nodeColorUses(e *pen.Expanded, add func(colorUse)) {
 		}
 	}
 	if e.Node.Has("fill") {
-		paints("fill", wholeValue)
+		paints("fill")
 	}
 	if e.Node.Has("stroke") {
-		paints("stroke", strokeFill)
+		paints("stroke")
 	}
 	for i, effect := range pen.EffectList(e.Node.Props["effect"]) {
 		m, _ := effect.(map[string]any)

@@ -31,7 +31,7 @@ const consumerSource = `{"version":"2.22",
  "imports":{"brand":"Brand.lib.pen","other":"Other.lib.pen","legacy":"Brand.lib.pen"},
  "variables":{"accent":{"type":"color","value":"$brand:color.old"},"color.old":{"type":"color","value":"#000000"}},
  "children":[
-  {"id":"card","type":"rectangle","width":10,"height":10,"fill":"$brand:color.old","stroke":{"fill":"$brand:color.old","thickness":1},
+  {"id":"card","type":"rectangle","width":10,"height":10,"fill":"$brand:color.old","stroke":"$brand:color.old","strokeWidth":1,
    "children":[{"id":"label","type":"text","content":"Hi","fill":["$brand:color.old","$brand:color.new"]}]},
   {"id":"inst","type":"ref","ref":"brand:button","descendants":{"label":{"fill":"$brand:color.old"}}},
   {"id":"viaLegacy","type":"rectangle","width":4,"height":4,"fill":"$legacy:color.old"},
@@ -76,7 +76,7 @@ func TestRenameQualifiedRefsRewritesOnlyTheAliasedToken(t *testing.T) {
 	if card.Props["fill"] != "$brand:color.primary" {
 		t.Errorf("fill %v", card.Props["fill"])
 	}
-	if stroke := card.Props["stroke"].(map[string]any); stroke["fill"] != "$brand:color.primary" {
+	if stroke := card.Props["stroke"]; stroke != "$brand:color.primary" {
 		t.Errorf("stroke %v", stroke)
 	}
 	if fills := d.Find("label").Props["fill"].([]any); fills[0] != "$brand:color.primary" || fills[1] != "$brand:color.new" {

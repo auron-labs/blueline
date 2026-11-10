@@ -14,7 +14,7 @@ const selectionColorsDoc = `{"version":"2.22","themes":{"mode":["Light","Dark"]}
  {"type":"frame","id":"card","reusable":true,"width":100,"height":50,"fill":"#FF0000","children":[
   {"type":"text","id":"label","content":"Hi","fill":"#FF00FF"}]},
  {"type":"frame","id":"screen","x":300,"y":0,"width":400,"height":300,"layout":"none","fill":"#FFFFFF","children":[
-  {"type":"rectangle","id":"r1","width":10,"height":10,"fill":"#FF0000","stroke":{"fill":"#00FF00","thickness":2}},
+  {"type":"rectangle","id":"r1","width":10,"height":10,"fill":"#FF0000","stroke":"#00FF00","strokeWidth":2},
   {"type":"rectangle","id":"r2","width":10,"height":10,"fill":"#FF0000","effect":{"type":"shadow","color":"#00000040","offset":{"x":0,"y":2},"blur":4}},
   {"type":"rectangle","id":"r3","width":10,"height":10,"fill":{"type":"gradient","gradientType":"linear","colors":[{"color":"#0000FF","position":0},{"color":"#FF0000","position":1}]}},
   {"type":"rectangle","id":"off","width":10,"height":10,"fill":[{"type":"color","color":"#123456","enabled":false},"#0000FF"]},

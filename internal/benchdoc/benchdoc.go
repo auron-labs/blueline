@@ -112,7 +112,7 @@ func designSystem() map[string]any {
 				}},
 			map[string]any{"id": "card", "type": "frame", "reusable": true, "name": "Card",
 				"layout": "vertical", "gap": "$space-2", "padding": "$space-1", "width": 52, "height": "fit_content",
-				"fill": "$surface", "stroke": map[string]any{"fill": "$border", "thickness": 1}, "cornerRadius": "$radius",
+				"fill": "$surface", "stroke": "$border", "strokeWidth": 1, "cornerRadius": "$radius",
 				"children": []any{
 					map[string]any{"id": "card-title", "type": "text", "content": "Title", "fontSize": "$text-md", "fill": "$ink"},
 					map[string]any{"id": "card-cta", "type": "ref", "ref": "button"},

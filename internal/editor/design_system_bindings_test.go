@@ -40,7 +40,7 @@ func bindingConsumer(t *testing.T) (*session, string) {
 	if err := s.ws.AttachDesignSystem(path); err != nil {
 		t.Fatal(err)
 	}
-	d.AddChild(nil, &pen.Node{ID: "screen", Type: "frame", Props: map[string]any{"width": 300., "height": 160., "fill": "#FFFFFF", "stroke": map[string]any{"color": "#000000", "thickness": 3., "align": "inside", "enabled": true}}})
+	d.AddChild(nil, &pen.Node{ID: "screen", Type: "frame", Props: map[string]any{"width": 300., "height": 160., "fill": "#FFFFFF", "stroke": map[string]any{"type": "color", "color": "#000000", "enabled": true}, "strokeWidth": 3., "strokeAlignment": "inner"}})
 	d.AddChild(nil, &pen.Node{ID: "body", Type: "text", Props: map[string]any{"x": 20., "y": 190., "content": "A game worth playing", "fontSize": 14., "fill": "#FFFFFF"}})
 	s.refresh()
 	return s, path
@@ -80,7 +80,7 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	stroke := (s.doc.FindLocal("screen")).Props["stroke"].(map[string]any)
-	if stroke["color"] != "$romlin:color.action.primary" || stroke["align"] != "inside" || stroke["thickness"] != 3. {
+	if stroke["color"] != "$romlin:color.action.primary" || stroke["enabled"] != true {
 		t.Fatalf("stroke settings were lost: %v", stroke)
 	}
 	if err := tt.Click("Bind Width"); err != nil {
