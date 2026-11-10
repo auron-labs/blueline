@@ -46,7 +46,9 @@ func (s *session) paintScene(p *ui.Painter, r ui.Rect) {
 			view := pen.Rect{X: -s.panX / s.zoom, Y: -s.panY / s.zoom, W: float64(r.W) / s.zoom, H: float64(r.H) / s.zoom}
 			// Zoom is baked into the geometry: a scaling transform would turn
 			// every clip into a mask the GPU rasterises on the CPU.
-			cp.Transform(ui.Translation(float32(s.panX)*scale, float32(s.panY)*scale), 0, 0, func() {
+			// Whole pixels only: the painter has already rounded every edge to
+			// the pixel grid, and a fractional shift would smear them across two.
+			cp.Transform(ui.Translation(roundf(float32(s.panX)*scale), roundf(float32(s.panY)*scale)), 0, 0, func() {
 				renderScaled(s.doc, cp, s.boxes, s.roots, canvasMeasurer{cp}, s.images, zoom, &view, true)
 			})
 		})

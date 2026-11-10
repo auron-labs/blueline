@@ -142,3 +142,15 @@ func TestDashboardMarksDesignsWithMissingFonts(t *testing.T) {
 		t.Errorf("%d markers, want only the bad design's", count)
 	}
 }
+
+func TestMissingFontsSummaryCountsAffectedDesignsOnce(t *testing.T) {
+	designs := []projects.Design{
+		{Fonts: []string{"NoSuchFontA", "NoSuchFontB"}},
+		{Fonts: []string{"nosuchfonta"}},
+		{},
+	}
+	families, affected := missingFontsSummary(designs)
+	if len(families) != 2 || affected != 2 {
+		t.Fatalf("summary = %v, %d; want 2 families over 2 designs", families, affected)
+	}
+}

@@ -124,6 +124,9 @@ func (a *editorApp) systemAssets(c *ui.Context) {
 	}
 	saved := a.doc != nil && a.doc.Path() != ""
 	components.Button(c, "Choose design system", components.ButtonSecondary).Disabled(!saved).OnClick(a.chooseDesignSystem)
+	if saved {
+		a.suggestProjectSystems(c)
+	}
 	if !saved {
 		components.Text(c, "Save the design before attaching a system.").Wrap().TextColor(appPalette(c).muted)
 	}
@@ -150,6 +153,21 @@ func (a *editorApp) systemAssets(c *ui.Context) {
 	}
 	if a.systemError != "" {
 		components.Text(c, a.systemError).Wrap().TextColor(c.Theme().Danger)
+	}
+}
+
+// suggestProjectSystems offers a one-click attach for each design system in
+// the open design's project that the design is not already attached to.
+func (a *editorApp) suggestProjectSystems(c *ui.Context) {
+	if a.activeProject() == nil {
+		return
+	}
+	for _, d := range a.nav.designs {
+		if !d.System || d.Err != nil || d.Path == a.doc.Path() {
+			continue
+		}
+		path := d.Path
+		components.Button(c.Key("attach-"+path), "Attach "+d.Name, components.ButtonPrimary).Tooltip("Attach " + filepath.Base(path)).OnClick(func() { a.attachDesignSystem(path) })
 	}
 }
 

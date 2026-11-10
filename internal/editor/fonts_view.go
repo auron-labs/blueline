@@ -73,18 +73,45 @@ func (s *session) selectNodes(ids []string) {
 	s.sel = sel
 }
 
-// missingFontsLine marks a design row whose text uses fonts the machine lacks.
+// missingFontsSummary lists the families the machine lacks across a project's
+// designs and how many designs use at least one of them.
+func missingFontsSummary(designs []projects.Design) (families []string, affected int) {
+	var all []string
+	for _, design := range designs {
+		missing := missingFontFamilies(design.Fonts)
+		if len(missing) > 0 {
+			affected++
+		}
+		all = append(all, missing...)
+	}
+	return missingFontFamilies(all), affected
+}
+
+// missingFontsNotice is the project's one dismissible warning about fonts the
+// machine lacks; design rows only carry a subtle icon.
+func (d *dashboard) missingFontsNotice(c *ui.Context, project string) {
+	families, affected := missingFontsSummary(d.designs)
+	if len(families) == 0 || d.fontsDismissed[project] {
+		return
+	}
+	ui.Row(c).FillWidth().Gap(8).Padding(10, 14).Radius(8).Border(1, c.Theme().Warning).AlignItems(ui.Center).Children(func() {
+		components.Icon(c, lucide.TriangleAlert()).Size(14, 14).TextColor(c.Theme().Warning)
+		components.Text(c, fmt.Sprintf("Missing fonts: %s. Used by %s; fallbacks are shown instead.", strings.Join(families, ", "), designCount(affected))).FontSize(12).Wrap().Grow(1).MinWidth(0)
+		components.IconButton(c, lucide.X(), "Dismiss missing fonts notice", components.IconButtonCompact).OnClick(func() {
+			if d.fontsDismissed == nil {
+				d.fontsDismissed = map[string]bool{}
+			}
+			d.fontsDismissed[project] = true
+		})
+	})
+}
+
+// missingFontsLine marks a design row whose text uses fonts the machine lacks
+// with a warning icon; the tooltip names the fonts.
 func (d *dashboard) missingFontsLine(c *ui.Context, design projects.Design) {
 	families := missingFontFamilies(design.Fonts)
 	if len(families) == 0 {
 		return
 	}
-	label := "Missing fonts: " + strings.Join(families, ", ")
-	if len(families) > 2 {
-		label = fmt.Sprintf("Missing fonts: %s and %d more", strings.Join(families[:2], ", "), len(families)-2)
-	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		components.Icon(c, lucide.TriangleAlert()).Size(13, 13).TextColor(c.Theme().Warning)
-		components.Text(c, label).FontSize(12).TextColor(c.Theme().Warning).SingleLine()
-	}).Tooltip("Not installed: " + strings.Join(families, ", "))
+	components.Icon(c, lucide.TriangleAlert()).Size(13, 13).TextColor(c.Theme().Warning).Tooltip("Missing fonts: " + strings.Join(families, ", "))
 }

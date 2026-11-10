@@ -151,6 +151,29 @@ func (st *drawState) px(v float64) float32 {
 	return float32(v)
 }
 
+// crispLine is how to draw a line w of the painter's units thick: the width
+// the painter will really give it, and how much of the colour keeps the line's
+// true weight. The painter draws borders in whole pixels and rounds the edges of
+// rects, so that UI stays sharp. Applied after zoom that is not proportional: a
+// baked line under a pixel would be drawn a full pixel in full colour, or not
+// at all.
+func (st *drawState) crispLine(w float32) (width, ink float32) {
+	if !st.baked || w <= 0 {
+		return w, 1
+	}
+	width = maxf(roundf(w), 1)
+	return width, min(w/width, 1)
+}
+
+// edge is the pixel the painter will round a baked rect's edge to. Rounding
+// first keeps a line's width when its two edges would round apart.
+func (st *drawState) edge(v float32) float32 {
+	if !st.baked {
+		return v
+	}
+	return roundf(v)
+}
+
 // scaleBox converts a document-space box to the painter's units.
 func (st *drawState) scaleBox(b pen.Rect) pen.Rect {
 	if !st.baked {
@@ -534,34 +557,28 @@ func (st *drawState) stroke(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.
 			return
 		}
 	}
-	sw := st.px(w)
 	if path != nil {
-		st.strokeFills(p, e, r, path, radius, sw, t, opacity)
+		st.strokeFills(p, e, r, path, radius, st.px(w), t, opacity)
 		return
 	}
-	switch align {
-	case "inner":
-		p.Clip(r, radius, func() {
-			st.strokeFills(p, e, insetRect(r, -sw), nil, radius, sw*2, t, opacity)
-		})
-		return
-	case "outer":
+	sw, ink := st.crispLine(st.px(w))
+	opacity *= ink
+	if align == "outer" {
 		grown := ui.Rect{X: r.X - sw, Y: r.Y - sw, W: r.W + 2*sw, H: r.H + 2*sw}
 		st.strokeFills(p, e, grown, nil, radius+sw, sw, t, opacity)
 		return
-	default:
-		st.strokeFills(p, e, r, nil, radius, sw, t, opacity)
 	}
+	st.strokeFills(p, e, r, nil, radius, sw, t, opacity)
 }
 
 // strokeSides paints only the sides of r that have a width, each at its own
 // width (top, right, bottom, left), as strips along the edges. The top and
 // bottom strips own the corners.
 func (st *drawState) strokeSides(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius float32, sides [4]float64, align string, t pen.Theme, opacity float32) {
-	var w, out [4]float32 // each side's width and how far it reaches outside r
+	var w, ink, out [4]float32 // each side's width, colour share and how far it reaches outside r
 	var reach float32
 	for i, v := range sides {
-		w[i] = st.px(max(v, 0))
+		w[i], ink[i] = st.crispLine(st.px(max(v, 0)))
 		switch align {
 		case "inner":
 		case "outer":
@@ -572,23 +589,23 @@ func (st *drawState) strokeSides(p *ui.Painter, e *pen.Expanded, r ui.Rect, radi
 		reach = maxf(reach, out[i])
 	}
 	const top, right, bottom, left = 0, 1, 2, 3
-	x0, x1 := r.X-out[left], r.X+r.W+out[right]
-	y0, y1 := r.Y-out[top], r.Y+r.H+out[bottom]
-	strips := []ui.Rect{
-		{X: x0, Y: y0, W: x1 - x0, H: w[top]},
-		{X: x0, Y: y1 - w[bottom], W: x1 - x0, H: w[bottom]},
-		{X: x0, Y: y0 + w[top], W: w[left], H: y1 - w[bottom] - y0 - w[top]},
-		{X: x1 - w[right], Y: y0 + w[top], W: w[right], H: y1 - w[bottom] - y0 - w[top]},
+	x0, x1 := st.edge(r.X-out[left]), st.edge(r.X+r.W+out[right])
+	y0, y1 := st.edge(r.Y-out[top]), st.edge(r.Y+r.H+out[bottom])
+	strips := []struct {
+		rect ui.Rect
+		ink  float32
+	}{
+		{ui.Rect{X: x0, Y: y0, W: x1 - x0, H: w[top]}, ink[top]},
+		{ui.Rect{X: x0, Y: y1 - w[bottom], W: x1 - x0, H: w[bottom]}, ink[bottom]},
+		{ui.Rect{X: x0, Y: y0 + w[top], W: w[left], H: y1 - w[bottom] - y0 - w[top]}, ink[left]},
+		{ui.Rect{X: x1 - w[right], Y: y0 + w[top], W: w[right], H: y1 - w[bottom] - y0 - w[top]}, ink[right]},
 	}
-	clip, clipRadius := r, radius
-	if align != "inner" {
-		clip, clipRadius = ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}, radius+reach
-	}
+	clip, clipRadius := ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}, radius+reach
 	st.eachStrokeFill(p, e, inflateRect(clip, 1), t, opacity, func(cp *ui.Painter, c ui.Color) {
 		paint := func() {
 			for _, s := range strips {
-				if s.W > 0 && s.H > 0 {
-					cp.Fill(s, c, 0)
+				if s.rect.W > 0 && s.rect.H > 0 {
+					cp.Fill(s.rect, withAlpha(c, s.ink), 0)
 				}
 			}
 		}
@@ -700,6 +717,8 @@ func withAlpha(c ui.Color, k float32) ui.Color {
 func insetRect(r ui.Rect, d float32) ui.Rect {
 	return ui.Rect{X: r.X + d, Y: r.Y + d, W: r.W - 2*d, H: r.H - 2*d}
 }
+
+func roundf(v float32) float32 { return float32(math.Round(float64(v))) }
 
 func maxf(a, b float32) float32 {
 	if a > b {

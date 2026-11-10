@@ -41,13 +41,13 @@ func (a *editorApp) selectionHeader(c *ui.Context, e *pen.Expanded) {
 		for i := len(trail) - 1; i >= 0; i-- {
 			parent := trail[i]
 			components.Button(c.Key("trail-"+s.pathOf(parent)), parent.Node.Label(), components.ButtonGhost).
-				Label("Select parent "+parent.Node.Label()).FontSize(11).Height(22).Padding(0, 4).MaxWidth(112).TextColor(p.muted).
+				Label("Select parent "+parent.Node.Label()).FontSize(11).Height(22).Padding(0, 4).MinWidth(0).Grow(1).Justify(ui.Start).TextAlign(ui.Start).TextColor(p.muted).
+				Tooltip(s.pathOf(parent)).
 				OnClick(func() { s.sel = []string{s.pathOf(parent)}; s.reveal = s.pathOf(parent) })
 			if i > 0 {
 				components.Icon(c, lucide.ChevronRight()).Size(11, 11).TextColor(p.muted)
 			}
 		}
-		ui.Spacer(c).Grow(1)
 		components.Text(c, e.Node.Type).FontSize(11).TextColor(p.muted).SingleLine()
 	})
 	a.strField(c, e, "name", "Name")

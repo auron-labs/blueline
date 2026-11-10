@@ -161,6 +161,7 @@ type docCard struct {
 }
 
 type dashboard struct {
+	fontsDismissed     map[string]bool // project paths whose missing-fonts notice was closed
 	win                *mygo.Window
 	grid               bool
 	byName             bool
@@ -596,7 +597,7 @@ func (d *dashboard) projectsView(c *ui.Context) {
 			ui.Column(c).Width(sidebar).FillHeight().Padding(32, 20).Gap(24).Background(colors.panel).Children(func() {
 				ui.Column(c).Padding(0, 8).Gap(7).Children(func() {
 					components.Text(c, "Projects").Bold().FontSize(24)
-					components.Text(c, fmt.Sprintf("%d local projects", len(d.projects))).TextColor(colors.muted).FontSize(13)
+					components.Text(c, projectCount(len(d.projects))).TextColor(colors.muted).FontSize(13)
 				})
 				ui.Scroll(c).Height(min(360, float32(max(1, len(d.projects)))*90)).FillWidth().Children(func() {
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
@@ -639,10 +640,11 @@ func (d *dashboard) projectsView(c *ui.Context) {
 						}
 					})
 				})
+				ui.Spacer(c).Grow(1)
 				ui.Column(c).Padding(0, 8).Gap(10).Children(func() {
 					components.Icon(c, lucide.HardDrive()).Size(16, 16).TextColor(colors.muted)
 					components.Text(c, "Your projects, on your disk").FontSize(13)
-					components.Text(c, "Designs stay with each project.\nAdd a folder to get started.").Wrap().FontSize(12).TextColor(colors.muted)
+					components.Text(c, "Designs stay with each project.").Wrap().FontSize(12).TextColor(colors.muted)
 				})
 			})
 			ui.Box(c).Width(1).FillHeight().Background(colors.border)
@@ -656,6 +658,14 @@ func (d *dashboard) projectsView(c *ui.Context) {
 	d.systemDialog.view(c, func() {
 		d.systemDialog.create(d.win, func(path string) { d.openProjectDesign(path); d.selectProject(d.projectIndex) })
 	})
+}
+
+// projectCount is "1 project" or "N projects".
+func projectCount(n int) string {
+	if n == 1 {
+		return "1 project"
+	}
+	return fmt.Sprintf("%d projects", n)
 }
 
 func displayProjectPath(path string) string {
@@ -741,6 +751,7 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 				break
 			}
 		}
+		d.missingFontsNotice(c, p.Path)
 		for _, section := range []struct {
 			title  string
 			system bool

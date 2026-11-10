@@ -84,6 +84,9 @@ type session struct {
 	panY  float64
 	viewW float64
 	viewH float64
+	// fitPending asks for the first drawn frame to fit the content, since the
+	// canvas size is unknown until then.
+	fitPending bool
 
 	drag   *gesture
 	status string
@@ -215,7 +218,7 @@ func newSession(doc *pen.Document) *session {
 		ws: pen.NewWorkspace(doc), doc: doc, images: NewImageCache(),
 		zoom: 1, panX: 80, panY: 80, snapOn: true, tool: toolSelect,
 		collapsed: map[string]bool{}, showLayers: true, showInspector: true,
-		presentIdx: -1,
+		presentIdx: -1, fitPending: true,
 	}
 	s.loadDocumentFonts()
 	s.ws.OnHistoryError = func(err error) {

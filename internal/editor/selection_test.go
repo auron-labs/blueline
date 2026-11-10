@@ -265,6 +265,7 @@ func TestCanvasShowsDocumentChanges(t *testing.T) {
 	s := selectionSession(t)
 	a := &editorApp{doc: &harnessDocument{}, sess: s}
 	s.showLayers, s.showInspector = false, false
+	s.fitPending = false // sample a pixel at the 100% viewport
 	tt := ui.NewTester(a.view, 800, 600)
 	tt.Frame()
 	bounds, ok := tt.Find("Design canvas")

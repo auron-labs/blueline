@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"fmt"
 	"image"
 	"strings"
 	"testing"
@@ -121,5 +122,82 @@ func TestZoomedOutTextStaysInItsBox(t *testing.T) {
 	// The box runs from 40 to 48 on screen.
 	if top < 38 || bottom > 50 {
 		t.Errorf("text ink spans y %d to %d, outside its box at 40 to 48", top, bottom)
+	}
+}
+
+// paintSceneAt paints doc on white through the canvas's scene at zoom, panned
+// by (panX, 0).
+func paintSceneAt(t *testing.T, doc *pen.Document, zoom, panX float64) *image.RGBA {
+	t.Helper()
+	s := newSession(doc)
+	s.refresh()
+	s.zoom, s.panX, s.panY = zoom, panX, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Width(400).Height(100).Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(r, ui.RGB(255, 255, 255), 0)
+			s.paintScene(p, r)
+		})
+	}, 400, 100)
+	tt.Frame()
+	return tt.Image()
+}
+
+// darkestIn is the lowest red value in the given span of a row or column.
+func darkestIn(img *image.RGBA, x0, y0, x1, y1 int) uint8 {
+	darkest := uint8(255)
+	for y := y0; y <= y1; y++ {
+		for x := x0; x <= x1; x++ {
+			darkest = min(darkest, img.RGBAAt(x, y).R)
+		}
+	}
+	return darkest
+}
+
+// TestSubPixelStrokesKeepTheirWeight places 1-unit strokes at many pixel
+// phases: zoomed out, each must show on every side at its proportional weight.
+func TestSubPixelStrokesKeepTheirWeight(t *testing.T) {
+	prev := pen.TextMeasure
+	pen.TextMeasure = pen.EstimateMeasurer{}
+	t.Cleanup(func() { pen.TextMeasure = prev })
+
+	const zoom = 0.3
+	const want = 255 * (1 - zoom)
+	var nodes []string
+	var lefts []float64
+	for i := range 12 {
+		x := 20 + float64(i)*91.7
+		lefts = append(lefts, x)
+		nodes = append(nodes, fmt.Sprintf(`{"id":"a%d","type":"rectangle","x":%v,"y":10.4,"width":80,"height":100,"cornerRadius":6,"fill":"#FFFFFF","stroke":"#000000","strokeWidth":1,"strokeAlignment":"inner"}`, i, x))
+		nodes = append(nodes, fmt.Sprintf(`{"id":"b%d","type":"rectangle","x":%v,"y":150.4,"width":80,"height":100,"fill":"#FFFFFF","stroke":"#000000","strokeWidth":{"right":1},"strokeAlignment":"inner"}`, i, x))
+	}
+	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[`+strings.Join(nodes, ",")+`]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pan := range []float64{0, 0.5} {
+		img := paintSceneAt(t, doc, zoom, pan)
+		for i, x := range lefts {
+			l, r := int(x*zoom+pan), int((x+80)*zoom+pan)
+			midY := 18
+			midX := (l + r) / 2
+			sides := map[string]uint8{
+				"left":   darkestIn(img, l-1, midY, l+1, midY),
+				"right":  darkestIn(img, r-1, midY, r+1, midY),
+				"top":    darkestIn(img, midX, 2, midX, 4),
+				"bottom": darkestIn(img, midX, 32, midX, 34),
+			}
+			for side, v := range sides {
+				if d := float64(v) - want; d > 12 || d < -12 {
+					t.Errorf("pan %v box %d %s: darkest %d, want about %.0f", pan, i, side, v, want)
+				}
+			}
+			oneSide := 60
+			if v := darkestIn(img, r-1, oneSide, r+1, oneSide); float64(v) > want+12 || float64(v) < want-12 {
+				t.Errorf("pan %v box %d per-side stroke: darkest %d, want about %.0f", pan, i, v, want)
+			}
+			if v := darkestIn(img, l+1, oneSide, l+2, oneSide); v != 255 {
+				t.Errorf("pan %v box %d: unstroked left side painted, %d", pan, i, v)
+			}
+		}
 	}
 }

@@ -262,8 +262,11 @@ func (st *drawState) greekText(p *ui.Painter, e *pen.Expanded, box pen.Rect, t p
 		x += box.W - width
 	}
 	step := box.H / float64(lines)
+	bar, ink := st.crispLine(float32(fs * 0.55 * k))
+	c = withAlpha(c, ink)
 	for i := range lines {
-		p.Fill(ui.Rect{X: float32(x * k), Y: float32((box.Y + float64(i)*step + (step-fs*0.55)/2) * k), W: float32(width * k), H: float32(fs * 0.55 * k)}, c, 0)
+		y := st.edge(float32((box.Y + float64(i)*step + (step-fs*0.55)/2) * k))
+		p.Fill(ui.Rect{X: float32(x * k), Y: y, W: float32(width * k), H: bar}, c, 0)
 	}
 	return true
 }

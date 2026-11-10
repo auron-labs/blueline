@@ -203,13 +203,15 @@ func (a *editorApp) sidebar(c *ui.Context) {
 				if active {
 					variant = components.ButtonSecondary
 				}
-				components.Button(c, "", variant).Label(tab.name).Height(32).Padding(0, 8).OnClick(func() { a.sidebarTab = tab.name }).Children(func() {
+				// Four labelled tabs do not fit the 300pt sidebar, so only the
+				// open tab shows its name; the rest are icons with a tooltip.
+				components.Button(c, "", variant).Label(tab.name).Height(32).Padding(0, 8).Tooltip(tab.name).OnClick(func() { a.sidebarTab = tab.name }).Children(func() {
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 						components.Icon(c, tab.icon()).Size(14, 14)
-						switch n := a.sess.commentsCount(); {
-						case tab.name != "Comments":
+						if active {
 							components.Text(c, tab.name)
-						case n > 0: // the tab is an icon to leave room for the others
+						}
+						if n := a.sess.commentsCount(); tab.name == "Comments" && n > 0 {
 							components.Text(c, strconv.Itoa(n))
 						}
 					})
@@ -764,6 +766,10 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect) {
 	pen.TextMeasure = canvasMeasurer{p}
 	s.viewW, s.viewH = float64(r.W), float64(r.H)
 	s.refreshForCanvas()
+	if s.fitPending && s.viewW > 0 && s.viewH > 0 {
+		s.fitPending = false
+		s.zoomFitAll()
+	}
 
 	p.Clip(r, 0, func() {
 		// pixel grid at high zoom (⌘')
@@ -817,7 +823,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 		if e.Node.Type == "frame" && !e.Node.Reusable() {
 			if b, ok := s.boxes[e]; ok {
 				r2 := s.scrRect(b)
-				p.RichText(r2.X, r2.Y-20, maxf(r2.W, 80), ui.Span{Text: e.Node.Label(), Size: 11, Font: "Inter", Color: ui.Hex("#5F636B")})
+				drawFrameLabel(p, r2.X, r2.Y-20, r2.W, e.Node.Label())
 			}
 		}
 	}

@@ -102,3 +102,19 @@ func TestNavigationStandaloneAndProjectSwitcher(t *testing.T) {
 		t.Fatal("switcher did not close")
 	}
 }
+
+func TestNavListHeightSnapsToWholeRows(t *testing.T) {
+	d := make([]projects.Design, 17)
+	if got := navListHeight(d); got != navMaxRows*navRowHeight-1 {
+		t.Fatalf("height %v; want %d (eight whole rows)", got, navMaxRows*navRowHeight-1)
+	}
+	if got := navListHeight(d[:2]); got != 2*navRowHeight-1 {
+		t.Fatalf("height %v; want two rows", got)
+	}
+}
+
+func TestProjectCountPluralises(t *testing.T) {
+	if projectCount(1) != "1 project" || projectCount(2) != "2 projects" || projectCount(0) != "0 projects" {
+		t.Fatal("bad pluralisation")
+	}
+}

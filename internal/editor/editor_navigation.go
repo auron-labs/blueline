@@ -453,7 +453,7 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 			designs = nil
 		}
 		if len(designs) > 0 {
-			ui.Scroll(c).MaxHeight(116).FillWidth().Children(func() {
+			ui.Scroll(c).MaxHeight(navListHeight(designs)).FillWidth().Children(func() {
 				ui.Column(c).Gap(1).FillWidth().Children(func() {
 					for _, system := range []bool{false, true} {
 						if system && slices.ContainsFunc(designs, func(d projects.Design) bool { return d.System }) {
@@ -479,6 +479,23 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 			})
 		}
 	})
+}
+
+const (
+	navRowHeight    = 27 // a 26pt design row plus the 1pt gap
+	navHeaderHeight = 16 // the "Design systems" heading
+	navMaxRows      = 8
+)
+
+// navListHeight is the height of the project designs list: all of it up to
+// navMaxRows rows, always a whole number of rows so none is cut in half.
+func navListHeight(designs []projects.Design) float32 {
+	rows := min(len(designs), navMaxRows)
+	h := float32(rows*navRowHeight - 1)
+	if slices.ContainsFunc(designs, func(d projects.Design) bool { return d.System }) {
+		h += navHeaderHeight
+	}
+	return h
 }
 
 func (a *editorApp) projectFooter(c *ui.Context) {
