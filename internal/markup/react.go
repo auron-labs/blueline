@@ -1,6 +1,6 @@
-package editor
+package markup
 
-// html_react.go: writes the htmlElem tree as TSX function components, one per
+// react.go: writes the htmlElem tree as TSX function components, one per
 // selected layer, from the same style model as the HTML export.
 
 import (
@@ -16,19 +16,18 @@ import (
 	"penpoc/internal/pen"
 )
 
-// componentFile is the name of the TSX file in a React export.
 const componentFile = "components.tsx"
 
-func isReactMode(mode string) bool { return mode == htmlReact || mode == htmlReactTailwind }
+func IsReactMode(mode string) bool { return mode == ModeReact || mode == ModeReactTailwind }
 
 // buildReact renders each selected layer (every top-level layer when nothing
 // is selected) as a component. Token-bound values stay as var(--token). Plain
 // mode defines the variables in a style element inside each component, so a
 // pasted component works as it is; Tailwind mode uses theme utilities, which
 // only exist once the @theme block heading the file is in the project's CSS.
-func (s *session) buildReact(opts htmlOptions) (*htmlExport, error) {
-	tailwind := opts.Mode == htmlReactTailwind
-	b := &htmlBuilder{s: s, tokens: newHTMLTokens(s.doc), assets: newHTMLAssets(opts.Assets == assetsEmbed)}
+func buildReact(src Source, opts Options) (*Result, error) {
+	tailwind := opts.Mode == ModeReactTailwind
+	b := newBuilder(src, opts.Assets == AssetsEmbed)
 	rules := map[string]cssDecl{}
 	var st styler = reactStyler{}
 	if tailwind {
@@ -41,9 +40,9 @@ func (s *session) buildReact(opts htmlOptions) (*htmlExport, error) {
 	}
 	var parts []component
 	used := map[string]bool{}
-	for _, e := range s.selectionRoots() {
+	for _, e := range src.Roots {
 		if root := b.component(e); root != nil {
-			parts = append(parts, component{componentName(layerName(e), used), root})
+			parts = append(parts, component{componentName(e.Name(), used), root})
 		}
 	}
 	if len(parts) == 0 {
@@ -89,7 +88,7 @@ func (s *session) buildReact(opts htmlOptions) (*htmlExport, error) {
 		out.WriteString("  );\n}\n")
 	}
 
-	export := &htmlExport{Files: map[string][]byte{componentFile: []byte(out.String())}, Warnings: b.assets.warnings}
+	export := &Result{Files: map[string][]byte{componentFile: []byte(out.String())}, Main: componentFile, Warnings: b.assets.warnings}
 	for name, data := range b.assets.files {
 		export.Files[name] = data
 	}
@@ -99,7 +98,7 @@ func (s *session) buildReact(opts htmlOptions) (*htmlExport, error) {
 // component builds a layer as the root of a component: placed in normal flow
 // with the page defaults that the HTML page gives its container.
 func (b *htmlBuilder) component(e *pen.Expanded) *htmlElem {
-	r, ok := b.s.boxes[e]
+	r, ok := b.layout.Boxes[e]
 	if !ok {
 		return nil
 	}
@@ -163,14 +162,13 @@ func componentName(layer string, used map[string]bool) string {
 	return candidate
 }
 
-// reactStyler writes declarations as a style object.
 type reactStyler struct{}
 
 func (reactStyler) attr(decls []cssDecl) string {
 	var props []string
 	index := map[string]int{}
 	for _, d := range decls {
-		prop := reactProp(d.Prop) + ": " + reactValue(d.Prop, d.Value)
+		prop := camelCase(d.Prop) + ": " + reactValue(d.Prop, d.Value)
 		// Repeated keys are an error in a TS object literal; the last wins, as in CSS.
 		if i, dup := index[d.Prop]; dup {
 			props[i] = prop
@@ -185,17 +183,12 @@ func (reactStyler) attr(decls []cssDecl) string {
 	return " style={{ " + strings.Join(props, ", ") + " }}"
 }
 
-// reactTailwindStyler writes declarations as utility classes.
 type reactTailwindStyler struct{ rules map[string]cssDecl }
 
 func (t reactTailwindStyler) attr(decls []cssDecl) string {
 	return attrString("className", twClasses(decls, t.rules))
 }
 
-// reactProp is a CSS property as a style object key.
-func reactProp(prop string) string { return camelCase(prop) }
-
-// camelCase joins hyphenated words.
 func camelCase(s string) string {
 	var b strings.Builder
 	for i, word := range strings.Split(s, "-") {
@@ -231,7 +224,6 @@ func reactValue(prop, value string) string {
 	return jsString(value)
 }
 
-// jsString quotes s as a JavaScript string literal.
 func jsString(s string) string {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -240,7 +232,6 @@ func jsString(s string) string {
 	return strings.TrimSuffix(buf.String(), "\n")
 }
 
-// jsTemplate quotes s as a multi-line template literal.
 func jsTemplate(s string) string {
 	s = strings.NewReplacer("\\", "\\\\", "`", "\\`", "${", "\\${").Replace(s)
 	return "`\n" + s + "`"
@@ -248,7 +239,6 @@ func jsTemplate(s string) string {
 
 var hyphenAttr = regexp.MustCompile(`(\s)([a-z]+(?:-[a-z]+)+)=`)
 
-// reactAttr is an HTML or SVG attribute name as JSX spells it.
 func reactAttr(name string) string {
 	if strings.HasPrefix(name, "data-") || strings.HasPrefix(name, "aria-") {
 		return name
@@ -256,7 +246,6 @@ func reactAttr(name string) string {
 	return camelCase(name)
 }
 
-// writeJSX writes an element and its children, one element per line.
 func writeJSX(b *strings.Builder, el *htmlElem, st styler, depth int) {
 	indent := strings.Repeat("  ", depth)
 	b.WriteString(indent + "<" + el.Tag)

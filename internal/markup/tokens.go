@@ -1,6 +1,6 @@
-package editor
+package markup
 
-// html_tokens.go: the design's variables as CSS custom properties for HTML
+// tokens.go: the design's variables as CSS custom properties for HTML
 // export. Nodes bound to a variable reference it with var(--name), and the
 // :root block plus one block per theme mode carry the values, so the exported
 // page stays bound to the same tokens as the design.
@@ -102,7 +102,6 @@ func (ts *htmlTokens) name(owner *pen.Document, local string) string {
 	return name
 }
 
-// aliasOf is the name the root document imports owner under.
 func (ts *htmlTokens) aliasOf(owner *pen.Document) string {
 	aliases := make([]string, 0, len(ts.root.Imports))
 	for alias := range ts.root.Imports {
@@ -135,7 +134,6 @@ func (ts *htmlTokens) bound(raw any, t pen.Theme, kind tokenKind) string {
 	return ts.name(owner, ref[strings.LastIndexByte(ref, ':')+1:])
 }
 
-// tokenFits reports whether a variable can fill a property of kind.
 func tokenFits(owner *pen.Document, local string, def *pen.Variable, kind tokenKind) bool {
 	switch kind {
 	case tokenColor:
@@ -233,7 +231,6 @@ func (ts *htmlTokens) declarations(t pen.Theme, keep func(tokenKey) bool) []stri
 	return out
 }
 
-// modeBlock is the declarations one theme mode changes.
 type modeBlock struct {
 	Axis, Value string
 	Decls       []string
@@ -289,7 +286,6 @@ func finalValue(key tokenKey, t pen.Theme) string {
 	return fmt.Sprint(v)
 }
 
-// themeSelector selects the elements in one theme mode.
 func themeSelector(axis, value string) string {
 	return fmt.Sprintf(`[data-%s="%s"]`, cssIdent(axis), strings.ReplaceAll(value, `"`, ""))
 }
@@ -317,7 +313,6 @@ func (ts *htmlTokens) declarationBlocks(opener string) string {
 	return b.String()
 }
 
-// rootCSS is the token CSS for plain stylesheets.
 func (ts *htmlTokens) rootCSS() string { return ts.declarationBlocks(":root") }
 
 // themeCSS is the token CSS for Tailwind v4: the base values in @theme, so

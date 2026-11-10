@@ -1,12 +1,13 @@
-package editor
+package markup
 
-// html_model.go: the style model behind HTML export. Each layer becomes an
+// model.go: the style model behind HTML export. Each layer becomes an
 // htmlElem holding CSS declarations, built once from the laid-out design;
-// html_render.go writes the same tree as inline style, as class rules or as
+// files.go writes the same tree as inline style, as class rules or as
 // Tailwind utilities. Values bound to variables are written as var(--token)
 // so the export stays bound to the design system.
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"strconv"
@@ -14,14 +15,15 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"penpoc/internal/icons"
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
 )
 
 // cssDecl is one CSS declaration. Token names the custom property when Value
 // is exactly var(--Token), which lets Tailwind output use a theme class.
 type cssDecl struct{ Prop, Value, Token string }
 
-// htmlElem is one element of the exported page.
 type htmlElem struct {
 	Tag      string
 	Decls    []cssDecl
@@ -41,17 +43,14 @@ func (e *htmlElem) setToken(prop string, v cssVal) {
 
 func (e *htmlElem) attr(name, value string) { e.Attrs = append(e.Attrs, [2]string{name, value}) }
 
-// cssVal is a CSS value that may be a reference to a token.
 type cssVal struct {
 	Text  string
 	Token string
 	Num   float64 // the resolved number, for lengths
 }
 
-// px is a length in pixels.
 func px(f float64) cssVal { return cssVal{Text: fmtPx(f), Num: f} }
 
-// minus reduces a length, never below zero.
 func (v cssVal) minus(f float64) string {
 	switch {
 	case f == 0:
@@ -72,7 +71,6 @@ type htmlColor struct {
 
 func (c htmlColor) val() cssVal { return cssVal{Text: c.Text, Token: c.Token} }
 
-// withOpacity scales a colour's alpha.
 func (c htmlColor) withOpacity(k float64) htmlColor {
 	if k >= 1 {
 		return c
@@ -81,7 +79,7 @@ func (c htmlColor) withOpacity(k float64) htmlColor {
 	if c.Token != "" {
 		return htmlColor{Text: fmt.Sprintf("color-mix(in srgb,%s %s%%,transparent)", c.Text, fmtNum(k*100))}
 	}
-	lit := withAlpha(c.Literal, float32(k))
+	lit := render.WithAlpha(c.Literal, float32(k))
 	return htmlColor{Text: svgColor(lit), Literal: lit}
 }
 
@@ -95,7 +93,6 @@ func fmtNum(f float64) string {
 
 func fmtPx(f float64) string { return fmtNum(f) + "px" }
 
-// cssGenericFamilies are the font keywords that need no fallback after them.
 var cssGenericFamilies = map[string]bool{
 	"serif": true, "sans-serif": true, "monospace": true, "cursive": true, "fantasy": true,
 	"system-ui": true, "ui-serif": true, "ui-sans-serif": true, "ui-monospace": true, "ui-rounded": true,
@@ -123,7 +120,6 @@ func cssFamily(list string) string {
 	return strings.Join(out, ",")
 }
 
-// bareFamily reports whether every word of a family name is a CSS identifier.
 func bareFamily(name string) bool {
 	for _, word := range strings.Fields(name) {
 		for i, r := range word {
@@ -136,7 +132,6 @@ func bareFamily(name string) bool {
 	return name != ""
 }
 
-// parentCtx is what a child needs to know about the element it sits in.
 type parentCtx struct {
 	box        pen.Rect
 	border     [4]float64 // top, right, bottom, left stroke widths in pixels
@@ -144,14 +139,17 @@ type parentCtx struct {
 	horizontal bool       // flex direction
 }
 
-// htmlBuilder turns the laid-out design into an htmlElem tree.
 type htmlBuilder struct {
-	s      *session
+	doc    *pen.Document
+	layout *pen.LaidOut
 	tokens *htmlTokens
 	assets *htmlAssets
 }
 
-// build returns the page's root element, sized to box, holding roots.
+func newBuilder(src Source, embed bool) *htmlBuilder {
+	return &htmlBuilder{doc: src.Doc, layout: src.Layout, tokens: newHTMLTokens(src.Doc), assets: newHTMLAssets(embed)}
+}
+
 func (b *htmlBuilder) build(box pen.Rect, roots []*pen.Expanded) *htmlElem {
 	page := &htmlElem{Tag: "div"}
 	page.set("position", "relative")
@@ -186,7 +184,7 @@ func (b *htmlBuilder) themeDiff(e *pen.Expanded) map[string]string {
 		}
 		return false
 	}
-	for axis, mode := range b.s.doc.ThemeAt(e) {
+	for axis, mode := range b.doc.ThemeAt(e) {
 		if mode != b.tokens.base[axis] && !isOwn(axis) {
 			out[axis] = mode
 		}
@@ -194,13 +192,12 @@ func (b *htmlBuilder) themeDiff(e *pen.Expanded) map[string]string {
 	return out
 }
 
-// node builds one layer and its descendants; nil when it is hidden.
 func (b *htmlBuilder) node(e *pen.Expanded, p parentCtx) *htmlElem {
-	r, ok := b.s.boxes[e]
+	r, ok := b.layout.Boxes[e]
 	if !ok {
 		return nil
 	}
-	d, n := b.s.doc, e.Node
+	d, n := b.doc, e.Node
 	t := d.ThemeAt(e)
 	if enabled, ok := d.EvalBool(n, "enabled", t); ok && !enabled {
 		return nil
@@ -242,7 +239,7 @@ func (b *htmlBuilder) layoutOf(e *pen.Expanded, t pen.Theme) string {
 	if e.Node.Type == "group" || e.Node.Type == "script" {
 		return "none"
 	}
-	switch layout, _ := b.s.doc.EvalStr(e.Node, "layout", t); layout {
+	switch layout, _ := b.doc.EvalStr(e.Node, "layout", t); layout {
 	case "vertical":
 		return "vertical"
 	case "none":
@@ -251,10 +248,9 @@ func (b *htmlBuilder) layoutOf(e *pen.Expanded, t pen.Theme) string {
 	return "horizontal"
 }
 
-// length resolves a length property: a token reference when bound, else pixels.
 func (b *htmlBuilder) length(raw any, t pen.Theme, def float64) cssVal {
 	f := def
-	if v, err := b.s.doc.Eval(raw, t); err == nil {
+	if v, err := b.doc.Eval(raw, t); err == nil {
 		if n, ok := pen.Number(v); ok {
 			f = n
 		} else if str, ok := v.(string); ok {
@@ -269,10 +265,9 @@ func (b *htmlBuilder) length(raw any, t pen.Theme, def float64) cssVal {
 	return px(f)
 }
 
-// number resolves a unitless number property.
 func (b *htmlBuilder) number(raw any, t pen.Theme, def float64) cssVal {
 	f := def
-	if v, err := b.s.doc.Eval(raw, t); err == nil {
+	if v, err := b.doc.Eval(raw, t); err == nil {
 		if n, ok := pen.Number(v); ok {
 			f = n
 		}
@@ -283,48 +278,44 @@ func (b *htmlBuilder) number(raw any, t pen.Theme, def float64) cssVal {
 	return cssVal{Text: fmtNum(f), Num: f}
 }
 
-// color resolves a colour value, or reports that there is none.
 func (b *htmlBuilder) color(raw any, t pen.Theme) (htmlColor, bool) {
 	if name := b.tokens.bound(raw, t, tokenColor); name != "" {
 		return htmlColor{Text: "var(--" + name + ")", Token: name}, true
 	}
-	c, ok := evalColor(b.s.doc, raw, t)
+	c, ok := render.EvalColor(b.doc, raw, t)
 	if !ok {
 		return htmlColor{}, false
 	}
 	return htmlColor{Text: svgColor(c), Literal: c}, true
 }
 
-// paints lists the enabled paints of a fill or stroke value, bottom first.
-func paints(raw any) []map[string]any {
-	var out []map[string]any
-	for _, p := range pen.FillList(raw) {
-		if pen.PaintEnabled(p) {
-			out = append(out, pen.PaintObject(p))
-		}
-	}
-	return out
+func (b *htmlBuilder) paints(raw any, t pen.Theme) []pen.Paint {
+	return pen.ResolvePaints(nil, b.doc, raw, t)
 }
 
 // paintColor resolves a colour paint; a gradient yields its first stop, as
 // the renderer does for strokes and text.
-func (b *htmlBuilder) paintColor(paint map[string]any, t pen.Theme) (htmlColor, bool) {
-	raw := paint["color"]
-	if pen.PaintType(paint) == pen.PaintGradientType {
-		stops, _ := paint["colors"].([]any)
+func (b *htmlBuilder) paintColor(paint pen.Paint, t pen.Theme) (htmlColor, bool) {
+	object := paint.Object()
+	var raw any
+	switch paint.Kind {
+	case pen.SolidPaint:
+		raw = object["color"]
+	case pen.GradientPaint:
+		stops, _ := object["colors"].([]any)
 		if len(stops) == 0 {
 			return htmlColor{}, false
 		}
 		first, _ := stops[0].(map[string]any)
 		raw = first["color"]
-	} else if pen.PaintType(paint) != pen.PaintColorType {
+	default:
 		return htmlColor{}, false
 	}
 	c, ok := b.color(raw, t)
 	if !ok {
 		return c, false
 	}
-	return c.withOpacity(paintOpacity(paint)), true
+	return c.withOpacity(paint.Opacity), true
 }
 
 func paintOpacity(paint map[string]any) float64 {
@@ -336,7 +327,7 @@ func paintOpacity(paint map[string]any) float64 {
 
 // ink is the colour of a text or icon layer, the top-most paint that has one.
 func (b *htmlBuilder) ink(n *pen.Node, t pen.Theme) htmlColor {
-	list := paints(n.Props["fill"])
+	list := b.paints(n.Props["fill"], t)
 	for i := len(list) - 1; i >= 0; i-- {
 		if c, ok := b.paintColor(list[i], t); ok {
 			return c
@@ -346,9 +337,8 @@ func (b *htmlBuilder) ink(n *pen.Node, t pen.Theme) htmlColor {
 	return htmlColor{Text: svgColor(def), Literal: def}
 }
 
-// place sets position and size.
 func (b *htmlBuilder) place(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme, p parentCtx, layout string) {
-	d, n := b.s.doc, e.Node
+	d, n := b.doc, e.Node
 	if p.absolute || layoutPositionAbsolute(d, n, t) {
 		el.set("position", "absolute")
 		el.set("left", fmtPx(r.X-p.box.X-p.border[3]))
@@ -392,7 +382,7 @@ func (b *htmlBuilder) fixedSize(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen
 		prop string
 		px   float64
 	}{{"width", r.W}, {"height", r.H}} {
-		mode, fixed := b.s.doc.SizingMode(n, a.prop, t)
+		mode, fixed := b.doc.SizingMode(n, a.prop, t)
 		switch {
 		case mode == "fixed":
 			el.setToken(a.prop, b.length(n.Props[a.prop], t, fixed))
@@ -404,10 +394,9 @@ func (b *htmlBuilder) fixedSize(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen
 	}
 }
 
-// hasFlowChildren reports whether any visible child takes part in flex layout.
 func (b *htmlBuilder) hasFlowChildren(e *pen.Expanded, t pen.Theme) bool {
 	for _, k := range e.Children {
-		if _, ok := b.s.boxes[k]; ok && !layoutPositionAbsolute(b.s.doc, k.Node, b.s.doc.ThemeAt(k)) {
+		if _, ok := b.layout.Boxes[k]; ok && !layoutPositionAbsolute(b.doc, k.Node, b.doc.ThemeAt(k)) {
 			return true
 		}
 	}
@@ -419,7 +408,6 @@ var (
 	cssAlign   = map[string]string{"center": "center", "end": "flex-end"}
 )
 
-// container sets flex layout for a layer that arranges its children.
 func (b *htmlBuilder) container(el *htmlElem, e *pen.Expanded, t pen.Theme, layout string) {
 	n := e.Node
 	if layout == "none" || len(e.Children) == 0 {
@@ -430,13 +418,12 @@ func (b *htmlBuilder) container(el *htmlElem, e *pen.Expanded, t pen.Theme, layo
 	if gap := b.length(n.Props["gap"], t, 0); gap.Num > 0 {
 		el.setToken("gap", gap)
 	}
-	justify, _ := b.s.doc.EvalStr(n, "justifyContent", t)
+	justify, _ := b.doc.EvalStr(n, "justifyContent", t)
 	el.set("justify-content", orDefault(cssJustify[justify], "flex-start"))
-	align, _ := b.s.doc.EvalStr(n, "alignItems", t)
+	align, _ := b.doc.EvalStr(n, "alignItems", t)
 	el.set("align-items", orDefault(cssAlign[align], "flex-start"))
 }
 
-// layoutPositionAbsolute reports whether a layer opts out of its parent's flex layout.
 func layoutPositionAbsolute(d *pen.Document, n *pen.Node, t pen.Theme) bool {
 	v, ok := d.EvalStr(n, "layoutPosition", t)
 	return ok && v == "absolute"
@@ -515,7 +502,6 @@ func (b *htmlBuilder) box(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme
 	return border
 }
 
-// radius sets the corner radius.
 func (b *htmlBuilder) radius(el *htmlElem, n *pen.Node, t pen.Theme) {
 	raw := n.Props["cornerRadius"]
 	if list, ok := raw.([]any); ok && len(list) == 4 {
@@ -543,7 +529,7 @@ func (b *htmlBuilder) stroke(el *htmlElem, n *pen.Node, t pen.Theme) [4]float64 
 	if !n.Has("stroke") || n.Type == "group" || n.Type == "script" {
 		return [4]float64{}
 	}
-	list := paints(n.Props["stroke"])
+	list := b.paints(n.Props["stroke"], t)
 	var color htmlColor
 	found := false
 	for i := len(list) - 1; i >= 0 && !found; i-- {
@@ -567,7 +553,7 @@ func (b *htmlBuilder) stroke(el *htmlElem, n *pen.Node, t pen.Theme) [4]float64 
 	widths := [4]float64{sides[0].Num, sides[1].Num, sides[2].Num, sides[3].Num}
 	uniform := sides[0].Text == sides[1].Text && sides[1].Text == sides[2].Text && sides[2].Text == sides[3].Text
 
-	if align, _ := b.s.doc.EvalStr(n, "strokeAlignment", t); align == "outer" {
+	if align, _ := b.doc.EvalStr(n, "strokeAlignment", t); align == "outer" {
 		el.set("outline-style", "solid")
 		el.setToken("outline-width", sides[0])
 		el.setToken("outline-color", color.val())
@@ -583,9 +569,8 @@ func (b *htmlBuilder) stroke(el *htmlElem, n *pen.Node, t pen.Theme) [4]float64 
 	return widths
 }
 
-// note styles a sticky note.
 func (b *htmlBuilder) note(el *htmlElem, e *pen.Expanded, t pen.Theme) {
-	c, ok := b.color(firstNonNil(e.Node.Props["color"], "#FEE484"), t)
+	c, ok := b.color(cmp.Or(e.Node.Props["color"], "#FEE484"), t)
 	if !ok {
 		c, _ = b.color("#FEE484", t)
 	}
@@ -595,14 +580,14 @@ func (b *htmlBuilder) note(el *htmlElem, e *pen.Expanded, t pen.Theme) {
 	el.set("font-size", "13px")
 	el.set("color", "#3C320A")
 	el.set("white-space", "pre-wrap")
-	content, _ := b.s.doc.EvalStr(e.Node, "content", t)
+	content, _ := b.doc.EvalStr(e.Node, "content", t)
 	el.Text = xmlEscape(content)
 }
 
 // common sets what every layer can carry: clipping, opacity, effects and the
 // rotation and flips of its own transform.
 func (b *htmlBuilder) common(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) {
-	d, n := b.s.doc, e.Node
+	d, n := b.doc, e.Node
 	if clip, ok := d.EvalBool(n, "clip", t); ok && clip {
 		el.set("overflow", "hidden")
 	}
@@ -612,34 +597,33 @@ func (b *htmlBuilder) common(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Th
 		}
 	}
 	b.effects(el, n, t)
-	if x := nodeXform(d, e, r, d.ThemeAt(e)); !x.identity() {
+	if x := d.NodeTransform(e, r, d.ThemeAt(e)); !x.Identity() {
 		b.transform(el, x)
 	}
 }
 
 // transform writes the rotation about the top-left corner after a flip about
 // the centre, as the renderer applies them.
-func (b *htmlBuilder) transform(el *htmlElem, x xform) {
+func (b *htmlBuilder) transform(el *htmlElem, x pen.Transform) {
 	var parts []string
-	if x.rot != 0 {
-		parts = append(parts, fmt.Sprintf("rotate(%sdeg)", fmtNum(x.rot)))
+	if x.Rot != 0 {
+		parts = append(parts, fmt.Sprintf("rotate(%sdeg)", fmtNum(x.Rot)))
 	}
-	if x.flipX || x.flipY {
+	if x.FlipX || x.FlipY {
 		sx, sy := 1, 1
-		if x.flipX {
+		if x.FlipX {
 			sx = -1
 		}
-		if x.flipY {
+		if x.FlipY {
 			sy = -1
 		}
-		cx, cy := fmtPx(x.box.W/2), fmtPx(x.box.H/2)
+		cx, cy := fmtPx(x.Box.W/2), fmtPx(x.Box.H/2)
 		parts = append(parts, fmt.Sprintf("translate(%s,%s) scale(%d,%d) translate(-%s,-%s)", cx, cy, sx, sy, cx, cy))
 	}
 	el.set("transform-origin", "0 0")
 	el.set("transform", strings.Join(parts, " "))
 }
 
-// effects writes shadows and blurs.
 func (b *htmlBuilder) effects(el *htmlElem, n *pen.Node, t pen.Theme) {
 	var boxShadows, dropShadows, textShadows, filters, backdrop []string
 	for _, eff := range pen.EffectList(n.Props["effect"]) {
@@ -647,7 +631,7 @@ func (b *htmlBuilder) effects(el *htmlElem, n *pen.Node, t pen.Theme) {
 		if !ok {
 			continue
 		}
-		if v, err := b.s.doc.Eval(m["enabled"], t); err == nil {
+		if v, err := b.doc.Eval(m["enabled"], t); err == nil {
 			if on, isBool := v.(bool); isBool && !on {
 				continue
 			}
@@ -658,7 +642,7 @@ func (b *htmlBuilder) effects(el *htmlElem, n *pen.Node, t pen.Theme) {
 			x, y := b.length(offset["x"], t, 0).Text, b.length(offset["y"], t, 0).Text
 			blur := b.length(m["blur"], t, 0).Text
 			spread := b.length(m["spread"], t, 0).Text
-			c, ok := b.color(firstNonNil(m["color"], "#00000040"), t)
+			c, ok := b.color(cmp.Or(m["color"], "#00000040"), t)
 			if !ok {
 				c, _ = b.color("#00000040", t)
 			}
@@ -670,9 +654,9 @@ func (b *htmlBuilder) effects(el *htmlElem, n *pen.Node, t pen.Theme) {
 			dropShadows = append(dropShadows, fmt.Sprintf("drop-shadow(%s %s %s %s)", x, y, blur, c.Text))
 			textShadows = append(textShadows, fmt.Sprintf("%s %s %s %s", x, y, blur, c.Text))
 		case pen.EffectLayerBlur:
-			filters = append(filters, fmt.Sprintf("blur(%s)", fmtPx(blurSigma(math.Max(0, b.length(m["radius"], t, 0).Num)))))
+			filters = append(filters, fmt.Sprintf("blur(%s)", fmtPx(pen.BlurSigma(math.Max(0, b.length(m["radius"], t, 0).Num)))))
 		case pen.EffectBackgroundBlur:
-			backdrop = append(backdrop, fmt.Sprintf("blur(%s)", fmtPx(blurSigma(math.Max(0, b.length(m["radius"], t, 0).Num)))))
+			backdrop = append(backdrop, fmt.Sprintf("blur(%s)", fmtPx(pen.BlurSigma(math.Max(0, b.length(m["radius"], t, 0).Num)))))
 		}
 	}
 	switch n.Type {
@@ -695,9 +679,8 @@ func (b *htmlBuilder) effects(el *htmlElem, n *pen.Node, t pen.Theme) {
 	}
 }
 
-// text styles a text layer and sets its content.
 func (b *htmlBuilder) text(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) {
-	d, n := b.s.doc, e.Node
+	d, n := b.doc, e.Node
 	content, _ := d.EvalStr(n, "content", t)
 	el.Text = xmlEscape(content)
 
@@ -763,14 +746,13 @@ func (b *htmlBuilder) text(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Them
 	}
 }
 
-// fontWeight resolves a weight given as a number, a name or a token.
 func (b *htmlBuilder) fontWeight(n *pen.Node, t pen.Theme) cssVal {
 	raw := n.Props["fontWeight"]
 	if name := b.tokens.bound(raw, t, tokenNumber); name != "" {
 		return cssVal{Text: "var(--" + name + ")", Token: name}
 	}
 	w := 400.0
-	if s, ok := b.s.doc.EvalStr(n, "fontWeight", t); ok {
+	if s, ok := b.doc.EvalStr(n, "fontWeight", t); ok {
 		switch strings.ToLower(s) {
 		case "bold":
 			w = 700
@@ -784,41 +766,40 @@ func (b *htmlBuilder) fontWeight(n *pen.Node, t pen.Theme) cssVal {
 	return cssVal{Text: fmtNum(w), Num: w}
 }
 
-// icon inlines the bundled icon, or marks a missing one with a dashed box.
 func (b *htmlBuilder) icon(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) {
-	d, n := b.s.doc, e.Node
+	d, n := b.doc, e.Node
 	name, _ := d.EvalStr(n, "icon", t)
 	library, _ := d.EvalStr(n, "library", t)
 	weight, _ := d.EvalNum(n, "weight", t)
 	el.setToken("color", b.ink(n, t).val())
-	ref, problem := resolveIcon(library, name, weight)
-	shapes, found := lucideShapes()[ref.name]
-	if problem != "" || ref.lib.sets == nil && !found {
+	ref, problem := icons.Resolve(library, name, weight)
+	var drawing icons.Drawing
+	found := false
+	if problem == "" {
+		drawing, found = ref.Drawing()
+	}
+	if !found {
 		el.set("border", "1.5px dashed currentColor")
 		return
 	}
 	el.Tag = "svg"
 	el.attr("xmlns", "http://www.w3.org/2000/svg")
 	el.attr("aria-hidden", "true")
-	if ref.lib.sets == nil {
-		el.attr("viewBox", "0 0 24 24")
+	el.attr("viewBox", drawing.ViewBox)
+	if drawing.Outline {
 		el.attr("fill", "none")
 		el.attr("stroke", "currentColor")
 		el.attr("stroke-width", "2")
 		el.attr("stroke-linecap", "round")
 		el.attr("stroke-linejoin", "round")
-		el.Inner = shapes
-		return
+	} else {
+		el.attr("fill", "currentColor")
 	}
-	set := ref.lib.sets(ref.weight)
-	el.attr("viewBox", set.viewBox)
-	el.attr("fill", "currentColor")
-	el.Inner = fmt.Sprintf(`<path d="%s"/>`, set.paths[ref.name])
+	el.Inner = drawing.Inner
 }
 
-// vector draws a path or polygon as an inline svg stretched to its box.
 func (b *htmlBuilder) vector(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) {
-	d, n := b.s.doc, e.Node
+	d, n := b.doc, e.Node
 	el.Tag = "svg"
 	el.attr("xmlns", "http://www.w3.org/2000/svg")
 	el.attr("preserveAspectRatio", "none")
@@ -826,35 +807,33 @@ func (b *htmlBuilder) vector(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Th
 	switch n.Type {
 	case "polygon":
 		count, _ := d.EvalNum(n, "polygonCount", t)
-		sides := max(3, int(count+0.5))
-		pts := make([]string, sides)
-		for i := range pts {
-			a := -math.Pi/2 + 2*math.Pi*float64(i)/float64(sides)
-			pts[i] = fmt.Sprintf("%s,%s", fmtNum(r.W/2+r.W/2*math.Cos(a)), fmtNum(r.H/2+r.H/2*math.Sin(a)))
+		var pts []string
+		for _, v := range pen.PolygonVertices(count, pen.Rect{W: r.W, H: r.H}) {
+			pts = append(pts, fmt.Sprintf("%s,%s", fmtNum(v.X), fmtNum(v.Y)))
 		}
 		el.attr("viewBox", fmt.Sprintf("0 0 %s %s", fmtNum(r.W), fmtNum(r.H)))
 		shape = fmt.Sprintf(`<polygon points="%s" vector-effect="non-scaling-stroke"/>`, strings.Join(pts, " "))
 	default:
 		geom, _ := d.EvalStr(n, "geometry", t)
-		parsed, err := parseSVGPath(geom)
+		parsed, err := render.ParseSVGPath(geom)
 		if err != nil || geom == "" {
 			return
 		}
-		vb := parsed.bounds
+		vb := parsed.Bounds
 		if list, ok := n.Props["viewBox"].([]any); ok && len(list) == 4 {
 			var v [4]float64
 			for i, item := range list {
 				v[i], _ = pen.Number(item)
 			}
-			vb = rect4{float32(v[0]), float32(v[1]), float32(v[2]), float32(v[3])}
+			vb = ui.Rect{X: float32(v[0]), Y: float32(v[1]), W: float32(v[2]), H: float32(v[3])}
 		}
-		el.attr("viewBox", fmt.Sprintf("%s %s %s %s", fmtNum(float64(vb.x)), fmtNum(float64(vb.y)), fmtNum(float64(vb.w)), fmtNum(float64(vb.h))))
+		el.attr("viewBox", fmt.Sprintf("%s %s %s %s", fmtNum(float64(vb.X)), fmtNum(float64(vb.Y)), fmtNum(float64(vb.W)), fmtNum(float64(vb.H))))
 		shape = fmt.Sprintf(`<path d="%s" vector-effect="non-scaling-stroke"/>`, xmlEscape(geom))
 	}
 	el.Inner = shape
 
 	fill := "none"
-	list := paints(n.Props["fill"])
+	list := b.paints(n.Props["fill"], t)
 	for i := len(list) - 1; i >= 0; i-- {
 		if c, ok := b.paintColor(list[i], t); ok {
 			el.Decls = append(el.Decls, cssDecl{Prop: "fill", Value: c.Text})
@@ -868,9 +847,8 @@ func (b *htmlBuilder) vector(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Th
 	b.vectorStroke(el, n, t)
 }
 
-// vectorStroke sets the svg stroke properties.
 func (b *htmlBuilder) vectorStroke(el *htmlElem, n *pen.Node, t pen.Theme) {
-	list := paints(n.Props["stroke"])
+	list := b.paints(n.Props["stroke"], t)
 	for i := len(list) - 1; i >= 0; i-- {
 		c, ok := b.paintColor(list[i], t)
 		if !ok {
@@ -882,10 +860,10 @@ func (b *htmlBuilder) vectorStroke(el *htmlElem, n *pen.Node, t pen.Theme) {
 		}
 		el.set("stroke", c.Text)
 		el.set("stroke-width", fmtNum(w.Num))
-		if cap, _ := b.s.doc.StrokeLinecap(n, t); cap == "round" || cap == "square" {
+		if cap, _ := b.doc.StrokeLinecap(n, t); cap == "round" || cap == "square" {
 			el.set("stroke-linecap", cap)
 		}
-		if join, _ := b.s.doc.StrokeLinejoin(n, t); join == "round" || join == "bevel" {
+		if join, _ := b.doc.StrokeLinejoin(n, t); join == "round" || join == "bevel" {
 			el.set("stroke-linejoin", join)
 		}
 		return

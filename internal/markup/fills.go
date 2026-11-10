@@ -1,6 +1,6 @@
-package editor
+package markup
 
-// html_fills.go: a layer's fill paints as CSS backgrounds, or as stacked
+// fills.go: a layer's fill paints as CSS backgrounds, or as stacked
 // layer elements when an image is among them.
 
 import (
@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/pen"
+	"penpoc/internal/render"
 )
 
 // missingImageFill is the placeholder the renderer paints for an image that
@@ -35,16 +36,16 @@ var cssBlendModes = map[string]string{
 // mode are layer elements too, so that they blend with what is beneath the
 // layer as well as with the paints below them.
 func (b *htmlBuilder) fills(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) {
-	var list []map[string]any
+	var list []pen.Paint
 	hasImage := false
-	for _, paint := range paints(e.Node.Props["fill"]) {
-		if pen.PaintBlendMode(paint) != pen.BlendModes[0] {
+	for _, paint := range b.paints(e.Node.Props["fill"], t) {
+		if paint.Blend != pen.BlendModes[0] {
 			hasImage = true
 		}
-		switch pen.PaintType(paint) {
-		case pen.PaintColorType, pen.PaintGradientType:
+		switch paint.Kind {
+		case pen.SolidPaint, pen.GradientPaint:
 			list = append(list, paint)
-		case pen.PaintImageType, pen.PaintMeshGradientType:
+		case pen.ImagePaint, pen.MeshPaint:
 			list = append(list, paint)
 			hasImage = true
 		}
@@ -55,7 +56,7 @@ func (b *htmlBuilder) fills(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.The
 	if hasImage {
 		for _, paint := range list {
 			layer := b.paintLayer(paint, r, t)
-			if mode := cssBlendModes[pen.PaintBlendMode(paint)]; mode != "" {
+			if mode := cssBlendModes[paint.Blend]; mode != "" {
 				layer.set("mix-blend-mode", mode)
 			}
 			el.Children = append(el.Children, layer)
@@ -65,7 +66,7 @@ func (b *htmlBuilder) fills(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.The
 	var images []string
 	for i := len(list) - 1; i >= 0; i-- {
 		paint := list[i]
-		if pen.PaintType(paint) == pen.PaintColorType {
+		if paint.Kind == pen.SolidPaint {
 			c, ok := b.paintColor(paint, t)
 			switch {
 			case !ok:
@@ -76,7 +77,7 @@ func (b *htmlBuilder) fills(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.The
 			}
 			continue
 		}
-		if g, ok := b.gradient(paint, r, t); ok {
+		if g, ok := b.gradient(paint.Object(), r, t); ok {
 			images = append(images, g)
 		}
 	}
@@ -85,21 +86,20 @@ func (b *htmlBuilder) fills(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.The
 	}
 }
 
-// paintLayer is one paint as an element covering its parent.
-func (b *htmlBuilder) paintLayer(paint map[string]any, r pen.Rect, t pen.Theme) *htmlElem {
-	switch pen.PaintType(paint) {
-	case pen.PaintImageType:
-		return b.imageLayer(paint, r, t)
-	case pen.PaintMeshGradientType:
-		return b.meshLayer(paint, t)
+func (b *htmlBuilder) paintLayer(paint pen.Paint, r pen.Rect, t pen.Theme) *htmlElem {
+	switch paint.Kind {
+	case pen.ImagePaint:
+		return b.imageLayer(paint.Object(), r, t)
+	case pen.MeshPaint:
+		return b.meshLayer(paint.Object(), t)
 	}
 	layer := &htmlElem{Tag: "div"}
 	cover(layer)
-	if pen.PaintType(paint) == pen.PaintColorType {
+	if paint.Kind == pen.SolidPaint {
 		if c, ok := b.paintColor(paint, t); ok {
 			layer.setToken("background-color", c.val())
 		}
-	} else if g, ok := b.gradient(paint, r, t); ok {
+	} else if g, ok := b.gradient(paint.Object(), r, t); ok {
 		layer.set("background-image", g)
 	}
 	return layer
@@ -174,7 +174,6 @@ func (b *htmlBuilder) meshLayer(paint map[string]any, t pen.Theme) *htmlElem {
 	return img
 }
 
-// meshSource is the src of a mesh gradient's grid image.
 func (b *htmlBuilder) meshSource(paint map[string]any, t pen.Theme) (string, bool) {
 	spec := pen.ReadMesh(paint)
 	if !spec.Valid() {
@@ -183,10 +182,10 @@ func (b *htmlBuilder) meshSource(paint map[string]any, t pen.Theme) (string, boo
 	raw := pen.MeshColors(paint, spec)
 	colors := make([]ui.Color, len(raw))
 	for i, c := range raw {
-		colors[i], _ = evalColor(b.s.doc, c, t)
+		colors[i], _ = render.EvalColor(b.doc, c, t)
 	}
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, rasterizeMesh(spec, colors)); err != nil {
+	if err := png.Encode(&buf, render.RasterizeMesh(spec, colors)); err != nil {
 		b.assets.warn(fmt.Sprintf("mesh gradient: %v", err))
 		return "", false
 	}
@@ -197,33 +196,34 @@ func (b *htmlBuilder) meshSource(paint map[string]any, t pen.Theme) (string, boo
 // glyphs, or "" when its ink is a single colour. A paint's own opacity applies
 // to gradients and colours; an image's crop and opacity are not carried over.
 func (b *htmlBuilder) textBackground(e *pen.Expanded, r pen.Rect, t pen.Theme) string {
-	list := paints(e.Node.Props["fill"])
-	if len(list) == 1 && pen.PaintType(list[0]) == pen.PaintColorType {
+	list := b.paints(e.Node.Props["fill"], t)
+	if len(list) == 1 && list[0].Kind == pen.SolidPaint {
 		return ""
 	}
 	var layers []string
 	for i := len(list) - 1; i >= 0; i-- {
 		paint := list[i]
-		switch pen.PaintType(paint) {
-		case pen.PaintColorType:
+		object := paint.Object()
+		switch paint.Kind {
+		case pen.SolidPaint:
 			if c, ok := b.paintColor(paint, t); ok {
 				layers = append(layers, fmt.Sprintf("linear-gradient(%s,%s)", c.Text, c.Text))
 			}
-		case pen.PaintGradientType:
-			if g, ok := b.gradient(paint, r, t); ok {
+		case pen.GradientPaint:
+			if g, ok := b.gradient(object, r, t); ok {
 				layers = append(layers, g)
 			}
-		case pen.PaintImageType:
-			src, _, _, err := b.imageSource(paint["url"], t)
+		case pen.ImagePaint:
+			src, _, _, err := b.imageSource(object["url"], t)
 			if err != nil {
 				b.assets.warn(fmt.Sprintf("image fill: %v", err))
 				continue
 			}
-			mode, _ := paint["mode"].(string)
+			mode, _ := object["mode"].(string)
 			size := map[string]string{"contain": "contain", "stretch": "100% 100%"}[mode]
 			layers = append(layers, fmt.Sprintf("url(%q) center/%s no-repeat", src, orDefault(size, "cover")))
-		case pen.PaintMeshGradientType:
-			if src, ok := b.meshSource(paint, t); ok {
+		case pen.MeshPaint:
+			if src, ok := b.meshSource(object, t); ok {
 				layers = append(layers, fmt.Sprintf("url(%q) center/100%% 100%% no-repeat", src))
 			}
 		}
@@ -234,19 +234,18 @@ func (b *htmlBuilder) textBackground(e *pen.Expanded, r pen.Rect, t pen.Theme) s
 // imageSource returns the src for an image paint's url, adding a local file
 // to the export's assets.
 func (b *htmlBuilder) imageSource(raw any, t pen.Theme) (src string, w, h int, err error) {
-	if v, evalErr := b.s.doc.Eval(raw, t); evalErr == nil {
+	if v, evalErr := b.doc.Eval(raw, t); evalErr == nil {
 		if s, ok := v.(string); ok && (strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "data:")) {
 			return s, 0, 0, nil
 		}
 	}
-	path, err := b.s.doc.ImageURI(raw, t)
+	path, err := b.doc.ImageURI(raw, t)
 	if err != nil {
 		return "", 0, 0, err
 	}
 	return b.assets.add(path)
 }
 
-// gradient writes a gradient paint as a CSS gradient.
 func (b *htmlBuilder) gradient(paint map[string]any, r pen.Rect, t pen.Theme) (string, bool) {
 	type stop struct {
 		color htmlColor

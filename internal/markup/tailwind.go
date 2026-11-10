@@ -1,6 +1,6 @@
-package editor
+package markup
 
-// html_tailwind.go: the style model's declarations as Tailwind CSS v4
+// tailwind.go: the style model's declarations as Tailwind CSS v4
 // utilities. Named utilities are used where one exists, theme classes
 // (bg-surface-page) for tokens in the colour and radius namespaces, and
 // arbitrary values or arbitrary properties for the rest. Every class
@@ -57,7 +57,6 @@ var (
 	}
 )
 
-// twClass is the utility class for a declaration.
 func twClass(d cssDecl) string {
 	if class, ok := twNamed[cssDecl{Prop: d.Prop, Value: d.Value}]; ok {
 		return class
@@ -145,7 +144,6 @@ func twClasses(decls []cssDecl, rules map[string]cssDecl) string {
 	return strings.Join(out, " ")
 }
 
-// cssClassSelector escapes a class name for use in a selector.
 func cssClassSelector(class string) string {
 	var b strings.Builder
 	b.WriteByte('.')
@@ -160,7 +158,6 @@ func cssClassSelector(class string) string {
 	return b.String()
 }
 
-// twStylesheet is the CSS for the utility classes in rules.
 func twStylesheet(rules map[string]cssDecl) string {
 	classes := make([]string, 0, len(rules))
 	for class := range rules {
