@@ -1,6 +1,6 @@
-package editor
+package render
 
-// render_fills.go: the parts of gradient and image fills the painter has no
+// fills.go: the parts of gradient and image fills the painter has no
 // direct call for: gradient lines that are shorter or longer than the box,
 // elliptical radial gradients, and cropped images.
 

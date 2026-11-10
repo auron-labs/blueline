@@ -1,56 +1,37 @@
-package editor
+package render
 
-// render_shapes.go: per-node-type paint implementations — text, notes,
+// shapes.go: per-node-type paint implementations — text, notes,
 // shape paths (ellipse arcs/rings, polygons, SVG geometry), icons,
 // script and browser node placeholders.
 
 import (
+	"cmp"
 	"errors"
+	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 
+	"penpoc/internal/icons"
 	"penpoc/internal/pen"
 )
 
-// fontFaceOf is the weight and slant a text node asks for.
-func fontFaceOf(d *pen.Document, n *pen.Node, t pen.Theme) (weight int, italic bool) {
-	weight = 400
-	if w, ok := d.EvalStr(n, "fontWeight", t); ok {
-		switch strings.ToLower(w) {
-		case "bold":
-			weight = 700
-		default:
-			if f, err := strconv.Atoi(w); err == nil {
-				weight = f
-			}
-		}
-	}
-	if s, ok := d.EvalStr(n, "fontStyle", t); ok {
-		italic = s == "italic" || s == "oblique"
-	}
-	return weight, italic
-}
-
-// textSpan converts a text node into a ui.Span honoring the schema's
-// TextStyle fields.
 func (st *drawState) textSpan(n *pen.Node, t pen.Theme, content string) ui.Span {
 	fs, _ := st.d.EvalNum(n, "fontSize", t)
 	if fs <= 0 {
 		fs = 16
 	}
 	family, _ := st.d.EvalStr(n, "fontFamily", t)
-	weight, italic := fontFaceOf(st.d, n, t)
+	weight, italic := st.d.FontFace(n, t)
 	ls, _ := st.d.EvalNum(n, "letterSpacing", t)
 	underline, _ := st.d.EvalBool(n, "underline", t)
 	strike, _ := st.d.EvalBool(n, "strikethrough", t)
-	c := ui.RGB(32, 36, 48) // default text ink
+	c := ui.RGB(32, 36, 48)
 	if list := enabledFills(n); len(list) == 1 {
-		if solid, ok := evalColor(st.d, list[0], t); ok {
+		if solid, ok := EvalColor(st.d, list[0], t); ok {
 			c = solid
 		}
 	}
@@ -66,7 +47,6 @@ func defaultFill(n *pen.Node) any {
 	return v
 }
 
-// enabledFills lists n's fills that paint, bottom first.
 func enabledFills(n *pen.Node) []any {
 	var out []any
 	for _, f := range pen.FillList(n.Props["fill"]) {
@@ -93,7 +73,7 @@ func (st *drawState) text(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 		return
 	}
 	span := st.textSpan(n, t, content)
-	span.Color = withAlpha(span.Color, opacity)
+	span.Color = WithAlpha(span.Color, opacity)
 	pl := st.placeText(p, n, box, t, span)
 	if st.inkIsPaint(n) {
 		st.paintedText(p, e, box, t, opacity, span, pl)
@@ -116,7 +96,7 @@ type textPlacement struct {
 // height with the glyphs centred in it; unset keeps the font's own line
 // height and returns no lines.
 func (st *drawState) measureSpan(p *ui.Painter, n *pen.Node, t pen.Theme, span ui.Span, wrap float32) (w, h float32, lines []textLine) {
-	onSpanMetrics(p, span, func() { w, h = p.MeasureText(wrap, span) })
+	OnSpanMetrics(p, span, func() { w, h = p.MeasureText(wrap, span) })
 	lh, _ := st.d.EvalNum(n, "lineHeight", t)
 	if lh <= 0 {
 		return w, h, nil
@@ -157,11 +137,11 @@ func (st *drawState) placeText(p *ui.Painter, n *pen.Node, box pen.Rect, t pen.T
 	return textPlacement{x: float64(dx) + box.X, y: float64(dy) + box.Y, w: float64(w), h: float64(h), wrap: wrap, lines: lines}
 }
 
-// onSpanMetrics runs fn with the painter's theme font set to span's. The
+// OnSpanMetrics runs fn with the painter's theme font set to span's. The
 // painter gives every line at least the height and baseline of the theme font,
 // so without this a span smaller than it, as all text is when zoomed out,
 // sits below where its layout put it.
-func onSpanMetrics(p *ui.Painter, span ui.Span, fn func()) {
+func OnSpanMetrics(p *ui.Painter, span ui.Span, fn func()) {
 	t := p.Theme()
 	font, size := t.Font, t.FontSize
 	if span.Font != "" {
@@ -172,24 +152,21 @@ func onSpanMetrics(p *ui.Painter, span ui.Span, fn func()) {
 	t.Font, t.FontSize = font, size
 }
 
-// richText paints span on lines of its own font's height.
-func richText(p *ui.Painter, x, y, width float32, span ui.Span) {
-	onSpanMetrics(p, span, func() { p.RichText(x, y, width, span) })
+func RichText(p *ui.Painter, x, y, width float32, span ui.Span) {
+	OnSpanMetrics(p, span, func() { p.RichText(x, y, width, span) })
 }
 
-// drawSpan paints the placed text with the span's colour.
 func (st *drawState) drawSpan(p *ui.Painter, span ui.Span, pl textPlacement) {
 	lines := pl.lines
 	if lines == nil {
 		if !st.baked {
-			richText(p, float32(pl.x), float32(pl.y), pl.wrap, span)
+			RichText(p, float32(pl.x), float32(pl.y), pl.wrap, span)
 			return
 		}
-		// Text that fits one line needs no breaking.
 		if natural, _ := p.MeasureText(0, span); pl.wrap == 0 || natural <= pl.wrap && !strings.Contains(span.Text, "\n") {
 			scaled := span
 			scaled.Size, scaled.LetterSpacing = st.px(float64(span.Size)), st.px(float64(span.LetterSpacing))
-			richText(p, st.px(pl.x), st.px(pl.y), 0, scaled)
+			RichText(p, st.px(pl.x), st.px(pl.y), 0, scaled)
 			return
 		}
 		lines = wrappedLines(span, pl.wrap)
@@ -198,7 +175,7 @@ func (st *drawState) drawSpan(p *ui.Painter, span ui.Span, pl textPlacement) {
 	scaled.Size, scaled.LetterSpacing = st.px(float64(span.Size)), st.px(float64(span.LetterSpacing))
 	for _, line := range lines {
 		scaled.Text = line.text
-		richText(p, st.px(pl.x), st.px(pl.y+float64(line.y)), 0, scaled)
+		RichText(p, st.px(pl.x), st.px(pl.y+float64(line.y)), 0, scaled)
 	}
 }
 
@@ -241,11 +218,11 @@ func (st *drawState) greekText(p *ui.Painter, e *pen.Expanded, box pen.Rect, t p
 	if fs*st.zoom >= greekFontPixels {
 		return false
 	}
-	c, ok := evalColor(st.d, defaultFill(e.Node), t)
+	c, ok := EvalColor(st.d, defaultFill(e.Node), t)
 	if !ok {
 		c = ui.RGB(32, 36, 48)
 	}
-	c = withAlpha(c, opacity*0.45)
+	c = WithAlpha(c, opacity*0.45)
 	pitch := fs * 1.3
 	if lh, _ := st.d.EvalNum(e.Node, "lineHeight", t); lh > 0 {
 		pitch = fs * lh
@@ -263,7 +240,7 @@ func (st *drawState) greekText(p *ui.Painter, e *pen.Expanded, box pen.Rect, t p
 	}
 	step := box.H / float64(lines)
 	bar, ink := st.crispLine(float32(fs * 0.55 * k))
-	c = withAlpha(c, ink)
+	c = WithAlpha(c, ink)
 	for i := range lines {
 		y := st.edge(float32((box.Y + float64(i)*step + (step-fs*0.55)/2) * k))
 		p.Fill(ui.Rect{X: float32(x * k), Y: y, W: float32(width * k), H: bar}, c, 0)
@@ -271,24 +248,23 @@ func (st *drawState) greekText(p *ui.Painter, e *pen.Expanded, box pen.Rect, t p
 	return true
 }
 
-// note paints a sticky note: colored card + content text.
 func (st *drawState) note(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
 	n := e.Node
-	c, ok := evalColor(st.d, firstNonNil(n.Props["color"], "#FEE484"), t)
+	c, ok := EvalColor(st.d, cmp.Or(n.Props["color"], "#FEE484"), t)
 	if !ok {
 		c = ui.RGB(254, 228, 132)
 	}
 	r := boxRect(box)
-	p.Fill(r, withAlpha(c, opacity), st.px(4))
+	p.Fill(r, WithAlpha(c, opacity), st.px(4))
 	content, _ := st.d.EvalStr(n, "content", t)
 	ink := ui.RGB(60, 50, 10)
-	richText(p, r.X+st.px(8), r.Y+st.px(8), r.W-st.px(16), ui.Span{Text: content, Size: st.px(13), Color: withAlpha(ink, opacity)})
+	RichText(p, r.X+st.px(8), r.Y+st.px(8), r.W-st.px(16), ui.Span{Text: content, Size: st.px(13), Color: WithAlpha(ink, opacity)})
 }
 
-// pathBuilder is the part of path construction that the painter's ui.Path and
+// PathBuilder is the part of path construction that the painter's ui.Path and
 // the boolean-operation paths share, so one function describes each shape for
 // both.
-type pathBuilder interface {
+type PathBuilder interface {
 	MoveTo(x, y float64)
 	LineTo(x, y float64)
 	QuadTo(cx, cy, x, y float64)
@@ -296,7 +272,6 @@ type pathBuilder interface {
 	Close()
 }
 
-// uiBuilder adapts a ui.Path to pathBuilder.
 type uiBuilder struct{ p *ui.Path }
 
 func (b uiBuilder) MoveTo(x, y float64) { b.p.MoveTo(float32(x), float32(y)) }
@@ -313,8 +288,7 @@ func (b uiBuilder) Close() { b.p.Close() }
 // approximates a quarter circle.
 const kappa = 0.5522847498307936
 
-// fullEllipseTo draws the plain ellipse inscribed in the box.
-func fullEllipseTo(b pathBuilder, x, y, w, h float64) {
+func fullEllipseTo(b PathBuilder, x, y, w, h float64) {
 	cx, cy := x+w/2, y+h/2
 	rx, ry := w/2, h/2
 	b.MoveTo(cx+rx, cy)
@@ -325,9 +299,7 @@ func fullEllipseTo(b pathBuilder, x, y, w, h float64) {
 	b.Close()
 }
 
-// ellipseShapeTo draws an ellipse node's silhouette: the full ellipse, or a
-// ring-sector or pie when it has an inner radius or a partial sweep.
-func ellipseShapeTo(b pathBuilder, x, y, w, h, inner, start, sweep float64) {
+func ellipseShapeTo(b PathBuilder, x, y, w, h, inner, start, sweep float64) {
 	if sweep == 0 {
 		sweep = 360
 	}
@@ -338,14 +310,12 @@ func ellipseShapeTo(b pathBuilder, x, y, w, h, inner, start, sweep float64) {
 	ellipseSectorTo(b, x, y, w, h, inner, start, sweep)
 }
 
-// ellipseFull returns the plain full-ellipse path for a rect.
 func ellipseFull(r ui.Rect) *ui.Path {
 	path := &ui.Path{}
 	fullEllipseTo(uiBuilder{path}, float64(r.X), float64(r.Y), float64(r.W), float64(r.H))
 	return path
 }
 
-// ellipsePath builds a ring-sector or pie path.
 func ellipsePath(x, y, w, h, inner, start, sweep float32) *ui.Path {
 	path := &ui.Path{}
 	ellipseSectorTo(uiBuilder{path}, float64(x), float64(y), float64(w), float64(h), float64(inner), float64(start), float64(sweep))
@@ -356,7 +326,7 @@ func ellipsePath(x, y, w, h, inner, start, sweep float32) *ui.Path {
 // matching the schema: positive sweep = CCW; screen y is down so CCW
 // maps to decreasing angle in our y-down space — handled by negating
 // the angle when sampling).
-func ellipseSectorTo(path pathBuilder, x, y, w, h, inner, start, sweep float64) {
+func ellipseSectorTo(path PathBuilder, x, y, w, h, inner, start, sweep float64) {
 	cx, cy := x+w/2, y+h/2
 	rx, ry := w/2, h/2
 	steps := int(math.Ceil(math.Abs(sweep) / 45))
@@ -412,37 +382,28 @@ func ellipseSectorTo(path pathBuilder, x, y, w, h, inner, start, sweep float64) 
 	path.Close()
 }
 
-// polygonPath builds a regular polygon of n sides inside r.
-func polygonPath(r ui.Rect, sides int) *ui.Path {
+func polygonPath(r ui.Rect, count float64) *ui.Path {
 	path := &ui.Path{}
-	polygonTo(uiBuilder{path}, float64(r.X), float64(r.Y), float64(r.W), float64(r.H), sides)
+	polygonTo(uiBuilder{path}, count, pen.Rect{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)})
 	return path
 }
 
-// polygonTo draws a regular polygon of the given sides (at least 3) with a
-// vertex at the top, inscribed in the box.
-func polygonTo(path pathBuilder, x, y, w, h float64, sides int) {
-	if sides < 3 {
-		sides = 3
-	}
-	cx, cy := x+w/2, y+h/2
-	rx, ry := w/2, h/2
-	for i := 0; i < sides; i++ {
-		a := -math.Pi/2 + 2*math.Pi*float64(i)/float64(sides)
-		px, py := cx+rx*math.Cos(a), cy+ry*math.Sin(a)
+func polygonTo(path PathBuilder, count float64, box pen.Rect) {
+	for i, v := range pen.PolygonVertices(count, box) {
 		if i == 0 {
-			path.MoveTo(px, py)
+			path.MoveTo(v.X, v.Y)
 		} else {
-			path.LineTo(px, py)
+			path.LineTo(v.X, v.Y)
 		}
 	}
 	path.Close()
 }
 
-// roundedRectTo draws a rectangle whose corners (top-left, top-right,
+// RoundedRect draws a rectangle whose corners (top-left, top-right,
 // bottom-right, bottom-left) have the given radii, reduced where
 // neighbouring radii would overlap.
-func roundedRectTo(b pathBuilder, x, y, w, h float64, radii [4]float64) {
+func RoundedRect(b PathBuilder, box pen.Rect, radii [4]float64) {
+	x, y, w, h := box.X, box.Y, box.W, box.H
 	f := 1.0
 	for _, side := range [][3]float64{
 		{w, radii[0], radii[1]}, {h, radii[1], radii[2]}, {w, radii[2], radii[3]}, {h, radii[3], radii[0]},
@@ -466,29 +427,28 @@ func roundedRectTo(b pathBuilder, x, y, w, h float64, radii [4]float64) {
 
 // nodeGeometry parses the node's SVG path data with the viewBox that maps
 // it onto the node's box (the geometry's bounds when none is set).
-func nodeGeometry(d *pen.Document, n *pen.Node, t pen.Theme) (*geoPath, rect4, error) {
+func nodeGeometry(d *pen.Document, n *pen.Node, t pen.Theme) (*Geometry, ui.Rect, error) {
 	geom, _ := d.EvalStr(n, "geometry", t)
 	if geom == "" {
-		return nil, rect4{}, errors.New("no geometry")
+		return nil, ui.Rect{}, errors.New("no geometry")
 	}
-	sp, err := parseSVGPath(geom)
+	sp, err := ParseSVGPath(geom)
 	if err != nil {
-		return nil, rect4{}, err
+		return nil, ui.Rect{}, err
 	}
-	vb := sp.bounds
+	vb := sp.Bounds
 	if v, ok := n.Props["viewBox"]; ok {
 		if list, ok := v.([]any); ok && len(list) == 4 {
 			vx, _ := pen.Number(list[0])
 			vy, _ := pen.Number(list[1])
 			vw, _ := pen.Number(list[2])
 			vh, _ := pen.Number(list[3])
-			vb = rect4{float32(vx), float32(vy), float32(vw), float32(vh)}
+			vb = ui.Rect{X: float32(vx), Y: float32(vy), W: float32(vw), H: float32(vh)}
 		}
 	}
 	return sp, vb, nil
 }
 
-// scaleOf is the factor that maps a viewBox of size vw by vh onto w by h.
 func scaleOf(vw, vh, w, h float32) (sx, sy float32) {
 	sx, sy = 1, 1
 	if vw > 0 {
@@ -500,16 +460,41 @@ func scaleOf(vw, vh, w, h float32) (sx, sy float32) {
 	return sx, sy
 }
 
-// svgGeometry parses the node's SVG path data and maps it onto r via
-// the node's viewBox (or the geometry's tight bounds).
+// Outline writes the silhouette of a rectangle, ellipse, polygon or path node
+// to b, inside box and in the node's own layout frame. Other node types add
+// nothing.
+func Outline(b PathBuilder, d *pen.Document, n *pen.Node, t pen.Theme, box pen.Rect) error {
+	switch n.Type {
+	case "rectangle":
+		_, radii, _ := d.CornerRadii(n, t)
+		RoundedRect(b, box, radii)
+	case "ellipse":
+		inner, _ := d.EvalNum(n, "innerRadius", t)
+		start, _ := d.EvalNum(n, "startAngle", t)
+		sweep, _ := d.EvalNum(n, "sweepAngle", t)
+		ellipseShapeTo(b, box.X, box.Y, box.W, box.H, inner, start, sweep)
+	case "polygon":
+		count, _ := d.EvalNum(n, "polygonCount", t)
+		polygonTo(b, count, box)
+	case "path":
+		g, vb, err := nodeGeometry(d, n, t)
+		if err != nil {
+			return fmt.Errorf("%s has no usable geometry: %w", n.Label(), err)
+		}
+		sx, sy := scaleOf(vb.W, vb.H, float32(box.W), float32(box.H))
+		g.emit(b, box.X-float64(vb.X*sx), box.Y-float64(vb.Y*sy), float64(sx), float64(sy))
+	}
+	return nil
+}
+
 func (st *drawState) svgGeometry(n *pen.Node, r ui.Rect, t pen.Theme) *ui.Path {
 	sp, vb, err := nodeGeometry(st.d, n, t)
 	if err != nil {
 		return nil
 	}
-	sx, sy := scaleOf(vb.w, vb.h, r.W, r.H)
+	sx, sy := scaleOf(vb.W, vb.H, r.W, r.H)
 	sp.cap, sp.join = st.capJoin(n, t)
-	return sp.Path(r.X-vb.x*sx, r.Y-vb.y*sy, sx, sy)
+	return sp.Path(r.X-vb.X*sx, r.Y-vb.Y*sy, sx, sy)
 }
 
 // icon draws the bundled icon, else a dashed box with a question mark
@@ -520,23 +505,23 @@ func (st *drawState) icon(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 	library, _ := st.d.EvalStr(n, "library", t)
 	weight, _ := st.d.EvalNum(n, "weight", t)
 	r := boxRect(box)
-	c, ok := evalColor(st.d, defaultFill(n), t)
+	c, ok := EvalColor(st.d, defaultFill(n), t)
 	if !ok {
 		c = ui.RGB(32, 36, 48)
 	}
-	c = withAlpha(c, opacity)
-	if svg, problem := lookupIcon(library, name, weight); problem == "" {
+	c = WithAlpha(c, opacity)
+	if svg, problem := icons.Lookup(library, name, weight); problem == "" {
 		p.Icon(svg, r, c)
 		return
 	}
-	p.StrokeDashed(r, c, maxf(st.px(2), r.W/12), st.px(1.5))
+	p.StrokeDashed(r, c, max(st.px(2), r.W/12), st.px(1.5))
 	span := ui.Span{Text: "?", Size: r.H / 2, Color: c}
 	w, _ := p.MeasureText(0, span)
-	richText(p, r.X+(r.W-w)/2, r.Y+r.H/4, r.W, span)
+	RichText(p, r.X+(r.W-w)/2, r.Y+r.H/4, r.W, span)
 }
 
 // scriptPlaceholder marks a script node's region when it produced no
-// children; run errors are lettered on the node (SCRIPT-02).
+// children; run errors are lettered on the node.
 func (st *drawState) scriptPlaceholder(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
 	r := boxRect(box)
 	p.StrokeDashed(r, ui.RGBA(90, 140, 240, 0.5490), st.px(4), st.px(1))
@@ -550,7 +535,6 @@ func (st *drawState) scriptPlaceholder(p *ui.Painter, e *pen.Expanded, box pen.R
 	p.Text(r.X+st.px(4), r.Y+st.px(4), msg, st.px(11), ui.RGBA(90, 140, 240, 1).Alpha(opacity))
 }
 
-// browserNode draws a framed placeholder with the node's URL.
 func (st *drawState) browserNode(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
 	r := boxRect(box)
 	p.Fill(r, ui.RGBA(240, 242, 248, 1.0000), st.px(8))
@@ -558,8 +542,8 @@ func (st *drawState) browserNode(p *ui.Painter, e *pen.Expanded, box pen.Rect, t
 	bar := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: st.px(28)}
 	p.Fill(bar, ui.RGBA(226, 230, 240, 1.0000), st.px(8))
 	if url != "" {
-		richText(p, r.X+st.px(10), r.Y+st.px(7), r.W-st.px(20), ui.Span{Text: url, Size: st.px(12), Color: ui.RGB(70, 74, 90)})
+		RichText(p, r.X+st.px(10), r.Y+st.px(7), r.W-st.px(20), ui.Span{Text: url, Size: st.px(12), Color: ui.RGB(70, 74, 90)})
 	}
-	richText(p, r.X+st.px(16), r.Y+st.px(48), r.W-st.px(32), ui.Span{Text: "Browser node", Size: st.px(15), Weight: 600, Color: ui.RGB(70, 74, 90)})
-	richText(p, r.X+st.px(16), r.Y+st.px(72), r.W-st.px(32), ui.Span{Text: "Live page embedding requires a web runtime host.", Size: st.px(12), Color: ui.RGB(120, 124, 140)})
+	RichText(p, r.X+st.px(16), r.Y+st.px(48), r.W-st.px(32), ui.Span{Text: "Browser node", Size: st.px(15), Weight: 600, Color: ui.RGB(70, 74, 90)})
+	RichText(p, r.X+st.px(16), r.Y+st.px(72), r.W-st.px(32), ui.Span{Text: "Live page embedding requires a web runtime host.", Size: st.px(12), Color: ui.RGB(120, 124, 140)})
 }

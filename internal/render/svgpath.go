@@ -1,6 +1,6 @@
-package editor
+package render
 
-// svgpath.go: an SVG path-data parser producing geoPath command lists,
+// svgpath.go: an SVG path-data parser producing Geometry command lists,
 // which emit ui.Path values under transforms — used by path nodes
 // (geometry), icon paths, SVG import and SVG export. Supports
 // M L H V C S Q T A Z (absolute + relative).
@@ -13,48 +13,39 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-type rect4 struct {
-	x, y, w, h float32
+type Cmd struct {
+	Op  byte // 'M' 'L' 'C' 'Q' 'Z'
+	Pts [6]float32
 }
 
-// geoCmd is one flattened path instruction.
-type geoCmd struct {
-	op  byte // 'M' 'L' 'C' 'Q' 'Z'
-	pts [6]float32
-}
-
-// geoPath is an editable/transformable path: commands plus stroke
-// cosmetics.
-type geoPath struct {
-	cmds   []geoCmd
-	bounds rect4
+type Geometry struct {
+	Cmds   []Cmd
+	Bounds ui.Rect
 	cap    ui.LineCap
 	join   ui.LineJoin
 	dash   []float32
 }
 
-// emit sends the commands to b, transformed by scale then translate(dx,dy).
-func (g *geoPath) emit(b pathBuilder, dx, dy, sx, sy float64) {
+func (g *Geometry) emit(b PathBuilder, dx, dy, sx, sy float64) {
 	tx := func(x float32) float64 { return dx + float64(x)*sx }
 	ty := func(y float32) float64 { return dy + float64(y)*sy }
-	for _, c := range g.cmds {
-		switch c.op {
+	for _, c := range g.Cmds {
+		switch c.Op {
 		case 'M':
-			b.MoveTo(tx(c.pts[0]), ty(c.pts[1]))
+			b.MoveTo(tx(c.Pts[0]), ty(c.Pts[1]))
 		case 'L':
-			b.LineTo(tx(c.pts[0]), ty(c.pts[1]))
+			b.LineTo(tx(c.Pts[0]), ty(c.Pts[1]))
 		case 'C':
-			b.CubeTo(tx(c.pts[0]), ty(c.pts[1]), tx(c.pts[2]), ty(c.pts[3]), tx(c.pts[4]), ty(c.pts[5]))
+			b.CubeTo(tx(c.Pts[0]), ty(c.Pts[1]), tx(c.Pts[2]), ty(c.Pts[3]), tx(c.Pts[4]), ty(c.Pts[5]))
 		case 'Q':
-			b.QuadTo(tx(c.pts[0]), ty(c.pts[1]), tx(c.pts[2]), ty(c.pts[3]))
+			b.QuadTo(tx(c.Pts[0]), ty(c.Pts[1]), tx(c.Pts[2]), ty(c.Pts[3]))
 		case 'Z':
 			b.Close()
 		}
 	}
 }
 
-// Path emits a ui.Path transformed by translate(dx,dy) then scale.
-func (g *geoPath) Path(dx, dy, sx, sy float32) *ui.Path {
+func (g *Geometry) Path(dx, dy, sx, sy float32) *ui.Path {
 	p := &ui.Path{}
 	g.emit(uiBuilder{p}, float64(dx), float64(dy), float64(sx), float64(sy))
 	p.Cap(g.cap).Join(g.join)
@@ -64,44 +55,37 @@ func (g *geoPath) Path(dx, dy, sx, sy float32) *ui.Path {
 	return p
 }
 
-// scaled returns a ui.Path fitted into rect r from a 24×24 grid.
-func (g *geoPath) scaled(r ui.Rect) *ui.Path {
-	return g.Path(r.X, r.Y, r.W/24, r.H/24)
-}
-
-// append adds a command and grows bounds.
-func (g *geoPath) append(op byte, pts ...float32) {
-	var c geoCmd
-	c.op = op
-	copy(c.pts[:], pts)
-	g.cmds = append(g.cmds, c)
+func (g *Geometry) append(op byte, pts ...float32) {
+	var c Cmd
+	c.Op = op
+	copy(c.Pts[:], pts)
+	g.Cmds = append(g.Cmds, c)
 	for i := 0; i+1 < len(pts); i += 2 {
 		g.grow(pts[i], pts[i+1])
 	}
 }
 
-func (g *geoPath) grow(x, y float32) {
-	if len(g.cmds) == 0 && g.bounds.w == 0 && g.bounds.h == 0 {
-		g.bounds = rect4{x, y, 0, 0}
+func (g *Geometry) grow(x, y float32) {
+	if len(g.Cmds) == 0 && g.Bounds.W == 0 && g.Bounds.H == 0 {
+		g.Bounds = ui.Rect{X: x, Y: y}
 	}
-	if x < g.bounds.x {
-		g.bounds.w += g.bounds.x - x
-		g.bounds.x = x
+	if x < g.Bounds.X {
+		g.Bounds.W += g.Bounds.X - x
+		g.Bounds.X = x
 	}
-	if y < g.bounds.y {
-		g.bounds.h += g.bounds.y - y
-		g.bounds.y = y
+	if y < g.Bounds.Y {
+		g.Bounds.H += g.Bounds.Y - y
+		g.Bounds.Y = y
 	}
-	if x > g.bounds.x+g.bounds.w {
-		g.bounds.w = x - g.bounds.x
+	if x > g.Bounds.X+g.Bounds.W {
+		g.Bounds.W = x - g.Bounds.X
 	}
-	if y > g.bounds.y+g.bounds.h {
-		g.bounds.h = y - g.bounds.y
+	if y > g.Bounds.Y+g.Bounds.H {
+		g.Bounds.H = y - g.Bounds.Y
 	}
 }
 
-// parseSVGPath parses SVG path data into a geoPath.
-func parseSVGPath(d string) (*geoPath, error) {
+func ParseSVGPath(d string) (*Geometry, error) {
 	p := &svgParser{s: d}
 	if err := p.parse(); err != nil {
 		return nil, err
@@ -112,7 +96,7 @@ func parseSVGPath(d string) (*geoPath, error) {
 type svgParser struct {
 	s      string
 	i      int
-	g      *geoPath
+	g      *Geometry
 	x, y   float32 // current point
 	sx, sy float32 // subpath start
 	pc     byte    // previous command (lowercase)
@@ -124,7 +108,7 @@ func (p *svgParser) err(format string, a ...any) error {
 }
 
 func (p *svgParser) parse() error {
-	p.g = &geoPath{bounds: rect4{math.MaxFloat32, math.MaxFloat32, -math.MaxFloat32, -math.MaxFloat32}}
+	p.g = &Geometry{Bounds: ui.Rect{X: math.MaxFloat32, Y: math.MaxFloat32, W: -math.MaxFloat32, H: -math.MaxFloat32}}
 	for {
 		p.skip()
 		if p.i >= len(p.s) {
@@ -139,11 +123,11 @@ func (p *svgParser) parse() error {
 			return err
 		}
 	}
-	if len(p.g.cmds) == 0 {
-		p.g.bounds = rect4{}
+	if len(p.g.Cmds) == 0 {
+		p.g.Bounds = ui.Rect{}
 	} else {
-		p.g.bounds.w -= p.g.bounds.x
-		p.g.bounds.h -= p.g.bounds.y
+		p.g.Bounds.W -= p.g.Bounds.X
+		p.g.Bounds.H -= p.g.Bounds.Y
 	}
 	return nil
 }
@@ -194,21 +178,6 @@ func (p *svgParser) number() (float32, error) {
 		return 0, p.err("bad number %q", p.s[start:p.i])
 	}
 	return float32(f), nil
-}
-
-func (p *svgParser) pt(x, y float32) {
-	if x < p.g.bounds.x {
-		p.g.bounds.x = x
-	}
-	if y < p.g.bounds.y {
-		p.g.bounds.y = y
-	}
-	if x > p.g.bounds.x+p.g.bounds.w {
-		p.g.bounds.w = x
-	}
-	if y > p.g.bounds.y+p.g.bounds.h {
-		p.g.bounds.h = y
-	}
 }
 
 func (p *svgParser) command(cmd byte) error {
@@ -358,7 +327,6 @@ func (p *svgParser) nums(n int) ([]float32, error) {
 	return out, nil
 }
 
-// arc approximates an SVG elliptical arc with cubic segments.
 func (p *svgParser) arc(rx, ry, rot float32, large, sweep bool, x2, y2 float32) {
 	x1, y1 := p.x, p.y
 	if rx == 0 || ry == 0 {

@@ -1,0 +1,130 @@
+package session
+
+import (
+	"image"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"penpoc/internal/benchdoc"
+	"penpoc/internal/pen"
+)
+
+const cullDoc = `{"version":"2.22","children":[
+ {"id":"page","type":"frame","layout":"none","x":0,"y":0,"width":400,"height":200,"fill":"#FFFFFF","children":[
+  {"id":"card","type":"rectangle","x":20,"y":20,"width":80,"height":60,"fill":"#3366FF",
+   "effect":{"type":"shadow","shadowType":"outer","offset":{"x":30,"y":10},"blur":12,"color":"#000000"}},
+  {"id":"tilted","type":"frame","layout":"none","x":150,"y":40,"width":100,"height":50,"rotation":30,"fill":"#FF8800","children":[
+    {"id":"tilted-dot","type":"rectangle","x":60,"y":10,"width":30,"height":30,"fill":"#000000"}]},
+  {"id":"label","type":"text","x":210,"y":150,"width":40,"height":16,"content":"A long caption that runs past its box","fontSize":14,"fill":"#000000"},
+  {"id":"far","type":"rectangle","x":360,"y":120,"width":30,"height":30,"fill":"#AA0000"}]}]}`
+
+func cullSession(t *testing.T) *Session {
+	t.Helper()
+	doc, err := pen.Parse(strings.NewReader(cullDoc), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(doc)
+}
+
+func TestRegionRenderMatchesTheSameRegionOfTheWholeRender(t *testing.T) {
+	s := cullSession(t)
+	whole := s.renderRegion(pen.Rect{W: 400, H: 200}, 1)
+	for _, region := range []pen.Rect{
+		{X: 0, Y: 0, W: 200, H: 200},
+		{X: 100, Y: 0, W: 120, H: 100},
+		{X: 200, Y: 100, W: 200, H: 100},
+		{X: 265, Y: 45, W: 70, H: 70},
+		{X: 330, Y: 0, W: 70, H: 200},
+	} {
+		got := s.renderRegion(region, 1)
+		want := whole.SubImage(image.Rect(int(region.X), int(region.Y), int(region.X+region.W), int(region.Y+region.H))).(*image.RGBA)
+		for y := 0; y < int(region.H); y++ {
+			for x := 0; x < int(region.W); x++ {
+				if g, w := got.RGBAAt(x, y), want.RGBAAt(want.Rect.Min.X+x, want.Rect.Min.Y+y); g != w {
+					t.Fatalf("region %v differs at (%d,%d): %v, want %v", region, x, y, g, w)
+				}
+			}
+		}
+	}
+}
+
+// benchViewport is a typical window canvas, painted at 1x.
+const (
+	benchViewportW = 1440
+	benchViewportH = 900
+)
+
+// forEachBenchKind runs fn as one sub-benchmark per generated document kind,
+// with a function that opens a fresh session on it.
+func forEachBenchKind(b *testing.B, fn func(b *testing.B, open func() *Session)) {
+	kinds := []struct {
+		name     string
+		generate func(dir string) (benchdoc.Paths, error)
+	}{
+		{"multi-screen", benchdoc.MultiScreen},
+		{"image-heavy", benchdoc.ImageHeavy},
+	}
+	for _, k := range kinds {
+		b.Run(k.name, func(b *testing.B) {
+			paths, err := k.generate(b.TempDir())
+			if err != nil {
+				b.Fatal(err)
+			}
+			data, err := os.ReadFile(paths.Design)
+			if err != nil {
+				b.Fatal(err)
+			}
+			open := func() *Session {
+				doc, err := pen.Parse(strings.NewReader(string(data)), filepath.Dir(paths.Design))
+				if err != nil {
+					b.Fatal(err)
+				}
+				return New(doc)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			fn(b, open)
+		})
+	}
+}
+
+// BenchmarkRender paints the whole document at 1x through the export path,
+// with images already decoded, and reports the heap the opened and fully
+// painted session keeps alive (document, layout and decoded images).
+func BenchmarkRender(b *testing.B) {
+	forEachBenchKind(b, func(b *testing.B, open func() *Session) {
+		s := open()
+		box := s.documentBox()
+		s.renderRegion(box, 1) // decode images once
+		b.ResetTimer()
+		for b.Loop() {
+			s.renderRegion(box, 1)
+		}
+		b.StopTimer()
+		b.ReportMetric(box.W*box.H/1e6, "megapixels")
+		b.ReportMetric(benchdoc.RetainedHeapMB(func() any {
+			s := open()
+			s.renderRegion(s.documentBox(), 1)
+			return s
+		}), "heap-MB")
+		runtime.KeepAlive(s) // keep the baseline session out of the measured delta
+	})
+}
+
+// BenchmarkRenderViewport paints one window-sized region at 1x, the cost of
+// a canvas frame at that size.
+func BenchmarkRenderViewport(b *testing.B) {
+	forEachBenchKind(b, func(b *testing.B, open func() *Session) {
+		s := open()
+		box := pen.Rect{X: 0, Y: 0, W: benchViewportW, H: benchViewportH}
+		s.renderRegion(box, 1)
+		b.ResetTimer()
+		for b.Loop() {
+			s.renderRegion(box, 1)
+		}
+	})
+}

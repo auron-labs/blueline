@@ -1,6 +1,6 @@
-package editor
+package render
 
-// render_mesh.go paints mesh gradient fills. The bezier grid is rasterised once
+// mesh.go paints mesh gradient fills. The bezier grid is rasterised once
 // into a small bitmap, which is kept while the grid and its resolved colours
 // are unchanged, and a shader stretches that bitmap over the layer, so any
 // shape, size or zoom reuses the same pixels.
@@ -21,7 +21,6 @@ import (
 // meshResolution is the side, in pixels, of the bitmap a mesh is rasterised to.
 const meshResolution = 256
 
-// maxMeshBitmaps bounds the mesh bitmaps kept; the rest are rebuilt on demand.
 const maxMeshBitmaps = 32
 
 var meshPass = shader.MustCompile(`package main
@@ -35,18 +34,16 @@ func Fragment(dst vec4, pos vec2) vec4 {
 }
 `)
 
-// meshFill paints a mesh gradient into the rect, or into path when non-nil.
-func (st *drawState) meshFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius float32, m map[string]any, t pen.Theme, opacity float32) {
-	spec := pen.ReadMesh(m)
+func (st *drawState) meshFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius float32, pt *pen.Paint, t pen.Theme, opacity float32) {
+	spec := pt.Mesh
 	if !spec.Valid() {
 		return
 	}
-	raw := pen.MeshColors(m, spec)
-	colors := make([]ui.Color, len(raw))
-	for i, c := range raw {
-		colors[i], _ = evalColor(st.d, c, t)
+	colors := make([]ui.Color, len(pt.MeshColors))
+	for i, c := range pt.MeshColors {
+		colors[i] = UIColor(c)
 	}
-	if v, err := st.d.Eval(m["opacity"], t); err == nil {
+	if v, err := st.d.Eval(pt.Object()["opacity"], t); err == nil {
 		if f, ok := pen.Number(v); ok {
 			opacity *= float32(max(0, min(1, f)))
 		}
@@ -64,7 +61,7 @@ func (st *drawState) meshFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius fl
 // A nil cache rasterises every time.
 func (c *ImageCache) meshBitmap(spec pen.MeshSpec, colors []ui.Color) *ui.Bitmap {
 	if c == nil {
-		return ui.NewBitmap(rasterizeMesh(spec, colors))
+		return ui.NewBitmap(RasterizeMesh(spec, colors))
 	}
 	key := meshKey(spec, colors)
 	c.mu.Lock()
@@ -75,12 +72,11 @@ func (c *ImageCache) meshBitmap(spec pen.MeshSpec, colors []ui.Color) *ui.Bitmap
 	if len(c.meshes) >= maxMeshBitmaps || c.meshes == nil {
 		c.meshes = map[string]*ui.Bitmap{}
 	}
-	b := ui.NewBitmap(rasterizeMesh(spec, colors))
+	b := ui.NewBitmap(RasterizeMesh(spec, colors))
 	c.meshes[key] = b
 	return b
 }
 
-// meshKey identifies the pixels a mesh rasterises to.
 func meshKey(spec pen.MeshSpec, colors []ui.Color) string {
 	var b strings.Builder
 	num := func(v float64) { b.WriteString(strconv.FormatFloat(v, 'g', -1, 64)); b.WriteByte(',') }
@@ -103,15 +99,14 @@ func meshKey(spec pen.MeshSpec, colors []ui.Color) string {
 	return b.String()
 }
 
-// meshVertex is a point of the rasterised mesh with its premultiplied colour.
 type meshVertex struct {
 	x, y       float64
 	r, g, b, a float64
 }
 
-// rasterizeMesh draws every patch of the mesh as small triangles whose
+// RasterizeMesh draws every patch of the mesh as small triangles whose
 // corners carry the bilinearly blended vertex colours.
-func rasterizeMesh(spec pen.MeshSpec, colors []ui.Color) *image.RGBA {
+func RasterizeMesh(spec pen.MeshSpec, colors []ui.Color) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, meshResolution, meshResolution))
 	premul := make([][4]float64, len(colors))
 	for i, c := range colors {

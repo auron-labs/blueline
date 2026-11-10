@@ -1,6 +1,6 @@
-package editor
+package render
 
-// render_blend.go composites fills and strokes that have a blend mode other
+// blend.go composites fills and strokes that have a blend mode other
 // than normal. The painter only paints source-over, so the paint is drawn to
 // an offscreen layer and a shader that reads what is already painted beneath
 // combines the two with the W3C compositing formulas.
@@ -173,7 +173,6 @@ func Fragment(dst vec4, pos vec2) vec4 {
 }
 `)
 
-// blendIndex is the number the shader knows a mode by; unknown modes are 0.
 func blendIndex(mode string) int {
 	return max(0, slices.Index(pen.BlendModes, mode))
 }
@@ -186,7 +185,6 @@ func (st *drawState) blendedPaint(p *ui.Painter, e *pen.Expanded, stage int, are
 	if area.W <= 0 || area.H <= 0 {
 		return
 	}
-	// Layer pixels per painter unit.
 	q := st.zoom * float64(p.Scale()) / float64(st.px(1))
 	q = min(q, maxLayerSide/float64(area.W), maxLayerSide/float64(area.H))
 	w, h := max(1, int(math.Ceil(float64(area.W)*q))), max(1, int(math.Ceil(float64(area.H)*q)))
@@ -202,7 +200,6 @@ func (st *drawState) blendedPaint(p *ui.Painter, e *pen.Expanded, stage int, are
 	})
 }
 
-// visibleArea is the part of area inside vis.
 func visibleArea(area, vis ui.Rect) ui.Rect {
 	x0, y0 := max(area.X, vis.X), max(area.Y, vis.Y)
 	x1, y1 := min(area.X+area.W, vis.X+vis.W), min(area.Y+area.H, vis.Y+vis.H)
@@ -211,19 +208,19 @@ func visibleArea(area, vis ui.Rect) ui.Rect {
 
 // paintFills paints fills in order, compositing those with a blend mode with
 // everything painted beneath them, the earlier fills included.
-func (st *drawState) paintFills(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Path, radius float32, fills []any, t pen.Theme, opacity float32) {
-	for i, f := range fills {
-		mode := pen.PaintBlendMode(f)
-		if mode == pen.BlendModes[0] || !pen.PaintEnabled(f) {
-			st.fill(p, e, r, path, radius, f, t, opacity)
+func (st *drawState) paintFills(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Path, radius float32, fills []pen.Paint, t pen.Theme, opacity float32) {
+	for i := range fills {
+		pt := &fills[i]
+		if pt.Blend == pen.BlendModes[0] {
+			st.fill(p, e, r, path, radius, pt, t, opacity)
 			continue
 		}
 		area := r
 		if path != nil {
 			area = path.Bounds()
 		}
-		st.blendedPaint(p, e, blendStage+2*i, inflateRect(area, 1), mode, func(cp *ui.Painter) {
-			st.fill(cp, e, r, path, radius, f, t, opacity)
+		st.blendedPaint(p, e, blendStage+2*pt.Index, inflateRect(area, 1), pt.Blend, func(cp *ui.Painter) {
+			st.fill(cp, e, r, path, radius, pt, t, opacity)
 		})
 	}
 }

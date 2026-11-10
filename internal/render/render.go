@@ -1,4 +1,5 @@
-package editor
+// Package render paints an expanded, laid-out document onto a mygo painter.
+package render
 
 // render.go paints an expanded, laid-out document tree. It interprets
 // every appearance property of the schema that the mygo painter can
@@ -9,86 +10,36 @@ package editor
 
 import (
 	"math"
-	"sort"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 
 	"penpoc/internal/pen"
 )
 
-// colorParse converts "#RGB" | "#RRGGBB" | "#RRGGBBAA" to ui.Color. Every
-// colour of every node passes through it on each paint.
-func colorParse(s string) (ui.Color, bool) {
-	s = strings.TrimPrefix(s, "#")
-	var v [4]uint8
-	v[3] = 255
-	switch len(s) {
-	case 3:
-		for i := range 3 {
-			d, ok := hexDigit(s[i])
-			if !ok {
-				return ui.Color{}, false
-			}
-			v[i] = d * 17
-		}
-	case 6, 8:
-		for i := 0; i < len(s); i += 2 {
-			hi, ok1 := hexDigit(s[i])
-			lo, ok2 := hexDigit(s[i+1])
-			if !ok1 || !ok2 {
-				return ui.Color{}, false
-			}
-			v[i/2] = hi<<4 | lo
-		}
-	default:
+// ParseColor converts a hex colour to ui.Color. Every colour of every node
+// passes through it on each paint.
+func ParseColor(s string) (ui.Color, bool) {
+	r, g, b, a, ok := pen.ParseHexColor(s)
+	if !ok {
 		return ui.Color{}, false
 	}
-	return ui.RGBA(v[0], v[1], v[2], float32(v[3])/255), true
+	return ui.RGBA(r, g, b, float32(a)/255), true
 }
 
-func hexDigit(c byte) (uint8, bool) {
-	switch {
-	case c >= '0' && c <= '9':
-		return c - '0', true
-	case c >= 'a' && c <= 'f':
-		return c - 'a' + 10, true
-	case c >= 'A' && c <= 'F':
-		return c - 'A' + 10, true
-	}
-	return 0, false
+func UIColor(c pen.Color) ui.Color {
+	return ui.RGBA(c.R, c.G, c.B, float32(c.A)/255)
 }
 
-// evalColor resolves a fill-ish value to a color when it is a plain
+// EvalColor resolves a fill-ish value to a color when it is a plain
 // color string or a {type:"color"} fill.
-func evalColor(d *pen.Document, v any, t pen.Theme) (ui.Color, bool) {
-	v, err := d.Eval(v, t)
-	if err != nil {
+func EvalColor(d *pen.Document, v any, t pen.Theme) (ui.Color, bool) {
+	c, ok := pen.EvalColor(d, v, t)
+	if !ok {
 		return ui.Color{}, false
 	}
-	if s, ok := v.(string); ok {
-		return colorParse(s)
-	}
-	if m, ok := v.(map[string]any); ok {
-		if m["type"] == "color" {
-			return evalColor(d, m["color"], t)
-		}
-	}
-	return ui.Color{}, false
+	return UIColor(c), true
 }
 
-// fillList normalizes the fill property to a slice (single or array).
-func fillList(v any) []any {
-	if v == nil {
-		return nil
-	}
-	if list, ok := v.([]any); ok {
-		return list
-	}
-	return []any{v}
-}
-
-// drawState carries layout + render options through the walk.
 type drawState struct {
 	d      *pen.Document
 	boxes  map[*pen.Expanded]pen.Rect
@@ -99,8 +50,7 @@ type drawState struct {
 	// baked says the painter has no scale: every length and position is
 	// multiplied by zoom as it is drawn. A scaling transform would turn each
 	// clip into a mask the GPU must rasterise on the CPU.
-	baked bool
-	// themes memoises ThemeAt for this paint.
+	baked  bool
 	themes *pen.ThemeCache
 	// visible, when set, is the document-space region being painted; nodes
 	// whose visual bounds miss it are skipped. extents memoises those bounds.
@@ -109,8 +59,7 @@ type drawState struct {
 	// transformed counts the rotated or flipped ancestors being painted
 	// inside; their local frame is no longer the document's, so no culling.
 	transformed int
-	// selOut records boxes of selected nodes for chrome drawing.
-	debug bool
+	debug       bool
 }
 
 // themeAt is the theme at e, memoised for this paint. The result is shared and
@@ -122,28 +71,27 @@ func (st *drawState) themeAt(e *pen.Expanded) pen.Theme {
 	return st.themes.At(e)
 }
 
-// renderDocument paints the whole document into p at origin (canvas transform
+// Draw paints the whole document into p at origin (canvas transform
 // is applied by the caller, which passes its scale as zoom).
-func renderDocument(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64) {
-	renderVisible(d, p, boxes, roots, meas, images, zoom, nil)
+func Draw(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64) {
+	DrawVisible(d, p, boxes, roots, meas, images, zoom, nil)
 }
 
-// renderVisible is renderDocument for a painter that shows only the visible
+// DrawVisible is Draw for a painter that shows only the visible
 // document region (nil paints everything); elements outside it are skipped.
-func renderVisible(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64, visible *pen.Rect) {
-	renderScaled(d, p, boxes, roots, meas, images, zoom, visible, false)
+func DrawVisible(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64, visible *pen.Rect) {
+	DrawScaled(d, p, boxes, roots, meas, images, zoom, visible, false)
 }
 
-// renderScaled is renderVisible for a painter whose only transform is a
+// DrawScaled is DrawVisible for a painter whose only transform is a
 // translation: the zoom is baked into the geometry instead of the painter.
-func renderScaled(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64, visible *pen.Rect, baked bool) {
+func DrawScaled(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64, visible *pen.Rect, baked bool) {
 	st := &drawState{d: d, boxes: boxes, meas: meas, images: images, zoom: zoom, visible: visible, baked: baked}
 	for _, e := range roots {
 		st.node(p, e, 1)
 	}
 }
 
-// px converts a length in document units to the painter's units.
 func (st *drawState) px(v float64) float32 {
 	if st.baked {
 		v *= st.zoom
@@ -161,7 +109,7 @@ func (st *drawState) crispLine(w float32) (width, ink float32) {
 	if !st.baked || w <= 0 {
 		return w, 1
 	}
-	width = maxf(roundf(w), 1)
+	width = max(roundf(w), 1)
 	return width, min(w/width, 1)
 }
 
@@ -174,7 +122,6 @@ func (st *drawState) edge(v float32) float32 {
 	return roundf(v)
 }
 
-// scaleBox converts a document-space box to the painter's units.
 func (st *drawState) scaleBox(b pen.Rect) pen.Rect {
 	if !st.baked {
 		return b
@@ -182,7 +129,6 @@ func (st *drawState) scaleBox(b pen.Rect) pen.Rect {
 	return pen.Rect{X: b.X * st.zoom, Y: b.Y * st.zoom, W: b.W * st.zoom, H: b.H * st.zoom}
 }
 
-// culled reports whether e paints entirely outside the visible region.
 func (st *drawState) culled(e *pen.Expanded) bool {
 	if st.visible == nil || st.transformed > 0 {
 		return false
@@ -203,7 +149,6 @@ func (st *drawState) tooSmall(box pen.Rect) bool {
 	return st.visible != nil && box.W*st.zoom < 0.5 && box.H*st.zoom < 0.5
 }
 
-// node paints one expanded element and its children.
 func (st *drawState) node(p *ui.Painter, e *pen.Expanded, opacity float32) {
 	box, ok := st.boxes[e]
 	if !ok {
@@ -215,7 +160,6 @@ func (st *drawState) node(p *ui.Painter, e *pen.Expanded, opacity float32) {
 	n := e.Node
 	t := st.themeAt(e)
 
-	// enabled=false hides the node entirely (schema `enabled`).
 	if en, ok := st.d.EvalBool(n, "enabled", t); ok && !en {
 		return
 	}
@@ -229,12 +173,11 @@ func (st *drawState) node(p *ui.Painter, e *pen.Expanded, opacity float32) {
 	st.content(p, e, box, t, opacity)
 }
 
-// content paints the node and its children inside the node's transform and clip.
 func (st *drawState) content(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
-	xf := nodeXform(st.d, e, box, st.themeAt(e))
+	xf := st.d.NodeTransform(e, box, st.themeAt(e))
 	draw := func() {
 		st.paint(p, e, box, t, opacity)
-		if !xf.identity() {
+		if !xf.Identity() {
 			st.transformed++
 			defer func() { st.transformed-- }()
 		}
@@ -252,22 +195,22 @@ func (st *drawState) content(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen
 	st.withTransform(p, xf, draw)
 }
 
-// withTransform draws fn inside x, the transform that rotation.go inverts
+// withTransform draws fn inside x, the transform that Transform.Invert undoes
 // for hit testing: axis flips about the box centre, then clockwise rotation
 // about the box's top-left corner.
-func (st *drawState) withTransform(p *ui.Painter, x xform, fn func()) {
-	if x.identity() {
+func (st *drawState) withTransform(p *ui.Painter, x pen.Transform, fn func()) {
+	if x.Identity() {
 		fn()
 		return
 	}
-	box := st.scaleBox(x.box)
-	p.Transform(ui.Rotation(float32(x.rot)), float32(box.X), float32(box.Y), func() {
-		if x.flipX || x.flipY {
+	box := st.scaleBox(x.Box)
+	p.Transform(ui.Rotation(float32(x.Rot)), float32(box.X), float32(box.Y), func() {
+		if x.FlipX || x.FlipY {
 			sx, sy := float32(1), float32(1)
-			if x.flipX {
+			if x.FlipX {
 				sx = -1
 			}
-			if x.flipY {
+			if x.FlipY {
 				sy = -1
 			}
 			p.Transform(ui.Scaling(sx, sy), float32(box.X+box.W/2), float32(box.Y+box.H/2), fn)
@@ -281,48 +224,6 @@ func boxRect(b pen.Rect) ui.Rect {
 	return ui.Rect{X: float32(b.X), Y: float32(b.Y), W: float32(b.W), H: float32(b.H)}
 }
 
-// radii resolves cornerRadius (uniform or [4]).
-func (st *drawState) radii(n *pen.Node, t pen.Theme) (float64, [4]float64, bool) {
-	return cornerRadii(st.d, n, t)
-}
-
-// cornerRadii resolves cornerRadius (uniform or [4]) as the largest radius
-// and the per-corner values.
-func cornerRadii(d *pen.Document, n *pen.Node, t pen.Theme) (float64, [4]float64, bool) {
-	raw, ok := n.Props["cornerRadius"]
-	if !ok {
-		return 0, [4]float64{}, false
-	}
-	v, err := d.Eval(raw, t)
-	if err != nil {
-		return 0, [4]float64{}, false
-	}
-	if f, ok := pen.Number(v); ok {
-		return f, [4]float64{f, f, f, f}, true
-	}
-	if list, ok := v.([]any); ok && len(list) == 4 {
-		var r [4]float64
-		for i, x := range list {
-			value, err := d.Eval(x, t)
-			if err != nil {
-				return 0, [4]float64{}, false
-			}
-			f, _ := pen.Number(value)
-			r[i] = f
-		}
-		m := r[0]
-		for _, x := range r[1:] {
-			if x > m {
-				m = x
-			}
-		}
-		return m, r, true
-	}
-	return 0, [4]float64{}, false
-}
-
-// shapePath returns the node's silhouette as a path for shape types
-// (ellipse, polygon, path), nil for rounded-rect types.
 func (st *drawState) shapePath(e *pen.Expanded, r ui.Rect, t pen.Theme) *ui.Path {
 	n := e.Node
 	switch n.Type {
@@ -339,27 +240,22 @@ func (st *drawState) shapePath(e *pen.Expanded, r ui.Rect, t pen.Theme) *ui.Path
 		return ellipsePath(r.X, r.Y, r.W, r.H, float32(inner), float32(start), float32(sweep))
 	case "polygon":
 		count, _ := st.d.EvalNum(n, "polygonCount", t)
-		if count < 3 {
-			count = 3
-		}
-		return polygonPath(r, int(count+0.5))
+		return polygonPath(r, count)
 	case "path":
 		return st.svgGeometry(n, r, t)
 	}
 	return nil
 }
 
-// paint draws the node's own appearance (fills, stroke, effects, text).
 func (st *drawState) paint(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
 	n := e.Node
 	world := box
 	box = st.scaleBox(box)
 	r := boxRect(box)
-	maxR, _, _ := st.radii(n, t)
+	maxR, _, _ := st.d.CornerRadii(n, t)
 	maxR = float64(st.px(maxR))
 	path := st.shapePath(e, r, t)
 
-	// Effects that draw behind the fill: outer shadows and background blur.
 	st.effects(p, e, r, t, opacity, false)
 
 	// Fills in order (text/icon use fill as ink, handled by their
@@ -367,12 +263,10 @@ func (st *drawState) paint(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.T
 	switch n.Type {
 	case "text", "icon":
 	default:
-		if v, ok := n.Props["fill"]; ok {
-			st.paintFills(p, e, r, path, float32(maxR), fillList(v), t, opacity)
-		}
+		var buf [4]pen.Paint
+		st.paintFills(p, e, r, path, float32(maxR), pen.ResolvePaints(buf[:0], st.d, n.Props["fill"], t), t, opacity)
 	}
 
-	// Type-specific content.
 	switch n.Type {
 	case "text":
 		st.text(p, e, world, t, opacity)
@@ -386,53 +280,31 @@ func (st *drawState) paint(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.T
 		st.browserNode(p, e, box, t, opacity)
 	}
 
-	// Stroke above fills.
 	st.stroke(p, e, r, path, float32(maxR), t, opacity)
 
-	// Inner shadows and remaining effects on top.
 	st.effects(p, e, r, t, opacity, true)
 }
 
-// fillOne paints one fill entry, into path when non-nil else the
-// rounded rect.
-func (st *drawState) fill(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Path, radius float32, f any, t pen.Theme, opacity float32) {
-	if m, ok := f.(map[string]any); ok {
-		if en, ok := m["enabled"]; ok {
-			if b, ok := en.(bool); ok && !b {
-				return
-			}
+func (st *drawState) fill(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Path, radius float32, pt *pen.Paint, t pen.Theme, opacity float32) {
+	switch pt.Kind {
+	case pen.SolidPaint:
+		if pt.HasColor {
+			st.paintFill(p, r, path, WithAlpha(UIColor(pt.Color), opacity), radius)
 		}
-		switch m["type"] {
-		case "color", nil:
-			if c, ok := evalColor(st.d, m["color"], t); ok {
-				st.paintFill(p, r, path, withAlpha(c, opacity), radius)
-			}
-			return
-		case "gradient":
-			st.gradientFill(p, r, path, radius, m, t, opacity)
-			return
-		case "image":
-			st.imageFill(p, e, r, radius, m, t, opacity)
-			return
-		case pen.PaintMeshGradientType:
-			st.meshFill(p, r, path, radius, m, t, opacity)
-			return
-		case "shader":
-			// Approximation: flat tint + dashed outline so the fill's
-			// presence is visible without shader support.
-			st.paintFill(p, r, path, ui.RGBA(120, 90, 240, 0.1569), radius)
-			p.StrokeDashed(r, ui.RGBA(120, 90, 240, 0.6275), radius, st.px(1))
-			return
-		}
-		return
-	}
-	if c, ok := evalColor(st.d, f, t); ok {
-		st.paintFill(p, r, path, withAlpha(c, opacity), radius)
-		return
+	case pen.GradientPaint:
+		st.gradientFill(p, r, path, radius, pt, opacity)
+	case pen.ImagePaint:
+		st.imageFill(p, e, r, radius, pt, t, opacity)
+	case pen.MeshPaint:
+		st.meshFill(p, r, path, radius, pt, t, opacity)
+	case pen.ShaderPaint:
+		// Approximation: flat tint + dashed outline so the fill's
+		// presence is visible without shader support.
+		st.paintFill(p, r, path, ui.RGBA(120, 90, 240, 0.1569), radius)
+		p.StrokeDashed(r, ui.RGBA(120, 90, 240, 0.6275), radius, st.px(1))
 	}
 }
 
-// paintFill fills either a path or a rounded rect.
 func (st *drawState) paintFill(p *ui.Painter, r ui.Rect, path *ui.Path, c ui.Color, radius float32) {
 	if path != nil {
 		p.FillPath(path, c)
@@ -441,36 +313,16 @@ func (st *drawState) paintFill(p *ui.Painter, r ui.Rect, path *ui.Path, c ui.Col
 	}
 }
 
-// gradientFill maps pen gradients to the painter's gradient ops.
-func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius float32, m map[string]any, t pen.Theme, opacity float32) {
-	var stops []ui.GradientStop
-	if cols, ok := m["colors"].([]any); ok {
-		for _, item := range cols {
-			cm, ok := item.(map[string]any)
-			if !ok {
-				continue
-			}
-			c, ok := evalColor(st.d, cm["color"], t)
-			if !ok {
-				continue
-			}
-			pos, _ := pen.Number(cm["position"])
-			stops = append(stops, ui.GradientStop{Color: withAlpha(c, opacity), At: float32(pos)})
-		}
-	}
-	if len(stops) == 0 {
+func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius float32, pt *pen.Paint, opacity float32) {
+	if len(pt.Stops) == 0 {
 		return
 	}
-	if o, ok := m["opacity"]; ok {
-		if f, ok := pen.Number(o); ok {
-			for i := range stops {
-				stops[i].Color = withAlpha(stops[i].Color, float32(f))
-			}
-		}
+	stops := make([]ui.GradientStop, len(pt.Stops))
+	for i, s := range pt.Stops {
+		stops[i] = ui.GradientStop{Color: WithAlpha(WithAlpha(UIColor(s.Color), opacity), float32(pt.Opacity)), At: float32(s.At)}
 	}
-	sort.SliceStable(stops, func(i, j int) bool { return stops[i].At < stops[j].At })
 
-	spec := pen.ReadGradient(m)
+	spec := pt.Gradient
 	switch spec.Type {
 	case "radial":
 		if path != nil {
@@ -485,7 +337,7 @@ func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radiu
 		} else {
 			p.FillConicGradient(r, g, radius)
 		}
-	default: // linear
+	default:
 		angle, from, to := pen.CSSLinear(spec, float64(r.W), float64(r.H))
 		g := ui.LinearGradient{Angle: float32(angle), Stops: stretchStops(stops, from, to)}
 		if path != nil {
@@ -496,9 +348,8 @@ func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radiu
 	}
 }
 
-// imageFill draws an image fill honoring mode cover|contain|stretch, its crop
-// transform and its opacity.
-func (st *drawState) imageFill(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius float32, m map[string]any, t pen.Theme, opacity float32) {
+func (st *drawState) imageFill(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius float32, pt *pen.Paint, t pen.Theme, opacity float32) {
+	m := pt.Object()
 	if st.images == nil {
 		p.Fill(r, ui.RGBA(160, 160, 170, 0.2353), radius)
 		return
@@ -512,10 +363,7 @@ func (st *drawState) imageFill(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius
 	}
 	mode, _ := m["mode"].(string)
 	crop := pen.ReadCrop(m["transform"])
-	alpha := opacity
-	if o, ok := pen.Number(m["opacity"]); ok {
-		alpha *= float32(o)
-	}
+	alpha := opacity * float32(pt.Opacity)
 	if crop != pen.IdentityCrop || alpha < 1 {
 		drawCroppedImage(p, img, r, radius, mode, crop, alpha)
 		return
@@ -534,7 +382,6 @@ func (st *drawState) imageFill(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius
 	})
 }
 
-// stroke paints the node stroke honoring width/alignment.
 func (st *drawState) stroke(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Path, radius float32, t pen.Theme, opacity float32) {
 	n := e.Node
 	if !n.Has("stroke") {
@@ -546,7 +393,7 @@ func (st *drawState) stroke(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.
 	}
 	align, _ := st.d.EvalStr(n, "strokeAlignment", t)
 	if m, isMap := n.Props["strokeWidth"].(map[string]any); isMap {
-		sides := [4]float64{} // top, right, bottom, left
+		sides := [4]float64{}
 		w = 0
 		for i, k := range []string{"top", "right", "bottom", "left"} {
 			sides[i], _ = pen.Number(m[k])
@@ -586,7 +433,7 @@ func (st *drawState) strokeSides(p *ui.Painter, e *pen.Expanded, r ui.Rect, radi
 		default:
 			out[i] = w[i] / 2
 		}
-		reach = maxf(reach, out[i])
+		reach = max(reach, out[i])
 	}
 	const top, right, bottom, left = 0, 1, 2, 3
 	x0, x1 := st.edge(r.X-out[left]), st.edge(r.X+r.W+out[right])
@@ -605,7 +452,7 @@ func (st *drawState) strokeSides(p *ui.Painter, e *pen.Expanded, r ui.Rect, radi
 		paint := func() {
 			for _, s := range strips {
 				if s.rect.W > 0 && s.rect.H > 0 {
-					cp.Fill(s.rect, withAlpha(c, s.ink), 0)
+					cp.Fill(s.rect, WithAlpha(c, s.ink), 0)
 				}
 			}
 		}
@@ -617,7 +464,6 @@ func (st *drawState) strokeSides(p *ui.Painter, e *pen.Expanded, r ui.Rect, radi
 	})
 }
 
-// strokeFills paints each stroke fill entry as a stroke.
 func (st *drawState) strokeFills(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Path, radius, width float32, t pen.Theme, opacity float32) {
 	cap_, join := st.capJoin(e.Node, t)
 	// Joins can reach past the stroke's width.
@@ -631,49 +477,24 @@ func (st *drawState) strokeFills(p *ui.Painter, e *pen.Expanded, r ui.Rect, path
 }
 
 // eachStrokeFill calls paint for each stroke fill entry with its colour,
-// inside a blend layer over area when the fill has a blend mode.
+// inside a blend layer over area when the fill has a blend mode. A gradient
+// strokes with its first stop (the painter has no gradient stroke on rects);
+// images, meshes and shaders do not stroke.
 func (st *drawState) eachStrokeFill(p *ui.Painter, e *pen.Expanded, area ui.Rect, t pen.Theme, opacity float32, paint func(*ui.Painter, ui.Color)) {
-	raw, _ := e.Node.Props["stroke"]
-	for i, f := range fillList(raw) {
-		c, ok := st.strokeColor(f, t)
-		if !ok {
+	var buf [4]pen.Paint
+	for _, pt := range pen.ResolvePaints(buf[:0], st.d, e.Node.Props["stroke"], t) {
+		if !pt.HasColor {
 			continue
 		}
-		c = withAlpha(c, opacity)
-		mode := pen.PaintBlendMode(f)
-		if mode == pen.BlendModes[0] {
+		c := WithAlpha(UIColor(pt.Color), opacity)
+		if pt.Blend == pen.BlendModes[0] {
 			paint(p, c)
 			continue
 		}
-		st.blendedPaint(p, e, blendStage+2*i+1, area, mode, func(cp *ui.Painter) { paint(cp, c) })
+		st.blendedPaint(p, e, blendStage+2*pt.Index+1, area, pt.Blend, func(cp *ui.Painter) { paint(cp, c) })
 	}
 }
 
-// strokeColor is the colour a stroke fill paints with. Gradient strokes
-// approximate with the first stop's colour (the painter has no gradient
-// stroke on rects); images, meshes and shaders do not stroke.
-func (st *drawState) strokeColor(f any, t pen.Theme) (ui.Color, bool) {
-	m, ok := f.(map[string]any)
-	if !ok {
-		return evalColor(st.d, f, t)
-	}
-	if !pen.PaintEnabled(m) {
-		return ui.Color{}, false
-	}
-	switch m["type"] {
-	case "color", nil:
-		return evalColor(st.d, m["color"], t)
-	case "gradient":
-		if cols, ok := m["colors"].([]any); ok && len(cols) > 0 {
-			if cm, ok := cols[0].(map[string]any); ok {
-				return evalColor(st.d, cm["color"], t)
-			}
-		}
-	}
-	return ui.Color{}, false
-}
-
-// paintStroke strokes a path or a rounded rect.
 func (st *drawState) paintStroke(p *ui.Painter, r ui.Rect, path *ui.Path, c ui.Color, radius, width float32, cap_ ui.LineCap, join ui.LineJoin) {
 	if path != nil {
 		path.Cap(cap_).Join(join)
@@ -688,25 +509,11 @@ func (st *drawState) paintStroke(p *ui.Painter, r ui.Rect, path *ui.Path, c ui.C
 func (st *drawState) innerShadow(p *ui.Painter, r ui.Rect, radius, x, y, blur float32, c ui.Color) {
 	p.Clip(r, radius, func() {
 		shrunk := ui.Rect{X: r.X + x, Y: r.Y + y, W: r.W, H: r.H}
-		p.Stroke(shrunk, c, radius, maxf(st.px(1), blur/2))
+		p.Stroke(shrunk, c, radius, max(st.px(1), blur/2))
 	})
 }
 
-func mnum(v any, d float64) float64 {
-	if f, ok := pen.Number(v); ok {
-		return f
-	}
-	return d
-}
-
-func firstNonNil(v any, d any) any {
-	if v != nil {
-		return v
-	}
-	return d
-}
-
-func withAlpha(c ui.Color, k float32) ui.Color {
+func WithAlpha(c ui.Color, k float32) ui.Color {
 	if k >= 1 {
 		return c
 	}
@@ -714,20 +521,8 @@ func withAlpha(c ui.Color, k float32) ui.Color {
 	return c
 }
 
-func insetRect(r ui.Rect, d float32) ui.Rect {
-	return ui.Rect{X: r.X + d, Y: r.Y + d, W: r.W - 2*d, H: r.H - 2*d}
-}
-
 func roundf(v float32) float32 { return float32(math.Round(float64(v))) }
 
-func maxf(a, b float32) float32 {
-	if a > b {
-		return a
-	}
-	return b
-}
-
-// capJoin resolves strokeLinecap/strokeLinejoin to painter values.
 func (st *drawState) capJoin(n *pen.Node, t pen.Theme) (ui.LineCap, ui.LineJoin) {
 	cap_ := ui.ButtCap
 	if s, ok := st.d.StrokeLinecap(n, t); ok {
@@ -748,4 +543,17 @@ func (st *drawState) capJoin(n *pen.Node, t pen.Theme) (ui.LineCap, ui.LineJoin)
 		}
 	}
 	return cap_, join
+}
+
+type Measurer struct{ Painter *ui.Painter }
+
+func (m Measurer) MeasureText(n *pen.Node, d *pen.Document, t pen.Theme, content string, wrap float64, growth string) (w, h float64) {
+	st := &drawState{d: d}
+	span := st.textSpan(n, t, content)
+	var wrapF float32
+	if growth == "fixed-width" || growth == "fixed-width-height" {
+		wrapF = float32(wrap)
+	}
+	mw, mh, _ := st.measureSpan(m.Painter, n, t, span, wrapF)
+	return float64(mw), float64(mh)
 }

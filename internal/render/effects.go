@@ -1,10 +1,11 @@
-package editor
+package render
 
-// render_effects.go paints a node's `effect` list: drop and inner shadows,
+// effects.go paints a node's `effect` list: drop and inner shadows,
 // background blur and layer blur. Blur radii are read as Skia and Figma do,
 // the radius being twice the Gaussian's standard deviation.
 
 import (
+	"cmp"
 	"math"
 	"unicode/utf8"
 
@@ -15,9 +16,6 @@ import (
 	"penpoc/internal/pen"
 )
 
-// blurSigma is the standard deviation of the Gaussian for a blur radius.
-func blurSigma(radius float64) float64 { return radius / 2 }
-
 // effectEnabled reports whether the effect applies; an unresolvable flag counts as enabled.
 func (st *drawState) effectEnabled(m map[string]any, t pen.Theme) bool {
 	v, err := st.d.Eval(m["enabled"], t)
@@ -25,7 +23,6 @@ func (st *drawState) effectEnabled(m map[string]any, t pen.Theme) bool {
 	return err != nil || !ok || b
 }
 
-// effectNum resolves a numeric effect field, which may be bound to a variable.
 func (st *drawState) effectNum(v any, t pen.Theme, def float64) float64 {
 	v, err := st.d.Eval(v, t)
 	if err != nil {
@@ -38,7 +35,6 @@ func (st *drawState) effectNum(v any, t pen.Theme, def float64) float64 {
 	return f
 }
 
-// effectMaps lists the node's effects that apply, in order.
 func (st *drawState) effectMaps(n *pen.Node, t pen.Theme) []map[string]any {
 	var out []map[string]any
 	for _, eff := range pen.EffectList(n.Props["effect"]) {
@@ -54,7 +50,7 @@ func (st *drawState) effectMaps(n *pen.Node, t pen.Theme) []map[string]any {
 // whole node by blurredLayer.
 func (st *drawState) effects(p *ui.Painter, e *pen.Expanded, r ui.Rect, t pen.Theme, opacity float32, inner bool) {
 	n := e.Node
-	radius, corners, _ := st.radii(n, t)
+	radius, corners, _ := st.d.CornerRadii(n, t)
 	radius = float64(st.px(radius))
 	for i := range corners {
 		corners[i] = float64(st.px(corners[i]))
@@ -71,14 +67,14 @@ func (st *drawState) effects(p *ui.Painter, e *pen.Expanded, r ui.Rect, t pen.Th
 			}
 			ox, oy = float64(st.px(ox)), float64(st.px(oy))
 			blur := float64(st.px(st.effectNum(m["blur"], t, 0)))
-			c, ok := evalColor(st.d, firstNonNil(m["color"], "#00000040"), t)
+			c, ok := EvalColor(st.d, cmp.Or(m["color"], "#00000040"), t)
 			if !ok {
 				c = ui.RGBA(0, 0, 0, 0.2510)
 			}
 			if inner {
-				st.innerShadow(p, r, float32(radius), float32(ox), float32(oy), float32(blur), withAlpha(c, opacity))
+				st.innerShadow(p, r, float32(radius), float32(ox), float32(oy), float32(blur), WithAlpha(c, opacity))
 			} else {
-				p.Shadow(r, float32(radius), float32(ox), float32(oy), float32(blur), 0, withAlpha(c, opacity))
+				p.Shadow(r, float32(radius), float32(ox), float32(oy), float32(blur), 0, WithAlpha(c, opacity))
 			}
 		case pen.EffectBackgroundBlur:
 			if !inner {
@@ -105,15 +101,14 @@ func (st *drawState) backgroundBlur(p *ui.Painter, n *pen.Node, r ui.Rect, corne
 		radii = [4]float32{h, h, h, h}
 	}
 	// The painter's blur radius is in pixels of the screen, not of the transformed document.
-	glass.Blur{Radius: float32(blurSigma(radius) * st.zoom)}.PaintMaterial(p, r, radii)
+	glass.Blur{Radius: float32(pen.BlurSigma(radius) * st.zoom)}.PaintMaterial(p, r, radii)
 }
 
-// layerBlurSigma is the standard deviation of the node's layer blur, 0 for none.
 func (st *drawState) layerBlurSigma(e *pen.Expanded, t pen.Theme) float64 {
 	sigma := 0.0
 	for _, m := range st.effectMaps(e.Node, t) {
 		if pen.EffectKind(m) == pen.EffectLayerBlur {
-			sigma += blurSigma(max(0, st.effectNum(m["radius"], t, 0)))
+			sigma += pen.BlurSigma(max(0, st.effectNum(m["radius"], t, 0)))
 		}
 	}
 	return sigma
@@ -123,12 +118,7 @@ func (st *drawState) layerBlurSigma(e *pen.Expanded, t pen.Theme) float64 {
 // blurs render their layer at a lower resolution, which a blur does not miss.
 const maxPassSigma = 4
 
-// maxLayerSide caps a blur layer's size in pixels.
 const maxLayerSide = 4096
-
-// blurTaps is how many pixels each side of a pixel a blur pass reads; at
-// maxPassSigma it covers three standard deviations.
-const blurTaps = 12
 
 // blurPass is one direction of a separable Gaussian blur, run on the CPU
 // interpreter or the GPU alike. Both passes read premultiplied pixels.
@@ -167,7 +157,7 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *pen.Expanded, sigma float64,
 		return
 	}
 
-	k := st.zoom * float64(p.Scale()) // layer pixels per document unit
+	k := st.zoom * float64(p.Scale())
 	if px := sigma * k; px > maxPassSigma {
 		k *= maxPassSigma / px
 	}
@@ -225,7 +215,6 @@ func (st *drawState) visualBounds(e *pen.Expanded) (pen.Rect, bool) {
 	return b, ok
 }
 
-// extent is a memoised visualBounds result.
 type extent struct {
 	bounds  pen.Rect
 	painted bool
@@ -243,13 +232,14 @@ func (st *drawState) computeVisualBounds(e *pen.Expanded) (pen.Rect, bool) {
 	b := inflate(box, st.overflow(e, t))
 	for _, child := range e.Children {
 		if cb, ok := st.visualBounds(child); ok {
-			b = union(b, cb)
+			b = b.Union(cb)
 		}
 	}
-	if x := nodeXform(st.d, e, box, st.themeAt(e)); !x.identity() {
-		b = quadBounds([4]P{
-			x.apply(P{b.X, b.Y}), x.apply(P{b.X + b.W, b.Y}),
-			x.apply(P{b.X + b.W, b.Y + b.H}), x.apply(P{b.X, b.Y + b.H}),
+	if x := st.d.NodeTransform(e, box, st.themeAt(e)); !x.Identity() {
+		corner := func(px, py float64) pen.Point { return x.Apply(pen.Point{X: px, Y: py}) }
+		b = pen.QuadBounds([4]pen.Point{
+			corner(b.X, b.Y), corner(b.X+b.W, b.Y),
+			corner(b.X+b.W, b.Y+b.H), corner(b.X, b.Y+b.H),
 		})
 	}
 	return inflate(b, 3*st.layerBlurSigma(e, t)), true
@@ -268,11 +258,10 @@ func (st *drawState) textReach(n *pen.Node, t pen.Theme) float64 {
 	return float64(utf8.RuneCountInString(content)) * (size*1.5 + max(spacing, 0))
 }
 
-// overflow is how far e's own shadows and stroke paint beyond its box.
 func (st *drawState) overflow(e *pen.Expanded, t pen.Theme) float64 {
 	reach, _ := st.d.EvalNum(e.Node, "strokeWidth", t)
 	if _, perSide := e.Node.Props["strokeWidth"].(map[string]any); perSide {
-		reach = strokeWidth(st.d, e.Node, t)
+		reach = st.d.StrokeWidth(e.Node, t)
 	}
 	if e.Node.Type == "text" {
 		reach = max(reach, st.textReach(e.Node, t))
