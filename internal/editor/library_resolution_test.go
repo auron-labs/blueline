@@ -448,3 +448,22 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 	}
 	saveSystemUIArtifact(t, tt, "imported-click-drag-console.png")
 }
+
+// A library component that refers to a sibling component without an alias
+// resolves it in its own library, not in the host document.
+func TestLibraryNestedSiblingRefResolvesInLibrary(t *testing.T) {
+	d := libraryResolutionFixture(t)
+	kit := d.Library("kit")
+	kit.AddChild(nil, &pen.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "width": 200.0, "height": 100.0}})
+	kit.AddChild(kit.FindLocal("card"), &pen.Node{ID: "inside", Type: "ref", Props: map[string]any{"ref": "button"}})
+	d.AddChild(nil, &pen.Node{ID: "host-button", Type: "frame", Props: map[string]any{"reusable": true, "width": 1.0, "height": 1.0, "fill": "#123456"}})
+	d.FindLocal("original").Set("ref", "kit:card")
+	s := session.New(d)
+	e := s.FindPath("original/inside/own-label")
+	if e == nil {
+		t.Fatal("sibling library component did not expand inside the library instance")
+	}
+	if got, _ := d.EvalStr(e.Node, "fill", s.Doc.ThemeAt(e)); got != "#00FF00" {
+		t.Fatalf("nested label fill = %q, want the library accent", got)
+	}
+}
