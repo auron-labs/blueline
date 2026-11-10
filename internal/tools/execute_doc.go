@@ -10,12 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"slices"
 	"strings"
 
 	"github.com/dop251/goja"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 // layoutBounds is the box of the laid-out node id names, in document

@@ -36,6 +36,12 @@ Use the actual IDs and recipe returned by `get_style {name:"document", filePath}
 
     doc.set(id, "descendants", {"nested-button/button-label": {content: "Continue"}});
 
+## Text styles
+
+With a design system attached (or when editing the system itself), bind a text node to a named text style instead of copying its values: `doc.applyTextStyle(id, "caption")` sets each of the style's properties (font family, size, weight, letter spacing, colour, style, and line height when the style has it) to the style's token references and returns the property names. An unknown style throws and lists the available names; a non-text node throws. In `doc.create` and `doc.createTree`, `textStyle: "caption"` does the same for a new text node; properties you also pass win over the style's.
+
+        const label = doc.create("text", {content: "Updated 2m ago", textStyle: "caption"}, card);
+
 ## Strokes
 
 `stroke` is what paints the outline: a colour, a `$variable`, a fill object or a list of them. Its width, alignment, cap and join are separate properties of the node.

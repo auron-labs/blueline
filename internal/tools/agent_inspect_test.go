@@ -4,14 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"image/png"
+	"penpoc/internal/pen"
+	"penpoc/internal/session"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 )
 
 const inspectPath = "/p/inspect.pen"
