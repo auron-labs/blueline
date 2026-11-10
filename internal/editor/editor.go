@@ -1597,6 +1597,17 @@ func (s *canvas) reorder(dir int) {
 	})
 }
 
+// canCreateComponent reports whether e is a plain layer that can become
+// a component: not already reusable and not part of an instance.
+func (s *canvas) canCreateComponent(e *pen.Expanded) bool {
+	n := s.DocNode(e)
+	if n == nil || n.Reusable() {
+		return false
+	}
+	ref, _ := s.RefOwner(e)
+	return ref == nil
+}
+
 func (s *canvas) createComponent() {
 	sel := s.SelectionNodes()
 	var nodes []*pen.Node

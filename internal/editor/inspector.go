@@ -50,6 +50,11 @@ func (a *editorApp) selectionHeader(c *ui.Context, e *pen.Expanded) {
 			}
 		}
 		components.Text(c, e.Node.Type).FontSize(11).TextColor(p.muted).SingleLine()
+		if e.Node.Reusable() {
+			components.Text(c, "◇ Component").FontSize(11).TextColor(p.muted).SingleLine()
+		} else if s.canCreateComponent(e) {
+			components.Button(c, "Create component", components.ButtonSecondary).FontSize(11).Height(22).Padding(0, 6).OnClick(s.createComponent)
+		}
 	})
 	a.strField(c, e, "name", "Name")
 }
