@@ -582,3 +582,17 @@ func TestAgentSubtractRendersAHoleInTheScreenshot(t *testing.T) {
 		t.Errorf("hole pixel = %v, want the page", got)
 	}
 }
+
+func TestExecuteMakeComponentOrigin(t *testing.T) {
+	f := newInspectFixture(t)
+	got := f.mustExecute(`
+		const a = doc.create("frame", {width: 100, height: 40});
+		doc.set(a, "reusable", true);
+		const b = doc.create("frame", {reusable: true, width: 100, height: 40});
+		const ia = doc.create("ref", {ref: a, x: 0, y: 100});
+		const ib = doc.create("ref", {ref: b, x: 0, y: 200});
+		[doc.get(a, "reusable"), doc.get(b, "reusable"), doc.get(ia, "ref") === a, doc.get(ib, "ref") === b]`)
+	if want := jsonOf(t, []any{true, true, true, true}); jsonOf(t, got) != want {
+		t.Errorf("component origins and instances = %s, want %s", jsonOf(t, got), want)
+	}
+}

@@ -59,6 +59,20 @@ With a design system attached (or when editing the system itself), bind a text n
 
 `strokeWidth` is a number or per-side `{top, right, bottom, left}`. `strokeAlignment` is `inner`, `center` or `outer`. `stroke: {fill, thickness}` is not a stroke and throws.
 
+## Components and instances
+
+A component origin is a node with `reusable: true`, set at creation or later; any node type works, and a frame is typical. Instances are `ref` nodes whose `ref` is the origin's id (`alias:id` for a component of an attached library). An origin may contain instances of other origins, and instances of the outer one inherit the nested content.
+
+    const button = doc.create("frame", {reusable: true, layout: "horizontal", padding: 12, fill: "#111111"});
+    const label = doc.create("text", {content: "Button", fill: "#FFFFFF"}, button);
+    const card = doc.create("frame", {layout: "vertical", width: 300, height: 200});
+    doc.set(card, "reusable", true);                      // turn an existing node into an origin
+    const action = doc.create("ref", {ref: button}, card); // nested component
+    const inst = doc.create("ref", {ref: card, x: 40, y: 40});
+    doc.setOverride(inst, action + "/" + label, {content: "Continue"});  // see Instance overrides below
+
+Instances render the origin's current content, so edit the origin to change every instance. Fill a slot through the instance's `descendants` (see Slots).
+
 ## Slots
 
 A slot is an empty frame inside a component origin (`reusable: true`) that instances may fill. Mark one with `doc.set(frameId, "slot", ["button", "romlin:icon-button"])`: the list holds suggested component ids (qualified with the library alias for attached systems) and may be empty; `doc.set(frameId, "slot", false)` removes slot status. Suggestions guide what belongs there and do not restrict it. Read them with `doc.get(frameId, "slot")`, or for every component of an attached system from `get_style {name:"document"}`, where each `designSystem.components` entry lists its `slots` by frame id. To fill a slot in an instance, write the content as the slot's `children` in the instance's `descendants` map: `doc.set(instanceId, "descendants", {"body": {children: [{type: "ref", ref: "button", id: "cta", width: "fill_container", height: "fill_container"}]}})`, keeping any other overrides.
