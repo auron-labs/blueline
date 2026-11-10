@@ -1,0 +1,50 @@
+package session
+
+import (
+	"penpoc/internal/icons"
+	"penpoc/internal/pen"
+	"strings"
+)
+
+// CheckFindings is never nil, so it serializes as a list.
+func (s *Session) CheckFindings() []pen.BindingFinding {
+	if !s.derived.findingsSet {
+		findings := append([]pen.BindingFinding{}, s.Doc.CheckBindings()...)
+		s.derived.findings, s.derived.findingsSet = append(findings, s.iconFindings()...), true
+	}
+	return append([]pen.BindingFinding{}, s.derived.findings...)
+}
+
+// similarIcons suggests icons for a name that is not one, trying its first
+// word when no icon contains the whole name.
+func similarIcons(lib *icons.Library, name string) []string {
+	if similar := icons.Search(lib, name, 3); len(similar) > 0 {
+		return similar
+	}
+	first, _, _ := strings.Cut(icons.Canonical(name), "-")
+	return icons.Search(lib, first, 3)
+}
+
+func (s *Session) iconFindings() []pen.BindingFinding {
+	var findings []pen.BindingFinding
+	for _, root := range s.Doc.Children {
+		root.Each(func(n *pen.Node) bool {
+			if n.Type != "icon" {
+				return true
+			}
+			name, _ := s.Doc.EvalStr(n, "icon", nil)
+			library, _ := s.Doc.EvalStr(n, "library", nil)
+			weight, _ := s.Doc.EvalNum(n, "weight", nil)
+			if _, problem := icons.Lookup(library, name, weight); problem != "" {
+				if lib, ok := icons.FindLibrary(library); ok {
+					if similar := similarIcons(lib, name); len(similar) > 0 {
+						problem += "; similar: " + strings.Join(similar, ", ")
+					}
+				}
+				findings = append(findings, pen.BindingFinding{NodeID: n.ID, Property: "icon", Kind: pen.FindingUnknownIcon, Value: name, Problem: problem})
+			}
+			return true
+		})
+	}
+	return findings
+}
