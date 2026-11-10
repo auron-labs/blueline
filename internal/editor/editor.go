@@ -1783,6 +1783,37 @@ func (s *canvas) pasteIntoSlot(raw string) {
 	}
 }
 
+// replaceInsideInstance swaps the selected instance descendant for the
+// first layer on the clipboard (⌥⇧R), as an undoable descendant replacement.
+func (s *canvas) replaceInsideInstance(raw string) {
+	sel := s.SelectionNodes()
+	var ref *pen.Node
+	var path string
+	if len(sel) == 1 {
+		ref, path = s.RefOwner(sel[0])
+	}
+	if ref == nil || path == "" {
+		s.Status = "Select a layer inside an instance to replace"
+		return
+	}
+	var p clipPayload
+	if json.Unmarshal([]byte(raw), &p) != nil || p.Type != clipType || len(p.Nodes) == 0 {
+		s.Status = "Nothing to paste"
+		return
+	}
+	repl, err := pen.ParseNode(p.Nodes[0])
+	if err != nil {
+		s.Status = err.Error()
+		return
+	}
+	err = s.WS.Edit("Replace inside instance", func(d *pen.Document) error {
+		return d.ReplaceDescendant(ref, path, repl)
+	})
+	if err != nil {
+		s.Status = err.Error()
+	}
+}
+
 func (cv *canvas) zoomFit(viewW, viewH float64) {
 	if u, ok := cv.layout().Bounds(); ok {
 		cv.fitRect(u, viewW, viewH)

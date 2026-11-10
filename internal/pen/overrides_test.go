@@ -106,3 +106,32 @@ func TestMoveNodeRejectsInvalidTargets(t *testing.T) {
 		t.Errorf("index clamped to %d, want 1", got)
 	}
 }
+
+func TestReplaceDescendant(t *testing.T) {
+	d, err := Parse(strings.NewReader(nestedInstanceDoc), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst := d.Find("card-1")
+	plain := &Node{ID: "x", Type: "text", Props: map[string]any{"content": "Swapped", "x": 5.0}}
+	if err := d.ReplaceDescendant(inst, "title", plain); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.ReplaceDescendant(inst, "action", d.Find("button")); err != nil {
+		t.Fatal(err)
+	}
+	if spec := inst.Override("title"); spec["type"] != "text" || spec["id"] != "title" || spec["x"] != nil {
+		t.Fatalf("plain replacement spec = %v", spec)
+	}
+	if spec := inst.Override("action"); spec["type"] != "ref" || spec["ref"] != "button" {
+		t.Fatalf("component replacement spec = %v", spec)
+	}
+	roots := d.Layout(EstimateMeasurer{}).Roots
+	card := roots[len(roots)-1].Children[0]
+	if got := card.Children[0].Node.Str("content"); got != "Swapped" {
+		t.Errorf("replaced title content = %q", got)
+	}
+	if err := d.ReplaceDescendant(inst, "missing", plain); err == nil {
+		t.Error("replacing a missing descendant should fail")
+	}
+}

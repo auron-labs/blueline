@@ -5,6 +5,7 @@ package pen
 // slash-joined path crosses into a nested instance (see applyDescendants).
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -144,4 +145,36 @@ func (d *Document) ClearOverride(ref *Node, path string, keys ...string) bool {
 		ref.Set("descendants", all)
 	}
 	return true
+}
+
+// ReplaceDescendant swaps the instance descendant at path for repl by
+// writing a replacement (an override carrying `type`). A reusable repl
+// that exists in the document is placed as an instance of it. The
+// replacement keeps the descendant's id so its path stays addressable.
+func (d *Document) ReplaceDescendant(ref *Node, path string, repl *Node) error {
+	if err := d.checkDescendantPath(ref, path); err != nil {
+		return err
+	}
+	b, err := json.Marshal(repl)
+	if err != nil {
+		return err
+	}
+	spec := map[string]any{}
+	if err := json.Unmarshal(b, &spec); err != nil {
+		return err
+	}
+	if repl.Reusable() && d.Find(repl.ID) != nil {
+		spec = map[string]any{"type": "ref", "ref": repl.ID}
+	}
+	delete(spec, "reusable")
+	delete(spec, "x")
+	delete(spec, "y")
+	spec["id"] = path[strings.LastIndex(path, "/")+1:]
+	all := map[string]any{}
+	for k, v := range ref.descendantsMap() {
+		all[k] = v
+	}
+	all[path] = spec
+	ref.Set("descendants", all)
+	return nil
 }

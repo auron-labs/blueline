@@ -180,6 +180,10 @@ func init() {
 			run: func(cv *canvas, _ *ui.Context) { cv.detachInstance() },
 		},
 		{
+			id: "replaceInsideInstance", keys: []shortcut{{key: ui.KeyR, mods: ui.Shift | ui.Alt}},
+			run: func(cv *canvas, c *ui.Context) { cv.replaceInsideInstance(c.ReadClipboard()) },
+		},
+		{
 			id: "bringForward", keys: []shortcut{ignoring(plain(ui.KeyBracketRight), ui.Cmd|anyMods)},
 			run: func(cv *canvas, _ *ui.Context) { cv.reorder(1) },
 		},
