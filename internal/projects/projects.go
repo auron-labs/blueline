@@ -440,6 +440,9 @@ func ImportDesign(p Project, source string) (string, error) {
 	}()
 	copied := map[string]string{}
 	visiting := map[string]bool{}
+	// Files a design references that do not exist: it still imports, with
+	// these references unchanged, and reports them when it opens.
+	missing := map[string]bool{}
 	var copyFile func(string, bool) (string, error)
 	copyFile = func(src string, document bool) (string, error) {
 		src, err := filepath.Abs(src)
@@ -487,6 +490,10 @@ func ImportDesign(p Project, source string) (string, error) {
 				path := strings.TrimPrefix(uri, "file://")
 				if !filepath.IsAbs(path) {
 					path = filepath.Join(filepath.Dir(src), path)
+				}
+				if _, err := os.Stat(path); !isDocument && errors.Is(err, os.ErrNotExist) {
+					missing[uri] = true
+					return uri, nil
 				}
 				target, err := copyFile(path, isDocument)
 				if err != nil {
@@ -569,6 +576,9 @@ func ImportDesign(p Project, source string) (string, error) {
 		case map[string]any:
 			for k, child := range v {
 				if uri, ok := child.(string); ok && (k == "url" || k == "scriptUri") && uri != "" && !strings.Contains(uri, "://") {
+					if missing[uri] {
+						continue
+					}
 					v[k] = filepath.ToSlash(filepath.Join(filepath.Base(bundle), uri))
 				} else {
 					rewriteRoot(child)

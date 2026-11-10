@@ -1625,6 +1625,8 @@ func openSession(doc *mygo.Document[*pen.Document]) *session {
 		s.doc.SetDir(filepath.Dir(p))
 		addRecent(p)
 		s.loadDocumentFonts()
+		s.refresh()
+		s.reportMissingFiles()
 	}
 	if p := doc.Path(); p != "" && s.doc.DesignSystem() != nil {
 		s.systemSavedPath = canonicalDocumentPath(p)

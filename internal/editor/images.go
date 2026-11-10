@@ -13,6 +13,7 @@ import (
 	_ "image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
@@ -174,6 +175,19 @@ func missingDependencies(d *pen.Document, roots []*pen.Expanded, c *ImageCache) 
 		visit(root)
 	}
 	return out
+}
+
+// reportMissingFiles puts the files a design could not load in the status line.
+func (s *session) reportMissingFiles() {
+	missing := missingDependencies(s.doc, s.roots, s.images)
+	if len(missing) == 0 {
+		return
+	}
+	names := make([]string, len(missing))
+	for i, uri := range missing {
+		names[i] = filepath.Base(uri)
+	}
+	s.status = "Missing files: " + strings.Join(names, ", ")
 }
 
 func fileMissing(p string) bool {

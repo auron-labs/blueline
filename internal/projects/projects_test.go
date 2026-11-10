@@ -243,6 +243,34 @@ func TestProjectNewAndImportPreserveFilesAndDependencies(t *testing.T) {
 	}
 }
 
+func TestImportDesignKeepsMissingImageReference(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	ps, _, err := Register(nil, "Example", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "gone.pen")
+	if err := os.WriteFile(source, []byte(`{"version":"2.22","children":[{"id":"image","type":"rectangle","fill":{"type":"image","url":"missing.png"}}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	imported, err := ImportDesign(ps[0], source)
+	if err != nil {
+		t.Fatalf("a missing image blocked the import: %v", err)
+	}
+	f, err := os.Open(imported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	doc, err := pen.Parse(f, filepath.Dir(imported))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if url := doc.Children[0].Props["fill"].(map[string]any)["url"]; url != "missing.png" {
+		t.Fatalf("reference rewritten to %v", url)
+	}
+}
+
 func TestProjectImportFailureCleansStaging(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	ps, _, err := Register(nil, "Example", t.TempDir())
@@ -250,11 +278,11 @@ func TestProjectImportFailureCleansStaging(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := filepath.Join(t.TempDir(), "bad.pen")
-	if err := os.WriteFile(source, []byte(`{"version":"2.22","children":[{"id":"image","type":"rectangle","fill":{"type":"image","url":"missing.png"}}]}`), 0600); err != nil {
+	if err := os.WriteFile(source, []byte(`{"version":"2.22","imports":{"kit":"missing.lib.pen"},"children":[]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ImportDesign(ps[0], source); err == nil {
-		t.Fatal("missing asset accepted")
+		t.Fatal("missing library accepted")
 	}
 	entries, err := os.ReadDir(filepath.Join(ps[0].Path, ".pen"))
 	if err != nil || len(entries) != 0 {
