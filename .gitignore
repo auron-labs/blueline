@@ -4,3 +4,4 @@
 .mygo
 /bin/
 /perf-out/
+.unison.*

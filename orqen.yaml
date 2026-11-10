@@ -1,20 +1,16 @@
-# Orqen configuration
-# scope: global
-# agent: claude-code
-# marketplace: skillsmp
-# skills:
-#   - source: https://github.com/example/ai-assets
-#     branch: main
-#     ref: v1.2.3
-#     skills: "*"
-# mcps:
-#   - source: https://github.com/example/mcp-packs
-#     mcps: "*"
+agent:
+    - codex
+    - opencode
+    - claude-code
+    
 scope: project
-agent: 
-  - codex
-  - opencode
-extends:
-  - core
-  - workflow
-  - go
+skills:
+    - source: https://github.com/jeffallan/claude-skills
+      skills:
+        - golang-pro
+    - source: https://github.com/cursor/plugins
+      skills:
+        - thermo-nuclear-review
+    - source: https://github.com/caldoai/skills
+      skills:
+        - untangle-codebase
