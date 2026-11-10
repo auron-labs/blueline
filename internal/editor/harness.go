@@ -240,8 +240,9 @@ func newHarnessEditor(fixtures string) (*editorApp, func(), error) {
 	}
 	appPrefs.Appearance = "dark"
 	a := &editorApp{
-		doc:  &harnessDocument{state: mygo.DocumentState{Name: harnessDesign, Path: seed.design}},
-		sess: newSession(doc),
+		doc:        &harnessDocument{state: mygo.DocumentState{Name: harnessDesign, Path: seed.design}},
+		sess:       newSession(doc),
+		sidebarTab: "Layers",
 		nav: editorNavigation{
 			projects: []projects.Project{seed.project}, projectsLoaded: true,
 			current: &seed.project, designs: seed.designs,

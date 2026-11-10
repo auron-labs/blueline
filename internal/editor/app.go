@@ -50,6 +50,7 @@ type editorApp struct {
 	selecting         bool
 	replacing         []*editorApp // tabs to hide once this window has painted
 	sidebarTab        string
+	inspectorTab      string // "" or "Design" is the inspector; "Project" lists designs and systems
 	inspectorSettings bool
 	catalogue         catalogueState
 	systemDialog      systemDocumentDialog
@@ -190,54 +191,61 @@ func (a *editorApp) sidebar(c *ui.Context) {
 	if a.sess.comments.reveal {
 		a.sess.comments.reveal, a.sidebarTab = false, "Comments"
 	}
-	ui.Column(c).Width(300).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 1, 0, 0).Children(func() {
-		ui.Column(c).FillWidth().Padding(8, 12).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() { a.projectNavigation(c) })
-		ui.Row(c).Height(48).FillWidth().Padding(0, 12).Gap(4).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
+	ui.Column(c).Width(360).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 1, 0, 0).Children(func() {
+		ui.Row(c).FillWidth().Padding(10, 12).Gap(4).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 			for _, tab := range []struct {
 				name string
 				icon func() *ui.SVG
-			}{{"Layers", lucide.Layers}, {"Assets", lucide.Package}, {"Comments", lucide.MessageSquare}, {"Agent", lucide.Sparkles}} {
+			}{{"Agent", lucide.Sparkles}, {"Layers", lucide.Layers}, {"Assets", lucide.Package}, {"Comments", lucide.MessageSquare}} {
 				tab := tab
 				variant := components.ButtonGhost
-				active := a.sidebarTab == tab.name || a.sidebarTab == "" && tab.name == "Layers"
-				if active {
+				if a.leftTab() == tab.name {
 					variant = components.ButtonSecondary
 				}
-				// Four labelled tabs do not fit the 300pt sidebar, so only the
-				// open tab shows its name; the rest are icons with a tooltip.
-				components.Button(c, "", variant).Label(tab.name).Height(32).Padding(0, 8).Tooltip(tab.name).OnClick(func() { a.sidebarTab = tab.name }).Children(func() {
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				// Every view keeps its name visible; the four share the bar equally.
+				components.Button(c, "", variant).Label(tab.name).Grow(1).MinWidth(0).Height(34).Padding(0, 4).Tooltip(tab.name).OnClick(func() { a.sidebarTab = tab.name }).Children(func() {
+					ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 						components.Icon(c, tab.icon()).Size(14, 14)
-						if active {
-							components.Text(c, tab.name)
-						}
+						components.Text(c, tab.name).FontSize(12)
 						if n := a.sess.commentsCount(); tab.name == "Comments" && n > 0 {
-							components.Text(c, strconv.Itoa(n))
+							components.Text(c, strconv.Itoa(n)).FontSize(12)
 						}
 					})
 				})
 			}
 		})
-		if a.sidebarTab == "Agent" {
+		switch a.leftTab() {
+		case "Agent":
 			a.agentView(c)
-			a.projectFooter(c)
-			return
-		}
-		if a.sidebarTab == "Comments" {
+		case "Comments":
 			a.commentsPanel(c)
-			a.projectFooter(c)
-			return
-		}
-		if a.sidebarTab == "Assets" {
+		case "Assets":
 			ui.Scroll(c.Key("sidebar-content")).Label("Assets and layers").Grow(1).FillWidth().Padding(16).Gap(10).Children(func() {
 				a.assets(c)
 				a.variables(c)
 			})
-		} else {
+		default:
 			ui.Column(c.Key("sidebar-layers")).Grow(1).FillWidth().Padding(16, 16, 0).Gap(10).Children(func() { a.layers(c) })
 		}
-		a.projectFooter(c)
 	})
+}
+
+// leftTab is the view the left bar shows. A window that has not chosen one
+// opens on the agent.
+func (a *editorApp) leftTab() string {
+	if a.sidebarTab == "" {
+		return "Agent"
+	}
+	return a.sidebarTab
+}
+
+// rightTab is the view the right panel shows; a window that has not chosen
+// one opens on the inspector.
+func (a *editorApp) rightTab() string {
+	if a.inspectorTab == "" {
+		return "Design"
+	}
+	return a.inspectorTab
 }
 
 // layerEntry is one visible row of the Layers panel.
@@ -1087,15 +1095,33 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 func (a *editorApp) inspector(c *ui.Context) {
 	s := a.sess
 	p := appPalette(c)
-	ui.Column(c).Width(288).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).Children(func() {
-		ui.Row(c).FillWidth().Height(48).Padding(0, 16).AlignItems(ui.Center).Children(func() {
-			title := "DESIGN"
-			if a.inspectorSettings {
-				title = "EDITOR SETTINGS"
+	ui.Column(c).Width(300).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).Children(func() {
+		ui.Row(c).FillWidth().Padding(10, 12).Gap(4).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
+			for _, tab := range []struct {
+				name string
+				icon func() *ui.SVG
+			}{{"Design", lucide.SlidersHorizontal}, {"Project", lucide.FolderOpen}} {
+				tab := tab
+				variant := components.ButtonGhost
+				if a.rightTab() == tab.name {
+					variant = components.ButtonSecondary
+				}
+				components.Button(c, "", variant).Label(tab.name).Grow(1).MinWidth(0).Height(34).Padding(0, 4).Tooltip(tab.name).OnClick(func() { a.inspectorTab = tab.name }).Children(func() {
+					ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+						components.Icon(c, tab.icon()).Size(14, 14)
+						components.Text(c, tab.name).FontSize(12)
+					})
+				})
 			}
-			components.Text(c, title).FontSize(11).LetterSpacing(.8).TextColor(p.muted).Grow(1)
-			components.IconButton(c, lucide.Settings2(), "Editor settings", components.IconButtonCompact).OnClick(func() { a.inspectorSettings = !a.inspectorSettings })
+			components.IconButton(c, lucide.Settings2(), "Editor settings", components.IconButtonCompact).OnClick(func() { a.inspectorSettings = !a.inspectorSettings; a.inspectorTab = "Design" })
 		})
+		if a.rightTab() == "Project" {
+			a.projectPanel(c)
+			return
+		}
+		if a.inspectorSettings {
+			components.Text(c, "EDITOR SETTINGS").FontSize(11).LetterSpacing(.8).TextColor(p.muted).Padding(12, 16, 0)
+		}
 		ui.Scroll(c.Key("inspector-content")).Grow(1).FillWidth().Padding(16).Gap(12).Children(func() {
 			if a.inspectorSettings {
 				a.settingsSection(c)

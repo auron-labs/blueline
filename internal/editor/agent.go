@@ -148,6 +148,9 @@ func (a *editorApp) agentView(c *ui.Context) {
 	conversation := p.conversation()
 	busy := !p.running && a.agentBusyElsewhere()
 	ui.Column(c).Grow(1).FillWidth().Children(func() {
+		if a.sess.doc.DesignSystem() == nil {
+			ui.Column(c).FillWidth().Padding(12, 12, 0).Children(func() { a.designSystemLink(c) })
+		}
 		a.conversationMenu(c, colors)
 		// The transcript follows new activity unless the user scrolled up from its end.
 		if conversation.scroll.Y >= conversation.scroll.MaxY {
@@ -157,15 +160,15 @@ func (a *editorApp) agentView(c *ui.Context) {
 			// One selection across the whole transcript, so text can be copied from any message.
 			ui.Column(c).FillWidth().Gap(14).Selectable().Children(func() {
 				if len(conversation.messages) == 0 {
-					components.Text(c, "Design with your agent").Bold().FontSize(15)
-					components.Text(c, "Describe what to design. The agent works in this project through Penpoc's tools; every change can be undone.").Wrap().TextColor(colors.muted)
+					components.Text(c, "Design with your agent").Bold().FontSize(17)
+					components.Text(c, "Describe what to design. The agent works in this project through Penpoc's tools; every change can be undone.").FontSize(14).Wrap().TextColor(colors.muted)
 				}
 				for i, message := range conversation.messages {
 					ui.Column(c.Key(fmt.Sprintf("message-%d", i))).FillWidth().Gap(6).Children(func() {
 						if message.Role == "You" {
-							ui.Column(c).Padding(12).Radius(10).Background(colors.raised).FillWidth().Children(func() { components.Text(c, message.Text).Wrap() })
+							ui.Column(c).Padding(12).Radius(10).Background(colors.raised).FillWidth().Children(func() { components.Text(c, message.Text).FontSize(14).Wrap() })
 						} else {
-							components.Text(c, "● Agent").FontSize(12).TextColor(colors.muted).Unselectable()
+							components.Text(c, "● Agent").FontSize(13).TextColor(colors.muted).Unselectable()
 							agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors)
 							markdown.View(c, message.Text, &agentMarkdown).FillWidth()
 						}

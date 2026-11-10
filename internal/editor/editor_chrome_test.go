@@ -72,6 +72,9 @@ func TestEditorChromeToolsTabsAndZoom(t *testing.T) {
 
 func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 	a, tt := newChromeTester(t, 1440, 900)
+	if err := tt.Click("Layers"); err != nil {
+		t.Fatal(err)
+	}
 	if err := tt.Click("Rectangle"); err != nil {
 		t.Fatal(err)
 	}

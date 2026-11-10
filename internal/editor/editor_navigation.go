@@ -452,6 +452,7 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 		if a.activeProject() == nil {
 			designs = nil
 		}
+		linked, _ := a.linkedSystem()
 		if len(designs) > 0 {
 			ui.Scroll(c).MaxHeight(navListHeight(designs)).FillWidth().Children(func() {
 				ui.Column(c).Gap(1).FillWidth().Children(func() {
@@ -470,7 +471,10 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 							components.Button(c.Key(design.Path), "", variant).FillWidth().Height(26).Padding(0, 8).TextAlign(ui.Start).Label(filepath.Base(design.Path)).Children(func() {
 								ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 									components.Icon(c, lucide.FilePen()).Size(14, 14)
-									components.Text(c, filepath.Base(design.Path)).FontSize(12).SingleLine()
+									components.Text(c, filepath.Base(design.Path)).FontSize(12).SingleLine().Grow(1)
+									if design.System && linked != "" && canonicalDocumentPath(design.Path) == linked {
+										components.Text(c, "Linked").FontSize(11).TextColor(p.accent)
+									}
 								})
 							}).OnClick(func() { a.openNavigationDocument(design.Path) })
 						}
