@@ -2,6 +2,7 @@ package pen
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -226,5 +227,65 @@ func TestIDAllocatorNeverRepeats(t *testing.T) {
 	got := []string{next("p"), next("p"), next("p")}
 	if got[0] != "p-2" || got[1] != "p-3" || got[2] != "p-4" {
 		t.Fatalf("ids = %v", got)
+	}
+}
+
+// systemDocument is a design system that is also the document being checked.
+func systemDocument(tokens map[string]struct {
+	typ, group string
+	value      any
+},
+) *Document {
+	d := NewDesignSystem("Test")
+	d.Variables = map[string]*Variable{}
+	for name, token := range tokens {
+		d.Variables[name] = &Variable{Type: token.typ, Value: token.value}
+		d.setTokenMetadata(name, &token.group, nil)
+	}
+	return d
+}
+
+func TestCheckBindingsSuggestsOnlyTokensOfTheRightKind(t *testing.T) {
+	type tok = struct {
+		typ, group string
+		value      any
+	}
+	d := systemDocument(map[string]tok{
+		"radius.sm":       {"number", "Radius", 6.},
+		"radius.md":       {"number", "Radius", 10.},
+		"space.sm":        {"number", "Spacing", 8.},
+		"accent.onAccent": {"color", "Accent", "#ffffff"},
+		"surface.card":    {"color", "Surface", "#FFFFFF"},
+		"text.onDark":     {"color", "Text", "#ffffff"},
+	})
+	gap := addNode(d, nil, "frame", map[string]any{"gap": 6., "padding": 10., "fill": "#ffffff"})
+	rounded := addNode(d, nil, "frame", map[string]any{"cornerRadius": 6., "padding": 8.})
+	label := addNode(d, nil, "text", map[string]any{"content": "x", "fill": "#ffffff"})
+
+	findings := d.CheckBindings()
+	if got := findingsFor(findings, gap.ID); len(got) != 1 || got[0].Property != "fill" || !reflect.DeepEqual(got[0].SuggestedTokens, []string{"$surface.card"}) {
+		t.Errorf("a gap or padding matched a radius token, or a fill an on-colour: %+v", got)
+	}
+	want := map[string]string{"cornerRadius": "$radius.sm", "padding": "$space.sm"}
+	got := map[string]string{}
+	for _, f := range findingsFor(findings, rounded.ID) {
+		got[f.Property] = f.SuggestedTokens[0]
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("true positives: got %v want %v", got, want)
+	}
+	if got := findingsFor(findings, label.ID); len(got) != 1 || !slices.Contains(got[0].SuggestedTokens, "$accent.onAccent") {
+		t.Errorf("text may bind an on-colour: %+v", got)
+	}
+}
+
+func TestCheckBindingsUngroupedNumbersStillMatchByValue(t *testing.T) {
+	d := systemDocument(map[string]struct {
+		typ, group string
+		value      any
+	}{"size.a": {"number", "", 12.}})
+	n := addNode(d, nil, "frame", map[string]any{"gap": 12.})
+	if got := findingsFor(d.CheckBindings(), n.ID); len(got) != 1 {
+		t.Errorf("no role words anywhere should fall back to value: %+v", got)
 	}
 }

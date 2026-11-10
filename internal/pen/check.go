@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -40,15 +39,22 @@ type checkedProperty struct {
 	label      string
 	typography bool // bound through a text style's token for the same property
 	textOnly   bool
-	hint       string // token names and groups containing it rank first
+	// roles are words in a token's name or group that say it fits the property;
+	// others are words that say it belongs to a different property.
+	roles, others []string
 }
+
+var (
+	spacingWords = []string{"space", "gap", "padding"}
+	radiusWords  = []string{"radius", "shape", "corner"}
+)
 
 var checkedProperties = map[string]checkedProperty{
 	"fill":          {kind: "color", label: "Fill"},
 	"stroke":        {kind: "color", label: "Stroke"},
-	"gap":           {kind: "number", label: "Gap", hint: "space"},
-	"padding":       {kind: "number", label: "Padding", hint: "space"},
-	"cornerRadius":  {kind: "number", label: "Corner radius", hint: "radius"},
+	"gap":           {kind: "number", label: "Gap", roles: spacingWords, others: radiusWords},
+	"padding":       {kind: "number", label: "Padding", roles: spacingWords, others: radiusWords},
+	"cornerRadius":  {kind: "number", label: "Corner radius", roles: radiusWords, others: spacingWords},
 	"fontFamily":    {kind: "string", label: "Font family", typography: true, textOnly: true},
 	"fontSize":      {kind: "number", label: "Font size", typography: true, textOnly: true},
 	"fontWeight":    {kind: "number", label: "Font weight", typography: true, textOnly: true},
@@ -217,34 +223,70 @@ func (c *bindingChecker) matchingTokens(n *Node, property string, spec checkedPr
 	}
 	values := c.resolvedTokens(c.d.NodeTheme(n))
 	var matches []string
-	for _, ref := range c.candidates(spec, property) {
+	for _, ref := range c.candidates(n, spec, property) {
 		if got, ok := comparableValue(spec.kind, values[ref]); ok && got == want {
 			matches = append(matches, ref)
 		}
 	}
-	sort.SliceStable(matches, func(i, j int) bool {
-		return spec.hint != "" && c.hinted(matches[i], spec.hint) && !c.hinted(matches[j], spec.hint)
-	})
 	return matches
 }
 
 // candidates are the tokens a property may bind: text-style tokens for type,
-// ordinary tokens of the right type for everything else.
-func (c *bindingChecker) candidates(spec checkedProperty, property string) []string {
+// ordinary tokens of the right type for everything else. Value alone is not
+// enough, so spacing and radius tokens are told apart by the words in their
+// name and group, and on-colour tokens never fill a surface.
+func (c *bindingChecker) candidates(n *Node, spec checkedProperty, property string) []string {
 	if spec.typography {
 		return c.styleRefs[property]
 	}
 	var refs []string
 	for _, ref := range slices.Sorted(maps.Keys(c.tokens)) {
-		if c.context.Tokens[ref].Type == spec.kind && (spec.kind != "number" || !c.typography[ref]) {
-			refs = append(refs, ref)
+		if c.context.Tokens[ref].Type != spec.kind || spec.kind == "number" && c.typography[ref] {
+			continue
 		}
+		if property == "fill" && n.Type != "text" && n.Type != "icon" && isOnColor(ref) {
+			continue
+		}
+		refs = append(refs, ref)
 	}
-	return refs
+	if len(spec.roles) == 0 {
+		return refs
+	}
+	// Prefer tokens that name the property's role. A system that names none
+	// of its tokens that way still gets suggestions, minus tokens that name
+	// another property's role.
+	if fitting := c.filterWords(refs, spec.roles, true); len(fitting) > 0 {
+		return fitting
+	}
+	return c.filterWords(refs, spec.others, false)
 }
 
-func (c *bindingChecker) hinted(ref, hint string) bool {
-	return strings.Contains(strings.ToLower(ref+" "+c.tokens[ref].group), hint)
+func (c *bindingChecker) filterWords(refs, words []string, want bool) []string {
+	var out []string
+	for _, ref := range refs {
+		text := strings.ToLower(ref + " " + c.tokens[ref].group)
+		if slices.ContainsFunc(words, func(w string) bool { return strings.Contains(text, w) }) == want {
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
+// isOnColor reports a token named as the colour used on top of a surface:
+// a segment such as onAccent, on-primary or foreground.
+func isOnColor(ref string) bool {
+	_, name, _ := strings.Cut(ref, ":")
+	if name == "" {
+		name = ref
+	}
+	for _, segment := range strings.FieldsFunc(name, func(r rune) bool { return r == '.' || r == '-' || r == '_' || r == '/' }) {
+		lower := strings.ToLower(segment)
+		if lower == "on" || lower == "foreground" || lower == "fg" ||
+			len(segment) > 2 && strings.HasPrefix(segment, "on") && segment[2] >= 'A' && segment[2] <= 'Z' {
+			return true
+		}
+	}
+	return false
 }
 
 // comparableValue normalises a value so equal values compare equal: colours
