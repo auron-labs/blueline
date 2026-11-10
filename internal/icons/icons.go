@@ -1,8 +1,7 @@
-package editor
-
-// icons.go resolves `icon` nodes to the bundled icon sets: Lucide (which also
-// draws the schema's Feather library, whose icons Lucide continues), Material
-// Symbols in three styles, and Phosphor.
+// Package icons resolves `icon` nodes to the bundled icon sets: Lucide (which
+// also draws the schema's Feather library, whose icons Lucide continues),
+// Material Symbols in three styles, and Phosphor.
+package icons
 
 //go:generate go run ../../cmd/genlucide
 //go:generate go run ../../cmd/genicons
@@ -12,6 +11,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"embed"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -20,8 +20,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// lucideAliases maps names Lucide has since renamed, and the names the
-// editor's earlier icon subset used, to the current icon.
+// lucideAliases maps names Lucide has renamed, and legacy names, to the
+// current icon.
 var lucideAliases = map[string]string{
 	"home": "house", "edit": "square-pen", "edit-2": "pencil", "edit-3": "pen-line",
 	"trash-2": "trash", "sidebar": "panel-left", "unlock": "lock-open",
@@ -40,20 +40,19 @@ var lucideAliases = map[string]string{
 	"pie-chart": "chart-pie", "line-chart": "chart-line",
 }
 
-// canonicalIconName lowercases a name and turns spaces and underscores into
+// Canonical lowercases a name and turns spaces and underscores into
 // hyphens, so "Arrow_Right" finds arrow-right.
-func canonicalIconName(name string) string {
+func Canonical(name string) string {
 	name = strings.ToLower(strings.TrimSpace(name))
 	return strings.NewReplacer("_", "-", " ", "-").Replace(name)
 }
 
 // iconData holds the Material Symbols and Phosphor sets, one gzipped file per
-// style or weight, written by `go generate ./internal/editor`.
+// style or weight, written by `go generate ./internal/icons`.
 //
 //go:embed icondata/*.tsv.gz
 var iconData embed.FS
 
-// glyphSet is one style of a filled icon library, decoded on first use.
 type glyphSet struct {
 	file    string
 	viewBox string
@@ -85,7 +84,7 @@ func (g *glyphSet) load() {
 				continue
 			}
 			g.paths[name] = d
-			g.byCanon[canonicalIconName(name)] = name
+			g.byCanon[Canonical(name)] = name
 			g.names = append(g.names, name)
 		}
 		if err := scanner.Err(); err != nil {
@@ -103,10 +102,9 @@ func (g *glyphSet) svg(name string) *ui.SVG {
 	return cached.(*ui.SVG)
 }
 
-// iconLibrary is a library the schema's `library` property can name.
-type iconLibrary struct {
-	value string   // what the picker writes to `library`
-	label string   // what the picker shows
+type Library struct {
+	Value string   // what the picker writes to `library`
+	Label string   // what the picker shows
 	keys  []string // canonical names accepted in `library`
 	// sets is nil for Lucide; otherwise it picks the style for a node weight.
 	sets func(weight float64) *glyphSet
@@ -137,88 +135,86 @@ func phosphorSets() func(float64) *glyphSet {
 	}
 }
 
-var iconLibraries = []iconLibrary{
-	{value: "lucide", label: "Lucide", keys: []string{"lucide", "feather"}},
-	{value: "Material Symbols Outlined", label: "Material Outlined", keys: []string{"material-symbols-outlined"}, sets: materialSet("outlined")},
-	{value: "Material Symbols Rounded", label: "Material Rounded", keys: []string{"material-symbols-rounded"}, sets: materialSet("rounded")},
-	{value: "Material Symbols Sharp", label: "Material Sharp", keys: []string{"material-symbols-sharp"}, sets: materialSet("sharp")},
-	{value: "phosphor", label: "Phosphor", keys: []string{"phosphor"}, sets: phosphorSets()},
+var Libraries = []Library{
+	{Value: "lucide", Label: "Lucide", keys: []string{"lucide", "feather"}},
+	{Value: "Material Symbols Outlined", Label: "Material Outlined", keys: []string{"material-symbols-outlined"}, sets: materialSet("outlined")},
+	{Value: "Material Symbols Rounded", Label: "Material Rounded", keys: []string{"material-symbols-rounded"}, sets: materialSet("rounded")},
+	{Value: "Material Symbols Sharp", Label: "Material Sharp", keys: []string{"material-symbols-sharp"}, sets: materialSet("sharp")},
+	{Value: "phosphor", Label: "Phosphor", keys: []string{"phosphor"}, sets: phosphorSets()},
 }
 
-// findIconLibrary returns the library a `library` value names; an unset value
+// FindLibrary returns the library a `library` value names; an unset value
 // means Lucide, the editor's default.
-func findIconLibrary(library string) (*iconLibrary, bool) {
-	key := canonicalIconName(library)
-	for i := range iconLibraries {
-		if key == "" && i == 0 || slices.Contains(iconLibraries[i].keys, key) {
-			return &iconLibraries[i], true
+func FindLibrary(library string) (*Library, bool) {
+	key := Canonical(library)
+	for i := range Libraries {
+		if key == "" && i == 0 || slices.Contains(Libraries[i].keys, key) {
+			return &Libraries[i], true
 		}
 	}
 	return nil, false
 }
 
-// iconRef is a resolved icon: its library, drawing weight and exact name.
-type iconRef struct {
-	lib    *iconLibrary
+type Ref struct {
+	lib    *Library
 	weight float64
 	name   string
 }
 
-// resolveIcon finds an icon by library and name. When there is none it
+// Resolve finds an icon by library and name. When there is none it
 // returns why, worded for the person fixing the node.
-func resolveIcon(library, name string, weight float64) (iconRef, string) {
-	lib, ok := findIconLibrary(library)
+func Resolve(library, name string, weight float64) (Ref, string) {
+	lib, ok := FindLibrary(library)
 	if !ok {
-		return iconRef{}, fmt.Sprintf("there is no %q icon library; use %s", library, iconLibraryChoices())
+		return Ref{}, fmt.Sprintf("there is no %q icon library; use %s", library, libraryChoices())
 	}
-	canonical := canonicalIconName(name)
+	canonical := Canonical(name)
 	if canonical == "" {
-		return iconRef{}, "no icon name is set"
+		return Ref{}, "no icon name is set"
 	}
 	if lib.sets == nil {
 		if target, ok := lucideAliases[canonical]; ok {
 			canonical = target
 		}
 		if _, ok := lucideAccessors[canonical]; ok {
-			return iconRef{lib, weight, canonical}, ""
+			return Ref{lib, weight, canonical}, ""
 		}
-		return iconRef{}, fmt.Sprintf("there is no Lucide icon named %q", name)
+		return Ref{}, fmt.Sprintf("there is no Lucide icon named %q", name)
 	}
 	set := lib.sets(weight)
 	set.load()
 	if real, ok := set.byCanon[canonical]; ok {
-		return iconRef{lib, weight, real}, ""
+		return Ref{lib, weight, real}, ""
 	}
-	return iconRef{}, fmt.Sprintf("there is no %s icon named %q", lib.label, name)
+	return Ref{}, fmt.Sprintf("there is no %s icon named %q", lib.Label, name)
 }
 
-func iconLibraryChoices() string {
-	values := make([]string, len(iconLibraries))
-	for i, lib := range iconLibraries {
-		values[i] = lib.value
+func libraryChoices() string {
+	values := make([]string, len(Libraries))
+	for i, lib := range Libraries {
+		values[i] = lib.Value
 	}
 	return strings.Join(values, ", ")
 }
 
-func (r iconRef) svg() *ui.SVG {
+func (r Ref) SVG() *ui.SVG {
 	if r.lib.sets == nil {
 		return lucideAccessors[r.name]()
 	}
 	return r.lib.sets(r.weight).svg(r.name)
 }
 
-// lookupIcon returns the SVG for a library, icon name and weight, or why
+// Lookup returns the SVG for a library, icon name and weight, or why
 // there is none.
-func lookupIcon(library, name string, weight float64) (*ui.SVG, string) {
-	ref, problem := resolveIcon(library, name, weight)
+func Lookup(library, name string, weight float64) (*ui.SVG, string) {
+	ref, problem := Resolve(library, name, weight)
 	if problem != "" {
 		return nil, problem
 	}
-	return ref.svg(), ""
+	return ref.SVG(), ""
 }
 
-// iconLibraryNames lists a library's icon names, sorted.
-func iconLibraryNames(lib *iconLibrary) []string {
+func libraryNames(lib *Library) []string {
 	if lib.sets != nil {
 		set := lib.sets(0)
 		set.load()
@@ -227,7 +223,6 @@ func iconLibraryNames(lib *iconLibrary) []string {
 	return lucideNames()
 }
 
-// lucideNames lists every Lucide icon name, sorted.
 var lucideNames = sync.OnceValue(func() []string {
 	names := make([]string, 0, len(lucideAccessors))
 	for name := range lucideAccessors {
@@ -237,12 +232,12 @@ var lucideNames = sync.OnceValue(func() []string {
 	return names
 })
 
-// searchIcons returns up to limit icon names matching every word of query:
+// Search returns up to limit icon names matching every word of query:
 // names starting with the query first, then names with a hyphen-separated
 // word starting with it, then the rest. A renamed icon's old name finds its
 // current icon.
-func searchIcons(lib *iconLibrary, query string, limit int) []string {
-	canonical := canonicalIconName(query)
+func Search(lib *Library, query string, limit int) []string {
+	canonical := Canonical(query)
 	if canonical == "" || limit <= 0 {
 		return nil
 	}
@@ -252,8 +247,8 @@ func searchIcons(lib *iconLibrary, query string, limit int) []string {
 		rank int
 	}
 	var matches []match
-	for _, name := range iconLibraryNames(lib) {
-		key := canonicalIconName(name)
+	for _, name := range libraryNames(lib) {
+		key := Canonical(name)
 		if !containsAll(key, words) {
 			continue
 		}
@@ -296,4 +291,42 @@ func containsAll(name string, words []string) bool {
 		}
 	}
 	return true
+}
+
+// lucideMarkup holds the shapes of every Lucide icon by name, written by
+// `go generate ./internal/icons`.
+//
+//go:embed lucide_markup.json.gz
+var lucideMarkup []byte
+
+var lucideShapes = sync.OnceValue(func() map[string]string {
+	zr, err := gzip.NewReader(bytes.NewReader(lucideMarkup))
+	if err != nil {
+		return nil
+	}
+	defer zr.Close()
+	var shapes map[string]string
+	if err := json.NewDecoder(zr).Decode(&shapes); err != nil {
+		return nil
+	}
+	return shapes
+})
+
+// Drawing is an icon's shapes and the view box they are drawn in. Lucide
+// icons are strokes (Outline); Material and Phosphor icons are filled.
+type Drawing struct {
+	ViewBox string
+	Inner   string
+	Outline bool
+}
+
+// Drawing returns the shapes of a resolved icon; ok is false when the bundled
+// markup has none for it.
+func (r Ref) Drawing() (Drawing, bool) {
+	if r.lib.sets == nil {
+		shapes, found := lucideShapes()[r.name]
+		return Drawing{ViewBox: "0 0 24 24", Inner: shapes, Outline: true}, found
+	}
+	set := r.lib.sets(r.weight)
+	return Drawing{ViewBox: set.viewBox, Inner: fmt.Sprintf(`<path d="%s"/>`, set.paths[r.name])}, true
 }

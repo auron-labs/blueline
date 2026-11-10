@@ -1,8 +1,8 @@
 // Command genicons writes the Material Symbols and Phosphor icon data that
-// the editor embeds, and copies their licences into the repository. The
+// the icons package embeds, and copies their licences into the repository. The
 // sources are the npm packages pinned below; each tarball is checked against
 // its recorded integrity hash and read only as data. Run it with
-// `go generate ./internal/editor`.
+// `go generate ./internal/icons`.
 package main
 
 import (
@@ -101,7 +101,6 @@ func flagValue(name, def string) string {
 	return def
 }
 
-// fetch downloads a pinned package and returns its files by archive path.
 func fetch(p pkg) (map[string][]byte, error) {
 	base := path.Base(p.name)
 	url := fmt.Sprintf("https://registry.npmjs.org/%s/-/%s-%s.tgz", p.name, base, p.version)
@@ -144,7 +143,6 @@ func fetch(p pkg) (map[string][]byte, error) {
 	}
 }
 
-// build returns the gzipped "name<TAB>path data" lines of one set, sorted.
 func build(s set, files map[string][]byte) ([]byte, error) {
 	prefix := "package/" + s.dir + "/"
 	var lines []string
