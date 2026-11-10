@@ -14,7 +14,6 @@ import (
 	"runtime"
 )
 
-// Multi-screen document shape.
 const (
 	Screens           = 40
 	SectionsPerScreen = 8
@@ -26,7 +25,6 @@ const (
 	screenColumns    = 10
 )
 
-// Image-heavy document shape.
 const (
 	Boards         = 8
 	ImagesPerBoard = 25 // 200 image fills in all
@@ -42,7 +40,6 @@ const (
 	boardColumns   = 4
 )
 
-// Paths locates a generated document and its design system library.
 type Paths struct {
 	Design  string
 	Library string

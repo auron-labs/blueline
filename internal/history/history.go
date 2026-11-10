@@ -18,7 +18,6 @@ import (
 	"time"
 )
 
-// Reason says why a version was kept.
 type Reason string
 
 const (
@@ -45,7 +44,6 @@ const (
 	snapshotGlob = "*" + snapshotExt
 )
 
-// Version is one stored snapshot of a document.
 type Version struct {
 	Time   time.Time `json:"time"`
 	SHA256 string    `json:"sha256"`
@@ -58,14 +56,12 @@ type index struct {
 	Versions []Version `json:"versions"` // oldest first
 }
 
-// Store is a directory of document histories.
 type Store struct {
 	root string
 	// Now is the clock; tests replace it.
 	Now func() time.Time
 }
 
-// NewStore returns a store rooted at root, which is created on first use.
 func NewStore(root string) *Store {
 	return &Store{root: root, Now: time.Now}
 }
@@ -130,7 +126,6 @@ func (s *Store) Record(path string, data []byte, reason Reason) (bool, error) {
 	return true, removeUnreferenced(dir, idx)
 }
 
-// List returns the versions of the document at path, newest first.
 func (s *Store) List(path string) ([]Version, error) {
 	dir, err := s.dir(path)
 	if err != nil {
@@ -147,7 +142,6 @@ func (s *Store) List(path string) ([]Version, error) {
 	return out, nil
 }
 
-// Read returns the content of version v of the document at path.
 func (s *Store) Read(path string, v Version) ([]byte, error) {
 	dir, err := s.dir(path)
 	if err != nil {

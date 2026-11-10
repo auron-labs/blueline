@@ -307,7 +307,7 @@ func TestRenamedDesignKeepsLastDesignAndSystemLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := CreateProjectDesignUsingSystem(ps[0], system, pen.Theme{})
+	first, err := CreateNamedDesignUsingSystem(ps[0], "Untitled", system, pen.Theme{})
 	if err != nil {
 		t.Fatal(err)
 	}

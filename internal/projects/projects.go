@@ -12,14 +12,49 @@ import (
 	"sync"
 	"time"
 
+	"penpoc/internal/appdata"
 	"penpoc/internal/pen"
 )
+
+// DesignDirName is the folder inside a project that holds its designs.
+const DesignDirName = ".pen"
+
+// DesignDir returns the folder holding the designs of the project at root.
+func DesignDir(root string) string { return filepath.Join(root, DesignDirName) }
 
 type Project struct {
 	Name       string `json:"name"`
 	Path       string `json:"path"`
 	LastDesign string `json:"lastDesign,omitempty"`
 }
+
+// ForDocument is the registered project whose .pen folder holds the design at
+// path, the innermost when projects nest, or nil.
+func ForDocument(registered []Project, path string) *Project {
+	var found *Project
+	for _, p := range registered {
+		p.Path = pen.CanonicalDocumentPath(p.Path)
+		if !p.Contains(path) {
+			continue
+		}
+		if found == nil || len(p.Path) > len(found.Path) {
+			copy := p
+			found = &copy
+		}
+	}
+	return found
+}
+
+func (p Project) Contains(path string) bool {
+	path = pen.CanonicalDocumentPath(path)
+	if path == "" {
+		return false
+	}
+	root := pen.CanonicalDocumentPath(DesignDir(pen.CanonicalDocumentPath(p.Path)))
+	rel, err := filepath.Rel(root, path)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
 type Design struct {
 	Path     string
 	Name     string
@@ -32,11 +67,11 @@ type Design struct {
 }
 
 func projectsPath() (string, error) {
-	d, e := os.UserConfigDir()
+	d, e := appdata.Dir()
 	if e != nil {
 		return "", e
 	}
-	return filepath.Join(d, "penpoc", "projects.json"), nil
+	return filepath.Join(d, "projects.json"), nil
 }
 func Load() ([]Project, error) {
 	p, e := projectsPath()
@@ -68,24 +103,7 @@ func Save(ps []Project) error {
 	if e = os.MkdirAll(filepath.Dir(p), 0700); e != nil {
 		return e
 	}
-	f, e := os.CreateTemp(filepath.Dir(p), ".projects-*")
-	if e != nil {
-		return e
-	}
-	defer os.Remove(f.Name())
-	if e = f.Chmod(0600); e == nil {
-		_, e = f.Write(b)
-	}
-	if e == nil {
-		e = f.Sync()
-	}
-	if ce := f.Close(); e == nil {
-		e = ce
-	}
-	if e != nil {
-		return e
-	}
-	return os.Rename(f.Name(), p)
+	return appdata.WriteFileAtomic(p, b, 0600)
 }
 func projectLocation(path string) (string, error) {
 	if strings.TrimSpace(path) == "" {
@@ -123,7 +141,7 @@ func Register(ps []Project, name, path string) ([]Project, int, error) {
 	if name == "" {
 		return ps, -1, fmt.Errorf("project name is required")
 	}
-	dir := filepath.Join(p, ".pen")
+	dir := DesignDir(p)
 	if e = os.MkdirAll(dir, 0755); e != nil {
 		return ps, -1, fmt.Errorf("cannot create design folder (check that the location is writable): %w", e)
 	}
@@ -158,7 +176,7 @@ func Relink(ps []Project, index int, path string) ([]Project, error) {
 			return ps, fmt.Errorf("folder is already registered")
 		}
 	}
-	dir := filepath.Join(p, ".pen")
+	dir := DesignDir(p)
 	fi, e := os.Stat(dir)
 	if e != nil {
 		return ps, fmt.Errorf("design folder: %w", e)
@@ -174,7 +192,7 @@ func Relink(ps []Project, index int, path string) ([]Project, error) {
 	return next, nil
 }
 func DiscoverDesigns(p Project) ([]Design, error) {
-	entries, e := os.ReadDir(filepath.Join(p.Path, ".pen"))
+	entries, e := os.ReadDir(DesignDir(p.Path))
 	if e != nil {
 		return nil, e
 	}
@@ -183,7 +201,7 @@ func DiscoverDesigns(p Project) ([]Design, error) {
 		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".pen") {
 			continue
 		}
-		path := filepath.Join(p.Path, ".pen", entry.Name())
+		path := filepath.Join(DesignDir(p.Path), entry.Name())
 		fi, e := entry.Info()
 		if e != nil {
 			designs = append(designs, Design{Path: path, Name: designName(entry.Name()), Err: e})
@@ -294,7 +312,6 @@ func WatchDesigns(selections <-chan Project, stop <-chan struct{}, interval time
 	}
 }
 
-// createProjectDesign reserves a fresh filename so existing designs are never overwritten.
 func CreateDesign(p Project) (string, error) { return CreateNamedDesign(p, "Untitled") }
 
 // CreateNamedDesign writes an empty design called name, adding a number when
@@ -319,7 +336,6 @@ func CreateProjectDesignSystem(p Project, title string) (string, error) {
 	return WriteProjectDesign(p, title+".lib.pen", data)
 }
 
-// DefaultModes selects each axis's first mode, the system's own default.
 func DefaultModes(system *pen.Document) pen.Theme {
 	modes := pen.Theme{}
 	for axis, values := range system.Themes {
@@ -330,11 +346,6 @@ func DefaultModes(system *pen.Document) pen.Theme {
 	return modes
 }
 
-func CreateProjectDesignUsingSystem(p Project, path string, modes pen.Theme) (string, error) {
-	return CreateNamedDesignUsingSystem(p, "Untitled", path, modes)
-}
-
-// CreateNamedDesignUsingSystem is CreateProjectDesignUsingSystem with a chosen name.
 func CreateNamedDesignUsingSystem(p Project, name, path string, modes pen.Theme) (string, error) {
 	system, err := pen.ReadDesignSystem(path)
 	if err != nil {
@@ -345,7 +356,7 @@ func CreateNamedDesignUsingSystem(p Project, name, path string, modes pen.Theme)
 		return "", err
 	}
 	doc := pen.NewDocument()
-	doc.SetDir(filepath.Join(root, ".pen"))
+	doc.SetDir(DesignDir(root))
 	for axis, values := range system.Themes {
 		selected := modes[axis]
 		valid := false
@@ -382,7 +393,7 @@ func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(root, ".pen")
+	dir := DesignDir(root)
 	ext := ".pen"
 	name = filepath.Base(name)
 	if strings.HasSuffix(name, ".lib.pen") {
@@ -428,7 +439,7 @@ func ImportDesign(p Project, source string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	bundle, err := os.MkdirTemp(filepath.Join(root, ".pen"), ".import-")
+	bundle, err := os.MkdirTemp(DesignDir(root), ".import-")
 	if err != nil {
 		return "", err
 	}
@@ -659,7 +670,6 @@ func SaveSelected(path string) error {
 	return os.WriteFile(p, []byte(path), 0600)
 }
 
-// RememberDesign records path as its project's last opened design.
 func RememberDesign(path string) error {
 	ps, i, err := designProject(path)
 	if err != nil || i < 0 {
@@ -692,7 +702,7 @@ func designProject(path string) ([]Project, int, error) {
 		return nil, -1, err
 	}
 	for i, p := range ps {
-		dir, err := filepath.EvalSymlinks(filepath.Join(p.Path, ".pen"))
+		dir, err := filepath.EvalSymlinks(DesignDir(p.Path))
 		if err != nil {
 			continue
 		}

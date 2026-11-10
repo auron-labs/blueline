@@ -42,7 +42,6 @@ func Init() (flush func()) {
 	return func() { sentry.Flush(flushTimeout) }
 }
 
-// Capture reports err. It does nothing when reporting is not enabled.
 func Capture(err error) {
 	if err != nil {
 		sentry.CaptureException(err)
@@ -63,7 +62,6 @@ func Recover() {
 	}
 }
 
-// logWriter reports each log line as an error event and passes it on.
 type logWriter struct{ out io.Writer }
 
 func (w logWriter) Write(p []byte) (int, error) {
