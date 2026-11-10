@@ -44,6 +44,27 @@ var penpocOnlyTools = []string{
 	"list_comments", "add_comment", "resolve_comment", "export_for_agents",
 }
 
+// penpocSchemaAdditions are the optional inputs Penpoc adds to a pen.dev tool.
+// The rest of the tool's schema must still match the pinned contract.
+var penpocSchemaAdditions = map[string][]string{"get_style": {"filePath"}}
+
+// withoutPenpocAdditions is a tool's advertised schema minus those inputs.
+func withoutPenpocAdditions(t *testing.T, name string, schema any) map[string]any {
+	t.Helper()
+	var out map[string]any
+	if err := json.Unmarshal([]byte(jsonOf(t, schema)), &out); err != nil {
+		t.Fatal(err)
+	}
+	properties, _ := out["properties"].(map[string]any)
+	for _, key := range penpocSchemaAdditions[name] {
+		if properties[key] == nil {
+			t.Errorf("%s does not advertise %s", name, key)
+		}
+		delete(properties, key)
+	}
+	return out
+}
+
 func TestAdvertisedToolsMatchThePinnedPenDevContract(t *testing.T) {
 	cs := connectMCP(t, shortSockPath(t))
 	listed, err := cs.ListTools(context.Background(), nil)
@@ -58,8 +79,8 @@ func TestAdvertisedToolsMatchThePinnedPenDevContract(t *testing.T) {
 		advertised[tool.Name] = tool
 	}
 
-	// Every pen.dev tool Penpoc advertises keeps the pinned input schema and
-	// annotations; the base captures' tools must all be advertised.
+	// Every pen.dev tool Penpoc advertises keeps the pinned input schema, apart
+	// from penpocSchemaAdditions, and annotations; the base captures' tools must all be advertised.
 	penDev := map[string]bool{}
 	for _, file := range []string{"mcp-tools-list.json", "mcp-tools-list-spawn.json"} {
 		pinned := pinnedPenDevTools(t, file)
@@ -75,7 +96,7 @@ func TestAdvertisedToolsMatchThePinnedPenDevContract(t *testing.T) {
 				}
 				continue
 			}
-			if g, w := jsonOf(t, got.InputSchema), jsonOf(t, want.InputSchema); g != w {
+			if g, w := jsonOf(t, withoutPenpocAdditions(t, want.Name, got.InputSchema)), jsonOf(t, want.InputSchema); g != w {
 				t.Errorf("%s input schema differs from %s:\n got %s\nwant %s", want.Name, file, g, w)
 			}
 			if g, w := jsonOf(t, got.Annotations), jsonOf(t, want.Annotations); g != w {

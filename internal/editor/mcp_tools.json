@@ -87,6 +87,10 @@
   "description": "Load visual style archetypes for working with .pen files. Styles provide configurable fonts, colors, and imagery. Styles do not save variables, they only provide reference values.\n\nUsage:\n1. get_style(): list available styles\n2. get_style({ name }): load style with no params or get required params when required\n3. get_style({ name, params }): load style",
   "inputSchema": {
    "properties": {
+    "filePath": {
+     "description": "Absolute path of the design to read with the name \"document\". Required when several designs are open.",
+     "type": "string"
+    },
     "name": {
      "description": "Style name from the listing",
      "type": "string"

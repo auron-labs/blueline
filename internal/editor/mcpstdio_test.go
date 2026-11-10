@@ -115,7 +115,7 @@ func TestMCPServerAgainstToolHost(t *testing.T) {
 			if tool == nil {
 				t.Fatalf("tool %s not advertised", want.Name)
 			}
-			if jsonOf(t, tool.InputSchema) != jsonOf(t, want.InputSchema) || jsonOf(t, tool.Annotations) != jsonOf(t, want.Annotations) {
+			if jsonOf(t, withoutPenpocAdditions(t, want.Name, tool.InputSchema)) != jsonOf(t, want.InputSchema) || jsonOf(t, tool.Annotations) != jsonOf(t, want.Annotations) {
 				t.Errorf("%s differs from the pinned contract:\n got %s %s\nwant %s %s", want.Name,
 					jsonOf(t, tool.InputSchema), jsonOf(t, tool.Annotations), jsonOf(t, want.InputSchema), jsonOf(t, want.Annotations))
 			}
