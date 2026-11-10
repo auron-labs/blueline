@@ -3,22 +3,22 @@ package editor
 // compare_test.go is the BASE-04 reference-comparison harness. For every
 // fixture it records the expanded tree's boxes and key effective
 // properties into a golden file, renders the document through the real
-// view/painter into an RGBA image whose hash is recorded, and checks
-// malformed files fail with the recorded class of error.
+// view/painter into an RGBA image compared with its reference PNG in
+// fixtures/rendered/, and checks malformed files fail with the recorded class
+// of error.
 //
 // Run:        go test -run 'TestCompare' ./...
 // Regenerate: UPDATE_GOLDEN=1 go test -run 'TestCompare' ./...
 //
 // Any deliberate behavior change updates no golden silently: a real
-// mismatch fails the test, and the regenerated PNG is written to
-// fixtures/rendered/ for review.
+// mismatch fails the test, and the render that failed is written to the
+// temporary directory for review.
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -32,12 +32,11 @@ import (
 )
 
 type goldenFile struct {
-	Schema     string       `json:"schema"`
-	Fixture    string       `json:"fixture"`
-	Nodes      int          `json:"nodes"`
-	Expanded   []goldenNode `json:"expanded"`
-	RenderHash string       `json:"renderHash"`
-	Errors     []string     `json:"errors,omitempty"`
+	Schema   string       `json:"schema"`
+	Fixture  string       `json:"fixture"`
+	Nodes    int          `json:"nodes"`
+	Expanded []goldenNode `json:"expanded"`
+	Errors   []string     `json:"errors,omitempty"`
 }
 
 type goldenNode struct {
@@ -94,21 +93,54 @@ func goldenPath(name string) string {
 	return filepath.Join("../../fixtures", "golden", name+".json")
 }
 
-// renderFixture draws a document through the real view+renderer and
-// returns the image hash (and the image, for inspection dumps).
-func renderFixture(t *testing.T, d *pen.Document) (string, []byte) {
-	t.Helper()
+// renderedPath maps a fixture to its reference render.
+func renderedPath(name string) string {
+	return filepath.Join("../../fixtures", "rendered", name+".png")
+}
+
+// renderFixture draws a document through the real view+renderer.
+func renderFixture(d *pen.Document) *image.RGBA {
 	sess := newSession(d)
 	app := &editorApp{sess: sess}
 	tt := ui.NewTester(func(c *ui.Context) { app.view(c) }, 1280, 860)
 	tt.Frame()
-	img := tt.Image()
+	return tt.Image()
+}
+
+func encodePNG(t *testing.T, img image.Image) []byte {
+	t.Helper()
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		t.Fatalf("encode render: %v", err)
 	}
-	sum := sha256.Sum256(buf.Bytes())
-	return hex.EncodeToString(sum[:]), buf.Bytes()
+	return buf.Bytes()
+}
+
+// renderTolerance is the largest difference per colour channel that still
+// matches. The renderer's atlases outlive each test, so what was painted
+// earlier in the process can round a few pixels differently.
+const renderTolerance = 2
+
+// firstRenderDifference describes the first pixel of got that differs from
+// want beyond renderTolerance, or returns "" when they match.
+func firstRenderDifference(got, want image.Image) string {
+	if got.Bounds().Size() != want.Bounds().Size() {
+		return fmt.Sprintf("size %v, want %v", got.Bounds().Size(), want.Bounds().Size())
+	}
+	g, w := got.Bounds().Min, want.Bounds().Min
+	size := got.Bounds().Size()
+	for y := range size.Y {
+		for x := range size.X {
+			r1, g1, b1, a1 := got.At(g.X+x, g.Y+y).RGBA()
+			r2, g2, b2, a2 := want.At(w.X+x, w.Y+y).RGBA()
+			for _, c := range [][2]uint32{{r1, r2}, {g1, g2}, {b1, b2}, {a1, a2}} {
+				if d := int(c[0]>>8) - int(c[1]>>8); d > renderTolerance || -d > renderTolerance {
+					return fmt.Sprintf("pixel (%d,%d) is %v, want %v", x, y, got.At(g.X+x, g.Y+y), want.At(w.X+x, w.Y+y))
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func TestCompareFixtures(t *testing.T) {
@@ -126,11 +158,11 @@ func TestCompareFixtures(t *testing.T) {
 			if err := d.Validate(); err != nil {
 				t.Fatalf("validate %s: %v", name, err)
 			}
-			hash, pngData := renderFixture(t, d)
+			img := renderFixture(d)
 			g := goldenFile{
 				Schema: "penpoc-compare-1", Fixture: name,
 				Nodes:    d.NodeCount(),
-				Expanded: collect(d), RenderHash: hash,
+				Expanded: collect(d),
 			}
 			for alias, err := range d.LibErrors() {
 				g.Errors = append(g.Errors, fmt.Sprintf("%s: %v", alias, err))
@@ -145,40 +177,39 @@ func TestCompareFixtures(t *testing.T) {
 				if err := os.WriteFile(path, got, 0644); err != nil {
 					t.Fatal(err)
 				}
-				dumpRender(t, name, pngData)
+				if err := os.WriteFile(renderedPath(name), encodePNG(t, img), 0644); err != nil {
+					t.Fatal(err)
+				}
 				return
 			}
 			want, err := os.ReadFile(path)
 			if err != nil {
-				dumpRender(t, name, pngData)
 				t.Fatalf("no golden for %s (run UPDATE_GOLDEN=1): %v", name, err)
 			}
-			if runtime.GOOS == "darwin" {
-				// The golden pixel hash comes from the Linux font stack; macOS draws
-				// text with system fonts, so only the structural golden applies here.
-				var wg goldenFile
-				if json.Unmarshal(want, &wg) == nil {
-					g.RenderHash = wg.RenderHash
-					got, _ = json.MarshalIndent(g, "", "  ")
-				}
-			}
 			if !bytes.Equal(got, want) {
-				dumpRender(t, name, pngData)
-				var wj, gj map[string]any
-				json.Unmarshal(want, &wj)
-				json.Unmarshal(got, &gj)
 				t.Fatalf("%s mismatch against golden\ngot:  %s\nwant: %s", name, got, want)
+			}
+			// The reference renders come from the Linux font stack; macOS draws
+			// text with system fonts, so only the structural golden applies there.
+			if runtime.GOOS == "darwin" {
+				return
+			}
+			file, err := os.Open(renderedPath(name))
+			if err != nil {
+				t.Fatalf("no reference render for %s (run UPDATE_GOLDEN=1): %v", name, err)
+			}
+			defer file.Close()
+			reference, err := png.Decode(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := firstRenderDifference(img, reference); diff != "" {
+				failed := filepath.Join(os.TempDir(), "penpoc-render-"+name+".png")
+				_ = os.WriteFile(failed, encodePNG(t, img), 0644)
+				t.Fatalf("%s render differs: %s; this render is at %s", name, diff, failed)
 			}
 		})
 	}
-}
-
-func dumpRender(t *testing.T, name string, pngData []byte) {
-	dir := filepath.Join("../../fixtures", "rendered")
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return
-	}
-	_ = os.WriteFile(filepath.Join(dir, name+".png"), pngData, 0644)
 }
 
 // TestCompareMalformed verifies each malformed fixture fails with its
