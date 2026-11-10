@@ -2,7 +2,7 @@
 
 # Penpoc
 
-A native desktop design editor with local projects, `.pen` documents, reusable components, and a local AI Agent panel. Built with [MyGo](https://github.com/egoist/mygo), Onevra, and [mygo-framework](https://github.com/auron-labs/mygo-framework). The interface follows [penpoc.pen](penpoc.pen).
+A native desktop design editor with local projects, `.pen` documents, reusable components, and a local AI Agent panel. Built with [MyGo](https://github.com/egoist/mygo) and Onevra. The interface follows [penpoc.pen](penpoc.pen).
 
 ## Run
 
@@ -123,7 +123,7 @@ Agents read and answer them with `list_comments {filePath}`, `add_comment {fileP
 
 Project documents live in `<project>/.pen/`. MyGo manages in-place autosave, unsaved-document recovery, external-change detection, and the standard File menu. Use the editor status bar to distinguish saved, edited, missing, or conflicting files.
 
-The project list, recent files, selected project, and editor preferences live beneath the operating system's configuration directory (`$XDG_CONFIG_HOME/penpoc`, or `~/.config/penpoc` on Linux). The old bbolt prototype document is migrated when present; new designs use `.pen` files.
+The project list, recent files, selected project, and editor preferences live beneath the operating system's configuration directory (`$XDG_CONFIG_HOME/penpoc`, or `~/.config/penpoc` on Linux).
 
 ## Error reporting
 
@@ -156,13 +156,23 @@ Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`; see t
 - `internal/pen`: document parsing, validation, components, variables, layout, scripts, and undo/redo.
 - `internal/agent`: local harness discovery, Codex/ACP communication, and the MCP server configuration passed to agents.
 - `internal/errreport`: optional Sentry reporting of errors and panics.
+- `internal/appdata`: the per-user Penpoc folder and atomic file writes.
+- `internal/history`: saved document versions stored outside the documents.
+- `internal/benchdoc`: large deterministic documents for benchmarks.
 - `internal/projects`: project registration, discovery, selection persistence, and design imports.
-- `internal/editor`: native windows, editing sessions, rendering, import/export, headless commands, and the tool socket. Bundled runtime assets and design skills live beside their consumers here.
+- `internal/session`: a design open for editing without a window: document, layout, selection, comments, fonts, import and export.
+- `internal/tools`: the agent tools and what they run on: the tool table and its schemas (`mcp_tools.json`), the tool host and socket, `penpoc mcp`, agent turns and prompts, the execute JavaScript API, and the bundled design skills.
+- `internal/cli`: the headless commands (`validate`, `info`, `render`, `export`, `agent`, `interactive`, `serve-tools`, `mcp`).
+- `internal/editor`: native windows, the canvas, panels and the Agent panel. It supplies the running app's side of the tool host.
+- `internal/render`: paints a laid-out document onto a mygo painter (fills, strokes, effects, text, SVG path geometry) and caches decoded images.
+- `internal/markup`: exports a laid-out design as HTML (plain CSS or Tailwind, embedded or copied images), React components or SVG.
+- `internal/icons`: the bundled Lucide, Material Symbols and Phosphor icon sets, with name lookup and search.
+- `cmd/genicons`, `cmd/genlucide`: generators for the embedded icon data, run with `go generate ./internal/icons`.
 - `fixtures`: shared documents and rendering goldens; tests stay with their owning packages.
 
 ## Scope
 
-See [the full parity checklist](TODO.md) for the staged work, source references, and acceptance checks needed to progress beyond this prototype.
+See [the full parity checklist](.scratch/TODO.md) for the staged work, source references, and acceptance checks needed to progress beyond this prototype.
 
 This is an independent implementation of the pinned `.pen` 2.22 schema, not a claim of complete pen.dev compatibility. Projects and files are local. There are no cloud accounts, paid tiers, or collaboration service; the reference design's sample account and conversation data are not displayed as real state.
 
