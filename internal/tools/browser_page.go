@@ -1,0 +1,52 @@
+package tools
+
+// browser_page.go: what the browser tool needs of the browser pane's page.
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+	"time"
+
+	"penpoc/internal/session"
+)
+
+//go:embed dom_capture.js
+var domCaptureJS string
+
+const domCaptureTimeout = 30 * time.Second
+
+type ShotScope int
+
+const (
+	ShotVisible ShotScope = iota // what the view shows now
+	ShotPage                     // the whole page, scrolled through
+	ShotElement                  // one element, scrolled through
+)
+
+type PageShot struct {
+	PNG           []byte
+	Width, Height float64
+}
+
+type PageScripts interface {
+	EvalContext(ctx context.Context, code string) (any, error)
+}
+
+// CaptureDOM reads the element rootExpr evaluates to in the page, or the
+// whole page, and gathers its images. It blocks, so callers keep it off the
+// UI thread.
+func CaptureDOM(page PageScripts, rootExpr string, isPage bool) (*session.DOMCapture, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), domCaptureTimeout)
+	defer cancel()
+	raw, err := page.EvalContext(ctx, fmt.Sprintf("(%s)(%s, %t)", domCaptureJS, rootExpr, isPage))
+	if err != nil {
+		return nil, fmt.Errorf("page capture: %w", err)
+	}
+	text, ok := raw.(string)
+	if !ok {
+		return nil, errors.New("page capture: the page returned nothing")
+	}
+	return session.PrepareDOMCapture([]byte(text))
+}

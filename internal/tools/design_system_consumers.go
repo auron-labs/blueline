@@ -1,0 +1,179 @@
+package tools
+
+// design_system_consumers.go makes token renames and removals project-wide:
+// the designs of a project that import a design system have their bindings to
+// a renamed token rewritten, and the ones that still bind a removed token are
+// reported. Each rewritten design is opened in the editor and changed in one
+// undoable edit; it is saved like any other edit to an open design.
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
+)
+
+type SystemConsumer struct {
+	path    string
+	aliases []string      // the names it imports the system under
+	doc     *pen.Document // the open design, else a read-only parse of its file
+}
+
+type TokenUse struct {
+	Token     string `json:"token,omitempty"`
+	FilePath  string `json:"filePath"`
+	Nodes     int    `json:"nodes"`
+	Variables int    `json:"variables,omitempty"`
+}
+
+type TokenRename struct{ From, To string }
+
+type ConsumerFailure struct {
+	FilePath string `json:"filePath"`
+	Error    string `json:"error"`
+}
+
+func (h *Host) designDoc(path string) (*pen.Document, error) {
+	if key := h.sessionKey(path); key != "" {
+		return h.sessions[key].Doc, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return pen.Parse(f, filepath.Dir(path))
+}
+
+// SystemConsumers lists the designs in the system's project that import it
+// under any alias. A system outside every project has none.
+func (h *Host) SystemConsumers(systemPath string) ([]SystemConsumer, error) {
+	registered, err := h.env.RegisteredProjects()
+	if err != nil {
+		return nil, err
+	}
+	project := projects.ForDocument(registered, systemPath)
+	if project == nil {
+		return nil, nil
+	}
+	found, err := projects.DiscoverDesigns(*project)
+	if err != nil {
+		return nil, err
+	}
+	var consumers []SystemConsumer
+	for _, design := range found {
+		if design.Err != nil || pen.CanonicalDocumentPath(design.Path) == pen.CanonicalDocumentPath(systemPath) {
+			continue
+		}
+		doc, err := h.designDoc(design.Path)
+		if err != nil {
+			continue
+		}
+		if aliases := doc.ImportAliases(systemPath); len(aliases) > 0 {
+			consumers = append(consumers, SystemConsumer{path: design.Path, aliases: aliases, doc: doc})
+		}
+	}
+	return consumers, nil
+}
+
+func (c SystemConsumer) uses(token string) pen.QualifiedUse {
+	var total pen.QualifiedUse
+	for _, alias := range c.aliases {
+		use := c.doc.QualifiedUses(alias, token)
+		total.Nodes += use.Nodes
+		total.Variables += use.Variables
+	}
+	return total
+}
+
+func TokenUses(consumers []SystemConsumer, token string) []TokenUse {
+	var out []TokenUse
+	for _, c := range consumers {
+		if use := c.uses(token); use.Total() > 0 {
+			out = append(out, TokenUse{FilePath: c.path, Nodes: use.Nodes, Variables: use.Variables})
+		}
+	}
+	return out
+}
+
+// collapseRenames merges chained renames (a to b, then b to c) into one from
+// the original name, which is what the consumers still bind.
+func collapseRenames(renames []TokenRename) []TokenRename {
+	var out []TokenRename
+	for _, r := range renames {
+		merged := false
+		for i := range out {
+			if out[i].To == r.From {
+				out[i].To, merged = r.To, true
+				break
+			}
+		}
+		if !merged {
+			out = append(out, r)
+		}
+	}
+	kept := out[:0]
+	for _, r := range out {
+		if r.From != r.To {
+			kept = append(kept, r)
+		}
+	}
+	return kept
+}
+
+// RenameInConsumers rewrites the renamed tokens' bindings in every consumer
+// that uses them, for a person's edit rather than an agent's. Each such design
+// is opened in the editor if it is closed and changed in one undoable edit.
+func (h *Host) RenameInConsumers(consumers []SystemConsumer, renames []TokenRename) ([]TokenUse, []ConsumerFailure) {
+	return (&toolCall{Host: h}).renameInConsumers(consumers, renames)
+}
+
+// renameInConsumers rewrites the renamed tokens' bindings in every consumer
+// that uses them. Each such design is opened in the editor if it is closed and
+// changed in one undoable edit, within the agent turn's edit when there is one.
+func (c *toolCall) renameInConsumers(consumers []SystemConsumer, renames []TokenRename) ([]TokenUse, []ConsumerFailure) {
+	renames = collapseRenames(renames)
+	label := "Rename tokens"
+	if len(renames) == 1 {
+		label = fmt.Sprintf("Rename $%s to $%s", renames[0].From, renames[0].To)
+	}
+	var changed []TokenUse
+	var failed []ConsumerFailure
+	for i := range consumers {
+		consumer := &consumers[i]
+		var total pen.QualifiedUse
+		for _, r := range renames {
+			use := consumer.uses(r.From)
+			total.Nodes += use.Nodes
+			total.Variables += use.Variables
+		}
+		if total.Total() == 0 {
+			continue
+		}
+		s, err := c.pickOrOpen(c.turn, consumer.path)
+		if err != nil {
+			failed = append(failed, ConsumerFailure{consumer.path, err.Error()})
+			continue
+		}
+		apply := func() (any, error) {
+			return nil, s.WS.Edit(label, func(d *pen.Document) error {
+				for _, r := range renames {
+					for _, alias := range consumer.aliases {
+						d.RenameQualifiedRefs(alias, r.From, r.To)
+					}
+				}
+				return nil
+			})
+		}
+		_, err = c.edit(c.sessionKey(consumer.path), s, apply)
+		if err != nil {
+			failed = append(failed, ConsumerFailure{consumer.path, err.Error()})
+			continue
+		}
+		consumer.doc = s.Doc
+		changed = append(changed, TokenUse{FilePath: consumer.path, Nodes: total.Nodes, Variables: total.Variables})
+	}
+	return changed, failed
+}

@@ -1,0 +1,150 @@
+package tools
+
+// headless.go: the tool host behind the headless commands. It serves designs
+// straight from their files, with no window, so the tools an agent uses in the
+// editor work without the app. Tools that need the app, such as the browser,
+// say so.
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"penpoc/internal/agent"
+	"penpoc/internal/appdata"
+	"penpoc/internal/history"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
+	"penpoc/internal/session"
+)
+
+var errNoWindowToAsk = errors.New("there is no window to ask the user in; open the design in Penpoc and retry")
+
+type headlessEnv struct {
+	host    *Host
+	mu      *sync.Mutex // the host's, so concurrent clients are served one at a time
+	project *projects.Project
+	ask     func(agent.Permission) (agent.Decision, error)
+}
+
+func (e *headlessEnv) Serve(_ bool, run func()) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	run()
+}
+
+func (e *headlessEnv) OnMain(fn func()) { fn() }
+
+func (e *headlessEnv) RecordVersion(string, []byte, history.Reason) {}
+
+func (e *headlessEnv) OpenDesign(path string) (string, error) { return e.host.OpenHeadless(path) }
+
+func (e *headlessEnv) RenameDesign(string, string) (string, error) {
+	return "", needsEditor("rename_design")
+}
+
+func (e *headlessEnv) CloseDesign(path string) {
+	if key := e.host.sessionKey(path); key != "" {
+		delete(e.host.sessions, key)
+	}
+}
+
+func (e *headlessEnv) OpenBrowser(*session.Session) (BrowserPage, error) { return nil, ErrNoBrowser }
+
+func (e *headlessEnv) ActiveProject() *projects.Project { return e.project }
+
+func (e *headlessEnv) RegisteredProjects() ([]projects.Project, error) {
+	if e.project == nil {
+		return nil, nil
+	}
+	return []projects.Project{*e.project}, nil
+}
+
+func (e *headlessEnv) AskUser(p agent.Permission) (agent.Decision, error) { return e.ask(p) }
+
+// NewHeadlessHost returns a tool host for designs in project, which is nil for
+// a design outside a project. Saving writes the file directly. ask answers the
+// requests for a decision (see DenyPermission).
+func NewHeadlessHost(project *projects.Project, ask func(agent.Permission) (agent.Decision, error)) *Host {
+	h := &Host{sessions: map[string]*session.Session{}}
+	h.env = &headlessEnv{host: h, mu: &h.mu, project: project, ask: ask}
+	return h
+}
+
+func RefuseToAsk(agent.Permission) (agent.Decision, error) { return agent.Deny, errNoWindowToAsk }
+
+// DenyPermission is the answer to a request nobody is there to approve.
+func DenyPermission(report func(agent.Permission)) func(agent.Permission) (agent.Decision, error) {
+	return func(p agent.Permission) (agent.Decision, error) {
+		report(p)
+		return agent.Deny, nil
+	}
+}
+
+// OpenHeadless loads the design at path as a session, or returns the path of
+// the one already open.
+func (h *Host) OpenHeadless(path string) (string, error) {
+	if key := h.sessionKey(path); key != "" {
+		return key, nil
+	}
+	d, err := LoadDesign(path)
+	if err != nil {
+		return "", err
+	}
+	s := session.New(d)
+	s.Save = func() error {
+		if err := WriteDesign(path, d); err != nil {
+			return err
+		}
+		s.WS.Dirty = false
+		h.RefreshSystemConsumers(path, s)
+		return nil
+	}
+	h.RegisterSession("", path, s)
+	return path, nil
+}
+
+func WriteDesign(path string, d *pen.Document) error {
+	data, err := d.Bytes()
+	if err != nil {
+		return err
+	}
+	return appdata.WriteFileAtomic(path, data, 0o644)
+}
+
+func (h *Host) SaveChanged() error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for path, s := range h.sessions {
+		if !s.WS.Dirty {
+			continue
+		}
+		if err := s.Save(); err != nil {
+			return fmt.Errorf("save %s: %w", path, err)
+		}
+	}
+	return nil
+}
+
+func (h *Host) Session(path string) *session.Session { return h.sessions[h.sessionKey(path)] }
+
+func (h *Host) Dirty() bool {
+	for _, s := range h.sessions {
+		if s.WS.Dirty {
+			return true
+		}
+	}
+	return false
+}
+
+func LoadDesign(path string) (*pen.Document, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	abs, _ := filepath.Abs(filepath.Dir(path))
+	return pen.Parse(f, abs)
+}

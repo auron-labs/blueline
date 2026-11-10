@@ -1,0 +1,82 @@
+package cli
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"regexp"
+	"testing"
+)
+
+const exportDoc = `{"version":"2.22","children":[
+	{"type":"frame","id":"home","name":"Home","x":0,"y":0,"width":200,"height":120,"fill":"#FFFFFF","children":[
+		{"type":"rectangle","id":"hero","name":"Hero","x":10,"y":10,"width":80,"height":40,"fill":"#336699"}]}]}`
+
+func TestCLIExportForAgents(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "home.pen")
+	if err := os.WriteFile(file, []byte(exportDoc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "for-agents")
+	if handled, code := Run([]string{"export", file, "--for-agents", "--out-dir", out}); !handled || code != 0 {
+		t.Fatalf("export exit %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(out, "manifest.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := Run([]string{"export", file, "--for-agents", "-f", "svg"}); code == 0 {
+		t.Fatal("--for-agents accepted a format")
+	}
+}
+
+func TestCLIExportFormatsAndFailures(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "d.pen")
+	os.WriteFile(src, []byte(`{"version":"2.22","children":[
+		{"type":"frame","id":"a","name":"Card","x":0,"y":0,"width":200,"height":120,"fill":"#3366FF"},
+		{"type":"frame","id":"b","name":"Card","x":300,"y":0,"width":80,"height":60,"fill":"#FF0000"}]}`), 0o644)
+	ok := func(want string, args ...string) {
+		t.Helper()
+		if _, code := Run(append([]string{"export", src}, args...)); code != 0 {
+			t.Errorf("export %v: exit %d", args, code)
+		} else if st, err := os.Stat(filepath.Join(dir, want)); err != nil || st.Size() == 0 {
+			t.Errorf("export %v wrote no %s", args, want)
+		}
+	}
+	ok("a.webp", "-f", "webp", "--node", "a", "-o", filepath.Join(dir, "a.webp"))
+	ok("noext", "-f", "webp", "-o", filepath.Join(dir, "noext"))
+	ok("all.pdf", "-o", filepath.Join(dir, "all.pdf"))
+	ok("pages.pdf", "-f", "pdf", "--node", "b,a", "--scale", "1", "-o", filepath.Join(dir, "pages.pdf"))
+	ok("layers.zip", "--node", "a,b", "-f", "jpg", "-o", filepath.Join(dir, "layers.zip"))
+	ok("slides.pdf", "--slides", "-o", filepath.Join(dir, "slides.pdf"))
+	ok("d.pdf", "--slides")
+
+	data, _ := os.ReadFile(filepath.Join(dir, "pages.pdf"))
+	var sizes []string
+	for _, m := range regexp.MustCompile(`/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]`).FindAllSubmatch(data, -1) {
+		sizes = append(sizes, string(m[1])+"x"+string(m[2]))
+	}
+	if len(sizes) != 2 || sizes[0] != "80x60" || sizes[1] != "200x120" {
+		t.Errorf("--node b,a pages are %v, want b then a", sizes)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "noext")); !bytes.HasPrefix(b, []byte("RIFF")) {
+		t.Error("-f webp without an extension should still write WEBP")
+	}
+
+	fails := map[string][]string{
+		"unknown format":      {"-f", "tiff", "-o", filepath.Join(dir, "f1")},
+		"unknown node":        {"--node", "nope", "-f", "pdf", "-o", filepath.Join(dir, "f2.pdf")},
+		"zip without layers":  {"-o", filepath.Join(dir, "f3.zip")},
+		"zip of pdf":          {"--node", "a", "-f", "pdf", "-o", filepath.Join(dir, "f4.zip")},
+		"bad scale":           {"--scale", "0", "-o", filepath.Join(dir, "f5.png")},
+		"slides as svg":       {"--slides", "-f", "svg", "-o", filepath.Join(dir, "f6.svg")},
+		"node with slides":    {"--node", "a", "--slides", "-o", filepath.Join(dir, "f7.pdf")},
+		"unwritable location": {"-f", "webp", "-o", filepath.Join(dir, "missing", "f8.webp")},
+	}
+	for name, args := range fails {
+		if _, code := Run(append([]string{"export", src}, args...)); code == 0 {
+			t.Errorf("%s: want a nonzero exit", name)
+		}
+	}
+}

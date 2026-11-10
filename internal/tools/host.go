@@ -1,0 +1,186 @@
+package tools
+
+// host.go: the tool host, which runs the tools against the open designs, and
+// the tools that report on the host itself. Each tool's schema is the wire
+// contract in mcp_tools.json.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sync"
+
+	"penpoc/internal/session"
+)
+
+// Host executes MCP tools against the open designs' sessions. filePath in
+// a payload selects among open documents when several exist.
+type Host struct {
+	sessions map[string]*session.Session // file path → session
+	env      Env
+	mu       sync.Mutex // guards turns; a headless env also holds it while serving a request
+
+	turns      map[string]*agentTurn // in-app agent turns by token
+	endedTurns map[string]bool       // tokens of finished turns, refused so a lingering agent cannot act unscoped
+
+	failedSnippets map[string]string // editId → latest failed execute snippet, kept for `edits` retries
+	editSeq        int
+}
+
+func NewHost(env Env) *Host {
+	return &Host{sessions: map[string]*session.Session{}, env: env}
+}
+
+// RegisterSession registers an open design's session. Registration follows the
+// document's owner thread, including Save As and close.
+func (h *Host) RegisterSession(oldPath, newPath string, s *session.Session) {
+	if oldPath != newPath && h.sessions[oldPath] == s {
+		delete(h.sessions, oldPath)
+	}
+	if newPath != "" {
+		if h.sessions == nil {
+			h.sessions = make(map[string]*session.Session)
+		}
+		h.sessions[newPath] = s
+	}
+}
+
+func (h *Host) UnregisterSession(path string, s *session.Session) {
+	if h.sessions[path] == s {
+		delete(h.sessions, path)
+	}
+}
+
+// openSessions are the open documents a client may use: all of them, or for
+// an agent turn those in its scope.
+func (h *Host) openSessions(turn *agentTurn) map[string]*session.Session {
+	if turn == nil {
+		return h.sessions
+	}
+	open := map[string]*session.Session{}
+	for path, s := range h.sessions {
+		if turn.allows(path) {
+			open[path] = s
+		}
+	}
+	return open
+}
+
+func (h *Host) pick(turn *agentTurn, filePath string) (*session.Session, error) {
+	open := h.openSessions(turn)
+	if s, ok := open[filePath]; ok {
+		return s, nil
+	}
+	if filePath == "" && len(open) == 1 {
+		for _, s := range open {
+			return s, nil
+		}
+	}
+	if filePath == "" {
+		return nil, fmt.Errorf("filePath required: %d documents open", len(open))
+	}
+	return nil, fmt.Errorf("document not open: %s", filePath)
+}
+
+func (h *Host) Call(name string, payload json.RawMessage) (any, error) {
+	return h.callFrom("", name, payload)
+}
+
+// callFrom runs a tool for a client; an in-app agent turn's token as client
+// groups its edits (see agent_turn.go).
+func (h *Host) callFrom(clientID, name string, payload json.RawMessage) (any, error) {
+	t, known := toolNamed(name)
+	var c *toolCall
+	var err error
+	newCall := func() { c, err = h.newCall(clientID, payload) }
+	if t.offUI {
+		// The host's turns are the UI thread's state, which an offUI tool is not on.
+		h.env.OnMain(newCall)
+	} else {
+		newCall()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !known {
+		return nil, fmt.Errorf("unknown tool %q", name)
+	}
+	return t.run(c)
+}
+
+func (c *toolCall) appState() (any, error) {
+	docs := []map[string]any{}
+	for path, s := range c.openSessions(c.turn) {
+		docs = append(docs, map[string]any{
+			"filePath": path, "nodes": s.Doc.NodeCount(),
+			"selection": s.Sel, "tool": s.Tool,
+		})
+	}
+	return map[string]any{"app": "penpoc", "documents": docs}, nil
+}
+
+// saveDocument writes an open document through its session's save hook,
+// which keeps the editor's saved/dirty state in step with the file.
+func (c *toolCall) saveDocument() (any, error) {
+	filePath := c.filePath
+	if filePath == "" {
+		return nil, fmt.Errorf("save: filePath required")
+	}
+	s, err := c.pick(c.turn, filePath)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Save(); errors.Is(err, session.ErrNoFile) {
+		return nil, fmt.Errorf("save: %s cannot be saved", filePath)
+	} else if err != nil {
+		return nil, fmt.Errorf("save %s: %w", filePath, err)
+	}
+	return map[string]any{"ok": true, "filePath": filePath}, nil
+}
+
+type styleArgs struct {
+	Name     string         `json:"name"`
+	Params   map[string]any `json:"params"`
+	FilePath string         `json:"filePath"`
+}
+
+// getStyle lists bundled style archetypes or returns one style's
+// parameters.
+func (c *toolCall) getStyle() (any, error) {
+	var p styleArgs
+	if len(c.payload) > 0 {
+		var err error
+		p, err = decode[styleArgs](c, func(err error) error { return fmt.Errorf("invalid style payload: %w", err) })
+		if err != nil {
+			return nil, err
+		}
+	}
+	if p.Name == "" {
+		return map[string]any{"styles": []map[string]any{
+			{"name": "starter", "description": "Bundled starter kit (assets/starter.lib.pen)"},
+			{"name": "document", "description": "The open document's own variables"},
+		}}, nil
+	}
+	if p.Name == "document" {
+		s, err := c.pickOrOpen(c.turn, p.FilePath)
+		if err != nil {
+			return nil, err
+		}
+		result := map[string]any{"name": "document", "variables": s.Doc.Variables, "themes": s.Doc.Themes}
+		if system := s.Doc.DesignSystemContext(); system != nil {
+			result["designSystem"] = system
+		} else if available := c.availableDesignSystems(c.turn); len(available) > 0 {
+			result["availableDesignSystems"] = available
+			result["note"] = "This design has no design system attached. Attach one with attach_design_system, then call get_style again."
+		}
+		return result, nil
+	}
+	if p.Name == "starter" {
+		lib, err := StarterLibrary("")
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"name": "starter", "variables": lib.Variables}, nil
+	}
+	return nil, fmt.Errorf("unknown style %q", p.Name)
+}

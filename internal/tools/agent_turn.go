@@ -1,0 +1,176 @@
+package tools
+
+// agent_turn.go groups the tool calls of one in-app agent turn. Calls carry
+// the turn's token as their client ID. The first change to each design
+// records its BeforeAgent version, and every change to it merges into one
+// undo step. A turn is also the scope of its session: it may only reach the
+// designs of its own project, and a project runs at most one turn at a time.
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"os"
+
+	"penpoc/internal/agent"
+	"penpoc/internal/pen"
+	"penpoc/internal/projects"
+	"penpoc/internal/session"
+)
+
+// agentTurnEnv names the environment variable that carries a turn's token to
+// `penpoc mcp`, which sends it as the client ID.
+const agentTurnEnv = "PENPOC_AGENT_TURN"
+
+type agentTurn struct {
+	token   string
+	project *projects.Project // nil when the design is outside a project
+	design  string            // the design the turn started from; the whole scope when project is nil
+	changed map[*session.Session]bool
+	paths   []string                                       // changed designs in first-change order
+	ask     func(agent.Permission) (agent.Decision, error) // asks the user in the turn's panel
+}
+
+// scopeKey identifies what a turn may reach: its project, or for a design
+// outside any project, that design alone.
+func scopeKey(project *projects.Project, design string) string {
+	if project != nil {
+		return pen.CanonicalDocumentPath(project.Path)
+	}
+	return pen.CanonicalDocumentPath(design)
+}
+
+func (t *agentTurn) scopeKey() string { return scopeKey(t.project, t.design) }
+
+func (t *agentTurn) allows(path string) bool {
+	if t.project == nil {
+		return pen.CanonicalDocumentPath(path) == pen.CanonicalDocumentPath(t.design)
+	}
+	return t.project.Contains(path)
+}
+
+func (t *agentTurn) scopeName() string {
+	if t.project == nil {
+		return "the design it was started from (" + t.design + ")"
+	}
+	return "project " + t.project.Name
+}
+
+func (t *agentTurn) scopeError(path string) error {
+	return fmt.Errorf("%s is outside this agent's scope: this session may only use designs in %s", path, t.scopeName())
+}
+
+// ProjectBusy reports whether an agent turn is running in the scope of
+// project (or of design, when it is outside a project).
+func (h *Host) ProjectBusy(project *projects.Project, design string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	key := scopeKey(project, design)
+	for _, turn := range h.turns {
+		if turn.scopeKey() == key {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *Host) InvalidateSessions() {
+	for _, s := range h.sessions {
+		s.Redraw()
+	}
+}
+
+// TurnStart is what differs between the panel and the CLI when they start a turn.
+type TurnStart struct {
+	Project  *projects.Project
+	Design   string
+	System   *pen.DesignSystemContext
+	WorkDir  string
+	Messages []Message
+	Request  string
+	// Selection and Skill are the panel's; the CLI has neither. Each is the
+	// text the prompt carries for it.
+	Selection string
+	Skill     string
+	Images    []string
+	Model     string
+	Effort    string
+	// Socket is the tool socket the agent's MCP server relays to; empty for
+	// the running app's.
+	Socket  string
+	Permit  agent.Permit
+	OnEvent func(agent.Event)
+}
+
+// StartTurn registers a turn and builds the provider request for it. It fails
+// before registering anything, so an error leaves no turn behind; after it
+// succeeds the caller must run the request and call EndTurn on the token.
+// ctx scopes the turn's permission prompts.
+func (h *Host) StartTurn(ctx context.Context, t TurnStart) (string, agent.Request, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return "", agent.Request{}, err
+	}
+	prompt, err := buildAgentPrompt(t.Design, t.Project, t.System, t.Messages, t.Request, t.Selection, t.Skill)
+	if err != nil {
+		return "", agent.Request{}, err
+	}
+	token, err := h.beginTurn(t.Project, t.Design)
+	if err != nil {
+		return "", agent.Request{}, err
+	}
+	h.askInTurn(token, func(request agent.Permission) (agent.Decision, error) { return t.Permit(ctx, request) })
+	env := map[string]string{agentTurnEnv: token}
+	if t.Socket != "" {
+		env[toolSocketEnv] = t.Socket
+	}
+	return token, agent.Request{
+		Prompt: prompt, Images: t.Images, Dir: t.WorkDir, Model: t.Model, Effort: t.Effort,
+		Tools:   agent.ToolServer{Command: executable, Args: []string{"mcp"}, Env: env},
+		Permit:  t.Permit,
+		OnEvent: t.OnEvent,
+	}, nil
+}
+
+func (h *Host) beginTurn(project *projects.Project, design string) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	key := scopeKey(project, design)
+	for _, turn := range h.turns {
+		if turn.scopeKey() == key {
+			return "", fmt.Errorf("An agent is already working in %s. Wait for it to finish or stop it first.", (&agentTurn{project: project, design: design}).scopeName())
+		}
+	}
+	var raw [8]byte
+	_, _ = rand.Read(raw[:])
+	token := hex.EncodeToString(raw[:])
+	if h.turns == nil {
+		h.turns = map[string]*agentTurn{}
+	}
+	h.turns[token] = &agentTurn{token: token, project: project, design: design, changed: map[*session.Session]bool{}}
+	return token, nil
+}
+
+func (h *Host) askInTurn(token string, ask func(agent.Permission) (agent.Decision, error)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if turn := h.turns[token]; turn != nil {
+		turn.ask = ask
+	}
+}
+
+func (h *Host) EndTurn(token string) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	turn := h.turns[token]
+	delete(h.turns, token)
+	if h.endedTurns == nil {
+		h.endedTurns = map[string]bool{}
+	}
+	h.endedTurns[token] = true
+	if turn == nil {
+		return nil
+	}
+	return turn.paths
+}

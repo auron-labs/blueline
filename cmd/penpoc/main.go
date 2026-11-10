@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 
+	"penpoc/internal/cli"
 	"penpoc/internal/editor"
 	"penpoc/internal/errreport"
 )
@@ -17,8 +18,8 @@ func run() int {
 	defer flush()
 	defer errreport.Recover()
 
-	// CLI-01: headless subcommands run before any GUI startup.
-	if handled, code := editor.RunCLI(os.Args[1:]); handled {
+	// headless subcommands run before any GUI startup.
+	if handled, code := cli.Run(os.Args[1:]); handled {
 		return code
 	}
 	if err := editor.Run(); err != nil {
