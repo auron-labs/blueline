@@ -2,7 +2,7 @@ package cli
 
 // A fake Codex for the headless agent tests. A script named codex on PATH
 // re-runs this test binary, which reads the arguments Penpoc gives Codex and
-// reaches the tool host through the same MCP relay `penpoc mcp` uses.
+// reaches the tool host through the same MCP relay `penpoc-cli mcp` uses.
 
 import (
 	"bufio"
@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-// The environment `penpoc mcp` reads: the agent turn's token, which becomes the
+// The environment `penpoc-cli mcp` reads: the agent turn's token, which becomes the
 // client ID, and the headless run's own tool socket.
 const (
 	agentTurnEnv  = "PENPOC_AGENT_TURN"
@@ -168,7 +168,7 @@ func runFakeCodex(scenario string, args []string) int {
 	return 0
 }
 
-// callToolBus sends one tool_request frame to the tool socket, as `penpoc mcp`
+// callToolBus sends one tool_request frame to the tool socket, as `penpoc-cli mcp`
 // does for the turn's token, and returns the result as text.
 func callToolBus(sock, tool string, payload []byte) (string, error) {
 	conn, err := net.Dial("unix", sock)

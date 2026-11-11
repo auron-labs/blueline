@@ -19,13 +19,13 @@ func TestCLIExportForAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "for-agents")
-	if handled, code := Run([]string{"export", file, "--for-agents", "--out-dir", out}); !handled || code != 0 {
+	if code := Run([]string{"export", file, "--for-agents", "--out-dir", out}); code != 0 {
 		t.Fatalf("export exit %d", code)
 	}
 	if _, err := os.Stat(filepath.Join(out, "manifest.json")); err != nil {
 		t.Fatal(err)
 	}
-	if _, code := Run([]string{"export", file, "--for-agents", "-f", "svg"}); code == 0 {
+	if code := Run([]string{"export", file, "--for-agents", "-f", "svg"}); code == 0 {
 		t.Fatal("--for-agents accepted a format")
 	}
 }
@@ -38,7 +38,7 @@ func TestCLIExportFormatsAndFailures(t *testing.T) {
 		{"type":"frame","id":"b","name":"Card","x":300,"y":0,"width":80,"height":60,"fill":"#FF0000"}]}`), 0o644)
 	ok := func(want string, args ...string) {
 		t.Helper()
-		if _, code := Run(append([]string{"export", src}, args...)); code != 0 {
+		if code := Run(append([]string{"export", src}, args...)); code != 0 {
 			t.Errorf("export %v: exit %d", args, code)
 		} else if st, err := os.Stat(filepath.Join(dir, want)); err != nil || st.Size() == 0 {
 			t.Errorf("export %v wrote no %s", args, want)
@@ -75,7 +75,7 @@ func TestCLIExportFormatsAndFailures(t *testing.T) {
 		"unwritable location": {"-f", "webp", "-o", filepath.Join(dir, "missing", "f8.webp")},
 	}
 	for name, args := range fails {
-		if _, code := Run(append([]string{"export", src}, args...)); code == 0 {
+		if code := Run(append([]string{"export", src}, args...)); code == 0 {
 			t.Errorf("%s: want a nonzero exit", name)
 		}
 	}

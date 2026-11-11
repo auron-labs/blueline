@@ -1,7 +1,7 @@
 package cli
 
-// cli_agent.go: `penpoc agent` runs a locally installed agent on a design
-// without the app, and `penpoc interactive` calls the same tools by hand.
+// cli_agent.go: `penpoc-cli agent` runs a locally installed agent on a design
+// without the app, and `penpoc-cli interactive` calls the same tools by hand.
 
 import (
 	"bufio"
@@ -32,10 +32,10 @@ const (
 	exitInterrupted = 130
 )
 
-const agentUsage = `usage: penpoc agent -o out.pen -p "prompt" [flags]
-       penpoc agent -i in.pen --export image.png [--export-type png|jpeg|webp|pdf|svg] [--export-scale n]
-       penpoc agent --list-agents
-       penpoc agent --list-models [--agent name]
+const agentUsage = `usage: penpoc-cli agent -o out.pen -p "prompt" [flags]
+       penpoc-cli agent -i in.pen --export image.png [--export-type png|jpeg|webp|pdf|svg] [--export-scale n]
+       penpoc-cli agent --list-agents
+       penpoc-cli agent --list-models [--agent name]
 
   -o, --out path         design the agent writes; made when missing, edited in place when it exists
   -i, --in path          start from this design: it is copied to --out and never changed
@@ -100,7 +100,7 @@ func parseAgentFlags(args []string) (f agentFlags, code int, ok bool) {
 			return f, 0, false
 		}
 		fmt.Fprintln(os.Stderr, "agent:", err)
-		fmt.Fprintln(os.Stderr, "run `penpoc agent -h` for usage")
+		fmt.Fprintln(os.Stderr, "run `penpoc-cli agent -h` for usage")
 		return f, exitUsage, false
 	}
 	if rest := strings.Join(fs.Args(), " "); rest != "" {
@@ -470,7 +470,7 @@ func cliInteractive(args []string) int {
 	fs.StringVar(&in, "in", "", "")
 	fs.StringVar(&in, "i", "", "")
 	if err := fs.Parse(args); err != nil || in == "" {
-		fmt.Fprintln(os.Stderr, "usage: penpoc interactive -i <file.pen>")
+		fmt.Fprintln(os.Stderr, "usage: penpoc-cli interactive -i <file.pen>")
 		return exitUsage
 	}
 	path, err := filepath.Abs(in)

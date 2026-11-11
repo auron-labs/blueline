@@ -37,11 +37,8 @@ func runCLI(t *testing.T, stdin string, args ...string) (stdout, stderr string, 
 		defer func() { os.Stdin = old }()
 	}
 	readOut, readErr := capture(&os.Stdout), capture(&os.Stderr)
-	handled, code := Run(args)
+	code = Run(args)
 	stdout, stderr = readOut(), readErr()
-	if !handled {
-		t.Fatalf("%v was not handled as a command", args)
-	}
 	return stdout, stderr, code
 }
 

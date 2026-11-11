@@ -1,12 +1,13 @@
 package cli
 
-// cli.go: headless CLI mode — `penpoc <command>` drives the
+// cli.go: headless CLI mode — `penpoc-cli <command>` drives the
 // same document engine without opening windows. Commands: validate,
 // info, export, render, serve-tools, mcp, agent, interactive.
 
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"penpoc/internal/errreport"
@@ -17,42 +18,42 @@ import (
 	"strings"
 )
 
-// Run handles `penpoc <command> [flags]` headlessly. Returns
-// (handled, exitCode): handled=false means launch the GUI.
-func Run(args []string) (bool, int) {
+// Run handles `penpoc-cli <command> [flags]` and returns the exit code.
+// No arguments prints the help text; an unknown command or flag exits 2.
+func Run(args []string) int {
 	if len(args) == 0 {
-		return false, 0
+		cliUsage(os.Stdout)
+		return 0
 	}
 	switch args[0] {
 	case "validate", "info", "export", "render", "serve-tools", "mcp", "agent", "interactive":
 	case "-h", "--help", "help":
-		cliUsage()
-		return true, 0
+		cliUsage(os.Stdout)
+		return 0
 	case "-v", "--version", "version":
-		fmt.Println("penpoc 0.1.0 (pen.dev parity PoC)")
-		return true, 0
+		fmt.Println("penpoc-cli 0.1.0 (pen.dev parity PoC)")
+		return 0
 	default:
-		if strings.HasPrefix(args[0], "-") {
-			return false, 0 // GUI flag
-		}
-		return false, 0
+		fmt.Fprintf(os.Stderr, "penpoc-cli: unknown command %q\n", args[0])
+		cliUsage(os.Stderr)
+		return 2
 	}
 
 	cmd := args[0]
 	rest := args[1:]
 	switch cmd {
 	case "serve-tools":
-		return true, cliServeTools(rest)
+		return cliServeTools(rest)
 	case "mcp":
-		return true, cliMCP()
+		return cliMCP()
 	case "agent":
-		return true, cliAgent(rest)
+		return cliAgent(rest)
 	case "interactive":
-		return true, cliInteractive(rest)
+		return cliInteractive(rest)
 	}
 	if len(rest) == 0 {
 		fmt.Fprintf(os.Stderr, "%s: file required\n", cmd)
-		return true, 2
+		return 2
 	}
 	path := rest[0]
 	rest = rest[1:]
@@ -60,7 +61,7 @@ func Run(args []string) (bool, int) {
 	d, err := tools.LoadDesign(path)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", cmd, err)
-		return true, 1
+		return 1
 	}
 	s := session.New(d)
 	if cmd == "render" || cmd == "export" {
@@ -71,7 +72,7 @@ func Run(args []string) (bool, int) {
 	case "validate":
 		if err := d.Validate(); err != nil {
 			fmt.Fprintln(os.Stderr, "invalid:", err)
-			return true, 1
+			return 1
 		}
 		fmt.Println("valid")
 	case "info":
@@ -85,7 +86,7 @@ func Run(args []string) (bool, int) {
 		if err := s.ExportImage(out, 2); err != nil {
 			errreport.Capture(err)
 			fmt.Fprintln(os.Stderr, "render:", err)
-			return true, 1
+			return 1
 		}
 		fmt.Println(out)
 	case "export":
@@ -93,14 +94,14 @@ func Run(args []string) (bool, int) {
 		if err != nil {
 			errreport.Capture(err)
 			fmt.Fprintln(os.Stderr, "export:", err)
-			return true, 1
+			return 1
 		}
 		fmt.Println(out)
 	}
-	return true, 0
+	return 0
 }
 
-// cliExport runs `penpoc export <file> [flags]` and returns the written path.
+// cliExport runs `penpoc-cli export <file> [flags]` and returns the written path.
 //
 //	-f png|jpg|jpeg|webp|pdf|svg|html  format (default: from -o, else png)
 //	-o path                            output (a .zip path bundles one file per layer)
@@ -259,28 +260,27 @@ func headlessToolHost(path string) (*tools.Host, error) {
 	return h, nil
 }
 
-func cliUsage() {
-	fmt.Println(`penpoc — native pen.dev editor PoC
+func cliUsage(w io.Writer) {
+	fmt.Fprintln(w, `penpoc-cli — headless pen.dev editor commands
 
-GUI:   penpoc [file.pen]
-HEADLESS:
-  penpoc validate <file.pen>          check schema+refs
-  penpoc info <file.pen>              document stats
-  penpoc render <file.pen> -o out.png rasterize document
-  penpoc export <file.pen> -f png|jpg|webp|pdf|svg|html -o out [--scale n]
-  penpoc export <file.pen> -f html -o out.html [--html-mode plain|tailwind|react|react-tailwind] [--assets embed|files] [--scaffold single|project]
-  penpoc export <file.pen> --node a,b -o layers.zip [-f webp]   one file per layer
-  penpoc export <file.pen> --node a,b -f pdf -o pages.pdf        one page per layer
-  penpoc export <file.pen> --slides -o slides.pdf                one page per frame
-  penpoc agent -o out.pen -p "prompt" [-i in.pen] [-f file]... [--export file --export-type png|jpeg|webp|pdf|svg] [--export-scale n]
+USAGE:
+  penpoc-cli validate <file.pen>          check schema+refs
+  penpoc-cli info <file.pen>              document stats
+  penpoc-cli render <file.pen> -o out.png rasterize document
+  penpoc-cli export <file.pen> -f png|jpg|webp|pdf|svg|html -o out [--scale n]
+  penpoc-cli export <file.pen> -f html -o out.html [--html-mode plain|tailwind|react|react-tailwind] [--assets embed|files] [--scaffold single|project]
+  penpoc-cli export <file.pen> --node a,b -o layers.zip [-f webp]   one file per layer
+  penpoc-cli export <file.pen> --node a,b -f pdf -o pages.pdf        one page per layer
+  penpoc-cli export <file.pen> --slides -o slides.pdf                one page per frame
+  penpoc-cli agent -o out.pen -p "prompt" [-i in.pen] [-f file]... [--export file --export-type png|jpeg|webp|pdf|svg] [--export-scale n]
                                       run a local agent on a design; flags: --agent --model --effort --force
-  penpoc agent --list-agents | --list-models [--agent name]
-  penpoc interactive -i <file.pen>    call tools by name from a line-based shell
-  penpoc serve-tools <file.pen>       MCP tool socket
-  penpoc mcp                          stdio MCP server for the running app`)
+  penpoc-cli agent --list-agents | --list-models [--agent name]
+  penpoc-cli interactive -i <file.pen>    call tools by name from a line-based shell
+  penpoc-cli serve-tools <file.pen>       MCP tool socket
+  penpoc-cli mcp                          stdio MCP server for the running app`)
 }
 
-// cliExportForAgents runs `penpoc export <file> --for-agents [--out-dir dir] [--scale n]`
+// cliExportForAgents runs `penpoc-cli export <file> --for-agents [--out-dir dir] [--scale n]`
 // and returns the manifest path.
 func cliExportForAgents(s *session.Session, path string, args []string) (string, error) {
 	for _, flag := range []string{"-f", "--export-type", "-o", "--node", "--slides", "--html-mode", "--assets", "--scaffold"} {

@@ -31,7 +31,7 @@ func TestCLIExportHTMLOptions(t *testing.T) {
 		{"export", file, "-f", "html", "-o", site, "--html-mode", "tailwind", "--scaffold", "project", "--assets", "files"},
 		{"export", file, "-f", "html", "-o", filepath.Join(dir, "p.html")},
 	} {
-		if handled, code := Run(args); !handled || code != 0 {
+		if code := Run(args); code != 0 {
 			t.Fatalf("%v exited %d", args, code)
 		}
 	}
@@ -44,7 +44,7 @@ func TestCLIExportHTMLOptions(t *testing.T) {
 		{"export", file, "-f", "html", "--scaffold", "folder"},
 		{"export", file, "-f", "png", "--scaffold", "project"},
 	} {
-		if _, code := Run(args); code == 0 {
+		if code := Run(args); code == 0 {
 			t.Errorf("%v exited 0", args)
 		}
 	}
@@ -53,13 +53,13 @@ func TestCLIExportHTMLOptions(t *testing.T) {
 func TestCLIExportReactOptions(t *testing.T) {
 	dir := writeHTMLDesign(t)
 	file := filepath.Join(dir, "d.pen")
-	if _, code := Run([]string{"export", file, "-f", "html", "--html-mode", "react-tailwind"}); code != 0 {
+	if code := Run([]string{"export", file, "-f", "html", "--html-mode", "react-tailwind"}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "d.tsx")); err != nil {
 		t.Error(err)
 	}
-	if _, code := Run([]string{"export", file, "-f", "html", "--html-mode", "react", "--scaffold", "project", "-o", filepath.Join(dir, "p")}); code == 0 {
+	if code := Run([]string{"export", file, "-f", "html", "--html-mode", "react", "--scaffold", "project", "-o", filepath.Join(dir, "p")}); code == 0 {
 		t.Error("a React project scaffold exited 0")
 	}
 }
