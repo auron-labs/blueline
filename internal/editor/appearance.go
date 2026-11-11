@@ -7,7 +7,7 @@ import (
 )
 
 type chromePalette struct {
-	bg, panel, raised, border, text, muted, accent, canvas, selected ui.Color
+	bg, panel, raised, border, text, muted, accent, subtle, success, canvas, selected ui.Color
 }
 
 func appPalette(c *ui.Context) chromePalette {
@@ -15,9 +15,10 @@ func appPalette(c *ui.Context) chromePalette {
 	p := chromePalette{
 		bg: t.Background, panel: ui.Hex("#FFFFFF"), raised: t.Surface, border: t.Border,
 		text: t.Text, muted: t.TextMuted, accent: t.Accent, canvas: ui.Hex("#E6E7EB"), selected: t.Selection,
+		subtle: ui.Hex("#E4EBFF"), success: ui.Hex("#14944F"),
 	}
 	if t.Dark {
-		p.panel = ui.Hex("#141416")
+		p.panel, p.subtle, p.success = ui.Hex("#16191F"), ui.Hex("#1B2747"), ui.Hex("#3DD68C")
 	}
 	return p
 }
@@ -31,15 +32,19 @@ func appearanceTheme(c *ui.Context) *ui.Theme {
 	}
 	t := theme.Onevra(c)
 	if t.Dark {
-		t.Background, t.Surface = ui.Hex("#0E0E10"), ui.Hex("#1D1D21")
-		t.SurfaceHover, t.SurfacePressed = ui.Hex("#2A2A2F"), ui.Hex("#3A3A41")
-		t.Border, t.Text, t.TextMuted = ui.Hex("#26262B"), ui.Hex("#F2F2F4"), ui.Hex("#A4A4AD")
+		t.Background, t.Surface = ui.Hex("#0F1115"), ui.Hex("#262B35")
+		t.SurfaceHover, t.SurfacePressed = ui.Hex("#2F3541"), ui.Hex("#363C49")
+		t.Border, t.Text, t.TextMuted = ui.Hex("#363C49"), ui.Hex("#F2F4F8"), ui.Hex("#9AA3B2")
 	} else {
-		t.Background, t.Surface = ui.Hex("#F5F5F7"), ui.Hex("#F0F0F3")
-		t.SurfaceHover, t.SurfacePressed = ui.Hex("#E6E7EB"), ui.Hex("#DADBDF")
-		t.Border, t.Text, t.TextMuted = ui.Hex("#DADBDF"), ui.Hex("#202024"), ui.Hex("#656570")
+		t.Background, t.Surface = ui.Hex("#F6F7F9"), ui.Hex("#E8EBF1")
+		t.SurfaceHover, t.SurfacePressed = ui.Hex("#DDE1E8"), ui.Hex("#CBD1DB")
+		t.Border, t.Text, t.TextMuted = ui.Hex("#CBD1DB"), ui.Hex("#12151B"), ui.Hex("#566070")
 	}
-	t.Accent, t.AccentHover, t.AccentPressed = ui.Hex("#087CFA"), ui.Hex("#208BFF"), ui.Hex("#096AD7")
+	if t.Dark {
+		t.Accent, t.AccentHover, t.AccentPressed = ui.Hex("#4C7DFF"), ui.Hex("#6B93FF"), ui.Hex("#3A68E6")
+	} else {
+		t.Accent, t.AccentHover, t.AccentPressed = ui.Hex("#2F5FE8"), ui.Hex("#2450CC"), ui.Hex("#1F44B3")
+	}
 	t.AccentText, t.Selection, t.Focus = ui.Hex("#FFFFFF"), t.Accent.Alpha(.2), t.Accent.Alpha(.8)
 	t.Font, t.FontSize, t.Radius = "Inter", 12*c.Preferences().TextScale, 6
 	if t.FontSize <= 0 {
