@@ -1262,7 +1262,7 @@ func (s *canvas) newShape(d *mqt.Document, r mqt.Rect, clicked bool) *mqt.Node {
 		}
 		return mk("ellipse", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": "#D9D9D9"})
 	case session.ToolText:
-		return mk("text", map[string]any{"x": x, "y": y, "width": "fit", "height": "fit", "content": "Text", "fontSize": 16.0, "fill": "#202430"})
+		return mk("text", map[string]any{"x": x, "y": y, "width": "fit_content", "height": "fit_content", "content": "Text", "fontSize": 16.0, "fill": "#202430"})
 	case session.ToolNote:
 		return mk("note", map[string]any{"x": x, "y": y, "width": 160.0, "height": 120.0, "content": "Note"})
 	case session.ToolLine:
