@@ -65,24 +65,13 @@ func (g *Geometry) append(op byte, pts ...float32) {
 	}
 }
 
+// grow extends the bounds over a point. While parsing, Bounds holds the
+// minimum corner in X/Y and the maximum in W/H; parse turns them into a size.
 func (g *Geometry) grow(x, y float32) {
-	if len(g.Cmds) == 0 && g.Bounds.W == 0 && g.Bounds.H == 0 {
-		g.Bounds = ui.Rect{X: x, Y: y}
-	}
-	if x < g.Bounds.X {
-		g.Bounds.W += g.Bounds.X - x
-		g.Bounds.X = x
-	}
-	if y < g.Bounds.Y {
-		g.Bounds.H += g.Bounds.Y - y
-		g.Bounds.Y = y
-	}
-	if x > g.Bounds.X+g.Bounds.W {
-		g.Bounds.W = x - g.Bounds.X
-	}
-	if y > g.Bounds.Y+g.Bounds.H {
-		g.Bounds.H = y - g.Bounds.Y
-	}
+	g.Bounds.X = min(g.Bounds.X, x)
+	g.Bounds.Y = min(g.Bounds.Y, y)
+	g.Bounds.W = max(g.Bounds.W, x)
+	g.Bounds.H = max(g.Bounds.H, y)
 }
 
 func ParseSVGPath(d string) (*Geometry, error) {

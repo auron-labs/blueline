@@ -70,6 +70,13 @@ func TestSVGPathParser(t *testing.T) {
 	if len(g2.Cmds) != 3 {
 		t.Fatalf("relative cmds = %d", len(g2.Cmds))
 	}
+	g3, err := render.ParseSVGPath("M5 5 L-3 8 L4 20")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (ui.Rect{X: -3, Y: 5, W: 8, H: 15}); g3.Bounds != want {
+		t.Fatalf("off-origin bounds = %+v, want %+v", g3.Bounds, want)
+	}
 }
 
 func TestImportSVGWithRepeatedElements(t *testing.T) {
