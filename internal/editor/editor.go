@@ -728,18 +728,19 @@ func (cv *canvas) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 	if cv.snapOn && len(g.baseBox) == 1 {
 		dx, dy = cv.snapDelta(g, dx, dy)
 	}
-	for id, base := range g.basePos {
-		e := cv.FindPath(id)
-		if e == nil {
-			continue
+	cv.WS.EditSimple("Move", func(d *mqt.Document) {
+		for id, base := range g.basePos {
+			e := cv.FindPath(id)
+			if e == nil {
+				continue
+			}
+			x, y := base.X+dx, base.Y+dy
+			if !appPrefs.SnapPixel {
+				x, y = roundHalf(x), roundHalf(y)
+			}
+			cv.placeAt(e, x, y)
 		}
-		b := g.baseBox[id]
-		x, y := base.X+dx, base.Y+dy
-		if !appPrefs.SnapPixel {
-			x, y = roundHalf(x), roundHalf(y)
-		}
-		cv.moveTo(e, x, y, b)
-	}
+	})
 }
 
 // inFlow reports whether e is placed by its parent's auto layout, where x and
@@ -852,11 +853,7 @@ func (s *canvas) dropFlowChildren(g *gesture) bool {
 	return len(g.basePos) == 0
 }
 
-func (s *canvas) moveTo(e *mqt.Expanded, x, y float64, baseBox mqt.Rect) {
-	s.WS.EditSimple("Move", func(d *mqt.Document) { s.placeAt(e, x, y) })
-}
-
-// placeAt is moveTo's write, for callers already inside an edit.
+// placeAt moves e to a document-space point, for callers inside an edit.
 func (s *canvas) placeAt(e *mqt.Expanded, x, y float64) {
 	if appPrefs.SnapPixel {
 		x, y = math.Round(x), math.Round(y)
