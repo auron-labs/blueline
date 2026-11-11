@@ -321,6 +321,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 		for _, n := range replaceNodes {
 			n.Remove()
 		}
+		newID := d.IDAllocator()
 		for _, n := range parsed {
 			// Pasting a component that already lives here creates an
 			// instance of it rather than a second origin.
@@ -338,7 +339,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 				if h, ok := n.Num("height"); ok {
 					ref.Set("height", h)
 				}
-				reID(d, ref)
+				reID(newID, ref)
 				if idx >= 0 {
 					d.Insert(parent, idx, ref)
 					idx++
@@ -348,7 +349,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 				newNodes = append(newNodes, ref)
 				continue
 			}
-			reID(d, n)
+			reID(newID, n)
 			if !replace {
 				if x, ok := n.Num("x"); ok {
 					n.Set("x", x+16)

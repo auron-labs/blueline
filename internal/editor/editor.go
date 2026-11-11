@@ -1490,7 +1490,7 @@ func (s *canvas) duplicate() {
 				cp.ID = d.NewID("ref")
 			} else {
 				cp = n.Clone()
-				reID(d, cp)
+				reID(d.IDAllocator(), cp)
 				if x, ok := cp.Num("x"); ok {
 					cp.Set("x", x+12)
 				}
@@ -1512,23 +1512,21 @@ func (s *canvas) duplicate() {
 	}
 }
 
-func reID(d *mqt.Document, n *mqt.Node) {
-	used := map[string]bool{}
-	d.EachNode(func(x *mqt.Node) bool { used[x.ID] = true; return true })
-	var walk func(c *mqt.Node)
-	i := 1
-	walk = func(c *mqt.Node) {
-		for used[fmt.Sprintf("%s-%d", c.Type, i)] {
-			i++
-		}
-		c.ID = fmt.Sprintf("%s-%d", c.Type, i)
-		used[c.ID] = true
-		i++
-		for _, k := range c.Children {
-			walk(k)
-		}
+func nodeIDs(nodes []*mqt.Node) []string {
+	ids := make([]string, len(nodes))
+	for i, n := range nodes {
+		ids[i] = n.ID
 	}
-	walk(n)
+	return ids
+}
+
+// reID gives n and its descendants fresh ids from newID, a
+// Document.IDAllocator.
+func reID(newID func(prefix string) string, n *mqt.Node) {
+	n.ID = newID(n.Type)
+	for _, k := range n.Children {
+		reID(newID, k)
+	}
 }
 
 func (s *canvas) groupSelection() {
@@ -1764,12 +1762,13 @@ func (s *canvas) pasteIntoSlot(raw string) {
 	}
 	err := s.WS.Edit("Paste into slot", func(d *mqt.Document) error {
 		var kids []any
+		newID := d.IDAllocator()
 		for _, rawN := range p.Nodes {
 			n, err := mqt.ParseNode(rawN)
 			if err != nil {
 				return err
 			}
-			reID(d, n)
+			reID(newID, n)
 			raw, _ := json.Marshal(n)
 			var m map[string]any
 			json.Unmarshal(raw, &m)

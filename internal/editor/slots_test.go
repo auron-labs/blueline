@@ -160,3 +160,25 @@ func TestSlotMarkingIsNotExported(t *testing.T) {
 		t.Fatal("making a slot changed the exported image")
 	}
 }
+
+func TestPastingSeveralLayersIntoASlotGivesDistinctIDs(t *testing.T) {
+	s := slotSession(t)
+	for _, id := range []string{"x1", "x2"} {
+		s.Doc.AddChild(nil, &mqt.Node{Type: "rectangle", ID: id, Props: map[string]any{"width": 10.0, "height": 10.0}})
+	}
+	s.InvalidateLayout()
+	s.Sel = []string{"x1", "x2"}
+	raw, _, err := s.clipboardString()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Sel = []string{"inst/body"}
+	s.pasteIntoSlot(raw)
+	if s.Status != "" {
+		t.Fatalf("paste into slot: %s", s.Status)
+	}
+	kids := s.FindPath("inst/body").Children
+	if len(kids) != 2 || kids[0].Node.ID == kids[1].Node.ID {
+		t.Fatalf("pasted slot children %d, want two with distinct ids", len(kids))
+	}
+}
