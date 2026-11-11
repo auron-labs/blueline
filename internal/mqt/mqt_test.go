@@ -206,6 +206,35 @@ func TestFlexLayout(t *testing.T) {
 	}
 }
 
+func TestConvertScriptGroupOutputAtTopLevel(t *testing.T) {
+	dir := t.TempDir()
+	script := `function generate(ctx) { return {children: [
+		{id: "g", type: "group", children: [{id: "r", type: "rectangle", width: 10, height: 10}]}]} }`
+	if err := os.WriteFile(filepath.Join(dir, "gen.js"), []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d, err := Parse(strings.NewReader(`{"version":"1","children":[
+		{"id":"s","type":"script","width":100,"height":100,"scriptUri":"./gen.js"}]}`), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := NewWorkspace(d)
+	if err := ws.ConvertScript(d.Find("s")); err != nil {
+		t.Fatal(err)
+	}
+	g := d.Children[0]
+	if g.Type != "group" || len(g.Children) != 1 || g.Children[0].Type != "group" {
+		t.Fatalf("converted tree = %s with %d children", g.Type, len(g.Children))
+	}
+	if g.Index() != 0 {
+		t.Fatalf("converted group index = %d", g.Index())
+	}
+	g.Remove()
+	if len(d.Children) != 0 {
+		t.Fatal("converted group could not be removed")
+	}
+}
+
 func TestGroupUngroup(t *testing.T) {
 	d := parseFixture(t, "nested-frame.mqt")
 	ws := NewWorkspace(d)

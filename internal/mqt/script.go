@@ -204,7 +204,8 @@ func (w *Workspace) ConvertScript(n *Node) error {
 	}
 	parent, idx := n.Parent(), n.Index()
 	return w.Edit("Convert to layers", func(d *Document) error {
-		g := &Node{Type: "group", ID: d.NewID("group"), Props: map[string]any{
+		newID := d.IDAllocator()
+		g := &Node{Type: "group", ID: newID("group"), Props: map[string]any{
 			"name": n.Str("name") + " (converted)",
 		}}
 		for _, k := range []string{"x", "y", "width", "height", "rotation", "opacity", "flipX", "flipY", "clip", "cornerRadius"} {
@@ -212,38 +213,23 @@ func (w *Workspace) ConvertScript(n *Node) error {
 				g.Set(k, CloneValue(v))
 			}
 		}
-		used := map[string]bool{}
-		d.EachNode(func(x *Node) bool { used[x.ID] = true; return true })
 		for _, k := range r.Children {
 			ck := k.Clone()
-			renumberIDs(d, ck, used)
+			renumberIDs(ck, newID)
 			g.Children = append(g.Children, ck)
 			ck.parent = g
 		}
-		if parent != nil {
-			parent.Children[idx] = g
-			g.parent = parent
-		} else {
-			d.Children[idx] = g
-		}
+		n.Remove()
+		d.Insert(parent, idx, g)
 		return nil
 	})
 }
 
 // renumberIDs gives a subtree fresh IDs so converted output never
-// collides with generated IDs elsewhere in the document; the used set
-// accumulates IDs assigned in the same transaction.
-func renumberIDs(d *Document, n *Node, used map[string]bool) {
-	prefix := n.Type
-	for i := 1; ; i++ {
-		id := fmt.Sprintf("%s-%d", prefix, i)
-		if !used[id] {
-			n.ID = id
-			used[id] = true
-			break
-		}
-	}
+// collides with generated IDs elsewhere in the document.
+func renumberIDs(n *Node, newID func(prefix string) string) {
+	n.ID = newID(n.Type)
 	for _, c := range n.Children {
-		renumberIDs(d, c, used)
+		renumberIDs(c, newID)
 	}
 }
