@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"penpoc/internal/buildinfo"
 	"penpoc/internal/errreport"
 	"penpoc/internal/markup"
 	"penpoc/internal/session"
@@ -31,7 +32,7 @@ func Run(args []string) int {
 		cliUsage(os.Stdout)
 		return 0
 	case "-v", "--version", "version":
-		fmt.Println("penpoc-cli 0.1.0 (pen.dev parity PoC)")
+		fmt.Println("penpoc-cli " + buildinfo.String())
 		return 0
 	default:
 		fmt.Fprintf(os.Stderr, "penpoc-cli: unknown command %q\n", args[0])

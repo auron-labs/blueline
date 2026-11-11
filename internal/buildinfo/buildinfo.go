@@ -1,0 +1,41 @@
+// Package buildinfo identifies a build of Penpoc. The app and penpoc-cli
+// share it, so two binaries match when their String values match.
+package buildinfo
+
+import "runtime/debug"
+
+// Version is the release version.
+const Version = "0.1.0"
+
+// String returns "<Version> (<revision>)", or just Version when the build
+// carries no VCS revision. A modified tree gets a "-dirty" suffix.
+func String() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return Version
+	}
+	return format(info.Settings)
+}
+
+func format(settings []debug.BuildSetting) string {
+	var revision string
+	dirty := false
+	for _, s := range settings {
+		switch s.Key {
+		case "vcs.revision":
+			revision = s.Value
+		case "vcs.modified":
+			dirty = s.Value == "true"
+		}
+	}
+	if revision == "" {
+		return Version
+	}
+	if len(revision) > 12 {
+		revision = revision[:12]
+	}
+	if dirty {
+		revision += "-dirty"
+	}
+	return Version + " (" + revision + ")"
+}

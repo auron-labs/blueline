@@ -6,6 +6,7 @@ package editor
 import (
 	"os"
 	"penpoc/internal/projects"
+	"penpoc/internal/tools"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -16,6 +17,7 @@ type settingsWindow struct {
 	win *mygo.Window
 	// agent reuses the Agent panel's provider discovery and model choices.
 	agent agentPanel
+	cli   cliInstall
 }
 
 var settings *settingsWindow
@@ -35,8 +37,9 @@ func openSettings() {
 		MinHeight: 300,
 		Content:   ui.View(s.view),
 	})
-	s.win.OnClosed(func() { s.agent.closed = true })
+	s.win.OnClosed(func() { s.agent.closed, s.cli.closed = true, true })
 	s.agent.refreshProviders(s.win, settingsWorkDir)
+	s.cli.refresh(s.win)
 }
 
 // settingsWorkDir is where agents are started to read their models: the
@@ -84,5 +87,20 @@ func (s *settingsWindow) view(c *ui.Context) {
 				components.Text(c, p.discoveryNotice).Wrap().FontSize(12).TextColor(colors.muted)
 			}
 		})
+		s.cliView(c, colors)
+	})
+}
+
+// cliView is the "Command line tool" section.
+func (s *settingsWindow) cliView(c *ui.Context, colors chromePalette) {
+	ui.Column(c).FillWidth().Gap(12).Children(func() {
+		components.Text(c, "Command line tool").Bold()
+		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			components.Text(c, s.cli.statusLine()).Wrap().Grow(1).FontSize(12).TextColor(colors.muted)
+			if s.cli.checked && (s.cli.status.State != tools.Installed || s.cli.err != nil) {
+				components.Button(c, s.cli.buttonLabel(), components.ButtonSecondary).Disabled(s.cli.busy).OnClick(func() { s.cli.install(s.win) })
+			}
+		})
+		components.Text(c, "Installs penpoc-cli to ~/.local/bin. Make sure that folder is on your shell's PATH.").Wrap().FontSize(12).TextColor(colors.muted)
 	})
 }

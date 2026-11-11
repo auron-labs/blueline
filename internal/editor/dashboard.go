@@ -156,6 +156,7 @@ type dashboard struct {
 	libs               librarySection
 	projectLibs        projectLibraries
 	updateBadges       updateBadges
+	cli                cliInstall
 }
 
 var dash *dashboard
@@ -183,7 +184,8 @@ func openDashboard() {
 	})
 	d.projectUpdates = make(chan projects.Project, 1)
 	d.projectStop = make(chan struct{})
-	d.win.OnClosed(func() { close(d.projectStop) })
+	d.win.OnClosed(func() { close(d.projectStop); d.cli.closed = true })
+	d.cli.refresh(d.win)
 	go func() {
 		defer errreport.Recover()
 		projects.WatchDesigns(d.projectUpdates, d.projectStop, 2*time.Second, func(p projects.Project, designs []projects.Design, err error) {
@@ -555,6 +557,7 @@ func (d *dashboard) projectsView(c *ui.Context) {
 			}
 		})
 		ui.Box(c).FillWidth().Height(1).Background(colors.border)
+		d.cliUpdateNotice(c, colors)
 		ui.Row(c).Grow(1).FillWidth().Gap(0).Children(func() {
 			ui.Column(c).Width(sidebar).FillHeight().Padding(32, 20).Gap(24).Background(colors.panel).Children(func() {
 				ui.Column(c).Padding(0, 8).Gap(7).Children(func() {
@@ -1057,4 +1060,16 @@ func (d *dashboard) refreshProjectAvailability() {
 		}
 		d.win.Update(func() { d.projectUnavailable = missing })
 	}()
+}
+
+// cliUpdateNotice is one muted line, shown only when the installed
+// penpoc-cli differs from this app's.
+func (d *dashboard) cliUpdateNotice(c *ui.Context, colors chromePalette) {
+	if !d.cli.needsUpdate() {
+		return
+	}
+	ui.Row(c).FillWidth().Padding(6, 40).Gap(8).AlignItems(ui.Center).Children(func() {
+		components.Text(c, "The installed penpoc-cli is out of date.").FontSize(12).TextColor(colors.muted)
+		components.Button(c, "Update", components.ButtonGhost).FontSize(12).Disabled(d.cli.busy).OnClick(func() { d.cli.install(d.win) })
+	})
 }
