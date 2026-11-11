@@ -31,5 +31,6 @@ Mirror the codebase's key components (Button, Input, Card, then Badge, Nav if us
 
 ## 5. Verify
 - `get_screenshot {filePath}` of the system and of a design that uses it; compare with the app's look and fix differences.
+- Designs built from the system reference its tokens under its alias (`"$<alias>:color.brand"`, not the `"$color.brand"` used inside the system file) and never copy the values you just imported; `get_style {name:"document", filePath}` on the design lists the exact references. See "Designing with a design system" in `SKILL.md`.
 - `check_design {filePath}` on a design built from the system: it should report no copied values. Re-run after any token rename.
 - Tell the user what the system contains, what you could not map, and which source files each part came from.

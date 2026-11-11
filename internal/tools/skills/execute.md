@@ -3,9 +3,11 @@
 `execute {filePath, input, description}` evaluates `input` as JavaScript with a `doc` binding,
 inside a single undoable edit transaction. `description` (3-8 words, imperative, for example "Add pricing section") labels the undo step; without it the label is `MCP execute`. In the Agent panel, one turn's calls to a design merge into one undo step.
 
-Example — add a red rectangle:
-    const id = doc.create("rectangle", {x: 10, y: 10, width: 100, height: 60, fill: "#FF0000"});
-    doc.set(id, "cornerRadius", 8);
+The examples style layers with the tokens of a design system attached under the alias `romlin`; use the references your design's `get_style {name:"document", filePath}` lists in `designSystem.tokens`. A hex colour or plain number is for a value the system has no token for (sizes, positions) or for a design with no system attached. See "Designing with a design system" in `SKILL.md`.
+
+Example — add a rounded card surface:
+    const id = doc.create("rectangle", {x: 10, y: 10, width: 100, height: 60, fill: "$romlin:color.surface.card"});
+    doc.set(id, "cornerRadius", "$romlin:radius.md");
 
 The call's `result` is the snippet's top-level `return` value or, without one, the value of its last expression. Return plain data (ids, numbers, strings, arrays, objects).
 
@@ -18,21 +20,28 @@ Text sizes itself to its content unless `width`/`height` is set. `textGrowth` is
 
 To build a whole subtree in one call, use `doc.createTree(parentId | null, spec)`, where `spec` is `{type, ...props, children: [spec]}`. Child `x`/`y` are relative to their parent. It goes through `doc.create` for each node, returns the root id, and highlights every new layer.
 
-    const card = doc.createTree(null, {type: "frame", x: 0, y: 0, width: 240, height: 120, fill: "#FFFFFF", children: [
-      {type: "text", x: 16, y: 16, content: "Title", fontSize: 18},
-      {type: "rectangle", x: 16, y: 56, width: 208, height: 40, cornerRadius: 8, fill: "#EEEEEE"}]});
+    const card = doc.createTree(null, {type: "frame", x: 0, y: 0, width: 240, height: 120, fill: "$romlin:color.surface.card", children: [
+      {type: "text", x: 16, y: 16, content: "Title", textStyle: "heading"},
+      {type: "rectangle", x: 16, y: 56, width: 208, height: 40, cornerRadius: "$romlin:radius.md", fill: "$romlin:color.surface.muted"}]});
 
 On failure, the response error describes the problem and prints an `editId`; nothing is committed. Retry with `edits` and that `editId` instead of resending `input`: `execute {filePath, editId, edits: [{find, replace, all?}]}`. Edits apply in order to the failed snippet, each `find` must match exactly once unless `all` is true, and the patched snippet runs from scratch. If it fails again, patch further under the same `editId`. Never send `editId` with `input`.
 
-Example — use an attached system's linked component and Body recipe:
+Example — a section built from an attached system: token-bound layout, text styles and a linked component:
 
-    const id = doc.create("ref", {ref: "romlin:game-card", x: 24, y: 24});
-    doc.set("body-copy", "fontFamily", "$romlin:type.body.family");
-    doc.set("body-copy", "fontSize", "$romlin:type.body.size");
-    doc.set("body-copy", "fontWeight", "$romlin:type.body.weight");
-    doc.set("body-copy", "fill", "$romlin:color.ink");
+    const section = doc.createTree(null, {type: "frame", x: 0, y: 0, width: 390, height: "fit_content", layout: "vertical",
+      gap: "$romlin:space.4", padding: ["$romlin:space.6", "$romlin:space.4"], fill: "$romlin:color.surface.page", children: [
+        {type: "text", content: "Recently played", textStyle: "heading"},
+        {type: "text", content: "Pick up where you left off", textStyle: "body", fill: "$romlin:color.text-muted"},
+        {type: "ref", ref: "romlin:game-card", width: "fill_container"}]});
 
-Use the actual IDs and recipe returned by `get_style {name:"document", filePath}`. `doc.find` reads serialized nodes; it does not expand component descendants. To override an instance's nested Button label, set its `descendants` map, preserving any existing overrides:
+Example — rebind what `check_design` reported (`nodeId`, `property` and a `suggestedTokens` entry from each `literal` finding), and bind existing text to a style:
+
+    const fixes = [["hero", "fill", "$romlin:color.surface.page"], ["hero", "gap", "$romlin:space.4"], ["cta", "cornerRadius", "$romlin:radius.md"]];
+    for (const [id, property, token] of fixes) doc.set(id, property, token);
+    doc.set("hero", "padding", ["$romlin:space.6", "$romlin:space.4"]);  // a padding[1] finding: write the whole list
+    doc.applyTextStyle("body-copy", "body");
+
+Use the actual token references, text style names and component IDs returned by `get_style {name:"document", filePath}`. `doc.find` reads serialized nodes; it does not expand component descendants. To override an instance's nested Button label, set its `descendants` map, preserving any existing overrides:
 
     doc.set(id, "descendants", {"nested-button/button-label": {content: "Continue"}});
 
@@ -42,12 +51,12 @@ Use the actual IDs and recipe returned by `get_style {name:"document", filePath}
 - `clip: true` on a frame clips its children to its bounds (and rounded corners).
 - `effect` is one effect object or a list. A drop shadow is `{type: "shadow", shadowType: "outer", offset: {x: 0, y: 4}, blur: 8, color: "#00000040"}`; `shadowType: "inner"` draws inside the shape. Layer blur is `{type: "blur", radius: 8}` and background blur `{type: "background_blur", radius: 8}`. Set `enabled: false` to hide one.
 
-        doc.create("rectangle", {width: 200, height: 80, fill: "#FFFFFF", cornerRadius: 12,
+        doc.create("rectangle", {width: 200, height: 80, fill: "$romlin:color.surface.card", cornerRadius: "$romlin:radius.lg",
           effect: {type: "shadow", shadowType: "outer", offset: {x: 0, y: 4}, blur: 12, color: "#00000033"}});
 
 ## Text styles
 
-With a design system attached (or when editing the system itself), bind a text node to a named text style instead of copying its values: `doc.applyTextStyle(id, "caption")` sets each of the style's properties (font family, size, weight, letter spacing, colour, style, and line height when the style has it) to the style's token references and returns the property names. An unknown style throws and lists the available names; a non-text node throws. In `doc.create` and `doc.createTree`, `textStyle: "caption"` does the same for a new text node; properties you also pass win over the style's.
+With a design system attached (or when editing the system itself), every text node takes a named text style instead of literal font sizes, weights and families: `doc.applyTextStyle(id, "caption")` sets each of the style's properties (font family, size, weight, letter spacing, colour, style, and line height when the style has it) to the style's token references and returns the property names. An unknown style throws and lists the available names; a non-text node throws. In `doc.create` and `doc.createTree`, `textStyle: "caption"` does the same for a new text node; properties you also pass win over the style's.
 
         const label = doc.create("text", {content: "Updated 2m ago", textStyle: "caption"}, card);
 
@@ -55,7 +64,7 @@ With a design system attached (or when editing the system itself), bind a text n
 
 `stroke` is what paints the outline: a colour, a `$variable`, a fill object or a list of them. Its width, alignment, cap and join are separate properties of the node.
 
-    doc.create("rectangle", {width: 100, height: 60, stroke: "$color.border", strokeWidth: 1, strokeAlignment: "inner"});
+    doc.create("rectangle", {width: 100, height: 60, stroke: "$romlin:color.border", strokeWidth: 1, strokeAlignment: "inner"});
 
 `strokeWidth` is a number or per-side `{top, right, bottom, left}`. `strokeAlignment` is `inner`, `center` or `outer`. `stroke: {fill, thickness}` is not a stroke and throws.
 
@@ -63,8 +72,8 @@ With a design system attached (or when editing the system itself), bind a text n
 
 A component origin is a node with `reusable: true`, set at creation or later; any node type works, and a frame is typical. Instances are `ref` nodes whose `ref` is the origin's id (`alias:id` for a component of an attached library). An origin may contain instances of other origins, and instances of the outer one inherit the nested content.
 
-    const button = doc.create("frame", {reusable: true, layout: "horizontal", padding: 12, fill: "#111111"});
-    const label = doc.create("text", {content: "Button", fill: "#FFFFFF"}, button);
+    const button = doc.create("frame", {reusable: true, layout: "horizontal", padding: "$romlin:space.3", fill: "$romlin:color.brand"});
+    const label = doc.create("text", {content: "Button", textStyle: "label", fill: "$romlin:color.on-brand"}, button);
     const card = doc.create("frame", {layout: "vertical", width: 300, height: 200});
     doc.set(card, "reusable", true);                      // turn an existing node into an origin
     const action = doc.create("ref", {ref: button}, card); // nested component
