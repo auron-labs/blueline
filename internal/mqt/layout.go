@@ -408,11 +408,16 @@ func (ctx *layoutCtx) resolveSize(e *Expanded, t Theme, availW, availH float64) 
 	ws := ctx.d.parseSizing(rawOf(n, "width"), t)
 	hs := ctx.d.parseSizing(rawOf(n, "height"), t)
 
-	natural := ctx.natural(e, t)
-	wAuto, hAuto := "fit", "fit"
-	if n.Type != "frame" {
+	var natural Rect
+	if n.Type == "group" {
+		// A group's own size ignores its children's natural box.
 		nw, nh := ctx.d.naturalSize(e, t, ctx.meas)
 		natural = Rect{W: nw, H: nh}
+	} else {
+		natural = ctx.natural(e, t)
+	}
+	wAuto, hAuto := "fit", "fit"
+	if n.Type != "frame" {
 		wAuto, hAuto = "fixed", "fixed"
 		if n.Type == "text" {
 			// Text without an explicit size takes its measured size.
@@ -421,7 +426,7 @@ func (ctx *layoutCtx) resolveSize(e *Expanded, t Theme, availW, availH float64) 
 		// Shapes with no natural size default to 100 like design tools'
 		// default dragged size when nothing constrains them; but absent
 		// width/height on a raw rectangle means 0 per schema literalness.
-		if nw == 0 && nh == 0 {
+		if natural.W == 0 && natural.H == 0 {
 			wAuto, hAuto = "fixed", "fixed"
 		}
 	}
@@ -505,19 +510,7 @@ func (ctx *layoutCtx) naturalChildSize(e *Expanded, t Theme) (w, h float64) {
 	ws := ctx.d.parseSizing(rawOf(n, "width"), t)
 	hs := ctx.d.parseSizing(rawOf(n, "height"), t)
 	nat := ctx.natural(e, t)
-	w = ws.resolve(-1, nat.W)
-	if ws.mode == "auto" {
-		if n.Type == "frame" {
-			w = nat.W
-		}
-	}
-	h = hs.resolve(-1, nat.H)
-	if hs.mode == "auto" {
-		if n.Type == "frame" {
-			h = nat.H
-		}
-	}
-	return w, h
+	return ws.resolve(-1, nat.W), hs.resolve(-1, nat.H)
 }
 
 func isAbsolute(n *Node, d *Document, t Theme) bool {
