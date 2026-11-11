@@ -557,8 +557,8 @@ func (b *domBuilder) font(n *mqt.Node, f *domFont) {
 	if color, ok := captureColor(f.Color); ok {
 		n.Set("fill", color)
 	}
-	if family := firstFontFamily(f.Family); family != "" {
-		n.Set("fontFamily", family)
+	if stack := fontStack(f.Family); len(stack) > 0 {
+		n.Set("fontFamily", stack[0])
 	}
 	if f.Size > 0 {
 		n.Set("fontSize", roundPx(f.Size))
@@ -587,11 +587,6 @@ func (b *domBuilder) font(n *mqt.Node, f *domFont) {
 	if strings.Contains(f.Decoration, "line-through") {
 		n.Set("strikethrough", true)
 	}
-}
-
-func firstFontFamily(list string) string {
-	first, _, _ := strings.Cut(list, ",")
-	return strings.Trim(strings.TrimSpace(first), `"'`)
 }
 
 func fontWeight(css string) float64 {

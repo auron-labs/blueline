@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -74,7 +75,7 @@ func (s *Session) registerFontFile(src, file string) (string, error) {
 // AddFontFile copies a font into the document's fonts folder, records it in
 // the document and makes it available to text. It returns the family.
 func (s *Session) AddFontFile(src string) (string, error) {
-	if ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(src), ".")); ext != "ttf" && ext != "otf" {
+	if ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(src), ".")); !slices.Contains(FontFileExtensions, ext) {
 		return "", fmt.Errorf("%s: fonts must be .ttf or .otf files", filepath.Base(src))
 	}
 	file := path.Join(fontsDir, filepath.Base(src))
@@ -109,8 +110,6 @@ func (s *Session) AddFontFile(src string) (string, error) {
 		}
 		d.Maquette.Fonts = append(d.Maquette.Fonts, file)
 	})
-	if err == nil {
-	}
 	return family, err
 }
 
