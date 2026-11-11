@@ -6,7 +6,6 @@ package session
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -18,8 +17,6 @@ import (
 	"maquette/internal/render"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/HugoSmits86/nativewebp"
@@ -166,78 +163,4 @@ func (s *Session) selectionRoots() []*mqt.Expanded {
 		}
 	}
 	return out
-}
-
-// ImportCSSVariables reads `--name: value` declarations (from a :root
-// block or plain list) into document variables — requested code→design
-// token sync.
-func (s *Session) ImportCSSVariables(path string) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	re := cssVarRe
-	m := re.FindAllStringSubmatch(string(data), -1)
-	if len(m) == 0 {
-		return fmt.Errorf("no --custom properties in %s", path)
-	}
-	return s.WS.Edit("Import CSS variables", func(d *mqt.Document) error {
-		if d.Variables == nil {
-			d.Variables = map[string]*mqt.Variable{}
-		}
-		for _, mm := range m {
-			name, val := mm[1], strings.TrimSpace(mm[2])
-			switch {
-			case strings.HasSuffix(val, "px"):
-				f, _ := strconv.ParseFloat(strings.TrimSuffix(val, "px"), 64)
-				d.Variables[name] = &mqt.Variable{Type: "number", Value: f}
-			case val == "true" || val == "false":
-				d.Variables[name] = &mqt.Variable{Type: "boolean", Value: val == "true"}
-			case strings.HasPrefix(val, "#") || strings.HasPrefix(val, "rgb"):
-				if c := cssColor(val); c != "" {
-					d.Variables[name] = &mqt.Variable{Type: "color", Value: c}
-				} else {
-					d.Variables[name] = &mqt.Variable{Type: "string", Value: val}
-				}
-			default:
-				if f, err := strconv.ParseFloat(val, 64); err == nil {
-					d.Variables[name] = &mqt.Variable{Type: "number", Value: f}
-				} else {
-					d.Variables[name] = &mqt.Variable{Type: "string", Value: val}
-				}
-			}
-		}
-		return nil
-	})
-}
-
-var cssVarRe = regexp.MustCompile(`--([A-Za-z0-9_-]+)\s*:\s*([^;}]+)`)
-
-// cssColor converts "rgb(r,g,b)"/"rgba(r,g,b,a)"/"#hex" to the
-// document's #RRGGBB(AA) convention, "" for transparent.
-func cssColor(c string) string {
-	c = strings.TrimSpace(c)
-	if c == "" || c == "transparent" {
-		return ""
-	}
-	if strings.HasPrefix(c, "#") {
-		return strings.ToUpper(c)
-	}
-	var r, g, b, a int
-	a = 255
-	if strings.HasPrefix(c, "rgba(") {
-		var af float64
-		if _, err := fmt.Sscanf(c, "rgba(%d,%d,%d,%g)", &r, &g, &b, &af); err == nil {
-			a = int(af * 255)
-		}
-	} else if _, err := fmt.Sscanf(c, "rgb(%d,%d,%d)", &r, &g, &b); err != nil {
-		return ""
-	}
-	if a == 0 {
-		return ""
-	}
-	if a < 255 {
-		return fmt.Sprintf("#%02X%02X%02X%02X", r, g, b, a)
-	}
-	return fmt.Sprintf("#%02X%02X%02X", r, g, b)
 }

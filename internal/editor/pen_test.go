@@ -478,28 +478,16 @@ func must(b []byte, err error) string {
 	return string(b)
 }
 
-// TestCSSTokenSync covers code↔design variable exchange.
+// TestCSSTokenSync covers exporting design variables as CSS custom properties.
 func TestCSSTokenSync(t *testing.T) {
 	dir := t.TempDir()
 	d := mqt.NewDocument()
 	d.SetDir(dir)
+	d.Variables = map[string]*mqt.Variable{
+		"accent": {Type: "color", Value: "#3366FF"},
+		"pad":    {Type: "number", Value: 12.0},
+	}
 	s := session.New(d)
-
-	css := `:root{ --accent: #3366FF; --pad: 12px; --dark: true; --label: hello; }`
-	cp := filepath.Join(dir, "tokens.css")
-	os.WriteFile(cp, []byte(css), 0o644)
-	if err := s.ImportCSSVariables(cp); err != nil {
-		t.Fatal(err)
-	}
-	if v := d.Variables["accent"]; v == nil || v.Type != "color" || v.Value != "#3366FF" {
-		t.Fatalf("accent: %+v", d.Variables["accent"])
-	}
-	if v := d.Variables["pad"]; v == nil || v.Type != "number" || v.Value != 12.0 {
-		t.Fatalf("pad: %+v", d.Variables["pad"])
-	}
-	if v := d.Variables["dark"]; v == nil || v.Value != true {
-		t.Fatalf("dark: %+v", d.Variables["dark"])
-	}
 
 	h := filepath.Join(dir, "out.html")
 	if _, err := s.ExportHTMLAs(h, markup.Options{}); err != nil {
@@ -508,16 +496,6 @@ func TestCSSTokenSync(t *testing.T) {
 	out := must(os.ReadFile(h))
 	if !strings.Contains(out, "--accent:#3366FF") || !strings.Contains(out, "--pad:12px") {
 		t.Fatalf("html export missing tokens:\n%s", out[:400])
-	}
-	// Round-trip: importing the exported CSS yields the same variables.
-	d2 := mqt.NewDocument()
-	d2.SetDir(dir)
-	s2 := session.New(d2)
-	if err := s2.ImportCSSVariables(h); err != nil {
-		t.Fatal(err)
-	}
-	if v := d2.Variables["accent"]; v == nil || v.Value != "#3366FF" {
-		t.Fatalf("round-trip accent: %+v", d2.Variables["accent"])
 	}
 }
 
