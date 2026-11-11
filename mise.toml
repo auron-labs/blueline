@@ -54,4 +54,3 @@ shell = "bash -c"
 
 [env]
 BETTERLEAKS_CONFIG = "{{ config_root }}/.betterleaks.toml"
-SENTRY_DSN = "https://1d6dac0f48394381bb203cef78270920@rustrak.jcaks.net/10"

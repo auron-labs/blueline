@@ -145,7 +145,7 @@ The project list, recent files, selected project, and editor preferences live be
 
 ## Error reporting
 
-Set `SENTRY_DSN` to report unexpected errors and panics from the app and from `maquette-cli` to your Sentry project; `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured. Nothing is sent when `SENTRY_DSN` is unset. Events carry error text and stack traces, not design contents or personal data.
+Set `SENTRY_DSN` to report unexpected errors and panics from the app and from `maquette-cli` to your Sentry project; `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured. Nothing is sent when `SENTRY_DSN` is unset. To set it for mise tasks, add it under `[env]` in a `mise.local.toml`, which git ignores. Events carry error text and stack traces, not design contents or personal data.
 
 ## Check and build
 

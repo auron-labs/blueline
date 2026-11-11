@@ -5,3 +5,4 @@
 /perf-out/
 .unison.*
 /resources/*/maquette-cli
+/mise.local.toml
