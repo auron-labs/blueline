@@ -1532,9 +1532,7 @@ func (a *editorApp) importButtons(c *ui.Context) {
 					defer errreport.Recover()
 					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: label, Filters: []mygo.FileFilter{{Name: label, Extensions: exts}}})
 					if err == nil && len(paths) > 0 {
-						if err := fn(paths[0]); err != nil {
-							reportError(err)
-						}
+						a.win.Update(func() { reportError(fn(paths[0])) })
 					}
 				}()
 			}

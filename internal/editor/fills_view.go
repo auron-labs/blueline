@@ -353,9 +353,11 @@ func (a *editorApp) imageDetail(c *ui.Context, e *mqt.Expanded, key string, valu
 			if err != nil || len(paths) == 0 {
 				return
 			}
-			if err := s.setFillImage(e, i, paths[0]); err != nil {
-				reportError(err)
-			}
+			a.win.Update(func() {
+				if err := s.setFillImage(e, i, paths[0]); err != nil {
+					reportError(err)
+				}
+			})
 		}()
 	})
 	mode, _ := paint["mode"].(string)
