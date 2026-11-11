@@ -9,10 +9,12 @@ package markup
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"maquette/internal/icons"
 	"maquette/internal/mqt"
 	"maquette/internal/render"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -161,8 +163,9 @@ func (b *htmlBuilder) build(box mqt.Rect, roots []*mqt.Expanded) *htmlElem {
 	ctx := parentCtx{box: box, absolute: true}
 	for _, e := range roots {
 		if el := b.node(e, ctx); el != nil {
-			for axis, mode := range b.themeDiff(e) {
-				el.attr("data-"+cssIdent(axis), mode)
+			diff := b.themeDiff(e)
+			for _, axis := range slices.Sorted(maps.Keys(diff)) {
+				el.attr("data-"+cssIdent(axis), diff[axis])
 			}
 			page.Children = append(page.Children, el)
 		}

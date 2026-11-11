@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"html"
+	"maps"
 	"maquette/internal/mqt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -116,8 +118,9 @@ func (b *htmlBuilder) component(e *mqt.Expanded) *htmlElem {
 		kept = append(kept, d)
 	}
 	el.Decls = kept
-	for axis, mode := range b.themeDiff(e) {
-		el.attr("data-"+cssIdent(axis), mode)
+	diff := b.themeDiff(e)
+	for _, axis := range slices.Sorted(maps.Keys(diff)) {
+		el.attr("data-"+cssIdent(axis), diff[axis])
 	}
 	defaults := []cssDecl{{Prop: "line-height", Value: "normal"}, {Prop: "font-family", Value: "sans-serif"}}
 	for _, d := range defaults {
