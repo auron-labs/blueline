@@ -11,7 +11,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"os"
 	"penpoc/internal/agent"
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
@@ -20,7 +19,7 @@ import (
 )
 
 // agentTurnEnv names the environment variable that carries a turn's token to
-// `penpoc mcp`, which sends it as the client ID.
+// `penpoc-cli mcp`, which sends it as the client ID.
 const agentTurnEnv = "PENPOC_AGENT_TURN"
 
 type agentTurn struct {
@@ -119,7 +118,7 @@ type TurnStart struct {
 // succeeds the caller must run the request and call EndTurn on the token.
 // ctx scopes the turn's permission prompts.
 func (h *Host) StartTurn(ctx context.Context, t TurnStart) (string, agent.Request, error) {
-	executable, err := os.Executable()
+	executable, err := CLIPath()
 	if err != nil {
 		return "", agent.Request{}, err
 	}

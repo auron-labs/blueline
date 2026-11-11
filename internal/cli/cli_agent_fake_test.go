@@ -45,6 +45,7 @@ func installFakeCodex(t *testing.T, scenario string) (logPath string) {
 	}
 	logPath = filepath.Join(t.TempDir(), "invocation.json")
 	t.Setenv("PATH", bin)
+	t.Setenv("PENPOC_CLI", self)
 	t.Setenv(fakeCodexEnv, scenario)
 	t.Setenv(fakeLogEnv, logPath)
 	return logPath

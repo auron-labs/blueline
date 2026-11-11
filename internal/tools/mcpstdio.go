@@ -1,6 +1,6 @@
 package tools
 
-// mcpstdio.go implements `penpoc mcp`: an MCP server over stdio
+// mcpstdio.go implements `penpoc-cli mcp`: an MCP server over stdio
 // that forwards each tool call to the running app's tool bus. It never
 // touches .pen files itself, so edits always go through the open editor.
 
@@ -41,7 +41,7 @@ func mcpClientID() string {
 	return "penpoc-mcp"
 }
 
-// toolSocketEnv names the tool socket `penpoc mcp` relays to, for agents
+// toolSocketEnv names the tool socket `penpoc-cli mcp` relays to, for agents
 // started by a headless run, which serves its own rather than the app's.
 const toolSocketEnv = "PENPOC_TOOL_SOCKET"
 

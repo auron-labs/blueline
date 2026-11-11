@@ -14,6 +14,8 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("HOME", home)
+	// StartTurn needs a penpoc-cli path; no test launches it.
+	os.Setenv("PENPOC_CLI", "/opt/penpoc-cli")
 	code := m.Run()
 	os.RemoveAll(home)
 	os.Exit(code)

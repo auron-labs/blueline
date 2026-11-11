@@ -44,7 +44,8 @@ func DetectProviders() ([]Provider, error) {
 // names with it, which permission requests are matched on.
 const toolServerName = "penpoc"
 
-// ToolServer is the stdio MCP server an agent launches to reach Penpoc's tools.
+// ToolServer is the stdio MCP server an agent launches to reach Penpoc's tools:
+// `penpoc-cli mcp`.
 type ToolServer struct {
 	Command string
 	Args    []string

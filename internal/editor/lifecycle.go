@@ -69,6 +69,9 @@ func init() {
 
 func Run() error {
 	loadPrefs()
+	if dir, err := mygo.App.Path(mygo.PathResources); err == nil {
+		tools.SetResourceDir(dir)
+	}
 	mygo.Theme.SetSource(mygo.ThemeSource(appPrefs.Appearance))
 
 	mygo.App.SetName("Penpoc")
