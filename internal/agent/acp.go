@@ -300,7 +300,7 @@ func runACPAgent(ctx context.Context, provider Provider, req Request) (reply str
 		return "", fmt.Errorf("ACP prompt: %w", err)
 	}
 	if response.StopReason != acp.StopReasonEndTurn {
-		return "", fmt.Errorf("agent stopped with %q; no changes applied", response.StopReason)
+		return "", fmt.Errorf("agent stopped with %q", response.StopReason)
 	}
 	client.mu.Lock()
 	text := client.text.String()
