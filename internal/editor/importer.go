@@ -36,23 +36,46 @@ func (s *canvas) ImportPath(p string) {
 // ImportImageFile copies a bitmap next to the document and inserts an
 // image-fill node at the canvas center.
 func (s *canvas) ImportImageFile(src string) error {
+	return s.importImage(src, imagePlacement{scale: 1, maxDim: 800})
+}
+
+// imagePlacement says how an imported bitmap becomes a node: the node is the
+// bitmap's pixel size divided by scale, shrunk to fit maxDim when that is
+// set, and centred on at when that is set (else put at 60,60).
+type imagePlacement struct {
+	scale  float64
+	maxDim float64
+	at     *P
+}
+
+func (s *canvas) importImage(src string, pl imagePlacement) error {
 	name, cfg, err := s.CopyImageBeside(src)
 	if err != nil {
 		return err
 	}
-	w, h := float64(cfg.Width), float64(cfg.Height)
-	if maxDim := 800.0; w > maxDim || h > maxDim {
-		f := maxDim / math.Max(w, h)
+	w, h := float64(cfg.Width)/pl.scale, float64(cfg.Height)/pl.scale
+	if pl.maxDim > 0 && (w > pl.maxDim || h > pl.maxDim) {
+		f := pl.maxDim / math.Max(w, h)
 		w, h = w*f, h*f
 	}
-	return s.WS.Edit("Import image", func(d *mqt.Document) error {
-		n := &mqt.Node{Type: "rectangle", ID: d.NewID("image"), Props: map[string]any{
-			"name": name, "x": 60.0, "y": 60.0, "width": w, "height": h,
+	x, y := 60.0, 60.0
+	if pl.at != nil {
+		x, y = math.Round(pl.at.X-w/2), math.Round(pl.at.Y-h/2)
+	}
+	var id string
+	err = s.WS.Edit("Import image", func(d *mqt.Document) error {
+		id = d.NewID("image")
+		n := &mqt.Node{Type: "rectangle", ID: id, Props: map[string]any{
+			"name": name, "x": x, "y": y, "width": w, "height": h,
 			"fill": []any{map[string]any{"type": "image", "url": name, "mode": "cover"}},
 		}}
 		d.AddChild(s.DrawParent(), n)
 		return nil
 	})
+	if err == nil && pl.at != nil {
+		err = s.SelectByID([]string{id})
+	}
+	return err
 }
 
 // CopyImageBeside copies a bitmap into the document's folder and returns the

@@ -544,6 +544,9 @@ func ImportDesign(p Project, source string) (string, error) {
 			if err := convertToNative(value); err != nil {
 				return "", fmt.Errorf("import %s: %w", filepath.Base(src), err)
 			}
+			if IsPenDevFile(src) {
+				repairDuplicateIDs(value)
+			}
 			reference := func(uri string, isDocument bool) (string, error) {
 				if strings.Contains(uri, "://") && !strings.HasPrefix(uri, "file://") {
 					return uri, nil

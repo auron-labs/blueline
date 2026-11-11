@@ -631,7 +631,7 @@ const shortcutReference = `Tools       V select · H pan · K scale · F frame �
 Canvas      Space/middle-drag pan · ⌘scroll zoom · ⇧scroll pan-X · ⌘+/−/0 zoom · ⇧1 fit · ⇧2 fit sel · hold Z click/drag zoom in · Z⌥click zoom out
 Select      click a screen, then the elements inside it · ⌘click deepest · ⇧click add · marquee · Enter children · ⇧Enter parent · Esc exit/clear · ⌘A all
 Scale       K, then drag a handle: size, strokes, effects, radii and text scale together · ⌥ from centre
-Edit        ⌘C/X/V copy/cut/paste · ⌘⇧R paste-replace · ⌘⇧C copy as PNG · ⌘⌥C copy as HTML · ⌘D duplicate · ⌫/Del delete
+Edit        ⌘C/X/V copy/cut/paste · ⌘⇧R paste-replace · ⌘⇧C copy as PNG · ⌘⌥C copy as HTML · ⌘⇧I capture window (macOS) · ⌘D duplicate · ⌫/Del delete
 Arrange     ⌘G/⌘⇧G group · ⌘⌥G frame · [ ] reorder · ⇧A/⇧⌥A flex · ⇧H/⇧V flip · ⌥WASD align · ⌥H/V center
 Text        ⌘B bold · ⌘I italic · ⌘⇧, . size · ⌘⌥, . weight · ⌥, . letter spacing · ⌥⇧, . line height
 Component   ⌘⌥K create · ⌘⌥X detach · ⌥⇧R replace inside instance

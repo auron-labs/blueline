@@ -132,3 +132,89 @@ func TestImportDesignBringsInThePenDevFixture(t *testing.T) {
 		t.Fatal(issues)
 	}
 }
+
+func nodeIDs(doc *mqt.Document) []string {
+	var ids []string
+	doc.EachNode(func(n *mqt.Node) bool { ids = append(ids, n.ID); return true })
+	return ids
+}
+
+func TestImportDesignRepairsDuplicatePenIDs(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	ps, _, err := Register(nil, "Example", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := t.TempDir()
+	writeFiles(t, source, map[string]string{
+		"kit.lib.pen": `{"version":"2.22","penpoc":{"schemaVersion":1,"designSystem":{"title":"Kit"}},
+  "children":[{"id":"badge","type":"frame","reusable":true,"children":[{"id":"x","type":"frame"},{"id":"x","type":"frame"}]}]}`,
+		"home.pen": `{"version":"2.22","imports":{"kit":"./kit.lib.pen"},"penpoc":{"schemaVersion":1},
+  "children":[
+    {"id":"card","type":"frame","reusable":true,"children":[{"id":"label","type":"text","content":"first"}]},
+    {"id":"card","type":"frame","reusable":true,"children":[{"id":"label","type":"text","content":"second"}]},
+    {"id":"use","type":"ref","ref":"card"},
+    {"id":"badge","type":"ref","ref":"kit:badge"}]}`,
+	})
+	imported, err := ImportDesign(ps[0], filepath.Join(source, "home.pen"))
+	if err != nil {
+		t.Fatalf("duplicate ids should be repaired: %v", err)
+	}
+	f, err := os.Open(imported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	doc, err := mqt.Parse(f, filepath.Dir(imported))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, id := range nodeIDs(doc) {
+		if seen[id] {
+			t.Fatalf("id %q still duplicated in %v", id, nodeIDs(doc))
+		}
+		seen[id] = true
+	}
+	if got := doc.Children[0].ID; got != "card" {
+		t.Fatalf("first occurrence renamed to %q", got)
+	}
+	if got := doc.Children[1].ID; got != "card-2" {
+		t.Fatalf("second occurrence is %q, want card-2", got)
+	}
+	if got := doc.Children[2].Props["ref"]; got != "card" {
+		t.Fatalf("ref = %v", got)
+	}
+	if target := doc.Children[0].Children[0].Props["content"]; target != "first" {
+		t.Fatalf("first card changed: %v", target)
+	}
+	lib := doc.Library("kit")
+	if lib == nil {
+		t.Fatalf("library missing: %v", doc.LibErrors())
+	}
+	libIDs := map[string]bool{}
+	for _, id := range nodeIDs(lib) {
+		if libIDs[id] {
+			t.Fatalf("library id %q duplicated", id)
+		}
+		libIDs[id] = true
+	}
+	if !libIDs["x"] || !libIDs["x-2"] {
+		t.Fatalf("library ids %v", libIDs)
+	}
+}
+
+func TestImportDesignStillRejectsDuplicateNativeIDs(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	ps, _, err := Register(nil, "Example", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := t.TempDir()
+	writeFiles(t, source, map[string]string{
+		"dup.mqt": `{"version":"1","children":[{"id":"a","type":"frame"},{"id":"a","type":"frame"}]}`,
+	})
+	if _, err := ImportDesign(ps[0], filepath.Join(source, "dup.mqt")); err == nil || !strings.Contains(err.Error(), "duplicate id") {
+		t.Fatalf("want duplicate id error, got %v", err)
+	}
+}

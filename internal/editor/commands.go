@@ -268,6 +268,12 @@ func init() {
 			},
 		},
 	}
+	if captureSupported {
+		commands = append(commands, command{
+			id: "captureWindow", label: "Capture Window…", keys: []shortcut{cmdShiftKey(ui.KeyI)},
+			run: func(cv *canvas, _ *ui.Context) { cv.captureWindow() },
+		})
+	}
 }
 
 func keyCommand(ev ui.InputEvent) *command {

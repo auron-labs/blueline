@@ -96,6 +96,8 @@ func Run() error {
 			{Type: mygo.MenuItemSeparator},
 			menuItem("union"), menuItem("subtract"), menuItem("intersect"), menuItem("exclude"),
 			menuItem("outlineStroke"),
+			{Type: mygo.MenuItemSeparator},
+			captureMenuItem(),
 		}},
 		&mygo.MenuItem{Label: "Window", Submenu: []*mygo.MenuItem{
 			menuItem("dashboard"), menuItem("settings"), menuItem("browser"),
