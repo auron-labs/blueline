@@ -73,7 +73,8 @@ func (st *drawState) effects(p *ui.Painter, e *mqt.Expanded, r ui.Rect, t mqt.Th
 			if inner {
 				st.innerShadow(p, r, float32(radius), float32(ox), float32(oy), float32(blur), WithAlpha(c, opacity))
 			} else {
-				p.Shadow(r, float32(radius), float32(ox), float32(oy), float32(blur), 0, WithAlpha(c, opacity))
+				spread := st.px(st.effectNum(m["spread"], t, 0))
+				p.Shadow(r, float32(radius), float32(ox), float32(oy), float32(blur), spread, WithAlpha(c, opacity))
 			}
 		case mqt.EffectBackgroundBlur:
 			if !inner {
@@ -273,7 +274,7 @@ func (st *drawState) overflow(e *mqt.Expanded, t mqt.Theme) float64 {
 		if o, ok := m["offset"].(map[string]any); ok {
 			ox, oy = st.effectNum(o["x"], t, 0), st.effectNum(o["y"], t, 0)
 		}
-		reach = max(reach, math.Abs(ox)+math.Abs(oy)+st.effectNum(m["blur"], t, 0))
+		reach = max(reach, math.Abs(ox)+math.Abs(oy)+st.effectNum(m["blur"], t, 0)+max(st.effectNum(m["spread"], t, 0), 0))
 	}
 	return reach
 }
