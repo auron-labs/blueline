@@ -63,7 +63,7 @@ Keep the native library for all modes, artwork, and notes. Relative images and i
 
 ## Use the Agent
 
-Install a supported local harness and sign in through its CLI. Open the **Agent** tab, choose a **Local agent**, enter a request, and send it. Maquette discovers agents when an editor window opens; use **Refresh agents** after installing a harness or adapter. Detection does not launch agents or install software.
+Install a supported local harness and sign in through its CLI. Open the **Agent** tab, choose a **Local agent**, enter a request, and send it. Maquette discovers agents when an editor window opens; use the **↻** refresh button after installing a harness or adapter. Detection does not launch agents or install software.
 
 ACP support uses [harness-detect](https://github.com/auron-labs/harness-detect) for discovery and [acp-go-sdk](https://github.com/caelis-labs/acp-go-sdk) for communication. Maquette offers every agent harness-detect can start from an executable on the desktop application's `PATH`, for example:
 
@@ -90,11 +90,11 @@ Tool edits appear in the editor as the agent works. Within one turn, all of the 
 
 Agents in different projects run at the same time; a project runs one agent at a time, and Send is disabled in its other windows until it finishes. An agent's tools reach only its own project: paths outside the project's `.maquette` folder are rejected, and `get_app_state` lists only that project's open designs. Stopping one project's agent leaves the others running. External `maquette-cli mcp` clients are not confined to a project.
 
-Type `/` at the start of the message, or use **/ Skill**, to pick a skill for one request: the bundled Design system from code skill, the project's `.maquette/SKILL.md` when it has one, and skills you add. Filter by typing, move with the arrow keys, choose with Enter, and close with Esc. The chosen skill appears above the message and can be removed before sending; its instructions go with that request only. **Add SKILL.md file…** and **Add skill folder…** add your own skill from a `SKILL.md` or a folder containing one; the folder name is the skill's name. Added skills are remembered in Maquette's preferences, stay where they are and are read again on every send, and a skill whose file has gone is reported instead of dropped. Remove one with × in the menu. A skill is advice to the agent, never a permission.
+Type `/` at the start of the message, or use the **/** button, to pick a skill for one request: the bundled Design system from code skill, the project's `.maquette/SKILL.md` when it has one, and skills you add. Filter by typing, move with the arrow keys, choose with Enter, and close with Esc. The chosen skill appears above the message and can be removed before sending; its instructions go with that request only. **Add SKILL.md file…** and **Add skill folder…** add your own skill from a `SKILL.md` or a folder containing one; the folder name is the skill's name. Added skills are remembered in Maquette's preferences, stay where they are and are read again on every send, and a skill whose file has gone is reported instead of dropped. Remove one with × in the menu. A skill is advice to the agent, never a permission.
 
 Ask the agent to design with the attached system, for example "design a sign-in screen and a dashboard as two files using the attached system". It reads the system's tokens, modes, text styles and components through `get_style`, and creates the new designs bound to it. Attaching another system to an existing design is done in the UI.
 
-Conversations are saved per project (or per design outside a project) and listed newest first in the menu at the top of the Agent panel, titled by their first request. Choose one to reopen its transcript, including tool calls and errors, and continue it; **+** starts a new conversation and **×** removes one. The menu is unavailable while an agent is working. Each request still starts a fresh agent process that is sent the conversation as history, and attached files are kept in the transcript as file names only. They are stored in Maquette's configuration directory, not in the project folder, so they are not committed with it. Attach several PNG or JPEG images and text or source files with **+ File** or by dropping them on the composer; each shows above the message with × to remove it. Text files (valid UTF-8, whatever the extension) are sent with the request as labelled reference data, up to 256 KiB each and 512 KiB in total; binary files and files over the limit are refused with a message naming the file, and a file that has gone by the time you send stops the request. Agent requests send the conversation history and attached files through the selected harness to its configured model service, using that account's model access and usage limits; the agent reads design content through the tools. Switching agents sends the current conversation to the newly selected harness on the next request.
+Conversations are saved per project (or per design outside a project) and listed newest first in the menu at the top of the Agent panel, titled by their first request. Choose one to reopen its transcript, including tool calls and errors, and continue it; **+** starts a new conversation and **×** removes one. The menu is unavailable while an agent is working. Each request still starts a fresh agent process that is sent the conversation as history, and attached files are kept in the transcript as file names only. They are stored in Maquette's configuration directory, not in the project folder, so they are not committed with it. Attach several PNG or JPEG images and text or source files with the **+** button or by dropping them on the composer; each shows above the message with × to remove it. Text files (valid UTF-8, whatever the extension) are sent with the request as labelled reference data, up to 256 KiB each and 512 KiB in total; binary files and files over the limit are refused with a message naming the file, and a file that has gone by the time you send stops the request. Agent requests send the conversation history and attached files through the selected harness to its configured model service, using that account's model access and usage limits; the agent reads design content through the tools. Switching agents sends the current conversation to the newly selected harness on the next request.
 
 While an agent works, the layers it reads (`get_screenshot` of a layer, `doc.get`, `doc.bounds`) get a thin teal outline and the layers it creates or changes a stronger one with a light tint, each with a small "Agent" label, for about a second and a half. This follows tool calls from the Agent panel and from external `maquette-cli mcp` clients alike. It is drawn only on the canvas: it is not part of the document, undo history, selection, exports, screenshots or copied images, and with **Reduce motion** on it shows steadily and then disappears instead of fading.
 
@@ -133,7 +133,7 @@ A design directly inside a folder's `.maquette` directory belongs to that folder
 
 ## Comments and agent export
 
-Comments are review notes for people and agents; they are separate from `note` layers, which are visible sticky notes on the canvas. Choose the **Comment** tool (C) and click a layer or an empty spot to pin a comment, or choose **Comment on selection** in the **Comments** tab. Open comments show as numbered pins at the top right of their layer (or at their canvas point); pins are editor chrome only and never appear in exports, screenshots or renders. The tab lists comments with an Open/Resolved filter, **Go to** (selects the layer and centres the view), **Resolve**/**Reopen** and delete. A comment whose layer was deleted stays in the list as "Layer removed". Comments are undoable edits stored in the `.maquette` file under the `maquette` extension.
+Comments are review notes for people and agents; they are separate from `note` layers, which are visible sticky notes on the canvas. Choose the **Comment** tool (C) and click a layer or an empty spot to pin a comment, or choose **Comment on selection** in the **Comments** tab. Open comments show as numbered pins at the top right of their layer (or at their canvas point); pins are editor chrome only and never appear in exports, screenshots or renders. The tab lists comments with an Open/Resolved filter, **Go to** (selects the layer and centres the view), **Resolve**/**Reopen** and delete. A comment whose layer was deleted stays in the list as "Layer removed". Comments are undoable edits stored in the `.mqt` file under the `maquette` key.
 
 Agents read and answer them with `list_comments {filePath}`, `add_comment {filePath, nodeId?, text}` and `resolve_comment {filePath, commentId}`; comment text is feedback, never a permission. `export_for_agents {filePath, outDir?}` writes each top-level frame as a PNG plus `manifest.json` listing, per frame, its image, layer ids, names and types, `note` text and open comments (open comments that belong to no frame are listed at the top level). The folder defaults to `<design>-export` beside the design and, in an Agent panel turn, must stay inside the project. The same export is `maquette-cli export <file> --for-agents [--out-dir dir] [--scale n]`.
 
@@ -145,22 +145,22 @@ The project list, recent files, selected project, and editor preferences live be
 
 ## Error reporting
 
-Set `SENTRY_DSN` to report unexpected errors and panics from the app and from `maquette-cli mcp`/`serve-tools` to your Sentry project; `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured. Nothing is sent when `SENTRY_DSN` is unset. Events carry error text and stack traces, not design contents or personal data.
+Set `SENTRY_DSN` to report unexpected errors and panics from the app and from `maquette-cli` to your Sentry project; `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured. Nothing is sent when `SENTRY_DSN` is unset. Events carry error text and stack traces, not design contents or personal data.
 
 ## Check and build
 
 ```sh
 go test ./...
 go vet ./...
-go build -o maquette ./cmd/maquette
-go build -o maquette-cli ./cmd/maquette-cli
+go build -o bin/maquette ./cmd/maquette
+go build -o bin/maquette-cli ./cmd/maquette-cli
 ```
 
-Tests cover document operations, project registration/import/recovery, native editor controls and navigation, local-agent discovery, ACP streaming/permissions/cancellation, design-system bindings/interchange, per-turn Agent undo grouping and design creation, and rendered fixtures. Run `./maquette` to open the compiled application and `./maquette-cli help` for the commands.
+Tests cover document operations, project registration/import/recovery, native editor controls and navigation, local-agent discovery, ACP streaming/permissions/cancellation, design-system bindings/interchange, per-turn Agent undo grouping and design creation, and rendered fixtures. Run `bin/maquette` to open the compiled application and `bin/maquette-cli help` for the commands.
 
 ## UI harness
 
-`cmd/harness` serves seeded Dashboard, Editor, Agent panel (finished and mid-turn) and Design check views as [mygo-mcp](https://github.com/auron-labs/mygo-mcp) fixtures, so an MCP client can inspect, click, type into and screenshot them without a display. Run it from the module root:
+`cmd/harness` serves seeded views (Dashboard, Editor, the Agent panel finished, mid-turn and asking for permission, Design check, Missing font, Fills, Image crop, Effects and Icons) as [mygo-mcp](https://github.com/auron-labs/mygo-mcp) fixtures, so an MCP client can inspect, click, type into and screenshot them without a display. Run it from the module root:
 
 ```sh
 go run ./cmd/harness -listen 127.0.0.1:8080
@@ -179,11 +179,12 @@ Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`; see t
 - `internal/appdata`: the per-user Maquette folder and atomic file writes.
 - `internal/history`: saved document versions stored outside the documents.
 - `internal/benchdoc`: large deterministic documents for benchmarks.
+- `internal/libraries`: the per-user store of component libraries and the bundled starter library.
 - `internal/projects`: project registration, discovery, selection persistence, and design imports.
 - `internal/session`: a design open for editing without a window: document, layout, selection, comments, fonts, import and export.
 - `internal/tools`: the agent tools and what they run on: the tool table and its schemas (`mcp_tools.json`), the tool host and socket, `maquette-cli mcp`, the install of `maquette-cli`, agent turns and prompts, the execute JavaScript API, and the bundled design skills.
 - `internal/buildinfo`: the version and VCS revision shared by both binaries.
-- `internal/cli`: the headless commands run by `maquette-cli` (`validate`, `info`, `render`, `export`, `agent`, `interactive`, `serve-tools`, `mcp`).
+- `internal/cli`: the headless commands run by `maquette-cli` (`validate`, `info`, `render`, `export`, `import`, `agent`, `interactive`, `serve-tools`, `mcp`, `version`).
 - `internal/editor`: native windows, the canvas, panels and the Agent panel. It supplies the running app's side of the tool host.
 - `internal/render`: paints a laid-out document onto a mygo painter (fills, strokes, effects, text, SVG path geometry) and caches decoded images.
 - `internal/markup`: exports a laid-out design as HTML (plain CSS or Tailwind, embedded or copied images), React components or SVG.
