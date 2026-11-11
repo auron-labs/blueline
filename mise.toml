@@ -9,8 +9,8 @@ pkl = "0.33.0"
 tombi = "1.11.1"
 
 [tasks.build]
-description = "Build the app to bin/penpoc"
-run = "go build -o bin/penpoc ./cmd/penpoc"
+description = "Build the app and the CLI to bin/penpoc and bin/penpoc-cli"
+run = "go build -o bin/penpoc ./cmd/penpoc && go build -o bin/penpoc-cli ./cmd/penpoc-cli"
 
 [tasks.run]
 description = "Build and run penpoc"
@@ -18,12 +18,18 @@ depends = ["build"]
 run = "open ./bin/penpoc"
 
 [tasks.dev]
-description = "Run the app from source; extra args are appended to the command"
-run = "go run ./cmd/penpoc"
+description = "Run the app from source with PENPOC_CLI pointing at bin/penpoc-cli; extra args are appended to the command"
+run = "go build -o bin/penpoc-cli ./cmd/penpoc-cli && PENPOC_CLI=\"$PWD/bin/penpoc-cli\" go run ./cmd/penpoc"
+shell = "bash -c"
 
 [tasks."build:e2e"]
-description = "Build the e2e/profiling binary (pprof via PENPOC_PPROF) to bin/penpoc-e2e"
-run = "go build -tags e2e -o bin/penpoc-e2e ./cmd/penpoc"
+description = "Build the e2e/profiling binary (pprof via PENPOC_PPROF) to bin/penpoc-e2e, plus bin/penpoc-cli for agent turns"
+run = "go build -tags e2e -o bin/penpoc-e2e ./cmd/penpoc && go build -o bin/penpoc-cli ./cmd/penpoc-cli"
+
+[tasks.dist]
+description = "Package dist/<os>-<arch>/Penpoc.app with penpoc-cli bundled, and penpoc-cli beside it"
+run = "set -eu\nplatform=\"$(go env GOOS)-$(go env GOARCH)\"\nmkdir -p \"resources/$platform\" \"dist/$platform\"\ngo build -o \"resources/$platform/penpoc-cli\" ./cmd/penpoc-cli\ngo run github.com/egoist/mygo/cmd/mygo build --skip-build-command\ncp \"resources/$platform/penpoc-cli\" \"dist/$platform/penpoc-cli\"\n"
+shell = "bash -c"
 
 [tasks.perf]
 description = "Build the e2e binary and run it with frame stats and pprof.\nframes.log (perf-out/<timestamp>/frames.log) records stderr continuously from app launch until quit.\nTerminal 1: mise run perf\nTerminal 2: mise run perf:capture while the app feels slow; it is a separate timed window and\nappends its start/end clock times to captures.txt so you can find that window in frames.log.\nOverride the pprof address with PENPOC_PPROF (default 127.0.0.1:6060)."
