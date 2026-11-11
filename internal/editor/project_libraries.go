@@ -44,7 +44,7 @@ func (l *projectLibraries) refresh(p projects.Project, force bool) {
 		l.err = err.Error()
 		return
 	}
-	l.items = items
+	l.items, l.err = items, ""
 }
 
 func (l *projectLibraries) has(id string) bool {
@@ -57,19 +57,19 @@ func (l *projectLibraries) has(id string) bool {
 }
 
 func (l *projectLibraries) add(p projects.Project, store libraries.Store, id string) {
-	l.err = ""
-	if _, err := projects.AddLibrary(p, store, id); err != nil {
+	_, err := projects.AddLibrary(p, store, id)
+	l.refresh(p, true)
+	if err != nil {
 		l.err = err.Error()
 	}
-	l.refresh(p, true)
 }
 
 func (l *projectLibraries) remove(p projects.Project, lib projects.VendoredLibrary) {
-	l.err = ""
-	if err := projects.RemoveLibrary(p, lib.Slug); err != nil {
+	err := projects.RemoveLibrary(p, lib.Slug)
+	l.refresh(p, true)
+	if err != nil {
 		l.err = err.Error()
 	}
-	l.refresh(p, true)
 }
 
 // projectLibrariesView is the project's Libraries section.

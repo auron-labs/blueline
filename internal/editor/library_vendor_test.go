@@ -210,3 +210,17 @@ func TestProjectLibrariesDashboardAndAssets(t *testing.T) {
 	}
 	saveLibraryShot(t, at, "assets-by-library.png")
 }
+
+func TestProjectLibrariesRescanClearsAnEarlierScanError(t *testing.T) {
+	dir := t.TempDir()
+	missing := projects.Project{Path: filepath.Join(dir, "gone")}
+	var l projectLibraries
+	l.refresh(missing, true)
+	if l.err == "" {
+		t.Fatal("scanning a missing project folder reported no error")
+	}
+	l.refresh(projects.Project{Path: dir}, true)
+	if l.err != "" {
+		t.Errorf("error after a successful rescan = %q, want none", l.err)
+	}
+}
