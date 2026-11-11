@@ -65,7 +65,7 @@ func (d *Document) RunScript(n *Node) *ScriptRun {
 	var src []byte
 	var mt time.Time
 	var size int64
-	rerr := error(nil)
+	var rerr error
 	path, err := d.ResolveURI(uri)
 	if err != nil {
 		rerr = err

@@ -542,7 +542,7 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 	}
 	content := Rect{X: cx, Y: cy, W: cw, H: ch}
 	horizontal := layout == "horizontal"
-	noLayout := layout == "none" || n.Type == "group" || n.Type == "script"
+	noLayout := layout == "none"
 
 	var flow, abs []*Expanded
 	for _, k := range e.Children {
@@ -650,7 +650,7 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 		if !horizontal {
 			crossAvail = cw
 		}
-		cs := sizing{mode: "auto"}
+		var cs sizing
 		if horizontal {
 			cs = ctx.d.parseSizing(rawOf(it.e.Node, "height"), kt)
 		} else {
@@ -725,9 +725,6 @@ func (ctx *layoutCtx) resolveFlowSize(e *Expanded, t Theme, horizontal bool, cw,
 			}
 			return natv
 		default:
-			if n.Type == "frame" {
-				return natv
-			}
 			return natv
 		}
 	}

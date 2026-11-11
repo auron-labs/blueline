@@ -497,12 +497,12 @@ func parseDocument(r io.Reader, dir string, importing map[string]bool, cached *D
 	return d, nil
 }
 
+var ErrCyclicImport = errors.New("cyclic library import")
+
 // loadLibraries resolves the document's imports relative to its
 // directory. Failures are recorded in libErrs and reported by the UI;
 // a library that fails to load leaves its refs dangling, which
 // Validate flags as missing targets.
-var ErrCyclicImport = errors.New("cyclic library import")
-
 func (d *Document) loadLibraries(importing map[string]bool) error {
 	return d.loadLibrariesFrom(importing, nil)
 }
@@ -865,7 +865,8 @@ func (d *Document) Validate() error {
 			if target == nil {
 				verr = fmt.Errorf("ref %q targets missing node %q", n.ID, ref)
 				return false
-			} else if !target.Reusable() {
+			}
+			if !target.Reusable() {
 				verr = fmt.Errorf("ref %q targets non-reusable node %q", n.ID, ref)
 				return false
 			}

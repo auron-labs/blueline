@@ -462,11 +462,7 @@ func findExpandedE(e *Expanded, seg string) *Expanded {
 			return
 		}
 		for _, k := range x.Children {
-			sid := k.Source.ID
-			if k.Source.Type == "ref" {
-				sid = k.Source.ID
-			}
-			if sid == seg {
+			if k.Source.ID == seg {
 				found = k
 				return
 			}
@@ -507,7 +503,6 @@ func applyDescendantSpec(d *Document, target *Expanded, spec map[string]any, ref
 		target.Node.Type = repl.Type
 		target.Node.Props = repl.Props
 		target.Node.Children = repl.Children
-		target.Children = nil
 		target.Children, target.Node.Children = expandClones(d, target.Node.Children, ref, target)
 		return
 	}

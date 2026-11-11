@@ -25,7 +25,8 @@ func ParseCSSColor(text string) (string, bool) {
 		hex, err := TokenHex(text)
 		return hex, err == nil
 	}
-	fn, args := "", text
+	var fn string
+	args := text
 	if m := cssColorFunc.FindStringSubmatch(text); m != nil {
 		fn, args = m[1], m[2]
 	} else if cssBareHSL.MatchString(text) {
