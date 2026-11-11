@@ -23,7 +23,6 @@ type Geometry struct {
 	Bounds ui.Rect
 	cap    ui.LineCap
 	join   ui.LineJoin
-	dash   []float32
 }
 
 func (g *Geometry) emit(b PathBuilder, dx, dy, sx, sy float64) {
@@ -49,9 +48,6 @@ func (g *Geometry) Path(dx, dy, sx, sy float32) *ui.Path {
 	p := &ui.Path{}
 	g.emit(uiBuilder{p}, float64(dx), float64(dy), float64(sx), float64(sy))
 	p.Cap(g.cap).Join(g.join)
-	if len(g.dash) > 0 {
-		p.Dash(0, g.dash...)
-	}
 	return p
 }
 

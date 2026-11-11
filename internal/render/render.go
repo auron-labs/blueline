@@ -57,7 +57,6 @@ type drawState struct {
 	// transformed counts the rotated or flipped ancestors being painted
 	// inside; their local frame is no longer the document's, so no culling.
 	transformed int
-	debug       bool
 }
 
 // themeAt is the theme at e, memoised for this paint. The result is shared and
