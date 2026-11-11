@@ -1,8 +1,10 @@
 # Expected results for fixtures
 
-Values below follow the .mqt format semantics; rendering
-tolerance: ±0.5 layout unit, ±1/255 per color channel. Font metrics are
-renderer-dependent — text bounds checks accept ±10%.
+What each fixture is meant to show, for reading alongside it. Tests do not
+read this file: in `internal/editor/compare_test.go`, `TestCompareFixtures`
+checks layout against `golden/` and rendering against `rendered/`, and
+`TestCompareMalformed` checks the malformed files' errors. Regenerate both with
+`UPDATE_GOLDEN=1 go test -run TestCompare ./internal/editor`.
 
 ## nested-frame.mqt
 
@@ -42,8 +44,7 @@ renderer-dependent — text bounds checks accept ±10%.
 - `menu-sidebar` `content` children are the three button instances in
   order; `header`/`footer` unchanged.
 - `icon-button` is itself reusable; its `label` descendant is replaced
-  by a lucide `check` icon node (missing icon libraries render a
-  documented placeholder, not an error).
+  by a lucide `check` icon node.
 - `slot: ["round-button"]` marks `content` as a slot.
 
 ## themes.mqt
@@ -51,9 +52,8 @@ renderer-dependent — text bounds checks accept ±10%.
 - Light frame: bg `#FFFFFF`, text `#333333`, title size 72.
 - Dark frame: bg `#000000`, text `#AAAAAA`, title size 72.
 - Dark+condensed: bg `#000000`, text `#AAAAAA`, title size 36.
-- `name.holder` resolves through the alias to the themed text color's
-  string form is invalid for a string var — evaluation reports the
-  resolved color string; type mismatch is a reported warning, not fatal.
+- `name.holder` is a string variable aliasing the color `$color.text`;
+  the type mismatch is reported as a warning, not an error.
 
 ## imports.mqt / library.lib.mqt
 
@@ -70,13 +70,13 @@ renderer-dependent — text bounds checks accept ±10%.
 
 ## Malformed files
 
-- `bad-version.mqt`: rejected with an unsupported-version error; the
-  file on disk is untouched.
-- `broken.mqt`: JSON parse error reported; nothing created.
-- `missing-ref.mqt`: `ref` to absent id — the engine reports a validation error
-  and renders a placeholder marked "missing".
-- `cycle.mqt`: self-referencing reusable node — validation rejects it.
-- `dup-ids.mqt`: duplicate ids rejected.
+Each is rejected when opened, and the file on disk is untouched:
+
+- `bad-version.mqt`: unsupported `.mqt` version.
+- `broken.mqt`: not a `.mqt` document (invalid JSON).
+- `missing-ref.mqt`: a `ref` targets a missing node.
+- `cycle.mqt`: a reusable node references itself.
+- `dup-ids.mqt`: duplicate ids.
 
 ## script-node.mqt / generator.js
 
@@ -84,6 +84,14 @@ renderer-dependent — text bounds checks accept ±10%.
 - Produces 3 `#5646E5` rectangle children, 200×20 each, stacked at y
   0/24/48. Derived children are read-only output.
 - Missing script file and runtime errors surface on the node.
+
+## text-typography.mqt
+
+- `auto` sizes to its text; `wrapped` wraps inside its 200 width with
+  1.4 line height and 0.5 letter spacing.
+- `fixed` keeps its 180×40 box, centred both ways, bold italic with
+  underline and strikethrough, and may overflow.
+- `multilingual` mixes Latin, Japanese, Arabic and emoji on one line.
 
 ## browser-node.mqt
 
@@ -93,8 +101,8 @@ renderer-dependent — text bounds checks accept ±10%.
 ## exports.mqt
 
 - SVG export contains one `card` group with the text run and rounded
-  chip, plus the ellipse; ordering preserved; shadow maps to a
-  `feDropShadow` filter or documented omission.
+  chip, plus the ellipse, in document order. SVG export omits effects,
+  so the shadow is not written.
 - PNG export at 1× and 2× covers the union of bounds, not the window.
 - HTML export produces absolutely positioned divs or a flex layout
   mirroring `layout` settings.

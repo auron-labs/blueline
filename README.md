@@ -42,7 +42,7 @@ Project designs appear as tabs above the toolbar. The project switcher returns t
 
 To give a component a flexible region, select an empty frame inside its source and choose **Make slot** at the top of the inspector. The frame is hatched on the canvas (not in exports). Use **+** beside **Slot** to pick suggested components from this file and attached libraries, × to drop one, and **Remove slot** to turn it back into a plain frame. In an instance, select the slot and choose a suggestion to insert a linked instance; you can still drag from **Assets** or paste into it. Content added belongs to that instance.
 
-**Starter kit** adds the bundled component library to a document.
+**Starter kit** in **Assets** copies the bundled Starter UI components into the document, with their tokens and Light/Dark modes. To use them as a linked library instead, choose **Add starter library** under **Libraries** on the dashboard and add it to a project.
 
 ## Use a design system
 
@@ -100,7 +100,7 @@ While an agent works, the layers it reads (`get_screenshot` of a layer, `doc.get
 
 ## Command line
 
-`maquette-cli` runs without a window or display: `validate`, `info`, `render`, `export`, `import` (see `maquette-cli help`), `mcp` and `serve-tools`, and the two below. `maquette-cli version` prints its version and build revision.
+`maquette-cli` runs without a window or display. Its commands are `validate`, `info`, `render`, `export`, `import`, `agent`, `interactive`, `serve-tools`, `mcp` and `version`; `maquette-cli help` lists their flags, and `maquette-cli version` prints the version and build revision.
 
 ### Import pen.dev designs
 
@@ -116,6 +116,8 @@ The app checks the installed copy at launch and when Settings opens, without a d
 
 Install the command as above, then configure an external client such as Claude Code or Cursor to run `maquette-cli mcp` over stdio. It relays to the running app, and these clients are not confined to a project.
 
+### Run an agent without the app
+
 `maquette-cli agent` runs a local agent (the same discovery, `Instructions` and tools as the Agent panel) on a design:
 
 ```sh
@@ -128,6 +130,8 @@ maquette-cli agent --list-models --agent codex
 `-o`/`--out` is the design the agent writes; it is created when missing and edited in place when it exists. `-i`/`--in` starts from another design: it is copied to `--out` first and never changed, and an existing `--out` that differs from `--in` is refused unless `--force` is given. The prompt is `-p`/`--prompt` or the text after `--`. `-f`/`--prompt-file` (repeatable) attaches a PNG or JPEG image or a text file, with the same checks and limits as the Agent panel. `--agent` (a name from `--list-agents`; `codex` matches `Codex · CLI`, default the first found), `--model` and `--effort` choose the harness settings, as `--list-models` shows them. `--export path`, `--export-type` and `--export-scale` export the finished design as `maquette-cli export` does; with `--in` and no prompt they export without running an agent.
 
 A design directly inside a folder's `.maquette` directory belongs to that folder's project: the agent works in the folder and can list, create and open the project's other designs. Any other design stands alone, with its own folder as the working directory. The agent's text and labelled tool calls stream to stderr (symbols on a terminal, `tool:` lines when piped); the design path is printed on stdout, followed by the export path when one was exported. The design is saved when the turn ends, including when it fails or is interrupted with Ctrl-C, which stops the agent process; edits are validated one by one, so the file is always a valid design. Exit status is 0 on success, 1 when the agent fails, refuses, is not found or the files cannot be written, 2 for a usage error and 130 when interrupted. No one is there to approve a request, so deleting a design or any other action beyond Maquette's own tools is denied and reported; there is no approve-all option. `browser` tool actions need the app and report so. Headless runs keep no version history.
+
+### Call tools from a shell
 
 `maquette-cli interactive -i design.mqt` reads one tool call per line from stdin (`execute {"filePath":"...","input":"..."}`, `get_screenshot {...}`; `tools` lists them) and prints each result. Changes stay in memory until `save` is called.
 
@@ -145,7 +149,7 @@ The project list, recent files, selected project, and editor preferences live be
 
 ## Error reporting
 
-Set `SENTRY_DSN` to report unexpected errors and panics from the app and from `maquette-cli` to your Sentry project; `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured. Nothing is sent when `SENTRY_DSN` is unset. To set it for mise tasks, add it under `[env]` in a `mise.local.toml`, which git ignores. Events carry error text and stack traces, not design contents or personal data.
+Set `SENTRY_DSN` to report unexpected errors and panics from the app and from `maquette-cli` to your Sentry project; `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured. Nothing is sent when `SENTRY_DSN` is unset. To set it for mise tasks, add it under `[env]` in a `mise.local.toml`, which git ignores. Events carry error text and stack traces; paths under your home folder are shortened to `~`, and design files are not attached.
 
 ## Check and build
 
