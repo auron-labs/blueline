@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maquette/internal/libraries"
+	"maquette/internal/libraries/seed"
 	"maquette/internal/mqt"
 	"maquette/internal/session"
 	"slices"
@@ -206,7 +207,7 @@ func (c *toolCall) getStyle() (any, error) {
 	}
 	if p.Name == "" {
 		return map[string]any{"styles": []map[string]any{
-			{"name": "starter", "description": "Bundled starter kit"},
+			{"name": "starter", "description": seed.Name},
 			{"name": "document", "description": "The open document's own variables"},
 		}}, nil
 	}
@@ -232,7 +233,7 @@ func (c *toolCall) getStyle() (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"name": "starter", "variables": lib.Variables}, nil
+		return map[string]any{"name": "starter", "variables": lib.Variables, "themes": lib.Themes}, nil
 	}
 	return nil, fmt.Errorf("unknown style %q", p.Name)
 }
