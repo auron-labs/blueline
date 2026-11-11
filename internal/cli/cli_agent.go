@@ -33,7 +33,7 @@ const (
 )
 
 const agentUsage = `usage: maquette-cli agent -o out.mqt -p "prompt" [flags]
-       maquette-cli agent -i in.mqt --export image.png [--export-type png|jpeg|webp|pdf|svg] [--export-scale n]
+       maquette-cli agent -i in.mqt --export image.png [--export-type png|jpeg|webp|pdf|svg|html] [--export-scale n]
        maquette-cli agent --list-agents
        maquette-cli agent --list-models [--agent name]
 
@@ -46,7 +46,7 @@ const agentUsage = `usage: maquette-cli agent -o out.mqt -p "prompt" [flags]
       --model id         model, as listed by --list-models
       --effort level     reasoning effort
       --export path      also export the finished design to this file
-      --export-type t    png, jpeg, webp, pdf or svg (default: from the file name, else png)
+      --export-type t    png, jpeg, webp, pdf, svg or html (default: from the file name, else png)
       --export-scale n   raster export scale (default 2)
 
 The agent's text and tool calls stream to stderr and the design path is printed on

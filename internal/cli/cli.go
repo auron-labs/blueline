@@ -293,8 +293,9 @@ USAGE:
   maquette-cli export <file.mqt> --node a,b -o layers.zip [-f webp]   one file per layer
   maquette-cli export <file.mqt> --node a,b -f pdf -o pages.pdf        one page per layer
   maquette-cli export <file.mqt> --slides -o slides.pdf                one page per frame
+  maquette-cli export <file.mqt> --for-agents [--out-dir dir] [--scale n]  frame PNGs plus manifest.json
   maquette-cli import <file.pen> [--project dir]   import a pen.dev design (or .mqt) into the project's .maquette folder (default: current directory)
-  maquette-cli agent -o out.mqt -p "prompt" [-i in.mqt] [-f file]... [--export file --export-type png|jpeg|webp|pdf|svg] [--export-scale n]
+  maquette-cli agent -o out.mqt -p "prompt" [-i in.mqt] [-f file]... [--export file --export-type png|jpeg|webp|pdf|svg|html] [--export-scale n]
                                       run a local agent on a design; flags: --agent --model --effort --force
   maquette-cli agent --list-agents | --list-models [--agent name]
   maquette-cli interactive -i <file.mqt>    call tools by name from a line-based shell
