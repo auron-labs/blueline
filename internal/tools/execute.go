@@ -9,6 +9,7 @@ import (
 	"maquette/internal/mqt"
 	"maquette/internal/session"
 	"strings"
+	"time"
 
 	"github.com/dop251/goja"
 )
@@ -109,6 +110,10 @@ func (c *toolCall) execute(s *session.Session, label string) (any, error) {
 // Workspace transaction (undoable), with the `doc` binding installed by
 // installDocHelpers. The snippet's
 // result is its top-level `return` value or, without one, its last expression.
+// snippetTimeLimit bounds a snippet's run. Snippets run on the UI thread, so
+// a runaway loop would otherwise freeze the app.
+var snippetTimeLimit = 10 * time.Second
+
 func runSnippet(s *session.Session, input, label string) (any, error) {
 	var out any
 	var read, written []string
@@ -171,6 +176,10 @@ func runSnippet(s *session.Session, input, label string) (any, error) {
 		if err != nil {
 			return err
 		}
+		timer := time.AfterFunc(snippetTimeLimit, func() {
+			vm.Interrupt(fmt.Sprintf("snippet stopped after %s; no changes applied", snippetTimeLimit))
+		})
+		defer timer.Stop()
 		v, err := vm.RunProgram(prog)
 		if err != nil {
 			return err

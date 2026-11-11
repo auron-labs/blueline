@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"encoding/json"
 	"maquette/internal/mqt"
 	"maquette/internal/session"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestToolTableAndDefinitionsAgree(t *testing.T) {
@@ -29,6 +31,19 @@ func TestToolTableAndDefinitionsAgree(t *testing.T) {
 		if !seen[name] {
 			t.Errorf("mcp_tools.json defines %s, which is not a tool", name)
 		}
+	}
+}
+
+func TestExecuteStopsARunawaySnippetAndKeepsTheDocument(t *testing.T) {
+	defer func(limit time.Duration) { snippetTimeLimit = limit }(snippetTimeLimit)
+	snippetTimeLimit = 50 * time.Millisecond
+	s := plainSession(t)
+	before, _ := s.Doc.Bytes()
+	if _, err := runSnippet(s, "doc.create('rectangle', {width: 20}); while (true) {}", "loop"); err == nil {
+		t.Fatal("a snippet that never returns did not fail")
+	}
+	if after, _ := s.Doc.Bytes(); !bytes.Equal(before, after) {
+		t.Fatal("the stopped snippet's edits were kept")
 	}
 }
 
