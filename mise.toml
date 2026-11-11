@@ -15,10 +15,10 @@ run = "go build -o bin/maquette ./cmd/maquette && go build -o bin/maquette-cli .
 [tasks.run]
 description = "Build and run maquette"
 depends = ["build"]
-run = "open ./bin/maquette"
+run = "./bin/maquette"
 
 [tasks.dev]
-description = "Run the app from source with MAQUETTE_CLI pointing at bin/maquette-cli; extra args are appended to the command"
+description = "Run the app from source with MAQUETTE_CLI pointing at bin/maquette-cli"
 run = "go build -o bin/maquette-cli ./cmd/maquette-cli && MAQUETTE_CLI=\"$PWD/bin/maquette-cli\" go run ./cmd/maquette"
 shell = "bash -c"
 
