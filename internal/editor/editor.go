@@ -1551,34 +1551,32 @@ func (s *canvas) ungroup() {
 	}
 }
 
+// reorder moves each selected layer one step forward (dir 1) or back (dir -1)
+// among its siblings. Layers nearest the destination move first and a layer
+// stops behind a selected neighbour, so adjacent selected layers move together.
 func (s *canvas) reorder(dir int) {
-	sel := s.SelectionNodes()
-	if len(sel) == 0 {
+	var nodes []*mqt.Node
+	selected := map[*mqt.Node]bool{}
+	for _, e := range s.SelectionNodes() {
+		if n := s.DocNode(e); n != nil {
+			nodes = append(nodes, n)
+			selected[n] = true
+		}
+	}
+	if len(nodes) == 0 {
 		return
 	}
+	slices.SortFunc(nodes, func(a, b *mqt.Node) int { return dir * (b.Index() - a.Index()) })
 	s.WS.EditSimple("Reorder", func(d *mqt.Document) {
-		for _, e := range sel {
-			n := s.DocNode(e)
-			if n == nil {
-				continue
-			}
-			i := n.Index()
+		for _, n := range nodes {
 			p := n.Parent()
-			var max int
-			if p == nil {
-				max = len(d.Children)
-			} else {
-				max = len(p.Children)
+			sibs := d.Children
+			if p != nil {
+				sibs = p.Children
 			}
-			to := i + dir
-			if dir > 0 {
-				to = i + 1
-			}
-			if to < 0 {
-				to = 0
-			}
-			if to > max {
-				to = max
+			to := n.Index() + dir
+			if to < 0 || to >= len(sibs) || selected[sibs[to]] {
+				continue
 			}
 			n.Remove()
 			d.Insert(p, to, n)

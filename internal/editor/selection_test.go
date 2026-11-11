@@ -346,3 +346,25 @@ func TestOptionDragOfANestedLayerMovesTheCopy(t *testing.T) {
 		t.Errorf("copy at x %v, want 52 (offset 12 plus the 30px drag)", x)
 	}
 }
+
+func TestReorderMovesAdjacentSelectedLayersTogether(t *testing.T) {
+	s := nestedSession(t)
+	box := s.Doc.FindLocal("box")
+	steps := []struct {
+		sel  []string
+		dir  int
+		want string
+	}{
+		{[]string{"box/a", "box/b"}, 1, "c,a,b,p"},
+		{[]string{"box/a", "box/b"}, -1, "a,b,c,p"},
+		{[]string{"box/a", "box/b"}, -1, "a,b,c,p"},
+		{[]string{"box/c", "box/p"}, 1, "a,b,c,p"},
+	}
+	for _, step := range steps {
+		s.Sel = step.sel
+		s.reorder(step.dir)
+		if got := childIDs(box); got != step.want {
+			t.Errorf("reorder %v by %d = %s, want %s", step.sel, step.dir, got, step.want)
+		}
+	}
+}
