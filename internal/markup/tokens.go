@@ -27,11 +27,10 @@ type tokenKey struct {
 type tokenKind int
 
 const (
-	tokenColor   tokenKind = iota // a colour
-	tokenLength                   // a length in pixels
-	tokenNumber                   // a unitless number
-	tokenFamily                   // a font family
-	tokenBoolean                  // never bound
+	tokenColor  tokenKind = iota // a colour
+	tokenLength                  // a length in pixels
+	tokenNumber                  // a unitless number
+	tokenFamily                  // a font family
 )
 
 // htmlTokens assigns CSS names to the variables an export references and
@@ -216,7 +215,7 @@ func cssSafe(s string) bool { return !strings.ContainsAny(s, ";{}<>\n") }
 func (ts *htmlTokens) declarations(t mqt.Theme, keep func(tokenKey) bool) []string {
 	var out []string
 	done := map[tokenKey]bool{}
-	for i := range len(ts.keys) {
+	for i := 0; i < len(ts.keys); i++ { // varValue can append to ts.keys
 		key := ts.keys[i]
 		if done[key] || (keep != nil && !keep(key)) {
 			continue
