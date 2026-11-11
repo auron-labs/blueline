@@ -84,7 +84,7 @@ func (a *editorApp) agentPermissionCard(c *ui.Context, colors chromePalette) {
 }
 
 // askInDialog asks for agents that run outside the Agent panel, such as a
-// terminal agent connected through `penpoc mcp`: they have no turn to show a
+// terminal agent connected through `penpoc-cli mcp`: they have no turn to show a
 // card in, so a dialog over the focused editor window asks instead.
 func askInDialog(request agent.Permission) (agent.Decision, error) {
 	result, err := mygo.Dialog.Message(mygo.MessageOptions{
