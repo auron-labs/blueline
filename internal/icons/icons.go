@@ -1,5 +1,5 @@
 // Package icons resolves `icon` nodes to the bundled icon sets: Lucide (which
-// also draws the schema's Feather library, whose icons Lucide continues),
+// also draws the format's Feather library, whose icons Lucide continues),
 // Material Symbols in three styles, and Phosphor.
 package icons
 
@@ -115,7 +115,7 @@ func materialSet(style string) func(float64) *glyphSet {
 	return func(float64) *glyphSet { return set }
 }
 
-// phosphorSets maps the schema's 100-700 weight to the nearest weight Phosphor
+// phosphorSets maps the format's 100-700 weight to the nearest weight Phosphor
 // draws.
 func phosphorSets() func(float64) *glyphSet {
 	mk := func(w string) *glyphSet { return &glyphSet{file: "phosphor-" + w + ".tsv.gz", viewBox: "0 0 256 256"} }

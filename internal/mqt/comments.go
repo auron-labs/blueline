@@ -20,7 +20,7 @@ type CommentPoint struct {
 }
 
 // Comment is review feedback pinned to a layer or a canvas point. It lives in
-// the maquette extension, so it never draws and pen.dev ignores it. NodeID is a
+// the maquette extension, so it never draws. NodeID is a
 // node id or an instance descendant path ("card-1/button/label"); a layer that
 // has since been deleted leaves the comment detached, not removed.
 type Comment struct {

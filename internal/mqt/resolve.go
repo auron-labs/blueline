@@ -223,9 +223,9 @@ func (d *Document) EvalNum(n *Node, prop string, t Theme) (float64, bool) {
 	return 0, false
 }
 
-// StrokeLinecap and StrokeLinejoin resolve the schema's stroke end and corner
+// StrokeLinecap and StrokeLinejoin resolve the format's stroke end and corner
 // styles. Older documents carry strokeCap and strokeJoin, so those are honoured
-// when the schema name is absent.
+// when the format name is absent.
 func (d *Document) StrokeLinecap(n *Node, t Theme) (string, bool) {
 	return d.evalStrAlias(n, "strokeLinecap", "strokeCap", t)
 }

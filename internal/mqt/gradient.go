@@ -2,7 +2,7 @@ package mqt
 
 // gradient.go: the geometry of a gradient fill and its on-canvas handles.
 //
-// Schema fields (2.22): `center` (normalised to the box, default 0.5,0.5),
+// Fields: `center` (normalised to the box, default 0.5,0.5),
 // `size` (normalised, default 1,1) and `rotation` (degrees counter-clockwise,
 // 0 up, 90 left, 180 down).
 //

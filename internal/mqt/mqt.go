@@ -1,8 +1,6 @@
 package mqt
 
-// mqt.go implements the .mqt document model (format version 1, derived from
-// the pen.dev 2.22 schema):
-// a typed node tree that preserves absent-versus-explicit properties by
+// mqt.go implements the .mqt document model (format version 1): a typed node tree that preserves absent-versus-explicit properties by
 // keeping every serialized field in a raw property map.
 
 import (
@@ -398,7 +396,7 @@ func (d *Document) Components() []*Node {
 }
 
 // StripJSONC removes // line and /* block */ comments while preserving
-// string literals (pen.dev .pen files accept JSON comments).
+// string literals (.mqt files and imported pen.dev .pen files accept JSON comments).
 func StripJSONC(src []byte) []byte {
 	out := make([]byte, 0, len(src))
 	i := 0

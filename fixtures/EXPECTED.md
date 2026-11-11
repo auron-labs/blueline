@@ -1,7 +1,6 @@
-# Expected results for reference fixtures (BASE-02)
+# Expected results for fixtures
 
-Values below come from the pinned schema semantics
-(`reference/docs/for-developers_the-pen-format.html`); rendering
+Values below follow the .mqt format semantics; rendering
 tolerance: ±0.5 layout unit, ±1/255 per color channel. Font metrics are
 renderer-dependent — text bounds checks accept ±10%.
 
@@ -74,8 +73,7 @@ renderer-dependent — text bounds checks accept ±10%.
 - `bad-version.mqt`: rejected with an unsupported-version error; the
   file on disk is untouched.
 - `broken.mqt`: JSON parse error reported; nothing created.
-- `missing-ref.mqt`: `ref` to absent id — opening succeeds only if the
-  reference product tolerates it; our engine reports a validation error
+- `missing-ref.mqt`: `ref` to absent id — the engine reports a validation error
   and renders a placeholder marked "missing".
 - `cycle.mqt`: self-referencing reusable node — validation rejects it.
 - `dup-ids.mqt`: duplicate ids rejected.

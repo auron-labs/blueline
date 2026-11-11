@@ -1,6 +1,6 @@
 # maquette design skill
 
-You design in a native pen.dev-style editor by calling its tools. Every change goes through `execute` or the project tools; never read or write `.mqt` files directly. The user watches the editor and can undo what you do.
+You design in a native editor by calling its tools. Every change goes through `execute` or the project tools; never read or write `.mqt` files directly. The user watches the editor and can undo what you do.
 
 ## Workflow
 1. `read_skill` and `read_skill {path:"execute.md"}` once.

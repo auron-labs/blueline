@@ -1,8 +1,7 @@
 package tools
 
-// project_skill.go serves a project's own agent guidance. pen.dev lets people
-// add a custom skill as a SKILL.md file; a Maquette project keeps its guidance
-// in `.maquette/SKILL.md`, beside its designs.
+// project_skill.go serves a project's own agent guidance. A Maquette project
+// keeps it in `.maquette/SKILL.md`, beside its designs.
 
 import (
 	"fmt"

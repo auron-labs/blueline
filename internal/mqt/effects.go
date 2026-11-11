@@ -4,7 +4,7 @@ package mqt
 // a list of them, held and edited like fills, so the list operations here
 // are those of fills.go under effect names.
 
-// Effect kinds an editor can create. Shadows share the schema's `shadow`
+// Effect kinds an editor can create. Shadows share the format's `shadow`
 // type and differ by `shadowType`.
 const (
 	EffectDropShadow     = "drop_shadow"

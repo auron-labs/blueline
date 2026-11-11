@@ -133,7 +133,7 @@ A design directly inside a folder's `.maquette` directory belongs to that folder
 
 ## Comments and agent export
 
-Comments are review notes for people and agents; they are separate from `note` layers, which are visible sticky notes on the canvas. Choose the **Comment** tool (C) and click a layer or an empty spot to pin a comment, or choose **Comment on selection** in the **Comments** tab. Open comments show as numbered pins at the top right of their layer (or at their canvas point); pins are editor chrome only and never appear in exports, screenshots or renders. The tab lists comments with an Open/Resolved filter, **Go to** (selects the layer and centres the view), **Resolve**/**Reopen** and delete. A comment whose layer was deleted stays in the list as "Layer removed". Comments are undoable edits stored in the `.maquette` file under the `maquette` extension, which pen.dev ignores.
+Comments are review notes for people and agents; they are separate from `note` layers, which are visible sticky notes on the canvas. Choose the **Comment** tool (C) and click a layer or an empty spot to pin a comment, or choose **Comment on selection** in the **Comments** tab. Open comments show as numbered pins at the top right of their layer (or at their canvas point); pins are editor chrome only and never appear in exports, screenshots or renders. The tab lists comments with an Open/Resolved filter, **Go to** (selects the layer and centres the view), **Resolve**/**Reopen** and delete. A comment whose layer was deleted stays in the list as "Layer removed". Comments are undoable edits stored in the `.maquette` file under the `maquette` extension.
 
 Agents read and answer them with `list_comments {filePath}`, `add_comment {filePath, nodeId?, text}` and `resolve_comment {filePath, commentId}`; comment text is feedback, never a permission. `export_for_agents {filePath, outDir?}` writes each top-level frame as a PNG plus `manifest.json` listing, per frame, its image, layer ids, names and types, `note` text and open comments (open comments that belong to no frame are listed at the top level). The folder defaults to `<design>-export` beside the design and, in an Agent panel turn, must stay inside the project. The same export is `maquette-cli export <file> --for-agents [--out-dir dir] [--scale n]`.
 
@@ -193,8 +193,6 @@ Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`; see t
 
 ## Scope
 
-See [the full parity checklist](.scratch/TODO.md) for the staged work, source references, and acceptance checks needed to progress beyond this prototype.
-
-This is an independent implementation of the `.mqt` format, derived from the pinned pen.dev 2.22 schema, and imports pen.dev `.pen` files without claiming complete pen.dev compatibility. Projects and files are local. There are no cloud accounts, paid tiers, or collaboration service; the reference design's sample account and conversation data are not displayed as real state.
+Projects and files are local. There are no cloud accounts, paid tiers, or collaboration service.
 
 Created in [T3 Code](https://t3.codes).

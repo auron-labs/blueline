@@ -1,4 +1,4 @@
-// pen.dev script fixture. Header declares typed inputs.
+// Script fixture. Header declares typed inputs.
 /** @input {number} count - how many rows to emit
  *  @input {string} label - row label prefix */
 function generate(ctx) {

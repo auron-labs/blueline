@@ -1,6 +1,6 @@
 package tools
 
-// browser_tool.go implements the pen.dev `browser` tool over the browser
+// browser_tool.go implements the `browser` tool over the browser
 // pane: load a page, import it or one of its elements as layers, or read an
 // element back. The user sees the pane while the agent drives it. The tool
 // waits for the page, so it runs off the UI thread and takes the thread only

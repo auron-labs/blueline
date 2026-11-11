@@ -5,7 +5,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Edit pen.dev design"
+   "title": "Edit Maquette design"
   },
   "description": "Use read_skill if you don't have execute documentation",
   "inputSchema": {
@@ -45,7 +45,7 @@
      "type": "array"
     },
     "filePath": {
-     "description": "An optional file path to access a .pen file.",
+     "description": "An optional file path to access a .mqt file.",
      "type": "string"
     },
     "input": {
@@ -66,7 +66,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Get pen.dev app state"
+   "title": "Get Maquette app state"
   },
   "description": "Get info about the current state of the Maquette app, open documents, current user selections and other essential information to get started on a task.",
   "inputSchema": {
@@ -82,7 +82,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Get pen.dev style"
+   "title": "Get Maquette style"
   },
   "description": "Load visual style archetypes for working with .mqt files. Styles provide configurable fonts, colors, and imagery. Styles do not save variables, they only provide reference values.\n\nUsage:\n1. get_style(): list available styles\n2. get_style({ name }): load style with no params or get required params when required\n3. get_style({ name, params }): load style",
   "inputSchema": {
@@ -112,7 +112,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Read pen.dev skill"
+   "title": "Read Maquette skill"
   },
   "description": "Read the Maquette skill that teaches how to design on the Maquette canvas.\n\nUsage:\n1. read_skill(): returns the skill's SKILL.md\n2. read_skill({ path }): read a file referenced from SKILL.md (e.g. \"execute.md\")",
   "inputSchema": {

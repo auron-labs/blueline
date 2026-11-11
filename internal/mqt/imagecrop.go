@@ -2,9 +2,9 @@ package mqt
 
 // imagecrop.go: the crop of an image fill and the geometry for editing it.
 //
-// Schema (2.22): an image fill has `mode` (cover, contain or stretch) and an
-// optional `transform` [a b c d tx ty] that maps normalised image coordinates
-// into the crop's unit box, so [2 0 0 1 -1 0] shows the right half. The mode
+// An image fill has `mode` (cover, contain or stretch) and an optional
+// `transform` [a b c d tx ty] that maps normalised image coordinates into the
+// crop's unit box, so [2 0 0 1 -1 0] shows the right half. The mode
 // then fits that crop into the shape as it would a whole image, and cover keeps
 // the crop inside the image. Only scale and translation are read; a rotated or
 // skewed crop is drawn as its scale and translation.

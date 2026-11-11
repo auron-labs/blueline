@@ -18,7 +18,7 @@ const (
 	PaintImageType    = "image"
 )
 
-// BlendModes are the schema's blend modes in the order a menu lists them; the
+// BlendModes are the format's blend modes in the order a menu lists them; the
 // first is the default.
 var BlendModes = []string{
 	"normal", "darken", "multiply", "linearBurn", "colorBurn",
@@ -29,7 +29,7 @@ var BlendModes = []string{
 }
 
 // PaintBlendMode is how the paint composites with what is beneath it. A paint
-// without a mode, or with one the schema does not define, is normal.
+// without a mode, or with one the format does not define, is normal.
 func PaintBlendMode(paint any) string {
 	m, _ := paint.(map[string]any)
 	mode, _ := m["blendMode"].(string)
