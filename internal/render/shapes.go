@@ -528,8 +528,8 @@ func (st *drawState) scriptPlaceholder(p *ui.Painter, e *mqt.Expanded, box mqt.R
 	msg := "ƒ script"
 	if e.ScriptError != nil {
 		msg = "ƒ " + e.ScriptError.Error()
-		if len(msg) > 60 {
-			msg = msg[:60] + "…"
+		if r := []rune(msg); len(r) > 60 {
+			msg = string(r[:60]) + "…"
 		}
 	}
 	p.Text(r.X+st.px(4), r.Y+st.px(4), msg, st.px(11), ui.RGBA(90, 140, 240, 1).Alpha(opacity))
