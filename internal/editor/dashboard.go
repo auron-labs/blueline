@@ -543,7 +543,7 @@ func (d *dashboard) projectsView(c *ui.Context) {
 	libraryUpdates := d.updateBadges.count(d.projects, d.libs.store, d.libs.storeReady)
 	ui.Column(c).Grow(1).FillHeight().Gap(0).Background(colors.bg).Children(func() {
 		ui.Row(c).Height(80).FillWidth().Padding(0, 40).Gap(16).AlignItems(ui.Center).Background(colors.panel).Children(func() {
-			components.Text(c, "P E N P O C").Bold().FontSize(15)
+			components.Text(c, "M A Q U E T T E").Bold().FontSize(15)
 			ui.Box(c).Grow(1)
 			components.TextBox(c, &d.projectSearch, components.TextBoxOptions{}).Placeholder("Search projects…").Label("Search projects").Width(min(320, max(180, width-680))).Height(36)
 			projectButton(c, "Documents", nil, components.ButtonSecondary).OnClick(func() { d.documents = true })

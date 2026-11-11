@@ -112,7 +112,7 @@ func (a *editorApp) toolbar(c *ui.Context) {
 	p := appPalette(c)
 	ui.Row(c).Height(48).FillWidth().Padding(0, 12).Gap(4).AlignItems(ui.Center).
 		Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
-		components.Text(c, "PEN").Bold().LetterSpacing(1.6).Width(50)
+		components.Text(c, "MQT").Bold().LetterSpacing(1.6).Width(50)
 		ui.Column(c).Size(1, 20).Background(p.border)
 		icons := []func() *ui.SVG{lucide.MousePointer2, lucide.Hand, lucide.Scaling, lucide.Frame, lucide.Square, lucide.Circle, lucide.Type, lucide.StickyNote, lucide.Minus, lucide.PenTool, lucide.Pentagon, lucide.Shapes, lucide.MessageSquare}
 		for i, t := range toolOrder {
