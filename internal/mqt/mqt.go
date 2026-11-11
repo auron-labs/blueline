@@ -811,6 +811,15 @@ func (d *Document) Validate() error {
 			}
 		}
 	}
+	// First occurrence of each local id, matching Find, so ref targets
+	// resolve without a tree search per ref.
+	local := map[string]*Node{}
+	d.EachNode(func(n *Node) bool {
+		if _, seen := local[n.ID]; !seen {
+			local[n.ID] = n
+		}
+		return true
+	})
 	ids := map[string]*Node{}
 	var verr error
 	count := 0
@@ -849,7 +858,11 @@ func (d *Document) Validate() error {
 				verr = fmt.Errorf("ref %q has no target", n.ID)
 				return false
 			}
-			if target := d.Find(ref); target == nil {
+			target := local[ref]
+			if strings.IndexByte(ref, ':') > 0 {
+				target = d.Find(ref)
+			}
+			if target == nil {
 				verr = fmt.Errorf("ref %q targets missing node %q", n.ID, ref)
 				return false
 			} else if !target.Reusable() {

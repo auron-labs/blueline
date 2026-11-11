@@ -235,6 +235,34 @@ func TestConvertScriptGroupOutputAtTopLevel(t *testing.T) {
 	}
 }
 
+func TestValidateRefTargets(t *testing.T) {
+	cases := map[string]string{
+		"forward ref": "",
+		"missing":     `ref "i" targets missing node "nope"`,
+		"plain":       `ref "i" targets non-reusable node "p"`,
+		"no library":  `ref "i" targets missing node "lib:c"`,
+	}
+	targets := map[string]string{"forward ref": "c", "missing": "nope", "plain": "p", "no library": "lib:c"}
+	for name, want := range cases {
+		t.Run(name, func(t *testing.T) {
+			src := `{"version":"1","children":[
+				{"id":"i","type":"ref","ref":"` + targets[name] + `"},
+				{"id":"p","type":"rectangle"},
+				{"id":"wrap","type":"frame","children":[{"id":"c","type":"frame","reusable":true}]}]}`
+			_, err := Parse(strings.NewReader(src), t.TempDir())
+			if want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || err.Error() != want {
+				t.Fatalf("error = %v, want %q", err, want)
+			}
+		})
+	}
+}
+
 func TestGroupUngroup(t *testing.T) {
 	d := parseFixture(t, "nested-frame.mqt")
 	ws := NewWorkspace(d)
