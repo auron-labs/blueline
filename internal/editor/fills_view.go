@@ -135,6 +135,9 @@ func (a *editorApp) fillRow(c *ui.Context, e *mqt.Expanded, fills []any, i int) 
 			s.setFill(e, "Reorder fills", mqt.MoveFill(e.Node.Props["fill"], i, i-1))
 		})
 		components.IconButton(c, lucide.X(), fmt.Sprintf("Remove fill %d", i+1), components.IconButtonCompact).OnClick(func() {
+			if i < s.fillFocus.index {
+				s.fillFocus.index--
+			}
 			s.fillFocus.index = max(0, min(s.fillFocus.index, len(fills)-2))
 			s.setFill(e, "Remove fill", mqt.RemoveFill(e.Node.Props["fill"], i))
 		})

@@ -108,6 +108,9 @@ func (a *editorApp) effectRow(c *ui.Context, e *mqt.Expanded, effects []any, i i
 			s.effectFocus = effectFocus{path: e.Path(), index: i}
 		}
 		components.IconButton(c, lucide.X(), fmt.Sprintf("Remove effect %d", i+1), components.IconButtonCompact).OnClick(func() {
+			if i < s.effectFocus.index {
+				s.effectFocus.index--
+			}
 			s.effectFocus.index = max(0, min(s.effectFocus.index, len(effects)-2))
 			s.setEffect(e, "Remove effect", mqt.RemoveEffect(e.Node.Props["effect"], i))
 		})

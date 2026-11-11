@@ -200,3 +200,21 @@ func TestShadowFieldsWriteOffsetAndBlur(t *testing.T) {
 		t.Errorf("undone = %s", got)
 	}
 }
+
+func TestRemovingAnEffectBeforeTheFocusKeepsTheFocusedEffect(t *testing.T) {
+	s := effectsSession(t)
+	s.Doc.Find("card").Set("effect", []any{
+		map[string]any{"type": "blur", "radius": 1.0},
+		map[string]any{"type": "blur", "radius": 2.0},
+		map[string]any{"type": "blur", "radius": 3.0},
+		map[string]any{"type": "blur", "radius": 4.0},
+	})
+	s.effectFocus = effectFocus{path: "card", index: 2}
+	tt := inspectEffects(s, "card")
+	if err := tt.Click("Remove effect 1"); err != nil {
+		t.Fatal(err)
+	}
+	if s.effectFocus.index != 1 {
+		t.Errorf("focus index %d, want 1 (still the third effect)", s.effectFocus.index)
+	}
+}
