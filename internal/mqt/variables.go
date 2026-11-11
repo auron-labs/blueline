@@ -177,10 +177,11 @@ func (d *Document) BindingErrors(roots []*Expanded) []string {
 			return name
 		})
 	}
+	themes := d.NewThemeCache()
 	var walk func(*Expanded, string)
 	walk = func(e *Expanded, prefix string) {
 		path := prefix + e.Node.ID
-		theme := d.ThemeAt(e)
+		theme := themes.At(e)
 		for _, property := range sortedKeys(e.Node.Props) {
 			if property != "theme" && property != "ref" && property != "descendants" {
 				report(e.Node.Props[property], path+"."+property, theme)
