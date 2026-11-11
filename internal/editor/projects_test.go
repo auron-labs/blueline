@@ -1,9 +1,9 @@
 package editor
 
 import (
+	"maquette/internal/projects"
 	"os"
 	"path/filepath"
-	"penpoc/internal/projects"
 	"strings"
 	"testing"
 	"time"
@@ -57,7 +57,7 @@ func TestProjectRegistrationViewDuplicateAndErrors(t *testing.T) {
 		t.Skip("procfs unavailable for deterministic write failure")
 	}
 	unwritable := t.TempDir()
-	if err := os.Symlink("/proc/self", filepath.Join(unwritable, ".pen")); err != nil {
+	if err := os.Symlink("/proc/self", filepath.Join(unwritable, ".maquette")); err != nil {
 		t.Fatal(err)
 	}
 	d.projectPath = unwritable
@@ -85,13 +85,13 @@ func TestProjectsHomeStatesAndCancel(t *testing.T) {
 	tt.Advance(200 * time.Millisecond)
 	d.projectPath, d.projectName = root, "Editable name"
 	tt.Frame()
-	if !tt.HasText(filepath.Base(root) + "/.pen/") {
+	if !tt.HasText(filepath.Base(root) + "/.maquette/") {
 		t.Fatalf("missing storage preview: %v", tt.Texts())
 	}
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, ".pen")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, ".maquette")); !os.IsNotExist(err) {
 		t.Fatalf("cancel modified project folder: %v", err)
 	}
 	if err := tt.Click("Add project"); err != nil {
@@ -128,16 +128,16 @@ func TestProjectsHomeResumeAndRemove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(root, ".pen", "work.pen")
-	if err := os.WriteFile(path, []byte(`{"version":"2.22","children":[]}`), 0o600); err != nil {
+	path := filepath.Join(root, ".maquette", "work.mqt")
+	if err := os.WriteFile(path, []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ps[0].LastDesign = "work.pen"
+	ps[0].LastDesign = "work.mqt"
 	if err := projects.Save(ps); err != nil {
 		t.Fatal(err)
 	}
 	ps, err = projects.Load()
-	if err != nil || ps[0].LastDesign != "work.pen" {
+	if err != nil || ps[0].LastDesign != "work.mqt" {
 		t.Fatalf("resume metadata: %v %v", ps, err)
 	}
 	designs, err := projects.DiscoverDesigns(ps[0])
@@ -201,7 +201,7 @@ func TestProjectSettingsRenameAndSelectionPersistence(t *testing.T) {
 	if err := tt.Click("Remove from projects"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(ps[0].Path, ".pen")); err != nil {
+	if _, err := os.Stat(filepath.Join(ps[0].Path, ".maquette")); err != nil {
 		t.Fatal("remove touched files", err)
 	}
 }

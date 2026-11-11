@@ -6,8 +6,8 @@ package editor
 // replaces, and the others are hidden until selected.
 
 import (
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
 )
 
 // tabSequence orders tab selections, so the most recently selected tab is
@@ -27,7 +27,7 @@ func tabKeyFor(path string) string {
 		return ""
 	}
 	if project := projects.ForDocument(registered, path); project != nil {
-		return pen.CanonicalDocumentPath(project.Path)
+		return mqt.CanonicalDocumentPath(project.Path)
 	}
 	return ""
 }

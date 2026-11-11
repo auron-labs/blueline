@@ -6,8 +6,8 @@ package render
 // combines the two with the W3C compositing formulas.
 
 import (
+	"maquette/internal/mqt"
 	"math"
-	"penpoc/internal/pen"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -173,13 +173,13 @@ func Fragment(dst vec4, pos vec2) vec4 {
 `)
 
 func blendIndex(mode string) int {
-	return max(0, slices.Index(pen.BlendModes, mode))
+	return max(0, slices.Index(mqt.BlendModes, mode))
 }
 
 // blendedPaint draws area of the paint that draw paints, composited with what
 // is beneath it in the given blend mode. area is in the painter's units and
 // must cover everything draw paints. Only that area is read and rewritten.
-func (st *drawState) blendedPaint(p *ui.Painter, e *pen.Expanded, stage int, area ui.Rect, mode string, draw func(cp *ui.Painter)) {
+func (st *drawState) blendedPaint(p *ui.Painter, e *mqt.Expanded, stage int, area ui.Rect, mode string, draw func(cp *ui.Painter)) {
 	area = visibleArea(area, p.Visible())
 	if area.W <= 0 || area.H <= 0 {
 		return
@@ -207,10 +207,10 @@ func visibleArea(area, vis ui.Rect) ui.Rect {
 
 // paintFills paints fills in order, compositing those with a blend mode with
 // everything painted beneath them, the earlier fills included.
-func (st *drawState) paintFills(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Path, radius float32, fills []pen.Paint, t pen.Theme, opacity float32) {
+func (st *drawState) paintFills(p *ui.Painter, e *mqt.Expanded, r ui.Rect, path *ui.Path, radius float32, fills []mqt.Paint, t mqt.Theme, opacity float32) {
 	for i := range fills {
 		pt := &fills[i]
-		if pt.Blend == pen.BlendModes[0] {
+		if pt.Blend == mqt.BlendModes[0] {
 			st.fill(p, e, r, path, radius, pt, t, opacity)
 			continue
 		}

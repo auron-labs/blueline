@@ -7,7 +7,7 @@ package markup
 
 import (
 	"fmt"
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"slices"
 	"strings"
 )
@@ -82,10 +82,10 @@ const (
 // Source is the part of a design an export reads: the document, its layout,
 // the box the export covers and the layers it draws.
 type Source struct {
-	Doc    *pen.Document
-	Layout *pen.LaidOut
-	Box    pen.Rect
-	Roots  []*pen.Expanded
+	Doc    *mqt.Document
+	Layout *mqt.LaidOut
+	Box    mqt.Rect
+	Roots  []*mqt.Expanded
 }
 
 func Build(src Source, opts Options) (*Result, error) {
@@ -167,7 +167,7 @@ const tailwindPackageJSON = `{
 func htmlPage(head, body string) string {
 	return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" +
 		"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" +
-		"<title>penpoc export</title>\n" + head + "\n</head>\n<body>\n" + body + "</body>\n</html>\n"
+		"<title>maquette export</title>\n" + head + "\n</head>\n<body>\n" + body + "</body>\n</html>\n"
 }
 
 type styler interface {

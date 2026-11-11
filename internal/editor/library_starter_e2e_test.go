@@ -5,21 +5,21 @@ package editor
 // project, bind it to a design system, build a login mockup with tool calls,
 // edit the design system, then update the global library and apply it.
 //
-// Set PENPOC_E2E_SHOTS=<dir> to keep a screenshot of each step.
+// Set MAQUETTE_E2E_SHOTS=<dir> to keep a screenshot of each step.
 
 import (
 	"encoding/json"
 	"image"
 	"image/color"
 	"image/png"
+	"maquette/internal/libraries"
+	"maquette/internal/libraries/seed"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
+	"maquette/internal/tools"
 	"os"
 	"path/filepath"
-	"penpoc/internal/libraries"
-	"penpoc/internal/libraries/seed"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
-	"penpoc/internal/tools"
 	"strings"
 	"testing"
 	"time"
@@ -47,10 +47,10 @@ func (e *e2e) call(name string, args map[string]any) map[string]any {
 }
 
 // shot renders d (in mode, when set) to a PNG, keeps it when asked and returns the image.
-func shot(t *testing.T, d *pen.Document, mode, name string) image.Image {
+func shot(t *testing.T, d *mqt.Document, mode, name string) image.Image {
 	t.Helper()
 	if mode != "" {
-		d.ThemeOverride = pen.Theme{"mode": mode}
+		d.ThemeOverride = mqt.Theme{"mode": mode}
 		defer func() { d.ThemeOverride = nil }()
 	}
 	out := filepath.Join(t.TempDir(), name)
@@ -61,7 +61,7 @@ func shot(t *testing.T, d *pen.Document, mode, name string) image.Image {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dir := os.Getenv("PENPOC_E2E_SHOTS"); dir != "" {
+	if dir := os.Getenv("MAQUETTE_E2E_SHOTS"); dir != "" {
 		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -120,7 +120,7 @@ doc.set(card, "descendants", {
 
 func TestStarterLibraryEndToEnd(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root := pen.CanonicalDocumentPath(t.TempDir())
+	root := mqt.CanonicalDocumentPath(t.TempDir())
 	registered, _, err := projects.Register(nil, "Acme", root)
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +137,7 @@ func TestStarterLibraryEndToEnd(t *testing.T) {
 	d.libs.refresh(true)
 	tt := ui.NewTester(d.projectsView, 1200, 800)
 	dashboardShot := func(name string) {
-		if dir := os.Getenv("PENPOC_E2E_SHOTS"); dir != "" {
+		if dir := os.Getenv("MAQUETTE_E2E_SHOTS"); dir != "" {
 			f, _ := os.Create(filepath.Join(dir, name))
 			_ = png.Encode(f, tt.Image())
 			f.Close()
@@ -171,7 +171,7 @@ func TestStarterLibraryEndToEnd(t *testing.T) {
 			columns[2] = append(columns[2], ref)
 		}
 	}
-	sheet, err := pen.Parse(strings.NewReader(`{"version":"2.22","themes":{"mode":["Light","Dark"]},"imports":{"kit":"`+seed.FileName+`"},"children":[
+	sheet, err := mqt.Parse(strings.NewReader(`{"version":"1","themes":{"mode":["Light","Dark"]},"imports":{"kit":"`+seed.FileName+`"},"children":[
 		{"id":"page","type":"frame","layout":"horizontal","gap":40,"padding":40,"alignItems":"start","fill":"$kit:background","children":[
 		 {"id":"col1","type":"frame","layout":"vertical","gap":12,"children":[`+strings.Join(columns[0], ",")+`]},
 		 {"id":"col2","type":"frame","layout":"vertical","gap":16,"children":[`+strings.Join(columns[1], ",")+`]},
@@ -214,7 +214,7 @@ func TestStarterLibraryEndToEnd(t *testing.T) {
 	e.call("bind_library_tokens", map[string]any{"library": "starter-ui", "bindings": suggested})
 	ds := ""
 	for name, path := range h.Session(mockup).Doc.Imports {
-		if strings.HasSuffix(path, "Acme.lib.pen") {
+		if strings.HasSuffix(path, "Acme.lib.mqt") {
 			ds = name
 		}
 	}

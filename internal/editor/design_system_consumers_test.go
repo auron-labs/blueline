@@ -2,12 +2,12 @@ package editor
 
 import (
 	"encoding/json"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
+	"maquette/internal/tools"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
-	"penpoc/internal/tools"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -50,13 +50,13 @@ func (f *consumerFixture) addToken(name, value string) {
 func newConsumerFixture(t *testing.T) *consumerFixture {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root := pen.CanonicalDocumentPath(t.TempDir())
+	root := mqt.CanonicalDocumentPath(t.TempDir())
 	registered, _, err := projects.Register(nil, "Example", root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	project := registered[0]
-	f := &consumerFixture{t: t, path: writeSystemFixture(t, filepath.Join(root, ".pen"), "Romlin")}
+	f := &consumerFixture{t: t, path: writeSystemFixture(t, filepath.Join(root, ".maquette"), "Romlin")}
 	f.h = tools.NewHeadlessHost(&project, tools.RefuseToAsk)
 	if _, err := f.h.OpenHeadless(f.path); err != nil {
 		t.Fatal(err)
@@ -68,16 +68,16 @@ func newConsumerFixture(t *testing.T) *consumerFixture {
 	f.home = f.call("create_design", map[string]any{"name": "Home", "designSystem": "Romlin"})["filePath"].(string)
 	f.call("execute", map[string]any{"filePath": f.home, "input": "doc.create('rectangle',{id:'card',width:8,height:8,fill:'$Romlin:color.brand'}); doc.create('rectangle',{id:'spare',width:8,height:8,fill:'$Romlin:color.spare'})"})
 	dir := filepath.Dir(f.path)
-	f.settings = filepath.Join(dir, "Settings.pen")
-	f.plain = filepath.Join(dir, "Plain.pen")
-	settings := `{"version":"2.22","imports":{"ui":"Romlin.lib.pen"},"penpoc":{"schemaVersion":1,"designSystemAlias":"ui"},"children":[
+	f.settings = filepath.Join(dir, "Settings.mqt")
+	f.plain = filepath.Join(dir, "Plain.mqt")
+	settings := `{"version":"1","imports":{"ui":"Romlin.lib.mqt"},"maquette":{"schemaVersion":1,"designSystemAlias":"ui"},"children":[
 	 {"id":"bar","type":"rectangle","width":8,"height":8,"fill":"$ui:color.brand","stroke":"$ui:color.brand","strokeWidth":1},
 	 {"id":"inst","type":"ref","ref":"ui:button","descendants":{"x":{"fill":"$ui:color.brand"}}},
 	 {"id":"spare","type":"rectangle","width":8,"height":8,"fill":"$ui:color.spare"}]}`
 	if err := os.WriteFile(f.settings, []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(f.plain, []byte(`{"version":"2.22","children":[{"id":"r","type":"rectangle","width":8,"height":8,"fill":"$color.brand"}]}`), 0o600); err != nil {
+	if err := os.WriteFile(f.plain, []byte(`{"version":"1","children":[{"id":"r","type":"rectangle","width":8,"height":8,"fill":"$color.brand"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -103,7 +103,7 @@ func fillOf(t *testing.T, s *session.Session, id string) any {
 
 func fillsOf(s *session.Session) []any {
 	var fills []any
-	s.Doc.EachNode(func(n *pen.Node) bool {
+	s.Doc.EachNode(func(n *mqt.Node) bool {
 		if fill, ok := n.Props["fill"]; ok {
 			fills = append(fills, fill)
 		}

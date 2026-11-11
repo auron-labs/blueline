@@ -1,15 +1,15 @@
 package markup
 
 import (
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
 	"sort"
 	"strings"
 	"testing"
 )
 
-func sourceOf(doc *pen.Document) Source {
+func sourceOf(doc *mqt.Document) Source {
 	lo := doc.Layout(nil)
 	box, _ := lo.Bounds()
 	return Source{Doc: doc, Layout: lo, Box: box, Roots: lo.Roots}
@@ -25,12 +25,12 @@ func htmlSource(t *testing.T) (Source, string) {
 	if err := os.WriteFile(filepath.Join(dir, "photo.png"), photo, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	design, err := os.Open(filepath.Join("testdata", "design.pen"))
+	design, err := os.Open(filepath.Join("testdata", "design.mqt"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer design.Close()
-	doc, err := pen.Parse(design, dir)
+	doc, err := mqt.Parse(design, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestHTMLMissingImageWarnsAndStillExports(t *testing.T) {
 }
 
 func TestHTMLBlendModesBecomeMixBlendLayers(t *testing.T) {
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[{"type":"frame","id":"board","layout":"none","x":0,"y":0,"width":100,"height":100,"fill":"#FFFFFF","children":[
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[{"type":"frame","id":"board","layout":"none","x":0,"y":0,"width":100,"height":100,"fill":"#FFFFFF","children":[
  {"type":"rectangle","id":"blended","x":0,"y":0,"width":50,"height":50,"fill":["#FF0000",{"type":"color","color":"#00FF00","blendMode":"overlay"},{"type":"color","color":"#0000FF","blendMode":"linearBurn"}]},
  {"type":"rectangle","id":"plain","x":50,"y":0,"width":50,"height":50,"fill":[{"type":"color","color":"#FF0000","blendMode":"normal"}]}]}]}`), t.TempDir())
 	if err != nil {

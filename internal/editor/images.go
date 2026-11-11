@@ -4,17 +4,17 @@ package editor
 
 import (
 	"fmt"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 	"strings"
 )
 
-func missingDependencies(d *pen.Document, roots []*pen.Expanded, c *render.ImageCache) []string {
+func missingDependencies(d *mqt.Document, roots []*mqt.Expanded, c *render.ImageCache) []string {
 	var out []string
 	seen := map[string]bool{}
-	d.EachNode(func(n *pen.Node) bool {
+	d.EachNode(func(n *mqt.Node) bool {
 		if uri := n.Str("scriptUri"); uri != "" && !seen[uri] {
 			seen[uri] = true
 			if path, err := d.ResolveURI(uri); err != nil || fileMissing(path) {
@@ -23,10 +23,10 @@ func missingDependencies(d *pen.Document, roots []*pen.Expanded, c *render.Image
 		}
 		return true
 	})
-	var visit func(*pen.Expanded)
-	visit = func(e *pen.Expanded) {
+	var visit func(*mqt.Expanded)
+	visit = func(e *mqt.Expanded) {
 		if value, ok := e.Node.Props["fill"]; ok {
-			for _, fill := range pen.FillList(value) {
+			for _, fill := range mqt.FillList(value) {
 				m, ok := fill.(map[string]any)
 				if !ok || m["type"] != "image" {
 					continue

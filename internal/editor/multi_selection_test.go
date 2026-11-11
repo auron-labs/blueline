@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"strings"
 	"testing"
 
@@ -10,7 +10,7 @@ import (
 
 // multiDoc has free-positioned rectangles (a, b, c), a vertical stack whose
 // children are placed by auto layout, and a colour token.
-const multiDoc = `{"version":"2.22","variables":{"brand":{"type":"color","value":"#112233"}},"children":[
+const multiDoc = `{"version":"1","variables":{"brand":{"type":"color","value":"#112233"}},"children":[
  {"type":"frame","id":"one","x":0,"y":0,"width":400,"height":300,"layout":"none","children":[
   {"type":"rectangle","id":"a","x":20,"y":20,"width":60,"height":40,"opacity":0.5,"fill":"#111111"},
   {"type":"rectangle","id":"b","x":120,"y":20,"width":60,"height":60,"opacity":0.5,"fill":"#222222"},
@@ -23,7 +23,7 @@ func multiSession(t *testing.T, ids ...string) *canvas {
 	t.Helper()
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
-	doc, err := pen.Parse(strings.NewReader(multiDoc), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(multiDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func multiSession(t *testing.T, ids ...string) *canvas {
 
 func multiNum(t *testing.T, s *canvas, id, key string) float64 {
 	t.Helper()
-	n, _ := pen.Number(s.Doc.Find(id).Props[key])
+	n, _ := mqt.Number(s.Doc.Find(id).Props[key])
 	return n
 }
 

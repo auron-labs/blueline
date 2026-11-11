@@ -2,10 +2,10 @@ package editor
 
 import (
 	"bytes"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 	"slices"
 	"strings"
 	"testing"
@@ -18,16 +18,16 @@ const fontTextNode = "title"
 
 // fontPickerEditor opens an editor with one selected text layer whose
 // fontFamily is family.
-func fontPickerEditor(t *testing.T, family string, build ...func(doc *pen.Document)) *editorApp {
+func fontPickerEditor(t *testing.T, family string, build ...func(doc *mqt.Document)) *editorApp {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
-	a, cleanup, err := newHarnessFillEditor("../../fixtures", func(doc *pen.Document) {
+	a, cleanup, err := newHarnessFillEditor("../../fixtures", func(doc *mqt.Document) {
 		for _, b := range build {
 			b(doc)
 		}
-		doc.AddChild(nil, &pen.Node{ID: fontTextNode, Type: "text", Props: map[string]any{
+		doc.AddChild(nil, &mqt.Node{ID: fontTextNode, Type: "text", Props: map[string]any{
 			"content": "Hello", "fontFamily": family, "fontSize": 20., "x": 20., "y": 20.,
 		}})
 	}, func(s *canvas) { s.Sel = []string{fontTextNode} })
@@ -113,8 +113,8 @@ func TestMissingFontOffersTheReplacementPicker(t *testing.T) {
 }
 
 func TestBoundFontOffersNoPickerUntilUnlinked(t *testing.T) {
-	a := fontPickerEditor(t, "$font.body", func(doc *pen.Document) {
-		doc.Variables = map[string]*pen.Variable{"font.body": {Type: "string", Value: "Nonexistent Sans"}}
+	a := fontPickerEditor(t, "$font.body", func(doc *mqt.Document) {
+		doc.Variables = map[string]*mqt.Variable{"font.body": {Type: "string", Value: "Nonexistent Sans"}}
 	})
 	tt := ui.NewTester(a.view, 1440, 1600)
 	if err := tt.Click("Choose font"); err == nil {
@@ -137,7 +137,7 @@ func TestAddedFontSurvivesReopeningTheDocument(t *testing.T) {
 	if err := os.WriteFile(src, goregular.TTF, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	doc := pen.NewDocument()
+	doc := mqt.NewDocument()
 	doc.SetDir(dir)
 	s := newCanvas(doc)
 	family, err := s.AddFontFile(src)
@@ -159,7 +159,7 @@ func TestAddedFontSurvivesReopeningTheDocument(t *testing.T) {
 	if err := doc.Write(&saved); err != nil {
 		t.Fatal(err)
 	}
-	reopened, err := pen.Parse(&saved, dir)
+	reopened, err := mqt.Parse(&saved, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestAddedFontSurvivesReopeningTheDocument(t *testing.T) {
 		t.Error("document font missing from the picker")
 	}
 
-	other := newCanvas(pen.NewDocument())
+	other := newCanvas(mqt.NewDocument())
 	if slices.Contains(fontChoiceNames(other.pickableFonts("")), family) {
 		t.Error("another document lists this document's font")
 	}
@@ -192,7 +192,7 @@ func fontChoiceNames(choices []fontChoice) []string {
 
 func TestFontsOutsideTheDocumentFolderAreNotLoaded(t *testing.T) {
 	dir := t.TempDir()
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[],"penpoc":{"schemaVersion":1,"fonts":["../elsewhere.ttf"]}}`), dir)
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[],"maquette":{"schemaVersion":1,"fonts":["../elsewhere.ttf"]}}`), dir)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,7 @@ import (
 // ignores XDG_CONFIG_HOME and uses $HOME/Library/Application Support, so
 // without this tests would read and overwrite the developer's real app state.
 func TestMain(m *testing.M) {
-	home, err := os.MkdirTemp("", "penpoc-test-home")
+	home, err := os.MkdirTemp("", "maquette-test-home")
 	if err != nil {
 		panic(err)
 	}

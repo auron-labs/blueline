@@ -1,20 +1,20 @@
 package editor
 
 // lifecycle.go wires the pen document engine to mygo's document system:
-// .pen files open in native editor windows with autosave, recovery,
+// .mqt files open in native editor windows with autosave, recovery,
 // file watching and the standard File/Edit menus.
 
 import (
 	"bytes"
 	"io"
+	"maquette/internal/agent"
+	"maquette/internal/errreport"
+	"maquette/internal/history"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
+	"maquette/internal/tools"
 	"path/filepath"
-	"penpoc/internal/agent"
-	"penpoc/internal/errreport"
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
-	"penpoc/internal/tools"
 	"runtime"
 	"strings"
 
@@ -22,9 +22,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-var docs *mygo.Documents[*pen.Document]
+var docs *mygo.Documents[*mqt.Document]
 
-func sealedSnapshot(d *pen.Document) *pen.Document {
+func sealedSnapshot(d *mqt.Document) *mqt.Document {
 	if _, err := d.SealComponentLibrary(); err != nil {
 		errreport.Capture(err)
 	}
@@ -34,23 +34,23 @@ func sealedSnapshot(d *pen.Document) *pen.Document {
 // docs is built before Run, which the document service allows; makeWindow
 // refers to docs, so a variable initializer would be an initialization cycle.
 func init() {
-	docs = mygo.NewDocuments[*pen.Document](mygo.DocumentsOptions[*pen.Document]{
+	docs = mygo.NewDocuments[*mqt.Document](mygo.DocumentsOptions[*mqt.Document]{
 		Types: []mygo.DocumentType{
-			{Name: "Pen Document", Extensions: []string{"pen"}},
+			{Name: "Maquette Design", Extensions: []string{"mqt"}},
 		},
-		New: func() *pen.Document { return pen.NewDocument() },
-		Read: func(r io.Reader) (*pen.Document, error) {
-			return pen.Parse(r, "")
+		New: func() *mqt.Document { return mqt.NewDocument() },
+		Read: func(r io.Reader) (*mqt.Document, error) {
+			return mqt.Parse(r, "")
 		},
-		Write: func(w io.Writer, d *pen.Document) error {
+		Write: func(w io.Writer, d *mqt.Document) error {
 			return d.Write(w)
 		},
 		// A component library records its revision and hash as it is written,
 		// and only when its content changed; the live document keeps them too.
 		Snapshot: sealedSnapshot,
 		// Equal makes undoing back to the saved text clear the dirty
-		// state: serialized .pen output is deterministic.
-		Equal: func(a, b *pen.Document) bool {
+		// state: serialized .mqt output is deterministic.
+		Equal: func(a, b *mqt.Document) bool {
 			var ba, bb bytes.Buffer
 			if a != nil {
 				_ = a.Write(&ba)
@@ -74,7 +74,7 @@ func Run() error {
 	}
 	mygo.Theme.SetSource(mygo.ThemeSource(appPrefs.Appearance))
 
-	mygo.App.SetName("Penpoc")
+	mygo.App.SetName("Maquette")
 
 	items := []*mygo.MenuItem{}
 	if runtime.GOOS == "darwin" {
@@ -199,7 +199,7 @@ func focusedProject() *projects.Project {
 	return nil
 }
 
-func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
+func makeWindow(doc *mygo.Document[*mqt.Document]) *mygo.Window {
 	app := &editorApp{doc: doc, tabKey: tabKeyFor(doc.Path())}
 	peers := app.tabPeers()
 	if len(peers) > 0 {
@@ -208,7 +208,7 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 	app.cv = openCanvas(doc)
 	registeredPath := doc.Path()
 	w := mygo.NewWindow(mygo.WindowOptions{
-		Title:     "Penpoc",
+		Title:     "Maquette",
 		Hidden:    len(peers) > 0, // joins the project's window as a tab
 		Width:     1440,
 		Height:    900,
@@ -245,7 +245,8 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 	// A tab brought forward by other means, as opening its design again does,
 	// takes the place of the one shown.
 	w.OnFocus(app.tabFocused)
-	// drop .pen files on an editor window to open them (an
+	// drop .mqt files on an editor window to open them, or .pen files to import
+	// them into its project (an
 	// already-open file is focused, not opened twice).
 	w.OnFileDrop(func(e *mygo.FileDropEvent) {
 		for _, p := range e.Paths {
@@ -253,11 +254,9 @@ func makeWindow(doc *mygo.Document[*pen.Document]) *mygo.Window {
 			switch ext {
 			case ".json", ".tokens":
 				app.readTokenImport(p)
-			case ".pen":
-				if _, err := docs.Open(p); err != nil {
+			case ".mqt", ".pen":
+				if err := openDesignFile(app.activeProject(), p); err != nil {
 					reportError(err)
-				} else {
-					addRecent(p)
 				}
 			case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg":
 				if app.cv != nil {

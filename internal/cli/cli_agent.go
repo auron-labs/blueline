@@ -1,7 +1,7 @@
 package cli
 
-// cli_agent.go: `penpoc-cli agent` runs a locally installed agent on a design
-// without the app, and `penpoc-cli interactive` calls the same tools by hand.
+// cli_agent.go: `maquette-cli agent` runs a locally installed agent on a design
+// without the app, and `maquette-cli interactive` calls the same tools by hand.
 
 import (
 	"bufio"
@@ -11,16 +11,16 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maquette/internal/agent"
+	"maquette/internal/appdata"
+	"maquette/internal/errreport"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
+	"maquette/internal/tools"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"penpoc/internal/agent"
-	"penpoc/internal/appdata"
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
-	"penpoc/internal/tools"
 	"strings"
 	"sync"
 	"syscall"
@@ -32,10 +32,10 @@ const (
 	exitInterrupted = 130
 )
 
-const agentUsage = `usage: penpoc-cli agent -o out.pen -p "prompt" [flags]
-       penpoc-cli agent -i in.pen --export image.png [--export-type png|jpeg|webp|pdf|svg] [--export-scale n]
-       penpoc-cli agent --list-agents
-       penpoc-cli agent --list-models [--agent name]
+const agentUsage = `usage: maquette-cli agent -o out.mqt -p "prompt" [flags]
+       maquette-cli agent -i in.mqt --export image.png [--export-type png|jpeg|webp|pdf|svg] [--export-scale n]
+       maquette-cli agent --list-agents
+       maquette-cli agent --list-models [--agent name]
 
   -o, --out path         design the agent writes; made when missing, edited in place when it exists
   -i, --in path          start from this design: it is copied to --out and never changed
@@ -50,7 +50,7 @@ const agentUsage = `usage: penpoc-cli agent -o out.pen -p "prompt" [flags]
       --export-scale n   raster export scale (default 2)
 
 The agent's text and tool calls stream to stderr and the design path is printed on
-stdout. Requests for anything beyond Penpoc's own tools, such as deleting a design,
+stdout. Requests for anything beyond Maquette's own tools, such as deleting a design,
 are denied: there is no one to ask.`
 
 type stringList []string
@@ -100,7 +100,7 @@ func parseAgentFlags(args []string) (f agentFlags, code int, ok bool) {
 			return f, 0, false
 		}
 		fmt.Fprintln(os.Stderr, "agent:", err)
-		fmt.Fprintln(os.Stderr, "run `penpoc-cli agent -h` for usage")
+		fmt.Fprintln(os.Stderr, "run `maquette-cli agent -h` for usage")
 		return f, exitUsage, false
 	}
 	if rest := strings.Join(fs.Args(), " "); rest != "" {
@@ -256,7 +256,7 @@ func prepareAgentOutput(in, out string, force bool) error {
 		return statErr
 	}
 	exists := statErr == nil
-	if in == "" || pen.CanonicalDocumentPath(in) == pen.CanonicalDocumentPath(out) {
+	if in == "" || mqt.CanonicalDocumentPath(in) == mqt.CanonicalDocumentPath(out) {
 		if exists {
 			_, err := tools.LoadDesign(out)
 			return err
@@ -284,7 +284,7 @@ func writeNewDesign(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return tools.WriteDesign(path, pen.NewDocument())
+	return tools.WriteDesign(path, mqt.NewDocument())
 }
 
 // agentStream prints an agent's activity as it happens. Tool calls are labelled
@@ -395,7 +395,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	if err := prepareAgentOutput(f.in, out, f.force); err != nil {
 		return fail(exitFailed, "%v", err)
 	}
-	out = pen.CanonicalDocumentPath(out)
+	out = mqt.CanonicalDocumentPath(out)
 	project, workDir := projectOfDesign(out)
 
 	stream := newAgentStream(os.Stderr)
@@ -404,7 +404,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	if _, err := h.OpenHeadless(out); err != nil {
 		return fail(exitFailed, "%v", err)
 	}
-	sockDir, err := os.MkdirTemp("", "penpoc-")
+	sockDir, err := os.MkdirTemp("", "maquette-")
 	if err != nil {
 		return fail(exitFailed, "%v", err)
 	}
@@ -457,7 +457,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 
 const interactiveHelp = `Call a tool as: <tool> [json payload], for example:
   get_app_state
-  execute {"filePath":"/path/design.pen","input":"return doc.children()"}
+  execute {"filePath":"/path/design.mqt","input":"return doc.children()"}
 Other commands: tools (list tool names), help, exit.
 Changes stay in memory until you call save {"filePath":...}.`
 
@@ -470,14 +470,14 @@ func cliInteractive(args []string) int {
 	fs.StringVar(&in, "in", "", "")
 	fs.StringVar(&in, "i", "", "")
 	if err := fs.Parse(args); err != nil || in == "" {
-		fmt.Fprintln(os.Stderr, "usage: penpoc-cli interactive -i <file.pen>")
+		fmt.Fprintln(os.Stderr, "usage: maquette-cli interactive -i <file.mqt>")
 		return exitUsage
 	}
 	path, err := filepath.Abs(in)
 	if err != nil {
 		return fail(exitFailed, "%v", err)
 	}
-	path = pen.CanonicalDocumentPath(path)
+	path = mqt.CanonicalDocumentPath(path)
 	project, _ := projectOfDesign(path)
 	h := tools.NewHeadlessHost(project, tools.DenyPermission(func(p agent.Permission) {
 		fmt.Fprintf(os.Stderr, "denied: %s; there is no one to ask\n", describeRequest(p))
@@ -548,7 +548,7 @@ func formatToolResult(result any) string {
 }
 
 // projectOfDesign finds the project a design belongs to and the folder an
-// agent works in: a design directly in a folder's .pen directory belongs to
+// agent works in: a design directly in a folder's .maquette directory belongs to
 // that folder's project. Any other design stands alone, and its own folder is
 // the working directory. path must be canonical.
 func projectOfDesign(path string) (project *projects.Project, workDir string) {

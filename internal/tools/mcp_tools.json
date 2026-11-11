@@ -68,7 +68,7 @@
    "readOnlyHint": true,
    "title": "Get pen.dev app state"
   },
-  "description": "Get info about the current state of the Penpoc app, open documents, current user selections and other essential information to get started on a task.",
+  "description": "Get info about the current state of the Maquette app, open documents, current user selections and other essential information to get started on a task.",
   "inputSchema": {
    "properties": {},
    "required": [],
@@ -84,7 +84,7 @@
    "readOnlyHint": true,
    "title": "Get pen.dev style"
   },
-  "description": "Load visual style archetypes for working with .pen files. Styles provide configurable fonts, colors, and imagery. Styles do not save variables, they only provide reference values.\n\nUsage:\n1. get_style(): list available styles\n2. get_style({ name }): load style with no params or get required params when required\n3. get_style({ name, params }): load style",
+  "description": "Load visual style archetypes for working with .mqt files. Styles provide configurable fonts, colors, and imagery. Styles do not save variables, they only provide reference values.\n\nUsage:\n1. get_style(): list available styles\n2. get_style({ name }): load style with no params or get required params when required\n3. get_style({ name, params }): load style",
   "inputSchema": {
    "properties": {
     "filePath": {
@@ -114,7 +114,7 @@
    "readOnlyHint": true,
    "title": "Read pen.dev skill"
   },
-  "description": "Read the Penpoc skill that teaches how to design on the Penpoc canvas.\n\nUsage:\n1. read_skill(): returns the skill's SKILL.md\n2. read_skill({ path }): read a file referenced from SKILL.md (e.g. \"execute.md\")",
+  "description": "Read the Maquette skill that teaches how to design on the Maquette canvas.\n\nUsage:\n1. read_skill(): returns the skill's SKILL.md\n2. read_skill({ path }): read a file referenced from SKILL.md (e.g. \"execute.md\")",
   "inputSchema": {
    "properties": {
     "path": {
@@ -133,13 +133,13 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Save Penpoc design"
+   "title": "Save Maquette design"
   },
   "description": "Save an open document to its file. Call after edits that should be written to disk. Designs that execute or get_style opened, and designs from create_design, open_design and rename_design, are open documents.",
   "inputSchema": {
    "properties": {
     "filePath": {
-     "description": "The file path of the open .pen document to save.",
+     "description": "The file path of the open .mqt document to save.",
      "type": "string"
     }
    },
@@ -152,13 +152,13 @@
  },
  {
   "name": "create_design",
-  "description": "Create a new design in the project's .pen folder and open it in Penpoc. Returns its filePath for use with execute, get_style and save. Pass designSystem to bind the design to a design system in the project. The project is the Agent panel's project, otherwise the project of the focused editor window, otherwise the project selected on the dashboard.",
+  "description": "Create a new design in the project's .maquette folder and open it in Maquette. Returns its filePath for use with execute, get_style and save. Pass designSystem to bind the design to a design system in the project. The project is the Agent panel's project, otherwise the project of the focused editor window, otherwise the project selected on the dashboard.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Create Penpoc design"
+   "title": "Create Maquette design"
   },
   "inputSchema": {
    "type": "object",
@@ -179,13 +179,13 @@
  },
  {
   "name": "list_designs",
-  "description": "List the designs and design systems in the project's .pen folder. Each design reports its filePath, screens, whether it is open in the editor, and the name of the design system it is attached to (pass that name as designSystem to create_design). Use the filePath values with open_design, rename_design, execute, get_style and save.",
+  "description": "List the designs and design systems in the project's .maquette folder. Each design reports its filePath, screens, whether it is open in the editor, and the name of the design system it is attached to (pass that name as designSystem to create_design). Use the filePath values with open_design, rename_design, execute, get_style and save.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "List Penpoc designs"
+   "title": "List Maquette designs"
   },
   "inputSchema": {
    "type": "object",
@@ -195,20 +195,20 @@
  },
  {
   "name": "open_design",
-  "description": "Open an existing design of a Penpoc project in the editor, or focus it when it is already open, and return its filePath. execute and get_style also open a closed design themselves.",
+  "description": "Open an existing design of a Maquette project in the editor, or focus it when it is already open, and return its filePath. execute and get_style also open a closed design themselves.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Open Penpoc design"
+   "title": "Open Maquette design"
   },
   "inputSchema": {
    "type": "object",
    "properties": {
     "filePath": {
      "type": "string",
-     "description": "Absolute path of a .pen design in a Penpoc project, as listed by list_designs."
+     "description": "Absolute path of a .mqt design in a Maquette project, as listed by list_designs."
     }
    },
    "required": [
@@ -224,7 +224,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Rename Penpoc design"
+   "title": "Rename Maquette design"
   },
   "inputSchema": {
    "type": "object",
@@ -252,7 +252,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Delete Penpoc design"
+   "title": "Delete Maquette design"
   },
   "inputSchema": {
    "type": "object",
@@ -269,13 +269,13 @@
  },
  {
   "name": "create_design_system",
-  "description": "Create an empty design system (a .lib.pen file) in the project's .pen folder and open it in Penpoc. Returns its filePath, and the designSystem name to pass to create_design so a design is bound to it. Fails when the project already has a design system with that name. The project is chosen as for create_design.",
+  "description": "Create an empty design system (a .lib.mqt file) in the project's .maquette folder and open it in Maquette. Returns its filePath, and the designSystem name to pass to create_design so a design is bound to it. Fails when the project already has a design system with that name. The project is chosen as for create_design.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Create Penpoc design system"
+   "title": "Create Maquette design system"
   },
   "inputSchema": {
    "type": "object",
@@ -292,25 +292,25 @@
  },
  {
   "name": "update_design_system",
-  "description": "Edit a design system (.lib.pen) with structured operations: add, change, rename and remove tokens (including per-mode values and aliases), add and remove modes, edit text styles, the overview and component notes. The operations apply in order as one validated, undoable edit: if any fails, nothing changes and the error names its index. Each operation must leave every token, text style and binding in the system resolving in every mode. The system is opened in Penpoc if it is closed. Returns the resulting tokens, modes, text styles and components, plus renamedIn (designs rewritten for a renamed token), stillReferencedBy (designs that still bind a removed token) and consumerErrors (designs that could not be rewritten). Save the system and each design in renamedIn to keep the changes on disk. Call save on the system before creating or checking designs that use the system, which read the saved file; saving also updates open designs that already use it. Reusable components are edited with execute on the library file.",
+  "description": "Edit a design system (.lib.mqt) with structured operations: add, change, rename and remove tokens (including per-mode values and aliases), add and remove modes, edit text styles, the overview and component notes. The operations apply in order as one validated, undoable edit: if any fails, nothing changes and the error names its index. Each operation must leave every token, text style and binding in the system resolving in every mode. The system is opened in Maquette if it is closed. Returns the resulting tokens, modes, text styles and components, plus renamedIn (designs rewritten for a renamed token), stillReferencedBy (designs that still bind a removed token) and consumerErrors (designs that could not be rewritten). Save the system and each design in renamedIn to keep the changes on disk. Call save on the system before creating or checking designs that use the system, which read the saved file; saving also updates open designs that already use it. Reusable components are edited with execute on the library file.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Update Penpoc design system"
+   "title": "Update Maquette design system"
   },
   "inputSchema": {
    "type": "object",
    "properties": {
     "filePath": {
      "type": "string",
-     "description": "Absolute path of the design system (.lib.pen) in the project's .pen folder."
+     "description": "Absolute path of the design system (.lib.mqt) in the project's .maquette folder."
     },
     "consumers": {
      "type": "boolean",
      "default": true,
-     "description": "Whether renameToken also rewrites the bindings in the project's designs that import this system (any alias). Default true: each such design is opened in Penpoc and changed in one undoable edit, and the result lists them in renamedIn. Pass false to rename in the system alone; designs keep working through the retained old name. removeToken never changes designs."
+     "description": "Whether renameToken also rewrites the bindings in the project's designs that import this system (any alias). Default true: each such design is opened in Maquette and changed in one undoable edit, and the result lists them in renamedIn. Pass false to rename in the system alone; designs keep working through the retained old name. removeToken never changes designs."
     },
     "operations": {
      "type": "array",
@@ -603,20 +603,20 @@
  },
  {
   "name": "attach_design_system",
-  "description": "Attach a design system of the project to a design, as Choose design system does in the editor: the design imports the system and uses it as its primary one, so its tokens, text styles and components resolve under the system's alias. One undoable edit; the design is opened in Penpoc if it is closed. A design already attached to another system switches to the new one and keeps the old import, so bindings to the old system still resolve. The design must be saved, and it reads the saved system file, so save the system first if you changed it. Design systems cannot be attached to.",
+  "description": "Attach a design system of the project to a design, as Choose design system does in the editor: the design imports the system and uses it as its primary one, so its tokens, text styles and components resolve under the system's alias. One undoable edit; the design is opened in Maquette if it is closed. A design already attached to another system switches to the new one and keeps the old import, so bindings to the old system still resolve. The design must be saved, and it reads the saved system file, so save the system first if you changed it. Design systems cannot be attached to.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Attach Penpoc design system"
+   "title": "Attach Maquette design system"
   },
   "inputSchema": {
    "type": "object",
    "properties": {
     "filePath": {
      "type": "string",
-     "description": "Absolute path of the design (not a .lib.pen) in the project's .pen folder."
+     "description": "Absolute path of the design (not a .lib.mqt) in the project's .maquette folder."
     },
     "system": {
      "type": "string",
@@ -631,20 +631,20 @@
  },
  {
   "name": "import_tokens",
-  "description": "Import W3C design tokens JSON (DTCG 2025.10 subset: color, dimension in px, number, fontFamily, fontWeight, aliases) into a design system, using the editor's token import. Groups become dotted token names. Tokens go into one mode: the default mode, or mode, which is created from the default mode's values when it does not exist. Existing tokens of the same name and type are updated; conflicts and unsupported tokens are skipped and listed in diagnostics. One undoable edit; if the JSON is invalid or nothing can be imported, nothing changes. The system is opened in Penpoc if it is closed. Call save to write the file before designs that use it read it.",
+  "description": "Import W3C design tokens JSON (DTCG 2025.10 subset: color, dimension in px, number, fontFamily, fontWeight, aliases) into a design system, using the editor's token import. Groups become dotted token names. Tokens go into one mode: the default mode, or mode, which is created from the default mode's values when it does not exist. Existing tokens of the same name and type are updated; conflicts and unsupported tokens are skipped and listed in diagnostics. One undoable edit; if the JSON is invalid or nothing can be imported, nothing changes. The system is opened in Maquette if it is closed. Call save to write the file before designs that use it read it.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Import Penpoc design tokens"
+   "title": "Import Maquette design tokens"
   },
   "inputSchema": {
    "type": "object",
    "properties": {
     "filePath": {
      "type": "string",
-     "description": "Absolute path of the design system (.lib.pen) in the project's .pen folder."
+     "description": "Absolute path of the design system (.lib.mqt) in the project's .maquette folder."
     },
     "tokens": {
      "type": "object",
@@ -667,20 +667,20 @@
  },
  {
   "name": "import_css_variables",
-  "description": "Import CSS custom properties (--name: value) from CSS text you read from the project (a stylesheet's :root, Tailwind v4 @theme, dark/light selectors) into a design system, using the same import as import_tokens. Declarations in :root, html, body, * or @theme go to the default mode (or mode); declarations under a dark or light selector (.dark, [data-theme=dark], @media (prefers-color-scheme: dark)) go to a Dark or Light mode, which is created from the default mode if the system lacks it. A system with no modes gets Light as its default when the CSS has a dark scheme. Values become typed tokens: colours (hex, rgb, hsl, oklch and bare H S% L% triplets convert to hex), px/rem sizes (rem is 16px), plain numbers, and other text (font stacks, shadows) as strings; var(--other) becomes an alias. Names stay as written (--color-primary becomes the token color-primary); rename with update_design_system. Re-importing updates tokens of the same name and type. Rules scoped to other selectors or media queries are skipped and listed in diagnostics. One undoable edit; invalid CSS or nothing importable changes nothing. The system is opened in Penpoc if it is closed. Call save to write the file before designs that use it read it.",
+  "description": "Import CSS custom properties (--name: value) from CSS text you read from the project (a stylesheet's :root, Tailwind v4 @theme, dark/light selectors) into a design system, using the same import as import_tokens. Declarations in :root, html, body, * or @theme go to the default mode (or mode); declarations under a dark or light selector (.dark, [data-theme=dark], @media (prefers-color-scheme: dark)) go to a Dark or Light mode, which is created from the default mode if the system lacks it. A system with no modes gets Light as its default when the CSS has a dark scheme. Values become typed tokens: colours (hex, rgb, hsl, oklch and bare H S% L% triplets convert to hex), px/rem sizes (rem is 16px), plain numbers, and other text (font stacks, shadows) as strings; var(--other) becomes an alias. Names stay as written (--color-primary becomes the token color-primary); rename with update_design_system. Re-importing updates tokens of the same name and type. Rules scoped to other selectors or media queries are skipped and listed in diagnostics. One undoable edit; invalid CSS or nothing importable changes nothing. The system is opened in Maquette if it is closed. Call save to write the file before designs that use it read it.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Import CSS variables into a Penpoc design system"
+   "title": "Import CSS variables into a Maquette design system"
   },
   "inputSchema": {
    "type": "object",
    "properties": {
     "filePath": {
      "type": "string",
-     "description": "Absolute path of the design system (.lib.pen) in the project's .pen folder."
+     "description": "Absolute path of the design system (.lib.mqt) in the project's .maquette folder."
     },
     "css": {
      "type": "string",
@@ -709,14 +709,14 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Export Penpoc design tokens"
+   "title": "Export Maquette design tokens"
   },
   "inputSchema": {
    "type": "object",
    "properties": {
     "filePath": {
      "type": "string",
-     "description": "Absolute path of the design system (.lib.pen) in the project's .pen folder."
+     "description": "Absolute path of the design system (.lib.mqt) in the project's .maquette folder."
     },
     "axis": {
      "type": "string",
@@ -740,7 +740,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Delete Penpoc design system"
+   "title": "Delete Maquette design system"
   },
   "inputSchema": {
    "type": "object",
@@ -757,13 +757,13 @@
  },
  {
   "name": "get_screenshot",
-  "description": "Render a design with Penpoc's own renderer and return it as a PNG image, to check what you built. Without nodeId the whole design (every top-level node) is rendered; with nodeId only that node's region. Pass region {x, y, width, height} to crop to part of the design, for example to read small text: x and y are document coordinates as doc.bounds reports them, or relative to the node's top-left corner when nodeId is given; width and height must be greater than 0. Scale defaults to 1, or for a region to enough to fill about 1024 pixels (at most 4), and is limited to 0.1-4 and to 4096 pixels on the longer side. The reply also lists the image size, scale used, the rendered bounds in document coordinates and, with a region, the region. A design that is not open is opened first.",
+  "description": "Render a design with Maquette's own renderer and return it as a PNG image, to check what you built. Without nodeId the whole design (every top-level node) is rendered; with nodeId only that node's region. Pass region {x, y, width, height} to crop to part of the design, for example to read small text: x and y are document coordinates as doc.bounds reports them, or relative to the node's top-left corner when nodeId is given; width and height must be greater than 0. Scale defaults to 1, or for a region to enough to fill about 1024 pixels (at most 4), and is limited to 0.1-4 and to 4096 pixels on the longer side. The reply also lists the image size, scale used, the rendered bounds in document coordinates and, with a region, the region. A design that is not open is opened first.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Screenshot Penpoc design"
+   "title": "Screenshot Maquette design"
   },
   "inputSchema": {
    "type": "object",
@@ -805,7 +805,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Check Penpoc design bindings"
+   "title": "Check Maquette design bindings"
   },
   "inputSchema": {
    "type": "object",
@@ -828,7 +828,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "List Penpoc comments"
+   "title": "List Maquette comments"
   },
   "inputSchema": {
    "type": "object",
@@ -851,7 +851,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Add Penpoc comment"
+   "title": "Add Maquette comment"
   },
   "inputSchema": {
    "type": "object",
@@ -883,7 +883,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Resolve Penpoc comment"
+   "title": "Resolve Maquette comment"
   },
   "inputSchema": {
    "type": "object",
@@ -911,7 +911,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Export Penpoc design for agents"
+   "title": "Export Maquette design for agents"
   },
   "inputSchema": {
    "type": "object",
@@ -932,13 +932,13 @@
  },
  {
   "name": "browser",
-  "description": "Interact with a real website loaded in the app's integrated browser: open a URL, reproduce a page (or one element) as editable canvas layers, or read an element's DOM and styles back into the conversation. The user sees the browser pane while you drive it; it is opened if it is closed.\n\nParameters:\n- action (required):\n  - \"load-page\": load \"url\" in the browser pane. Returns when the load finishes or fails, with the page's final url and title.\n  - \"import-to-canvas\": reproduce the target as editable Penpoc layers in the design. The response reports the imported top-level frame's id for use with the execute tool. Each imported node's \"context\" field holds the source element's tag. Colours, type and spacing that match the attached design system's tokens are bound to them.\n  - \"screenshot-to-canvas\": place a screenshot of the target on the canvas as an image layer, stored beside the design. The response reports the layer's id.\n  - \"return-element\": return the target element's DOM and computed styles as JSON text so you can read and reuse it.\n  - \"return-screenshot\": return a screenshot of the target as an image, without changing the design. The target is captured by scrolling through it and joining the pieces, so fixed headers appear once.\n  - \"cdp\": send one Chrome DevTools Protocol command to the page. Only available where the platform's web view is Chromium-based, and Penpoc's is not: the call fails and says so.\n- filePath: the design whose window holds the browser. Optional when one design is open; a design that is not open is opened first.\n- nodeId: the id of a browser node in the document to drive. Not supported yet: omit it to use the browser pane.\n- target (default \"full-page\"): what to act on.\n  - \"full-page\": the whole page.\n  - \"selection\": the element the user picked. Not available: picking an element in the pane imports it at once, so use \"query\".\n  - \"query\": the element resolved from \"querySelector\".\n- querySelector: a CSS selector, required when target is \"query\".\n- url: an http(s) URL, required (and only used) when action is \"load-page\". Plain http loads only for localhost, 127.0.0.1 and [::1]; file: URLs are not loaded.\n- method: the CDP method. Required (and only used) when action is \"cdp\".\n- params: the CDP command's parameters. Used only when action is \"cdp\".\n\nUsage:\n- Call action \"load-page\" before the other actions so a page is loaded and visible.\n- localhost dev servers usually live-reload: when the page is already loaded, skip \"load-page\" and read the result directly; only reload with \"load-page\" if your change is not visible.\n- Prefer target \"query\" over \"full-page\" to keep imports and reads focused.\n- Be careful with \"return-element\" on \"body\"/\"html\" or broad selectors: a whole page's DOM can be huge. The result is capped, and says when it is. Query a specific section (e.g. \"header\", \".pricing\", \"#hero\").\n- Imported pages land as normal canvas nodes. Do NOT think in CSS/HTML afterwards: treat the result as a design and edit it with the execute tool like any other content.\n\nExamples:\n- Reproduce a hero section as editable layers: {action: \"load-page\", url: \"https://example.com\"}, then {action: \"import-to-canvas\", target: \"query\", querySelector: \"header.hero\"}.\n- Rebuild a component faithfully: {action: \"return-element\", target: \"query\", querySelector: \".pricing-card\"} to read its DOM and styles.",
+  "description": "Interact with a real website loaded in the app's integrated browser: open a URL, reproduce a page (or one element) as editable canvas layers, or read an element's DOM and styles back into the conversation. The user sees the browser pane while you drive it; it is opened if it is closed.\n\nParameters:\n- action (required):\n  - \"load-page\": load \"url\" in the browser pane. Returns when the load finishes or fails, with the page's final url and title.\n  - \"import-to-canvas\": reproduce the target as editable Maquette layers in the design. The response reports the imported top-level frame's id for use with the execute tool. Each imported node's \"context\" field holds the source element's tag. Colours, type and spacing that match the attached design system's tokens are bound to them.\n  - \"screenshot-to-canvas\": place a screenshot of the target on the canvas as an image layer, stored beside the design. The response reports the layer's id.\n  - \"return-element\": return the target element's DOM and computed styles as JSON text so you can read and reuse it.\n  - \"return-screenshot\": return a screenshot of the target as an image, without changing the design. The target is captured by scrolling through it and joining the pieces, so fixed headers appear once.\n  - \"cdp\": send one Chrome DevTools Protocol command to the page. Only available where the platform's web view is Chromium-based, and Maquette's is not: the call fails and says so.\n- filePath: the design whose window holds the browser. Optional when one design is open; a design that is not open is opened first.\n- nodeId: the id of a browser node in the document to drive. Not supported yet: omit it to use the browser pane.\n- target (default \"full-page\"): what to act on.\n  - \"full-page\": the whole page.\n  - \"selection\": the element the user picked. Not available: picking an element in the pane imports it at once, so use \"query\".\n  - \"query\": the element resolved from \"querySelector\".\n- querySelector: a CSS selector, required when target is \"query\".\n- url: an http(s) URL, required (and only used) when action is \"load-page\". Plain http loads only for localhost, 127.0.0.1 and [::1]; file: URLs are not loaded.\n- method: the CDP method. Required (and only used) when action is \"cdp\".\n- params: the CDP command's parameters. Used only when action is \"cdp\".\n\nUsage:\n- Call action \"load-page\" before the other actions so a page is loaded and visible.\n- localhost dev servers usually live-reload: when the page is already loaded, skip \"load-page\" and read the result directly; only reload with \"load-page\" if your change is not visible.\n- Prefer target \"query\" over \"full-page\" to keep imports and reads focused.\n- Be careful with \"return-element\" on \"body\"/\"html\" or broad selectors: a whole page's DOM can be huge. The result is capped, and says when it is. Query a specific section (e.g. \"header\", \".pricing\", \"#hero\").\n- Imported pages land as normal canvas nodes. Do NOT think in CSS/HTML afterwards: treat the result as a design and edit it with the execute tool like any other content.\n\nExamples:\n- Reproduce a hero section as editable layers: {action: \"load-page\", url: \"https://example.com\"}, then {action: \"import-to-canvas\", target: \"query\", querySelector: \"header.hero\"}.\n- Rebuild a component faithfully: {action: \"return-element\", target: \"query\", querySelector: \".pricing-card\"} to read its DOM and styles.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": true,
    "readOnlyHint": false,
-   "title": "Browse with Penpoc"
+   "title": "Browse with Maquette"
   },
   "inputSchema": {
    "type": "object",
@@ -1002,7 +1002,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "List Penpoc component libraries"
+   "title": "List Maquette component libraries"
   },
   "inputSchema": {
    "type": "object",
@@ -1017,13 +1017,13 @@
  },
  {
   "name": "create_library",
-  "description": "Create a new component library in the global store and open it. A library is a .lib.pen file of reusable components (frames with reusable: true) plus a token contract: the tokens it needs from a design system, each with a default that the components reference as \"$name\". Returns its id and filePath: build components in that file with execute and save it, then add it to a project with add_library_to_project. Without `contract` the library starts with the tokens primary (color), radius (number) and font-sans (string); with it, those are replaced by the tokens you list. Pass starter: \"shadcn\" instead to install the bundled Starter UI library (Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog on a shadcn-style colour, radius and font contract with light and dark defaults); it installs once and is never overwritten, and name, description and contract must then be omitted. Required: name, unless starter is given.",
+  "description": "Create a new component library in the global store and open it. A library is a .lib.mqt file of reusable components (frames with reusable: true) plus a token contract: the tokens it needs from a design system, each with a default that the components reference as \"$name\". Returns its id and filePath: build components in that file with execute and save it, then add it to a project with add_library_to_project. Without `contract` the library starts with the tokens primary (color), radius (number) and font-sans (string); with it, those are replaced by the tokens you list. Pass starter: \"shadcn\" instead to install the bundled Starter UI library (Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog on a shadcn-style colour, radius and font contract with light and dark defaults); it installs once and is never overwritten, and name, description and contract must then be omitted. Required: name, unless starter is given.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Create Penpoc component library"
+   "title": "Create Maquette component library"
   },
   "inputSchema": {
    "type": "object",
@@ -1083,13 +1083,13 @@
  },
  {
   "name": "add_library_to_project",
-  "description": "Copy a global library into the project (vendor it) so designs can use it. The copy lives in the project's .pen/libraries folder, keeps its source and revision so list_libraries and get_library_update can tell when the global library changes, and does not follow later changes by itself. Fails when the project already has that library. Save the global library first if you built it in this turn: the copy is of the saved file.",
+  "description": "Copy a global library into the project (vendor it) so designs can use it. The copy lives in the project's .maquette/libraries folder, keeps its source and revision so list_libraries and get_library_update can tell when the global library changes, and does not follow later changes by itself. Fails when the project already has that library. Save the global library first if you built it in this turn: the copy is of the saved file.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Add component library to Penpoc project"
+   "title": "Add component library to Maquette project"
   },
   "inputSchema": {
    "type": "object",
@@ -1116,7 +1116,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Use component library in Penpoc design"
+   "title": "Use component library in Maquette design"
   },
   "inputSchema": {
    "type": "object",
@@ -1144,7 +1144,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Stop using component library in Penpoc design"
+   "title": "Stop using component library in Maquette design"
   },
   "inputSchema": {
    "type": "object",
@@ -1172,7 +1172,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Bind Penpoc component library tokens"
+   "title": "Bind Maquette component library tokens"
   },
   "inputSchema": {
    "type": "object",
@@ -1235,7 +1235,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Preview Penpoc component library update"
+   "title": "Preview Maquette component library update"
   },
   "inputSchema": {
    "type": "object",
@@ -1262,7 +1262,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Apply Penpoc component library update"
+   "title": "Apply Maquette component library update"
   },
   "inputSchema": {
    "type": "object",

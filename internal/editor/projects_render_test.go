@@ -2,9 +2,9 @@ package editor
 
 import (
 	"image/png"
+	"maquette/internal/projects"
 	"os"
 	"path/filepath"
-	"penpoc/internal/projects"
 	"testing"
 	"time"
 
@@ -12,9 +12,9 @@ import (
 )
 
 func TestProjectsRenderedStates(t *testing.T) {
-	output := os.Getenv("PENPOC_RENDER_PROJECTS")
+	output := os.Getenv("MAQUETTE_RENDER_PROJECTS")
 	if output == "" {
-		t.Skip("set PENPOC_RENDER_PROJECTS to save project view renders")
+		t.Skip("set MAQUETTE_RENDER_PROJECTS to save project view renders")
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	previous := appPrefs.Appearance
@@ -22,8 +22,8 @@ func TestProjectsRenderedStates(t *testing.T) {
 	if err := os.MkdirAll(output, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	ps := []projects.Project{{Name: "MusicBrainz", Path: "/example/musicbrainz-rs", LastDesign: "library.pen"}, {Name: "Onevra", Path: "/example/onevra"}, {Name: "Storefront", Path: "/Volumes/Work/storefront"}}
-	designs := []projects.Design{{Name: "Library redesign", Path: "/example/musicbrainz-rs/.pen/library.pen", Modified: time.Now().Add(-12 * time.Minute), Screens: 2}, {Name: "Component library", Path: "/example/musicbrainz-rs/.pen/components.pen", Modified: time.Now().Add(-25 * time.Hour)}, {Name: "Mobile exploration", Path: "/example/musicbrainz-rs/.pen/mobile.pen", Modified: time.Now().Add(-72 * time.Hour)}}
+	ps := []projects.Project{{Name: "MusicBrainz", Path: "/example/musicbrainz-rs", LastDesign: "library.mqt"}, {Name: "Onevra", Path: "/example/onevra"}, {Name: "Storefront", Path: "/Volumes/Work/storefront"}}
+	designs := []projects.Design{{Name: "Library redesign", Path: "/example/musicbrainz-rs/.maquette/library.mqt", Modified: time.Now().Add(-12 * time.Minute), Screens: 2}, {Name: "Component library", Path: "/example/musicbrainz-rs/.maquette/components.mqt", Modified: time.Now().Add(-25 * time.Hour)}, {Name: "Mobile exploration", Path: "/example/musicbrainz-rs/.maquette/mobile.mqt", Modified: time.Now().Add(-72 * time.Hour)}}
 	for _, appearance := range []string{"dark", "light"} {
 		appPrefs.Appearance = appearance
 		for _, state := range []string{"home", "add", "empty", "missing", "first-run", "narrow"} {

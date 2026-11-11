@@ -2,7 +2,7 @@ package editor
 
 // Agent conversations are saved under the app's configuration directory, keyed
 // by project, so they survive restarts without being written into a project
-// folder where `.pen/` discovery or version control could pick them up. A
+// folder where `.maquette/` discovery or version control could pick them up. A
 // conversation outside a project is keyed by its design's path.
 
 import (
@@ -13,10 +13,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maquette/internal/agent"
+	"maquette/internal/appdata"
 	"os"
 	"path/filepath"
-	"penpoc/internal/agent"
-	"penpoc/internal/appdata"
 	"regexp"
 	"slices"
 	"strings"

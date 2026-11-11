@@ -1,11 +1,11 @@
 package tools
 
 import (
+	"maquette/internal/history"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 	"path/filepath"
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 	"strings"
 	"testing"
 )
@@ -42,7 +42,7 @@ func newBrandSystem(t *testing.T, f *updateFixture) (string, *session.Session) {
 
 func evalIn(t *testing.T, s *session.Session, name, mode string) any {
 	t.Helper()
-	v, err := s.Doc.Eval("$"+name, pen.Theme{"mode": mode})
+	v, err := s.Doc.Eval("$"+name, mqt.Theme{"mode": mode})
 	if err != nil {
 		t.Fatalf("$%s in %s: %v", name, mode, err)
 	}
@@ -75,7 +75,7 @@ func TestImportCSSVariablesMapsSelectorsToModesInOneUndoStep(t *testing.T) {
 			t.Errorf("%s: Light %v Dark %v, want %v", name, light, dark, want)
 		}
 	}
-	if v, _ := s.Doc.VariableValue("action", pen.Theme{"mode": "Dark"}); v != "$brand" {
+	if v, _ := s.Doc.VariableValue("action", mqt.Theme{"mode": "Dark"}); v != "$brand" {
 		t.Errorf("var(--brand) should be an alias, got %v", v)
 	}
 	if s.Doc.Variables["font-sans"].Type != "string" || s.Doc.Variables["card-pad"] != nil {
@@ -128,7 +128,7 @@ func TestImportCSSVariablesRejectionsLeaveTheSystemUnchanged(t *testing.T) {
 		"only keywords":        {"filePath": f.path, "css": ":root { --pad: initial }"},
 		"empty":                {"filePath": f.path, "css": "  "},
 		"a design":             {"filePath": design["filePath"], "css": ":root{--a:1}"},
-		"outside the project":  {"filePath": filepath.Join(t.TempDir(), "X.lib.pen"), "css": ":root{--a:1}"},
+		"outside the project":  {"filePath": filepath.Join(t.TempDir(), "X.lib.mqt"), "css": ":root{--a:1}"},
 	} {
 		if _, errText := f.call("import_css_variables", args); errText == "" {
 			t.Errorf("%s: accepted", name)

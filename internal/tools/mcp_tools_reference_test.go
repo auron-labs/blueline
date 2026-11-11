@@ -33,10 +33,10 @@ func pinnedPenDevTools(t *testing.T, file string) []mcp.Tool {
 	return tools
 }
 
-// penpocOnlyTools are the advertised tools pen.dev does not have. Adding a
+// maquetteOnlyTools are the advertised tools pen.dev does not have. Adding a
 // tool means deciding here whether it re-exports a pen.dev name (and so must
-// match the pinned contract) or is Penpoc's own.
-var penpocOnlyTools = []string{
+// match the pinned contract) or is Maquette's own.
+var maquetteOnlyTools = []string{
 	"create_design", "list_designs", "open_design", "rename_design", "delete_design",
 	"create_design_system", "update_design_system", "attach_design_system",
 	"import_tokens", "import_css_variables", "export_tokens", "delete_design_system",
@@ -46,18 +46,18 @@ var penpocOnlyTools = []string{
 	"list_comments", "add_comment", "resolve_comment", "export_for_agents",
 }
 
-// penpocSchemaAdditions are the optional inputs Penpoc adds to a pen.dev tool.
+// maquetteSchemaAdditions are the optional inputs Maquette adds to a pen.dev tool.
 // The rest of the tool's schema must still match the pinned contract.
-var penpocSchemaAdditions = map[string][]string{"get_style": {"filePath"}}
+var maquetteSchemaAdditions = map[string][]string{"get_style": {"filePath"}}
 
-func withoutPenpocAdditions(t *testing.T, name string, schema any) map[string]any {
+func withoutMaquetteAdditions(t *testing.T, name string, schema any) map[string]any {
 	t.Helper()
 	var out map[string]any
 	if err := json.Unmarshal([]byte(jsonOf(t, schema)), &out); err != nil {
 		t.Fatal(err)
 	}
 	properties, _ := out["properties"].(map[string]any)
-	for _, key := range penpocSchemaAdditions[name] {
+	for _, key := range maquetteSchemaAdditions[name] {
 		if properties[key] == nil {
 			t.Errorf("%s does not advertise %s", name, key)
 		}
@@ -80,8 +80,8 @@ func TestAdvertisedToolsMatchThePinnedPenDevContract(t *testing.T) {
 		advertised[tool.Name] = tool
 	}
 
-	// Every pen.dev tool Penpoc advertises keeps the pinned input schema, apart
-	// from penpocSchemaAdditions, and annotations; the base captures' tools must all be advertised.
+	// Every pen.dev tool Maquette advertises keeps the pinned input schema, apart
+	// from maquetteSchemaAdditions, and annotations; the base captures' tools must all be advertised.
 	penDev := map[string]bool{}
 	for _, file := range []string{"mcp-tools-list.json", "mcp-tools-list-spawn.json"} {
 		pinned := pinnedPenDevTools(t, file)
@@ -97,7 +97,7 @@ func TestAdvertisedToolsMatchThePinnedPenDevContract(t *testing.T) {
 				}
 				continue
 			}
-			if g, w := jsonOf(t, withoutPenpocAdditions(t, want.Name, got.InputSchema)), jsonOf(t, want.InputSchema); g != w {
+			if g, w := jsonOf(t, withoutMaquetteAdditions(t, want.Name, got.InputSchema)), jsonOf(t, want.InputSchema); g != w {
 				t.Errorf("%s input schema differs from %s:\n got %s\nwant %s", want.Name, file, g, w)
 			}
 			if g, w := jsonOf(t, got.Annotations), jsonOf(t, want.Annotations); g != w {
@@ -122,19 +122,19 @@ func TestAdvertisedToolsMatchThePinnedPenDevContract(t *testing.T) {
 		}
 	}
 
-	// Penpoc's own tools never reuse a pen.dev name, and nothing is
+	// Maquette's own tools never reuse a pen.dev name, and nothing is
 	// advertised without being one or the other.
-	for _, name := range penpocOnlyTools {
+	for _, name := range maquetteOnlyTools {
 		if penDev[name] {
-			t.Errorf("Penpoc-only tool %s collides with a pen.dev name", name)
+			t.Errorf("Maquette-only tool %s collides with a pen.dev name", name)
 		}
 		if advertised[name] == nil {
-			t.Errorf("Penpoc tool %s is not advertised", name)
+			t.Errorf("Maquette tool %s is not advertised", name)
 		}
 	}
 	for name := range advertised {
-		if !penDev[name] && !slices.Contains(penpocOnlyTools, name) {
-			t.Errorf("advertised tool %s is neither a pen.dev tool nor listed as Penpoc-only", name)
+		if !penDev[name] && !slices.Contains(maquetteOnlyTools, name) {
+			t.Errorf("advertised tool %s is neither a pen.dev tool nor listed as Maquette-only", name)
 		}
 	}
 }

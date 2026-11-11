@@ -1,9 +1,9 @@
 package editor
 
 import (
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"math"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -49,8 +49,8 @@ func (cv *canvas) textHotkey(ev ui.InputEvent) bool {
 	return false
 }
 
-func (s *canvas) selectedText() []*pen.Expanded {
-	var out []*pen.Expanded
+func (s *canvas) selectedText() []*mqt.Expanded {
+	var out []*mqt.Expanded
 	for _, e := range s.SelectionNodes() {
 		if e.Node.Type == "text" {
 			out = append(out, e)
@@ -75,7 +75,7 @@ func (s *canvas) stepText(property, label string, dir float64, next func(float64
 			return math.Max(100, math.Ceil(cur/100)*100-100)
 		}
 	}
-	return s.setText(texts, property, label, "step:"+property, func(e *pen.Expanded) any {
+	return s.setText(texts, property, label, "step:"+property, func(e *mqt.Expanded) any {
 		cur := unset
 		if _, set := e.Node.Props[property]; set {
 			cur = propNum(s.Session, e, property)
@@ -91,7 +91,7 @@ func (s *canvas) toggleBold() bool {
 	}
 	bold := true
 	for _, e := range texts {
-		if _, isBound := pen.VarName(e.Node.Props["fontWeight"]); !isBound && textWeight(s.Session, e) < 600 {
+		if _, isBound := mqt.VarName(e.Node.Props["fontWeight"]); !isBound && textWeight(s.Session, e) < 600 {
 			bold = false
 		}
 	}
@@ -99,7 +99,7 @@ func (s *canvas) toggleBold() bool {
 	if bold {
 		weight = 400
 	}
-	return s.setText(texts, "fontWeight", "Font weight", "bold", func(*pen.Expanded) any { return weight })
+	return s.setText(texts, "fontWeight", "Font weight", "bold", func(*mqt.Expanded) any { return weight })
 }
 
 func (s *canvas) toggleItalic() bool {
@@ -109,7 +109,7 @@ func (s *canvas) toggleItalic() bool {
 	}
 	italic := true
 	for _, e := range texts {
-		if _, isBound := pen.VarName(e.Node.Props["fontStyle"]); isBound {
+		if _, isBound := mqt.VarName(e.Node.Props["fontStyle"]); isBound {
 			continue
 		}
 		if style, _ := s.Doc.EvalStr(e.Node, "fontStyle", s.Doc.ThemeAt(e)); style != "italic" && style != "oblique" {
@@ -120,10 +120,10 @@ func (s *canvas) toggleItalic() bool {
 	if italic {
 		style = "normal"
 	}
-	return s.setText(texts, "fontStyle", "Font style", "italic", func(*pen.Expanded) any { return style })
+	return s.setText(texts, "fontStyle", "Font style", "italic", func(*mqt.Expanded) any { return style })
 }
 
-func textWeight(s *session.Session, e *pen.Expanded) float64 {
+func textWeight(s *session.Session, e *mqt.Expanded) float64 {
 	if w, ok := s.Doc.EvalStr(e.Node, "fontWeight", s.Doc.ThemeAt(e)); ok && strings.EqualFold(w, "bold") {
 		return 700
 	}
@@ -135,11 +135,11 @@ func textWeight(s *session.Session, e *pen.Expanded) float64 {
 
 // setText writes value(e) to property on every unbound layer in one undo step.
 // Layers bound to a token are left alone and reported once.
-func (s *canvas) setText(texts []*pen.Expanded, property, label, coalesce string, value func(*pen.Expanded) any) bool {
-	var targets []*pen.Expanded
+func (s *canvas) setText(texts []*mqt.Expanded, property, label, coalesce string, value func(*mqt.Expanded) any) bool {
+	var targets []*mqt.Expanded
 	skipped := false
 	for _, e := range texts {
-		if _, isBound := pen.VarName(e.Node.Props[property]); isBound {
+		if _, isBound := mqt.VarName(e.Node.Props[property]); isBound {
 			skipped = true
 			continue
 		}
@@ -152,7 +152,7 @@ func (s *canvas) setText(texts []*pen.Expanded, property, label, coalesce string
 		return true
 	}
 	s.WS.Coalesce("text-hotkey:" + coalesce + ":" + strings.Join(s.Sel, ","))
-	if err := s.WS.EditSimple("Set "+strings.ToLower(label), func(d *pen.Document) {
+	if err := s.WS.EditSimple("Set "+strings.ToLower(label), func(d *mqt.Document) {
 		for _, e := range targets {
 			s.setBindingValue(e, property, value(e))
 		}

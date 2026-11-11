@@ -2,15 +2,15 @@ package editor
 
 import (
 	"image"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"strings"
 	"testing"
 )
 
 func effectsRender(t *testing.T, children string, scale float64) *image.RGBA {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[{"id":"page","type":"frame","layout":"none","x":0,"y":0,"width":100,"height":100,"fill":"#FFFFFF","children":[`+children+`]}]}`), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","layout":"none","x":0,"y":0,"width":100,"height":100,"fill":"#FFFFFF","children":[`+children+`]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

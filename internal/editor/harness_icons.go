@@ -4,7 +4,7 @@ package editor
 
 import (
 	"fmt"
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -21,15 +21,15 @@ var harnessIconNames = []string{
 	"palette", "rocket", "shield-check", "sun", "home", "alert-triangle",
 }
 
-func harnessIconsDocument(doc *pen.Document) {
+func harnessIconsDocument(doc *mqt.Document) {
 	const cell, size = 56., 28.
 	for i, name := range append(harnessIconNames, "not-a-lucide-icon") {
-		doc.AddChild(nil, &pen.Node{ID: fmt.Sprintf("icon-%d", i), Type: "icon", Props: map[string]any{
+		doc.AddChild(nil, &mqt.Node{ID: fmt.Sprintf("icon-%d", i), Type: "icon", Props: map[string]any{
 			"name": name, "icon": name, "library": "lucide", "fill": "#202430",
 			"x": 20 + float64(i%8)*cell, "y": 20 + float64(i/8)*cell, "width": size, "height": size,
 		}})
 	}
-	doc.AddChild(nil, &pen.Node{ID: harnessIconsNode, Type: "icon", Props: map[string]any{
+	doc.AddChild(nil, &mqt.Node{ID: harnessIconsNode, Type: "icon", Props: map[string]any{
 		"name": "Selected icon", "icon": "arrow-right", "library": "lucide", "fill": "#E5446D",
 		"x": 20., "y": 260., "width": 64., "height": 64.,
 	}})

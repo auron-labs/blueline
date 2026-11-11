@@ -12,8 +12,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"runtime"
 	"slices"
 	"strings"
@@ -45,7 +45,7 @@ type BrowserPage interface {
 	Load(ctx context.Context, url string) error
 }
 
-// browserRequest is the browser tool's payload. FilePath is Penpoc's own:
+// browserRequest is the browser tool's payload. FilePath is Maquette's own:
 // it names the design whose window holds the browser.
 type browserRequest struct {
 	Action        string         `json:"action"`
@@ -59,7 +59,7 @@ type browserRequest struct {
 }
 
 var (
-	errNoSelection     = errors.New("browser: there is no picked element. Penpoc imports an element as soon as it is picked in the browser pane, so use target \"query\" with a querySelector instead.")
+	errNoSelection     = errors.New("browser: there is no picked element. Maquette imports an element as soon as it is picked in the browser pane, so use target \"query\" with a querySelector instead.")
 	errNodeUnsupported = errors.New("browser: driving a browser node is not supported yet. Omit nodeId to use the browser pane.")
 )
 
@@ -181,7 +181,7 @@ func (c *toolCall) openBrowserTarget(req browserRequest) (browserTarget, error) 
 	}
 	page, err := c.env.OpenBrowser(s)
 	if errors.Is(err, ErrNoBrowser) {
-		return browserTarget{}, errors.New("browser: this design has no editor window with a browser; the browser needs the Penpoc app")
+		return browserTarget{}, errors.New("browser: this design has no editor window with a browser; the browser needs the Maquette app")
 	}
 	if err != nil {
 		return browserTarget{}, fmt.Errorf("browser: could not open the browser: %w", err)
@@ -254,7 +254,7 @@ func (c *toolCall) placeScreenshot(t browserTarget, req browserRequest) (any, er
 	if err != nil {
 		return nil, err
 	}
-	var node *pen.Node
+	var node *mqt.Node
 	c.env.OnMain(func() {
 		err = c.editBrowserDesign(t, func(x, y float64) error {
 			var addErr error

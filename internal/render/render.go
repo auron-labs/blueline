@@ -9,8 +9,8 @@ package render
 // painter cannot express fall back to documented approximations.
 
 import (
+	"maquette/internal/mqt"
 	"math"
-	"penpoc/internal/pen"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -18,21 +18,21 @@ import (
 // ParseColor converts a hex colour to ui.Color. Every colour of every node
 // passes through it on each paint.
 func ParseColor(s string) (ui.Color, bool) {
-	r, g, b, a, ok := pen.ParseHexColor(s)
+	r, g, b, a, ok := mqt.ParseHexColor(s)
 	if !ok {
 		return ui.Color{}, false
 	}
 	return ui.RGBA(r, g, b, float32(a)/255), true
 }
 
-func UIColor(c pen.Color) ui.Color {
+func UIColor(c mqt.Color) ui.Color {
 	return ui.RGBA(c.R, c.G, c.B, float32(c.A)/255)
 }
 
 // EvalColor resolves a fill-ish value to a color when it is a plain
 // color string or a {type:"color"} fill.
-func EvalColor(d *pen.Document, v any, t pen.Theme) (ui.Color, bool) {
-	c, ok := pen.EvalColor(d, v, t)
+func EvalColor(d *mqt.Document, v any, t mqt.Theme) (ui.Color, bool) {
+	c, ok := mqt.EvalColor(d, v, t)
 	if !ok {
 		return ui.Color{}, false
 	}
@@ -40,9 +40,9 @@ func EvalColor(d *pen.Document, v any, t pen.Theme) (ui.Color, bool) {
 }
 
 type drawState struct {
-	d      *pen.Document
-	boxes  map[*pen.Expanded]pen.Rect
-	meas   pen.Measurer
+	d      *mqt.Document
+	boxes  map[*mqt.Expanded]mqt.Rect
+	meas   mqt.Measurer
 	images *ImageCache
 	// zoom is how many of the painter's units one document unit spans.
 	zoom float64
@@ -50,11 +50,11 @@ type drawState struct {
 	// multiplied by zoom as it is drawn. A scaling transform would turn each
 	// clip into a mask the GPU must rasterise on the CPU.
 	baked  bool
-	themes *pen.ThemeCache
+	themes *mqt.ThemeCache
 	// visible, when set, is the document-space region being painted; nodes
 	// whose visual bounds miss it are skipped. extents memoises those bounds.
-	visible *pen.Rect
-	extents map[*pen.Expanded]extent
+	visible *mqt.Rect
+	extents map[*mqt.Expanded]extent
 	// transformed counts the rotated or flipped ancestors being painted
 	// inside; their local frame is no longer the document's, so no culling.
 	transformed int
@@ -63,7 +63,7 @@ type drawState struct {
 
 // themeAt is the theme at e, memoised for this paint. The result is shared and
 // must not be modified.
-func (st *drawState) themeAt(e *pen.Expanded) pen.Theme {
+func (st *drawState) themeAt(e *mqt.Expanded) mqt.Theme {
 	if st.themes == nil {
 		st.themes = st.d.NewThemeCache()
 	}
@@ -72,19 +72,19 @@ func (st *drawState) themeAt(e *pen.Expanded) pen.Theme {
 
 // Draw paints the whole document into p at origin (canvas transform
 // is applied by the caller, which passes its scale as zoom).
-func Draw(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64) {
+func Draw(d *mqt.Document, p *ui.Painter, boxes map[*mqt.Expanded]mqt.Rect, roots []*mqt.Expanded, meas mqt.Measurer, images *ImageCache, zoom float64) {
 	DrawVisible(d, p, boxes, roots, meas, images, zoom, nil)
 }
 
 // DrawVisible is Draw for a painter that shows only the visible
 // document region (nil paints everything); elements outside it are skipped.
-func DrawVisible(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64, visible *pen.Rect) {
+func DrawVisible(d *mqt.Document, p *ui.Painter, boxes map[*mqt.Expanded]mqt.Rect, roots []*mqt.Expanded, meas mqt.Measurer, images *ImageCache, zoom float64, visible *mqt.Rect) {
 	DrawScaled(d, p, boxes, roots, meas, images, zoom, visible, false)
 }
 
 // DrawScaled is DrawVisible for a painter whose only transform is a
 // translation: the zoom is baked into the geometry instead of the painter.
-func DrawScaled(d *pen.Document, p *ui.Painter, boxes map[*pen.Expanded]pen.Rect, roots []*pen.Expanded, meas pen.Measurer, images *ImageCache, zoom float64, visible *pen.Rect, baked bool) {
+func DrawScaled(d *mqt.Document, p *ui.Painter, boxes map[*mqt.Expanded]mqt.Rect, roots []*mqt.Expanded, meas mqt.Measurer, images *ImageCache, zoom float64, visible *mqt.Rect, baked bool) {
 	st := &drawState{d: d, boxes: boxes, meas: meas, images: images, zoom: zoom, visible: visible, baked: baked}
 	for _, e := range roots {
 		st.node(p, e, 1)
@@ -121,14 +121,14 @@ func (st *drawState) edge(v float32) float32 {
 	return roundf(v)
 }
 
-func (st *drawState) scaleBox(b pen.Rect) pen.Rect {
+func (st *drawState) scaleBox(b mqt.Rect) mqt.Rect {
 	if !st.baked {
 		return b
 	}
-	return pen.Rect{X: b.X * st.zoom, Y: b.Y * st.zoom, W: b.W * st.zoom, H: b.H * st.zoom}
+	return mqt.Rect{X: b.X * st.zoom, Y: b.Y * st.zoom, W: b.W * st.zoom, H: b.H * st.zoom}
 }
 
-func (st *drawState) culled(e *pen.Expanded) bool {
+func (st *drawState) culled(e *mqt.Expanded) bool {
 	if st.visible == nil || st.transformed > 0 {
 		return false
 	}
@@ -144,11 +144,11 @@ func (st *drawState) culled(e *pen.Expanded) bool {
 
 // tooSmall reports whether a layer covers under half a pixel both ways on a
 // viewport paint. Exports paint at full detail.
-func (st *drawState) tooSmall(box pen.Rect) bool {
+func (st *drawState) tooSmall(box mqt.Rect) bool {
 	return st.visible != nil && box.W*st.zoom < 0.5 && box.H*st.zoom < 0.5
 }
 
-func (st *drawState) node(p *ui.Painter, e *pen.Expanded, opacity float32) {
+func (st *drawState) node(p *ui.Painter, e *mqt.Expanded, opacity float32) {
 	box, ok := st.boxes[e]
 	if !ok {
 		return
@@ -172,7 +172,7 @@ func (st *drawState) node(p *ui.Painter, e *pen.Expanded, opacity float32) {
 	st.content(p, e, box, t, opacity)
 }
 
-func (st *drawState) content(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
+func (st *drawState) content(p *ui.Painter, e *mqt.Expanded, box mqt.Rect, t mqt.Theme, opacity float32) {
 	xf := st.d.NodeTransform(e, box, st.themeAt(e))
 	draw := func() {
 		st.paint(p, e, box, t, opacity)
@@ -197,7 +197,7 @@ func (st *drawState) content(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen
 // withTransform draws fn inside x, the transform that Transform.Invert undoes
 // for hit testing: axis flips about the box centre, then clockwise rotation
 // about the box's top-left corner.
-func (st *drawState) withTransform(p *ui.Painter, x pen.Transform, fn func()) {
+func (st *drawState) withTransform(p *ui.Painter, x mqt.Transform, fn func()) {
 	if x.Identity() {
 		fn()
 		return
@@ -219,11 +219,11 @@ func (st *drawState) withTransform(p *ui.Painter, x pen.Transform, fn func()) {
 	})
 }
 
-func boxRect(b pen.Rect) ui.Rect {
+func boxRect(b mqt.Rect) ui.Rect {
 	return ui.Rect{X: float32(b.X), Y: float32(b.Y), W: float32(b.W), H: float32(b.H)}
 }
 
-func (st *drawState) shapePath(e *pen.Expanded, r ui.Rect, t pen.Theme) *ui.Path {
+func (st *drawState) shapePath(e *mqt.Expanded, r ui.Rect, t mqt.Theme) *ui.Path {
 	n := e.Node
 	switch n.Type {
 	case "ellipse":
@@ -246,7 +246,7 @@ func (st *drawState) shapePath(e *pen.Expanded, r ui.Rect, t pen.Theme) *ui.Path
 	return nil
 }
 
-func (st *drawState) paint(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
+func (st *drawState) paint(p *ui.Painter, e *mqt.Expanded, box mqt.Rect, t mqt.Theme, opacity float32) {
 	n := e.Node
 	world := box
 	box = st.scaleBox(box)
@@ -262,8 +262,8 @@ func (st *drawState) paint(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.T
 	switch n.Type {
 	case "text", "icon":
 	default:
-		var buf [4]pen.Paint
-		st.paintFills(p, e, r, path, float32(maxR), pen.ResolvePaints(buf[:0], st.d, n.Props["fill"], t), t, opacity)
+		var buf [4]mqt.Paint
+		st.paintFills(p, e, r, path, float32(maxR), mqt.ResolvePaints(buf[:0], st.d, n.Props["fill"], t), t, opacity)
 	}
 
 	switch n.Type {
@@ -284,19 +284,19 @@ func (st *drawState) paint(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.T
 	st.effects(p, e, r, t, opacity, true)
 }
 
-func (st *drawState) fill(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Path, radius float32, pt *pen.Paint, t pen.Theme, opacity float32) {
+func (st *drawState) fill(p *ui.Painter, e *mqt.Expanded, r ui.Rect, path *ui.Path, radius float32, pt *mqt.Paint, t mqt.Theme, opacity float32) {
 	switch pt.Kind {
-	case pen.SolidPaint:
+	case mqt.SolidPaint:
 		if pt.HasColor {
 			st.paintFill(p, r, path, WithAlpha(UIColor(pt.Color), opacity), radius)
 		}
-	case pen.GradientPaint:
+	case mqt.GradientPaint:
 		st.gradientFill(p, r, path, radius, pt, opacity)
-	case pen.ImagePaint:
+	case mqt.ImagePaint:
 		st.imageFill(p, e, r, radius, pt, t, opacity)
-	case pen.MeshPaint:
+	case mqt.MeshPaint:
 		st.meshFill(p, r, path, radius, pt, t, opacity)
-	case pen.ShaderPaint:
+	case mqt.ShaderPaint:
 		// Approximation: flat tint + dashed outline so the fill's
 		// presence is visible without shader support.
 		st.paintFill(p, r, path, ui.RGBA(120, 90, 240, 0.1569), radius)
@@ -312,7 +312,7 @@ func (st *drawState) paintFill(p *ui.Painter, r ui.Rect, path *ui.Path, c ui.Col
 	}
 }
 
-func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius float32, pt *pen.Paint, opacity float32) {
+func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius float32, pt *mqt.Paint, opacity float32) {
 	if len(pt.Stops) == 0 {
 		return
 	}
@@ -337,7 +337,7 @@ func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radiu
 			p.FillConicGradient(r, g, radius)
 		}
 	default:
-		angle, from, to := pen.CSSLinear(spec, float64(r.W), float64(r.H))
+		angle, from, to := mqt.CSSLinear(spec, float64(r.W), float64(r.H))
 		g := ui.LinearGradient{Angle: float32(angle), Stops: stretchStops(stops, from, to)}
 		if path != nil {
 			p.FillPathGradient(path, g)
@@ -347,7 +347,7 @@ func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radiu
 	}
 }
 
-func (st *drawState) imageFill(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius float32, pt *pen.Paint, t pen.Theme, opacity float32) {
+func (st *drawState) imageFill(p *ui.Painter, e *mqt.Expanded, r ui.Rect, radius float32, pt *mqt.Paint, t mqt.Theme, opacity float32) {
 	m := pt.Object()
 	if st.images == nil {
 		p.Fill(r, ui.RGBA(160, 160, 170, 0.2353), radius)
@@ -361,9 +361,9 @@ func (st *drawState) imageFill(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius
 		return
 	}
 	mode, _ := m["mode"].(string)
-	crop := pen.ReadCrop(m["transform"])
+	crop := mqt.ReadCrop(m["transform"])
 	alpha := opacity * float32(pt.Opacity)
-	if crop != pen.IdentityCrop || alpha < 1 {
+	if crop != mqt.IdentityCrop || alpha < 1 {
 		drawCroppedImage(p, img, r, radius, mode, crop, alpha)
 		return
 	}
@@ -381,7 +381,7 @@ func (st *drawState) imageFill(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius
 	})
 }
 
-func (st *drawState) stroke(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Path, radius float32, t pen.Theme, opacity float32) {
+func (st *drawState) stroke(p *ui.Painter, e *mqt.Expanded, r ui.Rect, path *ui.Path, radius float32, t mqt.Theme, opacity float32) {
 	n := e.Node
 	if !n.Has("stroke") {
 		return
@@ -395,7 +395,7 @@ func (st *drawState) stroke(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.
 		sides := [4]float64{}
 		w = 0
 		for i, k := range []string{"top", "right", "bottom", "left"} {
-			sides[i], _ = pen.Number(m[k])
+			sides[i], _ = mqt.Number(m[k])
 			w = max(w, sides[i])
 		}
 		if path == nil && sides != [4]float64{w, w, w, w} {
@@ -420,7 +420,7 @@ func (st *drawState) stroke(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.
 // strokeSides paints only the sides of r that have a width, each at its own
 // width (top, right, bottom, left), as strips along the edges. The top and
 // bottom strips own the corners.
-func (st *drawState) strokeSides(p *ui.Painter, e *pen.Expanded, r ui.Rect, radius float32, sides [4]float64, align string, t pen.Theme, opacity float32) {
+func (st *drawState) strokeSides(p *ui.Painter, e *mqt.Expanded, r ui.Rect, radius float32, sides [4]float64, align string, t mqt.Theme, opacity float32) {
 	var w, ink, out [4]float32 // each side's width, colour share and how far it reaches outside r
 	var reach float32
 	for i, v := range sides {
@@ -463,7 +463,7 @@ func (st *drawState) strokeSides(p *ui.Painter, e *pen.Expanded, r ui.Rect, radi
 	})
 }
 
-func (st *drawState) strokeFills(p *ui.Painter, e *pen.Expanded, r ui.Rect, path *ui.Path, radius, width float32, t pen.Theme, opacity float32) {
+func (st *drawState) strokeFills(p *ui.Painter, e *mqt.Expanded, r ui.Rect, path *ui.Path, radius, width float32, t mqt.Theme, opacity float32) {
 	cap_, join := st.capJoin(e.Node, t)
 	// Joins can reach past the stroke's width.
 	area := inflateRect(r, 2*width+1)
@@ -479,14 +479,14 @@ func (st *drawState) strokeFills(p *ui.Painter, e *pen.Expanded, r ui.Rect, path
 // inside a blend layer over area when the fill has a blend mode. A gradient
 // strokes with its first stop (the painter has no gradient stroke on rects);
 // images, meshes and shaders do not stroke.
-func (st *drawState) eachStrokeFill(p *ui.Painter, e *pen.Expanded, area ui.Rect, t pen.Theme, opacity float32, paint func(*ui.Painter, ui.Color)) {
-	var buf [4]pen.Paint
-	for _, pt := range pen.ResolvePaints(buf[:0], st.d, e.Node.Props["stroke"], t) {
+func (st *drawState) eachStrokeFill(p *ui.Painter, e *mqt.Expanded, area ui.Rect, t mqt.Theme, opacity float32, paint func(*ui.Painter, ui.Color)) {
+	var buf [4]mqt.Paint
+	for _, pt := range mqt.ResolvePaints(buf[:0], st.d, e.Node.Props["stroke"], t) {
 		if !pt.HasColor {
 			continue
 		}
 		c := WithAlpha(UIColor(pt.Color), opacity)
-		if pt.Blend == pen.BlendModes[0] {
+		if pt.Blend == mqt.BlendModes[0] {
 			paint(p, c)
 			continue
 		}
@@ -522,7 +522,7 @@ func WithAlpha(c ui.Color, k float32) ui.Color {
 
 func roundf(v float32) float32 { return float32(math.Round(float64(v))) }
 
-func (st *drawState) capJoin(n *pen.Node, t pen.Theme) (ui.LineCap, ui.LineJoin) {
+func (st *drawState) capJoin(n *mqt.Node, t mqt.Theme) (ui.LineCap, ui.LineJoin) {
 	cap_ := ui.ButtCap
 	if s, ok := st.d.StrokeLinecap(n, t); ok {
 		switch s {
@@ -546,7 +546,7 @@ func (st *drawState) capJoin(n *pen.Node, t pen.Theme) (ui.LineCap, ui.LineJoin)
 
 type Measurer struct{ Painter *ui.Painter }
 
-func (m Measurer) MeasureText(n *pen.Node, d *pen.Document, t pen.Theme, content string, wrap float64, growth string) (w, h float64) {
+func (m Measurer) MeasureText(n *mqt.Node, d *mqt.Document, t mqt.Theme, content string, wrap float64, growth string) (w, h float64) {
 	st := &drawState{d: d}
 	span := st.textSpan(n, t, content)
 	var wrapF float32

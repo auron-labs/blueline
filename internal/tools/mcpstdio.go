@@ -1,8 +1,8 @@
 package tools
 
-// mcpstdio.go implements `penpoc-cli mcp`: an MCP server over stdio
+// mcpstdio.go implements `maquette-cli mcp`: an MCP server over stdio
 // that forwards each tool call to the running app's tool bus. It never
-// touches .pen files itself, so edits always go through the open editor.
+// touches .mqt files itself, so edits always go through the open editor.
 
 import (
 	"bufio"
@@ -11,9 +11,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maquette/internal/errreport"
 	"net"
 	"os"
-	"penpoc/internal/errreport"
 	"sync/atomic"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -22,13 +22,13 @@ import (
 //go:embed mcp_tools.json
 var mcpToolsJSON []byte
 
-const mcpInstructions = `This MCP server is for interacting with the Penpoc app and .pen design files (web/mobile apps and websites). Use it to read, generate, and validate designs.
+const mcpInstructions = `This MCP server is for interacting with the Maquette app and .mqt design files (web/mobile apps and websites). Use it to read, generate, and validate designs.
 
-Edit .pen files only through these MCP tools while Penpoc has the project open; do not read or write them directly. Follow each tool's input schema exactly.
+Edit .mqt files only through these MCP tools while Maquette has the project open; do not read or write them directly. Follow each tool's input schema exactly.
 
-Make sure you are aware of the .pen schema and the instructions for the execute tool (read_skill).`
+Make sure you are aware of the .mqt schema and the instructions for the execute tool (read_skill).`
 
-const mcpAppNotRunning = "Penpoc is not running. Open Penpoc with this project, then retry."
+const mcpAppNotRunning = "Maquette is not running. Open Maquette with this project, then retry."
 
 var mcpRequestID atomic.Int64
 
@@ -38,12 +38,12 @@ func mcpClientID() string {
 	if token := os.Getenv(agentTurnEnv); token != "" {
 		return token
 	}
-	return "penpoc-mcp"
+	return "maquette-mcp"
 }
 
-// toolSocketEnv names the tool socket `penpoc-cli mcp` relays to, for agents
+// toolSocketEnv names the tool socket `maquette-cli mcp` relays to, for agents
 // started by a headless run, which serves its own rather than the app's.
-const toolSocketEnv = "PENPOC_TOOL_SOCKET"
+const toolSocketEnv = "MAQUETTE_TOOL_SOCKET"
 
 func ServeMCP() error {
 	sock := os.Getenv(toolSocketEnv)
@@ -82,7 +82,7 @@ func newMCPServer(sock string) (*mcp.Server, error) {
 		return nil, err
 	}
 	server := mcp.NewServer(
-		&mcp.Implementation{Name: "penpoc", Version: "1.0.0"},
+		&mcp.Implementation{Name: "maquette", Version: "1.0.0"},
 		&mcp.ServerOptions{Instructions: mcpInstructions},
 	)
 	for _, t := range tools {
@@ -132,16 +132,16 @@ func callToolBus(ctx context.Context, sock, name string, args json.RawMessage) (
 		return nil, err
 	}
 	if _, err := conn.Write(append(raw, '\n')); err != nil {
-		return nil, fmt.Errorf("send to Penpoc: %w", err)
+		return nil, fmt.Errorf("send to Maquette: %w", err)
 	}
 
 	sc := bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 64<<10), 64<<20)
 	if !sc.Scan() {
 		if err := sc.Err(); err != nil {
-			return nil, fmt.Errorf("read from Penpoc: %w", err)
+			return nil, fmt.Errorf("read from Maquette: %w", err)
 		}
-		return nil, errors.New("Penpoc closed the connection without replying")
+		return nil, errors.New("Maquette closed the connection without replying")
 	}
 	var resp struct {
 		Data struct {
@@ -150,7 +150,7 @@ func callToolBus(ctx context.Context, sock, name string, args json.RawMessage) (
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(sc.Bytes(), &resp); err != nil {
-		return nil, fmt.Errorf("invalid reply from Penpoc: %w", err)
+		return nil, fmt.Errorf("invalid reply from Maquette: %w", err)
 	}
 	if resp.Data.Error != "" {
 		return nil, errors.New(resp.Data.Error)

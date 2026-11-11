@@ -1,25 +1,26 @@
 package cli
 
-// cli.go: headless CLI mode — `penpoc-cli <command>` drives the
+// cli.go: headless CLI mode — `maquette-cli <command>` drives the
 // same document engine without opening windows. Commands: validate,
-// info, export, render, serve-tools, mcp, agent, interactive.
+// info, export, render, import, serve-tools, mcp, agent, interactive.
 
 import (
 	"errors"
 	"fmt"
 	"io"
+	"maquette/internal/buildinfo"
+	"maquette/internal/errreport"
+	"maquette/internal/markup"
+	"maquette/internal/projects"
+	"maquette/internal/session"
+	"maquette/internal/tools"
 	"os"
 	"path/filepath"
-	"penpoc/internal/buildinfo"
-	"penpoc/internal/errreport"
-	"penpoc/internal/markup"
-	"penpoc/internal/session"
-	"penpoc/internal/tools"
 	"strconv"
 	"strings"
 )
 
-// Run handles `penpoc-cli <command> [flags]` and returns the exit code.
+// Run handles `maquette-cli <command> [flags]` and returns the exit code.
 // No arguments prints the help text; an unknown command or flag exits 2.
 func Run(args []string) int {
 	if len(args) == 0 {
@@ -27,15 +28,15 @@ func Run(args []string) int {
 		return 0
 	}
 	switch args[0] {
-	case "validate", "info", "export", "render", "serve-tools", "mcp", "agent", "interactive":
+	case "validate", "info", "export", "render", "serve-tools", "mcp", "agent", "interactive", "import":
 	case "-h", "--help", "help":
 		cliUsage(os.Stdout)
 		return 0
 	case "-v", "--version", "version":
-		fmt.Println("penpoc-cli " + buildinfo.String())
+		fmt.Println("maquette-cli " + buildinfo.String())
 		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "penpoc-cli: unknown command %q\n", args[0])
+		fmt.Fprintf(os.Stderr, "maquette-cli: unknown command %q\n", args[0])
 		cliUsage(os.Stderr)
 		return 2
 	}
@@ -51,6 +52,8 @@ func Run(args []string) int {
 		return cliAgent(rest)
 	case "interactive":
 		return cliInteractive(rest)
+	case "import":
+		return cliImport(rest)
 	}
 	if len(rest) == 0 {
 		fmt.Fprintf(os.Stderr, "%s: file required\n", cmd)
@@ -102,7 +105,24 @@ func Run(args []string) int {
 	return 0
 }
 
-// cliExport runs `penpoc-cli export <file> [flags]` and returns the written path.
+// cliImport runs `maquette-cli import <file> [--project dir]` and prints the
+// design it created in the project.
+func cliImport(args []string) int {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		fmt.Fprintln(os.Stderr, "import: file required")
+		return 2
+	}
+	path, err := projects.ImportDesign(projects.Project{Path: flagVal(args[1:], "--project", ".")}, args[0])
+	if err != nil {
+		errreport.Capture(err)
+		fmt.Fprintln(os.Stderr, "import:", err)
+		return 1
+	}
+	fmt.Println(path)
+	return 0
+}
+
+// cliExport runs `maquette-cli export <file> [flags]` and returns the written path.
 //
 //	-f png|jpg|jpeg|webp|pdf|svg|html  format (default: from -o, else png)
 //	-o path                            output (a .zip path bundles one file per layer)
@@ -236,7 +256,7 @@ func cliServeTools(args []string) int {
 		fmt.Fprintln(os.Stderr, "serve-tools:", err)
 		return 1
 	}
-	sock := filepath.Join(os.TempDir(), "penpoc-tools.sock")
+	sock := filepath.Join(os.TempDir(), "maquette-tools.sock")
 	ln, err := tools.ServeSocket(h, sock)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "serve-tools:", err)
@@ -262,26 +282,27 @@ func headlessToolHost(path string) (*tools.Host, error) {
 }
 
 func cliUsage(w io.Writer) {
-	fmt.Fprintln(w, `penpoc-cli — headless pen.dev editor commands
+	fmt.Fprintln(w, `maquette-cli — headless design editor commands
 
 USAGE:
-  penpoc-cli validate <file.pen>          check schema+refs
-  penpoc-cli info <file.pen>              document stats
-  penpoc-cli render <file.pen> -o out.png rasterize document
-  penpoc-cli export <file.pen> -f png|jpg|webp|pdf|svg|html -o out [--scale n]
-  penpoc-cli export <file.pen> -f html -o out.html [--html-mode plain|tailwind|react|react-tailwind] [--assets embed|files] [--scaffold single|project]
-  penpoc-cli export <file.pen> --node a,b -o layers.zip [-f webp]   one file per layer
-  penpoc-cli export <file.pen> --node a,b -f pdf -o pages.pdf        one page per layer
-  penpoc-cli export <file.pen> --slides -o slides.pdf                one page per frame
-  penpoc-cli agent -o out.pen -p "prompt" [-i in.pen] [-f file]... [--export file --export-type png|jpeg|webp|pdf|svg] [--export-scale n]
+  maquette-cli validate <file.mqt>          check schema+refs
+  maquette-cli info <file.mqt>              document stats
+  maquette-cli render <file.mqt> -o out.png rasterize document
+  maquette-cli export <file.mqt> -f png|jpg|webp|pdf|svg|html -o out [--scale n]
+  maquette-cli export <file.mqt> -f html -o out.html [--html-mode plain|tailwind|react|react-tailwind] [--assets embed|files] [--scaffold single|project]
+  maquette-cli export <file.mqt> --node a,b -o layers.zip [-f webp]   one file per layer
+  maquette-cli export <file.mqt> --node a,b -f pdf -o pages.pdf        one page per layer
+  maquette-cli export <file.mqt> --slides -o slides.pdf                one page per frame
+  maquette-cli import <file.pen> [--project dir]   import a pen.dev design (or .mqt) into the project's .maquette folder (default: current directory)
+  maquette-cli agent -o out.mqt -p "prompt" [-i in.mqt] [-f file]... [--export file --export-type png|jpeg|webp|pdf|svg] [--export-scale n]
                                       run a local agent on a design; flags: --agent --model --effort --force
-  penpoc-cli agent --list-agents | --list-models [--agent name]
-  penpoc-cli interactive -i <file.pen>    call tools by name from a line-based shell
-  penpoc-cli serve-tools <file.pen>       MCP tool socket
-  penpoc-cli mcp                          stdio MCP server for the running app`)
+  maquette-cli agent --list-agents | --list-models [--agent name]
+  maquette-cli interactive -i <file.mqt>    call tools by name from a line-based shell
+  maquette-cli serve-tools <file.mqt>       MCP tool socket
+  maquette-cli mcp                          stdio MCP server for the running app`)
 }
 
-// cliExportForAgents runs `penpoc-cli export <file> --for-agents [--out-dir dir] [--scale n]`
+// cliExportForAgents runs `maquette-cli export <file> --for-agents [--out-dir dir] [--scale n]`
 // and returns the manifest path.
 func cliExportForAgents(s *session.Session, path string, args []string) (string, error) {
 	for _, flag := range []string{"-f", "--export-type", "-o", "--node", "--slides", "--html-mode", "--assets", "--scaffold"} {

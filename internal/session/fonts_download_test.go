@@ -2,9 +2,9 @@ package session
 
 import (
 	"fmt"
+	"maquette/internal/mqt"
 	"net/http"
 	"net/http/httptest"
-	"penpoc/internal/pen"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -14,7 +14,7 @@ import (
 
 func fontSession(t *testing.T, family string) *Session {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[{"id":"t","type":"text","content":"x","fontFamily":"`+family+`","fontWeight":"500"}]}`), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[{"id":"t","type":"text","content":"x","fontFamily":"`+family+`","fontWeight":"500"}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,11 +30,11 @@ func TestMissingFontIsDownloadedCachedAndRegistered(t *testing.T) {
 		switch r.URL.Path {
 		case "/css2":
 			cssRequests.Add(1)
-			if got := r.URL.Query().Get("family"); got != "Penpoc Test Sans:wght@500" {
+			if got := r.URL.Query().Get("family"); got != "Maquette Test Sans:wght@500" {
 				http.Error(w, "bad family "+got, http.StatusBadRequest)
 				return
 			}
-			fmt.Fprintf(w, "@font-face {\n  font-family: 'Penpoc Test Sans';\n  font-style: normal;\n  font-weight: 500;\n  src: url(%s/file.ttf) format('truetype');\n}\n", server.URL)
+			fmt.Fprintf(w, "@font-face {\n  font-family: 'Maquette Test Sans';\n  font-style: normal;\n  font-weight: 500;\n  src: url(%s/file.ttf) format('truetype');\n}\n", server.URL)
 		case "/file.ttf":
 			fileRequests.Add(1)
 			w.Write(goregular.TTF)
@@ -45,7 +45,7 @@ func TestMissingFontIsDownloadedCachedAndRegistered(t *testing.T) {
 	googleFontsCSS = server.URL + "/css2"
 	defer func() { googleFontsCSS = prev }()
 
-	const family = "Penpoc Test Sans"
+	const family = "Maquette Test Sans"
 	s := fontSession(t, family)
 	if fontAvailable(family) {
 		t.Fatal("test family already installed")
@@ -83,7 +83,7 @@ func TestUnservedFontStaysMissingAndIsNotRetried(t *testing.T) {
 	googleFontsCSS = server.URL
 	defer func() { googleFontsCSS = prev }()
 
-	s := fontSession(t, "Penpoc Unserved Sans")
+	s := fontSession(t, "Maquette Unserved Sans")
 	s.LoadMissingFonts()
 	first := requests.Load()
 	s.LoadMissingFonts()

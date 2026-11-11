@@ -1,17 +1,17 @@
 package editor
 
 import (
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"math"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 	"strings"
 	"testing"
 )
 
 func TestVerticalFlowKeepsWidthAndHeight(t *testing.T) {
-	d := parseFixture(t, "layout-flex.pen")
-	boxes := d.Layout(pen.EstimateMeasurer{}).Boxes
-	want := map[string]pen.Rect{
+	d := parseFixture(t, "layout-flex.mqt")
+	boxes := d.Layout(mqt.EstimateMeasurer{}).Boxes
+	want := map[string]mqt.Rect{
 		"h1": {X: 8, Y: 148, W: 80, H: 20},
 		"h2": {X: 8, Y: 172, W: 40, H: 30},
 	}
@@ -26,7 +26,7 @@ func TestVerticalFlowKeepsWidthAndHeight(t *testing.T) {
 	if len(want) != 0 {
 		t.Fatal("vertical children missing", want)
 	}
-	s := session.New(parseFixture(t, "romlin.pen"))
+	s := session.New(parseFixture(t, "romlin.mqt"))
 	e := s.FindPath("screen/play-card/nested-button")
 	if e == nil || s.Layout().Boxes[e].W != 144 || s.Layout().Boxes[e].H != 44 {
 		t.Fatal("nested Button dimensions were swapped")
@@ -34,9 +34,9 @@ func TestVerticalFlowKeepsWidthAndHeight(t *testing.T) {
 }
 
 func TestWrappedTextUsesResolvedLayoutWidth(t *testing.T) {
-	d := parseFixture(t, "nested-frame.pen")
-	boxes := d.Layout(pen.EstimateMeasurer{}).Boxes
-	var title, cta pen.Rect
+	d := parseFixture(t, "nested-frame.mqt")
+	boxes := d.Layout(mqt.EstimateMeasurer{}).Boxes
+	var title, cta mqt.Rect
 	for e, box := range boxes {
 		if e.Node.ID == "title" {
 			title = box
@@ -49,18 +49,18 @@ func TestWrappedTextUsesResolvedLayoutWidth(t *testing.T) {
 		t.Fatalf("wrapped title/CTA: title=%+v cta=%+v", title, cta)
 	}
 	for name, document := range map[string]string{
-		"absolute":        `{"version":"2.22","children":[{"id":"parent","type":"frame","layout":"none","width":120,"height":200,"padding":10,"children":[{"id":"text","type":"text","textGrowth":"fixed-width","fontSize":20,"width":"fill_container","content":"abcdefghijklmnopqrst"}]}]}`,
-		"horizontal fill": `{"version":"2.22","children":[{"id":"parent","type":"frame","layout":"horizontal","width":200,"height":200,"gap":20,"children":[{"id":"spacer","type":"rectangle","width":80,"height":10},{"id":"text","type":"text","textGrowth":"fixed-width","fontSize":20,"width":"fill_container","content":"abcdefghijklmnopqrst"}]}]}`,
-		"top level":       `{"version":"2.22","children":[{"id":"text","type":"text","textGrowth":"fixed-width","fontSize":20,"width":100,"content":"abcdefghijklmnopqrst"}]}`,
+		"absolute":        `{"version":"1","children":[{"id":"parent","type":"frame","layout":"none","width":120,"height":200,"padding":10,"children":[{"id":"text","type":"text","textGrowth":"fixed-width","fontSize":20,"width":"fill_container","content":"abcdefghijklmnopqrst"}]}]}`,
+		"horizontal fill": `{"version":"1","children":[{"id":"parent","type":"frame","layout":"horizontal","width":200,"height":200,"gap":20,"children":[{"id":"spacer","type":"rectangle","width":80,"height":10},{"id":"text","type":"text","textGrowth":"fixed-width","fontSize":20,"width":"fill_container","content":"abcdefghijklmnopqrst"}]}]}`,
+		"top level":       `{"version":"1","children":[{"id":"text","type":"text","textGrowth":"fixed-width","fontSize":20,"width":100,"content":"abcdefghijklmnopqrst"}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			d, err := pen.Parse(strings.NewReader(document), "")
+			d, err := mqt.Parse(strings.NewReader(document), "")
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, height := range []any{nil, 19., "fill_container"} {
 				d.FindLocal("text").Set("height", height)
-				boxes := d.Layout(pen.EstimateMeasurer{}).Boxes
+				boxes := d.Layout(mqt.EstimateMeasurer{}).Boxes
 				for e, box := range boxes {
 					if e.Node.ID != "text" {
 						continue

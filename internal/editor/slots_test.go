@@ -2,15 +2,15 @@ package editor
 
 import (
 	"bytes"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 	"strings"
 	"testing"
 )
 
-const slotDoc = `{"version":"2.22","children":[
+const slotDoc = `{"version":"1","children":[
  {"type":"frame","id":"card","reusable":true,"width":200,"height":200,"layout":"vertical","children":[
   {"type":"frame","id":"body","width":"fill_container","height":100},
   {"type":"frame","id":"filled","width":"fill_container","height":40,"children":[{"type":"rectangle","id":"r","width":10,"height":10}]}]},
@@ -20,7 +20,7 @@ const slotDoc = `{"version":"2.22","children":[
 
 func slotSession(t *testing.T) *canvas {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(slotDoc), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(slotDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,12 +69,12 @@ func TestSlotSuggestionsRoundTripThroughFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reloaded, err := pen.Parse(strings.NewReader(string(data)), t.TempDir())
+	reloaded, err := mqt.Parse(strings.NewReader(string(data)), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got []string
-	reloaded.EachNode(func(n *pen.Node) bool {
+	reloaded.EachNode(func(n *mqt.Node) bool {
 		if n.ID == "body" {
 			got, _ = n.Slot()
 		}
@@ -130,7 +130,7 @@ func TestInsertSuggestionIntoInstanceSlot(t *testing.T) {
 }
 
 func TestDesignSystemContextListsSlotSuggestions(t *testing.T) {
-	d := parseFixture(t, "romlin.pen")
+	d := parseFixture(t, "romlin.mqt")
 	card := d.Library("romlin").Components()[0]
 	card.Set("slot", []any{"button-primary"})
 	got := d.DesignSystemContext().Components["romlin:"+card.ID].Slots[card.ID]

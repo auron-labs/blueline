@@ -7,8 +7,8 @@ package editor
 
 import (
 	"fmt"
-	"penpoc/internal/pen"
-	"penpoc/internal/tools"
+	"maquette/internal/mqt"
+	"maquette/internal/tools"
 
 	"github.com/egoist/mygo"
 )
@@ -33,7 +33,7 @@ func guardBrowserPage(p *mygo.Page, onBlock func(url string)) {
 // OpenBrowserWindow opens the browser node's persisted URL in a real
 // webview window sized to the node, restores its zoom and scroll, and
 // writes live state back when the window navigates or closes.
-func (cv *canvas) OpenBrowserWindow(e *pen.Expanded) {
+func (cv *canvas) OpenBrowserWindow(e *mqt.Expanded) {
 	n := e.Node
 	url := "about:blank"
 	if saved := n.Str("url"); saved != "" {
@@ -91,7 +91,7 @@ func (cv *canvas) OpenBrowserWindow(e *pen.Expanded) {
 	})
 }
 
-func (cv *canvas) BrowserPage(e *pen.Expanded) *mygo.Page {
+func (cv *canvas) BrowserPage(e *mqt.Expanded) *mygo.Page {
 	if win := cv.browserWins[e.Node.ID]; win != nil && win.Page() != nil {
 		return win.Page()
 	}
@@ -100,14 +100,14 @@ func (cv *canvas) BrowserPage(e *pen.Expanded) *mygo.Page {
 
 // SetBrowserDevice applies a device preset's viewport size to a browser
 // node; the live window adopts it on next open.
-func (s *canvas) SetBrowserDevice(e *pen.Expanded, w, h float64) {
+func (s *canvas) SetBrowserDevice(e *mqt.Expanded, w, h float64) {
 	n := e.Node
-	s.WS.EditSimple("Set device", func(d *pen.Document) {
+	s.WS.EditSimple("Set device", func(d *mqt.Document) {
 		n.Set("width", w)
 		n.Set("height", h)
 	})
 }
 
-func (s *canvas) setNodeProp(n *pen.Node, key string, v any) {
-	s.WS.EditSimple("Browser state", func(d *pen.Document) { n.Set(key, v) })
+func (s *canvas) setNodeProp(n *mqt.Node, key string, v any) {
+	s.WS.EditSimple("Browser state", func(d *mqt.Document) { n.Set(key, v) })
 }

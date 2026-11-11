@@ -3,8 +3,8 @@ package editor
 import (
 	"encoding/json"
 	"image"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,7 +14,7 @@ import (
 
 func renderIcon(t *testing.T, props string) (*image.RGBA, *session.Session) {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[{"id":"page","type":"frame","layout":"none","x":0,"y":0,"width":48,"height":48,"fill":"#FFFFFF","children":[{"id":"icon","type":"icon","x":0,"y":0,"width":48,"height":48,"fill":"#000000",`+props+`}]}]}`), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","layout":"none","x":0,"y":0,"width":48,"height":48,"fill":"#FFFFFF","children":[{"id":"icon","type":"icon","x":0,"y":0,"width":48,"height":48,"fill":"#000000",`+props+`}]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,9 +73,9 @@ func TestUnknownIconDrawsAPlaceholderAndIsReported(t *testing.T) {
 		if ink := inkPixels(img); ink == 0 {
 			t.Errorf("%s: placeholder is blank", tc.props)
 		}
-		var found []pen.BindingFinding
+		var found []mqt.BindingFinding
 		for _, f := range s.CheckFindings() {
-			if f.Kind == pen.FindingUnknownIcon {
+			if f.Kind == mqt.FindingUnknownIcon {
 				found = append(found, f)
 			}
 		}
@@ -208,9 +208,9 @@ func TestMissingLucideIconsDrawThePlaceholderAndAreReported(t *testing.T) {
 			if string(img.Pix) != string(placeholder.Pix) {
 				t.Errorf("%s did not draw the placeholder", props)
 			}
-			var found []pen.BindingFinding
+			var found []mqt.BindingFinding
 			for _, f := range s.CheckFindings() {
-				if f.Kind == pen.FindingUnknownIcon {
+				if f.Kind == mqt.FindingUnknownIcon {
 					found = append(found, f)
 				}
 			}

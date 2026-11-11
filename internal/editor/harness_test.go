@@ -15,12 +15,12 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		build func(string) (func(*ui.Context), func(), error)
 		texts []string
 	}{
-		{"dashboard", HarnessDashboard, []string{"Romlin", "Resume design", "romlin.lib.pen", "Missing fonts: Nonexistent Sans"}},
-		{"editor", HarnessEditor, []string{"romlin.pen", "Romlin library", "LAYERS"}},
+		{"dashboard", HarnessDashboard, []string{"Romlin", "Resume design", "romlin.lib.mqt", "Missing fonts: Nonexistent Sans"}},
+		{"editor", HarnessEditor, []string{"romlin.mqt", "Romlin library", "LAYERS"}},
 		{"agent", HarnessAgent, []string{"Agent conversations", "Create the settings design with the Romlin system", "Save", "Model", "Effort"}},
 		{"agent working", HarnessAgentWorking, []string{"Bind the card fills to palette tokens", "Get app state"}},
 		{"agent permission", HarnessAgentPermission, []string{"The agent needs your OK", "Run rm -rf build", "Allow once", "Deny", "Always allow for this turn"}},
-		{"agent delete", HarnessAgentDelete, []string{"Delete design", "Settings.pen", "Allow once", "Deny"}},
+		{"agent delete", HarnessAgentDelete, []string{"Delete design", "Settings.mqt", "Allow once", "Deny"}},
 		{"design check", HarnessChecks, []string{"DESIGN CHECK · 2", "Fill #f4f0fa matches $romlin:color.ink", "Bind to token"}},
 		{"missing font", HarnessMissingFont, []string{"Nonexistent Sans is not installed. Showing the system font."}},
 		{"fills", HarnessFills, []string{"Select fill 1, #2F2A6B", "Select fill 2, Linear gradient", "Select fill 3, Image", "Add stop", "Add fill"}},

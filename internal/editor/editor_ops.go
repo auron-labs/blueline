@@ -4,20 +4,20 @@ package editor
 // operations: cut/copy/paste/paste-to-replace, alignment, flips,
 // rotation gestures, select-all, and the app-level editor preferences
 // (nudge sizes, wheel zoom, pixel grid, reduced motion, appearance)
-// stored separately from documents in ~/.config/penpoc/prefs.json.
+// stored separately from documents in ~/.config/maquette/prefs.json.
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maquette/internal/appdata"
+	"maquette/internal/errreport"
+	"maquette/internal/markup"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"math"
 	"os"
 	"path/filepath"
-	"penpoc/internal/appdata"
-	"penpoc/internal/errreport"
-	"penpoc/internal/markup"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -101,18 +101,18 @@ func applyAppearance(c *ui.Context) {
 }
 
 type clipPayload struct {
-	Type  string            `json:"type"` // "penpoc-clipboard"
+	Type  string            `json:"type"` // "maquette-clipboard"
 	Nodes []json.RawMessage `json:"nodes"`
 	// Defs/Vars carry the component origins and variables the copied
 	// subtree depends on, so cross-document paste can import them.
 	Defs      []json.RawMessage        `json:"defs,omitempty"`
-	Vars      map[string]*pen.Variable `json:"vars,omitempty"`
+	Vars      map[string]*mqt.Variable `json:"vars,omitempty"`
 	Imports   map[string]string        `json:"imports,omitempty"`
 	Themes    map[string][]string      `json:"themes,omitempty"`
 	Directory string                   `json:"directory,omitempty"`
 }
 
-const clipType = "penpoc-clipboard"
+const clipType = "maquette-clipboard"
 
 // copySelection serializes the selected document nodes to the clipboard;
 // cut additionally deletes them.
@@ -182,7 +182,7 @@ func (s *canvas) copyAsReact(mode string) {
 
 func (s *canvas) clipboardString() (string, int, error) {
 	p := clipPayload{Type: clipType, Directory: s.Doc.Dir()}
-	var nodes []*pen.Node
+	var nodes []*mqt.Node
 	for _, e := range s.SelectionNodes() {
 		if n := s.DocNode(e); n != nil {
 			nodes = append(nodes, n)
@@ -242,7 +242,7 @@ func (s *canvas) paste(c *ui.Context, replace bool) {
 		return
 	}
 	if data, err := mygo.Clipboard.ReadFormat(transfer.PNG); err == nil && len(data) > 0 {
-		tmp, err := os.CreateTemp("", "penpoc-paste-*.png")
+		tmp, err := os.CreateTemp("", "maquette-paste-*.png")
 		if err == nil {
 			tmp.Write(data)
 			tmp.Close()
@@ -270,10 +270,10 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 		s.Status = "Nothing to paste"
 		return
 	}
-	var newNodes []*pen.Node
-	var parent *pen.Node
+	var newNodes []*mqt.Node
+	var parent *mqt.Node
 	idx := -1
-	var replaceNodes []*pen.Node
+	var replaceNodes []*mqt.Node
 	if replace {
 		for _, e := range s.SelectionNodes() {
 			if n := s.DocNode(e); n != nil {
@@ -288,25 +288,25 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 		parent = s.DrawParent()
 	}
 	// carried origins/variables from another document
-	var defNodes []*pen.Node
+	var defNodes []*mqt.Node
 	for _, rawD := range p.Defs {
-		dn, err := pen.ParseNode(rawD)
+		dn, err := mqt.ParseNode(rawD)
 		if err != nil {
 			s.Status = err.Error()
 			return
 		}
 		defNodes = append(defNodes, dn)
 	}
-	var parsed []*pen.Node
+	var parsed []*mqt.Node
 	for _, rawN := range p.Nodes {
-		n, err := pen.ParseNode(rawN)
+		n, err := mqt.ParseNode(rawN)
 		if err != nil {
 			s.Status = err.Error()
 			return
 		}
 		parsed = append(parsed, n)
 	}
-	err := s.WS.Edit("Paste", func(d *pen.Document) error {
+	err := s.WS.Edit("Paste", func(d *mqt.Document) error {
 		if parent != nil && parent.Doc() != d {
 			// remap parent to the transaction document
 			parent = d.Find(parent.ID)
@@ -325,7 +325,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 			// Pasting a component that already lives here creates an
 			// instance of it rather than a second origin.
 			if n.Reusable() && d.Find(n.ID) != nil {
-				ref := &pen.Node{Type: "ref", Props: map[string]any{"ref": n.ID}}
+				ref := &mqt.Node{Type: "ref", Props: map[string]any{"ref": n.ID}}
 				if x, ok := n.Num("x"); ok {
 					ref.Set("x", x+16)
 				}
@@ -382,7 +382,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 // alignTarget returns the selected layers an align or distribute can move and
 // the box they align to: the parent's for a lone layer, otherwise the union
 // of the movable layers. Layers placed by auto layout are left out.
-func (s *canvas) alignTarget() (movable []*pen.Expanded, ref pen.Rect, ok bool) {
+func (s *canvas) alignTarget() (movable []*mqt.Expanded, ref mqt.Rect, ok bool) {
 	sel := s.SelectionNodes()
 	for _, e := range sel {
 		if _, has := s.layout().Boxes[e]; has && !s.inFlow(e) {
@@ -413,7 +413,7 @@ func (s *canvas) alignSelection(kind string) {
 	if !ok {
 		return
 	}
-	s.WS.EditSimple("Align "+kind, func(d *pen.Document) {
+	s.WS.EditSimple("Align "+kind, func(d *mqt.Document) {
 		for _, e := range movable {
 			b := s.layout().Boxes[e]
 			nx, ny := b.X, b.Y
@@ -444,13 +444,13 @@ func (s *canvas) distributeSelection(horizontal bool) {
 		return
 	}
 	s.sortSelAxis(movable, horizontal)
-	lo := func(b pen.Rect) float64 {
+	lo := func(b mqt.Rect) float64 {
 		if horizontal {
 			return b.X
 		}
 		return b.Y
 	}
-	size := func(b pen.Rect) float64 {
+	size := func(b mqt.Rect) float64 {
 		if horizontal {
 			return b.W
 		}
@@ -463,7 +463,7 @@ func (s *canvas) distributeSelection(horizontal bool) {
 		free -= size(s.layout().Boxes[e])
 	}
 	gap := free / float64(len(movable)-1)
-	s.WS.EditSimple("Distribute", func(d *pen.Document) {
+	s.WS.EditSimple("Distribute", func(d *mqt.Document) {
 		pos := lo(first) + size(first) + gap
 		for _, e := range inner {
 			b := s.layout().Boxes[e]
@@ -477,7 +477,7 @@ func (s *canvas) distributeSelection(horizontal bool) {
 	})
 }
 
-func (s *canvas) sortSelAxis(list []*pen.Expanded, horizontal bool) {
+func (s *canvas) sortSelAxis(list []*mqt.Expanded, horizontal bool) {
 	for i := 1; i < len(list); i++ {
 		for j := i; j > 0; j-- {
 			ba, bb := s.layout().Boxes[list[j-1]], s.layout().Boxes[list[j]]
@@ -504,7 +504,7 @@ func (s *canvas) flip(horizontal bool) {
 	if !horizontal {
 		key = "flipY"
 	}
-	s.WS.EditSimple("Flip", func(d *pen.Document) {
+	s.WS.EditSimple("Flip", func(d *mqt.Document) {
 		for _, e := range sel {
 			cur, _ := d.EvalBool(e.Node, key, s.Doc.ThemeAt(e))
 			s.setProp(e, key, !cur)
@@ -527,7 +527,7 @@ func (s *canvas) selectAll() {
 
 func (s *canvas) wrapFrame() {
 	sel := s.SelectionNodes()
-	var nodes []*pen.Node
+	var nodes []*mqt.Node
 	for _, e := range sel {
 		if n := s.DocNode(e); n != nil {
 			nodes = append(nodes, n)
@@ -551,7 +551,7 @@ func (s *canvas) setFlex(on bool) {
 	if len(sel) == 0 {
 		return
 	}
-	s.WS.EditSimple("Layout", func(d *pen.Document) {
+	s.WS.EditSimple("Layout", func(d *mqt.Document) {
 		for _, e := range sel {
 			if !session.IsContainer(e.Node) {
 				continue
@@ -572,7 +572,7 @@ func (cv *canvas) beginRotate(pt P) {
 	}
 	g := &gesture{
 		kind: gestRotate, start: cv.toDoc(pt),
-		baseBox: map[string]pen.Rect{}, basePos: map[string]P{},
+		baseBox: map[string]mqt.Rect{}, basePos: map[string]P{},
 		rotCenter: P{b.X + b.W/2, b.Y + b.H/2},
 		rotStart:  map[string]float64{}, rotPos: map[string]P{},
 	}
@@ -607,7 +607,7 @@ func (s *canvas) applyRotate(g *gesture, dp P, snap bool) {
 	if snap {
 		deg = math.Round(deg/15) * 15
 	}
-	s.WS.EditSimple("Rotate", func(d *pen.Document) {
+	s.WS.EditSimple("Rotate", func(d *mqt.Document) {
 		for id, bb := range g.baseBox {
 			e := s.FindPath(id)
 			if e == nil {
@@ -620,7 +620,7 @@ func (s *canvas) applyRotate(g *gesture, dp P, snap bool) {
 			// node's own top-left, so compensate x/y. A node already
 			// rotated has its centre away from the unrotated box's.
 			pos := g.rotPos[id]
-			mid := pen.Rotate(pen.Point{X: bb.W / 2, Y: bb.H / 2}, base)
+			mid := mqt.Rotate(mqt.Point{X: bb.W / 2, Y: bb.H / 2}, base)
 			cx, cy := pos.X+mid.X, pos.Y+mid.Y
 			sx, sy := cx-c.X, cy-c.Y
 			rx := c.X + sx*math.Cos(deg*math.Pi/180) - sy*math.Sin(deg*math.Pi/180)

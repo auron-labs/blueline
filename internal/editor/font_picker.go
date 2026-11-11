@@ -5,9 +5,9 @@ package editor
 // action to import a font file into the document.
 
 import (
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/errreport"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -51,7 +51,7 @@ func (s *canvas) pickableFonts(query string) []fontChoice {
 	return choices
 }
 
-func (a *editorApp) fontPickerButton(c *ui.Context, e *pen.Expanded, current string) {
+func (a *editorApp) fontPickerButton(c *ui.Context, e *mqt.Expanded, current string) {
 	s := a.cv
 	p := appPalette(c)
 	st := &a.fontPicker
@@ -76,7 +76,7 @@ func (a *editorApp) fontPickerButton(c *ui.Context, e *pen.Expanded, current str
 						button.Background(p.selected)
 					}
 					button.OnClick(func() {
-						a.bindingResult(s.WS.EditSimple("Set Font", func(d *pen.Document) { s.setBindingValue(e, "fontFamily", choice.Name) }))
+						a.bindingResult(s.WS.EditSimple("Set Font", func(d *mqt.Document) { s.setBindingValue(e, "fontFamily", choice.Name) }))
 						st.open, st.query = false, ""
 					})
 				}).Label("Fonts").FillWidth().Height(240)

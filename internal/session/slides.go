@@ -11,15 +11,15 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"os"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 
 	"github.com/egoist/mygo/ui"
 )
 
-func (s *Session) Slides() []*pen.Expanded {
-	var out []*pen.Expanded
+func (s *Session) Slides() []*mqt.Expanded {
+	var out []*mqt.Expanded
 	for _, e := range s.Layout().Roots {
 		if e.Node.Type == "frame" {
 			out = append(out, e)
@@ -72,8 +72,8 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 
 // renderNode draws one expanded subtree at scale into an image with a
 // transparent backdrop.
-func (s *Session) renderNode(e *pen.Expanded, b pen.Rect, scale float64) *image.RGBA {
+func (s *Session) renderNode(e *mqt.Expanded, b mqt.Rect, scale float64) *image.RGBA {
 	return paintRegion(b, scale, func(p *ui.Painter) {
-		render.Draw(s.Doc, p, s.Layout().Boxes, []*pen.Expanded{e}, render.Measurer{Painter: p}, s.images, scale)
+		render.Draw(s.Doc, p, s.Layout().Boxes, []*mqt.Expanded{e}, render.Measurer{Painter: p}, s.images, scale)
 	})
 }

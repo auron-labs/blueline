@@ -1,7 +1,7 @@
 package tools
 
 // attachments.go: the files offered with an agent request, which the panel and
-// `penpoc-cli agent` both read the same way.
+// `maquette-cli agent` both read the same way.
 
 import (
 	"errors"

@@ -1,4 +1,4 @@
-// Command harness serves seeded Penpoc views as mygo-mcp fixtures. It needs no
+// Command harness serves seeded Maquette views as mygo-mcp fixtures. It needs no
 // window or display, so it cannot host system webviews or OS dialogs. The
 // fixtures are 1280 wide to stay inside the harness's total pixel budget.
 package main
@@ -7,9 +7,9 @@ import (
 	"context"
 	"flag"
 	"log"
+	"maquette/internal/editor"
 	"os"
 	"os/signal"
-	"penpoc/internal/editor"
 	"syscall"
 
 	mygomcp "github.com/auron-labs/mygo-mcp"
@@ -18,11 +18,11 @@ import (
 
 func main() {
 	address := flag.String("listen", "127.0.0.1:8080", "explicit loopback IP:port")
-	fixtures := flag.String("fixtures", "fixtures", "directory holding the Penpoc fixture documents")
+	fixtures := flag.String("fixtures", "fixtures", "directory holding the Maquette fixture documents")
 	flag.Parse()
 
 	// Keep the project list and preferences out of the user's real config.
-	config, err := os.MkdirTemp("", "penpoc-harness-config-")
+	config, err := os.MkdirTemp("", "maquette-harness-config-")
 	if err != nil {
 		log.Fatal(err)
 	}

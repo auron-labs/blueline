@@ -5,7 +5,7 @@ package editor
 
 import (
 	"fmt"
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
@@ -13,7 +13,7 @@ import (
 
 // scopedFindings keeps the findings inside the selected layers, or all of them
 // when nothing is selected.
-func (s *canvas) scopedFindings() []pen.BindingFinding {
+func (s *canvas) scopedFindings() []mqt.BindingFinding {
 	findings := s.CheckFindings()
 	selected := s.SelectionNodes()
 	if len(selected) == 0 {
@@ -22,10 +22,10 @@ func (s *canvas) scopedFindings() []pen.BindingFinding {
 	inScope := map[string]bool{}
 	for _, e := range selected {
 		if n := s.DocNode(e); n != nil {
-			n.Each(func(c *pen.Node) bool { inScope[c.ID] = true; return true })
+			n.Each(func(c *mqt.Node) bool { inScope[c.ID] = true; return true })
 		}
 	}
-	var scoped []pen.BindingFinding
+	var scoped []mqt.BindingFinding
 	for _, f := range findings {
 		if inScope[f.NodeID] {
 			scoped = append(scoped, f)
@@ -43,20 +43,20 @@ func (s *canvas) selectNode(nodeID string) {
 	}
 }
 
-func (s *canvas) bindFinding(f pen.BindingFinding, token string) error {
+func (s *canvas) bindFinding(f mqt.BindingFinding, token string) error {
 	if err := s.WS.BindToken(f.NodeID, f.Property, token); err != nil {
 		return err
 	}
 	return nil
 }
 
-func findingDetail(f pen.BindingFinding) string {
+func findingDetail(f mqt.BindingFinding) string {
 	switch f.Kind {
-	case pen.FindingLiteral:
-		return fmt.Sprintf("%s %v matches %s", pen.PropertyLabel(f.Property), f.Value, f.SuggestedTokens[0])
-	case pen.FindingMissingToken:
-		return fmt.Sprintf("%s uses %v, which the design system doesn't have", pen.PropertyLabel(f.Property), f.Value)
-	case pen.FindingUnknownIcon:
+	case mqt.FindingLiteral:
+		return fmt.Sprintf("%s %v matches %s", mqt.PropertyLabel(f.Property), f.Value, f.SuggestedTokens[0])
+	case mqt.FindingMissingToken:
+		return fmt.Sprintf("%s uses %v, which the design system doesn't have", mqt.PropertyLabel(f.Property), f.Value)
+	case mqt.FindingUnknownIcon:
 		return "Icon can't be drawn: " + f.Problem
 	}
 	return "Copy of " + f.Component + " that is no longer linked to it"
@@ -85,7 +85,7 @@ func (a *editorApp) checksSection(c *ui.Context) {
 				if len(f.SuggestedTokens) == 0 {
 					return
 				}
-				bind := components.Button(c.Key("check-bind-"+key), "Bind to token", components.ButtonSecondary).Label("Bind "+node.Label()+" "+pen.PropertyLabel(f.Property)+" to token").Padding(0, 8).Height(24)
+				bind := components.Button(c.Key("check-bind-"+key), "Bind to token", components.ButtonSecondary).Label("Bind "+node.Label()+" "+mqt.PropertyLabel(f.Property)+" to token").Padding(0, 8).Height(24)
 				if len(f.SuggestedTokens) == 1 {
 					bind.OnClick(func() { a.bindingResult(s.bindFinding(f, f.SuggestedTokens[0])) })
 					return

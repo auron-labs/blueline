@@ -2,7 +2,7 @@ package session
 
 import (
 	"fmt"
-	"penpoc/internal/render"
+	"maquette/internal/render"
 )
 
 func (s *Session) ReloadLibraries() error {

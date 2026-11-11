@@ -1,8 +1,8 @@
 package editor
 
 import (
+	"maquette/internal/markup"
 	"math"
-	"penpoc/internal/markup"
 	"strings"
 
 	"github.com/egoist/mygo"

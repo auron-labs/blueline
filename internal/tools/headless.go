@@ -8,18 +8,18 @@ package tools
 import (
 	"errors"
 	"fmt"
+	"maquette/internal/agent"
+	"maquette/internal/appdata"
+	"maquette/internal/history"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/agent"
-	"penpoc/internal/appdata"
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 	"sync"
 )
 
-var errNoWindowToAsk = errors.New("there is no window to ask the user in; open the design in Penpoc and retry")
+var errNoWindowToAsk = errors.New("there is no window to ask the user in; open the design in Maquette and retry")
 
 type headlessEnv struct {
 	host    *Host
@@ -107,7 +107,7 @@ func (h *Host) OpenHeadless(path string) (string, error) {
 
 // WriteDesign writes d to path atomically. A component library records its
 // revision and hash as it is written, as the editor does (see SealComponentLibrary).
-func WriteDesign(path string, d *pen.Document) error {
+func WriteDesign(path string, d *mqt.Document) error {
 	if _, err := d.SealComponentLibrary(); err != nil {
 		return err
 	}
@@ -143,12 +143,12 @@ func (h *Host) Dirty() bool {
 	return false
 }
 
-func LoadDesign(path string) (*pen.Document, error) {
+func LoadDesign(path string) (*mqt.Document, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 	abs, _ := filepath.Abs(filepath.Dir(path))
-	return pen.Parse(f, abs)
+	return mqt.Parse(f, abs)
 }

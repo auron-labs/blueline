@@ -1,7 +1,7 @@
 package agent
 
 // Codex runs as a one-shot `codex exec` against the project folder. It reaches
-// the open designs only through Penpoc's MCP server, configured per invocation.
+// the open designs only through Maquette's MCP server, configured per invocation.
 
 import (
 	"bytes"
@@ -27,11 +27,11 @@ const (
 	summaryLimit       = 1 << 20
 )
 
-const Instructions = `You are Penpoc's design agent. You work in the user's open Penpoc project by calling the penpoc MCP tools. Do not reply with a document; make the changes with tools, then summarise them.
+const Instructions = `You are Maquette's design agent. You work in the user's open Maquette project by calling the maquette MCP tools. Do not reply with a document; make the changes with tools, then summarise them.
 
 Workflow: call read_skill (and read_skill {path:"execute.md"}) before your first edit. Call get_app_state to see the open designs, and get_style {name:"document", filePath} to read the variables, modes and attached design system of the design you edit. Change designs with execute {filePath, input, description}; each call is validated and undoable, and a failed call changes nothing. Call save {filePath} for every design you changed before you finish. Use get_app_state or get_style again to check your work.
 
-Files: each design is a .pen file in the project's .pen folder. Create another design with create_design {name, designSystem}; it opens in the editor and its filePath is returned for use with execute. When the user asks for several screens or files, make one design per file. Never read, write or run commands on .pen files directly, and do not create other files. Delete a design only when the user asks, with delete_design; the user is asked to confirm, and if they decline, it is not deleted. Do not run shell commands that change anything or write files yourself; the user is asked first and may decline. You may read the project's own source files (and list or search them) when the request needs them.
+Files: each design is a .mqt file in the project's .maquette folder. Create another design with create_design {name, designSystem}; it opens in the editor and its filePath is returned for use with execute. When the user asks for several screens or files, make one design per file. Never read, write or run commands on .mqt files directly, and do not create other files. Delete a design only when the user asks, with delete_design; the user is asked to confirm, and if they decline, it is not deleted. Do not run shell commands that change anything or write files yourself; the user is asked first and may decline. You may read the project's own source files (and list or search them) when the request needs them.
 
 Design system: bind to the attached system instead of copying values. Use its qualified tokens such as "$romlin:color.surface.page" and its linked components such as {ref:"romlin:button-primary"}. When you create a design for the same project, pass the attached system's name as designSystem so it is bound too. Do not attach or change systems on an existing design, and do not edit the system library unless asked.
 
@@ -55,7 +55,7 @@ func (b *cappedAgentLog) Write(p []byte) (int, error) {
 }
 
 func runAgent(ctx context.Context, executable string, req Request) (string, error) {
-	dir, err := os.MkdirTemp("", "penpoc-agent-")
+	dir, err := os.MkdirTemp("", "maquette-agent-")
 	if err != nil {
 		return "", err
 	}

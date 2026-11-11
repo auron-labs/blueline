@@ -7,11 +7,11 @@ package tools
 import (
 	"errors"
 	"fmt"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
 )
 
-func changeEntries(changes []pen.ComponentChange) []componentEntry {
+func changeEntries(changes []mqt.ComponentChange) []componentEntry {
 	out := []componentEntry{}
 	for _, change := range changes {
 		out = append(out, componentEntry{ID: change.ID, Name: change.Name})
@@ -19,7 +19,7 @@ func changeEntries(changes []pen.ComponentChange) []componentEntry {
 	return out
 }
 
-func tokenEntries(tokens []pen.ContractToken) []map[string]any {
+func tokenEntries(tokens []mqt.ContractToken) []map[string]any {
 	out := []map[string]any{}
 	for _, token := range tokens {
 		out = append(out, map[string]any{"name": token.Name, "type": token.Type})
@@ -27,7 +27,7 @@ func tokenEntries(tokens []pen.ContractToken) []map[string]any {
 	return out
 }
 
-func diffEntry(diff pen.LibraryDiff) map[string]any {
+func diffEntry(diff mqt.LibraryDiff) map[string]any {
 	retyped, defaults := []map[string]any{}, []map[string]any{}
 	for _, r := range diff.TokensRetyped {
 		retyped = append(retyped, map[string]any{"name": r.Name, "from": r.From, "to": r.To})
@@ -62,7 +62,7 @@ func breakingEntries(breaking []projects.DesignBreakage) []map[string]any {
 	return out
 }
 
-func lossEntries(losses []pen.BindingLoss) []map[string]any {
+func lossEntries(losses []mqt.BindingLoss) []map[string]any {
 	out := []map[string]any{}
 	for _, loss := range losses {
 		out = append(out, map[string]any{"token": loss.Token, "reason": loss.Reason})

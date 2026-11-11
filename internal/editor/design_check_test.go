@@ -2,10 +2,10 @@ package editor
 
 import (
 	"encoding/json"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,11 +17,11 @@ func checkFixture(t *testing.T) (*canvas, string) {
 	t.Helper()
 	doc := seededCheckDocument(t)
 	s := newCanvas(doc)
-	path := filepath.Join(doc.Dir(), "romlin.pen")
+	path := filepath.Join(doc.Dir(), "romlin.mqt")
 	return s, path
 }
 
-func seededCheckDocument(t *testing.T) *pen.Document {
+func seededCheckDocument(t *testing.T) *mqt.Document {
 	t.Helper()
 	dir := t.TempDir()
 	for _, name := range harnessFiles {
@@ -33,12 +33,12 @@ func seededCheckDocument(t *testing.T) *pen.Document {
 			t.Fatal(err)
 		}
 	}
-	f, err := os.Open(filepath.Join(dir, "romlin.pen"))
+	f, err := os.Open(filepath.Join(dir, "romlin.mqt"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	doc, err := pen.Parse(f, dir)
+	doc, err := mqt.Parse(f, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestCheckDesignToolReportsFindings(t *testing.T) {
 	var out struct {
 		FilePath string
 		Message  string
-		Findings []pen.BindingFinding
+		Findings []mqt.BindingFinding
 	}
 	raw, _ := json.Marshal(res)
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -66,7 +66,7 @@ func TestCheckDesignToolReportsFindings(t *testing.T) {
 	if out.FilePath != path || out.Message != "" {
 		t.Errorf("result = %+v", out)
 	}
-	kinds := map[string]pen.BindingFinding{}
+	kinds := map[string]mqt.BindingFinding{}
 	for _, f := range out.Findings {
 		kinds[f.NodeID+"/"+f.Kind] = f
 	}
@@ -96,7 +96,7 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 		t.Fatalf("findings = %+v", findings)
 	}
 	literal := findings[0]
-	if literal.Kind != pen.FindingLiteral {
+	if literal.Kind != mqt.FindingLiteral {
 		literal = findings[1]
 	}
 	before := s.WS.UndoDepth()
@@ -109,7 +109,7 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 	if v := s.Doc.Find(literal.NodeID).Props["fill"]; v != literal.SuggestedTokens[0] {
 		t.Errorf("fill = %v", v)
 	}
-	if rest := s.scopedFindings(); len(rest) != 1 || rest[0].Kind != pen.FindingMissingToken {
+	if rest := s.scopedFindings(); len(rest) != 1 || rest[0].Kind != mqt.FindingMissingToken {
 		t.Errorf("after the fix: %+v", rest)
 	}
 

@@ -6,9 +6,9 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -45,7 +45,7 @@ func writeHarnessPhoto(dir string) error {
 
 // newHarnessFillEditor opens an editor on a fresh document made by build, in
 // the seeded project's folder so the picture beside it resolves.
-func newHarnessFillEditor(fixtures string, build func(doc *pen.Document), prepare func(cv *canvas)) (*editorApp, func(), error) {
+func newHarnessFillEditor(fixtures string, build func(doc *mqt.Document), prepare func(cv *canvas)) (*editorApp, func(), error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -55,7 +55,7 @@ func newHarnessFillEditor(fixtures string, build func(doc *pen.Document), prepar
 		cleanup()
 		return nil, nil, err
 	}
-	doc := pen.NewDocument()
+	doc := mqt.NewDocument()
 	doc.SetDir(dir)
 	build(doc)
 	cv := newCanvas(doc)
@@ -66,8 +66,8 @@ func newHarnessFillEditor(fixtures string, build func(doc *pen.Document), prepar
 	return a, cleanup, nil
 }
 
-func harnessFillsDocument(doc *pen.Document) {
-	doc.AddChild(nil, &pen.Node{ID: harnessFillsNode, Type: "rectangle", Props: map[string]any{
+func harnessFillsDocument(doc *mqt.Document) {
+	doc.AddChild(nil, &mqt.Node{ID: harnessFillsNode, Type: "rectangle", Props: map[string]any{
 		"name": "Hero card", "x": 40., "y": 40., "width": 360., "height": 220., "cornerRadius": 18.,
 		"fill": []any{
 			"#2F2A6B",
@@ -84,8 +84,8 @@ func harnessFillsDocument(doc *pen.Document) {
 	}})
 }
 
-func harnessCropDocument(doc *pen.Document) {
-	doc.AddChild(nil, &pen.Node{ID: harnessCropNode, Type: "rectangle", Props: map[string]any{
+func harnessCropDocument(doc *mqt.Document) {
+	doc.AddChild(nil, &mqt.Node{ID: harnessCropNode, Type: "rectangle", Props: map[string]any{
 		"name": "Photo", "x": 40., "y": 40., "width": 300., "height": 200., "cornerRadius": 12.,
 		"fill": map[string]any{"type": "image", "url": "./" + harnessPhoto, "mode": "cover"},
 	}})
@@ -107,7 +107,7 @@ func harnessDragFrom(cv *canvas, from, to P) {
 func harnessMoveGradientEnd(cv *canvas) {
 	handles, _ := cv.gradientHandles()
 	for _, h := range handles {
-		if h.Kind == pen.HandleEnd {
+		if h.Kind == mqt.HandleEnd {
 			harnessDragFrom(cv, h.at, P{h.at.X - 150, h.at.Y - 60})
 			return
 		}
@@ -117,11 +117,11 @@ func harnessMoveGradientEnd(cv *canvas) {
 func harnessMoveCroppedImage(cv *canvas) {
 	e := cv.FindPath(harnessCropNode)
 	frame, _ := cv.fillFrameOf(e)
-	paint := pen.FillList(e.Node.Props["fill"])[0].(map[string]any)
+	paint := mqt.FillList(e.Node.Props["fill"])[0].(map[string]any)
 	rect, _ := cv.imageRect(e, paint, frame.box)
-	corner := frame.screen(pen.Pt{X: rect.X + rect.W, Y: rect.Y + rect.H})
+	corner := frame.screen(mqt.Pt{X: rect.X + rect.W, Y: rect.Y + rect.H})
 	harnessDragFrom(cv, corner, P{corner.X + 90, corner.Y + 60})
-	middle := frame.screen(pen.Pt{X: frame.box.W / 2, Y: frame.box.H / 2})
+	middle := frame.screen(mqt.Pt{X: frame.box.W / 2, Y: frame.box.H / 2})
 	harnessDragFrom(cv, middle, P{middle.X - 120, middle.Y - 40})
 }
 

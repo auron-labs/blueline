@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"penpoc/internal/history"
-	"penpoc/internal/session"
+	"maquette/internal/history"
+	"maquette/internal/session"
 	"slices"
 )
 

@@ -10,12 +10,12 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maquette/internal/appdata"
+	"maquette/internal/mqt"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"penpoc/internal/appdata"
-	"penpoc/internal/pen"
 	"regexp"
 	"slices"
 	"strconv"
@@ -121,10 +121,10 @@ func (s *Session) MissingFontLoad() (fetch, arrived func()) {
 	return fetch, arrived
 }
 
-func fontFacesIn(d *pen.Document) map[string][]fontFace {
+func fontFacesIn(d *mqt.Document) map[string][]fontFace {
 	faces := map[string][]fontFace{}
 	for _, root := range d.Children {
-		root.Each(func(n *pen.Node) bool {
+		root.Each(func(n *mqt.Node) bool {
 			if n.Type != "text" && n.Type != "note" {
 				return true
 			}
@@ -150,7 +150,7 @@ func fontCacheDir(family string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(base, "penpoc", "fonts", strings.ToLower(url.PathEscape(family))), nil
+	return filepath.Join(base, "maquette", "fonts", strings.ToLower(url.PathEscape(family))), nil
 }
 
 // registerCachedFont registers every cached face of family and reports

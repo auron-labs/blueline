@@ -13,12 +13,12 @@ package tools
 import (
 	"errors"
 	"fmt"
+	"maquette/internal/libraries"
+	"maquette/internal/libraries/seed"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 	"path/filepath"
-	"penpoc/internal/libraries"
-	"penpoc/internal/libraries/seed"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 	"slices"
 	"strings"
 )
@@ -54,17 +54,17 @@ func (c *toolCall) projectAt(projectPath string) (projects.Project, error) {
 	if err != nil {
 		return projects.Project{}, err
 	}
-	want := pen.CanonicalDocumentPath(projectPath)
+	want := mqt.CanonicalDocumentPath(projectPath)
 	for _, p := range registered {
-		if pen.CanonicalDocumentPath(p.Path) != want {
+		if mqt.CanonicalDocumentPath(p.Path) != want {
 			continue
 		}
-		if c.turn != nil && (c.turn.project == nil || pen.CanonicalDocumentPath(c.turn.project.Path) != want) {
+		if c.turn != nil && (c.turn.project == nil || mqt.CanonicalDocumentPath(c.turn.project.Path) != want) {
 			return projects.Project{}, c.turn.scopeError(projectPath)
 		}
 		return p, nil
 	}
-	return projects.Project{}, fmt.Errorf("%s is not a registered Penpoc project", projectPath)
+	return projects.Project{}, fmt.Errorf("%s is not a registered Maquette project", projectPath)
 }
 
 // findVendored is the project's vendored library that ref names: its folder
@@ -81,7 +81,7 @@ func findVendored(project projects.Project, ref string) (projects.VendoredLibrar
 	var names []string
 	for _, lib := range vendored {
 		if strings.EqualFold(ref, lib.Slug) || lib.Err == nil && (strings.EqualFold(ref, lib.Name) || ref == lib.ID) ||
-			filepath.IsAbs(ref) && pen.CanonicalDocumentPath(ref) == pen.CanonicalDocumentPath(lib.Path) {
+			filepath.IsAbs(ref) && mqt.CanonicalDocumentPath(ref) == mqt.CanonicalDocumentPath(lib.Path) {
 			return lib, nil
 		}
 		names = append(names, lib.Slug)
@@ -126,7 +126,7 @@ func findGlobal(store libraries.Store, ref string) (libraries.Library, error) {
 
 // libraryDocument is the library document at path: the open session's, else
 // the file's.
-func (h *Host) libraryDocument(path string) (*pen.Document, error) {
+func (h *Host) libraryDocument(path string) (*mqt.Document, error) {
 	if s := h.Session(path); s != nil {
 		return s.Doc, nil
 	}
@@ -138,7 +138,7 @@ type componentEntry struct {
 	Name string `json:"name"`
 }
 
-func componentEntries(d *pen.Document) []componentEntry {
+func componentEntries(d *mqt.Document) []componentEntry {
 	entries := []componentEntry{}
 	for _, n := range d.Components() {
 		entries = append(entries, componentEntry{ID: n.ID, Name: n.Label()})
@@ -190,8 +190,8 @@ func (c *toolCall) vendoredEntry(lib projects.VendoredLibrary, store libraries.S
 }
 
 func designSystemEntry(path string) map[string]any {
-	name := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(path), ".pen"), ".lib")
-	if system, err := pen.ReadDesignSystem(path); err == nil && system.DesignSystem() != nil && system.DesignSystem().Title != "" {
+	name := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(path), ".mqt"), ".lib")
+	if system, err := mqt.ReadDesignSystem(path); err == nil && system.DesignSystem() != nil && system.DesignSystem().Title != "" {
 		name = system.DesignSystem().Title
 	}
 	return map[string]any{"name": name, "filePath": path}
@@ -268,12 +268,12 @@ func (c contractArg) value() (any, error) {
 	if c.Default == nil {
 		return nil, nil
 	}
-	return pen.ParseLiteral(c.Type, fmt.Sprint(c.Default))
+	return mqt.ParseLiteral(c.Type, fmt.Sprint(c.Default))
 }
 
 // editStoredLibrary applies fn to the stored library's document and saves it,
 // sealing the new revision.
-func editStoredLibrary(lib libraries.Library, fn func(*pen.Document) error) error {
+func editStoredLibrary(lib libraries.Library, fn func(*mqt.Document) error) error {
 	doc, err := LoadDesign(lib.Path)
 	if err != nil {
 		return err
@@ -285,7 +285,7 @@ func editStoredLibrary(lib libraries.Library, fn func(*pen.Document) error) erro
 }
 
 // withContract replaces the starter contract with the one the caller asked for.
-func withContract(doc *pen.Document, contract []contractArg) error {
+func withContract(doc *mqt.Document, contract []contractArg) error {
 	meta := doc.ComponentLibrary()
 	for _, token := range slices.Clone(meta.Contract) {
 		if err := doc.RemoveContractToken(token.Name, true); err != nil {
@@ -326,11 +326,11 @@ func (c *toolCall) createLibrary() (any, error) {
 	}
 	// Check the contract before anything is written.
 	if p.Contract != nil {
-		if err := withContract(pen.NewComponentLibrary("check", "check"), p.Contract); err != nil {
+		if err := withContract(mqt.NewComponentLibrary("check", "check"), p.Contract); err != nil {
 			return nil, fmt.Errorf("create_library: %w", err)
 		}
 	}
-	lib, err := store.CreateWith(p.Name, func(doc *pen.Document) error {
+	lib, err := store.CreateWith(p.Name, func(doc *mqt.Document) error {
 		doc.ComponentLibrary().Description = strings.TrimSpace(p.Description)
 		if p.Contract == nil {
 			return nil
@@ -513,7 +513,7 @@ func (c *toolCall) stopUsingLibrary() (any, error) {
 
 // librarySummaries lists the libraries a design imports for get_app_state:
 // the full catalogue is in get_style.
-func librarySummaries(d *pen.Document) []map[string]any {
+func librarySummaries(d *mqt.Document) []map[string]any {
 	var out []map[string]any
 	for _, lib := range d.LibraryContexts() {
 		bound, unbound := []string{}, []string{}

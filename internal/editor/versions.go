@@ -7,10 +7,10 @@ import (
 	"bytes"
 	"fmt"
 	"log"
+	"maquette/internal/history"
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -41,7 +41,7 @@ func recordVersion(path string, data []byte, reason history.Reason) {
 	}
 }
 
-func recordDocumentVersion(doc *mygo.Document[*pen.Document], reason history.Reason) {
+func recordDocumentVersion(doc *mygo.Document[*mqt.Document], reason history.Reason) {
 	if doc.Path() == "" {
 		return
 	}
@@ -56,7 +56,7 @@ func recordDocumentVersion(doc *mygo.Document[*pen.Document], reason history.Rea
 // trackVersions records a version whenever the document's file is written
 // with its current content, and moves the history along when the file is
 // renamed. It returns the function that stops tracking.
-func trackVersions(doc *mygo.Document[*pen.Document]) (stop func()) {
+func trackVersions(doc *mygo.Document[*mqt.Document]) (stop func()) {
 	path := doc.Path()
 	return doc.OnStateChange(func(st mygo.DocumentState) {
 		if st.Path == "" {
@@ -94,13 +94,13 @@ func moveVersions(from, to string) {
 // restoreVersion replaces the session's document with a stored version as
 // one undo step.
 func (s *canvas) restoreVersion(data []byte) error {
-	version, err := pen.Parse(bytes.NewReader(data), s.Doc.Dir())
+	version, err := mqt.Parse(bytes.NewReader(data), s.Doc.Dir())
 	if err != nil {
 		return err
 	}
 	version.ThemeOverride = s.Doc.ThemeOverride
 	s.WS.Coalesce("")
-	if err := s.WS.Edit("Restore version", func(d *pen.Document) error { d.ReplaceWith(version); return nil }); err != nil {
+	if err := s.WS.Edit("Restore version", func(d *mqt.Document) error { d.ReplaceWith(version); return nil }); err != nil {
 		return err
 	}
 	return nil
@@ -143,9 +143,9 @@ func (a *editorApp) selectVersion(i int) {
 		return
 	}
 	data, err := a.readVersion(b.versions[i])
-	var doc *pen.Document
+	var doc *mqt.Document
 	if err == nil {
-		doc, err = pen.Parse(bytes.NewReader(data), filepath.Dir(b.path))
+		doc, err = mqt.Parse(bytes.NewReader(data), filepath.Dir(b.path))
 	}
 	if err != nil {
 		log.Printf("history: preview %s: %v", b.path, err)

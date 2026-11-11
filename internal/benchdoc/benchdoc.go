@@ -1,4 +1,4 @@
-// Package benchdoc generates large, deterministic .pen documents on disk for
+// Package benchdoc generates large, deterministic .mqt documents on disk for
 // the model and editor benchmarks. It is only imported from test files.
 package benchdoc
 
@@ -49,15 +49,15 @@ type Paths struct {
 // auto-layout screens that import it, bind tokens and instantiate library
 // components with descendant overrides.
 func MultiScreen(dir string) (Paths, error) {
-	p := Paths{Design: filepath.Join(dir, "screens.pen"), Library: filepath.Join(dir, "kit.lib.pen")}
+	p := Paths{Design: filepath.Join(dir, "screens.mqt"), Library: filepath.Join(dir, "kit.lib.mqt")}
 	if err := writeJSON(p.Library, designSystem()); err != nil {
 		return p, err
 	}
 	doc := map[string]any{
-		"version": "2.22",
-		"imports": map[string]any{"ds": "kit.lib.pen"},
-		"themes":  map[string]any{"mode": []any{"Light", "Dark"}},
-		"penpoc":  map[string]any{"schemaVersion": 1, "designSystemAlias": "ds"},
+		"version":  "1",
+		"imports":  map[string]any{"ds": "kit.lib.mqt"},
+		"themes":   map[string]any{"mode": []any{"Light", "Dark"}},
+		"maquette": map[string]any{"schemaVersion": 1, "designSystemAlias": "ds"},
 		"variables": map[string]any{
 			"brand": map[string]any{"type": "color", "value": "#6D28D9"},
 		},
@@ -82,9 +82,9 @@ func designSystem() map[string]any {
 	}
 	number := func(v float64) map[string]any { return map[string]any{"type": "number", "value": v} }
 	return map[string]any{
-		"version": "2.22",
-		"themes":  map[string]any{"mode": []any{"Light", "Dark"}},
-		"penpoc":  map[string]any{"schemaVersion": 1, "designSystem": map[string]any{"title": "Bench kit"}},
+		"version":  "1",
+		"themes":   map[string]any{"mode": []any{"Light", "Dark"}},
+		"maquette": map[string]any{"schemaVersion": 1, "designSystem": map[string]any{"title": "Bench kit"}},
 		"variables": map[string]any{
 			"surface": colour("#FFFFFF", "#111827"),
 			"raised":  colour("#F3F4F6", "#1F2937"),
@@ -220,7 +220,7 @@ func cell(id string, kind int) map[string]any {
 // ImageHeavy writes DistinctImages PNGs and a design whose Boards boards hold
 // ImagesPerBoard image-filled rectangles each, reusing the PNGs by index.
 func ImageHeavy(dir string) (Paths, error) {
-	p := Paths{Design: filepath.Join(dir, "gallery.pen")}
+	p := Paths{Design: filepath.Join(dir, "gallery.mqt")}
 	for i := range DistinctImages {
 		w := minImageW + (maxImageW-minImageW)*i/(DistinctImages-1)
 		if err := writePNG(filepath.Join(dir, fmt.Sprintf("photo-%02d.png", i)), w, w*imageAspectNum/imageAspectDen, int64(i)); err != nil {
@@ -260,7 +260,7 @@ func ImageHeavy(dir string) (Paths, error) {
 			"width": boardW, "height": "fit_content", "layout": "vertical", "gap": 8, "padding": 8, "fill": "#FFFFFF", "children": rows,
 		}
 	}
-	return p, writeJSON(p.Design, map[string]any{"version": "2.22", "children": boards})
+	return p, writeJSON(p.Design, map[string]any{"version": "1", "children": boards})
 }
 
 // writePNG writes a photo-like picture: smooth colour gradients plus

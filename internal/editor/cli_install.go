@@ -1,12 +1,12 @@
 package editor
 
 // cli_install.go holds the "Command line tool" state shared by Settings and
-// the dashboard: whether penpoc-cli is installed for terminal use and
+// the dashboard: whether maquette-cli is installed for terminal use and
 // matches this app. Checks and installs run off the UI thread.
 
 import (
-	"penpoc/internal/errreport"
-	"penpoc/internal/tools"
+	"maquette/internal/errreport"
+	"maquette/internal/tools"
 
 	"github.com/egoist/mygo"
 )

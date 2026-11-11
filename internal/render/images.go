@@ -11,9 +11,9 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
@@ -27,7 +27,7 @@ type ImageCache struct {
 }
 
 type layerKey struct {
-	node  *pen.Node
+	node  *mqt.Node
 	stage int
 }
 
@@ -67,7 +67,7 @@ func NewImageCache() *ImageCache {
 }
 
 // Get returns the decoded image for a URL, or nil on failure.
-func (c *ImageCache) Get(d *pen.Document, url string) *ui.Bitmap {
+func (c *ImageCache) Get(d *mqt.Document, url string) *ui.Bitmap {
 	it := c.lookup(d, url)
 	if it == nil {
 		return nil
@@ -75,7 +75,7 @@ func (c *ImageCache) Get(d *pen.Document, url string) *ui.Bitmap {
 	return it.bmp
 }
 
-func (c *ImageCache) Info(d *pen.Document, url string) (w, h int, err error) {
+func (c *ImageCache) Info(d *mqt.Document, url string) (w, h int, err error) {
 	it := c.lookup(d, url)
 	if it == nil {
 		return 0, 0, errors.New("not requested")
@@ -83,7 +83,7 @@ func (c *ImageCache) Info(d *pen.Document, url string) (w, h int, err error) {
 	return it.w, it.h, it.err
 }
 
-func (c *ImageCache) lookup(d *pen.Document, url string) *cacheItem {
+func (c *ImageCache) lookup(d *mqt.Document, url string) *cacheItem {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	path, err := d.ResolveURI(url)

@@ -1,16 +1,16 @@
 package editor
 
 // agent_skills.go lets a person pick a skill for one Agent request: a bundled
-// skill, the project's .pen/SKILL.md, or a SKILL.md they added. Added skills
+// skill, the project's .maquette/SKILL.md, or a SKILL.md they added. Added skills
 // stay where they are and are read when a request is sent.
 
 import (
 	"errors"
 	"fmt"
+	"maquette/internal/errreport"
+	"maquette/internal/tools"
 	"os"
 	"path/filepath"
-	"penpoc/internal/errreport"
-	"penpoc/internal/tools"
 	"slices"
 	"strings"
 
@@ -73,7 +73,7 @@ func (a *editorApp) skillInstructions(s agentSkill) (string, error) {
 		}
 		text, err := tools.ProjectGuidance(*project)
 		if err != nil {
-			return "", fmt.Errorf("The project guidance could not be read: %w. Remove it from this request or restore .pen/SKILL.md.", err)
+			return "", fmt.Errorf("The project guidance could not be read: %w. Remove it from this request or restore .maquette/SKILL.md.", err)
 		}
 		return text, nil
 	}

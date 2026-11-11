@@ -3,11 +3,11 @@ package editor
 import (
 	"image"
 	"image/png"
+	"maquette/internal/markup"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/markup"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 	"strings"
 	"testing"
 )
@@ -16,9 +16,9 @@ import (
 // given fill, at the given scale.
 func exportText(t *testing.T, fill string, scale float64) *image.RGBA {
 	t.Helper()
-	src := `{"version":"2.22","children":[{"id":"t","type":"text","x":0,"y":0,"width":400,"height":120,
+	src := `{"version":"1","children":[{"id":"t","type":"text","x":0,"y":0,"width":400,"height":120,
 	 "content":"MMMM","fontFamily":"Inter","fontSize":110,"fontWeight":"900","fill":` + fill + `}]}`
-	doc, err := pen.Parse(strings.NewReader(src), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(src), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,11 +107,11 @@ func TestDisabledGradientTextFallsBackToTheSolidFill(t *testing.T) {
 }
 
 func TestHTMLGradientAndMeshTextClipToGlyphs(t *testing.T) {
-	src := `{"version":"2.22","children":[
+	src := `{"version":"1","children":[
 	 {"id":"g","type":"text","x":0,"y":0,"content":"Gradient","fontSize":40,"fill":` + redToBlue + `},
 	 {"id":"m","type":"text","x":0,"y":60,"content":"Mesh","fontSize":40,"fill":{"type":"mesh_gradient","columns":2,"rows":2,"colors":["#FF0000","#00FF00","#0000FF","#FFFF00"]}},
 	 {"id":"s","type":"text","x":0,"y":120,"content":"Solid","fontSize":40,"fill":"#123456"}]}`
-	doc, err := pen.Parse(strings.NewReader(src), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(src), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,8 +129,8 @@ func TestHTMLGradientAndMeshTextClipToGlyphs(t *testing.T) {
 }
 
 func TestTextLayersEditTheirFillsAsAList(t *testing.T) {
-	src := `{"version":"2.22","children":[{"id":"t","type":"text","x":0,"y":0,"width":200,"height":100,"content":"Hi","fontSize":40,"fill":"#FF0000"}]}`
-	doc, err := pen.Parse(strings.NewReader(src), t.TempDir())
+	src := `{"version":"1","children":[{"id":"t","type":"text","x":0,"y":0,"width":200,"height":100,"content":"Hi","fontSize":40,"fill":"#FF0000"}]}`
+	doc, err := mqt.Parse(strings.NewReader(src), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

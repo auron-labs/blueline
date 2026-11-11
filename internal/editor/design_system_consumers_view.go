@@ -6,9 +6,9 @@ package editor
 
 import (
 	"fmt"
+	"maquette/internal/mqt"
+	"maquette/internal/tools"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/tools"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -25,7 +25,7 @@ type tokenPrompt struct {
 	failed   bool
 }
 
-func designName(path string) string { return strings.TrimSuffix(filepath.Base(path), ".pen") }
+func designName(path string) string { return strings.TrimSuffix(filepath.Base(path), ".mqt") }
 
 func designCount(n int) string {
 	if n == 1 {
@@ -78,7 +78,7 @@ func (a *editorApp) requestTokenRename(from, to string) error {
 // in the designs that import it: each is opened and changed in one undoable
 // edit, saved with the editor's normal autosave.
 func (a *editorApp) renameToken(from, to string, inConsumers bool) error {
-	err := a.catalogueEdit("Rename token", "rename-"+from, func(d *pen.Document) error { return d.RenameVariable(from, to) })
+	err := a.catalogueEdit("Rename token", "rename-"+from, func(d *mqt.Document) error { return d.RenameVariable(from, to) })
 	if err != nil || !inConsumers {
 		a.catalogue.prompt = nil
 		return err
@@ -114,8 +114,8 @@ func (a *editorApp) requestTokenRemoval(name string) {
 }
 
 func (a *editorApp) removeToken(name string) {
-	err := a.catalogueEdit("Remove token", "", func(d *pen.Document) error {
-		return d.ApplySystemOps([]pen.SystemOp{{Op: "removeToken", Name: name}})
+	err := a.catalogueEdit("Remove token", "", func(d *mqt.Document) error {
+		return d.ApplySystemOps([]mqt.SystemOp{{Op: "removeToken", Name: name}})
 	})
 	if err != nil {
 		message := strings.TrimPrefix(err.Error(), "operations[0] (removeToken): ")

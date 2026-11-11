@@ -1,9 +1,9 @@
 package libraries
 
 import (
+	"maquette/internal/libraries/seed"
 	"os"
 	"path/filepath"
-	"penpoc/internal/libraries/seed"
 	"testing"
 )
 

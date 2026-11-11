@@ -2,8 +2,8 @@ package editor
 
 import (
 	"cmp"
+	"maquette/internal/mqt"
 	"math"
-	"penpoc/internal/pen"
 	"slices"
 	"strconv"
 )
@@ -38,7 +38,7 @@ const equalGapEpsilon = 0.01
 // already exists between two other siblings of the same row (or column when
 // horizontal is false). Sitting between two siblings also snaps to equal gaps
 // on both sides.
-func equalSpacingSnap(moving pen.Rect, sibs []pen.Rect, horizontal bool, tol float64) spacingSnap {
+func equalSpacingSnap(moving mqt.Rect, sibs []mqt.Rect, horizontal bool, tol float64) spacingSnap {
 	if !horizontal {
 		moving = transpose(moving)
 		sibs = slices.Clone(sibs)
@@ -55,21 +55,21 @@ func equalSpacingSnap(moving pen.Rect, sibs []pen.Rect, horizontal bool, tol flo
 	return res
 }
 
-func transpose(r pen.Rect) pen.Rect { return pen.Rect{X: r.Y, Y: r.X, W: r.H, H: r.W} }
+func transpose(r mqt.Rect) mqt.Rect { return mqt.Rect{X: r.Y, Y: r.X, W: r.H, H: r.W} }
 
 type gapCandidate struct {
 	delta float64
 	gap   float64 // the gap the snapped placement shares with the row
 }
 
-func equalSpacingSnapRow(moving pen.Rect, sibs []pen.Rect, tol float64) spacingSnap {
-	var row []pen.Rect
+func equalSpacingSnapRow(moving mqt.Rect, sibs []mqt.Rect, tol float64) spacingSnap {
+	var row []mqt.Rect
 	for _, s := range sibs {
 		if overlap(moving.Y, moving.Y+moving.H, s.Y, s.Y+s.H) > 0 {
 			row = append(row, s)
 		}
 	}
-	slices.SortFunc(row, func(a, b pen.Rect) int { return cmp.Compare(a.X, b.X) })
+	slices.SortFunc(row, func(a, b mqt.Rect) int { return cmp.Compare(a.X, b.X) })
 
 	// gaps between consecutive siblings of the row
 	var existing []spacingMark
@@ -81,7 +81,7 @@ func equalSpacingSnapRow(moving pen.Rect, sibs []pen.Rect, tol float64) spacingS
 	}
 
 	// nearest sibling on each side of the moving rect
-	var left, right *pen.Rect
+	var left, right *mqt.Rect
 	for i := range row {
 		s := &row[i]
 		if s.X+s.W <= moving.X+moving.W/2 {
@@ -137,7 +137,7 @@ func equalSpacingSnapRow(moving pen.Rect, sibs []pen.Rect, tol float64) spacingS
 
 func overlap(a0, a1, b0, b1 float64) float64 { return min(a1, b1) - max(a0, b0) }
 
-func overlapMid(a, b pen.Rect) float64 {
+func overlapMid(a, b mqt.Rect) float64 {
 	return (max(a.Y, b.Y) + min(a.Y+a.H, b.Y+b.H)) / 2
 }
 
@@ -145,7 +145,7 @@ func overlapMid(a, b pen.Rect) float64 {
 // gap between facing edges when they are apart on an axis, otherwise the
 // offsets between their matching edges (the paddings, when one contains the
 // other).
-func hoverDistances(sel, target pen.Rect) []spacingMark {
+func hoverDistances(sel, target mqt.Rect) []spacingMark {
 	marks := axisDistances(sel, target)
 	for _, m := range axisDistances(transpose(sel), transpose(target)) {
 		m.Horizontal = false
@@ -156,7 +156,7 @@ func hoverDistances(sel, target pen.Rect) []spacingMark {
 
 // axisDistances measures along X. Each mark sits at the middle of the
 // selection's Y range, or of the overlap when the two share one.
-func axisDistances(sel, target pen.Rect) []spacingMark {
+func axisDistances(sel, target mqt.Rect) []spacingMark {
 	at := (sel.Y + sel.Y + sel.H) / 2
 	if overlap(sel.Y, sel.Y+sel.H, target.Y, target.Y+target.H) > 0 {
 		at = overlapMid(sel, target)

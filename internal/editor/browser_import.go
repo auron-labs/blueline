@@ -12,9 +12,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/tools"
+	"maquette/internal/errreport"
+	"maquette/internal/mqt"
+	"maquette/internal/tools"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -61,7 +61,7 @@ func (b *browserPane) importDone(err error) {
 	}
 }
 
-func (a *editorApp) importNodePage(page *mygo.Page, origin *pen.Expanded) {
+func (a *editorApp) importNodePage(page *mygo.Page, origin *mqt.Expanded) {
 	x, y := 0.0, 0.0
 	if box, ok := a.cv.layout().Boxes[origin]; ok {
 		x, y = box.X+box.W+40, box.Y
@@ -129,7 +129,7 @@ func (a *editorApp) startPick(forShot bool) {
 	}
 	var id [8]byte
 	_, _ = rand.Read(id[:])
-	token := "__penpoc_" + hex.EncodeToString(id[:])
+	token := "__maquette_" + hex.EncodeToString(id[:])
 	ctx, cancel := context.WithCancel(context.Background())
 	b.picking, b.pickForShot, b.pickToken, b.stopPick, b.notice = true, forShot, token, cancel, ""
 	page := b.view.Page()

@@ -2,12 +2,12 @@ package editor
 
 import (
 	"bytes"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
+	"maquette/internal/tools"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
-	"penpoc/internal/tools"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -19,15 +19,15 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if _, _, err := projects.Register(nil, p.Name, p.Path); err != nil {
 		t.Fatal(err)
 	}
-	systemPath, err := projects.ImportDesign(p, filepath.Join("..", "..", "fixtures", "romlin.lib.pen"))
+	systemPath, err := projects.ImportDesign(p, filepath.Join("..", "..", "fixtures", "romlin.lib.mqt"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	consumerPath, err := projects.CreateNamedDesignUsingSystem(p, "Untitled", systemPath, pen.Theme{"mode": "Cabinet"})
+	consumerPath, err := projects.CreateNamedDesignUsingSystem(p, "Untitled", systemPath, mqt.Theme{"mode": "Cabinet"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	library, err := pen.ReadDesignSystem(systemPath)
+	library, err := mqt.ReadDesignSystem(systemPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,8 +43,8 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := newCanvas(d)
-	sample := parseFixture(t, "romlin.pen")
-	if err := s.WS.EditSimple("Draw example", func(d *pen.Document) {
+	sample := parseFixture(t, "romlin.mqt")
+	if err := s.WS.EditSimple("Draw example", func(d *mqt.Document) {
 		d.Variables = sample.Clone().Variables
 		d.AddChild(nil, sample.Children[0].Clone())
 		d.FindLocal("screen").Set("fill", "#FFFFFF")
@@ -107,7 +107,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	oldTools := appTools
 	appTools = newTestHost(map[string]*session.Session{systemPath: source.cv.Session, consumerPath: s.Session})
 	t.Cleanup(func() { appTools = oldTools })
-	source.cv.systemSavedPath = pen.CanonicalDocumentPath(systemPath)
+	source.cv.systemSavedPath = mqt.CanonicalDocumentPath(systemPath)
 	source.cv.systemSavedBytes, _ = os.ReadFile(systemPath)
 	beforeConsumer, _ := d.Bytes()
 	steps := s.WS.UndoDepth()
@@ -118,7 +118,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if err := catalogue.Click("Undo"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := library.Eval("$palette.accent", pen.Theme{"mode": "Cabinet"}); got != "#B5A8DC" {
+	if got, _ := library.Eval("$palette.accent", mqt.Theme{"mode": "Cabinet"}); got != "#B5A8DC" {
 		t.Fatal("catalogue undo failed", got)
 	}
 	if err := catalogue.Click("Redo"); err != nil {
@@ -169,7 +169,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	replaceCatalogueInput(t, catalogue, "Search design system", "game-card")
 	saveSystemUIArtifact(t, catalogue, "romlin-game-card-console.png")
 	saveBindingDocument(t, d, consumerPath)
-	if err := source.cv.WS.Edit("Rename spacing", func(d *pen.Document) error { return d.RenameVariable("space.md", "space.medium") }); err != nil {
+	if err := source.cv.WS.Edit("Rename spacing", func(d *mqt.Document) error { return d.RenameVariable("space.md", "space.medium") }); err != nil {
 		t.Fatal(err)
 	}
 	saveBindingDocument(t, library, systemPath)
@@ -209,16 +209,16 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if got, _ := d.Eval(d.FindLocal("body-copy").Str("fill"), d.DefaultTheme()); got != "#339966" {
 		t.Fatal("imported alias application failed", got)
 	}
-	exported, report, err := pen.ExportDesignTokens(library, pen.Theme{"mode": "Console"})
+	exported, report, err := mqt.ExportDesignTokens(library, mqt.Theme{"mode": "Console"})
 	if err != nil || len(report.Diagnostics) != 0 {
 		t.Fatalf("selected-mode export: %v %+v", err, report)
 	}
-	parsed, err := pen.ParseDesignTokens(exported)
+	parsed, err := mqt.ParseDesignTokens(exported)
 	if err != nil {
 		t.Fatal(err)
 	}
-	imported := pen.NewDesignSystem("Roundtrip")
-	if _, err := pen.NewWorkspace(imported).ImportDesignTokens(parsed, pen.Theme{"mode": "Console"}, nil); err != nil {
+	imported := mqt.NewDesignSystem("Roundtrip")
+	if _, err := mqt.NewWorkspace(imported).ImportDesignTokens(parsed, mqt.Theme{"mode": "Console"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := imported.Eval("$color.imported.action", nil); got != "#339966" || imported.Variables["color.action.primary"].Value.([]any)[0].(map[string]any)["value"] != "$palette.accent" {

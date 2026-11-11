@@ -7,7 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"penpoc/internal/tools"
+	"maquette/internal/tools"
 	"strconv"
 	"strings"
 	"testing"

@@ -9,9 +9,9 @@ package session
 import (
 	"errors"
 	"fmt"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"math"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,22 +35,22 @@ var shapeStyleKeys = []string{
 }
 
 type layer struct {
-	e     *pen.Expanded
-	chain pen.Chain
-	box   pen.Rect
+	e     *mqt.Expanded
+	chain mqt.Chain
+	box   mqt.Rect
 }
 
 type pathContext struct {
-	d     *pen.Document
-	laid  *pen.LaidOut
-	order map[*pen.Expanded]int
+	d     *mqt.Document
+	laid  *mqt.LaidOut
+	order map[*mqt.Expanded]int
 }
 
-func newPathContext(d *pen.Document, meas pen.Measurer) *pathContext {
+func newPathContext(d *mqt.Document, meas mqt.Measurer) *pathContext {
 	laid := d.Layout(meas)
-	c := &pathContext{d: d, laid: laid, order: map[*pen.Expanded]int{}}
-	var walk func(e *pen.Expanded)
-	walk = func(e *pen.Expanded) {
+	c := &pathContext{d: d, laid: laid, order: map[*mqt.Expanded]int{}}
+	var walk func(e *mqt.Expanded)
+	walk = func(e *mqt.Expanded) {
 		c.order[e] = len(c.order)
 		for _, k := range e.Children {
 			walk(k)
@@ -93,15 +93,15 @@ func (c *pathContext) outline(l layer) (*vec.Path, error) {
 
 // toParent maps points of l's layout frame into the frame that parent's
 // children are laid out in, relative to the parent's origin.
-func (c *pathContext) toParent(l layer, parent *pen.Expanded) func(x, y float64) (float64, float64) {
-	var target pen.Chain
-	var origin pen.Rect
+func (c *pathContext) toParent(l layer, parent *mqt.Expanded) func(x, y float64) (float64, float64) {
+	var target mqt.Chain
+	var origin mqt.Rect
 	if parent != nil {
 		target = c.d.ChainOf(c.laid, parent)
 		origin = c.laid.Boxes[parent]
 	}
 	return func(x, y float64) (float64, float64) {
-		p := target.ToLayout(l.chain.ToDoc(pen.Point{X: x, Y: y}))
+		p := target.ToLayout(l.chain.ToDoc(mqt.Point{X: x, Y: y}))
 		return p.X - origin.X, p.Y - origin.Y
 	}
 }
@@ -122,7 +122,7 @@ func closed(p *vec.Path) *vec.Path {
 // BooleanShapes combines the shapes named by ids into one path layer that
 // replaces them at the bottom-most shape's place, keeping its appearance.
 // Subtract removes every other shape from the bottom-most one.
-func BooleanShapes(d *pen.Document, meas pen.Measurer, op string, ids []string) (*pen.Node, error) {
+func BooleanShapes(d *mqt.Document, meas mqt.Measurer, op string, ids []string) (*mqt.Node, error) {
 	label, ok := BooleanLabels[op]
 	if !ok {
 		return nil, fmt.Errorf("unknown boolean operation %q: use union, subtract, intersect or exclude", op)
@@ -182,7 +182,7 @@ func BooleanShapes(d *pen.Document, meas pen.Measurer, op string, ids []string) 
 	}
 	for _, key := range shapeStyleKeys {
 		if v, ok := style.Props[key]; ok {
-			result.Set(key, pen.CloneValue(v))
+			result.Set(key, mqt.CloneValue(v))
 		}
 	}
 	container, index := style.Parent(), style.Index()
@@ -195,7 +195,7 @@ func BooleanShapes(d *pen.Document, meas pen.Measurer, op string, ids []string) 
 
 // OutlineStroke replaces the stroke of the shape id with a filled path layer
 // above it. The shape keeps its fill; a shape with no fill is replaced.
-func OutlineStroke(d *pen.Document, meas pen.Measurer, id string) (*pen.Node, error) {
+func OutlineStroke(d *mqt.Document, meas mqt.Measurer, id string) (*mqt.Node, error) {
 	c := newPathContext(d, meas)
 	l, err := c.shape(id)
 	if err != nil {
@@ -234,10 +234,10 @@ func OutlineStroke(d *pen.Document, meas pen.Measurer, id string) (*pen.Node, er
 	if err != nil {
 		return nil, err
 	}
-	result.Set("fill", pen.CloneValue(n.Props["stroke"]))
+	result.Set("fill", mqt.CloneValue(n.Props["stroke"]))
 	for _, key := range []string{"opacity", "theme"} {
 		if v, ok := n.Props[key]; ok {
-			result.Set(key, pen.CloneValue(v))
+			result.Set(key, mqt.CloneValue(v))
 		}
 	}
 	if hasPaint(n.Props["fill"]) {
@@ -254,10 +254,10 @@ func OutlineStroke(d *pen.Document, meas pen.Measurer, id string) (*pen.Node, er
 }
 
 func hasPaint(v any) bool {
-	return slices.ContainsFunc(pen.FillList(v), pen.PaintEnabled)
+	return slices.ContainsFunc(mqt.FillList(v), mqt.PaintEnabled)
 }
 
-func strokeEnds(d *pen.Document, n *pen.Node, t pen.Theme) (vec.Capper, vec.Joiner) {
+func strokeEnds(d *mqt.Document, n *mqt.Node, t mqt.Theme) (vec.Capper, vec.Joiner) {
 	cap := vec.ButtCap
 	switch s, _ := d.StrokeLinecap(n, t); s {
 	case "round":
@@ -278,7 +278,7 @@ func strokeEnds(d *pen.Document, n *pen.Node, t pen.Theme) (vec.Capper, vec.Join
 // pathLayer builds the path node for p, whose points are in the frame that
 // parent's children are laid out in. A parent that arranges its children
 // would move the node, so the node is positioned absolutely there.
-func (c *pathContext) pathLayer(name string, p *vec.Path, parent *pen.Expanded) (*pen.Node, error) {
+func (c *pathContext) pathLayer(name string, p *vec.Path, parent *mqt.Expanded) (*mqt.Node, error) {
 	b := p.Bounds()
 	if b.W() <= 0 || b.H() <= 0 {
 		return nil, errors.New("The result has no area.")
@@ -293,7 +293,7 @@ func (c *pathContext) pathLayer(name string, p *vec.Path, parent *pen.Expanded) 
 			props["layoutPosition"] = "absolute"
 		}
 	}
-	return &pen.Node{Type: "path", ID: c.d.NewID("path"), Props: props}, nil
+	return &mqt.Node{Type: "path", ID: c.d.NewID("path"), Props: props}, nil
 }
 
 func round3(v float64) float64 { return math.Round(v*1000) / 1000 }
@@ -320,6 +320,6 @@ func pathData(p *vec.Path) string {
 	return sb.String()
 }
 
-func PathEditable(e *pen.Expanded) bool {
+func PathEditable(e *mqt.Expanded) bool {
 	return e.Ref == nil && shapeTypes[e.Node.Type]
 }

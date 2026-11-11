@@ -3,10 +3,10 @@ package editor
 import (
 	"errors"
 	"fmt"
+	"maquette/internal/errreport"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
 	"path/filepath"
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
 	"reflect"
 	"slices"
 	"strings"
@@ -77,10 +77,10 @@ func (a *editorApp) startNavigation() {
 				designs, err = projects.DiscoverDesigns(*p)
 			}
 			resolvedPath := path
-			documentPath := pen.CanonicalDocumentPath(path)
+			documentPath := mqt.CanonicalDocumentPath(path)
 			if p != nil {
-				if rel, err := filepath.Rel(pen.CanonicalDocumentPath(projects.DesignDir(p.Path)), documentPath); err == nil {
-					documentPath = filepath.Join(p.Path, ".pen", rel)
+				if rel, err := filepath.Rel(mqt.CanonicalDocumentPath(projects.DesignDir(p.Path)), documentPath); err == nil {
+					documentPath = filepath.Join(p.Path, ".maquette", rel)
 				}
 			}
 			snap := &navSnapshot{registered, p, designs, err, resolvedPath, documentPath, projectsLoaded}
@@ -162,7 +162,7 @@ func (a *editorApp) documentbar(c *ui.Context) {
 					if a.activeProject() != nil {
 						for _, design := range a.nav.designs {
 							if !slices.ContainsFunc(open, func(doc documentHandle) bool {
-								return pen.CanonicalDocumentPath(doc.Path()) == pen.CanonicalDocumentPath(design.Path)
+								return mqt.CanonicalDocumentPath(doc.Path()) == mqt.CanonicalDocumentPath(design.Path)
 							}) {
 								closed = append(closed, design)
 							}
@@ -251,14 +251,14 @@ func (a *editorApp) designTab(c *ui.Context, doc documentHandle) {
 	})
 }
 
-// renameDesign renames the design's file to name, keeping the .pen extension.
+// renameDesign renames the design's file to name, keeping the .mqt extension.
 func (a *editorApp) renameDesign(doc documentHandle, name string) {
 	name = strings.TrimSpace(name)
 	if name == "" || name == doc.State().Name {
 		return
 	}
-	if !strings.HasSuffix(name, ".pen") {
-		name += ".pen"
+	if !strings.HasSuffix(name, ".mqt") {
+		name += ".mqt"
 	}
 	if _, err := renameOpenDesign(doc, name); err != nil {
 		reportError(err)
@@ -385,9 +385,9 @@ func openProjectDesign(path string) (string, error) {
 // tabs without taking the selection from the design being worked on, and an
 // open design stays where it is.
 func openDesignAsTab(path string) (string, error) {
-	want := pen.CanonicalDocumentPath(path)
+	want := mqt.CanonicalDocumentPath(path)
 	for _, doc := range docs.Documents() {
-		if pen.CanonicalDocumentPath(doc.Path()) == want {
+		if mqt.CanonicalDocumentPath(doc.Path()) == want {
 			return doc.Path(), nil
 		}
 	}
@@ -399,9 +399,9 @@ func openDesignAsTab(path string) (string, error) {
 // closeProjectDesign closes a design's editor window for good: its unsaved
 // edits are dropped rather than kept as a recovery copy.
 func closeProjectDesign(path string) {
-	want := pen.CanonicalDocumentPath(path)
+	want := mqt.CanonicalDocumentPath(path)
 	for _, doc := range docs.Documents() {
-		if pen.CanonicalDocumentPath(doc.Path()) != want {
+		if mqt.CanonicalDocumentPath(doc.Path()) != want {
 			continue
 		}
 		doc.SetEdited(false)
@@ -454,7 +454,7 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 					a.showProjectDashboard("", false)
 				}
 				if m.Item("Open document…").Chosen() {
-					if _, err := docs.OpenDialog(); err != nil && !errors.Is(err, mygo.ErrCanceled) {
+					if err := openDesignDialog(a.win, a.activeProject()); err != nil {
 						reportError(err)
 					}
 				}
@@ -494,7 +494,7 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 								ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 									components.Icon(c, lucide.FilePen()).Size(14, 14)
 									components.Text(c, filepath.Base(design.Path)).FontSize(12).SingleLine().Grow(1)
-									if design.System && linked != "" && pen.CanonicalDocumentPath(design.Path) == linked {
+									if design.System && linked != "" && mqt.CanonicalDocumentPath(design.Path) == linked {
 										components.Text(c, "Linked").FontSize(11).TextColor(p.accent)
 									}
 								})

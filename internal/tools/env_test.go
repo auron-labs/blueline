@@ -1,10 +1,10 @@
 package tools
 
 import (
-	"penpoc/internal/agent"
-	"penpoc/internal/history"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
+	"maquette/internal/agent"
+	"maquette/internal/history"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 	"sync"
 )
 

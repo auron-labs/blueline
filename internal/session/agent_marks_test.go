@@ -2,13 +2,13 @@ package session
 
 import (
 	"fmt"
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"testing"
 	"time"
 )
 
 func TestAgentMarksStayBounded(t *testing.T) {
-	s := New(pen.NewDocument())
+	s := New(mqt.NewDocument())
 	for i := range 500 {
 		s.MarkAgent(true, fmt.Sprintf("n%d", i))
 	}

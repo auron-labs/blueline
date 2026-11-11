@@ -3,10 +3,10 @@ package editor
 import (
 	"errors"
 	"maps"
+	"maquette/internal/errreport"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
 	"path/filepath"
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
 	"slices"
 
 	"github.com/egoist/mygo"
@@ -21,8 +21,8 @@ type systemDocumentDialog struct {
 	project projects.Project
 	title   string
 	source  string
-	system  *pen.Document
-	modes   pen.Theme
+	system  *mqt.Document
+	modes   mqt.Theme
 	err     string
 }
 
@@ -31,8 +31,8 @@ func newSystemDocumentDialog(p projects.Project) systemDocumentDialog {
 }
 
 func newDesignUsingSystemDialog(p projects.Project, path string) systemDocumentDialog {
-	d := systemDocumentDialog{open: true, project: p, source: path, modes: pen.Theme{}}
-	system, err := pen.ReadDesignSystem(path)
+	d := systemDocumentDialog{open: true, project: p, source: path, modes: mqt.Theme{}}
+	system, err := mqt.ReadDesignSystem(path)
 	if err != nil {
 		d.err = err.Error()
 		return d
@@ -53,7 +53,7 @@ func (d *systemDocumentDialog) view(c *ui.Context, create func()) {
 		if d.source == "" {
 			components.Text(c, "System name")
 			components.TextBox(c.Key("system-title"), &d.title, components.TextBoxOptions{}).Label("System name").Disabled(d.busy)
-			components.Text(c, "Saved in your project's .pen folder as a native .lib.pen document.").Wrap().TextColor(appPalette(c).muted)
+			components.Text(c, "Saved in your project's .maquette folder as a native .lib.mqt document.").Wrap().TextColor(appPalette(c).muted)
 		} else if d.system != nil {
 			components.Text(c, d.system.DesignSystem().Title)
 			components.Text(c, "Choose the design's initial modes. These control the artwork, independently of app appearance.").Wrap().TextColor(appPalette(c).muted)
@@ -85,7 +85,7 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 		return
 	}
 	d.busy, d.err = true, ""
-	p, title, source, modes := d.project, d.title, d.source, pen.Theme(maps.Clone(d.modes))
+	p, title, source, modes := d.project, d.title, d.source, mqt.Theme(maps.Clone(d.modes))
 	go func() {
 		defer errreport.Recover()
 		var path string
@@ -130,8 +130,8 @@ func (a *editorApp) systemAssets(c *ui.Context) {
 	if !saved {
 		components.Text(c, "Save the design before attaching a system.").Wrap().TextColor(appPalette(c).muted)
 	}
-	if s.Doc.Penpoc != nil && s.Doc.Penpoc.DesignSystemAlias != "" {
-		alias := s.Doc.Penpoc.DesignSystemAlias
+	if s.Doc.Maquette != nil && s.Doc.Maquette.DesignSystemAlias != "" {
+		alias := s.Doc.Maquette.DesignSystemAlias
 		label := alias
 		if lib := s.Doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
 			label = lib.DesignSystem().Title
@@ -172,7 +172,7 @@ func (a *editorApp) suggestProjectSystems(c *ui.Context) {
 }
 
 func (a *editorApp) chooseDesignSystem() {
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: "Choose design system", Filters: []mygo.FileFilter{{Name: "Design system (.lib.pen)", Extensions: []string{"pen"}}}})
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: "Choose design system", Filters: []mygo.FileFilter{{Name: "Design systems (.lib.mqt, .lib.pen)", Extensions: []string{"mqt", "pen"}}}})
 	if err != nil {
 		if !errors.Is(err, mygo.ErrCanceled) {
 			a.systemError = err.Error()
@@ -182,7 +182,19 @@ func (a *editorApp) chooseDesignSystem() {
 	if len(paths) == 0 {
 		return
 	}
-	a.attachDesignSystem(paths[0])
+	path := paths[0]
+	if projects.IsPenDevFile(path) {
+		project := a.activeProject()
+		if project == nil {
+			a.systemError = "Choose a project to import this design system into."
+			return
+		}
+		if path, err = projects.ImportDesign(*project, path); err != nil {
+			a.systemError = err.Error()
+			return
+		}
+	}
+	a.attachDesignSystem(path)
 }
 
 func (a *editorApp) attachDesignSystem(path string) {

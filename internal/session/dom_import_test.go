@@ -1,12 +1,12 @@
 package session
 
 import (
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 	"strings"
 	"testing"
 )
@@ -25,7 +25,7 @@ func readCapture(t *testing.T) []byte {
 func romlinSession(t *testing.T) *Session {
 	t.Helper()
 	dir := t.TempDir()
-	for _, name := range []string{"romlin.lib.pen", "romlin.pen"} {
+	for _, name := range []string{"romlin.lib.mqt", "romlin.mqt"} {
 		data, err := os.ReadFile(filepath.Join("..", "..", "fixtures", name))
 		if err != nil {
 			t.Fatal(err)
@@ -34,12 +34,12 @@ func romlinSession(t *testing.T) *Session {
 			t.Fatal(err)
 		}
 	}
-	f, err := os.Open(filepath.Join(dir, "romlin.pen"))
+	f, err := os.Open(filepath.Join(dir, "romlin.mqt"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	doc, err := pen.Parse(f, dir)
+	doc, err := mqt.Parse(f, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,13 +57,13 @@ func importPayload(s *Session, data []byte, x, y float64) error {
 
 func plainSession(t *testing.T) *Session {
 	t.Helper()
-	d := pen.NewDocument()
+	d := mqt.NewDocument()
 	d.SetDir(t.TempDir())
 	s := New(d)
 	return s
 }
 
-func importedPage(t *testing.T, s *Session) *pen.Node {
+func importedPage(t *testing.T, s *Session) *mqt.Node {
 	t.Helper()
 	before := s.WS.UndoDepth()
 	if err := importPayload(s, readCapture(t), 1000, 40); err != nil {
@@ -75,10 +75,10 @@ func importedPage(t *testing.T, s *Session) *pen.Node {
 	return s.Doc.Children[len(s.Doc.Children)-1]
 }
 
-func child(t *testing.T, n *pen.Node, path ...string) *pen.Node {
+func child(t *testing.T, n *mqt.Node, path ...string) *mqt.Node {
 	t.Helper()
 	for _, name := range path {
-		var next *pen.Node
+		var next *mqt.Node
 		for _, c := range n.Children {
 			if c.Str("name") == name && next == nil {
 				next = c
@@ -100,7 +100,7 @@ func TestImportDOMCaptureBuildsLayers(t *testing.T) {
 		t.Fatalf("page = %s %q at x=%g", page.Type, page.Str("name"), x)
 	}
 	ids := map[string]bool{}
-	page.Each(func(n *pen.Node) bool {
+	page.Each(func(n *mqt.Node) bool {
 		if ids[n.ID] {
 			t.Errorf("duplicate id %q", n.ID)
 		}
@@ -251,9 +251,9 @@ func TestImportDOMCaptureBindsTokensOfTheAttachedSystem(t *testing.T) {
 
 	// The design check agrees: nothing imported is left as a copied value.
 	imported := map[string]bool{}
-	page.Each(func(n *pen.Node) bool { imported[n.ID] = true; return true })
+	page.Each(func(n *mqt.Node) bool { imported[n.ID] = true; return true })
 	for _, f := range s.Doc.CheckBindings() {
-		if imported[f.NodeID] && f.Kind == pen.FindingLiteral {
+		if imported[f.NodeID] && f.Kind == mqt.FindingLiteral {
 			t.Errorf("literal left on %s: %+v", f.NodeID, f)
 		}
 	}
@@ -286,7 +286,7 @@ func TestImportDOMCaptureRejectsBadPayloads(t *testing.T) {
 }
 
 func TestImportDOMCaptureNeedsASavedDesignForImages(t *testing.T) {
-	d := pen.NewDocument()
+	d := mqt.NewDocument()
 	s := New(d)
 	if err := importPayload(s, readCapture(t), 0, 0); err == nil || !strings.Contains(err.Error(), "save the design") {
 		t.Fatalf("err = %v", err)
@@ -341,8 +341,8 @@ func TestFreeSpotIsRightOfExistingContent(t *testing.T) {
 	if x, y := s.FreeSpot(); x != 0 || y != 0 {
 		t.Fatalf("empty canvas spot = %g,%g", x, y)
 	}
-	s.WS.EditSimple("Add", func(d *pen.Document) {
-		d.AddChild(nil, &pen.Node{Type: "frame", ID: "a", Props: map[string]any{"x": 100.0, "y": 50.0, "width": 300.0, "height": 200.0}})
+	s.WS.EditSimple("Add", func(d *mqt.Document) {
+		d.AddChild(nil, &mqt.Node{Type: "frame", ID: "a", Props: map[string]any{"x": 100.0, "y": 50.0, "width": 300.0, "height": 200.0}})
 	})
 	s.InvalidateLayout()
 	if x, y := s.FreeSpot(); x != 480 || y != 50 {

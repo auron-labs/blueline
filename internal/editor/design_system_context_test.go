@@ -2,13 +2,13 @@ package editor
 
 import (
 	"bytes"
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"testing"
 )
 
 func TestDesignSystemContextBindingsAndIsolation(t *testing.T) {
-	d := parseFixture(t, "romlin.pen")
-	d.ThemeOverride = pen.Theme{"mode": "Console"}
+	d := parseFixture(t, "romlin.mqt")
+	d.ThemeOverride = mqt.Theme{"mode": "Console"}
 	before, _ := d.Bytes()
 	context := d.DesignSystemContext()
 	if context.Alias != "romlin" || context.Title != "Romlin" || context.ActiveTheme["mode"] != "Console" || context.Themes["mode"][0] != "Cabinet" {
@@ -26,11 +26,11 @@ func TestDesignSystemContextBindingsAndIsolation(t *testing.T) {
 	if after, _ := d.Bytes(); !bytes.Equal(after, before) || d.Library("romlin").Themes["mode"][0] != "Cabinet" || d.Library("romlin").DesignSystem().TextStyles["body"].Properties["fontSize"] != "$type.body.size" {
 		t.Fatal("context shared authoritative data")
 	}
-	local := parseFixture(t, "romlin.lib.pen").DesignSystemContext()
+	local := parseFixture(t, "romlin.lib.mqt").DesignSystemContext()
 	if local.Alias != "" || local.Tokens["$color.action.primary"].Value != "$palette.accent" || local.Components["game-card"].Name == "" {
 		t.Fatal("library context must use local references")
 	}
-	if pen.NewDocument().DesignSystemContext() != nil {
+	if mqt.NewDocument().DesignSystemContext() != nil {
 		t.Fatal("ordinary document acquired a system")
 	}
 	d.DropLibrary("romlin")

@@ -1,14 +1,14 @@
 package editor
 
 import (
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
-const textHotkeyDoc = `{"version":"2.22","variables":{"size":{"type":"number","value":20}},"children":[
+const textHotkeyDoc = `{"version":"1","variables":{"size":{"type":"number","value":20}},"children":[
  {"type":"frame","id":"one","x":0,"y":0,"width":600,"height":400,"layout":"none","children":[
   {"type":"text","id":"a","x":10,"y":10,"content":"A","fontSize":16,"fontWeight":400},
   {"type":"text","id":"b","x":10,"y":60,"content":"B","fontSize":30,"fontWeight":700,"fontStyle":"italic"},
@@ -20,7 +20,7 @@ const textHotkeyDoc = `{"version":"2.22","variables":{"size":{"type":"number","v
 
 func textHotkeySession(t *testing.T, paths ...string) *canvas {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(textHotkeyDoc), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(textHotkeyDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

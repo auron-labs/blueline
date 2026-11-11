@@ -6,7 +6,7 @@ package editor
 
 import (
 	"fmt"
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -23,20 +23,20 @@ type effectFocus struct {
 
 // effectChoices are the kinds the inspector can create, in menu order.
 var effectChoices = []struct{ kind, label string }{
-	{pen.EffectDropShadow, "Drop shadow"},
-	{pen.EffectInnerShadow, "Inner shadow"},
-	{pen.EffectLayerBlur, "Layer blur"},
-	{pen.EffectBackgroundBlur, "Background blur"},
+	{mqt.EffectDropShadow, "Drop shadow"},
+	{mqt.EffectInnerShadow, "Inner shadow"},
+	{mqt.EffectLayerBlur, "Layer blur"},
+	{mqt.EffectBackgroundBlur, "Background blur"},
 }
 
 func effectLabel(effect any) string {
-	kind := pen.EffectKind(effect)
+	kind := mqt.EffectKind(effect)
 	for _, choice := range effectChoices {
 		if choice.kind == kind {
 			return choice.label
 		}
 	}
-	if kind == pen.EffectShader {
+	if kind == mqt.EffectShader {
 		return "Shader"
 	}
 	return kind
@@ -44,9 +44,9 @@ func effectLabel(effect any) string {
 
 // effectFocusFor points the focus at e's first effect, unless e is already the
 // focused layer, which keeps the chosen effect.
-func (cv *canvas) effectFocusFor(e *pen.Expanded) {
+func (cv *canvas) effectFocusFor(e *mqt.Expanded) {
 	path := e.Path()
-	n := len(pen.EffectList(e.Node.Props["effect"]))
+	n := len(mqt.EffectList(e.Node.Props["effect"]))
 	if cv.effectFocus.path != path {
 		cv.effectFocus = effectFocus{path: path}
 	}
@@ -55,14 +55,14 @@ func (cv *canvas) effectFocusFor(e *pen.Expanded) {
 	}
 }
 
-func (s *canvas) setEffect(e *pen.Expanded, label string, effect any) {
+func (s *canvas) setEffect(e *mqt.Expanded, label string, effect any) {
 	s.setListProp(e, "effect", label, effect)
 }
 
-func (a *editorApp) effectSection(c *ui.Context, e *pen.Expanded) {
+func (a *editorApp) effectSection(c *ui.Context, e *mqt.Expanded) {
 	s := a.cv
 	s.effectFocusFor(e)
-	effects := pen.EffectList(e.Node.Props["effect"])
+	effects := mqt.EffectList(e.Node.Props["effect"])
 	ui.Column(c.Key("effects-" + e.Path())).FillWidth().Gap(6).Children(func() {
 		for i := range effects {
 			a.effectRow(c, e, effects, i)
@@ -74,17 +74,17 @@ func (a *editorApp) effectSection(c *ui.Context, e *pen.Expanded) {
 			for _, choice := range effectChoices {
 				if m.Item(choice.label).Chosen() {
 					s.effectFocus.index = len(effects)
-					s.setEffect(e, "Add effect", pen.AddEffect(e.Node.Props["effect"], pen.NewEffect(choice.kind)))
+					s.setEffect(e, "Add effect", mqt.AddEffect(e.Node.Props["effect"], mqt.NewEffect(choice.kind)))
 				}
 			}
 		})
 	})
 }
 
-func (a *editorApp) effectRow(c *ui.Context, e *pen.Expanded, effects []any, i int) {
+func (a *editorApp) effectRow(c *ui.Context, e *mqt.Expanded, effects []any, i int) {
 	s := a.cv
 	effect := effects[i]
-	enabled := pen.EffectEnabled(effect)
+	enabled := mqt.EffectEnabled(effect)
 	row := ui.Row(c.Key(fmt.Sprintf("effect-%s-%d", e.Path(), i))).FillWidth().Gap(2).AlignItems(ui.Center).Padding(0, 2).Radius(6)
 	if i == s.effectFocus.index {
 		row.Background(appPalette(c).selected)
@@ -95,7 +95,7 @@ func (a *editorApp) effectRow(c *ui.Context, e *pen.Expanded, effects []any, i i
 			eye, label = lucide.EyeOff(), fmt.Sprintf("Show effect %d", i+1)
 		}
 		components.IconButton(c, eye, label, components.IconButtonCompact).OnClick(func() {
-			s.setEffect(e, "Toggle effect", pen.SetEffectEnabled(e.Node.Props["effect"], i, !enabled))
+			s.setEffect(e, "Toggle effect", mqt.SetEffectEnabled(e.Node.Props["effect"], i, !enabled))
 		})
 		pick := components.Button(c, "", components.ButtonGhost).Label(fmt.Sprintf("Select effect %d, %s", i+1, effectLabel(effect))).Grow(1).MinWidth(0).Padding(0, 4).Height(26)
 		pick.Children(func() {
@@ -109,17 +109,17 @@ func (a *editorApp) effectRow(c *ui.Context, e *pen.Expanded, effects []any, i i
 		}
 		components.IconButton(c, lucide.X(), fmt.Sprintf("Remove effect %d", i+1), components.IconButtonCompact).OnClick(func() {
 			s.effectFocus.index = max(0, min(s.effectFocus.index, len(effects)-2))
-			s.setEffect(e, "Remove effect", pen.RemoveEffect(e.Node.Props["effect"], i))
+			s.setEffect(e, "Remove effect", mqt.RemoveEffect(e.Node.Props["effect"], i))
 		})
 	})
 }
 
-func (a *editorApp) effectDetail(c *ui.Context, e *pen.Expanded, i int) {
+func (a *editorApp) effectDetail(c *ui.Context, e *mqt.Expanded, i int) {
 	s := a.cv
 	value := e.Node.Props["effect"]
-	effect := pen.EffectList(value)[i]
+	effect := mqt.EffectList(value)[i]
 	m, _ := effect.(map[string]any)
-	kind := pen.EffectKind(effect)
+	kind := mqt.EffectKind(effect)
 	key := fmt.Sprintf("%s-%d", e.Path(), i)
 	edit := func(label string, next any) { s.setEffect(e, label, next) }
 	// typed edits to one field merge into a single undo step
@@ -129,7 +129,7 @@ func (a *editorApp) effectDetail(c *ui.Context, e *pen.Expanded, i int) {
 	}
 
 	ui.Column(c.Key("effect-detail-"+key)).FillWidth().Gap(6).Padding(6, 0, 0, 22).Children(func() {
-		if kind == pen.EffectShader {
+		if kind == mqt.EffectShader {
 			components.Text(c, "Shader effect").TextColor(appPalette(c).muted)
 			return
 		}
@@ -144,20 +144,20 @@ func (a *editorApp) effectDetail(c *ui.Context, e *pen.Expanded, i int) {
 		ui.Select(c.Key("effect-type-"+key), &current, labels).Label("Effect type").FillWidth().OnChange(func() {
 			for _, choice := range effectChoices {
 				if choice.label == current && choice.kind != kind {
-					edit("Change effect type", pen.ReplaceEffect(value, i, pen.ConvertEffect(effect, choice.kind)))
+					edit("Change effect type", mqt.ReplaceEffect(value, i, mqt.ConvertEffect(effect, choice.kind)))
 				}
 			}
 		})
 
-		if !pen.IsShadowKind(kind) {
+		if !mqt.IsShadowKind(kind) {
 			a.effectNumber(c, e, key+"-radius", "Radius", m["radius"], 0, 500, func(v float64) {
-				typed("Set blur radius", pen.UpdateEffect(value, i, func(p map[string]any) { p["radius"] = v }))
+				typed("Set blur radius", mqt.UpdateEffect(value, i, func(p map[string]any) { p["radius"] = v }))
 			})
 			return
 		}
 		offset, _ := m["offset"].(map[string]any)
 		setOffset := func(axis string, v float64) any {
-			return pen.UpdateEffect(value, i, func(p map[string]any) {
+			return mqt.UpdateEffect(value, i, func(p map[string]any) {
 				o, _ := p["offset"].(map[string]any)
 				if o == nil {
 					o = map[string]any{"x": 0.0, "y": 0.0}
@@ -171,25 +171,25 @@ func (a *editorApp) effectDetail(c *ui.Context, e *pen.Expanded, i int) {
 			a.effectNumber(c, e, key+"-y", "Y", offset["y"], -1e4, 1e4, func(v float64) { typed("Set shadow Y", setOffset("y", v)) })
 		})
 		a.effectNumber(c, e, key+"-blur", "Blur", m["blur"], 0, 500, func(v float64) {
-			typed("Set shadow blur", pen.UpdateEffect(value, i, func(p map[string]any) { p["blur"] = v }))
+			typed("Set shadow blur", mqt.UpdateEffect(value, i, func(p map[string]any) { p["blur"] = v }))
 		})
 		color := m["color"]
 		if color == nil {
 			color = "#00000040"
 		}
 		a.paintColorField(c, e, "effect-color-"+key, "Shadow color", color, func(v any) {
-			edit("Set shadow color", pen.UpdateEffect(value, i, func(p map[string]any) { p["color"] = v }))
+			edit("Set shadow color", mqt.UpdateEffect(value, i, func(p map[string]any) { p["color"] = v }))
 		})
 	})
 }
 
 // effectNumber edits a number of an effect, showing the token a bound value
 // comes from; typing writes a literal.
-func (a *editorApp) effectNumber(c *ui.Context, e *pen.Expanded, key, label string, raw any, lo, hi float64, set func(float64)) {
+func (a *editorApp) effectNumber(c *ui.Context, e *mqt.Expanded, key, label string, raw any, lo, hi float64, set func(float64)) {
 	s := a.cv
-	name, bound := pen.VarName(raw)
+	name, bound := mqt.VarName(raw)
 	resolved, _ := s.Doc.Eval(raw, s.Doc.ThemeAt(e))
-	val, _ := pen.Number(resolved)
+	val, _ := mqt.Number(resolved)
 	ui.Column(c.Key(key)).Grow(1).MinWidth(0).Gap(2).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
 			components.Text(c, label)

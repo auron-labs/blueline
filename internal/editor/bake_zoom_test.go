@@ -3,8 +3,8 @@ package editor
 import (
 	"fmt"
 	"image"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"strings"
 	"testing"
 
@@ -13,11 +13,11 @@ import (
 
 // paintAtZoom paints the fixture at zoom either under a scaling transform or
 // with the zoom baked into the geometry, panned by (-20, -10).
-func paintAtZoom(t *testing.T, doc *pen.Document, zoom float64, baked bool) *image.RGBA {
+func paintAtZoom(t *testing.T, doc *mqt.Document, zoom float64, baked bool) *image.RGBA {
 	t.Helper()
-	laid := doc.Layout(pen.EstimateMeasurer{})
+	laid := doc.Layout(mqt.EstimateMeasurer{})
 	boxes, roots := laid.Boxes, laid.Roots
-	view := pen.Rect{X: 20 / zoom, Y: 10 / zoom, W: 600 / zoom, H: 500 / zoom}
+	view := mqt.Rect{X: 20 / zoom, Y: 10 / zoom, W: 600 / zoom, H: 500 / zoom}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Width(600).Height(500).Draw(func(p *ui.Painter, _ ui.Rect) {
 			if baked {
@@ -38,7 +38,7 @@ func paintAtZoom(t *testing.T, doc *pen.Document, zoom float64, baked bool) *ima
 // bakedZoomDoc has clipped rounded frames, strokes of each alignment, shadows,
 // gradients, mesh gradients, shapes, a rotated child and a blurred layer: everything but text,
 // whose glyph advances differ at each size.
-const bakedZoomDoc = `{"version":"2.22","children":[
+const bakedZoomDoc = `{"version":"1","children":[
  {"id":"a","type":"frame","x":10,"y":10,"width":120,"height":90,"clip":true,"cornerRadius":16,"fill":"#E8EEF8",
   "stroke":"#336699","strokeWidth":3,"strokeAlignment":"inner",
   "effect":[{"type":"shadow","shadowType":"outer","offset":{"x":4,"y":6},"blur":10,"color":"#00000066"},{"type":"shadow","shadowType":"inner","offset":{"x":2,"y":3},"blur":6,"color":"#00000066"}],
@@ -56,7 +56,7 @@ const bakedZoomDoc = `{"version":"2.22","children":[
 // TestBakedZoomMatchesScaledPainter checks that putting the zoom in the
 // geometry draws what a scaling painter transform does.
 func TestBakedZoomMatchesScaledPainter(t *testing.T) {
-	doc, err := pen.Parse(strings.NewReader(bakedZoomDoc), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(bakedZoomDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,16 +83,16 @@ func TestBakedZoomMatchesScaledPainter(t *testing.T) {
 // TestZoomedOutTextStaysInItsBox paints text at a size below the theme's font,
 // where the painter's own line height would push it out of its box.
 func TestZoomedOutTextStaysInItsBox(t *testing.T) {
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
 	 {"id":"f","type":"frame","x":0,"y":0,"width":800,"height":400,"layout":"none","fill":"#FFFFFF","children":[
 	  {"id":"t","type":"text","x":20,"y":100,"width":300,"height":20,"content":"Search","fontSize":14,"lineHeight":1.4,"textGrowth":"fixed-width-height","fill":"#000000"}]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	const zoom = 0.4
-	laid := doc.Layout(pen.EstimateMeasurer{})
+	laid := doc.Layout(mqt.EstimateMeasurer{})
 	boxes, roots := laid.Boxes, laid.Roots
-	view := pen.Rect{W: 600 / zoom, H: 500 / zoom}
+	view := mqt.Rect{W: 600 / zoom, H: 500 / zoom}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Width(600).Height(500).Draw(func(p *ui.Painter, _ ui.Rect) {
 			render.DrawScaled(doc, p, boxes, roots, render.Measurer{Painter: p}, render.NewImageCache(), zoom, &view, true)
@@ -123,7 +123,7 @@ func TestZoomedOutTextStaysInItsBox(t *testing.T) {
 
 // paintSceneAt paints doc on white through the canvas's scene at zoom, panned
 // by (panX, 0).
-func paintSceneAt(t *testing.T, doc *pen.Document, zoom, panX float64) *image.RGBA {
+func paintSceneAt(t *testing.T, doc *mqt.Document, zoom, panX float64) *image.RGBA {
 	t.Helper()
 	s := newCanvas(doc)
 	s.zoom, s.panX, s.panY = zoom, panX, 0
@@ -160,7 +160,7 @@ func TestSubPixelStrokesKeepTheirWeight(t *testing.T) {
 		nodes = append(nodes, fmt.Sprintf(`{"id":"a%d","type":"rectangle","x":%v,"y":10.4,"width":80,"height":100,"cornerRadius":6,"fill":"#FFFFFF","stroke":"#000000","strokeWidth":1,"strokeAlignment":"inner"}`, i, x))
 		nodes = append(nodes, fmt.Sprintf(`{"id":"b%d","type":"rectangle","x":%v,"y":150.4,"width":80,"height":100,"fill":"#FFFFFF","stroke":"#000000","strokeWidth":{"right":1},"strokeAlignment":"inner"}`, i, x))
 	}
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[`+strings.Join(nodes, ",")+`]}`), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[`+strings.Join(nodes, ",")+`]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,9 +6,9 @@ package editor
 import (
 	"errors"
 	"fmt"
-	"penpoc/internal/libraries"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
+	"maquette/internal/libraries"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
 	"strings"
 	"time"
 
@@ -85,7 +85,7 @@ func (l *projectLibraries) applyUpdate(p projects.Project, store libraries.Store
 	l.refreshStatus(store, true)
 }
 
-func lossSummary(losses []pen.BindingLoss) string {
+func lossSummary(losses []mqt.BindingLoss) string {
 	parts := make([]string, len(losses))
 	for i, loss := range losses {
 		parts[i] = fmt.Sprintf("$%s (%s)", loss.Token, loss.Reason)
@@ -158,7 +158,7 @@ func (d *dashboard) libraryUpdateView(c *ui.Context, p projects.Project, lib pro
 	})
 }
 
-func diffLines(c *ui.Context, muted ui.Color, diff pen.LibraryDiff) {
+func diffLines(c *ui.Context, muted ui.Color, diff mqt.LibraryDiff) {
 	section := func(title string, lines []string) {
 		if len(lines) == 0 {
 			return
@@ -168,7 +168,7 @@ func diffLines(c *ui.Context, muted ui.Color, diff pen.LibraryDiff) {
 			components.Text(c, line).Wrap().FontSize(12).TextColor(muted)
 		}
 	}
-	names := func(list []pen.ComponentChange) []string {
+	names := func(list []mqt.ComponentChange) []string {
 		out := make([]string, len(list))
 		for i, comp := range list {
 			out[i] = comp.ID
@@ -178,7 +178,7 @@ func diffLines(c *ui.Context, muted ui.Color, diff pen.LibraryDiff) {
 		}
 		return out
 	}
-	tokens := func(list []pen.ContractToken) []string {
+	tokens := func(list []mqt.ContractToken) []string {
 		out := make([]string, len(list))
 		for i, token := range list {
 			out[i] = fmt.Sprintf("$%s (%s)", token.Name, token.Type)

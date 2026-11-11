@@ -1,15 +1,15 @@
 package editor
 
 import (
+	"maquette/internal/tools"
 	"os"
 	"path/filepath"
-	"penpoc/internal/tools"
 	"testing"
 )
 
 func TestOpeningReportsMissingFiles(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gone.pen")
-	if err := os.WriteFile(path, []byte(`{"version":"2.22","children":[{"id":"image","type":"rectangle","width":10,"height":10,"fill":{"type":"image","url":"missing.png","mode":"cover"}}]}`), 0o600); err != nil {
+	path := filepath.Join(t.TempDir(), "gone.mqt")
+	if err := os.WriteFile(path, []byte(`{"version":"1","children":[{"id":"image","type":"rectangle","width":10,"height":10,"fill":{"type":"image","url":"missing.png","mode":"cover"}}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	doc, err := tools.LoadDesign(path)

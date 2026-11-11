@@ -1,9 +1,9 @@
 package editor
 
 import (
+	"maquette/internal/markup"
 	"os"
 	"path/filepath"
-	"penpoc/internal/markup"
 	"strings"
 	"testing"
 )

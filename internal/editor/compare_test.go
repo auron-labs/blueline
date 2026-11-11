@@ -20,9 +20,9 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
 	"runtime"
 	"sort"
 	"testing"
@@ -50,12 +50,12 @@ type goldenNode struct {
 	Content string  `json:"content,omitempty"`
 }
 
-func collect(d *pen.Document) []goldenNode {
-	laid := d.Layout(pen.EstimateMeasurer{})
+func collect(d *mqt.Document) []goldenNode {
+	laid := d.Layout(mqt.EstimateMeasurer{})
 	boxes, roots := laid.Boxes, laid.Roots
 	var out []goldenNode
-	var walk func(e *pen.Expanded, prefix string)
-	walk = func(e *pen.Expanded, prefix string) {
+	var walk func(e *mqt.Expanded, prefix string)
+	walk = func(e *mqt.Expanded, prefix string) {
 		path := prefix + e.Node.ID
 		gn := goldenNode{Path: path, Type: e.Node.Type}
 		if e.Ref != nil {
@@ -94,7 +94,7 @@ func renderedPath(name string) string {
 	return filepath.Join("../../fixtures", "rendered", name+".png")
 }
 
-func renderFixture(d *pen.Document) *image.RGBA {
+func renderFixture(d *mqt.Document) *image.RGBA {
 	sess := newCanvas(d)
 	app := &editorApp{cv: sess}
 	tt := ui.NewTester(func(c *ui.Context) { app.view(c) }, 1280, 860)
@@ -140,11 +140,11 @@ func firstRenderDifference(got, want image.Image) string {
 
 func TestCompareFixtures(t *testing.T) {
 	names := []string{
-		"nested-frame.pen", "components.pen", "layout-flex.pen",
-		"text-typography.pen", "appearance.pen", "themes.pen",
-		"imports.pen", "exports.pen", "browser-node.pen",
-		"script-node.pen",
-		"romlin.lib.pen", "romlin.pen",
+		"nested-frame.mqt", "components.mqt", "layout-flex.mqt",
+		"text-typography.mqt", "appearance.mqt", "themes.mqt",
+		"imports.mqt", "exports.mqt", "browser-node.mqt",
+		"script-node.mqt",
+		"romlin.lib.mqt", "romlin.mqt",
 	}
 	update := os.Getenv("UPDATE_GOLDEN") == "1"
 	for _, name := range names {
@@ -155,7 +155,7 @@ func TestCompareFixtures(t *testing.T) {
 			}
 			img := renderFixture(d)
 			g := goldenFile{
-				Schema: "penpoc-compare-1", Fixture: name,
+				Schema: "maquette-compare-1", Fixture: name,
 				Nodes:    d.NodeCount(),
 				Expanded: collect(d),
 			}
@@ -199,7 +199,7 @@ func TestCompareFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 			if diff := firstRenderDifference(img, reference); diff != "" {
-				failed := filepath.Join(os.TempDir(), "penpoc-render-"+name+".png")
+				failed := filepath.Join(os.TempDir(), "maquette-render-"+name+".png")
 				_ = os.WriteFile(failed, encodePNG(t, img), 0o644)
 				t.Fatalf("%s render differs: %s; this render is at %s", name, diff, failed)
 			}
@@ -211,11 +211,11 @@ func TestCompareFixtures(t *testing.T) {
 // recorded class of error.
 func TestCompareMalformed(t *testing.T) {
 	expect := map[string]string{
-		"broken.pen":      "not a .pen document",
-		"bad-version.pen": "unsupported .pen version",
-		"dup-ids.pen":     "duplicate id",
-		"missing-ref.pen": "targets missing node",
-		"cycle.pen":       "cycle",
+		"broken.mqt":      "not a .mqt document",
+		"bad-version.mqt": "unsupported .mqt version",
+		"dup-ids.mqt":     "duplicate id",
+		"missing-ref.mqt": "targets missing node",
+		"cycle.mqt":       "cycle",
 	}
 	for name, want := range expect {
 		t.Run(name, func(t *testing.T) {
@@ -224,7 +224,7 @@ func TestCompareMalformed(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer f.Close()
-			d, err := pen.Parse(f, "../../fixtures/malformed")
+			d, err := mqt.Parse(f, "../../fixtures/malformed")
 			if err == nil {
 				err = d.Validate()
 			}
@@ -268,9 +268,9 @@ func TestDashboardView(t *testing.T) {
 	// Point the recents store at a temp HOME so the test owns it.
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("HOME", tmp)
-	for _, name := range []string{"nested-frame.pen", "components.pen", "missing-file.pen"} {
+	for _, name := range []string{"nested-frame.mqt", "components.mqt", "missing-file.mqt"} {
 		p := filepath.Join(tmp, name)
-		if name != "missing-file.pen" {
+		if name != "missing-file.mqt" {
 			src, err := os.ReadFile(filepath.Join("../../fixtures", name))
 			if err != nil {
 				t.Fatal(err)
@@ -303,7 +303,7 @@ func TestDashboardView(t *testing.T) {
 		t.Fatalf("cards: got %d, want 3 (incl. missing file)", n)
 	}
 	// Removing a recent must preserve its file.
-	target := filepath.Join(tmp, "components.pen")
+	target := filepath.Join(tmp, "components.mqt")
 	removeRecent(target)
 	for _, e := range loadRecents() {
 		if e.Path == target {

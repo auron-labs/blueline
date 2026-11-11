@@ -1,21 +1,21 @@
 package tools
 
 import (
+	"maquette/internal/history"
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
 	"testing"
 )
 
-func parseFixture(t *testing.T, name string) *pen.Document {
+func parseFixture(t *testing.T, name string) *mqt.Document {
 	t.Helper()
 	f, err := os.Open(filepath.Join("../../fixtures", name))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	d, err := pen.Parse(f, "../../fixtures")
+	d, err := mqt.Parse(f, "../../fixtures")
 	if err != nil {
 		t.Fatalf("parse %s: %v", name, err)
 	}
@@ -24,10 +24,10 @@ func parseFixture(t *testing.T, name string) *pen.Document {
 
 func writeSystemFixture(t *testing.T, dir, name string) string {
 	t.Helper()
-	d := pen.NewDesignSystem(name)
+	d := mqt.NewDesignSystem(name)
 	d.Themes = map[string][]string{"mode": {"Cabinet", "Console"}}
-	d.AddChild(nil, &pen.Node{ID: "button", Type: "frame", Props: map[string]any{"reusable": true, "width": 120, "height": 40}})
-	path := filepath.Join(dir, name+".lib.pen")
+	d.AddChild(nil, &mqt.Node{ID: "button", Type: "frame", Props: map[string]any{"reusable": true, "width": 120, "height": 40}})
+	path := filepath.Join(dir, name+".lib.mqt")
 	data, err := d.Bytes()
 	if err != nil {
 		t.Fatal(err)

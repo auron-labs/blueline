@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"image/png"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"regexp"
 	"strings"
 	"testing"
@@ -13,7 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const inspectPath = "/p/inspect.pen"
+const inspectPath = "/p/inspect.mqt"
 
 // inspectFixture serves an empty design through the tool socket and an MCP
 // client, as an external agent would reach it.
@@ -25,12 +25,12 @@ type inspectFixture struct {
 
 func newInspectFixture(t *testing.T) *inspectFixture {
 	t.Helper()
-	return newInspectFixtureFrom(t, `{"version":"2.22","children":[]}`)
+	return newInspectFixtureFrom(t, `{"version":"1","children":[]}`)
 }
 
 func newInspectFixtureFrom(t *testing.T, source string) *inspectFixture {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(source), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(source), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -557,10 +557,10 @@ func TestAgentsCombineAndOutlineThroughExecute(t *testing.T) {
 	f := newInspectFixture(t)
 	f.mustExecute(`doc.create("rectangle", {x: 0, y: 0, width: 100, height: 100, fill: "#FF0000"}); doc.create("ellipse", {x: 50, y: 0, width: 100, height: 100, fill: "#00FF00"})`)
 	var ids []string
-	f.s.Doc.EachNode(func(n *pen.Node) bool { ids = append(ids, n.ID); return true })
+	f.s.Doc.EachNode(func(n *mqt.Node) bool { ids = append(ids, n.ID); return true })
 	f.editsOne(`const id = doc.boolean("union", ["` + ids[0] + `", "` + ids[1] + `"]); doc.set(id, "stroke", "#000000"); doc.outlineStroke(id)`)
 	var types []string
-	f.s.Doc.EachNode(func(n *pen.Node) bool { types = append(types, n.Type); return true })
+	f.s.Doc.EachNode(func(n *mqt.Node) bool { types = append(types, n.Type); return true })
 	if strings.Join(types, " ") != "path path" {
 		t.Fatalf("types after union and outline = %v", types)
 	}

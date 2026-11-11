@@ -1,12 +1,12 @@
 package editor
 
 import (
+	"maquette/internal/benchdoc"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/benchdoc"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
-	"penpoc/internal/session"
 	"strings"
 	"testing"
 )
@@ -42,7 +42,7 @@ func forEachEditorKind(b *testing.B, fn func(b *testing.B, bs benchSession, edit
 				b.Fatal(err)
 			}
 			open := func() *session.Session {
-				doc, err := pen.Parse(strings.NewReader(string(data)), filepath.Dir(paths.Design))
+				doc, err := mqt.Parse(strings.NewReader(string(data)), filepath.Dir(paths.Design))
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -60,7 +60,7 @@ func forEachEditorKind(b *testing.B, fn func(b *testing.B, bs benchSession, edit
 func BenchmarkImageDecode(b *testing.B) {
 	forEachEditorKind(b, func(b *testing.B, bs benchSession, _ string) {
 		var urls []string
-		bs.Doc.EachNode(func(n *pen.Node) bool {
+		bs.Doc.EachNode(func(n *mqt.Node) bool {
 			if m, ok := n.Props["fill"].(map[string]any); ok && m["type"] == "image" {
 				urls = append(urls, m["url"].(string))
 			}
@@ -100,7 +100,7 @@ func BenchmarkEditRefresh(b *testing.B) {
 		}
 		contents := [2]string{"Edited A", "Edited B"}
 		for i := 0; b.Loop(); i++ {
-			if err := bs.WS.EditSimple("Edit text", func(*pen.Document) { node.Set("content", contents[i%2]) }); err != nil {
+			if err := bs.WS.EditSimple("Edit text", func(*mqt.Document) { node.Set("content", contents[i%2]) }); err != nil {
 				b.Fatal(err)
 			}
 			bs.InvalidateLayout()

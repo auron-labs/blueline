@@ -10,9 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"maquette/internal/markup"
+	"maquette/internal/mqt"
 	"os"
-	"penpoc/internal/markup"
-	"penpoc/internal/pen"
 	"strings"
 )
 
@@ -64,7 +64,7 @@ func (s *Session) ExportSlidesPDF(path string, scale float64) error {
 	return s.exportPDF(path, slides, scale)
 }
 
-func (s *Session) exportPDF(path string, layers []*pen.Expanded, scale float64) error {
+func (s *Session) exportPDF(path string, layers []*mqt.Expanded, scale float64) error {
 	if scale <= 0 {
 		scale = 2
 	}
@@ -86,7 +86,7 @@ func (s *Session) exportPDF(path string, layers []*pen.Expanded, scale float64) 
 
 // SelectedLayers is the selection in selection order, or an error when
 // nothing exportable is selected.
-func (s *Session) SelectedLayers() ([]*pen.Expanded, error) {
+func (s *Session) SelectedLayers() ([]*mqt.Expanded, error) {
 	layers := s.SelectionNodes()
 	if len(layers) == 0 {
 		return nil, errors.New("select the layers to export")
@@ -94,7 +94,7 @@ func (s *Session) SelectedLayers() ([]*pen.Expanded, error) {
 	return layers, nil
 }
 
-func (s *Session) renderLayer(e *pen.Expanded, scale float64) (*image.RGBA, error) {
+func (s *Session) renderLayer(e *mqt.Expanded, scale float64) (*image.RGBA, error) {
 	b := s.Layout().Boxes[e]
 	if int(b.W*scale) < 1 || int(b.H*scale) < 1 {
 		return nil, fmt.Errorf("%s has no size to export", e.Name())
@@ -102,9 +102,9 @@ func (s *Session) renderLayer(e *pen.Expanded, scale float64) (*image.RGBA, erro
 	return s.renderNode(e, b, scale), nil
 }
 
-func (s *Session) LayerBytes(e *pen.Expanded, format string, scale float64) ([]byte, error) {
+func (s *Session) LayerBytes(e *mqt.Expanded, format string, scale float64) ([]byte, error) {
 	if format == "svg" {
-		return []byte(markup.SVG(s.markupSource(s.Layout().Boxes[e], []*pen.Expanded{e}))), nil
+		return []byte(markup.SVG(s.markupSource(s.Layout().Boxes[e], []*mqt.Expanded{e}))), nil
 	}
 	img, err := s.renderLayer(e, scale)
 	if err != nil {

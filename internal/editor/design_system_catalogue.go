@@ -4,9 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"math"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,7 +20,7 @@ import (
 type catalogueState struct {
 	view                                          int
 	section, query, details                       string
-	preview                                       pen.Theme
+	preview                                       mqt.Theme
 	fields                                        map[string]*catalogueDraft
 	newType, newAxis, newMode, copyMode, newStyle string
 	contractName                                  string
@@ -57,10 +57,10 @@ func (a *editorApp) systemViewSwitch(c *ui.Context) {
 	})
 }
 
-func (a *editorApp) catalogueTheme() pen.Theme {
-	theme := pen.Theme{}
+func (a *editorApp) catalogueTheme() mqt.Theme {
+	theme := mqt.Theme{}
 	if a.catalogue.preview == nil {
-		a.catalogue.preview = pen.Theme{}
+		a.catalogue.preview = mqt.Theme{}
 	}
 	for axis, values := range a.cv.Doc.Themes {
 		if len(values) == 0 {
@@ -262,7 +262,7 @@ func (a *editorApp) catalogueHeading(c *ui.Context, title, description string) {
 	}
 }
 
-func (a *editorApp) catalogueEdit(label, key string, mutate func(*pen.Document) error) error {
+func (a *editorApp) catalogueEdit(label, key string, mutate func(*mqt.Document) error) error {
 	defer a.cv.WS.Coalesce("")
 	if key != "" {
 		a.cv.WS.Coalesce("catalogue:" + key)
@@ -324,14 +324,14 @@ func (a *editorApp) catalogueOverview(c *ui.Context) {
 	a.catalogueHeading(c, "Overview", "Brand guidance for people and the Agent. Changes save with this library.")
 	components.Text(c, "Title").Bold()
 	a.editCatalogueField(c, "system-title", "System title", system.Title, false, false, func(value string) error {
-		return a.catalogueEdit("Edit system title", "title", func(d *pen.Document) error { d.DesignSystem().Title = value; return nil })
+		return a.catalogueEdit("Edit system title", "title", func(d *mqt.Document) error { d.DesignSystem().Title = value; return nil })
 	})
 	if system.Overview != "" {
 		components.Text(c, system.Overview).Wrap().FontSize(15)
 	}
 	components.Text(c, "Guidance").Bold()
 	a.editCatalogueField(c, "system-overview", "Brand guidance", system.Overview, true, false, func(value string) error {
-		return a.catalogueEdit("Edit brand guidance", "overview", func(d *pen.Document) error { d.DesignSystem().Overview = value; return nil })
+		return a.catalogueEdit("Edit brand guidance", "overview", func(d *mqt.Document) error { d.DesignSystem().Overview = value; return nil })
 	})
 	a.catalogueHeading(c, "Modes", "Copy a mode to start with its values. The first mode on each axis is the saved default.")
 	a.modeAuthoring(c)
@@ -347,7 +347,7 @@ func (a *editorApp) modeAuthoring(c *ui.Context) {
 		ui.Row(c.Key("default-" + axis)).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 			components.Text(c, axis+" · default: "+d.Themes[axis][0]).Grow(1).Wrap()
 			components.Button(c, "Set preview as default", components.ButtonSecondary).Label("Set default " + axis).Disabled(theme[axis] == d.Themes[axis][0]).OnClick(func() {
-				a.catalogueEdit("Set default mode", "default-"+axis, func(d *pen.Document) error {
+				a.catalogueEdit("Set default mode", "default-"+axis, func(d *mqt.Document) error {
 					values := d.Themes[axis]
 					index := slices.Index(values, theme[axis])
 					if index < 0 {
@@ -380,7 +380,7 @@ func (a *editorApp) modeAuthoring(c *ui.Context) {
 		}
 		components.Button(c, "Add mode", components.ButtonSecondary).OnClick(func() {
 			axis, target := strings.TrimSpace(a.catalogue.newAxis), strings.TrimSpace(a.catalogue.newMode)
-			if err := a.catalogueEdit("Add mode", "", func(d *pen.Document) error { return d.CopyThemeMode(axis, a.catalogue.copyMode, target) }); err == nil {
+			if err := a.catalogueEdit("Add mode", "", func(d *mqt.Document) error { return d.CopyThemeMode(axis, a.catalogue.copyMode, target) }); err == nil {
 				a.catalogue.preview[axis] = target
 				a.catalogue.newMode = ""
 			}
@@ -465,7 +465,7 @@ func (a *editorApp) catalogueTokens(c *ui.Context, colors bool) {
 								case col == 0:
 									a.tokenNameField(c, name)
 								case col <= len(modes):
-									selection := pen.Theme(maps.Clone(theme))
+									selection := mqt.Theme(maps.Clone(theme))
 									if axis != "" {
 										selection[axis] = modes[col-1]
 									}
@@ -496,14 +496,14 @@ func (a *editorApp) addTokenControls(c *ui.Context, colors bool) {
 	}
 	ui.Row(c.Key("add-token-controls")).Gap(8).AlignItems(ui.Center).Children(func() {
 		if !colors {
-			a.catalogueSelect(c, "Token type", a.catalogue.newType, pen.VariableTypes, func(value string) { a.catalogue.newType = value })
+			a.catalogueSelect(c, "Token type", a.catalogue.newType, mqt.VariableTypes, func(value string) { a.catalogue.newType = value })
 		}
 		components.Button(c, "Add token", components.ButtonSecondary).OnClick(func() {
 			kind := a.catalogue.newType
 			if colors {
 				kind = "color"
 			}
-			a.catalogueEdit("Add token", "", func(d *pen.Document) error {
+			a.catalogueEdit("Add token", "", func(d *mqt.Document) error {
 				d.AddVariable(kind, map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}[kind])
 				return nil
 			})
@@ -527,14 +527,14 @@ func tokenString(value any) string {
 	if value == nil {
 		return ""
 	}
-	if number, ok := pen.Number(value); ok {
+	if number, ok := mqt.Number(value); ok {
 		return strconv.FormatFloat(number, 'f', -1, 64)
 	}
 	return fmt.Sprint(value)
 }
 
-func parseCatalogueValue(d *pen.Document, kind, text string) (any, error) {
-	if name, alias := pen.VarName(text); alias {
+func parseCatalogueValue(d *mqt.Document, kind, text string) (any, error) {
+	if name, alias := mqt.VarName(text); alias {
 		_, target := d.VariableDefinition(name)
 		if target == nil {
 			return nil, fmt.Errorf("unknown token %s", text)
@@ -565,7 +565,7 @@ func parseCatalogueValue(d *pen.Document, kind, text string) (any, error) {
 	return text, nil
 }
 
-func (a *editorApp) tokenValueField(c *ui.Context, name string, theme pen.Theme, sample bool) {
+func (a *editorApp) tokenValueField(c *ui.Context, name string, theme mqt.Theme, sample bool) {
 	d := a.cv.Doc
 	value, _ := d.VariableValue(name, theme)
 	key := "token-value-" + name
@@ -579,7 +579,7 @@ func (a *editorApp) tokenValueField(c *ui.Context, name string, theme pen.Theme,
 		if err != nil {
 			return err
 		}
-		err = a.catalogueEdit("Set token value", key, func(d *pen.Document) error {
+		err = a.catalogueEdit("Set token value", key, func(d *mqt.Document) error {
 			if err := d.SetVariableThemeValue(name, theme, value); err != nil {
 				return err
 			}
@@ -597,7 +597,7 @@ func (a *editorApp) tokenValueField(c *ui.Context, name string, theme pen.Theme,
 		components.Text(c, err.Error()).FontSize(10).Wrap().TextColor(c.Theme().Danger)
 		return
 	}
-	if _, alias := pen.VarName(value); alias {
+	if _, alias := mqt.VarName(value); alias {
 		components.Text(c, "→ "+tokenString(resolved)).FontSize(11).TextColor(appPalette(c).muted).Wrap()
 	}
 	if sample {
@@ -605,7 +605,7 @@ func (a *editorApp) tokenValueField(c *ui.Context, name string, theme pen.Theme,
 	}
 }
 
-func themeLabel(theme pen.Theme) string {
+func themeLabel(theme mqt.Theme) string {
 	parts := []string{}
 	for _, axis := range slices.Sorted(maps.Keys(theme)) {
 		parts = append(parts, axis+"="+theme[axis])
@@ -623,7 +623,7 @@ func (a *editorApp) tokenSample(c *ui.Context, name string, value any) {
 		}
 		return
 	}
-	if number, ok := pen.Number(value); ok {
+	if number, ok := mqt.Number(value); ok {
 		if strings.Contains(strings.ToLower(name), "radius") || strings.Contains(strings.ToLower(name), "corner") {
 			ui.Box(c).Size(44, 32).Radius(float32(max(0, min(number, 16)))).Border(2, appPalette(c).accent)
 		} else {
@@ -639,9 +639,9 @@ func (a *editorApp) tokenMetadataFields(c *ui.Context, name string) {
 	ui.Column(c.Key("token-notes-" + name)).FillWidth().Gap(6).Padding(12).Background(appPalette(c).panel).Radius(6).Children(func() {
 		components.Text(c, "Group · "+name).Bold()
 		group := a.editCatalogueField(c, "token-group-"+name, "Group "+name, metadata.Group, false, false, func(value string) error {
-			return a.catalogueEdit("Edit token group", "group-"+name, func(d *pen.Document) error {
+			return a.catalogueEdit("Edit token group", "group-"+name, func(d *mqt.Document) error {
 				if d.DesignSystem().Tokens == nil {
-					d.DesignSystem().Tokens = map[string]pen.TokenMetadata{}
+					d.DesignSystem().Tokens = map[string]mqt.TokenMetadata{}
 				}
 				m := d.DesignSystem().Tokens[name]
 				m.Group = value
@@ -655,9 +655,9 @@ func (a *editorApp) tokenMetadataFields(c *ui.Context, name string) {
 		}
 		components.Text(c, "Usage notes").Bold()
 		a.editCatalogueField(c, "token-note-"+name, "Usage notes "+name, metadata.Description, true, false, func(value string) error {
-			return a.catalogueEdit("Edit token notes", "notes-"+name, func(d *pen.Document) error {
+			return a.catalogueEdit("Edit token notes", "notes-"+name, func(d *mqt.Document) error {
 				if d.DesignSystem().Tokens == nil {
-					d.DesignSystem().Tokens = map[string]pen.TokenMetadata{}
+					d.DesignSystem().Tokens = map[string]mqt.TokenMetadata{}
 				}
 				m := d.DesignSystem().Tokens[name]
 				m.Description = value
@@ -673,7 +673,7 @@ func (a *editorApp) catalogueTypography(c *ui.Context) {
 	ui.Row(c.Key("add-style")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		components.TextBox(c, &a.catalogue.newStyle, components.TextBoxOptions{}).Label("New text style name").Width(180)
 		components.Button(c, "Add text style", components.ButtonSecondary).OnClick(func() {
-			a.catalogueEdit("Add text style", "", func(d *pen.Document) error { return d.AddCatalogueTextStyle(a.catalogue.newStyle) })
+			a.catalogueEdit("Add text style", "", func(d *mqt.Document) error { return d.AddCatalogueTextStyle(a.catalogue.newStyle) })
 		})
 	})
 	d := a.cv.Doc
@@ -699,7 +699,7 @@ func (a *editorApp) catalogueTypography(c *ui.Context) {
 
 		ui.Column(c.Key("style-"+name)).FillWidth().MinWidth(0).Gap(10).Padding(16).Background(appPalette(c).panel).Radius(8).Border(1, appPalette(c).border).Children(func() {
 			components.Text(c, name).FontSize(16).Bold()
-			node := &pen.Node{Type: "text", Props: map[string]any{"content": "The quick brown fox jumps over the lazy dog.", "width": "fit_content", "height": "fit_content"}}
+			node := &mqt.Node{Type: "text", Props: map[string]any{"content": "The quick brown fox jumps over the lazy dog.", "width": "fit_content", "height": "fit_content"}}
 			for property, ref := range style.Properties {
 				node.Set(property, ref)
 			}
@@ -715,11 +715,11 @@ func (a *editorApp) catalogueTypography(c *ui.Context) {
 				components.Text(c, style.Description).Wrap()
 			}
 			ui.Row(c).FillWidth().Gap(8).Wrap().Children(func() {
-				for _, field := range pen.CatalogueTextFields {
+				for _, field := range mqt.CatalogueTextFields {
 					ui.Column(c.Key(field.Property)).Width(180).Gap(5).Children(func() {
 						components.Text(c, field.Label).Bold().FontSize(11)
 						ref := style.Properties[field.Property]
-						token, alias := pen.VarName(ref)
+						token, alias := mqt.VarName(ref)
 						if alias && !strings.Contains(token, ":") && d.Variables[token] != nil {
 							components.Text(c, ref).FontSize(10).TextColor(appPalette(c).muted).Wrap()
 							a.tokenValueField(c, token, theme, field.Kind == "color")
@@ -730,7 +730,7 @@ func (a *editorApp) catalogueTypography(c *ui.Context) {
 					})
 				}
 			})
-			a.catalogueNotes(c, "style-"+name, style.Group, style.Description, func(d *pen.Document, group, note string) {
+			a.catalogueNotes(c, "style-"+name, style.Group, style.Description, func(d *mqt.Document, group, note string) {
 				m := d.DesignSystem().TextStyles[name]
 				m.Group = group
 				m.Description = note
@@ -743,8 +743,8 @@ func (a *editorApp) catalogueTypography(c *ui.Context) {
 	}
 }
 
-func (a *editorApp) ensureStyleToken(name string, field pen.CatalogueTextField) {
-	a.catalogueEdit("Create style token", "", func(d *pen.Document) error {
+func (a *editorApp) ensureStyleToken(name string, field mqt.CatalogueTextField) {
+	a.catalogueEdit("Create style token", "", func(d *mqt.Document) error {
 		style := d.DesignSystem().TextStyles[name]
 		token := "type." + name + "." + field.Suffix
 		if d.Variables[token] != nil {
@@ -757,13 +757,13 @@ func (a *editorApp) ensureStyleToken(name string, field pen.CatalogueTextField) 
 			}
 		}
 		if d.Variables == nil {
-			d.Variables = map[string]*pen.Variable{}
+			d.Variables = map[string]*mqt.Variable{}
 		}
-		d.Variables[token] = &pen.Variable{Type: field.Kind, Value: value}
+		d.Variables[token] = &mqt.Variable{Type: field.Kind, Value: value}
 		if d.DesignSystem().Tokens == nil {
-			d.DesignSystem().Tokens = map[string]pen.TokenMetadata{}
+			d.DesignSystem().Tokens = map[string]mqt.TokenMetadata{}
 		}
-		d.DesignSystem().Tokens[token] = pen.CatalogueTextTokenMetadata(field.Property)
+		d.DesignSystem().Tokens[token] = mqt.CatalogueTextTokenMetadata(field.Property)
 		if style.Properties == nil {
 			style.Properties = map[string]string{}
 		}
@@ -773,14 +773,14 @@ func (a *editorApp) ensureStyleToken(name string, field pen.CatalogueTextField) 
 	})
 }
 
-func (a *editorApp) catalogueNotes(c *ui.Context, key, group, note string, set func(*pen.Document, string, string)) {
+func (a *editorApp) catalogueNotes(c *ui.Context, key, group, note string, set func(*mqt.Document, string, string)) {
 	components.Text(c, "Group").FontSize(11).Bold()
 	a.editCatalogueField(c, key+"-group", "Group "+key, group, false, false, func(value string) error {
-		return a.catalogueEdit("Edit group", key+"-group", func(d *pen.Document) error { set(d, value, note); return nil })
+		return a.catalogueEdit("Edit group", key+"-group", func(d *mqt.Document) error { set(d, value, note); return nil })
 	})
 	components.Text(c, "Usage notes").FontSize(11).Bold()
 	a.editCatalogueField(c, key+"-note", "Usage notes "+key, note, true, false, func(value string) error {
-		return a.catalogueEdit("Edit usage notes", key+"-note", func(d *pen.Document) error { set(d, group, value); return nil })
+		return a.catalogueEdit("Edit usage notes", key+"-note", func(d *mqt.Document) error { set(d, group, value); return nil })
 	})
 }
 
@@ -790,7 +790,7 @@ func (a *editorApp) catalogueComponents(c *ui.Context) {
 	d := a.cv.Doc
 	system := d.DesignSystem()
 	componentsList := d.Components()
-	slices.SortStableFunc(componentsList, func(x, y *pen.Node) int {
+	slices.SortStableFunc(componentsList, func(x, y *mqt.Node) int {
 		return strings.Compare(system.Components[x.ID].Group, system.Components[y.ID].Group)
 	})
 	count, group := 0, ""
@@ -813,15 +813,15 @@ func (a *editorApp) catalogueComponents(c *ui.Context) {
 				components.Text(c, component.Label()).FontSize(16).Bold().Grow(1).Wrap()
 				components.Button(c, "Edit source", components.ButtonSecondary).Label("Edit source " + component.ID).OnClick(func() { a.editComponentSource(component.ID) })
 			})
-			a.nativeCataloguePreview(c, "Component preview "+component.ID, &pen.Node{Type: "ref", Props: map[string]any{"ref": component.ID, "x": 0., "y": 0.}}, 160)
+			a.nativeCataloguePreview(c, "Component preview "+component.ID, &mqt.Node{Type: "ref", Props: map[string]any{"ref": component.ID, "x": 0., "y": 0.}}, 160)
 			if metadata.Description != "" {
 				components.Text(c, metadata.Description).Wrap()
 			}
-			a.catalogueNotes(c, "component-"+component.ID, metadata.Group, metadata.Description, func(d *pen.Document, group, note string) {
+			a.catalogueNotes(c, "component-"+component.ID, metadata.Group, metadata.Description, func(d *mqt.Document, group, note string) {
 				if d.DesignSystem().Components == nil {
-					d.DesignSystem().Components = map[string]pen.ComponentMetadata{}
+					d.DesignSystem().Components = map[string]mqt.ComponentMetadata{}
 				}
-				d.DesignSystem().Components[component.ID] = pen.ComponentMetadata{Group: group, Description: note}
+				d.DesignSystem().Components[component.ID] = mqt.ComponentMetadata{Group: group, Description: note}
 			})
 		})
 	}
@@ -841,13 +841,13 @@ func (a *editorApp) editComponentSource(id string) {
 	}
 }
 
-func (a *editorApp) nativeCataloguePreview(c *ui.Context, label string, node *pen.Node, height float32) {
+func (a *editorApp) nativeCataloguePreview(c *ui.Context, label string, node *mqt.Node, height float32) {
 	theme := a.catalogueTheme()
 	ui.Box(c.Key(label)).FillWidth().Height(height).MinWidth(0).Label(label).Draw(func(p *ui.Painter, r ui.Rect) { a.drawCataloguePreview(p, r, node, theme) })
 }
 
-func (a *editorApp) drawCataloguePreview(p *ui.Painter, r ui.Rect, node *pen.Node, theme pen.Theme) {
-	d := pen.PreviewDocument(a.cv.Doc, node, theme)
+func (a *editorApp) drawCataloguePreview(p *ui.Painter, r ui.Rect, node *mqt.Node, theme mqt.Theme) {
+	d := mqt.PreviewDocument(a.cv.Doc, node, theme)
 	measurer := render.Measurer{Painter: p}
 	laid := d.Layout(measurer)
 	if len(laid.Roots) == 0 {
@@ -866,11 +866,11 @@ func (a *editorApp) drawCataloguePreview(p *ui.Painter, r ui.Rect, node *pen.Nod
 	x := float64(r.X) + (float64(r.W)-bounds.W*scale)/2 - bounds.X*scale
 	y := float64(r.Y) + (float64(r.H)-bounds.H*scale)/2 - bounds.Y*scale
 	p.Clip(r, 6, func() {
-		p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(x), float32(y))), 0, 0, func() { render.Draw(d, p, laid.Boxes, []*pen.Expanded{root}, measurer, a.cv.Images(), scale) })
+		p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(x), float32(y))), 0, 0, func() { render.Draw(d, p, laid.Boxes, []*mqt.Expanded{root}, measurer, a.cv.Images(), scale) })
 	})
 }
 
-func (a *editorApp) previewSurface(d *pen.Document, node *pen.Node, theme pen.Theme) ui.Color {
+func (a *editorApp) previewSurface(d *mqt.Document, node *mqt.Node, theme mqt.Theme) ui.Color {
 	if a.catalogue.surface == "Dark" {
 		return ui.Hex("#202124")
 	}
@@ -891,7 +891,7 @@ func (a *editorApp) previewSurface(d *pen.Document, node *pen.Node, theme pen.Th
 	ink := ui.Hex("#202430")
 	found := false
 	if origin != nil {
-		origin.Each(func(n *pen.Node) bool {
+		origin.Each(func(n *mqt.Node) bool {
 			if n.Type == "text" && !found {
 				if color, ok := render.EvalColor(d, n.Props["fill"], theme); ok {
 					ink = color

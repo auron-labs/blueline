@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"penpoc/internal/errreport"
+	"maquette/internal/errreport"
 	"strings"
 	"sync"
 	"time"
@@ -195,7 +195,7 @@ func startACP(ctx context.Context, client *agentACPClient, provider Provider, di
 func initializeACP(ctx context.Context, conn *acp.ClientSideConnection) (acp.InitializeResponse, error) {
 	initialized, err := conn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion: acp.ProtocolVersion(acp.WireProtocolVersion),
-		ClientInfo:      &acp.Implementation{Name: "penpoc", Version: "dev"},
+		ClientInfo:      &acp.Implementation{Name: "maquette", Version: "dev"},
 	})
 	if err != nil {
 		return initialized, fmt.Errorf("initialize ACP: %w", err)

@@ -5,8 +5,8 @@ package tools
 
 import (
 	"fmt"
-	"penpoc/internal/libraries"
-	"penpoc/internal/projects"
+	"maquette/internal/libraries"
+	"maquette/internal/projects"
 )
 
 // ApplyLibraryUpdate replaces the project's vendored library slug with the

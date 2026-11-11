@@ -10,13 +10,13 @@ import (
 // TestHeadlessCLI covers validate, info, export.
 func TestHeadlessCLI(t *testing.T) {
 	dir := t.TempDir()
-	bad := filepath.Join(dir, "bad.pen")
-	os.WriteFile(bad, []byte(`{"version":"2.22","children":[{"id":"a","type":"nope"}]}`), 0o644)
+	bad := filepath.Join(dir, "bad.mqt")
+	os.WriteFile(bad, []byte(`{"version":"1","children":[{"id":"a","type":"nope"}]}`), 0o644)
 	if code := Run([]string{"validate", bad}); code == 0 {
 		t.Fatalf("validate bad: code=%d", code)
 	}
-	good := filepath.Join(dir, "ok.pen")
-	os.WriteFile(good, []byte(`{"version":"2.22","children":[{"id":"r","type":"rectangle","x":0,"y":0,"width":10,"height":10,"fill":"#F00"}]}`), 0o644)
+	good := filepath.Join(dir, "ok.mqt")
+	os.WriteFile(good, []byte(`{"version":"1","children":[{"id":"r","type":"rectangle","x":0,"y":0,"width":10,"height":10,"fill":"#F00"}]}`), 0o644)
 	if code := Run([]string{"validate", good}); code != 0 {
 		t.Fatalf("validate good: %d", code)
 	}
@@ -37,13 +37,13 @@ func TestRunDispatch(t *testing.T) {
 		wantOut string
 		wantErr string
 	}{
-		{"no arguments", nil, 0, "penpoc-cli export", ""},
-		{"help", []string{"help"}, 0, "penpoc-cli export", ""},
-		{"short help flag", []string{"-h"}, 0, "penpoc-cli export", ""},
-		{"version", []string{"version"}, 0, "penpoc-cli ", ""},
-		{"version flag", []string{"--version"}, 0, "penpoc-cli ", ""},
-		{"unknown command", []string{"exprot", "x.pen"}, 2, "", `penpoc-cli: unknown command "exprot"`},
-		{"unknown flag", []string{"--bogus"}, 2, "", `penpoc-cli: unknown command "--bogus"`},
+		{"no arguments", nil, 0, "maquette-cli export", ""},
+		{"help", []string{"help"}, 0, "maquette-cli export", ""},
+		{"short help flag", []string{"-h"}, 0, "maquette-cli export", ""},
+		{"version", []string{"version"}, 0, "maquette-cli ", ""},
+		{"version flag", []string{"--version"}, 0, "maquette-cli ", ""},
+		{"unknown command", []string{"exprot", "x.mqt"}, 2, "", `maquette-cli: unknown command "exprot"`},
+		{"unknown flag", []string{"--bogus"}, 2, "", `maquette-cli: unknown command "--bogus"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -57,7 +57,7 @@ func TestRunDispatch(t *testing.T) {
 			if !strings.Contains(errOut, tt.wantErr) {
 				t.Errorf("stderr %q lacks %q", errOut, tt.wantErr)
 			}
-			if tt.code == 2 && !strings.Contains(errOut, "penpoc-cli export") {
+			if tt.code == 2 && !strings.Contains(errOut, "maquette-cli export") {
 				t.Errorf("stderr lacks usage: %q", errOut)
 			}
 			if tt.code == 2 && out != "" {

@@ -5,7 +5,7 @@ package editor
 // never reaches the document, undo history, exports or screenshots.
 
 import (
-	"penpoc/internal/session"
+	"maquette/internal/session"
 
 	"github.com/egoist/mygo/ui"
 )

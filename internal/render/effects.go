@@ -6,8 +6,8 @@ package render
 
 import (
 	"cmp"
+	"maquette/internal/mqt"
 	"math"
-	"penpoc/internal/pen"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/plugins/glass"
@@ -16,27 +16,27 @@ import (
 )
 
 // effectEnabled reports whether the effect applies; an unresolvable flag counts as enabled.
-func (st *drawState) effectEnabled(m map[string]any, t pen.Theme) bool {
+func (st *drawState) effectEnabled(m map[string]any, t mqt.Theme) bool {
 	v, err := st.d.Eval(m["enabled"], t)
 	b, ok := v.(bool)
 	return err != nil || !ok || b
 }
 
-func (st *drawState) effectNum(v any, t pen.Theme, def float64) float64 {
+func (st *drawState) effectNum(v any, t mqt.Theme, def float64) float64 {
 	v, err := st.d.Eval(v, t)
 	if err != nil {
 		return def
 	}
-	f, ok := pen.Number(v)
+	f, ok := mqt.Number(v)
 	if !ok {
 		return def
 	}
 	return f
 }
 
-func (st *drawState) effectMaps(n *pen.Node, t pen.Theme) []map[string]any {
+func (st *drawState) effectMaps(n *mqt.Node, t mqt.Theme) []map[string]any {
 	var out []map[string]any
-	for _, eff := range pen.EffectList(n.Props["effect"]) {
+	for _, eff := range mqt.EffectList(n.Props["effect"]) {
 		if m, ok := eff.(map[string]any); ok && st.effectEnabled(m, t) {
 			out = append(out, m)
 		}
@@ -47,7 +47,7 @@ func (st *drawState) effectMaps(n *pen.Node, t pen.Theme) []map[string]any {
 // effects paints the node's shadows and background blur: those that sit under
 // the fill (inner false) or over it (inner true). Layer blur is applied to the
 // whole node by blurredLayer.
-func (st *drawState) effects(p *ui.Painter, e *pen.Expanded, r ui.Rect, t pen.Theme, opacity float32, inner bool) {
+func (st *drawState) effects(p *ui.Painter, e *mqt.Expanded, r ui.Rect, t mqt.Theme, opacity float32, inner bool) {
 	n := e.Node
 	radius, corners, _ := st.d.CornerRadii(n, t)
 	radius = float64(st.px(radius))
@@ -55,9 +55,9 @@ func (st *drawState) effects(p *ui.Painter, e *pen.Expanded, r ui.Rect, t pen.Th
 		corners[i] = float64(st.px(corners[i]))
 	}
 	for _, m := range st.effectMaps(n, t) {
-		switch kind := pen.EffectKind(m); kind {
-		case pen.EffectDropShadow, pen.EffectInnerShadow:
-			if (kind == pen.EffectInnerShadow) != inner {
+		switch kind := mqt.EffectKind(m); kind {
+		case mqt.EffectDropShadow, mqt.EffectInnerShadow:
+			if (kind == mqt.EffectInnerShadow) != inner {
 				continue
 			}
 			var ox, oy float64
@@ -75,11 +75,11 @@ func (st *drawState) effects(p *ui.Painter, e *pen.Expanded, r ui.Rect, t pen.Th
 			} else {
 				p.Shadow(r, float32(radius), float32(ox), float32(oy), float32(blur), 0, WithAlpha(c, opacity))
 			}
-		case pen.EffectBackgroundBlur:
+		case mqt.EffectBackgroundBlur:
 			if !inner {
 				st.backgroundBlur(p, n, r, corners, st.effectNum(m["radius"], t, 0))
 			}
-		case pen.EffectShader:
+		case mqt.EffectShader:
 			if inner {
 				p.StrokeDashed(r, ui.RGBA(120, 90, 240, 0.4706), float32(radius), st.px(1))
 			}
@@ -90,7 +90,7 @@ func (st *drawState) effects(p *ui.Painter, e *pen.Expanded, r ui.Rect, t pen.Th
 // backgroundBlur blurs what is painted beneath the node inside its shape. The
 // painter blurs within a rounded rectangle, so an ellipse uses the radii that
 // fit it and polygons and paths use their bounding box.
-func (st *drawState) backgroundBlur(p *ui.Painter, n *pen.Node, r ui.Rect, corners [4]float64, radius float64) {
+func (st *drawState) backgroundBlur(p *ui.Painter, n *mqt.Node, r ui.Rect, corners [4]float64, radius float64) {
 	if radius <= 0 {
 		return
 	}
@@ -100,14 +100,14 @@ func (st *drawState) backgroundBlur(p *ui.Painter, n *pen.Node, r ui.Rect, corne
 		radii = [4]float32{h, h, h, h}
 	}
 	// The painter's blur radius is in pixels of the screen, not of the transformed document.
-	glass.Blur{Radius: float32(pen.BlurSigma(radius) * st.zoom)}.PaintMaterial(p, r, radii)
+	glass.Blur{Radius: float32(mqt.BlurSigma(radius) * st.zoom)}.PaintMaterial(p, r, radii)
 }
 
-func (st *drawState) layerBlurSigma(e *pen.Expanded, t pen.Theme) float64 {
+func (st *drawState) layerBlurSigma(e *mqt.Expanded, t mqt.Theme) float64 {
 	sigma := 0.0
 	for _, m := range st.effectMaps(e.Node, t) {
-		if pen.EffectKind(m) == pen.EffectLayerBlur {
-			sigma += pen.BlurSigma(max(0, st.effectNum(m["radius"], t, 0)))
+		if mqt.EffectKind(m) == mqt.EffectLayerBlur {
+			sigma += mqt.BlurSigma(max(0, st.effectNum(m["radius"], t, 0)))
 		}
 	}
 	return sigma
@@ -140,7 +140,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 
 // blurredLayer paints the node and its subtree to an offscreen layer, blurs
 // the layer and draws it over p.
-func (st *drawState) blurredLayer(p *ui.Painter, e *pen.Expanded, sigma float64, opacity float32) {
+func (st *drawState) blurredLayer(p *ui.Painter, e *mqt.Expanded, sigma float64, opacity float32) {
 	bounds, ok := st.visualBounds(e)
 	if !ok {
 		return
@@ -151,7 +151,7 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *pen.Expanded, sigma float64,
 		vis = ui.Rect{X: float32(float64(vis.X) / kk), Y: float32(float64(vis.Y) / kk), W: float32(float64(vis.W) / kk), H: float32(float64(vis.H) / kk)}
 	}
 	reach := 3 * sigma
-	area := intersect(bounds, pen.Rect{X: float64(vis.X) - reach, Y: float64(vis.Y) - reach, W: float64(vis.W) + 2*reach, H: float64(vis.H) + 2*reach})
+	area := intersect(bounds, mqt.Rect{X: float64(vis.X) - reach, Y: float64(vis.Y) - reach, W: float64(vis.W) + 2*reach, H: float64(vis.H) + 2*reach})
 	if area.W <= 0 || area.H <= 0 {
 		return
 	}
@@ -192,7 +192,7 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *pen.Expanded, sigma float64,
 
 // layerCanvas returns the offscreen canvas for one stage of e's blur, kept
 // between frames so a repaint does not allocate textures.
-func (st *drawState) layerCanvas(e *pen.Expanded, stage, w, h int) *ui.Canvas {
+func (st *drawState) layerCanvas(e *mqt.Expanded, stage, w, h int) *ui.Canvas {
 	if st.images == nil {
 		return ui.NewCanvas(w, h)
 	}
@@ -202,31 +202,31 @@ func (st *drawState) layerCanvas(e *pen.Expanded, stage, w, h int) *ui.Canvas {
 // visualBounds is where e paints, in its parent's frame: its box, its
 // children, shadows and stroke, carried through its transform, and the reach
 // of its layer blur.
-func (st *drawState) visualBounds(e *pen.Expanded) (pen.Rect, bool) {
+func (st *drawState) visualBounds(e *mqt.Expanded) (mqt.Rect, bool) {
 	if x, ok := st.extents[e]; ok {
 		return x.bounds, x.painted
 	}
 	b, ok := st.computeVisualBounds(e)
 	if st.extents == nil {
-		st.extents = map[*pen.Expanded]extent{}
+		st.extents = map[*mqt.Expanded]extent{}
 	}
 	st.extents[e] = extent{b, ok}
 	return b, ok
 }
 
 type extent struct {
-	bounds  pen.Rect
+	bounds  mqt.Rect
 	painted bool
 }
 
-func (st *drawState) computeVisualBounds(e *pen.Expanded) (pen.Rect, bool) {
+func (st *drawState) computeVisualBounds(e *mqt.Expanded) (mqt.Rect, bool) {
 	box, ok := st.boxes[e]
 	if !ok {
-		return pen.Rect{}, false
+		return mqt.Rect{}, false
 	}
 	t := st.themeAt(e)
 	if en, ok := st.d.EvalBool(e.Node, "enabled", t); ok && !en {
-		return pen.Rect{}, false
+		return mqt.Rect{}, false
 	}
 	b := inflate(box, st.overflow(e, t))
 	for _, child := range e.Children {
@@ -235,8 +235,8 @@ func (st *drawState) computeVisualBounds(e *pen.Expanded) (pen.Rect, bool) {
 		}
 	}
 	if x := st.d.NodeTransform(e, box, st.themeAt(e)); !x.Identity() {
-		corner := func(px, py float64) pen.Point { return x.Apply(pen.Point{X: px, Y: py}) }
-		b = pen.QuadBounds([4]pen.Point{
+		corner := func(px, py float64) mqt.Point { return x.Apply(mqt.Point{X: px, Y: py}) }
+		b = mqt.QuadBounds([4]mqt.Point{
 			corner(b.X, b.Y), corner(b.X+b.W, b.Y),
 			corner(b.X+b.W, b.Y+b.H), corner(b.X, b.Y+b.H),
 		})
@@ -247,7 +247,7 @@ func (st *drawState) computeVisualBounds(e *pen.Expanded) (pen.Rect, bool) {
 // textReach bounds how far text can run past its box, which does not clip it.
 // No glyph advances more than 1.5em, so that plus letter spacing per character is enough
 // whether the text is one long line or wraps into one-character lines.
-func (st *drawState) textReach(n *pen.Node, t pen.Theme) float64 {
+func (st *drawState) textReach(n *mqt.Node, t mqt.Theme) float64 {
 	content, _ := st.d.EvalStr(n, "content", t)
 	size, _ := st.d.EvalNum(n, "fontSize", t)
 	if size <= 0 {
@@ -257,7 +257,7 @@ func (st *drawState) textReach(n *pen.Node, t pen.Theme) float64 {
 	return float64(utf8.RuneCountInString(content)) * (size*1.5 + max(spacing, 0))
 }
 
-func (st *drawState) overflow(e *pen.Expanded, t pen.Theme) float64 {
+func (st *drawState) overflow(e *mqt.Expanded, t mqt.Theme) float64 {
 	reach, _ := st.d.EvalNum(e.Node, "strokeWidth", t)
 	if _, perSide := e.Node.Props["strokeWidth"].(map[string]any); perSide {
 		reach = st.d.StrokeWidth(e.Node, t)
@@ -266,7 +266,7 @@ func (st *drawState) overflow(e *pen.Expanded, t pen.Theme) float64 {
 		reach = max(reach, st.textReach(e.Node, t))
 	}
 	for _, m := range st.effectMaps(e.Node, t) {
-		if pen.EffectKind(m) != pen.EffectDropShadow {
+		if mqt.EffectKind(m) != mqt.EffectDropShadow {
 			continue
 		}
 		var ox, oy float64
@@ -278,12 +278,12 @@ func (st *drawState) overflow(e *pen.Expanded, t pen.Theme) float64 {
 	return reach
 }
 
-func inflate(r pen.Rect, d float64) pen.Rect {
-	return pen.Rect{X: r.X - d, Y: r.Y - d, W: r.W + 2*d, H: r.H + 2*d}
+func inflate(r mqt.Rect, d float64) mqt.Rect {
+	return mqt.Rect{X: r.X - d, Y: r.Y - d, W: r.W + 2*d, H: r.H + 2*d}
 }
 
-func intersect(a, b pen.Rect) pen.Rect {
+func intersect(a, b mqt.Rect) mqt.Rect {
 	x0, y0 := max(a.X, b.X), max(a.Y, b.Y)
 	x1, y1 := min(a.X+a.W, b.X+b.W), min(a.Y+a.H, b.Y+b.H)
-	return pen.Rect{X: x0, Y: y0, W: max(0, x1-x0), H: max(0, y1-y0)}
+	return mqt.Rect{X: x0, Y: y0, W: max(0, x1-x0), H: max(0, y1-y0)}
 }

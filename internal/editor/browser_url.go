@@ -6,8 +6,8 @@ package editor
 
 import (
 	"fmt"
+	"maquette/internal/tools"
 	"math"
-	"penpoc/internal/tools"
 )
 
 func browserURLAllowed(rawURL string) bool {

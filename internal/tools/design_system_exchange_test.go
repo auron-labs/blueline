@@ -2,11 +2,11 @@ package tools
 
 import (
 	"encoding/json"
+	"maquette/internal/history"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 	"path/filepath"
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 	"reflect"
 	"strings"
 	"testing"
@@ -45,7 +45,7 @@ func TestAttachDesignSystemBindsAPlainDesignAsOneUndoStep(t *testing.T) {
 	if _, errText := f.call("execute", map[string]any{"filePath": home, "input": "doc.create('rectangle',{id:'card',width:8,height:8,fill:'$Romlin:color.brand'})"}); errText != "" {
 		t.Fatal(errText)
 	}
-	if v, err := s.Doc.Eval("$Romlin:color.brand", pen.Theme{"mode": "Console"}); err != nil || v != "#0B1220" {
+	if v, err := s.Doc.Eval("$Romlin:color.brand", mqt.Theme{"mode": "Console"}); err != nil || v != "#0B1220" {
 		t.Fatalf("binding after attach: %v, %v", v, err)
 	}
 
@@ -76,7 +76,7 @@ func TestAttachDesignSystemSwitchesSystemsAndOpensAClosedDesign(t *testing.T) {
 		t.Fatal(errText)
 	}
 	s := f.h.sessions[home]
-	if s == nil || out["replaced"] != "Romlin" || out["alias"] != "Brand" || s.Doc.Penpoc.DesignSystemAlias != "Brand" || len(s.Doc.Imports) != 2 || s.WS.UndoDepth() != 1 {
+	if s == nil || out["replaced"] != "Romlin" || out["alias"] != "Brand" || s.Doc.Maquette.DesignSystemAlias != "Brand" || len(s.Doc.Imports) != 2 || s.WS.UndoDepth() != 1 {
 		t.Fatalf("switch: %v; imports %v; undo %d", out, s.Doc.Imports, s.WS.UndoDepth())
 	}
 }
@@ -87,7 +87,7 @@ func TestAttachDesignSystemRejections(t *testing.T) {
 	home := design["filePath"].(string)
 	s := f.h.sessions[home]
 	before := docBytes(t, s)
-	outside := filepath.Join(t.TempDir(), "Other.pen")
+	outside := filepath.Join(t.TempDir(), "Other.mqt")
 
 	for name, args := range map[string]map[string]any{
 		"unknown system":         {"filePath": home, "system": "Ghost"},
@@ -96,8 +96,8 @@ func TestAttachDesignSystemRejections(t *testing.T) {
 		"target is a system":     {"filePath": f.path, "system": "Romlin"},
 		"target outside":         {"filePath": outside, "system": "Romlin"},
 		"target is not a file":   {"filePath": "", "system": "Romlin"},
-		"missing design":         {"filePath": filepath.Join(filepath.Dir(home), "Ghost.pen"), "system": "Romlin"},
-		"system outside as path": {"filePath": home, "system": filepath.Join(t.TempDir(), "Romlin.lib.pen")},
+		"missing design":         {"filePath": filepath.Join(filepath.Dir(home), "Ghost.mqt"), "system": "Romlin"},
+		"system outside as path": {"filePath": home, "system": filepath.Join(t.TempDir(), "Romlin.lib.mqt")},
 	} {
 		if _, errText := f.call("attach_design_system", args); errText == "" {
 			t.Errorf("%s: accepted", name)
@@ -172,7 +172,7 @@ func TestImportTokensRoundTripsThroughExport(t *testing.T) {
 	first := exportedTokens(t, f.call, path, nil)
 
 	// The export is the editor exporter's output for the open system.
-	want, _, err := pen.ExportDesignTokens(s.Doc, s.Doc.DefaultTheme())
+	want, _, err := mqt.ExportDesignTokens(s.Doc, s.Doc.DefaultTheme())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestImportTokensRejectionsLeaveTheSystemUnchanged(t *testing.T) {
 		"bad color":           {"filePath": f.path, "tokens": bad("color", "nothex")},
 		"resolver manifest":   {"filePath": f.path, "tokens": map[string]any{"resolutionOrder": []any{}}},
 		"a design":            {"filePath": design["filePath"], "tokens": bad("number", 1)},
-		"outside the project": {"filePath": filepath.Join(t.TempDir(), "X.lib.pen"), "tokens": bad("number", 1)},
+		"outside the project": {"filePath": filepath.Join(t.TempDir(), "X.lib.mqt"), "tokens": bad("number", 1)},
 	} {
 		if _, errText := f.call("import_tokens", args); errText == "" {
 			t.Errorf("%s: accepted", name)

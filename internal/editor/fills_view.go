@@ -6,9 +6,9 @@ package editor
 
 import (
 	"fmt"
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
+	"maquette/internal/errreport"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"slices"
 
 	"github.com/egoist/mygo"
@@ -19,7 +19,7 @@ import (
 
 // hasFillList reports whether the layer's fill is edited as a list; notes and
 // icons use their fill as a single ink colour.
-func hasFillList(e *pen.Expanded) bool {
+func hasFillList(e *mqt.Expanded) bool {
 	switch e.Node.Type {
 	case "note", "icon":
 		return false
@@ -32,14 +32,14 @@ const meshGridMax = 8
 
 // paintChoices are the fill types the inspector can create, in menu order.
 var paintChoices = []struct{ kind, label string }{
-	{pen.PaintColorType, "Solid"}, {pen.PaintGradientType, "Gradient"}, {pen.PaintMeshGradientType, "Mesh gradient"}, {pen.PaintImageType, "Image"},
+	{mqt.PaintColorType, "Solid"}, {mqt.PaintGradientType, "Gradient"}, {mqt.PaintMeshGradientType, "Mesh gradient"}, {mqt.PaintImageType, "Image"},
 }
 
 var otherPaintNames = map[string]string{"shader": "Shader"}
 
 func paintLabel(paint any) string {
-	t := pen.PaintType(paint)
-	if t == pen.PaintGradientType {
+	t := mqt.PaintType(paint)
+	if t == mqt.PaintGradientType {
 		kind, _ := paint.(map[string]any)["gradientType"].(string)
 		switch kind {
 		case "radial":
@@ -49,8 +49,8 @@ func paintLabel(paint any) string {
 		}
 		return "Linear gradient"
 	}
-	if t == pen.PaintColorType {
-		if color, ok := pen.PaintColor(paint).(string); ok {
+	if t == mqt.PaintColorType {
+		if color, ok := mqt.PaintColor(paint).(string); ok {
 			return color
 		}
 	}
@@ -65,7 +65,7 @@ func paintLabel(paint any) string {
 	return t
 }
 
-// blendLabels name pen.BlendModes for people, in the same order.
+// blendLabels name mqt.BlendModes for people, in the same order.
 var blendLabels = []string{
 	"Normal", "Darken", "Multiply", "Linear burn", "Color burn",
 	"Lighten", "Screen", "Linear dodge", "Color dodge",
@@ -74,10 +74,10 @@ var blendLabels = []string{
 	"Hue", "Saturation", "Color", "Luminosity",
 }
 
-func (a *editorApp) fillSection(c *ui.Context, e *pen.Expanded) {
+func (a *editorApp) fillSection(c *ui.Context, e *mqt.Expanded) {
 	s := a.cv
 	s.fillFocusFor(e)
-	fills := pen.FillList(e.Node.Props["fill"])
+	fills := mqt.FillList(e.Node.Props["fill"])
 	ui.Column(c.Key("fills-" + e.Path())).FillWidth().Gap(6).Children(func() {
 		if len(fills) == 0 {
 			components.Text(c, "No fill").TextColor(appPalette(c).muted)
@@ -90,16 +90,16 @@ func (a *editorApp) fillSection(c *ui.Context, e *pen.Expanded) {
 		}
 		components.Button(c, "Add fill", components.ButtonSecondary).Label("Add fill").FillWidth().OnClick(func() {
 			s.fillFocus.index = len(fills)
-			s.setFill(e, "Add fill", pen.AddFill(e.Node.Props["fill"], "#D9D9D9"))
+			s.setFill(e, "Add fill", mqt.AddFill(e.Node.Props["fill"], "#D9D9D9"))
 		})
 	})
 }
 
-func (a *editorApp) fillRow(c *ui.Context, e *pen.Expanded, fills []any, i int) {
+func (a *editorApp) fillRow(c *ui.Context, e *mqt.Expanded, fills []any, i int) {
 	s := a.cv
 	p := appPalette(c)
 	paint := fills[i]
-	enabled := pen.PaintEnabled(paint)
+	enabled := mqt.PaintEnabled(paint)
 	row := ui.Row(c.Key(fmt.Sprintf("fill-%s-%d", e.Path(), i))).FillWidth().Gap(2).AlignItems(ui.Center).Padding(0, 2).Radius(6)
 	if i == s.fillFocus.index {
 		row.Background(p.selected)
@@ -110,7 +110,7 @@ func (a *editorApp) fillRow(c *ui.Context, e *pen.Expanded, fills []any, i int) 
 			eye, label = lucide.EyeOff(), fmt.Sprintf("Show fill %d", i+1)
 		}
 		components.IconButton(c, eye, label, components.IconButtonCompact).OnClick(func() {
-			s.setFill(e, "Toggle fill", pen.SetPaintEnabled(e.Node.Props["fill"], i, !enabled))
+			s.setFill(e, "Toggle fill", mqt.SetPaintEnabled(e.Node.Props["fill"], i, !enabled))
 		})
 		pick := components.Button(c, "", components.ButtonGhost).Label(fmt.Sprintf("Select fill %d, %s", i+1, paintLabel(paint))).Grow(1).MinWidth(0).Padding(0, 4).Height(26)
 		pick.Children(func() {
@@ -128,45 +128,45 @@ func (a *editorApp) fillRow(c *ui.Context, e *pen.Expanded, fills []any, i int) 
 		}
 		components.IconButton(c, lucide.ChevronUp(), fmt.Sprintf("Raise fill %d", i+1), components.IconButtonCompact).Disabled(i == len(fills)-1).OnClick(func() {
 			s.fillFocus.index = i + 1
-			s.setFill(e, "Reorder fills", pen.MoveFill(e.Node.Props["fill"], i, i+1))
+			s.setFill(e, "Reorder fills", mqt.MoveFill(e.Node.Props["fill"], i, i+1))
 		})
 		components.IconButton(c, lucide.ChevronDown(), fmt.Sprintf("Lower fill %d", i+1), components.IconButtonCompact).Disabled(i == 0).OnClick(func() {
 			s.fillFocus.index = i - 1
-			s.setFill(e, "Reorder fills", pen.MoveFill(e.Node.Props["fill"], i, i-1))
+			s.setFill(e, "Reorder fills", mqt.MoveFill(e.Node.Props["fill"], i, i-1))
 		})
 		components.IconButton(c, lucide.X(), fmt.Sprintf("Remove fill %d", i+1), components.IconButtonCompact).OnClick(func() {
 			s.fillFocus.index = max(0, min(s.fillFocus.index, len(fills)-2))
-			s.setFill(e, "Remove fill", pen.RemoveFill(e.Node.Props["fill"], i))
+			s.setFill(e, "Remove fill", mqt.RemoveFill(e.Node.Props["fill"], i))
 		})
 	})
 }
 
-func (a *editorApp) paintSwatch(c *ui.Context, e *pen.Expanded, paint any) {
+func (a *editorApp) paintSwatch(c *ui.Context, e *mqt.Expanded, paint any) {
 	s := a.cv
 	theme := s.Doc.ThemeAt(e)
 	swatch := ui.Box(c).Width(18).Height(18).Radius(4).Border(1, appPalette(c).border)
-	switch pen.PaintType(paint) {
-	case pen.PaintColorType:
-		if color, ok := render.EvalColor(s.Doc, pen.PaintColor(paint), theme); ok {
+	switch mqt.PaintType(paint) {
+	case mqt.PaintColorType:
+		if color, ok := render.EvalColor(s.Doc, mqt.PaintColor(paint), theme); ok {
 			swatch.Background(color)
 		}
-	case pen.PaintGradientType:
+	case mqt.PaintGradientType:
 		m := paint.(map[string]any)
 		var stops []ui.GradientStop
 		for _, stop := range gradientStops(m) {
 			if color, ok := render.EvalColor(s.Doc, stop["color"], theme); ok {
-				pos, _ := pen.Number(stop["position"])
+				pos, _ := mqt.Number(stop["position"])
 				stops = append(stops, ui.GradientStop{Color: color, At: float32(pos)})
 			}
 		}
 		if len(stops) > 0 {
 			swatch.LinearGradient(ui.LinearGradient{Angle: 90, Stops: stops})
 		}
-	case pen.PaintMeshGradientType:
+	case mqt.PaintMeshGradientType:
 		m := paint.(map[string]any)
-		spec := pen.ReadMesh(m)
+		spec := mqt.ReadMesh(m)
 		var stops []ui.GradientStop
-		for i, raw := range pen.MeshColors(m, spec) {
+		for i, raw := range mqt.MeshColors(m, spec) {
 			if color, ok := render.EvalColor(s.Doc, raw, theme); ok && i < spec.Columns {
 				stops = append(stops, ui.GradientStop{Color: color, At: float32(i) / float32(max(spec.Columns-1, 1))})
 			}
@@ -190,11 +190,11 @@ func gradientStops(paint map[string]any) []map[string]any {
 	return stops
 }
 
-func (a *editorApp) fillDetail(c *ui.Context, e *pen.Expanded, i int) {
+func (a *editorApp) fillDetail(c *ui.Context, e *mqt.Expanded, i int) {
 	s := a.cv
 	value := e.Node.Props["fill"]
-	paint := pen.FillList(value)[i]
-	kind := pen.PaintType(paint)
+	paint := mqt.FillList(value)[i]
+	kind := mqt.PaintType(paint)
 	key := fmt.Sprintf("%s-%d", e.Path(), i)
 	edit := func(label string, next any) { s.setFill(e, label, next) }
 	// typed edits to one field merge into a single undo step
@@ -217,7 +217,7 @@ func (a *editorApp) fillDetail(c *ui.Context, e *pen.Expanded, i int) {
 				for _, choice := range paintChoices {
 					if choice.label == current && choice.kind != kind {
 						s.crop.on = false
-						edit("Change fill type", pen.ReplaceFill(value, i, pen.ConvertPaint(paint, choice.kind)))
+						edit("Change fill type", mqt.ReplaceFill(value, i, mqt.ConvertPaint(paint, choice.kind)))
 					}
 				}
 			})
@@ -225,51 +225,51 @@ func (a *editorApp) fillDetail(c *ui.Context, e *pen.Expanded, i int) {
 			components.Text(c, paintLabel(paint)+" fill").TextColor(appPalette(c).muted)
 		}
 
-		if opacity, ok := pen.PaintOpacity(paint); ok {
+		if opacity, ok := mqt.PaintOpacity(paint); ok {
 			percent := opacity * 100
 			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 				components.Text(c, "Opacity").Grow(1)
 				components.NumberInput(c.Key("fill-opacity-"+key), &percent, 0, 100, 5).Width(88).Label("Fill opacity").OnChange(func() {
-					typed("Set fill opacity", pen.SetPaintOpacity(value, i, percent/100))
+					typed("Set fill opacity", mqt.SetPaintOpacity(value, i, percent/100))
 				})
 			})
 		}
 
-		blend := blendLabels[slices.Index(pen.BlendModes, pen.PaintBlendMode(paint))]
+		blend := blendLabels[slices.Index(mqt.BlendModes, mqt.PaintBlendMode(paint))]
 		ui.Select(c.Key("fill-blend-"+key), &blend, blendLabels).Label("Blend mode").FillWidth().OnChange(func() {
-			edit("Set blend mode", pen.SetPaintBlendMode(value, i, pen.BlendModes[slices.Index(blendLabels, blend)]))
+			edit("Set blend mode", mqt.SetPaintBlendMode(value, i, mqt.BlendModes[slices.Index(blendLabels, blend)]))
 		})
 
 		switch kind {
-		case pen.PaintColorType:
-			raw := pen.PaintColor(paint)
+		case mqt.PaintColorType:
+			raw := mqt.PaintColor(paint)
 			a.paintColorField(c, e, "fill-color-"+key, "Color", raw, func(v any) {
-				edit("Set fill color", pen.SetPaintColor(value, i, v))
+				edit("Set fill color", mqt.SetPaintColor(value, i, v))
 			})
-		case pen.PaintGradientType:
+		case mqt.PaintGradientType:
 			a.gradientDetail(c, e, key, value, i, paint.(map[string]any), edit, typed)
-		case pen.PaintMeshGradientType:
+		case mqt.PaintMeshGradientType:
 			a.meshDetail(c, e, key, value, i, paint.(map[string]any), edit)
-		case pen.PaintImageType:
+		case mqt.PaintImageType:
 			a.imageDetail(c, e, key, value, i, paint.(map[string]any), edit, typed)
 		}
 	})
 }
 
-func (a *editorApp) gradientDetail(c *ui.Context, e *pen.Expanded, key string, value any, i int, paint map[string]any, edit, typed func(string, any)) {
-	spec := pen.ReadGradient(paint)
+func (a *editorApp) gradientDetail(c *ui.Context, e *mqt.Expanded, key string, value any, i int, paint map[string]any, edit, typed func(string, any)) {
+	spec := mqt.ReadGradient(paint)
 	kind := spec.Type
 	ui.Select(c.Key("gradient-type-"+key), &kind, []string{"linear", "radial", "angular"}).Label("Gradient type").FillWidth().OnChange(func() {
-		edit("Set gradient type", pen.UpdateFill(value, i, func(p map[string]any) { p["gradientType"] = kind }))
+		edit("Set gradient type", mqt.UpdateFill(value, i, func(p map[string]any) { p["gradientType"] = kind }))
 	})
 	angle := spec.Rotation
 	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 		components.Text(c, "Angle").Grow(1)
 		components.NumberInput(c.Key("gradient-angle-"+key), &angle, 0, 360, 15).Width(88).Label("Gradient angle").OnChange(func() {
-			typed("Set gradient angle", pen.UpdateFill(value, i, func(p map[string]any) {
+			typed("Set gradient angle", mqt.UpdateFill(value, i, func(p map[string]any) {
 				next := spec
 				next.Rotation = angle
-				pen.WriteGradient(p, next)
+				mqt.WriteGradient(p, next)
 			}))
 		})
 	})
@@ -278,7 +278,7 @@ func (a *editorApp) gradientDetail(c *ui.Context, e *pen.Expanded, key string, v
 		a.stopRow(c, e, key, value, i, k, stops, edit, typed)
 	}
 	components.Button(c, "Add stop", components.ButtonSecondary).FillWidth().OnClick(func() {
-		edit("Add gradient stop", pen.UpdateFill(value, i, func(p map[string]any) {
+		edit("Add gradient stop", mqt.UpdateFill(value, i, func(p map[string]any) {
 			list, _ := p["colors"].([]any)
 			color := any("#FFFFFF")
 			if n := len(stops); n > 0 {
@@ -289,10 +289,10 @@ func (a *editorApp) gradientDetail(c *ui.Context, e *pen.Expanded, key string, v
 	})
 }
 
-func (a *editorApp) stopRow(c *ui.Context, e *pen.Expanded, key string, value any, i, k int, stops []map[string]any, edit, typed func(string, any)) {
-	position, _ := pen.Number(stops[k]["position"])
+func (a *editorApp) stopRow(c *ui.Context, e *mqt.Expanded, key string, value any, i, k int, stops []map[string]any, edit, typed func(string, any)) {
+	position, _ := mqt.Number(stops[k]["position"])
 	setStop := func(change func(stop map[string]any)) any {
-		return pen.UpdateFill(value, i, func(p map[string]any) {
+		return mqt.UpdateFill(value, i, func(p map[string]any) {
 			list, _ := p["colors"].([]any)
 			change(list[k].(map[string]any))
 		})
@@ -305,7 +305,7 @@ func (a *editorApp) stopRow(c *ui.Context, e *pen.Expanded, key string, value an
 			typed("Move gradient stop", setStop(func(stop map[string]any) { stop["position"] = position }))
 		})
 		components.IconButton(c, lucide.X(), fmt.Sprintf("Remove stop %d", k+1), components.IconButtonCompact).Disabled(len(stops) <= 2).OnClick(func() {
-			edit("Remove gradient stop", pen.UpdateFill(value, i, func(p map[string]any) {
+			edit("Remove gradient stop", mqt.UpdateFill(value, i, func(p map[string]any) {
 				list, _ := p["colors"].([]any)
 				p["colors"] = append(list[:k:k], list[k+1:]...)
 			}))
@@ -315,11 +315,11 @@ func (a *editorApp) stopRow(c *ui.Context, e *pen.Expanded, key string, value an
 
 // meshDetail edits a mesh gradient: its grid size and each vertex's colour.
 // Vertices are moved on the canvas.
-func (a *editorApp) meshDetail(c *ui.Context, e *pen.Expanded, key string, value any, i int, paint map[string]any, edit func(string, any)) {
-	spec := pen.ReadMesh(paint)
+func (a *editorApp) meshDetail(c *ui.Context, e *mqt.Expanded, key string, value any, i int, paint map[string]any, edit func(string, any)) {
+	spec := mqt.ReadMesh(paint)
 	columns, rows := float64(spec.Columns), float64(spec.Rows)
 	resize := func() {
-		edit("Resize mesh gradient", pen.UpdateFill(value, i, func(p map[string]any) { pen.ResizeMesh(p, int(columns), int(rows)) }))
+		edit("Resize mesh gradient", mqt.UpdateFill(value, i, func(p map[string]any) { mqt.ResizeMesh(p, int(columns), int(rows)) }))
 	}
 	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 		components.Text(c, "Columns").Grow(1)
@@ -329,19 +329,19 @@ func (a *editorApp) meshDetail(c *ui.Context, e *pen.Expanded, key string, value
 		components.Text(c, "Rows").Grow(1)
 		components.NumberInput(c.Key("mesh-rows-"+key), &rows, 2, meshGridMax, 1).Width(72).Label("Mesh rows").OnChange(resize)
 	})
-	for k, color := range pen.MeshColors(paint, spec) {
+	for k, color := range mqt.MeshColors(paint, spec) {
 		label := fmt.Sprintf("Vertex %d, %d", k%spec.Columns+1, k/spec.Columns+1)
 		a.paintColorField(c, e, fmt.Sprintf("mesh-color-%s-%d", key, k), label, color, func(v any) {
-			edit("Set mesh vertex color", pen.UpdateFill(value, i, func(p map[string]any) { pen.SetMeshColor(p, k, v) }))
+			edit("Set mesh vertex color", mqt.UpdateFill(value, i, func(p map[string]any) { mqt.SetMeshColor(p, k, v) }))
 		})
 	}
 }
 
-func (a *editorApp) imageDetail(c *ui.Context, e *pen.Expanded, key string, value any, i int, paint map[string]any, edit, typed func(string, any)) {
+func (a *editorApp) imageDetail(c *ui.Context, e *mqt.Expanded, key string, value any, i int, paint map[string]any, edit, typed func(string, any)) {
 	s := a.cv
 	url, _ := paint["url"].(string)
 	ui.TextInput(c.Key("image-url-"+key), &url).Placeholder("Image path").Label("Image path").FillWidth().OnChange(func() {
-		typed("Set image", pen.UpdateFill(value, i, func(p map[string]any) { p["url"] = url }))
+		typed("Set image", mqt.UpdateFill(value, i, func(p map[string]any) { p["url"] = url }))
 	})
 	components.Button(c, "Choose image…", components.ButtonSecondary).FillWidth().OnClick(func() {
 		go func() {
@@ -360,7 +360,7 @@ func (a *editorApp) imageDetail(c *ui.Context, e *pen.Expanded, key string, valu
 		mode = "cover"
 	}
 	ui.Select(c.Key("image-mode-"+key), &mode, []string{"cover", "contain", "stretch"}).Label("Image fit").FillWidth().OnChange(func() {
-		edit("Set image fit", pen.UpdateFill(value, i, func(p map[string]any) { p["mode"] = mode }))
+		edit("Set image fit", mqt.UpdateFill(value, i, func(p map[string]any) { p["mode"] = mode }))
 	})
 	_, cropped := paint["transform"]
 	if s.crop.active() {
@@ -371,18 +371,18 @@ func (a *editorApp) imageDetail(c *ui.Context, e *pen.Expanded, key string, valu
 	}
 	if cropped {
 		components.Button(c, "Reset crop", components.ButtonGhost).FillWidth().OnClick(func() {
-			edit("Reset crop", pen.UpdateFill(value, i, func(p map[string]any) { delete(p, "transform") }))
+			edit("Reset crop", mqt.UpdateFill(value, i, func(p map[string]any) { delete(p, "transform") }))
 		})
 	}
 }
 
 // setFillImage points image fill i at a file, copied next to the document.
-func (s *canvas) setFillImage(e *pen.Expanded, i int, src string) error {
+func (s *canvas) setFillImage(e *mqt.Expanded, i int, src string) error {
 	name, _, err := s.CopyImageBeside(src)
 	if err != nil {
 		return err
 	}
-	s.setFill(e, "Set image", pen.UpdateFill(e.Node.Props["fill"], i, func(p map[string]any) {
+	s.setFill(e, "Set image", mqt.UpdateFill(e.Node.Props["fill"], i, func(p map[string]any) {
 		p["url"] = name
 		delete(p, "transform")
 	}))
@@ -392,9 +392,9 @@ func (s *canvas) setFillImage(e *pen.Expanded, i int, src string) error {
 // paintColorField edits a colour value that may be bound to a token, in the
 // same way as the inspector's other colour fields.
 // Typing merges into one undo step; binding and unlinking are steps of their own.
-func (a *editorApp) paintColorField(c *ui.Context, e *pen.Expanded, key, label string, raw any, set func(any)) {
+func (a *editorApp) paintColorField(c *ui.Context, e *mqt.Expanded, key, label string, raw any, set func(any)) {
 	s := a.cv
-	name, bound := pen.VarName(raw)
+	name, bound := mqt.VarName(raw)
 	value, err := s.Doc.Eval(raw, s.Doc.ThemeAt(e))
 	text := fmt.Sprint(value)
 	if value == nil {

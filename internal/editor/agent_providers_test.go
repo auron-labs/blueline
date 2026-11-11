@@ -1,15 +1,15 @@
 package editor
 
 import (
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
+	"maquette/internal/agent"
+	"maquette/internal/mqt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
 func TestAgentProviderSelection(t *testing.T) {
-	a := &editorApp{cv: newCanvas(pen.NewDocument())}
+	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
 	providers := []agent.Provider{{Name: "First · ACP"}, {Name: "Second · ACP"}}
 	a.agent.setProviders(providers, nil)
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 800)

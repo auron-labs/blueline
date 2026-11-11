@@ -2,21 +2,21 @@ package editor
 
 import (
 	"encoding/json"
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
-const effectsFixture = `{"version":"2.22","variables":{"shade":{"type":"color","value":"#11223380"}},"children":[
+const effectsFixture = `{"version":"1","variables":{"shade":{"type":"color","value":"#11223380"}},"children":[
  {"id":"card","type":"rectangle","x":0,"y":0,"width":100,"height":100,"fill":"#FFFFFF"},
  {"id":"base","type":"rectangle","reusable":true,"x":200,"y":0,"width":50,"height":50,"fill":"#FF0000","effect":{"type":"blur","radius":4}},
  {"id":"inst","type":"ref","ref":"base","x":300,"y":0}]}`
 
 func effectsSession(t *testing.T) *canvas {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(effectsFixture), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(effectsFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestEffectFieldsEditTheChosenEffect(t *testing.T) {
 func TestInstanceEffectRemovalOverridesWithAnEmptyList(t *testing.T) {
 	s := effectsSession(t)
 	e := s.FindPath("inst")
-	s.setEffect(e, "Remove effect", pen.RemoveEffect(e.Node.Props["effect"], 0))
+	s.setEffect(e, "Remove effect", mqt.RemoveEffect(e.Node.Props["effect"], 0))
 	s.InvalidateLayout()
 	if got := effectJSON(t, s, "inst"); got != `[]` {
 		t.Errorf("instance effect = %s, want an empty override", got)
@@ -183,7 +183,7 @@ func typeInto(t *testing.T, tt *ui.Tester, label, text string) {
 
 func TestShadowFieldsWriteOffsetAndBlur(t *testing.T) {
 	s := effectsSession(t)
-	s.Doc.Find("card").Set("effect", pen.NewEffect(pen.EffectDropShadow))
+	s.Doc.Find("card").Set("effect", mqt.NewEffect(mqt.EffectDropShadow))
 	tt := inspectEffects(s, "card")
 	typeInto(t, tt, "Effect x", "7")
 	typeInto(t, tt, "Effect blur", "20")

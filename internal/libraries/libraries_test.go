@@ -1,13 +1,13 @@
 package libraries
 
 import (
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
 	"testing"
 )
 
-func readDoc(t *testing.T, s Store, id string) *pen.Document {
+func readDoc(t *testing.T, s Store, id string) *mqt.Document {
 	t.Helper()
 	_, doc, err := s.Read(id)
 	if err != nil {
@@ -25,7 +25,7 @@ func TestCreateListReadDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(lib.Path) != "shadcn-kit.lib.pen" || lib.Revision != 1 || lib.ContentHash == "" || lib.Contract != 3 {
+	if filepath.Base(lib.Path) != "shadcn-kit.lib.mqt" || lib.Revision != 1 || lib.ContentHash == "" || lib.Contract != 3 {
 		t.Fatalf("created %+v", lib)
 	}
 	doc := readDoc(t, s, lib.ID)
@@ -68,7 +68,7 @@ func TestSaveBumpsRevisionOnlyOnRealChange(t *testing.T) {
 		t.Fatalf("no-op save changed %d %s", same.Revision, same.ContentHash)
 	}
 
-	doc.AddChild(nil, &pen.Node{ID: "button", Type: "frame", Props: map[string]any{"name": "Button", "reusable": true, "width": 120., "height": 40., "fill": "$primary", "cornerRadius": "$radius"}})
+	doc.AddChild(nil, &mqt.Node{ID: "button", Type: "frame", Props: map[string]any{"name": "Button", "reusable": true, "width": 120., "height": 40., "fill": "$primary", "cornerRadius": "$radius"}})
 	if err := doc.AddContractToken("accent", "color", "Accent", "#FF8800"); err != nil {
 		t.Fatal(err)
 	}
@@ -88,12 +88,12 @@ func TestSaveBumpsRevisionOnlyOnRealChange(t *testing.T) {
 }
 
 func TestHashIgnoresSourceBindingsAndRevision(t *testing.T) {
-	doc := pen.NewComponentLibrary("0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b", "Kit")
+	doc := mqt.NewComponentLibrary("0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b", "Kit")
 	before, _ := doc.ComponentLibraryHash()
 	lib := doc.ComponentLibrary()
 	lib.Revision, lib.ContentHash = 9, "sha256:x"
-	lib.Source = &pen.LibrarySource{ID: "x", Revision: 2}
-	lib.Bindings = map[string]pen.TokenBinding{"primary": {Value: "#FF0000", Default: doc.Variables["primary"].Value}}
+	lib.Source = &mqt.LibrarySource{ID: "x", Revision: 2}
+	lib.Bindings = map[string]mqt.TokenBinding{"primary": {Value: "#FF0000", Default: doc.Variables["primary"].Value}}
 	doc.Variables["primary"].Value = "#FF0000"
 	after, _ := doc.ComponentLibraryHash()
 	if before != after {
@@ -102,20 +102,20 @@ func TestHashIgnoresSourceBindingsAndRevision(t *testing.T) {
 }
 
 func TestMetadataRoundTripAndClone(t *testing.T) {
-	doc := pen.NewComponentLibrary("0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b", "Kit")
-	doc.ComponentLibrary().Source = &pen.LibrarySource{ID: "a", Revision: 3, ContentHash: "sha256:a"}
-	doc.ComponentLibrary().Bindings = map[string]pen.TokenBinding{"primary": {Value: "$acme:brand-500", Default: "#2563EB"}}
+	doc := mqt.NewComponentLibrary("0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b", "Kit")
+	doc.ComponentLibrary().Source = &mqt.LibrarySource{ID: "a", Revision: 3, ContentHash: "sha256:a"}
+	doc.ComponentLibrary().Bindings = map[string]mqt.TokenBinding{"primary": {Value: "$acme:brand-500", Default: "#2563EB"}}
 	raw, err := doc.Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "kit.lib.pen")
+	path := filepath.Join(t.TempDir(), "kit.lib.mqt")
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	f, _ := os.Open(path)
 	defer f.Close()
-	back, err := pen.Parse(f, filepath.Dir(path))
+	back, err := mqt.Parse(f, filepath.Dir(path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestMetadataRoundTripAndClone(t *testing.T) {
 		t.Fatal("round trip changed the document")
 	}
 	clone := back.Clone()
-	clone.ComponentLibrary().Bindings["primary"] = pen.TokenBinding{Value: "changed"}
+	clone.ComponentLibrary().Bindings["primary"] = mqt.TokenBinding{Value: "changed"}
 	clone.ComponentLibrary().Contract[0].Name = "changed"
 	if back.ComponentLibrary().Bindings["primary"].Value != "$acme:brand-500" || back.ComponentLibrary().Contract[0].Name != "primary" {
 		t.Fatal("clone shares metadata")
@@ -132,11 +132,11 @@ func TestMetadataRoundTripAndClone(t *testing.T) {
 }
 
 func TestContractEditing(t *testing.T) {
-	doc := pen.NewComponentLibrary("0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b", "Kit")
+	doc := mqt.NewComponentLibrary("0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b", "Kit")
 	if err := doc.AddContractToken("primary", "color", "", nil); err == nil {
 		t.Fatal("duplicate token accepted")
 	}
-	doc.Variables["border"] = &pen.Variable{Type: "color", Value: "#111111"}
+	doc.Variables["border"] = &mqt.Variable{Type: "color", Value: "#111111"}
 	if err := doc.AddContractToken("border", "number", "", nil); err == nil {
 		t.Fatal("type clash accepted")
 	}

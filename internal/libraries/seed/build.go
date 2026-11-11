@@ -1,14 +1,14 @@
 package seed
 
 // build.go generates the starter library document. The committed
-// starter-ui.lib.pen is this function's output (see seed_test.go, which
+// starter-ui.lib.mqt is this function's output (see seed_test.go, which
 // fails when they differ and rewrites the file with -update).
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 )
 
 type obj = map[string]any
@@ -301,15 +301,15 @@ func children() []obj {
 }
 
 // Build is the starter library: sealed at revision 1 with its content hash.
-func Build() (*pen.Document, error) {
+func Build() (*mqt.Document, error) {
 	kids := []any{}
 	for _, c := range children() {
 		kids = append(kids, c)
 	}
 	raw, err := json.Marshal(obj{
-		"version": pen.PenVersion,
+		"version": mqt.FormatVersion,
 		"themes":  obj{"mode": []string{"Light", "Dark"}},
-		"penpoc": obj{
+		"maquette": obj{
 			"schemaVersion": 1,
 			"designSystem":  obj{"title": Name},
 			"componentLibrary": obj{
@@ -323,7 +323,7 @@ func Build() (*pen.Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	doc, err := pen.Parse(bytes.NewReader(raw), "")
+	doc, err := mqt.Parse(bytes.NewReader(raw), "")
 	if err != nil {
 		return nil, fmt.Errorf("starter library: %w", err)
 	}

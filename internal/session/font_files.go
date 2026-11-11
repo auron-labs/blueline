@@ -2,10 +2,10 @@ package session
 
 import (
 	"fmt"
+	"maquette/internal/mqt"
 	"os"
 	"path"
 	"path/filepath"
-	"penpoc/internal/pen"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -21,10 +21,10 @@ var FontFileExtensions = []string{"ttf", "otf"}
 // engine. The engine has no way to unregister, so a font stays loaded for
 // the rest of the run.
 func (s *Session) LoadDocumentFonts() {
-	if s.Doc.Penpoc == nil || s.Doc.Dir() == "" {
+	if s.Doc.Maquette == nil || s.Doc.Dir() == "" {
 		return
 	}
-	for _, file := range s.Doc.Penpoc.Fonts {
+	for _, file := range s.Doc.Maquette.Fonts {
 		// The list comes from the file; only load fonts kept with the document.
 		if !filepath.IsLocal(filepath.FromSlash(file)) {
 			s.Status = "Ignored font outside the document's folder: " + file
@@ -98,16 +98,16 @@ func (s *Session) AddFontFile(src string) (string, error) {
 		}
 		return "", err
 	}
-	err = s.WS.EditSimple("Add font", func(d *pen.Document) {
-		if d.Penpoc == nil {
-			d.Penpoc = &pen.PenpocMetadata{SchemaVersion: 1}
+	err = s.WS.EditSimple("Add font", func(d *mqt.Document) {
+		if d.Maquette == nil {
+			d.Maquette = &mqt.MaquetteMetadata{SchemaVersion: 1}
 		}
-		for _, existing := range d.Penpoc.Fonts {
+		for _, existing := range d.Maquette.Fonts {
 			if existing == file {
 				return
 			}
 		}
-		d.Penpoc.Fonts = append(d.Penpoc.Fonts, file)
+		d.Maquette.Fonts = append(d.Maquette.Fonts, file)
 	})
 	if err == nil {
 	}
@@ -115,11 +115,11 @@ func (s *Session) AddFontFile(src string) (string, error) {
 }
 
 func (s *Session) DocumentFontFamilies() []string {
-	if s.Doc.Penpoc == nil {
+	if s.Doc.Maquette == nil {
 		return nil
 	}
 	var families []string
-	for _, file := range s.Doc.Penpoc.Fonts {
+	for _, file := range s.Doc.Maquette.Fonts {
 		if family := s.fontFamilies[file]; family != "" {
 			families = append(families, family)
 		}

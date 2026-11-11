@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -32,7 +32,7 @@ func TestEllipsizeKeepsLabelsOnOneLineWithinWidth(t *testing.T) {
 }
 
 func TestOpeningADesignFitsItToTheCanvas(t *testing.T) {
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
 		{"id":"a","type":"frame","name":"Subscriptions/Create — /subscriptions/create","x":0,"y":0,"width":1280,"height":800,"fill":"#FFFFFF"},
 		{"id":"b","type":"frame","x":1400,"y":0,"width":1280,"height":800,"fill":"#FFFFFF"}]}`), t.TempDir())
 	if err != nil {
@@ -47,7 +47,7 @@ func TestOpeningADesignFitsItToTheCanvas(t *testing.T) {
 	}
 	draw()
 	want := newCanvas(doc)
-	want.fitRect(pen.Rect{W: 2680, H: 800}, 900, 600)
+	want.fitRect(mqt.Rect{W: 2680, H: 800}, 900, 600)
 	if s.zoom != want.zoom || s.panX != want.panX || s.panY != want.panY {
 		t.Fatalf("opened at zoom %v pan (%v,%v), want fitted %v (%v,%v)", s.zoom, s.panX, s.panY, want.zoom, want.panX, want.panY)
 	}

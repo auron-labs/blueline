@@ -2,12 +2,12 @@ package editor
 
 // scale.go: the scale tool (K). Dragging a selection handle scales the
 // selection uniformly about the opposite handle (⌥: about the centre),
-// including strokes, effects, radii, type and spacing (pen.ScaleNodes).
+// including strokes, effects, radii, type and spacing (mqt.ScaleNodes).
 
 import (
 	"fmt"
+	"maquette/internal/mqt"
 	"math"
-	"penpoc/internal/pen"
 )
 
 // minScale keeps a drag through the anchor from collapsing the selection.
@@ -34,7 +34,7 @@ func (cv *canvas) beginScale(h int) {
 	cv.drag = g
 }
 
-func boxHandle(b pen.Rect, i int) P {
+func boxHandle(b mqt.Rect, i int) P {
 	x := [8]float64{b.X, b.X + b.W/2, b.X + b.W, b.X + b.W, b.X + b.W, b.X + b.W/2, b.X, b.X}
 	y := [8]float64{b.Y, b.Y, b.Y, b.Y + b.H/2, b.Y + b.H, b.Y + b.H, b.Y + b.H, b.Y + b.H/2}
 	return P{x[i], y[i]}
@@ -66,13 +66,13 @@ func (s *canvas) applyScale(g *gesture, dp P, fromCentre bool) {
 	}
 	factor := scaleFactor(grab, anchor, dp)
 
-	err := s.WS.Edit("Scale", func(d *pen.Document) error {
+	err := s.WS.Edit("Scale", func(d *mqt.Document) error {
 		for _, base := range g.scaleBase {
 			if err := d.RestoreNode(base); err != nil {
 				return err
 			}
 		}
-		return d.ScaleNodes(g.scaleIDs, factor, pen.Point{X: anchor.X, Y: anchor.Y}, s.Measurer())
+		return d.ScaleNodes(g.scaleIDs, factor, mqt.Point{X: anchor.X, Y: anchor.Y}, s.Measurer())
 	})
 	if err != nil {
 		s.Status = err.Error()

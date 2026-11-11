@@ -1,4 +1,4 @@
-// Package buildinfo identifies a build of Penpoc. The app and penpoc-cli
+// Package buildinfo identifies a build of Maquette. The app and maquette-cli
 // share it, so two binaries match when their String values match.
 package buildinfo
 

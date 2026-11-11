@@ -36,11 +36,11 @@ while [ "$#" -gt 0 ]; do
  --output-last-message) shift; output=$1;;
  --cd) shift; cd=$1;;
  -c) shift; case "$1" in
-   mcp_servers.penpoc.command=*) command=${1#*=};;
-   mcp_servers.penpoc.args=*) args=${1#*=};;
-   mcp_servers.penpoc.env=*) env=${1#*=};;
-   mcp_servers.penpoc.default_tools_approval_mode=*) approval=${1#*=};;
-   mcp_servers.penpoc.tool_timeout_sec=*) timeout=${1#*=};;
+   mcp_servers.maquette.command=*) command=${1#*=};;
+   mcp_servers.maquette.args=*) args=${1#*=};;
+   mcp_servers.maquette.env=*) env=${1#*=};;
+   mcp_servers.maquette.default_tools_approval_mode=*) approval=${1#*=};;
+   mcp_servers.maquette.tool_timeout_sec=*) timeout=${1#*=};;
    model_reasoning_effort=*) effort=${1#*=};;
   esac;;
  --json) json=yes;;
@@ -59,7 +59,7 @@ test "$PWD" = "`+dir+`"
 test "$ignored$rules$ephemeral" = yesyesyes
 test "$command" = '"/opt/pen poc"'
 test "$args" = '["mcp"]'
-test "$env" = '{"PENPOC_AGENT_TURN"="turn-1"}'
+test "$env" = '{"MAQUETTE_AGENT_TURN"="turn-1"}'
 test "$approval" = '"approve"'
 test "$timeout" = 3600
 prompt=$(cat)
@@ -67,12 +67,12 @@ test "$prompt" = 'A real request'
 echo ' Added two designs ' > "$output"
 echo '{"type":"thread.started","thread_id":"t"}'
 echo '{"type":"item.completed","item":{"id":"i0","type":"agent_message","text":"Looking at the project."}}'
-echo '{"type":"item.started","item":{"id":"i1","type":"mcp_tool_call","server":"penpoc","tool":"execute","arguments":{"description":"Add a sign-in card","input":"x"},"result":null,"error":null,"status":"in_progress"}}'
-echo '{"type":"item.completed","item":{"id":"i1","type":"mcp_tool_call","server":"penpoc","tool":"execute","arguments":{"description":"Add a sign-in card","input":"x"},"result":{"content":[{"type":"text","text":"ok"}]},"error":null,"status":"completed"}}'
-echo '{"type":"item.started","item":{"id":"i2","type":"mcp_tool_call","server":"penpoc","tool":"get_app_state","arguments":{},"result":null,"error":null,"status":"in_progress"}}'
-echo '{"type":"item.completed","item":{"id":"i2","type":"mcp_tool_call","server":"penpoc","tool":"get_app_state","arguments":{},"result":{"content":[{"type":"text","text":"Penpoc is not running."}]},"error":null,"status":"failed"}}'
-echo '{"type":"item.started","item":{"id":"i3","type":"mcp_tool_call","server":"penpoc","tool":"save","arguments":{"filePath":"a.pen"},"result":null,"error":null,"status":"in_progress"}}'
-echo '{"type":"item.completed","item":{"id":"i3","type":"mcp_tool_call","server":"penpoc","tool":"save","arguments":{"filePath":"a.pen"},"result":null,"error":{"message":"read-only file system"},"status":"failed"}}'
+echo '{"type":"item.started","item":{"id":"i1","type":"mcp_tool_call","server":"maquette","tool":"execute","arguments":{"description":"Add a sign-in card","input":"x"},"result":null,"error":null,"status":"in_progress"}}'
+echo '{"type":"item.completed","item":{"id":"i1","type":"mcp_tool_call","server":"maquette","tool":"execute","arguments":{"description":"Add a sign-in card","input":"x"},"result":{"content":[{"type":"text","text":"ok"}]},"error":null,"status":"completed"}}'
+echo '{"type":"item.started","item":{"id":"i2","type":"mcp_tool_call","server":"maquette","tool":"get_app_state","arguments":{},"result":null,"error":null,"status":"in_progress"}}'
+echo '{"type":"item.completed","item":{"id":"i2","type":"mcp_tool_call","server":"maquette","tool":"get_app_state","arguments":{},"result":{"content":[{"type":"text","text":"Maquette is not running."}]},"error":null,"status":"failed"}}'
+echo '{"type":"item.started","item":{"id":"i3","type":"mcp_tool_call","server":"maquette","tool":"save","arguments":{"filePath":"a.mqt"},"result":null,"error":null,"status":"in_progress"}}'
+echo '{"type":"item.completed","item":{"id":"i3","type":"mcp_tool_call","server":"maquette","tool":"save","arguments":{"filePath":"a.mqt"},"result":null,"error":{"message":"read-only file system"},"status":"failed"}}'
 echo 'not json'
 echo '{"type":"item.completed","item":{"id":"i4","type":"command_execution","command":"ls","status":"completed"}}'
 echo '{"type":"item.completed","item":{"id":"i5","type":"agent_message","text":"Added two designs"}}'
@@ -80,7 +80,7 @@ echo '{"type":"item.completed","item":{"id":"i5","type":"agent_message","text":"
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var events []Event
-	req := Request{Prompt: "A real request", Dir: dir, Model: "gpt-6-astra", Effort: "high", OnEvent: func(e Event) { events = append(events, e) }, Tools: ToolServer{Command: "/opt/pen poc", Args: []string{"mcp"}, Env: map[string]string{"PENPOC_AGENT_TURN": "turn-1"}}}
+	req := Request{Prompt: "A real request", Dir: dir, Model: "gpt-6-astra", Effort: "high", OnEvent: func(e Event) { events = append(events, e) }, Tools: ToolServer{Command: "/opt/pen poc", Args: []string{"mcp"}, Env: map[string]string{"MAQUETTE_AGENT_TURN": "turn-1"}}}
 	got, err := (Provider{executable: executable, codex: true}).Run(ctx, req)
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ echo '{"type":"item.completed","item":{"id":"i5","type":"agent_message","text":"
 		"call i1 execute running Add a sign-in card",
 		"call i1 execute done Add a sign-in card",
 		"call i2 get_app_state running Get app state",
-		"call i2 get_app_state failed Get app state: Penpoc is not running.",
+		"call i2 get_app_state failed Get app state: Maquette is not running.",
 		"call i3 save running Save",
 		"call i3 save failed Save: read-only file system",
 		"message new Added two designs",

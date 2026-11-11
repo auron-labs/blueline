@@ -3,16 +3,16 @@ package editor
 import (
 	"bytes"
 	"encoding/json"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
-	"penpoc/internal/tools"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
+	"maquette/internal/tools"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
-const commentsDoc = `{"version":"2.22","children":[
+const commentsDoc = `{"version":"1","children":[
 	{"type":"frame","id":"home","name":"Home","x":0,"y":0,"width":200,"height":120,"fill":"#FFFFFF","children":[
 		{"type":"rectangle","id":"hero","name":"Hero","x":10,"y":10,"width":80,"height":40,"fill":"#336699"},
 		{"type":"note","id":"n1","x":100,"y":10,"width":80,"height":40,"content":"Keep the hero short"}]},
@@ -20,7 +20,7 @@ const commentsDoc = `{"version":"2.22","children":[
 
 func commentSession(t *testing.T) *canvas {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(commentsDoc), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(commentsDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,13 +45,13 @@ func runTool(t *testing.T, h *tools.Host, name string, args map[string]any) map[
 
 func TestCommentOnRemovedLayerIsListedAsDetached(t *testing.T) {
 	s := commentSession(t)
-	h := newTestHost(map[string]*session.Session{"/p/a.pen": s.Session})
-	runTool(t, h, "add_comment", map[string]any{"filePath": "/p/a.pen", "nodeId": "hero", "text": "Fix"})
+	h := newTestHost(map[string]*session.Session{"/p/a.mqt": s.Session})
+	runTool(t, h, "add_comment", map[string]any{"filePath": "/p/a.mqt", "nodeId": "hero", "text": "Fix"})
 	if err := s.WS.Delete(s.Doc.Find("hero")); err != nil {
 		t.Fatal(err)
 	}
 	s.InvalidateLayout()
-	got := runTool(t, h, "list_comments", map[string]any{"filePath": "/p/a.pen"})["comments"].([]any)[0].(map[string]any)
+	got := runTool(t, h, "list_comments", map[string]any{"filePath": "/p/a.mqt"})["comments"].([]any)[0].(map[string]any)
 	if got["detached"] != true || got["nodeId"] != "hero" {
 		t.Fatalf("comment %v", got)
 	}
@@ -67,11 +67,11 @@ func TestCommentsNeverAppearInRenders(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, anchor := range []string{"hero", ""} {
-		point := (*pen.CommentPoint)(nil)
+		point := (*mqt.CommentPoint)(nil)
 		if anchor == "" {
-			point = &pen.CommentPoint{X: 20, Y: 20}
+			point = &mqt.CommentPoint{X: 20, Y: 20}
 		}
-		if _, err := s.WS.AddComment(pen.CommentByPerson, "note", anchor, point); err != nil {
+		if _, err := s.WS.AddComment(mqt.CommentByPerson, "note", anchor, point); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -103,7 +103,7 @@ func TestCommentToolPinsLayersAndPoints(t *testing.T) {
 	s.saveCommentDraft()
 
 	list := s.Doc.Comments()
-	if len(list) != 2 || list[0].NodeID != "home" || list[1].Point == nil || list[0].Author != pen.CommentByPerson {
+	if len(list) != 2 || list[0].NodeID != "home" || list[1].Point == nil || list[0].Author != mqt.CommentByPerson {
 		t.Fatalf("comments %+v", list)
 	}
 	pins := s.commentPins()
@@ -123,7 +123,7 @@ func TestCommentsPanelFiltersResolvesAndDeletes(t *testing.T) {
 	appPrefs.Appearance = "dark"
 	s := commentSession(t)
 	for _, text := range []string{"First note", "Second note"} {
-		if _, err := s.WS.AddComment(pen.CommentByPerson, text, "hero", nil); err != nil {
+		if _, err := s.WS.AddComment(mqt.CommentByPerson, text, "hero", nil); err != nil {
 			t.Fatal(err)
 		}
 	}

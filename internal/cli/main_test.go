@@ -13,7 +13,7 @@ func TestMain(m *testing.M) {
 	if scenario := os.Getenv(fakeCodexEnv); scenario != "" {
 		os.Exit(runFakeCodex(scenario, os.Args[1:]))
 	}
-	home, err := os.MkdirTemp("", "penpoc-test-home")
+	home, err := os.MkdirTemp("", "maquette-test-home")
 	if err != nil {
 		panic(err)
 	}

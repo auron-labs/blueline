@@ -4,7 +4,7 @@ package editor
 // is linked to and links or changes it, and the right panel's Project tab.
 
 import (
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
@@ -18,15 +18,15 @@ func (a *editorApp) linkedSystem() (path, title string) {
 		return "", ""
 	}
 	doc := a.cv.Doc
-	if doc.Penpoc == nil || doc.Penpoc.DesignSystemAlias == "" {
+	if doc.Maquette == nil || doc.Maquette.DesignSystemAlias == "" {
 		return "", ""
 	}
-	alias := doc.Penpoc.DesignSystemAlias
+	alias := doc.Maquette.DesignSystemAlias
 	title = alias
 	if lib := doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
 		title = lib.DesignSystem().Title
 	}
-	return pen.CanonicalDocumentPath(doc.ImportPath(alias)), title
+	return mqt.CanonicalDocumentPath(doc.ImportPath(alias)), title
 }
 
 // designSystemLink shows the linked design system with a menu of the
@@ -58,7 +58,7 @@ func (a *editorApp) designSystemLink(c *ui.Context) {
 						}
 						listed = true
 						path := d.Path
-						if m.Item(d.Name).Checked(pen.CanonicalDocumentPath(path) == linked).Chosen() {
+						if m.Item(d.Name).Checked(mqt.CanonicalDocumentPath(path) == linked).Chosen() {
 							a.attachDesignSystem(path)
 						}
 					}

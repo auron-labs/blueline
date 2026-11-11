@@ -3,9 +3,9 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/session"
 	"strings"
 	"testing"
 
@@ -70,8 +70,8 @@ func jsonOf(t *testing.T, v any) string {
 }
 
 func TestMCPServerAgainstToolHost(t *testing.T) {
-	s := session.New(parseFixture(t, "romlin.pen"))
-	h := newTestHost(map[string]*session.Session{"/p/a.pen": s})
+	s := session.New(parseFixture(t, "romlin.mqt"))
+	h := newTestHost(map[string]*session.Session{"/p/a.mqt": s})
 	sock := shortSockPath(t)
 	ln, err := ServeSocket(h, sock)
 	if err != nil {
@@ -80,7 +80,7 @@ func TestMCPServerAgainstToolHost(t *testing.T) {
 	t.Cleanup(func() { ln.Close() })
 	cs := connectMCP(t, sock)
 
-	if info := cs.InitializeResult().ServerInfo; info.Name != "penpoc" {
+	if info := cs.InitializeResult().ServerInfo; info.Name != "maquette" {
 		t.Fatalf("server name %q", info.Name)
 	}
 
@@ -112,7 +112,7 @@ func TestMCPServerAgainstToolHost(t *testing.T) {
 			if tool == nil {
 				t.Fatalf("tool %s not advertised", want.Name)
 			}
-			if jsonOf(t, withoutPenpocAdditions(t, want.Name, tool.InputSchema)) != jsonOf(t, want.InputSchema) || jsonOf(t, tool.Annotations) != jsonOf(t, want.Annotations) {
+			if jsonOf(t, withoutMaquetteAdditions(t, want.Name, tool.InputSchema)) != jsonOf(t, want.InputSchema) || jsonOf(t, tool.Annotations) != jsonOf(t, want.Annotations) {
 				t.Errorf("%s differs from the pinned contract:\n got %s %s\nwant %s %s", want.Name,
 					jsonOf(t, tool.InputSchema), jsonOf(t, tool.Annotations), jsonOf(t, want.InputSchema), jsonOf(t, want.Annotations))
 			}
@@ -128,19 +128,19 @@ func TestMCPServerAgainstToolHost(t *testing.T) {
 	assertBrowserToolActionsArePinned(t, got["browser"])
 
 	state := callTool(t, cs, "get_app_state", nil)
-	if state.IsError || !strings.Contains(resultText(t, state), `"filePath":"/p/a.pen"`) {
+	if state.IsError || !strings.Contains(resultText(t, state), `"filePath":"/p/a.mqt"`) {
 		t.Fatalf("get_app_state: %+v", state)
 	}
 
 	before := s.Doc.NodeCount()
-	edit := callTool(t, cs, "execute", map[string]any{"filePath": "/p/a.pen", "input": "doc.create('rectangle',{x:1,y:2,width:5,height:6})"})
+	edit := callTool(t, cs, "execute", map[string]any{"filePath": "/p/a.mqt", "input": "doc.create('rectangle',{x:1,y:2,width:5,height:6})"})
 	if edit.IsError || s.Doc.NodeCount() != before+1 {
 		t.Fatalf("execute: %q, nodes %d -> %d", resultText(t, edit), before, s.Doc.NodeCount())
 	}
 
 	// A host error is a tool error that keeps the host's message.
-	bad := callTool(t, cs, "execute", map[string]any{"filePath": "/nope.pen", "input": "1"})
-	if !bad.IsError || !strings.Contains(resultText(t, bad), "document not open: /nope.pen") {
+	bad := callTool(t, cs, "execute", map[string]any{"filePath": "/nope.mqt", "input": "1"})
+	if !bad.IsError || !strings.Contains(resultText(t, bad), "document not open: /nope.mqt") {
 		t.Fatalf("host error not surfaced: %+v", bad)
 	}
 
@@ -157,15 +157,15 @@ func TestMCPToolCallWithoutApp(t *testing.T) {
 	if listed, err := cs.ListTools(context.Background(), nil); err != nil || len(listed.Tools) == 0 {
 		t.Fatalf("tools/list without app: %v", err)
 	}
-	res := callTool(t, cs, "execute", map[string]any{"filePath": "/p/a.pen", "input": "1"})
-	if !res.IsError || !strings.Contains(resultText(t, res), "Penpoc is not running") {
+	res := callTool(t, cs, "execute", map[string]any{"filePath": "/p/a.mqt", "input": "1"})
+	if !res.IsError || !strings.Contains(resultText(t, res), "Maquette is not running") {
 		t.Fatalf("want app-not-running tool error, got %+v", res)
 	}
 }
 
 func TestMCPSaveWritesFile(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "a.pen")
-	if err := os.WriteFile(file, []byte(`{"version":"2.22","children":[]}`), 0o644); err != nil {
+	file := filepath.Join(t.TempDir(), "a.mqt")
+	if err := os.WriteFile(file, []byte(`{"version":"1","children":[]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	h := NewHeadlessHost(nil, RefuseToAsk)
@@ -197,7 +197,7 @@ func TestMCPSaveWritesFile(t *testing.T) {
 		t.Fatal("session still dirty after save")
 	}
 
-	if res := callTool(t, cs, "save", map[string]any{"filePath": "/missing.pen"}); !res.IsError {
+	if res := callTool(t, cs, "save", map[string]any{"filePath": "/missing.mqt"}); !res.IsError {
 		t.Fatal("saving an unopened document succeeded")
 	}
 }

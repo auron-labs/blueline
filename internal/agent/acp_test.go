@@ -22,7 +22,7 @@ func fakeACPAgent(t *testing.T, mode string) Provider {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PENPOC_TEST_ACP", mode)
+	t.Setenv("MAQUETTE_TEST_ACP", mode)
 	return Provider{Name: "Test ACP", executable: executable, args: []string{"-test.run=^TestACPHelperProcess$"}}
 }
 
@@ -33,7 +33,7 @@ func testRequest(t *testing.T, prompt string) Request {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Request{Prompt: prompt, Dir: dir, Tools: ToolServer{Command: "/opt/penpoc", Args: []string{"mcp"}, Env: map[string]string{"PENPOC_AGENT_TURN": "turn-1"}}}
+	return Request{Prompt: prompt, Dir: dir, Tools: ToolServer{Command: "/opt/maquette", Args: []string{"mcp"}, Env: map[string]string{"MAQUETTE_AGENT_TURN": "turn-1"}}}
 }
 
 func TestAgentACP(t *testing.T) {
@@ -72,10 +72,10 @@ func TestAgentACPPermissions(t *testing.T) {
 		offered  bool // the shell request is passed to Permit
 		want     string
 	}{
-		{"allow once", AllowOnce, true, "penpoc=allow shell=allow"},
-		{"allow for the turn", AllowAlways, true, "penpoc=allow shell=always"},
-		{"deny", Deny, true, "penpoc=allow shell=reject"},
-		{"no one to ask", Deny, false, "penpoc=allow shell=cancelled"},
+		{"allow once", AllowOnce, true, "maquette=allow shell=allow"},
+		{"allow for the turn", AllowAlways, true, "maquette=allow shell=always"},
+		{"deny", Deny, true, "maquette=allow shell=reject"},
+		{"no one to ask", Deny, false, "maquette=allow shell=cancelled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			provider := fakeACPAgent(t, "permission")
@@ -97,7 +97,7 @@ func TestAgentACPPermissions(t *testing.T) {
 				t.Fatalf("outcomes=%q, want %q", summary, tc.want)
 			}
 			if tc.offered && (len(asked) != 1 || asked[0] != (Permission{Title: "Run rm -rf build", Kind: "execute", Detail: "rm -rf build", CanAlways: true})) {
-				t.Fatalf("Penpoc's tool must not be asked about, the shell command must be: %+v", asked)
+				t.Fatalf("Maquette's tool must not be asked about, the shell command must be: %+v", asked)
 			}
 		})
 	}
@@ -105,7 +105,7 @@ func TestAgentACPPermissions(t *testing.T) {
 
 func TestAgentACPStopWhilePermissionPending(t *testing.T) {
 	provider := fakeACPAgent(t, "permission")
-	t.Setenv("PENPOC_TEST_ACP_MARKER", filepath.Join(t.TempDir(), "state"))
+	t.Setenv("MAQUETTE_TEST_ACP_MARKER", filepath.Join(t.TempDir(), "state"))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	req := testRequest(t, "A real request")
@@ -140,21 +140,21 @@ func TestAgentACPStopWhilePermissionPending(t *testing.T) {
 	}
 }
 
-func TestPenpocToolRecognition(t *testing.T) {
+func TestMaquetteToolRecognition(t *testing.T) {
 	str := func(s string) *string { return &s }
 	for _, tc := range []struct {
 		name string
 		call acp.ToolCallUpdate
 		want string
 	}{
-		{"shell command titled like a penpoc tool", acp.ToolCallUpdate{Title: str("mcp__penpoc__execute && rm -rf ~")}, ""},
-		{"programmatic name", acp.ToolCallUpdate{Name: str("mcp__penpoc__delete_design"), Title: str("Delete")}, "delete_design"},
-		{"claude meta", acp.ToolCallUpdate{Title: str("Execute"), Meta: map[string]json.RawMessage{"claudeCode": json.RawMessage(`{"toolName":"mcp__penpoc__save"}`)}}, "save"},
+		{"shell command titled like a maquette tool", acp.ToolCallUpdate{Title: str("mcp__maquette__execute && rm -rf ~")}, ""},
+		{"programmatic name", acp.ToolCallUpdate{Name: str("mcp__maquette__delete_design"), Title: str("Delete")}, "delete_design"},
+		{"claude meta", acp.ToolCallUpdate{Title: str("Execute"), Meta: map[string]json.RawMessage{"claudeCode": json.RawMessage(`{"toolName":"mcp__maquette__save"}`)}}, "save"},
 		{"another server", acp.ToolCallUpdate{Title: str("mcp__other__execute")}, ""},
 		{"shell", acp.ToolCallUpdate{Title: str("Run a command")}, ""},
-		{"unknown form", acp.ToolCallUpdate{Title: str("penpoc/execute")}, ""},
+		{"unknown form", acp.ToolCallUpdate{Title: str("maquette/execute")}, ""},
 	} {
-		if got := penpocToolName(tc.call); got != tc.want {
+		if got := maquetteToolName(tc.call); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -172,9 +172,9 @@ func TestAgentACPActivityAndSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"call c1 mcp__penpoc__execute running Add a card",
+		"call c1 mcp__maquette__execute running Add a card",
 		"call c1  done Tool call",
-		"call c2 mcp__penpoc__save running Save",
+		"call c2 mcp__maquette__save running Save",
 		"call c2  failed Tool call: disk full",
 		"message new Added two ",
 		"message designs",
@@ -231,7 +231,7 @@ func TestAgentACPCancel(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			provider := fakeACPAgent(t, mode)
 			marker := filepath.Join(t.TempDir(), "state")
-			t.Setenv("PENPOC_TEST_ACP_MARKER", marker)
+			t.Setenv("MAQUETTE_TEST_ACP_MARKER", marker)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			done := make(chan error, 1)
@@ -282,7 +282,7 @@ func TestAgentACPOutputLimit(t *testing.T) {
 
 // This subprocess speaks JSON-RPC independently of the client SDK, checking the wire contract.
 func TestACPHelperProcess(t *testing.T) {
-	mode := os.Getenv("PENPOC_TEST_ACP")
+	mode := os.Getenv("MAQUETTE_TEST_ACP")
 	if mode == "" {
 		return
 	}
@@ -310,9 +310,9 @@ func serveTestACP(mode string) error {
 	finish := func(summary string) error {
 		if mode == "config" {
 			for _, update := range []map[string]any{
-				{"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "mcp__penpoc__execute", "status": "in_progress", "rawInput": map[string]any{"description": "Add a card"}},
+				{"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "mcp__maquette__execute", "status": "in_progress", "rawInput": map[string]any{"description": "Add a card"}},
 				{"sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed"},
-				{"sessionUpdate": "tool_call", "toolCallId": "c2", "title": "mcp__penpoc__save", "status": "in_progress"},
+				{"sessionUpdate": "tool_call", "toolCallId": "c2", "title": "mcp__maquette__save", "status": "in_progress"},
 				{"sessionUpdate": "tool_call_update", "toolCallId": "c2", "status": "failed", "content": []map[string]any{{"type": "content", "content": map[string]any{"type": "text", "text": "disk full"}}}},
 			} {
 				if err := send(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": "test", "update": update}}); err != nil {
@@ -392,11 +392,11 @@ func serveTestACP(mode string) error {
 				}
 			} else {
 				if len(params.McpServers) != 1 || params.McpServers[0].Stdio == nil {
-					return errors.New("session/new did not carry the Penpoc MCP server")
+					return errors.New("session/new did not carry the Maquette MCP server")
 				}
 				server := params.McpServers[0].Stdio
-				if server.Name != "penpoc" || server.Command != "/opt/penpoc" || strings.Join(server.Args, " ") != "mcp" ||
-					len(server.Env) != 1 || server.Env[0].Name != "PENPOC_AGENT_TURN" || server.Env[0].Value != "turn-1" {
+				if server.Name != "maquette" || server.Command != "/opt/maquette" || strings.Join(server.Args, " ") != "mcp" ||
+					len(server.Env) != 1 || server.Env[0].Name != "MAQUETTE_AGENT_TURN" || server.Env[0].Value != "turn-1" {
 					return fmt.Errorf("unexpected MCP server %+v", server)
 				}
 			}
@@ -465,18 +465,18 @@ func serveTestACP(mode string) error {
 				}
 			}
 			if mode == "cancel" || mode == "ignore-cancel" {
-				if err := os.WriteFile(os.Getenv("PENPOC_TEST_ACP_MARKER"), []byte("prompt received"), 0o600); err != nil {
+				if err := os.WriteFile(os.Getenv("MAQUETTE_TEST_ACP_MARKER"), []byte("prompt received"), 0o600); err != nil {
 					return err
 				}
 			} else if strings.HasPrefix(mode, "permission") {
-				if err := askPermission("permission-penpoc", map[string]any{"title": "mcp__penpoc__execute", "_meta": map[string]any{"claudeCode": map[string]any{"toolName": "mcp__penpoc__execute"}}}); err != nil {
+				if err := askPermission("permission-maquette", map[string]any{"title": "mcp__maquette__execute", "_meta": map[string]any{"claudeCode": map[string]any{"toolName": "mcp__maquette__execute"}}}); err != nil {
 					return err
 				}
 			} else if err := finish("Added two designs"); err != nil {
 				return err
 			}
 		case "session/cancel":
-			if err := os.WriteFile(os.Getenv("PENPOC_TEST_ACP_MARKER")+".cancelled", []byte("cancel received"), 0o600); err != nil {
+			if err := os.WriteFile(os.Getenv("MAQUETTE_TEST_ACP_MARKER")+".cancelled", []byte("cancel received"), 0o600); err != nil {
 				return err
 			}
 			if mode == "ignore-cancel" {
@@ -487,8 +487,8 @@ func serveTestACP(mode string) error {
 			}
 		case "":
 			switch string(request.ID) {
-			case `"permission-penpoc"`:
-				outcomes = append(outcomes, "penpoc="+permissionOutcome(request.Result))
+			case `"permission-maquette"`:
+				outcomes = append(outcomes, "maquette="+permissionOutcome(request.Result))
 				if err := askPermission("permission-shell", map[string]any{"title": "Run rm -rf build", "kind": "execute", "rawInput": map[string]any{"command": []string{"rm", "-rf", "build"}}}); err != nil {
 					return err
 				}

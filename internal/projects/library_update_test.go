@@ -2,11 +2,11 @@ package projects
 
 import (
 	"errors"
+	"maquette/internal/appdata"
+	"maquette/internal/libraries"
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/appdata"
-	"penpoc/internal/libraries"
-	"penpoc/internal/pen"
 	"testing"
 )
 
@@ -19,32 +19,32 @@ type updateFixture struct {
 	systemPath string
 }
 
-const mockupJSON = `{"version":"2.22","imports":{"kit":"libraries/kit/kit.lib.pen"},"children":[
+const mockupJSON = `{"version":"1","imports":{"kit":"libraries/kit/kit.lib.mqt"},"children":[
  {"id":"inst","type":"ref","ref":"kit:button","descendants":{"label":{"content":"Go"}}}]}`
 
 func newUpdateFixture(t *testing.T) *updateFixture {
 	t.Helper()
 	p, store, global := vendorFixture(t)
 	f := &updateFixture{t: t, project: p, store: store, global: global}
-	f.editGlobal(func(d *pen.Document) {
-		d.AddChild(nil, &pen.Node{ID: "button", Type: "frame", Props: map[string]any{"name": "Button", "reusable": true, "fill": "$primary"}})
-		d.AddChild(d.FindLocal("button"), &pen.Node{ID: "label", Type: "text", Props: map[string]any{"content": "Button"}})
+	f.editGlobal(func(d *mqt.Document) {
+		d.AddChild(nil, &mqt.Node{ID: "button", Type: "frame", Props: map[string]any{"name": "Button", "reusable": true, "fill": "$primary"}})
+		d.AddChild(d.FindLocal("button"), &mqt.Node{ID: "label", Type: "text", Props: map[string]any{"content": "Button"}})
 	})
 	var err error
 	if f.vendored, err = AddLibrary(p, store, global.ID); err != nil {
 		t.Fatal(err)
 	}
-	system := pen.NewDesignSystem("Acme")
-	system.Variables = map[string]*pen.Variable{"brand": {Type: "color", Value: "#1F6FEB"}, "ink": {Type: "number", Value: 4}}
-	f.systemPath = filepath.Join(DesignDir(p.Path), "Acme.lib.pen")
+	system := mqt.NewDesignSystem("Acme")
+	system.Variables = map[string]*mqt.Variable{"brand": {Type: "color", Value: "#1F6FEB"}, "ink": {Type: "number", Value: 4}}
+	f.systemPath = filepath.Join(DesignDir(p.Path), "Acme.lib.mqt")
 	f.write(f.systemPath, system)
-	if err := os.WriteFile(filepath.Join(DesignDir(p.Path), "Home.pen"), []byte(mockupJSON), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(DesignDir(p.Path), "Home.mqt"), []byte(mockupJSON), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return f
 }
 
-func (f *updateFixture) write(path string, d *pen.Document) {
+func (f *updateFixture) write(path string, d *mqt.Document) {
 	f.t.Helper()
 	data, err := d.Bytes()
 	if err != nil {
@@ -56,7 +56,7 @@ func (f *updateFixture) write(path string, d *pen.Document) {
 }
 
 // editGlobal changes the global library and saves it, as the library editor does.
-func (f *updateFixture) editGlobal(fn func(*pen.Document)) {
+func (f *updateFixture) editGlobal(fn func(*mqt.Document)) {
 	f.t.Helper()
 	_, doc, err := f.store.Read(f.global.ID)
 	if err != nil {
@@ -68,7 +68,7 @@ func (f *updateFixture) editGlobal(fn func(*pen.Document)) {
 	}
 }
 
-func (f *updateFixture) vendoredDoc() *pen.Document {
+func (f *updateFixture) vendoredDoc() *mqt.Document {
 	f.t.Helper()
 	d, err := parseFile(f.vendored.Path)
 	if err != nil {
@@ -77,9 +77,9 @@ func (f *updateFixture) vendoredDoc() *pen.Document {
 	return d
 }
 
-func (f *updateFixture) bind(targets map[string]pen.BindingTarget) {
+func (f *updateFixture) bind(targets map[string]mqt.BindingTarget) {
 	f.t.Helper()
-	ws := pen.NewWorkspace(f.vendoredDoc())
+	ws := mqt.NewWorkspace(f.vendoredDoc())
 	if err := ws.BindContract(f.systemPath, targets); err != nil {
 		f.t.Fatal(err)
 	}
@@ -98,12 +98,12 @@ func (f *updateFixture) status() LibraryStatus {
 
 func TestLibraryUpdateDiffAndApplyKeepsBindings(t *testing.T) {
 	f := newUpdateFixture(t)
-	f.bind(map[string]pen.BindingTarget{"primary": {Token: "brand"}, "radius": {Literal: num("4")}})
+	f.bind(map[string]mqt.BindingTarget{"primary": {Token: "brand"}, "radius": {Literal: num("4")}})
 	if s := f.status(); !s.UpToDate() {
 		t.Fatalf("a bound copy must read as up to date, got %+v", s)
 	}
 
-	f.editGlobal(func(d *pen.Document) {
+	f.editGlobal(func(d *mqt.Document) {
 		d.FindLocal("button").Set("fill", "#FF0000")
 		if err := d.AddContractToken("accent", "color", "", "#FF8800"); err != nil {
 			t.Fatal(err)
@@ -165,13 +165,13 @@ func TestLibraryUpdateDiffAndApplyKeepsBindings(t *testing.T) {
 }
 
 func num(s string) any {
-	v, _ := pen.ParseLiteral("number", s)
+	v, _ := mqt.ParseLiteral("number", s)
 	return v
 }
 
 func TestLibraryUpdateFlagsBreakingUsagesBeforeApplying(t *testing.T) {
 	f := newUpdateFixture(t)
-	f.editGlobal(func(d *pen.Document) { d.FindLocal("label").ID = "title" })
+	f.editGlobal(func(d *mqt.Document) { d.FindLocal("label").ID = "title" })
 	plan, err := PlanLibraryUpdate(f.project, f.store, f.vendored.Slug)
 	if err != nil {
 		t.Fatal(err)
@@ -181,9 +181,9 @@ func TestLibraryUpdateFlagsBreakingUsagesBeforeApplying(t *testing.T) {
 		t.Fatalf("an override on a removed descendant must be flagged: %+v", plan.Breaking)
 	}
 
-	f.editGlobal(func(d *pen.Document) {
+	f.editGlobal(func(d *mqt.Document) {
 		d.Children = nil
-		d.AddChild(nil, &pen.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "name": "Card"}})
+		d.AddChild(nil, &mqt.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "name": "Card"}})
 	})
 	plan, err = PlanLibraryUpdate(f.project, f.store, f.vendored.Slug)
 	if err != nil {
@@ -196,15 +196,15 @@ func TestLibraryUpdateFlagsBreakingUsagesBeforeApplying(t *testing.T) {
 		t.Fatalf("a removed component in use must be flagged: %+v", plan.Breaking)
 	}
 	// the mockup is untouched until the update is applied
-	if data, _ := os.ReadFile(filepath.Join(DesignDir(f.project.Path), "Home.pen")); string(data) != mockupJSON {
+	if data, _ := os.ReadFile(filepath.Join(DesignDir(f.project.Path), "Home.mqt")); string(data) != mockupJSON {
 		t.Fatal("planning changed a mockup")
 	}
 }
 
 func TestLibraryUpdateReportsDroppedBindings(t *testing.T) {
 	f := newUpdateFixture(t)
-	f.bind(map[string]pen.BindingTarget{"primary": {Token: "brand"}, "font-sans": {Literal: "Roboto"}, "radius": {Literal: num("4")}})
-	f.editGlobal(func(d *pen.Document) {
+	f.bind(map[string]mqt.BindingTarget{"primary": {Token: "brand"}, "font-sans": {Literal: "Roboto"}, "radius": {Literal: num("4")}})
+	f.editGlobal(func(d *mqt.Document) {
 		if err := d.RetypeContractToken("primary", "number"); err != nil {
 			t.Fatal(err)
 		}
@@ -239,7 +239,7 @@ func TestLibraryUpdateReportsDroppedBindings(t *testing.T) {
 	}
 
 	// With every binding to the design system gone, the import goes too.
-	f.editGlobal(func(d *pen.Document) { d.Variables["radius"].Value = num("1") })
+	f.editGlobal(func(d *mqt.Document) { d.Variables["radius"].Value = num("1") })
 	if _, err := ApplyLibraryUpdate(f.project, f.store, f.vendored.Slug, false); err != nil {
 		t.Fatal(err)
 	}
@@ -251,9 +251,9 @@ func TestLibraryUpdateReportsDroppedBindings(t *testing.T) {
 func TestLibraryUpdateNeedsConfirmationToOverwriteLocalChanges(t *testing.T) {
 	f := newUpdateFixture(t)
 	doc := f.vendoredDoc()
-	doc.AddChild(nil, &pen.Node{ID: "local", Type: "frame", Props: map[string]any{"reusable": true}})
+	doc.AddChild(nil, &mqt.Node{ID: "local", Type: "frame", Props: map[string]any{"reusable": true}})
 	f.write(f.vendored.Path, doc)
-	f.editGlobal(func(d *pen.Document) { d.FindLocal("button").Set("fill", "#FF0000") })
+	f.editGlobal(func(d *mqt.Document) { d.FindLocal("button").Set("fill", "#FF0000") })
 	if s := f.status(); !s.LocallyModified || !s.UpdateAvailable {
 		t.Fatalf("status %+v", s)
 	}

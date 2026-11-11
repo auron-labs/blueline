@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -12,7 +12,7 @@ import (
 // slotSection is the inspector block for slots: Make slot on an eligible
 // empty frame, suggested components on a slot in the origin, and the
 // suggestions to insert on a slot in an instance.
-func (a *editorApp) slotSection(c *ui.Context, e *pen.Expanded) {
+func (a *editorApp) slotSection(c *ui.Context, e *mqt.Expanded) {
 	s := a.cv
 	if s.canMakeSlot(e) {
 		components.Button(c.Key("make-slot"), "Make slot", components.ButtonSecondary).OnClick(s.makeSlot)

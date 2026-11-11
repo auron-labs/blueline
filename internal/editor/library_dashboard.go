@@ -7,9 +7,9 @@ package editor
 import (
 	"errors"
 	"fmt"
+	"maquette/internal/libraries"
+	"maquette/internal/libraries/seed"
 	"path/filepath"
-	"penpoc/internal/libraries"
-	"penpoc/internal/libraries/seed"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -226,7 +226,7 @@ func (d *dashboard) exportLibrary(lib libraries.Library) {
 		return
 	}
 	d.libs.err = ""
-	dest := filepath.Join(parent, filepath.Base(lib.Path[:len(lib.Path)-len(".lib.pen")]))
+	dest := filepath.Join(parent, filepath.Base(lib.Path[:len(lib.Path)-len(".lib.mqt")]))
 	if err := d.libs.store.Export(lib.ID, dest); err != nil {
 		d.libs.err = err.Error()
 	}

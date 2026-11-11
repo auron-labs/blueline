@@ -1,4 +1,4 @@
-// Package seed is the starter component library that ships inside Penpoc: a
+// Package seed is the starter component library that ships inside Maquette: a
 // shadcn-style kit (original artwork, the same CSS-variable contract) users
 // install on demand into their library store.
 package seed
@@ -15,10 +15,10 @@ const (
 	Name        = "Starter UI (shadcn-style)"
 	Description = "Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog on shadcn/ui's colour, radius and font contract, with light and dark defaults."
 	// FileName is the library document's file name; it fixes the vendored slug.
-	FileName = "starter-ui.lib.pen"
+	FileName = "starter-ui.lib.mqt"
 )
 
-//go:embed starter-ui.lib.pen
+//go:embed starter-ui.lib.mqt
 var starter []byte
 
 // Starter is the embedded library document.

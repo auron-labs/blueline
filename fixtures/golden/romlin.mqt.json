@@ -1,0 +1,142 @@
+{
+  "schema": "maquette-compare-1",
+  "fixture": "romlin.mqt",
+  "nodes": 5,
+  "expanded": [
+    {
+      "path": "screen",
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "w": 760,
+      "h": 420,
+      "fill": "#1F1C24"
+    },
+    {
+      "path": "screen/screen-title",
+      "type": "text",
+      "x": 24,
+      "y": 24,
+      "w": 330,
+      "h": 28.8,
+      "fill": "#F4F0FA",
+      "content": "Your games, ready to play"
+    },
+    {
+      "path": "screen/play-card",
+      "type": "frame",
+      "ref": "romlin:game-card",
+      "x": 24,
+      "y": 88,
+      "w": 328,
+      "h": 196,
+      "fill": "#302A39"
+    },
+    {
+      "path": "screen/play-card/card-title",
+      "type": "text",
+      "ref": "romlin:game-card",
+      "x": 40,
+      "y": 104,
+      "w": 176,
+      "h": 24,
+      "fill": "#F4F0FA",
+      "content": "Library favorite"
+    },
+    {
+      "path": "screen/play-card/card-description",
+      "type": "text",
+      "ref": "romlin:game-card",
+      "x": 40,
+      "y": 144,
+      "w": 207.9,
+      "h": 16.8,
+      "fill": "#F4F0FA",
+      "content": "Pick up where you left off."
+    },
+    {
+      "path": "screen/play-card/nested-button",
+      "type": "frame",
+      "ref": "romlin:button-primary",
+      "x": 40,
+      "y": 176.8,
+      "w": 144,
+      "h": 44,
+      "fill": "#B5A8DC"
+    },
+    {
+      "path": "screen/play-card/nested-button/button-label",
+      "type": "text",
+      "ref": "romlin:button-primary",
+      "x": 88.9,
+      "y": 190.4,
+      "w": 46.2,
+      "h": 16.8,
+      "fill": "#24202C",
+      "content": "Launch"
+    },
+    {
+      "path": "screen/custom-card",
+      "type": "frame",
+      "ref": "romlin:game-card",
+      "x": 408,
+      "y": 88,
+      "w": 328,
+      "h": 196,
+      "fill": "#302A39"
+    },
+    {
+      "path": "screen/custom-card/card-title",
+      "type": "text",
+      "ref": "romlin:game-card",
+      "x": 424,
+      "y": 104,
+      "w": 165,
+      "h": 24,
+      "fill": "#F4F0FA",
+      "content": "Recently played"
+    },
+    {
+      "path": "screen/custom-card/card-description",
+      "type": "text",
+      "ref": "romlin:game-card",
+      "x": 424,
+      "y": 144,
+      "w": 207.9,
+      "h": 16.8,
+      "fill": "#F4F0FA",
+      "content": "Pick up where you left off."
+    },
+    {
+      "path": "screen/custom-card/nested-button",
+      "type": "frame",
+      "ref": "romlin:button-primary",
+      "x": 424,
+      "y": 176.8,
+      "w": 144,
+      "h": 44,
+      "fill": "#FFCC80"
+    },
+    {
+      "path": "screen/custom-card/nested-button/button-label",
+      "type": "text",
+      "ref": "romlin:button-primary",
+      "x": 465.2,
+      "y": 190.4,
+      "w": 61.6,
+      "h": 16.8,
+      "fill": "#24202C",
+      "content": "Continue"
+    },
+    {
+      "path": "screen/body-copy",
+      "type": "text",
+      "x": 24,
+      "y": 328,
+      "w": 261.8,
+      "h": 16.8,
+      "fill": "#F4F0FA",
+      "content": "Saved locally. Ready when you are."
+    }
+  ]
+}

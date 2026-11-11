@@ -4,9 +4,9 @@ package editor
 // prefs.json and apply to every project.
 
 import (
+	"maquette/internal/projects"
+	"maquette/internal/tools"
 	"os"
-	"penpoc/internal/projects"
-	"penpoc/internal/tools"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -101,6 +101,6 @@ func (s *settingsWindow) cliView(c *ui.Context, colors chromePalette) {
 				components.Button(c, s.cli.buttonLabel(), components.ButtonSecondary).Disabled(s.cli.busy).OnClick(func() { s.cli.install(s.win) })
 			}
 		})
-		components.Text(c, "Installs penpoc-cli to ~/.local/bin. Make sure that folder is on your shell's PATH.").Wrap().FontSize(12).TextColor(colors.muted)
+		components.Text(c, "Installs maquette-cli to ~/.local/bin. Make sure that folder is on your shell's PATH.").Wrap().FontSize(12).TextColor(colors.muted)
 	})
 }

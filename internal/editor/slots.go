@@ -2,7 +2,7 @@ package editor
 
 import (
 	"maps"
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"slices"
 )
 
@@ -15,7 +15,7 @@ type slotChoice struct {
 
 // canMakeSlot reports whether e is an empty frame inside a component origin
 // that is not a slot yet.
-func (s *canvas) canMakeSlot(e *pen.Expanded) bool {
+func (s *canvas) canMakeSlot(e *mqt.Expanded) bool {
 	if e.Node.Type != "frame" || len(e.Children) > 0 {
 		return false
 	}
@@ -35,7 +35,7 @@ func (s *canvas) canMakeSlot(e *pen.Expanded) bool {
 
 // isOriginSlot reports whether e is a slot frame in a document's own
 // component origin, whose suggestions can be edited.
-func (s *canvas) isOriginSlot(e *pen.Expanded) bool {
+func (s *canvas) isOriginSlot(e *mqt.Expanded) bool {
 	if ref, _ := s.RefOwner(e); ref != nil {
 		return false
 	}
@@ -44,7 +44,7 @@ func (s *canvas) isOriginSlot(e *pen.Expanded) bool {
 }
 
 func (s *canvas) makeSlot() {
-	var frames []*pen.Expanded
+	var frames []*mqt.Expanded
 	for _, e := range s.SelectionNodes() {
 		if s.canMakeSlot(e) {
 			frames = append(frames, e)
@@ -53,7 +53,7 @@ func (s *canvas) makeSlot() {
 	if len(frames) == 0 {
 		return
 	}
-	s.WS.EditSimple("Make slot", func(*pen.Document) {
+	s.WS.EditSimple("Make slot", func(*mqt.Document) {
 		for _, e := range frames {
 			e.Node.Set("slot", []any{})
 		}
@@ -61,7 +61,7 @@ func (s *canvas) makeSlot() {
 }
 
 func (s *canvas) removeSlot() {
-	var frames []*pen.Expanded
+	var frames []*mqt.Expanded
 	for _, e := range s.SelectionNodes() {
 		if s.isOriginSlot(e) {
 			frames = append(frames, e)
@@ -70,7 +70,7 @@ func (s *canvas) removeSlot() {
 	if len(frames) == 0 {
 		return
 	}
-	s.WS.EditSimple("Remove slot", func(*pen.Document) {
+	s.WS.EditSimple("Remove slot", func(*mqt.Document) {
 		for _, e := range frames {
 			e.Node.Set("slot", nil)
 		}
@@ -79,7 +79,7 @@ func (s *canvas) removeSlot() {
 
 // toggleSlotSuggestion adds id to the selected origin slot's suggestions, or
 // removes it when already suggested.
-func (s *canvas) toggleSlotSuggestion(e *pen.Expanded, id string) {
+func (s *canvas) toggleSlotSuggestion(e *mqt.Expanded, id string) {
 	if !s.isOriginSlot(e) {
 		return
 	}
@@ -97,7 +97,7 @@ func (s *canvas) toggleSlotSuggestion(e *pen.Expanded, id string) {
 	if len(next) < len(current) {
 		label = "Remove slot suggestion"
 	}
-	s.WS.EditSimple(label, func(*pen.Document) { e.Node.Set("slot", next) })
+	s.WS.EditSimple(label, func(*mqt.Document) { e.Node.Set("slot", next) })
 }
 
 // slotChoices lists the components a slot can suggest: this file's, then each

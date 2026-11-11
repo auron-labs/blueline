@@ -2,14 +2,14 @@ package tools
 
 import (
 	"context"
+	"maquette/internal/projects"
 	"os"
 	"path/filepath"
-	"penpoc/internal/projects"
 	"testing"
 )
 
-// isolateCLILookup clears PENPOC_CLI and the resource directory. The test
-// binary is not named penpoc-cli, and no penpoc-cli sits beside it.
+// isolateCLILookup clears MAQUETTE_CLI and the resource directory. The test
+// binary is not named maquette-cli, and no maquette-cli sits beside it.
 func isolateCLILookup(t *testing.T) {
 	t.Helper()
 	t.Setenv(cliEnv, "")
@@ -57,7 +57,7 @@ func TestCLIPathUsesCLIBesideExecutable(t *testing.T) {
 	}
 	beside := filepath.Join(filepath.Dir(exe), cliName)
 	if _, err := os.Stat(beside); err == nil {
-		t.Skip("a penpoc-cli already sits beside the test binary")
+		t.Skip("a maquette-cli already sits beside the test binary")
 	}
 	touch(t, beside)
 	t.Cleanup(func() { os.Remove(beside) })
@@ -69,7 +69,7 @@ func TestCLIPathUsesCLIBesideExecutable(t *testing.T) {
 
 func TestIsCLIName(t *testing.T) {
 	for path, want := range map[string]bool{
-		"/a/penpoc-cli": true, "/a/penpoc-cli.exe": true, "/a/penpoc": false, "/a/penpoc-cli-old": false,
+		"/a/maquette-cli": true, "/a/maquette-cli.exe": true, "/a/maquette": false, "/a/maquette-cli-old": false,
 	} {
 		if isCLIName(path) != want {
 			t.Errorf("isCLIName(%q) = %v, want %v", path, !want, want)

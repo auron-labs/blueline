@@ -1,9 +1,9 @@
 # Build a design system from the project's code
 
-Use this when asked to create or refresh a design system from an existing codebase. You run in the project folder and can read its files; Penpoc's tools write the system. Read the sources, then build with the tools below. Never edit `.pen` files directly.
+Use this when asked to create or refresh a design system from an existing codebase. You run in the project folder and can read its files; Maquette's tools write the system. Read the sources, then build with the tools below. Never edit `.mqt` files directly.
 
 ## 1. Find the sources
-Search the project (skip `node_modules`, `dist`, `build`, `.git`, `.pen`):
+Search the project (skip `node_modules`, `dist`, `build`, `.git`, `.maquette`):
 - CSS custom properties: `*.css`, `*.scss`, `*.pcss` with `:root`, `html`, `.dark`, `[data-theme=dark]`, `@media (prefers-color-scheme: dark)`; Tailwind v4 `@theme { --color-*: ... }` in the main stylesheet.
 - Tailwind v3 and similar: `tailwind.config.{js,ts,cjs,mjs}` `theme` and `theme.extend` (`colors`, `spacing`, `fontSize`, `fontFamily`, `borderRadius`, `boxShadow`).
 - Theme objects: `theme.{ts,js}`, `tokens.*`, `styled-components` / emotion / Chakra / MUI themes, `design-tokens.json`.
@@ -27,7 +27,7 @@ Prefer values the code actually uses. When a source is a framework default (an u
 5. `save {filePath}`.
 
 ## 4. Components
-Mirror the codebase's key components (Button, Input, Card, then Badge, Nav if used) as reusable frames in the library with `execute` on the `.lib.pen` file. Give each a clear id (`button`, `input`, `card`), `reusable: true`, and bind every colour, radius, gap and padding to tokens (`"$color.brand"`, `"$radius.md"`), with text styles for type. Match the code's structure (padding, gap, icon slots, variants such as primary and secondary as separate components). Then `update_design_system` `setComponentNote {component, text, group}` saying when to use it. `save` the system again.
+Mirror the codebase's key components (Button, Input, Card, then Badge, Nav if used) as reusable frames in the library with `execute` on the `.lib.mqt` file. Give each a clear id (`button`, `input`, `card`), `reusable: true`, and bind every colour, radius, gap and padding to tokens (`"$color.brand"`, `"$radius.md"`), with text styles for type. Match the code's structure (padding, gap, icon slots, variants such as primary and secondary as separate components). Then `update_design_system` `setComponentNote {component, text, group}` saying when to use it. `save` the system again.
 
 ## 5. Verify
 - `get_screenshot {filePath}` of the system and of a design that uses it; compare with the app's look and fix differences.

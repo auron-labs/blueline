@@ -9,7 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"penpoc/internal/tools"
+	"maquette/internal/tools"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"

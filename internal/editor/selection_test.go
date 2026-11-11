@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"strings"
 	"testing"
 
@@ -10,7 +10,7 @@ import (
 
 // selectionDoc is a hugging board holding two fixed-size screens side by side;
 // the first has a sidebar (flex child) and an absolutely placed badge.
-const selectionDoc = `{"version":"2.22","children":[
+const selectionDoc = `{"version":"1","children":[
  {"type":"frame","id":"board","name":"Board","x":0,"y":0,"gap":100,"children":[
   {"type":"frame","id":"one","name":"One","width":400,"height":300,"layout":"none","fill":"#111111","children":[
    {"type":"frame","id":"side","name":"Side","x":20,"y":20,"width":100,"height":200,"layout":"vertical","gap":10,"padding":10,"fill":"#222222","children":[
@@ -25,7 +25,7 @@ func selectionSession(t *testing.T) *canvas {
 	t.Helper()
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
-	doc, err := pen.Parse(strings.NewReader(selectionDoc), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(selectionDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestMovingANestedLayerStaysRelativeToItsParent(t *testing.T) {
 	}
 }
 
-const reorderDoc = `{"version":"2.22","children":[
+const reorderDoc = `{"version":"1","children":[
  {"type":"frame","id":"row","x":0,"y":0,"width":400,"height":100,"gap":10,"children":[
   {"type":"rectangle","id":"a","width":50,"height":50},
   {"type":"rectangle","id":"b","width":50,"height":50},
@@ -120,7 +120,7 @@ func reorderSession(t *testing.T) *canvas {
 	t.Helper()
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
-	doc, err := pen.Parse(strings.NewReader(reorderDoc), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(reorderDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestCanvasShowsDocumentChanges(t *testing.T) {
 	x, y := int(bounds.X)+220, int(bounds.Y)+70
 	before := tt.Image().RGBAAt(x, y)
 
-	s.WS.EditSimple("Recolour", func(d *pen.Document) { d.FindLocal("badge").Set("fill", "#FF0000") })
+	s.WS.EditSimple("Recolour", func(d *mqt.Document) { d.FindLocal("badge").Set("fill", "#FF0000") })
 	tt.Frame()
 	after := tt.Image().RGBAAt(x, y)
 	if after == before || after.R != 255 {

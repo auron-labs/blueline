@@ -1,19 +1,19 @@
 package editor
 
 import (
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"strings"
 	"testing"
 )
 
-const createComponentDoc = `{"version":"2.22","children":[
+const createComponentDoc = `{"version":"1","children":[
  {"type":"frame","id":"button","reusable":true,"width":80,"height":30,"children":[
   {"type":"text","id":"label","content":"Hi"}]},
  {"type":"frame","id":"plain","x":200,"width":50,"height":50},
  {"type":"ref","id":"inst","ref":"button","x":0,"y":100}]}`
 
 func TestCanCreateComponentOnlyForPlainLayers(t *testing.T) {
-	doc, err := pen.Parse(strings.NewReader(createComponentDoc), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(createComponentDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

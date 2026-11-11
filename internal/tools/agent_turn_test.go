@@ -3,20 +3,20 @@ package tools
 import (
 	"bytes"
 	"encoding/json"
+	"maquette/internal/history"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 	"strings"
 	"testing"
 )
 
 func TestAgentTurnGroupsEditsPerDesign(t *testing.T) {
-	a, b, c := session.New(pen.NewDocument()), session.New(pen.NewDocument()), session.New(pen.NewDocument())
-	dir := filepath.Join(t.TempDir(), ".pen")
-	pa, pb, pc := filepath.Join(dir, "a.pen"), filepath.Join(dir, "b.pen"), filepath.Join(dir, "c.pen")
+	a, b, c := session.New(mqt.NewDocument()), session.New(mqt.NewDocument()), session.New(mqt.NewDocument())
+	dir := filepath.Join(t.TempDir(), ".maquette")
+	pa, pb, pc := filepath.Join(dir, "a.mqt"), filepath.Join(dir, "b.mqt"), filepath.Join(dir, "c.mqt")
 	project := projects.Project{Name: "P", Path: filepath.Dir(dir)}
 	h := newTestHost(map[string]*session.Session{pa: a, pb: b, pc: c})
 	versions := recordVersions(h)
@@ -85,7 +85,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	project := registered[0]
-	writeSystemFixture(t, filepath.Join(root, ".pen"), "Romlin")
+	writeSystemFixture(t, filepath.Join(root, ".maquette"), "Romlin")
 
 	h := newTestHost(nil)
 	versions := recordVersions(h)
@@ -95,7 +95,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 			return "", err
 		}
 		defer f.Close()
-		doc, err := pen.Parse(f, filepath.Dir(path))
+		doc, err := mqt.Parse(f, filepath.Dir(path))
 		if err != nil {
 			return "", err
 		}
@@ -129,7 +129,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(signIn) != "Sign in.pen" || filepath.Base(dashboard) != "Dashboard.pen" || filepath.Dir(signIn) != filepath.Join(pen.CanonicalDocumentPath(root), ".pen") {
+	if filepath.Base(signIn) != "Sign in.mqt" || filepath.Base(dashboard) != "Dashboard.mqt" || filepath.Dir(signIn) != filepath.Join(mqt.CanonicalDocumentPath(root), ".maquette") {
 		t.Fatalf("designs created at %s and %s", signIn, dashboard)
 	}
 	designs, err := projects.DiscoverDesigns(project)
@@ -139,7 +139,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 
 	for _, path := range []string{signIn, dashboard} {
 		s := h.sessions[path]
-		if s == nil || s.Doc.Library("Romlin") == nil || s.Doc.Penpoc.DesignSystemAlias != "Romlin" {
+		if s == nil || s.Doc.Library("Romlin") == nil || s.Doc.Maquette.DesignSystemAlias != "Romlin" {
 			t.Fatalf("%s is not bound to the system", path)
 		}
 		for _, input := range []string{"doc.create('ref',{ref:'Romlin:button',x:10,y:10})", "doc.create('rectangle',{width:50,height:50})"} {

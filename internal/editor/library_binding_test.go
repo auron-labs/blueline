@@ -2,13 +2,13 @@ package editor
 
 import (
 	"image/color"
+	"maquette/internal/libraries"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
+	"maquette/internal/tools"
 	"os"
 	"path/filepath"
-	"penpoc/internal/libraries"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
-	"penpoc/internal/tools"
 	"strings"
 	"testing"
 	"time"
@@ -40,22 +40,22 @@ var (
 func newBindingProject(t *testing.T) *bindingProject {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root := pen.CanonicalDocumentPath(t.TempDir())
+	root := mqt.CanonicalDocumentPath(t.TempDir())
 	registered, _, err := projects.Register(nil, "Acme", root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b := &bindingProject{t: t, project: registered[0]}
-	system := pen.NewDesignSystem("Acme")
+	system := mqt.NewDesignSystem("Acme")
 	system.Themes = map[string][]string{"mode": {"Light", "Dark"}}
-	system.Variables = map[string]*pen.Variable{
+	system.Variables = map[string]*mqt.Variable{
 		"brand": {Type: "color", Value: []any{
 			map[string]any{"value": "#1F6FEB", "theme": map[string]any{"mode": "Light"}},
 			map[string]any{"value": "#FFB703", "theme": map[string]any{"mode": "Dark"}},
 		}},
 		"ink": {Type: "color", Value: "#101010"},
 	}
-	b.systemPath = filepath.Join(projects.DesignDir(root), "Acme.lib.pen")
+	b.systemPath = filepath.Join(projects.DesignDir(root), "Acme.lib.mqt")
 	data, err := system.Bytes()
 	if err != nil {
 		t.Fatal(err)
@@ -70,9 +70,9 @@ func newBindingProject(t *testing.T) *bindingProject {
 		t.Fatal(err)
 	}
 	b.h = tools.NewHeadlessHost(&b.project, tools.RefuseToAsk)
-	for _, name := range []string{"Home.pen", "Settings.pen"} {
+	for _, name := range []string{"Home.mqt", "Settings.mqt"} {
 		path := writeMockup(t, b.project, name)
-		ws := pen.NewWorkspace(readMockup(t, path))
+		ws := mqt.NewWorkspace(readMockup(t, path))
 		alias, err := ws.UseLibrary(b.library.Path)
 		if err != nil {
 			t.Fatal(err)
@@ -87,7 +87,7 @@ func newBindingProject(t *testing.T) *bindingProject {
 		if _, err := b.h.OpenHeadless(path); err != nil {
 			t.Fatal(err)
 		}
-		if name == "Home.pen" {
+		if name == "Home.mqt" {
 			b.homePath, b.home = path, b.h.Session(path)
 		} else {
 			b.settingsFilePath, b.settings = path, b.h.Session(path)
@@ -105,15 +105,15 @@ func (b *bindingProject) pixel(s *session.Session, mode string) color.RGBA {
 	b.t.Helper()
 	s.Doc.ThemeOverride = nil
 	if mode != "" {
-		s.Doc.ThemeOverride = pen.Theme{"mode": mode}
+		s.Doc.ThemeOverride = mqt.Theme{"mode": mode}
 	}
 	return pixelAt(s.Doc, 30, 30)
 }
 
 func (b *bindingProject) bind(token, system string) {
 	b.t.Helper()
-	err := b.h.EditLibrary(b.library.Path, func(ws *pen.Workspace) error {
-		return ws.BindContract(b.systemPath, map[string]pen.BindingTarget{token: {Token: system}})
+	err := b.h.EditLibrary(b.library.Path, func(ws *mqt.Workspace) error {
+		return ws.BindContract(b.systemPath, map[string]mqt.BindingTarget{token: {Token: system}})
 	})
 	if err != nil {
 		b.t.Fatal(err)
@@ -151,8 +151,8 @@ func TestBoundLibraryFollowsDesignSystemLiveAndPerMode(t *testing.T) {
 
 	// editing brand in the design system recolours every mockup
 	ds := b.h.Session(b.systemPath)
-	err := ds.WS.Edit("Change brand", func(d *pen.Document) error {
-		return d.SetVariableThemeValue("brand", pen.Theme{"mode": "Light"}, "#FF0000")
+	err := ds.WS.Edit("Change brand", func(d *mqt.Document) error {
+		return d.SetVariableThemeValue("brand", mqt.Theme{"mode": "Light"}, "#FF0000")
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -200,7 +200,7 @@ func TestBindingEditsUndoAndRedoOnTheOpenLibrary(t *testing.T) {
 		t.Fatalf("after redo = %v", got)
 	}
 	// unbinding restores the default exactly, and is undoable too
-	err := b.h.EditLibrary(b.library.Path, func(ws *pen.Workspace) error { return ws.UnbindContract("primary") })
+	err := b.h.EditLibrary(b.library.Path, func(ws *mqt.Workspace) error { return ws.UnbindContract("primary") })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,11 +232,11 @@ func TestBindingSurvivesProjectMove(t *testing.T) {
 	if err := os.Rename(b.project.Path, moved); err != nil {
 		t.Fatal(err)
 	}
-	reopened := readMockup(t, filepath.Join(projects.DesignDir(moved), "Home.pen"))
+	reopened := readMockup(t, filepath.Join(projects.DesignDir(moved), "Home.mqt"))
 	if errs := reopened.LibErrors(); len(errs) != 0 {
 		t.Fatal(errs)
 	}
-	reopened.ThemeOverride = pen.Theme{"mode": "Dark"}
+	reopened.ThemeOverride = mqt.Theme{"mode": "Dark"}
 	if got := pixelAt(reopened, 30, 30); got != darkBrand {
 		t.Fatalf("after move = %v", got)
 	}
@@ -289,7 +289,7 @@ func TestRenamingABoundTokenLeavesTheLibraryFileAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	ds := b.h.Session(b.systemPath)
-	if err := ds.WS.Edit("Rename token", func(d *pen.Document) error { return d.RenameVariable("brand", "brand-500") }); err != nil {
+	if err := ds.WS.Edit("Rename token", func(d *mqt.Document) error { return d.RenameVariable("brand", "brand-500") }); err != nil {
 		t.Fatal(err)
 	}
 	if _, failed := b.h.RenameInConsumers(consumers, []tools.TokenRename{{From: "brand", To: "brand-500"}}); len(failed) != 0 {
@@ -330,8 +330,8 @@ func TestBindingEditorOnProjectLibraries(t *testing.T) {
 	b := newBindingProject(t)
 	// the design system also offers a same-named token for auto-match
 	sys := b.h.Session(b.systemPath)
-	if err := sys.WS.Edit("Add primary", func(d *pen.Document) error {
-		d.Variables["primary"] = &pen.Variable{Type: "color", Value: "#7A3EF2"}
+	if err := sys.WS.Edit("Add primary", func(d *mqt.Document) error {
+		d.Variables["primary"] = &mqt.Variable{Type: "color", Value: "#7A3EF2"}
 		return nil
 	}); err != nil {
 		t.Fatal(err)

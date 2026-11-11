@@ -5,10 +5,10 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 	"strings"
 	"testing"
 
@@ -19,16 +19,16 @@ import (
 // fill JSON and returns the pixels at 1x.
 func renderNode(t *testing.T, dir, fill string) *image.RGBA {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[{"id":"r","type":"rectangle","x":0,"y":0,"width":100,"height":100,"fill":`+fill+`}]}`), dir)
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[{"id":"r","type":"rectangle","x":0,"y":0,"width":100,"height":100,"fill":`+fill+`}]}`), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	images := render.NewImageCache()
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Width(100).Height(100).Draw(func(p *ui.Painter, r ui.Rect) {
-			laid := doc.Layout(pen.EstimateMeasurer{})
+			laid := doc.Layout(mqt.EstimateMeasurer{})
 			boxes, roots := laid.Boxes, laid.Roots
-			render.Draw(doc, p, boxes, roots, pen.EstimateMeasurer{}, images, 1)
+			render.Draw(doc, p, boxes, roots, mqt.EstimateMeasurer{}, images, 1)
 		})
 	}, 100, 100)
 	tt.Frame()

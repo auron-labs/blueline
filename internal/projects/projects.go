@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maquette/internal/appdata"
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/appdata"
-	"penpoc/internal/pen"
 	"reflect"
 	"sort"
 	"strings"
@@ -16,7 +16,7 @@ import (
 )
 
 // DesignDirName is the folder inside a project that holds its designs.
-const DesignDirName = ".pen"
+const DesignDirName = ".maquette"
 
 // DesignDir returns the folder holding the designs of the project at root.
 func DesignDir(root string) string { return filepath.Join(root, DesignDirName) }
@@ -27,12 +27,12 @@ type Project struct {
 	LastDesign string `json:"lastDesign,omitempty"`
 }
 
-// ForDocument is the registered project whose .pen folder holds the design at
+// ForDocument is the registered project whose .maquette folder holds the design at
 // path, the innermost when projects nest, or nil.
 func ForDocument(registered []Project, path string) *Project {
 	var found *Project
 	for _, p := range registered {
-		p.Path = pen.CanonicalDocumentPath(p.Path)
+		p.Path = mqt.CanonicalDocumentPath(p.Path)
 		if !p.Contains(path) {
 			continue
 		}
@@ -45,11 +45,11 @@ func ForDocument(registered []Project, path string) *Project {
 }
 
 func (p Project) Contains(path string) bool {
-	path = pen.CanonicalDocumentPath(path)
+	path = mqt.CanonicalDocumentPath(path)
 	if path == "" {
 		return false
 	}
-	root := pen.CanonicalDocumentPath(DesignDir(pen.CanonicalDocumentPath(p.Path)))
+	root := mqt.CanonicalDocumentPath(DesignDir(mqt.CanonicalDocumentPath(p.Path)))
 	rel, err := filepath.Rel(root, path)
 	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
@@ -149,7 +149,7 @@ func Register(ps []Project, name, path string) ([]Project, int, error) {
 	if e = os.MkdirAll(dir, 0o755); e != nil {
 		return ps, -1, fmt.Errorf("cannot create design folder (check that the location is writable): %w", e)
 	}
-	f, e := os.CreateTemp(dir, ".penpoc-write-test-*")
+	f, e := os.CreateTemp(dir, ".maquette-write-test-*")
 	if e != nil {
 		return ps, -1, fmt.Errorf("design folder is not writable: %w", e)
 	}
@@ -204,7 +204,7 @@ func DiscoverDesigns(p Project) ([]Design, error) {
 	}
 	var designs []Design
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".pen") {
+		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".mqt") {
 			continue
 		}
 		path := filepath.Join(DesignDir(p.Path), entry.Name())
@@ -260,7 +260,7 @@ func readDesign(path, file string, fi os.FileInfo) Design {
 		d.Err = e
 		return d
 	}
-	doc, err := pen.Parse(f, filepath.Dir(path))
+	doc, err := mqt.Parse(f, filepath.Dir(path))
 	f.Close()
 	d.Err = err
 	if err != nil {
@@ -268,8 +268,8 @@ func readDesign(path, file string, fi os.FileInfo) Design {
 	}
 	d.System = doc.DesignSystem() != nil
 	d.Library = doc.ComponentLibrary() != nil
-	if doc.Penpoc != nil && doc.Imports[doc.Penpoc.DesignSystemAlias] != "" {
-		d.Uses = doc.ImportPath(doc.Penpoc.DesignSystemAlias)
+	if doc.Maquette != nil && doc.Imports[doc.Maquette.DesignSystemAlias] != "" {
+		d.Uses = doc.ImportPath(doc.Maquette.DesignSystemAlias)
 	}
 	if d.System {
 		d.Name = doc.DesignSystem().Title
@@ -325,7 +325,7 @@ func CreateDesign(p Project) (string, error) { return CreateNamedDesign(p, "Unti
 // that name is taken.
 func CreateNamedDesign(p Project, name string) (string, error) {
 	var data strings.Builder
-	if err := pen.NewDocument().Write(&data); err != nil {
+	if err := mqt.NewDocument().Write(&data); err != nil {
 		return "", err
 	}
 	return WriteProjectDesign(p, name, []byte(data.String()))
@@ -336,15 +336,15 @@ func CreateProjectDesignSystem(p Project, title string) (string, error) {
 	if title == "" {
 		return "", errors.New("design system name is required")
 	}
-	data, err := pen.NewDesignSystem(title).Bytes()
+	data, err := mqt.NewDesignSystem(title).Bytes()
 	if err != nil {
 		return "", err
 	}
-	return WriteProjectDesign(p, title+".lib.pen", data)
+	return WriteProjectDesign(p, title+".lib.mqt", data)
 }
 
-func DefaultModes(system *pen.Document) pen.Theme {
-	modes := pen.Theme{}
+func DefaultModes(system *mqt.Document) mqt.Theme {
+	modes := mqt.Theme{}
 	for axis, values := range system.Themes {
 		if len(values) > 0 {
 			modes[axis] = values[0]
@@ -353,8 +353,8 @@ func DefaultModes(system *pen.Document) pen.Theme {
 	return modes
 }
 
-func CreateNamedDesignUsingSystem(p Project, name, path string, modes pen.Theme) (string, error) {
-	system, err := pen.ReadDesignSystem(path)
+func CreateNamedDesignUsingSystem(p Project, name, path string, modes mqt.Theme) (string, error) {
+	system, err := mqt.ReadDesignSystem(path)
 	if err != nil {
 		return "", err
 	}
@@ -362,7 +362,7 @@ func CreateNamedDesignUsingSystem(p Project, name, path string, modes pen.Theme)
 	if err != nil {
 		return "", err
 	}
-	doc := pen.NewDocument()
+	doc := mqt.NewDocument()
 	doc.SetDir(DesignDir(root))
 	for axis, values := range system.Themes {
 		selected := modes[axis]
@@ -385,7 +385,7 @@ func CreateNamedDesignUsingSystem(p Project, name, path string, modes pen.Theme)
 			}
 		}
 	}
-	if err := pen.NewWorkspace(doc).AttachDesignSystem(path); err != nil {
+	if err := mqt.NewWorkspace(doc).AttachDesignSystem(path); err != nil {
 		return "", err
 	}
 	data, err := doc.Bytes()
@@ -401,12 +401,12 @@ func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 		return "", err
 	}
 	dir := DesignDir(root)
-	ext := ".pen"
+	ext := ".mqt"
 	name = filepath.Base(name)
-	if strings.HasSuffix(name, ".lib.pen") {
-		ext = ".lib.pen"
+	if strings.HasSuffix(name, ".lib.mqt") {
+		ext = ".lib.mqt"
 	}
-	if ext == ".lib.pen" {
+	if ext == ".lib.mqt" {
 		name = strings.TrimSuffix(name, ext)
 	} else {
 		name = strings.TrimSuffix(name, filepath.Ext(name))
@@ -439,11 +439,46 @@ func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 	}
 }
 
-// importProjectDesign gives each import its own dependency directory. References
-// are rewritten, so collisions and ../ paths cannot overwrite project files.
+// IsPenDevFile reports whether path names a pen.dev .pen file, which only
+// ImportDesign can bring into a project.
+func IsPenDevFile(path string) bool { return strings.EqualFold(filepath.Ext(path), ".pen") }
+
+// nativeFileName is the .mqt name an imported .pen file is stored under; .lib.pen
+// becomes .lib.mqt. Other names are returned unchanged.
+func nativeFileName(name string) string {
+	if IsPenDevFile(name) {
+		return strings.TrimSuffix(name, filepath.Ext(name)) + ".mqt"
+	}
+	return name
+}
+
+// convertToNative turns a decoded pen.dev 2.22 document into a native one:
+// the format version is replaced and data under a `penpoc` key moves to `maquette`.
+// Documents that are already native pass through.
+func convertToNative(value map[string]any) error {
+	if v := value["version"]; v != mqt.PenDevVersion && v != mqt.FormatVersion {
+		return fmt.Errorf("unsupported version %v (supported: pen.dev %s, native %s)", v, mqt.PenDevVersion, mqt.FormatVersion)
+	}
+	value["version"] = mqt.FormatVersion
+	if legacy, ok := value["penpoc"]; ok {
+		if _, native := value["maquette"]; !native {
+			value["maquette"] = legacy
+		}
+		delete(value, "penpoc")
+	}
+	return nil
+}
+
+// ImportDesign copies a .pen or .mqt design, with its libraries and local
+// assets, into the project as .mqt files. It gives each import its own dependency
+// directory. References are rewritten, so collisions and ../ paths cannot
+// overwrite project files.
 func ImportDesign(p Project, source string) (string, error) {
 	root, err := projectLocation(p.Path)
 	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(DesignDir(root), 0o755); err != nil {
 		return "", err
 	}
 	bundle, err := os.MkdirTemp(DesignDir(root), ".import-")
@@ -488,18 +523,22 @@ func ImportDesign(p Project, source string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("import dependency %s: %w", src, err)
 		}
-		dest := filepath.Join(bundle, fmt.Sprintf("%d-%s", len(copied)+1, filepath.Base(src)))
+		name := filepath.Base(src)
+		if document {
+			name = nativeFileName(name)
+		}
+		dest := filepath.Join(bundle, fmt.Sprintf("%d-%s", len(copied)+1, name))
 		copied[src], visiting[src] = dest, true
 		defer delete(visiting, src)
 		if document {
 			var value map[string]any
-			decoder := json.NewDecoder(strings.NewReader(string(pen.StripJSONC(data))))
+			decoder := json.NewDecoder(strings.NewReader(string(mqt.StripJSONC(data))))
 			decoder.UseNumber()
 			if err := decoder.Decode(&value); err != nil {
 				return "", fmt.Errorf("read design: %w", err)
 			}
-			if value["version"] != pen.PenVersion {
-				return "", fmt.Errorf("unsupported .pen version %v", value["version"])
+			if err := convertToNative(value); err != nil {
+				return "", fmt.Errorf("import %s: %w", filepath.Base(src), err)
 			}
 			reference := func(uri string, isDocument bool) (string, error) {
 				if strings.Contains(uri, "://") && !strings.HasPrefix(uri, "file://") {
@@ -576,7 +615,7 @@ func ImportDesign(p Project, source string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	doc, err := pen.Parse(f, bundle)
+	doc, err := mqt.Parse(f, bundle)
 	_ = f.Close()
 	if err != nil {
 		return "", err
@@ -608,7 +647,7 @@ func ImportDesign(p Project, source string) (string, error) {
 			}
 		}
 	}
-	doc.EachNode(func(n *pen.Node) bool { rewriteRoot(n.Props); return true })
+	doc.EachNode(func(n *mqt.Node) bool { rewriteRoot(n.Props); return true })
 	var out strings.Builder
 	if err := doc.Write(&out); err != nil {
 		return "", err
@@ -616,7 +655,7 @@ func ImportDesign(p Project, source string) (string, error) {
 	if err := os.Remove(staged); err != nil {
 		return "", err
 	}
-	path, err := WriteProjectDesign(p, filepath.Base(source), []byte(out.String()))
+	path, err := WriteProjectDesign(p, nativeFileName(filepath.Base(source)), []byte(out.String()))
 	if err != nil {
 		return "", err
 	}
@@ -697,7 +736,7 @@ func RenameRememberedDesign(from, to string) error {
 	return Save(ps)
 }
 
-// designProject loads the projects and finds the index of the one whose .pen
+// designProject loads the projects and finds the index of the one whose .maquette
 // folder holds path, or -1.
 func designProject(path string) ([]Project, int, error) {
 	ps, err := Load()

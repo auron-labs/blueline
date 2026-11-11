@@ -10,8 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"slices"
 	"strings"
 
@@ -20,7 +20,7 @@ import (
 
 // layoutBounds is the box of the laid-out node id names, in document
 // coordinates; nil when there is none.
-func layoutBounds(laid *pen.LaidOut, id string) map[string]any {
+func layoutBounds(laid *mqt.LaidOut, id string) map[string]any {
 	e := laid.Find(id)
 	if e == nil {
 		return nil
@@ -44,7 +44,7 @@ func plainJS(v any) (any, error) {
 // schema's stroke is a list of fills, and such an object would save but paint
 // nothing.
 func strokeError(v any) error {
-	for _, f := range pen.FillList(v) {
+	for _, f := range mqt.FillList(v) {
 		m, ok := f.(map[string]any)
 		if !ok {
 			continue
@@ -76,7 +76,7 @@ func propError(key string, v any) error {
 
 // textStyleProps returns the token references of the named text style of the
 // design's own or attached system, qualified with the system's alias.
-func textStyleProps(d *pen.Document, name string) (map[string]any, error) {
+func textStyleProps(d *mqt.Document, name string) (map[string]any, error) {
 	context := d.DesignSystemContext()
 	if context == nil {
 		return nil, errors.New("this design has no design system, so it has no text styles")
@@ -100,7 +100,7 @@ func textStyleProps(d *pen.Document, name string) (map[string]any, error) {
 // style whose token references fill in the properties the call leaves out. A frame without a layout gets
 // "none" so that its children keep their own x and y; an absent layout would
 // read as horizontal auto layout.
-func newNode(d *pen.Document, typ string, props map[string]any) (*pen.Node, error) {
+func newNode(d *mqt.Document, typ string, props map[string]any) (*mqt.Node, error) {
 	for key, v := range props {
 		if err := propError(key, v); err != nil {
 			return nil, err
@@ -131,11 +131,11 @@ func newNode(d *pen.Document, typ string, props map[string]any) (*pen.Node, erro
 			}
 		}
 	}
-	return &pen.Node{Type: typ, ID: d.NewID(typ), Props: props}, nil
+	return &mqt.Node{Type: typ, ID: d.NewID(typ), Props: props}, nil
 }
 
 // createFromCall implements doc.create(type, props, [parentId]).
-func createFromCall(d *pen.Document, find func(string) *pen.Node, args []goja.Value) (*pen.Node, error) {
+func createFromCall(d *mqt.Document, find func(string) *mqt.Node, args []goja.Value) (*mqt.Node, error) {
 	if len(args) < 2 {
 		return nil, errors.New("doc.create(type, props, [parentId]) needs a type and a props object")
 	}
@@ -149,7 +149,7 @@ func createFromCall(d *pen.Document, find func(string) *pen.Node, args []goja.Va
 			return nil, errors.New("doc.create: props must be an object")
 		}
 	}
-	var parent *pen.Node
+	var parent *mqt.Node
 	if len(args) > 2 && args[2].Export() != nil {
 		pid, ok := args[2].Export().(string)
 		if !ok {
@@ -172,14 +172,14 @@ func createFromCall(d *pen.Document, find func(string) *pen.Node, args []goja.Va
 // meas; find reads that document too; note reports the layers a helper
 // read or changed, for the canvas highlight. Methods that name a missing node or
 // an invalid change throw, which rolls the whole execute back.
-func installDocHelpers(doc map[string]any, d *pen.Document, meas pen.Measurer, find func(string) *pen.Node, note func(write bool, ids ...string)) {
-	mustFind := func(id string) (*pen.Node, error) {
+func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, find func(string) *mqt.Node, note func(write bool, ids ...string)) {
+	mustFind := func(id string) (*mqt.Node, error) {
 		if n := find(id); n != nil {
 			return n, nil
 		}
 		return nil, fmt.Errorf("no node %q", id)
 	}
-	mustParent := func(id any) (*pen.Node, error) {
+	mustParent := func(id any) (*mqt.Node, error) {
 		if id == nil {
 			return nil, nil
 		}
@@ -189,7 +189,7 @@ func installDocHelpers(doc map[string]any, d *pen.Document, meas pen.Measurer, f
 		}
 		return mustFind(name)
 	}
-	mustInstance := func(id string) (*pen.Node, error) {
+	mustInstance := func(id string) (*mqt.Node, error) {
 		n, err := mustFind(id)
 		if err != nil {
 			return nil, err
@@ -200,7 +200,7 @@ func installDocHelpers(doc map[string]any, d *pen.Document, meas pen.Measurer, f
 		return n, nil
 	}
 	index := func(v any) (int, error) {
-		f, ok := pen.Number(v)
+		f, ok := mqt.Number(v)
 		if !ok || f != float64(int(f)) {
 			return 0, errors.New("index must be an integer")
 		}
@@ -231,8 +231,8 @@ func installDocHelpers(doc map[string]any, d *pen.Document, meas pen.Measurer, f
 	// createTree(parentId, spec) builds spec = {type, ...props, children: [spec]}
 	// under parentId (null for the top level) and returns the root's id. Child
 	// x and y are relative to their parent.
-	var build func(parent *pen.Node, spec any) (*pen.Node, error)
-	build = func(parent *pen.Node, spec any) (*pen.Node, error) {
+	var build func(parent *mqt.Node, spec any) (*mqt.Node, error)
+	build = func(parent *mqt.Node, spec any) (*mqt.Node, error) {
 		m, ok := spec.(map[string]any)
 		typ, _ := m["type"].(string)
 		if !ok || typ == "" {
@@ -270,8 +270,8 @@ func installDocHelpers(doc map[string]any, d *pen.Document, meas pen.Measurer, f
 	// tree([id], [depth]) → an outline small enough to read back from a design
 	// of thousands of layers: id, type, name and text content, with deeper
 	// levels reduced to a childCount.
-	var outline func(n *pen.Node, depth int) map[string]any
-	outline = func(n *pen.Node, depth int) map[string]any {
+	var outline func(n *mqt.Node, depth int) map[string]any
+	outline = func(n *mqt.Node, depth int) map[string]any {
 		entry := map[string]any{"id": n.ID, "type": n.Type}
 		if name := n.Str("name"); name != "" {
 			entry["name"] = name
@@ -322,7 +322,7 @@ func installDocHelpers(doc map[string]any, d *pen.Document, meas pen.Measurer, f
 		if err != nil {
 			return nil, err
 		}
-		height, ok := pen.Number(value)
+		height, ok := mqt.Number(value)
 		if !ok || height < 0 {
 			return nil, errors.New("height must be a number of at least 0")
 		}
@@ -334,7 +334,7 @@ func installDocHelpers(doc map[string]any, d *pen.Document, meas pen.Measurer, f
 		n.Set("height", height)
 		changed := []string{id}
 		for parent := n.Parent(); parent != nil; parent = parent.Parent() {
-			if h, ok := pen.Number(parent.Props["height"]); ok {
+			if h, ok := mqt.Number(parent.Props["height"]); ok {
 				parent.Set("height", max(h+delta, 0))
 				changed = append(changed, parent.ID)
 			}
@@ -371,7 +371,7 @@ func installDocHelpers(doc map[string]any, d *pen.Document, meas pen.Measurer, f
 		note(false, id)
 		out := map[string]any{}
 		for k, v := range n.Props {
-			out[k] = pen.CloneValue(v)
+			out[k] = mqt.CloneValue(v)
 		}
 		out["id"], out["type"] = n.ID, n.Type
 		if len(n.Children) > 0 {
@@ -391,8 +391,8 @@ func installDocHelpers(doc map[string]any, d *pen.Document, meas pen.Measurer, f
 		if err != nil {
 			return false, err
 		}
-		xf, okX := pen.Number(x)
-		yf, okY := pen.Number(y)
+		xf, okX := mqt.Number(x)
+		yf, okY := mqt.Number(y)
 		if !okX || !okY {
 			return false, errors.New("move needs numeric x and y")
 		}

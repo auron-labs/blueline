@@ -8,8 +8,8 @@ package render
 import (
 	"image"
 	"image/color"
+	"maquette/internal/mqt"
 	"math"
-	"penpoc/internal/pen"
 	"strconv"
 	"strings"
 
@@ -33,7 +33,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 }
 `)
 
-func (st *drawState) meshFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius float32, pt *pen.Paint, t pen.Theme, opacity float32) {
+func (st *drawState) meshFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius float32, pt *mqt.Paint, t mqt.Theme, opacity float32) {
 	spec := pt.Mesh
 	if !spec.Valid() {
 		return
@@ -43,7 +43,7 @@ func (st *drawState) meshFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius fl
 		colors[i] = UIColor(c)
 	}
 	if v, err := st.d.Eval(pt.Object()["opacity"], t); err == nil {
-		if f, ok := pen.Number(v); ok {
+		if f, ok := mqt.Number(v); ok {
 			opacity *= float32(max(0, min(1, f)))
 		}
 	}
@@ -58,7 +58,7 @@ func (st *drawState) meshFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius fl
 
 // meshBitmap returns the rasterised mesh, from the cache when it holds it.
 // A nil cache rasterises every time.
-func (c *ImageCache) meshBitmap(spec pen.MeshSpec, colors []ui.Color) *ui.Bitmap {
+func (c *ImageCache) meshBitmap(spec mqt.MeshSpec, colors []ui.Color) *ui.Bitmap {
 	if c == nil {
 		return ui.NewBitmap(RasterizeMesh(spec, colors))
 	}
@@ -76,14 +76,14 @@ func (c *ImageCache) meshBitmap(spec pen.MeshSpec, colors []ui.Color) *ui.Bitmap
 	return b
 }
 
-func meshKey(spec pen.MeshSpec, colors []ui.Color) string {
+func meshKey(spec mqt.MeshSpec, colors []ui.Color) string {
 	var b strings.Builder
 	num := func(v float64) { b.WriteString(strconv.FormatFloat(v, 'g', -1, 64)); b.WriteByte(',') }
 	b.WriteString(strconv.Itoa(spec.Columns) + "x" + strconv.Itoa(spec.Rows) + ":")
 	for _, p := range spec.Points {
 		num(p.Pos.X)
 		num(p.Pos.Y)
-		for _, h := range []*pen.Pt{p.Left, p.Right, p.Top, p.Bottom} {
+		for _, h := range []*mqt.Pt{p.Left, p.Right, p.Top, p.Bottom} {
 			if h == nil {
 				b.WriteString("-,")
 				continue
@@ -105,7 +105,7 @@ type meshVertex struct {
 
 // RasterizeMesh draws every patch of the mesh as small triangles whose
 // corners carry the bilinearly blended vertex colours.
-func RasterizeMesh(spec pen.MeshSpec, colors []ui.Color) *image.RGBA {
+func RasterizeMesh(spec mqt.MeshSpec, colors []ui.Color) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, meshResolution, meshResolution))
 	premul := make([][4]float64, len(colors))
 	for i, c := range colors {

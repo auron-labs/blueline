@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"reflect"
 	"strings"
 	"testing"
@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const handleFixture = `{"version":"2.22",
+const handleFixture = `{"version":"1",
  "variables":{"space":{"type":"number","value":40}},
  "children":[
  {"id":"card","type":"frame","x":0,"y":0,"width":400,"height":200,"layout":"horizontal","padding":40,"gap":30,"children":[
@@ -22,9 +22,9 @@ const handleFixture = `{"version":"2.22",
    {"id":"k2","type":"rectangle","width":80,"height":80}]},
  {"id":"inst","type":"ref","ref":"comp","x":500,"y":300}]}`
 
-func handleSession(t *testing.T, mutate func(*pen.Node)) *canvas {
+func handleSession(t *testing.T, mutate func(*mqt.Node)) *canvas {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(handleFixture), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(handleFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func padding(s *canvas, id string) any {
 	raw := s.Doc.Find(id).Props["padding"]
 	list, ok := raw.([]any)
 	if !ok {
-		f, _ := pen.Number(raw)
+		f, _ := mqt.Number(raw)
 		if _, isStr := raw.(string); isStr {
 			return raw
 		}
@@ -50,7 +50,7 @@ func padding(s *canvas, id string) any {
 	}
 	out := make([]any, len(list))
 	for i, v := range list {
-		if f, ok := pen.Number(v); ok {
+		if f, ok := mqt.Number(v); ok {
 			v = f
 		}
 		out[i] = v
@@ -114,7 +114,7 @@ func TestPaddingAltPairsAndShiftEveryside(t *testing.T) {
 }
 
 func TestPaddingFormIsKeptWhenWideEnough(t *testing.T) {
-	s := handleSession(t, func(n *pen.Node) { n.Set("padding", []any{40.0, 40.0, 40.0, 40.0}) })
+	s := handleSession(t, func(n *mqt.Node) { n.Set("padding", []any{40.0, 40.0, 40.0, 40.0}) })
 	dragFrom(s, topGrip, 0, 20, ui.Shift)
 	if got := padding(s, "card"); !reflect.DeepEqual(got, []any{60.0, 60.0, 60.0, 60.0}) {
 		t.Errorf("padding = %v, want the four-value form kept", got)
@@ -155,7 +155,7 @@ func TestGapDragChangesGapInOneStep(t *testing.T) {
 }
 
 func TestBoundSpacingIsNotOverwritten(t *testing.T) {
-	s := handleSession(t, func(n *pen.Node) { n.Set("padding", "$space"); n.Set("gap", "$space") })
+	s := handleSession(t, func(n *mqt.Node) { n.Set("padding", "$space"); n.Set("gap", "$space") })
 	dragFrom(s, topGrip, 0, 20, ui.Shift)
 	dragFrom(s, gapGrip, 10, 0, 0)
 	card := s.Doc.Find("card")
@@ -168,7 +168,7 @@ func TestBoundSpacingIsNotOverwritten(t *testing.T) {
 }
 
 func TestShiftDragLeavesBoundSidesAlone(t *testing.T) {
-	s := handleSession(t, func(n *pen.Node) { n.Set("padding", []any{40.0, "$space", 40.0, 40.0}) })
+	s := handleSession(t, func(n *mqt.Node) { n.Set("padding", []any{40.0, "$space", 40.0, 40.0}) })
 	dragFrom(s, topGrip, 0, 20, ui.Shift)
 	want := []any{60.0, "$space", 60.0, 60.0}
 	if got := padding(s, "card"); !reflect.DeepEqual(got, want) {
@@ -177,7 +177,7 @@ func TestShiftDragLeavesBoundSidesAlone(t *testing.T) {
 }
 
 func TestNoGapHandleWhenJustificationComputesTheGap(t *testing.T) {
-	s := handleSession(t, func(n *pen.Node) { n.Set("justifyContent", "space_between") })
+	s := handleSession(t, func(n *mqt.Node) { n.Set("justifyContent", "space_between") })
 	s.press(P{200, 100}, ui.InputEvent{})
 	if s.drag == nil || s.drag.kind == gestSpacing {
 		t.Fatalf("press between children started %+v", s.drag)
@@ -229,6 +229,6 @@ func TestSpacingDragInInstanceWritesOverride(t *testing.T) {
 }
 
 func gapOf(s *canvas) float64 {
-	f, _ := pen.Number(s.Doc.Find("card").Props["gap"])
+	f, _ := mqt.Number(s.Doc.Find("card").Props["gap"])
 	return f
 }

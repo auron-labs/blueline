@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"penpoc/internal/render"
+	"maquette/internal/render"
 	"strings"
 
 	"github.com/egoist/mygo/ui"

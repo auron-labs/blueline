@@ -2,8 +2,8 @@ package tools
 
 import (
 	"encoding/json"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"strings"
 	"testing"
 	"time"
@@ -11,14 +11,14 @@ import (
 
 func presenceHost(t *testing.T) (*Host, *session.Session) {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
 		{"type":"frame","id":"card","x":0,"y":0,"width":100,"height":100,"children":[
 			{"type":"rectangle","id":"swatch","width":10,"height":10}]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := session.New(doc)
-	return newTestHost(map[string]*session.Session{"/p/a.pen": s}), s
+	return newTestHost(map[string]*session.Session{"/p/a.mqt": s}), s
 }
 
 func liveMarks(s *session.Session) []session.AgentMark {
@@ -28,7 +28,7 @@ func liveMarks(s *session.Session) []session.AgentMark {
 
 func executeTool(t *testing.T, h *Host, src string) {
 	t.Helper()
-	payload, _ := json.Marshal(map[string]string{"filePath": "/p/a.pen", "input": src})
+	payload, _ := json.Marshal(map[string]string{"filePath": "/p/a.mqt", "input": src})
 	if _, err := h.Call("execute", payload); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestAgentMarksExpireAndSkipDeletedLayers(t *testing.T) {
 func TestAgentScreenshotMarksOnlyAnExplicitNode(t *testing.T) {
 	h, s := presenceHost(t)
 	call := func(extra string) {
-		if _, err := h.Call("get_screenshot", json.RawMessage(`{"filePath":"/p/a.pen"`+extra+`}`)); err != nil {
+		if _, err := h.Call("get_screenshot", json.RawMessage(`{"filePath":"/p/a.mqt"`+extra+`}`)); err != nil {
 			t.Fatal(err)
 		}
 	}

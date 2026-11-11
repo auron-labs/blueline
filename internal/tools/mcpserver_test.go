@@ -3,45 +3,45 @@ package tools
 import (
 	"encoding/json"
 	"fmt"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"strings"
 	"sync"
 	"testing"
 )
 
 func TestDocumentStyleSelectsFileAndAddsSystemContext(t *testing.T) {
-	consumer := session.New(parseFixture(t, "romlin.pen"))
-	library := session.New(parseFixture(t, "romlin.lib.pen"))
-	plain := session.New(pen.NewDocument())
-	h := newTestHost(map[string]*session.Session{"/consumer.pen": consumer, "/system.lib.pen": library, "/plain.pen": plain})
-	for _, file := range []string{"", "/missing.pen"} {
+	consumer := session.New(parseFixture(t, "romlin.mqt"))
+	library := session.New(parseFixture(t, "romlin.lib.mqt"))
+	plain := session.New(mqt.NewDocument())
+	h := newTestHost(map[string]*session.Session{"/consumer.mqt": consumer, "/system.lib.mqt": library, "/plain.mqt": plain})
+	for _, file := range []string{"", "/missing.mqt"} {
 		payload, _ := json.Marshal(map[string]string{"name": "document", "filePath": file})
 		if _, err := h.Call("get_style", payload); err == nil {
 			t.Fatalf("ambiguous/missing file %q accepted", file)
 		}
 	}
-	for path, alias := range map[string]string{"/consumer.pen": "romlin", "/system.lib.pen": ""} {
+	for path, alias := range map[string]string{"/consumer.mqt": "romlin", "/system.lib.mqt": ""} {
 		payload, _ := json.Marshal(map[string]string{"name": "document", "filePath": path})
 		value, err := h.Call("get_style", payload)
 		if err != nil {
 			t.Fatal(err)
 		}
 		result := value.(map[string]any)
-		context := result["designSystem"].(*pen.DesignSystemContext)
+		context := result["designSystem"].(*mqt.DesignSystemContext)
 		if result["name"] != "document" || result["variables"] == nil || result["themes"] == nil || context.Alias != alias || context.Title != "Romlin" {
 			t.Fatalf("wrong document/additive fields: %+v", result)
 		}
-		if alias != "" && len(result["variables"].(map[string]*pen.Variable)) != 1 {
+		if alias != "" && len(result["variables"].(map[string]*mqt.Variable)) != 1 {
 			t.Fatal("context replaced the consumer's existing variable result")
 		}
 	}
-	value, err := h.Call("get_style", json.RawMessage(`{"name":"document","filePath":"/plain.pen"}`))
+	value, err := h.Call("get_style", json.RawMessage(`{"name":"document","filePath":"/plain.mqt"}`))
 	if err != nil || value.(map[string]any)["designSystem"] != nil {
 		t.Fatalf("ordinary document style changed: %v %v", value, err)
 	}
 	// Qualified bindings and nested refs use the established transactional execute surface.
-	_, err = h.Call("execute", json.RawMessage(`{"filePath":"/consumer.pen","input":"doc.set('body-copy','fill','$romlin:color.ink'); doc.create('ref',{ref:'romlin:game-card',x:20,y:460})"}`))
+	_, err = h.Call("execute", json.RawMessage(`{"filePath":"/consumer.mqt","input":"doc.set('body-copy','fill','$romlin:color.ink'); doc.create('ref',{ref:'romlin:game-card',x:20,y:460})"}`))
 	if err != nil || consumer.WS.UndoLabel() != "MCP execute" || consumer.Doc.FindLocal("body-copy").Str("fill") != "$romlin:color.ink" {
 		t.Fatalf("qualified execute: %v", err)
 	}
@@ -51,29 +51,29 @@ func TestDocumentStyleSelectsFileAndAddsSystemContext(t *testing.T) {
 }
 
 func TestToolHostDocumentLifecycle(t *testing.T) {
-	s := session.New(pen.NewDocument())
+	s := session.New(mqt.NewDocument())
 	h := newTestHost(nil)
-	h.RegisterSession("", "/old.pen", s)
-	h.RegisterSession("/old.pen", "/new.pen", s)
-	if _, err := h.pick(nil, "/old.pen"); err == nil {
+	h.RegisterSession("", "/old.mqt", s)
+	h.RegisterSession("/old.mqt", "/new.mqt", s)
+	if _, err := h.pick(nil, "/old.mqt"); err == nil {
 		t.Fatal("Save As left the old path registered")
 	}
-	if got, err := h.pick(nil, "/new.pen"); err != nil || got != s {
+	if got, err := h.pick(nil, "/new.mqt"); err != nil || got != s {
 		t.Fatalf("saved document: %v, %v", got, err)
 	}
-	h.UnregisterSession("/new.pen", session.New(pen.NewDocument()))
-	if _, err := h.pick(nil, "/new.pen"); err != nil {
+	h.UnregisterSession("/new.mqt", session.New(mqt.NewDocument()))
+	if _, err := h.pick(nil, "/new.mqt"); err != nil {
 		t.Fatal("closing an older session removed a newer registration")
 	}
-	h.UnregisterSession("/new.pen", s)
-	if _, err := h.pick(nil, "/new.pen"); err == nil {
+	h.UnregisterSession("/new.mqt", s)
+	if _, err := h.pick(nil, "/new.mqt"); err == nil {
 		t.Fatal("closed document remained callable")
 	}
 }
 
 func TestToolHostSerializesConcurrentEdits(t *testing.T) {
-	s := session.New(pen.NewDocument())
-	h := newTestHost(map[string]*session.Session{"/design.pen": s})
+	s := session.New(mqt.NewDocument())
+	h := newTestHost(map[string]*session.Session{"/design.mqt": s})
 	var wg sync.WaitGroup
 	for i := range 12 {
 		wg.Add(1)
@@ -82,7 +82,7 @@ func TestToolHostSerializesConcurrentEdits(t *testing.T) {
 			var req toolRequest
 			req.Data.RequestID = i
 			req.Data.Name = "execute"
-			req.Data.Payload = json.RawMessage(`{"filePath":"/design.pen","input":"doc.create('rectangle',{width:20,height:20})"}`)
+			req.Data.Payload = json.RawMessage(`{"filePath":"/design.mqt","input":"doc.create('rectangle',{width:20,height:20})"}`)
 			raw, err := h.response(req)
 			if err != nil {
 				t.Error(err)
@@ -101,9 +101,9 @@ func TestToolHostSerializesConcurrentEdits(t *testing.T) {
 }
 
 func TestToolHostDispatchEncodesBeforeReturning(t *testing.T) {
-	s := session.New(pen.NewDocument())
-	s.Doc.Variables = map[string]*pen.Variable{"color": {Type: "color", Value: "#FFFFFF"}}
-	h := newTestHost(map[string]*session.Session{"/design.pen": s})
+	s := session.New(mqt.NewDocument())
+	s.Doc.Variables = map[string]*mqt.Variable{"color": {Type: "color", Value: "#FFFFFF"}}
+	h := newTestHost(map[string]*session.Session{"/design.mqt": s})
 	dispatched := false
 	testEnv(h).dispatch = func(fn func()) {
 		dispatched = true
@@ -120,7 +120,7 @@ func TestToolHostDispatchEncodesBeforeReturning(t *testing.T) {
 	var resp struct {
 		Data struct {
 			Result struct {
-				Variables map[string]*pen.Variable `json:"variables"`
+				Variables map[string]*mqt.Variable `json:"variables"`
 			} `json:"result"`
 		} `json:"data"`
 	}

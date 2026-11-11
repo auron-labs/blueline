@@ -1,7 +1,7 @@
 package session
 
 import (
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"time"
 )
 
@@ -45,7 +45,7 @@ func (s *Session) MarkAgent(write bool, ids ...string) {
 
 // LiveAgentMarks drops expired marks and returns their layers, resolved
 // against the current layout. A layer that no longer exists is skipped.
-func (s *Session) LiveAgentMarks(now time.Time) (live []AgentMark, layers []*pen.Expanded) {
+func (s *Session) LiveAgentMarks(now time.Time) (live []AgentMark, layers []*mqt.Expanded) {
 	kept := s.agentMarks[:0]
 	for _, m := range s.agentMarks {
 		if now.Sub(m.At) < AgentMarkLife {
@@ -61,7 +61,7 @@ func (s *Session) LiveAgentMarks(now time.Time) (live []AgentMark, layers []*pen
 	}
 	if s.agentResolved == nil || s.agentResolvedGen != s.layoutGen {
 		laid := s.Layout()
-		s.agentResolved = make([]*pen.Expanded, len(kept))
+		s.agentResolved = make([]*mqt.Expanded, len(kept))
 		for i, m := range kept {
 			s.agentResolved[i] = laid.Find(m.ID)
 		}

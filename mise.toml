@@ -9,37 +9,37 @@ pkl = "0.33.0"
 tombi = "1.11.1"
 
 [tasks.build]
-description = "Build the app and the CLI to bin/penpoc and bin/penpoc-cli"
-run = "go build -o bin/penpoc ./cmd/penpoc && go build -o bin/penpoc-cli ./cmd/penpoc-cli"
+description = "Build the app and the CLI to bin/maquette and bin/maquette-cli"
+run = "go build -o bin/maquette ./cmd/maquette && go build -o bin/maquette-cli ./cmd/maquette-cli"
 
 [tasks.run]
-description = "Build and run penpoc"
+description = "Build and run maquette"
 depends = ["build"]
-run = "open ./bin/penpoc"
+run = "open ./bin/maquette"
 
 [tasks.dev]
-description = "Run the app from source with PENPOC_CLI pointing at bin/penpoc-cli; extra args are appended to the command"
-run = "go build -o bin/penpoc-cli ./cmd/penpoc-cli && PENPOC_CLI=\"$PWD/bin/penpoc-cli\" go run ./cmd/penpoc"
+description = "Run the app from source with MAQUETTE_CLI pointing at bin/maquette-cli; extra args are appended to the command"
+run = "go build -o bin/maquette-cli ./cmd/maquette-cli && MAQUETTE_CLI=\"$PWD/bin/maquette-cli\" go run ./cmd/maquette"
 shell = "bash -c"
 
 [tasks."build:e2e"]
-description = "Build the e2e/profiling binary (pprof via PENPOC_PPROF) to bin/penpoc-e2e, plus bin/penpoc-cli for agent turns"
-run = "go build -tags e2e -o bin/penpoc-e2e ./cmd/penpoc && go build -o bin/penpoc-cli ./cmd/penpoc-cli"
+description = "Build the e2e/profiling binary (pprof via MAQUETTE_PPROF) to bin/maquette-e2e, plus bin/maquette-cli for agent turns"
+run = "go build -tags e2e -o bin/maquette-e2e ./cmd/maquette && go build -o bin/maquette-cli ./cmd/maquette-cli"
 
 [tasks.dist]
-description = "Package dist/<os>-<arch>/Penpoc.app with penpoc-cli bundled, and penpoc-cli beside it"
-run = "set -eu\nplatform=\"$(go env GOOS)-$(go env GOARCH)\"\nmkdir -p \"resources/$platform\" \"dist/$platform\"\ngo build -o \"resources/$platform/penpoc-cli\" ./cmd/penpoc-cli\ngo run github.com/egoist/mygo/cmd/mygo build --skip-build-command\ncp \"resources/$platform/penpoc-cli\" \"dist/$platform/penpoc-cli\"\n"
+description = "Package dist/<os>-<arch>/Maquette.app with maquette-cli bundled, and maquette-cli beside it"
+run = "set -eu\nplatform=\"$(go env GOOS)-$(go env GOARCH)\"\nmkdir -p \"resources/$platform\" \"dist/$platform\"\ngo build -o \"resources/$platform/maquette-cli\" ./cmd/maquette-cli\ngo run github.com/egoist/mygo/cmd/mygo build --skip-build-command\ncp \"resources/$platform/maquette-cli\" \"dist/$platform/maquette-cli\"\n"
 shell = "bash -c"
 
 [tasks.perf]
-description = "Build the e2e binary and run it with frame stats and pprof.\nframes.log (perf-out/<timestamp>/frames.log) records stderr continuously from app launch until quit.\nTerminal 1: mise run perf\nTerminal 2: mise run perf:capture while the app feels slow; it is a separate timed window and\nappends its start/end clock times to captures.txt so you can find that window in frames.log.\nOverride the pprof address with PENPOC_PPROF (default 127.0.0.1:6060)."
+description = "Build the e2e binary and run it with frame stats and pprof.\nframes.log (perf-out/<timestamp>/frames.log) records stderr continuously from app launch until quit.\nTerminal 1: mise run perf\nTerminal 2: mise run perf:capture while the app feels slow; it is a separate timed window and\nappends its start/end clock times to captures.txt so you can find that window in frames.log.\nOverride the pprof address with MAQUETTE_PPROF (default 127.0.0.1:6060)."
 depends = ["build:e2e"]
-run = "set -eu\ndir=\"perf-out/$(date +%Y%m%d-%H%M%S)\"\nmkdir -p \"$dir\"\necho \"frame log: $dir/frames.log\" >&2\nMYGO_FRAME_STATS=all PENPOC_PPROF=\"${PENPOC_PPROF:-127.0.0.1:6060}\" \\\n  bin/penpoc-e2e 2> >(tee \"$dir/frames.log\" >&2)\n"
+run = "set -eu\ndir=\"perf-out/$(date +%Y%m%d-%H%M%S)\"\nmkdir -p \"$dir\"\necho \"frame log: $dir/frames.log\" >&2\nMYGO_FRAME_STATS=all MAQUETTE_PPROF=\"${MAQUETTE_PPROF:-127.0.0.1:6060}\" \\\n  bin/maquette-e2e 2> >(tee \"$dir/frames.log\" >&2)\n"
 shell = "bash -c"
 
 [tasks."perf:capture"]
-description = "Record a timed CPU profile plus a heap snapshot from the running `mise run perf` app.\nframes.log records continuously from app launch until quit; this task is a separate window\n(PROFILE_SECONDS, default 20) during which you should pan/zoom/interact in the app.\nFiles go to the newest perf-out/<timestamp>/ as cpu-HHMMSS.pprof and heap-HHMMSS.pprof\n(HHMMSS = capture start), so repeated captures never overwrite each other.\nEach capture appends one line to captures.txt (start, end, files, address) in the same\n\"YYYY/MM/DD HH:MM:SS\" local clock format as frames.log, mapping capture windows to frames.log lines.\nEnv: PROFILE_SECONDS (default 20), PENPOC_PPROF (default 127.0.0.1:6060).\nInspect with: go tool pprof -http=:0 <file>"
-run = "set -eu\nsecs=\"${PROFILE_SECONDS:-20}\"\naddr=\"${PENPOC_PPROF:-127.0.0.1:6060}\"\nnewest=\"$(ls -1 perf-out 2>/dev/null | sort | tail -n 1 || true)\"\nif [ -z \"$newest\" ]; then\n  echo \"perf-out/ is missing or empty: start the app with 'mise run perf' first.\" >&2\n  exit 1\nfi\ndir=\"perf-out/$newest\"\nif ! curl -fsS -o /dev/null \"http://$addr/debug/pprof/\"; then\n  echo \"cannot reach pprof at http://$addr: start the app with 'mise run perf' first.\" >&2\n  exit 1\nfi\ntag=\"$(date +%H%M%S)\"\nstart=\"$(date '+%Y/%m/%d %H:%M:%S')\"\ncpu=\"cpu-$tag.pprof\"\nheap=\"heap-$tag.pprof\"\necho \"Recording CPU profile for ${secs}s starting NOW ($(date +%H:%M:%S)) - pan/zoom/interact in the app until it says done\" >&2\ncurl -fsS -o \"$dir/$cpu\" \"http://$addr/debug/pprof/profile?seconds=$secs\" &\npid=$!\ni=$secs\nwhile [ \"$i\" -gt 0 ] && kill -0 \"$pid\" 2>/dev/null; do\n  printf '\\r  %ss left ' \"$i\" >&2\n  sleep 1\n  i=$((i - 1))\ndone\nprintf '\\r              \\r' >&2\nif ! wait \"$pid\"; then\n  rm -f \"$dir/$cpu\"\n  echo \"cannot reach pprof at http://$addr: start the app with 'mise run perf' first.\" >&2\n  exit 1\nfi\nif ! curl -fsS -o \"$dir/$heap\" \"http://$addr/debug/pprof/heap\"; then\n  rm -f \"$dir/$heap\"\n  echo \"heap snapshot failed at http://$addr: is 'mise run perf' still running?\" >&2\n  exit 1\nfi\nend=\"$(date '+%Y/%m/%d %H:%M:%S')\"\necho \"$start - $end cpu=$cpu heap=$heap pprof=$addr\" >> \"$dir/captures.txt\"\necho \"Done at $(date +%H:%M:%S)\" >&2\necho \"$dir/$cpu\"\necho \"$dir/$heap\"\n"
+description = "Record a timed CPU profile plus a heap snapshot from the running `mise run perf` app.\nframes.log records continuously from app launch until quit; this task is a separate window\n(PROFILE_SECONDS, default 20) during which you should pan/zoom/interact in the app.\nFiles go to the newest perf-out/<timestamp>/ as cpu-HHMMSS.pprof and heap-HHMMSS.pprof\n(HHMMSS = capture start), so repeated captures never overwrite each other.\nEach capture appends one line to captures.txt (start, end, files, address) in the same\n\"YYYY/MM/DD HH:MM:SS\" local clock format as frames.log, mapping capture windows to frames.log lines.\nEnv: PROFILE_SECONDS (default 20), MAQUETTE_PPROF (default 127.0.0.1:6060).\nInspect with: go tool pprof -http=:0 <file>"
+run = "set -eu\nsecs=\"${PROFILE_SECONDS:-20}\"\naddr=\"${MAQUETTE_PPROF:-127.0.0.1:6060}\"\nnewest=\"$(ls -1 perf-out 2>/dev/null | sort | tail -n 1 || true)\"\nif [ -z \"$newest\" ]; then\n  echo \"perf-out/ is missing or empty: start the app with 'mise run perf' first.\" >&2\n  exit 1\nfi\ndir=\"perf-out/$newest\"\nif ! curl -fsS -o /dev/null \"http://$addr/debug/pprof/\"; then\n  echo \"cannot reach pprof at http://$addr: start the app with 'mise run perf' first.\" >&2\n  exit 1\nfi\ntag=\"$(date +%H%M%S)\"\nstart=\"$(date '+%Y/%m/%d %H:%M:%S')\"\ncpu=\"cpu-$tag.pprof\"\nheap=\"heap-$tag.pprof\"\necho \"Recording CPU profile for ${secs}s starting NOW ($(date +%H:%M:%S)) - pan/zoom/interact in the app until it says done\" >&2\ncurl -fsS -o \"$dir/$cpu\" \"http://$addr/debug/pprof/profile?seconds=$secs\" &\npid=$!\ni=$secs\nwhile [ \"$i\" -gt 0 ] && kill -0 \"$pid\" 2>/dev/null; do\n  printf '\\r  %ss left ' \"$i\" >&2\n  sleep 1\n  i=$((i - 1))\ndone\nprintf '\\r              \\r' >&2\nif ! wait \"$pid\"; then\n  rm -f \"$dir/$cpu\"\n  echo \"cannot reach pprof at http://$addr: start the app with 'mise run perf' first.\" >&2\n  exit 1\nfi\nif ! curl -fsS -o \"$dir/$heap\" \"http://$addr/debug/pprof/heap\"; then\n  rm -f \"$dir/$heap\"\n  echo \"heap snapshot failed at http://$addr: is 'mise run perf' still running?\" >&2\n  exit 1\nfi\nend=\"$(date '+%Y/%m/%d %H:%M:%S')\"\necho \"$start - $end cpu=$cpu heap=$heap pprof=$addr\" >> \"$dir/captures.txt\"\necho \"Done at $(date +%H:%M:%S)\" >&2\necho \"$dir/$cpu\"\necho \"$dir/$heap\"\n"
 shell = "bash -c"
 
 [tasks.bench]

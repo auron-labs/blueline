@@ -6,7 +6,7 @@ package tools
 import (
 	"errors"
 	"fmt"
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"strings"
 )
 
@@ -37,9 +37,9 @@ func (c *toolCall) screenshot() (any, error) {
 	if p.FilePath == "" {
 		return nil, errors.New("get_screenshot: filePath required")
 	}
-	var region *pen.Rect
+	var region *mqt.Rect
 	if r := p.Region; r != nil {
-		region = &pen.Rect{X: r.X, Y: r.Y, W: r.Width, H: r.Height}
+		region = &mqt.Rect{X: r.X, Y: r.Y, W: r.Width, H: r.Height}
 	}
 	s, err := c.pickOrOpen(c.turn, p.FilePath)
 	if err != nil {

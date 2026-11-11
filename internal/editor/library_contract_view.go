@@ -5,7 +5,7 @@ package editor
 // whose value is the default.
 
 import (
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
@@ -17,9 +17,9 @@ func (a *editorApp) catalogueContract(c *ui.Context) {
 	a.catalogueHeading(c, "Contract", "Tokens this library needs from a design system. Each is a variable here; its value is the default used when no design system is bound.")
 	ui.Row(c.Key("add-contract")).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 		components.TextBox(c, &a.catalogue.contractName, components.TextBoxOptions{}).Label("New contract token name").Placeholder("token name").Width(200)
-		a.catalogueSelect(c, "New contract token type", a.catalogue.newType, pen.VariableTypes, func(value string) { a.catalogue.newType = value })
+		a.catalogueSelect(c, "New contract token type", a.catalogue.newType, mqt.VariableTypes, func(value string) { a.catalogue.newType = value })
 		components.Button(c, "Add contract token", components.ButtonSecondary).OnClick(func() {
-			if err := a.catalogueEdit("Add contract token", "", func(d *pen.Document) error {
+			if err := a.catalogueEdit("Add contract token", "", func(d *mqt.Document) error {
 				return d.AddContractToken(a.catalogue.contractName, a.catalogue.newType, "", nil)
 			}); err == nil {
 				a.catalogue.contractName = ""
@@ -34,18 +34,18 @@ func (a *editorApp) catalogueContract(c *ui.Context) {
 		ui.Column(c.Key("contract-"+name)).FillWidth().MinWidth(0).Gap(8).Padding(16).Background(p.panel).Radius(8).Border(1, p.border).Children(func() {
 			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
 				components.Text(c, "$"+name).Bold().Grow(1).SingleLine()
-				a.catalogueSelect(c, "Type "+name, token.Type, pen.VariableTypes, func(value string) {
-					_ = a.catalogueEdit("Change contract token type", "", func(d *pen.Document) error { return d.RetypeContractToken(name, value) })
+				a.catalogueSelect(c, "Type "+name, token.Type, mqt.VariableTypes, func(value string) {
+					_ = a.catalogueEdit("Change contract token type", "", func(d *mqt.Document) error { return d.RetypeContractToken(name, value) })
 				})
 				components.Button(c, "Remove", components.ButtonGhost).Label("Remove " + name + " from contract").OnClick(func() {
-					_ = a.catalogueEdit("Remove contract token", "", func(d *pen.Document) error { return d.RemoveContractToken(name, false) })
+					_ = a.catalogueEdit("Remove contract token", "", func(d *mqt.Document) error { return d.RemoveContractToken(name, false) })
 				})
 				components.Button(c, "Delete", components.ButtonGhost).Label("Delete token " + name).OnClick(func() {
-					_ = a.catalogueEdit("Delete contract token", "", func(d *pen.Document) error { return d.RemoveContractToken(name, true) })
+					_ = a.catalogueEdit("Delete contract token", "", func(d *mqt.Document) error { return d.RemoveContractToken(name, true) })
 				})
 			})
 			a.editCatalogueField(c, "contract-note-"+name, "Description "+name, token.Description, false, false, func(value string) error {
-				return a.catalogueEdit("Edit contract token description", "contract-"+name, func(d *pen.Document) error {
+				return a.catalogueEdit("Edit contract token description", "contract-"+name, func(d *mqt.Document) error {
 					lib := d.ComponentLibrary()
 					lib.Contract[lib.ContractIndex(name)].Description = value
 					return nil

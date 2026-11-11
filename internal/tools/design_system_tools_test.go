@@ -1,13 +1,13 @@
 package tools
 
 import (
+	"maquette/internal/agent"
+	"maquette/internal/history"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/agent"
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 	"strings"
 	"testing"
 )
@@ -19,7 +19,7 @@ func TestCreateDesignSystemOpensItAndRefusesATakenName(t *testing.T) {
 	if errText != "" {
 		t.Fatal(errText)
 	}
-	path := filepath.Join(root, ".pen", "Brand.lib.pen")
+	path := filepath.Join(root, ".maquette", "Brand.lib.mqt")
 	if out["filePath"] != path || out["designSystem"] != "Brand" || h.sessions[path] == nil {
 		t.Fatalf("created %v; sessions %v", out, h.sessions)
 	}
@@ -54,7 +54,7 @@ func TestCreateDesignSystemOpensItAndRefusesATakenName(t *testing.T) {
 			t.Errorf("taken name error: %s", errText)
 		}
 	}
-	entries, _ := os.ReadDir(filepath.Join(root, ".pen"))
+	entries, _ := os.ReadDir(filepath.Join(root, ".maquette"))
 	if len(entries) != 3 { // Romlin, Brand, Home
 		t.Fatalf("rejected calls left files behind: %v", entries)
 	}
@@ -74,7 +74,7 @@ type systemDeletion struct {
 func newSystemDeletion(t *testing.T) *systemDeletion {
 	t.Helper()
 	call, root, h := projectToolsFixture(t)
-	d := &systemDeletion{call: call, root: root, h: h, system: filepath.Join(root, ".pen", "Romlin.lib.pen")}
+	d := &systemDeletion{call: call, root: root, h: h, system: filepath.Join(root, ".maquette", "Romlin.lib.mqt")}
 	h.mu.Lock()
 	d.versions = recordVersions(h)
 	testEnv(h).close = func(path string) { d.closed = append(d.closed, path) }
@@ -120,7 +120,7 @@ func TestDeleteDesignSystemListsAttachedDesignsAndKeepsThemOnAllow(t *testing.T)
 		t.Fatalf("asked %+v", d.asked)
 	}
 	detail := d.asked[0].Detail
-	if !strings.Contains(detail, "Romlin.lib.pen") || !strings.Contains(detail, "Sign in") || !strings.Contains(detail, "Settings") || strings.Contains(detail, "Notes") {
+	if !strings.Contains(detail, "Romlin.lib.mqt") || !strings.Contains(detail, "Sign in") || !strings.Contains(detail, "Settings") || strings.Contains(detail, "Notes") {
 		t.Fatalf("the question names the wrong designs: %q", detail)
 	}
 
@@ -169,9 +169,9 @@ func TestDeleteDesignSystemRejectsWithoutAsking(t *testing.T) {
 	}
 	for name, path := range map[string]string{
 		"plain design":   plain["filePath"].(string),
-		"outside":        filepath.Join(t.TempDir(), ".pen", "Other.lib.pen"),
-		"relative":       "Romlin.lib.pen",
-		"missing system": filepath.Join(d.root, ".pen", "Ghost.lib.pen"),
+		"outside":        filepath.Join(t.TempDir(), ".maquette", "Other.lib.mqt"),
+		"relative":       "Romlin.lib.mqt",
+		"missing system": filepath.Join(d.root, ".maquette", "Ghost.lib.mqt"),
 	} {
 		if _, errText := d.call("delete_design_system", map[string]any{"filePath": path}); errText == "" {
 			t.Errorf("%s: deleted", name)
@@ -198,7 +198,7 @@ type updateFixture struct {
 func newUpdateFixture(t *testing.T) *updateFixture {
 	t.Helper()
 	call, root, h := projectToolsFixture(t)
-	path := filepath.Join(root, ".pen", "Romlin.lib.pen")
+	path := filepath.Join(root, ".maquette", "Romlin.lib.mqt")
 	if _, err := h.env.OpenDesign(path); err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func (f *updateFixture) bytes() string {
 
 func (f *updateFixture) value(name, mode string) any {
 	f.t.Helper()
-	v, err := f.s.Doc.Eval("$"+name, pen.Theme{"mode": mode})
+	v, err := f.s.Doc.Eval("$"+name, mqt.Theme{"mode": mode})
 	if err != nil {
 		f.t.Fatalf("$%s in %s: %v", name, mode, err)
 	}
@@ -277,7 +277,7 @@ func TestUpdateDesignSystemAppliesEveryOperationAsOneUndoStep(t *testing.T) {
 	// the old name keeps resolving.
 	doc := f.s.Doc
 	for _, name := range []string{"color.action", "color.brand"} {
-		if target, _ := doc.VariableValue(name, pen.Theme{"mode": "Cabinet"}); target != "$color.accent" {
+		if target, _ := doc.VariableValue(name, mqt.Theme{"mode": "Cabinet"}); target != "$color.accent" {
 			t.Errorf("$%s is bound to %v, want $color.accent", name, target)
 		}
 	}
@@ -415,8 +415,8 @@ func TestUpdateDesignSystemRejectsNonSystems(t *testing.T) {
 	ops := []any{op("setOverview", map[string]any{"text": "x"})}
 	for name, path := range map[string]string{
 		"design":  design["filePath"].(string),
-		"missing": filepath.Join(filepath.Dir(f.path), "Ghost.lib.pen"),
-		"outside": filepath.Join(t.TempDir(), "Other.lib.pen"),
+		"missing": filepath.Join(filepath.Dir(f.path), "Ghost.lib.mqt"),
+		"outside": filepath.Join(t.TempDir(), "Other.lib.mqt"),
 		"empty":   "",
 	} {
 		if _, errText := f.call("update_design_system", map[string]any{"filePath": path, "operations": ops}); errText == "" {

@@ -37,7 +37,7 @@ const (
 	keepDaily      = 30 * 24 * time.Hour
 
 	indexName    = "index.json"
-	snapshotExt  = ".pen.gz"
+	snapshotExt  = ".mqt.gz"
 	tempPrefix   = ".history-"
 	dirPerm      = 0o700
 	filePerm     = 0o600

@@ -5,7 +5,7 @@ package editor
 
 import (
 	"fmt"
-	"penpoc/internal/agent"
+	"maquette/internal/agent"
 	"strings"
 
 	"github.com/egoist/mygo/ui"

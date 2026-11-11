@@ -1,9 +1,9 @@
 package editor
 
 import (
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
 	"strings"
 	"testing"
 
@@ -70,7 +70,7 @@ func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &editorApp{cv: newCanvas(pen.NewDocument())}
+	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
 	tt.Frame()
 	if tt.HasText("Design system from code") {

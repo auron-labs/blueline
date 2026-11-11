@@ -1,18 +1,18 @@
 package tools
 
 // project_tools.go implements the project tools: list, create, open
-// and rename the designs in a project's .pen folder. A design is always
+// and rename the designs in a project's .maquette folder. A design is always
 // opened in the editor before it is touched, so the user sees every change
 // and can undo it; the tool host keeps no copy of its own.
 
 import (
 	"errors"
 	"fmt"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 	"strings"
 )
 
@@ -21,20 +21,20 @@ import (
 func (h *Host) project(turn *agentTurn) (projects.Project, error) {
 	if turn != nil {
 		if turn.project == nil {
-			return projects.Project{}, errors.New("this design is outside a Penpoc project")
+			return projects.Project{}, errors.New("this design is outside a Maquette project")
 		}
 		return *turn.project, nil
 	}
 	if p := h.env.ActiveProject(); p != nil {
 		return *p, nil
 	}
-	return projects.Project{}, errors.New("no Penpoc project is active: focus a design in the project, or select the project on the dashboard")
+	return projects.Project{}, errors.New("no Maquette project is active: focus a design in the project, or select the project on the dashboard")
 }
 
 func (h *Host) sessionKey(path string) string {
-	want := pen.CanonicalDocumentPath(path)
+	want := mqt.CanonicalDocumentPath(path)
 	for key := range h.sessions {
-		if pen.CanonicalDocumentPath(key) == want {
+		if mqt.CanonicalDocumentPath(key) == want {
 			return key
 		}
 	}
@@ -53,7 +53,7 @@ func (c *toolCall) listDesigns() (any, error) {
 	systems := map[string]string{} // canonical file → name
 	for _, d := range found {
 		if d.System {
-			systems[pen.CanonicalDocumentPath(d.Path)] = d.Name
+			systems[mqt.CanonicalDocumentPath(d.Path)] = d.Name
 		}
 	}
 	designs, designSystems := []map[string]any{}, []map[string]any{}
@@ -67,7 +67,7 @@ func (c *toolCall) listDesigns() (any, error) {
 			continue
 		}
 		entry["screens"] = d.Screens
-		if name := systems[pen.CanonicalDocumentPath(d.Uses)]; name != "" {
+		if name := systems[mqt.CanonicalDocumentPath(d.Uses)]; name != "" {
 			entry["designSystem"] = name
 		}
 		designs = append(designs, entry)
@@ -154,7 +154,7 @@ func (c *toolCall) createDesignSystem() (any, error) {
 		return nil, err
 	}
 	for _, d := range found {
-		if strings.EqualFold(filepath.Base(d.Path), title+".lib.pen") || (d.System && strings.EqualFold(d.Name, title)) {
+		if strings.EqualFold(filepath.Base(d.Path), title+".lib.mqt") || (d.System && strings.EqualFold(d.Name, title)) {
 			return nil, fmt.Errorf("create_design_system: the project already has a design system named %q (%s)", d.Name, filepath.Base(d.Path))
 		}
 	}
@@ -181,10 +181,10 @@ func findProjectSystem(project projects.Project, system string) (string, error) 
 		if !design.System || design.Err != nil {
 			continue
 		}
-		base := strings.TrimSuffix(filepath.Base(design.Path), ".pen")
+		base := strings.TrimSuffix(filepath.Base(design.Path), ".mqt")
 		base = strings.TrimSuffix(base, ".lib")
 		if strings.EqualFold(system, design.Name) || strings.EqualFold(system, base) || strings.EqualFold(system, filepath.Base(design.Path)) ||
-			system != "" && pen.CanonicalDocumentPath(system) == pen.CanonicalDocumentPath(design.Path) {
+			system != "" && mqt.CanonicalDocumentPath(system) == mqt.CanonicalDocumentPath(design.Path) {
 			return design.Path, nil
 		}
 		available = append(available, design.Name)
@@ -197,21 +197,21 @@ func createDesignUsingSystem(project projects.Project, name, system string) (str
 	if err != nil {
 		return "", err
 	}
-	source, err := pen.ReadDesignSystem(path)
+	source, err := mqt.ReadDesignSystem(path)
 	if err != nil {
 		return "", err
 	}
 	return projects.CreateNamedDesignUsingSystem(project, name, path, projects.DefaultModes(source))
 }
 
-// projectDesignFile checks that path is a .pen file in a registered project's
-// .pen folder and returns that project.
+// projectDesignFile checks that path is a .mqt file in a registered project's
+// .maquette folder and returns that project.
 func (h *Host) projectDesignFile(path string) (projects.Project, error) {
 	if path == "" {
 		return projects.Project{}, errors.New("filePath required")
 	}
-	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Ext(path), ".pen") {
-		return projects.Project{}, fmt.Errorf("%q is not the absolute path of a .pen design", path)
+	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Ext(path), ".mqt") {
+		return projects.Project{}, fmt.Errorf("%q is not the absolute path of a .mqt design", path)
 	}
 	registered, err := h.env.RegisteredProjects()
 	if err != nil {
@@ -219,7 +219,7 @@ func (h *Host) projectDesignFile(path string) (projects.Project, error) {
 	}
 	project := projects.ForDocument(registered, path)
 	if project == nil {
-		return projects.Project{}, fmt.Errorf("%s is not in a Penpoc project's .pen folder", path)
+		return projects.Project{}, fmt.Errorf("%s is not in a Maquette project's .maquette folder", path)
 	}
 	if _, err := os.Stat(path); err != nil {
 		return projects.Project{}, err
@@ -279,7 +279,7 @@ func (c *toolCall) renameDesignTool() (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("rename_design: %w", err)
 	}
-	name := strings.TrimSuffix(strings.TrimSpace(p.Name), ".pen")
+	name := strings.TrimSuffix(strings.TrimSpace(p.Name), ".mqt")
 	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) || strings.HasSuffix(name, ".lib") {
 		return nil, fmt.Errorf("rename_design: %q is not a valid design name", p.Name)
 	}
@@ -288,13 +288,13 @@ func (c *toolCall) renameDesignTool() (any, error) {
 		return nil, err
 	}
 	for _, d := range found {
-		if pen.CanonicalDocumentPath(d.Path) != pen.CanonicalDocumentPath(p.FilePath) {
+		if mqt.CanonicalDocumentPath(d.Path) != mqt.CanonicalDocumentPath(p.FilePath) {
 			continue
 		}
 		if d.System {
 			return nil, errors.New("rename_design: design systems cannot be renamed; designs attached to one import it by file name")
 		}
-		target := filepath.Join(filepath.Dir(p.FilePath), name+".pen")
+		target := filepath.Join(filepath.Dir(p.FilePath), name+".mqt")
 		if target == p.FilePath {
 			return map[string]any{"ok": true, "filePath": p.FilePath}, nil
 		}

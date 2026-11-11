@@ -8,13 +8,13 @@ import (
 	"testing"
 )
 
-const exportDoc = `{"version":"2.22","children":[
+const exportDoc = `{"version":"1","children":[
 	{"type":"frame","id":"home","name":"Home","x":0,"y":0,"width":200,"height":120,"fill":"#FFFFFF","children":[
 		{"type":"rectangle","id":"hero","name":"Hero","x":10,"y":10,"width":80,"height":40,"fill":"#336699"}]}]}`
 
 func TestCLIExportForAgents(t *testing.T) {
 	dir := t.TempDir()
-	file := filepath.Join(dir, "home.pen")
+	file := filepath.Join(dir, "home.mqt")
 	if err := os.WriteFile(file, []byte(exportDoc), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -32,8 +32,8 @@ func TestCLIExportForAgents(t *testing.T) {
 
 func TestCLIExportFormatsAndFailures(t *testing.T) {
 	dir := t.TempDir()
-	src := filepath.Join(dir, "d.pen")
-	os.WriteFile(src, []byte(`{"version":"2.22","children":[
+	src := filepath.Join(dir, "d.mqt")
+	os.WriteFile(src, []byte(`{"version":"1","children":[
 		{"type":"frame","id":"a","name":"Card","x":0,"y":0,"width":200,"height":120,"fill":"#3366FF"},
 		{"type":"frame","id":"b","name":"Card","x":300,"y":0,"width":80,"height":60,"fill":"#FF0000"}]}`), 0o644)
 	ok := func(want string, args ...string) {

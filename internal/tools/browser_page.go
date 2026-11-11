@@ -7,7 +7,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"penpoc/internal/session"
+	"maquette/internal/session"
 	"time"
 )
 

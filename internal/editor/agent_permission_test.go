@@ -3,8 +3,8 @@ package editor
 import (
 	"context"
 	"errors"
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
+	"maquette/internal/agent"
+	"maquette/internal/mqt"
 	"testing"
 	"time"
 
@@ -21,7 +21,7 @@ type permissionPanel struct {
 
 func newPermissionPanel(t *testing.T) *permissionPanel {
 	t.Helper()
-	a := &editorApp{cv: newCanvas(pen.NewDocument())}
+	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
 	a.agent.running, a.agent.turn, a.agent.started = true, "turn-1", time.Now()
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
 	return &permissionPanel{a: a, tt: tt, updates: make(chan func(), 8)}
@@ -92,7 +92,7 @@ func TestAgentPanelAsksBeforeActing(t *testing.T) {
 
 func TestAgentPanelOffersAlwaysOnlyWhenTheProviderDoes(t *testing.T) {
 	p := newPermissionPanel(t)
-	p.ask(context.Background(), agent.Permission{Title: "Delete design", Detail: "Old.pen"})
+	p.ask(context.Background(), agent.Permission{Title: "Delete design", Detail: "Old.mqt"})
 	p.pump(t)
 	if err := p.tt.Click("Always allow for this turn: Delete design"); err == nil {
 		t.Fatal("offered Always allow without a provider option")

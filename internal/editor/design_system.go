@@ -1,8 +1,8 @@
 package editor
 
 import (
+	"maquette/internal/mqt"
 	"os"
-	"penpoc/internal/pen"
 	"sort"
 )
 
@@ -15,7 +15,7 @@ func (s *canvas) refreshSavedSystem(path string, conflict, deleted bool) {
 	if err != nil {
 		return
 	}
-	path = pen.CanonicalDocumentPath(path)
+	path = mqt.CanonicalDocumentPath(path)
 	if s.systemSavedPath == path && string(s.systemSavedBytes) == string(raw) {
 		return
 	}

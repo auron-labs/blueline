@@ -17,12 +17,12 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"maquette/internal/mqt"
 	"math"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
 	"slices"
 	"strconv"
 	"strings"
@@ -271,15 +271,15 @@ func (s *Session) ImportDOMCapture(capture *DOMCapture, x, y float64) (DOMImport
 		return DOMImport{}, err
 	}
 	summary := importSummary{MissingImages: missing}
-	var root *pen.Node
-	err = s.WS.Edit("Import page", func(d *pen.Document) error {
+	var root *mqt.Node
+	err = s.WS.Edit("Import page", func(d *mqt.Document) error {
 		b := &domBuilder{newID: d.IDAllocator(), files: files}
 		root = b.element(capture.Root, nil)
 		root.Set("x", x)
 		root.Set("y", y)
 		d.AddChild(s.DrawParent(), root)
 		added := map[string]bool{}
-		root.Each(func(n *pen.Node) bool { added[n.ID] = true; return true })
+		root.Each(func(n *mqt.Node) bool { added[n.ID] = true; return true })
 		summary.Layers = len(added)
 		summary.Bound = d.BindLiterals(func(id string) bool { return added[id] })
 		return nil
@@ -313,11 +313,11 @@ type domBuilder struct {
 	files map[string]string // image source -> file name in the project
 }
 
-func (b *domBuilder) element(el *domElement, flex *domFlex) *pen.Node {
+func (b *domBuilder) element(el *domElement, flex *domFlex) *mqt.Node {
 	if el.Tag == "#text" {
 		return b.text(el, flex)
 	}
-	n := &pen.Node{ID: b.newID(idPrefix(el.Tag)), Type: "rectangle", Props: map[string]any{"name": el.Name, "context": el.Tag}}
+	n := &mqt.Node{ID: b.newID(idPrefix(el.Tag)), Type: "rectangle", Props: map[string]any{"name": el.Name, "context": el.Tag}}
 	b.place(n, el, flex)
 	b.paint(n, el)
 	switch {
@@ -360,7 +360,7 @@ func idPrefix(tag string) string {
 	return out.String()
 }
 
-func (b *domBuilder) place(n *pen.Node, el *domElement, flex *domFlex) {
+func (b *domBuilder) place(n *mqt.Node, el *domElement, flex *domFlex) {
 	n.Set("width", roundPx(el.W))
 	n.Set("height", roundPx(el.H))
 	if !position(n, el, flex) {
@@ -376,7 +376,7 @@ func (b *domBuilder) place(n *pen.Node, el *domElement, flex *domFlex) {
 
 // position places a node by coordinates and reports false, unless it is a
 // child in a flex flow, which the parent's layout positions.
-func position(n *pen.Node, el *domElement, flex *domFlex) (inFlow bool) {
+func position(n *mqt.Node, el *domElement, flex *domFlex) (inFlow bool) {
 	if flex != nil && !el.Absolute {
 		return true
 	}
@@ -388,7 +388,7 @@ func position(n *pen.Node, el *domElement, flex *domFlex) (inFlow bool) {
 	return false
 }
 
-func (b *domBuilder) paint(n *pen.Node, el *domElement) {
+func (b *domBuilder) paint(n *mqt.Node, el *domElement) {
 	var fills []any
 	if color, ok := captureColor(el.BG); ok {
 		fills = append(fills, color)
@@ -444,7 +444,7 @@ func cornerRadius(radii []float64) any {
 
 // stroke maps borders onto the node's stroke. The model has one stroke
 // colour, so the first visible side's colour wins; widths stay per side.
-func (b *domBuilder) stroke(n *pen.Node, border *domBorder) {
+func (b *domBuilder) stroke(n *mqt.Node, border *domBorder) {
 	if border == nil {
 		return
 	}
@@ -477,7 +477,7 @@ func (b *domBuilder) stroke(n *pen.Node, border *domBorder) {
 
 // flexLayout maps a flex container to auto layout. Borders are strokes in
 // the model, so they count as padding to keep children where the page has them.
-func (b *domBuilder) flexLayout(n *pen.Node, el *domElement) {
+func (b *domBuilder) flexLayout(n *mqt.Node, el *domElement) {
 	f := el.Flex
 	n.Set("layout", map[string]string{"row": "horizontal", "column": "vertical"}[f.Dir])
 	if f.Gap > 0 {
@@ -535,8 +535,8 @@ func flexAlign(value string) string {
 	return "" // start, stretch and baseline keep the default
 }
 
-func (b *domBuilder) text(el *domElement, flex *domFlex) *pen.Node {
-	n := &pen.Node{ID: b.newID("text"), Type: "text", Props: map[string]any{
+func (b *domBuilder) text(el *domElement, flex *domFlex) *mqt.Node {
+	n := &mqt.Node{ID: b.newID("text"), Type: "text", Props: map[string]any{
 		"name": Truncate(el.Text, 32), "content": el.Text,
 	}}
 	position(n, el, flex)
@@ -553,7 +553,7 @@ func (b *domBuilder) text(el *domElement, flex *domFlex) *pen.Node {
 	return n
 }
 
-func (b *domBuilder) font(n *pen.Node, f *domFont) {
+func (b *domBuilder) font(n *mqt.Node, f *domFont) {
 	if color, ok := captureColor(f.Color); ok {
 		n.Set("fill", color)
 	}
@@ -607,7 +607,7 @@ func fontWeight(css string) float64 {
 
 // svg turns inline SVG into one path layer per shape, each mapped from the
 // SVG's view box onto the element's box.
-func (b *domBuilder) svg(n *pen.Node, el *domElement) {
+func (b *domBuilder) svg(n *mqt.Node, el *domElement) {
 	n.Type = "frame"
 	n.Set("layout", "none")
 	vb := el.SVG.ViewBox
@@ -616,7 +616,7 @@ func (b *domBuilder) svg(n *pen.Node, el *domElement) {
 		scale = el.W / vb[2]
 	}
 	for _, shape := range el.SVG.Shapes {
-		p := &pen.Node{ID: b.newID("path"), Type: "path", Props: map[string]any{
+		p := &mqt.Node{ID: b.newID("path"), Type: "path", Props: map[string]any{
 			"name": "path", "x": 0.0, "y": 0.0, "width": roundPx(el.W), "height": roundPx(el.H),
 			"geometry": shape.D, "viewBox": []any{vb[0], vb[1], vb[2], vb[3]},
 		}}
@@ -643,7 +643,7 @@ func (b *domBuilder) svg(n *pen.Node, el *domElement) {
 // captureColor converts a CSS colour to the document's #RRGGBB[AA] form,
 // reporting false for anything invisible or not a colour.
 func captureColor(css string) (string, bool) {
-	hex, ok := pen.ParseCSSColor(css)
+	hex, ok := mqt.ParseCSSColor(css)
 	if !ok || len(hex) == 9 && strings.HasSuffix(hex, "00") {
 		return "", false
 	}
@@ -719,14 +719,14 @@ func splitTopLevel(s string, sep rune) []string {
 
 // AddScreenshot places a captured PNG of the given size in the design at (x, y) as an image
 // layer, as one undoable edit, and selects it.
-func (s *Session) AddScreenshot(png []byte, width, height, x, y float64) (*pen.Node, error) {
+func (s *Session) AddScreenshot(png []byte, width, height, x, y float64) (*mqt.Node, error) {
 	file, err := s.storeImage(png, "png")
 	if err != nil {
 		return nil, err
 	}
-	var node *pen.Node
-	err = s.WS.Edit("Add screenshot", func(d *pen.Document) error {
-		node = &pen.Node{Type: "rectangle", ID: d.NewID("screenshot"), Props: map[string]any{
+	var node *mqt.Node
+	err = s.WS.Edit("Add screenshot", func(d *mqt.Document) error {
+		node = &mqt.Node{Type: "rectangle", ID: d.NewID("screenshot"), Props: map[string]any{
 			"name": "Screenshot", "x": x, "y": y,
 			"width": roundPx(width), "height": roundPx(height),
 			"fill": []any{imageFill(file, "cover")},

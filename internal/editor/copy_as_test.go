@@ -3,8 +3,8 @@ package editor
 import (
 	"bytes"
 	"image/png"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"strings"
 	"testing"
 )
@@ -12,7 +12,7 @@ import (
 // copyAsSession opens two frames; the first holds a nested text layer.
 func copyAsSession(t *testing.T) *session.Session {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
 		{"type":"frame","id":"card","layout":"none","x":100,"y":50,"width":200,"height":120,"fill":"#3366FF","children":[
 			{"type":"text","id":"label","x":10,"y":20,"content":"SelectedLabel","fontSize":14,"fill":"#FFFFFF"}]},
 		{"type":"frame","id":"other","x":400,"y":300,"width":80,"height":80,"fill":"#FF0000","children":[

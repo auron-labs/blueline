@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 )
 
 func TestReplaceInsideInstanceIsUndoable(t *testing.T) {
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
  {"id":"card","type":"frame","reusable":true,"width":100,"height":50,"children":[
   {"id":"title","type":"text","content":"Title"}]},
  {"id":"icon","type":"frame","width":10,"height":10},
@@ -18,7 +18,7 @@ func TestReplaceInsideInstanceIsUndoable(t *testing.T) {
 	}
 	s := newCanvas(doc)
 	s.Sel = []string{"inst/title"}
-	s.replaceInsideInstance(`{"type":"penpoc-clipboard","nodes":[{"id":"icon","type":"frame","width":10,"height":10}]}`)
+	s.replaceInsideInstance(`{"type":"maquette-clipboard","nodes":[{"id":"icon","type":"frame","width":10,"height":10}]}`)
 	if spec := doc.FindLocal("inst").Override("title"); spec["type"] != "frame" {
 		t.Fatalf("no replacement written: %v (%s)", spec, s.Status)
 	}

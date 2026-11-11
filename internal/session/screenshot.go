@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"image/png"
+	"maquette/internal/mqt"
 	"math"
-	"penpoc/internal/pen"
 )
 
 // screenshot.go: the editor's own renderer (the one behind PNG export) painted
@@ -25,7 +25,7 @@ const (
 // 1, or for a region large enough upscaling to about 1024 pixels so that small
 // text stays legible. Scale is clamped to a range that keeps the image
 // affordable.
-func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *pen.Rect) ([]byte, map[string]any, error) {
+func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *mqt.Rect) ([]byte, map[string]any, error) {
 	if scaleArg != nil && (math.IsNaN(*scaleArg) || *scaleArg <= 0) {
 		return nil, nil, errors.New("scale must be a positive number")
 	}
@@ -44,11 +44,11 @@ func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *pen.Re
 		return nil, nil, errors.New("nothing to render: the region is empty")
 	}
 	if region != nil {
-		origin := pen.Rect{}
+		origin := mqt.Rect{}
 		if nodeID != "" {
-			origin = pen.Rect{X: box.X, Y: box.Y}
+			origin = mqt.Rect{X: box.X, Y: box.Y}
 		}
-		box = pen.Rect{X: origin.X + region.X, Y: origin.Y + region.Y, W: region.W, H: region.H}
+		box = mqt.Rect{X: origin.X + region.X, Y: origin.Y + region.Y, W: region.W, H: region.H}
 	}
 	factor := 1.0
 	switch {
@@ -80,6 +80,6 @@ func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *pen.Re
 	return buf.Bytes(), info, nil
 }
 
-func BoxInfo(r pen.Rect) map[string]any {
+func BoxInfo(r mqt.Rect) map[string]any {
 	return map[string]any{"x": r.X, "y": r.Y, "width": r.W, "height": r.H}
 }

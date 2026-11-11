@@ -1,5 +1,5 @@
 // Package libraries manages the global store of component libraries: one
-// folder per library under the app data directory, holding a .lib.pen
+// folder per library under the app data directory, holding a .lib.mqt
 // document and its assets. The store is its own index; listing scans it.
 package libraries
 
@@ -8,21 +8,21 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maquette/internal/appdata"
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/appdata"
-	"penpoc/internal/pen"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 )
 
-const fileSuffix = ".lib.pen"
+const fileSuffix = ".lib.mqt"
 
 var validID = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
-// Store is a folder of libraries, <Root>/<id>/<slug>.lib.pen.
+// Store is a folder of libraries, <Root>/<id>/<slug>.lib.mqt.
 type Store struct{ Root string }
 
 // DefaultStore is the per-user store under the app data directory.
@@ -51,7 +51,7 @@ func (s Store) Create(name string) (Library, error) { return s.CreateWith(name, 
 
 // CreateWith is Create after configure has edited the new document, so the
 // library is first saved, and sealed at revision 1, with those edits in it.
-func (s Store) CreateWith(name string, configure func(*pen.Document) error) (Library, error) {
+func (s Store) CreateWith(name string, configure func(*mqt.Document) error) (Library, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return Library{}, errors.New("enter a library name")
@@ -60,7 +60,7 @@ func (s Store) CreateWith(name string, configure func(*pen.Document) error) (Lib
 	if err != nil {
 		return Library{}, err
 	}
-	doc := pen.NewComponentLibrary(id, name)
+	doc := mqt.NewComponentLibrary(id, name)
 	if configure != nil {
 		if err := configure(doc); err != nil {
 			return Library{}, err
@@ -80,7 +80,7 @@ func (s Store) CreateWith(name string, configure func(*pen.Document) error) (Lib
 
 // Save seals the library (revision and hash change only if its content did)
 // and writes it atomically.
-func Save(path string, doc *pen.Document) error {
+func Save(path string, doc *mqt.Document) error {
 	if doc.ComponentLibrary() == nil {
 		return fmt.Errorf("%s is not a component library", filepath.Base(path))
 	}
@@ -121,7 +121,7 @@ func (s Store) List() ([]Library, error) {
 }
 
 // Read loads a library document from the store.
-func (s Store) Read(id string) (Library, *pen.Document, error) {
+func (s Store) Read(id string) (Library, *mqt.Document, error) {
 	if !validID.MatchString(id) {
 		return Library{}, nil, fmt.Errorf("invalid library id %q", id)
 	}
@@ -135,7 +135,7 @@ func (s Store) Read(id string) (Library, *pen.Document, error) {
 		return Library{}, nil, err
 	}
 	defer f.Close()
-	doc, err := pen.Parse(f, dir)
+	doc, err := mqt.Parse(f, dir)
 	if err != nil {
 		return Library{}, nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
@@ -183,7 +183,7 @@ func (s Store) Import(src string) (Library, error) {
 	if err != nil {
 		return Library{}, err
 	}
-	doc, err := pen.Parse(f, src)
+	doc, err := mqt.Parse(f, src)
 	f.Close()
 	if err != nil {
 		return Library{}, fmt.Errorf("%s: %w", filepath.Base(path), err)
@@ -208,12 +208,12 @@ func (s Store) Import(src string) (Library, error) {
 
 func (s Store) dir(id string) string { return filepath.Join(s.Root, id) }
 
-func describe(doc *pen.Document, dir, path string) Library {
+func describe(doc *mqt.Document, dir, path string) Library {
 	m := doc.ComponentLibrary()
 	return Library{ID: m.ID, Name: m.Name, Description: m.Description, Revision: m.Revision, ContentHash: m.ContentHash, Contract: len(m.Contract), Dir: dir, Path: path}
 }
 
-// documentPath is the single .lib.pen file in dir.
+// documentPath is the single .lib.mqt file in dir.
 func documentPath(dir string) (string, error) {
 	matches, err := filepath.Glob(filepath.Join(dir, "*"+fileSuffix))
 	if err != nil {

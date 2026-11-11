@@ -2,19 +2,19 @@ package tools
 
 import (
 	"encoding/json"
+	"maquette/internal/history"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 	"strings"
 	"testing"
 )
 
 func TestCommentToolsAreOneUndoStepPerAgentTurn(t *testing.T) {
 	root := t.TempDir()
-	path := filepath.Join(root, ".pen", "home.pen")
+	path := filepath.Join(root, ".maquette", "home.mqt")
 	s := commentSession(t)
 	h := newTestHost(nil)
 	testEnv(h).record = func(string, []byte, history.Reason) {}
@@ -49,19 +49,19 @@ func TestCommentToolsAreOneUndoStepPerAgentTurn(t *testing.T) {
 
 func TestExportForAgentsWritesFramesAndManifest(t *testing.T) {
 	root := t.TempDir()
-	path := filepath.Join(root, ".pen", "home.pen")
+	path := filepath.Join(root, ".maquette", "home.mqt")
 	s := commentSession(t)
-	if _, err := s.WS.AddComment(pen.CommentByPerson, "Shrink the hero", "hero", nil); err != nil {
+	if _, err := s.WS.AddComment(mqt.CommentByPerson, "Shrink the hero", "hero", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.WS.AddComment(pen.CommentByPerson, "Already done", "hero", nil); err != nil {
+	if _, err := s.WS.AddComment(mqt.CommentByPerson, "Already done", "hero", nil); err != nil {
 		t.Fatal(err)
 	}
 	s.WS.SetCommentResolved("c2", true)
-	if _, err := s.WS.AddComment(pen.CommentByAgent, "Point in settings", "", &pen.CommentPoint{X: 320, Y: 20}); err != nil {
+	if _, err := s.WS.AddComment(mqt.CommentByAgent, "Point in settings", "", &mqt.CommentPoint{X: 320, Y: 20}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.WS.AddComment(pen.CommentByPerson, "Gone layer", "ghost-layer", nil); err != nil {
+	if _, err := s.WS.AddComment(mqt.CommentByPerson, "Gone layer", "ghost-layer", nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -69,7 +69,7 @@ func TestExportForAgentsWritesFramesAndManifest(t *testing.T) {
 	h.RegisterSession("", path, s)
 	out := runTool(t, h, "", "export_for_agents", map[string]any{"filePath": path})
 	dir := out["outDir"].(string)
-	if dir != filepath.Join(root, ".pen", "home-export") {
+	if dir != filepath.Join(root, ".maquette", "home-export") {
 		t.Fatalf("default outDir %s", dir)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
@@ -106,7 +106,7 @@ func TestExportForAgentsWritesFramesAndManifest(t *testing.T) {
 
 func TestExportForAgentsStaysInsideTheTurnsProject(t *testing.T) {
 	root := t.TempDir()
-	path := filepath.Join(root, ".pen", "home.pen")
+	path := filepath.Join(root, ".maquette", "home.mqt")
 	h := newTestHost(nil)
 	testEnv(h).record = func(string, []byte, history.Reason) {}
 	h.RegisterSession("", path, commentSession(t))
@@ -136,7 +136,7 @@ func TestExportForAgentsStaysInsideTheTurnsProject(t *testing.T) {
 	}
 }
 
-const commentsDoc = `{"version":"2.22","children":[
+const commentsDoc = `{"version":"1","children":[
 	{"type":"frame","id":"home","name":"Home","x":0,"y":0,"width":200,"height":120,"fill":"#FFFFFF","children":[
 		{"type":"rectangle","id":"hero","name":"Hero","x":10,"y":10,"width":80,"height":40,"fill":"#336699"},
 		{"type":"note","id":"n1","x":100,"y":10,"width":80,"height":40,"content":"Keep the hero short"}]},
@@ -144,7 +144,7 @@ const commentsDoc = `{"version":"2.22","children":[
 
 func commentSession(t *testing.T) *session.Session {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(commentsDoc), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(commentsDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

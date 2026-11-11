@@ -8,11 +8,11 @@ import (
 	"encoding/xml"
 	"fmt"
 	"image"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"math"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 	"strconv"
 	"strings"
 )
@@ -45,8 +45,8 @@ func (s *canvas) ImportImageFile(src string) error {
 		f := maxDim / math.Max(w, h)
 		w, h = w*f, h*f
 	}
-	err = s.WS.Edit("Import image", func(d *pen.Document) error {
-		n := &pen.Node{Type: "rectangle", ID: d.NewID("image"), Props: map[string]any{
+	err = s.WS.Edit("Import image", func(d *mqt.Document) error {
+		n := &mqt.Node{Type: "rectangle", ID: d.NewID("image"), Props: map[string]any{
 			"name": name, "x": 60.0, "y": 60.0, "width": w, "height": h,
 			"fill": []any{map[string]any{"type": "image", "url": name, "mode": "cover"}},
 		}}
@@ -103,10 +103,10 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 		return fmt.Errorf("svg import: %w", err)
 	}
 	ox, oy := 60.0, 60.0
-	var nodes []*pen.Node
+	var nodes []*mqt.Node
 	newID := s.Doc.IDAllocator()
-	var conv func(x *svgXML, parent *pen.Node)
-	conv = func(x *svgXML, parent *pen.Node) {
+	var conv func(x *svgXML, parent *mqt.Node)
+	conv = func(x *svgXML, parent *mqt.Node) {
 		at := attrMap(x)
 		switch x.XMLName.Local {
 		case "svg", "g":
@@ -164,7 +164,7 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 			parent.Children = append(parent.Children, n)
 		}
 	}
-	rootN := &pen.Node{Type: "group", ID: newID("svg"), Props: map[string]any{
+	rootN := &mqt.Node{Type: "group", ID: newID("svg"), Props: map[string]any{
 		"name": name,
 	}}
 	conv(&root, rootN)
@@ -190,7 +190,7 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 		ch.Set("x", x-minX)
 		ch.Set("y", y-minY)
 	}
-	err := s.WS.Edit("Import SVG", func(d *pen.Document) error {
+	err := s.WS.Edit("Import SVG", func(d *mqt.Document) error {
 		d.AddChild(s.DrawParent(), rootN)
 		return nil
 	})
@@ -228,8 +228,8 @@ func atf(at map[string]string, k string) float64 {
 	return f
 }
 
-func mkNode(newID func(string) string, typ string, at map[string]string, x, y float64) *pen.Node {
-	n := &pen.Node{Type: typ, ID: newID(typ), Props: map[string]any{"x": x, "y": y}}
+func mkNode(newID func(string) string, typ string, at map[string]string, x, y float64) *mqt.Node {
+	n := &mqt.Node{Type: typ, ID: newID(typ), Props: map[string]any{"x": x, "y": y}}
 	if w := atf(at, "width"); w > 0 {
 		n.Set("width", w)
 	}

@@ -4,14 +4,14 @@ package session
 // markup package.
 
 import (
+	"maquette/internal/markup"
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/markup"
-	"penpoc/internal/pen"
 	"sort"
 )
 
-func (s *Session) markupSource(box pen.Rect, roots []*pen.Expanded) markup.Source {
+func (s *Session) markupSource(box mqt.Rect, roots []*mqt.Expanded) markup.Source {
 	return markup.Source{Doc: s.Doc, Layout: s.Layout(), Box: box, Roots: roots}
 }
 

@@ -3,10 +3,10 @@ package editor
 import (
 	"errors"
 	"fmt"
+	"maquette/internal/errreport"
+	"maquette/internal/tools"
 	"os"
 	"path/filepath"
-	"penpoc/internal/errreport"
-	"penpoc/internal/tools"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -42,7 +42,7 @@ func (p *agentPanel) pasteIntoPrompt(text string) bool {
 }
 
 func (p *agentPanel) attachPastedImage(data []byte) {
-	dir, err := os.MkdirTemp("", "penpoc-paste-")
+	dir, err := os.MkdirTemp("", "maquette-paste-")
 	if err != nil {
 		p.notice = err.Error()
 		return

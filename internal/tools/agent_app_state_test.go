@@ -8,7 +8,7 @@ import (
 )
 
 func TestAppStateListsImageLayers(t *testing.T) {
-	f := newInspectFixtureFrom(t, `{"version":"2.22","children":[
+	f := newInspectFixtureFrom(t, `{"version":"1","children":[
 	 {"id":"shot","type":"rectangle","name":"Screenshot","x":10,"y":20,"width":50,"height":40,"fill":{"type":"image","url":"a.png","mode":"fill"}},
 	 {"id":"off","type":"rectangle","width":5,"height":5,"fill":{"type":"image","url":"a.png","enabled":false}},
 	 {"id":"plain","type":"rectangle","width":5,"height":5,"fill":"#FF0000"}]}`)
@@ -30,7 +30,7 @@ func TestAppStateListsImageLayers(t *testing.T) {
 	for i := range 30 {
 		many.WriteString(`{"id":"img` + strconv.Itoa(i) + `","type":"rectangle","width":5,"height":5,"fill":{"type":"image","url":"a.png"}},`)
 	}
-	f = newInspectFixtureFrom(t, `{"version":"2.22","children":[`+strings.TrimSuffix(many.String(), ",")+`]}`)
+	f = newInspectFixtureFrom(t, `{"version":"1","children":[`+strings.TrimSuffix(many.String(), ",")+`]}`)
 	if got := len(appStateDocuments(t, f)[0]["images"].([]any)); got != maxListedImages {
 		t.Errorf("listed %d images, want cap %d", got, maxListedImages)
 	}

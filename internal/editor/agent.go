@@ -1,17 +1,17 @@
 package editor
 
-// The agent edits designs through Penpoc's MCP tools. Each turn's edits are
+// The agent edits designs through Maquette's MCP tools. Each turn's edits are
 // grouped per design by the tool host (see tools.Host).
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"maquette/internal/agent"
+	"maquette/internal/errreport"
+	"maquette/internal/tools"
 	"math"
 	"path/filepath"
-	"penpoc/internal/agent"
-	"penpoc/internal/errreport"
-	"penpoc/internal/tools"
 	"slices"
 	"strings"
 	"time"
@@ -159,7 +159,7 @@ func (a *editorApp) agentView(c *ui.Context) {
 							components.Icon(c, lucide.Sparkles()).Size(24, 24).TextColor(colors.accent)
 						})
 						components.Text(c, "Design with your agent").Bold().FontSize(16)
-						components.Text(c, "Describe what to design. The agent works in this project through Penpoc's tools; every change can be undone.").FontSize(13).Wrap().TextAlign(ui.Center).TextColor(colors.muted)
+						components.Text(c, "Describe what to design. The agent works in this project through Maquette's tools; every change can be undone.").FontSize(13).Wrap().TextAlign(ui.Center).TextColor(colors.muted)
 					})
 				}
 				for i, message := range conversation.messages {

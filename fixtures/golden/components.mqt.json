@@ -1,0 +1,307 @@
+{
+  "schema": "maquette-compare-1",
+  "fixture": "components.mqt",
+  "nodes": 13,
+  "expanded": [
+    {
+      "path": "round-button",
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "w": 84.8,
+      "h": 35.2,
+      "fill": "#EEEEEE"
+    },
+    {
+      "path": "round-button/label",
+      "type": "text",
+      "x": 16,
+      "y": 8,
+      "w": 52.8,
+      "h": 19.2,
+      "fill": "#000000",
+      "content": "Submit"
+    },
+    {
+      "path": "alert",
+      "type": "frame",
+      "x": 0,
+      "y": 120,
+      "w": 181.6,
+      "h": 137.6,
+      "fill": "#FFFFFF"
+    },
+    {
+      "path": "alert/message",
+      "type": "text",
+      "x": 16,
+      "y": 136,
+      "w": 149.6,
+      "h": 19.2,
+      "fill": "#000000",
+      "content": "This is an alert!"
+    },
+    {
+      "path": "alert/ok-button",
+      "type": "frame",
+      "ref": "round-button",
+      "x": 16,
+      "y": 163.2,
+      "w": 49.6,
+      "h": 35.2,
+      "fill": "#EEEEEE"
+    },
+    {
+      "path": "alert/ok-button/label",
+      "type": "text",
+      "ref": "round-button",
+      "x": 32,
+      "y": 171.2,
+      "w": 17.6,
+      "h": 19.2,
+      "fill": "#000000",
+      "content": "OK"
+    },
+    {
+      "path": "alert/cancel-button",
+      "type": "frame",
+      "ref": "round-button",
+      "x": 16,
+      "y": 206.4,
+      "w": 84.8,
+      "h": 35.2,
+      "fill": "#EEEEEE"
+    },
+    {
+      "path": "alert/cancel-button/label",
+      "type": "text",
+      "ref": "round-button",
+      "x": 32,
+      "y": 214.4,
+      "w": 52.8,
+      "h": 19.2,
+      "fill": "#000000",
+      "content": "Cancel"
+    },
+    {
+      "path": "save-alert",
+      "type": "frame",
+      "ref": "alert",
+      "x": 0,
+      "y": 320,
+      "w": 480.8,
+      "h": 137.6,
+      "fill": "#FFFFFF"
+    },
+    {
+      "path": "save-alert/message",
+      "type": "text",
+      "ref": "alert",
+      "x": 16,
+      "y": 336,
+      "w": 448.8,
+      "h": 19.2,
+      "fill": "#000000",
+      "content": "You have unsaved changes. Do you want to save them?"
+    },
+    {
+      "path": "save-alert/ok-button",
+      "type": "frame",
+      "ref": "round-button",
+      "x": 16,
+      "y": 363.2,
+      "w": 67.2,
+      "h": 35.2,
+      "fill": "#EEEEEE"
+    },
+    {
+      "path": "save-alert/ok-button/label",
+      "type": "text",
+      "ref": "round-button",
+      "x": 32,
+      "y": 371.2,
+      "w": 35.2,
+      "h": 19.2,
+      "fill": "#000000",
+      "content": "Save"
+    },
+    {
+      "path": "save-alert/cancel-button",
+      "type": "frame",
+      "ref": "round-button",
+      "x": 16,
+      "y": 406.4,
+      "w": 164,
+      "h": 35.2,
+      "fill": "#EEEEEE"
+    },
+    {
+      "path": "save-alert/cancel-button/label",
+      "type": "text",
+      "ref": "round-button",
+      "x": 32,
+      "y": 414.4,
+      "w": 132,
+      "h": 19.2,
+      "fill": "#FF0000",
+      "content": "Discard Changes"
+    },
+    {
+      "path": "sidebar",
+      "type": "frame",
+      "x": 420,
+      "y": 0,
+      "w": 200,
+      "h": 200
+    },
+    {
+      "path": "sidebar/header",
+      "type": "frame",
+      "x": 420,
+      "y": 0,
+      "w": 200,
+      "h": 40,
+      "fill": "#FF0000"
+    },
+    {
+      "path": "sidebar/content",
+      "type": "frame",
+      "x": 420,
+      "y": 40,
+      "w": 200,
+      "h": 120,
+      "fill": "#00FF00"
+    },
+    {
+      "path": "sidebar/footer",
+      "type": "frame",
+      "x": 420,
+      "y": 160,
+      "w": 200,
+      "h": 40,
+      "fill": "#0000FF"
+    },
+    {
+      "path": "menu-sidebar",
+      "type": "frame",
+      "ref": "sidebar",
+      "x": 420,
+      "y": 240,
+      "w": 200,
+      "h": 200
+    },
+    {
+      "path": "menu-sidebar/header",
+      "type": "frame",
+      "ref": "sidebar",
+      "x": 420,
+      "y": 240,
+      "w": 200,
+      "h": 40,
+      "fill": "#FF0000"
+    },
+    {
+      "path": "menu-sidebar/content",
+      "type": "frame",
+      "ref": "sidebar",
+      "x": 420,
+      "y": 280,
+      "w": 200,
+      "h": 120,
+      "fill": "#00FF00"
+    },
+    {
+      "path": "menu-sidebar/content/home-button",
+      "type": "frame",
+      "ref": "round-button",
+      "x": 420,
+      "y": 280,
+      "w": 67.2,
+      "h": 35.2,
+      "fill": "#EEEEEE"
+    },
+    {
+      "path": "menu-sidebar/content/home-button/label",
+      "type": "text",
+      "ref": "round-button",
+      "x": 436,
+      "y": 288,
+      "w": 35.2,
+      "h": 19.2,
+      "fill": "#000000",
+      "content": "Home"
+    },
+    {
+      "path": "menu-sidebar/content/settings-button",
+      "type": "frame",
+      "ref": "round-button",
+      "x": 487.2,
+      "y": 280,
+      "w": 102.4,
+      "h": 35.2,
+      "fill": "#EEEEEE"
+    },
+    {
+      "path": "menu-sidebar/content/settings-button/label",
+      "type": "text",
+      "ref": "round-button",
+      "x": 503.2,
+      "y": 288,
+      "w": 70.4,
+      "h": 19.2,
+      "fill": "#000000",
+      "content": "Settings"
+    },
+    {
+      "path": "menu-sidebar/content/help-button",
+      "type": "frame",
+      "ref": "round-button",
+      "x": 589.6,
+      "y": 280,
+      "w": 67.2,
+      "h": 35.2,
+      "fill": "#EEEEEE"
+    },
+    {
+      "path": "menu-sidebar/content/help-button/label",
+      "type": "text",
+      "ref": "round-button",
+      "x": 605.6,
+      "y": 288,
+      "w": 35.2,
+      "h": 19.2,
+      "fill": "#000000",
+      "content": "Help"
+    },
+    {
+      "path": "menu-sidebar/footer",
+      "type": "frame",
+      "ref": "sidebar",
+      "x": 420,
+      "y": 400,
+      "w": 200,
+      "h": 40,
+      "fill": "#0000FF"
+    },
+    {
+      "path": "icon-button",
+      "type": "frame",
+      "ref": "round-button",
+      "x": 0,
+      "y": 520,
+      "w": 56,
+      "h": 40,
+      "fill": "#EEEEEE"
+    },
+    {
+      "path": "icon-button/icon",
+      "type": "icon",
+      "ref": "round-button",
+      "x": 16,
+      "y": 528,
+      "w": 24,
+      "h": 24,
+      "fill": "#000000"
+    }
+  ]
+}

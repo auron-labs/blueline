@@ -2,12 +2,12 @@ package editor
 
 import (
 	"encoding/json"
+	"maquette/internal/libraries"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/tools"
 	"os"
 	"path/filepath"
-	"penpoc/internal/libraries"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/tools"
 	"testing"
 )
 
@@ -17,21 +17,21 @@ import (
 // library's Button in Acme's brand colour, per mode.
 func TestAgentToolsAddUseBindAndPlaceALibrary(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root := pen.CanonicalDocumentPath(t.TempDir())
+	root := mqt.CanonicalDocumentPath(t.TempDir())
 	registered, _, err := projects.Register(nil, "Acme", root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	project := registered[0]
-	system := pen.NewDesignSystem("Acme")
+	system := mqt.NewDesignSystem("Acme")
 	system.Themes = map[string][]string{"mode": {"Light", "Dark"}}
-	system.Variables = map[string]*pen.Variable{
+	system.Variables = map[string]*mqt.Variable{
 		"brand": {Type: "color", Value: []any{
 			map[string]any{"value": "#1F6FEB", "theme": map[string]any{"mode": "Light"}},
 			map[string]any{"value": "#FFB703", "theme": map[string]any{"mode": "Dark"}},
 		}},
 	}
-	if err := tools.WriteDesign(filepath.Join(projects.DesignDir(root), "Acme.lib.pen"), system); err != nil {
+	if err := tools.WriteDesign(filepath.Join(projects.DesignDir(root), "Acme.lib.mqt"), system); err != nil {
 		t.Fatal(err)
 	}
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
@@ -88,7 +88,7 @@ func TestAgentToolsAddUseBindAndPlaceALibrary(t *testing.T) {
 	if got := pixelAt(saved, 30, 30); got != lightBrand {
 		t.Fatalf("saved mockup Button = %v, want %v", got, lightBrand)
 	}
-	saved.ThemeOverride = pen.Theme{"mode": "Dark"}
+	saved.ThemeOverride = mqt.Theme{"mode": "Dark"}
 	if got := pixelAt(saved, 30, 30); got != darkBrand {
 		t.Fatalf("saved mockup Button in Dark = %v, want %v", got, darkBrand)
 	}
@@ -99,7 +99,7 @@ func TestAgentToolsAddUseBindAndPlaceALibrary(t *testing.T) {
 	if lib["alias"] != alias || lib["componentCount"] != float64(1) {
 		t.Fatalf("get_style libraries: %v", style["libraries"])
 	}
-	if _, err := os.Stat(filepath.Join(projects.DesignDir(root), "libraries", "kit", "kit.lib.pen")); err != nil {
+	if _, err := os.Stat(filepath.Join(projects.DesignDir(root), "libraries", "kit", "kit.lib.mqt")); err != nil {
 		t.Fatal(err)
 	}
 }

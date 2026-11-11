@@ -5,8 +5,8 @@ package editor
 
 import (
 	"fmt"
-	"penpoc/internal/pen"
-	"penpoc/internal/tools"
+	"maquette/internal/mqt"
+	"maquette/internal/tools"
 )
 
 // insertStarterKit merges the bundled starter library into the open
@@ -20,13 +20,13 @@ func (s *canvas) insertStarterKit() {
 		return
 	}
 	var added []string
-	err = s.WS.Edit("Insert starter kit", func(d *pen.Document) error {
+	err = s.WS.Edit("Insert starter kit", func(d *mqt.Document) error {
 		if d.Variables == nil {
-			d.Variables = map[string]*pen.Variable{}
+			d.Variables = map[string]*mqt.Variable{}
 		}
 		for name, v := range kit.Variables {
 			if _, ok := d.Variables[name]; !ok {
-				d.Variables[name] = &pen.Variable{Type: v.Type, Value: pen.CloneValue(v.Value)}
+				d.Variables[name] = &mqt.Variable{Type: v.Type, Value: mqt.CloneValue(v.Value)}
 			}
 		}
 		x := 0.0

@@ -2,11 +2,11 @@ package editor
 
 import (
 	"image/png"
+	"maquette/internal/libraries"
+	"maquette/internal/libraries/seed"
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/libraries"
-	"penpoc/internal/libraries/seed"
-	"penpoc/internal/pen"
 	"testing"
 	"time"
 
@@ -57,7 +57,7 @@ func TestDashboardLibraries(t *testing.T) {
 }
 
 func TestCatalogueContractEditor(t *testing.T) {
-	lib := pen.NewComponentLibrary("0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b", "Kit")
+	lib := mqt.NewComponentLibrary("0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b", "Kit")
 	a, tt := newCatalogueTester(t, lib, 1440, 1500)
 	if err := tt.Click("Contract"); err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func TestCatalogueContractEditor(t *testing.T) {
 		t.Fatal("delete must drop the variable")
 	}
 	// an ordinary design system has no contract section
-	plain, ptt := newCatalogueTester(t, pen.NewDesignSystem("Plain"), 1440, 900)
+	plain, ptt := newCatalogueTester(t, mqt.NewDesignSystem("Plain"), 1440, 900)
 	if ptt.HasText("Contract") || len(plain.catalogueSectionNames()) != len(catalogueSections) {
 		t.Fatal("plain design system shows a contract section")
 	}
@@ -91,7 +91,7 @@ func TestCatalogueContractEditor(t *testing.T) {
 
 func saveLibraryShot(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
-	dir := os.Getenv("PENPOC_LIBRARY_SHOTS")
+	dir := os.Getenv("MAQUETTE_LIBRARY_SHOTS")
 	if dir == "" {
 		return
 	}

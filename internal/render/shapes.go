@@ -8,9 +8,9 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maquette/internal/icons"
+	"maquette/internal/mqt"
 	"math"
-	"penpoc/internal/icons"
-	"penpoc/internal/pen"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -18,7 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (st *drawState) textSpan(n *pen.Node, t pen.Theme, content string) ui.Span {
+func (st *drawState) textSpan(n *mqt.Node, t mqt.Theme, content string) ui.Span {
 	fs, _ := st.d.EvalNum(n, "fontSize", t)
 	if fs <= 0 {
 		fs = 16
@@ -41,15 +41,15 @@ func (st *drawState) textSpan(n *pen.Node, t pen.Theme, content string) ui.Span 
 	}
 }
 
-func defaultFill(n *pen.Node) any {
+func defaultFill(n *mqt.Node) any {
 	v, _ := n.Props["fill"]
 	return v
 }
 
-func enabledFills(n *pen.Node) []any {
+func enabledFills(n *mqt.Node) []any {
 	var out []any
-	for _, f := range pen.FillList(n.Props["fill"]) {
-		if pen.PaintEnabled(f) {
+	for _, f := range mqt.FillList(n.Props["fill"]) {
+		if mqt.PaintEnabled(f) {
 			out = append(out, f)
 		}
 	}
@@ -58,14 +58,14 @@ func enabledFills(n *pen.Node) []any {
 
 // inkIsPaint reports whether n's text needs its fills painted through the
 // glyphs rather than a single colour.
-func (st *drawState) inkIsPaint(n *pen.Node) bool {
+func (st *drawState) inkIsPaint(n *mqt.Node) bool {
 	list := enabledFills(n)
-	return len(list) > 1 || len(list) == 1 && pen.PaintType(list[0]) != pen.PaintColorType
+	return len(list) > 1 || len(list) == 1 && mqt.PaintType(list[0]) != mqt.PaintColorType
 }
 
 // text paints a text node. A single solid fill is the glyphs' colour; any
 // other fills are painted through the glyphs.
-func (st *drawState) text(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
+func (st *drawState) text(p *ui.Painter, e *mqt.Expanded, box mqt.Rect, t mqt.Theme, opacity float32) {
 	n := e.Node
 	content, _ := st.d.EvalStr(n, "content", t)
 	if st.greekText(p, e, box, t, opacity, content) {
@@ -94,7 +94,7 @@ type textPlacement struct {
 // lineHeight, a multiple of the font size, gives every line a box of that
 // height with the glyphs centred in it; unset keeps the font's own line
 // height and returns no lines.
-func (st *drawState) measureSpan(p *ui.Painter, n *pen.Node, t pen.Theme, span ui.Span, wrap float32) (w, h float32, lines []textLine) {
+func (st *drawState) measureSpan(p *ui.Painter, n *mqt.Node, t mqt.Theme, span ui.Span, wrap float32) (w, h float32, lines []textLine) {
 	OnSpanMetrics(p, span, func() { w, h = p.MeasureText(wrap, span) })
 	lh, _ := st.d.EvalNum(n, "lineHeight", t)
 	if lh <= 0 {
@@ -110,7 +110,7 @@ func (st *drawState) measureSpan(p *ui.Painter, n *pen.Node, t pen.Theme, span u
 
 // placeText lays the text out at document size, so that zooming moves and
 // sizes it without wrapping it differently.
-func (st *drawState) placeText(p *ui.Painter, n *pen.Node, box pen.Rect, t pen.Theme, span ui.Span) textPlacement {
+func (st *drawState) placeText(p *ui.Painter, n *mqt.Node, box mqt.Rect, t mqt.Theme, span ui.Span) textPlacement {
 	growth, _ := st.d.EvalStr(n, "textGrowth", t)
 	align, _ := st.d.EvalStr(n, "textAlign", t)
 	valign, _ := st.d.EvalStr(n, "textAlignVertical", t)
@@ -206,7 +206,7 @@ const greekFontPixels = 3.5
 
 // greekText paints e's lines as bars when its text is too small to read, and
 // reports whether it did.
-func (st *drawState) greekText(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32, content string) bool {
+func (st *drawState) greekText(p *ui.Painter, e *mqt.Expanded, box mqt.Rect, t mqt.Theme, opacity float32, content string) bool {
 	if st.visible == nil {
 		return false
 	}
@@ -247,7 +247,7 @@ func (st *drawState) greekText(p *ui.Painter, e *pen.Expanded, box pen.Rect, t p
 	return true
 }
 
-func (st *drawState) note(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
+func (st *drawState) note(p *ui.Painter, e *mqt.Expanded, box mqt.Rect, t mqt.Theme, opacity float32) {
 	n := e.Node
 	c, ok := EvalColor(st.d, cmp.Or(n.Props["color"], "#FEE484"), t)
 	if !ok {
@@ -384,12 +384,12 @@ func ellipseSectorTo(path PathBuilder, x, y, w, h, inner, start, sweep float64) 
 
 func polygonPath(r ui.Rect, count float64) *ui.Path {
 	path := &ui.Path{}
-	polygonTo(uiBuilder{path}, count, pen.Rect{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)})
+	polygonTo(uiBuilder{path}, count, mqt.Rect{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)})
 	return path
 }
 
-func polygonTo(path PathBuilder, count float64, box pen.Rect) {
-	for i, v := range pen.PolygonVertices(count, box) {
+func polygonTo(path PathBuilder, count float64, box mqt.Rect) {
+	for i, v := range mqt.PolygonVertices(count, box) {
 		if i == 0 {
 			path.MoveTo(v.X, v.Y)
 		} else {
@@ -402,7 +402,7 @@ func polygonTo(path PathBuilder, count float64, box pen.Rect) {
 // RoundedRect draws a rectangle whose corners (top-left, top-right,
 // bottom-right, bottom-left) have the given radii, reduced where
 // neighbouring radii would overlap.
-func RoundedRect(b PathBuilder, box pen.Rect, radii [4]float64) {
+func RoundedRect(b PathBuilder, box mqt.Rect, radii [4]float64) {
 	x, y, w, h := box.X, box.Y, box.W, box.H
 	f := 1.0
 	for _, side := range [][3]float64{
@@ -427,7 +427,7 @@ func RoundedRect(b PathBuilder, box pen.Rect, radii [4]float64) {
 
 // nodeGeometry parses the node's SVG path data with the viewBox that maps
 // it onto the node's box (the geometry's bounds when none is set).
-func nodeGeometry(d *pen.Document, n *pen.Node, t pen.Theme) (*Geometry, ui.Rect, error) {
+func nodeGeometry(d *mqt.Document, n *mqt.Node, t mqt.Theme) (*Geometry, ui.Rect, error) {
 	geom, _ := d.EvalStr(n, "geometry", t)
 	if geom == "" {
 		return nil, ui.Rect{}, errors.New("no geometry")
@@ -439,10 +439,10 @@ func nodeGeometry(d *pen.Document, n *pen.Node, t pen.Theme) (*Geometry, ui.Rect
 	vb := sp.Bounds
 	if v, ok := n.Props["viewBox"]; ok {
 		if list, ok := v.([]any); ok && len(list) == 4 {
-			vx, _ := pen.Number(list[0])
-			vy, _ := pen.Number(list[1])
-			vw, _ := pen.Number(list[2])
-			vh, _ := pen.Number(list[3])
+			vx, _ := mqt.Number(list[0])
+			vy, _ := mqt.Number(list[1])
+			vw, _ := mqt.Number(list[2])
+			vh, _ := mqt.Number(list[3])
 			vb = ui.Rect{X: float32(vx), Y: float32(vy), W: float32(vw), H: float32(vh)}
 		}
 	}
@@ -463,7 +463,7 @@ func scaleOf(vw, vh, w, h float32) (sx, sy float32) {
 // Outline writes the silhouette of a rectangle, ellipse, polygon or path node
 // to b, inside box and in the node's own layout frame. Other node types add
 // nothing.
-func Outline(b PathBuilder, d *pen.Document, n *pen.Node, t pen.Theme, box pen.Rect) error {
+func Outline(b PathBuilder, d *mqt.Document, n *mqt.Node, t mqt.Theme, box mqt.Rect) error {
 	switch n.Type {
 	case "rectangle":
 		_, radii, _ := d.CornerRadii(n, t)
@@ -487,7 +487,7 @@ func Outline(b PathBuilder, d *pen.Document, n *pen.Node, t pen.Theme, box pen.R
 	return nil
 }
 
-func (st *drawState) svgGeometry(n *pen.Node, r ui.Rect, t pen.Theme) *ui.Path {
+func (st *drawState) svgGeometry(n *mqt.Node, r ui.Rect, t mqt.Theme) *ui.Path {
 	sp, vb, err := nodeGeometry(st.d, n, t)
 	if err != nil {
 		return nil
@@ -499,7 +499,7 @@ func (st *drawState) svgGeometry(n *pen.Node, r ui.Rect, t pen.Theme) *ui.Path {
 
 // icon draws the bundled icon, else a dashed box with a question mark
 // that check_design and the inspector explain.
-func (st *drawState) icon(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
+func (st *drawState) icon(p *ui.Painter, e *mqt.Expanded, box mqt.Rect, t mqt.Theme, opacity float32) {
 	n := e.Node
 	name, _ := st.d.EvalStr(n, "icon", t)
 	library, _ := st.d.EvalStr(n, "library", t)
@@ -522,7 +522,7 @@ func (st *drawState) icon(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Th
 
 // scriptPlaceholder marks a script node's region when it produced no
 // children; run errors are lettered on the node.
-func (st *drawState) scriptPlaceholder(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
+func (st *drawState) scriptPlaceholder(p *ui.Painter, e *mqt.Expanded, box mqt.Rect, t mqt.Theme, opacity float32) {
 	r := boxRect(box)
 	p.StrokeDashed(r, ui.RGBA(90, 140, 240, 0.5490), st.px(4), st.px(1))
 	msg := "ƒ script"
@@ -535,7 +535,7 @@ func (st *drawState) scriptPlaceholder(p *ui.Painter, e *pen.Expanded, box pen.R
 	p.Text(r.X+st.px(4), r.Y+st.px(4), msg, st.px(11), ui.RGBA(90, 140, 240, 1).Alpha(opacity))
 }
 
-func (st *drawState) browserNode(p *ui.Painter, e *pen.Expanded, box pen.Rect, t pen.Theme, opacity float32) {
+func (st *drawState) browserNode(p *ui.Painter, e *mqt.Expanded, box mqt.Rect, t mqt.Theme, opacity float32) {
 	r := boxRect(box)
 	p.Fill(r, ui.RGBA(240, 242, 248, 1.0000), st.px(8))
 	url, _ := st.d.EvalStr(e.Node, "url", t)

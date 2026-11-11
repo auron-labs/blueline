@@ -2,10 +2,10 @@ package editor
 
 import (
 	"image/png"
+	"maquette/internal/agent"
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
 	"slices"
 	"testing"
 
@@ -17,7 +17,7 @@ func newChromeTester(t *testing.T, width, height int) (*editorApp, *ui.Tester) {
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
 	appPrefs.Appearance = "dark"
-	a := &editorApp{cv: newCanvas(pen.NewDocument())}
+	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
 	a.cv.InvalidateLayout()
 	tt := ui.NewTester(a.view, width, height)
 	return a, tt
@@ -184,9 +184,9 @@ func TestEditorChromeAppearance(t *testing.T) {
 }
 
 func TestEditorChromeRenderedArtifacts(t *testing.T) {
-	dir := os.Getenv("PENPOC_UI_ARTIFACT_DIR")
+	dir := os.Getenv("MAQUETTE_UI_ARTIFACT_DIR")
 	if dir == "" {
-		t.Skip("set PENPOC_UI_ARTIFACT_DIR to capture rendered editor views")
+		t.Skip("set MAQUETTE_UI_ARTIFACT_DIR to capture rendered editor views")
 	}
 	a, tt := newChromeTester(t, 1440, 900)
 	save := func(name string) {
@@ -222,7 +222,7 @@ func TestEditorChromeRenderedArtifacts(t *testing.T) {
 	save("editor-minimum-dark")
 	tt.SetSize(1440, 900)
 	a.sidebarTab = "Layers"
-	a.cv.Doc.AddChild(nil, &pen.Node{ID: "frame", Type: "frame", Props: map[string]any{"name": "Desktop", "x": 0., "y": 0., "width": 420., "height": 260., "fill": "#FFFFFF"}})
+	a.cv.Doc.AddChild(nil, &mqt.Node{ID: "frame", Type: "frame", Props: map[string]any{"name": "Desktop", "x": 0., "y": 0., "width": 420., "height": 260., "fill": "#FFFFFF"}})
 	a.cv.InvalidateLayout()
 	a.cv.Sel = []string{"frame"}
 	tt.Frame()

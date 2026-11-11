@@ -2,9 +2,9 @@ package projects
 
 import (
 	"errors"
+	"maquette/internal/libraries"
 	"os"
 	"path/filepath"
-	"penpoc/internal/libraries"
 	"strings"
 	"testing"
 )
@@ -67,7 +67,7 @@ func TestAddLibraryVendorsCopyWithSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	second, err := AddLibrary(p, store, other.ID)
-	if err != nil || second.Slug != "kit-2" || filepath.Base(second.Path) != "kit-2.lib.pen" {
+	if err != nil || second.Slug != "kit-2" || filepath.Base(second.Path) != "kit-2.lib.mqt" {
 		t.Fatalf("collision: %+v %v", second, err)
 	}
 	libs, err := DiscoverLibraries(p)
@@ -88,13 +88,13 @@ func TestRemoveLibraryRefusesWhileImported(t *testing.T) {
 	if _, err := AddLibrary(p, store, global.ID); err != nil {
 		t.Fatal(err)
 	}
-	design := `{"version":"2.22","imports":{"kit":"libraries/kit/kit.lib.pen"},"children":[]}`
-	for _, name := range []string{"Home.pen", "Settings.pen"} {
+	design := `{"version":"1","imports":{"kit":"libraries/kit/kit.lib.mqt"},"children":[]}`
+	for _, name := range []string{"Home.mqt", "Settings.mqt"} {
 		if err := os.WriteFile(filepath.Join(DesignDir(p.Path), name), []byte(design), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(DesignDir(p.Path), "Other.pen"), []byte(`{"version":"2.22","children":[]}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(DesignDir(p.Path), "Other.mqt"), []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var inUse *LibraryInUseError
@@ -105,7 +105,7 @@ func TestRemoveLibraryRefusesWhileImported(t *testing.T) {
 	if libs, _ := DiscoverLibraries(p); len(libs) != 1 {
 		t.Fatal("refused remove still deleted the library")
 	}
-	for _, name := range []string{"Home.pen", "Settings.pen"} {
+	for _, name := range []string{"Home.mqt", "Settings.mqt"} {
 		_ = os.Remove(filepath.Join(DesignDir(p.Path), name))
 	}
 	if err := RemoveLibrary(p, "kit"); err != nil {

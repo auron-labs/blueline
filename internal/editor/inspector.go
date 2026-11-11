@@ -4,10 +4,10 @@ package editor
 // shared section and field helpers.
 
 import (
+	"maquette/internal/mqt"
+	"maquette/internal/render"
+	"maquette/internal/session"
 	"math"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
-	"penpoc/internal/session"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,10 +69,10 @@ func inspectorSectionSummary(c *ui.Context, title, summary string, body func()) 
 
 // selectionHeader names the layer and links its nearest ancestors, so a layer
 // selected deep inside a screen can be walked back up.
-func (a *editorApp) selectionHeader(c *ui.Context, e *pen.Expanded) {
+func (a *editorApp) selectionHeader(c *ui.Context, e *mqt.Expanded) {
 	s := a.cv
 	p := appPalette(c)
-	var trail []*pen.Expanded
+	var trail []*mqt.Expanded
 	for cur := e.Parent; cur != nil && len(trail) < 2; cur = cur.Parent {
 		trail = append(trail, cur)
 	}
@@ -103,15 +103,15 @@ func (a *editorApp) selectionHeader(c *ui.Context, e *pen.Expanded) {
 
 // computedNumber is the value to show for a numeric field the document leaves
 // to layout or to a default: a hugging frame's real size, say, not 0.
-func (s *canvas) computedNumber(e *pen.Expanded, property string, value any) (float64, bool) {
-	if _, ok := pen.Number(value); ok {
+func (s *canvas) computedNumber(e *mqt.Expanded, property string, value any) (float64, bool) {
+	if _, ok := mqt.Number(value); ok {
 		return 0, false
 	}
 	box, ok := s.layout().Boxes[e]
 	if !ok {
 		return 0, false
 	}
-	var parent pen.Rect
+	var parent mqt.Rect
 	if e.Parent != nil {
 		parent = s.layout().Boxes[e.Parent]
 	}
@@ -128,7 +128,7 @@ func (s *canvas) computedNumber(e *pen.Expanded, property string, value any) (fl
 		return 1, true
 	case "cornerRadius":
 		if list, ok := value.([]any); ok && len(list) > 0 {
-			return pen.Number(list[0])
+			return mqt.Number(list[0])
 		}
 	}
 	return 0, false
@@ -140,7 +140,7 @@ const (
 	sizeFill  = "Fill"
 )
 
-func sizingMode(n *pen.Node, property string) string {
+func sizingMode(n *mqt.Node, property string) string {
 	raw, ok := n.Props[property]
 	if !ok {
 		if n.Type == "frame" {
@@ -149,7 +149,7 @@ func sizingMode(n *pen.Node, property string) string {
 		return sizeFixed
 	}
 	if str, isText := raw.(string); isText {
-		if _, bound := pen.VarName(raw); !bound {
+		if _, bound := mqt.VarName(raw); !bound {
 			if strings.HasPrefix(str, "fit") {
 				return sizeHug
 			}
@@ -161,7 +161,7 @@ func sizingMode(n *pen.Node, property string) string {
 	return sizeFixed
 }
 
-func (a *editorApp) geometrySection(c *ui.Context, e *pen.Expanded) {
+func (a *editorApp) geometrySection(c *ui.Context, e *mqt.Expanded) {
 	s := a.cv
 	a.alignmentSection(c)
 	flow := s.inFlow(e)
@@ -178,7 +178,7 @@ func (a *editorApp) geometrySection(c *ui.Context, e *pen.Expanded) {
 			absolute := !flow
 			ui.Checkbox(c, &absolute, "Absolute position").OnChange(func() {
 				box := s.layout().Boxes[e]
-				s.WS.EditSimple("Set absolute position", func(d *pen.Document) {
+				s.WS.EditSimple("Set absolute position", func(d *mqt.Document) {
 					if absolute {
 						s.setProp(e, "layoutPosition", "absolute")
 						s.setPosition(e, box.X, box.Y)
@@ -195,7 +195,7 @@ func (a *editorApp) geometrySection(c *ui.Context, e *pen.Expanded) {
 	})
 }
 
-func (a *editorApp) sizeField(c *ui.Context, e *pen.Expanded, property, label string, flow bool) {
+func (a *editorApp) sizeField(c *ui.Context, e *mqt.Expanded, property, label string, flow bool) {
 	s := a.cv
 	ui.Row(c.Key("size-" + property)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 		a.numField(c, e, property, label, 0, 1e6)
@@ -222,12 +222,12 @@ func (a *editorApp) sizeField(c *ui.Context, e *pen.Expanded, property, label st
 			case sizeFill:
 				value = "fill_container"
 			}
-			s.WS.EditSimple("Set "+label+" sizing", func(d *pen.Document) { s.setProp(e, property, value) })
+			s.WS.EditSimple("Set "+label+" sizing", func(d *mqt.Document) { s.setProp(e, property, value) })
 		})
 	})
 }
 
-func (a *editorApp) layoutSection(c *ui.Context, e *pen.Expanded) {
+func (a *editorApp) layoutSection(c *ui.Context, e *mqt.Expanded) {
 	s := a.cv
 	inspectorSection(c, "Layout", func() {
 		// An absent layout is horizontal on a frame, as the format defines it.
@@ -252,14 +252,14 @@ func (a *editorApp) layoutSection(c *ui.Context, e *pen.Expanded) {
 
 // paddingField edits padding as one value, or per side when the document
 // holds a list.
-func (a *editorApp) paddingField(c *ui.Context, e *pen.Expanded) {
+func (a *editorApp) paddingField(c *ui.Context, e *mqt.Expanded) {
 	s := a.cv
 	if _, sides := e.Node.Props["padding"].([]any); !sides {
 		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 			a.numField(c, e, "padding", "Padding", 0, 400)
 			components.Button(c, "Sides", components.ButtonGhost).Label("Set padding per side").Height(24).Padding(0, 6).OnClick(func() {
 				v, _ := s.Doc.EvalNum(e.Node, "padding", s.Doc.ThemeAt(e))
-				s.WS.EditSimple("Set padding", func(d *pen.Document) { s.setProp(e, "padding", []any{v, v, v, v}) })
+				s.WS.EditSimple("Set padding", func(d *mqt.Document) { s.setProp(e, "padding", []any{v, v, v, v}) })
 			})
 		})
 		return
@@ -272,20 +272,20 @@ func (a *editorApp) paddingField(c *ui.Context, e *pen.Expanded) {
 			next := []any{pad[0], pad[1], pad[2], pad[3]}
 			next[i] = val
 			s.WS.Coalesce("prop:padding:" + e.Path())
-			a.bindingResult(s.WS.EditSimple("Set padding", func(d *pen.Document) { s.setProp(e, "padding", next) }))
+			a.bindingResult(s.WS.EditSimple("Set padding", func(d *mqt.Document) { s.setProp(e, "padding", next) }))
 		})
 	}
 	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 		components.Text(c, "Padding").Grow(1)
 		components.Button(c, "All sides", components.ButtonGhost).Label("Set one padding for all sides").Height(22).Padding(0, 4).OnClick(func() {
-			s.WS.EditSimple("Set padding", func(d *pen.Document) { s.setProp(e, "padding", pad[0]) })
+			s.WS.EditSimple("Set padding", func(d *mqt.Document) { s.setProp(e, "padding", pad[0]) })
 		})
 	})
 	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() { side(0, "T"); side(1, "R") })
 	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() { side(2, "B"); side(3, "L") })
 }
 
-func (a *editorApp) selectField(c *ui.Context, e *pen.Expanded, key, label, def string, options []string) {
+func (a *editorApp) selectField(c *ui.Context, e *mqt.Expanded, key, label, def string, options []string) {
 	s := a.cv
 	cur := propStr(s.Session, e, key)
 	if cur == "" {
@@ -294,7 +294,7 @@ func (a *editorApp) selectField(c *ui.Context, e *pen.Expanded, key, label, def 
 	ui.Row(c.Key("select-" + key)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		components.Text(c, label).Grow(1)
 		ui.Select(c.Key("value"), &cur, options).Width(150).Label(label).OnChange(func() {
-			s.WS.EditSimple("Set "+label, func(d *pen.Document) { s.setProp(e, key, cur) })
+			s.WS.EditSimple("Set "+label, func(d *mqt.Document) { s.setProp(e, key, cur) })
 		})
 	})
 }
@@ -331,8 +331,8 @@ func (a *editorApp) alignmentSection(c *ui.Context) {
 
 // combineSection offers the boolean operations when every selected layer is
 // a shape.
-func (a *editorApp) combineSection(c *ui.Context, sel []*pen.Expanded) {
-	if !slices.ContainsFunc(sel, func(e *pen.Expanded) bool { return !session.PathEditable(e) }) {
+func (a *editorApp) combineSection(c *ui.Context, sel []*mqt.Expanded) {
+	if !slices.ContainsFunc(sel, func(e *mqt.Expanded) bool { return !session.PathEditable(e) }) {
 		inspectorSection(c, "Combine shapes", func() {
 			ui.Row(c).FillWidth().Gap(4).Children(func() {
 				for _, op := range []string{"union", "subtract", "intersect", "exclude"} {
@@ -354,7 +354,7 @@ type multiEditState struct {
 
 // multiInspector edits the properties the selected layers share. A field shows
 // the common value, or stays blank when the layers differ.
-func (a *editorApp) multiInspector(c *ui.Context, sel []*pen.Expanded) {
+func (a *editorApp) multiInspector(c *ui.Context, sel []*mqt.Expanded) {
 	s := a.cv
 	paths := make([]string, len(sel))
 	for i, e := range sel {
@@ -367,9 +367,9 @@ func (a *editorApp) multiInspector(c *ui.Context, sel []*pen.Expanded) {
 	a.combineSection(c, sel)
 	free, solid := true, true
 	for _, e := range sel {
-		fills := pen.FillList(e.Node.Props["fill"])
+		fills := mqt.FillList(e.Node.Props["fill"])
 		free = free && !s.inFlow(e)
-		solid = solid && hasFillList(e) && len(fills) <= 1 && (len(fills) == 0 || pen.PaintType(fills[0]) == pen.PaintColorType)
+		solid = solid && hasFillList(e) && len(fills) <= 1 && (len(fills) == 0 || mqt.PaintType(fills[0]) == mqt.PaintColorType)
 	}
 	inspectorSection(c, "Position", func() {
 		if free {
@@ -400,7 +400,7 @@ func (a *editorApp) multiInspector(c *ui.Context, sel []*pen.Expanded) {
 
 // multiText is the text a field shows for one layer; layers agree when their
 // texts do.
-func (s *canvas) multiText(e *pen.Expanded, property, kind string) string {
+func (s *canvas) multiText(e *mqt.Expanded, property, kind string) string {
 	raw := bindingValue(e, property)
 	if kind == "color" {
 		if col, ok := render.EvalColor(s.Doc, raw, s.Doc.ThemeAt(e)); ok {
@@ -412,7 +412,7 @@ func (s *canvas) multiText(e *pen.Expanded, property, kind string) string {
 	if v, ok := s.computedNumber(e, property, value); ok {
 		value = v
 	}
-	n, ok := pen.Number(value)
+	n, ok := mqt.Number(value)
 	if str, isText := value.(string); !ok && isText {
 		n, _ = strconv.ParseFloat(str, 64)
 	}
@@ -424,10 +424,10 @@ func (s *canvas) multiText(e *pen.Expanded, property, kind string) string {
 
 // multiValue is the first layer's text, whether every layer shows the same
 // one, and whether any layer binds the property to a token.
-func (s *canvas) multiValue(sel []*pen.Expanded, property, kind string) (text string, common, bound bool) {
+func (s *canvas) multiValue(sel []*mqt.Expanded, property, kind string) (text string, common, bound bool) {
 	text, common = s.multiText(sel[0], property, kind), true
 	for _, e := range sel {
-		_, isBound := pen.VarName(bindingValue(e, property))
+		_, isBound := mqt.VarName(bindingValue(e, property))
 		bound = bound || isBound
 		common = common && s.multiText(e, property, kind) == text
 	}
@@ -436,13 +436,13 @@ func (s *canvas) multiValue(sel []*pen.Expanded, property, kind string) (text st
 
 // multiField edits one property of every selected layer. A property bound to a
 // token in any of them is left alone.
-func (a *editorApp) multiField(c *ui.Context, sel []*pen.Expanded, property, label, kind string, lo, hi float64) {
+func (a *editorApp) multiField(c *ui.Context, sel []*mqt.Expanded, property, label, kind string, lo, hi float64) {
 	s := a.cv
 	text, common, bound := s.multiValue(sel, property, kind)
 	edit := &a.multiEdit
 	commit := func(v any) {
 		s.WS.Coalesce("multi:" + property + ":" + edit.selection)
-		a.bindingResult(s.WS.EditSimple("Set "+label, func(d *pen.Document) {
+		a.bindingResult(s.WS.EditSimple("Set "+label, func(d *mqt.Document) {
 			for _, e := range sel {
 				s.setBindingValue(e, property, v)
 			}
@@ -498,10 +498,10 @@ func (a *editorApp) multiField(c *ui.Context, sel []*pen.Expanded, property, lab
 }
 
 // percentSummary is a layer's opacity as a percentage; a bound opacity has none.
-func percentSummary(n *pen.Node) string {
+func percentSummary(n *mqt.Node) string {
 	opacity, ok := 1.0, true
 	if n.Has("opacity") {
-		opacity, ok = pen.Number(n.Props["opacity"])
+		opacity, ok = mqt.Number(n.Props["opacity"])
 	}
 	if !ok {
 		return ""

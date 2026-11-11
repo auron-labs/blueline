@@ -1,4 +1,4 @@
-module penpoc
+module maquette
 
 go 1.27.3
 

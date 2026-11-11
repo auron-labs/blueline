@@ -5,8 +5,8 @@ package editor
 // matches.
 
 import (
-	"penpoc/internal/icons"
-	"penpoc/internal/pen"
+	"maquette/internal/icons"
+	"maquette/internal/mqt"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -16,7 +16,7 @@ import (
 // iconPickerLimit caps the matches drawn, so a broad query stays cheap.
 const iconPickerLimit = 48
 
-func (a *editorApp) iconPicker(c *ui.Context, e *pen.Expanded) {
+func (a *editorApp) iconPicker(c *ui.Context, e *mqt.Expanded) {
 	s := a.cv
 	p := appPalette(c)
 	library, _ := s.Doc.EvalStr(e.Node, "library", s.Doc.ThemeAt(e))
@@ -35,7 +35,7 @@ func (a *editorApp) iconPicker(c *ui.Context, e *pen.Expanded) {
 	}
 	ui.Select(c.Key("icon-library"), &chosen, labels).Label("Library").OnChange(func() {
 		i := slices.Index(labels, chosen)
-		s.WS.EditSimple("Set icon library", func(d *pen.Document) { s.setProp(e, "library", icons.Libraries[i].Value) })
+		s.WS.EditSimple("Set icon library", func(d *mqt.Document) { s.setProp(e, "library", icons.Libraries[i].Value) })
 	})
 	if lib != nil && lib.Value == "phosphor" {
 		a.numField(c, e, "weight", "Weight", 100, 700)
@@ -65,7 +65,7 @@ func (a *editorApp) iconPicker(c *ui.Context, e *pen.Expanded) {
 				button.Background(p.selected)
 			}
 			button.OnClick(func() {
-				s.WS.EditSimple("Set icon", func(d *pen.Document) { s.setProp(e, "icon", match) })
+				s.WS.EditSimple("Set icon", func(d *mqt.Document) { s.setProp(e, "icon", match) })
 			})
 		}
 	})

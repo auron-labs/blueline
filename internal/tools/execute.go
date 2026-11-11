@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"strings"
 
 	"github.com/dop251/goja"
@@ -112,7 +112,7 @@ func (c *toolCall) execute(s *session.Session, label string) (any, error) {
 func runSnippet(s *session.Session, input, label string) (any, error) {
 	var out any
 	var read, written []string
-	err := s.WS.Edit(label, func(d *pen.Document) error {
+	err := s.WS.Edit(label, func(d *mqt.Document) error {
 		vm := goja.New()
 		find := d.FindLocal
 		doc := map[string]any{
@@ -154,10 +154,10 @@ func runSnippet(s *session.Session, input, label string) (any, error) {
 			},
 			"children": func() []string {
 				var ids []string
-				d.EachNode(func(n *pen.Node) bool { ids = append(ids, n.ID); return true })
+				d.EachNode(func(n *mqt.Node) bool { ids = append(ids, n.ID); return true })
 				return ids
 			},
-			"variables": func() map[string]*pen.Variable { return d.Variables },
+			"variables": func() map[string]*mqt.Variable { return d.Variables },
 		}
 		installDocHelpers(doc, d, s.Measurer(), find, func(write bool, ids ...string) {
 			if write {

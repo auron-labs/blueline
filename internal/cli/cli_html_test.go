@@ -6,12 +6,12 @@ import (
 	"testing"
 )
 
-// writeHTMLDesign puts the markup package's sample design, as d.pen, and its
+// writeHTMLDesign puts the markup package's sample design, as d.mqt, and its
 // image in a new folder and returns the folder.
 func writeHTMLDesign(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for source, name := range map[string]string{"design.pen": "d.pen", "photo.png": "photo.png"} {
+	for source, name := range map[string]string{"design.mqt": "d.mqt", "photo.png": "photo.png"} {
 		data, err := os.ReadFile(filepath.Join("..", "markup", "testdata", source))
 		if err != nil {
 			t.Fatal(err)
@@ -25,7 +25,7 @@ func writeHTMLDesign(t *testing.T) string {
 
 func TestCLIExportHTMLOptions(t *testing.T) {
 	dir := writeHTMLDesign(t)
-	file := filepath.Join(dir, "d.pen")
+	file := filepath.Join(dir, "d.mqt")
 	site := filepath.Join(dir, "site")
 	for _, args := range [][]string{
 		{"export", file, "-f", "html", "-o", site, "--html-mode", "tailwind", "--scaffold", "project", "--assets", "files"},
@@ -52,7 +52,7 @@ func TestCLIExportHTMLOptions(t *testing.T) {
 
 func TestCLIExportReactOptions(t *testing.T) {
 	dir := writeHTMLDesign(t)
-	file := filepath.Join(dir, "d.pen")
+	file := filepath.Join(dir, "d.mqt")
 	if code := Run([]string{"export", file, "-f", "html", "--html-mode", "react-tailwind"}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}

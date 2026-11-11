@@ -1,9 +1,9 @@
 package editor
 
 import (
+	"maquette/internal/projects"
 	"os"
 	"path/filepath"
-	"penpoc/internal/projects"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -12,17 +12,17 @@ import (
 
 func TestDocumentStateStatus(t *testing.T) {
 	p := projects.Project{Name: "Music", Path: filepath.Join(string(filepath.Separator), "work", "music")}
-	path := filepath.Join(p.Path, ".pen", "library.pen")
+	path := filepath.Join(p.Path, ".maquette", "library.mqt")
 	for _, tc := range []struct {
 		name  string
 		state mygo.DocumentState
 		want  string
 	}{
-		{"saved", mygo.DocumentState{Path: path}, "Saved · music/.pen/library.pen"},
-		{"edited", mygo.DocumentState{Path: path, Edited: true}, "Edited · music/.pen/library.pen"},
-		{"conflict", mygo.DocumentState{Path: path, Edited: true, Conflict: true}, "Conflict · music/.pen/library.pen"},
-		{"missing", mygo.DocumentState{Path: path, Edited: true, Deleted: true}, "Missing · music/.pen/library.pen"},
-		{"read only", mygo.DocumentState{Path: path, ReadOnly: true}, "Read only · music/.pen/library.pen"},
+		{"saved", mygo.DocumentState{Path: path}, "Saved · music/.maquette/library.mqt"},
+		{"edited", mygo.DocumentState{Path: path, Edited: true}, "Edited · music/.maquette/library.mqt"},
+		{"conflict", mygo.DocumentState{Path: path, Edited: true, Conflict: true}, "Conflict · music/.maquette/library.mqt"},
+		{"missing", mygo.DocumentState{Path: path, Edited: true, Deleted: true}, "Missing · music/.maquette/library.mqt"},
+		{"read only", mygo.DocumentState{Path: path, ReadOnly: true}, "Read only · music/.maquette/library.mqt"},
 		{"draft", mygo.DocumentState{}, "Unsaved draft"},
 		{"edited draft", mygo.DocumentState{Edited: true}, "Edited"},
 	} {
@@ -98,19 +98,19 @@ func (d *renamingDocument) State() mygo.DocumentState {
 
 func TestRenameDesignKeepsPenExtensionAndSkipsNoChange(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "core.pen")
+	path := filepath.Join(dir, "core.mqt")
 	if err := os.WriteFile(path, []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	a := &editorApp{}
 	doc := &renamingDocument{pathDocument: pathDocument{path: path}}
 	a.renameDesign(doc, "  home  ")
-	a.renameDesign(doc, "home.pen")
+	a.renameDesign(doc, "home.mqt")
 	a.renameDesign(doc, "")
-	if got := doc.renamed; len(got) != 1 || got[0] != "home.pen" {
-		t.Fatalf("renamed to %q; want only home.pen", got)
+	if got := doc.renamed; len(got) != 1 || got[0] != "home.mqt" {
+		t.Fatalf("renamed to %q; want only home.mqt", got)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "home.pen")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "home.mqt")); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -1,9 +1,9 @@
 package editor
 
 import (
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"math"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -42,7 +42,7 @@ func (cv *canvas) paintScene(p *ui.Painter, r ui.Rect) {
 		c.key, c.drawnAt = key, p.Now()
 		c.canvas.Draw(p, func(cp *ui.Painter) {
 			zoom := cv.zoom * float64(scale)
-			view := pen.Rect{X: -cv.panX / cv.zoom, Y: -cv.panY / cv.zoom, W: float64(r.W) / cv.zoom, H: float64(r.H) / cv.zoom}
+			view := mqt.Rect{X: -cv.panX / cv.zoom, Y: -cv.panY / cv.zoom, W: float64(r.W) / cv.zoom, H: float64(r.H) / cv.zoom}
 			// Zoom is baked into the geometry: a scaling transform would turn
 			// every clip into a mask the GPU rasterises on the CPU.
 			// Whole pixels only: the painter has already rounded every edge to

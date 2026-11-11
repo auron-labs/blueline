@@ -11,16 +11,16 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
+	"maquette/internal/agent"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 	"slices"
 )
 
 // agentTurnEnv names the environment variable that carries a turn's token to
-// `penpoc-cli mcp`, which sends it as the client ID.
-const agentTurnEnv = "PENPOC_AGENT_TURN"
+// `maquette-cli mcp`, which sends it as the client ID.
+const agentTurnEnv = "MAQUETTE_AGENT_TURN"
 
 type agentTurn struct {
 	token   string
@@ -36,24 +36,24 @@ type agentTurn struct {
 // outside any project, that design alone.
 func scopeKey(project *projects.Project, design string) string {
 	if project != nil {
-		return pen.CanonicalDocumentPath(project.Path)
+		return mqt.CanonicalDocumentPath(project.Path)
 	}
-	return pen.CanonicalDocumentPath(design)
+	return mqt.CanonicalDocumentPath(design)
 }
 
 func (t *agentTurn) scopeKey() string { return scopeKey(t.project, t.design) }
 
 // grant lets the turn reach path although it is outside its scope.
 func (t *agentTurn) grant(path string) {
-	t.granted = append(t.granted, pen.CanonicalDocumentPath(path))
+	t.granted = append(t.granted, mqt.CanonicalDocumentPath(path))
 }
 
 func (t *agentTurn) allows(path string) bool {
-	if slices.Contains(t.granted, pen.CanonicalDocumentPath(path)) {
+	if slices.Contains(t.granted, mqt.CanonicalDocumentPath(path)) {
 		return true
 	}
 	if t.project == nil {
-		return pen.CanonicalDocumentPath(path) == pen.CanonicalDocumentPath(t.design)
+		return mqt.CanonicalDocumentPath(path) == mqt.CanonicalDocumentPath(t.design)
 	}
 	return t.project.Contains(path)
 }
@@ -93,9 +93,9 @@ func (h *Host) InvalidateSessions() {
 type TurnStart struct {
 	Project *projects.Project
 	Design  string
-	System  *pen.DesignSystemContext
+	System  *mqt.DesignSystemContext
 	// Libraries are the component libraries the design imports.
-	Libraries []pen.LibraryContext
+	Libraries []mqt.LibraryContext
 	WorkDir   string
 	Messages  []Message
 	Request   string

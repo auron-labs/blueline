@@ -13,11 +13,11 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"maquette/internal/markup"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"os"
 	"path/filepath"
-	"penpoc/internal/markup"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 	"regexp"
 	"strconv"
 	"strings"
@@ -28,14 +28,14 @@ import (
 
 // exportBox returns the selection's union box (whole doc when nothing is
 // selected) plus its expanded roots.
-func (s *Session) exportBox() (pen.Rect, []*pen.Expanded) {
+func (s *Session) exportBox() (mqt.Rect, []*mqt.Expanded) {
 	if b, ok := s.SelBox(); ok {
 		return b, s.Layout().Roots
 	}
 	return s.documentBox(), s.Layout().Roots
 }
 
-func (s *Session) documentBox() pen.Rect {
+func (s *Session) documentBox() mqt.Rect {
 	b, _ := s.Layout().Bounds()
 	return b
 }
@@ -53,7 +53,7 @@ func RenderOffscreen(w, h float64, bg ui.Color, draw func(p *ui.Painter, r ui.Re
 // paintRegion paints the document region box at scale with a transparent
 // backdrop (premultiplied, as image.RGBA is); paint draws the document in
 // its own coordinates.
-func paintRegion(box pen.Rect, scale float64, paint func(p *ui.Painter)) *image.RGBA {
+func paintRegion(box mqt.Rect, scale float64, paint func(p *ui.Painter)) *image.RGBA {
 	return RenderOffscreen(box.W*scale, box.H*scale, ui.Transparent, func(p *ui.Painter, _ ui.Rect) {
 		p.Transform(
 			ui.Scaling(float32(scale), float32(scale)).
@@ -62,7 +62,7 @@ func paintRegion(box pen.Rect, scale float64, paint func(p *ui.Painter)) *image.
 	})
 }
 
-func (s *Session) renderRegion(box pen.Rect, scale float64) *image.RGBA {
+func (s *Session) renderRegion(box mqt.Rect, scale float64) *image.RGBA {
 	return paintRegion(box, scale, func(p *ui.Painter) {
 		render.DrawVisible(s.Doc, p, s.Layout().Boxes, s.Layout().Roots, render.Measurer{Painter: p}, s.images, scale, &box)
 	})
@@ -146,16 +146,16 @@ func (s *Session) ExportSVG(path string) error {
 
 // selectionRoots is the selected layers without those nested inside another
 // selected layer, or every top-level layer when nothing is selected.
-func (s *Session) selectionRoots() []*pen.Expanded {
+func (s *Session) selectionRoots() []*mqt.Expanded {
 	sel := s.SelectionNodes()
 	if len(sel) == 0 {
 		return s.Layout().Roots
 	}
-	picked := map[*pen.Expanded]bool{}
+	picked := map[*mqt.Expanded]bool{}
 	for _, e := range sel {
 		picked[e] = true
 	}
-	var out []*pen.Expanded
+	var out []*mqt.Expanded
 	for _, e := range sel {
 		nested := false
 		for p := e.Parent; p != nil; p = p.Parent {
@@ -181,29 +181,29 @@ func (s *Session) ImportCSSVariables(path string) error {
 	if len(m) == 0 {
 		return fmt.Errorf("no --custom properties in %s", path)
 	}
-	return s.WS.Edit("Import CSS variables", func(d *pen.Document) error {
+	return s.WS.Edit("Import CSS variables", func(d *mqt.Document) error {
 		if d.Variables == nil {
-			d.Variables = map[string]*pen.Variable{}
+			d.Variables = map[string]*mqt.Variable{}
 		}
 		for _, mm := range m {
 			name, val := mm[1], strings.TrimSpace(mm[2])
 			switch {
 			case strings.HasSuffix(val, "px"):
 				f, _ := strconv.ParseFloat(strings.TrimSuffix(val, "px"), 64)
-				d.Variables[name] = &pen.Variable{Type: "number", Value: f}
+				d.Variables[name] = &mqt.Variable{Type: "number", Value: f}
 			case val == "true" || val == "false":
-				d.Variables[name] = &pen.Variable{Type: "boolean", Value: val == "true"}
+				d.Variables[name] = &mqt.Variable{Type: "boolean", Value: val == "true"}
 			case strings.HasPrefix(val, "#") || strings.HasPrefix(val, "rgb"):
 				if c := cssColor(val); c != "" {
-					d.Variables[name] = &pen.Variable{Type: "color", Value: c}
+					d.Variables[name] = &mqt.Variable{Type: "color", Value: c}
 				} else {
-					d.Variables[name] = &pen.Variable{Type: "string", Value: val}
+					d.Variables[name] = &mqt.Variable{Type: "string", Value: val}
 				}
 			default:
 				if f, err := strconv.ParseFloat(val, 64); err == nil {
-					d.Variables[name] = &pen.Variable{Type: "number", Value: f}
+					d.Variables[name] = &mqt.Variable{Type: "number", Value: f}
 				} else {
-					d.Variables[name] = &pen.Variable{Type: "string", Value: val}
+					d.Variables[name] = &mqt.Variable{Type: "string", Value: val}
 				}
 			}
 		}

@@ -7,8 +7,8 @@ package tools
 import (
 	"errors"
 	"fmt"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"strings"
 )
 
@@ -21,7 +21,7 @@ func (c *toolCall) attachDesignSystem() (any, error) {
 	if err != nil || strings.TrimSpace(p.System) == "" {
 		return nil, errors.New(required)
 	}
-	if strings.HasSuffix(strings.ToLower(p.FilePath), ".lib.pen") {
+	if strings.HasSuffix(strings.ToLower(p.FilePath), ".lib.mqt") {
 		return nil, fmt.Errorf("attach_design_system: %q is a design system; attach a system to a design", p.FilePath)
 	}
 	project, err := c.project(c.turn)
@@ -43,8 +43,8 @@ func (c *toolCall) attachDesignSystem() (any, error) {
 	// Like the editor, attaching replaces the design's current system as its
 	// primary one and keeps the old import, so its bindings still resolve.
 	previous := ""
-	if meta := s.Doc.Penpoc; meta != nil && meta.DesignSystemAlias != "" {
-		if pen.CanonicalDocumentPath(s.Doc.ImportPath(meta.DesignSystemAlias)) == pen.CanonicalDocumentPath(systemPath) {
+	if meta := s.Doc.Maquette; meta != nil && meta.DesignSystemAlias != "" {
+		if mqt.CanonicalDocumentPath(s.Doc.ImportPath(meta.DesignSystemAlias)) == mqt.CanonicalDocumentPath(systemPath) {
 			return attachResult(s, p.FilePath, "", true), nil
 		}
 		previous = meta.DesignSystemAlias
@@ -59,7 +59,7 @@ func (c *toolCall) attachDesignSystem() (any, error) {
 }
 
 func attachResult(s *session.Session, filePath, replaced string, unchanged bool) any {
-	out := map[string]any{"ok": true, "filePath": filePath, "alias": s.Doc.Penpoc.DesignSystemAlias, "designSystem": s.Doc.DesignSystemContext()}
+	out := map[string]any{"ok": true, "filePath": filePath, "alias": s.Doc.Maquette.DesignSystemAlias, "designSystem": s.Doc.DesignSystemContext()}
 	if unchanged {
 		out["unchanged"] = true
 	}

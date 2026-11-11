@@ -11,14 +11,14 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"maquette/internal/appdata"
+	"maquette/internal/errreport"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/render"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/appdata"
-	"penpoc/internal/errreport"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/render"
-	"penpoc/internal/session"
 	"sort"
 	"strconv"
 	"strings"
@@ -96,7 +96,7 @@ func removeRecent(path string) {
 
 // renderDocPreview renders d scaled into w×h device pixels, white on
 // transparent, via a headless view so it shares the editor's painter.
-func renderDocPreview(d *pen.Document, w, h int) *image.RGBA {
+func renderDocPreview(d *mqt.Document, w, h int) *image.RGBA {
 	return session.RenderOffscreen(float64(w), float64(h), ui.RGB(255, 255, 255), func(p *ui.Painter, r ui.Rect) {
 		laid := d.Layout(render.Measurer{Painter: p})
 		b, ok := laid.Bounds()
@@ -115,11 +115,11 @@ func renderDocPreview(d *pen.Document, w, h int) *image.RGBA {
 type docThumb struct {
 	img *ui.Bitmap
 	mod time.Time
-	doc *pen.Document
+	doc *mqt.Document
 }
 
 type docCard struct {
-	doc      *mygo.Document[*pen.Document] // non-nil: a live open document (draft)
+	doc      *mygo.Document[*mqt.Document] // non-nil: a live open document (draft)
 	path     string
 	name     string
 	opened   time.Time
@@ -173,7 +173,7 @@ func openDashboard() {
 	d := &dashboard{grid: true, thumbs: map[string]*docThumb{}, projects: registered, projectIndex: -1}
 	dash = d
 	d.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:     "Penpoc",
+		Title:     "Maquette",
 		Width:     1440,
 		Height:    900,
 		MinWidth:  900,
@@ -300,7 +300,7 @@ func (d *dashboard) view(c *ui.Context) {
 	applyAppearance(c)
 	ui.Column(c).Grow(1).FillHeight().Padding(24).Gap(16).Children(func() {
 		ui.Row(c).Gap(10).FillWidth().Children(func() {
-			components.Text(c, "PENPOC").Bold()
+			components.Text(c, "MAQUETTE").Bold()
 			components.Button(c, "Projects", components.ButtonSecondary).OnClick(func() { d.documents = false })
 			ui.Column(c).Grow(1)
 			components.TextBox(c, &d.search, components.TextBoxOptions{}).Placeholder("Search documents…").Width(220)
@@ -308,7 +308,7 @@ func (d *dashboard) view(c *ui.Context) {
 				docs.New()
 			})
 			components.Button(c, "Open…", components.ButtonSecondary).OnClick(func() {
-				if _, err := docs.OpenDialog(); err != nil && !errors.Is(err, mygo.ErrCanceled) {
+				if err := openDesignDialog(d.win, d.selectedProject()); err != nil {
 					reportError(err)
 				}
 			})
@@ -336,7 +336,7 @@ func (d *dashboard) view(c *ui.Context) {
 		if len(cards) == 0 {
 			ui.Column(c).Grow(1).Center().Children(func() {
 				components.Text(c, "No documents yet")
-				components.Text(c, "Create a new document or open a .pen file.").Wrap()
+				components.Text(c, "Create a new document or open a .mqt file.").Wrap()
 			})
 			return
 		}
@@ -475,7 +475,7 @@ func (d *dashboard) thumbFor(card docCard) *ui.Bitmap {
 	if t != nil && t.mod.Equal(mod) {
 		return t.img
 	}
-	var doc *pen.Document
+	var doc *mqt.Document
 	if card.doc != nil {
 		doc = card.doc.Content()
 	} else {
@@ -484,7 +484,7 @@ func (d *dashboard) thumbFor(card docCard) *ui.Bitmap {
 			d.thumbs[key] = &docThumb{mod: mod}
 			return nil
 		}
-		doc, err = pen.Parse(f, filepath.Dir(card.path))
+		doc, err = mqt.Parse(f, filepath.Dir(card.path))
 		f.Close()
 		if err != nil {
 			d.thumbs[key] = &docThumb{mod: mod}
@@ -500,7 +500,7 @@ func (d *dashboard) thumbFor(card docCard) *ui.Bitmap {
 func reportError(err error) {
 	if err != nil {
 		errreport.Capture(err)
-		mygo.Dialog.Error("Penpoc", err.Error())
+		mygo.Dialog.Error("Maquette", err.Error())
 	}
 }
 
@@ -704,7 +704,7 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 		return
 	}
 	if len(d.designs) == 0 {
-		d.projectState(c, "Your project is ready", "Create your first design. It will be saved in "+filepath.Base(p.Path)+"/.pen/.", false)
+		d.projectState(c, "Your project is ready", "Create your first design. It will be saved in "+filepath.Base(p.Path)+"/.maquette/.", false)
 	} else {
 		for _, design := range d.designs {
 			if filepath.Base(design.Path) == p.LastDesign && design.Err == nil {
@@ -784,7 +784,7 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					components.Icon(c, lucide.FolderClosed()).Size(14, 14).TextColor(colors.muted)
-					components.Text(c, "Saved in "+filepath.Base(p.Path)+"/.pen").FontSize(12).TextColor(colors.muted)
+					components.Text(c, "Saved in "+filepath.Base(p.Path)+"/.maquette").FontSize(12).TextColor(colors.muted)
 				})
 			})
 		}
@@ -862,7 +862,7 @@ func (d *dashboard) addProjectDialog(c *ui.Context) {
 				components.Text(c, "Add a project").FontSize(24).Bold().Grow(1)
 				components.IconButton(c, lucide.X(), "Close Add project", components.IconButtonCompact).OnClick(func() { d.adding = false })
 			})
-			components.Text(c, "Choose your project folder. Your designs will live alongside your code, inside .pen.").Wrap().TextColor(colors.muted)
+			components.Text(c, "Choose your project folder. Your designs will live alongside your code, inside .maquette.").Wrap().TextColor(colors.muted)
 		})
 		ui.Column(c).FillWidth().Gap(10).Children(func() {
 			components.Text(c, "Project folder").FontSize(13)
@@ -891,7 +891,7 @@ func (d *dashboard) addProjectDialog(c *ui.Context) {
 		ui.Column(c).FillWidth().Gap(14).Padding(20).Background(colors.bg).Border(1, colors.border).Radius(8).Children(func() {
 			text := "Choose a folder to preview storage"
 			if d.projectPath != "" {
-				text = filepath.Base(d.projectPath) + "/.pen/"
+				text = filepath.Base(d.projectPath) + "/.maquette/"
 			}
 			ui.Row(c).Gap(8).Children(func() {
 				components.Icon(c, lucide.FolderClosed()).Size(16, 16).TextColor(colors.accent)
@@ -899,7 +899,7 @@ func (d *dashboard) addProjectDialog(c *ui.Context) {
 			})
 			components.Text(c, "This folder will be created in your project to hold designs and their assets.").Wrap().TextColor(colors.muted).FontSize(13)
 		})
-		components.Text(c, "Already has a .pen folder? We'll open the designs that are there.").Wrap().TextColor(colors.muted).FontSize(12)
+		components.Text(c, "Already has a .maquette folder? We'll open the designs that are there.").Wrap().TextColor(colors.muted).FontSize(12)
 		if d.projectError != "" {
 			components.Text(c, d.projectError).Wrap().TextColor(c.Theme().Danger)
 		}
@@ -990,7 +990,7 @@ func (d *dashboard) newProjectDesign() {
 }
 
 func (d *dashboard) importDesignDialog() {
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: d.win, Title: "Import design", Filters: []mygo.FileFilter{{Name: "Pen Document", Extensions: []string{"pen"}}}})
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: d.win, Title: "Import design", Filters: designFileTypes})
 	if err != nil {
 		if !errors.Is(err, mygo.ErrCanceled) {
 			d.projectError = err.Error()
@@ -1001,6 +1001,14 @@ func (d *dashboard) importDesignDialog() {
 		return
 	}
 	d.runProjectDesignOperation(func(p projects.Project) (string, error) { return projects.ImportDesign(p, paths[0]) })
+}
+
+func (d *dashboard) selectedProject() *projects.Project {
+	if d.projectIndex < 0 || d.projectIndex >= len(d.projects) {
+		return nil
+	}
+	p := d.projects[d.projectIndex]
+	return &p
 }
 
 func (d *dashboard) runProjectDesignOperation(operation func(projects.Project) (string, error)) {
@@ -1063,13 +1071,13 @@ func (d *dashboard) refreshProjectAvailability() {
 }
 
 // cliUpdateNotice is one muted line, shown only when the installed
-// penpoc-cli differs from this app's.
+// maquette-cli differs from this app's.
 func (d *dashboard) cliUpdateNotice(c *ui.Context, colors chromePalette) {
 	if !d.cli.needsUpdate() {
 		return
 	}
 	ui.Row(c).FillWidth().Padding(6, 40).Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Text(c, "The installed penpoc-cli is out of date.").FontSize(12).TextColor(colors.muted)
+		components.Text(c, "The installed maquette-cli is out of date.").FontSize(12).TextColor(colors.muted)
 		components.Button(c, "Update", components.ButtonGhost).FontSize(12).Disabled(d.cli.busy).OnClick(func() { d.cli.install(d.win) })
 	})
 }

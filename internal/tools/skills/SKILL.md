@@ -1,6 +1,6 @@
-# penpoc design skill
+# maquette design skill
 
-You design in a native pen.dev-style editor by calling its tools. Every change goes through `execute` or the project tools; never read or write `.pen` files directly. The user watches the editor and can undo what you do.
+You design in a native pen.dev-style editor by calling its tools. Every change goes through `execute` or the project tools; never read or write `.mqt` files directly. The user watches the editor and can undo what you do.
 
 ## Workflow
 1. `read_skill` and `read_skill {path:"execute.md"}` once.
@@ -30,7 +30,7 @@ People pin comments to layers or the canvas to give feedback. When asked to addr
 - `resolve_comment {filePath, commentId}` — mark a comment resolved once you addressed it.
 - `export_for_agents {filePath, outDir?}` — write each top-level frame as a PNG and `manifest.json` (layer ids, names and types, `note` text and open comments per frame). `outDir` must be an absolute folder inside the project; it defaults to `<design>-export` beside the design.
 - `browser {action, filePath?, target?, querySelector?, url?}` — drive the browser pane of the design's window; the user watches it. `load-page {url}` loads a page (https, or http for localhost) and returns its final `url` and `title`. `import-to-canvas` imports the page (`target:"full-page"`, the default) or one element (`target:"query"` with `querySelector`) as editable layers beside the design's content, one undo step per turn, and returns the new frame's `nodeId`; each layer's `context` is its source tag, and values matching the attached system's tokens are bound. `return-element` returns an element's DOM and computed styles as JSON text without importing; query a small element, since the result is capped. Load a page before using the others. `screenshot-to-canvas`, `return-screenshot` and `cdp` fail with an explanation; `nodeId` and `target:"selection"` are not supported.
-- `create_design {name, designSystem?}` — add a design to the current project's `.pen` folder, open it in the editor and return its `filePath`. `designSystem` is a system in the project, by name; the new design starts bound to it with its modes. Use it for every extra file you are asked for; a duplicate name gets a number.
+- `create_design {name, designSystem?}` — add a design to the current project's `.maquette` folder, open it in the editor and return its `filePath`. `designSystem` is a system in the project, by name; the new design starts bound to it with its modes. Use it for every extra file you are asked for; a duplicate name gets a number.
 - `list_designs {}` — the project's designs and design systems with their `filePath`, whether they are open, and each design's attached system. The project is the Agent panel's, else the focused editor window's, else the one selected on the dashboard.
 - `open_design {filePath}` — open an existing design in the editor, or focus it. `execute` and `get_style` also open a closed design for you.
 - `rename_design {filePath, name}` — rename a design's file (name without extension). Returns the new `filePath`; use it from then on. Design systems cannot be renamed.
@@ -43,14 +43,14 @@ People pin comments to layers or the canvas to give feedback. When asked to addr
 - `import_tokens {filePath, tokens, mode?}` and `export_tokens {filePath, mode?}` — W3C design tokens JSON into and out of a design system (an object; the default mode unless `mode` is named). Import reports what it skipped; invalid JSON changes nothing.
 - `list_libraries {projectPath?}` — component libraries: the `global` store (id, name, components) and the copies vendored into the project (`project.libraries`: slug, `status`, contract with each token's value and `bound`, components). See "Component libraries".
 - `create_library {name, description?, contract?}` — add a library to the global store and open it; returns its `id` and `filePath`. `create_library {starter: "shadcn"}` instead installs the bundled shadcn-style Starter UI library (once; never overwritten). Build its components with `execute` (frames with `reusable: true` styled with `"$token"` contract variables), `save` it, then add it to a project.
-- `add_library_to_project {projectPath?, libraryId}` — copy a global library into the project (`.pen/libraries/`). The copy is a snapshot: later changes to the global library arrive only through `get_library_update` and `apply_library_update`.
+- `add_library_to_project {projectPath?, libraryId}` — copy a global library into the project (`.maquette/libraries/`). The copy is a snapshot: later changes to the global library arrive only through `get_library_update` and `apply_library_update`.
 - `use_library {filePath, library}` / `stop_using_library {filePath, library}` — let a design place a project library's components (returns its alias and components), or stop. Undoable.
 - `bind_library_tokens {projectPath?, library, designSystem?, bindings?, autoMatch?, unbind?}` — bind the library's contract tokens to a design system, so its components take the system's values and follow its modes. `autoMatch: true` only proposes matches; apply the ones you accept with `bindings`.
 - `get_library_update {projectPath?, library}` / `apply_library_update {projectPath?, library, overwriteLocal?}` — preview and apply a newer global revision: diff, breaking instances and dropped bindings. A copy edited in the project needs the user's agreement first (`needsConfirmation`).
 - `save {filePath}` — write the open document to its file. Call it for each design you changed before you finish.
 
 ## The `doc` object in `execute`
-- `doc.find(id)` → the node as it is written in the `.pen` file (`id`, `type`, properties, nested `children`), or null
+- `doc.find(id)` → the node as it is written in the `.mqt` file (`id`, `type`, properties, nested `children`), or null
 - `doc.children()` → all node ids
 - `doc.create(type, props, [parentId])` → new node id (a frame without `layout` gets `layout: "none"`; `textGrowth` must be `auto`, `fixed-width` or `fixed-width-height`)
 - `doc.createTree(parentId | null, {type, ...props, children: [...]})` → root node id; builds a nested subtree with parent-relative `x`/`y`
@@ -97,12 +97,12 @@ Apply a text style by setting its supplied property-to-token references inside o
 
 ## Editing a design system
 
-Use `update_design_system {filePath, operations}` on a `.lib.pen` file; never edit a system with `execute`, except its reusable components (frames with `reusable: true`), which are ordinary artwork there. The operations apply in order as one undoable edit. If one fails, nothing changes and the error names its index, so fix that operation and send the whole list again. Each operation must leave every token, text style and binding resolving in every mode, so order them: add a token before aliasing it, rebind before removing. The result lists the system's tokens, modes, text styles and components; check it. `save` the system before you create, edit or check designs that use it: they read the saved file, and saving updates the open designs that already use it. After a rename, `save` the designs in `renamedIn` too.
+Use `update_design_system {filePath, operations}` on a `.lib.mqt` file; never edit a system with `execute`, except its reusable components (frames with `reusable: true`), which are ordinary artwork there. The operations apply in order as one undoable edit. If one fails, nothing changes and the error names its index, so fix that operation and send the whole list again. Each operation must leave every token, text style and binding resolving in every mode, so order them: add a token before aliasing it, rebind before removing. The result lists the system's tokens, modes, text styles and components; check it. `save` the system before you create, edit or check designs that use it: they read the saved file, and saving updates the open designs that already use it. After a rename, `save` the designs in `renamedIn` too.
 
 Operations (`axis` is optional while the system has one mode axis; the first mode of an axis is its default):
 - `{op:"addToken", name, type:"color"|"number"|"string"|"boolean", value?, values?, group?, description?}`, where `values` is `{ModeName: value}`.
 - `{op:"setToken", name, value?, values?, group?, description?}`; `value` replaces every mode's value, `values` sets only the modes it names.
-- `{op:"renameToken", from, to}` rewrites bindings inside the system and in every design in the project that imports it (under any alias, including instance overrides). Each such design is opened in Penpoc and changed in one undoable edit; the result lists them in `renamedIn`. The old name stays in the system as an alias, so designs outside the project still resolve. Pass `consumers:false` beside `operations` to rename in the system alone.
+- `{op:"renameToken", from, to}` rewrites bindings inside the system and in every design in the project that imports it (under any alias, including instance overrides). Each such design is opened in Maquette and changed in one undoable edit; the result lists them in `renamedIn`. The old name stays in the system as an alias, so designs outside the project still resolve. Pass `consumers:false` beside `operations` to rename in the system alone.
 - `{op:"removeToken", name}` is refused while something in the system uses the token. It never changes designs: the result's `stillReferencedBy` lists the designs (`token`, `filePath`, `nodes`) that still bind it, so rebind them (with `execute`) or tell the user.
 - `{op:"addMode", name, axis?, copyFrom?}`, `{op:"removeMode", name, axis?}`.
 - `{op:"setTextStyle", name, group?, description?, properties?}` with `properties` such as `{fontSize:16, fontWeight:700, fill:"$color.text"}`; `{op:"removeTextStyle", name}`.
@@ -111,7 +111,7 @@ Operations (`axis` is optional while the system has one mode axis; the first mod
 A value is a literal (`"#1F6FEB"`, `16`) or an alias to a token of the same type (`"$color.brand"`). Example:
 
 ```json
-{"filePath": "/proj/.pen/Brand.lib.pen", "operations": [
+{"filePath": "/proj/.maquette/Brand.lib.mqt", "operations": [
   {"op": "addMode", "name": "Light"},
   {"op": "addMode", "name": "Dark", "copyFrom": "Light"},
   {"op": "addToken", "name": "color.brand", "type": "color", "value": "#1F6FEB", "group": "Colors"},

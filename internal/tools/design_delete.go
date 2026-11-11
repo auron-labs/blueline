@@ -8,12 +8,12 @@ package tools
 import (
 	"errors"
 	"fmt"
+	"maquette/internal/agent"
+	"maquette/internal/history"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
 	"os"
 	"path/filepath"
-	"penpoc/internal/agent"
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
 	"strings"
 )
 
@@ -97,7 +97,7 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 		return deletion{}, err
 	}
 	for _, d := range found {
-		if pen.CanonicalDocumentPath(d.Path) != pen.CanonicalDocumentPath(p.FilePath) {
+		if mqt.CanonicalDocumentPath(d.Path) != mqt.CanonicalDocumentPath(p.FilePath) {
 			continue
 		}
 		if d.System != kind.system {
@@ -130,7 +130,7 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 func attachedDesigns(found []projects.Design, path string) []string {
 	var names []string
 	for _, d := range found {
-		if !d.System && d.Uses != "" && pen.CanonicalDocumentPath(d.Uses) == pen.CanonicalDocumentPath(path) {
+		if !d.System && d.Uses != "" && mqt.CanonicalDocumentPath(d.Uses) == mqt.CanonicalDocumentPath(path) {
 			names = append(names, d.Name)
 		}
 	}
@@ -162,7 +162,7 @@ func (c *toolCall) performDeletion(plan deletion) (any, error) {
 	for _, turn := range c.turns {
 		kept := turn.paths[:0]
 		for _, path := range turn.paths {
-			if pen.CanonicalDocumentPath(path) != pen.CanonicalDocumentPath(plan.path) {
+			if mqt.CanonicalDocumentPath(path) != mqt.CanonicalDocumentPath(plan.path) {
 				kept = append(kept, path)
 			}
 		}

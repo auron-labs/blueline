@@ -1,12 +1,12 @@
 package editor
 
 import (
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"strings"
 	"testing"
 )
 
-const selectionColorsDoc = `{"version":"2.22","themes":{"mode":["Light","Dark"]},"variables":{
+const selectionColorsDoc = `{"version":"1","themes":{"mode":["Light","Dark"]},"variables":{
  "brand":{"type":"color","value":"#112233"},
  "accent":{"type":"color","value":[{"value":"#AAAAAA","theme":{"mode":"Light"}},{"value":"#222222","theme":{"mode":"Dark"}}]}},
 "children":[
@@ -25,7 +25,7 @@ const selectionColorsDoc = `{"version":"2.22","themes":{"mode":["Light","Dark"]}
 
 func selectionColorsSession(t *testing.T, paths ...string) *canvas {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(selectionColorsDoc), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(selectionColorsDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,10 +9,10 @@ package markup
 import (
 	"cmp"
 	"fmt"
+	"maquette/internal/icons"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"math"
-	"penpoc/internal/icons"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 	"strconv"
 	"strings"
 
@@ -132,15 +132,15 @@ func bareFamily(name string) bool {
 }
 
 type parentCtx struct {
-	box        pen.Rect
+	box        mqt.Rect
 	border     [4]float64 // top, right, bottom, left stroke widths in pixels
 	absolute   bool       // children are placed by coordinates, not by flex layout
 	horizontal bool       // flex direction
 }
 
 type htmlBuilder struct {
-	doc    *pen.Document
-	layout *pen.LaidOut
+	doc    *mqt.Document
+	layout *mqt.LaidOut
 	tokens *htmlTokens
 	assets *htmlAssets
 }
@@ -149,7 +149,7 @@ func newBuilder(src Source, embed bool) *htmlBuilder {
 	return &htmlBuilder{doc: src.Doc, layout: src.Layout, tokens: newHTMLTokens(src.Doc), assets: newHTMLAssets(embed)}
 }
 
-func (b *htmlBuilder) build(box pen.Rect, roots []*pen.Expanded) *htmlElem {
+func (b *htmlBuilder) build(box mqt.Rect, roots []*mqt.Expanded) *htmlElem {
 	page := &htmlElem{Tag: "div"}
 	page.set("position", "relative")
 	page.set("width", fmtPx(box.W))
@@ -172,7 +172,7 @@ func (b *htmlBuilder) build(box pen.Rect, roots []*pen.Expanded) *htmlElem {
 
 // themeDiff is the theme modes a selected layer inherits from outside the
 // selection that differ from the document's defaults.
-func (b *htmlBuilder) themeDiff(e *pen.Expanded) map[string]string {
+func (b *htmlBuilder) themeDiff(e *mqt.Expanded) map[string]string {
 	out := map[string]string{}
 	own := themeAttrs(e.Node.Props)
 	isOwn := func(axis string) bool {
@@ -191,7 +191,7 @@ func (b *htmlBuilder) themeDiff(e *pen.Expanded) map[string]string {
 	return out
 }
 
-func (b *htmlBuilder) node(e *pen.Expanded, p parentCtx) *htmlElem {
+func (b *htmlBuilder) node(e *mqt.Expanded, p parentCtx) *htmlElem {
 	r, ok := b.layout.Boxes[e]
 	if !ok {
 		return nil
@@ -234,7 +234,7 @@ func (b *htmlBuilder) node(e *pen.Expanded, p parentCtx) *htmlElem {
 
 // layoutOf is how a layer arranges its children: "horizontal", "vertical" or
 // "none" (positioned by coordinates).
-func (b *htmlBuilder) layoutOf(e *pen.Expanded, t pen.Theme) string {
+func (b *htmlBuilder) layoutOf(e *mqt.Expanded, t mqt.Theme) string {
 	if e.Node.Type == "group" || e.Node.Type == "script" {
 		return "none"
 	}
@@ -247,10 +247,10 @@ func (b *htmlBuilder) layoutOf(e *pen.Expanded, t pen.Theme) string {
 	return "horizontal"
 }
 
-func (b *htmlBuilder) length(raw any, t pen.Theme, def float64) cssVal {
+func (b *htmlBuilder) length(raw any, t mqt.Theme, def float64) cssVal {
 	f := def
 	if v, err := b.doc.Eval(raw, t); err == nil {
-		if n, ok := pen.Number(v); ok {
+		if n, ok := mqt.Number(v); ok {
 			f = n
 		} else if str, ok := v.(string); ok {
 			if n, err := strconv.ParseFloat(str, 64); err == nil {
@@ -264,10 +264,10 @@ func (b *htmlBuilder) length(raw any, t pen.Theme, def float64) cssVal {
 	return px(f)
 }
 
-func (b *htmlBuilder) number(raw any, t pen.Theme, def float64) cssVal {
+func (b *htmlBuilder) number(raw any, t mqt.Theme, def float64) cssVal {
 	f := def
 	if v, err := b.doc.Eval(raw, t); err == nil {
-		if n, ok := pen.Number(v); ok {
+		if n, ok := mqt.Number(v); ok {
 			f = n
 		}
 	}
@@ -277,7 +277,7 @@ func (b *htmlBuilder) number(raw any, t pen.Theme, def float64) cssVal {
 	return cssVal{Text: fmtNum(f), Num: f}
 }
 
-func (b *htmlBuilder) color(raw any, t pen.Theme) (htmlColor, bool) {
+func (b *htmlBuilder) color(raw any, t mqt.Theme) (htmlColor, bool) {
 	if name := b.tokens.bound(raw, t, tokenColor); name != "" {
 		return htmlColor{Text: "var(--" + name + ")", Token: name}, true
 	}
@@ -288,19 +288,19 @@ func (b *htmlBuilder) color(raw any, t pen.Theme) (htmlColor, bool) {
 	return htmlColor{Text: svgColor(c), Literal: c}, true
 }
 
-func (b *htmlBuilder) paints(raw any, t pen.Theme) []pen.Paint {
-	return pen.ResolvePaints(nil, b.doc, raw, t)
+func (b *htmlBuilder) paints(raw any, t mqt.Theme) []mqt.Paint {
+	return mqt.ResolvePaints(nil, b.doc, raw, t)
 }
 
 // paintColor resolves a colour paint; a gradient yields its first stop, as
 // the renderer does for strokes and text.
-func (b *htmlBuilder) paintColor(paint pen.Paint, t pen.Theme) (htmlColor, bool) {
+func (b *htmlBuilder) paintColor(paint mqt.Paint, t mqt.Theme) (htmlColor, bool) {
 	object := paint.Object()
 	var raw any
 	switch paint.Kind {
-	case pen.SolidPaint:
+	case mqt.SolidPaint:
 		raw = object["color"]
-	case pen.GradientPaint:
+	case mqt.GradientPaint:
 		stops, _ := object["colors"].([]any)
 		if len(stops) == 0 {
 			return htmlColor{}, false
@@ -318,14 +318,14 @@ func (b *htmlBuilder) paintColor(paint pen.Paint, t pen.Theme) (htmlColor, bool)
 }
 
 func paintOpacity(paint map[string]any) float64 {
-	if o, ok := pen.Number(paint["opacity"]); ok {
+	if o, ok := mqt.Number(paint["opacity"]); ok {
 		return o
 	}
 	return 1
 }
 
 // ink is the colour of a text or icon layer, the top-most paint that has one.
-func (b *htmlBuilder) ink(n *pen.Node, t pen.Theme) htmlColor {
+func (b *htmlBuilder) ink(n *mqt.Node, t mqt.Theme) htmlColor {
 	list := b.paints(n.Props["fill"], t)
 	for i := len(list) - 1; i >= 0; i-- {
 		if c, ok := b.paintColor(list[i], t); ok {
@@ -336,7 +336,7 @@ func (b *htmlBuilder) ink(n *pen.Node, t pen.Theme) htmlColor {
 	return htmlColor{Text: svgColor(def), Literal: def}
 }
 
-func (b *htmlBuilder) place(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme, p parentCtx, layout string) {
+func (b *htmlBuilder) place(el *htmlElem, e *mqt.Expanded, r mqt.Rect, t mqt.Theme, p parentCtx, layout string) {
 	d, n := b.doc, e.Node
 	if p.absolute || layoutPositionAbsolute(d, n, t) {
 		el.set("position", "absolute")
@@ -375,7 +375,7 @@ func (b *htmlBuilder) place(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.The
 
 // fixedSize sets the size of an element placed by coordinates: the laid-out
 // box, except that text that sizes itself keeps doing so in the browser.
-func (b *htmlBuilder) fixedSize(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) {
+func (b *htmlBuilder) fixedSize(el *htmlElem, e *mqt.Expanded, r mqt.Rect, t mqt.Theme) {
 	n := e.Node
 	for _, a := range []struct {
 		prop string
@@ -393,7 +393,7 @@ func (b *htmlBuilder) fixedSize(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen
 	}
 }
 
-func (b *htmlBuilder) hasFlowChildren(e *pen.Expanded, t pen.Theme) bool {
+func (b *htmlBuilder) hasFlowChildren(e *mqt.Expanded, t mqt.Theme) bool {
 	for _, k := range e.Children {
 		if _, ok := b.layout.Boxes[k]; ok && !layoutPositionAbsolute(b.doc, k.Node, b.doc.ThemeAt(k)) {
 			return true
@@ -407,7 +407,7 @@ var (
 	cssAlign   = map[string]string{"center": "center", "end": "flex-end"}
 )
 
-func (b *htmlBuilder) container(el *htmlElem, e *pen.Expanded, t pen.Theme, layout string) {
+func (b *htmlBuilder) container(el *htmlElem, e *mqt.Expanded, t mqt.Theme, layout string) {
 	n := e.Node
 	if layout == "none" || len(e.Children) == 0 {
 		return
@@ -423,7 +423,7 @@ func (b *htmlBuilder) container(el *htmlElem, e *pen.Expanded, t pen.Theme, layo
 	el.set("align-items", orDefault(cssAlign[align], "flex-start"))
 }
 
-func layoutPositionAbsolute(d *pen.Document, n *pen.Node, t pen.Theme) bool {
+func layoutPositionAbsolute(d *mqt.Document, n *mqt.Node, t mqt.Theme) bool {
 	v, ok := d.EvalStr(n, "layoutPosition", t)
 	return ok && v == "absolute"
 }
@@ -437,7 +437,7 @@ func orDefault(s, def string) string {
 
 // padding sets the container's padding, reduced by the stroke that CSS draws
 // inside the padding edge.
-func (b *htmlBuilder) padding(el *htmlElem, n *pen.Node, t pen.Theme, border [4]float64) {
+func (b *htmlBuilder) padding(el *htmlElem, n *mqt.Node, t mqt.Theme, border [4]float64) {
 	raw := n.Props["padding"]
 	if raw == nil {
 		return
@@ -485,7 +485,7 @@ func tokenOfOnly(v cssVal, border [4]float64) string {
 
 // box paints a rectangle-like layer: fills, stroke, radius, padding. It
 // returns the border widths its children are placed inside.
-func (b *htmlBuilder) box(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) [4]float64 {
+func (b *htmlBuilder) box(el *htmlElem, e *mqt.Expanded, r mqt.Rect, t mqt.Theme) [4]float64 {
 	n := e.Node
 	border := b.stroke(el, n, t)
 	b.padding(el, n, t, border)
@@ -501,7 +501,7 @@ func (b *htmlBuilder) box(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme
 	return border
 }
 
-func (b *htmlBuilder) radius(el *htmlElem, n *pen.Node, t pen.Theme) {
+func (b *htmlBuilder) radius(el *htmlElem, n *mqt.Node, t mqt.Theme) {
 	raw := n.Props["cornerRadius"]
 	if list, ok := raw.([]any); ok && len(list) == 4 {
 		parts := make([]string, 4)
@@ -524,7 +524,7 @@ func (b *htmlBuilder) radius(el *htmlElem, n *pen.Node, t pen.Theme) {
 
 // stroke sets the border (or, for outer strokes, an outline) and returns the
 // border widths it takes inside the box.
-func (b *htmlBuilder) stroke(el *htmlElem, n *pen.Node, t pen.Theme) [4]float64 {
+func (b *htmlBuilder) stroke(el *htmlElem, n *mqt.Node, t mqt.Theme) [4]float64 {
 	if !n.Has("stroke") || n.Type == "group" || n.Type == "script" {
 		return [4]float64{}
 	}
@@ -568,7 +568,7 @@ func (b *htmlBuilder) stroke(el *htmlElem, n *pen.Node, t pen.Theme) [4]float64 
 	return widths
 }
 
-func (b *htmlBuilder) note(el *htmlElem, e *pen.Expanded, t pen.Theme) {
+func (b *htmlBuilder) note(el *htmlElem, e *mqt.Expanded, t mqt.Theme) {
 	c, ok := b.color(cmp.Or(e.Node.Props["color"], "#FEE484"), t)
 	if !ok {
 		c, _ = b.color("#FEE484", t)
@@ -585,7 +585,7 @@ func (b *htmlBuilder) note(el *htmlElem, e *pen.Expanded, t pen.Theme) {
 
 // common sets what every layer can carry: clipping, opacity, effects and the
 // rotation and flips of its own transform.
-func (b *htmlBuilder) common(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) {
+func (b *htmlBuilder) common(el *htmlElem, e *mqt.Expanded, r mqt.Rect, t mqt.Theme) {
 	d, n := b.doc, e.Node
 	if clip, ok := d.EvalBool(n, "clip", t); ok && clip {
 		el.set("overflow", "hidden")
@@ -603,7 +603,7 @@ func (b *htmlBuilder) common(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Th
 
 // transform writes the rotation about the top-left corner after a flip about
 // the centre, as the renderer applies them.
-func (b *htmlBuilder) transform(el *htmlElem, x pen.Transform) {
+func (b *htmlBuilder) transform(el *htmlElem, x mqt.Transform) {
 	var parts []string
 	if x.Rot != 0 {
 		parts = append(parts, fmt.Sprintf("rotate(%sdeg)", fmtNum(x.Rot)))
@@ -623,9 +623,9 @@ func (b *htmlBuilder) transform(el *htmlElem, x pen.Transform) {
 	el.set("transform", strings.Join(parts, " "))
 }
 
-func (b *htmlBuilder) effects(el *htmlElem, n *pen.Node, t pen.Theme) {
+func (b *htmlBuilder) effects(el *htmlElem, n *mqt.Node, t mqt.Theme) {
 	var boxShadows, dropShadows, textShadows, filters, backdrop []string
-	for _, eff := range pen.EffectList(n.Props["effect"]) {
+	for _, eff := range mqt.EffectList(n.Props["effect"]) {
 		m, ok := eff.(map[string]any)
 		if !ok {
 			continue
@@ -635,8 +635,8 @@ func (b *htmlBuilder) effects(el *htmlElem, n *pen.Node, t pen.Theme) {
 				continue
 			}
 		}
-		switch kind := pen.EffectKind(m); kind {
-		case pen.EffectDropShadow, pen.EffectInnerShadow:
+		switch kind := mqt.EffectKind(m); kind {
+		case mqt.EffectDropShadow, mqt.EffectInnerShadow:
 			offset, _ := m["offset"].(map[string]any)
 			x, y := b.length(offset["x"], t, 0).Text, b.length(offset["y"], t, 0).Text
 			blur := b.length(m["blur"], t, 0).Text
@@ -645,17 +645,17 @@ func (b *htmlBuilder) effects(el *htmlElem, n *pen.Node, t pen.Theme) {
 			if !ok {
 				c, _ = b.color("#00000040", t)
 			}
-			if kind == pen.EffectInnerShadow {
+			if kind == mqt.EffectInnerShadow {
 				boxShadows = append(boxShadows, fmt.Sprintf("inset %s %s %s %s %s", x, y, blur, spread, c.Text))
 				continue
 			}
 			boxShadows = append(boxShadows, fmt.Sprintf("%s %s %s %s %s", x, y, blur, spread, c.Text))
 			dropShadows = append(dropShadows, fmt.Sprintf("drop-shadow(%s %s %s %s)", x, y, blur, c.Text))
 			textShadows = append(textShadows, fmt.Sprintf("%s %s %s %s", x, y, blur, c.Text))
-		case pen.EffectLayerBlur:
-			filters = append(filters, fmt.Sprintf("blur(%s)", fmtPx(pen.BlurSigma(math.Max(0, b.length(m["radius"], t, 0).Num)))))
-		case pen.EffectBackgroundBlur:
-			backdrop = append(backdrop, fmt.Sprintf("blur(%s)", fmtPx(pen.BlurSigma(math.Max(0, b.length(m["radius"], t, 0).Num)))))
+		case mqt.EffectLayerBlur:
+			filters = append(filters, fmt.Sprintf("blur(%s)", fmtPx(mqt.BlurSigma(math.Max(0, b.length(m["radius"], t, 0).Num)))))
+		case mqt.EffectBackgroundBlur:
+			backdrop = append(backdrop, fmt.Sprintf("blur(%s)", fmtPx(mqt.BlurSigma(math.Max(0, b.length(m["radius"], t, 0).Num)))))
 		}
 	}
 	switch n.Type {
@@ -678,7 +678,7 @@ func (b *htmlBuilder) effects(el *htmlElem, n *pen.Node, t pen.Theme) {
 	}
 }
 
-func (b *htmlBuilder) text(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) {
+func (b *htmlBuilder) text(el *htmlElem, e *mqt.Expanded, r mqt.Rect, t mqt.Theme) {
 	d, n := b.doc, e.Node
 	content, _ := d.EvalStr(n, "content", t)
 	el.Text = xmlEscape(content)
@@ -745,7 +745,7 @@ func (b *htmlBuilder) text(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Them
 	}
 }
 
-func (b *htmlBuilder) fontWeight(n *pen.Node, t pen.Theme) cssVal {
+func (b *htmlBuilder) fontWeight(n *mqt.Node, t mqt.Theme) cssVal {
 	raw := n.Props["fontWeight"]
 	if name := b.tokens.bound(raw, t, tokenNumber); name != "" {
 		return cssVal{Text: "var(--" + name + ")", Token: name}
@@ -765,7 +765,7 @@ func (b *htmlBuilder) fontWeight(n *pen.Node, t pen.Theme) cssVal {
 	return cssVal{Text: fmtNum(w), Num: w}
 }
 
-func (b *htmlBuilder) icon(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) {
+func (b *htmlBuilder) icon(el *htmlElem, e *mqt.Expanded, r mqt.Rect, t mqt.Theme) {
 	d, n := b.doc, e.Node
 	name, _ := d.EvalStr(n, "icon", t)
 	library, _ := d.EvalStr(n, "library", t)
@@ -797,7 +797,7 @@ func (b *htmlBuilder) icon(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Them
 	el.Inner = drawing.Inner
 }
 
-func (b *htmlBuilder) vector(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Theme) {
+func (b *htmlBuilder) vector(el *htmlElem, e *mqt.Expanded, r mqt.Rect, t mqt.Theme) {
 	d, n := b.doc, e.Node
 	el.Tag = "svg"
 	el.attr("xmlns", "http://www.w3.org/2000/svg")
@@ -807,7 +807,7 @@ func (b *htmlBuilder) vector(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Th
 	case "polygon":
 		count, _ := d.EvalNum(n, "polygonCount", t)
 		var pts []string
-		for _, v := range pen.PolygonVertices(count, pen.Rect{W: r.W, H: r.H}) {
+		for _, v := range mqt.PolygonVertices(count, mqt.Rect{W: r.W, H: r.H}) {
 			pts = append(pts, fmt.Sprintf("%s,%s", fmtNum(v.X), fmtNum(v.Y)))
 		}
 		el.attr("viewBox", fmt.Sprintf("0 0 %s %s", fmtNum(r.W), fmtNum(r.H)))
@@ -822,7 +822,7 @@ func (b *htmlBuilder) vector(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Th
 		if list, ok := n.Props["viewBox"].([]any); ok && len(list) == 4 {
 			var v [4]float64
 			for i, item := range list {
-				v[i], _ = pen.Number(item)
+				v[i], _ = mqt.Number(item)
 			}
 			vb = ui.Rect{X: float32(v[0]), Y: float32(v[1]), W: float32(v[2]), H: float32(v[3])}
 		}
@@ -846,7 +846,7 @@ func (b *htmlBuilder) vector(el *htmlElem, e *pen.Expanded, r pen.Rect, t pen.Th
 	b.vectorStroke(el, n, t)
 }
 
-func (b *htmlBuilder) vectorStroke(el *htmlElem, n *pen.Node, t pen.Theme) {
+func (b *htmlBuilder) vectorStroke(el *htmlElem, n *mqt.Node, t mqt.Theme) {
 	list := b.paints(n.Props["stroke"], t)
 	for i := len(list) - 1; i >= 0; i-- {
 		c, ok := b.paintColor(list[i], t)

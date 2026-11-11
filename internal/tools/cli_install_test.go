@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// installEnv points HOME at a temp dir and PENPOC_CLI at a fake CLI that
+// installEnv points HOME at a temp dir and MAQUETTE_CLI at a fake CLI that
 // prints version. It returns the fake CLI path and the install path.
 func installEnv(t *testing.T, version string) (cli, installed string) {
 	t.Helper()
@@ -110,12 +110,12 @@ func TestStatusComparesOtherCopyVersion(t *testing.T) {
 		t.Fatalf("same version: got %+v", st)
 	}
 	_ = os.Remove(installed)
-	older := fakeCLI(t, "penpoc-cli 0.0.1")
+	older := fakeCLI(t, "maquette-cli 0.0.1")
 	if err := os.Symlink(older, installed); err != nil {
 		t.Fatal(err)
 	}
 	st, _ := Status()
-	if st.State != Mismatched || st.Theirs != "penpoc-cli 0.0.1" || st.Ours != OurVersion() {
+	if st.State != Mismatched || st.Theirs != "maquette-cli 0.0.1" || st.Ours != OurVersion() {
 		t.Fatalf("different version: got %+v", st)
 	}
 }

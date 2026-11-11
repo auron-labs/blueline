@@ -3,10 +3,10 @@ package libraries
 import (
 	"errors"
 	"fmt"
+	"maquette/internal/appdata"
+	"maquette/internal/libraries/seed"
 	"os"
 	"path/filepath"
-	"penpoc/internal/appdata"
-	"penpoc/internal/libraries/seed"
 )
 
 // InstallStarter copies the bundled starter library into the store under its

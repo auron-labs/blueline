@@ -1,22 +1,22 @@
 package editor
 
 import (
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
-const scaleFixture = `{"version":"2.22","children":[
+const scaleFixture = `{"version":"1","children":[
  {"id":"card","type":"frame","x":0,"y":0,"width":200,"height":100,"cornerRadius":8,"stroke":"#000000","strokeWidth":2,
   "effect":{"type":"shadow","offset":{"x":0,"y":4},"blur":10,"color":"#00000040"},"children":[
    {"id":"title","type":"text","x":10,"y":10,"content":"Hi","fontSize":20}]}]}`
 
 func scaleSession(t *testing.T) *canvas {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(scaleFixture), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(scaleFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

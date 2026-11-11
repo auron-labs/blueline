@@ -6,10 +6,10 @@ package tools
 import (
 	"bufio"
 	"encoding/json"
+	"maquette/internal/errreport"
 	"net"
 	"os"
 	"path/filepath"
-	"penpoc/internal/errreport"
 )
 
 // toolRequest/toolResponse mirror the observed reference wire shape:
@@ -35,7 +35,7 @@ type toolResponse struct {
 
 func AppSocketPath() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".penpoc", "socket", "penpoc.sock")
+	return filepath.Join(home, ".maquette", "socket", "maquette.sock")
 }
 
 // ServeSocket listens on the tool bus socket and answers

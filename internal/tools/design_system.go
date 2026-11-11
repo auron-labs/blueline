@@ -1,6 +1,6 @@
 package tools
 
-import "penpoc/internal/session"
+import "maquette/internal/session"
 
 // RefreshSystemConsumers reloads the design systems that every open design but
 // source takes from the system saved at path. It runs on the UI owner, like

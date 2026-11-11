@@ -1,0 +1,64 @@
+{
+  "schema": "maquette-compare-1",
+  "fixture": "themes.mqt",
+  "nodes": 6,
+  "expanded": [
+    {
+      "path": "landing-page-light",
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "w": 320,
+      "h": 120,
+      "fill": "#FFFFFF"
+    },
+    {
+      "path": "landing-page-light/welcome-label",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "w": 316.8,
+      "h": 86.4,
+      "fill": "#333333",
+      "content": "Welcome!"
+    },
+    {
+      "path": "landing-page-dark",
+      "type": "frame",
+      "x": 0,
+      "y": 160,
+      "w": 320,
+      "h": 120,
+      "fill": "#000000"
+    },
+    {
+      "path": "landing-page-dark/welcome-label-dark",
+      "type": "text",
+      "x": 0,
+      "y": 160,
+      "w": 316.8,
+      "h": 86.4,
+      "fill": "#AAAAAA",
+      "content": "Welcome!"
+    },
+    {
+      "path": "landing-page-dark-condensed",
+      "type": "frame",
+      "x": 0,
+      "y": 320,
+      "w": 320,
+      "h": 90,
+      "fill": "#000000"
+    },
+    {
+      "path": "landing-page-dark-condensed/welcome-label-condensed",
+      "type": "text",
+      "x": 0,
+      "y": 320,
+      "w": 158.4,
+      "h": 43.2,
+      "fill": "#AAAAAA",
+      "content": "Welcome!"
+    }
+  ]
+}

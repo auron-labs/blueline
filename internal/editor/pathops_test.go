@@ -1,16 +1,16 @@
 package editor
 
 import (
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"math"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 	"strings"
 	"testing"
 )
 
 func pathSession(t *testing.T, document string) *canvas {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(document), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(document), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,11 +19,11 @@ func pathSession(t *testing.T, document string) *canvas {
 }
 
 func pagedSession(t *testing.T, children string) *canvas {
-	return pathSession(t, `{"version":"2.22","variables":{"ink":{"type":"color","value":"#112233"}},"children":[
+	return pathSession(t, `{"version":"1","variables":{"ink":{"type":"color","value":"#112233"}},"children":[
 	  {"id":"page","type":"frame","layout":"none","x":200,"y":100,"width":300,"height":300,"fill":"#FFFFFF","children":[`+children+`]}]}`)
 }
 
-func pathArea(t *testing.T, n *pen.Node) float64 {
+func pathArea(t *testing.T, n *mqt.Node) float64 {
 	t.Helper()
 	g, err := render.ParseSVGPath(n.Str("geometry"))
 	if err != nil {
@@ -69,7 +69,7 @@ func (s *canvas) selectIDs(ids ...string) {
 	}
 }
 
-func nodeByID(t *testing.T, s *canvas, id string) *pen.Node {
+func nodeByID(t *testing.T, s *canvas, id string) *mqt.Node {
 	t.Helper()
 	n := s.Doc.FindLocal(id)
 	if n == nil {
@@ -224,7 +224,7 @@ func TestBooleanResultKeepsParentZOrderAndBottomStyle(t *testing.T) {
 }
 
 func TestBooleanInsideAutoLayoutStaysWhereTheShapesWere(t *testing.T) {
-	s := pathSession(t, `{"version":"2.22","children":[{"id":"row","type":"frame","layout":"horizontal","gap":10,"padding":20,"x":0,"y":0,"width":400,"height":200,"children":[
+	s := pathSession(t, `{"version":"1","children":[{"id":"row","type":"frame","layout":"horizontal","gap":10,"padding":20,"x":0,"y":0,"width":400,"height":200,"children":[
 	  {"id":"a","type":"rectangle","width":50,"height":50},{"id":"b","type":"rectangle","width":50,"height":50}]}]}`)
 	s.Sel = []string{"row/a", "row/b"}
 	s.CombineSelection("union")

@@ -1,6 +1,6 @@
 package tools
 
-// cli_install.go installs penpoc-cli for terminal use as a symlink in
+// cli_install.go installs maquette-cli for terminal use as a symlink in
 // ~/.local/bin to the CLI the app ships, and reports whether the installed
 // copy matches the app.
 
@@ -8,10 +8,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maquette/internal/buildinfo"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"penpoc/internal/buildinfo"
 	"strings"
 	"time"
 )
@@ -25,7 +25,7 @@ type InstallState int
 const (
 	// NotInstalled: nothing at InstallPath.
 	NotInstalled InstallState = iota
-	// Installed: the installed command is this app's penpoc-cli.
+	// Installed: the installed command is this app's maquette-cli.
 	Installed
 	// Mismatched: the installed command is another build, or does not run.
 	Mismatched
@@ -39,7 +39,7 @@ type InstallStatus struct {
 	Theirs string
 }
 
-// InstallPath returns ~/.local/bin/penpoc-cli.
+// InstallPath returns ~/.local/bin/maquette-cli.
 func InstallPath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -76,7 +76,7 @@ func Install() error {
 	return nil
 }
 
-// OurVersion is the line `penpoc-cli version` prints for this build.
+// OurVersion is the line `maquette-cli version` prints for this build.
 func OurVersion() string { return cliName + " " + buildinfo.String() }
 
 // Status compares the installed command with this app's CLI. Only the last

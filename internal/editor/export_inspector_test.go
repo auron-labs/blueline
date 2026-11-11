@@ -8,10 +8,10 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 	"slices"
 	"strings"
 	"testing"
@@ -170,7 +170,7 @@ func TestExportSectionKeepsChoicesAcrossSelections(t *testing.T) {
 
 func TestExportingANestedLayerLeavesOutWhatIsBehindIt(t *testing.T) {
 	dir := t.TempDir()
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
 	 {"type":"frame","id":"screen","x":0,"y":0,"width":200,"height":200,"layout":"none","fill":"#FF0000","children":[
 	  {"type":"ellipse","id":"dot","x":50,"y":50,"width":100,"height":100,"fill":"#0000FF"}]}]}`), dir)
 	if err != nil {
@@ -204,7 +204,7 @@ func TestExportingANestedLayerLeavesOutWhatIsBehindIt(t *testing.T) {
 func exportFixture(t *testing.T, shape, fill, format string) image.Image {
 	t.Helper()
 	dir := t.TempDir()
-	doc, err := pen.Parse(strings.NewReader(`{"version":"2.22","children":[
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
 	 {"type":"`+shape+`","id":"shape","x":0,"y":0,"width":40,"height":40,"fill":"`+fill+`"}]}`), dir)
 	if err != nil {
 		t.Fatal(err)

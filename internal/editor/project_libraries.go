@@ -6,8 +6,8 @@ package editor
 
 import (
 	"fmt"
-	"penpoc/internal/libraries"
-	"penpoc/internal/projects"
+	"maquette/internal/libraries"
+	"maquette/internal/projects"
 	"strconv"
 	"time"
 
@@ -16,7 +16,7 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
-// projectLibraries caches the scan of a project's .pen/libraries folder.
+// projectLibraries caches the scan of a project's .maquette/libraries folder.
 type projectLibraries struct {
 	project string
 	items   []projects.VendoredLibrary
@@ -128,7 +128,7 @@ func (d *dashboard) projectLibraryRow(c *ui.Context, p projects.Project, lib pro
 			if lib.Err != nil {
 				components.Text(c, "Unavailable: "+lib.Err.Error()).Wrap().FontSize(11).TextColor(c.Theme().Warning)
 			} else {
-				components.Text(c, fmt.Sprintf("Copy of revision %d · .pen/libraries/%s", lib.Revision, lib.Slug)).FontSize(11).TextColor(colors.muted).SingleLine()
+				components.Text(c, fmt.Sprintf("Copy of revision %d · .maquette/libraries/%s", lib.Revision, lib.Slug)).FontSize(11).TextColor(colors.muted).SingleLine()
 			}
 		})
 		if lib.Err == nil {

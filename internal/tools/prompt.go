@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
+	"maquette/internal/agent"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
 	"strings"
 )
 
@@ -18,13 +18,13 @@ type Message struct {
 // buildAgentPrompt is the request text: the design and project the agent works
 // in, the selection and skill the caller offers (each already worded for the
 // prompt), the conversation so far, and the request.
-func buildAgentPrompt(path string, project *projects.Project, system *pen.DesignSystemContext, libraries []pen.LibraryContext, messages []Message, request, selection, skill string) (string, error) {
+func buildAgentPrompt(path string, project *projects.Project, system *mqt.DesignSystemContext, libraries []mqt.LibraryContext, messages []Message, request, selection, skill string) (string, error) {
 	var info strings.Builder
 	fmt.Fprintf(&info, "Current design: %s\n", path)
 	if project != nil {
 		fmt.Fprintf(&info, "Project: %s (%s)\n", project.Name, project.Path)
 	} else {
-		info.WriteString("Project: none. This design is outside a Penpoc project, so create_design is unavailable.\n")
+		info.WriteString("Project: none. This design is outside a Maquette project, so create_design is unavailable.\n")
 	}
 	if system != nil && system.Title != "" {
 		fmt.Fprintf(&info, "Design system: %q. Pass it as designSystem to create_design.\n", system.Title)
@@ -55,7 +55,7 @@ const maxPromptComponents = 12
 
 // libraryPrompt names the component libraries the design uses, compactly:
 // get_style has their contracts and every component.
-func libraryPrompt(libraries []pen.LibraryContext) string {
+func libraryPrompt(libraries []mqt.LibraryContext) string {
 	var b strings.Builder
 	for _, lib := range libraries {
 		var ids, unbound []string

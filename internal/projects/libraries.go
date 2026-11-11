@@ -1,7 +1,7 @@
 package projects
 
 // libraries.go: component libraries vendored into a project. A copy of a
-// global library lives in <project>/.pen/libraries/<slug>/, one level below
+// global library lives in <project>/.maquette/libraries/<slug>/, one level below
 // the designs, so design discovery never lists it.
 
 import (
@@ -9,11 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maquette/internal/appdata"
+	"maquette/internal/libraries"
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/appdata"
-	"penpoc/internal/libraries"
-	"penpoc/internal/pen"
 	"slices"
 	"strings"
 	"time"
@@ -21,7 +21,7 @@ import (
 
 const (
 	librariesDirName = "libraries"
-	libraryFileExt   = ".lib.pen"
+	libraryFileExt   = ".lib.mqt"
 )
 
 // VendoredLibrary is one library copy inside a project. Err is set when its
@@ -46,7 +46,7 @@ func (e *LibraryInUseError) Error() string {
 func vendoredDir(root string) string { return filepath.Join(DesignDir(root), librariesDirName) }
 
 // DiscoverLibraries lists the project's vendored libraries by scanning
-// .pen/libraries/*/, sorted by name. A project without any has none.
+// .maquette/libraries/*/, sorted by name. A project without any has none.
 func DiscoverLibraries(p Project) ([]VendoredLibrary, error) {
 	root, err := projectLocation(p.Path)
 	if err != nil {
@@ -95,13 +95,13 @@ func readVendored(dir string) VendoredLibrary {
 	return lib
 }
 
-func parseFile(path string) (*pen.Document, error) {
+func parseFile(path string) (*mqt.Document, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	return pen.Parse(f, filepath.Dir(path))
+	return mqt.Parse(f, filepath.Dir(path))
 }
 
 // AddLibrary copies the global library id, with its assets, into the project
@@ -143,7 +143,7 @@ func AddLibrary(p Project, store libraries.Store, id string) (VendoredLibrary, e
 		slug = fmt.Sprintf("%s-%d", base, i)
 	}
 	meta := doc.ComponentLibrary()
-	meta.Source = &pen.LibrarySource{ID: meta.ID, Revision: meta.Revision, ContentHash: meta.ContentHash, VendoredAt: time.Now().UTC().Truncate(time.Second)}
+	meta.Source = &mqt.LibrarySource{ID: meta.ID, Revision: meta.Revision, ContentHash: meta.ContentHash, VendoredAt: time.Now().UTC().Truncate(time.Second)}
 	meta.Bindings = nil
 	data, err := doc.Bytes()
 	if err != nil {
@@ -199,7 +199,7 @@ func designsImporting(root, dir string) ([]string, error) {
 	}
 	var users []string
 	for _, e := range entries {
-		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".pen") {
+		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".mqt") {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(DesignDir(root), e.Name()))
@@ -209,7 +209,7 @@ func designsImporting(root, dir string) ([]string, error) {
 		var head struct {
 			Imports map[string]string `json:"imports"`
 		}
-		if json.Unmarshal(pen.StripJSONC(data), &head) != nil {
+		if json.Unmarshal(mqt.StripJSONC(data), &head) != nil {
 			continue
 		}
 		for _, rel := range head.Imports {

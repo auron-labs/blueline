@@ -1,7 +1,7 @@
 package tools
 
-// cli_path.go finds the penpoc-cli binary an agent launches as its MCP
-// server (`penpoc-cli mcp`).
+// cli_path.go finds the maquette-cli binary an agent launches as its MCP
+// server (`maquette-cli mcp`).
 
 import (
 	"errors"
@@ -12,11 +12,11 @@ import (
 )
 
 // cliEnv names the variable that overrides the lookup, for tests and `go run`.
-const cliEnv = "PENPOC_CLI"
+const cliEnv = "MAQUETTE_CLI"
 
-const cliName = "penpoc-cli"
+const cliName = "maquette-cli"
 
-var errCLINotFound = errors.New("penpoc-cli was not found. Reinstall Penpoc, or run `mise run build`.")
+var errCLINotFound = errors.New("maquette-cli was not found. Reinstall Maquette, or run `mise run build`.")
 
 var (
 	resourceMu  sync.Mutex
@@ -24,7 +24,7 @@ var (
 )
 
 // SetResourceDir sets the app's resource directory, where a packaged app
-// ships penpoc-cli. The app runtime owns that path, so the editor passes it
+// ships maquette-cli. The app runtime owns that path, so the editor passes it
 // in; a headless run has none.
 func SetResourceDir(dir string) {
 	resourceMu.Lock()
@@ -32,10 +32,10 @@ func SetResourceDir(dir string) {
 	resourceDir = dir
 }
 
-// CLIPath returns the absolute path of the penpoc-cli that goes with the
-// running program. The first match wins: PENPOC_CLI, the running executable
-// when it is penpoc-cli, penpoc-cli in the resource directory, then
-// penpoc-cli beside the running executable. PATH is never consulted, so a
+// CLIPath returns the absolute path of the maquette-cli that goes with the
+// running program. The first match wins: MAQUETTE_CLI, the running executable
+// when it is maquette-cli, maquette-cli in the resource directory, then
+// maquette-cli beside the running executable. PATH is never consulted, so a
 // turn cannot pick up a stale installed copy.
 func CLIPath() (string, error) {
 	if override := os.Getenv(cliEnv); override != "" {

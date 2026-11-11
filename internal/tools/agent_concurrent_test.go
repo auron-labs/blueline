@@ -3,11 +3,11 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"maquette/internal/history"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 	"path/filepath"
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 	"strings"
 	"testing"
 )
@@ -22,8 +22,8 @@ func newScopedProject(t *testing.T, h *Host, name string, designs ...string) sco
 	root := t.TempDir()
 	sp := scopedProject{project: projects.Project{Name: name, Path: root}}
 	for _, design := range designs {
-		path := filepath.Join(root, ".pen", design+".pen")
-		h.RegisterSession("", path, session.New(pen.NewDocument()))
+		path := filepath.Join(root, ".maquette", design+".mqt")
+		h.RegisterSession("", path, session.New(mqt.NewDocument()))
 		sp.designs = append(sp.designs, path)
 	}
 	return sp
@@ -40,8 +40,8 @@ func TestAgentTurnsSeeAndReachOnlyTheirOwnProject(t *testing.T) {
 	testEnv(h).record = func(string, []byte, history.Reason) {}
 	one := newScopedProject(t, h, "One", "home", "settings")
 	two := newScopedProject(t, h, "Two", "profile")
-	alone := filepath.Join(t.TempDir(), "loose.pen")
-	h.RegisterSession("", alone, session.New(pen.NewDocument()))
+	alone := filepath.Join(t.TempDir(), "loose.mqt")
+	h.RegisterSession("", alone, session.New(mqt.NewDocument()))
 
 	tokenOne, err := h.beginTurn(&one.project, one.designs[0])
 	if err != nil {
@@ -88,11 +88,11 @@ func TestAgentTurnsSeeAndReachOnlyTheirOwnProject(t *testing.T) {
 			t.Errorf("%s on another project's design: %v", name, err)
 		}
 	}
-	// Paths that merely resemble the project, or leave its .pen folder, are outside it too.
+	// Paths that merely resemble the project, or leave its .maquette folder, are outside it too.
 	for _, path := range []string{
-		filepath.Join(one.project.Path, "home.pen"),
-		filepath.Join(one.project.Path, ".pen", "..", "..", "x", ".pen", "home.pen"),
-		one.project.Path + "-copy/.pen/home.pen",
+		filepath.Join(one.project.Path, "home.mqt"),
+		filepath.Join(one.project.Path, ".maquette", "..", "..", "x", ".maquette", "home.mqt"),
+		one.project.Path + "-copy/.maquette/home.mqt",
 		alone,
 	} {
 		if err := addRectangle(h, tokenOne, path); err == nil || !strings.Contains(err.Error(), "outside this agent's scope") {
@@ -127,7 +127,7 @@ func TestOneAgentTurnPerProject(t *testing.T) {
 	h := newTestHost(nil)
 	one := newScopedProject(t, h, "One", "home")
 	two := newScopedProject(t, h, "Two", "profile")
-	alone := filepath.Join(t.TempDir(), "loose.pen")
+	alone := filepath.Join(t.TempDir(), "loose.mqt")
 
 	token, err := h.beginTurn(&one.project, one.designs[0])
 	if err != nil {
@@ -137,7 +137,7 @@ func TestOneAgentTurnPerProject(t *testing.T) {
 		t.Fatal("busy state is not per project")
 	}
 	// The same project is refused, however the second window reaches it.
-	for _, design := range []string{one.designs[0], "other-window.pen"} {
+	for _, design := range []string{one.designs[0], "other-window.mqt"} {
 		if _, err := h.beginTurn(&one.project, design); err == nil || !strings.Contains(err.Error(), "already working in project One") {
 			t.Errorf("second turn in project One from %s: %v", design, err)
 		}

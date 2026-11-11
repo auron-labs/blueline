@@ -2,12 +2,12 @@ package editor
 
 import (
 	"context"
+	"maquette/internal/agent"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
+	"maquette/internal/tools"
 	"path/filepath"
-	"penpoc/internal/agent"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
-	"penpoc/internal/tools"
 	"strings"
 	"testing"
 
@@ -32,10 +32,10 @@ func TestSendEnablesWhenAnotherWindowsTurnEnds(t *testing.T) {
 
 	project := projects.Project{Name: "P", Path: t.TempDir()}
 	design := func(name string) *editorApp {
-		path := filepath.Join(project.Path, ".pen", name+".pen")
+		path := filepath.Join(project.Path, ".maquette", name+".mqt")
 		a := &editorApp{
 			doc: &harnessDocument{state: mygo.DocumentState{Name: name, Path: path}},
-			cv:  newCanvas(pen.NewDocument()),
+			cv:  newCanvas(mqt.NewDocument()),
 			nav: editorNavigation{current: &project, path: path},
 		}
 		a.agent.setProviders([]agent.Provider{{Name: "First · ACP"}}, nil)

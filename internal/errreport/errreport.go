@@ -31,7 +31,7 @@ func Init() (flush func()) {
 		AttachStacktrace: true,
 		SendDefaultPII:   false,
 		// The SDK would otherwise report the machine's hostname.
-		ServerName: "penpoc",
+		ServerName: "maquette",
 		BeforeSend: scrubHome,
 	})
 	if err != nil {

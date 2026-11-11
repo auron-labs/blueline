@@ -1,12 +1,12 @@
 package tools
 
 import (
+	"maquette/internal/history"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/history"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 	"reflect"
 	"strings"
 	"testing"
@@ -39,16 +39,16 @@ func newConsumerFixture(t *testing.T) *consumerFixture {
 		t.Fatal(errText)
 	}
 	dir := filepath.Dir(f.path)
-	f.settings = filepath.Join(dir, "Settings.pen")
-	f.plain = filepath.Join(dir, "Plain.pen")
-	settings := `{"version":"2.22","imports":{"ui":"Romlin.lib.pen"},"penpoc":{"schemaVersion":1,"designSystemAlias":"ui"},"children":[
+	f.settings = filepath.Join(dir, "Settings.mqt")
+	f.plain = filepath.Join(dir, "Plain.mqt")
+	settings := `{"version":"1","imports":{"ui":"Romlin.lib.mqt"},"maquette":{"schemaVersion":1,"designSystemAlias":"ui"},"children":[
 	 {"id":"bar","type":"rectangle","width":8,"height":8,"fill":"$ui:color.brand","stroke":"$ui:color.brand","strokeWidth":1},
 	 {"id":"inst","type":"ref","ref":"ui:button","descendants":{"x":{"fill":"$ui:color.brand"}}},
 	 {"id":"spare","type":"rectangle","width":8,"height":8,"fill":"$ui:color.spare"}]}`
 	if err := os.WriteFile(f.settings, []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(f.plain, []byte(`{"version":"2.22","children":[{"id":"r","type":"rectangle","width":8,"height":8,"fill":"$color.brand"}]}`), 0o600); err != nil {
+	if err := os.WriteFile(f.plain, []byte(`{"version":"1","children":[{"id":"r","type":"rectangle","width":8,"height":8,"fill":"$color.brand"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -65,7 +65,7 @@ func (f *consumerFixture) diskBytes(path string) string {
 
 func fillsOf(s *session.Session) []any {
 	var fills []any
-	s.Doc.EachNode(func(n *pen.Node) bool {
+	s.Doc.EachNode(func(n *mqt.Node) bool {
 		if fill, ok := n.Props["fill"]; ok {
 			fills = append(fills, fill)
 		}
@@ -182,7 +182,7 @@ func TestRenameChainRewritesFromTheOriginalName(t *testing.T) {
 		use := c.(map[string]any)
 		nodes[filepath.Base(use["filePath"].(string))] = use["nodes"].(float64)
 	}
-	if nodes["Home.pen"] != 1 || nodes["Settings.pen"] != 2 {
+	if nodes["Home.mqt"] != 1 || nodes["Settings.mqt"] != 2 {
 		t.Errorf("a chained rename counted a node twice: %v", nodes)
 	}
 }
@@ -203,7 +203,7 @@ func TestRemoveTokenReportsConsumersWithoutRewritingThem(t *testing.T) {
 		use := r.(map[string]any)
 		got[use["token"].(string)+" "+filepath.Base(use["filePath"].(string))] = use["nodes"].(float64)
 	}
-	want := map[string]float64{"color.brand Home.pen": 1, "color.brand Settings.pen": 2, "color.spare Home.pen": 1, "color.spare Settings.pen": 1}
+	want := map[string]float64{"color.brand Home.mqt": 1, "color.brand Settings.mqt": 2, "color.spare Home.mqt": 1, "color.spare Settings.mqt": 1}
 	if len(got) != len(want) {
 		t.Fatalf("stillReferencedBy %v", got)
 	}

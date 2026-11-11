@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"slices"
 	"strconv"
 
@@ -13,24 +13,24 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 )
 
-func bindingValue(e *pen.Expanded, property string) any {
+func bindingValue(e *mqt.Expanded, property string) any {
 	raw := e.Node.Props[property]
-	if pen.PropertyTokenType(property) == "color" {
-		return pen.PaintColor(raw)
+	if mqt.PropertyTokenType(property) == "color" {
+		return mqt.PaintColor(raw)
 	}
 	return raw
 }
 
-func (s *canvas) setBindingValue(e *pen.Expanded, property string, value any) {
-	if pen.PropertyTokenType(property) == "color" {
-		value = pen.WithPaintColor(e.Node.Props[property], value)
+func (s *canvas) setBindingValue(e *mqt.Expanded, property string, value any) {
+	if mqt.PropertyTokenType(property) == "color" {
+		value = mqt.WithPaintColor(e.Node.Props[property], value)
 	}
 	s.setProp(e, property, value)
 }
 
-func tokenReferences(d *pen.Document, kind string) []string {
+func tokenReferences(d *mqt.Document, kind string) []string {
 	var refs []string
-	appendTokens := func(owner *pen.Document, prefix string) {
+	appendTokens := func(owner *mqt.Document, prefix string) {
 		for _, name := range slices.Sorted(maps.Keys(owner.Variables)) {
 			v := owner.Variables[name]
 			if v == nil || v.Type != kind {
@@ -51,28 +51,28 @@ func tokenReferences(d *pen.Document, kind string) []string {
 	return refs
 }
 
-func (s *canvas) bindProperty(e *pen.Expanded, property, reference string) error {
-	name, ok := pen.VarName(reference)
+func (s *canvas) bindProperty(e *mqt.Expanded, property, reference string) error {
+	name, ok := mqt.VarName(reference)
 	_, variable := s.Doc.VariableDefinition(name)
-	if !ok || variable == nil || variable.Type != pen.PropertyTokenType(property) {
-		return fmt.Errorf("choose a %s token for %s", pen.PropertyTokenType(property), property)
+	if !ok || variable == nil || variable.Type != mqt.PropertyTokenType(property) {
+		return fmt.Errorf("choose a %s token for %s", mqt.PropertyTokenType(property), property)
 	}
-	return s.WS.EditSimple("Bind "+property, func(d *pen.Document) { s.setBindingValue(e, property, reference) })
+	return s.WS.EditSimple("Bind "+property, func(d *mqt.Document) { s.setBindingValue(e, property, reference) })
 }
 
-func (s *canvas) unlinkProperty(e *pen.Expanded, property string) error {
+func (s *canvas) unlinkProperty(e *mqt.Expanded, property string) error {
 	value, err := s.Doc.Eval(bindingValue(e, property), s.Doc.ThemeAt(e))
 	if err != nil {
 		return err
 	}
-	return s.WS.EditSimple("Unlink "+property, func(d *pen.Document) { s.setBindingValue(e, property, value) })
+	return s.WS.EditSimple("Unlink "+property, func(d *mqt.Document) { s.setBindingValue(e, property, value) })
 }
 
 // inspectorField keeps bound values read-only until the user explicitly unlinks.
-func (a *editorApp) inspectorField(c *ui.Context, e *pen.Expanded, property, label, kind string, lo, hi float64) {
+func (a *editorApp) inspectorField(c *ui.Context, e *mqt.Expanded, property, label, kind string, lo, hi float64) {
 	s := a.cv
 	raw := bindingValue(e, property)
-	name, bound := pen.VarName(raw)
+	name, bound := mqt.VarName(raw)
 	value, err := s.Doc.Eval(raw, s.Doc.ThemeAt(e))
 	text := fmt.Sprint(value)
 	if value == nil {
@@ -89,13 +89,13 @@ func (a *editorApp) inspectorField(c *ui.Context, e *pen.Expanded, property, lab
 	ui.Column(c.Key("field-" + e.Path() + "-" + property)).Grow(1).MinWidth(0).Gap(3).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
 			components.Text(c, label)
-			if bound && pen.PropertyTokenType(property) != "" {
+			if bound && mqt.PropertyTokenType(property) != "" {
 				components.Text(c, "$"+name).Label("Bound "+label+" to $"+name).Grow(1).MinWidth(0).SingleLine().Padding(3, 6).Background(appPalette(c).selected).Radius(4)
 				components.Button(c, "×", components.ButtonGhost).Label("Unlink "+label).Padding(0, 5).OnClick(func() { a.bindingResult(s.unlinkProperty(e, property)) })
 			} else {
 				commit := func(v any) {
 					s.WS.Coalesce("prop:" + property + ":" + e.Path())
-					a.bindingResult(s.WS.EditSimple("Set "+label, func(d *pen.Document) { s.setBindingValue(e, property, v) }))
+					a.bindingResult(s.WS.EditSimple("Set "+label, func(d *mqt.Document) { s.setBindingValue(e, property, v) }))
 				}
 				if kind == "color" {
 					col, _ := render.EvalColor(s.Doc, raw, s.Doc.ThemeAt(e))
@@ -103,11 +103,11 @@ func (a *editorApp) inspectorField(c *ui.Context, e *pen.Expanded, property, lab
 				}
 				switch kind {
 				case "percent":
-					val, _ := pen.Number(value)
+					val, _ := mqt.Number(value)
 					val *= 100
 					components.NumberInput(c.Key("value"), &val, lo, hi, 1).Grow(1).MinWidth(0).Label(label).OnChange(func() { commit(val / 100) })
 				case "number":
-					val, _ := pen.Number(value)
+					val, _ := mqt.Number(value)
 					if str, ok := value.(string); ok {
 						val, _ = strconv.ParseFloat(str, 64)
 					}
@@ -118,9 +118,9 @@ func (a *editorApp) inspectorField(c *ui.Context, e *pen.Expanded, property, lab
 					ui.TextInput(c.Key("value"), &text).Grow(1).MinWidth(0).Label(label).OnChange(func() { commit(text) })
 				}
 			}
-			if pen.PropertyTokenType(property) != "" {
+			if mqt.PropertyTokenType(property) != "" {
 				components.Button(c, "◇", components.ButtonGhost).Label("Bind "+label).Padding(0, 5).PopoverMenuButton(func(m *ui.Menu) {
-					refs := tokenReferences(s.Doc, pen.PropertyTokenType(property))
+					refs := tokenReferences(s.Doc, mqt.PropertyTokenType(property))
 					if len(refs) == 0 {
 						m.Item("No applicable tokens").Disabled(true)
 					}
@@ -132,7 +132,7 @@ func (a *editorApp) inspectorField(c *ui.Context, e *pen.Expanded, property, lab
 				})
 			}
 		})
-		if bound && pen.PropertyTokenType(property) != "" {
+		if bound && mqt.PropertyTokenType(property) != "" {
 			components.Text(c, text).FontSize(11).TextColor(appPalette(c).muted).Wrap()
 		}
 	})
@@ -152,7 +152,7 @@ func (a *editorApp) bindingResult(err error) {
 	}
 }
 
-func supportsPaint(e *pen.Expanded) bool {
+func supportsPaint(e *mqt.Expanded) bool {
 	switch e.Node.Type {
 	case "frame", "rectangle", "ellipse", "polygon", "path", "text", "icon", "group":
 		return true
@@ -164,13 +164,13 @@ func (s *canvas) applyToken(property, reference string) error {
 	if property != "fill" && property != "stroke" {
 		return fmt.Errorf("unsupported paint property %s", property)
 	}
-	name, ok := pen.VarName(reference)
+	name, ok := mqt.VarName(reference)
 	_, variable := s.Doc.VariableDefinition(name)
 	if !ok || variable == nil || variable.Type != "color" {
 		return errors.New("choose a color token")
 	}
 	selected := s.SelectionNodes()
-	return s.WS.EditSimple("Apply "+property, func(d *pen.Document) {
+	return s.WS.EditSimple("Apply "+property, func(d *mqt.Document) {
 		for _, e := range selected {
 			if supportsPaint(e) {
 				s.setBindingValue(e, property, reference)
@@ -195,18 +195,18 @@ func (s *canvas) applyTextStyle(alias, name string) error {
 	}
 	properties := map[string]string{}
 	for property, value := range style.Properties {
-		if !slices.ContainsFunc(pen.CatalogueTextFields, func(f pen.CatalogueTextField) bool { return f.Property == property }) {
+		if !slices.ContainsFunc(mqt.CatalogueTextFields, func(f mqt.CatalogueTextField) bool { return f.Property == property }) {
 			continue
 		}
-		token, bound := pen.VarName(value)
+		token, bound := mqt.VarName(value)
 		_, variable := owner.VariableDefinition(token)
-		if !bound || variable == nil || variable.Type != pen.PropertyTokenType(property) {
-			return fmt.Errorf("text style %s: %s needs a %s token", name, property, pen.PropertyTokenType(property))
+		if !bound || variable == nil || variable.Type != mqt.PropertyTokenType(property) {
+			return fmt.Errorf("text style %s: %s needs a %s token", name, property, mqt.PropertyTokenType(property))
 		}
 		properties[property] = "$" + prefix + token
 	}
 	selected := s.SelectionNodes()
-	return s.WS.EditSimple("Apply text style "+name, func(d *pen.Document) {
+	return s.WS.EditSimple("Apply text style "+name, func(d *mqt.Document) {
 		for _, e := range selected {
 			if e.Node.Type == "text" {
 				for _, property := range slices.Sorted(maps.Keys(properties)) {
@@ -217,7 +217,7 @@ func (s *canvas) applyTextStyle(alias, name string) error {
 	})
 }
 
-func (a *editorApp) systemApplyAssets(c *ui.Context, alias string, library *pen.Document) {
+func (a *editorApp) systemApplyAssets(c *ui.Context, alias string, library *mqt.Document) {
 	s := a.cv
 	paint, text := false, false
 	for _, e := range s.SelectionNodes() {

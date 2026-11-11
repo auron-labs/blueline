@@ -2,16 +2,16 @@ package session
 
 import (
 	"image"
+	"maquette/internal/benchdoc"
+	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
-	"penpoc/internal/benchdoc"
-	"penpoc/internal/pen"
 	"runtime"
 	"strings"
 	"testing"
 )
 
-const cullDoc = `{"version":"2.22","children":[
+const cullDoc = `{"version":"1","children":[
  {"id":"page","type":"frame","layout":"none","x":0,"y":0,"width":400,"height":200,"fill":"#FFFFFF","children":[
   {"id":"card","type":"rectangle","x":20,"y":20,"width":80,"height":60,"fill":"#3366FF",
    "effect":{"type":"shadow","shadowType":"outer","offset":{"x":30,"y":10},"blur":12,"color":"#000000"}},
@@ -22,7 +22,7 @@ const cullDoc = `{"version":"2.22","children":[
 
 func cullSession(t *testing.T) *Session {
 	t.Helper()
-	doc, err := pen.Parse(strings.NewReader(cullDoc), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(cullDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,8 +31,8 @@ func cullSession(t *testing.T) *Session {
 
 func TestRegionRenderMatchesTheSameRegionOfTheWholeRender(t *testing.T) {
 	s := cullSession(t)
-	whole := s.renderRegion(pen.Rect{W: 400, H: 200}, 1)
-	for _, region := range []pen.Rect{
+	whole := s.renderRegion(mqt.Rect{W: 400, H: 200}, 1)
+	for _, region := range []mqt.Rect{
 		{X: 0, Y: 0, W: 200, H: 200},
 		{X: 100, Y: 0, W: 120, H: 100},
 		{X: 200, Y: 100, W: 200, H: 100},
@@ -78,7 +78,7 @@ func forEachBenchKind(b *testing.B, fn func(b *testing.B, open func() *Session))
 				b.Fatal(err)
 			}
 			open := func() *Session {
-				doc, err := pen.Parse(strings.NewReader(string(data)), filepath.Dir(paths.Design))
+				doc, err := mqt.Parse(strings.NewReader(string(data)), filepath.Dir(paths.Design))
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -119,7 +119,7 @@ func BenchmarkRender(b *testing.B) {
 func BenchmarkRenderViewport(b *testing.B) {
 	forEachBenchKind(b, func(b *testing.B, open func() *Session) {
 		s := open()
-		box := pen.Rect{X: 0, Y: 0, W: benchViewportW, H: benchViewportH}
+		box := mqt.Rect{X: 0, Y: 0, W: benchViewportW, H: benchViewportH}
 		s.renderRegion(box, 1)
 		b.ResetTimer()
 		for b.Loop() {

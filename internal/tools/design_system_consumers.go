@@ -8,16 +8,16 @@ package tools
 
 import (
 	"fmt"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
 )
 
 type SystemConsumer struct {
 	path    string
 	aliases []string      // the names it imports the system under
-	doc     *pen.Document // the open design, else a read-only parse of its file
+	doc     *mqt.Document // the open design, else a read-only parse of its file
 	// vendored marks a component library copy bound to the system. It is not
 	// a design and is never opened or renamed in; see renameInConsumers.
 	vendored bool
@@ -37,7 +37,7 @@ type ConsumerFailure struct {
 	Error    string `json:"error"`
 }
 
-func (h *Host) designDoc(path string) (*pen.Document, error) {
+func (h *Host) designDoc(path string) (*mqt.Document, error) {
 	if key := h.sessionKey(path); key != "" {
 		return h.sessions[key].Doc, nil
 	}
@@ -46,7 +46,7 @@ func (h *Host) designDoc(path string) (*pen.Document, error) {
 		return nil, err
 	}
 	defer f.Close()
-	return pen.Parse(f, filepath.Dir(path))
+	return mqt.Parse(f, filepath.Dir(path))
 }
 
 // SystemConsumers lists the designs in the system's project that import it
@@ -66,7 +66,7 @@ func (h *Host) SystemConsumers(systemPath string) ([]SystemConsumer, error) {
 	}
 	var consumers []SystemConsumer
 	for _, design := range found {
-		if design.Err != nil || pen.CanonicalDocumentPath(design.Path) == pen.CanonicalDocumentPath(systemPath) {
+		if design.Err != nil || mqt.CanonicalDocumentPath(design.Path) == mqt.CanonicalDocumentPath(systemPath) {
 			continue
 		}
 		doc, err := h.designDoc(design.Path)
@@ -96,8 +96,8 @@ func (h *Host) SystemConsumers(systemPath string) ([]SystemConsumer, error) {
 	return consumers, nil
 }
 
-func (c SystemConsumer) uses(token string) pen.QualifiedUse {
-	var total pen.QualifiedUse
+func (c SystemConsumer) uses(token string) mqt.QualifiedUse {
+	var total mqt.QualifiedUse
 	for _, alias := range c.aliases {
 		use := c.doc.QualifiedUses(alias, token)
 		total.Nodes += use.Nodes
@@ -167,7 +167,7 @@ func (c *toolCall) renameInConsumers(consumers []SystemConsumer, renames []Token
 			// stays correct if the rename is undone or never saved.
 			continue
 		}
-		var total pen.QualifiedUse
+		var total mqt.QualifiedUse
 		for _, r := range renames {
 			use := consumer.uses(r.From)
 			total.Nodes += use.Nodes
@@ -182,7 +182,7 @@ func (c *toolCall) renameInConsumers(consumers []SystemConsumer, renames []Token
 			continue
 		}
 		apply := func() (any, error) {
-			return nil, s.WS.Edit(label, func(d *pen.Document) error {
+			return nil, s.WS.Edit(label, func(d *mqt.Document) error {
 				for _, r := range renames {
 					for _, alias := range consumer.aliases {
 						d.RenameQualifiedRefs(alias, r.From, r.To)

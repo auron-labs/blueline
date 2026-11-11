@@ -4,14 +4,14 @@ package tools
 // operations, whether or not the editor has it open.
 
 import (
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 )
 
 // EditLibrary applies fn to the vendored library document at path. An open
 // session is edited, so the change is on its undo stack, and saved; otherwise
 // the file is loaded, edited through a workspace and written atomically.
 // Open designs that depend on the library are reloaded.
-func (h *Host) EditLibrary(path string, fn func(*pen.Workspace) error) error {
+func (h *Host) EditLibrary(path string, fn func(*mqt.Workspace) error) error {
 	if s := h.Session(path); s != nil {
 		if err := fn(s.WS); err != nil {
 			return err
@@ -29,7 +29,7 @@ func (h *Host) EditLibrary(path string, fn func(*pen.Workspace) error) error {
 	if err != nil {
 		return err
 	}
-	if err := fn(pen.NewWorkspace(d)); err != nil {
+	if err := fn(mqt.NewWorkspace(d)); err != nil {
 		return err
 	}
 	if err := WriteDesign(path, d); err != nil {

@@ -8,9 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"penpoc/internal/libraries"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/libraries"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"slices"
 	"sync"
 )
@@ -127,7 +127,7 @@ func (c *toolCall) appState() (any, error) {
 		}
 		docs = append(docs, info)
 	}
-	state := map[string]any{"app": "penpoc", "documents": docs}
+	state := map[string]any{"app": "maquette", "documents": docs}
 	if project, err := c.project(c.turn); err == nil {
 		if vendored := c.projectLibraries(project); len(vendored) > 0 {
 			state["libraries"] = vendored
@@ -145,12 +145,12 @@ const maxListedImages = 20
 func imageLayers(s *session.Session) []map[string]any {
 	var images []map[string]any
 	laid := s.Layout()
-	s.Doc.EachNode(func(n *pen.Node) bool {
+	s.Doc.EachNode(func(n *mqt.Node) bool {
 		if len(images) >= maxListedImages {
 			return false
 		}
-		hasImage := slices.ContainsFunc(pen.FillList(n.Props["fill"]), func(paint any) bool {
-			return pen.PaintType(paint) == pen.PaintImageType && pen.PaintEnabled(paint)
+		hasImage := slices.ContainsFunc(mqt.FillList(n.Props["fill"]), func(paint any) bool {
+			return mqt.PaintType(paint) == mqt.PaintImageType && mqt.PaintEnabled(paint)
 		})
 		if !hasImage {
 			return true
@@ -206,7 +206,7 @@ func (c *toolCall) getStyle() (any, error) {
 	}
 	if p.Name == "" {
 		return map[string]any{"styles": []map[string]any{
-			{"name": "starter", "description": "Bundled starter kit (assets/starter.lib.pen)"},
+			{"name": "starter", "description": "Bundled starter kit (assets/starter.lib.mqt)"},
 			{"name": "document", "description": "The open document's own variables"},
 		}}, nil
 	}

@@ -2,10 +2,10 @@ package editor
 
 import (
 	"context"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/tools"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/tools"
 	"testing"
 )
 
@@ -27,11 +27,11 @@ func TestStoppingOneProjectsAgentLeavesTheOtherRunning(t *testing.T) {
 		cancel context.CancelFunc
 	}
 	start := func(project projects.Project) *run {
-		token, _, err := h.StartTurn(context.Background(), tools.TurnStart{Project: &project, Design: filepath.Join(project.Path, ".pen", "a.pen"), Request: "tidy"})
+		token, _, err := h.StartTurn(context.Background(), tools.TurnStart{Project: &project, Design: filepath.Join(project.Path, ".maquette", "a.mqt"), Request: "tidy"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := &run{app: &editorApp{cv: newCanvas(pen.NewDocument())}, token: token}
+		r := &run{app: &editorApp{cv: newCanvas(mqt.NewDocument())}, token: token}
 		r.panel = r.app.agent.conversation()
 		r.ctx, r.cancel = context.WithCancel(context.Background())
 		r.app.agent.running, r.app.agent.turn, r.app.agent.cancel = true, token, r.cancel

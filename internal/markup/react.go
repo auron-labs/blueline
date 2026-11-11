@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"html"
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -96,7 +96,7 @@ func buildReact(src Source, opts Options) (*Result, error) {
 
 // component builds a layer as the root of a component: placed in normal flow
 // with the page defaults that the HTML page gives its container.
-func (b *htmlBuilder) component(e *pen.Expanded) *htmlElem {
+func (b *htmlBuilder) component(e *mqt.Expanded) *htmlElem {
 	r, ok := b.layout.Boxes[e]
 	if !ok {
 		return nil

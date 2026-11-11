@@ -5,23 +5,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/png"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"math"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 	"reflect"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
-func catalogueFixture(t *testing.T) *pen.Document {
+func catalogueFixture(t *testing.T) *mqt.Document {
 	t.Helper()
-	d := pen.NewDesignSystem("Romlin")
+	d := mqt.NewDesignSystem("Romlin")
 	d.DesignSystem().Overview = "Keep the interface neutral so game artwork supplies the color. Use lavender for the main action."
 	d.Themes = map[string][]string{"mode": {"Cabinet", "Console"}}
-	d.Variables = map[string]*pen.Variable{
+	d.Variables = map[string]*mqt.Variable{
 		"palette.accent":       {Type: "color", Value: "#B5A8DC"},
 		"color.action.primary": {Type: "color", Value: "$palette.accent"},
 		"color.surface.page":   {Type: "color", Value: []any{map[string]any{"value": "#1F1C24", "theme": map[string]any{"mode": "Cabinet"}}, map[string]any{"value": "#E5E2EA", "theme": map[string]any{"mode": "Console"}}}},
@@ -33,18 +33,18 @@ func catalogueFixture(t *testing.T) *pen.Document {
 		t.Fatal(err)
 	}
 	d.Variables["type.body.color"].Value = "$color.ink"
-	d.DesignSystem().Tokens["color.action.primary"] = pen.TokenMetadata{Group: "Actions", Description: "Use for the main action."}
-	d.DesignSystem().Tokens["color.surface.page"] = pen.TokenMetadata{Group: "Surface", Description: "Default page background."}
-	d.DesignSystem().Tokens["color.ink"] = pen.TokenMetadata{Group: "Text", Description: "Readable interface copy."}
-	d.DesignSystem().Tokens["space.md"] = pen.TokenMetadata{Group: "Spacing", Unit: "px", DTCGType: "dimension"}
-	d.DesignSystem().Tokens["radius.md"] = pen.TokenMetadata{Group: "Shape", Unit: "px", DTCGType: "dimension"}
-	label := &pen.Node{ID: "button-label", Type: "text", Props: map[string]any{"content": "Play", "width": "fit_content", "height": "fit_content", "fontFamily": "$type.body.family", "fontSize": "$type.body.size", "fontWeight": "$type.body.weight", "fill": "#24202C"}}
-	d.AddChild(nil, &pen.Node{ID: "button-primary", Type: "frame", Props: map[string]any{"name": "Button / Primary", "reusable": true, "width": 144., "height": 44., "fill": "$color.action.primary", "cornerRadius": "$radius.md", "layout": "horizontal", "alignItems": "center", "justifyContent": "center"}, Children: []*pen.Node{label}})
-	d.DesignSystem().Components = map[string]pen.ComponentMetadata{"button-primary": {Group: "Actions", Description: "Use once per focused task."}}
+	d.DesignSystem().Tokens["color.action.primary"] = mqt.TokenMetadata{Group: "Actions", Description: "Use for the main action."}
+	d.DesignSystem().Tokens["color.surface.page"] = mqt.TokenMetadata{Group: "Surface", Description: "Default page background."}
+	d.DesignSystem().Tokens["color.ink"] = mqt.TokenMetadata{Group: "Text", Description: "Readable interface copy."}
+	d.DesignSystem().Tokens["space.md"] = mqt.TokenMetadata{Group: "Spacing", Unit: "px", DTCGType: "dimension"}
+	d.DesignSystem().Tokens["radius.md"] = mqt.TokenMetadata{Group: "Shape", Unit: "px", DTCGType: "dimension"}
+	label := &mqt.Node{ID: "button-label", Type: "text", Props: map[string]any{"content": "Play", "width": "fit_content", "height": "fit_content", "fontFamily": "$type.body.family", "fontSize": "$type.body.size", "fontWeight": "$type.body.weight", "fill": "#24202C"}}
+	d.AddChild(nil, &mqt.Node{ID: "button-primary", Type: "frame", Props: map[string]any{"name": "Button / Primary", "reusable": true, "width": 144., "height": 44., "fill": "$color.action.primary", "cornerRadius": "$radius.md", "layout": "horizontal", "alignItems": "center", "justifyContent": "center"}, Children: []*mqt.Node{label}})
+	d.DesignSystem().Components = map[string]mqt.ComponentMetadata{"button-primary": {Group: "Actions", Description: "Use once per focused task."}}
 	return d
 }
 
-func newCatalogueTester(t *testing.T, d *pen.Document, width, height int) (*editorApp, *ui.Tester) {
+func newCatalogueTester(t *testing.T, d *mqt.Document, width, height int) (*editorApp, *ui.Tester) {
 	t.Helper()
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
@@ -67,15 +67,15 @@ func TestCatalogueModeCellsAndCopiedConstraints(t *testing.T) {
 	d := catalogueFixture(t)
 	d.Themes["density"] = []string{"Comfortable", "Compact"}
 	d.Variables["space.md"].Value = []any{map[string]any{"value": json.Number("16")}, map[string]any{"value": json.Number("8"), "theme": map[string]any{"density": "Compact"}}}
-	if err := d.SetVariableThemeValue("space.md", pen.Theme{"mode": "Console", "density": "Compact"}, 12.); err != nil {
+	if err := d.SetVariableThemeValue("space.md", mqt.Theme{"mode": "Console", "density": "Compact"}, 12.); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
 		mode, density string
 		want          float64
 	}{{"Cabinet", "Comfortable", 16}, {"Cabinet", "Compact", 8}, {"Console", "Comfortable", 16}, {"Console", "Compact", 12}} {
-		value, err := d.Eval("$space.md", pen.Theme{"mode": tc.mode, "density": tc.density})
-		got, _ := pen.Number(value)
+		value, err := d.Eval("$space.md", mqt.Theme{"mode": tc.mode, "density": tc.density})
+		got, _ := mqt.Number(value)
 		if err != nil || got != tc.want {
 			t.Fatalf("%+v = %v, %v", tc, value, err)
 		}
@@ -84,20 +84,20 @@ func TestCatalogueModeCellsAndCopiedConstraints(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, density := range d.Themes["density"] {
-		want, _ := d.VariableValue("space.md", pen.Theme{"mode": "Console", "density": density})
-		got, _ := d.VariableValue("space.md", pen.Theme{"mode": "Handheld", "density": density})
+		want, _ := d.VariableValue("space.md", mqt.Theme{"mode": "Console", "density": density})
+		got, _ := d.VariableValue("space.md", mqt.Theme{"mode": "Handheld", "density": density})
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("copy %s: %v != %v", density, got, want)
 		}
 	}
-	if value, _ := d.VariableValue("color.action.primary", pen.Theme{"mode": "Handheld"}); value != "$palette.accent" {
+	if value, _ := d.VariableValue("color.action.primary", mqt.Theme{"mode": "Handheld"}); value != "$palette.accent" {
 		t.Fatalf("copy flattened alias: %v", value)
 	}
-	ws := pen.NewWorkspace(d)
+	ws := mqt.NewWorkspace(d)
 	before, _ := d.Bytes()
 	for _, value := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
-		if err := ws.Edit("invalid", func(d *pen.Document) error {
-			return d.SetVariableThemeValue("space.md", pen.Theme{"mode": "Cabinet"}, value)
+		if err := ws.Edit("invalid", func(d *mqt.Document) error {
+			return d.SetVariableThemeValue("space.md", mqt.Theme{"mode": "Cabinet"}, value)
 		}); err == nil {
 			t.Fatal("accepted nonfinite")
 		}
@@ -109,7 +109,7 @@ func TestCatalogueModeCellsAndCopiedConstraints(t *testing.T) {
 }
 
 func TestCatalogueEmptyManualAuthoring(t *testing.T) {
-	a, tt := newCatalogueTester(t, pen.NewDesignSystem("Untitled system"), 1440, 900)
+	a, tt := newCatalogueTester(t, mqt.NewDesignSystem("Untitled system"), 1440, 900)
 	replaceCatalogueInput(t, tt, "System title", "Handmade")
 	replaceCatalogueInput(t, tt, "Brand guidance", "Make the important action clear.")
 	if a.cv.Doc.DesignSystem().Title != "Handmade" || a.cv.Doc.DesignSystem().Overview != "Make the important action clear." {
@@ -134,7 +134,7 @@ func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 		t.Fatal("rename input did not create intended token name")
 	}
 	replaceCatalogueInput(t, tt, "Value color.brand mode=Light", "#8844CC")
-	if got, _ := a.cv.Doc.Eval("$color.brand", pen.Theme{"mode": "Light"}); got != "#8844CC" {
+	if got, _ := a.cv.Doc.Eval("$color.brand", mqt.Theme{"mode": "Light"}); got != "#8844CC" {
 		t.Fatal(got)
 	}
 	if err := tt.Click("Notes color.brand"); err != nil {
@@ -156,7 +156,7 @@ func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 		t.Fatal(style)
 	}
 	replaceCatalogueInput(t, tt, "Value type.body.size mode=Light", "22")
-	if got, _ := a.cv.Doc.Eval(style.Properties["fontSize"], pen.Theme{"mode": "Light"}); got != 22. {
+	if got, _ := a.cv.Doc.Eval(style.Properties["fontSize"], mqt.Theme{"mode": "Light"}); got != 22. {
 		t.Fatalf("style token not edited: %v", got)
 	}
 	if a.cv.Doc.DesignSystem().Tokens["type.body.size"].Unit != "px" {
@@ -176,7 +176,7 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 		t.Fatal(err)
 	}
 	replaceCatalogueInput(t, tt, "Value color.action.primary mode=Console", "#8844CC")
-	if got, _ := a.cv.Doc.Eval("$color.action.primary", pen.Theme{"mode": "Cabinet"}); got != "#B5A8DC" {
+	if got, _ := a.cv.Doc.Eval("$color.action.primary", mqt.Theme{"mode": "Cabinet"}); got != "#B5A8DC" {
 		t.Fatalf("other mode overwritten: %v", got)
 	}
 	if err := tt.Click("Preview mode"); err != nil {
@@ -194,7 +194,7 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 	if a.catalogue.preview["mode"] != "Console" {
 		t.Fatal("undo switched preview")
 	}
-	if got, _ := a.cv.Doc.Eval("$color.action.primary", pen.Theme{"mode": "Console"}); got != "#B5A8DC" {
+	if got, _ := a.cv.Doc.Eval("$color.action.primary", mqt.Theme{"mode": "Console"}); got != "#B5A8DC" {
 		t.Fatal(got)
 	}
 	replaceCatalogueInput(t, tt, "Search design system", "focused task")
@@ -214,11 +214,11 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 	if a.catalogue.fields[key].value != "-" {
 		t.Fatal("partial draft was discarded")
 	}
-	if got, _ := a.cv.Doc.Eval("$radius.md", pen.Theme{"mode": "Console"}); tokenString(got) != "8" {
+	if got, _ := a.cv.Doc.Eval("$radius.md", mqt.Theme{"mode": "Console"}); tokenString(got) != "8" {
 		t.Fatal("invalid draft changed value")
 	}
 	replaceCatalogueInput(t, tt, "Value radius.md mode=Console", "NaN")
-	if got, _ := a.cv.Doc.Eval("$radius.md", pen.Theme{"mode": "Console"}); tokenString(got) != "8" {
+	if got, _ := a.cv.Doc.Eval("$radius.md", mqt.Theme{"mode": "Console"}); tokenString(got) != "8" {
 		t.Fatal("nonfinite input changed value")
 	}
 	if err := tt.Click("Components"); err != nil {
@@ -234,21 +234,21 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 
 func TestCataloguePreviewIsIsolatedAndMatchesCanvas(t *testing.T) {
 	d := catalogueFixture(t)
-	d.ThemeOverride = pen.Theme{"mode": "Cabinet"}
+	d.ThemeOverride = mqt.Theme{"mode": "Cabinet"}
 	a := &editorApp{cv: newCanvas(d)}
 	a.cv.InvalidateLayout()
 	a.cv.Sel = []string{"button-primary"}
 	before, _ := d.Bytes()
 	roots, boxes := a.cv.layout().Roots, a.cv.layout().Boxes
 	history := a.cv.WS.UndoLabel()
-	theme := pen.Theme{"mode": "Console"}
-	node := &pen.Node{Type: "ref", Props: map[string]any{"ref": "button-primary", "x": 0., "y": 0.}}
+	theme := mqt.Theme{"mode": "Console"}
+	node := &mqt.Node{Type: "ref", Props: map[string]any{"ref": "button-primary", "x": 0., "y": 0.}}
 	preview := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) { a.drawCataloguePreview(p, r, node, theme) })
 	}, 240, 160)
 	canvasDoc := d.Clone()
 	canvasDoc.ThemeOverride = theme
-	canvasDoc.Children = append(canvasDoc.Children, &pen.Node{ID: "canvas-instance", Type: "ref", Props: map[string]any{"ref": "button-primary", "x": 48., "y": 58.}})
+	canvasDoc.Children = append(canvasDoc.Children, &mqt.Node{ID: "canvas-instance", Type: "ref", Props: map[string]any{"ref": "button-primary", "x": 48., "y": 58.}})
 	canvas := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(r, a.previewSurface(canvasDoc, node, theme), 6)
@@ -267,9 +267,9 @@ func TestCataloguePreviewIsIsolatedAndMatchesCanvas(t *testing.T) {
 }
 
 func TestCatalogueRenderedArtifacts(t *testing.T) {
-	dir := os.Getenv("PENPOC_CATALOGUE_ARTIFACT_DIR")
+	dir := os.Getenv("MAQUETTE_CATALOGUE_ARTIFACT_DIR")
 	if dir == "" {
-		t.Skip("set PENPOC_CATALOGUE_ARTIFACT_DIR to capture catalogue")
+		t.Skip("set MAQUETTE_CATALOGUE_ARTIFACT_DIR to capture catalogue")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -295,12 +295,12 @@ func TestCatalogueRenderedArtifacts(t *testing.T) {
 		}
 	}
 	appPrefs.Appearance = "dark"
-	a.catalogue.preview = pen.Theme{"mode": "Console"}
+	a.catalogue.preview = mqt.Theme{"mode": "Console"}
 	a.catalogue.section = "Components"
 	tt.Frame()
 	save("catalogue-components-console")
 	a.editComponentSource("button-primary")
-	a.cv.Doc.ThemeOverride = pen.Theme{"mode": "Console"}
+	a.cv.Doc.ThemeOverride = mqt.Theme{"mode": "Console"}
 	tt.Frame()
 	save("catalogue-source-console")
 	a.catalogue.view = 0
@@ -313,10 +313,10 @@ func TestCatalogueRenderedArtifacts(t *testing.T) {
 }
 
 func TestCatalogueSequentialDraftsAndGroupFocus(t *testing.T) {
-	d := pen.NewDesignSystem("Drafts")
+	d := mqt.NewDesignSystem("Drafts")
 	d.Themes = map[string][]string{"mode": {"Light", "Dark"}}
-	d.Variables = map[string]*pen.Variable{"space.md": {Type: "number", Value: json.Number("8")}}
-	d.DesignSystem().Tokens = map[string]pen.TokenMetadata{"space.md": {Group: "Old"}}
+	d.Variables = map[string]*mqt.Variable{"space.md": {Type: "number", Value: json.Number("8")}}
+	d.DesignSystem().Tokens = map[string]mqt.TokenMetadata{"space.md": {Group: "Old"}}
 	a, tt := newCatalogueTester(t, d, 1440, 1000)
 	if err := tt.Click("Spacing and shape"); err != nil {
 		t.Fatal(err)
@@ -329,13 +329,13 @@ func TestCatalogueSequentialDraftsAndGroupFocus(t *testing.T) {
 		t.Fatal("decimal draft lost")
 	}
 	tt.Type("5")
-	if got, _ := d.Eval("$space.md", pen.Theme{"mode": "Light"}); got != 1.5 {
+	if got, _ := d.Eval("$space.md", mqt.Theme{"mode": "Light"}); got != 1.5 {
 		t.Fatal(got)
 	}
 	if err := tt.Click("Undo"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := d.Eval("$space.md", pen.Theme{"mode": "Light"}); tokenString(got) != "8" {
+	if got, _ := d.Eval("$space.md", mqt.Theme{"mode": "Light"}); tokenString(got) != "8" {
 		t.Fatalf("typing did not coalesce: %v", got)
 	}
 	if err := tt.Click("Notes space.md"); err != nil {
@@ -385,20 +385,20 @@ func TestCatalogueModeAuthoringDefaultsAndLegacyVariables(t *testing.T) {
 		t.Fatal("default undo changed preview")
 	}
 	for _, name := range []string{"color.ink", "color.surface.page"} {
-		source, _ := a.cv.Doc.Eval("$"+name, pen.Theme{"mode": "Console"})
-		copied, _ := a.cv.Doc.Eval("$"+name, pen.Theme{"mode": "Handheld"})
+		source, _ := a.cv.Doc.Eval("$"+name, mqt.Theme{"mode": "Console"})
+		copied, _ := a.cv.Doc.Eval("$"+name, mqt.Theme{"mode": "Handheld"})
 		if !reflect.DeepEqual(source, copied) {
 			t.Fatal("new mode values differ")
 		}
 	}
-	d := pen.NewDocument()
+	d := mqt.NewDocument()
 	d.Themes = map[string][]string{"mode": {"A", "B"}}
-	d.Variables = map[string]*pen.Variable{"gap": {Type: "number", Value: []any{map[string]any{"value": json.Number("12"), "theme": map[string]any{"mode": "A"}}, map[string]any{"value": json.Number("20"), "theme": map[string]any{"mode": "B"}}}}}
+	d.Variables = map[string]*mqt.Variable{"gap": {Type: "number", Value: []any{map[string]any{"value": json.Number("12"), "theme": map[string]any{"mode": "A"}}, map[string]any{"value": json.Number("20"), "theme": map[string]any{"mode": "B"}}}}}
 	legacy := &editorApp{cv: newCanvas(d)}
 	legacy.cv.InvalidateLayout()
 	lt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); ui.Column(c).Fill().Children(func() { legacy.variables(c) }) }, 300, 900)
 	replaceCatalogueInput(t, lt, "Value gap mode=A", "14")
-	if got, _ := d.Eval("$gap", pen.Theme{"mode": "B"}); tokenString(got) != "20" {
+	if got, _ := d.Eval("$gap", mqt.Theme{"mode": "B"}); tokenString(got) != "20" {
 		t.Fatal("Assets value edit destroyed other mode")
 	}
 	replaceCatalogueInput(t, lt, "Rename token gap", "space.gap")
@@ -410,8 +410,8 @@ func TestCatalogueModeAuthoringDefaultsAndLegacyVariables(t *testing.T) {
 
 func TestCatalogueEditSourceSelectsSerializedDefinition(t *testing.T) {
 	d := catalogueFixture(t)
-	d.AddChild(nil, &pen.Node{ID: "panel", Type: "frame", Props: map[string]any{"reusable": true, "width": 300., "height": 100.}, Children: []*pen.Node{{ID: "nested-button", Type: "ref", Props: map[string]any{"ref": "button-primary"}}}})
-	d.AddChild(nil, &pen.Node{ID: "button-variant", Type: "ref", Props: map[string]any{"ref": "button-primary", "reusable": true}})
+	d.AddChild(nil, &mqt.Node{ID: "panel", Type: "frame", Props: map[string]any{"reusable": true, "width": 300., "height": 100.}, Children: []*mqt.Node{{ID: "nested-button", Type: "ref", Props: map[string]any{"ref": "button-primary"}}}})
+	d.AddChild(nil, &mqt.Node{ID: "button-variant", Type: "ref", Props: map[string]any{"ref": "button-primary", "reusable": true}})
 	a := &editorApp{cv: newCanvas(d)}
 	for range 20 {
 		a.editComponentSource("button-primary")
@@ -426,13 +426,13 @@ func TestCatalogueEditSourceSelectsSerializedDefinition(t *testing.T) {
 }
 
 func TestCatalogueNotesRevealedFromScrolledRows(t *testing.T) {
-	d := pen.NewDesignSystem("Notes")
-	d.Variables = map[string]*pen.Variable{}
-	d.DesignSystem().Tokens = map[string]pen.TokenMetadata{}
+	d := mqt.NewDesignSystem("Notes")
+	d.Variables = map[string]*mqt.Variable{}
+	d.DesignSystem().Tokens = map[string]mqt.TokenMetadata{}
 	for i := range 20 {
 		name := fmt.Sprintf("color.%02d", i)
-		d.Variables[name] = &pen.Variable{Type: "color", Value: "#8844CC"}
-		d.DesignSystem().Tokens[name] = pen.TokenMetadata{Group: "Brand"}
+		d.Variables[name] = &mqt.Variable{Type: "color", Value: "#8844CC"}
+		d.DesignSystem().Tokens[name] = mqt.TokenMetadata{Group: "Brand"}
 	}
 	a, tt := newCatalogueTester(t, d, 1440, 900)
 	a.catalogue.section = "Colors"
@@ -488,7 +488,7 @@ func TestCatalogueColorEditsRefreshAllNativePreviews(t *testing.T) {
 		t.Fatal(err)
 	}
 	replaceCatalogueInput(t, tt, "Value color.action.primary mode=Cabinet", "#8844CC")
-	if value, err := d.Eval("$type.body.color", pen.Theme{"mode": "Cabinet"}); err != nil || value != "#8844CC" {
+	if value, err := d.Eval("$type.body.color", mqt.Theme{"mode": "Cabinet"}); err != nil || value != "#8844CC" {
 		t.Fatal(value, err)
 	}
 	for _, target := range targets {
@@ -505,18 +505,18 @@ func TestCatalogueColorEditsRefreshAllNativePreviews(t *testing.T) {
 }
 
 func TestCatalogueInitialChoicesAndNoopHistory(t *testing.T) {
-	a := &editorApp{cv: newCanvas(pen.NewDesignSystem("Original")), catalogue: catalogueState{surface: "Light", newStyle: "caption"}}
+	a := &editorApp{cv: newCanvas(mqt.NewDesignSystem("Original")), catalogue: catalogueState{surface: "Light", newStyle: "caption"}}
 	ui.NewTester(a.view, 960, 620)
 	if a.catalogue.surface != "Light" || a.catalogue.newStyle != "caption" {
 		t.Fatal("initialization overwrote explicit choices")
 	}
-	if err := a.catalogueEdit("Edit title", "title", func(d *pen.Document) error { d.DesignSystem().Title = "Draft"; return nil }); err != nil {
+	if err := a.catalogueEdit("Edit title", "title", func(d *mqt.Document) error { d.DesignSystem().Title = "Draft"; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.catalogueEdit("Unchanged title", "title", func(d *pen.Document) error { return nil }); err != nil {
+	if err := a.catalogueEdit("Unchanged title", "title", func(d *mqt.Document) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.cv.WS.EditSimple("Separate action", func(d *pen.Document) { d.DesignSystem().Overview = "Guidance" }); err != nil {
+	if err := a.cv.WS.EditSimple("Separate action", func(d *mqt.Document) { d.DesignSystem().Overview = "Guidance" }); err != nil {
 		t.Fatal(err)
 	}
 	if !a.cv.WS.Undo() || a.cv.Doc.DesignSystem().Title != "Draft" || a.cv.Doc.DesignSystem().Overview != "" {

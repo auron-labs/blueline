@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -74,7 +74,7 @@ func (cv *canvas) hoverTarget() (string, ui.Cursor) {
 
 // hoverMeasureTarget is the layer under the pointer when Alt measurements
 // apply: something is selected, and the pointer is over a layer outside it.
-func (cv *canvas) hoverMeasureTarget() (sel, target pen.Rect, ok bool) {
+func (cv *canvas) hoverMeasureTarget() (sel, target mqt.Rect, ok bool) {
 	if !cv.altHeld || cv.Tool != session.ToolSelect || cv.textEdit.active() || cv.pathEdit.active() {
 		return
 	}
@@ -84,11 +84,11 @@ func (cv *canvas) hoverMeasureTarget() (sel, target pen.Rect, ok bool) {
 	}
 	e := cv.hit(cv.toDoc(cv.hoverPt))
 	if e == nil {
-		return pen.Rect{}, pen.Rect{}, false
+		return mqt.Rect{}, mqt.Rect{}, false
 	}
 	for cur := e; cur != nil; cur = cur.Parent {
 		if slices.Contains(cv.Sel, cur.Path()) {
-			return pen.Rect{}, pen.Rect{}, false
+			return mqt.Rect{}, mqt.Rect{}, false
 		}
 	}
 	target, ok = cv.layout().Boxes[e]

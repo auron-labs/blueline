@@ -5,11 +5,11 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
-	"penpoc/internal/session"
 	"reflect"
 	"slices"
 	"strings"
@@ -28,11 +28,11 @@ func writeLibraryJSON(t *testing.T, path, source string) {
 	}
 }
 
-func libraryResolutionFixture(t *testing.T) *pen.Document {
+func libraryResolutionFixture(t *testing.T) *mqt.Document {
 	t.Helper()
 	dir := t.TempDir()
-	writeLibraryJSON(t, filepath.Join(dir, "base", "base.lib.pen"), `{
-		"version":"2.22","themes":{"mode":["Cabinet","Console"]},
+	writeLibraryJSON(t, filepath.Join(dir, "base", "base.lib.mqt"), `{
+		"version":"1","themes":{"mode":["Cabinet","Console"]},
 		"variables":{
 			"accent":{"type":"color","value":[{"value":"#0000FF","theme":{"mode":"Cabinet"}},{"value":"#00FFFF","theme":{"mode":"Console"}},{"value":"#FF00FF","theme":{"mode":"Console"}}]},
 			"alias":{"type":"color","value":"$accent"},"size":{"type":"number","value":12},
@@ -41,9 +41,9 @@ func libraryResolutionFixture(t *testing.T) *pen.Document {
 		"children":[{"id":"inner","type":"frame","reusable":true,"width":"$size","height":30,"fill":"$alias",
 			"cornerRadius":["$size",2,3,4],"children":[{"id":"label","type":"text","content":"Nested","fill":"$alias","fontSize":12}]}]
 	}`)
-	writeLibraryJSON(t, filepath.Join(dir, "kit", "kit.lib.pen"), `{
-		"version":"2.22","imports":{"base":"../base/base.lib.pen"},"themes":{"mode":["Cabinet","Console"]},
-		"penpoc":{"schemaVersion":1,"designSystem":{"title":"Kit"}},
+	writeLibraryJSON(t, filepath.Join(dir, "kit", "kit.lib.mqt"), `{
+		"version":"1","imports":{"base":"../base/base.lib.mqt"},"themes":{"mode":["Cabinet","Console"]},
+		"maquette":{"schemaVersion":1,"designSystem":{"title":"Kit"}},
 		"variables":{"accent":{"type":"color","value":"#00FF00"},"pad":{"type":"number","value":6},"alias":{"type":"color","value":"$base:alias"}},
 		"children":[{"id":"button","type":"frame","name":"Nested library button","reusable":true,"width":128,"height":80,
 			"padding":["$pad",8],"fill":"$alias","children":[
@@ -51,9 +51,9 @@ func libraryResolutionFixture(t *testing.T) *pen.Document {
 				{"id":"own-label","type":"text","content":"Kit","fill":"$accent","fontSize":12}
 			]}]
 	}`)
-	d, err := pen.Parse(strings.NewReader(`{
-		"version":"2.22","imports":{"kit":"kit/kit.lib.pen"},
-		"penpoc":{"schemaVersion":1,"designSystemAlias":"kit"},
+	d, err := mqt.Parse(strings.NewReader(`{
+		"version":"1","imports":{"kit":"kit/kit.lib.mqt"},
+		"maquette":{"schemaVersion":1,"designSystemAlias":"kit"},
 		"variables":{"accent":{"type":"color","value":"#FF0000"},"pad":{"type":"number","value":3}},
 		"children":[{"id":"original","type":"ref","ref":"kit:button"},
 			{"id":"override","type":"ref","ref":"kit:button","x":160,"fill":"$accent",
@@ -100,7 +100,7 @@ func TestLibraryResolutionOwnershipAndThemes(t *testing.T) {
 			t.Fatalf("%s radius = %v (%v), want %v", path, got, ok, want)
 		}
 	}
-	d.ThemeOverride = pen.Theme{"mode": "Console"}
+	d.ThemeOverride = mqt.Theme{"mode": "Console"}
 	str("original/nested", "fill", "#FF00FF")
 	d.FindLocal("original").Set("theme", map[string]any{"mode": "Cabinet"})
 	s.InvalidateLayout()
@@ -160,12 +160,12 @@ func TestLibraryBindingErrorsAndExactReferenceWalker(t *testing.T) {
 			t.Fatalf("binding diagnostics lack %q: %s", want, errors)
 		}
 	}
-	d.Variables["cycle"] = &pen.Variable{Type: "color", Value: "$cycle"}
+	d.Variables["cycle"] = &mqt.Variable{Type: "color", Value: "$cycle"}
 	if _, err := d.Eval("$cycle", nil); err == nil || !strings.Contains(err.Error(), "cycle") {
 		t.Fatal("cyclic aliases must report a failure")
 	}
 	input := map[string]any{"id": "$old", "ref": "$old", "theme": map[string]any{"mode": "$old"}, "fill": []any{map[string]any{"color": "$old"}}, "content": "Keep $old here", "descendants": map[string]any{"$old": map[string]any{"fill": "$old"}}}
-	output := pen.MapVariableRefs(input, func(name string) string { return "new." + name }).(map[string]any)
+	output := mqt.MapVariableRefs(input, func(name string) string { return "new." + name }).(map[string]any)
 	if output["id"] != "$old" || output["ref"] != "$old" || !reflect.DeepEqual(output["theme"], input["theme"]) || output["content"] != "Keep $old here" {
 		t.Fatal("reference mapping rewrote an identifier, theme or substring")
 	}
@@ -185,7 +185,7 @@ func TestLibraryBindingErrorsAndExactReferenceWalker(t *testing.T) {
 }
 
 func TestLibraryModeSpecificAliasesAndOpaqueComponentIDs(t *testing.T) {
-	d, err := pen.Parse(strings.NewReader(`{"version":"2.22","themes":{"mode":["Cabinet","Console"]},"variables":{
+	d, err := mqt.Parse(strings.NewReader(`{"version":"1","themes":{"mode":["Cabinet","Console"]},"variables":{
 		"console":{"type":"color","value":[{"value":"#FF0000","theme":{"mode":"Console"}}]},
 		"tone":{"type":"color","value":[{"value":"#0000FF","theme":{"mode":"Cabinet"}},{"value":"$console","theme":{"mode":"Console"}}]}},
 		"children":[{"id":"surface","type":"rectangle","fill":"$tone"}]}`), "")
@@ -193,21 +193,21 @@ func TestLibraryModeSpecificAliasesAndOpaqueComponentIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, mode := range []string{"Cabinet", "Console"} {
-		d.ThemeOverride = pen.Theme{"mode": mode}
+		d.ThemeOverride = mqt.Theme{"mode": mode}
 		if errors := d.MissingVariables(); len(errors) != 0 {
 			t.Fatalf("valid %s aliases reported missing: %v", mode, errors)
 		}
 	}
 	d.Variables["tone"].Value = []any{map[string]any{"value": "$console"}, map[string]any{"value": "#0000FF", "theme": map[string]any{"mode": "Cabinet"}}}
 	for _, mode := range []string{"Cabinet", "Console"} {
-		d.ThemeOverride = pen.Theme{"mode": mode}
+		d.ThemeOverride = mqt.Theme{"mode": mode}
 		if errors := d.MissingVariables(); len(errors) != 0 {
 			t.Fatalf("shadowed %s fallback reported missing: %v", mode, errors)
 		}
 	}
 	d = libraryResolutionFixture(t)
 	kit := d.Library("kit")
-	kit.AddChild(nil, &pen.Node{ID: "$button", Type: "rectangle", Props: map[string]any{"reusable": true, "fill": "$accent"}})
+	kit.AddChild(nil, &mqt.Node{ID: "$button", Type: "rectangle", Props: map[string]any{"reusable": true, "fill": "$accent"}})
 	kit.FindLocal("nested").Set("ref", "$button")
 	s := session.New(d)
 	e := s.FindPath("original/nested")
@@ -225,7 +225,7 @@ func TestLibraryReusableReferenceOrigins(t *testing.T) {
 			if origin == "base:inner" {
 				label = "label"
 			}
-			variant := &pen.Node{ID: "variant", Type: "ref", Props: map[string]any{
+			variant := &mqt.Node{ID: "variant", Type: "ref", Props: map[string]any{
 				"ref": origin, "reusable": true, "fill": "$accent",
 				"descendants": map[string]any{label: map[string]any{"content": "Variant", "fill": "$accent"}},
 			}}
@@ -252,10 +252,10 @@ func TestLibraryReusableReferenceOrigins(t *testing.T) {
 		})
 	}
 	for _, source := range []string{
-		`{"version":"2.22","children":[{"id":"a","type":"ref","ref":"b","reusable":true},{"id":"b","type":"ref","ref":"a","reusable":true}]}`,
-		`{"version":"2.22","children":[{"id":"a","type":"frame","reusable":true,"children":[{"id":"b","type":"ref","ref":"c","reusable":true}]},{"id":"c","type":"frame","reusable":true,"children":[{"id":"back","type":"ref","ref":"a"}]}]}`,
+		`{"version":"1","children":[{"id":"a","type":"ref","ref":"b","reusable":true},{"id":"b","type":"ref","ref":"a","reusable":true}]}`,
+		`{"version":"1","children":[{"id":"a","type":"frame","reusable":true,"children":[{"id":"b","type":"ref","ref":"c","reusable":true}]},{"id":"c","type":"frame","reusable":true,"children":[{"id":"back","type":"ref","ref":"a"}]}]}`,
 	} {
-		if _, err := pen.Parse(strings.NewReader(source), ""); err == nil || !strings.Contains(err.Error(), "cycle") {
+		if _, err := mqt.Parse(strings.NewReader(source), ""); err == nil || !strings.Contains(err.Error(), "cycle") {
 			t.Fatal("reusable reference cycles must be rejected before recursive expansion")
 		}
 	}
@@ -266,10 +266,10 @@ func TestLibraryReplacementReferenceCyclesRejected(t *testing.T) {
 		`{"type":"ref","id":"again","ref":"a"}`,
 		`{"children":[{"type":"ref","id":"again","ref":"a"}]}`,
 	} {
-		source := `{"version":"2.22","children":[
+		source := `{"version":"1","children":[
 			{"id":"a","type":"frame","reusable":true,"children":[{"id":"use-b","type":"ref","ref":"b","descendants":{"slot":` + replacement + `}}]},
 			{"id":"b","type":"frame","reusable":true,"children":[{"id":"slot","type":"rectangle"}]}]}`
-		if _, err := pen.Parse(strings.NewReader(source), ""); err == nil || !strings.Contains(err.Error(), "cycle") {
+		if _, err := mqt.Parse(strings.NewReader(source), ""); err == nil || !strings.Contains(err.Error(), "cycle") {
 			t.Fatal("a ref in descendant or children replacement must participate in cycle validation")
 		}
 	}
@@ -305,8 +305,8 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 	for dir, col := range map[string]color.RGBA{d.Dir(): red, kit.Dir(): green, base.Dir(): blue} {
 		writeLibraryImage(t, filepath.Join(dir, "image.png"), col)
 	}
-	kit.Variables["asset"] = &pen.Variable{Type: "string", Value: "$base:asset"}
-	d.Variables["asset"] = &pen.Variable{Type: "string", Value: "image.png"}
+	kit.Variables["asset"] = &mqt.Variable{Type: "string", Value: "$base:asset"}
+	d.Variables["asset"] = &mqt.Variable{Type: "string", Value: "image.png"}
 	kit.Find("button").Set("fill", map[string]any{"type": "image", "url": "image.png"})
 	kit.Find("button").Children = nil
 	tokenImage := kit.Find("button").Clone()
@@ -315,7 +315,7 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 	kit.AddChild(nil, tokenImage)
 	d.Children = nil
 	for i, fill := range []any{nil, nil, map[string]any{"type": "image", "url": "$asset"}} {
-		n := &pen.Node{ID: string(rune('a' + i)), Type: "ref", Props: map[string]any{"ref": "kit:button", "x": i * 40, "width": 32, "height": 32}}
+		n := &mqt.Node{ID: string(rune('a' + i)), Type: "ref", Props: map[string]any{"ref": "kit:button", "x": i * 40, "width": 32, "height": 32}}
 		if i == 1 {
 			n.Set("ref", "kit:token-image")
 		}
@@ -366,12 +366,12 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rebased := pen.RebaseImageURLs(derived, kit.Dir(), relativeDestination).(map[string]any)
+	rebased := mqt.RebaseImageURLs(derived, kit.Dir(), relativeDestination).(map[string]any)
 	uri := rebased["fill"].(map[string]any)["url"].(string)
 	if filepath.IsAbs(uri) || filepath.Clean(filepath.Join(base.Dir(), uri)) != filepath.Join(kit.Dir(), "image.png") {
 		t.Fatalf("detached image did not become portable to destination: %s", uri)
 	}
-	if output := os.Getenv("PENPOC_LIBRARY_ARTIFACT_DIR"); output != "" {
+	if output := os.Getenv("MAQUETTE_LIBRARY_ARTIFACT_DIR"); output != "" {
 		if err := os.MkdirAll(output, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -454,9 +454,9 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 func TestLibraryNestedSiblingRefResolvesInLibrary(t *testing.T) {
 	d := libraryResolutionFixture(t)
 	kit := d.Library("kit")
-	kit.AddChild(nil, &pen.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "width": 200.0, "height": 100.0}})
-	kit.AddChild(kit.FindLocal("card"), &pen.Node{ID: "inside", Type: "ref", Props: map[string]any{"ref": "button"}})
-	d.AddChild(nil, &pen.Node{ID: "host-button", Type: "frame", Props: map[string]any{"reusable": true, "width": 1.0, "height": 1.0, "fill": "#123456"}})
+	kit.AddChild(nil, &mqt.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "width": 200.0, "height": 100.0}})
+	kit.AddChild(kit.FindLocal("card"), &mqt.Node{ID: "inside", Type: "ref", Props: map[string]any{"ref": "button"}})
+	d.AddChild(nil, &mqt.Node{ID: "host-button", Type: "frame", Props: map[string]any{"reusable": true, "width": 1.0, "height": 1.0, "fill": "#123456"}})
 	d.FindLocal("original").Set("ref", "kit:card")
 	s := session.New(d)
 	e := s.FindPath("original/inside/own-label")

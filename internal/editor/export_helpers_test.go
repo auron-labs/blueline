@@ -5,9 +5,9 @@ import (
 	"image/draw"
 	"image/png"
 	"io/fs"
+	"maquette/internal/markup"
 	"os"
 	"path/filepath"
-	"penpoc/internal/markup"
 	"testing"
 )
 

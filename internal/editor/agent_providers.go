@@ -3,8 +3,8 @@ package editor
 import (
 	"context"
 	"log"
-	"penpoc/internal/agent"
-	"penpoc/internal/errreport"
+	"maquette/internal/agent"
+	"maquette/internal/errreport"
 	"slices"
 
 	"github.com/egoist/mygo"

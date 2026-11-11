@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -239,7 +239,7 @@ func (cv *canvas) presentNav(d int) {
 	}
 }
 
-func (cv *canvas) presentSlide() *pen.Expanded {
+func (cv *canvas) presentSlide() *mqt.Expanded {
 	sl := cv.Slides()
 	if cv.present.idx < 0 || cv.present.idx >= len(sl) {
 		return nil

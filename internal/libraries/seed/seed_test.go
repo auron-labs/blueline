@@ -6,15 +6,15 @@ import (
 	"flag"
 	"image/color"
 	"image/png"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/session"
 	"strings"
 	"testing"
 )
 
-var update = flag.Bool("update", false, "rewrite starter-ui.lib.pen from Build")
+var update = flag.Bool("update", false, "rewrite starter-ui.lib.mqt from Build")
 
 func built(t *testing.T) []byte {
 	t.Helper()
@@ -47,9 +47,9 @@ func TestEmbeddedStarterIsCurrent(t *testing.T) {
 	}
 }
 
-func parse(t *testing.T) *pen.Document {
+func parse(t *testing.T) *mqt.Document {
 	t.Helper()
-	d, err := pen.Parse(strings.NewReader(string(Starter())), t.TempDir())
+	d, err := mqt.Parse(strings.NewReader(string(Starter())), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,8 +88,8 @@ func TestComponentsUseOnlyContractTokens(t *testing.T) {
 		}
 	}
 	for _, root := range d.Components() {
-		var walk func(n *pen.Node)
-		walk = func(n *pen.Node) {
+		var walk func(n *mqt.Node)
+		walk = func(n *mqt.Node) {
 			for key, v := range n.Props {
 				switch key {
 				case "fill", "stroke", "fontFamily":
@@ -143,18 +143,18 @@ func TestEveryComponentRendersInBothModes(t *testing.T) {
 	for _, c := range library.Components() {
 		refs = append(refs, `{"id":"i-`+c.ID+`","type":"ref","ref":"kit:`+c.ID+`"}`)
 	}
-	mockup := `{"version":"2.22","themes":{"mode":["Light","Dark"]},"imports":{"kit":"` + FileName + `"},"children":[
+	mockup := `{"version":"1","themes":{"mode":["Light","Dark"]},"imports":{"kit":"` + FileName + `"},"children":[
 		{"id":"page","type":"frame","layout":"vertical","gap":16,"padding":24,"width":900,"fill":"$kit:background","children":[` + strings.Join(refs, ",") + `]}]}`
 	var sheets []string
 	for _, mode := range []string{"Light", "Dark"} {
-		d, err := pen.Parse(strings.NewReader(mockup), dir)
+		d, err := mqt.Parse(strings.NewReader(mockup), dir)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := d.Validate(); err != nil {
 			t.Fatal(err)
 		}
-		d.ThemeOverride = pen.Theme{"mode": mode}
+		d.ThemeOverride = mqt.Theme{"mode": mode}
 		s := session.New(d)
 		for _, c := range library.Components() {
 			e := s.FindPath("page/i-" + c.ID)

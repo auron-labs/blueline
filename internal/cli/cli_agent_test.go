@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maquette/internal/agent"
+	"maquette/internal/libraries"
+	"maquette/internal/mqt"
+	"maquette/internal/tools"
 	"os"
 	"path/filepath"
-	"penpoc/internal/agent"
-	"penpoc/internal/libraries"
-	"penpoc/internal/pen"
-	"penpoc/internal/tools"
 	"strings"
 	"syscall"
 	"testing"
@@ -44,11 +44,11 @@ func runCLI(t *testing.T, stdin string, args ...string) (stdout, stderr string, 
 
 func newProjectDir(t *testing.T) (root, design string) {
 	t.Helper()
-	root = pen.CanonicalDocumentPath(t.TempDir())
-	if err := os.Mkdir(filepath.Join(root, ".pen"), 0o755); err != nil {
+	root = mqt.CanonicalDocumentPath(t.TempDir())
+	if err := os.Mkdir(filepath.Join(root, ".maquette"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return root, filepath.Join(root, ".pen", "login.pen")
+	return root, filepath.Join(root, ".maquette", "login.mqt")
 }
 
 func frameNames(t *testing.T, path string) []string {
@@ -58,7 +58,7 @@ func frameNames(t *testing.T, path string) []string {
 		t.Fatalf("%s is not a valid design: %v", path, err)
 	}
 	var names []string
-	d.EachNode(func(n *pen.Node) bool {
+	d.EachNode(func(n *mqt.Node) bool {
 		if name, ok := n.Props["name"].(string); ok && n.Type == "frame" {
 			names = append(names, name)
 		}
@@ -81,7 +81,7 @@ func TestAgentCommandDesignsAndSaves(t *testing.T) {
 	if names := frameNames(t, out); len(names) != 1 || names[0] != "Login" {
 		t.Fatalf("saved design has frames %v", names)
 	}
-	if names := frameNames(t, filepath.Join(root, ".pen", "Second.pen")); len(names) != 1 || names[0] != "Second" {
+	if names := frameNames(t, filepath.Join(root, ".maquette", "Second.mqt")); len(names) != 1 || names[0] != "Second" {
 		t.Fatalf("created design has frames %v", names)
 	}
 	if !strings.Contains(stderr, "Add a login frame") || !strings.Contains(stderr, "Starting.") {
@@ -102,9 +102,9 @@ func TestAgentCommandDesignsAndSaves(t *testing.T) {
 func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
 	installFakeCodex(t, "libraries")
 	root, out := newProjectDir(t)
-	system := pen.NewDesignSystem("Acme")
-	system.Variables = map[string]*pen.Variable{"brand": {Type: "color", Value: "#1F6FEB"}}
-	if err := tools.WriteDesign(filepath.Join(root, ".pen", "Acme.lib.pen"), system); err != nil {
+	system := mqt.NewDesignSystem("Acme")
+	system.Variables = map[string]*mqt.Variable{"brand": {Type: "color", Value: "#1F6FEB"}}
+	if err := tools.WriteDesign(filepath.Join(root, ".maquette", "Acme.lib.mqt"), system); err != nil {
 		t.Fatal(err)
 	}
 	store, err := libraries.DefaultStore()
@@ -119,7 +119,7 @@ func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc.AddChild(nil, &pen.Node{ID: "button", Type: "frame", Props: map[string]any{"name": "Button", "reusable": true, "width": 80, "height": 40, "fill": "$primary"}})
+	doc.AddChild(nil, &mqt.Node{ID: "button", Type: "frame", Props: map[string]any{"name": "Button", "reusable": true, "width": 80, "height": 40, "fill": "$primary"}})
 	if err := libraries.Save(kit.Path, doc); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
 		t.Fatalf("saved design libraries: %+v", contexts)
 	}
 	var placed bool
-	saved.EachNode(func(n *pen.Node) bool {
+	saved.EachNode(func(n *mqt.Node) bool {
 		placed = placed || n.RefID() == contexts[0].Alias+":button"
 		return true
 	})
@@ -176,12 +176,12 @@ func TestAgentCommandAttachesFiles(t *testing.T) {
 func TestAgentCommandLeavesInputUnchanged(t *testing.T) {
 	installFakeCodex(t, "edit")
 	dir := t.TempDir()
-	in := filepath.Join(dir, "in.pen")
-	if err := tools.WriteDesign(in, pen.NewDocument()); err != nil {
+	in := filepath.Join(dir, "in.mqt")
+	if err := tools.WriteDesign(in, mqt.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(in)
-	out := filepath.Join(dir, "nested", "out.pen")
+	out := filepath.Join(dir, "nested", "out.mqt")
 
 	if _, stderr, code := runCLI(t, "", "agent", "-i", in, "-o", out, "-p", "design"); code != 0 {
 		t.Fatalf("exit %d\n%s", code, stderr)
@@ -248,7 +248,7 @@ func TestAgentCommandDeniesDeletion(t *testing.T) {
 	if _, err := os.Stat(out); err != nil {
 		t.Fatalf("the design was deleted: %v", err)
 	}
-	if !strings.Contains(stderr, "denied: Delete design (login.pen)") || !strings.Contains(stderr, "declined") {
+	if !strings.Contains(stderr, "denied: Delete design (login.mqt)") || !strings.Contains(stderr, "declined") {
 		t.Fatalf("the denial was not reported:\n%s", stderr)
 	}
 }
@@ -314,7 +314,7 @@ func TestAgentCommandListsAgentsAndModels(t *testing.T) {
 
 func TestInteractiveCallsToolsHeadlessly(t *testing.T) {
 	_, design := newProjectDir(t)
-	if err := tools.WriteDesign(design, pen.NewDocument()); err != nil {
+	if err := tools.WriteDesign(design, mqt.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	quote := func(v string) string { b, _ := json.Marshal(v); return string(b) }
@@ -332,18 +332,18 @@ func TestInteractiveCallsToolsHeadlessly(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d\n%s", code, stderr)
 	}
-	for _, want := range []string{"image image/png", `"ok": true`, "Other.pen"} {
+	for _, want := range []string{"image image/png", `"ok": true`, "Other.mqt"} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("stdout lacks %q:\n%s", want, stdout)
 		}
 	}
-	if !strings.Contains(stderr, "needs the Penpoc app") || !strings.Contains(stderr, "denied: Delete design") {
+	if !strings.Contains(stderr, "needs the Maquette app") || !strings.Contains(stderr, "denied: Delete design") {
 		t.Fatalf("stderr:\n%s", stderr)
 	}
 	if names := frameNames(t, design); len(names) != 1 || names[0] != "Home" {
 		t.Fatalf("saved design has frames %v", names)
 	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(design), "Other.pen")); err != nil {
+	if _, err := os.Stat(filepath.Join(filepath.Dir(design), "Other.mqt")); err != nil {
 		t.Fatal("create_design wrote nothing")
 	}
 }

@@ -8,9 +8,9 @@ package editor
 import (
 	"fmt"
 	"maps"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/tools"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/tools"
 	"slices"
 	"strings"
 	"time"
@@ -26,8 +26,8 @@ type bindingEditor struct {
 	open      map[string]bool                  // slug: editor expanded
 	system    map[string]string                // slug: chosen design system path
 	literals  map[string]*string               // slug/token: literal draft
-	docs      map[string]*pen.Document         // slug: parsed copy, dropped after edits
-	proposals map[string][]pen.BindingProposal // slug: auto-match suggestions
+	docs      map[string]*mqt.Document         // slug: parsed copy, dropped after edits
+	proposals map[string][]mqt.BindingProposal // slug: auto-match suggestions
 	systems   []projects.Design                // design systems of the project
 	scanned   time.Time
 	err       string
@@ -53,11 +53,11 @@ func (b *bindingEditor) refreshSystems(p projects.Project) {
 	b.systems = slices.DeleteFunc(found, func(d projects.Design) bool { return !d.System || d.Library || d.Err != nil })
 }
 
-func loadVendoredDoc(lib projects.VendoredLibrary) (*pen.Document, error) {
+func loadVendoredDoc(lib projects.VendoredLibrary) (*mqt.Document, error) {
 	return tools.LoadDesign(lib.Path)
 }
 
-func (b *bindingEditor) doc(lib projects.VendoredLibrary) *pen.Document {
+func (b *bindingEditor) doc(lib projects.VendoredLibrary) *mqt.Document {
 	if d := b.docs[lib.Slug]; d != nil {
 		return d
 	}
@@ -67,7 +67,7 @@ func (b *bindingEditor) doc(lib projects.VendoredLibrary) *pen.Document {
 		return nil
 	}
 	if b.docs == nil {
-		b.docs = map[string]*pen.Document{}
+		b.docs = map[string]*mqt.Document{}
 	}
 	b.docs[lib.Slug] = d
 	return d
@@ -75,22 +75,22 @@ func (b *bindingEditor) doc(lib projects.VendoredLibrary) *pen.Document {
 
 // systemPath is the design system chosen for lib: the one its bindings use,
 // else the project's only one.
-func (b *bindingEditor) systemPath(lib projects.VendoredLibrary, doc *pen.Document) string {
+func (b *bindingEditor) systemPath(lib projects.VendoredLibrary, doc *mqt.Document) string {
 	if path := b.system[lib.Slug]; path != "" {
 		return path
 	}
 	if meta := doc.ComponentLibrary(); meta.BindingImport != nil && doc.Imports[meta.BindingImport.Alias] != "" {
-		return pen.CanonicalDocumentPath(doc.ImportPath(meta.BindingImport.Alias))
+		return mqt.CanonicalDocumentPath(doc.ImportPath(meta.BindingImport.Alias))
 	}
 	if len(b.systems) == 1 {
-		return pen.CanonicalDocumentPath(b.systems[0].Path)
+		return mqt.CanonicalDocumentPath(b.systems[0].Path)
 	}
 	return ""
 }
 
 func (b *bindingEditor) systemTitle(path string) string {
 	for _, s := range b.systems {
-		if pen.CanonicalDocumentPath(s.Path) == path {
+		if mqt.CanonicalDocumentPath(s.Path) == path {
 			return s.Name
 		}
 	}
@@ -98,7 +98,7 @@ func (b *bindingEditor) systemTitle(path string) string {
 }
 
 // edit applies fn to the library's document and refreshes what depends on it.
-func (l *projectLibraries) editLibrary(lib projects.VendoredLibrary, fn func(*pen.Workspace) error) {
+func (l *projectLibraries) editLibrary(lib projects.VendoredLibrary, fn func(*mqt.Workspace) error) {
 	l.bind.err = ""
 	if err := appTools.EditLibrary(lib.Path, fn); err != nil {
 		l.bind.err = err.Error()
@@ -106,23 +106,23 @@ func (l *projectLibraries) editLibrary(lib projects.VendoredLibrary, fn func(*pe
 	l.bind.reset()
 }
 
-func (l *projectLibraries) bindTokens(lib projects.VendoredLibrary, systemPath string, targets map[string]pen.BindingTarget) {
-	l.editLibrary(lib, func(ws *pen.Workspace) error { return ws.BindContract(systemPath, targets) })
+func (l *projectLibraries) bindTokens(lib projects.VendoredLibrary, systemPath string, targets map[string]mqt.BindingTarget) {
+	l.editLibrary(lib, func(ws *mqt.Workspace) error { return ws.BindContract(systemPath, targets) })
 }
 
 func (l *projectLibraries) unbindToken(lib projects.VendoredLibrary, token string) {
-	l.editLibrary(lib, func(ws *pen.Workspace) error { return ws.UnbindContract(token) })
+	l.editLibrary(lib, func(ws *mqt.Workspace) error { return ws.UnbindContract(token) })
 }
 
-func (l *projectLibraries) autoMatch(lib projects.VendoredLibrary, doc *pen.Document, systemPath string) {
+func (l *projectLibraries) autoMatch(lib projects.VendoredLibrary, doc *mqt.Document, systemPath string) {
 	l.bind.err = ""
-	system, err := pen.OpenBindingSystem(systemPath)
+	system, err := mqt.OpenBindingSystem(systemPath)
 	if err != nil {
 		l.bind.err = err.Error()
 		return
 	}
 	if l.bind.proposals == nil {
-		l.bind.proposals = map[string][]pen.BindingProposal{}
+		l.bind.proposals = map[string][]mqt.BindingProposal{}
 	}
 	l.bind.proposals[lib.Slug] = doc.ProposeBindings(system)
 	if len(l.bind.proposals[lib.Slug]) == 0 {
@@ -130,10 +130,10 @@ func (l *projectLibraries) autoMatch(lib projects.VendoredLibrary, doc *pen.Docu
 	}
 }
 
-func (l *projectLibraries) acceptProposals(lib projects.VendoredLibrary, systemPath string, accepted []pen.BindingProposal) {
-	targets := map[string]pen.BindingTarget{}
+func (l *projectLibraries) acceptProposals(lib projects.VendoredLibrary, systemPath string, accepted []mqt.BindingProposal) {
+	targets := map[string]mqt.BindingTarget{}
 	for _, p := range accepted {
-		targets[p.Contract] = pen.BindingTarget{Token: p.Token}
+		targets[p.Contract] = mqt.BindingTarget{Token: p.Token}
 	}
 	l.bindTokens(lib, systemPath, targets)
 }
@@ -158,7 +158,7 @@ func (d *dashboard) bindingEditorView(c *ui.Context, p projects.Project, lib pro
 				names := make([]string, len(b.systems))
 				byName := map[string]string{}
 				for i, s := range b.systems {
-					names[i], byName[s.Name] = s.Name, pen.CanonicalDocumentPath(s.Path)
+					names[i], byName[s.Name] = s.Name, mqt.CanonicalDocumentPath(s.Path)
 				}
 				choiceSelect(c, "Design system for "+lib.Name, b.systemTitle(path), names, func(name string) {
 					if b.system == nil {
@@ -171,9 +171,9 @@ func (d *dashboard) bindingEditorView(c *ui.Context, p projects.Project, lib pro
 			})
 		}
 		d.proposalsView(c, lib, path)
-		var system *pen.Document
+		var system *mqt.Document
 		if path != "" {
-			system, _ = pen.OpenBindingSystem(path)
+			system, _ = mqt.OpenBindingSystem(path)
 		}
 		if len(meta.Contract) == 0 {
 			components.Text(c, "This library's contract is empty; it needs nothing from a design system.").Wrap().FontSize(12).TextColor(colors.muted)
@@ -205,7 +205,7 @@ func (d *dashboard) proposalsView(c *ui.Context, lib projects.VendoredLibrary, p
 				components.Text(c, fmt.Sprintf("$%s  →  %s", pr.Contract, pr.Token)).Grow(1).SingleLine()
 				components.Text(c, why).FontSize(11).TextColor(colors.muted)
 				components.Button(c, "Accept", components.ButtonSecondary).Label("Accept " + pr.Contract + " to " + pr.Token).OnClick(func() {
-					d.projectLibs.acceptProposals(lib, path, []pen.BindingProposal{pr})
+					d.projectLibs.acceptProposals(lib, path, []mqt.BindingProposal{pr})
 				})
 			})
 		}
@@ -216,7 +216,7 @@ func (d *dashboard) proposalsView(c *ui.Context, lib projects.VendoredLibrary, p
 	})
 }
 
-func (d *dashboard) bindingRow(c *ui.Context, lib projects.VendoredLibrary, doc, system *pen.Document, path string, token pen.ContractToken) {
+func (d *dashboard) bindingRow(c *ui.Context, lib projects.VendoredLibrary, doc, system *mqt.Document, path string, token mqt.ContractToken) {
 	colors := appPalette(c)
 	meta := doc.ComponentLibrary()
 	binding, bound := meta.Bindings[token.Name]
@@ -257,7 +257,7 @@ func (d *dashboard) bindingRow(c *ui.Context, lib projects.VendoredLibrary, doc,
 					}
 					return
 				}
-				d.projectLibs.bindTokens(lib, path, map[string]pen.BindingTarget{token.Name: {Token: value}})
+				d.projectLibs.bindTokens(lib, path, map[string]mqt.BindingTarget{token.Name: {Token: value}})
 			})
 			d.literalBox(c, lib, path, token, key, binding, bound && !isToken)
 		})
@@ -269,7 +269,7 @@ func (d *dashboard) bindingRow(c *ui.Context, lib projects.VendoredLibrary, doc,
 	})
 }
 
-func (d *dashboard) literalBox(c *ui.Context, lib projects.VendoredLibrary, path string, token pen.ContractToken, key string, binding pen.TokenBinding, isLiteral bool) {
+func (d *dashboard) literalBox(c *ui.Context, lib projects.VendoredLibrary, path string, token mqt.ContractToken, key string, binding mqt.TokenBinding, isLiteral bool) {
 	b := &d.projectLibs.bind
 	if b.literals == nil {
 		b.literals = map[string]*string{}
@@ -288,11 +288,11 @@ func (d *dashboard) literalBox(c *ui.Context, lib projects.VendoredLibrary, path
 		if strings.TrimSpace(*draft) == "" {
 			return
 		}
-		d.projectLibs.bindTokens(lib, path, map[string]pen.BindingTarget{token.Name: {Literal: *draft}})
+		d.projectLibs.bindTokens(lib, path, map[string]mqt.BindingTarget{token.Name: {Literal: *draft}})
 	})
 }
 
-func bindingSummary(token pen.ContractToken, bound, isToken bool, current string, doc *pen.Document) string {
+func bindingSummary(token mqt.ContractToken, bound, isToken bool, current string, doc *mqt.Document) string {
 	state := "default"
 	switch {
 	case isToken:
@@ -308,7 +308,7 @@ func bindingSummary(token pen.ContractToken, bound, isToken bool, current string
 }
 
 // bindingPreview is a swatch for a colour token and a type tag otherwise.
-func bindingPreview(c *ui.Context, doc *pen.Document, token pen.ContractToken) {
+func bindingPreview(c *ui.Context, doc *mqt.Document, token mqt.ContractToken) {
 	colors := appPalette(c)
 	value, err := doc.Eval("$"+token.Name, nil)
 	hex, _ := value.(string)

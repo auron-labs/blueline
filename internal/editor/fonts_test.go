@@ -1,11 +1,11 @@
 package editor
 
 import (
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 	"os"
 	"path/filepath"
-	"penpoc/internal/pen"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
 	"slices"
 	"strings"
 	"testing"
@@ -28,7 +28,7 @@ func fontAvailable(family string) bool {
 }
 
 const missingFontDocument = `{
-  "version": "2.22",
+  "version":"1",
   "themes": {"mode": ["Light", "Dark"]},
   "variables": {
     "font.body": {"type": "string", "value": [
@@ -46,7 +46,7 @@ const missingFontDocument = `{
 
 func TestSessionListsMissingFontsPerMode(t *testing.T) {
 	installed := installedFamily(t)
-	doc, err := pen.Parse(strings.NewReader(strings.Replace(missingFontDocument, "%s", installed, 1)), ".")
+	doc, err := mqt.Parse(strings.NewReader(strings.Replace(missingFontDocument, "%s", installed, 1)), ".")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestSessionListsMissingFontsPerMode(t *testing.T) {
 		t.Errorf("light: got %+v want %+v", got, want)
 	}
 
-	doc.ThemeOverride = pen.Theme{"mode": "Dark"}
+	doc.ThemeOverride = mqt.Theme{"mode": "Dark"}
 	s.InvalidateLayout()
 	s.layout()
 	want := []session.MissingFontUse{
@@ -80,17 +80,17 @@ func equalFontUse(a, b session.MissingFontUse) bool {
 func TestDashboardMarksDesignsWithMissingFonts(t *testing.T) {
 	installed := installedFamily(t)
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, ".pen"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, ".maquette"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	write := func(name, family string) {
-		doc := `{"version":"2.22","children":[{"id":"t","type":"text","content":"x","fontFamily":"` + family + `"}]}`
-		if err := os.WriteFile(filepath.Join(root, ".pen", name), []byte(doc), 0o644); err != nil {
+		doc := `{"version":"1","children":[{"id":"t","type":"text","content":"x","fontFamily":"` + family + `"}]}`
+		if err := os.WriteFile(filepath.Join(root, ".maquette", name), []byte(doc), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write("good.pen", installed)
-	write("bad.pen", "Nonexistent Sans")
+	write("good.mqt", installed)
+	write("bad.mqt", "Nonexistent Sans")
 	project := projects.Project{Name: "P", Path: root}
 	designs, err := projects.DiscoverDesigns(project)
 	if err != nil {

@@ -1,11 +1,11 @@
 package editor
 
 // comments.go: review comments pinned to layers. They are stored in the
-// document's penpoc extension (see pen.Comment) and drawn only as canvas
+// document's maquette extension (see mqt.Comment) and drawn only as canvas
 // chrome, so exports, screenshots and renders never show them.
 
 import (
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"strings"
 )
 
@@ -21,11 +21,11 @@ type commentState struct {
 // commentDraft is a comment being written; its anchor is a layer, else a point.
 type commentDraft struct {
 	nodeID string
-	point  *pen.CommentPoint
+	point  *mqt.CommentPoint
 	text   string
 }
 
-func (s *canvas) commentDetached(c pen.Comment) bool {
+func (s *canvas) commentDetached(c mqt.Comment) bool {
 	return c.NodeID != "" && s.CommentLayer(c.NodeID) == nil
 }
 
@@ -40,7 +40,7 @@ func (s *canvas) selectedAnchor() (string, bool) {
 // commentPosition is where a comment's pin sits in document space: the top
 // right corner of its layer, or its canvas point. Detached comments and
 // comments with no anchor have none.
-func (s *canvas) commentPosition(c pen.Comment) (P, bool) {
+func (s *canvas) commentPosition(c mqt.Comment) (P, bool) {
 	if c.Point != nil {
 		return P{c.Point.X, c.Point.Y}, true
 	}
@@ -55,7 +55,7 @@ func (s *canvas) commentPosition(c pen.Comment) (P, bool) {
 	return P{b.X + b.W, b.Y}, ok
 }
 
-func (cv *canvas) startCommentDraft(nodeID string, point *pen.CommentPoint) {
+func (cv *canvas) startCommentDraft(nodeID string, point *mqt.CommentPoint) {
 	cv.comments.draft = &commentDraft{nodeID: nodeID, point: point}
 	cv.comments.reveal, cv.showLayers = true, true
 }
@@ -65,7 +65,7 @@ func (s *canvas) saveCommentDraft() {
 	if d == nil || strings.TrimSpace(d.text) == "" {
 		return
 	}
-	c, err := s.WS.AddComment(pen.CommentByPerson, d.text, d.nodeID, d.point)
+	c, err := s.WS.AddComment(mqt.CommentByPerson, d.text, d.nodeID, d.point)
 	if err != nil {
 		s.Status = err.Error()
 		return
@@ -73,7 +73,7 @@ func (s *canvas) saveCommentDraft() {
 	s.comments.draft, s.comments.focus, s.comments.filter = nil, c.ID, "open"
 }
 
-func (cv *canvas) jumpToComment(c pen.Comment) {
+func (cv *canvas) jumpToComment(c mqt.Comment) {
 	cv.comments.focus = c.ID
 	if c.NodeID != "" {
 		if e := cv.CommentLayer(c.NodeID); e != nil {

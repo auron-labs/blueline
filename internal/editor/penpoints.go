@@ -6,9 +6,9 @@ package editor
 
 import (
 	"fmt"
+	"maquette/internal/mqt"
+	"maquette/internal/render"
 	"math"
-	"penpoc/internal/pen"
-	"penpoc/internal/render"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -63,12 +63,12 @@ func penGeometry(pts []penPoint, closed bool, ox, oy float64) string {
 	return b.String()
 }
 
-func penBounds(pts []penPoint) pen.Rect {
-	r := pen.Rect{}
+func penBounds(pts []penPoint) mqt.Rect {
+	r := mqt.Rect{}
 	first := true
 	grow := func(x, y float64) {
 		if first {
-			r = pen.Rect{X: x, Y: y}
+			r = mqt.Rect{X: x, Y: y}
 			first = false
 			return
 		}
@@ -178,9 +178,9 @@ func (cv *canvas) commitPen() {
 	}
 	parent := cv.DrawParent()
 	r := penBounds(pts)
-	var created *pen.Node
-	err := cv.WS.Edit("Pen path", func(d *pen.Document) error {
-		n := &pen.Node{Type: "path", ID: d.NewID("path"), Props: map[string]any{
+	var created *mqt.Node
+	err := cv.WS.Edit("Pen path", func(d *mqt.Document) error {
+		n := &mqt.Node{Type: "path", ID: d.NewID("path"), Props: map[string]any{
 			"x": r.X, "y": r.Y, "width": r.W, "height": r.H,
 			"geometry": penGeometry(pts, closed, r.X, r.Y),
 			"stroke":   "#202430", "strokeWidth": 2.0,
@@ -206,7 +206,7 @@ func (cv *canvas) commitPen() {
 // enterPathEdit loads a path node's geometry into editable points. The
 // node is first normalized so geometry coords equal doc coords minus
 // the node's x/y (geometry units → doc units, no viewBox scaling).
-func (cv *canvas) enterPathEdit(e *pen.Expanded) {
+func (cv *canvas) enterPathEdit(e *mqt.Expanded) {
 	n := e.Node
 	path := e.Path()
 	geom, _ := cv.Doc.EvalStr(n, "geometry", cv.Doc.ThemeAt(e))
@@ -246,7 +246,7 @@ func (cv *canvas) enterPathEdit(e *pen.Expanded) {
 		}
 	}
 	r := penBounds(pts)
-	err = cv.WS.Edit("Edit path", func(d *pen.Document) error {
+	err = cv.WS.Edit("Edit path", func(d *mqt.Document) error {
 		if tgt := d.Find(n.ID); tgt != nil {
 			n = tgt
 		}
@@ -274,7 +274,7 @@ func (cv *canvas) exitPathEdit() {
 	cv.pathEdit.sel = -1
 }
 
-func (cv *canvas) editNode() *pen.Expanded {
+func (cv *canvas) editNode() *mqt.Expanded {
 	if !cv.pathEdit.active() {
 		return nil
 	}
@@ -288,7 +288,7 @@ func (cv *canvas) writeBackPoints(label string) {
 	}
 	pts, closed := cv.pathEdit.pts, cv.pathEdit.closed
 	r := penBounds(pts)
-	cv.WS.EditSimple(label, func(d *pen.Document) {
+	cv.WS.EditSimple(label, func(d *mqt.Document) {
 		n := e.Node
 		if tgt := d.Find(n.ID); tgt != nil {
 			n = tgt
@@ -536,7 +536,7 @@ func (cv *canvas) splitAtPoint() {
 	cv.pathEdit.sel = -1
 	e := cv.editNode()
 	r2 := penBounds(tail)
-	err := cv.WS.Edit("Split path", func(d *pen.Document) error {
+	err := cv.WS.Edit("Split path", func(d *mqt.Document) error {
 		if e != nil {
 			n := e.Node
 			if tgt := d.Find(n.ID); tgt != nil {
@@ -548,7 +548,7 @@ func (cv *canvas) splitAtPoint() {
 			n.Set("width", r.W)
 			n.Set("height", r.H)
 			n.Set("geometry", penGeometry(cv.pathEdit.pts, false, r.X, r.Y))
-			nn := &pen.Node{Type: "path", ID: d.NewID("path"), Props: map[string]any{
+			nn := &mqt.Node{Type: "path", ID: d.NewID("path"), Props: map[string]any{
 				"x": r2.X, "y": r2.Y, "width": r2.W, "height": r2.H,
 				"geometry":    penGeometry(tail, false, r2.X, r2.Y),
 				"stroke":      n.Str("stroke"),
@@ -565,7 +565,7 @@ func (cv *canvas) splitAtPoint() {
 	cv.pathEdit.path = ""
 }
 
-func (cv *canvas) startTextEdit(e *pen.Expanded) {
+func (cv *canvas) startTextEdit(e *mqt.Expanded) {
 	cv.textEdit.path = e.Path()
 	cv.textEdit.buf, _ = cv.Doc.EvalStr(e.Node, "content", cv.Doc.ThemeAt(e))
 	cv.Sel = []string{cv.textEdit.path}
@@ -580,7 +580,7 @@ func (cv *canvas) liveTextEdit() {
 		return
 	}
 	cv.WS.Coalesce("text:" + cv.textEdit.path)
-	cv.WS.EditSimple("Edit text", func(d *pen.Document) { cv.setProp(e, "content", cv.textEdit.buf) })
+	cv.WS.EditSimple("Edit text", func(d *mqt.Document) { cv.setProp(e, "content", cv.textEdit.buf) })
 }
 
 func (cv *canvas) commitTextEdit() {

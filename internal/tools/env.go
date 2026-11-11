@@ -5,10 +5,10 @@ package tools
 
 import (
 	"errors"
-	"penpoc/internal/agent"
-	"penpoc/internal/history"
-	"penpoc/internal/projects"
-	"penpoc/internal/session"
+	"maquette/internal/agent"
+	"maquette/internal/history"
+	"maquette/internal/projects"
+	"maquette/internal/session"
 )
 
 type Env interface {
@@ -41,4 +41,4 @@ var ErrNoBrowser = errors.New("the design has no editor window with a browser")
 
 type needsEditor string
 
-func (e needsEditor) Error() string { return string(e) + " needs the Penpoc editor" }
+func (e needsEditor) Error() string { return string(e) + " needs the Maquette editor" }

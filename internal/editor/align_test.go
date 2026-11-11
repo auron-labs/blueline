@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"penpoc/internal/pen"
+	"maquette/internal/mqt"
 	"strings"
 	"testing"
 )
@@ -10,7 +10,7 @@ import (
 // document space and parent-relative x/y moves them to the wrong place.
 // In document space: a 140..180 (w40), b 200..300 (w100), c 330..350 (w20);
 // the stack's children are placed by auto layout.
-const alignDoc = `{"version":"2.22","children":[
+const alignDoc = `{"version":"1","children":[
  {"type":"frame","id":"screen","x":100,"y":50,"width":500,"height":400,"layout":"none","children":[
   {"type":"frame","id":"box","x":30,"y":40,"width":300,"height":200,"layout":"none","children":[
    {"type":"rectangle","id":"b","x":70,"y":60,"width":100,"height":30},
@@ -23,7 +23,7 @@ func alignSession(t *testing.T, ids ...string) *canvas {
 	t.Helper()
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
-	doc, err := pen.Parse(strings.NewReader(alignDoc), t.TempDir())
+	doc, err := mqt.Parse(strings.NewReader(alignDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
