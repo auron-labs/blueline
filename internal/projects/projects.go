@@ -177,7 +177,11 @@ func Relink(ps []Project, index int, path string) ([]Project, error) {
 		return ps, e
 	}
 	for i, x := range ps {
-		if i != index && x.Path == p {
+		if i == index {
+			continue
+		}
+		existing, err := projectLocation(x.Path)
+		if x.Path == p || (err == nil && existing == p) {
 			return ps, errors.New("folder is already registered")
 		}
 	}

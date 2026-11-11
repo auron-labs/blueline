@@ -314,6 +314,22 @@ func TestImportWithoutDependenciesLeavesOnlyTheDesign(t *testing.T) {
 	}
 }
 
+func TestRelinkRefusesAFolderRegisteredThroughASymlink(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	ps := []Project{{Name: "A", Path: link}, {Name: "B", Path: t.TempDir()}}
+	if err := os.MkdirAll(DesignDir(real), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Relink(ps, 1, real); err == nil {
+		t.Fatal("relinked onto a folder another project already uses")
+	}
+}
+
 func TestRenamedDesignKeepsLastDesignAndSystemLink(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := t.TempDir()
