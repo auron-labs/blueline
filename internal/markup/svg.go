@@ -87,8 +87,7 @@ func (w *svgWriter) node(e *mqt.Expanded, r mqt.Rect) {
 	strokes := mqt.ResolvePaints(nil, d, n.Props["stroke"], t)
 	stroke := ""
 	if c, ok := topColor(strokes); ok {
-		sw, _ := d.EvalNum(n, "strokeWidth", t)
-		stroke = fmt.Sprintf(` stroke="%s" stroke-width="%g"`, svgColor(c), max(sw, 0.5))
+		stroke = fmt.Sprintf(` stroke="%s" stroke-width="%g"`, svgColor(c), d.StrokeWidth(n, t))
 	}
 	opacity := 1.0
 	if o, ok := d.EvalNum(n, "opacity", t); ok && o < 1 {
@@ -308,17 +307,26 @@ func (w *svgWriter) embeddedImage(shape func(string) string, src string, x, y, w
 
 func (w *svgWriter) text(e *mqt.Expanded, r mqt.Rect, fills []mqt.Paint, t mqt.Theme, opacity float64) {
 	n, d := e.Node, w.src.Doc
-	fill := "none"
-	if c, ok := topColor(fills); ok {
-		fill = svgColor(c)
+	// Unfilled text draws in the editor's default ink, as the renderer does.
+	ink := ui.RGB(32, 36, 48)
+	if n.Type == "note" {
+		ink = ui.RGB(60, 50, 10)
 	}
+	if c, ok := topColor(fills); ok {
+		ink = c
+	}
+	fill := svgColor(ink)
 	content, _ := d.EvalStr(n, "content", t)
 	fs, _ := d.EvalNum(n, "fontSize", t)
 	if fs <= 0 {
 		fs = 16
 	}
 	if n.Type == "note" {
-		fmt.Fprintf(&w.body, `<rect x="%g" y="%g" width="%g" height="%g" rx="4" fill="#FEE484"/>`, r.X, r.Y, r.W, r.H)
+		background := "#FEE484"
+		if c, ok := render.EvalColor(d, n.Props["color"], t); ok {
+			background = svgColor(c)
+		}
+		fmt.Fprintf(&w.body, `<rect x="%g" y="%g" width="%g" height="%g" rx="4" fill="%s"/>`, r.X, r.Y, r.W, r.H, background)
 	}
 	fmt.Fprintf(&w.body, `<text x="%g" y="%g" font-size="%g" fill="%s"%s>%s</text>`,
 		r.X, r.Y+fs*0.85, fs, fill, opacityAttr(opacity), xmlEscape(content))
