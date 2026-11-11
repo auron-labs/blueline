@@ -44,8 +44,10 @@ var lucideAliases = map[string]string{
 // hyphens, so "Arrow_Right" finds arrow-right.
 func Canonical(name string) string {
 	name = strings.ToLower(strings.TrimSpace(name))
-	return strings.NewReplacer("_", "-", " ", "-").Replace(name)
+	return canonicalReplacer.Replace(name)
 }
+
+var canonicalReplacer = strings.NewReplacer("_", "-", " ", "-")
 
 // iconData holds the Material Symbols and Phosphor sets, one gzipped file per
 // style or weight, written by `go generate ./internal/icons`.
