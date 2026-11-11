@@ -182,7 +182,7 @@ func (d *Document) planBindingReplay(vendored *Document) (*bindingReplay, error)
 		}
 		plan.systemPath = CanonicalDocumentPath(vendored.ImportPath(alias))
 		var err error
-		if plan.system, err = readBindingSystem(plan.systemPath); err != nil {
+		if plan.system, err = OpenBindingSystem(plan.systemPath); err != nil {
 			return nil, fmt.Errorf("design system for the bindings: %w", err)
 		}
 	}

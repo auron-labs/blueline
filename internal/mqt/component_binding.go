@@ -104,8 +104,8 @@ func (d *Document) unbindAll() {
 	lib.Bindings, lib.BindingImport = nil, nil
 }
 
-// readBindingSystem loads the design system at path for binding.
-func readBindingSystem(path string) (*Document, error) {
+// OpenBindingSystem loads the design system at path for binding.
+func OpenBindingSystem(path string) (*Document, error) {
 	system, err := ReadDesignSystem(path)
 	if err != nil {
 		return nil, err
@@ -151,7 +151,7 @@ func (w *Workspace) BindContract(systemPath string, targets map[string]BindingTa
 	if systemPath != "" {
 		systemPath = CanonicalDocumentPath(systemPath)
 		var err error
-		if system, err = readBindingSystem(systemPath); err != nil {
+		if system, err = OpenBindingSystem(systemPath); err != nil {
 			return err
 		}
 	}
@@ -427,6 +427,3 @@ func (d *Document) ProposeBindings(system *Document) []BindingProposal {
 	}
 	return out
 }
-
-// OpenBindingSystem loads the design system at path for proposing bindings.
-func OpenBindingSystem(path string) (*Document, error) { return readBindingSystem(path) }
