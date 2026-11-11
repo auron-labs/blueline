@@ -214,7 +214,7 @@ func (a *editorApp) agentView(c *ui.Context) {
 				composer.Border(1, colors.border)
 			}
 			composer.Children(func() {
-				ui.TextArea(c.Key("agent-prompt"), &p.prompt).Height(70).FillWidth().Placeholder("Ask the agent to design something, or type / for skills…").Label("Message to agent").Disabled(p.running).OnTextKey(a.skillMenuKey).OnPaste(p.pasteIntoPrompt)
+				ui.TextArea(c.Key("agent-prompt"), &p.prompt).Height(70).FillWidth().Placeholder("Ask the agent to design something, or type / for skills… (⌘/Ctrl+Enter to send)").Label("Message to agent").Disabled(p.running).OnTextKey(a.composerKey).OnPaste(p.pasteIntoPrompt)
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					components.Button(c, "+ File", components.ButtonSecondary).Label("Attach files").Disabled(p.running || a.win == nil).OnClick(a.attachAgentFiles)
 					components.Button(c, "/ Skill", components.ButtonSecondary).Label("Choose skill").Disabled(p.running).OnClick(func() { p.skillMenu = !p.skillMenu })
@@ -281,6 +281,18 @@ func (a *editorApp) sendBlocked() bool {
 	p := a.panel()
 	_, hasProvider := p.selectedProvider()
 	return strings.TrimSpace(p.prompt) == "" || !hasProvider || p.discovering || p.running || a.agentBusyElsewhere()
+}
+
+// composerKey sends on Cmd/Ctrl+Enter with the same guards as the send
+// button; plain Enter stays a newline (or picks a skill, see skillMenuKey).
+func (a *editorApp) composerKey(k ui.TextKey) bool {
+	if k.Key == ui.KeyEnter && k.Mods&(ui.Cmd|ui.Ctrl) != 0 {
+		if a.win != nil && !a.sendBlocked() {
+			a.startAgent()
+		}
+		return true
+	}
+	return a.skillMenuKey(k)
 }
 
 func (a *editorApp) startAgent() {
