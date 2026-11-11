@@ -175,26 +175,40 @@ func (d *Document) scaleInstance(ref *Node, factor float64) error {
 	for k, v := range own {
 		ref.Set(k, v)
 	}
-	var walk func(e *Expanded, prefix string) error
-	walk = func(e *Expanded, prefix string) error {
+	// Paths come from the expansion itself and overrides here change only
+	// properties, so every path stays valid while the map is assembled.
+	all := map[string]any{}
+	for k, v := range ref.descendantsMap() {
+		all[k] = v
+	}
+	changed := false
+	var walk func(e *Expanded, prefix string)
+	walk = func(e *Expanded, prefix string) {
 		for _, k := range e.Children {
 			path := prefix + k.Source.ID
 			if changes := scaledProps(k.Node.Type, k.Node.Props, factor); len(changes) > 0 {
-				if err := d.SetOverride(ref, path, changes); err != nil {
-					return err
+				spec := map[string]any{}
+				if existing, ok := all[path].(map[string]any); ok {
+					spec = CloneValue(existing).(map[string]any)
 				}
+				for key, v := range changes {
+					spec[key] = CloneValue(v)
+				}
+				all[path] = spec
+				changed = true
 			}
 			next := prefix
 			if k.Source.Type == "ref" {
 				next += k.Source.ID + "/"
 			}
-			if err := walk(k, next); err != nil {
-				return err
-			}
+			walk(k, next)
 		}
-		return nil
 	}
-	return walk(root, "")
+	walk(root, "")
+	if changed {
+		ref.Set("descendants", all)
+	}
+	return nil
 }
 
 func scaledProps(nodeType string, props map[string]any, f float64) map[string]any {
