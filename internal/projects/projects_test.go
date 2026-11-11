@@ -295,6 +295,25 @@ func TestProjectImportFailureCleansStaging(t *testing.T) {
 	}
 }
 
+func TestImportWithoutDependenciesLeavesOnlyTheDesign(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	ps, _, err := Register(nil, "Example", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "plain.mqt")
+	if err := os.WriteFile(source, []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportDesign(ps[0], source); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(ps[0].Path, ".maquette"))
+	if err != nil || len(entries) != 1 || entries[0].Name() != "plain.mqt" {
+		t.Fatalf("design folder after import: %v %v", entries, err)
+	}
+}
+
 func TestRenamedDesignKeepsLastDesignAndSystemLink(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := t.TempDir()

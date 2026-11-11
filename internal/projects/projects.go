@@ -660,6 +660,9 @@ func ImportDesign(p Project, source string) (string, error) {
 		return "", err
 	}
 	keep = true
+	// The bundle holds the design's dependencies; with none it is empty and
+	// would be left behind as clutter, so remove it (Remove fails if not empty).
+	_ = os.Remove(bundle)
 	return path, nil
 }
 
