@@ -372,12 +372,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 		s.Status = err.Error()
 		return
 	}
-	s.Sel = nil
-	for _, n := range newNodes {
-		if e := s.FindPath(n.ID); e != nil {
-			s.Sel = append(s.Sel, e.Path())
-		}
-	}
+	_ = s.SelectByID(nodeIDs(newNodes))
 }
 
 // alignTarget returns the selected layers an align or distribute can move and
@@ -542,9 +537,7 @@ func (s *canvas) wrapFrame() {
 		s.Status = err.Error()
 		return
 	}
-	if e := s.FindPath(f.ID); e != nil {
-		s.Sel = []string{e.Path()}
-	}
+	_ = s.SelectByID([]string{f.ID})
 }
 
 func (s *canvas) setFlex(on bool) {

@@ -2,6 +2,7 @@ package editor
 
 import (
 	"maquette/internal/mqt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -277,5 +278,71 @@ func TestCanvasShowsDocumentChanges(t *testing.T) {
 	after := tt.Image().RGBAAt(x, y)
 	if after == before || after.R != 255 {
 		t.Fatalf("canvas pixel %v after edit, was %v", after, before)
+	}
+}
+
+// nestedDoc places a free-layout frame away from the canvas origin so that
+// parent-relative and document-space positions differ.
+const nestedDoc = `{"version":"1","children":[
+ {"type":"frame","id":"box","x":100,"y":50,"width":400,"height":300,"layout":"none","children":[
+  {"type":"rectangle","id":"a","x":10,"y":10,"width":60,"height":40},
+  {"type":"rectangle","id":"b","x":80,"y":10,"width":20,"height":20},
+  {"type":"rectangle","id":"c","x":110,"y":10,"width":20,"height":20},
+  {"type":"path","id":"p","x":10,"y":100,"width":50,"height":50,"geometry":"M0 0 L25 0 L50 50","stroke":"#000000"}]}]}`
+
+func nestedSession(t *testing.T) *canvas {
+	t.Helper()
+	doc, err := mqt.Parse(strings.NewReader(nestedDoc), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newCanvas(doc)
+	s.panX, s.panY = 0, 0
+	return s
+}
+
+func childIDs(n *mqt.Node) string {
+	var ids []string
+	for _, k := range n.Children {
+		ids = append(ids, k.ID)
+	}
+	return strings.Join(ids, ",")
+}
+
+func TestCreateActionsSelectTheirNestedResult(t *testing.T) {
+	s := nestedSession(t)
+	box := s.Doc.FindLocal("box")
+	for _, tc := range []struct {
+		name string
+		sel  []string
+		run  func()
+	}{
+		{"duplicate", []string{"box/a"}, s.duplicate},
+		{"group", []string{"box/a", "box/b"}, s.groupSelection},
+		{"wrap in frame", []string{"box/c"}, s.wrapFrame},
+	} {
+		s.Sel = tc.sel
+		tc.run()
+		if len(s.Sel) != 1 || !strings.HasPrefix(s.Sel[0], "box/") || s.FindPath(s.Sel[0]) == nil || slices.Contains(tc.sel, s.Sel[0]) {
+			t.Errorf("%s selected %v, want the new layer inside box (%s)", tc.name, s.Sel, childIDs(box))
+		}
+	}
+}
+
+func TestOptionDragOfANestedLayerMovesTheCopy(t *testing.T) {
+	s := nestedSession(t)
+	s.snapOn = false
+	s.Sel = []string{"box/a"}
+	s.press(P{140, 80}, ui.InputEvent{Mods: ui.Alt})
+	s.dragMove(P{170, 80}, ui.InputEvent{Mods: ui.Alt})
+	s.drop(P{170, 80}, ui.InputEvent{Mods: ui.Alt})
+	if x := s.Doc.FindLocal("a").NumOr("x", 0); x != 10 {
+		t.Errorf("original moved to x %v, want 10", x)
+	}
+	if len(s.Sel) != 1 || s.Sel[0] == "box/a" {
+		t.Fatalf("selection after ⌥-drag = %v, want the copy", s.Sel)
+	}
+	if x := s.FindPath(s.Sel[0]).Node.NumOr("x", 0); x != 52 {
+		t.Errorf("copy at x %v, want 52 (offset 12 plus the 30px drag)", x)
 	}
 }

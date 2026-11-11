@@ -1234,9 +1234,7 @@ func (s *canvas) finishDraw(g *gesture) {
 	}
 	s.Tool = session.ToolSelect
 	if created != nil {
-		if e := s.FindPath(created.ID); e != nil {
-			s.Sel = []string{e.Path()}
-		}
+		_ = s.SelectByID([]string{created.ID})
 	}
 }
 
@@ -1503,12 +1501,7 @@ func (s *canvas) duplicate() {
 		}
 	})
 	if len(created) > 0 {
-		s.Sel = nil
-		for _, n := range created {
-			if e := s.FindPath(n.ID); e != nil {
-				s.Sel = append(s.Sel, e.Path())
-			}
-		}
+		_ = s.SelectByID(nodeIDs(created))
 	}
 }
 
@@ -1542,9 +1535,7 @@ func (s *canvas) groupSelection() {
 		s.Status = err.Error()
 		return
 	}
-	if e := s.FindPath(g.ID); e != nil {
-		s.Sel = []string{e.Path()}
-	}
+	_ = s.SelectByID([]string{g.ID})
 }
 
 func (s *canvas) ungroup() {
@@ -1634,9 +1625,7 @@ func (s *canvas) createComponent() {
 	s.WS.EditSimple("Create component", func(d *mqt.Document) {
 		g.Set("reusable", true)
 	})
-	if e := s.FindPath(g.ID); e != nil {
-		s.Sel = []string{e.Path()}
-	}
+	_ = s.SelectByID([]string{g.ID})
 }
 
 func (s *canvas) insertInstance(comp *mqt.Node, at P) {
@@ -1652,9 +1641,7 @@ func (s *canvas) insertInstanceID(id string, at P) {
 		s.Status = err.Error()
 		return
 	}
-	if e := s.FindPath(n.ID); e != nil {
-		s.Sel = []string{e.Path()}
-	}
+	_ = s.SelectByID([]string{n.ID})
 }
 
 func (s *canvas) detachInstance() {
@@ -1671,7 +1658,7 @@ func (s *canvas) detachInstance() {
 		}
 		done = append(done, n.ID)
 	}
-	s.Sel = done
+	_ = s.SelectByID(done)
 }
 
 // goToComponent selects the selected instance's origin on the canvas.

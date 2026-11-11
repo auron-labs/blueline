@@ -197,9 +197,7 @@ func (cv *canvas) commitPen() {
 		return
 	}
 	if created != nil {
-		if e := cv.FindPath(created.ID); e != nil {
-			cv.Sel = []string{e.Path()}
-		}
+		_ = cv.SelectByID([]string{created.ID})
 	}
 }
 
