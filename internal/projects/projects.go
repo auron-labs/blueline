@@ -289,7 +289,7 @@ func readDesign(path, file string, fi os.FileInfo) Design {
 	return d
 }
 
-// watchProjectDesigns keeps disk discovery off the UI thread and refreshes the
+// WatchDesigns keeps disk discovery off the UI thread and refreshes the
 // currently selected project until the dashboard closes.
 func WatchDesigns(selections <-chan Project, stop <-chan struct{}, interval time.Duration, publish func(Project, []Design, error)) {
 	ticker := time.NewTicker(interval)
