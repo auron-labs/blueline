@@ -59,7 +59,9 @@ func (p Provider) Options(ctx context.Context, dir string) (Options, error) {
 // codexOptions reads the model catalog the installed Codex reports, keeping
 // the models it lists for selection.
 func codexOptions(ctx context.Context, executable string) (Options, error) {
-	out, err := exec.CommandContext(ctx, executable, "debug", "models").Output()
+	cmd := exec.CommandContext(ctx, executable, "debug", "models")
+	isolateAgentProcess(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return Options{}, fmt.Errorf("list Codex models: %w", err)
 	}
