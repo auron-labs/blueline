@@ -13,10 +13,12 @@ import (
 )
 
 // twEncode writes a CSS value inside an arbitrary-value class, where spaces
-// are written as underscores.
+// are written as underscores and a literal underscore is escaped.
 func twEncode(v string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(v, `\`, `\\`), " ", "_")
+	return twEscaper.Replace(v)
 }
+
+var twEscaper = strings.NewReplacer(`\`, `\\`, "_", `\_`, " ", "_")
 
 var (
 	twNamed = map[cssDecl]string{
