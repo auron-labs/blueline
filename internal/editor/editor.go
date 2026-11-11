@@ -1630,6 +1630,8 @@ func (s *canvas) createComponent() {
 		})
 		return
 	}
+	s.WS.BeginGesture()
+	defer s.WS.EndGesture()
 	g, err := s.WS.Group(nodes, "Create component")
 	if err != nil {
 		s.Status = err.Error()

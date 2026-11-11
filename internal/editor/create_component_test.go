@@ -35,3 +35,35 @@ func TestCanCreateComponentOnlyForPlainLayers(t *testing.T) {
 		t.Fatal("createComponent did not mark the layer reusable")
 	}
 }
+
+func TestCreateComponentFromSeveralLayersIsOneUndoStep(t *testing.T) {
+	s := nestedSession(t)
+	s.Sel = []string{"box/a", "box/b"}
+	s.createComponent()
+	if s.WS.UndoDepth() != 1 {
+		t.Fatalf("undo depth %d, want 1", s.WS.UndoDepth())
+	}
+	if len(s.Sel) != 1 || !strings.HasPrefix(s.Sel[0], "box/") || !s.FindPath(s.Sel[0]).Node.Reusable() {
+		t.Fatalf("selection after create component = %v, want the new component inside box", s.Sel)
+	}
+	s.WS.Undo()
+	if got := childIDs(s.Doc.FindLocal("box")); got != "a,b,c,p" {
+		t.Errorf("after one undo box holds %s, want a,b,c,p", got)
+	}
+}
+
+func TestInstanceInsertAndDetachInsideAFrame(t *testing.T) {
+	s := nestedSession(t)
+	s.Doc.FindLocal("a").Set("reusable", true)
+	s.InvalidateLayout()
+	s.Enter = "box"
+	s.insertInstanceID("a", P{5, 6})
+	if len(s.Sel) != 1 || !strings.HasPrefix(s.Sel[0], "box/") {
+		t.Fatalf("selection after inserting an instance = %v, want it inside box", s.Sel)
+	}
+	inserted := s.Sel[0]
+	s.detachInstance()
+	if len(s.Sel) != 1 || s.Sel[0] != inserted || s.FindPath(inserted).Node.Type == "ref" {
+		t.Errorf("selection after detach = %v, want the detached layer at %s", s.Sel, inserted)
+	}
+}
