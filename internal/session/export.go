@@ -23,13 +23,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// exportBox returns the selection's union box (whole doc when nothing is
-// selected) plus its expanded roots.
-func (s *Session) exportBox() (mqt.Rect, []*mqt.Expanded) {
+// exportBox returns the selection's union box, or the whole document's when
+// nothing is selected.
+func (s *Session) exportBox() mqt.Rect {
 	if b, ok := s.SelBox(); ok {
-		return b, s.Layout().Roots
+		return b
 	}
-	return s.documentBox(), s.Layout().Roots
+	return s.documentBox()
 }
 
 func (s *Session) documentBox() mqt.Rect {
@@ -66,7 +66,7 @@ func (s *Session) renderRegion(box mqt.Rect, scale float64) *image.RGBA {
 }
 
 func (s *Session) renderSelection(scale float64) (*image.RGBA, error) {
-	box, _ := s.exportBox()
+	box := s.exportBox()
 	if box.W <= 0 || box.H <= 0 {
 		return nil, errors.New("nothing to export")
 	}
@@ -103,7 +103,7 @@ func (s *Session) ExportImageAs(path, format string, scale float64) error {
 	}
 	var buf bytes.Buffer
 	if format == "pdf" {
-		box, _ := s.exportBox()
+		box := s.exportBox()
 		err = writePDF(&buf, []pdfPage{{img: img, w: box.W, h: box.H}})
 	} else {
 		err = encodeImage(&buf, img, format)
@@ -137,7 +137,7 @@ func encodeImage(w io.Writer, img image.Image, format string) error {
 }
 
 func (s *Session) ExportSVG(path string) error {
-	box, roots := s.exportBox()
+	box, roots := s.exportBox(), s.Layout().Roots
 	return os.WriteFile(path, []byte(markup.SVG(s.markupSource(box, roots))), 0o644)
 }
 

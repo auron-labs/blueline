@@ -18,7 +18,7 @@ func (s *Session) markupSource(box mqt.Rect, roots []*mqt.Expanded) markup.Sourc
 // buildMarkup renders the selection (the whole design when nothing is
 // selected) into the files for opts.
 func (s *Session) buildMarkup(opts markup.Options) (*markup.Result, error) {
-	box, _ := s.exportBox()
+	box := s.exportBox()
 	return markup.Build(s.markupSource(box, s.selectionRoots()), opts)
 }
 
