@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"os"
 	"path/filepath"
 	"penpoc/internal/projects"
 	"testing"
@@ -72,5 +73,44 @@ func TestNavListHeightSnapsToWholeRows(t *testing.T) {
 func TestProjectCountPluralises(t *testing.T) {
 	if projectCount(1) != "1 project" || projectCount(2) != "2 projects" || projectCount(0) != "0 projects" {
 		t.Fatal("bad pluralisation")
+	}
+}
+
+// renamingDocument renames its file on disk, as a mygo document does.
+type renamingDocument struct {
+	pathDocument
+	renamed []string
+}
+
+func (d *renamingDocument) Rename(name string) error {
+	to := filepath.Join(filepath.Dir(d.path), name)
+	if err := os.Rename(d.path, to); err != nil {
+		return err
+	}
+	d.path = to
+	d.renamed = append(d.renamed, name)
+	return nil
+}
+
+func (d *renamingDocument) State() mygo.DocumentState {
+	return mygo.DocumentState{Name: filepath.Base(d.path), Path: d.path}
+}
+
+func TestRenameDesignKeepsPenExtensionAndSkipsNoChange(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "core.pen")
+	if err := os.WriteFile(path, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := &editorApp{}
+	doc := &renamingDocument{pathDocument: pathDocument{path: path}}
+	a.renameDesign(doc, "  home  ")
+	a.renameDesign(doc, "home.pen")
+	a.renameDesign(doc, "")
+	if got := doc.renamed; len(got) != 1 || got[0] != "home.pen" {
+		t.Fatalf("renamed to %q; want only home.pen", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "home.pen")); err != nil {
+		t.Fatal(err)
 	}
 }

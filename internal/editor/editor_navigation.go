@@ -9,6 +9,7 @@ import (
 	"penpoc/internal/projects"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -27,7 +28,10 @@ type editorNavigation struct {
 	path           string
 	documentPath   string
 	switcher       bool
-	folded         bool // the sidebar's designs list is hidden
+	renaming       string // path of the open design whose file is being renamed
+	renameName     string
+	focus          string // desired focus, for the rename field
+	folded         bool   // the sidebar's designs list is hidden
 	creating       bool
 	closed         bool
 	refresh        chan string
@@ -148,26 +152,37 @@ func (a *editorApp) documentbar(c *ui.Context) {
 					open = append(open, a.doc)
 				}
 				for _, doc := range open {
-					st := doc.State()
-					key := fmt.Sprintf("document-%p", doc)
-					ui.Row(c.Key(key)).Gap(2).AlignItems(ui.Center).Radius(5).Children(func() {
-						variant := components.ButtonGhost
-						if doc == a.doc {
-							variant = components.ButtonSecondary
-						}
-						label := st.Name
-						if st.Edited {
-							label += " •"
-						}
-						components.Button(c, label, variant).FontSize(12).Padding(6, 10).OnClick(func() {
-							if peer := editorApps[doc.Window()]; peer != nil {
-								peer.selectTab()
-							}
-						}).Tooltip(st.Path)
-						components.IconButton(c, lucide.X(), "Close "+st.Name, components.IconButtonCompact).OnClick(doc.Close)
-					})
+					a.designTab(c, doc)
 				}
-				components.IconButton(c, lucide.Plus(), "New document", components.IconButtonCompact).OnClick(a.newNavigationDocument)
+				components.IconButton(c, lucide.Plus(), "New or open design", components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
+					if m.Item("New design").Chosen() {
+						a.newNavigationDocument()
+					}
+					var closed []projects.Design
+					if a.activeProject() != nil {
+						for _, design := range a.nav.designs {
+							if !slices.ContainsFunc(open, func(doc documentHandle) bool {
+								return pen.CanonicalDocumentPath(doc.Path()) == pen.CanonicalDocumentPath(design.Path)
+							}) {
+								closed = append(closed, design)
+							}
+						}
+					}
+					if len(closed) > 0 {
+						m.Separator()
+					}
+					for _, design := range closed {
+						if m.Item(filepath.Base(design.Path)).Chosen() {
+							a.openNavigationDocument(design.Path)
+						}
+					}
+					m.Separator()
+					if m.Item("Open file…").Chosen() {
+						if _, err := docs.OpenDialog(); err != nil && !errors.Is(err, mygo.ErrCanceled) {
+							reportError(err)
+						}
+					}
+				})
 			})
 		})
 		if a.doc != nil {
@@ -175,6 +190,79 @@ func (a *editorApp) documentbar(c *ui.Context) {
 				Disabled(a.doc.Path() == "").OnClick(a.openVersionBrowser)
 		}
 	})
+}
+
+// designTab is one open design's tab. Double-clicking it, or choosing Rename
+// from its menu, renames the design's file.
+func (a *editorApp) designTab(c *ui.Context, doc documentHandle) {
+	p := appPalette(c)
+	st := doc.State()
+	ui.Row(c.Key(fmt.Sprintf("document-%p", doc))).Gap(2).AlignItems(ui.Center).Radius(5).Children(func() {
+		variant := components.ButtonGhost
+		if doc == a.doc {
+			variant = components.ButtonSecondary
+		}
+		label := st.Name
+		if st.Edited {
+			label += " •"
+		}
+		tab := components.Button(c, label, variant).FontSize(12).Padding(6, 10).Tooltip(st.Path)
+		startRename := func() {
+			if st.Path == "" {
+				// An unsaved draft is named by saving it.
+				if err := doc.Rename(""); err != nil && !errors.Is(err, mygo.ErrCanceled) {
+					reportError(err)
+				}
+				return
+			}
+			a.nav.renaming, a.nav.renameName, a.nav.focus = st.Path, st.Name, "rename"
+		}
+		if tab.Clicked() {
+			if peer := editorApps[doc.Window()]; peer != nil {
+				peer.selectTab()
+			}
+		}
+		if tab.DoubleClicked() {
+			startRename()
+		}
+		tab.ContextMenu(func(m *ui.Menu) {
+			if m.Item("Rename…").Chosen() {
+				startRename()
+			}
+			if m.Item("Close").Chosen() {
+				doc.Close()
+			}
+		})
+		renaming := st.Path != "" && a.nav.renaming == st.Path
+		components.Popover(c, tab, &renaming, func(panel ui.Element) {
+			panel.Width(280).Padding(8).Gap(6).Background(p.raised).Children(func() {
+				components.Text(c, "Rename file").FontSize(11).TextColor(p.muted)
+				input := ui.TextInput(c.Key("rename"), &a.nav.renameName).FillWidth().Label("File name").FocusBind(&a.nav.focus, "rename")
+				if input.Submitted() {
+					a.renameDesign(doc, a.nav.renameName)
+					renaming = false
+				}
+			})
+		})
+		if !renaming && a.nav.renaming == st.Path {
+			a.nav.renaming = ""
+		}
+		components.IconButton(c, lucide.X(), "Close "+st.Name, components.IconButtonCompact).OnClick(doc.Close)
+	})
+}
+
+// renameDesign renames the design's file to name, keeping the .pen extension.
+func (a *editorApp) renameDesign(doc documentHandle, name string) {
+	name = strings.TrimSpace(name)
+	if name == "" || name == doc.State().Name {
+		return
+	}
+	if !strings.HasSuffix(name, ".pen") {
+		name += ".pen"
+	}
+	if _, err := renameOpenDesign(doc, name); err != nil {
+		reportError(err)
+	}
 }
 
 func (a *editorApp) projectSwitcher(c *ui.Context) {
@@ -331,7 +419,12 @@ func renameProjectDesign(from, to string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := doc.Rename(filepath.Base(to)); err != nil {
+	return renameOpenDesign(doc, filepath.Base(to))
+}
+
+func renameOpenDesign(doc documentHandle, name string) (string, error) {
+	from := doc.Path()
+	if err := doc.Rename(name); err != nil {
 		return "", err
 	}
 	if err := projects.RenameRememberedDesign(from, doc.Path()); err != nil {

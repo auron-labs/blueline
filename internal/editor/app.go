@@ -30,6 +30,7 @@ type documentHandle interface {
 	Path() string
 	State() mygo.DocumentState
 	Close()
+	Rename(name string) error
 	Window() *mygo.Window
 	OnStateChange(func(mygo.DocumentState)) func()
 }

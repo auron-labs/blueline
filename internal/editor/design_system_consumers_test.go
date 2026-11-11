@@ -117,6 +117,7 @@ type pathDocument struct{ path string }
 func (d pathDocument) Path() string                                  { return d.path }
 func (d pathDocument) State() mygo.DocumentState                     { return mygo.DocumentState{Path: d.path} }
 func (d pathDocument) Close()                                        {}
+func (d pathDocument) Rename(string) error                           { return nil }
 func (d pathDocument) Window() *mygo.Window                          { return nil }
 func (d pathDocument) OnStateChange(func(mygo.DocumentState)) func() { return func() {} }
 
