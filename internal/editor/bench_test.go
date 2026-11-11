@@ -22,14 +22,9 @@ var editorBenchKinds = []struct {
 	{"image-heavy", benchdoc.ImageHeavy, "b0-r0-c0-cap"},
 }
 
-type benchSession struct {
-	*session.Session
-	open func() *session.Session
-}
-
 // forEachEditorKind runs fn as one sub-benchmark per document kind with a
-// refreshed session and the deterministic text measurer installed.
-func forEachEditorKind(b *testing.B, fn func(b *testing.B, bs benchSession, editID string)) {
+// freshly opened session.
+func forEachEditorKind(b *testing.B, fn func(b *testing.B, s *session.Session, editID string)) {
 	for _, k := range editorBenchKinds {
 		b.Run(k.name, func(b *testing.B) {
 			dir := b.TempDir()
@@ -41,24 +36,20 @@ func forEachEditorKind(b *testing.B, fn func(b *testing.B, bs benchSession, edit
 			if err != nil {
 				b.Fatal(err)
 			}
-			open := func() *session.Session {
-				doc, err := mqt.Parse(strings.NewReader(string(data)), filepath.Dir(paths.Design))
-				if err != nil {
-					b.Fatal(err)
-				}
-				s := session.New(doc)
-				return s
+			doc, err := mqt.Parse(strings.NewReader(string(data)), filepath.Dir(paths.Design))
+			if err != nil {
+				b.Fatal(err)
 			}
-			s := open()
+			s := session.New(doc)
 			b.ReportAllocs()
 			b.ResetTimer()
-			fn(b, benchSession{Session: s, open: open}, k.editID)
+			fn(b, s, k.editID)
 		})
 	}
 }
 
 func BenchmarkImageDecode(b *testing.B) {
-	forEachEditorKind(b, func(b *testing.B, bs benchSession, _ string) {
+	forEachEditorKind(b, func(b *testing.B, bs *session.Session, _ string) {
 		var urls []string
 		bs.Doc.EachNode(func(n *mqt.Node) bool {
 			if m, ok := n.Props["fill"].(map[string]any); ok && m["type"] == "image" {
@@ -83,9 +74,10 @@ func BenchmarkImageDecode(b *testing.B) {
 }
 
 func BenchmarkRefresh(b *testing.B) {
-	forEachEditorKind(b, func(b *testing.B, bs benchSession, _ string) {
+	forEachEditorKind(b, func(b *testing.B, bs *session.Session, _ string) {
 		for b.Loop() {
 			bs.InvalidateLayout()
+			bs.Layout()
 		}
 	})
 }
@@ -93,7 +85,7 @@ func BenchmarkRefresh(b *testing.B) {
 // BenchmarkEditRefresh is the per-edit cost an agent or the inspector incurs:
 // one validated, undoable property edit followed by a refresh.
 func BenchmarkEditRefresh(b *testing.B) {
-	forEachEditorKind(b, func(b *testing.B, bs benchSession, editID string) {
+	forEachEditorKind(b, func(b *testing.B, bs *session.Session, editID string) {
 		node := bs.Doc.Find(editID)
 		if node == nil {
 			b.Fatalf("no layer %q", editID)

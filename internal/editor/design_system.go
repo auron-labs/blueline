@@ -3,7 +3,6 @@ package editor
 import (
 	"maquette/internal/mqt"
 	"os"
-	"sort"
 )
 
 // State changes also include edits; compare persisted bytes to detect completed saves.
@@ -21,13 +20,4 @@ func (s *canvas) refreshSavedSystem(path string, conflict, deleted bool) {
 	}
 	s.systemSavedPath, s.systemSavedBytes = path, raw
 	appTools.RefreshSystemConsumers(path, s.Session)
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }

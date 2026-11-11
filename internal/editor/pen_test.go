@@ -2,7 +2,6 @@ package editor
 
 import (
 	"archive/zip"
-	"bytes"
 	"fmt"
 	"maquette/internal/markup"
 	"maquette/internal/mqt"
@@ -28,28 +27,6 @@ func parseFixture(t *testing.T, name string) *mqt.Document {
 		t.Fatalf("parse %s: %v", name, err)
 	}
 	return d
-}
-
-// roundtrip serializes and reparses; the second serialization must be
-// byte-identical (stable output).
-func roundtrip(t *testing.T, d *mqt.Document) *mqt.Document {
-	t.Helper()
-	var buf bytes.Buffer
-	if err := d.Write(&buf); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-	d2, err := mqt.Parse(bytes.NewReader(buf.Bytes()), d.Dir())
-	if err != nil {
-		t.Fatalf("reparse: %v\n%s", err, buf.String())
-	}
-	var buf2 bytes.Buffer
-	if err := d2.Write(&buf2); err != nil {
-		t.Fatalf("rewrite: %v", err)
-	}
-	if buf.String() != buf2.String() {
-		t.Fatalf("unstable serialization:\n%s\n---\n%s", buf.String(), buf2.String())
-	}
-	return d2
 }
 
 func TestSVGPathParser(t *testing.T) {

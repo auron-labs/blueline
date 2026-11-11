@@ -884,7 +884,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 		if g.kind == gestMarquee || g.kind == gestZoom {
 			mr := mqt.Rect{
 				X: min(g.start.X, g.last.X), Y: min(g.start.Y, g.last.Y),
-				W: abs64(g.last.X - g.start.X), H: abs64(g.last.Y - g.start.Y),
+				W: math.Abs(g.last.X - g.start.X), H: math.Abs(g.last.Y - g.start.Y),
 			}
 			mr2 := s.scrRect(mr)
 			p.Fill(mr2, ui.RGBA(8, 124, 250, 0.1176), 0)
@@ -969,13 +969,6 @@ func (a *editorApp) drawHoverOutline(p *ui.Painter, accent ui.Color) {
 		r := s.scrRect(b)
 		p.RichText(r.X, r.Y-18, 0, ui.Span{Text: e.Node.Label(), Size: 11, Font: "Inter", Color: accent})
 	}
-}
-
-func abs64(v float64) float64 {
-	if v < 0 {
-		return -v
-	}
-	return v
 }
 
 func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
@@ -1179,7 +1172,6 @@ func (a *editorApp) saveLibrary() {
 // settingsSection holds the app-level editor preferences (stored in
 // prefs.json, not in the document).
 func (a *editorApp) settingsSection(c *ui.Context) {
-	components.Text(c, "EDITOR SETTINGS").Bold()
 	components.NumberInput(c, &appPrefs.NudgeSmall, 0.1, 100, 0.5).Label("Nudge (px)").OnChange(func() { appPrefs.save() })
 	components.NumberInput(c, &appPrefs.NudgeBig, 1, 200, 1).Label("Shift-nudge (px)").OnChange(func() { appPrefs.save() })
 	components.Checkbox(c, &appPrefs.WheelZoom, "Scroll to zoom").OnChange(func() { appPrefs.save() })
@@ -1405,7 +1397,6 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *mqt.Expanded) {
 		components.Button(c, "Convert to layers", components.ButtonSecondary).OnClick(func() {
 			if err := s.WS.ConvertScript(e.Node); err != nil {
 				s.Status = err.Error()
-			} else {
 			}
 		})
 	}

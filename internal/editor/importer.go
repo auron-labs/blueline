@@ -45,7 +45,7 @@ func (s *canvas) ImportImageFile(src string) error {
 		f := maxDim / math.Max(w, h)
 		w, h = w*f, h*f
 	}
-	err = s.WS.Edit("Import image", func(d *mqt.Document) error {
+	return s.WS.Edit("Import image", func(d *mqt.Document) error {
 		n := &mqt.Node{Type: "rectangle", ID: d.NewID("image"), Props: map[string]any{
 			"name": name, "x": 60.0, "y": 60.0, "width": w, "height": h,
 			"fill": []any{map[string]any{"type": "image", "url": name, "mode": "cover"}},
@@ -53,10 +53,6 @@ func (s *canvas) ImportImageFile(src string) error {
 		d.AddChild(s.DrawParent(), n)
 		return nil
 	})
-	if err != nil {
-		return err
-	}
-	return nil
 }
 
 // CopyImageBeside copies a bitmap into the document's folder and returns the
@@ -146,8 +142,8 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 				return
 			}
 			n := mkNode(newID, "path", at, ox+float64(g.Bounds.X), oy+float64(g.Bounds.Y))
-			n.Set("width", float64(max32(g.Bounds.W, 1)))
-			n.Set("height", float64(max32(g.Bounds.H, 1)))
+			n.Set("width", float64(max(g.Bounds.W, 1)))
+			n.Set("height", float64(max(g.Bounds.H, 1)))
 			n.Set("geometry", gd)
 			parent.Children = append(parent.Children, n)
 		case "text":
@@ -238,11 +234,4 @@ func mkNode(newID func(string) string, typ string, at map[string]string, x, y fl
 		n.Set("fontSize", fs)
 	}
 	return n
-}
-
-func max32(a, b float32) float32 {
-	if a > b {
-		return a
-	}
-	return b
 }

@@ -113,8 +113,6 @@ func init() {
 			id: "pasteReplace", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyR), ui.Alt)},
 			run: func(cv *canvas, c *ui.Context) { cv.paste(c, true) },
 		},
-		{id: "delete", run: func(cv *canvas, _ *ui.Context) { cv.deleteSelection() }},
-
 		{
 			id: "copyAsPNG", label: "Copy as PNG", keys: []shortcut{cmdShiftKey(ui.KeyC)},
 			run: func(cv *canvas, _ *ui.Context) { cv.copyAsPNG() },

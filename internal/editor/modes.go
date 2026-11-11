@@ -26,16 +26,13 @@ type mode interface {
 	// drag and release continue and finish a gesture the mode started.
 	drag(cv *canvas, g *gesture, dp P, ev ui.InputEvent)
 	release(cv *canvas, g *gesture)
-	draw(a *editorApp, p *ui.Painter)
 }
 
 type noMode struct{}
 
-func (noMode) key(*canvas, ui.InputEvent) bool          { return false }
 func (noMode) press(*canvas, P, ui.InputEvent) bool     { return false }
 func (noMode) drag(*canvas, *gesture, P, ui.InputEvent) {}
 func (noMode) release(*canvas, *gesture)                {}
-func (noMode) draw(*editorApp, *ui.Painter)             {}
 
 // keyModes lists, in the order they get it, the modes that act on a key before
 // the normal behaviour. Path editing and an in-progress pen path can both be
@@ -91,7 +88,6 @@ func (m *penMode) draw(a *editorApp, p *ui.Painter) {
 }
 
 type pathEditMode struct {
-	noMode
 	path   string // expanded path being edited, "" none
 	pts    []penPoint
 	closed bool

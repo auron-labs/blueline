@@ -569,11 +569,11 @@ func (a *editorApp) tokenValueField(c *ui.Context, name string, theme mqt.Theme,
 	d := a.cv.Doc
 	value, _ := d.VariableValue(name, theme)
 	key := "token-value-" + name
-	var keySb560 strings.Builder
+	var suffix strings.Builder
 	for _, axis := range slices.Sorted(maps.Keys(theme)) {
-		keySb560.WriteString("/" + axis + "=" + theme[axis])
+		suffix.WriteString("/" + axis + "=" + theme[axis])
 	}
-	key += keySb560.String()
+	key += suffix.String()
 	a.editCatalogueField(c, key, "Value "+name+" "+themeLabel(theme), tokenString(value), false, false, func(text string) error {
 		value, err := parseCatalogueValue(a.cv.Doc, a.cv.Doc.Variables[name].Type, text)
 		if err != nil {

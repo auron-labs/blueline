@@ -23,10 +23,7 @@ import (
 //go:embed dom_pick.js
 var domPickJS string
 
-const (
-	domCaptureTimeout = 30 * time.Second
-	pickPollInterval  = 150 * time.Millisecond
-)
+const pickPollInterval = 150 * time.Millisecond
 
 // importPageContent captures in the background, then imports on the UI
 // thread at the spot place returns then. done runs on the UI thread with the

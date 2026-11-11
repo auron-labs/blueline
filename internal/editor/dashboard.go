@@ -115,7 +115,6 @@ func renderDocPreview(d *mqt.Document, w, h int) *image.RGBA {
 type docThumb struct {
 	img *ui.Bitmap
 	mod time.Time
-	doc *mqt.Document
 }
 
 type docCard struct {
@@ -412,9 +411,6 @@ func (d *dashboard) cardBody(c *ui.Context, card docCard, w, h float32) {
 		if preview.Clicked() {
 			d.openCard(card)
 		}
-		if preview.DoubleClicked() {
-			d.openCard(card)
-		}
 		ui.Column(c).Gap(1).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				components.Text(c, card.name)
@@ -493,7 +489,7 @@ func (d *dashboard) thumbFor(card docCard) *ui.Bitmap {
 	}
 	img := renderDocPreview(doc, int(190*2), int(120*2))
 	bmp := ui.NewBitmap(img)
-	d.thumbs[key] = &docThumb{img: bmp, mod: mod, doc: doc}
+	d.thumbs[key] = &docThumb{img: bmp, mod: mod}
 	return bmp
 }
 
