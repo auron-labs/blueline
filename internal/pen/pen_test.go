@@ -338,3 +338,42 @@ func TestVariableOps(t *testing.T) {
 		t.Fatal("deleted variable should surface as missing")
 	}
 }
+
+func TestWriteKeepsANodeEditToOneLine(t *testing.T) {
+	d, err := Parse(strings.NewReader(`{"version":"2.22","children":[
+		{"id":"page","type":"frame","children":[
+			{"id":"card","type":"frame","children":[{"id":"label","type":"text","content":"<a> & b"}]},
+			{"id":"side","type":"rectangle","width":4}]}]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := d.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Find("card").Props["name"] = "Card"
+	after, err := d.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	was, now := strings.Split(string(before), "\n"), strings.Split(string(after), "\n")
+	if len(was) != len(now) {
+		t.Fatalf("line count changed from %d to %d:\n%s", len(was), len(now), after)
+	}
+	changed := 0
+	for i := range was {
+		if was[i] != now[i] {
+			changed++
+		}
+	}
+	if changed != 1 {
+		t.Errorf("%d lines changed, want 1:\n%s", changed, after)
+	}
+	reread, err := Parse(bytes.NewReader(after), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reread.Find("label").Props["content"]; got != "<a> & b" {
+		t.Errorf("content read back as %q", got)
+	}
+}

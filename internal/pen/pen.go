@@ -619,11 +619,116 @@ func (n *Node) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// Write emits one node, variable, theme axis and import per line, so an edit
+// to one of them is a one-line diff and unrelated edits merge cleanly.
 func (d *Document) Write(w io.Writer) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
+	var b bytes.Buffer
+	b.WriteString("{\n  \"version\": ")
+	if err := writeCompactJSON(&b, d.Version); err != nil {
+		return err
+	}
+	if err := writeEntryLines(&b, "themes", d.Themes); err != nil {
+		return err
+	}
+	if err := writeEntryLines(&b, "imports", d.Imports); err != nil {
+		return err
+	}
+	if err := writeEntryLines(&b, "variables", d.Variables); err != nil {
+		return err
+	}
+	b.WriteString(",\n  \"children\": [")
+	if err := writeNodeLines(&b, d.Children, "    "); err != nil {
+		return err
+	}
+	if len(d.Children) > 0 {
+		b.WriteString("\n  ")
+	}
+	b.WriteString("]")
+	if d.Penpoc != nil {
+		var meta bytes.Buffer
+		if err := writeCompactJSON(&meta, d.Penpoc); err != nil {
+			return err
+		}
+		b.WriteString(",\n  \"penpoc\": ")
+		if err := json.Indent(&b, meta.Bytes(), "  ", "  "); err != nil {
+			return err
+		}
+	}
+	b.WriteString("\n}\n")
+	_, err := w.Write(b.Bytes())
+	return err
+}
+
+func writeCompactJSON(b *bytes.Buffer, v any) error {
+	enc := json.NewEncoder(b)
 	enc.SetEscapeHTML(false)
-	return enc.Encode(d)
+	if err := enc.Encode(v); err != nil {
+		return err
+	}
+	b.Truncate(b.Len() - 1) // Encode appends a newline
+	return nil
+}
+
+func writeEntryLines[V any](b *bytes.Buffer, name string, entries map[string]V) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	fmt.Fprintf(b, ",\n  %q: {", name)
+	for i, key := range slices.Sorted(maps.Keys(entries)) {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString("\n    ")
+		if err := writeCompactJSON(b, key); err != nil {
+			return err
+		}
+		b.WriteString(": ")
+		if err := writeCompactJSON(b, entries[key]); err != nil {
+			return err
+		}
+	}
+	b.WriteString("\n  }")
+	return nil
+}
+
+// writeNodeLines puts id and type first and children last, so a node's line
+// identifies it and holds only its own properties.
+func writeNodeLines(b *bytes.Buffer, nodes []*Node, indent string) error {
+	for i, n := range nodes {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString("\n" + indent + `{"id":`)
+		if err := writeCompactJSON(b, n.ID); err != nil {
+			return err
+		}
+		b.WriteString(`,"type":`)
+		if err := writeCompactJSON(b, n.Type); err != nil {
+			return err
+		}
+		for _, key := range slices.Sorted(maps.Keys(n.Props)) {
+			if key == "id" || key == "type" || key == "children" {
+				continue // the node's own fields win, as in MarshalJSON
+			}
+			b.WriteByte(',')
+			if err := writeCompactJSON(b, key); err != nil {
+				return err
+			}
+			b.WriteByte(':')
+			if err := writeCompactJSON(b, n.Props[key]); err != nil {
+				return err
+			}
+		}
+		if len(n.Children) > 0 {
+			b.WriteString(`,"children":[`)
+			if err := writeNodeLines(b, n.Children, indent+"  "); err != nil {
+				return err
+			}
+			b.WriteString("\n" + indent + "]")
+		}
+		b.WriteByte('}')
+	}
+	return nil
 }
 
 func (d *Document) Bytes() ([]byte, error) {
