@@ -153,6 +153,9 @@ type dashboard struct {
 	designsErr         error
 	designsLoading     bool
 	systemDialog       systemDocumentDialog
+	libs               librarySection
+	projectLibs        projectLibraries
+	updateBadges       updateBadges
 }
 
 var dash *dashboard
@@ -196,6 +199,7 @@ func openDashboard() {
 			})
 		})
 	}()
+	d.libs.refresh(true)
 	d.selectProject(projects.LoadSelected(registered))
 }
 
@@ -537,6 +541,8 @@ func (d *dashboard) projectsView(c *ui.Context) {
 	if width < 1100 {
 		sidebar = 280
 	}
+	d.libs.refresh(false)
+	libraryUpdates := d.updateBadges.count(d.projects, d.libs.store, d.libs.storeReady)
 	ui.Column(c).Grow(1).FillHeight().Gap(0).Background(colors.bg).Children(func() {
 		ui.Row(c).Height(80).FillWidth().Padding(0, 40).Gap(16).AlignItems(ui.Center).Background(colors.panel).Children(func() {
 			components.Text(c, "P E N P O C").Bold().FontSize(15)
@@ -585,6 +591,9 @@ func (d *dashboard) projectsView(c *ui.Context) {
 								if d.projectUnavailable[p.Path] {
 									components.Text(c, "Folder unavailable").FontSize(12).TextColor(c.Theme().Warning)
 								}
+								if n := libraryUpdates[p.Path]; n > 0 {
+									components.Badge(c, updateCountLabel(n), components.BadgeOptions{Tone: components.BadgeAccent})
+								}
 							})
 						}
 						if !found {
@@ -596,7 +605,7 @@ func (d *dashboard) projectsView(c *ui.Context) {
 						}
 					})
 				})
-				ui.Spacer(c).Grow(1)
+				ui.Scroll(c).Grow(1).FillWidth().Children(func() { d.librariesView(c) })
 				ui.Column(c).Padding(0, 8).Gap(10).Children(func() {
 					components.Icon(c, lucide.HardDrive()).Size(16, 16).TextColor(colors.muted)
 					components.Text(c, "Your projects, on your disk").FontSize(13)
@@ -611,6 +620,8 @@ func (d *dashboard) projectsView(c *ui.Context) {
 	})
 	d.addProjectDialog(c)
 	d.projectSettingsDialog(c)
+	d.newLibraryDialog(c)
+	d.deleteLibraryDialog(c)
 	d.systemDialog.view(c, func() {
 		d.systemDialog.create(d.win, func(path string) { d.openProjectDesign(path); d.selectProject(d.projectIndex) })
 	})
@@ -775,6 +786,7 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 			})
 		}
 	}
+	d.projectLibrariesView(c, p)
 	ui.Box(c).Grow(1).MinHeight(24)
 	ui.Column(c).FillWidth().Gap(16).Children(func() {
 		ui.Box(c).FillWidth().Height(1).Background(colors.border)

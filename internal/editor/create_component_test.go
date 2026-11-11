@@ -1,10 +1,9 @@
 package editor
 
 import (
+	"penpoc/internal/pen"
 	"strings"
 	"testing"
-
-	"penpoc/internal/pen"
 )
 
 const createComponentDoc = `{"version":"2.22","children":[

@@ -24,6 +24,13 @@ import (
 
 var docs *mygo.Documents[*pen.Document]
 
+func sealedSnapshot(d *pen.Document) *pen.Document {
+	if _, err := d.SealComponentLibrary(); err != nil {
+		errreport.Capture(err)
+	}
+	return d.Clone()
+}
+
 // docs is built before Run, which the document service allows; makeWindow
 // refers to docs, so a variable initializer would be an initialization cycle.
 func init() {
@@ -38,7 +45,9 @@ func init() {
 		Write: func(w io.Writer, d *pen.Document) error {
 			return d.Write(w)
 		},
-		Snapshot: func(d *pen.Document) *pen.Document { return d.Clone() },
+		// A component library records its revision and hash as it is written,
+		// and only when its content changed; the live document keeps them too.
+		Snapshot: sealedSnapshot,
 		// Equal makes undoing back to the saved text clear the dirty
 		// state: serialized .pen output is deterministic.
 		Equal: func(a, b *pen.Document) bool {

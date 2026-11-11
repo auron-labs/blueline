@@ -330,7 +330,7 @@ func (a *editorApp) startAgent() {
 	}
 	var token string
 	token, req, err := appTools.StartTurn(ctx, tools.TurnStart{
-		Project: project, Design: path, System: a.cv.Doc.DesignSystemContext(), WorkDir: dir,
+		Project: project, Design: path, System: a.cv.Doc.DesignSystemContext(), Libraries: a.cv.Doc.LibraryContexts(), WorkDir: dir,
 		Messages: conversation.promptMessages(), Request: request + attached, Selection: selectionPrompt(layers), Skill: skill,
 		Images: images, Model: model, Effort: effort,
 		Permit: func(ctx context.Context, request agent.Permission) (agent.Decision, error) {

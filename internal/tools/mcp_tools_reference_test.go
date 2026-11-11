@@ -40,6 +40,8 @@ var penpocOnlyTools = []string{
 	"create_design", "list_designs", "open_design", "rename_design", "delete_design",
 	"create_design_system", "update_design_system", "attach_design_system",
 	"import_tokens", "import_css_variables", "export_tokens", "delete_design_system",
+	"list_libraries", "create_library", "add_library_to_project", "use_library", "stop_using_library",
+	"bind_library_tokens", "get_library_update", "apply_library_update",
 	"get_screenshot", "check_design",
 	"list_comments", "add_comment", "resolve_comment", "export_for_agents",
 }

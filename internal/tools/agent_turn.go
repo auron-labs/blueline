@@ -16,6 +16,7 @@ import (
 	"penpoc/internal/pen"
 	"penpoc/internal/projects"
 	"penpoc/internal/session"
+	"slices"
 )
 
 // agentTurnEnv names the environment variable that carries a turn's token to
@@ -28,6 +29,7 @@ type agentTurn struct {
 	design  string            // the design the turn started from; the whole scope when project is nil
 	changed map[*session.Session]bool
 	paths   []string                                       // changed designs in first-change order
+	granted []string                                       // files outside the project the turn created and may use (see create_library)
 	ask     func(agent.Permission) (agent.Decision, error) // asks the user in the turn's panel
 }
 
@@ -42,7 +44,15 @@ func scopeKey(project *projects.Project, design string) string {
 
 func (t *agentTurn) scopeKey() string { return scopeKey(t.project, t.design) }
 
+// grant lets the turn reach path although it is outside its scope.
+func (t *agentTurn) grant(path string) {
+	t.granted = append(t.granted, pen.CanonicalDocumentPath(path))
+}
+
 func (t *agentTurn) allows(path string) bool {
+	if slices.Contains(t.granted, pen.CanonicalDocumentPath(path)) {
+		return true
+	}
 	if t.project == nil {
 		return pen.CanonicalDocumentPath(path) == pen.CanonicalDocumentPath(t.design)
 	}
@@ -82,12 +92,14 @@ func (h *Host) InvalidateSessions() {
 
 // TurnStart is what differs between the panel and the CLI when they start a turn.
 type TurnStart struct {
-	Project  *projects.Project
-	Design   string
-	System   *pen.DesignSystemContext
-	WorkDir  string
-	Messages []Message
-	Request  string
+	Project *projects.Project
+	Design  string
+	System  *pen.DesignSystemContext
+	// Libraries are the component libraries the design imports.
+	Libraries []pen.LibraryContext
+	WorkDir   string
+	Messages  []Message
+	Request   string
 	// Selection and Skill are the panel's; the CLI has neither. Each is the
 	// text the prompt carries for it.
 	Selection string
@@ -111,7 +123,7 @@ func (h *Host) StartTurn(ctx context.Context, t TurnStart) (string, agent.Reques
 	if err != nil {
 		return "", agent.Request{}, err
 	}
-	prompt, err := buildAgentPrompt(t.Design, t.Project, t.System, t.Messages, t.Request, t.Selection, t.Skill)
+	prompt, err := buildAgentPrompt(t.Design, t.Project, t.System, t.Libraries, t.Messages, t.Request, t.Selection, t.Skill)
 	if err != nil {
 		return "", agent.Request{}, err
 	}

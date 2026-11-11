@@ -37,6 +37,12 @@ func (d *Document) AddVariable(vtype string, value any) *Variable {
 // MissingVariables.
 func (d *Document) DeleteVariable(name string) {
 	delete(d.Variables, name)
+	// a contract token needs its variable
+	if lib := d.ComponentLibrary(); lib != nil {
+		if i := lib.ContractIndex(name); i >= 0 {
+			lib.Contract = slices.Delete(lib.Contract, i, i+1)
+		}
+	}
 }
 
 func (d *Document) DuplicateVariable(name string) {
@@ -75,6 +81,11 @@ func (d *Document) RenameVariable(old, new string) error {
 	}
 	d.Variables[new] = v
 	delete(d.Variables, old)
+	if lib := d.ComponentLibrary(); lib != nil {
+		if i := lib.ContractIndex(old); i >= 0 {
+			lib.Contract[i].Name = new
+		}
+	}
 	rename := func(name string) string {
 		if name == old {
 			return new

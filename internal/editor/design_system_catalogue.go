@@ -23,6 +23,7 @@ type catalogueState struct {
 	preview                                       pen.Theme
 	fields                                        map[string]*catalogueDraft
 	newType, newAxis, newMode, copyMode, newStyle string
+	contractName                                  string
 	surface                                       string
 	prompt                                        *tokenPrompt
 	matrixAxis                                    string
@@ -33,6 +34,14 @@ type catalogueState struct {
 type catalogueDraft struct{ value, source, err string }
 
 var catalogueSections = []string{"Overview", "Colors", "Typography", "Spacing and shape", "Components"}
+
+// catalogueSectionNames adds the token contract for a component library.
+func (a *editorApp) catalogueSectionNames() []string {
+	if a.cv.Doc.ComponentLibrary() == nil {
+		return catalogueSections
+	}
+	return append(slices.Clone(catalogueSections), "Contract")
+}
 
 func (a *editorApp) systemViewSwitch(c *ui.Context) {
 	p := appPalette(c)
@@ -104,7 +113,7 @@ func (a *editorApp) designSystemView(c *ui.Context) {
 			ui.Scroll(c.Key("catalogue-navigation")).Grow(1).FillWidth().Padding(16).Gap(8).Children(func() {
 				components.TextBox(c.Key("catalogue-search"), &a.catalogue.query, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Label("Search design system").Placeholder("Search names, groups, notes").FillWidth().MinWidth(0)
 				components.Text(c, "DESIGN SYSTEM").FontSize(10).LetterSpacing(1).TextColor(p.muted).Margin(12, 0, 4)
-				for _, section := range catalogueSections {
+				for _, section := range a.catalogueSectionNames() {
 					variant := components.ButtonGhost
 					if a.catalogue.section == section {
 						variant = components.ButtonSecondary
@@ -126,7 +135,7 @@ func (a *editorApp) designSystemView(c *ui.Context) {
 				components.Text(c, "Search results for \u201c"+a.catalogue.query+"\u201d").FontSize(16).Bold().Wrap()
 			}
 			matches := 0
-			for _, section := range catalogueSections {
+			for _, section := range a.catalogueSectionNames() {
 				if a.catalogue.query == "" && a.catalogue.section != section {
 					continue
 				}
@@ -146,6 +155,8 @@ func (a *editorApp) designSystemView(c *ui.Context) {
 						a.catalogueTokens(c, false)
 					case "Components":
 						a.catalogueComponents(c)
+					case "Contract":
+						a.catalogueContract(c)
 					}
 				})
 			}
@@ -168,6 +179,12 @@ func (a *editorApp) catalogueSectionMatches(section string) bool {
 	case "Typography":
 		for name, style := range system.TextStyles {
 			if a.matches(name, style.Group, style.Description) {
+				return true
+			}
+		}
+	case "Contract":
+		for _, token := range a.cv.Doc.ComponentLibrary().Contract {
+			if a.matches(token.Name, token.Type, token.Description) {
 				return true
 			}
 		}

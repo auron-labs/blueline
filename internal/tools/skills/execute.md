@@ -73,6 +73,12 @@ A component origin is a node with `reusable: true`, set at creation or later; an
 
 Instances render the origin's current content, so edit the origin to change every instance. Fill a slot through the instance's `descendants` (see Slots).
 
+## Component libraries
+
+A design that has used a project library (`use_library`) places its components by `ref: "<alias>:<component id>"`, exactly like components of an attached design system: `doc.create("ref", {ref: "kit:button", x: 24, y: 24})`. The alias and ids are in `use_library`'s result and in `get_style`'s `libraries`. Override an instance's text or props with `doc.setOverride` as for any instance. A library's tokens are bound to the design system outside `execute`, with `bind_library_tokens`; the instances then render the design system's values and follow its modes.
+
+When you build a library's own components (the file `create_library` returns), style them with its contract variables, `"$primary"`, `"$radius"`, rather than literal values, so a design system can theme them: `doc.create("frame", {reusable: true, name: "Button", cornerRadius: "$radius", fill: "$primary", ...})`. Components may use private variables that are not in the contract; these keep their own values.
+
 ## Slots
 
 A slot is an empty frame inside a component origin (`reusable: true`) that instances may fill. Mark one with `doc.set(frameId, "slot", ["button", "romlin:icon-button"])`: the list holds suggested component ids (qualified with the library alias for attached systems) and may be empty; `doc.set(frameId, "slot", false)` removes slot status. Suggestions guide what belongs there and do not restrict it. Read them with `doc.get(frameId, "slot")`, or for every component of an attached system from `get_style {name:"document"}`, where each `designSystem.components` entry lists its `slots` by frame id. To fill a slot in an instance, write the content as the slot's `children` in the instance's `descendants` map: `doc.set(instanceId, "descendants", {"body": {children: [{type: "ref", ref: "button", id: "cta", width: "fill_container", height: "fill_container"}]}})`, keeping any other overrides.

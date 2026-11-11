@@ -1,0 +1,272 @@
+// Package libraries manages the global store of component libraries: one
+// folder per library under the app data directory, holding a .lib.pen
+// document and its assets. The store is its own index; listing scans it.
+package libraries
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"penpoc/internal/appdata"
+	"penpoc/internal/pen"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+const fileSuffix = ".lib.pen"
+
+var validID = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
+// Store is a folder of libraries, <Root>/<id>/<slug>.lib.pen.
+type Store struct{ Root string }
+
+// DefaultStore is the per-user store under the app data directory.
+func DefaultStore() (Store, error) {
+	dir, err := appdata.Dir()
+	if err != nil {
+		return Store{}, err
+	}
+	return Store{Root: filepath.Join(dir, "libraries")}, nil
+}
+
+// Library describes one stored library. Err is set when its folder holds no
+// readable library document.
+type Library struct {
+	ID, Name, Description string
+	Revision              int
+	ContentHash           string
+	Contract              int
+	Dir, Path             string
+	Modified              time.Time
+	Err                   error
+}
+
+// Create adds an empty library with a starter contract in a new folder.
+func (s Store) Create(name string) (Library, error) { return s.CreateWith(name, nil) }
+
+// CreateWith is Create after configure has edited the new document, so the
+// library is first saved, and sealed at revision 1, with those edits in it.
+func (s Store) CreateWith(name string, configure func(*pen.Document) error) (Library, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Library{}, errors.New("enter a library name")
+	}
+	id, err := newID()
+	if err != nil {
+		return Library{}, err
+	}
+	doc := pen.NewComponentLibrary(id, name)
+	if configure != nil {
+		if err := configure(doc); err != nil {
+			return Library{}, err
+		}
+	}
+	dir := s.dir(id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return Library{}, err
+	}
+	path := filepath.Join(dir, slug(name)+fileSuffix)
+	if err := Save(path, doc); err != nil {
+		_ = os.RemoveAll(dir)
+		return Library{}, err
+	}
+	return describe(doc, dir, path), nil
+}
+
+// Save seals the library (revision and hash change only if its content did)
+// and writes it atomically.
+func Save(path string, doc *pen.Document) error {
+	if doc.ComponentLibrary() == nil {
+		return fmt.Errorf("%s is not a component library", filepath.Base(path))
+	}
+	if _, err := doc.SealComponentLibrary(); err != nil {
+		return err
+	}
+	data, err := doc.Bytes()
+	if err != nil {
+		return err
+	}
+	return appdata.WriteFileAtomic(path, data, 0o600)
+}
+
+// List scans the store, sorted by name. A missing store is empty.
+func (s Store) List() ([]Library, error) {
+	entries, err := os.ReadDir(s.Root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var libs []Library
+	for _, e := range entries {
+		if !e.IsDir() || !validID.MatchString(e.Name()) {
+			continue
+		}
+		lib, _, err := s.Read(e.Name())
+		if err != nil {
+			lib = Library{ID: e.Name(), Name: e.Name(), Dir: s.dir(e.Name()), Err: err}
+		}
+		libs = append(libs, lib)
+	}
+	slices.SortStableFunc(libs, func(a, b Library) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	return libs, nil
+}
+
+// Read loads a library document from the store.
+func (s Store) Read(id string) (Library, *pen.Document, error) {
+	if !validID.MatchString(id) {
+		return Library{}, nil, fmt.Errorf("invalid library id %q", id)
+	}
+	dir := s.dir(id)
+	path, err := documentPath(dir)
+	if err != nil {
+		return Library{}, nil, err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return Library{}, nil, err
+	}
+	defer f.Close()
+	doc, err := pen.Parse(f, dir)
+	if err != nil {
+		return Library{}, nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	meta := doc.ComponentLibrary()
+	if meta == nil || meta.ID != id {
+		return Library{}, nil, fmt.Errorf("%s is not component library %s", filepath.Base(path), id)
+	}
+	lib := describe(doc, dir, path)
+	if fi, err := os.Stat(path); err == nil {
+		lib.Modified = fi.ModTime()
+	}
+	return lib, doc, nil
+}
+
+// Delete removes the library's folder, including its assets.
+func (s Store) Delete(id string) error {
+	if !validID.MatchString(id) {
+		return fmt.Errorf("invalid library id %q", id)
+	}
+	if _, err := os.Stat(s.dir(id)); err != nil {
+		return err
+	}
+	return os.RemoveAll(s.dir(id))
+}
+
+// Export copies the library folder to dest, which must not exist yet.
+func (s Store) Export(id, dest string) error {
+	if _, _, err := s.Read(id); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(dest); err == nil {
+		return fmt.Errorf("%s already exists", dest)
+	}
+	return CopyTree(s.dir(id), dest)
+}
+
+// Import copies a library folder into the store under its own id. It does
+// not replace a library the store already holds.
+func (s Store) Import(src string) (Library, error) {
+	path, err := documentPath(src)
+	if err != nil {
+		return Library{}, err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return Library{}, err
+	}
+	doc, err := pen.Parse(f, src)
+	f.Close()
+	if err != nil {
+		return Library{}, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	meta := doc.ComponentLibrary()
+	if meta == nil || !validID.MatchString(meta.ID) {
+		return Library{}, fmt.Errorf("%s is not a component library", filepath.Base(path))
+	}
+	if _, err := os.Stat(s.dir(meta.ID)); err == nil {
+		return Library{}, fmt.Errorf("library %q is already in your libraries", meta.Name)
+	}
+	if err := os.MkdirAll(s.Root, 0o700); err != nil {
+		return Library{}, err
+	}
+	if err := CopyTree(src, s.dir(meta.ID)); err != nil {
+		_ = os.RemoveAll(s.dir(meta.ID))
+		return Library{}, err
+	}
+	lib, _, err := s.Read(meta.ID)
+	return lib, err
+}
+
+func (s Store) dir(id string) string { return filepath.Join(s.Root, id) }
+
+func describe(doc *pen.Document, dir, path string) Library {
+	m := doc.ComponentLibrary()
+	return Library{ID: m.ID, Name: m.Name, Description: m.Description, Revision: m.Revision, ContentHash: m.ContentHash, Contract: len(m.Contract), Dir: dir, Path: path}
+}
+
+// documentPath is the single .lib.pen file in dir.
+func documentPath(dir string) (string, error) {
+	matches, err := filepath.Glob(filepath.Join(dir, "*"+fileSuffix))
+	if err != nil {
+		return "", err
+	}
+	if len(matches) == 0 {
+		return "", fmt.Errorf("no %s file in %s", fileSuffix, dir)
+	}
+	slices.Sort(matches)
+	return matches[0], nil
+}
+
+func newID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
+}
+
+var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+func slug(name string) string {
+	s := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if s == "" {
+		return "library"
+	}
+	return s
+}
+
+// CopyTree copies regular files and directories; links are refused so a
+// shared folder cannot pull in files from elsewhere.
+func CopyTree(src, dest string) error {
+	return filepath.WalkDir(src, func(path string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dest, rel)
+		switch {
+		case e.IsDir():
+			return os.MkdirAll(target, 0o700)
+		case !e.Type().IsRegular():
+			return fmt.Errorf("%s is not a regular file", path)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0o600) //nolint:gosec // target stays under dest: rel comes from walking src
+	})
+}

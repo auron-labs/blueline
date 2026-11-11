@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"penpoc/internal/agent"
+	"penpoc/internal/libraries"
 	"penpoc/internal/pen"
 	"penpoc/internal/tools"
 	"strings"
@@ -97,6 +98,60 @@ func TestAgentCommandDesignsAndSaves(t *testing.T) {
 	for _, want := range []string{agent.Instructions, "Current design: " + out, "Project: " + filepath.Base(root), "design a login"} {
 		if !strings.Contains(inv.Prompt, want) {
 			t.Fatalf("prompt lacks %q:\n%s", want, inv.Prompt)
+		}
+	}
+}
+
+func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
+	installFakeCodex(t, "libraries")
+	root, out := newProjectDir(t)
+	system := pen.NewDesignSystem("Acme")
+	system.Variables = map[string]*pen.Variable{"brand": {Type: "color", Value: "#1F6FEB"}}
+	if err := tools.WriteDesign(filepath.Join(root, ".pen", "Acme.lib.pen"), system); err != nil {
+		t.Fatal(err)
+	}
+	store, err := libraries.DefaultStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kit, err := store.Create("Kit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, doc, err := store.Read(kit.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.AddChild(nil, &pen.Node{ID: "button", Type: "frame", Props: map[string]any{"name": "Button", "reusable": true, "width": 80, "height": 40, "fill": "$primary"}})
+	if err := libraries.Save(kit.Path, doc); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-p", "add Kit and bind it to Acme"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, stderr)
+	}
+	saved, err := tools.LoadDesign(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Imports) != 1 || saved.FindLocal("button") != nil {
+		t.Fatalf("saved design imports %v", saved.Imports)
+	}
+	contexts := saved.LibraryContexts()
+	if len(contexts) != 1 || contexts[0].Name != "Kit" || len(contexts[0].Components) != 1 {
+		t.Fatalf("saved design libraries: %+v", contexts)
+	}
+	var placed bool
+	saved.EachNode(func(n *pen.Node) bool {
+		placed = placed || n.RefID() == contexts[0].Alias+":button"
+		return true
+	})
+	if !placed {
+		t.Fatal("the Button instance was not saved")
+	}
+	for _, state := range contexts[0].Contract {
+		if state.Name == "primary" && (!state.Bound || state.Issue != "") {
+			t.Fatalf("primary is not bound to Acme's brand: %+v", state)
 		}
 	}
 }

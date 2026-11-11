@@ -14,6 +14,8 @@ type PenpocMetadata struct {
 	SchemaVersion     int                   `json:"schemaVersion"`
 	DesignSystem      *DesignSystemMetadata `json:"designSystem,omitempty"`
 	DesignSystemAlias string                `json:"designSystemAlias,omitempty"`
+	// ComponentLibrary marks the document as a reusable component library.
+	ComponentLibrary *ComponentLibraryMetadata `json:"componentLibrary,omitempty"`
 	// Fonts are font files imported into this document, as paths relative to
 	// the document's folder.
 	Fonts    []string  `json:"fonts,omitempty"`
@@ -77,6 +79,9 @@ func (p *PenpocMetadata) Clone() *PenpocMetadata {
 		}
 		c.DesignSystem = &s
 	}
+	if p.ComponentLibrary != nil {
+		c.ComponentLibrary = p.ComponentLibrary.clone()
+	}
 	return &c
 }
 
@@ -124,6 +129,92 @@ func (d *Document) libraryLoadError() error {
 	return nil
 }
 
+// importAlias is the alias d already imports path under, or a free one
+// derived from the file name (base when the name has no usable characters).
+func (d *Document) importAlias(path, fallback string) string {
+	for _, name := range sortedKeys(d.Imports) {
+		if CanonicalDocumentPath(d.ImportPath(name)) == path {
+			return name
+		}
+	}
+	base := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(path), ".pen"), ".lib")
+	base = strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' {
+			return r
+		}
+		return '-'
+	}, base)
+	if base == "" {
+		base = fallback
+	}
+	alias := base
+	for i := 2; d.Imports[alias] != ""; i++ {
+		alias = fmt.Sprintf("%s-%d", base, i)
+	}
+	return alias
+}
+
+// relativeImport is path relative to the document's folder. Both sides are
+// canonical, so a folder reached through a symlink still yields a path that
+// resolves after the project moves.
+func (d *Document) relativeImport(path string) (string, error) {
+	return filepath.Rel(CanonicalDocumentPath(d.dir), path)
+}
+
+// ImportsPath reports whether the document imports the file at path.
+func (d *Document) ImportsPath(path string) bool {
+	path = CanonicalDocumentPath(path)
+	for alias := range d.Imports {
+		if CanonicalDocumentPath(d.ImportPath(alias)) == path {
+			return true
+		}
+	}
+	return false
+}
+
+// UseLibrary imports a component library into the design alongside its
+// design system and returns the alias, without changing the primary system.
+func (w *Workspace) UseLibrary(path string) (string, error) {
+	if w.Doc.dir == "" {
+		return "", errors.New("save the design before using a library")
+	}
+	path = CanonicalDocumentPath(path)
+	lib, err := ReadDesignSystem(path)
+	if err != nil {
+		return "", err
+	}
+	if lib.ComponentLibrary() == nil {
+		return "", fmt.Errorf("%s is not a component library", filepath.Base(path))
+	}
+	rel, err := w.Doc.relativeImport(path)
+	if err != nil {
+		return "", err
+	}
+	alias := ""
+	err = w.Edit("Use library", func(current *Document) error {
+		d := current.Clone()
+		if d.Imports == nil {
+			d.Imports = map[string]string{}
+		}
+		alias = d.importAlias(path, "library")
+		if d.Imports[alias] == "" {
+			d.Imports[alias] = filepath.ToSlash(rel)
+		}
+		if err := d.loadLibraries(map[string]bool{}); err != nil {
+			return err
+		}
+		if err := d.libraryLoadError(); err != nil {
+			return err
+		}
+		if err := d.Validate(); err != nil {
+			return err
+		}
+		current.ReplaceWith(d)
+		return nil
+	})
+	return alias, err
+}
+
 // AttachDesignSystem commits the relative import and primary alias together.
 func (w *Workspace) AttachDesignSystem(path string) error {
 	if w.Doc.dir == "" {
@@ -133,7 +224,7 @@ func (w *Workspace) AttachDesignSystem(path string) error {
 	if _, err := ReadDesignSystem(path); err != nil {
 		return err
 	}
-	rel, err := filepath.Rel(w.Doc.dir, path)
+	rel, err := w.Doc.relativeImport(path)
 	if err != nil {
 		return err
 	}
@@ -142,29 +233,7 @@ func (w *Workspace) AttachDesignSystem(path string) error {
 		if d.Imports == nil {
 			d.Imports = map[string]string{}
 		}
-		alias := ""
-		for _, name := range sortedKeys(d.Imports) {
-			if CanonicalDocumentPath(d.ImportPath(name)) == path {
-				alias = name
-				break
-			}
-		}
-		if alias == "" {
-			base := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(path), ".pen"), ".lib")
-			base = strings.Map(func(r rune) rune {
-				if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' {
-					return r
-				}
-				return '-'
-			}, base)
-			if base == "" {
-				base = "system"
-			}
-			alias = base
-			for i := 2; d.Imports[alias] != ""; i++ {
-				alias = fmt.Sprintf("%s-%d", base, i)
-			}
-		}
+		alias := d.importAlias(path, "system")
 		d.Imports[alias] = filepath.ToSlash(rel)
 		if d.Penpoc == nil {
 			d.Penpoc = &PenpocMetadata{SchemaVersion: 1}
@@ -296,4 +365,73 @@ func PreviewDocument(source *Document, node *Node, theme Theme) *Document {
 	}
 	d.Children = append(slices.Clone(source.Children), node)
 	return &d
+}
+
+// libraryUsers names the nodes that use the library imported as alias: its
+// component instances, wherever a ref or a descendant override names it, and
+// its tokens.
+func (d *Document) libraryUsers(alias string) []string {
+	var users []string
+	d.EachNode(func(n *Node) bool {
+		used := strings.HasPrefix(n.RefID(), alias+":")
+		if n.Props != nil {
+			props := MapVariableRefs(n.Props, func(name string) string {
+				used = used || strings.HasPrefix(name, alias+":")
+				return name
+			}).(map[string]any)
+			used = used || descendantsRef(props["descendants"], alias+":")
+		}
+		if used {
+			users = append(users, n.Name())
+		}
+		return true
+	})
+	return users
+}
+
+func descendantsRef(v any, prefix string) bool {
+	switch t := v.(type) {
+	case map[string]any:
+		if ref, ok := t["ref"].(string); ok && strings.HasPrefix(ref, prefix) {
+			return true
+		}
+		for _, x := range t {
+			if descendantsRef(x, prefix) {
+				return true
+			}
+		}
+	case []any:
+		for _, x := range t {
+			if descendantsRef(x, prefix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// StopUsingLibrary removes the design's import of the library at path. It
+// refuses, naming them, while instances or tokens of the library remain.
+func (w *Workspace) StopUsingLibrary(path string) error {
+	aliases := w.Doc.ImportAliases(path)
+	if len(aliases) == 0 {
+		return errors.New("this design does not use that library")
+	}
+	for _, alias := range aliases {
+		if w.Doc.Penpoc != nil && w.Doc.Penpoc.DesignSystemAlias == alias {
+			return errors.New("that is the design's design system; change it instead")
+		}
+		if users := w.Doc.libraryUsers(alias); len(users) > 0 {
+			if len(users) > 5 {
+				users = append(users[:5], fmt.Sprintf("and %d more", len(users)-5))
+			}
+			return fmt.Errorf("still used by %s; remove those first", strings.Join(users, ", "))
+		}
+	}
+	return w.Edit("Stop using library", func(d *Document) error {
+		for _, alias := range aliases {
+			delete(d.Imports, alias)
+		}
+		return d.ReloadLibraries()
+	})
 }

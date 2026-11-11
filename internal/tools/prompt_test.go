@@ -9,7 +9,7 @@ import (
 )
 
 func TestPromptOmitsEmptyConversation(t *testing.T) {
-	prompt, err := buildAgentPrompt("/p.pen", nil, nil, nil, "go", "", "")
+	prompt, err := buildAgentPrompt("/p.pen", nil, nil, nil, nil, "go", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,11 +19,11 @@ func TestPromptOmitsEmptyConversation(t *testing.T) {
 }
 
 func TestPromptCarriesTheSelectionAndSkillItIsGiven(t *testing.T) {
-	prompt, err := buildAgentPrompt("/p.pen", nil, nil, nil, "go", "Selected: Hero\n", "Skill chosen by the user: Tidy\n")
+	prompt, err := buildAgentPrompt("/p.pen", nil, nil, nil, nil, "go", "Selected: Hero\n", "Skill chosen by the user: Tidy\n")
 	if err != nil || !strings.Contains(prompt, "Selected: Hero") || !strings.Contains(prompt, "Skill chosen by the user: Tidy") {
 		t.Fatalf("selection or skill missing from prompt: %v", err)
 	}
-	bare, err := buildAgentPrompt("/p.pen", nil, nil, nil, "go", "", "")
+	bare, err := buildAgentPrompt("/p.pen", nil, nil, nil, nil, "go", "", "")
 	if err != nil || strings.Contains(bare, "Selected: Hero") || strings.Contains(bare, "Skill chosen by the user: Tidy") {
 		t.Fatalf("a request without them mentions them: %v", err)
 	}
@@ -31,7 +31,7 @@ func TestPromptCarriesTheSelectionAndSkillItIsGiven(t *testing.T) {
 
 func TestAgentPromptNamesDesignProjectAndSystem(t *testing.T) {
 	system := &pen.DesignSystemContext{Title: "Romlin"}
-	prompt, err := buildAgentPrompt("/work/app/.pen/home.pen", &projects.Project{Name: "App", Path: "/work/app"}, system, []Message{{Role: "You", Text: "earlier"}}, "design a sign-in screen", "", "")
+	prompt, err := buildAgentPrompt("/work/app/.pen/home.pen", &projects.Project{Name: "App", Path: "/work/app"}, system, nil, []Message{{Role: "You", Text: "earlier"}}, "design a sign-in screen", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,15 +46,15 @@ func TestAgentPromptNamesDesignProjectAndSystem(t *testing.T) {
 }
 
 func TestAgentPromptCountsConversationInInputLimit(t *testing.T) {
-	base, err := buildAgentPrompt("/p.pen", nil, nil, nil, "", "", "")
+	base, err := buildAgentPrompt("/p.pen", nil, nil, nil, nil, "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	request := strings.Repeat("x", agent.Limit-len(base))
-	if exact, err := buildAgentPrompt("/p.pen", nil, nil, nil, request, "", ""); err != nil || len(exact) != agent.Limit {
+	if exact, err := buildAgentPrompt("/p.pen", nil, nil, nil, nil, request, "", ""); err != nil || len(exact) != agent.Limit {
 		t.Fatalf("exact input boundary: %d, %v", len(exact), err)
 	}
-	if _, err := buildAgentPrompt("/p.pen", nil, nil, nil, request+"x", "", ""); err == nil {
+	if _, err := buildAgentPrompt("/p.pen", nil, nil, nil, nil, request+"x", "", ""); err == nil {
 		t.Fatal("accepted oversized prompt")
 	}
 }

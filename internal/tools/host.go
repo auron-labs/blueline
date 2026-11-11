@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"penpoc/internal/libraries"
 	"penpoc/internal/pen"
 	"penpoc/internal/session"
 	"slices"
@@ -23,6 +24,8 @@ type Host struct {
 
 	turns      map[string]*agentTurn // in-app agent turns by token
 	endedTurns map[string]bool       // tokens of finished turns, refused so a lingering agent cannot act unscoped
+
+	libStore *libraries.Store // the component library store; nil is the per-user one
 
 	failedSnippets map[string]string // editId → latest failed execute snippet, kept for `edits` retries
 	editSeq        int
@@ -119,9 +122,18 @@ func (c *toolCall) appState() (any, error) {
 		if images := imageLayers(s); len(images) > 0 {
 			info["images"] = images
 		}
+		if libs := librarySummaries(s.Doc); len(libs) > 0 {
+			info["libraries"] = libs
+		}
 		docs = append(docs, info)
 	}
-	return map[string]any{"app": "penpoc", "documents": docs}, nil
+	state := map[string]any{"app": "penpoc", "documents": docs}
+	if project, err := c.project(c.turn); err == nil {
+		if vendored := c.projectLibraries(project); len(vendored) > 0 {
+			state["libraries"] = vendored
+		}
+	}
+	return state, nil
 }
 
 // maxListedImages caps get_app_state's list of image layers.
@@ -204,6 +216,9 @@ func (c *toolCall) getStyle() (any, error) {
 			return nil, err
 		}
 		result := map[string]any{"name": "document", "variables": s.Doc.Variables, "themes": s.Doc.Themes}
+		if libs := s.Doc.LibraryContexts(); len(libs) > 0 {
+			result["libraries"] = libs
+		}
 		if system := s.Doc.DesignSystemContext(); system != nil {
 			result["designSystem"] = system
 		} else if available := c.availableDesignSystems(c.turn); len(available) > 0 {

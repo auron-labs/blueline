@@ -147,6 +147,11 @@ func runFakeCodex(scenario string, args []string) int {
 			say("execute failed: " + err.Error())
 			return 1
 		}
+	case "libraries":
+		if err := playLibraries(call, design); err != nil {
+			say("libraries failed: " + err.Error())
+			return 1
+		}
 	case "delete":
 		_, err := call("delete_design", "Remove the design", map[string]any{"filePath": design})
 		if err == nil {
@@ -199,4 +204,40 @@ func callToolBus(sock, tool string, payload []byte) (string, error) {
 		return text, nil
 	}
 	return string(resp.Data.Result), nil
+}
+
+// playLibraries is an agent adding the Kit library to the project, using it in
+// the design, binding it to the project's only design system from the matches
+// auto-match proposed, and placing its Button.
+func playLibraries(call func(tool, description string, args any) (string, error), design string) error {
+	do := func(tool, description string, args any) (map[string]any, error) {
+		text, err := call(tool, description, args)
+		var out map[string]any
+		if err == nil {
+			_ = json.Unmarshal([]byte(text), &out)
+		}
+		return out, err
+	}
+	listed, err := do("list_libraries", "Find libraries", map[string]any{})
+	if err != nil {
+		return err
+	}
+	kit := listed["global"].([]any)[0].(map[string]any)
+	if _, err := do("add_library_to_project", "Add Kit", map[string]any{"libraryId": kit["id"]}); err != nil {
+		return err
+	}
+	used, err := do("use_library", "Use Kit", map[string]any{"filePath": design, "library": "Kit"})
+	if err != nil {
+		return err
+	}
+	proposed, err := do("bind_library_tokens", "Match tokens", map[string]any{"library": "Kit", "autoMatch": true})
+	if err != nil {
+		return err
+	}
+	if _, err := do("bind_library_tokens", "Bind tokens", map[string]any{"library": "Kit", "bindings": proposed["suggestedBindings"]}); err != nil {
+		return err
+	}
+	place := fmt.Sprintf(`doc.create("ref", {ref: "%s:button", x: 10, y: 10})`, used["alias"])
+	_, err = do("execute", "Place a Button", map[string]any{"filePath": design, "input": place})
+	return err
 }

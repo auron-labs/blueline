@@ -417,7 +417,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	defer ln.Close()
 
 	token, req, err := h.StartTurn(ctx, tools.TurnStart{
-		Project: project, Design: out, System: h.Session(out).Doc.DesignSystemContext(), WorkDir: workDir,
+		Project: project, Design: out, System: h.Session(out).Doc.DesignSystemContext(), Libraries: h.Session(out).Doc.LibraryContexts(), WorkDir: workDir,
 		Request: request, Images: images, Model: f.model, Effort: f.effort, Socket: sock,
 		Permit:  func(_ context.Context, p agent.Permission) (agent.Decision, error) { return deny(p) },
 		OnEvent: stream.event,

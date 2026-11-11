@@ -105,7 +105,12 @@ func (h *Host) OpenHeadless(path string) (string, error) {
 	return path, nil
 }
 
+// WriteDesign writes d to path atomically. A component library records its
+// revision and hash as it is written, as the editor does (see SealComponentLibrary).
 func WriteDesign(path string, d *pen.Document) error {
+	if _, err := d.SealComponentLibrary(); err != nil {
+		return err
+	}
 	data, err := d.Bytes()
 	if err != nil {
 		return err

@@ -1,0 +1,233 @@
+package editor
+
+// library_dashboard.go: the dashboard's Libraries section, which lists the
+// global component libraries and creates, opens, deletes, exports and
+// imports them.
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"penpoc/internal/libraries"
+	"penpoc/internal/libraries/seed"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/oneo-me/onevra/source/components"
+	"github.com/oneo-me/onevra/source/icons/lucide"
+)
+
+// librarySection is the dashboard's state for the Libraries section.
+type librarySection struct {
+	store        libraries.Store
+	storeReady   bool
+	items        []libraries.Library
+	scanned      time.Time
+	err          string
+	newOpen      bool
+	newName      string
+	deleteOpen   bool
+	deleteTarget libraries.Library
+	// open shows a library document; tests replace it.
+	open func(path string) error
+}
+
+const libraryRescan = 2 * time.Second
+
+// refresh rescans the store when forced or stale, so revisions saved from an
+// editor window show up.
+func (l *librarySection) refresh(force bool) {
+	if !l.storeReady {
+		store, err := libraries.DefaultStore()
+		if err != nil {
+			l.err = err.Error()
+			return
+		}
+		l.store, l.storeReady = store, true
+	}
+	if !force && time.Since(l.scanned) < libraryRescan {
+		return
+	}
+	l.scanned = time.Now()
+	items, err := l.store.List()
+	if err != nil {
+		l.err = err.Error()
+		return
+	}
+	l.items = items
+}
+
+func (l *librarySection) create() (libraries.Library, error) {
+	lib, err := l.store.Create(l.newName)
+	if err != nil {
+		return lib, err
+	}
+	l.newOpen, l.newName, l.err = false, "", ""
+	l.refresh(true)
+	return lib, nil
+}
+
+func (d *dashboard) openLibrary(lib libraries.Library) {
+	open := d.libs.open
+	if open == nil {
+		open = func(path string) error { _, err := docs.Open(path); return err }
+	}
+	if err := open(lib.Path); err != nil {
+		d.libs.err = err.Error()
+	}
+}
+
+func (d *dashboard) librariesView(c *ui.Context) {
+	colors := appPalette(c)
+	d.libs.refresh(false)
+	ui.Column(c).FillWidth().Gap(10).Children(func() {
+		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Grow(1).Padding(0, 8).Children(func() {
+				components.Text(c, "Libraries").Bold().FontSize(16)
+			})
+			components.IconButton(c, lucide.FolderInput(), "Import library", components.IconButtonCompact).OnClick(d.importLibrary)
+			components.IconButton(c, lucide.Plus(), "New library", components.IconButtonCompact).OnClick(func() { d.libs.newOpen, d.libs.newName, d.libs.err = true, "", "" })
+		})
+		if len(d.libs.items) == 0 {
+			components.Text(c, "No component libraries yet. Build one once, use it in any project.").Wrap().FontSize(12).TextColor(colors.muted).Padding(0, 8)
+		}
+		if d.libs.storeReady && !d.libs.store.StarterInstalled() {
+			d.starterOffer(c)
+		}
+		for _, lib := range d.libs.items {
+			ui.Row(c.Key("library-"+lib.ID)).FillWidth().Gap(8).Padding(10).Radius(8).Background(colors.bg).Border(1, colors.border).AlignItems(ui.Center).Children(func() {
+				components.Icon(c, lucide.Library()).Size(16, 16).TextColor(colors.muted)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+					components.Button(c, lib.Name, components.ButtonGhost).Label("Open library " + lib.Name).Padding(0).MinWidth(0).AlignItems(ui.Start).Justify(ui.Start).TextAlign(ui.Start).Disabled(lib.Err != nil).OnClick(func() { d.openLibrary(lib) })
+					if lib.Err != nil {
+						components.Text(c, "Unavailable: "+lib.Err.Error()).Wrap().FontSize(11).TextColor(c.Theme().Warning)
+					} else {
+						components.Text(c, fmt.Sprintf("Revision %d · %d tokens", lib.Revision, lib.Contract)).FontSize(11).TextColor(colors.muted).SingleLine()
+					}
+				})
+				components.IconButton(c, lucide.Ellipsis(), "Actions for "+lib.Name, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) { d.libraryMenu(m, lib) })
+			})
+		}
+		if d.libs.err != "" {
+			components.Text(c, d.libs.err).Wrap().FontSize(12).TextColor(c.Theme().Danger).Padding(0, 8)
+		}
+	})
+}
+
+// starterOffer invites the user to install the bundled starter library. It
+// is shown only while the store has no copy, so it never replaces one.
+func (d *dashboard) starterOffer(c *ui.Context) {
+	colors := appPalette(c)
+	ui.Column(c.Key("starter-library")).FillWidth().Gap(6).Padding(10).Radius(8).Background(colors.bg).Border(1, colors.border).Children(func() {
+		components.Text(c, seed.Name).Bold().FontSize(13)
+		components.Text(c, "Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog, themed by any design system.").Wrap().FontSize(11).TextColor(colors.muted)
+		components.Button(c, "Add starter library", components.ButtonSecondary).OnClick(d.addStarterLibrary)
+	})
+}
+
+func (d *dashboard) addStarterLibrary() {
+	d.libs.err = ""
+	if _, _, err := d.libs.store.InstallStarter(); err != nil {
+		d.libs.err = err.Error()
+	}
+	d.libs.refresh(true)
+}
+
+func (d *dashboard) libraryMenu(m *ui.Menu, lib libraries.Library) {
+	if m.Item("Open").Disabled(lib.Err != nil).Chosen() {
+		d.openLibrary(lib)
+	}
+	if m.Item("Export…").Disabled(lib.Err != nil).Chosen() {
+		d.exportLibrary(lib)
+	}
+	if m.Item("Show in folder").Chosen() {
+		d.openProjectFolder(lib.Dir)
+	}
+	if m.Item("Delete…").Chosen() {
+		d.libs.deleteOpen, d.libs.deleteTarget, d.libs.err = true, lib, ""
+	}
+}
+
+func (d *dashboard) newLibraryDialog(c *ui.Context) {
+	colors := appPalette(c)
+	components.Dialog(c, &d.libs.newOpen, components.DialogOptions{Label: "New library"}, func(panel ui.Element) {
+		panel.Width(440).Padding(28).Gap(16).Background(colors.panel).Radius(12)
+		components.Text(c, "New component library").Bold().FontSize(20)
+		components.Text(c, "It starts with a small token contract you can edit in its catalogue.").Wrap().TextColor(colors.muted).FontSize(13)
+		input := components.TextBox(c, &d.libs.newName, components.TextBoxOptions{}).Label("Library name").Placeholder("Library name").FillWidth().Height(42)
+		submit := func() {
+			lib, err := d.libs.create()
+			if err != nil {
+				d.libs.err = err.Error()
+				return
+			}
+			d.openLibrary(lib)
+		}
+		input.OnSubmit(submit)
+		if d.libs.err != "" {
+			components.Text(c, d.libs.err).Wrap().TextColor(c.Theme().Danger)
+		}
+		ui.Row(c).FillWidth().Justify(ui.End).Gap(10).Children(func() {
+			components.Button(c, "Cancel", components.ButtonSecondary).OnClick(func() { d.libs.newOpen = false })
+			components.Button(c, "Create library", components.ButtonPrimary).OnClick(submit)
+		})
+	})
+}
+
+func (d *dashboard) deleteLibraryDialog(c *ui.Context) {
+	colors := appPalette(c)
+	components.Dialog(c, &d.libs.deleteOpen, components.DialogOptions{Label: "Confirm library deletion"}, func(panel ui.Element) {
+		panel.Width(440).Padding(28).Gap(16).Background(colors.panel).Radius(12)
+		components.Text(c, "Delete "+d.libs.deleteTarget.Name+"?").Bold().FontSize(20).Wrap()
+		components.Text(c, "This removes the library and its assets from your libraries. Projects that already use a copy keep it. Export it first to keep a backup.").Wrap().TextColor(colors.muted).FontSize(13)
+		ui.Row(c).FillWidth().Justify(ui.End).Gap(10).Children(func() {
+			components.Button(c, "Cancel", components.ButtonSecondary).OnClick(func() { d.libs.deleteOpen = false })
+			components.Button(c, "Delete library", components.ButtonPrimary).OnClick(func() {
+				if err := d.libs.store.Delete(d.libs.deleteTarget.ID); err != nil {
+					d.libs.err = err.Error()
+				}
+				d.libs.deleteOpen = false
+				d.libs.refresh(true)
+			})
+		})
+	})
+}
+
+func (d *dashboard) chooseFolder(title string) string {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: d.win, Title: title, Directory: true})
+	if err != nil {
+		if !errors.Is(err, mygo.ErrCanceled) {
+			d.libs.err = err.Error()
+		}
+		return ""
+	}
+	if len(paths) == 0 {
+		return ""
+	}
+	return paths[0]
+}
+
+func (d *dashboard) importLibrary() {
+	src := d.chooseFolder("Import library folder")
+	if src == "" {
+		return
+	}
+	d.libs.err = ""
+	if _, err := d.libs.store.Import(src); err != nil {
+		d.libs.err = err.Error()
+	}
+	d.libs.refresh(true)
+}
+
+func (d *dashboard) exportLibrary(lib libraries.Library) {
+	parent := d.chooseFolder("Export library into folder")
+	if parent == "" {
+		return
+	}
+	d.libs.err = ""
+	dest := filepath.Join(parent, filepath.Base(lib.Path[:len(lib.Path)-len(".lib.pen")]))
+	if err := d.libs.store.Export(lib.ID, dest); err != nil {
+		d.libs.err = err.Error()
+	}
+}

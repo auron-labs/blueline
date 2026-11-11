@@ -60,6 +60,7 @@ type Design struct {
 	Modified time.Time
 	Screens  int
 	System   bool
+	Library  bool     // a component library, not a design system to bind to
 	Uses     string   // path of the design system a design is attached to
 	Fonts    []string // font family values its text requests, in order of first use
 	Err      error
@@ -266,6 +267,7 @@ func readDesign(path, file string, fi os.FileInfo) Design {
 		return d
 	}
 	d.System = doc.DesignSystem() != nil
+	d.Library = doc.ComponentLibrary() != nil
 	if doc.Penpoc != nil && doc.Imports[doc.Penpoc.DesignSystemAlias] != "" {
 		d.Uses = doc.ImportPath(doc.Penpoc.DesignSystemAlias)
 	}

@@ -56,6 +56,8 @@ type editorApp struct {
 	catalogue         catalogueState
 	systemDialog      systemDocumentDialog
 	systemError       string
+	libraryError      string // why a library could not be dropped from the design
+	projectLibs       projectLibraries
 	tokenExchange     tokenExchangeState
 	versions          *versionBrowser
 	browser           browserPane
@@ -377,13 +379,14 @@ func (a *editorApp) assets(c *ui.Context) {
 		components.Text(c, "Select layers and \u201cCreate component\u201d to start a library.").Wrap()
 	}
 	components.Button(c, "＋ Starter kit", components.ButtonSecondary).OnClick(s.insertStarterKit)
-	// imported libraries: browse + insert their components
+	a.vendoredLibraryUses(c)
+	// imported libraries: browse + insert their components, grouped by library
 	for _, alias := range slices.Sorted(maps.Keys(s.Doc.Imports)) {
 		lib := s.Doc.Library(alias)
 		if lib == nil {
 			continue
 		}
-		components.Text(c, "Library · "+alias).Bold()
+		a.importedLibraryHeading(c, alias, lib)
 		for _, comp := range lib.Components() {
 			if a.compSearch != "" && !strings.Contains(
 				strings.ToLower(comp.Label()), strings.ToLower(a.compSearch)) {
@@ -1600,4 +1603,53 @@ func openCanvas(doc *mygo.Document[*pen.Document]) *canvas {
 		s.InvalidateLayout()
 	})
 	return s
+}
+
+// libraryHeading names an imported library by its component-library name.
+func libraryHeading(alias string, lib *pen.Document) string {
+	if meta := lib.ComponentLibrary(); meta != nil {
+		return meta.Name
+	}
+	return "Library · " + alias
+}
+
+// importedLibraryHeading names an imported library and, for a component
+// library, offers to stop using it. That is refused while instances remain.
+func (a *editorApp) importedLibraryHeading(c *ui.Context, alias string, lib *pen.Document) {
+	ui.Row(c.Key("library-heading-" + alias)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+		name := libraryHeading(alias, lib)
+		components.Text(c, name).Bold().Grow(1).SingleLine()
+		if lib.ComponentLibrary() == nil {
+			return
+		}
+		components.Button(c, "Stop using", components.ButtonGhost).Label("Stop using " + name).Tooltip("Remove " + name + " from this design").OnClick(func() {
+			a.libraryError = ""
+			if err := a.cv.WS.StopUsingLibrary(a.cv.Doc.ImportPath(alias)); err != nil {
+				a.libraryError = name + ": " + err.Error()
+			}
+		})
+	})
+	if a.libraryError != "" && strings.HasPrefix(a.libraryError, libraryHeading(alias, lib)+": ") {
+		components.Text(c, a.libraryError).Wrap().FontSize(12).TextColor(c.Theme().Danger)
+	}
+}
+
+// vendoredLibraryUses offers the project's library copies that the open
+// design does not import yet.
+func (a *editorApp) vendoredLibraryUses(c *ui.Context) {
+	p := a.activeProject()
+	if p == nil {
+		return
+	}
+	a.projectLibs.refresh(*p, false)
+	for _, lib := range a.projectLibs.items {
+		if lib.Err != nil || a.cv.Doc.ImportsPath(lib.Path) {
+			continue
+		}
+		components.Button(c.Key("use-library-"+lib.Slug), "Use "+lib.Name, components.ButtonSecondary).Tooltip("Add " + lib.Name + " components to this design").OnClick(func() {
+			if _, err := a.cv.WS.UseLibrary(lib.Path); err != nil {
+				a.systemError = err.Error()
+			}
+		})
+	}
 }

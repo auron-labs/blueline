@@ -77,13 +77,7 @@ func projectToolsFixture(t *testing.T) (call func(name string, args map[string]a
 }
 
 func saveTo(s *session.Session, path string) func() error {
-	return func() error {
-		data, err := s.Doc.Bytes()
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(path, data, 0o600)
-	}
+	return func() error { return WriteDesign(path, s.Doc) } // seals a library like the editor does
 }
 
 func TestProjectToolsListCreateOpenRenameSave(t *testing.T) {

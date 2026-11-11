@@ -993,5 +993,296 @@
     "action"
    ]
   }
+ },
+ {
+  "name": "list_libraries",
+  "description": "List component libraries. `global` is the app-wide library store: id, name, description, revision, contractTokens (how many), components (id, name) and, when a project is known, whether the project already has it (inProject). `project.libraries` are the copies vendored into the project: slug, filePath, status (upToDate, updateAvailable, locallyModified, sourceMissing), contract (each token with its type, current value, and bound when it is bound to a design system) and components. Use it to find a library, to see what a project has, and to see which need an update. Without an active project only the global libraries are listed.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true,
+   "title": "List Penpoc component libraries"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "projectPath": {
+     "type": "string",
+     "description": "Absolute path of the project, as listed by list_designs. Defaults to the project the other project tools use (the Agent panel's, else the focused window's, else the one selected on the dashboard)."
+    }
+   },
+   "required": []
+  }
+ },
+ {
+  "name": "create_library",
+  "description": "Create a new component library in the global store and open it. A library is a .lib.pen file of reusable components (frames with reusable: true) plus a token contract: the tokens it needs from a design system, each with a default that the components reference as \"$name\". Returns its id and filePath: build components in that file with execute and save it, then add it to a project with add_library_to_project. Without `contract` the library starts with the tokens primary (color), radius (number) and font-sans (string); with it, those are replaced by the tokens you list. Pass starter: \"shadcn\" instead to install the bundled Starter UI library (Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog on a shadcn-style colour, radius and font contract with light and dark defaults); it installs once and is never overwritten, and name, description and contract must then be omitted. Required: name, unless starter is given.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Create Penpoc component library"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "The library's name. Projects list it under this name."
+    },
+    "description": {
+     "type": "string",
+     "description": "What the library is for, shown in list_libraries."
+    },
+    "contract": {
+     "type": "array",
+     "description": "The tokens components take from a design system. Each has a default value used until the library is bound.",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Token name, without $. No spaces or colons."
+       },
+       "type": {
+        "type": "string",
+        "enum": [
+         "color",
+         "number",
+         "string",
+         "boolean"
+        ],
+        "description": "The token's type."
+       },
+       "description": {
+        "type": "string",
+        "description": "What the token is for, e.g. \"Brand and action colour\"."
+       },
+       "default": {
+        "description": "The default: a #RRGGBB colour, a number, a string or a boolean matching type. Omit for the type's zero value."
+       }
+      },
+      "required": [
+       "name",
+       "type"
+      ]
+     }
+    },
+    "starter": {
+     "type": "string",
+     "enum": [
+      "shadcn"
+     ],
+     "description": "Install the bundled starter library instead of creating an empty one."
+    }
+   }
+  }
+ },
+ {
+  "name": "add_library_to_project",
+  "description": "Copy a global library into the project (vendor it) so designs can use it. The copy lives in the project's .pen/libraries folder, keeps its source and revision so list_libraries and get_library_update can tell when the global library changes, and does not follow later changes by itself. Fails when the project already has that library. Save the global library first if you built it in this turn: the copy is of the saved file.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Add component library to Penpoc project"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "projectPath": {
+     "type": "string",
+     "description": "Absolute path of the project, as listed by list_designs. Defaults to the project the other project tools use (the Agent panel's, else the focused window's, else the one selected on the dashboard)."
+    },
+    "libraryId": {
+     "type": "string",
+     "description": "The global library's id, as list_libraries shows under global (its name also works when it is unique)."
+    }
+   },
+   "required": [
+    "libraryId"
+   ]
+  }
+ },
+ {
+  "name": "use_library",
+  "description": "Let a design place the components of one of its project's libraries: adds the library as an import and returns its alias, components and contract. Place a component with doc.create(\"ref\", {ref: \"<alias>:<component id>\"}). One undoable edit; a design already using the library is unchanged. A design can use any number of libraries next to its design system.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Use component library in Penpoc design"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design that will use the library, as listed by list_designs."
+    },
+    "library": {
+     "type": "string",
+     "description": "A library of the project: its slug (folder name), name or id, as list_libraries shows under project.libraries."
+    }
+   },
+   "required": [
+    "filePath",
+    "library"
+   ]
+  }
+ },
+ {
+  "name": "stop_using_library",
+  "description": "Remove a library's import from a design. Refused while the design still has instances of its components or binds its tokens; remove those first. One undoable edit.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Stop using component library in Penpoc design"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design, as listed by list_designs."
+    },
+    "library": {
+     "type": "string",
+     "description": "A library of the project: its slug (folder name), name or id, as list_libraries shows under project.libraries."
+    }
+   },
+   "required": [
+    "filePath",
+    "library"
+   ]
+  }
+ },
+ {
+  "name": "bind_library_tokens",
+  "description": "Bind a project library's token contract to a design system, so the library's components take the system's colours, radii and fonts and follow it when it changes (including its modes). `bindings` maps contract tokens to design-system tokens or literals and applies them; `unbind` restores tokens to the library's defaults. `autoMatch: true` only proposes: it returns `proposals` (matches by name, then by common aliases such as primary and brand) and `suggestedBindings` for the tokens still unbound, and applies nothing; check them, then call again with the ones you accept in `bindings`. Each applied change is saved and updates open designs. The result lists every contract token with its value, `bound` state and any `issues` (a missing or wrongly typed design-system token). Save the design system first if you just changed it.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Bind Penpoc component library tokens"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "projectPath": {
+     "type": "string",
+     "description": "Absolute path of the project, as listed by list_designs. Defaults to the project the other project tools use (the Agent panel's, else the focused window's, else the one selected on the dashboard)."
+    },
+    "library": {
+     "type": "string",
+     "description": "A library of the project: its slug (folder name), name or id, as list_libraries shows under project.libraries."
+    },
+    "designSystem": {
+     "type": "string",
+     "description": "The project's design system, by name or file name. Defaults to the one the library is already bound to, else the project's only one."
+    },
+    "bindings": {
+     "type": "object",
+     "description": "Contract token name to its binding: a design-system token name (\"brand\" or \"$brand\"), {\"token\": name}, or {\"literal\": value} such as {\"literal\": \"#1F6FEB\"}. A token must have the contract's type.",
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "token": {
+          "type": "string"
+         },
+         "literal": {}
+        }
+       }
+      ]
+     }
+    },
+    "autoMatch": {
+     "type": "boolean",
+     "description": "Propose design-system tokens for the contract tokens that are still unbound. Proposals are not applied."
+    },
+    "unbind": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Contract tokens to restore to the library's defaults."
+    }
+   },
+   "required": [
+    "library"
+   ]
+  }
+ },
+ {
+  "name": "get_library_update",
+  "description": "Preview updating a project's library to the current global revision, without changing anything. Returns status, fromRevision and toRevision, the diff (components added, removed or changed; contract tokens added, removed, retyped or with a new default), breakingUsages (instances in the project's designs whose component was removed or whose override targets a removed descendant, by design) and bindingLosses (bindings that cannot carry over). Call it before apply_library_update.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true,
+   "title": "Preview Penpoc component library update"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "projectPath": {
+     "type": "string",
+     "description": "Absolute path of the project, as listed by list_designs. Defaults to the project the other project tools use (the Agent panel's, else the focused window's, else the one selected on the dashboard)."
+    },
+    "library": {
+     "type": "string",
+     "description": "A library of the project: its slug (folder name), name or id, as list_libraries shows under project.libraries."
+    }
+   },
+   "required": [
+    "library"
+   ]
+  }
+ },
+ {
+  "name": "apply_library_update",
+  "description": "Replace a project's library copy with the current global revision. Bindings to the design system are replayed; those for removed or retyped tokens are dropped and listed in droppedBindings. Designs that use the library reload. When the project's copy was edited locally, nothing changes and the result has needsConfirmation: true: ask the user whether to overwrite their changes, and only if they agree call again with overwriteLocal: true. Instances that no longer resolve are listed in breakingUsages; fix them afterwards.",
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Apply Penpoc component library update"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "projectPath": {
+     "type": "string",
+     "description": "Absolute path of the project, as listed by list_designs. Defaults to the project the other project tools use (the Agent panel's, else the focused window's, else the one selected on the dashboard)."
+    },
+    "library": {
+     "type": "string",
+     "description": "A library of the project: its slug (folder name), name or id, as list_libraries shows under project.libraries."
+    },
+    "overwriteLocal": {
+     "type": "boolean",
+     "description": "Overwrite local edits to the project's copy. Set only after the user agreed."
+    }
+   },
+   "required": [
+    "library"
+   ]
+  }
  }
 ]

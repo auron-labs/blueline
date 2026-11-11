@@ -18,6 +18,9 @@ type SystemConsumer struct {
 	path    string
 	aliases []string      // the names it imports the system under
 	doc     *pen.Document // the open design, else a read-only parse of its file
+	// vendored marks a component library copy bound to the system. It is not
+	// a design and is never opened or renamed in; see renameInConsumers.
+	vendored bool
 }
 
 type TokenUse struct {
@@ -72,6 +75,22 @@ func (h *Host) SystemConsumers(systemPath string) ([]SystemConsumer, error) {
 		}
 		if aliases := doc.ImportAliases(systemPath); len(aliases) > 0 {
 			consumers = append(consumers, SystemConsumer{path: design.Path, aliases: aliases, doc: doc})
+		}
+	}
+	vendored, err := projects.DiscoverLibraries(*project)
+	if err != nil {
+		return nil, err
+	}
+	for _, lib := range vendored {
+		if lib.Err != nil {
+			continue
+		}
+		doc, err := h.designDoc(lib.Path)
+		if err != nil {
+			continue
+		}
+		if aliases := doc.ImportAliases(systemPath); len(aliases) > 0 {
+			consumers = append(consumers, SystemConsumer{path: lib.Path, aliases: aliases, doc: doc, vendored: true})
 		}
 	}
 	return consumers, nil
@@ -142,6 +161,12 @@ func (c *toolCall) renameInConsumers(consumers []SystemConsumer, renames []Token
 	var failed []ConsumerFailure
 	for i := range consumers {
 		consumer := &consumers[i]
+		if consumer.vendored {
+			// A bound library keeps the old name: the design system retains it
+			// as an alias of the new one, so it still resolves, and the file
+			// stays correct if the rename is undone or never saved.
+			continue
+		}
 		var total pen.QualifiedUse
 		for _, r := range renames {
 			use := consumer.uses(r.From)
