@@ -27,8 +27,8 @@ description = "Build the e2e/profiling binary (pprof via MAQUETTE_PPROF) to bin/
 run = "go build -tags e2e -o bin/maquette-e2e ./cmd/maquette && go build -o bin/maquette-cli ./cmd/maquette-cli"
 
 [tasks.dist]
-description = "Package dist/<os>-<arch>/Maquette.app with maquette-cli bundled, and maquette-cli beside it"
-run = "set -eu\nplatform=\"$(go env GOOS)-$(go env GOARCH)\"\nmkdir -p \"resources/$platform\" \"dist/$platform\"\ngo build -o \"resources/$platform/maquette-cli\" ./cmd/maquette-cli\ngo run github.com/egoist/mygo/cmd/mygo build --skip-build-command\ncp \"resources/$platform/maquette-cli\" \"dist/$platform/maquette-cli\"\n"
+description = "Package dist/<os>-<arch>/Maquette.app with maquette-cli and third-party notices bundled, and maquette-cli and the notices beside it"
+run = "set -eu\nplatform=\"$(go env GOOS)-$(go env GOARCH)\"\nmkdir -p \"resources/$platform\" \"dist/$platform\"\ngo build -o \"resources/$platform/maquette-cli\" ./cmd/maquette-cli\ngo run github.com/egoist/mygo/cmd/mygo build --skip-build-command\ncp \"resources/$platform/maquette-cli\" \"dist/$platform/maquette-cli\"\nmkdir -p \"dist/$platform/third-party\"\ncp docs/third-party/* \"dist/$platform/third-party/\"\n"
 shell = "bash -c"
 
 [tasks.perf]

@@ -14,7 +14,7 @@ go run ./cmd/maquette
 
 Maquette ships as two programs built from the same code. `Maquette.app` (`cmd/maquette`) is the desktop app and reads no command-line arguments. `maquette-cli` (`cmd/maquette-cli`) runs every headless command (see [Command line](#command-line)); an unknown command prints usage and exits 2, and it never opens a window. Run it from source with `go run ./cmd/maquette-cli <command>`.
 
-`mise run build` builds `bin/maquette` and `bin/maquette-cli`. `mise run dist` packages `dist/<os>-<arch>/Maquette.app` with `maquette-cli` bundled inside it, and copies the same `maquette-cli` to `dist/<os>-<arch>/maquette-cli`. `mise run dev` runs the app from source with `MAQUETTE_CLI` pointing at a fresh `bin/maquette-cli`.
+`mise run build` builds `bin/maquette` and `bin/maquette-cli`. `mise run dist` packages `dist/<os>-<arch>/Maquette.app` with `maquette-cli` bundled inside it, and copies the same `maquette-cli` to `dist/<os>-<arch>/maquette-cli`. Both ship the icon sets' licences from `docs/third-party`. `mise run dev` runs the app from source with `MAQUETTE_CLI` pointing at a fresh `bin/maquette-cli`.
 
 The app opens **Projects**. Choose **Add project**, select an existing folder, and give it a name. Maquette creates a `.maquette` directory inside that folder and discovers designs already stored there.
 
