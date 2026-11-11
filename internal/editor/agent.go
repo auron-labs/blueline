@@ -445,6 +445,9 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	p.notice = ""
 	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: text, Steps: steps})
 	conversation.save()
+	if !errors.Is(err, context.Canceled) {
+		p.notifyAgent("The agent has finished", text)
+	}
 }
 
 // closingMessage splits a finished turn into its closing message and the

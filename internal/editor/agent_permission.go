@@ -31,6 +31,7 @@ func (a *editorApp) askAgentPermission(ctx context.Context, update func(func()),
 			return
 		}
 		p.pending = append(p.pending, perm)
+		p.notifyAgent("The agent needs your OK", request.Title)
 	})
 	select {
 	case decision := <-perm.reply:

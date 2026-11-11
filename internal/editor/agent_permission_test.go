@@ -126,3 +126,53 @@ func TestPermissionAfterTheTurnEndedIsDenied(t *testing.T) {
 		t.Fatalf("answer=%+v pending=%d", got, len(p.a.agent.pending))
 	}
 }
+
+type sentNotification struct{ id, title, body string }
+
+// fakeNotifications replaces the notification seams for the test.
+func fakeNotifications(t *testing.T, background bool) *[]sentNotification {
+	t.Helper()
+	savedBackground, savedSend := appInBackground, sendNotification
+	t.Cleanup(func() { appInBackground, sendNotification = savedBackground, savedSend })
+	var sent []sentNotification
+	appInBackground = func() bool { return background }
+	sendNotification = func(id, title, body string) { sent = append(sent, sentNotification{id, title, body}) }
+	return &sent
+}
+
+func TestNotifiesWhenAppIsInBackground(t *testing.T) {
+	sent := fakeNotifications(t, true)
+	p := newPermissionPanel(t)
+	p.ask(context.Background(), agent.Permission{Title: "Run ls"})
+	p.pump(t)
+	if len(*sent) != 1 || (*sent)[0].body != "Run ls" {
+		t.Fatalf("question notifications=%+v", *sent)
+	}
+	p.a.finishAgent(context.Background(), p.a.agent.conversation(), "turn-1", "All set", nil)
+	if len(*sent) != 2 || (*sent)[1].body != "Done." && (*sent)[1].body != "All set" {
+		t.Fatalf("completion notifications=%+v", *sent)
+	}
+	if (*sent)[0].id != (*sent)[1].id {
+		t.Fatal("notifications do not share an ID, so repeats would pile up")
+	}
+}
+
+func TestNoNotificationWhileFocusedOrStopped(t *testing.T) {
+	sent := fakeNotifications(t, false)
+	p := newPermissionPanel(t)
+	p.ask(context.Background(), agent.Permission{Title: "Run ls"})
+	p.pump(t)
+	p.a.finishAgent(context.Background(), p.a.agent.conversation(), "turn-1", "All set", nil)
+	if len(*sent) != 0 {
+		t.Fatalf("notified while focused: %+v", *sent)
+	}
+
+	background := fakeNotifications(t, true)
+	p = newPermissionPanel(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	p.a.finishAgent(ctx, p.a.agent.conversation(), "turn-1", "", nil)
+	if len(*background) != 0 {
+		t.Fatalf("notified after Stop: %+v", *background)
+	}
+}
