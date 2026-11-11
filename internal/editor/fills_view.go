@@ -79,13 +79,6 @@ func (a *editorApp) fillSection(c *ui.Context, e *pen.Expanded) {
 	s.fillFocusFor(e)
 	fills := pen.FillList(e.Node.Props["fill"])
 	ui.Column(c.Key("fills-" + e.Path())).FillWidth().Gap(6).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			components.Text(c, "Fill").Grow(1)
-			components.IconButton(c, lucide.Plus(), "Add fill", components.IconButtonCompact).OnClick(func() {
-				s.fillFocus.index = len(fills)
-				s.setFill(e, "Add fill", pen.AddFill(e.Node.Props["fill"], "#D9D9D9"))
-			})
-		})
 		if len(fills) == 0 {
 			components.Text(c, "No fill").TextColor(appPalette(c).muted)
 		}
@@ -95,6 +88,10 @@ func (a *editorApp) fillSection(c *ui.Context, e *pen.Expanded) {
 		if len(fills) > 0 {
 			a.fillDetail(c, e, s.fillFocus.index)
 		}
+		components.Button(c, "Add fill", components.ButtonSecondary).Label("Add fill").FillWidth().OnClick(func() {
+			s.fillFocus.index = len(fills)
+			s.setFill(e, "Add fill", pen.AddFill(e.Node.Props["fill"], "#D9D9D9"))
+		})
 	})
 }
 

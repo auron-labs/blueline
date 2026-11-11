@@ -183,7 +183,7 @@ func (a *editorApp) selectionColorsSection(c *ui.Context, sel []*pen.Expanded) {
 		return
 	}
 	p := appPalette(c)
-	inspectorSection(c, "Selection colors", func() {
+	inspectorSectionSummary(c, "Selection colors", strconv.Itoa(len(groups)), func() {
 		ui.Scroll(c.Key("selection-colors")).FillWidth().MaxHeight(240).Gap(6).Children(func() {
 			for _, g := range groups {
 				id := g.uses[0].id

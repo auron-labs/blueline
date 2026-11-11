@@ -64,23 +64,20 @@ func (a *editorApp) effectSection(c *ui.Context, e *pen.Expanded) {
 	s.effectFocusFor(e)
 	effects := pen.EffectList(e.Node.Props["effect"])
 	ui.Column(c.Key("effects-" + e.Path())).FillWidth().Gap(6).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			components.Text(c, "Effects").Grow(1)
-			components.IconButton(c, lucide.Plus(), "Add effect", components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
-				for _, choice := range effectChoices {
-					if m.Item(choice.label).Chosen() {
-						s.effectFocus.index = len(effects)
-						s.setEffect(e, "Add effect", pen.AddEffect(e.Node.Props["effect"], pen.NewEffect(choice.kind)))
-					}
-				}
-			})
-		})
 		for i := range effects {
 			a.effectRow(c, e, effects, i)
 		}
 		if len(effects) > 0 {
 			a.effectDetail(c, e, s.effectFocus.index)
 		}
+		components.Button(c, "Add effect", components.ButtonSecondary).Label("Add effect").FillWidth().PopoverMenuButton(func(m *ui.Menu) {
+			for _, choice := range effectChoices {
+				if m.Item(choice.label).Chosen() {
+					s.effectFocus.index = len(effects)
+					s.setEffect(e, "Add effect", pen.AddEffect(e.Node.Props["effect"], pen.NewEffect(choice.kind)))
+				}
+			}
+		})
 	})
 }
 

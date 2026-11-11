@@ -17,15 +17,53 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
-// inspectorSection is a titled group with a divider above it. Sections whose
-// body draws its own heading pass an empty title.
+// collapsedSections holds the titles of the inspector sections the person has
+// folded; every window's inspector shares it. UI thread only.
+var collapsedSections = map[string]bool{}
+
+var sectionIcons = map[string]func() *ui.SVG{
+	"Alignment": lucide.AlignHorizontalJustifyCenter, "Position": lucide.Move, "Size": lucide.Scaling,
+	"Layout": lucide.LayoutGrid, "Appearance": lucide.Eye, "Fill": lucide.PaintBucket,
+	"Stroke": lucide.Square, "Effects": lucide.Sparkles, "Selection colors": lucide.Palette,
+	"Typography": lucide.Type, "Combine shapes": lucide.Combine, "Export": lucide.Download,
+}
+
+// inspectorSection is a titled card the person can fold.
 func inspectorSection(c *ui.Context, title string, body func()) {
+	inspectorSectionSummary(c, title, "", body)
+}
+
+// inspectorSectionSummary is inspectorSection that shows summary in the header
+// while the card is folded.
+func inspectorSectionSummary(c *ui.Context, title, summary string, body func()) {
 	p := appPalette(c)
-	ui.Column(c).FillWidth().Gap(8).Padding(12, 0, 0, 0).Border(1, p.border).BorderWidth(1, 0, 0, 0).Children(func() {
-		if title != "" {
-			components.Text(c, title).FontSize(11).TextColor(p.muted)
+	open := !collapsedSections[title]
+	border, face, tint, chevron := p.border, p.raised, p.muted, lucide.ChevronRight()
+	if open {
+		border, face, tint, chevron = p.accent, p.subtle, p.accent, lucide.ChevronDown()
+	}
+	icon := lucide.SlidersHorizontal
+	if known := sectionIcons[title]; known != nil {
+		icon = known
+	}
+	ui.Column(c.Key("section-"+title)).FillWidth().Radius(10).Border(1, border).Background(p.raised).Clip().Children(func() {
+		head := components.Button(c, "", components.ButtonGhost).Label(title).Tooltip(title).FillWidth().Height(44).Padding(0, 12).Radius(0).Background(face)
+		head.Children(func() {
+			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+				components.Icon(c, icon()).Size(16, 16).TextColor(tint)
+				components.Text(c, title).FontSize(14).Bold().Grow(1).MinWidth(0).SingleLine()
+				if !open && summary != "" {
+					components.Text(c, summary).FontSize(12).TextColor(p.muted).SingleLine()
+				}
+				components.Icon(c, chevron).Size(16, 16).TextColor(tint)
+			})
+		})
+		if head.Clicked() {
+			collapsedSections[title] = open
 		}
-		body()
+		if open {
+			ui.Column(c).FillWidth().Padding(12).Gap(8).Children(body)
+		}
 	})
 }
 
@@ -38,6 +76,11 @@ func (a *editorApp) selectionHeader(c *ui.Context, e *pen.Expanded) {
 	for cur := e.Parent; cur != nil && len(trail) < 2; cur = cur.Parent {
 		trail = append(trail, cur)
 	}
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		components.Icon(c, layerIcon(e.Node)).Size(16, 16).TextColor(p.accent)
+		components.Text(c, e.Node.Label()).Bold().Grow(1).MinWidth(0).SingleLine()
+		components.Text(c, e.Node.Type).FontSize(12).TextColor(p.muted).SingleLine()
+	})
 	ui.Row(c).FillWidth().Gap(2).AlignItems(ui.Center).Children(func() {
 		for i := len(trail) - 1; i >= 0; i-- {
 			parent := trail[i]
@@ -49,7 +92,6 @@ func (a *editorApp) selectionHeader(c *ui.Context, e *pen.Expanded) {
 				components.Icon(c, lucide.ChevronRight()).Size(11, 11).TextColor(p.muted)
 			}
 		}
-		components.Text(c, e.Node.Type).FontSize(11).TextColor(p.muted).SingleLine()
 		if e.Node.Reusable() {
 			components.Text(c, "◇ Component").FontSize(11).TextColor(p.muted).SingleLine()
 		} else if s.canCreateComponent(e) {
@@ -453,4 +495,16 @@ func (a *editorApp) multiField(c *ui.Context, sel []*pen.Expanded, property, lab
 			})
 		})
 	})
+}
+
+// percentSummary is a layer's opacity as a percentage; a bound opacity has none.
+func percentSummary(n *pen.Node) string {
+	opacity, ok := 1.0, true
+	if n.Has("opacity") {
+		opacity, ok = pen.Number(n.Props["opacity"])
+	}
+	if !ok {
+		return ""
+	}
+	return strconv.FormatFloat(math.Round(opacity*100), 'f', -1, 64) + "%"
 }

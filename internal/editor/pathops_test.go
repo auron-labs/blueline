@@ -390,7 +390,7 @@ func TestInspectorOffersTheOperationsForShapesOnly(t *testing.T) {
 }
 
 func TestInspectorOutlinesAShapesStroke(t *testing.T) {
-	a, tt := newChromeTester(t, 1440, 900)
+	a, tt := newChromeTester(t, 1440, 1300)
 	a.cv = pagedSession(t, `{"id":"box","type":"rectangle","x":0,"y":0,"width":100,"height":100,"stroke":"#FF0000","strokeWidth":4}`)
 	a.cv.selectIDs("box")
 	tt.Frame()

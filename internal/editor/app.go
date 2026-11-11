@@ -1064,20 +1064,12 @@ func (a *editorApp) inspector(c *ui.Context) {
 	p := appPalette(c)
 	ui.Column(c).Width(300).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).Children(func() {
 		ui.Row(c).FillWidth().Padding(10, 12).Gap(4).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
-			for _, tab := range []struct {
-				name string
-				icon func() *ui.SVG
-			}{{"Design", lucide.SlidersHorizontal}, {"Project", lucide.FolderOpen}} {
+			for _, tab := range []string{"Design", "Project"} {
 				variant := components.ButtonGhost
-				if a.rightTab() == tab.name {
+				if a.rightTab() == tab {
 					variant = components.ButtonSecondary
 				}
-				components.Button(c, "", variant).Label(tab.name).Grow(1).MinWidth(0).Height(34).Padding(0, 4).Tooltip(tab.name).OnClick(func() { a.inspectorTab = tab.name }).Children(func() {
-					ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-						components.Icon(c, tab.icon()).Size(14, 14)
-						components.Text(c, tab.name).FontSize(12)
-					})
-				})
+				components.Button(c, tab, variant).Grow(1).MinWidth(0).Height(32).Padding(0, 4).FontSize(13).OnClick(func() { a.inspectorTab = tab })
 			}
 			components.IconButton(c, lucide.Settings2(), "Editor settings", components.IconButtonCompact).OnClick(func() { a.inspectorSettings = !a.inspectorSettings; a.inspectorTab = "Design" })
 		})
@@ -1277,18 +1269,25 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 		a.layoutSection(c, e)
 	}
 
-	inspectorSection(c, "Appearance", func() {
+	inspectorSectionSummary(c, "Appearance", percentSummary(n), func() {
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
 			a.inspectorField(c, e, "opacity", "Opacity", "percent", 0, 100)
 			a.numField(c, e, "cornerRadius", "Radius", 0, 500)
 		})
 	})
 	if hasFillList(e) {
-		inspectorSection(c, "", func() { a.fillSection(c, e) })
+		inspectorSectionSummary(c, "Fill", strconv.Itoa(len(pen.FillList(n.Props["fill"]))), func() { a.fillSection(c, e) })
 	} else if n.Type == "icon" {
 		inspectorSection(c, "Fill", func() { a.colorField(c, e, "fill", "Color") })
 	}
-	inspectorSection(c, "Stroke", func() {
+	strokeSummary := "None"
+	if n.Has("stroke") {
+		strokeSummary = "1"
+		if w, ok := pen.Number(n.Props["strokeWidth"]); ok {
+			strokeSummary = strconv.FormatFloat(w, 'f', -1, 64)
+		}
+	}
+	inspectorSectionSummary(c, "Stroke", strokeSummary, func() {
 		a.colorField(c, e, "stroke", "Color")
 		if n.Has("stroke") {
 			a.numField(c, e, "strokeWidth", "Width", 0, 200)
@@ -1298,7 +1297,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *pen.Expanded) {
 			}
 		}
 	})
-	inspectorSection(c, "", func() { a.effectSection(c, e) })
+	inspectorSectionSummary(c, "Effects", strconv.Itoa(len(pen.EffectList(n.Props["effect"]))), func() { a.effectSection(c, e) })
 	if len(e.Children) > 0 {
 		a.selectionColorsSection(c, []*pen.Expanded{e})
 	}
