@@ -573,7 +573,7 @@ func (a *editorApp) layerRow(c *ui.Context, e *mqt.Expanded, id string, depth, i
 			eb.Opacity(0)
 		}
 		if eb.Clicked() {
-			s.setProp(e, "enabled", hidden)
+			s.WS.EditSimple("Set visible", func(*mqt.Document) { s.setProp(e, "enabled", hidden) })
 		}
 	})
 	row.Drag(id)
@@ -593,7 +593,7 @@ func (a *editorApp) layerRow(c *ui.Context, e *mqt.Expanded, id string, depth, i
 			s.duplicate()
 		}
 		if m.Item(hiddenText(hidden)).Chosen() {
-			s.setProp(e, "enabled", hidden)
+			s.WS.EditSimple("Set visible", func(*mqt.Document) { s.setProp(e, "enabled", hidden) })
 		}
 		m.Separator()
 		if m.Item("Group").Chosen() {
