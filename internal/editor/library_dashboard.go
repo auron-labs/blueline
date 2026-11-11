@@ -10,6 +10,7 @@ import (
 	"maquette/internal/libraries"
 	"maquette/internal/libraries/seed"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -226,7 +227,7 @@ func (d *dashboard) exportLibrary(lib libraries.Library) {
 		return
 	}
 	d.libs.err = ""
-	dest := filepath.Join(parent, filepath.Base(lib.Path[:len(lib.Path)-len(".lib.mqt")]))
+	dest := filepath.Join(parent, strings.TrimSuffix(filepath.Base(lib.Path), ".lib.mqt"))
 	if err := d.libs.store.Export(lib.ID, dest); err != nil {
 		d.libs.err = err.Error()
 	}
