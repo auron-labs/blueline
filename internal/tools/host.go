@@ -189,9 +189,8 @@ func (c *toolCall) saveDocument() (any, error) {
 }
 
 type styleArgs struct {
-	Name     string         `json:"name"`
-	Params   map[string]any `json:"params"`
-	FilePath string         `json:"filePath"`
+	Name     string `json:"name"`
+	FilePath string `json:"filePath"`
 }
 
 // getStyle lists bundled style archetypes or returns one style's

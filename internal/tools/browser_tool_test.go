@@ -104,10 +104,10 @@ func assertBrowserToolSchema(t *testing.T, tool *mcp.Tool) {
 		t.Fatal(err)
 	}
 	actions := parsed.Properties["action"].Enum
-	if len(actions) != 6 || len(parsed.Required) != 1 || parsed.Required[0] != "action" {
+	if len(actions) != 5 || len(parsed.Required) != 1 || parsed.Required[0] != "action" {
 		t.Fatalf("browser schema: actions %v, required %v", actions, parsed.Required)
 	}
-	for _, name := range []string{"nodeId", "target", "querySelector", "url", "method", "params"} {
+	for _, name := range []string{"target", "querySelector", "url"} {
 		if _, ok := parsed.Properties[name]; !ok {
 			t.Errorf("browser schema lacks %q", name)
 		}
@@ -122,14 +122,13 @@ func TestBrowserToolRejectsBadArguments(t *testing.T) {
 	}{
 		"no action":          {map[string]any{}, "action must be one of"},
 		"unknown action":     {map[string]any{"action": "click"}, "action must be one of"},
-		"node":               {map[string]any{"action": "return-element", "nodeId": "b1"}, "browser node"},
 		"unknown target":     {map[string]any{"action": "return-element", "target": "tab"}, "target must be one of"},
 		"query needs a path": {map[string]any{"action": "import-to-canvas", "target": "query"}, "querySelector required"},
 		"load needs a url":   {map[string]any{"action": "load-page"}, "url"},
 		"file url":           {map[string]any{"action": "load-page", "url": "file:///etc/passwd"}, "not supported"},
 		"plain http":         {map[string]any{"action": "load-page", "url": "http://example.com"}, "Plain http"},
-		"cdp needs a method": {map[string]any{"action": "cdp"}, "method required"},
-		"params not object":  {map[string]any{"action": "cdp", "method": "Page.enable", "params": "x"}, "invalid payload"},
+		"cdp":                {map[string]any{"action": "cdp"}, "action must be one of"},
+		"selection":          {map[string]any{"action": "return-element", "target": "selection"}, "target must be one of"},
 	}
 	for name, c := range cases {
 		if _, err := callBrowser(h, c.args); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -138,20 +137,6 @@ func TestBrowserToolRejectsBadArguments(t *testing.T) {
 	}
 	if surface.opens != 0 {
 		t.Fatal("a rejected call opened the browser")
-	}
-}
-
-func TestBrowserToolReportsUnsupportedActions(t *testing.T) {
-	h, s, surface := browserToolHost(t)
-	_, err := callBrowser(h, map[string]any{"action": "cdp", "method": "Runtime.evaluate", "params": map[string]any{"expression": "1"}})
-	if err == nil || !strings.Contains(err.Error(), "cdp") || !strings.Contains(err.Error(), "Chromium") {
-		t.Errorf("cdp: error %v, want an unsupported-platform error", err)
-	}
-	if _, err := callBrowser(h, map[string]any{"action": "return-element", "target": "selection"}); err == nil || !strings.Contains(err.Error(), "no picked element") {
-		t.Errorf("selection: error %v", err)
-	}
-	if surface.opens != 0 || s.Doc.NodeCount() != 0 {
-		t.Fatal("an unavailable action touched the browser or the design")
 	}
 }
 
@@ -344,7 +329,7 @@ func TestBrowserToolWithoutAWindow(t *testing.T) {
 }
 
 // The tool runs off the UI thread when the host has one, and its results
-// reach an MCP client: the unsupported cdp call is a tool error, a load a result.
+// reach an MCP client: a rejected call is a tool error, a load a result.
 func TestBrowserToolThroughTheToolHost(t *testing.T) {
 	h, _, surface := browserToolHost(t)
 	var dispatched int
@@ -365,7 +350,7 @@ func TestBrowserToolThroughTheToolHost(t *testing.T) {
 		t.Fatal("the tool never took the UI thread")
 	}
 	for _, args := range []map[string]any{
-		{"action": "cdp", "method": "Page.captureScreenshot"},
+		{"action": "return-element", "target": "query"},
 	} {
 		if res := callTool(t, cs, "browser", args); !res.IsError {
 			t.Errorf("%v: not a tool error: %s", args, resultText(t, res))

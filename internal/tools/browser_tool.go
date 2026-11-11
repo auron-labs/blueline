@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"maquette/internal/mqt"
 	"maquette/internal/session"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -31,9 +30,9 @@ const (
 	browserReadTimeout = 30 * time.Second
 )
 
-var browserActions = []string{"load-page", "import-to-canvas", "screenshot-to-canvas", "return-element", "return-screenshot", "cdp"}
+var browserActions = []string{"load-page", "import-to-canvas", "screenshot-to-canvas", "return-element", "return-screenshot"}
 
-var browserTargets = []string{"full-page", "selection", "query"}
+var browserTargets = []string{"full-page", "query"}
 
 // BrowserPage is the pane's page. Both methods wait for the page, so they
 // are called off the UI thread.
@@ -48,32 +47,11 @@ type BrowserPage interface {
 // browserRequest is the browser tool's payload. FilePath is Maquette's own:
 // it names the design whose window holds the browser.
 type browserRequest struct {
-	Action        string         `json:"action"`
-	FilePath      string         `json:"filePath"`
-	NodeID        string         `json:"nodeId"`
-	Target        string         `json:"target"`
-	QuerySelector string         `json:"querySelector"`
-	URL           string         `json:"url"`
-	Method        string         `json:"method"`
-	Params        map[string]any `json:"params"`
-}
-
-var (
-	errNoSelection     = errors.New("browser: there is no picked element. Maquette imports an element as soon as it is picked in the browser pane, so use target \"query\" with a querySelector instead.")
-	errNodeUnsupported = errors.New("browser: driving a browser node is not supported yet. Omit nodeId to use the browser pane.")
-)
-
-// cdpUnsupported explains why cdp cannot run here: the DevTools protocol is
-// Chromium's, and the framework offers no call for it.
-func cdpUnsupported() error {
-	switch runtime.GOOS {
-	case "windows":
-		return errors.New("browser: cdp is not available. The browser is WebView2, which is Chromium-based, but the app framework does not expose a DevTools protocol call. Use load-page, return-element or import-to-canvas.")
-	case "darwin":
-		return errors.New("browser: cdp is not supported on this platform. The browser is WKWebView, which is not Chromium-based. Use load-page, return-element or import-to-canvas.")
-	default:
-		return errors.New("browser: cdp is not supported on this platform. The browser is WebKitGTK, which is not Chromium-based. Use load-page, return-element or import-to-canvas.")
-	}
+	Action        string `json:"action"`
+	FilePath      string `json:"filePath"`
+	Target        string `json:"target"`
+	QuerySelector string `json:"querySelector"`
+	URL           string `json:"url"`
 }
 
 // parseBrowserRequest checks the payload against the contract. URL is
@@ -85,9 +63,6 @@ func parseBrowserRequest(payload json.RawMessage) (browserRequest, error) {
 	}
 	if !slices.Contains(browserActions, req.Action) {
 		return req, fmt.Errorf("browser: action must be one of %s", strings.Join(browserActions, ", "))
-	}
-	if req.NodeID != "" {
-		return req, errNodeUnsupported
 	}
 	if req.Target == "" {
 		req.Target = "full-page"
@@ -102,10 +77,6 @@ func parseBrowserRequest(payload json.RawMessage) (browserRequest, error) {
 			return req, fmt.Errorf("browser: url: %w", err)
 		}
 		req.URL = u
-	case "cdp":
-		if strings.TrimSpace(req.Method) == "" {
-			return req, errors.New("browser: method required when action is cdp")
-		}
 	default:
 		if req.Target == "query" && strings.TrimSpace(req.QuerySelector) == "" {
 			return req, errors.New(`browser: querySelector required when target is "query"`)
@@ -139,13 +110,6 @@ func (c *toolCall) browserTool() (any, error) {
 	req, err := parseBrowserRequest(c.payload)
 	if err != nil {
 		return nil, err
-	}
-	switch req.Action {
-	case "cdp":
-		return nil, cdpUnsupported()
-	}
-	if req.Target == "selection" {
-		return nil, errNoSelection
 	}
 	var target browserTarget
 	c.env.OnMain(func() { target, err = c.openBrowserTarget(req) })
