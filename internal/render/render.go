@@ -184,7 +184,7 @@ func (st *drawState) content(p *ui.Painter, e *mqt.Expanded, box mqt.Rect, t mqt
 		}
 	}
 	if cl, ok := st.d.EvalBool(e.Node, "clip", t); ok && cl {
-		radius, _ := st.d.EvalNum(e.Node, "cornerRadius", t)
+		radius, _, _ := st.d.CornerRadii(e.Node, t)
 		p.Clip(boxRect(st.scaleBox(box)), st.px(radius), func() {
 			st.withTransform(p, xf, draw)
 		})
