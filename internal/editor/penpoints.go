@@ -178,10 +178,11 @@ func (cv *canvas) commitPen() {
 	}
 	parent := cv.DrawParent()
 	r := penBounds(pts)
+	o := cv.drawOrigin()
 	var created *mqt.Node
 	err := cv.WS.Edit("Pen path", func(d *mqt.Document) error {
 		n := &mqt.Node{Type: "path", ID: d.NewID("path"), Props: map[string]any{
-			"x": r.X, "y": r.Y, "width": r.W, "height": r.H,
+			"x": r.X - o.X, "y": r.Y - o.Y, "width": r.W, "height": r.H,
 			"geometry": penGeometry(pts, closed, r.X, r.Y),
 			"stroke":   "#202430", "strokeWidth": 2.0,
 		}}
@@ -244,12 +245,13 @@ func (cv *canvas) enterPathEdit(e *mqt.Expanded) {
 		}
 	}
 	r := penBounds(pts)
+	o := cv.parentOrigin(e)
 	err = cv.WS.Edit("Edit path", func(d *mqt.Document) error {
 		if tgt := d.Find(n.ID); tgt != nil {
 			n = tgt
 		}
-		n.Set("x", r.X)
-		n.Set("y", r.Y)
+		n.Set("x", r.X-o.X)
+		n.Set("y", r.Y-o.Y)
 		n.Set("width", r.W)
 		n.Set("height", r.H)
 		n.Set("geometry", penGeometry(pts, closed, r.X, r.Y))
@@ -286,13 +288,14 @@ func (cv *canvas) writeBackPoints(label string) {
 	}
 	pts, closed := cv.pathEdit.pts, cv.pathEdit.closed
 	r := penBounds(pts)
+	o := cv.parentOrigin(e)
 	cv.WS.EditSimple(label, func(d *mqt.Document) {
 		n := e.Node
 		if tgt := d.Find(n.ID); tgt != nil {
 			n = tgt
 		}
-		n.Set("x", r.X)
-		n.Set("y", r.Y)
+		n.Set("x", r.X-o.X)
+		n.Set("y", r.Y-o.Y)
 		n.Set("width", r.W)
 		n.Set("height", r.H)
 		n.Set("geometry", penGeometry(pts, closed, r.X, r.Y))
@@ -540,14 +543,15 @@ func (cv *canvas) splitAtPoint() {
 			if tgt := d.Find(n.ID); tgt != nil {
 				n = tgt
 			}
+			o := cv.parentOrigin(e)
 			r := penBounds(cv.pathEdit.pts)
-			n.Set("x", r.X)
-			n.Set("y", r.Y)
+			n.Set("x", r.X-o.X)
+			n.Set("y", r.Y-o.Y)
 			n.Set("width", r.W)
 			n.Set("height", r.H)
 			n.Set("geometry", penGeometry(cv.pathEdit.pts, false, r.X, r.Y))
 			nn := &mqt.Node{Type: "path", ID: d.NewID("path"), Props: map[string]any{
-				"x": r2.X, "y": r2.Y, "width": r2.W, "height": r2.H,
+				"x": r2.X - o.X, "y": r2.Y - o.Y, "width": r2.W, "height": r2.H,
 				"geometry":    penGeometry(tail, false, r2.X, r2.Y),
 				"stroke":      n.Str("stroke"),
 				"strokeWidth": n.NumOr("strokeWidth", 2),

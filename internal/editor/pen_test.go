@@ -629,3 +629,44 @@ func TestSlides(t *testing.T) {
 		t.Fatalf("zip entries=%d", len(zr.File))
 	}
 }
+
+func TestPathEditInsideAFrameKeepsItsPosition(t *testing.T) {
+	s := nestedSession(t)
+	p := s.Doc.FindLocal("p")
+	s.enterPathEdit(s.FindPath("box/p"))
+	if x, y := p.NumOr("x", -1), p.NumOr("y", -1); x != 10 || y != 100 {
+		t.Fatalf("entering path edit moved the path to %v,%v, want 10,100", x, y)
+	}
+	s.writeBackPoints("Edit path")
+	if x, y := p.NumOr("x", -1), p.NumOr("y", -1); x != 10 || y != 100 {
+		t.Fatalf("writing points back moved the path to %v,%v, want 10,100", x, y)
+	}
+	s.pathEdit.sel = 1
+	s.splitAtPoint()
+	box := s.Doc.FindLocal("box")
+	tail := box.Children[len(box.Children)-1]
+	if x, y := p.NumOr("x", -1), p.NumOr("y", -1); x != 10 || y != 100 {
+		t.Errorf("split head at %v,%v, want 10,100", x, y)
+	}
+	if tail == p || tail.Parent() != box || tail.NumOr("x", -1) != 35 || tail.NumOr("y", -1) != 100 {
+		t.Errorf("split tail %s at %v,%v, want a new path at 35,100 in box", tail.ID, tail.NumOr("x", -1), tail.NumOr("y", -1))
+	}
+}
+
+func TestPenPathInsideAnEnteredFrameIsParentRelative(t *testing.T) {
+	s := nestedSession(t)
+	s.Enter = "box"
+	s.Tool = session.ToolPen
+	s.penPress(P{120, 70})
+	s.penPress(P{160, 70})
+	s.penPress(P{160, 110})
+	s.drag = nil
+	s.commitPen()
+	if len(s.Sel) != 1 || !strings.HasPrefix(s.Sel[0], "box/") {
+		t.Fatalf("selection after pen commit = %v, want the path inside box", s.Sel)
+	}
+	n := s.FindPath(s.Sel[0]).Node
+	if x, y := n.NumOr("x", -1), n.NumOr("y", -1); x != 20 || y != 20 {
+		t.Errorf("pen path at %v,%v, want 20,20 within box", x, y)
+	}
+}

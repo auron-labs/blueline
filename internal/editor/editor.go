@@ -867,13 +867,29 @@ func (s *canvas) placeAt(e *mqt.Expanded, x, y float64) {
 // setPosition writes a document-space point as e's x and y, which the format
 // holds relative to the parent.
 func (s *canvas) setPosition(e *mqt.Expanded, x, y float64) {
+	o := s.parentOrigin(e)
+	s.setProp(e, "x", x-o.X)
+	s.setProp(e, "y", y-o.Y)
+}
+
+// parentOrigin is the document-space point e's x and y are relative to.
+func (s *canvas) parentOrigin(e *mqt.Expanded) P {
 	if e.Parent != nil {
 		if b, ok := s.layout().Boxes[e.Parent]; ok {
-			x, y = x-b.X, y-b.Y
+			return P{b.X, b.Y}
 		}
 	}
-	s.setProp(e, "x", x)
-	s.setProp(e, "y", y)
+	return P{}
+}
+
+// drawOrigin is the document-space point new layers' x and y are relative
+// to: the entered container's box, or the canvas origin.
+func (s *canvas) drawOrigin() P {
+	if s.DrawParent() == nil {
+		return P{}
+	}
+	b := s.layout().Boxes[s.FindPath(s.Enter)]
+	return P{b.X, b.Y}
 }
 
 func (s *canvas) applyResize(g *gesture, dp P, constrain bool) {
@@ -1219,6 +1235,8 @@ func (s *canvas) finishDraw(g *gesture) {
 		return
 	}
 	parent := s.DrawParent()
+	o := s.drawOrigin()
+	r.X, r.Y = r.X-o.X, r.Y-o.Y
 	var created *mqt.Node
 	err := s.WS.Edit("Draw", func(d *mqt.Document) error {
 		n := s.newShape(d, r, clicked)

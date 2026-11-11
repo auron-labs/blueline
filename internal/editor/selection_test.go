@@ -2,6 +2,7 @@ package editor
 
 import (
 	"maquette/internal/mqt"
+	"maquette/internal/session"
 	"slices"
 	"strings"
 	"testing"
@@ -366,5 +367,25 @@ func TestReorderMovesAdjacentSelectedLayersTogether(t *testing.T) {
 		if got := childIDs(box); got != step.want {
 			t.Errorf("reorder %v by %d = %s, want %s", step.sel, step.dir, got, step.want)
 		}
+	}
+}
+
+func TestDrawingInsideAnEnteredFrameIsParentRelative(t *testing.T) {
+	s := nestedSession(t)
+	s.Enter = "box"
+	s.Tool = session.ToolRect
+	s.finishDraw(&gesture{drawR: mqt.Rect{X: 150, Y: 100, W: 40, H: 30}})
+	if len(s.Sel) != 1 || !strings.HasPrefix(s.Sel[0], "box/") {
+		t.Fatalf("selection after drawing = %v, want the new rectangle inside box", s.Sel)
+	}
+	n := s.FindPath(s.Sel[0]).Node
+	if x, y := n.NumOr("x", -1), n.NumOr("y", -1); x != 50 || y != 50 {
+		t.Errorf("rectangle at %v,%v, want 50,50 within box", x, y)
+	}
+
+	s.Tool = session.ToolText
+	s.finishDraw(&gesture{drawR: mqt.Rect{X: 120, Y: 60}})
+	if n := s.FindPath(s.Sel[0]).Node; n.Str("width") != "fit_content" || n.Str("height") != "fit_content" {
+		t.Errorf("text sizing = %v x %v, want fit_content", n.Props["width"], n.Props["height"])
 	}
 }

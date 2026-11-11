@@ -680,7 +680,8 @@ func (a *editorApp) canvas(c *ui.Context) {
 			if a.cv.Doc.Reusable(id) != nil {
 				at := P{60, 60}
 				if px, py, inside := el.PointerPosition(); inside {
-					at = a.cv.toDoc(P{float64(px), float64(py)})
+					dp, o := a.cv.toDoc(P{float64(px), float64(py)}), a.cv.drawOrigin()
+					at = P{dp.X - o.X, dp.Y - o.Y}
 				}
 				a.cv.insertInstanceID(id, at)
 			}
