@@ -7,6 +7,7 @@ package session
 
 import (
 	"archive/zip"
+	"bytes"
 	"errors"
 	"fmt"
 	"image"
@@ -38,28 +39,20 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 	if scale <= 0 {
 		scale = 2
 	}
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	zw := zip.NewWriter(f)
-	defer zw.Close()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	taken := map[string]bool{}
 	for i, e := range sl {
 		b, ok := s.Layout().Boxes[e]
 		if !ok {
 			continue
 		}
-		img := s.renderNode(e, b, scale)
-		if img == nil {
-			continue
-		}
-		img = onWhite(img) // a slide is a full page
+		img := onWhite(s.renderNode(e, b, scale)) // a slide is a full page
 		name := e.Node.Str("name")
 		if name == "" {
 			name = e.Node.ID
 		}
-		w, err := zw.Create(fmt.Sprintf("%02d-%s.png", i+1, name))
+		w, err := zw.Create(UniqueFileName(fmt.Sprintf("%02d-%s", i+1, name), ".png", taken))
 		if err != nil {
 			return err
 		}
@@ -67,7 +60,10 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 			return err
 		}
 	}
-	return nil
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	return os.WriteFile(path, buf.Bytes(), 0o644)
 }
 
 // renderNode draws one expanded subtree at scale into an image with a
