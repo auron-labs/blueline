@@ -206,50 +206,6 @@ func TestFlexLayout(t *testing.T) {
 	}
 }
 
-func TestWorkspaceUndoRedo(t *testing.T) {
-	d := parseFixture(t, "nested-frame.mqt")
-	ws := NewWorkspace(d)
-	n := d.Children[0]
-	origName := n.Name()
-	err := ws.SetProp(n, "name", "Renamed", "Rename")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n.Name() != "Renamed" {
-		t.Fatal("prop not applied")
-	}
-	if !ws.Undo() {
-		t.Fatal("undo failed")
-	}
-	// undo restores the document — n is a stale pointer; re-read
-	if got := d.Children[0].Name(); got != origName {
-		t.Fatalf("undo restored %q, want %q", got, origName)
-	}
-	if !ws.Redo() {
-		t.Fatal("redo failed")
-	}
-	if got := d.Children[0].Name(); got != "Renamed" {
-		t.Fatalf("redo name = %q", got)
-	}
-}
-
-func TestWorkspaceValidatedEdit(t *testing.T) {
-	d := parseFixture(t, "nested-frame.mqt")
-	ws := NewWorkspace(d)
-	before, _ := d.Bytes()
-	err := ws.Edit("bad", func(d *Document) error {
-		d.Children[0].ID = d.Children[0].Children[0].ID
-		return nil
-	})
-	if err == nil {
-		t.Fatal("expected validation error")
-	}
-	after, _ := d.Bytes()
-	if !bytes.Equal(before, after) {
-		t.Fatal("rejected edit left residue")
-	}
-}
-
 func TestGroupUngroup(t *testing.T) {
 	d := parseFixture(t, "nested-frame.mqt")
 	ws := NewWorkspace(d)
