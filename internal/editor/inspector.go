@@ -272,7 +272,7 @@ func (a *editorApp) paddingField(c *ui.Context, e *mqt.Expanded) {
 			next := []any{pad[0], pad[1], pad[2], pad[3]}
 			next[i] = val
 			s.WS.Coalesce("prop:padding:" + e.Path())
-			a.bindingResult(s.WS.EditSimple("Set padding", func(d *mqt.Document) { s.setProp(e, "padding", next) }))
+			a.showError(s.WS.EditSimple("Set padding", func(d *mqt.Document) { s.setProp(e, "padding", next) }))
 		})
 	}
 	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
@@ -442,7 +442,7 @@ func (a *editorApp) multiField(c *ui.Context, sel []*mqt.Expanded, property, lab
 	edit := &a.multiEdit
 	commit := func(v any) {
 		s.WS.Coalesce("multi:" + property + ":" + edit.selection)
-		a.bindingResult(s.WS.EditSimple("Set "+label, func(d *mqt.Document) {
+		a.showError(s.WS.EditSimple("Set "+label, func(d *mqt.Document) {
 			for _, e := range sel {
 				s.setBindingValue(e, property, v)
 			}

@@ -239,15 +239,16 @@ func (a *editorApp) commentRow(c *ui.Context, cm mqt.Comment, now time.Time) {
 				resolve = "Reopen"
 			}
 			components.Button(c.Key("resolve"), resolve, components.ButtonSecondary).Label(fmt.Sprintf("%s comment %d", resolve, number)).Height(24).Padding(0, 8).
-				OnClick(func() { a.commentResult(s.WS.SetCommentResolved(cm.ID, !cm.Resolved)) })
+				OnClick(func() { a.showError(s.WS.SetCommentResolved(cm.ID, !cm.Resolved)) })
 			ui.Spacer(c).Grow(1)
 			components.IconButton(c.Key("delete"), lucide.Trash(), fmt.Sprintf("Delete comment %d", number), components.IconButtonCompact).
-				OnClick(func() { a.commentResult(s.WS.DeleteComment(cm.ID)) })
+				OnClick(func() { a.showError(s.WS.DeleteComment(cm.ID)) })
 		})
 	})
 }
 
-func (a *editorApp) commentResult(err error) {
+// showError puts a failed edit's error in the status bar.
+func (a *editorApp) showError(err error) {
 	if err != nil {
 		a.cv.Status = err.Error()
 	}

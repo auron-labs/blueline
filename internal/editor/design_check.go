@@ -43,13 +43,6 @@ func (s *canvas) selectNode(nodeID string) {
 	}
 }
 
-func (s *canvas) bindFinding(f mqt.BindingFinding, token string) error {
-	if err := s.WS.BindToken(f.NodeID, f.Property, token); err != nil {
-		return err
-	}
-	return nil
-}
-
 func findingDetail(f mqt.BindingFinding) string {
 	switch f.Kind {
 	case mqt.FindingLiteral:
@@ -87,13 +80,13 @@ func (a *editorApp) checksSection(c *ui.Context) {
 				}
 				bind := components.Button(c.Key("check-bind-"+key), "Bind to token", components.ButtonSecondary).Label("Bind "+node.Label()+" "+mqt.PropertyLabel(f.Property)+" to token").Padding(0, 8).Height(24)
 				if len(f.SuggestedTokens) == 1 {
-					bind.OnClick(func() { a.bindingResult(s.bindFinding(f, f.SuggestedTokens[0])) })
+					bind.OnClick(func() { a.showError(s.WS.BindToken(f.NodeID, f.Property, f.SuggestedTokens[0])) })
 					return
 				}
 				bind.PopoverMenuButton(func(m *ui.Menu) {
 					for _, token := range f.SuggestedTokens {
 						if m.Item(token).Chosen() {
-							a.bindingResult(s.bindFinding(f, token))
+							a.showError(s.WS.BindToken(f.NodeID, f.Property, token))
 						}
 					}
 				})

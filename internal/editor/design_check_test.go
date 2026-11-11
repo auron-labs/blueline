@@ -100,7 +100,7 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 		literal = findings[1]
 	}
 	before := s.WS.UndoDepth()
-	if err := s.bindFinding(literal, literal.SuggestedTokens[0]); err != nil {
+	if err := s.WS.BindToken(literal.NodeID, literal.Property, literal.SuggestedTokens[0]); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.WS.UndoDepth() - before; got != 1 {

@@ -194,7 +194,7 @@ func (a *editorApp) selectionColorsSection(c *ui.Context, sel []*mqt.Expanded) {
 					}
 					for _, ref := range refs {
 						if m.Item(ref).Chosen() {
-							a.bindingResult(s.recolor("Bind colors", g.uses, func(colorUse) any { return ref }))
+							a.showError(s.recolor("Bind colors", g.uses, func(colorUse) any { return ref }))
 						}
 					}
 				}
@@ -202,14 +202,14 @@ func (a *editorApp) selectionColorsSection(c *ui.Context, sel []*mqt.Expanded) {
 					if g.token != "" {
 						components.Text(c, "$"+g.token).Label("Bound colors to $"+g.token).Grow(1).MinWidth(0).SingleLine().Padding(3, 6).Background(p.selected).Radius(4)
 						components.Button(c, "×", components.ButtonGhost).Label("Unlink $"+g.token+" colors").Padding(0, 5).OnClick(func() {
-							a.bindingResult(s.recolor("Unlink colors", g.uses, s.literalColor))
+							a.showError(s.recolor("Unlink colors", g.uses, s.literalColor))
 						})
 					} else {
 						col := g.color
 						ui.ColorWell(c.Key("well"), &col).Label("Recolor " + colorHex(g.color)).OnChange(func() {
 							s.WS.Coalesce("selection-color:" + id)
 							hex := colorHex(col)
-							a.bindingResult(s.recolor("Set colors", g.uses, func(colorUse) any { return hex }))
+							a.showError(s.recolor("Set colors", g.uses, func(colorUse) any { return hex }))
 						})
 						components.Text(c, colorHex(g.color)).Grow(1).MinWidth(0).SingleLine()
 					}

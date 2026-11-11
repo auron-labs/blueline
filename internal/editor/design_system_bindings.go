@@ -91,11 +91,11 @@ func (a *editorApp) inspectorField(c *ui.Context, e *mqt.Expanded, property, lab
 			components.Text(c, label)
 			if bound && mqt.PropertyTokenType(property) != "" {
 				components.Text(c, "$"+name).Label("Bound "+label+" to $"+name).Grow(1).MinWidth(0).SingleLine().Padding(3, 6).Background(appPalette(c).selected).Radius(4)
-				components.Button(c, "×", components.ButtonGhost).Label("Unlink "+label).Padding(0, 5).OnClick(func() { a.bindingResult(s.unlinkProperty(e, property)) })
+				components.Button(c, "×", components.ButtonGhost).Label("Unlink "+label).Padding(0, 5).OnClick(func() { a.showError(s.unlinkProperty(e, property)) })
 			} else {
 				commit := func(v any) {
 					s.WS.Coalesce("prop:" + property + ":" + e.Path())
-					a.bindingResult(s.WS.EditSimple("Set "+label, func(d *mqt.Document) { s.setBindingValue(e, property, v) }))
+					a.showError(s.WS.EditSimple("Set "+label, func(d *mqt.Document) { s.setBindingValue(e, property, v) }))
 				}
 				if kind == "color" {
 					col, _ := render.EvalColor(s.Doc, raw, s.Doc.ThemeAt(e))
@@ -126,7 +126,7 @@ func (a *editorApp) inspectorField(c *ui.Context, e *mqt.Expanded, property, lab
 					}
 					for _, ref := range refs {
 						if m.Item(ref).Chosen() {
-							a.bindingResult(s.bindProperty(e, property, ref))
+							a.showError(s.bindProperty(e, property, ref))
 						}
 					}
 				})
@@ -143,13 +143,6 @@ func colorHex(c ui.Color) string {
 		return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
 	}
 	return fmt.Sprintf("#%02X%02X%02X%02X", c.R, c.G, c.B, c.A)
-}
-
-func (a *editorApp) bindingResult(err error) {
-	if err != nil {
-		a.cv.Status = err.Error()
-		return
-	}
 }
 
 func supportsPaint(e *mqt.Expanded) bool {
@@ -241,14 +234,14 @@ func (a *editorApp) systemApplyAssets(c *ui.Context, alias string, library *mqt.
 			}
 			if variable.Type == "color" {
 				ui.Row(c).Gap(5).Children(func() {
-					components.Button(c, "Apply fill", components.ButtonSecondary).Label("Apply fill " + name).Disabled(!paint).OnClick(func() { a.bindingResult(s.applyToken("fill", reference)) })
-					components.Button(c, "Apply stroke", components.ButtonSecondary).Label("Apply stroke " + name).Disabled(!paint).OnClick(func() { a.bindingResult(s.applyToken("stroke", reference)) })
+					components.Button(c, "Apply fill", components.ButtonSecondary).Label("Apply fill " + name).Disabled(!paint).OnClick(func() { a.showError(s.applyToken("fill", reference)) })
+					components.Button(c, "Apply stroke", components.ButtonSecondary).Label("Apply stroke " + name).Disabled(!paint).OnClick(func() { a.showError(s.applyToken("stroke", reference)) })
 				})
 			}
 		})
 	}
 	components.Text(c, "TEXT STYLES").FontSize(11).TextColor(appPalette(c).muted)
 	for _, name := range slices.Sorted(maps.Keys(library.DesignSystem().TextStyles)) {
-		components.Button(c.Key("apply-style-"+name), "Apply text style · "+name, components.ButtonSecondary).Label("Apply text style " + name).Disabled(!text).OnClick(func() { a.bindingResult(s.applyTextStyle(alias, name)) })
+		components.Button(c.Key("apply-style-"+name), "Apply text style · "+name, components.ButtonSecondary).Label("Apply text style " + name).Disabled(!text).OnClick(func() { a.showError(s.applyTextStyle(alias, name)) })
 	}
 }
