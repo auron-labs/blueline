@@ -11,6 +11,7 @@ func (s *Session) CheckFindings() []pen.BindingFinding {
 	if !s.derived.findingsSet {
 		findings := append([]pen.BindingFinding{}, s.Doc.CheckBindings()...)
 		s.derived.findings, s.derived.findingsSet = append(findings, s.iconFindings()...), true
+		s.derived.findings = append(s.derived.findings, s.Layout().OverlapFindings()...)
 	}
 	return append([]pen.BindingFinding{}, s.derived.findings...)
 }

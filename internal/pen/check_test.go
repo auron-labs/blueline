@@ -3,6 +3,7 @@ package pen
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -287,5 +288,26 @@ func TestCheckBindingsUngroupedNumbersStillMatchByValue(t *testing.T) {
 	n := addNode(d, nil, "frame", map[string]any{"gap": 12.})
 	if got := findingsFor(d.CheckBindings(), n.ID); len(got) != 1 {
 		t.Errorf("no role words anywhere should fall back to value: %+v", got)
+	}
+}
+
+func TestOverlapFindings(t *testing.T) {
+	frame := func(d *Document, name string, x, y float64) *Node {
+		return addNode(d, nil, "frame", map[string]any{"name": name, "x": x, "y": y, "width": 100., "height": 100.})
+	}
+	d := &Document{}
+	a := frame(d, "A", 0, 0)
+	b := frame(d, "B", 50, 60)
+	frame(d, "Touching", 0, -100)
+	frame(d, "Far", 500, 500)
+
+	got := d.Layout(nil).OverlapFindings()
+	if len(got) != 1 || got[0].NodeID != a.ID || got[0].Kind != FindingOverlap {
+		t.Fatalf("want one overlap on A, got %+v", got)
+	}
+	for _, want := range []string{`"A" (` + a.ID, `"B" (` + b.ID, "x=50 y=60 width=50 height=40"} {
+		if !strings.Contains(got[0].Problem, want) {
+			t.Errorf("message %q lacks %q", got[0].Problem, want)
+		}
 	}
 }
