@@ -218,6 +218,7 @@ func exportDesign(path string, f agentFlags) int {
 }
 
 func exportAs(s *session.Session, path string, f agentFlags) int {
+	s.LoadMissingFonts()
 	args := []string{"-o", f.export}
 	if f.exportType != "" {
 		args = append(args, "-f", f.exportType)
