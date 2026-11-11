@@ -24,6 +24,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
+	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 type storedConversation struct {
@@ -234,16 +235,20 @@ func relativeTime(t, now time.Time) string {
 func (a *editorApp) conversationMenu(c *ui.Context, colors chromePalette) {
 	p := a.panel()
 	current := p.conversation()
-	ui.Column(c.Key("agent-history")).FillWidth().Padding(12).Gap(6).BorderWidth(0, 0, 1, 0).BorderColor(colors.border).Children(func() {
-		ui.Row(c).FillWidth().Gap(6).Children(func() {
-			label := current.title()
-			if p.historyOpen {
-				label += " ▴"
-			} else {
-				label += " ▾"
+	ui.Column(c.Key("agent-history")).FillWidth().Padding(16, 16, 8).Gap(8).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			components.Icon(c, lucide.Sparkles()).Size(16, 16).TextColor(colors.accent)
+			title := "Agent"
+			if len(current.messages) > 0 {
+				title = current.title()
 			}
-			components.Button(c.Key("toggle"), label, components.ButtonSecondary).Grow(1).MinWidth(0).TextAlign(ui.Start).Label("Agent conversations").Disabled(p.running).OnClick(func() { p.historyOpen = !p.historyOpen })
-			components.Button(c, "+", components.ButtonSecondary).Label("New conversation").Disabled(p.running).OnClick(p.newConversation)
+			components.Text(c, title).FontSize(16).Bold().Grow(1).MinWidth(0).SingleLine()
+			history := outlinedIconButton(c.Key("toggle"), colors, lucide.Clock(), "Agent conversations").Disabled(p.running)
+			if p.historyOpen {
+				history.Background(colors.selected)
+			}
+			history.OnClick(func() { p.historyOpen = !p.historyOpen })
+			outlinedIconButton(c, colors, lucide.SquarePen(), "New conversation").Disabled(p.running).OnClick(p.newConversation)
 		})
 		if !p.historyOpen {
 			return
@@ -262,4 +267,9 @@ func (a *editorApp) conversationMenu(c *ui.Context, colors chromePalette) {
 			})
 		}
 	})
+}
+
+// outlinedIconButton is a 28pt icon button with a raised, outlined face.
+func outlinedIconButton(c *ui.Context, colors chromePalette, icon *ui.SVG, label string) ui.Element {
+	return components.IconButton(c, icon, label, components.IconButtonPlain).Size(28, 28).Radius(6).Background(colors.raised).Border(1, colors.border)
 }

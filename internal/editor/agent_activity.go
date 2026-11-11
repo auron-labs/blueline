@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/oneo-me/onevra/source/components"
+	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 const (
@@ -28,15 +29,15 @@ func agentSteps(c *ui.Context, steps []agentStep, key string, colors chromePalet
 				markdown.View(c, step.text, &agentMarkdown).FillWidth()
 				return
 			}
-			glyph, tint := "…", colors.muted
+			glyph, tint := lucide.Loader(), colors.muted
 			switch step.call.Status {
 			case agent.ToolDone:
-				glyph = "✓"
+				glyph, tint = lucide.Check(), colors.success
 			case agent.ToolFailed:
-				glyph, tint = "✕", c.Theme().Danger
+				glyph, tint = lucide.X(), c.Theme().Danger
 			}
-			ui.Row(c).FillWidth().Gap(6).Children(func() {
-				components.Text(c, glyph).FontSize(12).TextColor(tint)
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				components.Icon(c, glyph).Size(14, 14).TextColor(tint)
 				components.Text(c, step.call.Label()).Grow(1).MinWidth(0).Wrap().FontSize(12).TextColor(colors.muted)
 			})
 			if step.call.Status != agent.ToolFailed {
@@ -97,5 +98,13 @@ func (a *editorApp) agentOptionSelectors(c *ui.Context) {
 				p.choose(efforts, name, func(choice *agentChoice, id string) { choice.Effort = id })
 			})
 		}
+	})
+}
+
+// agentCaption labels an agent message.
+func agentCaption(c *ui.Context, colors chromePalette) {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		components.Icon(c, lucide.Sparkles()).Size(14, 14).TextColor(colors.accent)
+		components.Text(c, "Agent").FontSize(12).TextColor(colors.muted).Unselectable()
 	})
 }

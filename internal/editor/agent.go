@@ -19,6 +19,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/oneo-me/onevra/source/components"
+	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 // agentMarkdown renders the agent's replies. Its selection belongs to the
@@ -153,15 +154,24 @@ func (a *editorApp) agentView(c *ui.Context) {
 			// One selection across the whole transcript, so text can be copied from any message.
 			ui.Column(c).FillWidth().Gap(14).Selectable().Children(func() {
 				if len(conversation.messages) == 0 {
-					components.Text(c, "Design with your agent").Bold().FontSize(17)
-					components.Text(c, "Describe what to design. The agent works in this project through Penpoc's tools; every change can be undone.").FontSize(14).Wrap().TextColor(colors.muted)
+					ui.Column(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(40, 8, 0).Children(func() {
+						ui.Row(c).Size(48, 48).Radius(10).Background(colors.subtle).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+							components.Icon(c, lucide.Sparkles()).Size(24, 24).TextColor(colors.accent)
+						})
+						components.Text(c, "Design with your agent").Bold().FontSize(16)
+						components.Text(c, "Describe what to design. The agent works in this project through Penpoc's tools; every change can be undone.").FontSize(13).Wrap().TextAlign(ui.Center).TextColor(colors.muted)
+					})
 				}
 				for i, message := range conversation.messages {
 					ui.Column(c.Key(fmt.Sprintf("message-%d", i))).FillWidth().Gap(6).Children(func() {
 						if message.Role == "You" {
-							ui.Column(c).Padding(12).Radius(10).Background(colors.raised).FillWidth().Children(func() { components.Text(c, message.Text).FontSize(14).Wrap() })
+							ui.Column(c).FillWidth().AlignItems(ui.End).Children(func() {
+								ui.Column(c).MaxWidth(280).Padding(10).Radius(10).Background(colors.subtle).Border(1, colors.accent).Children(func() {
+									components.Text(c, message.Text).FontSize(14).Wrap()
+								})
+							})
 						} else {
-							components.Text(c, "● Agent").FontSize(13).TextColor(colors.muted).Unselectable()
+							agentCaption(c, colors)
 							agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors)
 							markdown.View(c, message.Text, &agentMarkdown).FillWidth()
 						}
@@ -170,7 +180,10 @@ func (a *editorApp) agentView(c *ui.Context) {
 				if p.running {
 					c.After(time.Second)
 					agentSteps(c, p.live, "live", colors)
-					components.Text(c, fmt.Sprintf("Working · %ds", int(time.Since(p.started).Seconds()))).TextColor(colors.accent).Unselectable()
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						components.Icon(c, lucide.Loader()).Size(14, 14).TextColor(colors.muted)
+						components.Text(c, fmt.Sprintf("Working · %ds", int(time.Since(p.started).Seconds()))).FontSize(12).TextColor(colors.muted).Unselectable()
+					})
 				}
 			})
 		})
@@ -207,7 +220,7 @@ func (a *editorApp) agentView(c *ui.Context) {
 			if p.skillMenuOpen() {
 				a.skillMenuView(c, colors)
 			}
-			composer := ui.Column(c).Padding(10).Radius(10).Gap(8)
+			composer := ui.Column(c).Padding(10).Radius(10).Gap(8).Background(colors.raised)
 			if fileOver {
 				composer.Border(2, colors.accent)
 			} else {
@@ -216,8 +229,8 @@ func (a *editorApp) agentView(c *ui.Context) {
 			composer.Children(func() {
 				ui.TextArea(c.Key("agent-prompt"), &p.prompt).Height(70).FillWidth().Placeholder("Ask the agent to design something, or type / for skills… (⌘/Ctrl+Enter to send)").Label("Message to agent").Disabled(p.running).OnTextKey(a.composerKey).OnPaste(p.pasteIntoPrompt)
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					components.Button(c, "+ File", components.ButtonSecondary).Label("Attach files").Disabled(p.running || a.win == nil).OnClick(a.attachAgentFiles)
-					components.Button(c, "/ Skill", components.ButtonSecondary).Label("Choose skill").Disabled(p.running).OnClick(func() { p.skillMenu = !p.skillMenu })
+					outlinedIconButton(c.Key("attach"), colors, lucide.Plus(), "Attach files").Disabled(p.running || a.win == nil).OnClick(a.attachAgentFiles)
+					outlinedIconButton(c.Key("skill"), colors, lucide.Slash(), "Choose skill").Disabled(p.running).OnClick(func() { p.skillMenu = !p.skillMenu })
 					ui.Spacer(c).Grow(1)
 					if p.running {
 						components.Button(c, "Stop", components.ButtonSecondary).Label("Cancel agent").OnClick(func() {
@@ -228,7 +241,7 @@ func (a *editorApp) agentView(c *ui.Context) {
 							}
 						})
 					} else {
-						components.Button(c, "↑", components.ButtonPrimary).Label("Send to agent").Disabled(a.win == nil || a.sendBlocked()).OnClick(a.startAgent)
+						components.IconButton(c, lucide.ArrowUp(), "Send to agent", components.IconButtonPlain).Size(28, 28).Radius(6).Background(colors.accent).TextColor(c.Theme().AccentText).Disabled(a.win == nil || a.sendBlocked()).OnClick(a.startAgent)
 					}
 				})
 			})
