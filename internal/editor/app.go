@@ -6,6 +6,7 @@ package editor
 import (
 	"fmt"
 	"maps"
+	"maquette/internal/appdata"
 	"maquette/internal/errreport"
 	"maquette/internal/markup"
 	"maquette/internal/mqt"
@@ -1168,12 +1169,10 @@ func (a *editorApp) saveLibrary() {
 		if err != nil || path == "" {
 			return
 		}
-		if !strings.HasSuffix(path, ".mqt") {
-			path += ".lib.mqt"
+		if !strings.HasSuffix(path, ".lib.mqt") {
+			path = strings.TrimSuffix(path, ".mqt") + ".lib.mqt"
 		}
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			return
-		}
+		reportError(appdata.WriteFileAtomic(path, data, 0o644))
 	}()
 }
 
