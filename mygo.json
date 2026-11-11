@@ -1,1 +1,1 @@
-{"name":"Maquette","identifier":"dev.maquette.app","main":"./cmd/maquette","buildCommand":"mkdir -p resources/$(go env GOOS)-$(go env GOARCH) && go build -o resources/$(go env GOOS)-$(go env GOARCH)/maquette-cli ./cmd/maquette-cli", "updates": {"github": "auron-labs/maquette"}}
+{"name":"Maquette","identifier":"dev.maquette.app","main":"./cmd/maquette","buildCommand":"mkdir -p resources/$(go env GOOS)-$(go env GOARCH) && go build -o resources/$(go env GOOS)-$(go env GOARCH)/maquette-cli ./cmd/maquette-cli", "updates": {"github": "auron-labs/penpoc"}}
