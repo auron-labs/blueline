@@ -271,19 +271,6 @@ func (c contractArg) value() (any, error) {
 	return mqt.ParseLiteral(c.Type, fmt.Sprint(c.Default))
 }
 
-// editStoredLibrary applies fn to the stored library's document and saves it,
-// sealing the new revision.
-func editStoredLibrary(lib libraries.Library, fn func(*mqt.Document) error) error {
-	doc, err := LoadDesign(lib.Path)
-	if err != nil {
-		return err
-	}
-	if err := fn(doc); err != nil {
-		return err
-	}
-	return libraries.Save(lib.Path, doc)
-}
-
 // withContract replaces the starter contract with the one the caller asked for.
 func withContract(doc *mqt.Document, contract []contractArg) error {
 	meta := doc.ComponentLibrary()
