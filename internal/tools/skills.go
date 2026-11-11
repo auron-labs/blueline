@@ -5,20 +5,20 @@ package tools
 
 import (
 	"embed"
-	"path/filepath"
+	"path"
 )
 
 //go:embed skills
 var skillFiles embed.FS
 
-func ReadSkill(path string) string {
-	if path == "" {
-		path = "SKILL.md"
+func ReadSkill(p string) string {
+	if p == "" {
+		p = "SKILL.md"
 	}
-	if b, err := skillFiles.ReadFile("skills/" + filepath.Clean(path)); err == nil {
+	if b, err := skillFiles.ReadFile("skills/" + path.Clean(p)); err == nil {
 		return string(b)
 	}
-	return "no such skill file: " + path
+	return "no such skill file: " + p
 }
 
 // readSkillTool answers read_skill: the bundled skill, which points at the
