@@ -354,7 +354,7 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 	}
 	for _, axis := range sortedKeys(themes) {
 		for _, mode := range themes[axis] {
-			d.AddThemeValue(axis, mode)
+			d.addThemeValue(axis, mode)
 		}
 	}
 	if d.Variables == nil && len(vars) > 0 {
@@ -436,7 +436,7 @@ func (d *Document) addThemeAxis(axis, value string) {
 	}
 }
 
-func (d *Document) AddThemeValue(axis, value string) {
+func (d *Document) addThemeValue(axis, value string) {
 	for _, v := range d.Themes[axis] {
 		if v == value {
 			return
@@ -530,7 +530,7 @@ func (d *Document) CopyThemeMode(axis, source, target string) error {
 	if len(d.Themes[axis]) == 0 {
 		d.addThemeAxis(axis, target)
 	} else {
-		d.AddThemeValue(axis, target)
+		d.addThemeValue(axis, target)
 	}
 	return nil
 }
