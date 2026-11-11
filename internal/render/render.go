@@ -4,9 +4,8 @@ package render
 // render.go paints an expanded, laid-out document tree. It interprets
 // every appearance property of the schema that the mygo painter can
 // express: solid/gradient fills, images, strokes (alignment/cap/join),
-// corner radii, shadows, opacity, rotation, flips, clipping, text and
-// notes. Shader fills/effects and blend modes that the
-// painter cannot express fall back to documented approximations.
+// corner radii, shadows, opacity, rotation, flips, clipping, blend modes,
+// text and notes.
 
 import (
 	"maquette/internal/mqt"

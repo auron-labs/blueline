@@ -206,7 +206,7 @@ func (c *toolCall) getStyle() (any, error) {
 	}
 	if p.Name == "" {
 		return map[string]any{"styles": []map[string]any{
-			{"name": "starter", "description": "Bundled starter kit (assets/starter.lib.mqt)"},
+			{"name": "starter", "description": "Bundled starter kit"},
 			{"name": "document", "description": "The open document's own variables"},
 		}}, nil
 	}

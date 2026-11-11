@@ -108,7 +108,7 @@ func Run() error {
 	mygo.App.SetMenu(mygo.NewMenu(items))
 
 	// the tool bus serves every open document's session on the
-	// app socket, filePath-keyed like the reference pencil-<app>.sock.
+	// app socket, keyed by filePath.
 	if _, err := tools.ServeSocket(appTools, tools.AppSocketPath()); err != nil {
 		errreport.Capture(err)
 	}

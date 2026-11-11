@@ -106,8 +106,8 @@ func (c *toolCall) execute(s *session.Session, label string) (any, error) {
 }
 
 // runSnippet runs a JavaScript snippet against the document inside a
-// Workspace transaction (undoable), matching the reference `execute`
-// contract: a `doc` binding exposes find/create/set/remove. The snippet's
+// Workspace transaction (undoable), with the `doc` binding installed by
+// installDocHelpers. The snippet's
 // result is its top-level `return` value or, without one, its last expression.
 func runSnippet(s *session.Session, input, label string) (any, error) {
 	var out any

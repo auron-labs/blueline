@@ -1,7 +1,7 @@
 package tools
 
 // socket.go: the tool bus. A unix socket serves newline-delimited
-// tool_request frames, matching the observed reference protocol.
+// tool_request frames.
 
 import (
 	"bufio"
@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 )
 
-// toolRequest/toolResponse mirror the observed reference wire shape:
+// toolRequest/toolResponse are the wire frames:
 // {"type":"tool_request","data":{"client_id","request_id","name","payload"}}.
 type toolRequest struct {
 	Type string `json:"type"`
