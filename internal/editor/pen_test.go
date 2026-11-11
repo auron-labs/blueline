@@ -630,6 +630,25 @@ func TestSlides(t *testing.T) {
 	}
 }
 
+func TestImportSVGKeepsRectAndTextPositions(t *testing.T) {
+	s := newCanvas(mqt.NewDocument())
+	svg := `<svg xmlns="http://www.w3.org/2000/svg"><text x="5" y="8">Hi</text><rect x="20" y="30" width="10" height="10"/></svg>`
+	if err := s.ImportSVGString(svg, "pos.svg"); err != nil {
+		t.Fatal(err)
+	}
+	group := s.Doc.Children[0]
+	text, rect := group.Children[0], group.Children[1]
+	if dx, dy := rect.NumOr("x", 0)-text.NumOr("x", 0), rect.NumOr("y", 0)-text.NumOr("y", 0); dx != 15 || dy != 22 {
+		t.Errorf("rect offset from text = %v,%v, want 15,22", dx, dy)
+	}
+	if text.Str("width") != "fit_content" || text.Str("height") != "fit_content" {
+		t.Errorf("text sizing = %v x %v, want fit_content", text.Props["width"], text.Props["height"])
+	}
+	if len(s.Sel) != 1 || s.FindPath(s.Sel[0]) == nil || s.FindPath(s.Sel[0]).Node != group {
+		t.Errorf("selection after import = %v, want the imported group", s.Sel)
+	}
+}
+
 func TestPathEditInsideAFrameKeepsItsPosition(t *testing.T) {
 	s := nestedSession(t)
 	p := s.Doc.FindLocal("p")

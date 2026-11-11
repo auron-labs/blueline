@@ -103,7 +103,6 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 		return fmt.Errorf("svg import: %w", err)
 	}
 	ox, oy := 60.0, 60.0
-	var nodes []*mqt.Node
 	newID := s.Doc.IDAllocator()
 	var conv func(x *svgXML, parent *mqt.Node)
 	conv = func(x *svgXML, parent *mqt.Node) {
@@ -114,8 +113,7 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 				conv(&x.Children[i], parent)
 			}
 		case "rect":
-			n := mkNode(newID, "rectangle", at, ox, oy)
-			nodes = append(nodes, n)
+			n := mkNode(newID, "rectangle", at, ox+atf(at, "x"), oy+atf(at, "y"))
 			parent.Children = append(parent.Children, n)
 		case "circle", "ellipse":
 			n := mkNode(newID, "ellipse", at, ox, oy)
@@ -131,14 +129,12 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 				n.Set("width", 2*atf(at, "rx"))
 				n.Set("height", 2*atf(at, "ry"))
 			}
-			nodes = append(nodes, n)
 			parent.Children = append(parent.Children, n)
 		case "line":
 			x1, y1 := atf(at, "x1"), atf(at, "y1")
 			x2, y2 := atf(at, "x2"), atf(at, "y2")
 			n := mkNode(newID, "path", at, ox+math.Min(x1, x2), oy+math.Min(y1, y2))
 			n.Set("geometry", fmt.Sprintf("M%g %g L%g %g", x1-math.Min(x1, x2), y1-math.Min(y1, y2), x2-math.Min(x1, x2), y2-math.Min(y1, y2)))
-			nodes = append(nodes, n)
 			parent.Children = append(parent.Children, n)
 		case "path":
 			gd := at["d"]
@@ -153,14 +149,12 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 			n.Set("width", float64(max32(g.Bounds.W, 1)))
 			n.Set("height", float64(max32(g.Bounds.H, 1)))
 			n.Set("geometry", gd)
-			nodes = append(nodes, n)
 			parent.Children = append(parent.Children, n)
 		case "text":
-			n := mkNode(newID, "text", at, ox, oy)
+			n := mkNode(newID, "text", at, ox+atf(at, "x"), oy+atf(at, "y"))
 			n.Set("content", strings.TrimSpace(innerText(*x)))
-			n.Set("width", "fit")
-			n.Set("height", "fit")
-			nodes = append(nodes, n)
+			n.Set("width", "fit_content")
+			n.Set("height", "fit_content")
 			parent.Children = append(parent.Children, n)
 		}
 	}
@@ -197,12 +191,7 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 	if err != nil {
 		return err
 	}
-	for _, n := range nodes {
-		if e := s.FindPath(n.ID); e != nil {
-			s.Sel = []string{e.Path()}
-			break
-		}
-	}
+	_ = s.SelectByID([]string{rootN.ID})
 	return nil
 }
 
