@@ -246,9 +246,12 @@ func (d *Document) EvalStr(n *Node, prop string, t Theme) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	v, err := d.Eval(raw, t)
-	if err != nil {
-		return "", false
+	v := raw
+	if !literalProp(prop) {
+		var err error
+		if v, err = d.Eval(raw, t); err != nil {
+			return "", false
+		}
 	}
 	switch s := v.(type) {
 	case string:

@@ -36,10 +36,9 @@ Example — a section built from an attached system: token-bound layout, text st
         {type: "text", content: "Pick up where you left off", textStyle: "body", fill: "$romlin:color.text-muted"},
         {type: "ref", ref: "romlin:game-card", width: "fill_container"}]});
 
-Example — rebind what `check_design` reported (`nodeId`, `property` and a `suggestedTokens` entry from each `literal` finding), and bind existing text to a style:
+Connect literals to tokens with `check_design {filePath, bind:true}` rather than per finding in `execute`; fix what it still reports by hand. For a single case, set the token from a finding's `suggestedTokens`, and bind existing text to a style:
 
-    const fixes = [["hero", "fill", "$romlin:color.surface.page"], ["hero", "gap", "$romlin:space.4"], ["cta", "cornerRadius", "$romlin:radius.md"]];
-    for (const [id, property, token] of fixes) doc.set(id, property, token);
+    doc.set("hero", "fill", "$romlin:color.surface.page");
     doc.set("hero", "padding", ["$romlin:space.6", "$romlin:space.4"]);  // a padding[1] finding: write the whole list
     doc.applyTextStyle("body-copy", "body");
 

@@ -311,3 +311,49 @@ func TestOverlapFindings(t *testing.T) {
 		}
 	}
 }
+
+func TestConnectTokensIsOneUndoStepScopedByIDs(t *testing.T) {
+	type tok = struct {
+		typ, group string
+		value      any
+	}
+	d := systemDocument(map[string]tok{
+		"accent.onAccent": {"color", "Accent", "#ffffff"},
+		"surface.card":    {"color", "Surface", "#FFFFFF"},
+		"space.sm":        {"number", "Spacing", 8.},
+	})
+	ws := NewWorkspace(d)
+	label := addNode(d, nil, "text", map[string]any{"content": "x", "fill": "#ffffff"})
+	box := addNode(d, nil, "frame", map[string]any{"gap": 8., "fill": "#ffffff"})
+	other := addNode(d, nil, "frame", map[string]any{"gap": 8.})
+	first := findingsFor(d.CheckBindings(), label.ID)[0].SuggestedTokens
+	if len(first) < 2 {
+		t.Fatalf("want an ambiguous finding, got %v", first)
+	}
+
+	depth := ws.UndoDepth()
+	n, err := ws.ConnectTokens(label.ID, box.ID)
+	if err != nil || n != 3 {
+		t.Fatalf("bound %d, %v", n, err)
+	}
+	if ws.UndoDepth()-depth != 1 {
+		t.Errorf("want one undo step, got %d", ws.UndoDepth()-depth)
+	}
+	if label.Props["fill"] != first[0] {
+		t.Errorf("ambiguous fill = %v, want first suggestion %s", label.Props["fill"], first[0])
+	}
+	if other.Props["gap"] != 8. {
+		t.Errorf("node outside the scope changed: %v", other.Props["gap"])
+	}
+
+	if n, _ := ws.ConnectTokens(); n != 1 || other.Props["gap"] != "$space.sm" {
+		t.Errorf("unscoped bound %d, gap = %v", n, other.Props["gap"])
+	}
+	if n, _ := ws.ConnectTokens(); n != 0 {
+		t.Errorf("nothing left to bind, got %d", n)
+	}
+	ws.Undo()
+	if got, _ := Number(ws.Doc.Find(other.ID).Props["gap"]); got != 8 {
+		t.Errorf("undo did not restore the last connect: %v", got)
+	}
+}

@@ -130,7 +130,12 @@ func (d *Document) RenameVariable(old, new string) error {
 	return nil
 }
 
-// MapVariableRefs copies JSON values, mapping whole references, never IDs or themes.
+// literalProp reports whether a property always holds literal data, never a
+// variable reference: text content may legitimately start with "$".
+func literalProp(property string) bool { return property == "content" }
+
+// MapVariableRefs copies JSON values, mapping whole references, never IDs,
+// themes or literal properties such as text content.
 func MapVariableRefs(value any, rename func(string) string) any {
 	switch value := value.(type) {
 	case string:
@@ -140,7 +145,7 @@ func MapVariableRefs(value any, rename func(string) string) any {
 	case map[string]any:
 		out := make(map[string]any, len(value))
 		for key, item := range value {
-			if key == "id" || key == "ref" || key == "theme" {
+			if key == "id" || key == "ref" || key == "theme" || literalProp(key) {
 				out[key] = CloneValue(item)
 			} else {
 				out[key] = MapVariableRefs(item, rename)
@@ -183,7 +188,7 @@ func (d *Document) BindingErrors(roots []*Expanded) []string {
 		path := prefix + e.Node.ID
 		theme := themes.At(e)
 		for _, property := range sortedKeys(e.Node.Props) {
-			if property != "theme" && property != "ref" && property != "descendants" {
+			if property != "theme" && property != "ref" && property != "descendants" && !literalProp(property) {
 				report(e.Node.Props[property], path+"."+property, theme)
 			}
 		}

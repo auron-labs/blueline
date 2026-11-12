@@ -794,12 +794,12 @@
  },
  {
   "name": "check_design",
-  "description": "Report values in a design that should be bindings to its attached design system, so editing the system keeps updating the design. Each finding has nodeId, property, kind and, where it helps, value, suggestedTokens (best match first) and component. Kinds: \"literal\" is a fill, stroke, gap, padding, cornerRadius or text-style value (fontFamily, fontSize, fontWeight, letterSpacing, lineHeight) equal to a system token in the design's current mode; bind it with execute (doc.set) to a suggested token. \"missing-token\" is a binding to a token the system does not have; suggestedTokens holds the system's token when only the alias is missing. \"detached-instance\" is a frame that copies a system component's structure and styling (text and position may differ) but is no longer an instance; component names it, so replace it with a ref. \"overlap\" is two top-level nodes whose bounds intersect (touching edges do not count); nodeId is the first, and problem names both with the intersection rectangle, so move one clear with execute. A padding list is reported per entry as padding[0], padding[1]; rebind it by setting the whole list with that entry replaced. A design that is not open is opened first. Nothing is changed.",
+  "description": "Report values in a design that should be bindings to its attached design system, so editing the system keeps updating the design. Each finding has nodeId, property, kind and, where it helps, value, suggestedTokens (best match first) and component. Kinds: \"literal\" is a fill, stroke, gap, padding, cornerRadius or text-style value (fontFamily, fontSize, fontWeight, letterSpacing, lineHeight) equal to a system token in the design's current mode; bind it with bind:true, or with execute (doc.set) for a single case. \"missing-token\" is a binding to a token the system does not have; suggestedTokens holds the system's token when only the alias is missing. \"detached-instance\" is a frame that copies a system component's structure and styling (text and position may differ) but is no longer an instance; component names it, so replace it with a ref. \"overlap\" is two top-level nodes whose bounds intersect (touching edges do not count); nodeId is the first, and problem names both with the intersection rectangle, so move one clear with execute. A padding list is reported per entry as padding[0], padding[1]; rebind it by setting the whole list with that entry replaced. A design that is not open is opened first. Nothing is changed unless bind is true: then every \"literal\" finding that has a suggested token is bound to its first suggestion as one undo step, and the result lists the remaining findings and boundCount. Use it to connect literal values to tokens in bulk, then fix what remains by hand with execute.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
    "openWorldHint": false,
-   "readOnlyHint": true,
+   "readOnlyHint": false,
    "title": "Check Maquette design bindings"
   },
   "inputSchema": {
@@ -808,6 +808,10 @@
     "filePath": {
      "type": "string",
      "description": "Absolute path of the design to check, as listed by list_designs."
+    },
+    "bind": {
+     "type": "boolean",
+     "description": "Bind every literal finding that has a suggested token to its first suggestion, as one undo step, then report the remaining findings and boundCount."
     }
    },
    "required": [

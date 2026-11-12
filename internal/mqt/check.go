@@ -334,7 +334,7 @@ func normalizeColor(s string) string {
 func (c *bindingChecker) missingTokens(n *Node) []BindingFinding {
 	var findings []BindingFinding
 	for _, property := range sortedKeys(n.Props) {
-		if property == "theme" || property == "ref" {
+		if property == "theme" || property == "ref" || literalProp(property) {
 			continue
 		}
 		seen := map[string]bool{}
@@ -427,11 +427,31 @@ func (w *Workspace) BindToken(nodeID, property, token string) error {
 func (d *Document) BindLiterals(in func(nodeID string) bool) int {
 	bound := 0
 	for _, f := range d.CheckBindings() {
-		if f.Kind == FindingLiteral && in(f.NodeID) && d.bindToken(f.NodeID, f.Property, f.SuggestedTokens[0]) == nil {
+		if f.Kind == FindingLiteral && len(f.SuggestedTokens) > 0 && in(f.NodeID) && d.bindToken(f.NodeID, f.Property, f.SuggestedTokens[0]) == nil {
 			bound++
 		}
 	}
 	return bound
+}
+
+// ConnectTokens binds every literal that has a suggested token (the first
+// suggestion wins) as one undo step and returns how many it bound. Passing
+// node ids limits it to those nodes; none means the whole design.
+func (w *Workspace) ConnectTokens(nodeIDs ...string) (int, error) {
+	in := func(string) bool { return true }
+	if len(nodeIDs) > 0 {
+		scope := map[string]bool{}
+		for _, id := range nodeIDs {
+			scope[id] = true
+		}
+		in = func(id string) bool { return scope[id] }
+	}
+	bound := 0
+	err := w.Edit("Connect tokens", func(d *Document) error {
+		bound = d.BindLiterals(in)
+		return nil
+	})
+	return bound, err
 }
 
 func (d *Document) bindToken(nodeID, property, token string) error {

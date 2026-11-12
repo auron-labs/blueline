@@ -55,6 +55,25 @@ func findingDetail(f mqt.BindingFinding) string {
 	return "Copy of " + f.Component + " that is no longer linked to it"
 }
 
+// connectable counts the literal findings that have a token to bind to.
+func connectable(findings []mqt.BindingFinding) int {
+	n := 0
+	for _, f := range findings {
+		if f.Kind == mqt.FindingLiteral && len(f.SuggestedTokens) > 0 {
+			n++
+		}
+	}
+	return n
+}
+
+func findingNodeIDs(findings []mqt.BindingFinding) []string {
+	ids := make([]string, 0, len(findings))
+	for _, f := range findings {
+		ids = append(ids, f.NodeID)
+	}
+	return ids
+}
+
 func (a *editorApp) checksSection(c *ui.Context) {
 	s := a.cv
 	findings := s.scopedFindings()
@@ -62,7 +81,24 @@ func (a *editorApp) checksSection(c *ui.Context) {
 		return
 	}
 	p := appPalette(c)
-	components.Text(c, fmt.Sprintf("DESIGN CHECK · %d", len(findings))).FontSize(11).LetterSpacing(.8).TextColor(p.muted)
+	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).MinWidth(0).Children(func() {
+			components.Text(c, fmt.Sprintf("DESIGN CHECK · %d", len(findings))).FontSize(11).LetterSpacing(.8).TextColor(p.muted)
+		})
+		if len(findings) > 1 {
+			selectAll := components.Button(c.Key("check-select-all"), "Select all", components.ButtonGhost).Padding(0, 8).Height(24)
+			if selectAll.Clicked() {
+				s.selectNodes(findingNodeIDs(findings))
+			}
+		}
+		if n := connectable(findings); n > 0 {
+			connect := components.Button(c.Key("check-connect-all"), fmt.Sprintf("Connect all (%d)", n), components.ButtonSecondary).Padding(0, 8).Height(24)
+			if connect.Clicked() {
+				_, err := s.WS.ConnectTokens(findingNodeIDs(findings)...)
+				a.showError(err)
+			}
+		}
+	})
 	for _, f := range findings {
 		key := f.NodeID + "-" + f.Property + "-" + f.Kind
 		ui.Column(c.Key("check-" + key)).FillWidth().Gap(3).Children(func() {

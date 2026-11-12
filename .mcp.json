@@ -1,0 +1,8 @@
+{
+"mcpServers": {
+	"agentsview": {
+		"command": "agentsview",
+		"args": ["mcp", "--pg"]
+	}
+}	
+}

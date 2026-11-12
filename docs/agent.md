@@ -186,7 +186,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `maq
 | `export_tokens` | Exports token JSON. |
 | `import_css_variables` | Imports CSS custom properties the agent read from the project, with dark and light selectors as modes. |
 | `execute` | Edits a design with the JavaScript API. |
-| `check_design` | Finds values that should be bound to the system. |
+| `check_design` | Finds values that should be bound to the system; `bind: true` connects literals to their suggested tokens first. |
 | `get_screenshot` | Returns an image of the design or a layer. |
 | `browser` | Loads a page in the browser pane and works with it. Actions are listed below. |
 | `save` | Saves a design. |
