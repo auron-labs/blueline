@@ -15,11 +15,15 @@ import (
 // shortSockPath keeps unix socket paths under the OS length limit.
 func shortSockPath(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "pp")
+	dir, err := os.MkdirTemp("", "pp") //nolint:usetesting // t.TempDir paths include the test name and can pass the socket path limit
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
 	return filepath.Join(dir, "s.sock")
 }
 
@@ -34,12 +38,16 @@ func connectMCP(t *testing.T, sock string) *mcp.ClientSession {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	serverT, clientT := mcp.NewInMemoryTransports()
-	go server.Run(ctx, serverT)
+	go func() { _ = server.Run(ctx, serverT) }()
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx, clientT, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { cs.Close() })
+	t.Cleanup(func() {
+		if err := cs.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	return cs
 }
 
@@ -77,7 +85,11 @@ func TestMCPServerAgainstToolHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ln.Close() })
+	t.Cleanup(func() {
+		if err := ln.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	cs := connectMCP(t, sock)
 
 	if info := cs.InitializeResult().ServerInfo; info.Name != "maquette" {
@@ -155,7 +167,11 @@ func TestMCPSaveWritesFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ln.Close() })
+	t.Cleanup(func() {
+		if err := ln.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	cs := connectMCP(t, sock)
 
 	if res := callTool(t, cs, "execute", map[string]any{"filePath": file, "input": "doc.create('rectangle',{id:'r1',x:0,y:0,width:10,height:10})"}); res.IsError {

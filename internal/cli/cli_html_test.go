@@ -11,14 +11,11 @@ import (
 func writeHTMLDesign(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for source, name := range map[string]string{"design.mqt": "d.mqt", "photo.png": "photo.png"} {
-		data, err := os.ReadFile(filepath.Join("..", "markup", "testdata", source))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "markup", "testdata"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "design.mqt"), filepath.Join(dir, "d.mqt")); err != nil {
+		t.Fatal(err)
 	}
 	return dir
 }

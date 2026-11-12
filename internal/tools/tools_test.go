@@ -7,6 +7,7 @@ import (
 	"maquette/internal/session"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -194,5 +195,56 @@ func TestExecuteCreateTree(t *testing.T) {
 	}
 	if len(s.WS.Doc.Children) != 1 {
 		t.Fatal("createTree added more than one top-level node")
+	}
+}
+
+func TestExecuteCreateUsesChosenIDs(t *testing.T) {
+	s := plainSession(t)
+	out, err := runSnippet(s, `const empty = doc.children().length;
+		const button = doc.createTree(null, {type: "frame", id: "button", reusable: true, children: [{type: "text", id: "button-label", content: "Go"}]});
+		const inst = doc.create("ref", {ref: "button", id: "cta"});
+		return {empty, button, inst, paths: doc.descendants(inst).map(d => d.path)}`, "ids")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := json.Marshal(out.(map[string]any)["result"])
+	if string(got) != `{"button":"button","empty":0,"inst":"cta","paths":["button-label"]}` {
+		t.Fatalf("result %s", got)
+	}
+	for snippet, want := range map[string]string{
+		`doc.create("rectangle", {id: "button"})`:          `id "button" is already used`,
+		`doc.createTree(null, {type: "frame", id: "a/b"})`: `without "/"`,
+		`doc.create("rectangle", {id: "kit:button"})`:      `without "/" or ":"`,
+		`doc.set("button", "id", "renamed")`:               `cannot change "id"`,
+		`doc.set("button", "children", [])`:                `cannot change "children"`,
+		`doc.set("button-label", "textStyle", "body")`:     "applyTextStyle",
+	} {
+		if _, err := runSnippet(s, snippet, "bad id"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: error %v, want mention of %q", snippet, err, want)
+		}
+	}
+}
+
+func TestExecuteGivesSlotContentIDs(t *testing.T) {
+	s := plainSession(t)
+	out, err := runSnippet(s, `doc.createTree(null, {type: "frame", id: "card", reusable: true, children: [{type: "frame", id: "body", slot: []}]});
+		const inst = doc.createTree(null, {type: "ref", ref: "card", descendants: {"body": {children: [
+			{type: "frame", children: [{type: "text", content: "A"}]}, {type: "text", id: "b", content: "B"}]}}});
+		const paths = doc.descendants(inst).map(d => d.path);
+		doc.setOverride(inst, paths[2], {content: "A2"});
+		return paths`, "slot ids")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := out.(map[string]any)["result"].([]any)
+	if len(paths) != 4 || paths[3] != "b" || slices.Contains(paths, any("")) {
+		t.Fatalf("slot content paths %v", paths)
+	}
+}
+
+func TestExecuteErrorNamesTheSnippetLine(t *testing.T) {
+	_, err := runSnippet(plainSession(t), "const a = 1;\ndoc.move('ghost', 0, 0)", "bad")
+	if err == nil || err.Error() != `no node "ghost" (line 2, column 9)` {
+		t.Fatalf("error %v", err)
 	}
 }

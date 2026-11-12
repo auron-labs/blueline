@@ -14,6 +14,8 @@ The call's `result` is the snippet's top-level `return` value or, without one, t
     const id = doc.create("frame", {width: 100, height: 100});
     return {id, bounds: doc.bounds(id)};
 
+A node takes the `id` you pass in its props, which must be unused in the design and free of `/` and `:`; without one it gets a generated id such as `frame-3`. Choose ids for components and the layers inside them (`button-primary`, `button-primary-label`): designs place a component by `alias:id` and address its layers by id paths, so readable ids keep both readable. `doc.set` cannot change a node's `id`, `type` or `children`.
+
 A `frame` created without `layout` gets `layout: "none"`, so its children keep their own `x` and `y`; pass `layout: "horizontal"` or `"vertical"` for auto layout. `doc.create` throws when `type` or `props` is missing or invalid, or when the parent id does not exist.
 
 Text sizes itself to its content unless `width`/`height` is set. `textGrowth` is one of `auto` (the default; no wrapping), `fixed-width` (wraps at `width`; height follows) or `fixed-width-height` (wraps in the fixed box). Any other value throws.
@@ -56,7 +58,7 @@ Use the actual token references, text style names and component IDs returned by 
 
 ## Text styles
 
-With a design system attached (or when editing the system itself), every text node takes a named text style instead of literal font sizes, weights and families: `doc.applyTextStyle(id, "caption")` sets each of the style's properties (font family, size, weight, letter spacing, colour, style, and line height when the style has it) to the style's token references and returns the property names. An unknown style throws and lists the available names; a non-text node throws. In `doc.create` and `doc.createTree`, `textStyle: "caption"` does the same for a new text node; properties you also pass win over the style's.
+With a design system attached (or when editing the system itself), every text node takes a named text style instead of literal font sizes, weights and families: `doc.applyTextStyle(id, "caption")` sets each of the style's properties (font family, size, weight, letter spacing, colour, style, and line height when the style has it) to the style's token references and returns the property names. An unknown style throws and lists the available names; a non-text node throws. In `doc.create` and `doc.createTree`, `textStyle: "caption"` does the same for a new text node; properties you also pass win over the style's. It works the same in an instance's overrides: a `descendants` entry for a text layer, text nodes in slot content, and `doc.setOverride`.
 
         const label = doc.create("text", {content: "Updated 2m ago", textStyle: "caption"}, card);
 

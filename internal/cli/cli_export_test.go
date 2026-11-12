@@ -33,9 +33,11 @@ func TestCLIExportForAgents(t *testing.T) {
 func TestCLIExportFormatsAndFailures(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "d.mqt")
-	os.WriteFile(src, []byte(`{"version":"1","children":[
+	if err := os.WriteFile(src, []byte(`{"version":"1","children":[
 		{"type":"frame","id":"a","name":"Card","x":0,"y":0,"width":200,"height":120,"fill":"#3366FF"},
-		{"type":"frame","id":"b","name":"Card","x":300,"y":0,"width":80,"height":60,"fill":"#FF0000"}]}`), 0o644)
+		{"type":"frame","id":"b","name":"Card","x":300,"y":0,"width":80,"height":60,"fill":"#FF0000"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	ok := func(want string, args ...string) {
 		t.Helper()
 		if code := Run(append([]string{"export", src}, args...)); code != 0 {
@@ -53,8 +55,9 @@ func TestCLIExportFormatsAndFailures(t *testing.T) {
 	ok("d.pdf", "--slides")
 
 	data, _ := os.ReadFile(filepath.Join(dir, "pages.pdf"))
-	var sizes []string
-	for _, m := range regexp.MustCompile(`/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]`).FindAllSubmatch(data, -1) {
+	boxes := regexp.MustCompile(`/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]`).FindAllSubmatch(data, -1)
+	sizes := make([]string, 0, len(boxes))
+	for _, m := range boxes {
 		sizes = append(sizes, string(m[1])+"x"+string(m[2]))
 	}
 	if len(sizes) != 2 || sizes[0] != "80x60" || sizes[1] != "200x120" {

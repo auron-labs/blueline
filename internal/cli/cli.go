@@ -1,8 +1,8 @@
+// Package cli implements maquette-cli, the headless command line that drives
+// the same document engine as the editor without opening windows. Commands:
+// validate, info, export, render, import, serve-tools, mcp, agent, exec,
+// interactive.
 package cli
-
-// cli.go: headless CLI mode — `maquette-cli <command>` drives the
-// same document engine without opening windows. Commands: validate,
-// info, export, render, import, serve-tools, mcp, agent, interactive.
 
 import (
 	"errors"
@@ -28,7 +28,7 @@ func Run(args []string) int {
 		return 0
 	}
 	switch args[0] {
-	case "validate", "info", "export", "render", "serve-tools", "mcp", "agent", "interactive", "import":
+	case "validate", "info", "export", "render", "serve-tools", "mcp", "agent", "exec", "interactive", "import":
 	case "-h", "--help", "help":
 		cliUsage(os.Stdout)
 		return 0
@@ -50,6 +50,8 @@ func Run(args []string) int {
 		return cliMCP()
 	case "agent":
 		return cliAgent(rest)
+	case "exec":
+		return cliExec(rest)
 	case "interactive":
 		return cliInteractive(rest)
 	case "import":
@@ -257,12 +259,10 @@ func cliServeTools(args []string) int {
 		return 1
 	}
 	sock := filepath.Join(os.TempDir(), "maquette-tools.sock")
-	ln, err := tools.ServeSocket(h, sock)
-	if err != nil {
+	if _, err := tools.ServeSocket(h, sock); err != nil {
 		fmt.Fprintln(os.Stderr, "serve-tools:", err)
 		return 1
 	}
-	defer ln.Close()
 	fmt.Println("listening", sock)
 	select {}
 }
@@ -272,7 +272,7 @@ func cliServeTools(args []string) int {
 func headlessToolHost(path string) (*tools.Host, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("resolve %s: %w", path, err)
 	}
 	h := tools.NewHeadlessHost(nil, tools.RefuseToAsk)
 	if _, err := h.OpenHeadless(abs); err != nil {
@@ -298,7 +298,9 @@ USAGE:
   maquette-cli agent -o out.mqt -p "prompt" [-i in.mqt] [-f file]... [--export file --export-type png|jpeg|webp|pdf|svg|html] [--export-scale n]
                                       run a local agent on a design; flags: --agent --model --effort --force
   maquette-cli agent --list-agents | --list-models [--agent name]
-  maquette-cli interactive -i <file.mqt>    call tools by name from a line-based shell
+  maquette-cli exec <file.mqt> <script.js|->  run an execute snippet on the design and save it
+  maquette-cli interactive -i <file.mqt>    call tools by name from a line-based shell;
+                                      read_skill there explains the tools and execute's doc API
   maquette-cli serve-tools <file.mqt>       MCP tool socket
   maquette-cli mcp                          stdio MCP server for the running app`)
 }

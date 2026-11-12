@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"maquette/internal/agent"
 	"maquette/internal/appdata"
 	"maquette/internal/errreport"
@@ -18,6 +19,7 @@ import (
 	"maquette/internal/projects"
 	"maquette/internal/session"
 	"maquette/internal/tools"
+	"mime"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -193,7 +195,7 @@ func listModels(ctx context.Context, f agentFlags) int {
 	if err != nil {
 		return fail(exitFailed, "%v", err)
 	}
-	print := func(kind, defaultID string, choices []agent.Choice) {
+	printChoices := func(kind, defaultID string, choices []agent.Choice) {
 		for _, c := range choices {
 			mark := ""
 			if c.ID == defaultID {
@@ -202,9 +204,9 @@ func listModels(ctx context.Context, f agentFlags) int {
 			fmt.Printf("%s\t%s\t%s%s\n", kind, c.ID, c.Name, mark)
 		}
 	}
-	print("model", options.DefaultModel, options.Models)
+	printChoices("model", options.DefaultModel, options.Models)
 	efforts := options.EffortsFor(f.model)
-	print("effort", efforts.Default, efforts.Choices)
+	printChoices("effort", efforts.Default, efforts.Choices)
 	return 0
 }
 
@@ -254,7 +256,7 @@ func agentRequestText(f agentFlags) (text string, images []string, err error) {
 func prepareAgentOutput(in, out string, force bool) error {
 	_, statErr := os.Stat(out)
 	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
-		return statErr
+		return fmt.Errorf("check output: %w", statErr)
 	}
 	exists := statErr == nil
 	if in == "" || mqt.CanonicalDocumentPath(in) == mqt.CanonicalDocumentPath(out) {
@@ -264,9 +266,9 @@ func prepareAgentOutput(in, out string, force bool) error {
 		}
 		return writeNewDesign(out)
 	}
-	source, err := os.ReadFile(in)
+	source, err := os.ReadFile(in) //nolint:gosec // G304: the person running the command names this file
 	if err != nil {
-		return err
+		return fmt.Errorf("read input: %w", err)
 	}
 	if _, err := tools.LoadDesign(in); err != nil {
 		return fmt.Errorf("%s: %w", in, err)
@@ -274,16 +276,16 @@ func prepareAgentOutput(in, out string, force bool) error {
 	if exists && !force {
 		return fmt.Errorf("%s already exists; use --force to replace it", out)
 	}
-	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
-		return err
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil { //nolint:gosec // G301: the folder the person asked to write a design into gets ordinary permissions
+		return fmt.Errorf("create output folder: %w", err)
 	}
 	// Copy the file as it is rather than re-serialising, so nothing in it changes.
 	return appdata.WriteFileAtomic(out, source, 0o644)
 }
 
 func writeNewDesign(path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // G301: the folder the person asked to write a design into gets ordinary permissions
+		return fmt.Errorf("create output folder: %w", err)
 	}
 	return tools.WriteDesign(path, mqt.NewDocument())
 }
@@ -351,7 +353,7 @@ func (s *agentStream) mark(symbol, tag string) string {
 	return tag
 }
 
-func (s *agentStream) note(format string, a ...any) {
+func (s *agentStream) notef(format string, a ...any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.endLine()
@@ -400,7 +402,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	project, workDir := projectOfDesign(out)
 
 	stream := newAgentStream(os.Stderr)
-	deny := tools.DenyPermission(func(p agent.Permission) { stream.note("denied: %s; there is no one to ask", describeRequest(p)) })
+	deny := tools.DenyPermission(func(p agent.Permission) { stream.notef("denied: %s; there is no one to ask", describeRequest(p)) })
 	h := tools.NewHeadlessHost(project, deny)
 	if _, err := h.OpenHeadless(out); err != nil {
 		return fail(exitFailed, "%v", err)
@@ -409,13 +411,13 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	if err != nil {
 		return fail(exitFailed, "%v", err)
 	}
-	defer os.RemoveAll(sockDir)
+	defer func() { _ = os.RemoveAll(sockDir) }()
 	sock := filepath.Join(sockDir, "tools.sock")
 	ln, err := tools.ServeSocket(h, sock)
 	if err != nil {
 		return fail(exitFailed, "%v", err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 
 	token, req, err := h.StartTurn(ctx, tools.TurnStart{
 		Project: project, Design: out, System: h.Session(out).Doc.DesignSystemContext(), Libraries: h.Session(out).Doc.LibraryContexts(), WorkDir: workDir,
@@ -437,11 +439,11 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	}
 	switch {
 	case ctx.Err() != nil:
-		stream.note("interrupted; the changes made so far are saved in %s", out)
+		stream.notef("interrupted; the changes made so far are saved in %s", out)
 		return exitInterrupted
 	case runErr != nil:
 		errreport.Capture(runErr)
-		stream.note("agent: %v\nThe changes made so far are saved in %s", runErr, out)
+		stream.notef("agent: %v\nThe changes made so far are saved in %s", runErr, out)
 		return exitFailed
 	case saveErr != nil:
 		return exitFailed
@@ -457,10 +459,30 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 }
 
 const interactiveHelp = `Call a tool as: <tool> [json payload], for example:
-  get_app_state
-  execute {"filePath":"/path/design.mqt","input":"return doc.children()"}
+  read_skill
+  execute {"input":"return doc.tree()"}
+read_skill explains the tools and the doc API of execute. A tool that takes a
+filePath uses this shell's design when the payload has none.
 Other commands: tools (list tool names), help, exit.
-Changes stay in memory until you call save {"filePath":...}.`
+Changes stay in memory until you call save.`
+
+// openHeadless opens the design at in with the tools an agent has and no one
+// to approve requests. It returns the host and the design's canonical path.
+func openHeadless(in string) (*tools.Host, string, error) {
+	path, err := filepath.Abs(in)
+	if err != nil {
+		return nil, "", fmt.Errorf("resolve %s: %w", in, err)
+	}
+	path = mqt.CanonicalDocumentPath(path)
+	project, _ := projectOfDesign(path)
+	h := tools.NewHeadlessHost(project, tools.DenyPermission(func(p agent.Permission) {
+		fmt.Fprintf(os.Stderr, "denied: %s; there is no one to ask\n", describeRequest(p))
+	}))
+	if _, err := h.OpenHeadless(path); err != nil {
+		return nil, "", err
+	}
+	return h, path, nil
+}
 
 // cliInteractive reads tool calls from stdin, one per line, and prints each
 // result. It uses the tools an agent has, on one design opened from a file.
@@ -474,27 +496,67 @@ func cliInteractive(args []string) int {
 		fmt.Fprintln(os.Stderr, "usage: maquette-cli interactive -i <file.mqt>")
 		return exitUsage
 	}
-	path, err := filepath.Abs(in)
+	h, path, err := openHeadless(in)
 	if err != nil {
 		return fail(exitFailed, "%v", err)
 	}
-	path = mqt.CanonicalDocumentPath(path)
-	project, _ := projectOfDesign(path)
-	h := tools.NewHeadlessHost(project, tools.DenyPermission(func(p agent.Permission) {
-		fmt.Fprintf(os.Stderr, "denied: %s; there is no one to ask\n", describeRequest(p))
-	}))
-	if _, err := h.OpenHeadless(path); err != nil {
-		return fail(exitFailed, "%v", err)
-	}
 	fmt.Fprintf(os.Stderr, "opened %s; type help for commands\n", path)
-	interactiveLoop(h, os.Stdin, os.Stdout, os.Stderr)
+	interactiveLoop(h, path, os.Stdin, os.Stdout, os.Stderr)
 	if h.Dirty() {
 		fmt.Fprintln(os.Stderr, "unsaved changes were discarded; call save to keep changes")
 	}
 	return 0
 }
 
-func interactiveLoop(h *tools.Host, in io.Reader, out, errOut io.Writer) {
+// cliExec runs `maquette-cli exec <file.mqt> <script.js|->`: one execute
+// snippet against the design, saved when it changes the design.
+func cliExec(args []string) int {
+	if len(args) != 2 {
+		fmt.Fprintln(os.Stderr, "usage: maquette-cli exec <file.mqt> <script.js|->")
+		return exitUsage
+	}
+	failed := func(err error) int {
+		fmt.Fprintln(os.Stderr, "exec:", err)
+		return exitFailed
+	}
+	var snippet []byte
+	var err error
+	if args[1] == "-" {
+		snippet, err = io.ReadAll(os.Stdin)
+	} else {
+		snippet, err = os.ReadFile(args[1])
+	}
+	if err != nil {
+		return failed(err)
+	}
+	h, path, err := openHeadless(args[0])
+	if err != nil {
+		return failed(err)
+	}
+	payload, err := json.Marshal(map[string]string{"filePath": path, "input": string(snippet)})
+	if err != nil {
+		return failed(err)
+	}
+	result, err := h.Call("execute", payload)
+	if err != nil {
+		// The editId retry the error offers lives only as long as this process.
+		if snippetErr, ok := errors.AsType[*tools.SnippetError](err); ok {
+			err = snippetErr.Err
+		}
+		return failed(fmt.Errorf("%w\nnothing was saved", err))
+	}
+	if err := h.SaveChanged(); err != nil {
+		return failed(err)
+	}
+	text, err := formatToolResult(result)
+	if err != nil {
+		return failed(err)
+	}
+	fmt.Println(text)
+	return 0
+}
+
+func interactiveLoop(h *tools.Host, design string, in io.Reader, out, errOut io.Writer) {
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
 	for sc.Scan() {
@@ -518,34 +580,70 @@ func interactiveLoop(h *tools.Host, in io.Reader, out, errOut io.Writer) {
 		if payload == "" {
 			payload = "{}"
 		}
-		if !json.Valid([]byte(payload)) {
-			fmt.Fprintf(errOut, "%s: the payload is not valid JSON\n", name)
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(payload), &fields); err != nil {
+			fmt.Fprintf(errOut, "%s: the payload is not a JSON object\n", name)
 			continue
 		}
-		result, err := h.Call(name, json.RawMessage(payload))
+		if fields == nil {
+			fields = map[string]json.RawMessage{}
+		}
+		if _, ok := fields["filePath"]; !ok && tools.TakesFilePath(name) {
+			fields["filePath"], _ = json.Marshal(design)
+		}
+		raw, _ := json.Marshal(fields)
+		result, err := h.Call(name, raw)
 		if err != nil {
 			fmt.Fprintf(errOut, "%s: %v\n", name, err)
 			continue
 		}
-		fmt.Fprintln(out, formatToolResult(result))
+		text, err := formatToolResult(result)
+		if err != nil {
+			fmt.Fprintf(errOut, "%s: %v\n", name, err)
+			continue
+		}
+		fmt.Fprintln(out, text)
 	}
 }
 
-// formatToolResult renders a result for reading: text as it is, an image by
-// its size, anything else as indented JSON.
-func formatToolResult(result any) string {
+// formatToolResult renders a result as one line: text as it is, anything else
+// as JSON. An image is written to a temporary file, which the line names as
+// "image" beside the image's details.
+func formatToolResult(result any) (string, error) {
 	switch r := result.(type) {
 	case string:
-		return r
+		return r, nil
 	case *tools.ImageResult:
-		info, _ := json.Marshal(r.Info)
-		return fmt.Sprintf("image %s, %d bytes %s", r.MimeType, len(r.Data), info)
+		exts, _ := mime.ExtensionsByType(r.MimeType)
+		pattern := "maquette-*"
+		if len(exts) > 0 {
+			pattern += exts[0]
+		}
+		f, err := os.CreateTemp("", pattern)
+		if err != nil {
+			return "", fmt.Errorf("save image: %w", err)
+		}
+		_, err = f.Write(r.Data)
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			return "", fmt.Errorf("save image: %w", err)
+		}
+		info := maps.Clone(r.Info)
+		if info == nil {
+			info = map[string]any{}
+		}
+		info["image"] = f.Name()
+		result = info
 	}
-	raw, err := json.MarshalIndent(result, "", "  ")
-	if err != nil {
-		return err.Error()
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(result); err != nil {
+		return "", fmt.Errorf("encode result: %w", err)
 	}
-	return string(raw)
+	return strings.TrimSuffix(b.String(), "\n"), nil
 }
 
 // projectOfDesign finds the project a design belongs to and the folder an

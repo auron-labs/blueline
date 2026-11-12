@@ -33,23 +33,23 @@ func isLoopbackHost(host string) bool {
 func NormalizeBrowserURL(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return "", errors.New("Enter a web address.")
+		return "", errors.New("Enter a web address.") //nolint:revive,staticcheck // shown as is under the browser pane's address field
 	}
 	if !strings.Contains(raw, "://") {
 		if m := schemePrefix.FindString(raw); m != "" && !isPort(raw[len(m):]) {
-			return "", fmt.Errorf("%s addresses are not supported. Use http://localhost or https://.", strings.TrimSuffix(m, ":"))
+			return "", fmt.Errorf("%s addresses are not supported. Use http://localhost or https://.", strings.TrimSuffix(m, ":")) //nolint:revive,staticcheck // shown as is under the browser pane's address field
 		}
 		raw = "//" + raw
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return "", fmt.Errorf("%q is not a valid web address.", strings.TrimPrefix(raw, "//"))
+		return "", fmt.Errorf("%q is not a valid web address.", strings.TrimPrefix(raw, "//")) //nolint:revive,staticcheck // shown as is under the browser pane's address field
 	}
 	if u.Scheme != "" && u.Scheme != "http" && u.Scheme != "https" {
-		return "", fmt.Errorf("%s addresses are not supported. Use http://localhost or https://.", u.Scheme)
+		return "", fmt.Errorf("%s addresses are not supported. Use http://localhost or https://.", u.Scheme) //nolint:revive,staticcheck // shown as is under the browser pane's address field
 	}
 	if u.Hostname() == "" {
-		return "", fmt.Errorf("%q is not a valid web address.", strings.TrimPrefix(raw, "//"))
+		return "", fmt.Errorf("%q is not a valid web address.", strings.TrimPrefix(raw, "//")) //nolint:revive,staticcheck // shown as is under the browser pane's address field
 	}
 	loopback := isLoopbackHost(u.Hostname())
 	switch {
@@ -59,7 +59,7 @@ func NormalizeBrowserURL(raw string) (string, error) {
 			u.Scheme = "http"
 		}
 	case u.Scheme == "http" && !loopback:
-		return "", errors.New("Plain http is only allowed for localhost. Use https://.")
+		return "", errors.New("Plain http is only allowed for localhost. Use https://.") //nolint:revive,staticcheck // shown as is under the browser pane's address field
 	}
 	return u.String(), nil
 }

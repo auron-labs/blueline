@@ -139,8 +139,9 @@ type componentEntry struct {
 }
 
 func componentEntries(d *mqt.Document) []componentEntry {
-	entries := []componentEntry{}
-	for _, n := range d.Components() {
+	components := d.Components()
+	entries := make([]componentEntry, 0, len(components))
+	for _, n := range components {
 		entries = append(entries, componentEntry{ID: n.ID, Name: n.Label()})
 	}
 	return entries
@@ -244,15 +245,15 @@ func (c *toolCall) listLibraries() (any, error) {
 		global = append(global, entry)
 	}
 	result := map[string]any{"global": global}
-	if projectErr != nil {
+	if projectErr == nil {
+		inProject := make([]map[string]any, 0, len(vendored))
+		for _, lib := range vendored {
+			inProject = append(inProject, c.vendoredEntry(lib, store))
+		}
+		result["project"] = map[string]any{"name": project.Name, "path": project.Path, "libraries": inProject}
+	} else {
 		result["note"] = "No project is active, so only the global libraries are listed: " + projectErr.Error()
-		return result, nil
 	}
-	inProject := []map[string]any{}
-	for _, lib := range vendored {
-		inProject = append(inProject, c.vendoredEntry(lib, store))
-	}
-	result["project"] = map[string]any{"name": project.Name, "path": project.Path, "libraries": inProject}
 	return result, nil
 }
 
@@ -264,13 +265,6 @@ type contractArg struct {
 	Default     any    `json:"default"`
 }
 
-func (c contractArg) value() (any, error) {
-	if c.Default == nil {
-		return nil, nil
-	}
-	return mqt.ParseLiteral(c.Type, fmt.Sprint(c.Default))
-}
-
 // withContract replaces the starter contract with the one the caller asked for.
 func withContract(doc *mqt.Document, contract []contractArg) error {
 	meta := doc.ComponentLibrary()
@@ -280,9 +274,12 @@ func withContract(doc *mqt.Document, contract []contractArg) error {
 		}
 	}
 	for _, token := range contract {
-		value, err := token.value()
-		if err != nil {
-			return fmt.Errorf("contract token %s: %w", token.Name, err)
+		var value any
+		if token.Default != nil {
+			var err error
+			if value, err = mqt.ParseLiteral(token.Type, fmt.Sprint(token.Default)); err != nil {
+				return fmt.Errorf("contract token %s: %w", token.Name, err)
+			}
 		}
 		if err := doc.AddContractToken(token.Name, token.Type, token.Description, value); err != nil {
 			return err
@@ -501,8 +498,9 @@ func (c *toolCall) stopUsingLibrary() (any, error) {
 // librarySummaries lists the libraries a design imports for get_app_state:
 // the full catalogue is in get_style.
 func librarySummaries(d *mqt.Document) []map[string]any {
-	var out []map[string]any
-	for _, lib := range d.LibraryContexts() {
+	contexts := d.LibraryContexts()
+	out := make([]map[string]any, 0, len(contexts))
+	for _, lib := range contexts {
 		bound, unbound := []string{}, []string{}
 		for _, token := range lib.Contract {
 			if token.Bound {

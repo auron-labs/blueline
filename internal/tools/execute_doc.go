@@ -33,11 +33,13 @@ func layoutBounds(laid *mqt.LaidOut, id string) map[string]any {
 func plainJS(v any) (any, error) {
 	raw, err := json.Marshal(v)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("not plain data: %w", err)
 	}
 	var out any
-	err = json.Unmarshal(raw, &out)
-	return out, err
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("not plain data: %w", err)
+	}
+	return out, nil
 }
 
 // strokeError rejects a stroke written as a {fill, thickness} object. The
@@ -96,16 +98,155 @@ func textStyleProps(d *mqt.Document, name string) (map[string]any, error) {
 	return props, nil
 }
 
-// newNode builds a validated node of type typ. A textStyle prop names a text
-// style whose token references fill in the properties the call leaves out. A frame without a layout gets
-// "none" so that its children keep their own x and y; an absent layout would
-// read as horizontal auto layout.
+// specCompleter readies the props an execute call writes for storage: each
+// textStyle becomes the style's token references, and each node in content
+// written as children (a slot filled through an override) gets an id, as the
+// editor gives the content it puts in a slot. Without one the node has no
+// path in the instance to address it by.
+type specCompleter struct {
+	d     *mqt.Document
+	newID func(prefix string) string
+}
+
+func newSpecCompleter(d *mqt.Document) *specCompleter { return &specCompleter{d: d} }
+
+// id allocates an id unused in the document. The allocator is made on first
+// use, since it reads every node.
+func (c *specCompleter) id(prefix string) string {
+	if c.newID == nil {
+		c.newID = c.d.IDAllocator()
+	}
+	return c.newID(prefix)
+}
+
+// node completes the props of a typ node, the overrides of its descendants
+// when it is an instance, and the content it holds as children. Properties
+// written beside textStyle win.
+func (c *specCompleter) node(typ string, props map[string]any) (map[string]any, error) {
+	if name, ok := props["textStyle"]; ok {
+		styleName, isString := name.(string)
+		if !isString || typ != "text" {
+			return nil, errors.New("textStyle is the name of a text style and applies to text nodes only")
+		}
+		style, err := textStyleProps(c.d, styleName)
+		if err != nil {
+			return nil, err
+		}
+		props = maps.Clone(props)
+		delete(props, "textStyle")
+		for property, ref := range style {
+			if _, set := props[property]; !set {
+				props[property] = ref
+			}
+		}
+	}
+	if children, ok := props["children"].([]any); ok {
+		completed := make([]any, len(children))
+		for i, child := range children {
+			completed[i] = child
+			spec, ok := child.(map[string]any)
+			if !ok {
+				continue
+			}
+			childType, _ := spec["type"].(string)
+			if _, ok := spec["id"]; !ok {
+				spec = maps.Clone(spec)
+				spec["id"] = c.id(childType)
+			}
+			var err error
+			if completed[i], err = c.node(childType, spec); err != nil {
+				return nil, err
+			}
+		}
+		props = maps.Clone(props)
+		props["children"] = completed
+	}
+	if desc, ok := props["descendants"].(map[string]any); ok && typ == "ref" {
+		completed, err := c.overrides(&mqt.Node{Type: typ, Props: props}, desc)
+		if err != nil {
+			return nil, err
+		}
+		props = maps.Clone(props)
+		props["descendants"] = completed
+	}
+	return props, nil
+}
+
+// overrides completes the descendants overrides desc of instance ref. An
+// override without its own type takes the type of the descendant it targets.
+func (c *specCompleter) overrides(ref *mqt.Node, desc map[string]any) (map[string]any, error) {
+	var types map[string]string
+	out := make(map[string]any, len(desc))
+	for path, entry := range desc {
+		spec, ok := entry.(map[string]any)
+		if !ok {
+			out[path] = entry
+			continue
+		}
+		typ, _ := spec["type"].(string)
+		if _, styled := spec["textStyle"]; styled && typ == "" {
+			if types == nil {
+				list, err := c.d.InstanceDescendants(ref)
+				if err != nil {
+					return nil, err
+				}
+				types = make(map[string]string, len(list))
+				for _, item := range list {
+					types[item.Path] = item.Type
+				}
+			}
+			if typ, ok = types[path]; !ok {
+				return nil, fmt.Errorf("the instance has no descendant %q for textStyle", path)
+			}
+		}
+		completed, err := c.node(typ, spec)
+		if err != nil {
+			return nil, fmt.Errorf("descendants %q: %w", path, err)
+		}
+		out[path] = completed
+	}
+	return out, nil
+}
+
+// newNodeID returns the id a new node asks for with an id prop, or one from
+// generate. A chosen id is how designs address the node, and how they place it
+// (`alias:id`) when it is a component, so it must be unused here and free of
+// the "/" of instance paths and the ":" of library references.
+func newNodeID(d *mqt.Document, typ string, props map[string]any, generate func(prefix string) string) (string, error) {
+	v, ok := props["id"]
+	if !ok {
+		return generate(typ), nil
+	}
+	id, _ := v.(string)
+	if strings.TrimSpace(id) == "" || strings.ContainsAny(id, "/:") {
+		return "", fmt.Errorf("id %v must be a non-empty string without \"/\" or \":\"", v)
+	}
+	if d.FindLocal(id) != nil {
+		return "", fmt.Errorf("id %q is already used in this design; choose another, or leave id out to get a generated one", id)
+	}
+	return id, nil
+}
+
+// newNode builds a validated node of type typ, with the id its id prop asks
+// for, completed by specCompleter. A frame without a layout gets "none" so that
+// its children keep their own x and y; an absent layout would read as
+// horizontal auto layout.
 func newNode(d *mqt.Document, typ string, props map[string]any) (*mqt.Node, error) {
 	for key, v := range props {
 		if err := propError(key, v); err != nil {
 			return nil, err
 		}
 	}
+	complete := newSpecCompleter(d)
+	id, err := newNodeID(d, typ, props, complete.id)
+	if err != nil {
+		return nil, err
+	}
+	if props, err = complete.node(typ, props); err != nil {
+		return nil, err
+	}
+	props = maps.Clone(props)
+	delete(props, "id")
 	if typ == "frame" {
 		if _, ok := props["layout"]; !ok {
 			if props == nil {
@@ -114,24 +255,7 @@ func newNode(d *mqt.Document, typ string, props map[string]any) (*mqt.Node, erro
 			props["layout"] = "none"
 		}
 	}
-	if name, ok := props["textStyle"]; ok {
-		props = maps.Clone(props)
-		delete(props, "textStyle")
-		styleName, isString := name.(string)
-		if !isString || typ != "text" {
-			return nil, errors.New("textStyle is the name of a text style and applies to text nodes only")
-		}
-		style, err := textStyleProps(d, styleName)
-		if err != nil {
-			return nil, err
-		}
-		for property, ref := range style {
-			if _, set := props[property]; !set {
-				props[property] = ref
-			}
-		}
-	}
-	return &mqt.Node{Type: typ, ID: d.NewID(typ), Props: props}, nil
+	return &mqt.Node{Type: typ, ID: id, Props: props}, nil
 }
 
 // createFromCall implements doc.create(type, props, [parentId]).
@@ -181,7 +305,7 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 	}
 	mustParent := func(id any) (*mqt.Node, error) {
 		if id == nil {
-			return nil, nil
+			return nil, nil //nolint:nilnil // a nil parent is the document root
 		}
 		name, ok := id.(string)
 		if !ok {
@@ -492,6 +616,11 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 			return false, err
 		}
 		spec, _ := plain.(map[string]any)
+		resolved, err := newSpecCompleter(d).overrides(ref, map[string]any{path: spec})
+		if err != nil {
+			return false, err
+		}
+		spec, _ = resolved[path].(map[string]any)
 		note(true, refID)
 		return true, d.SetOverride(ref, path, spec)
 	}

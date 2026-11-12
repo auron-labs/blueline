@@ -16,19 +16,23 @@ var domCaptureJS string
 
 const domCaptureTimeout = 30 * time.Second
 
+// ShotScope is what a page screenshot covers.
 type ShotScope int
 
+// The scopes a page screenshot can cover.
 const (
 	ShotVisible ShotScope = iota // what the view shows now
 	ShotPage                     // the whole page, scrolled through
 	ShotElement                  // one element, scrolled through
 )
 
+// PageShot is a page screenshot. Width and Height are its size in CSS pixels.
 type PageShot struct {
 	PNG           []byte
 	Width, Height float64
 }
 
+// PageScripts runs JavaScript in the browser pane's page.
 type PageScripts interface {
 	EvalContext(ctx context.Context, code string) (any, error)
 }

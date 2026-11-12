@@ -8,7 +8,8 @@ import "maquette/internal/session"
 func (h *Host) RefreshSystemConsumers(path string, source *session.Session) {
 	for _, consumer := range h.sessions {
 		if consumer != source && consumer.Doc.DependsOnSystem(path) {
-			consumer.ReloadLibraries()
+			// A failed reload is shown in that design's status.
+			_ = consumer.ReloadLibraries()
 		}
 	}
 }

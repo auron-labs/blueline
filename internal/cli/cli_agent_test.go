@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"maquette/internal/agent"
 	"maquette/internal/libraries"
@@ -27,11 +28,22 @@ func runCLI(t *testing.T, stdin string, args ...string) (stdout, stderr string, 
 		*target = w
 		done := make(chan string)
 		go func() { b, _ := io.ReadAll(r); done <- string(b) }()
-		return func() string { *target = old; w.Close(); return <-done }
+		return func() string {
+			*target = old
+			if err := w.Close(); err != nil {
+				t.Error(err)
+			}
+			return <-done
+		}
 	}
 	if stdin != "" {
 		r, w, _ := os.Pipe()
-		go func() { io.WriteString(w, stdin); w.Close() }()
+		go func() {
+			_, err := io.WriteString(w, stdin)
+			if err := errors.Join(err, w.Close()); err != nil {
+				t.Error(err)
+			}
+		}()
 		old := os.Stdin
 		os.Stdin = r
 		defer func() { os.Stdin = old }()
@@ -157,9 +169,13 @@ func TestAgentCommandAttachesFiles(t *testing.T) {
 	log := installFakeCodex(t, "design")
 	_, out := newProjectDir(t)
 	notes := filepath.Join(t.TempDir(), "notes.txt")
-	os.WriteFile(notes, []byte("brand colour is teal"), 0o644)
+	if err := os.WriteFile(notes, []byte("brand colour is teal"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	binary := filepath.Join(t.TempDir(), "blob.bin")
-	os.WriteFile(binary, []byte{0, 1, 2}, 0o644)
+	if err := os.WriteFile(binary, []byte{0, 1, 2}, 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-f", binary, "-p", "x"); code != exitUsage || !strings.Contains(stderr, "binary file") {
 		t.Fatalf("a binary attachment gave exit %d: %s", code, stderr)
@@ -261,7 +277,9 @@ func TestAgentCommandInterruptKeepsAValidDesign(t *testing.T) {
 	go func() {
 		for range 500 {
 			if _, err := os.Stat(ready); err == nil {
-				syscall.Kill(os.Getpid(), syscall.SIGINT)
+				if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+					t.Error(err)
+				}
 				return
 			}
 			time.Sleep(20 * time.Millisecond)
@@ -318,24 +336,36 @@ func TestInteractiveCallsToolsHeadlessly(t *testing.T) {
 		t.Fatal(err)
 	}
 	quote := func(v string) string { b, _ := json.Marshal(v); return string(b) }
+	// Calls without a filePath, after another design was opened, act on the shell's design.
 	script := strings.Join([]string{
-		`execute {"filePath":` + quote(design) + `,"input":"doc.create('frame', {name:'Home', x:0, y:0, width:200, height:100, fill:'#336699'})"}`,
-		`get_screenshot {"filePath":` + quote(design) + `}`,
-		`check_design {"filePath":` + quote(design) + `}`,
 		`create_design {"name":"Other"}`,
+		`execute {"input":"doc.create('frame', {name:'Home', x:0, y:0, width:200, height:100, fill:'#336699'})"}`,
+		`get_screenshot`,
+		`check_design {"filePath":` + quote(design) + `}`,
 		`browser {"action":"load-page","url":"https://example.com","filePath":` + quote(design) + `}`,
 		`delete_design {"filePath":` + quote(design) + `}`,
-		`save {"filePath":` + quote(design) + `}`,
+		`save`,
 		`exit`,
 	}, "\n")
 	stdout, stderr, code := runCLI(t, script, "interactive", "-i", design)
 	if code != 0 {
 		t.Fatalf("exit %d\n%s", code, stderr)
 	}
-	for _, want := range []string{"image image/png", `"ok": true`, "Other.mqt"} {
-		if !strings.Contains(stdout, want) {
-			t.Fatalf("stdout lacks %q:\n%s", want, stdout)
-		}
+	lines := strings.Split(strings.TrimSpace(stdout), "\n")
+	var shot struct {
+		Image string `json:"image"`
+	}
+	if len(lines) != 5 || json.Unmarshal([]byte(lines[2]), &shot) != nil {
+		t.Fatalf("want one JSON line per successful call:\n%s", stdout)
+	}
+	if png, err := os.ReadFile(shot.Image); err != nil || !bytes.HasPrefix(png, []byte("\x89PNG")) {
+		t.Fatalf("get_screenshot wrote no PNG at %q: %v", shot.Image, err)
+	}
+	if err := os.Remove(shot.Image); err != nil {
+		t.Error(err)
+	}
+	if !strings.Contains(lines[0], "Other.mqt") {
+		t.Fatalf("create_design printed %s", lines[0])
 	}
 	if !strings.Contains(stderr, "needs the Maquette app") || !strings.Contains(stderr, "denied: Delete design") {
 		t.Fatalf("stderr:\n%s", stderr)
@@ -345,5 +375,32 @@ func TestInteractiveCallsToolsHeadlessly(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(design), "Other.mqt")); err != nil {
 		t.Fatal("create_design wrote nothing")
+	}
+}
+
+func TestExecRunsASnippetAndSaves(t *testing.T) {
+	_, design := newProjectDir(t)
+	if err := tools.WriteDesign(design, mqt.NewDocument()); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(t.TempDir(), "home.js")
+	if err := os.WriteFile(script, []byte(`return doc.createTree(null, {type: "frame", id: "home", name: "Home", width: 200, height: 100})`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, code := runCLI(t, "", "exec", design, script)
+	if code != 0 || strings.TrimSpace(stdout) != `{"ok":true,"result":"home"}` {
+		t.Fatalf("exit %d, stdout %q, stderr %s", code, stdout, stderr)
+	}
+	if names := frameNames(t, design); len(names) != 1 || names[0] != "Home" {
+		t.Fatalf("saved design has frames %v", names)
+	}
+
+	before, _ := os.ReadFile(design)
+	_, stderr, code = runCLI(t, `doc.create("frame", {name: "Second"}); doc.remove("ghost") || missing()`, "exec", design, "-")
+	if code != exitFailed || !strings.Contains(stderr, "missing") || strings.Contains(stderr, "editId") {
+		t.Fatalf("failed snippet: exit %d, stderr %s", code, stderr)
+	}
+	if after, _ := os.ReadFile(design); !bytes.Equal(before, after) {
+		t.Fatal("a failed snippet changed the file")
 	}
 }

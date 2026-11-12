@@ -10,6 +10,7 @@ import (
 	"strings"
 )
 
+// Message is one turn of the conversation an agent request carries.
 type Message struct {
 	Role string `json:"role"`
 	Text string `json:"text"`
@@ -38,13 +39,13 @@ func buildAgentPrompt(path string, project *projects.Project, system *mqt.Design
 	if len(messages) > 0 {
 		transcript, err := json.Marshal(messages)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("encode conversation: %w", err)
 		}
 		fmt.Fprintf(&info, "Previous conversation:\n%s\n", transcript)
 	}
 	prompt := agent.Instructions + "\n\n" + info.String() + "User request:\n" + request
 	if len(prompt) > agent.Limit {
-		return "", errors.New("The conversation exceeds the agent's 16 MiB input limit. Shorten the request or start a new conversation.")
+		return "", errors.New("The conversation exceeds the agent's 16 MiB input limit. Shorten the request or start a new conversation.") //nolint:revive,staticcheck // shown as is in the agent panel
 	}
 	return prompt, nil
 }

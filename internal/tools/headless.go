@@ -41,7 +41,7 @@ func (e *headlessEnv) RecordVersion(string, []byte, history.Reason) {}
 func (e *headlessEnv) OpenDesign(path string) (string, error) { return e.host.OpenHeadless(path) }
 
 func (e *headlessEnv) RenameDesign(string, string) (string, error) {
-	return "", needsEditor("rename_design")
+	return "", needsEditorError("rename_design")
 }
 
 func (e *headlessEnv) CloseDesign(path string) {
@@ -72,6 +72,8 @@ func NewHeadlessHost(project *projects.Project, ask func(agent.Permission) (agen
 	return h
 }
 
+// RefuseToAsk denies every request for a decision: a headless run has no
+// window to ask the user in.
 func RefuseToAsk(agent.Permission) (agent.Decision, error) { return agent.Deny, errNoWindowToAsk }
 
 // DenyPermission is the answer to a request nobody is there to approve.
@@ -118,6 +120,8 @@ func WriteDesign(path string, d *mqt.Document) error {
 	return appdata.WriteFileAtomic(path, data, 0o644)
 }
 
+// SaveChanged saves every design with unsaved changes, stopping at the first
+// that fails.
 func (h *Host) SaveChanged() error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -132,8 +136,10 @@ func (h *Host) SaveChanged() error {
 	return nil
 }
 
+// Session is the open design at path, or nil.
 func (h *Host) Session(path string) *session.Session { return h.sessions[h.sessionKey(path)] }
 
+// Dirty reports whether any open design has unsaved changes.
 func (h *Host) Dirty() bool {
 	for _, s := range h.sessions {
 		if s.WS.Dirty {
@@ -143,12 +149,14 @@ func (h *Host) Dirty() bool {
 	return false
 }
 
+// LoadDesign reads and parses the design file at path, resolving its imports
+// relative to the file.
 func LoadDesign(path string) (*mqt.Document, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read design: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	abs, _ := filepath.Abs(filepath.Dir(path))
 	return mqt.Parse(f, abs)
 }

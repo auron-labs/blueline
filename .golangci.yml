@@ -43,6 +43,24 @@ linters:
     - wastedassign
     - whitespace
     - wrapcheck
+  settings:
+    errcheck:
+      # Writes to stdout and stderr are reported best effort throughout.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    wrapcheck:
+      # Errors from Maquette's own packages already carry their context.
+      ignore-package-globs:
+        - maquette/*
+  exclusions:
+    rules:
+      # Tests read and write files under t.TempDir by computed paths.
+      - path: _test\.go
+        linters:
+          - gosec
+        text: "G30[146]:"
 
 formatters:
   enable:

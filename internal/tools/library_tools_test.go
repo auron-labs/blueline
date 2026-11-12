@@ -99,9 +99,9 @@ func (f *libraryFixture) add() string {
 	return out["library"].(map[string]any)["filePath"].(string)
 }
 
-func (f *libraryFixture) design(name string) string {
+func (f *libraryFixture) homeDesign() string {
 	f.t.Helper()
-	return f.must("create_design", map[string]any{"name": name})["filePath"].(string)
+	return f.must("create_design", map[string]any{"name": "Home"})["filePath"].(string)
 }
 
 func list(m map[string]any, key string) []any { l, _ := m[key].([]any); return l }
@@ -232,9 +232,9 @@ func TestAddLibraryToProject(t *testing.T) {
 
 func TestUseAndStopUsingALibrary(t *testing.T) {
 	f := newLibraryFixture(t)
-	f.refuses("use_library", map[string]any{"filePath": f.design("Home"), "library": "kit"}, "has none")
+	f.refuses("use_library", map[string]any{"filePath": f.homeDesign(), "library": "kit"}, "has none")
 	f.add()
-	home := f.design("Home")
+	home := f.homeDesign()
 	f.refuses("use_library", map[string]any{"filePath": home, "library": "nope"}, "available: kit")
 	f.refuses("use_library", map[string]any{"filePath": home}, "filePath and library required")
 
@@ -342,7 +342,7 @@ func TestBindLibraryTokensLiteralsAndRefusals(t *testing.T) {
 func TestBindingReachesOpenDesignsAndAppState(t *testing.T) {
 	f := newLibraryFixture(t)
 	f.add()
-	home := f.design("Home")
+	home := f.homeDesign()
 	alias := f.must("use_library", map[string]any{"filePath": home, "library": "kit"})["alias"].(string)
 	f.must("execute", map[string]any{"filePath": home, "input": `doc.create("ref", {ref: "` + alias + `:button"})`})
 
@@ -384,7 +384,7 @@ func TestLibraryUpdateToolsPreviewApplyAndConfirmLocalEdits(t *testing.T) {
 	f := newLibraryFixture(t)
 	vendored := f.add()
 	f.must("bind_library_tokens", map[string]any{"library": "kit", "designSystem": "Acme", "bindings": map[string]any{"primary": "brand", "radius": "radius"}})
-	home := f.design("Home")
+	home := f.homeDesign()
 	alias := f.must("use_library", map[string]any{"filePath": home, "library": "kit"})["alias"].(string)
 	f.must("execute", map[string]any{"filePath": home, "input": `doc.create("ref", {ref: "` + alias + `:button"})`})
 	f.must("save", map[string]any{"filePath": home})
@@ -503,7 +503,7 @@ func TestATurnMayEditALibraryItCreatedButNotOthers(t *testing.T) {
 }
 
 func TestLibraryPromptNamesLibrariesCompactly(t *testing.T) {
-	var many []mqt.LibraryComponent
+	many := make([]mqt.LibraryComponent, 0, 30)
 	for i := range 30 {
 		many = append(many, mqt.LibraryComponent{ID: "kit:c" + string(rune('a'+i%26)) + string(rune('a'+i/26)), Name: "C"})
 	}

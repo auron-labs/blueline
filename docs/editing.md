@@ -83,12 +83,12 @@ Maquette refuses to combine or outline text, icons, frames and layers inside com
 
 ### Tabs
 
-Designs in the current project appear as tabs above the toolbar.
+Each project opens in one window, with its open designs as tabs above the toolbar. A design outside every project opens in a window of its own.
 
-- The project switcher returns to another project's home. Choosing a document tab focuses its open window.
+- The project switcher returns to another project's home. Choosing a tab shows its design.
 - Double-click a tab, or choose **Rename…** from its menu, to rename the design's file.
 - The **+** beside the tabs creates a design, opens another design in the project, or opens a file from disk. The inspector's **Project** tab lists the same designs.
-- Closing a tab follows the normal save and close flow.
+- **File > Close Tab** (⌘W) closes the design shown, and **Close Window** (⇧⌘W) closes the project's window with all its tabs. Both follow the normal save and close flow.
 
 Inspector sections are cards. Click a header to fold or unfold it. Import, export and presentation actions stay in the inspector.
 

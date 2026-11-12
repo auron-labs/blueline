@@ -12,7 +12,7 @@ import (
 )
 
 func changeEntries(changes []mqt.ComponentChange) []componentEntry {
-	out := []componentEntry{}
+	out := make([]componentEntry, 0, len(changes))
 	for _, change := range changes {
 		out = append(out, componentEntry{ID: change.ID, Name: change.Name})
 	}
@@ -20,7 +20,7 @@ func changeEntries(changes []mqt.ComponentChange) []componentEntry {
 }
 
 func tokenEntries(tokens []mqt.ContractToken) []map[string]any {
-	out := []map[string]any{}
+	out := make([]map[string]any, 0, len(tokens))
 	for _, token := range tokens {
 		out = append(out, map[string]any{"name": token.Name, "type": token.Type})
 	}
@@ -28,7 +28,8 @@ func tokenEntries(tokens []mqt.ContractToken) []map[string]any {
 }
 
 func diffEntry(diff mqt.LibraryDiff) map[string]any {
-	retyped, defaults := []map[string]any{}, []map[string]any{}
+	retyped := make([]map[string]any, 0, len(diff.TokensRetyped))
+	defaults := make([]map[string]any, 0, len(diff.TokensDefaultChanged))
 	for _, r := range diff.TokensRetyped {
 		retyped = append(retyped, map[string]any{"name": r.Name, "from": r.From, "to": r.To})
 	}
@@ -44,7 +45,7 @@ func diffEntry(diff mqt.LibraryDiff) map[string]any {
 }
 
 func breakingEntries(breaking []projects.DesignBreakage) []map[string]any {
-	out := []map[string]any{}
+	out := make([]map[string]any, 0, len(breaking))
 	for _, design := range breaking {
 		usages := []map[string]any{}
 		for _, u := range design.Usages {
@@ -63,7 +64,7 @@ func breakingEntries(breaking []projects.DesignBreakage) []map[string]any {
 }
 
 func lossEntries(losses []mqt.BindingLoss) []map[string]any {
-	out := []map[string]any{}
+	out := make([]map[string]any, 0, len(losses))
 	for _, loss := range losses {
 		out = append(out, map[string]any{"token": loss.Token, "reason": loss.Reason})
 	}

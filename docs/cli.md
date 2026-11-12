@@ -19,7 +19,8 @@ From source, run it with `go run ./cmd/maquette-cli <command>`. An unknown comma
 | `export <file.mqt> ...` | Exports to an image, PDF, SVG or HTML. See [Export](#export). |
 | `import <file.pen> [--project dir]` | Imports a pen.dev design. See [Import pen.dev designs](#import-pendev-designs). |
 | `agent ...` | Runs a local agent on a design. See [Run an agent without the app](#run-an-agent-without-the-app). |
-| `interactive -i <file.mqt>` | Calls tools by name from a line-based shell. |
+| `exec <file.mqt> <script.js\|->` | Runs an `execute` snippet on a design and saves it. See [Run a script](#run-a-script). |
+| `interactive -i <file.mqt>` | Calls tools by name from a line-based shell. See [Call tools from a shell](#call-tools-from-a-shell). |
 | `serve-tools <file.mqt>` | Serves the MCP tool socket. |
 | `mcp` | Runs a stdio MCP server for the running app. |
 | `version` | Prints the version and build revision. |
@@ -115,7 +116,22 @@ With `--in` and no prompt, the design is exported without running an agent.
 maquette-cli interactive -i design.mqt
 ```
 
-This reads one tool call per line from stdin and prints each result. For example `execute {"filePath":"...","input":"..."}` or `get_screenshot {...}`. Type `tools` to list them. Changes stay in memory until you call `save`.
+This reads one tool call per line from stdin, such as `execute {"input":"return doc.tree()"}`, and prints each result: text as it is, anything else as one line of JSON. Errors go to stderr. `read_skill` explains the tools and `execute`'s `doc` API, and `tools` lists the tool names.
+
+- A tool that takes a `filePath` acts on the design given with `-i` when the payload has none.
+- `get_screenshot` writes the PNG to a temporary file and prints its path as `image`, with the image's size and bounds.
+- Changes stay in memory until you call `save`. Unsaved changes are discarded when the shell exits.
+
+## Run a script
+
+```sh
+maquette-cli exec design.mqt build.js
+maquette-cli exec design.mqt - < build.js
+```
+
+This runs the script as one `execute` snippet on the design, with the same `doc` API (see `read_skill {"path":"execute.md"}` in the shell). When the snippet changes the design, the design is saved. It prints the result as one line of JSON, such as `{"ok":true,"result":"frame-1"}`.
+
+If the snippet fails, the error goes to stderr, nothing is saved, and the exit status is 1.
 
 ## Export
 

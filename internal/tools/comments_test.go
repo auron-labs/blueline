@@ -57,7 +57,9 @@ func TestExportForAgentsWritesFramesAndManifest(t *testing.T) {
 	if _, err := s.WS.AddComment(mqt.CommentByPerson, "Already done", "hero", nil); err != nil {
 		t.Fatal(err)
 	}
-	s.WS.SetCommentResolved("c2", true)
+	if err := s.WS.SetCommentResolved("c2", true); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.WS.AddComment(mqt.CommentByAgent, "Point in settings", "", &mqt.CommentPoint{X: 320, Y: 20}); err != nil {
 		t.Fatal(err)
 	}

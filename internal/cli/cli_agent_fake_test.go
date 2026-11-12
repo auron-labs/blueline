@@ -6,6 +6,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,8 +53,8 @@ func installFakeCodex(t *testing.T, scenario string) (logPath string) {
 }
 
 type fakeInvocation struct {
-	Args   []string
-	Prompt string
+	Args   []string `json:"args"`
+	Prompt string   `json:"prompt"`
 }
 
 func readInvocation(t *testing.T, path string) fakeInvocation {
@@ -85,7 +86,7 @@ func runFakeCodex(scenario string, args []string) int {
 	}
 	prompt, _ := io.ReadAll(os.Stdin)
 	raw, _ := json.Marshal(fakeInvocation{Args: args, Prompt: string(prompt)})
-	_ = os.WriteFile(os.Getenv(fakeLogEnv), raw, 0o644)
+	_ = os.WriteFile(os.Getenv(fakeLogEnv), raw, 0o644) //nolint:gosec // G703: the test sets this path in its temp dir
 	if scenario == "fail" {
 		fmt.Fprintln(os.Stderr, "the model is unavailable")
 		return 3
@@ -103,7 +104,10 @@ func runFakeCodex(scenario string, args []string) int {
 			}
 		}
 	}
-	os.Setenv(agentTurnEnv, env[agentTurnEnv])
+	if err := os.Setenv(agentTurnEnv, env[agentTurnEnv]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
 	sock := env[toolSocketEnv]
 	design := regexp.MustCompile(`Current design: (\S+)`).FindStringSubmatch(string(prompt))[1]
 
@@ -142,7 +146,9 @@ func runFakeCodex(scenario string, args []string) int {
 			say("create_design failed: " + err.Error())
 			return 1
 		}
-		var created struct{ FilePath string }
+		var created struct {
+			FilePath string `json:"filePath"`
+		}
 		_ = json.Unmarshal([]byte(text), &created)
 		if _, err := call("execute", "Fill the second screen", map[string]any{"filePath": created.FilePath, "input": `doc.create("frame", {name: "Second", x: 0, y: 0, width: 100, height: 100})`}); err != nil {
 			say("execute failed: " + err.Error())
@@ -161,27 +167,28 @@ func runFakeCodex(scenario string, args []string) int {
 			summary = "Not deleted: " + err.Error()
 		}
 	case "wait":
-		_ = os.WriteFile(os.Getenv(fakeReadyEnv), nil, 0o644)
+		_ = os.WriteFile(os.Getenv(fakeReadyEnv), nil, 0o644) //nolint:gosec // G703: the test sets this path in its temp dir
 		time.Sleep(time.Minute)
 	}
 	say(summary)
-	_ = os.WriteFile(out, []byte(summary), 0o644)
+	_ = os.WriteFile(out, []byte(summary), 0o644) //nolint:gosec // G703: Maquette chose this path, as it does for Codex
 	return 0
 }
 
 // callToolBus sends one tool_request frame to the tool socket, as `maquette-cli mcp`
 // does for the turn's token, and returns the result as text.
 func callToolBus(sock, tool string, payload []byte) (string, error) {
-	conn, err := net.Dial("unix", sock)
+	var dialer net.Dialer
+	conn, err := dialer.DialContext(context.Background(), "unix", sock)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("dial tool socket: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	frame, _ := json.Marshal(map[string]any{"type": "tool_request", "data": map[string]any{
 		"client_id": os.Getenv(agentTurnEnv), "request_id": 1, "name": tool, "payload": json.RawMessage(payload),
 	}})
 	if _, err := conn.Write(append(frame, '\n')); err != nil {
-		return "", err
+		return "", fmt.Errorf("send tool request: %w", err)
 	}
 	sc := bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 64<<10), 64<<20)
@@ -195,7 +202,7 @@ func callToolBus(sock, tool string, payload []byte) (string, error) {
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(sc.Bytes(), &resp); err != nil {
-		return "", err
+		return "", fmt.Errorf("decode tool reply: %w", err)
 	}
 	if resp.Data.Error != "" {
 		return "", errors.New(resp.Data.Error)

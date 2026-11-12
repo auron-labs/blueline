@@ -28,3 +28,33 @@ func TestExecuteCreateTextStyleProp(t *testing.T) {
 	f.rejects(`doc.create("text", {content: "x", textStyle: "nope"})`, "unknown text style")
 	f.rejects(`doc.create("frame", {textStyle: "caption"})`, "text nodes only")
 }
+
+func TestExecuteTextStyleInInstanceOverrides(t *testing.T) {
+	f := newInspectFixtureFrom(t, textStyleDesign)
+	f.mustExecute(`doc.createTree(null, {type: "frame", id: "card", reusable: true, layout: "vertical", children: [
+		{type: "text", id: "card-title", content: "Title"}, {type: "frame", id: "card-body", slot: []}]})`)
+	got := f.mustExecute(`const created = doc.createTree(null, {type: "ref", ref: "card", descendants: {
+			"card-title": {content: "Hello", textStyle: "caption"},
+			"card-body": {children: [{type: "text", content: "Body", textStyle: "caption", fontSize: 20}]}}});
+		const viaSet = doc.create("ref", {ref: "card"});
+		doc.set(viaSet, "descendants", {"card-title": {textStyle: "caption"}});
+		const viaOverride = doc.create("ref", {ref: "card"});
+		doc.setOverride(viaOverride, "card-title", {textStyle: "caption", fontSize: 18});
+		return {created: doc.get(created, "descendants"), set: doc.override(viaSet, "card-title"), override: doc.override(viaOverride, "card-title")}`).(map[string]any)
+	created := got["created"].(map[string]any)
+	title := created["card-title"].(map[string]any)
+	body := created["card-body"].(map[string]any)["children"].([]any)[0].(map[string]any)
+	set := got["set"].(map[string]any)
+	override := got["override"].(map[string]any)
+	if title["fontSize"] != "$type.caption.size" || body["fontFamily"] != "$type.caption.family" || body["fontSize"] != 20.0 ||
+		set["fontSize"] != "$type.caption.size" || override["fontFamily"] != "$type.caption.family" || override["fontSize"] != 18.0 {
+		t.Fatalf("text styles not bound in overrides: %v", got)
+	}
+	for _, spec := range []map[string]any{title, body, set, override} {
+		if spec["textStyle"] != nil {
+			t.Fatalf("textStyle kept in %v", spec)
+		}
+	}
+	f.rejects(`doc.setOverride(doc.create("ref", {ref: "card"}), "card-body", {textStyle: "caption"})`, "text nodes only")
+	f.rejects(`doc.createTree(null, {type: "ref", ref: "card", descendants: {"card-title": {textStyle: "nope"}}})`, "unknown text style")
+}

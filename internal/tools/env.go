@@ -11,6 +11,8 @@ import (
 	"maquette/internal/session"
 )
 
+// Env is what the tool host needs of where it runs: the editor app, or a
+// headless run against files.
 type Env interface {
 	// Serve runs one tool request. A request for an offUI tool runs on the
 	// calling goroutine; any other runs where the tool host's state lives.
@@ -37,8 +39,9 @@ type Env interface {
 	AskUser(agent.Permission) (agent.Decision, error)
 }
 
+// ErrNoBrowser is OpenBrowser's error for a design without an editor window.
 var ErrNoBrowser = errors.New("the design has no editor window with a browser")
 
-type needsEditor string
+type needsEditorError string
 
-func (e needsEditor) Error() string { return string(e) + " needs the Maquette editor" }
+func (e needsEditorError) Error() string { return string(e) + " needs the Maquette editor" }

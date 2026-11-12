@@ -7,7 +7,6 @@ import (
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
 	"maquette/internal/session"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -26,7 +25,11 @@ func TestAgentTurnGroupsEditsPerDesign(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ln.Close() })
+	t.Cleanup(func() {
+		if err := ln.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	cs := connectMCP(t, sock)
 
 	// The MCP server identifies itself with the turn token it was launched with.
@@ -90,12 +93,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 	h := newTestHost(nil)
 	versions := recordVersions(h)
 	testEnv(h).open = func(path string) (string, error) {
-		f, err := os.Open(path)
-		if err != nil {
-			return "", err
-		}
-		defer f.Close()
-		doc, err := mqt.Parse(f, filepath.Dir(path))
+		doc, err := LoadDesign(path)
 		if err != nil {
 			return "", err
 		}

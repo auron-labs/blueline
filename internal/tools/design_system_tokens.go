@@ -27,7 +27,7 @@ func tokenMode(d *mqt.Document, axis, mode string) mqt.Theme {
 }
 
 func tokenDiagnostics(report *mqt.TokenImport) []map[string]string {
-	out := []map[string]string{}
+	out := make([]map[string]string, 0, len(report.Diagnostics))
 	for _, d := range report.Diagnostics {
 		out = append(out, map[string]string{"path": d.Path, "message": d.Message})
 	}

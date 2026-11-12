@@ -14,6 +14,7 @@ import (
 	"maquette/internal/errreport"
 	"net"
 	"os"
+	"sync"
 	"sync/atomic"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -45,6 +46,9 @@ func mcpClientID() string {
 // started by a headless run, which serves its own rather than the app's.
 const toolSocketEnv = "MAQUETTE_TOOL_SOCKET"
 
+// ServeMCP serves the Maquette tools over MCP on stdio until the client
+// disconnects, relaying each call to the app's tool socket, or to
+// MAQUETTE_TOOL_SOCKET when it is set.
 func ServeMCP() error {
 	sock := os.Getenv(toolSocketEnv)
 	if sock == "" {
@@ -55,6 +59,7 @@ func ServeMCP() error {
 		return err
 	}
 	if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+		err = fmt.Errorf("serve over stdio: %w", err)
 		errreport.Capture(err)
 		return err
 	}
@@ -72,6 +77,28 @@ func toolDefinitions() (map[string]*mcp.Tool, error) {
 	}
 	return definitions, nil
 }
+
+// TakesFilePath reports whether the named tool's input has a filePath.
+func TakesFilePath(name string) bool { return filePathTools()[name] }
+
+var filePathTools = sync.OnceValue(func() map[string]bool {
+	var listed []struct {
+		Name        string `json:"name"`
+		InputSchema struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		} `json:"inputSchema"`
+	}
+	if err := json.Unmarshal(mcpToolsJSON, &listed); err != nil {
+		return nil
+	}
+	tools := map[string]bool{}
+	for _, t := range listed {
+		if _, ok := t.InputSchema.Properties["filePath"]; ok {
+			tools[t.Name] = true
+		}
+	}
+	return tools
+})
 
 // newMCPServer advertises the bundled tool definitions and relays calls
 // to the tool bus socket at sock. initialize and tools/list never touch
@@ -115,8 +142,8 @@ func callToolBus(ctx context.Context, sock, name string, args json.RawMessage) (
 	if err != nil {
 		return nil, fmt.Errorf("%s (%w)", mcpAppNotRunning, err)
 	}
-	defer conn.Close()
-	defer context.AfterFunc(ctx, func() { conn.Close() })()
+	defer func() { _ = conn.Close() }()
+	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
 
 	if len(args) == 0 {
 		args = json.RawMessage(`{}`)
@@ -129,7 +156,7 @@ func callToolBus(ctx context.Context, sock, name string, args json.RawMessage) (
 	req.Data.Payload = args
 	raw, err := json.Marshal(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("encode tool request: %w", err)
 	}
 	if _, err := conn.Write(append(raw, '\n')); err != nil {
 		return nil, fmt.Errorf("send to Maquette: %w", err)
@@ -141,7 +168,7 @@ func callToolBus(ctx context.Context, sock, name string, args json.RawMessage) (
 		if err := sc.Err(); err != nil {
 			return nil, fmt.Errorf("read from Maquette: %w", err)
 		}
-		return nil, errors.New("Maquette closed the connection without replying")
+		return nil, errors.New("the connection to Maquette closed without a reply")
 	}
 	var resp struct {
 		Data struct {

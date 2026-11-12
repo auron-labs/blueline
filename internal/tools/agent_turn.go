@@ -83,6 +83,8 @@ func (h *Host) ProjectBusy(project *projects.Project, design string) bool {
 	return false
 }
 
+// InvalidateSessions redraws every open design, so windows waiting on a turn
+// notice that it ended.
 func (h *Host) InvalidateSessions() {
 	for _, s := range h.sessions {
 		s.Redraw()
@@ -149,7 +151,7 @@ func (h *Host) beginTurn(project *projects.Project, design string) (string, erro
 	key := scopeKey(project, design)
 	for _, turn := range h.turns {
 		if turn.scopeKey() == key {
-			return "", fmt.Errorf("An agent is already working in %s. Wait for it to finish or stop it first.", (&agentTurn{project: project, design: design}).scopeName())
+			return "", fmt.Errorf("An agent is already working in %s. Wait for it to finish or stop it first.", (&agentTurn{project: project, design: design}).scopeName()) //nolint:revive,staticcheck // shown as is in the agent panel
 		}
 	}
 	var raw [8]byte
@@ -170,6 +172,8 @@ func (h *Host) askInTurn(token string, ask func(agent.Permission) (agent.Decisio
 	}
 }
 
+// EndTurn ends the turn with token and returns the designs it changed, in
+// first-change order. Later calls carrying the token are refused.
 func (h *Host) EndTurn(token string) []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()

@@ -263,21 +263,15 @@ func (a *editorApp) agentView(c *ui.Context) {
 	})
 }
 
-// cancelAgent runs when a's window closes. The panel and its running turn
-// are shared by the windows of a project, so they stop with the last one.
-func (a *editorApp) cancelAgent() {
-	for _, other := range editorApps {
-		if other != a && other.panel() == a.panel() {
-			return
-		}
+// stop ends the panel's running turn when its window closes.
+func (p *agentPanel) stop() {
+	p.closed = true
+	if p.cancel != nil {
+		p.cancel()
 	}
-	a.panel().closed = true
-	if a.panel().cancel != nil {
-		a.panel().cancel()
-	}
-	if a.panel().turn != "" {
-		appTools.EndTurn(a.panel().turn)
-		a.panel().turn = ""
+	if p.turn != "" {
+		appTools.EndTurn(p.turn)
+		p.turn = ""
 	}
 }
 
@@ -341,18 +335,7 @@ func (a *editorApp) startAgent() {
 	}
 	model, effort := p.selection()
 	ctx, cancel := context.WithCancel(context.Background())
-	// The turn's windows share the panel; redraw them all, as the one that
-	// started the turn may be hidden behind another tab or closed.
-	update := func(fn func()) {
-		a.win.Update(func() {
-			fn()
-			for w, other := range editorApps {
-				if other.panel() == p {
-					w.Invalidate()
-				}
-			}
-		})
-	}
+	update := a.win.Update
 	var token string
 	token, req, err := appTools.StartTurn(ctx, tools.TurnStart{
 		Project: project, Design: path, System: a.cv.Doc.DesignSystemContext(), Libraries: a.cv.Doc.LibraryContexts(), WorkDir: dir,

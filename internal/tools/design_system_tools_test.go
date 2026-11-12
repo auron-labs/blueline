@@ -88,12 +88,13 @@ func newSystemDeletion(t *testing.T) *systemDeletion {
 
 func TestDeleteDesignSystemListsAttachedDesignsAndKeepsThemOnAllow(t *testing.T) {
 	d := newSystemDeletion(t)
-	var designs []string
-	for _, args := range []map[string]any{
+	created := []map[string]any{
 		{"name": "Sign in", "designSystem": "Romlin"},
 		{"name": "Settings", "designSystem": "Romlin"},
 		{"name": "Notes"},
-	} {
+	}
+	designs := make([]string, 0, len(created))
+	for _, args := range created {
 		out, errText := d.call("create_design", args)
 		if errText != "" {
 			t.Fatal(errText)
@@ -320,7 +321,12 @@ func TestUpdateDesignSystemAppliesEveryOperationAsOneUndoStep(t *testing.T) {
 	if doc.Variables["color.action"] != nil || len(system.TextStyles) != 0 || len(doc.Themes["mode"]) != 2 {
 		t.Error("removals did not apply")
 	}
-	if !f.s.WS.Undo() || !f.s.WS.Undo() || f.bytes() != before || f.s.WS.UndoDepth() != depth {
+	for range 2 {
+		if !f.s.WS.Undo() {
+			t.Fatal("nothing to undo")
+		}
+	}
+	if f.bytes() != before || f.s.WS.UndoDepth() != depth {
 		t.Fatal("two undos did not restore the original system")
 	}
 }

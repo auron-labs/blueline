@@ -67,14 +67,14 @@ func (e *fakeEnv) OpenBrowser(s *session.Session) (BrowserPage, error) {
 
 func (e *fakeEnv) OpenDesign(path string) (string, error) {
 	if e.open == nil {
-		return "", needsEditor("opening a design")
+		return "", needsEditorError("opening a design")
 	}
 	return e.open(path)
 }
 
 func (e *fakeEnv) RenameDesign(from, to string) (string, error) {
 	if e.rename == nil {
-		return "", needsEditor("rename_design")
+		return "", needsEditorError("rename_design")
 	}
 	return e.rename(from, to)
 }

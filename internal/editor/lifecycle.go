@@ -1,8 +1,8 @@
 package editor
 
 // lifecycle.go wires the pen document engine to mygo's document system:
-// .mqt files open in native editor windows with autosave, recovery,
-// file watching and the standard File/Edit menus.
+// .mqt files open as tabs of their project's editor window, with autosave,
+// recovery, file watching and the standard File/Edit menus.
 
 import (
 	"bytes"
@@ -14,12 +14,9 @@ import (
 	"maquette/internal/projects"
 	"maquette/internal/session"
 	"maquette/internal/tools"
-	"path/filepath"
 	"runtime"
-	"strings"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 var docs *mygo.Documents[*mqt.Document]
@@ -81,7 +78,7 @@ func Run() error {
 		items = append(items, &mygo.MenuItem{Role: mygo.RoleAppMenu})
 	}
 	items = append(items,
-		&mygo.MenuItem{Role: mygo.RoleFileMenu},
+		&mygo.MenuItem{Role: mygo.RoleFileMenu, Submenu: fileMenu()},
 		&mygo.MenuItem{Role: mygo.RoleEditMenu, Submenu: []*mygo.MenuItem{
 			{Role: mygo.RoleUndo},
 			{Role: mygo.RoleRedo},
@@ -104,7 +101,6 @@ func Run() error {
 			{Type: mygo.MenuItemSeparator},
 			{Role: mygo.RoleMinimize},
 			{Role: mygo.RoleZoom},
-			{Role: mygo.RoleClose},
 		}},
 	)
 	mygo.App.SetMenu(mygo.NewMenu(items))
@@ -119,20 +115,52 @@ func Run() error {
 	return mygo.App.Run()
 }
 
+// fileMenu is mygo's File menu for documents, with Close closing the design
+// shown rather than its project's window.
+func fileMenu() []*mygo.MenuItem {
+	if runtime.GOOS == "darwin" {
+		return []*mygo.MenuItem{
+			{Role: mygo.RoleNew},
+			{Role: mygo.RoleOpen},
+			{Role: mygo.RoleOpenRecent},
+			{Type: mygo.MenuItemSeparator},
+			menuItem("closeTab"), closeWindowItem(),
+			{Role: mygo.RoleSave},
+			{Role: mygo.RoleDuplicate},
+			{Role: mygo.RoleRename},
+			{Role: mygo.RoleMoveTo},
+			{Role: mygo.RoleRevert},
+		}
+	}
+	return []*mygo.MenuItem{
+		{Role: mygo.RoleNew},
+		{Role: mygo.RoleOpen},
+		{Role: mygo.RoleOpenRecent},
+		{Type: mygo.MenuItemSeparator},
+		{Role: mygo.RoleSave},
+		{Role: mygo.RoleSaveAs},
+		{Role: mygo.RoleRevert},
+		{Type: mygo.MenuItemSeparator},
+		menuItem("closeTab"), closeWindowItem(),
+		{Type: mygo.MenuItemSeparator},
+		{Role: mygo.RoleQuit},
+	}
+}
+
+func closeWindowItem() *mygo.MenuItem {
+	return &mygo.MenuItem{Role: mygo.RoleClose, Label: "Close Window", Accelerator: "Shift+CmdOrCtrl+W"}
+}
+
 func commandFromMenu(w *mygo.Window, command func(*canvas)) {
-	if app := editorApps[w]; app != nil {
+	if app := editorFor(w); app != nil {
 		command(app.cv)
 		w.Invalidate()
 	}
 }
 
-// editorApps maps each editor window to its app, for menu commands that
-// arrive with only the focused window. Main thread only. Open editors are
-// also registered with appTools, keyed by the design's path.
-var editorApps = map[*mygo.Window]*editorApp{}
+// Open editors are registered with appTools, keyed by the design's path.
 
-func registerEditor(w *mygo.Window, app *editorApp, path string) {
-	editorApps[w] = app
+func registerEditor(app *editorApp, path string) {
 	appTools.RegisterSession("", path, app.cv.Session)
 }
 
@@ -140,8 +168,7 @@ func moveEditor(app *editorApp, from, to string) {
 	appTools.RegisterSession(from, to, app.cv.Session)
 }
 
-func unregisterEditor(w *mygo.Window, app *editorApp, path string) {
-	delete(editorApps, w)
+func unregisterEditor(app *editorApp, path string) {
 	appTools.UnregisterSession(path, app.cv.Session)
 }
 
@@ -166,9 +193,11 @@ func (appEnv) RecordVersion(path string, data []byte, reason history.Reason) {
 }
 
 func (appEnv) OpenBrowser(s *session.Session) (tools.BrowserPage, error) {
-	for _, app := range editorApps {
-		if app.cv.Session == s {
-			return app.openBrowser()
+	for _, pw := range editorWindows {
+		for _, app := range pw.tabs {
+			if app.cv.Session == s {
+				return app.openBrowser()
+			}
 		}
 	}
 	return nil, tools.ErrNoBrowser
@@ -201,74 +230,47 @@ func focusedProject() *projects.Project {
 	return nil
 }
 
+// makeWindow opens doc as a tab of its project's window, which it opens when
+// the project has none.
 func makeWindow(doc *mygo.Document[*mqt.Document]) *mygo.Window {
-	app := &editorApp{doc: doc, tabKey: tabKeyFor(doc.Path())}
-	peers := app.tabPeers()
-	if len(peers) > 0 {
-		app.sharedPanel = peers[0].panel()
+	key := tabKeyFor(doc.Path())
+	pw := projectWindowFor(key)
+	if pw == nil {
+		pw = newProjectWindow(key)
 	}
+	app := &editorApp{doc: doc, window: pw, win: pw.win}
 	app.cv = openCanvas(doc)
+	pw.tabs = append(pw.tabs, app)
 	registeredPath := doc.Path()
-	w := mygo.NewWindow(mygo.WindowOptions{
-		Title:     "Maquette",
-		Hidden:    len(peers) > 0, // joins the project's window as a tab
-		Width:     1440,
-		Height:    900,
-		MinWidth:  960,
-		MinHeight: 620,
-		Content: ui.View(func(c *ui.Context) {
-			app.view(c)
-		}),
-	})
-	app.win = w
-	registerEditor(w, app, registeredPath)
-	app.cv.Redraw = w.Invalidate
-	app.cv.runOnMain = w.Update
+	registerEditor(app, registeredPath)
+	app.cv.Redraw = pw.win.Invalidate
+	app.cv.runOnMain = pw.win.Update
 	app.cv.loadMissingFonts()
 	app.startNavigation()
-	if app.sharedPanel == nil {
+	if len(pw.tabs) == 1 {
 		app.refreshAgentProviders()
 	}
 	off := doc.OnStateChange(func(st mygo.DocumentState) {
 		if registeredPath != st.Path {
 			moveEditor(app, registeredPath, st.Path)
+			if registeredPath != "" {
+				if err := projects.RenameRememberedDesign(registeredPath, st.Path); err != nil {
+					reportError(err)
+				}
+			}
 			registeredPath = st.Path
 		}
+		pw.win.Invalidate() // the tab strip shows the name and edited marker
 	})
 	stopVersions := trackVersions(doc)
-	w.OnClosed(func() {
-		unregisterEditor(w, app, registeredPath)
+	doc.OnSelect(pw.win.Invalidate)
+	doc.OnClosed(func() {
+		unregisterEditor(app, registeredPath)
+		pw.remove(app)
 		off()
 		stopVersions()
 		app.nav.close()
-		app.cancelAgent()
-		app.tabClosed()
+		pw.win.Invalidate()
 	})
-	// A tab brought forward by other means, as opening its design again does,
-	// takes the place of the one shown.
-	w.OnFocus(app.tabFocused)
-	// drop .mqt files on an editor window to open them, or .pen files to import
-	// them into its project (an
-	// already-open file is focused, not opened twice).
-	w.OnFileDrop(func(e *mygo.FileDropEvent) {
-		for _, p := range e.Paths {
-			ext := strings.ToLower(filepath.Ext(p))
-			switch ext {
-			case ".json", ".tokens":
-				app.readTokenImport(p)
-			case ".mqt", ".pen":
-				if err := openDesignFile(app.activeProject(), p); err != nil {
-					reportError(err)
-				}
-			case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg":
-				if app.cv != nil {
-					app.cv.ImportPath(p)
-				}
-			}
-		}
-	})
-	if len(peers) > 0 && !backgroundTabs {
-		app.selectTab()
-	}
-	return w
+	return pw.win
 }

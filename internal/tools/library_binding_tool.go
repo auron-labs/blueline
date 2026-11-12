@@ -204,9 +204,10 @@ func (c *toolCall) bindLibraryTokens() (any, error) {
 // They are proposals: nothing is applied until the caller passes them back as
 // bindings.
 func (c *toolCall) addProposals(result map[string]any, doc, system *mqt.Document) {
-	proposals := []map[string]any{}
+	proposed := doc.ProposeBindings(system)
+	proposals := make([]map[string]any, 0, len(proposed))
 	suggested := map[string]string{}
-	for _, proposal := range doc.ProposeBindings(system) {
+	for _, proposal := range proposed {
 		proposals = append(proposals, map[string]any{
 			"contract": proposal.Contract, "token": proposal.Token, "reason": proposal.Reason,
 			"type": system.Variables[proposal.Token].Type,

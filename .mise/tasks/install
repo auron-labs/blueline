@@ -1,37 +1,40 @@
 #!/usr/bin/env bash
-#MISE description="Build Maquette (mise run dist) and install it: replace Maquette.app in MAQUETTE_APP_DIR (default /Applications) and link maquette-cli into MAQUETTE_BIN_DIR (default ~/.local/bin), as Settings > Install command line tool does (macOS only)"
-#MISE depends=["dist"]
+#MISE description="Install Maquette. On macOS it builds the app (mise run dist), replaces Maquette.app in MAQUETTE_APP_DIR (default /Applications) and links maquette-cli into MAQUETTE_BIN_DIR (default ~/.local/bin); on other platforms it builds maquette-cli straight into MAQUETTE_BIN_DIR"
 set -euo pipefail
 
-if [ "$(go env GOOS)" != "darwin" ]; then
-  echo "install is macOS-only (GOOS is $(go env GOOS)); use 'mise run dist' and install the output by hand." >&2
-  exit 1
-fi
-
-platform="$(go env GOOS)-$(go env GOARCH)"
-src="dist/$platform/Maquette.app"
-app_dir="${MAQUETTE_APP_DIR:-/Applications}"
 bin_dir="${MAQUETTE_BIN_DIR:-$HOME/.local/bin}"
-app="$app_dir/Maquette.app"
-cli="$app/Contents/Resources/maquette-cli"
 
-if [ ! -d "$src" ]; then
-  echo "$src is missing: 'mise run dist' did not produce the app bundle." >&2
-  exit 1
+if [ "$(go env GOOS)" != "darwin" ]; then
+  mkdir -p "$bin_dir"
+  go build -o "$bin_dir/maquette-cli" ./cmd/maquette-cli
+  echo "cli: $bin_dir/maquette-cli"
+else
+  mise run dist
+
+  platform="$(go env GOOS)-$(go env GOARCH)"
+  src="dist/$platform/Maquette.app"
+  app_dir="${MAQUETTE_APP_DIR:-/Applications}"
+  app="$app_dir/Maquette.app"
+  cli="$app/Contents/Resources/maquette-cli"
+
+  if [ ! -d "$src" ]; then
+    echo "$src is missing: 'mise run dist' did not produce the app bundle." >&2
+    exit 1
+  fi
+
+  mkdir -p "$app_dir" "$bin_dir"
+  rm -rf "$app"
+  ditto "$src" "$app"
+
+  if [ ! -x "$cli" ]; then
+    echo "$cli is missing from the installed app." >&2
+    exit 1
+  fi
+  ln -sfn "$cli" "$bin_dir/maquette-cli"
+
+  echo "app: $app"
+  echo "cli: $bin_dir/maquette-cli -> $cli"
 fi
-
-mkdir -p "$app_dir" "$bin_dir"
-rm -rf "$app"
-ditto "$src" "$app"
-
-if [ ! -x "$cli" ]; then
-  echo "$cli is missing from the installed app." >&2
-  exit 1
-fi
-ln -sfn "$cli" "$bin_dir/maquette-cli"
-
-echo "app: $app"
-echo "cli: $bin_dir/maquette-cli -> $cli"
 
 case ":$PATH:" in
   *":$bin_dir:"*) ;;

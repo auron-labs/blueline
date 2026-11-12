@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -58,27 +57,16 @@ func TestAgentRepliesRenderMarkdown(t *testing.T) {
 	}
 }
 
-func TestAgentStopsWithLastTabOfProject(t *testing.T) {
-	first, second := &editorApp{tabKey: "/p"}, &editorApp{tabKey: "/p"}
-	second.sharedPanel = first.panel()
-	saved := editorApps
-	editorApps = map[*mygo.Window]*editorApp{{}: first, {}: second}
-	defer func() { editorApps = saved }()
-	for w, app := range editorApps {
-		if app == first {
-			delete(editorApps, w)
-		}
+func TestAgentPanelFollowsTabs(t *testing.T) {
+	pw := &projectWindow{}
+	first, second := &editorApp{window: pw}, &editorApp{window: pw}
+	first.panel().running = true
+	if !second.panel().running {
+		t.Fatal("the other tab of the window does not show the running turn")
 	}
-	first.cancelAgent()
-	if second.panel().closed {
-		t.Fatal("closing one tab stopped the project's agent")
-	}
-	for w := range editorApps {
-		delete(editorApps, w)
-	}
-	second.cancelAgent()
+	pw.agent.stop()
 	if !second.panel().closed {
-		t.Fatal("the agent kept running after the last tab closed")
+		t.Fatal("closing the window left its agent running")
 	}
 }
 

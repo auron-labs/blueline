@@ -32,6 +32,7 @@ type Host struct {
 	editSeq        int
 }
 
+// NewHost returns a tool host that serves the designs env opens.
 func NewHost(env Env) *Host {
 	return &Host{sessions: map[string]*session.Session{}, env: env}
 }
@@ -50,6 +51,8 @@ func (h *Host) RegisterSession(oldPath, newPath string, s *session.Session) {
 	}
 }
 
+// UnregisterSession removes the design at path, if s is still the session
+// registered there.
 func (h *Host) UnregisterSession(path string, s *session.Session) {
 	if h.sessions[path] == s {
 		delete(h.sessions, path)
@@ -87,6 +90,7 @@ func (h *Host) pick(turn *agentTurn, filePath string) (*session.Session, error) 
 	return nil, fmt.Errorf("document not open: %s", filePath)
 }
 
+// Call runs the named tool with payload for a client outside any agent turn.
 func (h *Host) Call(name string, payload json.RawMessage) (any, error) {
 	return h.callFrom("", name, payload)
 }
@@ -114,8 +118,9 @@ func (h *Host) callFrom(clientID, name string, payload json.RawMessage) (any, er
 }
 
 func (c *toolCall) appState() (any, error) {
-	docs := []map[string]any{}
-	for path, s := range c.openSessions(c.turn) {
+	open := c.openSessions(c.turn)
+	docs := make([]map[string]any, 0, len(open))
+	for path, s := range open {
 		info := map[string]any{
 			"filePath": path, "nodes": s.Doc.NodeCount(),
 			"selection": s.Sel, "tool": s.Tool,
@@ -215,7 +220,12 @@ func (c *toolCall) getStyle() (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		result := map[string]any{"name": "document", "variables": s.Doc.Variables, "themes": s.Doc.Themes}
+		result := map[string]any{"name": "document", "themes": s.Doc.Themes}
+		// A design system's variables are its tokens, which designSystem lists
+		// with their metadata.
+		if s.Doc.DesignSystem() == nil {
+			result["variables"] = s.Doc.Variables
+		}
 		if libs := s.Doc.LibraryContexts(); len(libs) > 0 {
 			result["libraries"] = libs
 		}

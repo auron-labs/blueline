@@ -21,7 +21,9 @@ func TestScreenshotRegionCropsAndUpscales(t *testing.T) {
 	if px(10, 40) != [3]uint8{255, 255, 255} || px(70, 40) != [3]uint8{0, 255, 0} {
 		t.Errorf("region pixels = %v %v", px(10, 40), px(70, 40))
 	}
-	var info struct{ Region map[string]float64 }
+	var info struct {
+		Region map[string]float64 `json:"region"`
+	}
 	if err := json.Unmarshal([]byte(res.Content[1].(*mcp.TextContent).Text), &info); err != nil || info.Region["x"] != 290 || info.Region["width"] != 20 {
 		t.Errorf("details = %v (%v)", res.Content[1], err)
 	}

@@ -1,3 +1,6 @@
+// Package tools implements the tools agents use on Maquette designs: the tool
+// host that runs them in the editor or headless, the tool socket, and the MCP
+// server that relays an agent's calls to that socket.
 package tools
 
 // tools.go is the one list of agent tools, and the value a tool handler
@@ -147,6 +150,7 @@ func (c *toolCall) edit(path string, s *session.Session, run func() (any, error)
 	return result, nil
 }
 
+// ToolNames lists the names of every tool, sorted.
 func ToolNames() []string {
 	names := make([]string, len(tools))
 	for i, t := range tools {

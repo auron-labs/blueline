@@ -29,11 +29,14 @@ func TestDocumentStyleSelectsFileAndAddsSystemContext(t *testing.T) {
 		}
 		result := value.(map[string]any)
 		context := result["designSystem"].(*mqt.DesignSystemContext)
-		if result["name"] != "document" || result["variables"] == nil || result["themes"] == nil || context.Alias != alias || context.Title != "Romlin" {
+		if result["name"] != "document" || result["themes"] == nil || context.Alias != alias || context.Title != "Romlin" || len(context.Tokens) == 0 {
 			t.Fatalf("wrong document/additive fields: %+v", result)
 		}
 		if alias != "" && len(result["variables"].(map[string]*mqt.Variable)) != 1 {
 			t.Fatal("context replaced the consumer's existing variable result")
+		}
+		if _, repeated := result["variables"]; alias == "" && repeated {
+			t.Fatal("the system's tokens are listed again as variables")
 		}
 	}
 	value, err := h.Call("get_style", json.RawMessage(`{"name":"document","filePath":"/plain.mqt"}`))

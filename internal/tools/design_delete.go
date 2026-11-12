@@ -157,7 +157,7 @@ func (c *toolCall) performDeletion(plan deletion) (any, error) {
 	c.env.RecordVersion(plan.path, data, history.BeforeDelete)
 	c.env.CloseDesign(plan.path)
 	if err := os.Remove(plan.path); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("delete file: %w", err)
 	}
 	for _, turn := range c.turns {
 		kept := turn.paths[:0]

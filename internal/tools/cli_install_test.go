@@ -7,13 +7,13 @@ import (
 	"time"
 )
 
-// installEnv points HOME at a temp dir and MAQUETTE_CLI at a fake CLI that
-// prints version. It returns the fake CLI path and the install path.
-func installEnv(t *testing.T, version string) (cli, installed string) {
+// installEnv points HOME at a temp dir and MAQUETTE_CLI at a fake CLI. It
+// returns the fake CLI path and the install path.
+func installEnv(t *testing.T) (cli, installed string) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	cli = fakeCLI(t, version)
+	cli = fakeCLI(t, "x")
 	t.Setenv(cliEnv, cli)
 	return cli, filepath.Join(home, ".local", "bin", cliName)
 }
@@ -29,7 +29,7 @@ func fakeCLI(t *testing.T, version string) string {
 }
 
 func TestInstallCreatesDirectoryAndLink(t *testing.T) {
-	cli, installed := installEnv(t, "x")
+	cli, installed := installEnv(t)
 	if err := Install(); err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestInstallReplacesExistingEntries(t *testing.T) {
 	}
 	for name, setup := range cases {
 		t.Run(name, func(t *testing.T) {
-			cli, installed := installEnv(t, "x")
+			cli, installed := installEnv(t)
 			if err := os.MkdirAll(filepath.Dir(installed), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +79,7 @@ func TestInstallReplacesExistingEntries(t *testing.T) {
 }
 
 func TestStatusNotInstalled(t *testing.T) {
-	installEnv(t, "x")
+	installEnv(t)
 	st, err := Status()
 	if err != nil || st.State != NotInstalled {
 		t.Fatalf("got %+v, %v", st, err)
@@ -87,7 +87,7 @@ func TestStatusNotInstalled(t *testing.T) {
 }
 
 func TestStatusInstalledViaLinkToOwnCLI(t *testing.T) {
-	installEnv(t, "x")
+	installEnv(t)
 	if err := Install(); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestStatusInstalledViaLinkToOwnCLI(t *testing.T) {
 }
 
 func TestStatusComparesOtherCopyVersion(t *testing.T) {
-	_, installed := installEnv(t, "x")
+	_, installed := installEnv(t)
 	if err := os.MkdirAll(filepath.Dir(installed), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestStatusComparesOtherCopyVersion(t *testing.T) {
 }
 
 func TestStatusDanglingLinkIsMismatched(t *testing.T) {
-	_, installed := installEnv(t, "x")
+	_, installed := installEnv(t)
 	if err := os.MkdirAll(filepath.Dir(installed), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestStatusDanglingLinkIsMismatched(t *testing.T) {
 }
 
 func TestStatusHangingCLIIsMismatchedAfterTimeout(t *testing.T) {
-	_, installed := installEnv(t, "x")
+	_, installed := installEnv(t)
 	if err := os.MkdirAll(filepath.Dir(installed), 0o755); err != nil {
 		t.Fatal(err)
 	}

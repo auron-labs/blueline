@@ -62,8 +62,9 @@ func TestAgentTurnsSeeAndReachOnlyTheirOwnProject(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var paths []string
-		for _, doc := range out.(map[string]any)["documents"].([]map[string]any) {
+		docs := out.(map[string]any)["documents"].([]map[string]any)
+		paths := make([]string, 0, len(docs))
+		for _, doc := range docs {
 			paths = append(paths, doc["filePath"].(string))
 		}
 		return paths

@@ -443,6 +443,7 @@ func (d *dashboard) badges(c *ui.Context, card docCard) {
 func (d *dashboard) openCard(card docCard) {
 	if card.doc != nil {
 		if w := card.doc.Window(); w != nil {
+			card.doc.Select()
 			w.Focus()
 		}
 		return
@@ -711,7 +712,7 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 						components.Text(c, design.Name).FontSize(18).Bold().Wrap()
 						components.Text(c, fmt.Sprintf("Edited %s · %d screens", projectModified(design.Modified), design.Screens)).FontSize(12).TextColor(colors.muted)
 					})
-					projectButton(c, "Resume design", lucide.ArrowRight(), components.ButtonPrimary).OnClick(func() { d.openProjectDesign(design.Path) })
+					projectButton(c, "Resume design", lucide.ArrowRight(), components.ButtonPrimary).OnClick(func() { d.resumeProject(p, design.Path) })
 				})
 				break
 			}
@@ -1029,6 +1030,15 @@ func (d *dashboard) runProjectDesignOperation(operation func(projects.Project) (
 			}
 		})
 	}()
+}
+
+// resumeProject brings an open window of the project forward, and
+// opens its last design when not.
+func (d *dashboard) resumeProject(p projects.Project, lastDesign string) {
+	if focusProject(mqt.CanonicalDocumentPath(p.Path)) {
+		return
+	}
+	d.openProjectDesign(lastDesign)
 }
 
 func (d *dashboard) openProjectDesign(path string) {

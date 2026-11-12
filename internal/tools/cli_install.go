@@ -23,11 +23,11 @@ const versionTimeout = 2 * time.Second
 type InstallState int
 
 const (
-	// NotInstalled: nothing at InstallPath.
+	// NotInstalled means nothing is at InstallPath.
 	NotInstalled InstallState = iota
-	// Installed: the installed command is this app's maquette-cli.
+	// Installed means the installed command is this app's maquette-cli.
 	Installed
-	// Mismatched: the installed command is another build, or does not run.
+	// Mismatched means the installed command is another build, or does not run.
 	Mismatched
 )
 
@@ -43,7 +43,7 @@ type InstallStatus struct {
 func InstallPath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("find home folder: %w", err)
 	}
 	return filepath.Join(home, ".local", "bin", cliName), nil
 }
@@ -61,17 +61,17 @@ func Install() error {
 		return err
 	}
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: ~/.local/bin is a user folder on PATH and gets ordinary permissions
+		return fmt.Errorf("create install folder: %w", err)
 	}
 	tmp := filepath.Join(dir, fmt.Sprintf(".%s.%d.tmp", cliName, os.Getpid()))
 	_ = os.Remove(tmp)
 	if err := os.Symlink(target, tmp); err != nil {
-		return err
+		return fmt.Errorf("link %s: %w", cliName, err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
-		return err
+		return fmt.Errorf("install %s: %w", cliName, err)
 	}
 	return nil
 }

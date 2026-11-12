@@ -132,6 +132,8 @@ func (a *editorApp) activeProject() *projects.Project {
 	return nil
 }
 
+// documentbar is the bar above the editor: the way home, the project
+// switcher, and a tab for each open design of the window.
 func (a *editorApp) documentbar(c *ui.Context) {
 	p := appPalette(c)
 	ui.Row(c).FillWidth().Height(44).Padding(6, 12).Gap(8).AlignItems(ui.Center).
@@ -141,16 +143,7 @@ func (a *editorApp) documentbar(c *ui.Context) {
 		ui.Column(c).Width(1).Height(22).Background(p.border)
 		ui.ScrollHorizontal(c).Grow(1).Height(32).Children(func() {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				var open []documentHandle
-				// The tabs are this project's designs; each has a window of its own.
-				for _, doc := range docs.Documents() {
-					if peer := editorApps[doc.Window()]; peer == a || (peer != nil && a.tabKey != "" && peer.tabKey == a.tabKey) {
-						open = append(open, doc)
-					}
-				}
-				if len(open) == 0 && a.doc != nil {
-					open = append(open, a.doc)
-				}
+				open := a.tabDocuments()
 				for _, doc := range open {
 					a.designTab(c, doc)
 				}
@@ -218,9 +211,7 @@ func (a *editorApp) designTab(c *ui.Context, doc documentHandle) {
 			a.nav.renaming, a.nav.renameName, a.nav.focus = st.Path, st.Name, "rename"
 		}
 		if tab.Clicked() {
-			if peer := editorApps[doc.Window()]; peer != nil {
-				peer.selectTab()
-			}
+			doc.Select()
 		}
 		if tab.DoubleClicked() {
 			startRename()
@@ -391,13 +382,19 @@ func openDesignAsTab(path string) (string, error) {
 			return doc.Path(), nil
 		}
 	}
-	backgroundTabs = true
-	defer func() { backgroundTabs = false }()
-	return openProjectDesign(path)
+	var shown *editorApp
+	if pw := projectWindowFor(tabKeyFor(path)); pw != nil {
+		shown = pw.selected()
+	}
+	opened, err := openProjectDesign(path)
+	if shown != nil {
+		shown.doc.Select()
+	}
+	return opened, err
 }
 
-// closeProjectDesign closes a design's editor window for good: its unsaved
-// edits are dropped rather than kept as a recovery copy.
+// closeProjectDesign closes a design's tab for good: its unsaved edits are
+// dropped rather than kept as a recovery copy.
 func closeProjectDesign(path string) {
 	want := mqt.CanonicalDocumentPath(path)
 	for _, doc := range docs.Documents() {
@@ -405,9 +402,7 @@ func closeProjectDesign(path string) {
 			continue
 		}
 		doc.SetEdited(false)
-		if w := doc.Window(); w != nil {
-			w.Destroy()
-		}
+		doc.Close()
 	}
 }
 

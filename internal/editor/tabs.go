@@ -1,26 +1,38 @@
 package editor
 
-// The designs of one project share a window's place on screen. mygo ties each
-// document to a window of its own, so every design keeps one, but only the
-// selected tab's window is shown: it takes the position and size of the one it
-// replaces, and the others are hidden until selected.
+// The designs of a project open as tabs of one window. mygo shows the
+// documents of a window one at a time; the window draws the editor of the
+// design it shows, and the tab strip lists the project's other open designs.
 
 import (
+	"path/filepath"
+	"slices"
+	"strings"
+
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
-// tabSequence orders tab selections, so the most recently selected tab is
-// shown again when the selected one closes.
-var tabSequence int
+// projectWindow is the window of a project's open designs, or of one design
+// outside every project.
+type projectWindow struct {
+	win *mygo.Window
+	key string // the project's folder; "" for a design outside every project
+	// tabs are the editors of the open designs, in the order they opened.
+	tabs []*editorApp
+	// agent is shared by the tabs, so a running turn and the conversation
+	// follow the person between them.
+	agent agentPanel
+}
 
-// backgroundTabs makes designs opened while it is set (by an agent's tools)
-// join their project's window without taking the selection from the tab the
-// person is working in. Main thread only.
-var backgroundTabs bool
+// editorWindows are the open editor windows. Main thread only.
+var editorWindows = map[*mygo.Window]*projectWindow{}
 
-// tabKeyFor names the tab group of a design: its project's folder, or "" for
-// a design outside every project, which has a window of its own.
+// tabKeyFor names the window a design opens in: its project's folder, or ""
+// for a design outside every project, which has a window of its own.
 func tabKeyFor(path string) string {
 	registered, err := projects.Load()
 	if err != nil {
@@ -32,100 +44,122 @@ func tabKeyFor(path string) string {
 	return ""
 }
 
-// panel is the agent panel the window shows: the one shared by its tab group,
-// so a running turn and the conversation follow the person between tabs.
+// projectWindowFor returns the open window of the project at key, or nil.
+func projectWindowFor(key string) *projectWindow {
+	if key == "" {
+		return nil
+	}
+	for _, pw := range editorWindows {
+		if pw.key == key {
+			return pw
+		}
+	}
+	return nil
+}
+
+func newProjectWindow(key string) *projectWindow {
+	pw := &projectWindow{key: key}
+	w := mygo.NewWindow(mygo.WindowOptions{
+		Title:     "Maquette",
+		Width:     1440,
+		Height:    900,
+		MinWidth:  960,
+		MinHeight: 620,
+		Content:   ui.View(pw.view),
+	})
+	pw.win = w
+	editorWindows[w] = pw
+	w.OnClosed(func() {
+		delete(editorWindows, w)
+		pw.agent.stop()
+	})
+	// drop .mqt files on an editor window to open them, or .pen files to
+	// import them into its project (an already-open file is focused, not
+	// opened twice).
+	w.OnFileDrop(func(e *mygo.FileDropEvent) {
+		app := pw.selected()
+		if app == nil {
+			return
+		}
+		for _, p := range e.Paths {
+			switch strings.ToLower(filepath.Ext(p)) {
+			case ".json", ".tokens":
+				app.readTokenImport(p)
+			case ".mqt", ".pen":
+				if err := openDesignFile(app.activeProject(), p); err != nil {
+					reportError(err)
+				}
+			case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg":
+				app.cv.ImportPath(p)
+			}
+		}
+	})
+	return pw
+}
+
+func (pw *projectWindow) view(c *ui.Context) {
+	if app := pw.selected(); app != nil {
+		app.view(c)
+	}
+}
+
+// selected is the editor of the design the window shows, nil before its
+// first design is in it.
+func (pw *projectWindow) selected() *editorApp {
+	doc := docs.ForWindow(pw.win)
+	for _, app := range pw.tabs {
+		if app.doc == doc {
+			return app
+		}
+	}
+	return nil
+}
+
+func (pw *projectWindow) remove(app *editorApp) {
+	pw.tabs = slices.DeleteFunc(pw.tabs, func(other *editorApp) bool { return other == app })
+}
+
+// editorFor returns the editor of the design w shows, or nil when w is not an
+// editor window.
+func editorFor(w *mygo.Window) *editorApp {
+	if pw := editorWindows[w]; pw != nil {
+		return pw.selected()
+	}
+	return nil
+}
+
+// panel is the agent panel the editor shows: its window's, shared by the tabs.
 func (a *editorApp) panel() *agentPanel {
-	if a.sharedPanel != nil {
-		return a.sharedPanel
+	if a.window != nil {
+		return &a.window.agent
 	}
 	return &a.agent
 }
 
-func (a *editorApp) tabPeers() []*editorApp {
-	if a.tabKey == "" {
-		return nil
-	}
-	var peers []*editorApp
-	for _, other := range editorApps {
-		if other != a && other.tabKey == a.tabKey {
-			peers = append(peers, other)
+// tabDocuments are the designs the tab strip lists: the window's open
+// designs in tab order, or just this editor's own.
+func (a *editorApp) tabDocuments() []documentHandle {
+	if a.window == nil {
+		if a.doc == nil {
+			return nil
 		}
+		return []documentHandle{a.doc}
 	}
-	return peers
+	open := make([]documentHandle, len(a.window.tabs))
+	for i, app := range a.window.tabs {
+		open[i] = app.doc
+	}
+	return open
 }
 
-// selectTab shows a's window where the group's visible window is, and hides
-// that one.
-func (a *editorApp) selectTab() {
-	if a.selecting {
-		return
+// focusProject brings forward the open window of the project at key, and
+// reports whether there was one.
+func focusProject(key string) bool {
+	pw := projectWindowFor(key)
+	if pw == nil {
+		return false
 	}
-	a.selecting = true
-	defer func() { a.selecting = false }()
-	var shown []*editorApp
-	var current *editorApp // the selected tab, the one with the latest selection
-	for _, peer := range a.tabPeers() {
-		if !peer.win.IsVisible() {
-			continue
-		}
-		shown = append(shown, peer)
-		if current == nil || peer.tabOrder > current.tabOrder {
-			current = peer
-		}
-	}
-	if current != nil {
-		a.win.SetBounds(current.win.Bounds())
-		if current.win.IsMaximized() {
-			a.win.Maximize()
-		}
-	}
-	tabSequence++
-	a.tabOrder = tabSequence
-	disableWindowAnimation(a.win)
-	a.win.Show()
-	a.win.Focus()
-	a.replacing = shown
-}
-
-// hideReplacedTabs hides the windows a replaced, once a has painted. Hiding
-// them any earlier would show the desktop or a blank window between the two.
-func (a *editorApp) hideReplacedTabs() {
-	if len(a.replacing) == 0 {
-		return
-	}
-	replaced := a.replacing
-	a.replacing = nil
-	a.win.Update(func() {
-		for _, peer := range replaced {
-			peer.win.Hide()
-		}
-	})
-}
-
-// tabFocused runs when a's window gains focus: if another tab is on screen and
-// was not replaced by a, a takes its place.
-func (a *editorApp) tabFocused() {
-	for _, peer := range a.tabPeers() {
-		if peer.win.IsVisible() && peer.tabOrder >= a.tabOrder {
-			a.selectTab()
-			return
-		}
-	}
-}
-
-// tabClosed shows the most recently selected tab of the group when the closed
-// window was the one on screen.
-func (a *editorApp) tabClosed() {
-	var next *editorApp
-	for _, peer := range a.tabPeers() {
-		if peer.win.IsVisible() {
-			return
-		}
-		if next == nil || peer.tabOrder > next.tabOrder {
-			next = peer
-		}
-	}
-	if next != nil {
-		next.selectTab()
-	}
+	pw.win.Show()
+	pw.win.Focus()
+	return true
 }

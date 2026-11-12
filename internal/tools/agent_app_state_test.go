@@ -38,7 +38,9 @@ func TestAppStateListsImageLayers(t *testing.T) {
 
 func appStateDocuments(t *testing.T, f *inspectFixture) []map[string]any {
 	t.Helper()
-	var out struct{ Documents []map[string]any }
+	var out struct {
+		Documents []map[string]any `json:"documents"`
+	}
 	if err := json.Unmarshal([]byte(resultText(t, callTool(t, f.cs, "get_app_state", map[string]any{}))), &out); err != nil {
 		t.Fatal(err)
 	}

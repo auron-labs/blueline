@@ -216,7 +216,11 @@ func TestDeleteDesignDoesNotHoldTheUIThread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ln.Close() })
+	t.Cleanup(func() {
+		if err := ln.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	cs := connectMCP(t, sock)
 
 	done := make(chan string, 1)

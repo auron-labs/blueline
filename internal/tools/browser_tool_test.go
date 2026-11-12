@@ -339,7 +339,11 @@ func TestBrowserToolThroughTheToolHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ln.Close() })
+	t.Cleanup(func() {
+		if err := ln.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	cs := connectMCP(t, sock)
 
 	load := callTool(t, cs, "browser", map[string]any{"action": "load-page", "url": "http://localhost:3000"})

@@ -3,6 +3,7 @@ package tools
 import (
 	"bytes"
 	"encoding/json"
+	"image/color"
 	"image/png"
 	"maquette/internal/mqt"
 	"maquette/internal/session"
@@ -41,7 +42,11 @@ func newInspectFixtureFrom(t *testing.T, source string) *inspectFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ln.Close() })
+	t.Cleanup(func() {
+		if err := ln.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	return &inspectFixture{t: t, cs: connectMCP(t, sock), s: s}
 }
 
@@ -52,7 +57,9 @@ func (f *inspectFixture) execute(js string) (any, string) {
 	if res.IsError {
 		return nil, text
 	}
-	var out struct{ Result any }
+	var out struct {
+		Result any `json:"result"`
+	}
 	if err := json.Unmarshal([]byte(text), &out); err != nil {
 		f.t.Fatalf("execute result %q: %v", text, err)
 	}
@@ -117,8 +124,8 @@ func decodePNG(t *testing.T, res *mcp.CallToolResult) (w, h int, px func(x, y in
 		t.Fatalf("not a PNG: %v", err)
 	}
 	return img.Bounds().Dx(), img.Bounds().Dy(), func(x, y int) [3]uint8 {
-		r, g, b, _ := img.At(x, y).RGBA()
-		return [3]uint8{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8)}
+		c := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+		return [3]uint8{c.R, c.G, c.B}
 	}
 }
 
@@ -148,9 +155,10 @@ func TestScreenshotRendersDocumentAndNode(t *testing.T) {
 		t.Errorf("node pixel = %v, want green", got)
 	}
 	var info struct {
-		Width, Height int
-		Scale         float64
-		NodeID        string
+		Width  int     `json:"width"`
+		Height int     `json:"height"`
+		Scale  float64 `json:"scale"`
+		NodeID string  `json:"nodeId"`
 	}
 	if err := json.Unmarshal([]byte(res.Content[1].(*mcp.TextContent).Text), &info); err != nil || info.Width != 200 || info.Scale != 2 || info.NodeID != ids[1] {
 		t.Errorf("details = %v (%v)", res.Content[1], err)
@@ -395,7 +403,9 @@ func (f *inspectFixture) retry(args map[string]any) (any, string) {
 	if res.IsError {
 		return nil, text
 	}
-	var out struct{ Result any }
+	var out struct {
+		Result any `json:"result"`
+	}
 	if err := json.Unmarshal([]byte(text), &out); err != nil {
 		f.t.Fatal(err)
 	}

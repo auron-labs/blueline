@@ -5,6 +5,7 @@ package tools
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,7 +17,7 @@ const cliEnv = "MAQUETTE_CLI"
 
 const cliName = "maquette-cli"
 
-var errCLINotFound = errors.New("maquette-cli was not found. Reinstall Maquette, or run `mise run build`.")
+var errCLINotFound = errors.New("maquette-cli was not found. Reinstall Maquette, or run `mise run build`.") //nolint:revive,staticcheck // shown as is to the person
 
 var (
 	resourceMu  sync.Mutex
@@ -39,11 +40,11 @@ func SetResourceDir(dir string) {
 // turn cannot pick up a stale installed copy.
 func CLIPath() (string, error) {
 	if override := os.Getenv(cliEnv); override != "" {
-		return filepath.Abs(override)
+		return absCLIPath(override)
 	}
 	exe, err := os.Executable()
 	if err == nil && isCLIName(exe) {
-		return filepath.Abs(exe)
+		return absCLIPath(exe)
 	}
 	resourceMu.Lock()
 	resources := resourceDir
@@ -57,10 +58,18 @@ func CLIPath() (string, error) {
 	}
 	for _, candidate := range candidates {
 		if info, statErr := os.Stat(candidate); statErr == nil && !info.IsDir() {
-			return filepath.Abs(candidate)
+			return absCLIPath(candidate)
 		}
 	}
 	return "", errCLINotFound
+}
+
+func absCLIPath(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("locate %s: %w", cliName, err)
+	}
+	return abs, nil
 }
 
 func isCLIName(path string) bool {

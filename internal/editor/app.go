@@ -31,6 +31,7 @@ type documentHandle interface {
 	Path() string
 	State() mygo.DocumentState
 	Close()
+	Select()
 	Rename(name string) error
 	Window() *mygo.Window
 	OnStateChange(func(mygo.DocumentState)) func()
@@ -46,12 +47,8 @@ type editorApp struct {
 	newVarType        string
 	win               *mygo.Window
 	nav               editorNavigation
-	agent             agentPanel
-	sharedPanel       *agentPanel // the tab group's panel, in place of agent
-	tabKey            string      // project folder shared by the tab group
-	tabOrder          int
-	selecting         bool
-	replacing         []*editorApp // tabs to hide once this window has painted
+	agent             agentPanel     // the panel of an editor outside a window, as in tests
+	window            *projectWindow // the window the design is a tab of
 	sidebarTab        string
 	inspectorTab      string // "" or "Design" is the inspector; "Project" lists designs and systems
 	inspectorSettings bool
@@ -74,33 +71,37 @@ type editorApp struct {
 func (a *editorApp) view(c *ui.Context) {
 	applyAppearance(c)
 	a.cv.layerHover = ""
-	ui.Column(c).Fill().Background(appPalette(c).bg).Draw(func(*ui.Painter, ui.Rect) { a.hideReplacedTabs() }).Children(func() {
+	ui.Column(c).Fill().Background(appPalette(c).bg).Children(func() {
 		a.documentbar(c)
-		isSystem := a.cv.Doc.DesignSystem() != nil
-		if isSystem {
-			a.systemViewSwitch(c)
-		}
-		catalogue := isSystem && a.catalogue.view == 0
-		if !catalogue {
-			a.toolbar(c)
-		}
-		ui.Row(c).Grow(1).Children(func() {
-			if catalogue {
-				a.designSystemView(c)
-				return
+		// Keyed by the editor, so that the tabs of a window keep their own
+		// focus, scroll offsets and text being edited.
+		ui.Column(c.Key(a)).Grow(1).FillWidth().Children(func() {
+			isSystem := a.cv.Doc.DesignSystem() != nil
+			if isSystem {
+				a.systemViewSwitch(c)
 			}
-			if a.cv.showLayers {
-				a.sidebar(c)
+			catalogue := isSystem && a.catalogue.view == 0
+			if !catalogue {
+				a.toolbar(c)
 			}
-			a.canvas(c)
-			if a.browser.open {
-				a.browserPane(c)
-			}
-			if a.cv.showInspector {
-				a.inspector(c)
-			}
+			ui.Row(c).Grow(1).Children(func() {
+				if catalogue {
+					a.designSystemView(c)
+					return
+				}
+				if a.cv.showLayers {
+					a.sidebar(c)
+				}
+				a.canvas(c)
+				if a.browser.open {
+					a.browserPane(c)
+				}
+				if a.cv.showInspector {
+					a.inspector(c)
+				}
+			})
+			a.statusbar(c)
 		})
-		a.statusbar(c)
 	})
 	a.systemDialog.view(c, func() { a.systemDialog.create(a.win, a.openNavigationDocument) })
 	a.tokenExchangeView(c)

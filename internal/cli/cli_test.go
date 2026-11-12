@@ -11,12 +11,16 @@ import (
 func TestHeadlessCLI(t *testing.T) {
 	dir := t.TempDir()
 	bad := filepath.Join(dir, "bad.mqt")
-	os.WriteFile(bad, []byte(`{"version":"1","children":[{"id":"a","type":"nope"}]}`), 0o644)
+	if err := os.WriteFile(bad, []byte(`{"version":"1","children":[{"id":"a","type":"nope"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if code := Run([]string{"validate", bad}); code == 0 {
 		t.Fatalf("validate bad: code=%d", code)
 	}
 	good := filepath.Join(dir, "ok.mqt")
-	os.WriteFile(good, []byte(`{"version":"1","children":[{"id":"r","type":"rectangle","x":0,"y":0,"width":10,"height":10,"fill":"#F00"}]}`), 0o644)
+	if err := os.WriteFile(good, []byte(`{"version":"1","children":[{"id":"r","type":"rectangle","x":0,"y":0,"width":10,"height":10,"fill":"#F00"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if code := Run([]string{"validate", good}); code != 0 {
 		t.Fatalf("validate good: %d", code)
 	}

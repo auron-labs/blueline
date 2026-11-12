@@ -103,8 +103,21 @@ func (c *toolCall) execute(s *session.Session, label string) (any, error) {
 		c.failedSnippets = make(map[string]string)
 	}
 	c.failedSnippets[editID] = snippet
-	return nil, fmt.Errorf("%w\n\nTo fix, retry with edits and editId %q instead of resending input; nothing was committed", err, editID)
+	return nil, &SnippetError{Err: err, EditID: editID}
 }
+
+// SnippetError is a failed execute snippet. Its message tells an agent how to
+// patch the snippet under EditID; Err alone suits a caller that cannot retry.
+type SnippetError struct {
+	Err    error
+	EditID string
+}
+
+func (e *SnippetError) Error() string {
+	return fmt.Sprintf("%v\n\nTo fix, retry with edits and editId %q instead of resending input; nothing was committed", e.Err, e.EditID)
+}
+
+func (e *SnippetError) Unwrap() error { return e.Err }
 
 // runSnippet runs a JavaScript snippet against the document inside a
 // Workspace transaction (undoable), with the `doc` binding installed by
@@ -124,7 +137,7 @@ func runSnippet(s *session.Session, input, label string) (any, error) {
 			"find": func(id string) (any, error) {
 				n := find(id)
 				if n == nil {
-					return nil, nil
+					return goja.Null(), nil
 				}
 				return plainJS(n)
 			},
@@ -140,7 +153,20 @@ func runSnippet(s *session.Session, input, label string) (any, error) {
 				if err := propError(key, v); err != nil {
 					return false, err
 				}
+				switch key {
+				case "id", "type", "children":
+					return false, fmt.Errorf("doc.set cannot change %q: give a node its id and type when you create it, and change children with doc.create, doc.reparent and doc.remove", key)
+				case "textStyle":
+					return false, errors.New(`doc.set cannot set "textStyle": use doc.applyTextStyle(id, name)`)
+				}
 				if n := find(id); n != nil {
+					if desc, ok := v.(map[string]any); ok && key == "descendants" && n.Type == "ref" {
+						resolved, err := newSpecCompleter(d).overrides(n, desc)
+						if err != nil {
+							return false, err
+						}
+						v = resolved
+					}
 					n.Set(key, v)
 					written = append(written, id)
 					return true, nil
@@ -158,7 +184,7 @@ func runSnippet(s *session.Session, input, label string) (any, error) {
 				return false
 			},
 			"children": func() []string {
-				var ids []string
+				ids := []string{}
 				d.EachNode(func(n *mqt.Node) bool { ids = append(ids, n.ID); return true })
 				return ids
 			},
@@ -171,7 +197,9 @@ func runSnippet(s *session.Session, input, label string) (any, error) {
 				read = append(read, ids...)
 			}
 		})
-		vm.Set("doc", doc)
+		if err := vm.Set("doc", doc); err != nil {
+			return fmt.Errorf("install doc: %w", err)
+		}
 		prog, err := compileSnippet(input)
 		if err != nil {
 			return err
@@ -182,7 +210,7 @@ func runSnippet(s *session.Session, input, label string) (any, error) {
 		defer timer.Stop()
 		v, err := vm.RunProgram(prog)
 		if err != nil {
-			return err
+			return snippetFailure(err)
 		}
 		out = v.Export()
 		return nil
@@ -193,6 +221,30 @@ func runSnippet(s *session.Session, input, label string) (any, error) {
 	s.MarkAgent(false, read...)
 	s.MarkAgent(true, written...)
 	return map[string]any{"ok": true, "result": out}, nil
+}
+
+// snippetFailure words an exception a snippet threw as its message and the
+// snippet line that threw it. goja's own wording names the innermost frame,
+// which for a doc helper is the Go function ("GoError: ... at
+// maquette/internal/tools.runSnippet.func1.2 (native)") rather than the line
+// to fix.
+func snippetFailure(err error) error {
+	ex, ok := errors.AsType[*goja.Exception](err)
+	if !ok {
+		return err
+	}
+	where := ""
+	for _, frame := range ex.Stack() {
+		if frame.SrcName() != "<native>" {
+			p := frame.Position()
+			where = fmt.Sprintf(" (line %d, column %d)", p.Line, p.Column)
+			break
+		}
+	}
+	if cause := ex.Unwrap(); cause != nil {
+		return fmt.Errorf("%w%s", cause, where)
+	}
+	return fmt.Errorf("%s%s", ex.Value(), where)
 }
 
 // compileSnippet compiles a snippet as a script, so its last expression is
@@ -207,5 +259,5 @@ func compileSnippet(src string) (*goja.Program, error) {
 	if wrapped, werr := goja.Compile("", "(function(){"+src+"\n})()", false); werr == nil {
 		return wrapped, nil
 	}
-	return nil, err
+	return nil, err //nolint:wrapcheck // the agent reads the syntax error as goja words it, starting "SyntaxError:"
 }

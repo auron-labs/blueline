@@ -6,6 +6,7 @@ package tools
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"maquette/internal/errreport"
 	"net"
 	"os"
@@ -33,6 +34,7 @@ type toolResponse struct {
 	} `json:"data"`
 }
 
+// AppSocketPath is the running app's tool socket, ~/.maquette/socket/maquette.sock.
 func AppSocketPath() string {
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".maquette", "socket", "maquette.sock")
@@ -41,13 +43,14 @@ func AppSocketPath() string {
 // ServeSocket listens on the tool bus socket and answers
 // tool_request frames until the app exits.
 func ServeSocket(h *Host, sockPath string) (net.Listener, error) {
-	if err := os.MkdirAll(filepath.Dir(sockPath), 0o755); err != nil {
-		return nil, err
+	if err := os.MkdirAll(filepath.Dir(sockPath), 0o700); err != nil {
+		return nil, fmt.Errorf("tool socket: %w", err)
 	}
-	os.Remove(sockPath)
-	ln, err := net.Listen("unix", sockPath)
+	// A socket left by an earlier run would make Listen fail.
+	_ = os.Remove(sockPath)
+	ln, err := net.Listen("unix", sockPath) //nolint:noctx // the socket serves until the process exits; no request context bounds it
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("tool socket: %w", err)
 	}
 	go func() {
 		defer errreport.Recover()
@@ -63,7 +66,7 @@ func ServeSocket(h *Host, sockPath string) (net.Listener, error) {
 }
 
 func handleToolConn(h *Host, c net.Conn) {
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	defer errreport.Recover()
 	sc := bufio.NewScanner(c)
 	sc.Buffer(make([]byte, 4096), 8<<20)
@@ -100,7 +103,10 @@ func (h *Host) response(req toolRequest) ([]byte, error) {
 		raw, err = json.Marshal(resp)
 	})
 	if raw == nil && err == nil {
-		return json.Marshal(resp)
+		raw, err = json.Marshal(resp)
 	}
-	return raw, err
+	if err != nil {
+		return nil, fmt.Errorf("encode tool response: %w", err)
+	}
+	return raw, nil
 }

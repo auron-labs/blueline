@@ -65,8 +65,8 @@ func exportForAgents(s *session.Session, design, dir string, scale float64) (*ag
 	if len(frames) == 0 {
 		return nil, errors.New("no top-level frames to export")
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: an export folder in the person's project gets ordinary permissions
+		return nil, fmt.Errorf("create export folder: %w", err)
 	}
 	m := &agentManifest{Design: filepath.Base(design), Scale: scale, Frames: []agentExportFrame{}, Comments: []map[string]any{}}
 	frameAt := map[*mqt.Expanded]int{}
@@ -77,8 +77,8 @@ func exportForAgents(s *session.Session, design, dir string, scale float64) (*ag
 		if err != nil {
 			return nil, err
 		}
-		if err := os.WriteFile(filepath.Join(dir, image), data, 0o644); err != nil {
-			return nil, err
+		if err := os.WriteFile(filepath.Join(dir, image), data, 0o644); err != nil { //nolint:gosec // G306: exported images in the person's project get ordinary permissions
+			return nil, fmt.Errorf("write frame image: %w", err)
 		}
 		b := s.Layout().Boxes[e]
 		f := agentExportFrame{
@@ -113,9 +113,12 @@ func exportForAgents(s *session.Session, design, dir string, scale float64) (*ag
 	}
 	raw, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("encode manifest: %w", err)
 	}
-	return m, os.WriteFile(filepath.Join(dir, agentManifestName), append(raw, '\n'), 0o644)
+	if err := os.WriteFile(filepath.Join(dir, agentManifestName), append(raw, '\n'), 0o644); err != nil { //nolint:gosec // G306: the manifest in the person's project gets ordinary permissions
+		return nil, fmt.Errorf("write manifest: %w", err)
+	}
+	return m, nil
 }
 
 // commentFrame is the exported frame a comment belongs to: the one holding its

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"maquette/internal/projects"
 	"os"
 	"path/filepath"
@@ -60,7 +61,11 @@ func TestCLIPathUsesCLIBesideExecutable(t *testing.T) {
 		t.Skip("a maquette-cli already sits beside the test binary")
 	}
 	touch(t, beside)
-	t.Cleanup(func() { os.Remove(beside) })
+	t.Cleanup(func() {
+		if err := os.Remove(beside); err != nil {
+			t.Error(err)
+		}
+	})
 	got, err := CLIPath()
 	if err != nil || got != beside {
 		t.Fatalf("CLIPath = %q, %v; want %q", got, err, beside)
@@ -92,7 +97,7 @@ func TestStartTurnWithoutCLIRegistersNoTurn(t *testing.T) {
 	h := newTestHost(nil)
 	project := projects.Project{Name: "P", Path: t.TempDir()}
 	_, _, err := h.StartTurn(context.Background(), TurnStart{Project: &project, Request: "tidy"})
-	if err != errCLINotFound {
+	if !errors.Is(err, errCLINotFound) {
 		t.Fatalf("StartTurn error = %v, want %v", err, errCLINotFound)
 	}
 	if h.ProjectBusy(&project, "") {

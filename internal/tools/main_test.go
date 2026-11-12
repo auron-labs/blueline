@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"fmt"
 	"os"
 	"testing"
 )
@@ -13,10 +14,16 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	os.Setenv("HOME", home)
+	if err := os.Setenv("HOME", home); err != nil {
+		panic(err)
+	}
 	// StartTurn needs a maquette-cli path; tests of the lookup itself clear this.
-	os.Setenv("MAQUETTE_CLI", "/opt/maquette-cli")
+	if err := os.Setenv("MAQUETTE_CLI", "/opt/maquette-cli"); err != nil {
+		panic(err)
+	}
 	code := m.Run()
-	os.RemoveAll(home)
+	if err := os.RemoveAll(home); err != nil {
+		fmt.Fprintln(os.Stderr, "remove test home:", err)
+	}
 	os.Exit(code)
 }

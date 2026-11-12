@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 )
 
+// SystemConsumer is a design, or a vendored component library, that imports a
+// design system.
 type SystemConsumer struct {
 	path    string
 	aliases []string      // the names it imports the system under
@@ -23,6 +25,7 @@ type SystemConsumer struct {
 	vendored bool
 }
 
+// TokenUse counts the layers and variables of one consumer that bind a token.
 type TokenUse struct {
 	Token     string `json:"token,omitempty"`
 	FilePath  string `json:"filePath"`
@@ -30,8 +33,10 @@ type TokenUse struct {
 	Variables int    `json:"variables,omitempty"`
 }
 
+// TokenRename is a design system token renamed From one name To another.
 type TokenRename struct{ From, To string }
 
+// ConsumerFailure is a consumer that could not be updated, and why.
 type ConsumerFailure struct {
 	FilePath string `json:"filePath"`
 	Error    string `json:"error"`
@@ -41,11 +46,11 @@ func (h *Host) designDoc(path string) (*mqt.Document, error) {
 	if key := h.sessionKey(path); key != "" {
 		return h.sessions[key].Doc, nil
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read design: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return mqt.Parse(f, filepath.Dir(path))
 }
 
@@ -106,6 +111,7 @@ func (c SystemConsumer) uses(token string) mqt.QualifiedUse {
 	return total
 }
 
+// TokenUses lists the consumers that bind token, with how often each does.
 func TokenUses(consumers []SystemConsumer, token string) []TokenUse {
 	var out []TokenUse
 	for _, c := range consumers {

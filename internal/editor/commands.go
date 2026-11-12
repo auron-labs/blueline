@@ -144,9 +144,21 @@ func init() {
 			window: func(*mygo.Window) { openSettings() },
 		},
 		{
+			// Closes the design shown, not the window of the project's
+			// designs; other windows close.
+			id: "closeTab", label: "Close Tab", keys: []shortcut{cmdKey(ui.KeyW)},
+			window: func(w *mygo.Window) {
+				if app := editorFor(w); app != nil {
+					app.doc.Close()
+				} else if w != nil {
+					w.Close()
+				}
+			},
+		},
+		{
 			id: "browser", label: "Browser", keys: []shortcut{cmdShiftKey(ui.KeyB)},
 			window: func(w *mygo.Window) {
-				if app := editorApps[w]; app != nil {
+				if app := editorFor(w); app != nil {
 					app.toggleBrowser()
 					w.Invalidate()
 				}

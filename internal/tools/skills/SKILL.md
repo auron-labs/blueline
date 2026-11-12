@@ -54,9 +54,9 @@ People pin comments to layers or the canvas to give feedback. When asked to addr
 ## The `doc` object in `execute`
 - `doc.find(id)` → the node as it is written in the `.mqt` file (`id`, `type`, properties, nested `children`), or null
 - `doc.children()` → all node ids
-- `doc.create(type, props, [parentId])` → new node id (a frame without `layout` gets `layout: "none"`; `textGrowth` must be `auto`, `fixed-width` or `fixed-width-height`)
+- `doc.create(type, props, [parentId])` → new node id: `props.id` when you pass one (unused in the design, without `/` or `:`), else a generated one (a frame without `layout` gets `layout: "none"`; `textGrowth` must be `auto`, `fixed-width` or `fixed-width-height`)
 - `doc.createTree(parentId | null, {type, ...props, children: [...]})` → root node id; builds a nested subtree with parent-relative `x`/`y`
-- `doc.set(id, key, value)` → bool
+- `doc.set(id, key, value)` → bool; it cannot change `id`, `type` or `children`
 - `doc.remove(id)` → bool
 - `doc.variables()` → variable map
 - `doc.tree([id], [depth])` → compact outline of a node or the whole design (default depth 2); use it instead of listing every node of a large design

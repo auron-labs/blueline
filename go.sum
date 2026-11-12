@@ -28,6 +28,8 @@ github.com/andybalholm/brotli v1.2.2 h1:HzTuoo2ErYQqf5qvcJInB8uvqSVxRttzkFexPWtn
 github.com/andybalholm/brotli v1.2.2/go.mod h1:rzTDkvFWvIrjDXZHkuS16NPggd91W3kUSvPlQ1pLaKY=
 github.com/auron-labs/harness-detect/packages/golang v0.4.0 h1:TCOU/XlJzDgTmnOeOY1e3fKtbXJzHG7E0rCxaUQHkIU=
 github.com/auron-labs/harness-detect/packages/golang v0.4.0/go.mod h1:O3+nm0yB6RNpdvj7xaeWkC26NSOh07MHJuMCbcDMja4=
+github.com/auron-labs/mygo v0.9.1-0.20261112113719-ee608eca2b97 h1:iSuNI5X7LvIpXXw9mHe9n2rSrIZZ/IBknxROBP1OoHM=
+github.com/auron-labs/mygo v0.9.1-0.20261112113719-ee608eca2b97/go.mod h1:Hw9sxdSQ4tHuehHw5Q6alR1qTS8kgv3oSFxEejg+7qo=
 github.com/auron-labs/mygo-mcp v0.1.0 h1:paIt8gO7UClcLJphqXAwtQlzpD8Y2RU7Ief0HLrXlv8=
 github.com/auron-labs/mygo-mcp v0.1.0/go.mod h1:zxzXVUX7RikX2Qz/wN96vj1Tk+ISdIUqs+dV3na6TTk=
 github.com/benoitkugler/pstokenizer v1.0.0/go.mod h1:l1G2Voirz0q/jj0TQfabNxVsa8HZXh/VMxFSRALWTiE=
@@ -44,8 +46,6 @@ github.com/dop251/goja v0.0.0-20261103214539-f5d1d0025744 h1:E95O+lUt1eHHU9WgkxV
 github.com/dop251/goja v0.0.0-20261103214539-f5d1d0025744/go.mod h1:L1yoLBco9M3b2Gdh1UZHg+BIePeAdV1bwknaLLxAgoc=
 github.com/ebitengine/purego v0.11.2 h1:WWiTx8rD8zYdOwSj8O/NiNbsOvSAgJMTlyV1XlbUSeU=
 github.com/ebitengine/purego v0.11.2/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
-github.com/egoist/mygo v0.7.4 h1:0qkDpDRo7C9g8PM8eu4V6FVouhLiTrUdqKD6I31Lv3Q=
-github.com/egoist/mygo v0.7.4/go.mod h1:dVav53PwF2xEotjf4oA5lTY2Jp2exgzyjLhbSXhbMwE=
 github.com/getsentry/sentry-go v0.50.0 h1:gkO59rn/i0RCAXUUTflC5QVbTQGPXbaFabs2olVzc9g=
 github.com/getsentry/sentry-go v0.50.0/go.mod h1:+xsDuN+SoRN/xfs1hdq78wnrE3omIZf+FCuh9FOW1C8=
 github.com/go-errors/errors v1.4.2 h1:J6MZopCL4uSllY1OfXM374weqZFFItUbrImctkmUxIA=

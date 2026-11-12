@@ -30,12 +30,7 @@ func projectToolsFixture(t *testing.T) (call func(name string, args map[string]a
 		if key := h.sessionKey(path); key != "" {
 			return key, nil
 		}
-		f, err := os.Open(path)
-		if err != nil {
-			return "", err
-		}
-		defer f.Close()
-		doc, err := mqt.Parse(f, filepath.Dir(path))
+		doc, err := LoadDesign(path)
 		if err != nil {
 			return "", err
 		}
@@ -58,7 +53,11 @@ func projectToolsFixture(t *testing.T) (call func(name string, args map[string]a
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ln.Close() })
+	t.Cleanup(func() {
+		if err := ln.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	cs := connectMCP(t, sock)
 	call = func(name string, args map[string]any) (map[string]any, string) {
 		t.Helper()

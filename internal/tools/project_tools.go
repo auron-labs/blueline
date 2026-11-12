@@ -222,7 +222,7 @@ func (h *Host) projectDesignFile(path string) (projects.Project, error) {
 		return projects.Project{}, fmt.Errorf("%s is not in a Maquette project's .maquette folder", path)
 	}
 	if _, err := os.Stat(path); err != nil {
-		return projects.Project{}, err
+		return projects.Project{}, fmt.Errorf("find design: %w", err)
 	}
 	return *project, nil
 }
@@ -303,7 +303,7 @@ func (c *toolCall) renameDesignTool() (any, error) {
 		}
 		renamed, err := c.env.RenameDesign(p.FilePath, target)
 		if err != nil {
-			var unavailable needsEditor
+			var unavailable needsEditorError
 			if errors.As(err, &unavailable) {
 				return nil, err
 			}

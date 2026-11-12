@@ -11,6 +11,8 @@ import (
 //go:embed skills
 var skillFiles embed.FS
 
+// ReadSkill returns the bundled skill file at p, SKILL.md when p is empty, or
+// a note that there is no such file.
 func ReadSkill(p string) string {
 	if p == "" {
 		p = "SKILL.md"
@@ -28,12 +30,13 @@ func (c *toolCall) readSkillTool() (any, error) {
 	path := c.path
 	project, err := c.project(c.turn)
 	if path == projectSkillPath {
-		if err != nil {
-			return "no project guidance: " + err.Error(), nil
+		// Missing guidance is an answer for the agent, not a tool error.
+		text := ""
+		if err == nil {
+			text, err = ProjectGuidance(project)
 		}
-		text, err := ProjectGuidance(project)
 		if err != nil {
-			return "no project guidance: " + err.Error(), nil
+			text = "no project guidance: " + err.Error()
 		}
 		return text, nil
 	}

@@ -12,6 +12,7 @@ import (
 
 const defaultScreenshotScale = 1.0
 
+// ImageResult is a tool result that MCP clients receive as image content.
 type ImageResult struct {
 	Type     string         `json:"type"` // always "image"
 	MimeType string         `json:"mimeType"`
