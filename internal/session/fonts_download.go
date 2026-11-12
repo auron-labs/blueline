@@ -30,7 +30,7 @@ import (
 // local server.
 var googleFontsCSS = "https://fonts.googleapis.com/css2"
 
-var errFontNotServed = errors.New("font not served")
+var errFontNotServed = errors.New("not available on Google Fonts")
 
 const (
 	maxFontCSSBytes  = 1 << 20
@@ -85,6 +85,8 @@ func (s *Session) LoadMissingFonts() {
 
 // MissingFontLoad registers the design's missing families that are cached and
 // returns the steps that fetch and then lay out the rest, or nil if none remain.
+// Fonts registered from the cache change how text measures, so the layout is
+// dropped here; failures to fetch or register a font are left in Status.
 func (s *Session) MissingFontLoad() (fetch, arrived func()) {
 	missing := missingFontsIn(s.Doc.FontUses())
 	if len(missing) == 0 {
@@ -92,33 +94,64 @@ func (s *Session) MissingFontLoad() (fetch, arrived func()) {
 	}
 	faces := fontFacesIn(s.Doc)
 	var pending []fontRequest
+	var failures []string
+	var cached bool
 	for _, u := range missing {
-		if !claimFontFamily(u.Family) || registerCachedFont(u.Family) {
+		if !claimFontFamily(u.Family) {
+			continue
+		}
+		ok, err := registerCachedFont(u.Family)
+		if err != nil {
+			failures = append(failures, fmt.Sprintf("%s: %v", u.Family, err))
+		}
+		if ok {
+			cached = true
 			continue
 		}
 		pending = append(pending, fontRequest{u.Family, faces[strings.ToLower(u.Family)]})
 	}
+	if cached {
+		s.InvalidateLayout()
+		s.Redraw()
+	}
+	s.reportFontFailures(failures)
 	if len(pending) == 0 {
 		return nil, nil
 	}
+	var fetchFailures []string
 	fetch = func() {
 		for _, r := range pending {
-			if err := downloadFont(r); err != nil && !errors.Is(err, errFontNotServed) {
+			if err := downloadFont(r); err != nil {
 				log.Printf("fonts: %s: %v", r.family, err)
+				fetchFailures = append(fetchFailures, fmt.Sprintf("%s: %v", r.family, err))
 			}
 		}
 	}
 	arrived = func() {
 		var added bool
 		for _, r := range pending {
-			added = registerCachedFont(r.family) || added
+			ok, err := registerCachedFont(r.family)
+			if err != nil {
+				fetchFailures = append(fetchFailures, fmt.Sprintf("%s: %v", r.family, err))
+			}
+			added = ok || added
 		}
 		if added {
 			s.InvalidateLayout()
 			s.Redraw()
 		}
+		s.reportFontFailures(fetchFailures)
 	}
 	return fetch, arrived
+}
+
+// reportFontFailures leaves the fonts that could not be loaded in the status
+// line, so the missing-fonts note is not the only hint.
+func (s *Session) reportFontFailures(failures []string) {
+	if len(failures) > 0 {
+		s.Status = "Could not load fonts: " + strings.Join(failures, "; ")
+		s.Redraw()
+	}
 }
 
 func fontFacesIn(d *mqt.Document) map[string][]fontFace {
@@ -154,14 +187,13 @@ func fontCacheDir(family string) (string, error) {
 }
 
 // registerCachedFont registers every cached face of family and reports
-// whether there was one.
-func registerCachedFont(family string) bool {
+// whether there was one. It returns the first face that failed to register.
+func registerCachedFont(family string) (registered bool, firstErr error) {
 	dir, err := fontCacheDir(family)
 	if err != nil {
-		return false
+		return false, err
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.ttf"))
-	var registered bool
 	for _, file := range files {
 		data, err := os.ReadFile(file)
 		if err == nil {
@@ -169,11 +201,14 @@ func registerCachedFont(family string) bool {
 		}
 		if err != nil {
 			log.Printf("fonts: %s: %v", file, err)
+			if firstErr == nil {
+				firstErr = fmt.Errorf("%s: %w", filepath.Base(file), err)
+			}
 			continue
 		}
 		registered = true
 	}
-	return registered
+	return registered, firstErr
 }
 
 func downloadFont(r fontRequest) error {

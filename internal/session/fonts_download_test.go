@@ -5,6 +5,8 @@ import (
 	"maquette/internal/mqt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -62,8 +64,8 @@ func TestMissingFontIsDownloadedCachedAndRegistered(t *testing.T) {
 	fontsTriedMu.Lock()
 	delete(fontsTried, strings.ToLower(family))
 	fontsTriedMu.Unlock()
-	if !registerCachedFont(family) {
-		t.Error("font not in the cache")
+	if ok, err := registerCachedFont(family); !ok || err != nil {
+		t.Errorf("font not in the cache: %v", err)
 	}
 	if cssRequests.Load() != 1 || fileRequests.Load() != 1 {
 		t.Errorf("%d css and %d file requests, want 1 each", cssRequests.Load(), fileRequests.Load())
@@ -90,7 +92,37 @@ func TestUnservedFontStaysMissingAndIsNotRetried(t *testing.T) {
 	if got := missingFontsIn(s.Doc.FontUses()); len(got) != 1 {
 		t.Errorf("missing fonts %v, want the family still listed", got)
 	}
+	if !strings.Contains(s.Status, "Maquette Unserved Sans") {
+		t.Errorf("status %q does not report the unserved font", s.Status)
+	}
 	if first == 0 || requests.Load() != first {
 		t.Errorf("%d requests after the first load and %d after the second", first, requests.Load())
+	}
+}
+
+func TestCachedFontInvalidatesTheLaidOutDesign(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", home)
+	const family = "Maquette Cached Sans"
+	dir, err := fontCacheDir(family)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "500.ttf"), goregular.TTF, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := fontSession(t, family)
+	if len(s.MissingFonts()) != 1 {
+		t.Fatal("expected the family to be missing before the cache is read")
+	}
+	if fetch, _ := s.MissingFontLoad(); fetch != nil {
+		t.Error("a cached family should need no fetch")
+	}
+	if got := s.MissingFonts(); len(got) != 0 {
+		t.Errorf("still listed as missing after registering from the cache: %v", got)
 	}
 }
