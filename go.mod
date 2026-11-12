@@ -8,7 +8,6 @@ require (
 	github.com/auron-labs/mygo-mcp v0.1.0
 	github.com/caelis-labs/acp-go-sdk v1.6.0
 	github.com/dop251/goja v0.0.0-20261103214539-f5d1d0025744
-	github.com/ebitengine/purego v0.11.2
 	github.com/egoist/mygo v0.7.4
 	github.com/getsentry/sentry-go v0.50.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
@@ -28,6 +27,7 @@ require (
 	github.com/benoitkugler/textlayout v0.3.2 // indirect
 	github.com/benoitkugler/textprocessing v0.0.6 // indirect
 	github.com/dlclark/regexp2/v2 v2.11.0 // indirect
+	github.com/ebitengine/purego v0.11.2 // indirect
 	github.com/go-fonts/latin-modern v0.3.3 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
