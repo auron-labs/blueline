@@ -27,7 +27,7 @@ Prefer values the code actually uses. When a source is a framework default (an u
 5. `save {filePath}`.
 
 ## 4. Components
-Mirror the codebase's key components (Button, Input, Card, then Badge, Nav if used) as reusable frames in the library with `execute` on the `.lib.mqt` file. Give each a clear id (`button`, `input`, `card`), `reusable: true`, and bind every colour, radius, gap and padding to tokens (`"$color.brand"`, `"$radius.md"`), with text styles for type. Match the code's structure (padding, gap, icon slots, variants such as primary and secondary as separate components). Then `update_design_system` `setComponentNote {component, text, group}` saying when to use it. `save` the system again.
+Mirror the codebase's key components (Button, Input, Card, then Badge, Nav if used) in the system, following "Adding a component to the system" in `SKILL.md`: ids such as `button`, `input` and `card`, every colour, radius, gap and padding bound to tokens, and text styles for type. Match the code's structure: padding, gap, icon slots, and variants such as primary and secondary as separate components. `save` the system again.
 
 ## 5. Verify
 - `get_screenshot {filePath}` of the system and of a design that uses it; compare with the app's look and fix differences.

@@ -76,6 +76,24 @@ Types: frame, group, rectangle, ellipse, polygon, line, path, text, icon, note, 
 Icons: `doc.create("icon", {icon: "shopping-cart", library: "lucide", width: 24, height: 24, fill: "$romlin:color.ink"})`. `library` is one of `lucide` (the default, also used for `feather`; about 1,900 stroke icons with kebab-case names such as `arrow-right`, `circle-check`, `house`; older names such as `home`, `edit` and `alert-circle` resolve to their current icon), `Material Symbols Outlined`, `Material Symbols Rounded`, `Material Symbols Sharp` (about 3,900 icons each at weight 400, named like Google's, e.g. `arrow_back`, `home`, `check_circle`, plus `-fill` variants such as `favorite-fill`) or `phosphor` (about 1,500 icons, kebab-case such as `arrow-left`, `house`). Names are case-insensitive and `_` and `-` are interchangeable. `fill` is the icon colour, a token of the attached system like any other colour. `weight` (100-700) only changes Phosphor, which draws thin below 200, light below 350, regular up to 500 and bold above; it is ignored by the other libraries. A name the library lacks, or any other library, draws as a dashed `?` box and `check_design` reports it as `unknown-icon` with similar names.
 Sizes may be numbers, "fit_content", or "fill_container". Colours are a token reference (`"$alias:token"` for the attached system, `"$variable"` for the design's own variables) or, where no token applies, #RRGGBB(AA).
 
+## Reusable components
+
+Where a component lives decides which designs can place it:
+- **The design system** (a `reusable: true` node in the `.lib.mqt`): every design attached to the system places it as `{ref:"<alias>:<id>"}`. Use it for the project's own parts that several designs share.
+- **A component library**: a kit shared across projects and themed by each project's design system. See "Component libraries".
+- **One design** (a `reusable: true` node in a `.mqt`): only that design can place it; other designs cannot reference it.
+
+Add or change a system component only when the request asks for it (a new component or variant, or building or editing the system). When several designs repeat an element the system lacks, make it a local component in each design, build it the same way in all of them, and suggest adding it to the system in your summary.
+
+Adding a component to the system:
+1. `execute` on the system's `.lib.mqt` (`list_designs` lists it under `designSystems`). Read `doc.bounds` of its top-level frames, then create the component as a top-level frame clear of them, with `reusable: true`, a `name` and a readable id (`order-row`). Give readable ids to the layers designs will override (`order-row-title`).
+2. Inside the system file, tokens have no alias: `fill: "$color.surface.card"`, `padding: "$space.4"`. `"$romlin:color.surface.card"` is how a design refers to the same token; in the system it resolves to nothing. Type takes a text style (`textStyle: "body"`), and the system's other components are placed by bare id (`{type: "ref", ref: "button-primary"}`).
+3. Make each variant a separate component (`button-primary`, `button-secondary`), and mark empty content areas as slots (see `execute.md`).
+4. `update_design_system {filePath, operations: [{op: "setComponentNote", component, text, group}]}` saying when to use it, then `get_screenshot {filePath, nodeId}` to look at it.
+5. `save` the system. Then place it in designs with `doc.create("ref", {ref: "<alias>:<id>"})`, replace copies built by hand (`check_design` reports them as `detached-instance`) and `save` those designs.
+
+Changing a system component changes every instance in every design attached to the system once the system is saved. Designs override layers inside an instance by id path (`order-row/order-row-title`), so keep the ids of existing inner layers: an override whose layer you remove, or replace under a new id, stops applying without any error. After the change, `get_screenshot` a design that uses the component.
+
 ## Component libraries
 
 A component library is a reusable kit (for example a shadcn-style Button, Input and Card) kept outside any project. A project vendors a copy, designs use that copy, and the project's design system themes it through the library's token contract. To go from "use library X in this project" to a themed design:
@@ -126,7 +144,7 @@ A design made with `create_design {designSystem}` already has the system attache
 
 ## Editing a design system
 
-Use `update_design_system {filePath, operations}` on a `.lib.mqt` file; never edit a system with `execute`, except its reusable components (frames with `reusable: true`), which are ordinary artwork there. The operations apply in order as one undoable edit. If one fails, nothing changes and the error names its index, so fix that operation and send the whole list again. Each operation must leave every token, text style and binding resolving in every mode, so order them: add a token before aliasing it, rebind before removing. The result lists the system's tokens, modes, text styles and components; check it. `save` the system before you create, edit or check designs that use it: they read the saved file, and saving updates the open designs that already use it. After a rename, `save` the designs in `renamedIn` too.
+Use `update_design_system {filePath, operations}` on a `.lib.mqt` file; never edit a system with `execute`, except its reusable components (frames with `reusable: true`), which are ordinary artwork there; see "Reusable components". The operations apply in order as one undoable edit. If one fails, nothing changes and the error names its index, so fix that operation and send the whole list again. Each operation must leave every token, text style and binding resolving in every mode, so order them: add a token before aliasing it, rebind before removing. The result lists the system's tokens, modes, text styles and components; check it. `save` the system before you create, edit or check designs that use it: they read the saved file, and saving updates the open designs that already use it. After a rename, `save` the designs in `renamedIn` too.
 
 Operations (`axis` is optional while the system has one mode axis; the first mode of an axis is its default):
 - `{op:"addToken", name, type:"color"|"number"|"string"|"boolean", value?, values?, group?, description?}`, where `values` is `{ModeName: value}`.
