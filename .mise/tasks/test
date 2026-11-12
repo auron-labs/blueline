@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run all tests"
+set -eu
+export GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)" GOPATH="$(go env GOPATH)"
+HOME="$(mktemp -d)" go test ./...

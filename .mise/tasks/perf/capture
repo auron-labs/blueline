@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+#MISE description="Record a timed CPU profile plus a heap snapshot from the running `mise run perf` app.\nframes.log records continuously from app launch until quit; this task is a separate window\n(PROFILE_SECONDS, default 20) during which you should pan/zoom/interact in the app.\nFiles go to the newest perf-out/<timestamp>/ as cpu-HHMMSS.pprof and heap-HHMMSS.pprof\n(HHMMSS = capture start), so repeated captures never overwrite each other.\nEach capture appends one line to captures.txt (start, end, files, address) in the same\n\"YYYY/MM/DD HH:MM:SS\" local clock format as frames.log, mapping capture windows to frames.log lines.\nEnv: PROFILE_SECONDS (default 20), MAQUETTE_PPROF (default 127.0.0.1:6060).\nInspect with: go tool pprof -http=:0 <file>"
+set -eu
+secs="${PROFILE_SECONDS:-20}"
+addr="${MAQUETTE_PPROF:-127.0.0.1:6060}"
+newest="$(ls -1 perf-out 2>/dev/null | sort | tail -n 1 || true)"
+if [ -z "$newest" ]; then
+  echo "perf-out/ is missing or empty: start the app with 'mise run perf' first." >&2
+  exit 1
+fi
+dir="perf-out/$newest"
+if ! curl -fsS -o /dev/null "http://$addr/debug/pprof/"; then
+  echo "cannot reach pprof at http://$addr: start the app with 'mise run perf' first." >&2
+  exit 1
+fi
+tag="$(date +%H%M%S)"
+start="$(date '+%Y/%m/%d %H:%M:%S')"
+cpu="cpu-$tag.pprof"
+heap="heap-$tag.pprof"
+echo "Recording CPU profile for ${secs}s starting NOW ($(date +%H:%M:%S)) - pan/zoom/interact in the app until it says done" >&2
+curl -fsS -o "$dir/$cpu" "http://$addr/debug/pprof/profile?seconds=$secs" &
+pid=$!
+i=$secs
+while [ "$i" -gt 0 ] && kill -0 "$pid" 2>/dev/null; do
+  printf '\r  %ss left ' "$i" >&2
+  sleep 1
+  i=$((i - 1))
+done
+printf '\r              \r' >&2
+if ! wait "$pid"; then
+  rm -f "$dir/$cpu"
+  echo "cannot reach pprof at http://$addr: start the app with 'mise run perf' first." >&2
+  exit 1
+fi
+if ! curl -fsS -o "$dir/$heap" "http://$addr/debug/pprof/heap"; then
+  rm -f "$dir/$heap"
+  echo "heap snapshot failed at http://$addr: is 'mise run perf' still running?" >&2
+  exit 1
+fi
+end="$(date '+%Y/%m/%d %H:%M:%S')"
+echo "$start - $end cpu=$cpu heap=$heap pprof=$addr" >> "$dir/captures.txt"
+echo "Done at $(date +%H:%M:%S)" >&2
+echo "$dir/$cpu"
+echo "$dir/$heap"

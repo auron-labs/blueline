@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run editor benchmarks"
+set -eu
+export GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)" GOPATH="$(go env GOPATH)"
+HOME="$(mktemp -d)" go test ./internal/editor -bench . -run '^$' -benchmem
