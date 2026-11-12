@@ -1,0 +1,136 @@
+# Command line
+
+`maquette-cli` runs Maquette's headless commands. It needs no window or display and never opens one.
+
+Maquette ships as two programs built from the same code:
+
+- `Maquette.app` (`cmd/maquette`) is the desktop app. It reads no command-line arguments.
+- `maquette-cli` (`cmd/maquette-cli`) runs every headless command.
+
+From source, run it with `go run ./cmd/maquette-cli <command>`. An unknown command prints usage and exits with status 2.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `validate <file.mqt>` | Checks the schema and references. |
+| `info <file.mqt>` | Prints document statistics. |
+| `render <file.mqt> -o out.png` | Rasterises the document. |
+| `export <file.mqt> ...` | Exports to an image, PDF, SVG or HTML. See [Export](#export). |
+| `import <file.pen> [--project dir]` | Imports a pen.dev design. See [Import pen.dev designs](#import-pendev-designs). |
+| `agent ...` | Runs a local agent on a design. See [Run an agent without the app](#run-an-agent-without-the-app). |
+| `interactive -i <file.mqt>` | Calls tools by name from a line-based shell. |
+| `serve-tools <file.mqt>` | Serves the MCP tool socket. |
+| `mcp` | Runs a stdio MCP server for the running app. |
+| `version` | Prints the version and build revision. |
+
+`maquette-cli help` lists the commands and their flags.
+
+## Install the command
+
+1. In the app, open **Settings**.
+2. In the **Command line tool** row, choose **Install**.
+
+This links `~/.local/bin/maquette-cli` to the `maquette-cli` inside `Maquette.app`, replacing whatever was at that path. The installed command then updates with the app.
+
+Maquette does not edit your shell profile. Make sure `~/.local/bin` is on your shell's `PATH`.
+
+The app checks the installed copy at launch and when Settings opens, without a dialog. A link to the app's own `maquette-cli` is current. Any other copy is run with `version` and compared. When it differs, Settings shows both versions with an **Update** button, and the dashboard shows a muted line with an Update action. Nothing is shown when the command is missing or current.
+
+## Import pen.dev designs
+
+```sh
+maquette-cli import design.pen [--project dir]
+```
+
+This converts a pen.dev `.pen` v2.22 file to `.mqt` in the project's `.maquette` folder and prints the new path. The project is the current directory unless you pass `--project`.
+
+- Libraries it imports become `.lib.mqt` files.
+- Its local images are copied along.
+- Maquette writes only `.mqt`.
+
+The app does the same when you drop a `.pen` file on an editor window, choose it in **Open design…**, or pick it in **Import design** or **Choose design system**.
+
+## Use with other MCP clients
+
+MCP, the Model Context Protocol, lets a tool call Maquette's design tools. To use it from an external client such as Claude Code or Cursor:
+
+1. [Install the command](#install-the-command).
+2. Configure the client to run `maquette-cli mcp` over stdio.
+
+The command relays to the running app. These clients are not confined to a project. The available tools are listed in the [tool reference](agent.md#tools).
+
+## Run an agent without the app
+
+`maquette-cli agent` runs a local agent on a design. It uses the same discovery, instructions and tools as the [Agent panel](agent.md).
+
+```sh
+maquette-cli agent -o .maquette/login.mqt -p "Design a sign-in screen using the attached system"
+maquette-cli agent -i login.mqt -o login-v2.mqt -p "Add a social sign-in row" -f reference.png --export login-v2.png
+maquette-cli agent --list-agents
+maquette-cli agent --list-models --agent codex
+```
+
+### Flags
+
+| Flag | Meaning |
+| --- | --- |
+| `-o`, `--out` | The design the agent writes. Created when missing, edited in place when it exists. |
+| `-i`, `--in` | Start from another design. It is copied to `--out` first and never changed. An existing `--out` that differs from `--in` is refused unless `--force` is given. |
+| `-p`, `--prompt` | The prompt. You can also put the text after `--`. |
+| `-f`, `--prompt-file` | Attach a PNG or JPEG image or a text file. Repeatable. Same checks and limits as the Agent panel. |
+| `--agent` | A name from `--list-agents`. `codex` matches `Codex · CLI`. Default: the first one found. |
+| `--model`, `--effort` | Harness settings, as `--list-models` shows them. |
+| `--list-agents` | List the agents found. |
+| `--list-models` | List models and efforts, for `--agent` if given. |
+| `--force` | Allow `--out` to replace an existing design that differs from `--in`. |
+| `--export path` | Export the finished design as `maquette-cli export` does. |
+| `--export-type` | Export format: `png`, `jpeg`, `webp`, `pdf`, `svg` or `html`. |
+| `--export-scale` | Export scale. |
+
+With `--in` and no prompt, the design is exported without running an agent.
+
+### Behaviour
+
+| Topic | What happens |
+| --- | --- |
+| Project | A design directly inside a folder's `.maquette` directory belongs to that folder's project. The agent works in the folder and can list, create and open the project's other designs. |
+| Standalone design | Any other design stands alone, with its own folder as the working directory. |
+| Output | The agent's text and labelled tool calls stream to stderr: symbols on a terminal, `tool:` lines when piped. The design path is printed on stdout, followed by the export path when one was exported. |
+| Saving | The design is saved when the turn ends, including when it fails or is interrupted with Ctrl-C, which stops the agent process. Edits are validated one by one, so the file is always a valid design. |
+| Permissions | No one is there to approve a request. Deleting a design, or any other action beyond Maquette's own tools, is denied and reported. There is no approve-all option. |
+| Browser | `browser` tool actions need the app and report so. |
+| History | Headless runs keep no version history. |
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | Success. |
+| 1 | The agent fails, refuses or is not found, or the files cannot be written. |
+| 2 | Usage error. |
+| 130 | Interrupted. |
+
+## Call tools from a shell
+
+```sh
+maquette-cli interactive -i design.mqt
+```
+
+This reads one tool call per line from stdin and prints each result. For example `execute {"filePath":"...","input":"..."}` or `get_screenshot {...}`. Type `tools` to list them. Changes stay in memory until you call `save`.
+
+## Export
+
+`maquette-cli export <file.mqt>` writes the design in several forms:
+
+```sh
+maquette-cli export design.mqt -f png|jpg|webp|pdf|svg|html -o out [--scale n]
+maquette-cli export design.mqt -f html -o out.html [--html-mode plain|tailwind|react|react-tailwind] [--assets embed|files] [--scaffold single|project]
+maquette-cli export design.mqt --node a,b -o layers.zip [-f webp]
+maquette-cli export design.mqt --node a,b -f pdf -o pages.pdf
+maquette-cli export design.mqt --slides -o slides.pdf
+maquette-cli export design.mqt --for-agents [--out-dir dir] [--scale n]
+```
+
+- `--node a,b` with a zip output writes one file per layer. With `-f pdf` it writes one page per layer.
+- `--slides` writes one PDF page per frame.
+- `--for-agents` writes each top-level frame as a PNG plus a `manifest.json`. It cannot be combined with `-f`, `--export-type`, `-o`, `--node`, `--slides`, `--html-mode`, `--assets` or `--scaffold`. The scale defaults to 2.
+- The manifest lists, per frame, its image, layer ids, names and types, `note` text and open comments. See [`export_for_agents`](agent.md#tools) for the details.

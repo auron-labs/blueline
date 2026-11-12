@@ -1,0 +1,98 @@
+# Design systems
+
+A design system is the one place a project keeps its shared values and parts. It is stored as a normal `.lib.mqt` file and holds:
+
+- tokens: named values such as a colour, a size or a font, which designs bind to instead of copying the value;
+- modes: sets of token values, such as a light and a dark theme, that you switch between;
+- text styles and reusable artwork, including components;
+- catalogue notes that describe how to use them.
+
+When you edit the system, every design bound to it updates.
+
+## Create and use a design system
+
+1. In a project, choose **New design system**.
+2. In the catalogue, edit **Overview**, **Colors**, **Typography**, **Spacing and shape** and **Components**. Create reusable artwork in **Canvas**. The catalogue previews use the same renderer as the editor. Cabinet and Console are example mode names, not built-in themes.
+3. Choose **New design using this system**. Or save an existing design and select **Assets → Choose design system**.
+4. In **Assets**, apply colours and text styles, or use the inspector's binding picker. Click or drag a component to insert a linked instance.
+5. Switch the preview or canvas mode to inspect another theme.
+
+## Keep designs and the system in step
+
+- Save a source token edit to refresh open designs that use it. Local instance overrides stay intact.
+- **Reload system** reads edits made outside Maquette. If a reload fails, the system labels the last version it loaded.
+- Undo and redo belong to each document. Undoing an edit in a design does not undo a separately saved library.
+
+### Rename and remove tokens
+
+Rename system tokens in the catalogue. The old name stays as an alias.
+
+When other designs in the project bind the token, you choose:
+
+- **Rename in N designs too**: Maquette opens each design and changes it in one undo step.
+- **Only in this system**.
+
+**Remove** lists the designs that still use a token. It never changes them.
+
+### Design check
+
+The inspector's **Design check** lists:
+
+- fills, strokes, spacing, radii and type values that equal a system token in the current mode;
+- bindings to tokens the system does not have;
+- copies of system components that are no longer linked.
+
+**Bind to token** fixes a value in one undo step. Selecting layers limits the list to them.
+
+## Dependencies
+
+Keep the `.lib.mqt` library for all modes, artwork and notes. Relative images and imported libraries remain dependencies. A `.lib.mqt` is not a self-contained asset archive.
+
+Project **Import design** copies local dependencies.
+
+## Example: Romlin
+
+Use **File → Open** with [romlin.lib.mqt](../fixtures/romlin.lib.mqt) and [romlin.mqt](../fixtures/romlin.mqt) for a complete example.
+
+Romlin includes Cabinet and Console modes, a Body style, a Button, a card containing a nested Button, and a consumer override. It uses the installed DejaVu Sans font and needs no downloaded assets.
+
+## Import and export tokens
+
+### Import tokens
+
+**Import tokens** accepts a declared subset of DTCG 2025.10 (the Design Tokens Community Group format):
+
+- nested groups,
+- scalar aliases,
+- sRGB colours,
+- `px` dimensions,
+- numbers,
+- numeric font weights,
+- single font families.
+
+Legacy hex colours are accepted as compatibility input.
+
+1. Choose **Import tokens**, or drop a token JSON file onto the window.
+2. Choose the destination mode.
+3. Review the diagnostics.
+4. Import the supported entries.
+
+To try it, use [romlin.tokens.json](../fixtures/romlin.tokens.json).
+
+### Export tokens
+
+**Export tokens** writes the supported subset for one mode you choose, with a visible report of anything left out. sRGB and alpha values use 8-bit channels.
+
+These are reported, not approximated:
+
+- composite typography,
+- shadows,
+- gradients,
+- unsupported colour spaces and units,
+- full resolver and theme manifests.
+
+There is no verified Claude-specific token adapter.
+
+## Design with an agent
+
+An agent can read a system's tokens, modes, text styles and components and create designs bound to it. See [The Agent panel](agent.md#design-with-a-design-system).

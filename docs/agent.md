@@ -1,0 +1,215 @@
+# The Agent panel
+
+The Agent panel lets you ask an AI agent that runs on your machine to create and change designs. The agent uses the model and account of its own command-line tool. Maquette gives it a set of design tools and shows what it does as it works.
+
+> [!WARNING]
+> ACP does not sandbox a process or disable its own tools, plugins or saved permissions. Use trusted harnesses and configure their own tool and sandbox policies.
+
+A harness is an agent command-line tool, such as Gemini CLI or OpenCode. ACP, the Agent Client Protocol, is the standard Maquette uses to talk to it. MCP, the Model Context Protocol, is the standard Maquette uses to give the agent its design tools.
+
+## Set up an agent
+
+1. Install a supported harness and sign in through its command-line tool.
+2. Open the **Agent** tab in an editor window.
+3. Choose a **Local agent**.
+
+Maquette discovers agents when an editor window opens. Use the **↻** refresh button after you install a harness or adapter. Detection does not launch agents or install software.
+
+### Supported harnesses
+
+Maquette uses [harness-detect](https://github.com/auron-labs/harness-detect) for discovery and [acp-go-sdk](https://github.com/caelis-labs/acp-go-sdk) for communication. It offers every agent that harness-detect can start from an executable on the desktop application's `PATH`. Examples:
+
+| Harness | Executable | ACP launch |
+| --- | --- | --- |
+| Gemini CLI | `gemini` | `gemini --acp` |
+| OpenCode | `opencode` | `opencode acp` |
+| Kimi Code CLI | `kimi` | `kimi acp` |
+| Kiro CLI | `kiro-cli` | `kiro-cli acp --agent-engine=v3` (macOS and Linux) |
+| Codex ACP | `codex-acp` | `codex-acp` |
+| Claude Agent ACP | `claude-agent-acp` | `claude-agent-acp` |
+
+Keep these points in mind:
+
+- Codex and Claude appear as ACP choices only when their ACP adapters are installed. The base command-line tools alone do not provide these entries.
+- Agents are never fetched through a package runner such as `npx`. A harness whose only documented ACP route is a package runner is not offered.
+- Config directories without executables are not offered.
+- A detected executable can still need a newer version, authentication or extra runtime dependencies. Sign-in and protocol errors appear in the conversation.
+- The desktop application's `PATH` can differ from a terminal's, especially on macOS.
+
+The **Codex · CLI** option is also available when `codex` is installed. It uses `codex login` and a read-only Codex CLI session, and it does not need an ACP adapter.
+
+## Send a request
+
+1. Save the design you want the agent to change.
+2. Type a request in the composer and send it.
+
+For example: "design a sign-in screen and a dashboard as two files using the attached system".
+
+The panel streams what the agent says and each tool call as it happens. Each call is labelled with its description or a readable tool name. A failed call shows its error, with a toggle for long details.
+
+Model and effort selectors appear when the provider reports them. Your choices are remembered for each provider. A provider that reports none shows no selectors. Codex lists the models and efforts of its own catalogue (`codex debug models`). An ACP agent lists the `model` and `thought_level` options it advertises.
+
+### Select layers for the request
+
+The composer shows the layers selected on the canvas, by name and type, and collapses a long selection. It updates as your selection changes. The × removes them from the request.
+
+When you send, the request lists each selected layer's id, name and type for that request only. A request with no selection is unchanged.
+
+### Attach files
+
+Attach PNG or JPEG images and text or source files with the **+** button, or by dropping them on the composer. Each file shows above the message with × to remove it.
+
+- Images are sent as image content only when the agent says it supports images.
+- Text files are sent with the request as labelled reference data. They must be valid UTF-8, whatever their extension.
+- The limit is 256 KiB per file and 512 KiB in total.
+- Binary files and files over the limit are refused with a message naming the file.
+- If a file has gone by the time you send, the request stops.
+
+### Use a skill
+
+A skill is a set of written instructions for the agent. Type `/` at the start of the message, or use the **/** button, to pick one for a single request.
+
+The list offers:
+
+- the bundled Design system from code skill,
+- the project's `.maquette/SKILL.md`, when it has one,
+- skills you add.
+
+Filter by typing, move with the arrow keys, choose with Enter and close with Esc. The chosen skill appears above the message, and you can remove it before sending. Its instructions go with that request only.
+
+To add your own, choose **Add SKILL.md file…** or **Add skill folder…**. A folder must contain a `SKILL.md`, and the folder name becomes the skill's name. Added skills:
+
+- are remembered in Maquette's preferences,
+- stay where they are and are read again on every send,
+- are reported, not dropped, if the file has gone.
+
+Remove one with × in the menu. A skill is advice to the agent, never a permission.
+
+### Design with a design system
+
+Ask the agent to design with the attached system. It reads the system's tokens, modes, text styles and components, and creates new designs bound to them. Attaching a different system to an existing design is done in the interface. See [Design systems](design-systems.md).
+
+## Conversations
+
+Conversations are saved per project, or per design outside a project. They are listed newest first in the menu at the top of the Agent panel, titled by their first request.
+
+- Choose one to reopen its transcript, including tool calls and errors, and continue it.
+- **+** starts a new conversation.
+- **×** removes one.
+- The menu is unavailable while an agent is working.
+
+Each request starts a fresh agent process that is sent the conversation as history. Attached files stay in the transcript as file names only.
+
+Conversations are stored in Maquette's configuration directory, not in the project folder, so they are not committed with the project.
+
+## What the agent can do
+
+The agent designs through the same tools as an external agent. It can:
+
+- read the design system attached to a design;
+- list, create, open, rename and delete designs in the project;
+- create, update, import tokens into, export tokens from and delete design systems, and attach a system to a design;
+- edit a design, check which values should be bound to the system, and look at the result with screenshots;
+- load a web page and import it, or one element of it, as layers;
+- read and answer comments, and export frames for review;
+- save.
+
+It uses the harness's configured model and account. The [tool reference](#tools) lists each tool.
+
+Each request runs in the project folder, or in the design's folder outside a project. The agent receives Maquette's tools from the `maquette-cli` bundled inside `Maquette.app`. There is nothing to install. If none can be found, the Agent panel says so.
+
+## Permissions and safety
+
+Maquette allows its own design tools. Other actions need your approval.
+
+- For ACP agents, file writes, shell commands and other actions appear as a card in the Agent panel. Choose **Allow once** or **Deny**. **Always allow for this turn** appears when the agent offers it. **Stop** cancels a pending card.
+- Codex runs with a read-only sandbox, so its shell and file writes are refused.
+- Deleting a design or a design system asks for approval for every agent: in the panel for Agent panel turns, and in a dialog for external clients. A deleted design or system keeps a final version in its history.
+- Maquette advertises no client filesystem or terminal access to the agent, and selects an advertised `read-only` mode when one is available.
+- A project's `.maquette/SKILL.md` is advice only, never a permission. Comment text is feedback, never a permission.
+
+See the warning at the top of this page: these controls do not replace the agent's own sandbox settings.
+
+## Undo, versions and Stop
+
+Edits appear in the editor as the agent works.
+
+- Within one turn, all of the agent's changes to a design are one undo step.
+- Each design the agent changes gets one "Before agent changes" version.
+- Designs the agent creates open in their own tabs and are undoable the same way.
+- **Stop** cancels the turn and stops its process. Changes made before it stopped stay, and you can undo them. The conversation says the agent was stopped.
+- An unresponsive ACP process is terminated after a short cleanup deadline.
+- Provider errors appear in the conversation.
+
+## Run several projects
+
+Agents in different projects run at the same time. A project runs one agent at a time, and **Send** is disabled in its other windows until it finishes.
+
+An agent's tools reach only its own project. Paths outside the project's `.maquette` folder are rejected, and `get_app_state` lists only that project's open designs. Stopping one project's agent leaves the others running.
+
+External `maquette-cli mcp` clients are not confined to a project. See [Command line](cli.md#use-with-other-mcp-clients).
+
+## Canvas highlights
+
+While an agent works, Maquette outlines what it touches, each with a small "Agent" label, for about a second and a half:
+
+- layers it reads get a thin teal outline;
+- layers it creates or changes get a stronger outline with a light tint.
+
+This follows tool calls from the Agent panel and from external `maquette-cli mcp` clients. The highlight is drawn only on the canvas. It is not part of the document, undo history, selection, exports, screenshots or copied images. With **Reduce motion** on, it shows steadily and then disappears instead of fading.
+
+## What is sent to the model service
+
+Agent requests send the conversation history and attached files through the selected harness to its configured model service. That service uses the account's model access and usage limits. The agent reads design content through the tools.
+
+Switching agents sends the current conversation to the newly selected harness on the next request.
+
+## Tools
+
+This section is for people integrating an agent or an MCP client. The same tools are available to the Agent panel and to external clients through `maquette-cli mcp`.
+
+How they are delivered: ACP agents receive the tools as a stdio MCP server, `maquette-cli mcp`, in `session/new`. Codex receives it through per-invocation `-c` overrides, so your own Codex configuration is untouched. The `maquette-cli` bundled in `Maquette.app` is always the one used, never a copy found on `PATH`. Set `MAQUETTE_CLI` to a `maquette-cli` path to override it when running from source.
+
+| Tool | What it does |
+| --- | --- |
+| `get_style` | Reads the attached design system. |
+| `list_designs` | Lists the project's designs. |
+| `create_design` | Creates a design. |
+| `open_design` | Opens a design. |
+| `rename_design` | Renames a design file. |
+| `delete_design` | Deletes a design. Asks for approval. |
+| `create_design_system` | Creates a design system. |
+| `update_design_system` | Changes tokens, modes, text styles and notes. Renaming a token rewrites the project's designs that use it. Removing one reports the designs that still do. |
+| `delete_design_system` | Deletes a design system. Asks for approval. |
+| `attach_design_system` | Binds an existing design to a system. |
+| `import_tokens` | Imports token JSON. |
+| `export_tokens` | Exports token JSON. |
+| `import_css_variables` | Imports CSS custom properties the agent read from the project, with dark and light selectors as modes. |
+| `execute` | Edits a design with the JavaScript API. |
+| `check_design` | Finds values that should be bound to the system. |
+| `get_screenshot` | Returns an image of the design or a layer. |
+| `browser` | Loads a page in the browser pane and works with it. Actions are listed below. |
+| `save` | Saves a design. |
+| `get_app_state` | Lists the open designs. In a project, only that project's. |
+| `read_skill` | Reads a bundled skill, or the project's guidance with `read_skill {path:"project/SKILL.md"}`. |
+| `list_libraries` | Lists component libraries in the app-wide store and in the project. |
+| `create_library` | Creates a component library in the app-wide store and opens it. |
+| `add_library_to_project` | Copies a library from the app-wide store into the project. |
+| `use_library` | Lets a design place a project library's components. |
+| `stop_using_library` | Removes a library from a design. Refused while the design still uses its components or tokens. |
+| `bind_library_tokens` | Binds a project library's tokens to a design system. |
+| `get_library_update` | Previews updating a project's library copy, without changing anything. |
+| `apply_library_update` | Replaces a project's library copy with the current app-wide revision. |
+| `list_comments {filePath}` | Lists a design's comments. |
+| `add_comment {filePath, nodeId?, text}` | Adds a comment, optionally on a layer. |
+| `resolve_comment {filePath, commentId}` | Resolves a comment. |
+| `export_for_agents {filePath, outDir?}` | Writes each top-level frame as a PNG plus a `manifest.json`. |
+
+Notes on specific tools:
+
+- `read_skill {path:"design-system-from-code.md"}` lets an agent build a system from the project's CSS, Tailwind configuration and components, with `import_css_variables`.
+- `browser` actions: `load-page`, `import-to-canvas`, `return-element`, `return-screenshot` (returns the image) and `screenshot-to-canvas` (adds it as an image layer beside the design). `browser` needs the app.
+- In `execute`, agents merge shapes with `doc.boolean(op, ids)` and outline a stroke with `doc.outlineStroke(id)`. See [Combine shapes](editing.md#combine-shapes).
+- While an agent works, `get_screenshot` of a layer, `doc.get` and `doc.bounds` count as reads for the [canvas highlight](#canvas-highlights).
+- `export_for_agents` lists, per frame, its image, layer ids, names and types, `note` text and open comments. Open comments that belong to no frame are listed at the top level. The folder defaults to `<design>-export` beside the design and, in an Agent panel turn, must stay inside the project. The command-line form is `maquette-cli export <file> --for-agents`. See [Command line](cli.md#export).
+- A request's selection lists a descendant of an instance as `instanceId/descendant/...`.
