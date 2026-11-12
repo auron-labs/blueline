@@ -94,6 +94,10 @@ func init() {
 			run: func(cv *canvas, _ *ui.Context) { cv.WS.Redo() },
 		},
 		{
+			id: "compareBefore", label: "Compare with Before",
+			run: func(cv *canvas, _ *ui.Context) { cv.startCompare() },
+		},
+		{
 			id: "selectAll", keys: []shortcut{ignoring(cmdKey(ui.KeyA), ui.Shift)},
 			run: func(cv *canvas, _ *ui.Context) { cv.selectAll() },
 		},

@@ -82,6 +82,7 @@ func Run() error {
 		&mygo.MenuItem{Role: mygo.RoleEditMenu, Submenu: []*mygo.MenuItem{
 			{Role: mygo.RoleUndo},
 			{Role: mygo.RoleRedo},
+			menuItem("compareBefore"),
 			{Type: mygo.MenuItemSeparator},
 			{Role: mygo.RoleCut},
 			{Role: mygo.RoleCopy},

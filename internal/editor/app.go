@@ -597,6 +597,10 @@ func (a *editorApp) layerRow(c *ui.Context, e *mqt.Expanded, id string, depth, i
 		if m.Item(hiddenText(hidden)).Chosen() {
 			s.WS.EditSimple("Set visible", func(*mqt.Document) { s.setProp(e, "enabled", hidden) })
 		}
+		if m.Item("Compare with Before").Disabled(s.compareSteps() == 0).Chosen() {
+			s.Sel = []string{id}
+			s.startCompare()
+		}
 		m.Separator()
 		if m.Item("Group").Chosen() {
 			s.Sel = []string{id}
@@ -687,6 +691,9 @@ func (a *editorApp) canvas(c *ui.Context) {
 				}
 				a.cv.insertInstanceID(id, at)
 			}
+		}
+		if a.cv.compare.active() {
+			a.compareOverlay(c, el)
 		}
 		p := appPalette(c)
 		ui.Row(c).Absolute().Right(16).Bottom(16).Height(40).Padding(3).Gap(2).AlignItems(ui.Center).Background(p.panel).Border(1, p.border).Radius(10).Children(func() {
@@ -1565,6 +1572,7 @@ func openCanvas(doc *mygo.Document[*mqt.Document]) *canvas {
 		addRecent(p)
 		s.LoadDocumentFonts()
 		s.reportMissingFiles()
+		s.savedVersion = versionBeforeOpening(doc, s.Doc)
 	}
 	if p := doc.Path(); p != "" && s.Doc.DesignSystem() != nil {
 		s.systemSavedPath = mqt.CanonicalDocumentPath(p)

@@ -81,6 +81,10 @@ type canvas struct {
 	textEdit textEditMode
 	crop     cropMode
 	present  presentMode
+	compare  compareMode
+	// savedVersion is the state comparisons reach after the undo history: the
+	// newest kept version that differs from the design as it opened.
+	savedVersion *savedVersion
 
 	// open live-browser windows keyed by node ID
 	browserWins map[string]*mygo.Window

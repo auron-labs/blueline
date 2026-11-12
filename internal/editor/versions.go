@@ -5,6 +5,8 @@ package editor
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"maquette/internal/history"
@@ -71,6 +73,50 @@ func trackVersions(doc *mygo.Document[*mqt.Document]) (stop func()) {
 		}
 		recordDocumentVersion(doc, history.Autosaved)
 	})
+}
+
+// savedVersion is a version kept in the history that a comparison can show as
+// its earliest state.
+type savedVersion struct {
+	label string
+	read  func() ([]byte, error)
+}
+
+// versionBeforeOpening is the newest version of doc kept in the history that
+// differs from content, the design as it opens, so that comparisons reach past
+// this session's changes; nil when there is none.
+func versionBeforeOpening(doc documentHandle, content *mqt.Document) *savedVersion {
+	path := doc.Path()
+	if path == "" {
+		return nil
+	}
+	current, err := content.Bytes()
+	if err != nil {
+		log.Printf("history: serialize %s: %v", path, err)
+		return nil
+	}
+	store, err := historyStore()
+	var versions []history.Version
+	if err == nil {
+		versions, err = store.List(path)
+	}
+	if err != nil {
+		log.Printf("history: list %s: %v", path, err)
+		return nil
+	}
+	sum := sha256.Sum256(current)
+	opened := hex.EncodeToString(sum[:])
+	for _, v := range versions {
+		if v.SHA256 == opened {
+			continue
+		}
+		return &savedVersion{
+			label: "Version: " + formatVersionTime(v.Time, time.Now()) + ", " + string(v.Reason),
+			// The history follows the design when it is renamed.
+			read: func() ([]byte, error) { return store.Read(doc.Path(), v) },
+		}
+	}
+	return nil
 }
 
 // moveVersions follows a renamed file. When the old file still exists the

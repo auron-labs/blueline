@@ -9,8 +9,8 @@ import (
 
 // mode is one way of editing the canvas that takes over keys and pointer
 // input: drawing a pen path, editing a path's points, editing text, cropping
-// an image fill, presenting. A mode with state to leave behind reports it
-// through active.
+// an image fill, presenting, comparing a layer with its earlier state. A mode
+// with state to leave behind reports it through active.
 //
 // The modes are independent. Each holds its own state, so more than one can be
 // live at once (for example pen points placed while a path is still in point
@@ -40,7 +40,7 @@ func (noMode) release(*canvas, *gesture)                {}
 func (cv *canvas) keyModes(key ui.Key) []mode {
 	switch key {
 	case ui.KeyEscape:
-		return []mode{&cv.crop, &cv.pathEdit, &cv.pen, &cv.textEdit}
+		return []mode{&cv.compare, &cv.crop, &cv.pathEdit, &cv.pen, &cv.textEdit}
 	case ui.KeyEnter:
 		return []mode{&cv.crop, &cv.pen, &cv.pathEdit}
 	case ui.KeyDelete, ui.KeyBackspace, ui.KeyX:

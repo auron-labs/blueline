@@ -189,6 +189,17 @@ func (w *Workspace) RedoLabel() string {
 	return w.redo[len(w.redo)-1].label
 }
 
+// UndoBefore returns the label of the undo step back steps before the latest
+// (0 is the latest) and the serialized document as it was before that step.
+// The snapshot is shared with the history and must not be modified.
+func (w *Workspace) UndoBefore(back int) (label string, snapshot []byte, ok bool) {
+	i := len(w.undo) - 1 - back
+	if back < 0 || i < 0 {
+		return "", nil, false
+	}
+	return w.undo[i].label, w.undo[i].before, true
+}
+
 // Undo reverts the latest step. An invalidated step stays in history and
 // reports its error through OnHistoryError without changing the document.
 func (w *Workspace) Undo() bool {
