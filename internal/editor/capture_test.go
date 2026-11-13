@@ -78,3 +78,28 @@ func TestImportCaptureCentresAtLogicalSize(t *testing.T) {
 		t.Errorf("cancel set status %q", s.Status)
 	}
 }
+
+func TestImportedImagesDoNotOverlap(t *testing.T) {
+	s := selectionSession(t)
+	dir := t.TempDir()
+	var boxes [][2]float64
+	for _, name := range []string{"a.png", "b.png", "c.png"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, withDPI(t, 0), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s.ImportPath(path)
+		if s.Status != "" {
+			t.Fatal(s.Status)
+		}
+		n := s.Doc.Children[len(s.Doc.Children)-1]
+		x, _ := n.Num("x")
+		w, _ := n.Num("width")
+		boxes = append(boxes, [2]float64{x, x + w})
+	}
+	for i := 1; i < len(boxes); i++ {
+		if boxes[i][0] < boxes[i-1][1] {
+			t.Fatalf("image %d at x=%v overlaps the previous one, which ends at %v", i, boxes[i][0], boxes[i-1][1])
+		}
+	}
+}

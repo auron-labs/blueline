@@ -39,7 +39,8 @@ func (s *canvas) ImportImageFile(src string) error {
 
 // imagePlacement says how an imported bitmap becomes a node: the node is the
 // bitmap's pixel size divided by scale, shrunk to fit maxDim when that is
-// set, and centred on at when that is set (else put at 60,60). The layer is called name, or the file's name when that is empty.
+// set, and centred on at when that is set (else put in free space beside the content). The layer is called name, or
+// the file's name when that is empty.
 type imagePlacement struct {
 	scale  float64
 	maxDim float64
@@ -61,7 +62,7 @@ func (s *canvas) importImage(src string, pl imagePlacement) error {
 		f := pl.maxDim / math.Max(w, h)
 		w, h = w*f, h*f
 	}
-	x, y := 60.0, 60.0
+	x, y := s.FreeSpot()
 	if pl.at != nil {
 		x, y = math.Round(pl.at.X-w/2), math.Round(pl.at.Y-h/2)
 	}
@@ -104,7 +105,7 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 	if err := xml.Unmarshal([]byte(markup), &root); err != nil {
 		return fmt.Errorf("svg import: %w", err)
 	}
-	ox, oy := 60.0, 60.0
+	ox, oy := s.FreeSpot()
 	newID := s.Doc.IDAllocator()
 	var conv func(x *svgXML, parent *mqt.Node)
 	conv = func(x *svgXML, parent *mqt.Node) {
