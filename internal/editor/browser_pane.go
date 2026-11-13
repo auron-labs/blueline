@@ -1,15 +1,18 @@
 package editor
 
 // browser_pane.go is the standalone browser: a pane of the editor window
-// holding a web view beside the canvas, with a URL bar, history buttons,
-// device presets and zoom. It needs no browser node, so the user can open
-// their running app (localhost included) and look at it next to the design.
+// that slides in over the canvas and inspector, holding a web view with a URL
+// bar, history buttons, device presets and zoom. It needs no browser node, so
+// the user can open their running app (localhost included) and bring it into
+// the design.
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"maquette/internal/tools"
+	"slices"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -22,10 +25,15 @@ import (
 type browserPane struct {
 	open   bool
 	view   *mygo.WebView
-	addr   string // text of the URL field
-	device string // label of the chosen device preset
-	zoom   string // label of the chosen zoom
-	notice string // why the last load or navigation did not happen
+	addr   string  // text of the URL field
+	title  string  // the page's <title>
+	device string  // label of the chosen device preset
+	zoom   float64 // the chosen zoom, 0 for Fit
+	// applied is the zoom factor the page has; areaW and areaH are the room
+	// the last frame gave the page, which Fit and "Fit pane" size it from.
+	applied      float64
+	areaW, areaH float32
+	notice       string // why the last load or navigation did not happen
 	// pending is the address last typed, until a page or a failure answers;
 	// failed is the address whose load failed, which the engine then shows
 	// as its error page.
@@ -95,7 +103,7 @@ func (a *editorApp) createBrowserView() error {
 	}
 	b.view = view
 	b.device = browserDevices[0].Label()
-	b.zoom = browserZoomLabel(1)
+	b.applied = 1
 	b.shotMode = shotModes[0]
 	page := view.Page()
 	// Page events arrive from the web engine; Update moves the state
@@ -115,7 +123,8 @@ func (a *editorApp) createBrowserView() error {
 			if b.load != nil {
 				b.load.committed = true
 			}
-			b.addr, b.pending = url, ""
+			// The new page's title, if it has one, follows.
+			b.addr, b.pending, b.title = url, "", ""
 			if url != b.failed {
 				b.notice = ""
 			}
@@ -127,6 +136,9 @@ func (a *editorApp) createBrowserView() error {
 			b.notice = "Could not load " + e.URL + ". " + e.Description
 			b.settleLoad(errors.New(b.notice))
 		})
+	})
+	page.OnPageTitleUpdated(func(e *mygo.TitleEvent) {
+		a.win.Update(func() { b.title = e.Title })
 	})
 	page.OnDidFinishLoad(func() {
 		a.win.Update(func() {
@@ -161,80 +173,129 @@ func (a *editorApp) loadBrowserAddress() {
 func (a *editorApp) browserPane(c *ui.Context) {
 	b := &a.browser
 	p := appPalette(c)
-	page := b.view.Page()
-	ui.Column(c).Grow(1).MinWidth(360).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 1, 0, 1).Children(func() {
-		ui.Row(c).FillWidth().Height(48).Padding(0, 12).Gap(4).AlignItems(ui.Center).Children(func() {
-			components.IconButton(c, lucide.ArrowLeft(), "Back", components.IconButtonPlain).Disabled(!page.CanGoBack()).OnClick(page.GoBack)
-			components.IconButton(c, lucide.ArrowRight(), "Forward", components.IconButtonPlain).Disabled(!page.CanGoForward()).OnClick(page.GoForward)
-			components.IconButton(c, lucide.RotateCw(), "Reload", components.IconButtonPlain).OnClick(page.Reload)
-			components.TextBox(c.Key("browser-url"), &b.addr, components.TextBoxOptions{LeadingIcon: lucide.Globe()}).
-				Label("Web address").Placeholder("localhost:3000").Grow(1).MinWidth(0).OnSubmit(a.loadBrowserAddress)
-			components.IconButton(c, lucide.X(), "Close browser", components.IconButtonPlain).OnClick(a.toggleBrowser)
-		})
-		ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			labels := make([]string, len(browserDevices))
-			for i, d := range browserDevices {
-				labels[i] = d.Label()
-			}
-			ui.Select(c.Key("browser-device"), &b.device, labels).Label("Device").Grow(1).MinWidth(0)
-			levels := make([]string, len(browserZoomLevels))
-			for i, z := range browserZoomLevels {
-				levels[i] = browserZoomLabel(z)
-			}
-			if ui.Select(c.Key("browser-zoom"), &b.zoom, levels).Label("Zoom").Width(90).Changed() {
-				page.SetZoomFactor(browserZoomByLabel(b.zoom))
-			}
-		})
-		a.browserImportRow(c)
-		if b.notice != "" {
-			components.Text(c, b.notice).Wrap().TextColor(c.Theme().Danger).FontSize(12).Padding(0, 12, 8, 12)
-		}
-		a.browserViewport(c)
-	})
-}
-
-// browserViewport shows the page: filling the pane, or at a device preset's
-// size (scaled by the zoom) inside a scrolling area.
-func (a *editorApp) browserViewport(c *ui.Context) {
-	b := &a.browser
-	p := appPalette(c)
-	w, h, fit := browserDeviceByLabel(b.device).viewport(browserZoomByLabel(b.zoom))
-	if fit {
-		ui.WebView(c, b.view).Grow(1).Border(1, p.border).BorderWidth(1, 0, 0, 0)
-		return
+	device := browserDeviceByLabel(b.device)
+	view := device.view(b.zoom, b.areaW, b.areaH)
+	if view.zoom != b.applied {
+		b.view.Page().SetZoomFactor(view.zoom)
+		b.applied = view.zoom
 	}
-	ui.ScrollBoth(c.Key("browser-viewport")).Grow(1).FillWidth().Background(p.canvas).Padding(16).Children(func() {
-		// The 1px border is inside the element's size: add it so the page
-		// gets exactly the preset's viewport.
-		ui.WebView(c, b.view).Size(w+2, h+2).Border(1, p.border)
+	// The work area clips the shadow, so it shows only while the pane slides in.
+	ui.Column(c.Key("browser-pane")).Absolute().Fill().Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).
+		Shadow(-12, 0, 32, 0, ui.RGBA(0, 0, 0, .4)).
+		Transition(ui.ElementTransition{Position: true, Enter: &ui.Motion{XPercent: 100, Opacity: 1}}).
+		Children(func() {
+			a.browserNavigation(c, p)
+			a.browserTools(c, p, device)
+			a.browserViewport(c, p, view)
+		})
+}
+
+func (a *editorApp) browserNavigation(c *ui.Context, p chromePalette) {
+	b := &a.browser
+	page := b.view.Page()
+	ui.Row(c).FillWidth().Padding(8, 12).Gap(4).AlignItems(ui.Center).Children(func() {
+		outlinedIconButton(c, p, lucide.ArrowLeft(), "Back").Disabled(!page.CanGoBack()).OnClick(page.GoBack)
+		outlinedIconButton(c, p, lucide.ArrowRight(), "Forward").Disabled(!page.CanGoForward()).OnClick(page.GoForward)
+		outlinedIconButton(c, p, lucide.RotateCw(), "Reload").OnClick(page.Reload)
+		icon, tint := lucide.Globe(), p.muted
+		if strings.HasPrefix(page.URL(), "https://") {
+			icon, tint = lucide.Lock(), p.success
+		}
+		field := ui.TextInputBase(c.Key("browser-url"), &b.addr).Label("Web address").Placeholder("localhost:3000").
+			Grow(1).MinWidth(0).Height(30).Padding(0, 8, 0, 30).Radius(6).Background(p.raised).FontSize(14).OnSubmit(a.loadBrowserAddress)
+		border := p.border
+		if field.Focused() {
+			border = p.accent
+		}
+		field.Border(1, border).DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			pt.Icon(icon, ui.Rect{X: r.X + 9, Y: r.Y + (r.H-14)/2, W: 14, H: 14}, tint)
+		})
+		outlinedIconButton(c, p, lucide.X(), "Close browser").MarginStart(4).OnClick(a.toggleBrowser)
 	})
 }
 
-// browserImportRow offers importing the page, or one element picked in it,
-// as layers in the active design.
-func (a *editorApp) browserImportRow(c *ui.Context) {
+// browserTools sizes the page, and brings it, an element of it or a
+// screenshot of it into the active design.
+func (a *editorApp) browserTools(c *ui.Context, p chromePalette, device browserDevice) {
 	b := &a.browser
-	loaded := b.view.Page().URL() != "" && b.view.Page().URL() != "about:blank"
-	p := appPalette(c)
-	ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Button(c.Key("browser-import-page"), "Import page", components.ButtonSecondary).
-			Disabled(!loaded || b.importing || b.picking).OnClick(a.importBrowserPage)
-		pick := "Pick element"
-		if b.picking {
-			pick = "Cancel pick"
-		}
-		components.Button(c.Key("browser-pick"), pick, components.ButtonSecondary).
-			Disabled(!loaded || b.importing).OnClick(func() { a.startPick(false) })
-		if b.picking {
-			components.Text(c, "Click an element. Esc cancels.").TextColor(p.muted).FontSize(12)
-		} else if b.importing {
-			components.Text(c, "Working…").TextColor(p.muted).FontSize(12)
-		}
+	page := b.view.Page()
+	loaded := page.URL() != "" && page.URL() != "about:blank"
+	ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Wrap().GapY(8).Justify(ui.SpaceBetween).AlignItems(ui.Center).
+		Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			devices := make([]string, len(browserDevices))
+			for i, d := range browserDevices {
+				devices[i] = d.Label()
+			}
+			ui.Select(c.Key("browser-device"), &b.device, devices).Label("Device").Width(180).Height(30).Background(p.bg)
+			zooms := make([]string, len(browserZoomLevels))
+			for i, z := range browserZoomLevels {
+				zooms[i] = browserZoomLabel(z)
+				if z == 0 {
+					zooms[i] = "Fit · " + browserZoomLabel(device.view(0, b.areaW, b.areaH).zoom)
+				}
+			}
+			zoom := zooms[slices.Index(browserZoomLevels, b.zoom)]
+			ui.Select(c.Key("browser-zoom"), &zoom, zooms).Label("Zoom").Width(110).Height(30).Background(p.bg).OnChange(func() {
+				b.zoom = browserZoomLevels[slices.Index(zooms, zoom)]
+			})
+		})
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			pick := "Pick element"
+			if b.picking {
+				pick = "Cancel pick"
+			}
+			components.Button(c.Key("browser-pick"), pick, components.ButtonSecondary).Height(28).
+				Disabled(!loaded || b.importing).OnClick(func() { a.startPick(false) })
+			ui.Select(c.Key("browser-shot-mode"), &b.shotMode, shotModes).Label("Screenshot of").Width(120).Height(30).Background(p.bg)
+			components.Button(c.Key("browser-shot"), "Screenshot", components.ButtonSecondary).Height(28).
+				Disabled(!loaded || b.importing || b.picking).OnClick(a.screenshotBrowser)
+			components.Button(c.Key("browser-import-page"), "Import page", components.ButtonPrimary).Height(28).
+				Disabled(!loaded || b.importing || b.picking).OnClick(a.importBrowserPage)
+		})
 	})
-	ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Select(c.Key("browser-shot-mode"), &b.shotMode, shotModes).Label("Screenshot of").Grow(1).MinWidth(0)
-		components.Button(c.Key("browser-shot"), "Screenshot", components.ButtonSecondary).
-			Disabled(!loaded || b.importing || b.picking).OnClick(a.screenshotBrowser)
+}
+
+// browserViewport shows the page at its view's size, centred in a scrolling
+// stage, above a caption naming the page and its size.
+func (a *editorApp) browserViewport(c *ui.Context, p chromePalette, view browserView) {
+	b := &a.browser
+	// The design system's surface.canvas; the editor canvas stays light in
+	// both appearances, so the palette's canvas colour does not fit here.
+	backdrop := ui.Hex("#E5E7EB")
+	if c.Theme().Dark {
+		backdrop = ui.Hex("#1D2027")
+	}
+	ui.Column(c).Grow(1).FillWidth().MinHeight(0).Background(backdrop).Padding(24).Gap(8).Children(func() {
+		stage := ui.ScrollBoth(c.Key("browser-stage")).Grow(1).FillWidth().MinHeight(0)
+		// The page's 1px border is inside its element's size.
+		r := stage.LayoutBounds()
+		if w, h := max(0, r.W-2), max(0, r.H-2); w != b.areaW || h != b.areaH {
+			b.areaW, b.areaH = w, h
+			c.Invalidate()
+		}
+		stage.Children(func() {
+			if b.areaW == 0 {
+				return // sized once the stage has been laid out
+			}
+			w, h := view.size()
+			ui.Column(c).MinWidth(r.W).AlignItems(ui.Center).Children(func() {
+				ui.WebView(c, b.view).Size(w+2, h+2).Border(1, p.border).Radius(4).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .25))
+			})
+		})
+		ui.Row(c).FillWidth().Gap(16).Children(func() {
+			status, tint := browserPageCaption(b.view.Page().URL(), b.title), p.muted
+			switch {
+			case b.notice != "":
+				status, tint = b.notice, c.Theme().Danger
+			case b.picking:
+				status = "Click an element. Esc cancels."
+			case b.importing:
+				status = "Working…"
+			}
+			components.Text(c, status).Wrap().FontSize(12).TextColor(tint).Grow(1).MinWidth(0)
+			components.Text(c, view.String()).SingleLine().FontSize(12).TextColor(p.muted)
+		})
 	})
 }
 

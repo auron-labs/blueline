@@ -93,13 +93,16 @@ func (a *editorApp) view(c *ui.Context) {
 				if a.cv.showLayers {
 					a.sidebar(c)
 				}
-				a.canvas(c)
-				if a.browser.open {
-					a.browserPane(c)
-				}
-				if a.cv.showInspector {
-					a.inspector(c)
-				}
+				// The browser covers the canvas and inspector.
+				ui.Row(c).Grow(1).FillHeight().MinWidth(0).Clip().Children(func() {
+					a.canvas(c)
+					if a.cv.showInspector {
+						a.inspector(c)
+					}
+					if a.browser.open {
+						a.browserPane(c)
+					}
+				})
 			})
 			a.statusbar(c)
 		})
