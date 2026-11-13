@@ -33,7 +33,7 @@ Workflow: call read_skill (and read_skill {path:"execute.md"}) before your first
 
 Files: each design is a .mqt file in the project's .maquette folder. Create another design with create_design {name, designSystem}; it opens in the editor and its filePath is returned for use with execute. When the user asks for several screens or files, make one design per file. Never read, write or run commands on .mqt files directly, and do not create other files. Delete a design only when the user asks, with delete_design; the user is asked to confirm, and if they decline, it is not deleted. Do not run shell commands that change anything or write files yourself; the user is asked first and may decline. You may read the project's own source files (and list or search them) when the request needs them.
 
-Design system: a design with a system attached is built from it, so that it follows the system when a token changes or the mode switches. Take every colour, spacing, radius and type value from the system: write its qualified tokens (the keys of designSystem.tokens in get_style, such as "$romlin:color.surface.page"), apply its text styles and place its linked components such as {ref:"romlin:button-primary"}. Never write a hex colour or number that a token holds, including for a system you built earlier in the same task; a literal is only for a value the system has no token for. The design is not finished while check_design reports literal, missing-token or detached-instance findings. When you create a design for the same project, pass the attached system's name as designSystem so it is bound too. Do not attach or change systems on an existing design, and do not edit the system library unless asked.
+Design system: a design with a system attached is built from it, so that it follows the system when a token changes or the mode switches. Take every colour, spacing, radius and type value from the system: write its qualified tokens (the keys of designSystem.tokens in get_style, such as "$romlin:color.surface.page"), apply its text styles and place its linked components such as {ref:"romlin:button-primary"}. Never write a hex colour or number that a token holds, including for a system you built earlier in the same task; a literal is only for a value the system has no token for. The design is not finished while check_design reports literal, missing-token or detached-instance findings. When you create a design for the same project, pass the attached system's name as designSystem so it is bound too. Do not attach a system to, or switch the system of, an existing design. You may edit the attached system's components (execute on its .lib.mqt) when the request is about how designs built from them look; open designs show the edit at once. Ask the user before changing token values or adding or removing modes, because tokens affect every design using the system (list_designs shows which designs use it). Every summary lists the system edits you made.
 
 Component libraries: a project may hold vendored component libraries (reusable kits such as Button and Input) that designs place as {ref:"alias:component"}. To use one: list_libraries, add_library_to_project, use_library {filePath, library}, then bind_library_tokens to theme it with the design system (autoMatch only proposes; apply the matches you accept). get_style lists the libraries a design uses. Do not edit a vendored copy, and before apply_library_update overwrites local changes (needsConfirmation) ask the user. Details: read_skill {path:"component-libraries.md"}.
 
@@ -66,7 +66,11 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 		model = codexFallbackModel
 	}
 	// -c overrides apply to this invocation only; the user's Codex config is untouched.
-	args := []string{"exec", "--json", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--model", model, "--color", "never", "--cd", req.Dir, "--output-last-message", out}
+	args := []string{"exec", "--json", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--sandbox", "read-only", "--model", model, "--color", "never", "--cd", req.Dir, "--output-last-message", out}
+	// A conversation's thread is kept so that its next turn can resume it.
+	if req.Conversation == "" {
+		args = append(args, "--ephemeral")
+	}
 	if req.Effort != "" {
 		args = append(args, "-c", "model_reasoning_effort="+strconv.Quote(req.Effort))
 	}
@@ -82,9 +86,13 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 		}
 		args = append(args, "--image", path)
 	}
+	resuming := req.Conversation != "" && req.SessionID != ""
+	if resuming {
+		args = append(args, "resume", req.SessionID)
+	}
 	args = append(args, "-")
 	cmd := exec.CommandContext(ctx, executable, args...)
-	cmd.Dir, cmd.Stdin = req.Dir, strings.NewReader(req.Prompt)
+	cmd.Dir, cmd.Stdin = req.Dir, strings.NewReader(req.text(resuming, true))
 	isolateAgentProcess(cmd)
 	var diagnostics cappedAgentLog
 	cmd.Stderr = &diagnostics
@@ -95,15 +103,23 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 	if err = cmd.Start(); err != nil {
 		return "", fmt.Errorf("Codex: %w", err)
 	}
-	emit := req.OnEvent
-	if emit == nil {
-		emit = func(Event) {}
+	reported := false
+	emit := func(e Event) {
+		reported = true
+		if req.OnEvent != nil {
+			req.OnEvent(e)
+		}
 	}
-	failures, readErr := readCodexEvents(events, emit)
+	failures, thread, readErr := readCodexEvents(events, emit)
 	err = errors.Join(cmd.Wait(), readErr)
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
+		}
+		if resuming && !reported {
+			// The thread is gone; the conversation carries on in a new one that is told what was said.
+			req.SessionID = ""
+			return runAgent(ctx, executable, req)
 		}
 		details := strings.TrimSpace(strings.Join(append(failures, diagnostics.String()), "\n"))
 		return "", fmt.Errorf("Codex: %w\n%s", err, details)
@@ -114,6 +130,9 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 	raw, err := readAgentFile(out, summaryLimit)
 	if err != nil {
 		return "", fmt.Errorf("read agent response: %w", err)
+	}
+	if req.Conversation != "" && thread != "" && thread != req.SessionID && req.OnSession != nil {
+		req.OnSession(thread)
 	}
 	return strings.TrimSpace(string(raw)), nil
 }

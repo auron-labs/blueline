@@ -53,6 +53,9 @@ func (p Provider) Options(ctx context.Context, dir string) (Options, error) {
 	if p.codex {
 		return codexOptions(ctx, p.executable)
 	}
+	if p.claude {
+		return claudeOptions(), nil
+	}
 	return acpOptions(ctx, p, dir)
 }
 
@@ -101,6 +104,22 @@ func codexOptions(ctx context.Context, executable string) (Options, error) {
 	return opts, nil
 }
 
+// claudeOptions lists the model aliases the Claude Code CLI accepts, which
+// always mean the latest model of that family, and its reasoning efforts. The
+// CLI has no command that lists them, so they are fixed. Haiku takes no effort.
+func claudeOptions() Options {
+	efforts := Efforts{}
+	for _, id := range []string{"low", "medium", "high", "xhigh", "max"} {
+		efforts.Choices = append(efforts.Choices, Choice{ID: id, Name: effortName(id)})
+	}
+	return Options{
+		Models:       []Choice{{"sonnet", "Sonnet"}, {"opus", "Opus"}, {"haiku", "Haiku"}, {"fable", "Fable"}},
+		DefaultModel: "sonnet",
+		Efforts:      efforts,
+		ByModel:      map[string]Efforts{"haiku": {}},
+	}
+}
+
 func effortName(id string) string {
 	if id == "xhigh" {
 		return "Extra high"
@@ -116,7 +135,7 @@ func acpOptions(ctx context.Context, provider Provider, dir string) (opts Option
 	if err != nil {
 		return Options{}, err
 	}
-	defer func() { err = stop(err) }()
+	defer func() { err = stop(ctx, err) }()
 	if _, err = initializeACP(ctx, process.Connection); err != nil {
 		return Options{}, err
 	}

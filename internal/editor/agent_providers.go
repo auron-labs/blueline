@@ -35,6 +35,9 @@ func (p *agentPanel) setProviders(providers []agent.Provider, err error) {
 	} else if len(providers) == 0 {
 		p.discoveryNotice = "No supported local agents found. Install an ACP harness or adapter, sign in with its CLI, then refresh."
 	}
+	// Saved choices of a Claude adapter move to the native provider that replaces it.
+	p.provider = agent.CurrentProviderName(p.provider, providers)
+	appPrefs.DefaultAgent = agent.CurrentProviderName(appPrefs.DefaultAgent, providers)
 	if _, ok := p.selectedProvider(); !ok {
 		p.provider = ""
 		if len(providers) > 0 {
@@ -78,7 +81,11 @@ func (p *agentPanel) selection() (model, effort string) {
 // update changes and saves the choice made for the selected provider.
 func (p *agentPanel) update(set func(*agentChoice)) {
 	choice := appPrefs.AgentChoices[p.provider]
+	before := choice
 	set(&choice)
+	if choice != before {
+		p.endSession()
+	}
 	if appPrefs.AgentChoices == nil {
 		appPrefs.AgentChoices = map[string]agentChoice{}
 	}

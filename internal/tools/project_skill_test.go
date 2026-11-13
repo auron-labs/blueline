@@ -69,7 +69,7 @@ func TestAgentPromptPointsAtProjectGuidance(t *testing.T) {
 	project := &projects.Project{Name: "App", Path: root}
 	prompt := func() string {
 		t.Helper()
-		out, err := buildAgentPrompt(filepath.Join(root, ".maquette", "home.mqt"), project, nil, nil, nil, "design it", "", "")
+		out, _, err := buildAgentPrompt(filepath.Join(root, ".maquette", "home.mqt"), project, nil, nil, nil, "design it", "", "")
 		if err != nil {
 			t.Fatal(err)
 		}

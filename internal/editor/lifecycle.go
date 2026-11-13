@@ -113,7 +113,9 @@ func Run() error {
 	}
 
 	mygo.App.WhenReady(openDashboard)
-	return mygo.App.Run()
+	err := mygo.App.Run()
+	agent.CloseAllSessions()
+	return err
 }
 
 // fileMenu is mygo's File menu for documents, with Close closing the design

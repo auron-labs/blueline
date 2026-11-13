@@ -2,12 +2,10 @@ package agent
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
-	"maquette/internal/errreport"
 	"strings"
 	"sync"
 	"time"
@@ -25,14 +23,46 @@ type agentACPClient struct {
 	messageID string          // the message chunks currently belong to
 	ctx       context.Context // the prompt's; ends when the turn is stopped
 	permit    Permit
+	paused    bool // between turns of a kept session, when nothing is shown
+}
+
+// begin readies the client for a turn of a session that may have run others.
+func (c *agentACPClient) begin(ctx context.Context, cancel context.CancelCauseFunc, req Request) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ctx, c.cancel, c.emit, c.permit = ctx, cancel, req.OnEvent, req.Permit
+	c.text.Reset()
+	c.messageID, c.paused = "", false
+}
+
+// pause ignores the agent's updates until the next turn begins: a resumed or
+// idle session may still report earlier work.
+func (c *agentACPClient) pause() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.paused = true
+}
+
+func (c *agentACPClient) setSession(id acp.SessionId) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.session = id
+}
+
+// turn is what the current turn's permission requests are decided with.
+func (c *agentACPClient) turn() (context.Context, Permit) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ctx, c.permit
 }
 
 func (c *agentACPClient) SessionUpdate(_ context.Context, notification acp.SessionNotification) error {
 	c.mu.Lock()
-	if c.session == "" || notification.SessionId != c.session {
+	if c.paused || c.session == "" || notification.SessionId != c.session {
 		c.mu.Unlock()
 		return nil
 	}
+	emit := c.emit
 	var events []Event
 	update := notification.Update
 	switch {
@@ -58,9 +88,9 @@ func (c *agentACPClient) SessionUpdate(_ context.Context, notification acp.Sessi
 		events = append(events, Event{Call: acpToolCallUpdate(update.ToolCallUpdate)})
 	}
 	c.mu.Unlock()
-	if c.emit != nil {
+	if emit != nil {
 		for _, event := range events {
-			c.emit(event)
+			emit(event)
 		}
 	}
 	return nil
@@ -141,8 +171,9 @@ func (e *DiagnosticError) Unwrap() error { return e.Err }
 // startACP launches the agent process. The process outlives ctx, so a
 // cancelled prompt can be cancelled over the protocol before teardown;
 // processCtx is the context it runs under. stop shuts the process down and
-// annotates err, if any, with the provider and its diagnostics.
-func startACP(ctx context.Context, client *agentACPClient, provider Provider, dir string) (process *stdio.ClientProcess, processCtx context.Context, stop func(error) error, err error) {
+// annotates err, if any, with the provider and its diagnostics; ctx is the
+// context of the turn that ends the process, which decides if it was stopped.
+func startACP(ctx context.Context, client *agentACPClient, provider Provider, dir string) (process *stdio.ClientProcess, processCtx context.Context, stop func(context.Context, error) error, err error) {
 	processCtx, stopProcess := context.WithCancel(context.WithoutCancel(ctx))
 	var diagnostics cappedAgentLog
 	process, err = stdio.StartClient(processCtx, client, stdio.Command{
@@ -160,7 +191,7 @@ func startACP(ctx context.Context, client *agentACPClient, provider Provider, di
 		stopProcess()
 		return nil, nil, nil, fmt.Errorf("start %s: %w", provider.Name, err)
 	}
-	stop = func(err error) error {
+	stop = func(ctx context.Context, err error) error {
 		defer stopProcess()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
@@ -204,106 +235,4 @@ func initializeACP(ctx context.Context, conn *acp.ClientSideConnection) (acp.Ini
 		return initialized, fmt.Errorf("unsupported ACP protocol version %d", initialized.ProtocolVersion)
 	}
 	return initialized, nil
-}
-
-func runACPAgent(ctx context.Context, provider Provider, req Request) (reply string, err error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	blocks := []acp.ContentBlock{acp.TextBlock(req.Prompt)}
-	for _, image := range req.Images {
-		data, format, err := readAgentImage(image)
-		if err != nil {
-			return "", err
-		}
-		blocks = append(blocks, acp.ImageBlock(base64.StdEncoding.EncodeToString(data), "image/"+format))
-	}
-
-	promptCtx, cancelPrompt := context.WithCancelCause(ctx)
-	defer cancelPrompt(nil)
-	client := &agentACPClient{cancel: cancelPrompt, emit: req.OnEvent, ctx: promptCtx, permit: req.Permit}
-	process, processCtx, stop, err := startACP(ctx, client, provider, req.Dir)
-	if err != nil {
-		return "", err
-	}
-	defer func() { err = stop(err) }()
-
-	connectCtx, cancelConnect := context.WithTimeout(ctx, 15*time.Second)
-	defer cancelConnect()
-	initialized, err := initializeACP(connectCtx, process.Connection)
-	if err != nil {
-		return "", err
-	}
-	if len(req.Images) > 0 && !initialized.AgentCapabilities.PromptCapabilities.Image {
-		return "", errors.New("this agent does not support reference images; remove the attachment and retry")
-	}
-	session, err := process.Connection.NewSessionWithResponseHook(connectCtx, acp.NewSessionRequest{
-		Cwd: req.Dir, McpServers: []acp.McpServer{req.Tools.acpServer(toolServerName)},
-	}, func(_ context.Context, response acp.NewSessionResponse) error {
-		if response.SessionId == "" {
-			return errors.New("agent returned an empty session ID")
-		}
-		client.mu.Lock()
-		client.session = response.SessionId
-		client.mu.Unlock()
-		return nil
-	})
-	if err != nil {
-		return "", fmt.Errorf("create ACP session: %w", err)
-	}
-	if session.Modes != nil {
-		for _, mode := range session.Modes.AvailableModes {
-			if mode.Id == "read-only" {
-				if _, err := process.Connection.SetSessionMode(connectCtx, acp.SetSessionModeRequest{
-					SessionId: session.SessionId, ModeId: mode.Id,
-				}); err != nil {
-					return "", fmt.Errorf("set ACP mode: %w", err)
-				}
-				break
-			}
-		}
-	}
-	if err := applyACPSelection(connectCtx, process.Connection, session.SessionId, session.ConfigOptions, req); err != nil {
-		return "", err
-	}
-	cancelConnect()
-	promptDone, cancelDone := make(chan struct{}), make(chan struct{})
-	var cancelErr error
-	go func() {
-		defer errreport.Recover()
-		defer close(cancelDone)
-		select {
-		case <-promptDone:
-			return
-		case <-promptCtx.Done():
-		}
-		// Drain the original prompt response; canceling its RPC context sends a different notification.
-		cancelCtx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		cancelErr = process.Connection.Cancel(cancelCtx, acp.CancelNotification{SessionId: session.SessionId})
-		if cancelErr == nil {
-			select {
-			case <-promptDone:
-				return
-			case <-cancelCtx.Done():
-			}
-		}
-		cancelErr = errors.Join(cancelErr, process.Connection.Close())
-	}()
-	response, err := process.Connection.Prompt(processCtx, acp.PromptRequest{SessionId: session.SessionId, Prompt: blocks})
-	close(promptDone)
-	<-cancelDone
-	if promptCtx.Err() != nil {
-		return "", errors.Join(context.Cause(promptCtx), cancelErr)
-	}
-	if err != nil {
-		return "", fmt.Errorf("ACP prompt: %w", err)
-	}
-	if response.StopReason != acp.StopReasonEndTurn {
-		return "", fmt.Errorf("agent stopped with %q", response.StopReason)
-	}
-	client.mu.Lock()
-	text := client.text.String()
-	client.mu.Unlock()
-	return strings.TrimSpace(text), nil
 }

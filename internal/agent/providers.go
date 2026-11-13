@@ -18,6 +18,7 @@ type Provider struct {
 	executable string
 	args       []string
 	codex      bool
+	claude     bool
 }
 
 func DetectProviders() ([]Provider, error) {
@@ -30,14 +31,43 @@ func DetectProviders() ([]Provider, error) {
 	if codex.ExecutablePath != nil && filepath.IsAbs(*codex.ExecutablePath) {
 		providers = append(providers, Provider{Name: "Codex · CLI", executable: *codex.ExecutablePath, codex: true})
 	}
+	claude, err := harnessdetect.CheckHarness("claude", harnessdetect.CheckOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("detect local agents: %w", err)
+	}
+	native := claude.ExecutablePath != nil && filepath.IsAbs(*claude.ExecutablePath)
+	if native {
+		providers = append(providers, Provider{Name: claudeProviderName, executable: *claude.ExecutablePath, claude: true})
+	}
 	launches, err := harnessdetect.DetectInstalledACPLaunches(harnessdetect.CheckOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("detect local agents: %w", err)
 	}
 	for _, launch := range launches {
+		// The CLI replaces Claude's ACP adapters.
+		if native && isClaudeACP(launch.Name, launch.Command, launch.Args) {
+			continue
+		}
 		providers = append(providers, Provider{Name: launch.Name, executable: launch.Command, args: launch.Args})
 	}
 	return providers, nil
+}
+
+func isClaudeACP(name, command string, args []string) bool {
+	return strings.Contains(strings.ToLower(strings.Join(append([]string{name, filepath.Base(command)}, args...), " ")), "claude")
+}
+
+// CurrentProviderName is the name a saved provider choice goes by now: the
+// Claude Code adapters it once named are replaced by the native provider.
+func CurrentProviderName(name string, providers []Provider) string {
+	if !slices.ContainsFunc(providers, func(p Provider) bool { return p.claude }) ||
+		slices.ContainsFunc(providers, func(p Provider) bool { return p.Name == name }) {
+		return name
+	}
+	if isClaudeACP(name, "", nil) {
+		return claudeProviderName
+	}
+	return name
 }
 
 // toolServerName is how agents see Maquette's MCP server; ACP agents prefix tool
@@ -50,31 +80,49 @@ type ToolServer struct {
 	Command string
 	Args    []string
 	Env     map[string]string
+	Tools   []string // names of the tools the server offers, which agents may call without asking
 }
 
 type Request struct {
-	Prompt  string
-	Images  []string // reference image paths (PNG or JPEG)
-	Dir     string   // working directory: the project folder
-	Tools   ToolServer
-	Model   string      // model ID from Options; empty uses the provider's own choice
-	Effort  string      // reasoning effort ID from Options; empty uses the model's default
-	OnEvent func(Event) // optional; receives activity as it happens, from the goroutine running the turn
-	Permit  Permit      // optional; asks the user before ACP agents act beyond Maquette's tools. Without it they are refused.
+	Prompt string   // this turn's request and context
+	Images []string // reference image paths (PNG or JPEG)
+	Dir    string   // the project folder; agents run in its git root when it has one
+	Tools  ToolServer
+	// Instructions are given to the agent once per session: as its system
+	// prompt where the agent supports that, else ahead of the first prompt.
+	// History is the earlier conversation, sent only when the agent has no
+	// memory of it. Both may be empty, leaving Prompt as the whole request.
+	Instructions string
+	History      string
+	// Conversation keeps the agent's session alive between turns under this
+	// key; see CloseSession. SessionID, when set, is the session of the
+	// conversation's earlier turns, resumed when no live one exists. OnSession
+	// reports the session in use so the caller can keep its ID.
+	Conversation string
+	SessionID    string
+	OnSession    func(id string)
+	Model        string      // model ID from Options; empty uses the provider's own choice
+	Effort       string      // reasoning effort ID from Options; empty uses the model's default
+	OnEvent      func(Event) // optional; receives activity as it happens, from the goroutine running the turn
+	Permit       Permit      // optional; asks the user before ACP agents act beyond Maquette's tools. Without it they are refused.
 }
 
 // Run sends one request using this provider's protocol and launch settings and
 // returns the agent's closing message. The agent edits designs through the
 // tool server, so there is no document to return.
 func (p Provider) Run(ctx context.Context, req Request) (string, error) {
+	req.Dir = WorkDir(req.Dir)
 	if p.codex {
 		return runAgent(ctx, p.executable, req)
+	}
+	if p.claude {
+		return runClaudeAgent(ctx, p, req)
 	}
 	return runACPAgent(ctx, p, req)
 }
 
 // codexConfig renders the server as per-invocation `-c` overrides. Codex
-// refuses tools annotated as destructive, such as execute, under its
+// refuses tools annotated as destructive, such as delete_design, under its
 // non-interactive "never" approval policy unless the server's tools are
 // approved, so Maquette's own tools are approved here and nothing else is. The
 // tool timeout is long because delete_design waits for the user's decision.

@@ -45,11 +45,12 @@ func (c *agentACPClient) RequestPermission(_ context.Context, req acp.RequestPer
 			return response, nil
 		}
 	}
-	if c.permit == nil {
+	ctx, permit := c.turn()
+	if permit == nil {
 		return cancelled, nil
 	}
 	permission := describePermission(req)
-	decision, err := c.permit(c.ctx, permission)
+	decision, err := permit(ctx, permission)
 	if err != nil {
 		return cancelled, nil
 	}

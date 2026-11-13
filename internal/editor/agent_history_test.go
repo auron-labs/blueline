@@ -106,3 +106,24 @@ func TestRelativeTime(t *testing.T) {
 		}
 	}
 }
+
+func TestConversationKeepsItsAgentSessionAcrossRestarts(t *testing.T) {
+	dir := t.TempDir()
+	c := savedConversation(t, dir, "Design a sign-in screen", time.Minute)
+	c.session, c.sessionProvider = "session-1", "Claude Code · ACP"
+	c.save()
+
+	loaded := loadConversations(dir)
+	if len(loaded) != 1 {
+		t.Fatalf("loaded %d conversations", len(loaded))
+	}
+	if got := loaded[0].sessionFor("Claude Code · ACP"); got != "session-1" {
+		t.Fatalf("session after restart = %q", got)
+	}
+	if got := loaded[0].sessionFor("Codex · CLI"); got != "" {
+		t.Fatalf("another agent was handed the session %q it cannot resume", got)
+	}
+	if first, second := loaded[0].turnToken(), loaded[0].turnToken(); first == "" || first != second {
+		t.Fatalf("turn token must be stable for a kept session: %q %q", first, second)
+	}
+}

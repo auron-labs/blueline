@@ -43,6 +43,11 @@ type agentConversation struct {
 	created, updated time.Time
 	messages         []agentMessage
 	scroll           ui.ScrollState
+	// session is the provider's session for the conversation, kept so that
+	// the next turn continues it rather than starting over; sessionProvider
+	// is the provider it belongs to.
+	session, sessionProvider string
+	token                    string // this run's tool host token for the conversation's turns
 }
 type agentPanel struct {
 	prompt, selected, provider, notice string
@@ -90,12 +95,41 @@ func (p *agentPanel) apply(event agent.Event) {
 	p.live = append(p.live, agentStep{text: event.Text})
 }
 
+// turnToken identifies the conversation to the tool host. A kept agent session
+// launches its MCP server once, so every turn of the conversation uses it.
+func (c *agentConversation) turnToken() string {
+	if c.token == "" {
+		c.token = newConversationID()
+	}
+	return c.token
+}
+
+// sessionFor is the provider session to continue, if it is the provider's own.
+func (c *agentConversation) sessionFor(provider string) string {
+	if c.sessionProvider != provider {
+		return ""
+	}
+	return c.session
+}
+
+// endSession shuts down the agent session kept for the conversation; the
+// provider can resume it later from its ID.
+func (c *agentConversation) endSession() { agent.CloseSession(c.id) }
+
 func (c *agentConversation) promptMessages() []tools.Message {
 	messages := make([]tools.Message, len(c.messages))
 	for i, m := range c.messages {
 		messages[i] = tools.Message{Role: m.Role, Text: m.Text}
 	}
 	return messages
+}
+
+// endSession shuts down the selected conversation's agent session, for when
+// the provider or model it was started with changes.
+func (p *agentPanel) endSession() {
+	if current := p.find(p.selected); current != nil {
+		current.endSession()
+	}
 }
 
 func (p *agentPanel) conversation() *agentConversation {
@@ -116,6 +150,7 @@ func (p *agentPanel) find(id string) *agentConversation {
 }
 
 func (p *agentPanel) newConversation() {
+	p.endSession()
 	discardPasted(p.attachments)
 	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
 	for _, conversation := range p.conversations {
@@ -224,6 +259,9 @@ func (p *agentPanel) stop() {
 	if p.cancel != nil {
 		p.cancel()
 	}
+	for _, conversation := range p.conversations {
+		conversation.endSession()
+	}
 	if p.turn != "" {
 		appTools.EndTurn(p.turn)
 		p.turn = ""
@@ -296,6 +334,13 @@ func (a *editorApp) startAgent() {
 		Project: project, Design: path, System: a.cv.Doc.DesignSystemContext(), Libraries: a.cv.Doc.LibraryContexts(), WorkDir: dir,
 		Messages: conversation.promptMessages(), Request: request + attached, Selection: selectionPrompt(layers), Skill: skill,
 		Images: images, Model: model, Effort: effort,
+		Conversation: conversation.id, SessionID: conversation.sessionFor(provider.Name), Token: conversation.turnToken(),
+		OnSession: func(id string) {
+			update(func() {
+				conversation.session, conversation.sessionProvider = id, provider.Name
+				conversation.save()
+			})
+		},
 		Permit: func(ctx context.Context, request agent.Permission) (agent.Decision, error) {
 			return a.askAgentPermission(ctx, update, token, request)
 		},

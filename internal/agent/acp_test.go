@@ -305,7 +305,8 @@ func serveTestACP(mode string) error {
 		return send(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
 	}
 	var promptID json.RawMessage
-	readOnly := false
+	readOnly, resumed := false, false
+	sessionNew, prompts := 0, 0
 	configured := map[string]string{}
 	finish := func(summary string) error {
 		if mode == "config" {
@@ -374,7 +375,13 @@ func serveTestACP(mode string) error {
 			if mode == "protocol" {
 				version = 99
 			}
-			if err := respond(request.ID, map[string]any{"protocolVersion": version, "agentCapabilities": map[string]any{"promptCapabilities": map[string]bool{"image": mode == "image"}}}); err != nil {
+			capabilities := map[string]any{"promptCapabilities": map[string]bool{"image": mode == "image"}}
+			info := map[string]any{"name": "test-agent", "version": "1"}
+			if strings.HasPrefix(mode, "kept") {
+				capabilities["sessionCapabilities"] = map[string]any{"resume": map[string]any{}}
+				info["name"] = "@agentclientprotocol/claude-agent-acp"
+			}
+			if err := respond(request.ID, map[string]any{"protocolVersion": version, "agentCapabilities": capabilities, "agentInfo": info}); err != nil {
 				return err
 			}
 		case "session/new":
@@ -400,6 +407,12 @@ func serveTestACP(mode string) error {
 					return fmt.Errorf("unexpected MCP server %+v", server)
 				}
 			}
+			if strings.HasPrefix(mode, "kept") {
+				if err := checkClaudeMeta(request.Params); err != nil {
+					return err
+				}
+				sessionNew++
+			}
 			if mode == "auth" {
 				if err := send(map[string]any{"jsonrpc": "2.0", "id": request.ID, "error": map[string]any{"code": -32000, "message": "Authentication required"}}); err != nil {
 					return err
@@ -408,6 +421,9 @@ func serveTestACP(mode string) error {
 				result := map[string]any{"sessionId": "test", "modes": map[string]any{
 					"currentModeId": "agent", "availableModes": []map[string]string{{"id": "agent", "name": "Agent"}, {"id": "read-only", "name": "Read only"}},
 				}}
+				if strings.HasPrefix(mode, "kept") {
+					result["modes"] = map[string]any{"currentModeId": "auto", "availableModes": []map[string]string{{"id": "auto", "name": "Auto"}, {"id": "default", "name": "Default"}}}
+				}
 				if mode == "config" || mode == "options" {
 					result["configOptions"] = []map[string]any{
 						{"type": "select", "id": "model", "name": "Model", "category": "model", "currentValue": "default", "options": []map[string]string{{"value": "default", "name": "Default"}, {"value": "fast", "name": "Fast"}}},
@@ -419,6 +435,26 @@ func serveTestACP(mode string) error {
 				if err := respond(request.ID, result); err != nil {
 					return err
 				}
+			}
+		case "session/resume":
+			var params struct {
+				SessionID string `json:"sessionId"`
+			}
+			if err := json.Unmarshal(request.Params, &params); err != nil {
+				return err
+			}
+			if err := checkClaudeMeta(request.Params); err != nil {
+				return err
+			}
+			if params.SessionID != "test" {
+				if err := send(map[string]any{"jsonrpc": "2.0", "id": request.ID, "error": map[string]any{"code": -32602, "message": "unknown session"}}); err != nil {
+					return err
+				}
+				break
+			}
+			resumed = true
+			if err := respond(request.ID, map[string]any{"modes": map[string]any{"currentModeId": "auto", "availableModes": []map[string]string{{"id": "auto", "name": "Auto"}, {"id": "default", "name": "Default"}}}}); err != nil {
+				return err
 			}
 		case "session/set_config_option":
 			var params struct {
@@ -434,8 +470,12 @@ func serveTestACP(mode string) error {
 			}
 		case "session/set_mode":
 			var params acp.SetSessionModeRequest
-			if err := json.Unmarshal(request.Params, &params); err != nil || params.ModeId != "read-only" {
-				return errors.New("client did not select read-only mode")
+			want := "read-only"
+			if strings.HasPrefix(mode, "kept") {
+				want = "default"
+			}
+			if err := json.Unmarshal(request.Params, &params); err != nil || string(params.ModeId) != want {
+				return fmt.Errorf("client did not select %s mode", want)
 			}
 			readOnly = true
 			if err := respond(request.ID, map[string]any{}); err != nil {
@@ -455,6 +495,14 @@ func serveTestACP(mode string) error {
 			}
 			if params.SessionId != "test" || len(params.Prompt) == 0 || params.Prompt[0].Text == nil || !strings.Contains(params.Prompt[0].Text.Text, "A real request") {
 				return errors.New("prompt context missing")
+			}
+			if strings.HasPrefix(mode, "kept") {
+				prompts++
+				text := strings.ReplaceAll(params.Prompt[0].Text.Text, "\n", "|")
+				if err := finish(fmt.Sprintf("prompt %d new=%d resumed=%v: %s", prompts, sessionNew, resumed, text)); err != nil {
+					return err
+				}
+				break
 			}
 			if mode == "image" {
 				if len(params.Prompt) != 2 || params.Prompt[1].Image == nil || params.Prompt[1].Image.MimeType != "image/png" {
@@ -521,4 +569,32 @@ func permissionOutcome(result json.RawMessage) string {
 		return response.Outcome.OptionID
 	}
 	return response.Outcome.Outcome
+}
+
+// checkClaudeMeta checks the session metadata that makes Claude Code's tools explicit.
+func checkClaudeMeta(params json.RawMessage) error {
+	var request struct {
+		Meta struct {
+			ClaudeCode struct {
+				Options struct {
+					Tools        []string `json:"tools"`
+					AllowedTools []string `json:"allowedTools"`
+				} `json:"options"`
+			} `json:"claudeCode"`
+			SystemPrompt struct {
+				Append string `json:"append"`
+			} `json:"systemPrompt"`
+		} `json:"_meta"`
+	}
+	if err := json.Unmarshal(params, &request); err != nil {
+		return err
+	}
+	meta := request.Meta
+	if strings.Join(meta.ClaudeCode.Options.Tools, ",") != "Read,Grep,Glob,ToolSearch" || strings.Join(meta.ClaudeCode.Options.AllowedTools, ",") != "mcp__maquette__execute,mcp__maquette__save" {
+		return fmt.Errorf("unexpected Claude Code options %+v", meta.ClaudeCode.Options)
+	}
+	if meta.SystemPrompt.Append != "Be a designer." {
+		return fmt.Errorf("instructions not sent as the system prompt: %q", meta.SystemPrompt.Append)
+	}
+	return nil
 }

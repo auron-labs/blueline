@@ -22,7 +22,7 @@ func TestAgentDiscovery(t *testing.T) {
 		}},
 		{"adapter without base CLI", []string{"codex-acp", "claude-agent-acp"}, map[string][]string{"Codex ACP": {}, "Claude Agent ACP": {}}},
 		{"any installed ACP harness", []string{"goose"}, map[string][]string{"Goose": {"acp"}}},
-		{"base CLI without adapter", []string{"claude"}, map[string][]string{}},
+		{"base CLI without adapter", []string{"claude"}, map[string][]string{"Claude Code · CLI": nil}},
 		{"config without executable", nil, map[string][]string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

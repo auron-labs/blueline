@@ -27,23 +27,28 @@ type codexItem struct {
 }
 
 type codexEvent struct {
-	Type    string `json:"type"`
-	Message string `json:"message"`
-	Error   *struct {
+	Type     string `json:"type"`
+	ThreadID string `json:"thread_id"`
+	Message  string `json:"message"`
+	Error    *struct {
 		Message string `json:"message"`
 	} `json:"error"`
 	Item codexItem `json:"item"`
 }
 
 // readCodexEvents decodes the event stream until it ends, reporting activity
-// to emit and returning the failure messages Codex printed, for diagnostics.
-func readCodexEvents(r io.Reader, emit func(Event)) (failures []string, err error) {
+// to emit and returning the failure messages Codex printed, for diagnostics,
+// and the ID of the thread it ran in.
+func readCodexEvents(r io.Reader, emit func(Event)) (failures []string, thread string, err error) {
 	reader := bufio.NewReaderSize(r, 64<<10)
 	for {
 		line, err := readLine(reader, Limit*8)
 		if len(line) > 0 {
 			var ev codexEvent
 			if json.Unmarshal(line, &ev) == nil {
+				if ev.Type == "thread.started" && ev.ThreadID != "" {
+					thread = ev.ThreadID
+				}
 				if failure := ev.dispatch(emit); failure != "" {
 					failures = append(failures, failure)
 				}
@@ -53,7 +58,7 @@ func readCodexEvents(r io.Reader, emit func(Event)) (failures []string, err erro
 			if errors.Is(err, io.EOF) {
 				err = nil
 			}
-			return failures, err
+			return failures, thread, err
 		}
 	}
 }

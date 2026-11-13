@@ -198,3 +198,41 @@ JSON
 		t.Fatalf("small efforts=%+v", e)
 	}
 }
+
+func TestCodexConversationResumesItsThread(t *testing.T) {
+	// The fixture answers with the arguments and prompt it was given.
+	executable := fakeAgentCLI(t, `out= prev=
+for a in "$@"; do
+ if [ "$prev" = --output-last-message ]; then out=$a; fi
+ prev=$a
+done
+case " $* " in
+ *" resume thread-1 - "*) mode=resumed;;
+ *" --ephemeral "*) mode=ephemeral;;
+ *) mode=kept;;
+esac
+echo '{"type":"thread.started","thread_id":"thread-1"}'
+echo "$mode: $(cat)" > "$out"
+`)
+	run := func(req Request) (string, string) {
+		var thread string
+		req.OnSession = func(id string) { thread = id }
+		got, err := runAgent(context.Background(), executable, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got, thread
+	}
+	base := Request{Instructions: "RULES", History: "HISTORY ", Prompt: "request", Dir: t.TempDir()}
+	if got, thread := run(base); got != "ephemeral: RULES\n\nHISTORY request" || thread != "" {
+		t.Fatalf("one-shot run = %q, thread %q", got, thread)
+	}
+	base.Conversation = "c"
+	if got, thread := run(base); got != "kept: RULES\n\nHISTORY request" || thread != "thread-1" {
+		t.Fatalf("first turn = %q, thread %q", got, thread)
+	}
+	base.SessionID = "thread-1"
+	if got, thread := run(base); got != "resumed: request" || thread != "" {
+		t.Fatalf("later turn = %q, thread %q", got, thread)
+	}
+}

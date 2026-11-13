@@ -8,6 +8,7 @@ import (
 	"maquette/internal/projects"
 	"maquette/internal/session"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -159,5 +160,41 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 	}
 	if touched := h.EndTurn(token); len(touched) != 2 {
 		t.Fatalf("touched %v", touched)
+	}
+}
+
+func TestConversationTokenServesEachTurnAndIsRefusedBetweenThem(t *testing.T) {
+	project := projects.Project{Name: "P", Path: t.TempDir()}
+	design := filepath.Join(project.Path, ".maquette", "a.mqt")
+	h := newTestHost(nil)
+	for turn := range 2 {
+		token, err := h.beginTurnAs("conversation-token", &project, design)
+		if err != nil || token != "conversation-token" {
+			t.Fatalf("turn %d: token %q, %v", turn, token, err)
+		}
+		call, err := h.newCall(token, nil)
+		if err != nil || call.turn == nil {
+			t.Fatalf("turn %d: a call from the running turn must be scoped to it: %v", turn, err)
+		}
+		h.EndTurn(token)
+		if _, err := h.newCall(token, nil); err == nil {
+			t.Fatalf("turn %d: a kept agent made an unscoped call after its turn ended", turn)
+		}
+	}
+}
+
+func TestToolNamesAreTheMCPTools(t *testing.T) {
+	names := toolNames()
+	for _, want := range []string{"execute", "save", browserToolName} {
+		if !slices.Contains(names, want) {
+			t.Errorf("tool names lack %q: %v", want, names)
+		}
+	}
+	definitions, err := toolDefinitions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(definitions) != len(names) {
+		t.Errorf("%d tools are allowed but the server offers %d", len(names), len(definitions))
 	}
 }

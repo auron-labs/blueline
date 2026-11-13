@@ -18,8 +18,10 @@ type Message struct {
 
 // buildAgentPrompt is the request text: the design and project the agent works
 // in, the selection and skill the caller offers (each already worded for the
-// prompt), the conversation so far, and the request.
-func buildAgentPrompt(path string, project *projects.Project, system *mqt.DesignSystemContext, libraries []mqt.LibraryContext, messages []Message, request, selection, skill string) (string, error) {
+// prompt), and the request. The conversation so far is returned apart, for an
+// agent that has no memory of it; the agent's instructions are sent separately
+// too, once per session (see agent.Request).
+func buildAgentPrompt(path string, project *projects.Project, system *mqt.DesignSystemContext, libraries []mqt.LibraryContext, messages []Message, request, selection, skill string) (prompt, history string, err error) {
 	var info strings.Builder
 	fmt.Fprintf(&info, "Current design: %s\n", path)
 	if project != nil {
@@ -39,15 +41,16 @@ func buildAgentPrompt(path string, project *projects.Project, system *mqt.Design
 	if len(messages) > 0 {
 		transcript, err := json.Marshal(messages)
 		if err != nil {
-			return "", fmt.Errorf("encode conversation: %w", err)
+			return "", "", fmt.Errorf("encode conversation: %w", err)
 		}
-		fmt.Fprintf(&info, "Previous conversation:\n%s\n", transcript)
+		history = fmt.Sprintf("Previous conversation:\n%s\n", transcript)
 	}
-	prompt := agent.Instructions + "\n\n" + info.String() + "User request:\n" + request
-	if len(prompt) > agent.Limit {
-		return "", errors.New("The conversation exceeds the agent's 16 MiB input limit. Shorten the request or start a new conversation.") //nolint:revive,staticcheck // shown as is in the agent panel
+	prompt = info.String() + "User request:\n" + request
+	// The largest prompt an agent can be sent is its first, with everything.
+	if len(agent.Instructions)+2+len(history)+len(prompt) > agent.Limit {
+		return "", "", errors.New("The conversation exceeds the agent's 16 MiB input limit. Shorten the request or start a new conversation.") //nolint:revive,staticcheck // shown as is in the agent panel
 	}
-	return prompt, nil
+	return prompt, history, nil
 }
 
 // maxPromptComponents caps the components the prompt names per library; the

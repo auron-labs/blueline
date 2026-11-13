@@ -108,6 +108,15 @@ type TurnStart struct {
 	Images    []string
 	Model     string
 	Effort    string
+	// Conversation keeps the agent's session alive between turns under this
+	// key, with SessionID the one to resume (see agent.Request). Token is the
+	// conversation's, the same on every turn: a kept agent launches its MCP
+	// server once, so the turn's token cannot change under it. Calls carrying
+	// it are refused between turns.
+	Conversation string
+	SessionID    string
+	Token        string
+	OnSession    func(id string)
 	// Socket is the tool socket the agent's MCP server relays to; empty for
 	// the running app's.
 	Socket  string
@@ -124,11 +133,11 @@ func (h *Host) StartTurn(ctx context.Context, t TurnStart) (string, agent.Reques
 	if err != nil {
 		return "", agent.Request{}, err
 	}
-	prompt, err := buildAgentPrompt(t.Design, t.Project, t.System, t.Libraries, t.Messages, t.Request, t.Selection, t.Skill)
+	prompt, history, err := buildAgentPrompt(t.Design, t.Project, t.System, t.Libraries, t.Messages, t.Request, t.Selection, t.Skill)
 	if err != nil {
 		return "", agent.Request{}, err
 	}
-	token, err := h.beginTurn(t.Project, t.Design)
+	token, err := h.beginTurnAs(t.Token, t.Project, t.Design)
 	if err != nil {
 		return "", agent.Request{}, err
 	}
@@ -139,13 +148,30 @@ func (h *Host) StartTurn(ctx context.Context, t TurnStart) (string, agent.Reques
 	}
 	return token, agent.Request{
 		Prompt: prompt, Images: t.Images, Dir: t.WorkDir, Model: t.Model, Effort: t.Effort,
-		Tools:   agent.ToolServer{Command: executable, Args: []string{"mcp"}, Env: env},
+		Instructions: agent.Instructions, History: history,
+		Conversation: t.Conversation, SessionID: t.SessionID, OnSession: t.OnSession,
+		Tools:   agent.ToolServer{Command: executable, Args: []string{"mcp"}, Env: env, Tools: toolNames()},
 		Permit:  t.Permit,
 		OnEvent: t.OnEvent,
 	}, nil
 }
 
+// toolNames are the names of the tools the MCP server offers agents.
+func toolNames() []string {
+	names := make([]string, len(tools))
+	for i, t := range tools {
+		names[i] = t.name
+	}
+	return names
+}
+
 func (h *Host) beginTurn(project *projects.Project, design string) (string, error) {
+	return h.beginTurnAs("", project, design)
+}
+
+// beginTurnAs begins a turn under token, a conversation's, or under a new one
+// when token is empty. A token returns to use when its next turn begins.
+func (h *Host) beginTurnAs(token string, project *projects.Project, design string) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	key := scopeKey(project, design)
@@ -154,9 +180,12 @@ func (h *Host) beginTurn(project *projects.Project, design string) (string, erro
 			return "", fmt.Errorf("An agent is already working in %s. Wait for it to finish or stop it first.", (&agentTurn{project: project, design: design}).scopeName()) //nolint:revive,staticcheck // shown as is in the agent panel
 		}
 	}
-	var raw [8]byte
-	_, _ = rand.Read(raw[:])
-	token := hex.EncodeToString(raw[:])
+	if token == "" {
+		var raw [8]byte
+		_, _ = rand.Read(raw[:])
+		token = hex.EncodeToString(raw[:])
+	}
+	delete(h.endedTurns, token)
 	if h.turns == nil {
 		h.turns = map[string]*agentTurn{}
 	}

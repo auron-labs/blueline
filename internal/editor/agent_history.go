@@ -31,6 +31,10 @@ type storedConversation struct {
 	Created  time.Time       `json:"created"`
 	Updated  time.Time       `json:"updated"`
 	Messages []storedMessage `json:"messages"`
+	// Session is the agent session the conversation continues, and Provider the
+	// agent it belongs to.
+	Session  string `json:"session,omitempty"`
+	Provider string `json:"provider,omitempty"`
 }
 
 type storedMessage struct {
@@ -84,6 +88,9 @@ func (a *editorApp) syncAgentScope() {
 	if p.running || dir == p.scope {
 		return
 	}
+	for _, conversation := range p.conversations {
+		conversation.endSession()
+	}
 	p.scope, p.conversations, p.selected = dir, loadConversations(dir), ""
 	p.historyOpen = false
 }
@@ -131,6 +138,7 @@ func readConversation(path string) (*agentConversation, error) {
 		created:  stored.Created,
 		updated:  stored.Updated,
 		messages: make([]agentMessage, len(stored.Messages)),
+		session:  stored.Session, sessionProvider: stored.Provider,
 	}
 	for i, message := range stored.Messages {
 		if message.Role != "You" && message.Role != "Agent" {
@@ -152,7 +160,7 @@ func (c *agentConversation) save() {
 		return
 	}
 	c.updated = time.Now()
-	stored := storedConversation{Created: c.created, Updated: c.updated, Messages: make([]storedMessage, len(c.messages))}
+	stored := storedConversation{Created: c.created, Updated: c.updated, Messages: make([]storedMessage, len(c.messages)), Session: c.session, Provider: c.sessionProvider}
 	for i, message := range c.messages {
 		stored.Messages[i] = storedMessage{Role: message.Role, Text: message.Text}
 		for _, step := range message.Steps {
@@ -190,6 +198,7 @@ func (a *editorApp) removeConversation(id string) {
 			return
 		}
 	}
+	conversation.endSession()
 	p.conversations = slices.DeleteFunc(p.conversations, func(c *agentConversation) bool { return c.id == id })
 	if p.selected == id {
 		p.selected = ""
@@ -268,6 +277,9 @@ func (a *editorApp) conversationList(c *ui.Context, colors chromePalette) {
 				}
 				row.Children(func() {
 					components.Button(c.Key("open"), "", components.ButtonGhost).Grow(1).MinWidth(0).Height(32).Padding(0, 10).TextAlign(ui.Start).Label("Open conversation " + conversation.title()).OnClick(func() {
+						if p.selected != conversation.id {
+							p.endSession()
+						}
 						p.selected, p.historyOpen = conversation.id, false
 					}).Children(func() {
 						ui.Row(c).FillWidth().Children(func() {

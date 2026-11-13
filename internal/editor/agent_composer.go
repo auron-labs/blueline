@@ -99,6 +99,9 @@ func (a *editorApp) agentProviderRow(c *ui.Context, colors chromePalette) {
 		picker.PopoverMenuButton(func(m *ui.Menu) {
 			for _, provider := range p.providers {
 				if m.Item(provider.Name).Radio(provider.Name == p.provider).Chosen() {
+					if p.provider != provider.Name {
+						p.endSession()
+					}
 					p.provider = provider.Name
 					a.loadAgentOptions()
 				}
