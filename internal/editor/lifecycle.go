@@ -112,6 +112,7 @@ func Run() error {
 		errreport.Capture(err)
 	}
 
+	mygo.App.OnDidBecomeActive(clearAgentBadge)
 	mygo.App.WhenReady(openDashboard)
 	return mygo.App.Run()
 }

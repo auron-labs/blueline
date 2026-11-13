@@ -16,6 +16,7 @@ func TestMain(m *testing.M) {
 	os.Setenv("HOME", home)
 	// StartTurn needs a maquette-cli path; no test launches it.
 	os.Setenv("MAQUETTE_CLI", "/opt/maquette-cli")
+	setBadge = func(int) {} // there is no Dock without a running app
 	code := m.Run()
 	os.RemoveAll(home)
 	os.Exit(code)
