@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 )
@@ -29,6 +30,9 @@ type SystemOp struct {
 	Properties  map[string]any `json:"properties,omitempty"`
 	Text        *string        `json:"text,omitempty"`
 	Component   string         `json:"component,omitempty"`
+	Prefix      string         `json:"prefix,omitempty"`
+	Factor      *float64       `json:"factor,omitempty"`
+	Round       *float64       `json:"round,omitempty"`
 }
 
 // systemOpFields lists the fields each operation accepts; others are typos.
@@ -43,6 +47,7 @@ var systemOpFields = map[string][]string{
 	"removeTextStyle":  {"name"},
 	"setOverview":      {"text"},
 	"setComponentNote": {"component", "text", "group"},
+	"scaleTokens":      {"prefix", "group", "factor", "round"},
 }
 
 // ParseSystemOps decodes an operation list, rejecting unknown operations and
@@ -162,6 +167,8 @@ func (d *Document) applySystemOp(op SystemOp) error {
 		return nil
 	case "setComponentNote":
 		return d.setSystemComponentNote(op)
+	case "scaleTokens":
+		return d.scaleSystemTokens(op)
 	}
 	return fmt.Errorf("unknown op %q", op.Op)
 }
@@ -501,4 +508,79 @@ func themeSummary(theme Theme) string {
 		return "default"
 	}
 	return strings.Join(parts, ", ")
+}
+
+// scaleSystemTokens multiplies the numeric tokens selected by name prefix
+// ("space" takes "space" and "space.*") or catalogue group, in every mode, and
+// rounds each result to the step. Rounding is monotonic, so order holds
+// (values may tie when the step is coarse). Aliases follow their targets.
+func (d *Document) scaleSystemTokens(op SystemOp) error {
+	if op.Factor == nil || *op.Factor <= 0 || math.IsInf(*op.Factor, 0) || math.IsNaN(*op.Factor) {
+		return errors.New("factor must be a positive number")
+	}
+	step := 1.0
+	if op.Round != nil {
+		step = *op.Round
+	}
+	if step <= 0 || math.IsInf(step, 0) || math.IsNaN(step) {
+		return errors.New("round must be a positive step such as 1 or 0.5")
+	}
+	if (op.Prefix == "") == (op.Group == nil) {
+		return errors.New("give prefix (such as \"space\") or group, not both")
+	}
+	var names []string
+	for _, name := range sortedKeys(d.Variables) {
+		if d.scaleSelects(name, op) {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return errors.New("no tokens match; check the prefix or group")
+	}
+	for _, name := range names {
+		if typ := d.Variables[name].Type; typ != "number" {
+			return fmt.Errorf("token $%s is a %s token; scaleTokens only scales number tokens", name, typ)
+		}
+	}
+	scale := func(raw any) (any, error) {
+		if _, alias := VarName(raw); alias {
+			return raw, nil
+		}
+		n, ok := Number(raw)
+		if !ok {
+			return nil, fmt.Errorf("%v is not a number", raw)
+		}
+		return math.Round(n**op.Factor/step) * step, nil
+	}
+	for _, name := range names {
+		variable := d.Variables[name]
+		entries, themed := variable.Value.([]any)
+		if !themed {
+			value, err := scale(variable.Value)
+			if err != nil {
+				return fmt.Errorf("token $%s: %w", name, err)
+			}
+			variable.Value = value
+			continue
+		}
+		for _, item := range entries {
+			entry, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			value, err := scale(entry["value"])
+			if err != nil {
+				return fmt.Errorf("token $%s: %w", name, err)
+			}
+			entry["value"] = value
+		}
+	}
+	return nil
+}
+
+func (d *Document) scaleSelects(name string, op SystemOp) bool {
+	if op.Group != nil {
+		return strings.EqualFold(d.DesignSystem().Tokens[name].Group, *op.Group)
+	}
+	return name == op.Prefix || strings.HasPrefix(name, strings.TrimSuffix(op.Prefix, ".")+".")
 }

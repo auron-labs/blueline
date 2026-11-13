@@ -46,6 +46,8 @@ Use the actual token references, text style names and component IDs returned by 
 
     doc.set(id, "descendants", {"nested-button/button-label": {content: "Continue"}});
 
+`check_design` also reports `low-contrast` (text whose colour is under 4.5:1 against the nearest filled ancestor, or the white canvas, 3:1 for large text; fix the text fill, or pass `{fill: false}` to `applyTextStyle` for labels outside the system's surfaces) and `generated-id` (a reusable component or its layers still named `frame-4`, `ref-14`: give them readable ids at creation, `id: "button-label"`, so overrides and `descendants` paths are legible). `bind:true` does not change either.
+
 ## Layout, clipping and effects
 
 - `justifyContent` (main axis) is `start` (default), `center`, `end`, `space_between` or `space_around`; `alignItems` (cross axis) is `start` (default), `center` or `end`. They apply to frames with `layout: "horizontal"` or `"vertical"`.
@@ -57,7 +59,7 @@ Use the actual token references, text style names and component IDs returned by 
 
 ## Text styles
 
-With a design system attached (or when editing the system itself), every text node takes a named text style instead of literal font sizes, weights and families: `doc.applyTextStyle(id, "caption")` sets each of the style's properties (font family, size, weight, letter spacing, colour, style, and line height when the style has it) to the style's token references and returns the property names. An unknown style throws and lists the available names; a non-text node throws. In `doc.create` and `doc.createTree`, `textStyle: "caption"` does the same for a new text node; properties you also pass win over the style's. It works the same in an instance's overrides: a `descendants` entry for a text layer, text nodes in slot content, and `doc.setOverride`.
+With a design system attached (or when editing the system itself), every text node takes a named text style instead of literal font sizes, weights and families: `doc.applyTextStyle(id, "caption")` sets each of the style's properties (font family, size, weight, letter spacing, colour, style, and line height when the style has it) to the style's token references and returns the property names. Pass `{fill: false}` as a third argument to keep the node's own colour: a style's colour suits the mode it was written for, and a light text colour on a canvas label is unreadable. An unknown style throws and lists the available names; a non-text node throws. In `doc.create` and `doc.createTree`, `textStyle: "caption"` does the same for a new text node; properties you also pass win over the style's. It works the same in an instance's overrides: a `descendants` entry for a text layer, text nodes in slot content, and `doc.setOverride`.
 
         const label = doc.create("text", {content: "Updated 2m ago", textStyle: "caption"}, card);
 
@@ -104,8 +106,9 @@ Layout is computed from the design as it stands inside the call, so read bounds 
     doc.get(row, "width");           // "fill_container"
 
 - `doc.bounds(id)` is `{x, y, width, height}` in document coordinates after layout, or `null`. Pass an array of ids for a map by id. A node inside an instance is addressed by the instance id and a path from `doc.descendants`, such as `"card-1/nested-button/button-label"`.
-- `doc.tree([id], [depth])` is a compact outline for finding your way around a large design: each entry has `id`, `type`, `name`, a text layer's `content`, and `children` down to `depth` (default 2), below which it has `childCount` instead. Without an id it covers the whole design. Pass a child's id to go deeper.
-- `doc.resizeHeight(id, height)` sets a node's height and adds the same change to every ancestor with a fixed height, returning the ids it changed. Layers below it in a frame without auto layout stay where they are; move them with `doc.move`.
+- `doc.tree([id], [depth], [{props}])` is a compact outline for finding your way around a large design: each entry has `id`, `type`, `name`, a text layer's `content`, and `children` down to `depth` (default 2), below which it has `childCount` instead. Without an id it covers the whole design. Pass a child's id to go deeper. `props: ["fill", "width"]` adds those properties to every entry (as stored, so tokens stay `$refs`); `props: true` adds all of them except `children`. Use it instead of writing your own walker over `doc.get`.
+- To grow a fixed-height parent when a child grows, use `doc.resizeHeight(id, height)`, not hand-summed heights: it sets the node's height and adds the same change to every ancestor with a fixed height, returning the ids it changed. Layers below it in a frame without auto layout stay where they are; move them with `doc.move`.
+- `doc.scale(idOrIds, factor, [{anchor}])` makes a layer bigger or smaller the way the scale tool does: children, type size, spacing, radii, strokes and effects all scale, and it returns the new bounds (one object for an id, a map by id for a list). `anchor` is the fixed point: `"topLeft"` of the targets (default), `"center"` or `{x, y}`. Use `scale` for "make it bigger/smaller"; resizing a frame only adds empty space. Values bound to a token (`$space.md`, a text style's size) are not scaled, so on a design that uses a system the bound parts stay put: scale the system's tokens instead with `update_design_system` `scaleTokens`. Instances scale through overrides, not by changing their component.
 - `doc.get(id)` is the node's stored properties plus `id`, `type` and its child ids; `doc.get(id, key)` is one of those values (variable references stay as written).
 - `doc.move(id, x, y)` sets `x` and `y`. They are relative to the parent, and children of an auto layout frame ignore them; use `reorder` there.
 - `doc.reparent(id, parentId|null, [index])` moves a node under another parent (`null` = top level), at the end unless `index` is given. `x` and `y` are kept as written, so the node may move on the canvas.

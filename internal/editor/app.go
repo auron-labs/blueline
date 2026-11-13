@@ -1604,6 +1604,7 @@ func openCanvas(doc *mygo.Document[*mqt.Document]) *canvas {
 		s.LoadDocumentFonts()
 		s.loadMissingFonts()
 		s.InvalidateLayout()
+		appTools.LibraryReplaced(doc.Path(), s.Session)
 	})
 	return s
 }

@@ -19,5 +19,10 @@ func (s *canvas) refreshSavedSystem(path string, conflict, deleted bool) {
 		return
 	}
 	s.systemSavedPath, s.systemSavedBytes = path, raw
+	// Open designs already show the in-memory system (see tools.Host.trackLibrary),
+	// so a save of what they show changes nothing for them.
+	if current, err := s.Doc.Bytes(); err == nil && string(current) == string(raw) {
+		return
+	}
 	appTools.RefreshSystemConsumers(path, s.Session)
 }

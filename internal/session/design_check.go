@@ -12,6 +12,7 @@ func (s *Session) CheckFindings() []mqt.BindingFinding {
 		findings := append([]mqt.BindingFinding{}, s.Doc.CheckBindings()...)
 		s.derived.findings, s.derived.findingsSet = append(findings, s.iconFindings()...), true
 		s.derived.findings = append(s.derived.findings, s.Layout().OverlapFindings()...)
+		s.derived.findings = append(s.derived.findings, s.Doc.CheckQuality()...)
 	}
 	return append([]mqt.BindingFinding{}, s.derived.findings...)
 }

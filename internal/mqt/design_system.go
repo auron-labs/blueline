@@ -1,8 +1,10 @@
 package mqt
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -99,12 +101,18 @@ func NewDesignSystem(title string) *Document {
 }
 
 func ReadDesignSystem(path string) (*Document, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
+	var src io.Reader
+	if contents, open := openLibraryContents(path); open {
+		src = bytes.NewReader(contents)
+	} else {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		src = f
 	}
-	defer f.Close()
-	d, err := Parse(f, filepath.Dir(path))
+	d, err := Parse(src, filepath.Dir(path))
 	if err != nil {
 		return nil, err
 	}

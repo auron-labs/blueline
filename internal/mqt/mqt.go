@@ -536,15 +536,24 @@ func (d *Document) loadLibrariesFrom(importing map[string]bool, cached *Document
 			d.libErrs[alias] = err
 			return err
 		}
-		f, err := os.Open(path)
-		if err != nil {
-			d.libErrs[alias] = fmt.Errorf("import %q: %w", rel, err)
-			continue
+		var src io.Reader
+		var file *os.File
+		if contents, open := openLibraryContents(path); open {
+			src = bytes.NewReader(contents)
+		} else {
+			f, err := os.Open(path)
+			if err != nil {
+				d.libErrs[alias] = fmt.Errorf("import %q: %w", rel, err)
+				continue
+			}
+			file, src = f, f
 		}
 		importing[path] = true
-		lib, err := parseDocument(f, filepath.Dir(path), importing, nil)
+		lib, err := parseDocument(src, filepath.Dir(path), importing, nil)
 		delete(importing, path)
-		f.Close()
+		if file != nil {
+			file.Close()
+		}
 		if err != nil {
 			d.libErrs[alias] = fmt.Errorf("import %q: %w", rel, err)
 			if errors.Is(err, ErrCyclicImport) {

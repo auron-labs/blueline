@@ -332,7 +332,8 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 	}
 
 	// applyTextStyle(id, name) binds a text node to a text style's tokens.
-	doc["applyTextStyle"] = func(id, name string) ([]string, error) {
+	// opts.fill === false leaves the node's own fill alone.
+	doc["applyTextStyle"] = func(id, name string, opts ...map[string]any) ([]string, error) {
 		n, err := mustFind(id)
 		if err != nil {
 			return nil, err
@@ -343,6 +344,10 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		style, err := textStyleProps(d, name)
 		if err != nil {
 			return nil, err
+		}
+		if len(opts) > 0 && opts[0]["fill"] == false {
+			style = maps.Clone(style)
+			delete(style, "fill")
 		}
 		applied := slices.Sorted(maps.Keys(style))
 		for _, property := range applied {
@@ -394,8 +399,8 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 	// tree([id], [depth]) → an outline small enough to read back from a design
 	// of thousands of layers: id, type, name and text content, with deeper
 	// levels reduced to a childCount.
-	var outline func(n *mqt.Node, depth int) map[string]any
-	outline = func(n *mqt.Node, depth int) map[string]any {
+	var outline func(n *mqt.Node, depth int, props treeProps) map[string]any
+	outline = func(n *mqt.Node, depth int, props treeProps) map[string]any {
 		entry := map[string]any{"id": n.ID, "type": n.Type}
 		if name := n.Str("name"); name != "" {
 			entry["name"] = name
@@ -403,6 +408,7 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		if n.Type == "text" {
 			entry["content"] = session.Truncate(n.Str("content"), 40)
 		}
+		props.addTo(entry, n)
 		switch {
 		case len(n.Children) == 0:
 		case depth <= 0:
@@ -410,13 +416,17 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		default:
 			children := make([]map[string]any, len(n.Children))
 			for i, child := range n.Children {
-				children[i] = outline(child, depth-1)
+				children[i] = outline(child, depth-1, props)
 			}
 			entry["children"] = children
 		}
 		return entry
 	}
-	doc["tree"] = func(id, depthArg any) (any, error) {
+	doc["tree"] = func(id, depthArg any, opts ...map[string]any) (any, error) {
+		props, err := treePropsFrom(opts)
+		if err != nil {
+			return nil, err
+		}
 		depth := 2
 		if depthArg != nil {
 			var err error
@@ -430,13 +440,40 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		}
 		if parent != nil {
 			note(false, parent.ID)
-			return outline(parent, depth), nil
+			return outline(parent, depth, props), nil
 		}
 		roots := make([]map[string]any, len(d.Children))
 		for i, root := range d.Children {
-			roots[i] = outline(root, depth)
+			roots[i] = outline(root, depth, props)
 		}
 		return roots, nil
+	}
+
+	// scale(idOrIds, factor, [{anchor}]) scales the subtrees like the scale tool
+	// and returns their new bounds (an object for one id, a map by id for a list).
+	doc["scale"] = func(arg any, factor float64, opts ...map[string]any) (any, error) {
+		ids, single, err := scaleTargets(arg)
+		if err != nil {
+			return nil, err
+		}
+		before := d.Layout(meas)
+		anchor, err := scaleAnchor(before, ids, opts)
+		if err != nil {
+			return nil, err
+		}
+		if err := d.ScaleNodes(ids, factor, anchor, meas); err != nil {
+			return nil, err
+		}
+		note(true, ids...)
+		after := d.Layout(meas)
+		if single {
+			return layoutBounds(after, ids[0]), nil
+		}
+		out := map[string]any{}
+		for _, id := range ids {
+			out[id] = layoutBounds(after, id)
+		}
+		return out, nil
 	}
 
 	// resizeHeight(id, height) sets a node's height and adds the same change
@@ -632,4 +669,108 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		note(true, refID)
 		return d.ClearOverride(ref, path, keys...), nil
 	}
+}
+
+// treeProps says which properties doc.tree adds to each entry: all of them
+// (except children) or the listed keys.
+type treeProps struct {
+	all  bool
+	keys []string
+}
+
+func treePropsFrom(opts []map[string]any) (treeProps, error) {
+	if len(opts) == 0 {
+		return treeProps{}, nil
+	}
+	switch v := opts[0]["props"].(type) {
+	case nil:
+		return treeProps{}, nil
+	case bool:
+		return treeProps{all: v}, nil
+	case []any:
+		keys := make([]string, len(v))
+		for i, item := range v {
+			key, ok := item.(string)
+			if !ok {
+				return treeProps{}, errors.New("doc.tree props must be true or an array of property names")
+			}
+			keys[i] = key
+		}
+		return treeProps{keys: keys}, nil
+	}
+	return treeProps{}, errors.New("doc.tree props must be true or an array of property names")
+}
+
+func (p treeProps) addTo(entry map[string]any, n *mqt.Node) {
+	if p.all {
+		for key, value := range n.Props {
+			entry[key] = mqt.CloneValue(value)
+		}
+		return
+	}
+	for _, key := range p.keys {
+		if value, ok := n.Props[key]; ok {
+			entry[key] = mqt.CloneValue(value)
+		}
+	}
+}
+
+// scaleTargets reads doc.scale's first argument: one id or a list of ids.
+func scaleTargets(arg any) (ids []string, single bool, err error) {
+	switch v := arg.(type) {
+	case string:
+		return []string{v}, true, nil
+	case []any:
+		for _, item := range v {
+			id, ok := item.(string)
+			if !ok {
+				return nil, false, errors.New("doc.scale needs a node id or an array of node ids")
+			}
+			ids = append(ids, id)
+		}
+		if len(ids) > 0 {
+			return ids, false, nil
+		}
+	}
+	return nil, false, errors.New("doc.scale needs a node id or an array of node ids")
+}
+
+// scaleAnchor is the fixed point of a scale: opts.anchor is "topLeft" (the
+// default, the top-left of the targets' joint bounds), "center", or {x, y} in
+// document coordinates.
+func scaleAnchor(laid *mqt.LaidOut, ids []string, opts []map[string]any) (mqt.Point, error) {
+	var anchor any = "topLeft"
+	if len(opts) > 0 && opts[0]["anchor"] != nil {
+		anchor = opts[0]["anchor"]
+	}
+	if m, ok := anchor.(map[string]any); ok {
+		x, okX := mqt.Number(m["x"])
+		y, okY := mqt.Number(m["y"])
+		if !okX || !okY {
+			return mqt.Point{}, errors.New("doc.scale anchor {x, y} needs numbers")
+		}
+		return mqt.Point{X: x, Y: y}, nil
+	}
+	var joint mqt.Rect
+	for i, id := range ids {
+		e := laid.Find(id)
+		if e == nil {
+			return mqt.Point{}, fmt.Errorf("no node %q to scale", id)
+		}
+		box := laid.Boxes[e]
+		if i == 0 {
+			joint = box
+			continue
+		}
+		right, bottom := max(joint.X+joint.W, box.X+box.W), max(joint.Y+joint.H, box.Y+box.H)
+		joint.X, joint.Y = min(joint.X, box.X), min(joint.Y, box.Y)
+		joint.W, joint.H = right-joint.X, bottom-joint.Y
+	}
+	switch anchor {
+	case "topLeft":
+		return mqt.Point{X: joint.X, Y: joint.Y}, nil
+	case "center":
+		return mqt.Point{X: joint.X + joint.W/2, Y: joint.Y + joint.H/2}, nil
+	}
+	return mqt.Point{}, errors.New(`doc.scale anchor must be "topLeft", "center" or {x, y}`)
 }

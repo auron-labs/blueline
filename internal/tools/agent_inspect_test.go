@@ -606,3 +606,55 @@ func TestExecuteMakeComponentOrigin(t *testing.T) {
 		t.Errorf("component origins and instances = %s, want %s", jsonOf(t, got), want)
 	}
 }
+
+func TestExecuteTreeProps(t *testing.T) {
+	f := newInspectFixture(t)
+	got := f.mustExecute(`
+		const a = doc.create("frame", {name: "Page", width: 100, height: 100, fill: "#ffffff", gap: 4});
+		doc.create("rectangle", {width: 10, height: 10, fill: "#000000"}, a);
+		return {listed: doc.tree(a, 1, {props: ["fill", "gap", "missing"]}), all: doc.tree(a, 1, {props: true}), plain: doc.tree(a, 1)};`).(map[string]any)
+	listed := got["listed"].(map[string]any)
+	child := listed["children"].([]any)[0].(map[string]any)
+	if listed["fill"] != "#ffffff" || listed["gap"] != 4. || listed["missing"] != nil || child["fill"] != "#000000" || child["gap"] != nil {
+		t.Errorf("listed props = %v", listed)
+	}
+	all := got["all"].(map[string]any)
+	if all["width"] != 100. || all["children"] == nil || len(all["children"].([]any)[0].(map[string]any)) < 4 {
+		t.Errorf("all props = %v", all)
+	}
+	if plain := got["plain"].(map[string]any); plain["fill"] != nil {
+		t.Errorf("default tree carries props: %v", plain)
+	}
+}
+
+func TestExecuteScaleScalesContentsAndReturnsBounds(t *testing.T) {
+	f := newInspectFixture(t)
+	got := f.mustExecute(`
+		const a = doc.create("frame", {x: 100, y: 50, width: 100, height: 40, layout: "none"});
+		const r = doc.create("rectangle", {x: 10, y: 10, width: 20, height: 10, fill: "$unscaled"}, a);
+		const box = doc.scale(a, 2);
+		const centred = doc.scale([a], 0.5, {anchor: "center"});
+		return {a, box, centred};`).(map[string]any)
+	box := got["box"].(map[string]any)
+	if box["x"] != 100. || box["y"] != 50. || box["width"] != 200. || box["height"] != 80. {
+		t.Errorf("scaled bounds = %v", box)
+	}
+	centred := got["centred"].(map[string]any)[got["a"].(string)].(map[string]any)
+	if centred["width"] != 100. || centred["x"] != 150. {
+		t.Errorf("centred bounds = %v", centred)
+	}
+	f.rejects(`doc.scale("ghost", 2)`, "ghost")
+	f.rejects(`doc.scale("`+got["a"].(string)+`", 0)`, "positive")
+}
+
+func TestExecuteApplyTextStyleCanKeepFill(t *testing.T) {
+	f := newInspectFixtureFrom(t, strings.Replace(textStyleDesign, `"fontFamily":"$type.caption.family"`, `"fontFamily":"$type.caption.family","fill":"$color.ink"`, 1))
+	f.editsOne(`doc.set("title", "fill", "#ff0000"); doc.applyTextStyle("title", "caption", {fill: false})`)
+	if got := f.mustExecute(`doc.get("title")`).(map[string]any); got["fill"] != "#ff0000" || got["fontSize"] != "$type.caption.size" {
+		t.Errorf("fill:false changed the fill or skipped the rest: %v", got)
+	}
+	f.editsOne(`doc.applyTextStyle("title", "caption")`)
+	if got := f.mustExecute(`doc.get("title", "fill")`); got != "$color.ink" {
+		t.Errorf("default applyTextStyle fill = %v", got)
+	}
+}

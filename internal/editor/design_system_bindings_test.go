@@ -430,13 +430,13 @@ func TestSystemSaveRefreshAndExternalReloadPreserveConsumerHistory(t *testing.T)
 		t.Fatal(err)
 	}
 	source.refreshSavedSystem(path, false, false)
-	if invalidations != 0 {
-		t.Fatal("unsaved system edits refreshed consumers")
+	if invalidations != 1 {
+		t.Fatal("unsaved system edit did not repaint consumer")
 	}
 	saveBindingDocument(t, lib, path)
 	source.refreshSavedSystem(path, false, false)
 	if invalidations != 1 {
-		t.Fatal("completed save did not repaint consumer")
+		t.Fatal("saving what the consumer already shows repainted it again")
 	}
 	if color, err := s.Doc.Eval("$romlin:color.action.primary", nil); err != nil || color != "#123456" {
 		t.Fatalf("save did not refresh binding: %v,%v", color, err)
@@ -457,6 +457,7 @@ func TestSystemSaveRefreshAndExternalReloadPreserveConsumerHistory(t *testing.T)
 		t.Fatal("library undo failed")
 	}
 	saveBindingDocument(t, lib, path)
+	source.WS.Dirty = false // a save clears it; the file is then what consumers read
 	source.refreshSavedSystem(path, false, false)
 	if color, _ := s.Doc.Eval("$romlin:color.action.primary", nil); color != "#B5A8DC" {
 		t.Fatal("library undo followed by save did not refresh consumer")

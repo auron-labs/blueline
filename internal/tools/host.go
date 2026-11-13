@@ -28,6 +28,9 @@ type Host struct {
 
 	libStore *libraries.Store // the component library store; nil is the per-user one
 
+	hooked   map[*session.Session]bool // library sessions whose edits refresh consumers
+	openLibs openLibraries             // unsaved contents of open .lib.mqt designs, for importing designs
+
 	failedSnippets map[string]string // editId → latest failed execute snippet, kept for `edits` retries
 	editSeq        int
 }
@@ -49,6 +52,7 @@ func (h *Host) RegisterSession(oldPath, newPath string, s *session.Session) {
 		}
 		h.sessions[newPath] = s
 	}
+	h.trackLibrary(oldPath, newPath, s)
 }
 
 // UnregisterSession removes the design at path, if s is still the session
@@ -56,6 +60,8 @@ func (h *Host) RegisterSession(oldPath, newPath string, s *session.Session) {
 func (h *Host) UnregisterSession(path string, s *session.Session) {
 	if h.sessions[path] == s {
 		delete(h.sessions, path)
+		h.openLibs.forget(path)
+		delete(h.hooked, s)
 	}
 }
 

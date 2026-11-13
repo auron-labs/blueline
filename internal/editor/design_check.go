@@ -51,6 +51,8 @@ func findingDetail(f mqt.BindingFinding) string {
 		return fmt.Sprintf("%s uses %v, which the design system doesn't have", mqt.PropertyLabel(f.Property), f.Value)
 	case mqt.FindingUnknownIcon:
 		return "Icon can't be drawn: " + f.Problem
+	case mqt.FindingGeneratedID, mqt.FindingLowContrast:
+		return f.Problem
 	}
 	return "Copy of " + f.Component + " that is no longer linked to it"
 }
