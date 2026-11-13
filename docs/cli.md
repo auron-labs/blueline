@@ -7,7 +7,7 @@ Maquette ships as two programs built from the same code:
 - `Maquette.app` (`cmd/maquette`) is the desktop app. It reads no command-line arguments.
 - `maquette-cli` (`cmd/maquette-cli`) runs every headless command.
 
-From source, run it with `go run ./cmd/maquette-cli <command>`. An unknown command prints usage and exits with status 2.
+From source, run it with `go run ./cmd/maquette-cli <command>`. An unknown command or flag, or a missing argument, prints the problem and exits with status 2.
 
 ## Commands
 
@@ -21,12 +21,11 @@ From source, run it with `go run ./cmd/maquette-cli <command>`. An unknown comma
 | `agent ...` | Runs a local agent on a design. See [Run an agent without the app](#run-an-agent-without-the-app). |
 | `exec <file.mqt> <script.js\|->` | Runs an `execute` snippet on a design and saves it. See [Run a script](#run-a-script). |
 | `interactive -i <file.mqt>` | Calls tools by name from a line-based shell. See [Call tools from a shell](#call-tools-from-a-shell). |
-| `serve-tools <file.mqt>` | Serves the MCP tool socket. |
-| `mcp` | Runs a stdio MCP server for the running app. |
+| `mcp [--project dir]` | Runs a stdio MCP server for the running app, or for the project's files when the app is not running. See [Use with other MCP clients](#use-with-other-mcp-clients). |
 | `mcp install [--project dir]` | Adds the MCP server to the project's `.mcp.json`. See [Use with other MCP clients](#use-with-other-mcp-clients). |
 | `version` | Prints the version and build revision. |
 
-`maquette-cli help` lists the commands and their flags.
+`maquette-cli help` lists the commands, and `maquette-cli help <command>` shows a command's arguments and flags. `maquette-cli completion <shell>` prints shell completions for bash, zsh, fish or PowerShell.
 
 ## Install the command
 
@@ -60,7 +59,11 @@ MCP, the Model Context Protocol, lets a tool call Maquette's design tools. To us
 1. [Install the command](#install-the-command).
 2. Configure the client to run `maquette-cli mcp` over stdio. For clients that read a project's `.mcp.json`, such as Claude Code, run `maquette-cli mcp install` in the project folder, or pass `--project dir`. It adds a `maquette` server to the file, creating it when missing, and leaves the other servers alone. If a `maquette` server is already there, it changes nothing.
 
-The command relays to the running app. These clients are not confined to a project. The available tools are listed in the [tool reference](agent.md#tools). The implementation tracking tools are offered only when the project the client starts in has [turned tracking on](implementation.md).
+When the Maquette app is running, the command passes each call to it, so edits appear live in the open editor and can be undone there. These clients are not confined to a project.
+
+When the app is not running, the command works on the project's files directly, with no window or display. The project is the current directory, or `--project dir`. Designs open when a tool first uses them, and edits are written to the file when the client calls `save`. Edits keep the same version history as in the app, and `rename_design` renames the design file. Anything that needs a decision from you is refused, and `browser` needs the app. The command picks which of the two it uses when it starts, so start it again after you open or quit the app.
+
+The available tools are listed in the [tool reference](agent.md#tools). The implementation tracking tools are offered only when the project the client starts in has [turned tracking on](implementation.md).
 
 ## Run an agent without the app
 
@@ -102,7 +105,7 @@ With `--in` and no prompt, the design is exported without running an agent.
 | Saving | The design is saved when the turn ends, including when it fails or is interrupted with Ctrl-C, which stops the agent process. Edits are validated one by one, so the file is always a valid design. |
 | Permissions | No one is there to approve a request. Deleting a design, or any other action beyond Maquette's own tools, is denied and reported. There is no approve-all option. |
 | Browser | `browser` tool actions need the app and report so. |
-| History | Headless runs keep no version history. |
+| History | Versions are kept as in the app: before the agent changes a design, and when it is saved. They appear in the app's version list for that design. |
 
 | Exit status | Meaning |
 | --- | --- |

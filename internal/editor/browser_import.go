@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"maquette/internal/errreport"
 	"maquette/internal/mqt"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -31,7 +31,7 @@ const pickPollInterval = 150 * time.Millisecond
 func (a *editorApp) importPageContent(page *mygo.Page, rootExpr string, isPage bool, place func() (x, y float64), done func(error)) {
 	go func() {
 		defer errreport.Recover()
-		capture, err := tools.CaptureDOM(page, rootExpr, isPage)
+		capture, err := toolhost.CaptureDOM(page, rootExpr, isPage)
 		a.win.Update(func() {
 			if err == nil {
 				x, y := place()
@@ -85,15 +85,15 @@ func (a *editorApp) screenshotBrowser() {
 		a.startPick(true)
 		return
 	case "Full page":
-		a.screenshotPage(tools.ShotPage, "document.documentElement")
+		a.screenshotPage(toolhost.ShotPage, "document.documentElement")
 	default:
-		a.screenshotPage(tools.ShotVisible, "")
+		a.screenshotPage(toolhost.ShotVisible, "")
 	}
 }
 
 // screenshotPage captures in the background, then places the image on the UI
 // thread.
-func (a *editorApp) screenshotPage(scope tools.ShotScope, rootExpr string) {
+func (a *editorApp) screenshotPage(scope toolhost.ShotScope, rootExpr string) {
 	b := &a.browser
 	b.importing, b.notice = true, ""
 	page := a.panePage()
@@ -104,7 +104,7 @@ func (a *editorApp) screenshotPage(scope tools.ShotScope, rootExpr string) {
 	}()
 }
 
-func (a *editorApp) placeShot(shot tools.PageShot, err error) error {
+func (a *editorApp) placeShot(shot toolhost.PageShot, err error) error {
 	if err != nil {
 		return err
 	}
@@ -139,12 +139,12 @@ func (a *editorApp) startPick(forShot bool) {
 			return
 		}
 		if forShot {
-			shot, err := a.panePage().Capture(context.Background(), tools.ShotElement, fmt.Sprintf("window[%q].el", token))
+			shot, err := a.panePage().Capture(context.Background(), toolhost.ShotElement, fmt.Sprintf("window[%q].el", token))
 			forgetPick(page, token)
 			a.win.Update(func() { a.endPick(token, a.placeShot(shot, err)) })
 			return
 		}
-		capture, err := tools.CaptureDOM(page, fmt.Sprintf("window[%q].el", token), false)
+		capture, err := toolhost.CaptureDOM(page, fmt.Sprintf("window[%q].el", token), false)
 		forgetPick(page, token)
 		a.win.Update(func() {
 			if err == nil {

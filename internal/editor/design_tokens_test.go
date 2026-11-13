@@ -8,7 +8,7 @@ import (
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
 	"maquette/internal/session"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"math"
 	"os"
 	"path/filepath"
@@ -272,7 +272,7 @@ func TestTokenInterchangePreviewCancelPartialAndExport(t *testing.T) {
 
 func TestTokenInterchangeAttachedImportUsesReopenedSource(t *testing.T) {
 	previous := appTools
-	appTools = tools.NewHost(appEnv{})
+	appTools = toolhost.NewHost(appEnv{})
 	t.Cleanup(func() { appTools = previous })
 	path := filepath.Join(t.TempDir(), "source.lib.mqt")
 	first := session.New(mqt.NewDesignSystem("Source"))

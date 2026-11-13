@@ -5,7 +5,7 @@ import (
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
 	"maquette/internal/session"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"testing"
@@ -38,7 +38,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		}
 		saveSystemUIArtifact(t, catalogue, "romlin-"+section+"-cabinet.png")
 	}
-	d, err := tools.LoadDesign(consumerPath)
+	d, err := toolhost.LoadDesign(consumerPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	saveBindingDocument(t, library, systemPath)
-	reopened, err := tools.LoadDesign(consumerPath)
+	reopened, err := toolhost.LoadDesign(consumerPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		t.Fatal("selected-mode export lost values or aliases", got)
 	}
 	saveBindingDocument(t, d, consumerPath)
-	if _, err := tools.LoadDesign(consumerPath); err != nil {
+	if _, err := toolhost.LoadDesign(consumerPath); err != nil {
 		t.Fatal("final consumer reopen", err)
 	}
 }

@@ -2,6 +2,9 @@
 package appdata
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -14,6 +17,45 @@ func Dir() (string, error) {
 		return "", err
 	}
 	return filepath.Join(base, "maquette"), nil
+}
+
+// HistoryDir returns the folder holding the saved versions of designs, which
+// the app and the headless commands share. It is not created.
+func HistoryDir() (string, error) {
+	dir, err := Dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "History"), nil
+}
+
+// MoveHistory moves the history folder from legacy, where earlier releases
+// kept it, to HistoryDir. It does nothing when legacy is missing or HistoryDir
+// exists, which includes both being the same folder on a case-insensitive
+// volume.
+func MoveHistory(legacy string) error {
+	dir, err := HistoryDir()
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(legacy); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("check the old history folder: %w", err)
+	}
+	if _, err := os.Stat(dir); err == nil {
+		return nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("check the history folder: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o750); err != nil {
+		return fmt.Errorf("create the history folder's parent: %w", err)
+	}
+	if err := os.Rename(legacy, dir); err != nil {
+		return fmt.Errorf("move the history folder: %w", err)
+	}
+	return nil
 }
 
 // WriteFileAtomic replaces path through a temporary file in the same

@@ -14,7 +14,7 @@ import (
 	"image"
 	"image/draw"
 	"image/png"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"math"
 	"time"
 )
@@ -40,7 +40,7 @@ type shotMeasure struct {
 // capturePage photographs the page, or the element rootExpr evaluates to.
 // grab returns a PNG of what the view shows. It blocks, so callers keep it
 // off the UI thread.
-func capturePage(ctx context.Context, page tools.PageScripts, grab func() ([]byte, error), scope tools.ShotScope, rootExpr string) (tools.PageShot, error) {
+func capturePage(ctx context.Context, page toolhost.PageScripts, grab func() ([]byte, error), scope toolhost.ShotScope, rootExpr string) (toolhost.PageShot, error) {
 	ctx, cancel := context.WithTimeout(ctx, shotTimeout)
 	defer cancel()
 	run := func(args string) (string, error) {
@@ -52,67 +52,67 @@ func capturePage(ctx context.Context, page tools.PageScripts, grab func() ([]byt
 		return text, nil
 	}
 	root := "null"
-	if scope != tools.ShotVisible {
+	if scope != toolhost.ShotVisible {
 		root = rootExpr
 	}
-	text, err := run(fmt.Sprintf("'measure', %s, %t", root, scope == tools.ShotPage))
+	text, err := run(fmt.Sprintf("'measure', %s, %t", root, scope == toolhost.ShotPage))
 	if err != nil {
-		return tools.PageShot{}, err
+		return toolhost.PageShot{}, err
 	}
 	var m shotMeasure
 	if err := json.Unmarshal([]byte(text), &m); err != nil {
-		return tools.PageShot{}, errors.New("the page returned nothing")
+		return toolhost.PageShot{}, errors.New("the page returned nothing")
 	}
 	if m.Region.W > maxShotSide || m.Region.H > maxShotSide {
-		return tools.PageShot{}, fmt.Errorf("the area is %.0f x %.0f pixels, too large to capture; choose a smaller element", m.Region.W, m.Region.H)
+		return toolhost.PageShot{}, fmt.Errorf("the area is %.0f x %.0f pixels, too large to capture; choose a smaller element", m.Region.W, m.Region.H)
 	}
-	if scope == tools.ShotVisible {
+	if scope == toolhost.ShotVisible {
 		data, err := grab()
 		if err != nil {
-			return tools.PageShot{}, fmt.Errorf("capture failed: %w", err)
+			return toolhost.PageShot{}, fmt.Errorf("capture failed: %w", err)
 		}
 		img, err := png.Decode(bytes.NewReader(data))
 		if err != nil {
-			return tools.PageShot{}, fmt.Errorf("capture failed: %w", err)
+			return toolhost.PageShot{}, fmt.Errorf("capture failed: %w", err)
 		}
 		ratio, err := shotRatio(img, m)
 		if err != nil {
-			return tools.PageShot{}, err
+			return toolhost.PageShot{}, err
 		}
 		b := img.Bounds()
-		return tools.PageShot{PNG: data, Width: float64(b.Dx()) / ratio, Height: float64(b.Dy()) / ratio}, nil
+		return toolhost.PageShot{PNG: data, Width: float64(b.Dx()) / ratio, Height: float64(b.Dy()) / ratio}, nil
 	}
 	defer func() {
 		_, _ = page.EvalContext(context.WithoutCancel(ctx), fmt.Sprintf("(%s)('restore')", pageShotJS))
 	}()
 
 	scrollRoot := "null"
-	if scope == tools.ShotElement {
+	if scope == toolhost.ShotElement {
 		scrollRoot = rootExpr
 	}
 	var canvas *shotCanvas
 	tiles := shotTiles(m.Region, m.VW, m.VH)
 	for i, want := range tiles {
-		text, err := run(fmt.Sprintf("'scroll', %s, %g, %g, %t", scrollRoot, want[0], want[1], i > 0 || scope == tools.ShotElement))
+		text, err := run(fmt.Sprintf("'scroll', %s, %g, %g, %t", scrollRoot, want[0], want[1], i > 0 || scope == toolhost.ShotElement))
 		if err != nil {
-			return tools.PageShot{}, err
+			return toolhost.PageShot{}, err
 		}
 		var got [2]float64
 		if err := json.Unmarshal([]byte(text), &got); err != nil {
-			return tools.PageShot{}, errors.New("the page returned nothing")
+			return toolhost.PageShot{}, errors.New("the page returned nothing")
 		}
 		data, err := grab()
 		if err != nil {
-			return tools.PageShot{}, fmt.Errorf("capture failed: %w", err)
+			return toolhost.PageShot{}, fmt.Errorf("capture failed: %w", err)
 		}
 		tile, err := png.Decode(bytes.NewReader(data))
 		if err != nil {
-			return tools.PageShot{}, fmt.Errorf("capture failed: %w", err)
+			return toolhost.PageShot{}, fmt.Errorf("capture failed: %w", err)
 		}
 		if canvas == nil {
 			ratio, err := shotRatio(tile, m)
 			if err != nil {
-				return tools.PageShot{}, err
+				return toolhost.PageShot{}, err
 			}
 			canvas = newShotCanvas(m, ratio)
 		}
@@ -120,9 +120,9 @@ func capturePage(ctx context.Context, page tools.PageScripts, grab func() ([]byt
 	}
 	var out bytes.Buffer
 	if err := png.Encode(&out, canvas.img); err != nil {
-		return tools.PageShot{}, err
+		return toolhost.PageShot{}, err
 	}
-	return tools.PageShot{PNG: out.Bytes(), Width: m.Region.W, Height: m.Region.H}, nil
+	return toolhost.PageShot{PNG: out.Bytes(), Width: m.Region.W, Height: m.Region.H}, nil
 }
 
 // shotRatio is how many image pixels the capture has per page pixel. A

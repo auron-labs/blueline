@@ -1,0 +1,99 @@
+package toolhost
+
+// design_system_update.go implements update_design_system: structured edits to
+// a design system's tokens, modes, text styles and notes, applied to the open
+// system as one validated, undoable edit.
+
+import (
+	"encoding/json"
+	"fmt"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
+	"strings"
+)
+
+// openSystemSession returns the open session of the design system at filePath,
+// opening it first when it is closed. tool prefixes its errors.
+func (h *Host) openSystemSession(turn *agentTurn, tool, filePath string) (*session.Session, error) {
+	if !strings.HasSuffix(strings.ToLower(filePath), ".lib.mqt") {
+		return nil, fmt.Errorf("%s: %q is not a design system (.lib.mqt); edit designs with execute", tool, filePath)
+	}
+	s, err := h.pickOrOpen(turn, filePath)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", tool, err)
+	}
+	if s.Doc.DesignSystem() == nil {
+		return nil, fmt.Errorf("%s: %s is not a design system; edit designs with execute", tool, filePath)
+	}
+	return s, nil
+}
+
+func (c *toolCall) updateDesignSystem() (any, error) {
+	p, err := decode[struct {
+		FilePath   string          `json:"filePath"`
+		Operations json.RawMessage `json:"operations"`
+		Consumers  *bool           `json:"consumers"`
+	}](c, invalidPayload("update_design_system"))
+	if err != nil {
+		return nil, err
+	}
+	ops, err := mqt.ParseSystemOps(p.Operations)
+	if err != nil {
+		return nil, fmt.Errorf("update_design_system: %w", err)
+	}
+	s, err := c.openSystemSession(c.turn, "update_design_system", p.FilePath)
+	if err != nil {
+		return nil, err
+	}
+	renames, removed := tokenChanges(ops)
+	var consumers []SystemConsumer
+	if len(renames)+len(removed) > 0 {
+		if consumers, err = c.SystemConsumers(p.FilePath); err != nil {
+			return nil, fmt.Errorf("update_design_system: %w", err)
+		}
+	}
+	apply := func() (any, error) {
+		err := s.WS.Edit("Update design system", func(d *mqt.Document) error { return d.ApplySystemOps(ops) })
+		if err != nil {
+			return nil, fmt.Errorf("update_design_system: %w; nothing was changed", err)
+		}
+		return map[string]any{"ok": true, "filePath": p.FilePath, "applied": len(ops), "designSystem": s.Doc.DesignSystemContext()}, nil
+	}
+	result, err := c.edit(p.FilePath, s, apply)
+	if err != nil {
+		return nil, err
+	}
+	out := result.(map[string]any)
+	if len(renames) > 0 && (p.Consumers == nil || *p.Consumers) {
+		changed, failed := c.renameInConsumers(consumers, renames)
+		if len(changed) > 0 {
+			out["renamedIn"] = changed
+		}
+		if len(failed) > 0 {
+			out["consumerErrors"] = failed
+		}
+	}
+	var referenced []TokenUse
+	for _, token := range removed {
+		for _, use := range TokenUses(consumers, token) {
+			use.Token = token
+			referenced = append(referenced, use)
+		}
+	}
+	if len(referenced) > 0 {
+		out["stillReferencedBy"] = referenced
+	}
+	return out, nil
+}
+
+func tokenChanges(ops []mqt.SystemOp) (renames []TokenRename, removed []string) {
+	for _, op := range ops {
+		switch op.Op {
+		case "renameToken":
+			renames = append(renames, TokenRename{op.From, op.To})
+		case "removeToken":
+			removed = append(removed, op.Name)
+		}
+	}
+	return renames, removed
+}

@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maquette/internal/errreport"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"slices"
@@ -50,7 +50,7 @@ const addedSkillNotice = "Skill chosen by the user. It is advice for this reques
 // project's, then the ones the person added.
 func (a *editorApp) availableSkills(filter string) []agentSkill {
 	skills := slices.Clone(pickableBundledSkills)
-	if project := a.activeProject(); project != nil && tools.HasProjectSkill(*project) {
+	if project := a.activeProject(); project != nil && toolhost.HasProjectSkill(*project) {
 		skills = append(skills, agentSkill{name: "Project guidance", kind: projectSkill})
 	}
 	for _, file := range appPrefs.Skills {
@@ -65,19 +65,19 @@ func (a *editorApp) availableSkills(filter string) []agentSkill {
 func (a *editorApp) skillInstructions(s agentSkill) (string, error) {
 	switch s.kind {
 	case bundledSkill:
-		return tools.ReadSkill(s.path), nil
+		return toolhost.ReadSkill(s.path), nil
 	case projectSkill:
 		project := a.activeProject()
 		if project == nil {
 			return "", errors.New("This design is not in a project, so there is no project guidance.")
 		}
-		text, err := tools.ProjectGuidance(*project)
+		text, err := toolhost.ProjectGuidance(*project)
 		if err != nil {
 			return "", fmt.Errorf("The project guidance could not be read: %w. Remove it from this request or restore .maquette/SKILL.md.", err)
 		}
 		return text, nil
 	}
-	text, err := tools.ReadSkillFile(s.path)
+	text, err := toolhost.ReadSkillFile(s.path)
 	if err != nil {
 		return "", fmt.Errorf("The skill %q could not be read from %s: %w. Restore the file, or remove the skill from the menu.", s.name, s.path, err)
 	}

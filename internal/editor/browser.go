@@ -8,7 +8,7 @@ package editor
 import (
 	"fmt"
 	"maquette/internal/mqt"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 
 	"github.com/egoist/mygo"
 )
@@ -37,7 +37,7 @@ func (cv *canvas) OpenBrowserWindow(e *mqt.Expanded) {
 	n := e.Node
 	url := "about:blank"
 	if saved := n.Str("url"); saved != "" {
-		u, err := tools.NormalizeBrowserURL(saved)
+		u, err := toolhost.NormalizeBrowserURL(saved)
 		if err != nil {
 			cv.Status = err.Error()
 			return

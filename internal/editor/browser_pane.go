@@ -10,7 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"slices"
 	"strings"
 
@@ -158,7 +158,7 @@ func (a *editorApp) createBrowserView() error {
 
 func (a *editorApp) loadBrowserAddress() {
 	b := &a.browser
-	u, err := tools.NormalizeBrowserURL(b.addr)
+	u, err := toolhost.NormalizeBrowserURL(b.addr)
 	if err != nil {
 		b.notice = err.Error()
 		return
@@ -299,7 +299,7 @@ func (a *editorApp) browserViewport(c *ui.Context, p chromePalette, view browser
 	})
 }
 
-func (a *editorApp) openBrowser() (tools.BrowserPage, error) {
+func (a *editorApp) openBrowser() (toolhost.BrowserPage, error) {
 	if err := a.showBrowser(); err != nil {
 		return nil, err
 	}
@@ -319,8 +319,19 @@ type panePage struct {
 	app  *editorApp
 }
 
-func (p panePage) Capture(ctx context.Context, scope tools.ShotScope, rootExpr string) (tools.PageShot, error) {
-	return capturePage(ctx, p.Page, p.view.CapturePage, scope, rootExpr)
+// EvalContext runs code in the page, reporting a script that threw as the
+// tool host's error type.
+func (p panePage) EvalContext(ctx context.Context, code string) (any, error) {
+	v, err := p.Page.EvalContext(ctx, code)
+	var thrown *mygo.EvalError
+	if errors.As(err, &thrown) {
+		return v, &toolhost.PageScriptError{Message: thrown.Message}
+	}
+	return v, err //nolint:wrapcheck // the page's other errors pass through as they are
+}
+
+func (p panePage) Capture(ctx context.Context, scope toolhost.ShotScope, rootExpr string) (toolhost.PageShot, error) {
+	return capturePage(ctx, p, p.view.CapturePage, scope, rootExpr)
 }
 
 // Load starts the load on the UI thread and waits for the page's events to

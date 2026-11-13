@@ -5,7 +5,6 @@ package editor
 
 import (
 	"maquette/internal/projects"
-	"maquette/internal/tools"
 	"os"
 
 	"github.com/egoist/mygo"
@@ -101,7 +100,7 @@ func (s *settingsWindow) cliView(c *ui.Context, colors chromePalette) {
 		components.Text(c, "Command line tool").Bold().FontSize(14)
 		ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
 			components.Text(c, s.cli.statusLine()).Wrap().Grow(1).FontSize(14)
-			if s.cli.checked && (s.cli.status.State != tools.Installed || s.cli.err != nil) {
+			if s.cli.checked && (s.cli.status.State != Installed || s.cli.err != nil) {
 				components.Button(c, s.cli.buttonLabel(), components.ButtonSecondary).Disabled(s.cli.busy).OnClick(func() { s.cli.install(s.win) })
 			}
 		})

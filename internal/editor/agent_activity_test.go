@@ -4,7 +4,7 @@ import (
 	"context"
 	"maquette/internal/agent"
 	"maquette/internal/mqt"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"strings"
 	"testing"
 
@@ -52,7 +52,7 @@ func TestAgentActivityStreamsAndKeepsFailureDetails(t *testing.T) {
 	saved := appTools
 	appTools = h
 	defer func() { appTools = saved }()
-	token, _, _ := h.StartTurn(context.Background(), tools.TurnStart{Design: "/tmp/x.mqt", Request: "tidy"})
+	token, _, _ := h.StartTurn(context.Background(), toolhost.TurnStart{Design: "/tmp/x.mqt", Request: "tidy"})
 	a.agent.turn = token
 	conversation := a.agent.conversation()
 	a.finishAgent(context.Background(), conversation, token, "That edit failed.", nil)

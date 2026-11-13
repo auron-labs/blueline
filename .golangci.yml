@@ -10,6 +10,7 @@ linters:
     - containedctx
     - contextcheck
     - copyloopvar
+    - depguard
     - durationcheck
     - errname
     - errorlint
@@ -44,6 +45,61 @@ linters:
     - whitespace
     - wrapcheck
   settings:
+    depguard:
+      # Layering: the data and logic packages know nothing of the app
+      # framework or the editor, the renderer knows the drawing packages but not
+      # the app, and the headless tool path stays free of the app and its UI.
+      rules:
+        core:
+          files:
+            - "**/internal/mqt/**"
+            - "**/internal/projects/**"
+            - "**/internal/libraries/**"
+            - "**/internal/history/**"
+            - "**/internal/appdata/**"
+            - "**/internal/implementation/**"
+          deny:
+            - pkg: github.com/egoist/mygo
+              desc: core packages must not depend on the app framework
+            - pkg: github.com/oneo-me/onevra
+              desc: core packages must not depend on the UI components
+            - pkg: maquette/internal/editor
+              desc: core packages must not depend on the editor
+        rendering:
+          files:
+            - "**/internal/render/**"
+            - "**/internal/markup/**"
+            - "**/internal/icons/**"
+            - "**/internal/session/**"
+          deny:
+            - pkg: github.com/egoist/mygo$
+              desc: rendering may use mygo's drawing packages, not the app framework
+            - pkg: maquette/internal/editor
+              desc: rendering must not depend on the editor
+        headless:
+          files:
+            - "**/internal/toolhost/**"
+            - "**/internal/toolbus/**"
+            - "**/internal/mcpserver/**"
+            - "**/internal/cli/**"
+            - "**/cmd/maquette-cli/**"
+          deny:
+            - pkg: github.com/egoist/mygo$
+              desc: the headless path must not depend on the app framework
+            - pkg: github.com/oneo-me/onevra/source/components
+              desc: the headless path must not depend on UI components
+            - pkg: github.com/oneo-me/onevra/source/theme
+              desc: the headless path must not depend on the UI theme
+            - pkg: maquette/internal/editor
+              desc: the headless path must not depend on the editor
+        toolhost:
+          files:
+            - "**/internal/toolhost/**"
+          deny:
+            - pkg: maquette/internal/toolbus
+              desc: the tool host is served by toolbus, not the other way round
+            - pkg: maquette/internal/mcpserver
+              desc: the tool host is served by mcpserver, not the other way round
     errcheck:
       # Writes to stdout and stderr are reported best effort throughout.
       exclude-functions:

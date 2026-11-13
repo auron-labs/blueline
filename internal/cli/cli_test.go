@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"maquette/internal/buildinfo"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,13 +42,16 @@ func TestRunDispatch(t *testing.T) {
 		wantOut string
 		wantErr string
 	}{
-		{"no arguments", nil, 0, "maquette-cli export", ""},
-		{"help", []string{"help"}, 0, "maquette-cli export", ""},
-		{"short help flag", []string{"-h"}, 0, "maquette-cli export", ""},
+		{"no arguments", nil, 0, "Available Commands", ""},
+		{"help", []string{"help"}, 0, "Available Commands", ""},
+		{"short help flag", []string{"-h"}, 0, "Available Commands", ""},
 		{"version", []string{"version"}, 0, "maquette-cli ", ""},
 		{"version flag", []string{"--version"}, 0, "maquette-cli ", ""},
 		{"unknown command", []string{"exprot", "x.mqt"}, 2, "", `maquette-cli: unknown command "exprot"`},
-		{"unknown flag", []string{"--bogus"}, 2, "", `maquette-cli: unknown command "--bogus"`},
+		{"unknown flag", []string{"--bogus"}, 2, "", `maquette-cli: unknown flag: --bogus`},
+		{"unknown command flag", []string{"info", "--bogus", "x.mqt"}, 2, "", `unknown flag: --bogus`},
+		{"missing argument", []string{"validate"}, 2, "", "accepts 1 arg(s), received 0"},
+		{"missing required flag", []string{"interactive"}, 2, "", `required flag(s) "in" not set`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -61,12 +65,35 @@ func TestRunDispatch(t *testing.T) {
 			if !strings.Contains(errOut, tt.wantErr) {
 				t.Errorf("stderr %q lacks %q", errOut, tt.wantErr)
 			}
-			if tt.code == 2 && !strings.Contains(errOut, "maquette-cli export") {
-				t.Errorf("stderr lacks usage: %q", errOut)
+			if tt.code == 2 && !strings.Contains(errOut, "--help") {
+				t.Errorf("stderr lacks usage hint: %q", errOut)
 			}
 			if tt.code == 2 && out != "" {
 				t.Errorf("unexpected stdout %q", out)
 			}
 		})
+	}
+}
+
+func TestVersionOutputFormat(t *testing.T) {
+	want := "maquette-cli " + buildinfo.String() + "\n"
+	for _, args := range [][]string{{"version"}, {"--version"}, {"-v"}} {
+		out, _, code := runCLI(t, "", args...)
+		if code != 0 || out != want {
+			t.Errorf("%v: code=%d out=%q, want %q", args, code, out, want)
+		}
+	}
+}
+
+func TestExportForAgentsExcludesOtherOutputFlags(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "d.mqt")
+	if err := os.WriteFile(file, []byte(exportDoc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range [][]string{{"-f", "png"}, {"--export-type", "png"}, {"-o", "x.png"}, {"--node", "home"}, {"--slides"}, {"--html-mode", "plain"}, {"--assets", "embed"}, {"--scaffold", "single"}} {
+		_, errOut, code := runCLI(t, "", append([]string{"export", file, "--for-agents"}, other...)...)
+		if code != 2 || !strings.Contains(errOut, "for-agents") {
+			t.Errorf("%v: code=%d err=%q", other, code, errOut)
+		}
 	}
 }

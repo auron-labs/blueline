@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"maquette/internal/mqt"
 	"maquette/internal/session"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"strings"
 	"testing"
 
@@ -28,7 +28,7 @@ func commentSession(t *testing.T) *canvas {
 	return s
 }
 
-func runTool(t *testing.T, h *tools.Host, name string, args map[string]any) map[string]any {
+func runTool(t *testing.T, h *toolhost.Host, name string, args map[string]any) map[string]any {
 	t.Helper()
 	payload, _ := json.Marshal(args)
 	out, err := h.Call(name, payload)

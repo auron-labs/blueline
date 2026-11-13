@@ -6,7 +6,7 @@ import (
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
 	"maquette/internal/session"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,8 +14,8 @@ import (
 	"github.com/egoist/mygo"
 )
 
-func newTestHost(sessions map[string]*session.Session) *tools.Host {
-	h := tools.NewHeadlessHost(nil, tools.RefuseToAsk)
+func newTestHost(sessions map[string]*session.Session) *toolhost.Host {
+	h := toolhost.NewHeadlessHost(nil, toolhost.RefuseToAsk)
 	for path, s := range sessions {
 		h.RegisterSession("", path, s)
 	}
@@ -54,7 +54,7 @@ func TestSendEnablesWhenAnotherWindowsTurnEnds(t *testing.T) {
 		t.Fatal("Send enabled for an empty prompt")
 	}
 
-	token, _, err := h.StartTurn(context.Background(), tools.TurnStart{Project: &project, Design: working.nav.path, Request: "tidy"})
+	token, _, err := h.StartTurn(context.Background(), toolhost.TurnStart{Project: &project, Design: working.nav.path, Request: "tidy"})
 	if err != nil {
 		t.Fatal(err)
 	}

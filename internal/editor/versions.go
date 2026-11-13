@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log"
+	"maquette/internal/appdata"
+	"maquette/internal/errreport"
 	"maquette/internal/history"
 	"maquette/internal/mqt"
 	"os"
@@ -20,12 +22,19 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 )
 
-func historyStore() (*history.Store, error) {
-	dir, err := mygo.App.Path(mygo.PathUserData)
-	if err != nil {
-		return nil, err
+func historyStore() (*history.Store, error) { return history.DefaultStore() }
+
+// moveLegacyHistory moves the history folder from where earlier releases kept
+// it, under the framework's user data folder, to the shared location.
+func moveLegacyHistory() {
+	legacy, err := mygo.App.Path(mygo.PathUserData)
+	if err == nil {
+		err = appdata.MoveHistory(filepath.Join(legacy, "History"))
 	}
-	return history.NewStore(filepath.Join(dir, "History")), nil
+	if err != nil {
+		errreport.Capture(fmt.Errorf("move version history: %w", err))
+		log.Printf("history: move to the shared folder: %v", err)
+	}
 }
 
 // recordVersion stores data as a version of the document saved at path.

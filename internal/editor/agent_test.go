@@ -8,7 +8,7 @@ import (
 	"maquette/internal/agent"
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -81,7 +81,7 @@ func TestAgentCompletion(t *testing.T) {
 			defer func() { appTools = saved }()
 			dir := filepath.Join(t.TempDir(), ".maquette")
 			project := projects.Project{Name: "P", Path: filepath.Dir(dir)}
-			token, _, err := h.StartTurn(context.Background(), tools.TurnStart{Project: &project, Request: "tidy"})
+			token, _, err := h.StartTurn(context.Background(), toolhost.TurnStart{Project: &project, Request: "tidy"})
 			if err != nil {
 				t.Fatal(err)
 			}

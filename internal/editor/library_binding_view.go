@@ -10,7 +10,7 @@ import (
 	"maps"
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"slices"
 	"strings"
 	"time"
@@ -54,7 +54,7 @@ func (b *bindingEditor) refreshSystems(p projects.Project) {
 }
 
 func loadVendoredDoc(lib projects.VendoredLibrary) (*mqt.Document, error) {
-	return tools.LoadDesign(lib.Path)
+	return toolhost.LoadDesign(lib.Path)
 }
 
 func (b *bindingEditor) doc(lib projects.VendoredLibrary) *mqt.Document {
