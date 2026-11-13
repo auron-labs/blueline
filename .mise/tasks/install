@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Install Maquette. On macOS it builds the app (mise run dist), replaces Maquette.app in MAQUETTE_APP_DIR (default /Applications) and links maquette-cli into MAQUETTE_BIN_DIR (default ~/.local/bin); on other platforms it builds maquette-cli straight into MAQUETTE_BIN_DIR"
+#MISE description="Install Maquette. On macOS it builds the app (mise run dist), signs it with MAQUETTE_SIGN_IDENTITY (default: your Apple Development identity), replaces Maquette.app in MAQUETTE_APP_DIR (default /Applications) and links maquette-cli into MAQUETTE_BIN_DIR (default ~/.local/bin); on other platforms it builds maquette-cli straight into MAQUETTE_BIN_DIR"
 set -euo pipefail
 
 bin_dir="${MAQUETTE_BIN_DIR:-$HOME/.local/bin}"
@@ -9,6 +9,18 @@ if [ "$(go env GOOS)" != "darwin" ]; then
   go build -o "$bin_dir/maquette-cli" ./cmd/maquette-cli
   echo "cli: $bin_dir/maquette-cli"
 else
+  # macOS keeps a granted permission such as Screen Recording by the app's
+  # signing identity. An ad hoc signature changes with every build, so each
+  # install would be a new app that has to be allowed again.
+  if [ -z "${MAQUETTE_SIGN_IDENTITY:-}" ]; then
+    MAQUETTE_SIGN_IDENTITY="$(security find-identity -v -p codesigning | grep -E '"(Apple Development|Mac Developer): ' | head -n1 | cut -d'"' -f2 || true)"
+  fi
+  if [ -n "$MAQUETTE_SIGN_IDENTITY" ]; then
+    export MAQUETTE_SIGN_IDENTITY
+    echo "signing: $MAQUETTE_SIGN_IDENTITY"
+  else
+    echo "warning: no Apple Development signing identity found; the app is signed ad hoc and macOS asks for Screen Recording again after every install. Set MAQUETTE_SIGN_IDENTITY to sign with another identity." >&2
+  fi
   mise run dist
 
   platform="$(go env GOOS)-$(go env GOARCH)"
