@@ -22,7 +22,7 @@ type permissionPanel struct {
 func newPermissionPanel(t *testing.T) *permissionPanel {
 	t.Helper()
 	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
-	a.agent.running, a.agent.turn, a.agent.started = true, "turn-1", time.Now()
+	a.agent.running, a.agent.turn = true, "turn-1"
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
 	return &permissionPanel{a: a, tt: tt, updates: make(chan func(), 8)}
 }

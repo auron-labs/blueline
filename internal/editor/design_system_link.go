@@ -46,13 +46,13 @@ func (a *editorApp) designSystemLink(c *ui.Context) {
 		action, status = "Change", title
 	}
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Row(c).FillWidth().Gap(10).Padding(10, 12).AlignItems(ui.Center).Radius(8).Background(p.raised).Children(func() {
-			components.Icon(c, lucide.Library()).Size(18, 18)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				components.Text(c, "DESIGN SYSTEM").FontSize(10).LetterSpacing(.8).TextColor(p.muted)
+		ui.Row(c).FillWidth().Gap(8).Padding(8, 16).AlignItems(ui.Center).Radius(6).Background(p.raised).Children(func() {
+			components.Icon(c, lucide.Library()).Size(16, 16)
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				components.Text(c, "DESIGN SYSTEM").FontSize(12).TextColor(p.muted)
 				components.Text(c, status).FontSize(14).Bold().SingleLine()
 			})
-			components.Button(c, action, components.ButtonSecondary).Label(action+" design system").Height(30).Padding(0, 10).Disabled(!saved).PopoverMenuButton(func(m *ui.Menu) {
+			components.Button(c, action, components.ButtonSecondary).Label(action+" design system").Height(28).Padding(0, 16).Disabled(!saved).PopoverMenuButton(func(m *ui.Menu) {
 				listed := false
 				if a.activeProject() != nil {
 					for _, d := range a.nav.designs {

@@ -21,9 +21,9 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
-// agentMarkdown renders the agent's replies. Its selection belongs to the
-// transcript, so text can be selected across messages.
-var agentMarkdown = markdown.Options{ShareSelection: true}
+// agentMarkdown renders the agent's replies at body size. Its selection
+// belongs to the transcript, so text can be selected across messages.
+var agentMarkdown = markdown.Options{ShareSelection: true, Theme: &markdown.Theme{FontSize: 14}}
 
 type agentMessage struct {
 	Role  string      `json:"role"`
@@ -65,7 +65,6 @@ type agentPanel struct {
 	discovering                        bool
 	discoveryNotice                    string
 	running                            bool
-	started                            time.Time
 	cancel                             context.CancelFunc
 	turn                               string             // tool host token of the running turn
 	live                               []agentStep        // activity of the running turn so far
@@ -177,18 +176,18 @@ func (a *editorApp) agentView(c *ui.Context) {
 	}
 	fileOver := panel.FileDragOver()
 	panel.Children(func() {
-		if a.cv.Doc.DesignSystem() == nil {
-			ui.Column(c).FillWidth().Padding(12, 12, 0).Children(func() { a.designSystemLink(c) })
-		}
-		a.conversationMenu(c, colors)
+		ui.Column(c).FillWidth().Padding(8).Gap(16).Children(func() {
+			if a.cv.Doc.DesignSystem() == nil {
+				a.designSystemLink(c)
+			}
+			a.conversationMenu(c, colors)
+		})
 		if p.historyOpen {
 			a.conversationList(c, colors)
 		} else {
 			a.agentTranscript(c, colors, conversation)
 		}
 		ui.Column(c).Padding(8).Gap(4).Children(func() {
-			// Pinned above the composer so the question stays in view while the transcript scrolls.
-			a.agentPermissionCard(c, colors)
 			if busy {
 				components.Text(c, "An agent is already working in this project. Send is available when it finishes.").Wrap().FontSize(12).TextColor(colors.muted)
 			}
@@ -227,7 +226,7 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors chromePalette, convers
 				})
 			}
 			for i, message := range conversation.messages {
-				ui.Column(c.Key(fmt.Sprintf("message-%d", i))).FillWidth().Gap(8).Children(func() {
+				ui.Column(c.Key(fmt.Sprintf("message-%d", i))).FillWidth().Gap(16).Children(func() {
 					if message.Role == "You" {
 						ui.Column(c).FillWidth().AlignItems(ui.End).Children(func() {
 							ui.Column(c).MaxWidth(280).Padding(10, 12).Radius(10).Background(colors.subtle).Border(1, colors.accent).Children(func() {
@@ -235,19 +234,14 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors chromePalette, convers
 							})
 						})
 					} else {
-						agentCaption(c, colors)
 						agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors)
 						markdown.View(c, message.Text, &agentMarkdown).FillWidth()
 					}
 				})
 			}
 			if p.running {
-				c.After(time.Second)
 				agentSteps(c, p.live, "live", colors)
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					components.Icon(c, lucide.Loader()).Size(14, 14).TextColor(colors.muted)
-					components.Text(c, fmt.Sprintf("Working · %ds", int(time.Since(p.started).Seconds()))).FontSize(12).TextColor(colors.muted).Unselectable()
-				})
+				a.agentPermissionCard(c, colors)
 			}
 		})
 	})
@@ -370,8 +364,9 @@ func (a *editorApp) startAgent() {
 	conversation.messages = append(conversation.messages, agentMessage{Role: "You", Text: shown})
 	conversation.save()
 	sent := p.attachments
-	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu = "", nil, "", nil, false
-	p.cancel, p.running, p.started, p.turn, p.live = cancel, true, time.Now(), token, nil
+	// The turn shows in the transcript, where it may ask for permission.
+	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
+	p.cancel, p.running, p.turn, p.live = cancel, true, token, nil
 	go func() {
 		defer errreport.Recover()
 		defer discardPasted(sent)

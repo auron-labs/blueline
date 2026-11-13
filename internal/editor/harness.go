@@ -121,7 +121,7 @@ func HarnessAgentWorking(fixtures string) (view func(*ui.Context), cleanup func(
 	if err != nil {
 		return nil, nil, err
 	}
-	a.panel().running, a.panel().started = true, time.Now().Add(-14*time.Second)
+	a.panel().running = true
 	a.panel().conversation().messages = append(a.panel().conversation().messages, agentMessage{Role: "You", Text: "Add a settings screen next to this one"})
 	a.panel().live = harnessAgentSteps(true)
 	return a.view, cleanup, nil
@@ -146,7 +146,7 @@ func harnessPermission(fixtures string, request agent.Permission) (view func(*ui
 	if err != nil {
 		return nil, nil, err
 	}
-	a.panel().running, a.panel().started = true, time.Now().Add(-6*time.Second)
+	a.panel().running = true
 	a.panel().conversation().messages = append(a.panel().conversation().messages, agentMessage{Role: "You", Text: "Clean up the build output and remove the old settings design"})
 	a.panel().live = harnessAgentSteps(true)[:2]
 	perm := &agentPermission{request: request, reply: make(chan agent.Decision, 1)}
