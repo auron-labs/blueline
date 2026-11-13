@@ -409,14 +409,14 @@ func (a *editorApp) imageDetail(c *ui.Context, e *mqt.Expanded, key string, valu
 	}
 }
 
-// setFillImage points image fill i at a file, copied next to the document.
+// setFillImage points image fill i at a file, stored with the document.
 func (s *canvas) setFillImage(e *mqt.Expanded, i int, src string) error {
-	name, _, err := s.CopyImageBeside(src)
+	url, _, err := s.StoreImageFile(src)
 	if err != nil {
 		return err
 	}
 	s.setFill(e, "Set image", mqt.UpdateFill(e.Node.Props["fill"], i, func(p map[string]any) {
-		p["url"] = name
+		p["url"] = url
 		delete(p, "transform")
 	}))
 	return nil

@@ -4,10 +4,8 @@ package editor
 // into real layers.
 
 import (
-	"bytes"
 	"encoding/xml"
 	"fmt"
-	"image"
 	"maquette/internal/mqt"
 	"maquette/internal/render"
 	"math"
@@ -33,32 +31,38 @@ func (s *canvas) ImportPath(p string) {
 	}
 }
 
-// ImportImageFile copies a bitmap next to the document and inserts an
-// image-fill node at the canvas center.
+// ImportImageFile stores a bitmap with the document and inserts an
+// image-fill node for it.
 func (s *canvas) ImportImageFile(src string) error {
 	return s.importImage(src, imagePlacement{scale: 1, maxDim: 800})
 }
 
 // imagePlacement says how an imported bitmap becomes a node: the node is the
 // bitmap's pixel size divided by scale, shrunk to fit maxDim when that is
-// set, and centred on at when that is set (else put at 60,60).
+// set, and centred on at when that is set (else put in free space beside the content). The layer is called name, or
+// the file's name when that is empty.
 type imagePlacement struct {
 	scale  float64
 	maxDim float64
 	at     *P
+	name   string
 }
 
 func (s *canvas) importImage(src string, pl imagePlacement) error {
-	name, cfg, err := s.CopyImageBeside(src)
+	url, cfg, err := s.StoreImageFile(src)
 	if err != nil {
 		return err
+	}
+	name := pl.name
+	if name == "" {
+		name = filepath.Base(src)
 	}
 	w, h := float64(cfg.Width)/pl.scale, float64(cfg.Height)/pl.scale
 	if pl.maxDim > 0 && (w > pl.maxDim || h > pl.maxDim) {
 		f := pl.maxDim / math.Max(w, h)
 		w, h = w*f, h*f
 	}
-	x, y := 60.0, 60.0
+	x, y := s.FreeSpot()
 	if pl.at != nil {
 		x, y = math.Round(pl.at.X-w/2), math.Round(pl.at.Y-h/2)
 	}
@@ -67,7 +71,7 @@ func (s *canvas) importImage(src string, pl imagePlacement) error {
 		id = d.NewID("image")
 		n := &mqt.Node{Type: "rectangle", ID: id, Props: map[string]any{
 			"name": name, "x": x, "y": y, "width": w, "height": h,
-			"fill": []any{map[string]any{"type": "image", "url": name, "mode": "cover"}},
+			"fill": []any{map[string]any{"type": "image", "url": url, "mode": "cover"}},
 		}}
 		d.AddChild(s.DrawParent(), n)
 		return nil
@@ -76,26 +80,6 @@ func (s *canvas) importImage(src string, pl imagePlacement) error {
 		err = s.SelectByID([]string{id})
 	}
 	return err
-}
-
-// CopyImageBeside copies a bitmap into the document's folder and returns the
-// URL to reference it by and its size.
-func (s *canvas) CopyImageBeside(src string) (string, image.Config, error) {
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return "", image.Config{}, err
-	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return "", image.Config{}, fmt.Errorf("image import: %w", err)
-	}
-	dst := filepath.Join(s.Doc.Dir(), filepath.Base(src))
-	if src != dst {
-		if err := os.WriteFile(dst, data, 0o644); err != nil {
-			return "", image.Config{}, err
-		}
-	}
-	return filepath.Base(src), cfg, nil
 }
 
 type svgXML struct {
@@ -121,7 +105,7 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 	if err := xml.Unmarshal([]byte(markup), &root); err != nil {
 		return fmt.Errorf("svg import: %w", err)
 	}
-	ox, oy := 60.0, 60.0
+	ox, oy := s.FreeSpot()
 	newID := s.Doc.IDAllocator()
 	var conv func(x *svgXML, parent *mqt.Node)
 	conv = func(x *svgXML, parent *mqt.Node) {

@@ -129,12 +129,19 @@ func TestPermissionAfterTheTurnEndedIsDenied(t *testing.T) {
 
 type sentNotification struct{ id, title, body string }
 
+// badge is the count the fake Dock badge shows.
+var badge int
+
 // fakeNotifications replaces the notification seams for the test.
 func fakeNotifications(t *testing.T, background bool) *[]sentNotification {
 	t.Helper()
-	savedBackground, savedSend := appInBackground, sendNotification
-	t.Cleanup(func() { appInBackground, sendNotification = savedBackground, savedSend })
+	savedBackground, savedSend, savedBadge, savedUnseen := appInBackground, sendNotification, setBadge, unseenAgentAlerts
+	t.Cleanup(func() {
+		appInBackground, sendNotification, setBadge, unseenAgentAlerts = savedBackground, savedSend, savedBadge, savedUnseen
+	})
 	var sent []sentNotification
+	unseenAgentAlerts = 0
+	setBadge = func(n int) { badge = n }
 	appInBackground = func() bool { return background }
 	sendNotification = func(id, title, body string) { sent = append(sent, sentNotification{id, title, body}) }
 	return &sent
@@ -157,14 +164,29 @@ func TestNotifiesWhenAppIsInBackground(t *testing.T) {
 	}
 }
 
+func TestBadgeCountsAlertsUntilTheAppIsActive(t *testing.T) {
+	fakeNotifications(t, true)
+	p := newPermissionPanel(t)
+	p.ask(context.Background(), agent.Permission{Title: "Run ls"})
+	p.pump(t)
+	p.a.finishAgent(context.Background(), p.a.agent.conversation(), "turn-1", "All set", nil)
+	if badge != 2 {
+		t.Fatalf("badge=%d, want 2", badge)
+	}
+	clearAgentBadge()
+	if badge != 0 {
+		t.Fatalf("badge=%d after the app became active", badge)
+	}
+}
+
 func TestNoNotificationWhileFocusedOrStopped(t *testing.T) {
 	sent := fakeNotifications(t, false)
 	p := newPermissionPanel(t)
 	p.ask(context.Background(), agent.Permission{Title: "Run ls"})
 	p.pump(t)
 	p.a.finishAgent(context.Background(), p.a.agent.conversation(), "turn-1", "All set", nil)
-	if len(*sent) != 0 {
-		t.Fatalf("notified while focused: %+v", *sent)
+	if len(*sent) != 0 || badge != 0 {
+		t.Fatalf("notified while focused: %+v badge=%d", *sent, badge)
 	}
 
 	background := fakeNotifications(t, true)

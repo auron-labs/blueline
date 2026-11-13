@@ -112,6 +112,7 @@ func Run() error {
 		errreport.Capture(err)
 	}
 
+	mygo.App.OnDidBecomeActive(clearAgentBadge)
 	mygo.App.WhenReady(openDashboard)
 	err := mygo.App.Run()
 	agent.CloseAllSessions()
@@ -267,13 +268,43 @@ func makeWindow(doc *mygo.Document[*mqt.Document]) *mygo.Window {
 	})
 	stopVersions := trackVersions(doc)
 	doc.OnSelect(pw.win.Invalidate)
+	dir := app.cv.Doc.Dir()
 	doc.OnClosed(func() {
 		unregisterEditor(app, registeredPath)
 		pw.remove(app)
+		pruneImages(dir)
 		off()
 		stopVersions()
 		app.nav.close()
 		pw.win.Invalidate()
 	})
 	return pw.win
+}
+
+// pruneImages deletes the stored images in dir that no design there uses any
+// more, once a design has closed. Open designs count with their unsaved edits.
+func pruneImages(dir string) {
+	if dir == "" {
+		return
+	}
+	var open [][]byte
+	for _, pw := range editorWindows {
+		for _, app := range pw.tabs {
+			if app.cv.Doc.Dir() != dir {
+				continue
+			}
+			data, err := app.cv.Doc.Bytes()
+			if err != nil {
+				errreport.Capture(err) // an unreadable design might use anything
+				return
+			}
+			open = append(open, data)
+		}
+	}
+	go func() {
+		defer errreport.Recover()
+		if err := session.PruneImages(dir, open...); err != nil {
+			errreport.Capture(err)
+		}
+	}()
 }

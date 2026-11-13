@@ -9,9 +9,7 @@ package session
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,8 +19,6 @@ import (
 	"math"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -214,8 +210,8 @@ func fetchImage(ctx context.Context, src string) ([]byte, error) {
 	return data, err
 }
 
-// storeImages copies the captured images the project can decode next to the
-// document and returns their file names by source.
+// storeImages stores the captured images the project can decode and returns
+// their URLs by source.
 func (s *Session) storeImages(c *DOMCapture) (files map[string]string, missing int, err error) {
 	files = map[string]string{}
 	for _, src := range c.imageSources() {
@@ -236,27 +232,6 @@ func (s *Session) storeImages(c *DOMCapture) (files map[string]string, missing i
 		files[src] = name
 	}
 	return files, missing, nil
-}
-
-// storeImage writes an encoded image of the given format next to the document,
-// once per content, and returns its file name.
-func (s *Session) storeImage(data []byte, format string) (string, error) {
-	if s.Doc.Dir() == "" {
-		return "", errors.New("save the design before importing images")
-	}
-	sum := sha256.Sum256(data)
-	ext := map[string]string{"jpeg": ".jpg"}[format]
-	if ext == "" {
-		ext = "." + format
-	}
-	name := "web-" + hex.EncodeToString(sum[:5]) + ext
-	path := filepath.Join(s.Doc.Dir(), name)
-	if _, statErr := os.Stat(path); statErr != nil {
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			return "", err
-		}
-	}
-	return name, nil
 }
 
 type DOMImport struct {
@@ -310,7 +285,7 @@ func (s *Session) FreeSpot() (x, y float64) {
 
 type domBuilder struct {
 	newID func(prefix string) string
-	files map[string]string // image source -> file name in the project
+	files map[string]string // image source -> stored image URL
 }
 
 func (b *domBuilder) element(el *domElement, flex *domFlex) *mqt.Node {

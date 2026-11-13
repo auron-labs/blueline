@@ -1,7 +1,8 @@
 package editor
 
-// Native notifications bring the user back to the agent when the app is in the
-// background: a question waiting for an answer, or a turn that has ended.
+// Native notifications and a Dock badge bring the user back to the agent when
+// the app is in the background: a question waiting for an answer, or a turn
+// that has ended.
 
 import (
 	"fmt"
@@ -11,8 +12,10 @@ import (
 )
 
 // Seams for tests. appInBackground reports whether no Maquette window has
-// focus; sendNotification shows a notification without blocking the caller.
+// focus; sendNotification shows a notification without blocking the caller;
+// setBadge shows a count on the app icon.
 var (
+	setBadge         = mygo.App.SetBadgeCount
 	appInBackground  = func() bool { return mygo.FocusedWindow() == nil }
 	sendNotification = func(id, title, body string) {
 		go func() {
@@ -25,12 +28,27 @@ var (
 	}
 )
 
+// unseenAgentAlerts counts the alerts raised since the app was last active. It
+// is only touched on the UI thread.
+var unseenAgentAlerts int
+
+// clearAgentBadge removes the badge once the user is back in the app.
+func clearAgentBadge() {
+	if unseenAgentAlerts == 0 {
+		return
+	}
+	unseenAgentAlerts = 0
+	setBadge(0)
+}
+
 // notifyAgent runs on the UI thread. The ID is stable per panel, so a newer
 // notification replaces the one it follows.
 func (p *agentPanel) notifyAgent(title, body string) {
 	if !appInBackground() {
 		return
 	}
+	unseenAgentAlerts++
+	setBadge(unseenAgentAlerts)
 	const maxBody = 160
 	body = strings.Join(strings.Fields(body), " ")
 	if r := []rune(body); len(r) > maxBody {
