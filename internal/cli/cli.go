@@ -47,7 +47,7 @@ func Run(args []string) int {
 	case "serve-tools":
 		return cliServeTools(rest)
 	case "mcp":
-		return cliMCP()
+		return cliMCP(rest)
 	case "agent":
 		return cliAgent(rest)
 	case "exec":
@@ -238,14 +238,6 @@ func flagVal(args []string, name, def string) string {
 	return def
 }
 
-func cliMCP() int {
-	if err := tools.ServeMCP(); err != nil {
-		fmt.Fprintln(os.Stderr, "mcp:", err)
-		return 1
-	}
-	return 0
-}
-
 // cliServeTools runs the MCP tool socket against one document,
 // headlessly (external clients edit the file through tools).
 func cliServeTools(args []string) int {
@@ -302,7 +294,8 @@ USAGE:
   maquette-cli interactive -i <file.mqt>    call tools by name from a line-based shell;
                                       read_skill there explains the tools and execute's doc API
   maquette-cli serve-tools <file.mqt>       MCP tool socket
-  maquette-cli mcp                          stdio MCP server for the running app`)
+  maquette-cli mcp                          stdio MCP server for the running app
+  maquette-cli mcp install [--project dir]  add the MCP server to the project's .mcp.json (default: current directory)`)
 }
 
 // cliExportForAgents runs `maquette-cli export <file> --for-agents [--out-dir dir] [--scale n]`

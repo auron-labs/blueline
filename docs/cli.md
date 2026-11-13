@@ -23,6 +23,7 @@ From source, run it with `go run ./cmd/maquette-cli <command>`. An unknown comma
 | `interactive -i <file.mqt>` | Calls tools by name from a line-based shell. See [Call tools from a shell](#call-tools-from-a-shell). |
 | `serve-tools <file.mqt>` | Serves the MCP tool socket. |
 | `mcp` | Runs a stdio MCP server for the running app. |
+| `mcp install [--project dir]` | Adds the MCP server to the project's `.mcp.json`. See [Use with other MCP clients](#use-with-other-mcp-clients). |
 | `version` | Prints the version and build revision. |
 
 `maquette-cli help` lists the commands and their flags.
@@ -57,7 +58,7 @@ The app does the same when you drop a `.pen` file on an editor window, choose it
 MCP, the Model Context Protocol, lets a tool call Maquette's design tools. To use it from an external client such as Claude Code or Cursor:
 
 1. [Install the command](#install-the-command).
-2. Configure the client to run `maquette-cli mcp` over stdio.
+2. Configure the client to run `maquette-cli mcp` over stdio. For clients that read a project's `.mcp.json`, such as Claude Code, run `maquette-cli mcp install` in the project folder, or pass `--project dir`. It adds a `maquette` server to the file, creating it when missing, and leaves the other servers alone. If a `maquette` server is already there, it changes nothing.
 
 The command relays to the running app. These clients are not confined to a project. The available tools are listed in the [tool reference](agent.md#tools).
 
