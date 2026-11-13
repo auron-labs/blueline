@@ -46,36 +46,50 @@ func (p *agentPanel) setProviders(providers []agent.Provider, err error) {
 	}
 }
 
+func hasChoice(choices []agent.Choice, id string) bool {
+	return slices.ContainsFunc(choices, func(c agent.Choice) bool { return c.ID == id })
+}
+
+// chosenEffort is the effort the person picked for model, or "" when they
+// left it to the provider's default or the provider does not offer it.
+func (p *agentPanel) chosenEffort(model string) string {
+	effort := appPrefs.AgentChoices[p.provider].Effort
+	if hasChoice(p.options.EffortsFor(model).Choices, effort) {
+		return effort
+	}
+	return ""
+}
+
 // selection resolves the chosen model and effort against what the provider
 // offers, falling back to its defaults. Both are empty for a provider that
 // exposes none.
 func (p *agentPanel) selection() (model, effort string) {
-	choice := appPrefs.AgentChoices[p.provider]
-	hasChoice := func(choices []agent.Choice, id string) bool {
-		return slices.ContainsFunc(choices, func(c agent.Choice) bool { return c.ID == id })
-	}
 	model = p.options.DefaultModel
-	if hasChoice(p.options.Models, choice.Model) {
-		model = choice.Model
+	if choice := appPrefs.AgentChoices[p.provider].Model; hasChoice(p.options.Models, choice) {
+		model = choice
 	}
-	efforts := p.options.EffortsFor(model)
-	effort = efforts.Default
-	if hasChoice(efforts.Choices, choice.Effort) {
-		effort = choice.Effort
+	effort = p.options.EffortsFor(model).Default
+	if chosen := p.chosenEffort(model); chosen != "" {
+		effort = chosen
 	}
 	return model, effort
+}
+
+// update changes and saves the choice made for the selected provider.
+func (p *agentPanel) update(set func(*agentChoice)) {
+	choice := appPrefs.AgentChoices[p.provider]
+	set(&choice)
+	if appPrefs.AgentChoices == nil {
+		appPrefs.AgentChoices = map[string]agentChoice{}
+	}
+	appPrefs.AgentChoices[p.provider] = choice
+	appPrefs.save()
 }
 
 func (p *agentPanel) choose(choices []agent.Choice, name string, set func(*agentChoice, string)) {
 	for _, c := range choices {
 		if c.Name == name {
-			choice := appPrefs.AgentChoices[p.provider]
-			set(&choice, c.ID)
-			if appPrefs.AgentChoices == nil {
-				appPrefs.AgentChoices = map[string]agentChoice{}
-			}
-			appPrefs.AgentChoices[p.provider] = choice
-			appPrefs.save()
+			p.update(func(choice *agentChoice) { set(choice, c.ID) })
 			return
 		}
 	}

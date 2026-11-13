@@ -5,6 +5,9 @@ package editor
 
 import (
 	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"path/filepath"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
@@ -83,9 +86,73 @@ func (a *editorApp) designSystemLink(c *ui.Context) {
 // projectPanel is the right panel's Project tab: the linked design system and
 // the project's designs and design systems.
 func (a *editorApp) projectPanel(c *ui.Context) {
-	ui.Column(c.Key("project-panel")).Grow(1).FillWidth().Padding(16).Gap(16).Children(func() {
+	ui.Scroll(c.Key("project-panel")).Grow(1).FillWidth().Padding(16).Gap(12).Children(func() {
 		a.designSystemLink(c)
-		a.projectNavigation(c)
+		a.projectDesigns(c, false)
+		a.projectDesigns(c, true)
 	})
-	a.projectFooter(c)
+	ui.Row(c).FillWidth().Padding(16).Border(1, appPalette(c).border).BorderWidth(1, 0, 0, 0).Children(func() {
+		label := "Open project folder"
+		if a.activeProject() == nil {
+			label = "Open document folder"
+		}
+		components.Button(c, label, components.ButtonSecondary).FillWidth().Height(28).Disabled(a.projectFolder() == "").OnClick(a.openProjectFolder)
+	})
+}
+
+// projectDesigns is the card listing the project's designs, or its design
+// systems, with the current one highlighted and a button for a new one.
+func (a *editorApp) projectDesigns(c *ui.Context, systems bool) {
+	p := appPalette(c)
+	title, create := "Project designs", "New design"
+	if systems {
+		title, create = "Design systems", "New design system"
+	}
+	var designs []projects.Design
+	if a.activeProject() != nil {
+		for _, d := range a.nav.designs {
+			if d.System == systems {
+				designs = append(designs, d)
+			}
+		}
+	}
+	linked, _ := a.linkedSystem()
+	sectionCard(c, title, strconv.Itoa(len(designs)), true, func() {
+		switch {
+		case a.nav.err != nil:
+			components.Text(c, a.nav.err.Error()).FontSize(12).TextColor(p.muted).Wrap()
+		case a.activeProject() == nil:
+			components.Text(c, "This document is outside a registered project.").FontSize(12).TextColor(p.muted).Wrap()
+		}
+		ui.Column(c).FillWidth().Gap(2).Children(func() {
+			for _, design := range designs {
+				variant := components.ButtonGhost
+				if design.Path == a.nav.documentPath {
+					variant = components.ButtonSecondary
+				}
+				row := components.Button(c.Key(design.Path), "", variant).FillWidth().Height(30).Padding(0, 8).TextAlign(ui.Start).Label(filepath.Base(design.Path))
+				if design.Path == a.nav.documentPath {
+					row.Background(p.subtle)
+				}
+				row.Children(func() {
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						components.Icon(c, lucide.FileImage()).Size(16, 16)
+						components.Text(c, filepath.Base(design.Path)).FontSize(13).SingleLine().Grow(1).MinWidth(0)
+						if design.System && linked != "" && mqt.CanonicalDocumentPath(design.Path) == linked {
+							components.Text(c, "Linked").FontSize(12).TextColor(p.accent)
+						}
+					})
+				}).OnClick(func() { a.openNavigationDocument(design.Path) })
+			}
+		})
+		if systems {
+			addButton(c, create).Disabled(a.activeProject() == nil).OnClick(func() {
+				if project := a.activeProject(); project != nil {
+					a.systemDialog = newSystemDocumentDialog(*project)
+				}
+			})
+			return
+		}
+		addButton(c, create).Disabled(a.nav.creating).OnClick(a.newNavigationDocument)
+	})
 }

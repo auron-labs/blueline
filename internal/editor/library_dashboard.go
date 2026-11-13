@@ -1,6 +1,6 @@
 package editor
 
-// library_dashboard.go: the dashboard's Libraries section, which lists the
+// library_dashboard.go: the dashboard's Libraries page, which lists the
 // global component libraries and creates, opens, deletes, exports and
 // imports them.
 
@@ -79,51 +79,55 @@ func (d *dashboard) openLibrary(lib libraries.Library) {
 	}
 }
 
-func (d *dashboard) librariesView(c *ui.Context) {
+// librariesPage is the Libraries destination: every global library, with
+// import and new in the header and the actions of each in its menu.
+func (d *dashboard) librariesPage(c *ui.Context) {
 	colors := appPalette(c)
 	d.libs.refresh(false)
-	ui.Column(c).FillWidth().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Padding(0, 8).Children(func() {
-				components.Text(c, "Libraries").Bold().FontSize(16)
-			})
-			components.IconButton(c, lucide.FolderInput(), "Import library", components.IconButtonCompact).OnClick(d.importLibrary)
-			components.IconButton(c, lucide.Plus(), "New library", components.IconButtonCompact).OnClick(func() { d.libs.newOpen, d.libs.newName, d.libs.err = true, "", "" })
-		})
-		if len(d.libs.items) == 0 {
-			components.Text(c, "No component libraries yet. Build one once, use it in any project.").Wrap().FontSize(12).TextColor(colors.muted).Padding(0, 8)
-		}
-		if d.libs.storeReady && !d.libs.store.StarterInstalled() {
-			d.starterOffer(c)
-		}
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		components.Text(c, "Libraries").FontSize(28).Bold().Grow(1)
+		components.IconButton(c, lucide.FolderInput(), "Import library", components.IconButtonPlain).Size(28, 28).Border(1, colors.border).OnClick(d.importLibrary)
+		components.IconButton(c, lucide.Plus(), "New library", components.IconButtonPlain).Size(28, 28).Border(1, colors.border).OnClick(func() { d.libs.newOpen, d.libs.newName, d.libs.err = true, "", "" })
+	})
+	if len(d.libs.items) == 0 {
+		components.Text(c, "No component libraries yet. Build one once, use it in any project.").Wrap().FontSize(12).TextColor(colors.muted)
+	}
+	if d.libs.storeReady && !d.libs.store.StarterInstalled() {
+		d.starterOffer(c)
+	}
+	ui.Column(c).FillWidth().Gap(4).Children(func() {
 		for _, lib := range d.libs.items {
-			ui.Row(c.Key("library-"+lib.ID)).FillWidth().Gap(8).Padding(10).Radius(8).Background(colors.bg).Border(1, colors.border).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, lucide.Library()).Size(16, 16).TextColor(colors.muted)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Row(c.Key("library-" + lib.ID)).FillWidth().Gap(8).Padding(8).Radius(6).Background(colors.raised).AlignItems(ui.Center).Children(func() {
+				components.Icon(c, lucide.Library()).Size(20, 20).TextColor(colors.muted)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					components.Button(c, lib.Name, components.ButtonGhost).Label("Open library " + lib.Name).Padding(0).MinWidth(0).AlignItems(ui.Start).Justify(ui.Start).TextAlign(ui.Start).Disabled(lib.Err != nil).OnClick(func() { d.openLibrary(lib) })
 					if lib.Err != nil {
-						components.Text(c, "Unavailable: "+lib.Err.Error()).Wrap().FontSize(11).TextColor(c.Theme().Warning)
+						components.Text(c, "Unavailable: "+lib.Err.Error()).Wrap().FontSize(12).TextColor(c.Theme().Warning)
 					} else {
-						components.Text(c, fmt.Sprintf("Revision %d · %d tokens", lib.Revision, lib.Contract)).FontSize(11).TextColor(colors.muted).SingleLine()
+						components.Text(c, fmt.Sprintf("Revision %d · %d tokens", lib.Revision, lib.Contract)).FontSize(12).TextColor(colors.muted).SingleLine()
 					}
 				})
-				components.IconButton(c, lucide.Ellipsis(), "Actions for "+lib.Name, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) { d.libraryMenu(m, lib) })
+				components.IconButton(c, lucide.Ellipsis(), "Actions for "+lib.Name, components.IconButtonPlain).Size(28, 28).Border(1, colors.border).PopoverMenuButton(func(m *ui.Menu) { d.libraryMenu(m, lib) })
 			})
 		}
-		if d.libs.err != "" {
-			components.Text(c, d.libs.err).Wrap().FontSize(12).TextColor(c.Theme().Danger).Padding(0, 8)
-		}
 	})
+	if d.libs.err != "" {
+		components.Text(c, d.libs.err).Wrap().FontSize(12).TextColor(c.Theme().Danger)
+	}
 }
 
 // starterOffer invites the user to install the bundled starter library. It
 // is shown only while the store has no copy, so it never replaces one.
 func (d *dashboard) starterOffer(c *ui.Context) {
 	colors := appPalette(c)
-	ui.Column(c.Key("starter-library")).FillWidth().Gap(6).Padding(10).Radius(8).Background(colors.bg).Border(1, colors.border).Children(func() {
-		components.Text(c, seed.Name).Bold().FontSize(13)
-		components.Text(c, "Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog, themed by any design system.").Wrap().FontSize(11).TextColor(colors.muted)
-		components.Button(c, "Add starter library", components.ButtonSecondary).OnClick(d.addStarterLibrary)
+	ui.Column(c.Key("starter-library")).FillWidth().Gap(12).Padding(16).Radius(10).Background(colors.raised).Children(func() {
+		ui.Column(c).FillWidth().Gap(4).Children(func() {
+			components.Text(c, seed.Name).Bold()
+			components.Text(c, "Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog, themed by any design system.").Wrap().FontSize(12).TextColor(colors.muted)
+		})
+		ui.Row(c).Children(func() {
+			components.Button(c, "Add starter library", components.ButtonOutline).OnClick(d.addStarterLibrary)
+		})
 	})
 }
 

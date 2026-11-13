@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
+	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 type settingsWindow struct {
@@ -62,23 +63,26 @@ func (s *settingsWindow) view(c *ui.Context) {
 	for i, provider := range p.providers {
 		names[i] = provider.Name
 	}
-	ui.Column(c).Fill().Background(colors.bg).Padding(32).Gap(24).Children(func() {
-		components.Text(c, "Settings").Bold().FontSize(22)
-		ui.Column(c).FillWidth().Gap(12).Children(func() {
-			components.Text(c, "Default agent").Bold()
-			ui.Row(c).FillWidth().Gap(6).Children(func() {
+	ui.Column(c).Fill().Background(colors.bg).Padding(24).Gap(24).Children(func() {
+		components.Text(c, "Settings").Bold().FontSize(28)
+		ui.Column(c).FillWidth().Gap(8).Children(func() {
+			components.Text(c, "Default agent").Bold().FontSize(14)
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Select(c.Key("settings-agent"), &p.provider, names).Grow(1).MinWidth(0).Label("Agent").Disabled(p.discovering || len(names) == 0).OnChange(func() {
 					appPrefs.DefaultAgent = p.provider
 					appPrefs.save()
 					p.loadOptions(s.win, settingsWorkDir)
 				})
-				components.Button(c, "↻", components.ButtonSecondary).Label("Refresh local agents").Disabled(p.discovering).OnClick(func() { p.refreshProviders(s.win, settingsWorkDir) })
+				outlinedIconButton(c, colors, lucide.RefreshCw(), "Refresh local agents").Disabled(p.discovering).OnClick(func() { p.refreshProviders(s.win, settingsWorkDir) })
 			})
 			if len(p.options.Models) > 0 {
 				model, _ := p.selection()
 				name := choiceName(p.options.Models, model)
-				ui.Select(c.Key("settings-model"), &name, choiceNames(p.options.Models)).FillWidth().Label("Model").OnChange(func() {
-					p.choose(p.options.Models, name, func(choice *agentChoice, id string) { choice.Model = id })
+				ui.Column(c.Key("settings-model-field")).FillWidth().Gap(4).Children(func() {
+					components.Text(c, "Model").FontSize(12).TextColor(colors.muted)
+					ui.Select(c.Key("settings-model"), &name, choiceNames(p.options.Models)).FillWidth().Label("Model").OnChange(func() {
+						p.choose(p.options.Models, name, func(choice *agentChoice, id string) { choice.Model = id })
+					})
 				})
 			}
 			if p.discovering {
@@ -93,10 +97,10 @@ func (s *settingsWindow) view(c *ui.Context) {
 
 // cliView is the "Command line tool" section.
 func (s *settingsWindow) cliView(c *ui.Context, colors chromePalette) {
-	ui.Column(c).FillWidth().Gap(12).Children(func() {
-		components.Text(c, "Command line tool").Bold()
-		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-			components.Text(c, s.cli.statusLine()).Wrap().Grow(1).FontSize(12).TextColor(colors.muted)
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		components.Text(c, "Command line tool").Bold().FontSize(14)
+		ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
+			components.Text(c, s.cli.statusLine()).Wrap().Grow(1).FontSize(14)
 			if s.cli.checked && (s.cli.status.State != tools.Installed || s.cli.err != nil) {
 				components.Button(c, s.cli.buttonLabel(), components.ButtonSecondary).Disabled(s.cli.busy).OnClick(func() { s.cli.install(s.win) })
 			}

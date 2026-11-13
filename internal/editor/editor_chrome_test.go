@@ -23,6 +23,26 @@ func newChromeTester(t *testing.T, width, height int) (*editorApp, *ui.Tester) {
 	return a, tt
 }
 
+func TestToolbarPanelTogglesShowAndHidePanels(t *testing.T) {
+	a, tt := newChromeTester(t, 1440, 900)
+	for _, toggle := range []struct {
+		label string
+		shown *bool
+	}{{"Toggle left sidebar", &a.cv.showLayers}, {"Toggle inspector", &a.cv.showInspector}} {
+		if !*toggle.shown {
+			t.Fatalf("%s: panel starts hidden", toggle.label)
+		}
+		for _, want := range []bool{false, true} {
+			if err := tt.Click(toggle.label); err != nil {
+				t.Fatal(err)
+			}
+			if *toggle.shown != want {
+				t.Fatalf("%s: shown = %v, want %v", toggle.label, *toggle.shown, want)
+			}
+		}
+	}
+}
+
 func TestEditorChromeToolsTabsAndZoom(t *testing.T) {
 	a, tt := newChromeTester(t, 1440, 900)
 	for _, tool := range toolOrder {
@@ -122,7 +142,7 @@ func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 
 func TestEditorChromeFitsMinimumWindow(t *testing.T) {
 	_, tt := newChromeTester(t, 960, 620)
-	for _, label := range []string{"Select", "Icon", "Undo", "Redo", "Fit", "Snap", "View options", "Layers", "Assets", "Agent", "Editor settings", "Design canvas", "Zoom in", "Export…", "Import…", "Present", "Document actions"} {
+	for _, label := range []string{"Select", "Icon", "Undo", "Redo", "Fit", "Snap", "View options", "Layers", "Assets", "Agent", "Design canvas", "Zoom in", "Export…", "Import…", "Present", "Document actions"} {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("%s is missing", label)
@@ -130,6 +150,9 @@ func TestEditorChromeFitsMinimumWindow(t *testing.T) {
 		if r.X < 0 || r.Y < 0 || r.X+r.W > 960 || r.Y+r.H > 620 {
 			t.Errorf("%s is outside the minimum window: %+v", label, r)
 		}
+	}
+	if err := tt.Click("View options"); err != nil {
+		t.Fatal(err)
 	}
 	if err := tt.Click("Editor settings"); err != nil {
 		t.Fatal(err)

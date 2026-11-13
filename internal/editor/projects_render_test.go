@@ -51,7 +51,7 @@ func TestProjectsRenderedStates(t *testing.T) {
 			tt := ui.NewTester(d.projectsView, width, height)
 			tt.Advance(250 * time.Millisecond)
 			if state == "home" || state == "narrow" {
-				if !tt.HasText("Resume design") || !tt.HasText("Component library") {
+				if !tt.HasText("Resume") || !tt.HasText("Component library") {
 					t.Fatal(tt.Texts())
 				}
 			}

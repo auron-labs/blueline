@@ -78,7 +78,7 @@ func (a *editorApp) fillSection(c *ui.Context, e *mqt.Expanded) {
 	s := a.cv
 	s.fillFocusFor(e)
 	fills := mqt.FillList(e.Node.Props["fill"])
-	ui.Column(c.Key("fills-" + e.Path())).FillWidth().Gap(6).Children(func() {
+	ui.Column(c.Key("fills-" + e.Path())).FillWidth().Gap(12).Children(func() {
 		if len(fills) == 0 {
 			components.Text(c, "No fill").TextColor(appPalette(c).muted)
 		}
@@ -88,11 +88,35 @@ func (a *editorApp) fillSection(c *ui.Context, e *mqt.Expanded) {
 		if len(fills) > 0 {
 			a.fillDetail(c, e, s.fillFocus.index)
 		}
-		components.Button(c, "Add fill", components.ButtonSecondary).Label("Add fill").FillWidth().OnClick(func() {
+		addButton(c, "Add fill").OnClick(func() {
 			s.fillFocus.index = len(fills)
 			s.setFill(e, "Add fill", mqt.AddFill(e.Node.Props["fill"], "#D9D9D9"))
 		})
 	})
+}
+
+// addButton is the full-width button that ends a list of rows.
+func addButton(c *ui.Context, label string) ui.Element {
+	p := appPalette(c)
+	b := components.Button(c, "", components.ButtonGhost).Label(label).FillWidth().Height(cellHeight).Radius(6).Background(p.bg).Border(1, p.border)
+	b.Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			components.Icon(c, lucide.Plus()).Size(14, 14).TextColor(p.muted)
+			components.Text(c, label).FontSize(12).TextColor(p.muted)
+		})
+	})
+	return b
+}
+
+// paintName is what a fill row calls its paint: the token a colour is bound to,
+// else its value or kind.
+func paintName(paint any) string {
+	if mqt.PaintType(paint) == mqt.PaintColorType {
+		if name, bound := mqt.VarName(mqt.PaintColor(paint)); bound {
+			return tokenName(name)
+		}
+	}
+	return paintLabel(paint)
 }
 
 func (a *editorApp) fillRow(c *ui.Context, e *mqt.Expanded, fills []any, i int) {
@@ -100,23 +124,19 @@ func (a *editorApp) fillRow(c *ui.Context, e *mqt.Expanded, fills []any, i int) 
 	p := appPalette(c)
 	paint := fills[i]
 	enabled := mqt.PaintEnabled(paint)
-	row := ui.Row(c.Key(fmt.Sprintf("fill-%s-%d", e.Path(), i))).FillWidth().Gap(2).AlignItems(ui.Center).Padding(0, 2).Radius(6)
+	cell := inspectorCell(c, fmt.Sprintf("fill-%s-%d", e.Path(), i), colorRowHigh).FillWidth().Padding(0, 8).Gap(4)
 	if i == s.fillFocus.index {
-		row.Background(p.selected)
+		cell.Border(1, p.accent)
 	}
-	row.Children(func() {
-		eye, label := lucide.Eye(), fmt.Sprintf("Hide fill %d", i+1)
-		if !enabled {
-			eye, label = lucide.EyeOff(), fmt.Sprintf("Show fill %d", i+1)
-		}
-		components.IconButton(c, eye, label, components.IconButtonCompact).OnClick(func() {
-			s.setFill(e, "Toggle fill", mqt.SetPaintEnabled(e.Node.Props["fill"], i, !enabled))
-		})
-		pick := components.Button(c, "", components.ButtonGhost).Label(fmt.Sprintf("Select fill %d, %s", i+1, paintLabel(paint))).Grow(1).MinWidth(0).Padding(0, 4).Height(26)
+	cell.Children(func() {
+		pick := components.Button(c, "", components.ButtonGhost).Label(fmt.Sprintf("Select fill %d, %s", i+1, paintLabel(paint))).Grow(1).MinWidth(0).Padding(0).Height(colorRowHigh - 2)
 		pick.Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 				a.paintSwatch(c, e, paint)
-				components.Text(c, paintLabel(paint)).Grow(1).MinWidth(0).SingleLine()
+				components.Text(c, paintName(paint)).Grow(1).MinWidth(0).SingleLine()
+				if opacity, ok := mqt.PaintOpacity(paint); ok {
+					components.Text(c, formatNumber(opacity*100)+"%").FontSize(12).TextColor(p.muted).SingleLine()
+				}
 			})
 		})
 		if !enabled {
@@ -126,20 +146,29 @@ func (a *editorApp) fillRow(c *ui.Context, e *mqt.Expanded, fills []any, i int) 
 			s.fillFocus = fillFocus{path: e.Path(), index: i}
 			s.crop.on = false
 		}
-		components.IconButton(c, lucide.ChevronUp(), fmt.Sprintf("Raise fill %d", i+1), components.IconButtonCompact).Disabled(i == len(fills)-1).OnClick(func() {
-			s.fillFocus.index = i + 1
-			s.setFill(e, "Reorder fills", mqt.MoveFill(e.Node.Props["fill"], i, i+1))
-		})
-		components.IconButton(c, lucide.ChevronDown(), fmt.Sprintf("Lower fill %d", i+1), components.IconButtonCompact).Disabled(i == 0).OnClick(func() {
-			s.fillFocus.index = i - 1
-			s.setFill(e, "Reorder fills", mqt.MoveFill(e.Node.Props["fill"], i, i-1))
-		})
-		components.IconButton(c, lucide.X(), fmt.Sprintf("Remove fill %d", i+1), components.IconButtonCompact).OnClick(func() {
-			if i < s.fillFocus.index {
-				s.fillFocus.index--
+		rowActions(c, cell, 0, func() {
+			eye, label := lucide.Eye(), fmt.Sprintf("Hide fill %d", i+1)
+			if !enabled {
+				eye, label = lucide.EyeOff(), fmt.Sprintf("Show fill %d", i+1)
 			}
-			s.fillFocus.index = max(0, min(s.fillFocus.index, len(fills)-2))
-			s.setFill(e, "Remove fill", mqt.RemoveFill(e.Node.Props["fill"], i))
+			components.IconButton(c, eye, label, components.IconButtonCompact).OnClick(func() {
+				s.setFill(e, "Toggle fill", mqt.SetPaintEnabled(e.Node.Props["fill"], i, !enabled))
+			})
+			components.IconButton(c, lucide.ChevronUp(), fmt.Sprintf("Raise fill %d", i+1), components.IconButtonCompact).Disabled(i == len(fills)-1).OnClick(func() {
+				s.fillFocus.index = i + 1
+				s.setFill(e, "Reorder fills", mqt.MoveFill(e.Node.Props["fill"], i, i+1))
+			})
+			components.IconButton(c, lucide.ChevronDown(), fmt.Sprintf("Lower fill %d", i+1), components.IconButtonCompact).Disabled(i == 0).OnClick(func() {
+				s.fillFocus.index = i - 1
+				s.setFill(e, "Reorder fills", mqt.MoveFill(e.Node.Props["fill"], i, i-1))
+			})
+			components.IconButton(c, lucide.X(), fmt.Sprintf("Remove fill %d", i+1), components.IconButtonCompact).OnClick(func() {
+				if i < s.fillFocus.index {
+					s.fillFocus.index--
+				}
+				s.fillFocus.index = max(0, min(s.fillFocus.index, len(fills)-2))
+				s.setFill(e, "Remove fill", mqt.RemoveFill(e.Node.Props["fill"], i))
+			})
 		})
 	})
 }
@@ -206,7 +235,7 @@ func (a *editorApp) fillDetail(c *ui.Context, e *mqt.Expanded, i int) {
 		edit(label, next)
 	}
 
-	ui.Column(c.Key("fill-detail-"+key)).FillWidth().Gap(6).Padding(6, 0, 0, 22).Children(func() {
+	ui.Column(c.Key("fill-detail-" + key)).FillWidth().Gap(8).Children(func() {
 		if otherPaintNames[kind] == "" {
 			labels := make([]string, len(paintChoices))
 			current := ""
@@ -216,7 +245,7 @@ func (a *editorApp) fillDetail(c *ui.Context, e *mqt.Expanded, i int) {
 					current = choice.label
 				}
 			}
-			ui.Select(c.Key("fill-type-"+key), &current, labels).Label("Fill type").FillWidth().OnChange(func() {
+			ui.Select(c.Key("fill-type-"+key), &current, labels).Label("Fill type").FillWidth().Height(cellHeight).Background(appPalette(c).bg).OnChange(func() {
 				for _, choice := range paintChoices {
 					if choice.label == current && choice.kind != kind {
 						s.crop.on = false
@@ -230,16 +259,15 @@ func (a *editorApp) fillDetail(c *ui.Context, e *mqt.Expanded, i int) {
 
 		if opacity, ok := mqt.PaintOpacity(paint); ok {
 			percent := opacity * 100
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-				components.Text(c, "Opacity").Grow(1)
-				components.NumberInput(c.Key("fill-opacity-"+key), &percent, 0, 100, 5).Width(88).Label("Fill opacity").OnChange(func() {
+			fieldRow(c, func() {
+				if numberCell(c, "fill-opacity-"+key, "Opacity", &percent, numberOptions{Name: "Fill opacity", Suffix: "%", Hi: 100, Step: 5}, nil) {
 					typed("Set fill opacity", mqt.SetPaintOpacity(value, i, percent/100))
-				})
+				}
 			})
 		}
 
 		blend := blendLabels[slices.Index(mqt.BlendModes, mqt.PaintBlendMode(paint))]
-		ui.Select(c.Key("fill-blend-"+key), &blend, blendLabels).Label("Blend mode").FillWidth().OnChange(func() {
+		ui.Select(c.Key("fill-blend-"+key), &blend, blendLabels).Label("Blend mode").FillWidth().Height(cellHeight).Background(appPalette(c).bg).OnChange(func() {
 			edit("Set blend mode", mqt.SetPaintBlendMode(value, i, mqt.BlendModes[slices.Index(blendLabels, blend)]))
 		})
 
@@ -398,41 +426,7 @@ func (s *canvas) setFillImage(e *mqt.Expanded, i int, src string) error {
 // same way as the inspector's other colour fields.
 // Typing merges into one undo step; binding and unlinking are steps of their own.
 func (a *editorApp) paintColorField(c *ui.Context, e *mqt.Expanded, key, label string, raw any, set func(any)) {
-	s := a.cv
-	name, bound := mqt.VarName(raw)
-	value, err := s.Doc.Eval(raw, s.Doc.ThemeAt(e))
-	text := fmt.Sprint(value)
-	if value == nil {
-		text = ""
-	}
-	if err != nil {
-		text = err.Error()
-	}
-	ui.Column(c.Key(key)).Grow(1).MinWidth(0).Gap(3).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
-			if bound {
-				components.Text(c, "$"+name).Label("Bound "+label+" to $"+name).Grow(1).MinWidth(0).SingleLine().Padding(3, 6).Background(appPalette(c).selected).Radius(4)
-				components.Button(c, "×", components.ButtonGhost).Label("Unlink "+label).Padding(0, 5).OnClick(func() { set(value) })
-			} else {
-				ui.TextInput(c.Key("value-"+key), &text).Grow(1).MinWidth(0).Label(label).OnChange(func() {
-					s.WS.Coalesce("fill-color:" + key)
-					set(text)
-				})
-			}
-			components.Button(c, "◇", components.ButtonGhost).Label("Bind "+label).Padding(0, 5).PopoverMenuButton(func(m *ui.Menu) {
-				refs := tokenReferences(s.Doc, "color")
-				if len(refs) == 0 {
-					m.Item("No applicable tokens").Disabled(true)
-				}
-				for _, ref := range refs {
-					if m.Item(ref).Chosen() {
-						set(ref)
-					}
-				}
-			})
-		})
-		if bound {
-			components.Text(c, text).FontSize(11).TextColor(appPalette(c).muted).Wrap()
-		}
+	ui.Column(c.Key(key)).Grow(1).MinWidth(0).Children(func() {
+		a.colorRow(c, e, key, label, raw, set, nil, nil)
 	})
 }

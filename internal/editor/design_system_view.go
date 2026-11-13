@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
+	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 // systemDocumentDialog is shared by the project and editor creation actions.
@@ -107,40 +108,15 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 	}()
 }
 
+// systemAssets is the head of the Assets panel: actions on the design's
+// system and the tokens of a linked system.
 func (a *editorApp) systemAssets(c *ui.Context) {
 	s := a.cv
-	components.Text(c, "DESIGN SYSTEM").FontSize(11).LetterSpacing(.8).TextColor(appPalette(c).muted)
-	if s.Doc.DesignSystem() != nil {
-		components.Text(c, s.Doc.DesignSystem().Title).Bold()
-		components.Button(c, "New design using this system", components.ButtonSecondary).Disabled(a.activeProject() == nil).OnClick(func() {
-			if p := a.activeProject(); p != nil && a.doc != nil {
-				a.systemDialog = newDesignUsingSystemDialog(*p, a.doc.Path())
-			}
-		})
-		if a.activeProject() == nil {
-			components.Text(c, "Import this system into a project to create a project design.").Wrap().TextColor(appPalette(c).muted)
-		}
-		return
-	}
-	saved := a.doc != nil && a.doc.Path() != ""
-	components.Button(c, "Choose design system", components.ButtonSecondary).Disabled(!saved).OnClick(a.chooseDesignSystem)
-	if saved {
-		a.suggestProjectSystems(c)
-	}
-	if !saved {
-		components.Text(c, "Save the design before attaching a system.").Wrap().TextColor(appPalette(c).muted)
-	}
-	if s.Doc.Maquette != nil && s.Doc.Maquette.DesignSystemAlias != "" {
+	if s.Doc.DesignSystem() != nil && a.doc != nil {
+		a.systemActions(c, a.doc.Path(), false)
+	} else if s.Doc.Maquette != nil && s.Doc.Maquette.DesignSystemAlias != "" {
 		alias := s.Doc.Maquette.DesignSystemAlias
-		label := alias
-		if lib := s.Doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
-			label = lib.DesignSystem().Title
-		}
-		components.Text(c, label).Bold()
-		components.Button(c, "Open system", components.ButtonSecondary).OnClick(func() {
-			a.openNavigationDocument(s.Doc.ImportPath(alias))
-		})
-		components.Button(c, "Reload system", components.ButtonSecondary).OnClick(a.reloadDesignSystem)
+		a.systemActions(c, s.Doc.ImportPath(alias), true)
 		if lib := s.Doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
 			a.systemApplyAssets(c, alias, lib)
 		}
@@ -156,19 +132,21 @@ func (a *editorApp) systemAssets(c *ui.Context) {
 	}
 }
 
-// suggestProjectSystems offers a one-click attach for each design system in
-// the open design's project that the design is not already attached to.
-func (a *editorApp) suggestProjectSystems(c *ui.Context) {
-	if a.activeProject() == nil {
-		return
-	}
-	for _, d := range a.nav.designs {
-		if !d.System || d.Err != nil || d.Path == a.doc.Path() {
-			continue
+// systemActions opens or reloads the system a design links to, and starts a
+// design that uses the system at path.
+func (a *editorApp) systemActions(c *ui.Context, path string, linked bool) {
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		if linked {
+			components.Button(c, "Open system", components.ButtonSecondary).Height(28).Grow(1).OnClick(func() { a.openNavigationDocument(path) })
 		}
-		path := d.Path
-		components.Button(c.Key("attach-"+path), "Attach "+d.Name, components.ButtonPrimary).Tooltip("Attach " + filepath.Base(path)).OnClick(func() { a.attachDesignSystem(path) })
-	}
+		project := a.activeProject()
+		components.Button(c, "New design", components.ButtonSecondary).Height(28).Grow(1).Disabled(project == nil).OnClick(func() {
+			a.systemDialog = newDesignUsingSystemDialog(*project, path)
+		})
+		if linked {
+			components.IconButton(c, lucide.RefreshCw(), "Reload system", components.IconButtonPlain).Size(28, 28).Border(1, appPalette(c).border).OnClick(a.reloadDesignSystem)
+		}
+	})
 }
 
 func (a *editorApp) chooseDesignSystem() {

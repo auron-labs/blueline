@@ -63,14 +63,14 @@ func (a *editorApp) effectSection(c *ui.Context, e *mqt.Expanded) {
 	s := a.cv
 	s.effectFocusFor(e)
 	effects := mqt.EffectList(e.Node.Props["effect"])
-	ui.Column(c.Key("effects-" + e.Path())).FillWidth().Gap(6).Children(func() {
+	ui.Column(c.Key("effects-" + e.Path())).FillWidth().Gap(12).Children(func() {
 		for i := range effects {
 			a.effectRow(c, e, effects, i)
 		}
 		if len(effects) > 0 {
 			a.effectDetail(c, e, s.effectFocus.index)
 		}
-		components.Button(c, "Add effect", components.ButtonSecondary).Label("Add effect").FillWidth().PopoverMenuButton(func(m *ui.Menu) {
+		addButton(c, "Add effect").PopoverMenuButton(func(m *ui.Menu) {
 			for _, choice := range effectChoices {
 				if m.Item(choice.label).Chosen() {
 					s.effectFocus.index = len(effects)
@@ -83,23 +83,20 @@ func (a *editorApp) effectSection(c *ui.Context, e *mqt.Expanded) {
 
 func (a *editorApp) effectRow(c *ui.Context, e *mqt.Expanded, effects []any, i int) {
 	s := a.cv
+	p := appPalette(c)
 	effect := effects[i]
 	enabled := mqt.EffectEnabled(effect)
-	row := ui.Row(c.Key(fmt.Sprintf("effect-%s-%d", e.Path(), i))).FillWidth().Gap(2).AlignItems(ui.Center).Padding(0, 2).Radius(6)
+	cell := inspectorCell(c, fmt.Sprintf("effect-%s-%d", e.Path(), i), colorRowHigh).FillWidth().Padding(0, 4, 0, 8).Gap(4)
 	if i == s.effectFocus.index {
-		row.Background(appPalette(c).selected)
+		cell.Border(1, p.accent)
 	}
-	row.Children(func() {
-		eye, label := lucide.Eye(), fmt.Sprintf("Hide effect %d", i+1)
-		if !enabled {
-			eye, label = lucide.EyeOff(), fmt.Sprintf("Show effect %d", i+1)
-		}
-		components.IconButton(c, eye, label, components.IconButtonCompact).OnClick(func() {
-			s.setEffect(e, "Toggle effect", mqt.SetEffectEnabled(e.Node.Props["effect"], i, !enabled))
-		})
-		pick := components.Button(c, "", components.ButtonGhost).Label(fmt.Sprintf("Select effect %d, %s", i+1, effectLabel(effect))).Grow(1).MinWidth(0).Padding(0, 4).Height(26)
+	cell.Children(func() {
+		pick := components.Button(c, "", components.ButtonGhost).Label(fmt.Sprintf("Select effect %d, %s", i+1, effectLabel(effect))).Grow(1).MinWidth(0).Padding(0).Height(colorRowHigh - 2)
 		pick.Children(func() {
-			components.Text(c, effectLabel(effect)).Grow(1).MinWidth(0).SingleLine()
+			ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+				components.Icon(c, lucide.Sparkles()).Size(16, 16).TextColor(p.muted)
+				components.Text(c, effectLabel(effect)).Grow(1).MinWidth(0).SingleLine()
+			})
 		})
 		if !enabled {
 			pick.Opacity(0.5)
@@ -107,12 +104,21 @@ func (a *editorApp) effectRow(c *ui.Context, e *mqt.Expanded, effects []any, i i
 		if pick.Clicked() {
 			s.effectFocus = effectFocus{path: e.Path(), index: i}
 		}
-		components.IconButton(c, lucide.X(), fmt.Sprintf("Remove effect %d", i+1), components.IconButtonCompact).OnClick(func() {
-			if i < s.effectFocus.index {
-				s.effectFocus.index--
-			}
-			s.effectFocus.index = max(0, min(s.effectFocus.index, len(effects)-2))
-			s.setEffect(e, "Remove effect", mqt.RemoveEffect(e.Node.Props["effect"], i))
+		eye, label := lucide.Eye(), fmt.Sprintf("Hide effect %d", i+1)
+		if !enabled {
+			eye, label = lucide.EyeOff(), fmt.Sprintf("Show effect %d", i+1)
+		}
+		components.IconButton(c, eye, label, components.IconButtonCompact).OnClick(func() {
+			s.setEffect(e, "Toggle effect", mqt.SetEffectEnabled(e.Node.Props["effect"], i, !enabled))
+		})
+		rowActions(c, cell, 28, func() {
+			components.IconButton(c, lucide.X(), fmt.Sprintf("Remove effect %d", i+1), components.IconButtonCompact).OnClick(func() {
+				if i < s.effectFocus.index {
+					s.effectFocus.index--
+				}
+				s.effectFocus.index = max(0, min(s.effectFocus.index, len(effects)-2))
+				s.setEffect(e, "Remove effect", mqt.RemoveEffect(e.Node.Props["effect"], i))
+			})
 		})
 	})
 }
@@ -131,7 +137,7 @@ func (a *editorApp) effectDetail(c *ui.Context, e *mqt.Expanded, i int) {
 		edit(label, next)
 	}
 
-	ui.Column(c.Key("effect-detail-"+key)).FillWidth().Gap(6).Padding(6, 0, 0, 22).Children(func() {
+	ui.Column(c.Key("effect-detail-" + key)).FillWidth().Gap(8).Children(func() {
 		if kind == mqt.EffectShader {
 			components.Text(c, "Shader effect").TextColor(appPalette(c).muted)
 			return
@@ -144,7 +150,7 @@ func (a *editorApp) effectDetail(c *ui.Context, e *mqt.Expanded, i int) {
 				current = choice.label
 			}
 		}
-		ui.Select(c.Key("effect-type-"+key), &current, labels).Label("Effect type").FillWidth().OnChange(func() {
+		ui.Select(c.Key("effect-type-"+key), &current, labels).Label("Effect type").FillWidth().Height(cellHeight).Background(appPalette(c).bg).OnChange(func() {
 			for _, choice := range effectChoices {
 				if choice.label == current && choice.kind != kind {
 					edit("Change effect type", mqt.ReplaceEffect(value, i, mqt.ConvertEffect(effect, choice.kind)))
@@ -153,8 +159,10 @@ func (a *editorApp) effectDetail(c *ui.Context, e *mqt.Expanded, i int) {
 		})
 
 		if !mqt.IsShadowKind(kind) {
-			a.effectNumber(c, e, key+"-radius", "Radius", m["radius"], 0, 500, func(v float64) {
-				typed("Set blur radius", mqt.UpdateEffect(value, i, func(p map[string]any) { p["radius"] = v }))
+			fieldRow(c, func() {
+				a.effectNumber(c, e, key+"-radius", "Radius", m["radius"], 0, 500, func(v float64) {
+					typed("Set blur radius", mqt.UpdateEffect(value, i, func(p map[string]any) { p["radius"] = v }))
+				})
 			})
 			return
 		}
@@ -169,12 +177,17 @@ func (a *editorApp) effectDetail(c *ui.Context, e *mqt.Expanded, i int) {
 				p["offset"] = o
 			})
 		}
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
+		fieldRow(c, func() {
 			a.effectNumber(c, e, key+"-x", "X", offset["x"], -1e4, 1e4, func(v float64) { typed("Set shadow X", setOffset("x", v)) })
 			a.effectNumber(c, e, key+"-y", "Y", offset["y"], -1e4, 1e4, func(v float64) { typed("Set shadow Y", setOffset("y", v)) })
 		})
-		a.effectNumber(c, e, key+"-blur", "Blur", m["blur"], 0, 500, func(v float64) {
-			typed("Set shadow blur", mqt.UpdateEffect(value, i, func(p map[string]any) { p["blur"] = v }))
+		fieldRow(c, func() {
+			a.effectNumber(c, e, key+"-blur", "Blur", m["blur"], 0, 500, func(v float64) {
+				typed("Set shadow blur", mqt.UpdateEffect(value, i, func(p map[string]any) { p["blur"] = v }))
+			})
+			a.effectNumber(c, e, key+"-spread", "Spread", m["spread"], -1e4, 1e4, func(v float64) {
+				typed("Set shadow spread", mqt.UpdateEffect(value, i, func(p map[string]any) { p["spread"] = v }))
+			})
 		})
 		color := m["color"]
 		if color == nil {
@@ -193,17 +206,11 @@ func (a *editorApp) effectNumber(c *ui.Context, e *mqt.Expanded, key, label stri
 	name, bound := mqt.VarName(raw)
 	resolved, _ := s.Doc.Eval(raw, s.Doc.ThemeAt(e))
 	val, _ := mqt.Number(resolved)
-	ui.Column(c.Key(key)).Grow(1).MinWidth(0).Gap(2).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
-			components.Text(c, label)
-			input := components.NumberInput(c.Key("value"), &val, lo, hi, 1).Label("Effect " + strings.ToLower(label))
-			input.Grow(1).MinWidth(0)
-			if input.Changed() {
-				set(val)
-			}
-		})
-		if bound {
-			components.Text(c, "$"+name).FontSize(11).TextColor(appPalette(c).muted).SingleLine()
-		}
-	})
+	var tooltip func(cell ui.Element)
+	if bound {
+		tooltip = func(cell ui.Element) { cell.Tooltip("$" + name) }
+	}
+	if numberCell(c, key, label, &val, numberOptions{Name: "Effect " + strings.ToLower(label), Lo: lo, Hi: hi, Step: 1}, tooltip) {
+		set(val)
+	}
 }

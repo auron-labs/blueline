@@ -231,41 +231,53 @@ func relativeTime(t, now time.Time) string {
 }
 
 // conversationMenu is the row at the top of the panel: the current
-// conversation, a list of earlier ones, and New.
+// conversation, the earlier ones, and New.
 func (a *editorApp) conversationMenu(c *ui.Context, colors chromePalette) {
 	p := a.panel()
 	current := p.conversation()
-	ui.Column(c.Key("agent-history")).FillWidth().Padding(16, 16, 8).Gap(8).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			components.Icon(c, lucide.Sparkles()).Size(16, 16).TextColor(colors.accent)
-			title := "Agent"
-			if len(current.messages) > 0 {
-				title = current.title()
-			}
-			components.Text(c, title).FontSize(16).Bold().Grow(1).MinWidth(0).SingleLine()
-			history := outlinedIconButton(c.Key("toggle"), colors, lucide.Clock(), "Agent conversations").Disabled(p.running)
-			if p.historyOpen {
-				history.Background(colors.selected)
-			}
-			history.OnClick(func() { p.historyOpen = !p.historyOpen })
-			outlinedIconButton(c, colors, lucide.SquarePen(), "New conversation").Disabled(p.running).OnClick(p.newConversation)
-		})
-		if !p.historyOpen {
-			return
+	ui.Row(c.Key("agent-history")).FillWidth().Padding(16, 12, 8).Gap(8).AlignItems(ui.Center).Children(func() {
+		components.Icon(c, lucide.Sparkles()).Size(16, 16).TextColor(colors.accent)
+		title := "Agent"
+		if len(current.messages) > 0 {
+			title = current.title()
 		}
-		ordered := slices.Clone(p.conversations)
-		slices.SortStableFunc(ordered, func(x, y *agentConversation) int { return y.updated.Compare(x.updated) })
-		now := time.Now()
-		for _, conversation := range ordered {
-			ui.Row(c.Key("conversation-" + conversation.id)).FillWidth().Gap(4).Children(func() {
-				row := components.Button(c.Key("open"), conversation.title()+" · "+relativeTime(conversation.updated, now), components.ButtonGhost).Grow(1).MinWidth(0).TextAlign(ui.Start).Label("Open conversation " + conversation.title())
+		components.Text(c, title).FontSize(14).Bold().Grow(1).MinWidth(0).SingleLine()
+		history := outlinedIconButton(c.Key("toggle"), colors, lucide.Clock(), "Agent conversations").Disabled(p.running)
+		if p.historyOpen {
+			history.Background(colors.selected)
+		}
+		history.OnClick(func() { p.historyOpen = !p.historyOpen })
+		outlinedIconButton(c, colors, lucide.SquarePen(), "New conversation").Disabled(p.running).OnClick(p.newConversation)
+	})
+}
+
+// conversationList lists the saved conversations, newest first, in place of
+// the transcript.
+func (a *editorApp) conversationList(c *ui.Context, colors chromePalette) {
+	p := a.panel()
+	current := p.conversation()
+	ordered := slices.Clone(p.conversations)
+	slices.SortStableFunc(ordered, func(x, y *agentConversation) int { return y.updated.Compare(x.updated) })
+	now := time.Now()
+	ui.Scroll(c.Key("agent-conversations")).Grow(1).FillWidth().Padding(16).Children(func() {
+		ui.Column(c).FillWidth().Gap(4).Children(func() {
+			for _, conversation := range ordered {
+				row := ui.Row(c.Key("conversation-" + conversation.id)).FillWidth().Height(32).Radius(6).AlignItems(ui.Center)
 				if conversation.id == current.id {
-					row.Background(colors.selected)
+					row.Background(colors.subtle)
 				}
-				row.OnClick(func() { p.selected, p.historyOpen = conversation.id, false })
-				components.Button(c.Key("remove"), "×", components.ButtonGhost).Label("Remove conversation " + conversation.title()).OnClick(func() { a.removeConversation(conversation.id) })
-			})
-		}
+				row.Children(func() {
+					components.Button(c.Key("open"), "", components.ButtonGhost).Grow(1).MinWidth(0).Height(32).Padding(0, 10).TextAlign(ui.Start).Label("Open conversation " + conversation.title()).OnClick(func() {
+						p.selected, p.historyOpen = conversation.id, false
+					}).Children(func() {
+						ui.Row(c).FillWidth().Children(func() {
+							components.Text(c, conversation.title()+" · "+relativeTime(conversation.updated, now)).FontSize(14).SingleLine()
+						})
+					})
+					components.IconButton(c.Key("remove"), lucide.X(), "Remove conversation "+conversation.title(), components.IconButtonPlain).Size(32, 32).TextColor(colors.muted).OnClick(func() { a.removeConversation(conversation.id) })
+				})
+			}
+		})
 	})
 }
 

@@ -88,6 +88,9 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	}
 	s.Sel = []string{"screen/body-copy"}
 	canvas.Frame()
+	if err := canvas.Click("Text styles"); err != nil {
+		t.Fatal(err)
+	}
 	reveal("Apply text style body")
 	if err := canvas.Click("Apply text style body"); err != nil {
 		t.Fatal(err)

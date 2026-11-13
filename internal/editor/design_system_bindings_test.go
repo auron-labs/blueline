@@ -65,8 +65,8 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	if err := tt.Click("$romlin:color.action.primary"); err != nil {
 		t.Fatal(err)
 	}
-	if s.Doc.FindLocal("screen").Str("fill") != "$romlin:color.action.primary" || !tt.HasText("#B5A8DC") {
-		t.Fatal("binding did not display its live value")
+	if s.Doc.FindLocal("screen").Str("fill") != "$romlin:color.action.primary" || !tt.HasText("color.action.primary") {
+		t.Fatal("binding did not show its token")
 	}
 	if err := tt.Click("Unlink Fill"); err != nil {
 		t.Fatal(err)
@@ -108,6 +108,18 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	}
 	if s.Doc.FindLocal("body").Str("fill") != "$romlin:color.action.primary" {
 		t.Fatal("Assets fill action wrote a literal")
+	}
+	if err := assets.RightClick("Apply fill color.action.primary"); err != nil {
+		t.Fatal(err)
+	}
+	if err := assets.ChooseMenuItem("Apply as stroke"); err != nil {
+		t.Fatal(err)
+	}
+	if mqt.PaintColor(s.Doc.FindLocal("body").Props["stroke"]) != "$romlin:color.action.primary" {
+		t.Fatalf("Assets stroke action did not bind the token: %v", s.Doc.FindLocal("body").Props["stroke"])
+	}
+	if err := assets.Click("Text styles"); err != nil {
+		t.Fatal(err)
 	}
 	if err := assets.Click("Apply text style body"); err != nil {
 		t.Fatal(err)

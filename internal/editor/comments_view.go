@@ -144,10 +144,10 @@ func (a *editorApp) commentsPanel(c *ui.Context) {
 	if showing == "" {
 		showing = "open"
 	}
-	ui.Scroll(c.Key("sidebar-comments")).Label("Comments").Grow(1).FillWidth().Padding(16).Gap(10).Children(func() {
+	ui.Scroll(c.Key("sidebar-comments")).Label("Comments").Grow(1).FillWidth().Padding(16).Gap(8).Children(func() {
 		components.Text(c, "COMMENTS").FontSize(11).LetterSpacing(.8).TextColor(p.muted)
 		a.commentComposer(c)
-		ui.Row(c).FillWidth().Gap(6).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).Children(func() {
 			for _, f := range []struct {
 				key, label string
 				n          int
@@ -156,7 +156,7 @@ func (a *editorApp) commentsPanel(c *ui.Context) {
 				if showing == f.key {
 					variant = components.ButtonSecondary
 				}
-				components.Button(c.Key("comment-filter-"+f.key), fmt.Sprintf("%s · %d", f.label, f.n), variant).Label(f.label+" comments").Height(28).Padding(0, 10).
+				components.Button(c.Key("comment-filter-"+f.key), fmt.Sprintf("%s · %d", f.label, f.n), variant).Label(f.label+" comments").Height(28).Padding(0, 8).
 					OnClick(func() { s.comments.filter = f.key })
 			}
 		})
@@ -186,7 +186,7 @@ func (a *editorApp) commentComposer(c *ui.Context) {
 	d := s.comments.draft
 	if d == nil {
 		if id, ok := s.selectedAnchor(); ok {
-			components.Button(c, "Comment on selection", components.ButtonSecondary).Label("Comment on selected layer").
+			components.Button(c, "Comment on selected layer", components.ButtonSecondary).Height(28).FillWidth().
 				OnClick(func() { s.startCommentDraft(id, nil) })
 		}
 		return
@@ -214,9 +214,9 @@ func (a *editorApp) commentRow(c *ui.Context, cm mqt.Comment, now time.Time) {
 	s := a.cv
 	p := appPalette(c)
 	number := s.CommentNumber(cm.ID)
-	row := ui.Column(c.Key("comment-"+cm.ID)).FillWidth().Gap(4).Padding(8).Radius(6).Border(1, p.border)
+	row := ui.Column(c.Key("comment-"+cm.ID)).FillWidth().Gap(8).Padding(8).Radius(6).Border(1, p.border)
 	if s.comments.focus == cm.ID {
-		row.Background(p.selected)
+		row.Border(1, p.accent)
 	}
 	row.Children(func() {
 		who := "Person"
@@ -230,18 +230,18 @@ func (a *editorApp) commentRow(c *ui.Context, cm mqt.Comment, now time.Time) {
 		components.Text(c, fmt.Sprintf("%d · %s%s", number, who, when)).FontSize(11).TextColor(p.muted)
 		components.Text(c, cm.Text).Wrap()
 		components.Text(c, s.commentWhere(cm)).FontSize(11).TextColor(p.muted)
-		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			_, placed := s.commentPosition(cm)
-			components.Button(c.Key("jump"), "Go to", components.ButtonGhost).Label(fmt.Sprintf("Go to comment %d", number)).Height(24).Padding(0, 8).
+			components.Button(c.Key("jump"), "Go to", components.ButtonGhost).Label(fmt.Sprintf("Go to comment %d", number)).Height(28).Padding(0, 8).TextColor(p.muted).
 				Disabled(!placed).OnClick(func() { s.jumpToComment(cm) })
 			resolve := "Resolve"
 			if cm.Resolved {
 				resolve = "Reopen"
 			}
-			components.Button(c.Key("resolve"), resolve, components.ButtonSecondary).Label(fmt.Sprintf("%s comment %d", resolve, number)).Height(24).Padding(0, 8).
+			components.Button(c.Key("resolve"), resolve, components.ButtonSecondary).Label(fmt.Sprintf("%s comment %d", resolve, number)).Height(28).Padding(0, 16).
 				OnClick(func() { a.showError(s.WS.SetCommentResolved(cm.ID, !cm.Resolved)) })
 			ui.Spacer(c).Grow(1)
-			components.IconButton(c.Key("delete"), lucide.Trash(), fmt.Sprintf("Delete comment %d", number), components.IconButtonCompact).
+			components.IconButton(c.Key("delete"), lucide.Trash(), fmt.Sprintf("Delete comment %d", number), components.IconButtonPlain).Size(28, 28).Border(1, p.border).
 				OnClick(func() { a.showError(s.WS.DeleteComment(cm.ID)) })
 		})
 	})

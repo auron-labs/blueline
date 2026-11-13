@@ -11,6 +11,19 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// chooseMenuItem opens the popover menu of the named button and picks item.
+func chooseMenuItem(t *testing.T, tt *ui.Tester, button, item string) {
+	t.Helper()
+	if err := tt.Click(button); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(200 * time.Millisecond)
+	if err := tt.ChooseMenuItem(item); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(200 * time.Millisecond)
+}
+
 func TestProjectRegistrationViewDuplicateAndErrors(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := t.TempDir()
@@ -146,12 +159,10 @@ func TestProjectsHomeResumeAndRemove(t *testing.T) {
 	}
 	d := &dashboard{projects: ps, projectIndex: 0, designs: designs}
 	tt := ui.NewTester(func(c *ui.Context) { d.projectsView(c) }, 980, 680)
-	if !tt.HasText("Resume design") || !tt.HasText("Designs") {
-		t.Fatalf("resume or count missing: %v", tt.Texts())
+	if !tt.HasText("Resume") || !tt.HasText("Designs") {
+		t.Fatalf("resume or designs missing: %v", tt.Texts())
 	}
-	if err := tt.Click("Project settings"); err != nil {
-		t.Fatal(err)
-	}
+	chooseMenuItem(t, tt, "Actions for Example", "Project settings")
 	tt.Advance(200 * time.Millisecond)
 	if err := tt.Click("Remove from projects"); err != nil {
 		t.Fatal(err)
@@ -176,9 +187,7 @@ func TestProjectSettingsRenameAndSelectionPersistence(t *testing.T) {
 	if !tt.HasText("Your project is ready") {
 		t.Fatal(tt.Texts())
 	}
-	if err := tt.Click("Project settings"); err != nil {
-		t.Fatal(err)
-	}
+	chooseMenuItem(t, tt, "Actions for Original", "Project settings")
 	d.projectName = "Renamed"
 	tt.Frame()
 	if err := tt.Click("Save"); err != nil {

@@ -20,7 +20,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -146,6 +145,7 @@ type dashboard struct {
 	projectBusy        bool
 	projectUnavailable map[string]bool
 	documents          bool
+	librariesOpen      bool
 	projectUpdates     chan projects.Project
 	projectStop        chan struct{}
 	designs            []projects.Design
@@ -522,7 +522,7 @@ func projectButton(c *ui.Context, label string, icon *ui.SVG, variant components
 			if icon != nil {
 				components.Icon(c, icon).Size(16, 16)
 			}
-			components.Text(c, label).FontSize(13).SingleLine()
+			components.Text(c, label).FontSize(14).SingleLine()
 		})
 	})
 	return b
@@ -532,89 +532,26 @@ func (d *dashboard) beginAddProject() {
 	d.adding, d.projectName, d.projectPath, d.projectError = true, "", "", ""
 }
 
+const dashboardSidebarWidth = 240
+
 func (d *dashboard) projectsView(c *ui.Context) {
 	applyAppearance(c)
 	colors := appPalette(c)
-	width, _ := c.Size()
-	sidebar := float32(344)
-	if width < 1100 {
-		sidebar = 280
-	}
 	d.libs.refresh(false)
 	libraryUpdates := d.updateBadges.count(d.projects, d.libs.store, d.libs.storeReady)
 	ui.Column(c).Grow(1).FillHeight().Gap(0).Background(colors.bg).Children(func() {
-		ui.Row(c).Height(80).FillWidth().Padding(0, 40).Gap(16).AlignItems(ui.Center).Background(colors.panel).Children(func() {
-			components.Text(c, "M A Q U E T T E").Bold().FontSize(15)
-			ui.Box(c).Grow(1)
-			components.TextBox(c, &d.projectSearch, components.TextBoxOptions{}).Placeholder("Search projects…").Label("Search projects").Width(min(320, max(180, width-680))).Height(36)
-			projectButton(c, "Documents", nil, components.ButtonSecondary).OnClick(func() { d.documents = true })
-			projectButton(c, "Settings", lucide.Settings(), components.ButtonSecondary).OnClick(openSettings)
-			if !d.adding {
-				projectButton(c, "Add project", lucide.Plus(), components.ButtonPrimary).OnClick(d.beginAddProject)
-			}
-		})
-		ui.Box(c).FillWidth().Height(1).Background(colors.border)
 		d.cliUpdateNotice(c, colors)
 		ui.Row(c).Grow(1).FillWidth().Gap(0).Children(func() {
-			ui.Column(c).Width(sidebar).FillHeight().Padding(32, 20).Gap(24).Background(colors.panel).Children(func() {
-				ui.Column(c).Padding(0, 8).Gap(7).Children(func() {
-					components.Text(c, "Projects").Bold().FontSize(24)
-					components.Text(c, projectCount(len(d.projects))).TextColor(colors.muted).FontSize(13)
-				})
-				ui.Scroll(c).Height(min(360, float32(max(1, len(d.projects)))*90)).FillWidth().Children(func() {
-					ui.Column(c).FillWidth().Gap(8).Children(func() {
-						q := strings.ToLower(strings.TrimSpace(d.projectSearch))
-						found := false
-						for i, p := range d.projects {
-							if q != "" && !strings.Contains(strings.ToLower(p.Name), q) && !strings.Contains(strings.ToLower(p.Path), q) {
-								continue
-							}
-							found = true
-							i, p := i, p
-							face := colors.panel
-							border := ui.Transparent
-							if i == d.projectIndex {
-								face = colors.selected
-								border = colors.accent.Alpha(.55)
-							}
-							ui.Column(c.Key(p.Path)).FillWidth().Gap(8).Padding(14).Radius(8).Background(face).Border(1, border).Children(func() {
-								ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-									tint := colors.muted
-									if i == d.projectIndex {
-										tint = colors.accent
-									}
-									components.Icon(c, lucide.Folder()).Size(18, 18).TextColor(tint)
-									components.Button(c, p.Name, components.ButtonGhost).Padding(0).MinWidth(0).Grow(1).AlignItems(ui.Start).Justify(ui.Start).TextAlign(ui.Start).FontSize(14).OnClick(func() { d.selectProject(i) })
-									components.IconButton(c, lucide.Ellipsis(), "Actions for "+p.Name, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) { d.projectMenu(m, i) })
-								})
-								components.Text(c, displayProjectPath(p.Path)).FontSize(12).TextColor(colors.muted).SingleLine()
-								if d.projectUnavailable[p.Path] {
-									components.Text(c, "Folder unavailable").FontSize(12).TextColor(c.Theme().Warning)
-								}
-								if n := libraryUpdates[p.Path]; n > 0 {
-									components.Badge(c, updateCountLabel(n), components.BadgeOptions{Tone: components.BadgeAccent})
-								}
-							})
-						}
-						if !found {
-							label := "No projects match your search."
-							if len(d.projects) == 0 {
-								label = "No projects yet. Add a folder to get started."
-							}
-							components.Text(c, label).Wrap().TextColor(colors.muted)
-						}
-					})
-				})
-				ui.Scroll(c).Grow(1).FillWidth().Children(func() { d.librariesView(c) })
-				ui.Column(c).Padding(0, 8).Gap(10).Children(func() {
-					components.Icon(c, lucide.HardDrive()).Size(16, 16).TextColor(colors.muted)
-					components.Text(c, "Your projects, on your disk").FontSize(13)
-					components.Text(c, "Designs stay with each project.").Wrap().FontSize(12).TextColor(colors.muted)
-				})
-			})
+			d.sidebar(c, colors, libraryUpdates)
 			ui.Box(c).Width(1).FillHeight().Background(colors.border)
 			ui.Scroll(c).Grow(1).FillHeight().Children(func() {
-				ui.Column(c).FillWidth().MinHeight(650).Padding(36, 40).Gap(28).Children(func() { d.projectDetail(c) })
+				ui.Column(c).FillWidth().MinHeight(650).Padding(24).Gap(24).Children(func() {
+					if d.librariesOpen {
+						d.librariesPage(c)
+						return
+					}
+					d.projectDetail(c)
+				})
 			})
 		})
 	})
@@ -627,11 +564,93 @@ func (d *dashboard) projectsView(c *ui.Context) {
 	})
 }
 
-func projectCount(n int) string {
-	if n == 1 {
-		return "1 project"
+func (d *dashboard) sidebar(c *ui.Context, colors chromePalette, libraryUpdates map[string]int) {
+	ui.Column(c).Width(dashboardSidebarWidth).FillHeight().Padding(24, 16).Gap(16).Background(colors.panel).Children(func() {
+		components.Text(c, "M A Q U E T T E").Bold().FontSize(12)
+		components.TextBox(c, &d.projectSearch, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Placeholder("Filter projects").Label("Filter projects").FillWidth().Height(36)
+		ui.Scroll(c).Grow(1).FillWidth().Children(func() {
+			ui.Column(c).FillWidth().Gap(4).Children(func() {
+				q := strings.ToLower(strings.TrimSpace(d.projectSearch))
+				found := false
+				for i, p := range d.projects {
+					if q != "" && !strings.Contains(strings.ToLower(p.Name), q) && !strings.Contains(strings.ToLower(p.Path), q) {
+						continue
+					}
+					found = true
+					d.projectRow(c, colors, i, libraryUpdates[p.Path])
+				}
+				if !found {
+					label := "No projects match your search."
+					if len(d.projects) == 0 {
+						label = "No projects yet. Add a folder to get started."
+					}
+					components.Text(c, label).Wrap().FontSize(12).TextColor(colors.muted).Padding(0, 8)
+				}
+			})
+		})
+		ui.Column(c).FillWidth().Gap(4).Children(func() {
+			d.sidebarLink(c, colors, "Libraries", lucide.Library(), d.librariesOpen, func() { d.documents, d.librariesOpen = false, true })
+			d.sidebarLink(c, colors, "Documents", lucide.Files(), false, func() { d.documents = true })
+		})
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			if d.adding {
+				ui.Box(c).Grow(1)
+			} else {
+				d.sidebarLink(c, colors, "Add project", lucide.Plus(), false, d.beginAddProject).Grow(1)
+			}
+			components.IconButton(c, lucide.Settings(), "Settings", components.IconButtonPlain).OnClick(openSettings)
+		})
+	})
+}
+
+// sidebarLink is a full-width sidebar entry with an icon; the selected one
+// carries the accent tint.
+func (d *dashboard) sidebarLink(c *ui.Context, colors chromePalette, label string, icon *ui.SVG, selected bool, onClick func()) ui.Element {
+	b := components.Button(c, "", components.ButtonGhost).Label(label).FillWidth().Height(30).Padding(0, 8).Radius(6).Justify(ui.Start)
+	if selected {
+		b.Background(colors.subtle)
 	}
-	return fmt.Sprintf("%d projects", n)
+	b.Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			components.Icon(c, icon).Size(16, 16).TextColor(colors.muted)
+			components.Text(c, label).FontSize(14).TextColor(colors.muted).SingleLine()
+		})
+	})
+	b.OnClick(onClick)
+	return b
+}
+
+func (d *dashboard) projectRow(c *ui.Context, colors chromePalette, index, updates int) {
+	p := d.projects[index]
+	selected := index == d.projectIndex && !d.librariesOpen
+	row := ui.Row(c.Key(p.Path)).FillWidth().Height(30).Radius(6).AlignItems(ui.Center)
+	hovered := row.Hovered()
+	switch {
+	case selected:
+		row.Background(colors.subtle)
+	case hovered:
+		row.Background(colors.raised)
+	}
+	row.ContextMenu(func(m *ui.Menu) { d.projectMenu(m, index) })
+	row.Children(func() {
+		name := components.Button(c, "", components.ButtonGhost).Label(p.Name).Grow(1).MinWidth(0).Height(30).Padding(0, 8).Justify(ui.Start)
+		name.Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+				components.Icon(c, lucide.Folder()).Size(16, 16).TextColor(colors.muted)
+				components.Text(c, p.Name).FontSize(14).SingleLine().MinWidth(0)
+			})
+		})
+		name.OnClick(func() { d.documents, d.librariesOpen = false, false; d.selectProject(index) })
+		if d.projectUnavailable[p.Path] {
+			components.Icon(c, lucide.TriangleAlert()).Size(14, 14).TextColor(c.Theme().Warning).Tooltip("Folder unavailable")
+		}
+		if updates > 0 {
+			ui.Box(c).Size(6, 6).Radius(3).Background(colors.accent).Tooltip(updateCountLabel(updates))
+		}
+		if selected || hovered {
+			components.IconButton(c, lucide.Ellipsis(), "Actions for "+p.Name, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) { d.projectMenu(m, index) })
+		}
+	})
 }
 
 func displayProjectPath(path string) string {
@@ -663,6 +682,19 @@ func (d *dashboard) projectMenu(m *ui.Menu, index int) {
 	}
 }
 
+// projectActionsMenu is the project header's menu: the sidebar row's actions
+// plus importing a design into the shown project.
+func (d *dashboard) projectActionsMenu(m *ui.Menu, index int) {
+	if m.Item("Import design").Disabled(d.projectBusy).Chosen() {
+		d.importDesignDialog()
+	}
+	d.projectMenu(m, index)
+}
+
+func sectionTitle(c *ui.Context, title string) ui.Element {
+	return components.Text(c, title).FontSize(18).Bold()
+}
+
 func (d *dashboard) projectDetail(c *ui.Context) {
 	colors := appPalette(c)
 	if d.projectIndex < 0 || d.projectIndex >= len(d.projects) {
@@ -675,18 +707,13 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 		return
 	}
 	p := d.projects[d.projectIndex]
-	ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 			components.Text(c, p.Name).FontSize(28).Bold().Wrap()
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, lucide.Folder()).Size(14, 14).TextColor(colors.muted)
-				components.Text(c, displayProjectPath(p.Path)).FontSize(13).TextColor(colors.muted).Wrap()
-			})
+			components.Text(c, displayProjectPath(p.Path)).FontSize(12).TextColor(colors.muted).Wrap()
 		})
-		ui.Column(c).Gap(8).Children(func() {
-			projectButton(c, "Open folder", lucide.ArrowUpRight(), components.ButtonSecondary).OnClick(func() { d.openProjectFolder(p.Path) })
-			components.Button(c, "New design system", components.ButtonSecondary).Disabled(d.projectBusy).OnClick(func() { d.systemDialog = newSystemDocumentDialog(p) })
-		})
+		projectButton(c, "New design", lucide.Plus(), components.ButtonOutline).Disabled(d.projectBusy).OnClick(d.newProjectDesign)
+		components.IconButton(c, lucide.Ellipsis(), "Actions for "+p.Name, components.IconButtonPlain).PopoverMenuButton(func(m *ui.Menu) { d.projectActionsMenu(m, d.projectIndex) })
 	})
 	if d.projectError != "" {
 		components.Text(c, d.projectError).Wrap().TextColor(c.Theme().Danger)
@@ -703,25 +730,13 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 	if len(d.designs) == 0 {
 		d.projectState(c, "Your project is ready", "Create your first design. It will be saved in "+filepath.Base(p.Path)+"/.maquette/.", false)
 	} else {
-		for _, design := range d.designs {
-			if filepath.Base(design.Path) == p.LastDesign && design.Err == nil {
-				ui.Row(c).FillWidth().Gap(18).Padding(24).Radius(8).Background(colors.panel).Border(1, c.Theme().Border).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(48, 48).Radius(8).Background(colors.selected).Center().Children(func() { components.Icon(c, lucide.PanelsTopLeft()).Size(24, 24).TextColor(colors.accent) })
-					ui.Column(c).Grow(1).MinWidth(0).Gap(7).Children(func() {
-						components.Text(c, "CONTINUE WHERE YOU LEFT OFF").FontSize(10).TextColor(colors.muted)
-						components.Text(c, design.Name).FontSize(18).Bold().Wrap()
-						components.Text(c, fmt.Sprintf("Edited %s · %d screens", projectModified(design.Modified), design.Screens)).FontSize(12).TextColor(colors.muted)
-					})
-					projectButton(c, "Resume design", lucide.ArrowRight(), components.ButtonPrimary).OnClick(func() { d.resumeProject(p, design.Path) })
-				})
-				break
-			}
-		}
+		d.resumeCard(c, colors, p)
 		d.missingFontsNotice(c, p.Path)
 		for _, section := range []struct {
 			title  string
 			system bool
-		}{{"Designs", false}, {"Design systems", true}} {
+			icon   *ui.SVG
+		}{{"Designs", false, lucide.File()}, {"Design systems", true, lucide.Palette()}} {
 			var designs []projects.Design
 			for _, design := range d.designs {
 				if design.System == section.system {
@@ -731,92 +746,106 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 			if section.system && len(designs) == 0 {
 				continue
 			}
-			ui.Column(c).FillWidth().Gap(16).Children(func() {
-				ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-					components.Text(c, section.title).Bold().FontSize(18)
-					components.Text(c, strconv.Itoa(len(designs))).FontSize(12).TextColor(colors.muted)
-					ui.Box(c).Grow(1)
-					if !section.system {
-						projectButton(c, "Import design", lucide.Download(), components.ButtonSecondary).Disabled(d.projectBusy).OnClick(d.importDesignDialog)
-						projectButton(c, "New design", lucide.Plus(), components.ButtonSecondary).Disabled(d.projectBusy).OnClick(d.newProjectDesign)
-					}
-				})
+			ui.Column(c).FillWidth().Gap(8).Children(func() {
+				sectionTitle(c, section.title)
 				ui.Column(c).FillWidth().Children(func() {
-					ui.Row(c).FillWidth().Padding(8, 14).Gap(16).Children(func() {
-						components.Text(c, "NAME").FontSize(10).TextColor(colors.muted).Grow(1)
-						components.Text(c, "MODIFIED").FontSize(10).TextColor(colors.muted).Width(140)
-						ui.Box(c).Width(24)
-					})
-					for _, design := range designs {
-						ui.Column(c.Key(design.Path)).FillWidth().Children(func() {
-							ui.Row(c).FillWidth().MinHeight(84).Padding(0, 14).Gap(16).AlignItems(ui.Center).Children(func() {
-								components.Icon(c, lucide.FilePenLine()).Size(21, 21).TextColor(colors.muted)
-								ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-									components.Button(c, design.Name, components.ButtonGhost).Padding(0).AlignItems(ui.Start).Justify(ui.Start).TextAlign(ui.Start).FontSize(14).Disabled(design.Err != nil).OnClick(func() { d.openProjectDesign(design.Path) })
-									components.Text(c, filepath.Base(design.Path)).FontSize(12).TextColor(colors.muted)
-									if design.System {
-										components.Button(c, "New design using this system", components.ButtonGhost).FontSize(12).Disabled(design.Err != nil).OnClick(func() { d.systemDialog = newDesignUsingSystemDialog(p, design.Path) })
-									}
-									if design.Err != nil {
-										components.Text(c, "Unavailable: "+design.Err.Error()).Wrap().FontSize(12).TextColor(c.Theme().Warning)
-									}
-									d.missingFontsLine(c, design)
-								})
-								components.Text(c, projectModified(design.Modified)).Width(140).FontSize(12).TextColor(colors.muted)
-								components.IconButton(c, lucide.Ellipsis(), "Actions for "+design.Name, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
-									if m.Item("Open design").Disabled(design.Err != nil).Chosen() {
-										d.openProjectDesign(design.Path)
-									}
-									if m.Item("Show in folder").Chosen() {
-										d.openProjectFolder(filepath.Dir(design.Path))
-									}
-									if m.Item("Copy file path").Chosen() {
-										c.WriteClipboard(design.Path)
-									}
-								})
-							})
-							ui.Box(c).FillWidth().Height(1).Background(colors.border)
-						})
+					for i, design := range designs {
+						d.designRow(c, colors, p, design, section.icon, i < len(designs)-1)
 					}
-				})
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					components.Icon(c, lucide.FolderClosed()).Size(14, 14).TextColor(colors.muted)
-					components.Text(c, "Saved in "+filepath.Base(p.Path)+"/.maquette").FontSize(12).TextColor(colors.muted)
 				})
 			})
 		}
 	}
 	d.projectLibrariesView(c, p)
-	ui.Box(c).Grow(1).MinHeight(24)
-	ui.Column(c).FillWidth().Gap(16).Children(func() {
-		ui.Box(c).FillWidth().Height(1).Background(colors.border)
-		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-			components.Icon(c, lucide.HardDrive()).Size(15, 15).TextColor(colors.muted)
-			components.Text(c, "Designs stored locally").FontSize(12).TextColor(colors.muted)
-			ui.Box(c).Grow(1)
-			components.Button(c, "Project settings", components.ButtonGhost).FontSize(12).TextColor(colors.muted).OnClick(func() { d.projectName = p.Name; d.projectError = ""; d.settings = true })
+}
+
+func (d *dashboard) resumeCard(c *ui.Context, colors chromePalette, p projects.Project) {
+	for _, design := range d.designs {
+		if filepath.Base(design.Path) != p.LastDesign || design.Err != nil {
+			continue
+		}
+		ui.Row(c).FillWidth().Padding(24).Radius(16).Background(colors.panel).Border(1, colors.border).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+				components.Text(c, "Continue where you left off").FontSize(12).TextColor(colors.muted)
+				sectionTitle(c, design.Name).Wrap()
+				components.Text(c, fmt.Sprintf("Edited %s · %s", projectModified(design.Modified), screenCount(design.Screens))).FontSize(12).TextColor(colors.muted)
+			})
+			projectButton(c, "Resume", lucide.ArrowRight(), components.ButtonPrimary).OnClick(func() { d.resumeProject(p, design.Path) })
 		})
+		return
+	}
+}
+
+func screenCount(n int) string {
+	if n == 1 {
+		return "1 screen"
+	}
+	return fmt.Sprintf("%d screens", n)
+}
+
+// designRow is one line of a project's Designs or Design systems list.
+func (d *dashboard) designRow(c *ui.Context, colors chromePalette, p projects.Project, design projects.Design, icon *ui.SVG, divider bool) {
+	ui.Column(c.Key(design.Path)).FillWidth().Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			open := components.Button(c, "", components.ButtonGhost).Label(design.Name).Grow(1).MinWidth(0).MinHeight(49).Padding(0, 8).Justify(ui.Start).Disabled(design.Err != nil)
+			open.Children(func() {
+				ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
+					ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
+						components.Icon(c, icon).Size(18, 18).TextColor(colors.muted)
+						components.Text(c, design.Name).FontSize(14).SingleLine().MinWidth(0)
+						d.missingFontsLine(c, design)
+					})
+					if design.Err != nil {
+						components.Text(c, "Unavailable: "+design.Err.Error()).Wrap().FontSize(12).TextColor(c.Theme().Warning)
+					}
+				})
+			})
+			open.OnClick(func() { d.openProjectDesign(design.Path) })
+			components.Text(c, projectModified(design.Modified)).FontSize(12).TextColor(colors.muted).SingleLine()
+			components.IconButton(c, lucide.Ellipsis(), "Actions for "+design.Name, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
+				if m.Item("Open design").Disabled(design.Err != nil).Chosen() {
+					d.openProjectDesign(design.Path)
+				}
+				if design.System && m.Item("New design using this system").Disabled(design.Err != nil).Chosen() {
+					d.systemDialog = newDesignUsingSystemDialog(p, design.Path)
+				}
+				if m.Item("Show in folder").Chosen() {
+					d.openProjectFolder(filepath.Dir(design.Path))
+				}
+				if m.Item("Copy file path").Chosen() {
+					c.WriteClipboard(design.Path)
+				}
+			})
+		})
+		if divider {
+			ui.Box(c).FillWidth().Height(1).Background(colors.border)
+		}
 	})
 }
 
 func projectModified(t time.Time) string {
 	if t.IsZero() {
-		return "Unknown"
+		return "unknown"
 	}
 	elapsed := time.Since(t)
-	if elapsed < time.Minute {
-		return "Just now"
-	}
-	if elapsed < time.Hour {
-		return fmt.Sprintf("%d minutes ago", int(elapsed.Minutes()))
-	}
-	if elapsed < 24*time.Hour {
-		return fmt.Sprintf("%d hours ago", int(elapsed.Hours()))
-	}
-	if elapsed < 48*time.Hour {
-		return "Yesterday"
+	switch {
+	case elapsed < time.Minute:
+		return "just now"
+	case elapsed < time.Hour:
+		return agoLabel(int(elapsed.Minutes()), "minute")
+	case elapsed < 24*time.Hour:
+		return agoLabel(int(elapsed.Hours()), "hour")
+	case elapsed < 30*24*time.Hour:
+		return agoLabel(int(elapsed.Hours()/24), "day")
 	}
 	return t.Format("Jan 2, 2006")
+}
+
+func agoLabel(n int, unit string) string {
+	if n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%d %s ago", n, unit)
 }
 
 func (d *dashboard) projectState(c *ui.Context, title, description string, missing bool) {

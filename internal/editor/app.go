@@ -60,6 +60,7 @@ type editorApp struct {
 	tokenExchange     tokenExchangeState
 	versions          *versionBrowser
 	browser           browserPane
+	assetCardsOpen    map[string]bool // Assets cards unfolded; Colours starts open
 	layerList         ui.ListState
 	layerQuery        string
 	layerSearch       layerSearchCache
@@ -111,10 +112,13 @@ func (a *editorApp) view(c *ui.Context) {
 func (a *editorApp) toolbar(c *ui.Context) {
 	s := a.cv
 	p := appPalette(c)
-	ui.Row(c).Height(48).FillWidth().Padding(0, 12).Gap(4).AlignItems(ui.Center).
+	divider := func() { ui.Column(c).Size(1, 16).Background(p.border) }
+	ui.Row(c).Height(44).FillWidth().Padding(0, 16).Gap(4).AlignItems(ui.Center).
 		Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
-		components.Text(c, "MQT").Bold().LetterSpacing(1.6).Width(50)
-		ui.Column(c).Size(1, 20).Background(p.border)
+		a.panelToggle(c, lucide.PanelLeft(), "Toggle left sidebar", &s.showLayers)
+		divider()
+		components.Text(c, "MQT").Bold().LetterSpacing(1.6)
+		divider()
 		icons := []func() *ui.SVG{lucide.MousePointer2, lucide.Hand, lucide.Scaling, lucide.Frame, lucide.Square, lucide.Circle, lucide.Type, lucide.StickyNote, lucide.Minus, lucide.PenTool, lucide.Pentagon, lucide.Shapes, lucide.MessageSquare}
 		for i, t := range toolOrder {
 			ui.Row(c.Key("tool-" + t.label)).Children(func() {
@@ -131,7 +135,7 @@ func (a *editorApp) toolbar(c *ui.Context) {
 		ui.Spacer(c).Grow(1)
 		components.IconButton(c, lucide.Undo2(), "Undo", components.IconButtonPlain).Disabled(s.WS.UndoLabel() == "").OnClick(func() { s.WS.Undo() })
 		components.IconButton(c, lucide.Redo2(), "Redo", components.IconButtonPlain).Disabled(s.WS.RedoLabel() == "").OnClick(func() { s.WS.Redo() })
-		ui.Column(c).Size(1, 20).Background(p.border)
+		divider()
 		browserLabel, browserVariant := "Open browser", components.IconButtonPlain
 		if a.browser.open {
 			browserLabel = "Close browser"
@@ -140,10 +144,10 @@ func (a *editorApp) toolbar(c *ui.Context) {
 		if a.browser.open {
 			browserButton.Background(p.accent).TextColor(c.Theme().AccentText)
 		}
-		components.Button(c, "Fit", components.ButtonGhost).Height(32).Padding(0, 10).OnClick(s.zoomFitAll)
-		components.Button(c, "Snap", snapVariant(s.snapOn)).Height(32).Padding(0, 10).OnClick(func() { s.snapOn = !s.snapOn })
-		components.Button(c, "Px", snapVariant(appPrefs.SnapPixel)).Height(32).Padding(0, 10).Label("Snap to pixel").OnClick(func() { appPrefs.SnapPixel = !appPrefs.SnapPixel; appPrefs.save() })
-		components.IconButton(c, lucide.Settings2(), "View options", components.IconButtonPlain).PopoverMenuButton(func(m *ui.Menu) {
+		components.Button(c, "Fit", components.ButtonGhost).Height(28).Padding(0, 8).OnClick(s.zoomFitAll)
+		components.Button(c, "Snap", snapVariant(s.snapOn)).Height(28).Padding(0, 8).OnClick(func() { s.snapOn = !s.snapOn })
+		components.Button(c, "Px", snapVariant(appPrefs.SnapPixel)).Height(28).Padding(0, 8).Label("Snap to pixel").OnClick(func() { appPrefs.SnapPixel = !appPrefs.SnapPixel; appPrefs.save() })
+		components.IconButton(c, lucide.SlidersHorizontal(), "View options", components.IconButtonPlain).PopoverMenuButton(func(m *ui.Menu) {
 			if m.Item("Layers panel").Checked(s.showLayers).Chosen() {
 				s.showLayers = !s.showLayers
 			}
@@ -160,10 +164,21 @@ func (a *editorApp) toolbar(c *ui.Context) {
 				a.inspectorSettings = true
 			}
 			if m.Item("Keyboard shortcuts").Chosen() {
-				mygo.Dialog.Message(mygo.MessageOptions{Title: "Keyboard shortcuts", Message: "Maquette shortcuts", Detail: shortcutReference})
+				openShortcuts()
 			}
 		})
+		divider()
+		a.panelToggle(c, lucide.PanelRight(), "Toggle inspector", &s.showInspector)
 	})
+}
+
+// panelToggle shows or hides a panel, and looks pressed while it is shown.
+func (a *editorApp) panelToggle(c *ui.Context, icon *ui.SVG, label string, shown *bool) {
+	p := appPalette(c)
+	b := components.IconButton(c, icon, label, components.IconButtonPlain).OnClick(func() { *shown = !*shown })
+	if *shown {
+		b.Background(p.raised).TextColor(p.text)
+	}
 }
 
 func snapVariant(on bool) components.ButtonVariant {
@@ -179,7 +194,7 @@ func (a *editorApp) sidebar(c *ui.Context) {
 		a.cv.comments.reveal, a.sidebarTab = false, "Comments"
 	}
 	ui.Column(c).Width(360).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 1, 0, 0).Children(func() {
-		ui.Row(c).FillWidth().Padding(10, 12).Gap(4).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
+		ui.Row(c).FillWidth().Padding(8).Justify(ui.SpaceBetween).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 			for _, tab := range []struct {
 				name string
 				icon func() *ui.SVG
@@ -188,10 +203,9 @@ func (a *editorApp) sidebar(c *ui.Context) {
 				if a.leftTab() == tab.name {
 					variant = components.ButtonSecondary
 				}
-				// Every view keeps its name visible; the four share the bar equally.
-				components.Button(c, "", variant).Label(tab.name).Grow(1).MinWidth(0).Height(34).Padding(0, 4).Tooltip(tab.name).OnClick(func() { a.sidebarTab = tab.name }).Children(func() {
-					ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-						components.Icon(c, tab.icon()).Size(14, 14)
+				components.Button(c, "", variant).Label(tab.name).Height(30).Padding(0, 8).Tooltip(tab.name).OnClick(func() { a.sidebarTab = tab.name }).Children(func() {
+					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+						components.Icon(c, tab.icon()).Size(12, 12)
 						components.Text(c, tab.name).FontSize(12)
 						if n := a.cv.commentsCount(); tab.name == "Comments" && n > 0 {
 							components.Text(c, strconv.Itoa(n)).FontSize(12)
@@ -211,7 +225,7 @@ func (a *editorApp) sidebar(c *ui.Context) {
 				a.variables(c)
 			})
 		default:
-			ui.Column(c.Key("sidebar-layers")).Grow(1).FillWidth().Padding(16, 16, 0).Gap(10).Children(func() { a.layers(c) })
+			ui.Column(c.Key("sidebar-layers")).Grow(1).FillWidth().Padding(16, 16, 0).Gap(8).Children(func() { a.layers(c) })
 		}
 	})
 }
@@ -226,9 +240,9 @@ func (a *editorApp) leftTab() string {
 }
 
 // rightTab is the view the right panel shows; a window that has not chosen
-// one opens on the inspector.
+// one opens on the inspector, which also holds the editor settings.
 func (a *editorApp) rightTab() string {
-	if a.inspectorTab == "" {
+	if a.inspectorTab == "" || a.inspectorSettings {
 		return "Design"
 	}
 	return a.inspectorTab
@@ -307,7 +321,7 @@ func (a *editorApp) layers(c *ui.Context) {
 		components.Text(c, "Draw on the canvas to add your first layer.").Wrap().TextColor(appPalette(c).muted)
 		return
 	}
-	ui.TextInput(c.Key("layer-search"), &a.layerQuery).Placeholder("Search layers…").Label("Search layers").
+	components.TextBox(c.Key("layer-search"), &a.layerQuery, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Placeholder("Search layers…").Label("Search layers").
 		OnTextKey(func(k ui.TextKey) bool {
 			if k.Key != ui.KeyEscape {
 				return false
@@ -351,7 +365,7 @@ func (a *editorApp) layers(c *ui.Context) {
 	ui.List(c, &a.layerList, len(entries), func(row int) {
 		en := entries[row]
 		a.layerRow(c, en.e, en.id, en.depth, en.i, searching)
-	}).Label("Layers").Grow(1).FillWidth().Gap(1)
+	}).Label("Layers").Grow(1).FillWidth().Gap(2)
 }
 
 func (a *editorApp) assets(c *ui.Context) {
@@ -518,7 +532,7 @@ func (a *editorApp) layerRow(c *ui.Context, e *mqt.Expanded, id string, depth, i
 		row.Background(appPalette(c).raised)
 	}
 	if sel {
-		row.Background(appPalette(c).selected)
+		row.Background(appPalette(c).subtle)
 	}
 	if id == s.Enter {
 		row.Background(appPalette(c).accent.Alpha(.32))
@@ -551,8 +565,12 @@ func (a *editorApp) layerRow(c *ui.Context, e *mqt.Expanded, id string, depth, i
 			lbl := components.Button(c, "", components.ButtonGhost).Label("Select layer " + e.Node.Label()).Grow(1).MinWidth(0).Padding(0).Height(24)
 			lbl.Children(func() {
 				ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-					components.Icon(c, layerIcon(e.Node)).Size(13, 13).TextColor(appPalette(c).muted)
-					components.Text(c, e.Node.Label()).Grow(1).MinWidth(0).SingleLine()
+					iconColor, textColor := appPalette(c).muted, appPalette(c).text
+					if sel {
+						iconColor, textColor = appPalette(c).accent, appPalette(c).accent
+					}
+					components.Icon(c, layerIcon(e.Node)).Size(14, 14).TextColor(iconColor)
+					components.Text(c, e.Node.Label()).Grow(1).MinWidth(0).SingleLine().TextColor(textColor)
 					if flat && e.Parent != nil {
 						components.Text(c, e.Parent.Node.Label()).FontSize(11).TextColor(appPalette(c).muted).MinWidth(0).SingleLine()
 					}
@@ -1066,22 +1084,18 @@ func (a *editorApp) inspector(c *ui.Context) {
 	s := a.cv
 	p := appPalette(c)
 	ui.Column(c).Width(300).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).Children(func() {
-		ui.Row(c).FillWidth().Padding(10, 12).Gap(4).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
+		ui.Row(c).FillWidth().Padding(8).Gap(4).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 			for _, tab := range []string{"Design", "Project"} {
 				variant := components.ButtonGhost
 				if a.rightTab() == tab {
 					variant = components.ButtonSecondary
 				}
-				components.Button(c, tab, variant).Grow(1).MinWidth(0).Height(32).Padding(0, 4).FontSize(13).OnClick(func() { a.inspectorTab = tab })
+				components.Button(c, tab, variant).Grow(1).MinWidth(0).Height(30).Padding(0, 4).FontSize(12).OnClick(func() { a.inspectorTab, a.inspectorSettings = tab, false })
 			}
-			components.IconButton(c, lucide.Settings2(), "Editor settings", components.IconButtonCompact).OnClick(func() { a.inspectorSettings = !a.inspectorSettings; a.inspectorTab = "Design" })
 		})
 		if a.rightTab() == "Project" {
 			a.projectPanel(c)
 			return
-		}
-		if a.inspectorSettings {
-			components.Text(c, "EDITOR SETTINGS").FontSize(11).LetterSpacing(.8).TextColor(p.muted).Padding(12, 16, 0)
 		}
 		ui.Scroll(c.Key("inspector-content")).Grow(1).FillWidth().Padding(16).Gap(12).Children(func() {
 			if a.inspectorSettings {
@@ -1104,13 +1118,10 @@ func (a *editorApp) inspector(c *ui.Context) {
 				a.exportSection(c, sel)
 			}
 		})
-		if a.inspectorSettings {
-			return
-		}
-		ui.Row(c).FillWidth().Height(48).Padding(0, 12).Gap(6).AlignItems(ui.Center).Border(1, p.border).BorderWidth(1, 0, 0, 0).Children(func() {
+		ui.Row(c).FillWidth().Padding(8).Gap(4).AlignItems(ui.Center).Border(1, p.border).BorderWidth(1, 0, 0, 0).Children(func() {
 			a.exportButtons(c)
 			a.importButtons(c)
-			components.Button(c, "Present", components.ButtonSecondary).Grow(1).MinWidth(0).Height(30).Padding(0, 4).Tooltip("Present (F5)").OnClick(s.startPresent)
+			components.Button(c, "Present", components.ButtonSecondary).Grow(1).MinWidth(0).Height(28).Padding(0, 4).Tooltip("Present (F5)").OnClick(s.startPresent)
 			components.IconButton(c, lucide.Ellipsis(), "Document actions", components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
 				if m.Item("New browser node").Chosen() {
 					a.newBrowserNode()
@@ -1180,16 +1191,35 @@ func (a *editorApp) saveLibrary() {
 // settingsSection holds the app-level editor preferences (stored in
 // prefs.json, not in the document).
 func (a *editorApp) settingsSection(c *ui.Context) {
-	components.NumberInput(c, &appPrefs.NudgeSmall, 0.1, 100, 0.5).Label("Nudge (px)").OnChange(func() { appPrefs.save() })
-	components.NumberInput(c, &appPrefs.NudgeBig, 1, 200, 1).Label("Shift-nudge (px)").OnChange(func() { appPrefs.save() })
-	components.Checkbox(c, &appPrefs.WheelZoom, "Scroll to zoom").OnChange(func() { appPrefs.save() })
-	components.Checkbox(c, &appPrefs.InvertWheel, "Invert zoom direction").OnChange(func() { appPrefs.save() })
-	components.Checkbox(c, &appPrefs.SnapPixel, "Snap to pixel").OnChange(func() { appPrefs.save() })
-	components.Checkbox(c, &appPrefs.PixelGrid, "Pixel grid (⌘')").OnChange(func() { appPrefs.save() })
-	components.Checkbox(c, &appPrefs.ReduceMotion, "Reduce motion").OnChange(func() { appPrefs.save() })
-	ap := appPrefs.Appearance
-	ui.Select(c.Key("pref-appearance"), &ap, []string{"system", "light", "dark"}).OnChange(func() {
-		setAppearance(ap)
+	p := appPalette(c)
+	labelled := func(label string, field func()) {
+		ui.Column(c).FillWidth().Gap(4).Children(func() {
+			components.Text(c, label).FontSize(12).TextColor(p.muted)
+			field()
+		})
+	}
+	hideStepper := components.NumberInputOptions{HideStepper: true}
+	ui.Column(c).FillWidth().Gap(16).Children(func() {
+		components.Text(c, "EDITOR SETTINGS").FontSize(12).TextColor(p.muted)
+		labelled("Nudge (px)", func() {
+			components.NumberInput(c, &appPrefs.NudgeSmall, 0.1, 100, 0.5, hideStepper).FillWidth().Height(30).Label("Nudge (px)").OnChange(func() { appPrefs.save() })
+		})
+		labelled("Shift-nudge (px)", func() {
+			components.NumberInput(c, &appPrefs.NudgeBig, 1, 200, 1, hideStepper).FillWidth().Height(30).Label("Shift-nudge (px)").OnChange(func() { appPrefs.save() })
+		})
+		ui.Column(c).FillWidth().Gap(12).Children(func() {
+			components.Checkbox(c, &appPrefs.WheelZoom, "Scroll to zoom").OnChange(func() { appPrefs.save() })
+			components.Checkbox(c, &appPrefs.InvertWheel, "Invert zoom direction").OnChange(func() { appPrefs.save() })
+			components.Checkbox(c, &appPrefs.SnapPixel, "Snap to pixel").OnChange(func() { appPrefs.save() })
+			components.Checkbox(c, &appPrefs.PixelGrid, "Pixel grid (⌘')").OnChange(func() { appPrefs.save() })
+			components.Checkbox(c, &appPrefs.ReduceMotion, "Reduce motion").OnChange(func() { appPrefs.save() })
+		})
+		labelled("Appearance", func() {
+			ap := appPrefs.Appearance
+			ui.Select(c.Key("pref-appearance"), &ap, []string{"system", "light", "dark"}).FillWidth().Height(30).Background(p.bg).Label("Appearance").OnChange(func() {
+				setAppearance(ap)
+			})
+		})
 	})
 }
 
@@ -1264,39 +1294,14 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *mqt.Expanded) {
 		a.iconPicker(c, e)
 	}
 
-	a.geometrySection(c, e)
-	if n.Type == "frame" || n.Type == "group" {
-		a.layoutSection(c, e)
-	}
-
-	inspectorSectionSummary(c, "Appearance", percentSummary(n), func() {
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			a.inspectorField(c, e, "opacity", "Opacity", "percent", 0, 100)
-			a.numField(c, e, "cornerRadius", "Radius", 0, 500)
-		})
-	})
+	a.layoutSection(c, e)
+	a.appearanceSection(c, e)
 	if hasFillList(e) {
 		inspectorSectionSummary(c, "Fill", strconv.Itoa(len(mqt.FillList(n.Props["fill"]))), func() { a.fillSection(c, e) })
 	} else if n.Type == "icon" {
 		inspectorSection(c, "Fill", func() { a.colorField(c, e, "fill", "Color") })
 	}
-	strokeSummary := "None"
-	if n.Has("stroke") {
-		strokeSummary = "1"
-		if w, ok := mqt.Number(n.Props["strokeWidth"]); ok {
-			strokeSummary = strconv.FormatFloat(w, 'f', -1, 64)
-		}
-	}
-	inspectorSectionSummary(c, "Stroke", strokeSummary, func() {
-		a.colorField(c, e, "stroke", "Color")
-		if n.Has("stroke") {
-			a.numField(c, e, "strokeWidth", "Width", 0, 200)
-			a.selectField(c, e, "strokeAlignment", "Align", "center", []string{"inner", "center", "outer"})
-			if session.PathEditable(e) {
-				components.Button(c, "Outline stroke", components.ButtonSecondary).FillWidth().OnClick(s.OutlineSelection)
-			}
-		}
-	})
+	a.strokeSection(c, e)
 	inspectorSectionSummary(c, "Effects", strconv.Itoa(len(mqt.EffectList(n.Props["effect"]))), func() { a.effectSection(c, e) })
 	if len(e.Children) > 0 {
 		a.selectionColorsSection(c, []*mqt.Expanded{e})
@@ -1327,7 +1332,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *mqt.Expanded) {
 		a.colorField(c, e, "color", "Note color")
 	}
 	if n.Type == "polygon" {
-		a.numField(c, e, "polygonCount", "Sides", 3, 24)
+		fieldRow(c, func() { a.numField(c, e, "polygonCount", "Sides", 3, 24) })
 	}
 	if n.Type == "path" {
 		components.Button(c, "Edit points", components.ButtonSecondary).OnClick(func() { s.enterPathEdit(e) })
@@ -1337,7 +1342,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *mqt.Expanded) {
 	if n.Type == "browser" {
 		components.Text(c, "BROWSER").Bold()
 		a.strField(c, e, "url", "URL")
-		a.numField(c, e, "zoom", "Zoom", 0.25, 4)
+		fieldRow(c, func() { a.numField(c, e, "zoom", "Zoom", 0.25, 4) })
 		ui.Row(c).Gap(4).Children(func() {
 			for _, d := range [][3]float64{{1280, 800, 0}, {768, 1024, 0}, {390, 844, 0}} {
 				label := map[float64]string{1280: "Desktop", 768: "Tablet", 390: "Phone"}[d[0]]
@@ -1425,7 +1430,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *mqt.Expanded) {
 // exportButtons offers per-format export of the current selection.
 func (a *editorApp) exportButtons(c *ui.Context) {
 	s := a.cv
-	components.Button(c, "Export…", components.ButtonSecondary).Grow(1).MinWidth(0).Height(30).Padding(0, 4).PopoverMenuButton(func(m *ui.Menu) {
+	components.Button(c, "Export…", components.ButtonSecondary).Grow(1).MinWidth(0).Height(28).Padding(0, 4).PopoverMenuButton(func(m *ui.Menu) {
 		if m.Item("Export token JSON…").Chosen() {
 			a.beginTokenExport()
 		}
@@ -1520,7 +1525,7 @@ func (a *editorApp) htmlExportMenu(m *ui.Menu) {
 
 func (a *editorApp) importButtons(c *ui.Context) {
 	s := a.cv
-	components.Button(c, "Import…", components.ButtonSecondary).Grow(1).MinWidth(0).Height(30).Padding(0, 4).PopoverMenuButton(func(m *ui.Menu) {
+	components.Button(c, "Import…", components.ButtonSecondary).Grow(1).MinWidth(0).Height(28).Padding(0, 4).PopoverMenuButton(func(m *ui.Menu) {
 		if m.Item("Import token JSON…").Chosen() {
 			a.chooseTokenImport()
 		}

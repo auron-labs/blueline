@@ -22,47 +22,58 @@ import (
 var collapsedSections = map[string]bool{}
 
 var sectionIcons = map[string]func() *ui.SVG{
-	"Alignment": lucide.AlignHorizontalJustifyCenter, "Position": lucide.Move, "Size": lucide.Scaling,
-	"Layout": lucide.LayoutGrid, "Appearance": lucide.Eye, "Fill": lucide.PaintBucket,
+	"Alignment": lucide.AlignHorizontalJustifyCenter, "Layout": lucide.LayoutGrid, "Appearance": lucide.Eye, "Fill": lucide.Paintbrush,
+	"Project designs": lucide.Files, "Design systems": lucide.Library,
 	"Stroke": lucide.Square, "Effects": lucide.Sparkles, "Selection colors": lucide.Palette,
 	"Typography": lucide.Type, "Combine shapes": lucide.Combine, "Export": lucide.Download,
 }
 
 // inspectorSection is a titled card the person can fold.
 func inspectorSection(c *ui.Context, title string, body func()) {
-	inspectorSectionSummary(c, title, "", body)
+	sectionCard(c, title, "", false, body)
 }
 
 // inspectorSectionSummary is inspectorSection that shows summary in the header
 // while the card is folded.
 func inspectorSectionSummary(c *ui.Context, title, summary string, body func()) {
+	sectionCard(c, title, summary, false, body)
+}
+
+// sectionCard draws a foldable card: its icon, title, a summary at the right
+// and a chevron. The summary shows while the card is folded. A list card shows
+// it always and keeps its rows close to the edges.
+func sectionCard(c *ui.Context, title, summary string, list bool, body func()) {
 	p := appPalette(c)
 	open := !collapsedSections[title]
-	border, face, tint, chevron := p.border, p.raised, p.muted, lucide.ChevronRight()
+	chevron := lucide.ChevronRight()
 	if open {
-		border, face, tint, chevron = p.accent, p.subtle, p.accent, lucide.ChevronDown()
+		chevron = lucide.ChevronDown()
 	}
 	icon := lucide.SlidersHorizontal
 	if known := sectionIcons[title]; known != nil {
 		icon = known
 	}
-	ui.Column(c.Key("section-"+title)).FillWidth().Radius(10).Border(1, border).Background(p.raised).Clip().Children(func() {
-		head := components.Button(c, "", components.ButtonGhost).Label(title).Tooltip(title).FillWidth().Height(44).Padding(0, 12).Radius(0).Background(face)
+	ui.Column(c.Key("section-"+title)).FillWidth().Radius(10).Border(1, p.border).Background(p.raised).Clip().Children(func() {
+		head := components.Button(c, "", components.ButtonGhost).Label(title).Tooltip(title).FillWidth().Height(44).Padding(0, 16).Radius(0).Background(p.raised)
 		head.Children(func() {
-			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, icon()).Size(16, 16).TextColor(tint)
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				components.Icon(c, icon()).Size(16, 16).TextColor(p.muted)
 				components.Text(c, title).FontSize(14).Bold().Grow(1).MinWidth(0).SingleLine()
-				if !open && summary != "" {
+				if summary != "" && (list || !open) {
 					components.Text(c, summary).FontSize(12).TextColor(p.muted).SingleLine()
 				}
-				components.Icon(c, chevron).Size(16, 16).TextColor(tint)
+				components.Icon(c, chevron).Size(16, 16).TextColor(p.muted)
 			})
 		})
 		if head.Clicked() {
 			collapsedSections[title] = open
 		}
 		if open {
-			ui.Column(c).FillWidth().Padding(12).Gap(8).Children(body)
+			inset, gap := float32(16), float32(12)
+			if list {
+				inset, gap = 8, 8
+			}
+			ui.Column(c).FillWidth().Padding(4, inset, inset).Gap(gap).Children(body)
 		}
 	})
 }
@@ -78,8 +89,8 @@ func (a *editorApp) selectionHeader(c *ui.Context, e *mqt.Expanded) {
 	}
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		components.Icon(c, layerIcon(e.Node)).Size(16, 16).TextColor(p.accent)
-		components.Text(c, e.Node.Label()).Bold().Grow(1).MinWidth(0).SingleLine()
-		components.Text(c, e.Node.Type).FontSize(12).TextColor(p.muted).SingleLine()
+		components.Text(c, e.Node.Label()).Bold().MinWidth(0).SingleLine()
+		components.Text(c, strings.ToUpper(e.Node.Type[:1])+e.Node.Type[1:]).FontSize(12).TextColor(p.muted).SingleLine()
 	})
 	ui.Row(c).FillWidth().Gap(2).AlignItems(ui.Center).Children(func() {
 		for i := len(trail) - 1; i >= 0; i-- {
@@ -161,19 +172,30 @@ func sizingMode(n *mqt.Node, property string) string {
 	return sizeFixed
 }
 
-func (a *editorApp) geometrySection(c *ui.Context, e *mqt.Expanded) {
+// layoutSection is the Layout card: the layer's place, size, rotation and
+// radius, how its sizes follow layout, and for a frame or group how it lays out
+// its children.
+func (a *editorApp) layoutSection(c *ui.Context, e *mqt.Expanded) {
 	s := a.cv
 	a.alignmentSection(c)
 	flow := s.inFlow(e)
 	inLayout := e.Parent != nil && e.Parent.Node.Type == "frame" && (flow || e.Node.Str("layoutPosition") == "absolute")
-	inspectorSection(c, "Position", func() {
+	inspectorSection(c, "Layout", func() {
 		if !flow {
-			ui.Row(c).FillWidth().Gap(8).Children(func() {
+			fieldRow(c, func() {
 				a.numField(c, e, "x", "X", -1e6, 1e6)
 				a.numField(c, e, "y", "Y", -1e6, 1e6)
 			})
 		}
-		a.numField(c, e, "rotation", "Rotation", -360, 360)
+		fieldRow(c, func() {
+			a.numField(c, e, "width", "W", 0, 1e6)
+			a.numField(c, e, "height", "H", 0, 1e6)
+		})
+		fieldRow(c, func() {
+			a.numField(c, e, "rotation", "Rotate", -360, 360)
+			a.numField(c, e, "cornerRadius", "Radius", 0, 500)
+		})
+		a.sizingModes(c, e, flow)
 		if inLayout {
 			absolute := !flow
 			ui.Checkbox(c, &absolute, "Absolute position").OnChange(func() {
@@ -188,65 +210,117 @@ func (a *editorApp) geometrySection(c *ui.Context, e *mqt.Expanded) {
 				})
 			})
 		}
-	})
-	inspectorSection(c, "Size", func() {
-		a.sizeField(c, e, "width", "W", flow)
-		a.sizeField(c, e, "height", "H", flow)
+		if e.Node.Type == "frame" || e.Node.Type == "group" {
+			a.childLayout(c, e)
+		}
 	})
 }
 
-func (a *editorApp) sizeField(c *ui.Context, e *mqt.Expanded, property, label string, flow bool) {
+// sizingModes lets the width and height be fixed, hug their content or, for a
+// layer placed by auto layout, fill the space available.
+func (a *editorApp) sizingModes(c *ui.Context, e *mqt.Expanded, flow bool) {
+	options := []string{sizeFixed}
+	if e.Node.Type == "frame" || e.Node.Type == "group" || e.Node.Type == "text" {
+		options = append(options, sizeHug)
+	}
+	if flow {
+		options = append(options, sizeFill)
+	}
+	if len(options) == 1 {
+		return
+	}
+	fieldRow(c, func() {
+		a.sizingMode(c, e, "width", "W", options)
+		a.sizingMode(c, e, "height", "H", options)
+	})
+}
+
+func (a *editorApp) sizingMode(c *ui.Context, e *mqt.Expanded, property, label string, options []string) {
 	s := a.cv
-	ui.Row(c.Key("size-" + property)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-		a.numField(c, e, property, label, 0, 1e6)
-		options := []string{sizeFixed}
-		if e.Node.Type == "frame" || e.Node.Type == "group" || e.Node.Type == "text" {
-			options = append(options, sizeHug)
+	mode := sizingMode(e.Node, property)
+	ui.Select(c.Key("size-mode-"+property), &mode, options).Width(0).Grow(1).MinWidth(0).Height(cellHeight).Background(appPalette(c).bg).Label(label + " sizing").OnChange(func() {
+		box := s.layout().Boxes[e]
+		var value any = box.W
+		if property == "height" {
+			value = box.H
 		}
-		if flow {
-			options = append(options, sizeFill)
+		switch mode {
+		case sizeHug:
+			value = "fit_content"
+		case sizeFill:
+			value = "fill_container"
 		}
-		if len(options) == 1 {
+		s.WS.EditSimple("Set "+label+" sizing", func(d *mqt.Document) { s.setProp(e, property, value) })
+	})
+}
+
+// childLayout edits how a frame or group lays out its children.
+func (a *editorApp) childLayout(c *ui.Context, e *mqt.Expanded) {
+	s := a.cv
+	// An absent layout is horizontal on a frame, as the format defines it.
+	def := "horizontal"
+	if e.Node.Type == "group" {
+		def = "none"
+	}
+	a.selectField(c, e, "layout", "Direction", def, []string{"none", "horizontal", "vertical"})
+	lay, _ := s.Doc.EvalStr(e.Node, "layout", s.Doc.ThemeAt(e))
+	if lay == "" {
+		lay = def
+	}
+	if lay == "none" {
+		return
+	}
+	a.selectField(c, e, "justifyContent", "Justify", "start", []string{"start", "center", "end", "space_between", "space_around"})
+	a.selectField(c, e, "alignItems", "Align", "start", []string{"start", "center", "end"})
+	fieldRow(c, func() { a.numField(c, e, "gap", "Gap", 0, 400) })
+	a.paddingField(c, e)
+}
+
+func (a *editorApp) appearanceSection(c *ui.Context, e *mqt.Expanded) {
+	inspectorSectionSummary(c, "Appearance", percentSummary(e.Node), func() {
+		fieldRow(c, func() { a.inspectorField(c, e, "opacity", "Opacity", "percent", 0, 100) })
+	})
+}
+
+// strokeAlignments are the stroke positions as the format names them and as
+// they are shown.
+var (
+	strokeAlignments = []string{"inner", "center", "outer"}
+	strokePositions  = []string{"Inside", "Center", "Outside"}
+)
+
+func (a *editorApp) strokeSection(c *ui.Context, e *mqt.Expanded) {
+	s := a.cv
+	n := e.Node
+	summary := "None"
+	if n.Has("stroke") {
+		summary = "1"
+		if w, ok := mqt.Number(n.Props["strokeWidth"]); ok {
+			summary = strconv.FormatFloat(w, 'f', -1, 64)
+		}
+	}
+	inspectorSectionSummary(c, "Stroke", summary, func() {
+		a.colorField(c, e, "stroke", "Color")
+		if !n.Has("stroke") {
 			return
 		}
-		mode := sizingMode(e.Node, property)
-		ui.Select(c.Key("mode"), &mode, options).MinWidth(0).MaxWidth(90).Width(90).Label(label + " sizing").OnChange(func() {
-			box := s.layout().Boxes[e]
-			var value any = box.W
-			if property == "height" {
-				value = box.H
-			}
-			switch mode {
-			case sizeHug:
-				value = "fit_content"
-			case sizeFill:
-				value = "fill_container"
-			}
-			s.WS.EditSimple("Set "+label+" sizing", func(d *mqt.Document) { s.setProp(e, property, value) })
+		alignment := "center"
+		if v := propStr(s.Session, e, "strokeAlignment"); slices.Contains(strokeAlignments, v) {
+			alignment = v
+		}
+		position := strokePositions[slices.Index(strokeAlignments, alignment)]
+		fieldRow(c, func() {
+			a.numField(c, e, "strokeWidth", "Width", 0, 200)
+			ui.Row(c).Width(0).Grow(1).MinWidth(0).Children(func() {
+				ui.Select(c.Key("stroke-position"), &position, strokePositions).FillWidth().MinWidth(0).Height(cellHeight).Background(appPalette(c).bg).Label("Stroke position").OnChange(func() {
+					value := strokeAlignments[slices.Index(strokePositions, position)]
+					s.WS.EditSimple("Set stroke position", func(d *mqt.Document) { s.setProp(e, "strokeAlignment", value) })
+				})
+			})
 		})
-	})
-}
-
-func (a *editorApp) layoutSection(c *ui.Context, e *mqt.Expanded) {
-	s := a.cv
-	inspectorSection(c, "Layout", func() {
-		// An absent layout is horizontal on a frame, as the format defines it.
-		def := "horizontal"
-		if e.Node.Type == "group" {
-			def = "none"
+		if session.PathEditable(e) {
+			components.Button(c, "Outline stroke", components.ButtonSecondary).FillWidth().OnClick(s.OutlineSelection)
 		}
-		a.selectField(c, e, "layout", "Direction", def, []string{"none", "horizontal", "vertical"})
-		lay, _ := s.Doc.EvalStr(e.Node, "layout", s.Doc.ThemeAt(e))
-		if lay == "" {
-			lay = def
-		}
-		if lay == "none" {
-			return
-		}
-		a.selectField(c, e, "justifyContent", "Justify", "start", []string{"start", "center", "end", "space_between", "space_around"})
-		a.selectField(c, e, "alignItems", "Align", "start", []string{"start", "center", "end"})
-		a.numField(c, e, "gap", "Gap", 0, 400)
-		a.paddingField(c, e)
 	})
 }
 
@@ -255,9 +329,9 @@ func (a *editorApp) layoutSection(c *ui.Context, e *mqt.Expanded) {
 func (a *editorApp) paddingField(c *ui.Context, e *mqt.Expanded) {
 	s := a.cv
 	if _, sides := e.Node.Props["padding"].([]any); !sides {
-		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+		fieldRow(c, func() {
 			a.numField(c, e, "padding", "Padding", 0, 400)
-			components.Button(c, "Sides", components.ButtonGhost).Label("Set padding per side").Height(24).Padding(0, 6).OnClick(func() {
+			components.Button(c, "Sides", components.ButtonGhost).Label("Set padding per side").Height(cellHeight).Padding(0, 6).OnClick(func() {
 				v, _ := s.Doc.EvalNum(e.Node, "padding", s.Doc.ThemeAt(e))
 				s.WS.EditSimple("Set padding", func(d *mqt.Document) { s.setProp(e, "padding", []any{v, v, v, v}) })
 			})
@@ -266,23 +340,22 @@ func (a *editorApp) paddingField(c *ui.Context, e *mqt.Expanded) {
 	}
 	pad := s.Doc.Padding(e.Node, s.Doc.ThemeAt(e))
 	side := func(i int, label string) {
-		components.Text(c, label).TextColor(appPalette(c).muted).Width(10)
 		val := pad[i]
-		components.NumberInput(c.Key("pad-"+label), &val, 0, 400, 1).Grow(1).MinWidth(0).Label("Padding " + label).OnChange(func() {
+		if numberCell(c, "pad-"+label, label, &val, numberOptions{Name: "Padding " + label, Hi: 400, Step: 1}, nil) {
 			next := []any{pad[0], pad[1], pad[2], pad[3]}
 			next[i] = val
 			s.WS.Coalesce("prop:padding:" + e.Path())
 			a.showError(s.WS.EditSimple("Set padding", func(d *mqt.Document) { s.setProp(e, "padding", next) }))
-		})
+		}
 	}
 	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-		components.Text(c, "Padding").Grow(1)
+		components.Text(c, "Padding").FontSize(12).TextColor(appPalette(c).muted).Grow(1)
 		components.Button(c, "All sides", components.ButtonGhost).Label("Set one padding for all sides").Height(22).Padding(0, 4).OnClick(func() {
 			s.WS.EditSimple("Set padding", func(d *mqt.Document) { s.setProp(e, "padding", pad[0]) })
 		})
 	})
-	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() { side(0, "T"); side(1, "R") })
-	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() { side(2, "B"); side(3, "L") })
+	fieldRow(c, func() { side(0, "T"); side(1, "R") })
+	fieldRow(c, func() { side(2, "B"); side(3, "L") })
 }
 
 func (a *editorApp) selectField(c *ui.Context, e *mqt.Expanded, key, label, def string, options []string) {
@@ -292,8 +365,8 @@ func (a *editorApp) selectField(c *ui.Context, e *mqt.Expanded, key, label, def 
 		cur = def
 	}
 	ui.Row(c.Key("select-" + key)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Text(c, label).Grow(1)
-		ui.Select(c.Key("value"), &cur, options).Width(150).Label(label).OnChange(func() {
+		components.Text(c, label).FontSize(12).TextColor(appPalette(c).muted).Grow(1)
+		ui.Select(c.Key("value"), &cur, options).Width(150).Height(cellHeight).Background(appPalette(c).bg).Label(label).OnChange(func() {
 			s.WS.EditSimple("Set "+label, func(d *mqt.Document) { s.setProp(e, key, cur) })
 		})
 	})
@@ -371,29 +444,31 @@ func (a *editorApp) multiInspector(c *ui.Context, sel []*mqt.Expanded) {
 		free = free && !s.inFlow(e)
 		solid = solid && hasFillList(e) && len(fills) <= 1 && (len(fills) == 0 || mqt.PaintType(fills[0]) == mqt.PaintColorType)
 	}
-	inspectorSection(c, "Position", func() {
+	inspectorSection(c, "Layout", func() {
 		if free {
-			ui.Row(c).FillWidth().Gap(8).Children(func() {
+			fieldRow(c, func() {
 				a.multiField(c, sel, "x", "X", "number", -1e6, 1e6)
 				a.multiField(c, sel, "y", "Y", "number", -1e6, 1e6)
 			})
 		}
-		a.multiField(c, sel, "rotation", "Rotation", "number", -360, 360)
-	})
-	inspectorSection(c, "Size", func() {
-		a.multiField(c, sel, "width", "W", "number", 0, 1e6)
-		a.multiField(c, sel, "height", "H", "number", 0, 1e6)
+		fieldRow(c, func() {
+			a.multiField(c, sel, "width", "W", "number", 0, 1e6)
+			a.multiField(c, sel, "height", "H", "number", 0, 1e6)
+		})
+		fieldRow(c, func() {
+			a.multiField(c, sel, "rotation", "Rotate", "number", -360, 360)
+			a.multiField(c, sel, "cornerRadius", "Radius", "number", 0, 1e6)
+		})
 	})
 	inspectorSection(c, "Appearance", func() {
-		a.multiField(c, sel, "opacity", "Opacity", "percent", 0, 100)
-		a.multiField(c, sel, "cornerRadius", "Radius", "number", 0, 1e6)
+		fieldRow(c, func() { a.multiField(c, sel, "opacity", "Opacity", "percent", 0, 100) })
 	})
 	if solid {
-		inspectorSection(c, "Fill", func() { a.multiField(c, sel, "fill", "Color", "color", 0, 0) })
+		inspectorSection(c, "Fill", func() { fieldRow(c, func() { a.multiField(c, sel, "fill", "Color", "color", 0, 0) }) })
 	}
 	inspectorSection(c, "Stroke", func() {
-		a.multiField(c, sel, "stroke", "Color", "color", 0, 0)
-		a.multiField(c, sel, "strokeWidth", "Width", "number", 0, 200)
+		fieldRow(c, func() { a.multiField(c, sel, "stroke", "Color", "color", 0, 0) })
+		fieldRow(c, func() { a.multiField(c, sel, "strokeWidth", "Width", "number", 0, 200) })
 	})
 	a.selectionColorsSection(c, sel)
 }
@@ -448,53 +523,62 @@ func (a *editorApp) multiField(c *ui.Context, sel []*mqt.Expanded, property, lab
 			}
 		}))
 	}
-	ui.Column(c.Key("multi-" + property + "-" + edit.selection)).Grow(1).MinWidth(0).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
-			components.Text(c, label)
-			if bound {
-				components.Text(c, "Bound to tokens").Grow(1).SingleLine().TextColor(appPalette(c).muted)
+	cell := inspectorCell(c, "multi-"+property+"-"+edit.selection, cellHeight).Width(0).Grow(1)
+	focused := false
+	cell.Children(func() {
+		cellLabel(c, label)
+		if bound {
+			components.Text(c, "Bound to tokens").Grow(1).SingleLine().TextAlign(ui.End).TextColor(appPalette(c).muted)
+			return
+		}
+		placeholder := ""
+		if !common {
+			text, placeholder = "", "Mixed"
+		}
+		input := edit.inputs[property]
+		if input == nil {
+			input = &ui.Handle{}
+			edit.inputs[property] = input
+		}
+		draft, drafting := edit.drafts[property]
+		if drafting && input.Focused(c) {
+			text = draft
+		} else if drafting {
+			delete(edit.drafts, property)
+			drafting = false
+		}
+		if col, ok := render.ParseColor(text); kind == "color" && ok && !drafting {
+			ui.ColorWell(c.Key("well"), &col).Label(label + " colour").Width(18).Height(18).OnChange(func() { commit(colorHex(col)) })
+			return
+		}
+		field := ui.TextInputBase(c.Key("value"), &text).Bind(input).Grow(1).MinWidth(0).Label(label).Placeholder(placeholder)
+		if kind != "color" {
+			field.TextAlign(ui.End)
+		}
+		field.OnChange(func() {
+			edit.drafts[property] = text
+			if kind == "color" {
+				if col, ok := render.ParseColor(strings.TrimSpace(text)); ok {
+					commit(colorHex(col))
+				}
 				return
 			}
-			placeholder := ""
-			if !common {
-				text, placeholder = "", "Mixed"
-			}
-			input := edit.inputs[property]
-			if input == nil {
-				input = &ui.Handle{}
-				edit.inputs[property] = input
-			}
-			draft, drafting := edit.drafts[property]
-			if drafting && input.Focused(c) {
-				text = draft
-			} else if drafting {
-				delete(edit.drafts, property)
-				drafting = false
-			}
-			if col, ok := render.ParseColor(text); kind == "color" && ok && !drafting {
-				ui.ColorWell(c.Key("well"), &col).Label(label + " colour").OnChange(func() { commit(colorHex(col)) })
+			n, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+			if err != nil {
 				return
 			}
-			ui.TextInput(c.Key("value"), &text).Bind(input).Grow(1).MinWidth(0).Label(label).Placeholder(placeholder).OnChange(func() {
-				edit.drafts[property] = text
-				if kind == "color" {
-					if col, ok := render.ParseColor(strings.TrimSpace(text)); ok {
-						commit(colorHex(col))
-					}
-					return
-				}
-				n, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
-				if err != nil {
-					return
-				}
-				n = math.Min(math.Max(n, lo), hi)
-				if kind == "percent" {
-					n /= 100
-				}
-				commit(n)
-			})
+			n = math.Min(math.Max(n, lo), hi)
+			if kind == "percent" {
+				n /= 100
+			}
+			commit(n)
 		})
+		focused = input.Focused(c)
+		if kind == "percent" {
+			components.Text(c, "%").FontSize(12).SingleLine()
+		}
 	})
+	focusBorder(c, cell, focused)
 }
 
 // percentSummary is a layer's opacity as a percentage; a bound opacity has none.

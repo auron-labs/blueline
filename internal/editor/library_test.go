@@ -19,7 +19,7 @@ func TestDashboardLibraries(t *testing.T) {
 	appPrefs.Appearance = "light"
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
 	var opened string
-	d := &dashboard{projectIndex: -1}
+	d := &dashboard{projectIndex: -1, librariesOpen: true}
 	d.libs = librarySection{store: store, storeReady: true, open: func(path string) error { opened = path; return nil }}
 	d.libs.refresh(true)
 	tt := ui.NewTester(d.projectsView, 1200, 800)
@@ -110,7 +110,7 @@ func TestDashboardAddsTheStarterLibraryOnce(t *testing.T) {
 	t.Cleanup(func() { appPrefs = before })
 	appPrefs.Appearance = "light"
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
-	d := &dashboard{projectIndex: -1}
+	d := &dashboard{projectIndex: -1, librariesOpen: true}
 	d.libs = librarySection{store: store, storeReady: true}
 	d.libs.refresh(true)
 	tt := ui.NewTester(d.projectsView, 1200, 800)

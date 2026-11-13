@@ -136,11 +136,11 @@ func (a *editorApp) activeProject() *projects.Project {
 // switcher, and a tab for each open design of the window.
 func (a *editorApp) documentbar(c *ui.Context) {
 	p := appPalette(c)
-	ui.Row(c).FillWidth().Height(44).Padding(6, 12).Gap(8).AlignItems(ui.Center).
+	ui.Row(c).FillWidth().Height(40).Padding(0, 16).Gap(8).AlignItems(ui.Center).
 		Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
-		components.IconButton(c, lucide.House(), "Home", components.IconButtonPlain).Size(30, 30).OnClick(openDashboard)
+		components.IconButton(c, lucide.House(), "Home", components.IconButtonPlain).Size(28, 28).OnClick(openDashboard)
 		a.projectSwitcher(c)
-		ui.Column(c).Width(1).Height(22).Background(p.border)
+		ui.Column(c).Width(1).Height(16).Background(p.border)
 		ui.ScrollHorizontal(c).Grow(1).Height(32).Children(func() {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 				open := a.tabDocuments()
@@ -179,7 +179,7 @@ func (a *editorApp) documentbar(c *ui.Context) {
 			})
 		})
 		if a.doc != nil {
-			components.IconButton(c, lucide.Clock(), "Browse Versions…", components.IconButtonPlain).Size(30, 30).
+			components.IconButton(c, lucide.Clock(), "Browse Versions…", components.IconButtonPlain).Size(28, 28).
 				Disabled(a.doc.Path() == "").OnClick(a.openVersionBrowser)
 		}
 	})
@@ -199,7 +199,7 @@ func (a *editorApp) designTab(c *ui.Context, doc documentHandle) {
 		if st.Edited {
 			label += " •"
 		}
-		tab := components.Button(c, label, variant).FontSize(12).Padding(6, 10).Tooltip(st.Path)
+		tab := components.Button(c, label, variant).FontSize(12).Height(28).Padding(4, 8).Tooltip(st.Path)
 		startRename := func() {
 			if st.Path == "" {
 				// An unsaved draft is named by saving it.
@@ -293,8 +293,8 @@ func (a *editorApp) projectSwitcher(c *ui.Context) {
 				})
 			})
 			ui.Column(c).Height(1).FillWidth().Background(p.border)
-			components.Button(c, "All projects", components.ButtonGhost).FillWidth().OnClick(func() { a.showProjectDashboard("", false) })
-			components.Button(c, "Add project…", components.ButtonGhost).FillWidth().OnClick(func() { a.showProjectDashboard("", true) })
+			components.Button(c, "All projects", components.ButtonGhost).FillWidth().Justify(ui.Start).TextAlign(ui.Start).OnClick(func() { a.showProjectDashboard("", false) })
+			components.Button(c, "Add project…", components.ButtonGhost).FillWidth().Justify(ui.Start).TextAlign(ui.Start).OnClick(func() { a.showProjectDashboard("", true) })
 		})
 	})
 }
@@ -519,27 +519,34 @@ func navListHeight(designs []projects.Design) float32 {
 	return h
 }
 
+// projectFolder is the folder the footer opens: the project's, else the open
+// document's. It is empty for a document that is not saved.
+func (a *editorApp) projectFolder() string {
+	if current := a.activeProject(); current != nil {
+		return current.Path
+	}
+	if a.doc != nil && a.doc.Path() != "" {
+		return filepath.Dir(a.doc.Path())
+	}
+	return ""
+}
+
+func (a *editorApp) openProjectFolder() {
+	if path := a.projectFolder(); path != "" {
+		if err := mygo.Shell.OpenPath(path); err != nil {
+			reportError(err)
+		}
+	}
+}
+
 func (a *editorApp) projectFooter(c *ui.Context) {
 	p := appPalette(c)
 	ui.Row(c).FillWidth().Height(42).Padding(8, 12).AlignItems(ui.Center).Border(1, p.border).BorderWidth(1, 0, 0, 0).Children(func() {
-		current := a.activeProject()
 		label := "Open project folder"
-		if current == nil {
+		if a.activeProject() == nil {
 			label = "Open document folder"
 		}
-		components.Button(c, label, components.ButtonGhost).FontSize(11).FillWidth().Justify(ui.Start).TextAlign(ui.Start).Disabled(current == nil && (a.doc == nil || a.doc.Path() == "")).OnClick(func() {
-			path := ""
-			if current != nil {
-				path = current.Path
-			} else if a.doc != nil {
-				path = filepath.Dir(a.doc.Path())
-			}
-			if path != "" {
-				if err := mygo.Shell.OpenPath(path); err != nil {
-					reportError(err)
-				}
-			}
-		})
+		components.Button(c, label, components.ButtonGhost).FontSize(11).FillWidth().Justify(ui.Start).TextAlign(ui.Start).Disabled(a.projectFolder() == "").OnClick(a.openProjectFolder)
 	})
 }
 

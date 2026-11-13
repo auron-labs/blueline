@@ -81,7 +81,7 @@ func TestSettingsWindowChoosesDefaultAgentAndModel(t *testing.T) {
 	}
 	s.agent.options = agent.Options{Models: []agent.Choice{{ID: "big", Name: "Big"}, {ID: "small", Name: "Small"}}, DefaultModel: "big"}
 	tt.Frame()
-	if err := tt.Click("Model"); err != nil {
+	if err := tt.Click("Big"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Small"); err != nil {
@@ -89,5 +89,52 @@ func TestSettingsWindowChoosesDefaultAgentAndModel(t *testing.T) {
 	}
 	if got := appPrefs.AgentChoices["Second · ACP"].Model; got != "small" {
 		t.Fatalf("model=%q", got)
+	}
+}
+
+func TestModelMenuChoosesModelAndReasoning(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	saved := appPrefs
+	defer func() { appPrefs = saved }()
+	appPrefs.AgentChoices = nil
+
+	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
+	a.agent.setProviders([]agent.Provider{{Name: "First · ACP"}}, nil)
+	a.agent.optionsFor = a.agent.provider
+	a.agent.options = agent.Options{
+		Models:       []agent.Choice{{ID: "big", Name: "Big"}, {ID: "small", Name: "Small"}},
+		DefaultModel: "big",
+		Efforts:      agent.Efforts{Choices: []agent.Choice{{ID: "low", Name: "Low"}, {ID: "high", Name: "High"}}, Default: "low"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 360, 800)
+	if !tt.HasText("Big · Default") {
+		t.Fatalf("button without a choice: %v", tt.Texts())
+	}
+	if err := tt.Click("Model"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Small"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.agent.modelOpen {
+		t.Fatal("choosing a model closed the menu before a level could be chosen")
+	}
+	if err := tt.Click("High"); err != nil {
+		t.Fatal(err)
+	}
+	if a.agent.modelOpen || !tt.HasText("Small · High") {
+		t.Fatalf("choosing a level: open=%v texts=%v", a.agent.modelOpen, tt.Texts())
+	}
+	if got := appPrefs.AgentChoices["First · ACP"]; got != (agentChoice{Model: "small", Effort: "high"}) {
+		t.Fatalf("saved choice %+v", got)
+	}
+	if err := tt.Click("Model"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Default"); err != nil {
+		t.Fatal(err)
+	}
+	if got := appPrefs.AgentChoices["First · ACP"].Effort; got != "" || !tt.HasText("Small · Default") {
+		t.Fatalf("Default left effort %q", got)
 	}
 }

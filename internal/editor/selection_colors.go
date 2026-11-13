@@ -184,37 +184,31 @@ func (a *editorApp) selectionColorsSection(c *ui.Context, sel []*mqt.Expanded) {
 	}
 	p := appPalette(c)
 	inspectorSectionSummary(c, "Selection colors", strconv.Itoa(len(groups)), func() {
-		ui.Scroll(c.Key("selection-colors")).FillWidth().MaxHeight(240).Gap(6).Children(func() {
+		ui.Scroll(c.Key("selection-colors")).FillWidth().MaxHeight(240).Gap(8).Children(func() {
 			for _, g := range groups {
 				id := g.uses[0].id
-				bindMenu := func(m *ui.Menu) {
-					refs := tokenReferences(s.Doc, "color")
-					if len(refs) == 0 {
-						m.Item("No applicable tokens").Disabled(true)
-					}
-					for _, ref := range refs {
-						if m.Item(ref).Chosen() {
-							a.showError(s.recolor("Bind colors", g.uses, func(colorUse) any { return ref }))
-						}
-					}
+				label := colorHex(g.color) + " colors"
+				if g.token != "" {
+					label = "$" + g.token + " colors"
 				}
-				ui.Row(c.Key("selcolor-" + id)).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
+				cell := inspectorCell(c, "selcolor-"+id, colorRowHigh).FillWidth()
+				cell.Children(func() {
 					if g.token != "" {
-						components.Text(c, "$"+g.token).Label("Bound colors to $"+g.token).Grow(1).MinWidth(0).SingleLine().Padding(3, 6).Background(p.selected).Radius(4)
-						components.Button(c, "×", components.ButtonGhost).Label("Unlink $"+g.token+" colors").Padding(0, 5).OnClick(func() {
-							a.showError(s.recolor("Unlink colors", g.uses, s.literalColor))
-						})
+						ui.Box(c).Width(18).Height(18).Radius(4).Border(1, p.border).Background(g.color)
+						components.Text(c, tokenName(g.token)).Label("Bound colors to $" + g.token).Tooltip("$" + g.token).Grow(1).MinWidth(0).SingleLine()
 					} else {
 						col := g.color
-						ui.ColorWell(c.Key("well"), &col).Label("Recolor " + colorHex(g.color)).OnChange(func() {
+						ui.ColorWell(c.Key("well"), &col).Label("Recolor " + colorHex(g.color)).Width(18).Height(18).OnChange(func() {
 							s.WS.Coalesce("selection-color:" + id)
 							hex := colorHex(col)
 							a.showError(s.recolor("Set colors", g.uses, func(colorUse) any { return hex }))
 						})
 						components.Text(c, colorHex(g.color)).Grow(1).MinWidth(0).SingleLine()
 					}
-					components.Text(c, fmt.Sprintf("×%d", len(g.uses))).Label(fmt.Sprintf("%d uses", len(g.uses))).TextColor(p.muted)
-					components.Button(c, "◇", components.ButtonGhost).Label("Bind colors").Padding(0, 5).PopoverMenuButton(bindMenu)
+					components.Text(c, strconv.Itoa(len(g.uses))).Label(fmt.Sprintf("%d uses", len(g.uses))).FontSize(12).TextColor(p.muted)
+					tokenControls(c, s.Doc, cell, label, "color", g.token != "", false,
+						func(ref string) { a.showError(s.recolor("Bind colors", g.uses, func(colorUse) any { return ref })) },
+						func() { a.showError(s.recolor("Unlink colors", g.uses, s.literalColor)) })
 				})
 			}
 		})

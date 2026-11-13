@@ -132,7 +132,7 @@ func TestStarterLibraryEndToEnd(t *testing.T) {
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
 	appPrefs.Appearance = "light"
-	d := &dashboard{projectIndex: -1}
+	d := &dashboard{projectIndex: -1, librariesOpen: true}
 	d.libs = librarySection{store: store, storeReady: true}
 	d.libs.refresh(true)
 	tt := ui.NewTester(d.projectsView, 1200, 800)

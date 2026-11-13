@@ -12,7 +12,6 @@ import (
 	"maquette/internal/tools"
 	"math"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -56,6 +55,7 @@ type agentPanel struct {
 	conversations                      []*agentConversation
 	scope                              string // folder the conversations are saved in
 	historyOpen                        bool
+	modelOpen                          bool // the model and reasoning menu
 	providers                          []agent.Provider
 	discovering                        bool
 	discoveryNotice                    string
@@ -146,48 +146,12 @@ func (a *editorApp) agentView(c *ui.Context) {
 			ui.Column(c).FillWidth().Padding(12, 12, 0).Children(func() { a.designSystemLink(c) })
 		}
 		a.conversationMenu(c, colors)
-		// The transcript follows new activity unless the user scrolled up from its end.
-		if conversation.scroll.Y >= conversation.scroll.MaxY {
-			conversation.scroll.Y = math.MaxFloat32
+		if p.historyOpen {
+			a.conversationList(c, colors)
+		} else {
+			a.agentTranscript(c, colors, conversation)
 		}
-		ui.Scroll(c.Key("agent-transcript-" + conversation.id)).TrackScroll(&conversation.scroll).Grow(1).FillWidth().Padding(16).Children(func() {
-			// One selection across the whole transcript, so text can be copied from any message.
-			ui.Column(c).FillWidth().Gap(14).Selectable().Children(func() {
-				if len(conversation.messages) == 0 {
-					ui.Column(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(40, 8, 0).Children(func() {
-						ui.Row(c).Size(48, 48).Radius(10).Background(colors.subtle).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-							components.Icon(c, lucide.Sparkles()).Size(24, 24).TextColor(colors.accent)
-						})
-						components.Text(c, "Design with your agent").Bold().FontSize(16)
-						components.Text(c, "Describe what to design. The agent works in this project through Maquette's tools; every change can be undone.").FontSize(13).Wrap().TextAlign(ui.Center).TextColor(colors.muted)
-					})
-				}
-				for i, message := range conversation.messages {
-					ui.Column(c.Key(fmt.Sprintf("message-%d", i))).FillWidth().Gap(6).Children(func() {
-						if message.Role == "You" {
-							ui.Column(c).FillWidth().AlignItems(ui.End).Children(func() {
-								ui.Column(c).MaxWidth(280).Padding(10).Radius(10).Background(colors.subtle).Border(1, colors.accent).Children(func() {
-									components.Text(c, message.Text).FontSize(14).Wrap()
-								})
-							})
-						} else {
-							agentCaption(c, colors)
-							agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors)
-							markdown.View(c, message.Text, &agentMarkdown).FillWidth()
-						}
-					})
-				}
-				if p.running {
-					c.After(time.Second)
-					agentSteps(c, p.live, "live", colors)
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						components.Icon(c, lucide.Loader()).Size(14, 14).TextColor(colors.muted)
-						components.Text(c, fmt.Sprintf("Working · %ds", int(time.Since(p.started).Seconds()))).FontSize(12).TextColor(colors.muted).Unselectable()
-					})
-				}
-			})
-		})
-		ui.Column(c).Padding(12).Gap(8).Children(func() {
+		ui.Column(c).Padding(8).Gap(4).Children(func() {
 			// Pinned above the composer so the question stays in view while the transcript scrolls.
 			a.agentPermissionCard(c, colors)
 			if busy {
@@ -196,68 +160,59 @@ func (a *editorApp) agentView(c *ui.Context) {
 			if p.notice != "" {
 				components.Text(c, p.notice).Wrap().FontSize(12).TextColor(colors.muted)
 			}
-			if layers := a.agentSelection(); len(layers) > 0 && !p.running {
-				ui.Row(c).Gap(6).Children(func() {
-					components.Text(c, "Selected: "+summarizeLayers(layers)).Grow(1).Wrap().FontSize(12)
-					components.Button(c, "×", components.ButtonSecondary).Label("Remove selection from request").OnClick(func() { p.droppedSelection = selectionKey(a.cv.Sel) })
-				})
-			}
-			for _, attachment := range p.attachments {
-				ui.Row(c.Key("attachment-" + attachment.Path)).Gap(6).Children(func() {
-					components.Text(c, attachment.Name()).Grow(1).Wrap().FontSize(12)
-					components.Button(c, "×", components.ButtonSecondary).Label("Remove " + attachment.Name()).Disabled(p.running).OnClick(func() {
-						p.attachments = slices.DeleteFunc(p.attachments, func(other tools.Attachment) bool { return other.Path == attachment.Path })
-						discardPasted([]tools.Attachment{attachment})
-					})
-				})
-			}
-			if p.skill != nil {
-				ui.Row(c).Gap(6).Children(func() {
-					components.Text(c, "Skill: "+p.skill.name).Grow(1).Wrap().FontSize(12)
-					components.Button(c, "×", components.ButtonSecondary).Label("Remove skill from request").Disabled(p.running).OnClick(func() { p.skill = nil })
-				})
-			}
-			if p.skillMenuOpen() {
-				a.skillMenuView(c, colors)
-			}
-			composer := ui.Column(c).Padding(10).Radius(10).Gap(8).Background(colors.raised)
-			if fileOver {
-				composer.Border(2, colors.accent)
-			} else {
-				composer.Border(1, colors.border)
-			}
-			composer.Children(func() {
-				ui.TextArea(c.Key("agent-prompt"), &p.prompt).Height(70).FillWidth().Placeholder("Ask the agent to design something, or type / for skills… (⌘/Ctrl+Enter to send)").Label("Message to agent").Disabled(p.running).OnTextKey(a.composerKey).OnPaste(p.pasteIntoPrompt)
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					outlinedIconButton(c.Key("attach"), colors, lucide.Plus(), "Attach files").Disabled(p.running || a.win == nil).OnClick(a.attachAgentFiles)
-					outlinedIconButton(c.Key("skill"), colors, lucide.Slash(), "Choose skill").Disabled(p.running).OnClick(func() { p.skillMenu = !p.skillMenu })
-					ui.Spacer(c).Grow(1)
-					if p.running {
-						components.Button(c, "Stop", components.ButtonSecondary).Label("Cancel agent").OnClick(func() {
-							if p.cancel != nil {
-								p.cancel()
-								p.pending = nil
-								p.notice = "Stopping…"
-							}
-						})
-					} else {
-						components.IconButton(c, lucide.ArrowUp(), "Send to agent", components.IconButtonPlain).Size(28, 28).Radius(6).Background(colors.accent).TextColor(c.Theme().AccentText).Disabled(a.win == nil || a.sendBlocked()).OnClick(a.startAgent)
-					}
-				})
-			})
-			names := make([]string, len(p.providers))
-			for i, provider := range p.providers {
-				names[i] = provider.Name
-			}
-			ui.Row(c).FillWidth().Gap(6).Children(func() {
-				ui.Select(c.Key("agent-provider"), &p.provider, names).Grow(1).MinWidth(0).Label("Local agent").Disabled(p.running || p.discovering || len(names) == 0).OnChange(a.loadAgentOptions)
-				components.Button(c, "↻", components.ButtonSecondary).Label("Refresh local agents").Disabled(p.running || p.discovering || a.win == nil).OnClick(a.refreshAgentProviders)
-			})
-			a.agentOptionSelectors(c)
+			a.agentComposer(c, colors, fileOver)
+			a.agentProviderRow(c, colors)
 			if p.discovering {
 				components.Text(c, "Looking for local agents…").Wrap().FontSize(12).TextColor(colors.muted)
 			} else if p.discoveryNotice != "" {
 				components.Text(c, p.discoveryNotice).Wrap().FontSize(12).TextColor(colors.muted)
+			}
+		})
+	})
+}
+
+// agentTranscript is the conversation so far and, while a turn runs, its live
+// activity.
+func (a *editorApp) agentTranscript(c *ui.Context, colors chromePalette, conversation *agentConversation) {
+	p := a.panel()
+	// The transcript follows new activity unless the user scrolled up from its end.
+	if conversation.scroll.Y >= conversation.scroll.MaxY {
+		conversation.scroll.Y = math.MaxFloat32
+	}
+	ui.Scroll(c.Key("agent-transcript-" + conversation.id)).TrackScroll(&conversation.scroll).Grow(1).FillWidth().Padding(16).Children(func() {
+		// One selection across the whole transcript, so text can be copied from any message.
+		ui.Column(c).FillWidth().Gap(16).Selectable().Children(func() {
+			if len(conversation.messages) == 0 {
+				ui.Column(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(24, 8, 0).Children(func() {
+					ui.Row(c).Size(40, 40).Radius(10).Background(colors.subtle).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+						components.Icon(c, lucide.Sparkles()).Size(20, 20).TextColor(colors.accent)
+					})
+					components.Text(c, "Design with your agent").Bold().FontSize(14)
+					components.Text(c, "Describe what to design. The agent works in this project through Maquette's tools; every change can be undone.").FontSize(12).Wrap().TextAlign(ui.Center).TextColor(colors.muted)
+				})
+			}
+			for i, message := range conversation.messages {
+				ui.Column(c.Key(fmt.Sprintf("message-%d", i))).FillWidth().Gap(8).Children(func() {
+					if message.Role == "You" {
+						ui.Column(c).FillWidth().AlignItems(ui.End).Children(func() {
+							ui.Column(c).MaxWidth(280).Padding(10, 12).Radius(10).Background(colors.subtle).Border(1, colors.accent).Children(func() {
+								components.Text(c, message.Text).FontSize(14).Wrap()
+							})
+						})
+					} else {
+						agentCaption(c, colors)
+						agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors)
+						markdown.View(c, message.Text, &agentMarkdown).FillWidth()
+					}
+				})
+			}
+			if p.running {
+				c.After(time.Second)
+				agentSteps(c, p.live, "live", colors)
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					components.Icon(c, lucide.Loader()).Size(14, 14).TextColor(colors.muted)
+					components.Text(c, fmt.Sprintf("Working · %ds", int(time.Since(p.started).Seconds()))).FontSize(12).TextColor(colors.muted).Unselectable()
+				})
 			}
 		})
 	})

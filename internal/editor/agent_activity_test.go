@@ -97,8 +97,8 @@ func TestAgentModelAndEffortSelection(t *testing.T) {
 	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
 	a.agent.setProviders([]agent.Provider{{Name: "Codex · CLI"}, {Name: "Other · ACP"}}, nil)
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
-	if tt.HasText("Model") {
-		t.Fatal("selectors shown for a provider that exposes none")
+	if tt.HasText("Default") {
+		t.Fatal("model button shown for a provider that exposes none")
 	}
 	a.agent.options = agent.Options{
 		Models:       []agent.Choice{{ID: "big", Name: "Big"}, {ID: "small", Name: "Small"}},
@@ -110,7 +110,7 @@ func TestAgentModelAndEffortSelection(t *testing.T) {
 	if model, effort := a.agent.selection(); model != "big" || effort != "low" {
 		t.Fatalf("default selection=%q/%q", model, effort)
 	}
-	if err := tt.Click("Effort"); err != nil {
+	if err := tt.Click("Model"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("High"); err != nil {

@@ -397,10 +397,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 		t.Fatalf("system not discoverable in projects.Project view: %v", tt.Texts())
 	}
 	saveSystemUIArtifact(t, tt, "system-projects.Project.png")
-	if err := tt.Click("New design system"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(200 * time.Millisecond)
+	chooseMenuItem(t, tt, "Actions for Example", "New design system")
 	if !d.systemDialog.open || !tt.HasText("System name") {
 		t.Fatal("projects.Project action did not open the system creation form")
 	}
@@ -408,10 +405,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(200 * time.Millisecond)
-	if err := tt.Click("New design using this system"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(200 * time.Millisecond)
+	chooseMenuItem(t, tt, "Actions for Romlin", "New design using this system")
 	if d.systemDialog.source != path || !tt.HasText("Initial mode") || !tt.HasText("Cabinet") {
 		t.Fatalf("new design must present an explicit starting mode: %v", tt.Texts())
 	}

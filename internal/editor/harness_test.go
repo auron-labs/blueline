@@ -15,9 +15,9 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		build func(string) (func(*ui.Context), func(), error)
 		texts []string
 	}{
-		{"dashboard", HarnessDashboard, []string{"Romlin", "Resume design", "romlin.lib.mqt", "Missing fonts: Nonexistent Sans"}},
+		{"dashboard", HarnessDashboard, []string{"Romlin", "Resume", "Design systems", "Missing fonts: Nonexistent Sans"}},
 		{"editor", HarnessEditor, []string{"romlin.mqt", "Romlin library", "LAYERS"}},
-		{"agent", HarnessAgent, []string{"Agent conversations", "Create the settings design with the Romlin system", "Save", "Model", "Effort"}},
+		{"agent", HarnessAgent, []string{"Agent conversations", "Create the settings design with the Romlin system", "Save", "GPT-6.1-Sol · Default"}},
 		{"agent working", HarnessAgentWorking, []string{"Bind the card fills to palette tokens", "Get app state"}},
 		{"agent permission", HarnessAgentPermission, []string{"The agent needs your OK", "Run rm -rf build", "Allow once", "Deny", "Always allow for this turn"}},
 		{"agent delete", HarnessAgentDelete, []string{"Delete design", "Settings.mqt", "Allow once", "Deny"}},

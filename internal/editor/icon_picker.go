@@ -38,7 +38,7 @@ func (a *editorApp) iconPicker(c *ui.Context, e *mqt.Expanded) {
 		s.WS.EditSimple("Set icon library", func(d *mqt.Document) { s.setProp(e, "library", icons.Libraries[i].Value) })
 	})
 	if lib != nil && lib.Value == "phosphor" {
-		a.numField(c, e, "weight", "Weight", 100, 700)
+		fieldRow(c, func() { a.numField(c, e, "weight", "Weight", 100, 700) })
 	}
 	if _, problem := icons.Lookup(library, name, weight); problem != "" {
 		components.Text(c, "Can't be drawn: "+problem).FontSize(11).TextColor(c.Theme().Warning).Wrap()

@@ -1,7 +1,6 @@
 package editor
 
-// Rendering of what the agent said and did during a turn, and its model and
-// effort selectors.
+// Rendering of what the agent said and did during a turn.
 
 import (
 	"fmt"
@@ -29,7 +28,7 @@ func agentSteps(c *ui.Context, steps []agentStep, key string, colors chromePalet
 				markdown.View(c, step.text, &agentMarkdown).FillWidth()
 				return
 			}
-			glyph, tint := lucide.Loader(), colors.muted
+			glyph, tint := lucide.LoaderCircle(), colors.accent
 			switch step.call.Status {
 			case agent.ToolDone:
 				glyph, tint = lucide.Check(), colors.success
@@ -74,31 +73,6 @@ func errorPreview(details string) (string, bool) {
 		preview += "…"
 	}
 	return preview, clipped
-}
-
-// agentOptionSelectors shows model and effort selectors for the options the
-// selected provider reports; a provider that reports none shows nothing.
-func (a *editorApp) agentOptionSelectors(c *ui.Context) {
-	p := a.panel()
-	model, effort := p.selection()
-	efforts := p.options.EffortsFor(model).Choices
-	if len(p.options.Models) == 0 && len(efforts) == 0 {
-		return
-	}
-	ui.Row(c).FillWidth().Gap(6).Children(func() {
-		if len(p.options.Models) > 0 {
-			name := choiceName(p.options.Models, model)
-			ui.Select(c.Key("agent-model"), &name, choiceNames(p.options.Models)).Grow(1).MinWidth(0).Label("Model").Disabled(p.running).OnChange(func() {
-				p.choose(p.options.Models, name, func(choice *agentChoice, id string) { choice.Model = id })
-			})
-		}
-		if len(efforts) > 0 {
-			name := choiceName(efforts, effort)
-			ui.Select(c.Key("agent-effort"), &name, choiceNames(efforts)).Grow(1).MinWidth(0).Label("Effort").Disabled(p.running).OnChange(func() {
-				p.choose(efforts, name, func(choice *agentChoice, id string) { choice.Effort = id })
-			})
-		}
-	})
 }
 
 // agentCaption labels an agent message.

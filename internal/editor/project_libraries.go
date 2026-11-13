@@ -7,8 +7,10 @@ package editor
 import (
 	"fmt"
 	"maquette/internal/libraries"
+	"maquette/internal/mqt"
 	"maquette/internal/projects"
-	"strconv"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -78,6 +80,7 @@ func (d *dashboard) projectLibrariesView(c *ui.Context, p projects.Project) {
 	d.libs.refresh(false)
 	d.projectLibs.refresh(p, false)
 	d.projectLibs.refreshStatus(d.libs.store, false)
+	d.projectLibs.bind.refreshSystems(p)
 	var available []libraries.Library
 	for _, lib := range d.libs.items {
 		if lib.Err == nil && !d.projectLibs.has(lib.ID) {
@@ -85,21 +88,28 @@ func (d *dashboard) projectLibrariesView(c *ui.Context, p projects.Project) {
 		}
 	}
 	if len(d.projectLibs.items) == 0 && len(available) == 0 && d.projectLibs.err == "" {
-		return // nothing to list or add; the sidebar's Libraries section creates one
+		return // nothing to list or add; the Libraries page creates one
 	}
-	ui.Column(c).FillWidth().Gap(12).Children(func() {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-			components.Text(c, "Libraries").Bold().FontSize(18)
-			components.Text(c, strconv.Itoa(len(d.projectLibs.items))).FontSize(12).TextColor(colors.muted)
+			sectionTitle(c, "Libraries")
 			if n := d.projectLibs.updateCount(); n > 0 {
 				components.Badge(c, updateCountLabel(n), components.BadgeOptions{Tone: components.BadgeAccent})
 			}
+			ui.Box(c).Grow(1)
+			components.IconButton(c, lucide.Plus(), "Add library", components.IconButtonCompact).Disabled(len(available) == 0).PopoverMenuButton(func(m *ui.Menu) {
+				for _, lib := range available {
+					if m.Item("Add " + lib.Name).Chosen() {
+						d.projectLibs.add(p, d.libs.store, lib.ID)
+					}
+				}
+			})
 		})
 		if d.projectLibs.updates.message != "" {
 			components.Text(c, d.projectLibs.updates.message).Wrap().FontSize(12).TextColor(c.Theme().Success)
 		}
 		if len(d.projectLibs.items) == 0 {
-			components.Text(c, "No component libraries in this project. Add one below; the project keeps its own copy.").Wrap().FontSize(12).TextColor(colors.muted)
+			components.Text(c, "No component libraries in this project yet.").Wrap().FontSize(12).TextColor(colors.muted)
 		}
 		for _, lib := range d.projectLibs.items {
 			ui.Column(c.Key("project-library-" + lib.Slug)).FillWidth().Gap(6).Children(func() {
@@ -110,42 +120,63 @@ func (d *dashboard) projectLibrariesView(c *ui.Context, p projects.Project) {
 				}
 			})
 		}
-		for _, lib := range available {
-			components.Button(c.Key("add-library-"+lib.ID), "Add "+lib.Name, components.ButtonSecondary).Tooltip("Copy " + lib.Name + " into this project").OnClick(func() { d.projectLibs.add(p, d.libs.store, lib.ID) })
-		}
 		if d.projectLibs.err != "" {
 			components.Text(c, d.projectLibs.err).Wrap().FontSize(12).TextColor(c.Theme().Danger)
 		}
 	})
 }
 
+// themedBy names the design system a library's tokens are bound to, or "".
+func (l *projectLibraries) themedBy(lib projects.VendoredLibrary) string {
+	doc := l.bind.doc(lib)
+	if doc == nil {
+		return ""
+	}
+	meta := doc.ComponentLibrary()
+	if meta.BindingImport == nil || doc.Imports[meta.BindingImport.Alias] == "" {
+		return ""
+	}
+	path := mqt.CanonicalDocumentPath(doc.ImportPath(meta.BindingImport.Alias))
+	if title := l.bind.systemTitle(path); title != "" {
+		return title
+	}
+	return strings.TrimSuffix(filepath.Base(path), ".lib.mqt")
+}
+
 func (d *dashboard) projectLibraryRow(c *ui.Context, p projects.Project, lib projects.VendoredLibrary) {
 	colors := appPalette(c)
-	ui.Row(c).FillWidth().Gap(8).Padding(10).Radius(8).Background(colors.bg).Border(1, colors.border).AlignItems(ui.Center).Children(func() {
+	bind := &d.projectLibs.bind
+	ui.Row(c).FillWidth().Padding(8).Gap(8).AlignItems(ui.Center).Children(func() {
 		components.Icon(c, lucide.Library()).Size(16, 16).TextColor(colors.muted)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			components.Text(c, lib.Name).Bold().SingleLine()
+		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+			components.Text(c, lib.Name).FontSize(14).SingleLine()
 			if lib.Err != nil {
-				components.Text(c, "Unavailable: "+lib.Err.Error()).Wrap().FontSize(11).TextColor(c.Theme().Warning)
-			} else {
-				components.Text(c, fmt.Sprintf("Copy of revision %d · .maquette/libraries/%s", lib.Revision, lib.Slug)).FontSize(11).TextColor(colors.muted).SingleLine()
+				components.Text(c, "Unavailable: "+lib.Err.Error()).Wrap().FontSize(12).TextColor(c.Theme().Warning)
 			}
 		})
 		if lib.Err == nil {
+			caption := fmt.Sprintf("Revision %d", lib.Revision)
+			if system := d.projectLibs.themedBy(lib); system != "" {
+				caption = "Themed by " + system
+			}
+			components.Text(c, caption).FontSize(12).TextColor(colors.muted).SingleLine()
 			d.libraryStatusBadges(c, lib)
 			d.libraryUpdateButton(c, p, lib)
-			bind := &d.projectLibs.bind
+		}
+		components.IconButton(c, lucide.Ellipsis(), "Actions for "+lib.Name, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
 			label := "Bind tokens"
 			if bind.open[lib.Slug] {
 				label = "Hide tokens"
 			}
-			components.Button(c, label, components.ButtonSecondary).Label(label + " for " + lib.Name).Tooltip("Bind this library's token contract to a design system").OnClick(func() {
+			if m.Item(label).Disabled(lib.Err != nil).Chosen() {
 				if bind.open == nil {
 					bind.open = map[string]bool{}
 				}
 				bind.open[lib.Slug] = !bind.open[lib.Slug]
-			})
-		}
-		components.IconButton(c, lucide.X(), "Remove "+lib.Name+" from project", components.IconButtonCompact).OnClick(func() { d.projectLibs.remove(p, lib) })
+			}
+			if m.Item("Remove from project").Chosen() {
+				d.projectLibs.remove(p, lib)
+			}
+		})
 	})
 }

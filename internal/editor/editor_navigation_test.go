@@ -70,12 +70,6 @@ func TestNavListHeightSnapsToWholeRows(t *testing.T) {
 	}
 }
 
-func TestProjectCountPluralises(t *testing.T) {
-	if projectCount(1) != "1 project" || projectCount(2) != "2 projects" || projectCount(0) != "0 projects" {
-		t.Fatal("bad pluralisation")
-	}
-}
-
 // renamingDocument renames its file on disk, as a mygo document does.
 type renamingDocument struct {
 	pathDocument

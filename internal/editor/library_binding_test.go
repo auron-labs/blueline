@@ -341,10 +341,7 @@ func TestBindingEditorOnProjectLibraries(t *testing.T) {
 	}
 	d := &dashboard{projects: []projects.Project{b.project}, projectIndex: 0}
 	tt := ui.NewTester(d.projectsView, 1280, 900)
-	if err := tt.Click("Bind tokens for Kit"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(200 * time.Millisecond)
+	chooseMenuItem(t, tt, "Actions for Kit", "Bind tokens")
 	if !tt.HasText("$primary") || !tt.HasText("$radius") || !tt.HasText("color · default · #2563EB") {
 		t.Fatalf("contract rows missing: %v", tt.Texts())
 	}

@@ -163,14 +163,11 @@ func TestProjectLibrariesDashboardAndAssets(t *testing.T) {
 	d.libs = librarySection{store: store, storeReady: true}
 	d.libs.refresh(true)
 	tt := ui.NewTester(d.projectsView, 1280, 800)
-	if !tt.HasText("No component libraries in this project. Add one below; the project keeps its own copy.") {
+	if !tt.HasText("No component libraries in this project yet.") {
 		t.Fatalf("empty state: %v", tt.Texts())
 	}
-	if err := tt.Click("Add Kit"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(200 * time.Millisecond)
-	if !tt.HasText("Copy of revision 2 · .maquette/libraries/kit") || tt.HasText("Add Kit") {
+	chooseMenuItem(t, tt, "Add library", "Add Kit")
+	if !tt.HasText("Revision 2") || len(d.projectLibs.items) != 1 {
 		t.Fatalf("not vendored: %v", tt.Texts())
 	}
 	saveLibraryShot(t, tt, "project-libraries.png")
@@ -185,10 +182,7 @@ func TestProjectLibrariesDashboardAndAssets(t *testing.T) {
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Remove Kit from project"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(200 * time.Millisecond)
+	chooseMenuItem(t, tt, "Actions for Kit", "Remove from project")
 	if !tt.HasText("Kit is used by Home; remove it from those designs first") || len(d.projectLibs.items) != 1 {
 		t.Fatalf("remove not refused: %v", tt.Texts())
 	}
