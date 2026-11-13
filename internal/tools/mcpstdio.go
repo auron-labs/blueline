@@ -23,6 +23,18 @@ import (
 //go:embed mcp_tools.json
 var mcpToolsJSON []byte
 
+// mcpAppHTML is the MCP Apps view (ui://) that hosts such as T3 Code render
+// in place of the get_screenshot, check_design and list_comments calls that
+// name it in their _meta.ui.resourceUri.
+//
+//go:embed mcp_app.html
+var mcpAppHTML string
+
+const (
+	mcpAppURI      = "ui://maquette/design.html"
+	mcpAppMIMEType = "text/html;profile=mcp-app"
+)
+
 const mcpInstructions = `This MCP server is for interacting with the Maquette app and .mqt design files (web/mobile apps and websites). Use it to read, generate, and validate designs.
 
 Edit .mqt files only through these MCP tools while Maquette has the project open; do not read or write them directly. Follow each tool's input schema exactly.
@@ -100,9 +112,9 @@ var filePathTools = sync.OnceValue(func() map[string]bool {
 	return tools
 })
 
-// newMCPServer advertises the bundled tool definitions and relays calls
-// to the tool bus socket at sock. initialize and tools/list never touch
-// the socket, so they work while the app is closed.
+// newMCPServer advertises the bundled tool definitions and the MCP App view,
+// and relays calls to the tool bus socket at sock. initialize, tools/list and
+// resources/read never touch the socket, so they work while the app is closed.
 func newMCPServer(sock string) (*mcp.Server, error) {
 	definitions, err := toolDefinitions()
 	if err != nil {
@@ -122,6 +134,17 @@ func newMCPServer(sock string) (*mcp.Server, error) {
 			return relayToolCall(ctx, sock, name, req.Params.Arguments), nil
 		})
 	}
+	server.AddResource(&mcp.Resource{
+		URI:         mcpAppURI,
+		Name:        "design",
+		Title:       "Maquette design",
+		Description: "Shows a design's screenshot, binding findings or review comments.",
+		MIMEType:    mcpAppMIMEType,
+	}, func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{
+			{URI: mcpAppURI, MIMEType: mcpAppMIMEType, Text: mcpAppHTML},
+		}}, nil
+	})
 	return server, nil
 }
 

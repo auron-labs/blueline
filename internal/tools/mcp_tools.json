@@ -823,6 +823,11 @@
    "required": [
     "filePath"
    ]
+  },
+  "_meta": {
+   "ui": {
+    "resourceUri": "ui://maquette/design.html"
+   }
   }
  },
  {
@@ -850,6 +855,11 @@
    "required": [
     "filePath"
    ]
+  },
+  "_meta": {
+   "ui": {
+    "resourceUri": "ui://maquette/design.html"
+   }
   }
  },
  {
@@ -873,6 +883,11 @@
    "required": [
     "filePath"
    ]
+  },
+  "_meta": {
+   "ui": {
+    "resourceUri": "ui://maquette/design.html"
+   }
   }
  },
  {

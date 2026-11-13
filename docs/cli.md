@@ -62,6 +62,8 @@ MCP, the Model Context Protocol, lets a tool call Maquette's design tools. To us
 
 The command relays to the running app. These clients are not confined to a project. The available tools are listed in the [tool reference](agent.md#tools).
 
+Clients that support [MCP Apps](https://github.com/modelcontextprotocol/ext-apps), such as T3 Code, show `get_screenshot`, `check_design` and `list_comments` results as an interactive view in the conversation. It shows the rendered design, and selecting a finding or comment shows that layer. From the view you can refresh a screenshot, bind suggested tokens, resolve comments, or ask the agent to fix findings or address open comments. Changes still go through the running app, and the client may ask before each one.
+
 ## Run an agent without the app
 
 `maquette-cli agent` runs a local agent on a design. It uses the same discovery, instructions and tools as the [Agent panel](agent.md).
