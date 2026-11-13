@@ -1,0 +1,47 @@
+# Implementation tracking
+
+Implementation tracking records which screens and components of a project you have built in code, and tells you when the design or the code has changed since. It is off until you turn it on for a project, and a project that has not turned it on shows nothing of it.
+
+## Turn it on
+
+1. On the dashboard, open the project's menu and choose **Project settings**.
+2. Select **Track implementation** and choose **Save**.
+
+Turning it off hides everything again but keeps the links you made, so turning it on later picks up where you left off.
+
+## Mark a design as implemented
+
+Only screens (the top-level layers of a design) and components can be marked.
+
+1. Open the design and select a screen or component. The inspector shows an **Implementation** section.
+2. Choose **Mark implemented**, then choose the code files that implement it.
+
+Choose **Mark implemented** again after you update the code or the design, and Maquette notes that they match again. **Change code files…** picks a different set of files, and **Remove link** forgets the link. With nothing selected, the section lists the design's links and their statuses. Select one to jump to its layer.
+
+## Statuses
+
+| Status | Meaning |
+| --- | --- |
+| Implemented | The design and the code files are as they were when you marked it. |
+| Design changed since it was implemented | The design differs from when you marked it, so the code needs to catch up. |
+| Code changed since it was last checked | The design is unchanged, but a code file changed or is gone. The files are named. Check that the code still matches the design, then mark it again. |
+| Not implemented | The layer has no link. |
+| Design no longer exists | The layer or its design was deleted. |
+
+A design counts as changed when something that affects how the layer looks changes: its contents, properties, token bindings or component overrides. Renaming layers or moving the screen on the canvas does not. Changing a token's value, or editing a component an instance uses, does not change the layers that use it.
+
+## Agents
+
+When tracking is on, agents get three more tools. They appear only in projects that track implementation, in the Agent panel and in other MCP clients started in the project folder. A client picks up a change the next time it starts.
+
+| Tool | What it does |
+| --- | --- |
+| `mark_implemented {filePath, nodeId, codePaths?}` | Links a screen or component to the code that implements it, or marks an existing link again. `codePaths` is needed the first time. |
+| `get_implementation_status {filePath?}` | Lists the links with their status, and for one design the screens and components that have no link. |
+| `unlink_implementation {filePath, nodeId}` | Removes a link. |
+
+An agent marks a design after implementing it. When a link reports that the code changed, it compares the code with the design and either marks it again or reports the difference. When the design changed, it updates the code.
+
+## Where it is stored
+
+Links are kept in `.maquette/implementation.json` in the project folder. It is plain, readable JSON, written so changes show up clearly in a diff. Commit it with the project so everyone sees the same links. Nothing is written into the design files.

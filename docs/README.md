@@ -10,6 +10,7 @@ Maquette is a native desktop design editor with local projects and a local AI Ag
 | --- | --- |
 | [Editing designs](editing.md) | Add projects, draw, use components and slots, combine shapes, and leave comments. |
 | [Design systems](design-systems.md) | Keep colours, type and components in one place, and import or export tokens. |
+| [Implementation tracking](implementation.md) | Record which designs are built in code and see when the design or the code drifts. |
 | [The Agent panel](agent.md) | Set up an agent, send requests, stay safe, and look up the tools it can use. |
 | [Command line](cli.md) | Use `maquette-cli` to validate, render, export, import and run agents without a window. |
 | [Development](development.md) | Build, test and package Maquette, and find your way around the source. |

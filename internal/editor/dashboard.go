@@ -13,6 +13,7 @@ import (
 	"image"
 	"maquette/internal/appdata"
 	"maquette/internal/errreport"
+	"maquette/internal/implementation"
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
 	"maquette/internal/render"
@@ -142,6 +143,7 @@ type dashboard struct {
 	projectError       string
 	adding             bool
 	settings           bool
+	tracking           bool // the settings dialog's "Track implementation" choice
 	projectBusy        bool
 	projectUnavailable map[string]bool
 	documents          bool
@@ -668,6 +670,7 @@ func (d *dashboard) projectMenu(m *ui.Menu, index int) {
 	if m.Item("Project settings").Chosen() {
 		d.selectProject(index)
 		d.projectName = d.projects[index].Name
+		d.tracking = implementation.Enabled(d.projects[index].Path)
 		d.projectError = ""
 		d.settings = true
 	}
@@ -958,6 +961,8 @@ func (d *dashboard) projectSettingsDialog(c *ui.Context) {
 		if d.projectError != "" {
 			components.Text(c, d.projectError).Wrap().TextColor(c.Theme().Danger)
 		}
+		components.Checkbox(c, &d.tracking, "Track implementation")
+		components.Text(c, "Record which designs are implemented in code, and see when the design or the code has changed since.").Wrap().FontSize(12).TextColor(c.Theme().TextMuted)
 		components.Text(c, "Removing a project only removes it from this list. Your files stay on disk.").Wrap().FontSize(12).TextColor(c.Theme().TextMuted)
 		ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 			components.Button(c, "Locate folder…", components.ButtonSecondary).OnClick(func() { d.relocateProject(d.projectIndex) })
@@ -972,6 +977,10 @@ func (d *dashboard) projectSettingsDialog(c *ui.Context) {
 					return
 				}
 				d.projects = ps
+				if err := implementation.SetEnabled(ps[d.projectIndex].Path, d.tracking); err != nil {
+					d.projectError = err.Error()
+					return
+				}
 				d.settings = false
 			})
 		})

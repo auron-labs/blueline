@@ -67,6 +67,7 @@ type editorApp struct {
 	multiEdit         multiEditState
 	exportFormat      string // inspector export choices, kept while the selection changes
 	exportScale       string
+	implementation    implementationState
 }
 
 func (a *editorApp) view(c *ui.Context) {
@@ -1106,6 +1107,7 @@ func (a *editorApp) inspector(c *ui.Context) {
 				return
 			}
 			a.checksSection(c)
+			a.implementationSection(c)
 			sel := s.SelectionNodes()
 			if len(sel) == 0 {
 				components.Text(c, "Select a layer to edit its properties.").Wrap().TextColor(p.muted)

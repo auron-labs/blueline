@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"maquette/internal/errreport"
+	"maquette/internal/implementation"
 	"net"
 	"os"
 	"sync"
@@ -54,7 +55,7 @@ func ServeMCP() error {
 	if sock == "" {
 		sock = AppSocketPath()
 	}
-	server, err := newMCPServer(sock)
+	server, err := newMCPServer(sock, mcpProjectRoot())
 	if err != nil {
 		return err
 	}
@@ -64,6 +65,21 @@ func ServeMCP() error {
 		return err
 	}
 	return nil
+}
+
+// mcpProjectRoot is the project this server was started for: the in-app
+// agent's, which it names in projectRootEnv, else the one holding the working
+// directory, as for a client started from the project's .mcp.json. It is ""
+// outside a project.
+func mcpProjectRoot() string {
+	if root, ok := os.LookupEnv(projectRootEnv); ok {
+		return root
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	return implementation.FindProjectRoot(dir)
 }
 
 func toolDefinitions() (map[string]*mcp.Tool, error) {
@@ -101,9 +117,10 @@ var filePathTools = sync.OnceValue(func() map[string]bool {
 })
 
 // newMCPServer advertises the bundled tool definitions and relays calls
-// to the tool bus socket at sock. initialize and tools/list never touch
-// the socket, so they work while the app is closed.
-func newMCPServer(sock string) (*mcp.Server, error) {
+// to the tool bus socket at sock. The tracking tools are advertised only when
+// the project at projectRoot tracks implementation. initialize and tools/list
+// never touch the socket, so they work while the app is closed.
+func newMCPServer(sock, projectRoot string) (*mcp.Server, error) {
 	definitions, err := toolDefinitions()
 	if err != nil {
 		return nil, err
@@ -112,8 +129,8 @@ func newMCPServer(sock string) (*mcp.Server, error) {
 		&mcp.Implementation{Name: "maquette", Version: "1.0.0"},
 		&mcp.ServerOptions{Instructions: mcpInstructions},
 	)
-	for _, t := range tools {
-		name := t.name
+	tracking := projectRoot != "" && implementation.Enabled(projectRoot)
+	for _, name := range toolNames(tracking) {
 		definition, ok := definitions[name]
 		if !ok {
 			return nil, fmt.Errorf("bundled tool definitions: no definition for %s", name)

@@ -1302,5 +1302,89 @@
     "library"
    ]
   }
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Mark Maquette node implemented"
+  },
+  "description": "Record that a screen or component (a top-level node of a design, or a component) has been implemented in code, so drift between the design and the code can be detected later. Call it after implementing a design in code. It stamps the node's current design and the listed code files; calling it again on a linked node re-stamps it. codePaths is required for a new link; omitted for an existing link the code files are kept, and given they replace them. Each path is relative to the project root (or absolute) and must be an existing file inside the project. Only available in projects that track implementation. Nothing in the design changes.",
+  "inputSchema": {
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design, as listed by list_designs."
+    },
+    "nodeId": {
+     "type": "string",
+     "description": "The id of a top-level node of the design, or of a component."
+    },
+    "codePaths": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "The code files that implement the node, relative to the project root. Required for a new link; replaces the link's files when given."
+    }
+   },
+   "required": [
+    "filePath",
+    "nodeId"
+   ],
+   "type": "object"
+  },
+  "name": "mark_implemented"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true,
+   "title": "Get Maquette implementation status"
+  },
+  "description": "Report how the project's implemented designs stand against their code. Each link has filePath, nodeId, nodeName, status, code (path with changed and missing flags) and stampedAt. Statuses: \"in_sync\" (the design and the code match what was stamped); \"unverified\" (the design is unchanged but a code file changed or is missing: compare the code with the design, then re-stamp with mark_implemented if they do not visibly differ, or report the difference); \"design_ahead\" (the design changed since it was implemented: the code needs updating to the design, then re-stamp); \"design_missing\" (the design or node no longer exists). With filePath only that design's links are listed, and unlinked lists its screens and components (id, name) that have no link. Only available in projects that track implementation. Nothing is changed.",
+  "inputSchema": {
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of a design, as listed by list_designs. Omit for every link in the project."
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "name": "get_implementation_status"
+ },
+ {
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Remove Maquette implementation link"
+  },
+  "description": "Remove the record that a screen or component was implemented in code, for example when the node is no longer meant to be implemented. The design and the code are not touched. Only available in projects that track implementation.",
+  "inputSchema": {
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design, as listed by list_designs."
+    },
+    "nodeId": {
+     "type": "string",
+     "description": "The id of a top-level node of the design, or of a component."
+    }
+   },
+   "required": [
+    "filePath",
+    "nodeId"
+   ],
+   "type": "object"
+  },
+  "name": "unlink_implementation"
  }
 ]

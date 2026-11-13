@@ -31,7 +31,13 @@ func shortSockPath(t *testing.T) string {
 // returns a real client session.
 func connectMCP(t *testing.T, sock string) *mcp.ClientSession {
 	t.Helper()
-	server, err := newMCPServer(sock)
+	return connectMCPIn(t, sock, "")
+}
+
+// connectMCPIn is connectMCP for the server started for the project at projectRoot.
+func connectMCPIn(t *testing.T, sock, projectRoot string) *mcp.ClientSession {
+	t.Helper()
+	server, err := newMCPServer(sock, projectRoot)
 	if err != nil {
 		t.Fatal(err)
 	}

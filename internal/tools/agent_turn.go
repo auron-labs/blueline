@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maquette/internal/agent"
+	"maquette/internal/implementation"
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
 	"maquette/internal/session"
@@ -21,6 +22,11 @@ import (
 // agentTurnEnv names the environment variable that carries a turn's token to
 // `maquette-cli mcp`, which sends it as the client ID.
 const agentTurnEnv = "MAQUETTE_AGENT_TURN"
+
+// projectRootEnv carries the turn's project folder to `maquette-cli mcp`, which
+// offers the tracking tools only if that project tracks implementation. It is
+// set, empty, for a design outside a project.
+const projectRootEnv = "MAQUETTE_PROJECT_ROOT"
 
 type agentTurn struct {
 	token   string
@@ -142,7 +148,12 @@ func (h *Host) StartTurn(ctx context.Context, t TurnStart) (string, agent.Reques
 		return "", agent.Request{}, err
 	}
 	h.askInTurn(token, func(request agent.Permission) (agent.Decision, error) { return t.Permit(ctx, request) })
-	env := map[string]string{agentTurnEnv: token}
+	env := map[string]string{agentTurnEnv: token, projectRootEnv: ""}
+	tracking := false
+	if t.Project != nil {
+		env[projectRootEnv] = t.Project.Path
+		tracking = implementation.Enabled(t.Project.Path)
+	}
 	if t.Socket != "" {
 		env[toolSocketEnv] = t.Socket
 	}
@@ -150,19 +161,10 @@ func (h *Host) StartTurn(ctx context.Context, t TurnStart) (string, agent.Reques
 		Prompt: prompt, Images: t.Images, Dir: t.WorkDir, Model: t.Model, Effort: t.Effort,
 		Instructions: agent.Instructions, History: history,
 		Conversation: t.Conversation, SessionID: t.SessionID, OnSession: t.OnSession,
-		Tools:   agent.ToolServer{Command: executable, Args: []string{"mcp"}, Env: env, Tools: toolNames()},
+		Tools:   agent.ToolServer{Command: executable, Args: []string{"mcp"}, Env: env, Tools: toolNames(tracking)},
 		Permit:  t.Permit,
 		OnEvent: t.OnEvent,
 	}, nil
-}
-
-// toolNames are the names of the tools the MCP server offers agents.
-func toolNames() []string {
-	names := make([]string, len(tools))
-	for i, t := range tools {
-		names[i] = t.name
-	}
-	return names
 }
 
 func (h *Host) beginTurn(project *projects.Project, design string) (string, error) {

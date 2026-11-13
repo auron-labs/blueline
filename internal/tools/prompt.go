@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maquette/internal/agent"
+	"maquette/internal/implementation"
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
 	"strings"
@@ -31,6 +32,9 @@ func buildAgentPrompt(path string, project *projects.Project, system *mqt.Design
 	}
 	if system != nil && system.Title != "" {
 		fmt.Fprintf(&info, "Design system: %q. Pass it as designSystem to create_design.\n", system.Title)
+	}
+	if project != nil && implementation.Enabled(project.Path) {
+		info.WriteString("Implementation tracking: this project records which designs are implemented in code. After implementing a screen or component, stamp it with mark_implemented; get_implementation_status shows which links are in sync, and unlink_implementation removes one.\n")
 	}
 	info.WriteString(libraryPrompt(libraries))
 	if project != nil && HasProjectSkill(*project) {
