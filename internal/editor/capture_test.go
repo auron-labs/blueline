@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -58,6 +59,13 @@ func TestImportCaptureCentresAtLogicalSize(t *testing.T) {
 		t.Fatalf("selection = %d nodes", len(sel))
 	}
 	n := sel[0].Node
+	fills, _ := n.Props["fill"].([]any)
+	if url, _ := fills[0].(map[string]any)["url"].(string); !strings.HasPrefix(url, "assets/") {
+		t.Errorf("capture stored at %q, want the content-addressed store", url)
+	}
+	if name := n.Str("name"); name != "Screenshot" {
+		t.Errorf("layer named %q", name)
+	}
 	if w, h := n.NumOr("width", 0), n.NumOr("height", 0); w != 100 || h != 50 {
 		t.Errorf("size %vx%v, want logical 100x50", w, h)
 	}

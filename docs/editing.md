@@ -14,6 +14,8 @@ A project is a folder on your machine that Maquette tracks. Its designs are `.mq
 
 Maquette creates the `.maquette` folder and finds any designs already stored there.
 
+Images you import, paste or capture are stored in `.maquette/assets/`, named by a hash of their content. The same picture is stored once, however many layers or designs use it.
+
 ### Create, import and resume designs
 
 - **New design** creates a document and opens it.

@@ -39,7 +39,7 @@ func (s *canvas) importCapture(path string) {
 	if err != nil || len(data) == 0 {
 		return
 	}
-	pl := imagePlacement{scale: pngScale(data)}
+	pl := imagePlacement{scale: pngScale(data), name: "Screenshot"}
 	if s.DrawParent() == nil { // the view's centre isn't in an entered container's space
 		centre := s.toDoc(P{s.viewW / 2, s.viewH / 2})
 		pl.at = &centre

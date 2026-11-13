@@ -247,7 +247,7 @@ func (s *canvas) paste(c *ui.Context, replace bool) {
 			tmp.Write(data)
 			tmp.Close()
 			defer os.Remove(tmp.Name())
-			if err := s.ImportImageFile(tmp.Name()); err != nil {
+			if err := s.importImage(tmp.Name(), imagePlacement{scale: 1, maxDim: 800, name: "Pasted image"}); err != nil {
 				s.Status = err.Error()
 			}
 			return
