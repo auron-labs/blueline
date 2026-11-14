@@ -1,0 +1,198 @@
+package toolhost
+
+// headless_watch.go: keeps a headless host's open designs in step with their
+// files, which other processes (the app, another CLI, git) may replace.
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"log"
+	"maquette/internal/mqt"
+	"maquette/internal/session"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/fsnotify/fsnotify"
+)
+
+// diskSync is the host's view of its open designs' files.
+type diskSync struct {
+	mu      sync.Mutex // guards changed, which the watcher goroutine also writes
+	changed map[string]bool
+
+	// The rest belongs to the host's calls; the watcher goroutine never touches it.
+	watcher *fsnotify.Watcher
+	started bool
+	dirs    map[string]bool
+	sums    map[*session.Session][sha256.Size]byte // the file bytes last loaded or written
+	notes   map[string]diskNote                    // design path → why calls on it fail
+}
+
+// diskNote fails the calls on a design. A discard is reported once; an
+// unreadable file until it can be reloaded.
+type diskNote struct {
+	err  error
+	once bool
+}
+
+func newDiskSync() diskSync {
+	return diskSync{sums: map[*session.Session][sha256.Size]byte{}, notes: map[string]diskNote{}}
+}
+
+// markChanged is the only thing the watcher goroutine does with host state:
+// Host.Call runs without a lock, so it must not touch sessions.
+func (d *diskSync) markChanged(path string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.changed == nil {
+		d.changed = map[string]bool{}
+	}
+	d.changed[path] = true
+}
+
+func (d *diskSync) takeChanged() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	paths := make([]string, 0, len(d.changed))
+	for p := range d.changed {
+		paths = append(paths, p)
+	}
+	clear(d.changed)
+	return paths
+}
+
+func (d *diskSync) listen() {
+	for {
+		select {
+		case ev, ok := <-d.watcher.Events:
+			if !ok {
+				return
+			}
+			if strings.HasSuffix(strings.ToLower(ev.Name), ".mqt") {
+				d.markChanged(mqt.CanonicalDocumentPath(ev.Name))
+			}
+		case err, ok := <-d.watcher.Errors:
+			if !ok {
+				return
+			}
+			log.Printf("watch designs: %v", err)
+		}
+	}
+}
+
+// watch starts watching the folder of the design at path. The folder rather
+// than the file, because saves replace the file by rename.
+func (h *Host) watch(path string) {
+	d := &h.disk
+	if !d.started {
+		d.started = true
+		w, err := fsnotify.NewWatcher()
+		if err != nil {
+			log.Printf("watch designs: %v; changes to open designs made elsewhere will not be noticed", err)
+			return
+		}
+		d.watcher = w
+		go d.listen()
+	}
+	dir := filepath.Dir(path)
+	if d.watcher == nil || d.dirs[dir] {
+		return
+	}
+	if err := d.watcher.Add(dir); err != nil {
+		log.Printf("watch designs: %s: %v", dir, err)
+		return
+	}
+	if d.dirs == nil {
+		d.dirs = map[string]bool{}
+	}
+	d.dirs[dir] = true
+}
+
+// StopWatching ends the host's watching of design files.
+func (h *Host) StopWatching() {
+	if h.disk.watcher != nil {
+		_ = h.disk.watcher.Close()
+	}
+}
+
+func sumOf(data []byte) [sha256.Size]byte { return sha256.Sum256(data) }
+
+// loadDesignFile reads the design file at path along with its checksum.
+func loadDesignFile(path string) (*mqt.Document, [sha256.Size]byte, error) {
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		return nil, [sha256.Size]byte{}, fmt.Errorf("read design: %w", err)
+	}
+	abs, _ := filepath.Abs(filepath.Dir(path))
+	d, err := mqt.Parse(bytes.NewReader(data), abs)
+	return d, sumOf(data), err
+}
+
+// syncWithDisk reloads the open designs whose files another writer changed.
+// It runs at the start of every call of a headless host.
+func (h *Host) syncWithDisk() {
+	if !h.headless() {
+		return
+	}
+	d := &h.disk
+	for _, path := range d.takeChanged() {
+		key := h.sessionKey(path)
+		if key == "" {
+			continue
+		}
+		if err := h.reloadIfChanged(key); err != nil {
+			d.notes[key] = diskNote{err: fmt.Errorf("%s changed on disk but could not be reloaded: %w", key, err)}
+			d.markChanged(path) // retried by the next call
+		}
+	}
+}
+
+func (h *Host) reloadIfChanged(key string) error {
+	old := h.sessions[key]
+	doc, sum, err := loadDesignFile(key)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil // a later save recreates it
+	}
+	if err != nil {
+		return err
+	}
+	d := &h.disk
+	// The host's own saves also raise events; a file holding what this host
+	// last loaded or wrote is not a change.
+	if sum == d.sums[old] {
+		delete(d.notes, key)
+		return nil
+	}
+	s := session.New(doc)
+	s.Save = h.saveToFile(key, s)
+	h.UnregisterSession(key, old)
+	delete(d.sums, old)
+	h.RegisterSession("", key, s)
+	d.sums[s] = sum
+	h.RefreshSystemConsumers(key, s)
+	for _, turn := range h.turns {
+		if turn.changed[old] {
+			delete(turn.changed, old)
+			turn.changed[s] = true
+		}
+	}
+	if old.WS.Dirty {
+		d.notes[key] = diskNote{once: true, err: fmt.Errorf("%s changed on disk, so it was reloaded and the unsaved edits made here were discarded; nothing in this call was run. Re-apply your edits to the current version.", key)} //nolint:revive,staticcheck // shown as is to the agent
+	} else {
+		delete(d.notes, key)
+	}
+	return nil
+}
+
+// diskError is why a call on the design at key must fail now, if it must.
+func (h *Host) diskError(key string) error {
+	note, ok := h.disk.notes[key]
+	if ok && note.once {
+		delete(h.disk.notes, key)
+	}
+	return note.err
+}

@@ -96,7 +96,7 @@ func (e *headlessEnv) AskUser(p agent.Permission) (agent.Decision, error) { retu
 // a design outside a project. Saving writes the file directly. ask answers the
 // requests for a decision (see DenyPermission).
 func NewHeadlessHost(project *projects.Project, ask func(agent.Permission) (agent.Decision, error)) *Host {
-	h := &Host{sessions: map[string]*session.Session{}}
+	h := &Host{sessions: map[string]*session.Session{}, disk: newDiskSync()}
 	h.env = &headlessEnv{host: h, mu: &h.mu, project: project, ask: ask}
 	return h
 }
@@ -124,13 +124,15 @@ func (h *Host) OpenHeadless(path string) (string, error) {
 	if key := h.sessionKey(path); key != "" {
 		return key, nil
 	}
-	d, err := LoadDesign(path)
+	d, sum, err := loadDesignFile(path)
 	if err != nil {
 		return "", err
 	}
 	s := session.New(d)
 	s.Save = h.saveToFile(path, s)
 	h.RegisterSession("", path, s)
+	h.disk.sums[s] = sum
+	h.watch(path)
 	return path, nil
 }
 
@@ -138,9 +140,11 @@ func (h *Host) OpenHeadless(path string) (string, error) {
 // version, as the app does for every file it writes.
 func (h *Host) saveToFile(path string, s *session.Session) func() error {
 	return func() error {
-		if err := WriteDesign(path, s.Doc); err != nil {
+		written, err := writeDesign(path, s.Doc)
+		if err != nil {
 			return err
 		}
+		h.disk.sums[s] = sumOf(written)
 		s.WS.Dirty = false
 		h.RefreshSystemConsumers(path, s)
 		if data, err := s.Doc.Bytes(); err == nil {
@@ -153,14 +157,20 @@ func (h *Host) saveToFile(path string, s *session.Session) func() error {
 // WriteDesign writes d to path atomically. A component library records its
 // revision and hash as it is written, as the editor does (see SealComponentLibrary).
 func WriteDesign(path string, d *mqt.Document) error {
+	_, err := writeDesign(path, d)
+	return err
+}
+
+// writeDesign is WriteDesign, returning the bytes it wrote.
+func writeDesign(path string, d *mqt.Document) ([]byte, error) {
 	if _, err := d.SealComponentLibrary(); err != nil {
-		return err
+		return nil, err
 	}
 	data, err := d.Bytes()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return appdata.WriteFileAtomic(path, data, 0o644)
+	return data, appdata.WriteFileAtomic(path, data, 0o644)
 }
 
 // SaveChanged saves every design with unsaved changes, stopping at the first

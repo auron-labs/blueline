@@ -31,6 +31,8 @@ type Host struct {
 	hooked   map[*session.Session]bool // library sessions whose edits refresh consumers
 	openLibs openLibraries             // unsaved contents of open .lib.mqt designs, for importing designs
 
+	disk diskSync // a headless host's check of its open designs against their files
+
 	failedSnippets map[string]string // editId → latest failed execute snippet, kept for `edits` retries
 	editSeq        int
 }
@@ -83,11 +85,11 @@ func (h *Host) openSessions(turn *agentTurn) map[string]*session.Session {
 func (h *Host) pick(turn *agentTurn, filePath string) (*session.Session, error) {
 	open := h.openSessions(turn)
 	if s, ok := open[filePath]; ok {
-		return s, nil
+		return s, h.diskError(filePath)
 	}
 	if filePath == "" && len(open) == 1 {
-		for _, s := range open {
-			return s, nil
+		for key, s := range open {
+			return s, h.diskError(key)
 		}
 	}
 	if filePath == "" {
@@ -104,6 +106,7 @@ func (h *Host) Call(name string, payload json.RawMessage) (any, error) {
 // callFrom runs a tool for a client; an in-app agent turn's token as client
 // groups its edits (see agent_turn.go).
 func (h *Host) callFrom(clientID, name string, payload json.RawMessage) (any, error) {
+	h.syncWithDisk()
 	t, known := toolNamed(name)
 	var c *toolCall
 	var err error
