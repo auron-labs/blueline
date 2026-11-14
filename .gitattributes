@@ -1,0 +1,4 @@
+# Byte-compared or embedded files: keep LF on every platform, whatever
+# core.autocrlf is (Git for Windows defaults it to true).
+*.mqt text eol=lf
+fixtures/golden/** text eol=lf
