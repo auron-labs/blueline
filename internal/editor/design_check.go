@@ -6,6 +6,7 @@ package editor
 import (
 	"fmt"
 	"maquette/internal/mqt"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
@@ -101,8 +102,16 @@ func (a *editorApp) checksSection(c *ui.Context) {
 			}
 		}
 	})
+	seen := map[string]int{}
 	for _, f := range findings {
 		key := f.NodeID + "-" + f.Property + "-" + f.Kind
+		// A frame overlapping several others has one finding per overlap.
+		if n := seen[key]; n > 0 {
+			seen[key]++
+			key += "-" + strconv.Itoa(n)
+		} else {
+			seen[key] = 1
+		}
 		ui.Column(c.Key("check-" + key)).FillWidth().Gap(3).Children(func() {
 			node := s.Doc.FindLocal(f.NodeID)
 			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
