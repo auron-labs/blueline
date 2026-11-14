@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // checkFixture opens the Romlin design, with a copied colour and a missing
@@ -126,5 +128,24 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 	s.WS.Undo()
 	if v := s.Doc.Find(literal.NodeID).Props["fill"]; v != "#f4f0fa" {
 		t.Errorf("undo left fill = %v", v)
+	}
+}
+
+// A frame overlapping two others has a finding for each, and the inspector
+// lists both.
+func TestChecksListAFrameOverlappingTwoOthers(t *testing.T) {
+	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
+		{"id":"wide","type":"frame","width":300,"height":100},
+		{"id":"left","type":"frame","x":10,"width":50,"height":50},
+		{"id":"right","type":"frame","x":200,"width":50,"height":50}
+	]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &editorApp{doc: &harnessDocument{}, cv: newCanvas(doc)}
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	if !tt.HasText("DESIGN CHECK · 2") {
+		t.Fatalf("checks: %v", tt.Texts())
 	}
 }

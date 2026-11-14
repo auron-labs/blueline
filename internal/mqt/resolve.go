@@ -575,26 +575,43 @@ type FontUse struct {
 // in effect at each node.
 func (d *Document) FontUses() []FontUse {
 	var uses []FontUse
-	index := map[string]int{}
 	for _, root := range d.Children {
-		root.Each(func(n *Node) bool {
-			if n.Type != "text" && n.Type != "note" {
-				return true
-			}
-			family, ok := d.EvalStr(n, "fontFamily", d.NodeTheme(n))
-			if family = strings.TrimSpace(family); !ok || family == "" {
-				return true
-			}
-			key := strings.ToLower(family)
-			i, seen := index[key]
-			if !seen {
-				i = len(uses)
-				index[key] = i
-				uses = append(uses, FontUse{Family: family})
-			}
-			uses[i].NodeIDs = append(uses[i].NodeIDs, n.ID)
-			return true
-		})
+		uses = append(uses, d.LayerFontUses(root)...)
 	}
-	return uses
+	return MergeFontUses(uses)
+}
+
+// LayerFontUses is what FontUses finds inside the top-level layer root.
+func (d *Document) LayerFontUses(root *Node) []FontUse {
+	var uses []FontUse
+	root.Each(func(n *Node) bool {
+		if n.Type != "text" && n.Type != "note" {
+			return true
+		}
+		family, ok := d.EvalStr(n, "fontFamily", d.NodeTheme(n))
+		if family = strings.TrimSpace(family); !ok || family == "" {
+			return true
+		}
+		uses = append(uses, FontUse{Family: family, NodeIDs: []string{n.ID}})
+		return true
+	})
+	return MergeFontUses(uses)
+}
+
+// MergeFontUses joins the uses of one family, whatever its case, under the
+// spelling it first appears in.
+func MergeFontUses(uses []FontUse) []FontUse {
+	var out []FontUse
+	index := map[string]int{}
+	for _, u := range uses {
+		key := strings.ToLower(u.Family)
+		i, seen := index[key]
+		if !seen {
+			i = len(out)
+			index[key] = i
+			out = append(out, FontUse{Family: u.Family})
+		}
+		out[i].NodeIDs = append(out[i].NodeIDs, u.NodeIDs...)
+	}
+	return out
 }

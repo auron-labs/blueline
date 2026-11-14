@@ -170,24 +170,54 @@ type LaidOut struct {
 
 	doc    *Document
 	byPath map[string]*Expanded
+	// layers is the top-level document node each root expands.
+	layers []*Node
 }
 
 // Layout resolves boxes for the full expanded forest. A nil measurer
 // estimates text extents.
 func (d *Document) Layout(meas Measurer) *LaidOut {
+	return d.Relayout(meas, nil, nil)
+}
+
+// Relayout is Layout that keeps prev's expansion and boxes of every top-level
+// layer not in edited. prev must have been laid out from this document with
+// the same measurer, and nothing but those layers' own content may have
+// changed since: no component, variable, theme or library.
+func (d *Document) Relayout(meas Measurer, prev *LaidOut, edited map[*Node]bool) *LaidOut {
 	if meas == nil {
 		meas = EstimateMeasurer{}
 	}
-	ctx := &layoutCtx{d: d, meas: meas, boxes: map[*Expanded]Rect{}, themes: d.NewThemeCache(), naturals: map[*Expanded]Rect{}}
-	l := &LaidOut{Boxes: ctx.boxes, doc: d, byPath: map[string]*Expanded{}}
-	for _, c := range d.Children {
-		e := ctx.expand(c)
-		if e == nil {
-			continue
+	ctx := &layoutCtx{d: d, meas: meas, themes: d.NewThemeCache(), naturals: map[*Expanded]Rect{}}
+	l := &LaidOut{doc: d}
+	var kept map[*Node]*Expanded
+	if prev == nil {
+		ctx.boxes, l.byPath = map[*Expanded]Rect{}, map[string]*Expanded{}
+	} else {
+		// Start from prev's maps, less the layers laid out anew.
+		ctx.boxes, l.byPath = maps.Clone(prev.Boxes), maps.Clone(prev.byPath)
+		present := make(map[*Node]bool, len(d.Children))
+		for _, c := range d.Children {
+			present[c] = true
 		}
-		l.Roots = append(l.Roots, e)
-		ctx.layoutTop(e)
+		var drop func(e *Expanded)
+		drop = func(e *Expanded) {
+			delete(ctx.boxes, e)
+			delete(l.byPath, e.path)
+			for _, k := range e.Children {
+				drop(k)
+			}
+		}
+		kept = make(map[*Node]*Expanded, len(prev.layers))
+		for i, n := range prev.layers {
+			if edited[n] || !present[n] {
+				drop(prev.Roots[i])
+			} else {
+				kept[n] = prev.Roots[i]
+			}
+		}
 	}
+	l.Boxes = ctx.boxes
 	var index func(e *Expanded, prefix string)
 	index = func(e *Expanded, prefix string) {
 		path := prefix + e.Node.ID
@@ -197,8 +227,18 @@ func (d *Document) Layout(meas Measurer) *LaidOut {
 			index(k, path+"/")
 		}
 	}
-	for _, r := range l.Roots {
-		index(r, "")
+	for _, c := range d.Children {
+		if e, ok := kept[c]; ok {
+			l.Roots, l.layers = append(l.Roots, e), append(l.layers, c)
+			continue
+		}
+		e := ctx.expand(c)
+		if e == nil {
+			continue
+		}
+		l.Roots, l.layers = append(l.Roots, e), append(l.layers, c)
+		ctx.layoutTop(e)
+		index(e, "")
 	}
 	return l
 }
@@ -220,6 +260,9 @@ func (e *Expanded) Name() string {
 }
 
 func (l *LaidOut) ByPath(path string) *Expanded { return l.byPath[path] }
+
+// Layers is the top-level document node each of Roots expands, in order.
+func (l *LaidOut) Layers() []*Node { return l.layers }
 
 func (l *LaidOut) Paths() iter.Seq2[string, *Expanded] { return maps.All(l.byPath) }
 

@@ -184,9 +184,10 @@ func TestCompareFixtures(t *testing.T) {
 			if !bytes.Equal(got, want) {
 				t.Fatalf("%s mismatch against golden\ngot:  %s\nwant: %s", name, got, want)
 			}
-			// The reference renders come from the Linux font stack; macOS draws
-			// text with system fonts, so only the structural golden applies there.
-			if runtime.GOOS == "darwin" {
+			// The reference renders come from the Linux font stack; macOS and
+			// Windows draw text with their own engines (Core Text, DirectWrite),
+			// so only the structural golden applies there.
+			if runtime.GOOS != "linux" {
 				return
 			}
 			file, err := os.Open(renderedPath(name))

@@ -25,8 +25,12 @@ type Workspace struct {
 	// serialized is the document as last committed by Edit, valid only for
 	// serializedDoc. The next Edit reuses it as its before state instead of
 	// serializing the unchanged document again.
-	serialized    []byte
+	serialized    *docText
 	serializedDoc *Document
+	// edited and editedAll say what the change OnChange last announced
+	// touched; see EditedLayers.
+	edited    []*Node
+	editedAll bool
 
 	Dirty    bool
 	OnChange func()
@@ -47,21 +51,65 @@ func NewWorkspace(d *Document) *Workspace {
 	return &Workspace{Doc: d}
 }
 
-func (w *Workspace) snapshot() []byte {
-	b, err := w.Doc.Bytes()
+func (w *Workspace) snapshot() *docText {
+	t, err := w.Doc.text()
 	if err != nil {
 		panic(err)
 	}
-	return b
+	return &t
 }
 
-// committed returns the serialized document, reusing the bytes the last Edit
+// committed returns the serialized document, reusing the text the last Edit
 // produced when nothing has replaced the document since.
-func (w *Workspace) committed() []byte {
+func (w *Workspace) committed() *docText {
 	if w.serialized != nil && w.serializedDoc == w.Doc {
 		return w.serialized
 	}
 	return w.snapshot()
+}
+
+// EditedLayers names the top-level layers whose content the change OnChange
+// last announced touched. all is true when it may have changed anything else
+// too: what lies outside the layers, a component, or every node, as undo does
+// when it replaces them. Nodes it left alone keep their identity, so whatever
+// was derived from an untouched layer still holds.
+func (w *Workspace) EditedLayers() (layers []*Node, all bool) {
+	return w.edited, w.editedAll
+}
+
+// reusableKey only occurs in a document's text as a property name, since a
+// quote inside a string is escaped.
+var reusableKey = []byte(`"reusable":`)
+
+// editedLayers compares two serializations of the document; see EditedLayers.
+func editedLayers(before, after *docText) (layers []*Node, all bool) {
+	if !bytes.Equal(before.bytes[:before.children[0]], after.bytes[:after.children[0]]) ||
+		!bytes.Equal(before.bytes[before.children[1]:], after.bytes[after.children[1]:]) {
+		return nil, true
+	}
+	was := make(map[*Node][]byte, len(before.layers))
+	for i, n := range before.layers {
+		was[n] = before.layer(i)
+	}
+	for i, n := range after.layers {
+		text := after.layer(i)
+		old, ok := was[n]
+		delete(was, n)
+		if ok && bytes.Equal(old, text) {
+			continue
+		}
+		// Instances of a component lay out from it, wherever they are.
+		if bytes.Contains(text, reusableKey) || bytes.Contains(old, reusableKey) {
+			return nil, true
+		}
+		layers = append(layers, n)
+	}
+	for _, old := range was {
+		if bytes.Contains(old, reusableKey) {
+			return nil, true
+		}
+	}
+	return layers, false
 }
 
 // restore replaces the document contents from a snapshot, preserving
@@ -83,7 +131,7 @@ func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
 	before := w.committed()
 	dependencies := &Document{dir: w.Doc.dir, Imports: cloneStringMap(w.Doc.Imports), libs: w.Doc.libs}
 	if w.open != nil && w.open.before == nil {
-		w.open.before = before
+		w.open.before = before.bytes
 	}
 	err := fn(w.Doc)
 	if err == nil {
@@ -91,7 +139,7 @@ func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
 	}
 	if err != nil {
 		w.serialized = nil
-		if restoreErr := w.restore(before, dependencies); restoreErr != nil {
+		if restoreErr := w.restore(before.bytes, dependencies); restoreErr != nil {
 			panic(fmt.Errorf("cannot restore rejected edit: %w", restoreErr))
 		}
 		if w.OnRestore != nil {
@@ -101,16 +149,17 @@ func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
 	}
 	after := w.snapshot()
 	w.serialized, w.serializedDoc = after, w.Doc
-	if bytes.Equal(before, after) {
+	if bytes.Equal(before.bytes, after.bytes) {
 		return nil
 	}
 	w.Dirty = true
 	if w.open != nil {
-		w.open.after = after
+		w.open.after = after.bytes
 		w.open.label = label
 	} else {
-		w.push(&txn{label: label, before: before, after: after})
+		w.push(&txn{label: label, before: before.bytes, after: after.bytes})
 	}
+	w.edited, w.editedAll = editedLayers(before, after)
 	w.Doc.touch()
 	if w.OnChange != nil {
 		w.OnChange()
@@ -219,6 +268,7 @@ func (w *Workspace) Undo() bool {
 	w.undo = w.undo[:len(w.undo)-1]
 	w.redo = append(w.redo, t)
 	w.serialized = nil
+	w.edited, w.editedAll = nil, true
 	w.Dirty = true
 	w.Doc.touch()
 	if w.OnChange != nil {
@@ -241,6 +291,7 @@ func (w *Workspace) Redo() bool {
 	w.redo = w.redo[:len(w.redo)-1]
 	w.undo = append(w.undo, t)
 	w.serialized = nil
+	w.edited, w.editedAll = nil, true
 	w.Dirty = true
 	w.Doc.touch()
 	if w.OnChange != nil {

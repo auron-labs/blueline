@@ -14,8 +14,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
+	"unicode/utf8"
 )
 
 // FormatVersion is the version of the native .mqt format, the only one Parse
@@ -635,24 +637,57 @@ func (n *Node) MarshalJSON() ([]byte, error) {
 // Write emits one node, variable, theme axis and import per line, so an edit
 // to one of them is a one-line diff and unrelated edits merge cleanly.
 func (d *Document) Write(w io.Writer) error {
+	t, err := d.text()
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(t.bytes)
+	return err
+}
+
+// docText is a serialized document and where each top-level layer's text lies
+// in it, so two serializations show which layers an edit changed.
+type docText struct {
+	bytes    []byte
+	layers   []*Node
+	spans    [][2]int
+	children [2]int // the span of the children list, layers included
+}
+
+func (t docText) layer(i int) []byte { return t.bytes[t.spans[i][0]:t.spans[i][1]] }
+
+func (d *Document) text() (docText, error) {
 	var b bytes.Buffer
+	var t docText
+	jw := newJSONWriter(&b)
 	b.WriteString("{\n  \"version\": ")
-	if err := writeCompactJSON(&b, d.Version); err != nil {
-		return err
+	if err := jw.value(d.Version); err != nil {
+		return t, err
 	}
-	if err := writeEntryLines(&b, "themes", d.Themes); err != nil {
-		return err
+	if err := writeEntryLines(jw, "themes", d.Themes); err != nil {
+		return t, err
 	}
-	if err := writeEntryLines(&b, "imports", d.Imports); err != nil {
-		return err
+	if err := writeEntryLines(jw, "imports", d.Imports); err != nil {
+		return t, err
 	}
-	if err := writeEntryLines(&b, "variables", d.Variables); err != nil {
-		return err
+	if err := writeEntryLines(jw, "variables", d.Variables); err != nil {
+		return t, err
 	}
 	b.WriteString(",\n  \"children\": [")
-	if err := writeNodeLines(&b, d.Children, "    "); err != nil {
-		return err
+	t.children[0] = b.Len()
+	// A copy: Remove shifts d.Children in place, which would rewrite this record.
+	t.layers, t.spans = slices.Clone(d.Children), make([][2]int, len(d.Children))
+	for i, n := range d.Children {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		t.spans[i][0] = b.Len()
+		if err := writeNodeLine(jw, n, "    "); err != nil {
+			return t, err
+		}
+		t.spans[i][1] = b.Len()
 	}
+	t.children[1] = b.Len()
 	if len(d.Children) > 0 {
 		b.WriteString("\n  ")
 	}
@@ -660,87 +695,241 @@ func (d *Document) Write(w io.Writer) error {
 	if d.Maquette != nil {
 		var meta bytes.Buffer
 		if err := writeCompactJSON(&meta, d.Maquette); err != nil {
-			return err
+			return t, err
 		}
 		b.WriteString(",\n  \"maquette\": ")
 		if err := json.Indent(&b, meta.Bytes(), "  ", "  "); err != nil {
-			return err
+			return t, err
 		}
 	}
 	b.WriteString("\n}\n")
-	_, err := w.Write(b.Bytes())
-	return err
+	t.bytes = b.Bytes()
+	return t, nil
 }
 
 func writeCompactJSON(b *bytes.Buffer, v any) error {
+	return newJSONWriter(b).value(v)
+}
+
+// jsonWriter writes compact JSON values into one buffer with a single encoder,
+// which a document's thousands of property values would otherwise each make.
+type jsonWriter struct {
+	b    *bytes.Buffer
+	enc  *json.Encoder
+	keys *[]string // scratch for a node's sorted property names
+}
+
+func newJSONWriter(b *bytes.Buffer) jsonWriter {
 	enc := json.NewEncoder(b)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
+	return jsonWriter{b, enc, new([]string)}
+}
+
+func (w jsonWriter) value(v any) error {
+	if out, ok := appendJSON(w.b.AvailableBuffer(), v); ok {
+		w.b.Write(out)
+		return nil
+	}
+	if err := w.enc.Encode(v); err != nil {
 		return err
 	}
-	b.Truncate(b.Len() - 1) // Encode appends a newline
+	w.b.Truncate(w.b.Len() - 1) // Encode appends a newline
 	return nil
 }
 
-func writeEntryLines[V any](b *bytes.Buffer, name string, entries map[string]V) error {
+// appendJSON encodes the values a document's properties hold exactly as
+// encoding/json does without HTML escaping, many times faster since it needs
+// no reflection. It reports false for anything else, which the caller
+// encodes with encoding/json.
+func appendJSON(b []byte, v any) ([]byte, bool) {
+	switch v := v.(type) {
+	case nil:
+		return append(b, "null"...), true
+	case string:
+		return appendJSONString(b, v), true
+	case bool:
+		return strconv.AppendBool(b, v), true
+	case float64:
+		if math.IsInf(v, 0) || math.IsNaN(v) {
+			return b, false
+		}
+		format := byte('f')
+		if abs := math.Abs(v); abs != 0 && (abs < 1e-6 || abs >= 1e21) {
+			format = 'e'
+		}
+		b = strconv.AppendFloat(b, v, format, -1, 64)
+		if n := len(b); format == 'e' && n >= 4 && b[n-4] == 'e' && b[n-3] == '-' && b[n-2] == '0' {
+			// e-09 is written e-9.
+			b[n-2] = b[n-1]
+			b = b[:n-1]
+		}
+		return b, true
+	case int:
+		return strconv.AppendInt(b, int64(v), 10), true
+	case json.Number:
+		if v == "" {
+			return append(b, '0'), true
+		}
+		// Only a number may start with a minus or a digit and end in a digit.
+		if first, last := v[0], v[len(v)-1]; (first != '-' && (first < '0' || first > '9')) || last < '0' || last > '9' || !json.Valid([]byte(v)) {
+			return b, false
+		}
+		return append(b, v...), true
+	case map[string]any:
+		if v == nil {
+			return append(b, "null"...), true
+		}
+		b = append(b, '{')
+		for i, key := range slices.Sorted(maps.Keys(v)) {
+			if i > 0 {
+				b = append(b, ',')
+			}
+			b = appendJSONString(b, key)
+			b = append(b, ':')
+			var ok bool
+			if b, ok = appendJSON(b, v[key]); !ok {
+				return b, false
+			}
+		}
+		return append(b, '}'), true
+	case []any:
+		if v == nil {
+			return append(b, "null"...), true
+		}
+		b = append(b, '[')
+		for i, item := range v {
+			if i > 0 {
+				b = append(b, ',')
+			}
+			var ok bool
+			if b, ok = appendJSON(b, item); !ok {
+				return b, false
+			}
+		}
+		return append(b, ']'), true
+	}
+	return b, false
+}
+
+func appendJSONString(b []byte, s string) []byte {
+	const hex = "0123456789abcdef"
+	b = append(b, '"')
+	start := 0
+	for i := 0; i < len(s); {
+		if c := s[i]; c < utf8.RuneSelf {
+			if c >= 0x20 && c != '"' && c != '\\' {
+				i++
+				continue
+			}
+			b = append(b, s[start:i]...)
+			switch c {
+			case '"', '\\':
+				b = append(b, '\\', c)
+			case '\b':
+				b = append(b, '\\', 'b')
+			case '\f':
+				b = append(b, '\\', 'f')
+			case '\n':
+				b = append(b, '\\', 'n')
+			case '\r':
+				b = append(b, '\\', 'r')
+			case '\t':
+				b = append(b, '\\', 't')
+			default:
+				b = append(b, '\\', 'u', '0', '0', hex[c>>4], hex[c&0xF])
+			}
+			i++
+			start = i
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
+			b = append(b, s[start:i]...)
+			b = utf8.AppendRune(b, utf8.RuneError)
+			i += size
+			start = i
+			continue
+		}
+		// U+2028 and U+2029 end lines in JavaScript.
+		if r == '\u2028' || r == '\u2029' {
+			b = append(b, s[start:i]...)
+			b = append(b, '\\', 'u', '2', '0', '2', hex[r&0xF])
+			i += size
+			start = i
+			continue
+		}
+		i += size
+	}
+	b = append(b, s[start:]...)
+	return append(b, '"')
+}
+
+func writeEntryLines[V any](w jsonWriter, name string, entries map[string]V) error {
 	if len(entries) == 0 {
 		return nil
 	}
-	fmt.Fprintf(b, ",\n  %q: {", name)
+	fmt.Fprintf(w.b, ",\n  %q: {", name)
 	for i, key := range slices.Sorted(maps.Keys(entries)) {
 		if i > 0 {
-			b.WriteByte(',')
+			w.b.WriteByte(',')
 		}
-		b.WriteString("\n    ")
-		if err := writeCompactJSON(b, key); err != nil {
+		w.b.WriteString("\n    ")
+		if err := w.value(key); err != nil {
 			return err
 		}
-		b.WriteString(": ")
-		if err := writeCompactJSON(b, entries[key]); err != nil {
+		w.b.WriteString(": ")
+		if err := w.value(entries[key]); err != nil {
 			return err
 		}
 	}
-	b.WriteString("\n  }")
+	w.b.WriteString("\n  }")
 	return nil
 }
 
-// writeNodeLines puts id and type first and children last, so a node's line
+// writeNodeLine puts id and type first and children last, so a node's line
 // identifies it and holds only its own properties.
-func writeNodeLines(b *bytes.Buffer, nodes []*Node, indent string) error {
-	for i, n := range nodes {
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		b.WriteString("\n" + indent + `{"id":`)
-		if err := writeCompactJSON(b, n.ID); err != nil {
-			return err
-		}
-		b.WriteString(`,"type":`)
-		if err := writeCompactJSON(b, n.Type); err != nil {
-			return err
-		}
-		for _, key := range slices.Sorted(maps.Keys(n.Props)) {
-			if key == "id" || key == "type" || key == "children" {
-				continue // the node's own fields win, as in MarshalJSON
-			}
-			b.WriteByte(',')
-			if err := writeCompactJSON(b, key); err != nil {
-				return err
-			}
-			b.WriteByte(':')
-			if err := writeCompactJSON(b, n.Props[key]); err != nil {
-				return err
-			}
-		}
-		if len(n.Children) > 0 {
-			b.WriteString(`,"children":[`)
-			if err := writeNodeLines(b, n.Children, indent+"  "); err != nil {
-				return err
-			}
-			b.WriteString("\n" + indent + "]")
-		}
-		b.WriteByte('}')
+func writeNodeLine(w jsonWriter, n *Node, indent string) error {
+	b := w.b
+	b.WriteString("\n" + indent + `{"id":`)
+	if err := w.value(n.ID); err != nil {
+		return err
 	}
+	b.WriteString(`,"type":`)
+	if err := w.value(n.Type); err != nil {
+		return err
+	}
+	keys := (*w.keys)[:0]
+	for key := range n.Props {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	*w.keys = keys
+	for _, key := range keys {
+		if key == "id" || key == "type" || key == "children" {
+			continue // the node's own fields win, as in MarshalJSON
+		}
+		b.WriteByte(',')
+		if err := w.value(key); err != nil {
+			return err
+		}
+		b.WriteByte(':')
+		if err := w.value(n.Props[key]); err != nil {
+			return err
+		}
+	}
+	if len(n.Children) > 0 {
+		b.WriteString(`,"children":[`)
+		for i, c := range n.Children {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			if err := writeNodeLine(w, c, indent+"  "); err != nil {
+				return err
+			}
+		}
+		b.WriteString("\n" + indent + "]")
+	}
+	b.WriteByte('}')
 	return nil
 }
 
@@ -820,16 +1009,8 @@ func (d *Document) Validate() error {
 			}
 		}
 	}
-	// First occurrence of each local id, matching Find, so ref targets
-	// resolve without a tree search per ref.
-	local := map[string]*Node{}
-	d.EachNode(func(n *Node) bool {
-		if _, seen := local[n.ID]; !seen {
-			local[n.ID] = n
-		}
-		return true
-	})
 	ids := map[string]*Node{}
+	var refs []*Node
 	var verr error
 	count := 0
 	d.EachNode(func(n *Node) bool {
@@ -862,32 +1043,33 @@ func (d *Document) Validate() error {
 			}
 		}
 		if n.Type == "ref" {
-			ref := n.RefID()
-			if ref == "" {
-				verr = fmt.Errorf("ref %q has no target", n.ID)
-				return false
-			}
-			target := local[ref]
-			if strings.IndexByte(ref, ':') > 0 {
-				target = d.Find(ref)
-			}
-			if target == nil {
-				verr = fmt.Errorf("ref %q targets missing node %q", n.ID, ref)
-				return false
-			}
-			if !target.Reusable() {
-				verr = fmt.Errorf("ref %q targets non-reusable node %q", n.ID, ref)
-				return false
-			}
-			if n.Reusable() && ref == n.ID {
-				verr = fmt.Errorf("ref %q targets itself", n.ID)
-				return false
-			}
+			refs = append(refs, n)
 		}
 		return true
 	})
 	if verr != nil {
 		return verr
+	}
+	// Refs are checked once every id is known, so that a ref may target a
+	// node after it.
+	for _, n := range refs {
+		ref := n.RefID()
+		if ref == "" {
+			return fmt.Errorf("ref %q has no target", n.ID)
+		}
+		target := ids[ref]
+		if strings.IndexByte(ref, ':') > 0 {
+			target = d.Find(ref)
+		}
+		if target == nil {
+			return fmt.Errorf("ref %q targets missing node %q", n.ID, ref)
+		}
+		if !target.Reusable() {
+			return fmt.Errorf("ref %q targets non-reusable node %q", n.ID, ref)
+		}
+		if n.Reusable() && ref == n.ID {
+			return fmt.Errorf("ref %q targets itself", n.ID)
+		}
 	}
 	return d.checkRefCycles()
 }
