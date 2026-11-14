@@ -73,7 +73,9 @@ Changing scaling while the editor is open: 100→150% ([`editor-150.png`](window
 
 The next redraw fixed it: [`editor-150-after-redraw.png`](windows-test-report/editor-150-after-redraw.png), [`editor-125.png`](windows-test-report/editor-125.png). A cold start at 150% is crisp: [`dashboard-150-fresh.png`](windows-test-report/dashboard-150-fresh.png). Window placement on `WM_DPICHANGED` worked (`internal/windows/window.go:600` in MyGo).
 
-**Likely cause (inferred, not traced):** the first frame at the new scale draws with glyph-atlas entries rasterised at the old scale (`internal/gpu/d3d11/d3d11.go:891`, `syncAtlas`). **Not fixed:** the fix belongs in the MyGo fork (`auron-labs/mygo`, branch `document-hosting`) and needs a Windows machine to reproduce. Invalidate the glyph atlas and request a second frame on a DPI change.
+**Not fixed; cause narrowed but not confirmed.** In the screenshots each glyph has the right size and position but is sampled from the wrong place in the colour atlas, and a repeated letter always shows the same wrong fragment. So the window's glyph positions describe a different atlas layout from the texture the GPU holds. Glyphs rasterised at the old scale are ruled out: glyph cache keys include the scale (`internal/text/raster.go` in MyGo). On Linux, a scale change that forces the atlas to repack paints identically to a cold start, on both the CPU and GL renderers. The D3D11 `syncAtlas` (`internal/gpu/d3d11/d3d11.go`) matches the GL upload, though only by reading the code.
+
+The remaining suspect is the shared glyph atlas: every window shares one, and the dashboard and editor both repaint on a scale change. If one window's frame repacks the atlas between the other window's paint and its atlas upload, that frame shows exactly this pattern. To confirm it on Windows, log the colour atlas generation when each window finishes painting and when D3D11 uploads it. If the two differ for the garbled frame, repaint whenever the atlas generation changed since the paint (`ui/runtime.go`'s retry loops in MyGo). The MyGo fork (`auron-labs/mygo`, branch `document-hosting`) is now rebased on upstream.
 
 This is the strongest candidate for "odd spacing/rendering" reports from people who move windows between monitors with different scaling. Moving between two physical monitors was not available here.
 
@@ -109,7 +111,7 @@ Windows lines are 5–10% taller and use fractional metrics. Segoe UI is also wi
 
 ### 6. Agent panel: the Aider ACP adapter fails to start (environment)
 
-`agent: stopping Aider ACP: exit status 1`, `Cannot find module 'C:\Users\Administrator\mqproj\dist\index.js'`. `harness-detect` v0.4.0's registry gives `aider-acp` the launch `node dist/index.js`. `DetectInstalledACPLaunches` only checks that the launch's command (`node`) is on PATH, never its arguments, so any machine with Node.js is offered the adapter. Maquette then runs the relative script from the project folder. No other registered launch uses a generic interpreter with a relative script. The fix belongs in `harness-detect`: report no installed launch for `aider-acp`, as its record already notes there is no detection signal.
+`agent: stopping Aider ACP: exit status 1`, `Cannot find module 'C:\Users\Administrator\mqproj\dist\index.js'`. `harness-detect` v0.4.0's registry gives `aider-acp` the launch `node dist/index.js`. `DetectInstalledACPLaunches` only checks that the launch's command (`node`) is on PATH, never its arguments, so any machine with Node.js is offered the adapter. Maquette then runs the relative script from the project folder. No other registered launch uses a generic interpreter with a relative script. The fix belongs in `harness-detect`: report no installed launch for `aider-acp`, as its record already notes there is no detection signal. Filed as [auron-labs/harness-detect#134](https://github.com/auron-labs/harness-detect/issues/134).
 
 ## Ruled out
 
