@@ -1,6 +1,6 @@
 # Windows test report
 
-Investigation of the reported "poor performance" and "odd spacing" on Windows, at commit `70dbfd1`. Each claim cites a frame log, a profile, a screenshot in [`windows-test-report/`](windows-test-report/), or a code path. MyGo paths point into the module cache at `github.com/auron-labs/mygo@v0.9.1-0.20261112113719-ee608eca2b97`.
+Investigation of the reported "poor performance" and "odd spacing" on Windows, at commit `70dbfd1`. Each claim rests on frame logs, profiles, screenshots or a code path. MyGo paths point into the module cache at `github.com/auron-labs/mygo@v0.9.1-0.20261112113719-ee608eca2b97`.
 
 ## Environment
 
@@ -28,7 +28,7 @@ Test data: a project with the fixture designs plus `internal/benchdoc` `MultiScr
 | type in the Agent prompt (control) | 40 | 3.5 | 4.0 | 4.1 | 0 | 2.8 | 0.7 |
 | scroll the Layers panel (control) | 90 | 2.7 | 3.5 | 4.3 | 0 | 1.9 | 0.7 |
 
-Full table: [`frame-stats.md`](windows-test-report/frame-stats.md). The time is in **build**, which is Maquette's view code. Paint and present (MyGo/D3D11) stay small.
+The time is in **build**, which is Maquette's view code. Paint and present (MyGo/D3D11) stay small.
 
 CPU profile of the drag (`go tool pprof -top`, cumulative): `editorApp.view` (`internal/editor/app.go:73`) ≈52%, inspector ≈25%, `canvas.scopedFindings` → `Session.CheckFindings` ≈24% (`internal/editor/design_check.go:16`, `internal/session/design_check.go:10`), of which `Document.CheckBindings` is ≈22%. Agent selection layout ≈18%, `Document.Layout` ≈16%, `mqt.MapVariableRefs` ≈10%, status-bar `BindingErrors` ≈9% (`internal/session/session.go:142`).
 
@@ -69,9 +69,9 @@ No idle spinning: the dashboard drew 0 frames over 15 s idle.
 
 ### 3. Chrome text is garbled for a frame after the DPI changes (MyGo, Windows)
 
-Changing scaling while the editor is open: 100→150% ([`editor-150.png`](windows-test-report/editor-150.png)) and 150→125% ([`editor-125-immediate.png`](windows-test-report/editor-125-immediate.png)). In both cases nearly all text in the app chrome came out as broken glyph fragments: the toolbar, layers, inspector and status bar. Canvas text, which goes through Maquette's scene-cache bitmap, was fine.
+Changing scaling while the editor is open: 100→150% and 150→125%. In both cases nearly all text in the app chrome came out as broken glyph fragments: the toolbar, layers, inspector and status bar. Canvas text, which goes through Maquette's scene-cache bitmap, was fine.
 
-The next redraw fixed it: [`editor-150-after-redraw.png`](windows-test-report/editor-150-after-redraw.png), [`editor-125.png`](windows-test-report/editor-125.png). A cold start at 150% is crisp: [`dashboard-150-fresh.png`](windows-test-report/dashboard-150-fresh.png). Window placement on `WM_DPICHANGED` worked (`internal/windows/window.go:600` in MyGo).
+The next redraw fixed it, and a cold start at 150% is crisp. Window placement on `WM_DPICHANGED` worked (`internal/windows/window.go:600` in MyGo).
 
 **Not fixed; cause narrowed but not confirmed.** In the screenshots each glyph has the right size and position but is sampled from the wrong place in the colour atlas, and a repeated letter always shows the same wrong fragment. So the window's glyph positions describe a different atlas layout from the texture the GPU holds. Glyphs rasterised at the old scale are ruled out: glyph cache keys include the scale (`internal/text/raster.go` in MyGo). On Linux, a scale change that forces the atlas to repack paints identically to a cold start, on both the CPU and GL renderers. The D3D11 `syncAtlas` (`internal/gpu/d3d11/d3d11.go`) matches the GL upload, though only by reading the code.
 
@@ -81,7 +81,7 @@ This is the strongest candidate for "odd spacing/rendering" reports from people 
 
 ### 4. Inter is requested but missing, so the chrome falls back to Segoe UI (environment + Maquette)
 
-The chrome asks for `Inter` in several places, for example `internal/editor/appearance.go:49` and `internal/editor/frame_label.go:16`. On a machine without Inter, MyGo's DirectWrite resolver falls back to Segoe UI (`internal/text/dwrite_windows.go:379` in MyGo). The dashboard says so: "Missing fonts: Inter, DejaVu Sans … fallbacks are shown instead" ([`dashboard-100.png`](windows-test-report/dashboard-100.png)).
+The chrome asks for `Inter` in several places, for example `internal/editor/appearance.go:49` and `internal/editor/frame_label.go:16`. On a machine without Inter, MyGo's DirectWrite resolver falls back to Segoe UI (`internal/text/dwrite_windows.go:379` in MyGo). The dashboard says so: "Missing fonts: Inter, DejaVu Sans … fallbacks are shown instead".
 
 The fallback has different metrics from what the layout was tuned with. Same `ui.Font{…}.Metrics()` probe on both platforms:
 
@@ -90,7 +90,7 @@ The fallback has different metrics from what the layout was tuned with. Same `ui
 | 11 px | 11.87 + 2.76 = 14.63 (1.330 em) | 11 + 3 = 14 (1.273 em) |
 | 14 px | 15.11 + 3.51 = 18.62 (1.330 em) | 13 + 4 = 17 (1.214 em) |
 
-Windows lines are 5–10% taller and use fractional metrics. Segoe UI is also wider than Inter. In the benchmark design this produces "Wrappi / ng label" breaks inside fixed-width cards ([`editor-screens-zoom100.png`](windows-test-report/editor-screens-zoom100.png)). At 100% the chrome had no clipping or overlap from this ([`editor-selected-100.png`](windows-test-report/editor-selected-100.png)).
+Windows lines are 5–10% taller and use fractional metrics. Segoe UI is also wider than Inter. In the benchmark design this produces "Wrappi / ng label" breaks inside fixed-width cards. At 100% the chrome had no clipping or overlap from this.
 
 **Fixed:** Inter's static weights 400–800 are embedded (`internal/fonts`) and registered at startup by the app and the CLI. The licence is in `docs/third-party/inter-LICENSE`. This also changes the chrome on macOS and Linux, where Inter was usually missing too.
 
@@ -98,7 +98,7 @@ Windows lines are 5–10% taller and use fractional metrics. Segoe UI is also wi
 
 `mise run test` before this change failed in `agent`, `appdata`, `cli` (build), `editor`, `libraries/seed` and `mcpserver`.
 
-- **Fixed: tests wrote the user's real `%APPDATA%\maquette`.** The test task overrides `HOME`, but on Windows `os.UserConfigDir()` reads `%APPDATA%` (`internal/appdata/appdata.go:15`). After one test run, `projects.json` held a test temp dir (`TestImportTokensIntoANamedMode…`) and the app opened with "No projects yet" ([`dashboard-150-fresh.png`](windows-test-report/dashboard-150-fresh.png)). `.mise/tasks/test` now also points `APPDATA` and `LOCALAPPDATA` into the temporary home. Other platforms ignore these variables.
+- **Fixed: tests wrote the user's real `%APPDATA%\maquette`.** The test task overrides `HOME`, but on Windows `os.UserConfigDir()` reads `%APPDATA%` (`internal/appdata/appdata.go:15`). After one test run, `projects.json` held a test temp dir (`TestImportTokensIntoANamedMode…`) and the app opened with "No projects yet". `.mise/tasks/test` now also points `APPDATA` and `LOCALAPPDATA` into the temporary home. Other platforms ignore these variables.
 - **Fixed: every fixture comparison failed** with "mismatch against golden". The repo has no `.gitattributes`, so Git for Windows (`core.autocrlf=true`) checks the goldens out with CRLF line endings. `compare_test.go:184` compares them byte for byte against LF output. All 12 fixtures matched node for node once parsed. The same line-ending problem broke `TestEmbeddedStarterIsCurrent` and put CRLF into the `go:embed`'d starter library of Windows builds. A new `.gitattributes` pins `*.mqt` and `fixtures/golden/**` to LF.
 - **Fixed: the rendered fixture comparison** then failed at pixel (29,12) on every fixture. The reference PNGs come from the Linux font stack, and the test already skipped macOS for that reason. It now skips every OS except Linux (`internal/editor/compare_test.go:190`).
 - **Fixed: `internal/cli` tests did not build**, and `go vet` failed for the same reason: `syscall.Kill` in `cli_agent_test.go`. `TestAgentCommandInterruptKeepsAValidDesign` moved to `cli_agent_unix_test.go` (`//go:build !windows`).
