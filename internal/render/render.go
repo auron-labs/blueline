@@ -83,10 +83,64 @@ func DrawVisible(d *mqt.Document, p *ui.Painter, boxes map[*mqt.Expanded]mqt.Rec
 // DrawScaled is DrawVisible for a painter whose only transform is a
 // translation: the zoom is baked into the geometry instead of the painter.
 func DrawScaled(d *mqt.Document, p *ui.Painter, boxes map[*mqt.Expanded]mqt.Rect, roots []*mqt.Expanded, meas mqt.Measurer, images *ImageCache, zoom float64, visible *mqt.Rect, baked bool) {
+	DrawCached(d, p, boxes, roots, meas, images, zoom, visible, baked, nil)
+}
+
+// DrawCached is DrawScaled that measures where layers paint through
+// extents, which keeps what it measured for later paints; nil measures
+// afresh.
+func DrawCached(d *mqt.Document, p *ui.Painter, boxes map[*mqt.Expanded]mqt.Rect, roots []*mqt.Expanded, meas mqt.Measurer, images *ImageCache, zoom float64, visible *mqt.Rect, baked bool, extents *Extents) {
 	st := &drawState{d: d, boxes: boxes, meas: meas, images: images, zoom: zoom, visible: visible, baked: baked}
+	extents.keep(roots)
 	for _, e := range roots {
+		if extents != nil {
+			st.extents = extents.of(e)
+		}
 		st.node(p, e, 1)
 	}
+}
+
+// Extents remembers where laid-out layers paint, so that a paint showing a
+// small part of a large document need not measure all of it. What it knows of
+// a top-level layer holds while its Expanded does: a relayout keeps the
+// Expanded of a layer only when nothing about it changed.
+type Extents struct {
+	roots map[*mqt.Expanded]map[*mqt.Expanded]extent
+}
+
+// NewExtents returns an Extents that knows nothing yet.
+func NewExtents() *Extents { return &Extents{roots: map[*mqt.Expanded]map[*mqt.Expanded]extent{}} }
+
+func (x *Extents) of(root *mqt.Expanded) map[*mqt.Expanded]extent {
+	m, ok := x.roots[root]
+	if !ok {
+		m = map[*mqt.Expanded]extent{}
+		x.roots[root] = m
+	}
+	return m
+}
+
+// keep forgets the layers a layout no longer has.
+func (x *Extents) keep(roots []*mqt.Expanded) {
+	if x == nil || len(x.roots) == 0 {
+		return
+	}
+	live := make(map[*mqt.Expanded]bool, len(roots))
+	for _, e := range roots {
+		live[e] = true
+	}
+	for e := range x.roots {
+		if !live[e] {
+			delete(x.roots, e)
+		}
+	}
+}
+
+// Bounds is where the top-level layer root paints, in document space, and
+// false when it paints nothing.
+func (x *Extents) Bounds(d *mqt.Document, boxes map[*mqt.Expanded]mqt.Rect, root *mqt.Expanded) (mqt.Rect, bool) {
+	st := &drawState{d: d, boxes: boxes, extents: x.of(root)}
+	return st.visualBounds(root)
 }
 
 func (st *drawState) px(v float64) float32 {
