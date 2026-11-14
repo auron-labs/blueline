@@ -1,15 +1,56 @@
 #!/usr/bin/env bash
-#MISE description="Install Maquette. On macOS it builds the app (mise run dist), signs it with MAQUETTE_SIGN_IDENTITY (default: your Apple Development identity), replaces Maquette.app in MAQUETTE_APP_DIR (default /Applications) and links maquette-cli into MAQUETTE_BIN_DIR (default ~/.local/bin); on Linux and Windows (from Git Bash) it builds maquette-cli straight into MAQUETTE_BIN_DIR"
+#MISE description="Install Maquette and maquette-cli. macOS: builds the app (mise run dist), signs it with MAQUETTE_SIGN_IDENTITY (default: your Apple Development identity), replaces Maquette.app in MAQUETTE_APP_DIR (default /Applications) and links maquette-cli into MAQUETTE_BIN_DIR (default ~/.local/bin). Linux: installs the app for your user in ~/.local, links maquette-cli into MAQUETTE_BIN_DIR, and installs only maquette-cli when no desktop environment is installed. Windows (from Git Bash): runs the per-user installer and builds maquette-cli into MAQUETTE_BIN_DIR"
 set -euo pipefail
 
 # On Windows this runs under Git Bash, where HOME may be unset.
 bin_dir="${MAQUETTE_BIN_DIR:-${HOME:-$USERPROFILE}/.local/bin}"
 
-if [ "$(go env GOOS)" != "darwin" ]; then
+goos="$(go env GOOS)"
+platform="$goos-$(go env GOARCH)"
+
+# Whether a desktop environment is installed, from the login sessions that
+# display managers offer. NixOS keeps them under /run/current-system/sw.
+linux_has_desktop() {
+  local dir
+  for dir in /usr/share /usr/local/share /run/current-system/sw/share; do
+    compgen -G "$dir/xsessions/*.desktop" >/dev/null && return 0
+    compgen -G "$dir/wayland-sessions/*.desktop" >/dev/null && return 0
+  done
+  return 1
+}
+
+build_cli() {
   mkdir -p "$bin_dir"
   cli="$bin_dir/maquette-cli$(go env GOEXE)"
   go build -o "$cli" ./cmd/maquette-cli
   echo "cli: $cli"
+}
+
+if [ "$goos" = "linux" ]; then
+  if linux_has_desktop; then
+    mise run dist
+    # install.sh puts the app and its desktop entry in ~/.local and refuses to run as root.
+    sh "dist/$platform/install.sh" "dist/$platform"/maquette-*-"$platform".tar.gz
+    mkdir -p "$bin_dir"
+    ln -sfn "$HOME/.local/maquette.app/maquette-cli" "$bin_dir/maquette-cli"
+    echo "cli: $bin_dir/maquette-cli -> $HOME/.local/maquette.app/maquette-cli"
+  else
+    echo "no desktop environment found: installing maquette-cli only"
+    build_cli
+  fi
+elif [ "$goos" = "windows" ]; then
+  mise run dist
+  setup=(dist/"$platform"/maquette-setup-*-"$(go env GOARCH)".exe)
+  if [ ! -f "${setup[0]}" ]; then
+    echo "the installer is missing from dist/$platform: 'mise run dist' did not produce it." >&2
+    exit 1
+  fi
+  # A silent per-user install into %LOCALAPPDATA%\Programs, or into the folder
+  # of the installed version. Start-Process -Wait because the installer is a
+  # GUI program that Git Bash does not wait for.
+  powershell.exe -NoProfile -Command "Start-Process -Wait -FilePath '$(cygpath -w "${setup[0]}")' -ArgumentList '/S'"
+  echo "app: ${setup[0]}"
+  build_cli
 else
   # macOS keeps a granted permission such as Screen Recording by the app's
   # signing identity. An ad hoc signature changes with every build, so each
@@ -25,7 +66,6 @@ else
   fi
   mise run dist
 
-  platform="$(go env GOOS)-$(go env GOARCH)"
   src="dist/$platform/Maquette.app"
   app_dir="${MAQUETTE_APP_DIR:-/Applications}"
   app="$app_dir/Maquette.app"
