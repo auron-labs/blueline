@@ -11,17 +11,20 @@ import (
 	"errors"
 	"fmt"
 	"maquette/internal/history"
+	"maquette/internal/implementation"
 	"maquette/internal/session"
 	"slices"
 )
 
 // tool is an agent tool. A tool with offUI waits for something outside the
 // editor (the user, a web page), so it must not hold the UI thread; it takes
-// the thread itself for its short steps (see Env.onMain).
+// the thread itself for its short steps (see Env.onMain). A tracked tool
+// exists only in projects that track implementation.
 type tool struct {
-	name  string
-	offUI bool
-	run   func(*toolCall) (any, error)
+	name    string
+	offUI   bool
+	tracked bool
+	run     func(*toolCall) (any, error)
 }
 
 var tools = []tool{
@@ -57,6 +60,9 @@ var tools = []tool{
 	{name: "resolve_comment", run: (*toolCall).resolveComment},
 	{name: "export_for_agents", run: (*toolCall).exportForAgents},
 	{name: browserToolName, offUI: true, run: (*toolCall).browserTool},
+	{name: "mark_implemented", tracked: true, run: (*toolCall).markImplemented},
+	{name: "get_implementation_status", tracked: true, run: (*toolCall).implementationStatus},
+	{name: "unlink_implementation", tracked: true, run: (*toolCall).unlinkImplementation},
 }
 
 func toolNamed(name string) (tool, bool) {
@@ -150,12 +156,22 @@ func (c *toolCall) edit(path string, s *session.Session, run func() (any, error)
 	return result, nil
 }
 
-// ToolNames lists the names of every tool, sorted.
-func ToolNames() []string {
-	names := make([]string, len(tools))
-	for i, t := range tools {
-		names[i] = t.name
+// toolNames lists the names of the tools offered to an agent, in the tool
+// table's order. The tracking tools are offered only when tracking is on.
+func toolNames(tracking bool) []string {
+	var names []string
+	for _, t := range tools {
+		if tracking || !t.tracked {
+			names = append(names, t.name)
+		}
 	}
+	return names
+}
+
+// ToolNames lists the names of the tools offered for the active project, sorted.
+func (h *Host) ToolNames() []string {
+	project := h.env.ActiveProject()
+	names := toolNames(project != nil && implementation.Enabled(project.Path))
 	slices.Sort(names)
 	return names
 }

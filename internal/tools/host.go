@@ -120,6 +120,11 @@ func (h *Host) callFrom(clientID, name string, payload json.RawMessage) (any, er
 	if !known {
 		return nil, fmt.Errorf("unknown tool %q", name)
 	}
+	if t.tracked {
+		if err := c.requireTracking(name); err != nil {
+			return nil, err
+		}
+	}
 	return t.run(c)
 }
 

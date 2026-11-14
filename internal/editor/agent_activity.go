@@ -31,7 +31,7 @@ func agentSteps(c *ui.Context, steps []agentStep, key string, colors chromePalet
 			glyph, tint := lucide.LoaderCircle(), colors.accent
 			switch step.call.Status {
 			case agent.ToolDone:
-				glyph, tint = lucide.Check(), colors.success
+				glyph, tint = lucide.Check(), colors.muted
 			case agent.ToolFailed:
 				glyph, tint = lucide.X(), c.Theme().Danger
 			}
@@ -73,12 +73,4 @@ func errorPreview(details string) (string, bool) {
 		preview += "…"
 	}
 	return preview, clipped
-}
-
-// agentCaption labels an agent message.
-func agentCaption(c *ui.Context, colors chromePalette) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Icon(c, lucide.Sparkles()).Size(14, 14).TextColor(colors.accent)
-		components.Text(c, "Agent").FontSize(12).TextColor(colors.muted).Unselectable()
-	})
 }

@@ -244,7 +244,7 @@ func relativeTime(t, now time.Time) string {
 func (a *editorApp) conversationMenu(c *ui.Context, colors chromePalette) {
 	p := a.panel()
 	current := p.conversation()
-	ui.Row(c.Key("agent-history")).FillWidth().Padding(16, 12, 8).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("agent-history")).FillWidth().Padding(0, 4).Gap(8).AlignItems(ui.Center).Children(func() {
 		components.Icon(c, lucide.Sparkles()).Size(16, 16).TextColor(colors.accent)
 		title := "Agent"
 		if len(current.messages) > 0 {
@@ -253,7 +253,7 @@ func (a *editorApp) conversationMenu(c *ui.Context, colors chromePalette) {
 		components.Text(c, title).FontSize(14).Bold().Grow(1).MinWidth(0).SingleLine()
 		history := outlinedIconButton(c.Key("toggle"), colors, lucide.Clock(), "Agent conversations").Disabled(p.running)
 		if p.historyOpen {
-			history.Background(colors.selected)
+			history.Background(colors.raised)
 		}
 		history.OnClick(func() { p.historyOpen = !p.historyOpen })
 		outlinedIconButton(c, colors, lucide.SquarePen(), "New conversation").Disabled(p.running).OnClick(p.newConversation)
@@ -293,7 +293,7 @@ func (a *editorApp) conversationList(c *ui.Context, colors chromePalette) {
 	})
 }
 
-// outlinedIconButton is a 28pt icon button with a raised, outlined face.
+// outlinedIconButton is a 28pt icon button with an outlined face.
 func outlinedIconButton(c *ui.Context, colors chromePalette, icon *ui.SVG, label string) ui.Element {
-	return components.IconButton(c, icon, label, components.IconButtonPlain).Size(28, 28).Radius(6).Background(colors.raised).Border(1, colors.border)
+	return components.IconButton(c, icon, label, components.IconButtonPlain).Size(28, 28).Radius(6).Border(1, colors.border)
 }

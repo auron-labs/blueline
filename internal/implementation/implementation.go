@@ -1,0 +1,434 @@
+// Package implementation records which design nodes a project has implemented
+// in code, and tells whether the design or the code has changed since. The
+// records live in the project's .maquette/implementation.json, which a project
+// opts into; nothing is written to the designs themselves.
+package implementation
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maquette/internal/appdata"
+	"maquette/internal/mqt"
+	"maquette/internal/projects"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	fileName    = "implementation.json"
+	fileVersion = 1
+)
+
+// ErrNotEnabled is returned when a project has not turned tracking on.
+var ErrNotEnabled = errors.New("implementation tracking is off for this project")
+
+// File is the project's implementation.json.
+type File struct {
+	Version int    `json:"version"`
+	Enabled bool   `json:"enabled"`
+	Links   []Link `json:"links"`
+}
+
+// Link records that a design node was implemented in code, with the hashes of
+// the design and the code at that time.
+type Link struct {
+	Design     string     `json:"design"` // relative to .maquette/, forward slashes
+	Node       string     `json:"node"`
+	DesignHash string     `json:"designHash"`
+	Code       []CodeFile `json:"code"`
+	StampedAt  string     `json:"stampedAt"`
+}
+
+// CodeFile is a code file of a link: its path relative to the project root,
+// forward slashes, and the hash of its bytes.
+type CodeFile struct {
+	Path string `json:"path"`
+	Hash string `json:"hash"`
+}
+
+// Path is the sidecar file of the project at root.
+func Path(root string) string { return filepath.Join(projects.DesignDir(root), fileName) }
+
+// Load reads the project's file. A project without one has tracking off and no links.
+func Load(root string) (File, error) {
+	data, err := os.ReadFile(filepath.Clean(Path(root)))
+	if errors.Is(err, os.ErrNotExist) {
+		return File{Version: fileVersion}, nil
+	}
+	if err != nil {
+		return File{}, fmt.Errorf("read %s: %w", Path(root), err)
+	}
+	var f File
+	if err := json.Unmarshal(data, &f); err != nil {
+		return File{}, fmt.Errorf("%s: %w", Path(root), err)
+	}
+	if f.Version != fileVersion {
+		return File{}, fmt.Errorf("%s: unsupported version %d (supported: %d)", Path(root), f.Version, fileVersion)
+	}
+	return f, nil
+}
+
+// Enabled reports whether the project at root tracks implementation. A file
+// that cannot be read leaves tracking off.
+func Enabled(root string) bool {
+	f, err := Load(root)
+	return err == nil && f.Enabled
+}
+
+func (f File) save(root string) error {
+	f.Version = fileVersion
+	if f.Links == nil {
+		f.Links = []Link{}
+	}
+	data, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode %s: %w", fileName, err)
+	}
+	if err := os.MkdirAll(projects.DesignDir(root), 0o750); err != nil {
+		return fmt.Errorf("create %s: %w", projects.DesignDir(root), err)
+	}
+	return appdata.WriteFileAtomic(Path(root), append(data, '\n'), 0o644)
+}
+
+// SetEnabled turns tracking on, creating the file if needed, or off, keeping
+// the links. Turning it off for a project without a file does nothing.
+func SetEnabled(root string, on bool) error {
+	f, err := Load(root)
+	if err != nil {
+		return err
+	}
+	if f.Enabled == on {
+		return nil
+	}
+	if !on && !fileExists(root) {
+		return nil
+	}
+	f.Enabled = on
+	return f.save(root)
+}
+
+func fileExists(root string) bool {
+	_, err := os.Stat(Path(root))
+	return err == nil
+}
+
+// Find returns the link of a node in a design.
+func (f File) Find(design, node string) (Link, bool) {
+	for _, l := range f.Links {
+		if l.Design == design && l.Node == node {
+			return l, true
+		}
+	}
+	return Link{}, false
+}
+
+// ForDesign returns the links of a design.
+func (f File) ForDesign(design string) []Link {
+	var links []Link
+	for _, l := range f.Links {
+		if l.Design == design {
+			links = append(links, l)
+		}
+	}
+	return links
+}
+
+// DesignRel is the name of the design at path as a link records it: relative
+// to the project's .maquette folder.
+func DesignRel(root, path string) (string, error) {
+	dir := mqt.CanonicalDocumentPath(projects.DesignDir(mqt.CanonicalDocumentPath(root)))
+	rel, err := filepath.Rel(dir, mqt.CanonicalDocumentPath(path))
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("%s is not a design of this project", path)
+	}
+	return filepath.ToSlash(rel), nil
+}
+
+// DesignPath is the file of a link's design.
+func DesignPath(root, design string) string {
+	return filepath.Join(projects.DesignDir(root), filepath.FromSlash(design))
+}
+
+// LoadDesign reads a design from the project's folder. It returns nil for a
+// design that no longer exists.
+func LoadDesign(root, design string) (*mqt.Document, error) {
+	path := DesignPath(root, design)
+	f, err := os.Open(filepath.Clean(path))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil //nolint:nilnil // a design that is gone is a result, not a failure
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read design: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	return mqt.Parse(f, filepath.Dir(path))
+}
+
+// FindProjectRoot is the nearest folder at or above dir that holds a
+// .maquette folder, or "".
+func FindProjectRoot(dir string) string {
+	for {
+		if fi, err := os.Stat(projects.DesignDir(dir)); err == nil && fi.IsDir() {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
+
+// Linkable returns the node a link may point at: a top-level node of the
+// document, or a component.
+func Linkable(d *mqt.Document, id string) (*mqt.Node, error) {
+	n := d.FindLocal(id)
+	if n == nil {
+		return nil, fmt.Errorf("no node %q in this design", id)
+	}
+	if !isLinkable(n) {
+		return nil, fmt.Errorf("node %q is not a screen or component; link a top-level node or a component", id)
+	}
+	return n, nil
+}
+
+func isLinkable(n *mqt.Node) bool { return n.Parent() == nil || n.Reusable() }
+
+// LinkableNodes lists the document's screens and components.
+func LinkableNodes(d *mqt.Document) []*mqt.Node {
+	var nodes []*mqt.Node
+	d.EachNode(func(n *mqt.Node) bool {
+		if isLinkable(n) {
+			nodes = append(nodes, n)
+		}
+		return true
+	})
+	return nodes
+}
+
+// DesignHash hashes the node's subtree as stored: token bindings stay token
+// names and instances stay a ref with their overrides, so a token's value or a
+// referenced component changing does not change the hash of what uses it. It
+// leaves out what does not change how the node itself renders: layer names,
+// and the root's own x and y, its position on the canvas. Comments, agent
+// marks and the rest of the Maquette metadata live on the document, not on
+// nodes, so they are not part of it.
+func DesignHash(n *mqt.Node) (string, error) {
+	data, err := json.Marshal(projection(n, true)) // maps marshal with sorted keys
+	if err != nil {
+		return "", fmt.Errorf("hash node %s: %w", n.ID, err)
+	}
+	return hashBytes(data), nil
+}
+
+func projection(n *mqt.Node, root bool) map[string]any {
+	m := map[string]any{"id": n.ID, "type": n.Type}
+	for k, v := range n.Props {
+		if k == "name" || (root && (k == "x" || k == "y")) {
+			continue
+		}
+		m[k] = v
+	}
+	if len(n.Children) > 0 {
+		children := make([]map[string]any, len(n.Children))
+		for i, c := range n.Children {
+			children[i] = projection(c, false)
+		}
+		m["children"] = children
+	}
+	return m
+}
+
+func hashBytes(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// resolveCode finds a code file of the project: path is absolute or relative
+// to root. It returns the file's location and its path relative to root.
+func resolveCode(root, path string) (abs, rel string, err error) {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(root, filepath.FromSlash(path))
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", "", fmt.Errorf("project folder: %w", err)
+	}
+	abs, err = filepath.EvalSymlinks(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", "", fmt.Errorf("%s does not exist", path)
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("%s: %w", path, err)
+	}
+	rel, err = filepath.Rel(realRoot, abs)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", "", fmt.Errorf("%s is outside the project", path)
+	}
+	if fi, err := os.Stat(abs); err != nil || fi.IsDir() {
+		return "", "", fmt.Errorf("%s is not a file", path)
+	}
+	return abs, filepath.ToSlash(rel), nil
+}
+
+func hashFile(path string) (string, error) {
+	f, err := os.Open(filepath.Clean(path))
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", path, err)
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", fmt.Errorf("read %s: %w", path, err)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// Mark stamps the link of node n of design with the current hashes of the
+// design and its code files. codePaths replace the link's files; without them
+// an existing link keeps its own, and a new link needs some.
+func Mark(root, design string, n *mqt.Node, codePaths []string) (Link, error) {
+	f, err := Load(root)
+	if err != nil {
+		return Link{}, err
+	}
+	if !f.Enabled {
+		return Link{}, ErrNotEnabled
+	}
+	previous, linked := f.Find(design, n.ID)
+	if len(codePaths) == 0 {
+		if !linked {
+			return Link{}, errors.New("codePaths is required to link a node to its code")
+		}
+		for _, c := range previous.Code {
+			codePaths = append(codePaths, c.Path)
+		}
+	}
+	link := Link{Design: design, Node: n.ID, StampedAt: time.Now().UTC().Format(time.RFC3339)}
+	if link.DesignHash, err = DesignHash(n); err != nil {
+		return Link{}, err
+	}
+	seen := map[string]bool{}
+	for _, p := range codePaths {
+		abs, rel, err := resolveCode(root, p)
+		if err != nil {
+			return Link{}, err
+		}
+		if seen[rel] {
+			continue
+		}
+		seen[rel] = true
+		hash, err := hashFile(abs)
+		if err != nil {
+			return Link{}, err
+		}
+		link.Code = append(link.Code, CodeFile{Path: rel, Hash: hash})
+	}
+	if linked {
+		for i, l := range f.Links {
+			if l.Design == design && l.Node == n.ID {
+				f.Links[i] = link
+			}
+		}
+	} else {
+		f.Links = append(f.Links, link)
+	}
+	return link, f.save(root)
+}
+
+// Unlink removes the link of a node and reports whether there was one.
+func Unlink(root, design, node string) (bool, error) {
+	f, err := Load(root)
+	if err != nil {
+		return false, err
+	}
+	if !f.Enabled {
+		return false, ErrNotEnabled
+	}
+	before := len(f.Links)
+	f.Links = slices.DeleteFunc(f.Links, func(l Link) bool { return l.Design == design && l.Node == node })
+	if len(f.Links) == before {
+		return false, nil
+	}
+	return true, f.save(root)
+}
+
+// Status says how a link stands. It is derived when asked and never stored.
+type Status string
+
+const (
+	// InSync means the design and the code match the stamp.
+	InSync Status = "in_sync"
+	// DesignAhead means the design changed since the stamp.
+	DesignAhead Status = "design_ahead"
+	// Unverified means the design matches, but a code file changed or is gone.
+	Unverified Status = "unverified"
+	// DesignMissing means the design or its node no longer exists.
+	DesignMissing Status = "design_missing"
+)
+
+// CodeState is a code file of a link compared with its stamp.
+type CodeState struct {
+	Path    string `json:"path"`
+	Changed bool   `json:"changed"`
+	Missing bool   `json:"missing"`
+}
+
+// Check is a link's status and the state of each of its code files.
+type Check struct {
+	Status Status      `json:"status"`
+	Code   []CodeState `json:"code"`
+}
+
+// Changed lists the code files that differ from the stamp or are missing.
+func (c Check) Changed() []string {
+	var paths []string
+	for _, f := range c.Code {
+		if f.Changed || f.Missing {
+			paths = append(paths, f.Path)
+		}
+	}
+	return paths
+}
+
+// Check compares the link with its design, nil when the design file no longer
+// exists, and with its code files under root.
+func (l Link) Check(root string, design *mqt.Document) (Check, error) {
+	var n *mqt.Node
+	if design != nil {
+		n = design.FindLocal(l.Node)
+	}
+	if n == nil {
+		return Check{Status: DesignMissing}, nil
+	}
+	hash, err := DesignHash(n)
+	if err != nil {
+		return Check{}, err
+	}
+	result := Check{Status: InSync, Code: make([]CodeState, len(l.Code))}
+	for i, c := range l.Code {
+		state := CodeState{Path: c.Path}
+		if abs, _, err := resolveCode(root, c.Path); err != nil {
+			state.Missing = true
+		} else if current, err := hashFile(abs); err != nil {
+			state.Missing = true
+		} else {
+			state.Changed = current != c.Hash
+		}
+		result.Code[i] = state
+	}
+	switch {
+	case hash != l.DesignHash:
+		result.Status = DesignAhead
+	case len(result.Changed()) > 0:
+		result.Status = Unverified
+	}
+	return result, nil
+}

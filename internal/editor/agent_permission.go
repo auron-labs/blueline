@@ -1,12 +1,14 @@
 package editor
 
 // The agent asks before it acts beyond Maquette's own tools: file writes, shell
-// commands and design deletion. The question is a card in the Agent panel of
-// the turn's window, and the turn waits for the answer.
+// commands and design deletion. The question is a card at the end of the
+// turn's transcript in the Agent panel of its window, and the turn waits for
+// the answer.
 
 import (
 	"context"
 	"maquette/internal/agent"
+	"math"
 	"slices"
 
 	"github.com/egoist/mygo"
@@ -31,6 +33,8 @@ func (a *editorApp) askAgentPermission(ctx context.Context, update func(func()),
 			return
 		}
 		p.pending = append(p.pending, perm)
+		// Bring the card into view, even if the transcript was scrolled back.
+		p.conversation().scroll.Y = math.MaxFloat32
 		p.notifyAgent("The agent needs your OK", request.Title)
 	})
 	select {
@@ -67,16 +71,16 @@ func (a *editorApp) agentPermissionCard(c *ui.Context, colors chromePalette) {
 	request := perm.request
 	ui.Column(c.Key("agent-permission")).FillWidth().Padding(12).Radius(10).Border(1, colors.accent).Background(colors.raised).Gap(8).Children(func() {
 		components.Text(c, "The agent needs your OK").FontSize(12).TextColor(colors.accent)
-		components.Text(c, request.Title).Wrap().Bold()
+		components.Text(c, request.Title).Wrap().FontSize(14).Bold()
 		if request.Detail != "" {
 			components.Text(c, request.Detail).Wrap().FontSize(12).TextColor(colors.muted)
 		}
 		ui.Row(c).FillWidth().Gap(6).Children(func() {
-			components.Button(c, "Allow once", components.ButtonPrimary).Label("Allow once: " + request.Title).OnClick(func() { p.answer(perm, agent.AllowOnce) })
-			components.Button(c, "Deny", components.ButtonSecondary).Label("Deny: " + request.Title).OnClick(func() { p.answer(perm, agent.Deny) })
+			components.Button(c, "Allow once", components.ButtonPrimary).Label("Allow once: " + request.Title).Height(28).OnClick(func() { p.answer(perm, agent.AllowOnce) })
+			components.Button(c, "Deny", components.ButtonSecondary).Label("Deny: " + request.Title).Height(28).OnClick(func() { p.answer(perm, agent.Deny) })
 		})
 		if request.CanAlways {
-			components.Button(c, "Always allow for this turn", components.ButtonSecondary).Label("Always allow for this turn: " + request.Title).OnClick(func() { p.answer(perm, agent.AllowAlways) })
+			components.Button(c, "Always allow for this turn", components.ButtonSecondary).Label("Always allow for this turn: " + request.Title).FillWidth().Height(28).OnClick(func() { p.answer(perm, agent.AllowAlways) })
 		}
 		if len(p.pending) > 1 {
 			components.Text(c, "More requests are waiting.").FontSize(11).TextColor(colors.muted)

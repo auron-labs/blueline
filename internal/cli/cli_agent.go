@@ -572,7 +572,7 @@ func interactiveLoop(h *tools.Host, design string, in io.Reader, out, errOut io.
 			fmt.Fprintln(out, interactiveHelp)
 			continue
 		case "tools":
-			for _, tool := range tools.ToolNames() {
+			for _, tool := range h.ToolNames() {
 				fmt.Fprintln(out, tool)
 			}
 			continue

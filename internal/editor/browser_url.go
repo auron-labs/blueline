@@ -1,13 +1,14 @@
 package editor
 
 // browser_url.go holds the pure rules of the built-in browser: which
-// addresses it opens (see tools.NormalizeBrowserURL) and the viewport sizes of
-// its device presets.
+// addresses it opens (see tools.NormalizeBrowserURL), the viewport sizes of
+// its device presets and the zoom the page shows at.
 
 import (
 	"fmt"
 	"maquette/internal/tools"
 	"math"
+	"net/url"
 )
 
 func browserURLAllowed(rawURL string) bool {
@@ -32,7 +33,7 @@ func (d browserDevice) Label() string {
 	if d.Width == 0 {
 		return d.Name
 	}
-	return fmt.Sprintf("%s (%d×%d)", d.Name, d.Width, d.Height)
+	return fmt.Sprintf("%s · %d×%d", d.Name, d.Width, d.Height)
 }
 
 // browserDeviceByLabel finds a preset by its menu text, defaulting to the
@@ -46,25 +47,54 @@ func browserDeviceByLabel(label string) browserDevice {
 	return browserDevices[0]
 }
 
-// viewport returns the on-screen size of the page area at zoom. The page
-// keeps the preset's CSS viewport: zooming scales the page and the area
-// together, as a device emulator does. fit is true when the pane decides.
-func (d browserDevice) viewport(zoom float64) (w, h float32, fit bool) {
-	if d.Width == 0 {
-		return 0, 0, true
-	}
-	return float32(math.Round(float64(d.Width) * zoom)), float32(math.Round(float64(d.Height) * zoom)), false
+// browserZoomLevels are the zoom choices; 0 is Fit.
+var browserZoomLevels = []float64{0, 0.5, 0.75, 1, 1.25, 1.5, 2}
+
+// browserView is how the pane shows the page: its CSS viewport, and the zoom
+// that scales the page and the area it shows in together, as a device
+// emulator does.
+type browserView struct {
+	width, height, zoom float64
 }
 
-var browserZoomLevels = []float64{0.5, 0.75, 1, 1.25, 1.5, 2}
+// view lays the page out in an area of w×h DIPs at zoom. A preset keeps its
+// viewport; Fit shrinks it to show whole, never enlarging it. "Fit pane"
+// takes the area, Fit being 100% there.
+func (d browserDevice) view(zoom float64, w, h float32) browserView {
+	if d.Width == 0 {
+		if zoom == 0 {
+			zoom = 1
+		}
+		return browserView{float64(w) / zoom, float64(h) / zoom, zoom}
+	}
+	if zoom == 0 {
+		zoom = 1
+		if w > 0 && h > 0 {
+			zoom = min(1, float64(w)/float64(d.Width), float64(h)/float64(d.Height))
+		}
+	}
+	return browserView{float64(d.Width), float64(d.Height), zoom}
+}
+
+// size is the page's size on screen.
+func (v browserView) size() (w, h float32) {
+	return float32(math.Round(v.width * v.zoom)), float32(math.Round(v.height * v.zoom))
+}
+
+func (v browserView) String() string {
+	return fmt.Sprintf("%.0f×%.0f at %s", v.width, v.height, browserZoomLabel(v.zoom))
+}
 
 func browserZoomLabel(z float64) string { return fmt.Sprintf("%.0f%%", z*100) }
 
-func browserZoomByLabel(label string) float64 {
-	for _, z := range browserZoomLevels {
-		if browserZoomLabel(z) == label {
-			return z
-		}
+// browserPageCaption names the page shown: its host, then its title.
+func browserPageCaption(address, title string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" {
+		return ""
 	}
-	return 1
+	if title == "" {
+		return u.Host
+	}
+	return u.Host + " · " + title
 }

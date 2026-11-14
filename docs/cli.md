@@ -60,7 +60,7 @@ MCP, the Model Context Protocol, lets a tool call Maquette's design tools. To us
 1. [Install the command](#install-the-command).
 2. Configure the client to run `maquette-cli mcp` over stdio. For clients that read a project's `.mcp.json`, such as Claude Code, run `maquette-cli mcp install` in the project folder, or pass `--project dir`. It adds a `maquette` server to the file, creating it when missing, and leaves the other servers alone. If a `maquette` server is already there, it changes nothing.
 
-The command relays to the running app. These clients are not confined to a project. The available tools are listed in the [tool reference](agent.md#tools).
+The command relays to the running app. These clients are not confined to a project. The available tools are listed in the [tool reference](agent.md#tools). The implementation tracking tools are offered only when the project the client starts in has [turned tracking on](implementation.md).
 
 Clients that support [MCP Apps](https://github.com/modelcontextprotocol/ext-apps), such as T3 Code, show `get_screenshot`, `check_design` and `list_comments` results as an interactive view in the conversation. It shows the rendered design, and selecting a finding or comment shows that layer. From the view you can refresh a screenshot, bind suggested tokens, resolve comments, or ask the agent to fix findings or address open comments. Changes still go through the running app, and the client may ask before each one.
 

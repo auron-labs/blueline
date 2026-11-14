@@ -184,7 +184,7 @@ func TestConversationTokenServesEachTurnAndIsRefusedBetweenThem(t *testing.T) {
 }
 
 func TestToolNamesAreTheMCPTools(t *testing.T) {
-	names := toolNames()
+	names := toolNames(true)
 	for _, want := range []string{"execute", "save", browserToolName} {
 		if !slices.Contains(names, want) {
 			t.Errorf("tool names lack %q: %v", want, names)
