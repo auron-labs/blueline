@@ -120,6 +120,14 @@ func TestCheckBindingsMissingTokens(t *testing.T) {
 	}
 }
 
+func TestCheckBindingsLayerNamesAreNotTokens(t *testing.T) {
+	d := parseFixture(t, "romlin.mqt")
+	named := addNode(d, nil, "text", map[string]any{"name": "$0.0000", "content": "$0.0000"})
+	if got := findingsFor(d.CheckBindings(), named.ID); len(got) != 0 {
+		t.Fatalf("a layer name was read as a token: %+v", got)
+	}
+}
+
 func TestCheckBindingsDetachedInstances(t *testing.T) {
 	d := parseFixture(t, "romlin.mqt")
 	ws := NewWorkspace(d)

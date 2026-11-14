@@ -131,8 +131,9 @@ func (d *Document) RenameVariable(old, new string) error {
 }
 
 // literalProp reports whether a property always holds literal data, never a
-// variable reference: text content may legitimately start with "$".
-func literalProp(property string) bool { return property == "content" }
+// variable reference: text content and layer names may legitimately start
+// with "$".
+func literalProp(property string) bool { return property == "content" || property == "name" }
 
 // MapVariableRefs copies JSON values, mapping whole references, never IDs,
 // themes or literal properties such as text content.
