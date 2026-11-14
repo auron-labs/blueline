@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"image/color"
 	"image/png"
+	"maps"
 	"maquette/internal/mqt"
 	"maquette/internal/session"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -646,5 +649,51 @@ func TestExecuteApplyTextStyleCanKeepFill(t *testing.T) {
 	f.editsOne(`doc.applyTextStyle("title", "caption")`)
 	if got := f.mustExecute(`doc.get("title", "fill")`); got != "$color.ink" {
 		t.Errorf("default applyTextStyle fill = %v", got)
+	}
+}
+
+func (f *inspectFixture) executeFile(content string, extra map[string]any) (any, string) {
+	f.t.Helper()
+	path := filepath.Join(f.t.TempDir(), "snippet.js")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		f.t.Fatal(err)
+	}
+	args := map[string]any{"inputFile": path}
+	maps.Copy(args, extra)
+	return f.retry(args)
+}
+
+func TestExecuteInputFile(t *testing.T) {
+	f := newInspectFixture(t)
+	if got, errText := f.executeFile(`return 2 * 3;`, nil); errText != "" || got != float64(6) {
+		t.Fatalf("inputFile: %v %q", got, errText)
+	}
+
+	// A failed file snippet is patched through editId and edits.
+	_, errText := f.executeFile(`doc.create("frame", {width: 10, height: 10}); return missing + 1;`, nil)
+	m := regexp.MustCompile(`editId "([^"]+)"`).FindStringSubmatch(errText)
+	if m == nil {
+		t.Fatalf("no editId in %q", errText)
+	}
+	got, errText := f.retry(map[string]any{"editId": m[1], "edits": []map[string]any{{"find": "missing + 1", "replace": "7"}}})
+	if errText != "" || got != float64(7) {
+		t.Fatalf("retry: %v %q", got, errText)
+	}
+
+	for name, tc := range map[string]struct {
+		args map[string]any
+		want string
+	}{
+		"relative":    {map[string]any{"inputFile": "snippet.js"}, "absolute"},
+		"unreadable":  {map[string]any{"inputFile": filepath.Join(t.TempDir(), "gone.js")}, "read inputFile"},
+		"with input":  {map[string]any{"inputFile": "/x.js", "input": "1"}, "input and inputFile"},
+		"with editId": {map[string]any{"inputFile": "/x.js", "editId": "edit-1"}, "editId must not be sent with inputFile"},
+	} {
+		if _, errText := f.retry(tc.args); !strings.Contains(errText, "execute:") || !strings.Contains(errText, tc.want) {
+			t.Errorf("%s: %q", name, errText)
+		}
+	}
+	if _, errText := f.executeFile("", nil); !strings.Contains(errText, "empty") {
+		t.Errorf("empty file: %q", errText)
 	}
 }

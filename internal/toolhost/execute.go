@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"maquette/internal/mqt"
 	"maquette/internal/session"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -48,9 +50,10 @@ func (c *toolCall) executeTool() (any, error) {
 // patch it instead of resending it.
 func (c *toolCall) execute(s *session.Session, label string) (any, error) {
 	p, err := decode[struct {
-		Input  string `json:"input"`
-		EditID string `json:"editId"`
-		Edits  []struct {
+		Input     string `json:"input"`
+		InputFile string `json:"inputFile"`
+		EditID    string `json:"editId"`
+		Edits     []struct {
 			Find    string `json:"find"`
 			Replace string `json:"replace"`
 			All     bool   `json:"all"`
@@ -61,6 +64,10 @@ func (c *toolCall) execute(s *session.Session, label string) (any, error) {
 	}
 	snippet, editID := p.Input, p.EditID
 	switch {
+	case p.Input != "" && p.InputFile != "":
+		return nil, errors.New("execute: input and inputFile must not both be sent; send one")
+	case editID != "" && p.InputFile != "":
+		return nil, errors.New("execute: editId must not be sent with inputFile; send inputFile alone, or edits with editId")
 	case editID != "" && p.Input != "":
 		return nil, errors.New("execute: editId must not be sent with input; send input alone, or edits with editId")
 	case len(p.Edits) > 0 && editID == "":
@@ -87,8 +94,12 @@ func (c *toolCall) execute(s *session.Session, label string) (any, error) {
 			}
 			snippet = strings.ReplaceAll(snippet, e.Find, e.Replace)
 		}
+	case p.InputFile != "":
+		if snippet, err = readSnippetFile(p.InputFile); err != nil {
+			return nil, err
+		}
 	case p.Input == "":
-		return nil, errors.New("execute: input required")
+		return nil, errors.New("execute: input or inputFile required")
 	}
 	out, err := runSnippet(s, snippet, label)
 	if err == nil {
@@ -104,6 +115,21 @@ func (c *toolCall) execute(s *session.Session, label string) (any, error) {
 	}
 	c.failedSnippets[editID] = snippet
 	return nil, &SnippetError{Err: err, EditID: editID}
+}
+
+// readSnippetFile reads the snippet of an execute call's inputFile.
+func readSnippetFile(path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		return "", fmt.Errorf("execute: inputFile %q must be an absolute path", path)
+	}
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the agent names the snippet file; it is as trusted as the snippet itself
+	if err != nil {
+		return "", fmt.Errorf("execute: read inputFile: %w", err)
+	}
+	if len(data) == 0 {
+		return "", fmt.Errorf("execute: inputFile %s is empty", path)
+	}
+	return string(data), nil
 }
 
 // SnippetError is a failed execute snippet. Its message tells an agent how to

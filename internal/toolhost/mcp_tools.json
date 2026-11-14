@@ -15,11 +15,11 @@
      "type": "string"
     },
     "editId": {
-     "description": "The id of the failed snippet to patch, as printed in that call's failure message. Send it only together with `edits`, and always use a valid editId that is referencing a failed execute call. Never send it alongside `input`.",
+     "description": "The id of the failed snippet to patch, as printed in that call's failure message. Send it only together with `edits`, and always use a valid editId that is referencing a failed execute call. Never send it alongside `input` or `inputFile`.",
      "type": "string"
     },
     "edits": {
-     "description": "When an execute call fails, ALWAYS retry with this instead of resending the snippet in `input`. Each edit replaces `find` with `replace` in the failed snippet, then the patched snippet re-runs from scratch. Edits apply in order: each `find` must match the snippet as already modified by the preceding edits. Requires `editId`; omit `input` when using it. If the patched snippet fails again, keep fixing it with further `edits` under the same editId - `find` must then match the already-patched snippet.",
+     "description": "When an execute call fails, ALWAYS retry with this instead of resending the snippet in `input` or `inputFile`. Each edit replaces `find` with `replace` in the failed snippet, then the patched snippet re-runs from scratch. Edits apply in order: each `find` must match the snippet as already modified by the preceding edits. Requires `editId`; omit `input` and `inputFile` when using it. If the patched snippet fails again, keep fixing it with further `edits` under the same editId - `find` must then match the already-patched snippet.",
      "items": {
       "additionalProperties": false,
       "properties": {
@@ -49,7 +49,11 @@
      "type": "string"
     },
     "input": {
-     "description": "The JavaScript snippet to execute. Required unless `edits` is provided.",
+     "description": "The JavaScript snippet to execute. Send exactly one of `input`, `inputFile`, or `editId` with `edits`.",
+     "type": "string"
+    },
+    "inputFile": {
+     "description": "Absolute path of a JavaScript file to run exactly as `input` would be. Use it for snippets too large to send inline, such as generated `doc.createTree` specs. A failed snippet can be patched with `editId` and `edits` as usual.",
      "type": "string"
     }
    },
