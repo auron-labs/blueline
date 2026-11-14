@@ -103,13 +103,44 @@ type bindingChecker struct {
 	styleRefs  map[string][]string // text style property -> token references
 	typography map[string]bool     // references used by any text style or grouped as typography
 	resolved   map[string]map[string]any
+	// components are the system's components that detachedFrom compares
+	// against, each expanded once, in id order; nil until it first needs them.
+	components []detachable
+}
+
+type detachable struct {
+	id       string
+	origin   *Node
+	expanded *Node
+	props    string // comparableProps of the expanded root
 }
 
 // CheckBindings reports bindings the document should use, judged in the
 // document's current mode (node `theme` overrides included).
 func (d *Document) CheckBindings() []BindingFinding {
+	check := d.NewBindingCheck()
+	var findings []BindingFinding
+	for _, root := range d.Children {
+		findings = append(findings, check.Layer(root)...)
+	}
+	return findings
+}
+
+// BindingCheck runs CheckBindings one top-level layer at a time, so a caller
+// can check again only the layers that changed. It reads the design system
+// once: make a new one after the system, a component or a variable changes.
+type BindingCheck struct{ c *bindingChecker }
+
+// NewBindingCheck reads the document's design system for a BindingCheck.
+func (d *Document) NewBindingCheck() *BindingCheck {
 	c := &bindingChecker{d: d, context: d.DesignSystemContext(), resolved: map[string]map[string]any{}}
 	c.indexSystem()
+	return &BindingCheck{c}
+}
+
+// Layer is what CheckBindings reports inside the top-level layer root.
+func (b *BindingCheck) Layer(root *Node) []BindingFinding {
+	c := b.c
 	var findings []BindingFinding
 	var walk func(n *Node, inComponent bool)
 	walk = func(n *Node, inComponent bool) {
@@ -126,9 +157,7 @@ func (d *Document) CheckBindings() []BindingFinding {
 			walk(child, inComponent)
 		}
 	}
-	for _, root := range d.Children {
-		walk(root, false)
-	}
+	walk(root, false)
 	return findings
 }
 
@@ -376,17 +405,44 @@ func (c *bindingChecker) detachedFrom(n *Node) string {
 	if c.context == nil || len(n.Children) == 0 {
 		return ""
 	}
-	for _, id := range slices.Sorted(maps.Keys(c.context.Components)) {
-		origin := c.d.Reusable(id)
-		if origin == nil || origin.Type != n.Type || len(origin.Children) != len(n.Children) {
+	if c.components == nil {
+		c.components = []detachable{}
+		for _, id := range slices.Sorted(maps.Keys(c.context.Components)) {
+			origin := c.d.Reusable(id)
+			if origin == nil {
+				continue
+			}
+			// The expansion takes no part of the node it stands in for that
+			// mirrors compares, so one expansion serves every candidate.
+			if expanded := c.d.expandRef(&Node{ID: id, Type: "ref", Props: map[string]any{"ref": id}}); expanded != nil {
+				c.components = append(c.components, detachable{id, origin, expanded.Node, comparableProps(expanded.Node, true)})
+			}
+		}
+	}
+	var props string
+	for _, comp := range c.components {
+		e := comp.expanded
+		if comp.origin.Type != n.Type || len(comp.origin.Children) != len(n.Children) ||
+			e.Type != n.Type || len(e.Children) != len(n.Children) {
 			continue
 		}
-		expanded := c.d.expandRef(&Node{ID: n.ID, Type: "ref", Props: map[string]any{"ref": id}})
-		if expanded != nil && mirrors(n, expanded.Node, true) {
-			return id
+		if props == "" {
+			props = comparableProps(n, true)
+		}
+		if props == comp.props && mirrorsChildren(n, e) {
+			return comp.id
 		}
 	}
 	return ""
+}
+
+func mirrorsChildren(n, expanded *Node) bool {
+	for i, child := range n.Children {
+		if !mirrors(child, expanded.Children[i], false) {
+			return false
+		}
+	}
+	return true
 }
 
 func mirrors(n, expanded *Node, root bool) bool {

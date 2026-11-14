@@ -45,8 +45,15 @@ var generatedID = func() *regexp.Regexp {
 func (d *Document) CheckQuality() []BindingFinding {
 	var findings []BindingFinding
 	for _, root := range d.Children {
-		d.checkQuality(root, &canvasColor, false, &findings)
+		findings = append(findings, d.LayerQuality(root)...)
 	}
+	return findings
+}
+
+// LayerQuality is what CheckQuality reports inside the top-level layer root.
+func (d *Document) LayerQuality(root *Node) []BindingFinding {
+	var findings []BindingFinding
+	d.checkQuality(root, &canvasColor, false, &findings)
 	return findings
 }
 

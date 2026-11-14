@@ -168,20 +168,47 @@ func (d *Document) MissingVariables() []string {
 }
 
 func (d *Document) BindingErrors(roots []*Expanded) []string {
-	seen := map[string]bool{}
 	var out []string
-	report := func(value any, context string, theme Theme) {
+	seen := map[string]bool{}
+	for _, root := range roots {
+		out = appendUnseen(out, seen, d.LayerBindingErrors(root))
+	}
+	return appendUnseen(out, seen, d.VariableBindingErrors())
+}
+
+func appendUnseen(out []string, seen map[string]bool, messages []string) []string {
+	for _, m := range messages {
+		if !seen[m] {
+			seen[m] = true
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// bindingErrorReporter reports each reference value makes that does not
+// resolve, once per message.
+func (d *Document) bindingErrorReporter(out *[]string) func(value any, context string, theme Theme) {
+	seen := map[string]bool{}
+	return func(value any, context string, theme Theme) {
 		MapVariableRefs(value, func(name string) string {
 			if _, err := d.eval("$"+name, theme); err != nil {
 				message := fmt.Sprintf("%s: $%s: %v", context, name, err)
 				if !seen[message] {
 					seen[message] = true
-					out = append(out, message)
+					*out = append(*out, message)
 				}
 			}
 			return name
 		})
 	}
+}
+
+// LayerBindingErrors is what BindingErrors reports inside the laid-out
+// top-level layer root.
+func (d *Document) LayerBindingErrors(root *Expanded) []string {
+	var out []string
+	report := d.bindingErrorReporter(&out)
 	themes := d.NewThemeCache()
 	var walk func(*Expanded, string)
 	walk = func(e *Expanded, prefix string) {
@@ -196,9 +223,15 @@ func (d *Document) BindingErrors(roots []*Expanded) []string {
 			walk(child, path+"/")
 		}
 	}
-	for _, root := range roots {
-		walk(root, "")
-	}
+	walk(root, "")
+	return out
+}
+
+// VariableBindingErrors is what BindingErrors reports about the document's
+// own variables.
+func (d *Document) VariableBindingErrors() []string {
+	var out []string
+	report := d.bindingErrorReporter(&out)
 	for _, name := range sortedKeys(d.Variables) {
 		if _, selected := d.VariableValue(name, d.DefaultTheme()); selected {
 			report("$"+name, "variable $"+name, d.DefaultTheme())

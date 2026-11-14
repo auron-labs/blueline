@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 	"weak"
 
 	"github.com/egoist/mygo/ui"
@@ -44,6 +45,7 @@ func BenchmarkViewFrame(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; b.Loop(); i++ {
+		tt.Advance(16 * time.Millisecond)
 		tt.Wheel(800, 400, 0, float32(10+i%2))
 	}
 }
@@ -90,5 +92,60 @@ func TestClosedDocumentIsReleased(t *testing.T) {
 	}
 	if docRef.Value() != nil {
 		t.Fatal("document is still reachable after its session was dropped")
+	}
+}
+
+// benchScreenCentre is the window point at the centre of the first screen.
+func benchScreenCentre(tb testing.TB, a *editorApp) (float32, float32) {
+	tb.Helper()
+	e := a.cv.FindPath("s0")
+	if e == nil {
+		tb.Fatal("fixture screen not found")
+	}
+	r := a.cv.scrRect(a.cv.layout().Boxes[e])
+	return r.X + r.W/2 + 360, r.Y + r.H/2 + 88
+}
+
+// BenchmarkDragFrame moves a screen of a large document one pointer step per
+// frame, as dragging it on the canvas does.
+func BenchmarkDragFrame(b *testing.B) {
+	a := newBenchEditor(b)
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	x, y := benchScreenCentre(b, a)
+	tt.Press(x, y)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; b.Loop(); i++ {
+		tt.Advance(16 * time.Millisecond)
+		tt.Move(x+float32(i%40), y+float32(i%40))
+	}
+	b.StopTimer()
+	tt.Release(x, y)
+}
+
+// BenchmarkInspectorTyping types one character per frame into the selected
+// screen's Name field in the inspector.
+func BenchmarkInspectorTyping(b *testing.B) {
+	a := newBenchEditor(b)
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	a.cv.Sel = []string{"s0"}
+	tt.Frame()
+	// The label is not the field: click into the text beside it.
+	r, ok := tt.Find("Name")
+	if !ok {
+		b.Fatal("no Name field")
+	}
+	tt.ClickAt(r.X+r.W+60, r.Y+r.H/2)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		tt.Advance(16 * time.Millisecond)
+		tt.Type("a")
+	}
+	b.StopTimer()
+	if name := a.cv.Doc.Find("s0").Name(); !strings.HasSuffix(name, "aaa") {
+		b.Fatalf("typing did not rename the screen: %q", name)
 	}
 }
