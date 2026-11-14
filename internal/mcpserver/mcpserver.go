@@ -5,6 +5,7 @@ package mcpserver
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +26,18 @@ const instructions = `This MCP server is for interacting with the Maquette app a
 Edit .mqt files only through these MCP tools; do not read or write them directly. When the Maquette app has the project open, edits show live in the editor; otherwise they are written to the files when you call save. Follow each tool's input schema exactly.
 
 Make sure you are aware of the .mqt schema and the instructions for the execute tool (read_skill).`
+
+// mcpAppHTML is the MCP Apps view (ui://) that hosts such as T3 Code render
+// in place of the get_screenshot, check_design and list_comments calls that
+// name it in their _meta.ui.resourceUri.
+//
+//go:embed mcp_app.html
+var mcpAppHTML string
+
+const (
+	mcpAppURI      = "ui://maquette/design.html"
+	mcpAppMIMEType = "text/html;profile=mcp-app"
+)
 
 // backend runs one tool call and returns its result as JSON. responses holds
 // the client's answers to input requests the backend made on an earlier try of
@@ -191,10 +204,10 @@ func chosenFolder(responses mcp.InputResponseMap, dir string) (string, error) {
 	return folder, nil
 }
 
-// newServer advertises the bundled tool definitions and runs calls on call.
-// The tracking tools are advertised only when the project at projectRoot
-// tracks implementation. initialize and tools/list never run a tool, so they
-// work whichever backend is chosen.
+// newServer advertises the bundled tool definitions and the MCP App view, and
+// runs calls on call. The tracking tools are advertised only when the project
+// at projectRoot tracks implementation. initialize, tools/list and
+// resources/read never run a tool, so they work whichever backend is chosen.
 func newServer(call backend, projectRoot string) (*mcp.Server, error) {
 	definitions, err := toolhost.ToolDefinitions(projectRoot != "" && implementation.Enabled(projectRoot))
 	if err != nil {
@@ -209,6 +222,17 @@ func newServer(call backend, projectRoot string) (*mcp.Server, error) {
 			return toolResult(ctx, call, req, definition.Name), nil
 		})
 	}
+	server.AddResource(&mcp.Resource{
+		URI:         mcpAppURI,
+		Name:        "design",
+		Title:       "Maquette design",
+		Description: "Shows a design's screenshot, binding findings or review comments.",
+		MIMEType:    mcpAppMIMEType,
+	}, func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{
+			{URI: mcpAppURI, MIMEType: mcpAppMIMEType, Text: mcpAppHTML},
+		}}, nil
+	})
 	return server, nil
 }
 

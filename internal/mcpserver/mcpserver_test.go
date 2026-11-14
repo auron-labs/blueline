@@ -263,6 +263,38 @@ func TestTrackingToolsOnlyForTrackingProjects(t *testing.T) {
 	}
 }
 
+// Hosts render a tool's _meta.ui.resourceUri as an MCP App, so every URI a
+// tool names must read back as an app document, even with Maquette closed.
+func TestMCPAppResourcesResolve(t *testing.T) {
+	isolate(t)
+	root, _ := newProject(t, "a.mqt")
+	cs := connect(t, root)
+	listed, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withApp := 0
+	for _, tool := range listed.Tools {
+		ui, _ := tool.Meta["ui"].(map[string]any)
+		uri, _ := ui["resourceUri"].(string)
+		if uri == "" {
+			continue
+		}
+		withApp++
+		read, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: uri})
+		if err != nil {
+			t.Fatalf("%s: read %s: %v", tool.Name, uri, err)
+		}
+		if len(read.Contents) != 1 || read.Contents[0].MIMEType != "text/html;profile=mcp-app" ||
+			!strings.Contains(read.Contents[0].Text, "ui/initialize") {
+			t.Fatalf("%s: %s is not an MCP App document", tool.Name, uri)
+		}
+	}
+	if withApp == 0 {
+		t.Fatal("no tool names an MCP App")
+	}
+}
+
 // Results and tool errors reach the client as an agent expects them.
 func TestResultContent(t *testing.T) {
 	isolate(t)
