@@ -74,6 +74,11 @@ func serveHeadless(t *testing.T, root, sock string) {
 // the backend chosen as at startup, and returns a real MCP client session.
 func connect(t *testing.T, projectDir string) *mcp.ClientSession {
 	t.Helper()
+	return connectWith(t, projectDir, nil)
+}
+
+func connectWith(t *testing.T, projectDir string, options *mcp.ClientOptions) *mcp.ClientSession {
+	t.Helper()
 	call, root, err := chooseBackend(projectDir)
 	if err != nil {
 		t.Fatal(err)
@@ -86,7 +91,7 @@ func connect(t *testing.T, projectDir string) *mcp.ClientSession {
 	t.Cleanup(cancel)
 	serverT, clientT := mcp.NewInMemoryTransports()
 	go func() { _ = server.Run(ctx, serverT) }()
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx, clientT, nil)
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, options).Connect(ctx, clientT, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,4 +294,68 @@ func TestResultContent(t *testing.T) {
 	if _, err := json.Marshal(shot); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Started without --project, the server serves the git repository holding the
+// current directory, and the main worktree for a linked one.
+func TestProjectIsTheGitRoot(t *testing.T) {
+	isolate(t)
+	repo, _ := newProject(t, "a.mqt")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(repo, "src", "ui")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(sub)
+
+	res := callTool(t, connect(t, ""), "list_designs", nil)
+	if res.IsError || !strings.Contains(resultText(t, res), "a.mqt") {
+		t.Fatalf("list_designs: %+v", res)
+	}
+}
+
+// Outside git, the client's user is asked which folder is the project.
+func TestProjectFolderIsAskedOutsideGit(t *testing.T) {
+	isolate(t)
+	project, _ := newProject(t, "a.mqt")
+	elsewhere := shortDir(t)
+	t.Chdir(elsewhere)
+
+	t.Run("accepted", func(t *testing.T) {
+		var asked int
+		cs := connectWith(t, "", &mcp.ClientOptions{
+			ElicitationHandler: func(_ context.Context, _ *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+				asked++
+				return &mcp.ElicitResult{Action: "accept", Content: map[string]any{"folder": project}}, nil
+			},
+		})
+		for range 2 {
+			res := callTool(t, cs, "list_designs", nil)
+			if res.IsError || !strings.Contains(resultText(t, res), "a.mqt") {
+				t.Fatalf("list_designs: %s", resultText(t, res))
+			}
+		}
+		if asked != 1 {
+			t.Fatalf("asked %d times, want once", asked)
+		}
+	})
+	t.Run("declined", func(t *testing.T) {
+		cs := connectWith(t, "", &mcp.ClientOptions{
+			ElicitationHandler: func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+				return &mcp.ElicitResult{Action: "decline"}, nil
+			},
+		})
+		res := callTool(t, cs, "list_designs", nil)
+		if !res.IsError || !strings.Contains(resultText(t, res), "--project") {
+			t.Fatalf("want an error naming --project: %+v", res)
+		}
+	})
+	t.Run("client cannot be asked", func(t *testing.T) {
+		res := callTool(t, connect(t, ""), "list_designs", nil)
+		if !res.IsError || !strings.Contains(resultText(t, res), "--project") {
+			t.Fatalf("want an error naming --project: %+v", res)
+		}
+	})
 }

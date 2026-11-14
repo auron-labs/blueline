@@ -289,3 +289,19 @@ func TestFindProjectRoot(t *testing.T) {
 		t.Errorf("found %q, want %q", got, p.root)
 	}
 }
+
+func TestFindProjectRootSkipsHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if err := os.MkdirAll(filepath.Join(home, ".maquette", "socket"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(home, "Code", "app")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := FindProjectRoot(dir); got != "" {
+		t.Errorf("found %q, want no project", got)
+	}
+}

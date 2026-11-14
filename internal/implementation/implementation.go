@@ -172,18 +172,21 @@ func LoadDesign(root, design string) (*mqt.Document, error) {
 }
 
 // FindProjectRoot is the nearest folder at or above dir that holds a
-// .maquette folder, or "".
+// .maquette folder, or "". The home folder never counts: its .maquette holds
+// the app's tool socket, not designs.
 func FindProjectRoot(dir string) string {
-	for {
+	home, _ := os.UserHomeDir()
+	for dir != home {
 		if fi, err := os.Stat(projects.DesignDir(dir)); err == nil && fi.IsDir() {
 			return dir
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return ""
+			break
 		}
 		dir = parent
 	}
+	return ""
 }
 
 // Linkable returns the node a link may point at: a top-level node of the

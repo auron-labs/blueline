@@ -20,8 +20,10 @@ func newMCPCmd() *cobra.Command {
 		Use:   "mcp [--project dir]",
 		Short: "Run a stdio MCP server for the running app or the project's files",
 		Long: `Runs a stdio MCP server. It uses the running Maquette app when there is one,
-and otherwise edits the project's files directly. The project is the current
-directory unless --project is given.`,
+and otherwise edits the project's files directly. The project is the git
+repository holding the current directory (the main worktree's folder for a
+linked worktree) unless --project is given. Outside a git repository the
+client's user is asked for the folder.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := mcpserver.Serve(project); err != nil {
@@ -30,7 +32,7 @@ directory unless --project is given.`,
 			return nil
 		},
 	}
-	cmd.PersistentFlags().StringVar(&project, "project", ".", "project folder")
+	cmd.PersistentFlags().StringVar(&project, "project", "", "project folder (default: the git repository holding the current directory)")
 	cmd.AddCommand(&cobra.Command{
 		Use:   "install [--project dir]",
 		Short: "Add the MCP server to the project's .mcp.json",
