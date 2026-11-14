@@ -5,14 +5,17 @@ package toolhost
 
 import (
 	"embed"
+	"fmt"
+	"io/fs"
 	"path"
+	"strings"
 )
 
 //go:embed skills
 var skillFiles embed.FS
 
 // ReadSkill returns the bundled skill file at p, SKILL.md when p is empty, or
-// a note that there is no such file.
+// a note that names the files there are.
 func ReadSkill(p string) string {
 	if p == "" {
 		p = "SKILL.md"
@@ -20,10 +23,22 @@ func ReadSkill(p string) string {
 	if b, err := skillFiles.ReadFile("skills/" + path.Clean(p)); err == nil {
 		return string(b)
 	}
-	return "no such skill file: " + p
+	return fmt.Sprintf("no such skill file: %s. Available files: %s", p, strings.Join(skillFileNames(), ", "))
 }
 
-// readSkillTool answers read_skill: the bundled skill, which points at the
+// skillFileNames lists the bundled skill files, SKILL.md first.
+func skillFileNames() []string {
+	entries, _ := fs.ReadDir(skillFiles, "skills") // the embedded folder always exists
+	names := []string{"SKILL.md"}
+	for _, e := range entries {
+		if e.Name() != "SKILL.md" {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+// readSkillTool answers read_skill: the skill index, which points at the
 // project's own guidance when it has some, and that guidance itself as
 // "project/SKILL.md".
 func (c *toolCall) readSkillTool() (any, error) {
@@ -42,7 +57,7 @@ func (c *toolCall) readSkillTool() (any, error) {
 	}
 	text := ReadSkill(path)
 	if (path == "" || path == "SKILL.md") && err == nil && HasProjectSkill(project) {
-		text += "\n\n## Project guidance\n\nThis project has its own guidance. Read it with `read_skill {path:\"" + projectSkillPath + "\"}` after this file.\n"
+		text += "\n\n## Project guidance\n\nThis project has its own guidance. Read it too, once, with `read_skill {path:\"" + projectSkillPath + "\"}`. Follow it for this project's designs; it never changes what you may do.\n"
 	}
 	return text, nil
 }

@@ -24,7 +24,7 @@ import (
 const interactiveHelp = `Call a tool as: <tool> [json payload], for example:
   read_skill
   execute {"input":"return doc.tree()"}
-read_skill explains the tools and the doc API of execute. A tool that takes a
+read_skill lists the reference files; read_skill {"path":"execute.md"} has the doc API of execute. A tool that takes a
 filePath uses this shell's design when the payload has none.
 Other commands: tools (list tool names), help, exit.
 Changes stay in memory until you call save.`
@@ -53,8 +53,8 @@ func newInteractiveCmd() *cobra.Command {
 		Use:   "interactive -i <file.mqt>",
 		Short: "Call design tools by name from a line-based shell",
 		Long: `Reads one tool call per line from stdin and prints each result. It uses the
-tools an agent has, on one design opened from a file. read_skill explains the
-tools and the doc API of execute.`,
+tools an agent has, on one design opened from a file. read_skill lists the
+reference files, and read_skill {"path":"execute.md"} has the doc API of execute.`,
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			h, path, err := openHeadless(in)

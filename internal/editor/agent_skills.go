@@ -36,7 +36,7 @@ type agentSkill struct {
 }
 
 // pickableBundledSkills are the bundled skills worth choosing for a request;
-// the main skill and the execute reference are read by every agent turn.
+// every agent turn reads the skill index and the reference files its task needs.
 var pickableBundledSkills = []agentSkill{
 	{name: "Design system from code", kind: bundledSkill, path: "design-system-from-code.md"},
 }

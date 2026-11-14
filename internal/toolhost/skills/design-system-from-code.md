@@ -1,6 +1,6 @@
 # Build a design system from the project's code
 
-Use this when asked to create or refresh a design system from an existing codebase. You run in the project folder and can read its files; Maquette's tools write the system. Read the sources, then build with the tools below. Never edit `.mqt` files directly.
+Use this when asked to create or refresh a design system from an existing codebase. You run in the project folder and can read its files; Maquette's tools write the system. Read the sources, then build with the tools below. Never edit `.mqt` files directly. The `update_design_system` operations are listed in `design-system-editing.md`; components use `execute` (`execute.md`) and `components.md`.
 
 ## 1. Find the sources
 Search the project (skip `node_modules`, `dist`, `build`, `.git`, `.maquette`):
@@ -27,10 +27,10 @@ Prefer values the code actually uses. When a source is a framework default (an u
 5. `save {filePath}`.
 
 ## 4. Components
-Mirror the codebase's key components (Button, Input, Card, then Badge, Nav if used) in the system, following "Adding a component to the system" in `SKILL.md`: ids such as `button`, `input` and `card`, every colour, radius, gap and padding bound to tokens, and text styles for type. Match the code's structure: padding, gap, icon slots, and variants such as primary and secondary as separate components. `save` the system again.
+Mirror the codebase's key components (Button, Input, Card, then Badge, Nav if used) in the system, following "Adding a component to the system" in `components.md`: ids such as `button`, `input` and `card`, every colour, radius, gap and padding bound to tokens, and text styles for type. Match the code's structure: padding, gap, icon slots, and variants such as primary and secondary as separate components. `save` the system again.
 
 ## 5. Verify
 - `get_screenshot {filePath}` of the system and of a design that uses it; compare with the app's look and fix differences.
-- Designs built from the system reference its tokens under its alias (`"$<alias>:color.brand"`, not the `"$color.brand"` used inside the system file) and never copy the values you just imported; `get_style {name:"document", filePath}` on the design lists the exact references. See "Designing with a design system" in `SKILL.md`.
+- Designs built from the system reference its tokens under its alias (`"$<alias>:color.brand"`, not the `"$color.brand"` used inside the system file) and never copy the values you just imported; `get_style {name:"document", filePath}` on the design lists the exact references. See `design-system.md`.
 - `check_design {filePath}` on a design built from the system: it should report no copied values. Re-run after any token rename.
 - Tell the user what the system contains, what you could not map, and which source files each part came from.

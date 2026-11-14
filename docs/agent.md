@@ -191,7 +191,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `maq
 | `browser` | Loads a page in the browser pane and works with it. Actions are listed below. |
 | `save` | Saves a design. |
 | `get_app_state` | Lists the open designs. In a project, only that project's. |
-| `read_skill` | Reads a bundled skill, or the project's guidance with `read_skill {path:"project/SKILL.md"}`. |
+| `read_skill` | Returns the skill's index of reference files, or one of them with `read_skill {path}`, or the project's guidance with `read_skill {path:"project/SKILL.md"}`. |
 | `list_libraries` | Lists component libraries in the app-wide store and in the project. |
 | `create_library` | Creates a component library in the app-wide store and opens it. |
 | `add_library_to_project` | Copies a library from the app-wide store into the project. |

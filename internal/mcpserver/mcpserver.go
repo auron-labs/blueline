@@ -25,7 +25,7 @@ const instructions = `This MCP server is for interacting with the Maquette app a
 
 Edit .mqt files only through these MCP tools; do not read or write them directly. When the Maquette app has the project open, edits show live in the editor; otherwise they are written to the files when you call save. Follow each tool's input schema exactly.
 
-Make sure you are aware of the .mqt schema and the instructions for the execute tool (read_skill).`
+Call read_skill for the index of reference files, then read only the ones your task needs (for example read_skill {path:"execute.md"} before editing with execute), each once.`
 
 // mcpAppHTML is the MCP Apps view (ui://) that hosts such as T3 Code render
 // in place of the get_screenshot, check_design and list_comments calls that

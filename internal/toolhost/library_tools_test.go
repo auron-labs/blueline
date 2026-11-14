@@ -525,14 +525,17 @@ func TestLibraryPromptNamesLibrariesCompactly(t *testing.T) {
 }
 
 func TestSkillDocumentsEveryLibraryTool(t *testing.T) {
-	skill, guide := ReadSkill("SKILL.md"), ReadSkill("component-libraries.md")
+	var skill strings.Builder
+	for _, name := range skillFileNames() {
+		skill.WriteString(ReadSkill(name))
+	}
 	for _, name := range []string{"list_libraries", "create_library", "add_library_to_project", "use_library", "stop_using_library", "bind_library_tokens", "get_library_update", "apply_library_update"} {
-		if !strings.Contains(skill, "`"+name) {
-			t.Errorf("SKILL.md does not document %s", name)
+		if !strings.Contains(skill.String(), "`"+name) {
+			t.Errorf("the skill files do not document %s", name)
 		}
 	}
-	if strings.Contains(guide, "no such skill file") || !strings.Contains(skill, "component-libraries.md") {
-		t.Error("SKILL.md does not point at the component library guide")
+	if !strings.Contains(ReadSkill("component-libraries.md"), "`bind_library_tokens") {
+		t.Error("the component library guide does not document bind_library_tokens")
 	}
 }
 

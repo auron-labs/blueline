@@ -7,7 +7,7 @@
    "readOnlyHint": false,
    "title": "Edit Maquette design"
   },
-  "description": "Use read_skill if you don't have execute documentation",
+  "description": "Use read_skill {path:\"execute.md\"} if you don't have execute documentation",
   "inputSchema": {
    "properties": {
     "description": {
@@ -113,11 +113,11 @@
    "readOnlyHint": true,
    "title": "Read Maquette skill"
   },
-  "description": "Read the Maquette skill that teaches how to design on the Maquette canvas.\n\nUsage:\n1. read_skill(): returns the skill's SKILL.md\n2. read_skill({ path }): read a file referenced from SKILL.md (e.g. \"execute.md\")",
+  "description": "Read the Maquette skill that teaches how to design on the Maquette canvas.\n\nUsage:\n1. read_skill(): returns a short index that names the reference file for each kind of task\n2. read_skill({ path }): read a file named in the index (e.g. \"execute.md\")\n\nRead only the files your task needs, each once.",
   "inputSchema": {
    "properties": {
     "path": {
-     "description": "Relative path of a file referenced from SKILL.md. Omit to read SKILL.md itself.",
+     "description": "Relative path of a file named in the index. Omit to read the index (SKILL.md) itself.",
      "type": "string"
     }
    },

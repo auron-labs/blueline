@@ -122,7 +122,7 @@ With `--in` and no prompt, the design is exported without running an agent.
 maquette-cli interactive -i design.mqt
 ```
 
-This reads one tool call per line from stdin, such as `execute {"input":"return doc.tree()"}`, and prints each result: text as it is, anything else as one line of JSON. Errors go to stderr. `read_skill` explains the tools and `execute`'s `doc` API, and `tools` lists the tool names.
+This reads one tool call per line from stdin, such as `execute {"input":"return doc.tree()"}`, and prints each result: text as it is, anything else as one line of JSON. Errors go to stderr. `read_skill` lists the reference files, `read_skill {"path":"execute.md"}` explains `execute`'s `doc` API, and `tools` lists the tool names.
 
 - A tool that takes a `filePath` acts on the design given with `-i` when the payload has none.
 - `get_screenshot` writes the PNG to a temporary file and prints its path as `image`, with the image's size and bounds.
