@@ -1,7 +1,7 @@
 package editor
 
 // The agent edits designs through Maquette's MCP tools. Each turn's edits are
-// grouped per design by the tool host (see tools.Host).
+// grouped per design by the tool host (see toolhost.Host).
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"maquette/internal/agent"
 	"maquette/internal/errreport"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"math"
 	"path/filepath"
 	"strings"
@@ -51,7 +51,7 @@ type agentConversation struct {
 }
 type agentPanel struct {
 	prompt, selected, provider, notice string
-	attachments                        []tools.Attachment
+	attachments                        []toolhost.Attachment
 	droppedSelection                   string      // selectionKey the person removed from the composer
 	skill                              *agentSkill // chosen for the next request
 	skillMenu                          bool        // opened with the control rather than a typed "/"
@@ -115,10 +115,10 @@ func (c *agentConversation) sessionFor(provider string) string {
 // provider can resume it later from its ID.
 func (c *agentConversation) endSession() { agent.CloseSession(c.id) }
 
-func (c *agentConversation) promptMessages() []tools.Message {
-	messages := make([]tools.Message, len(c.messages))
+func (c *agentConversation) promptMessages() []toolhost.Message {
+	messages := make([]toolhost.Message, len(c.messages))
 	for i, m := range c.messages {
-		messages[i] = tools.Message{Role: m.Role, Text: m.Text}
+		messages[i] = toolhost.Message{Role: m.Role, Text: m.Text}
 	}
 	return messages
 }
@@ -315,7 +315,7 @@ func (a *editorApp) startAgent() {
 		p.notice = err.Error()
 		return
 	}
-	images, attached, err := tools.ReadAttachments(p.attachments)
+	images, attached, err := toolhost.ReadAttachments(p.attachments)
 	if err != nil {
 		p.notice = err.Error()
 		return
@@ -324,7 +324,7 @@ func (a *editorApp) startAgent() {
 	ctx, cancel := context.WithCancel(context.Background())
 	update := a.win.Update
 	var token string
-	token, req, err := appTools.StartTurn(ctx, tools.TurnStart{
+	token, req, err := appTools.StartTurn(ctx, toolhost.TurnStart{
 		Project: project, Design: path, System: a.cv.Doc.DesignSystemContext(), Libraries: a.cv.Doc.LibraryContexts(), WorkDir: dir,
 		Messages: conversation.promptMessages(), Request: request + attached, Selection: selectionPrompt(layers), Skill: skill,
 		Images: images, Model: model, Effort: effort,

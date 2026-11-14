@@ -17,7 +17,7 @@ import (
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
 	"maquette/internal/session"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,7 +29,7 @@ import (
 
 type e2e struct {
 	t    *testing.T
-	h    *tools.Host
+	h    *toolhost.Host
 	root string
 }
 
@@ -184,7 +184,7 @@ func TestStarterLibraryEndToEnd(t *testing.T) {
 	}
 
 	// 2. Add it to the project and create the Acme design system.
-	h := tools.NewHeadlessHost(&project, tools.RefuseToAsk)
+	h := toolhost.NewHeadlessHost(&project, toolhost.RefuseToAsk)
 	h.UseLibraryStore(store)
 	e := &e2e{t: t, h: h, root: root}
 	e.call("add_library_to_project", map[string]any{"libraryId": seed.StarterID})

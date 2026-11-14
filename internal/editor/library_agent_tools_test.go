@@ -5,7 +5,7 @@ import (
 	"maquette/internal/libraries"
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"testing"
@@ -31,13 +31,13 @@ func TestAgentToolsAddUseBindAndPlaceALibrary(t *testing.T) {
 			map[string]any{"value": "#FFB703", "theme": map[string]any{"mode": "Dark"}},
 		}},
 	}
-	if err := tools.WriteDesign(filepath.Join(projects.DesignDir(root), "Acme.lib.mqt"), system); err != nil {
+	if err := toolhost.WriteDesign(filepath.Join(projects.DesignDir(root), "Acme.lib.mqt"), system); err != nil {
 		t.Fatal(err)
 	}
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
 	libraryWithButton(t, store, "Kit")
 
-	h := tools.NewHeadlessHost(&project, tools.RefuseToAsk)
+	h := toolhost.NewHeadlessHost(&project, toolhost.RefuseToAsk)
 	h.UseLibraryStore(store)
 	call := func(name string, args map[string]any) map[string]any {
 		t.Helper()

@@ -34,7 +34,7 @@ go build -o bin/maquette-cli ./cmd/maquette-cli
 | `mise run run` | Builds, then runs `bin/maquette`. |
 | `mise run dev` | Runs the app from source with `MAQUETTE_CLI` pointing at a fresh `bin/maquette-cli`. |
 | `mise run dist` | Packages `dist/<os>-<arch>/Maquette.app` with `maquette-cli` bundled inside it. Also copies the same `maquette-cli` to `dist/<os>-<arch>/maquette-cli`. Both ship the icon sets' licences from `docs/third-party`. |
-| `mise run install` | Runs `dist` signed with `MAQUETTE_SIGN_IDENTITY` (default: your Apple Development identity, so macOS keeps Screen Recording allowed across installs; without one the app is signed ad hoc), replaces `Maquette.app` in `MAQUETTE_APP_DIR` (default `/Applications`), and links `maquette-cli` into `MAQUETTE_BIN_DIR` (default `~/.local/bin`). macOS only. |
+| `mise run install` | Runs `dist` signed with `MAQUETTE_SIGN_IDENTITY` (default: your Apple Development identity, so macOS keeps Screen Recording allowed across installs; without one the app is signed ad hoc), replaces `Maquette.app` in `MAQUETTE_APP_DIR` (default `/Applications`), and links `maquette-cli` into `MAQUETTE_BIN_DIR` (default `~/.local/bin`). On Linux and Windows (under Git Bash) it builds only `maquette-cli` into `MAQUETTE_BIN_DIR`. |
 | `mise run test` | Runs `go test ./...` with a temporary `HOME`. |
 | `mise run bench` | Runs the editor benchmarks. |
 | `mise run build:e2e` | Builds `bin/maquette-e2e` (profiling through `MAQUETTE_PPROF`) and `bin/maquette-cli`. |
@@ -113,17 +113,25 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/mqt` | Document parsing, validation, components, variables, layout, scripts, and undo and redo. |
 | `internal/agent` | Local harness discovery, Codex and ACP communication, and the MCP server configuration passed to agents. |
 | `internal/errreport` | Optional Sentry reporting of errors and panics. |
-| `internal/appdata` | The per-user Maquette folder and atomic file writes. |
+| `internal/appdata` | The per-user Maquette folder, including the version history folder shared by the app and the headless commands, and atomic file writes. |
 | `internal/history` | Saved document versions, stored outside the documents. |
 | `internal/benchdoc` | Large deterministic documents for benchmarks. |
 | `internal/libraries` | The per-user store of component libraries and the bundled starter library. |
 | `internal/projects` | Project registration, discovery, selection persistence and design imports. |
 | `internal/session` | A design open for editing without a window: document, layout, selection, comments, fonts, import and export. |
-| `internal/tools` | The agent tools and what they run on: the tool table and its schemas (`mcp_tools.json`), the tool host and socket, `maquette-cli mcp`, the install of `maquette-cli`, agent turns and prompts, the execute JavaScript API, and the bundled design skills. |
+| `internal/toolhost` | The agent tools and what they run on: the tool table and its schemas (`mcp_tools.json`), the tool host and its headless form, agent turns and prompts, the execute JavaScript API, and the bundled design skills. |
+| `internal/toolbus` | The unix-socket protocol that carries tool calls to a tool host, with its server and client. |
+| `internal/mcpserver` | `maquette-cli mcp`: the stdio MCP server, which runs tool calls in the running app or in a headless tool host. |
 | `internal/buildinfo` | The version and VCS revision shared by both binaries. |
 | `internal/cli` | The headless commands run by `maquette-cli`. |
-| `internal/editor` | Native windows, the canvas, panels and the Agent panel. It supplies the running app's side of the tool host. |
+| `internal/editor` | Native windows, the canvas, panels and the Agent panel. It supplies the running app's side of the tool host and the install of `maquette-cli`. |
 | `internal/render` | Paints a laid-out document onto a mygo painter (fills, strokes, effects, text, SVG path geometry) and caches decoded images. |
 | `internal/markup` | Exports a laid-out design as HTML (plain CSS or Tailwind, embedded or copied images), React components or SVG. |
 | `internal/icons` | The bundled Lucide, Material Symbols and Phosphor icon sets, with name lookup and search. |
 | `fixtures` | Shared documents and rendering goldens. Tests stay with their owning packages. |
+
+`golangci-lint` enforces the layering with `depguard` rules in `.golangci.yml`, tests included:
+
+- The document, project, library, history, app data and implementation packages (`mqt`, `projects`, `libraries`, `history`, `appdata`, `implementation`) import nothing from mygo or onevra and not `internal/editor`.
+- The rendering packages (`render`, `markup`, `icons`, `session`) may use mygo's drawing packages, such as `mygo/ui`, but not the root `mygo` package or `internal/editor`.
+- The headless path (`toolhost`, `toolbus`, `mcpserver`, `cli`, `cmd/maquette-cli`) imports neither the root `mygo` package, onevra's `components` or `theme`, nor `internal/editor`. That keeps `maquette-cli` free of the app framework. `toolhost` also does not import `toolbus` or `mcpserver`.

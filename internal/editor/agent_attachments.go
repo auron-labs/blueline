@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maquette/internal/errreport"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +15,7 @@ import (
 
 func (p *agentPanel) addAttachments(paths []string) string {
 	var refused []string
-	p.attachments, refused = tools.AcceptAttachments(p.attachments, paths)
+	p.attachments, refused = toolhost.AcceptAttachments(p.attachments, paths)
 	return strings.Join(refused, "\n")
 }
 
@@ -62,7 +62,7 @@ func (p *agentPanel) attachPastedImage(data []byte) {
 	p.attachments[before].Pasted = true
 }
 
-func discardPasted(list []tools.Attachment) {
+func discardPasted(list []toolhost.Attachment) {
 	for _, a := range list {
 		if a.Pasted {
 			os.RemoveAll(filepath.Dir(a.Path))
@@ -70,7 +70,7 @@ func discardPasted(list []tools.Attachment) {
 	}
 }
 
-func attachmentNames(list []tools.Attachment) string {
+func attachmentNames(list []toolhost.Attachment) string {
 	names := make([]string, len(list))
 	for i, a := range list {
 		names[i] = a.Name()

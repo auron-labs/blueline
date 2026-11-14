@@ -5,7 +5,7 @@ import (
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
 	"maquette/internal/session"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"testing"
@@ -20,7 +20,7 @@ import (
 // nothing).
 type consumerFixture struct {
 	t                     *testing.T
-	h                     *tools.Host
+	h                     *toolhost.Host
 	s                     *session.Session
 	path                  string
 	home, settings, plain string
@@ -57,7 +57,7 @@ func newConsumerFixture(t *testing.T) *consumerFixture {
 	}
 	project := registered[0]
 	f := &consumerFixture{t: t, path: writeSystemFixture(t, filepath.Join(root, ".maquette"), "Romlin")}
-	f.h = tools.NewHeadlessHost(&project, tools.RefuseToAsk)
+	f.h = toolhost.NewHeadlessHost(&project, toolhost.RefuseToAsk)
 	if _, err := f.h.OpenHeadless(f.path); err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,7 @@ package editor
 import (
 	"fmt"
 	"maquette/internal/mqt"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"path/filepath"
 	"strings"
 
@@ -20,7 +20,7 @@ import (
 type tokenPrompt struct {
 	remove   bool
 	from, to string
-	uses     []tools.TokenUse
+	uses     []toolhost.TokenUse
 	message  string // an outcome or error; replaces the question
 	failed   bool
 }
@@ -34,7 +34,7 @@ func designCount(n int) string {
 	return fmt.Sprintf("%d designs", n)
 }
 
-func useSummary(uses []tools.TokenUse) string {
+func useSummary(uses []toolhost.TokenUse) string {
 	parts := make([]string, len(uses))
 	for i, use := range uses {
 		parts[i] = fmt.Sprintf("%s (%d)", designName(use.FilePath), use.Nodes+use.Variables)
@@ -49,12 +49,12 @@ func (a *editorApp) systemPath() string {
 	return a.doc.Path()
 }
 
-func (a *editorApp) consumerUses(token string) ([]tools.TokenUse, error) {
+func (a *editorApp) consumerUses(token string) ([]toolhost.TokenUse, error) {
 	consumers, err := appTools.SystemConsumers(a.systemPath())
 	if err != nil {
 		return nil, err
 	}
-	return tools.TokenUses(consumers, token), nil
+	return toolhost.TokenUses(consumers, token), nil
 }
 
 // requestTokenRename renames a token at once when no other design binds it,
@@ -88,7 +88,7 @@ func (a *editorApp) renameToken(from, to string, inConsumers bool) error {
 		a.catalogue.prompt = &tokenPrompt{message: "Renamed in this system only: " + err.Error(), failed: true}
 		return nil
 	}
-	changed, failed := appTools.RenameInConsumers(consumers, []tools.TokenRename{{From: from, To: to}})
+	changed, failed := appTools.RenameInConsumers(consumers, []toolhost.TokenRename{{From: from, To: to}})
 	prompt := &tokenPrompt{message: "Renamed in " + designCount(len(changed)) + "."}
 	if len(failed) > 0 {
 		prompt.failed = true

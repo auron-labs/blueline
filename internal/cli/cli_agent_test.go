@@ -8,7 +8,7 @@ import (
 	"maquette/internal/agent"
 	"maquette/internal/libraries"
 	"maquette/internal/mqt"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,7 +65,7 @@ func newProjectDir(t *testing.T) (root, design string) {
 
 func frameNames(t *testing.T, path string) []string {
 	t.Helper()
-	d, err := tools.LoadDesign(path)
+	d, err := toolhost.LoadDesign(path)
 	if err != nil {
 		t.Fatalf("%s is not a valid design: %v", path, err)
 	}
@@ -116,7 +116,7 @@ func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
 	root, out := newProjectDir(t)
 	system := mqt.NewDesignSystem("Acme")
 	system.Variables = map[string]*mqt.Variable{"brand": {Type: "color", Value: "#1F6FEB"}}
-	if err := tools.WriteDesign(filepath.Join(root, ".maquette", "Acme.lib.mqt"), system); err != nil {
+	if err := toolhost.WriteDesign(filepath.Join(root, ".maquette", "Acme.lib.mqt"), system); err != nil {
 		t.Fatal(err)
 	}
 	store, err := libraries.DefaultStore()
@@ -139,7 +139,7 @@ func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
 	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-p", "add Kit and bind it to Acme"); code != 0 {
 		t.Fatalf("exit %d\n%s", code, stderr)
 	}
-	saved, err := tools.LoadDesign(out)
+	saved, err := toolhost.LoadDesign(out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestAgentCommandLeavesInputUnchanged(t *testing.T) {
 	installFakeCodex(t, "edit")
 	dir := t.TempDir()
 	in := filepath.Join(dir, "in.mqt")
-	if err := tools.WriteDesign(in, mqt.NewDocument()); err != nil {
+	if err := toolhost.WriteDesign(in, mqt.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(in)
@@ -332,7 +332,7 @@ func TestAgentCommandListsAgentsAndModels(t *testing.T) {
 
 func TestInteractiveCallsToolsHeadlessly(t *testing.T) {
 	_, design := newProjectDir(t)
-	if err := tools.WriteDesign(design, mqt.NewDocument()); err != nil {
+	if err := toolhost.WriteDesign(design, mqt.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	quote := func(v string) string { b, _ := json.Marshal(v); return string(b) }
@@ -380,7 +380,7 @@ func TestInteractiveCallsToolsHeadlessly(t *testing.T) {
 
 func TestExecRunsASnippetAndSaves(t *testing.T) {
 	_, design := newProjectDir(t)
-	if err := tools.WriteDesign(design, mqt.NewDocument()); err != nil {
+	if err := toolhost.WriteDesign(design, mqt.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	script := filepath.Join(t.TempDir(), "home.js")

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maquette/internal/appdata"
 	"os"
 	"path/filepath"
 	"time"
@@ -64,6 +65,16 @@ type Store struct {
 
 func NewStore(root string) *Store {
 	return &Store{root: root, Now: time.Now}
+}
+
+// DefaultStore is the per-user store shared by the app and the headless
+// commands.
+func DefaultStore() (*Store, error) {
+	dir, err := appdata.HistoryDir()
+	if err != nil {
+		return nil, err
+	}
+	return NewStore(dir), nil
 }
 
 func (s *Store) dir(docPath string) (string, error) {

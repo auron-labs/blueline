@@ -5,7 +5,7 @@ import (
 	"image"
 	"image/png"
 	"maquette/internal/mqt"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,7 +72,7 @@ func TestPastedImageIsAttachedAndDiscarded(t *testing.T) {
 		t.Fatalf("attachments: %+v, notice %q", p.attachments, p.notice)
 	}
 	path := p.attachments[0].Path
-	images, _, err := tools.ReadAttachments(p.attachments)
+	images, _, err := toolhost.ReadAttachments(p.attachments)
 	if err != nil || len(images) != 1 || images[0] != path {
 		t.Fatalf("images %v, err %v", images, err)
 	}

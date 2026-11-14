@@ -1,12 +1,12 @@
 package editor
 
-// starter.go merges the bundled starter library (tools.StarterLibrary) into a
+// starter.go merges the bundled starter library (toolhost.StarterLibrary) into a
 // document on demand.
 
 import (
 	"fmt"
 	"maquette/internal/mqt"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"strings"
 )
 
@@ -14,7 +14,7 @@ import (
 // components into the open document, skipping components whose ids already
 // exist, so instances can be placed immediately. Undoable.
 func (s *canvas) insertStarterKit() {
-	kit, err := tools.StarterLibrary(s.Doc.Dir())
+	kit, err := toolhost.StarterLibrary(s.Doc.Dir())
 	if err != nil {
 		s.Status = "starter kit: " + err.Error()
 		return

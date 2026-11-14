@@ -6,7 +6,7 @@ import (
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
 	"maquette/internal/session"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +23,7 @@ type bindingProject struct {
 	t                *testing.T
 	project          projects.Project
 	store            libraries.Store
-	h                *tools.Host
+	h                *toolhost.Host
 	systemPath       string
 	library          projects.VendoredLibrary
 	home, settings   *session.Session
@@ -69,7 +69,7 @@ func newBindingProject(t *testing.T) *bindingProject {
 	if b.library, err = projects.AddLibrary(b.project, store, global.ID); err != nil {
 		t.Fatal(err)
 	}
-	b.h = tools.NewHeadlessHost(&b.project, tools.RefuseToAsk)
+	b.h = toolhost.NewHeadlessHost(&b.project, toolhost.RefuseToAsk)
 	for _, name := range []string{"Home.mqt", "Settings.mqt"} {
 		path := writeMockup(t, b.project, name)
 		ws := mqt.NewWorkspace(readMockup(t, path))
@@ -278,7 +278,7 @@ func TestRenamingABoundTokenLeavesTheLibraryFileAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if uses := tools.TokenUses(consumers, "brand"); len(uses) != 1 || uses[0].FilePath != b.library.Path {
+	if uses := toolhost.TokenUses(consumers, "brand"); len(uses) != 1 || uses[0].FilePath != b.library.Path {
 		t.Fatalf("the bound library is not reported as a consumer of brand: %+v", uses)
 	}
 	if bound, _ := projects.LibrariesBoundTo(b.project, b.systemPath); len(bound) != 1 {
@@ -292,7 +292,7 @@ func TestRenamingABoundTokenLeavesTheLibraryFileAlone(t *testing.T) {
 	if err := ds.WS.Edit("Rename token", func(d *mqt.Document) error { return d.RenameVariable("brand", "brand-500") }); err != nil {
 		t.Fatal(err)
 	}
-	if _, failed := b.h.RenameInConsumers(consumers, []tools.TokenRename{{From: "brand", To: "brand-500"}}); len(failed) != 0 {
+	if _, failed := b.h.RenameInConsumers(consumers, []toolhost.TokenRename{{From: "brand", To: "brand-500"}}); len(failed) != 0 {
 		t.Fatalf("rename: %v", failed)
 	}
 	// The design system has not been saved: the library must not point at a

@@ -5,40 +5,54 @@ import (
 	"errors"
 	"fmt"
 	"maquette/internal/errreport"
-	"maquette/internal/tools"
+	"maquette/internal/mcpserver"
 	"os"
 	"path/filepath"
+
+	"github.com/spf13/cobra"
 )
 
 const mcpServerName = "maquette"
 
-// cliMCP runs `maquette-cli mcp`, the stdio MCP server, or `maquette-cli mcp
-// install [--project dir]`, which registers it in the project's .mcp.json.
-func cliMCP(args []string) int {
-	if len(args) == 0 {
-		if err := tools.ServeMCP(); err != nil {
-			fmt.Fprintln(os.Stderr, "mcp:", err)
-			return 1
-		}
-		return 0
+func newMCPCmd() *cobra.Command {
+	var project string
+	cmd := &cobra.Command{
+		Use:   "mcp [--project dir]",
+		Short: "Run a stdio MCP server for the running app or the project's files",
+		Long: `Runs a stdio MCP server. It uses the running Maquette app when there is one,
+and otherwise edits the project's files directly. The project is the git
+repository holding the current directory (the main worktree's folder for a
+linked worktree) unless --project is given. Outside a git repository the
+client's user is asked for the folder.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := mcpserver.Serve(project); err != nil {
+				return failed(cmd.Name(), err)
+			}
+			return nil
+		},
 	}
-	if args[0] != "install" {
-		fmt.Fprintf(os.Stderr, "mcp: unknown subcommand %q\n", args[0])
-		return 2
-	}
-	path := filepath.Join(flagVal(args[1:], "--project", "."), ".mcp.json")
-	added, err := installMCPServer(path)
-	if err != nil {
-		errreport.Capture(err)
-		fmt.Fprintln(os.Stderr, "mcp install:", err)
-		return 1
-	}
-	if added {
-		fmt.Printf("added %q to %s\n", mcpServerName, path)
-	} else {
-		fmt.Printf("%q is already in %s\n", mcpServerName, path)
-	}
-	return 0
+	cmd.PersistentFlags().StringVar(&project, "project", "", "project folder (default: the git repository holding the current directory)")
+	cmd.AddCommand(&cobra.Command{
+		Use:   "install [--project dir]",
+		Short: "Add the MCP server to the project's .mcp.json",
+		Args:  cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			path := filepath.Join(project, ".mcp.json")
+			added, err := installMCPServer(path)
+			if err != nil {
+				errreport.Capture(err)
+				return failed("mcp install", err)
+			}
+			if added {
+				fmt.Printf("added %q to %s\n", mcpServerName, path)
+			} else {
+				fmt.Printf("%q is already in %s\n", mcpServerName, path)
+			}
+			return nil
+		},
+	})
+	return cmd
 }
 
 // installMCPServer adds the maquette server to the .mcp.json at path, creating

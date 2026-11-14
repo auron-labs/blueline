@@ -4,7 +4,7 @@ package editor
 // controls, and the row below it that picks the local agent.
 
 import (
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -26,8 +26,8 @@ func (a *editorApp) agentComposer(c *ui.Context, colors chromePalette, fileOver 
 		ui.Row(c.Key("attachment-" + attachment.Path)).Gap(6).Children(func() {
 			components.Text(c, attachment.Name()).Grow(1).Wrap().FontSize(12)
 			components.Button(c, "×", components.ButtonSecondary).Label("Remove " + attachment.Name()).Disabled(p.running).OnClick(func() {
-				p.attachments = slices.DeleteFunc(p.attachments, func(other tools.Attachment) bool { return other.Path == attachment.Path })
-				discardPasted([]tools.Attachment{attachment})
+				p.attachments = slices.DeleteFunc(p.attachments, func(other toolhost.Attachment) bool { return other.Path == attachment.Path })
+				discardPasted([]toolhost.Attachment{attachment})
 			})
 		})
 	}

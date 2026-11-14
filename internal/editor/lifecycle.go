@@ -13,7 +13,8 @@ import (
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
 	"maquette/internal/session"
-	"maquette/internal/tools"
+	"maquette/internal/toolbus"
+	"maquette/internal/toolhost"
 	"runtime"
 
 	"github.com/egoist/mygo"
@@ -67,11 +68,12 @@ func init() {
 func Run() error {
 	loadPrefs()
 	if dir, err := mygo.App.Path(mygo.PathResources); err == nil {
-		tools.SetResourceDir(dir)
+		toolhost.SetResourceDir(dir)
 	}
 	mygo.Theme.SetSource(mygo.ThemeSource(appPrefs.Appearance))
 
 	mygo.App.SetName("Maquette")
+	moveLegacyHistory()
 
 	items := []*mygo.MenuItem{}
 	if runtime.GOOS == "darwin" {
@@ -108,7 +110,7 @@ func Run() error {
 
 	// the tool bus serves every open document's session on the
 	// app socket, keyed by filePath.
-	if _, err := tools.ServeSocket(appTools, tools.AppSocketPath()); err != nil {
+	if _, err := toolbus.ServeSocket(appTools, toolbus.AppSocketPath()); err != nil {
 		errreport.Capture(err)
 	}
 
@@ -176,7 +178,7 @@ func unregisterEditor(app *editorApp, path string) {
 	appTools.UnregisterSession(path, app.cv.Session)
 }
 
-var appTools = tools.NewHost(appEnv{})
+var appTools = toolhost.NewHost(appEnv{})
 
 // appEnv is the tool environment of the running editor: designs open in
 // windows, and the UI thread owns the tool host's state.
@@ -196,7 +198,7 @@ func (appEnv) RecordVersion(path string, data []byte, reason history.Reason) {
 	recordVersion(path, data, reason)
 }
 
-func (appEnv) OpenBrowser(s *session.Session) (tools.BrowserPage, error) {
+func (appEnv) OpenBrowser(s *session.Session) (toolhost.BrowserPage, error) {
 	for _, pw := range editorWindows {
 		for _, app := range pw.tabs {
 			if app.cv.Session == s {
@@ -204,7 +206,7 @@ func (appEnv) OpenBrowser(s *session.Session) (tools.BrowserPage, error) {
 			}
 		}
 	}
-	return nil, tools.ErrNoBrowser
+	return nil, toolhost.ErrNoBrowser
 }
 
 func (appEnv) OpenDesign(path string) (string, error)       { return openDesignAsTab(path) }

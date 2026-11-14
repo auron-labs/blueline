@@ -4,7 +4,7 @@ import (
 	"context"
 	"maquette/internal/mqt"
 	"maquette/internal/projects"
-	"maquette/internal/tools"
+	"maquette/internal/toolhost"
 	"path/filepath"
 	"testing"
 )
@@ -27,7 +27,7 @@ func TestStoppingOneProjectsAgentLeavesTheOtherRunning(t *testing.T) {
 		cancel context.CancelFunc
 	}
 	start := func(project projects.Project) *run {
-		token, _, err := h.StartTurn(context.Background(), tools.TurnStart{Project: &project, Design: filepath.Join(project.Path, ".maquette", "a.mqt"), Request: "tidy"})
+		token, _, err := h.StartTurn(context.Background(), toolhost.TurnStart{Project: &project, Design: filepath.Join(project.Path, ".maquette", "a.mqt"), Request: "tidy"})
 		if err != nil {
 			t.Fatal(err)
 		}
