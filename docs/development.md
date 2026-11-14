@@ -34,7 +34,7 @@ go build -o bin/maquette-cli ./cmd/maquette-cli
 | `mise run run` | Builds, then runs `bin/maquette`. |
 | `mise run dev` | Runs the app from source with `MAQUETTE_CLI` pointing at a fresh `bin/maquette-cli`. |
 | `mise run dist` | Packages `dist/<os>-<arch>/Maquette.app` with `maquette-cli` bundled inside it. Also copies the same `maquette-cli` to `dist/<os>-<arch>/maquette-cli`. Both ship the icon sets' licences from `docs/third-party`. |
-| `mise run install` | Runs `dist` signed with `MAQUETTE_SIGN_IDENTITY` (default: your Apple Development identity, so macOS keeps Screen Recording allowed across installs; without one the app is signed ad hoc), replaces `Maquette.app` in `MAQUETTE_APP_DIR` (default `/Applications`), and links `maquette-cli` into `MAQUETTE_BIN_DIR` (default `~/.local/bin`). macOS only. |
+| `mise run install` | Runs `dist` signed with `MAQUETTE_SIGN_IDENTITY` (default: your Apple Development identity, so macOS keeps Screen Recording allowed across installs; without one the app is signed ad hoc), replaces `Maquette.app` in `MAQUETTE_APP_DIR` (default `/Applications`), and links `maquette-cli` into `MAQUETTE_BIN_DIR` (default `~/.local/bin`). On Linux and Windows (under Git Bash) it builds only `maquette-cli` into `MAQUETTE_BIN_DIR`. |
 | `mise run test` | Runs `go test ./...` with a temporary `HOME`. |
 | `mise run bench` | Runs the editor benchmarks. |
 | `mise run build:e2e` | Builds `bin/maquette-e2e` (profiling through `MAQUETTE_PPROF`) and `bin/maquette-cli`. |

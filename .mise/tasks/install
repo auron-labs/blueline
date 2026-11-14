@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-#MISE description="Install Maquette. On macOS it builds the app (mise run dist), signs it with MAQUETTE_SIGN_IDENTITY (default: your Apple Development identity), replaces Maquette.app in MAQUETTE_APP_DIR (default /Applications) and links maquette-cli into MAQUETTE_BIN_DIR (default ~/.local/bin); on other platforms it builds maquette-cli straight into MAQUETTE_BIN_DIR"
+#MISE description="Install Maquette. On macOS it builds the app (mise run dist), signs it with MAQUETTE_SIGN_IDENTITY (default: your Apple Development identity), replaces Maquette.app in MAQUETTE_APP_DIR (default /Applications) and links maquette-cli into MAQUETTE_BIN_DIR (default ~/.local/bin); on Linux and Windows (from Git Bash) it builds maquette-cli straight into MAQUETTE_BIN_DIR"
 set -euo pipefail
 
-bin_dir="${MAQUETTE_BIN_DIR:-$HOME/.local/bin}"
+# On Windows this runs under Git Bash, where HOME may be unset.
+bin_dir="${MAQUETTE_BIN_DIR:-${HOME:-$USERPROFILE}/.local/bin}"
 
 if [ "$(go env GOOS)" != "darwin" ]; then
   mkdir -p "$bin_dir"
-  go build -o "$bin_dir/maquette-cli" ./cmd/maquette-cli
-  echo "cli: $bin_dir/maquette-cli"
+  cli="$bin_dir/maquette-cli$(go env GOEXE)"
+  go build -o "$cli" ./cmd/maquette-cli
+  echo "cli: $cli"
 else
   # macOS keeps a granted permission such as Screen Recording by the app's
   # signing identity. An ad hoc signature changes with every build, so each
