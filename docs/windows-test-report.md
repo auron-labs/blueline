@@ -43,13 +43,7 @@ CPU profile of the drag (`go tool pprof -top`, cumulative): `editorApp.view` (`i
 | EditRefresh/multi-screen | 30,487,922 | 31,243,085 |
 | ImageDecode/image-heavy | 659,938,500 | 698,775,952 |
 
-**Proposal (not implemented):** make `CheckFindings` and `BindingErrors` cheap during a gesture. Options:
-
-- compute them only when the checks section or status bar is visible
-- defer them until the drag or typing burst ends
-- revalidate only the subtree that changed
-
-This changes how design checks update, so it needs a product decision. It is not a contained Windows fix.
+**Fixed:** an edit now relays out and re-checks only the top-level layers it changed. The workspace compares each layer's serialized text before and after the edit (`Workspace.EditedLayers`), `Document.Relayout` keeps the untouched layers' expansion and boxes, and the session keeps findings, binding errors, components, slots and font uses per layer. A change outside the layers, to a component, or an undo still invalidates everything. Serialization no longer goes through reflection, and `Validate` walks the document once. Design checks stay live.
 
 ### 2. Panning a zoomed-out large design misses 60 fps (Maquette, every platform)
 
@@ -69,7 +63,7 @@ The pan profile (`pan2.cpu.pprof`, focused on `DrawScaled`) shows:
 
 The comments in `scene_cache.go` explain why the cache does this: zoom is baked into the geometry so clips are not turned into CPU masks, and the scene is snapped to whole pixels. The same profile on Linux (`BenchmarkViewFrame`, raster backend) is no faster.
 
-**Proposal:** cache a canvas larger than the viewport and translate it while panning. Or move the pan into the blit and redraw only the strip that comes into view. This is a design change to the renderer cache, so it is not attempted here.
+**Fixed:** the scene cache keeps two bitmaps. A pan copies the last one shifted by whole pixels and paints only the strip it uncovers. An edit paints only where the re-laid-out layers were and are. Visual bounds persist across paints (`render.Extents`), so a narrow strip no longer measures the whole document. `TestPartialScenePaintMatchesFullPaint` checks that the window is pixel-identical to a full paint.
 
 No idle spinning: the dashboard drew 0 frames over 15 s idle.
 
@@ -79,7 +73,7 @@ Changing scaling while the editor is open: 100→150% ([`editor-150.png`](window
 
 The next redraw fixed it: [`editor-150-after-redraw.png`](windows-test-report/editor-150-after-redraw.png), [`editor-125.png`](windows-test-report/editor-125.png). A cold start at 150% is crisp: [`dashboard-150-fresh.png`](windows-test-report/dashboard-150-fresh.png). Window placement on `WM_DPICHANGED` worked (`internal/windows/window.go:600` in MyGo).
 
-**Likely cause (inferred, not traced):** the first frame at the new scale draws with glyph-atlas entries rasterised at the old scale (`internal/gpu/d3d11/d3d11.go:891`, `syncAtlas`). **Proposal:** report upstream to MyGo. Invalidate the glyph atlas and request a second frame on a DPI change. Maquette has nothing to change here.
+**Likely cause (inferred, not traced):** the first frame at the new scale draws with glyph-atlas entries rasterised at the old scale (`internal/gpu/d3d11/d3d11.go:891`, `syncAtlas`). **Not fixed:** the fix belongs in the MyGo fork (`auron-labs/mygo`, branch `document-hosting`) and needs a Windows machine to reproduce. Invalidate the glyph atlas and request a second frame on a DPI change.
 
 This is the strongest candidate for "odd spacing/rendering" reports from people who move windows between monitors with different scaling. Moving between two physical monitors was not available here.
 
@@ -96,7 +90,7 @@ The fallback has different metrics from what the layout was tuned with. Same `ui
 
 Windows lines are 5–10% taller and use fractional metrics. Segoe UI is also wider than Inter. In the benchmark design this produces "Wrappi / ng label" breaks inside fixed-width cards ([`editor-screens-zoom100.png`](windows-test-report/editor-screens-zoom100.png)). At 100% the chrome had no clipping or overlap from this ([`editor-selected-100.png`](windows-test-report/editor-selected-100.png)).
 
-**Proposal:** embed Inter (SIL OFL) and register it at startup so chrome metrics are the same on every OS. This changes the look on macOS and Linux too, so it needs a decision and is not implemented.
+**Fixed:** Inter's static weights 400–800 are embedded (`internal/fonts`) and registered at startup by the app and the CLI. The licence is in `docs/third-party/inter-LICENSE`. This also changes the chrome on macOS and Linux, where Inter was usually missing too.
 
 ### 5. The test suite is not Windows-clean, and it overwrites the real app data (fixed in part)
 
@@ -115,7 +109,7 @@ Windows lines are 5–10% taller and use fractional metrics. Segoe UI is also wi
 
 ### 6. Agent panel: the Aider ACP adapter fails to start (environment)
 
-`agent: stopping Aider ACP: exit status 1`, `Cannot find module 'C:\Users\Administrator\mqproj\dist\index.js'`. `harness-detect` offers the adapter whenever `node` is on PATH, but then runs the relative path `dist/index.js` from the project folder. Detection should check that the adapter is actually built.
+`agent: stopping Aider ACP: exit status 1`, `Cannot find module 'C:\Users\Administrator\mqproj\dist\index.js'`. `harness-detect` v0.4.0's registry gives `aider-acp` the launch `node dist/index.js`. `DetectInstalledACPLaunches` only checks that the launch's command (`node`) is on PATH, never its arguments, so any machine with Node.js is offered the adapter. Maquette then runs the relative script from the project folder. No other registered launch uses a generic interpreter with a relative script. The fix belongs in `harness-detect`: report no installed launch for `aider-acp`, as its record already notes there is no detection signal.
 
 ## Ruled out
 
@@ -134,7 +128,16 @@ Windows lines are 5–10% taller and use fractional metrics. Segoe UI is also wi
 | `mise run test` failing packages | agent, appdata, cli (build), editor, libraries/seed, mcpserver | agent, cli, editor (`TestSlides`, install), mcpserver: only the "not fixed" items above |
 | real `%APPDATA%\maquette` touched by tests | yes | no (unchanged across the after run) |
 
-App behaviour did not change, so the frame timings above stand as measured.
+Benchmarks of issues 1 and 2 on the 40-screen design, Linux, i7-9700K, `go test ./internal/editor -bench 'DragFrame|InspectorTyping|ViewFrame|EditRefresh'`. These benchmarks run the software rasteriser, which takes about 16 ms of each drag frame and most of each pan frame; on Windows the GPU does that work.
+
+| benchmark | before (ms/frame) | after (ms/frame) |
+|---|---|---|
+| DragFrame | 218 | 40 |
+| InspectorTyping | 227 | 39 |
+| ViewFrame (pan at 9% zoom) | 35 | 18 |
+| EditRefresh/multi-screen | 31 | 16 |
+
+The frame timings measured on Windows above predate these changes.
 
 ## Not tested
 
