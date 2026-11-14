@@ -118,6 +118,16 @@ func (s *Session) invalidateEdited() {
 		s.edited[n] = true
 		delete(s.layerChecks, n)
 	}
+	// EditedLayers omits removed layers; drop their checks too.
+	live := make(map[*mqt.Node]bool, len(s.Doc.Children))
+	for _, n := range s.Doc.Children {
+		live[n] = true
+	}
+	for n := range s.layerChecks {
+		if !live[n] {
+			delete(s.layerChecks, n)
+		}
+	}
 	s.laid = nil
 	s.derived = documentChecks{}
 	// The pending layout accounts for this change.
