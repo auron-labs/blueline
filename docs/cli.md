@@ -44,7 +44,7 @@ The app checks the installed copy at launch and when Settings opens, without a d
 maquette-cli import design.pen [--project dir]
 ```
 
-This converts a pen.dev `.pen` v2.22 file to `.mqt` in the project's `.maquette` folder and prints the new path. The project is the current directory unless you pass `--project`.
+This converts a pen.dev `.pen` v2.22 file to `.mqt` in the project's `.maquette` folder and prints the new path. The project is the git repository holding the current directory (the main worktree's folder in a linked worktree), else the nearest parent folder with a `.maquette` folder, else the current directory. `--project` names the project instead.
 
 - Libraries it imports become `.lib.mqt` files.
 - Its local images are copied along.

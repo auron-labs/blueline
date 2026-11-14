@@ -61,11 +61,11 @@ func clientID() string {
 // is used as given. Otherwise the running app's socket is used if it accepts
 // connections, and if not the tools run in this process on the project.
 func Serve(projectDir string) error {
-	call, root, err := chooseBackend(projectDir)
+	call, root, headless, err := chooseBackend(projectDir)
 	if err != nil {
 		return err
 	}
-	server, err := newServer(call, root)
+	server, err := newServer(call, root, headless)
 	if err != nil {
 		return err
 	}
@@ -78,41 +78,31 @@ func Serve(projectDir string) error {
 }
 
 // chooseBackend picks where tool calls run, and returns the project folder
-// whose tools are offered: "" when it is not known yet.
-func chooseBackend(projectDir string) (backend, string, error) {
+// whose tools are offered: "" when it is not known yet. headless reports that
+// the tools run in this process rather than in the app.
+func chooseBackend(projectDir string) (call backend, root string, headless bool, err error) {
 	explicit := projectDir != ""
 	if !explicit {
 		var err error
 		if projectDir, err = os.Getwd(); err != nil {
-			return nil, "", fmt.Errorf("find the current directory: %w", err)
+			return nil, "", false, fmt.Errorf("find the current directory: %w", err)
 		}
 	}
 	dir, err := filepath.Abs(projectDir)
 	if err != nil {
-		return nil, "", fmt.Errorf("resolve %s: %w", projectDir, err)
+		return nil, "", false, fmt.Errorf("resolve %s: %w", projectDir, err)
 	}
-	root := dir
+	root = dir
 	if !explicit {
-		root = discoverRoot(dir)
+		root = implementation.DiscoverRoot(dir)
 	}
 	if sock := os.Getenv(toolhost.ToolSocketEnv); sock != "" {
-		return relayTo(sock), relayProjectRoot(root), nil
+		return relayTo(sock), relayProjectRoot(root), false, nil
 	}
 	if sock := toolbus.AppSocketPath(); toolbus.Reachable(sock) {
-		return relayTo(sock), relayProjectRoot(root), nil
+		return relayTo(sock), relayProjectRoot(root), false, nil
 	}
-	return headlessBackend(root, dir), root, nil
-}
-
-// discoverRoot is the project folder for a client started in dir: the git
-// repository holding it (the main worktree's folder for a linked worktree),
-// else the nearest folder with a .maquette folder. It is "" when neither
-// exists.
-func discoverRoot(dir string) string {
-	if root := projects.GitRoot(dir); root != "" {
-		return root
-	}
-	return implementation.FindProjectRoot(dir)
+	return headlessBackend(root, dir), root, true, nil
 }
 
 func relayTo(sock string) backend {
@@ -208,8 +198,8 @@ func chosenFolder(responses mcp.InputResponseMap, dir string) (string, error) {
 // runs calls on call. The tracking tools are advertised only when the project
 // at projectRoot tracks implementation. initialize, tools/list and
 // resources/read never run a tool, so they work whichever backend is chosen.
-func newServer(call backend, projectRoot string) (*mcp.Server, error) {
-	definitions, err := toolhost.ToolDefinitions(projectRoot != "" && implementation.Enabled(projectRoot))
+func newServer(call backend, projectRoot string, headless bool) (*mcp.Server, error) {
+	definitions, err := toolhost.ToolDefinitions(projectRoot != "" && implementation.Enabled(projectRoot), headless)
 	if err != nil {
 		return nil, err
 	}

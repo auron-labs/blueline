@@ -72,7 +72,7 @@
    "readOnlyHint": true,
    "title": "Get Maquette app state"
   },
-  "description": "Get info about the current state of the Maquette app, open documents, current user selections and other essential information to get started on a task.",
+  "description": "Get info about the current state of the Maquette app, open documents, current user selections and other essential information to get started on a task. `mode` is \"app\" when the Maquette app is running and \"headless\" when it is not: then designs are edited as files, nothing is shown live, changes are written by `save`, and the browser tool is unavailable.",
   "inputSchema": {
    "properties": {},
    "required": [],

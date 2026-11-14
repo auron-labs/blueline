@@ -79,11 +79,11 @@ func connect(t *testing.T, projectDir string) *mcp.ClientSession {
 
 func connectWith(t *testing.T, projectDir string, options *mcp.ClientOptions) *mcp.ClientSession {
 	t.Helper()
-	call, root, err := chooseBackend(projectDir)
+	call, root, headless, err := chooseBackend(projectDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := newServer(call, root)
+	server, err := newServer(call, root, headless)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,8 +176,12 @@ func TestToolCallsRunInProcessWithoutApp(t *testing.T) {
 	if res := callTool(t, cs, "save", map[string]any{"filePath": filepath.Join(root, "missing.mqt")}); !res.IsError {
 		t.Fatal("saving a design that does not exist succeeded")
 	}
-	if res := callTool(t, cs, "browser", map[string]any{"action": "load-page", "url": "http://localhost:3000"}); !res.IsError {
-		t.Fatal("the browser tool worked without the app")
+	if slices.Contains(toolNames(t, cs), "browser") {
+		t.Fatal("the browser tool is offered without the app")
+	}
+	state := callTool(t, cs, "get_app_state", nil)
+	if state.IsError || !strings.Contains(resultText(t, state), `"mode":"headless"`) {
+		t.Fatalf("get_app_state: %s", resultText(t, state))
 	}
 }
 
@@ -390,4 +394,68 @@ func TestProjectFolderIsAskedOutsideGit(t *testing.T) {
 			t.Fatalf("want an error naming --project: %+v", res)
 		}
 	})
+}
+
+// A project with no .maquette folder has no designs, and creating one makes the
+// folder at the project root, never in the subdirectory the client started in.
+func TestMissingDesignFolderIsCreatedAtTheProjectRoot(t *testing.T) {
+	tempRepo := func(t *testing.T) string {
+		repo := shortDir(t)
+		if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return repo
+	}
+	linkedWorktree := func(t *testing.T) (main, linked string) {
+		main, linked = tempRepo(t), shortDir(t)
+		gitDir := filepath.Join(main, ".git", "worktrees", "linked")
+		if err := os.MkdirAll(gitDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for path, content := range map[string]string{
+			filepath.Join(gitDir, "commondir"): "../..\n",
+			filepath.Join(linked, ".git"):      "gitdir: " + gitDir + "\n",
+		} {
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return main, linked
+	}
+	cases := map[string]func(t *testing.T) (root, start string){
+		"nested directory": func(t *testing.T) (string, string) {
+			repo := tempRepo(t)
+			return repo, filepath.Join(repo, "src", "ui")
+		},
+		"linked worktree": func(t *testing.T) (string, string) {
+			main, linked := linkedWorktree(t)
+			return main, filepath.Join(linked, "src")
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			isolate(t)
+			root, sub := setup(t)
+			if err := os.MkdirAll(sub, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(sub)
+			cs := connect(t, "")
+
+			list := callTool(t, cs, "list_designs", nil)
+			if list.IsError {
+				t.Fatal(resultText(t, list))
+			}
+			create := callTool(t, cs, "create_design", map[string]any{"name": "Landing"})
+			if create.IsError {
+				t.Fatal(resultText(t, create))
+			}
+			if _, err := os.Stat(filepath.Join(root, projects.DesignDirName, "Landing.mqt")); err != nil {
+				t.Fatalf("design not written at the project root: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(sub, projects.DesignDirName)); !os.IsNotExist(err) {
+				t.Fatalf("a design folder was made in the starting directory: %v", err)
+			}
+		})
+	}
 }

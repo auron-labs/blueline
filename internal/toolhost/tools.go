@@ -158,10 +158,14 @@ func (c *toolCall) edit(path string, s *session.Session, run func() (any, error)
 
 // toolNames lists the names of the tools offered to an agent, in the tool
 // table's order. The tracking tools are offered only when tracking is on.
-func toolNames(tracking bool) []string {
+func toolNames(tracking bool) []string { return offeredToolNames(tracking, false) }
+
+// offeredToolNames is toolNames for a host that may be headless, which has no
+// editor window and so no browser.
+func offeredToolNames(tracking, headless bool) []string {
 	var names []string
 	for _, t := range tools {
-		if tracking || !t.tracked {
+		if (tracking || !t.tracked) && (!headless || t.name != browserToolName) {
 			names = append(names, t.name)
 		}
 	}
@@ -171,7 +175,7 @@ func toolNames(tracking bool) []string {
 // ToolNames lists the names of the tools offered for the active project, sorted.
 func (h *Host) ToolNames() []string {
 	project := h.env.ActiveProject()
-	names := toolNames(project != nil && implementation.Enabled(project.Path))
+	names := offeredToolNames(project != nil && implementation.Enabled(project.Path), h.headless())
 	slices.Sort(names)
 	return names
 }

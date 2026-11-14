@@ -101,6 +101,11 @@ func NewHeadlessHost(project *projects.Project, ask func(agent.Permission) (agen
 	return h
 }
 
+func (h *Host) headless() bool {
+	_, ok := h.env.(*headlessEnv)
+	return ok
+}
+
 // RefuseToAsk denies every request for a decision: a headless run has no
 // window to ask the user in.
 func RefuseToAsk(agent.Permission) (agent.Decision, error) { return agent.Deny, errNoWindowToAsk }

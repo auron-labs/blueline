@@ -203,6 +203,13 @@ func Relink(ps []Project, index int, path string) ([]Project, error) {
 
 func DiscoverDesigns(p Project) ([]Design, error) {
 	entries, e := os.ReadDir(DesignDir(p.Path))
+	if errors.Is(e, os.ErrNotExist) {
+		// A project that has no design folder yet has no designs; a project
+		// folder that is gone is an error.
+		if _, statErr := os.Stat(p.Path); statErr == nil {
+			return nil, nil
+		}
+	}
 	if e != nil {
 		return nil, e
 	}
@@ -405,6 +412,9 @@ func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 		return "", err
 	}
 	dir := DesignDir(root)
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: a design folder in the person's project gets ordinary permissions
+		return "", fmt.Errorf("create design folder: %w", err)
+	}
 	ext := ".mqt"
 	name = filepath.Base(name)
 	if strings.HasSuffix(name, ".lib.mqt") {

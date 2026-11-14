@@ -7,6 +7,7 @@ import (
 	"maquette/internal/projects"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -154,5 +155,28 @@ func TestHeadlessRenameRefusals(t *testing.T) {
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("a refused rename disturbed the design: %v", err)
+	}
+}
+
+func TestHeadlessHostReportsModeAndWithholdsBrowser(t *testing.T) {
+	call, _, h := headlessFixture(t)
+	state, errText := call("get_app_state", nil)
+	if errText != "" || state["mode"] != "headless" || state["app"] != "maquette" {
+		t.Fatalf("get_app_state: %v %q", state, errText)
+	}
+	if slices.Contains(h.ToolNames(), "browser") {
+		t.Fatalf("headless tools offer the browser: %v", h.ToolNames())
+	}
+	if _, err := h.Call("browser", json.RawMessage(`{"action":"load-page","url":"http://localhost:3000"}`)); err == nil {
+		t.Fatal("browser ran without the app")
+	}
+
+	appHost := newTestHost(nil)
+	got, err := appHost.Call("get_app_state", nil)
+	if err != nil || got.(map[string]any)["mode"] != "app" {
+		t.Fatalf("app get_app_state: %v %v", got, err)
+	}
+	if !slices.Contains(appHost.ToolNames(), "browser") {
+		t.Fatalf("app tools lack the browser: %v", appHost.ToolNames())
 	}
 }

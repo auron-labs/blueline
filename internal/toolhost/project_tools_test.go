@@ -188,7 +188,7 @@ func TestProjectToolsNeedAProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.callFrom(token, "list_designs", nil); err == nil || strings.Contains(err.Error(), "no Maquette project") {
+	if _, err := h.callFrom(token, "list_designs", nil); err != nil {
 		t.Errorf("turn project not used: %v", err)
 	}
 }

@@ -144,7 +144,11 @@ func (c *toolCall) appState() (any, error) {
 		}
 		docs = append(docs, info)
 	}
-	state := map[string]any{"app": "maquette", "documents": docs}
+	mode := "app"
+	if c.headless() {
+		mode = "headless"
+	}
+	state := map[string]any{"app": "maquette", "mode": mode, "documents": docs}
 	if project, err := c.project(c.turn); err == nil {
 		if vendored := c.projectLibraries(project); len(vendored) > 0 {
 			state["libraries"] = vendored

@@ -97,3 +97,30 @@ func TestExportForAgentsExcludesOtherOutputFlags(t *testing.T) {
 		}
 	}
 }
+
+// import without --project lands in the project root, not the subdirectory the
+// command ran in.
+func TestImportDefaultsToProjectRoot(t *testing.T) {
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(repo, "src")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pen := filepath.Join(t.TempDir(), "in.pen")
+	if err := os.WriteFile(pen, []byte(`{"version":"2.22","children":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(sub)
+	if _, errOut, code := runCLI(t, "", "import", pen); code != 0 {
+		t.Fatalf("import: code %d: %s", code, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(sub, ".maquette")); !os.IsNotExist(err) {
+		t.Fatalf("design folder made in the subdirectory: %v", err)
+	}
+	if entries, err := os.ReadDir(filepath.Join(repo, ".maquette")); err != nil || len(entries) != 1 {
+		t.Fatalf("project root design folder: %v %v", entries, err)
+	}
+}

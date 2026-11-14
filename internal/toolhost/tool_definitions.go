@@ -26,14 +26,14 @@ func toolDefinitions() (map[string]*mcp.Tool, error) {
 
 // ToolDefinitions lists the MCP definitions of the tools offered to an agent,
 // in the tool table's order. The tracking tools are included only when
-// tracking is on.
-func ToolDefinitions(tracking bool) ([]*mcp.Tool, error) {
+// tracking is on, and the browser only when the tools run in the app.
+func ToolDefinitions(tracking, headless bool) ([]*mcp.Tool, error) {
 	definitions, err := toolDefinitions()
 	if err != nil {
 		return nil, err
 	}
 	var offered []*mcp.Tool
-	for _, name := range toolNames(tracking) {
+	for _, name := range offeredToolNames(tracking, headless) {
 		definition, ok := definitions[name]
 		if !ok {
 			return nil, fmt.Errorf("bundled tool definitions: no definition for %s", name)

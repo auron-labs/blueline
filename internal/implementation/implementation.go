@@ -189,6 +189,17 @@ func FindProjectRoot(dir string) string {
 	return ""
 }
 
+// DiscoverRoot is the project folder for a client started in dir: the git
+// repository holding it (the main worktree's folder for a linked worktree),
+// else the nearest folder with a .maquette folder. It is "" when neither
+// exists.
+func DiscoverRoot(dir string) string {
+	if root := projects.GitRoot(dir); root != "" {
+		return root
+	}
+	return FindProjectRoot(dir)
+}
+
 // Linkable returns the node a link may point at: a top-level node of the
 // document, or a component.
 func Linkable(d *mqt.Document, id string) (*mqt.Node, error) {

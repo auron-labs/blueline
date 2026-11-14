@@ -13,7 +13,7 @@ import (
 // client, as an agent's MCP server does, and returns the client's session.
 func connectMCP(t *testing.T, h *Host) *mcp.ClientSession {
 	t.Helper()
-	definitions, err := ToolDefinitions(true)
+	definitions, err := ToolDefinitions(true, false)
 	if err != nil {
 		t.Fatal(err)
 	}
