@@ -675,7 +675,8 @@ func (d *Document) text() (docText, error) {
 	}
 	b.WriteString(",\n  \"children\": [")
 	t.children[0] = b.Len()
-	t.layers, t.spans = d.Children, make([][2]int, len(d.Children))
+	// A copy: Remove shifts d.Children in place, which would rewrite this record.
+	t.layers, t.spans = slices.Clone(d.Children), make([][2]int, len(d.Children))
 	for i, n := range d.Children {
 		if i > 0 {
 			b.WriteByte(',')

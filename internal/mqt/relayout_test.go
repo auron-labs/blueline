@@ -64,4 +64,11 @@ func TestRelayoutOfEditedLayersMatchesFullLayout(t *testing.T) {
 	step("edit text beside an instance", func(d *Document) { d.Find("note").Set("content", "a longer note") }, false)
 	step("edit the component", func(d *Document) { d.Find("label").Set("content", "Hello there") }, true)
 	step("move a layer back", func(d *Document) { d.Find("b").Set("x", 10.) }, false)
+	// Removing a layer that others follow shifts them, but edits none of them.
+	if err := w.EditSimple("delete a middle layer", func(d *Document) { d.Find("a").Remove() }); err != nil {
+		t.Fatal(err)
+	}
+	if layers, all := w.EditedLayers(); all || len(layers) != 0 {
+		t.Fatalf("delete a middle layer: edited %d layers, all = %v", len(layers), all)
+	}
 }
