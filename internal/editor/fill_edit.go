@@ -357,7 +357,9 @@ func (s *canvas) setListProp(e *mqt.Expanded, key, label string, list any) {
 			list = []any{}
 		}
 	}
-	s.WS.EditSimple(label, func(*mqt.Document) { s.setProp(e, key, list) })
+	if err := s.editProps(label, e, func() { s.setProp(e, key, list) }); err != nil {
+		s.Status = err.Error()
+	}
 }
 
 func (cv *canvas) drawFillChrome(p *ui.Painter) {

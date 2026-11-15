@@ -59,7 +59,7 @@ func (s *canvas) bindProperty(e *mqt.Expanded, property, reference string) error
 	if !ok || variable == nil || variable.Type != mqt.PropertyTokenType(property) {
 		return fmt.Errorf("choose a %s token for %s", mqt.PropertyTokenType(property), property)
 	}
-	return s.WS.EditSimple("Bind "+property, func(d *mqt.Document) { s.setBindingValue(e, property, reference) })
+	return s.editProps("Bind "+property, e, func() { s.setBindingValue(e, property, reference) })
 }
 
 func (s *canvas) unlinkProperty(e *mqt.Expanded, property string) error {
@@ -67,7 +67,7 @@ func (s *canvas) unlinkProperty(e *mqt.Expanded, property string) error {
 	if err != nil {
 		return err
 	}
-	return s.WS.EditSimple("Unlink "+property, func(d *mqt.Document) { s.setBindingValue(e, property, value) })
+	return s.editProps("Unlink "+property, e, func() { s.setBindingValue(e, property, value) })
 }
 
 // inspectorField keeps bound values read-only until the user explicitly unlinks.
@@ -92,7 +92,7 @@ func (a *editorApp) inspectorField(c *ui.Context, e *mqt.Expanded, property, lab
 	}
 	commit := func(v any) {
 		s.WS.Coalesce("prop:" + property + ":" + e.Path())
-		a.showError(s.WS.EditSimple("Set "+label, func(d *mqt.Document) { s.setBindingValue(e, property, v) }))
+		a.showError(s.editProps("Set "+label, e, func() { s.setBindingValue(e, property, v) }))
 	}
 	bind := func(ref string) { a.showError(s.bindProperty(e, property, ref)) }
 	unlink := func() { a.showError(s.unlinkProperty(e, property)) }

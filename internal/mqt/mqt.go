@@ -637,7 +637,7 @@ func (n *Node) MarshalJSON() ([]byte, error) {
 // Write emits one node, variable, theme axis and import per line, so an edit
 // to one of them is a one-line diff and unrelated edits merge cleanly.
 func (d *Document) Write(w io.Writer) error {
-	t, err := d.text()
+	t, err := d.text(nil, nil)
 	if err != nil {
 		return err
 	}
@@ -656,8 +656,13 @@ type docText struct {
 
 func (t docText) layer(i int) []byte { return t.bytes[t.spans[i][0]:t.spans[i][1]] }
 
-func (d *Document) text() (docText, error) {
+// text serializes the document. Layers prev holds at the same place, other
+// than those in changed, are copied from prev rather than written again.
+func (d *Document) text(prev *docText, changed map[*Node]bool) (docText, error) {
 	var b bytes.Buffer
+	if prev != nil {
+		b.Grow(len(prev.bytes) + len(prev.bytes)/8)
+	}
 	var t docText
 	jw := newJSONWriter(&b)
 	b.WriteString("{\n  \"version\": ")
@@ -682,7 +687,9 @@ func (d *Document) text() (docText, error) {
 			b.WriteByte(',')
 		}
 		t.spans[i][0] = b.Len()
-		if err := writeNodeLine(jw, n, "    "); err != nil {
+		if prev != nil && i < len(prev.layers) && prev.layers[i] == n && !changed[n] {
+			b.Write(prev.layer(i))
+		} else if err := writeNodeLine(jw, n, "    "); err != nil {
 			return t, err
 		}
 		t.spans[i][1] = b.Len()
@@ -992,7 +999,12 @@ func cloneStringSlices(m map[string][]string) map[string][]string {
 // Validate enforces structural invariants: unique ids, known types,
 // sane geometry where literal, valid refs (existing reusable targets,
 // acyclic), valid descendant paths and import aliases.
-func (d *Document) Validate() error {
+func (d *Document) Validate() error { return d.validate(nil) }
+
+// validate is Validate checking the geometry only of the top-level layers in
+// changed, when it is not nil: an edit confined to them leaves the others'
+// as they were.
+func (d *Document) validate(changed map[*Node]bool) error {
 	if d.Maquette != nil {
 		if d.Maquette.SchemaVersion != 1 {
 			return fmt.Errorf("unsupported maquette schema version %d (supported: 1)", d.Maquette.SchemaVersion)
@@ -1013,7 +1025,8 @@ func (d *Document) Validate() error {
 	var refs []*Node
 	var verr error
 	count := 0
-	d.EachNode(func(n *Node) bool {
+	geometry := true
+	check := func(n *Node) bool {
 		count++
 		if count > 100000 {
 			verr = errors.New("document exceeds 100000 nodes")
@@ -1036,17 +1049,23 @@ func (d *Document) Validate() error {
 			verr = fmt.Errorf("node %q has unknown type %q", n.ID, n.Type)
 			return false
 		}
-		for _, k := range []string{"x", "y", "width", "height", "rotation"} {
-			if v, ok := n.Num(k); ok && (math.IsNaN(v) || math.IsInf(v, 0)) {
-				verr = fmt.Errorf("node %q has non-finite %s", n.ID, k)
-				return false
+		if geometry {
+			for _, k := range []string{"x", "y", "width", "height", "rotation"} {
+				if v, ok := n.Num(k); ok && (math.IsNaN(v) || math.IsInf(v, 0)) {
+					verr = fmt.Errorf("node %q has non-finite %s", n.ID, k)
+					return false
+				}
 			}
 		}
 		if n.Type == "ref" {
 			refs = append(refs, n)
 		}
 		return true
-	})
+	}
+	for _, layer := range d.Children {
+		geometry = changed == nil || changed[layer]
+		layer.Each(check)
+	}
 	if verr != nil {
 		return verr
 	}

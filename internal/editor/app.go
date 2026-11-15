@@ -597,7 +597,7 @@ func (a *editorApp) layerRow(c *ui.Context, e *mqt.Expanded, id string, depth, i
 			eb.Opacity(0)
 		}
 		if eb.Clicked() {
-			s.WS.EditSimple("Set visible", func(*mqt.Document) { s.setProp(e, "enabled", hidden) })
+			a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", hidden) }))
 		}
 	})
 	row.Drag(id)
@@ -617,7 +617,7 @@ func (a *editorApp) layerRow(c *ui.Context, e *mqt.Expanded, id string, depth, i
 			s.duplicate()
 		}
 		if m.Item(hiddenText(hidden)).Chosen() {
-			s.WS.EditSimple("Set visible", func(*mqt.Document) { s.setProp(e, "enabled", hidden) })
+			a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", hidden) }))
 		}
 		if m.Item("Compare with Before").Disabled(s.compareSteps() == 0).Chosen() {
 			s.Sel = []string{id}
@@ -648,9 +648,9 @@ func (cv *canvas) renameTo(e *mqt.Expanded) {
 	if name == "" {
 		return
 	}
-	cv.WS.EditSimple("Rename", func(d *mqt.Document) {
-		cv.setProp(e, "name", name)
-	})
+	if err := cv.editProps("Rename", e, func() { cv.setProp(e, "name", name) }); err != nil {
+		cv.Status = err.Error()
+	}
 }
 
 // dropOnLayer reparents the dragged row onto/into the drop target:
@@ -1422,11 +1422,11 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *mqt.Expanded) {
 	inspectorSection(c, "Actions", func() {
 		clip := n.BoolOr("clip", false)
 		ui.Checkbox(c, &clip, "Clip content").OnChange(func() {
-			s.WS.EditSimple("Set clip", func(d *mqt.Document) { s.setProp(e, "clip", clip) })
+			a.showError(s.editProps("Set clip", e, func() { s.setProp(e, "clip", clip) }))
 		})
 		enabled := n.BoolOr("enabled", true)
 		ui.Checkbox(c, &enabled, "Visible").OnChange(func() {
-			s.WS.EditSimple("Set visible", func(d *mqt.Document) { s.setProp(e, "enabled", enabled) })
+			a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", enabled) }))
 		})
 		a.multiActions(c)
 	})

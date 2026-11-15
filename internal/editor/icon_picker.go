@@ -35,7 +35,7 @@ func (a *editorApp) iconPicker(c *ui.Context, e *mqt.Expanded) {
 	}
 	ui.Select(c.Key("icon-library"), &chosen, labels).Label("Library").OnChange(func() {
 		i := slices.Index(labels, chosen)
-		s.WS.EditSimple("Set icon library", func(d *mqt.Document) { s.setProp(e, "library", icons.Libraries[i].Value) })
+		a.showError(s.editProps("Set icon library", e, func() { s.setProp(e, "library", icons.Libraries[i].Value) }))
 	})
 	if lib != nil && lib.Value == "phosphor" {
 		fieldRow(c, func() { a.numField(c, e, "weight", "Weight", 100, 700) })
@@ -65,7 +65,7 @@ func (a *editorApp) iconPicker(c *ui.Context, e *mqt.Expanded) {
 				button.Background(p.selected)
 			}
 			button.OnClick(func() {
-				s.WS.EditSimple("Set icon", func(d *mqt.Document) { s.setProp(e, "icon", match) })
+				a.showError(s.editProps("Set icon", e, func() { s.setProp(e, "icon", match) }))
 			})
 		}
 	})

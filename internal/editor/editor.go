@@ -428,6 +428,19 @@ func (s *canvas) setProp(e *mqt.Expanded, key string, v any) {
 	e.Node.Set(key, v)
 }
 
+// editProps runs fn, which writes only what setProp writes for e, as one undo
+// step that serializes again only the layer holding it.
+func (cv *canvas) editProps(label string, e *mqt.Expanded, fn func()) error {
+	n := e.Node
+	if ref, _ := cv.RefOwner(e); ref != nil {
+		n = ref
+	}
+	return cv.WS.EditLayers(label, []*mqt.Node{n}, func(*mqt.Document) error {
+		fn()
+		return nil
+	})
+}
+
 func (s *canvas) setDescendant(ref *mqt.Node, path, key string, v any) {
 	desc, _ := ref.Props["descendants"]
 	m, _ := desc.(map[string]any)
