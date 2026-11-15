@@ -12,6 +12,7 @@ import (
 	"maquette/internal/toolhost"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,6 +58,13 @@ type agentPanel struct {
 	skillMenu                          bool        // opened with the control rather than a typed "/"
 	skillDismissed                     string      // prompt for which Esc closed the typed menu
 	skillIndex                         int         // highlighted menu row
+	mentions                           []string    // paths chosen from the @ menu for the next request
+	mentionFiles                       []mentionCandidate
+	mentionOpen                        bool
+	mentionDismissed                   string // prompt for which Esc closed the @ menu
+	mentionIndex                       int
+	caret                              int // caret of the message field when it was last built, in runes
+	completion                         *mentionCompletion
 	conversations                      []*agentConversation
 	scope                              string // folder the conversations are saved in
 	historyOpen                        bool
@@ -152,6 +160,7 @@ func (p *agentPanel) newConversation() {
 	p.endSession()
 	discardPasted(p.attachments)
 	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
+	p.mentions = nil
 	for _, conversation := range p.conversations {
 		if len(conversation.messages) == 0 {
 			p.selected = conversation.id
@@ -286,7 +295,7 @@ func (a *editorApp) composerKey(k ui.TextKey) bool {
 		}
 		return true
 	}
-	return a.skillMenuKey(k)
+	return a.skillMenuKey(k) || a.mentionMenuKey(k)
 }
 
 func (a *editorApp) startAgent() {
@@ -315,7 +324,8 @@ func (a *editorApp) startAgent() {
 		p.notice = err.Error()
 		return
 	}
-	images, attached, err := toolhost.ReadAttachments(p.attachments)
+	mentionedFiles, mentionedDesigns := referencedMentions(dir, p.mentions, request, p.attachments)
+	images, attached, err := toolhost.ReadAttachments(append(slices.Clone(p.attachments), mentionedFiles...))
 	if err != nil {
 		p.notice = err.Error()
 		return
@@ -326,7 +336,7 @@ func (a *editorApp) startAgent() {
 	var token string
 	token, req, err := appTools.StartTurn(ctx, toolhost.TurnStart{
 		Project: project, Design: path, System: a.cv.Doc.DesignSystemContext(), Libraries: a.cv.Doc.LibraryContexts(), WorkDir: dir,
-		Messages: conversation.promptMessages(), Request: request + attached, Selection: selectionPrompt(layers), Skill: skill,
+		Messages: conversation.promptMessages(), Request: request + attached + designReferences(mentionedDesigns), Selection: selectionPrompt(layers), Skill: skill,
 		Images: images, Model: model, Effort: effort,
 		Conversation: conversation.id, SessionID: conversation.sessionFor(provider.Name), Token: conversation.turnToken(),
 		OnSession: func(id string) {
@@ -366,6 +376,7 @@ func (a *editorApp) startAgent() {
 	sent := p.attachments
 	// The turn shows in the transcript, where it may ask for permission.
 	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
+	p.mentions = nil
 	p.cancel, p.running, p.turn, p.live = cancel, true, token, nil
 	go func() {
 		defer errreport.Recover()

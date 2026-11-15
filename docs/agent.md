@@ -65,6 +65,16 @@ Attach PNG or JPEG images and text or source files with the **+** button, or by 
 - Binary files and files over the limit are refused with a message naming the file.
 - If a file has gone by the time you send, the request stops.
 
+### Reference a file or design
+
+Type `@` in the message to reference something in the project. The list offers the project's designs, then its files, and filters as you type. Move with the arrow keys, choose with Enter or a click, and close with Esc. The choice is written into the message as `@path`.
+
+- A referenced file is sent with the request like an attached file, with the same type and size limits. It is read when you send, so the agent sees its current contents.
+- A referenced design is named in the request, and the agent opens it with its tools.
+- A reference you delete from the message is not sent.
+
+The list skips hidden folders and `node_modules`. Outside a project it offers the files next to the design.
+
 ### Use a skill
 
 A skill is a set of written instructions for the agent. Type `/` at the start of the message, or use the **/** button, to pick one for a single request.

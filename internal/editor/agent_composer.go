@@ -40,6 +40,14 @@ func (a *editorApp) agentComposer(c *ui.Context, colors chromePalette, fileOver 
 	if p.skillMenuOpen() {
 		a.skillMenuView(c, colors)
 	}
+	open := a.mentionMenuOpen()
+	if open && !p.mentionOpen {
+		p.mentionFiles = mentionCandidates(a.agentWorkDir(), a.activeProject())
+	}
+	p.mentionOpen = open
+	if open {
+		a.mentionMenuView(c, colors)
+	}
 	card := ui.Column(c).Padding(8).Radius(16).Gap(4).Background(colors.raised)
 	if fileOver {
 		card.Border(2, colors.accent)
@@ -52,7 +60,12 @@ func (a *editorApp) agentComposer(c *ui.Context, colors chromePalette, fileOver 
 		if p.running {
 			placeholder = "Working…"
 		}
-		ui.TextAreaBase(c.Key("agent-prompt"), &p.prompt).Height(56).FillWidth().Padding(4).Placeholder(placeholder).Label("Message to agent").Disabled(p.running).OnTextKey(a.composerKey).OnPaste(p.pasteIntoPrompt)
+		field := ui.TextAreaBase(c.Key("agent-prompt"), &p.prompt).Height(56).FillWidth().Padding(4).Placeholder(placeholder).Label("Message to agent").Disabled(p.running).OnTextKey(a.composerKey).OnPaste(p.pasteIntoPrompt)
+		if completion := p.completion; completion != nil {
+			p.completion = nil
+			field.ReplaceText(completion.start, completion.end, completion.text)
+		}
+		_, p.caret = field.TextSelection()
 		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
 			composerIconButton(c.Key("attach"), colors, lucide.Paperclip(), "Attach files").Disabled(p.running || a.win == nil).OnClick(a.attachAgentFiles)
 			composerIconButton(c.Key("skill"), colors, lucide.Slash(), "Choose skill").Disabled(p.running).OnClick(func() { p.skillMenu = !p.skillMenu })
