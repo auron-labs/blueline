@@ -4,13 +4,13 @@ bun = "1.4.4"
 go = "1.27.3"
 golangci-lint = "2.15.0"
 hk = { version = "2.12.0", workflow = "release.yml" }
-"npm:@ls-lint/ls-lint" = "2.3.2"
+"npm:@ls-lint/ls-lint" = { version = "2.3.2", lazy = true }
 pkl = "0.33.0"
 tombi = "1.11.1"
 
 [tasks.build]
 description = "Build the app and the CLI to bin/maquette and bin/maquette-cli"
-run = "go build -o bin/maquette ./cmd/maquette && go build -o bin/maquette-cli ./cmd/maquette-cli"
+run = "go build -ldflags \"-X maquette/internal/errreport.dsn=$SENTRY_DSN\" -o bin/maquette ./cmd/maquette && go build -ldflags \"-X maquette/internal/errreport.dsn=$SENTRY_DSN\" -o bin/maquette-cli ./cmd/maquette-cli"
 
 [tasks.run]
 description = "Build and run maquette"
@@ -19,12 +19,12 @@ run = "./bin/maquette"
 
 [tasks.dev]
 description = "Run the app from source with MAQUETTE_CLI pointing at bin/maquette-cli"
-run = "go build -o bin/maquette-cli ./cmd/maquette-cli && MAQUETTE_CLI=\"$PWD/bin/maquette-cli\" go run ./cmd/maquette"
+run = "go build -ldflags \"-X maquette/internal/errreport.dsn=$SENTRY_DSN\" -o bin/maquette-cli ./cmd/maquette-cli && MAQUETTE_CLI=\"$PWD/bin/maquette-cli\" go run -ldflags \"-X maquette/internal/errreport.dsn=$SENTRY_DSN\" ./cmd/maquette"
 shell = "bash -c"
 
 [tasks."build:e2e"]
 description = "Build the e2e/profiling binary (pprof via MAQUETTE_PPROF) to bin/maquette-e2e, plus bin/maquette-cli for agent turns"
-run = "go build -tags e2e -o bin/maquette-e2e ./cmd/maquette && go build -o bin/maquette-cli ./cmd/maquette-cli"
+run = "go build -tags e2e -ldflags \"-X maquette/internal/errreport.dsn=$SENTRY_DSN\" -o bin/maquette-e2e ./cmd/maquette && go build -ldflags \"-X maquette/internal/errreport.dsn=$SENTRY_DSN\" -o bin/maquette-cli ./cmd/maquette-cli"
 
 [env]
 BETTERLEAKS_CONFIG = "{{ config_root }}/.betterleaks.toml"

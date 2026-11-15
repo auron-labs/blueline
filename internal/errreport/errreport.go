@@ -1,6 +1,6 @@
 // Package errreport sends Go process errors and panics to Sentry. It is
-// inert unless SENTRY_DSN is set; SENTRY_ENVIRONMENT and SENTRY_RELEASE are
-// read by the SDK itself.
+// inert unless a DSN was linked into the binary at build time (see dsn);
+// SENTRY_ENVIRONMENT and SENTRY_RELEASE are read by the SDK itself.
 package errreport
 
 import (
@@ -16,13 +16,17 @@ import (
 
 const flushTimeout = 2 * time.Second
 
+// dsn is set at build time with -ldflags "-X maquette/internal/errreport.dsn=$SENTRY_DSN".
+// It is linked in, not read at run time, because the app and the MCP servers
+// agents launch start in environments that do not carry the builder's variables.
+var dsn string
+
 var logTimestamp = regexp.MustCompile(`^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d(\.\d+)? `)
 
-// Init starts reporting when SENTRY_DSN is set and returns the function that
+// Init starts reporting when a DSN is linked in and returns the function that
 // flushes pending events; call it before the process exits. Messages written
 // through the standard log package are reported as errors.
 func Init() (flush func()) {
-	dsn := os.Getenv("SENTRY_DSN")
 	if dsn == "" {
 		return func() {}
 	}

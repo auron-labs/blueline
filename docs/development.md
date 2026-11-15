@@ -82,9 +82,9 @@ Each fixture opens a throwaway project built from `fixtures/` and leaves your Ma
 
 ## Error reporting
 
-Set `SENTRY_DSN` to report unexpected errors and panics from the app and from `maquette-cli` to your Sentry project. `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured. Nothing is sent when `SENTRY_DSN` is unset.
+The app and `maquette-cli` report unexpected errors and panics to your Sentry project. The DSN is linked into the binaries at build time from `SENTRY_DSN`; setting it when you run a binary has no effect. `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured at run time. A build made with `SENTRY_DSN` unset sends nothing.
 
-To set it for mise tasks, add it under `[env]` in a `mise.local.toml`, which git ignores.
+To set it for mise tasks, add it under `[env]` in a `mise.local.toml`, which git ignores. When you build without mise, pass `-ldflags "-X maquette/internal/errreport.dsn=$SENTRY_DSN"` to `go build`.
 
 Events carry error text and stack traces. Paths under your home folder are shortened to `~`, and design files are not attached.
 

@@ -22,7 +22,7 @@ linux_has_desktop() {
 build_cli() {
   mkdir -p "$bin_dir"
   cli="$bin_dir/maquette-cli$(go env GOEXE)"
-  go build -o "$cli" ./cmd/maquette-cli
+  go build -ldflags "-X maquette/internal/errreport.dsn=${SENTRY_DSN:-}" -o "$cli" ./cmd/maquette-cli
   echo "cli: $cli"
 }
 

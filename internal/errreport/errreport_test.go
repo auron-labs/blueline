@@ -54,11 +54,13 @@ func (c *collector) dsn() string {
 	return "http://public@" + strings.TrimPrefix(c.URL, "http://") + "/1"
 }
 
-func initWithDSN(t *testing.T, dsn string) (flush func()) {
+func initWithDSN(t *testing.T, value string) (flush func()) {
 	t.Helper()
-	t.Setenv("SENTRY_DSN", dsn)
+	previous := dsn
+	dsn = value
 	flush = Init()
 	t.Cleanup(func() {
+		dsn = previous
 		sentry.CurrentHub().BindClient(nil)
 		log.SetOutput(os.Stderr)
 	})
