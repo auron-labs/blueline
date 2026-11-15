@@ -16,7 +16,7 @@ type fixture struct {
 }
 
 func newFixture(t *testing.T) *fixture {
-	f := &fixture{t: t, path: filepath.Join(t.TempDir(), "design.mqt"), now: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)}
+	f := &fixture{t: t, path: filepath.Join(t.TempDir(), "design.ble"), now: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)}
 	f.store = NewStore(filepath.Join(t.TempDir(), "History"))
 	f.store.Now = func() time.Time { return f.now }
 	return f
@@ -177,7 +177,7 @@ func TestMoveKeepsHistoryUnderNewPath(t *testing.T) {
 	f.record("one", BeforeRestore)
 	f.now = f.now.Add(time.Hour)
 	f.record("two", BeforeRestore)
-	newPath := filepath.Join(filepath.Dir(f.path), "renamed.mqt")
+	newPath := filepath.Join(filepath.Dir(f.path), "renamed.ble")
 	if err := f.store.Move(f.path, newPath); err != nil {
 		t.Fatal(err)
 	}

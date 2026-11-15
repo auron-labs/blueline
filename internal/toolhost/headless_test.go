@@ -1,10 +1,10 @@
 package toolhost
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/history"
+	"blueline/internal/projects"
 	"encoding/json"
-	"maquette/internal/history"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,12 +17,12 @@ import (
 func headlessFixture(t *testing.T) (call func(name string, args map[string]any) (map[string]any, string), root string, h *Host) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root = mqt.CanonicalDocumentPath(t.TempDir())
+	root = ble.CanonicalDocumentPath(t.TempDir())
 	registered, _, err := projects.Register(nil, "Example", root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeSystemFixture(t, filepath.Join(root, ".maquette"), "Romlin")
+	writeSystemFixture(t, filepath.Join(root, ".blueline"), "Romlin")
 	h = NewHeadlessHost(&registered[0], RefuseToAsk)
 	cs := connectMCP(t, h)
 	call = func(name string, args map[string]any) (map[string]any, string) {
@@ -92,7 +92,7 @@ func TestHeadlessRenameKeepsEditsSessionAndHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ps[0].LastDesign = "Login.mqt"
+	ps[0].LastDesign = "Login.ble"
 	if err := projects.Save(ps); err != nil {
 		t.Fatal(err)
 	}
@@ -101,11 +101,11 @@ func TestHeadlessRenameKeepsEditsSessionAndHistory(t *testing.T) {
 	if _, text := call("execute", map[string]any{"filePath": old, "input": "doc.create('rectangle',{width:10,height:10})"}); text != "" {
 		t.Fatal(text)
 	}
-	out, text := call("rename_design", map[string]any{"filePath": old, "name": "Sign in.mqt"})
+	out, text := call("rename_design", map[string]any{"filePath": old, "name": "Sign in.ble"})
 	if text != "" {
 		t.Fatal(text)
 	}
-	renamed := filepath.Join(root, ".maquette", "Sign in.mqt")
+	renamed := filepath.Join(root, ".blueline", "Sign in.ble")
 	if out["filePath"] != renamed || out["previousFilePath"] != old || out["ok"] != true || len(out) != 3 {
 		t.Fatalf("result: %v", out)
 	}
@@ -118,7 +118,7 @@ func TestHeadlessRenameKeepsEditsSessionAndHistory(t *testing.T) {
 	if len(versionsOf(t, renamed)) == 0 || len(versionsOf(t, old)) != 0 {
 		t.Fatal("history did not follow the file")
 	}
-	if ps, _ := projects.Load(); ps[0].LastDesign != "Sign in.mqt" {
+	if ps, _ := projects.Load(); ps[0].LastDesign != "Sign in.ble" {
 		t.Fatalf("remembered design %q", ps[0].LastDesign)
 	}
 
@@ -146,8 +146,8 @@ func TestHeadlessRenameRefusals(t *testing.T) {
 		"taken name":    {"filePath": path, "name": "Notes"},
 		"path in name":  {"filePath": path, "name": "../escape"},
 		"empty name":    {"filePath": path, "name": " "},
-		"design system": {"filePath": filepath.Join(root, ".maquette", "Romlin.lib.mqt"), "name": "Brand"},
-		"outside":       {"filePath": filepath.Join(t.TempDir(), "x.mqt"), "name": "y"},
+		"design system": {"filePath": filepath.Join(root, ".blueline", "Romlin.lib.ble"), "name": "Brand"},
+		"outside":       {"filePath": filepath.Join(t.TempDir(), "x.ble"), "name": "y"},
 	} {
 		if _, text := call("rename_design", args); text == "" {
 			t.Errorf("rename_design accepted %s", name)
@@ -161,7 +161,7 @@ func TestHeadlessRenameRefusals(t *testing.T) {
 func TestHeadlessHostReportsModeAndWithholdsBrowser(t *testing.T) {
 	call, _, h := headlessFixture(t)
 	state, errText := call("get_app_state", nil)
-	if errText != "" || state["mode"] != "headless" || state["app"] != "maquette" {
+	if errText != "" || state["mode"] != "headless" || state["app"] != "blueline" {
 		t.Fatalf("get_app_state: %v %q", state, errText)
 	}
 	if slices.Contains(h.ToolNames(), "browser") {

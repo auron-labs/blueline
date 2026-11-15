@@ -52,7 +52,7 @@ func (s *canvas) importCapture(path string) {
 // captureWindow runs the capture off the UI thread and imports the result
 // back on it.
 func (s *canvas) captureWindow() {
-	tmp, err := os.CreateTemp("", "maquette-capture-*.png")
+	tmp, err := os.CreateTemp("", "blueline-capture-*.png")
 	if err != nil {
 		s.Status = err.Error()
 		return

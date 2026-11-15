@@ -3,11 +3,11 @@ package toolhost
 // browser_page.go: what the browser tool needs of the browser pane's page.
 
 import (
+	"blueline/internal/session"
 	"context"
 	_ "embed"
 	"errors"
 	"fmt"
-	"maquette/internal/session"
 	"time"
 )
 

@@ -33,7 +33,7 @@ func Call(ctx context.Context, sock, clientID, name string, args json.RawMessage
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "unix", sock)
 	if err != nil {
-		return nil, fmt.Errorf("Maquette is not running. Open Maquette with this project, then retry. (%w)", err) //nolint:staticcheck // ST1005: the message is shown to the user as written
+		return nil, fmt.Errorf("Blueline is not running. Open Blueline with this project, then retry. (%w)", err) //nolint:staticcheck // ST1005: the message is shown to the user as written
 	}
 	defer func() { _ = conn.Close() }()
 	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
@@ -52,20 +52,20 @@ func Call(ctx context.Context, sock, clientID, name string, args json.RawMessage
 		return nil, fmt.Errorf("encode tool request: %w", err)
 	}
 	if _, err := conn.Write(append(raw, '\n')); err != nil {
-		return nil, fmt.Errorf("send to Maquette: %w", err)
+		return nil, fmt.Errorf("send to Blueline: %w", err)
 	}
 
 	sc := bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 64<<10), 64<<20)
 	if !sc.Scan() {
 		if err := sc.Err(); err != nil {
-			return nil, fmt.Errorf("read from Maquette: %w", err)
+			return nil, fmt.Errorf("read from Blueline: %w", err)
 		}
-		return nil, errors.New("the connection to Maquette closed without a reply")
+		return nil, errors.New("the connection to Blueline closed without a reply")
 	}
 	var resp response
 	if err := json.Unmarshal(sc.Bytes(), &resp); err != nil {
-		return nil, fmt.Errorf("invalid reply from Maquette: %w", err)
+		return nil, fmt.Errorf("invalid reply from Blueline: %w", err)
 	}
 	if resp.Data.Error != "" {
 		return nil, errors.New(resp.Data.Error)

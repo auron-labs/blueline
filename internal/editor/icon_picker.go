@@ -5,8 +5,8 @@ package editor
 // matches.
 
 import (
-	"maquette/internal/icons"
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
+	"blueline/internal/icons"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -16,7 +16,7 @@ import (
 // iconPickerLimit caps the matches drawn, so a broad query stays cheap.
 const iconPickerLimit = 48
 
-func (a *editorApp) iconPicker(c *ui.Context, e *mqt.Expanded) {
+func (a *editorApp) iconPicker(c *ui.Context, e *ble.Expanded) {
 	s := a.cv
 	p := appPalette(c)
 	library, _ := s.Doc.EvalStr(e.Node, "library", s.Doc.ThemeAt(e))

@@ -4,11 +4,11 @@ package editor
 // action for a project's vendored libraries, plus the dashboard badge.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/libraries"
+	"blueline/internal/projects"
 	"errors"
 	"fmt"
-	"maquette/internal/libraries"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 	"strings"
 	"time"
 
@@ -85,7 +85,7 @@ func (l *projectLibraries) applyUpdate(p projects.Project, store libraries.Store
 	l.refreshStatus(store, true)
 }
 
-func lossSummary(losses []mqt.BindingLoss) string {
+func lossSummary(losses []ble.BindingLoss) string {
 	parts := make([]string, len(losses))
 	for i, loss := range losses {
 		parts[i] = fmt.Sprintf("$%s (%s)", loss.Token, loss.Reason)
@@ -158,7 +158,7 @@ func (d *dashboard) libraryUpdateView(c *ui.Context, p projects.Project, lib pro
 	})
 }
 
-func diffLines(c *ui.Context, muted ui.Color, diff mqt.LibraryDiff) {
+func diffLines(c *ui.Context, muted ui.Color, diff ble.LibraryDiff) {
 	section := func(title string, lines []string) {
 		if len(lines) == 0 {
 			return
@@ -168,7 +168,7 @@ func diffLines(c *ui.Context, muted ui.Color, diff mqt.LibraryDiff) {
 			components.Text(c, line).Wrap().FontSize(12).TextColor(muted)
 		}
 	}
-	names := func(list []mqt.ComponentChange) []string {
+	names := func(list []ble.ComponentChange) []string {
 		out := make([]string, len(list))
 		for i, comp := range list {
 			out[i] = comp.ID
@@ -178,7 +178,7 @@ func diffLines(c *ui.Context, muted ui.Color, diff mqt.LibraryDiff) {
 		}
 		return out
 	}
-	tokens := func(list []mqt.ContractToken) []string {
+	tokens := func(list []ble.ContractToken) []string {
 		out := make([]string, len(list))
 		for i, token := range list {
 			out[i] = fmt.Sprintf("$%s (%s)", token.Name, token.Type)

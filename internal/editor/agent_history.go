@@ -2,10 +2,12 @@ package editor
 
 // Agent conversations are saved under the app's configuration directory, keyed
 // by project, so they survive restarts without being written into a project
-// folder where `.maquette/` discovery or version control could pick them up. A
+// folder where `.blueline/` discovery or version control could pick them up. A
 // conversation outside a project is keyed by its design's path.
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/appdata"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,8 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"maquette/internal/agent"
-	"maquette/internal/appdata"
 	"os"
 	"path/filepath"
 	"regexp"

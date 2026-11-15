@@ -1,0 +1,17 @@
+{
+  "version": "1",
+  "children": [
+    {
+      "id": "page",
+      "type": "browser",
+      "x": 0, "y": 0,
+      "width": 800, "height": 600,
+      "url": "https://example.com/",
+      "zoom": 1,
+      "scrollX": 0, "scrollY": 0,
+      "cornerRadius": 12,
+      "stroke": "#202430",
+      "strokeWidth": 1
+    }
+  ]
+}

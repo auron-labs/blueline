@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
-	"maquette/internal/session"
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"slices"
 	"strings"
 	"testing"
@@ -27,7 +27,7 @@ func selectionSession(t *testing.T) *canvas {
 	t.Helper()
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
-	doc, err := mqt.Parse(strings.NewReader(selectionDoc), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(selectionDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func reorderSession(t *testing.T) *canvas {
 	t.Helper()
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
-	doc, err := mqt.Parse(strings.NewReader(reorderDoc), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(reorderDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestCanvasShowsDocumentChanges(t *testing.T) {
 	x, y := int(bounds.X)+220, int(bounds.Y)+70
 	before := tt.Image().RGBAAt(x, y)
 
-	s.WS.EditSimple("Recolour", func(d *mqt.Document) { d.FindLocal("badge").Set("fill", "#FF0000") })
+	s.WS.EditSimple("Recolour", func(d *ble.Document) { d.FindLocal("badge").Set("fill", "#FF0000") })
 	tt.Frame()
 	after := tt.Image().RGBAAt(x, y)
 	if after == before || after.R != 255 {
@@ -293,7 +293,7 @@ const nestedDoc = `{"version":"1","children":[
 
 func nestedSession(t *testing.T) *canvas {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(nestedDoc), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(nestedDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +302,7 @@ func nestedSession(t *testing.T) *canvas {
 	return s
 }
 
-func childIDs(n *mqt.Node) string {
+func childIDs(n *ble.Node) string {
 	var ids []string
 	for _, k := range n.Children {
 		ids = append(ids, k.ID)
@@ -374,7 +374,7 @@ func TestDrawingInsideAnEnteredFrameIsParentRelative(t *testing.T) {
 	s := nestedSession(t)
 	s.Enter = "box"
 	s.Tool = session.ToolRect
-	s.finishDraw(&gesture{drawR: mqt.Rect{X: 150, Y: 100, W: 40, H: 30}})
+	s.finishDraw(&gesture{drawR: ble.Rect{X: 150, Y: 100, W: 40, H: 30}})
 	if len(s.Sel) != 1 || !strings.HasPrefix(s.Sel[0], "box/") {
 		t.Fatalf("selection after drawing = %v, want the new rectangle inside box", s.Sel)
 	}
@@ -384,7 +384,7 @@ func TestDrawingInsideAnEnteredFrameIsParentRelative(t *testing.T) {
 	}
 
 	s.Tool = session.ToolText
-	s.finishDraw(&gesture{drawR: mqt.Rect{X: 120, Y: 60}})
+	s.finishDraw(&gesture{drawR: ble.Rect{X: 120, Y: 60}})
 	if n := s.FindPath(s.Sel[0]).Node; n.Str("width") != "fit_content" || n.Str("height") != "fit_content" {
 		t.Errorf("text sizing = %v x %v, want fit_content", n.Props["width"], n.Props["height"])
 	}

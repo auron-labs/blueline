@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"maquette/internal/render"
+	"blueline/internal/render"
 	"strings"
 
 	"github.com/egoist/mygo/ui"

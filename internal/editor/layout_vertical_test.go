@@ -1,17 +1,17 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
-	"maquette/internal/session"
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"math"
 	"strings"
 	"testing"
 )
 
 func TestVerticalFlowKeepsWidthAndHeight(t *testing.T) {
-	d := parseFixture(t, "layout-flex.mqt")
-	boxes := d.Layout(mqt.EstimateMeasurer{}).Boxes
-	want := map[string]mqt.Rect{
+	d := parseFixture(t, "layout-flex.ble")
+	boxes := d.Layout(ble.EstimateMeasurer{}).Boxes
+	want := map[string]ble.Rect{
 		"h1": {X: 8, Y: 148, W: 80, H: 20},
 		"h2": {X: 8, Y: 172, W: 40, H: 30},
 	}
@@ -26,7 +26,7 @@ func TestVerticalFlowKeepsWidthAndHeight(t *testing.T) {
 	if len(want) != 0 {
 		t.Fatal("vertical children missing", want)
 	}
-	s := session.New(parseFixture(t, "romlin.mqt"))
+	s := session.New(parseFixture(t, "romlin.ble"))
 	e := s.FindPath("screen/play-card/nested-button")
 	if e == nil || s.Layout().Boxes[e].W != 144 || s.Layout().Boxes[e].H != 44 {
 		t.Fatal("nested Button dimensions were swapped")
@@ -34,9 +34,9 @@ func TestVerticalFlowKeepsWidthAndHeight(t *testing.T) {
 }
 
 func TestWrappedTextUsesResolvedLayoutWidth(t *testing.T) {
-	d := parseFixture(t, "nested-frame.mqt")
-	boxes := d.Layout(mqt.EstimateMeasurer{}).Boxes
-	var title, cta mqt.Rect
+	d := parseFixture(t, "nested-frame.ble")
+	boxes := d.Layout(ble.EstimateMeasurer{}).Boxes
+	var title, cta ble.Rect
 	for e, box := range boxes {
 		if e.Node.ID == "title" {
 			title = box
@@ -54,13 +54,13 @@ func TestWrappedTextUsesResolvedLayoutWidth(t *testing.T) {
 		"top level":       `{"version":"1","children":[{"id":"text","type":"text","textGrowth":"fixed-width","fontSize":20,"width":100,"content":"abcdefghijklmnopqrst"}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			d, err := mqt.Parse(strings.NewReader(document), "")
+			d, err := ble.Parse(strings.NewReader(document), "")
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, height := range []any{nil, 19., "fill_container"} {
 				d.FindLocal("text").Set("height", height)
-				boxes := d.Layout(mqt.EstimateMeasurer{}).Boxes
+				boxes := d.Layout(ble.EstimateMeasurer{}).Boxes
 				for e, box := range boxes {
 					if e.Node.ID != "text" {
 						continue

@@ -1,7 +1,7 @@
 package projects
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +12,7 @@ import (
 func TestProjectRegistryDiscovery(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := t.TempDir()
-	if _, err := os.Stat(filepath.Join(root, ".maquette")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, ".blueline")); !os.IsNotExist(err) {
 		t.Fatal("preview mutated folder")
 	}
 	ps, i, err := Register(nil, "Example", root)
@@ -31,18 +31,18 @@ func TestProjectRegistryDiscovery(t *testing.T) {
 	if err != nil || len(loaded) != 1 || loaded[0].Name != "Example" {
 		t.Fatalf("load: %v %v", loaded, err)
 	}
-	dir := filepath.Join(root, ".maquette")
-	if err := os.WriteFile(filepath.Join(dir, "valid.mqt"), []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
+	dir := filepath.Join(root, ".blueline")
+	if err := os.WriteFile(filepath.Join(dir, "valid.ble"), []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "bad.mqt"), []byte(`invalid`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "bad.ble"), []byte(`invalid`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	designs, err := DiscoverDesigns(ps[0])
 	if err != nil || len(designs) != 2 || designs[0].Err == nil || designs[1].Err != nil {
 		t.Fatalf("discovery: %#v %v", designs, err)
 	}
-	if err := os.Remove(filepath.Join(dir, "bad.mqt")); err != nil {
+	if err := os.Remove(filepath.Join(dir, "bad.ble")); err != nil {
 		t.Fatal(err)
 	}
 	designs, err = DiscoverDesigns(ps[0])
@@ -63,7 +63,7 @@ func TestProjectRegistryDiscovery(t *testing.T) {
 	if err := Save(nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(moved, ".maquette", "valid.mqt")); err != nil {
+	if _, err := os.Stat(filepath.Join(moved, ".blueline", "valid.ble")); err != nil {
 		t.Fatal("removal touched files", err)
 	}
 	if _, _, err := Register(nil, "x", ""); err == nil {
@@ -73,7 +73,7 @@ func TestProjectRegistryDiscovery(t *testing.T) {
 
 func TestProjectWatchRefreshesExternalChanges(t *testing.T) {
 	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, ".maquette"), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(root, ".blueline"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	selections := make(chan Project, 1)
@@ -97,7 +97,7 @@ func TestProjectWatchRefreshesExternalChanges(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("no initial discovery")
 	}
-	if err := os.WriteFile(filepath.Join(root, ".maquette", "new.mqt"), []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".blueline", "new.ble"), []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	timeout := time.After(time.Second)
@@ -120,15 +120,15 @@ func TestProjectDiscoveryMetadataAndLocationErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(root, ".maquette")
-	fixture, err := os.ReadFile(filepath.Join("../../fixtures", "nested-frame.mqt"))
+	dir := filepath.Join(root, ".blueline")
+	fixture, err := os.ReadFile(filepath.Join("../../fixtures", "nested-frame.ble"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "valid.mqt"), fixture, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "valid.ble"), fixture, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "unsupported.mqt"), []byte(`{"version":"0.1","children":[]}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "unsupported.ble"), []byte(`{"version":"0.1","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	designs, err := DiscoverDesigns(ps[0])
@@ -139,13 +139,13 @@ func TestProjectDiscoveryMetadataAndLocationErrors(t *testing.T) {
 		t.Fatalf("metadata: %#v", designs)
 	}
 	conflict := t.TempDir()
-	if err := os.WriteFile(filepath.Join(conflict, ".maquette"), []byte("existing"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(conflict, ".blueline"), []byte("existing"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := Register(ps, "conflict", conflict); err == nil {
 		t.Fatal("accepted a file as the design directory")
 	}
-	if data, err := os.ReadFile(filepath.Join(conflict, ".maquette")); err != nil || string(data) != "existing" {
+	if data, err := os.ReadFile(filepath.Join(conflict, ".blueline")); err != nil || string(data) != "existing" {
 		t.Fatalf("modified conflicting file: %q, %v", data, err)
 	}
 }
@@ -164,7 +164,7 @@ func TestProjectNewAndImportPreserveFilesAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first == second || filepath.Base(second) != "Untitled 2.mqt" {
+	if first == second || filepath.Base(second) != "Untitled 2.ble" {
 		t.Fatalf("collision: %s %s", first, second)
 	}
 	original, err := os.ReadFile(first)
@@ -179,11 +179,11 @@ func TestProjectNewAndImportPreserveFilesAndDependencies(t *testing.T) {
 		t.Fatal(err)
 	}
 	lib := `{"version":"1","children":[{"id":"component","type":"frame","reusable":true,"width":100,"height":100,"fill":{"type":"image","url":"assets/image.png"}}]}`
-	if err := os.WriteFile(filepath.Join(source, "library.mqt"), []byte(lib), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(source, "library.ble"), []byte(lib), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	raw := `{"version":"1","imports":{"ui":"library.mqt"},"children":[{"id":"screen","type":"frame","width":100,"height":100,"fill":{"type":"image","url":"assets/image.png"},"children":[{"id":"ref","type":"ref","ref":"ui:component"}]}]}`
-	sourcePath := filepath.Join(source, "Untitled.mqt")
+	raw := `{"version":"1","imports":{"ui":"library.ble"},"children":[{"id":"screen","type":"frame","width":100,"height":100,"fill":{"type":"image","url":"assets/image.png"},"children":[{"id":"ref","type":"ref","ref":"ui:component"}]}]}`
+	sourcePath := filepath.Join(source, "Untitled.ble")
 	if err := os.WriteFile(sourcePath, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestProjectNewAndImportPreserveFilesAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(imported) != "Untitled 3.mqt" {
+	if filepath.Base(imported) != "Untitled 3.ble" {
 		t.Fatal(imported)
 	}
 	if err := RememberDesign(imported); err != nil {
@@ -208,7 +208,7 @@ func TestProjectNewAndImportPreserveFilesAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := mqt.Parse(f, filepath.Dir(imported))
+	doc, err := ble.Parse(f, filepath.Dir(imported))
 	f.Close()
 	if err != nil {
 		t.Fatal(err)
@@ -248,7 +248,7 @@ func TestImportDesignKeepsMissingImageReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := filepath.Join(t.TempDir(), "gone.mqt")
+	source := filepath.Join(t.TempDir(), "gone.ble")
 	if err := os.WriteFile(source, []byte(`{"version":"1","children":[{"id":"image","type":"rectangle","fill":{"type":"image","url":"missing.png"}}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestImportDesignKeepsMissingImageReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	doc, err := mqt.Parse(f, filepath.Dir(imported))
+	doc, err := ble.Parse(f, filepath.Dir(imported))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,18 +276,18 @@ func TestProjectImportFailureCleansStaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := filepath.Join(t.TempDir(), "bad.mqt")
-	if err := os.WriteFile(source, []byte(`{"version":"1","imports":{"kit":"missing.lib.mqt"},"children":[]}`), 0o600); err != nil {
+	source := filepath.Join(t.TempDir(), "bad.ble")
+	if err := os.WriteFile(source, []byte(`{"version":"1","imports":{"kit":"missing.lib.ble"},"children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ImportDesign(ps[0], source); err == nil {
 		t.Fatal("missing library accepted")
 	}
-	entries, err := os.ReadDir(filepath.Join(ps[0].Path, ".maquette"))
+	entries, err := os.ReadDir(filepath.Join(ps[0].Path, ".blueline"))
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("partial import left behind: %v %v", entries, err)
 	}
-	if err := os.WriteFile(source, []byte(`{"version":"1","imports":{"self":"bad.mqt"},"children":[]}`), 0o600); err != nil {
+	if err := os.WriteFile(source, []byte(`{"version":"1","imports":{"self":"bad.ble"},"children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ImportDesign(ps[0], source); err == nil || !strings.Contains(err.Error(), "cyclic") {
@@ -301,15 +301,15 @@ func TestImportWithoutDependenciesLeavesOnlyTheDesign(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := filepath.Join(t.TempDir(), "plain.mqt")
+	source := filepath.Join(t.TempDir(), "plain.ble")
 	if err := os.WriteFile(source, []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ImportDesign(ps[0], source); err != nil {
 		t.Fatal(err)
 	}
-	entries, err := os.ReadDir(filepath.Join(ps[0].Path, ".maquette"))
-	if err != nil || len(entries) != 1 || entries[0].Name() != "plain.mqt" {
+	entries, err := os.ReadDir(filepath.Join(ps[0].Path, ".blueline"))
+	if err != nil || len(entries) != 1 || entries[0].Name() != "plain.ble" {
 		t.Fatalf("design folder after import: %v %v", entries, err)
 	}
 }
@@ -341,7 +341,7 @@ func TestRenamedDesignKeepsLastDesignAndSystemLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := CreateNamedDesignUsingSystem(ps[0], "Untitled", system, mqt.Theme{})
+	first, err := CreateNamedDesignUsingSystem(ps[0], "Untitled", system, ble.Theme{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,37 +362,37 @@ func TestRenamedDesignKeepsLastDesignAndSystemLink(t *testing.T) {
 		}
 	}
 
-	renamed := filepath.Join(filepath.Dir(first), "Renamed.mqt")
+	renamed := filepath.Join(filepath.Dir(first), "Renamed.ble")
 	if err := os.Rename(first, renamed); err != nil {
 		t.Fatal(err)
 	}
 	if err := RenameRememberedDesign(first, renamed); err != nil {
 		t.Fatal(err)
 	}
-	if loaded, _ := Load(); loaded[0].LastDesign != "Renamed.mqt" {
+	if loaded, _ := Load(); loaded[0].LastDesign != "Renamed.ble" {
 		t.Fatalf("last design %q after renaming it", loaded[0].LastDesign)
 	}
 
 	// Renaming some other design leaves the last design alone.
-	other := filepath.Join(filepath.Dir(second), "Other.mqt")
+	other := filepath.Join(filepath.Dir(second), "Other.ble")
 	if err := os.Rename(second, other); err != nil {
 		t.Fatal(err)
 	}
 	if err := RenameRememberedDesign(second, other); err != nil {
 		t.Fatal(err)
 	}
-	if loaded, _ := Load(); loaded[0].LastDesign != "Renamed.mqt" {
+	if loaded, _ := Load(); loaded[0].LastDesign != "Renamed.ble" {
 		t.Fatalf("last design %q after renaming another", loaded[0].LastDesign)
 	}
 }
 
 func TestDiscoverDesignsReflectsEditedAndRemovedFiles(t *testing.T) {
 	root := t.TempDir()
-	dir := filepath.Join(root, ".maquette")
+	dir := filepath.Join(root, ".blueline")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, "a.mqt")
+	file := filepath.Join(dir, "a.ble")
 	write := func(doc string, mod time.Time) {
 		t.Helper()
 		if err := os.WriteFile(file, []byte(doc), 0o600); err != nil {
@@ -422,7 +422,7 @@ func TestDiscoverDesignsReflectsEditedAndRemovedFiles(t *testing.T) {
 
 func TestWatchDesignsPublishesOnlyChanges(t *testing.T) {
 	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, ".maquette"), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(root, ".blueline"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	selections := make(chan Project, 1)

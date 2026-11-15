@@ -5,8 +5,8 @@ package editor
 // its device presets and the zoom the page shows at.
 
 import (
+	"blueline/internal/toolhost"
 	"fmt"
-	"maquette/internal/toolhost"
 	"math"
 	"net/url"
 )

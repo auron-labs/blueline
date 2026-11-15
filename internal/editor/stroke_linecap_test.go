@@ -1,21 +1,21 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/markup"
+	"blueline/internal/render"
+	"blueline/internal/session"
 	"bytes"
 	"image"
-	"maquette/internal/markup"
-	"maquette/internal/mqt"
-	"maquette/internal/render"
-	"maquette/internal/session"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
-func strokedPathDoc(t *testing.T, strokeProps string) *mqt.Document {
+func strokedPathDoc(t *testing.T, strokeProps string) *ble.Document {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[{"id":"p","type":"path","x":20,"y":40,"width":60,"height":20,
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"p","type":"path","x":20,"y":40,"width":60,"height":20,
 "geometry":"M0 10 L60 10","fill":"#00000000","stroke":"#000000","strokeWidth":16,`+strokeProps+`}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -23,13 +23,13 @@ func strokedPathDoc(t *testing.T, strokeProps string) *mqt.Document {
 	return doc
 }
 
-func renderDoc(doc *mqt.Document) *image.RGBA {
+func renderDoc(doc *ble.Document) *image.RGBA {
 	images := render.NewImageCache()
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Width(100).Height(100).Draw(func(p *ui.Painter, r ui.Rect) {
-			laid := doc.Layout(mqt.EstimateMeasurer{})
+			laid := doc.Layout(ble.EstimateMeasurer{})
 			boxes, roots := laid.Boxes, laid.Roots
-			render.Draw(doc, p, boxes, roots, mqt.EstimateMeasurer{}, images, 1)
+			render.Draw(doc, p, boxes, roots, ble.EstimateMeasurer{}, images, 1)
 		})
 	}, 100, 100)
 	tt.Frame()

@@ -1,11 +1,11 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/projects"
 	"errors"
 	"maps"
-	"maquette/internal/errreport"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 	"path/filepath"
 	"slices"
 
@@ -22,8 +22,8 @@ type systemDocumentDialog struct {
 	project projects.Project
 	title   string
 	source  string
-	system  *mqt.Document
-	modes   mqt.Theme
+	system  *ble.Document
+	modes   ble.Theme
 	err     string
 }
 
@@ -32,8 +32,8 @@ func newSystemDocumentDialog(p projects.Project) systemDocumentDialog {
 }
 
 func newDesignUsingSystemDialog(p projects.Project, path string) systemDocumentDialog {
-	d := systemDocumentDialog{open: true, project: p, source: path, modes: mqt.Theme{}}
-	system, err := mqt.ReadDesignSystem(path)
+	d := systemDocumentDialog{open: true, project: p, source: path, modes: ble.Theme{}}
+	system, err := ble.ReadDesignSystem(path)
 	if err != nil {
 		d.err = err.Error()
 		return d
@@ -54,7 +54,7 @@ func (d *systemDocumentDialog) view(c *ui.Context, create func()) {
 		if d.source == "" {
 			components.Text(c, "System name")
 			components.TextBox(c.Key("system-title"), &d.title, components.TextBoxOptions{}).Label("System name").Disabled(d.busy)
-			components.Text(c, "Saved in your project's .maquette folder as a native .lib.mqt document.").Wrap().TextColor(appPalette(c).muted)
+			components.Text(c, "Saved in your project's .blueline folder as a native .lib.ble document.").Wrap().TextColor(appPalette(c).muted)
 		} else if d.system != nil {
 			components.Text(c, d.system.DesignSystem().Title)
 			components.Text(c, "Choose the design's initial modes. These control the artwork, independently of app appearance.").Wrap().TextColor(appPalette(c).muted)
@@ -86,7 +86,7 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 		return
 	}
 	d.busy, d.err = true, ""
-	p, title, source, modes := d.project, d.title, d.source, mqt.Theme(maps.Clone(d.modes))
+	p, title, source, modes := d.project, d.title, d.source, ble.Theme(maps.Clone(d.modes))
 	go func() {
 		defer errreport.Recover()
 		var path string
@@ -114,8 +114,8 @@ func (a *editorApp) systemAssets(c *ui.Context) {
 	s := a.cv
 	if s.Doc.DesignSystem() != nil && a.doc != nil {
 		a.systemActions(c, a.doc.Path(), false)
-	} else if s.Doc.Maquette != nil && s.Doc.Maquette.DesignSystemAlias != "" {
-		alias := s.Doc.Maquette.DesignSystemAlias
+	} else if s.Doc.Blueline != nil && s.Doc.Blueline.DesignSystemAlias != "" {
+		alias := s.Doc.Blueline.DesignSystemAlias
 		a.systemActions(c, s.Doc.ImportPath(alias), true)
 		if lib := s.Doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
 			a.systemApplyAssets(c, alias, lib)
@@ -150,7 +150,7 @@ func (a *editorApp) systemActions(c *ui.Context, path string, linked bool) {
 }
 
 func (a *editorApp) chooseDesignSystem() {
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: "Choose design system", Filters: []mygo.FileFilter{{Name: "Design systems (.lib.mqt, .lib.pen)", Extensions: []string{"mqt", "pen"}}}})
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: "Choose design system", Filters: []mygo.FileFilter{{Name: "Design systems (.lib.ble, .lib.pen)", Extensions: []string{"ble", "pen"}}}})
 	if err != nil {
 		if !errors.Is(err, mygo.ErrCanceled) {
 			a.systemError = err.Error()

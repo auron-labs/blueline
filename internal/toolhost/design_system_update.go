@@ -5,18 +5,18 @@ package toolhost
 // system as one validated, undoable edit.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"encoding/json"
 	"fmt"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"strings"
 )
 
 // openSystemSession returns the open session of the design system at filePath,
 // opening it first when it is closed. tool prefixes its errors.
 func (h *Host) openSystemSession(turn *agentTurn, tool, filePath string) (*session.Session, error) {
-	if !strings.HasSuffix(strings.ToLower(filePath), ".lib.mqt") {
-		return nil, fmt.Errorf("%s: %q is not a design system (.lib.mqt); edit designs with execute", tool, filePath)
+	if !strings.HasSuffix(strings.ToLower(filePath), ".lib.ble") {
+		return nil, fmt.Errorf("%s: %q is not a design system (.lib.ble); edit designs with execute", tool, filePath)
 	}
 	s, err := h.pickOrOpen(turn, filePath)
 	if err != nil {
@@ -37,7 +37,7 @@ func (c *toolCall) updateDesignSystem() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ops, err := mqt.ParseSystemOps(p.Operations)
+	ops, err := ble.ParseSystemOps(p.Operations)
 	if err != nil {
 		return nil, fmt.Errorf("update_design_system: %w", err)
 	}
@@ -53,7 +53,7 @@ func (c *toolCall) updateDesignSystem() (any, error) {
 		}
 	}
 	apply := func() (any, error) {
-		err := s.WS.Edit("Update design system", func(d *mqt.Document) error { return d.ApplySystemOps(ops) })
+		err := s.WS.Edit("Update design system", func(d *ble.Document) error { return d.ApplySystemOps(ops) })
 		if err != nil {
 			return nil, fmt.Errorf("update_design_system: %w; nothing was changed", err)
 		}
@@ -86,7 +86,7 @@ func (c *toolCall) updateDesignSystem() (any, error) {
 	return out, nil
 }
 
-func tokenChanges(ops []mqt.SystemOp) (renames []TokenRename, removed []string) {
+func tokenChanges(ops []ble.SystemOp) (renames []TokenRename, removed []string) {
 	for _, op := range ops {
 		switch op.Op {
 		case "renameToken":

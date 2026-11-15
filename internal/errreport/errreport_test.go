@@ -91,11 +91,11 @@ func TestCaptureAndLoggedErrorsAreReported(t *testing.T) {
 	log.SetOutput(logWriter{io.Discard})
 
 	Capture(errors.New("export exploded"))
-	log.Printf("history: record %s: %v", "/tmp/a.mqt", errors.New("disk full"))
+	log.Printf("history: record %s: %v", "/tmp/a.ble", errors.New("disk full"))
 	flush()
 
 	joined := strings.Join(c.received(), "\n")
-	for _, want := range []string{"export exploded", "history: record /tmp/a.mqt: disk full"} {
+	for _, want := range []string{"export exploded", "history: record /tmp/a.ble: disk full"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("no envelope mentions %q:\n%s", want, joined)
 		}
@@ -126,7 +126,7 @@ func TestEventsDoNotCarryTheHomeDirectory(t *testing.T) {
 	if err != nil || home == "" {
 		t.Skip("no home directory")
 	}
-	event := scrubHome(&sentry.Event{Message: "open " + home + "/x.mqt"}, nil)
+	event := scrubHome(&sentry.Event{Message: "open " + home + "/x.ble"}, nil)
 	if strings.Contains(event.Message, home) {
 		t.Fatalf("home directory left in %q", event.Message)
 	}

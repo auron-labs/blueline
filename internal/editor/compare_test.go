@@ -15,12 +15,12 @@ package editor
 // temporary directory for review.
 
 import (
+	"blueline/internal/ble"
 	"bytes"
 	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
-	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -50,12 +50,12 @@ type goldenNode struct {
 	Content string  `json:"content,omitempty"`
 }
 
-func collect(d *mqt.Document) []goldenNode {
-	laid := d.Layout(mqt.EstimateMeasurer{})
+func collect(d *ble.Document) []goldenNode {
+	laid := d.Layout(ble.EstimateMeasurer{})
 	boxes, roots := laid.Boxes, laid.Roots
 	var out []goldenNode
-	var walk func(e *mqt.Expanded, prefix string)
-	walk = func(e *mqt.Expanded, prefix string) {
+	var walk func(e *ble.Expanded, prefix string)
+	walk = func(e *ble.Expanded, prefix string) {
 		path := prefix + e.Node.ID
 		gn := goldenNode{Path: path, Type: e.Node.Type}
 		if e.Ref != nil {
@@ -94,7 +94,7 @@ func renderedPath(name string) string {
 	return filepath.Join("../../fixtures", "rendered", name+".png")
 }
 
-func renderFixture(d *mqt.Document) *image.RGBA {
+func renderFixture(d *ble.Document) *image.RGBA {
 	sess := newCanvas(d)
 	app := &editorApp{cv: sess}
 	tt := ui.NewTester(func(c *ui.Context) { app.view(c) }, 1280, 860)
@@ -140,11 +140,11 @@ func firstRenderDifference(got, want image.Image) string {
 
 func TestCompareFixtures(t *testing.T) {
 	names := []string{
-		"nested-frame.mqt", "components.mqt", "layout-flex.mqt",
-		"text-typography.mqt", "appearance.mqt", "themes.mqt",
-		"imports.mqt", "exports.mqt", "browser-node.mqt",
-		"script-node.mqt",
-		"romlin.lib.mqt", "romlin.mqt",
+		"nested-frame.ble", "components.ble", "layout-flex.ble",
+		"text-typography.ble", "appearance.ble", "themes.ble",
+		"imports.ble", "exports.ble", "browser-node.ble",
+		"script-node.ble",
+		"romlin.lib.ble", "romlin.ble",
 	}
 	update := os.Getenv("UPDATE_GOLDEN") == "1"
 	for _, name := range names {
@@ -155,7 +155,7 @@ func TestCompareFixtures(t *testing.T) {
 			}
 			img := renderFixture(d)
 			g := goldenFile{
-				Schema: "maquette-compare-1", Fixture: name,
+				Schema: "blueline-compare-1", Fixture: name,
 				Nodes:    d.NodeCount(),
 				Expanded: collect(d),
 			}
@@ -200,7 +200,7 @@ func TestCompareFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 			if diff := firstRenderDifference(img, reference); diff != "" {
-				failed := filepath.Join(os.TempDir(), "maquette-render-"+name+".png")
+				failed := filepath.Join(os.TempDir(), "blueline-render-"+name+".png")
 				_ = os.WriteFile(failed, encodePNG(t, img), 0o644)
 				t.Fatalf("%s render differs: %s; this render is at %s", name, diff, failed)
 			}
@@ -212,11 +212,11 @@ func TestCompareFixtures(t *testing.T) {
 // recorded class of error.
 func TestCompareMalformed(t *testing.T) {
 	expect := map[string]string{
-		"broken.mqt":      "not a .mqt document",
-		"bad-version.mqt": "unsupported .mqt version",
-		"dup-ids.mqt":     "duplicate id",
-		"missing-ref.mqt": "targets missing node",
-		"cycle.mqt":       "cycle",
+		"broken.ble":      "not a .ble document",
+		"bad-version.ble": "unsupported .ble version",
+		"dup-ids.ble":     "duplicate id",
+		"missing-ref.ble": "targets missing node",
+		"cycle.ble":       "cycle",
 	}
 	for name, want := range expect {
 		t.Run(name, func(t *testing.T) {
@@ -225,7 +225,7 @@ func TestCompareMalformed(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer f.Close()
-			d, err := mqt.Parse(f, "../../fixtures/malformed")
+			d, err := ble.Parse(f, "../../fixtures/malformed")
 			if err == nil {
 				err = d.Validate()
 			}
@@ -269,9 +269,9 @@ func TestDashboardView(t *testing.T) {
 	// Point the recents store at a temp HOME so the test owns it.
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("HOME", tmp)
-	for _, name := range []string{"nested-frame.mqt", "components.mqt", "missing-file.mqt"} {
+	for _, name := range []string{"nested-frame.ble", "components.ble", "missing-file.ble"} {
 		p := filepath.Join(tmp, name)
-		if name != "missing-file.mqt" {
+		if name != "missing-file.ble" {
 			src, err := os.ReadFile(filepath.Join("../../fixtures", name))
 			if err != nil {
 				t.Fatal(err)
@@ -304,7 +304,7 @@ func TestDashboardView(t *testing.T) {
 		t.Fatalf("cards: got %d, want 3 (incl. missing file)", n)
 	}
 	// Removing a recent must preserve its file.
-	target := filepath.Join(tmp, "components.mqt")
+	target := filepath.Join(tmp, "components.ble")
 	removeRecent(target)
 	for _, e := range loadRecents() {
 		if e.Path == target {

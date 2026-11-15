@@ -1,9 +1,9 @@
 package editor
 
 import (
-	"maquette/internal/benchdoc"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
+	"blueline/internal/benchdoc"
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -28,7 +28,7 @@ func newBenchEditor(tb testing.TB) *editorApp {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	doc, err := mqt.Parse(strings.NewReader(string(data)), filepath.Dir(paths.Design))
+	doc, err := ble.Parse(strings.NewReader(string(data)), filepath.Dir(paths.Design))
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -76,16 +76,16 @@ func TestCanvasRelayoutsOnlyWhenDocumentChanges(t *testing.T) {
 // A closed document must not stay reachable from package-level state: the
 // tool host's session map or the window registry.
 func TestClosedDocumentIsReleased(t *testing.T) {
-	var docRef weak.Pointer[mqt.Document]
+	var docRef weak.Pointer[ble.Document]
 	func() {
 		a := newBenchEditor(t)
 		docRef = weak.Make(a.cv.Doc)
 		host := newTestHost(map[string]*session.Session{})
-		host.RegisterSession("", "/tmp/large.mqt", a.cv.Session)
+		host.RegisterSession("", "/tmp/large.ble", a.cv.Session)
 		tt := ui.NewTester(a.view, 1440, 900)
 		tt.Frame()
 		tt.Wheel(800, 400, 0, 10)
-		host.UnregisterSession("/tmp/large.mqt", a.cv.Session)
+		host.UnregisterSession("/tmp/large.ble", a.cv.Session)
 	}()
 	for range 5 {
 		runtime.GC()

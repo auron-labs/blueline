@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"math"
 	"testing"
 
@@ -68,7 +68,7 @@ func TestZoomToolDragFitsRegionCentred(t *testing.T) {
 	r := newZoomRig(t)
 	s := r.a.cv
 	from, to := P{100, 100}, P{300, 200}
-	region := mqt.Rect{X: s.toDoc(from).X, Y: s.toDoc(from).Y, W: 200 / s.zoom, H: 100 / s.zoom}
+	region := ble.Rect{X: s.toDoc(from).X, Y: s.toDoc(from).Y, W: 200 / s.zoom, H: 100 / s.zoom}
 	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, 0)
 	r.drag(from, to, 0)
 	c := P{region.X + region.W/2, region.Y + region.H/2}
@@ -114,7 +114,7 @@ func TestZoomToolNeedsZHeldAndPlainPress(t *testing.T) {
 func TestZoomToolCmdZStillUndoes(t *testing.T) {
 	r := newZoomRig(t)
 	s := r.a.cv
-	if err := s.WS.EditSimple("Edit", func(d *mqt.Document) { d.Find("card").Set("x", 5.0) }); err != nil {
+	if err := s.WS.EditSimple("Edit", func(d *ble.Document) { d.Find("card").Set("x", 5.0) }); err != nil {
 		t.Fatal(err)
 	}
 	d := s.WS.UndoDepth()

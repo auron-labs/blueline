@@ -1,13 +1,13 @@
 package editor
 
 import (
+	"blueline/internal/toolhost"
 	"bytes"
 	"context"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
-	"maquette/internal/toolhost"
 	"strconv"
 	"strings"
 	"testing"

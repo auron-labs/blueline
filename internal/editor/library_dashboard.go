@@ -5,10 +5,10 @@ package editor
 // imports them.
 
 import (
+	"blueline/internal/libraries"
+	"blueline/internal/libraries/seed"
 	"errors"
 	"fmt"
-	"maquette/internal/libraries"
-	"maquette/internal/libraries/seed"
 	"path/filepath"
 	"strings"
 	"time"
@@ -235,7 +235,7 @@ func (d *dashboard) exportLibrary(lib libraries.Library) {
 		return
 	}
 	d.libs.err = ""
-	dest := filepath.Join(parent, strings.TrimSuffix(filepath.Base(lib.Path), ".lib.mqt"))
+	dest := filepath.Join(parent, strings.TrimSuffix(filepath.Base(lib.Path), ".lib.ble"))
 	if err := d.libs.store.Export(lib.ID, dest); err != nil {
 		d.libs.err = err.Error()
 	}

@@ -1,10 +1,10 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/projects"
+	"blueline/internal/toolhost"
 	"context"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/toolhost"
 	"path/filepath"
 	"testing"
 )
@@ -27,11 +27,11 @@ func TestStoppingOneProjectsAgentLeavesTheOtherRunning(t *testing.T) {
 		cancel context.CancelFunc
 	}
 	start := func(project projects.Project) *run {
-		token, _, err := h.StartTurn(context.Background(), toolhost.TurnStart{Project: &project, Design: filepath.Join(project.Path, ".maquette", "a.mqt"), Request: "tidy"})
+		token, _, err := h.StartTurn(context.Background(), toolhost.TurnStart{Project: &project, Design: filepath.Join(project.Path, ".blueline", "a.ble"), Request: "tidy"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := &run{app: &editorApp{cv: newCanvas(mqt.NewDocument())}, token: token}
+		r := &run{app: &editorApp{cv: newCanvas(ble.NewDocument())}, token: token}
 		r.panel = r.app.agent.conversation()
 		r.ctx, r.cancel = context.WithCancel(context.Background())
 		r.app.agent.running, r.app.agent.turn, r.app.agent.cancel = true, token, r.cancel

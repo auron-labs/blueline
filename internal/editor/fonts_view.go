@@ -1,11 +1,11 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"fmt"
-	"maquette/internal/errreport"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -22,14 +22,14 @@ func fontWarning(c *ui.Context, text string) {
 
 // missingFontNote warns under a text layer's Font field when its family is
 // not installed.
-func (a *editorApp) missingFontNote(c *ui.Context, e *mqt.Expanded) {
+func (a *editorApp) missingFontNote(c *ui.Context, e *ble.Expanded) {
 	value := propStr(a.cv.Session, e, "fontFamily")
 	family, missing := session.MissingFont(value)
 	if !missing {
 		return
 	}
 	fontWarning(c, family+" is not installed. Showing "+session.FontFallbackName(value)+".")
-	if _, bound := mqt.VarName(bindingValue(e, "fontFamily")); !bound {
+	if _, bound := ble.VarName(bindingValue(e, "fontFamily")); !bound {
 		components.Button(c, "Replace font", components.ButtonSecondary).Label("Replace " + family).OnClick(func() { a.fontPicker.open = true })
 	}
 }
@@ -57,8 +57,8 @@ func (s *canvas) selectNodes(ids []string) {
 		want[id] = true
 	}
 	var sel []string
-	var walk func(e *mqt.Expanded, prefix string)
-	walk = func(e *mqt.Expanded, prefix string) {
+	var walk func(e *ble.Expanded, prefix string)
+	walk = func(e *ble.Expanded, prefix string) {
 		path := prefix + e.Node.ID
 		if want[e.Node.ID] && s.DocNode(e) != nil {
 			sel = append(sel, path)

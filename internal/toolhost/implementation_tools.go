@@ -5,10 +5,10 @@ package toolhost
 // in code and report whether the design or the code changed since.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/implementation"
+	"blueline/internal/projects"
 	"fmt"
-	"maquette/internal/implementation"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 )
 
 // requireTracking refuses a tracking tool in a project that has not turned
@@ -19,14 +19,14 @@ func (c *toolCall) requireTracking(name string) error {
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	if !implementation.Enabled(project.Path) {
-		return fmt.Errorf("%s: implementation tracking is off for this project; turn on \"Track implementation\" in the project's settings on the Maquette dashboard", name)
+		return fmt.Errorf("%s: implementation tracking is off for this project; turn on \"Track implementation\" in the project's settings on the Blueline dashboard", name)
 	}
 	return nil
 }
 
 // trackedDesign is a design of the project a tracking tool acts on: its name
 // as links record it, and its open session's document, else its file's.
-func (c *toolCall) trackedDesign(project projects.Project, filePath string) (design string, doc *mqt.Document, err error) {
+func (c *toolCall) trackedDesign(project projects.Project, filePath string) (design string, doc *ble.Document, err error) {
 	if design, err = implementation.DesignRel(project.Path, filePath); err != nil {
 		return "", nil, err
 	}
@@ -39,7 +39,7 @@ func (c *toolCall) trackedDesign(project projects.Project, filePath string) (des
 
 // designDocument returns the document of a design of the project, nil when it
 // no longer exists. An open design counts with its unsaved edits.
-func (c *toolCall) designDocument(project projects.Project, design string) (*mqt.Document, error) {
+func (c *toolCall) designDocument(project projects.Project, design string) (*ble.Document, error) {
 	path := implementation.DesignPath(project.Path, design)
 	if key := c.sessionKey(path); key != "" {
 		return c.sessions[key].Doc, nil
@@ -52,7 +52,7 @@ type linkTarget struct {
 	project  projects.Project
 	design   string // as links record it
 	filePath string
-	node     *mqt.Node
+	node     *ble.Node
 }
 
 func (c *toolCall) linkTarget(tool string) (linkTarget, error) {
@@ -153,7 +153,7 @@ func (c *toolCall) implementationStatus() (any, error) {
 		result["unlinked"] = unlinked
 	}
 	entries := []map[string]any{}
-	docs := map[string]*mqt.Document{}
+	docs := map[string]*ble.Document{}
 	for _, l := range links {
 		entry := map[string]any{
 			"filePath": implementation.DesignPath(project.Path, l.Design), "nodeId": l.Node, "stampedAt": l.StampedAt,

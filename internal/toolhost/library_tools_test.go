@@ -1,11 +1,11 @@
 package toolhost
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/libraries"
+	"blueline/internal/libraries/seed"
+	"blueline/internal/projects"
 	"encoding/json"
-	"maquette/internal/libraries"
-	"maquette/internal/libraries/seed"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,13 +31,13 @@ func newLibraryFixture(t *testing.T) *libraryFixture {
 	f := &libraryFixture{t: t, call: call, root: root, h: h, store: libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}}
 	h.UseLibraryStore(f.store)
 
-	acme := mqt.NewDesignSystem("Acme")
-	acme.Variables = map[string]*mqt.Variable{
+	acme := ble.NewDesignSystem("Acme")
+	acme.Variables = map[string]*ble.Variable{
 		"brand":  {Type: "color", Value: "#1F6FEB"},
 		"radius": {Type: "number", Value: json.Number("4")},
 		"ink":    {Type: "color", Value: "#101010"},
 	}
-	f.acme = filepath.Join(root, ".maquette", "Acme.lib.mqt")
+	f.acme = filepath.Join(root, ".blueline", "Acme.lib.ble")
 	if err := WriteDesign(f.acme, acme); err != nil {
 		t.Fatal(err)
 	}
@@ -51,8 +51,8 @@ func (f *libraryFixture) newGlobalKit(name string) libraries.Library {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	f.editGlobal(lib, func(d *mqt.Document) {
-		d.AddChild(nil, &mqt.Node{ID: "button", Type: "frame", Props: map[string]any{
+	f.editGlobal(lib, func(d *ble.Document) {
+		d.AddChild(nil, &ble.Node{ID: "button", Type: "frame", Props: map[string]any{
 			"name": "Button", "reusable": true, "width": 80, "height": 40, "fill": "$primary",
 		}})
 	})
@@ -63,7 +63,7 @@ func (f *libraryFixture) newGlobalKit(name string) libraries.Library {
 	return lib
 }
 
-func (f *libraryFixture) editGlobal(lib libraries.Library, fn func(*mqt.Document)) {
+func (f *libraryFixture) editGlobal(lib libraries.Library, fn func(*ble.Document)) {
 	f.t.Helper()
 	_, doc, err := f.store.Read(lib.ID)
 	if err != nil {
@@ -148,7 +148,7 @@ func TestListLibrariesShowsGlobalAndProjectCopies(t *testing.T) {
 	}
 
 	// Another project path is refused, and no project still lists the store.
-	f.refuses("list_libraries", map[string]any{"projectPath": t.TempDir()}, "not a registered Maquette project")
+	f.refuses("list_libraries", map[string]any{"projectPath": t.TempDir()}, "not a registered Blueline project")
 	testEnv(f.h).active = func() *projects.Project { return nil }
 	noProject := f.must("list_libraries", nil)
 	if len(list(noProject, "global")) != 1 || noProject["project"] != nil || !strings.Contains(noProject["note"].(string), "No project is active") {
@@ -265,7 +265,7 @@ func TestUseAndStopUsingALibrary(t *testing.T) {
 
 func (f *libraryFixture) vendoredPath() string {
 	f.t.Helper()
-	return filepath.Join(f.root, ".maquette", "libraries", "kit", "kit.lib.mqt")
+	return filepath.Join(f.root, ".blueline", "libraries", "kit", "kit.lib.ble")
 }
 
 func TestBindLibraryTokensProposesBeforeApplying(t *testing.T) {
@@ -397,9 +397,9 @@ func TestLibraryUpdateToolsPreviewApplyAndConfirmLocalEdits(t *testing.T) {
 	}
 
 	// Revision 2 drops the Button, adds a Chip and removes the radius token.
-	f.editGlobal(f.kit, func(d *mqt.Document) {
+	f.editGlobal(f.kit, func(d *ble.Document) {
 		d.FindLocal("button").Remove()
-		d.AddChild(nil, &mqt.Node{ID: "chip", Type: "frame", Props: map[string]any{"name": "Chip", "reusable": true, "width": 40, "height": 20, "fill": "$primary"}})
+		d.AddChild(nil, &ble.Node{ID: "chip", Type: "frame", Props: map[string]any{"name": "Chip", "reusable": true, "width": 40, "height": 20, "fill": "$primary"}})
 		if err := d.RemoveContractToken("radius", true); err != nil {
 			t.Fatal(err)
 		}
@@ -428,7 +428,7 @@ func TestLibraryUpdateToolsPreviewApplyAndConfirmLocalEdits(t *testing.T) {
 	// Local edits to the copy need the user's agreement.
 	delete(f.h.sessions, vendored)
 	copyDoc := loadForTest(t, vendored)
-	copyDoc.Variables["private"] = &mqt.Variable{Type: "string", Value: "x"}
+	copyDoc.Variables["private"] = &ble.Variable{Type: "string", Value: "x"}
 	if err := WriteDesign(vendored, copyDoc); err != nil {
 		t.Fatal(err)
 	}
@@ -459,7 +459,7 @@ func TestLibraryUpdateToolsPreviewApplyAndConfirmLocalEdits(t *testing.T) {
 	f.refuses("get_library_update", map[string]any{"library": "ghost"}, "available: kit")
 }
 
-func loadForTest(t *testing.T, path string) *mqt.Document {
+func loadForTest(t *testing.T, path string) *ble.Document {
 	t.Helper()
 	d, err := LoadDesign(path)
 	if err != nil {
@@ -471,7 +471,7 @@ func loadForTest(t *testing.T, path string) *mqt.Document {
 func TestATurnMayEditALibraryItCreatedButNotOthers(t *testing.T) {
 	f := newLibraryFixture(t)
 	project := projects.Project{Name: "Example", Path: f.root}
-	token, err := f.h.beginTurn(&project, filepath.Join(f.root, ".maquette", "Home.mqt"))
+	token, err := f.h.beginTurn(&project, filepath.Join(f.root, ".blueline", "Home.ble"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,13 +503,13 @@ func TestATurnMayEditALibraryItCreatedButNotOthers(t *testing.T) {
 }
 
 func TestLibraryPromptNamesLibrariesCompactly(t *testing.T) {
-	many := make([]mqt.LibraryComponent, 0, 30)
+	many := make([]ble.LibraryComponent, 0, 30)
 	for i := range 30 {
-		many = append(many, mqt.LibraryComponent{ID: "kit:c" + string(rune('a'+i%26)) + string(rune('a'+i/26)), Name: "C"})
+		many = append(many, ble.LibraryComponent{ID: "kit:c" + string(rune('a'+i%26)) + string(rune('a'+i/26)), Name: "C"})
 	}
-	got := libraryPrompt([]mqt.LibraryContext{{
+	got := libraryPrompt([]ble.LibraryContext{{
 		Alias: "kit", Name: "Kit", ComponentCount: 30, Components: many,
-		Contract: []mqt.LibraryContractState{{Name: "primary", Bound: true}, {Name: "radius"}},
+		Contract: []ble.LibraryContractState{{Name: "primary", Bound: true}, {Name: "radius"}},
 	}})
 	for _, want := range []string{`"Kit"`, `alias "kit"`, "kit:caa", "and 18 more", "radius"} {
 		if !strings.Contains(got, want) {

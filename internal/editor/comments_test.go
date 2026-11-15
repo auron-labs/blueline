@@ -1,11 +1,11 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
+	"blueline/internal/toolhost"
 	"bytes"
 	"encoding/json"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
-	"maquette/internal/toolhost"
 	"strings"
 	"testing"
 
@@ -20,7 +20,7 @@ const commentsDoc = `{"version":"1","children":[
 
 func commentSession(t *testing.T) *canvas {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(commentsDoc), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(commentsDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,13 +45,13 @@ func runTool(t *testing.T, h *toolhost.Host, name string, args map[string]any) m
 
 func TestCommentOnRemovedLayerIsListedAsDetached(t *testing.T) {
 	s := commentSession(t)
-	h := newTestHost(map[string]*session.Session{"/p/a.mqt": s.Session})
-	runTool(t, h, "add_comment", map[string]any{"filePath": "/p/a.mqt", "nodeId": "hero", "text": "Fix"})
+	h := newTestHost(map[string]*session.Session{"/p/a.ble": s.Session})
+	runTool(t, h, "add_comment", map[string]any{"filePath": "/p/a.ble", "nodeId": "hero", "text": "Fix"})
 	if err := s.WS.Delete(s.Doc.Find("hero")); err != nil {
 		t.Fatal(err)
 	}
 	s.InvalidateLayout()
-	got := runTool(t, h, "list_comments", map[string]any{"filePath": "/p/a.mqt"})["comments"].([]any)[0].(map[string]any)
+	got := runTool(t, h, "list_comments", map[string]any{"filePath": "/p/a.ble"})["comments"].([]any)[0].(map[string]any)
 	if got["detached"] != true || got["nodeId"] != "hero" {
 		t.Fatalf("comment %v", got)
 	}
@@ -67,11 +67,11 @@ func TestCommentsNeverAppearInRenders(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, anchor := range []string{"hero", ""} {
-		point := (*mqt.CommentPoint)(nil)
+		point := (*ble.CommentPoint)(nil)
 		if anchor == "" {
-			point = &mqt.CommentPoint{X: 20, Y: 20}
+			point = &ble.CommentPoint{X: 20, Y: 20}
 		}
-		if _, err := s.WS.AddComment(mqt.CommentByPerson, "note", anchor, point); err != nil {
+		if _, err := s.WS.AddComment(ble.CommentByPerson, "note", anchor, point); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -103,7 +103,7 @@ func TestCommentToolPinsLayersAndPoints(t *testing.T) {
 	s.saveCommentDraft()
 
 	list := s.Doc.Comments()
-	if len(list) != 2 || list[0].NodeID != "home" || list[1].Point == nil || list[0].Author != mqt.CommentByPerson {
+	if len(list) != 2 || list[0].NodeID != "home" || list[1].Point == nil || list[0].Author != ble.CommentByPerson {
 		t.Fatalf("comments %+v", list)
 	}
 	pins := s.commentPins()
@@ -123,7 +123,7 @@ func TestCommentsPanelFiltersResolvesAndDeletes(t *testing.T) {
 	appPrefs.Appearance = "dark"
 	s := commentSession(t)
 	for _, text := range []string{"First note", "Second note"} {
-		if _, err := s.WS.AddComment(mqt.CommentByPerson, text, "hero", nil); err != nil {
+		if _, err := s.WS.AddComment(ble.CommentByPerson, text, "hero", nil); err != nil {
 			t.Fatal(err)
 		}
 	}

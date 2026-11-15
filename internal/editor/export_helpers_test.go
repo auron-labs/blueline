@@ -1,11 +1,11 @@
 package editor
 
 import (
+	"blueline/internal/markup"
 	"image"
 	"image/draw"
 	"image/png"
 	"io/fs"
-	"maquette/internal/markup"
 	"os"
 	"path/filepath"
 	"testing"

@@ -5,11 +5,11 @@ package toolhost
 // export are pen's; these only choose the system and mode.
 
 import (
+	"blueline/internal/ble"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"maquette/internal/mqt"
 	"slices"
 	"strings"
 )
@@ -17,7 +17,7 @@ import (
 // tokenMode is the theme a token exchange reads or writes: the system's
 // default modes, with mode set on axis. Like the editor's dialog, axis
 // defaults to "mode", else the system's first axis.
-func tokenMode(d *mqt.Document, axis, mode string) mqt.Theme {
+func tokenMode(d *ble.Document, axis, mode string) ble.Theme {
 	theme := d.DefaultTheme()
 	if strings.TrimSpace(mode) == "" {
 		return theme
@@ -26,7 +26,7 @@ func tokenMode(d *mqt.Document, axis, mode string) mqt.Theme {
 	return theme
 }
 
-func tokenDiagnostics(report *mqt.TokenImport) []map[string]string {
+func tokenDiagnostics(report *ble.TokenImport) []map[string]string {
 	out := make([]map[string]string, 0, len(report.Diagnostics))
 	for _, d := range report.Diagnostics {
 		out = append(out, map[string]string{"path": d.Path, "message": d.Message})
@@ -45,7 +45,7 @@ func (c *toolCall) importTokens() (any, error) {
 	if err != nil || len(p.Tokens) == 0 {
 		return nil, errors.New(required)
 	}
-	source, err := mqt.ParseDesignTokens(p.Tokens)
+	source, err := ble.ParseDesignTokens(p.Tokens)
 	if err != nil {
 		return nil, fmt.Errorf("import_tokens: %w", err)
 	}
@@ -92,13 +92,13 @@ func (c *toolCall) importCSSVariables() (any, error) {
 		return map[string]any{
 			"ok": true, "filePath": p.FilePath, "modes": report.Modes,
 			"imported": len(report.Tokens), "tokens": report.Tokens,
-			"skipped": report.Skipped, "diagnostics": tokenDiagnostics(&mqt.TokenImport{Diagnostics: report.Diagnostics}),
+			"skipped": report.Skipped, "diagnostics": tokenDiagnostics(&ble.TokenImport{Diagnostics: report.Diagnostics}),
 		}, nil
 	}
 	return c.edit(p.FilePath, s, apply)
 }
 
-func diagnosticText(plan *mqt.TokenImport) string {
+func diagnosticText(plan *ble.TokenImport) string {
 	if plan == nil || len(plan.Diagnostics) == 0 {
 		return ""
 	}
@@ -128,7 +128,7 @@ func (c *toolCall) exportTokens() (any, error) {
 			return nil, fmt.Errorf("export_tokens: the system has no %s %q; modes: %s", axis, mode, strings.Join(s.Doc.Themes[axis], ", "))
 		}
 	}
-	data, report, err := mqt.ExportDesignTokens(s.Doc, theme)
+	data, report, err := ble.ExportDesignTokens(s.Doc, theme)
 	if err != nil {
 		return nil, fmt.Errorf("export_tokens: %w", err)
 	}

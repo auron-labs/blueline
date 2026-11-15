@@ -4,6 +4,9 @@ package session
 // document, rendering through the real layout+paint pipeline.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/markup"
+	"blueline/internal/render"
 	"bytes"
 	"errors"
 	"image"
@@ -12,9 +15,6 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
-	"maquette/internal/markup"
-	"maquette/internal/mqt"
-	"maquette/internal/render"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,14 +25,14 @@ import (
 
 // exportBox returns the selection's union box, or the whole document's when
 // nothing is selected.
-func (s *Session) exportBox() mqt.Rect {
+func (s *Session) exportBox() ble.Rect {
 	if b, ok := s.SelBox(); ok {
 		return b
 	}
 	return s.documentBox()
 }
 
-func (s *Session) documentBox() mqt.Rect {
+func (s *Session) documentBox() ble.Rect {
 	b, _ := s.Layout().Bounds()
 	return b
 }
@@ -50,7 +50,7 @@ func RenderOffscreen(w, h float64, bg ui.Color, draw func(p *ui.Painter, r ui.Re
 // paintRegion paints the document region box at scale with a transparent
 // backdrop (premultiplied, as image.RGBA is); paint draws the document in
 // its own coordinates.
-func paintRegion(box mqt.Rect, scale float64, paint func(p *ui.Painter)) *image.RGBA {
+func paintRegion(box ble.Rect, scale float64, paint func(p *ui.Painter)) *image.RGBA {
 	return RenderOffscreen(box.W*scale, box.H*scale, ui.Transparent, func(p *ui.Painter, _ ui.Rect) {
 		p.Transform(
 			ui.Scaling(float32(scale), float32(scale)).
@@ -59,7 +59,7 @@ func paintRegion(box mqt.Rect, scale float64, paint func(p *ui.Painter)) *image.
 	})
 }
 
-func (s *Session) renderRegion(box mqt.Rect, scale float64) *image.RGBA {
+func (s *Session) renderRegion(box ble.Rect, scale float64) *image.RGBA {
 	return paintRegion(box, scale, func(p *ui.Painter) {
 		render.DrawVisible(s.Doc, p, s.Layout().Boxes, s.Layout().Roots, render.Measurer{Painter: p}, s.images, scale, &box)
 	})
@@ -143,16 +143,16 @@ func (s *Session) ExportSVG(path string) error {
 
 // selectionRoots is the selected layers without those nested inside another
 // selected layer, or every top-level layer when nothing is selected.
-func (s *Session) selectionRoots() []*mqt.Expanded {
+func (s *Session) selectionRoots() []*ble.Expanded {
 	sel := s.SelectionNodes()
 	if len(sel) == 0 {
 		return s.Layout().Roots
 	}
-	picked := map[*mqt.Expanded]bool{}
+	picked := map[*ble.Expanded]bool{}
 	for _, e := range sel {
 		picked[e] = true
 	}
-	var out []*mqt.Expanded
+	var out []*ble.Expanded
 	for _, e := range sel {
 		nested := false
 		for p := e.Parent; p != nil; p = p.Parent {

@@ -5,8 +5,8 @@ package session
 // one the renderer resolves families against.
 
 import (
+	"blueline/internal/ble"
 	"fmt"
-	"maquette/internal/mqt"
 	"strings"
 	"sync"
 
@@ -90,7 +90,7 @@ func (u MissingFontUse) Summary() string {
 
 // missingFontsIn lists the missing families among a document's font uses,
 // merging values that request the same family.
-func missingFontsIn(uses []mqt.FontUse) []MissingFontUse {
+func missingFontsIn(uses []ble.FontUse) []MissingFontUse {
 	var missing []MissingFontUse
 	index := map[string]int{}
 	for _, u := range uses {

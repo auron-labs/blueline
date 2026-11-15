@@ -1,8 +1,8 @@
 package cli
 
 // A fake Codex for the headless agent tests. A script named codex on PATH
-// re-runs this test binary, which reads the arguments Maquette gives Codex and
-// reaches the tool host through the same MCP relay `maquette-cli mcp` uses.
+// re-runs this test binary, which reads the arguments Blueline gives Codex and
+// reaches the tool host through the same MCP relay `blueline-cli mcp` uses.
 
 import (
 	"bufio"
@@ -20,17 +20,17 @@ import (
 	"time"
 )
 
-// The environment `maquette-cli mcp` reads: the agent turn's token, which becomes the
+// The environment `blueline-cli mcp` reads: the agent turn's token, which becomes the
 // client ID, and the headless run's own tool socket.
 const (
-	agentTurnEnv  = "MAQUETTE_AGENT_TURN"
-	toolSocketEnv = "MAQUETTE_TOOL_SOCKET"
+	agentTurnEnv  = "BLUELINE_AGENT_TURN"
+	toolSocketEnv = "BLUELINE_TOOL_SOCKET"
 )
 
 const (
-	fakeCodexEnv = "MAQUETTE_FAKE_CODEX" // scenario to play
-	fakeLogEnv   = "MAQUETTE_FAKE_LOG"   // file that receives the invocation, as JSON
-	fakeReadyEnv = "MAQUETTE_FAKE_READY" // file the "wait" scenario creates once it has edited
+	fakeCodexEnv = "BLUELINE_FAKE_CODEX" // scenario to play
+	fakeLogEnv   = "BLUELINE_FAKE_LOG"   // file that receives the invocation, as JSON
+	fakeReadyEnv = "BLUELINE_FAKE_READY" // file the "wait" scenario creates once it has edited
 )
 
 func installFakeCodex(t *testing.T, scenario string) (logPath string) {
@@ -46,7 +46,7 @@ func installFakeCodex(t *testing.T, scenario string) (logPath string) {
 	}
 	logPath = filepath.Join(t.TempDir(), "invocation.json")
 	t.Setenv("PATH", bin)
-	t.Setenv("MAQUETTE_CLI", self)
+	t.Setenv("BLUELINE_CLI", self)
 	t.Setenv(fakeCodexEnv, scenario)
 	t.Setenv(fakeLogEnv, logPath)
 	return logPath
@@ -98,7 +98,7 @@ func runFakeCodex(scenario string, args []string) int {
 		switch {
 		case a == "--output-last-message":
 			out = args[i+1]
-		case strings.HasPrefix(a, "mcp_servers.maquette.env="):
+		case strings.HasPrefix(a, "mcp_servers.blueline.env="):
 			for _, m := range regexp.MustCompile(`"([A-Z_]+)"="([^"]*)"`).FindAllStringSubmatch(a, -1) {
 				env[m[1]] = m[2]
 			}
@@ -117,7 +117,7 @@ func runFakeCodex(scenario string, args []string) int {
 		id := fmt.Sprintf("c%d", n)
 		input, _ := json.Marshal(args)
 		event := func(kind, status string) {
-			fmt.Printf(`{"type":"item.%s","item":{"id":%q,"type":"mcp_tool_call","server":"maquette","tool":%q,"arguments":{"description":%q},"status":%q}}`+"\n", kind, id, tool, description, status)
+			fmt.Printf(`{"type":"item.%s","item":{"id":%q,"type":"mcp_tool_call","server":"blueline","tool":%q,"arguments":{"description":%q},"status":%q}}`+"\n", kind, id, tool, description, status)
 		}
 		event("started", "in_progress")
 		text, err := callToolBus(sock, tool, input)
@@ -171,11 +171,11 @@ func runFakeCodex(scenario string, args []string) int {
 		time.Sleep(time.Minute)
 	}
 	say(summary)
-	_ = os.WriteFile(out, []byte(summary), 0o644) //nolint:gosec // G703: Maquette chose this path, as it does for Codex
+	_ = os.WriteFile(out, []byte(summary), 0o644) //nolint:gosec // G703: Blueline chose this path, as it does for Codex
 	return 0
 }
 
-// callToolBus sends one tool_request frame to the tool socket, as `maquette-cli mcp`
+// callToolBus sends one tool_request frame to the tool socket, as `blueline-cli mcp`
 // does for the turn's token, and returns the result as text.
 func callToolBus(sock, tool string, payload []byte) (string, error) {
 	var dialer net.Dialer

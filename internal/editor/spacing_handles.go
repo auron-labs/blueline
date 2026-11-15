@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
-	"maquette/internal/session"
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"math"
 	"reflect"
 	"slices"
@@ -44,7 +44,7 @@ type spaceDrag struct {
 
 // spacingFrame is the frame whose spacing handles apply: a lone selected
 // auto-layout frame under the select tool, drawn upright.
-func (cv *canvas) spacingFrame() (*mqt.Expanded, string, bool) {
+func (cv *canvas) spacingFrame() (*ble.Expanded, string, bool) {
 	nodes := cv.SelectionNodes()
 	if cv.Tool != session.ToolSelect || len(nodes) != 1 || cv.textEdit.active() || cv.pathEdit.active() ||
 		cv.present.active() || cv.spaceDown || cv.zoomDown || cv.zoom < spacingMinZoom {
@@ -115,7 +115,7 @@ func (cv *canvas) spacingHandles(pt P) []spacingHandle {
 	justify, _ := cv.Doc.EvalStr(e.Node, "justifyContent", th)
 	if justify != "space_between" && justify != "space_around" {
 		gap, _ := cv.Doc.EvalNum(e.Node, "gap", th)
-		var flow []mqt.Rect
+		var flow []ble.Rect
 		for _, k := range e.Children {
 			if cv.inFlow(k) {
 				flow = append(flow, cv.layout().Boxes[k])
@@ -212,7 +212,7 @@ func paddingSides(raw any) [4]any {
 		default:
 			item = list[i]
 		}
-		if f, ok := mqt.Number(item); ok {
+		if f, ok := ble.Number(item); ok {
 			item = f
 		} else if item == nil {
 			item = 0.0
@@ -223,7 +223,7 @@ func paddingSides(raw any) [4]any {
 }
 
 func isBound(raw any) bool {
-	_, bound := mqt.VarName(raw)
+	_, bound := ble.VarName(raw)
 	return bound
 }
 
@@ -288,7 +288,7 @@ func (s *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 	v = max(v, 0)
 	d.shown = v
 
-	s.WS.EditSimple(map[bool]string{true: "Set gap", false: "Set padding"}[h.gap], func(*mqt.Document) {
+	s.WS.EditSimple(map[bool]string{true: "Set gap", false: "Set padding"}[h.gap], func(*ble.Document) {
 		if h.gap {
 			s.setProp(e, "gap", v)
 			return

@@ -4,15 +4,15 @@ package editor
 // offers them for browsing and restoring from the editor window.
 
 import (
+	"blueline/internal/appdata"
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/history"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"log"
-	"maquette/internal/appdata"
-	"maquette/internal/errreport"
-	"maquette/internal/history"
-	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
 	"time"
@@ -52,7 +52,7 @@ func recordVersion(path string, data []byte, reason history.Reason) {
 	}
 }
 
-func recordDocumentVersion(doc *mygo.Document[*mqt.Document], reason history.Reason) {
+func recordDocumentVersion(doc *mygo.Document[*ble.Document], reason history.Reason) {
 	if doc.Path() == "" {
 		return
 	}
@@ -67,7 +67,7 @@ func recordDocumentVersion(doc *mygo.Document[*mqt.Document], reason history.Rea
 // trackVersions records a version whenever the document's file is written
 // with its current content, and moves the history along when the file is
 // renamed. It returns the function that stops tracking.
-func trackVersions(doc *mygo.Document[*mqt.Document]) (stop func()) {
+func trackVersions(doc *mygo.Document[*ble.Document]) (stop func()) {
 	path := doc.Path()
 	return doc.OnStateChange(func(st mygo.DocumentState) {
 		if st.Path == "" {
@@ -94,7 +94,7 @@ type savedVersion struct {
 // versionBeforeOpening is the newest version of doc kept in the history that
 // differs from content, the design as it opens, so that comparisons reach past
 // this session's changes; nil when there is none.
-func versionBeforeOpening(doc documentHandle, content *mqt.Document) *savedVersion {
+func versionBeforeOpening(doc documentHandle, content *ble.Document) *savedVersion {
 	path := doc.Path()
 	if path == "" {
 		return nil
@@ -149,13 +149,13 @@ func moveVersions(from, to string) {
 // restoreVersion replaces the session's document with a stored version as
 // one undo step.
 func (s *canvas) restoreVersion(data []byte) error {
-	version, err := mqt.Parse(bytes.NewReader(data), s.Doc.Dir())
+	version, err := ble.Parse(bytes.NewReader(data), s.Doc.Dir())
 	if err != nil {
 		return err
 	}
 	version.ThemeOverride = s.Doc.ThemeOverride
 	s.WS.Coalesce("")
-	if err := s.WS.Edit("Restore version", func(d *mqt.Document) error { d.ReplaceWith(version); return nil }); err != nil {
+	if err := s.WS.Edit("Restore version", func(d *ble.Document) error { d.ReplaceWith(version); return nil }); err != nil {
 		return err
 	}
 	return nil
@@ -198,9 +198,9 @@ func (a *editorApp) selectVersion(i int) {
 		return
 	}
 	data, err := a.readVersion(b.versions[i])
-	var doc *mqt.Document
+	var doc *ble.Document
 	if err == nil {
-		doc, err = mqt.Parse(bytes.NewReader(data), filepath.Dir(b.path))
+		doc, err = ble.Parse(bytes.NewReader(data), filepath.Dir(b.path))
 	}
 	if err != nil {
 		log.Printf("history: preview %s: %v", b.path, err)

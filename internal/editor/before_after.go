@@ -4,10 +4,10 @@ package editor
 // change, split by a divider dragged across it.
 
 import (
+	"blueline/internal/ble"
 	"bytes"
 	"fmt"
 	"log"
-	"maquette/internal/mqt"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
@@ -23,8 +23,8 @@ type compareMode struct {
 	path     string // expanded path of the layer compared, "" when not comparing
 	back     int
 	label    string // names the state before shows
-	before   *mqt.Document
-	laid     *mqt.LaidOut
+	before   *ble.Document
+	laid     *ble.LaidOut
 	position float32 // the divider, from 0 to 100
 
 	beforeScene, afterScene sceneCache
@@ -85,7 +85,7 @@ func (cv *canvas) compareStep(back int) bool {
 			return false
 		}
 	}
-	d, err := mqt.Parse(bytes.NewReader(snapshot), cv.Doc.Dir())
+	d, err := ble.Parse(bytes.NewReader(snapshot), cv.Doc.Dir())
 	if err != nil {
 		cv.Status = fmt.Sprintf("Cannot show this earlier state with the current libraries: %v", err)
 		return false
@@ -143,7 +143,7 @@ func (a *editorApp) compareOverlay(c *ui.Context, canvasEl ui.Element) {
 		if x1 > x0 && y1 > y0 {
 			// Each side paints the canvas background first, so that before
 			// hides after where before is transparent.
-			side := func(sc *sceneCache, d *mqt.Document, layout func() *mqt.LaidOut, gen uint64) func() {
+			side := func(sc *sceneCache, d *ble.Document, layout func() *ble.LaidOut, gen uint64) func() {
 				return func() {
 					ui.Box(c).Fill().Draw(func(pt *ui.Painter, r ui.Rect) {
 						pt.Fill(r, p.canvas, 0)
@@ -154,7 +154,7 @@ func (a *editorApp) compareOverlay(c *ui.Context, canvasEl ui.Element) {
 			}
 			laid := m.laid
 			cmp := components.ImageCompare(c.Key("comparison"), &m.position,
-				side(&m.beforeScene, m.before, func() *mqt.LaidOut { return laid }, 0),
+				side(&m.beforeScene, m.before, func() *ble.LaidOut { return laid }, 0),
 				side(&m.afterScene, s.Doc, s.layout, s.LayoutGen()),
 				components.ImageCompareOptions{BeforeLabel: "Before", AfterLabel: "After", AspectRatio: -1}).
 				Label("Compare " + e.Node.Label() + " with before")

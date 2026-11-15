@@ -1,11 +1,11 @@
 package toolhost
 
 import (
-	"maquette/internal/agent"
-	"maquette/internal/history"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
+	"blueline/internal/agent"
+	"blueline/internal/ble"
+	"blueline/internal/history"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +19,7 @@ func TestCreateDesignSystemOpensItAndRefusesATakenName(t *testing.T) {
 	if errText != "" {
 		t.Fatal(errText)
 	}
-	path := filepath.Join(root, ".maquette", "Brand.lib.mqt")
+	path := filepath.Join(root, ".blueline", "Brand.lib.ble")
 	if out["filePath"] != path || out["designSystem"] != "Brand" || h.sessions[path] == nil {
 		t.Fatalf("created %v; sessions %v", out, h.sessions)
 	}
@@ -54,7 +54,7 @@ func TestCreateDesignSystemOpensItAndRefusesATakenName(t *testing.T) {
 			t.Errorf("taken name error: %s", errText)
 		}
 	}
-	entries, _ := os.ReadDir(filepath.Join(root, ".maquette"))
+	entries, _ := os.ReadDir(filepath.Join(root, ".blueline"))
 	if len(entries) != 3 { // Romlin, Brand, Home
 		t.Fatalf("rejected calls left files behind: %v", entries)
 	}
@@ -74,7 +74,7 @@ type systemDeletion struct {
 func newSystemDeletion(t *testing.T) *systemDeletion {
 	t.Helper()
 	call, root, h := projectToolsFixture(t)
-	d := &systemDeletion{call: call, root: root, h: h, system: filepath.Join(root, ".maquette", "Romlin.lib.mqt")}
+	d := &systemDeletion{call: call, root: root, h: h, system: filepath.Join(root, ".blueline", "Romlin.lib.ble")}
 	h.mu.Lock()
 	d.versions = recordVersions(h)
 	testEnv(h).close = func(path string) { d.closed = append(d.closed, path) }
@@ -121,7 +121,7 @@ func TestDeleteDesignSystemListsAttachedDesignsAndKeepsThemOnAllow(t *testing.T)
 		t.Fatalf("asked %+v", d.asked)
 	}
 	detail := d.asked[0].Detail
-	if !strings.Contains(detail, "Romlin.lib.mqt") || !strings.Contains(detail, "Sign in") || !strings.Contains(detail, "Settings") || strings.Contains(detail, "Notes") {
+	if !strings.Contains(detail, "Romlin.lib.ble") || !strings.Contains(detail, "Sign in") || !strings.Contains(detail, "Settings") || strings.Contains(detail, "Notes") {
 		t.Fatalf("the question names the wrong designs: %q", detail)
 	}
 
@@ -170,9 +170,9 @@ func TestDeleteDesignSystemRejectsWithoutAsking(t *testing.T) {
 	}
 	for name, path := range map[string]string{
 		"plain design":   plain["filePath"].(string),
-		"outside":        filepath.Join(t.TempDir(), ".maquette", "Other.lib.mqt"),
-		"relative":       "Romlin.lib.mqt",
-		"missing system": filepath.Join(d.root, ".maquette", "Ghost.lib.mqt"),
+		"outside":        filepath.Join(t.TempDir(), ".blueline", "Other.lib.ble"),
+		"relative":       "Romlin.lib.ble",
+		"missing system": filepath.Join(d.root, ".blueline", "Ghost.lib.ble"),
 	} {
 		if _, errText := d.call("delete_design_system", map[string]any{"filePath": path}); errText == "" {
 			t.Errorf("%s: deleted", name)
@@ -199,7 +199,7 @@ type updateFixture struct {
 func newUpdateFixture(t *testing.T) *updateFixture {
 	t.Helper()
 	call, root, h := projectToolsFixture(t)
-	path := filepath.Join(root, ".maquette", "Romlin.lib.mqt")
+	path := filepath.Join(root, ".blueline", "Romlin.lib.ble")
 	if _, err := h.env.OpenDesign(path); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func (f *updateFixture) bytes() string {
 
 func (f *updateFixture) value(name, mode string) any {
 	f.t.Helper()
-	v, err := f.s.Doc.Eval("$"+name, mqt.Theme{"mode": mode})
+	v, err := f.s.Doc.Eval("$"+name, ble.Theme{"mode": mode})
 	if err != nil {
 		f.t.Fatalf("$%s in %s: %v", name, mode, err)
 	}
@@ -278,7 +278,7 @@ func TestUpdateDesignSystemAppliesEveryOperationAsOneUndoStep(t *testing.T) {
 	// the old name keeps resolving.
 	doc := f.s.Doc
 	for _, name := range []string{"color.action", "color.brand"} {
-		if target, _ := doc.VariableValue(name, mqt.Theme{"mode": "Cabinet"}); target != "$color.accent" {
+		if target, _ := doc.VariableValue(name, ble.Theme{"mode": "Cabinet"}); target != "$color.accent" {
 			t.Errorf("$%s is bound to %v, want $color.accent", name, target)
 		}
 	}
@@ -289,7 +289,7 @@ func TestUpdateDesignSystemAppliesEveryOperationAsOneUndoStep(t *testing.T) {
 	if system.TextStyles["heading"].Properties["fill"] != "$type.heading.color" || system.TextStyles["heading"].Group != "Headings" {
 		t.Errorf("text style %+v", system.TextStyles["heading"])
 	}
-	if fill, _ := doc.VariableValue("type.heading.color", mqt.Theme{"mode": "Cabinet"}); fill != "$color.accent" {
+	if fill, _ := doc.VariableValue("type.heading.color", ble.Theme{"mode": "Cabinet"}); fill != "$color.accent" {
 		t.Errorf("the style's color token holds %v, want $color.accent", fill)
 	}
 	if f.value("type.heading.size", "Cabinet") != 28. || f.value("type.heading.weight", "Cabinet") != 700. {
@@ -424,8 +424,8 @@ func TestUpdateDesignSystemRejectsNonSystems(t *testing.T) {
 	ops := []any{op("setOverview", map[string]any{"text": "x"})}
 	for name, path := range map[string]string{
 		"design":  design["filePath"].(string),
-		"missing": filepath.Join(filepath.Dir(f.path), "Ghost.lib.mqt"),
-		"outside": filepath.Join(t.TempDir(), "Other.lib.mqt"),
+		"missing": filepath.Join(filepath.Dir(f.path), "Ghost.lib.ble"),
+		"outside": filepath.Join(t.TempDir(), "Other.lib.ble"),
 		"empty":   "",
 	} {
 		if _, errText := f.call("update_design_system", map[string]any{"filePath": path, "operations": ops}); errText == "" {

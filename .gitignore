@@ -1,8 +1,8 @@
-/maquette
+/blueline
 /dist/
 .mygo
 /bin/
 /perf-out/
 .unison.*
-/resources/*/maquette-cli*
+/resources/*/blueline-cli*
 /mise.local.toml

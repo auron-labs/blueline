@@ -4,9 +4,9 @@ package toolhost
 // (the one behind PNG export) painted for an agent to look at.
 
 import (
+	"blueline/internal/ble"
 	"errors"
 	"fmt"
-	"maquette/internal/mqt"
 	"strings"
 )
 
@@ -38,9 +38,9 @@ func (c *toolCall) screenshot() (any, error) {
 	if p.FilePath == "" {
 		return nil, errors.New("get_screenshot: filePath required")
 	}
-	var region *mqt.Rect
+	var region *ble.Rect
 	if r := p.Region; r != nil {
-		region = &mqt.Rect{X: r.X, Y: r.Y, W: r.Width, H: r.Height}
+		region = &ble.Rect{X: r.X, Y: r.Y, W: r.Width, H: r.Height}
 	}
 	s, err := c.pickOrOpen(c.turn, p.FilePath)
 	if err != nil {

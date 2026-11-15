@@ -1,14 +1,14 @@
 package seed
 
 // build.go generates the starter library documents. Each committed
-// *.lib.mqt is Starter.Build's output (see seed_test.go, which fails when
+// *.lib.ble is Starter.Build's output (see seed_test.go, which fails when
 // they differ and rewrites the files with -update).
 
 import (
+	"blueline/internal/ble"
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"maquette/internal/mqt"
 )
 
 type obj = map[string]any
@@ -306,15 +306,15 @@ func shadcnParts() []obj {
 }
 
 // Build is the starter library: sealed at revision 1 with its content hash.
-func (s Starter) Build() (*mqt.Document, error) {
+func (s Starter) Build() (*ble.Document, error) {
 	kids := []any{}
 	for _, c := range s.parts() {
 		kids = append(kids, c)
 	}
 	raw, err := json.Marshal(obj{
-		"version": mqt.FormatVersion,
+		"version": ble.FormatVersion,
 		"themes":  obj{"mode": []string{"Light", "Dark"}},
-		"maquette": obj{
+		"blueline": obj{
 			"schemaVersion": 1,
 			"designSystem":  obj{"title": s.Name},
 			"componentLibrary": obj{
@@ -328,7 +328,7 @@ func (s Starter) Build() (*mqt.Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	doc, err := mqt.Parse(bytes.NewReader(raw), "")
+	doc, err := ble.Parse(bytes.NewReader(raw), "")
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", s.Name, err)
 	}

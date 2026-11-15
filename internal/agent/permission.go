@@ -25,7 +25,7 @@ type Permission struct {
 
 type Permit func(ctx context.Context, p Permission) (Decision, error)
 
-// RequestPermission answers an agent's permission request. Maquette's own tools
+// RequestPermission answers an agent's permission request. Blueline's own tools
 // are allowed: the tool host asks the user before anything destructive. Every
 // other action goes to the user, and is cancelled when there is no one to ask.
 func (c *agentACPClient) RequestPermission(_ context.Context, req acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
@@ -40,7 +40,7 @@ func (c *agentACPClient) RequestPermission(_ context.Context, req acp.RequestPer
 		return acp.RequestPermissionResponse{}, false
 	}
 	cancelled := acp.RequestPermissionResponse{Outcome: acp.NewRequestPermissionOutcomeCancelled()}
-	if maquetteToolName(req.ToolCall) != "" {
+	if bluelineToolName(req.ToolCall) != "" {
 		if response, ok := selected(acp.PermissionOptionKindAllowOnce); ok {
 			return response, nil
 		}
@@ -71,12 +71,12 @@ func (c *agentACPClient) RequestPermission(_ context.Context, req acp.RequestPer
 	return response, nil
 }
 
-// maquetteToolName returns the Maquette tool a call names, or "" when it is not
+// bluelineToolName returns the Blueline tool a call names, or "" when it is not
 // recognisably one. ACP does not standardise MCP tool names; agents that
 // report Claude Code's `mcp__<server>__<tool>` form are recognised, and any
 // other form is asked about like any other action. Titles are not trusted:
 // adapters put shell commands there.
-func maquetteToolName(call acp.ToolCallUpdate) string {
+func bluelineToolName(call acp.ToolCallUpdate) string {
 	prefix := "mcp__" + toolServerName + "__"
 	names := []string{}
 	if call.Name != nil {

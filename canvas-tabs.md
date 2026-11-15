@@ -1,6 +1,6 @@
  ▐▛███▛█   Claude Code v2.1.322
 ▝▜██████▀  Fable 5.2 · Claude Ultra
- ▝▝   ▝▝   ~/Code/maquette
+ ▝▝   ▝▝   ~/Code/blueline
 
   ⎿  SessionStart:startup hook error
   ⎿  Failed with non-blocking status code: bash: 
@@ -28,7 +28,7 @@
 ✻ Cogitated for 20s · done 2:45 PM
 
 › Message from Explore
-  Scouting report for /Users/aaronflorey/Code/maquette. Nothing was modified. No
+  Scouting report for /Users/aaronflorey/Code/blueline. Nothing was modified. No
   `.codegraph/` exists at the repo root, so I used Read/grep throughout. There
   is no `docs/adr/` directory and no GLOSSARY.md anywhere in the repo.
 
@@ -54,7 +54,7 @@
   1. HOW TABS WORK TODAY
 
   (Verified by reading code.)
-  - A tab is a design (a `.mqt` document). Designs in one project share a
+  - A tab is a design (a `.ble` document). Designs in one project share a
   `tabKey` = the project folder: `tabs.go:20-37` (`tabKeyFor`),
   `lifecycle.go:206` (`app := &editorApp{doc: doc, tabKey:
   tabKeyFor(doc.Path())}`).
@@ -129,8 +129,8 @@
   `editorApp`, which is held in `editorApps map[*mygo.Window]*editorApp`
   (`lifecycle.go:132`).
   - Per-document state inside the canvas (session,
-  `internal/session/session.go:22-61`): `WS *mqt.Workspace` (the edit state /
-  undo), `Doc *mqt.Document`, `Save`, `Redraw`, `AfterEdit`, `Sel`, `Enter`,
+  `internal/session/session.go:22-61`): `WS *ble.Workspace` (the edit state /
+  undo), `Doc *ble.Document`, `Save`, `Redraw`, `AfterEdit`, `Sel`, `Enter`,
   `Tool`, `Status`, the layout cache (`laid`, `layoutGen`), agent marks, the
   comment index, `components` and `slots` lists, and missing-font state.
   Per-window state in `canvas` (`editor.go:44-120`): `viewport` (zoom, panX,
@@ -247,9 +247,9 @@
   could render any document given a pointer to the active `editorApp`/`canvas`.
 
   5. HOW MUCH STATE IS IN THE CANVAS VS THE APP MODEL
-  - Document data: the `*mqt.Document` lives in the MyGo
-  `Document[*mqt.Document]` (`lifecycle.go:37-60`). The canvas holds a pointer
-  to it through `session.Session.Doc` plus `WS *mqt.Workspace`. `openCanvas`
+  - Document data: the `*ble.Document` lives in the MyGo
+  `Document[*ble.Document]` (`lifecycle.go:37-60`). The canvas holds a pointer
+  to it through `session.Session.Doc` plus `WS *ble.Workspace`. `openCanvas`
   (`app.go:1557-1582`) also reloads on `doc.OnReload`.
   - Per-document interaction state (selection `Sel`, `Enter`, `Tool`, `Status`,
   layout cache, agent marks, comment index, missing fonts, image cache) is held
@@ -359,4 +359,4 @@
 
 ⏺ Agent "Scout tab/window/canvas architecture" finished · 2m 23s
 
-※ recap: We're working out how to give Maquette real tabs instead of a window per tab; I recommended one window per project with hidden anchor windows. Next: tell me what failed when you reused the canvas, or approve the spike. (disable recaps in /config)
+※ recap: We're working out how to give Blueline real tabs instead of a window per tab; I recommended one window per project with hidden anchor windows. Next: tell me what failed when you reused the canvas, or approve the spike. (disable recaps in /config)

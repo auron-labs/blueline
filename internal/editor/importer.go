@@ -4,10 +4,10 @@ package editor
 // into real layers.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/render"
 	"encoding/xml"
 	"fmt"
-	"maquette/internal/mqt"
-	"maquette/internal/render"
 	"math"
 	"os"
 	"path/filepath"
@@ -67,9 +67,9 @@ func (s *canvas) importImage(src string, pl imagePlacement) error {
 		x, y = math.Round(pl.at.X-w/2), math.Round(pl.at.Y-h/2)
 	}
 	var id string
-	err = s.WS.Edit("Import image", func(d *mqt.Document) error {
+	err = s.WS.Edit("Import image", func(d *ble.Document) error {
 		id = d.NewID("image")
-		n := &mqt.Node{Type: "rectangle", ID: id, Props: map[string]any{
+		n := &ble.Node{Type: "rectangle", ID: id, Props: map[string]any{
 			"name": name, "x": x, "y": y, "width": w, "height": h,
 			"fill": []any{map[string]any{"type": "image", "url": url, "mode": "cover"}},
 		}}
@@ -107,8 +107,8 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 	}
 	ox, oy := s.FreeSpot()
 	newID := s.Doc.IDAllocator()
-	var conv func(x *svgXML, parent *mqt.Node)
-	conv = func(x *svgXML, parent *mqt.Node) {
+	var conv func(x *svgXML, parent *ble.Node)
+	conv = func(x *svgXML, parent *ble.Node) {
 		at := attrMap(x)
 		switch x.XMLName.Local {
 		case "svg", "g":
@@ -161,7 +161,7 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 			parent.Children = append(parent.Children, n)
 		}
 	}
-	rootN := &mqt.Node{Type: "group", ID: newID("svg"), Props: map[string]any{
+	rootN := &ble.Node{Type: "group", ID: newID("svg"), Props: map[string]any{
 		"name": name,
 	}}
 	conv(&root, rootN)
@@ -187,7 +187,7 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 		ch.Set("x", x-minX)
 		ch.Set("y", y-minY)
 	}
-	err := s.WS.Edit("Import SVG", func(d *mqt.Document) error {
+	err := s.WS.Edit("Import SVG", func(d *ble.Document) error {
 		d.AddChild(s.DrawParent(), rootN)
 		return nil
 	})
@@ -220,8 +220,8 @@ func atf(at map[string]string, k string) float64 {
 	return f
 }
 
-func mkNode(newID func(string) string, typ string, at map[string]string, x, y float64) *mqt.Node {
-	n := &mqt.Node{Type: typ, ID: newID(typ), Props: map[string]any{"x": x, "y": y}}
+func mkNode(newID func(string) string, typ string, at map[string]string, x, y float64) *ble.Node {
+	n := &ble.Node{Type: typ, ID: newID(typ), Props: map[string]any{"x": x, "y": y}}
 	if w := atf(at, "width"); w > 0 {
 		n.Set("width", w)
 	}

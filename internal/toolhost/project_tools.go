@@ -1,16 +1,16 @@
 package toolhost
 
 // project_tools.go implements the project tools: list, create, open
-// and rename the designs in a project's .maquette folder. A design is always
+// and rename the designs in a project's .blueline folder. A design is always
 // opened in the editor before it is touched, so the user sees every change
 // and can undo it; the tool host keeps no copy of its own.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"errors"
 	"fmt"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,20 +21,20 @@ import (
 func (h *Host) project(turn *agentTurn) (projects.Project, error) {
 	if turn != nil {
 		if turn.project == nil {
-			return projects.Project{}, errors.New("this design is outside a Maquette project")
+			return projects.Project{}, errors.New("this design is outside a Blueline project")
 		}
 		return *turn.project, nil
 	}
 	if p := h.env.ActiveProject(); p != nil {
 		return *p, nil
 	}
-	return projects.Project{}, errors.New("no Maquette project is active: focus a design in the project, or select the project on the dashboard")
+	return projects.Project{}, errors.New("no Blueline project is active: focus a design in the project, or select the project on the dashboard")
 }
 
 func (h *Host) sessionKey(path string) string {
-	want := mqt.CanonicalDocumentPath(path)
+	want := ble.CanonicalDocumentPath(path)
 	for key := range h.sessions {
-		if mqt.CanonicalDocumentPath(key) == want {
+		if ble.CanonicalDocumentPath(key) == want {
 			return key
 		}
 	}
@@ -53,7 +53,7 @@ func (c *toolCall) listDesigns() (any, error) {
 	systems := map[string]string{} // canonical file → name
 	for _, d := range found {
 		if d.System {
-			systems[mqt.CanonicalDocumentPath(d.Path)] = d.Name
+			systems[ble.CanonicalDocumentPath(d.Path)] = d.Name
 		}
 	}
 	designs, designSystems := []map[string]any{}, []map[string]any{}
@@ -70,7 +70,7 @@ func (c *toolCall) listDesigns() (any, error) {
 		if len(d.Metadata) > 0 {
 			entry["metadata"] = d.Metadata
 		}
-		if name := systems[mqt.CanonicalDocumentPath(d.Uses)]; name != "" {
+		if name := systems[ble.CanonicalDocumentPath(d.Uses)]; name != "" {
 			entry["designSystem"] = name
 		}
 		designs = append(designs, entry)
@@ -157,7 +157,7 @@ func (c *toolCall) createDesignSystem() (any, error) {
 		return nil, err
 	}
 	for _, d := range found {
-		if strings.EqualFold(filepath.Base(d.Path), title+".lib.mqt") || (d.System && strings.EqualFold(d.Name, title)) {
+		if strings.EqualFold(filepath.Base(d.Path), title+".lib.ble") || (d.System && strings.EqualFold(d.Name, title)) {
 			return nil, fmt.Errorf("create_design_system: the project already has a design system named %q (%s)", d.Name, filepath.Base(d.Path))
 		}
 	}
@@ -184,10 +184,10 @@ func findProjectSystem(project projects.Project, system string) (string, error) 
 		if !design.System || design.Err != nil {
 			continue
 		}
-		base := strings.TrimSuffix(filepath.Base(design.Path), ".mqt")
+		base := strings.TrimSuffix(filepath.Base(design.Path), ".ble")
 		base = strings.TrimSuffix(base, ".lib")
 		if strings.EqualFold(system, design.Name) || strings.EqualFold(system, base) || strings.EqualFold(system, filepath.Base(design.Path)) ||
-			system != "" && mqt.CanonicalDocumentPath(system) == mqt.CanonicalDocumentPath(design.Path) {
+			system != "" && ble.CanonicalDocumentPath(system) == ble.CanonicalDocumentPath(design.Path) {
 			return design.Path, nil
 		}
 		available = append(available, design.Name)
@@ -200,21 +200,21 @@ func createDesignUsingSystem(project projects.Project, name, system string) (str
 	if err != nil {
 		return "", err
 	}
-	source, err := mqt.ReadDesignSystem(path)
+	source, err := ble.ReadDesignSystem(path)
 	if err != nil {
 		return "", err
 	}
 	return projects.CreateNamedDesignUsingSystem(project, name, path, projects.DefaultModes(source))
 }
 
-// projectDesignFile checks that path is a .mqt file in a registered project's
-// .maquette folder and returns that project.
+// projectDesignFile checks that path is a .ble file in a registered project's
+// .blueline folder and returns that project.
 func (h *Host) projectDesignFile(path string) (projects.Project, error) {
 	if path == "" {
 		return projects.Project{}, errors.New("filePath required")
 	}
-	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Ext(path), ".mqt") {
-		return projects.Project{}, fmt.Errorf("%q is not the absolute path of a .mqt design", path)
+	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Ext(path), ".ble") {
+		return projects.Project{}, fmt.Errorf("%q is not the absolute path of a .ble design", path)
 	}
 	registered, err := h.env.RegisteredProjects()
 	if err != nil {
@@ -222,7 +222,7 @@ func (h *Host) projectDesignFile(path string) (projects.Project, error) {
 	}
 	project := projects.ForDocument(registered, path)
 	if project == nil {
-		return projects.Project{}, fmt.Errorf("%s is not in a Maquette project's .maquette folder", path)
+		return projects.Project{}, fmt.Errorf("%s is not in a Blueline project's .blueline folder", path)
 	}
 	if _, err := os.Stat(path); err != nil {
 		return projects.Project{}, fmt.Errorf("find design: %w", err)
@@ -282,7 +282,7 @@ func (c *toolCall) renameDesignTool() (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("rename_design: %w", err)
 	}
-	name := strings.TrimSuffix(strings.TrimSpace(p.Name), ".mqt")
+	name := strings.TrimSuffix(strings.TrimSpace(p.Name), ".ble")
 	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) || strings.HasSuffix(name, ".lib") {
 		return nil, fmt.Errorf("rename_design: %q is not a valid design name", p.Name)
 	}
@@ -291,13 +291,13 @@ func (c *toolCall) renameDesignTool() (any, error) {
 		return nil, err
 	}
 	for _, d := range found {
-		if mqt.CanonicalDocumentPath(d.Path) != mqt.CanonicalDocumentPath(p.FilePath) {
+		if ble.CanonicalDocumentPath(d.Path) != ble.CanonicalDocumentPath(p.FilePath) {
 			continue
 		}
 		if d.System {
 			return nil, errors.New("rename_design: design systems cannot be renamed; designs attached to one import it by file name")
 		}
-		target := filepath.Join(filepath.Dir(p.FilePath), name+".mqt")
+		target := filepath.Join(filepath.Dir(p.FilePath), name+".ble")
 		if target == p.FilePath {
 			return map[string]any{"ok": true, "filePath": p.FilePath}, nil
 		}

@@ -1,8 +1,8 @@
 package editor
 
 import (
+	"blueline/internal/ble"
 	"image"
-	"maquette/internal/mqt"
 	"strings"
 	"testing"
 )
@@ -26,7 +26,7 @@ func inkSpan(img *image.RGBA) (first, last int) {
 
 func renderText(t *testing.T, props string) *image.RGBA {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[{"id":"t","type":"text","x":0,"y":0,"width":100,"height":100,"fontSize":20,"fill":"#000000","textGrowth":"fixed-width-height",`+props+`}]}`), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"t","type":"text","x":0,"y":0,"width":100,"height":100,"fontSize":20,"fill":"#000000","textGrowth":"fixed-width-height",`+props+`}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

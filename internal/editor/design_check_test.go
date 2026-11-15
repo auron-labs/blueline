@@ -1,9 +1,9 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"encoding/json"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -19,11 +19,11 @@ func checkFixture(t *testing.T) (*canvas, string) {
 	t.Helper()
 	doc := seededCheckDocument(t)
 	s := newCanvas(doc)
-	path := filepath.Join(doc.Dir(), "romlin.mqt")
+	path := filepath.Join(doc.Dir(), "romlin.ble")
 	return s, path
 }
 
-func seededCheckDocument(t *testing.T) *mqt.Document {
+func seededCheckDocument(t *testing.T) *ble.Document {
 	t.Helper()
 	dir := t.TempDir()
 	for _, name := range harnessFiles {
@@ -35,12 +35,12 @@ func seededCheckDocument(t *testing.T) *mqt.Document {
 			t.Fatal(err)
 		}
 	}
-	f, err := os.Open(filepath.Join(dir, "romlin.mqt"))
+	f, err := os.Open(filepath.Join(dir, "romlin.ble"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	doc, err := mqt.Parse(f, dir)
+	doc, err := ble.Parse(f, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestCheckDesignToolReportsFindings(t *testing.T) {
 	var out struct {
 		FilePath string
 		Message  string
-		Findings []mqt.BindingFinding
+		Findings []ble.BindingFinding
 	}
 	raw, _ := json.Marshal(res)
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -68,7 +68,7 @@ func TestCheckDesignToolReportsFindings(t *testing.T) {
 	if out.FilePath != path || out.Message != "" {
 		t.Errorf("result = %+v", out)
 	}
-	kinds := map[string]mqt.BindingFinding{}
+	kinds := map[string]ble.BindingFinding{}
 	for _, f := range out.Findings {
 		kinds[f.NodeID+"/"+f.Kind] = f
 	}
@@ -98,7 +98,7 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 		t.Fatalf("findings = %+v", findings)
 	}
 	literal := findings[0]
-	if literal.Kind != mqt.FindingLiteral {
+	if literal.Kind != ble.FindingLiteral {
 		literal = findings[1]
 	}
 	before := s.WS.UndoDepth()
@@ -111,7 +111,7 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 	if v := s.Doc.Find(literal.NodeID).Props["fill"]; v != literal.SuggestedTokens[0] {
 		t.Errorf("fill = %v", v)
 	}
-	if rest := s.scopedFindings(); len(rest) != 1 || rest[0].Kind != mqt.FindingMissingToken {
+	if rest := s.scopedFindings(); len(rest) != 1 || rest[0].Kind != ble.FindingMissingToken {
 		t.Errorf("after the fix: %+v", rest)
 	}
 
@@ -134,7 +134,7 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 // A frame overlapping two others has a finding for each, and the inspector
 // lists both.
 func TestChecksListAFrameOverlappingTwoOthers(t *testing.T) {
-	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
 		{"id":"wide","type":"frame","width":300,"height":100},
 		{"id":"left","type":"frame","x":10,"width":50,"height":50},
 		{"id":"right","type":"frame","x":200,"width":50,"height":50}

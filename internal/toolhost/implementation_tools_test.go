@@ -1,11 +1,11 @@
 package toolhost
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/implementation"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"encoding/json"
-	"maquette/internal/implementation"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,16 +19,16 @@ var trackingTools = []string{"mark_implemented", "get_implementation_status", "u
 // layer, with one code file. The host's active project is this one.
 func trackedProject(t *testing.T, tracking bool) (h *Host, root, home string) {
 	t.Helper()
-	root = mqt.CanonicalDocumentPath(t.TempDir())
-	d := mqt.NewDocument()
-	d.AddChild(nil, &mqt.Node{ID: "screen", Type: "frame", Props: map[string]any{"name": "Screen", "width": 320, "height": 200}})
-	d.AddChild(d.FindLocal("screen"), &mqt.Node{ID: "label", Type: "text", Props: map[string]any{"content": "Hi"}})
-	d.AddChild(nil, &mqt.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "x": 400}})
+	root = ble.CanonicalDocumentPath(t.TempDir())
+	d := ble.NewDocument()
+	d.AddChild(nil, &ble.Node{ID: "screen", Type: "frame", Props: map[string]any{"name": "Screen", "width": 320, "height": 200}})
+	d.AddChild(d.FindLocal("screen"), &ble.Node{ID: "label", Type: "text", Props: map[string]any{"content": "Hi"}})
+	d.AddChild(nil, &ble.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "x": 400}})
 	data, err := d.Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	home = filepath.Join(root, ".maquette", "Home.mqt")
+	home = filepath.Join(root, ".blueline", "Home.ble")
 	for path, content := range map[string][]byte{home: data, filepath.Join(root, "src", "App.tsx"): []byte("app")} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -141,7 +141,7 @@ func TestImplementationToolsTrackADesignsNodes(t *testing.T) {
 func TestAgentIsToldAboutTrackingOnlyInTrackingProjects(t *testing.T) {
 	for _, tracking := range []bool{false, true} {
 		_, root, _ := trackedProject(t, tracking)
-		prompt, _, err := buildAgentPrompt("x.mqt", &projects.Project{Name: "P", Path: root}, nil, nil, nil, "do it", "", "")
+		prompt, _, err := buildAgentPrompt("x.ble", &projects.Project{Name: "P", Path: root}, nil, nil, nil, "do it", "", "")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1,0 +1,47 @@
+{
+  "version": "1",
+  "children": [
+    {
+      "id": "auto",
+      "type": "text",
+      "x": 0, "y": 0,
+      "content": "Auto sized label",
+      "fontSize": 16,
+      "textGrowth": "auto"
+    },
+    {
+      "id": "wrapped",
+      "type": "text",
+      "x": 0, "y": 60,
+      "content": "This is a longer paragraph that must wrap onto multiple lines inside its fixed width to test text layout.",
+      "fontSize": 14,
+      "lineHeight": 1.4,
+      "letterSpacing": 0.5,
+      "textGrowth": "fixed-width",
+      "width": 200
+    },
+    {
+      "id": "fixed",
+      "type": "text",
+      "x": 0, "y": 180,
+      "content": "Fixed box text that may overflow its bounds when too long to fit.",
+      "fontSize": 13,
+      "textGrowth": "fixed-width-height",
+      "width": 180, "height": 40,
+      "textAlign": "center",
+      "textAlignVertical": "middle",
+      "underline": true,
+      "strikethrough": true,
+      "fontStyle": "italic",
+      "fontWeight": "700"
+    },
+    {
+      "id": "multilingual",
+      "type": "text",
+      "x": 0, "y": 260,
+      "content": "Hello — こんにちは — مرحبا —  — 😀",
+      "fontSize": 18,
+      "textGrowth": "auto"
+    }
+  ]
+}

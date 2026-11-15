@@ -3,9 +3,9 @@ package editor
 // comments_view.go: the canvas pins, the comment tool and the Comments panel.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"fmt"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"math"
 	"strconv"
 	"strings"
@@ -77,7 +77,7 @@ func (cv *canvas) pressComments(pt P) bool {
 	if e := cv.hit(dp); e != nil {
 		cv.startCommentDraft(cv.AnchorID(e), nil)
 	} else {
-		cv.startCommentDraft("", &mqt.CommentPoint{X: math.Round(dp.X), Y: math.Round(dp.Y)})
+		cv.startCommentDraft("", &ble.CommentPoint{X: math.Round(dp.X), Y: math.Round(dp.Y)})
 	}
 	cv.Tool = session.ToolSelect
 	return true
@@ -106,7 +106,7 @@ func (cv *canvas) drawCommentPins(p *ui.Painter, r ui.Rect) {
 		pin(pin2.x, pin2.y, strconv.Itoa(pin2.number), accent, ring)
 	}
 	if d := cv.comments.draft; d != nil {
-		if at, ok := cv.commentPosition(mqt.Comment{NodeID: d.nodeID, Point: d.point}); ok {
+		if at, ok := cv.commentPosition(ble.Comment{NodeID: d.nodeID, Point: d.point}); ok {
 			sp := cv.toScreen(at)
 			pin(float32(sp.X), float32(sp.Y), "+", ui.RGBA(8, 124, 250, 0.7), ui.RGB(255, 255, 255))
 		}
@@ -123,7 +123,7 @@ func (s *canvas) commentsCount() int {
 	return n
 }
 
-func (s *canvas) commentWhere(c mqt.Comment) string {
+func (s *canvas) commentWhere(c ble.Comment) string {
 	switch {
 	case c.NodeID == "":
 		if c.Point != nil {
@@ -193,7 +193,7 @@ func (a *editorApp) commentComposer(c *ui.Context) {
 	}
 	p := appPalette(c)
 	ui.Column(c.Key("comment-draft")).FillWidth().Gap(6).Children(func() {
-		components.Text(c, "New comment · "+s.commentWhere(mqt.Comment{NodeID: d.nodeID, Point: d.point})).FontSize(11).TextColor(p.muted)
+		components.Text(c, "New comment · "+s.commentWhere(ble.Comment{NodeID: d.nodeID, Point: d.point})).FontSize(11).TextColor(p.muted)
 		ui.TextArea(c.Key("comment-text"), &d.text).Height(70).FillWidth().Placeholder("Add a comment…").Label("Comment text").
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key != ui.KeyEscape {
@@ -210,7 +210,7 @@ func (a *editorApp) commentComposer(c *ui.Context) {
 	})
 }
 
-func (a *editorApp) commentRow(c *ui.Context, cm mqt.Comment, now time.Time) {
+func (a *editorApp) commentRow(c *ui.Context, cm ble.Comment, now time.Time) {
 	s := a.cv
 	p := appPalette(c)
 	number := s.CommentNumber(cm.ID)
@@ -220,7 +220,7 @@ func (a *editorApp) commentRow(c *ui.Context, cm mqt.Comment, now time.Time) {
 	}
 	row.Children(func() {
 		who := "Person"
-		if cm.Author == mqt.CommentByAgent {
+		if cm.Author == ble.CommentByAgent {
 			who = "Agent"
 		}
 		when := ""

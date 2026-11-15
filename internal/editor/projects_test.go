@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"maquette/internal/projects"
+	"blueline/internal/projects"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,7 +70,7 @@ func TestProjectRegistrationViewDuplicateAndErrors(t *testing.T) {
 		t.Skip("procfs unavailable for deterministic write failure")
 	}
 	unwritable := t.TempDir()
-	if err := os.Symlink("/proc/self", filepath.Join(unwritable, ".maquette")); err != nil {
+	if err := os.Symlink("/proc/self", filepath.Join(unwritable, ".blueline")); err != nil {
 		t.Fatal(err)
 	}
 	d.projectPath = unwritable
@@ -98,13 +98,13 @@ func TestProjectsHomeStatesAndCancel(t *testing.T) {
 	tt.Advance(200 * time.Millisecond)
 	d.projectPath, d.projectName = root, "Editable name"
 	tt.Frame()
-	if !tt.HasText(filepath.Base(root) + "/.maquette/") {
+	if !tt.HasText(filepath.Base(root) + "/.blueline/") {
 		t.Fatalf("missing storage preview: %v", tt.Texts())
 	}
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, ".maquette")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, ".blueline")); !os.IsNotExist(err) {
 		t.Fatalf("cancel modified project folder: %v", err)
 	}
 	if err := tt.Click("Add project"); err != nil {
@@ -141,16 +141,16 @@ func TestProjectsHomeResumeAndRemove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(root, ".maquette", "work.mqt")
+	path := filepath.Join(root, ".blueline", "work.ble")
 	if err := os.WriteFile(path, []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ps[0].LastDesign = "work.mqt"
+	ps[0].LastDesign = "work.ble"
 	if err := projects.Save(ps); err != nil {
 		t.Fatal(err)
 	}
 	ps, err = projects.Load()
-	if err != nil || ps[0].LastDesign != "work.mqt" {
+	if err != nil || ps[0].LastDesign != "work.ble" {
 		t.Fatalf("resume metadata: %v %v", ps, err)
 	}
 	designs, err := projects.DiscoverDesigns(ps[0])
@@ -210,7 +210,7 @@ func TestProjectSettingsRenameAndSelectionPersistence(t *testing.T) {
 	if err := tt.Click("Remove from projects"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(ps[0].Path, ".maquette")); err != nil {
+	if _, err := os.Stat(filepath.Join(ps[0].Path, ".blueline")); err != nil {
 		t.Fatal("remove touched files", err)
 	}
 }

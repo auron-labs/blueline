@@ -5,10 +5,10 @@ package editor
 // or the code has changed since, with the actions to mark or unlink them.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/implementation"
 	"errors"
-	"maquette/internal/errreport"
-	"maquette/internal/implementation"
-	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,7 +37,7 @@ type fileStamp struct {
 type implementationState struct {
 	root, path string // the project and design the state is for
 	design     string // the design's name in links
-	doc        *mqt.Document
+	doc        *ble.Document
 	rev        uint64
 	file       implementation.File
 	checks     map[string]implementation.Check // by node id
@@ -68,7 +68,7 @@ func (st *implementationState) watchStamps() []fileStamp {
 
 // refresh brings the statuses up to date with the design in doc, which is
 // saved at path in the project at root.
-func (st *implementationState) refresh(root, path string, doc *mqt.Document) {
+func (st *implementationState) refresh(root, path string, doc *ble.Document) {
 	if st.root != root || st.path != path {
 		*st = implementationState{root: root, path: path, stale: true}
 		st.design, _ = implementation.DesignRel(root, path)
@@ -166,7 +166,7 @@ func (a *editorApp) implementationList(c *ui.Context) {
 	}
 }
 
-func (a *editorApp) implementationNode(c *ui.Context, node *mqt.Node) {
+func (a *editorApp) implementationNode(c *ui.Context, node *ble.Node) {
 	p := appPalette(c)
 	st := &a.implementation
 	link, linked := st.file.Find(st.design, node.ID)

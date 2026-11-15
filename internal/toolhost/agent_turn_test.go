@@ -1,12 +1,12 @@
 package toolhost
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/history"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"bytes"
 	"encoding/json"
-	"maquette/internal/history"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,9 +14,9 @@ import (
 )
 
 func TestAgentTurnGroupsEditsPerDesign(t *testing.T) {
-	a, b, c := session.New(mqt.NewDocument()), session.New(mqt.NewDocument()), session.New(mqt.NewDocument())
-	dir := filepath.Join(t.TempDir(), ".maquette")
-	pa, pb, pc := filepath.Join(dir, "a.mqt"), filepath.Join(dir, "b.mqt"), filepath.Join(dir, "c.mqt")
+	a, b, c := session.New(ble.NewDocument()), session.New(ble.NewDocument()), session.New(ble.NewDocument())
+	dir := filepath.Join(t.TempDir(), ".blueline")
+	pa, pb, pc := filepath.Join(dir, "a.ble"), filepath.Join(dir, "b.ble"), filepath.Join(dir, "c.ble")
 	project := projects.Project{Name: "P", Path: filepath.Dir(dir)}
 	h := newTestHost(map[string]*session.Session{pa: a, pb: b, pc: c})
 	versions := recordVersions(h)
@@ -79,7 +79,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	project := registered[0]
-	writeSystemFixture(t, filepath.Join(root, ".maquette"), "Romlin")
+	writeSystemFixture(t, filepath.Join(root, ".blueline"), "Romlin")
 
 	h := newTestHost(nil)
 	versions := recordVersions(h)
@@ -118,7 +118,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(signIn) != "Sign in.mqt" || filepath.Base(dashboard) != "Dashboard.mqt" || filepath.Dir(signIn) != filepath.Join(mqt.CanonicalDocumentPath(root), ".maquette") {
+	if filepath.Base(signIn) != "Sign in.ble" || filepath.Base(dashboard) != "Dashboard.ble" || filepath.Dir(signIn) != filepath.Join(ble.CanonicalDocumentPath(root), ".blueline") {
 		t.Fatalf("designs created at %s and %s", signIn, dashboard)
 	}
 	designs, err := projects.DiscoverDesigns(project)
@@ -128,7 +128,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 
 	for _, path := range []string{signIn, dashboard} {
 		s := h.sessions[path]
-		if s == nil || s.Doc.Library("Romlin") == nil || s.Doc.Maquette.DesignSystemAlias != "Romlin" {
+		if s == nil || s.Doc.Library("Romlin") == nil || s.Doc.Blueline.DesignSystemAlias != "Romlin" {
 			t.Fatalf("%s is not bound to the system", path)
 		}
 		for _, input := range []string{"doc.create('ref',{ref:'Romlin:button',x:10,y:10})", "doc.create('rectangle',{width:50,height:50})"} {
@@ -155,7 +155,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 
 func TestConversationTokenServesEachTurnAndIsRefusedBetweenThem(t *testing.T) {
 	project := projects.Project{Name: "P", Path: t.TempDir()}
-	design := filepath.Join(project.Path, ".maquette", "a.mqt")
+	design := filepath.Join(project.Path, ".blueline", "a.ble")
 	h := newTestHost(nil)
 	for turn := range 2 {
 		token, err := h.beginTurnAs("conversation-token", &project, design)

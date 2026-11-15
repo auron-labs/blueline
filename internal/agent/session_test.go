@@ -61,7 +61,7 @@ func TestSessionMetaNamesEveryToolExplicitly(t *testing.T) {
 	if strings.Join(options.Tools, " ") != "Read Grep Glob ToolSearch" {
 		t.Errorf("built-in tools = %v; none may write or run commands", options.Tools)
 	}
-	if strings.Join(options.AllowedTools, " ") != "mcp__maquette__execute mcp__maquette__save" {
+	if strings.Join(options.AllowedTools, " ") != "mcp__blueline__execute mcp__blueline__save" {
 		t.Errorf("allowed tools = %v", options.AllowedTools)
 	}
 	if got.SystemPrompt.Append != "Be a designer." {

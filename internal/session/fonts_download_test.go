@@ -1,8 +1,8 @@
 package session
 
 import (
+	"blueline/internal/ble"
 	"fmt"
-	"maquette/internal/mqt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,7 +16,7 @@ import (
 
 func fontSession(t *testing.T, family string) *Session {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[{"id":"t","type":"text","content":"x","fontFamily":"`+family+`","fontWeight":"500"}]}`), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"t","type":"text","content":"x","fontFamily":"`+family+`","fontWeight":"500"}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,11 +32,11 @@ func TestMissingFontIsDownloadedCachedAndRegistered(t *testing.T) {
 		switch r.URL.Path {
 		case "/css2":
 			cssRequests.Add(1)
-			if got := r.URL.Query().Get("family"); got != "Maquette Test Sans:wght@500" {
+			if got := r.URL.Query().Get("family"); got != "Blueline Test Sans:wght@500" {
 				http.Error(w, "bad family "+got, http.StatusBadRequest)
 				return
 			}
-			fmt.Fprintf(w, "@font-face {\n  font-family: 'Maquette Test Sans';\n  font-style: normal;\n  font-weight: 500;\n  src: url(%s/file.ttf) format('truetype');\n}\n", server.URL)
+			fmt.Fprintf(w, "@font-face {\n  font-family: 'Blueline Test Sans';\n  font-style: normal;\n  font-weight: 500;\n  src: url(%s/file.ttf) format('truetype');\n}\n", server.URL)
 		case "/file.ttf":
 			fileRequests.Add(1)
 			w.Write(goregular.TTF)
@@ -47,7 +47,7 @@ func TestMissingFontIsDownloadedCachedAndRegistered(t *testing.T) {
 	googleFontsCSS = server.URL + "/css2"
 	defer func() { googleFontsCSS = prev }()
 
-	const family = "Maquette Test Sans"
+	const family = "Blueline Test Sans"
 	s := fontSession(t, family)
 	if fontAvailable(family) {
 		t.Fatal("test family already installed")
@@ -85,14 +85,14 @@ func TestUnservedFontStaysMissingAndIsNotRetried(t *testing.T) {
 	googleFontsCSS = server.URL
 	defer func() { googleFontsCSS = prev }()
 
-	s := fontSession(t, "Maquette Unserved Sans")
+	s := fontSession(t, "Blueline Unserved Sans")
 	s.LoadMissingFonts()
 	first := requests.Load()
 	s.LoadMissingFonts()
 	if got := missingFontsIn(s.Doc.FontUses()); len(got) != 1 {
 		t.Errorf("missing fonts %v, want the family still listed", got)
 	}
-	if !strings.Contains(s.Status, "Maquette Unserved Sans") {
+	if !strings.Contains(s.Status, "Blueline Unserved Sans") {
 		t.Errorf("status %q does not report the unserved font", s.Status)
 	}
 	if first == 0 || requests.Load() != first {
@@ -104,7 +104,7 @@ func TestCachedFontInvalidatesTheLaidOutDesign(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CACHE_HOME", home)
-	const family = "Maquette Cached Sans"
+	const family = "Blueline Cached Sans"
 	dir, err := fontCacheDir(family)
 	if err != nil {
 		t.Fatal(err)

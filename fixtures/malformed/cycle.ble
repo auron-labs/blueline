@@ -1,0 +1,8 @@
+{
+  "version": "1",
+  "children": [
+    { "id": "a", "type": "frame", "reusable": true, "x": 0, "y": 0, "children": [
+      { "id": "b", "type": "ref", "ref": "a" }
+    ] }
+  ]
+}

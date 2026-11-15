@@ -1,4 +1,4 @@
-// Package benchdoc generates large, deterministic .mqt documents on disk for
+// Package benchdoc generates large, deterministic .ble documents on disk for
 // the model and editor benchmarks. It is only imported from test files.
 package benchdoc
 
@@ -49,15 +49,15 @@ type Paths struct {
 // auto-layout screens that import it, bind tokens and instantiate library
 // components with descendant overrides.
 func MultiScreen(dir string) (Paths, error) {
-	p := Paths{Design: filepath.Join(dir, "screens.mqt"), Library: filepath.Join(dir, "kit.lib.mqt")}
+	p := Paths{Design: filepath.Join(dir, "screens.ble"), Library: filepath.Join(dir, "kit.lib.ble")}
 	if err := writeJSON(p.Library, designSystem()); err != nil {
 		return p, err
 	}
 	doc := map[string]any{
 		"version":  "1",
-		"imports":  map[string]any{"ds": "kit.lib.mqt"},
+		"imports":  map[string]any{"ds": "kit.lib.ble"},
 		"themes":   map[string]any{"mode": []any{"Light", "Dark"}},
-		"maquette": map[string]any{"schemaVersion": 1, "designSystemAlias": "ds"},
+		"blueline": map[string]any{"schemaVersion": 1, "designSystemAlias": "ds"},
 		"variables": map[string]any{
 			"brand": map[string]any{"type": "color", "value": "#6D28D9"},
 		},
@@ -84,7 +84,7 @@ func designSystem() map[string]any {
 	return map[string]any{
 		"version":  "1",
 		"themes":   map[string]any{"mode": []any{"Light", "Dark"}},
-		"maquette": map[string]any{"schemaVersion": 1, "designSystem": map[string]any{"title": "Bench kit"}},
+		"blueline": map[string]any{"schemaVersion": 1, "designSystem": map[string]any{"title": "Bench kit"}},
 		"variables": map[string]any{
 			"surface": colour("#FFFFFF", "#111827"),
 			"raised":  colour("#F3F4F6", "#1F2937"),
@@ -220,7 +220,7 @@ func cell(id string, kind int) map[string]any {
 // ImageHeavy writes DistinctImages PNGs and a design whose Boards boards hold
 // ImagesPerBoard image-filled rectangles each, reusing the PNGs by index.
 func ImageHeavy(dir string) (Paths, error) {
-	p := Paths{Design: filepath.Join(dir, "gallery.mqt")}
+	p := Paths{Design: filepath.Join(dir, "gallery.ble")}
 	for i := range DistinctImages {
 		w := minImageW + (maxImageW-minImageW)*i/(DistinctImages-1)
 		if err := writePNG(filepath.Join(dir, fmt.Sprintf("photo-%02d.png", i)), w, w*imageAspectNum/imageAspectDen, int64(i)); err != nil {

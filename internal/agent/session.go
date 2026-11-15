@@ -8,6 +8,7 @@ package agent
 // is gone, for example after a restart, is resumed from its ID.
 
 import (
+	"blueline/internal/errreport"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -15,7 +16,6 @@ import (
 	"fmt"
 	"log"
 	"maps"
-	"maquette/internal/errreport"
 	"os"
 	"path/filepath"
 	"slices"
@@ -280,12 +280,12 @@ func restrictedMode(modes *acp.SessionModeState) (acp.SessionModeId, bool) {
 
 // claudeReadTools are the built-in tools Claude Code keeps: reading the
 // project's files. ToolSearch is how it reaches tools that are not loaded up
-// front, which may include Maquette's.
+// front, which may include Blueline's.
 var claudeReadTools = []string{"Read", "Grep", "Glob", "ToolSearch"}
 
 // sessionMeta is the session's extension data. Claude Code's adapter takes its
 // built-in tools and pre-approved tools from it: reading files only, and every
-// Maquette tool named, so that no tool depends on the person's own settings.
+// Blueline tool named, so that no tool depends on the person's own settings.
 // Its instructions go in the system prompt; other agents ignore these keys.
 func sessionMeta(req Request, claude bool) (map[string]json.RawMessage, error) {
 	options := map[string]any{"tools": claudeReadTools}

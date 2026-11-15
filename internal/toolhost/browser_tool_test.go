@@ -1,16 +1,16 @@
 package toolhost
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/history"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"image"
 	"image/png"
-	"maquette/internal/history"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,7 +74,7 @@ func browserToolHost(t *testing.T) (*Host, *session.Session, *stubSurface) {
 	t.Helper()
 	s := plainSession(t)
 	surface := &stubSurface{page: &stubPage{capture: readCapture(t), title: "Sample", finalURL: "http://localhost:3000/"}}
-	path := filepath.Join(t.TempDir(), ".maquette", "a.mqt")
+	path := filepath.Join(t.TempDir(), ".blueline", "a.ble")
 	h := newTestHost(map[string]*session.Session{path: s})
 	testEnv(h).browser = func(*session.Session) (BrowserPage, error) { return surface.openBrowser() }
 	return h, s, surface
@@ -167,7 +167,7 @@ func TestBrowserToolImportsAPageAndAnElement(t *testing.T) {
 		t.Fatalf("imported root context %q, want the source tag", root.Str("context"))
 	}
 	var textContext string
-	root.Each(func(n *mqt.Node) bool {
+	root.Each(func(n *ble.Node) bool {
 		if n.Type == "text" && textContext == "" {
 			textContext = n.Str("context")
 		}
@@ -284,7 +284,7 @@ func TestBrowserToolImportsWithinAnAgentTurn(t *testing.T) {
 		t.Fatalf("versions %+v; want one BeforeAgent version", got)
 	}
 
-	outside, _ := json.Marshal(map[string]any{"action": "return-element", "filePath": "/elsewhere/.maquette/b.mqt"})
+	outside, _ := json.Marshal(map[string]any{"action": "return-element", "filePath": "/elsewhere/.blueline/b.ble"})
 	if _, err := h.callFrom(token, browserToolName, outside); err == nil || !strings.Contains(err.Error(), "project P") {
 		t.Fatalf("a path outside the turn's project returned %v", err)
 	}

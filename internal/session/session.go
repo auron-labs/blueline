@@ -5,11 +5,11 @@
 package session
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/render"
 	"errors"
 	"fmt"
-	"maquette/internal/errreport"
-	"maquette/internal/mqt"
-	"maquette/internal/render"
 	"strings"
 )
 
@@ -20,8 +20,8 @@ type Tool int
 // document, its layout, the selection and what the agent has touched. It has
 // no window; the editor's canvas adds one.
 type Session struct {
-	WS           *mqt.Workspace
-	Doc          *mqt.Document
+	WS           *ble.Workspace
+	Doc          *ble.Document
 	images       *render.ImageCache
 	Save         func() error      // writes the document to its file; ErrNoFile without one
 	Redraw       func()            // asks for a redraw; does nothing without a window
@@ -41,42 +41,42 @@ type Session struct {
 	// meas sizes text in layouts: an estimate until the window paints, then
 	// the canvas's own. laid is the document laid out with it, nil once
 	// stale; read it through layout.
-	meas    mqt.Measurer
-	laid    *mqt.LaidOut
+	meas    ble.Measurer
+	laid    *ble.LaidOut
 	laidRev uint64
 	// reuse is the layout before the edits since, and edited the top-level
 	// layers they touched: the next layout lays out only those again. reuse
 	// is nil when anything else may have changed.
-	reuse   *mqt.LaidOut
-	edited  map[*mqt.Node]bool
+	reuse   *ble.LaidOut
+	edited  map[*ble.Node]bool
 	derived documentChecks
 	// layerChecks holds each top-level layer's own share of derived, kept
 	// while edits leave the layer alone.
-	layerChecks map[*mqt.Node]*layerChecks
+	layerChecks map[*ble.Node]*layerChecks
 	// marks is what the last layout gathered from each top-level layer; a
 	// layer the next layout keeps keeps its Expanded and so its marks.
-	marks map[*mqt.Expanded]*layerMarks
+	marks map[*ble.Expanded]*layerMarks
 	// layoutGen counts invalidations; the painted scene is valid for one value.
 	layoutGen uint64
 
 	// agentMarks are layers an agent tool call just read or changed; see
 	// agent_marks.go. agentResolved caches their layers for agentResolvedGen.
 	agentMarks       []AgentMark
-	agentResolved    []*mqt.Expanded
+	agentResolved    []*ble.Expanded
 	agentResolvedGen uint64
 	commentIndex     commentIndex
 	// components and slots (empty slot frames) are the nodes the canvas marks, gathered with the
 	// layout so painting does not walk the whole tree.
-	components []*mqt.Expanded
-	slots      []*mqt.Expanded
+	components []*ble.Expanded
+	slots      []*ble.Expanded
 }
 
 var ErrNoFile = errors.New("the design has no file")
 
-func New(doc *mqt.Document) *Session {
+func New(doc *ble.Document) *Session {
 	s := &Session{
-		WS: mqt.NewWorkspace(doc), Doc: doc, images: render.NewImageCache(),
-		Tool: ToolSelect, meas: mqt.EstimateMeasurer{},
+		WS: ble.NewWorkspace(doc), Doc: doc, images: render.NewImageCache(),
+		Tool: ToolSelect, meas: ble.EstimateMeasurer{},
 		Save: func() error { return ErrNoFile }, Redraw: func() {}, AfterEdit: func() {},
 	}
 	s.InvalidateLayout()
@@ -112,14 +112,14 @@ func (s *Session) invalidateEdited() {
 		return
 	}
 	if s.laid != nil {
-		s.reuse, s.edited = s.laid, map[*mqt.Node]bool{}
+		s.reuse, s.edited = s.laid, map[*ble.Node]bool{}
 	}
 	for _, n := range layers {
 		s.edited[n] = true
 		delete(s.layerChecks, n)
 	}
 	// EditedLayers omits removed layers; drop their checks too.
-	live := make(map[*mqt.Node]bool, len(s.Doc.Children))
+	live := make(map[*ble.Node]bool, len(s.Doc.Children))
 	for _, n := range s.Doc.Children {
 		live[n] = true
 	}
@@ -137,7 +137,7 @@ func (s *Session) invalidateEdited() {
 
 // Layout is the document laid out as it now stands, recomputed if it changed.
 // Selection, hover and enter drop whatever the new Layout no longer has.
-func (s *Session) Layout() *mqt.LaidOut {
+func (s *Session) Layout() *ble.LaidOut {
 	if s.laid != nil {
 		return s.laid
 	}
@@ -145,8 +145,8 @@ func (s *Session) Layout() *mqt.LaidOut {
 	s.laid, s.laidRev = laid, s.Doc.Revision()
 	s.reuse, s.edited = nil, nil
 	s.components, s.slots = s.components[:0], s.slots[:0]
-	var fonts []mqt.FontUse
-	marks := make(map[*mqt.Expanded]*layerMarks, len(laid.Roots))
+	var fonts []ble.FontUse
+	marks := make(map[*ble.Expanded]*layerMarks, len(laid.Roots))
 	for i, r := range laid.Roots {
 		m, ok := s.marks[r]
 		if !ok {
@@ -158,7 +158,7 @@ func (s *Session) Layout() *mqt.LaidOut {
 		fonts = append(fonts, m.fonts...)
 	}
 	s.marks = marks
-	s.missingFonts = missingFontsIn(mqt.MergeFontUses(fonts))
+	s.missingFonts = missingFontsIn(ble.MergeFontUses(fonts))
 	var keep []string
 	for _, id := range s.Sel {
 		if laid.ByPath(id) != nil {
@@ -175,14 +175,14 @@ func (s *Session) Layout() *mqt.LaidOut {
 // layerMarks is what Layout gathers from one top-level layer: its
 // components, its empty slots and the fonts its text asks for.
 type layerMarks struct {
-	components, slots []*mqt.Expanded
-	fonts             []mqt.FontUse
+	components, slots []*ble.Expanded
+	fonts             []ble.FontUse
 }
 
-func (s *Session) gatherMarks(root *mqt.Expanded, layer *mqt.Node) *layerMarks {
+func (s *Session) gatherMarks(root *ble.Expanded, layer *ble.Node) *layerMarks {
 	m := &layerMarks{fonts: s.Doc.LayerFontUses(layer)}
-	var walk func(e *mqt.Expanded)
-	walk = func(e *mqt.Expanded) {
+	var walk func(e *ble.Expanded)
+	walk = func(e *ble.Expanded) {
 		if e.Node.Reusable() {
 			m.components = append(m.components, e)
 		}
@@ -201,7 +201,7 @@ func (s *Session) gatherMarks(root *mqt.Expanded, layer *mqt.Node) *layerMarks {
 // invalidateLayout clears them, so they are recomputed once per document change
 // instead of once per frame.
 type documentChecks struct {
-	findings    []mqt.BindingFinding
+	findings    []ble.BindingFinding
 	findingsSet bool
 	errors      []string
 	errorsSet   bool
@@ -210,15 +210,15 @@ type documentChecks struct {
 // layerChecks are one top-level layer's findings, by kind so that they merge
 // in CheckFindings' order, and its binding errors.
 type layerChecks struct {
-	bindings, icons, quality []mqt.BindingFinding
+	bindings, icons, quality []ble.BindingFinding
 	findingsSet              bool
 	errors                   []string
 	errorsSet                bool
 }
 
-func (s *Session) layerCheck(n *mqt.Node) *layerChecks {
+func (s *Session) layerCheck(n *ble.Node) *layerChecks {
 	if s.layerChecks == nil {
-		s.layerChecks = map[*mqt.Node]*layerChecks{}
+		s.layerChecks = map[*ble.Node]*layerChecks{}
 	}
 	c, ok := s.layerChecks[n]
 	if !ok {
@@ -254,10 +254,10 @@ func (s *Session) BindingErrors() []string {
 	return s.derived.errors
 }
 
-func (s *Session) FindPath(path string) *mqt.Expanded { return s.Layout().ByPath(path) }
+func (s *Session) FindPath(path string) *ble.Expanded { return s.Layout().ByPath(path) }
 
-func (s *Session) SelectionNodes() []*mqt.Expanded {
-	var out []*mqt.Expanded
+func (s *Session) SelectionNodes() []*ble.Expanded {
+	var out []*ble.Expanded
 	for _, id := range s.Sel {
 		if e := s.FindPath(id); e != nil {
 			out = append(out, e)
@@ -266,8 +266,8 @@ func (s *Session) SelectionNodes() []*mqt.Expanded {
 	return out
 }
 
-func (s *Session) SelBox() (mqt.Rect, bool) {
-	var u mqt.Rect
+func (s *Session) SelBox() (ble.Rect, bool) {
+	var u ble.Rect
 	first := true
 	for _, e := range s.SelectionNodes() {
 		b, ok := s.Layout().Boxes[e]
@@ -285,9 +285,9 @@ func (s *Session) SelBox() (mqt.Rect, bool) {
 
 // RefOwner finds the document ref node whose subtree contains e, and
 // the descendant path below it; nil when e is plain document content.
-func (s *Session) RefOwner(e *mqt.Expanded) (*mqt.Node, string) {
+func (s *Session) RefOwner(e *ble.Expanded) (*ble.Node, string) {
 	// the innermost expanded ancestor that is itself an instance root
-	var root *mqt.Expanded
+	var root *ble.Expanded
 	for cur := e; cur != nil; cur = cur.Parent {
 		if cur.Ref != nil && cur.Node.ID == cur.Ref.ID {
 			root = cur
@@ -300,7 +300,7 @@ func (s *Session) RefOwner(e *mqt.Expanded) (*mqt.Node, string) {
 		return e.Ref, ""
 	}
 	var segs []string
-	var chain []*mqt.Expanded
+	var chain []*ble.Expanded
 	for cur := e; cur != nil && cur != root; cur = cur.Parent {
 		chain = append(chain, cur)
 	}
@@ -312,7 +312,7 @@ func (s *Session) RefOwner(e *mqt.Expanded) (*mqt.Node, string) {
 
 // DocNode returns the document node for e when it is one (no instance
 // in between).
-func (s *Session) DocNode(e *mqt.Expanded) *mqt.Node {
+func (s *Session) DocNode(e *ble.Expanded) *ble.Node {
 	if ref, path := s.RefOwner(e); ref != nil {
 		if path == "" {
 			return ref
@@ -324,7 +324,7 @@ func (s *Session) DocNode(e *mqt.Expanded) *mqt.Node {
 
 // DrawParent is the container a drawn node lands in (the entered
 // container, else the canvas root).
-func (s *Session) DrawParent() *mqt.Node {
+func (s *Session) DrawParent() *ble.Node {
 	if s.Enter != "" {
 		if e := s.FindPath(s.Enter); e != nil && IsContainer(e.Node) {
 			return e.Node
@@ -333,7 +333,7 @@ func (s *Session) DrawParent() *mqt.Node {
 	return nil
 }
 
-func IsContainer(n *mqt.Node) bool {
+func IsContainer(n *ble.Node) bool {
 	return n.Type == "frame" || n.Type == "group" || n.Type == "ref"
 }
 
@@ -381,7 +381,7 @@ func (s *Session) UseMeasurer(m render.Measurer) {
 	}
 }
 
-func (s *Session) Measurer() mqt.Measurer { return s.meas }
+func (s *Session) Measurer() ble.Measurer { return s.meas }
 
 // LayoutGen counts layout invalidations; anything derived from the layout is
 // valid for one value.
@@ -389,12 +389,12 @@ func (s *Session) LayoutGen() uint64 { return s.layoutGen }
 
 func (s *Session) Images() *render.ImageCache { return s.images }
 
-func (s *Session) Components() []*mqt.Expanded {
+func (s *Session) Components() []*ble.Expanded {
 	s.Layout()
 	return s.components
 }
 
-func (s *Session) Slots() []*mqt.Expanded {
+func (s *Session) Slots() []*ble.Expanded {
 	s.Layout()
 	return s.slots
 }

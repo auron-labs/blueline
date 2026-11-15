@@ -1,13 +1,13 @@
 package toolhost
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/ble"
+	"blueline/internal/implementation"
+	"blueline/internal/projects"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maquette/internal/agent"
-	"maquette/internal/implementation"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 	"strings"
 )
 
@@ -22,13 +22,13 @@ type Message struct {
 // prompt), and the request. The conversation so far is returned apart, for an
 // agent that has no memory of it; the agent's instructions are sent separately
 // too, once per session (see agent.Request).
-func buildAgentPrompt(path string, project *projects.Project, system *mqt.DesignSystemContext, libraries []mqt.LibraryContext, messages []Message, request, selection, skill string) (prompt, history string, err error) {
+func buildAgentPrompt(path string, project *projects.Project, system *ble.DesignSystemContext, libraries []ble.LibraryContext, messages []Message, request, selection, skill string) (prompt, history string, err error) {
 	var info strings.Builder
 	fmt.Fprintf(&info, "Current design: %s\n", path)
 	if project != nil {
 		fmt.Fprintf(&info, "Project: %s (%s)\n", project.Name, project.Path)
 	} else {
-		info.WriteString("Project: none. This design is outside a Maquette project, so create_design is unavailable.\n")
+		info.WriteString("Project: none. This design is outside a Blueline project, so create_design is unavailable.\n")
 	}
 	if system != nil && system.Title != "" {
 		fmt.Fprintf(&info, "Design system: %q. Pass it as designSystem to create_design.\n", system.Title)
@@ -63,7 +63,7 @@ const maxPromptComponents = 12
 
 // libraryPrompt names the component libraries the design uses, compactly:
 // get_style has their contracts and every component.
-func libraryPrompt(libraries []mqt.LibraryContext) string {
+func libraryPrompt(libraries []ble.LibraryContext) string {
 	var b strings.Builder
 	for _, lib := range libraries {
 		var ids, unbound []string

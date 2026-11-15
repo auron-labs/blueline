@@ -1,4 +1,4 @@
-// Package tools implements the tools agents use on Maquette designs: the tool
+// Package tools implements the tools agents use on Blueline designs: the tool
 // host that runs them in the editor or headless, the tool socket, and the MCP
 // server that relays an agent's calls to that socket.
 package toolhost
@@ -7,12 +7,12 @@ package toolhost
 // receives. The tools' schemas are the wire contract in mcp_tools.json.
 
 import (
+	"blueline/internal/history"
+	"blueline/internal/implementation"
+	"blueline/internal/session"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maquette/internal/history"
-	"maquette/internal/implementation"
-	"maquette/internal/session"
 	"slices"
 )
 

@@ -1,12 +1,12 @@
 package mcpserver
 
 import (
+	"blueline/internal/implementation"
+	"blueline/internal/projects"
+	"blueline/internal/toolbus"
+	"blueline/internal/toolhost"
 	"context"
 	"encoding/json"
-	"maquette/internal/implementation"
-	"maquette/internal/projects"
-	"maquette/internal/toolbus"
-	"maquette/internal/toolhost"
 	"net"
 	"os"
 	"path/filepath"
@@ -146,10 +146,10 @@ func nodeCount(t *testing.T, path string) int {
 // demand and an edit reaches the file when the client saves.
 func TestToolCallsRunInProcessWithoutApp(t *testing.T) {
 	isolate(t)
-	root, design := newProject(t, "a.mqt")
+	root, design := newProject(t, "a.ble")
 	cs := connect(t, root)
 
-	if info := cs.InitializeResult().ServerInfo; info.Name != "maquette" {
+	if info := cs.InitializeResult().ServerInfo; info.Name != "blueline" {
 		t.Fatalf("server name %q", info.Name)
 	}
 	if !slices.Contains(toolNames(t, cs), "execute") {
@@ -157,7 +157,7 @@ func TestToolCallsRunInProcessWithoutApp(t *testing.T) {
 	}
 
 	list := callTool(t, cs, "list_designs", nil)
-	if list.IsError || !strings.Contains(resultText(t, list), "a.mqt") {
+	if list.IsError || !strings.Contains(resultText(t, list), "a.ble") {
 		t.Fatalf("list_designs: %+v", list)
 	}
 	edit := callTool(t, cs, "execute", map[string]any{"filePath": design, "input": "doc.create('rectangle',{id:'r1',x:0,y:0,width:10,height:10})"})
@@ -173,7 +173,7 @@ func TestToolCallsRunInProcessWithoutApp(t *testing.T) {
 	if n := nodeCount(t, design); n != 1 {
 		t.Fatalf("saved file has %d nodes, want 1", n)
 	}
-	if res := callTool(t, cs, "save", map[string]any{"filePath": filepath.Join(root, "missing.mqt")}); !res.IsError {
+	if res := callTool(t, cs, "save", map[string]any{"filePath": filepath.Join(root, "missing.ble")}); !res.IsError {
 		t.Fatal("saving a design that does not exist succeeded")
 	}
 	if slices.Contains(toolNames(t, cs), "browser") {
@@ -185,11 +185,11 @@ func TestToolCallsRunInProcessWithoutApp(t *testing.T) {
 	}
 }
 
-// The backend is chosen once: MAQUETTE_TOOL_SOCKET, else the app's socket if
+// The backend is chosen once: BLUELINE_TOOL_SOCKET, else the app's socket if
 // it accepts connections, else this process.
 func TestBackendChoice(t *testing.T) {
-	localRoot, _ := newProject(t, "local.mqt")
-	remoteRoot, _ := newProject(t, "remote.mqt")
+	localRoot, _ := newProject(t, "local.ble")
+	remoteRoot, _ := newProject(t, "remote.ble")
 	designs := func(t *testing.T, cs *mcp.ClientSession) string {
 		t.Helper()
 		res := callTool(t, cs, "list_designs", nil)
@@ -204,7 +204,7 @@ func TestBackendChoice(t *testing.T) {
 		sock := filepath.Join(home, "agent.sock")
 		serveHeadless(t, remoteRoot, sock)
 		t.Setenv(toolhost.ToolSocketEnv, sock)
-		if got := designs(t, connect(t, localRoot)); !strings.Contains(got, "remote.mqt") || strings.Contains(got, "local.mqt") {
+		if got := designs(t, connect(t, localRoot)); !strings.Contains(got, "remote.ble") || strings.Contains(got, "local.ble") {
 			t.Fatalf("designs from the named socket's host: %s", got)
 		}
 	})
@@ -212,21 +212,21 @@ func TestBackendChoice(t *testing.T) {
 		home := isolate(t)
 		t.Setenv(toolhost.ToolSocketEnv, filepath.Join(home, "gone.sock"))
 		res := callTool(t, connect(t, localRoot), "list_designs", nil)
-		if !res.IsError || !strings.Contains(resultText(t, res), "Maquette is not running") {
+		if !res.IsError || !strings.Contains(resultText(t, res), "Blueline is not running") {
 			t.Fatalf("want the not-running error, not a fallback: %+v", res)
 		}
 	})
 	t.Run("running app", func(t *testing.T) {
 		isolate(t)
 		serveHeadless(t, remoteRoot, toolbus.AppSocketPath())
-		if got := designs(t, connect(t, localRoot)); !strings.Contains(got, "remote.mqt") || strings.Contains(got, "local.mqt") {
+		if got := designs(t, connect(t, localRoot)); !strings.Contains(got, "remote.ble") || strings.Contains(got, "local.ble") {
 			t.Fatalf("designs from the app's host: %s", got)
 		}
 	})
 	t.Run("stale app socket", func(t *testing.T) {
 		isolate(t)
 		leaveStaleSocket(t, toolbus.AppSocketPath())
-		if got := designs(t, connect(t, localRoot)); !strings.Contains(got, "local.mqt") {
+		if got := designs(t, connect(t, localRoot)); !strings.Contains(got, "local.ble") {
 			t.Fatalf("designs after falling back to this process: %s", got)
 		}
 	})
@@ -251,8 +251,8 @@ func leaveStaleSocket(t *testing.T, path string) {
 
 func TestTrackingToolsOnlyForTrackingProjects(t *testing.T) {
 	isolate(t)
-	off, _ := newProject(t, "a.mqt")
-	on, _ := newProject(t, "a.mqt")
+	off, _ := newProject(t, "a.ble")
+	on, _ := newProject(t, "a.ble")
 	if err := implementation.SetEnabled(on, true); err != nil {
 		t.Fatal(err)
 	}
@@ -268,10 +268,10 @@ func TestTrackingToolsOnlyForTrackingProjects(t *testing.T) {
 }
 
 // Hosts render a tool's _meta.ui.resourceUri as an MCP App, so every URI a
-// tool names must read back as an app document, even with Maquette closed.
+// tool names must read back as an app document, even with Blueline closed.
 func TestMCPAppResourcesResolve(t *testing.T) {
 	isolate(t)
-	root, _ := newProject(t, "a.mqt")
+	root, _ := newProject(t, "a.ble")
 	cs := connect(t, root)
 	listed, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
@@ -302,14 +302,14 @@ func TestMCPAppResourcesResolve(t *testing.T) {
 // Results and tool errors reach the client as an agent expects them.
 func TestResultContent(t *testing.T) {
 	isolate(t)
-	root, design := newProject(t, "a.mqt")
+	root, design := newProject(t, "a.ble")
 	cs := connect(t, root)
 
 	skill := callTool(t, cs, "read_skill", map[string]any{"path": "execute.md"})
 	if skill.IsError || !strings.Contains(resultText(t, skill), "doc") {
 		t.Fatalf("read_skill: %+v", skill)
 	}
-	bad := callTool(t, cs, "execute", map[string]any{"filePath": filepath.Join(root, "nope.mqt"), "input": "1"})
+	bad := callTool(t, cs, "execute", map[string]any{"filePath": filepath.Join(root, "nope.ble"), "input": "1"})
 	if !bad.IsError || resultText(t, bad) == "" {
 		t.Fatalf("a failing call is a tool error with the host's message: %+v", bad)
 	}
@@ -336,7 +336,7 @@ func TestResultContent(t *testing.T) {
 // current directory, and the main worktree for a linked one.
 func TestProjectIsTheGitRoot(t *testing.T) {
 	isolate(t)
-	repo, _ := newProject(t, "a.mqt")
+	repo, _ := newProject(t, "a.ble")
 	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func TestProjectIsTheGitRoot(t *testing.T) {
 	t.Chdir(sub)
 
 	res := callTool(t, connect(t, ""), "list_designs", nil)
-	if res.IsError || !strings.Contains(resultText(t, res), "a.mqt") {
+	if res.IsError || !strings.Contains(resultText(t, res), "a.ble") {
 		t.Fatalf("list_designs: %+v", res)
 	}
 }
@@ -355,7 +355,7 @@ func TestProjectIsTheGitRoot(t *testing.T) {
 // Outside git, the client's user is asked which folder is the project.
 func TestProjectFolderIsAskedOutsideGit(t *testing.T) {
 	isolate(t)
-	project, _ := newProject(t, "a.mqt")
+	project, _ := newProject(t, "a.ble")
 	elsewhere := shortDir(t)
 	t.Chdir(elsewhere)
 
@@ -369,7 +369,7 @@ func TestProjectFolderIsAskedOutsideGit(t *testing.T) {
 		})
 		for range 2 {
 			res := callTool(t, cs, "list_designs", nil)
-			if res.IsError || !strings.Contains(resultText(t, res), "a.mqt") {
+			if res.IsError || !strings.Contains(resultText(t, res), "a.ble") {
 				t.Fatalf("list_designs: %s", resultText(t, res))
 			}
 		}
@@ -396,7 +396,7 @@ func TestProjectFolderIsAskedOutsideGit(t *testing.T) {
 	})
 }
 
-// A project with no .maquette folder has no designs, and creating one makes the
+// A project with no .blueline folder has no designs, and creating one makes the
 // folder at the project root, never in the subdirectory the client started in.
 func TestMissingDesignFolderIsCreatedAtTheProjectRoot(t *testing.T) {
 	tempRepo := func(t *testing.T) string {
@@ -450,7 +450,7 @@ func TestMissingDesignFolderIsCreatedAtTheProjectRoot(t *testing.T) {
 			if create.IsError {
 				t.Fatal(resultText(t, create))
 			}
-			if _, err := os.Stat(filepath.Join(root, projects.DesignDirName, "Landing.mqt")); err != nil {
+			if _, err := os.Stat(filepath.Join(root, projects.DesignDirName, "Landing.ble")); err != nil {
 				t.Fatalf("design not written at the project root: %v", err)
 			}
 			if _, err := os.Stat(filepath.Join(sub, projects.DesignDirName)); !os.IsNotExist(err) {

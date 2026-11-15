@@ -1,17 +1,17 @@
 package editor
 
 // cli_install.go holds the "Command line tool" state shared by Settings and
-// the dashboard: whether maquette-cli is installed for terminal use and
+// the dashboard: whether blueline-cli is installed for terminal use and
 // matches this app. Checks and installs run off the UI thread. An install is
 // a symlink in ~/.local/bin to the CLI the app ships.
 
 import (
+	"blueline/internal/buildinfo"
+	"blueline/internal/errreport"
+	"blueline/internal/toolhost"
 	"context"
 	"errors"
 	"fmt"
-	"maquette/internal/buildinfo"
-	"maquette/internal/errreport"
-	"maquette/internal/toolhost"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -108,7 +108,7 @@ type InstallState int
 const (
 	// NotInstalled means nothing is at InstallPath.
 	NotInstalled InstallState = iota
-	// Installed means the installed command is this app's maquette-cli.
+	// Installed means the installed command is this app's blueline-cli.
 	Installed
 	// Mismatched means the installed command is another build, or does not run.
 	Mismatched
@@ -122,7 +122,7 @@ type InstallStatus struct {
 	Theirs string
 }
 
-// InstallPath returns ~/.local/bin/maquette-cli.
+// InstallPath returns ~/.local/bin/blueline-cli.
 func InstallPath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -159,7 +159,7 @@ func Install() error {
 	return nil
 }
 
-// OurVersion is the line `maquette-cli version` prints for this build.
+// OurVersion is the line `blueline-cli version` prints for this build.
 func OurVersion() string { return toolhost.CLIName + " " + buildinfo.String() }
 
 // Status compares the installed command with this app's CLI. Only the last

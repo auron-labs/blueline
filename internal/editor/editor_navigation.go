@@ -1,11 +1,11 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/projects"
 	"errors"
 	"fmt"
-	"maquette/internal/errreport"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -77,10 +77,10 @@ func (a *editorApp) startNavigation() {
 				designs, err = projects.DiscoverDesigns(*p)
 			}
 			resolvedPath := path
-			documentPath := mqt.CanonicalDocumentPath(path)
+			documentPath := ble.CanonicalDocumentPath(path)
 			if p != nil {
-				if rel, err := filepath.Rel(mqt.CanonicalDocumentPath(projects.DesignDir(p.Path)), documentPath); err == nil {
-					documentPath = filepath.Join(p.Path, ".maquette", rel)
+				if rel, err := filepath.Rel(ble.CanonicalDocumentPath(projects.DesignDir(p.Path)), documentPath); err == nil {
+					documentPath = filepath.Join(p.Path, ".blueline", rel)
 				}
 			}
 			snap := &navSnapshot{registered, p, designs, err, resolvedPath, documentPath, projectsLoaded}
@@ -155,7 +155,7 @@ func (a *editorApp) documentbar(c *ui.Context) {
 					if a.activeProject() != nil {
 						for _, design := range a.nav.designs {
 							if !slices.ContainsFunc(open, func(doc documentHandle) bool {
-								return mqt.CanonicalDocumentPath(doc.Path()) == mqt.CanonicalDocumentPath(design.Path)
+								return ble.CanonicalDocumentPath(doc.Path()) == ble.CanonicalDocumentPath(design.Path)
 							}) {
 								closed = append(closed, design)
 							}
@@ -242,14 +242,14 @@ func (a *editorApp) designTab(c *ui.Context, doc documentHandle) {
 	})
 }
 
-// renameDesign renames the design's file to name, keeping the .mqt extension.
+// renameDesign renames the design's file to name, keeping the .ble extension.
 func (a *editorApp) renameDesign(doc documentHandle, name string) {
 	name = strings.TrimSpace(name)
 	if name == "" || name == doc.State().Name {
 		return
 	}
-	if !strings.HasSuffix(name, ".mqt") {
-		name += ".mqt"
+	if !strings.HasSuffix(name, ".ble") {
+		name += ".ble"
 	}
 	if _, err := renameOpenDesign(doc, name); err != nil {
 		reportError(err)
@@ -376,9 +376,9 @@ func openProjectDesign(path string) (string, error) {
 // tabs without taking the selection from the design being worked on, and an
 // open design stays where it is.
 func openDesignAsTab(path string) (string, error) {
-	want := mqt.CanonicalDocumentPath(path)
+	want := ble.CanonicalDocumentPath(path)
 	for _, doc := range docs.Documents() {
-		if mqt.CanonicalDocumentPath(doc.Path()) == want {
+		if ble.CanonicalDocumentPath(doc.Path()) == want {
 			return doc.Path(), nil
 		}
 	}
@@ -396,9 +396,9 @@ func openDesignAsTab(path string) (string, error) {
 // closeProjectDesign closes a design's tab for good: its unsaved edits are
 // dropped rather than kept as a recovery copy.
 func closeProjectDesign(path string) {
-	want := mqt.CanonicalDocumentPath(path)
+	want := ble.CanonicalDocumentPath(path)
 	for _, doc := range docs.Documents() {
-		if mqt.CanonicalDocumentPath(doc.Path()) != want {
+		if ble.CanonicalDocumentPath(doc.Path()) != want {
 			continue
 		}
 		doc.SetEdited(false)
@@ -489,7 +489,7 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 								ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 									components.Icon(c, lucide.FilePen()).Size(14, 14)
 									components.Text(c, filepath.Base(design.Path)).FontSize(12).SingleLine().Grow(1)
-									if design.System && linked != "" && mqt.CanonicalDocumentPath(design.Path) == linked {
+									if design.System && linked != "" && ble.CanonicalDocumentPath(design.Path) == linked {
 										components.Text(c, "Linked").FontSize(11).TextColor(p.accent)
 									}
 								})

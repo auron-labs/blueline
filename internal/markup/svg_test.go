@@ -1,10 +1,10 @@
 package markup
 
 import (
+	"blueline/internal/ble"
 	"encoding/xml"
 	"errors"
 	"io"
-	"maquette/internal/mqt"
 	"regexp"
 	"strings"
 	"testing"
@@ -47,7 +47,7 @@ func TestSVGExportPaintsGradientsImagesAndIcons(t *testing.T) {
 }
 
 func TestSVGExportSkipsDisabledPaints(t *testing.T) {
-	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
  {"type":"rectangle","id":"a","x":0,"y":0,"width":40,"height":40,"fill":[{"type":"color","color":"#112233"},{"type":"color","color":"#AA0000","enabled":false}]},
  {"type":"rectangle","id":"b","x":50,"y":0,"width":40,"height":40,"fill":{"type":"color","color":"#00AA00","enabled":false}}]}`), t.TempDir())
 	if err != nil {
@@ -63,7 +63,7 @@ func TestSVGExportSkipsDisabledPaints(t *testing.T) {
 }
 
 func TestSVGExportHonoursPerCornerRadiiAndDefaultPolygon(t *testing.T) {
-	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
  {"type":"rectangle","id":"a","x":0,"y":0,"width":40,"height":40,"cornerRadius":[8,0,0,0],"fill":"#112233"},
  {"type":"rectangle","id":"b","x":50,"y":0,"width":40,"height":40,"cornerRadius":[6,6,6,6],"fill":"#112233"},
  {"type":"polygon","id":"c","x":100,"y":0,"width":40,"height":40,"fill":"#112233"}]}`), t.TempDir())

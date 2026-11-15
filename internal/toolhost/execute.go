@@ -3,11 +3,11 @@ package toolhost
 // execute.go: the execute tool, which runs a JavaScript snippet against a design.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"strings"
@@ -156,7 +156,7 @@ var snippetTimeLimit = 10 * time.Second
 func runSnippet(s *session.Session, input, label string, helpers ...helper) (any, error) {
 	var out any
 	var read, written []string
-	err := s.WS.Edit(label, func(d *mqt.Document) error {
+	err := s.WS.Edit(label, func(d *ble.Document) error {
 		vm := goja.New()
 		find := d.FindLocal
 		doc := map[string]any{
@@ -233,10 +233,10 @@ func runSnippet(s *session.Session, input, label string, helpers ...helper) (any
 			},
 			"nodes": func() []string {
 				ids := []string{}
-				d.EachNode(func(n *mqt.Node) bool { ids = append(ids, n.ID); return true })
+				d.EachNode(func(n *ble.Node) bool { ids = append(ids, n.ID); return true })
 				return ids
 			},
-			"variables": func() map[string]*mqt.Variable { return d.Variables },
+			"variables": func() map[string]*ble.Variable { return d.Variables },
 		}
 		installDocHelpers(doc, d, s.Measurer(), find, func(write bool, ids ...string) {
 			if write {
@@ -279,7 +279,7 @@ func runSnippet(s *session.Session, input, label string, helpers ...helper) (any
 // snippetFailure words an exception a snippet threw as its message and the
 // snippet line that threw it. goja's own wording names the innermost frame,
 // which for a doc helper is the Go function ("GoError: ... at
-// maquette/internal/toolhost.runSnippet.func1.2 (native)") rather than the line
+// blueline/internal/toolhost.runSnippet.func1.2 (native)") rather than the line
 // to fix.
 func snippetFailure(err error) error {
 	ex, ok := errors.AsType[*goja.Exception](err)

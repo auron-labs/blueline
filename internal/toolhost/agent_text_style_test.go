@@ -4,7 +4,7 @@ import "testing"
 
 const textStyleDesign = `{"version":"1",
  "variables":{"type.caption.size":{"type":"number","value":12},"type.caption.family":{"type":"string","value":"Inter"},"color.ink":{"type":"color","value":"#111111"}},
- "maquette":{"schemaVersion":1,"designSystem":{"title":"T","textStyles":{"caption":{"group":"Text","properties":{"fontSize":"$type.caption.size","fontFamily":"$type.caption.family"}}}}},
+ "blueline":{"schemaVersion":1,"designSystem":{"title":"T","textStyles":{"caption":{"group":"Text","properties":{"fontSize":"$type.caption.size","fontFamily":"$type.caption.family"}}}}},
  "children":[{"id":"title","type":"text","content":"Hi","fontSize":30},{"id":"box","type":"frame","layout":"none"}]}`
 
 func TestExecuteApplyTextStyleBindsTokens(t *testing.T) {

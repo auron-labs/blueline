@@ -1,10 +1,10 @@
 package toolhost
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"encoding/json"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,13 +16,13 @@ import (
 func projectToolsFixture(t *testing.T) (call func(name string, args map[string]any) (map[string]any, string), root string, h *Host) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root = mqt.CanonicalDocumentPath(t.TempDir()) // macOS temp dirs sit behind the /var symlink
+	root = ble.CanonicalDocumentPath(t.TempDir()) // macOS temp dirs sit behind the /var symlink
 	registered, _, err := projects.Register(nil, "Example", root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	project := registered[0]
-	writeSystemFixture(t, filepath.Join(root, ".maquette"), "Romlin")
+	writeSystemFixture(t, filepath.Join(root, ".blueline"), "Romlin")
 
 	h = newTestHost(nil)
 	testEnv(h).active = func() *projects.Project { return &project }
@@ -89,7 +89,7 @@ func TestProjectToolsListCreateOpenRenameSave(t *testing.T) {
 	// A client outside the Agent panel creates into the active project.
 	created := must("create_design", map[string]any{"name": "Sign in", "designSystem": "romlin"})
 	signIn := created["filePath"].(string)
-	if filepath.Join(root, ".maquette", "Sign in.mqt") != signIn || h.sessions[signIn] == nil {
+	if filepath.Join(root, ".blueline", "Sign in.ble") != signIn || h.sessions[signIn] == nil {
 		t.Fatalf("created %q; sessions %v", signIn, h.sessions)
 	}
 	plain := must("create_design", map[string]any{"name": "Notes"})["filePath"].(string)
@@ -115,8 +115,8 @@ func TestProjectToolsListCreateOpenRenameSave(t *testing.T) {
 	}
 
 	// Renaming moves the file and the open session; the old path stops working.
-	renamed := must("rename_design", map[string]any{"filePath": signIn, "name": "Log in.mqt"})["filePath"].(string)
-	if filepath.Base(renamed) != "Log in.mqt" {
+	renamed := must("rename_design", map[string]any{"filePath": signIn, "name": "Log in.ble"})["filePath"].(string)
+	if filepath.Base(renamed) != "Log in.ble" {
 		t.Fatalf("renamed to %q", renamed)
 	}
 	if _, err := os.Stat(signIn); !os.IsNotExist(err) {
@@ -138,10 +138,10 @@ func TestProjectToolsListCreateOpenRenameSave(t *testing.T) {
 		"taken name":     {"filePath": renamed, "name": "Notes"},
 		"path in name":   {"filePath": renamed, "name": "../escape"},
 		"empty name":     {"filePath": renamed, "name": " "},
-		"design system":  {"filePath": filepath.Join(root, ".maquette", "Romlin.lib.mqt"), "name": "Brand"},
-		"outside":        {"filePath": filepath.Join(t.TempDir(), "x.mqt"), "name": "y"},
-		"relative path":  {"filePath": "Notes.mqt", "name": "y"},
-		"missing design": {"filePath": filepath.Join(root, ".maquette", "Ghost.mqt"), "name": "y"},
+		"design system":  {"filePath": filepath.Join(root, ".blueline", "Romlin.lib.ble"), "name": "Brand"},
+		"outside":        {"filePath": filepath.Join(t.TempDir(), "x.ble"), "name": "y"},
+		"relative path":  {"filePath": "Notes.ble", "name": "y"},
+		"missing design": {"filePath": filepath.Join(root, ".blueline", "Ghost.ble"), "name": "y"},
 	} {
 		if _, text := call("rename_design", args); text == "" {
 			t.Errorf("rename_design accepted %s", name)
@@ -173,10 +173,10 @@ func TestProjectToolsListCreateOpenRenameSave(t *testing.T) {
 	if s := h.sessions[closedB]; s == nil || s.WS.UndoDepth() != 1 {
 		t.Fatal("execute on a closed design did not open it with one undoable edit")
 	}
-	if _, text := call("open_design", map[string]any{"filePath": filepath.Join(t.TempDir(), "x.mqt")}); text == "" {
+	if _, text := call("open_design", map[string]any{"filePath": filepath.Join(t.TempDir(), "x.ble")}); text == "" {
 		t.Error("open_design accepted a file outside every project")
 	}
-	if _, text := call("execute", map[string]any{"filePath": "/elsewhere/x.mqt", "input": "1"}); !strings.Contains(text, "document not open") {
+	if _, text := call("execute", map[string]any{"filePath": "/elsewhere/x.ble", "input": "1"}); !strings.Contains(text, "document not open") {
 		t.Errorf("execute on an unrelated path: %q", text)
 	}
 }
@@ -185,7 +185,7 @@ func TestProjectToolsNeedAProject(t *testing.T) {
 	call, _, h := projectToolsFixture(t)
 	testEnv(h).active = func() *projects.Project { return nil }
 	for _, name := range []string{"list_designs", "create_design"} {
-		if _, text := call(name, map[string]any{"name": "x"}); !strings.Contains(text, "no Maquette project is active") {
+		if _, text := call(name, map[string]any{"name": "x"}); !strings.Contains(text, "no Blueline project is active") {
 			t.Errorf("%s without a project: %q", name, text)
 		}
 	}

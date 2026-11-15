@@ -1,21 +1,21 @@
-// Package cli implements maquette-cli, the headless command line that drives
+// Package cli implements blueline-cli, the headless command line that drives
 // the same document engine as the editor without opening windows. Commands:
 // validate, info, export, render, import, mcp, agent, exec, interactive.
 package cli
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/buildinfo"
+	"blueline/internal/session"
+	"blueline/internal/toolhost"
 	"errors"
 	"fmt"
-	"maquette/internal/buildinfo"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
-	"maquette/internal/toolhost"
 	"os"
 
 	"github.com/spf13/cobra"
 )
 
-const programName = "maquette-cli"
+const programName = "blueline-cli"
 
 // exitError is returned by a command that has already reported its failure and
 // only needs the process to exit with this status.
@@ -65,7 +65,7 @@ func newVersionCmd() *cobra.Command {
 	}
 }
 
-// Run handles `maquette-cli <command> [flags]` and returns the exit code: 0 on
+// Run handles `blueline-cli <command> [flags]` and returns the exit code: 0 on
 // success, 1 when a command fails, 2 for a usage error such as an unknown
 // command, an unknown flag or a missing argument. No arguments prints the help.
 func Run(args []string) int {
@@ -85,7 +85,7 @@ func Run(args []string) int {
 // loadDesign opens the design at path for a command that works on one file. A
 // failure is reported under the command's name and returned as exit status 1.
 // Rendering commands also load the fonts the design uses.
-func loadDesign(cmd *cobra.Command, path string, withFonts bool) (*mqt.Document, *session.Session, error) {
+func loadDesign(cmd *cobra.Command, path string, withFonts bool) (*ble.Document, *session.Session, error) {
 	d, err := toolhost.LoadDesign(path)
 	if err != nil {
 		return nil, nil, failed(cmd.Name(), err)

@@ -1,6 +1,6 @@
 # Design systems
 
-A design system is the one place a project keeps its shared values and parts. It is stored as a normal `.lib.mqt` file and holds:
+A design system is the one place a project keeps its shared values and parts. It is stored as a normal `.lib.ble` file and holds:
 
 - tokens: named values such as a colour, a size or a font, which designs bind to instead of copying the value;
 - modes: sets of token values, such as a light and a dark theme, that you switch between;
@@ -20,7 +20,7 @@ When you edit the system, every design bound to it updates.
 ## Keep designs and the system in step
 
 - Save a source token edit to refresh open designs that use it. Local instance overrides stay intact.
-- **Reload system** reads edits made outside Maquette. If a reload fails, the system labels the last version it loaded.
+- **Reload system** reads edits made outside Blueline. If a reload fails, the system labels the last version it loaded.
 - Undo and redo belong to each document. Undoing an edit in a design does not undo a separately saved library.
 
 ### Rename and remove tokens
@@ -29,7 +29,7 @@ Rename system tokens in the catalogue. The old name stays as an alias.
 
 When other designs in the project bind the token, you choose:
 
-- **Rename in N designs too**: Maquette opens each design and changes it in one undo step.
+- **Rename in N designs too**: Blueline opens each design and changes it in one undo step.
 - **Only in this system**.
 
 **Remove** lists the designs that still use a token. It never changes them.
@@ -46,13 +46,13 @@ The inspector's **Design check** lists:
 
 ## Dependencies
 
-Keep the `.lib.mqt` library for all modes, artwork and notes. Relative images and imported libraries remain dependencies. A `.lib.mqt` is not a self-contained asset archive.
+Keep the `.lib.ble` library for all modes, artwork and notes. Relative images and imported libraries remain dependencies. A `.lib.ble` is not a self-contained asset archive.
 
 Project **Import design** copies local dependencies.
 
 ## Example: Romlin
 
-Use **File → Open** with [romlin.lib.mqt](../fixtures/romlin.lib.mqt) and [romlin.mqt](../fixtures/romlin.mqt) for a complete example.
+Use **File → Open** with [romlin.lib.ble](../fixtures/romlin.lib.ble) and [romlin.ble](../fixtures/romlin.ble) for a complete example.
 
 Romlin includes Cabinet and Console modes, a Body style, a Button, a card containing a nested Button, and a consumer override. It uses the installed DejaVu Sans font and needs no downloaded assets.
 

@@ -1,10 +1,10 @@
 package editor
 
 import (
+	"blueline/internal/errreport"
+	"blueline/internal/toolhost"
 	"errors"
 	"fmt"
-	"maquette/internal/errreport"
-	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,7 +42,7 @@ func (p *agentPanel) pasteIntoPrompt(text string) bool {
 }
 
 func (p *agentPanel) attachPastedImage(data []byte) {
-	dir, err := os.MkdirTemp("", "maquette-paste-")
+	dir, err := os.MkdirTemp("", "blueline-paste-")
 	if err != nil {
 		p.notice = err.Error()
 		return

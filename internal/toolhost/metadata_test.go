@@ -1,15 +1,15 @@
 package toolhost
 
 import (
-	"maquette/internal/history"
-	"maquette/internal/projects"
+	"blueline/internal/history"
+	"blueline/internal/projects"
 	"path/filepath"
 	"testing"
 )
 
 func TestSetMetadataSetsAndRemovesEntriesInOneUndoStep(t *testing.T) {
 	root := t.TempDir()
-	path := filepath.Join(root, ".maquette", "home.mqt")
+	path := filepath.Join(root, ".blueline", "home.ble")
 	s := commentSession(t)
 	h := newTestHost(nil)
 	testEnv(h).record = func(string, []byte, history.Reason) {}

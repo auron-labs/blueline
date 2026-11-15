@@ -1,8 +1,8 @@
 package editor
 
 import (
+	"blueline/internal/ble"
 	"image"
-	"maquette/internal/mqt"
 	"testing"
 	"time"
 
@@ -35,7 +35,7 @@ func TestPartialScenePaintMatchesFullPaint(t *testing.T) {
 	move := func(path string, dx float64) {
 		t.Helper()
 		e := a.cv.FindPath(path)
-		if err := a.cv.WS.EditSimple("Move", func(*mqt.Document) { a.cv.setProp(e, "x", e.Node.NumOr("x", 0)+dx) }); err != nil {
+		if err := a.cv.WS.EditSimple("Move", func(*ble.Document) { a.cv.setProp(e, "x", e.Node.NumOr("x", 0)+dx) }); err != nil {
 			t.Fatal(err)
 		}
 	}

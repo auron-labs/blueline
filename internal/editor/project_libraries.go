@@ -5,10 +5,10 @@ package editor
 // editor's Assets panel offers them to the open design.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/libraries"
+	"blueline/internal/projects"
 	"fmt"
-	"maquette/internal/libraries"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 	"path/filepath"
 	"strings"
 	"time"
@@ -18,7 +18,7 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
-// projectLibraries caches the scan of a project's .maquette/libraries folder.
+// projectLibraries caches the scan of a project's .blueline/libraries folder.
 type projectLibraries struct {
 	project string
 	items   []projects.VendoredLibrary
@@ -136,11 +136,11 @@ func (l *projectLibraries) themedBy(lib projects.VendoredLibrary) string {
 	if meta.BindingImport == nil || doc.Imports[meta.BindingImport.Alias] == "" {
 		return ""
 	}
-	path := mqt.CanonicalDocumentPath(doc.ImportPath(meta.BindingImport.Alias))
+	path := ble.CanonicalDocumentPath(doc.ImportPath(meta.BindingImport.Alias))
 	if title := l.bind.systemTitle(path); title != "" {
 		return title
 	}
-	return strings.TrimSuffix(filepath.Base(path), ".lib.mqt")
+	return strings.TrimSuffix(filepath.Base(path), ".lib.ble")
 }
 
 func (d *dashboard) projectLibraryRow(c *ui.Context, p projects.Project, lib projects.VendoredLibrary) {

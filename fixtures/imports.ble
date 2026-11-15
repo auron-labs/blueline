@@ -1,0 +1,23 @@
+{
+  "version": "1",
+  "imports": {
+    "kit": "./library.lib.ble"
+  },
+  "children": [
+    {
+      "id": "badge-1",
+      "type": "ref",
+      "ref": "kit:lib-badge",
+      "x": 0, "y": 0
+    },
+    {
+      "id": "badge-2",
+      "type": "ref",
+      "ref": "kit:lib-badge",
+      "x": 0, "y": 60,
+      "descendants": {
+        "lib-badge-label": { "content": "Imported" }
+      }
+    }
+  ]
+}

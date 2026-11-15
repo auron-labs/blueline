@@ -2,12 +2,12 @@ package toolhost
 
 // design_system_live.go makes an open design system's unsaved edits visible to
 // the designs that import it: the host publishes the open library's current
-// contents to mqt's library resolution, and reloads open consumers after every
+// contents to ble's library resolution, and reloads open consumers after every
 // edit, undo or redo of that library.
 
 import (
-	"maquette/internal/mqt"
-	"maquette/internal/session"
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"strings"
 	"sync"
 )
@@ -42,18 +42,18 @@ func (o *openLibraries) set(path string, contents []byte, s *session.Session) {
 	if o.data == nil {
 		o.data = map[string]openLibrary{}
 	}
-	o.data[mqt.CanonicalDocumentPath(path)] = openLibrary{contents, s}
+	o.data[ble.CanonicalDocumentPath(path)] = openLibrary{contents, s}
 }
 
 func (o *openLibraries) forget(path string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	delete(o.data, mqt.CanonicalDocumentPath(path))
+	delete(o.data, ble.CanonicalDocumentPath(path))
 }
 
-func isLibraryPath(path string) bool { return strings.HasSuffix(strings.ToLower(path), ".lib.mqt") }
+func isLibraryPath(path string) bool { return strings.HasSuffix(strings.ToLower(path), ".lib.ble") }
 
-// trackLibrary follows an open .lib.mqt session registered at newPath: it
+// trackLibrary follows an open .lib.ble session registered at newPath: it
 // publishes the contents now and after each change, and refreshes the open
 // designs that import it. It moves the entry on Save As.
 func (h *Host) trackLibrary(oldPath, newPath string, s *session.Session) {
@@ -63,7 +63,7 @@ func (h *Host) trackLibrary(oldPath, newPath string, s *session.Session) {
 	if !isLibraryPath(newPath) {
 		return
 	}
-	mqt.SetOpenLibrarySource(h.openLibs.contents)
+	ble.SetOpenLibrarySource(h.openLibs.contents)
 	h.publishLibrary(newPath, s)
 	if h.hooked[s] {
 		return

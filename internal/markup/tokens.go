@@ -6,9 +6,9 @@ package markup
 // page stays bound to the same tokens as the design.
 
 import (
+	"blueline/internal/ble"
 	"fmt"
 	"maps"
-	"maquette/internal/mqt"
 	"regexp"
 	"slices"
 	"sort"
@@ -18,7 +18,7 @@ import (
 // tokenKey names a variable by the document that defines it, so a library's
 // variable and a local one of the same name stay distinct.
 type tokenKey struct {
-	owner *mqt.Document
+	owner *ble.Document
 	name  string
 }
 
@@ -36,8 +36,8 @@ const (
 // htmlTokens assigns CSS names to the variables an export references and
 // renders their declarations.
 type htmlTokens struct {
-	root  *mqt.Document
-	base  mqt.Theme
+	root  *ble.Document
+	base  ble.Theme
 	names map[tokenKey]string
 	taken map[string]bool
 	keys  []tokenKey
@@ -46,18 +46,18 @@ type htmlTokens struct {
 // newHTMLTokens registers every variable of the document and of its attached
 // design system. Variables of other imports are registered when a node uses
 // them.
-func newHTMLTokens(root *mqt.Document) *htmlTokens {
+func newHTMLTokens(root *ble.Document) *htmlTokens {
 	ts := &htmlTokens{root: root, base: root.DefaultTheme(), names: map[tokenKey]string{}, taken: map[string]bool{}}
 	ts.registerAll(root)
-	if root.Maquette != nil && root.Maquette.DesignSystemAlias != "" {
-		if lib := root.Library(root.Maquette.DesignSystemAlias); lib != nil {
+	if root.Blueline != nil && root.Blueline.DesignSystemAlias != "" {
+		if lib := root.Library(root.Blueline.DesignSystemAlias); lib != nil {
 			ts.registerAll(lib)
 		}
 	}
 	return ts
 }
 
-func (ts *htmlTokens) registerAll(owner *mqt.Document) {
+func (ts *htmlTokens) registerAll(owner *ble.Document) {
 	names := make([]string, 0, len(owner.Variables))
 	for name := range owner.Variables {
 		names = append(names, name)
@@ -79,7 +79,7 @@ func cssIdent(name string) string {
 // name returns the custom property (without the leading dashes) for a
 // variable, registering it on first use. A library variable whose name is
 // already taken is prefixed with its import alias.
-func (ts *htmlTokens) name(owner *mqt.Document, local string) string {
+func (ts *htmlTokens) name(owner *ble.Document, local string) string {
 	key := tokenKey{owner, local}
 	if name, ok := ts.names[key]; ok {
 		return name
@@ -100,7 +100,7 @@ func (ts *htmlTokens) name(owner *mqt.Document, local string) string {
 	return name
 }
 
-func (ts *htmlTokens) aliasOf(owner *mqt.Document) string {
+func (ts *htmlTokens) aliasOf(owner *ble.Document) string {
 	aliases := make([]string, 0, len(ts.root.Imports))
 	for alias := range ts.root.Imports {
 		aliases = append(aliases, alias)
@@ -117,8 +117,8 @@ func (ts *htmlTokens) aliasOf(owner *mqt.Document) string {
 // bound returns the custom property a raw property value is bound to, or ""
 // when it is a literal, names no variable, cannot be resolved for theme t, or
 // holds the wrong kind of value for the property.
-func (ts *htmlTokens) bound(raw any, t mqt.Theme, kind tokenKind) string {
-	ref, ok := mqt.VarName(raw)
+func (ts *htmlTokens) bound(raw any, t ble.Theme, kind tokenKind) string {
+	ref, ok := ble.VarName(raw)
 	if !ok {
 		return ""
 	}
@@ -132,7 +132,7 @@ func (ts *htmlTokens) bound(raw any, t mqt.Theme, kind tokenKind) string {
 	return ts.name(owner, ref[strings.LastIndexByte(ref, ':')+1:])
 }
 
-func tokenFits(owner *mqt.Document, local string, def *mqt.Variable, kind tokenKind) bool {
+func tokenFits(owner *ble.Document, local string, def *ble.Variable, kind tokenKind) bool {
 	switch kind {
 	case tokenColor:
 		return def.Type == "color"
@@ -149,7 +149,7 @@ func tokenFits(owner *mqt.Document, local string, def *mqt.Variable, kind tokenK
 // tokenUnitless reports whether a number variable is a plain number (a font
 // weight, a ratio) rather than a length in pixels. Variables the design
 // system does not describe are lengths.
-func tokenUnitless(owner *mqt.Document, local string) bool {
+func tokenUnitless(owner *ble.Document, local string) bool {
 	system := owner.DesignSystem()
 	if system == nil {
 		return false
@@ -164,7 +164,7 @@ func tokenUnitless(owner *mqt.Document, local string) bool {
 // varValue renders a variable's value for theme t as a CSS value. Aliases
 // stay var() references so they follow mode changes. ok is false for values
 // CSS cannot hold, such as booleans.
-func (ts *htmlTokens) varValue(key tokenKey, t mqt.Theme) (string, bool) {
+func (ts *htmlTokens) varValue(key tokenKey, t ble.Theme) (string, bool) {
 	def := key.owner.Variables[key.name]
 	if def == nil {
 		return "", false
@@ -173,7 +173,7 @@ func (ts *htmlTokens) varValue(key tokenKey, t mqt.Theme) (string, bool) {
 	if !found {
 		return "", false
 	}
-	if ref, alias := mqt.VarName(raw); alias {
+	if ref, alias := ble.VarName(raw); alias {
 		owner, target := key.owner.VariableDefinition(ref)
 		if target == nil {
 			return "", false
@@ -185,7 +185,7 @@ func (ts *htmlTokens) varValue(key tokenKey, t mqt.Theme) (string, bool) {
 		s, ok := raw.(string)
 		return s, ok && cssSafe(s)
 	case "number":
-		f, ok := mqt.Number(raw)
+		f, ok := ble.Number(raw)
 		if !ok {
 			return "", false
 		}
@@ -212,7 +212,7 @@ func cssSafe(s string) bool { return !strings.ContainsAny(s, ";{}<>\n") }
 // declarations lists the "--name:value" pairs of every registered variable
 // for theme t, restricted to keep when it is non-nil. Registering an alias
 // target can add variables, so it loops until the list stops growing.
-func (ts *htmlTokens) declarations(t mqt.Theme, keep func(tokenKey) bool) []string {
+func (ts *htmlTokens) declarations(t ble.Theme, keep func(tokenKey) bool) []string {
 	var out []string
 	done := map[tokenKey]bool{}
 	for i := 0; i < len(ts.keys); i++ { // varValue can append to ts.keys
@@ -250,7 +250,7 @@ func (ts *htmlTokens) themeBlocks() []modeBlock {
 		if len(modes) < 2 {
 			continue
 		}
-		themes := make([]mqt.Theme, len(modes))
+		themes := make([]ble.Theme, len(modes))
 		for i, mode := range modes {
 			themes[i] = maps.Clone(ts.base)
 			themes[i][axis] = mode
@@ -276,7 +276,7 @@ func (ts *htmlTokens) themeBlocks() []modeBlock {
 
 // finalValue is a variable's fully resolved value for a theme, for comparing
 // modes.
-func finalValue(key tokenKey, t mqt.Theme) string {
+func finalValue(key tokenKey, t ble.Theme) string {
 	v, err := key.owner.Eval("$"+key.name, t)
 	if err != nil {
 		return ""

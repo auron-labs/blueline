@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
-	"maquette/internal/render"
+	"blueline/internal/ble"
+	"blueline/internal/render"
 	"math"
 	"time"
 
@@ -27,8 +27,8 @@ type sceneCache struct {
 	extents       *render.Extents
 	// roots are the top-level layers drawn, and bounds where they paint, in
 	// document space.
-	roots  []*mqt.Expanded
-	bounds map[*mqt.Expanded]mqt.Rect
+	roots  []*ble.Expanded
+	bounds map[*ble.Expanded]ble.Rect
 }
 
 func (cv *canvas) paintScene(p *ui.Painter, r ui.Rect) {
@@ -78,7 +78,7 @@ func (r pixRect) around(hole pixRect) []pixRect {
 // paint shows d in r at zoom, with the document origin at (panX, panY) from
 // r's corner. It paints the bitmap again only when the layout generation gen,
 // the zoom, the pan or r's size changed; layout is asked for only then.
-func (c *sceneCache) paint(p *ui.Painter, r ui.Rect, d *mqt.Document, layout func() *mqt.LaidOut, images *render.ImageCache, gen uint64, zoom, panX, panY float64) {
+func (c *sceneCache) paint(p *ui.Painter, r ui.Rect, d *ble.Document, layout func() *ble.LaidOut, images *render.ImageCache, gen uint64, zoom, panX, panY float64) {
 	scale := p.Scale()
 	w, h := int(math.Ceil(float64(r.W*scale))), int(math.Ceil(float64(r.H*scale)))
 	// Whole pixels only: the painter has already rounded every edge to the
@@ -107,7 +107,7 @@ func (c *sceneCache) paint(p *ui.Painter, r ui.Rect, d *mqt.Document, layout fun
 			full = !ok || kept.empty()
 			if !full {
 				redraw = scene.around(kept)
-				if changed != (mqt.Rect{}) {
+				if changed != (ble.Rect{}) {
 					px := zoom * float64(scale)
 					// Two pixels of margin take in anti-aliased edges.
 					dirty := kept.intersect(pixRect{
@@ -144,9 +144,9 @@ func (c *sceneCache) paint(p *ui.Painter, r ui.Rect, d *mqt.Document, layout fun
 				// every clip into a mask the GPU rasterises on the CPU.
 				cp.Transform(ui.Translation(float32(ox), float32(oy)), 0, 0, func() {
 					px := zoom * float64(scale)
-					view := mqt.Rect{X: float64(-ox) / px, Y: float64(-oy) / px, W: float64(w) / px, H: float64(h) / px}
+					view := ble.Rect{X: float64(-ox) / px, Y: float64(-oy) / px, W: float64(w) / px, H: float64(h) / px}
 					if region != nil {
-						view = mqt.Rect{X: float64(region.x0-ox) / px, Y: float64(region.y0-oy) / px, W: float64(region.x1-region.x0) / px, H: float64(region.y1-region.y0) / px}
+						view = ble.Rect{X: float64(region.x0-ox) / px, Y: float64(region.y0-oy) / px, W: float64(region.x1-region.x0) / px, H: float64(region.y1-region.y0) / px}
 					}
 					render.DrawCached(d, cp, laid.Boxes, laid.Roots, render.Measurer{Painter: cp}, images, px, &view, true, c.extents)
 				})
@@ -175,13 +175,13 @@ func (c *sceneCache) paint(p *ui.Painter, r ui.Rect, d *mqt.Document, layout fun
 // layout last drawn: where the layers it laid out anew paint now and the ones
 // it replaced painted. ok is false when the layers changed order, which a
 // partial paint cannot follow.
-func (c *sceneCache) changed(d *mqt.Document, laid *mqt.LaidOut) (r mqt.Rect, ok bool) {
-	was := make(map[*mqt.Expanded]int, len(c.roots))
+func (c *sceneCache) changed(d *ble.Document, laid *ble.LaidOut) (r ble.Rect, ok bool) {
+	was := make(map[*ble.Expanded]int, len(c.roots))
 	for i, e := range c.roots {
 		was[e] = i
 	}
-	add := func(b mqt.Rect) {
-		if r == (mqt.Rect{}) {
+	add := func(b ble.Rect) {
+		if r == (ble.Rect{}) {
 			r = b
 		} else {
 			r = r.Union(b)
@@ -197,7 +197,7 @@ func (c *sceneCache) changed(d *mqt.Document, laid *mqt.LaidOut) (r mqt.Rect, ok
 			continue
 		}
 		if i < last {
-			return mqt.Rect{}, false
+			return ble.Rect{}, false
 		}
 		last = i
 		delete(was, e)
@@ -212,9 +212,9 @@ func (c *sceneCache) changed(d *mqt.Document, laid *mqt.LaidOut) (r mqt.Rect, ok
 
 // remember notes the layers just drawn and where they paint, which the next
 // paint compares its layout with.
-func (c *sceneCache) remember(d *mqt.Document, laid *mqt.LaidOut) {
+func (c *sceneCache) remember(d *ble.Document, laid *ble.LaidOut) {
 	c.roots = laid.Roots
-	c.bounds = make(map[*mqt.Expanded]mqt.Rect, len(laid.Roots))
+	c.bounds = make(map[*ble.Expanded]ble.Rect, len(laid.Roots))
 	for _, e := range laid.Roots {
 		if b, ok := c.extents.Bounds(d, laid.Boxes, e); ok {
 			c.bounds[e] = b

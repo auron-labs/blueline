@@ -1,10 +1,10 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"bytes"
 	"encoding/json"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,7 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func saveBindingDocument(t *testing.T, d *mqt.Document, path string) {
+func saveBindingDocument(t *testing.T, d *ble.Document, path string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
@@ -30,9 +30,9 @@ func saveBindingDocument(t *testing.T, d *mqt.Document, path string) {
 
 func bindingConsumer(t *testing.T) (*canvas, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "system", "romlin.lib.mqt")
+	path := filepath.Join(t.TempDir(), "system", "romlin.lib.ble")
 	saveBindingDocument(t, catalogueFixture(t), path)
-	d := mqt.NewDocument()
+	d := ble.NewDocument()
 	d.SetDir(filepath.Join(filepath.Dir(path), "..", "designs"))
 	if err := os.MkdirAll(d.Dir(), 0o700); err != nil {
 		t.Fatal(err)
@@ -41,8 +41,8 @@ func bindingConsumer(t *testing.T) (*canvas, string) {
 	if err := s.WS.AttachDesignSystem(path); err != nil {
 		t.Fatal(err)
 	}
-	d.AddChild(nil, &mqt.Node{ID: "screen", Type: "frame", Props: map[string]any{"width": 300., "height": 160., "fill": "#FFFFFF", "stroke": map[string]any{"type": "color", "color": "#000000", "enabled": true}, "strokeWidth": 3., "strokeAlignment": "inner"}})
-	d.AddChild(nil, &mqt.Node{ID: "body", Type: "text", Props: map[string]any{"x": 20., "y": 190., "content": "A game worth playing", "fontSize": 14., "fill": "#FFFFFF"}})
+	d.AddChild(nil, &ble.Node{ID: "screen", Type: "frame", Props: map[string]any{"width": 300., "height": 160., "fill": "#FFFFFF", "stroke": map[string]any{"type": "color", "color": "#000000", "enabled": true}, "strokeWidth": 3., "strokeAlignment": "inner"}})
+	d.AddChild(nil, &ble.Node{ID: "body", Type: "text", Props: map[string]any{"x": 20., "y": 190., "content": "A game worth playing", "fontSize": 14., "fill": "#FFFFFF"}})
 	s.InvalidateLayout()
 	return s, path
 }
@@ -98,7 +98,7 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	// Native Assets actions apply to the current selection, including mixed text.
 	s.Sel = []string{"body"}
 	library := s.Doc.Library("romlin").Clone()
-	library.Variables = map[string]*mqt.Variable{"color.action.primary": library.Variables["color.action.primary"], "palette.accent": library.Variables["palette.accent"]}
+	library.Variables = map[string]*ble.Variable{"color.action.primary": library.Variables["color.action.primary"], "palette.accent": library.Variables["palette.accent"]}
 	assets := ui.NewTester(func(c *ui.Context) {
 		applyAppearance(c)
 		ui.Column(c).Fill().Padding(12).Gap(6).Children(func() { a.systemApplyAssets(c, "romlin", library) })
@@ -115,7 +115,7 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	if err := assets.ChooseMenuItem("Apply as stroke"); err != nil {
 		t.Fatal(err)
 	}
-	if mqt.PaintColor(s.Doc.FindLocal("body").Props["stroke"]) != "$romlin:color.action.primary" {
+	if ble.PaintColor(s.Doc.FindLocal("body").Props["stroke"]) != "$romlin:color.action.primary" {
 		t.Fatalf("Assets stroke action did not bind the token: %v", s.Doc.FindLocal("body").Props["stroke"])
 	}
 	if err := assets.Click("Text styles"); err != nil {
@@ -181,11 +181,11 @@ func TestCanvasTextStyleOneTransactionAndDescendantOverrides(t *testing.T) {
 
 func TestSystemRenameKeepsOldConsumersAndNestedBindings(t *testing.T) {
 	s, path := bindingConsumer(t)
-	library, err := mqt.ReadDesignSystem(path)
+	library, err := ble.ReadDesignSystem(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	library.DesignSystem().Tokens["space.md"] = mqt.TokenMetadata{DTCGType: "dimension", Unit: "px", Group: "Space"}
+	library.DesignSystem().Tokens["space.md"] = ble.TokenMetadata{DTCGType: "dimension", Unit: "px", Group: "Space"}
 	library.Children[0].Set("padding", []any{"$space.md", 2.})
 	library.Children[0].Set("descendants", map[string]any{"button-label": map[string]any{"type": "text", "id": "$space.md", "fill": map[string]any{"type": "color", "color": "$color.ink"}, "width": "$space.md", "content": "Use $space.md for gaps"}})
 	library.DesignSystem().TextStyles["body"].Properties["letterSpacing"] = "$space.md"
@@ -203,7 +203,7 @@ func TestSystemRenameKeepsOldConsumersAndNestedBindings(t *testing.T) {
 		t.Fatal("recipe did not move")
 	}
 	s.Doc.FindLocal("screen").Set("width", "$romlin:space.md")
-	consumerPath := filepath.Join(s.Doc.Dir(), "old.mqt")
+	consumerPath := filepath.Join(s.Doc.Dir(), "old.ble")
 	saveBindingDocument(t, s.Doc, consumerPath)
 	saveBindingDocument(t, library, path)
 	f, err := os.Open(consumerPath)
@@ -211,7 +211,7 @@ func TestSystemRenameKeepsOldConsumersAndNestedBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	reopened, err := mqt.Parse(f, filepath.Dir(consumerPath))
+	reopened, err := ble.Parse(f, filepath.Dir(consumerPath))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestClipboardImportedInstanceCollisionsAndPortableReopen(t *testing.T) {
 	if err := json.Unmarshal([]byte(explicit), &explicitPayload); err != nil {
 		t.Fatal(err)
 	}
-	explicitNode, err := mqt.ParseNode(explicitPayload.Nodes[0])
+	explicitNode, err := ble.ParseNode(explicitPayload.Nodes[0])
 	if err != nil || explicitNode.NodeTheme()["mode"] != "Cabinet" {
 		t.Fatal("copy discarded explicit source node theme")
 	}
@@ -261,12 +261,12 @@ func TestClipboardImportedInstanceCollisionsAndPortableReopen(t *testing.T) {
 	if err := os.MkdirAll(destination, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	other := filepath.Join(destination, "other.lib.mqt")
-	saveBindingDocument(t, mqt.NewDesignSystem("Other"), other)
-	d := mqt.NewDocument()
+	other := filepath.Join(destination, "other.lib.ble")
+	saveBindingDocument(t, ble.NewDesignSystem("Other"), other)
+	d := ble.NewDocument()
 	d.SetDir(destination)
 	d.Themes = map[string][]string{"mode": {"Console", "Cabinet"}}
-	d.Imports = map[string]string{"romlin": "other.lib.mqt"}
+	d.Imports = map[string]string{"romlin": "other.lib.ble"}
 	if err := d.ReloadLibraries(); err != nil {
 		t.Fatal(err)
 	}
@@ -291,14 +291,14 @@ func TestClipboardImportedInstanceCollisionsAndPortableReopen(t *testing.T) {
 	if !dst.WS.Redo() {
 		t.Fatal("redo paste")
 	}
-	path := filepath.Join(destination, "pasted.mqt")
+	path := filepath.Join(destination, "pasted.ble")
 	saveBindingDocument(t, d, path)
 	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	reopened, err := mqt.Parse(f, destination)
+	reopened, err := ble.Parse(f, destination)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,10 +312,10 @@ func TestClipboardImportedInstanceCollisionsAndPortableReopen(t *testing.T) {
 }
 
 func TestClipboardTransitiveVariablesThemesAndAtomicReplacement(t *testing.T) {
-	d := mqt.NewDocument()
+	d := ble.NewDocument()
 	d.Themes = map[string][]string{"mode": {"Light", "Dark"}, "unrelated": {"Default", "Alternative"}}
-	d.Variables = map[string]*mqt.Variable{"base": {Type: "color", Value: []any{map[string]any{"value": "#FFFFFF", "theme": map[string]any{"mode": "Light"}}, map[string]any{"value": "#000000", "theme": map[string]any{"mode": "Dark"}}}}, "alias": {Type: "color", Value: "$base"}, "semantic": {Type: "color", Value: "$alias"}}
-	d.AddChild(nil, &mqt.Node{ID: "paint", Type: "rectangle", Props: map[string]any{"width": 40., "height": 40., "fill": []any{map[string]any{"type": "color", "color": "$semantic"}}}})
+	d.Variables = map[string]*ble.Variable{"base": {Type: "color", Value: []any{map[string]any{"value": "#FFFFFF", "theme": map[string]any{"mode": "Light"}}, map[string]any{"value": "#000000", "theme": map[string]any{"mode": "Dark"}}}}, "alias": {Type: "color", Value: "$base"}, "semantic": {Type: "color", Value: "$alias"}}
+	d.AddChild(nil, &ble.Node{ID: "paint", Type: "rectangle", Props: map[string]any{"width": 40., "height": 40., "fill": []any{map[string]any{"type": "color", "color": "$semantic"}}}})
 	s := newCanvas(d)
 	s.Sel = []string{"paint"}
 	raw, _, err := s.clipboardString()
@@ -329,10 +329,10 @@ func TestClipboardTransitiveVariablesThemesAndAtomicReplacement(t *testing.T) {
 	if len(payload.Themes) != 1 || payload.Themes["unrelated"] != nil {
 		t.Fatal("clipboard carried unrelated source theme axes")
 	}
-	dst := mqt.NewDocument()
+	dst := ble.NewDocument()
 	dst.SetDir(t.TempDir())
 	dst.Themes = map[string][]string{"mode": {"Dark", "Light"}}
-	dst.Variables = map[string]*mqt.Variable{"base": {Type: "color", Value: "#FF0000"}, "alias": {Type: "color", Value: "$base"}, "semantic": {Type: "color", Value: "$alias"}}
+	dst.Variables = map[string]*ble.Variable{"base": {Type: "color", Value: "#FF0000"}, "alias": {Type: "color", Value: "$base"}, "semantic": {Type: "color", Value: "$alias"}}
 	s2 := newCanvas(dst)
 	s2.pasteRaw(raw, false)
 	if len(dst.Children) != 1 || len(dst.Variables) != 6 {
@@ -341,13 +341,13 @@ func TestClipboardTransitiveVariablesThemesAndAtomicReplacement(t *testing.T) {
 	if !reflect.DeepEqual(dst.Themes["mode"], []string{"Dark", "Light"}) {
 		t.Fatal("paste changed destination default mode")
 	}
-	color, err := dst.Eval(mqt.PaintColor(dst.Children[0].Props["fill"]), dst.NodeTheme(dst.Children[0]))
+	color, err := dst.Eval(ble.PaintColor(dst.Children[0].Props["fill"]), dst.NodeTheme(dst.Children[0]))
 	if err != nil || color != "#000000" {
 		t.Fatalf("copied aliases did not follow destination mode: %v,%v", color, err)
 	}
 	before, _ := dst.Bytes()
 	steps := s2.WS.UndoDepth()
-	invalid := clipPayload{Type: clipType, Nodes: []json.RawMessage{json.RawMessage(`{"id":"replacement","type":"ref","ref":"missing:button"}`)}, Imports: map[string]string{"missing": filepath.Join(t.TempDir(), "missing.mqt")}}
+	invalid := clipPayload{Type: clipType, Nodes: []json.RawMessage{json.RawMessage(`{"id":"replacement","type":"ref","ref":"missing:button"}`)}, Imports: map[string]string{"missing": filepath.Join(t.TempDir(), "missing.ble")}}
 	bad, _ := json.Marshal(invalid)
 	s2.pasteRaw(string(bad), true)
 	if after, _ := dst.Bytes(); !bytes.Equal(before, after) || s2.WS.UndoDepth() != steps {
@@ -357,7 +357,7 @@ func TestClipboardTransitiveVariablesThemesAndAtomicReplacement(t *testing.T) {
 
 func TestInstanceDetachDeleteAndPortableAssets(t *testing.T) {
 	s, path := bindingConsumer(t)
-	lib, err := mqt.ReadDesignSystem(path)
+	lib, err := ble.ReadDesignSystem(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +381,7 @@ func TestInstanceDetachDeleteAndPortableAssets(t *testing.T) {
 		t.Fatal("selected instance did not detach")
 	}
 	uri := detached.Props["fill"].(map[string]any)["url"].(string)
-	if filepath.IsAbs(uri) || mqt.CanonicalDocumentPath(filepath.Join(s.Doc.Dir(), uri)) != mqt.CanonicalDocumentPath(filepath.Join(filepath.Dir(path), "art.png")) {
+	if filepath.IsAbs(uri) || ble.CanonicalDocumentPath(filepath.Join(s.Doc.Dir(), uri)) != ble.CanonicalDocumentPath(filepath.Join(filepath.Dir(path), "art.png")) {
 		t.Fatalf("detached asset is not portable: %s", uri)
 	}
 	if detached.Children[0].Str("fontSize") != "$romlin:type.body.size" {
@@ -403,12 +403,12 @@ func TestInstanceDetachDeleteAndPortableAssets(t *testing.T) {
 
 func TestSystemSaveRefreshAndExternalReloadPreserveConsumerHistory(t *testing.T) {
 	s, path := bindingConsumer(t)
-	lib, err := mqt.ReadDesignSystem(path)
+	lib, err := ble.ReadDesignSystem(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	source := newCanvas(lib)
-	source.systemSavedPath = mqt.CanonicalDocumentPath(path)
+	source.systemSavedPath = ble.CanonicalDocumentPath(path)
 	source.systemSavedBytes, _ = os.ReadFile(path)
 	oldHost := appTools
 	appTools = newTestHost(map[string]*session.Session{path: source.Session, "consumer": s.Session})
@@ -420,13 +420,13 @@ func TestSystemSaveRefreshAndExternalReloadPreserveConsumerHistory(t *testing.T)
 		t.Fatal(err)
 	}
 	s.InvalidateLayout()
-	if err := s.WS.EditSimple("Literal override", func(d *mqt.Document) { d.FindLocal("body").Set("fill", "#112233") }); err != nil {
+	if err := s.WS.EditSimple("Literal override", func(d *ble.Document) { d.FindLocal("body").Set("fill", "#112233") }); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := s.Doc.Bytes()
 	steps := s.WS.UndoDepth()
-	s.Doc.ThemeOverride = mqt.Theme{"mode": "Console"}
-	if err := source.WS.EditSimple("Library color", func(d *mqt.Document) { d.Variables["palette.accent"].Value = "#123456" }); err != nil {
+	s.Doc.ThemeOverride = ble.Theme{"mode": "Console"}
+	if err := source.WS.EditSimple("Library color", func(d *ble.Document) { d.Variables["palette.accent"].Value = "#123456" }); err != nil {
 		t.Fatal(err)
 	}
 	source.refreshSavedSystem(path, false, false)

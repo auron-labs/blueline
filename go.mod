@@ -1,4 +1,4 @@
-module maquette
+module blueline
 
 go 1.27.3
 

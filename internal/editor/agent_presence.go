@@ -5,7 +5,7 @@ package editor
 // never reaches the document, undo history, exports or screenshots.
 
 import (
-	"maquette/internal/session"
+	"blueline/internal/session"
 
 	"github.com/egoist/mygo/ui"
 )

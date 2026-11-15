@@ -2,11 +2,11 @@ package editor
 
 import (
 	"archive/zip"
+	"blueline/internal/ble"
+	"blueline/internal/markup"
+	"blueline/internal/render"
+	"blueline/internal/session"
 	"fmt"
-	"maquette/internal/markup"
-	"maquette/internal/mqt"
-	"maquette/internal/render"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,14 +15,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func parseFixture(t *testing.T, name string) *mqt.Document {
+func parseFixture(t *testing.T, name string) *ble.Document {
 	t.Helper()
 	f, err := os.Open(filepath.Join("../../fixtures", name))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	d, err := mqt.Parse(f, "../../fixtures")
+	d, err := ble.Parse(f, "../../fixtures")
 	if err != nil {
 		t.Fatalf("parse %s: %v", name, err)
 	}
@@ -57,7 +57,7 @@ func TestSVGPathParser(t *testing.T) {
 }
 
 func TestImportSVGWithRepeatedElements(t *testing.T) {
-	s := newCanvas(mqt.NewDocument())
+	s := newCanvas(ble.NewDocument())
 	svg := `<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/><rect x="20" width="10" height="10"/></svg>`
 	if err := s.ImportSVGString(svg, "two.svg"); err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func TestImportSVGWithRepeatedElements(t *testing.T) {
 // TestEditorOps exercises arrange/clipboard/align/flip/rotate/select
 // operations on a session.
 func TestEditorOps(t *testing.T) {
-	d := parseFixture(t, "nested-frame.mqt")
+	d := parseFixture(t, "nested-frame.ble")
 	s := newCanvas(d)
 
 	// select the outer frame then everything at top level
@@ -140,7 +140,7 @@ func TestEditorOps(t *testing.T) {
 // round-trip, node-edit mode, point moves/inserts/deletes, and smooth
 // toggling.
 func TestPenToolAndPathEdit(t *testing.T) {
-	d := mqt.NewDocument()
+	d := ble.NewDocument()
 	s := newCanvas(d)
 
 	// pen: three corner points + one smooth, closed
@@ -221,9 +221,9 @@ func TestPenToolAndPathEdit(t *testing.T) {
 
 // TestPathSplit covers closed-loop opening and open-path splitting.
 func TestPathSplit(t *testing.T) {
-	d := mqt.NewDocument()
+	d := ble.NewDocument()
 	s := newCanvas(d)
-	root := &mqt.Node{Type: "path", ID: "p1", Props: map[string]any{
+	root := &ble.Node{Type: "path", ID: "p1", Props: map[string]any{
 		"x": 0.0, "y": 0.0, "width": 100.0, "height": 100.0,
 		"geometry": "M0 0 L100 0 L100 100 L0 100 Z",
 		"stroke":   "#202430",
@@ -265,12 +265,12 @@ func TestPathSplit(t *testing.T) {
 // TestComponentFlows covers duplicate→instance, slot insertion,
 // paste-into-slot and go-to-component.
 func TestComponentFlows(t *testing.T) {
-	d := parseFixture(t, "components.mqt")
+	d := parseFixture(t, "components.ble")
 	s := newCanvas(d)
 
-	var origin *mqt.Expanded
-	var visit func(list []*mqt.Expanded)
-	visit = func(list []*mqt.Expanded) {
+	var origin *ble.Expanded
+	var visit func(list []*ble.Expanded)
+	visit = func(list []*ble.Expanded) {
 		for _, e := range list {
 			if e.Node.Reusable() && origin == nil {
 				origin = e
@@ -288,8 +288,8 @@ func TestComponentFlows(t *testing.T) {
 	s.Sel = []string{origin.Path()}
 	s.duplicate()
 	s.InvalidateLayout()
-	var ref *mqt.Node
-	d.EachNode(func(n *mqt.Node) bool {
+	var ref *ble.Node
+	d.EachNode(func(n *ble.Node) bool {
 		if n.Type == "ref" && n.RefID() == origin.Node.ID {
 			ref = n
 		}
@@ -304,11 +304,11 @@ func TestComponentFlows(t *testing.T) {
 
 	// instance + an empty frame descendant = slot → insert component
 	exp := s.FindPath(ref.ID)
-	var slot *mqt.Expanded
-	visit2 := func(list []*mqt.Expanded) {}
+	var slot *ble.Expanded
+	visit2 := func(list []*ble.Expanded) {}
 	_ = visit2
-	var findSlot func(list []*mqt.Expanded)
-	findSlot = func(list []*mqt.Expanded) {
+	var findSlot func(list []*ble.Expanded)
+	findSlot = func(list []*ble.Expanded) {
 		for _, e := range list {
 			if slot == nil {
 				if _, _, ok := s.slotTarget(e); ok {
@@ -354,13 +354,13 @@ func TestComponentFlows(t *testing.T) {
 // document into another and verifies defs/vars travel and conflicts
 // keep both values.
 func TestCrossDocClipboard(t *testing.T) {
-	src := parseFixture(t, "components.mqt")
+	src := parseFixture(t, "components.ble")
 	s := newCanvas(src)
 
 	// copy an instance node if any ref exists, else the origin
-	var target *mqt.Expanded
-	var visit func(list []*mqt.Expanded)
-	visit = func(list []*mqt.Expanded) {
+	var target *ble.Expanded
+	var visit func(list []*ble.Expanded)
+	visit = func(list []*ble.Expanded) {
 		for _, e := range list {
 			if target == nil && (e.Node.Type == "ref" || e.Node.Reusable()) {
 				target = e
@@ -373,7 +373,7 @@ func TestCrossDocClipboard(t *testing.T) {
 		t.Fatal("no component in fixture")
 	}
 	// source doc gets a variable the copy needs
-	src.Variables = map[string]*mqt.Variable{"brand": {Type: "color", Value: "#FF0000"}}
+	src.Variables = map[string]*ble.Variable{"brand": {Type: "color", Value: "#FF0000"}}
 	target.Node.Set("fill", "$brand")
 	s.Sel = []string{target.Path()}
 	raw, _, err := s.clipboardString()
@@ -381,9 +381,9 @@ func TestCrossDocClipboard(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	dst := mqt.NewDocument()
+	dst := ble.NewDocument()
 	// conflicting variable of a different value stays; incoming renames
-	dst.Variables = map[string]*mqt.Variable{"brand": {Type: "color", Value: "#0000FF"}}
+	dst.Variables = map[string]*ble.Variable{"brand": {Type: "color", Value: "#0000FF"}}
 	s2 := newCanvas(dst)
 	s2.pasteRaw(raw, false)
 
@@ -410,7 +410,7 @@ func TestImportExport(t *testing.T) {
 	sp := filepath.Join(dir, "in.svg")
 	os.WriteFile(sp, []byte(svg), 0o644)
 
-	d := mqt.NewDocument()
+	d := ble.NewDocument()
 	d.SetDir(dir)
 	s := newCanvas(d)
 	if err := s.ImportSVGFile(sp); err != nil {
@@ -420,7 +420,7 @@ func TestImportExport(t *testing.T) {
 		t.Fatalf("svg import produced %d nodes", d.NodeCount())
 	}
 	var kinds []string
-	d.Children[0].Each(func(n *mqt.Node) bool { kinds = append(kinds, n.Type); return true })
+	d.Children[0].Each(func(n *ble.Node) bool { kinds = append(kinds, n.Type); return true })
 	joined := strings.Join(kinds, ",")
 	for _, want := range []string{"rectangle", "ellipse", "text", "path"} {
 		if !strings.Contains(joined, want) {
@@ -458,9 +458,9 @@ func must(b []byte, err error) string {
 // TestCSSTokenSync covers exporting design variables as CSS custom properties.
 func TestCSSTokenSync(t *testing.T) {
 	dir := t.TempDir()
-	d := mqt.NewDocument()
+	d := ble.NewDocument()
 	d.SetDir(dir)
-	d.Variables = map[string]*mqt.Variable{
+	d.Variables = map[string]*ble.Variable{
 		"accent": {Type: "color", Value: "#3366FF"},
 		"pad":    {Type: "number", Value: 12.0},
 	}
@@ -479,19 +479,19 @@ func TestCSSTokenSync(t *testing.T) {
 // TestScriptNode covers header inputs, isolated run,
 // generated children, error surfacing, and convert-to-layers undo.
 func TestScriptNode(t *testing.T) {
-	f, err := os.Open("../../fixtures/script-node.mqt")
+	f, err := os.Open("../../fixtures/script-node.ble")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
 	abs, _ := filepath.Abs("../../fixtures")
-	d, err := mqt.Parse(f, abs)
+	d, err := ble.Parse(f, abs)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := session.New(d)
 
-	var sn *mqt.Expanded
+	var sn *ble.Expanded
 	for _, r := range s.Layout().Roots {
 		if r.Node.Type == "script" {
 			sn = r
@@ -536,12 +536,12 @@ func TestScriptNode(t *testing.T) {
 // the document.
 func TestScriptErrors(t *testing.T) {
 	dir := t.TempDir()
-	d := mqt.NewDocument()
+	d := ble.NewDocument()
 	d.SetDir(dir)
 	s := session.New(d)
 
-	mk := func(uri string) *mqt.Expanded {
-		n := &mqt.Node{Type: "script", ID: d.NewID("s"), Props: map[string]any{
+	mk := func(uri string) *ble.Expanded {
+		n := &ble.Node{Type: "script", ID: d.NewID("s"), Props: map[string]any{
 			"x": 0.0, "y": 0.0, "width": 100.0, "height": 100.0, "scriptUri": uri,
 		}}
 		d.AddChild(nil, n)
@@ -570,14 +570,14 @@ func TestScriptErrors(t *testing.T) {
 // TestSlides covers slide ordering, presentation nav/exit,
 // and ZIP export.
 func TestSlides(t *testing.T) {
-	d := mqt.NewDocument()
+	d := ble.NewDocument()
 	d.SetDir(t.TempDir())
 	for i := range 2 {
-		d.AddChild(nil, &mqt.Node{Type: "frame", ID: fmt.Sprintf("f%d", i), Props: map[string]any{
+		d.AddChild(nil, &ble.Node{Type: "frame", ID: fmt.Sprintf("f%d", i), Props: map[string]any{
 			"name": fmt.Sprintf("Slide %d", i), "x": float64(i * 200), "y": 0.0, "width": 100.0, "height": 100.0,
 		}})
 	}
-	d.AddChild(nil, &mqt.Node{Type: "rectangle", ID: "notaslide", Props: map[string]any{"x": 0.0, "y": 0.0, "width": 5.0, "height": 5.0}})
+	d.AddChild(nil, &ble.Node{Type: "rectangle", ID: "notaslide", Props: map[string]any{"x": 0.0, "y": 0.0, "width": 5.0, "height": 5.0}})
 	s := newCanvas(d)
 	if len(s.Slides()) != 2 {
 		t.Fatalf("slides=%d", len(s.Slides()))
@@ -608,7 +608,7 @@ func TestSlides(t *testing.T) {
 }
 
 func TestImportSVGKeepsRectAndTextPositions(t *testing.T) {
-	s := newCanvas(mqt.NewDocument())
+	s := newCanvas(ble.NewDocument())
 	svg := `<svg xmlns="http://www.w3.org/2000/svg"><text x="5" y="8">Hi</text><rect x="20" y="30" width="10" height="10"/></svg>`
 	if err := s.ImportSVGString(svg, "pos.svg"); err != nil {
 		t.Fatal(err)

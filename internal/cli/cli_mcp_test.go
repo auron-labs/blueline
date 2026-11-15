@@ -29,8 +29,8 @@ func TestMCPInstallCreatesTheFile(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "added") {
 		t.Fatalf("code=%d out=%q", code, out)
 	}
-	server := readServers(t, filepath.Join(dir, ".mcp.json"))["maquette"]
-	if server["command"] != "maquette-cli" || len(server["args"].([]any)) != 1 || server["args"].([]any)[0] != "mcp" {
+	server := readServers(t, filepath.Join(dir, ".mcp.json"))["blueline"]
+	if server["command"] != "blueline-cli" || len(server["args"].([]any)) != 1 || server["args"].([]any)[0] != "mcp" {
 		t.Fatalf("server = %v", server)
 	}
 }
@@ -46,7 +46,7 @@ func TestMCPInstallKeepsOtherServersAndOtherKeys(t *testing.T) {
 		t.Fatalf("code=%d", code)
 	}
 	servers := readServers(t, path)
-	if servers["other"]["command"] != "other" || servers["maquette"] == nil {
+	if servers["other"]["command"] != "other" || servers["blueline"] == nil {
 		t.Fatalf("servers = %v", servers)
 	}
 	data, _ := os.ReadFile(path)
@@ -58,7 +58,7 @@ func TestMCPInstallKeepsOtherServersAndOtherKeys(t *testing.T) {
 func TestMCPInstallLeavesAnExistingEntryAlone(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".mcp.json")
-	existing := `{"mcpServers":{"maquette":{"command":"/custom/maquette-cli","args":["mcp"]}}}`
+	existing := `{"mcpServers":{"blueline":{"command":"/custom/blueline-cli","args":["mcp"]}}}`
 	if err := os.WriteFile(path, []byte(existing), 0o644); err != nil {
 		t.Fatal(err)
 	}

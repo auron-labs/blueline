@@ -5,11 +5,11 @@ package editor
 // needs a native window, system dialog or webview is inert here.
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/ble"
+	"blueline/internal/projects"
 	"fmt"
 	"log"
-	"maquette/internal/agent"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 	"os"
 	"path/filepath"
 	"time"
@@ -19,10 +19,10 @@ import (
 )
 
 // harnessFiles are copied from the fixtures directory into the seeded
-// project's .maquette folder; the design imports the design system beside it.
-var harnessFiles = []string{"romlin.lib.mqt", "romlin.mqt"}
+// project's .blueline folder; the design imports the design system beside it.
+var harnessFiles = []string{"romlin.lib.ble", "romlin.ble"}
 
-const harnessDesign = "romlin.mqt"
+const harnessDesign = "romlin.ble"
 
 type harnessDocument struct{ state mygo.DocumentState }
 
@@ -43,7 +43,7 @@ type harnessProject struct {
 // seedHarnessProject creates a throwaway project holding the fixture design
 // and its design system. The returned cleanup removes it.
 func seedHarnessProject(fixtures string) (*harnessProject, func(), error) {
-	root, err := os.MkdirTemp("", "maquette-harness-")
+	root, err := os.MkdirTemp("", "blueline-harness-")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -52,7 +52,7 @@ func seedHarnessProject(fixtures string) (*harnessProject, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	dir := filepath.Join(root, ".maquette")
+	dir := filepath.Join(root, ".blueline")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fail(err)
 	}
@@ -65,7 +65,7 @@ func seedHarnessProject(fixtures string) (*harnessProject, func(), error) {
 			return fail(err)
 		}
 	}
-	// Resolve symlinks so the project root matches mqt.CanonicalDocumentPath.
+	// Resolve symlinks so the project root matches ble.CanonicalDocumentPath.
 	if resolved, err := filepath.EvalSymlinks(root); err == nil {
 		root = resolved
 	}
@@ -74,7 +74,7 @@ func seedHarnessProject(fixtures string) (*harnessProject, func(), error) {
 	if err != nil {
 		return fail(err)
 	}
-	return &harnessProject{project: project, designs: designs, design: filepath.Join(root, ".maquette", harnessDesign)}, cleanup, nil
+	return &harnessProject{project: project, designs: designs, design: filepath.Join(root, ".blueline", harnessDesign)}, cleanup, nil
 }
 
 func HarnessDashboard(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
@@ -109,7 +109,7 @@ func HarnessAgent(fixtures string) (view func(*ui.Context), cleanup func(), err 
 	conversation := a.panel().conversation()
 	conversation.messages = append(conversation.messages,
 		agentMessage{Role: "You", Text: "Add a settings screen next to this one"},
-		agentMessage{Role: "Agent", Text: "Created settings.mqt with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false)},
+		agentMessage{Role: "Agent", Text: "Created settings.ble with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false)},
 	)
 	return a.view, cleanup, nil
 }
@@ -138,7 +138,7 @@ func HarnessAgentPermission(fixtures string) (view func(*ui.Context), cleanup fu
 // HarnessAgentDelete builds the Agent panel mid-turn with the agent waiting to
 // delete a design.
 func HarnessAgentDelete(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
-	return harnessPermission(fixtures, agent.Permission{Title: "Delete design", Kind: "delete", Detail: "Settings.mqt"})
+	return harnessPermission(fixtures, agent.Permission{Title: "Delete design", Kind: "delete", Detail: "Settings.ble"})
 }
 
 func harnessPermission(fixtures string, request agent.Permission) (view func(*ui.Context), cleanup func(), err error) {
@@ -169,7 +169,7 @@ func harnessAgentSteps(working bool) []agentStep {
 	}
 	return append(steps, agentStep{call: &agent.Call{
 		ID: "4", Name: "save", Status: agent.ToolFailed,
-		Error: "save settings.mqt: open /project/.maquette/settings.mqt: permission denied\nThe design has unsaved changes. Fix the file's permissions and save again.\nNo changes were written to disk.\nPath: /project/.maquette/settings.mqt\nMode: -r--r--r--",
+		Error: "save settings.ble: open /project/.blueline/settings.ble: permission denied\nThe design has unsaved changes. Fix the file's permissions and save again.\nNo changes were written to disk.\nPath: /project/.blueline/settings.ble\nMode: -r--r--r--",
 	}})
 }
 
@@ -233,7 +233,7 @@ func newHarnessEditor(fixtures string) (*editorApp, func(), error) {
 		return nil, nil, err
 	}
 	defer f.Close()
-	doc, err := mqt.Parse(f, filepath.Dir(seed.design))
+	doc, err := ble.Parse(f, filepath.Dir(seed.design))
 	if err != nil {
 		cleanup()
 		return nil, nil, fmt.Errorf("parse %s: %w", seed.design, err)
@@ -254,20 +254,20 @@ func newHarnessEditor(fixtures string) (*editorApp, func(), error) {
 
 // seedCheckFindings adds a copied colour and a binding to a missing token, so
 // the Design check has something to report.
-func seedCheckFindings(doc *mqt.Document) {
+func seedCheckFindings(doc *ble.Document) {
 	screen := doc.Find("screen")
-	doc.AddChild(screen, &mqt.Node{ID: "copied-ink", Type: "rectangle", Props: map[string]any{
+	doc.AddChild(screen, &ble.Node{ID: "copied-ink", Type: "rectangle", Props: map[string]any{
 		"name": "Divider", "x": 24., "y": 300., "width": 200., "height": 4., "fill": "#f4f0fa",
 	}})
-	doc.AddChild(screen, &mqt.Node{ID: "lost-token", Type: "rectangle", Props: map[string]any{
+	doc.AddChild(screen, &ble.Node{ID: "lost-token", Type: "rectangle", Props: map[string]any{
 		"name": "Badge", "x": 240., "y": 300., "width": 60., "height": 20., "fill": "$romlin:color.gone",
 	}})
 }
 
 const missingFontNodeID = "missing-font-title"
 
-func addMissingFontText(doc *mqt.Document) {
-	doc.AddChild(doc.Find("screen"), &mqt.Node{ID: missingFontNodeID, Type: "text", Props: map[string]any{
+func addMissingFontText(doc *ble.Document) {
+	doc.AddChild(doc.Find("screen"), &ble.Node{ID: missingFontNodeID, Type: "text", Props: map[string]any{
 		"name": "Poster title", "content": "Summer sale", "x": 24., "y": 300.,
 		"fontFamily": "Nonexistent Sans", "fontSize": 28., "fontWeight": 700.,
 	}})
@@ -276,19 +276,19 @@ func addMissingFontText(doc *mqt.Document) {
 // seedMissingFontDesign writes a second design whose text uses a family that
 // is not installed, and rediscovers the project's designs.
 func seedMissingFontDesign(seed *harnessProject) error {
-	doc := mqt.NewDocument()
-	poster := &mqt.Node{ID: "poster", Type: "frame", Props: map[string]any{
+	doc := ble.NewDocument()
+	poster := &ble.Node{ID: "poster", Type: "frame", Props: map[string]any{
 		"name": "Poster", "x": 0., "y": 0., "width": 360., "height": 240.,
 	}}
 	doc.AddChild(nil, poster)
-	doc.AddChild(poster, &mqt.Node{ID: missingFontNodeID, Type: "text", Props: map[string]any{
+	doc.AddChild(poster, &ble.Node{ID: missingFontNodeID, Type: "text", Props: map[string]any{
 		"content": "Summer sale", "x": 24., "y": 24., "fontFamily": "Nonexistent Sans", "fontSize": 28.,
 	}})
 	data, err := doc.Bytes()
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(seed.project.Path, ".maquette", "poster.mqt"), data, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(seed.project.Path, ".blueline", "poster.ble"), data, 0o644); err != nil {
 		return err
 	}
 	seed.designs, err = projects.DiscoverDesigns(seed.project)

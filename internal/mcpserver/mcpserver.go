@@ -1,19 +1,19 @@
-// Package mcpserver is `maquette-cli mcp`: an MCP server over stdio that
-// offers the Maquette tools. It runs each call in the open app when there is
+// Package mcpserver is `blueline-cli mcp`: an MCP server over stdio that
+// offers the Blueline tools. It runs each call in the open app when there is
 // one, and in a headless tool host otherwise.
 package mcpserver
 
 import (
+	"blueline/internal/errreport"
+	"blueline/internal/implementation"
+	"blueline/internal/projects"
+	"blueline/internal/toolbus"
+	"blueline/internal/toolhost"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maquette/internal/errreport"
-	"maquette/internal/implementation"
-	"maquette/internal/projects"
-	"maquette/internal/toolbus"
-	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"sync"
@@ -21,9 +21,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const instructions = `This MCP server is for interacting with the Maquette app and .mqt design files (web/mobile apps and websites). Use it to read, generate, and validate designs.
+const instructions = `This MCP server is for interacting with the Blueline app and .ble design files (web/mobile apps and websites). Use it to read, generate, and validate designs.
 
-Edit .mqt files only through these MCP tools; do not read or write them directly. When the Maquette app has the project open, edits show live in the editor; otherwise they are written to the files when you call save. Follow each tool's input schema exactly.
+Edit .ble files only through these MCP tools; do not read or write them directly. When the Blueline app has the project open, edits show live in the editor; otherwise they are written to the files when you call save. Follow each tool's input schema exactly.
 
 Call read_skill for the index of reference files, then read only the ones your task needs (for example read_skill {path:"execute.md"} before editing with execute), each once.`
 
@@ -35,7 +35,7 @@ Call read_skill for the index of reference files, then read only the ones your t
 var mcpAppHTML string
 
 const (
-	mcpAppURI      = "ui://maquette/design.html"
+	mcpAppURI      = "ui://blueline/design.html"
 	mcpAppMIMEType = "text/html;profile=mcp-app"
 )
 
@@ -50,14 +50,14 @@ func clientID() string {
 	if token := os.Getenv(toolhost.AgentTurnEnv); token != "" {
 		return token
 	}
-	return "maquette-mcp"
+	return "blueline-mcp"
 }
 
-// Serve serves the Maquette tools over MCP on stdio until the client
+// Serve serves the Blueline tools over MCP on stdio until the client
 // disconnects. projectDir is the project to serve when the app is not running;
 // "" means the one holding the current directory.
 //
-// The backend is chosen once, at startup. A socket named by MAQUETTE_TOOL_SOCKET
+// The backend is chosen once, at startup. A socket named by BLUELINE_TOOL_SOCKET
 // is used as given. Otherwise the running app's socket is used if it accepts
 // connections, and if not the tools run in this process on the project.
 func Serve(projectDir string) error {
@@ -157,12 +157,12 @@ const projectFolderKey = "project_folder"
 type folderNeededError struct{ dir string }
 
 func (a *folderNeededError) Error() string {
-	return a.dir + " is not in a git repository or a Maquette project; the project folder is needed"
+	return a.dir + " is not in a git repository or a Blueline project; the project folder is needed"
 }
 
 func (a *folderNeededError) inputRequest() *mcp.ElicitParams {
 	return &mcp.ElicitParams{
-		Message: a.dir + " is not in a git repository. Which folder is the Maquette project?",
+		Message: a.dir + " is not in a git repository. Which folder is the Blueline project?",
 		RequestedSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -181,7 +181,7 @@ func chosenFolder(responses mcp.InputResponseMap, dir string) (string, error) {
 		return "", &folderNeededError{dir}
 	}
 	if answer.Action != "accept" {
-		return "", fmt.Errorf("no project folder was chosen for %s; start maquette-cli mcp with --project <folder>", dir)
+		return "", fmt.Errorf("no project folder was chosen for %s; start blueline-cli mcp with --project <folder>", dir)
 	}
 	chosen, _ := answer.Content["folder"].(string)
 	folder, err := filepath.Abs(chosen)
@@ -204,7 +204,7 @@ func newServer(call backend, projectRoot string, headless bool) (*mcp.Server, er
 		return nil, err
 	}
 	server := mcp.NewServer(
-		&mcp.Implementation{Name: "maquette", Version: "1.0.0"},
+		&mcp.Implementation{Name: "blueline", Version: "1.0.0"},
 		&mcp.ServerOptions{Instructions: instructions},
 	)
 	for _, definition := range definitions {
@@ -215,7 +215,7 @@ func newServer(call backend, projectRoot string, headless bool) (*mcp.Server, er
 	server.AddResource(&mcp.Resource{
 		URI:         mcpAppURI,
 		Name:        "design",
-		Title:       "Maquette design",
+		Title:       "Blueline design",
 		Description: "Shows a design's screenshot, binding findings or review comments.",
 		MIMEType:    mcpAppMIMEType,
 	}, func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
@@ -235,7 +235,7 @@ func toolResult(ctx context.Context, call backend, req *mcp.CallToolRequest, nam
 		if caps := req.Session.InitializeParams().Capabilities; caps != nil && caps.Elicitation != nil {
 			return &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{projectFolderKey: ask.inputRequest()}}
 		}
-		err = fmt.Errorf("%w, and the client cannot be asked for it; start maquette-cli mcp with --project <folder>", err)
+		err = fmt.Errorf("%w, and the client cannot be asked for it; start blueline-cli mcp with --project <folder>", err)
 	}
 	if err != nil {
 		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}

@@ -1,6 +1,6 @@
 # Component libraries
 
-A component library is a `.lib.mqt` kit of reusable components plus a token contract. It lives once in the global store; each project vendors a copy (`.maquette/libraries/<slug>/`), designs import that copy, and the project's design system themes it. Never read or write these files directly; use the tools.
+A component library is a `.lib.ble` kit of reusable components plus a token contract. It lives once in the global store; each project vendors a copy (`.blueline/libraries/<slug>/`), designs import that copy, and the project's design system themes it. Never read or write these files directly; use the tools.
 
 ## Vocabulary
 - **Global library**: the master copy in the app's store, found with `list_libraries` (`global`) and identified by `id`. Editing it never changes a project until that project updates.
@@ -10,7 +10,7 @@ A component library is a `.lib.mqt` kit of reusable components plus a token cont
 - **Alias**: how a design refers to a library, `kit` in `{ref:"kit:button"}`. It is per design; `use_library` returns it.
 
 ## The starter libraries
-Maquette ships two kits the user installs on demand (Libraries on the dashboard, "Add"): "Starter UI (shadcn-style)" (`shadcn`) and "Starter UI (UIArc-style)" (`uiarc`). If the project needs ordinary UI (buttons, inputs, cards, dialogs) and `list_libraries` has no such library, install the one that matches the project's design language with `create_library {starter: "shadcn"}` or `{starter: "uiarc"}`. Each installs once and is never overwritten: a second call returns the installed copy with `installed: false`. Then follow "Use a library in a project".
+Blueline ships two kits the user installs on demand (Libraries on the dashboard, "Add"): "Starter UI (shadcn-style)" (`shadcn`) and "Starter UI (UIArc-style)" (`uiarc`). If the project needs ordinary UI (buttons, inputs, cards, dialogs) and `list_libraries` has no such library, install the one that matches the project's design language with `create_library {starter: "shadcn"}` or `{starter: "uiarc"}`. Each installs once and is never overwritten: a second call returns the installed copy with `installed: false`. Then follow "Use a library in a project".
 
 ### shadcn
 Its contract mirrors shadcn/ui's CSS variables: `background`, `foreground`, `card`, `card-foreground`, `primary`, `primary-foreground`, `secondary`, `secondary-foreground`, `muted`, `muted-foreground`, `accent`, `accent-foreground`, `destructive`, `destructive-foreground`, `border`, `input`, `ring` (colours, light and dark defaults), `radius` (number) and `font-sans` (string). Bind what the design system has; the rest keep their defaults.
@@ -44,4 +44,4 @@ Component ids: `button-{primary,secondary,ghost,danger}-{sm,md,lg}`, `input`, `i
 3. `apply_library_update {library}`. Bindings are replayed against the new revision; bindings for removed or retyped tokens are dropped and returned in `droppedBindings`. Designs that use the library reload. Fix `breakingUsages` with `execute`, and bind any new contract tokens.
 4. If the copy was edited in the project, the call changes nothing and returns `needsConfirmation: true`. Tell the user what would be overwritten and ask. Call again with `overwriteLocal: true` only if they agree. Do not set it on your own.
 
-Do not edit the components of a vendored copy to fix a library. A library you did not create in this conversation is changed by the user in Maquette (Libraries on the dashboard); tell them what to change, then update the project.
+Do not edit the components of a vendored copy to fix a library. A library you did not create in this conversation is changed by the user in Blueline (Libraries on the dashboard); tell them what to change, then update the project.

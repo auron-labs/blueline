@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"strings"
 	"testing"
 )
@@ -23,7 +23,7 @@ func alignSession(t *testing.T, ids ...string) *canvas {
 	t.Helper()
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
-	doc, err := mqt.Parse(strings.NewReader(alignDoc), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(alignDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

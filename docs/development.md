@@ -1,6 +1,6 @@
 # Development
 
-This guide is for people working on Maquette itself. To use the app, start with the [README](../README.md).
+This guide is for people working on Blueline itself. To use the app, start with the [README](../README.md).
 
 ## Requirements
 
@@ -13,32 +13,32 @@ Tool versions are pinned in `mise.toml`. The Go version is also in `go.mod`.
 ## Build and run
 
 ```sh
-go run ./cmd/maquette
-go run ./cmd/maquette-cli <command>
+go run ./cmd/blueline
+go run ./cmd/blueline-cli <command>
 ```
 
-`mise run build` builds `bin/maquette` and `bin/maquette-cli`. Run `bin/maquette` to open the compiled app and `bin/maquette-cli help` for the commands.
+`mise run build` builds `bin/blueline` and `bin/blueline-cli`. Run `bin/blueline` to open the compiled app and `bin/blueline-cli help` for the commands.
 
 The same builds without mise:
 
 ```sh
-go build -o bin/maquette ./cmd/maquette
-go build -o bin/maquette-cli ./cmd/maquette-cli
+go build -o bin/blueline ./cmd/blueline
+go build -o bin/blueline-cli ./cmd/blueline-cli
 ```
 
 ## mise tasks
 
 | Task | What it does |
 | --- | --- |
-| `mise run build` | Builds `bin/maquette` and `bin/maquette-cli`. |
-| `mise run run` | Builds, then runs `bin/maquette`. |
-| `mise run dev` | Runs the app from source with `MAQUETTE_CLI` pointing at a fresh `bin/maquette-cli`. |
-| `mise run dist` | Packages `dist/<os>-<arch>/Maquette.app` with `maquette-cli` bundled inside it. Also copies the same `maquette-cli` to `dist/<os>-<arch>/maquette-cli`. Both ship the icon sets' licences from `docs/third-party`. |
-| `mise run install` | Runs `dist` signed with `MAQUETTE_SIGN_IDENTITY` (default: your Apple Development identity, so macOS keeps Screen Recording allowed across installs; without one the app is signed ad hoc), replaces `Maquette.app` in `MAQUETTE_APP_DIR` (default `/Applications`), and links `maquette-cli` into `MAQUETTE_BIN_DIR` (default `~/.local/bin`). On Linux and Windows (under Git Bash) it builds only `maquette-cli` into `MAQUETTE_BIN_DIR`. |
+| `mise run build` | Builds `bin/blueline` and `bin/blueline-cli`. |
+| `mise run run` | Builds, then runs `bin/blueline`. |
+| `mise run dev` | Runs the app from source with `BLUELINE_CLI` pointing at a fresh `bin/blueline-cli`. |
+| `mise run dist` | Packages `dist/<os>-<arch>/Blueline.app` with `blueline-cli` bundled inside it. Also copies the same `blueline-cli` to `dist/<os>-<arch>/blueline-cli`. Both ship the icon sets' licences from `docs/third-party`. |
+| `mise run install` | Runs `dist` signed with `BLUELINE_SIGN_IDENTITY` (default: your Apple Development identity, so macOS keeps Screen Recording allowed across installs; without one the app is signed ad hoc), replaces `Blueline.app` in `BLUELINE_APP_DIR` (default `/Applications`), and links `blueline-cli` into `BLUELINE_BIN_DIR` (default `~/.local/bin`). On Linux and Windows (under Git Bash) it builds only `blueline-cli` into `BLUELINE_BIN_DIR`. |
 | `mise run test` | Runs `go test ./...` with a temporary `HOME`. |
 | `mise run bench` | Runs the editor benchmarks. |
-| `mise run build:e2e` | Builds `bin/maquette-e2e` (profiling through `MAQUETTE_PPROF`) and `bin/maquette-cli`. |
-| `mise run perf` | Builds the e2e binary and runs it with frame stats and pprof. Override the address with `MAQUETTE_PPROF` (default `127.0.0.1:6060`). |
+| `mise run build:e2e` | Builds `bin/blueline-e2e` (profiling through `BLUELINE_PPROF`) and `bin/blueline-cli`. |
+| `mise run perf` | Builds the e2e binary and runs it with frame stats and pprof. Override the address with `BLUELINE_PPROF` (default `127.0.0.1:6060`). |
 | `mise run perf:capture` | While `perf` runs, records a timed CPU profile and a heap snapshot into the newest `perf-out/<timestamp>/`. `PROFILE_SECONDS` sets the length (default 20). |
 
 ## Tests
@@ -78,13 +78,13 @@ go run ./cmd/harness -listen 127.0.0.1:8080
 
 Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`. See the mygo-mcp guide for its tools.
 
-Each fixture opens a throwaway project built from `fixtures/` and leaves your Maquette configuration alone. Native windows, file dialogs, webviews and agent runs are not available in the harness.
+Each fixture opens a throwaway project built from `fixtures/` and leaves your Blueline configuration alone. Native windows, file dialogs, webviews and agent runs are not available in the harness.
 
 ## Error reporting
 
-The app and `maquette-cli` report unexpected errors and panics to your Sentry project. The DSN is linked into the binaries at build time from `SENTRY_DSN`; setting it when you run a binary has no effect. `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured at run time. A build made with `SENTRY_DSN` unset sends nothing.
+The app and `blueline-cli` report unexpected errors and panics to your Sentry project. The DSN is linked into the binaries at build time from `SENTRY_DSN`; setting it when you run a binary has no effect. `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured at run time. A build made with `SENTRY_DSN` unset sends nothing.
 
-To set it for mise tasks, add it under `[env]` in a `mise.local.toml`, which git ignores. When you build without mise, pass `-ldflags "-X maquette/internal/errreport.dsn=$SENTRY_DSN"` to `go build`.
+To set it for mise tasks, add it under `[env]` in a `mise.local.toml`, which git ignores. When you build without mise, pass `-ldflags "-X blueline/internal/errreport.dsn=$SENTRY_DSN"` to `go build`.
 
 Events carry error text and stack traces. Paths under your home folder are shortened to `~`, and design files are not attached.
 
@@ -106,14 +106,14 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 
 | Path | Contents |
 | --- | --- |
-| `cmd/maquette` | Entry point for the desktop app only. |
-| `cmd/maquette-cli` | Entry point for the headless commands. |
+| `cmd/blueline` | Entry point for the desktop app only. |
+| `cmd/blueline-cli` | Entry point for the headless commands. |
 | `cmd/harness` | Development entry point serving seeded views as mygo-mcp fixtures. |
 | `cmd/genicons`, `cmd/genlucide` | Generators for the embedded icon data. |
-| `internal/mqt` | Document parsing, validation, components, variables, layout, scripts, and undo and redo. |
+| `internal/ble` | Document parsing, validation, components, variables, layout, scripts, and undo and redo. |
 | `internal/agent` | Local harness discovery, Codex and ACP communication, and the MCP server configuration passed to agents. |
 | `internal/errreport` | Optional Sentry reporting of errors and panics. |
-| `internal/appdata` | The per-user Maquette folder, including the version history folder shared by the app and the headless commands, and atomic file writes. |
+| `internal/appdata` | The per-user Blueline folder, including the version history folder shared by the app and the headless commands, and atomic file writes. |
 | `internal/history` | Saved document versions, stored outside the documents. |
 | `internal/benchdoc` | Large deterministic documents for benchmarks. |
 | `internal/libraries` | The per-user store of component libraries and the bundled starter libraries. |
@@ -121,10 +121,10 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/session` | A design open for editing without a window: document, layout, selection, comments, fonts, import and export. |
 | `internal/toolhost` | The agent tools and what they run on: the tool table and its schemas (`mcp_tools.json`), the tool host and its headless form, agent turns and prompts, the execute JavaScript API, and the bundled design skills. |
 | `internal/toolbus` | The unix-socket protocol that carries tool calls to a tool host, with its server and client. |
-| `internal/mcpserver` | `maquette-cli mcp`: the stdio MCP server, which runs tool calls in the running app or in a headless tool host. |
+| `internal/mcpserver` | `blueline-cli mcp`: the stdio MCP server, which runs tool calls in the running app or in a headless tool host. |
 | `internal/buildinfo` | The version and VCS revision shared by both binaries. |
-| `internal/cli` | The headless commands run by `maquette-cli`. |
-| `internal/editor` | Native windows, the canvas, panels and the Agent panel. It supplies the running app's side of the tool host and the install of `maquette-cli`. |
+| `internal/cli` | The headless commands run by `blueline-cli`. |
+| `internal/editor` | Native windows, the canvas, panels and the Agent panel. It supplies the running app's side of the tool host and the install of `blueline-cli`. |
 | `internal/render` | Paints a laid-out document onto a mygo painter (fills, strokes, effects, text, SVG path geometry) and caches decoded images. |
 | `internal/markup` | Exports a laid-out design as HTML (plain CSS or Tailwind, embedded or copied images), React components or SVG. |
 | `internal/icons` | The bundled Lucide, Material Symbols and Phosphor icon sets, with name lookup and search. |
@@ -132,6 +132,6 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 
 `golangci-lint` enforces the layering with `depguard` rules in `.golangci.yml`, tests included:
 
-- The document, project, library, history, app data and implementation packages (`mqt`, `projects`, `libraries`, `history`, `appdata`, `implementation`) import nothing from mygo or onevra and not `internal/editor`.
+- The document, project, library, history, app data and implementation packages (`ble`, `projects`, `libraries`, `history`, `appdata`, `implementation`) import nothing from mygo or onevra and not `internal/editor`.
 - The rendering packages (`render`, `markup`, `icons`, `session`) may use mygo's drawing packages, such as `mygo/ui`, but not the root `mygo` package or `internal/editor`.
-- The headless path (`toolhost`, `toolbus`, `mcpserver`, `cli`, `cmd/maquette-cli`) imports neither the root `mygo` package, onevra's `components` or `theme`, nor `internal/editor`. That keeps `maquette-cli` free of the app framework. `toolhost` also does not import `toolbus` or `mcpserver`.
+- The headless path (`toolhost`, `toolbus`, `mcpserver`, `cli`, `cmd/blueline-cli`) imports neither the root `mygo` package, onevra's `components` or `theme`, nor `internal/editor`. That keeps `blueline-cli` free of the app framework. `toolhost` also does not import `toolbus` or `mcpserver`.

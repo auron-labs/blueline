@@ -5,6 +5,7 @@ package editor
 // the view is photographed in pieces, scrolling between them, and joined.
 
 import (
+	"blueline/internal/toolhost"
 	"bytes"
 	"context"
 	_ "embed"
@@ -14,7 +15,6 @@ import (
 	"image"
 	"image/draw"
 	"image/png"
-	"maquette/internal/toolhost"
 	"math"
 	"time"
 )

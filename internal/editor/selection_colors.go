@@ -5,9 +5,9 @@ package editor
 // and recolours or rebinds every one of those places in a single undo step.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/render"
 	"fmt"
-	"maquette/internal/mqt"
-	"maquette/internal/render"
 	"slices"
 	"strconv"
 
@@ -16,7 +16,7 @@ import (
 )
 
 type colorUse struct {
-	owner *mqt.Expanded
+	owner *ble.Expanded
 	prop  string // the layer property holding it: fill, stroke or effect
 	id    string // stable while the colour changes, so a drag keeps its widget
 	raw   any    // the value as stored: a literal or a token reference
@@ -34,14 +34,14 @@ type colorGroup struct {
 // everything inside them, instance contents included. Hidden layers and
 // disabled paints and effects are left out. Groups are ordered by use count,
 // then by first appearance.
-func (s *canvas) selectionColors(sel []*mqt.Expanded) []colorGroup {
+func (s *canvas) selectionColors(sel []*ble.Expanded) []colorGroup {
 	var groups []colorGroup
 	index := map[string]int{}
 	add := func(u colorUse) {
 		theme := s.Doc.ThemeAt(u.owner)
 		key, token := "", ""
 		col, resolved := render.EvalColor(s.Doc, u.raw, theme)
-		if name, bound := mqt.VarName(u.raw); bound {
+		if name, bound := ble.VarName(u.raw); bound {
 			key, token = "$"+name, name
 		} else if resolved {
 			key = colorHex(col)
@@ -56,9 +56,9 @@ func (s *canvas) selectionColors(sel []*mqt.Expanded) []colorGroup {
 		}
 		groups[i].uses = append(groups[i].uses, u)
 	}
-	seen := map[*mqt.Expanded]bool{}
-	var walk func(e *mqt.Expanded)
-	walk = func(e *mqt.Expanded) {
+	seen := map[*ble.Expanded]bool{}
+	var walk func(e *ble.Expanded)
+	walk = func(e *ble.Expanded) {
 		if seen[e] {
 			return
 		}
@@ -80,11 +80,11 @@ func (s *canvas) selectionColors(sel []*mqt.Expanded) []colorGroup {
 
 // nodeColorUses reports each colour a layer paints with: solid fills and
 // strokes, gradient and mesh stops, and shadows.
-func (s *canvas) nodeColorUses(e *mqt.Expanded, add func(colorUse)) {
+func (s *canvas) nodeColorUses(e *ble.Expanded, add func(colorUse)) {
 	path := e.Path()
 	paints := func(prop string) {
-		for i, paint := range mqt.FillList(e.Node.Props[prop]) {
-			if !mqt.PaintEnabled(paint) {
+		for i, paint := range ble.FillList(e.Node.Props[prop]) {
+			if !ble.PaintEnabled(paint) {
 				continue
 			}
 			use := func(name string, raw any, edit func(list, color any) any) {
@@ -95,10 +95,10 @@ func (s *canvas) nodeColorUses(e *mqt.Expanded, add func(colorUse)) {
 				})
 			}
 			m, _ := paint.(map[string]any)
-			switch mqt.PaintType(paint) {
-			case mqt.PaintColorType:
-				use("", mqt.PaintColor(paint), func(list, color any) any { return mqt.SetPaintColor(list, i, color) })
-			case mqt.PaintGradientType:
+			switch ble.PaintType(paint) {
+			case ble.PaintColorType:
+				use("", ble.PaintColor(paint), func(list, color any) any { return ble.SetPaintColor(list, i, color) })
+			case ble.PaintGradientType:
 				stops, _ := m["colors"].([]any)
 				for k, item := range stops {
 					stop, ok := item.(map[string]any)
@@ -106,15 +106,15 @@ func (s *canvas) nodeColorUses(e *mqt.Expanded, add func(colorUse)) {
 						continue
 					}
 					use(strconv.Itoa(k), stop["color"], func(list, color any) any {
-						return mqt.UpdateFill(list, i, func(p map[string]any) {
+						return ble.UpdateFill(list, i, func(p map[string]any) {
 							p["colors"].([]any)[k].(map[string]any)["color"] = color
 						})
 					})
 				}
-			case mqt.PaintMeshGradientType:
-				for k, raw := range mqt.MeshColors(m, mqt.ReadMesh(m)) {
+			case ble.PaintMeshGradientType:
+				for k, raw := range ble.MeshColors(m, ble.ReadMesh(m)) {
 					use(strconv.Itoa(k), raw, func(list, color any) any {
-						return mqt.UpdateFill(list, i, func(p map[string]any) { mqt.SetMeshColor(p, k, color) })
+						return ble.UpdateFill(list, i, func(p map[string]any) { ble.SetMeshColor(p, k, color) })
 					})
 				}
 			}
@@ -126,15 +126,15 @@ func (s *canvas) nodeColorUses(e *mqt.Expanded, add func(colorUse)) {
 	if e.Node.Has("stroke") {
 		paints("stroke")
 	}
-	for i, effect := range mqt.EffectList(e.Node.Props["effect"]) {
+	for i, effect := range ble.EffectList(e.Node.Props["effect"]) {
 		m, _ := effect.(map[string]any)
-		if !mqt.EffectEnabled(effect) || !mqt.IsShadowKind(mqt.EffectKind(effect)) || m["color"] == nil {
+		if !ble.EffectEnabled(effect) || !ble.IsShadowKind(ble.EffectKind(effect)) || m["color"] == nil {
 			continue
 		}
 		add(colorUse{
 			owner: e, prop: "effect", raw: m["color"], id: fmt.Sprintf("%s:effect:%d", path, i),
 			rewrite: func(cur, color any) any {
-				return mqt.UpdateEffect(cur, i, func(m map[string]any) { m["color"] = color })
+				return ble.UpdateEffect(cur, i, func(m map[string]any) { m["color"] = color })
 			},
 		})
 	}
@@ -145,10 +145,10 @@ func (s *canvas) nodeColorUses(e *mqt.Expanded, add func(colorUse)) {
 // edit is done.
 func (s *canvas) recolor(label string, uses []colorUse, colorFor func(colorUse) any) error {
 	type slot struct {
-		e    *mqt.Expanded
+		e    *ble.Expanded
 		prop string
 	}
-	return s.WS.EditSimple(label, func(*mqt.Document) {
+	return s.WS.EditSimple(label, func(*ble.Document) {
 		next := map[slot]any{}
 		var order []slot
 		for _, u := range uses {
@@ -176,7 +176,7 @@ func (s *canvas) literalColor(u colorUse) any {
 // selectionColorsSection lists the colours used in the selection when there
 // are several. A literal colour is changed in place, and a token-bound one
 // keeps its token until the person unlinks or rebinds it.
-func (a *editorApp) selectionColorsSection(c *ui.Context, sel []*mqt.Expanded) {
+func (a *editorApp) selectionColorsSection(c *ui.Context, sel []*ble.Expanded) {
 	s := a.cv
 	groups := s.selectionColors(sel)
 	if len(groups) < 2 {

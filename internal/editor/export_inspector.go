@@ -4,9 +4,9 @@ package editor
 // selected layers in a chosen format and scale.
 
 import (
-	"maquette/internal/errreport"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/session"
 	"os"
 	"strconv"
 	"strings"
@@ -24,7 +24,7 @@ var (
 	exportScaleLabels  = []string{"0.5x", "1x", "2x", "3x", "4x"}
 )
 
-func (a *editorApp) exportSection(c *ui.Context, sel []*mqt.Expanded) {
+func (a *editorApp) exportSection(c *ui.Context, sel []*ble.Expanded) {
 	if a.exportFormat == "" {
 		a.exportFormat, a.exportScale = "PNG", "2x"
 	}
@@ -44,7 +44,7 @@ func (a *editorApp) exportSection(c *ui.Context, sel []*mqt.Expanded) {
 // exportSelection asks where to save the selection and exports it. The
 // dialog waits off the UI thread; the export runs on it because it reads the
 // session.
-func (a *editorApp) exportSelection(sel []*mqt.Expanded) {
+func (a *editorApp) exportSelection(sel []*ble.Expanded) {
 	s := a.cv
 	format, scale := a.exportFormat, exportScaleValue(a.exportScale)
 	def := exportFileName(sel, format)
@@ -69,7 +69,7 @@ func exportScaleValue(label string) float64 {
 
 // exportFileName is the suggested file name: the layer's name, or "export"
 // (zipped unless the format is PDF) for several layers.
-func exportFileName(sel []*mqt.Expanded, format string) string {
+func exportFileName(sel []*ble.Expanded, format string) string {
 	ext := exportExtensions[format]
 	switch {
 	case len(sel) == 1:

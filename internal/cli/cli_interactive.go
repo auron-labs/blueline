@@ -1,18 +1,18 @@
 package cli
 
-// cli_interactive.go: `maquette-cli interactive` and `maquette-cli exec` call the
+// cli_interactive.go: `blueline-cli interactive` and `blueline-cli exec` call the
 // agent tools by hand on one design, with no one to approve requests.
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/ble"
+	"blueline/internal/toolhost"
 	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
-	"maquette/internal/agent"
-	"maquette/internal/mqt"
-	"maquette/internal/toolhost"
 	"mime"
 	"os"
 	"path/filepath"
@@ -36,7 +36,7 @@ func openHeadless(in string) (*toolhost.Host, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("resolve %s: %w", in, err)
 	}
-	path = mqt.CanonicalDocumentPath(path)
+	path = ble.CanonicalDocumentPath(path)
 	project, _ := projectOfDesign(path)
 	h := toolhost.NewHeadlessHost(project, toolhost.DenyPermission(func(p agent.Permission) {
 		fmt.Fprintf(os.Stderr, "denied: %s; there is no one to ask\n", describeRequest(p))
@@ -50,7 +50,7 @@ func openHeadless(in string) (*toolhost.Host, string, error) {
 func newInteractiveCmd() *cobra.Command {
 	var in string
 	cmd := &cobra.Command{
-		Use:   "interactive -i <file.mqt>",
+		Use:   "interactive -i <file.ble>",
 		Short: "Call design tools by name from a line-based shell",
 		Long: `Reads one tool call per line from stdin and prints each result. It uses the
 tools an agent has, on one design opened from a file. read_skill lists the
@@ -76,7 +76,7 @@ reference files, and read_skill {"path":"execute.md"} has the doc API of execute
 
 func newExecCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "exec <file.mqt> <script.js|->",
+		Use:   "exec <file.ble> <script.js|->",
 		Short: "Run a script on a design and save it",
 		Long: `Runs the script as one execute snippet on the design, with the same doc API,
 and saves the design when the snippet changes it. Use - to read the script from
@@ -191,7 +191,7 @@ func formatToolResult(result any) (string, error) {
 		return r, nil
 	case *toolhost.ImageResult:
 		exts, _ := mime.ExtensionsByType(r.MimeType)
-		pattern := "maquette-*"
+		pattern := "blueline-*"
 		if len(exts) > 0 {
 			pattern += exts[0]
 		}

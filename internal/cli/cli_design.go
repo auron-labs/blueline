@@ -4,12 +4,12 @@ package cli
 // it: validate, info, render and export.
 
 import (
+	"blueline/internal/errreport"
+	"blueline/internal/markup"
+	"blueline/internal/session"
+	"blueline/internal/toolhost"
 	"errors"
 	"fmt"
-	"maquette/internal/errreport"
-	"maquette/internal/markup"
-	"maquette/internal/session"
-	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,7 +22,7 @@ const defaultExportScale = 2.0
 
 func newValidateCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "validate <file.mqt>",
+		Use:   "validate <file.ble>",
 		Short: "Check a design's schema and references",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -42,7 +42,7 @@ func newValidateCmd() *cobra.Command {
 
 func newInfoCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "info <file.mqt>",
+		Use:   "info <file.ble>",
 		Short: "Print a design's statistics",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -60,7 +60,7 @@ func newInfoCmd() *cobra.Command {
 func newRenderCmd() *cobra.Command {
 	var out string
 	cmd := &cobra.Command{
-		Use:   "render <file.mqt> [-o out.png]",
+		Use:   "render <file.ble> [-o out.png]",
 		Short: "Render a design to a PNG image",
 		Long:  "Renders the design to a PNG at 2x and prints the path. Without -o the image is written to the temporary folder.",
 		Args:  cobra.ExactArgs(1),
@@ -101,18 +101,18 @@ func newExportCmd() *cobra.Command {
 		outDir    string
 	)
 	cmd := &cobra.Command{
-		Use:   "export <file.mqt> [flags]",
+		Use:   "export <file.ble> [flags]",
 		Short: "Export a design to an image, PDF, SVG or HTML",
 		Long: `Exports the design. The format comes from -f, else from the output file's
 extension, else it is png. A .zip output with --node writes one file per layer;
 with -f pdf, --node writes one page per layer. --slides writes one PDF page per
 frame. --for-agents writes each top-level frame as a PNG plus a manifest.json
 listing its layers, notes and open comments.`,
-		Example: `  maquette-cli export design.mqt -f png -o out.png --scale 2
-  maquette-cli export design.mqt -f html -o out.html --html-mode tailwind
-  maquette-cli export design.mqt --node a,b -o layers.zip -f webp
-  maquette-cli export design.mqt --slides -o slides.pdf
-  maquette-cli export design.mqt --for-agents --out-dir frames`,
+		Example: `  blueline-cli export design.ble -f png -o out.png --scale 2
+  blueline-cli export design.ble -f html -o out.html --html-mode tailwind
+  blueline-cli export design.ble --node a,b -o layers.zip -f webp
+  blueline-cli export design.ble --slides -o slides.pdf
+  blueline-cli export design.ble --for-agents --out-dir frames`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, s, err := loadDesign(cmd, args[0], true)

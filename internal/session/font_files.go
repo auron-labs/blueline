@@ -1,8 +1,8 @@
 package session
 
 import (
+	"blueline/internal/ble"
 	"fmt"
-	"maquette/internal/mqt"
 	"os"
 	"path"
 	"path/filepath"
@@ -22,10 +22,10 @@ var FontFileExtensions = []string{"ttf", "otf"}
 // engine. The engine has no way to unregister, so a font stays loaded for
 // the rest of the run.
 func (s *Session) LoadDocumentFonts() {
-	if s.Doc.Maquette == nil || s.Doc.Dir() == "" {
+	if s.Doc.Blueline == nil || s.Doc.Dir() == "" {
 		return
 	}
-	for _, file := range s.Doc.Maquette.Fonts {
+	for _, file := range s.Doc.Blueline.Fonts {
 		// The list comes from the file; only load fonts kept with the document.
 		if !filepath.IsLocal(filepath.FromSlash(file)) {
 			s.Status = "Ignored font outside the document's folder: " + file
@@ -99,26 +99,26 @@ func (s *Session) AddFontFile(src string) (string, error) {
 		}
 		return "", err
 	}
-	err = s.WS.EditSimple("Add font", func(d *mqt.Document) {
-		if d.Maquette == nil {
-			d.Maquette = &mqt.MaquetteMetadata{SchemaVersion: 1}
+	err = s.WS.EditSimple("Add font", func(d *ble.Document) {
+		if d.Blueline == nil {
+			d.Blueline = &ble.BluelineMetadata{SchemaVersion: 1}
 		}
-		for _, existing := range d.Maquette.Fonts {
+		for _, existing := range d.Blueline.Fonts {
 			if existing == file {
 				return
 			}
 		}
-		d.Maquette.Fonts = append(d.Maquette.Fonts, file)
+		d.Blueline.Fonts = append(d.Blueline.Fonts, file)
 	})
 	return family, err
 }
 
 func (s *Session) DocumentFontFamilies() []string {
-	if s.Doc.Maquette == nil {
+	if s.Doc.Blueline == nil {
 		return nil
 	}
 	var families []string
-	for _, file := range s.Doc.Maquette.Fonts {
+	for _, file := range s.Doc.Blueline.Fonts {
 		if family := s.fontFamilies[file]; family != "" {
 			families = append(families, family)
 		}

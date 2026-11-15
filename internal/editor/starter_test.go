@@ -1,12 +1,12 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"testing"
 )
 
 func TestInsertStarterKitBringsItsModesAndAddsComponentsOnce(t *testing.T) {
-	s := newCanvas(mqt.NewDocument())
+	s := newCanvas(ble.NewDocument())
 	s.insertStarterKit()
 	n := len(s.Doc.Components())
 	if n == 0 {

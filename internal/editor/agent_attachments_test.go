@@ -1,11 +1,11 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/toolhost"
 	"bytes"
 	"image"
 	"image/png"
-	"maquette/internal/mqt"
-	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,7 +37,7 @@ func TestAgentComposerAcceptsDroppedFilesAndRejectsBinary(t *testing.T) {
 	source := writeAttachmentFile(t, "main.zig", []byte("const x = 1;\n"))
 	shot := writeAttachmentFile(t, "ref.png", pngBytes(t))
 	blob := writeAttachmentFile(t, "data.bin", []byte("abc\x00def"))
-	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
 	tt.Frame()
 	// Anywhere on the panel attaches, so a file meant for the agent never lands on the canvas.

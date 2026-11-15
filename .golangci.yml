@@ -52,7 +52,7 @@ linters:
       rules:
         core:
           files:
-            - "**/internal/mqt/**"
+            - "**/internal/ble/**"
             - "**/internal/projects/**"
             - "**/internal/libraries/**"
             - "**/internal/history/**"
@@ -63,7 +63,7 @@ linters:
               desc: core packages must not depend on the app framework
             - pkg: github.com/oneo-me/onevra
               desc: core packages must not depend on the UI components
-            - pkg: maquette/internal/editor
+            - pkg: blueline/internal/editor
               desc: core packages must not depend on the editor
         rendering:
           files:
@@ -74,7 +74,7 @@ linters:
           deny:
             - pkg: github.com/egoist/mygo$
               desc: rendering may use mygo's drawing packages, not the app framework
-            - pkg: maquette/internal/editor
+            - pkg: blueline/internal/editor
               desc: rendering must not depend on the editor
         headless:
           files:
@@ -82,7 +82,7 @@ linters:
             - "**/internal/toolbus/**"
             - "**/internal/mcpserver/**"
             - "**/internal/cli/**"
-            - "**/cmd/maquette-cli/**"
+            - "**/cmd/blueline-cli/**"
           deny:
             - pkg: github.com/egoist/mygo$
               desc: the headless path must not depend on the app framework
@@ -90,15 +90,15 @@ linters:
               desc: the headless path must not depend on UI components
             - pkg: github.com/oneo-me/onevra/source/theme
               desc: the headless path must not depend on the UI theme
-            - pkg: maquette/internal/editor
+            - pkg: blueline/internal/editor
               desc: the headless path must not depend on the editor
         toolhost:
           files:
             - "**/internal/toolhost/**"
           deny:
-            - pkg: maquette/internal/toolbus
+            - pkg: blueline/internal/toolbus
               desc: the tool host is served by toolbus, not the other way round
-            - pkg: maquette/internal/mcpserver
+            - pkg: blueline/internal/mcpserver
               desc: the tool host is served by mcpserver, not the other way round
     errcheck:
       # Writes to stdout and stderr are reported best effort throughout.
@@ -107,9 +107,9 @@ linters:
         - fmt.Fprintf
         - fmt.Fprintln
     wrapcheck:
-      # Errors from Maquette's own packages already carry their context.
+      # Errors from Blueline's own packages already carry their context.
       ignore-package-globs:
-        - maquette/*
+        - blueline/*
   exclusions:
     rules:
       # Tests read and write files under t.TempDir by computed paths.

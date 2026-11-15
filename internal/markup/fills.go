@@ -4,11 +4,11 @@ package markup
 // layer elements when an image is among them.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/render"
 	"bytes"
 	"fmt"
 	"image/png"
-	"maquette/internal/mqt"
-	"maquette/internal/render"
 	"math"
 	"sort"
 	"strings"
@@ -34,17 +34,17 @@ var cssBlendModes = map[string]string{
 // element so that paints above the image stay above it. Paints with a blend
 // mode are layer elements too, so that they blend with what is beneath the
 // layer as well as with the paints below them.
-func (b *htmlBuilder) fills(el *htmlElem, e *mqt.Expanded, r mqt.Rect, t mqt.Theme) {
-	var list []mqt.Paint
+func (b *htmlBuilder) fills(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme) {
+	var list []ble.Paint
 	hasImage := false
 	for _, paint := range b.paints(e.Node.Props["fill"], t) {
-		if paint.Blend != mqt.BlendModes[0] {
+		if paint.Blend != ble.BlendModes[0] {
 			hasImage = true
 		}
 		switch paint.Kind {
-		case mqt.SolidPaint, mqt.GradientPaint:
+		case ble.SolidPaint, ble.GradientPaint:
 			list = append(list, paint)
-		case mqt.ImagePaint, mqt.MeshPaint:
+		case ble.ImagePaint, ble.MeshPaint:
 			list = append(list, paint)
 			hasImage = true
 		}
@@ -65,7 +65,7 @@ func (b *htmlBuilder) fills(el *htmlElem, e *mqt.Expanded, r mqt.Rect, t mqt.The
 	var images []string
 	for i := len(list) - 1; i >= 0; i-- {
 		paint := list[i]
-		if paint.Kind == mqt.SolidPaint {
+		if paint.Kind == ble.SolidPaint {
 			c, ok := b.paintColor(paint, t)
 			switch {
 			case !ok:
@@ -85,16 +85,16 @@ func (b *htmlBuilder) fills(el *htmlElem, e *mqt.Expanded, r mqt.Rect, t mqt.The
 	}
 }
 
-func (b *htmlBuilder) paintLayer(paint mqt.Paint, r mqt.Rect, t mqt.Theme) *htmlElem {
+func (b *htmlBuilder) paintLayer(paint ble.Paint, r ble.Rect, t ble.Theme) *htmlElem {
 	switch paint.Kind {
-	case mqt.ImagePaint:
+	case ble.ImagePaint:
 		return b.imageLayer(paint.Object(), r, t)
-	case mqt.MeshPaint:
+	case ble.MeshPaint:
 		return b.meshLayer(paint.Object(), t)
 	}
 	layer := &htmlElem{Tag: "div"}
 	cover(layer)
-	if paint.Kind == mqt.SolidPaint {
+	if paint.Kind == ble.SolidPaint {
 		if c, ok := b.paintColor(paint, t); ok {
 			layer.setToken("background-color", c.val())
 		}
@@ -116,7 +116,7 @@ func cover(el *htmlElem) {
 
 // imageLayer is an image paint as an img that fits the box, or, for a cropped
 // image, one placed where the crop puts it inside a clipping layer.
-func (b *htmlBuilder) imageLayer(paint map[string]any, r mqt.Rect, t mqt.Theme) *htmlElem {
+func (b *htmlBuilder) imageLayer(paint map[string]any, r ble.Rect, t ble.Theme) *htmlElem {
 	layer := &htmlElem{Tag: "div"}
 	cover(layer)
 	src, w, h, err := b.imageSource(paint["url"], t)
@@ -126,17 +126,17 @@ func (b *htmlBuilder) imageLayer(paint map[string]any, r mqt.Rect, t mqt.Theme) 
 		return layer
 	}
 	mode, _ := paint["mode"].(string)
-	crop := mqt.ReadCrop(paint["transform"])
+	crop := ble.ReadCrop(paint["transform"])
 	img := &htmlElem{Tag: "img"}
 	img.attr("src", src)
 	img.attr("alt", "")
 	target := layer
-	if crop == mqt.IdentityCrop || w == 0 || h == 0 {
+	if crop == ble.IdentityCrop || w == 0 || h == 0 {
 		cover(img)
 		img.set("object-fit", orDefault(map[string]string{"contain": "contain", "stretch": "fill"}[mode], "cover"))
 		layer, target = img, img
 	} else {
-		rect := mqt.ImageRect(mode, float64(w), float64(h), r.W, r.H, crop)
+		rect := ble.ImageRect(mode, float64(w), float64(h), r.W, r.H, crop)
 		layer.set("overflow", "hidden")
 		img.set("position", "absolute")
 		img.set("left", fmtPx(rect.X))
@@ -155,7 +155,7 @@ func (b *htmlBuilder) imageLayer(paint map[string]any, r mqt.Rect, t mqt.Theme) 
 // meshLayer is a mesh gradient as the image of its grid, which the browser
 // stretches over the layer and smooths as the editor does. Colours are
 // resolved for the layer's theme.
-func (b *htmlBuilder) meshLayer(paint map[string]any, t mqt.Theme) *htmlElem {
+func (b *htmlBuilder) meshLayer(paint map[string]any, t ble.Theme) *htmlElem {
 	layer := &htmlElem{Tag: "div"}
 	cover(layer)
 	src, ok := b.meshSource(paint, t)
@@ -173,12 +173,12 @@ func (b *htmlBuilder) meshLayer(paint map[string]any, t mqt.Theme) *htmlElem {
 	return img
 }
 
-func (b *htmlBuilder) meshSource(paint map[string]any, t mqt.Theme) (string, bool) {
-	spec := mqt.ReadMesh(paint)
+func (b *htmlBuilder) meshSource(paint map[string]any, t ble.Theme) (string, bool) {
+	spec := ble.ReadMesh(paint)
 	if !spec.Valid() {
 		return "", false
 	}
-	raw := mqt.MeshColors(paint, spec)
+	raw := ble.MeshColors(paint, spec)
 	colors := make([]ui.Color, len(raw))
 	for i, c := range raw {
 		colors[i], _ = render.EvalColor(b.doc, c, t)
@@ -194,9 +194,9 @@ func (b *htmlBuilder) meshSource(paint map[string]any, t mqt.Theme) (string, boo
 // textBackground is the CSS background that shows through a text layer's
 // glyphs, or "" when its ink is a single colour. A paint's own opacity applies
 // to gradients and colours; an image's crop and opacity are not carried over.
-func (b *htmlBuilder) textBackground(e *mqt.Expanded, r mqt.Rect, t mqt.Theme) string {
+func (b *htmlBuilder) textBackground(e *ble.Expanded, r ble.Rect, t ble.Theme) string {
 	list := b.paints(e.Node.Props["fill"], t)
-	if len(list) == 1 && list[0].Kind == mqt.SolidPaint {
+	if len(list) == 1 && list[0].Kind == ble.SolidPaint {
 		return ""
 	}
 	var layers []string
@@ -204,15 +204,15 @@ func (b *htmlBuilder) textBackground(e *mqt.Expanded, r mqt.Rect, t mqt.Theme) s
 		paint := list[i]
 		object := paint.Object()
 		switch paint.Kind {
-		case mqt.SolidPaint:
+		case ble.SolidPaint:
 			if c, ok := b.paintColor(paint, t); ok {
 				layers = append(layers, fmt.Sprintf("linear-gradient(%s,%s)", c.Text, c.Text))
 			}
-		case mqt.GradientPaint:
+		case ble.GradientPaint:
 			if g, ok := b.gradient(object, r, t); ok {
 				layers = append(layers, g)
 			}
-		case mqt.ImagePaint:
+		case ble.ImagePaint:
 			src, _, _, err := b.imageSource(object["url"], t)
 			if err != nil {
 				b.assets.warn(fmt.Sprintf("image fill: %v", err))
@@ -221,7 +221,7 @@ func (b *htmlBuilder) textBackground(e *mqt.Expanded, r mqt.Rect, t mqt.Theme) s
 			mode, _ := object["mode"].(string)
 			size := map[string]string{"contain": "contain", "stretch": "100% 100%"}[mode]
 			layers = append(layers, fmt.Sprintf("url(%q) center/%s no-repeat", src, orDefault(size, "cover")))
-		case mqt.MeshPaint:
+		case ble.MeshPaint:
 			if src, ok := b.meshSource(object, t); ok {
 				layers = append(layers, fmt.Sprintf("url(%q) center/100%% 100%% no-repeat", src))
 			}
@@ -232,7 +232,7 @@ func (b *htmlBuilder) textBackground(e *mqt.Expanded, r mqt.Rect, t mqt.Theme) s
 
 // imageSource returns the src for an image paint's url, adding a local file
 // to the export's assets.
-func (b *htmlBuilder) imageSource(raw any, t mqt.Theme) (src string, w, h int, err error) {
+func (b *htmlBuilder) imageSource(raw any, t ble.Theme) (src string, w, h int, err error) {
 	if v, evalErr := b.doc.Eval(raw, t); evalErr == nil {
 		if s, ok := v.(string); ok && (strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "data:")) {
 			return s, 0, 0, nil
@@ -245,7 +245,7 @@ func (b *htmlBuilder) imageSource(raw any, t mqt.Theme) (src string, w, h int, e
 	return b.assets.add(path)
 }
 
-func (b *htmlBuilder) gradient(paint map[string]any, r mqt.Rect, t mqt.Theme) (string, bool) {
+func (b *htmlBuilder) gradient(paint map[string]any, r ble.Rect, t ble.Theme) (string, bool) {
 	type stop struct {
 		color htmlColor
 		at    float64
@@ -261,14 +261,14 @@ func (b *htmlBuilder) gradient(paint map[string]any, r mqt.Rect, t mqt.Theme) (s
 		if !ok {
 			continue
 		}
-		at, _ := mqt.Number(m["position"])
+		at, _ := ble.Number(m["position"])
 		stops = append(stops, stop{c.withOpacity(paintOpacity(paint)), at})
 	}
 	if len(stops) == 0 {
 		return "", false
 	}
 	sort.SliceStable(stops, func(i, j int) bool { return stops[i].at < stops[j].at })
-	spec := mqt.ReadGradient(paint)
+	spec := ble.ReadGradient(paint)
 	format := func(from, to float64) string {
 		parts := make([]string, len(stops))
 		for i, s := range stops {
@@ -284,6 +284,6 @@ func (b *htmlBuilder) gradient(paint map[string]any, r mqt.Rect, t mqt.Theme) (s
 		from := math.Mod(360-spec.Rotation+360, 360)
 		return fmt.Sprintf("conic-gradient(from %sdeg at %s %s,%s)", fmtNum(from), fmtPx(spec.CenterX*r.W), fmtPx(spec.CenterY*r.H), format(0, 1)), true
 	}
-	angle, from, to := mqt.CSSLinear(spec, r.W, r.H)
+	angle, from, to := ble.CSSLinear(spec, r.W, r.H)
 	return fmt.Sprintf("linear-gradient(%sdeg,%s)", fmtNum(angle), format(from, to)), true
 }

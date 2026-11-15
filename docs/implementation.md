@@ -16,7 +16,7 @@ Only screens (the top-level layers of a design) and components can be marked.
 1. Open the design and select a screen or component. The inspector shows an **Implementation** section.
 2. Choose **Mark implemented**, then choose the code files that implement it.
 
-Choose **Mark implemented** again after you update the code or the design, and Maquette notes that they match again. **Change code files…** picks a different set of files, and **Remove link** forgets the link. With nothing selected, the section lists the design's links and their statuses. Select one to jump to its layer.
+Choose **Mark implemented** again after you update the code or the design, and Blueline notes that they match again. **Change code files…** picks a different set of files, and **Remove link** forgets the link. With nothing selected, the section lists the design's links and their statuses. Select one to jump to its layer.
 
 ## Statuses
 
@@ -44,4 +44,4 @@ An agent marks a design after implementing it. When a link reports that the code
 
 ## Where it is stored
 
-Links are kept in `.maquette/implementation.json` in the project folder. It is plain, readable JSON, written so changes show up clearly in a diff. Commit it with the project so everyone sees the same links. Nothing is written into the design files.
+Links are kept in `.blueline/implementation.json` in the project folder. It is plain, readable JSON, written so changes show up clearly in a diff. Commit it with the project so everyone sees the same links. Nothing is written into the design files.

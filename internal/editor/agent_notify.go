@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// Seams for tests. appInBackground reports whether no Maquette window has
+// Seams for tests. appInBackground reports whether no Blueline window has
 // focus; sendNotification shows a notification without blocking the caller;
 // setBadge shows a count on the app icon.
 var (

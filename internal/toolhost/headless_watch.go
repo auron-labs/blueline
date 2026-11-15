@@ -4,13 +4,13 @@ package toolhost
 // files, which other processes (the app, another CLI, git) may replace.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"bytes"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,8 +72,8 @@ func (d *diskSync) listen() {
 			if !ok {
 				return
 			}
-			if strings.HasSuffix(strings.ToLower(ev.Name), ".mqt") {
-				d.markChanged(mqt.CanonicalDocumentPath(ev.Name))
+			if strings.HasSuffix(strings.ToLower(ev.Name), ".ble") {
+				d.markChanged(ble.CanonicalDocumentPath(ev.Name))
 			}
 		case err, ok := <-d.watcher.Errors:
 			if !ok {
@@ -122,13 +122,13 @@ func (h *Host) StopWatching() {
 func sumOf(data []byte) [sha256.Size]byte { return sha256.Sum256(data) }
 
 // loadDesignFile reads the design file at path along with its checksum.
-func loadDesignFile(path string) (*mqt.Document, [sha256.Size]byte, error) {
+func loadDesignFile(path string) (*ble.Document, [sha256.Size]byte, error) {
 	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, [sha256.Size]byte{}, fmt.Errorf("read design: %w", err)
 	}
 	abs, _ := filepath.Abs(filepath.Dir(path))
-	d, err := mqt.Parse(bytes.NewReader(data), abs)
+	d, err := ble.Parse(bytes.NewReader(data), abs)
 	return d, sumOf(data), err
 }
 

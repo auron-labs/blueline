@@ -1,7 +1,7 @@
 package projects
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,7 +44,7 @@ func TestImportDesignConvertsPenDevFilesToNative(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(DesignDir(ps[0].Path), "home.mqt"); imported != want {
+	if want := filepath.Join(DesignDir(ps[0].Path), "home.ble"); imported != want {
 		t.Fatalf("imported to %s, want %s", imported, want)
 	}
 	if err := os.RemoveAll(source); err != nil {
@@ -56,23 +56,23 @@ func TestImportDesignConvertsPenDevFilesToNative(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	doc, err := mqt.Parse(f, filepath.Dir(imported))
+	doc, err := ble.Parse(f, filepath.Dir(imported))
 	if err != nil {
 		t.Fatalf("imported design does not load: %v", err)
 	}
-	if doc.Version != mqt.FormatVersion {
+	if doc.Version != ble.FormatVersion {
 		t.Fatalf("version %q", doc.Version)
 	}
-	if doc.Maquette == nil || doc.Maquette.DesignSystemAlias != "kit" {
-		t.Fatalf("metadata not carried over: %+v", doc.Maquette)
+	if doc.Blueline == nil || doc.Blueline.DesignSystemAlias != "kit" {
+		t.Fatalf("metadata not carried over: %+v", doc.Blueline)
 	}
 	if len(doc.LibErrors()) != 0 {
 		t.Fatalf("library: %v", doc.LibErrors())
 	}
-	if !strings.HasSuffix(doc.Imports["kit"], ".lib.mqt") {
+	if !strings.HasSuffix(doc.Imports["kit"], ".lib.ble") {
 		t.Fatalf("library import %q", doc.Imports["kit"])
 	}
-	if lib := doc.Library("kit"); lib == nil || lib.Maquette == nil || lib.Maquette.DesignSystem == nil || lib.Maquette.DesignSystem.Title != "Kit" {
+	if lib := doc.Library("kit"); lib == nil || lib.Blueline == nil || lib.Blueline.DesignSystem == nil || lib.Blueline.DesignSystem.Title != "Kit" {
 		t.Fatal("library metadata not carried over")
 	}
 	fill := doc.Children[0].Props["fill"].(map[string]any)
@@ -121,21 +121,21 @@ func TestImportDesignBringsInThePenDevFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	doc, err := mqt.Parse(f, filepath.Dir(imported))
+	doc, err := ble.Parse(f, filepath.Dir(imported))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.Maquette == nil || len(doc.LibErrors()) != 0 || len(doc.Imports) == 0 {
-		t.Fatalf("imported fixture: metadata %+v, library errors %v, imports %v", doc.Maquette, doc.LibErrors(), doc.Imports)
+	if doc.Blueline == nil || len(doc.LibErrors()) != 0 || len(doc.Imports) == 0 {
+		t.Fatalf("imported fixture: metadata %+v, library errors %v, imports %v", doc.Blueline, doc.LibErrors(), doc.Imports)
 	}
 	if issues := doc.Validate(); issues != nil {
 		t.Fatal(issues)
 	}
 }
 
-func nodeIDs(doc *mqt.Document) []string {
+func nodeIDs(doc *ble.Document) []string {
 	var ids []string
-	doc.EachNode(func(n *mqt.Node) bool { ids = append(ids, n.ID); return true })
+	doc.EachNode(func(n *ble.Node) bool { ids = append(ids, n.ID); return true })
 	return ids
 }
 
@@ -165,7 +165,7 @@ func TestImportDesignRepairsDuplicatePenIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	doc, err := mqt.Parse(f, filepath.Dir(imported))
+	doc, err := ble.Parse(f, filepath.Dir(imported))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,9 +212,9 @@ func TestImportDesignStillRejectsDuplicateNativeIDs(t *testing.T) {
 	}
 	source := t.TempDir()
 	writeFiles(t, source, map[string]string{
-		"dup.mqt": `{"version":"1","children":[{"id":"a","type":"frame"},{"id":"a","type":"frame"}]}`,
+		"dup.ble": `{"version":"1","children":[{"id":"a","type":"frame"},{"id":"a","type":"frame"}]}`,
 	})
-	if _, err := ImportDesign(ps[0], filepath.Join(source, "dup.mqt")); err == nil || !strings.Contains(err.Error(), "duplicate id") {
+	if _, err := ImportDesign(ps[0], filepath.Join(source, "dup.ble")); err == nil || !strings.Contains(err.Error(), "duplicate id") {
 		t.Fatalf("want duplicate id error, got %v", err)
 	}
 }

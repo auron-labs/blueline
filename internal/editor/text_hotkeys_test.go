@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"strings"
 	"testing"
 
@@ -20,7 +20,7 @@ const textHotkeyDoc = `{"version":"1","variables":{"size":{"type":"number","valu
 
 func textHotkeySession(t *testing.T, paths ...string) *canvas {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(textHotkeyDoc), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(textHotkeyDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

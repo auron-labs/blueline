@@ -1,10 +1,10 @@
 package cli
 
 import (
+	"blueline/internal/errreport"
+	"blueline/internal/implementation"
+	"blueline/internal/projects"
 	"fmt"
-	"maquette/internal/errreport"
-	"maquette/internal/implementation"
-	"maquette/internal/projects"
 	"os"
 	"path/filepath"
 
@@ -16,10 +16,10 @@ func newImportCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "import <file.pen> [--project dir]",
 		Short: "Import a pen.dev design into the project",
-		Long: `Converts a pen.dev design to .mqt in the project's .maquette folder and prints
+		Long: `Converts a pen.dev design to .ble in the project's .blueline folder and prints
 the new path. The project is the git repository holding the current directory
 (the main worktree's folder for a linked worktree), else the nearest parent
-folder with a .maquette folder, else the current directory. --project names the
+folder with a .blueline folder, else the current directory. --project names the
 project instead.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

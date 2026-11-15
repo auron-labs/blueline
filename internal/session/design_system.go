@@ -1,8 +1,8 @@
 package session
 
 import (
+	"blueline/internal/render"
 	"fmt"
-	"maquette/internal/render"
 )
 
 func (s *Session) ReloadLibraries() error {

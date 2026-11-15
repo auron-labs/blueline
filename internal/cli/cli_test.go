@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"maquette/internal/buildinfo"
+	"blueline/internal/buildinfo"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,14 +11,14 @@ import (
 // TestHeadlessCLI covers validate, info, export.
 func TestHeadlessCLI(t *testing.T) {
 	dir := t.TempDir()
-	bad := filepath.Join(dir, "bad.mqt")
+	bad := filepath.Join(dir, "bad.ble")
 	if err := os.WriteFile(bad, []byte(`{"version":"1","children":[{"id":"a","type":"nope"}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if code := Run([]string{"validate", bad}); code == 0 {
 		t.Fatalf("validate bad: code=%d", code)
 	}
-	good := filepath.Join(dir, "ok.mqt")
+	good := filepath.Join(dir, "ok.ble")
 	if err := os.WriteFile(good, []byte(`{"version":"1","children":[{"id":"r","type":"rectangle","x":0,"y":0,"width":10,"height":10,"fill":"#F00"}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -45,11 +45,11 @@ func TestRunDispatch(t *testing.T) {
 		{"no arguments", nil, 0, "Available Commands", ""},
 		{"help", []string{"help"}, 0, "Available Commands", ""},
 		{"short help flag", []string{"-h"}, 0, "Available Commands", ""},
-		{"version", []string{"version"}, 0, "maquette-cli ", ""},
-		{"version flag", []string{"--version"}, 0, "maquette-cli ", ""},
-		{"unknown command", []string{"exprot", "x.mqt"}, 2, "", `maquette-cli: unknown command "exprot"`},
-		{"unknown flag", []string{"--bogus"}, 2, "", `maquette-cli: unknown flag: --bogus`},
-		{"unknown command flag", []string{"info", "--bogus", "x.mqt"}, 2, "", `unknown flag: --bogus`},
+		{"version", []string{"version"}, 0, "blueline-cli ", ""},
+		{"version flag", []string{"--version"}, 0, "blueline-cli ", ""},
+		{"unknown command", []string{"exprot", "x.ble"}, 2, "", `blueline-cli: unknown command "exprot"`},
+		{"unknown flag", []string{"--bogus"}, 2, "", `blueline-cli: unknown flag: --bogus`},
+		{"unknown command flag", []string{"info", "--bogus", "x.ble"}, 2, "", `unknown flag: --bogus`},
 		{"missing argument", []string{"validate"}, 2, "", "accepts 1 arg(s), received 0"},
 		{"missing required flag", []string{"interactive"}, 2, "", `required flag(s) "in" not set`},
 	}
@@ -76,7 +76,7 @@ func TestRunDispatch(t *testing.T) {
 }
 
 func TestVersionOutputFormat(t *testing.T) {
-	want := "maquette-cli " + buildinfo.String() + "\n"
+	want := "blueline-cli " + buildinfo.String() + "\n"
 	for _, args := range [][]string{{"version"}, {"--version"}, {"-v"}} {
 		out, _, code := runCLI(t, "", args...)
 		if code != 0 || out != want {
@@ -86,7 +86,7 @@ func TestVersionOutputFormat(t *testing.T) {
 }
 
 func TestExportForAgentsExcludesOtherOutputFlags(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "d.mqt")
+	file := filepath.Join(t.TempDir(), "d.ble")
 	if err := os.WriteFile(file, []byte(exportDoc), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -117,10 +117,10 @@ func TestImportDefaultsToProjectRoot(t *testing.T) {
 	if _, errOut, code := runCLI(t, "", "import", pen); code != 0 {
 		t.Fatalf("import: code %d: %s", code, errOut)
 	}
-	if _, err := os.Stat(filepath.Join(sub, ".maquette")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(sub, ".blueline")); !os.IsNotExist(err) {
 		t.Fatalf("design folder made in the subdirectory: %v", err)
 	}
-	if entries, err := os.ReadDir(filepath.Join(repo, ".maquette")); err != nil || len(entries) != 1 {
+	if entries, err := os.ReadDir(filepath.Join(repo, ".blueline")); err != nil || len(entries) != 1 {
 		t.Fatalf("project root design folder: %v %v", entries, err)
 	}
 }

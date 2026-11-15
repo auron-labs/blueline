@@ -1,0 +1,27 @@
+{
+  "version": "1",
+  "children": [
+    {
+      "id": "export-card",
+      "type": "frame",
+      "x": 40, "y": 40,
+      "width": 240, "height": 140,
+      "layout": "vertical",
+      "padding": 20,
+      "gap": 8,
+      "fill": "#FFFFFF",
+      "cornerRadius": 16,
+      "effect": { "type": "shadow", "offset": { "x": 0, "y": 6 }, "blur": 18, "color": "#00000030" },
+      "children": [
+        { "id": "export-title", "type": "text", "content": "Export me", "fontSize": 20, "fontWeight": "600", "fill": "#202430" },
+        { "id": "export-chip", "type": "rectangle", "width": 60, "height": 24, "cornerRadius": 12, "fill": "#5646E5" }
+      ]
+    },
+    {
+      "id": "export-dot",
+      "type": "ellipse",
+      "x": 320, "y": 60, "width": 64, "height": 64,
+      "fill": "#E5446D"
+    }
+  ]
+}

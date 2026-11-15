@@ -1,19 +1,19 @@
 // Package implementation records which design nodes a project has implemented
 // in code, and tells whether the design or the code has changed since. The
-// records live in the project's .maquette/implementation.json, which a project
+// records live in the project's .blueline/implementation.json, which a project
 // opts into; nothing is written to the designs themselves.
 package implementation
 
 import (
+	"blueline/internal/appdata"
+	"blueline/internal/ble"
+	"blueline/internal/projects"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"maquette/internal/appdata"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,7 +39,7 @@ type File struct {
 // Link records that a design node was implemented in code, with the hashes of
 // the design and the code at that time.
 type Link struct {
-	Design     string     `json:"design"` // relative to .maquette/, forward slashes
+	Design     string     `json:"design"` // relative to .blueline/, forward slashes
 	Node       string     `json:"node"`
 	DesignHash string     `json:"designHash"`
 	Code       []CodeFile `json:"code"`
@@ -141,10 +141,10 @@ func (f File) ForDesign(design string) []Link {
 }
 
 // DesignRel is the name of the design at path as a link records it: relative
-// to the project's .maquette folder.
+// to the project's .blueline folder.
 func DesignRel(root, path string) (string, error) {
-	dir := mqt.CanonicalDocumentPath(projects.DesignDir(mqt.CanonicalDocumentPath(root)))
-	rel, err := filepath.Rel(dir, mqt.CanonicalDocumentPath(path))
+	dir := ble.CanonicalDocumentPath(projects.DesignDir(ble.CanonicalDocumentPath(root)))
+	rel, err := filepath.Rel(dir, ble.CanonicalDocumentPath(path))
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("%s is not a design of this project", path)
 	}
@@ -158,7 +158,7 @@ func DesignPath(root, design string) string {
 
 // LoadDesign reads a design from the project's folder. It returns nil for a
 // design that no longer exists.
-func LoadDesign(root, design string) (*mqt.Document, error) {
+func LoadDesign(root, design string) (*ble.Document, error) {
 	path := DesignPath(root, design)
 	f, err := os.Open(filepath.Clean(path))
 	if errors.Is(err, os.ErrNotExist) {
@@ -168,11 +168,11 @@ func LoadDesign(root, design string) (*mqt.Document, error) {
 		return nil, fmt.Errorf("read design: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	return mqt.Parse(f, filepath.Dir(path))
+	return ble.Parse(f, filepath.Dir(path))
 }
 
 // FindProjectRoot is the nearest folder at or above dir that holds a
-// .maquette folder, or "". The home folder never counts: its .maquette holds
+// .blueline folder, or "". The home folder never counts: its .blueline holds
 // the app's tool socket, not designs.
 func FindProjectRoot(dir string) string {
 	home, _ := os.UserHomeDir()
@@ -191,7 +191,7 @@ func FindProjectRoot(dir string) string {
 
 // DiscoverRoot is the project folder for a client started in dir: the git
 // repository holding it (the main worktree's folder for a linked worktree),
-// else the nearest folder with a .maquette folder. It is "" when neither
+// else the nearest folder with a .blueline folder. It is "" when neither
 // exists.
 func DiscoverRoot(dir string) string {
 	if root := projects.GitRoot(dir); root != "" {
@@ -202,7 +202,7 @@ func DiscoverRoot(dir string) string {
 
 // Linkable returns the node a link may point at: a top-level node of the
 // document, or a component.
-func Linkable(d *mqt.Document, id string) (*mqt.Node, error) {
+func Linkable(d *ble.Document, id string) (*ble.Node, error) {
 	n := d.FindLocal(id)
 	if n == nil {
 		return nil, fmt.Errorf("no node %q in this design", id)
@@ -213,12 +213,12 @@ func Linkable(d *mqt.Document, id string) (*mqt.Node, error) {
 	return n, nil
 }
 
-func isLinkable(n *mqt.Node) bool { return n.Parent() == nil || n.Reusable() }
+func isLinkable(n *ble.Node) bool { return n.Parent() == nil || n.Reusable() }
 
 // LinkableNodes lists the document's screens and components.
-func LinkableNodes(d *mqt.Document) []*mqt.Node {
-	var nodes []*mqt.Node
-	d.EachNode(func(n *mqt.Node) bool {
+func LinkableNodes(d *ble.Document) []*ble.Node {
+	var nodes []*ble.Node
+	d.EachNode(func(n *ble.Node) bool {
 		if isLinkable(n) {
 			nodes = append(nodes, n)
 		}
@@ -232,9 +232,9 @@ func LinkableNodes(d *mqt.Document) []*mqt.Node {
 // referenced component changing does not change the hash of what uses it. It
 // leaves out what does not change how the node itself renders: layer names,
 // and the root's own x and y, its position on the canvas. Comments, agent
-// marks and the rest of the Maquette metadata live on the document, not on
+// marks and the rest of the Blueline metadata live on the document, not on
 // nodes, so they are not part of it.
-func DesignHash(n *mqt.Node) (string, error) {
+func DesignHash(n *ble.Node) (string, error) {
 	data, err := json.Marshal(projection(n, true)) // maps marshal with sorted keys
 	if err != nil {
 		return "", fmt.Errorf("hash node %s: %w", n.ID, err)
@@ -242,7 +242,7 @@ func DesignHash(n *mqt.Node) (string, error) {
 	return hashBytes(data), nil
 }
 
-func projection(n *mqt.Node, root bool) map[string]any {
+func projection(n *ble.Node, root bool) map[string]any {
 	m := map[string]any{"id": n.ID, "type": n.Type}
 	for k, v := range n.Props {
 		if k == "name" || (root && (k == "x" || k == "y")) {
@@ -308,7 +308,7 @@ func hashFile(path string) (string, error) {
 // Mark stamps the link of node n of design with the current hashes of the
 // design and its code files. codePaths replace the link's files; without them
 // an existing link keeps its own, and a new link needs some.
-func Mark(root, design string, n *mqt.Node, codePaths []string) (Link, error) {
+func Mark(root, design string, n *ble.Node, codePaths []string) (Link, error) {
 	f, err := Load(root)
 	if err != nil {
 		return Link{}, err
@@ -414,8 +414,8 @@ func (c Check) Changed() []string {
 
 // Check compares the link with its design, nil when the design file no longer
 // exists, and with its code files under root.
-func (l Link) Check(root string, design *mqt.Document) (Check, error) {
-	var n *mqt.Node
+func (l Link) Check(root string, design *ble.Document) (Check, error) {
+	var n *ble.Node
 	if design != nil {
 		n = design.FindLocal(l.Node)
 	}

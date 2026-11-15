@@ -1,0 +1,77 @@
+{
+  // First fixture: a nested frame containing text and a reusable
+  // button, carried through selection, editing, undo, save/reopen and
+  // component inheritance.
+  "version": "1",
+  "variables": {
+    "color.brand": { "type": "color", "value": "#5646E5" },
+    "color.text": { "type": "color", "value": "#202430" },
+    "radius.card": { "type": "number", "value": 16 }
+  },
+  "children": [
+    {
+      "id": "card",
+      "type": "frame",
+      "name": "Welcome card",
+      "x": 100, "y": 100,
+      "width": 360, "height": 220,
+      "layout": "vertical",
+      "padding": 24,
+      "gap": 12,
+      "justifyContent": "start",
+      "alignItems": "start",
+      "fill": "#FFFFFF",
+      "cornerRadius": "$radius.card",
+      "clip": true,
+      "children": [
+        {
+          "id": "title",
+          "type": "text",
+          "content": "Make room for bold ideas.",
+          "fontSize": 24,
+          "fontWeight": "600",
+          "fill": "$color.text",
+          "textGrowth": "fixed-width",
+          "width": "fill_container"
+        },
+        {
+          "id": "cta",
+          "type": "ref",
+          "ref": "primary-button"
+        }
+      ]
+    },
+    {
+      "id": "primary-button",
+      "type": "frame",
+      "name": "Primary button",
+      "reusable": true,
+      "x": 130, "y": 380,
+      "layout": "horizontal",
+      "padding": [10, 20],
+      "justifyContent": "center",
+      "alignItems": "center",
+      "fill": "$color.brand",
+      "cornerRadius": 9999,
+      "children": [
+        {
+          "id": "label",
+          "type": "text",
+          "content": "Start creating",
+          "fontSize": 16,
+          "fontWeight": "500",
+          "fill": "#FFFFFF"
+        }
+      ]
+    },
+    {
+      "id": "cta-instance",
+      "type": "ref",
+      "ref": "primary-button",
+      "x": 130, "y": 480,
+      "descendants": {
+        "label": { "content": "Get started", "fill": "#FFF7CC" }
+      }
+    }
+  ]
+}

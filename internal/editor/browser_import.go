@@ -6,15 +6,15 @@ package editor
 // the page: capturing the DOM, and polling the pick overlay for a click.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/toolhost"
 	"context"
 	"crypto/rand"
 	_ "embed"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"maquette/internal/errreport"
-	"maquette/internal/mqt"
-	"maquette/internal/toolhost"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -58,7 +58,7 @@ func (b *browserPane) importDone(err error) {
 	}
 }
 
-func (a *editorApp) importNodePage(page *mygo.Page, origin *mqt.Expanded) {
+func (a *editorApp) importNodePage(page *mygo.Page, origin *ble.Expanded) {
 	x, y := 0.0, 0.0
 	if box, ok := a.cv.layout().Boxes[origin]; ok {
 		x, y = box.X+box.W+40, box.Y
@@ -126,7 +126,7 @@ func (a *editorApp) startPick(forShot bool) {
 	}
 	var id [8]byte
 	_, _ = rand.Read(id[:])
-	token := "__maquette_" + hex.EncodeToString(id[:])
+	token := "__blueline_" + hex.EncodeToString(id[:])
 	ctx, cancel := context.WithCancel(context.Background())
 	b.picking, b.pickForShot, b.pickToken, b.stopPick, b.notice = true, forShot, token, cancel, ""
 	page := b.view.Page()

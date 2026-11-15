@@ -5,13 +5,13 @@ package toolhost
 // vendored component library.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/projects"
 	"errors"
 	"fmt"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 )
 
-func changeEntries(changes []mqt.ComponentChange) []componentEntry {
+func changeEntries(changes []ble.ComponentChange) []componentEntry {
 	out := make([]componentEntry, 0, len(changes))
 	for _, change := range changes {
 		out = append(out, componentEntry{ID: change.ID, Name: change.Name})
@@ -19,7 +19,7 @@ func changeEntries(changes []mqt.ComponentChange) []componentEntry {
 	return out
 }
 
-func tokenEntries(tokens []mqt.ContractToken) []map[string]any {
+func tokenEntries(tokens []ble.ContractToken) []map[string]any {
 	out := make([]map[string]any, 0, len(tokens))
 	for _, token := range tokens {
 		out = append(out, map[string]any{"name": token.Name, "type": token.Type})
@@ -27,7 +27,7 @@ func tokenEntries(tokens []mqt.ContractToken) []map[string]any {
 	return out
 }
 
-func diffEntry(diff mqt.LibraryDiff) map[string]any {
+func diffEntry(diff ble.LibraryDiff) map[string]any {
 	retyped := make([]map[string]any, 0, len(diff.TokensRetyped))
 	defaults := make([]map[string]any, 0, len(diff.TokensDefaultChanged))
 	for _, r := range diff.TokensRetyped {
@@ -63,7 +63,7 @@ func breakingEntries(breaking []projects.DesignBreakage) []map[string]any {
 	return out
 }
 
-func lossEntries(losses []mqt.BindingLoss) []map[string]any {
+func lossEntries(losses []ble.BindingLoss) []map[string]any {
 	out := make([]map[string]any, 0, len(losses))
 	for _, loss := range losses {
 		out = append(out, map[string]any{"token": loss.Token, "reason": loss.Reason})

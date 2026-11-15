@@ -1,10 +1,10 @@
 package toolhost
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"bytes"
 	"encoding/json"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,7 +69,7 @@ func TestExecuteFindReturnsThePlainNode(t *testing.T) {
 
 func plainSession(t *testing.T) *session.Session {
 	t.Helper()
-	d := mqt.NewDocument()
+	d := ble.NewDocument()
 	d.SetDir(t.TempDir())
 	return session.New(d)
 }
@@ -86,17 +86,17 @@ func readCapture(t *testing.T) []byte {
 // TestToolHost covers get_app_state, execute over the
 // tool-request protocol, get_style, read_skill.
 func TestToolHost(t *testing.T) {
-	d := mqt.NewDocument()
+	d := ble.NewDocument()
 	d.SetDir(t.TempDir())
 	s := session.New(d)
-	h := newTestHost(map[string]*session.Session{"/tmp/a.mqt": s})
+	h := newTestHost(map[string]*session.Session{"/tmp/a.ble": s})
 
 	st, err := h.Call("get_app_state", nil)
-	if err != nil || st.(map[string]any)["app"] != "maquette" {
+	if err != nil || st.(map[string]any)["app"] != "blueline" {
 		t.Fatalf("app state: %v %v", st, err)
 	}
 	res, err := h.Call("execute", json.RawMessage(
-		`{"filePath":"/tmp/a.mqt","input":"doc.create('rectangle',{x:1,y:2,width:5,height:6,fill:'#FF0000'})"}`))
+		`{"filePath":"/tmp/a.ble","input":"doc.create('rectangle',{x:1,y:2,width:5,height:6,fill:'#FF0000'})"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,14 +110,14 @@ func TestToolHost(t *testing.T) {
 	// Bad input reports an error and leaves the doc alone.
 	before := d.NodeCount()
 	if _, err := h.Call("execute", json.RawMessage(
-		`{"filePath":"/tmp/a.mqt","input":"syntax((("}`)); err == nil {
+		`{"filePath":"/tmp/a.ble","input":"syntax((("}`)); err == nil {
 		t.Fatal("expected execute error")
 	}
 	if d.NodeCount() != before {
 		t.Fatal("failed execute mutated document")
 	}
 	if _, err := h.Call("execute", json.RawMessage(
-		`{"filePath":"/tmp/missing.mqt","input":"1"}`)); err == nil {
+		`{"filePath":"/tmp/missing.ble","input":"1"}`)); err == nil {
 		t.Fatal("expected doc-not-open error")
 	}
 	st2, err := h.Call("get_style", json.RawMessage(`{"name":"starter"}`))

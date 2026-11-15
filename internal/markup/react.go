@@ -4,12 +4,12 @@ package markup
 // selected layer, from the same style model as the HTML export.
 
 import (
+	"blueline/internal/ble"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"html"
 	"maps"
-	"maquette/internal/mqt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -98,7 +98,7 @@ func buildReact(src Source, opts Options) (*Result, error) {
 
 // component builds a layer as the root of a component: placed in normal flow
 // with the page defaults that the HTML page gives its container.
-func (b *htmlBuilder) component(e *mqt.Expanded) *htmlElem {
+func (b *htmlBuilder) component(e *ble.Expanded) *htmlElem {
 	r, ok := b.layout.Boxes[e]
 	if !ok {
 		return nil

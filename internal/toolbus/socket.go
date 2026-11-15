@@ -3,11 +3,11 @@
 package toolbus
 
 import (
+	"blueline/internal/errreport"
+	"blueline/internal/toolhost"
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"maquette/internal/errreport"
-	"maquette/internal/toolhost"
 	"net"
 	"os"
 	"path/filepath"
@@ -34,10 +34,10 @@ type response struct {
 	} `json:"data"`
 }
 
-// AppSocketPath is the running app's tool socket, ~/.maquette/socket/maquette.sock.
+// AppSocketPath is the running app's tool socket, ~/.blueline/socket/blueline.sock.
 func AppSocketPath() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".maquette", "socket", "maquette.sock")
+	return filepath.Join(home, ".blueline", "socket", "blueline.sock")
 }
 
 // ServeSocket listens on the tool bus socket and answers

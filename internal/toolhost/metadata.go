@@ -1,9 +1,9 @@
 package toolhost
 
 import (
+	"blueline/internal/ble"
 	"errors"
 	"fmt"
-	"maquette/internal/mqt"
 	"strings"
 )
 
@@ -32,7 +32,7 @@ func (c *toolCall) setMetadata() (any, error) {
 		return nil, err
 	}
 	apply := func() (any, error) {
-		err := s.WS.Edit("Edit metadata", func(d *mqt.Document) error {
+		err := s.WS.Edit("Edit metadata", func(d *ble.Document) error {
 			for key, value := range changes {
 				if value == nil {
 					d.RemoveMetadata(key)

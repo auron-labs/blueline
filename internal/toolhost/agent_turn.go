@@ -7,30 +7,30 @@ package toolhost
 // designs of its own project, and a project runs at most one turn at a time.
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/ble"
+	"blueline/internal/implementation"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"maquette/internal/agent"
-	"maquette/internal/implementation"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
 	"slices"
 )
 
 // AgentTurnEnv names the environment variable that carries a turn's token to
-// `maquette-cli mcp`, which sends it as the client ID.
-const AgentTurnEnv = "MAQUETTE_AGENT_TURN"
+// `blueline-cli mcp`, which sends it as the client ID.
+const AgentTurnEnv = "BLUELINE_AGENT_TURN"
 
-// ProjectRootEnv carries the turn's project folder to `maquette-cli mcp`, which
+// ProjectRootEnv carries the turn's project folder to `blueline-cli mcp`, which
 // offers the tracking tools only if that project tracks implementation. It is
 // set, empty, for a design outside a project.
-const ProjectRootEnv = "MAQUETTE_PROJECT_ROOT"
+const ProjectRootEnv = "BLUELINE_PROJECT_ROOT"
 
-// ToolSocketEnv names the tool socket `maquette-cli mcp` relays to, for agents
+// ToolSocketEnv names the tool socket `blueline-cli mcp` relays to, for agents
 // started by a headless run, which serves its own rather than the app's.
-const ToolSocketEnv = "MAQUETTE_TOOL_SOCKET"
+const ToolSocketEnv = "BLUELINE_TOOL_SOCKET"
 
 type agentTurn struct {
 	token   string
@@ -46,24 +46,24 @@ type agentTurn struct {
 // outside any project, that design alone.
 func scopeKey(project *projects.Project, design string) string {
 	if project != nil {
-		return mqt.CanonicalDocumentPath(project.Path)
+		return ble.CanonicalDocumentPath(project.Path)
 	}
-	return mqt.CanonicalDocumentPath(design)
+	return ble.CanonicalDocumentPath(design)
 }
 
 func (t *agentTurn) scopeKey() string { return scopeKey(t.project, t.design) }
 
 // grant lets the turn reach path although it is outside its scope.
 func (t *agentTurn) grant(path string) {
-	t.granted = append(t.granted, mqt.CanonicalDocumentPath(path))
+	t.granted = append(t.granted, ble.CanonicalDocumentPath(path))
 }
 
 func (t *agentTurn) allows(path string) bool {
-	if slices.Contains(t.granted, mqt.CanonicalDocumentPath(path)) {
+	if slices.Contains(t.granted, ble.CanonicalDocumentPath(path)) {
 		return true
 	}
 	if t.project == nil {
-		return mqt.CanonicalDocumentPath(path) == mqt.CanonicalDocumentPath(t.design)
+		return ble.CanonicalDocumentPath(path) == ble.CanonicalDocumentPath(t.design)
 	}
 	return t.project.Contains(path)
 }
@@ -105,9 +105,9 @@ func (h *Host) InvalidateSessions() {
 type TurnStart struct {
 	Project *projects.Project
 	Design  string
-	System  *mqt.DesignSystemContext
+	System  *ble.DesignSystemContext
 	// Libraries are the component libraries the design imports.
-	Libraries []mqt.LibraryContext
+	Libraries []ble.LibraryContext
 	WorkDir   string
 	Messages  []Message
 	Request   string

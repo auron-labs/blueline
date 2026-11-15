@@ -1,13 +1,13 @@
 package seed
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"bytes"
 	"encoding/json"
 	"flag"
 	"image/color"
 	"image/png"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"slices"
@@ -50,9 +50,9 @@ func TestEmbeddedStartersAreCurrent(t *testing.T) {
 	}
 }
 
-func parse(t *testing.T, s Starter) *mqt.Document {
+func parse(t *testing.T, s Starter) *ble.Document {
 	t.Helper()
-	d, err := mqt.Parse(strings.NewReader(string(s.Document())), t.TempDir())
+	d, err := ble.Parse(strings.NewReader(string(s.Document())), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,8 +123,8 @@ func componentsUseOnlyContractTokens(t *testing.T, starter Starter, required []s
 		}
 	}
 	for _, root := range d.Components() {
-		var walk func(n *mqt.Node)
-		walk = func(n *mqt.Node) {
+		var walk func(n *ble.Node)
+		walk = func(n *ble.Node) {
 			for key, v := range n.Props {
 				switch key {
 				case "fill", "stroke", "fontFamily":
@@ -188,14 +188,14 @@ func everyComponentRendersInBothModes(t *testing.T, s Starter) {
 		{"id":"page","type":"frame","layout":"vertical","gap":16,"padding":24,"width":900,"fill":"$kit:background","children":[` + strings.Join(refs, ",") + `]}]}`
 	var sheets []string
 	for _, mode := range []string{"Light", "Dark"} {
-		d, err := mqt.Parse(strings.NewReader(mockup), dir)
+		d, err := ble.Parse(strings.NewReader(mockup), dir)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := d.Validate(); err != nil {
 			t.Fatal(err)
 		}
-		d.ThemeOverride = mqt.Theme{"mode": mode}
+		d.ThemeOverride = ble.Theme{"mode": mode}
 		s := session.New(d)
 		for _, c := range library.Components() {
 			e := s.FindPath("page/i-" + c.ID)

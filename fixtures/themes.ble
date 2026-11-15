@@ -1,0 +1,81 @@
+{
+  "version": "1",
+  "variables": {
+    "color.background": {
+      "type": "color",
+      "value": [
+        { "value": "#FFFFFF", "theme": { "mode": "light" } },
+        { "value": "#000000", "theme": { "mode": "dark" } }
+      ]
+    },
+    "color.text": {
+      "type": "color",
+      "value": [
+        { "value": "#333333", "theme": { "mode": "light" } },
+        { "value": "#AAAAAA", "theme": { "mode": "dark" } }
+      ]
+    },
+    "text.title": {
+      "type": "number",
+      "value": [
+        { "value": 72, "theme": { "spacing": "regular" } },
+        { "value": 36, "theme": { "spacing": "condensed" } }
+      ]
+    },
+    "flag.on": { "type": "boolean", "value": true },
+    "name.holder": { "type": "string", "value": "$color.text" }
+  },
+  "themes": {
+    "mode": ["light", "dark"],
+    "spacing": ["regular", "condensed"]
+  },
+  "children": [
+    {
+      "id": "landing-page-light",
+      "type": "frame",
+      "x": 0, "y": 0, "width": 320, "height": 120,
+      "fill": "$color.background",
+      "children": [
+        {
+          "id": "welcome-label",
+          "type": "text",
+          "fill": "$color.text",
+          "fontSize": "$text.title",
+          "content": "Welcome!"
+        }
+      ]
+    },
+    {
+      "id": "landing-page-dark",
+      "type": "frame",
+      "x": 0, "y": 160, "width": 320, "height": 120,
+      "theme": { "mode": "dark" },
+      "fill": "$color.background",
+      "children": [
+        {
+          "id": "welcome-label-dark",
+          "type": "text",
+          "fill": "$color.text",
+          "fontSize": "$text.title",
+          "content": "Welcome!"
+        }
+      ]
+    },
+    {
+      "id": "landing-page-dark-condensed",
+      "type": "frame",
+      "x": 0, "y": 320, "width": 320, "height": 90,
+      "fill": "$color.background",
+      "theme": { "mode": "dark", "spacing": "condensed" },
+      "children": [
+        {
+          "id": "welcome-label-condensed",
+          "type": "text",
+          "fill": "$color.text",
+          "fontSize": "$text.title",
+          "content": "Welcome!"
+        }
+      ]
+    }
+  ]
+}

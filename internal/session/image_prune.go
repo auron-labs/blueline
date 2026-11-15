@@ -30,7 +30,7 @@ func PruneImages(dir string, open ...[]byte) error {
 	if len(unused) == 0 {
 		return nil
 	}
-	designs, err := filepath.Glob(filepath.Join(dir, "*.mqt"))
+	designs, err := filepath.Glob(filepath.Join(dir, "*.ble"))
 	if err != nil {
 		return err
 	}

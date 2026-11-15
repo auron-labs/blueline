@@ -7,10 +7,10 @@ package editor
 // the design.
 
 import (
+	"blueline/internal/toolhost"
 	"context"
 	"errors"
 	"fmt"
-	"maquette/internal/toolhost"
 	"slices"
 	"strings"
 

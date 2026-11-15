@@ -4,7 +4,7 @@ This guide covers projects, the canvas, components and comments. For shared colo
 
 ## Projects and documents
 
-A project is a folder on your machine that Maquette tracks. Its designs are `.mqt` files stored in a `.maquette` folder inside it. A design system is a `.lib.mqt` file in the same place.
+A project is a folder on your machine that Blueline tracks. Its designs are `.ble` files stored in a `.blueline` folder inside it. A design system is a `.lib.ble` file in the same place.
 
 ### Add a project
 
@@ -12,14 +12,14 @@ A project is a folder on your machine that Maquette tracks. Its designs are `.mq
 2. Choose **Add project**.
 3. Select an existing folder and give the project a name.
 
-Maquette creates the `.maquette` folder and finds any designs already stored there.
+Blueline creates the `.blueline` folder and finds any designs already stored there.
 
-Images you import, paste or capture are stored in `.maquette/assets/`, named by a hash of their content. The same picture is stored once, however many layers or designs use it. When you close a design, stored images that no design in the project uses any more are deleted. Until then, undo can still bring a removed image back.
+Images you import, paste or capture are stored in `.blueline/assets/`, named by a hash of their content. The same picture is stored once, however many layers or designs use it. When you close a design, stored images that no design in the project uses any more are deleted. Until then, undo can still bring a removed image back.
 
 ### Create, import and resume designs
 
 - **New design** creates a document and opens it.
-- **Import design** copies an existing `.mqt` document into the project. It also accepts a pen.dev `.pen` v2.22 file, which is converted to `.mqt`. Local assets and libraries are copied too. If a filename already exists, Maquette adds a number to the new one instead of overwriting.
+- **Import design** copies an existing `.ble` document into the project. It also accepts a pen.dev `.pen` v2.22 file, which is converted to `.ble`. Local assets and libraries are copied too. If a filename already exists, Blueline adds a number to the new one instead of overwriting.
 - **Resume design** returns to the last design you opened in that project.
 
 ### Standalone files and missing folders
@@ -30,7 +30,7 @@ If a project's folder has moved, the project offers **Locate folder**. Removing 
 
 ### Saving
 
-Maquette saves in place as you work, recovers unsaved documents, and detects changes made outside the app. The standard File menu is available. The editor status bar shows whether a file is saved, edited, missing or in conflict.
+Blueline saves in place as you work, recovers unsaved documents, and detects changes made outside the app. The standard File menu is available. The editor status bar shows whether a file is saved, edited, missing or in conflict.
 
 ## The canvas and tools
 
@@ -81,7 +81,7 @@ Select two or more rectangles, ellipses (including arcs and rings), polygons or 
 
 The new path uses the stroke's width, cap and join. For rectangles it also uses the stroke's inside, centre or outside alignment. A stroke colour bound to a token becomes a fill bound to the same token.
 
-Maquette refuses to combine or outline text, icons, frames and layers inside component instances, and shows a message.
+Blueline refuses to combine or outline text, icons, frames and layers inside component instances, and shows a message.
 
 ### Tabs
 
@@ -144,6 +144,6 @@ The **Comments** tab lists comments with an Open or Resolved filter. For each on
 - choose **Resolve** or **Reopen**,
 - delete it.
 
-A comment whose layer was deleted stays in the list as "Layer removed". Comments are undoable edits and are stored in the `.mqt` file under the `maquette` key.
+A comment whose layer was deleted stays in the list as "Layer removed". Comments are undoable edits and are stored in the `.ble` file under the `blueline` key.
 
 Agents can read and answer comments. See the [tool reference](agent.md#tools).

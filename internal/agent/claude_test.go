@@ -32,8 +32,8 @@ func fakeClaude(t *testing.T, mode string) (Provider, string) {
 		t.Fatal(err)
 	}
 	log := filepath.Join(dir, "argv.log")
-	t.Setenv("MAQUETTE_TEST_CLAUDE", mode)
-	t.Setenv("MAQUETTE_TEST_CLAUDE_LOG", log)
+	t.Setenv("BLUELINE_TEST_CLAUDE", mode)
+	t.Setenv("BLUELINE_TEST_CLAUDE_LOG", log)
 	return Provider{Name: claudeProviderName, executable: path, claude: true}, log
 }
 
@@ -90,7 +90,7 @@ func TestClaudeCommandLine(t *testing.T) {
 	}
 	for flag, want := range map[string]string{
 		"--permission-mode": "manual", "--permission-prompts": "none", "--setting-sources": "", "--tools": "Read,Grep,Glob,ToolSearch",
-		"--allowedTools": "mcp__maquette__execute,mcp__maquette__save", "--append-system-prompt": "Be a designer.",
+		"--allowedTools": "mcp__blueline__execute,mcp__blueline__save", "--append-system-prompt": "Be a designer.",
 		"--input-format": "stream-json", "--output-format": "stream-json", "--model": "haiku", "--effort": "low",
 	} {
 		if got, ok := flagValue(argv, flag); !ok || got != want {
@@ -113,8 +113,8 @@ func TestClaudeCommandLine(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &config); err != nil {
 		t.Fatal(err)
 	}
-	server := config.Servers["maquette"]
-	if len(config.Servers) != 1 || server.Type != "stdio" || server.Command != "/opt/maquette" || server.Args[0] != "mcp" || server.Env["MAQUETTE_AGENT_TURN"] != "turn-1" {
+	server := config.Servers["blueline"]
+	if len(config.Servers) != 1 || server.Type != "stdio" || server.Command != "/opt/blueline" || server.Args[0] != "mcp" || server.Env["BLUELINE_AGENT_TURN"] != "turn-1" {
 		t.Errorf("mcp config = %s", raw)
 	}
 	id, _ := flagValue(argv, "--session-id")
@@ -221,7 +221,7 @@ func TestClaudeSendsImagesAndReportsActivity(t *testing.T) {
 		}
 	}
 	call := calls["toolu_1"]
-	if text != "working" || call.Name != "mcp__maquette__execute" || call.Description != "Make it blue" || call.Status != ToolFailed || call.Error != "boom" || call.Label() != "Make it blue" {
+	if text != "working" || call.Name != "mcp__blueline__execute" || call.Description != "Make it blue" || call.Status != ToolFailed || call.Error != "boom" || call.Label() != "Make it blue" {
 		t.Fatalf("text=%q call=%+v", text, call)
 	}
 }
@@ -397,13 +397,13 @@ func hasModel(o Options, id string) bool {
 
 // TestClaudeHelperProcess plays the claude CLI for the tests above.
 func TestClaudeHelperProcess(t *testing.T) {
-	mode := os.Getenv("MAQUETTE_TEST_CLAUDE")
+	mode := os.Getenv("BLUELINE_TEST_CLAUDE")
 	if mode == "" {
 		return
 	}
 	i := slices.Index(os.Args, "--")
 	argv := os.Args[i+1:]
-	if f, err := os.OpenFile(os.Getenv("MAQUETTE_TEST_CLAUDE_LOG"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+	if f, err := os.OpenFile(os.Getenv("BLUELINE_TEST_CLAUDE_LOG"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
 		line, _ := json.Marshal(argv)
 		fmt.Fprintf(f, "%s\n", line)
 		f.Close()
@@ -497,7 +497,7 @@ func TestClaudeHelperProcess(t *testing.T) {
 			stream(map[string]any{"type": "content_block_delta", "delta": map[string]any{"type": "text_delta", "text": "working"}})
 			_ = out.Encode(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{
 				map[string]any{"type": "text", "text": "working"},
-				map[string]any{"type": "tool_use", "id": "toolu_1", "name": "mcp__maquette__execute", "input": map[string]any{"description": "Make it blue"}}}}})
+				map[string]any{"type": "tool_use", "id": "toolu_1", "name": "mcp__blueline__execute", "input": map[string]any{"description": "Make it blue"}}}}})
 			_ = out.Encode(map[string]any{"type": "user", "message": map[string]any{"content": []any{
 				map[string]any{"type": "tool_result", "tool_use_id": "toolu_1", "is_error": true, "content": []any{map[string]any{"type": "text", "text": "boom"}}}}}})
 		}

@@ -17,7 +17,7 @@ func connectMCP(t *testing.T, h *Host) *mcp.ClientSession {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := mcp.NewServer(&mcp.Implementation{Name: "maquette", Version: "0"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "blueline", Version: "0"}, nil)
 	for _, definition := range definitions {
 		server.AddTool(definition, func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			result, err := h.Serve(os.Getenv(AgentTurnEnv), req.Params.Name, req.Params.Arguments)

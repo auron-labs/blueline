@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"os"
 )
 
@@ -14,7 +14,7 @@ func (s *canvas) refreshSavedSystem(path string, conflict, deleted bool) {
 	if err != nil {
 		return
 	}
-	path = mqt.CanonicalDocumentPath(path)
+	path = ble.CanonicalDocumentPath(path)
 	if s.systemSavedPath == path && string(s.systemSavedBytes) == string(raw) {
 		return
 	}

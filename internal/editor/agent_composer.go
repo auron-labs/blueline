@@ -4,7 +4,7 @@ package editor
 // controls, and the row below it that picks the local agent.
 
 import (
-	"maquette/internal/toolhost"
+	"blueline/internal/toolhost"
 	"slices"
 
 	"github.com/egoist/mygo/ui"

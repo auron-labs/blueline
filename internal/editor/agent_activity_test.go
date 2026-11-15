@@ -1,10 +1,10 @@
 package editor
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/ble"
+	"blueline/internal/toolhost"
 	"context"
-	"maquette/internal/agent"
-	"maquette/internal/mqt"
-	"maquette/internal/toolhost"
 	"strings"
 	"testing"
 
@@ -12,12 +12,12 @@ import (
 )
 
 func TestAgentActivityStreamsAndKeepsFailureDetails(t *testing.T) {
-	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	a.agent.running, a.agent.turn = true, "turn"
 	for _, event := range []agent.Event{
 		{Text: "Looking at ", NewMessage: true},
 		{Text: "the project."},
-		{Call: &agent.Call{ID: "1", Name: "mcp__maquette__get_app_state", Status: agent.ToolRunning}},
+		{Call: &agent.Call{ID: "1", Name: "mcp__blueline__get_app_state", Status: agent.ToolRunning}},
 		{Call: &agent.Call{ID: "1", Status: agent.ToolDone}},
 		{Call: &agent.Call{ID: "2", Name: "execute", Description: "Add a sign-in card", Status: agent.ToolRunning}},
 		{Call: &agent.Call{ID: "2", Status: agent.ToolFailed, Error: "node frame-1 not found\n" + strings.Repeat("stack line\n", 8)}},
@@ -52,7 +52,7 @@ func TestAgentActivityStreamsAndKeepsFailureDetails(t *testing.T) {
 	saved := appTools
 	appTools = h
 	defer func() { appTools = saved }()
-	token, _, _ := h.StartTurn(context.Background(), toolhost.TurnStart{Design: "/tmp/x.mqt", Request: "tidy"})
+	token, _, _ := h.StartTurn(context.Background(), toolhost.TurnStart{Design: "/tmp/x.ble", Request: "tidy"})
 	a.agent.turn = token
 	conversation := a.agent.conversation()
 	a.finishAgent(context.Background(), conversation, token, "That edit failed.", nil)
@@ -94,7 +94,7 @@ func TestAgentModelAndEffortSelection(t *testing.T) {
 	defer func() { appPrefs = saved }()
 	appPrefs.AgentChoices = nil
 
-	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	a.agent.setProviders([]agent.Provider{{Name: "Codex · CLI"}, {Name: "Other · ACP"}}, nil)
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
 	if tt.HasText("Default") {
@@ -136,8 +136,8 @@ func TestAgentModelAndEffortSelection(t *testing.T) {
 }
 
 func TestAgentComposerShowsAndRemovesCanvasSelection(t *testing.T) {
-	doc := mqt.NewDocument()
-	doc.AddChild(nil, &mqt.Node{ID: "card", Type: "frame", Props: map[string]any{"name": "Card", "width": 10., "height": 10.}})
+	doc := ble.NewDocument()
+	doc.AddChild(nil, &ble.Node{ID: "card", Type: "frame", Props: map[string]any{"name": "Card", "width": 10., "height": 10.}})
 	a := &editorApp{cv: newCanvas(doc)}
 	a.cv.InvalidateLayout()
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)

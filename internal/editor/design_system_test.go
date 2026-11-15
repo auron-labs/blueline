@@ -1,10 +1,10 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/projects"
 	"bytes"
 	"image/png"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,10 +17,10 @@ import (
 
 func writeSystemFixture(t *testing.T, dir, name string) string {
 	t.Helper()
-	d := mqt.NewDesignSystem(name)
+	d := ble.NewDesignSystem(name)
 	d.Themes = map[string][]string{"mode": {"Cabinet", "Console"}}
-	d.AddChild(nil, &mqt.Node{ID: "button", Type: "frame", Props: map[string]any{"reusable": true, "width": 120, "height": 40}})
-	path := filepath.Join(dir, name+".lib.mqt")
+	d.AddChild(nil, &ble.Node{ID: "button", Type: "frame", Props: map[string]any{"reusable": true, "width": 120, "height": 40}})
+	path := filepath.Join(dir, name+".lib.ble")
 	data, err := d.Bytes()
 	if err != nil {
 		t.Fatal(err)
@@ -32,17 +32,17 @@ func writeSystemFixture(t *testing.T, dir, name string) string {
 }
 
 func TestDesignSystemMetadataRoundtripCloneAndUndo(t *testing.T) {
-	source := `{"version":"1","maquette":{"schemaVersion":1,"designSystem":{"title":"Romlin","overview":"Neutral artwork","tokens":{"space.md":{"group":"Spacing","description":"Default gap","dtcgType":"dimension","unit":"px","renamedTo":"space.medium"}},"textStyles":{"body":{"group":"Text","description":"Body copy","properties":{"fontSize":"$type.body.size"}}},"components":{"button":{"group":"Actions","description":"Main action"}}}},"children":[]}`
-	doc, err := mqt.Parse(strings.NewReader(source), "")
+	source := `{"version":"1","blueline":{"schemaVersion":1,"designSystem":{"title":"Romlin","overview":"Neutral artwork","tokens":{"space.md":{"group":"Spacing","description":"Default gap","dtcgType":"dimension","unit":"px","renamedTo":"space.medium"}},"textStyles":{"body":{"group":"Text","description":"Body copy","properties":{"fontSize":"$type.body.size"}}},"components":{"button":{"group":"Actions","description":"Main action"}}}},"children":[]}`
+	doc, err := ble.Parse(strings.NewReader(source), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc.ThemeOverride = mqt.Theme{"mode": "Console"}
+	doc.ThemeOverride = ble.Theme{"mode": "Console"}
 	original, err := doc.Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	reopened, err := mqt.Parse(bytes.NewReader(original), "")
+	reopened, err := ble.Parse(bytes.NewReader(original), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,15 +51,15 @@ func TestDesignSystemMetadataRoundtripCloneAndUndo(t *testing.T) {
 	}
 	clone := doc.Clone()
 	clone.DesignSystem().Title = "Other"
-	clone.DesignSystem().Tokens["space.md"] = mqt.TokenMetadata{Description: "Changed"}
+	clone.DesignSystem().Tokens["space.md"] = ble.TokenMetadata{Description: "Changed"}
 	clone.DesignSystem().TextStyles["body"].Properties["fontSize"] = "$other"
-	clone.DesignSystem().Components["button"] = mqt.ComponentMetadata{Description: "Changed"}
+	clone.DesignSystem().Components["button"] = ble.ComponentMetadata{Description: "Changed"}
 	clone.ThemeOverride["mode"] = "Cabinet"
 	if got, _ := doc.Bytes(); !bytes.Equal(original, got) || doc.ThemeOverride["mode"] != "Console" {
 		t.Fatal("cloning shared mutable metadata or session theme")
 	}
-	w := mqt.NewWorkspace(doc)
-	if err := w.EditSimple("Edit overview", func(d *mqt.Document) { d.DesignSystem().Overview = "New overview" }); err != nil {
+	w := ble.NewWorkspace(doc)
+	if err := w.EditSimple("Edit overview", func(d *ble.Document) { d.DesignSystem().Overview = "New overview" }); err != nil {
 		t.Fatal(err)
 	}
 	if !w.Undo() || doc.DesignSystem().Overview != "Neutral artwork" || doc.ThemeOverride["mode"] != "Console" {
@@ -68,11 +68,11 @@ func TestDesignSystemMetadataRoundtripCloneAndUndo(t *testing.T) {
 	if !w.Redo() || doc.DesignSystem().Overview != "New overview" || doc.ThemeOverride["mode"] != "Console" {
 		t.Fatal("redo lost metadata or session theme")
 	}
-	ordinary, _ := mqt.NewDocument().Bytes()
-	if bytes.Contains(ordinary, []byte("maquette")) {
+	ordinary, _ := ble.NewDocument().Bytes()
+	if bytes.Contains(ordinary, []byte("blueline")) {
 		t.Fatal("ordinary documents acquired extension metadata")
 	}
-	if _, err := mqt.Parse(strings.NewReader(strings.Replace(source, `"schemaVersion":1`, `"schemaVersion":2`, 1)), ""); err == nil {
+	if _, err := ble.Parse(strings.NewReader(strings.Replace(source, `"schemaVersion":1`, `"schemaVersion":2`, 1)), ""); err == nil {
 		t.Fatal("unsupported metadata schema was silently accepted")
 	}
 }
@@ -82,46 +82,46 @@ func TestAttachDesignSystemDependenciesUndoRedoAndAliases(t *testing.T) {
 	first := writeSystemFixture(t, dir, "Brand")
 	other := t.TempDir()
 	second := writeSystemFixture(t, other, "Brand")
-	doc := mqt.NewDocument()
+	doc := ble.NewDocument()
 	doc.SetDir(dir)
 	doc.Imports = map[string]string{"Brand": first}
 	if err := doc.ReloadLibraries(); err != nil {
 		t.Fatal(err)
 	}
-	doc.ThemeOverride = mqt.Theme{"mode": "Console"}
-	w := mqt.NewWorkspace(doc)
+	doc.ThemeOverride = ble.Theme{"mode": "Console"}
+	w := ble.NewWorkspace(doc)
 	if err := w.AttachDesignSystem(first); err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Imports) != 1 || doc.Maquette.DesignSystemAlias != "Brand" || filepath.IsAbs(doc.Imports["Brand"]) {
+	if len(doc.Imports) != 1 || doc.Blueline.DesignSystemAlias != "Brand" || filepath.IsAbs(doc.Imports["Brand"]) {
 		t.Fatalf("existing absolute import was not reused as a relative attachment: %v", doc.Imports)
 	}
 	if err := w.AttachDesignSystem(second); err != nil {
 		t.Fatal(err)
 	}
-	if doc.Maquette.DesignSystemAlias != "Brand-2" || doc.Library("Brand-2") == nil || doc.Find("Brand-2:button") == nil {
+	if doc.Blueline.DesignSystemAlias != "Brand-2" || doc.Library("Brand-2") == nil || doc.Find("Brand-2:button") == nil {
 		t.Fatal("attachment did not load the new system immediately or overwrote an existing alias")
 	}
-	if !w.Undo() || doc.Maquette.DesignSystemAlias != "Brand" || doc.Library("Brand-2") != nil || doc.Library("Brand") == nil {
+	if !w.Undo() || doc.Blueline.DesignSystemAlias != "Brand" || doc.Library("Brand-2") != nil || doc.Library("Brand") == nil {
 		t.Fatal("undo retained dependencies from the replaced attachment")
 	}
-	if !w.Redo() || doc.Maquette.DesignSystemAlias != "Brand-2" || doc.Library("Brand-2") == nil || doc.ThemeOverride["mode"] != "Console" {
+	if !w.Redo() || doc.Blueline.DesignSystemAlias != "Brand-2" || doc.Library("Brand-2") == nil || doc.ThemeOverride["mode"] != "Console" {
 		t.Fatal("redo did not restore dependencies and the session theme")
 	}
 	if _, err := w.Instantiate("Brand-2:button", nil, 0, 0); err != nil {
 		t.Fatalf("newly attached component cannot be used: %v", err)
 	}
 	data, _ := doc.Bytes()
-	if _, err := mqt.Parse(bytes.NewReader(data), dir); err != nil {
+	if _, err := ble.Parse(bytes.NewReader(data), dir); err != nil {
 		t.Fatalf("attached design cannot reopen: %v", err)
 	}
-	if err := w.Edit("Redirect dependency", func(d *mqt.Document) error {
+	if err := w.Edit("Redirect dependency", func(d *ble.Document) error {
 		d.Imports["Brand"] = second
 		return d.ReloadLibraries()
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !w.Undo() || mqt.CanonicalDocumentPath(doc.Library("Brand").Dir()) != mqt.CanonicalDocumentPath(dir) {
+	if !w.Undo() || ble.CanonicalDocumentPath(doc.Library("Brand").Dir()) != ble.CanonicalDocumentPath(dir) {
 		t.Fatal("undo reused a same-alias cache from a different import path")
 	}
 }
@@ -129,17 +129,17 @@ func TestAttachDesignSystemDependenciesUndoRedoAndAliases(t *testing.T) {
 func TestDesignSystemAttachmentAndReloadFailuresKeepState(t *testing.T) {
 	dir := t.TempDir()
 	path := writeSystemFixture(t, dir, "Brand")
-	doc := mqt.NewDocument()
+	doc := ble.NewDocument()
 	doc.SetDir(dir)
-	w := mqt.NewWorkspace(doc)
+	w := ble.NewWorkspace(doc)
 	if err := w.AttachDesignSystem(path); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := doc.Bytes()
 	label := w.UndoLabel()
 	for name, content := range map[string]string{
-		"ordinary.mqt": `{"version":"1","children":[]}`,
-		"broken.mqt":   `{"version":"1","maquette":{"schemaVersion":1,"designSystem":{"title":"Broken"}},"imports":{"missing":"missing.mqt"},"children":[]}`,
+		"ordinary.ble": `{"version":"1","children":[]}`,
+		"broken.ble":   `{"version":"1","blueline":{"schemaVersion":1,"designSystem":{"title":"Broken"}},"imports":{"missing":"missing.ble"},"children":[]}`,
 	} {
 		bad := filepath.Join(dir, name)
 		if err := os.WriteFile(bad, []byte(content), 0o600); err != nil {
@@ -153,7 +153,7 @@ func TestDesignSystemAttachmentAndReloadFailuresKeepState(t *testing.T) {
 		}
 	}
 	loaded := doc.Library("Brand")
-	unmarked, _ := mqt.NewDocument().Bytes()
+	unmarked, _ := ble.NewDocument().Bytes()
 	if err := os.WriteFile(path, unmarked, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestDesignSystemAttachmentAndReloadFailuresKeepState(t *testing.T) {
 	if after, _ := doc.Bytes(); !bytes.Equal(before, after) || label != w.UndoLabel() {
 		t.Fatal("reload modified consumer data or history")
 	}
-	if err := mqt.NewWorkspace(mqt.NewDocument()).AttachDesignSystem(path); err == nil || !strings.Contains(err.Error(), "save") {
+	if err := ble.NewWorkspace(ble.NewDocument()).AttachDesignSystem(path); err == nil || !strings.Contains(err.Error(), "save") {
 		t.Fatal("unsaved consumer accepted an unstable relative import")
 	}
 }
@@ -177,9 +177,9 @@ func TestDesignSystemAttachmentAndReloadFailuresKeepState(t *testing.T) {
 func TestDesignSystemCanvasHistoryKeepsLastLoadedSource(t *testing.T) {
 	dir := t.TempDir()
 	path := writeSystemFixture(t, dir, "Brand")
-	doc := mqt.NewDocument()
+	doc := ble.NewDocument()
 	doc.SetDir(dir)
-	w := mqt.NewWorkspace(doc)
+	w := ble.NewWorkspace(doc)
 	if err := w.AttachDesignSystem(path); err != nil {
 		t.Fatal(err)
 	}
@@ -187,11 +187,11 @@ func TestDesignSystemCanvasHistoryKeepsLastLoadedSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.EditSimple("Move instance", func(d *mqt.Document) { instance.Set("x", 20) }); err != nil {
+	if err := w.EditSimple("Move instance", func(d *ble.Document) { instance.Set("x", 20) }); err != nil {
 		t.Fatal(err)
 	}
 	lastLoaded := doc.Library("Brand")
-	changed, _ := mqt.NewDesignSystem("Brand").Bytes()
+	changed, _ := ble.NewDesignSystem("Brand").Bytes()
 	if err := os.WriteFile(path, changed, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -210,9 +210,9 @@ func TestDesignSystemRejectedAttachmentKeepsLoadedDependencies(t *testing.T) {
 	dir := t.TempDir()
 	oldPath := writeSystemFixture(t, dir, "Old")
 	newPath := writeSystemFixture(t, dir, "New")
-	doc := mqt.NewDocument()
+	doc := ble.NewDocument()
 	doc.SetDir(dir)
-	w := mqt.NewWorkspace(doc)
+	w := ble.NewWorkspace(doc)
 	if err := w.AttachDesignSystem(oldPath); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestDesignSystemInvalidatedHistoryLeavesCurrentStateIntact(t *testing.T) {
 		t.Run(direction, func(t *testing.T) {
 			dir := t.TempDir()
 			path := writeSystemFixture(t, dir, "Brand")
-			doc := mqt.NewDocument()
+			doc := ble.NewDocument()
 			doc.SetDir(dir)
 			s := newCanvas(doc)
 			w := s.WS
@@ -255,14 +255,14 @@ func TestDesignSystemInvalidatedHistoryLeavesCurrentStateIntact(t *testing.T) {
 			} else if !w.Undo() {
 				t.Fatal("could not prepare redo step")
 			}
-			updated, _ := mqt.NewDesignSystem("New source without Button").Bytes()
+			updated, _ := ble.NewDesignSystem("New source without Button").Bytes()
 			if err := os.WriteFile(path, updated, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := doc.ReloadLibraries(); err != nil {
 				t.Fatal(err)
 			}
-			doc.ThemeOverride = mqt.Theme{"mode": "Console"}
+			doc.ThemeOverride = ble.Theme{"mode": "Console"}
 			w.Dirty = false
 			s.InvalidateLayout()
 			before, _ := doc.Bytes()
@@ -321,14 +321,14 @@ func TestProjectSystemCreationDiscoveryImportAndInitialMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	second, err := projects.CreateProjectDesignSystem(p, "Brand")
-	if err != nil || filepath.Base(first) != "Brand.lib.mqt" || filepath.Base(second) != "Brand 2.lib.mqt" {
+	if err != nil || filepath.Base(first) != "Brand.lib.ble" || filepath.Base(second) != "Brand 2.lib.ble" {
 		t.Fatalf("collision-safe system filenames: %s, %s, %v", first, second, err)
 	}
 	if _, err := projects.CreateProjectDesignSystem(p, " "); err == nil {
 		t.Fatal("empty system title accepted")
 	}
-	system := writeSystemFixture(t, filepath.Join(root, ".maquette"), "Romlin")
-	consumer, err := projects.CreateNamedDesignUsingSystem(p, "Untitled", system, mqt.Theme{"mode": "Console"})
+	system := writeSystemFixture(t, filepath.Join(root, ".blueline"), "Romlin")
+	consumer, err := projects.CreateNamedDesignUsingSystem(p, "Untitled", system, ble.Theme{"mode": "Console"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,15 +336,15 @@ func TestProjectSystemCreationDiscoveryImportAndInitialMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := mqt.Parse(f, "")
+	doc, err := ble.Parse(f, "")
 	f.Close()
-	if err != nil || doc.Maquette.DesignSystemAlias != "Romlin" || doc.DefaultTheme()["mode"] != "Console" || doc.Library("Romlin") == nil {
+	if err != nil || doc.Blueline.DesignSystemAlias != "Romlin" || doc.DefaultTheme()["mode"] != "Console" || doc.Library("Romlin") == nil {
 		t.Fatalf("new design did not persist its system and chosen mode: %+v %v", doc, err)
 	}
-	if _, err := projects.CreateNamedDesignUsingSystem(p, "Untitled", system, mqt.Theme{"mode": "Missing"}); err == nil {
+	if _, err := projects.CreateNamedDesignUsingSystem(p, "Untitled", system, ble.Theme{"mode": "Missing"}); err == nil {
 		t.Fatal("invalid initial mode accepted")
 	}
-	ordinary := filepath.Join(root, ".maquette", "ordinary.lib.mqt")
+	ordinary := filepath.Join(root, ".blueline", "ordinary.lib.ble")
 	if err := os.WriteFile(ordinary, []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +371,7 @@ func TestProjectSystemCreationDiscoveryImportAndInitialMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, err := mqt.ReadDesignSystem(imported); err != nil || d.DesignSystem().Title != "Romlin" {
+	if d, err := ble.ReadDesignSystem(imported); err != nil || d.DesignSystem().Title != "Romlin" {
 		t.Fatalf("projects.Project import discarded system metadata: %v", err)
 	}
 }
@@ -381,12 +381,12 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	beforePreferences := appPrefs
 	t.Cleanup(func() { appPrefs = beforePreferences })
 	appPrefs.Appearance = "light"
-	root := mqt.CanonicalDocumentPath(t.TempDir()) // projects register canonical paths
+	root := ble.CanonicalDocumentPath(t.TempDir()) // projects register canonical paths
 	ps, _, err := projects.Register(nil, "Example", root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := writeSystemFixture(t, filepath.Join(root, ".maquette"), "Romlin")
+	path := writeSystemFixture(t, filepath.Join(root, ".blueline"), "Romlin")
 	designs, err := projects.DiscoverDesigns(ps[0])
 	if err != nil {
 		t.Fatal(err)
@@ -426,7 +426,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	}
 	saveSystemUIArtifact(t, tt, "system-projects.Project-dialog-dark-small.png")
 
-	doc := mqt.NewDocument()
+	doc := ble.NewDocument()
 	doc.SetDir(filepath.Dir(path))
 	a := &editorApp{cv: newCanvas(doc)}
 	a.attachDesignSystem(path)
@@ -455,7 +455,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 
 func saveSystemUIArtifact(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
-	if dir := os.Getenv("MAQUETTE_UI_ARTIFACT_DIR"); dir != "" {
+	if dir := os.Getenv("BLUELINE_UI_ARTIFACT_DIR"); dir != "" {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}

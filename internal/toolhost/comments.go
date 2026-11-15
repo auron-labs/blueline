@@ -1,9 +1,9 @@
 package toolhost
 
 import (
+	"blueline/internal/ble"
 	"errors"
 	"fmt"
-	"maquette/internal/mqt"
 	"strings"
 )
 
@@ -45,7 +45,7 @@ func (c *toolCall) addComment() (any, error) {
 		return nil, fmt.Errorf("add_comment: no layer %q; for a layer inside an instance use \"instanceId/path\"", nodeID)
 	}
 	apply := func() (any, error) {
-		comment, err := s.WS.AddComment(mqt.CommentByAgent, p.Text, nodeID, nil)
+		comment, err := s.WS.AddComment(ble.CommentByAgent, p.Text, nodeID, nil)
 		if err != nil {
 			return nil, fmt.Errorf("add_comment: %w", err)
 		}

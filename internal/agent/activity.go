@@ -57,7 +57,7 @@ type Event struct {
 
 const errorLimit = 4000
 
-// readableTool turns "mcp__maquette__get_app_state" or "get_app_state" into "Get app state".
+// readableTool turns "mcp__blueline__get_app_state" or "get_app_state" into "Get app state".
 func readableTool(name string) string {
 	name = strings.TrimPrefix(name, "mcp__"+toolServerName+"__")
 	name = strings.TrimSpace(name)

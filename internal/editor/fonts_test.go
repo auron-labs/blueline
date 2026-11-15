@@ -1,9 +1,9 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
+	"blueline/internal/ble"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"os"
 	"path/filepath"
 	"slices"
@@ -46,7 +46,7 @@ const missingFontDocument = `{
 
 func TestSessionListsMissingFontsPerMode(t *testing.T) {
 	installed := installedFamily(t)
-	doc, err := mqt.Parse(strings.NewReader(strings.Replace(missingFontDocument, "%s", installed, 1)), ".")
+	doc, err := ble.Parse(strings.NewReader(strings.Replace(missingFontDocument, "%s", installed, 1)), ".")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestSessionListsMissingFontsPerMode(t *testing.T) {
 		t.Errorf("light: got %+v want %+v", got, want)
 	}
 
-	doc.ThemeOverride = mqt.Theme{"mode": "Dark"}
+	doc.ThemeOverride = ble.Theme{"mode": "Dark"}
 	s.InvalidateLayout()
 	s.layout()
 	want := []session.MissingFontUse{
@@ -80,17 +80,17 @@ func equalFontUse(a, b session.MissingFontUse) bool {
 func TestDashboardMarksDesignsWithMissingFonts(t *testing.T) {
 	installed := installedFamily(t)
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, ".maquette"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, ".blueline"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	write := func(name, family string) {
 		doc := `{"version":"1","children":[{"id":"t","type":"text","content":"x","fontFamily":"` + family + `"}]}`
-		if err := os.WriteFile(filepath.Join(root, ".maquette", name), []byte(doc), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(root, ".blueline", name), []byte(doc), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write("good.mqt", installed)
-	write("bad.mqt", "Nonexistent Sans")
+	write("good.ble", installed)
+	write("bad.ble", "Nonexistent Sans")
 	project := projects.Project{Name: "P", Path: root}
 	designs, err := projects.DiscoverDesigns(project)
 	if err != nil {

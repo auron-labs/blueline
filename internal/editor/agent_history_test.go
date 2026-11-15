@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"maquette/internal/agent"
-	"maquette/internal/mqt"
+	"blueline/internal/agent"
+	"blueline/internal/ble"
 	"os"
 	"path/filepath"
 	"testing"
@@ -60,7 +60,7 @@ func TestSavedConversationsReopenWithTranscriptAndSkipCorruptFiles(t *testing.T)
 func TestConversationMenuSwitchesAndRemoves(t *testing.T) {
 	dir := t.TempDir()
 	first := savedConversation(t, dir, "Design a sign-in screen", time.Hour)
-	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	a.agent.conversations = loadConversations(dir)
 	a.agent.selected = first.id
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)

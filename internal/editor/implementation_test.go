@@ -1,19 +1,19 @@
 package editor
 
 import (
-	"maquette/internal/implementation"
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
+	"blueline/internal/implementation"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
 func TestImplementationStatusFollowsDesignAndCodeChanges(t *testing.T) {
-	root := mqt.CanonicalDocumentPath(t.TempDir())
-	design := filepath.Join(root, ".maquette", "Home.mqt")
+	root := ble.CanonicalDocumentPath(t.TempDir())
+	design := filepath.Join(root, ".blueline", "Home.ble")
 	code := filepath.Join(root, "App.tsx")
-	doc := mqt.NewDocument()
-	doc.AddChild(nil, &mqt.Node{ID: "screen", Type: "frame", Props: map[string]any{"width": 100}})
+	doc := ble.NewDocument()
+	doc.AddChild(nil, &ble.Node{ID: "screen", Type: "frame", Props: map[string]any{"width": 100}})
 	for path, content := range map[string]string{design: "", code: "one"} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -25,7 +25,7 @@ func TestImplementationStatusFollowsDesignAndCodeChanges(t *testing.T) {
 	if err := implementation.SetEnabled(root, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := implementation.Mark(root, "Home.mqt", doc.FindLocal("screen"), []string{"App.tsx"}); err != nil {
+	if _, err := implementation.Mark(root, "Home.ble", doc.FindLocal("screen"), []string{"App.tsx"}); err != nil {
 		t.Fatal(err)
 	}
 

@@ -5,13 +5,13 @@ package render
 // offscreen layers and rasterised meshes a paint reuses.
 
 import (
+	"blueline/internal/ble"
 	"errors"
 	"image"
 	"image/draw"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
-	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -27,7 +27,7 @@ type ImageCache struct {
 }
 
 type layerKey struct {
-	node  *mqt.Node
+	node  *ble.Node
 	stage int
 }
 
@@ -67,7 +67,7 @@ func NewImageCache() *ImageCache {
 }
 
 // Get returns the decoded image for a URL, or nil on failure.
-func (c *ImageCache) Get(d *mqt.Document, url string) *ui.Bitmap {
+func (c *ImageCache) Get(d *ble.Document, url string) *ui.Bitmap {
 	it := c.lookup(d, url)
 	if it == nil {
 		return nil
@@ -75,7 +75,7 @@ func (c *ImageCache) Get(d *mqt.Document, url string) *ui.Bitmap {
 	return it.bmp
 }
 
-func (c *ImageCache) Info(d *mqt.Document, url string) (w, h int, err error) {
+func (c *ImageCache) Info(d *ble.Document, url string) (w, h int, err error) {
 	it := c.lookup(d, url)
 	if it == nil {
 		return 0, 0, errors.New("not requested")
@@ -83,7 +83,7 @@ func (c *ImageCache) Info(d *mqt.Document, url string) (w, h int, err error) {
 	return it.w, it.h, it.err
 }
 
-func (c *ImageCache) lookup(d *mqt.Document, url string) *cacheItem {
+func (c *ImageCache) lookup(d *ble.Document, url string) *cacheItem {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	path, err := d.ResolveURI(url)

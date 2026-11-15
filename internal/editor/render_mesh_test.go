@@ -1,11 +1,11 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/markup"
 	"image"
 	"image/color"
 	"image/png"
-	"maquette/internal/markup"
-	"maquette/internal/mqt"
 	"math"
 	"os"
 	"path/filepath"
@@ -32,7 +32,7 @@ const meshFixture = `{"version":"1","themes":{"mode":["Light","Dark"]},
 // exportedMesh exports the fixture's whole document through the PNG export.
 func exportedMesh(t *testing.T) image.Image {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(meshFixture), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(meshFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestMeshGradientVertexColourFollowsTheTheme(t *testing.T) {
 }
 
 func TestMeshGradientHTMLExportCarriesTheRenderedGrid(t *testing.T) {
-	doc, err := mqt.Parse(strings.NewReader(meshFixture), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(meshFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestMeshGradientHTMLExportCarriesTheRenderedGrid(t *testing.T) {
 
 func meshSession(t *testing.T) *canvas {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
  {"id":"m","type":"rectangle","x":0,"y":0,"width":200,"height":100,"fill":"#D9D9D9"}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +137,7 @@ func meshSession(t *testing.T) *canvas {
 
 func TestMeshVertexDragIsOneUndoStepAndEdgesStay(t *testing.T) {
 	s := meshSession(t)
-	fill := mqt.ConvertPaint(s.Doc.Find("m").Props["fill"], mqt.PaintMeshGradientType)
+	fill := ble.ConvertPaint(s.Doc.Find("m").Props["fill"], ble.PaintMeshGradientType)
 	s.Doc.Find("m").Set("fill", fill)
 	s.InvalidateLayout()
 	handles, ok := s.meshHandles()
@@ -161,8 +161,8 @@ func TestMeshVertexDragIsOneUndoStepAndEdgesStay(t *testing.T) {
 	s.drop(to, ui.InputEvent{})
 	s.InvalidateLayout()
 
-	paint := mqt.FillList(s.Doc.Find("m").Props["fill"])[0].(map[string]any)
-	if got := mqt.ReadMesh(paint).Points[4].Pos; math.Abs(got.X-0.75) > 1e-3 || math.Abs(got.Y-0.2) > 1e-3 {
+	paint := ble.FillList(s.Doc.Find("m").Props["fill"])[0].(map[string]any)
+	if got := ble.ReadMesh(paint).Points[4].Pos; math.Abs(got.X-0.75) > 1e-3 || math.Abs(got.Y-0.2) > 1e-3 {
 		t.Errorf("vertex at %v, want (0.75, 0.2)", got)
 	}
 	if s.WS.UndoDepth() != 1 {
@@ -172,7 +172,7 @@ func TestMeshVertexDragIsOneUndoStepAndEdgesStay(t *testing.T) {
 
 func TestMeshInspectorEditsColoursAndGridInSingleSteps(t *testing.T) {
 	s := meshSession(t)
-	s.Doc.Find("m").Set("fill", mqt.ConvertPaint("#D9D9D9", mqt.PaintMeshGradientType))
+	s.Doc.Find("m").Set("fill", ble.ConvertPaint("#D9D9D9", ble.PaintMeshGradientType))
 	s.InvalidateLayout()
 	tt := inspect(s, "m")
 	texts := strings.Join(tt.Texts(), "|")

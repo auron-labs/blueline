@@ -3,8 +3,8 @@ package editor
 // Rendering of what the agent said and did during a turn.
 
 import (
+	"blueline/internal/agent"
 	"fmt"
-	"maquette/internal/agent"
 	"strings"
 
 	"github.com/egoist/mygo/ui"

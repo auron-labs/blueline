@@ -14,7 +14,7 @@ const exportDoc = `{"version":"1","children":[
 
 func TestCLIExportForAgents(t *testing.T) {
 	dir := t.TempDir()
-	file := filepath.Join(dir, "home.mqt")
+	file := filepath.Join(dir, "home.ble")
 	if err := os.WriteFile(file, []byte(exportDoc), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestCLIExportForAgents(t *testing.T) {
 
 func TestCLIExportFormatsAndFailures(t *testing.T) {
 	dir := t.TempDir()
-	src := filepath.Join(dir, "d.mqt")
+	src := filepath.Join(dir, "d.ble")
 	if err := os.WriteFile(src, []byte(`{"version":"1","children":[
 		{"type":"frame","id":"a","name":"Card","x":0,"y":0,"width":200,"height":120,"fill":"#3366FF"},
 		{"type":"frame","id":"b","name":"Card","x":300,"y":0,"width":80,"height":60,"fill":"#FF0000"}]}`), 0o644); err != nil {

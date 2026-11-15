@@ -1,14 +1,14 @@
 package toolhost
 
 import (
-	"maquette/internal/history"
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
+	"blueline/internal/history"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
-func parseFixture(t *testing.T, name string) *mqt.Document {
+func parseFixture(t *testing.T, name string) *ble.Document {
 	t.Helper()
 	f, err := os.Open(filepath.Join("../../fixtures", name))
 	if err != nil {
@@ -19,7 +19,7 @@ func parseFixture(t *testing.T, name string) *mqt.Document {
 			t.Error(err)
 		}
 	})
-	d, err := mqt.Parse(f, "../../fixtures")
+	d, err := ble.Parse(f, "../../fixtures")
 	if err != nil {
 		t.Fatalf("parse %s: %v", name, err)
 	}
@@ -28,10 +28,10 @@ func parseFixture(t *testing.T, name string) *mqt.Document {
 
 func writeSystemFixture(t *testing.T, dir, name string) string {
 	t.Helper()
-	d := mqt.NewDesignSystem(name)
+	d := ble.NewDesignSystem(name)
 	d.Themes = map[string][]string{"mode": {"Cabinet", "Console"}}
-	d.AddChild(nil, &mqt.Node{ID: "button", Type: "frame", Props: map[string]any{"reusable": true, "width": 120, "height": 40}})
-	path := filepath.Join(dir, name+".lib.mqt")
+	d.AddChild(nil, &ble.Node{ID: "button", Type: "frame", Props: map[string]any{"reusable": true, "width": 120, "height": 40}})
+	path := filepath.Join(dir, name+".lib.ble")
 	data, err := d.Bytes()
 	if err != nil {
 		t.Fatal(err)

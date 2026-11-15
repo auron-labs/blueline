@@ -1,10 +1,10 @@
 package editor
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/errreport"
 	"context"
 	"log"
-	"maquette/internal/agent"
-	"maquette/internal/errreport"
 	"slices"
 
 	"github.com/egoist/mygo"

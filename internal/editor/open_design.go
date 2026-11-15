@@ -1,18 +1,18 @@
 package editor
 
 import (
+	"blueline/internal/projects"
 	"errors"
-	"maquette/internal/projects"
 
 	"github.com/egoist/mygo"
 )
 
 // designFileTypes are the files the open and import dialogs offer: native
 // designs and pen.dev designs.
-var designFileTypes = []mygo.FileFilter{{Name: "Designs (.mqt, .pen)", Extensions: []string{"mqt", "pen"}}}
+var designFileTypes = []mygo.FileFilter{{Name: "Designs (.ble, .pen)", Extensions: []string{"ble", "pen"}}}
 
 // openDesignFile opens a design in an editor window. A pen.dev .pen file is
-// imported into project first, because only .mqt files open directly.
+// imported into project first, because only .ble files open directly.
 func openDesignFile(project *projects.Project, path string) error {
 	if projects.IsPenDevFile(path) {
 		if project == nil {

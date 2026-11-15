@@ -1,25 +1,25 @@
 package cli
 
 import (
+	"blueline/internal/errreport"
+	"blueline/internal/mcpserver"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maquette/internal/errreport"
-	"maquette/internal/mcpserver"
 	"os"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
 )
 
-const mcpServerName = "maquette"
+const mcpServerName = "blueline"
 
 func newMCPCmd() *cobra.Command {
 	var project string
 	cmd := &cobra.Command{
 		Use:   "mcp [--project dir]",
 		Short: "Run a stdio MCP server for the running app or the project's files",
-		Long: `Runs a stdio MCP server. It uses the running Maquette app when there is one,
+		Long: `Runs a stdio MCP server. It uses the running Blueline app when there is one,
 and otherwise edits the project's files directly. The project is the git
 repository holding the current directory (the main worktree's folder for a
 linked worktree) unless --project is given. Outside a git repository the
@@ -55,7 +55,7 @@ client's user is asked for the folder.`,
 	return cmd
 }
 
-// installMCPServer adds the maquette server to the .mcp.json at path, creating
+// installMCPServer adds the blueline server to the .mcp.json at path, creating
 // the file when it is missing, and leaves everything else in it as it is. It
 // reports whether it changed the file.
 func installMCPServer(path string) (bool, error) {
@@ -79,7 +79,7 @@ func installMCPServer(path string) (bool, error) {
 	if _, ok := servers[mcpServerName]; ok {
 		return false, nil
 	}
-	servers[mcpServerName] = json.RawMessage(`{"command":"maquette-cli","args":["mcp"]}`)
+	servers[mcpServerName] = json.RawMessage(`{"command":"blueline-cli","args":["mcp"]}`)
 	if config["mcpServers"], err = json.Marshal(servers); err != nil {
 		return false, err
 	}

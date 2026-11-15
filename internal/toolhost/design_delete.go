@@ -6,12 +6,12 @@ package toolhost
 // panel's turns ask in the panel, other clients through askUser.
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/ble"
+	"blueline/internal/history"
+	"blueline/internal/projects"
 	"errors"
 	"fmt"
-	"maquette/internal/agent"
-	"maquette/internal/history"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 	"os"
 	"path/filepath"
 	"strings"
@@ -97,7 +97,7 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 		return deletion{}, err
 	}
 	for _, d := range found {
-		if mqt.CanonicalDocumentPath(d.Path) != mqt.CanonicalDocumentPath(p.FilePath) {
+		if ble.CanonicalDocumentPath(d.Path) != ble.CanonicalDocumentPath(p.FilePath) {
 			continue
 		}
 		if d.System != kind.system {
@@ -130,7 +130,7 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 func attachedDesigns(found []projects.Design, path string) []string {
 	var names []string
 	for _, d := range found {
-		if !d.System && d.Uses != "" && mqt.CanonicalDocumentPath(d.Uses) == mqt.CanonicalDocumentPath(path) {
+		if !d.System && d.Uses != "" && ble.CanonicalDocumentPath(d.Uses) == ble.CanonicalDocumentPath(path) {
 			names = append(names, d.Name)
 		}
 	}
@@ -162,7 +162,7 @@ func (c *toolCall) performDeletion(plan deletion) (any, error) {
 	for _, turn := range c.turns {
 		kept := turn.paths[:0]
 		for _, path := range turn.paths {
-			if mqt.CanonicalDocumentPath(path) != mqt.CanonicalDocumentPath(plan.path) {
+			if ble.CanonicalDocumentPath(path) != ble.CanonicalDocumentPath(plan.path) {
 				kept = append(kept, path)
 			}
 		}

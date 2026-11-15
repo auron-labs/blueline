@@ -4,11 +4,11 @@ package toolhost
 // running headless against files.
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/history"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"errors"
-	"maquette/internal/agent"
-	"maquette/internal/history"
-	"maquette/internal/projects"
-	"maquette/internal/session"
 )
 
 // Env is what the tool host needs of where it runs: the editor app, or a

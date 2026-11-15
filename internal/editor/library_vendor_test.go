@@ -1,11 +1,11 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/libraries"
+	"blueline/internal/projects"
+	"blueline/internal/render"
 	"image/color"
-	"maquette/internal/libraries"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/render"
 	"os"
 	"path/filepath"
 	"testing"
@@ -25,7 +25,7 @@ func libraryWithButton(t *testing.T, store libraries.Store, name string) librari
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc.AddChild(nil, &mqt.Node{ID: "button", Type: "frame", Props: map[string]any{
+	doc.AddChild(nil, &ble.Node{ID: "button", Type: "frame", Props: map[string]any{
 		"name": "Button", "reusable": true, "width": 80, "height": 40, "fill": "$primary",
 	}})
 	if err := libraries.Save(lib.Path, doc); err != nil {
@@ -56,21 +56,21 @@ func writeMockup(t *testing.T, p projects.Project, name string) string {
 	return path
 }
 
-func readMockup(t *testing.T, path string) *mqt.Document {
+func readMockup(t *testing.T, path string) *ble.Document {
 	t.Helper()
 	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	d, err := mqt.Parse(f, filepath.Dir(path))
+	d, err := ble.Parse(f, filepath.Dir(path))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return d
 }
 
-func pixelAt(d *mqt.Document, x, y int) color.RGBA {
+func pixelAt(d *ble.Document, x, y int) color.RGBA {
 	cache := render.NewImageCache()
 	laid := d.Layout(nil)
 	boxes, roots := laid.Boxes, laid.Roots
@@ -88,9 +88,9 @@ func TestVendoredLibraryRendersWithoutDesignSystemAndSurvivesMoveAndGlobalDelete
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := writeMockup(t, p, "Home.mqt")
+	path := writeMockup(t, p, "Home.ble")
 	d := readMockup(t, path)
-	ws := mqt.NewWorkspace(d)
+	ws := ble.NewWorkspace(d)
 	alias, err := ws.UseLibrary(vendored.Path)
 	if err != nil {
 		t.Fatal(err)
@@ -98,8 +98,8 @@ func TestVendoredLibraryRendersWithoutDesignSystemAndSurvivesMoveAndGlobalDelete
 	if _, err := ws.Instantiate(alias+":button", nil, 10, 10); err != nil {
 		t.Fatal(err)
 	}
-	if ws.Doc.Maquette != nil && ws.Doc.Maquette.DesignSystemAlias != "" {
-		t.Fatalf("using a library must not set the design system: %q", ws.Doc.Maquette.DesignSystemAlias)
+	if ws.Doc.Blueline != nil && ws.Doc.Blueline.DesignSystemAlias != "" {
+		t.Fatalf("using a library must not set the design system: %q", ws.Doc.Blueline.DesignSystemAlias)
 	}
 	want := color.RGBA{0x25, 0x63, 0xEB, 0xFF}
 	if got := pixelAt(ws.Doc, 30, 30); got != want {
@@ -120,7 +120,7 @@ func TestVendoredLibraryRendersWithoutDesignSystemAndSurvivesMoveAndGlobalDelete
 	if err := os.Rename(p.Path, moved); err != nil {
 		t.Fatal(err)
 	}
-	reopened := readMockup(t, filepath.Join(projects.DesignDir(moved), "Home.mqt"))
+	reopened := readMockup(t, filepath.Join(projects.DesignDir(moved), "Home.ble"))
 	if errs := reopened.LibErrors(); len(errs) != 0 {
 		t.Fatalf("moved project lost its library: %v", errs)
 	}
@@ -128,7 +128,7 @@ func TestVendoredLibraryRendersWithoutDesignSystemAndSurvivesMoveAndGlobalDelete
 		t.Fatalf("after move and global delete fill = %v, want %v", got, want)
 	}
 	// using the same library again reuses its alias
-	again, err := mqt.NewWorkspace(reopened).UseLibrary(filepath.Join(projects.DesignDir(moved), "libraries", "kit", "kit.lib.mqt"))
+	again, err := ble.NewWorkspace(reopened).UseLibrary(filepath.Join(projects.DesignDir(moved), "libraries", "kit", "kit.lib.ble"))
 	if err != nil || again != alias {
 		t.Fatalf("second use: %q %v", again, err)
 	}
@@ -143,7 +143,7 @@ func TestEditingVendoredLibraryKeepsSourceRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := readMockup(t, vendored.Path)
-	doc.AddChild(nil, &mqt.Node{ID: "extra", Type: "frame", Props: map[string]any{"reusable": true, "width": 10, "height": 10}})
+	doc.AddChild(nil, &ble.Node{ID: "extra", Type: "frame", Props: map[string]any{"reusable": true, "width": 10, "height": 10}})
 	snapshot := sealedSnapshot(doc)
 	meta := snapshot.ComponentLibrary()
 	hash, _ := snapshot.ComponentLibraryHash()
@@ -173,8 +173,8 @@ func TestProjectLibrariesDashboardAndAssets(t *testing.T) {
 	saveLibraryShot(t, tt, "project-libraries.png")
 
 	// a mockup that imports the library blocks removal and is named
-	path := writeMockup(t, p, "Home.mqt")
-	ws := mqt.NewWorkspace(readMockup(t, path))
+	path := writeMockup(t, p, "Home.ble")
+	ws := ble.NewWorkspace(readMockup(t, path))
 	if _, err := ws.UseLibrary(d.projectLibs.items[0].Path); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestProjectLibrariesDashboardAndAssets(t *testing.T) {
 	saveLibraryShot(t, tt, "project-libraries-in-use.png")
 
 	// the Assets panel offers an unused copy, then groups components by library
-	other := writeMockup(t, p, "Settings.mqt")
+	other := writeMockup(t, p, "Settings.ble")
 	cv := newCanvas(readMockup(t, other))
 	a := &editorApp{cv: cv, doc: pathDocument{other}, sidebarTab: "Assets"}
 	a.nav.path, a.nav.current = other, &p

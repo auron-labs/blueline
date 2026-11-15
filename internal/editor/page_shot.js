@@ -30,7 +30,7 @@
     return JSON.stringify({ ...view, region: box });
   }
   if (op === 'scroll') {
-    const s = window.__maquetteShot || (window.__maquetteShot = { x: scrollX, y: scrollY, hidden: [] });
+    const s = window.__bluelineShot || (window.__bluelineShot = { x: scrollX, y: scrollY, hidden: [] });
     if (c && s.hidden.length === 0) {
       for (const el of document.querySelectorAll('body *')) {
         const p = getComputedStyle(el).position;
@@ -44,10 +44,10 @@
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 40))));
     return JSON.stringify([scrollX, scrollY]);
   }
-  const s = window.__maquetteShot;
+  const s = window.__bluelineShot;
   if (!s) return '';
   for (const [el, visibility] of s.hidden) el.style.visibility = visibility;
   scrollTo({ left: s.x, top: s.y, behavior: 'instant' });
-  delete window.__maquetteShot;
+  delete window.__bluelineShot;
   return '';
 })

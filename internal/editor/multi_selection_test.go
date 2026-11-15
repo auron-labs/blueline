@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"strings"
 	"testing"
 
@@ -23,7 +23,7 @@ func multiSession(t *testing.T, ids ...string) *canvas {
 	t.Helper()
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
-	doc, err := mqt.Parse(strings.NewReader(multiDoc), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(multiDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func multiSession(t *testing.T, ids ...string) *canvas {
 
 func multiNum(t *testing.T, s *canvas, id, key string) float64 {
 	t.Helper()
-	n, _ := mqt.Number(s.Doc.Find(id).Props[key])
+	n, _ := ble.Number(s.Doc.Find(id).Props[key])
 	return n
 }
 

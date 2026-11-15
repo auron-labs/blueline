@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
+	"blueline/internal/ble"
+	"blueline/internal/projects"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -39,7 +39,7 @@ func tabKeyFor(path string) string {
 		return ""
 	}
 	if project := projects.ForDocument(registered, path); project != nil {
-		return mqt.CanonicalDocumentPath(project.Path)
+		return ble.CanonicalDocumentPath(project.Path)
 	}
 	return ""
 }
@@ -60,7 +60,7 @@ func projectWindowFor(key string) *projectWindow {
 func newProjectWindow(key string) *projectWindow {
 	pw := &projectWindow{key: key}
 	w := mygo.NewWindow(mygo.WindowOptions{
-		Title:     "Maquette",
+		Title:     "Blueline",
 		Width:     1440,
 		Height:    900,
 		MinWidth:  960,
@@ -73,7 +73,7 @@ func newProjectWindow(key string) *projectWindow {
 		delete(editorWindows, w)
 		pw.agent.stop()
 	})
-	// drop .mqt files on an editor window to open them, or .pen files to
+	// drop .ble files on an editor window to open them, or .pen files to
 	// import them into its project (an already-open file is focused, not
 	// opened twice).
 	w.OnFileDrop(func(e *mygo.FileDropEvent) {
@@ -85,7 +85,7 @@ func newProjectWindow(key string) *projectWindow {
 			switch strings.ToLower(filepath.Ext(p)) {
 			case ".json", ".tokens":
 				app.readTokenImport(p)
-			case ".mqt", ".pen":
+			case ".ble", ".pen":
 				if err := openDesignFile(app.activeProject(), p); err != nil {
 					reportError(err)
 				}

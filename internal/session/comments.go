@@ -1,18 +1,18 @@
 package session
 
-import "maquette/internal/mqt"
+import "blueline/internal/ble"
 
 type commentIndex struct {
 	gen     uint64
-	layerOf map[string]*mqt.Expanded
+	layerOf map[string]*ble.Expanded
 }
 
 // CommentLayer resolves a comment's layer anchor against the current layout;
 // nil when the layer no longer exists.
-func (s *Session) CommentLayer(nodeID string) *mqt.Expanded {
+func (s *Session) CommentLayer(nodeID string) *ble.Expanded {
 	cs := &s.commentIndex
 	if cs.layerOf == nil || cs.gen != s.layoutGen {
-		cs.gen, cs.layerOf = s.layoutGen, map[string]*mqt.Expanded{}
+		cs.gen, cs.layerOf = s.layoutGen, map[string]*ble.Expanded{}
 	}
 	if e, ok := cs.layerOf[nodeID]; ok {
 		return e
@@ -24,7 +24,7 @@ func (s *Session) CommentLayer(nodeID string) *mqt.Expanded {
 
 // AnchorID is how a layer is addressed in a comment: its node id, or an
 // instance path for a layer inside an instance.
-func (s *Session) AnchorID(e *mqt.Expanded) string {
+func (s *Session) AnchorID(e *ble.Expanded) string {
 	if n := s.DocNode(e); n != nil {
 		return n.ID
 	}
@@ -40,7 +40,7 @@ func (s *Session) CommentNumber(id string) int {
 	return 0
 }
 
-func (s *Session) CommentInfo(c mqt.Comment) map[string]any {
+func (s *Session) CommentInfo(c ble.Comment) map[string]any {
 	info := map[string]any{
 		"id": c.ID, "number": s.CommentNumber(c.ID), "text": c.Text, "author": c.Author,
 		"created": c.Created, "resolved": c.Resolved,

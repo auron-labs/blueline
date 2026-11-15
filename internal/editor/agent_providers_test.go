@@ -1,15 +1,15 @@
 package editor
 
 import (
-	"maquette/internal/agent"
-	"maquette/internal/mqt"
+	"blueline/internal/agent"
+	"blueline/internal/ble"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
 func TestAgentProviderSelection(t *testing.T) {
-	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	providers := []agent.Provider{{Name: "First · ACP"}, {Name: "Second · ACP"}}
 	a.agent.setProviders(providers, nil)
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 800)
@@ -98,7 +98,7 @@ func TestModelMenuChoosesModelAndReasoning(t *testing.T) {
 	defer func() { appPrefs = saved }()
 	appPrefs.AgentChoices = nil
 
-	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	a.agent.setProviders([]agent.Provider{{Name: "First · ACP"}}, nil)
 	a.agent.optionsFor = a.agent.provider
 	a.agent.options = agent.Options{

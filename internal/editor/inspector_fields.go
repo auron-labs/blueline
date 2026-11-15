@@ -5,8 +5,8 @@ package editor
 // controls that bind a field to a token.
 
 import (
-	"maquette/internal/mqt"
-	"maquette/internal/render"
+	"blueline/internal/ble"
+	"blueline/internal/render"
 	"math"
 	"strconv"
 	"strings"
@@ -131,7 +131,7 @@ func numberCell(c *ui.Context, key, label string, value *float64, o numberOption
 // bound value and the one that binds it. The bind button shows while the cell
 // is hovered or bound; a narrow cell leaves it out once bound, since the value
 // is unlinked before it is bound again.
-func tokenControls(c *ui.Context, doc *mqt.Document, cell ui.Element, label, kind string, bound, narrow bool, bind func(ref string), unlink func()) {
+func tokenControls(c *ui.Context, doc *ble.Document, cell ui.Element, label, kind string, bound, narrow bool, bind func(ref string), unlink func()) {
 	if bound {
 		components.IconButton(c, lucide.X(), "Unlink "+label, components.IconButtonCompact).OnClick(unlink)
 		if narrow {
@@ -164,9 +164,9 @@ func boundToken(c *ui.Context, label, name, resolved string) {
 // colorRow is a colour field: a swatch that opens the picker, the token the
 // colour is bound to or its hex value, and its opacity. bind and unlink default
 // to writing the token reference or the resolved colour through set.
-func (a *editorApp) colorRow(c *ui.Context, e *mqt.Expanded, key, label string, raw any, set func(any), bind func(ref string), unlink func()) {
+func (a *editorApp) colorRow(c *ui.Context, e *ble.Expanded, key, label string, raw any, set func(any), bind func(ref string), unlink func()) {
 	doc := a.cv.Doc
-	name, bound := mqt.VarName(raw)
+	name, bound := ble.VarName(raw)
 	col, resolved := render.EvalColor(doc, raw, doc.ThemeAt(e))
 	if bind == nil {
 		bind = func(ref string) { set(ref) }

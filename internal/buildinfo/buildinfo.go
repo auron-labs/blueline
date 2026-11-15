@@ -1,4 +1,4 @@
-// Package buildinfo identifies a build of Maquette. The app and maquette-cli
+// Package buildinfo identifies a build of Blueline. The app and blueline-cli
 // share it, so two binaries match when their String values match.
 package buildinfo
 

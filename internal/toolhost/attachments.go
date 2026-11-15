@@ -1,7 +1,7 @@
 package toolhost
 
 // attachments.go: the files offered with an agent request, which the panel and
-// `maquette-cli agent` both read the same way.
+// `blueline-cli agent` both read the same way.
 
 import (
 	"errors"

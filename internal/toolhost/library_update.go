@@ -4,9 +4,9 @@ package toolhost
 // whether or not the editor has the copy open.
 
 import (
+	"blueline/internal/libraries"
+	"blueline/internal/projects"
 	"fmt"
-	"maquette/internal/libraries"
-	"maquette/internal/projects"
 )
 
 // ApplyLibraryUpdate replaces the project's vendored library slug with the

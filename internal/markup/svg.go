@@ -7,10 +7,10 @@ package markup
 // shader paints draw nothing, as in the HTML export.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/icons"
+	"blueline/internal/render"
 	"fmt"
-	"maquette/internal/icons"
-	"maquette/internal/mqt"
-	"maquette/internal/render"
 	"math"
 	"strings"
 
@@ -36,8 +36,8 @@ type svgLayer struct {
 
 func SVG(src Source) string {
 	w := &svgWriter{src: src, html: &htmlBuilder{doc: src.Doc, layout: src.Layout, assets: newHTMLAssets(true)}}
-	var emit func(list []*mqt.Expanded)
-	emit = func(list []*mqt.Expanded) {
+	var emit func(list []*ble.Expanded)
+	emit = func(list []*ble.Expanded) {
 		for _, e := range list {
 			r, ok := src.Layout.Boxes[e]
 			if !ok {
@@ -71,7 +71,7 @@ func (w *svgWriter) newID(prefix string) string {
 
 // topColor is the colour of the top-most paint that has one, as text and
 // icons use.
-func topColor(paints []mqt.Paint) (ui.Color, bool) {
+func topColor(paints []ble.Paint) (ui.Color, bool) {
 	for i := len(paints) - 1; i >= 0; i-- {
 		if paints[i].HasColor {
 			return render.UIColor(paints[i].Color), true
@@ -80,11 +80,11 @@ func topColor(paints []mqt.Paint) (ui.Color, bool) {
 	return ui.Color{}, false
 }
 
-func (w *svgWriter) node(e *mqt.Expanded, r mqt.Rect) {
+func (w *svgWriter) node(e *ble.Expanded, r ble.Rect) {
 	n, d := e.Node, w.src.Doc
 	t := d.ThemeAt(e)
-	fills := mqt.ResolvePaints(nil, d, n.Props["fill"], t)
-	strokes := mqt.ResolvePaints(nil, d, n.Props["stroke"], t)
+	fills := ble.ResolvePaints(nil, d, n.Props["fill"], t)
+	strokes := ble.ResolvePaints(nil, d, n.Props["stroke"], t)
 	stroke := ""
 	if c, ok := topColor(strokes); ok {
 		stroke = fmt.Sprintf(` stroke="%s" stroke-width="%g"`, svgColor(c), d.StrokeWidth(n, t))
@@ -140,7 +140,7 @@ func (w *svgWriter) node(e *mqt.Expanded, r mqt.Rect) {
 
 // shapeOf returns a function writing the node's outline element with the
 // given attributes.
-func (w *svgWriter) shapeOf(e *mqt.Expanded, r mqt.Rect, t mqt.Theme) func(attrs string) string {
+func (w *svgWriter) shapeOf(e *ble.Expanded, r ble.Rect, t ble.Theme) func(attrs string) string {
 	n, d := e.Node, w.src.Doc
 	switch n.Type {
 	case "ellipse":
@@ -171,7 +171,7 @@ func (w *svgWriter) shapeOf(e *mqt.Expanded, r mqt.Rect, t mqt.Theme) func(attrs
 	case "polygon":
 		count, _ := d.EvalNum(n, "polygonCount", t)
 		pts := []string{}
-		for _, v := range mqt.PolygonVertices(count, r) {
+		for _, v := range ble.PolygonVertices(count, r) {
 			pts = append(pts, fmt.Sprintf("%g,%g", v.X, v.Y))
 		}
 		points := strings.Join(pts, " ")
@@ -206,10 +206,10 @@ func shapeLayer(shape func(string) string, fill, blend string) svgLayer {
 
 // layer turns a paint into what draws it; ok is false for a paint SVG has no
 // form for.
-func (w *svgWriter) layer(p mqt.Paint, shape func(string) string, r mqt.Rect, t mqt.Theme) (svgLayer, bool) {
+func (w *svgWriter) layer(p ble.Paint, shape func(string) string, r ble.Rect, t ble.Theme) (svgLayer, bool) {
 	blend := cssBlendModes[p.Blend]
 	switch p.Kind {
-	case mqt.SolidPaint:
+	case ble.SolidPaint:
 		if !p.HasColor {
 			return svgLayer{}, false
 		}
@@ -218,7 +218,7 @@ func (w *svgWriter) layer(p mqt.Paint, shape func(string) string, r mqt.Rect, t 
 			fill += fmt.Sprintf(` fill-opacity="%g"`, p.Opacity)
 		}
 		return shapeLayer(shape, fill, blend), true
-	case mqt.GradientPaint:
+	case ble.GradientPaint:
 		if len(p.Stops) == 0 {
 			return svgLayer{}, false
 		}
@@ -227,9 +227,9 @@ func (w *svgWriter) layer(p mqt.Paint, shape func(string) string, r mqt.Rect, t 
 			return shapeLayer(shape, fill, blend), true
 		}
 		return shapeLayer(shape, fmt.Sprintf(` fill="url(#%s)"`, w.gradient(p, r)), blend), true
-	case mqt.ImagePaint:
+	case ble.ImagePaint:
 		return w.imageLayer(p, shape, r, t, blend), true
-	case mqt.MeshPaint:
+	case ble.MeshPaint:
 		src, ok := w.html.meshSource(p.Object(), t)
 		if !ok {
 			return svgLayer{}, false
@@ -241,11 +241,11 @@ func (w *svgWriter) layer(p mqt.Paint, shape func(string) string, r mqt.Rect, t 
 
 // gradient defines a linear or radial gradient over the node's box and
 // returns its id.
-func (w *svgWriter) gradient(p mqt.Paint, r mqt.Rect) string {
+func (w *svgWriter) gradient(p ble.Paint, r ble.Rect) string {
 	id := w.newID("gradient")
 	g := p.Gradient
 	if g.Type == "radial" {
-		centre := mqt.Pt{X: r.X + g.CenterX*r.W, Y: r.Y + g.CenterY*r.H}
+		centre := ble.Pt{X: r.X + g.CenterX*r.W, Y: r.Y + g.CenterY*r.H}
 		ex := g.EllipsePoint(0, r.W, r.H)
 		ey := g.EllipsePoint(math.Pi/2, r.W, r.H)
 		// The unit circle, mapped onto the gradient's ellipse.
@@ -272,19 +272,19 @@ func (w *svgWriter) gradient(p mqt.Paint, r mqt.Rect) string {
 
 // imageLayer is an image paint, placed as the HTML export places it. An image
 // that cannot be read leaves the placeholder the editor paints.
-func (w *svgWriter) imageLayer(p mqt.Paint, shape func(string) string, r mqt.Rect, t mqt.Theme, blend string) svgLayer {
+func (w *svgWriter) imageLayer(p ble.Paint, shape func(string) string, r ble.Rect, t ble.Theme, blend string) svgLayer {
 	paint := p.Object()
 	src, iw, ih, err := w.html.imageSource(paint["url"], t)
 	if err != nil {
 		return shapeLayer(shape, fmt.Sprintf(` fill="%s"`, svgColor(ui.RGBA(160, 160, 170, 0.2353))), blend)
 	}
 	mode, _ := paint["mode"].(string)
-	crop := mqt.ReadCrop(paint["transform"])
-	if crop == mqt.IdentityCrop || iw == 0 || ih == 0 {
+	crop := ble.ReadCrop(paint["transform"])
+	if crop == ble.IdentityCrop || iw == 0 || ih == 0 {
 		fit := map[string]string{"contain": "xMidYMid meet", "stretch": "none"}[mode]
 		return w.embeddedImage(shape, src, r.X, r.Y, r.W, r.H, orDefault(fit, "xMidYMid slice"), p.Opacity, blend)
 	}
-	placed := mqt.ImageRect(mode, float64(iw), float64(ih), r.W, r.H, crop)
+	placed := ble.ImageRect(mode, float64(iw), float64(ih), r.W, r.H, crop)
 	return w.embeddedImage(shape, src, r.X+placed.X, r.Y+placed.Y, placed.W, placed.H, "none", p.Opacity, blend)
 }
 
@@ -305,7 +305,7 @@ func (w *svgWriter) embeddedImage(shape func(string) string, src string, x, y, w
 	}}
 }
 
-func (w *svgWriter) text(e *mqt.Expanded, r mqt.Rect, fills []mqt.Paint, t mqt.Theme, opacity float64) {
+func (w *svgWriter) text(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.Theme, opacity float64) {
 	n, d := e.Node, w.src.Doc
 	// Unfilled text draws in the editor's default ink, as the renderer does.
 	ink := ui.RGB(32, 36, 48)
@@ -334,7 +334,7 @@ func (w *svgWriter) text(e *mqt.Expanded, r mqt.Rect, fills []mqt.Paint, t mqt.T
 
 // icon draws an icon's shapes in its ink colour, or a dashed box for an icon
 // that cannot be found.
-func (w *svgWriter) icon(e *mqt.Expanded, r mqt.Rect, fills []mqt.Paint, t mqt.Theme, opacity float64) {
+func (w *svgWriter) icon(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.Theme, opacity float64) {
 	n, d := e.Node, w.src.Doc
 	name, _ := d.EvalStr(n, "icon", t)
 	library, _ := d.EvalStr(n, "library", t)

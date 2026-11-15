@@ -1,14 +1,14 @@
 package cli
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/ble"
+	"blueline/internal/libraries"
+	"blueline/internal/toolhost"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
-	"maquette/internal/agent"
-	"maquette/internal/libraries"
-	"maquette/internal/mqt"
-	"maquette/internal/toolhost"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,11 +54,11 @@ func runCLI(t *testing.T, stdin string, args ...string) (stdout, stderr string, 
 
 func newProjectDir(t *testing.T) (root, design string) {
 	t.Helper()
-	root = mqt.CanonicalDocumentPath(t.TempDir())
-	if err := os.Mkdir(filepath.Join(root, ".maquette"), 0o755); err != nil {
+	root = ble.CanonicalDocumentPath(t.TempDir())
+	if err := os.Mkdir(filepath.Join(root, ".blueline"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return root, filepath.Join(root, ".maquette", "login.mqt")
+	return root, filepath.Join(root, ".blueline", "login.ble")
 }
 
 func frameNames(t *testing.T, path string) []string {
@@ -68,7 +68,7 @@ func frameNames(t *testing.T, path string) []string {
 		t.Fatalf("%s is not a valid design: %v", path, err)
 	}
 	var names []string
-	d.EachNode(func(n *mqt.Node) bool {
+	d.EachNode(func(n *ble.Node) bool {
 		if name, ok := n.Props["name"].(string); ok && n.Type == "frame" {
 			names = append(names, name)
 		}
@@ -91,7 +91,7 @@ func TestAgentCommandDesignsAndSaves(t *testing.T) {
 	if names := frameNames(t, out); len(names) != 1 || names[0] != "Login" {
 		t.Fatalf("saved design has frames %v", names)
 	}
-	if names := frameNames(t, filepath.Join(root, ".maquette", "Second.mqt")); len(names) != 1 || names[0] != "Second" {
+	if names := frameNames(t, filepath.Join(root, ".blueline", "Second.ble")); len(names) != 1 || names[0] != "Second" {
 		t.Fatalf("created design has frames %v", names)
 	}
 	if !strings.Contains(stderr, "Add a login frame") || !strings.Contains(stderr, "Starting.") {
@@ -112,9 +112,9 @@ func TestAgentCommandDesignsAndSaves(t *testing.T) {
 func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
 	installFakeCodex(t, "libraries")
 	root, out := newProjectDir(t)
-	system := mqt.NewDesignSystem("Acme")
-	system.Variables = map[string]*mqt.Variable{"brand": {Type: "color", Value: "#1F6FEB"}}
-	if err := toolhost.WriteDesign(filepath.Join(root, ".maquette", "Acme.lib.mqt"), system); err != nil {
+	system := ble.NewDesignSystem("Acme")
+	system.Variables = map[string]*ble.Variable{"brand": {Type: "color", Value: "#1F6FEB"}}
+	if err := toolhost.WriteDesign(filepath.Join(root, ".blueline", "Acme.lib.ble"), system); err != nil {
 		t.Fatal(err)
 	}
 	store, err := libraries.DefaultStore()
@@ -129,7 +129,7 @@ func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc.AddChild(nil, &mqt.Node{ID: "button", Type: "frame", Props: map[string]any{"name": "Button", "reusable": true, "width": 80, "height": 40, "fill": "$primary"}})
+	doc.AddChild(nil, &ble.Node{ID: "button", Type: "frame", Props: map[string]any{"name": "Button", "reusable": true, "width": 80, "height": 40, "fill": "$primary"}})
 	if err := libraries.Save(kit.Path, doc); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
 		t.Fatalf("saved design libraries: %+v", contexts)
 	}
 	var placed bool
-	saved.EachNode(func(n *mqt.Node) bool {
+	saved.EachNode(func(n *ble.Node) bool {
 		placed = placed || n.RefID() == contexts[0].Alias+":button"
 		return true
 	})
@@ -190,12 +190,12 @@ func TestAgentCommandAttachesFiles(t *testing.T) {
 func TestAgentCommandLeavesInputUnchanged(t *testing.T) {
 	installFakeCodex(t, "edit")
 	dir := t.TempDir()
-	in := filepath.Join(dir, "in.mqt")
-	if err := toolhost.WriteDesign(in, mqt.NewDocument()); err != nil {
+	in := filepath.Join(dir, "in.ble")
+	if err := toolhost.WriteDesign(in, ble.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(in)
-	out := filepath.Join(dir, "nested", "out.mqt")
+	out := filepath.Join(dir, "nested", "out.ble")
 
 	if _, stderr, code := runCLI(t, "", "agent", "-i", in, "-o", out, "-p", "design"); code != 0 {
 		t.Fatalf("exit %d\n%s", code, stderr)
@@ -262,7 +262,7 @@ func TestAgentCommandDeniesDeletion(t *testing.T) {
 	if _, err := os.Stat(out); err != nil {
 		t.Fatalf("the design was deleted: %v", err)
 	}
-	if !strings.Contains(stderr, "denied: Delete design (login.mqt)") || !strings.Contains(stderr, "declined") {
+	if !strings.Contains(stderr, "denied: Delete design (login.ble)") || !strings.Contains(stderr, "declined") {
 		t.Fatalf("the denial was not reported:\n%s", stderr)
 	}
 }
@@ -306,7 +306,7 @@ func TestAgentCommandListsAgentsAndModels(t *testing.T) {
 
 func TestInteractiveCallsToolsHeadlessly(t *testing.T) {
 	_, design := newProjectDir(t)
-	if err := toolhost.WriteDesign(design, mqt.NewDocument()); err != nil {
+	if err := toolhost.WriteDesign(design, ble.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	quote := func(v string) string { b, _ := json.Marshal(v); return string(b) }
@@ -338,23 +338,23 @@ func TestInteractiveCallsToolsHeadlessly(t *testing.T) {
 	if err := os.Remove(shot.Image); err != nil {
 		t.Error(err)
 	}
-	if !strings.Contains(lines[0], "Other.mqt") {
+	if !strings.Contains(lines[0], "Other.ble") {
 		t.Fatalf("create_design printed %s", lines[0])
 	}
-	if !strings.Contains(stderr, "needs the Maquette app") || !strings.Contains(stderr, "denied: Delete design") {
+	if !strings.Contains(stderr, "needs the Blueline app") || !strings.Contains(stderr, "denied: Delete design") {
 		t.Fatalf("stderr:\n%s", stderr)
 	}
 	if names := frameNames(t, design); len(names) != 1 || names[0] != "Home" {
 		t.Fatalf("saved design has frames %v", names)
 	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(design), "Other.mqt")); err != nil {
+	if _, err := os.Stat(filepath.Join(filepath.Dir(design), "Other.ble")); err != nil {
 		t.Fatal("create_design wrote nothing")
 	}
 }
 
 func TestExecRunsASnippetAndSaves(t *testing.T) {
 	_, design := newProjectDir(t)
-	if err := toolhost.WriteDesign(design, mqt.NewDocument()); err != nil {
+	if err := toolhost.WriteDesign(design, ble.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	script := filepath.Join(t.TempDir(), "home.js")

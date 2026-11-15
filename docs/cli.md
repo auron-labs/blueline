@@ -1,67 +1,67 @@
 # Command line
 
-`maquette-cli` runs Maquette's headless commands. It needs no window or display and never opens one.
+`blueline-cli` runs Blueline's headless commands. It needs no window or display and never opens one.
 
-Maquette ships as two programs built from the same code:
+Blueline ships as two programs built from the same code:
 
-- `Maquette.app` (`cmd/maquette`) is the desktop app. It reads no command-line arguments.
-- `maquette-cli` (`cmd/maquette-cli`) runs every headless command.
+- `Blueline.app` (`cmd/blueline`) is the desktop app. It reads no command-line arguments.
+- `blueline-cli` (`cmd/blueline-cli`) runs every headless command.
 
-From source, run it with `go run ./cmd/maquette-cli <command>`. An unknown command or flag, or a missing argument, prints the problem and exits with status 2.
+From source, run it with `go run ./cmd/blueline-cli <command>`. An unknown command or flag, or a missing argument, prints the problem and exits with status 2.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `validate <file.mqt>` | Checks the schema and references. |
-| `info <file.mqt>` | Prints document statistics. |
-| `render <file.mqt> -o out.png` | Rasterises the document. |
-| `export <file.mqt> ...` | Exports to an image, PDF, SVG or HTML. See [Export](#export). |
+| `validate <file.ble>` | Checks the schema and references. |
+| `info <file.ble>` | Prints document statistics. |
+| `render <file.ble> -o out.png` | Rasterises the document. |
+| `export <file.ble> ...` | Exports to an image, PDF, SVG or HTML. See [Export](#export). |
 | `import <file.pen> [--project dir]` | Imports a pen.dev design. See [Import pen.dev designs](#import-pendev-designs). |
 | `agent ...` | Runs a local agent on a design. See [Run an agent without the app](#run-an-agent-without-the-app). |
-| `exec <file.mqt> <script.js\|->` | Runs an `execute` snippet on a design and saves it. See [Run a script](#run-a-script). |
-| `interactive -i <file.mqt>` | Calls tools by name from a line-based shell. See [Call tools from a shell](#call-tools-from-a-shell). |
+| `exec <file.ble> <script.js\|->` | Runs an `execute` snippet on a design and saves it. See [Run a script](#run-a-script). |
+| `interactive -i <file.ble>` | Calls tools by name from a line-based shell. See [Call tools from a shell](#call-tools-from-a-shell). |
 | `mcp [--project dir]` | Runs a stdio MCP server for the running app, or for the project's files when the app is not running. See [Use with other MCP clients](#use-with-other-mcp-clients). |
 | `mcp install [--project dir]` | Adds the MCP server to the project's `.mcp.json`. See [Use with other MCP clients](#use-with-other-mcp-clients). |
 | `version` | Prints the version and build revision. |
 
-`maquette-cli help` lists the commands, and `maquette-cli help <command>` shows a command's arguments and flags. `maquette-cli completion <shell>` prints shell completions for bash, zsh, fish or PowerShell.
+`blueline-cli help` lists the commands, and `blueline-cli help <command>` shows a command's arguments and flags. `blueline-cli completion <shell>` prints shell completions for bash, zsh, fish or PowerShell.
 
 ## Install the command
 
 1. In the app, open **Settings**.
 2. In the **Command line tool** row, choose **Install**.
 
-This links `~/.local/bin/maquette-cli` to the `maquette-cli` inside `Maquette.app`, replacing whatever was at that path. The installed command then updates with the app.
+This links `~/.local/bin/blueline-cli` to the `blueline-cli` inside `Blueline.app`, replacing whatever was at that path. The installed command then updates with the app.
 
-Maquette does not edit your shell profile. Make sure `~/.local/bin` is on your shell's `PATH`.
+Blueline does not edit your shell profile. Make sure `~/.local/bin` is on your shell's `PATH`.
 
-The app checks the installed copy at launch and when Settings opens, without a dialog. A link to the app's own `maquette-cli` is current. Any other copy is run with `version` and compared. When it differs, Settings shows both versions with an **Update** button, and the dashboard shows a muted line with an Update action. Nothing is shown when the command is missing or current.
+The app checks the installed copy at launch and when Settings opens, without a dialog. A link to the app's own `blueline-cli` is current. Any other copy is run with `version` and compared. When it differs, Settings shows both versions with an **Update** button, and the dashboard shows a muted line with an Update action. Nothing is shown when the command is missing or current.
 
 ## Import pen.dev designs
 
 ```sh
-maquette-cli import design.pen [--project dir]
+blueline-cli import design.pen [--project dir]
 ```
 
-This converts a pen.dev `.pen` v2.22 file to `.mqt` in the project's `.maquette` folder and prints the new path. The project is the git repository holding the current directory (the main worktree's folder in a linked worktree), else the nearest parent folder with a `.maquette` folder, else the current directory. `--project` names the project instead.
+This converts a pen.dev `.pen` v2.22 file to `.ble` in the project's `.blueline` folder and prints the new path. The project is the git repository holding the current directory (the main worktree's folder in a linked worktree), else the nearest parent folder with a `.blueline` folder, else the current directory. `--project` names the project instead.
 
-- Libraries it imports become `.lib.mqt` files.
+- Libraries it imports become `.lib.ble` files.
 - Its local images are copied along.
-- Maquette writes only `.mqt`.
+- Blueline writes only `.ble`.
 
 The app does the same when you drop a `.pen` file on an editor window, choose it in **Open design…**, or pick it in **Import design** or **Choose design system**.
 
 ## Use with other MCP clients
 
-MCP, the Model Context Protocol, lets a tool call Maquette's design tools. To use it from an external client such as Claude Code or Cursor:
+MCP, the Model Context Protocol, lets a tool call Blueline's design tools. To use it from an external client such as Claude Code or Cursor:
 
 1. [Install the command](#install-the-command).
-2. Configure the client to run `maquette-cli mcp` over stdio. For clients that read a project's `.mcp.json`, such as Claude Code, run `maquette-cli mcp install` in the project folder, or pass `--project dir`. It adds a `maquette` server to the file, creating it when missing, and leaves the other servers alone. If a `maquette` server is already there, it changes nothing.
+2. Configure the client to run `blueline-cli mcp` over stdio. For clients that read a project's `.mcp.json`, such as Claude Code, run `blueline-cli mcp install` in the project folder, or pass `--project dir`. It adds a `blueline` server to the file, creating it when missing, and leaves the other servers alone. If a `blueline` server is already there, it changes nothing.
 
-When the Maquette app is running, the command passes each call to it, so edits appear live in the open editor and can be undone there. These clients are not confined to a project.
+When the Blueline app is running, the command passes each call to it, so edits appear live in the open editor and can be undone there. These clients are not confined to a project.
 
-When the app is not running, the command works on the project's files directly, with no window or display. The project is the git repository holding the current directory, or the main worktree's folder when the current directory is in a linked worktree. Outside git, it is the nearest parent folder with a `.maquette` folder; if there is none, the client's user is asked for the folder on the first tool call, and a client that cannot ask gets an error. `--project dir` names the project instead. Designs open when a tool first uses them, and edits are written to the file when the client calls `save`. If an open design's file changes meanwhile, because another process or you in the app saved it, the command reloads it from the file. Edits not yet saved are discarded, and the next call on that design fails once to say so. Edits keep the same version history as in the app, and `rename_design` renames the design file. Anything that needs a decision from you is refused, and `browser` needs the app. The command picks which of the two it uses when it starts, so start it again after you open or quit the app.
+When the app is not running, the command works on the project's files directly, with no window or display. The project is the git repository holding the current directory, or the main worktree's folder when the current directory is in a linked worktree. Outside git, it is the nearest parent folder with a `.blueline` folder; if there is none, the client's user is asked for the folder on the first tool call, and a client that cannot ask gets an error. `--project dir` names the project instead. Designs open when a tool first uses them, and edits are written to the file when the client calls `save`. If an open design's file changes meanwhile, because another process or you in the app saved it, the command reloads it from the file. Edits not yet saved are discarded, and the next call on that design fails once to say so. Edits keep the same version history as in the app, and `rename_design` renames the design file. Anything that needs a decision from you is refused, and `browser` needs the app. The command picks which of the two it uses when it starts, so start it again after you open or quit the app.
 
 The available tools are listed in the [tool reference](agent.md#tools). The implementation tracking tools are offered only when the project the client starts in has [turned tracking on](implementation.md).
 
@@ -69,13 +69,13 @@ Clients that support [MCP Apps](https://github.com/modelcontextprotocol/ext-apps
 
 ## Run an agent without the app
 
-`maquette-cli agent` runs a local agent on a design. It uses the same discovery, instructions and tools as the [Agent panel](agent.md).
+`blueline-cli agent` runs a local agent on a design. It uses the same discovery, instructions and tools as the [Agent panel](agent.md).
 
 ```sh
-maquette-cli agent -o .maquette/login.mqt -p "Design a sign-in screen using the attached system"
-maquette-cli agent -i login.mqt -o login-v2.mqt -p "Add a social sign-in row" -f reference.png --export login-v2.png
-maquette-cli agent --list-agents
-maquette-cli agent --list-models --agent codex
+blueline-cli agent -o .blueline/login.ble -p "Design a sign-in screen using the attached system"
+blueline-cli agent -i login.ble -o login-v2.ble -p "Add a social sign-in row" -f reference.png --export login-v2.png
+blueline-cli agent --list-agents
+blueline-cli agent --list-models --agent codex
 ```
 
 ### Flags
@@ -91,7 +91,7 @@ maquette-cli agent --list-models --agent codex
 | `--list-agents` | List the agents found. |
 | `--list-models` | List models and efforts, for `--agent` if given. |
 | `--force` | Allow `--out` to replace an existing design that differs from `--in`. |
-| `--export path` | Export the finished design as `maquette-cli export` does. |
+| `--export path` | Export the finished design as `blueline-cli export` does. |
 | `--export-type` | Export format: `png`, `jpeg`, `webp`, `pdf`, `svg` or `html`. |
 | `--export-scale` | Export scale. |
 
@@ -101,11 +101,11 @@ With `--in` and no prompt, the design is exported without running an agent.
 
 | Topic | What happens |
 | --- | --- |
-| Project | A design directly inside a folder's `.maquette` directory belongs to that folder's project. The agent works in the folder and can list, create and open the project's other designs. |
+| Project | A design directly inside a folder's `.blueline` directory belongs to that folder's project. The agent works in the folder and can list, create and open the project's other designs. |
 | Standalone design | Any other design stands alone, with its own folder as the working directory. |
 | Output | The agent's text and labelled tool calls stream to stderr: symbols on a terminal, `tool:` lines when piped. The design path is printed on stdout, followed by the export path when one was exported. |
 | Saving | The design is saved when the turn ends, including when it fails or is interrupted with Ctrl-C, which stops the agent process. Edits are validated one by one, so the file is always a valid design. |
-| Permissions | No one is there to approve a request. Deleting a design, or any other action beyond Maquette's own tools, is denied and reported. There is no approve-all option. |
+| Permissions | No one is there to approve a request. Deleting a design, or any other action beyond Blueline's own tools, is denied and reported. There is no approve-all option. |
 | Browser | `browser` tool actions need the app and report so. |
 | History | Versions are kept as in the app: before the agent changes a design, and when it is saved. They appear in the app's version list for that design. |
 
@@ -119,7 +119,7 @@ With `--in` and no prompt, the design is exported without running an agent.
 ## Call tools from a shell
 
 ```sh
-maquette-cli interactive -i design.mqt
+blueline-cli interactive -i design.ble
 ```
 
 This reads one tool call per line from stdin, such as `execute {"input":"return doc.tree()"}`, and prints each result: text as it is, anything else as one line of JSON. Errors go to stderr. `read_skill` lists the reference files, `read_skill {"path":"execute.md"}` explains `execute`'s `doc` API, and `tools` lists the tool names.
@@ -131,8 +131,8 @@ This reads one tool call per line from stdin, such as `execute {"input":"return 
 ## Run a script
 
 ```sh
-maquette-cli exec design.mqt build.js
-maquette-cli exec design.mqt - < build.js
+blueline-cli exec design.ble build.js
+blueline-cli exec design.ble - < build.js
 ```
 
 This runs the script as one `execute` snippet on the design, with the same `doc` API (see `read_skill {"path":"execute.md"}` in the shell). When the snippet changes the design, the design is saved. It prints the result as one line of JSON, such as `{"ok":true,"result":"frame-1"}`.
@@ -141,15 +141,15 @@ If the snippet fails, the error goes to stderr, nothing is saved, and the exit s
 
 ## Export
 
-`maquette-cli export <file.mqt>` writes the design in several forms:
+`blueline-cli export <file.ble>` writes the design in several forms:
 
 ```sh
-maquette-cli export design.mqt -f png|jpg|webp|pdf|svg|html -o out [--scale n]
-maquette-cli export design.mqt -f html -o out.html [--html-mode plain|tailwind|react|react-tailwind] [--assets embed|files] [--scaffold single|project]
-maquette-cli export design.mqt --node a,b -o layers.zip [-f webp]
-maquette-cli export design.mqt --node a,b -f pdf -o pages.pdf
-maquette-cli export design.mqt --slides -o slides.pdf
-maquette-cli export design.mqt --for-agents [--out-dir dir] [--scale n]
+blueline-cli export design.ble -f png|jpg|webp|pdf|svg|html -o out [--scale n]
+blueline-cli export design.ble -f html -o out.html [--html-mode plain|tailwind|react|react-tailwind] [--assets embed|files] [--scaffold single|project]
+blueline-cli export design.ble --node a,b -o layers.zip [-f webp]
+blueline-cli export design.ble --node a,b -f pdf -o pages.pdf
+blueline-cli export design.ble --slides -o slides.pdf
+blueline-cli export design.ble --for-agents [--out-dir dir] [--scale n]
 ```
 
 - `--node a,b` with a zip output writes one file per layer. With `-f pdf` it writes one page per layer.

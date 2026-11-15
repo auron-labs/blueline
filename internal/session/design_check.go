@@ -1,16 +1,16 @@
 package session
 
 import (
-	"maquette/internal/icons"
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
+	"blueline/internal/icons"
 	"strings"
 )
 
 // CheckFindings is never nil, so it serializes as a list.
-func (s *Session) CheckFindings() []mqt.BindingFinding {
+func (s *Session) CheckFindings() []ble.BindingFinding {
 	if !s.derived.findingsSet {
-		var bindings, icons, quality []mqt.BindingFinding
-		var check *mqt.BindingCheck
+		var bindings, icons, quality []ble.BindingFinding
+		var check *ble.BindingCheck
 		for _, n := range s.Doc.Children {
 			c := s.layerCheck(n)
 			if !c.findingsSet {
@@ -24,14 +24,14 @@ func (s *Session) CheckFindings() []mqt.BindingFinding {
 			icons = append(icons, c.icons...)
 			quality = append(quality, c.quality...)
 		}
-		findings := append(append([]mqt.BindingFinding{}, bindings...), icons...)
+		findings := append(append([]ble.BindingFinding{}, bindings...), icons...)
 		laid := s.Layout()
 		findings = append(findings, laid.OverflowFindings()...)
 		findings = append(findings, laid.OverlapFindings()...)
 		findings = append(findings, quality...)
 		s.derived.findings, s.derived.findingsSet = findings, true
 	}
-	return append([]mqt.BindingFinding{}, s.derived.findings...)
+	return append([]ble.BindingFinding{}, s.derived.findings...)
 }
 
 // iconSynonyms names the icon to suggest for a common name other libraries use
@@ -53,9 +53,9 @@ func similarIcons(lib *icons.Library, name string) []string {
 	return icons.Search(lib, first, 3)
 }
 
-func (s *Session) iconFindings(root *mqt.Node) []mqt.BindingFinding {
-	var findings []mqt.BindingFinding
-	root.Each(func(n *mqt.Node) bool {
+func (s *Session) iconFindings(root *ble.Node) []ble.BindingFinding {
+	var findings []ble.BindingFinding
+	root.Each(func(n *ble.Node) bool {
 		if n.Type != "icon" {
 			return true
 		}
@@ -68,7 +68,7 @@ func (s *Session) iconFindings(root *mqt.Node) []mqt.BindingFinding {
 					problem += "; similar: " + strings.Join(similar, ", ")
 				}
 			}
-			findings = append(findings, mqt.BindingFinding{NodeID: n.ID, Property: "icon", Kind: mqt.FindingUnknownIcon, Value: name, Problem: problem})
+			findings = append(findings, ble.BindingFinding{NodeID: n.ID, Property: "icon", Kind: ble.FindingUnknownIcon, Value: name, Problem: problem})
 		}
 		return true
 	})

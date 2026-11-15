@@ -5,9 +5,9 @@ These `doc` methods run inside `execute` (see `execute.md`).
 ## Where a component lives
 
 Where a component lives decides which designs can place it:
-- **The design system** (a `reusable: true` node in the `.lib.mqt`): every design attached to the system places it as `{ref:"<alias>:<id>"}`. Use it for the project's own parts that several designs share.
+- **The design system** (a `reusable: true` node in the `.lib.ble`): every design attached to the system places it as `{ref:"<alias>:<id>"}`. Use it for the project's own parts that several designs share.
 - **A component library**: a kit shared across projects and themed by each project's design system. See `component-libraries.md`.
-- **One design** (a `reusable: true` node in a `.mqt`): only that design can place it; other designs cannot reference it.
+- **One design** (a `reusable: true` node in a `.ble`): only that design can place it; other designs cannot reference it.
 
 Add or change a system component when the request is about how designs built from it look, or asks for a new component or variant. Token values and modes are a separate matter (`design-system-editing.md`). Name the system components you added or changed in your summary, since every design that uses them changes with them. When frames or designs repeat an element the system lacks (a sidebar, header or page shell on every screen), build it once as a component and place instances: add it to the system when several designs use it, otherwise make it a local component of the design. Never regenerate the same layers for every frame.
 
@@ -47,7 +47,7 @@ A slot is an empty frame inside a component origin (`reusable: true`) that insta
 
 ## Adding a component to the system
 
-1. `execute` on the system's `.lib.mqt` (`list_designs` lists it under `designSystems`). Read `doc.bounds` of its top-level frames, then create the component as a top-level frame clear of them, with `reusable: true`, a `name` and a readable id (`order-row`). Give readable ids to the layers designs will override (`order-row-title`).
+1. `execute` on the system's `.lib.ble` (`list_designs` lists it under `designSystems`). Read `doc.bounds` of its top-level frames, then create the component as a top-level frame clear of them, with `reusable: true`, a `name` and a readable id (`order-row`). Give readable ids to the layers designs will override (`order-row-title`).
 2. Inside the system file, tokens have no alias: `fill: "$color.surface.card"`, `padding: "$space.4"`. `"$romlin:color.surface.card"` is how a design refers to the same token; in the system it resolves to nothing. Type takes a text style (`textStyle: "body"`), and the system's other components are placed by bare id (`{type: "ref", ref: "button-primary"}`).
 3. Make each variant a separate component (`button-primary`, `button-secondary`), and mark empty content areas as slots (see Slots).
 4. `update_design_system {filePath, operations: [{op: "setComponentNote", component, text, group}]}` saying when to use it, then `get_screenshot {filePath, nodeId}` to look at it.

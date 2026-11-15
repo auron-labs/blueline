@@ -1,9 +1,9 @@
 package editor
 
 import (
-	"maquette/internal/libraries"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
+	"blueline/internal/ble"
+	"blueline/internal/libraries"
+	"blueline/internal/projects"
 	"os"
 	"strings"
 	"testing"
@@ -14,7 +14,7 @@ import (
 
 // editGlobal changes the global library the project's copy came from and
 // saves it through the store, so its revision moves on.
-func (b *bindingProject) editGlobal(fn func(*mqt.Document)) {
+func (b *bindingProject) editGlobal(fn func(*ble.Document)) {
 	b.t.Helper()
 	global, doc, err := b.store.Read(b.library.ID)
 	if err != nil {
@@ -51,7 +51,7 @@ func TestApplyLibraryUpdateOnOpenSessionsKeepsBindingsAndRefreshesMockups(t *tes
 	if s := b.status(); !s.UpToDate() {
 		t.Fatalf("binding a token alone must not read as modified or outdated: %+v", s)
 	}
-	b.editGlobal(func(d *mqt.Document) {
+	b.editGlobal(func(d *ble.Document) {
 		d.FindLocal("button").Set("width", 120)
 		if err := d.AddContractToken("accent", "color", "", "#FF8800"); err != nil {
 			t.Fatal(err)
@@ -93,10 +93,10 @@ func TestApplyLibraryUpdateOnOpenSessionsKeepsBindingsAndRefreshesMockups(t *tes
 		t.Fatalf("Home after the update = %v, want %v", got, darkBrand)
 	}
 	// a dirty open copy counts as modified
-	if err := lib.WS.Edit("Local edit", func(d *mqt.Document) error { d.FindLocal("button").Set("height", 50); return nil }); err != nil {
+	if err := lib.WS.Edit("Local edit", func(d *ble.Document) error { d.FindLocal("button").Set("height", 50); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	b.editGlobal(func(d *mqt.Document) { d.FindLocal("button").Set("width", 130) })
+	b.editGlobal(func(d *ble.Document) { d.FindLocal("button").Set("width", 130) })
 	if _, err := b.h.ApplyLibraryUpdate(b.project, b.store, b.library.Slug, false); err == nil {
 		t.Fatal("unsaved edits to the open copy were overwritten without confirmation")
 	}
@@ -121,7 +121,7 @@ func TestLibraryUpdateViewOnTheProjectPage(t *testing.T) {
 		t.Fatalf("an up to date library shows a badge: %v", tt.Texts())
 	}
 
-	b.editGlobal(func(g *mqt.Document) {
+	b.editGlobal(func(g *ble.Document) {
 		g.FindLocal("button").Set("width", 120)
 		if err := g.AddContractToken("accent", "color", "", "#FF8800"); err != nil {
 			t.Fatal(err)
@@ -177,14 +177,14 @@ func TestLibraryUpdateViewFlagsBreakingAndLocalChanges(t *testing.T) {
 	b := newBindingProject(t)
 	// the library copy is edited in the project (a second component)
 	doc := readMockup(t, b.library.Path)
-	doc.AddChild(nil, &mqt.Node{ID: "local", Type: "frame", Props: map[string]any{"reusable": true, "name": "Local"}})
+	doc.AddChild(nil, &ble.Node{ID: "local", Type: "frame", Props: map[string]any{"reusable": true, "name": "Local"}})
 	data, _ := doc.Bytes()
 	if err := os.WriteFile(b.library.Path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	b.editGlobal(func(g *mqt.Document) {
+	b.editGlobal(func(g *ble.Document) {
 		g.Children = nil
-		g.AddChild(nil, &mqt.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "name": "Card", "fill": "#FFFFFF", "width": 50, "height": 50}})
+		g.AddChild(nil, &ble.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "name": "Card", "fill": "#FFFFFF", "width": 50, "height": 50}})
 	})
 	d := useStore(t, b)
 	tt := ui.NewTester(d.projectsView, 1280, 900)

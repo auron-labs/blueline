@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 )
 
 func TestReplaceInsideInstanceIsUndoable(t *testing.T) {
-	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
  {"id":"card","type":"frame","reusable":true,"width":100,"height":50,"children":[
   {"id":"title","type":"text","content":"Title"}]},
  {"id":"icon","type":"frame","width":10,"height":10},
@@ -19,7 +19,7 @@ func TestReplaceInsideInstanceIsUndoable(t *testing.T) {
 	}
 	s := newCanvas(doc)
 	s.Sel = []string{"inst/title"}
-	s.replaceInsideInstance(`{"type":"maquette-clipboard","nodes":[{"id":"icon","type":"frame","width":10,"height":10}]}`)
+	s.replaceInsideInstance(`{"type":"blueline-clipboard","nodes":[{"id":"icon","type":"frame","width":10,"height":10}]}`)
 	if spec := doc.FindLocal("inst").Override("title"); spec["type"] != "frame" {
 		t.Fatalf("no replacement written: %v (%s)", spec, s.Status)
 	}
@@ -38,7 +38,7 @@ func TestReplaceInsideInstanceIsUndoable(t *testing.T) {
 // node inside an instance, nested in another layer, records the override the
 // instance holds in undo, which serializes that layer alone.
 func TestInstanceFieldEditRecordsItsOverride(t *testing.T) {
-	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
  {"id":"card","type":"frame","reusable":true,"width":100,"height":50,"children":[
   {"id":"title","type":"text","content":"Title"}]},
  {"id":"page","type":"frame","width":300,"height":200,"children":[{"id":"inst","type":"ref","ref":"card"}]},

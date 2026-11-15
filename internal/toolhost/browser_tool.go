@@ -7,13 +7,13 @@ package toolhost
 // for short steps (see Host.response).
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"slices"
 	"strings"
 	"time"
@@ -42,7 +42,7 @@ type BrowserPage interface {
 	Load(ctx context.Context, url string) error
 }
 
-// browserRequest is the browser tool's payload. FilePath is Maquette's own:
+// browserRequest is the browser tool's payload. FilePath is Blueline's own:
 // it names the design whose window holds the browser.
 type browserRequest struct {
 	Action        string `json:"action"`
@@ -149,7 +149,7 @@ func (c *toolCall) openBrowserTarget(req browserRequest) (browserTarget, error) 
 	}
 	page, err := c.env.OpenBrowser(s)
 	if errors.Is(err, ErrNoBrowser) {
-		return browserTarget{}, errors.New("browser: this design has no editor window with a browser; the browser needs the Maquette app")
+		return browserTarget{}, errors.New("browser: this design has no editor window with a browser; the browser needs the Blueline app")
 	}
 	if err != nil {
 		return browserTarget{}, fmt.Errorf("browser: could not open the browser: %w", err)
@@ -222,7 +222,7 @@ func (c *toolCall) placeScreenshot(t browserTarget, req browserRequest) (any, er
 	if err != nil {
 		return nil, err
 	}
-	var node *mqt.Node
+	var node *ble.Node
 	c.env.OnMain(func() {
 		err = c.editBrowserDesign(t, func(x, y float64) error {
 			var addErr error

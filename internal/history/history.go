@@ -4,6 +4,7 @@
 package history
 
 import (
+	"blueline/internal/appdata"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -13,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maquette/internal/appdata"
 	"os"
 	"path/filepath"
 	"time"
@@ -38,7 +38,7 @@ const (
 	keepDaily      = 30 * 24 * time.Hour
 
 	indexName    = "index.json"
-	snapshotExt  = ".mqt.gz"
+	snapshotExt  = ".ble.gz"
 	tempPrefix   = ".history-"
 	dirPerm      = 0o700
 	filePerm     = 0o600

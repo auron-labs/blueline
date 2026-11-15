@@ -1,6 +1,6 @@
 # The browser tool
 
-The `browser` tool needs the Maquette app: it drives the browser pane of the design's window, which the user watches. When `get_app_state` reports `mode: "headless"` the app is not running and the tool is not offered. Without an editor window for the design, a call fails saying the browser needs the app.
+The `browser` tool needs the Blueline app: it drives the browser pane of the design's window, which the user watches. When `get_app_state` reports `mode: "headless"` the app is not running and the tool is not offered. Without an editor window for the design, a call fails saying the browser needs the app.
 
 `browser {action, filePath?, target?, querySelector?, url?}`:
 - `load-page {url}` loads a page (https, or http for localhost) and returns its final `url` and `title`. Load a page before using the other actions.

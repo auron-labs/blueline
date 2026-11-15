@@ -1,14 +1,14 @@
 package session
 
 import (
+	"blueline/internal/ble"
 	"fmt"
-	"maquette/internal/mqt"
 	"testing"
 	"time"
 )
 
 func TestAgentMarksStayBounded(t *testing.T) {
-	s := New(mqt.NewDocument())
+	s := New(ble.NewDocument())
 	for i := range 500 {
 		s.MarkAgent(true, fmt.Sprintf("n%d", i))
 	}

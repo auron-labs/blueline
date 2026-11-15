@@ -1,24 +1,24 @@
 package editor
 
 import (
-	"maquette/internal/history"
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
+	"blueline/internal/history"
 	"path/filepath"
 	"testing"
 )
 
-func frameNode(id string) *mqt.Node {
-	return &mqt.Node{ID: id, Type: "frame", Props: map[string]any{"name": id, "x": 0., "y": 0., "width": 100., "height": 80., "fill": "#FFFFFF"}}
+func frameNode(id string) *ble.Node {
+	return &ble.Node{ID: id, Type: "frame", Props: map[string]any{"name": id, "x": 0., "y": 0., "width": 100., "height": 80., "fill": "#FFFFFF"}}
 }
 
 func TestRestoreVersionReplacesContentAsUndoableEdit(t *testing.T) {
-	s := newCanvas(mqt.NewDocument())
+	s := newCanvas(ble.NewDocument())
 	s.Doc.AddChild(nil, frameNode("first"))
 	old, err := s.Doc.Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.WS.EditSimple("Add frame", func(d *mqt.Document) { d.AddChild(nil, frameNode("second")) })
+	s.WS.EditSimple("Add frame", func(d *ble.Document) { d.AddChild(nil, frameNode("second")) })
 	edited, _ := s.Doc.Bytes()
 
 	if err := s.restoreVersion(old); err != nil {
@@ -37,8 +37,8 @@ func TestRestoreVersionReplacesContentAsUndoableEdit(t *testing.T) {
 
 func TestVersionBrowserListsRecordedVersions(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	path := filepath.Join(t.TempDir(), "design.mqt")
-	doc := mqt.NewDocument()
+	path := filepath.Join(t.TempDir(), "design.ble")
+	doc := ble.NewDocument()
 	doc.AddChild(nil, frameNode("first"))
 	data, _ := doc.Bytes()
 	recordVersion(path, data, history.BeforeAgent)

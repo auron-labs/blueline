@@ -1,17 +1,17 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
-func rect(x, y, w, h float64) mqt.Rect { return mqt.Rect{X: x, Y: y, W: w, H: h} }
+func rect(x, y, w, h float64) ble.Rect { return ble.Rect{X: x, Y: y, W: w, H: h} }
 
 // three 100x100 boxes in a row with 100 gaps.
-var row3 = []mqt.Rect{rect(0, 0, 100, 100), rect(200, 0, 100, 100), rect(400, 0, 100, 100)}
+var row3 = []ble.Rect{rect(0, 0, 100, 100), rect(200, 0, 100, 100), rect(400, 0, 100, 100)}
 
 func TestEqualSpacingSnapRow(t *testing.T) {
 	got := equalSpacingSnap(rect(603, 0, 100, 100), row3, true, 6)
@@ -34,7 +34,7 @@ func TestEqualSpacingSnapRow(t *testing.T) {
 }
 
 func TestEqualSpacingSnapColumn(t *testing.T) {
-	col := []mqt.Rect{rect(10, 0, 80, 40), rect(10, 60, 80, 40)} // one 20 gap
+	col := []ble.Rect{rect(10, 0, 80, 40), rect(10, 60, 80, 40)} // one 20 gap
 	got := equalSpacingSnap(rect(10, 117, 80, 40), col, false, 6)
 	if !got.OK || got.Delta != 3 {
 		t.Fatalf("snap = %+v, want delta 3", got)
@@ -47,7 +47,7 @@ func TestEqualSpacingSnapColumn(t *testing.T) {
 }
 
 func TestEqualSpacingSnapBetweenTwoSiblings(t *testing.T) {
-	sibs := []mqt.Rect{rect(0, 0, 100, 100), rect(400, 0, 100, 100)}
+	sibs := []ble.Rect{rect(0, 0, 100, 100), rect(400, 0, 100, 100)}
 	got := equalSpacingSnap(rect(197, 0, 100, 100), sibs, true, 6)
 	// the 300 free space leaves 100 gaps either side: left edge at 200
 	if !got.OK || got.Delta != 3 || len(got.Marks) != 2 {
@@ -124,7 +124,7 @@ const spacingFixture = `{"version":"1","children":[
 
 func spacingSession(t *testing.T) *canvas {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(spacingFixture), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(spacingFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

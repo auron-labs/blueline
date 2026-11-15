@@ -4,14 +4,14 @@ package editor
 // inspector and status bar, built on mygo's native view tree.
 
 import (
+	"blueline/internal/appdata"
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/markup"
+	"blueline/internal/render"
+	"blueline/internal/session"
 	"fmt"
 	"maps"
-	"maquette/internal/appdata"
-	"maquette/internal/errreport"
-	"maquette/internal/markup"
-	"maquette/internal/mqt"
-	"maquette/internal/render"
-	"maquette/internal/session"
 	"math"
 	"os"
 	"path/filepath"
@@ -123,7 +123,7 @@ func (a *editorApp) toolbar(c *ui.Context) {
 		Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 		a.panelToggle(c, lucide.PanelLeft(), "Toggle left sidebar", &s.showLayers)
 		divider()
-		components.Text(c, "MQT").Bold().LetterSpacing(1.6)
+		components.Text(c, "BLE").Bold().LetterSpacing(1.6)
 		divider()
 		icons := []func() *ui.SVG{lucide.MousePointer2, lucide.Hand, lucide.Scaling, lucide.Frame, lucide.Square, lucide.Circle, lucide.Type, lucide.StickyNote, lucide.Minus, lucide.PenTool, lucide.Pentagon, lucide.Shapes, lucide.MessageSquare}
 		for i, t := range toolOrder {
@@ -255,7 +255,7 @@ func (a *editorApp) rightTab() string {
 }
 
 type layerEntry struct {
-	e     *mqt.Expanded
+	e     *ble.Expanded
 	id    string
 	depth int
 	i     int
@@ -263,10 +263,10 @@ type layerEntry struct {
 
 // layerEntries flattens the expanded tree into the rows the panel shows,
 // bottom layer last, skipping the children of collapsed layers.
-func (cv *canvas) layerEntries(list []*mqt.Expanded) []layerEntry {
+func (cv *canvas) layerEntries(list []*ble.Expanded) []layerEntry {
 	var out []layerEntry
-	var walk func(list []*mqt.Expanded, depth int)
-	walk = func(list []*mqt.Expanded, depth int) {
+	var walk func(list []*ble.Expanded, depth int)
+	walk = func(list []*ble.Expanded, depth int) {
 		for i := len(list) - 1; i >= 0; i-- {
 			e := list[i]
 			id := e.Path()
@@ -293,11 +293,11 @@ type layerSearchCache struct {
 
 // searchLayerEntries returns every layer under list, collapsed or not,
 // whose label contains the query, in panel order.
-func (s *canvas) searchLayerEntries(list []*mqt.Expanded, query string) []layerEntry {
+func (s *canvas) searchLayerEntries(list []*ble.Expanded, query string) []layerEntry {
 	query = strings.ToLower(query)
 	var out []layerEntry
-	var walk func(list []*mqt.Expanded)
-	walk = func(list []*mqt.Expanded) {
+	var walk func(list []*ble.Expanded)
+	walk = func(list []*ble.Expanded) {
 		for i := len(list) - 1; i >= 0; i-- {
 			e := list[i]
 			if strings.Contains(strings.ToLower(e.Node.Label()), query) {
@@ -313,7 +313,7 @@ func (s *canvas) searchLayerEntries(list []*mqt.Expanded, query string) []layerE
 func (a *editorApp) layers(c *ui.Context) {
 	s := a.cv
 	components.Text(c, "LAYERS").FontSize(11).TextColor(appPalette(c).muted).LetterSpacing(.8)
-	var list []*mqt.Expanded
+	var list []*ble.Expanded
 	if s.Enter != "" {
 		if e := s.FindPath(s.Enter); e != nil {
 			components.Button(c, "← "+e.Node.Label(), components.ButtonSecondary).OnClick(s.exitEnter)
@@ -445,7 +445,7 @@ func (a *editorApp) variables(c *ui.Context) {
 			components.Text(c, "Theme · "+axis)
 			a.catalogueSelect(c, "Canvas theme "+axis, selected, values, func(value string) {
 				if s.Doc.ThemeOverride == nil {
-					s.Doc.ThemeOverride = mqt.Theme{}
+					s.Doc.ThemeOverride = ble.Theme{}
 				}
 				s.Doc.ThemeOverride[axis] = value
 				s.InvalidateLayout()
@@ -455,7 +455,7 @@ func (a *editorApp) variables(c *ui.Context) {
 	for _, name := range slices.Sorted(maps.Keys(s.Doc.Variables)) {
 		ui.Column(c.Key("asset-variable-"+name)).FillWidth().Gap(6).Padding(8).Border(1, appPalette(c).border).Radius(6).Children(func() {
 			a.tokenNameField(c, name)
-			theme := mqt.Theme{}
+			theme := ble.Theme{}
 			for axis, values := range s.Doc.AvailableThemes() {
 				if len(values) > 0 {
 					theme[axis] = s.Doc.DefaultTheme()[axis]
@@ -467,25 +467,25 @@ func (a *editorApp) variables(c *ui.Context) {
 			a.tokenValueField(c, name, theme, true)
 			ui.Row(c).Gap(6).Children(func() {
 				components.Button(c, "Duplicate", components.ButtonGhost).Label("Duplicate token " + name).OnClick(func() {
-					s.WS.EditSimple("Duplicate variable", func(d *mqt.Document) { d.DuplicateVariable(name) })
+					s.WS.EditSimple("Duplicate variable", func(d *ble.Document) { d.DuplicateVariable(name) })
 				})
 				components.Button(c, "Delete", components.ButtonGhost).Label("Delete token " + name).OnClick(func() {
-					s.WS.EditSimple("Delete variable", func(d *mqt.Document) { d.DeleteVariable(name) })
+					s.WS.EditSimple("Delete variable", func(d *ble.Document) { d.DeleteVariable(name) })
 				})
 			})
 		})
 	}
 	ui.Row(c.Key("add-variable")).Gap(6).Children(func() {
-		a.catalogueSelect(c, "Variable type", a.newVarType, mqt.VariableTypes, func(value string) { a.newVarType = value })
+		a.catalogueSelect(c, "Variable type", a.newVarType, ble.VariableTypes, func(value string) { a.newVarType = value })
 		components.Button(c, "+ Variable", components.ButtonSecondary).OnClick(func() {
-			s.WS.EditSimple("Add variable", func(d *mqt.Document) {
+			s.WS.EditSimple("Add variable", func(d *ble.Document) {
 				d.AddVariable(a.newVarType, map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}[a.newVarType])
 			})
 		})
 	})
 }
 
-func layerIcon(n *mqt.Node) *ui.SVG {
+func layerIcon(n *ble.Node) *ui.SVG {
 	if n.Reusable() {
 		return lucide.Component()
 	}
@@ -521,7 +521,7 @@ func layerIcon(n *mqt.Node) *ui.SVG {
 // layerRow renders one Layers-tree row: disclosure, icon, name,
 // visibility toggle, selection, inline rename, drag reorder/reparent
 // and a context menu.
-func (a *editorApp) layerRow(c *ui.Context, e *mqt.Expanded, id string, depth, i int, flat bool) {
+func (a *editorApp) layerRow(c *ui.Context, e *ble.Expanded, id string, depth, i int, flat bool) {
 	s := a.cv
 	sel := false
 	for _, x := range s.Sel {
@@ -644,7 +644,7 @@ func hiddenText(hidden bool) string {
 	return "Hide"
 }
 
-func (cv *canvas) renameTo(e *mqt.Expanded) {
+func (cv *canvas) renameTo(e *ble.Expanded) {
 	name := strings.TrimSpace(cv.renameBuf)
 	cv.renaming = ""
 	if name == "" {
@@ -658,7 +658,7 @@ func (cv *canvas) renameTo(e *mqt.Expanded) {
 // dropOnLayer reparents the dragged row onto/into the drop target:
 // containers take it as their last child, other nodes as a sibling
 // after them.
-func (s *canvas) dropOnLayer(target *mqt.Expanded, fromPath string, after bool) {
+func (s *canvas) dropOnLayer(target *ble.Expanded, fromPath string, after bool) {
 	from := s.FindPath(fromPath)
 	if from == nil || from == target {
 		return
@@ -674,7 +674,7 @@ func (s *canvas) dropOnLayer(target *mqt.Expanded, fromPath string, after bool) 
 			return
 		}
 	}
-	var parent *mqt.Node
+	var parent *ble.Node
 	idx := 0
 	if (tn.Type == "frame" || tn.Type == "group") && !after {
 		parent, idx = tn, len(tn.Children)
@@ -809,7 +809,7 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect) {
 				oy := float64(r.Y) + (float64(r.H)-b.H*scale)/2 - b.Y*scale
 				p.Fill(r, ui.RGBA(0, 0, 0, 1), 0)
 				p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(ox), float32(oy))), 0, 0, func() {
-					render.Draw(s.Doc, p, s.layout().Boxes, []*mqt.Expanded{e}, render.Measurer{Painter: p}, s.Images(), scale)
+					render.Draw(s.Doc, p, s.layout().Boxes, []*ble.Expanded{e}, render.Measurer{Painter: p}, s.Images(), scale)
 				})
 			}
 			return
@@ -914,7 +914,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
 			p.Fill(r, accent, 0)
 		}
 		if g.kind == gestMarquee || g.kind == gestZoom {
-			mr := mqt.Rect{
+			mr := ble.Rect{
 				X: min(g.start.X, g.last.X), Y: min(g.start.Y, g.last.Y),
 				W: math.Abs(g.last.X - g.start.X), H: math.Abs(g.last.Y - g.start.Y),
 			}
@@ -966,7 +966,7 @@ func (a *editorApp) drawPenChrome(p *ui.Painter, pts []penPoint, closed bool, se
 	}
 }
 
-func (cv *canvas) outlineNode(p *ui.Painter, e *mqt.Expanded, col ui.Color, width float32) {
+func (cv *canvas) outlineNode(p *ui.Painter, e *ble.Expanded, col ui.Color, width float32) {
 	b, ok := cv.layout().Boxes[e]
 	if !ok {
 		return
@@ -1133,7 +1133,7 @@ func (a *editorApp) inspector(c *ui.Context) {
 				if m.Item("New browser node").Chosen() {
 					a.newBrowserNode()
 				}
-				if m.Item("Save copy as .lib.mqt").Chosen() {
+				if m.Item("Save copy as .lib.ble").Chosen() {
 					a.saveLibrary()
 				}
 			})
@@ -1165,8 +1165,8 @@ func (a *editorApp) docInspector(c *ui.Context) {
 
 func (a *editorApp) newBrowserNode() {
 	s := a.cv
-	s.WS.EditSimple("New browser node", func(d *mqt.Document) {
-		d.AddChild(s.DrawParent(), &mqt.Node{Type: "browser", ID: d.NewID("browser"), Props: map[string]any{
+	s.WS.EditSimple("New browser node", func(d *ble.Document) {
+		d.AddChild(s.DrawParent(), &ble.Node{Type: "browser", ID: d.NewID("browser"), Props: map[string]any{
 			"name": "Browser", "x": 80.0, "y": 80.0, "width": 800.0, "height": 600.0,
 			"url": "https://example.com/", "zoom": 1.0, "scrollX": 0.0, "scrollY": 0.0,
 			"cornerRadius": 12.0, "stroke": "#202430", "strokeWidth": 1.0,
@@ -1184,13 +1184,13 @@ func (a *editorApp) saveLibrary() {
 	go func() {
 		defer errreport.Recover()
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Title: "Save library", DefaultPath: "library.lib.mqt",
+			Title: "Save library", DefaultPath: "library.lib.ble",
 		})
 		if err != nil || path == "" {
 			return
 		}
-		if !strings.HasSuffix(path, ".lib.mqt") {
-			path = strings.TrimSuffix(path, ".mqt") + ".lib.mqt"
+		if !strings.HasSuffix(path, ".lib.ble") {
+			path = strings.TrimSuffix(path, ".ble") + ".lib.ble"
 		}
 		reportError(appdata.WriteFileAtomic(path, data, 0o644))
 	}()
@@ -1239,7 +1239,7 @@ func (a *editorApp) multiActions(c *ui.Context) {
 	components.Button(c, "Delete", components.ButtonSecondary).OnClick(s.deleteSelection)
 }
 
-func propStr(s *session.Session, e *mqt.Expanded, key string) string {
+func propStr(s *session.Session, e *ble.Expanded, key string) string {
 	v, ok := s.Doc.EvalStr(e.Node, key, s.Doc.ThemeAt(e))
 	if !ok {
 		if raw, ok2 := e.Node.Props[key]; ok2 {
@@ -1252,7 +1252,7 @@ func propStr(s *session.Session, e *mqt.Expanded, key string) string {
 	return v
 }
 
-func propNum(s *session.Session, e *mqt.Expanded, key string) float64 {
+func propNum(s *session.Session, e *ble.Expanded, key string) float64 {
 	v, _ := s.Doc.EvalNum(e.Node, key, s.Doc.ThemeAt(e))
 	return v
 }
@@ -1268,19 +1268,19 @@ func drawSlotHatch(p *ui.Painter, r ui.Rect) {
 	p.Stroke(r, ui.RGBA(160, 80, 220, 0.55), 0, 1)
 }
 
-func (a *editorApp) numField(c *ui.Context, e *mqt.Expanded, key, label string, lo, hi float64) {
+func (a *editorApp) numField(c *ui.Context, e *ble.Expanded, key, label string, lo, hi float64) {
 	a.inspectorField(c, e, key, label, "number", lo, hi)
 }
 
-func (a *editorApp) strField(c *ui.Context, e *mqt.Expanded, key, label string) {
+func (a *editorApp) strField(c *ui.Context, e *ble.Expanded, key, label string) {
 	a.inspectorField(c, e, key, label, "string", 0, 0)
 }
 
-func (a *editorApp) colorField(c *ui.Context, e *mqt.Expanded, key, label string) {
+func (a *editorApp) colorField(c *ui.Context, e *ble.Expanded, key, label string) {
 	a.inspectorField(c, e, key, label, "color", 0, 0)
 }
 
-func (a *editorApp) nodeInspector(c *ui.Context, e *mqt.Expanded) {
+func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 	s := a.cv
 	n := e.Node
 
@@ -1305,14 +1305,14 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *mqt.Expanded) {
 	a.layoutSection(c, e)
 	a.appearanceSection(c, e)
 	if hasFillList(e) {
-		inspectorSectionSummary(c, "Fill", strconv.Itoa(len(mqt.FillList(n.Props["fill"]))), func() { a.fillSection(c, e) })
+		inspectorSectionSummary(c, "Fill", strconv.Itoa(len(ble.FillList(n.Props["fill"]))), func() { a.fillSection(c, e) })
 	} else if n.Type == "icon" {
 		inspectorSection(c, "Fill", func() { a.colorField(c, e, "fill", "Color") })
 	}
 	a.strokeSection(c, e)
-	inspectorSectionSummary(c, "Effects", strconv.Itoa(len(mqt.EffectList(n.Props["effect"]))), func() { a.effectSection(c, e) })
+	inspectorSectionSummary(c, "Effects", strconv.Itoa(len(ble.EffectList(n.Props["effect"]))), func() { a.effectSection(c, e) })
 	if len(e.Children) > 0 {
-		a.selectionColorsSection(c, []*mqt.Expanded{e})
+		a.selectionColorsSection(c, []*ble.Expanded{e})
 	}
 
 	if n.Type == "text" || n.Type == "note" {
@@ -1389,7 +1389,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *mqt.Expanded) {
 				}
 			}
 			setInput := func(x any) {
-				s.WS.EditSimple("Set input", func(d *mqt.Document) {
+				s.WS.EditSimple("Set input", func(d *ble.Document) {
 					mm := map[string]any{}
 					if m != nil {
 						for k, val := range m {
@@ -1578,7 +1578,7 @@ func (a *editorApp) statusbar(c *ui.Context) {
 	})
 }
 
-func openCanvas(doc *mygo.Document[*mqt.Document]) *canvas {
+func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	s := newCanvas(doc.Content())
 	if p := doc.Path(); p != "" {
 		s.Doc.SetDir(filepath.Dir(p))
@@ -1588,7 +1588,7 @@ func openCanvas(doc *mygo.Document[*mqt.Document]) *canvas {
 		s.savedVersion = versionBeforeOpening(doc, s.Doc)
 	}
 	if p := doc.Path(); p != "" && s.Doc.DesignSystem() != nil {
-		s.systemSavedPath = mqt.CanonicalDocumentPath(p)
+		s.systemSavedPath = ble.CanonicalDocumentPath(p)
 		s.systemSavedBytes, _ = os.ReadFile(p)
 	}
 	s.Save = doc.Save
@@ -1618,7 +1618,7 @@ func openCanvas(doc *mygo.Document[*mqt.Document]) *canvas {
 }
 
 // libraryHeading names an imported library by its component-library name.
-func libraryHeading(alias string, lib *mqt.Document) string {
+func libraryHeading(alias string, lib *ble.Document) string {
 	if meta := lib.ComponentLibrary(); meta != nil {
 		return meta.Name
 	}
@@ -1627,7 +1627,7 @@ func libraryHeading(alias string, lib *mqt.Document) string {
 
 // importedLibraryHeading names an imported library and, for a component
 // library, offers to stop using it. That is refused while instances remain.
-func (a *editorApp) importedLibraryHeading(c *ui.Context, alias string, lib *mqt.Document) {
+func (a *editorApp) importedLibraryHeading(c *ui.Context, alias string, lib *ble.Document) {
 	ui.Row(c.Key("library-heading-" + alias)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 		name := libraryHeading(alias, lib)
 		components.Text(c, name).Bold().Grow(1).SingleLine()

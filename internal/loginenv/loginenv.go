@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	startMarker = "__MAQUETTE_ENV_START__"
-	endMarker   = "__MAQUETTE_ENV_END__"
+	startMarker = "__BLUELINE_ENV_START__"
+	endMarker   = "__BLUELINE_ENV_END__"
 	timeout     = 4 * time.Second
 	launchdPath = "/usr/bin:/bin:/usr/sbin:/sbin"
 )

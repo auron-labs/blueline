@@ -1,13 +1,13 @@
 package toolhost
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"bytes"
 	"encoding/json"
 	"image/color"
 	"image/png"
 	"maps"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,7 +17,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const inspectPath = "/p/inspect.mqt"
+const inspectPath = "/p/inspect.ble"
 
 // inspectFixture serves an empty design through the tool socket and an MCP
 // client, as an external agent would reach it.
@@ -34,7 +34,7 @@ func newInspectFixture(t *testing.T) *inspectFixture {
 
 func newInspectFixtureFrom(t *testing.T, source string) *inspectFixture {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(source), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(source), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -612,10 +612,10 @@ func TestAgentsCombineAndOutlineThroughExecute(t *testing.T) {
 	f := newInspectFixture(t)
 	f.mustExecute(`doc.create("rectangle", {x: 0, y: 0, width: 100, height: 100, fill: "#FF0000"}); doc.create("ellipse", {x: 50, y: 0, width: 100, height: 100, fill: "#00FF00"})`)
 	var ids []string
-	f.s.Doc.EachNode(func(n *mqt.Node) bool { ids = append(ids, n.ID); return true })
+	f.s.Doc.EachNode(func(n *ble.Node) bool { ids = append(ids, n.ID); return true })
 	f.editsOne(`const id = doc.boolean("union", ["` + ids[0] + `", "` + ids[1] + `"]); doc.set(id, "stroke", "#000000"); doc.outlineStroke(id)`)
 	var types []string
-	f.s.Doc.EachNode(func(n *mqt.Node) bool { types = append(types, n.Type); return true })
+	f.s.Doc.EachNode(func(n *ble.Node) bool { types = append(types, n.Type); return true })
 	if strings.Join(types, " ") != "path path" {
 		t.Fatalf("types after union and outline = %v", types)
 	}

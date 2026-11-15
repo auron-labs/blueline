@@ -5,11 +5,11 @@ package toolhost
 // open comments of every frame.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"math"
 	"os"
 	"path/filepath"
@@ -51,7 +51,7 @@ type agentManifest struct {
 
 func hundredths(v float64) float64 { return math.Round(v*100) / 100 }
 
-func frameOf(e *mqt.Expanded) *mqt.Expanded {
+func frameOf(e *ble.Expanded) *ble.Expanded {
 	for e.Parent != nil {
 		e = e.Parent
 	}
@@ -69,7 +69,7 @@ func exportForAgents(s *session.Session, design, dir string, scale float64) (*ag
 		return nil, fmt.Errorf("create export folder: %w", err)
 	}
 	m := &agentManifest{Design: filepath.Base(design), Scale: scale, Frames: []agentExportFrame{}, Comments: []map[string]any{}}
-	frameAt := map[*mqt.Expanded]int{}
+	frameAt := map[*ble.Expanded]int{}
 	taken := map[string]bool{}
 	for i, e := range frames {
 		image := session.UniqueFileName(fmt.Sprintf("%02d-%s", i+1, e.Name()), ".png", taken)
@@ -85,8 +85,8 @@ func exportForAgents(s *session.Session, design, dir string, scale float64) (*ag
 			ID: e.Node.ID, Name: e.Name(), Image: image, Width: hundredths(b.W), Height: hundredths(b.H),
 			Layers: []agentExportLayer{}, Notes: []agentExportNote{}, Comments: []map[string]any{},
 		}
-		var walk func(l *mqt.Expanded)
-		walk = func(l *mqt.Expanded) {
+		var walk func(l *ble.Expanded)
+		walk = func(l *ble.Expanded) {
 			id := s.AnchorID(l)
 			f.Layers = append(f.Layers, agentExportLayer{ID: id, Name: l.Name(), Type: l.Node.Type})
 			if l.Node.Type == "note" {
@@ -123,7 +123,7 @@ func exportForAgents(s *session.Session, design, dir string, scale float64) (*ag
 
 // commentFrame is the exported frame a comment belongs to: the one holding its
 // layer, or containing its canvas point.
-func commentFrame(s *session.Session, c mqt.Comment, frames []*mqt.Expanded) *mqt.Expanded {
+func commentFrame(s *session.Session, c ble.Comment, frames []*ble.Expanded) *ble.Expanded {
 	if c.NodeID != "" {
 		if e := s.CommentLayer(c.NodeID); e != nil {
 			return frameOf(e)
@@ -165,7 +165,7 @@ func (t *agentTurn) allowsFolder(dir string) bool {
 	if t.project != nil {
 		root = t.project.Path
 	}
-	rel, err := filepath.Rel(mqt.CanonicalDocumentPath(root), mqt.CanonicalDocumentPath(dir))
+	rel, err := filepath.Rel(ble.CanonicalDocumentPath(root), ble.CanonicalDocumentPath(dir))
 	return err == nil && !filepath.IsAbs(rel) && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 

@@ -15,11 +15,11 @@ Investigation of the reported "poor performance" and "odd spacing" on Windows, a
 | Toolchain | mise 2026.10.12, Go 1.27.3 windows/amd64, Bun 1.4.4. Comparison: WSL2 Ubuntu on the same host. |
 | Fonts | Inter is **not** installed. DejaVu Sans is not installed either. |
 
-Test data: a project with the fixture designs plus `internal/benchdoc` `MultiScreen` (40 screens, 9,360 nodes) and `ImageHeavy` (50 PNGs), about 40 MB. The app ran as the e2e build with `MYGO_FRAME_STATS=all MAQUETTE_PPROF=127.0.0.1:6060` and was driven through `mygo-automation`.
+Test data: a project with the fixture designs plus `internal/benchdoc` `MultiScreen` (40 screens, 9,360 nodes) and `ImageHeavy` (50 PNGs), about 40 MB. The app ran as the e2e build with `MYGO_FRAME_STATS=all BLUELINE_PPROF=127.0.0.1:6060` and was driven through `mygo-automation`.
 
 ## Ranked issues
 
-### 1. Editing a large design takes 150–300 ms per frame (Maquette, every platform)
+### 1. Editing a large design takes 150–300 ms per frame (Blueline, every platform)
 
 | scenario (40-screen design) | frames | p50 | p95 | max | >16.7 ms | build p95 | paint p95 |
 |---|---|---|---|---|---|---|---|
@@ -28,9 +28,9 @@ Test data: a project with the fixture designs plus `internal/benchdoc` `MultiScr
 | type in the Agent prompt (control) | 40 | 3.5 | 4.0 | 4.1 | 0 | 2.8 | 0.7 |
 | scroll the Layers panel (control) | 90 | 2.7 | 3.5 | 4.3 | 0 | 1.9 | 0.7 |
 
-The time is in **build**, which is Maquette's view code. Paint and present (MyGo/D3D11) stay small.
+The time is in **build**, which is Blueline's view code. Paint and present (MyGo/D3D11) stay small.
 
-CPU profile of the drag (`go tool pprof -top`, cumulative): `editorApp.view` (`internal/editor/app.go:73`) ≈52%, inspector ≈25%, `canvas.scopedFindings` → `Session.CheckFindings` ≈24% (`internal/editor/design_check.go:16`, `internal/session/design_check.go:10`), of which `Document.CheckBindings` is ≈22%. Agent selection layout ≈18%, `Document.Layout` ≈16%, `mqt.MapVariableRefs` ≈10%, status-bar `BindingErrors` ≈9% (`internal/session/session.go:142`).
+CPU profile of the drag (`go tool pprof -top`, cumulative): `editorApp.view` (`internal/editor/app.go:73`) ≈52%, inspector ≈25%, `canvas.scopedFindings` → `Session.CheckFindings` ≈24% (`internal/editor/design_check.go:16`, `internal/session/design_check.go:10`), of which `Document.CheckBindings` is ≈22%. Agent selection layout ≈18%, `Document.Layout` ≈16%, `ble.MapVariableRefs` ≈10%, status-bar `BindingErrors` ≈9% (`internal/session/session.go:142`).
 
 **Root cause:** every edit bumps the document revision. That clears the session caches for layout, binding errors and findings (`internal/session/session.go:96`). Then the next frame relays out the whole document and re-runs every design check, even though the edit touched one node.
 
@@ -45,7 +45,7 @@ CPU profile of the drag (`go tool pprof -top`, cumulative): `editorApp.view` (`i
 
 **Fixed:** an edit now relays out and re-checks only the top-level layers it changed. The workspace compares each layer's serialized text before and after the edit (`Workspace.EditedLayers`), `Document.Relayout` keeps the untouched layers' expansion and boxes, and the session keeps findings, binding errors, components, slots and font uses per layer. A change outside the layers, to a component, or an undo still invalidates everything. Serialization no longer goes through reflection, and `Validate` walks the document once. Design checks stay live.
 
-### 2. Panning a zoomed-out large design misses 60 fps (Maquette, every platform)
+### 2. Panning a zoomed-out large design misses 60 fps (Blueline, every platform)
 
 | scenario | frames | p50 | p95 | max | >16.7 ms | paint p95 |
 |---|---|---|---|---|---|---|
@@ -69,17 +69,17 @@ No idle spinning: the dashboard drew 0 frames over 15 s idle.
 
 ### 3. Chrome text is garbled for a frame after the DPI changes (MyGo, Windows)
 
-Changing scaling while the editor is open: 100→150% and 150→125%. In both cases nearly all text in the app chrome came out as broken glyph fragments: the toolbar, layers, inspector and status bar. Canvas text, which goes through Maquette's scene-cache bitmap, was fine.
+Changing scaling while the editor is open: 100→150% and 150→125%. In both cases nearly all text in the app chrome came out as broken glyph fragments: the toolbar, layers, inspector and status bar. Canvas text, which goes through Blueline's scene-cache bitmap, was fine.
 
 The next redraw fixed it, and a cold start at 150% is crisp. Window placement on `WM_DPICHANGED` worked (`internal/windows/window.go:600` in MyGo).
 
 **Not fixed; cause narrowed but not confirmed.** In the screenshots each glyph has the right size and position but is sampled from the wrong place in the colour atlas, and a repeated letter always shows the same wrong fragment. So the window's glyph positions describe a different atlas layout from the texture the GPU holds. Glyphs rasterised at the old scale are ruled out: glyph cache keys include the scale (`internal/text/raster.go` in MyGo). On Linux, a scale change that forces the atlas to repack paints identically to a cold start, on both the CPU and GL renderers. The D3D11 `syncAtlas` (`internal/gpu/d3d11/d3d11.go`) matches the GL upload, though only by reading the code.
 
-The remaining suspect is the shared glyph atlas: every window shares one, and the dashboard and editor both repaint on a scale change. If one window's frame repacks the atlas between the other window's paint and its atlas upload, that frame shows exactly this pattern. To confirm it on Windows, run Maquette with `MYGO_ATLAS_LOG=1`, open a project so the dashboard and editor are both open, and change scaling. If the garbled frame's log line ends in "repacked since painted", repaint whenever the atlas generation changed since the paint (`ui/runtime.go`'s retry loops in MyGo). The MyGo fork (`auron-labs/mygo`, branch `document-hosting`) is now rebased on upstream.
+The remaining suspect is the shared glyph atlas: every window shares one, and the dashboard and editor both repaint on a scale change. If one window's frame repacks the atlas between the other window's paint and its atlas upload, that frame shows exactly this pattern. To confirm it on Windows, run Blueline with `MYGO_ATLAS_LOG=1`, open a project so the dashboard and editor are both open, and change scaling. If the garbled frame's log line ends in "repacked since painted", repaint whenever the atlas generation changed since the paint (`ui/runtime.go`'s retry loops in MyGo). The MyGo fork (`auron-labs/mygo`, branch `document-hosting`) is now rebased on upstream.
 
 This is the strongest candidate for "odd spacing/rendering" reports from people who move windows between monitors with different scaling. Moving between two physical monitors was not available here.
 
-### 4. Inter is requested but missing, so the chrome falls back to Segoe UI (environment + Maquette)
+### 4. Inter is requested but missing, so the chrome falls back to Segoe UI (environment + Blueline)
 
 The chrome asks for `Inter` in several places, for example `internal/editor/appearance.go:49` and `internal/editor/frame_label.go:16`. On a machine without Inter, MyGo's DirectWrite resolver falls back to Segoe UI (`internal/text/dwrite_windows.go:379` in MyGo). The dashboard says so: "Missing fonts: Inter, DejaVu Sans … fallbacks are shown instead".
 
@@ -98,8 +98,8 @@ Windows lines are 5–10% taller and use fractional metrics. Segoe UI is also wi
 
 `mise run test` before this change failed in `agent`, `appdata`, `cli` (build), `editor`, `libraries/seed` and `mcpserver`.
 
-- **Fixed: tests wrote the user's real `%APPDATA%\maquette`.** The test task overrides `HOME`, but on Windows `os.UserConfigDir()` reads `%APPDATA%` (`internal/appdata/appdata.go:15`). After one test run, `projects.json` held a test temp dir (`TestImportTokensIntoANamedMode…`) and the app opened with "No projects yet". `.mise/tasks/test` now also points `APPDATA` and `LOCALAPPDATA` into the temporary home. Other platforms ignore these variables.
-- **Fixed: every fixture comparison failed** with "mismatch against golden". The repo has no `.gitattributes`, so Git for Windows (`core.autocrlf=true`) checks the goldens out with CRLF line endings. `compare_test.go:184` compares them byte for byte against LF output. All 12 fixtures matched node for node once parsed. The same line-ending problem broke `TestEmbeddedStarterIsCurrent` and put CRLF into the `go:embed`'d starter library of Windows builds. A new `.gitattributes` pins `*.mqt` and `fixtures/golden/**` to LF.
+- **Fixed: tests wrote the user's real `%APPDATA%\blueline`.** The test task overrides `HOME`, but on Windows `os.UserConfigDir()` reads `%APPDATA%` (`internal/appdata/appdata.go:15`). After one test run, `projects.json` held a test temp dir (`TestImportTokensIntoANamedMode…`) and the app opened with "No projects yet". `.mise/tasks/test` now also points `APPDATA` and `LOCALAPPDATA` into the temporary home. Other platforms ignore these variables.
+- **Fixed: every fixture comparison failed** with "mismatch against golden". The repo has no `.gitattributes`, so Git for Windows (`core.autocrlf=true`) checks the goldens out with CRLF line endings. `compare_test.go:184` compares them byte for byte against LF output. All 12 fixtures matched node for node once parsed. The same line-ending problem broke `TestEmbeddedStarterIsCurrent` and put CRLF into the `go:embed`'d starter library of Windows builds. A new `.gitattributes` pins `*.ble` and `fixtures/golden/**` to LF.
 - **Fixed: the rendered fixture comparison** then failed at pixel (29,12) on every fixture. The reference PNGs come from the Linux font stack, and the test already skipped macOS for that reason. It now skips every OS except Linux (`internal/editor/compare_test.go:190`).
 - **Fixed: `internal/cli` tests did not build**, and `go vet` failed for the same reason: `syscall.Kill` in `cli_agent_test.go`. `TestAgentCommandInterruptKeepsAValidDesign` moved to `cli_agent_unix_test.go` (`//go:build !windows`).
 - **Not fixed (reported):** these are test portability issues, not app defects.
@@ -111,7 +111,7 @@ Windows lines are 5–10% taller and use fractional metrics. Segoe UI is also wi
 
 ### 6. Agent panel: the Aider ACP adapter fails to start (environment)
 
-`agent: stopping Aider ACP: exit status 1`, `Cannot find module 'C:\Users\Administrator\mqproj\dist\index.js'`. `harness-detect` v0.4.0's registry gives `aider-acp` the launch `node dist/index.js`. `DetectInstalledACPLaunches` only checks that the launch's command (`node`) is on PATH, never its arguments, so any machine with Node.js is offered the adapter. Maquette then runs the relative script from the project folder. No other registered launch uses a generic interpreter with a relative script. The fix belongs in `harness-detect`: report no installed launch for `aider-acp`, as its record already notes there is no detection signal. Filed as [auron-labs/harness-detect#134](https://github.com/auron-labs/harness-detect/issues/134).
+`agent: stopping Aider ACP: exit status 1`, `Cannot find module 'C:\Users\Administrator\mqproj\dist\index.js'`. `harness-detect` v0.4.0's registry gives `aider-acp` the launch `node dist/index.js`. `DetectInstalledACPLaunches` only checks that the launch's command (`node`) is on PATH, never its arguments, so any machine with Node.js is offered the adapter. Blueline then runs the relative script from the project folder. No other registered launch uses a generic interpreter with a relative script. The fix belongs in `harness-detect`: report no installed launch for `aider-acp`, as its record already notes there is no detection signal. Filed as [auron-labs/harness-detect#134](https://github.com/auron-labs/harness-detect/issues/134).
 
 ## Ruled out
 
@@ -128,7 +128,7 @@ Windows lines are 5–10% taller and use fractional metrics. Segoe UI is also wi
 | `TestEmbeddedStarterIsCurrent` | fail | pass |
 | `go vet ./...` | fails (`syscall.Kill` undefined) | passes |
 | `mise run test` failing packages | agent, appdata, cli (build), editor, libraries/seed, mcpserver | agent, cli, editor (`TestSlides`, install), mcpserver: only the "not fixed" items above |
-| real `%APPDATA%\maquette` touched by tests | yes | no (unchanged across the after run) |
+| real `%APPDATA%\blueline` touched by tests | yes | no (unchanged across the after run) |
 
 Benchmarks of issues 1 and 2 on the 40-screen design, Linux, i7-9700K, `go test ./internal/editor -bench 'DragFrame|InspectorTyping|ViewFrame|EditRefresh'`. These benchmarks run the software rasteriser, which takes about 16 ms of each drag frame and most of each pan frame; on Windows the GPU does that work.
 

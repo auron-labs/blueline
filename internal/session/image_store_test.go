@@ -1,10 +1,10 @@
 package session
 
 import (
+	"blueline/internal/ble"
 	"bytes"
 	"image"
 	"image/png"
-	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +23,7 @@ func pngBytes(t *testing.T, w, h int) []byte {
 func storeSession(t *testing.T) (*Session, string) {
 	t.Helper()
 	dir := t.TempDir()
-	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[]}`), dir)
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[]}`), dir)
 	if err != nil {
 		t.Fatal(err)
 	}

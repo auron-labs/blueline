@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
-	"maquette/internal/render"
+	"blueline/internal/ble"
+	"blueline/internal/render"
 	"math"
 	"strings"
 	"testing"
@@ -10,7 +10,7 @@ import (
 
 func pathSession(t *testing.T, document string) *canvas {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(document), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(document), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func pagedSession(t *testing.T, children string) *canvas {
 	  {"id":"page","type":"frame","layout":"none","x":200,"y":100,"width":300,"height":300,"fill":"#FFFFFF","children":[`+children+`]}]}`)
 }
 
-func pathArea(t *testing.T, n *mqt.Node) float64 {
+func pathArea(t *testing.T, n *ble.Node) float64 {
 	t.Helper()
 	g, err := render.ParseSVGPath(n.Str("geometry"))
 	if err != nil {
@@ -69,7 +69,7 @@ func (s *canvas) selectIDs(ids ...string) {
 	}
 }
 
-func nodeByID(t *testing.T, s *canvas, id string) *mqt.Node {
+func nodeByID(t *testing.T, s *canvas, id string) *ble.Node {
 	t.Helper()
 	n := s.Doc.FindLocal(id)
 	if n == nil {

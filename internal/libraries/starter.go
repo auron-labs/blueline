@@ -1,10 +1,10 @@
 package libraries
 
 import (
+	"blueline/internal/appdata"
+	"blueline/internal/libraries/seed"
 	"errors"
 	"fmt"
-	"maquette/internal/appdata"
-	"maquette/internal/libraries/seed"
 	"os"
 	"path/filepath"
 )

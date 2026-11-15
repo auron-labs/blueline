@@ -1,15 +1,15 @@
 package editor
 
-// The agent edits designs through Maquette's MCP tools. Each turn's edits are
+// The agent edits designs through Blueline's MCP tools. Each turn's edits are
 // grouped per design by the tool host (see toolhost.Host).
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/errreport"
+	"blueline/internal/toolhost"
 	"context"
 	"errors"
 	"fmt"
-	"maquette/internal/agent"
-	"maquette/internal/errreport"
-	"maquette/internal/toolhost"
 	"math"
 	"path/filepath"
 	"slices"
@@ -231,7 +231,7 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors chromePalette, convers
 						components.Icon(c, lucide.Sparkles()).Size(20, 20).TextColor(colors.accent)
 					})
 					components.Text(c, "Design with your agent").Bold().FontSize(14)
-					components.Text(c, "Describe what to design. The agent works in this project through Maquette's tools; every change can be undone.").FontSize(12).Wrap().TextAlign(ui.Center).TextColor(colors.muted)
+					components.Text(c, "Describe what to design. The agent works in this project through Blueline's tools; every change can be undone.").FontSize(12).Wrap().TextAlign(ui.Center).TextColor(colors.muted)
 				})
 			}
 			for i, message := range conversation.messages {

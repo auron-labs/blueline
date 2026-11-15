@@ -1,9 +1,9 @@
 package toolhost
 
 import (
+	"blueline/internal/history"
+	"blueline/internal/projects"
 	"encoding/json"
-	"maquette/internal/history"
-	"maquette/internal/projects"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,7 +11,7 @@ import (
 
 func TestDefineHelpersRunBeforeEachExecuteOfTheSession(t *testing.T) {
 	root := t.TempDir()
-	path := filepath.Join(root, ".maquette", "home.mqt")
+	path := filepath.Join(root, ".blueline", "home.ble")
 	h := newTestHost(nil)
 	testEnv(h).record = func(string, []byte, history.Reason) {}
 	h.RegisterSession("", path, commentSession(t))

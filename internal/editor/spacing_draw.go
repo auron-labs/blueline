@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
-	"maquette/internal/session"
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -74,7 +74,7 @@ func (cv *canvas) hoverTarget() (string, ui.Cursor) {
 
 // hoverMeasureTarget is the layer under the pointer when Alt measurements
 // apply: something is selected, and the pointer is over a layer outside it.
-func (cv *canvas) hoverMeasureTarget() (sel, target mqt.Rect, ok bool) {
+func (cv *canvas) hoverMeasureTarget() (sel, target ble.Rect, ok bool) {
 	if !cv.altHeld || cv.Tool != session.ToolSelect || cv.textEdit.active() || cv.pathEdit.active() {
 		return
 	}
@@ -84,11 +84,11 @@ func (cv *canvas) hoverMeasureTarget() (sel, target mqt.Rect, ok bool) {
 	}
 	e := cv.hit(cv.toDoc(cv.hoverPt))
 	if e == nil {
-		return mqt.Rect{}, mqt.Rect{}, false
+		return ble.Rect{}, ble.Rect{}, false
 	}
 	for cur := e; cur != nil; cur = cur.Parent {
 		if slices.Contains(cv.Sel, cur.Path()) {
-			return mqt.Rect{}, mqt.Rect{}, false
+			return ble.Rect{}, ble.Rect{}, false
 		}
 	}
 	target, ok = cv.layout().Boxes[e]

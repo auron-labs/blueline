@@ -16,7 +16,7 @@ import (
 
 const flushTimeout = 2 * time.Second
 
-// dsn is set at build time with -ldflags "-X maquette/internal/errreport.dsn=$SENTRY_DSN".
+// dsn is set at build time with -ldflags "-X blueline/internal/errreport.dsn=$SENTRY_DSN".
 // It is linked in, not read at run time, because the app and the MCP servers
 // agents launch start in environments that do not carry the builder's variables.
 var dsn string
@@ -35,7 +35,7 @@ func Init() (flush func()) {
 		AttachStacktrace: true,
 		SendDefaultPII:   false,
 		// The SDK would otherwise report the machine's hostname.
-		ServerName: "maquette",
+		ServerName: "blueline",
 		BeforeSend: scrubHome,
 	})
 	if err != nil {

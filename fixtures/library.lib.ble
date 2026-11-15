@@ -1,0 +1,22 @@
+{
+  "version": "1",
+  "variables": {
+    "color.lib.accent": { "type": "color", "value": "#0A7AFF" }
+  },
+  "children": [
+    {
+      "id": "lib-badge",
+      "type": "frame",
+      "name": "Library badge",
+      "reusable": true,
+      "x": 0, "y": 0,
+      "layout": "horizontal",
+      "padding": [4, 10],
+      "cornerRadius": 8,
+      "fill": "$color.lib.accent",
+      "children": [
+        { "id": "lib-badge-label", "type": "text", "content": "Badge", "fill": "#FFFFFF", "fontSize": 12 }
+      ]
+    }
+  ]
+}

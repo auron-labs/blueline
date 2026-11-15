@@ -1,8 +1,8 @@
 package editor
 
 import (
+	"blueline/internal/ble"
 	"encoding/json"
-	"maquette/internal/mqt"
 	"strings"
 	"testing"
 
@@ -16,7 +16,7 @@ const effectsFixture = `{"version":"1","variables":{"shade":{"type":"color","val
 
 func effectsSession(t *testing.T) *canvas {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(effectsFixture), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(effectsFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestEffectFieldsEditTheChosenEffect(t *testing.T) {
 func TestInstanceEffectRemovalOverridesWithAnEmptyList(t *testing.T) {
 	s := effectsSession(t)
 	e := s.FindPath("inst")
-	s.setEffect(e, "Remove effect", mqt.RemoveEffect(e.Node.Props["effect"], 0))
+	s.setEffect(e, "Remove effect", ble.RemoveEffect(e.Node.Props["effect"], 0))
 	s.InvalidateLayout()
 	if got := effectJSON(t, s, "inst"); got != `[]` {
 		t.Errorf("instance effect = %s, want an empty override", got)
@@ -183,7 +183,7 @@ func typeInto(t *testing.T, tt *ui.Tester, label, text string) {
 
 func TestShadowFieldsWriteOffsetAndBlur(t *testing.T) {
 	s := effectsSession(t)
-	s.Doc.Find("card").Set("effect", mqt.NewEffect(mqt.EffectDropShadow))
+	s.Doc.Find("card").Set("effect", ble.NewEffect(ble.EffectDropShadow))
 	tt := inspectEffects(s, "card")
 	typeInto(t, tt, "Effect x", "7")
 	typeInto(t, tt, "Effect blur", "20")

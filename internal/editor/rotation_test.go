@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"math"
 	"strings"
 	"testing"
@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func applyTo(x mqt.Transform, p P) P { return P(x.Apply(mqt.Point(p))) }
+func applyTo(x ble.Transform, p P) P { return P(x.Apply(ble.Point(p))) }
 
 func near(a, b P) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) < 1e-6 }
 
@@ -19,7 +19,7 @@ func TestQuadOverlapsRect(t *testing.T) {
 	q := c.quad(rect(150, 50, 100, 100))
 	cases := []struct {
 		name string
-		r    mqt.Rect
+		r    ble.Rect
 		want bool
 	}{
 		{"covers the middle", rect(140, 100, 20, 20), true},
@@ -41,9 +41,9 @@ func TestQuadOverlapsRect(t *testing.T) {
 }
 
 func TestResizedBoxKeepsOppositeCornerFixed(t *testing.T) {
-	x := mqt.Transform{Box: rect(150, 50, 100, 60), Rot: 30, FlipY: true}
-	anchor := func(box mqt.Rect, h int) P {
-		return applyTo(mqt.Transform{Box: box, Rot: x.Rot, FlipY: x.FlipY}, boxHandle(box, h))
+	x := ble.Transform{Box: rect(150, 50, 100, 60), Rot: 30, FlipY: true}
+	anchor := func(box ble.Rect, h int) P {
+		return applyTo(ble.Transform{Box: box, Rot: x.Rot, FlipY: x.FlipY}, boxHandle(box, h))
 	}
 	for h := range 8 {
 		fixed := anchor(x.Box, (h+4)%8)
@@ -57,11 +57,11 @@ func TestResizedBoxKeepsOppositeCornerFixed(t *testing.T) {
 }
 
 func TestResizedBoxFollowsThePointer(t *testing.T) {
-	x := mqt.Transform{Box: rect(150, 50, 100, 100), Rot: 45}
+	x := ble.Transform{Box: rect(150, 50, 100, 100), Rot: 45}
 	grab := applyTo(x, boxHandle(x.Box, 4))
 	to := P{grab.X + 10, grab.Y + 40}
 	nb := resizedBox(x, 4, P{10, 40}, false, func(v float64) float64 { return v })
-	moved := applyTo(mqt.Transform{Box: nb, Rot: 45}, boxHandle(nb, 4))
+	moved := applyTo(ble.Transform{Box: nb, Rot: 45}, boxHandle(nb, 4))
 	if !near(moved, to) {
 		t.Errorf("dragged corner ends at %+v, want %+v", moved, to)
 	}
@@ -75,7 +75,7 @@ const rotationFixture = `{"version":"1","children":[
 
 func rotationSession(t *testing.T) *canvas {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(rotationFixture), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(rotationFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func rotationSession(t *testing.T) *canvas {
 func (cv *canvas) screenOf(x, y float64) P { return cv.toScreen(P{x, y}) }
 
 func hitID(cv *canvas, x, y float64, deep bool) string {
-	var e *mqt.Expanded
+	var e *ble.Expanded
 	if deep {
 		e = cv.hitRaw(P{x, y})
 	} else {

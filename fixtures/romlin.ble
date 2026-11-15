@@ -1,0 +1,86 @@
+{
+  "version": "1",
+  "themes": {
+    "mode": [
+      "Cabinet",
+      "Console"
+    ]
+  },
+  "imports": {
+    "romlin": "./romlin.lib.ble"
+  },
+  "variables": {
+    "palette.accent": {
+      "type": "color",
+      "value": "#FFCC80"
+    }
+  },
+  "blueline": {
+    "schemaVersion": 1,
+    "designSystemAlias": "romlin"
+  },
+  "children": [
+    {
+      "id": "screen",
+      "type": "frame",
+      "name": "Romlin library",
+      "width": 760,
+      "height": 420,
+      "fill": "$romlin:color.surface.page",
+      "children": [
+        {
+          "id": "screen-title",
+          "type": "text",
+          "x": 24,
+          "y": 24,
+          "content": "Your games, ready to play",
+          "width": "fit_content",
+          "height": "fit_content",
+          "fontFamily": "$romlin:type.body.family",
+          "fontSize": 24,
+          "fontWeight": "$romlin:type.body.weight",
+          "fill": "$romlin:color.ink"
+        },
+        {
+          "id": "play-card",
+          "type": "ref",
+          "ref": "romlin:game-card",
+          "x": 24,
+          "y": 88
+        },
+        {
+          "id": "custom-card",
+          "type": "ref",
+          "ref": "romlin:game-card",
+          "x": 408,
+          "y": 88,
+          "descendants": {
+            "card-title": {
+              "content": "Recently played"
+            },
+            "nested-button": {
+              "fill": "$palette.accent"
+            },
+            "nested-button/button-label": {
+              "content": "Continue"
+            }
+          }
+        },
+        {
+          "id": "body-copy",
+          "type": "text",
+          "x": 24,
+          "y": 328,
+          "content": "Saved locally. Ready when you are.",
+          "width": "fit_content",
+          "height": "fit_content",
+          "fontFamily": "$romlin:type.body.family",
+          "fontSize": "$romlin:type.body.size",
+          "fontWeight": "$romlin:type.body.weight",
+          "fill": "$romlin:color.ink"
+        }
+      ],
+      "layout": "none"
+    }
+  ]
+}

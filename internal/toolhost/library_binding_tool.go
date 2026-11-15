@@ -4,13 +4,13 @@ package toolhost
 // component library's token contract to the project's design system.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/projects"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
 	"slices"
 	"strings"
 )
@@ -26,14 +26,14 @@ type bindLibraryArgs struct {
 
 // bindingTarget reads one binding: a design-system token name ("brand" or
 // "$brand"), or {token} or {literal}.
-func bindingTarget(contract mqt.ContractToken, raw json.RawMessage) (mqt.BindingTarget, error) {
+func bindingTarget(contract ble.ContractToken, raw json.RawMessage) (ble.BindingTarget, error) {
 	var token string
 	if err := json.Unmarshal(raw, &token); err == nil {
 		token = strings.TrimPrefix(strings.TrimSpace(token), "$")
 		if token == "" {
-			return mqt.BindingTarget{}, errors.New("token name is empty")
+			return ble.BindingTarget{}, errors.New("token name is empty")
 		}
-		return mqt.BindingTarget{Token: token}, nil
+		return ble.BindingTarget{Token: token}, nil
 	}
 	var object struct {
 		Token   *string `json:"token"`
@@ -42,22 +42,22 @@ func bindingTarget(contract mqt.ContractToken, raw json.RawMessage) (mqt.Binding
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&object); err != nil || (object.Token == nil) == (object.Literal == nil) {
-		return mqt.BindingTarget{}, errors.New(`use a design-system token name, {"token": name} or {"literal": value}`)
+		return ble.BindingTarget{}, errors.New(`use a design-system token name, {"token": name} or {"literal": value}`)
 	}
 	if object.Token != nil {
 		return bindingTarget(contract, json.RawMessage(fmt.Sprintf("%q", *object.Token)))
 	}
-	literal, err := mqt.ParseLiteral(contract.Type, fmt.Sprint(object.Literal))
+	literal, err := ble.ParseLiteral(contract.Type, fmt.Sprint(object.Literal))
 	if err != nil {
-		return mqt.BindingTarget{}, err
+		return ble.BindingTarget{}, err
 	}
-	return mqt.BindingTarget{Literal: literal}, nil
+	return ble.BindingTarget{Literal: literal}, nil
 }
 
 // bindingTargets checks every requested binding and unbinding against the
 // library's contract before anything changes.
-func bindingTargets(meta *mqt.ComponentLibraryMetadata, p bindLibraryArgs) (map[string]mqt.BindingTarget, error) {
-	targets := map[string]mqt.BindingTarget{}
+func bindingTargets(meta *ble.ComponentLibraryMetadata, p bindLibraryArgs) (map[string]ble.BindingTarget, error) {
+	targets := map[string]ble.BindingTarget{}
 	for name, raw := range p.Bindings {
 		i := meta.ContractIndex(name)
 		if i < 0 {
@@ -80,7 +80,7 @@ func bindingTargets(meta *mqt.ComponentLibraryMetadata, p bindLibraryArgs) (map[
 	return targets, nil
 }
 
-func contractNames(meta *mqt.ComponentLibraryMetadata) string {
+func contractNames(meta *ble.ComponentLibraryMetadata) string {
 	names := make([]string, len(meta.Contract))
 	for i, token := range meta.Contract {
 		names[i] = token.Name
@@ -90,7 +90,7 @@ func contractNames(meta *mqt.ComponentLibraryMetadata) string {
 
 // bindingSystem is the design system to bind to: the one named, else the one
 // the library is already bound to, else the project's only one.
-func bindingSystem(project projects.Project, doc *mqt.Document, name string) (string, error) {
+func bindingSystem(project projects.Project, doc *ble.Document, name string) (string, error) {
 	if name != "" {
 		return findProjectSystem(project, name)
 	}
@@ -148,7 +148,7 @@ func (c *toolCall) bindLibraryTokens() (any, error) {
 	if err != nil {
 		return fail(err)
 	}
-	needsSystem := p.AutoMatch || slices.ContainsFunc(slices.Collect(maps.Values(targets)), func(t mqt.BindingTarget) bool { return t.Token != "" })
+	needsSystem := p.AutoMatch || slices.ContainsFunc(slices.Collect(maps.Values(targets)), func(t ble.BindingTarget) bool { return t.Token != "" })
 	systemPath := ""
 	if needsSystem {
 		if systemPath, err = bindingSystem(project, doc, p.DesignSystem); err != nil {
@@ -158,13 +158,13 @@ func (c *toolCall) bindLibraryTokens() (any, error) {
 
 	unbind := p.Unbind
 	if len(unbind) > 0 {
-		err = c.EditLibrary(lib.Path, func(ws *mqt.Workspace) error { return ws.UnbindContract(unbind...) })
+		err = c.EditLibrary(lib.Path, func(ws *ble.Workspace) error { return ws.UnbindContract(unbind...) })
 		if err != nil {
 			return fail(fmt.Errorf("%w; nothing was changed", err))
 		}
 	}
 	if len(targets) > 0 {
-		err = c.EditLibrary(lib.Path, func(ws *mqt.Workspace) error { return ws.BindContract(systemPath, targets) })
+		err = c.EditLibrary(lib.Path, func(ws *ble.Workspace) error { return ws.BindContract(systemPath, targets) })
 		if err != nil {
 			return fail(fmt.Errorf("%w; bindings were not applied", err))
 		}
@@ -191,7 +191,7 @@ func (c *toolCall) bindLibraryTokens() (any, error) {
 		result["issues"] = issues
 	}
 	if p.AutoMatch {
-		system, err := mqt.OpenBindingSystem(systemPath)
+		system, err := ble.OpenBindingSystem(systemPath)
 		if err != nil {
 			return fail(err)
 		}
@@ -203,7 +203,7 @@ func (c *toolCall) bindLibraryTokens() (any, error) {
 // addProposals reports the matches autoMatch found for the unbound tokens.
 // They are proposals: nothing is applied until the caller passes them back as
 // bindings.
-func (c *toolCall) addProposals(result map[string]any, doc, system *mqt.Document) {
+func (c *toolCall) addProposals(result map[string]any, doc, system *ble.Document) {
 	proposed := doc.ProposeBindings(system)
 	proposals := make([]map[string]any, 0, len(proposed))
 	suggested := map[string]string{}

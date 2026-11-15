@@ -9,22 +9,22 @@ pkl = "0.33.0"
 tombi = "1.11.1"
 
 [tasks.build]
-description = "Build the app and the CLI to bin/maquette and bin/maquette-cli"
-run = "go build -ldflags \"-X maquette/internal/errreport.dsn=$SENTRY_DSN\" -o bin/maquette ./cmd/maquette && go build -ldflags \"-X maquette/internal/errreport.dsn=$SENTRY_DSN\" -o bin/maquette-cli ./cmd/maquette-cli"
+description = "Build the app and the CLI to bin/blueline and bin/blueline-cli"
+run = "go build -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline ./cmd/blueline && go build -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli"
 
 [tasks.run]
-description = "Build and run maquette"
+description = "Build and run blueline"
 depends = ["build"]
-run = "./bin/maquette"
+run = "./bin/blueline"
 
 [tasks.dev]
-description = "Run the app from source with MAQUETTE_CLI pointing at bin/maquette-cli"
-run = "go build -ldflags \"-X maquette/internal/errreport.dsn=$SENTRY_DSN\" -o bin/maquette-cli ./cmd/maquette-cli && MAQUETTE_CLI=\"$PWD/bin/maquette-cli\" go run -ldflags \"-X maquette/internal/errreport.dsn=$SENTRY_DSN\" ./cmd/maquette"
+description = "Run the app from source with BLUELINE_CLI pointing at bin/blueline-cli"
+run = "go build -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli && BLUELINE_CLI=\"$PWD/bin/blueline-cli\" go run -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" ./cmd/blueline"
 shell = "bash -c"
 
 [tasks."build:e2e"]
-description = "Build the e2e/profiling binary (pprof via MAQUETTE_PPROF) to bin/maquette-e2e, plus bin/maquette-cli for agent turns"
-run = "go build -tags e2e -ldflags \"-X maquette/internal/errreport.dsn=$SENTRY_DSN\" -o bin/maquette-e2e ./cmd/maquette && go build -ldflags \"-X maquette/internal/errreport.dsn=$SENTRY_DSN\" -o bin/maquette-cli ./cmd/maquette-cli"
+description = "Build the e2e/profiling binary (pprof via BLUELINE_PPROF) to bin/blueline-e2e, plus bin/blueline-cli for agent turns"
+run = "go build -tags e2e -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline-e2e ./cmd/blueline && go build -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli"
 
 [env]
 BETTERLEAKS_CONFIG = "{{ config_root }}/.betterleaks.toml"

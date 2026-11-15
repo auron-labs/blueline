@@ -7,17 +7,17 @@ package editor
 // removed without touching its file.
 
 import (
+	"blueline/internal/appdata"
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/implementation"
+	"blueline/internal/projects"
+	"blueline/internal/render"
+	"blueline/internal/session"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
-	"maquette/internal/appdata"
-	"maquette/internal/errreport"
-	"maquette/internal/implementation"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/render"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"sort"
@@ -96,7 +96,7 @@ func removeRecent(path string) {
 
 // renderDocPreview renders d scaled into w×h device pixels, white on
 // transparent, via a headless view so it shares the editor's painter.
-func renderDocPreview(d *mqt.Document, w, h int) *image.RGBA {
+func renderDocPreview(d *ble.Document, w, h int) *image.RGBA {
 	return session.RenderOffscreen(float64(w), float64(h), ui.RGB(255, 255, 255), func(p *ui.Painter, r ui.Rect) {
 		laid := d.Layout(render.Measurer{Painter: p})
 		b, ok := laid.Bounds()
@@ -118,7 +118,7 @@ type docThumb struct {
 }
 
 type docCard struct {
-	doc      *mygo.Document[*mqt.Document] // non-nil: a live open document (draft)
+	doc      *mygo.Document[*ble.Document] // non-nil: a live open document (draft)
 	path     string
 	name     string
 	opened   time.Time
@@ -174,7 +174,7 @@ func openDashboard() {
 	d := &dashboard{grid: true, thumbs: map[string]*docThumb{}, projects: registered, projectIndex: -1}
 	dash = d
 	d.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:     "Maquette",
+		Title:     "Blueline",
 		Width:     1440,
 		Height:    900,
 		MinWidth:  900,
@@ -301,7 +301,7 @@ func (d *dashboard) view(c *ui.Context) {
 	applyAppearance(c)
 	ui.Column(c).Grow(1).FillHeight().Padding(24).Gap(16).Children(func() {
 		ui.Row(c).Gap(10).FillWidth().Children(func() {
-			components.Text(c, "MAQUETTE").Bold()
+			components.Text(c, "BLUELINE").Bold()
 			components.Button(c, "Projects", components.ButtonSecondary).OnClick(func() { d.documents = false })
 			ui.Column(c).Grow(1)
 			components.TextBox(c, &d.search, components.TextBoxOptions{}).Placeholder("Search documents…").Width(220)
@@ -337,7 +337,7 @@ func (d *dashboard) view(c *ui.Context) {
 		if len(cards) == 0 {
 			ui.Column(c).Grow(1).Center().Children(func() {
 				components.Text(c, "No documents yet")
-				components.Text(c, "Create a new document or open a .mqt file.").Wrap()
+				components.Text(c, "Create a new document or open a .ble file.").Wrap()
 			})
 			return
 		}
@@ -474,7 +474,7 @@ func (d *dashboard) thumbFor(card docCard) *ui.Bitmap {
 	if t != nil && t.mod.Equal(mod) {
 		return t.img
 	}
-	var doc *mqt.Document
+	var doc *ble.Document
 	if card.doc != nil {
 		doc = card.doc.Content()
 	} else {
@@ -483,7 +483,7 @@ func (d *dashboard) thumbFor(card docCard) *ui.Bitmap {
 			d.thumbs[key] = &docThumb{mod: mod}
 			return nil
 		}
-		doc, err = mqt.Parse(f, filepath.Dir(card.path))
+		doc, err = ble.Parse(f, filepath.Dir(card.path))
 		f.Close()
 		if err != nil {
 			d.thumbs[key] = &docThumb{mod: mod}
@@ -499,7 +499,7 @@ func (d *dashboard) thumbFor(card docCard) *ui.Bitmap {
 func reportError(err error) {
 	if err != nil {
 		errreport.Capture(err)
-		mygo.Dialog.Error("Maquette", err.Error())
+		mygo.Dialog.Error("Blueline", err.Error())
 	}
 }
 
@@ -731,7 +731,7 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 		return
 	}
 	if len(d.designs) == 0 {
-		d.projectState(c, "Your project is ready", "Create your first design. It will be saved in "+filepath.Base(p.Path)+"/.maquette/.", false)
+		d.projectState(c, "Your project is ready", "Create your first design. It will be saved in "+filepath.Base(p.Path)+"/.blueline/.", false)
 	} else {
 		d.resumeCard(c, colors, p)
 		d.missingFontsNotice(c, p.Path)
@@ -891,7 +891,7 @@ func (d *dashboard) addProjectDialog(c *ui.Context) {
 				components.Text(c, "Add a project").FontSize(24).Bold().Grow(1)
 				components.IconButton(c, lucide.X(), "Close Add project", components.IconButtonCompact).OnClick(func() { d.adding = false })
 			})
-			components.Text(c, "Choose your project folder. Your designs will live alongside your code, inside .maquette.").Wrap().TextColor(colors.muted)
+			components.Text(c, "Choose your project folder. Your designs will live alongside your code, inside .blueline.").Wrap().TextColor(colors.muted)
 		})
 		ui.Column(c).FillWidth().Gap(10).Children(func() {
 			components.Text(c, "Project folder").FontSize(13)
@@ -920,7 +920,7 @@ func (d *dashboard) addProjectDialog(c *ui.Context) {
 		ui.Column(c).FillWidth().Gap(14).Padding(20).Background(colors.bg).Border(1, colors.border).Radius(8).Children(func() {
 			text := "Choose a folder to preview storage"
 			if d.projectPath != "" {
-				text = filepath.Base(d.projectPath) + "/.maquette/"
+				text = filepath.Base(d.projectPath) + "/.blueline/"
 			}
 			ui.Row(c).Gap(8).Children(func() {
 				components.Icon(c, lucide.FolderClosed()).Size(16, 16).TextColor(colors.accent)
@@ -928,7 +928,7 @@ func (d *dashboard) addProjectDialog(c *ui.Context) {
 			})
 			components.Text(c, "This folder will be created in your project to hold designs and their assets.").Wrap().TextColor(colors.muted).FontSize(13)
 		})
-		components.Text(c, "Already has a .maquette folder? We'll open the designs that are there.").Wrap().TextColor(colors.muted).FontSize(12)
+		components.Text(c, "Already has a .blueline folder? We'll open the designs that are there.").Wrap().TextColor(colors.muted).FontSize(12)
 		if d.projectError != "" {
 			components.Text(c, d.projectError).Wrap().TextColor(c.Theme().Danger)
 		}
@@ -1073,7 +1073,7 @@ func (d *dashboard) runProjectDesignOperation(operation func(projects.Project) (
 // resumeProject brings an open window of the project forward, and
 // opens its last design when not.
 func (d *dashboard) resumeProject(p projects.Project, lastDesign string) {
-	if focusProject(mqt.CanonicalDocumentPath(p.Path)) {
+	if focusProject(ble.CanonicalDocumentPath(p.Path)) {
 		return
 	}
 	d.openProjectDesign(lastDesign)
@@ -1115,13 +1115,13 @@ func (d *dashboard) refreshProjectAvailability() {
 }
 
 // cliUpdateNotice is one muted line, shown only when the installed
-// maquette-cli differs from this app's.
+// blueline-cli differs from this app's.
 func (d *dashboard) cliUpdateNotice(c *ui.Context, colors chromePalette) {
 	if !d.cli.needsUpdate() {
 		return
 	}
 	ui.Row(c).FillWidth().Padding(6, 40).Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Text(c, "The installed maquette-cli is out of date.").FontSize(12).TextColor(colors.muted)
+		components.Text(c, "The installed blueline-cli is out of date.").FontSize(12).TextColor(colors.muted)
 		components.Button(c, "Update", components.ButtonGhost).FontSize(12).Disabled(d.cli.busy).OnClick(func() { d.cli.install(d.win) })
 	})
 }

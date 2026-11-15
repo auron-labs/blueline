@@ -5,13 +5,13 @@ package toolhost
 // contract in mcp_tools.json.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/libraries"
+	"blueline/internal/libraries/seed"
+	"blueline/internal/session"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maquette/internal/libraries"
-	"maquette/internal/libraries/seed"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"slices"
 	"sync"
 )
@@ -29,11 +29,11 @@ type Host struct {
 	libStore *libraries.Store // the component library store; nil is the per-user one
 
 	hooked   map[*session.Session]bool // library sessions whose edits refresh consumers
-	openLibs openLibraries             // unsaved contents of open .lib.mqt designs, for importing designs
+	openLibs openLibraries             // unsaved contents of open .lib.ble designs, for importing designs
 
 	disk diskSync // a headless host's check of its open designs against their files
 
-	failedSnippets map[string]string // editId → latest failed execute snippet, kept for `edits` retries
+	failedSnippets map[string]string            // editId → latest failed execute snippet, kept for `edits` retries
 	helpers        map[string]map[string]string // client → helper name → source, run before each of its execute snippets
 	editSeq        int
 }
@@ -155,7 +155,7 @@ func (c *toolCall) appState() (any, error) {
 	if c.headless() {
 		mode = "headless"
 	}
-	state := map[string]any{"app": "maquette", "mode": mode, "documents": docs}
+	state := map[string]any{"app": "blueline", "mode": mode, "documents": docs}
 	if project, err := c.project(c.turn); err == nil {
 		if vendored := c.projectLibraries(project); len(vendored) > 0 {
 			state["libraries"] = vendored
@@ -173,12 +173,12 @@ const maxListedImages = 20
 func imageLayers(s *session.Session) []map[string]any {
 	var images []map[string]any
 	laid := s.Layout()
-	s.Doc.EachNode(func(n *mqt.Node) bool {
+	s.Doc.EachNode(func(n *ble.Node) bool {
 		if len(images) >= maxListedImages {
 			return false
 		}
-		hasImage := slices.ContainsFunc(mqt.FillList(n.Props["fill"]), func(paint any) bool {
-			return mqt.PaintType(paint) == mqt.PaintImageType && mqt.PaintEnabled(paint)
+		hasImage := slices.ContainsFunc(ble.FillList(n.Props["fill"]), func(paint any) bool {
+			return ble.PaintType(paint) == ble.PaintImageType && ble.PaintEnabled(paint)
 		})
 		if !hasImage {
 			return true

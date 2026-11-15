@@ -5,7 +5,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Edit Maquette design"
+   "title": "Edit Blueline design"
   },
   "description": "Use read_skill {path:\"execute.md\"} if you don't have execute documentation",
   "inputSchema": {
@@ -45,7 +45,7 @@
      "type": "array"
     },
     "filePath": {
-     "description": "An optional file path to access a .mqt file.",
+     "description": "An optional file path to access a .ble file.",
      "type": "string"
     },
     "input": {
@@ -72,7 +72,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Define Maquette execute helpers"
+   "title": "Define Blueline execute helpers"
   },
   "inputSchema": {
    "type": "object",
@@ -98,9 +98,9 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Get Maquette app state"
+   "title": "Get Blueline app state"
   },
-  "description": "Get info about the current state of the Maquette app, open documents (with each design's metadata), current user selections and other essential information to get started on a task. `mode` is \"app\" when the Maquette app is running and \"headless\" when it is not: then designs are edited as files, nothing is shown live, changes are written by `save`, and the browser tool is unavailable.",
+  "description": "Get info about the current state of the Blueline app, open documents (with each design's metadata), current user selections and other essential information to get started on a task. `mode` is \"app\" when the Blueline app is running and \"headless\" when it is not: then designs are edited as files, nothing is shown live, changes are written by `save`, and the browser tool is unavailable.",
   "inputSchema": {
    "properties": {},
    "required": [],
@@ -114,9 +114,9 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Get Maquette style"
+   "title": "Get Blueline style"
   },
-  "description": "Load visual style archetypes for working with .mqt files. Styles provide reference variables and modes; they do not save anything.\n\nUsage:\n1. get_style(): list available styles\n2. get_style({ name }): load a style",
+  "description": "Load visual style archetypes for working with .ble files. Styles provide reference variables and modes; they do not save anything.\n\nUsage:\n1. get_style(): list available styles\n2. get_style({ name }): load a style",
   "inputSchema": {
    "properties": {
     "filePath": {
@@ -139,9 +139,9 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Read Maquette skill"
+   "title": "Read Blueline skill"
   },
-  "description": "Read the Maquette skill that teaches how to design on the Maquette canvas.\n\nUsage:\n1. read_skill(): returns a short index that names the reference file for each kind of task\n2. read_skill({ path }): read a file named in the index (e.g. \"execute.md\")\n\nRead only the files your task needs, each once.",
+  "description": "Read the Blueline skill that teaches how to design on the Blueline canvas.\n\nUsage:\n1. read_skill(): returns a short index that names the reference file for each kind of task\n2. read_skill({ path }): read a file named in the index (e.g. \"execute.md\")\n\nRead only the files your task needs, each once.",
   "inputSchema": {
    "properties": {
     "path": {
@@ -160,13 +160,13 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Save Maquette design"
+   "title": "Save Blueline design"
   },
   "description": "Save an open document to its file. Call after edits that should be written to disk. Designs that execute or get_style opened, and designs from create_design, open_design and rename_design, are open documents.",
   "inputSchema": {
    "properties": {
     "filePath": {
-     "description": "The file path of the open .mqt document to save.",
+     "description": "The file path of the open .ble document to save.",
      "type": "string"
     }
    },
@@ -179,13 +179,13 @@
  },
  {
   "name": "create_design",
-  "description": "Create a new design in the project's .maquette folder and open it in Maquette. Returns its filePath for use with execute, get_style and save. Pass designSystem to bind the design to a design system in the project. The project is the Agent panel's project, otherwise the project of the focused editor window, otherwise the project selected on the dashboard.",
+  "description": "Create a new design in the project's .blueline folder and open it in Blueline. Returns its filePath for use with execute, get_style and save. Pass designSystem to bind the design to a design system in the project. The project is the Agent panel's project, otherwise the project of the focused editor window, otherwise the project selected on the dashboard.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Create Maquette design"
+   "title": "Create Blueline design"
   },
   "inputSchema": {
    "type": "object",
@@ -206,13 +206,13 @@
  },
  {
   "name": "list_designs",
-  "description": "List the designs and design systems in the project's .maquette folder. Each design reports its filePath, screens, its metadata (text the person attached, such as the route or URL the design matches), whether it is open in the editor, and the name of the design system it is attached to (pass that name as designSystem to create_design). Use the filePath values with open_design, rename_design, execute, get_style and save.",
+  "description": "List the designs and design systems in the project's .blueline folder. Each design reports its filePath, screens, its metadata (text the person attached, such as the route or URL the design matches), whether it is open in the editor, and the name of the design system it is attached to (pass that name as designSystem to create_design). Use the filePath values with open_design, rename_design, execute, get_style and save.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "List Maquette designs"
+   "title": "List Blueline designs"
   },
   "inputSchema": {
    "type": "object",
@@ -222,20 +222,20 @@
  },
  {
   "name": "open_design",
-  "description": "Open an existing design of a Maquette project in the editor, or focus it when it is already open, and return its filePath. execute and get_style also open a closed design themselves.",
+  "description": "Open an existing design of a Blueline project in the editor, or focus it when it is already open, and return its filePath. execute and get_style also open a closed design themselves.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Open Maquette design"
+   "title": "Open Blueline design"
   },
   "inputSchema": {
    "type": "object",
    "properties": {
     "filePath": {
      "type": "string",
-     "description": "Absolute path of a .mqt design in a Maquette project, as listed by list_designs."
+     "description": "Absolute path of a .ble design in a Blueline project, as listed by list_designs."
     }
    },
    "required": [
@@ -251,7 +251,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Rename Maquette design"
+   "title": "Rename Blueline design"
   },
   "inputSchema": {
    "type": "object",
@@ -279,7 +279,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Delete Maquette design"
+   "title": "Delete Blueline design"
   },
   "inputSchema": {
    "type": "object",
@@ -296,13 +296,13 @@
  },
  {
   "name": "create_design_system",
-  "description": "Create an empty design system (a .lib.mqt file) in the project's .maquette folder and open it in Maquette. Returns its filePath, and the designSystem name to pass to create_design so a design is bound to it. Fails when the project already has a design system with that name. The project is chosen as for create_design.",
+  "description": "Create an empty design system (a .lib.ble file) in the project's .blueline folder and open it in Blueline. Returns its filePath, and the designSystem name to pass to create_design so a design is bound to it. Fails when the project already has a design system with that name. The project is chosen as for create_design.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Create Maquette design system"
+   "title": "Create Blueline design system"
   },
   "inputSchema": {
    "type": "object",
@@ -319,25 +319,25 @@
  },
  {
   "name": "update_design_system",
-  "description": "Edit a design system (.lib.mqt) with structured operations: add, change, rename and remove tokens (including per-mode values and aliases), add and remove modes, edit text styles, the overview and component notes, and scale number tokens. The operations apply in order as one validated, undoable edit: if any fails, nothing changes and the error names its index. Each operation must leave every token, text style and binding in the system resolving in every mode. The system is opened in Maquette if it is closed. Returns the resulting tokens, modes, text styles and components, plus renamedIn (designs rewritten for a renamed token), stillReferencedBy (designs that still bind a removed token) and consumerErrors (designs that could not be rewritten). scaleTokens multiplies number tokens by a factor and rounds them. Changing token values or modes affects every design using the system, so do it when the request asks for that change. Open designs that use the system show unsaved edits at once. Save the system and each design in renamedIn to keep the changes on disk. Reusable components are edited with execute on the library file.",
+  "description": "Edit a design system (.lib.ble) with structured operations: add, change, rename and remove tokens (including per-mode values and aliases), add and remove modes, edit text styles, the overview and component notes, and scale number tokens. The operations apply in order as one validated, undoable edit: if any fails, nothing changes and the error names its index. Each operation must leave every token, text style and binding in the system resolving in every mode. The system is opened in Blueline if it is closed. Returns the resulting tokens, modes, text styles and components, plus renamedIn (designs rewritten for a renamed token), stillReferencedBy (designs that still bind a removed token) and consumerErrors (designs that could not be rewritten). scaleTokens multiplies number tokens by a factor and rounds them. Changing token values or modes affects every design using the system, so do it when the request asks for that change. Open designs that use the system show unsaved edits at once. Save the system and each design in renamedIn to keep the changes on disk. Reusable components are edited with execute on the library file.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Update Maquette design system"
+   "title": "Update Blueline design system"
   },
   "inputSchema": {
    "type": "object",
    "properties": {
     "filePath": {
      "type": "string",
-     "description": "Absolute path of the design system (.lib.mqt) in the project's .maquette folder."
+     "description": "Absolute path of the design system (.lib.ble) in the project's .blueline folder."
     },
     "consumers": {
      "type": "boolean",
      "default": true,
-     "description": "Whether renameToken also rewrites the bindings in the project's designs that import this system (any alias). Default true: each such design is opened in Maquette and changed in one undoable edit, and the result lists them in renamedIn. Pass false to rename in the system alone; designs keep working through the retained old name. removeToken never changes designs."
+     "description": "Whether renameToken also rewrites the bindings in the project's designs that import this system (any alias). Default true: each such design is opened in Blueline and changed in one undoable edit, and the result lists them in renamedIn. Pass false to rename in the system alone; designs keep working through the retained old name. removeToken never changes designs."
     },
     "operations": {
      "type": "array",
@@ -663,20 +663,20 @@
  },
  {
   "name": "attach_design_system",
-  "description": "Attach a design system of the project to a design, as Choose design system does in the editor: the design imports the system and uses it as its primary one, so its tokens, text styles and components resolve under the system's alias. One undoable edit; the design is opened in Maquette if it is closed. A design already attached to another system switches to the new one: every token binding and component instance whose name the new system also has is rebound to it, and the result's unmatched lists the old system's tokens and components still in use; the old import is kept so they still resolve. The design must be saved, and it reads the saved system file, so save the system first if you changed it. Design systems cannot be attached to.",
+  "description": "Attach a design system of the project to a design, as Choose design system does in the editor: the design imports the system and uses it as its primary one, so its tokens, text styles and components resolve under the system's alias. One undoable edit; the design is opened in Blueline if it is closed. A design already attached to another system switches to the new one: every token binding and component instance whose name the new system also has is rebound to it, and the result's unmatched lists the old system's tokens and components still in use; the old import is kept so they still resolve. The design must be saved, and it reads the saved system file, so save the system first if you changed it. Design systems cannot be attached to.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Attach Maquette design system"
+   "title": "Attach Blueline design system"
   },
   "inputSchema": {
    "type": "object",
    "properties": {
     "filePath": {
      "type": "string",
-     "description": "Absolute path of the design (not a .lib.mqt) in the project's .maquette folder."
+     "description": "Absolute path of the design (not a .lib.ble) in the project's .blueline folder."
     },
     "system": {
      "type": "string",
@@ -691,20 +691,20 @@
  },
  {
   "name": "import_tokens",
-  "description": "Import W3C design tokens JSON (DTCG 2025.10 subset: color, dimension in px, number, fontFamily, fontWeight, aliases) into a design system, using the editor's token import. Groups become dotted token names. Tokens go into one mode: the default mode, or mode, which is created from the default mode's values when it does not exist. Existing tokens of the same name and type are updated; conflicts and unsupported tokens are skipped and listed in diagnostics. One undoable edit; if the JSON is invalid or nothing can be imported, nothing changes. The system is opened in Maquette if it is closed. Open designs that use it show the result at once; call save to keep it on disk.",
+  "description": "Import W3C design tokens JSON (DTCG 2025.10 subset: color, dimension in px, number, fontFamily, fontWeight, aliases) into a design system, using the editor's token import. Groups become dotted token names. Tokens go into one mode: the default mode, or mode, which is created from the default mode's values when it does not exist. Existing tokens of the same name and type are updated; conflicts and unsupported tokens are skipped and listed in diagnostics. One undoable edit; if the JSON is invalid or nothing can be imported, nothing changes. The system is opened in Blueline if it is closed. Open designs that use it show the result at once; call save to keep it on disk.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Import Maquette design tokens"
+   "title": "Import Blueline design tokens"
   },
   "inputSchema": {
    "type": "object",
    "properties": {
     "filePath": {
      "type": "string",
-     "description": "Absolute path of the design system (.lib.mqt) in the project's .maquette folder."
+     "description": "Absolute path of the design system (.lib.ble) in the project's .blueline folder."
     },
     "tokens": {
      "type": "object",
@@ -727,20 +727,20 @@
  },
  {
   "name": "import_css_variables",
-  "description": "Import CSS custom properties (--name: value) from CSS text you read from the project (a stylesheet's :root, Tailwind v4 @theme, dark/light selectors) into a design system, using the same import as import_tokens. Declarations in :root, html, body, * or @theme go to the default mode (or mode); declarations under a dark or light selector (.dark, [data-theme=dark], @media (prefers-color-scheme: dark)) go to a Dark or Light mode, which is created from the default mode if the system lacks it. A system with no modes gets Light as its default when the CSS has a dark scheme. Values become typed tokens: colours (hex, rgb, hsl, oklch and bare H S% L% triplets convert to hex), px/rem sizes (rem is 16px), plain numbers, and other text (font stacks, shadows) as strings; var(--other) becomes an alias. Names stay as written (--color-primary becomes the token color-primary); rename with update_design_system. Re-importing updates tokens of the same name and type. Rules scoped to other selectors or media queries are skipped and listed in diagnostics. One undoable edit; invalid CSS or nothing importable changes nothing. The system is opened in Maquette if it is closed. Open designs that use it show the result at once; call save to keep it on disk.",
+  "description": "Import CSS custom properties (--name: value) from CSS text you read from the project (a stylesheet's :root, Tailwind v4 @theme, dark/light selectors) into a design system, using the same import as import_tokens. Declarations in :root, html, body, * or @theme go to the default mode (or mode); declarations under a dark or light selector (.dark, [data-theme=dark], @media (prefers-color-scheme: dark)) go to a Dark or Light mode, which is created from the default mode if the system lacks it. A system with no modes gets Light as its default when the CSS has a dark scheme. Values become typed tokens: colours (hex, rgb, hsl, oklch and bare H S% L% triplets convert to hex), px/rem sizes (rem is 16px), plain numbers, and other text (font stacks, shadows) as strings; var(--other) becomes an alias. Names stay as written (--color-primary becomes the token color-primary); rename with update_design_system. Re-importing updates tokens of the same name and type. Rules scoped to other selectors or media queries are skipped and listed in diagnostics. One undoable edit; invalid CSS or nothing importable changes nothing. The system is opened in Blueline if it is closed. Open designs that use it show the result at once; call save to keep it on disk.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Import CSS variables into a Maquette design system"
+   "title": "Import CSS variables into a Blueline design system"
   },
   "inputSchema": {
    "type": "object",
    "properties": {
     "filePath": {
      "type": "string",
-     "description": "Absolute path of the design system (.lib.mqt) in the project's .maquette folder."
+     "description": "Absolute path of the design system (.lib.ble) in the project's .blueline folder."
     },
     "css": {
      "type": "string",
@@ -769,14 +769,14 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Export Maquette design tokens"
+   "title": "Export Blueline design tokens"
   },
   "inputSchema": {
    "type": "object",
    "properties": {
     "filePath": {
      "type": "string",
-     "description": "Absolute path of the design system (.lib.mqt) in the project's .maquette folder."
+     "description": "Absolute path of the design system (.lib.ble) in the project's .blueline folder."
     },
     "axis": {
      "type": "string",
@@ -800,7 +800,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Delete Maquette design system"
+   "title": "Delete Blueline design system"
   },
   "inputSchema": {
    "type": "object",
@@ -817,13 +817,13 @@
  },
  {
   "name": "get_screenshot",
-  "description": "Render a design with Maquette's own renderer and return it as a PNG image, to check what you built. Without nodeId the whole design (every top-level node) is rendered; with nodeId only that node's region. Pass region {x, y, width, height} to crop to part of the design, for example to read small text: x and y are document coordinates as doc.bounds reports them, or relative to the node's top-left corner when nodeId is given; width and height must be greater than 0. Scale defaults to 1, or for a region to enough to fill about 1024 pixels (at most 4), and is limited to 0.1-4 and to 4096 pixels on the longer side. The reply also lists the image size, scale used, the rendered bounds in document coordinates and, with a region, the region. A design that is not open is opened first.",
+  "description": "Render a design with Blueline's own renderer and return it as a PNG image, to check what you built. Without nodeId the whole design (every top-level node) is rendered; with nodeId only that node's region. Pass region {x, y, width, height} to crop to part of the design, for example to read small text: x and y are document coordinates as doc.bounds reports them, or relative to the node's top-left corner when nodeId is given; width and height must be greater than 0. Scale defaults to 1, or for a region to enough to fill about 1024 pixels (at most 4), and is limited to 0.1-4 and to 4096 pixels on the longer side. The reply also lists the image size, scale used, the rendered bounds in document coordinates and, with a region, the region. A design that is not open is opened first.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Screenshot Maquette design"
+   "title": "Screenshot Blueline design"
   },
   "inputSchema": {
    "type": "object",
@@ -858,7 +858,7 @@
   },
   "_meta": {
    "ui": {
-    "resourceUri": "ui://maquette/design.html"
+    "resourceUri": "ui://blueline/design.html"
    }
   }
  },
@@ -870,7 +870,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Check Maquette design bindings"
+   "title": "Check Blueline design bindings"
   },
   "inputSchema": {
    "type": "object",
@@ -890,7 +890,7 @@
   },
   "_meta": {
    "ui": {
-    "resourceUri": "ui://maquette/design.html"
+    "resourceUri": "ui://blueline/design.html"
    }
   }
  },
@@ -902,7 +902,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "List Maquette comments"
+   "title": "List Blueline comments"
   },
   "inputSchema": {
    "type": "object",
@@ -918,7 +918,7 @@
   },
   "_meta": {
    "ui": {
-    "resourceUri": "ui://maquette/design.html"
+    "resourceUri": "ui://blueline/design.html"
    }
   }
  },
@@ -930,7 +930,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Add Maquette comment"
+   "title": "Add Blueline comment"
   },
   "inputSchema": {
    "type": "object",
@@ -962,7 +962,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Resolve Maquette comment"
+   "title": "Resolve Blueline comment"
   },
   "inputSchema": {
    "type": "object",
@@ -990,7 +990,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Set Maquette design metadata"
+   "title": "Set Blueline design metadata"
   },
   "inputSchema": {
    "type": "object",
@@ -1025,7 +1025,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Export Maquette design for agents"
+   "title": "Export Blueline design for agents"
   },
   "inputSchema": {
    "type": "object",
@@ -1046,13 +1046,13 @@
  },
  {
   "name": "browser",
-  "description": "Interact with a real website loaded in the app's integrated browser: open a URL, reproduce a page (or one element) as editable canvas layers, or read an element's DOM and styles back into the conversation. The user sees the browser pane while you drive it; it is opened if it is closed.\n\nParameters:\n- action (required):\n  - \"load-page\": load \"url\" in the browser pane. Returns when the load finishes or fails, with the page's final url and title.\n  - \"import-to-canvas\": reproduce the target as editable Maquette layers in the design. The response reports the imported top-level frame's id for use with the execute tool. Each imported node's \"context\" field holds the source element's tag. Colours, type and spacing that match the attached design system's tokens are bound to them.\n  - \"screenshot-to-canvas\": place a screenshot of the target on the canvas as an image layer, stored beside the design, and record the page's address as the design's \"url\" metadata. The response reports the layer's id.\n  - \"return-element\": return the target element's DOM and computed styles as JSON text so you can read and reuse it.\n  - \"return-screenshot\": return a screenshot of the target as an image, without changing the design. The target is captured by scrolling through it and joining the pieces, so fixed headers appear once.\n- filePath: the design whose window holds the browser. Optional when one design is open; a design that is not open is opened first.\n- target (default \"full-page\"): what to act on.\n  - \"full-page\": the whole page.\n  - \"query\": the element resolved from \"querySelector\".\n- querySelector: a CSS selector, required when target is \"query\".\n- url: an http(s) URL, required (and only used) when action is \"load-page\". Plain http loads only for localhost, 127.0.0.1 and [::1]; file: URLs are not loaded.\n\nUsage:\n- Call action \"load-page\" before the other actions so a page is loaded and visible.\n- localhost dev servers usually live-reload: when the page is already loaded, skip \"load-page\" and read the result directly; only reload with \"load-page\" if your change is not visible.\n- Prefer target \"query\" over \"full-page\" to keep imports and reads focused.\n- Be careful with \"return-element\" on \"body\"/\"html\" or broad selectors: a whole page's DOM can be huge. The result is capped, and says when it is. Query a specific section (e.g. \"header\", \".pricing\", \"#hero\").\n- Imported pages land as normal canvas nodes. Do NOT think in CSS/HTML afterwards: treat the result as a design and edit it with the execute tool like any other content.\n\nExamples:\n- Reproduce a hero section as editable layers: {action: \"load-page\", url: \"https://example.com\"}, then {action: \"import-to-canvas\", target: \"query\", querySelector: \"header.hero\"}.\n- Rebuild a component faithfully: {action: \"return-element\", target: \"query\", querySelector: \".pricing-card\"} to read its DOM and styles.",
+  "description": "Interact with a real website loaded in the app's integrated browser: open a URL, reproduce a page (or one element) as editable canvas layers, or read an element's DOM and styles back into the conversation. The user sees the browser pane while you drive it; it is opened if it is closed.\n\nParameters:\n- action (required):\n  - \"load-page\": load \"url\" in the browser pane. Returns when the load finishes or fails, with the page's final url and title.\n  - \"import-to-canvas\": reproduce the target as editable Blueline layers in the design. The response reports the imported top-level frame's id for use with the execute tool. Each imported node's \"context\" field holds the source element's tag. Colours, type and spacing that match the attached design system's tokens are bound to them.\n  - \"screenshot-to-canvas\": place a screenshot of the target on the canvas as an image layer, stored beside the design, and record the page's address as the design's \"url\" metadata. The response reports the layer's id.\n  - \"return-element\": return the target element's DOM and computed styles as JSON text so you can read and reuse it.\n  - \"return-screenshot\": return a screenshot of the target as an image, without changing the design. The target is captured by scrolling through it and joining the pieces, so fixed headers appear once.\n- filePath: the design whose window holds the browser. Optional when one design is open; a design that is not open is opened first.\n- target (default \"full-page\"): what to act on.\n  - \"full-page\": the whole page.\n  - \"query\": the element resolved from \"querySelector\".\n- querySelector: a CSS selector, required when target is \"query\".\n- url: an http(s) URL, required (and only used) when action is \"load-page\". Plain http loads only for localhost, 127.0.0.1 and [::1]; file: URLs are not loaded.\n\nUsage:\n- Call action \"load-page\" before the other actions so a page is loaded and visible.\n- localhost dev servers usually live-reload: when the page is already loaded, skip \"load-page\" and read the result directly; only reload with \"load-page\" if your change is not visible.\n- Prefer target \"query\" over \"full-page\" to keep imports and reads focused.\n- Be careful with \"return-element\" on \"body\"/\"html\" or broad selectors: a whole page's DOM can be huge. The result is capped, and says when it is. Query a specific section (e.g. \"header\", \".pricing\", \"#hero\").\n- Imported pages land as normal canvas nodes. Do NOT think in CSS/HTML afterwards: treat the result as a design and edit it with the execute tool like any other content.\n\nExamples:\n- Reproduce a hero section as editable layers: {action: \"load-page\", url: \"https://example.com\"}, then {action: \"import-to-canvas\", target: \"query\", querySelector: \"header.hero\"}.\n- Rebuild a component faithfully: {action: \"return-element\", target: \"query\", querySelector: \".pricing-card\"} to read its DOM and styles.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": true,
    "readOnlyHint": false,
-   "title": "Browse with Maquette"
+   "title": "Browse with Blueline"
   },
   "inputSchema": {
    "type": "object",
@@ -1102,7 +1102,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "List Maquette component libraries"
+   "title": "List Blueline component libraries"
   },
   "inputSchema": {
    "type": "object",
@@ -1117,13 +1117,13 @@
  },
  {
   "name": "create_library",
-  "description": "Create a new component library in the global store and open it. A library is a .lib.mqt file of reusable components (frames with reusable: true) plus a token contract: the tokens it needs from a design system, each with a default that the components reference as \"$name\". Returns its id and filePath: build components in that file with execute and save it, then add it to a project with add_library_to_project. Without `contract` the library starts with the tokens primary (color), radius (number) and font-sans (string); with it, those are replaced by the tokens you list. Pass starter instead to install a bundled Starter UI library: \"shadcn\" (Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog on a shadcn-style colour, radius and font contract) or \"uiarc\" (Button, Input, Card, Badge, Checkbox, Switch, Tabs, Dialog and Toast on UIArc's colour, radius and font tokens), both with light and dark defaults; it installs once and is never overwritten, and name, description and contract must then be omitted. Required: name, unless starter is given.",
+  "description": "Create a new component library in the global store and open it. A library is a .lib.ble file of reusable components (frames with reusable: true) plus a token contract: the tokens it needs from a design system, each with a default that the components reference as \"$name\". Returns its id and filePath: build components in that file with execute and save it, then add it to a project with add_library_to_project. Without `contract` the library starts with the tokens primary (color), radius (number) and font-sans (string); with it, those are replaced by the tokens you list. Pass starter instead to install a bundled Starter UI library: \"shadcn\" (Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog on a shadcn-style colour, radius and font contract) or \"uiarc\" (Button, Input, Card, Badge, Checkbox, Switch, Tabs, Dialog and Toast on UIArc's colour, radius and font tokens), both with light and dark defaults; it installs once and is never overwritten, and name, description and contract must then be omitted. Required: name, unless starter is given.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Create Maquette component library"
+   "title": "Create Blueline component library"
   },
   "inputSchema": {
    "type": "object",
@@ -1184,13 +1184,13 @@
  },
  {
   "name": "add_library_to_project",
-  "description": "Copy a global library into the project (vendor it) so designs can use it. The copy lives in the project's .maquette/libraries folder, keeps its source and revision so list_libraries and get_library_update can tell when the global library changes, and does not follow later changes by itself. Fails when the project already has that library. Save the global library first if you built it in this turn: the copy is of the saved file.",
+  "description": "Copy a global library into the project (vendor it) so designs can use it. The copy lives in the project's .blueline/libraries folder, keeps its source and revision so list_libraries and get_library_update can tell when the global library changes, and does not follow later changes by itself. Fails when the project already has that library. Save the global library first if you built it in this turn: the copy is of the saved file.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Add component library to Maquette project"
+   "title": "Add component library to Blueline project"
   },
   "inputSchema": {
    "type": "object",
@@ -1217,7 +1217,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Use component library in Maquette design"
+   "title": "Use component library in Blueline design"
   },
   "inputSchema": {
    "type": "object",
@@ -1245,7 +1245,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Stop using component library in Maquette design"
+   "title": "Stop using component library in Blueline design"
   },
   "inputSchema": {
    "type": "object",
@@ -1273,7 +1273,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Bind Maquette component library tokens"
+   "title": "Bind Blueline component library tokens"
   },
   "inputSchema": {
    "type": "object",
@@ -1336,7 +1336,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Preview Maquette component library update"
+   "title": "Preview Blueline component library update"
   },
   "inputSchema": {
    "type": "object",
@@ -1363,7 +1363,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Apply Maquette component library update"
+   "title": "Apply Blueline component library update"
   },
   "inputSchema": {
    "type": "object",
@@ -1392,7 +1392,7 @@
    "idempotentHint": false,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Mark Maquette node implemented"
+   "title": "Mark Blueline node implemented"
   },
   "description": "Record that a screen or component (a top-level node of a design, or a component) has been implemented in code, so drift between the design and the code can be detected later. Call it after implementing a design in code. It stamps the node's current design and the listed code files; calling it again on a linked node re-stamps it. codePaths is required for a new link; omitted for an existing link the code files are kept, and given they replace them. Each path is relative to the project root (or absolute) and must be an existing file inside the project. Only available in projects that track implementation. Nothing in the design changes.",
   "inputSchema": {
@@ -1427,7 +1427,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": true,
-   "title": "Get Maquette implementation status"
+   "title": "Get Blueline implementation status"
   },
   "description": "Report how the project's implemented designs stand against their code. Each link has filePath, nodeId, nodeName, status, code (path with changed and missing flags) and stampedAt. Statuses: \"in_sync\" (the design and the code match what was stamped); \"unverified\" (the design is unchanged but a code file changed or is missing: compare the code with the design, then re-stamp with mark_implemented if they do not visibly differ, or report the difference); \"design_ahead\" (the design changed since it was implemented: the code needs updating to the design, then re-stamp); \"design_missing\" (the design or node no longer exists). With filePath only that design's links are listed, and unlinked lists its screens and components (id, name) that have no link. Only available in projects that track implementation. Nothing is changed.",
   "inputSchema": {
@@ -1448,7 +1448,7 @@
    "idempotentHint": true,
    "openWorldHint": false,
    "readOnlyHint": false,
-   "title": "Remove Maquette implementation link"
+   "title": "Remove Blueline implementation link"
   },
   "description": "Remove the record that a screen or component was implemented in code, for example when the node is no longer meant to be implemented. The design and the code are not touched. Only available in projects that track implementation.",
   "inputSchema": {

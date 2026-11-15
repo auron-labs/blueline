@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-#MISE description="Record a timed CPU profile plus a heap snapshot from the running `mise run perf` app.\nframes.log records continuously from app launch until quit; this task is a separate window\n(PROFILE_SECONDS, default 20) during which you should pan/zoom/interact in the app.\nFiles go to the newest perf-out/<timestamp>/ as cpu-HHMMSS.pprof and heap-HHMMSS.pprof\n(HHMMSS = capture start), so repeated captures never overwrite each other.\nEach capture appends one line to captures.txt (start, end, files, address) in the same\n\"YYYY/MM/DD HH:MM:SS\" local clock format as frames.log, mapping capture windows to frames.log lines.\nEnv: PROFILE_SECONDS (default 20), MAQUETTE_PPROF (default 127.0.0.1:6060).\nInspect with: go tool pprof -http=:0 <file>"
+#MISE description="Record a timed CPU profile plus a heap snapshot from the running `mise run perf` app.\nframes.log records continuously from app launch until quit; this task is a separate window\n(PROFILE_SECONDS, default 20) during which you should pan/zoom/interact in the app.\nFiles go to the newest perf-out/<timestamp>/ as cpu-HHMMSS.pprof and heap-HHMMSS.pprof\n(HHMMSS = capture start), so repeated captures never overwrite each other.\nEach capture appends one line to captures.txt (start, end, files, address) in the same\n\"YYYY/MM/DD HH:MM:SS\" local clock format as frames.log, mapping capture windows to frames.log lines.\nEnv: PROFILE_SECONDS (default 20), BLUELINE_PPROF (default 127.0.0.1:6060).\nInspect with: go tool pprof -http=:0 <file>"
 set -eu
 secs="${PROFILE_SECONDS:-20}"
-addr="${MAQUETTE_PPROF:-127.0.0.1:6060}"
+addr="${BLUELINE_PPROF:-127.0.0.1:6060}"
 newest="$(ls -1 perf-out 2>/dev/null | sort | tail -n 1 || true)"
 if [ -z "$newest" ]; then
   echo "perf-out/ is missing or empty: start the app with 'mise run perf' first." >&2

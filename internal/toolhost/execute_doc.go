@@ -6,12 +6,12 @@ package toolhost
 // validated, undoable transaction.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"slices"
 	"strings"
 
@@ -20,7 +20,7 @@ import (
 
 // layoutBounds is the box of the laid-out node id names, in document
 // coordinates; nil when there is none.
-func layoutBounds(laid *mqt.LaidOut, id string) map[string]any {
+func layoutBounds(laid *ble.LaidOut, id string) map[string]any {
 	e := laid.Find(id)
 	if e == nil {
 		return nil
@@ -72,7 +72,7 @@ func scriptValue(v any) any {
 // schema's stroke is a list of fills, and such an object would save but paint
 // nothing.
 func strokeError(v any) error {
-	for _, f := range mqt.FillList(v) {
+	for _, f := range ble.FillList(v) {
 		m, ok := f.(map[string]any)
 		if !ok {
 			continue
@@ -104,7 +104,7 @@ func propError(key string, v any) error {
 
 // textStyleProps returns the token references of the named text style of the
 // design's own or attached system, qualified with the system's alias.
-func textStyleProps(d *mqt.Document, name string) (map[string]any, error) {
+func textStyleProps(d *ble.Document, name string) (map[string]any, error) {
 	context := d.DesignSystemContext()
 	if context == nil {
 		return nil, errors.New("this design has no design system, so it has no text styles")
@@ -130,11 +130,11 @@ func textStyleProps(d *mqt.Document, name string) (map[string]any, error) {
 // editor gives the content it puts in a slot. Without one the node has no
 // path in the instance to address it by.
 type specCompleter struct {
-	d     *mqt.Document
+	d     *ble.Document
 	newID func(prefix string) string
 }
 
-func newSpecCompleter(d *mqt.Document) *specCompleter { return &specCompleter{d: d} }
+func newSpecCompleter(d *ble.Document) *specCompleter { return &specCompleter{d: d} }
 
 // id allocates an id unused in the document. The allocator is made on first
 // use, since it reads every node.
@@ -188,7 +188,7 @@ func (c *specCompleter) node(typ string, props map[string]any) (map[string]any, 
 		props["children"] = completed
 	}
 	if desc, ok := props["descendants"].(map[string]any); ok && typ == "ref" {
-		completed, err := c.overrides(&mqt.Node{Type: typ, Props: props}, desc)
+		completed, err := c.overrides(&ble.Node{Type: typ, Props: props}, desc)
 		if err != nil {
 			return nil, err
 		}
@@ -200,7 +200,7 @@ func (c *specCompleter) node(typ string, props map[string]any) (map[string]any, 
 
 // overrides completes the descendants overrides desc of instance ref. An
 // override without its own type takes the type of the descendant it targets.
-func (c *specCompleter) overrides(ref *mqt.Node, desc map[string]any) (map[string]any, error) {
+func (c *specCompleter) overrides(ref *ble.Node, desc map[string]any) (map[string]any, error) {
 	var types map[string]string
 	out := make(map[string]any, len(desc))
 	for path, entry := range desc {
@@ -238,7 +238,7 @@ func (c *specCompleter) overrides(ref *mqt.Node, desc map[string]any) (map[strin
 // generate. A chosen id is how designs address the node, and how they place it
 // (`alias:id`) when it is a component, so it must be unused here and free of
 // the "/" of instance paths and the ":" of library references.
-func newNodeID(d *mqt.Document, typ string, props map[string]any, generate func(prefix string) string) (string, error) {
+func newNodeID(d *ble.Document, typ string, props map[string]any, generate func(prefix string) string) (string, error) {
 	v, ok := props["id"]
 	if !ok {
 		return generate(typ), nil
@@ -257,7 +257,7 @@ func newNodeID(d *mqt.Document, typ string, props map[string]any, generate func(
 // for, completed by specCompleter. A frame without a layout gets "none" so that
 // its children keep their own x and y; an absent layout would read as
 // horizontal auto layout.
-func newNode(d *mqt.Document, typ string, props map[string]any) (*mqt.Node, error) {
+func newNode(d *ble.Document, typ string, props map[string]any) (*ble.Node, error) {
 	for key, v := range props {
 		if err := propError(key, v); err != nil {
 			return nil, err
@@ -281,11 +281,11 @@ func newNode(d *mqt.Document, typ string, props map[string]any) (*mqt.Node, erro
 			props["layout"] = "none"
 		}
 	}
-	return &mqt.Node{Type: typ, ID: id, Props: props}, nil
+	return &ble.Node{Type: typ, ID: id, Props: props}, nil
 }
 
 // createFromCall implements doc.create(type, props, [parentId]).
-func createFromCall(d *mqt.Document, find func(string) *mqt.Node, args []goja.Value) (*mqt.Node, error) {
+func createFromCall(d *ble.Document, find func(string) *ble.Node, args []goja.Value) (*ble.Node, error) {
 	if len(args) < 2 {
 		return nil, errors.New("doc.create(type, props, [parentId]) needs a type and a props object")
 	}
@@ -299,7 +299,7 @@ func createFromCall(d *mqt.Document, find func(string) *mqt.Node, args []goja.Va
 			return nil, errors.New("doc.create: props must be an object")
 		}
 	}
-	var parent *mqt.Node
+	var parent *ble.Node
 	if len(args) > 2 && args[2].Export() != nil {
 		pid, ok := args[2].Export().(string)
 		if !ok {
@@ -322,14 +322,14 @@ func createFromCall(d *mqt.Document, find func(string) *mqt.Node, args []goja.Va
 // meas; find reads that document too; note reports the layers a helper
 // read or changed, for the canvas highlight. Methods that name a missing node or
 // an invalid change throw, which rolls the whole execute back.
-func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, find func(string) *mqt.Node, note func(write bool, ids ...string)) {
-	mustFind := func(id string) (*mqt.Node, error) {
+func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, find func(string) *ble.Node, note func(write bool, ids ...string)) {
+	mustFind := func(id string) (*ble.Node, error) {
 		if n := find(id); n != nil {
 			return n, nil
 		}
 		return nil, fmt.Errorf("no node %q", id)
 	}
-	mustParent := func(id any) (*mqt.Node, error) {
+	mustParent := func(id any) (*ble.Node, error) {
 		if id == nil {
 			return nil, nil //nolint:nilnil // a nil parent is the document root
 		}
@@ -339,7 +339,7 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		}
 		return mustFind(name)
 	}
-	mustInstance := func(id string) (*mqt.Node, error) {
+	mustInstance := func(id string) (*ble.Node, error) {
 		n, err := mustFind(id)
 		if err != nil {
 			return nil, err
@@ -350,7 +350,7 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		return n, nil
 	}
 	index := func(v any) (int, error) {
-		f, ok := mqt.Number(v)
+		f, ok := ble.Number(v)
 		if !ok || f != float64(int(f)) {
 			return 0, errors.New("index must be an integer")
 		}
@@ -386,8 +386,8 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 	// createTree(parentId, spec) builds spec = {type, ...props, children: [spec]}
 	// under parentId (null for the top level) and returns the root's id. Child
 	// x and y are relative to their parent.
-	var build func(parent *mqt.Node, spec any) (*mqt.Node, error)
-	build = func(parent *mqt.Node, spec any) (*mqt.Node, error) {
+	var build func(parent *ble.Node, spec any) (*ble.Node, error)
+	build = func(parent *ble.Node, spec any) (*ble.Node, error) {
 		m, ok := spec.(map[string]any)
 		typ, _ := m["type"].(string)
 		if !ok || typ == "" {
@@ -425,8 +425,8 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 	// tree([id], [depth]) → an outline small enough to read back from a design
 	// of thousands of layers: id, type, name and text content, with deeper
 	// levels reduced to a childCount.
-	var outline func(n *mqt.Node, depth int, props treeProps) map[string]any
-	outline = func(n *mqt.Node, depth int, props treeProps) map[string]any {
+	var outline func(n *ble.Node, depth int, props treeProps) map[string]any
+	outline = func(n *ble.Node, depth int, props treeProps) map[string]any {
 		entry := map[string]any{"id": n.ID, "type": n.Type}
 		if name := n.Str("name"); name != "" {
 			entry["name"] = name
@@ -516,7 +516,7 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		if err != nil {
 			return nil, err
 		}
-		height, ok := mqt.Number(value)
+		height, ok := ble.Number(value)
 		if !ok || height < 0 {
 			return nil, errors.New("height must be a number of at least 0")
 		}
@@ -528,7 +528,7 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		n.Set("height", height)
 		changed := []string{id}
 		for parent := n.Parent(); parent != nil; parent = parent.Parent() {
-			if h, ok := mqt.Number(parent.Props["height"]); ok {
+			if h, ok := ble.Number(parent.Props["height"]); ok {
 				parent.Set("height", max(h+delta, 0))
 				changed = append(changed, parent.ID)
 			}
@@ -585,8 +585,8 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		if err != nil {
 			return false, err
 		}
-		xf, okX := mqt.Number(x)
-		yf, okY := mqt.Number(y)
+		xf, okX := ble.Number(x)
+		yf, okY := ble.Number(y)
 		if !okX || !okY {
 			return false, errors.New("move needs numeric x and y")
 		}
@@ -656,10 +656,10 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 			}
 		}
 		cp.ReID(d.IDAllocator())
-		cp.Each(func(c *mqt.Node) bool { delete(c.Props, "reusable"); return true })
+		cp.Each(func(c *ble.Node) bool { delete(c.Props, "reusable"); return true })
 		for _, key := range []string{"x", "y"} {
 			if v, ok := o[key]; ok {
-				f, isNum := mqt.Number(v)
+				f, isNum := ble.Number(v)
 				if !isNum {
 					return "", fmt.Errorf("clone: %s must be a number", key)
 				}
@@ -791,7 +791,7 @@ func treePropsFrom(opts []map[string]any) (treeProps, error) {
 	return treeProps{}, errors.New("doc.tree props must be true or an array of property names")
 }
 
-func (p treeProps) addTo(entry map[string]any, n *mqt.Node) {
+func (p treeProps) addTo(entry map[string]any, n *ble.Node) {
 	if p.all {
 		for key, value := range n.Props {
 			entry[key] = scriptValue(value)
@@ -828,24 +828,24 @@ func scaleTargets(arg any) (ids []string, single bool, err error) {
 // scaleAnchor is the fixed point of a scale: opts.anchor is "topLeft" (the
 // default, the top-left of the targets' joint bounds), "center", or {x, y} in
 // document coordinates.
-func scaleAnchor(laid *mqt.LaidOut, ids []string, opts []map[string]any) (mqt.Point, error) {
+func scaleAnchor(laid *ble.LaidOut, ids []string, opts []map[string]any) (ble.Point, error) {
 	var anchor any = "topLeft"
 	if len(opts) > 0 && opts[0]["anchor"] != nil {
 		anchor = opts[0]["anchor"]
 	}
 	if m, ok := anchor.(map[string]any); ok {
-		x, okX := mqt.Number(m["x"])
-		y, okY := mqt.Number(m["y"])
+		x, okX := ble.Number(m["x"])
+		y, okY := ble.Number(m["y"])
 		if !okX || !okY {
-			return mqt.Point{}, errors.New("doc.scale anchor {x, y} needs numbers")
+			return ble.Point{}, errors.New("doc.scale anchor {x, y} needs numbers")
 		}
-		return mqt.Point{X: x, Y: y}, nil
+		return ble.Point{X: x, Y: y}, nil
 	}
-	var joint mqt.Rect
+	var joint ble.Rect
 	for i, id := range ids {
 		e := laid.Find(id)
 		if e == nil {
-			return mqt.Point{}, fmt.Errorf("no node %q to scale", id)
+			return ble.Point{}, fmt.Errorf("no node %q to scale", id)
 		}
 		box := laid.Boxes[e]
 		if i == 0 {
@@ -858,9 +858,9 @@ func scaleAnchor(laid *mqt.LaidOut, ids []string, opts []map[string]any) (mqt.Po
 	}
 	switch anchor {
 	case "topLeft":
-		return mqt.Point{X: joint.X, Y: joint.Y}, nil
+		return ble.Point{X: joint.X, Y: joint.Y}, nil
 	case "center":
-		return mqt.Point{X: joint.X + joint.W/2, Y: joint.Y + joint.H/2}, nil
+		return ble.Point{X: joint.X + joint.W/2, Y: joint.Y + joint.H/2}, nil
 	}
-	return mqt.Point{}, errors.New(`doc.scale anchor must be "topLeft", "center" or {x, y}`)
+	return ble.Point{}, errors.New(`doc.scale anchor must be "topLeft", "center" or {x, y}`)
 }

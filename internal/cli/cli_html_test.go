@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// writeHTMLDesign puts the markup package's sample design, as d.mqt, and its
+// writeHTMLDesign puts the markup package's sample design, as d.ble, and its
 // image in a new folder and returns the folder.
 func writeHTMLDesign(t *testing.T) string {
 	t.Helper()
@@ -14,7 +14,7 @@ func writeHTMLDesign(t *testing.T) string {
 	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "markup", "testdata"))); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(filepath.Join(dir, "design.mqt"), filepath.Join(dir, "d.mqt")); err != nil {
+	if err := os.Rename(filepath.Join(dir, "design.ble"), filepath.Join(dir, "d.ble")); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -22,7 +22,7 @@ func writeHTMLDesign(t *testing.T) string {
 
 func TestCLIExportHTMLOptions(t *testing.T) {
 	dir := writeHTMLDesign(t)
-	file := filepath.Join(dir, "d.mqt")
+	file := filepath.Join(dir, "d.ble")
 	site := filepath.Join(dir, "site")
 	for _, args := range [][]string{
 		{"export", file, "-f", "html", "-o", site, "--html-mode", "tailwind", "--scaffold", "project", "--assets", "files"},
@@ -49,7 +49,7 @@ func TestCLIExportHTMLOptions(t *testing.T) {
 
 func TestCLIExportReactOptions(t *testing.T) {
 	dir := writeHTMLDesign(t)
-	file := filepath.Join(dir, "d.mqt")
+	file := filepath.Join(dir, "d.ble")
 	if code := Run([]string{"export", file, "-f", "html", "--html-mode", "react-tailwind"}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}

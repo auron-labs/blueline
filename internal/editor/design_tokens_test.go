@@ -1,14 +1,14 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/projects"
+	"blueline/internal/session"
+	"blueline/internal/toolhost"
 	"bytes"
 	"encoding/json"
 	"fmt"
 	"image/png"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
-	"maquette/internal/toolhost"
 	"math"
 	"os"
 	"path/filepath"
@@ -25,16 +25,16 @@ const interchangeFixture = `{
  "ratio":{"$type":"number","$value":0.75},"untyped":{"$value":"{color.action}"}
 }`
 
-func tokenFixture(t *testing.T, data string) *mqt.TokenImport {
+func tokenFixture(t *testing.T, data string) *ble.TokenImport {
 	t.Helper()
-	parsed, err := mqt.ParseDesignTokens([]byte(data))
+	parsed, err := ble.ParseDesignTokens([]byte(data))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return parsed
 }
 
-func hasTokenDiagnostic(result *mqt.TokenImport, path, message string) bool {
+func hasTokenDiagnostic(result *ble.TokenImport, path, message string) bool {
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Path == path && strings.Contains(diagnostic.Message, message) {
 			return true
@@ -48,15 +48,15 @@ func TestTokenInterchangeSupportedRoundtripAndBindings(t *testing.T) {
 	if len(parsed.Tokens) != 7 || len(parsed.Diagnostics) != 0 || parsed.Tokens["untyped"].DTCGType != "color" || parsed.Tokens["color.action"].Value != "$color.accent" {
 		t.Fatalf("supported parse: %+v", parsed)
 	}
-	d := mqt.NewDesignSystem("Imported")
-	w := mqt.NewWorkspace(d)
-	if _, err := w.ImportDesignTokens(parsed, mqt.Theme{"mode": "Console"}, nil); err != nil {
+	d := ble.NewDesignSystem("Imported")
+	w := ble.NewWorkspace(d)
+	if _, err := w.ImportDesignTokens(parsed, ble.Theme{"mode": "Console"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := d.Eval("$color.accent", mqt.Theme{"mode": "Console"}); got != "#B5A8DB80" {
+	if got, _ := d.Eval("$color.accent", ble.Theme{"mode": "Console"}); got != "#B5A8DB80" {
 		t.Fatal(got)
 	}
-	data, report, err := mqt.ExportDesignTokens(d, mqt.Theme{"mode": "Console"})
+	data, report, err := ble.ExportDesignTokens(d, ble.Theme{"mode": "Console"})
 	if err != nil || len(report.Diagnostics) != 0 || bytes.Contains(data, []byte(`"$type": "string"`)) {
 		t.Fatalf("export: %s %+v %v", data, report, err)
 	}
@@ -70,23 +70,23 @@ func TestTokenInterchangeSupportedRoundtripAndBindings(t *testing.T) {
 		t.Fatal("units inferred incorrectly")
 	}
 	dir := t.TempDir()
-	path := filepath.Join(dir, "imported.lib.mqt")
+	path := filepath.Join(dir, "imported.lib.ble")
 	if err := os.WriteFile(path, []byte(must(d.Bytes())), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	consumer := mqt.NewDocument()
+	consumer := ble.NewDocument()
 	consumer.SetDir(dir)
-	consumer.ThemeOverride = mqt.Theme{"mode": "Console"}
-	if err := mqt.NewWorkspace(consumer).AttachDesignSystem(path); err != nil {
+	consumer.ThemeOverride = ble.Theme{"mode": "Console"}
+	if err := ble.NewWorkspace(consumer).AttachDesignSystem(path); err != nil {
 		t.Fatal(err)
 	}
-	consumer.AddChild(nil, &mqt.Node{ID: "frame", Type: "frame", Props: map[string]any{"width": 100., "height": 100.}})
+	consumer.AddChild(nil, &ble.Node{ID: "frame", Type: "frame", Props: map[string]any{"width": 100., "height": 100.}})
 	s := newCanvas(consumer)
 	s.Sel = []string{"frame"}
 	if err := s.applyToken("fill", "$imported:color.action"); err != nil {
 		t.Fatal(err)
 	}
-	if value, err := consumer.Eval(consumer.Children[0].Props["fill"], mqt.Theme{"mode": "Console"}); err != nil || value != "#B5A8DB80" {
+	if value, err := consumer.Eval(consumer.Children[0].Props["fill"], ble.Theme{"mode": "Console"}); err != nil || value != "#B5A8DB80" {
 		t.Fatalf("binding: %v %v", value, err)
 	}
 }
@@ -119,7 +119,7 @@ func TestTokenInterchangeDiagnosticsAndDependencyClosure(t *testing.T) {
 		}
 	}
 	for _, malformed := range []string{`{"x":{"$type":"number","$value":1},"x":{}}`, `{} {}`, `[]`, `{"x":`} {
-		if _, err := mqt.ParseDesignTokens([]byte(malformed)); err == nil {
+		if _, err := ble.ParseDesignTokens([]byte(malformed)); err == nil {
 			t.Fatalf("accepted malformed input %s", malformed)
 		}
 	}
@@ -128,11 +128,11 @@ func TestTokenInterchangeDiagnosticsAndDependencyClosure(t *testing.T) {
 func TestTokenInterchangeColorPrecisionAndBoundaries(t *testing.T) {
 	for _, value := range []float64{0, 0.001, 0.1, 0.5, 0.71, 0.999, 1} {
 		raw := map[string]any{"colorSpace": "srgb", "components": []any{value, value, value}, "alpha": value}
-		converted, _, err := mqt.ImportTokenValue("color", raw)
+		converted, _, err := ble.ImportTokenValue("color", raw)
 		if err != nil {
 			t.Fatal(err)
 		}
-		exported, err := mqt.ExportTokenValue("color", converted)
+		exported, err := ble.ExportTokenValue("color", converted)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -142,18 +142,18 @@ func TestTokenInterchangeColorPrecisionAndBoundaries(t *testing.T) {
 		}
 	}
 	for _, legacy := range []string{"#1G2", "#GG0000", "112233", "#123456junk", "#12345", "#1234567"} {
-		if _, err := mqt.TokenHex(legacy); err == nil {
+		if _, err := ble.TokenHex(legacy); err == nil {
 			t.Fatal("accepted", legacy)
 		}
 	}
-	if got, err := mqt.TokenHex("#abcd"); err != nil || got != "#AABBCCDD" {
+	if got, err := ble.TokenHex("#abcd"); err != nil || got != "#AABBCCDD" {
 		t.Fatalf("legacy: %s %v", got, err)
 	}
 	for _, tc := range []struct {
 		typ   string
 		value any
 	}{{"fontWeight", 0.}, {"fontWeight", 1001.}, {"fontWeight", "bold"}, {"fontFamily", []any{"Arial", "serif"}}, {"number", true}, {"dimension", map[string]any{"value": 0.}}, {"string", "value"}} {
-		if _, _, err := mqt.ImportTokenValue(tc.typ, tc.value); err == nil {
+		if _, _, err := ble.ImportTokenValue(tc.typ, tc.value); err == nil {
 			t.Fatalf("accepted %s %v", tc.typ, tc.value)
 		}
 	}
@@ -169,34 +169,34 @@ func TestTokenInterchangeLongAliasChainAndRealCycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	parsed := tokenFixture(t, string(data))
-	d := mqt.NewDesignSystem("Long aliases")
-	if _, err := mqt.NewWorkspace(d).ImportDesignTokens(parsed, mqt.Theme{}, nil); err != nil {
+	d := ble.NewDesignSystem("Long aliases")
+	if _, err := ble.NewWorkspace(d).ImportDesignTokens(parsed, ble.Theme{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := d.Eval("$v00", mqt.Theme{}); err != nil || tokenString(got) != "16" {
+	if got, err := d.Eval("$v00", ble.Theme{}); err != nil || tokenString(got) != "16" {
 		t.Fatalf("valid chain: %v %v", got, err)
 	}
 	d.Variables["v40"].Value = "$v00"
-	if _, err := d.Eval("$v00", mqt.Theme{}); err == nil || !strings.Contains(err.Error(), "cycle") {
+	if _, err := d.Eval("$v00", ble.Theme{}); err == nil || !strings.Contains(err.Error(), "cycle") {
 		t.Fatalf("real cycle: %v", err)
 	}
 }
 
 func TestTokenInterchangeModeMergeConflictsNotesAndUndo(t *testing.T) {
-	d := mqt.NewDesignSystem("Modes")
+	d := ble.NewDesignSystem("Modes")
 	d.Themes = map[string][]string{"mode": {"Cabinet", "Console"}}
-	d.Variables = map[string]*mqt.Variable{"x": {Type: "number", Value: 3.}, "other": {Type: "color", Value: "#123456"}}
-	d.DesignSystem().Tokens = map[string]mqt.TokenMetadata{"x": {Description: "Keep this note", DTCGType: "number"}}
-	w := mqt.NewWorkspace(d)
+	d.Variables = map[string]*ble.Variable{"x": {Type: "number", Value: 3.}, "other": {Type: "color", Value: "#123456"}}
+	d.DesignSystem().Tokens = map[string]ble.TokenMetadata{"x": {Description: "Keep this note", DTCGType: "number"}}
+	w := ble.NewWorkspace(d)
 	before := must(d.Bytes())
 	parsed := tokenFixture(t, `{"x":{"$type":"number","$value":8},"new":{"$type":"number","$value":4}}`)
-	if _, err := w.ImportDesignTokens(parsed, mqt.Theme{"mode": "Console"}, nil); err != nil {
+	if _, err := w.ImportDesignTokens(parsed, ble.Theme{"mode": "Console"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := d.Eval("$x", mqt.Theme{"mode": "Cabinet"}); got != 3. {
+	if got, _ := d.Eval("$x", ble.Theme{"mode": "Cabinet"}); got != 3. {
 		t.Fatal(got)
 	}
-	if _, ok := d.VariableValue("new", mqt.Theme{"mode": "Cabinet"}); ok {
+	if _, ok := d.VariableValue("new", ble.Theme{"mode": "Cabinet"}); ok {
 		t.Fatal("new mode-scoped token leaked into Cabinet")
 	}
 	if d.DesignSystem().Tokens["x"].Description != "Keep this note" {
@@ -206,27 +206,27 @@ func TestTokenInterchangeModeMergeConflictsNotesAndUndo(t *testing.T) {
 		t.Fatal("import is not one reversible transaction")
 	}
 	clear := tokenFixture(t, `{"x":{"$type":"number","$value":9,"$description":""}}`)
-	if _, err := w.ImportDesignTokens(clear, mqt.Theme{"mode": "New"}, nil); err != nil {
+	if _, err := w.ImportDesignTokens(clear, ble.Theme{"mode": "New"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if d.DesignSystem().Tokens["x"].Description != "" || len(d.Themes["mode"]) != 3 {
 		t.Fatal("explicit description/new mode lost")
 	}
 	conflicts := tokenFixture(t, `{"x":{"$type":"dimension","$value":{"value":4,"unit":"px"}},"alias":{"$value":"{x}"},"other":{"$type":"number","$value":3}}`)
-	plan := mqt.PlanTokenImport(d, conflicts)
+	plan := ble.PlanTokenImport(d, conflicts)
 	if len(plan.Tokens) != 0 || plan.Skipped != 3 {
 		t.Fatalf("conflicts: %+v", plan)
 	}
 	before = must(d.Bytes())
-	if _, err := w.ImportDesignTokens(conflicts, mqt.Theme{"mode": "Console"}, nil); err == nil || before != must(d.Bytes()) {
+	if _, err := w.ImportDesignTokens(conflicts, ble.Theme{"mode": "Console"}, nil); err == nil || before != must(d.Bytes()) {
 		t.Fatal("conflict changed document")
 	}
 }
 
 func TestTokenInterchangeExportOmissionsAndPathConflicts(t *testing.T) {
-	d := mqt.NewDesignSystem("Omissions")
-	d.Variables = map[string]*mqt.Variable{"a": {Type: "number", Value: 1.}, "a.b": {Type: "number", Value: 2.}, "parentAlias": {Type: "number", Value: "$a"}, "string": {Type: "string", Value: "hello"}, "bool": {Type: "boolean", Value: true}, "badAlias": {Type: "string", Value: "$string"}, "cycle1": {Type: "number", Value: "$cycle2"}, "cycle2": {Type: "number", Value: "$cycle1"}, "good": {Type: "number", Value: 0.75}}
-	data, result, err := mqt.ExportDesignTokens(d, mqt.Theme{})
+	d := ble.NewDesignSystem("Omissions")
+	d.Variables = map[string]*ble.Variable{"a": {Type: "number", Value: 1.}, "a.b": {Type: "number", Value: 2.}, "parentAlias": {Type: "number", Value: "$a"}, "string": {Type: "string", Value: "hello"}, "bool": {Type: "boolean", Value: true}, "badAlias": {Type: "string", Value: "$string"}, "cycle1": {Type: "number", Value: "$cycle2"}, "cycle2": {Type: "number", Value: "$cycle1"}, "good": {Type: "number", Value: 0.75}}
+	data, result, err := ble.ExportDesignTokens(d, ble.Theme{})
 	if err != nil || len(result.Tokens) != 2 || result.Skipped != 7 || !hasTokenDiagnostic(result, "#/a", "path conflict") {
 		t.Fatalf("export: %s %+v %v", data, result, err)
 	}
@@ -236,7 +236,7 @@ func TestTokenInterchangeExportOmissionsAndPathConflicts(t *testing.T) {
 }
 
 func TestTokenInterchangePreviewCancelPartialAndExport(t *testing.T) {
-	a, tt := newCatalogueTester(t, mqt.NewDesignSystem("Preview"), 1440, 900)
+	a, tt := newCatalogueTester(t, ble.NewDesignSystem("Preview"), 1440, 900)
 	source := `{"color":{"$type":"color","$value":"#8844CC"},"unsupported":{"$type":"shadow","$value":[]}}`
 	importTokens(a, "sample.tokens.json", []byte(source))
 	tt.Frame()
@@ -274,15 +274,15 @@ func TestTokenInterchangeAttachedImportUsesReopenedSource(t *testing.T) {
 	previous := appTools
 	appTools = toolhost.NewHost(appEnv{})
 	t.Cleanup(func() { appTools = previous })
-	path := filepath.Join(t.TempDir(), "source.lib.mqt")
-	first := session.New(mqt.NewDesignSystem("Source"))
+	path := filepath.Join(t.TempDir(), "source.lib.ble")
+	first := session.New(ble.NewDesignSystem("Source"))
 	first.Doc.SetDir(filepath.Dir(path))
 	if err := os.WriteFile(path, []byte(must(first.Doc.Bytes())), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	consumer := mqt.NewDocument()
+	consumer := ble.NewDocument()
 	consumer.SetDir(filepath.Dir(path))
-	if err := mqt.NewWorkspace(consumer).AttachDesignSystem(path); err != nil {
+	if err := ble.NewWorkspace(consumer).AttachDesignSystem(path); err != nil {
 		t.Fatal(err)
 	}
 	appTools.RegisterSession("", path, first)
@@ -298,7 +298,7 @@ func TestTokenInterchangeAttachedImportUsesReopenedSource(t *testing.T) {
 	if first.Doc.Variables["value"] != nil || first.WS.UndoLabel() != "" || second.Doc.Variables["value"] == nil || second.WS.UndoLabel() != "Import design tokens" || consumer.Variables["value"] != nil {
 		t.Fatal("import did not reach only the current source session and its history")
 	}
-	if cached := consumer.Library(consumer.Maquette.DesignSystemAlias); cached.Variables["value"] != nil {
+	if cached := consumer.Library(consumer.Blueline.DesignSystemAlias); cached.Variables["value"] != nil {
 		t.Fatal("import mutated the cached consumer library")
 	}
 	importTokens(a, "next.tokens.json", []byte(`{"value":{"$type":"number","$value":7}}`))
@@ -312,7 +312,7 @@ func TestTokenInterchangeAttachedImportUsesReopenedSource(t *testing.T) {
 	if before != must(second.Doc.Bytes()) {
 		t.Fatal("stale preview bypassed a new type conflict")
 	}
-	second.Doc.Maquette = nil
+	second.Doc.Blueline = nil
 	tt.Frame()
 	if !tt.HasText("0 supported tokens · 1 skipped tokens · 1 diagnostics") || !hasTokenDiagnostic(a.tokenExchange.plan, "#/value", "no longer") {
 		t.Fatal("source classification change was not reported safely")
@@ -325,9 +325,9 @@ func TestTokenInterchangeAttachedImportUsesReopenedSource(t *testing.T) {
 }
 
 func TestTokenInterchangeNewModeCopiesChosenExistingMode(t *testing.T) {
-	d := mqt.NewDesignSystem("Modes")
+	d := ble.NewDesignSystem("Modes")
 	d.Themes = map[string][]string{"mode": {"Cabinet", "Console"}}
-	d.Variables = map[string]*mqt.Variable{"unrelated": {Type: "number", Value: []any{map[string]any{"value": 10., "theme": map[string]any{"mode": "Cabinet"}}, map[string]any{"value": 20., "theme": map[string]any{"mode": "Console"}}}}}
+	d.Variables = map[string]*ble.Variable{"unrelated": {Type: "number", Value: []any{map[string]any{"value": 10., "theme": map[string]any{"mode": "Cabinet"}}, map[string]any{"value": 20., "theme": map[string]any{"mode": "Console"}}}}}
 	a, tt := newCatalogueTester(t, d, 1440, 900)
 	before := must(d.Bytes())
 	importTokens(a, "new.tokens.json", []byte(`{"incoming":{"$type":"number","$value":7}}`))
@@ -348,12 +348,12 @@ func TestTokenInterchangeNewModeCopiesChosenExistingMode(t *testing.T) {
 	tt.Press(x, y)
 	tt.Release(x, y)
 	for mode, want := range map[string]float64{"Cabinet": 10, "Console": 20, "Night": 20} {
-		got, err := d.Eval("$unrelated", mqt.Theme{"mode": mode})
-		if number, _ := mqt.Number(got); err != nil || number != want {
+		got, err := d.Eval("$unrelated", ble.Theme{"mode": mode})
+		if number, _ := ble.Number(got); err != nil || number != want {
 			t.Fatalf("%s: %v %v", mode, got, err)
 		}
 	}
-	if _, ok := d.VariableValue("incoming", mqt.Theme{"mode": "Console"}); ok {
+	if _, ok := d.VariableValue("incoming", ble.Theme{"mode": "Console"}); ok {
 		t.Fatal("new token escaped its destination mode")
 	}
 	if !a.cv.WS.Undo() || must(d.Bytes()) != before {
@@ -363,7 +363,7 @@ func TestTokenInterchangeNewModeCopiesChosenExistingMode(t *testing.T) {
 
 func TestTokenInterchangeNewSystemFilesAndExportFailures(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "new.lib.mqt")
+	path := filepath.Join(dir, "new.lib.ble")
 	if _, err := writeTokenSystem(nil, "Imported", path); err != nil {
 		t.Fatal(err)
 	}
@@ -371,19 +371,19 @@ func TestTokenInterchangeNewSystemFilesAndExportFailures(t *testing.T) {
 	if _, err := writeTokenSystem(nil, "Overwrite", path); err == nil || before != must(os.ReadFile(path)) {
 		t.Fatal("new system overwrote an existing file")
 	}
-	d, err := mqt.ReadDesignSystem(path)
+	d, err := ble.ReadDesignSystem(path)
 	if err != nil || d.DesignSystem().Title != "Imported" {
 		t.Fatalf("new system: %v %v", d, err)
 	}
-	w := mqt.NewWorkspace(d)
-	if _, err := w.ImportDesignTokens(tokenFixture(t, interchangeFixture), mqt.Theme{"mode": "Console"}, nil); err != nil {
+	w := ble.NewWorkspace(d)
+	if _, err := w.ImportDesignTokens(tokenFixture(t, interchangeFixture), ble.Theme{"mode": "Console"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !w.Undo() || len(d.Variables) != 0 {
 		t.Fatal("new-system import cannot undo to empty system")
 	}
 	p := projects.Project{Name: "Project", Path: dir}
-	if err := os.Mkdir(filepath.Join(dir, ".maquette"), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, ".blueline"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	one, err := writeTokenSystem(&p, "Project system", "")
@@ -391,7 +391,7 @@ func TestTokenInterchangeNewSystemFilesAndExportFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	two, err := writeTokenSystem(&p, "Project system", "")
-	if err != nil || one == two || !strings.HasSuffix(two, ".lib.mqt") {
+	if err != nil || one == two || !strings.HasSuffix(two, ".lib.ble") {
 		t.Fatalf("collision: %s %s %v", one, two, err)
 	}
 	output := filepath.Join(dir, "out.tokens.json")
@@ -411,9 +411,9 @@ func TestTokenInterchangeNewSystemFilesAndExportFailures(t *testing.T) {
 }
 
 func TestTokenInterchangeRenderedArtifacts(t *testing.T) {
-	dir := os.Getenv("MAQUETTE_TOKEN_ARTIFACT_DIR")
+	dir := os.Getenv("BLUELINE_TOKEN_ARTIFACT_DIR")
 	if dir == "" {
-		t.Skip("set MAQUETTE_TOKEN_ARTIFACT_DIR for conversion preview renders")
+		t.Skip("set BLUELINE_TOKEN_ARTIFACT_DIR for conversion preview renders")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -450,6 +450,6 @@ func TestTokenInterchangeRenderedArtifacts(t *testing.T) {
 // importTokens opens the token exchange on data as if the file at path had
 // been read.
 func importTokens(a *editorApp, path string, data []byte) {
-	source, err := mqt.ParseDesignTokens(data)
+	source, err := ble.ParseDesignTokens(data)
 	a.showTokenImport(path, source, err)
 }

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="Install Maquette and maquette-cli. macOS: builds the app (mise run dist), signs it with MAQUETTE_SIGN_IDENTITY (default: your Apple Development identity), replaces Maquette.app in MAQUETTE_APP_DIR (default /Applications) and links maquette-cli into MAQUETTE_BIN_DIR (default ~/.local/bin). Linux: installs the app for your user in ~/.local, links maquette-cli into MAQUETTE_BIN_DIR, and installs only maquette-cli when no desktop environment is installed. Windows (from Git Bash): runs the per-user installer and builds maquette-cli into MAQUETTE_BIN_DIR"
+#MISE description="Install Blueline and blueline-cli. macOS: builds the app (mise run dist), signs it with BLUELINE_SIGN_IDENTITY (default: your Apple Development identity), replaces Blueline.app in BLUELINE_APP_DIR (default /Applications) and links blueline-cli into BLUELINE_BIN_DIR (default ~/.local/bin). Linux: installs the app for your user in ~/.local, links blueline-cli into BLUELINE_BIN_DIR, and installs only blueline-cli when no desktop environment is installed. Windows (from Git Bash): runs the per-user installer and builds blueline-cli into BLUELINE_BIN_DIR"
 set -euo pipefail
 
 # On Windows this runs under Git Bash, where HOME may be unset.
-bin_dir="${MAQUETTE_BIN_DIR:-${HOME:-$USERPROFILE}/.local/bin}"
+bin_dir="${BLUELINE_BIN_DIR:-${HOME:-$USERPROFILE}/.local/bin}"
 
 goos="$(go env GOOS)"
 platform="$goos-$(go env GOARCH)"
@@ -21,8 +21,8 @@ linux_has_desktop() {
 
 build_cli() {
   mkdir -p "$bin_dir"
-  cli="$bin_dir/maquette-cli$(go env GOEXE)"
-  go build -ldflags "-X maquette/internal/errreport.dsn=${SENTRY_DSN:-}" -o "$cli" ./cmd/maquette-cli
+  cli="$bin_dir/blueline-cli$(go env GOEXE)"
+  go build -ldflags "-X blueline/internal/errreport.dsn=${SENTRY_DSN:-}" -o "$cli" ./cmd/blueline-cli
   echo "cli: $cli"
 }
 
@@ -30,17 +30,17 @@ if [ "$goos" = "linux" ]; then
   if linux_has_desktop; then
     mise run dist
     # install.sh puts the app and its desktop entry in ~/.local and refuses to run as root.
-    sh "dist/$platform/install.sh" "dist/$platform"/maquette-*-"$platform".tar.gz
+    sh "dist/$platform/install.sh" "dist/$platform"/blueline-*-"$platform".tar.gz
     mkdir -p "$bin_dir"
-    ln -sfn "$HOME/.local/maquette.app/maquette-cli" "$bin_dir/maquette-cli"
-    echo "cli: $bin_dir/maquette-cli -> $HOME/.local/maquette.app/maquette-cli"
+    ln -sfn "$HOME/.local/blueline.app/blueline-cli" "$bin_dir/blueline-cli"
+    echo "cli: $bin_dir/blueline-cli -> $HOME/.local/blueline.app/blueline-cli"
   else
-    echo "no desktop environment found: installing maquette-cli only"
+    echo "no desktop environment found: installing blueline-cli only"
     build_cli
   fi
 elif [ "$goos" = "windows" ]; then
   mise run dist
-  setup=(dist/"$platform"/maquette-setup-*-"$(go env GOARCH)".exe)
+  setup=(dist/"$platform"/blueline-setup-*-"$(go env GOARCH)".exe)
   if [ ! -f "${setup[0]}" ]; then
     echo "the installer is missing from dist/$platform: 'mise run dist' did not produce it." >&2
     exit 1
@@ -55,21 +55,21 @@ else
   # macOS keeps a granted permission such as Screen Recording by the app's
   # signing identity. An ad hoc signature changes with every build, so each
   # install would be a new app that has to be allowed again.
-  if [ -z "${MAQUETTE_SIGN_IDENTITY:-}" ]; then
-    MAQUETTE_SIGN_IDENTITY="$(security find-identity -v -p codesigning | grep -E '"(Apple Development|Mac Developer): ' | head -n1 | cut -d'"' -f2 || true)"
+  if [ -z "${BLUELINE_SIGN_IDENTITY:-}" ]; then
+    BLUELINE_SIGN_IDENTITY="$(security find-identity -v -p codesigning | grep -E '"(Apple Development|Mac Developer): ' | head -n1 | cut -d'"' -f2 || true)"
   fi
-  if [ -n "$MAQUETTE_SIGN_IDENTITY" ]; then
-    export MAQUETTE_SIGN_IDENTITY
-    echo "signing: $MAQUETTE_SIGN_IDENTITY"
+  if [ -n "$BLUELINE_SIGN_IDENTITY" ]; then
+    export BLUELINE_SIGN_IDENTITY
+    echo "signing: $BLUELINE_SIGN_IDENTITY"
   else
-    echo "warning: no Apple Development signing identity found; the app is signed ad hoc and macOS asks for Screen Recording again after every install. Set MAQUETTE_SIGN_IDENTITY to sign with another identity." >&2
+    echo "warning: no Apple Development signing identity found; the app is signed ad hoc and macOS asks for Screen Recording again after every install. Set BLUELINE_SIGN_IDENTITY to sign with another identity." >&2
   fi
   mise run dist
 
-  src="dist/$platform/Maquette.app"
-  app_dir="${MAQUETTE_APP_DIR:-/Applications}"
-  app="$app_dir/Maquette.app"
-  cli="$app/Contents/Resources/maquette-cli"
+  src="dist/$platform/Blueline.app"
+  app_dir="${BLUELINE_APP_DIR:-/Applications}"
+  app="$app_dir/Blueline.app"
+  cli="$app/Contents/Resources/blueline-cli"
 
   if [ ! -d "$src" ]; then
     echo "$src is missing: 'mise run dist' did not produce the app bundle." >&2
@@ -84,13 +84,13 @@ else
     echo "$cli is missing from the installed app." >&2
     exit 1
   fi
-  ln -sfn "$cli" "$bin_dir/maquette-cli"
+  ln -sfn "$cli" "$bin_dir/blueline-cli"
 
   echo "app: $app"
-  echo "cli: $bin_dir/maquette-cli -> $cli"
+  echo "cli: $bin_dir/blueline-cli -> $cli"
 fi
 
 case ":$PATH:" in
   *":$bin_dir:"*) ;;
-  *) echo "warning: $bin_dir is not on PATH; add it to your shell profile to run maquette-cli." >&2 ;;
+  *) echo "warning: $bin_dir is not on PATH; add it to your shell profile to run blueline-cli." >&2 ;;
 esac

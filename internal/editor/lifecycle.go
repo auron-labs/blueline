@@ -1,28 +1,28 @@
 package editor
 
 // lifecycle.go wires the pen document engine to mygo's document system:
-// .mqt files open as tabs of their project's editor window, with autosave,
+// .ble files open as tabs of their project's editor window, with autosave,
 // recovery, file watching and the standard File/Edit menus.
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/history"
+	"blueline/internal/projects"
+	"blueline/internal/session"
+	"blueline/internal/toolbus"
+	"blueline/internal/toolhost"
 	"bytes"
 	"io"
-	"maquette/internal/agent"
-	"maquette/internal/errreport"
-	"maquette/internal/history"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
-	"maquette/internal/toolbus"
-	"maquette/internal/toolhost"
 	"runtime"
 
 	"github.com/egoist/mygo"
 )
 
-var docs *mygo.Documents[*mqt.Document]
+var docs *mygo.Documents[*ble.Document]
 
-func sealedSnapshot(d *mqt.Document) *mqt.Document {
+func sealedSnapshot(d *ble.Document) *ble.Document {
 	if _, err := d.SealComponentLibrary(); err != nil {
 		errreport.Capture(err)
 	}
@@ -32,23 +32,23 @@ func sealedSnapshot(d *mqt.Document) *mqt.Document {
 // docs is built before Run, which the document service allows; makeWindow
 // refers to docs, so a variable initializer would be an initialization cycle.
 func init() {
-	docs = mygo.NewDocuments[*mqt.Document](mygo.DocumentsOptions[*mqt.Document]{
+	docs = mygo.NewDocuments[*ble.Document](mygo.DocumentsOptions[*ble.Document]{
 		Types: []mygo.DocumentType{
-			{Name: "Maquette Design", Extensions: []string{"mqt"}},
+			{Name: "Blueline Design", Extensions: []string{"ble"}},
 		},
-		New: func() *mqt.Document { return mqt.NewDocument() },
-		Read: func(r io.Reader) (*mqt.Document, error) {
-			return mqt.Parse(r, "")
+		New: func() *ble.Document { return ble.NewDocument() },
+		Read: func(r io.Reader) (*ble.Document, error) {
+			return ble.Parse(r, "")
 		},
-		Write: func(w io.Writer, d *mqt.Document) error {
+		Write: func(w io.Writer, d *ble.Document) error {
 			return d.Write(w)
 		},
 		// A component library records its revision and hash as it is written,
 		// and only when its content changed; the live document keeps them too.
 		Snapshot: sealedSnapshot,
 		// Equal makes undoing back to the saved text clear the dirty
-		// state: serialized .mqt output is deterministic.
-		Equal: func(a, b *mqt.Document) bool {
+		// state: serialized .ble output is deterministic.
+		Equal: func(a, b *ble.Document) bool {
 			var ba, bb bytes.Buffer
 			if a != nil {
 				_ = a.Write(&ba)
@@ -72,7 +72,7 @@ func Run() error {
 	}
 	mygo.Theme.SetSource(mygo.ThemeSource(appPrefs.Appearance))
 
-	mygo.App.SetName("Maquette")
+	mygo.App.SetName("Blueline")
 	moveLegacyHistory()
 
 	items := []*mygo.MenuItem{}
@@ -238,7 +238,7 @@ func focusedProject() *projects.Project {
 
 // makeWindow opens doc as a tab of its project's window, which it opens when
 // the project has none.
-func makeWindow(doc *mygo.Document[*mqt.Document]) *mygo.Window {
+func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	key := tabKeyFor(doc.Path())
 	pw := projectWindowFor(key)
 	if pw == nil {

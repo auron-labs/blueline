@@ -1,14 +1,14 @@
 package toolhost
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/ble"
+	"blueline/internal/history"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"context"
 	"encoding/json"
 	"errors"
-	"maquette/internal/agent"
-	"maquette/internal/history"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,7 +37,7 @@ func newDeleteFixture(t *testing.T) *deleteFixture {
 		t.Fatal(err)
 	}
 	f := &deleteFixture{project: registered[0], h: newTestHost(nil)}
-	f.system = writeSystemFixture(t, filepath.Join(root, ".maquette"), "Romlin")
+	f.system = writeSystemFixture(t, filepath.Join(root, ".blueline"), "Romlin")
 	if f.design, err = projects.CreateNamedDesign(f.project, "Old"); err != nil {
 		t.Fatal(err)
 	}
@@ -75,8 +75,8 @@ func TestDeleteDesignAsksFirst(t *testing.T) {
 	}
 
 	// Unsaved edits are part of the final version kept in history.
-	s := session.New(mqt.NewDocument())
-	s.Doc.AddChild(nil, &mqt.Node{ID: "unsaved", Type: "rectangle", Props: map[string]any{"width": 10., "height": 10.}})
+	s := session.New(ble.NewDocument())
+	s.Doc.AddChild(nil, &ble.Node{ID: "unsaved", Type: "rectangle", Props: map[string]any{"width": 10., "height": 10.}})
 	f.h.RegisterSession("", f.design, s)
 	want, err := s.Doc.Bytes()
 	if err != nil {
@@ -117,12 +117,12 @@ func TestDeleteDesignKeepsClosedDesignInHistory(t *testing.T) {
 func TestDeleteDesignRejectsWithoutAsking(t *testing.T) {
 	f := newDeleteFixture(t)
 	f.answer = agent.AllowOnce
-	other := filepath.Join(t.TempDir(), ".maquette", "other.mqt")
+	other := filepath.Join(t.TempDir(), ".blueline", "other.ble")
 	for name, path := range map[string]string{
 		"design system":  f.system,
-		"missing design": filepath.Join(filepath.Dir(f.design), "gone.mqt"),
+		"missing design": filepath.Join(filepath.Dir(f.design), "gone.ble"),
 		"outside":        other,
-		"relative":       "Old.mqt",
+		"relative":       "Old.ble",
 		"not a design":   filepath.Join(filepath.Dir(f.design), "notes.txt"),
 	} {
 		if _, err := f.deleteAs("", path); err == nil {
@@ -159,7 +159,7 @@ func TestDeleteDesignInAgentTurn(t *testing.T) {
 	}
 
 	// A turn cannot reach designs outside its project.
-	outside := filepath.Join(t.TempDir(), ".maquette", "other.mqt")
+	outside := filepath.Join(t.TempDir(), ".blueline", "other.ble")
 	if _, err := f.deleteAs(token, outside); err == nil || !strings.Contains(err.Error(), "outside this agent's scope") {
 		t.Fatalf("out of scope: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestDeleteDesignDoesNotHoldTheUIThread(t *testing.T) {
 	go func() { state <- resultText(t, callTool(t, cs, "get_app_state", nil)) }()
 	select {
 	case text := <-state:
-		if !strings.Contains(text, "maquette") {
+		if !strings.Contains(text, "blueline") {
 			t.Fatalf("get_app_state: %s", text)
 		}
 	case <-time.After(5 * time.Second):

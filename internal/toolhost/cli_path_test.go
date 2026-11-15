@@ -1,16 +1,16 @@
 package toolhost
 
 import (
+	"blueline/internal/projects"
 	"context"
 	"errors"
-	"maquette/internal/projects"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
-// isolateCLILookup clears MAQUETTE_CLI and the resource directory. The test
-// binary is not named maquette-cli, and no maquette-cli sits beside it.
+// isolateCLILookup clears BLUELINE_CLI and the resource directory. The test
+// binary is not named blueline-cli, and no blueline-cli sits beside it.
 func isolateCLILookup(t *testing.T) {
 	t.Helper()
 	t.Setenv(CLIEnv, "")
@@ -58,7 +58,7 @@ func TestCLIPathUsesCLIBesideExecutable(t *testing.T) {
 	}
 	beside := filepath.Join(filepath.Dir(exe), cliFile)
 	if _, err := os.Stat(beside); err == nil {
-		t.Skip("a maquette-cli already sits beside the test binary")
+		t.Skip("a blueline-cli already sits beside the test binary")
 	}
 	touch(t, beside)
 	t.Cleanup(func() {
@@ -74,7 +74,7 @@ func TestCLIPathUsesCLIBesideExecutable(t *testing.T) {
 
 func TestIsCLIName(t *testing.T) {
 	for path, want := range map[string]bool{
-		"/a/maquette-cli": true, "/a/maquette-cli.exe": true, "/a/maquette": false, "/a/maquette-cli-old": false,
+		"/a/blueline-cli": true, "/a/blueline-cli.exe": true, "/a/blueline": false, "/a/blueline-cli-old": false,
 	} {
 		if isCLIName(path) != want {
 			t.Errorf("isCLIName(%q) = %v, want %v", path, !want, want)

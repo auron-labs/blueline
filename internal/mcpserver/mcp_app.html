@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Maquette</title>
+<title>Blueline</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -65,7 +65,7 @@
 </style>
 </head>
 <body>
-<main id="app"><p class="meta">Waiting for Maquette…</p></main>
+<main id="app"><p class="meta">Waiting for Blueline…</p></main>
 <script>
 (() => {
   "use strict";
@@ -142,7 +142,7 @@
           const result = await callTool("get_screenshot", nodeId ? { filePath, nodeId } : { filePath });
           if (mine !== token) return;
           const image = imageOf(result);
-          if (!image) throw new Error("Maquette returned no image.");
+          if (!image) throw new Error("Blueline returned no image.");
           this.showImage(image, nodeId ? `Layer ${nodeId}` : baseName(filePath));
         } catch (error) {
           if (mine === token) box.replaceChildren(el("span", { class: "error meta" }, errorText(error)));
@@ -323,7 +323,7 @@
 
   request("ui/initialize", {
     protocolVersion: PROTOCOL_VERSION,
-    appInfo: { name: "Maquette", version: "1.0.0" },
+    appInfo: { name: "Blueline", version: "1.0.0" },
     appCapabilities: {},
   }).then((result) => {
     applyContext(result && result.hostContext);

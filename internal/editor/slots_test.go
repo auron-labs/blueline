@@ -1,9 +1,9 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"bytes"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +20,7 @@ const slotDoc = `{"version":"1","children":[
 
 func slotSession(t *testing.T) *canvas {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(slotDoc), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(slotDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,12 +69,12 @@ func TestSlotSuggestionsRoundTripThroughFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reloaded, err := mqt.Parse(strings.NewReader(string(data)), t.TempDir())
+	reloaded, err := ble.Parse(strings.NewReader(string(data)), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got []string
-	reloaded.EachNode(func(n *mqt.Node) bool {
+	reloaded.EachNode(func(n *ble.Node) bool {
 		if n.ID == "body" {
 			got, _ = n.Slot()
 		}
@@ -130,7 +130,7 @@ func TestInsertSuggestionIntoInstanceSlot(t *testing.T) {
 }
 
 func TestDesignSystemContextListsSlotSuggestions(t *testing.T) {
-	d := parseFixture(t, "romlin.mqt")
+	d := parseFixture(t, "romlin.ble")
 	card := d.Library("romlin").Components()[0]
 	card.Set("slot", []any{"button-primary"})
 	got := d.DesignSystemContext().Components["romlin:"+card.ID].Slots[card.ID]
@@ -164,7 +164,7 @@ func TestSlotMarkingIsNotExported(t *testing.T) {
 func TestPastingSeveralLayersIntoASlotGivesDistinctIDs(t *testing.T) {
 	s := slotSession(t)
 	for _, id := range []string{"x1", "x2"} {
-		s.Doc.AddChild(nil, &mqt.Node{Type: "rectangle", ID: id, Props: map[string]any{"width": 10.0, "height": 10.0}})
+		s.Doc.AddChild(nil, &ble.Node{Type: "rectangle", ID: id, Props: map[string]any{"width": 10.0, "height": 10.0}})
 	}
 	s.InvalidateLayout()
 	s.Sel = []string{"x1", "x2"}

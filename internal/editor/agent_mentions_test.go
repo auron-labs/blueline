@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"maquette/internal/projects"
-	"maquette/internal/toolhost"
+	"blueline/internal/projects"
+	"blueline/internal/toolhost"
 	"os"
 	"path/filepath"
 	"testing"
@@ -43,19 +43,19 @@ func TestMentionCandidatesListDesignsThenFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(".maquette/login.mqt")
-	write(".maquette/notes.md")
+	write(".blueline/login.ble")
+	write(".blueline/notes.md")
 	write("docs/brief.md")
 	write("node_modules/pkg/index.js")
 	write(".git/config")
-	write("stray.mqt")
+	write("stray.ble")
 
 	candidates := mentionCandidates(root, &projects.Project{Name: "p", Path: root})
 	got := make([]string, 0, len(candidates))
 	for _, c := range candidates {
 		got = append(got, c.rel)
 	}
-	want := []string{".maquette/login.mqt", "docs/brief.md"}
+	want := []string{".blueline/login.ble", "docs/brief.md"}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("candidates = %v, want %v", got, want)
 	}
@@ -65,10 +65,10 @@ func TestReferencedMentions(t *testing.T) {
 	root := "proj"
 	attached := []toolhost.Attachment{{Path: filepath.Join(root, "docs", "brief.md")}}
 	files, designs := referencedMentions(root,
-		[]string{".maquette/login.mqt", "docs/brief.md", "src/app.go", "removed.txt"},
-		"match @.maquette/login.mqt with @src/app.go and @docs/brief.md",
+		[]string{".blueline/login.ble", "docs/brief.md", "src/app.go", "removed.txt"},
+		"match @.blueline/login.ble with @src/app.go and @docs/brief.md",
 		attached)
-	if len(designs) != 1 || designs[0] != filepath.Join(root, ".maquette", "login.mqt") {
+	if len(designs) != 1 || designs[0] != filepath.Join(root, ".blueline", "login.ble") {
 		t.Errorf("designs = %v", designs)
 	}
 	if len(files) != 1 || files[0].Path != filepath.Join(root, "src", "app.go") {

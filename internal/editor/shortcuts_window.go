@@ -52,7 +52,7 @@ func shortcutsView(c *ui.Context, rows []shortcutRow, closeWindow func()) {
 			ui.Row(c.Key("shortcuts-icon")).Size(48, 48).Radius(10).Background(colors.subtle).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				components.Icon(c, lucide.Sparkles()).Size(24, 24).TextColor(colors.accent)
 			})
-			components.Text(c, "Maquette shortcuts").Bold().FontSize(18)
+			components.Text(c, "Blueline shortcuts").Bold().FontSize(18)
 		})
 		ui.Scroll(c.Key("shortcuts-rows")).Label("Shortcuts").Grow(1).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().Gap(8).Children(func() {

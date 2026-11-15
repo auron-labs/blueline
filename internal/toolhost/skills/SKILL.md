@@ -1,6 +1,6 @@
-# maquette design skill
+# blueline design skill
 
-You design in a native editor by calling its tools. Every change goes through `execute` or the project tools, which keep the editor, its undo history and the file in step. Do not read or write `.mqt` files yourself: the open document is often ahead of its file, and a direct write bypasses undo. The user watches the editor while you work and can undo each change.
+You design in a native editor by calling its tools. Every change goes through `execute` or the project tools, which keep the editor, its undo history and the file in step. Do not read or write `.ble` files yourself: the open document is often ahead of its file, and a direct write bypasses undo. The user watches the editor while you work and can undo each change.
 
 The tools' own descriptions give their parameters. The reference files below hold the rest, one topic per file; read one with `read_skill {path}` when your task reaches its topic. `execute.md` is enough for ordinary layer edits, including on a design with a design system attached.
 

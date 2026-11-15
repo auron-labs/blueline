@@ -1,0 +1,94 @@
+{
+  "version": "1",
+  "children": [
+    {
+      "id": "round-button",
+      "type": "frame",
+      "reusable": true,
+      "x": 0, "y": 0,
+      "layout": "horizontal",
+      "padding": [8, 16],
+      "cornerRadius": 9999,
+      "fill": "#EEEEEE",
+      "children": [
+        { "id": "label", "type": "text", "content": "Submit", "fill": "#000000" }
+      ]
+    },
+    {
+      "id": "alert",
+      "type": "frame",
+      "reusable": true,
+      "x": 0, "y": 120,
+      "layout": "vertical",
+      "padding": 16,
+      "gap": 8,
+      "fill": "#FFFFFF",
+      "children": [
+        { "id": "message", "type": "text", "content": "This is an alert!", "fill": "#000000" },
+        {
+          "id": "ok-button", "type": "ref", "ref": "round-button",
+          "descendants": { "label": { "content": "OK" } }
+        },
+        {
+          "id": "cancel-button", "type": "ref", "ref": "round-button",
+          "descendants": { "label": { "content": "Cancel" } }
+        }
+      ]
+    },
+    {
+      "id": "save-alert",
+      "type": "ref",
+      "ref": "alert",
+      "x": 0, "y": 320,
+      "descendants": {
+        "message": { "content": "You have unsaved changes. Do you want to save them?" },
+        "ok-button/label": { "content": "Save" },
+        "cancel-button/label": { "content": "Discard Changes", "fill": "#FF0000" }
+      }
+    },
+    {
+      "id": "sidebar",
+      "type": "frame",
+      "reusable": true,
+      "x": 420, "y": 0,
+      "layout": "vertical",
+      "children": [
+        { "id": "header", "type": "frame", "width": 200, "height": 40, "fill": "#FF0000" },
+        { "id": "content", "type": "frame", "width": 200, "height": 120, "fill": "#00FF00", "slot": ["round-button"] },
+        { "id": "footer", "type": "frame", "width": 200, "height": 40, "fill": "#0000FF" }
+      ]
+    },
+    {
+      "id": "menu-sidebar",
+      "type": "ref",
+      "ref": "sidebar",
+      "x": 420, "y": 240,
+      "descendants": {
+        "content": {
+          "children": [
+            { "id": "home-button", "type": "ref", "ref": "round-button", "descendants": { "label": { "content": "Home" } } },
+            { "id": "settings-button", "type": "ref", "ref": "round-button", "descendants": { "label": { "content": "Settings" } } },
+            { "id": "help-button", "type": "ref", "ref": "round-button", "descendants": { "label": { "content": "Help" } } }
+          ]
+        }
+      }
+    },
+    {
+      "id": "icon-button",
+      "type": "ref",
+      "ref": "round-button",
+      "reusable": true,
+      "x": 0, "y": 520,
+      "descendants": {
+        "label": {
+          "id": "icon",
+          "type": "icon",
+          "library": "lucide",
+          "icon": "check",
+          "width": 24, "height": 24,
+          "fill": "#000000"
+        }
+      }
+    }
+  ]
+}

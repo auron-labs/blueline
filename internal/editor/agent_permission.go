@@ -1,13 +1,13 @@
 package editor
 
-// The agent asks before it acts beyond Maquette's own tools: file writes, shell
+// The agent asks before it acts beyond Blueline's own tools: file writes, shell
 // commands and design deletion. The question is a card at the end of the
 // turn's transcript in the Agent panel of its window, and the turn waits for
 // the answer.
 
 import (
+	"blueline/internal/agent"
 	"context"
-	"maquette/internal/agent"
 	"math"
 	"slices"
 
@@ -89,12 +89,12 @@ func (a *editorApp) agentPermissionCard(c *ui.Context, colors chromePalette) {
 }
 
 // askInDialog asks for agents that run outside the Agent panel, such as a
-// terminal agent connected through `maquette-cli mcp`: they have no turn to show a
+// terminal agent connected through `blueline-cli mcp`: they have no turn to show a
 // card in, so a dialog over the focused editor window asks instead.
 func askInDialog(request agent.Permission) (agent.Decision, error) {
 	result, err := mygo.Dialog.Message(mygo.MessageOptions{
-		Parent: mygo.FocusedWindow(), Type: mygo.MessageWarning, Title: "Maquette",
-		Message: request.Title + "?", Detail: request.Detail + "\n\nAn agent connected to Maquette asked for this.",
+		Parent: mygo.FocusedWindow(), Type: mygo.MessageWarning, Title: "Blueline",
+		Message: request.Title + "?", Detail: request.Detail + "\n\nAn agent connected to Blueline asked for this.",
 		Buttons: []string{"Allow", "Deny"}, DefaultButton: 1, CancelButton: 1, DestructiveButtons: []int{0},
 	})
 	if err != nil {

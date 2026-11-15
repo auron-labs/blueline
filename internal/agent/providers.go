@@ -70,12 +70,12 @@ func CurrentProviderName(name string, providers []Provider) string {
 	return name
 }
 
-// toolServerName is how agents see Maquette's MCP server; ACP agents prefix tool
+// toolServerName is how agents see Blueline's MCP server; ACP agents prefix tool
 // names with it, which permission requests are matched on.
-const toolServerName = "maquette"
+const toolServerName = "blueline"
 
-// ToolServer is the stdio MCP server an agent launches to reach Maquette's tools:
-// `maquette-cli mcp`.
+// ToolServer is the stdio MCP server an agent launches to reach Blueline's tools:
+// `blueline-cli mcp`.
 type ToolServer struct {
 	Command string
 	Args    []string
@@ -104,7 +104,7 @@ type Request struct {
 	Model        string      // model ID from Options; empty uses the provider's own choice
 	Effort       string      // reasoning effort ID from Options; empty uses the model's default
 	OnEvent      func(Event) // optional; receives activity as it happens, from the goroutine running the turn
-	Permit       Permit      // optional; asks the user before ACP agents act beyond Maquette's tools. Without it they are refused.
+	Permit       Permit      // optional; asks the user before ACP agents act beyond Blueline's tools. Without it they are refused.
 }
 
 // Run sends one request using this provider's protocol and launch settings and
@@ -124,7 +124,7 @@ func (p Provider) Run(ctx context.Context, req Request) (string, error) {
 // codexConfig renders the server as per-invocation `-c` overrides. Codex
 // refuses tools annotated as destructive, such as delete_design, under its
 // non-interactive "never" approval policy unless the server's tools are
-// approved, so Maquette's own tools are approved here and nothing else is. The
+// approved, so Blueline's own tools are approved here and nothing else is. The
 // tool timeout is long because delete_design waits for the user's decision.
 func (s ToolServer) codexConfig(name string) []string {
 	quote := func(v any) string {

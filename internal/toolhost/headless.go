@@ -6,21 +6,21 @@ package toolhost
 // say so.
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/appdata"
+	"blueline/internal/ble"
+	"blueline/internal/history"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"errors"
 	"fmt"
 	"log"
-	"maquette/internal/agent"
-	"maquette/internal/appdata"
-	"maquette/internal/history"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"sync"
 )
 
-var errNoWindowToAsk = errors.New("there is no window to ask the user in; open the design in Maquette and retry")
+var errNoWindowToAsk = errors.New("there is no window to ask the user in; open the design in Blueline and retry")
 
 type headlessEnv struct {
 	host    *Host
@@ -156,13 +156,13 @@ func (h *Host) saveToFile(path string, s *session.Session) func() error {
 
 // WriteDesign writes d to path atomically. A component library records its
 // revision and hash as it is written, as the editor does (see SealComponentLibrary).
-func WriteDesign(path string, d *mqt.Document) error {
+func WriteDesign(path string, d *ble.Document) error {
 	_, err := writeDesign(path, d)
 	return err
 }
 
 // writeDesign is WriteDesign, returning the bytes it wrote.
-func writeDesign(path string, d *mqt.Document) ([]byte, error) {
+func writeDesign(path string, d *ble.Document) ([]byte, error) {
 	if _, err := d.SealComponentLibrary(); err != nil {
 		return nil, err
 	}
@@ -204,12 +204,12 @@ func (h *Host) Dirty() bool {
 
 // LoadDesign reads and parses the design file at path, resolving its imports
 // relative to the file.
-func LoadDesign(path string) (*mqt.Document, error) {
+func LoadDesign(path string) (*ble.Document, error) {
 	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return nil, fmt.Errorf("read design: %w", err)
 	}
 	defer func() { _ = f.Close() }()
 	abs, _ := filepath.Abs(filepath.Dir(path))
-	return mqt.Parse(f, abs)
+	return ble.Parse(f, abs)
 }

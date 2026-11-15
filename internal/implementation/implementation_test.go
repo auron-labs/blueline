@@ -1,7 +1,7 @@
 package implementation
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,16 +25,16 @@ const homeDesign = `{
   ]
 }`
 
-func parseDesign(t *testing.T) *mqt.Document {
+func parseDesign(t *testing.T) *ble.Document {
 	t.Helper()
-	d, err := mqt.Parse(strings.NewReader(homeDesign), t.TempDir())
+	d, err := ble.Parse(strings.NewReader(homeDesign), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	return d
 }
 
-func hashOf(t *testing.T, change func(*mqt.Document)) string {
+func hashOf(t *testing.T, change func(*ble.Document)) string {
 	t.Helper()
 	d := parseDesign(t)
 	change(d)
@@ -46,27 +46,27 @@ func hashOf(t *testing.T, change func(*mqt.Document)) string {
 }
 
 func TestDesignHashFollowsHowTheNodeRenders(t *testing.T) {
-	base := hashOf(t, func(*mqt.Document) {})
-	same := map[string]func(*mqt.Document){
-		"moving the root": func(d *mqt.Document) { d.FindLocal("home").Set("x", 900.0) },
-		"renaming layers": func(d *mqt.Document) {
+	base := hashOf(t, func(*ble.Document) {})
+	same := map[string]func(*ble.Document){
+		"moving the root": func(d *ble.Document) { d.FindLocal("home").Set("x", 900.0) },
+		"renaming layers": func(d *ble.Document) {
 			d.FindLocal("home").Set("name", "Landing")
 			d.FindLocal("title").Set("name", "Heading")
 		},
-		"a token's value":          func(d *mqt.Document) { d.Variables["color.text"].Value = "#000000" },
-		"the referenced component": func(d *mqt.Document) { d.FindLocal("button-label").Set("content", "Start") },
+		"a token's value":          func(d *ble.Document) { d.Variables["color.text"].Value = "#000000" },
+		"the referenced component": func(d *ble.Document) { d.FindLocal("button-label").Set("content", "Start") },
 	}
 	for name, change := range same {
 		if got := hashOf(t, change); got != base {
 			t.Errorf("%s changed the hash", name)
 		}
 	}
-	different := map[string]func(*mqt.Document){
-		"a fill":             func(d *mqt.Document) { d.FindLocal("home").Set("fill", "#000000") },
-		"text":               func(d *mqt.Document) { d.FindLocal("title").Set("content", "Hello") },
-		"a token binding":    func(d *mqt.Document) { d.FindLocal("title").Set("fill", "$color.accent") },
-		"a child's position": func(d *mqt.Document) { d.FindLocal("title").Set("x", 10.0) },
-		"an instance override": func(d *mqt.Document) {
+	different := map[string]func(*ble.Document){
+		"a fill":             func(d *ble.Document) { d.FindLocal("home").Set("fill", "#000000") },
+		"text":               func(d *ble.Document) { d.FindLocal("title").Set("content", "Hello") },
+		"a token binding":    func(d *ble.Document) { d.FindLocal("title").Set("fill", "$color.accent") },
+		"a child's position": func(d *ble.Document) { d.FindLocal("title").Set("x", 10.0) },
+		"an instance override": func(d *ble.Document) {
 			d.FindLocal("cta").Set("descendants", map[string]any{"button-label": map[string]any{"content": "Buy"}})
 		},
 	}
@@ -79,7 +79,7 @@ func TestDesignHashFollowsHowTheNodeRenders(t *testing.T) {
 
 func TestLinkableNodesAreScreensAndComponents(t *testing.T) {
 	d := parseDesign(t)
-	nested := &mqt.Node{ID: "nested-component", Type: "frame", Props: map[string]any{"reusable": true}}
+	nested := &ble.Node{ID: "nested-component", Type: "frame", Props: map[string]any{"reusable": true}}
 	d.AddChild(d.FindLocal("home"), nested)
 	for _, id := range []string{"home", "button", "nested-component"} {
 		if _, err := Linkable(d, id); err != nil {
@@ -105,11 +105,11 @@ type project struct {
 func newProject(t *testing.T, tracking bool) project {
 	t.Helper()
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, ".maquette"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, ".blueline"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	p := project{root: root, design: "Home.mqt"}
-	p.write(t, filepath.Join(".maquette", "Home.mqt"), homeDesign)
+	p := project{root: root, design: "Home.ble"}
+	p.write(t, filepath.Join(".blueline", "Home.ble"), homeDesign)
 	p.write(t, "src/Button.tsx", "export const Button = () => null\n")
 	if tracking {
 		if err := SetEnabled(root, true); err != nil {
@@ -190,12 +190,12 @@ func TestStatusIsDerivedFromDesignAndCode(t *testing.T) {
 	}
 
 	// The design changing wins over the code changing.
-	p.write(t, ".maquette/Home.mqt", strings.Replace(homeDesign, `"content": "Go"`, `"content": "Start"`, 1))
+	p.write(t, ".blueline/Home.ble", strings.Replace(homeDesign, `"content": "Go"`, `"content": "Start"`, 1))
 	if got := p.check(t); got.Status != DesignAhead {
 		t.Fatalf("changed design: %+v", got)
 	}
 
-	p.write(t, ".maquette/Home.mqt", strings.NewReplacer(`"id": "button"`, `"id": "primary"`, `"ref": "button"`, `"ref": "primary"`).Replace(homeDesign))
+	p.write(t, ".blueline/Home.ble", strings.NewReplacer(`"id": "button"`, `"id": "primary"`, `"ref": "button"`, `"ref": "primary"`).Replace(homeDesign))
 	if got := p.check(t); got.Status != DesignMissing {
 		t.Fatalf("missing node: %+v", got)
 	}
@@ -294,7 +294,7 @@ func TestFindProjectRootSkipsHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	if err := os.MkdirAll(filepath.Join(home, ".maquette", "socket"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, ".blueline", "socket"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(home, "Code", "app")

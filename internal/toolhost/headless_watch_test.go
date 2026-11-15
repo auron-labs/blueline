@@ -1,7 +1,7 @@
 package toolhost
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"os"
 	"strings"
 	"testing"
@@ -183,14 +183,14 @@ func TestHeadlessSeesChangedDesignSystem(t *testing.T) {
 	if _, text := call("save", map[string]any{"filePath": home}); text != "" {
 		t.Fatal(text)
 	}
-	system := root + "/.maquette/Romlin.lib.mqt"
+	system := root + "/.blueline/Romlin.lib.ble"
 	if _, text := call("open_design", map[string]any{"filePath": system}); text != "" {
 		t.Fatal(text)
 	}
 
-	d := mqt.NewDesignSystem("Romlin")
-	d.AddChild(nil, &mqt.Node{ID: "button", Type: "frame", Props: map[string]any{"reusable": true, "width": 120, "height": 40}})
-	d.AddChild(nil, &mqt.Node{ID: "banner", Type: "frame", Props: map[string]any{"reusable": true, "width": 300, "height": 60}})
+	d := ble.NewDesignSystem("Romlin")
+	d.AddChild(nil, &ble.Node{ID: "button", Type: "frame", Props: map[string]any{"reusable": true, "width": 120, "height": 40}})
+	d.AddChild(nil, &ble.Node{ID: "banner", Type: "frame", Props: map[string]any{"reusable": true, "width": 300, "height": 60}})
 	if err := WriteDesign(system, d); err != nil {
 		t.Fatal(err)
 	}

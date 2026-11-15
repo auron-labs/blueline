@@ -1,0 +1,246 @@
+{
+  "version": "1",
+  "themes": {
+    "mode": [
+      "Cabinet",
+      "Console"
+    ]
+  },
+  "variables": {
+    "palette.accent": {
+      "type": "color",
+      "value": "#B5A8DC"
+    },
+    "color.action.primary": {
+      "type": "color",
+      "value": "$palette.accent"
+    },
+    "color.surface.page": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#1F1C24",
+          "theme": {
+            "mode": "Cabinet"
+          }
+        },
+        {
+          "value": "#E8E5ED",
+          "theme": {
+            "mode": "Console"
+          }
+        }
+      ]
+    },
+    "color.surface.card": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#302A39",
+          "theme": {
+            "mode": "Cabinet"
+          }
+        },
+        {
+          "value": "#FFFFFF",
+          "theme": {
+            "mode": "Console"
+          }
+        }
+      ]
+    },
+    "color.ink": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#F4F0FA",
+          "theme": {
+            "mode": "Cabinet"
+          }
+        },
+        {
+          "value": "#24202C",
+          "theme": {
+            "mode": "Console"
+          }
+        }
+      ]
+    },
+    "space.md": {
+      "type": "number",
+      "value": 16
+    },
+    "radius.md": {
+      "type": "number",
+      "value": 8
+    },
+    "type.body.family": {
+      "type": "string",
+      "value": "DejaVu Sans"
+    },
+    "type.body.size": {
+      "type": "number",
+      "value": 14
+    },
+    "type.body.weight": {
+      "type": "number",
+      "value": 400
+    }
+  },
+  "blueline": {
+    "schemaVersion": 1,
+    "designSystem": {
+      "title": "Romlin",
+      "overview": "The RomM desktop client. Keep the interface neutral so game artwork supplies the color. Use lavender for the main action.",
+      "tokens": {
+        "palette.accent": {
+          "group": "Accent",
+          "description": "Lavender is the main action color.",
+          "dtcgType": "color"
+        },
+        "color.action.primary": {
+          "group": "Actions",
+          "description": "Use once per focused task.",
+          "dtcgType": "color"
+        },
+        "color.surface.page": {
+          "group": "Surface",
+          "description": "Default page background.",
+          "dtcgType": "color"
+        },
+        "color.surface.card": {
+          "group": "Surface",
+          "description": "Raised game cards.",
+          "dtcgType": "color"
+        },
+        "color.ink": {
+          "group": "Text",
+          "description": "Readable interface copy.",
+          "dtcgType": "color"
+        },
+        "space.md": {
+          "group": "Spacing",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "radius.md": {
+          "group": "Shape",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.body.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.body.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.body.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        }
+      },
+      "textStyles": {
+        "body": {
+          "group": "Text",
+          "description": "Default interface copy. Apply its token references together.",
+          "properties": {
+            "fontFamily": "$type.body.family",
+            "fontSize": "$type.body.size",
+            "fontWeight": "$type.body.weight",
+            "fill": "$color.ink"
+          }
+        }
+      },
+      "components": {
+        "button-primary": {
+          "group": "Actions",
+          "description": "Use for the main action."
+        },
+        "game-card": {
+          "group": "Library",
+          "description": "A game summary with a nested linked Button. Override text for the selected game."
+        }
+      }
+    }
+  },
+  "children": [
+    {
+      "id": "button-primary",
+      "type": "frame",
+      "name": "Button / Primary",
+      "reusable": true,
+      "width": 144,
+      "height": 44,
+      "layout": "horizontal",
+      "alignItems": "center",
+      "justifyContent": "center",
+      "fill": "$color.action.primary",
+      "cornerRadius": "$radius.md",
+      "children": [
+        {
+          "id": "button-label",
+          "type": "text",
+          "content": "Play",
+          "width": "fit_content",
+          "height": "fit_content",
+          "fontFamily": "$type.body.family",
+          "fontSize": "$type.body.size",
+          "fontWeight": "$type.body.weight",
+          "fill": "#24202C"
+        }
+      ]
+    },
+    {
+      "id": "game-card",
+      "type": "frame",
+      "name": "Game card",
+      "reusable": true,
+      "x": 0,
+      "y": 80,
+      "width": 328,
+      "height": 196,
+      "layout": "vertical",
+      "gap": "$space.md",
+      "padding": "$space.md",
+      "fill": "$color.surface.card",
+      "cornerRadius": "$radius.md",
+      "children": [
+        {
+          "id": "card-title",
+          "type": "text",
+          "content": "Library favorite",
+          "width": "fit_content",
+          "height": "fit_content",
+          "fontFamily": "$type.body.family",
+          "fontSize": 20,
+          "fontWeight": "$type.body.weight",
+          "fill": "$color.ink"
+        },
+        {
+          "id": "card-description",
+          "type": "text",
+          "content": "Pick up where you left off.",
+          "width": "fit_content",
+          "height": "fit_content",
+          "fontFamily": "$type.body.family",
+          "fontSize": "$type.body.size",
+          "fontWeight": "$type.body.weight",
+          "fill": "$color.ink"
+        },
+        {
+          "id": "nested-button",
+          "type": "ref",
+          "ref": "button-primary",
+          "descendants": {
+            "button-label": {
+              "content": "Launch"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

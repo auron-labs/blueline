@@ -2,7 +2,7 @@
 
 `execute {filePath, input, description}` evaluates `input` as JavaScript with a `doc` binding, inside a single undoable edit transaction. `description` (3-8 words, imperative, for example "Add pricing section") labels the undo step; without it the label is `MCP execute`. In the Agent panel, one turn's calls to a design merge into one undo step.
 
-Send exactly one of `input`, `inputFile`, or `editId` with `edits`. `inputFile` is the absolute path of a JavaScript file that runs exactly as `input` would; use it for a snippet too large to send inline, such as a generated `doc.createTree` spec. From a shell, `maquette-cli exec <file.mqt> <script.js|->` runs one snippet on a design file and saves it; when you are already connected over MCP, prefer `inputFile`, which keeps the work in one process.
+Send exactly one of `input`, `inputFile`, or `editId` with `edits`. `inputFile` is the absolute path of a JavaScript file that runs exactly as `input` would; use it for a snippet too large to send inline, such as a generated `doc.createTree` spec. From a shell, `blueline-cli exec <file.ble> <script.js|->` runs one snippet on a design file and saves it; when you are already connected over MCP, prefer `inputFile`, which keeps the work in one process.
 
 Code you need in several calls, such as a function that builds a nav item or a table row, goes in `define_helpers {name, source}` once: its source runs before each later `execute` snippet in this session with that call's `doc`, so the snippet can call its functions. Do not redeclare a helper's top-level names in a snippet. Helpers live in the session; keep code out of the design itself, where it would be saved with the file.
 
@@ -26,7 +26,7 @@ Methods for reading, building and rearranging. The others are in `restructure.md
 - `doc.createTree(parentId | null, spec)` builds a whole subtree in one call. `spec` is `{type, ...props, children: [spec]}`; child `x`/`y` are relative to their parent. It goes through `doc.create` for each node, returns the root id, and highlights every new layer.
 - `doc.set(id, key, value)` returns a bool. It cannot change a node's `id`, `type` or `children`.
 - `doc.remove(id)` returns a bool.
-- `doc.find(id)` is the node as it is written in the `.mqt` file (`id`, `type`, properties, nested `children`), or null. It reads serialized nodes; it does not expand component descendants.
+- `doc.find(id)` is the node as it is written in the `.ble` file (`id`, `type`, properties, nested `children`), or null. It reads serialized nodes; it does not expand component descendants.
 - `doc.children([id])` lists a node's direct child ids, or the top-level layers without an id; `doc.nodes()` is every node id in the design, flattened. `x`/`y` in `doc.create`, `doc.createTree` and `doc.move` are relative to the parent.
 - `doc.get(id)` is the node's stored properties plus `id`, `type` and its child ids; `doc.get(id, key)` is one of those values (variable references stay as written).
 - `doc.variables()` is the design's own variable map.

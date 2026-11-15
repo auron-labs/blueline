@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
-	"maquette/internal/session"
+	"blueline/internal/ble"
+	"blueline/internal/session"
 )
 
 // CombineSelection merges the selected shapes with a boolean operation as one
@@ -13,7 +13,7 @@ func (s *canvas) CombineSelection(op string) {
 	for i, e := range sel {
 		ids[i] = e.Node.ID
 	}
-	s.runPathEdit(session.BooleanLabels[op], func(d *mqt.Document) (*mqt.Node, error) { return session.BooleanShapes(d, s.Measurer(), op, ids) })
+	s.runPathEdit(session.BooleanLabels[op], func(d *ble.Document) (*ble.Node, error) { return session.BooleanShapes(d, s.Measurer(), op, ids) })
 }
 
 func (s *canvas) OutlineSelection() {
@@ -23,12 +23,12 @@ func (s *canvas) OutlineSelection() {
 		return
 	}
 	id := sel[0].Node.ID
-	s.runPathEdit("Outline stroke", func(d *mqt.Document) (*mqt.Node, error) { return session.OutlineStroke(d, s.Measurer(), id) })
+	s.runPathEdit("Outline stroke", func(d *ble.Document) (*ble.Node, error) { return session.OutlineStroke(d, s.Measurer(), id) })
 }
 
-func (s *canvas) runPathEdit(label string, edit func(d *mqt.Document) (*mqt.Node, error)) {
-	var created *mqt.Node
-	err := s.WS.Edit(label, func(d *mqt.Document) (err error) {
+func (s *canvas) runPathEdit(label string, edit func(d *ble.Document) (*ble.Node, error)) {
+	var created *ble.Node
+	err := s.WS.Edit(label, func(d *ble.Document) (err error) {
 		created, err = edit(d)
 		return err
 	})

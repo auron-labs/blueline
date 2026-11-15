@@ -7,20 +7,20 @@ package session
 
 import (
 	"archive/zip"
+	"blueline/internal/ble"
+	"blueline/internal/render"
 	"bytes"
 	"errors"
 	"fmt"
 	"image"
 	"image/png"
-	"maquette/internal/mqt"
-	"maquette/internal/render"
 	"os"
 
 	"github.com/egoist/mygo/ui"
 )
 
-func (s *Session) Slides() []*mqt.Expanded {
-	var out []*mqt.Expanded
+func (s *Session) Slides() []*ble.Expanded {
+	var out []*ble.Expanded
 	for _, e := range s.Layout().Roots {
 		if e.Node.Type == "frame" {
 			out = append(out, e)
@@ -68,8 +68,8 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 
 // renderNode draws one expanded subtree at scale into an image with a
 // transparent backdrop.
-func (s *Session) renderNode(e *mqt.Expanded, b mqt.Rect, scale float64) *image.RGBA {
+func (s *Session) renderNode(e *ble.Expanded, b ble.Rect, scale float64) *image.RGBA {
 	return paintRegion(b, scale, func(p *ui.Painter) {
-		render.Draw(s.Doc, p, s.Layout().Boxes, []*mqt.Expanded{e}, render.Measurer{Painter: p}, s.images, scale)
+		render.Draw(s.Doc, p, s.Layout().Boxes, []*ble.Expanded{e}, render.Measurer{Painter: p}, s.images, scale)
 	})
 }

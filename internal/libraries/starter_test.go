@@ -1,7 +1,7 @@
 package libraries
 
 import (
-	"maquette/internal/libraries/seed"
+	"blueline/internal/libraries/seed"
 	"os"
 	"path/filepath"
 	"testing"

@@ -1,9 +1,9 @@
 package editor
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/history"
 	"image/color"
-	"maquette/internal/history"
-	"maquette/internal/mqt"
 	"strings"
 	"testing"
 	"time"
@@ -29,13 +29,13 @@ func newCompareEditor(t *testing.T) *editorApp {
 	return a
 }
 
-func addSwatch(d *mqt.Document) {
-	d.AddChild(d.Find("screen"), &mqt.Node{ID: "swatch", Type: "rectangle", Props: map[string]any{
+func addSwatch(d *ble.Document) {
+	d.AddChild(d.Find("screen"), &ble.Node{ID: "swatch", Type: "rectangle", Props: map[string]any{
 		"name": "Swatch", "x": 24., "y": 24., "width": 300., "height": 200., "fill": "#ff0000",
 	}})
 }
 
-func setSwatchBlue(d *mqt.Document) { d.Find("swatch").Props["fill"] = "#0000ff" }
+func setSwatchBlue(d *ble.Document) { d.Find("swatch").Props["fill"] = "#0000ff" }
 
 // compareSwatch opens the comparison on the swatch from its Layers menu and
 // returns the tester, a point across the swatch, and the colour there.
@@ -156,7 +156,7 @@ func TestCompareReachesTheVersionSavedBeforeOpening(t *testing.T) {
 
 	// An edit in this session comes first; the saved version is one step on.
 	tt.Key(0, ui.KeyEscape)
-	if err := s.WS.EditSimple("Set fill", func(d *mqt.Document) { d.Find("swatch").Props["fill"] = "#00ff00" }); err != nil {
+	if err := s.WS.EditSimple("Set fill", func(d *ble.Document) { d.Find("swatch").Props["fill"] = "#00ff00" }); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

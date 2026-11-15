@@ -6,9 +6,9 @@ package editor
 // DOM capture (dom_import.go) turns a loaded page into editable layers.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/toolhost"
 	"fmt"
-	"maquette/internal/mqt"
-	"maquette/internal/toolhost"
 
 	"github.com/egoist/mygo"
 )
@@ -33,7 +33,7 @@ func guardBrowserPage(p *mygo.Page, onBlock func(url string)) {
 // OpenBrowserWindow opens the browser node's persisted URL in a real
 // webview window sized to the node, restores its zoom and scroll, and
 // writes live state back when the window navigates or closes.
-func (cv *canvas) OpenBrowserWindow(e *mqt.Expanded) {
+func (cv *canvas) OpenBrowserWindow(e *ble.Expanded) {
 	n := e.Node
 	url := "about:blank"
 	if saved := n.Str("url"); saved != "" {
@@ -91,7 +91,7 @@ func (cv *canvas) OpenBrowserWindow(e *mqt.Expanded) {
 	})
 }
 
-func (cv *canvas) BrowserPage(e *mqt.Expanded) *mygo.Page {
+func (cv *canvas) BrowserPage(e *ble.Expanded) *mygo.Page {
 	if win := cv.browserWins[e.Node.ID]; win != nil && win.Page() != nil {
 		return win.Page()
 	}
@@ -100,14 +100,14 @@ func (cv *canvas) BrowserPage(e *mqt.Expanded) *mygo.Page {
 
 // SetBrowserDevice applies a device preset's viewport size to a browser
 // node; the live window adopts it on next open.
-func (s *canvas) SetBrowserDevice(e *mqt.Expanded, w, h float64) {
+func (s *canvas) SetBrowserDevice(e *ble.Expanded, w, h float64) {
 	n := e.Node
-	s.WS.EditSimple("Set device", func(d *mqt.Document) {
+	s.WS.EditSimple("Set device", func(d *ble.Document) {
 		n.Set("width", w)
 		n.Set("height", h)
 	})
 }
 
-func (s *canvas) setNodeProp(n *mqt.Node, key string, v any) {
-	s.WS.EditSimple("Browser state", func(d *mqt.Document) { n.Set(key, v) })
+func (s *canvas) setNodeProp(n *ble.Node, key string, v any) {
+	s.WS.EditSimple("Browser state", func(d *ble.Document) { n.Set(key, v) })
 }

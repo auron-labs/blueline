@@ -1,4 +1,4 @@
-// Package seed is the starter component libraries that ship inside Maquette,
+// Package seed is the starter component libraries that ship inside Blueline,
 // which users install on demand into their library store. Each is original
 // artwork on the colour, radius and font contract of a public UI kit.
 package seed
@@ -24,10 +24,10 @@ type Starter struct {
 	document []byte
 }
 
-//go:embed starter-ui.lib.mqt
+//go:embed starter-ui.lib.ble
 var shadcnDocument []byte
 
-//go:embed uiarc.lib.mqt
+//go:embed uiarc.lib.ble
 var uiarcDocument []byte
 
 // Shadcn is the starter on shadcn/ui's neutral theme.
@@ -37,7 +37,7 @@ var Shadcn = Starter{
 	Name:        "Starter UI (shadcn-style)",
 	Description: "Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog on shadcn/ui's colour, radius and font contract, with light and dark defaults.",
 	Summary:     "Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog, themed by any design system.",
-	FileName:    "starter-ui.lib.mqt",
+	FileName:    "starter-ui.lib.ble",
 	tokens:      shadcnContract,
 	parts:       shadcnParts,
 	document:    shadcnDocument,
@@ -50,7 +50,7 @@ var UIArc = Starter{
 	Name:        "Starter UI (UIArc-style)",
 	Description: "Button, Input, Card, Badge, Checkbox, Switch, Tabs, Dialog and Toast on UIArc's colour, radius and font tokens, with light and dark defaults.",
 	Summary:     "Button, Input, Card, Badge, Checkbox, Switch, Tabs, Dialog and Toast, themed by any design system.",
-	FileName:    "uiarc.lib.mqt",
+	FileName:    "uiarc.lib.ble",
 	tokens:      uiarcContract,
 	parts:       uiarcParts,
 	document:    uiarcDocument,

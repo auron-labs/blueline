@@ -5,7 +5,7 @@ package render
 // elliptical radial gradients, and cropped images.
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -49,7 +49,7 @@ func stretchStops(stops []ui.GradientStop, from, to float64) []ui.GradientStop {
 // fillEllipseGradient fills the box with a radial gradient whose ellipse is
 // the spec's size, turned by its rotation. The painter's radial gradient is
 // circular, so it is drawn in a space stretched and turned about the centre.
-func fillEllipseGradient(p *ui.Painter, r ui.Rect, radius float32, spec mqt.GradientSpec, stops []ui.GradientStop) {
+func fillEllipseGradient(p *ui.Painter, r ui.Rect, radius float32, spec ble.GradientSpec, stops []ui.GradientStop) {
 	rx, ry := spec.Radii(float64(r.W), float64(r.H))
 	if rx < 0.01 || ry < 0.01 {
 		p.Fill(r, stops[len(stops)-1].Color, radius)
@@ -68,12 +68,12 @@ func fillEllipseGradient(p *ui.Painter, r ui.Rect, radius float32, spec mqt.Grad
 
 // drawCroppedImage draws the part of the bitmap the crop selects, fitted into
 // r by the mode. Parts of the crop outside the image stay empty.
-func drawCroppedImage(p *ui.Painter, img *ui.Bitmap, r ui.Rect, radius float32, mode string, crop mqt.Affine, alpha float32) {
+func drawCroppedImage(p *ui.Painter, img *ui.Bitmap, r ui.Rect, radius float32, mode string, crop ble.Affine, alpha float32) {
 	iw, ih := img.Size()
-	src := mqt.CropSource(mode, float64(iw), float64(ih), crop)
-	dst := mqt.FitSource(mode, src.W, src.H, float64(r.W), float64(r.H))
+	src := ble.CropSource(mode, float64(iw), float64(ih), crop)
+	dst := ble.FitSource(mode, src.W, src.H, float64(r.W), float64(r.H))
 	sx, sy := dst.W/src.W, dst.H/src.H
-	seen := mqt.Rect{X: math.Max(src.X, 0), Y: math.Max(src.Y, 0)}
+	seen := ble.Rect{X: math.Max(src.X, 0), Y: math.Max(src.Y, 0)}
 	seen.W = math.Min(src.X+src.W, float64(iw)) - seen.X
 	seen.H = math.Min(src.Y+src.H, float64(ih)) - seen.Y
 	if seen.W <= 0 || seen.H <= 0 {

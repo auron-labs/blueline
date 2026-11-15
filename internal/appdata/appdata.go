@@ -1,4 +1,4 @@
-// Package appdata locates Maquette's per-user files and writes them atomically.
+// Package appdata locates Blueline's per-user files and writes them atomically.
 package appdata
 
 import (
@@ -9,14 +9,14 @@ import (
 	"path/filepath"
 )
 
-// Dir returns the folder holding Maquette's per-user files, under the
+// Dir returns the folder holding Blueline's per-user files, under the
 // operating system's configuration directory. It is not created.
 func Dir() (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(base, "maquette"), nil
+	return filepath.Join(base, "blueline"), nil
 }
 
 // HistoryDir returns the folder holding the saved versions of designs, which
@@ -61,7 +61,7 @@ func MoveHistory(legacy string) error {
 // WriteFileAtomic replaces path through a temporary file in the same
 // directory, so an interrupted write leaves the previous content intact.
 func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".maquette-*")
+	f, err := os.CreateTemp(filepath.Dir(path), ".blueline-*")
 	if err != nil {
 		return err
 	}

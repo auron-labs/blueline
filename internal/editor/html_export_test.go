@@ -1,9 +1,9 @@
 package editor
 
 import (
-	"maquette/internal/markup"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
+	"blueline/internal/ble"
+	"blueline/internal/markup"
+	"blueline/internal/session"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +12,7 @@ import (
 
 func htmlFixture(t *testing.T) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "markup", "testdata", "design.mqt"))
+	data, err := os.ReadFile(filepath.Join("..", "markup", "testdata", "design.ble"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func htmlSession(t *testing.T) (*session.Session, string) {
 	if err := os.WriteFile(filepath.Join(dir, "photo.png"), photo, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := mqt.Parse(strings.NewReader(htmlFixture(t)), dir)
+	doc, err := ble.Parse(strings.NewReader(htmlFixture(t)), dir)
 	if err != nil {
 		t.Fatal(err)
 	}

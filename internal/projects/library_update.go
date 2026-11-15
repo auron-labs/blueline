@@ -4,11 +4,11 @@ package projects
 // the global store, previewing what an update would change and applying it.
 
 import (
+	"blueline/internal/appdata"
+	"blueline/internal/ble"
+	"blueline/internal/libraries"
 	"errors"
 	"fmt"
-	"maquette/internal/appdata"
-	"maquette/internal/libraries"
-	"maquette/internal/mqt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +19,7 @@ import (
 // UpdateAvailable and LocallyModified can both be set.
 type LibraryStatus struct {
 	Slug            string
-	Source          *mqt.LibrarySource
+	Source          *ble.LibrarySource
 	GlobalRevision  int
 	UpdateAvailable bool
 	LocallyModified bool
@@ -48,7 +48,7 @@ func CheckLibrary(lib VendoredLibrary, store libraries.Store) (LibraryStatus, er
 	return status, nil
 }
 
-func (s *LibraryStatus) fill(doc *mqt.Document, store libraries.Store) {
+func (s *LibraryStatus) fill(doc *ble.Document, store libraries.Store) {
 	meta := doc.ComponentLibrary()
 	if meta == nil || meta.Source == nil {
 		s.SourceMissing, s.SourceErr = true, errors.New("this copy does not record where it came from")
@@ -88,7 +88,7 @@ func LibrariesWithUpdates(p Project, store libraries.Store) int {
 type DesignBreakage struct {
 	Design string
 	Path   string
-	Usages []mqt.BreakingUsage
+	Usages []ble.BreakingUsage
 }
 
 // LibraryUpdatePlan previews an update: what changes in the library, which
@@ -98,9 +98,9 @@ type LibraryUpdatePlan struct {
 	Status        LibraryStatus
 	FromRevision  int
 	ToRevision    int
-	Diff          mqt.LibraryDiff
+	Diff          ble.LibraryDiff
 	Breaking      []DesignBreakage
-	BindingLosses []mqt.BindingLoss
+	BindingLosses []ble.BindingLoss
 }
 
 // PlanLibraryUpdate reads the vendored library and its global source and
@@ -129,8 +129,8 @@ func PlanLibraryUpdate(p Project, store libraries.Store, slug string) (LibraryUp
 		return plan, err
 	}
 	plan.ToRevision = global.Revision
-	plan.Diff = mqt.DiffComponentLibraries(vendored, next)
-	if plan.BindingLosses, err = mqt.BindingLosses(vendored, next); err != nil {
+	plan.Diff = ble.DiffComponentLibraries(vendored, next)
+	if plan.BindingLosses, err = ble.BindingLosses(vendored, next); err != nil {
 		return plan, err
 	}
 	plan.Breaking, err = breakingDesigns(root, lib.Path, next)
@@ -147,14 +147,14 @@ func vendoredBySlug(root, slug string) (VendoredLibrary, error) {
 
 // breakingDesigns finds, in every design of the project that imports the
 // vendored library at path, the instances next would break.
-func breakingDesigns(root, path string, next *mqt.Document) ([]DesignBreakage, error) {
+func breakingDesigns(root, path string, next *ble.Document) ([]DesignBreakage, error) {
 	entries, err := os.ReadDir(DesignDir(root))
 	if err != nil {
 		return nil, err
 	}
 	var out []DesignBreakage
 	for _, e := range entries {
-		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".mqt") {
+		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".ble") {
 			continue
 		}
 		file := filepath.Join(DesignDir(root), e.Name())
@@ -162,7 +162,7 @@ func breakingDesigns(root, path string, next *mqt.Document) ([]DesignBreakage, e
 		if err != nil {
 			continue
 		}
-		var usages []mqt.BreakingUsage
+		var usages []ble.BreakingUsage
 		for _, alias := range doc.ImportAliases(path) {
 			usages = append(usages, doc.BreakingUsages(alias, next)...)
 		}
@@ -187,7 +187,7 @@ type LibraryUpdateResult struct {
 	FromRevision int
 	ToRevision   int
 	// Dropped are the bindings that could not be carried over.
-	Dropped []mqt.BindingLoss
+	Dropped []ble.BindingLoss
 }
 
 // ApplyLibraryUpdate replaces the vendored library with the current global
@@ -241,7 +241,7 @@ func ApplyLibraryUpdate(p Project, store libraries.Store, slug string, overwrite
 // stageUpdate builds the updated library folder in stage: the global folder's
 // files, and the document under fileName with the bindings replayed and the
 // source recorded.
-func stageUpdate(stage string, global libraries.Library, next, vendored *mqt.Document, fileName string) ([]mqt.BindingLoss, error) {
+func stageUpdate(stage string, global libraries.Library, next, vendored *ble.Document, fileName string) ([]ble.BindingLoss, error) {
 	if err := libraries.CopyTree(global.Dir, stage); err != nil {
 		return nil, err
 	}
@@ -249,7 +249,7 @@ func stageUpdate(stage string, global libraries.Library, next, vendored *mqt.Doc
 		return nil, err
 	}
 	meta := next.ComponentLibrary()
-	meta.Source = &mqt.LibrarySource{ID: meta.ID, Revision: meta.Revision, ContentHash: meta.ContentHash, VendoredAt: time.Now().UTC().Truncate(time.Second)}
+	meta.Source = &ble.LibrarySource{ID: meta.ID, Revision: meta.Revision, ContentHash: meta.ContentHash, VendoredAt: time.Now().UTC().Truncate(time.Second)}
 	meta.Bindings, meta.BindingImport = nil, nil
 	next.SetDir(stage)
 	dropped, err := next.ReplayBindings(vendored)

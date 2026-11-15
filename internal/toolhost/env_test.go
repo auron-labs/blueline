@@ -1,11 +1,11 @@
 package toolhost
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/history"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"errors"
-	"maquette/internal/agent"
-	"maquette/internal/history"
-	"maquette/internal/projects"
-	"maquette/internal/session"
 	"sync"
 )
 
@@ -68,14 +68,14 @@ func (e *fakeEnv) OpenBrowser(s *session.Session) (BrowserPage, error) {
 
 func (e *fakeEnv) OpenDesign(path string) (string, error) {
 	if e.open == nil {
-		return "", errors.New("opening a design needs the Maquette editor")
+		return "", errors.New("opening a design needs the Blueline editor")
 	}
 	return e.open(path)
 }
 
 func (e *fakeEnv) RenameDesign(from, to string) (string, error) {
 	if e.rename == nil {
-		return "", errors.New("rename_design needs the Maquette editor")
+		return "", errors.New("rename_design needs the Blueline editor")
 	}
 	return e.rename(from, to)
 }

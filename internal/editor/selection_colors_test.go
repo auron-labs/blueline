@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"strings"
 	"testing"
 )
@@ -25,7 +25,7 @@ const selectionColorsDoc = `{"version":"1","themes":{"mode":["Light","Dark"]},"v
 
 func selectionColorsSession(t *testing.T, paths ...string) *canvas {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(selectionColorsDoc), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(selectionColorsDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

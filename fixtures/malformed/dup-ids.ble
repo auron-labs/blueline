@@ -1,0 +1,7 @@
+{
+  "version": "1",
+  "children": [
+    { "id": "same", "type": "rectangle", "x": 0, "y": 0, "width": 10, "height": 10 },
+    { "id": "same", "type": "rectangle", "x": 20, "y": 0, "width": 10, "height": 10 }
+  ]
+}

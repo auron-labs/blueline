@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="Build the e2e binary and run it with frame stats and pprof.\nframes.log (perf-out/<timestamp>/frames.log) records stderr continuously from app launch until quit.\nTerminal 1: mise run perf\nTerminal 2: mise run perf:capture while the app feels slow; it is a separate timed window and\nappends its start/end clock times to captures.txt so you can find that window in frames.log.\nOverride the pprof address with MAQUETTE_PPROF (default 127.0.0.1:6060)."
+#MISE description="Build the e2e binary and run it with frame stats and pprof.\nframes.log (perf-out/<timestamp>/frames.log) records stderr continuously from app launch until quit.\nTerminal 1: mise run perf\nTerminal 2: mise run perf:capture while the app feels slow; it is a separate timed window and\nappends its start/end clock times to captures.txt so you can find that window in frames.log.\nOverride the pprof address with BLUELINE_PPROF (default 127.0.0.1:6060)."
 #MISE depends=["build:e2e"]
 set -eu
 dir="perf-out/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$dir"
 echo "frame log: $dir/frames.log" >&2
-MYGO_FRAME_STATS=all MAQUETTE_PPROF="${MAQUETTE_PPROF:-127.0.0.1:6060}" \
-  bin/maquette-e2e 2> >(tee "$dir/frames.log" >&2)
+MYGO_FRAME_STATS=all BLUELINE_PPROF="${BLUELINE_PPROF:-127.0.0.1:6060}" \
+  bin/blueline-e2e 2> >(tee "$dir/frames.log" >&2)

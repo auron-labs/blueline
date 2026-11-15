@@ -3,18 +3,18 @@ package editor
 // images.go: reports the image and script files a design could not load.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/render"
 	"fmt"
-	"maquette/internal/mqt"
-	"maquette/internal/render"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
-func missingDependencies(d *mqt.Document, roots []*mqt.Expanded, c *render.ImageCache) []string {
+func missingDependencies(d *ble.Document, roots []*ble.Expanded, c *render.ImageCache) []string {
 	var out []string
 	seen := map[string]bool{}
-	d.EachNode(func(n *mqt.Node) bool {
+	d.EachNode(func(n *ble.Node) bool {
 		if uri := n.Str("scriptUri"); uri != "" && !seen[uri] {
 			seen[uri] = true
 			if path, err := d.ResolveURI(uri); err != nil || fileMissing(path) {
@@ -23,10 +23,10 @@ func missingDependencies(d *mqt.Document, roots []*mqt.Expanded, c *render.Image
 		}
 		return true
 	})
-	var visit func(*mqt.Expanded)
-	visit = func(e *mqt.Expanded) {
+	var visit func(*ble.Expanded)
+	visit = func(e *ble.Expanded) {
 		if value, ok := e.Node.Props["fill"]; ok {
-			for _, fill := range mqt.FillList(value) {
+			for _, fill := range ble.FillList(value) {
 				m, ok := fill.(map[string]any)
 				if !ok || m["type"] != "image" {
 					continue

@@ -1,0 +1,302 @@
+{
+  "version": "1",
+  "themes": {
+    "mode": ["Light","Dark"]
+  },
+  "variables": {
+    "accent-strong": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#1F1F1F"},{"theme":{"mode":"Dark"},"value":"#E1E1E1"}]},
+    "background": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#FFFFFF"},{"theme":{"mode":"Dark"},"value":"#141414"}]},
+    "border": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#E9E9E9"},{"theme":{"mode":"Dark"},"value":"#2B2B2B"}]},
+    "border-strong": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#C4C4C4"},{"theme":{"mode":"Dark"},"value":"#484848"}]},
+    "control-glyph": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#FFFFFF"},{"theme":{"mode":"Dark"},"value":"#141414"}]},
+    "control-on": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#1D1D1D"},{"theme":{"mode":"Dark"},"value":"#E8E8E8"}]},
+    "control-thumb": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#FFFFFF"},{"theme":{"mode":"Dark"},"value":"#F5F5F5"}]},
+    "control-thumb-on": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#FFFFFF"},{"theme":{"mode":"Dark"},"value":"#141414"}]},
+    "control-track": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#DCDCDC"},{"theme":{"mode":"Dark"},"value":"#353535"}]},
+    "danger": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#BB2C54"},{"theme":{"mode":"Dark"},"value":"#F0738F"}]},
+    "danger-subtle": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#FBEBED"},{"theme":{"mode":"Dark"},"value":"#302325"}]},
+    "font-body": {"type":"string","value":"Inter"},
+    "foreground": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#0B0B0B"},{"theme":{"mode":"Dark"},"value":"#F2F2F2"}]},
+    "info": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#136D9E"},{"theme":{"mode":"Dark"},"value":"#7CC4F0"}]},
+    "info-subtle": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#E8F0F6"},{"theme":{"mode":"Dark"},"value":"#242A2F"}]},
+    "radius-control": {"type":"number","value":14},
+    "radius-panel": {"type":"number","value":20},
+    "radius-surface": {"type":"number","value":24},
+    "success": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#00774D"},{"theme":{"mode":"Dark"},"value":"#55D69F"}]},
+    "success-subtle": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#E8F1EC"},{"theme":{"mode":"Dark"},"value":"#222C27"}]},
+    "surface": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#FFFFFF"},{"theme":{"mode":"Dark"},"value":"#191919"}]},
+    "surface-muted": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#F8F8F8"},{"theme":{"mode":"Dark"},"value":"#242424"}]},
+    "surface-raised": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#FFFFFF"},{"theme":{"mode":"Dark"},"value":"#1F1F1F"}]},
+    "text-muted": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#7D7D7D"},{"theme":{"mode":"Dark"},"value":"#8C8C8C"}]},
+    "text-secondary": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#585858"},{"theme":{"mode":"Dark"},"value":"#B4B4B4"}]},
+    "warning": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#9F6202"},{"theme":{"mode":"Dark"},"value":"#F2BD68"}]},
+    "warning-subtle": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#F6EFE8"},{"theme":{"mode":"Dark"},"value":"#2F2A23"}]}
+  },
+  "children": [
+    {"id":"button-primary-sm","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$foreground","gap":8,"height":32,"justifyContent":"center","layout":"horizontal","name":"Button/Primary/Small","padding":[0,12],"reusable":true,"stroke":"$foreground","strokeAlignment":"inner","strokeWidth":1,"x":0,"y":0,"children":[
+      {"id":"button-primary-sm-label","type":"text","content":"Button","fill":"$background","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"button-primary-md","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$foreground","gap":8,"height":40,"justifyContent":"center","layout":"horizontal","name":"Button/Primary/Medium","padding":[0,16],"reusable":true,"stroke":"$foreground","strokeAlignment":"inner","strokeWidth":1,"x":140,"y":0,"children":[
+      {"id":"button-primary-md-label","type":"text","content":"Button","fill":"$background","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"button-primary-lg","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$foreground","gap":8,"height":44,"justifyContent":"center","layout":"horizontal","name":"Button/Primary/Large","padding":[0,18],"reusable":true,"stroke":"$foreground","strokeAlignment":"inner","strokeWidth":1,"x":280,"y":0,"children":[
+      {"id":"button-primary-lg-label","type":"text","content":"Button","fill":"$background","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"button-secondary-sm","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$surface","gap":8,"height":32,"justifyContent":"center","layout":"horizontal","name":"Button/Secondary/Small","padding":[0,12],"reusable":true,"stroke":"$border","strokeAlignment":"inner","strokeWidth":1,"x":0,"y":60,"children":[
+      {"id":"button-secondary-sm-label","type":"text","content":"Button","fill":"$foreground","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"button-secondary-md","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$surface","gap":8,"height":40,"justifyContent":"center","layout":"horizontal","name":"Button/Secondary/Medium","padding":[0,16],"reusable":true,"stroke":"$border","strokeAlignment":"inner","strokeWidth":1,"x":140,"y":60,"children":[
+      {"id":"button-secondary-md-label","type":"text","content":"Button","fill":"$foreground","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"button-secondary-lg","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$surface","gap":8,"height":44,"justifyContent":"center","layout":"horizontal","name":"Button/Secondary/Large","padding":[0,18],"reusable":true,"stroke":"$border","strokeAlignment":"inner","strokeWidth":1,"x":280,"y":60,"children":[
+      {"id":"button-secondary-lg-label","type":"text","content":"Button","fill":"$foreground","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"button-ghost-sm","type":"frame","alignItems":"center","cornerRadius":"$radius-control","gap":8,"height":32,"justifyContent":"center","layout":"horizontal","name":"Button/Ghost/Small","padding":[0,12],"reusable":true,"x":0,"y":120,"children":[
+      {"id":"button-ghost-sm-label","type":"text","content":"Button","fill":"$text-secondary","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"button-ghost-md","type":"frame","alignItems":"center","cornerRadius":"$radius-control","gap":8,"height":40,"justifyContent":"center","layout":"horizontal","name":"Button/Ghost/Medium","padding":[0,16],"reusable":true,"x":140,"y":120,"children":[
+      {"id":"button-ghost-md-label","type":"text","content":"Button","fill":"$text-secondary","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"button-ghost-lg","type":"frame","alignItems":"center","cornerRadius":"$radius-control","gap":8,"height":44,"justifyContent":"center","layout":"horizontal","name":"Button/Ghost/Large","padding":[0,18],"reusable":true,"x":280,"y":120,"children":[
+      {"id":"button-ghost-lg-label","type":"text","content":"Button","fill":"$text-secondary","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"button-danger-sm","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$surface","gap":8,"height":32,"justifyContent":"center","layout":"horizontal","name":"Button/Danger/Small","padding":[0,12],"reusable":true,"stroke":"$border","strokeAlignment":"inner","strokeWidth":1,"x":0,"y":180,"children":[
+      {"id":"button-danger-sm-label","type":"text","content":"Button","fill":"$danger","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"button-danger-md","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$surface","gap":8,"height":40,"justifyContent":"center","layout":"horizontal","name":"Button/Danger/Medium","padding":[0,16],"reusable":true,"stroke":"$border","strokeAlignment":"inner","strokeWidth":1,"x":140,"y":180,"children":[
+      {"id":"button-danger-md-label","type":"text","content":"Button","fill":"$danger","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"button-danger-lg","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$surface","gap":8,"height":44,"justifyContent":"center","layout":"horizontal","name":"Button/Danger/Large","padding":[0,18],"reusable":true,"stroke":"$border","strokeAlignment":"inner","strokeWidth":1,"x":280,"y":180,"children":[
+      {"id":"button-danger-lg-label","type":"text","content":"Button","fill":"$danger","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"input","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$surface","height":40,"layout":"horizontal","name":"Input","padding":[0,12],"reusable":true,"stroke":"$border-strong","strokeAlignment":"inner","strokeWidth":1,"width":240,"x":0,"y":280,"children":[
+      {"id":"input-text","type":"text","content":"Email","fill":"$text-muted","fontFamily":"$font-body","fontSize":14,"fontWeight":"400"}
+    ]},
+    {"id":"input-focused","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$surface","height":40,"layout":"horizontal","name":"Input/Focused","padding":[0,12],"reusable":true,"stroke":"$foreground","strokeAlignment":"inner","strokeWidth":1,"width":240,"x":0,"y":340,"children":[
+      {"id":"input-focused-text","type":"text","content":"Email","fill":"$foreground","fontFamily":"$font-body","fontSize":14,"fontWeight":"400"}
+    ]},
+    {"id":"input-error","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$surface","height":40,"layout":"horizontal","name":"Input/Error","padding":[0,12],"reusable":true,"stroke":"$danger","strokeAlignment":"inner","strokeWidth":1,"width":240,"x":0,"y":400,"children":[
+      {"id":"input-error-text","type":"text","content":"Email","fill":"$foreground","fontFamily":"$font-body","fontSize":14,"fontWeight":"400"}
+    ]},
+    {"id":"card","type":"frame","cornerRadius":"$radius-panel","fill":"$surface","gap":18,"layout":"vertical","name":"Card","padding":18,"reusable":true,"stroke":"$border","strokeAlignment":"inner","strokeWidth":1,"width":360,"x":0,"y":480,"children":[
+      {"id":"card-header","type":"frame","gap":8,"layout":"vertical","name":"Header","width":"fill_container","children":[
+        {"id":"card-title","type":"text","content":"Card title","fill":"$foreground","fontFamily":"$font-body","fontSize":17,"fontWeight":"500"},
+        {"id":"card-description","type":"text","content":"Card description","fill":"$text-secondary","fontFamily":"$font-body","fontSize":13,"fontWeight":"400"}
+      ]},
+      {"id":"card-content","type":"frame","gap":12,"layout":"vertical","name":"Content","slot":["input","checkbox-unchecked","switch-off"],"width":"fill_container"},
+      {"id":"card-footer","type":"frame","gap":12,"layout":"horizontal","name":"Footer","slot":["button-primary-md","button-secondary-md"],"width":"fill_container"}
+    ]},
+    {"id":"badge-neutral","type":"frame","alignItems":"center","cornerRadius":6,"fill":"$surface-muted","height":24,"justifyContent":"center","layout":"horizontal","name":"Badge/Neutral","padding":[0,10],"reusable":true,"x":420,"y":280,"children":[
+      {"id":"badge-neutral-label","type":"text","content":"Badge","fill":"$text-secondary","fontFamily":"$font-body","fontSize":12,"fontWeight":"500"}
+    ]},
+    {"id":"badge-success","type":"frame","alignItems":"center","cornerRadius":6,"fill":"$success-subtle","height":24,"justifyContent":"center","layout":"horizontal","name":"Badge/Success","padding":[0,10],"reusable":true,"x":520,"y":280,"children":[
+      {"id":"badge-success-label","type":"text","content":"Badge","fill":"$success","fontFamily":"$font-body","fontSize":12,"fontWeight":"500"}
+    ]},
+    {"id":"badge-warning","type":"frame","alignItems":"center","cornerRadius":6,"fill":"$warning-subtle","height":24,"justifyContent":"center","layout":"horizontal","name":"Badge/Warning","padding":[0,10],"reusable":true,"x":620,"y":280,"children":[
+      {"id":"badge-warning-label","type":"text","content":"Badge","fill":"$warning","fontFamily":"$font-body","fontSize":12,"fontWeight":"500"}
+    ]},
+    {"id":"badge-danger","type":"frame","alignItems":"center","cornerRadius":6,"fill":"$danger-subtle","height":24,"justifyContent":"center","layout":"horizontal","name":"Badge/Danger","padding":[0,10],"reusable":true,"x":720,"y":280,"children":[
+      {"id":"badge-danger-label","type":"text","content":"Badge","fill":"$danger","fontFamily":"$font-body","fontSize":12,"fontWeight":"500"}
+    ]},
+    {"id":"badge-info","type":"frame","alignItems":"center","cornerRadius":6,"fill":"$info-subtle","height":24,"justifyContent":"center","layout":"horizontal","name":"Badge/Info","padding":[0,10],"reusable":true,"x":820,"y":280,"children":[
+      {"id":"badge-info-label","type":"text","content":"Badge","fill":"$info","fontFamily":"$font-body","fontSize":12,"fontWeight":"500"}
+    ]},
+    {"id":"checkbox-unchecked","type":"frame","alignItems":"center","cornerRadius":5,"fill":"$surface","height":18,"justifyContent":"center","layout":"horizontal","name":"Checkbox/Unchecked","reusable":true,"stroke":"$border-strong","strokeAlignment":"inner","strokeWidth":1,"width":18,"x":420,"y":340},
+    {"id":"checkbox-checked","type":"frame","alignItems":"center","cornerRadius":5,"fill":"$control-on","height":18,"justifyContent":"center","layout":"horizontal","name":"Checkbox/Checked","reusable":true,"stroke":"$control-on","strokeAlignment":"inner","strokeWidth":1,"width":18,"x":460,"y":340,"children":[
+      {"id":"checkbox-checked-icon","type":"icon","fill":"$control-glyph","height":12,"icon":"check","library":"lucide","width":12}
+    ]},
+    {"id":"switch-off","type":"frame","alignItems":"center","cornerRadius":9999,"fill":"$control-track","height":24,"justifyContent":"start","layout":"horizontal","name":"Switch/Off","padding":3,"reusable":true,"width":42,"x":520,"y":340,"children":[
+      {"id":"switch-off-thumb","type":"ellipse","fill":"$control-thumb","height":18,"width":18}
+    ]},
+    {"id":"switch-on","type":"frame","alignItems":"center","cornerRadius":9999,"fill":"$control-on","height":24,"justifyContent":"end","layout":"horizontal","name":"Switch/On","padding":3,"reusable":true,"width":42,"x":580,"y":340,"children":[
+      {"id":"switch-on-thumb","type":"ellipse","fill":"$control-thumb-on","height":18,"width":18}
+    ]},
+    {"id":"tabs-trigger-active","type":"frame","alignItems":"center","cornerRadius":10,"effect":{"blur":2,"color":"#0000000D","offset":{"x":0,"y":1},"shadowType":"outer","type":"shadow"},"fill":"$surface","height":32,"justifyContent":"center","layout":"horizontal","name":"Tabs/Trigger/Active","padding":[0,12],"reusable":true,"stroke":"$border","strokeAlignment":"inner","strokeWidth":1,"width":88,"x":420,"y":400,"children":[
+      {"id":"tabs-trigger-active-label","type":"text","content":"Tab","fill":"$accent-strong","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"tabs-trigger-inactive","type":"frame","alignItems":"center","cornerRadius":10,"height":32,"justifyContent":"center","layout":"horizontal","name":"Tabs/Trigger/Inactive","padding":[0,12],"reusable":true,"width":88,"x":520,"y":400,"children":[
+      {"id":"tabs-trigger-inactive-label","type":"text","content":"Tab","fill":"$text-muted","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"}
+    ]},
+    {"id":"tabs","type":"frame","gap":16,"layout":"vertical","name":"Tabs","reusable":true,"width":400,"x":420,"y":470,"children":[
+      {"id":"tabs-list","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$surface-muted","gap":4,"layout":"horizontal","name":"List","padding":4,"stroke":"$border","strokeAlignment":"inner","strokeWidth":1,"children":[
+        {"id":"tabs-trigger-1","type":"ref","ref":"tabs-trigger-active"},
+        {"id":"tabs-trigger-2","type":"ref","ref":"tabs-trigger-inactive"}
+      ]},
+      {"id":"tabs-content","type":"frame","gap":8,"layout":"vertical","name":"Content","slot":[],"width":"fill_container"}
+    ]},
+    {"id":"toast","type":"frame","alignItems":"start","cornerRadius":"$radius-panel","effect":{"blur":48,"color":"#0000001B","offset":{"x":0,"y":20},"shadowType":"outer","type":"shadow"},"fill":"$surface","gap":12,"layout":"horizontal","name":"Toast","padding":[14,14,14,16],"reusable":true,"stroke":"$border","strokeAlignment":"inner","strokeWidth":1,"width":416,"x":420,"y":580,"children":[
+      {"id":"toast-icon","type":"frame","alignItems":"center","cornerRadius":9999,"fill":"$success-subtle","height":30,"justifyContent":"center","layout":"horizontal","name":"Icon","stroke":"$success","strokeAlignment":"inner","strokeWidth":1,"width":30,"children":[
+        {"id":"toast-icon-glyph","type":"icon","fill":"$success","height":16,"icon":"check","library":"lucide","width":16}
+      ]},
+      {"id":"toast-copy","type":"frame","gap":2,"layout":"vertical","name":"Copy","padding":[5,0,0,0],"width":"fill_container","children":[
+        {"id":"toast-title","type":"text","content":"Toast title","fill":"$foreground","fontFamily":"$font-body","fontSize":13,"fontWeight":"500"},
+        {"id":"toast-description","type":"text","content":"Toast description","fill":"$text-secondary","fontFamily":"$font-body","fontSize":13,"fontWeight":"400"}
+      ]},
+      {"id":"toast-close","type":"icon","fill":"$text-muted","height":16,"icon":"x","library":"lucide","width":16}
+    ]},
+    {"id":"dialog","type":"frame","cornerRadius":"$radius-surface","effect":{"blur":48,"color":"#0000001B","offset":{"x":0,"y":20},"shadowType":"outer","type":"shadow"},"fill":"$surface-raised","layout":"vertical","name":"Dialog","reusable":true,"stroke":"$border","strokeAlignment":"inner","strokeWidth":1,"width":440,"x":420,"y":640,"children":[
+      {"id":"dialog-header","type":"frame","alignItems":"start","gap":20,"layout":"horizontal","name":"Header","padding":20,"width":"fill_container","children":[
+        {"id":"dialog-heading","type":"frame","gap":8,"layout":"vertical","name":"Heading","width":"fill_container","children":[
+          {"id":"dialog-title","type":"text","content":"Dialog title","fill":"$foreground","fontFamily":"$font-body","fontSize":17,"fontWeight":"500"},
+          {"id":"dialog-description","type":"text","content":"Dialog description","fill":"$text-secondary","fontFamily":"$font-body","fontSize":13,"fontWeight":"400"}
+        ]},
+        {"id":"dialog-close","type":"frame","alignItems":"center","cornerRadius":"$radius-control","fill":"$surface-muted","height":32,"justifyContent":"center","layout":"horizontal","name":"Close","stroke":"$border","strokeAlignment":"inner","strokeWidth":1,"width":32,"children":[
+          {"id":"dialog-close-icon","type":"icon","fill":"$text-secondary","height":16,"icon":"x","library":"lucide","width":16}
+        ]}
+      ]},
+      {"id":"dialog-divider","type":"frame","fill":"$border","height":1,"name":"Divider","width":"fill_container"},
+      {"id":"dialog-content","type":"frame","gap":12,"layout":"vertical","name":"Content","padding":20,"slot":["input","checkbox-unchecked"],"width":"fill_container"},
+      {"id":"dialog-footer","type":"frame","gap":12,"justifyContent":"end","layout":"horizontal","name":"Footer","padding":[0,20,20,20],"slot":["button-secondary-md","button-primary-md"],"width":"fill_container"}
+    ]}
+  ],
+  "blueline": {
+    "schemaVersion": 1,
+    "designSystem": {
+      "title": "Starter UI (UIArc-style)"
+    },
+    "componentLibrary": {
+      "id": "c3f0b6a4-8d1e-4a57-b2c9-6e4a7d9f1b30",
+      "name": "Starter UI (UIArc-style)",
+      "description": "Button, Input, Card, Badge, Checkbox, Switch, Tabs, Dialog and Toast on UIArc's colour, radius and font tokens, with light and dark defaults.",
+      "revision": 1,
+      "contentHash": "sha256:2c7a175bd57e794a81245871f81aab8e8ed74256cabdee5565e89688b180ece2",
+      "contract": [
+        {
+          "name": "background",
+          "type": "color",
+          "description": "Page background"
+        },
+        {
+          "name": "surface",
+          "type": "color",
+          "description": "Card, field and control surface"
+        },
+        {
+          "name": "surface-raised",
+          "type": "color",
+          "description": "Dialog and menu surface"
+        },
+        {
+          "name": "surface-muted",
+          "type": "color",
+          "description": "Subdued surface and hover fill"
+        },
+        {
+          "name": "foreground",
+          "type": "color",
+          "description": "Default text and primary action colour"
+        },
+        {
+          "name": "text-secondary",
+          "type": "color",
+          "description": "Secondary text"
+        },
+        {
+          "name": "text-muted",
+          "type": "color",
+          "description": "Placeholder and hint text"
+        },
+        {
+          "name": "border",
+          "type": "color",
+          "description": "Borders and dividers"
+        },
+        {
+          "name": "border-strong",
+          "type": "color",
+          "description": "Form control borders"
+        },
+        {
+          "name": "accent-strong",
+          "type": "color",
+          "description": "Selected tab text"
+        },
+        {
+          "name": "control-on",
+          "type": "color",
+          "description": "Checked checkbox and switch track"
+        },
+        {
+          "name": "control-glyph",
+          "type": "color",
+          "description": "Check mark on a checked control"
+        },
+        {
+          "name": "control-track",
+          "type": "color",
+          "description": "Unchecked switch track"
+        },
+        {
+          "name": "control-thumb",
+          "type": "color",
+          "description": "Switch thumb when off"
+        },
+        {
+          "name": "control-thumb-on",
+          "type": "color",
+          "description": "Switch thumb when on"
+        },
+        {
+          "name": "success",
+          "type": "color",
+          "description": "Success status colour"
+        },
+        {
+          "name": "warning",
+          "type": "color",
+          "description": "Warning status colour"
+        },
+        {
+          "name": "danger",
+          "type": "color",
+          "description": "Danger status colour"
+        },
+        {
+          "name": "info",
+          "type": "color",
+          "description": "Info status colour"
+        },
+        {
+          "name": "success-subtle",
+          "type": "color",
+          "description": "Success tint on a surface"
+        },
+        {
+          "name": "warning-subtle",
+          "type": "color",
+          "description": "Warning tint on a surface"
+        },
+        {
+          "name": "danger-subtle",
+          "type": "color",
+          "description": "Danger tint on a surface"
+        },
+        {
+          "name": "info-subtle",
+          "type": "color",
+          "description": "Info tint on a surface"
+        },
+        {
+          "name": "radius-control",
+          "type": "number",
+          "description": "Corner radius of buttons, fields and tab lists"
+        },
+        {
+          "name": "radius-panel",
+          "type": "number",
+          "description": "Corner radius of cards and toasts"
+        },
+        {
+          "name": "radius-surface",
+          "type": "number",
+          "description": "Corner radius of dialogs"
+        },
+        {
+          "name": "font-body",
+          "type": "string",
+          "description": "Interface font family"
+        }
+      ]
+    }
+  }
+}

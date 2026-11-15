@@ -4,9 +4,9 @@ package editor
 // document on demand.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/toolhost"
 	"fmt"
-	"maquette/internal/mqt"
-	"maquette/internal/toolhost"
 	"strings"
 )
 
@@ -21,7 +21,7 @@ func (s *canvas) insertStarterKit() {
 	}
 	var added int
 	var notes []string
-	err = s.WS.Edit("Insert starter kit", func(d *mqt.Document) error {
+	err = s.WS.Edit("Insert starter kit", func(d *ble.Document) error {
 		before := len(d.Children)
 		var err error
 		notes, err = d.MergeClipDefs(kit.Children, kit.Variables, nil, nil, kit.Themes, kit.Dir())

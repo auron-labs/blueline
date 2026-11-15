@@ -1,21 +1,21 @@
 package cli
 
-// cli_agent.go: `maquette-cli agent` runs a locally installed agent on a design
+// cli_agent.go: `blueline-cli agent` runs a locally installed agent on a design
 // without the app.
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/appdata"
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/projects"
+	"blueline/internal/session"
+	"blueline/internal/toolbus"
+	"blueline/internal/toolhost"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"maquette/internal/agent"
-	"maquette/internal/appdata"
-	"maquette/internal/errreport"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
-	"maquette/internal/toolbus"
-	"maquette/internal/toolhost"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -44,20 +44,20 @@ type agentFlags struct {
 func newAgentCmd() *cobra.Command {
 	var f agentFlags
 	cmd := &cobra.Command{
-		Use:   "agent [-o out.mqt] [-p prompt | -- prompt...]",
+		Use:   "agent [-o out.ble] [-p prompt | -- prompt...]",
 		Short: "Run a local agent on a design",
 		Long: `Runs a locally installed agent on a design, with the same discovery,
 instructions and tools as the Agent panel. The agent's text and tool calls
 stream to stderr and the design path is printed on stdout. Requests for anything
-beyond Maquette's own tools, such as deleting a design, are denied: there is no
+beyond Blueline's own tools, such as deleting a design, are denied: there is no
 one to ask.
 
 With --in and --export but no prompt, the design is exported without running an
 agent.`,
-		Example: `  maquette-cli agent -o .maquette/login.mqt -p "Design a sign-in screen"
-  maquette-cli agent -i login.mqt -o login-v2.mqt -f reference.png --export login-v2.png -- Add a social sign-in row
-  maquette-cli agent --list-agents
-  maquette-cli agent --list-models --agent codex`,
+		Example: `  blueline-cli agent -o .blueline/login.ble -p "Design a sign-in screen"
+  blueline-cli agent -i login.ble -o login-v2.ble -f reference.png --export login-v2.png -- Add a social sign-in row
+  blueline-cli agent --list-agents
+  blueline-cli agent --list-models --agent codex`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(_ *cobra.Command, args []string) error {
 			if rest := strings.Join(args, " "); rest != "" {
@@ -218,7 +218,7 @@ func prepareAgentOutput(in, out string, force bool) error {
 		return fmt.Errorf("check output: %w", statErr)
 	}
 	exists := statErr == nil
-	if in == "" || mqt.CanonicalDocumentPath(in) == mqt.CanonicalDocumentPath(out) {
+	if in == "" || ble.CanonicalDocumentPath(in) == ble.CanonicalDocumentPath(out) {
 		if exists {
 			_, err := toolhost.LoadDesign(out)
 			return err
@@ -246,7 +246,7 @@ func writeNewDesign(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // G301: the folder the person asked to write a design into gets ordinary permissions
 		return fmt.Errorf("create output folder: %w", err)
 	}
-	return toolhost.WriteDesign(path, mqt.NewDocument())
+	return toolhost.WriteDesign(path, ble.NewDocument())
 }
 
 // agentStream prints an agent's activity as it happens. Tool calls are labelled
@@ -357,7 +357,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	if err := prepareAgentOutput(f.in, out, f.force); err != nil {
 		return fail(exitFailed, "%v", err)
 	}
-	out = mqt.CanonicalDocumentPath(out)
+	out = ble.CanonicalDocumentPath(out)
 	project, workDir := projectOfDesign(out)
 
 	stream := newAgentStream(os.Stderr)
@@ -366,7 +366,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	if _, err := h.OpenHeadless(out); err != nil {
 		return fail(exitFailed, "%v", err)
 	}
-	sockDir, err := os.MkdirTemp("", "maquette-")
+	sockDir, err := os.MkdirTemp("", "blueline-")
 	if err != nil {
 		return fail(exitFailed, "%v", err)
 	}
@@ -418,7 +418,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 }
 
 // projectOfDesign finds the project a design belongs to and the folder an
-// agent works in: a design directly in a folder's .maquette directory belongs to
+// agent works in: a design directly in a folder's .blueline directory belongs to
 // that folder's project. Any other design stands alone, and its own folder is
 // the working directory. path must be canonical.
 func projectOfDesign(path string) (project *projects.Project, workDir string) {

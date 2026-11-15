@@ -1,4 +1,4 @@
-// Package fonts carries the fonts Maquette ships with, so that its interface
+// Package fonts carries the fonts Blueline ships with, so that its interface
 // and the designs that use them look and measure the same on every system.
 package fonts
 

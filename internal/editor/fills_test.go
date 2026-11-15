@@ -1,8 +1,8 @@
 package editor
 
 import (
+	"blueline/internal/ble"
 	"encoding/json"
-	"maquette/internal/mqt"
 	"math"
 	"strings"
 	"testing"
@@ -20,7 +20,7 @@ func fillsSession(t *testing.T) *canvas {
 	t.Helper()
 	dir := t.TempDir()
 	writeTwoTonePNG(t, dir)
-	doc, err := mqt.Parse(strings.NewReader(fillsFixture), dir)
+	doc, err := ble.Parse(strings.NewReader(fillsFixture), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestFillListShowsEveryFillTopMostFirst(t *testing.T) {
 }
 
 func TestTokenBoundFillColourKeepsItsBinding(t *testing.T) {
-	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","variables":{"brand":{"type":"color","value":"#112233"}},
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","variables":{"brand":{"type":"color","value":"#112233"}},
 	 "children":[{"id":"box","type":"rectangle","x":0,"y":0,"width":50,"height":50,"fill":["$brand","#FF0000"]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestTokenBoundFillColourKeepsItsBinding(t *testing.T) {
 }
 
 func TestInstanceFillRemovalOverridesWithAnEmptyList(t *testing.T) {
-	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
 	 {"id":"comp","type":"rectangle","reusable":true,"x":0,"y":0,"width":50,"height":50,"fill":"#FF0000"},
 	 {"id":"inst","type":"ref","ref":"comp","x":100,"y":0}]}`), t.TempDir())
 	if err != nil {
@@ -133,7 +133,7 @@ func TestInstanceFillRemovalOverridesWithAnEmptyList(t *testing.T) {
 	}
 	s := newCanvas(doc)
 	e := s.FindPath("inst")
-	s.setFill(e, "Remove fill", mqt.RemoveFill(e.Node.Props["fill"], 0))
+	s.setFill(e, "Remove fill", ble.RemoveFill(e.Node.Props["fill"], 0))
 	s.InvalidateLayout()
 	if got := fillJSON(t, s, "inst"); got != `[]` {
 		t.Errorf("instance fill = %s, want an empty override", got)
@@ -152,7 +152,7 @@ func dragFillHandle(t *testing.T, cv *canvas, kind string, index int, to P) {
 		t.Fatal("no gradient handles")
 	}
 	for _, h := range handles {
-		if h.Kind == kind && (kind != mqt.HandleStop || h.Index == index) {
+		if h.Kind == kind && (kind != ble.HandleStop || h.Index == index) {
 			cv.press(h.at, ui.InputEvent{})
 			if cv.drag == nil || cv.drag.kind != gestFill {
 				t.Fatalf("pressing the %s handle did not start a fill drag", kind)
@@ -169,7 +169,7 @@ func dragFillHandle(t *testing.T, cv *canvas, kind string, index int, to P) {
 
 func gradientOf(t *testing.T, s *canvas, id string) map[string]any {
 	t.Helper()
-	return mqt.FillList(s.Doc.Find(id).Props["fill"])[0].(map[string]any)
+	return ble.FillList(s.Doc.Find(id).Props["fill"])[0].(map[string]any)
 }
 
 func focusGradient(cv *canvas) {
@@ -185,9 +185,9 @@ func TestGradientHandlesFollowTheFillAndDragIsOneUndoStep(t *testing.T) {
 	var start, end P
 	for _, h := range handles {
 		switch h.Kind {
-		case mqt.HandleStart:
+		case ble.HandleStart:
 			start = s.toDoc(h.at)
-		case mqt.HandleEnd:
+		case ble.HandleEnd:
 			end = s.toDoc(h.at)
 		}
 	}
@@ -195,8 +195,8 @@ func TestGradientHandlesFollowTheFillAndDragIsOneUndoStep(t *testing.T) {
 		t.Fatalf("line = %v -> %v, want (0,250) -> (200,250)", start, end)
 	}
 
-	dragFillHandle(t, s, mqt.HandleEnd, 0, P{200, 300}) // end to the bottom-right corner
-	g := mqt.ReadGradient(gradientOf(t, s, "grad"))
+	dragFillHandle(t, s, ble.HandleEnd, 0, P{200, 300}) // end to the bottom-right corner
+	g := ble.ReadGradient(gradientOf(t, s, "grad"))
 	startAfter, endAfter := g.LinearLine(200, 100)
 	if math.Abs(startAfter.X) > 0.01 || math.Abs(startAfter.Y-50) > 0.01 || math.Abs(endAfter.X-200) > 0.01 || math.Abs(endAfter.Y-100) > 0.01 {
 		t.Errorf("line after the drag = %v -> %v, want (0,50) -> (200,100)", startAfter, endAfter)
@@ -208,7 +208,7 @@ func TestGradientHandlesFollowTheFillAndDragIsOneUndoStep(t *testing.T) {
 		t.Error("the drag changed the stops")
 	}
 	s.WS.Undo()
-	if g := mqt.ReadGradient(gradientOf(t, s, "grad")); g.Rotation != 270 {
+	if g := ble.ReadGradient(gradientOf(t, s, "grad")); g.Rotation != 270 {
 		t.Errorf("undo left rotation %v", g.Rotation)
 	}
 }
@@ -216,8 +216,8 @@ func TestGradientHandlesFollowTheFillAndDragIsOneUndoStep(t *testing.T) {
 func TestDraggingAMiddleStopMovesItAlongTheLine(t *testing.T) {
 	s := fillsSession(t)
 	focusGradient(s)
-	dragFillHandle(t, s, mqt.HandleStop, 1, P{150, 260}) // 75% along the line; off-line pointer projects onto it
-	stops := mqt.StopPositions(gradientOf(t, s, "grad"))
+	dragFillHandle(t, s, ble.HandleStop, 1, P{150, 260}) // 75% along the line; off-line pointer projects onto it
+	stops := ble.StopPositions(gradientOf(t, s, "grad"))
 	if stops[0] != 0 || stops[2] != 1 || math.Abs(stops[1]-0.75) > 1e-6 {
 		t.Errorf("stop positions = %v", stops)
 	}
@@ -232,13 +232,13 @@ func TestDraggingARadialCentreAndRadius(t *testing.T) {
 		map[string]any{"color": "#FFFFFF", "position": 0.0}, map[string]any{"color": "#000000", "position": 1.0},
 	}})
 	focusGradient(s)
-	dragFillHandle(t, s, mqt.HandleCenter, 0, P{50, 225})
-	g := mqt.ReadGradient(gradientOf(t, s, "grad"))
+	dragFillHandle(t, s, ble.HandleCenter, 0, P{50, 225})
+	g := ble.ReadGradient(gradientOf(t, s, "grad"))
 	if math.Abs(g.CenterX-0.25) > 1e-6 || math.Abs(g.CenterY-0.25) > 1e-6 {
 		t.Errorf("centre = %v,%v", g.CenterX, g.CenterY)
 	}
-	dragFillHandle(t, s, mqt.HandleRadiusX, 0, P{100, 225}) // 50 from the centre: half the 200 width
-	if g := mqt.ReadGradient(gradientOf(t, s, "grad")); math.Abs(g.SizeW-0.5) > 1e-6 || g.SizeH != 1 {
+	dragFillHandle(t, s, ble.HandleRadiusX, 0, P{100, 225}) // 50 from the centre: half the 200 width
+	if g := ble.ReadGradient(gradientOf(t, s, "grad")); math.Abs(g.SizeW-0.5) > 1e-6 || g.SizeH != 1 {
 		t.Errorf("size = %v x %v", g.SizeW, g.SizeH)
 	}
 	if s.WS.UndoDepth() != 2 {
@@ -254,7 +254,7 @@ func TestNoGradientHandlesForOtherFills(t *testing.T) {
 		t.Error("a solid fill shows gradient handles")
 	}
 	focusGradient(s)
-	s.Doc.Find("grad").Set("fill", mqt.SetPaintEnabled(s.Doc.Find("grad").Props["fill"], 0, false))
+	s.Doc.Find("grad").Set("fill", ble.SetPaintEnabled(s.Doc.Find("grad").Props["fill"], 0, false))
 	s.InvalidateLayout()
 	if _, ok := s.gradientHandles(); ok {
 		t.Error("a hidden gradient shows handles")
@@ -267,9 +267,9 @@ func focusCrop(cv *canvas) {
 	cv.crop.on = true
 }
 
-func picRect(t *testing.T, s *canvas) mqt.Rect {
+func picRect(t *testing.T, s *canvas) ble.Rect {
 	t.Helper()
-	paint := mqt.FillList(s.Doc.Find("pic").Props["fill"])[0].(map[string]any)
+	paint := ble.FillList(s.Doc.Find("pic").Props["fill"])[0].(map[string]any)
 	r, ok := s.imageRect(s.FindPath("pic"), paint, s.layout().Boxes[s.FindPath("pic")])
 	if !ok {
 		t.Fatal("no image")
@@ -314,7 +314,7 @@ func TestCropDragScalesFromTheOppositeCorner(t *testing.T) {
 	s := fillsSession(t)
 	focusCrop(s)
 	frame, _ := s.fillFrameOf(s.FindPath("pic"))
-	corner := frame.screen(mqt.Pt{X: 150, Y: 100}) // bottom-right of the image frame
+	corner := frame.screen(ble.Pt{X: 150, Y: 100}) // bottom-right of the image frame
 	to := s.toDoc(P{corner.X + 100, corner.Y + 50})
 	s.press(corner, ui.InputEvent{})
 	if s.drag == nil || s.drag.fill.kind != "crop-scale" {

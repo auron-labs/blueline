@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"maquette/internal/markup"
+	"blueline/internal/markup"
 	"math"
 	"strings"
 

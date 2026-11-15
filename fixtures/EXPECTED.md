@@ -6,7 +6,7 @@ checks layout against `golden/` and rendering against `rendered/`, and
 `TestCompareMalformed` checks the malformed files' errors. Regenerate both with
 `UPDATE_GOLDEN=1 go test -run TestCompare ./internal/editor`.
 
-## nested-frame.mqt
+## nested-frame.ble
 
 - `card` lays out `title` at content origin (24,24) padded box, then
   `cta` 12 below `title`'s resolved height.
@@ -17,7 +17,7 @@ checks layout against `golden/` and rendering against `rendered/`, and
 - Editing `primary-button`'s `fill` updates `cta` and `cta-instance`
   (unoverridden), not overridden descendant fields.
 
-## layout-flex.mqt
+## layout-flex.ble
 
 - `row`: content box x=20..380, y=10..90. `a` at x=20 (w50), `c` fills
   the gap minus `b` and gaps: b gets 60, c = 380-20-50-60-20(gaps) = 230.
@@ -28,7 +28,7 @@ checks layout against `golden/` and rendering against `rendered/`, and
   padding origin.
 - `justify-end`: `j2` right edge at x=160 (frame width), `j1` before it.
 
-## appearance.mqt
+## appearance.ble
 
 - Fills paint in order; stroke `inner` keeps all 4 units inside bounds.
 - `poly` is a regular pentagon rotated 18° CCW about its top-left.
@@ -36,7 +36,7 @@ checks layout against `golden/` and rendering against `rendered/`, and
 - `path-shape` stroke-only, round caps/joins.
 - `flipped` draws mirrored horizontally with 0.6 alpha, rotated -30°.
 
-## components.mqt
+## components.ble
 
 - `save-alert` resolves: message text replaced; ok-button/label "Save";
   cancel-button/label "Discard Changes" red. No other descendants differ
@@ -47,7 +47,7 @@ checks layout against `golden/` and rendering against `rendered/`, and
   by a lucide `check` icon node.
 - `slot: ["round-button"]` marks `content` as a slot.
 
-## themes.mqt
+## themes.ble
 
 - Light frame: bg `#FFFFFF`, text `#333333`, title size 72.
 - Dark frame: bg `#000000`, text `#AAAAAA`, title size 72.
@@ -55,12 +55,12 @@ checks layout against `golden/` and rendering against `rendered/`, and
 - `name.holder` is a string variable aliasing the color `$color.text`;
   the type mismatch is reported as a warning, not an error.
 
-## imports.mqt / library.lib.mqt
+## imports.ble / library.lib.ble
 
-- `kit:lib-badge` resolves through `imports.kit` → `./library.lib.mqt`.
+- `kit:lib-badge` resolves through `imports.kit` → `./library.lib.ble`.
 - `badge-2` label reads "Imported"; both badges render accent fill.
 
-## romlin.lib.mqt / romlin.mqt
+## romlin.lib.ble / romlin.ble
 
 - Cabinet is the persisted default; Console changes page/card/ink colors.
 - `color.action.primary` aliases `palette.accent`. Imported Button fills resolve the library token, even though the consumer has a same-named local token.
@@ -72,20 +72,20 @@ checks layout against `golden/` and rendering against `rendered/`, and
 
 Each is rejected when opened, and the file on disk is untouched:
 
-- `bad-version.mqt`: unsupported `.mqt` version.
-- `broken.mqt`: not a `.mqt` document (invalid JSON).
-- `missing-ref.mqt`: a `ref` targets a missing node.
-- `cycle.mqt`: a reusable node references itself.
-- `dup-ids.mqt`: duplicate ids.
+- `bad-version.ble`: unsupported `.ble` version.
+- `broken.ble`: not a `.ble` document (invalid JSON).
+- `missing-ref.ble`: a `ref` targets a missing node.
+- `cycle.ble`: a reusable node references itself.
+- `dup-ids.ble`: duplicate ids.
 
-## script-node.mqt / generator.js
+## script-node.ble / generator.js
 
 - Runs `generate(ctx)` with `ctx.inputs`, `ctx.width`, `ctx.height`.
 - Produces 3 `#5646E5` rectangle children, 200×20 each, stacked at y
   0/24/48. Derived children are read-only output.
 - Missing script file and runtime errors surface on the node.
 
-## text-typography.mqt
+## text-typography.ble
 
 - `auto` sizes to its text; `wrapped` wraps inside its 200 width with
   1.4 line height and 0.5 letter spacing.
@@ -93,12 +93,12 @@ Each is rejected when opened, and the file on disk is untouched:
   underline and strikethrough, and may overflow.
 - `multilingual` mixes Latin, Japanese, Arabic and emoji on one line.
 
-## browser-node.mqt
+## browser-node.ble
 
 - Persists url/device/zoom/scroll. Without a web runtime it renders a
   framed placeholder with the URL.
 
-## exports.mqt
+## exports.ble
 
 - SVG export contains one `card` group with the text run and rounded
   chip, plus the ellipse, in document order. SVG export omits effects,
@@ -110,5 +110,5 @@ Each is rejected when opened, and the file on disk is untouched:
 ## pen/romlin.pen / pen/romlin.lib.pen
 
 pen.dev `.pen` v2.22 files, kept in their original format as import input.
-Importing them into a project yields `.mqt` and `.lib.mqt` files at format
-version 1 with the `penpoc` metadata key stored as `maquette`.
+Importing them into a project yields `.ble` and `.lib.ble` files at format
+version 1 with the `penpoc` metadata key stored as `blueline`.

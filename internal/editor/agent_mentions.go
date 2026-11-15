@@ -6,9 +6,9 @@ package editor
 // designs are listed for the agent to open.
 
 import (
+	"blueline/internal/projects"
+	"blueline/internal/toolhost"
 	"io/fs"
-	"maquette/internal/projects"
-	"maquette/internal/toolhost"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -93,7 +93,7 @@ func mentionCandidates(root string, project *projects.Project) []mentionCandidat
 		if visited++; visited > maxMentionVisited || len(list) >= maxMentionFiles {
 			return fs.SkipAll
 		}
-		if strings.EqualFold(filepath.Ext(name), ".mqt") || !entry.Type().IsRegular() {
+		if strings.EqualFold(filepath.Ext(name), ".ble") || !entry.Type().IsRegular() {
 			return nil
 		}
 		add(path)
@@ -190,7 +190,7 @@ func referencedMentions(root string, mentions []string, request string, attached
 		}
 		path := filepath.Join(root, filepath.FromSlash(rel))
 		switch {
-		case strings.EqualFold(filepath.Ext(path), ".mqt"):
+		case strings.EqualFold(filepath.Ext(path), ".ble"):
 			designs = append(designs, path)
 		case !slices.ContainsFunc(attached, func(a toolhost.Attachment) bool { return a.Path == path }):
 			files = append(files, toolhost.Attachment{Path: path})

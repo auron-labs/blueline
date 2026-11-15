@@ -1,38 +1,38 @@
 package editor
 
 // rotation.go: hit testing, marquee selection and the selection handles
-// follow the same mqt.Transform the renderer draws with, so that what is
+// follow the same ble.Transform the renderer draws with, so that what is
 // clicked is what is drawn.
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"math"
 )
 
 // xchain is the transforms from the outermost ancestor down to a node, in
 // the editor's point type.
-type xchain mqt.Chain
+type xchain ble.Chain
 
-func (c xchain) identity() bool { return mqt.Chain(c).Identity() }
+func (c xchain) identity() bool { return ble.Chain(c).Identity() }
 
-func (c xchain) toLayout(p P) P { return P(mqt.Chain(c).ToLayout(mqt.Point(p))) }
+func (c xchain) toLayout(p P) P { return P(ble.Chain(c).ToLayout(ble.Point(p))) }
 
-func (c xchain) toDoc(p P) P { return P(mqt.Chain(c).ToDoc(mqt.Point(p))) }
+func (c xchain) toDoc(p P) P { return P(ble.Chain(c).ToDoc(ble.Point(p))) }
 
 // quad is the chain's last node's box as drawn, in document space: corners
 // clockwise from the box's top-left.
-func (c xchain) quad(b mqt.Rect) [4]P {
+func (c xchain) quad(b ble.Rect) [4]P {
 	return [4]P{
 		c.toDoc(P{b.X, b.Y}), c.toDoc(P{b.X + b.W, b.Y}),
 		c.toDoc(P{b.X + b.W, b.Y + b.H}), c.toDoc(P{b.X, b.Y + b.H}),
 	}
 }
 
-func (s *canvas) xchainOf(e *mqt.Expanded) xchain {
+func (s *canvas) xchainOf(e *ble.Expanded) xchain {
 	return xchain(s.Doc.ChainOf(s.layout(), e))
 }
 
-func (s *canvas) quadOf(e *mqt.Expanded) ([4]P, bool) {
+func (s *canvas) quadOf(e *ble.Expanded) ([4]P, bool) {
 	b, ok := s.layout().Boxes[e]
 	if !ok {
 		return [4]P{}, false
@@ -43,7 +43,7 @@ func (s *canvas) quadOf(e *mqt.Expanded) ([4]P, bool) {
 // quadOverlapsRect reports whether a convex quad and an axis-aligned rect
 // overlap with positive area, by the separating-axis test. For an axis-aligned
 // quad it agrees with intersects.
-func quadOverlapsRect(q [4]P, r mqt.Rect) bool {
+func quadOverlapsRect(q [4]P, r ble.Rect) bool {
 	rc := [4]P{{r.X, r.Y}, {r.X + r.W, r.Y}, {r.X + r.W, r.Y + r.H}, {r.X, r.Y + r.H}}
 	axes := [4]P{{1, 0}, {0, 1}}
 	for i := range 2 {
@@ -83,9 +83,9 @@ func quadHandles(q [4]P) [8]P {
 // opposite the handle stays where it is drawn: the box rotates about its own
 // top-left corner, so moving that corner would otherwise move the whole shape.
 // constrain keeps the aspect ratio on a corner handle; round snaps the size.
-func resizedBox(x mqt.Transform, h int, d P, constrain bool, round func(float64) float64) mqt.Rect {
+func resizedBox(x ble.Transform, h int, d P, constrain bool, round func(float64) float64) ble.Rect {
 	b := x.Box
-	local := P(x.LinearInverse(mqt.Point(d)))
+	local := P(x.LinearInverse(ble.Point(d)))
 	nb := resizeRect(b, h, local.X, local.Y)
 	anchor := boxHandle(b, (h+4)%8)
 	// where the anchor sits within the new box, as a fraction of each side
@@ -108,9 +108,9 @@ func resizedBox(x mqt.Transform, h int, d P, constrain bool, round func(float64)
 	nb.W, nb.H = round(nb.W), round(nb.H)
 	// the anchor's position as drawn before the resize, and its offset from
 	// the top-left in the resized box
-	fixed := P(x.Apply(mqt.Point(anchor)))
-	resized := mqt.Transform{Box: mqt.Rect{W: nb.W, H: nb.H}, Rot: x.Rot, FlipX: x.FlipX, FlipY: x.FlipY}
-	off := P(resized.Apply(mqt.Point{X: fx * nb.W, Y: fy * nb.H}))
+	fixed := P(x.Apply(ble.Point(anchor)))
+	resized := ble.Transform{Box: ble.Rect{W: nb.W, H: nb.H}, Rot: x.Rot, FlipX: x.FlipX, FlipY: x.FlipY}
+	off := P(resized.Apply(ble.Point{X: fx * nb.W, Y: fy * nb.H}))
 	nb.X, nb.Y = fixed.X-off.X, fixed.Y-off.Y
 	return nb
 }
@@ -119,7 +119,7 @@ func resizedBox(x mqt.Transform, h int, d P, constrain bool, round func(float64)
 type orientedResize struct {
 	id        string
 	ancestors xchain        // transforms above the node
-	own       mqt.Transform // the node's transform with its box as the drag began
+	own       ble.Transform // the node's transform with its box as the drag began
 }
 
 func (s *canvas) applyOrientedResize(g *gesture, dp P, constrain bool) {
@@ -134,7 +134,7 @@ func (s *canvas) applyOrientedResize(g *gesture, dp P, constrain bool) {
 		round = math.Round
 	}
 	nb := resizedBox(o.own, g.handle, P{to.X - from.X, to.Y - from.Y}, constrain, round)
-	s.WS.EditSimple("Resize", func(d *mqt.Document) {
+	s.WS.EditSimple("Resize", func(d *ble.Document) {
 		s.setPosition(e, nb.X, nb.Y)
 		s.setProp(e, "width", nb.W)
 		s.setProp(e, "height", nb.H)

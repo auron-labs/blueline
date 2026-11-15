@@ -1,0 +1,13 @@
+{
+  "version": "1",
+  "children": [
+    {
+      "id": "gen",
+      "type": "script",
+      "x": 0, "y": 0,
+      "width": 200, "height": 100,
+      "scriptUri": "./generator.js",
+      "inputs": { "count": 3, "label": "Item" }
+    }
+  ]
+}

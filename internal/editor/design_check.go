@@ -4,8 +4,8 @@ package editor
 // with a fix.
 
 import (
+	"blueline/internal/ble"
 	"fmt"
-	"maquette/internal/mqt"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
@@ -14,7 +14,7 @@ import (
 
 // scopedFindings keeps the findings inside the selected layers, or all of them
 // when nothing is selected.
-func (s *canvas) scopedFindings() []mqt.BindingFinding {
+func (s *canvas) scopedFindings() []ble.BindingFinding {
 	findings := s.CheckFindings()
 	selected := s.SelectionNodes()
 	if len(selected) == 0 {
@@ -23,10 +23,10 @@ func (s *canvas) scopedFindings() []mqt.BindingFinding {
 	inScope := map[string]bool{}
 	for _, e := range selected {
 		if n := s.DocNode(e); n != nil {
-			n.Each(func(c *mqt.Node) bool { inScope[c.ID] = true; return true })
+			n.Each(func(c *ble.Node) bool { inScope[c.ID] = true; return true })
 		}
 	}
-	var scoped []mqt.BindingFinding
+	var scoped []ble.BindingFinding
 	for _, f := range findings {
 		if inScope[f.NodeID] {
 			scoped = append(scoped, f)
@@ -44,34 +44,34 @@ func (s *canvas) selectNode(nodeID string) {
 	}
 }
 
-func findingDetail(f mqt.BindingFinding) string {
+func findingDetail(f ble.BindingFinding) string {
 	switch f.Kind {
-	case mqt.FindingLiteral:
-		return fmt.Sprintf("%s %v matches %s", mqt.PropertyLabel(f.Property), f.Value, f.SuggestedTokens[0])
-	case mqt.FindingMissingToken:
-		return fmt.Sprintf("%s uses %v, which the design system doesn't have", mqt.PropertyLabel(f.Property), f.Value)
-	case mqt.FindingUnknownIcon:
+	case ble.FindingLiteral:
+		return fmt.Sprintf("%s %v matches %s", ble.PropertyLabel(f.Property), f.Value, f.SuggestedTokens[0])
+	case ble.FindingMissingToken:
+		return fmt.Sprintf("%s uses %v, which the design system doesn't have", ble.PropertyLabel(f.Property), f.Value)
+	case ble.FindingUnknownIcon:
 		return "Icon can't be drawn: " + f.Problem
-	case mqt.FindingGeneratedID, mqt.FindingLowContrast:
+	case ble.FindingGeneratedID, ble.FindingLowContrast:
 		return f.Problem
-	case mqt.FindingOverflow:
+	case ble.FindingOverflow:
 		return fmt.Sprintf("Content spills past the edge (%v)", f.Value)
 	}
 	return "Copy of " + f.Component + " that is no longer linked to it"
 }
 
 // connectable counts the literal findings that have a token to bind to.
-func connectable(findings []mqt.BindingFinding) int {
+func connectable(findings []ble.BindingFinding) int {
 	n := 0
 	for _, f := range findings {
-		if f.Kind == mqt.FindingLiteral && len(f.SuggestedTokens) > 0 {
+		if f.Kind == ble.FindingLiteral && len(f.SuggestedTokens) > 0 {
 			n++
 		}
 	}
 	return n
 }
 
-func findingNodeIDs(findings []mqt.BindingFinding) []string {
+func findingNodeIDs(findings []ble.BindingFinding) []string {
 	ids := make([]string, 0, len(findings))
 	for _, f := range findings {
 		ids = append(ids, f.NodeID)
@@ -127,7 +127,7 @@ func (a *editorApp) checksSection(c *ui.Context) {
 				if len(f.SuggestedTokens) == 0 {
 					return
 				}
-				bind := components.Button(c.Key("check-bind-"+key), "Bind to token", components.ButtonSecondary).Label("Bind "+node.Label()+" "+mqt.PropertyLabel(f.Property)+" to token").Padding(0, 8).Height(24)
+				bind := components.Button(c.Key("check-bind-"+key), "Bind to token", components.ButtonSecondary).Label("Bind "+node.Label()+" "+ble.PropertyLabel(f.Property)+" to token").Padding(0, 8).Height(24)
 				if len(f.SuggestedTokens) == 1 {
 					bind.OnClick(func() { a.showError(s.WS.BindToken(f.NodeID, f.Property, f.SuggestedTokens[0])) })
 					return

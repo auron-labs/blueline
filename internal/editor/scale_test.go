@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
-	"maquette/internal/session"
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"strings"
 	"testing"
 
@@ -16,7 +16,7 @@ const scaleFixture = `{"version":"1","children":[
 
 func scaleSession(t *testing.T) *canvas {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(scaleFixture), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(scaleFixture), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

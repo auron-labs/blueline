@@ -1,11 +1,11 @@
 package toolhost
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/history"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"encoding/json"
-	"maquette/internal/history"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,7 +14,7 @@ import (
 
 func TestCommentToolsAreOneUndoStepPerAgentTurn(t *testing.T) {
 	root := t.TempDir()
-	path := filepath.Join(root, ".maquette", "home.mqt")
+	path := filepath.Join(root, ".blueline", "home.ble")
 	s := commentSession(t)
 	h := newTestHost(nil)
 	testEnv(h).record = func(string, []byte, history.Reason) {}
@@ -49,21 +49,21 @@ func TestCommentToolsAreOneUndoStepPerAgentTurn(t *testing.T) {
 
 func TestExportForAgentsWritesFramesAndManifest(t *testing.T) {
 	root := t.TempDir()
-	path := filepath.Join(root, ".maquette", "home.mqt")
+	path := filepath.Join(root, ".blueline", "home.ble")
 	s := commentSession(t)
-	if _, err := s.WS.AddComment(mqt.CommentByPerson, "Shrink the hero", "hero", nil); err != nil {
+	if _, err := s.WS.AddComment(ble.CommentByPerson, "Shrink the hero", "hero", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.WS.AddComment(mqt.CommentByPerson, "Already done", "hero", nil); err != nil {
+	if _, err := s.WS.AddComment(ble.CommentByPerson, "Already done", "hero", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.WS.SetCommentResolved("c2", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.WS.AddComment(mqt.CommentByAgent, "Point in settings", "", &mqt.CommentPoint{X: 320, Y: 20}); err != nil {
+	if _, err := s.WS.AddComment(ble.CommentByAgent, "Point in settings", "", &ble.CommentPoint{X: 320, Y: 20}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.WS.AddComment(mqt.CommentByPerson, "Gone layer", "ghost-layer", nil); err != nil {
+	if _, err := s.WS.AddComment(ble.CommentByPerson, "Gone layer", "ghost-layer", nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -71,7 +71,7 @@ func TestExportForAgentsWritesFramesAndManifest(t *testing.T) {
 	h.RegisterSession("", path, s)
 	out := runTool(t, h, "", "export_for_agents", map[string]any{"filePath": path})
 	dir := out["outDir"].(string)
-	if dir != filepath.Join(root, ".maquette", "home-export") {
+	if dir != filepath.Join(root, ".blueline", "home-export") {
 		t.Fatalf("default outDir %s", dir)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
@@ -108,7 +108,7 @@ func TestExportForAgentsWritesFramesAndManifest(t *testing.T) {
 
 func TestExportForAgentsStaysInsideTheTurnsProject(t *testing.T) {
 	root := t.TempDir()
-	path := filepath.Join(root, ".maquette", "home.mqt")
+	path := filepath.Join(root, ".blueline", "home.ble")
 	h := newTestHost(nil)
 	testEnv(h).record = func(string, []byte, history.Reason) {}
 	h.RegisterSession("", path, commentSession(t))
@@ -146,7 +146,7 @@ const commentsDoc = `{"version":"1","children":[
 
 func commentSession(t *testing.T) *session.Session {
 	t.Helper()
-	doc, err := mqt.Parse(strings.NewReader(commentsDoc), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(commentsDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,9 +6,9 @@ package editor
 // image's bounds show as a frame to move and scale. Each drag is one undo step.
 
 import (
-	"maquette/internal/mqt"
-	"maquette/internal/render"
-	"maquette/internal/session"
+	"blueline/internal/ble"
+	"blueline/internal/render"
+	"blueline/internal/session"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -30,19 +30,19 @@ type fillDrag struct {
 	index     int
 	baseFill  any // the fill property when the drag began
 	basePaint map[string]any
-	kind      string // a mqt.Handle* kind, "crop-move" or "crop-scale"
+	kind      string // a ble.Handle* kind, "crop-move" or "crop-scale"
 	stop      int
-	spec      mqt.GradientSpec
-	rect      mqt.Rect // crop: the image's rectangle when the drag began
+	spec      ble.GradientSpec
+	rect      ble.Rect // crop: the image's rectangle when the drag began
 	corner    int
-	grab      mqt.Pt
+	grab      ble.Pt
 }
 
 // fillFocusFor points the focus at e: its top-most fill, unless e is already
 // the focused layer, which keeps the chosen fill.
-func (cv *canvas) fillFocusFor(e *mqt.Expanded) {
+func (cv *canvas) fillFocusFor(e *ble.Expanded) {
 	path := e.Path()
-	n := len(mqt.FillList(e.Node.Props["fill"]))
+	n := len(ble.FillList(e.Node.Props["fill"]))
 	if cv.fillFocus.path != path {
 		cv.fillFocus = fillFocus{path: path, index: max(0, n-1)}
 		cv.crop.on = false
@@ -54,7 +54,7 @@ func (cv *canvas) fillFocusFor(e *mqt.Expanded) {
 
 // activeFill is the focused fill of the lone selected layer, when it is a
 // paint object that can be edited on the canvas.
-func (cv *canvas) activeFill() (e *mqt.Expanded, index int, paint map[string]any, ok bool) {
+func (cv *canvas) activeFill() (e *ble.Expanded, index int, paint map[string]any, ok bool) {
 	if cv.Tool != session.ToolSelect || len(cv.Sel) != 1 || cv.fillFocus.path != cv.Sel[0] {
 		return nil, 0, nil, false
 	}
@@ -62,24 +62,24 @@ func (cv *canvas) activeFill() (e *mqt.Expanded, index int, paint map[string]any
 	if e == nil {
 		return nil, 0, nil, false
 	}
-	list := mqt.FillList(e.Node.Props["fill"])
+	list := ble.FillList(e.Node.Props["fill"])
 	index = cv.fillFocus.index
 	if index < 0 || index >= len(list) {
 		return nil, 0, nil, false
 	}
 	paint, ok = list[index].(map[string]any)
-	return e, index, paint, ok && mqt.PaintEnabled(paint)
+	return e, index, paint, ok && ble.PaintEnabled(paint)
 }
 
 // fillFrame maps between a layer's box pixels and the screen, through the
 // layer's own and its ancestors' rotation and flips.
 type fillFrame struct {
 	s     *canvas
-	box   mqt.Rect
+	box   ble.Rect
 	chain xchain
 }
 
-func (cv *canvas) fillFrameOf(e *mqt.Expanded) (fillFrame, bool) {
+func (cv *canvas) fillFrameOf(e *ble.Expanded) (fillFrame, bool) {
 	box, ok := cv.layout().Boxes[e]
 	if !ok || box.W <= 0 || box.H <= 0 {
 		return fillFrame{}, false
@@ -87,17 +87,17 @@ func (cv *canvas) fillFrameOf(e *mqt.Expanded) (fillFrame, bool) {
 	return fillFrame{s: cv, box: box, chain: cv.xchainOf(e)}, true
 }
 
-func (f fillFrame) screen(p mqt.Pt) P {
+func (f fillFrame) screen(p ble.Pt) P {
 	return f.s.toScreen(f.chain.toDoc(P{f.box.X + p.X, f.box.Y + p.Y}))
 }
 
-func (f fillFrame) local(pt P) mqt.Pt {
+func (f fillFrame) local(pt P) ble.Pt {
 	p := f.chain.toLayout(f.s.toDoc(pt))
-	return mqt.Pt{X: p.X - f.box.X, Y: p.Y - f.box.Y}
+	return ble.Pt{X: p.X - f.box.X, Y: p.Y - f.box.Y}
 }
 
 type fillHandle struct {
-	mqt.GradientHandle
+	ble.GradientHandle
 	at P
 }
 
@@ -111,15 +111,15 @@ const fillDragMeshVertex = "mesh"
 
 func (cv *canvas) gradientHandles() (handles []fillHandle, ok bool) {
 	e, _, paint, ok := cv.activeFill()
-	if !ok || cv.crop.active() || mqt.PaintType(paint) != mqt.PaintGradientType {
+	if !ok || cv.crop.active() || ble.PaintType(paint) != ble.PaintGradientType {
 		return nil, false
 	}
 	frame, ok := cv.fillFrameOf(e)
 	if !ok {
 		return nil, false
 	}
-	spec := mqt.ReadGradient(paint)
-	for _, h := range mqt.GradientHandles(spec, mqt.StopPositions(paint), frame.box.W, frame.box.H) {
+	spec := ble.ReadGradient(paint)
+	for _, h := range ble.GradientHandles(spec, ble.StopPositions(paint), frame.box.W, frame.box.H) {
 		handles = append(handles, fillHandle{GradientHandle: h, at: frame.screen(h.At)})
 	}
 	return handles, true
@@ -136,18 +136,18 @@ func (cv *canvas) beginFillDrag(pt P) bool {
 	if !ok {
 		return false
 	}
-	drag := &fillDrag{path: e.Path(), index: index, baseFill: mqt.CloneValue(e.Node.Props["fill"]), basePaint: mqt.CloneValue(paint).(map[string]any), grab: frame.local(pt)}
+	drag := &fillDrag{path: e.Path(), index: index, baseFill: ble.CloneValue(e.Node.Props["fill"]), basePaint: ble.CloneValue(paint).(map[string]any), grab: frame.local(pt)}
 	switch {
-	case cv.crop.active() && mqt.PaintType(paint) == mqt.PaintImageType:
+	case cv.crop.active() && ble.PaintType(paint) == ble.PaintImageType:
 		if !cv.beginCropDrag(drag, frame, paint, pt) {
 			cv.crop.on = false // clicking away finishes the crop
 			return false
 		}
-	case mqt.PaintType(paint) == mqt.PaintGradientType:
+	case ble.PaintType(paint) == ble.PaintGradientType:
 		if !cv.beginGradientDrag(drag, paint, pt) {
 			return false
 		}
-	case mqt.PaintType(paint) == mqt.PaintMeshGradientType:
+	case ble.PaintType(paint) == ble.PaintMeshGradientType:
 		if !cv.beginMeshDrag(drag, pt) {
 			return false
 		}
@@ -164,16 +164,16 @@ func (cv *canvas) beginGradientDrag(drag *fillDrag, paint map[string]any, pt P) 
 	if !ok {
 		return false
 	}
-	drag.spec = mqt.ReadGradient(paint)
+	drag.spec = ble.ReadGradient(paint)
 	// Stops come last so a stop on a line end moves the end, not the stop.
 	for _, h := range handles {
-		if h.Kind != mqt.HandleStop && withinGrab(h.at, pt) {
+		if h.Kind != ble.HandleStop && withinGrab(h.at, pt) {
 			drag.kind = h.Kind
 			return true
 		}
 	}
 	for _, h := range handles {
-		if h.Kind == mqt.HandleStop && withinGrab(h.at, pt) {
+		if h.Kind == ble.HandleStop && withinGrab(h.at, pt) {
 			drag.kind, drag.stop = h.Kind, h.Index
 			return true
 		}
@@ -183,19 +183,19 @@ func (cv *canvas) beginGradientDrag(drag *fillDrag, paint map[string]any, pt P) 
 
 func (cv *canvas) meshHandles() (handles []meshVertexHandle, ok bool) {
 	e, _, paint, ok := cv.activeFill()
-	if !ok || cv.crop.active() || mqt.PaintType(paint) != mqt.PaintMeshGradientType {
+	if !ok || cv.crop.active() || ble.PaintType(paint) != ble.PaintMeshGradientType {
 		return nil, false
 	}
 	frame, ok := cv.fillFrameOf(e)
 	if !ok {
 		return nil, false
 	}
-	spec := mqt.ReadMesh(paint)
+	spec := ble.ReadMesh(paint)
 	if !spec.Valid() {
 		return nil, false
 	}
 	for i, v := range spec.Points {
-		at := frame.screen(mqt.Pt{X: v.Pos.X * frame.box.W, Y: v.Pos.Y * frame.box.H})
+		at := frame.screen(ble.Pt{X: v.Pos.X * frame.box.W, Y: v.Pos.Y * frame.box.H})
 		handles = append(handles, meshVertexHandle{index: i, at: at, fixed: spec.IsEdge(i)})
 	}
 	return handles, true
@@ -219,31 +219,31 @@ func (cv *canvas) beginMeshDrag(drag *fillDrag, pt P) bool {
 
 func withinGrab(a, b P) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) <= fillGrab }
 
-func (s *canvas) imageRect(e *mqt.Expanded, paint map[string]any, box mqt.Rect) (mqt.Rect, bool) {
+func (s *canvas) imageRect(e *ble.Expanded, paint map[string]any, box ble.Rect) (ble.Rect, bool) {
 	rect, _, ok := s.imageRectAndBitmap(e, paint, box)
 	return rect, ok
 }
 
-func (s *canvas) imageRectAndBitmap(e *mqt.Expanded, paint map[string]any, box mqt.Rect) (mqt.Rect, *ui.Bitmap, bool) {
+func (s *canvas) imageRectAndBitmap(e *ble.Expanded, paint map[string]any, box ble.Rect) (ble.Rect, *ui.Bitmap, bool) {
 	url, err := s.Doc.ImageURI(paint["url"], s.Doc.ThemeAt(e))
 	if err != nil {
-		return mqt.Rect{}, nil, false
+		return ble.Rect{}, nil, false
 	}
 	img := s.Images().Get(s.Doc, url)
 	if img == nil {
-		return mqt.Rect{}, nil, false
+		return ble.Rect{}, nil, false
 	}
 	iw, ih := img.Size()
 	mode, _ := paint["mode"].(string)
-	return mqt.ImageRect(mode, float64(iw), float64(ih), box.W, box.H, mqt.ReadCrop(paint["transform"])), img, true
+	return ble.ImageRect(mode, float64(iw), float64(ih), box.W, box.H, ble.ReadCrop(paint["transform"])), img, true
 }
 
 // cropCorners are the image frame's corners on the screen, clockwise from the
 // top-left.
-func cropCorners(frame fillFrame, r mqt.Rect) [4]P {
+func cropCorners(frame fillFrame, r ble.Rect) [4]P {
 	return [4]P{
-		frame.screen(mqt.Pt{X: r.X, Y: r.Y}), frame.screen(mqt.Pt{X: r.X + r.W, Y: r.Y}),
-		frame.screen(mqt.Pt{X: r.X + r.W, Y: r.Y + r.H}), frame.screen(mqt.Pt{X: r.X, Y: r.Y + r.H}),
+		frame.screen(ble.Pt{X: r.X, Y: r.Y}), frame.screen(ble.Pt{X: r.X + r.W, Y: r.Y}),
+		frame.screen(ble.Pt{X: r.X + r.W, Y: r.Y + r.H}), frame.screen(ble.Pt{X: r.X, Y: r.Y + r.H}),
 	}
 }
 
@@ -257,7 +257,7 @@ type cropView struct {
 
 func (cv *canvas) cropFrame() (cropView, bool) {
 	e, _, paint, ok := cv.activeFill()
-	if !ok || !cv.crop.active() || mqt.PaintType(paint) != mqt.PaintImageType {
+	if !ok || !cv.crop.active() || ble.PaintType(paint) != ble.PaintImageType {
 		return cropView{}, false
 	}
 	frame, ok := cv.fillFrameOf(e)
@@ -309,49 +309,49 @@ func (cv *canvas) applyFillDrag(d *fillDrag, pt P) {
 		return
 	}
 	local := frame.local(pt)
-	paint := mqt.CloneValue(d.basePaint).(map[string]any)
+	paint := ble.CloneValue(d.basePaint).(map[string]any)
 	switch d.kind {
 	case "crop-move", "crop-scale":
 		cropPaint(d, paint, frame.box, local)
 	case fillDragMeshVertex:
-		mqt.SetMeshPoint(paint, d.stop, mqt.Pt{X: local.X / frame.box.W, Y: local.Y / frame.box.H})
-	case mqt.HandleStop:
+		ble.SetMeshPoint(paint, d.stop, ble.Pt{X: local.X / frame.box.W, Y: local.Y / frame.box.H})
+	case ble.HandleStop:
 		stops, _ := paint["colors"].([]any)
 		if stop, ok := stops[d.stop].(map[string]any); ok {
-			stop["position"] = mqt.GradientStopAt(d.spec, local, frame.box.W, frame.box.H)
+			stop["position"] = ble.GradientStopAt(d.spec, local, frame.box.W, frame.box.H)
 		}
 	default:
-		mqt.WriteGradient(paint, mqt.DragGradientHandle(d.spec, d.kind, local, frame.box.W, frame.box.H))
+		ble.WriteGradient(paint, ble.DragGradientHandle(d.spec, d.kind, local, frame.box.W, frame.box.H))
 	}
-	cv.WS.EditSimple("Edit fill", func(*mqt.Document) {
-		cv.setProp(e, "fill", mqt.ReplaceFill(d.baseFill, d.index, paint))
+	cv.WS.EditSimple("Edit fill", func(*ble.Document) {
+		cv.setProp(e, "fill", ble.ReplaceFill(d.baseFill, d.index, paint))
 	})
 }
 
 // cropPaint moves or scales the image to the pointer and stores the matching
 // crop transform on the paint.
-func cropPaint(d *fillDrag, paint map[string]any, box mqt.Rect, local mqt.Pt) {
+func cropPaint(d *fillDrag, paint map[string]any, box ble.Rect, local ble.Pt) {
 	r := d.rect
 	if d.kind == "crop-move" {
 		r.X += local.X - d.grab.X
 		r.Y += local.Y - d.grab.Y
 	} else {
-		r = mqt.ScaleImageRect(r, d.corner, local)
+		r = ble.ScaleImageRect(r, d.corner, local)
 	}
 	if mode, _ := paint["mode"].(string); mode == "cover" || mode == "" {
-		r = mqt.ConstrainCover(r, box.W, box.H)
+		r = ble.ConstrainCover(r, box.W, box.H)
 	}
-	paint["transform"] = mqt.CropForImageRect(r, box.W, box.H).Value()
+	paint["transform"] = ble.CropForImageRect(r, box.W, box.H).Value()
 }
 
-func (s *canvas) setFill(e *mqt.Expanded, label string, fill any) {
+func (s *canvas) setFill(e *ble.Expanded, label string, fill any) {
 	s.setListProp(e, "fill", label, fill)
 }
 
 // setListProp writes a layer's list property (`fill` or `effect`) as one undo
 // step. An emptied list is removed, or set to an empty list on an instance,
 // where removing the key would show the component's list again.
-func (s *canvas) setListProp(e *mqt.Expanded, key, label string, list any) {
+func (s *canvas) setListProp(e *ble.Expanded, key, label string, list any) {
 	if list == nil {
 		if ref, _ := s.RefOwner(e); ref != nil {
 			list = []any{}
@@ -378,10 +378,10 @@ func (cv *canvas) drawFillChrome(p *ui.Painter) {
 	e, _, paint, _ := cv.activeFill()
 	accent, white := ui.Hex("#087CFA"), ui.RGB(255, 255, 255)
 	frame, _ := cv.fillFrameOf(e)
-	spec := mqt.ReadGradient(paint)
+	spec := ble.ReadGradient(paint)
 	byKind := map[string]P{}
 	for _, h := range handles {
-		if h.Kind != mqt.HandleStop {
+		if h.Kind != ble.HandleStop {
 			byKind[h.Kind] = h.at
 		}
 	}
@@ -393,12 +393,12 @@ func (cv *canvas) drawFillChrome(p *ui.Painter) {
 	switch spec.Type {
 	case "radial":
 		cv.drawEllipse(p, frame, spec)
-		line(byKind[mqt.HandleCenter], byKind[mqt.HandleRadiusX])
-		line(byKind[mqt.HandleCenter], byKind[mqt.HandleRadiusY])
+		line(byKind[ble.HandleCenter], byKind[ble.HandleRadiusX])
+		line(byKind[ble.HandleCenter], byKind[ble.HandleRadiusY])
 	case "angular":
-		line(byKind[mqt.HandleCenter], byKind[mqt.HandleAngle])
+		line(byKind[ble.HandleCenter], byKind[ble.HandleAngle])
 	default:
-		line(byKind[mqt.HandleStart], byKind[mqt.HandleEnd])
+		line(byKind[ble.HandleStart], byKind[ble.HandleEnd])
 	}
 	dot := func(at P, r float32, fill ui.Color) {
 		rc := ui.Rect{X: float32(at.X) - r, Y: float32(at.Y) - r, W: 2 * r, H: 2 * r}
@@ -409,7 +409,7 @@ func (cv *canvas) drawFillChrome(p *ui.Painter) {
 	stops, _ := paint["colors"].([]any)
 	theme := cv.Doc.ThemeAt(e)
 	for _, h := range handles {
-		if h.Kind != mqt.HandleStop {
+		if h.Kind != ble.HandleStop {
 			dot(h.at, 6, white)
 			continue
 		}
@@ -423,8 +423,8 @@ func (cv *canvas) drawFillChrome(p *ui.Painter) {
 // filled with their colour.
 func (cv *canvas) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
 	e, _, paint, _ := cv.activeFill()
-	spec := mqt.ReadMesh(paint)
-	colors := mqt.MeshColors(paint, spec)
+	spec := ble.ReadMesh(paint)
+	colors := ble.MeshColors(paint, spec)
 	accent, white := ui.Hex("#087CFA"), ui.RGB(255, 255, 255)
 	at := func(col, row int) [2]float32 {
 		h := handles[row*spec.Columns+col].at
@@ -457,7 +457,7 @@ func (cv *canvas) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
 	}
 }
 
-func (s *canvas) drawEllipse(p *ui.Painter, frame fillFrame, spec mqt.GradientSpec) {
+func (s *canvas) drawEllipse(p *ui.Painter, frame fillFrame, spec ble.GradientSpec) {
 	const steps = 48
 	points := make([][2]float32, 0, steps+1)
 	for i := 0; i <= steps; i++ {

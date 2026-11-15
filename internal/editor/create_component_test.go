@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"strings"
 	"testing"
 )
@@ -13,7 +13,7 @@ const createComponentDoc = `{"version":"1","children":[
  {"type":"ref","id":"inst","ref":"button","x":0,"y":100}]}`
 
 func TestCanCreateComponentOnlyForPlainLayers(t *testing.T) {
-	doc, err := mqt.Parse(strings.NewReader(createComponentDoc), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(createComponentDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,14 +1,14 @@
 package editor
 
 import (
-	"maquette/internal/toolhost"
+	"blueline/internal/toolhost"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 )
 
-// installEnv points HOME at a temp dir and MAQUETTE_CLI at a fake CLI. It
+// installEnv points HOME at a temp dir and BLUELINE_CLI at a fake CLI. It
 // returns the fake CLI path and the install path.
 func installEnv(t *testing.T) (cli, installed string) {
 	t.Helper()
@@ -111,12 +111,12 @@ func TestStatusComparesOtherCopyVersion(t *testing.T) {
 		t.Fatalf("same version: got %+v", st)
 	}
 	_ = os.Remove(installed)
-	older := fakeCLI(t, "maquette-cli 0.0.1")
+	older := fakeCLI(t, "blueline-cli 0.0.1")
 	if err := os.Symlink(older, installed); err != nil {
 		t.Fatal(err)
 	}
 	st, _ := Status()
-	if st.State != Mismatched || st.Theirs != "maquette-cli 0.0.1" || st.Ours != OurVersion() {
+	if st.State != Mismatched || st.Theirs != "blueline-cli 0.0.1" || st.Ours != OurVersion() {
 		t.Fatalf("different version: got %+v", st)
 	}
 }

@@ -2,12 +2,12 @@ package editor
 
 import (
 	"archive/zip"
+	"blueline/internal/ble"
+	"blueline/internal/session"
 	"bytes"
 	"compress/zlib"
 	"image/png"
 	"io"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,7 +23,7 @@ import (
 func batchSession(t *testing.T) (*canvas, string) {
 	t.Helper()
 	dir := t.TempDir()
-	doc, err := mqt.Parse(strings.NewReader(`{"version":"1","children":[
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
 		{"type":"frame","id":"a","name":"Card","x":0,"y":0,"width":200,"height":120,"fill":"#3366FF"},
 		{"type":"frame","id":"b","name":"card","x":300,"y":0,"width":80,"height":60,"fill":"#FF0000"},
 		{"type":"rectangle","id":"c","name":"Card","x":0,"y":300,"width":50,"height":50,"fill":"#00FF00"}]}`), dir)
@@ -216,7 +216,7 @@ func TestBatchExportsRejectEmptyInput(t *testing.T) {
 	if err := s.ExportSelectionPDF(filepath.Join(dir, "x.pdf"), 1); err == nil {
 		t.Error("pdf with no selection should fail")
 	}
-	empty := session.New(mqt.NewDocument())
+	empty := session.New(ble.NewDocument())
 	if err := empty.ExportSlidesPDF(filepath.Join(dir, "y.pdf"), 1); err == nil {
 		t.Error("slide pdf with no frames should fail")
 	}

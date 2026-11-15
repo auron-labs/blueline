@@ -1,8 +1,8 @@
-<img src="../assets/branding/logo.png" alt="Maquette" width="320">
+<img src="../assets/branding/logo.png" alt="Blueline" width="320">
 
-# Maquette documentation
+# Blueline documentation
 
-Maquette is a native desktop design editor with local projects and a local AI Agent panel. Start with the [project README](../README.md) to build and run it.
+Blueline is a native desktop design editor with local projects and a local AI Agent panel. Start with the [project README](../README.md) to build and run it.
 
 ## Guides
 
@@ -12,8 +12,8 @@ Maquette is a native desktop design editor with local projects and a local AI Ag
 | [Design systems](design-systems.md) | Keep colours, type and components in one place, and import or export tokens. |
 | [Implementation tracking](implementation.md) | Record which designs are built in code and see when the design or the code drifts. |
 | [The Agent panel](agent.md) | Set up an agent, send requests, stay safe, and look up the tools it can use. |
-| [Command line](cli.md) | Use `maquette-cli` to validate, render, export, import and run agents without a window. |
-| [Development](development.md) | Build, test and package Maquette, and find your way around the source. |
+| [Command line](cli.md) | Use `blueline-cli` to validate, render, export, import and run agents without a window. |
+| [Development](development.md) | Build, test and package Blueline, and find your way around the source. |
 
 ## Other references
 

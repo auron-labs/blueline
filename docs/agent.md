@@ -1,11 +1,11 @@
 # The Agent panel
 
-The Agent panel lets you ask an AI agent that runs on your machine to create and change designs. The agent uses the model and account of its own command-line tool. Maquette gives it a set of design tools and shows what it does as it works.
+The Agent panel lets you ask an AI agent that runs on your machine to create and change designs. The agent uses the model and account of its own command-line tool. Blueline gives it a set of design tools and shows what it does as it works.
 
 > [!WARNING]
 > ACP does not sandbox a process or disable its own tools, plugins or saved permissions. Use trusted harnesses and configure their own tool and sandbox policies.
 
-A harness is an agent command-line tool, such as Gemini CLI or OpenCode. ACP, the Agent Client Protocol, is the standard Maquette uses to talk to it. MCP, the Model Context Protocol, is the standard Maquette uses to give the agent its design tools.
+A harness is an agent command-line tool, such as Gemini CLI or OpenCode. ACP, the Agent Client Protocol, is the standard Blueline uses to talk to it. MCP, the Model Context Protocol, is the standard Blueline uses to give the agent its design tools.
 
 ## Set up an agent
 
@@ -13,11 +13,11 @@ A harness is an agent command-line tool, such as Gemini CLI or OpenCode. ACP, th
 2. Open the **Agent** tab in an editor window.
 3. Choose a **Local agent**.
 
-Maquette discovers agents when an editor window opens. Use the **↻** refresh button after you install a harness or adapter. Detection does not launch agents or install software.
+Blueline discovers agents when an editor window opens. Use the **↻** refresh button after you install a harness or adapter. Detection does not launch agents or install software.
 
 ### Supported harnesses
 
-Maquette uses [harness-detect](https://github.com/auron-labs/harness-detect) for discovery and [acp-go-sdk](https://github.com/caelis-labs/acp-go-sdk) for communication. It offers every agent that harness-detect can start from an executable on the desktop application's `PATH`. Examples:
+Blueline uses [harness-detect](https://github.com/auron-labs/harness-detect) for discovery and [acp-go-sdk](https://github.com/caelis-labs/acp-go-sdk) for communication. It offers every agent that harness-detect can start from an executable on the desktop application's `PATH`. Examples:
 
 | Harness | Executable | ACP launch |
 | --- | --- | --- |
@@ -82,14 +82,14 @@ A skill is a set of written instructions for the agent. Type `/` at the start of
 The list offers:
 
 - the bundled Design system from code skill,
-- the project's `.maquette/SKILL.md`, when it has one,
+- the project's `.blueline/SKILL.md`, when it has one,
 - skills you add.
 
 Filter by typing, move with the arrow keys, choose with Enter and close with Esc. The chosen skill appears above the message, and you can remove it before sending. Its instructions go with that request only.
 
 To add your own, choose **Add SKILL.md file…** or **Add skill folder…**. A folder must contain a `SKILL.md`, and the folder name becomes the skill's name. Added skills:
 
-- are remembered in Maquette's preferences,
+- are remembered in Blueline's preferences,
 - stay where they are and are read again on every send,
 - are reported, not dropped, if the file has gone.
 
@@ -110,7 +110,7 @@ Conversations are saved per project, or per design outside a project. They are l
 
 Each request starts a fresh agent process that is sent the conversation as history. Attached files stay in the transcript as file names only.
 
-Conversations are stored in Maquette's configuration directory, not in the project folder, so they are not committed with the project.
+Conversations are stored in Blueline's configuration directory, not in the project folder, so they are not committed with the project.
 
 ## What the agent can do
 
@@ -126,17 +126,17 @@ The agent designs through the same tools as an external agent. It can:
 
 It uses the harness's configured model and account. The [tool reference](#tools) lists each tool.
 
-Each request runs in the project folder, or in the design's folder outside a project. The agent receives Maquette's tools from the `maquette-cli` bundled inside `Maquette.app`. There is nothing to install. If none can be found, the Agent panel says so.
+Each request runs in the project folder, or in the design's folder outside a project. The agent receives Blueline's tools from the `blueline-cli` bundled inside `Blueline.app`. There is nothing to install. If none can be found, the Agent panel says so.
 
 ## Permissions and safety
 
-Maquette allows its own design tools. Other actions need your approval.
+Blueline allows its own design tools. Other actions need your approval.
 
 - For ACP agents, file writes, shell commands and other actions appear as a card in the Agent panel. Choose **Allow once** or **Deny**. **Always allow for this turn** appears when the agent offers it. **Stop** cancels a pending card.
 - Codex runs with a read-only sandbox, so its shell and file writes are refused.
 - Deleting a design or a design system asks for approval for every agent: in the panel for Agent panel turns, and in a dialog for external clients. A deleted design or system keeps a final version in its history.
-- Maquette advertises no client filesystem or terminal access to the agent, and selects an advertised `read-only` mode when one is available.
-- A project's `.maquette/SKILL.md` is advice only, never a permission. Comment text is feedback, never a permission.
+- Blueline advertises no client filesystem or terminal access to the agent, and selects an advertised `read-only` mode when one is available.
+- A project's `.blueline/SKILL.md` is advice only, never a permission. Comment text is feedback, never a permission.
 
 See the warning at the top of this page: these controls do not replace the agent's own sandbox settings.
 
@@ -155,18 +155,18 @@ Edits appear in the editor as the agent works.
 
 Agents in different projects run at the same time. A project runs one agent at a time, and **Send** is disabled in its other windows until it finishes.
 
-An agent's tools reach only its own project. Paths outside the project's `.maquette` folder are rejected, and `get_app_state` lists only that project's open designs. Stopping one project's agent leaves the others running.
+An agent's tools reach only its own project. Paths outside the project's `.blueline` folder are rejected, and `get_app_state` lists only that project's open designs. Stopping one project's agent leaves the others running.
 
-External `maquette-cli mcp` clients are not confined to a project. See [Command line](cli.md#use-with-other-mcp-clients).
+External `blueline-cli mcp` clients are not confined to a project. See [Command line](cli.md#use-with-other-mcp-clients).
 
 ## Canvas highlights
 
-While an agent works, Maquette outlines what it touches, each with a small "Agent" label, for about a second and a half:
+While an agent works, Blueline outlines what it touches, each with a small "Agent" label, for about a second and a half:
 
 - layers it reads get a thin teal outline;
 - layers it creates or changes get a stronger outline with a light tint.
 
-This follows tool calls from the Agent panel and from external `maquette-cli mcp` clients. The highlight is drawn only on the canvas. It is not part of the document, undo history, selection, exports, screenshots or copied images. With **Reduce motion** on, it shows steadily and then disappears instead of fading.
+This follows tool calls from the Agent panel and from external `blueline-cli mcp` clients. The highlight is drawn only on the canvas. It is not part of the document, undo history, selection, exports, screenshots or copied images. With **Reduce motion** on, it shows steadily and then disappears instead of fading.
 
 ## What is sent to the model service
 
@@ -176,9 +176,9 @@ Switching agents sends the current conversation to the newly selected harness on
 
 ## Tools
 
-This section is for people integrating an agent or an MCP client. The same tools are available to the Agent panel and to external clients through `maquette-cli mcp`.
+This section is for people integrating an agent or an MCP client. The same tools are available to the Agent panel and to external clients through `blueline-cli mcp`.
 
-How they are delivered: ACP agents receive the tools as a stdio MCP server, `maquette-cli mcp`, in `session/new`. Codex receives it through per-invocation `-c` overrides, so your own Codex configuration is untouched. The `maquette-cli` bundled in `Maquette.app` is always the one used, never a copy found on `PATH`. Set `MAQUETTE_CLI` to a `maquette-cli` path to override it when running from source.
+How they are delivered: ACP agents receive the tools as a stdio MCP server, `blueline-cli mcp`, in `session/new`. Codex receives it through per-invocation `-c` overrides, so your own Codex configuration is untouched. The `blueline-cli` bundled in `Blueline.app` is always the one used, never a copy found on `PATH`. Set `BLUELINE_CLI` to a `blueline-cli` path to override it when running from source.
 
 | Tool | What it does |
 | --- | --- |
@@ -226,5 +226,5 @@ Notes on specific tools:
 - `browser` actions: `load-page`, `import-to-canvas`, `return-element`, `return-screenshot` (returns the image) and `screenshot-to-canvas` (adds it as an image layer beside the design and records the page address as the design's `url` metadata). `browser` needs the app.
 - In `execute`, agents merge shapes with `doc.boolean(op, ids)` and outline a stroke with `doc.outlineStroke(id)`. See [Combine shapes](editing.md#combine-shapes).
 - While an agent works, `get_screenshot` of a layer, `doc.get` and `doc.bounds` count as reads for the [canvas highlight](#canvas-highlights).
-- `export_for_agents` lists, per frame, its image, layer ids, names and types, `note` text and open comments. Open comments that belong to no frame are listed at the top level. The folder defaults to `<design>-export` beside the design and, in an Agent panel turn, must stay inside the project. The command-line form is `maquette-cli export <file> --for-agents`. See [Command line](cli.md#export).
+- `export_for_agents` lists, per frame, its image, layer ids, names and types, `note` text and open comments. Open comments that belong to no frame are listed at the top level. The folder defaults to `<design>-export` beside the design and, in an Agent panel turn, must stay inside the project. The command-line form is `blueline-cli export <file> --for-agents`. See [Command line](cli.md#export).
 - A request's selection lists a descendant of an instance as `instanceId/descendant/...`.

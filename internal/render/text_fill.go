@@ -5,7 +5,7 @@ package render
 // on another, and a shader keeps the fills where the glyphs are.
 
 import (
-	"maquette/internal/mqt"
+	"blueline/internal/ble"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -28,14 +28,14 @@ func Fragment(dst vec4, pos vec2) vec4 {
 // paintedText paints e's fills through the glyphs of span placed at pl. The
 // layers are rendered at the pixel density they are shown at, so the glyph
 // edges stay crisp at any zoom and export scale.
-func (st *drawState) paintedText(p *ui.Painter, e *mqt.Expanded, box mqt.Rect, t mqt.Theme, opacity float32, span ui.Span, pl textPlacement) {
+func (st *drawState) paintedText(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32, span ui.Span, pl textPlacement) {
 	// Fills fill the box; glyphs can run past it, and italics past their lines.
-	area := inflate(box.Union(mqt.Rect{X: pl.x, Y: pl.y, W: pl.w, H: pl.h}), float64(span.Size)*0.3)
+	area := inflate(box.Union(ble.Rect{X: pl.x, Y: pl.y, W: pl.w, H: pl.h}), float64(span.Size)*0.3)
 	vis := p.Visible()
 	if kk := float64(st.px(1)); kk != 1 {
 		vis = ui.Rect{X: float32(float64(vis.X) / kk), Y: float32(float64(vis.Y) / kk), W: float32(float64(vis.W) / kk), H: float32(float64(vis.H) / kk)}
 	}
-	area = intersect(area, mqt.Rect{X: float64(vis.X), Y: float64(vis.Y), W: float64(vis.W), H: float64(vis.H)})
+	area = intersect(area, ble.Rect{X: float64(vis.X), Y: float64(vis.Y), W: float64(vis.W), H: float64(vis.H)})
 	if area.W <= 0 || area.H <= 0 {
 		return
 	}
@@ -54,8 +54,8 @@ func (st *drawState) paintedText(p *ui.Painter, e *mqt.Expanded, box mqt.Rect, t
 	fills.Draw(p, func(cp *ui.Painter) {
 		cp.Transform(shift, 0, 0, func() {
 			r := boxRect(nested.scaleBox(box))
-			var buf [4]mqt.Paint
-			nested.paintFills(cp, e, r, nil, 0, mqt.ResolvePaints(buf[:0], nested.d, e.Node.Props["fill"], t), t, opacity)
+			var buf [4]ble.Paint
+			nested.paintFills(cp, e, r, nil, 0, ble.ResolvePaints(buf[:0], nested.d, e.Node.Props["fill"], t), t, opacity)
 		})
 	})
 	ink := span

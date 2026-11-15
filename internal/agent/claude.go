@@ -5,7 +5,7 @@ package agent
 // person's own Claude settings applies: the permission mode, tools, MCP server
 // and setting sources are all set on the command line. In print mode a
 // permission request nobody can answer is denied, which keeps the agent
-// read-only apart from Maquette's own tools.
+// read-only apart from Blueline's own tools.
 
 import (
 	"bufio"

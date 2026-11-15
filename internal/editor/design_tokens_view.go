@@ -1,14 +1,14 @@
 package editor
 
 import (
+	"blueline/internal/appdata"
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"errors"
 	"fmt"
 	"maps"
-	"maquette/internal/appdata"
-	"maquette/internal/errreport"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -23,22 +23,22 @@ import (
 type tokenExchangeState struct {
 	open, exporting, busy bool
 	sourcePath, err       string
-	source                *mqt.TokenImport
+	source                *ble.TokenImport
 	target                *session.Session
 	targetPath            string
 	destination, title    string
 	axis, mode            string
-	theme                 mqt.Theme
-	plan                  *mqt.TokenImport
+	theme                 ble.Theme
+	plan                  *ble.TokenImport
 	data                  []byte
 }
 
-func (a *editorApp) tokenSystemDestination() (*session.Session, string, *mqt.Document) {
+func (a *editorApp) tokenSystemDestination() (*session.Session, string, *ble.Document) {
 	if a.cv.Doc.DesignSystem() != nil {
 		return a.cv.Session, "", a.cv.Doc
 	}
-	if p := a.cv.Doc.Maquette; p != nil && p.DesignSystemAlias != "" {
-		path := mqt.CanonicalDocumentPath(a.cv.Doc.ImportPath(p.DesignSystemAlias))
+	if p := a.cv.Doc.Blueline; p != nil && p.DesignSystemAlias != "" {
+		path := ble.CanonicalDocumentPath(a.cv.Doc.ImportPath(p.DesignSystemAlias))
 		if s := appTools.Session(path); s != nil && s.Doc.DesignSystem() != nil {
 			return s, path, s.Doc
 		}
@@ -49,9 +49,9 @@ func (a *editorApp) tokenSystemDestination() (*session.Session, string, *mqt.Doc
 	return nil, "", nil
 }
 
-func (a *editorApp) showTokenImport(path string, source *mqt.TokenImport, err error) {
+func (a *editorApp) showTokenImport(path string, source *ble.TokenImport, err error) {
 	target, targetPath, d := a.tokenSystemDestination()
-	state := tokenExchangeState{open: true, sourcePath: path, source: source, target: target, targetPath: targetPath, destination: "Current system", title: strings.TrimSuffix(strings.TrimSuffix(filepath.Base(path), ".json"), ".tokens"), axis: "mode", mode: "Default", theme: mqt.Theme{}}
+	state := tokenExchangeState{open: true, sourcePath: path, source: source, target: target, targetPath: targetPath, destination: "Current system", title: strings.TrimSuffix(strings.TrimSuffix(filepath.Base(path), ".json"), ".tokens"), axis: "mode", mode: "Default", theme: ble.Theme{}}
 	if err != nil {
 		state.err = err.Error()
 	}
@@ -77,9 +77,9 @@ func (a *editorApp) readTokenImport(path string) {
 	go func() {
 		defer errreport.Recover()
 		data, err := os.ReadFile(path)
-		var source *mqt.TokenImport
+		var source *ble.TokenImport
 		if err == nil {
-			source, err = mqt.ParseDesignTokens(data)
+			source, err = ble.ParseDesignTokens(data)
 		}
 		a.win.Update(func() {
 			if a.nav.closed {
@@ -103,7 +103,7 @@ func (a *editorApp) chooseTokenImport() {
 
 func (a *editorApp) beginTokenExport() {
 	target, path, d := a.tokenSystemDestination()
-	state := tokenExchangeState{open: true, exporting: true, target: target, targetPath: path, destination: "Current system", theme: mqt.Theme{}}
+	state := tokenExchangeState{open: true, exporting: true, target: target, targetPath: path, destination: "Current system", theme: ble.Theme{}}
 	if d == nil {
 		state.err = "Open or attach a design system before exporting tokens."
 	} else {
@@ -115,10 +115,10 @@ func (a *editorApp) beginTokenExport() {
 	a.tokenExchange = state
 }
 
-func (a *editorApp) tokenPreviewDocument() *mqt.Document {
+func (a *editorApp) tokenPreviewDocument() *ble.Document {
 	x := &a.tokenExchange
 	if x.destination == "New system" {
-		return mqt.NewDesignSystem(x.title)
+		return ble.NewDesignSystem(x.title)
 	}
 	if x.targetPath != "" {
 		if target := appTools.Session(x.targetPath); target != nil {
@@ -163,7 +163,7 @@ func (a *editorApp) tokenExchangeView(c *ui.Context) {
 		d := a.tokenPreviewDocument()
 		if d != nil && (x.source != nil || x.exporting) {
 			if x.theme == nil {
-				x.theme = mqt.Theme{}
+				x.theme = ble.Theme{}
 			}
 			ui.Row(c).FillWidth().Gap(12).Wrap().Children(func() {
 				for _, axis := range slices.Sorted(maps.Keys(d.Themes)) {
@@ -196,10 +196,10 @@ func (a *editorApp) tokenExchangeView(c *ui.Context) {
 					})
 				})
 				components.Text(c, "Name an existing mode to update it, or a new mode to copy current values before importing. Top-level groups are token groups, not modes.").Wrap().FontSize(12).TextColor(appPalette(c).muted)
-				x.plan = mqt.PlanTokenImport(d, x.source)
+				x.plan = ble.PlanTokenImport(d, x.source)
 			} else {
 				var err error
-				x.data, x.plan, err = mqt.ExportDesignTokens(d, x.theme)
+				x.data, x.plan, err = ble.ExportDesignTokens(d, x.theme)
 				if err != nil {
 					x.err = err.Error()
 				}
@@ -271,7 +271,7 @@ func (a *editorApp) acceptTokenImport() {
 		path := ""
 		var err error
 		if a.activeProject() == nil {
-			path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: a.win, Title: "Create imported design system", DefaultPath: strings.TrimSpace(x.title) + ".lib.mqt"})
+			path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: a.win, Title: "Create imported design system", DefaultPath: strings.TrimSpace(x.title) + ".lib.ble"})
 			if errors.Is(err, mygo.ErrCanceled) || path == "" {
 				return
 			}
@@ -302,13 +302,13 @@ func (a *editorApp) acceptTokenImport() {
 		x.err = "Choose a design system destination."
 		return
 	}
-	plan := mqt.PlanTokenImport(target.Doc, x.source)
+	plan := ble.PlanTokenImport(target.Doc, x.source)
 	if !reflect.DeepEqual(plan, x.plan) {
 		x.target, x.destination, x.plan = target, "Current system", plan
 		x.err = "The destination changed. Review the refreshed preview before importing."
 		return
 	}
-	theme := mqt.Theme{}
+	theme := ble.Theme{}
 	for axis := range target.Doc.Themes {
 		theme[axis] = x.theme[axis]
 		if theme[axis] == "" && len(target.Doc.Themes[axis]) > 0 {
@@ -358,12 +358,12 @@ func writeTokenSystem(p *projects.Project, title, path string) (string, error) {
 	if title == "" {
 		return "", errors.New("design system name is required")
 	}
-	data, err := mqt.NewDesignSystem(title).Bytes()
+	data, err := ble.NewDesignSystem(title).Bytes()
 	if err != nil {
 		return "", err
 	}
 	if p != nil {
-		return projects.WriteProjectDesign(*p, title+".lib.mqt", data)
+		return projects.WriteProjectDesign(*p, title+".lib.ble", data)
 	}
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {

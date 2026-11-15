@@ -1,14 +1,14 @@
 package editor
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/ble"
+	"blueline/internal/projects"
+	"blueline/internal/toolhost"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"maquette/internal/agent"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/toolhost"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,7 +17,7 @@ import (
 )
 
 func TestAgentConversationUI(t *testing.T) {
-	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
 	if !tt.HasText("Design with your agent") {
 		t.Fatalf("missing empty state: %v", tt.Texts())
@@ -49,7 +49,7 @@ func TestAgentConversationUI(t *testing.T) {
 }
 
 func TestAgentRepliesRenderMarkdown(t *testing.T) {
-	a := &editorApp{cv: newCanvas(mqt.NewDocument())}
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	a.agent.conversation().messages = []agentMessage{{Role: "Agent", Text: "Updated **three** screens"}}
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
 	if tt.HasText("Updated **three** screens") || !tt.HasText("three") {
@@ -73,13 +73,13 @@ func TestAgentPanelFollowsTabs(t *testing.T) {
 func TestAgentCompletion(t *testing.T) {
 	for _, mode := range []string{"success", "failure", "cancel", "closed", "answer"} {
 		t.Run(mode, func(t *testing.T) {
-			a := &editorApp{cv: newCanvas(mqt.NewDocument())}
+			a := &editorApp{cv: newCanvas(ble.NewDocument())}
 			conversation := a.agent.conversation()
 			h := newTestHost(nil)
 			saved := appTools
 			appTools = h
 			defer func() { appTools = saved }()
-			dir := filepath.Join(t.TempDir(), ".maquette")
+			dir := filepath.Join(t.TempDir(), ".blueline")
 			project := projects.Project{Name: "P", Path: filepath.Dir(dir)}
 			token, _, err := h.StartTurn(context.Background(), toolhost.TurnStart{Project: &project, Request: "tidy"})
 			if err != nil {

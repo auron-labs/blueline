@@ -10,15 +10,15 @@ import (
 // ignores XDG_CONFIG_HOME and uses $HOME/Library/Application Support, so
 // without this tests would read and overwrite the developer's real app state.
 func TestMain(m *testing.M) {
-	home, err := os.MkdirTemp("", "maquette-test-home")
+	home, err := os.MkdirTemp("", "blueline-test-home")
 	if err != nil {
 		panic(err)
 	}
 	if err := os.Setenv("HOME", home); err != nil {
 		panic(err)
 	}
-	// StartTurn needs a maquette-cli path; tests of the lookup itself clear this.
-	if err := os.Setenv("MAQUETTE_CLI", "/opt/maquette-cli"); err != nil {
+	// StartTurn needs a blueline-cli path; tests of the lookup itself clear this.
+	if err := os.Setenv("BLUELINE_CLI", "/opt/blueline-cli"); err != nil {
 		panic(err)
 	}
 	code := m.Run()

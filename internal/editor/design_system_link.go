@@ -4,8 +4,8 @@ package editor
 // is linked to and links or changes it, and the right panel's Project tab.
 
 import (
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
+	"blueline/internal/ble"
+	"blueline/internal/projects"
 	"path/filepath"
 	"strconv"
 
@@ -21,15 +21,15 @@ func (a *editorApp) linkedSystem() (path, title string) {
 		return "", ""
 	}
 	doc := a.cv.Doc
-	if doc.Maquette == nil || doc.Maquette.DesignSystemAlias == "" {
+	if doc.Blueline == nil || doc.Blueline.DesignSystemAlias == "" {
 		return "", ""
 	}
-	alias := doc.Maquette.DesignSystemAlias
+	alias := doc.Blueline.DesignSystemAlias
 	title = alias
 	if lib := doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
 		title = lib.DesignSystem().Title
 	}
-	return mqt.CanonicalDocumentPath(doc.ImportPath(alias)), title
+	return ble.CanonicalDocumentPath(doc.ImportPath(alias)), title
 }
 
 // designSystemLink shows the linked design system with a menu of the
@@ -61,7 +61,7 @@ func (a *editorApp) designSystemLink(c *ui.Context) {
 						}
 						listed = true
 						path := d.Path
-						if m.Item(d.Name).Checked(mqt.CanonicalDocumentPath(path) == linked).Chosen() {
+						if m.Item(d.Name).Checked(ble.CanonicalDocumentPath(path) == linked).Chosen() {
 							a.attachDesignSystem(path)
 						}
 					}
@@ -138,7 +138,7 @@ func (a *editorApp) projectDesigns(c *ui.Context, systems bool) {
 					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 						components.Icon(c, lucide.FileImage()).Size(16, 16)
 						components.Text(c, filepath.Base(design.Path)).FontSize(13).SingleLine().Grow(1).MinWidth(0)
-						if design.System && linked != "" && mqt.CanonicalDocumentPath(design.Path) == linked {
+						if design.System && linked != "" && ble.CanonicalDocumentPath(design.Path) == linked {
 							components.Text(c, "Linked").FontSize(12).TextColor(p.accent)
 						}
 					})

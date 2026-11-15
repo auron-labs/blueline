@@ -1,12 +1,12 @@
 package editor
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/ble"
+	"blueline/internal/projects"
+	"blueline/internal/session"
+	"blueline/internal/toolhost"
 	"context"
-	"maquette/internal/agent"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
-	"maquette/internal/toolhost"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -32,10 +32,10 @@ func TestSendEnablesWhenAnotherWindowsTurnEnds(t *testing.T) {
 
 	project := projects.Project{Name: "P", Path: t.TempDir()}
 	design := func(name string) *editorApp {
-		path := filepath.Join(project.Path, ".maquette", name+".mqt")
+		path := filepath.Join(project.Path, ".blueline", name+".ble")
 		a := &editorApp{
 			doc: &harnessDocument{state: mygo.DocumentState{Name: name, Path: path}},
-			cv:  newCanvas(mqt.NewDocument()),
+			cv:  newCanvas(ble.NewDocument()),
 			nav: editorNavigation{current: &project, path: path},
 		}
 		a.agent.setProviders([]agent.Provider{{Name: "First · ACP"}}, nil)

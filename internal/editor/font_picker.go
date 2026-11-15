@@ -5,9 +5,9 @@ package editor
 // action to import a font file into the document.
 
 import (
-	"maquette/internal/errreport"
-	"maquette/internal/mqt"
-	"maquette/internal/session"
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/session"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -51,7 +51,7 @@ func (s *canvas) pickableFonts(query string) []fontChoice {
 	return choices
 }
 
-func (a *editorApp) fontPickerButton(c *ui.Context, e *mqt.Expanded, current string) {
+func (a *editorApp) fontPickerButton(c *ui.Context, e *ble.Expanded, current string) {
 	s := a.cv
 	p := appPalette(c)
 	st := &a.fontPicker

@@ -1,10 +1,10 @@
 package toolhost
 
 import (
-	"maquette/internal/history"
-	"maquette/internal/mqt"
-	"maquette/internal/projects"
-	"maquette/internal/session"
+	"blueline/internal/ble"
+	"blueline/internal/history"
+	"blueline/internal/projects"
+	"blueline/internal/session"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -39,9 +39,9 @@ func newConsumerFixture(t *testing.T) *consumerFixture {
 		t.Fatal(errText)
 	}
 	dir := filepath.Dir(f.path)
-	f.settings = filepath.Join(dir, "Settings.mqt")
-	f.plain = filepath.Join(dir, "Plain.mqt")
-	settings := `{"version":"1","imports":{"ui":"Romlin.lib.mqt"},"maquette":{"schemaVersion":1,"designSystemAlias":"ui"},"children":[
+	f.settings = filepath.Join(dir, "Settings.ble")
+	f.plain = filepath.Join(dir, "Plain.ble")
+	settings := `{"version":"1","imports":{"ui":"Romlin.lib.ble"},"blueline":{"schemaVersion":1,"designSystemAlias":"ui"},"children":[
 	 {"id":"bar","type":"rectangle","width":8,"height":8,"fill":"$ui:color.brand","stroke":"$ui:color.brand","strokeWidth":1},
 	 {"id":"inst","type":"ref","ref":"ui:button","descendants":{"x":{"fill":"$ui:color.brand"}}},
 	 {"id":"spare","type":"rectangle","width":8,"height":8,"fill":"$ui:color.spare"}]}`
@@ -65,7 +65,7 @@ func (f *consumerFixture) diskBytes(path string) string {
 
 func fillsOf(s *session.Session) []any {
 	var fills []any
-	s.Doc.EachNode(func(n *mqt.Node) bool {
+	s.Doc.EachNode(func(n *ble.Node) bool {
 		if fill, ok := n.Props["fill"]; ok {
 			fills = append(fills, fill)
 		}
@@ -182,7 +182,7 @@ func TestRenameChainRewritesFromTheOriginalName(t *testing.T) {
 		use := c.(map[string]any)
 		nodes[filepath.Base(use["filePath"].(string))] = use["nodes"].(float64)
 	}
-	if nodes["Home.mqt"] != 1 || nodes["Settings.mqt"] != 2 {
+	if nodes["Home.ble"] != 1 || nodes["Settings.ble"] != 2 {
 		t.Errorf("a chained rename counted a node twice: %v", nodes)
 	}
 }
@@ -203,7 +203,7 @@ func TestRemoveTokenReportsConsumersWithoutRewritingThem(t *testing.T) {
 		use := r.(map[string]any)
 		got[use["token"].(string)+" "+filepath.Base(use["filePath"].(string))] = use["nodes"].(float64)
 	}
-	want := map[string]float64{"color.brand Home.mqt": 1, "color.brand Settings.mqt": 2, "color.spare Home.mqt": 1, "color.spare Settings.mqt": 1}
+	want := map[string]float64{"color.brand Home.ble": 1, "color.brand Settings.ble": 2, "color.spare Home.ble": 1, "color.spare Settings.ble": 1}
 	if len(got) != len(want) {
 		t.Fatalf("stillReferencedBy %v", got)
 	}

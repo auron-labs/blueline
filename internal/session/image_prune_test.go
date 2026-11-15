@@ -22,7 +22,7 @@ func TestPruneImagesKeepsWhatDesignsUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	// urls[0] is used by a design on disk, urls[1] by an open unsaved one.
-	if err := os.WriteFile(filepath.Join(dir, "a.mqt"), []byte(`{"fill":"`+urls[0]+`"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "a.ble"), []byte(`{"fill":"`+urls[0]+`"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := PruneImages(dir, []byte(`{"fill":"`+urls[1]+`"}`)); err != nil {

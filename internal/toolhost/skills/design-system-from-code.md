@@ -1,9 +1,9 @@
 # Build a design system from the project's code
 
-Use this when asked to create or refresh a design system from an existing codebase. You run in the project folder and can read its files; Maquette's tools write the system. Read the sources, then build with the tools below. Never edit `.mqt` files directly. The `update_design_system` operations are listed in `design-system-editing.md`; components use `execute` (`execute.md`) and `components.md`.
+Use this when asked to create or refresh a design system from an existing codebase. You run in the project folder and can read its files; Blueline's tools write the system. Read the sources, then build with the tools below. Never edit `.ble` files directly. The `update_design_system` operations are listed in `design-system-editing.md`; components use `execute` (`execute.md`) and `components.md`.
 
 ## 1. Find the sources
-Search the project (skip `node_modules`, `dist`, `build`, `.git`, `.maquette`):
+Search the project (skip `node_modules`, `dist`, `build`, `.git`, `.blueline`):
 - CSS custom properties: `*.css`, `*.scss`, `*.pcss` with `:root`, `html`, `.dark`, `[data-theme=dark]`, `@media (prefers-color-scheme: dark)`; Tailwind v4 `@theme { --color-*: ... }` in the main stylesheet.
 - Tailwind v3 and similar: `tailwind.config.{js,ts,cjs,mjs}` `theme` and `theme.extend` (`colors`, `spacing`, `fontSize`, `fontFamily`, `borderRadius`, `boxShadow`).
 - Theme objects: `theme.{ts,js}`, `tokens.*`, `styled-components` / emotion / Chakra / MUI themes, `design-tokens.json`.

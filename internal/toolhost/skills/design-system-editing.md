@@ -1,6 +1,6 @@
 # Editing a design system
 
-Use `update_design_system {filePath, operations}` on a `.lib.mqt` file; never edit a system with `execute`, except its reusable components (frames with `reusable: true`), which are ordinary artwork there (`components.md`).
+Use `update_design_system {filePath, operations}` on a `.lib.ble` file; never edit a system with `execute`, except its reusable components (frames with `reusable: true`), which are ordinary artwork there (`components.md`).
 
 ## When to change tokens and modes
 
@@ -18,7 +18,7 @@ The operations apply in order as one undoable edit. If one fails, nothing change
 `axis` is optional while the system has one mode axis; the first mode of an axis is its default.
 - `{op:"addToken", name, type:"color"|"number"|"string"|"boolean", value?, values?, group?, description?}`, where `values` is `{ModeName: value}`.
 - `{op:"setToken", name, value?, values?, group?, description?}`; `value` replaces every mode's value, `values` sets only the modes it names.
-- `{op:"renameToken", from, to}` rewrites bindings inside the system and in every design in the project that imports it (under any alias, including instance overrides). Each such design is opened in Maquette and changed in one undoable edit; the result lists them in `renamedIn`. The old name stays in the system as an alias, so designs outside the project still resolve. Pass `consumers:false` beside `operations` to rename in the system alone.
+- `{op:"renameToken", from, to}` rewrites bindings inside the system and in every design in the project that imports it (under any alias, including instance overrides). Each such design is opened in Blueline and changed in one undoable edit; the result lists them in `renamedIn`. The old name stays in the system as an alias, so designs outside the project still resolve. Pass `consumers:false` beside `operations` to rename in the system alone.
 - `{op:"removeToken", name}` is refused while something in the system uses the token. It never changes designs: the result's `stillReferencedBy` lists the designs (`token`, `filePath`, `nodes`) that still bind it, so rebind them (with `execute`) or tell the user.
 - `{op:"addMode", name, axis?, copyFrom?}`, `{op:"removeMode", name, axis?}`.
 - `{op:"setTextStyle", name, group?, description?, properties?}` with `properties` such as `{fontSize:16, fontWeight:700, fill:"$color.text"}`. Each value is stored in the style's own token (`type.<name>.size`, `type.<name>.color`, ...), a `$token` reference as an alias to that token; `{op:"removeTextStyle", name}`.
@@ -28,7 +28,7 @@ The operations apply in order as one undoable edit. If one fails, nothing change
 A value is a literal (`"#1F6FEB"`, `16`) or an alias to a token of the same type (`"$color.brand"`). Example:
 
 ```json
-{"filePath": "/proj/.maquette/Brand.lib.mqt", "operations": [
+{"filePath": "/proj/.blueline/Brand.lib.ble", "operations": [
   {"op": "addMode", "name": "Light"},
   {"op": "addMode", "name": "Dark", "copyFrom": "Light"},
   {"op": "addToken", "name": "color.brand", "type": "color", "value": "#1F6FEB", "group": "Colors"},
