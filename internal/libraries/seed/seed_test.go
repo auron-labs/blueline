@@ -10,15 +10,16 @@ import (
 	"maquette/internal/session"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
-var update = flag.Bool("update", false, "rewrite starter-ui.lib.mqt from Build")
+var update = flag.Bool("update", false, "rewrite the starter documents from Build")
 
-func built(t *testing.T) []byte {
+func built(t *testing.T, s Starter) []byte {
 	t.Helper()
-	doc, err := Build()
+	doc, err := s.Build()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,60 +30,94 @@ func built(t *testing.T) []byte {
 	return data
 }
 
-// The committed document is Build's output. Regenerate it with
-// go test ./internal/libraries/seed -run TestEmbeddedStarterIsCurrent -update.
-func TestEmbeddedStarterIsCurrent(t *testing.T) {
-	want := built(t)
-	if *update {
-		if err := os.WriteFile(FileName, want, 0o644); err != nil {
-			t.Fatal(err)
+// The committed documents are Build's output. Regenerate them with
+// go test ./internal/libraries/seed -run TestEmbeddedStartersAreCurrent -update.
+func TestEmbeddedStartersAreCurrent(t *testing.T) {
+	for _, s := range Starters {
+		want := built(t, s)
+		if *update {
+			if err := os.WriteFile(s.FileName, want, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue // the embedded copy is the old one until the next build
 		}
-		return // the embedded copy is the old one until the next build
-	}
-	if !bytes.Equal(Starter(), want) {
-		t.Fatalf("%s is stale: run go test ./internal/libraries/seed -run TestEmbeddedStarterIsCurrent -update", FileName)
-	}
-	if !bytes.Equal(built(t), want) {
-		t.Fatal("Build is not deterministic")
+		if !bytes.Equal(s.Document(), want) {
+			t.Fatalf("%s is stale: run go test ./internal/libraries/seed -run TestEmbeddedStartersAreCurrent -update", s.FileName)
+		}
+		if !bytes.Equal(built(t, s), want) {
+			t.Fatalf("%s: Build is not deterministic", s.Key)
+		}
 	}
 }
 
-func parse(t *testing.T) *mqt.Document {
+func parse(t *testing.T, s Starter) *mqt.Document {
 	t.Helper()
-	d, err := mqt.Parse(strings.NewReader(string(Starter())), t.TempDir())
+	d, err := mqt.Parse(strings.NewReader(string(s.Document())), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	return d
 }
 
-func TestStarterIsASealedLibraryAtRevisionOne(t *testing.T) {
-	d := parse(t)
-	meta := d.ComponentLibrary()
-	if meta == nil || meta.ID != StarterID || meta.Name != Name || meta.Revision != 1 || meta.ContentHash == "" || meta.Source != nil {
-		t.Fatalf("metadata = %+v", meta)
+func TestStartersHaveDistinctIdentities(t *testing.T) {
+	keys, ids, files := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, s := range Starters {
+		if keys[s.Key] || ids[s.ID] || files[s.FileName] {
+			t.Fatalf("starter %s repeats a key, id or file name", s.Key)
+		}
+		keys[s.Key], ids[s.ID], files[s.FileName] = true, true, true
+		if got, ok := Lookup(s.Key); !ok || got.ID != s.ID {
+			t.Fatalf("Lookup(%q) = %+v, %v", s.Key, got, ok)
+		}
 	}
-	if hash, _ := d.ComponentLibraryHash(); hash != meta.ContentHash {
-		t.Fatalf("content hash %s does not match the document (%s)", meta.ContentHash, hash)
+	if _, ok := Lookup("missing"); ok {
+		t.Fatal("Lookup found a starter that does not exist")
 	}
-	if err := d.Validate(); err != nil {
-		t.Fatal(err)
+}
+
+func TestStartersAreSealedLibrariesAtRevisionOne(t *testing.T) {
+	for _, s := range Starters {
+		d := parse(t, s)
+		meta := d.ComponentLibrary()
+		if meta == nil || meta.ID != s.ID || meta.Name != s.Name || meta.Revision != 1 || meta.ContentHash == "" || meta.Source != nil {
+			t.Fatalf("%s: metadata = %+v", s.Key, meta)
+		}
+		if hash, _ := d.ComponentLibraryHash(); hash != meta.ContentHash {
+			t.Fatalf("%s: content hash %s does not match the document (%s)", s.Key, meta.ContentHash, hash)
+		}
+		if err := d.Validate(); err != nil {
+			t.Fatalf("%s: %v", s.Key, err)
+		}
 	}
 }
 
 // Components take every colour, the corner radius and the font from the
-// contract. Only a pill radius, the checkbox's small corner and shadows are
-// literal.
+// contract. Only a pill radius, the small corners of nested controls and
+// shadows are literal.
 func TestComponentsUseOnlyContractTokens(t *testing.T) {
-	d := parse(t)
+	cases := []struct {
+		starter  Starter
+		required []string
+		corners  []float64 // literal corner radii the starter allows
+	}{
+		{Shadcn, []string{"background", "foreground", "card", "card-foreground", "primary", "primary-foreground", "secondary", "secondary-foreground", "muted", "muted-foreground", "accent", "accent-foreground", "destructive", "destructive-foreground", "border", "input", "ring", "radius", "font-sans"}, []float64{4, pill}},
+		{UIArc, []string{"background", "surface", "surface-raised", "surface-muted", "foreground", "text-secondary", "text-muted", "border", "border-strong", "control-on", "control-glyph", "control-track", "control-thumb", "control-thumb-on", "success", "warning", "danger", "info", "radius-control", "radius-panel", "radius-surface", "font-body"}, []float64{5, 6, 10, pill}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.starter.Key, func(t *testing.T) { componentsUseOnlyContractTokens(t, tc.starter, tc.required, tc.corners) })
+	}
+}
+
+func componentsUseOnlyContractTokens(t *testing.T, starter Starter, required []string, corners []float64) {
+	d := parse(t, starter)
 	contract := map[string]string{}
 	for _, tok := range d.ComponentLibrary().Contract {
 		contract[tok.Name] = tok.Type
 	}
-	if len(contract) != len(starterContract) || len(d.Components()) == 0 {
+	if len(contract) != len(starter.tokens) || len(d.Components()) == 0 {
 		t.Fatalf("contract %d tokens, %d components", len(contract), len(d.Components()))
 	}
-	for _, name := range []string{"background", "foreground", "card", "card-foreground", "primary", "primary-foreground", "secondary", "secondary-foreground", "muted", "muted-foreground", "accent", "accent-foreground", "destructive", "destructive-foreground", "border", "input", "ring", "radius", "font-sans"} {
+	for _, name := range required {
 		if contract[name] == "" {
 			t.Errorf("contract lacks %s", name)
 		}
@@ -97,7 +132,7 @@ func TestComponentsUseOnlyContractTokens(t *testing.T) {
 				case "cornerRadius":
 					if s, ok := v.(string); ok {
 						checkToken(t, root.ID, n.ID, key, s, contract)
-					} else if f := toFloat(v); f != 4 && f != float64(pill) {
+					} else if f := toFloat(v); !slices.Contains(corners, f) {
 						t.Errorf("%s/%s: literal cornerRadius %v", root.ID, n.ID, v)
 					}
 				}
@@ -134,16 +169,22 @@ func checkToken(t *testing.T, component, node, key string, v any, contract map[s
 // Every component, placed in a mockup that imports the library, lays out to a
 // real size and draws in both modes.
 func TestEveryComponentRendersInBothModes(t *testing.T) {
+	for _, s := range Starters {
+		t.Run(s.Key, func(t *testing.T) { everyComponentRendersInBothModes(t, s) })
+	}
+}
+
+func everyComponentRendersInBothModes(t *testing.T, s Starter) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, FileName), Starter(), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, s.FileName), s.Document(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	library := parse(t)
+	library := parse(t, s)
 	var refs []string
 	for _, c := range library.Components() {
 		refs = append(refs, `{"id":"i-`+c.ID+`","type":"ref","ref":"kit:`+c.ID+`"}`)
 	}
-	mockup := `{"version":"1","themes":{"mode":["Light","Dark"]},"imports":{"kit":"` + FileName + `"},"children":[
+	mockup := `{"version":"1","themes":{"mode":["Light","Dark"]},"imports":{"kit":"` + s.FileName + `"},"children":[
 		{"id":"page","type":"frame","layout":"vertical","gap":16,"padding":24,"width":900,"fill":"$kit:background","children":[` + strings.Join(refs, ",") + `]}]}`
 	var sheets []string
 	for _, mode := range []string{"Light", "Dark"} {

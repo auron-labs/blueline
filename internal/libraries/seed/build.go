@@ -1,8 +1,8 @@
 package seed
 
-// build.go generates the starter library document. The committed
-// starter-ui.lib.mqt is this function's output (see seed_test.go, which
-// fails when they differ and rewrites the file with -update).
+// build.go generates the starter library documents. Each committed
+// *.lib.mqt is Starter.Build's output (see seed_test.go, which fails when
+// they differ and rewrites the files with -update).
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 
 type obj = map[string]any
 
-// contractToken is one token of the starter's contract with its light and
+// contractToken is one token of a starter's contract with its light and
 // dark defaults. Numbers and strings do not vary by mode.
 type contractToken struct {
 	name, vtype, description string
@@ -24,8 +24,8 @@ func colorToken(name, description, light, dark string) contractToken {
 	return contractToken{name, "color", description, light, dark}
 }
 
-// starterContract mirrors the CSS variables of shadcn/ui's neutral theme.
-var starterContract = []contractToken{
+// shadcnContract mirrors the CSS variables of shadcn/ui's neutral theme.
+var shadcnContract = []contractToken{
 	colorToken("background", "Page and control background", "#FFFFFF", "#0A0A0A"),
 	colorToken("foreground", "Default text colour", "#0A0A0A", "#FAFAFA"),
 	colorToken("card", "Card and dialog surface", "#FFFFFF", "#171717"),
@@ -49,9 +49,9 @@ var starterContract = []contractToken{
 
 func tok(name string) string { return "$" + name }
 
-func variables() obj {
+func variables(tokens []contractToken) obj {
 	out := obj{}
-	for _, t := range starterContract {
+	for _, t := range tokens {
 		v := obj{"type": t.vtype, "value": t.light}
 		if t.dark != nil {
 			v["value"] = []any{
@@ -64,9 +64,9 @@ func variables() obj {
 	return out
 }
 
-func contract() []any {
+func contract(tokens []contractToken) []any {
 	out := []any{}
-	for _, t := range starterContract {
+	for _, t := range tokens {
 		out = append(out, obj{"name": t.name, "type": t.vtype, "description": t.description})
 	}
 	return out
@@ -103,8 +103,13 @@ func withChildren(n obj, children []obj) obj {
 }
 
 func label(id, content string, size int, weight, fill string) obj {
+	return text("font-sans", id, content, size, weight, fill)
+}
+
+// text is a label set in the contract's font token.
+func text(font, id, content string, size int, weight, fill string) obj {
 	return obj{
-		"id": id, "type": "text", "content": content, "fontFamily": tok("font-sans"),
+		"id": id, "type": "text", "content": content, "fontFamily": tok(font),
 		"fontSize": size, "fontWeight": weight, "fill": tok(fill),
 	}
 }
@@ -287,7 +292,7 @@ func dialog() obj {
 	)
 }
 
-func children() []obj {
+func shadcnParts() []obj {
 	var all []obj
 	all = append(all, buttons()...)
 	all = append(all, inputs()...)
@@ -301,9 +306,9 @@ func children() []obj {
 }
 
 // Build is the starter library: sealed at revision 1 with its content hash.
-func Build() (*mqt.Document, error) {
+func (s Starter) Build() (*mqt.Document, error) {
 	kids := []any{}
-	for _, c := range children() {
+	for _, c := range s.parts() {
 		kids = append(kids, c)
 	}
 	raw, err := json.Marshal(obj{
@@ -311,13 +316,13 @@ func Build() (*mqt.Document, error) {
 		"themes":  obj{"mode": []string{"Light", "Dark"}},
 		"maquette": obj{
 			"schemaVersion": 1,
-			"designSystem":  obj{"title": Name},
+			"designSystem":  obj{"title": s.Name},
 			"componentLibrary": obj{
-				"id": StarterID, "name": Name, "description": Description,
-				"contract": contract(),
+				"id": s.ID, "name": s.Name, "description": s.Description,
+				"contract": contract(s.tokens),
 			},
 		},
-		"variables": variables(),
+		"variables": variables(s.tokens),
 		"children":  kids,
 	})
 	if err != nil {
@@ -325,7 +330,7 @@ func Build() (*mqt.Document, error) {
 	}
 	doc, err := mqt.Parse(bytes.NewReader(raw), "")
 	if err != nil {
-		return nil, fmt.Errorf("starter library: %w", err)
+		return nil, fmt.Errorf("%s: %w", s.Name, err)
 	}
 	if _, err := doc.SealComponentLibrary(); err != nil {
 		return nil, err

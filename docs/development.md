@@ -116,7 +116,7 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/appdata` | The per-user Maquette folder, including the version history folder shared by the app and the headless commands, and atomic file writes. |
 | `internal/history` | Saved document versions, stored outside the documents. |
 | `internal/benchdoc` | Large deterministic documents for benchmarks. |
-| `internal/libraries` | The per-user store of component libraries and the bundled starter library. |
+| `internal/libraries` | The per-user store of component libraries and the bundled starter libraries. |
 | `internal/projects` | Project registration, discovery, selection persistence and design imports. |
 | `internal/session` | A design open for editing without a window: document, layout, selection, comments, fonts, import and export. |
 | `internal/toolhost` | The agent tools and what they run on: the tool table and its schemas (`mcp_tools.json`), the tool host and its headless form, agent turns and prompts, the execute JavaScript API, and the bundled design skills. |

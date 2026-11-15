@@ -20,6 +20,7 @@ import (
 	"maquette/internal/session"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -345,11 +346,16 @@ func (c *toolCall) createLibrary() (any, error) {
 	}, nil
 }
 
-// installStarterLibrary is create_library {starter}: it installs the bundled
+// installStarterLibrary is create_library {starter}: it installs a bundled
 // starter kit into the store, or returns the copy already installed.
 func (c *toolCall) installStarterLibrary(key string, extra bool) (any, error) {
-	if key != seed.StarterKey {
-		return nil, fmt.Errorf("create_library: unknown starter %q; the only starter is %q", key, seed.StarterKey)
+	starter, ok := seed.Lookup(key)
+	if !ok {
+		keys := make([]string, len(seed.Starters))
+		for i, s := range seed.Starters {
+			keys[i] = strconv.Quote(s.Key)
+		}
+		return nil, fmt.Errorf("create_library: unknown starter %q; the starters are %s", key, strings.Join(keys, ", "))
 	}
 	if extra {
 		return nil, errors.New("create_library: a starter library has a fixed name, description and contract; pass only starter, or omit it to create your own")
@@ -358,7 +364,7 @@ func (c *toolCall) installStarterLibrary(key string, extra bool) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create_library: %w", err)
 	}
-	lib, installed, err := store.InstallStarter()
+	lib, installed, err := store.InstallStarter(starter)
 	if err != nil {
 		return nil, fmt.Errorf("create_library: %w", err)
 	}

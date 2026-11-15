@@ -144,18 +144,18 @@ func TestStarterLibraryEndToEnd(t *testing.T) {
 		}
 	}
 	dashboardShot("e2e-1a-dashboard-offer.png")
-	if err := tt.Click("Add starter library"); err != nil {
+	if err := tt.Click("Add " + seed.Shadcn.Name); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(200 * time.Millisecond)
-	if !store.StarterInstalled() || tt.HasText("Add starter library") {
+	if !store.StarterInstalled(seed.Shadcn) || tt.HasText("Add "+seed.Shadcn.Name) {
 		t.Fatalf("starter not installed: %v", tt.Texts())
 	}
 	dashboardShot("e2e-1b-dashboard-installed.png")
-	starterDir := filepath.Join(store.Root, seed.StarterID)
+	starterDir := filepath.Join(store.Root, seed.Shadcn.ID)
 
 	// The catalogue of every component, light and dark, with the library's own defaults.
-	_, starter, err := store.Read(seed.StarterID)
+	_, starter, err := store.Read(seed.Shadcn.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestStarterLibraryEndToEnd(t *testing.T) {
 			columns[2] = append(columns[2], ref)
 		}
 	}
-	sheet, err := mqt.Parse(strings.NewReader(`{"version":"1","themes":{"mode":["Light","Dark"]},"imports":{"kit":"`+seed.FileName+`"},"children":[
+	sheet, err := mqt.Parse(strings.NewReader(`{"version":"1","themes":{"mode":["Light","Dark"]},"imports":{"kit":"`+seed.Shadcn.FileName+`"},"children":[
 		{"id":"page","type":"frame","layout":"horizontal","gap":40,"padding":40,"alignItems":"start","fill":"$kit:background","children":[
 		 {"id":"col1","type":"frame","layout":"vertical","gap":12,"children":[`+strings.Join(columns[0], ",")+`]},
 		 {"id":"col2","type":"frame","layout":"vertical","gap":16,"children":[`+strings.Join(columns[1], ",")+`]},
@@ -187,7 +187,7 @@ func TestStarterLibraryEndToEnd(t *testing.T) {
 	h := toolhost.NewHeadlessHost(&project, toolhost.RefuseToAsk)
 	h.UseLibraryStore(store)
 	e := &e2e{t: t, h: h, root: root}
-	e.call("add_library_to_project", map[string]any{"libraryId": seed.StarterID})
+	e.call("add_library_to_project", map[string]any{"libraryId": seed.Shadcn.ID})
 	acme := e.call("create_design_system", map[string]any{"title": "Acme"})["filePath"].(string)
 	op := func(kind string, args map[string]any) map[string]any { args["op"] = kind; return args }
 	e.call("update_design_system", map[string]any{"filePath": acme, "operations": []any{
@@ -249,12 +249,12 @@ func TestStarterLibraryEndToEnd(t *testing.T) {
 	}
 
 	// 5. Change the global library (a taller default Button), then update the project.
-	_, global, err := store.Read(seed.StarterID)
+	_, global, err := store.Read(seed.Shadcn.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	global.Find("button-default-md").Props["height"] = 44
-	if err := libraries.Save(filepath.Join(starterDir, seed.FileName), global); err != nil {
+	if err := libraries.Save(filepath.Join(starterDir, seed.Shadcn.FileName), global); err != nil {
 		t.Fatal(err)
 	}
 	listed := e.call("list_libraries", nil)

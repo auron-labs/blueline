@@ -539,22 +539,24 @@ func TestSkillDocumentsEveryLibraryTool(t *testing.T) {
 	}
 }
 
-func TestCreateLibraryInstallsTheStarterOnce(t *testing.T) {
+func TestCreateLibraryInstallsEachStarterOnce(t *testing.T) {
 	f := newLibraryFixture(t)
-	out := f.must("create_library", map[string]any{"starter": "shadcn"})
-	if out["installed"] != true || out["id"] != seed.StarterID || out["revision"] != float64(1) {
-		t.Fatalf("install: %v", out)
+	for _, starter := range seed.Starters {
+		out := f.must("create_library", map[string]any{"starter": starter.Key})
+		if out["installed"] != true || out["id"] != starter.ID || out["revision"] != float64(1) {
+			t.Fatalf("%s install: %v", starter.Key, out)
+		}
+		again := f.must("create_library", map[string]any{"starter": starter.Key})
+		if again["installed"] != false || again["id"] != starter.ID {
+			t.Fatalf("%s: second call must return the installed copy: %v", starter.Key, again)
+		}
+		// It is a normal global library: add it to the project with the usual tool.
+		added := f.must("add_library_to_project", map[string]any{"libraryId": starter.ID})
+		if added["ok"] != true {
+			t.Fatalf("%s add: %v", starter.Key, added)
+		}
 	}
-	again := f.must("create_library", map[string]any{"starter": "shadcn"})
-	if again["installed"] != false || again["id"] != seed.StarterID {
-		t.Fatalf("second call must return the installed copy: %v", again)
-	}
-	// It is a normal global library: add it to the project with the usual tool.
-	added := f.must("add_library_to_project", map[string]any{"libraryId": seed.StarterID})
-	if added["ok"] != true {
-		t.Fatalf("add: %v", added)
-	}
-	for args, want := range map[string]string{`{"starter":"other"}`: "unknown starter", `{"starter":"shadcn","name":"Mine"}`: "fixed name"} {
+	for args, want := range map[string]string{`{"starter":"other"}`: `"shadcn", "uiarc"`, `{"starter":"uiarc","name":"Mine"}`: "fixed name"} {
 		var payload map[string]any
 		_ = json.Unmarshal([]byte(args), &payload)
 		if _, errText := f.call("create_library", payload); !strings.Contains(errText, want) {

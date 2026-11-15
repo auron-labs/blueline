@@ -229,7 +229,7 @@ func (c *toolCall) getStyle() (any, error) {
 	}
 	if p.Name == "" {
 		return map[string]any{"styles": []map[string]any{
-			{"name": "starter", "description": seed.Name},
+			{"name": "starter", "description": seed.Shadcn.Name},
 			{"name": "document", "description": "The open document's own variables"},
 		}}, nil
 	}

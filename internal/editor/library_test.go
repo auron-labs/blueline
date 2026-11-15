@@ -105,7 +105,7 @@ func saveLibraryShot(t *testing.T, tt *ui.Tester, name string) {
 	}
 }
 
-func TestDashboardAddsTheStarterLibraryOnce(t *testing.T) {
+func TestDashboardOffersEachStarterLibraryOnce(t *testing.T) {
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
 	appPrefs.Appearance = "light"
@@ -114,20 +114,22 @@ func TestDashboardAddsTheStarterLibraryOnce(t *testing.T) {
 	d.libs = librarySection{store: store, storeReady: true}
 	d.libs.refresh(true)
 	tt := ui.NewTester(d.projectsView, 1200, 800)
-	if !tt.HasText("Add starter library") {
-		t.Fatalf("no starter offer: %v", tt.Texts())
+	for _, starter := range seed.Starters {
+		if !tt.HasText("Add " + starter.Name) {
+			t.Fatalf("no offer for %s: %v", starter.Name, tt.Texts())
+		}
 	}
 	saveLibraryShot(t, tt, "dashboard-starter-offer.png")
-	if err := tt.Click("Add starter library"); err != nil {
+	if err := tt.Click("Add " + seed.UIArc.Name); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(200 * time.Millisecond)
 	libs, err := store.List()
-	if err != nil || len(libs) != 1 || libs[0].ID != seed.StarterID || libs[0].Revision != 1 {
+	if err != nil || len(libs) != 1 || libs[0].ID != seed.UIArc.ID || libs[0].Revision != 1 {
 		t.Fatalf("installed %+v, %v", libs, err)
 	}
-	if tt.HasText("Add starter library") || !tt.HasText("Starter UI (shadcn-style)") {
-		t.Fatalf("offer must go once installed: %v", tt.Texts())
+	if tt.HasText("Add "+seed.UIArc.Name) || !tt.HasText(seed.UIArc.Name) || !tt.HasText("Add "+seed.Shadcn.Name) {
+		t.Fatalf("only the installed starter's offer must go: %v", tt.Texts())
 	}
 	saveLibraryShot(t, tt, "dashboard-starter-installed.png")
 }

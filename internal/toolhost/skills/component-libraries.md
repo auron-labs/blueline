@@ -9,12 +9,18 @@ A component library is a `.lib.mqt` kit of reusable components plus a token cont
 - **Binding**: a contract token pointed at a design-system token (or a literal). The components then take the design system's value, and its modes (a Dark mockup gets the design system's Dark value).
 - **Alias**: how a design refers to a library, `kit` in `{ref:"kit:button"}`. It is per design; `use_library` returns it.
 
-## The starter library
-Maquette ships a shadcn-style kit, "Starter UI (shadcn-style)", that the user installs on demand (Libraries on the dashboard, "Add starter library"). If the project needs ordinary UI (buttons, inputs, cards, dialogs) and `list_libraries` has no such library, install it with `create_library {starter: "shadcn"}`. It installs once and is never overwritten: a second call returns the installed copy with `installed: false`. Then follow "Use a library in a project".
+## The starter libraries
+Maquette ships two kits the user installs on demand (Libraries on the dashboard, "Add"): "Starter UI (shadcn-style)" (`shadcn`) and "Starter UI (UIArc-style)" (`uiarc`). If the project needs ordinary UI (buttons, inputs, cards, dialogs) and `list_libraries` has no such library, install the one that matches the project's design language with `create_library {starter: "shadcn"}` or `{starter: "uiarc"}`. Each installs once and is never overwritten: a second call returns the installed copy with `installed: false`. Then follow "Use a library in a project".
 
+### shadcn
 Its contract mirrors shadcn/ui's CSS variables: `background`, `foreground`, `card`, `card-foreground`, `primary`, `primary-foreground`, `secondary`, `secondary-foreground`, `muted`, `muted-foreground`, `accent`, `accent-foreground`, `destructive`, `destructive-foreground`, `border`, `input`, `ring` (colours, light and dark defaults), `radius` (number) and `font-sans` (string). Bind what the design system has; the rest keep their defaults.
 
 Components are named `Group/Variant/Size` and have ids like `button-outline-sm`: `button-{default,secondary,outline,ghost,destructive}-{sm,md,lg}`, `input`, `input-focused`, `card`, `badge-{default,secondary,outline,destructive}`, `checkbox-{unchecked,checked}`, `switch-{off,on}`, `tabs`, `tabs-trigger-{active,inactive}` and `dialog`. Set a label through `descendants`, e.g. `{"button-default-md-label": {content: "Sign in"}}` for a Button, `card-title`, `card-description`, `input-text`, `dialog-title`, `dialog-description`, `badge-default-label`. Card and Dialog have empty slots (`card-content`, `card-footer`, `dialog-content`, `dialog-footer`): fill them with `descendants` `children`, and give instances `width: "fill_container"` inside a slot. Ghost buttons have no fill, so they show only on a surface.
+
+### uiarc
+Its contract mirrors UIArc's foundation tokens: `background`, `surface`, `surface-raised`, `surface-muted`, `foreground`, `text-secondary`, `text-muted`, `border`, `border-strong`, `accent-strong`, `control-on`, `control-glyph`, `control-track`, `control-thumb`, `control-thumb-on`, `success`, `warning`, `danger`, `info` and their `-subtle` tints (colours, light and dark defaults), `radius-control`, `radius-panel` and `radius-surface` (numbers) and `font-body` (string). Bind what the design system has; the rest keep their defaults.
+
+Component ids: `button-{primary,secondary,ghost,danger}-{sm,md,lg}`, `input`, `input-focused`, `input-error`, `card`, `badge-{neutral,success,warning,danger,info}`, `checkbox-{unchecked,checked}`, `switch-{off,on}`, `tabs`, `tabs-trigger-{active,inactive}`, `toast` and `dialog`. Labels and slots work as in shadcn: `button-primary-md-label`, `card-title`, `toast-title`, `toast-description`, `dialog-title`; Card and Dialog have the same empty slots (`card-content`, `card-footer`, `dialog-content`, `dialog-footer`).
 
 ## Use a library in a project
 1. `list_libraries`: pick from `global`, or find it in `project.libraries` (then skip step 2). Create one with `create_library` only when asked to build a new kit.

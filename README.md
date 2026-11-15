@@ -12,7 +12,7 @@ Maquette is built with [MyGo](https://github.com/egoist/mygo) and Onevra.
 
 - Local projects: a project is a folder you choose, and its designs live in a `.maquette` folder inside it.
 - A canvas with drawing tools, layers, auto-layout, boolean operations and a per-layer inspector.
-- Components with linked instances, overrides and slots, plus a bundled starter kit.
+- Components with linked instances, overrides and slots, plus bundled shadcn-style and UIArc-style starter libraries.
 - Design systems: tokens, light and dark modes, text styles and components that designs bind to instead of copying values.
 - An Agent panel that works with the agent tools you have installed, and a `maquette-cli` command for scripts and other tools.
 - Comments for review notes, and import of pen.dev `.pen` files.

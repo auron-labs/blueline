@@ -29,7 +29,7 @@ func touch(t *testing.T, path string) string {
 func TestCLIPathPrefersEnvironmentOverride(t *testing.T) {
 	isolateCLILookup(t)
 	resources := t.TempDir()
-	touch(t, filepath.Join(resources, CLIName))
+	touch(t, filepath.Join(resources, cliFile))
 	SetResourceDir(resources)
 	override := touch(t, filepath.Join(t.TempDir(), "custom-cli"))
 	t.Setenv(CLIEnv, override)
@@ -42,7 +42,7 @@ func TestCLIPathPrefersEnvironmentOverride(t *testing.T) {
 func TestCLIPathUsesResourceDirectory(t *testing.T) {
 	isolateCLILookup(t)
 	resources := t.TempDir()
-	want := touch(t, filepath.Join(resources, CLIName))
+	want := touch(t, filepath.Join(resources, cliFile))
 	SetResourceDir(resources)
 	got, err := CLIPath()
 	if err != nil || got != want {
@@ -56,7 +56,7 @@ func TestCLIPathUsesCLIBesideExecutable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	beside := filepath.Join(filepath.Dir(exe), CLIName)
+	beside := filepath.Join(filepath.Dir(exe), cliFile)
 	if _, err := os.Stat(beside); err == nil {
 		t.Skip("a maquette-cli already sits beside the test binary")
 	}
@@ -85,7 +85,7 @@ func TestIsCLIName(t *testing.T) {
 func TestCLIPathIgnoresPATH(t *testing.T) {
 	isolateCLILookup(t)
 	onPath := t.TempDir()
-	touch(t, filepath.Join(onPath, CLIName))
+	touch(t, filepath.Join(onPath, cliFile))
 	t.Setenv("PATH", onPath)
 	if got, err := CLIPath(); err == nil {
 		t.Fatalf("CLIPath found %q through PATH", got)

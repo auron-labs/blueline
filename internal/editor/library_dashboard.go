@@ -92,8 +92,12 @@ func (d *dashboard) librariesPage(c *ui.Context) {
 	if len(d.libs.items) == 0 {
 		components.Text(c, "No component libraries yet. Build one once, use it in any project.").Wrap().FontSize(12).TextColor(colors.muted)
 	}
-	if d.libs.storeReady && !d.libs.store.StarterInstalled() {
-		d.starterOffer(c)
+	if d.libs.storeReady {
+		for _, starter := range seed.Starters {
+			if !d.libs.store.StarterInstalled(starter) {
+				d.starterOffer(c, starter)
+			}
+		}
 	}
 	ui.Column(c).FillWidth().Gap(4).Children(func() {
 		for _, lib := range d.libs.items {
@@ -116,24 +120,24 @@ func (d *dashboard) librariesPage(c *ui.Context) {
 	}
 }
 
-// starterOffer invites the user to install the bundled starter library. It
+// starterOffer invites the user to install a bundled starter library. It
 // is shown only while the store has no copy, so it never replaces one.
-func (d *dashboard) starterOffer(c *ui.Context) {
+func (d *dashboard) starterOffer(c *ui.Context, starter seed.Starter) {
 	colors := appPalette(c)
-	ui.Column(c.Key("starter-library")).FillWidth().Gap(12).Padding(16).Radius(10).Background(colors.raised).Children(func() {
+	ui.Column(c.Key("starter-library-" + starter.Key)).FillWidth().Gap(12).Padding(16).Radius(10).Background(colors.raised).Children(func() {
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			components.Text(c, seed.Name).Bold()
-			components.Text(c, "Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog, themed by any design system.").Wrap().FontSize(12).TextColor(colors.muted)
+			components.Text(c, starter.Name).Bold()
+			components.Text(c, starter.Summary).Wrap().FontSize(12).TextColor(colors.muted)
 		})
 		ui.Row(c).Children(func() {
-			components.Button(c, "Add starter library", components.ButtonOutline).OnClick(d.addStarterLibrary)
+			components.Button(c, "Add "+starter.Name, components.ButtonOutline).OnClick(func() { d.addStarterLibrary(starter) })
 		})
 	})
 }
 
-func (d *dashboard) addStarterLibrary() {
+func (d *dashboard) addStarterLibrary(starter seed.Starter) {
 	d.libs.err = ""
-	if _, _, err := d.libs.store.InstallStarter(); err != nil {
+	if _, _, err := d.libs.store.InstallStarter(starter); err != nil {
 		d.libs.err = err.Error()
 	}
 	d.libs.refresh(true)

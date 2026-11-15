@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 )
@@ -17,6 +18,16 @@ const CLIEnv = "MAQUETTE_CLI"
 
 // CLIName is the file name of the command line tool.
 const CLIName = "maquette-cli"
+
+// cliFile is the file name of the command line tool on this platform. Windows
+// will not start a program whose file name lacks .exe, so an agent could not
+// launch a bare maquette-cli there.
+var cliFile = func() string {
+	if runtime.GOOS == "windows" {
+		return CLIName + ".exe"
+	}
+	return CLIName
+}()
 
 var errCLINotFound = errors.New("maquette-cli was not found. Reinstall Maquette, or run `mise run build`.") //nolint:revive,staticcheck // shown as is to the person
 
@@ -52,10 +63,10 @@ func CLIPath() (string, error) {
 	resourceMu.Unlock()
 	candidates := []string{}
 	if resources != "" {
-		candidates = append(candidates, filepath.Join(resources, CLIName))
+		candidates = append(candidates, filepath.Join(resources, cliFile))
 	}
 	if err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(exe), CLIName))
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), cliFile))
 	}
 	for _, candidate := range candidates {
 		if info, statErr := os.Stat(candidate); statErr == nil && !info.IsDir() {

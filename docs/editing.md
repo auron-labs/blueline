@@ -117,9 +117,9 @@ In an instance, select the slot and choose a suggestion to insert a linked insta
 
 ### Starter kit
 
-**Starter kit** in **Assets** copies the bundled Starter UI components into the document, with their tokens and Light and Dark modes.
+**Starter kit** in **Assets** copies the shadcn-style Starter UI components into the document, with their tokens and Light and Dark modes.
 
-To use them as a linked library instead, choose **Add starter library** under **Libraries** on the dashboard and add it to a project.
+To use them as a linked library instead, choose a starter's **Add** button under **Libraries** on the dashboard, then add it to a project. Two starters are bundled: Starter UI (shadcn-style) and Starter UI (UIArc-style).
 
 ## Comments
 
