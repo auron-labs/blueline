@@ -955,6 +955,41 @@
   }
  },
  {
+  "name": "set_metadata",
+  "description": "Set or remove entries in a design's metadata: text the person or an agent attaches to a design, such as the route or URL it mocks up. Entries show in the editor's Metadata box and in list_designs and get_app_state. Each key in metadata is set to its string value, or removed when its value is null; other entries are untouched. One undoable edit; a design that is not open is opened first.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Set Maquette design metadata"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design, as listed by list_designs."
+    },
+    "metadata": {
+     "type": "object",
+     "description": "Entries to change, by key. A string sets the entry; null removes it. For example {\"route\": \"/login\"}.",
+     "additionalProperties": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "minProperties": 1
+    }
+   },
+   "required": [
+    "filePath",
+    "metadata"
+   ]
+  }
+ },
+ {
   "name": "export_for_agents",
   "description": "Export a design for reading without the editor: each top-level frame as a PNG, and manifest.json listing, per frame, its image file, size, every layer's id, name and type, the text of its note layers, and its open comments. Open comments that belong to no frame (their layer was deleted, or they sit outside every frame) are listed at the top level. Comments are never drawn into the images. Writes into outDir, which an agent turn must keep inside its project, or its design's folder outside a project; it defaults to a folder named after the design beside it. Existing files of the same name are overwritten. A design that is not open is opened first; the design is not changed.",
   "annotations": {

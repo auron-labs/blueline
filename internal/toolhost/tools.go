@@ -58,6 +58,7 @@ var tools = []tool{
 	{name: "list_comments", run: (*toolCall).listComments},
 	{name: "add_comment", run: (*toolCall).addComment},
 	{name: "resolve_comment", run: (*toolCall).resolveComment},
+	{name: "set_metadata", run: (*toolCall).setMetadata},
 	{name: "export_for_agents", run: (*toolCall).exportForAgents},
 	{name: browserToolName, offUI: true, run: (*toolCall).browserTool},
 	{name: "mark_implemented", tracked: true, run: (*toolCall).markImplemented},

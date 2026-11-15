@@ -13,6 +13,7 @@ In headless mode an open design whose file changes on disk (the app, another pro
 ## Designs
 
 - `list_designs` lists the project's designs and design systems with their `filePath`, whether they are open, and each design's attached system (pass its name as `designSystem` to `create_design`). The project is the Agent panel's, else the focused editor window's, else the one selected on the dashboard. `get_app_state` lists the open designs, node counts and the current selection.
+- A design's metadata is text the person attached, such as the route or URL it mocks up; `list_designs` and `get_app_state` return it as `metadata`. Change it with `set_metadata {filePath, metadata}`: a string sets an entry, `null` removes one. Record a design's route there when you create it for a known route.
 - Make one design per requested screen or file: `create_design {name, designSystem?}` adds it to the project's `.maquette` folder, opens it and returns its `filePath`. Pass the project's system by name as `designSystem` so the design is attached to it with its modes. Use it for every extra file you are asked for; a duplicate name gets a number.
 - `open_design {filePath}` opens an existing design, or focuses it. `execute` and `get_style` also open a closed design for you.
 - `rename_design {filePath, name}` renames a design's file (name without extension) and returns the new `filePath`; use it from then on. Design systems cannot be renamed.

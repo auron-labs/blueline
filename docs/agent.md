@@ -213,6 +213,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `maq
 | `list_comments {filePath}` | Lists a design's comments. |
 | `add_comment {filePath, nodeId?, text}` | Adds a comment, optionally on a layer. |
 | `resolve_comment {filePath, commentId}` | Resolves a comment. |
+| `set_metadata {filePath, metadata}` | Sets entries in a design's metadata; a `null` value removes one. |
 | `export_for_agents {filePath, outDir?}` | Writes each top-level frame as a PNG plus a `manifest.json`. |
 | `mark_implemented {filePath, nodeId, codePaths?}` | Links a screen or component to the code that implements it. Only offered when the project tracks [implementation](implementation.md). |
 | `get_implementation_status {filePath?}` | Lists the links and whether the design or the code changed since. Only offered when the project tracks implementation. |
