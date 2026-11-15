@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 type Workspace struct {
@@ -51,8 +52,8 @@ func NewWorkspace(d *Document) *Workspace {
 	return &Workspace{Doc: d}
 }
 
-func (w *Workspace) snapshot() *docText {
-	t, err := w.Doc.text()
+func (w *Workspace) snapshot(prev *docText, changed map[*Node]bool) *docText {
+	t, err := w.Doc.text(prev, changed)
 	if err != nil {
 		panic(err)
 	}
@@ -65,7 +66,7 @@ func (w *Workspace) committed() *docText {
 	if w.serialized != nil && w.serializedDoc == w.Doc {
 		return w.serialized
 	}
-	return w.snapshot()
+	return w.snapshot(nil, nil)
 }
 
 // EditedLayers names the top-level layers whose content the change OnChange
@@ -128,6 +129,31 @@ func (w *Workspace) restore(snap []byte, cached *Document) error {
 // mutation is validated before commit; an error restores the prior
 // state and the workspace is unchanged.
 func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
+	return w.edit(label, nil, fn)
+}
+
+// EditLayers is Edit for a change confined to the top-level layers holding
+// nodes: only those layers are serialized again, which keeps an edit to one
+// node of a large document cheap. fn must not change anything outside them,
+// or undo and EditedLayers miss that change. A node outside the document
+// serializes it whole, as Edit does.
+func (w *Workspace) EditLayers(label string, nodes []*Node, fn func(d *Document) error) error {
+	changed := make(map[*Node]bool, len(nodes))
+	for _, n := range nodes {
+		for n.parent != nil {
+			n = n.parent
+		}
+		if !slices.Contains(w.Doc.Children, n) {
+			return w.edit(label, nil, fn)
+		}
+		changed[n] = true
+	}
+	return w.edit(label, changed, fn)
+}
+
+// edit is Edit, serializing again only the layers in changed when it is
+// not nil.
+func (w *Workspace) edit(label string, changed map[*Node]bool, fn func(d *Document) error) error {
 	before := w.committed()
 	dependencies := &Document{dir: w.Doc.dir, Imports: cloneStringMap(w.Doc.Imports), libs: w.Doc.libs}
 	if w.open != nil && w.open.before == nil {
@@ -135,7 +161,7 @@ func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
 	}
 	err := fn(w.Doc)
 	if err == nil {
-		err = w.Doc.Validate()
+		err = w.Doc.validate(changed)
 	}
 	if err != nil {
 		w.serialized = nil
@@ -147,7 +173,11 @@ func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
 		}
 		return err
 	}
-	after := w.snapshot()
+	var prev *docText
+	if changed != nil {
+		prev = before
+	}
+	after := w.snapshot(prev, changed)
 	w.serialized, w.serializedDoc = after, w.Doc
 	if bytes.Equal(before.bytes, after.bytes) {
 		return nil

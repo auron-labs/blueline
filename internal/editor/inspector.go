@@ -250,7 +250,7 @@ func (a *editorApp) sizingMode(c *ui.Context, e *mqt.Expanded, property, label s
 		case sizeFill:
 			value = "fill_container"
 		}
-		s.WS.EditSimple("Set "+label+" sizing", func(d *mqt.Document) { s.setProp(e, property, value) })
+		a.showError(s.editProps("Set "+label+" sizing", e, func() { s.setProp(e, property, value) }))
 	})
 }
 
@@ -314,7 +314,7 @@ func (a *editorApp) strokeSection(c *ui.Context, e *mqt.Expanded) {
 			ui.Row(c).Width(0).Grow(1).MinWidth(0).Children(func() {
 				ui.Select(c.Key("stroke-position"), &position, strokePositions).FillWidth().MinWidth(0).Height(cellHeight).Background(appPalette(c).bg).Label("Stroke position").OnChange(func() {
 					value := strokeAlignments[slices.Index(strokePositions, position)]
-					s.WS.EditSimple("Set stroke position", func(d *mqt.Document) { s.setProp(e, "strokeAlignment", value) })
+					a.showError(s.editProps("Set stroke position", e, func() { s.setProp(e, "strokeAlignment", value) }))
 				})
 			})
 		})
@@ -333,7 +333,7 @@ func (a *editorApp) paddingField(c *ui.Context, e *mqt.Expanded) {
 			a.numField(c, e, "padding", "Padding", 0, 400)
 			components.Button(c, "Sides", components.ButtonGhost).Label("Set padding per side").Height(cellHeight).Padding(0, 6).OnClick(func() {
 				v, _ := s.Doc.EvalNum(e.Node, "padding", s.Doc.ThemeAt(e))
-				s.WS.EditSimple("Set padding", func(d *mqt.Document) { s.setProp(e, "padding", []any{v, v, v, v}) })
+				a.showError(s.editProps("Set padding", e, func() { s.setProp(e, "padding", []any{v, v, v, v}) }))
 			})
 		})
 		return
@@ -345,13 +345,13 @@ func (a *editorApp) paddingField(c *ui.Context, e *mqt.Expanded) {
 			next := []any{pad[0], pad[1], pad[2], pad[3]}
 			next[i] = val
 			s.WS.Coalesce("prop:padding:" + e.Path())
-			a.showError(s.WS.EditSimple("Set padding", func(d *mqt.Document) { s.setProp(e, "padding", next) }))
+			a.showError(s.editProps("Set padding", e, func() { s.setProp(e, "padding", next) }))
 		}
 	}
 	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 		components.Text(c, "Padding").FontSize(12).TextColor(appPalette(c).muted).Grow(1)
 		components.Button(c, "All sides", components.ButtonGhost).Label("Set one padding for all sides").Height(22).Padding(0, 4).OnClick(func() {
-			s.WS.EditSimple("Set padding", func(d *mqt.Document) { s.setProp(e, "padding", pad[0]) })
+			a.showError(s.editProps("Set padding", e, func() { s.setProp(e, "padding", pad[0]) }))
 		})
 	})
 	fieldRow(c, func() { side(0, "T"); side(1, "R") })
@@ -367,7 +367,7 @@ func (a *editorApp) selectField(c *ui.Context, e *mqt.Expanded, key, label, def 
 	ui.Row(c.Key("select-" + key)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		components.Text(c, label).FontSize(12).TextColor(appPalette(c).muted).Grow(1)
 		ui.Select(c.Key("value"), &cur, options).Width(150).Height(cellHeight).Background(appPalette(c).bg).Label(label).OnChange(func() {
-			s.WS.EditSimple("Set "+label, func(d *mqt.Document) { s.setProp(e, key, cur) })
+			a.showError(s.editProps("Set "+label, e, func() { s.setProp(e, key, cur) }))
 		})
 	})
 }

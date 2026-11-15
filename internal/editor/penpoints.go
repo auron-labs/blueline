@@ -582,7 +582,9 @@ func (cv *canvas) liveTextEdit() {
 		return
 	}
 	cv.WS.Coalesce("text:" + cv.textEdit.path)
-	cv.WS.EditSimple("Edit text", func(d *mqt.Document) { cv.setProp(e, "content", cv.textEdit.buf) })
+	if err := cv.editProps("Edit text", e, func() { cv.setProp(e, "content", cv.textEdit.buf) }); err != nil {
+		cv.Status = err.Error()
+	}
 }
 
 func (cv *canvas) commitTextEdit() {

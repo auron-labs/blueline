@@ -76,7 +76,7 @@ func (a *editorApp) fontPickerButton(c *ui.Context, e *mqt.Expanded, current str
 						button.Background(p.selected)
 					}
 					button.OnClick(func() {
-						a.showError(s.WS.EditSimple("Set Font", func(d *mqt.Document) { s.setBindingValue(e, "fontFamily", choice.Name) }))
+						a.showError(s.editProps("Set Font", e, func() { s.setBindingValue(e, "fontFamily", choice.Name) }))
 						st.open, st.query = false, ""
 					})
 				}).Label("Fonts").FillWidth().Height(240)

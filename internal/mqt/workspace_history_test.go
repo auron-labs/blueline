@@ -3,6 +3,8 @@ package mqt
 import (
 	"bytes"
 	"errors"
+	"math"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -147,5 +149,69 @@ func TestGestureIsOneStepWithItsFirstBeforeState(t *testing.T) {
 	}
 	if !ws.Undo() || !bytes.Equal(bytesNow(), start) {
 		t.Fatal("undo did not revert the whole gesture")
+	}
+}
+
+func TestEditLayersSerializesLikeEdit(t *testing.T) {
+	d, err := Parse(strings.NewReader(`{"version":"1","children":[
+		{"id":"comp","type":"frame","reusable":true,"children":[{"id":"label","type":"text","content":"Hi"}]},
+		{"id":"a","type":"frame","children":[{"id":"inner","type":"frame","children":[{"id":"leaf","type":"rectangle","width":4}]}]},
+		{"id":"b","type":"rectangle","width":10}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := NewWorkspace(d)
+	other := &Node{ID: "other", Type: "rectangle"}
+	steps := []struct {
+		name    string
+		node    *Node
+		fn      func()
+		layers  []string
+		wantAll bool
+	}{
+		{"nested", d.Find("leaf"), func() { d.Find("leaf").Set("width", 8) }, []string{"a"}, false},
+		{"top level", d.Find("b"), func() { d.Find("b").Set("name", "Box") }, []string{"b"}, false},
+		{"again", d.Find("leaf"), func() { d.Find("leaf").Set("name", "Leaf") }, []string{"a"}, false},
+		{"component", d.Find("label"), func() { d.Find("label").Set("content", "Hello") }, nil, true},
+		// A node outside the document serializes all of it.
+		{"outside", other, func() { d.Find("b").Set("width", 12) }, []string{"b"}, false},
+	}
+	for _, s := range steps {
+		if err := w.EditLayers(s.name, []*Node{s.node}, func(*Document) error { s.fn(); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		want, err := d.Bytes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(w.serialized.bytes, want) {
+			t.Fatalf("%s: serialized\n%s\nwant\n%s", s.name, w.serialized.bytes, want)
+		}
+		layers, all := w.EditedLayers()
+		ids := make([]string, 0, len(layers))
+		for _, n := range layers {
+			ids = append(ids, n.ID)
+		}
+		if all != s.wantAll || !slices.Equal(ids, s.layers) {
+			t.Errorf("%s: edited %v, all %v; want %v, all %v", s.name, ids, all, s.layers, s.wantAll)
+		}
+	}
+	if !w.Undo() {
+		t.Fatal("nothing to undo")
+	}
+	if got := d.Find("b").NumOr("width", 0); got != 10 {
+		t.Errorf("undo left width %v, want 10", got)
+	}
+}
+
+func TestEditLayersRejectsNonFiniteGeometry(t *testing.T) {
+	w, bytesNow := historyDoc(t)
+	before := bytesNow()
+	a := w.Doc.Find("a")
+	if err := w.EditLayers("Resize", []*Node{a}, func(*Document) error { a.Set("width", math.Inf(1)); return nil }); err == nil {
+		t.Fatal("an infinite width was accepted")
+	}
+	if !bytes.Equal(bytesNow(), before) {
+		t.Error("the rejected edit changed the document")
 	}
 }
