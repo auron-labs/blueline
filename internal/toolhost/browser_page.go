@@ -26,10 +26,12 @@ const (
 	ShotElement                  // one element, scrolled through
 )
 
-// PageShot is a page screenshot. Width and Height are its size in CSS pixels.
+// PageShot is a page screenshot. Width and Height are its size in CSS pixels,
+// and URL is the address of the page it shows.
 type PageShot struct {
 	PNG           []byte
 	Width, Height float64
+	URL           string
 }
 
 // PageScripts runs JavaScript in the browser pane's page.

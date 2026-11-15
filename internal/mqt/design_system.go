@@ -22,6 +22,9 @@ type MaquetteMetadata struct {
 	// the document's folder.
 	Fonts    []string  `json:"fonts,omitempty"`
 	Comments []Comment `json:"comments,omitempty"`
+	// Metadata is free-form text the person or an agent attaches to the
+	// design, such as the route or URL it mocks up.
+	Metadata map[string]string `json:"metadata,omitempty"`
 }
 
 type DesignSystemMetadata struct {

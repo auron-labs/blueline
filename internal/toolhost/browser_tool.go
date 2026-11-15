@@ -226,7 +226,7 @@ func (c *toolCall) placeScreenshot(t browserTarget, req browserRequest) (any, er
 	c.env.OnMain(func() {
 		err = c.editBrowserDesign(t, func(x, y float64) error {
 			var addErr error
-			node, addErr = t.session.AddScreenshot(shot.PNG, shot.Width, shot.Height, x, y)
+			node, addErr = t.session.AddScreenshot(shot.PNG, shot.Width, shot.Height, x, y, shot.URL)
 			return addErr
 		})
 	})
@@ -236,7 +236,7 @@ func (c *toolCall) placeScreenshot(t browserTarget, req browserRequest) (any, er
 	return map[string]any{
 		"ok": true, "filePath": t.path, "nodeId": node.ID, "name": node.Str("name"),
 		"width": shot.Width, "height": shot.Height,
-		"message": "Added the screenshot as an image layer.",
+		"message": "Added the screenshot as an image layer and recorded the page address as the design's \"url\" metadata.",
 	}, nil
 }
 

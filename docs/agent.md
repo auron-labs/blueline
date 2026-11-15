@@ -183,7 +183,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `maq
 | Tool | What it does |
 | --- | --- |
 | `get_style` | Reads the attached design system. |
-| `list_designs` | Lists the project's designs. |
+| `list_designs` | Lists the project's designs, with their metadata. |
 | `create_design` | Creates a design. |
 | `open_design` | Opens a design. |
 | `rename_design` | Renames a design file. |
@@ -200,7 +200,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `maq
 | `get_screenshot` | Returns an image of the design or a layer. |
 | `browser` | Loads a page in the browser pane and works with it. Actions are listed below. |
 | `save` | Saves a design. |
-| `get_app_state` | Lists the open designs. In a project, only that project's. |
+| `get_app_state` | Lists the open designs and their metadata. In a project, only that project's. |
 | `read_skill` | Returns the skill's index of reference files, or one of them with `read_skill {path}`, or the project's guidance with `read_skill {path:"project/SKILL.md"}`. |
 | `list_libraries` | Lists component libraries in the app-wide store and in the project. |
 | `create_library` | Creates a component library in the app-wide store and opens it. |
@@ -221,7 +221,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `maq
 Notes on specific tools:
 
 - `read_skill {path:"design-system-from-code.md"}` lets an agent build a system from the project's CSS, Tailwind configuration and components, with `import_css_variables`.
-- `browser` actions: `load-page`, `import-to-canvas`, `return-element`, `return-screenshot` (returns the image) and `screenshot-to-canvas` (adds it as an image layer beside the design). `browser` needs the app.
+- `browser` actions: `load-page`, `import-to-canvas`, `return-element`, `return-screenshot` (returns the image) and `screenshot-to-canvas` (adds it as an image layer beside the design and records the page address as the design's `url` metadata). `browser` needs the app.
 - In `execute`, agents merge shapes with `doc.boolean(op, ids)` and outline a stroke with `doc.outlineStroke(id)`. See [Combine shapes](editing.md#combine-shapes).
 - While an agent works, `get_screenshot` of a layer, `doc.get` and `doc.bounds` count as reads for the [canvas highlight](#canvas-highlights).
 - `export_for_agents` lists, per frame, its image, layer ids, names and types, `note` text and open comments. Open comments that belong to no frame are listed at the top level. The folder defaults to `<design>-export` beside the design and, in an Agent panel turn, must stay inside the project. The command-line form is `maquette-cli export <file> --for-agents`. See [Command line](cli.md#export).

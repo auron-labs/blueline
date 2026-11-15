@@ -37,10 +37,21 @@ type shotMeasure struct {
 	Region         shotRegion
 }
 
-// capturePage photographs the page, or the element rootExpr evaluates to.
-// grab returns a PNG of what the view shows. It blocks, so callers keep it
-// off the UI thread.
+// capturePage photographs the page, or the element rootExpr evaluates to, and
+// records the address the page was at. grab returns a PNG of what the view
+// shows. It blocks, so callers keep it off the UI thread.
 func capturePage(ctx context.Context, page toolhost.PageScripts, grab func() ([]byte, error), scope toolhost.ShotScope, rootExpr string) (toolhost.PageShot, error) {
+	shot, err := photographPage(ctx, page, grab, scope, rootExpr)
+	if err != nil {
+		return shot, err
+	}
+	if raw, err := page.EvalContext(ctx, "location.href"); err == nil {
+		shot.URL, _ = raw.(string)
+	}
+	return shot, nil
+}
+
+func photographPage(ctx context.Context, page toolhost.PageScripts, grab func() ([]byte, error), scope toolhost.ShotScope, rootExpr string) (toolhost.PageShot, error) {
 	ctx, cancel := context.WithTimeout(ctx, shotTimeout)
 	defer cancel()
 	run := func(args string) (string, error) {

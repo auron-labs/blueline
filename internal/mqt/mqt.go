@@ -1012,6 +1012,9 @@ func (d *Document) validate(changed map[*Node]bool) error {
 		if err := validateComments(d.Maquette.Comments); err != nil {
 			return err
 		}
+		if _, blank := d.Maquette.Metadata[""]; blank {
+			return errors.New("metadata keys must not be empty")
+		}
 		if alias := d.Maquette.DesignSystemAlias; alias != "" {
 			if d.Imports[alias] == "" {
 				return fmt.Errorf("design system alias %q has no import", alias)

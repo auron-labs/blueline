@@ -139,6 +139,9 @@ func (c *toolCall) appState() (any, error) {
 			"filePath": path, "nodes": s.Doc.NodeCount(),
 			"selection": s.Sel, "tool": s.Tool,
 		}
+		if metadata := s.Doc.Metadata(); len(metadata) > 0 {
+			info["metadata"] = metadata
+		}
 		if images := imageLayers(s); len(images) > 0 {
 			info["images"] = images
 		}

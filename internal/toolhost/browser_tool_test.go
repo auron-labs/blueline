@@ -236,7 +236,7 @@ func TestBrowserToolReturnsAScreenshotWithoutChangingTheDesign(t *testing.T) {
 func TestBrowserToolPlacesAScreenshotOnTheCanvas(t *testing.T) {
 	h, s, surface := browserToolHost(t)
 	dir := s.Doc.Dir()
-	surface.page.shot = PageShot{PNG: samplePNG(t, 40, 20), Width: 20, Height: 10}
+	surface.page.shot = PageShot{PNG: samplePNG(t, 40, 20), Width: 20, Height: 10, URL: "http://localhost:3000/login"}
 	res, err := callBrowser(h, map[string]any{"action": "screenshot-to-canvas"})
 	if err != nil {
 		t.Fatal(err)
@@ -254,8 +254,11 @@ func TestBrowserToolPlacesAScreenshotOnTheCanvas(t *testing.T) {
 	if stored, err := os.ReadFile(filepath.Join(dir, file)); err != nil || !bytes.Equal(stored, surface.page.shot.PNG) {
 		t.Fatalf("image beside the design: %v", err)
 	}
-	if !s.WS.Undo() || len(s.Doc.Children) != 0 {
-		t.Fatalf("one undo left %d nodes", len(s.Doc.Children))
+	if got := s.Doc.Metadata()["url"]; got != "http://localhost:3000/login" {
+		t.Fatalf("design metadata url = %q", got)
+	}
+	if !s.WS.Undo() || len(s.Doc.Children) != 0 || len(s.Doc.Metadata()) != 0 {
+		t.Fatalf("one undo left %d nodes and metadata %v", len(s.Doc.Children), s.Doc.Metadata())
 	}
 }
 

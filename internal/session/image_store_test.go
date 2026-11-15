@@ -72,7 +72,7 @@ func TestStoreImageRejectsNonImages(t *testing.T) {
 
 func TestScreenshotsLandInTheStore(t *testing.T) {
 	s, dir := storeSession(t)
-	node, err := s.AddScreenshot(pngBytes(t, 8, 8), 8, 8, 0, 0)
+	node, err := s.AddScreenshot(pngBytes(t, 8, 8), 8, 8, 0, 0, "")
 	if err != nil {
 		t.Fatal(err)
 	}

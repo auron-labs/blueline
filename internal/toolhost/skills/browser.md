@@ -6,5 +6,5 @@ The `browser` tool needs the Maquette app: it drives the browser pane of the des
 - `load-page {url}` loads a page (https, or http for localhost) and returns its final `url` and `title`. Load a page before using the other actions.
 - `import-to-canvas` imports the page (`target:"full-page"`, the default) or one element (`target:"query"` with `querySelector`) as editable layers beside the design's content, one undo step per turn, and returns the new frame's `nodeId`. Each layer's `context` is its source tag, and values matching the attached system's tokens are bound.
 - `return-element` returns an element's DOM and computed styles as JSON text without importing. Query a small element, since the result is capped.
-- `screenshot-to-canvas` places a screenshot of the target as an image layer (a `rectangle` with an image fill) and returns its `nodeId`.
+- `screenshot-to-canvas` places a screenshot of the target as an image layer (a `rectangle` with an image fill) and returns its `nodeId`. It also records the page's address as the design's `url` metadata, replacing any earlier value.
 - `return-screenshot` returns the screenshot as an image without changing the design.

@@ -63,6 +63,7 @@ type Design struct {
 	Library  bool     // a component library, not a design system to bind to
 	Uses     string   // path of the design system a design is attached to
 	Fonts    []string // font family values its text requests, in order of first use
+	Metadata map[string]string
 	Err      error
 }
 
@@ -278,6 +279,7 @@ func readDesign(path, file string, fi os.FileInfo) Design {
 		return d
 	}
 	d.System = doc.DesignSystem() != nil
+	d.Metadata = doc.Metadata()
 	d.Library = doc.ComponentLibrary() != nil
 	if doc.Maquette != nil && doc.Imports[doc.Maquette.DesignSystemAlias] != "" {
 		d.Uses = doc.ImportPath(doc.Maquette.DesignSystemAlias)

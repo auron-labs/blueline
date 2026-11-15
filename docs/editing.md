@@ -121,6 +121,12 @@ In an instance, select the slot and choose a suggestion to insert a linked insta
 
 To use them as a linked library instead, choose a starter's **Add** button under **Libraries** on the dashboard, then add it to a project. Two starters are bundled: Starter UI (shadcn-style) and Starter UI (UIArc-style).
 
+## Metadata
+
+A design can carry metadata: text entries, each a name and a value, such as `route` = `/login`. With nothing selected, the **Design** tab of the right sidebar has a **Metadata** box where you add, edit and remove entries. Agents see a design's metadata in `list_designs` and `get_app_state`.
+
+Taking a screenshot of a page in the browser adds the page's address as the `url` entry, replacing any earlier value.
+
 ## Comments
 
 Comments are review notes for people and agents. They are separate from `note` layers, which are visible sticky notes on the canvas.

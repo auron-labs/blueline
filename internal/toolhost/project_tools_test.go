@@ -93,6 +93,10 @@ func TestProjectToolsListCreateOpenRenameSave(t *testing.T) {
 		t.Fatalf("created %q; sessions %v", signIn, h.sessions)
 	}
 	plain := must("create_design", map[string]any{"name": "Notes"})["filePath"].(string)
+	if err := h.sessions[signIn].WS.SetMetadata("route", "/sign-in"); err != nil {
+		t.Fatal(err)
+	}
+	must("save", map[string]any{"filePath": signIn})
 
 	listed = must("list_designs", nil)
 	designs := map[string]map[string]any{}
@@ -102,6 +106,9 @@ func TestProjectToolsListCreateOpenRenameSave(t *testing.T) {
 	}
 	if len(designs) != 2 || designs["Sign in"]["designSystem"] != "Romlin" || designs["Sign in"]["open"] != true || designs["Notes"]["designSystem"] != nil {
 		t.Fatalf("listing after create: %v", listed["designs"])
+	}
+	if meta, _ := designs["Sign in"]["metadata"].(map[string]any); meta["route"] != "/sign-in" || designs["Notes"]["metadata"] != nil {
+		t.Fatalf("listing metadata: %v", listed["designs"])
 	}
 	if listed["project"].(map[string]any)["name"] != "Example" {
 		t.Fatalf("project: %v", listed["project"])

@@ -67,6 +67,9 @@ func (c *toolCall) listDesigns() (any, error) {
 			continue
 		}
 		entry["screens"] = d.Screens
+		if len(d.Metadata) > 0 {
+			entry["metadata"] = d.Metadata
+		}
 		if name := systems[mqt.CanonicalDocumentPath(d.Uses)]; name != "" {
 			entry["designSystem"] = name
 		}

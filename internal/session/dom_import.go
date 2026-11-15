@@ -688,8 +688,9 @@ func splitTopLevel(s string, sep rune) []string {
 }
 
 // AddScreenshot places a captured PNG of the given size in the design at (x, y) as an image
-// layer, as one undoable edit, and selects it.
-func (s *Session) AddScreenshot(png []byte, width, height, x, y float64) (*mqt.Node, error) {
+// layer, as one undoable edit, and selects it. A pageURL, the address the
+// screenshot was taken at, is recorded as the design's "url" metadata.
+func (s *Session) AddScreenshot(png []byte, width, height, x, y float64, pageURL string) (*mqt.Node, error) {
 	file, err := s.storeImage(png, "png")
 	if err != nil {
 		return nil, err
@@ -702,6 +703,9 @@ func (s *Session) AddScreenshot(png []byte, width, height, x, y float64) (*mqt.N
 			"fill": []any{imageFill(file, "cover")},
 		}}
 		d.AddChild(s.DrawParent(), node)
+		if pageURL != "" && pageURL != "about:blank" {
+			d.SetMetadata("url", pageURL)
+		}
 		return nil
 	})
 	if err != nil {

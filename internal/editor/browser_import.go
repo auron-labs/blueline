@@ -109,7 +109,7 @@ func (a *editorApp) placeShot(shot toolhost.PageShot, err error) error {
 		return err
 	}
 	x, y := a.cv.FreeSpot()
-	_, err = a.cv.AddScreenshot(shot.PNG, shot.Width, shot.Height, x, y)
+	_, err = a.cv.AddScreenshot(shot.PNG, shot.Width, shot.Height, x, y, shot.URL)
 	return err
 }
 

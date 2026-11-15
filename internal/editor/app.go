@@ -53,6 +53,8 @@ type editorApp struct {
 	inspectorTab      string // "" or "Design" is the inspector; "Project" lists designs and systems
 	inspectorSettings bool
 	catalogue         catalogueState
+	metadataKey       string // the entry being added in the Metadata section
+	metadataValue     string
 	systemDialog      systemDocumentDialog
 	systemError       string
 	libraryError      string // why a library could not be dropped from the design
@@ -1151,6 +1153,7 @@ func (a *editorApp) docInspector(c *ui.Context) {
 	for _, alias := range slices.Sorted(maps.Keys(libErrs)) {
 		components.Text(c, "Library "+alias+": "+libErrs[alias].Error()).Wrap()
 	}
+	a.metadataSection(c)
 	a.missingFontsSection(c)
 	if missing := missingDependencies(s.Doc, s.layout().Roots, s.Images()); len(missing) > 0 {
 		components.Text(c, "MISSING DEPENDENCIES").Bold()
