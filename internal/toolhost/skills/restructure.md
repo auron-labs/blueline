@@ -1,18 +1,6 @@
-# Finding your way around and reshaping designs
+# Reshaping designs
 
-These `doc` methods run inside `execute` (see `execute.md` for the call itself, `doc.bounds`, `doc.get` and `doc.find`). They throw on an unknown id or invalid change, and nothing is committed.
-
-## Finding your way
-
-`doc.tree([id], [depth], [{props}])`, or `doc.tree({id, depth, props})`, is a compact outline for finding your way around a large design: each entry has `id`, `type`, `name`, a text layer's `content`, and `children` down to `depth` (default 2), below which it has `childCount` instead. Without an id it covers the whole design. Pass a child's id to go deeper. `props: ["fill", "width"]` adds those properties to every entry (as stored, so tokens stay `$refs`); `props: true` adds all of them except `children`. Use it instead of writing your own walker over `doc.get`, or listing every node of a large design.
-
-## Moving and ordering
-
-- `doc.move(id, x, y)` sets `x` and `y`. They are relative to the parent, and children of an auto layout frame ignore them; use `reorder` there.
-- `doc.reparent(id, parentId|null, [index])` moves a node under another parent (`null` = top level), at the end unless `index` is given. `x` and `y` are kept as written, so the node may move on the canvas.
-- `doc.reorder(id, index)` moves a node to `index` among its siblings; later siblings shift. Z-order and auto layout order follow this order.
-- Moving a node into itself, its descendant or an instance is rejected.
-- `doc.clone(id, [{parent, at, x, y, children}])` copies a layer and its descendants with fresh ids and returns the copy's id. The copy goes right after the original unless `parent` (`null` = top level, appended) or `at` (index) says otherwise; `x` and `y` set its position; `children: false` copies the layer alone. A copy is never a component origin: to repeat a component, place instances with `doc.create("ref", ...)` (`components.md`).
+These `doc` methods run inside `execute` (see `execute.md` for the call itself and for `doc.tree`, `doc.move`, `doc.reparent`, `doc.reorder` and `doc.clone`). They throw on an unknown id or invalid change, and nothing is committed.
 
 ## Resizing and scaling
 

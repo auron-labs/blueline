@@ -2,9 +2,9 @@
 
 ## Check loop
 
-Run `check_design {filePath}` once after the first screen, so a mistake is not repeated across the rest, and again when the design is done. It reports values that should be bindings to the attached system. Run `check_design {filePath, bind:true}` to bind every `literal` finding that has a suggested token to its best match (one undo step; it returns `boundCount` with the findings that remain), then fix the findings it still reports (no suggestion, `missing-token`, `detached-instance`) by hand with `execute`, and run it again until it reports none. How to fix the binding findings (`literal`, `missing-token`, `detached-instance`) is in `design-system.md`.
+Run `check_design {filePath}` once after the first screen, so a mistake is not repeated across the rest, and again when the work is done. It reports values that should be bindings to the attached system. In a design you built, `check_design {filePath, bind:true}` binds every `literal` finding that has a suggested token to its best match (one undo step; it returns `boundCount` with the findings that remain); fix the findings it still reports (no suggestion, `missing-token`, `detached-instance`) by hand with `execute`, and run it again until your layers report none. How to fix the binding findings (`literal`, `missing-token`, `detached-instance`) is in `design-system.md`.
 
-A design is not finished while it reports any finding. The others:
+The findings to clear are the ones in layers you built or changed. A design you were asked to edit, an imported page above all, may already report many: those are not part of a smaller request, so leave them, and say in a line that they exist when the user would want to know. Clear them when the request is to clean up or bind the design. The other findings:
 - `unknown-icon`: an icon that draws as a dashed placeholder; `problem` says why and lists similar names (icon libraries are in `execute.md`).
 - `overlap`: two top-level frames whose bounds intersect; `problem` names both and the intersection. Move one clear.
 - `overflow`: a frame whose children extend past its edges; `problem` names the edges, by how much, and the children. Let the frame fit its content (`"fit_content"`), make it larger, or shrink the content. A frame with `clip: true` is not reported.
@@ -15,9 +15,10 @@ A design is not finished while it reports any finding. The others:
 
 ## Looking at the result
 
-- `get_screenshot {filePath}` shows the design (every top-level node); `nodeId` shows one node's region. `region: {x, y, width, height}` crops to part of the design (document coordinates, or relative to the node's top-left with `nodeId`) and upscales it by default, which makes small text legible. `scale` is 1 by default, at most 4. Use it after each screen and before you finish. The details returned with the image give its size and the region in document coordinates.
+- `get_screenshot {filePath}` shows the design (every top-level node); `nodeId` shows one node's region. `region: {x, y, width, height}` crops to part of the design (document coordinates, or relative to the node's top-left with `nodeId`) and upscales it by default, which makes small text legible. `scale` is 1 by default, at most 4. The details returned with the image give its size and the region in document coordinates.
+- Look at each screen you built or changed, with `nodeId`, at a scale where its text can be read. A screenshot of a whole design with many screens shows where they sit and little else. This is the only check for what `check_design` cannot measure: alignment, even spacing, text that wraps or is cut off, and whether the screen reads well. When the request is to review or tidy several screens, look at all of them rather than a few.
 - `doc.bounds` in `execute` gives exact positions; `get_app_state` and `get_style` give structure.
-- After placing or moving any top-level frame, run `check_design` (it reports overlaps), read `doc.bounds` of every top-level frame and compare them pairwise, and take a `get_screenshot` of the result; fix overlaps before finishing. Fix what looks wrong.
+- To place a new top-level frame clear of the others, read their `doc.bounds` first. `check_design` reports any overlap left afterwards.
 - `export_for_agents {filePath, outDir?}` writes each top-level frame as a PNG and `manifest.json` (layer ids, names and types, `note` text and open comments per frame). `outDir` must be an absolute folder inside the project; it defaults to `<design>-export` beside the design.
 
 ## Review comments

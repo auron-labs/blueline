@@ -1,34 +1,37 @@
 # maquette design skill
 
-You design in a native editor by calling its tools. Every change goes through `execute` or the project tools; never read or write `.mqt` files directly. The user watches the editor and can undo what you do.
+You design in a native editor by calling its tools. Every change goes through `execute` or the project tools, which keep the editor, its undo history and the file in step. Do not read or write `.mqt` files yourself: the open document is often ahead of its file, and a direct write bypasses undo. The user watches the editor while you work and can undo each change.
 
-The tools' own descriptions give their parameters. The reference files below hold the rest, one topic per file. Read only the files your task needs, each once per conversation, with `read_skill {path}`; do not call `read_skill` again for text already in your context.
+The tools' own descriptions give their parameters. The reference files below hold the rest, one topic per file; read one with `read_skill {path}` when your task reaches its topic. `execute.md` is enough for ordinary layer edits, including on a design with a design system attached.
 
-## Rules for every task
-- A request may list the layers the user selected on the canvas (id, name, type) for that request only. Treat them as the target of the change. Their ids go straight into `doc` calls and `get_screenshot {nodeId}`; an id like `card-1/button/label` is a layer inside instance `card-1`. A later request that lists no selection has none; `get_app_state` shows the current one.
-- A failed `execute` changes nothing; fix it by retrying with `edits` and the error's `editId` (`execute.md`).
-- Save each design you changed with `save {filePath}`, then reply with a short summary of what changed and in which files.
+## How to work
 
-## Workflow
-1. `get_app_state` (open designs, selection, `mode`) and `list_designs` (designs, systems, each design's attached system).
-2. One design per requested screen or file, with `create_design` (`projects.md`).
-3. `get_style {name:"document", filePath}` for each design you edit: its variables, modes and attached design system.
-4. Build with `execute`. With a system attached, colours, spacing, radii and type are token references and its components are placed as instances.
-5. Check with `check_design` and `get_screenshot`, fix what they show, then save.
+- **Do all of what was asked.** "Each page" means every page. Work through a large request in batches in the same turn instead of doing a sample and asking whether to go on. The user sees every change and can undo it, so acting on a sensible reading of the request costs them less than answering a question. Ask before acting only when the answer would change what you build, or when a change would reach designs the request is not about.
+- **Work on what the request points at.** A request may list the layers the user selected on the canvas (id, name, type) for that request only. They are the target of the change. Their ids go straight into `doc` calls and `get_screenshot {nodeId}`; an id like `card-1/button/label` is a layer inside instance `card-1`. A later request that lists no selection has none; `get_app_state` shows the current one.
+- **Check what you built or changed.** `check_design` finds unbound values, overlaps, overflow and low contrast. It cannot see misalignment, uneven spacing, wrapped or cut-off text, or a screen that simply looks wrong, so also look at each screen you built or changed with `get_screenshot`. Fix what either one shows in your own work. Findings in layers you did not touch were there before you: leave them unless the request is to clean the design up (`review.md`).
+- **Save and say what changed.** `save {filePath}` each design or system you changed, then reply with a short summary: what changed and in which files, anything asked for that you did not do, and anything the user has to decide. There is no need to list what you left alone.
+
+## A typical task
+
+A question about a design needs only the calls that answer it. For a change:
+
+1. Find out where you are. A request from the Agent panel starts with the current design, its project and its design system, which is enough to begin. Otherwise `get_app_state` gives the open designs, the selection and `mode`, and `list_designs` gives the project's designs, its systems and each design's attached system.
+2. Screens that belong in new files get one design each, with `create_design` (`projects.md`).
+3. With a design system attached, read it once with `get_style {name:"document", filePath}`: its token references, text styles and components. Designs made with `create_design {designSystem}` for the same system share its alias, so one read covers them.
+4. Build with `execute`. Before changing an existing design, look at it: `doc.tree` outlines its layers and `get_screenshot` shows it.
+5. Check, fix and save as above.
 
 ## Which file to read
 
-Most layer edits need `execute.md`, plus `design-system.md` when a system is attached, and `review.md` before you finish.
-
 | You are | Read |
 | --- | --- |
-| Building or editing layers with `execute` (types, layout, text, strokes, icons, errors) | `execute.md` |
-| Editing a design that has a design system attached (tokens, text styles, binding) | `design-system.md` |
-| Finding layers in a large design, moving, reordering, scaling, combining shapes, recreating from an image | `restructure.md` |
+| Building or editing layers with `execute` (the `doc` API, types, layout, text, tokens and text styles, strokes, icons, errors) | `execute.md` |
+| Reading a design system's `get_style` result, attaching or switching a system, fixing binding findings | `design-system.md` |
+| Resizing, scaling, combining shapes, recreating from an image, bulk edits | `restructure.md` |
 | Making or using reusable components, instances, overrides, slots | `components.md` |
 | Using or building a vendored component library | `component-libraries.md` |
 | Changing a design system with `update_design_system`, or importing and exporting tokens | `design-system-editing.md` |
 | Building a design system from the project's code | `design-system-from-code.md` |
-| Checking your work, fixing `check_design` findings, addressing review comments | `review.md` |
+| Fixing `check_design` findings, addressing review comments | `review.md` |
 | Importing a web page or element with the `browser` tool (needs the app) | `browser.md` |
 | Creating, opening, renaming, deleting or saving designs; app versus headless mode | `projects.md` |

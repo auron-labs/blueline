@@ -2,6 +2,10 @@
 
 Use `update_design_system {filePath, operations}` on a `.lib.mqt` file; never edit a system with `execute`, except its reusable components (frames with `reusable: true`), which are ordinary artwork there (`components.md`).
 
+## When to change tokens and modes
+
+A token or mode is shared: a change shows at once in every design attached to the system (`list_designs` shows which). Make the change when that is what the request asks for, such as a rebrand, a darker palette, a new mode, a rescale or a colour that is wrong everywhere, and name the tokens and modes you changed in your summary. When the request is about one design, fix it inside that design, with another token or a literal the system has no token for, instead of changing a token other designs share. If a token change is the only good fix there, say what you would change and ask first.
+
 ## Creating and deleting a system
 
 - `create_design_system {title}` adds an empty design system to the project, opens it and returns its `filePath` and the `designSystem` name to pass to `create_design`. A name the project already uses is refused.
@@ -9,7 +13,7 @@ Use `update_design_system {filePath, operations}` on a `.lib.mqt` file; never ed
 
 ## Operations
 
-The operations apply in order as one undoable edit. If one fails, nothing changes and the error names its index, so fix that operation and send the whole list again. Each operation must leave every token, text style and binding resolving in every mode, so order them: add a token before aliasing it, rebind before removing. The result lists the system's tokens, modes, text styles and components; check it. Changing token values or modes needs the user's approval first.
+The operations apply in order as one undoable edit. If one fails, nothing changes and the error names its index, so fix that operation and send the whole list again. Each operation must leave every token, text style and binding resolving in every mode, so order them: add a token before aliasing it, rebind before removing. The result lists the system's tokens, modes, text styles and components; check it.
 
 `axis` is optional while the system has one mode axis; the first mode of an axis is its default.
 - `{op:"addToken", name, type:"color"|"number"|"string"|"boolean", value?, values?, group?, description?}`, where `values` is `{ModeName: value}`.
@@ -19,7 +23,7 @@ The operations apply in order as one undoable edit. If one fails, nothing change
 - `{op:"addMode", name, axis?, copyFrom?}`, `{op:"removeMode", name, axis?}`.
 - `{op:"setTextStyle", name, group?, description?, properties?}` with `properties` such as `{fontSize:16, fontWeight:700, fill:"$color.text"}`. Each value is stored in the style's own token (`type.<name>.size`, `type.<name>.color`, ...), a `$token` reference as an alias to that token; `{op:"removeTextStyle", name}`.
 - `{op:"setOverview", text}`, `{op:"setComponentNote", component, text?, group?}`.
-- `{op:"scaleTokens", prefix|group, factor, round?}` multiplies every number token under `prefix` (`"space"` takes `space` and `space.*`) or in catalogue `group`, in every mode, and rounds to a multiple of `round` (default 1). Use it for a proportional rescale such as `{prefix:"space", factor:1.25, round:4}`. It changes token values, so it needs the user's approval. Non-number tokens in the selection are an error.
+- `{op:"scaleTokens", prefix|group, factor, round?}` multiplies every number token under `prefix` (`"space"` takes `space` and `space.*`) or in catalogue `group`, in every mode, and rounds to a multiple of `round` (default 1). Use it for a proportional rescale such as `{prefix:"space", factor:1.25, round:4}`. It changes token values in every design that uses the system (see above). Non-number tokens in the selection are an error.
 
 A value is a literal (`"#1F6FEB"`, `16`) or an alias to a token of the same type (`"$color.brand"`). Example:
 

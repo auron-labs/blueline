@@ -2,29 +2,23 @@
 
 A design with a system attached is built from the system, not styled to look like it. Its colours, spacing, radii and type are references to the system's tokens, so the design follows when someone edits a token or switches to Dark mode. A hex or number copied from a token looks the same today and is wrong after the next change to the system, and the editor lists each one for the user to rebind by hand. This applies just as much to a system you built earlier in the same task: you know its values, and they still go into the design as references.
 
-Build the design with `execute` (`execute.md`); a failed call changes nothing.
+What to write in `execute` for colour, spacing, text and components is in `execute.md` ("With a design system attached"). This file covers reading the system, attaching one, text styles in full and the binding findings.
 
 ## Read the system first
 
-Call `get_style {name:"document", filePath}` for each design you edit, including one you just created: its variables, modes and attached design system. `filePath` is required with several documents open. Its `designSystem` is generated from the native library, so no separate reference files are needed:
+Call `get_style {name:"document", filePath}` once for a system you work with: it returns the design's variables, modes and attached design system. Designs made with `create_design {designSystem}` for that system share its alias, tokens and components, so the one read covers them; read again for a design you did not create, whose alias, own variables or libraries may differ. `filePath` is required with several documents open. Its `designSystem` is generated from the native library, so no separate reference files are needed:
 - `tokens`: every token, keyed by the exact reference to write, with its `type`, `value` (one per mode where they differ), `group` and `description`. In a design the key carries the system's alias: `"$romlin:color.surface.page"`. The bare `"$color.surface.page"` is the token's name inside the system file; in a design it resolves to nothing, and `execute` does not reject it. A token with `renamedTo` is an old name; write the new one.
 - `textStyles`: named type recipes such as `heading`, `body` and `caption`, each a set of token references.
 - `components`: the system's components by qualified id (`romlin:button-primary`), with notes on when to use each and its slots.
 - `overview`: brand guidance. `themes` and `activeTheme`: the system's modes and the ones this design shows.
 
-The result's `variables` and `doc.variables()` hold only the design's own variables, usually none in a design that uses a system. The system's tokens are in `designSystem.tokens`. Use the actual token references, text style names and component IDs it returns.
+The result's `variables` and `doc.variables()` hold only the design's own variables, usually none in a design that uses a system. The system's tokens are in `designSystem.tokens`. Use the actual token references, text style names and component IDs it returns. A consumer override using `"$palette.accent"` remains local to the consumer. The library's ordered themes supply defaults; the selected preview mode is session context.
 
-A design made with `create_design {designSystem}` already has the system attached, so its tokens and components resolve under the same alias. A design with no system attached lists the project's systems as `availableDesignSystems` and has nothing to bind to: use literals, or its own variables (`get_style {name:"starter"}` returns bundled starter variables). Say in your summary that the project has a system and suggest linking it instead of silently hard-coding values; `attach_design_system {filePath, system}` (a system's name or `filePath`) attaches one as the editor's Choose design system does, undoable, and a design already attached switches to the new system: bindings to tokens and components the new system has by the same name move to it, and the result's `unmatched` lists the rest, which stay on the old import until you rebind them. Switch a design this way instead of rebuilding it. A consumer override using `"$palette.accent"` remains local to the consumer. The library's ordered themes supply defaults; the selected preview mode is session context. Change only the designs the request names.
+## Attaching or switching a system
 
-## What to write in `execute`
+A design made with `create_design {designSystem}` already has the system attached. A design with no system attached lists the project's systems as `availableDesignSystems` and has nothing to bind to: use literals, or its own variables (`get_style {name:"starter"}` returns bundled starter variables).
 
-The alias `romlin` and these token names are examples; use the keys `get_style` returned.
-- **Colour** (`fill`, `stroke`, an icon's `fill`): the token whose role fits, as in `fill: "$romlin:color.surface.card"`. Choose by role, from the token's name, group and description, not by value: a surface takes a surface token, and text on a brand fill takes the matching on-colour token.
-- **Spacing and radius** (`gap`, `padding`, `cornerRadius`): `gap: "$romlin:space.3"`, `padding: ["$romlin:space.4", "$romlin:space.6"]`, `cornerRadius: "$romlin:radius.md"`. Choose a step from the scale rather than picking a number and looking for a token afterwards.
-- **Text**: a text style, with `textStyle: "body"` in `doc.create` or `doc.createTree`, or `doc.applyTextStyle(id, "body")` on an existing node. It binds family, size, weight, spacing, line height and colour together, so do not set `fontSize`, `fontWeight` or `fontFamily` yourself. A property passed beside `textStyle` wins, which is how a muted or on-brand label gets its colour: `{textStyle: "body", fill: "$romlin:color.text-muted"}`.
-- **Components**: when the system has a component for the element (a button, input or card), place an instance with `doc.create("ref", {ref: "romlin:button-primary", x: 24, y: 24})` and change its text with `doc.setOverride` (`components.md`). Do not rebuild it from frames.
-
-Literals are right for what a system does not tokenise: `x`, `y`, `width`, `height`, and one-off artwork such as an illustration's colours. When the design needs a value in a role the system covers but has no token for (a warning colour, a spacing step between two others), use the nearest token if it serves. If none does and the request has you building or editing the system, add the token with `update_design_system` (`design-system-editing.md`), `save` the system and bind to it. Otherwise write the literal and name it in your summary.
+`attach_design_system {filePath, system}` (a system's name or `filePath`) attaches one as the editor's Choose design system does, as one undoable edit. Use it when the request wants a design on a system: to bind an unattached design, or to move a design from one system to another, which is far cheaper than rebuilding it. A design already attached switches to the new system: bindings to tokens and components the new system has by the same name move to it, and the result's `unmatched` lists the rest, which stay on the old import until you rebind them. When the request is not about the system, leave an unattached design unattached and mention that the project has a system it could use.
 
 ## Text styles
 
@@ -34,8 +28,8 @@ With a design system attached (or when editing the system itself), every text no
 
 ## Binding findings
 
-`check_design` reports the values that should be bindings (the check loop is in `review.md`). A design is finished when it reports no `literal`, `missing-token` or `detached-instance` findings:
-- `literal`: a value equal to a token in the current mode (a fill, stroke, gap, padding, cornerRadius or text value; `suggestedTokens` lists the matches). `check_design {filePath, bind:true}` takes the first suggestion for every one in bulk rather than per finding in `execute`; where its role is wrong for one node, set the entry of `suggestedTokens` whose role fits. For `padding[1]`, set the whole `padding` list with that entry replaced.
+`check_design` reports the values that should be bindings (the check loop is in `review.md`). The layers you built or changed should end with no `literal`, `missing-token` or `detached-instance` findings:
+- `literal`: a value equal to a token in the current mode (a fill, stroke, gap, padding, cornerRadius or text value; `suggestedTokens` lists the matches). `check_design {filePath, bind:true}` takes the first suggestion for every one in the design in bulk rather than per finding in `execute`; where its role is wrong for one node, set the entry of `suggestedTokens` whose role fits. It binds layers you did not touch as well, so on a design that already had findings use it when the request is to bind the design, and fix your own layers with `execute` otherwise. A value that only happens to equal a token of the wrong role (a caption's weight that matches the title's weight token) is better left as a literal than bound to it. For `padding[1]`, set the whole `padding` list with that entry replaced.
 
         doc.set("hero", "fill", "$romlin:color.surface.page");
         doc.set("hero", "padding", ["$romlin:space.6", "$romlin:space.4"]);  // a padding[1] finding: write the whole list

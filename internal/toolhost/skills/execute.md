@@ -4,9 +4,9 @@
 
 Send exactly one of `input`, `inputFile`, or `editId` with `edits`. `inputFile` is the absolute path of a JavaScript file that runs exactly as `input` would; use it for a snippet too large to send inline, such as a generated `doc.createTree` spec. From a shell, `maquette-cli exec <file.mqt> <script.js|->` runs one snippet on a design file and saves it; when you are already connected over MCP, prefer `inputFile`, which keeps the work in one process.
 
-Code you need in several calls, such as a function that builds a nav item or a table row, goes in `define_helpers {name, source}` once: its source runs before each later `execute` snippet in this session with that call's `doc`, so the snippet can call its functions. Do not redeclare a helper's top-level names in a snippet, and never store code in a design.
+Code you need in several calls, such as a function that builds a nav item or a table row, goes in `define_helpers {name, source}` once: its source runs before each later `execute` snippet in this session with that call's `doc`, so the snippet can call its functions. Do not redeclare a helper's top-level names in a snippet. Helpers live in the session; keep code out of the design itself, where it would be saved with the file.
 
-The examples style layers with the tokens of a design system attached under the alias `romlin`; use the references your design's `get_style {name:"document", filePath}` lists in `designSystem.tokens`. A hex colour or plain number is for a value the system has no token for (sizes, positions) or for a design with no system attached. See `design-system.md`.
+The examples style layers with the tokens of a design system attached under the alias `romlin`; yours are the references `get_style {name:"document", filePath}` lists in `designSystem.tokens`. See "With a design system attached" below.
 
 Example: add a rounded card surface.
 
@@ -20,7 +20,7 @@ The call's `result` is the snippet's top-level `return` value or, without one, t
 
 ## The `doc` object
 
-Methods used for building. The others are in `restructure.md` (`tree`, `resizeHeight`, `scale`, `move`, `reparent`, `reorder`, `clone`, `boolean`, `outlineStroke`), `components.md` (`descendants`, `override`, `setOverride`, `clearOverride`) and `design-system.md` (`applyTextStyle`). `doc` has no attach-system, token-import or multi-document transaction methods; use `attach_design_system` to switch a design's system, `create_design` for another file and the `save` tool to write a design.
+Methods for reading, building and rearranging. The others are in `restructure.md` (`resizeHeight`, `scale`, `boolean`, `outlineStroke`), `components.md` (`descendants`, `override`, `setOverride`, `clearOverride`) and `design-system.md` (`applyTextStyle` in full). `doc` has no attach-system, token-import or multi-document transaction methods; use `attach_design_system` to switch a design's system, `create_design` for another file and the `save` tool to write a design.
 
 - `doc.create(type, props, [parentId])` returns the new node id. It throws when `type` or `props` is missing or invalid, or when the parent id does not exist.
 - `doc.createTree(parentId | null, spec)` builds a whole subtree in one call. `spec` is `{type, ...props, children: [spec]}`; child `x`/`y` are relative to their parent. It goes through `doc.create` for each node, returns the root id, and highlights every new layer.
@@ -31,6 +31,13 @@ Methods used for building. The others are in `restructure.md` (`tree`, `resizeHe
 - `doc.get(id)` is the node's stored properties plus `id`, `type` and its child ids; `doc.get(id, key)` is one of those values (variable references stay as written).
 - `doc.variables()` is the design's own variable map.
 - `doc.bounds(id)` is `{x, y, width, height}` in document coordinates after layout, or `null`. Pass an array of ids for a map by id. A node inside an instance is addressed by the instance id and a path from `doc.descendants`, such as `"card-1/nested-button/button-label"`.
+- `doc.tree([id], [depth], [{props}])`, or `doc.tree({id, depth, props})`, is a compact outline for finding your way around an existing design: each entry has `id`, `type`, `name`, a text layer's `content`, and `children` down to `depth` (default 2), below which it has `childCount` instead. Without an id it covers the whole design; pass a child's id to go deeper. `props: ["fill", "width"]` adds those properties to every entry (as stored, so tokens stay `$refs`); `props: true` adds all of them except `children`. It is cheaper than a walker of your own over `doc.get`, or listing every node of a large design.
+- `doc.move(id, x, y)` sets `x` and `y`. They are relative to the parent, and children of an auto layout frame ignore them; use `reorder` there.
+- `doc.reparent(id, parentId|null, [index])` moves a node under another parent (`null` = top level), at the end unless `index` is given. `x` and `y` are kept as written, so the node may move on the canvas.
+- `doc.reorder(id, index)` moves a node to `index` among its siblings; later siblings shift. Z-order and auto layout order follow this order.
+- `doc.clone(id, [{parent, at, x, y, children}])` copies a layer and its descendants with fresh ids and returns the copy's id. The copy goes right after the original unless `parent` (`null` = top level, appended) or `at` (index) says otherwise; `x` and `y` set its position; `children: false` copies the layer alone. A copy is never a component origin: to repeat a component, place instances with `doc.create("ref", ...)` (`components.md`).
+
+`move`, `reparent`, `reorder` and `clone` throw on an unknown id or an invalid change, such as moving a node into itself, its descendant or an instance.
 
 Layout is computed from the design as it stands inside the call, so read bounds after creating or changing nodes.
 
@@ -42,7 +49,7 @@ Layout is computed from the design as it stands inside the call, so read bounds 
 
 ## Ids and node types
 
-A node takes the `id` you pass in its props, which must be unused in the design and free of `/` and `:`; without one it gets a generated id such as `frame-3`. Choose ids for components and the layers inside them (`button-primary`, `button-primary-label`): designs place a component by `alias:id` and address its layers by id paths, so readable ids keep both readable.
+A node takes the `id` you pass in its props, which must be unused in the design and free of `/` and `:`; without one it gets a generated id such as `frame-3`. Choose ids for components and the layers inside them (`button-primary`, `button-primary-label`): designs place a component by `alias:id` and address its layers by id paths, so readable ids keep both readable. A screen you will refer to again is worth one too (`page-login`). Every other layer is fine with its generated id.
 
 Types: `frame`, `group`, `rectangle`, `ellipse`, `polygon`, `path`, `text`, `icon`, `note`, `ref`, `script`, `browser`. Any other type, `line` and `image` included, makes the call fail when it commits.
 
@@ -53,9 +60,22 @@ A `frame` created without `layout` gets `layout: "none"`, so its children keep t
 
 Sizes may be numbers, `"fit_content"` or `"fill_container"`. Colours are a token reference (`"$alias:token"` for the attached system, `"$variable"` for the design's own variables) or, where no token applies, #RRGGBB(AA).
 
+## With a design system attached
+
+A design with a system attached is built from its tokens, so that it follows the system when a token changes or the mode switches; a copied hex or number looks the same today and is wrong after the next change. The alias `romlin` and these token names are examples; use the keys of `designSystem.tokens` from `get_style`. In a design the key carries the system's alias, `"$romlin:color.surface.page"`; the bare `"$color.surface.page"` resolves to nothing and `execute` does not reject it.
+
+- **Colour** (`fill`, `stroke`, an icon's `fill`): the token whose role fits, as in `fill: "$romlin:color.surface.card"`. Choose by role, from the token's name, group and description, not by value: a surface takes a surface token, and text on a brand fill takes the matching on-colour token.
+- **Spacing and radius** (`gap`, `padding`, `cornerRadius`): `gap: "$romlin:space.3"`, `padding: ["$romlin:space.4", "$romlin:space.6"]`, `cornerRadius: "$romlin:radius.md"`. Choose a step from the scale rather than picking a number and looking for a token afterwards.
+- **Text**: a text style, with `textStyle: "body"` in `doc.create` or `doc.createTree`, or `doc.applyTextStyle(id, "body")` on an existing node. It binds family, size, weight, spacing, line height and colour together, so there is no `fontSize`, `fontWeight` or `fontFamily` to set yourself. A property passed beside `textStyle` wins, which is how a muted or on-brand label gets its colour: `{textStyle: "body", fill: "$romlin:color.text-muted"}`.
+- **Components**: when the system has a component for the element (a button, input or card), place an instance with `doc.create("ref", {ref: "romlin:button-primary", x: 24, y: 24})` and change its text with `doc.setOverride` (`components.md`) instead of rebuilding it from frames.
+
+Literals are right for what a system does not tokenise: `x`, `y`, `width`, `height`, and one-off artwork such as an illustration's colours. When the design needs a value in a role the system covers but has no token for (a warning colour, a hero type size, a spacing step between two others), use the nearest token if it serves. If none does and the request has you building or editing the system, add the token with `update_design_system` (`design-system-editing.md`) and bind to it. Otherwise write the literal and name it in your summary.
+
+A design with no system attached has nothing to bind to: use literals or its own variables (`design-system.md` covers attaching a system).
+
 ## Text
 
-Text sizes itself to its content unless `width`/`height` is set. `textGrowth` is one of `auto` (the default; no wrapping), `fixed-width` (wraps at `width`; height follows) or `fixed-width-height` (wraps in the fixed box). Any other value throws. Text `content` is always literal, so a label such as `$type.body.family` is fine and is never read as a token. Text styles of a design system: see `design-system.md`.
+Text sizes itself to its content unless `width`/`height` is set. `textGrowth` is one of `auto` (the default; no wrapping), `fixed-width` (wraps at `width`; height follows) or `fixed-width-height` (wraps in the fixed box). Any other value throws. Text `content` is always literal, so a label such as `$type.body.family` is fine and is never read as a token. With a design system attached, text takes one of its text styles (above; `applyTextStyle` in full is in `design-system.md`).
 
 ## Building a subtree
 
@@ -73,7 +93,7 @@ A section built from an attached system: token-bound layout, text styles and a l
 
 ## Failure and retry
 
-On failure, the response error describes the problem and prints an `editId`; nothing is committed. Retry with `edits` and that `editId` instead of resending `input` or `inputFile`: `execute {filePath, editId, edits: [{find, replace, all?}]}`. Edits apply in order to the failed snippet, each `find` must match exactly once unless `all` is true, and the patched snippet runs from scratch. If it fails again, patch further under the same `editId`. Never send `editId` with `input` or `inputFile`.
+On failure, the response error describes the problem and prints an `editId`; nothing is committed. Patch the failed snippet instead of sending it all again: `execute {filePath, editId, edits: [{find, replace, all?}]}`. Edits apply in order to the failed snippet, each `find` must match exactly once unless `all` is true, and the patched snippet runs from scratch. If it fails again, patch further under the same `editId`. `editId` goes with `edits` only; a call that sends it with `input` or `inputFile` is refused.
 
 ## Layout, clipping and effects
 
