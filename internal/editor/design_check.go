@@ -54,6 +54,8 @@ func findingDetail(f mqt.BindingFinding) string {
 		return "Icon can't be drawn: " + f.Problem
 	case mqt.FindingGeneratedID, mqt.FindingLowContrast:
 		return f.Problem
+	case mqt.FindingOverflow:
+		return fmt.Sprintf("Content spills past the edge (%v)", f.Value)
 	}
 	return "Copy of " + f.Component + " that is no longer linked to it"
 }

@@ -81,6 +81,50 @@ func TestAttachDesignSystemSwitchesSystemsAndOpensAClosedDesign(t *testing.T) {
 	}
 }
 
+func TestAttachDesignSystemMovesMatchingBindings(t *testing.T) {
+	f := newUpdateFixture(t)
+	f.mustUpdate(
+		op("addToken", map[string]any{"name": "color.brand", "type": "color", "value": "#111111"}),
+		op("addToken", map[string]any{"name": "color.legacy", "type": "color", "value": "#222222"}),
+	)
+	brand, errText := f.call("create_design_system", map[string]any{"title": "Brand"})
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	brandPath := brand["filePath"].(string)
+	if _, errText := f.call("update_design_system", map[string]any{"filePath": brandPath, "operations": []any{op("addToken", map[string]any{"name": "color.brand", "type": "color", "value": "#333333"})}}); errText != "" {
+		t.Fatal(errText)
+	}
+	if _, errText := f.call("execute", map[string]any{"filePath": brandPath, "input": "doc.create('frame',{id:'button',reusable:true,width:8,height:8})"}); errText != "" {
+		t.Fatal(errText)
+	}
+	for _, path := range []string{f.path, brandPath} {
+		if _, errText := f.call("save", map[string]any{"filePath": path}); errText != "" {
+			t.Fatal(errText)
+		}
+	}
+	design, _ := f.call("create_design", map[string]any{"name": "Home", "designSystem": "Romlin"})
+	home := design["filePath"].(string)
+	if _, errText := f.call("execute", map[string]any{"filePath": home, "input": `
+		doc.create('rectangle',{id:'a',width:8,height:8,fill:'$Romlin:color.brand',stroke:'$Romlin:color.legacy'});
+		doc.create('ref',{id:'b',ref:'Romlin:button',x:20})`}); errText != "" {
+		t.Fatal(errText)
+	}
+
+	out, errText := f.call("attach_design_system", map[string]any{"filePath": home, "system": "Brand"})
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	s := f.h.sessions[home]
+	a, b := s.Doc.FindLocal("a"), s.Doc.FindLocal("b")
+	if a.Props["fill"] != "$Brand:color.brand" || a.Props["stroke"] != "$Romlin:color.legacy" || b.Props["ref"] != "Brand:button" {
+		t.Errorf("after switch: a %v, b %v", a.Props, b.Props)
+	}
+	if left, _ := out["unmatched"].([]any); len(left) != 1 || left[0] != "$Romlin:color.legacy" {
+		t.Errorf("unmatched = %v", out["unmatched"])
+	}
+}
+
 func TestAttachDesignSystemRejections(t *testing.T) {
 	f := newUpdateFixture(t)
 	design, _ := f.call("create_design", map[string]any{"name": "Home"})

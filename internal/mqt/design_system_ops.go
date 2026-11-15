@@ -411,16 +411,13 @@ func (d *Document) setSystemTextStyle(op SystemOp) error {
 			return fmt.Errorf("unknown text style property %q (one of %s)", property, strings.Join(names, ", "))
 		}
 		field := CatalogueTextFields[index]
-		if alias, isAlias := VarName(raw); isAlias {
-			if _, err := d.systemTokenValue(field.Kind, raw); err != nil {
-				return fmt.Errorf("%s: %w", property, err)
-			}
-			style.Properties[property] = "$" + alias
-			continue
-		}
-		// A literal goes into the style's own token, never into a shared one it
-		// may currently be bound to.
+		// The value goes into the style's own token, never into a shared one it
+		// may currently be bound to. A reference such as "$color.foreground" is
+		// stored there too, so the style's token never keeps a stale default.
 		token := "type." + op.Name + "." + field.Suffix
+		if alias, isAlias := VarName(raw); isAlias && alias == token {
+			return fmt.Errorf("%s: a text style property cannot refer to its own token %s", property, token)
+		}
 		value, err := d.systemTokenValue(field.Kind, raw)
 		if err != nil {
 			return fmt.Errorf("%s: %w", property, err)

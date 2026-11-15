@@ -212,6 +212,15 @@ func (n *Node) Clone() *Node {
 	return c
 }
 
+// ReID gives n and its descendants fresh ids from newID, a
+// Document.IDAllocator.
+func (n *Node) ReID(newID func(prefix string) string) {
+	n.ID = newID(n.Type)
+	for _, k := range n.Children {
+		k.ReID(newID)
+	}
+}
+
 func CloneValue(v any) any {
 	switch t := v.(type) {
 	case map[string]any:

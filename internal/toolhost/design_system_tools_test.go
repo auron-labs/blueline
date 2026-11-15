@@ -286,8 +286,11 @@ func TestUpdateDesignSystemAppliesEveryOperationAsOneUndoStep(t *testing.T) {
 		t.Errorf("alias resolves to %v", f.value("color.action", "Cabinet"))
 	}
 	system := doc.DesignSystem()
-	if system.TextStyles["heading"].Properties["fill"] != "$color.accent" || system.TextStyles["heading"].Group != "Headings" {
+	if system.TextStyles["heading"].Properties["fill"] != "$type.heading.color" || system.TextStyles["heading"].Group != "Headings" {
 		t.Errorf("text style %+v", system.TextStyles["heading"])
+	}
+	if fill, _ := doc.VariableValue("type.heading.color", mqt.Theme{"mode": "Cabinet"}); fill != "$color.accent" {
+		t.Errorf("the style's color token holds %v, want $color.accent", fill)
 	}
 	if f.value("type.heading.size", "Cabinet") != 28. || f.value("type.heading.weight", "Cabinet") != 700. {
 		t.Error("text style literals were not written to its tokens")

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -249,6 +250,7 @@ func (w *Workspace) AttachDesignSystem(path string) error {
 		if d.Maquette == nil {
 			d.Maquette = &MaquetteMetadata{SchemaVersion: 1}
 		}
+		previous := d.Maquette.DesignSystemAlias
 		d.Maquette.DesignSystemAlias = alias
 		if err := d.loadLibraries(map[string]bool{}); err != nil {
 			return err
@@ -256,8 +258,12 @@ func (w *Workspace) AttachDesignSystem(path string) error {
 		if err := d.libraryLoadError(); err != nil {
 			return err
 		}
-		if lib := d.Library(alias); lib == nil || lib.DesignSystem() == nil {
+		lib := d.Library(alias)
+		if lib == nil || lib.DesignSystem() == nil {
 			return fmt.Errorf("design system %s is unavailable", alias)
+		}
+		if previous != "" && previous != alias {
+			d.moveSystemBindings(previous, alias, lib)
 		}
 		if err := d.Validate(); err != nil {
 			return err
@@ -265,6 +271,82 @@ func (w *Workspace) AttachDesignSystem(path string) error {
 		current.ReplaceWith(d)
 		return nil
 	})
+}
+
+// moveSystemBindings rebinds every "$from:token" and component instance
+// "from:id" to the system imported as to when it has a token or component of
+// that name. The rest stay on from, whose import is kept so they resolve.
+func (d *Document) moveSystemBindings(from, to string, system *Document) {
+	token := func(name string) string {
+		if rest, ok := strings.CutPrefix(name, from+":"); ok && system.Variables[rest] != nil {
+			return to + ":" + rest
+		}
+		return name
+	}
+	var refs func(v any) any
+	refs = func(v any) any {
+		switch v := v.(type) {
+		case map[string]any:
+			for key, item := range v {
+				if id, ok := item.(string); key == "ref" && ok {
+					if rest, found := strings.CutPrefix(id, from+":"); found && system.Reusable(rest) != nil {
+						v[key] = to + ":" + rest
+					}
+					continue
+				}
+				v[key] = refs(item)
+			}
+		case []any:
+			for i, item := range v {
+				v[i] = refs(item)
+			}
+		}
+		return v
+	}
+	d.EachNode(func(n *Node) bool {
+		if n.Props != nil {
+			n.Props = refs(MapVariableRefs(n.Props, token)).(map[string]any)
+		}
+		return true
+	})
+	for _, variable := range d.Variables {
+		if variable != nil {
+			variable.Value = MapVariableRefs(variable.Value, token)
+		}
+	}
+}
+
+// SystemBindings lists the distinct tokens ("$alias:token") and components
+// ("alias:id") of the system imported as alias that the design still uses.
+func (d *Document) SystemBindings(alias string) []string {
+	seen := map[string]bool{}
+	var walk func(key string, v any)
+	walk = func(key string, v any) {
+		switch v := v.(type) {
+		case string:
+			if strings.HasPrefix(v, "$"+alias+":") || (key == "ref" && strings.HasPrefix(v, alias+":")) {
+				seen[v] = true
+			}
+		case map[string]any:
+			for k, item := range v {
+				walk(k, item)
+			}
+		case []any:
+			for _, item := range v {
+				walk(key, item)
+			}
+		}
+	}
+	d.EachNode(func(n *Node) bool {
+		walk("", n.Props)
+		return true
+	})
+	for _, variable := range d.Variables {
+		if variable != nil {
+			walk("", variable.Value)
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
 }
 
 // ReloadLibraries replaces derived dependencies only after the new set validates.

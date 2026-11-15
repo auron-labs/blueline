@@ -7,6 +7,7 @@ Run `check_design {filePath}` once after the first screen, so a mistake is not r
 A design is not finished while it reports any finding. The others:
 - `unknown-icon`: an icon that draws as a dashed placeholder; `problem` says why and lists similar names (icon libraries are in `execute.md`).
 - `overlap`: two top-level frames whose bounds intersect; `problem` names both and the intersection. Move one clear.
+- `overflow`: a frame whose children extend past its edges; `problem` names the edges, by how much, and the children. Let the frame fit its content (`"fit_content"`), make it larger, or shrink the content. A frame with `clip: true` is not reported.
 - `low-contrast`: text under 4.5:1 against the nearest filled ancestor (or the white canvas), or 3:1 when large; `problem` gives the ratio. Fix the text fill, or pass `{fill: false}` to `applyTextStyle` for labels outside the system's surfaces (`design-system.md`).
 - `generated-id`: a reusable component or its layers still named `frame-4`, `ref-14`; `problem` suggests a readable one. Give them readable ids at creation, `id: "button-label"`, so overrides and `descendants` paths are legible.
 

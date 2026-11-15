@@ -65,6 +65,34 @@
   "name": "execute"
  },
  {
+  "name": "define_helpers",
+  "description": "Define JavaScript helpers once instead of repeating them in every execute call. The source runs before each later execute snippet of this agent session, in name order, with that call's doc, so its top-level functions and constants are available to the snippet (a snippet must not redeclare them). Helpers are kept in memory for this session only and are never written to a design or the project. Sending a source again replaces it; an empty source removes the helper. The result lists the defined helpers. A source that does not compile is refused.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Define Maquette execute helpers"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "The helper's name, such as \"layout\". Defining a name again replaces it."
+    },
+    "source": {
+     "type": "string",
+     "description": "JavaScript run before each execute snippet, typically function declarations such as `function navItem(label, active) { return {type: \"ref\", ref: \"kit:nav-item\", ...}; }`. Empty removes the helper."
+    }
+   },
+   "required": [
+    "name",
+    "source"
+   ]
+  }
+ },
+ {
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
@@ -635,7 +663,7 @@
  },
  {
   "name": "attach_design_system",
-  "description": "Attach a design system of the project to a design, as Choose design system does in the editor: the design imports the system and uses it as its primary one, so its tokens, text styles and components resolve under the system's alias. One undoable edit; the design is opened in Maquette if it is closed. A design already attached to another system switches to the new one and keeps the old import, so bindings to the old system still resolve. The design must be saved, and it reads the saved system file, so save the system first if you changed it. Design systems cannot be attached to.",
+  "description": "Attach a design system of the project to a design, as Choose design system does in the editor: the design imports the system and uses it as its primary one, so its tokens, text styles and components resolve under the system's alias. One undoable edit; the design is opened in Maquette if it is closed. A design already attached to another system switches to the new one: every token binding and component instance whose name the new system also has is rebound to it, and the result's unmatched lists the old system's tokens and components still in use; the old import is kept so they still resolve. The design must be saved, and it reads the saved system file, so save the system first if you changed it. Design systems cannot be attached to.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
@@ -836,7 +864,7 @@
  },
  {
   "name": "check_design",
-  "description": "Report values in a design that should be bindings to its attached design system, so editing the system keeps updating the design. Each finding has nodeId, property, kind and, where it helps, value, suggestedTokens (best match first) and component. Kinds: \"literal\" is a fill, stroke, gap, padding, cornerRadius or text-style value (fontFamily, fontSize, fontWeight, letterSpacing, lineHeight) equal to a system token in the design's current mode; bind it with bind:true, or with execute (doc.set) for a single case. \"missing-token\" is a binding to a token the system does not have; suggestedTokens holds the system's token when only the alias is missing. \"detached-instance\" is a frame that copies a system component's structure and styling (text and position may differ) but is no longer an instance; component names it, so replace it with a ref. \"overlap\" is two top-level nodes whose bounds intersect (touching edges do not count); nodeId is the first, and problem names both with the intersection rectangle, so move one clear with execute. A padding list is reported per entry as padding[0], padding[1]; rebind it by setting the whole list with that entry replaced. A design that is not open is opened first. Nothing is changed unless bind is true: then every \"literal\" finding that has a suggested token is bound to its first suggestion as one undo step, and the result lists the remaining findings and boundCount. Use it to connect literal values to tokens in bulk, then fix what remains by hand with execute.",
+  "description": "Report values in a design that should be bindings to its attached design system, so editing the system keeps updating the design. Each finding has nodeId, property, kind and, where it helps, value, suggestedTokens (best match first) and component. Kinds: \"literal\" is a fill, stroke, gap, padding, cornerRadius or text-style value (fontFamily, fontSize, fontWeight, letterSpacing, lineHeight) equal to a system token in the design's current mode; bind it with bind:true, or with execute (doc.set) for a single case. \"missing-token\" is a binding to a token the system does not have; suggestedTokens holds the system's token when only the alias is missing. \"detached-instance\" is a frame that copies a system component's structure and styling (text and position may differ) but is no longer an instance; component names it, so replace it with a ref. \"overlap\" is two top-level nodes whose bounds intersect (touching edges do not count); nodeId is the first, and problem names both with the intersection rectangle, so move one clear with execute. \"overflow\" is a frame (not clipping) whose children extend past its edges; nodeId is the frame, and problem names the edges, by how much, and the children. A padding list is reported per entry as padding[0], padding[1]; rebind it by setting the whole list with that entry replaced. A design that is not open is opened first. Nothing is changed unless bind is true: then every \"literal\" finding that has a suggested token is bound to its first suggestion as one undo step, and the result lists the remaining findings and boundCount. Use it to connect literal values to tokens in bulk, then fix what remains by hand with execute.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,

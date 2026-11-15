@@ -320,6 +320,29 @@ func TestOverlapFindings(t *testing.T) {
 	}
 }
 
+func TestOverflowFindings(t *testing.T) {
+	d := &Document{}
+	page := addNode(d, nil, "frame", map[string]any{"name": "Page", "layout": "none", "width": 200., "height": 100.})
+	sidebar := addNode(d, page, "frame", map[string]any{"name": "Sidebar", "layout": "vertical", "width": 60., "height": "fill_container"})
+	addNode(d, sidebar, "frame", map[string]any{"width": 60., "height": 80.})
+	last := addNode(d, sidebar, "frame", map[string]any{"width": 60., "height": 40.})
+	clipped := addNode(d, nil, "frame", map[string]any{"layout": "none", "x": 400., "width": 50., "height": 50., "clip": true})
+	addNode(d, clipped, "frame", map[string]any{"x": 20., "width": 100., "height": 10.})
+
+	got := d.Layout(nil).OverflowFindings()
+	if len(got) != 1 || got[0].Kind != FindingOverflow {
+		t.Fatalf("want one overflow, got %+v", got)
+	}
+	if got[0].NodeID != sidebar.ID {
+		t.Errorf("want the finding on the sidebar, got %q", got[0].NodeID)
+	}
+	for _, want := range []string{`"Sidebar" (` + sidebar.ID + `)`, "bottom by 20", last.ID} {
+		if !strings.Contains(got[0].Problem, want) {
+			t.Errorf("message %q lacks %q", got[0].Problem, want)
+		}
+	}
+}
+
 func TestConnectTokensIsOneUndoStepScopedByIDs(t *testing.T) {
 	type tok = struct {
 		typ, group string

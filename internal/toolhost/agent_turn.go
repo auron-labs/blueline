@@ -218,6 +218,7 @@ func (h *Host) EndTurn(token string) []string {
 		h.endedTurns = map[string]bool{}
 	}
 	h.endedTurns[token] = true
+	delete(h.helpers, token)
 	if turn == nil {
 		return nil
 	}

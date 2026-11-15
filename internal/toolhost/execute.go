@@ -101,7 +101,7 @@ func (c *toolCall) execute(s *session.Session, label string) (any, error) {
 	case p.Input == "":
 		return nil, errors.New("execute: input or inputFile required")
 	}
-	out, err := runSnippet(s, snippet, label)
+	out, err := runSnippet(s, snippet, label, c.clientHelpers()...)
 	if err == nil {
 		delete(c.failedSnippets, editID)
 		return out, nil
@@ -153,7 +153,7 @@ func (e *SnippetError) Unwrap() error { return e.Err }
 // a runaway loop would otherwise freeze the app.
 var snippetTimeLimit = 10 * time.Second
 
-func runSnippet(s *session.Session, input, label string) (any, error) {
+func runSnippet(s *session.Session, input, label string, helpers ...helper) (any, error) {
 	var out any
 	var read, written []string
 	err := s.WS.Edit(label, func(d *mqt.Document) error {
@@ -209,7 +209,29 @@ func runSnippet(s *session.Session, input, label string) (any, error) {
 				}
 				return false
 			},
-			"children": func() []string {
+			// children([id]) lists a node's direct children, or the top-level
+			// layers without an id; nodes() lists every node, flattened.
+			"children": func(id ...any) ([]string, error) {
+				nodes := d.Children
+				if len(id) > 0 && id[0] != nil {
+					key, ok := id[0].(string)
+					if !ok {
+						return nil, errors.New("doc.children: id must be a node id or null")
+					}
+					n := find(key)
+					if n == nil {
+						return nil, fmt.Errorf("no node %q", key)
+					}
+					read = append(read, key)
+					nodes = n.Children
+				}
+				ids := make([]string, len(nodes))
+				for i, n := range nodes {
+					ids[i] = n.ID
+				}
+				return ids, nil
+			},
+			"nodes": func() []string {
 				ids := []string{}
 				d.EachNode(func(n *mqt.Node) bool { ids = append(ids, n.ID); return true })
 				return ids
@@ -234,6 +256,11 @@ func runSnippet(s *session.Session, input, label string) (any, error) {
 			vm.Interrupt(fmt.Sprintf("snippet stopped after %s; no changes applied", snippetTimeLimit))
 		})
 		defer timer.Stop()
+		for _, h := range helpers {
+			if _, err := vm.RunString(h.source); err != nil {
+				return fmt.Errorf("helper %q: %w", h.name, snippetFailure(err))
+			}
+		}
 		v, err := vm.RunProgram(prog)
 		if err != nil {
 			return snippetFailure(err)

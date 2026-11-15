@@ -65,6 +65,10 @@ func attachResult(s *session.Session, filePath, replaced string, unchanged bool)
 	}
 	if replaced != "" {
 		out["replaced"] = replaced
+		// Bindings the new system has no match for stay on the replaced one.
+		if left := s.Doc.SystemBindings(replaced); len(left) > 0 {
+			out["unmatched"] = left
+		}
 	}
 	return out
 }

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,14 +20,15 @@ const (
 	FindingDetachedInstance = "detached-instance"
 	FindingUnknownIcon      = "unknown-icon"
 	FindingOverlap          = "overlap"
+	FindingOverflow         = "overflow"
 )
 
 type BindingFinding struct {
 	NodeID   string `json:"nodeId"`
 	Property string `json:"property"` // "padding[1]" addresses one entry of a padding list
 	Kind     string `json:"kind"`
-	// Value is the literal, the unresolved "$token" reference, or empty for a
-	// detached instance.
+	// Value is the literal, the unresolved "$token" reference, the edges an
+	// overflow passes ("bottom by 20"), or empty for a detached instance.
 	Value any `json:"value,omitempty"`
 	// SuggestedTokens are qualified "$alias:name" references, best match first.
 	SuggestedTokens []string `json:"suggestedTokens,omitempty"`
@@ -586,6 +588,89 @@ func WithPaintColor(value, color any) any {
 		}
 	}
 	return color
+}
+
+// overflowTolerance absorbs sub-pixel rounding from text measurement and
+// fractional layout.
+const overflowTolerance = 0.5
+
+// OverflowFindings reports each frame whose children extend past its edges,
+// so they spill out of it. A clipping frame hides what passes its edge on
+// purpose, so it is not reported.
+func (l *LaidOut) OverflowFindings() []BindingFinding {
+	var findings []BindingFinding
+	var walk func(e *Expanded)
+	walk = func(e *Expanded) {
+		for _, child := range e.Children {
+			walk(child)
+		}
+		if e.Node.Type != "frame" || len(e.Children) == 0 {
+			return
+		}
+		if clips, _ := l.doc.EvalBool(e.Node, "clip", nil); clips {
+			return
+		}
+		frame := l.Boxes[e]
+		var by [4]float64 // left, top, right, bottom
+		var spilling []string
+		for _, child := range e.Children {
+			box := l.Boxes[child]
+			sides := [4]float64{frame.X - box.X, frame.Y - box.Y, box.X + box.W - (frame.X + frame.W), box.Y + box.H - (frame.Y + frame.H)}
+			past := false
+			for i, v := range sides {
+				if v > overflowTolerance {
+					by[i], past = max(by[i], v), true
+				}
+			}
+			if past {
+				spilling = append(spilling, address(child))
+			}
+		}
+		if len(spilling) == 0 {
+			return
+		}
+		var edges []string
+		for i, name := range []string{"left", "top", "right", "bottom"} {
+			if by[i] > overflowTolerance {
+				edges = append(edges, fmt.Sprintf("%s by %g", name, math.Round(by[i])))
+			}
+		}
+		if len(spilling) > 3 {
+			spilling = append(spilling[:3], fmt.Sprintf("%d more", len(spilling)-3))
+		}
+		id := address(e)
+		// A finding names a layer of this design, so one inside an instance is
+		// on the instance; the message gives the inner path.
+		owner := e
+		for owner.Parent != nil && !l.isLocal(owner) {
+			owner = owner.Parent
+		}
+		past := strings.Join(edges, ", ")
+		findings = append(findings, BindingFinding{NodeID: owner.Node.ID, Kind: FindingOverflow, Value: past, Problem: fmt.Sprintf(
+			"content of %q (%s) extends past it on the %s (%s); let it fit its content (\"fit_content\"), make it larger, or shrink or wrap the content",
+			e.Name(), id, past, strings.Join(spilling, ", "))})
+	}
+	for _, root := range l.Roots {
+		walk(root)
+	}
+	return findings
+}
+
+// address names e for a message: its id, or its path when it is a layer
+// inside an instance.
+func address(e *Expanded) string {
+	if inInstance(e) {
+		return e.Path()
+	}
+	return e.Node.ID
+}
+
+func inInstance(e *Expanded) bool { return e.Ref != nil && e.Node.ID != e.Ref.ID }
+
+// isLocal reports whether e is a layer of this design itself: not inside an
+// instance, or the root of an instance placed in the design.
+func (l *LaidOut) isLocal(e *Expanded) bool {
+	return e.Ref == nil || (e.Node.ID == e.Ref.ID && l.doc.FindLocal(e.Ref.ID) == e.Ref)
 }
 
 // OverlapFindings reports each pair of top-level nodes whose boxes share

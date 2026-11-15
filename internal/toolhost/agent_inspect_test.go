@@ -221,6 +221,58 @@ func TestExecuteReadsNodeProperties(t *testing.T) {
 	}
 }
 
+func TestExecuteReadsFileNumbersAsNumbers(t *testing.T) {
+	f := newInspectFixtureFrom(t, `{"version":"1","children":[{"type":"frame","id":"page","y":120,"padding":[8,16],"children":[]}]}`)
+	got := jsonOf(t, f.mustExecute(`[doc.get("page", "y") + 10, doc.get("page").padding[1] + 1, doc.tree(null, 0, {props: ["y"]})[0].y + 1]`))
+	if got != "[130,17,121]" {
+		t.Errorf("arithmetic on stored numbers = %s", got)
+	}
+}
+
+func TestExecuteChildrenNodesAndNamedTree(t *testing.T) {
+	f := newInspectFixtureFrom(t, `{"version":"1","children":[
+		{"type":"frame","id":"page","children":[{"type":"frame","id":"nav","children":[{"type":"text","id":"item","content":"Home"}]}]},
+		{"type":"frame","id":"other"}]}`)
+	got := jsonOf(t, f.mustExecute(`({top: doc.children(), page: doc.children("page"), all: doc.nodes(),
+		tree: doc.tree({id: "page", depth: 0, props: ["type"]})})`))
+	want := `{"all":["page","nav","item","other"],"page":["nav"],"top":["page","other"],"tree":{"childCount":1,"id":"page","type":"frame"}}`
+	if got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+	if _, errText := f.execute(`doc.children("ghost")`); !strings.Contains(errText, `no node "ghost"`) {
+		t.Errorf("unknown id: %q", errText)
+	}
+}
+
+func TestExecuteClone(t *testing.T) {
+	f := newInspectFixture(t)
+	out := f.mustExecute(`
+		const card = doc.create("frame", {name: "Card", reusable: true, x: 0, y: 0, width: 100, height: 50});
+		doc.create("text", {content: "Hi"}, card);
+		const page = doc.create("frame", {x: 0, y: 200, width: 300, height: 300});
+		const deep = doc.clone(card, {x: 150});
+		const shallow = doc.clone(card, {parent: page, children: false});
+		({card, deep, shallow, page, order: doc.tree(null, 0).map(n => n.id),
+			deepNode: doc.get(deep), deepKid: doc.get(doc.get(deep).children[0]), shallowNode: doc.get(shallow), pageKids: doc.get(page).children})`).(map[string]any)
+	card, deep, shallow := out["card"], out["deep"], out["shallow"]
+	if order := out["order"].([]any); len(order) != 3 || order[0] != card || order[1] != deep {
+		t.Errorf("a clone goes after its original: %v", order)
+	}
+	deepNode := out["deepNode"].(map[string]any)
+	if deepNode["x"] != 150.0 || deepNode["name"] != "Card" || deepNode["reusable"] != nil || len(deepNode["children"].([]any)) != 1 {
+		t.Errorf("deep clone = %v", deepNode)
+	}
+	if kid := out["deepKid"].(map[string]any); kid["content"] != "Hi" {
+		t.Errorf("deep clone child = %v", kid)
+	}
+	if node := out["shallowNode"].(map[string]any); node["children"] != nil || node["name"] != "Card" {
+		t.Errorf("shallow clone = %v", node)
+	}
+	if kids := out["pageKids"].([]any); len(kids) != 1 || kids[0] != shallow {
+		t.Errorf("clone into parent: %v", kids)
+	}
+}
+
 func TestExecuteMoveReparentReorder(t *testing.T) {
 	f := newInspectFixture(t)
 	ids := f.mustExecute(`

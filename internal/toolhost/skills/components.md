@@ -9,7 +9,7 @@ Where a component lives decides which designs can place it:
 - **A component library**: a kit shared across projects and themed by each project's design system. See `component-libraries.md`.
 - **One design** (a `reusable: true` node in a `.mqt`): only that design can place it; other designs cannot reference it.
 
-You may add or change a system component when the request is about how designs built from it look, or asks for a new component or variant. Tokens are different: ask the user before changing token values or adding or removing modes (`design-system-editing.md`). List every system edit in your summary. When several designs repeat an element the system lacks, make it a local component in each design, build it the same way in all of them, and suggest adding it to the system in your summary.
+You may add or change a system component when the request is about how designs built from it look, or asks for a new component or variant. Tokens are different: ask the user before changing token values or adding or removing modes (`design-system-editing.md`). List every system edit in your summary. When frames or designs repeat an element the system lacks (a sidebar, header or page shell on every screen), build it once as a component and place instances: add it to the system when several designs use it, otherwise make it a local component of the design. Never regenerate the same layers for every frame.
 
 ## Components and instances
 

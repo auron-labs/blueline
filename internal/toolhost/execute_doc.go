@@ -42,6 +42,32 @@ func plainJS(v any) (any, error) {
 	return out, nil
 }
 
+// scriptValue copies a stored property value for a script. A design read from
+// a file keeps its numbers as json.Number, which a script would otherwise see
+// as strings, so `doc.get(id, "y") + 10` would concatenate.
+func scriptValue(v any) any {
+	switch t := v.(type) {
+	case json.Number:
+		if f, err := t.Float64(); err == nil {
+			return f
+		}
+		return t.String()
+	case map[string]any:
+		m := make(map[string]any, len(t))
+		for k, x := range t {
+			m[k] = scriptValue(x)
+		}
+		return m
+	case []any:
+		s := make([]any, len(t))
+		for i, x := range t {
+			s[i] = scriptValue(x)
+		}
+		return s
+	}
+	return v
+}
+
 // strokeError rejects a stroke written as a {fill, thickness} object. The
 // schema's stroke is a list of fills, and such an object would save but paint
 // nothing.
@@ -423,6 +449,13 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		return entry
 	}
 	doc["tree"] = func(id, depthArg any, opts ...map[string]any) (any, error) {
+		// tree({id, depth, props}) is the same call with named arguments.
+		if named, ok := id.(map[string]any); ok {
+			if depthArg != nil || len(opts) > 0 {
+				return nil, errors.New("doc.tree takes (id, depth, {props}) or one {id, depth, props} object, not both")
+			}
+			id, depthArg, opts = named["id"], named["depth"], []map[string]any{{"props": named["props"]}}
+		}
 		props, err := treePropsFrom(opts)
 		if err != nil {
 			return nil, err
@@ -532,7 +565,7 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		note(false, id)
 		out := map[string]any{}
 		for k, v := range n.Props {
-			out[k] = mqt.CloneValue(v)
+			out[k] = scriptValue(v)
 		}
 		out["id"], out["type"] = n.ID, n.Type
 		if len(n.Children) > 0 {
@@ -582,6 +615,60 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		}
 		note(true, id)
 		return true, d.MoveNode(n, parent, pos)
+	}
+	// clone(id, [{parent, at, x, y, children}]) copies a layer with fresh ids
+	// and returns the copy's id. It goes after the original unless parent
+	// (null for the top level) or at says otherwise; children: false copies the
+	// layer alone. A copy is never a component origin, so cloning one gives an
+	// independent layer; place an instance with doc.create("ref") instead.
+	doc["clone"] = func(id string, opts ...map[string]any) (string, error) {
+		n, err := mustFind(id)
+		if err != nil {
+			return "", err
+		}
+		var o map[string]any
+		if len(opts) > 0 {
+			o = opts[0]
+		}
+		parent, pos := n.Parent(), n.Index()+1
+		if v, ok := o["parent"]; ok {
+			if parent, err = mustParent(v); err != nil {
+				return "", err
+			}
+			pos = len(d.Children)
+			if parent != nil {
+				pos = len(parent.Children)
+			}
+		}
+		if v, ok := o["at"]; ok && v != nil {
+			if pos, err = index(v); err != nil {
+				return "", err
+			}
+		}
+		cp := n.Clone()
+		if deep, ok := o["children"]; ok {
+			b, isBool := deep.(bool)
+			if !isBool {
+				return "", errors.New("clone: children must be true or false")
+			}
+			if !b {
+				cp.Children = nil
+			}
+		}
+		cp.ReID(d.IDAllocator())
+		cp.Each(func(c *mqt.Node) bool { delete(c.Props, "reusable"); return true })
+		for _, key := range []string{"x", "y"} {
+			if v, ok := o[key]; ok {
+				f, isNum := mqt.Number(v)
+				if !isNum {
+					return "", fmt.Errorf("clone: %s must be a number", key)
+				}
+				cp.Set(key, f)
+			}
+		}
+		d.Insert(parent, pos, cp)
+		note(true, cp.ID)
+		return cp.ID, nil
 	}
 	doc["reorder"] = func(id string, at any) (bool, error) {
 		n, err := mustFind(id)
@@ -633,12 +720,15 @@ func installDocHelpers(doc map[string]any, d *mqt.Document, meas mqt.Measurer, f
 		}
 		return out, nil
 	}
-	doc["override"] = func(refID, path string) (map[string]any, error) {
+	doc["override"] = func(refID, path string) (any, error) {
 		ref, err := mustInstance(refID)
 		if err != nil {
 			return nil, err
 		}
-		return ref.Override(path), nil
+		if o := ref.Override(path); o != nil {
+			return scriptValue(o), nil
+		}
+		return nil, nil //nolint:nilnil // a script reads no override as null
 	}
 	doc["setOverride"] = func(refID, path string, props map[string]any) (bool, error) {
 		ref, err := mustInstance(refID)
@@ -704,13 +794,13 @@ func treePropsFrom(opts []map[string]any) (treeProps, error) {
 func (p treeProps) addTo(entry map[string]any, n *mqt.Node) {
 	if p.all {
 		for key, value := range n.Props {
-			entry[key] = mqt.CloneValue(value)
+			entry[key] = scriptValue(value)
 		}
 		return
 	}
 	for _, key := range p.keys {
 		if value, ok := n.Props[key]; ok {
-			entry[key] = mqt.CloneValue(value)
+			entry[key] = scriptValue(value)
 		}
 	}
 }

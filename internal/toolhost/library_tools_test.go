@@ -254,7 +254,7 @@ func TestUseAndStopUsingALibrary(t *testing.T) {
 
 	f.must("execute", map[string]any{"filePath": home, "input": `doc.create("ref", {ref: "` + alias + `:button", x: 10, y: 10})`})
 	f.refuses("stop_using_library", map[string]any{"filePath": home, "library": "kit"}, "still used")
-	f.must("execute", map[string]any{"filePath": home, "input": `for (const id of doc.children()) { if (doc.get(id, "ref")) doc.remove(id); }`})
+	f.must("execute", map[string]any{"filePath": home, "input": `for (const id of doc.nodes()) { if (doc.get(id, "ref")) doc.remove(id); }`})
 	if stopped := f.must("stop_using_library", map[string]any{"filePath": home, "library": "kit"}); stopped["ok"] != true || len(s.Doc.Imports) != 0 {
 		t.Fatalf("stop using: %v %v", stopped, s.Doc.Imports)
 	}

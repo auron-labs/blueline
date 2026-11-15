@@ -1520,7 +1520,7 @@ func (s *canvas) duplicate() {
 				cp.ID = d.NewID("ref")
 			} else {
 				cp = n.Clone()
-				reID(d.IDAllocator(), cp)
+				cp.ReID(d.IDAllocator())
 				if x, ok := cp.Num("x"); ok {
 					cp.Set("x", x+12)
 				}
@@ -1543,15 +1543,6 @@ func nodeIDs(nodes []*mqt.Node) []string {
 		ids[i] = n.ID
 	}
 	return ids
-}
-
-// reID gives n and its descendants fresh ids from newID, a
-// Document.IDAllocator.
-func reID(newID func(prefix string) string, n *mqt.Node) {
-	n.ID = newID(n.Type)
-	for _, k := range n.Children {
-		reID(newID, k)
-	}
 }
 
 func (s *canvas) groupSelection() {
@@ -1787,7 +1778,7 @@ func (s *canvas) pasteIntoSlot(raw string) {
 			if err != nil {
 				return err
 			}
-			reID(newID, n)
+			n.ReID(newID)
 			raw, _ := json.Marshal(n)
 			var m map[string]any
 			json.Unmarshal(raw, &m)

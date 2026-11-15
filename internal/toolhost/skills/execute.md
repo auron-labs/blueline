@@ -4,6 +4,8 @@
 
 Send exactly one of `input`, `inputFile`, or `editId` with `edits`. `inputFile` is the absolute path of a JavaScript file that runs exactly as `input` would; use it for a snippet too large to send inline, such as a generated `doc.createTree` spec. From a shell, `maquette-cli exec <file.mqt> <script.js|->` runs one snippet on a design file and saves it; when you are already connected over MCP, prefer `inputFile`, which keeps the work in one process.
 
+Code you need in several calls, such as a function that builds a nav item or a table row, goes in `define_helpers {name, source}` once: its source runs before each later `execute` snippet in this session with that call's `doc`, so the snippet can call its functions. Do not redeclare a helper's top-level names in a snippet, and never store code in a design.
+
 The examples style layers with the tokens of a design system attached under the alias `romlin`; use the references your design's `get_style {name:"document", filePath}` lists in `designSystem.tokens`. A hex colour or plain number is for a value the system has no token for (sizes, positions) or for a design with no system attached. See `design-system.md`.
 
 Example: add a rounded card surface.
@@ -18,14 +20,14 @@ The call's `result` is the snippet's top-level `return` value or, without one, t
 
 ## The `doc` object
 
-Methods used for building. The others are in `restructure.md` (`tree`, `resizeHeight`, `scale`, `move`, `reparent`, `reorder`, `boolean`, `outlineStroke`), `components.md` (`descendants`, `override`, `setOverride`, `clearOverride`) and `design-system.md` (`applyTextStyle`). `doc` has no attach-system, token-import or multi-document transaction methods; use `create_design` for another file and the `save` tool to write a design.
+Methods used for building. The others are in `restructure.md` (`tree`, `resizeHeight`, `scale`, `move`, `reparent`, `reorder`, `clone`, `boolean`, `outlineStroke`), `components.md` (`descendants`, `override`, `setOverride`, `clearOverride`) and `design-system.md` (`applyTextStyle`). `doc` has no attach-system, token-import or multi-document transaction methods; use `attach_design_system` to switch a design's system, `create_design` for another file and the `save` tool to write a design.
 
 - `doc.create(type, props, [parentId])` returns the new node id. It throws when `type` or `props` is missing or invalid, or when the parent id does not exist.
 - `doc.createTree(parentId | null, spec)` builds a whole subtree in one call. `spec` is `{type, ...props, children: [spec]}`; child `x`/`y` are relative to their parent. It goes through `doc.create` for each node, returns the root id, and highlights every new layer.
 - `doc.set(id, key, value)` returns a bool. It cannot change a node's `id`, `type` or `children`.
 - `doc.remove(id)` returns a bool.
 - `doc.find(id)` is the node as it is written in the `.mqt` file (`id`, `type`, properties, nested `children`), or null. It reads serialized nodes; it does not expand component descendants.
-- `doc.children()` is every node id in the design, flattened (not just the top level); `doc.find(id).children` lists one node's direct children. `x`/`y` in `doc.create`, `doc.createTree` and `doc.move` are relative to the parent.
+- `doc.children([id])` lists a node's direct child ids, or the top-level layers without an id; `doc.nodes()` is every node id in the design, flattened. `x`/`y` in `doc.create`, `doc.createTree` and `doc.move` are relative to the parent.
 - `doc.get(id)` is the node's stored properties plus `id`, `type` and its child ids; `doc.get(id, key)` is one of those values (variable references stay as written).
 - `doc.variables()` is the design's own variable map.
 - `doc.bounds(id)` is `{x, y, width, height}` in document coordinates after layout, or `null`. Pass an array of ids for a map by id. A node inside an instance is addressed by the instance id and a path from `doc.descendants`, such as `"card-1/nested-button/button-label"`.

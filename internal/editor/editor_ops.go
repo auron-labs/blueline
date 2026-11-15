@@ -339,7 +339,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 				if h, ok := n.Num("height"); ok {
 					ref.Set("height", h)
 				}
-				reID(newID, ref)
+				ref.ReID(newID)
 				if idx >= 0 {
 					d.Insert(parent, idx, ref)
 					idx++
@@ -349,7 +349,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 				newNodes = append(newNodes, ref)
 				continue
 			}
-			reID(newID, n)
+			n.ReID(newID)
 			if !replace {
 				if x, ok := n.Num("x"); ok {
 					n.Set("x", x+16)

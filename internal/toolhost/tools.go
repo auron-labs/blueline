@@ -29,6 +29,7 @@ type tool struct {
 
 var tools = []tool{
 	{name: "execute", run: (*toolCall).executeTool},
+	{name: "define_helpers", run: (*toolCall).defineHelpers},
 	{name: "get_app_state", run: (*toolCall).appState},
 	{name: "get_style", run: (*toolCall).getStyle},
 	{name: "read_skill", run: (*toolCall).readSkillTool},
