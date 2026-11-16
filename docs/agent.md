@@ -99,6 +99,10 @@ Remove one with × in the menu. A skill is advice to the agent, never a permissi
 
 Ask the agent to design with the attached system. It reads the system's tokens, modes, text styles and components, and creates new designs bound to them. Attaching a different system to an existing design is done in the interface. See [Design systems](design-systems.md).
 
+### Design for a platform
+
+The agent has reference notes on iOS, Android, desktop apps, MyGo apps and the web. Name the platform in your request, or in the project's `.blueline/SKILL.md`, so it follows that platform's navigation, controls and sizes. When nothing names one, it goes by the project's existing screens and code.
+
 ## Conversations
 
 Conversations are saved per project, or per design outside a project. They are listed newest first in the menu at the top of the Agent panel, titled by their first request.

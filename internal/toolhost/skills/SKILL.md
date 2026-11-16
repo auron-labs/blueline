@@ -18,7 +18,7 @@ A question about a design needs only the calls that answer it. For a change:
 1. Find out where you are. A request from the Agent panel starts with the current design, its project and its design system, which is enough to begin. Otherwise `get_app_state` gives the open designs, the selection and `mode`, and `list_designs` gives the project's designs, its systems and each design's attached system.
 2. Screens that belong in new files get one design each, with `create_design` (`projects.md`).
 3. With a design system attached, read it once with `get_style {name:"document", filePath}`: its token references, text styles and components. Designs made with `create_design {designSystem}` for the same system share its alias, so one read covers them.
-4. Build with `execute`. Before changing an existing design, look at it: `doc.tree` outlines its layers and `get_screenshot` shows it.
+4. Build with `execute`. A new screen, or one you are reworking, starts from `craft.md` and the file it names for the screen's platform. Before changing an existing design, look at it: `doc.tree` outlines its layers and `get_screenshot` shows it.
 5. Check, fix and save as above.
 
 ## Which file to read
@@ -26,6 +26,11 @@ A question about a design needs only the calls that answer it. For a change:
 | You are | Read |
 | --- | --- |
 | Building or editing layers with `execute` (the `doc` API, types, layout, text, tokens and text styles, strokes, icons, errors) | `execute.md` |
+| Composing a new screen, or reworking a screen's hierarchy, content or states | `craft.md` |
+| Designing for iOS, Android, a desktop app, a MyGo app or the web | `platform-ios.md`, `platform-android.md`, `platform-desktop.md`, `platform-mygo.md`, `platform-web.md` |
+| Working on type: roles, text styles, text that wraps or has to fit; choosing a system's type scale | `typography.md` |
+| Working on structure: grouping, spacing, density, alignment; choosing a system's spacing scale | `layout.md` |
+| Working on colour: emphasis, status, surfaces, light and dark; choosing a system's palette | `color.md` |
 | Reading a design system's `get_style` result, attaching or switching a system, fixing binding findings | `design-system.md` |
 | Resizing, scaling, combining shapes, recreating from an image, bulk edits | `restructure.md` |
 | Making or using reusable components, instances, overrides, slots | `components.md` |
