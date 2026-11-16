@@ -22,10 +22,6 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
-// agentMarkdown renders the agent's replies at body size. Its selection
-// belongs to the transcript, so text can be selected across messages.
-var agentMarkdown = markdown.Options{ShareSelection: true, Theme: &markdown.Theme{FontSize: 14}}
-
 type agentMessage struct {
 	Role  string      `json:"role"`
 	Text  string      `json:"text"`
@@ -224,6 +220,7 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors chromePalette, convers
 	}
 	ui.Scroll(c.Key("agent-transcript-" + conversation.id)).TrackScroll(&conversation.scroll).Grow(1).FillWidth().Padding(16).Children(func() {
 		// One selection across the whole transcript, so text can be copied from any message.
+		markdownOptions := a.agentMarkdownOptions(c)
 		ui.Column(c).FillWidth().Gap(16).Selectable().Children(func() {
 			if len(conversation.messages) == 0 {
 				ui.Column(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(24, 8, 0).Children(func() {
@@ -239,17 +236,22 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors chromePalette, convers
 					if message.Role == "You" {
 						ui.Column(c).FillWidth().AlignItems(ui.End).Children(func() {
 							ui.Column(c).MaxWidth(280).Padding(10, 12).Radius(10).Background(colors.subtle).Border(1, colors.accent).Children(func() {
-								components.Text(c, message.Text).FontSize(14).Wrap()
+								if text, linked := linkDesigns(message.Text, a.nav.designs, true); linked {
+									markdown.View(c, text, markdownOptions).FillWidth()
+								} else {
+									components.Text(c, message.Text).FontSize(14).Wrap()
+								}
 							})
 						})
 					} else {
-						agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors)
-						markdown.View(c, message.Text, &agentMarkdown).FillWidth()
+						a.agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors, markdownOptions)
+						text, _ := linkDesigns(message.Text, a.nav.designs, false)
+						markdown.View(c, text, markdownOptions).FillWidth()
 					}
 				})
 			}
 			if p.running {
-				agentSteps(c, p.live, "live", colors)
+				a.agentSteps(c, p.live, "live", colors, markdownOptions)
 				a.agentPermissionCard(c, colors)
 			}
 		})

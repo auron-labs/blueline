@@ -1,0 +1,96 @@
+package editor
+
+import (
+	"blueline/internal/ble"
+	"blueline/internal/projects"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func testDesigns(names ...string) []projects.Design {
+	designs := make([]projects.Design, 0, len(names))
+	for _, n := range names {
+		designs = append(designs, projects.Design{Path: "/p/.blueline/" + n})
+	}
+	return designs
+}
+
+func TestLinkDesigns(t *testing.T) {
+	designs := testDesigns("My Project File.ble", "Home.ble", "Home.lib.ble")
+	tests := []struct {
+		name, in, want string
+		plain          bool
+	}{
+		{"name with spaces", "Open My Project File.ble now", "Open [My Project File\\.ble](design:My%20Project%20File.ble) now", false},
+		{"case-insensitive", "see home.ble.", "see [home\\.ble](design:home.ble).", false},
+		{"folder prefix", "in .blueline/Home.ble:", "in [\\.blueline\\/Home\\.ble](design:Home.ble):", false},
+		{"longest name wins", "Home.lib.ble", "[Home\\.lib\\.ble](design:Home.lib.ble)", false},
+		{"code stays code", "`Home.ble` and ```\nHome.ble\n```", "`Home.ble` and ```\nHome.ble\n```", false},
+		{"unterminated code", "text `Home.ble", "text `Home.ble", false},
+		{"already linked", "[Home.ble](x) and [Home.ble]", "[Home.ble](x) and [Home.ble]", false},
+		{"part of a longer word", "NotHome.ble Home.bleh other/Home.ble", "NotHome.ble Home.bleh other/Home.ble", false},
+		{"unknown design", "Missing.ble", "Missing.ble", false},
+		{"typed text shows as typed", "*Home.ble*\nnext", "\\*[Home\\.ble](design:Home.ble)\\*\\\nnext", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, found := linkDesigns(tt.in, designs, tt.plain)
+			if got != tt.want || found != (got != escapeIfPlain(tt.in, tt.plain)) {
+				t.Errorf("linkDesigns(%q) = %q, %v; want %q", tt.in, got, found, tt.want)
+			}
+		})
+	}
+}
+
+func escapeIfPlain(s string, plain bool) string {
+	if plain {
+		return escapeMarkdown(s)
+	}
+	return s
+}
+
+func TestDesignForLink(t *testing.T) {
+	designs := testDesigns("My Project File.ble")
+	for _, dest := range []string{"design:My%20Project%20File.ble", ".blueline/My Project File.ble", "/p/.blueline/My%20Project%20File.ble"} {
+		if d, ok := designForLink(designs, dest); !ok || d.Path != designs[0].Path {
+			t.Errorf("designForLink(%q) = %v, %v", dest, d.Path, ok)
+		}
+	}
+	if _, ok := designForLink(designs, "https://example.com/Other.ble"); ok {
+		t.Error("linked an unknown file")
+	}
+}
+
+func TestAgentChatLinksDesignNames(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		designs []projects.Design
+		linked  bool
+		text    string // the text the pointer moves over
+	}{
+		{"known design", testDesigns("My Project File.ble"), true, "My Project File.ble"},
+		{"unknown design", nil, false, "Updated My Project File.ble"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := &editorApp{cv: newCanvas(ble.NewDocument())}
+			a.nav.designs = tc.designs
+			a.agent.conversation().messages = []agentMessage{
+				{Role: "You", Text: "Open My Project File.ble"},
+				{Role: "Agent", Text: "Updated **My Project File.ble**"},
+			}
+			tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 720)
+			if tt.HasText("design:") || tt.HasText("](") {
+				t.Fatalf("link syntax leaked into the transcript: %v", tt.Texts())
+			}
+			rect, ok := tt.Find(tc.text)
+			if !ok {
+				t.Fatalf("design name missing: %v", tt.Texts())
+			}
+			tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+			if got := tt.Cursor() == ui.CursorPointer; got != tc.linked {
+				t.Errorf("pointer over the name = %v, want %v", got, tc.linked)
+			}
+		})
+	}
+}

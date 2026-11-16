@@ -20,12 +20,13 @@ const (
 
 // agentSteps lists the agent's messages and tool calls in order. A failed
 // call shows its error, collapsed to a preview when it is long.
-func agentSteps(c *ui.Context, steps []agentStep, key string, colors chromePalette) {
+func (a *editorApp) agentSteps(c *ui.Context, steps []agentStep, key string, colors chromePalette, md *markdown.Options) {
 	for i := range steps {
 		step := &steps[i]
 		ui.Column(c.Key(fmt.Sprintf("%s-step-%d", key, i))).FillWidth().Gap(4).Children(func() {
 			if step.call == nil {
-				markdown.View(c, step.text, &agentMarkdown).FillWidth()
+				text, _ := linkDesigns(step.text, a.nav.designs, false)
+				markdown.View(c, text, md).FillWidth()
 				return
 			}
 			glyph, tint := lucide.LoaderCircle(), colors.accent
