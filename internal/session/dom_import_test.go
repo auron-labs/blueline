@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -347,5 +348,43 @@ func TestFreeSpotIsRightOfExistingContent(t *testing.T) {
 	s.InvalidateLayout()
 	if x, y := s.FreeSpot(); x != 480 || y != 50 {
 		t.Fatalf("spot = %g,%g", x, y)
+	}
+}
+
+func TestImportedFontFamily(t *testing.T) {
+	installed := func(names ...string) func(string) bool {
+		return func(f string) bool { return slices.Contains(names, f) }
+	}
+	const system = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`
+	for _, tc := range []struct {
+		name, css string
+		have      func(string) bool
+		want      string
+	}{
+		{"system stack uses the installed stand-in for Arial", system, installed("Liberation Sans", "DejaVu Sans"), "Liberation Sans"},
+		{"system stack prefers an installed named family", system, installed("Roboto", "Liberation Sans"), "Roboto"},
+		{"system stack with nothing installed keeps the keyword", system, installed("DejaVu Sans"), "-apple-system"},
+		{"monospace stack", `ui-monospace, SFMono-Regular, "Liberation Mono", monospace`, installed("Liberation Mono"), "Liberation Mono"},
+		{"named first family is kept even when missing", `Inter, Arial, sans-serif`, installed("Liberation Sans"), "Inter"},
+		{"empty", "", installed(), ""},
+	} {
+		if got := importedFontFamily(tc.css, tc.have); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestImportDOMCaptureKeepsFormControlText(t *testing.T) {
+	payload := `{"root":{"tag":"html","name":"Form","x":0,"y":0,"w":300,"h":100,"bg":"rgb(255,255,255)","children":[
+		{"tag":"input","name":"input#q","x":10,"y":10,"w":200,"h":36,"bg":"rgb(255,255,255)","children":[
+			{"tag":"#text","name":"text","text":"Search runs...","x":9,"y":9,"w":120,"h":18,"lines":1,
+			 "font":{"family":"Arial","size":14,"weight":"400","style":"normal","color":"rgb(120,120,120)","align":"start"}}]}]}}`
+	s := plainSession(t)
+	if err := importPayload(s, []byte(payload), 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	input := child(t, s.Doc.Children[len(s.Doc.Children)-1], "input#q")
+	if input.Type != "frame" || len(input.Children) != 1 || input.Children[0].Str("content") != "Search runs..." {
+		t.Fatalf("input = %s with %d children", input.Type, len(input.Children))
 	}
 }

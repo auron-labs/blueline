@@ -532,8 +532,8 @@ func (b *domBuilder) font(n *ble.Node, f *domFont) {
 	if color, ok := captureColor(f.Color); ok {
 		n.Set("fill", color)
 	}
-	if stack := fontStack(f.Family); len(stack) > 0 {
-		n.Set("fontFamily", stack[0])
+	if family := importedFontFamily(f.Family, fontAvailable); family != "" {
+		n.Set("fontFamily", family)
 	}
 	if f.Size > 0 {
 		n.Set("fontSize", roundPx(f.Size))
@@ -562,6 +562,47 @@ func (b *domBuilder) font(n *ble.Node, f *domFont) {
 	if strings.Contains(f.Decoration, "line-through") {
 		n.Set("strikethrough", true)
 	}
+}
+
+// pageFontSubstitutes lists installed fonts that stand in for the names pages
+// give to common system fonts (fontconfig makes the same substitutions).
+var pageFontSubstitutes = map[string][]string{
+	"arial":           {"Liberation Sans", "Arimo", "Nimbus Sans"},
+	"helvetica":       {"Liberation Sans", "Arimo", "Nimbus Sans"},
+	"helvetica neue":  {"Liberation Sans", "Arimo", "Nimbus Sans"},
+	"courier new":     {"Liberation Mono", "Cousine", "Nimbus Mono PS"},
+	"times new roman": {"Liberation Serif", "Tinos", "Nimbus Roman"},
+}
+
+// importedFontFamily picks the family for a page's font stack. A stack
+// that starts with a system font keyword (system-ui, -apple-system,
+// ui-monospace) names no face, and the renderer shows its own default for
+// it, whose metrics differ from the page's: text laid out beside inline
+// markup then overlaps. For those stacks the first installed family of the
+// stack is used instead. A stack that starts with a named family keeps it,
+// so a missing web font still shows up as missing.
+func importedFontFamily(css string, installed func(string) bool) string {
+	stack := fontStack(css)
+	if len(stack) == 0 {
+		return ""
+	}
+	if !genericFonts[strings.ToLower(stack[0])] {
+		return stack[0]
+	}
+	for _, family := range stack[1:] {
+		if genericFonts[strings.ToLower(family)] {
+			continue
+		}
+		if installed(family) {
+			return family
+		}
+		for _, substitute := range pageFontSubstitutes[strings.ToLower(family)] {
+			if installed(substitute) {
+				return substitute
+			}
+		}
+	}
+	return stack[0]
 }
 
 func fontWeight(css string) float64 {
