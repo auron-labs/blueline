@@ -89,7 +89,7 @@ func (a *editorApp) selectionHeader(c *ui.Context, e *ble.Expanded) {
 	}
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		components.Icon(c, layerIcon(e.Node)).Size(16, 16).TextColor(p.accent)
-		components.Text(c, e.Node.Label()).Bold().MinWidth(0).SingleLine()
+		components.Text(c, e.Node.Label()).FontSize(14).Bold().MinWidth(0).SingleLine()
 		components.Text(c, strings.ToUpper(e.Node.Type[:1])+e.Node.Type[1:]).FontSize(12).TextColor(p.muted).SingleLine()
 	})
 	ui.Row(c).FillWidth().Gap(2).AlignItems(ui.Center).Children(func() {

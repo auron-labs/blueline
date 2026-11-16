@@ -635,6 +635,6 @@ Edit        ⌘C/X/V copy/cut/paste · ⌘⇧R paste-replace · ⌘⇧C copy as 
 Arrange     ⌘G/⌘⇧G group · ⌘⌥G frame · [ ] reorder · ⇧A/⇧⌥A flex · ⇧H/⇧V flip · ⌥WASD align · ⌥H/V center
 Text        ⌘B bold · ⌘I italic · ⌘⇧, . size · ⌘⌥, . weight · ⌥, . letter spacing · ⌥⇧, . line height
 Component   ⌘⌥K create · ⌘⌥X detach · ⌥⇧R replace inside instance
-View        ⌘' pixel grid · ⌘⇧' snap-pixel · arrows nudge (⇧ = big) · ⌘⇧B browser
+View        ⌘' pixel grid · ⌘⇧' snap-pixel · arrows nudge (⇧ = big) · ⌘⇧B browser · ⌘1–9 project
 Layers      click select · double-click rename · eye hide · drag reparent · right-click menu
 Undo        ⌘Z undo · ⌘⇧Z/⌘Y redo`

@@ -58,8 +58,8 @@ func TestAgentRepliesRenderMarkdown(t *testing.T) {
 }
 
 func TestAgentPanelFollowsTabs(t *testing.T) {
-	pw := &projectWindow{}
-	first, second := &editorApp{window: pw}, &editorApp{window: pw}
+	pw := &workspace{}
+	first, second := &editorApp{space: pw}, &editorApp{space: pw}
 	first.panel().running = true
 	if !second.panel().running {
 		t.Fatal("the other tab of the window does not show the running turn")

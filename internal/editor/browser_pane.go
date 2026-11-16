@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -50,6 +51,30 @@ type browserPane struct {
 	stopPick    context.CancelFunc
 	// load is the load an agent waits for, settled by the page's events.
 	load *agentLoad
+	// preview stands in for the web view where none can run (the
+	// development harness): the page's address and what to draw for it.
+	preview *browserPreview
+}
+
+type browserPreview struct {
+	url         string
+	back, fwd   bool
+	drawContent func(c *ui.Context)
+}
+
+func (p *browserPreview) history() (back, fwd bool) {
+	if p == nil {
+		return false, false
+	}
+	return p.back, p.fwd
+}
+
+// pageURL is the address of the page shown.
+func (b *browserPane) pageURL() string {
+	if b.view == nil {
+		return b.preview.url
+	}
+	return b.view.Page().URL()
 }
 
 // agentLoad is an agent's load-page waiting for its page. The page's events
@@ -83,7 +108,7 @@ func (a *editorApp) toggleBrowser() {
 // showBrowser opens the pane, creating its web view the first time.
 func (a *editorApp) showBrowser() error {
 	b := &a.browser
-	if b.view == nil {
+	if b.view == nil && b.preview == nil {
 		if err := a.createBrowserView(); err != nil {
 			return err
 		}
@@ -170,35 +195,60 @@ func (a *editorApp) loadBrowserAddress() {
 	}
 }
 
+// closeBrowserOnEscape ends a pick in progress, as the caption says, and
+// otherwise closes the pane.
+func (a *editorApp) closeBrowserOnEscape() {
+	if a.browser.picking {
+		a.cancelPick()
+		return
+	}
+	a.toggleBrowser()
+}
+
+// browserSlide is how long the pane takes to slide in or out.
+const browserSlide = 220 * time.Millisecond
+
 func (a *editorApp) browserPane(c *ui.Context) {
 	b := &a.browser
 	p := appPalette(c)
 	device := browserDeviceByLabel(b.device)
 	view := device.view(b.zoom, b.areaW, b.areaH)
-	if view.zoom != b.applied {
+	if b.view != nil && view.zoom != b.applied {
 		b.view.Page().SetZoomFactor(view.zoom)
 		b.applied = view.zoom
 	}
 	// The work area clips the shadow, so it shows only while the pane slides in.
-	ui.Column(c.Key("browser-pane")).Absolute().Fill().Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).
+	pane := ui.Column(c.Key("browser-pane")).Absolute().Fill().ZIndex(1).Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).
 		Shadow(-12, 0, 32, 0, ui.RGBA(0, 0, 0, .4)).
-		Transition(ui.ElementTransition{Position: true, Enter: &ui.Motion{XPercent: 100, Opacity: 1}}).
-		Children(func() {
-			a.browserNavigation(c, p)
-			a.browserTools(c, p, device)
-			a.browserViewport(c, p, view)
+		Transition(ui.ElementTransition{
+			Position: true, Duration: browserSlide,
+			Enter: &ui.Motion{XPercent: 100, Opacity: 1}, Exit: &ui.Motion{XPercent: 100, Opacity: 1},
 		})
+	if c.Shortcut(0, ui.KeyEscape) {
+		a.closeBrowserOnEscape()
+		return
+	}
+	pane.Children(func() {
+		a.browserNavigation(c, p)
+		a.browserTools(c, p, device)
+		a.browserViewport(c, p, view)
+	})
 }
 
 func (a *editorApp) browserNavigation(c *ui.Context, p chromePalette) {
 	b := &a.browser
-	page := b.view.Page()
+	canBack, canForward := b.preview.history()
+	var page *mygo.Page
+	if b.view != nil {
+		page = b.view.Page()
+		canBack, canForward = page.CanGoBack(), page.CanGoForward()
+	}
 	ui.Row(c).FillWidth().Padding(8, 12).Gap(4).AlignItems(ui.Center).Children(func() {
-		outlinedIconButton(c, p, lucide.ArrowLeft(), "Back").Disabled(!page.CanGoBack()).OnClick(page.GoBack)
-		outlinedIconButton(c, p, lucide.ArrowRight(), "Forward").Disabled(!page.CanGoForward()).OnClick(page.GoForward)
-		outlinedIconButton(c, p, lucide.RotateCw(), "Reload").OnClick(page.Reload)
+		outlinedIconButton(c, p, lucide.ArrowLeft(), "Back").Disabled(!canBack).OnClick(func() { page.GoBack() })
+		outlinedIconButton(c, p, lucide.ArrowRight(), "Forward").Disabled(!canForward).OnClick(func() { page.GoForward() })
+		outlinedIconButton(c, p, lucide.RotateCw(), "Reload").OnClick(func() { page.Reload() })
 		icon, tint := lucide.Globe(), p.muted
-		if strings.HasPrefix(page.URL(), "https://") {
+		if strings.HasPrefix(b.pageURL(), "https://") {
 			icon, tint = lucide.Lock(), p.success
 		}
 		field := ui.TextInputBase(c.Key("browser-url"), &b.addr).Label("Web address").Placeholder("localhost:3000").
@@ -218,8 +268,7 @@ func (a *editorApp) browserNavigation(c *ui.Context, p chromePalette) {
 // screenshot of it into the active design.
 func (a *editorApp) browserTools(c *ui.Context, p chromePalette, device browserDevice) {
 	b := &a.browser
-	page := b.view.Page()
-	loaded := page.URL() != "" && page.URL() != "about:blank"
+	loaded := b.pageURL() != "" && b.pageURL() != "about:blank"
 	ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Wrap().GapY(8).Justify(ui.SpaceBetween).AlignItems(ui.Center).
 		Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -236,7 +285,7 @@ func (a *editorApp) browserTools(c *ui.Context, p chromePalette, device browserD
 				}
 			}
 			zoom := zooms[slices.Index(browserZoomLevels, b.zoom)]
-			ui.Select(c.Key("browser-zoom"), &zoom, zooms).Label("Zoom").Width(110).Height(30).Background(p.bg).OnChange(func() {
+			ui.Select(c.Key("browser-zoom"), &zoom, zooms).Label("Zoom").Width(110).MinWidth(0).Height(30).Background(p.bg).OnChange(func() {
 				b.zoom = browserZoomLevels[slices.Index(zooms, zoom)]
 			})
 		})
@@ -245,12 +294,12 @@ func (a *editorApp) browserTools(c *ui.Context, p chromePalette, device browserD
 			if b.picking {
 				pick = "Cancel pick"
 			}
-			components.Button(c.Key("browser-pick"), pick, components.ButtonSecondary).Height(28).
+			components.Button(c.Key("browser-pick"), pick, components.ButtonSecondary).Height(28).Padding(0, 16).
 				Disabled(!loaded || b.importing).OnClick(func() { a.startPick(false) })
-			ui.Select(c.Key("browser-shot-mode"), &b.shotMode, shotModes).Label("Screenshot of").Width(120).Height(30).Background(p.bg)
-			components.Button(c.Key("browser-shot"), "Screenshot", components.ButtonSecondary).Height(28).
+			ui.Select(c.Key("browser-shot-mode"), &b.shotMode, shotModes).Label("Screenshot of").Width(120).MinWidth(0).Height(30).Background(p.bg)
+			components.Button(c.Key("browser-shot"), "Screenshot", components.ButtonSecondary).Height(28).Padding(0, 16).
 				Disabled(!loaded || b.importing || b.picking).OnClick(a.screenshotBrowser)
-			components.Button(c.Key("browser-import-page"), "Import page", components.ButtonPrimary).Height(28).
+			components.Button(c.Key("browser-import-page"), "Import page", components.ButtonPrimary).Height(28).Padding(0, 16).
 				Disabled(!loaded || b.importing || b.picking).OnClick(a.importBrowserPage)
 		})
 	})
@@ -280,11 +329,16 @@ func (a *editorApp) browserViewport(c *ui.Context, p chromePalette, view browser
 			}
 			w, h := view.size()
 			ui.Column(c).MinWidth(r.W).AlignItems(ui.Center).Children(func() {
+				if b.view == nil {
+					ui.Column(c).Size(w+2, h+2).Background(p.bg).Border(1, p.border).Radius(4).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .25)).
+						Children(func() { b.preview.drawContent(c) })
+					return
+				}
 				ui.WebView(c, b.view).Size(w+2, h+2).Border(1, p.border).Radius(4).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .25))
 			})
 		})
 		ui.Row(c).FillWidth().Gap(16).Children(func() {
-			status, tint := browserPageCaption(b.view.Page().URL(), b.title), p.muted
+			status, tint := browserPageCaption(b.pageURL(), b.title), p.muted
 			switch {
 			case b.notice != "":
 				status, tint = b.notice, c.Theme().Danger

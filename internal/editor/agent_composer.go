@@ -14,7 +14,7 @@ import (
 
 // agentComposer is the request being written: what it carries (selection,
 // attachments, skill), the prompt, and the controls that shape and send it.
-func (a *editorApp) agentComposer(c *ui.Context, colors chromePalette, fileOver bool) {
+func (a *editorApp) agentComposer(c *ui.Context, colors agentPalette, fileOver bool) {
 	p := a.panel()
 	if layers := a.agentSelection(); len(layers) > 0 && !p.running {
 		ui.Row(c).Gap(6).Children(func() {
@@ -48,11 +48,11 @@ func (a *editorApp) agentComposer(c *ui.Context, colors chromePalette, fileOver 
 	if open {
 		a.mentionMenuView(c, colors)
 	}
-	card := ui.Column(c).Padding(8).Radius(16).Gap(4).Background(colors.raised)
+	card := ui.Column(c).FillWidth().Padding(12).Radius(10).Gap(12).Background(colors.inset)
 	if fileOver {
 		card.Border(2, colors.accent)
 	} else {
-		card.Border(1, colors.border)
+		card.Border(1, colors.outline)
 	}
 	var modelChip ui.Element
 	card.Children(func() {
@@ -60,7 +60,7 @@ func (a *editorApp) agentComposer(c *ui.Context, colors chromePalette, fileOver 
 		if p.running {
 			placeholder = "Working…"
 		}
-		field := ui.TextAreaBase(c.Key("agent-prompt"), &p.prompt).Height(56).FillWidth().Padding(4).Placeholder(placeholder).Label("Message to agent").Disabled(p.running).OnTextKey(a.composerKey).OnPaste(p.pasteIntoPrompt)
+		field := ui.TextAreaBase(c.Key("agent-prompt"), &p.prompt).Height(48).FillWidth().Padding(0).FontSize(13).TextColor(colors.text).Placeholder(placeholder).Label("Message to agent").Disabled(p.running).OnTextKey(a.composerKey).OnPaste(p.pasteIntoPrompt)
 		if completion := p.completion; completion != nil {
 			p.completion = nil
 			field.ReplaceText(completion.start, completion.end, completion.text)
@@ -72,7 +72,14 @@ func (a *editorApp) agentComposer(c *ui.Context, colors chromePalette, fileOver 
 			ui.Spacer(c).Grow(1)
 			modelChip = a.modelChip(c, colors)
 			if p.running {
-				components.Button(c, "Stop", components.ButtonSecondary).Label("Cancel agent").Height(28).OnClick(func() {
+				stop := components.Button(c, "", components.ButtonGhost).Label("Cancel agent").Height(28).Padding(0, 10).Radius(14).Border(1, colors.outline)
+				stop.Children(func() {
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						ui.Column(c).Size(8, 8).Radius(2).Background(colors.text)
+						components.Text(c, "Stop").FontSize(13).FontWeight(500).TextColor(colors.text)
+					})
+				})
+				stop.OnClick(func() {
 					if p.cancel != nil {
 						p.cancel()
 						p.pending = nil
@@ -80,21 +87,21 @@ func (a *editorApp) agentComposer(c *ui.Context, colors chromePalette, fileOver 
 					}
 				})
 			} else {
-				components.IconButton(c, lucide.ArrowUp(), "Send to agent", components.IconButtonPlain).Size(28, 28).Radius(14).Background(colors.accent).TextColor(c.Theme().AccentText).Disabled(a.win == nil || a.sendBlocked()).OnClick(a.startAgent)
+				components.IconButton(c, lucide.ArrowUp(), "Send to agent", components.IconButtonPlain).Size(28, 28).Radius(14).Background(colors.primary).TextColor(colors.onPrimary).Disabled(a.win == nil || a.sendBlocked()).OnClick(a.startAgent)
 			}
 		})
 	})
 	if modelChip.Valid() {
-		a.modelMenu(c, colors, modelChip, card)
+		a.modelMenu(c, modelChip, card)
 	}
 }
 
-func composerIconButton(c *ui.Context, colors chromePalette, icon *ui.SVG, label string) ui.Element {
+func composerIconButton(c *ui.Context, colors agentPalette, icon *ui.SVG, label string) ui.Element {
 	return components.IconButton(c, icon, label, components.IconButtonPlain).Size(28, 28).Radius(6).TextColor(colors.muted)
 }
 
 // agentProviderRow picks the local agent and rescans for installed ones.
-func (a *editorApp) agentProviderRow(c *ui.Context, colors chromePalette) {
+func (a *editorApp) agentProviderRow(c *ui.Context, colors agentPalette) {
 	p := a.panel()
 	ui.Row(c).FillWidth().Padding(0, 4).AlignItems(ui.Center).Children(func() {
 		name := p.provider
@@ -104,8 +111,8 @@ func (a *editorApp) agentProviderRow(c *ui.Context, colors chromePalette) {
 		picker := components.Button(c.Key("agent-provider"), "", components.ButtonGhost).Label("Local agent").Height(24).Padding(0, 4).Disabled(p.running || p.discovering || len(p.providers) == 0)
 		picker.Children(func() {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, lucide.Bot()).Size(14, 14).TextColor(colors.muted)
-				components.Text(c, name).FontSize(12).TextColor(colors.muted).SingleLine()
+				components.Icon(c, lucide.Bot()).Size(12, 12).TextColor(colors.muted)
+				components.Text(c, name).FontSize(12).FontWeight(500).TextColor(colors.muted).SingleLine()
 				components.Icon(c, lucide.ChevronDown()).Size(12, 12).TextColor(colors.muted)
 			})
 		})

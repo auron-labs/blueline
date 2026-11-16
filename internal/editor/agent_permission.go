@@ -8,6 +8,7 @@ package editor
 import (
 	"blueline/internal/agent"
 	"context"
+	"fmt"
 	"math"
 	"slices"
 
@@ -62,28 +63,40 @@ func (p *agentPanel) answer(perm *agentPermission, decision agent.Decision) {
 	}
 }
 
-func (a *editorApp) agentPermissionCard(c *ui.Context, colors chromePalette) {
+func (a *editorApp) agentPermissionCard(c *ui.Context, colors agentPalette) {
 	p := a.panel()
 	if len(p.pending) == 0 {
 		return
 	}
 	perm := p.pending[0]
 	request := perm.request
-	ui.Column(c.Key("agent-permission")).FillWidth().Padding(12).Radius(10).Border(1, colors.accent).Background(colors.raised).Gap(8).Children(func() {
-		components.Text(c, "The agent needs your OK").FontSize(12).TextColor(colors.accent)
-		components.Text(c, request.Title).Wrap().FontSize(14).Bold()
-		if request.Detail != "" {
-			components.Text(c, request.Detail).Wrap().FontSize(12).TextColor(colors.muted)
-		}
-		ui.Row(c).FillWidth().Gap(6).Children(func() {
-			components.Button(c, "Allow once", components.ButtonPrimary).Label("Allow once: " + request.Title).Height(28).OnClick(func() { p.answer(perm, agent.AllowOnce) })
-			components.Button(c, "Deny", components.ButtonSecondary).Label("Deny: " + request.Title).Height(28).OnClick(func() { p.answer(perm, agent.Deny) })
+	ui.Column(c.Key("agent-permission")).FillWidth().Padding(12).Radius(10).Border(1, colors.outline).Background(colors.raised).Gap(12).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Size(6, 6).Radius(3).Background(colors.warning)
+			components.Text(c, "NEEDS YOUR OK").FontSize(11).FontWeight(600).LetterSpacing(.6).TextColor(colors.warning)
 		})
-		if request.CanAlways {
-			components.Button(c, "Always allow for this turn", components.ButtonSecondary).Label("Always allow for this turn: " + request.Title).FillWidth().Height(28).OnClick(func() { p.answer(perm, agent.AllowAlways) })
-		}
-		if len(p.pending) > 1 {
-			components.Text(c, "More requests are waiting.").FontSize(11).TextColor(colors.muted)
+		ui.Column(c).FillWidth().Gap(4).Children(func() {
+			components.Text(c, request.Title).Wrap().FontSize(13).FontWeight(600).TextColor(colors.text)
+			if request.Detail != "" {
+				components.Text(c, request.Detail).Font(monoFont).Wrap().FontSize(12).TextColor(colors.secondary)
+			}
+		})
+		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+			components.Button(c, "Allow once", components.ButtonPrimary).Label("Allow once: "+request.Title).Height(28).Padding(0, 12).FontWeight(600).Background(colors.primary).Border(1, colors.primary).TextColor(colors.onPrimary).OnClick(func() { p.answer(perm, agent.AllowOnce) })
+			components.Button(c, "Deny", components.ButtonGhost).Label("Deny: "+request.Title).Height(28).Padding(0, 12).TextColor(colors.secondary).OnClick(func() { p.answer(perm, agent.Deny) })
+			ui.Spacer(c).Grow(1)
+			if request.CanAlways {
+				components.Button(c, "Allow for this turn", components.ButtonGhost).Label("Always allow for this turn: "+request.Title).Height(28).Padding(0, 8).TextColor(colors.secondary).OnClick(func() { p.answer(perm, agent.AllowAlways) })
+			}
+		})
+		if waiting := len(p.pending) - 1; waiting > 0 {
+			ui.Row(c).FillWidth().Padding(8, 0, 0).Border(1, colors.line).BorderWidth(1, 0, 0, 0).Children(func() {
+				text := "1 more request waiting"
+				if waiting > 1 {
+					text = fmt.Sprintf("%d more requests waiting", waiting)
+				}
+				components.Text(c, text).FontSize(12).TextColor(colors.muted)
+			})
 		}
 	})
 }

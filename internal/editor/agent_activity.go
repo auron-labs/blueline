@@ -20,7 +20,7 @@ const (
 
 // agentSteps lists the agent's messages and tool calls in order. A failed
 // call shows its error, collapsed to a preview when it is long.
-func (a *editorApp) agentSteps(c *ui.Context, steps []agentStep, key string, colors chromePalette, md *markdown.Options) {
+func (a *editorApp) agentSteps(c *ui.Context, steps []agentStep, key string, colors agentPalette, md *markdown.Options) {
 	for i := range steps {
 		step := &steps[i]
 		ui.Column(c.Key(fmt.Sprintf("%s-step-%d", key, i))).FillWidth().Gap(4).Children(func() {
@@ -29,16 +29,16 @@ func (a *editorApp) agentSteps(c *ui.Context, steps []agentStep, key string, col
 				markdown.View(c, text, md).FillWidth()
 				return
 			}
-			glyph, tint := lucide.LoaderCircle(), colors.accent
+			glyph, tint, label := lucide.LoaderCircle(), colors.accent, colors.text
 			switch step.call.Status {
 			case agent.ToolDone:
-				glyph, tint = lucide.Check(), colors.muted
+				glyph, tint, label = lucide.Check(), colors.muted, colors.secondary
 			case agent.ToolFailed:
-				glyph, tint = lucide.X(), c.Theme().Danger
+				glyph, tint, label = lucide.X(), c.Theme().Danger, colors.secondary
 			}
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, glyph).Size(14, 14).TextColor(tint)
-				components.Text(c, step.call.Label()).Grow(1).MinWidth(0).Wrap().FontSize(12).TextColor(colors.muted)
+				components.Icon(c, glyph).Size(12, 12).TextColor(tint)
+				components.Text(c, step.call.Label()).Font(monoFont).Grow(1).MinWidth(0).Wrap().FontSize(12).TextColor(label)
 			})
 			if step.call.Status != agent.ToolFailed {
 				return

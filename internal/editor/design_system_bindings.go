@@ -267,7 +267,7 @@ func assetRow(c *ui.Context, key, label string, apply func(), menu func(*ui.Menu
 	p := appPalette(c)
 	content := func() {
 		leading()
-		components.Text(c, name).Grow(1).MinWidth(0).SingleLine()
+		components.Text(c, name).FontSize(14).Grow(1).MinWidth(0).SingleLine()
 		components.Text(c, value).FontSize(12).TextColor(p.muted).SingleLine()
 	}
 	if apply == nil {

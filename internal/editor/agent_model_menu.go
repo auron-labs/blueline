@@ -35,60 +35,81 @@ func (p *agentPanel) modelLabel() (string, bool) {
 
 // modelChip is the composer's model button; it is invalid when there is
 // nothing to choose.
-func (a *editorApp) modelChip(c *ui.Context, colors chromePalette) ui.Element {
+func (a *editorApp) modelChip(c *ui.Context, colors agentPalette) ui.Element {
 	p := a.panel()
 	label, ok := p.modelLabel()
 	if !ok {
 		p.modelOpen = false
 		return ui.Element{}
 	}
-	chip := components.Button(c.Key("agent-model"), "", components.ButtonGhost).Label("Model").Height(28).Padding(4, 8).Disabled(p.running)
+	chip := components.Button(c.Key("agent-model"), "", components.ButtonGhost).Label("Model").Height(24).Padding(0, 6).Radius(4).MinWidth(0).Disabled(p.running)
 	if p.modelOpen {
-		chip.Background(colors.selected)
+		chip.Background(colors.raised)
 	}
 	chevron := lucide.ChevronDown()
 	if p.modelOpen {
 		chevron = lucide.ChevronUp()
 	}
+	text := colors.secondary
+	if p.running {
+		text = colors.faint
+	}
 	chip.Children(func() {
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-			components.Icon(c, lucide.Sparkles()).Size(14, 14).TextColor(colors.muted)
-			components.Text(c, label).FontSize(12).SingleLine()
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			components.Text(c, label).Font(monoFont).FontSize(12).FontWeight(500).TextColor(text).SingleLine()
 			components.Icon(c, chevron).Size(12, 12).TextColor(colors.muted)
 		})
 	})
-	chip.OnClick(func() { p.modelOpen = !p.modelOpen })
+	chip.OnClick(func() { p.modelOpen, p.modelFocus, p.modelColumn = !p.modelOpen, true, 0 })
 	return chip
 }
 
 // modelMenu opens upward from the model button, right-aligned to the
 // composer. Choosing a model keeps it open for a reasoning level; choosing a
-// level closes it.
-func (a *editorApp) modelMenu(c *ui.Context, colors chromePalette, chip, composer ui.Element) {
+// level closes it. Up and Down move within a column, Left and Right between
+// them, and Enter chooses.
+func (a *editorApp) modelMenu(c *ui.Context, chip, composer ui.Element) {
 	p := a.panel()
+	colors := appPalette(c)
 	model, _ := p.selection()
 	efforts := p.options.EffortsFor(model).Choices
 	ui.PopoverBase(c, chip, &p.modelOpen, func(panel ui.Element) {
-		panel.AttachTo(composer, ui.AnchorTopEnd, ui.AnchorBottomEnd).Margin(4, 0, 0, 0)
+		panel.AttachTo(composer, ui.AnchorTopEnd, ui.AnchorBottomEnd).Margin(0, 0, 4, 0)
 		panel.Row().AlignItems(ui.Stretch).Radius(10).Border(1, colors.border).Background(colors.panel).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, .4)).Clip()
+		columns := 0
+		if len(p.options.Models) > 0 {
+			columns++
+		}
+		if len(efforts) > 0 {
+			columns++
+		}
+		moveColumn := func(to int) {
+			if to >= 0 && to < columns {
+				p.modelColumn, p.modelFocus = to, true
+			}
+		}
+		panel.OnShortcut(0, ui.KeyLeft, func() { moveColumn(p.modelColumn - 1) })
+		panel.OnShortcut(0, ui.KeyRight, func() { moveColumn(p.modelColumn + 1) })
 		panel.Children(func() {
+			column := 0
 			if len(p.options.Models) > 0 {
 				width := float32(200)
 				if len(efforts) > 0 {
 					width = 160
 				}
-				a.menuColumn(c, colors, "MODEL", width, func(row func(name string, selected bool, pick func())) {
+				a.menuColumn(c, colors, "MODEL", width, column, func(row func(name string, selected bool, pick func())) {
 					for _, m := range p.options.Models {
 						row(m.Name, m.ID == model, func() { p.update(func(choice *agentChoice) { choice.Model = m.ID }) })
 					}
 				})
+				column++
 			}
 			if len(p.options.Models) > 0 && len(efforts) > 0 {
 				ui.Column(c).Width(1).Background(colors.border)
 			}
 			if len(efforts) > 0 {
 				chosen := p.chosenEffort(model)
-				a.menuColumn(c, colors, "REASONING", 143, func(row func(name string, selected bool, pick func())) {
+				a.menuColumn(c, colors, "REASONING", 143, column, func(row func(name string, selected bool, pick func())) {
 					row("Default", chosen == "", func() {
 						p.update(func(choice *agentChoice) { choice.Effort = "" })
 						p.modelOpen = false
@@ -102,18 +123,25 @@ func (a *editorApp) modelMenu(c *ui.Context, colors chromePalette, chip, compose
 				})
 			}
 		})
+		p.modelFocus = false
 	})
 }
 
 // menuColumn is one titled list of choices in the model menu; the row
-// callback adds a choice, marking the selected one.
-func (a *editorApp) menuColumn(c *ui.Context, colors chromePalette, title string, width float32, rows func(row func(name string, selected bool, pick func()))) {
-	ui.Column(c.Key(title)).Width(width).Padding(4).Gap(2).Children(func() {
-		components.Text(c, title).FontSize(12).TextColor(colors.muted).Padding(4, 8)
+// callback adds a choice, marking the selected one. The keyboard focus moves
+// to the selected choice when the menu opens or the arrows bring it to this
+// column.
+func (a *editorApp) menuColumn(c *ui.Context, colors chromePalette, title string, width float32, index int, rows func(row func(name string, selected bool, pick func()))) {
+	p := a.panel()
+	ui.Column(c.Key(title)).Width(width).Padding(4).Gap(2).FocusGroup(ui.Vertical).Children(func() {
+		components.Text(c, title).FontSize(12).FontWeight(500).TextColor(colors.muted).Padding(4, 8)
 		rows(func(name string, selected bool, pick func()) {
 			row := components.Button(c.Key(name), "", components.ButtonGhost).Label(name).FillWidth().Height(28).Padding(0, 8).TextAlign(ui.Start)
 			if selected {
 				row.Background(colors.subtle)
+				if p.modelFocus && p.modelColumn == index {
+					row.Focus()
+				}
 			}
 			row.Children(func() {
 				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {

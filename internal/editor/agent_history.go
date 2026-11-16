@@ -241,56 +241,95 @@ func relativeTime(t, now time.Time) string {
 
 // conversationMenu is the row at the top of the panel: the current
 // conversation, the earlier ones, and New.
-func (a *editorApp) conversationMenu(c *ui.Context, colors chromePalette) {
+func (a *editorApp) conversationMenu(c *ui.Context, colors agentPalette) {
 	p := a.panel()
 	current := p.conversation()
-	ui.Row(c.Key("agent-history")).FillWidth().Padding(0, 4).Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Icon(c, lucide.Sparkles()).Size(16, 16).TextColor(colors.accent)
-		title := "Agent"
-		if len(current.messages) > 0 {
-			title = current.title()
-		}
-		components.Text(c, title).FontSize(14).Bold().Grow(1).MinWidth(0).SingleLine()
-		history := outlinedIconButton(c.Key("toggle"), colors, lucide.Clock(), "Agent conversations").Disabled(p.running)
+	ui.Row(c.Key("agent-history")).FillWidth().Padding(8, 8, 8, 16).Gap(2).AlignItems(ui.Center).Children(func() {
+		title := current.title()
 		if p.historyOpen {
-			history.Background(colors.raised)
+			title = "Conversations"
+		}
+		components.Text(c, title).FontSize(13).FontWeight(600).TextColor(colors.text).Grow(1).MinWidth(0).SingleLine()
+		history := agentIconButton(c.Key("toggle"), colors, lucide.Clock(), "Agent conversations").Disabled(p.running)
+		if p.historyOpen {
+			history.Background(colors.raised).TextColor(colors.text)
 		}
 		history.OnClick(func() { p.historyOpen = !p.historyOpen })
-		outlinedIconButton(c, colors, lucide.SquarePen(), "New conversation").Disabled(p.running).OnClick(p.newConversation)
+		agentIconButton(c, colors, lucide.SquarePen(), "New conversation").Disabled(p.running).OnClick(p.newConversation)
 	})
 }
 
-// conversationList lists the saved conversations, newest first, in place of
-// the transcript.
-func (a *editorApp) conversationList(c *ui.Context, colors chromePalette) {
+// conversationList lists the saved conversations, newest first and grouped by
+// day, in place of the transcript.
+func (a *editorApp) conversationList(c *ui.Context, colors agentPalette) {
 	p := a.panel()
 	current := p.conversation()
 	ordered := slices.Clone(p.conversations)
 	slices.SortStableFunc(ordered, func(x, y *agentConversation) int { return y.updated.Compare(x.updated) })
 	now := time.Now()
-	ui.Scroll(c.Key("agent-conversations")).Grow(1).FillWidth().Padding(16).Children(func() {
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			for _, conversation := range ordered {
-				row := ui.Row(c.Key("conversation-" + conversation.id)).FillWidth().Height(32).Radius(6).AlignItems(ui.Center)
-				if conversation.id == current.id {
-					row.Background(colors.subtle)
+	today := func(t time.Time) bool { return sameDay(t, now) }
+	ui.Scroll(c.Key("agent-conversations")).Grow(1).FillWidth().Padding(8, 16).Children(func() {
+		ui.Column(c).FillWidth().Gap(16).Children(func() {
+			for _, group := range []struct {
+				title string
+				match func(*agentConversation) bool
+			}{
+				{"TODAY", func(x *agentConversation) bool { return today(x.updated) }},
+				{"EARLIER", func(x *agentConversation) bool { return !today(x.updated) }},
+			} {
+				var rows []*agentConversation
+				for _, conversation := range ordered {
+					if group.match(conversation) {
+						rows = append(rows, conversation)
+					}
 				}
-				row.Children(func() {
-					components.Button(c.Key("open"), "", components.ButtonGhost).Grow(1).MinWidth(0).Height(32).Padding(0, 10).TextAlign(ui.Start).Label("Open conversation " + conversation.title()).OnClick(func() {
-						if p.selected != conversation.id {
-							p.endSession()
-						}
-						p.selected, p.historyOpen = conversation.id, false
-					}).Children(func() {
-						ui.Row(c).FillWidth().Children(func() {
-							components.Text(c, conversation.title()+" · "+relativeTime(conversation.updated, now)).FontSize(14).SingleLine()
-						})
-					})
-					components.IconButton(c.Key("remove"), lucide.X(), "Remove conversation "+conversation.title(), components.IconButtonPlain).Size(32, 32).TextColor(colors.muted).OnClick(func() { a.removeConversation(conversation.id) })
+				if len(rows) == 0 {
+					continue
+				}
+				ui.Column(c.Key(group.title)).FillWidth().Gap(2).Children(func() {
+					components.Text(c, group.title).FontSize(11).FontWeight(600).LetterSpacing(.6).TextColor(colors.muted).Padding(0, 8, 4)
+					for _, conversation := range rows {
+						a.conversationRow(c, colors, conversation, conversation.id == current.id, now)
+					}
 				})
 			}
 		})
 	})
+}
+
+func sameDay(a, b time.Time) bool {
+	ay, am, ad := a.Local().Date()
+	by, bm, bd := b.Local().Date()
+	return ay == by && am == bm && ad == bd
+}
+
+func (a *editorApp) conversationRow(c *ui.Context, colors agentPalette, conversation *agentConversation, current bool, now time.Time) {
+	p := a.panel()
+	row := ui.Row(c.Key("conversation-" + conversation.id)).FillWidth().Height(32).Radius(6).AlignItems(ui.Center)
+	titleColor, weight := colors.secondary, 400
+	if current {
+		row.Background(colors.raised)
+		titleColor, weight = colors.text, 500
+	}
+	row.Children(func() {
+		components.Button(c.Key("open"), "", components.ButtonGhost).Grow(1).MinWidth(0).Height(32).Padding(0, 8).TextAlign(ui.Start).Label("Open conversation " + conversation.title()).OnClick(func() {
+			if p.selected != conversation.id {
+				p.endSession()
+			}
+			p.selected, p.historyOpen = conversation.id, false
+		}).Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				components.Text(c, conversation.title()).FontSize(13).FontWeight(weight).TextColor(titleColor).Grow(1).MinWidth(0).SingleLine()
+				components.Text(c, relativeTime(conversation.updated, now)).Font(monoFont).FontSize(11).TextColor(colors.muted).SingleLine()
+			})
+		})
+		components.IconButton(c.Key("remove"), lucide.X(), "Remove conversation "+conversation.title(), components.IconButtonPlain).Size(28, 28).TextColor(colors.muted).OnClick(func() { a.removeConversation(conversation.id) })
+	})
+}
+
+// agentIconButton is a 28pt icon button of the agent panel's header.
+func agentIconButton(c *ui.Context, colors agentPalette, icon *ui.SVG, label string) ui.Element {
+	return components.IconButton(c, icon, label, components.IconButtonPlain).Size(28, 28).Radius(6).TextColor(colors.secondary)
 }
 
 // outlinedIconButton is a 28pt icon button with an outlined face.

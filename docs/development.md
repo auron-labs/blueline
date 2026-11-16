@@ -65,15 +65,16 @@ Expected output for the shared documents is described in [fixtures/EXPECTED.md](
 
 `cmd/harness` serves seeded views as [mygo-mcp](https://github.com/auron-labs/mygo-mcp) fixtures. An MCP client can inspect, click, type into and screenshot them without a display. The views are:
 
-- Dashboard and Editor,
-- the Agent panel finished, mid-turn and asking for permission,
+- Dashboard and Editor, including the project rail and the browser panel with a stand-in page,
+- the Layers and Comments tabs, the inspector, the Settings window and Keyboard shortcuts,
+- the Agent panel finished, mid-turn and asking for permission, its conversation history and model menu,
 - Design check,
 - Missing font, Fills, Image crop, Effects and Icons.
 
-Run it from the module root:
+Run it from the module root, naming the fixtures to serve with `-only`. mygo-mcp serves at most 16 fixtures within a total pixel budget. Run it without `-only` to list the fixture names.
 
 ```sh
-go run ./cmd/harness -listen 127.0.0.1:8080
+go run ./cmd/harness -listen 127.0.0.1:8080 -only "Dashboard,Editor"
 ```
 
 Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`. See the mygo-mcp guide for its tools.

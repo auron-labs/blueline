@@ -145,7 +145,7 @@ func (a *editorApp) commentsPanel(c *ui.Context) {
 		showing = "open"
 	}
 	ui.Scroll(c.Key("sidebar-comments")).Label("Comments").Grow(1).FillWidth().Padding(16).Gap(8).Children(func() {
-		components.Text(c, "COMMENTS").FontSize(11).LetterSpacing(.8).TextColor(p.muted)
+		components.Text(c, "COMMENTS").FontSize(12).FontWeight(500).TextColor(p.muted)
 		a.commentComposer(c)
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
 			for _, f := range []struct {
@@ -156,7 +156,7 @@ func (a *editorApp) commentsPanel(c *ui.Context) {
 				if showing == f.key {
 					variant = components.ButtonSecondary
 				}
-				components.Button(c.Key("comment-filter-"+f.key), fmt.Sprintf("%s · %d", f.label, f.n), variant).Label(f.label+" comments").Height(28).Padding(0, 8).
+				components.Button(c.Key("comment-filter-"+f.key), fmt.Sprintf("%s · %d", f.label, f.n), variant).Label(f.label+" comments").Height(28).Padding(0, 16).
 					OnClick(func() { s.comments.filter = f.key })
 			}
 		})
@@ -193,8 +193,8 @@ func (a *editorApp) commentComposer(c *ui.Context) {
 	}
 	p := appPalette(c)
 	ui.Column(c.Key("comment-draft")).FillWidth().Gap(6).Children(func() {
-		components.Text(c, "New comment · "+s.commentWhere(ble.Comment{NodeID: d.nodeID, Point: d.point})).FontSize(11).TextColor(p.muted)
-		ui.TextArea(c.Key("comment-text"), &d.text).Height(70).FillWidth().Placeholder("Add a comment…").Label("Comment text").
+		components.Text(c, "New comment · "+s.commentWhere(ble.Comment{NodeID: d.nodeID, Point: d.point})).FontSize(12).FontWeight(500).TextColor(p.muted)
+		ui.TextArea(c.Key("comment-text"), &d.text).Height(70).FontSize(14).FillWidth().Placeholder("Add a comment…").Label("Comment text").
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key != ui.KeyEscape {
 					return false
@@ -227,12 +227,12 @@ func (a *editorApp) commentRow(c *ui.Context, cm ble.Comment, now time.Time) {
 		if t, err := time.Parse(time.RFC3339, cm.Created); err == nil {
 			when = " · " + relativeTime(t, now)
 		}
-		components.Text(c, fmt.Sprintf("%d · %s%s", number, who, when)).FontSize(11).TextColor(p.muted)
-		components.Text(c, cm.Text).Wrap()
-		components.Text(c, s.commentWhere(cm)).FontSize(11).TextColor(p.muted)
+		components.Text(c, fmt.Sprintf("%d · %s%s", number, who, when)).FontSize(12).FontWeight(500).TextColor(p.muted)
+		components.Text(c, cm.Text).FontSize(14).Wrap()
+		components.Text(c, s.commentWhere(cm)).FontSize(12).FontWeight(500).TextColor(p.muted)
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			_, placed := s.commentPosition(cm)
-			components.Button(c.Key("jump"), "Go to", components.ButtonGhost).Label(fmt.Sprintf("Go to comment %d", number)).Height(28).Padding(0, 8).TextColor(p.muted).
+			components.Button(c.Key("jump"), "Go to", components.ButtonGhost).Label(fmt.Sprintf("Go to comment %d", number)).Height(28).Padding(0, 8).FontSize(14).FontWeight(400).TextColor(p.muted).
 				Disabled(!placed).OnClick(func() { s.jumpToComment(cm) })
 			resolve := "Resolve"
 			if cm.Resolved {

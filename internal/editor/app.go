@@ -47,8 +47,8 @@ type editorApp struct {
 	newVarType        string
 	win               *mygo.Window
 	nav               editorNavigation
-	agent             agentPanel     // the panel of an editor outside a window, as in tests
-	window            *projectWindow // the window the design is a tab of
+	agent             agentPanel // the panel of an editor outside a window, as in tests
+	space             *workspace // the project workspace the design is a tab of
 	sidebarTab        string
 	inspectorTab      string // "" or "Design" is the inspector; "Project" lists designs and systems
 	inspectorSettings bool
@@ -76,39 +76,46 @@ func (a *editorApp) view(c *ui.Context) {
 	applyAppearance(c)
 	a.cv.layerHover = ""
 	ui.Column(c).Fill().Background(appPalette(c).bg).Children(func() {
-		a.documentbar(c)
-		// Keyed by the editor, so that the tabs of a window keep their own
-		// focus, scroll offsets and text being edited.
-		ui.Column(c.Key(a)).Grow(1).FillWidth().Children(func() {
-			isSystem := a.cv.Doc.DesignSystem() != nil
-			if isSystem {
-				a.systemViewSwitch(c)
+		ui.Row(c).Grow(1).MinHeight(0).Children(func() {
+			if a.space != nil && a.space.window.hasRail() {
+				a.projectRail(c)
 			}
-			catalogue := isSystem && a.catalogue.view == 0
-			if !catalogue {
-				a.toolbar(c)
-			}
-			ui.Row(c).Grow(1).Children(func() {
-				if catalogue {
-					a.designSystemView(c)
-					return
-				}
-				if a.cv.showLayers {
-					a.sidebar(c)
-				}
-				// The browser covers the canvas and inspector.
-				ui.Row(c).Grow(1).FillHeight().MinWidth(0).Clip().Children(func() {
-					a.canvas(c)
-					if a.cv.showInspector {
-						a.inspector(c)
+			ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
+				a.documentbar(c)
+				// Keyed by the editor, so that the tabs of a window keep their own
+				// focus, scroll offsets and text being edited.
+				ui.Column(c.Key(a)).Grow(1).FillWidth().Children(func() {
+					isSystem := a.cv.Doc.DesignSystem() != nil
+					if isSystem {
+						a.systemViewSwitch(c)
 					}
-					if a.browser.open {
-						a.browserPane(c)
+					catalogue := isSystem && a.catalogue.view == 0
+					if !catalogue {
+						a.toolbar(c)
 					}
+					ui.Row(c).Grow(1).Children(func() {
+						if catalogue {
+							a.designSystemView(c)
+							return
+						}
+						if a.cv.showLayers {
+							a.sidebar(c)
+						}
+						// The browser covers the canvas and inspector.
+						ui.Row(c).Grow(1).FillHeight().MinWidth(0).Clip().Children(func() {
+							a.canvas(c)
+							if a.cv.showInspector {
+								a.inspector(c)
+							}
+							if a.browser.open {
+								a.browserPane(c)
+							}
+						})
+					})
 				})
 			})
-			a.statusbar(c)
 		})
+		a.statusbar(c)
 	})
 	a.systemDialog.view(c, func() { a.systemDialog.create(a.win, a.openNavigationDocument) })
 	a.tokenExchangeView(c)
@@ -123,37 +130,37 @@ func (a *editorApp) toolbar(c *ui.Context) {
 		Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 		a.panelToggle(c, lucide.PanelLeft(), "Toggle left sidebar", &s.showLayers)
 		divider()
-		components.Text(c, "BLE").Bold().LetterSpacing(1.6)
+		components.Text(c, "BLE").Bold()
 		divider()
 		icons := []func() *ui.SVG{lucide.MousePointer2, lucide.Hand, lucide.Scaling, lucide.Frame, lucide.Square, lucide.Circle, lucide.Type, lucide.StickyNote, lucide.Minus, lucide.PenTool, lucide.Pentagon, lucide.Shapes, lucide.MessageSquare}
 		for i, t := range toolOrder {
 			ui.Row(c.Key("tool-" + t.label)).Children(func() {
-				b := components.IconButton(c, icons[i](), t.label, components.IconButtonPlain).Size(36, 36)
+				b := components.IconButton(c, icons[i](), t.label, components.IconButtonPlain).Size(32, 32).TextColor(p.text)
 				if s.Tool == t.kind {
 					b.Background(p.accent).TextColor(c.Theme().AccentText)
 				}
 				b.OnClick(func() { s.Tool = t.kind })
 			})
 			if i == 2 {
-				ui.Column(c).Size(1, 20).Background(p.border)
+				divider()
 			}
 		}
 		ui.Spacer(c).Grow(1)
-		components.IconButton(c, lucide.Undo2(), "Undo", components.IconButtonPlain).Disabled(s.WS.UndoLabel() == "").OnClick(func() { s.WS.Undo() })
-		components.IconButton(c, lucide.Redo2(), "Redo", components.IconButtonPlain).Disabled(s.WS.RedoLabel() == "").OnClick(func() { s.WS.Redo() })
+		components.IconButton(c, lucide.Undo2(), "Undo", components.IconButtonPlain).TextColor(p.text).Disabled(s.WS.UndoLabel() == "").OnClick(func() { s.WS.Undo() })
+		components.IconButton(c, lucide.Redo2(), "Redo", components.IconButtonPlain).TextColor(p.text).Disabled(s.WS.RedoLabel() == "").OnClick(func() { s.WS.Redo() })
 		divider()
 		browserLabel, browserVariant := "Open browser", components.IconButtonPlain
 		if a.browser.open {
 			browserLabel = "Close browser"
 		}
-		browserButton := components.IconButton(c, lucide.Globe(), browserLabel, browserVariant).OnClick(a.toggleBrowser)
+		browserButton := components.IconButton(c, lucide.Globe(), browserLabel, browserVariant).TextColor(p.text).OnClick(a.toggleBrowser)
 		if a.browser.open {
 			browserButton.Background(p.accent).TextColor(c.Theme().AccentText)
 		}
 		components.Button(c, "Fit", components.ButtonGhost).Height(28).Padding(0, 8).OnClick(s.zoomFitAll)
 		components.Button(c, "Snap", snapVariant(s.snapOn)).Height(28).Padding(0, 8).OnClick(func() { s.snapOn = !s.snapOn })
 		components.Button(c, "Px", snapVariant(appPrefs.SnapPixel)).Height(28).Padding(0, 8).Label("Snap to pixel").OnClick(func() { appPrefs.SnapPixel = !appPrefs.SnapPixel; appPrefs.save() })
-		components.IconButton(c, lucide.SlidersHorizontal(), "View options", components.IconButtonPlain).PopoverMenuButton(func(m *ui.Menu) {
+		components.IconButton(c, lucide.SlidersHorizontal(), "View options", components.IconButtonPlain).TextColor(p.text).PopoverMenuButton(func(m *ui.Menu) {
 			if m.Item("Layers panel").Checked(s.showLayers).Chosen() {
 				s.showLayers = !s.showLayers
 			}
@@ -212,9 +219,9 @@ func (a *editorApp) sidebar(c *ui.Context) {
 				components.Button(c, "", variant).Label(tab.name).Height(30).Padding(0, 8).Tooltip(tab.name).OnClick(func() { a.sidebarTab = tab.name }).Children(func() {
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 						components.Icon(c, tab.icon()).Size(12, 12)
-						components.Text(c, tab.name).FontSize(12)
+						components.Text(c, tab.name).FontSize(12).FontWeight(500)
 						if n := a.cv.commentsCount(); tab.name == "Comments" && n > 0 {
-							components.Text(c, strconv.Itoa(n)).FontSize(12)
+							components.Text(c, strconv.Itoa(n)).FontSize(12).FontWeight(500)
 						}
 					})
 				})
@@ -226,7 +233,8 @@ func (a *editorApp) sidebar(c *ui.Context) {
 		case "Comments":
 			a.commentsPanel(c)
 		case "Assets":
-			ui.Scroll(c.Key("sidebar-content")).Label("Assets and layers").Grow(1).FillWidth().Padding(16).Gap(10).Children(func() {
+			ui.Scroll(c.Key("sidebar-content")).Label("Assets and layers").Grow(1).FillWidth().Padding(16).Gap(12).Children(func() {
+				a.designSystemLink(c)
 				a.assets(c)
 				a.variables(c)
 			})
@@ -312,7 +320,7 @@ func (s *canvas) searchLayerEntries(list []*ble.Expanded, query string) []layerE
 
 func (a *editorApp) layers(c *ui.Context) {
 	s := a.cv
-	components.Text(c, "LAYERS").FontSize(11).TextColor(appPalette(c).muted).LetterSpacing(.8)
+	components.Text(c, "LAYERS").FontSize(12).FontWeight(500).TextColor(appPalette(c).muted)
 	var list []*ble.Expanded
 	if s.Enter != "" {
 		if e := s.FindPath(s.Enter); e != nil {
@@ -327,7 +335,12 @@ func (a *editorApp) layers(c *ui.Context) {
 		components.Text(c, "Draw on the canvas to add your first layer.").Wrap().TextColor(appPalette(c).muted)
 		return
 	}
-	components.TextBox(c.Key("layer-search"), &a.layerQuery, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Placeholder("Search layers…").Label("Search layers").
+	search := components.TextBox(c.Key("layer-search"), &a.layerQuery, components.TextBoxOptions{LeadingIcon: lucide.Search()})
+	searchBorder := appPalette(c).raised
+	if search.Focused() {
+		searchBorder = appPalette(c).accent
+	}
+	search.Background(appPalette(c).raised).Border(1, searchBorder).Height(30).FontSize(14).Placeholder("Search layers…").Label("Search layers").
 		OnTextKey(func(k ui.TextKey) bool {
 			if k.Key != ui.KeyEscape {
 				return false
@@ -377,7 +390,7 @@ func (a *editorApp) layers(c *ui.Context) {
 func (a *editorApp) assets(c *ui.Context) {
 	s := a.cv
 	a.systemAssets(c)
-	components.Text(c, "COMPONENTS").FontSize(11).LetterSpacing(.8).TextColor(appPalette(c).muted)
+	components.Text(c, "COMPONENTS").FontSize(12).FontWeight(500).TextColor(appPalette(c).muted)
 	ui.TextInput(c.Key("comp-search"), &a.compSearch).Placeholder("Search components…")
 	for _, comp := range s.Doc.Components() {
 		if a.compSearch != "" && !strings.Contains(
@@ -428,7 +441,7 @@ func (a *editorApp) variables(c *ui.Context) {
 	if a.newVarType == "" {
 		a.newVarType = "color"
 	}
-	components.Text(c, "VARIABLES").FontSize(11).LetterSpacing(.8).TextColor(appPalette(c).muted)
+	components.Text(c, "VARIABLES").FontSize(12).FontWeight(500).TextColor(appPalette(c).muted)
 	if missing := s.BindingErrors(); len(missing) > 0 {
 		components.Text(c, strings.Join(missing, "\n")).Wrap()
 	}
@@ -530,8 +543,8 @@ func (a *editorApp) layerRow(c *ui.Context, e *ble.Expanded, id string, depth, i
 		}
 	}
 	hidden := !e.Node.BoolOr("enabled", true)
-	row := ui.Row(c.Key("layer-"+id)).MinHeight(26).Gap(3).AlignItems(ui.Center).FillWidth().
-		Padding(0, 4, 0, float32(4+depth*12)).Radius(4)
+	row := ui.Row(c.Key("layer-"+id)).MinHeight(26).Gap(8).AlignItems(ui.Center).FillWidth().
+		Padding(0, 8, 0, float32(4+depth*12)).Radius(6)
 	hovered := row.Hovered()
 	if hovered {
 		s.layerHover = id
@@ -570,15 +583,15 @@ func (a *editorApp) layerRow(c *ui.Context, e *ble.Expanded, id string, depth, i
 		} else {
 			lbl := components.Button(c, "", components.ButtonGhost).Label("Select layer " + e.Node.Label()).Grow(1).MinWidth(0).Padding(0).Height(24)
 			lbl.Children(func() {
-				ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 					iconColor, textColor := appPalette(c).muted, appPalette(c).text
 					if sel {
 						iconColor, textColor = appPalette(c).accent, appPalette(c).accent
 					}
 					components.Icon(c, layerIcon(e.Node)).Size(14, 14).TextColor(iconColor)
-					components.Text(c, e.Node.Label()).Grow(1).MinWidth(0).SingleLine().TextColor(textColor)
+					components.Text(c, e.Node.Label()).FontSize(14).Grow(1).MinWidth(0).SingleLine().TextColor(textColor)
 					if flat && e.Parent != nil {
-						components.Text(c, e.Parent.Node.Label()).FontSize(11).TextColor(appPalette(c).muted).MinWidth(0).SingleLine()
+						components.Text(c, e.Parent.Node.Label()).FontSize(12).TextColor(appPalette(c).muted).MinWidth(0).SingleLine()
 					}
 				})
 			})
@@ -1055,6 +1068,10 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 		s.updateHover()
 		return true
 	case ui.InputKeyDown:
+		if ev.Key == ui.KeyEscape && a.browser.open {
+			a.closeBrowserOnEscape()
+			return true
+		}
 		if ev.Key == ui.KeySpace && !ev.Repeat {
 			s.spaceDown = true
 			s.updateHover()
@@ -1210,17 +1227,17 @@ func (a *editorApp) settingsSection(c *ui.Context) {
 	ui.Column(c).FillWidth().Gap(16).Children(func() {
 		components.Text(c, "EDITOR SETTINGS").FontSize(12).TextColor(p.muted)
 		labelled("Nudge (px)", func() {
-			components.NumberInput(c, &appPrefs.NudgeSmall, 0.1, 100, 0.5, hideStepper).FillWidth().Height(30).Label("Nudge (px)").OnChange(func() { appPrefs.save() })
+			components.NumberInput(c, &appPrefs.NudgeSmall, 0.1, 100, 0.5, hideStepper).FillWidth().Height(30).Background(p.raised).FontSize(14).Label("Nudge (px)").OnChange(func() { appPrefs.save() })
 		})
 		labelled("Shift-nudge (px)", func() {
-			components.NumberInput(c, &appPrefs.NudgeBig, 1, 200, 1, hideStepper).FillWidth().Height(30).Label("Shift-nudge (px)").OnChange(func() { appPrefs.save() })
+			components.NumberInput(c, &appPrefs.NudgeBig, 1, 200, 1, hideStepper).FillWidth().Height(30).Background(p.raised).FontSize(14).Label("Shift-nudge (px)").OnChange(func() { appPrefs.save() })
 		})
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
-			components.Checkbox(c, &appPrefs.WheelZoom, "Scroll to zoom").OnChange(func() { appPrefs.save() })
-			components.Checkbox(c, &appPrefs.InvertWheel, "Invert zoom direction").OnChange(func() { appPrefs.save() })
-			components.Checkbox(c, &appPrefs.SnapPixel, "Snap to pixel").OnChange(func() { appPrefs.save() })
-			components.Checkbox(c, &appPrefs.PixelGrid, "Pixel grid (⌘')").OnChange(func() { appPrefs.save() })
-			components.Checkbox(c, &appPrefs.ReduceMotion, "Reduce motion").OnChange(func() { appPrefs.save() })
+			components.Checkbox(c, &appPrefs.WheelZoom, "Scroll to zoom").FontSize(14).OnChange(func() { appPrefs.save() })
+			components.Checkbox(c, &appPrefs.InvertWheel, "Invert zoom direction").FontSize(14).OnChange(func() { appPrefs.save() })
+			components.Checkbox(c, &appPrefs.SnapPixel, "Snap to pixel").FontSize(14).OnChange(func() { appPrefs.save() })
+			components.Checkbox(c, &appPrefs.PixelGrid, "Pixel grid (⌘')").FontSize(14).OnChange(func() { appPrefs.save() })
+			components.Checkbox(c, &appPrefs.ReduceMotion, "Reduce motion").FontSize(14).OnChange(func() { appPrefs.save() })
 		})
 		labelled("Appearance", func() {
 			ap := appPrefs.Appearance
@@ -1556,16 +1573,16 @@ func (a *editorApp) importButtons(c *ui.Context) {
 func (a *editorApp) statusbar(c *ui.Context) {
 	s := a.cv
 	p := appPalette(c)
-	ui.Row(c).Height(28).FillWidth().Padding(0, 16).Gap(12).AlignItems(ui.Center).Background(p.panel).Border(1, p.border).BorderWidth(1, 0, 0, 0).Children(func() {
+	ui.Row(c).Height(24).FillWidth().Padding(0, 16).Gap(12).AlignItems(ui.Center).Background(p.bg).Border(1, p.border).BorderWidth(1, 0, 0, 0).Children(func() {
 		tool := "Select"
 		for _, t := range toolOrder {
 			if s.Tool == t.kind {
 				tool = t.label
 			}
 		}
-		components.Text(c, fmt.Sprintf("%.0f%% · %s", s.zoom*100, tool)).FontSize(11).TextColor(p.muted)
+		components.Text(c, fmt.Sprintf("%.0f%% · %s", s.zoom*100, tool)).FontSize(12).FontWeight(500).TextColor(p.muted)
 		if s.WS.Dirty {
-			components.Text(c, "Edited").FontSize(11).TextColor(p.muted)
+			components.Text(c, "Edited").FontSize(12).FontWeight(500).TextColor(p.muted)
 		}
 		status := s.Status
 		if status == "" {
@@ -1573,8 +1590,8 @@ func (a *editorApp) statusbar(c *ui.Context) {
 				status = errors[0]
 			}
 		}
-		components.Text(c, status).Grow(1).SingleLine().FontSize(11).TextColor(p.muted)
-		components.Text(c, fmt.Sprintf("Schema %s · %d nodes · %s", s.Doc.Version, s.Doc.NodeCount(), a.documentStatus())).SingleLine().FontSize(11).TextColor(p.muted)
+		components.Text(c, status).Grow(1).SingleLine().FontSize(12).FontWeight(500).TextColor(p.muted)
+		components.Text(c, fmt.Sprintf("Schema %s · %d nodes · %s", s.Doc.Version, s.Doc.NodeCount(), a.documentStatus())).SingleLine().FontSize(12).FontWeight(500).TextColor(p.muted)
 	})
 }
 
