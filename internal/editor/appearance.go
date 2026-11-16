@@ -6,19 +6,24 @@ import (
 	"github.com/oneo-me/onevra/source/theme"
 )
 
+// chromePalette is the app's colours, the Blueline design system's tokens:
+// bg is color.surface.page, muted color.text.secondary, tertiary
+// color.text.tertiary, strong color.border.strong and subtle
+// color.accent.subtle.
 type chromePalette struct {
-	bg, panel, raised, border, text, muted, accent, subtle, success, canvas, selected ui.Color
+	bg, panel, raised, border, strong, text, muted, tertiary, accent, subtle, success, canvas, selected ui.Color
 }
 
 func appPalette(c *ui.Context) chromePalette {
 	t := c.Theme()
 	p := chromePalette{
-		bg: t.Background, panel: ui.Hex("#FFFFFF"), raised: t.Surface, border: t.Border,
-		text: t.Text, muted: t.TextMuted, accent: t.Accent, canvas: ui.Hex("#E5E7EB"), selected: t.Selection,
+		bg: t.Background, panel: ui.Hex("#FFFFFF"), raised: t.Surface, border: t.Border, strong: ui.Hex("#B4BAC6"),
+		text: t.Text, muted: t.TextMuted, tertiary: ui.Hex("#6B7280"), accent: t.Accent, canvas: ui.Hex("#E5E7EB"), selected: t.Selection,
 		subtle: ui.Hex("#E4EBFF"), success: ui.Hex("#14944F"),
 	}
 	if t.Dark {
-		p.panel, p.subtle, p.success = ui.Hex("#16191F"), ui.Hex("#1B2747"), ui.Hex("#3DD68C")
+		p.panel, p.strong, p.tertiary, p.canvas = ui.Hex("#141416"), ui.Hex("#34343A"), ui.Hex("#8A8A92"), ui.Hex("#1A1A1D")
+		p.subtle, p.success = ui.Hex("#1B2747"), ui.Hex("#3DD68C")
 	}
 	return p
 }
@@ -77,9 +82,9 @@ func appearanceTheme(c *ui.Context) *ui.Theme {
 	}
 	t := theme.Onevra(c)
 	if t.Dark {
-		t.Background, t.Surface = ui.Hex("#0F1115"), ui.Hex("#262B35")
-		t.SurfaceHover, t.SurfacePressed = ui.Hex("#2F3541"), ui.Hex("#363C49")
-		t.Border, t.Text, t.TextMuted = ui.Hex("#363C49"), ui.Hex("#F2F4F8"), ui.Hex("#9AA3B2")
+		t.Background, t.Surface = ui.Hex("#0E0E10"), ui.Hex("#1E1E21")
+		t.SurfaceHover, t.SurfacePressed = ui.Hex("#26262A"), ui.Hex("#34343A")
+		t.Border, t.Text, t.TextMuted = ui.Hex("#26262A"), ui.Hex("#EDEDEF"), ui.Hex("#A1A1A9")
 	} else {
 		t.Background, t.Surface = ui.Hex("#F6F7F9"), ui.Hex("#E8EBF1")
 		t.SurfaceHover, t.SurfacePressed = ui.Hex("#DDE1E8"), ui.Hex("#CBD1DB")

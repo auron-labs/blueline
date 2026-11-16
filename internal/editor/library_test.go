@@ -19,11 +19,11 @@ func TestDashboardLibraries(t *testing.T) {
 	appPrefs.Appearance = "light"
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
 	var opened string
-	d := &dashboard{projectIndex: -1, librariesOpen: true}
+	d := &dashboard{}
 	d.libs = librarySection{store: store, storeReady: true, open: func(path string) error { opened = path; return nil }}
 	d.libs.refresh(true)
-	tt := ui.NewTester(d.projectsView, 1200, 800)
-	if !tt.HasText("Libraries") || !tt.HasText("No component libraries yet. Build one once, use it in any project.") {
+	tt := librariesTester(d, 1200, 800)
+	if !tt.HasText("LIBRARIES") || !tt.HasText("No component libraries yet. Build one once, use it in any project.") {
 		t.Fatalf("empty state: %v", tt.Texts())
 	}
 	if err := tt.Click("New library"); err != nil {
@@ -110,10 +110,10 @@ func TestDashboardOffersEachStarterLibraryOnce(t *testing.T) {
 	t.Cleanup(func() { appPrefs = before })
 	appPrefs.Appearance = "light"
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
-	d := &dashboard{projectIndex: -1, librariesOpen: true}
+	d := &dashboard{}
 	d.libs = librarySection{store: store, storeReady: true}
 	d.libs.refresh(true)
-	tt := ui.NewTester(d.projectsView, 1200, 800)
+	tt := librariesTester(d, 1200, 800)
 	for _, starter := range seed.Starters {
 		if !tt.HasText("Add " + starter.Name) {
 			t.Fatalf("no offer for %s: %v", starter.Name, tt.Texts())
@@ -132,4 +132,23 @@ func TestDashboardOffersEachStarterLibraryOnce(t *testing.T) {
 		t.Fatalf("only the installed starter's offer must go: %v", tt.Texts())
 	}
 	saveLibraryShot(t, tt, "dashboard-starter-installed.png")
+}
+
+// librariesTester shows Home's Libraries section with its dialogs.
+func librariesTester(d *dashboard, width, height int) *ui.Tester {
+	return ui.NewTester(func(c *ui.Context) {
+		applyAppearance(c)
+		ui.Column(c).Fill().Padding(24).Children(func() { d.librariesSection(c) })
+		d.newLibraryDialog(c)
+		d.deleteLibraryDialog(c)
+	}, width, height)
+}
+
+// projectLibrariesTester shows the libraries of the dashboard's first project,
+// as its Libraries dialog does.
+func projectLibrariesTester(d *dashboard, height int) *ui.Tester {
+	return ui.NewTester(func(c *ui.Context) {
+		applyAppearance(c)
+		ui.Column(c).Fill().Padding(24).Children(func() { d.projectLibrariesView(c, d.projects[0]) })
+	}, 1280, height)
 }

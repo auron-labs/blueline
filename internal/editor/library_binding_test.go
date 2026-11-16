@@ -12,8 +12,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // bindingProject is a registered project with a design system (Acme, a brand
@@ -339,8 +337,8 @@ func TestBindingEditorOnProjectLibraries(t *testing.T) {
 	if err := sys.Save(); err != nil {
 		t.Fatal(err)
 	}
-	d := &dashboard{projects: []projects.Project{b.project}, projectIndex: 0}
-	tt := ui.NewTester(d.projectsView, 1280, 900)
+	d := &dashboard{projects: []projects.Project{b.project}}
+	tt := projectLibrariesTester(d, 900)
 	chooseMenuItem(t, tt, "Actions for Kit", "Bind tokens")
 	if !tt.HasText("$primary") || !tt.HasText("$radius") || !tt.HasText("color · default · #2563EB") {
 		t.Fatalf("contract rows missing: %v", tt.Texts())

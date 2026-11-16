@@ -77,7 +77,7 @@ func equalFontUse(a, b session.MissingFontUse) bool {
 	return a.Family == b.Family && slices.Equal(a.NodeIDs, b.NodeIDs)
 }
 
-func TestDashboardMarksDesignsWithMissingFonts(t *testing.T) {
+func TestProjectTabMarksDesignsWithMissingFonts(t *testing.T) {
 	installed := installedFamily(t)
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, ".blueline"), 0o755); err != nil {
@@ -96,19 +96,22 @@ func TestDashboardMarksDesignsWithMissingFonts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &dashboard{grid: true, thumbs: map[string]*docThumb{}, projects: []projects.Project{project}, projectIndex: 0, designs: designs}
-	tt := ui.NewTester(d.projectsView, 1440, 900)
-	if !tt.HasText("Missing fonts: Nonexistent Sans") {
-		t.Errorf("no marker in %v", tt.Texts())
+	a := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &harnessDocument{}, nav: editorNavigation{
+		projects: []projects.Project{project}, projectsLoaded: true, current: &project, designs: designs,
+	}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		applyAppearance(c)
+		ui.Column(c).Fill().Children(func() { a.projectPanel(c) })
+	}, 320, 700)
+	notice := "Missing fonts: Nonexistent Sans. Used by 1 design; fallbacks are shown instead."
+	if !tt.HasText(notice) {
+		t.Fatalf("no notice in %v", tt.Texts())
 	}
-	count := 0
-	for _, text := range tt.Texts() {
-		if strings.HasPrefix(text, "Missing fonts") {
-			count++
-		}
+	if err := tt.Click("Dismiss missing fonts notice"); err != nil {
+		t.Fatal(err)
 	}
-	if count != 1 {
-		t.Errorf("%d markers, want only the bad design's", count)
+	if tt.HasText(notice) {
+		t.Fatal("the notice stayed after it was dismissed")
 	}
 }
 

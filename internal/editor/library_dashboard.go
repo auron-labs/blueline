@@ -1,13 +1,11 @@
 package editor
 
-// library_dashboard.go: the dashboard's Libraries page, which lists the
-// global component libraries and creates, opens, deletes, exports and
-// imports them.
+// library_dashboard.go: Home's Libraries section, which lists the global
+// component libraries and creates, opens, deletes, exports and imports them.
 
 import (
 	"blueline/internal/libraries"
 	"blueline/internal/libraries/seed"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -19,7 +17,7 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
-// librarySection is the dashboard's state for the Libraries section.
+// librarySection is Home's state for the Libraries section.
 type librarySection struct {
 	store        libraries.Store
 	storeReady   bool
@@ -72,65 +70,75 @@ func (l *librarySection) create() (libraries.Library, error) {
 func (d *dashboard) openLibrary(lib libraries.Library) {
 	open := d.libs.open
 	if open == nil {
-		open = func(path string) error { _, err := docs.Open(path); return err }
+		open = func(path string) error {
+			if _, err := docs.Open(path); err != nil {
+				return fmt.Errorf("open %s: %w", filepath.Base(path), err)
+			}
+			appWindow.leaveHome()
+			return nil
+		}
 	}
 	if err := open(lib.Path); err != nil {
 		d.libs.err = err.Error()
 	}
 }
 
-// librariesPage is the Libraries destination: every global library, with
-// import and new in the header and the actions of each in its menu.
-func (d *dashboard) librariesPage(c *ui.Context) {
-	colors := appPalette(c)
+// librariesSection lists every global library on Home, with import and new
+// in its header, opening one when chosen and its actions in its right-click
+// menu. Bundled starters not added yet are offered below.
+func (d *dashboard) librariesSection(c *ui.Context) {
+	p := appPalette(c)
 	d.libs.refresh(false)
-	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Text(c, "Libraries").FontSize(28).Bold().Grow(1)
-		components.IconButton(c, lucide.FolderInput(), "Import library", components.IconButtonPlain).Size(28, 28).Border(1, colors.border).OnClick(d.importLibrary)
-		components.IconButton(c, lucide.Plus(), "New library", components.IconButtonPlain).Size(28, 28).Border(1, colors.border).OnClick(func() { d.libs.newOpen, d.libs.newName, d.libs.err = true, "", "" })
-	})
-	if len(d.libs.items) == 0 {
-		components.Text(c, "No component libraries yet. Build one once, use it in any project.").Wrap().FontSize(12).TextColor(colors.muted)
-	}
-	if d.libs.storeReady {
-		for _, starter := range seed.Starters {
-			if !d.libs.store.StarterInstalled(starter) {
-				d.starterOffer(c, starter)
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			overline(c, "LIBRARIES")
+			ui.Box(c).Grow(1)
+			iconButton(c, lucide.FolderOpen(), "Import library").OnClick(d.importLibrary)
+			iconButton(c, lucide.Plus(), "New library").OnClick(func() { d.libs.newOpen, d.libs.newName, d.libs.err = true, "", "" })
+		})
+		if len(d.libs.items) == 0 {
+			components.Text(c, "No component libraries yet. Build one once, use it in any project.").Wrap().FontSize(12).FontWeight(500).TextColor(p.tertiary)
+		}
+		for _, lib := range d.libs.items {
+			row := components.Button(c.Key("library-"+lib.ID), "", components.ButtonGhost).Label("Open library "+lib.Name).
+				FillWidth().Padding(8, 16).Radius(10).Background(p.panel).Border(1, p.border).Justify(ui.Start).Disabled(lib.Err != nil)
+			row.ContextMenu(func(m *ui.Menu) { d.libraryMenu(m, lib) })
+			row.Children(func() {
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+					components.Icon(c, lucide.Library()).Size(16, 16).TextColor(p.text)
+					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+						components.Text(c, lib.Name).FontSize(12).FontWeight(500).SingleLine()
+						if lib.Err != nil {
+							components.Text(c, "Unavailable: "+lib.Err.Error()).Wrap().FontSize(12).FontWeight(500).TextColor(c.Theme().Warning)
+						} else {
+							components.Text(c, fmt.Sprintf("Revision %d · %d tokens", lib.Revision, lib.Contract)).FontSize(12).FontWeight(500).TextColor(p.muted).SingleLine()
+						}
+					})
+				})
+			}).OnClick(func() { d.openLibrary(lib) })
+		}
+		if d.libs.storeReady {
+			for _, starter := range seed.Starters {
+				if !d.libs.store.StarterInstalled(starter) {
+					d.starterOffer(c, starter)
+				}
 			}
 		}
-	}
-	ui.Column(c).FillWidth().Gap(4).Children(func() {
-		for _, lib := range d.libs.items {
-			ui.Row(c.Key("library-" + lib.ID)).FillWidth().Gap(8).Padding(8).Radius(6).Background(colors.raised).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, lucide.Library()).Size(20, 20).TextColor(colors.muted)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					components.Button(c, lib.Name, components.ButtonGhost).Label("Open library " + lib.Name).Padding(0).MinWidth(0).AlignItems(ui.Start).Justify(ui.Start).TextAlign(ui.Start).Disabled(lib.Err != nil).OnClick(func() { d.openLibrary(lib) })
-					if lib.Err != nil {
-						components.Text(c, "Unavailable: "+lib.Err.Error()).Wrap().FontSize(12).TextColor(c.Theme().Warning)
-					} else {
-						components.Text(c, fmt.Sprintf("Revision %d · %d tokens", lib.Revision, lib.Contract)).FontSize(12).TextColor(colors.muted).SingleLine()
-					}
-				})
-				components.IconButton(c, lucide.Ellipsis(), "Actions for "+lib.Name, components.IconButtonPlain).Size(28, 28).Border(1, colors.border).PopoverMenuButton(func(m *ui.Menu) { d.libraryMenu(m, lib) })
-			})
+		if d.libs.err != "" {
+			components.Text(c, d.libs.err).Wrap().FontSize(12).TextColor(c.Theme().Danger)
 		}
 	})
-	if d.libs.err != "" {
-		components.Text(c, d.libs.err).Wrap().FontSize(12).TextColor(c.Theme().Danger)
-	}
 }
 
-// starterOffer invites the user to install a bundled starter library. It
-// is shown only while the store has no copy, so it never replaces one.
+// starterOffer invites the person to add a bundled starter library. It is
+// shown only while the store has no copy, so it never replaces one.
 func (d *dashboard) starterOffer(c *ui.Context, starter seed.Starter) {
-	colors := appPalette(c)
-	ui.Column(c.Key("starter-library-" + starter.Key)).FillWidth().Gap(12).Padding(16).Radius(10).Background(colors.raised).Children(func() {
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			components.Text(c, starter.Name).Bold()
-			components.Text(c, starter.Summary).Wrap().FontSize(12).TextColor(colors.muted)
-		})
+	p := appPalette(c)
+	ui.Column(c.Key("starter-library-"+starter.Key)).FillWidth().Gap(8).Padding(12).Radius(10).Background(p.panel).Border(1, p.border).Children(func() {
+		components.Text(c, starter.Name).FontSize(13).FontWeight(600)
+		components.Text(c, starter.Summary).Wrap().FontSize(12).FontWeight(500).TextColor(p.tertiary)
 		ui.Row(c).Children(func() {
-			components.Button(c, "Add "+starter.Name, components.ButtonOutline).OnClick(func() { d.addStarterLibrary(starter) })
+			secondaryButton(c, "Add starter library").Label("Add " + starter.Name).OnClick(func() { d.addStarterLibrary(starter) })
 		})
 	})
 }
@@ -150,8 +158,8 @@ func (d *dashboard) libraryMenu(m *ui.Menu, lib libraries.Library) {
 	if m.Item("Export…").Disabled(lib.Err != nil).Chosen() {
 		d.exportLibrary(lib)
 	}
-	if m.Item("Show in folder").Chosen() {
-		d.openProjectFolder(lib.Dir)
+	if m.Item(revealLabel()).Chosen() {
+		mygo.Shell.ShowItemInFolder(lib.Dir)
 	}
 	if m.Item("Delete…").Chosen() {
 		d.libs.deleteOpen, d.libs.deleteTarget, d.libs.err = true, lib, ""
@@ -203,22 +211,8 @@ func (d *dashboard) deleteLibraryDialog(c *ui.Context) {
 	})
 }
 
-func (d *dashboard) chooseFolder(title string) string {
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: d.win, Title: title, Directory: true})
-	if err != nil {
-		if !errors.Is(err, mygo.ErrCanceled) {
-			d.libs.err = err.Error()
-		}
-		return ""
-	}
-	if len(paths) == 0 {
-		return ""
-	}
-	return paths[0]
-}
-
 func (d *dashboard) importLibrary() {
-	src := d.chooseFolder("Import library folder")
+	src := chooseFolder(d.win, "Import library folder")
 	if src == "" {
 		return
 	}
@@ -230,7 +224,7 @@ func (d *dashboard) importLibrary() {
 }
 
 func (d *dashboard) exportLibrary(lib libraries.Library) {
-	parent := d.chooseFolder("Export library into folder")
+	parent := chooseFolder(d.win, "Export library into folder")
 	if parent == "" {
 		return
 	}

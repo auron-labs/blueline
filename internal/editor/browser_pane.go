@@ -309,13 +309,7 @@ func (a *editorApp) browserTools(c *ui.Context, p chromePalette, device browserD
 // stage, above a caption naming the page and its size.
 func (a *editorApp) browserViewport(c *ui.Context, p chromePalette, view browserView) {
 	b := &a.browser
-	// The design system's surface.canvas; the editor canvas stays light in
-	// both appearances, so the palette's canvas colour does not fit here.
-	backdrop := ui.Hex("#E5E7EB")
-	if c.Theme().Dark {
-		backdrop = ui.Hex("#1D2027")
-	}
-	ui.Column(c).Grow(1).FillWidth().MinHeight(0).Background(backdrop).Padding(24).Gap(8).Children(func() {
+	ui.Column(c).Grow(1).FillWidth().MinHeight(0).Background(p.canvas).Padding(24).Gap(8).Children(func() {
 		stage := ui.ScrollBoth(c.Key("browser-stage")).Grow(1).FillWidth().MinHeight(0)
 		// The page's 1px border is inside its element's size.
 		r := stage.LayoutBounds()

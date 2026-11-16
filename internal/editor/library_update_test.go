@@ -40,7 +40,7 @@ func useStore(t *testing.T, b *bindingProject) *dashboard {
 	before := appTools
 	appTools = b.h
 	t.Cleanup(func() { appTools = before })
-	d := &dashboard{projects: []projects.Project{b.project}, projectIndex: 0}
+	d := &dashboard{projects: []projects.Project{b.project}}
 	d.libs.store, d.libs.storeReady = b.store, true
 	return d
 }
@@ -115,7 +115,7 @@ func TestLibraryUpdateViewOnTheProjectPage(t *testing.T) {
 	b := newBindingProject(t)
 	b.bind("primary", "brand")
 	d := useStore(t, b)
-	tt := ui.NewTester(d.projectsView, 1280, 900)
+	tt := projectLibrariesTester(d, 900)
 	tt.Advance(200 * time.Millisecond)
 	if tt.HasText("Update available") || tt.HasText("1 library update") {
 		t.Fatalf("an up to date library shows a badge: %v", tt.Texts())
@@ -187,7 +187,7 @@ func TestLibraryUpdateViewFlagsBreakingAndLocalChanges(t *testing.T) {
 		g.AddChild(nil, &ble.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "name": "Card", "fill": "#FFFFFF", "width": 50, "height": 50}})
 	})
 	d := useStore(t, b)
-	tt := ui.NewTester(d.projectsView, 1280, 900)
+	tt := projectLibrariesTester(d, 900)
 	tt.Frame()
 	if !tt.HasText("Modified locally") {
 		t.Fatalf("local modification not shown: %v", tt.Texts())

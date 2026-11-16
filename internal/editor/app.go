@@ -50,6 +50,7 @@ type editorApp struct {
 	agent             agentPanel // the panel of an editor outside a window, as in tests
 	space             *workspace // the project workspace the design is a tab of
 	sidebarTab        string
+	fontsDismissed    bool   // the Project tab's missing-fonts notice was closed
 	inspectorTab      string // "" or "Design" is the inspector; "Project" lists designs and systems
 	inspectorSettings bool
 	catalogue         catalogueState
@@ -77,8 +78,8 @@ func (a *editorApp) view(c *ui.Context) {
 	a.cv.layerHover = ""
 	ui.Column(c).Fill().Background(appPalette(c).bg).Children(func() {
 		ui.Row(c).Grow(1).MinHeight(0).Children(func() {
-			if a.space != nil && a.space.window.hasRail() {
-				a.projectRail(c)
+			if a.space != nil {
+				a.space.window.projectRail(c, a.space)
 			}
 			ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
 				a.documentbar(c)
@@ -704,8 +705,9 @@ func (s *canvas) dropOnLayer(target *ble.Expanded, fromPath string, after bool) 
 
 func (a *editorApp) canvas(c *ui.Context) {
 	ui.Column(c).Grow(1).FillHeight().Clip().Children(func() {
+		ink := newCanvasInk(c)
 		el := ui.Column(c).Grow(1).FillHeight().Background(appPalette(c).canvas).Clip().
-			Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r) }).
+			Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r, ink) }).
 			HandleInput(func(ev ui.InputEvent) bool { return a.canvasInput(c, ev) }).
 			Focusable().
 			Cursor(a.cv.cursor).
@@ -790,7 +792,19 @@ func (a *editorApp) textEditOverlay(c *ui.Context, canvasEl ui.Element) {
 	})
 }
 
-func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect) {
+// canvasInk is the colour of what the editor draws on the canvas outside the
+// design: the boards' names and the pixel grid, which follow the canvas's
+// appearance.
+type canvasInk struct{ label, grid ui.Color }
+
+func newCanvasInk(c *ui.Context) canvasInk {
+	if c.Theme().Dark {
+		return canvasInk{label: appPalette(c).tertiary, grid: ui.RGBA(237, 237, 239, 0.08)}
+	}
+	return canvasInk{label: ui.Hex("#5F636B"), grid: ui.RGBA(60, 64, 74, 0.14)}
+}
+
+func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	s := a.cv
 	s.UseMeasurer(render.Measurer{Painter: p})
 	s.viewW, s.viewH = float64(r.W), float64(r.H)
@@ -804,7 +818,7 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect) {
 		if appPrefs.PixelGrid && s.zoom >= 4 {
 			gx := mathMod(s.panX, s.zoom)
 			gy := mathMod(s.panY, s.zoom)
-			line := ui.RGBA(60, 64, 74, 0.14)
+			line := ink.grid
 			for x := float32(gx); x < r.W; x += float32(s.zoom) {
 				p.Line(r.X+x, r.Y, r.X+x, r.Y+r.H, 1, line)
 			}
@@ -830,7 +844,7 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect) {
 
 		s.paintScene(p, r)
 
-		p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() { a.drawChrome(p, ui.Rect{W: r.W, H: r.H}) })
+		p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() { a.drawChrome(p, ui.Rect{W: r.W, H: r.H}, ink) })
 	})
 }
 
@@ -844,14 +858,14 @@ func mathMod(v, m float64) float64 {
 
 // drawChrome paints selection outlines, handles, marquee and guides in
 // screen space.
-func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect) {
+func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	s := a.cv
 	accent := ui.Hex("#087CFA")
 	for _, e := range s.layout().Roots {
 		if e.Node.Type == "frame" && !e.Node.Reusable() {
 			if b, ok := s.layout().Boxes[e]; ok {
 				r2 := s.scrRect(b)
-				drawFrameLabel(p, r2.X, r2.Y-20, r2.W, e.Node.Label())
+				drawFrameLabel(p, r2.X, r2.Y-20, r2.W, e.Node.Label(), ink.label)
 			}
 		}
 	}
@@ -1599,7 +1613,6 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	s := newCanvas(doc.Content())
 	if p := doc.Path(); p != "" {
 		s.Doc.SetDir(filepath.Dir(p))
-		addRecent(p)
 		s.LoadDocumentFonts()
 		s.reportMissingFiles()
 		s.savedVersion = versionBeforeOpening(doc, s.Doc)
@@ -1614,7 +1627,6 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 		s.WS.Dirty = st.Edited
 		if st.Path != "" {
 			s.Doc.SetDir(filepath.Dir(st.Path))
-			addRecent(st.Path)
 		}
 		s.refreshSavedSystem(st.Path, st.Conflict, st.Deleted)
 	})

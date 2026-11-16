@@ -25,6 +25,9 @@ type Project struct {
 	Name       string `json:"name"`
 	Path       string `json:"path"`
 	LastDesign string `json:"lastDesign,omitempty"`
+	// Opened is when the project was last shown in the app; zero for a
+	// project registered before it was recorded.
+	Opened time.Time `json:"opened,omitzero"`
 }
 
 // ForDocument is the registered project whose .blueline folder holds the design at
@@ -736,6 +739,53 @@ func SaveSelected(path string) error {
 		return err
 	}
 	return os.WriteFile(p, []byte(path), 0o600)
+}
+
+// MarkOpened records that the project at path, as the app keys it, was shown
+// now. A path that is no registered project is ignored.
+func MarkOpened(path string, now time.Time) error {
+	ps, err := Load()
+	if err != nil {
+		return err
+	}
+	for i, p := range ps {
+		if ble.CanonicalDocumentPath(p.Path) == ble.CanonicalDocumentPath(path) {
+			ps[i].Opened = now
+			return Save(ps)
+		}
+	}
+	return nil
+}
+
+// DesignToOpen is the design a project opens with when none of its designs
+// is open: the one it showed last, else its first design, else its first
+// design system, else a new design it creates.
+func DesignToOpen(p Project) (string, error) {
+	designs, err := DiscoverDesigns(p)
+	if err != nil {
+		return "", err
+	}
+	var system string
+	for _, d := range designs {
+		switch {
+		case d.Err != nil:
+		case p.LastDesign != "" && filepath.Base(d.Path) == p.LastDesign:
+			return d.Path, nil
+		case d.System:
+			if system == "" {
+				system = d.Path
+			}
+		}
+	}
+	for _, d := range designs {
+		if d.Err == nil && !d.System {
+			return d.Path, nil
+		}
+	}
+	if system != "" {
+		return system, nil
+	}
+	return CreateDesign(p)
 }
 
 func RememberDesign(path string) error {

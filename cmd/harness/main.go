@@ -39,8 +39,8 @@ func main() {
 		return sized(name, 360, 734, editor.HarnessAgentSidebar(state))
 	}
 	all := []mygomcp.Fixture{
-		fixture("Dashboard", editor.HarnessDashboard),
-		sized("Dashboard design", 1138, 944, editor.HarnessDashboard),
+		sized("Home", 1440, 900, editor.HarnessHome),
+		sized("Home first run", 1440, 900, editor.HarnessHomeFirstRun),
 		fixture("Editor", editor.HarnessEditor),
 		sized("Editor window", 1600, 900, editor.HarnessEditor),
 		sized("Inspector design", 1600, 900, editor.HarnessInspector("design")),

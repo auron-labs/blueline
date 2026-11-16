@@ -159,10 +159,10 @@ func TestProjectLibrariesDashboardAndAssets(t *testing.T) {
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
 	libraryWithButton(t, store, "Kit")
 	p := newProjectDir(t)
-	d := &dashboard{projects: []projects.Project{p}, projectIndex: 0}
+	d := &dashboard{projects: []projects.Project{p}}
 	d.libs = librarySection{store: store, storeReady: true}
 	d.libs.refresh(true)
-	tt := ui.NewTester(d.projectsView, 1280, 800)
+	tt := projectLibrariesTester(d, 800)
 	if !tt.HasText("No component libraries in this project yet.") {
 		t.Fatalf("empty state: %v", tt.Texts())
 	}

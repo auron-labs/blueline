@@ -436,3 +436,68 @@ func TestWatchDesignsPublishesOnlyChanges(t *testing.T) {
 		t.Fatalf("idle watcher published %d times, want 1", n)
 	}
 }
+
+func TestDesignToOpenPrefersLastThenFirstDesignThenSystemThenNew(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root := t.TempDir()
+	ps, _, err := Register(nil, "Example", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := ps[0]
+	dir := DesignDir(root)
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	created, err := DesignToOpen(p)
+	if err != nil || filepath.Base(created) != "Untitled.ble" {
+		t.Fatalf("empty project opened %q, %v; want a new Untitled design", created, err)
+	}
+	if err := os.Remove(created); err != nil {
+		t.Fatal(err)
+	}
+
+	write("Brand.lib.ble", `{"version":"1","children":[],"blueline":{"schemaVersion":1,"designSystem":{"title":"Brand"}}}`)
+	if got, err := DesignToOpen(p); err != nil || filepath.Base(got) != "Brand.lib.ble" {
+		t.Fatalf("project with only a design system opened %q, %v", got, err)
+	}
+
+	write("b.ble", `{"version":"1","children":[]}`)
+	write("a.ble", `invalid`)
+	if got, err := DesignToOpen(p); err != nil || filepath.Base(got) != "b.ble" {
+		t.Fatalf("opened %q, %v; want the first readable design", got, err)
+	}
+
+	write("c.ble", `{"version":"1","children":[]}`)
+	p.LastDesign = "c.ble"
+	if got, err := DesignToOpen(p); err != nil || filepath.Base(got) != "c.ble" {
+		t.Fatalf("opened %q, %v; want the design shown last", got, err)
+	}
+	p.LastDesign = "gone.ble"
+	if got, err := DesignToOpen(p); err != nil || filepath.Base(got) != "b.ble" {
+		t.Fatalf("opened %q, %v; a missing last design should fall back to the first", got, err)
+	}
+}
+
+func TestMarkOpenedRecordsTheTime(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root := t.TempDir()
+	if _, _, err := Register(nil, "Example", root); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 11, 14, 9, 30, 0, 0, time.UTC)
+	if err := MarkOpened(root, at); err != nil {
+		t.Fatal(err)
+	}
+	ps, err := Load()
+	if err != nil || len(ps) != 1 || !ps[0].Opened.Equal(at) {
+		t.Fatalf("opened = %v, %v", ps, err)
+	}
+	if err := MarkOpened(t.TempDir(), at.Add(time.Hour)); err != nil {
+		t.Fatalf("an unregistered folder: %v", err)
+	}
+}

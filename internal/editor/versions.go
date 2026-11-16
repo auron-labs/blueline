@@ -8,10 +8,13 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/errreport"
 	"blueline/internal/history"
+	"blueline/internal/render"
+	"blueline/internal/session"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"image"
 	"log"
 	"os"
 	"path/filepath"
@@ -308,4 +311,22 @@ func formatVersionTime(t, now time.Time) string {
 		return t.Format("Jan 2, 2006, 15:04")
 	}
 	return t.Format("Jan 2, 15:04")
+}
+
+// renderDocPreview renders d scaled into w×h device pixels, white on
+// transparent, via a headless view so it shares the editor's painter.
+func renderDocPreview(d *ble.Document, w, h int) *image.RGBA {
+	return session.RenderOffscreen(float64(w), float64(h), ui.RGB(255, 255, 255), func(p *ui.Painter, r ui.Rect) {
+		laid := d.Layout(render.Measurer{Painter: p})
+		b, ok := laid.Bounds()
+		if !ok || b.W <= 0 || b.H <= 0 {
+			return
+		}
+		s := min(float64(r.W-16)/b.W, float64(r.H-16)/b.H, 1)
+		tx := r.X + (r.W-float32(b.W*s))/2 - float32(b.X*s)
+		ty := r.Y + (r.H-float32(b.H*s))/2 - float32(b.Y*s)
+		p.Transform(ui.Scaling(float32(s), float32(s)).Then(ui.Translation(tx, ty)), 0, 0, func() {
+			render.Draw(d, p, laid.Boxes, laid.Roots, render.Measurer{Painter: p}, render.NewImageCache(), s)
+		})
+	})
 }

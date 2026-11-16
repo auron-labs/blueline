@@ -71,7 +71,7 @@ The full index is in [docs/README.md](docs/README.md).
 ## Storage, privacy and scope
 
 - Project designs are files in `<project>/.blueline/`. They stay in your project folder.
-- The project list, recent files, selected project and editor preferences live in Blueline's folder under your operating system's configuration directory: `~/Library/Application Support/blueline` on macOS, and `$XDG_CONFIG_HOME/blueline` or `~/.config/blueline` on Linux.
+- The project list, selected project and editor preferences live in Blueline's folder under your operating system's configuration directory: `~/Library/Application Support/blueline` on macOS, and `$XDG_CONFIG_HOME/blueline` or `~/.config/blueline` on Linux.
 - There are no accounts, paid tiers or collaboration service.
 - Error reporting to Sentry is off in builds made without a `SENTRY_DSN`. See [Development](docs/development.md#error-reporting).
 - When you use the Agent panel, your request and attached files go to the model service of the agent you chose. See [what is sent](docs/agent.md#what-is-sent-to-the-model-service).

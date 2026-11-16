@@ -37,7 +37,7 @@ func TestDocumentStateStatus(t *testing.T) {
 	}
 }
 
-func TestNavigationStandaloneAndProjectSwitcher(t *testing.T) {
+func TestNavigationStandalone(t *testing.T) {
 	a := &editorApp{nav: editorNavigation{projects: []projects.Project{{Name: "Actual project", Path: "/work/actual"}}}}
 	tt := ui.NewTester(func(c *ui.Context) {
 		applyAppearance(c)
@@ -45,18 +45,6 @@ func TestNavigationStandaloneAndProjectSwitcher(t *testing.T) {
 	}, 900, 500)
 	if !tt.HasText("This document is outside a registered project.") {
 		t.Fatalf("standalone context missing: %v", tt.Texts())
-	}
-	if err := tt.Click("Switch project"); err != nil {
-		t.Fatal(err)
-	}
-	if !tt.HasText("Actual project") || !tt.HasText("/work/actual") || !tt.HasText("All projects") || !tt.HasText("Add project…") {
-		t.Fatalf("switcher does not show real projects/actions: %v", tt.Texts())
-	}
-	if err := tt.Click("Switch project"); err != nil {
-		t.Fatal(err)
-	}
-	if a.nav.switcher {
-		t.Fatal("switcher did not close")
 	}
 }
 

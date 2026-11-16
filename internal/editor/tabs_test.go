@@ -4,21 +4,34 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
-func TestMonogram(t *testing.T) {
+func TestMonogramIsTheFirstTwoLetters(t *testing.T) {
 	for name, want := range map[string]string{
-		"blueline":      "BL",
-		"romlin-web":    "RW",
-		"docs-site":     "DS",
-		"marketing kit": "MK",
-		"My_App.v2":     "MA",
-		"x":             "X",
-		"émile":         "ÉM",
-		"":              "",
+		"blueline":            "BL",
+		"romlin-emu-monorepo": "RO",
+		"docs-site":           "DO",
+		"My_App.v2":           "MY",
+		"2fa kit":             "2F",
+		"x":                   "X",
+		"émile":               "ÉM",
+		"":                    "",
 	} {
 		if got := monogram(name); got != want {
 			t.Errorf("monogram(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// The projects of Home.ble and their colours there.
+func TestProjectColorComesFromTheName(t *testing.T) {
+	for name, want := range map[string]int{
+		"blueline": 6, "folio": 7, "removix": 8, "seepap": 4,
+		"romlin-emu-monorepo": 7, "budgetfly": 4, "rommarr": 6, "BlueLine": 6,
+	} {
+		if got := projectColorIndex(name); got != want {
+			t.Errorf("projectColorIndex(%q) = %d, want %d", name, got, want)
 		}
 	}
 }
@@ -76,38 +89,121 @@ func TestSwitchProjectShowsItsLastDesign(t *testing.T) {
 	}
 }
 
-func TestProjectLeavesRailWithItsLastDesign(t *testing.T) {
+func TestProjectStaysOnTheRailWithoutDesignsUntilClosed(t *testing.T) {
 	w := railWindow(map[string][]string{"a": {"a1.ble", "a2.ble"}, "b": {"b1.ble"}}, "a", "b")
 	a, b := w.spaces[0], w.spaces[1]
 	a.agent.running = true
+	a.last = a.tabs[0].doc
 
 	if next := a.remove(a.tabs[0]); next != a.tabs[0] || next.doc.State().Name != "a2.ble" {
 		t.Fatalf("closing a1 hands over to %v", next)
 	}
-	if len(w.spaces) != 2 {
-		t.Fatal("a project left the rail while it had designs")
+	if a.last != a.tabs[0].doc {
+		t.Fatal("the project's last design is still the closed one")
 	}
 	if next := a.remove(a.tabs[0]); next != nil {
 		t.Fatalf("closing the last design handed over to %v", next)
 	}
-	if len(w.spaces) != 1 || w.spaces[0] != b {
-		t.Fatalf("rail after closing project a: %d projects", len(w.spaces))
+	if len(w.spaces) != 2 || a.last != nil || a.agent.closed {
+		t.Fatalf("a project without designs left the rail or stopped its agent: %d projects, last %v", len(w.spaces), a.last)
 	}
-	if !a.agent.closed {
-		t.Fatal("the agent of a closed project is still running")
-	}
-	if !b.window.hasRail() {
-		t.Fatal("the window lost its rail")
+
+	w.closeProject(a)
+	if len(w.spaces) != 1 || w.spaces[0] != b || !a.agent.closed {
+		t.Fatalf("closing project a: %d projects, agent closed %v", len(w.spaces), a.agent.closed)
 	}
 }
 
-func TestDesignOutsideProjectHasNoRail(t *testing.T) {
-	w := &editorWindow{}
-	w.openSpace("", "")
-	if w.hasRail() {
-		t.Fatal("a design outside every project got a rail")
+func TestClosingAProjectWithDesignsWaitsForThemToClose(t *testing.T) {
+	w := railWindow(map[string][]string{"a": {"a1.ble"}, "b": {"b1.ble"}}, "a", "b")
+	a := w.spaces[0]
+	w.closeProject(a) // the stand-in designs do not close by themselves
+	if len(w.spaces) != 2 || !a.closing {
+		t.Fatal("a project left the rail before its designs closed")
 	}
-	if w.openSpace("", "") == w.spaces[0] {
+	a.remove(a.tabs[0])
+	if len(w.spaces) != 1 {
+		t.Fatal("a closing project stayed on the rail once its designs closed")
+	}
+}
+
+func TestDesignOutsideProjectHasATileOfItsOwn(t *testing.T) {
+	w := &editorWindow{}
+	for _, name := range []string{"Sketch.ble", "Untitled"} {
+		s := w.openSpace("", "")
+		s.tabs = append(s.tabs, &editorApp{doc: &harnessDocument{state: mygo.DocumentState{Name: name}}, space: s})
+	}
+	if len(w.spaces) != 2 || w.spaces[0] == w.spaces[1] {
 		t.Fatal("two designs outside every project share a workspace")
+	}
+	if got := w.spaces[0].title() + "," + w.spaces[1].title(); got != "Sketch,Untitled" {
+		t.Fatalf("tiles named %q, want the designs' names", got)
+	}
+	w.spaces[0].remove(w.spaces[0].tabs[0])
+	if len(w.spaces) != 1 || w.spaces[0].title() != "Untitled" {
+		t.Fatal("a design outside every project kept its tile after it closed")
+	}
+}
+
+func TestHomeHidesTheDesignUntilAProjectIsChosen(t *testing.T) {
+	w := railWindow(map[string][]string{"a": {"a1.ble"}, "b": {"b1.ble"}}, "a", "b")
+	w.home = true
+	if w.editor() != nil {
+		t.Fatal("Home shows an editor")
+	}
+	// The design of project a stays selected behind Home, so choosing a
+	// selects nothing new.
+	w.switchToIndex(0)
+	if w.home || w.editor() != w.spaces[0].tabs[0] {
+		t.Fatal("choosing the project shown behind Home did not leave Home")
+	}
+	w.home = true
+	w.switchToIndex(1)
+	if w.home || w.editor() != w.spaces[1].tabs[0] {
+		t.Fatal("choosing another project did not show its design")
+	}
+}
+
+func TestWindowWithoutDesignsShowsHome(t *testing.T) {
+	w := &editorWindow{shown: func() documentHandle { return nil }}
+	if w.home || w.editor() != nil {
+		t.Fatal("a window without designs shows an editor")
+	}
+}
+
+// closingDocument leaves its workspace when it closes, as a mygo document
+// does through makeWindow.
+type closingDocument struct {
+	harnessDocument
+	close func()
+}
+
+func (d *closingDocument) Close() { d.close() }
+
+func TestClosingAProjectFromItsTileMenu(t *testing.T) {
+	w := &editorWindow{}
+	var shown documentHandle
+	w.shown = func() documentHandle { return shown }
+	for _, name := range []string{"a", "b", "c"} {
+		s := w.openSpace("/code/"+name, name)
+		app := &editorApp{space: s}
+		doc := &closingDocument{harnessDocument: harnessDocument{state: mygo.DocumentState{Name: name + ".ble"}}}
+		doc.close = func() { s.remove(app) }
+		app.doc, s.last = doc, doc
+		s.tabs = append(s.tabs, app)
+	}
+	shown = w.spaces[0].last
+	tt := ui.NewTester(func(c *ui.Context) {
+		applyAppearance(c)
+		ui.Row(c).Fill().Children(func() { w.projectRail(c, w.active()) })
+	}, 400, 600)
+
+	chooseContextItem(t, tt, "Project a", "Close project")
+	if len(w.spaces) != 2 || tt.HasText("Project a") {
+		t.Fatalf("project a is still on the rail: %d projects, %v", len(w.spaces), tt.Texts())
+	}
+	chooseContextItem(t, tt, "Project b", "Close other projects")
+	if len(w.spaces) != 1 || w.spaces[0].name != "b" {
+		t.Fatalf("closing the other projects left %d", len(w.spaces))
 	}
 }

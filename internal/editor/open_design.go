@@ -27,7 +27,7 @@ func openDesignFile(project *projects.Project, path string) error {
 	if _, err := docs.Open(path); err != nil {
 		return err
 	}
-	addRecent(path)
+	appWindow.leaveHome()
 	return nil
 }
 

@@ -10,10 +10,10 @@ import (
 // frameLabelMinWidth keeps a label readable over a board too small to hold it.
 const frameLabelMinWidth = 48
 
-// drawFrameLabel paints a board's name on one line above it, ending in an
-// ellipsis where it would run past the board's on-screen width.
-func drawFrameLabel(p *ui.Painter, x, y, boardW float32, name string) {
-	span := ui.Span{Size: 11, Font: "Inter", Color: ui.Hex("#5F636B")}
+// drawFrameLabel paints a board's name on one line above it, in color, ending
+// in an ellipsis where it would run past the board's on-screen width.
+func drawFrameLabel(p *ui.Painter, x, y, boardW float32, name string, color ui.Color) {
+	span := ui.Span{Size: 11, Font: "Inter", Color: color}
 	width := max(boardW, frameLabelMinWidth)
 	span.Text = ellipsize(name, width, func(s string) float32 {
 		span.Text = s

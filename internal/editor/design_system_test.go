@@ -391,40 +391,53 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &dashboard{projects: ps, projectIndex: 0, designs: designs}
-	tt := ui.NewTester(d.projectsView, 1100, 900)
-	if !tt.HasText("Design systems") || !tt.HasText("Romlin") {
-		t.Fatalf("system not discoverable in projects.Project view: %v", tt.Texts())
-	}
-	saveSystemUIArtifact(t, tt, "system-projects.Project.png")
-	chooseMenuItem(t, tt, "Actions for Example", "New design system")
+	d := &dashboard{projects: ps}
+	tt := homeTester(t, d, 1100)
+	chooseContextItem(t, tt, "Example", "New design system…")
 	if !d.systemDialog.open || !tt.HasText("System name") {
-		t.Fatal("projects.Project action did not open the system creation form")
+		t.Fatal("the project's menu on Home did not open the system creation form")
 	}
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(200 * time.Millisecond)
-	chooseMenuItem(t, tt, "Actions for Romlin", "New design using this system")
-	if d.systemDialog.source != path || !tt.HasText("Initial mode") || !tt.HasText("Cabinet") {
-		t.Fatalf("new design must present an explicit starting mode: %v", tt.Texts())
+
+	tab := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &harnessDocument{}, nav: editorNavigation{
+		projects: ps, projectsLoaded: true, current: &ps[0], designs: designs,
+	}}
+	panel := ui.NewTester(func(c *ui.Context) {
+		applyAppearance(c)
+		ui.Column(c).Fill().Children(func() { tab.projectPanel(c) })
+	}, 320, 700)
+	if !panel.HasText("Design systems") || !panel.HasText(filepath.Base(path)) {
+		t.Fatalf("system not discoverable in the Project tab: %v", panel.Texts())
 	}
-	if err := tt.Click("Cabinet"); err != nil {
+	saveSystemUIArtifact(t, panel, "system-project-tab.png")
+
+	tab.systemDialog = newDesignUsingSystemDialog(ps[0], path)
+	dialog := ui.NewTester(func(c *ui.Context) {
+		applyAppearance(c)
+		tab.systemDialog.view(c, func() {})
+	}, 1100, 900)
+	if tab.systemDialog.source != path || !dialog.HasText("Initial mode") || !dialog.HasText("Cabinet") {
+		t.Fatalf("new design must present an explicit starting mode: %v", dialog.Texts())
+	}
+	if err := dialog.Click("Cabinet"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Console"); err != nil {
+	if err := dialog.Click("Console"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Console") {
+	if !dialog.HasText("Console") {
 		t.Fatal("chosen initial mode not displayed")
 	}
-	saveSystemUIArtifact(t, tt, "system-projects.Project-dialog.png")
+	saveSystemUIArtifact(t, dialog, "system-dialog.png")
 	appPrefs.Appearance = "dark"
-	tt.SetSize(980, 680)
-	if !tt.HasText("Console") || !tt.HasText("Create design") || !tt.HasText("Cancel") {
+	dialog.SetSize(980, 680)
+	if !dialog.HasText("Console") || !dialog.HasText("Create design") || !dialog.HasText("Cancel") {
 		t.Fatal("mode dialog lost its actions in a constrained dark window")
 	}
-	saveSystemUIArtifact(t, tt, "system-projects.Project-dialog-dark-small.png")
+	saveSystemUIArtifact(t, dialog, "system-dialog-dark-small.png")
 
 	doc := ble.NewDocument()
 	doc.SetDir(filepath.Dir(path))

@@ -15,7 +15,8 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		build func(string) (func(*ui.Context), func(), error)
 		texts []string
 	}{
-		{"dashboard", HarnessDashboard, []string{"Romlin", "Resume", "Design systems", "Missing fonts: Nonexistent Sans"}},
+		{"home", HarnessHome, []string{"Projects", "blueline", "Open · 2 files · agent running", "LIBRARIES"}},
+		{"home first run", HarnessHomeFirstRun, []string{"No projects yet", "Add project"}},
 		{"editor", HarnessEditor, []string{"romlin.ble", "Romlin library", "LAYERS"}},
 		{"agent", HarnessAgent, []string{"Agent conversations", "Create the settings design with the Romlin system", "Save", "GPT-6.1-Sol · Default"}},
 		{"agent working", HarnessAgentWorking, []string{"Bind the card fills to palette tokens", "Get app state"}},

@@ -27,7 +27,6 @@ type editorNavigation struct {
 	err            error
 	path           string
 	documentPath   string
-	switcher       bool
 	renaming       string // path of the open design whose file is being renamed
 	renameName     string
 	focus          string // desired focus, for the rename field
@@ -132,28 +131,23 @@ func (a *editorApp) activeProject() *projects.Project {
 	return nil
 }
 
-// documentbar is the bar above the editor: the way home and the project
-// switcher (which the project rail replaces), and a tab for each open design
-// of the project.
+// documentbar is the bar above the editor: a tab for each open design of the
+// project.
 func (a *editorApp) documentbar(c *ui.Context) {
 	p := appPalette(c)
-	ui.Row(c).FillWidth().Height(40).Padding(0, 16).Gap(8).AlignItems(ui.Center).
+	ui.Row(c).FillWidth().Height(40).Padding(0, 8).Gap(8).AlignItems(ui.Center).
 		Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
-		if a.space == nil || !a.space.window.hasRail() {
-			components.IconButton(c, lucide.House(), "Home", components.IconButtonPlain).Size(28, 28).OnClick(openDashboard)
-			a.projectSwitcher(c)
-			ui.Column(c).Width(1).Height(16).Background(p.border)
-		}
 		ui.ScrollHorizontal(c).Grow(1).Height(32).Children(func() {
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Height(32).Gap(2).AlignItems(ui.Center).Children(func() {
 				open := a.tabDocuments()
 				for _, doc := range open {
 					a.designTab(c, doc)
 				}
-				components.IconButton(c, lucide.Plus(), "New or open design", components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
+				components.IconButton(c, lucide.Plus(), "New or open design", components.IconButtonCompact).Size(24, 24).TextColor(p.tertiary).PopoverMenuButton(func(m *ui.Menu) {
 					if m.Item("New design").Chosen() {
 						a.newNavigationDocument()
 					}
+					m.Separator()
 					var closed []projects.Design
 					if a.activeProject() != nil {
 						for _, design := range a.nav.designs {
@@ -165,16 +159,15 @@ func (a *editorApp) documentbar(c *ui.Context) {
 						}
 					}
 					if len(closed) > 0 {
-						m.Separator()
+						m.Item("OPEN EXISTING").Disabled(true)
 					}
 					for _, design := range closed {
 						if m.Item(filepath.Base(design.Path)).Chosen() {
 							a.openNavigationDocument(design.Path)
 						}
 					}
-					m.Separator()
-					if m.Item("Open file…").Chosen() {
-						if _, err := docs.OpenDialog(); err != nil && !errors.Is(err, mygo.ErrCanceled) {
+					if m.Item("Browse…").Chosen() {
+						if err := openDesignDialog(a.win, a.activeProject()); err != nil {
 							reportError(err)
 						}
 					}
@@ -182,7 +175,7 @@ func (a *editorApp) documentbar(c *ui.Context) {
 			})
 		})
 		if a.doc != nil {
-			components.IconButton(c, lucide.Clock(), "Browse Versions…", components.IconButtonPlain).Size(28, 28).
+			components.IconButton(c, lucide.Clock(), "Browse Versions…", components.IconButtonPlain).Size(28, 28).TextColor(p.tertiary).
 				Disabled(a.doc.Path() == "").OnClick(a.openVersionBrowser)
 		}
 	})
@@ -193,18 +186,20 @@ func (a *editorApp) documentbar(c *ui.Context) {
 func (a *editorApp) designTab(c *ui.Context, doc documentHandle) {
 	p := appPalette(c)
 	st := doc.State()
-	// The active tab's frame holds its close button too.
-	frame := ui.Row(c.Key(fmt.Sprintf("document-%p", doc))).AlignItems(ui.Center).Radius(6).Border(1, p.bg.Alpha(0))
+	// The active tab's fill holds its close button too.
+	frame := ui.Row(c.Key(fmt.Sprintf("document-%p", doc))).Height(28).Gap(0).AlignItems(ui.Center).Radius(6).Padding(0, 4, 0, 0)
+	color := p.muted
 	if doc == a.doc {
-		frame.Background(p.raised).Border(1, p.border)
+		frame.Background(p.raised)
+		color = p.text
 	}
 	frame.Children(func() {
-		variant := components.ButtonGhost
 		label := st.Name
 		if st.Edited {
 			label += " •"
 		}
-		tab := components.Button(c, label, variant).FontSize(12).Height(26).Padding(4, 8).Tooltip(st.Path)
+		tab := components.Button(c, label, components.ButtonGhost).FontSize(12).FontWeight(500).TextColor(color).
+			Height(28).Padding(0, 4, 0, 12).Background(ui.Color{}).Tooltip(st.Path)
 		startRename := func() {
 			if st.Path == "" {
 				// An unsaved draft is named by saving it.
@@ -243,7 +238,7 @@ func (a *editorApp) designTab(c *ui.Context, doc documentHandle) {
 		if !renaming && a.nav.renaming == st.Path {
 			a.nav.renaming = ""
 		}
-		components.IconButton(c, lucide.X(), "Close "+st.Name, components.IconButtonCompact).OnClick(doc.Close)
+		components.IconButton(c, lucide.X(), "Close "+st.Name, components.IconButtonCompact).Size(20, 20).TextColor(p.tertiary).OnClick(doc.Close)
 	})
 }
 
@@ -259,78 +254,6 @@ func (a *editorApp) renameDesign(doc documentHandle, name string) {
 	if _, err := renameOpenDesign(doc, name); err != nil {
 		reportError(err)
 	}
-}
-
-// projectSwitcher is the chip that opens the project menu.
-func (a *editorApp) projectSwitcher(c *ui.Context) {
-	p := appPalette(c)
-	name := "Document"
-	if current := a.activeProject(); current != nil {
-		name = current.Name
-	}
-	anchor := components.Button(c, "", components.ButtonGhost).Label("Switch project").Padding(5, 8)
-	anchor.Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			components.Icon(c, lucide.Folder()).Size(14, 14).TextColor(p.accent)
-			components.Text(c, name).FontSize(12)
-			components.Icon(c, lucide.ChevronDown()).Size(12, 12)
-		})
-	})
-	anchor.OnClick(func() { a.nav.switcher = !a.nav.switcher })
-	a.projectMenu(c, anchor)
-}
-
-// projectMenu is the panel of the registered projects, anchored to anchor.
-func (a *editorApp) projectMenu(c *ui.Context, anchor ui.Element) {
-	p := appPalette(c)
-	components.Popover(c, anchor, &a.nav.switcher, func(panel ui.Element) {
-		panel.Width(340).Padding(8, 0).Gap(8).Background(p.panel).Children(func() {
-			components.Text(c, "SWITCH PROJECT").FontSize(12).TextColor(p.muted).Padding(0, 16)
-			ui.Scroll(c).MaxHeight(300).FillWidth().Children(func() {
-				ui.Column(c).FillWidth().Children(func() {
-					for _, project := range a.nav.projects {
-						components.Button(c.Key(project.Path), "", components.ButtonGhost).FillWidth().Height(44).Padding(8, 16).Radius(0).Justify(ui.Start).TextAlign(ui.Start).Label(project.Name).Children(func() {
-							ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-								components.Icon(c, lucide.Folder()).Size(16, 16)
-								ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-									components.Text(c, project.Name).FontSize(12)
-									components.Text(c, project.Path).FontSize(12).TextColor(p.muted).SingleLine()
-								})
-								if active := a.activeProject(); active != nil && active.Path == project.Path {
-									components.Icon(c, lucide.Check()).Size(14, 14).TextColor(p.accent)
-								}
-							})
-						}).OnClick(func() { a.showProjectDashboard(project.Path, false) })
-					}
-				})
-			})
-			ui.Column(c).Height(1).FillWidth().Background(p.border)
-			components.Button(c, "All projects", components.ButtonGhost).FillWidth().Height(28).Padding(0, 16).Radius(0).FontSize(12).Justify(ui.Start).TextAlign(ui.Start).OnClick(func() { a.showProjectDashboard("", false) })
-			components.Button(c, "Add project…", components.ButtonGhost).FillWidth().Height(28).Padding(0, 16).Radius(0).FontSize(12).Justify(ui.Start).TextAlign(ui.Start).OnClick(func() { a.showProjectDashboard("", true) })
-		})
-	})
-}
-
-func (a *editorApp) showProjectDashboard(path string, adding bool) {
-	a.nav.switcher = false
-	openDashboard()
-	dash.documents = false
-	if a.nav.projectsLoaded {
-		dash.projects = append([]projects.Project(nil), a.nav.projects...)
-	}
-	dash.selectProject(-1)
-	if path != "" {
-		for i, p := range dash.projects {
-			if p.Path == path {
-				dash.selectProject(i)
-				break
-			}
-		}
-	}
-	if adding {
-		dash.beginAddProject()
-	}
-	dash.win.Invalidate()
 }
 
 func (a *editorApp) newNavigationDocument() {
@@ -377,7 +300,6 @@ func openProjectDesign(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	addRecent(path)
 	if err := projects.RememberDesign(path); err != nil {
 		reportError(err)
 	}
@@ -385,8 +307,8 @@ func openProjectDesign(path string) (string, error) {
 }
 
 // openDesignAsTab opens a design for an agent's tool: it joins its project's
-// tabs without taking the selection from the design being worked on, and an
-// open design stays where it is.
+// tabs without taking the selection from the design being worked on, or the
+// window from Home, and an open design stays where it is.
 func openDesignAsTab(path string) (string, error) {
 	want := ble.CanonicalDocumentPath(path)
 	for _, doc := range docs.Documents() {
@@ -394,14 +316,19 @@ func openDesignAsTab(path string) (string, error) {
 			return doc.Path(), nil
 		}
 	}
+	w := appWindow
 	var shown *editorApp
-	key, _ := tabKeyFor(path)
-	if w := windowForProject(key); w != nil {
-		shown = w.selected()
+	home := false
+	if w != nil {
+		shown, home = w.selected(), w.editor() == nil
 	}
 	opened, err := openProjectDesign(path)
 	if shown != nil {
 		shown.doc.Select()
+	}
+	if home {
+		w.home = true
+		w.retitle()
 	}
 	return opened, err
 }
@@ -459,7 +386,7 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 					}
 				}
 				if m.Item("All projects").Chosen() {
-					a.showProjectDashboard("", false)
+					openDashboard()
 				}
 				if m.Item("Open document…").Chosen() {
 					if err := openDesignDialog(a.win, a.activeProject()); err != nil {

@@ -2,7 +2,6 @@ package editor
 
 import (
 	"blueline/internal/markup"
-	"fmt"
 	"math"
 	"strings"
 
@@ -141,7 +140,7 @@ func init() {
 		{id: "outlineStroke", label: "Outline Stroke", run: func(cv *canvas, _ *ui.Context) { cv.OutlineSelection() }},
 
 		{
-			id: "dashboard", label: "Dashboard", keys: []shortcut{cmdShiftKey(ui.KeyD)},
+			id: "home", label: "Home", keys: []shortcut{cmdShiftKey(ui.KeyD)},
 			window: func(*mygo.Window) { openDashboard() },
 		},
 		{
@@ -149,13 +148,13 @@ func init() {
 			window: func(*mygo.Window) { openSettings() },
 		},
 		{
-			// Closes the design shown, not the window of the project's
-			// designs; other windows close.
+			// Closes the design shown, not the app window, which Home
+			// keeps open; other windows close.
 			id: "closeTab", label: "Close Tab", keys: []shortcut{cmdKey(ui.KeyW)},
 			window: func(w *mygo.Window) {
 				if app := editorFor(w); app != nil {
 					app.doc.Close()
-				} else if w != nil {
+				} else if w != nil && (appWindow == nil || w != appWindow.win) {
 					w.Close()
 				}
 			},
@@ -284,12 +283,6 @@ func init() {
 				cv.Status = map[bool]string{true: "Snap to pixel on", false: "Snap to pixel off"}[appPrefs.SnapPixel]
 			},
 		},
-	}
-	for n, key := range [...]ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8, ui.Key9} {
-		commands = append(commands, command{
-			id: fmt.Sprintf("project%d", n+1), keys: []shortcut{cmdKey(key)},
-			run: func(*canvas, *ui.Context) { switchToProjectNumber(n + 1) },
-		})
 	}
 	if captureSupported {
 		commands = append(commands, command{

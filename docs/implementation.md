@@ -4,7 +4,7 @@ Implementation tracking records which screens and components of a project you ha
 
 ## Turn it on
 
-1. On the dashboard, open the project's menu and choose **Project settings**.
+1. On Home, right-click the project and choose **Project settings…**.
 2. Select **Track implementation** and choose **Save**.
 
 Turning it off hides everything again but keeps the links you made, so turning it on later picks up where you left off.

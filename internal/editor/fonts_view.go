@@ -87,28 +87,27 @@ func missingFontsSummary(designs []projects.Design) (families []string, affected
 	return session.MissingFontFamilies(all), affected
 }
 
-// missingFontsNotice is the project's one dismissible warning about fonts the
-// machine lacks; design rows only carry a subtle icon.
-func (d *dashboard) missingFontsNotice(c *ui.Context, project string) {
-	families, affected := missingFontsSummary(d.designs)
-	if len(families) == 0 || d.fontsDismissed[project] {
+// missingFontsNotice is the Project tab's one dismissible warning about fonts
+// the project's designs use and the machine lacks; design rows only carry a
+// subtle icon.
+func (a *editorApp) missingFontsNotice(c *ui.Context) {
+	if a.activeProject() == nil || a.fontsDismissed {
 		return
 	}
-	ui.Row(c).FillWidth().Gap(8).Padding(10, 14).Radius(8).Border(1, c.Theme().Warning).AlignItems(ui.Center).Children(func() {
+	families, affected := missingFontsSummary(a.nav.designs)
+	if len(families) == 0 {
+		return
+	}
+	ui.Row(c).FillWidth().Gap(8).Padding(10, 12).Radius(10).Border(1, c.Theme().Warning).AlignItems(ui.Start).Children(func() {
 		components.Icon(c, lucide.TriangleAlert()).Size(14, 14).TextColor(c.Theme().Warning)
 		components.Text(c, fmt.Sprintf("Missing fonts: %s. Used by %s; fallbacks are shown instead.", strings.Join(families, ", "), designCount(affected))).FontSize(12).Wrap().Grow(1).MinWidth(0)
-		components.IconButton(c, lucide.X(), "Dismiss missing fonts notice", components.IconButtonCompact).OnClick(func() {
-			if d.fontsDismissed == nil {
-				d.fontsDismissed = map[string]bool{}
-			}
-			d.fontsDismissed[project] = true
-		})
+		components.IconButton(c, lucide.X(), "Dismiss missing fonts notice", components.IconButtonCompact).OnClick(func() { a.fontsDismissed = true })
 	})
 }
 
 // missingFontsLine marks a design row whose text uses fonts the machine lacks
 // with a warning icon; the tooltip names the fonts.
-func (d *dashboard) missingFontsLine(c *ui.Context, design projects.Design) {
+func missingFontsLine(c *ui.Context, design projects.Design) {
 	families := session.MissingFontFamilies(design.Fonts)
 	if len(families) == 0 {
 		return

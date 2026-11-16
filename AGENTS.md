@@ -14,3 +14,8 @@ Blueline is a local, native design editor where LLM agents and people design app
 - Keep application Go code under `cmd/` or `internal/`. Use `pkg/` only for an intentionally supported public package.
 - Use the vocabulary and decisions in `GLOSSARY.md` and `docs/adr/` when present; see [domain documentation conventions](docs/agents/domain.md). Their absence is normal.
 - If a `.codegraph/` index exists, use CodeGraph before text searches to locate or understand code. Do not create an index automatically.
+
+## Blueline Designs
+
+- Any changes to the project ui that aren't coming from the blueline design should have the blueline designs updated
+- When implementing Blueline designs, update the designs with implementation tracking

@@ -101,6 +101,7 @@ func (a *editorApp) designSystemLink(c *ui.Context) {
 func (a *editorApp) projectPanel(c *ui.Context) {
 	ui.Scroll(c.Key("project-panel")).Grow(1).FillWidth().Padding(16).Gap(12).Children(func() {
 		a.designSystemLink(c)
+		a.missingFontsNotice(c)
 		a.projectDesigns(c, false)
 		a.projectDesigns(c, true)
 	})
@@ -119,7 +120,7 @@ func (a *editorApp) projectDesigns(c *ui.Context, systems bool) {
 	p := appPalette(c)
 	title, create := "Project designs", "New design"
 	if systems {
-		title, create = "Design systems", "New design system"
+		title = "Design systems"
 	}
 	var designs []projects.Design
 	if a.activeProject() != nil {
@@ -151,6 +152,7 @@ func (a *editorApp) projectDesigns(c *ui.Context, systems bool) {
 					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 						components.Icon(c, lucide.FileImage()).Size(16, 16)
 						components.Text(c, filepath.Base(design.Path)).FontSize(13).SingleLine().Grow(1).MinWidth(0)
+						missingFontsLine(c, design)
 						if design.System && linked != "" && ble.CanonicalDocumentPath(design.Path) == linked {
 							components.Text(c, "Linked").FontSize(12).TextColor(p.accent)
 						}
@@ -158,15 +160,9 @@ func (a *editorApp) projectDesigns(c *ui.Context, systems bool) {
 				}).OnClick(func() { a.openNavigationDocument(design.Path) })
 			}
 		})
-		if systems {
-			addButton(c, create).Disabled(a.activeProject() == nil).OnClick(func() {
-				if project := a.activeProject(); project != nil {
-					a.systemDialog = newSystemDocumentDialog(*project)
-				}
-			})
-			return
+		if !systems {
+			addButton(c, create).Disabled(a.nav.creating).OnClick(a.newNavigationDocument)
 		}
-		addButton(c, create).Disabled(a.nav.creating).OnClick(a.newNavigationDocument)
 	})
 }
 
@@ -191,6 +187,9 @@ func (a *editorApp) designSystemMenu(linked string) func(m *ui.Menu) {
 		}
 		if m.Item("Browse…").Chosen() {
 			a.chooseDesignSystem()
+		}
+		if project := a.activeProject(); project != nil && m.Item("New design system…").Chosen() {
+			a.systemDialog = newSystemDocumentDialog(*project)
 		}
 	}
 }

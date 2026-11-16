@@ -1,7 +1,7 @@
 package editor
 
 // lifecycle.go wires the pen document engine to mygo's document system:
-// .ble files open as tabs of their project's editor window, with autosave,
+// .ble files open as tabs of their project in the app window, with autosave,
 // recovery, file watching and the standard File/Edit menus.
 
 import (
@@ -60,8 +60,10 @@ func init() {
 		},
 		Window:   makeWindow,
 		Autosave: mygo.AutosaveInPlace,
-		// The dashboard is the launch surface, not an empty document.
+		// Home is the launch surface, not an empty document, and shows in
+		// the window once its last design closes.
 		NoUntitled: true,
+		KeepWindow: true,
 	})
 }
 
@@ -100,7 +102,7 @@ func Run() error {
 			captureMenuItem(),
 		}},
 		&mygo.MenuItem{Label: "Window", Submenu: []*mygo.MenuItem{
-			menuItem("dashboard"), menuItem("settings"), menuItem("browser"),
+			menuItem("home"), menuItem("settings"), menuItem("browser"),
 			{Type: mygo.MenuItemSeparator},
 			{Role: mygo.RoleMinimize},
 			{Role: mygo.RoleZoom},
@@ -115,7 +117,9 @@ func Run() error {
 	}
 
 	mygo.App.OnDidBecomeActive(clearAgentBadge)
-	mygo.App.WhenReady(openDashboard)
+	// Designs restored or opened at launch arrive after the window, and
+	// show in place of Home.
+	mygo.App.WhenReady(func() { openAppWindow() })
 	err := mygo.App.Run()
 	agent.CloseAllSessions()
 	return err
@@ -216,15 +220,15 @@ func (appEnv) RegisteredProjects() ([]projects.Project, error) {
 }
 func (appEnv) AskUser(p agent.Permission) (agent.Decision, error) { return askInDialog(p) }
 
-// focusedProject is the project of the focused editor window's design, else
-// the project selected on the dashboard.
+// focusedProject is the project of the design the focused window shows, else
+// the project selected on Home.
 func focusedProject() *projects.Project {
 	registered, err := projects.Load()
 	if err != nil {
 		return nil
 	}
-	if doc := docs.ForWindow(mygo.FocusedWindow()); doc != nil {
-		if p := projects.ForDocument(registered, doc.Path()); p != nil {
+	if app := editorFor(mygo.FocusedWindow()); app != nil {
+		if p := projects.ForDocument(registered, app.doc.Path()); p != nil {
 			return p
 		}
 	}
@@ -234,15 +238,14 @@ func focusedProject() *projects.Project {
 	return nil
 }
 
-// makeWindow opens doc as a tab of its project's workspace, in the window of
-// the project or else the one with the rail, which it opens when none is.
+// makeWindow opens doc as a tab of its project's workspace in the app
+// window, which it opens when it is closed.
 func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	key, name := tabKeyFor(doc.Path())
-	w := windowForProject(key)
-	if w == nil {
-		w = newEditorWindow()
-	}
+	w := openAppWindow()
 	s := w.openSpace(key, name)
+	s.closing = false
+	s.remember()
 	app := &editorApp{doc: doc, space: s, win: w.win}
 	app.cv = openCanvas(doc)
 	s.tabs = append(s.tabs, app)
@@ -270,20 +273,36 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	})
 	stopVersions := trackVersions(doc)
 	doc.OnSelect(func() {
-		s.last = doc
+		s.last, w.home = doc, false
 		w.retitle()
 		w.win.Invalidate()
 	})
 	dir := app.cv.Doc.Dir()
 	doc.OnClosed(func() {
 		unregisterEditor(app, registeredPath)
-		// mygo shows the design after the closed one next, which may belong
-		// to another project; the person stays in this one.
-		if next := s.remove(app); next != nil && w.shown() == nil {
+		shown := w.shown() == nil // mygo has let go of the closed design it showed
+		// mygo shows another design next, which may belong to another
+		// project and would become that project's last. The person stays in
+		// this project, or goes Home after its last design, or stays on Home.
+		lasts := map[*workspace]documentHandle{}
+		for _, other := range w.spaces {
+			lasts[other] = other.last
+		}
+		next, home := s.remove(app), w.home
+		if shown {
 			w.win.Update(func() {
-				if w.active() != s {
+				for other, last := range lasts {
+					if other != s {
+						other.last = last
+					}
+				}
+				if next == nil {
+					home = true
+				} else if w.active() != s {
 					next.doc.Select()
 				}
+				w.home = home
+				w.retitle()
 			})
 		}
 		pruneImages(dir)

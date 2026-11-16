@@ -23,8 +23,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
 type e2e struct {
@@ -132,10 +130,10 @@ func TestStarterLibraryEndToEnd(t *testing.T) {
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
 	appPrefs.Appearance = "light"
-	d := &dashboard{projectIndex: -1, librariesOpen: true}
+	d := &dashboard{}
 	d.libs = librarySection{store: store, storeReady: true}
 	d.libs.refresh(true)
-	tt := ui.NewTester(d.projectsView, 1200, 800)
+	tt := librariesTester(d, 1200, 800)
 	dashboardShot := func(name string) {
 		if dir := os.Getenv("BLUELINE_E2E_SHOTS"); dir != "" {
 			f, _ := os.Create(filepath.Join(dir, name))

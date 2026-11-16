@@ -1,57 +1,72 @@
 package editor
 
-// An editor window holds the open designs of one or more projects. mygo shows
-// the documents of a window one at a time, so the window draws the editor of
-// the design it shows; the tab strip lists that project's open designs, and
-// the project rail lists the window's projects. A design outside every
-// project has a window of its own, without a rail.
+// Blueline has one window. It holds Home and the open designs of every
+// project; mygo shows the documents of a window one at a time, so the window
+// draws Home or the editor of the design it shows. The tab strip lists that
+// project's open designs, and the project rail lists the window's projects. A
+// design outside every project has a tile of its own on the rail.
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/projects"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
-
-	"blueline/internal/ble"
-	"blueline/internal/projects"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/oneo-me/onevra/source/components"
 )
 
-// workspace is the open designs of one project in an editor window, or of one
-// design outside every project.
+// workspace is a project on the rail and its open designs, or one design
+// outside every project. A project stays on the rail without open designs
+// until it is closed.
 type workspace struct {
 	window *editorWindow
 	key    string // the project's folder; "" for a design outside every project
 	name   string // the project's name
 	// tabs are the editors of the open designs, in the order they opened.
 	tabs []*editorApp
-	// last is the design the workspace shows when the person returns to it.
+	// last is the design the workspace shows when the person returns to it,
+	// nil while it has none open.
 	last documentHandle
 	// agent is shared by the tabs, so a running turn and the conversation
 	// follow the person between them.
 	agent agentPanel
+	// opening tells that a design of the project is being opened, the
+	// project having none open.
+	opening bool
+	// closing tells that the project leaves the rail once its designs close.
+	closing bool
 }
 
-// editorWindow is one native window and its workspaces, in the order the
-// projects opened. The workspace of the design the window shows is the active
-// one.
+// editorWindow is the native window, Home and the workspaces, in the order
+// the projects opened. The workspace of the design the window shows is the
+// active one.
 type editorWindow struct {
 	win    *mygo.Window
+	dash   *dashboard
 	spaces []*workspace
-	// shown is the design the window shows.
+	// shown is the design mygo shows in the window, which stays selected
+	// behind Home.
 	shown func() documentHandle
-	// cardKey is the project whose rail hover card is open.
-	cardKey string
+	// home tells that the window shows Home in place of its design. It shows
+	// Home too while it has no design.
+	home bool
+	// card is the workspace whose rail hover card is open.
+	card *workspace
 }
 
-// editorWindows are the open editor windows. Main thread only.
-var editorWindows = map[*mygo.Window]*editorWindow{}
+// appWindow is the window, nil while it is closed. Main thread only.
+var appWindow *editorWindow
 
 // tabKeyFor names the workspace a design opens in: its project's folder and
-// name, or "" for a design outside every project, which has a window of its
-// own.
+// name, or "" for a design outside every project, which has a workspace of
+// its own.
 func tabKeyFor(path string) (key, name string) {
 	registered, err := projects.Load()
 	if err != nil {
@@ -63,26 +78,12 @@ func tabKeyFor(path string) (key, name string) {
 	return "", ""
 }
 
-// windowForProject returns the window that opens the project at key: the one
-// that has it, else a window with a rail, else nil.
-func windowForProject(key string) *editorWindow {
-	if key == "" {
-		return nil
+// openAppWindow returns the window, opening it, with Home, when it is closed.
+func openAppWindow() *editorWindow {
+	if appWindow != nil {
+		return appWindow
 	}
-	var railed *editorWindow
-	for _, w := range editorWindows {
-		if w.space(key) != nil {
-			return w
-		}
-		if w.hasRail() {
-			railed = w
-		}
-	}
-	return railed
-}
-
-func newEditorWindow() *editorWindow {
-	w := &editorWindow{}
+	w := &editorWindow{dash: newDashboard()}
 	w.shown = func() documentHandle {
 		if doc := docs.ForWindow(w.win); doc != nil {
 			return doc
@@ -96,19 +97,24 @@ func newEditorWindow() *editorWindow {
 		MinWidth:  960,
 		MinHeight: 620,
 		Content:   ui.View(w.view),
+		// The view draws the title bar, naming the project and design shown.
+		TitleBarStyle:        mygo.TitleBarHidden,
+		TitleBarHeight:       titleBarHeight,
+		TrafficLightPosition: &mygo.Point{X: 16, Y: (titleBarHeight - 12) / 2},
 	})
-	editorWindows[w.win] = w
+	appWindow = w
 	w.win.OnClosed(func() {
-		delete(editorWindows, w.win)
+		appWindow = nil
 		for _, s := range w.spaces {
 			s.agent.stop()
 		}
 	})
-	// drop .ble files on an editor window to open them, or .pen files to
-	// import them into its project (an already-open file is focused, not
-	// opened twice).
+	w.dash.attach(w.win)
+	// drop .ble files on the editor to open them, or .pen files to import
+	// them into its project (an already-open file is focused, not opened
+	// twice).
 	w.win.OnFileDrop(func(e *mygo.FileDropEvent) {
-		app := w.selected()
+		app := w.editor()
 		if app == nil {
 			return
 		}
@@ -129,15 +135,70 @@ func newEditorWindow() *editorWindow {
 }
 
 func (w *editorWindow) view(c *ui.Context) {
-	if app := w.selected(); app != nil {
-		app.view(c)
+	applyAppearance(c)
+	for i, key := range projectKeys {
+		c.OnWindowShortcut(ui.Cmd, key, func() { w.switchToIndex(i) })
 	}
+	app := w.editor()
+	ui.Column(c).Fill().Background(appPalette(c).bg).Children(func() {
+		w.titleBar(c, app)
+		ui.Column(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+			if app != nil {
+				app.view(c)
+				return
+			}
+			w.homeView(c)
+		})
+	})
 }
 
-// hasRail reports whether the window lists its projects: a window of a
-// design outside every project does not.
-func (w *editorWindow) hasRail() bool {
-	return len(w.spaces) > 0 && w.spaces[0].key != ""
+// titleBarHeight is the height of the window's title bar.
+const titleBarHeight = 28
+
+// titleBar names the project and design app shows, or Home, beside the
+// window controls, and drags the window.
+func (w *editorWindow) titleBar(c *ui.Context, app *editorApp) {
+	p := appPalette(c)
+	bar := c.TitleBar()
+	project, file, dot := "Blueline", "Home", p.tertiary
+	if app != nil {
+		project, file = app.space.name, app.doc.State().Name
+		if app.space.key == "" {
+			project = filepath.Base(app.space.folder())
+			if app.space.folder() == "" {
+				project = "Blueline"
+			}
+		}
+		dot = projectColor(c, app.space.title())
+	}
+	ui.Row(c).FillWidth().Height(max(bar.Height, titleBarHeight)).Padding(0, bar.Right+16, 0, max(bar.Left, 16)).Gap(6).
+		AlignItems(ui.Center).Background(p.bg).DragWindow().Children(func() {
+		ui.Box(c).Size(8, 8).Radius(2).Background(dot)
+		components.Text(c, project).FontSize(12).FontWeight(500).SingleLine()
+		components.Text(c, "/").FontSize(12).FontWeight(500).TextColor(p.tertiary)
+		components.Text(c, file).FontSize(12).FontWeight(500).TextColor(p.muted).SingleLine().MinWidth(0)
+	})
+}
+
+// projectKeys switch to the first nine projects on the rail, with ⌘.
+var projectKeys = [...]ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8, ui.Key9}
+
+// editor is the editor the window shows, nil while it shows Home.
+func (w *editorWindow) editor() *editorApp {
+	if w.home {
+		return nil
+	}
+	return w.selected()
+}
+
+// leaveHome shows the window's design in place of Home. Showing a design
+// mygo already shows behind Home selects nothing, so this is not left to the
+// design's OnSelect.
+func (w *editorWindow) leaveHome() {
+	if w.home {
+		w.home = false
+		w.retitle()
+	}
 }
 
 // space returns the workspace of the project at key, or nil.
@@ -164,8 +225,8 @@ func (w *editorWindow) openSpace(key, name string) *workspace {
 	return s
 }
 
-// selected is the editor of the design the window shows, nil before its
-// first design is in it.
+// selected is the editor of the design mygo shows in the window, Home or not,
+// nil while it has no design.
 func (w *editorWindow) selected() *editorApp {
 	doc := w.shown()
 	for _, s := range w.spaces {
@@ -186,10 +247,88 @@ func (w *editorWindow) active() *workspace {
 	return nil
 }
 
-// switchTo shows the design s last showed.
+// switchTo shows the design s last showed. A project with no design open
+// opens one, and the window shows it once it is in.
 func (w *editorWindow) switchTo(s *workspace) {
+	s.remember()
 	if s.last != nil {
 		s.last.Select()
+		w.leaveHome()
+		return
+	}
+	if s.key == "" || s.opening {
+		return
+	}
+	s.opening = true
+	go func() {
+		defer errreport.Recover()
+		path, err := projectDesignToOpen(s.key)
+		w.win.Update(func() {
+			s.opening = false
+			if err == nil {
+				_, err = openProjectDesign(path)
+			}
+			if err != nil {
+				reportError(err)
+				return
+			}
+			w.leaveHome()
+		})
+	}()
+}
+
+// openProject shows the registered project p, adding it to the rail.
+func (w *editorWindow) openProject(p projects.Project) {
+	w.switchTo(w.openSpace(canonicalProject(p), p.Name))
+}
+
+// projectDesignToOpen is the design the project at key opens with.
+func projectDesignToOpen(key string) (string, error) {
+	registered, err := projects.Load()
+	if err != nil {
+		return "", err
+	}
+	for _, p := range registered {
+		if ble.CanonicalDocumentPath(p.Path) == key {
+			return projects.DesignToOpen(p)
+		}
+	}
+	return "", errors.New("the project is no longer in your projects")
+}
+
+// remember records that the person works in s now, so Home lists it first
+// among the projects not open and agents outside the app default to it.
+func (s *workspace) remember() {
+	if s.key == "" {
+		return
+	}
+	if err := projects.MarkOpened(s.key, time.Now()); err != nil {
+		errreport.Capture(err)
+	}
+	if err := projects.SaveSelected(s.key); err != nil {
+		errreport.Capture(err)
+	}
+}
+
+// closeProject closes the designs of s, each saved or asked about as when
+// its tab closes, and takes s off the rail once they are closed.
+func (w *editorWindow) closeProject(s *workspace) {
+	s.closing = true
+	if len(s.tabs) == 0 {
+		w.drop(s)
+		return
+	}
+	for _, app := range slices.Clone(s.tabs) {
+		app.doc.Close()
+	}
+}
+
+// drop takes s off the rail and stops its agent.
+func (w *editorWindow) drop(s *workspace) {
+	s.agent.stop()
+	w.spaces = slices.DeleteFunc(w.spaces, func(other *workspace) bool { return other == s })
+	if w.card == s {
+		w.card = nil
 	}
 }
 
@@ -200,46 +339,74 @@ func (w *editorWindow) switchToIndex(i int) {
 	}
 }
 
-// retitle names the window after the project and design it shows.
+// retitle names the window after the project and design it shows, or the
+// app on Home.
 func (w *editorWindow) retitle() {
-	if app := w.selected(); app != nil && w.hasRail() {
+	if w.win == nil {
+		return // a harness or test window
+	}
+	app := w.editor()
+	switch {
+	case app == nil:
+		w.win.SetTitle("Blueline")
+	case app.space.key == "":
+		w.win.SetTitle(app.doc.State().Name)
+	default:
 		w.win.SetTitle(app.space.name + " — " + app.doc.State().Name)
 	}
 }
 
+// title names the workspace on the rail: its project, or the design outside
+// every project.
+func (s *workspace) title() string {
+	if s.key != "" || len(s.tabs) == 0 {
+		return s.name
+	}
+	name := s.tabs[0].doc.State().Name
+	return strings.TrimSuffix(name, filepath.Ext(name))
+}
+
 // remove drops the editor of a closed design and returns the neighbour that
-// takes its place in the tab strip, nil when it was the project's last
-// design. The project leaves the rail then, and its agent stops.
+// takes its place in the tab strip, nil when it was the workspace's last
+// design. A project stays on the rail then, unless it is closing; a design
+// outside every project leaves it.
 func (s *workspace) remove(app *editorApp) *editorApp {
 	i := slices.Index(s.tabs, app)
 	if i < 0 {
 		return nil
 	}
 	s.tabs = slices.Delete(s.tabs, i, i+1)
-	if len(s.tabs) > 0 {
-		return s.tabs[min(i, len(s.tabs)-1)]
+	if len(s.tabs) == 0 {
+		s.last = nil
+		if s.key == "" || s.closing {
+			s.window.drop(s)
+		}
+		return nil
 	}
-	s.agent.stop()
-	s.window.spaces = slices.DeleteFunc(s.window.spaces, func(other *workspace) bool { return other == s })
-	return nil
+	next := s.tabs[min(i, len(s.tabs)-1)]
+	if s.last == app.doc {
+		s.last = next.doc
+	}
+	return next
 }
 
 // allEditors are the editors of every open design.
 func allEditors() []*editorApp {
+	if appWindow == nil {
+		return nil
+	}
 	var all []*editorApp
-	for _, w := range editorWindows {
-		for _, s := range w.spaces {
-			all = append(all, s.tabs...)
-		}
+	for _, s := range appWindow.spaces {
+		all = append(all, s.tabs...)
 	}
 	return all
 }
 
-// editorFor returns the editor of the design w shows, or nil when w is not an
-// editor window.
+// editorFor returns the editor w shows, or nil when w shows Home or is not
+// the app window.
 func editorFor(w *mygo.Window) *editorApp {
-	if ew := editorWindows[w]; ew != nil {
-		return ew.selected()
+	if appWindow != nil && appWindow.win == w {
+		return appWindow.editor()
 	}
 	return nil
 }
@@ -269,44 +436,17 @@ func (a *editorApp) tabDocuments() []documentHandle {
 	return open
 }
 
-// focusProject brings forward the open project at key, showing the design it
-// last showed, and reports whether it was open.
-func focusProject(key string) bool {
-	w := windowForProject(key)
-	if w == nil {
-		return false
-	}
-	s := w.space(key)
-	if s == nil {
-		return false
-	}
-	w.switchTo(s)
-	w.win.Show()
-	w.win.Focus()
-	return true
-}
-
-// switchToProjectNumber shows the project at position n of the focused
-// window's rail, counting from 1.
-func switchToProjectNumber(n int) {
-	if w := editorWindows[mygo.FocusedWindow()]; w != nil && w.hasRail() {
-		w.switchToIndex(n - 1)
-	}
-}
-
-// monogram is the two letters on a project's tile: the initials of its first
-// two words, else its first two letters.
+// monogram is the two letters on a project's tile: the first two letters or
+// digits of its name.
 func monogram(name string) string {
-	words := strings.FieldsFunc(name, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	})
 	var letters []rune
-	switch {
-	case len(words) >= 2:
-		letters = []rune{[]rune(words[0])[0], []rune(words[1])[0]}
-	case len(words) == 1:
-		letters = []rune(words[0])
-		letters = letters[:min(len(letters), 2)]
+	for _, r := range name {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			letters = append(letters, r)
+			if len(letters) == 2 {
+				break
+			}
+		}
 	}
 	return strings.ToUpper(string(letters))
 }

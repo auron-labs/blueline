@@ -7,6 +7,8 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
+	"blueline/internal/libraries"
+	"blueline/internal/libraries/seed"
 	"blueline/internal/projects"
 	"fmt"
 	"log"
@@ -84,18 +86,71 @@ func seedHarnessProject(fixtures string) (*harnessProject, func(), error) {
 	return &harnessProject{project: project, designs: designs, design: filepath.Join(root, ".blueline", harnessDesign)}, cleanup, nil
 }
 
-func HarnessDashboard(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
-	seed, cleanup, err := seedHarnessProject(fixtures)
+// HarnessHome builds Home as Home.ble shows it: seven projects, four of them
+// open on the rail (folio's agent running, removix with unsaved changes), and
+// two libraries.
+func HarnessHome(string) (view func(*ui.Context), cleanup func(), err error) {
+	appPrefs.Appearance = "dark"
+	root, err := os.MkdirTemp("", "blueline-harness-home-")
 	if err != nil {
 		return nil, nil, err
 	}
-	appPrefs.Appearance = "dark"
-	if err := seedMissingFontDesign(seed); err != nil {
-		cleanup()
-		return nil, nil, err
+	cleanup = func() { _ = os.RemoveAll(root) }
+	d := &dashboard{}
+	d.libs.store, d.libs.storeReady = libraries.Store{Root: filepath.Join(root, "libraries")}, true
+	for _, starter := range seed.Starters {
+		if _, _, err := d.libs.store.InstallStarter(starter); err != nil {
+			cleanup()
+			return nil, nil, err
+		}
 	}
-	d := &dashboard{grid: true, thumbs: map[string]*docThumb{}, projects: []projects.Project{seed.project}, projectIndex: 0, designs: seed.designs}
-	return d.projectsView, cleanup, nil
+	d.libs.refresh(true)
+	w := &editorWindow{dash: d, home: true}
+	var shown documentHandle
+	w.shown = func() documentHandle { return shown }
+	now, home := time.Now(), filepath.Join(string(filepath.Separator), "Users", "you")
+	for _, project := range []struct {
+		name    string
+		files   []string
+		running bool
+		edited  bool
+		opened  time.Duration
+	}{
+		{name: "blueline", files: []string{"Home.ble", "Project.ble", "Settings.ble", "Libraries.ble"}},
+		{name: "folio", files: []string{"Pricing.ble", "Landing.ble"}, running: true},
+		{name: "removix", files: []string{"Player.ble"}, edited: true},
+		{name: "seepap", files: []string{"Feed.ble"}},
+		{name: "romlin-emu-monorepo", opened: 2 * 24 * time.Hour},
+		{name: "budgetfly", opened: 5 * 24 * time.Hour},
+		{name: "rommarr", opened: 14 * 24 * time.Hour},
+	} {
+		path := filepath.Join(home, "Code", project.name)
+		d.projects = append(d.projects, projects.Project{Name: project.name, Path: path, Opened: now.Add(-project.opened)})
+		if len(project.files) == 0 {
+			continue
+		}
+		s := w.openSpace(path, project.name)
+		s.agent.running = project.running
+		for _, file := range project.files {
+			doc := &harnessDocument{state: mygo.DocumentState{Name: file, Path: filepath.Join(path, ".blueline", file), Edited: project.edited}}
+			doc.onSelect = func() { s.last, shown = doc, doc }
+			s.tabs = append(s.tabs, &editorApp{doc: doc, space: s})
+		}
+		s.last = s.tabs[0].doc
+	}
+	shown = w.spaces[0].last
+	d.keys = map[string]string{}
+	for _, p := range d.projects {
+		d.keys[p.Path] = p.Path
+	}
+	return w.view, cleanup, nil
+}
+
+// HarnessHomeFirstRun builds Home before any project was added.
+func HarnessHomeFirstRun(string) (view func(*ui.Context), cleanup func(), err error) {
+	appPrefs.Appearance = "dark"
+	w := &editorWindow{dash: &dashboard{}, shown: func() documentHandle { return nil }}
+	return w.view, func() {}, nil
 }
 
 func HarnessEditor(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
@@ -278,26 +333,4 @@ func addMissingFontText(doc *ble.Document) {
 		"name": "Poster title", "content": "Summer sale", "x": 24., "y": 300.,
 		"fontFamily": "Nonexistent Sans", "fontSize": 28., "fontWeight": 700.,
 	}})
-}
-
-// seedMissingFontDesign writes a second design whose text uses a family that
-// is not installed, and rediscovers the project's designs.
-func seedMissingFontDesign(seed *harnessProject) error {
-	doc := ble.NewDocument()
-	poster := &ble.Node{ID: "poster", Type: "frame", Props: map[string]any{
-		"name": "Poster", "x": 0., "y": 0., "width": 360., "height": 240.,
-	}}
-	doc.AddChild(nil, poster)
-	doc.AddChild(poster, &ble.Node{ID: missingFontNodeID, Type: "text", Props: map[string]any{
-		"content": "Summer sale", "x": 24., "y": 24., "fontFamily": "Nonexistent Sans", "fontSize": 28.,
-	}})
-	data, err := doc.Bytes()
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(seed.project.Path, ".blueline", "poster.ble"), data, 0o644); err != nil {
-		return err
-	}
-	seed.designs, err = projects.DiscoverDesigns(seed.project)
-	return err
 }

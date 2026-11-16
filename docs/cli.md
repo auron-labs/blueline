@@ -36,7 +36,7 @@ This links `~/.local/bin/blueline-cli` to the `blueline-cli` inside `Blueline.ap
 
 Blueline does not edit your shell profile. Make sure `~/.local/bin` is on your shell's `PATH`.
 
-The app checks the installed copy at launch and when Settings opens, without a dialog. A link to the app's own `blueline-cli` is current. Any other copy is run with `version` and compared. When it differs, Settings shows both versions with an **Update** button, and the dashboard shows a muted line with an Update action. Nothing is shown when the command is missing or current.
+The app checks the installed copy at launch and when Settings opens, without a dialog. A link to the app's own `blueline-cli` is current. Any other copy is run with `version` and compared. When it differs, Settings shows both versions with an **Update** button, and Home shows a muted line with an Update action. Nothing is shown when the command is missing or current.
 
 ## Import pen.dev designs
 
