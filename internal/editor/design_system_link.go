@@ -32,6 +32,44 @@ func (a *editorApp) linkedSystem() (path, title string) {
 	return ble.CanonicalDocumentPath(doc.ImportPath(alias)), title
 }
 
+// designSystemStatus is the linked system's canonical path, the label of the
+// button that changes it, the system's name or "Not linked", and whether the
+// design is saved so it can be linked.
+func (a *editorApp) designSystemStatus() (linked, action, status string, saved bool) {
+	linked, title := a.linkedSystem()
+	saved = a.doc != nil && a.doc.Path() != ""
+	if linked == "" {
+		return "", "Link…", "Not linked", saved
+	}
+	return linked, "Change", title, saved
+}
+
+// agentDesignSystem is the Agent tab's row for the linked design system.
+func (a *editorApp) agentDesignSystem(c *ui.Context, colors agentPalette) {
+	if a.cv.Doc.DesignSystem() != nil {
+		return
+	}
+	linked, action, status, saved := a.designSystemStatus()
+	ui.Column(c).FillWidth().Gap(4).Padding(12, 16).Border(1, colors.line).BorderWidth(0, 0, 1, 0).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+				components.Text(c, "DESIGN SYSTEM").FontSize(11).FontWeight(600).LetterSpacing(.6).TextColor(colors.muted)
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Column(c).Size(8, 8).Radius(2).Background(colors.accent)
+					components.Text(c, status).FontSize(13).FontWeight(500).TextColor(colors.text).SingleLine()
+				})
+			})
+			components.Button(c, action, components.ButtonGhost).Label(action+" design system").Height(28).Padding(0, 8).TextColor(colors.secondary).Disabled(!saved).PopoverMenuButton(a.designSystemMenu(linked))
+		})
+		if !saved {
+			components.Text(c, "Save the design before linking a system.").Wrap().FontSize(12).TextColor(colors.muted)
+		}
+		if a.systemError != "" {
+			components.Text(c, a.systemError).Wrap().FontSize(12).TextColor(c.Theme().Danger)
+		}
+	})
+}
+
 // designSystemLink shows the linked design system with a menu of the
 // project's systems to link or change it. A design system itself has none.
 func (a *editorApp) designSystemLink(c *ui.Context) {
@@ -39,12 +77,7 @@ func (a *editorApp) designSystemLink(c *ui.Context) {
 		return
 	}
 	p := appPalette(c)
-	linked, title := a.linkedSystem()
-	saved := a.doc != nil && a.doc.Path() != ""
-	action, status := "Link…", "Not linked"
-	if linked != "" {
-		action, status = "Change", title
-	}
+	linked, action, status, saved := a.designSystemStatus()
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).Padding(8, 16).AlignItems(ui.Center).Radius(6).Background(p.raised).Children(func() {
 			components.Icon(c, lucide.Library()).Size(16, 16)
@@ -52,27 +85,7 @@ func (a *editorApp) designSystemLink(c *ui.Context) {
 				components.Text(c, "DESIGN SYSTEM").FontSize(12).TextColor(p.muted)
 				components.Text(c, status).FontSize(14).Bold().SingleLine()
 			})
-			components.Button(c, action, components.ButtonSecondary).Label(action+" design system").Height(28).Padding(0, 16).Disabled(!saved).PopoverMenuButton(func(m *ui.Menu) {
-				listed := false
-				if a.activeProject() != nil {
-					for _, d := range a.nav.designs {
-						if !d.System || d.Err != nil || d.Path == a.doc.Path() {
-							continue
-						}
-						listed = true
-						path := d.Path
-						if m.Item(d.Name).Checked(ble.CanonicalDocumentPath(path) == linked).Chosen() {
-							a.attachDesignSystem(path)
-						}
-					}
-				}
-				if listed {
-					m.Separator()
-				}
-				if m.Item("Browse…").Chosen() {
-					a.chooseDesignSystem()
-				}
-			})
+			components.Button(c, action, components.ButtonSecondary).Label(action+" design system").Height(28).Padding(0, 16).Disabled(!saved).PopoverMenuButton(a.designSystemMenu(linked))
 		})
 		if !saved {
 			components.Text(c, "Save the design before linking a system.").Wrap().FontSize(12).TextColor(p.muted)
@@ -155,4 +168,29 @@ func (a *editorApp) projectDesigns(c *ui.Context, systems bool) {
 		}
 		addButton(c, create).Disabled(a.nav.creating).OnClick(a.newNavigationDocument)
 	})
+}
+
+// designSystemMenu lists the project's design systems to link, and Browse.
+func (a *editorApp) designSystemMenu(linked string) func(m *ui.Menu) {
+	return func(m *ui.Menu) {
+		listed := false
+		if a.activeProject() != nil {
+			for _, d := range a.nav.designs {
+				if !d.System || d.Err != nil || d.Path == a.doc.Path() {
+					continue
+				}
+				listed = true
+				path := d.Path
+				if m.Item(d.Name).Checked(ble.CanonicalDocumentPath(path) == linked).Chosen() {
+					a.attachDesignSystem(path)
+				}
+			}
+		}
+		if listed {
+			m.Separator()
+		}
+		if m.Item("Browse…").Chosen() {
+			a.chooseDesignSystem()
+		}
+	}
 }

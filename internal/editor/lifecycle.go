@@ -199,11 +199,9 @@ func (appEnv) RecordVersion(path string, data []byte, reason history.Reason) {
 }
 
 func (appEnv) OpenBrowser(s *session.Session) (toolhost.BrowserPage, error) {
-	for _, pw := range editorWindows {
-		for _, app := range pw.tabs {
-			if app.cv.Session == s {
-				return app.openBrowser()
-			}
+	for _, app := range allEditors() {
+		if app.cv.Session == s {
+			return app.openBrowser()
 		}
 	}
 	return nil, toolhost.ErrNoBrowser
@@ -236,24 +234,25 @@ func focusedProject() *projects.Project {
 	return nil
 }
 
-// makeWindow opens doc as a tab of its project's window, which it opens when
-// the project has none.
+// makeWindow opens doc as a tab of its project's workspace, in the window of
+// the project or else the one with the rail, which it opens when none is.
 func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
-	key := tabKeyFor(doc.Path())
-	pw := projectWindowFor(key)
-	if pw == nil {
-		pw = newProjectWindow(key)
+	key, name := tabKeyFor(doc.Path())
+	w := windowForProject(key)
+	if w == nil {
+		w = newEditorWindow()
 	}
-	app := &editorApp{doc: doc, window: pw, win: pw.win}
+	s := w.openSpace(key, name)
+	app := &editorApp{doc: doc, space: s, win: w.win}
 	app.cv = openCanvas(doc)
-	pw.tabs = append(pw.tabs, app)
+	s.tabs = append(s.tabs, app)
 	registeredPath := doc.Path()
 	registerEditor(app, registeredPath)
-	app.cv.Redraw = pw.win.Invalidate
-	app.cv.runOnMain = pw.win.Update
+	app.cv.Redraw = w.win.Invalidate
+	app.cv.runOnMain = w.win.Update
 	app.cv.loadMissingFonts()
 	app.startNavigation()
-	if len(pw.tabs) == 1 {
+	if len(s.tabs) == 1 {
 		app.refreshAgentProviders()
 	}
 	off := doc.OnStateChange(func(st mygo.DocumentState) {
@@ -266,21 +265,34 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 			}
 			registeredPath = st.Path
 		}
-		pw.win.Invalidate() // the tab strip shows the name and edited marker
+		w.retitle()
+		w.win.Invalidate() // the tab strip shows the name and edited marker
 	})
 	stopVersions := trackVersions(doc)
-	doc.OnSelect(pw.win.Invalidate)
+	doc.OnSelect(func() {
+		s.last = doc
+		w.retitle()
+		w.win.Invalidate()
+	})
 	dir := app.cv.Doc.Dir()
 	doc.OnClosed(func() {
 		unregisterEditor(app, registeredPath)
-		pw.remove(app)
+		// mygo shows the design after the closed one next, which may belong
+		// to another project; the person stays in this one.
+		if next := s.remove(app); next != nil && w.shown() == nil {
+			w.win.Update(func() {
+				if w.active() != s {
+					next.doc.Select()
+				}
+			})
+		}
 		pruneImages(dir)
 		off()
 		stopVersions()
 		app.nav.close()
-		pw.win.Invalidate()
+		w.win.Invalidate()
 	})
-	return pw.win
+	return w.win
 }
 
 // pruneImages deletes the stored images in dir that no design there uses any
@@ -290,18 +302,16 @@ func pruneImages(dir string) {
 		return
 	}
 	var open [][]byte
-	for _, pw := range editorWindows {
-		for _, app := range pw.tabs {
-			if app.cv.Doc.Dir() != dir {
-				continue
-			}
-			data, err := app.cv.Doc.Bytes()
-			if err != nil {
-				errreport.Capture(err) // an unreadable design might use anything
-				return
-			}
-			open = append(open, data)
+	for _, app := range allEditors() {
+		if app.cv.Doc.Dir() != dir {
+			continue
 		}
+		data, err := app.cv.Doc.Bytes()
+		if err != nil {
+			errreport.Capture(err) // an unreadable design might use anything
+			return
+		}
+		open = append(open, data)
 	}
 	go func() {
 		defer errreport.Recover()

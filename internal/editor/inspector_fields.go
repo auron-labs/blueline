@@ -116,7 +116,7 @@ func numberCell(c *ui.Context, key, label string, value *float64, o numberOption
 				draft.text = formatNumber(*value)
 			}
 			if o.Suffix != "" {
-				components.Text(c, o.Suffix).FontSize(12).SingleLine()
+				components.Text(c, o.Suffix).FontSize(14).SingleLine()
 			}
 		})
 		if after != nil {

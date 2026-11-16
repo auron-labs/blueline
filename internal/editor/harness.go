@@ -24,12 +24,19 @@ var harnessFiles = []string{"romlin.lib.ble", "romlin.ble"}
 
 const harnessDesign = "romlin.ble"
 
-type harnessDocument struct{ state mygo.DocumentState }
+type harnessDocument struct {
+	state    mygo.DocumentState
+	onSelect func()
+}
 
-func (d *harnessDocument) Path() string                                  { return d.state.Path }
-func (d *harnessDocument) State() mygo.DocumentState                     { return d.state }
-func (d *harnessDocument) Close()                                        {}
-func (d *harnessDocument) Select()                                       {}
+func (d *harnessDocument) Path() string              { return d.state.Path }
+func (d *harnessDocument) State() mygo.DocumentState { return d.state }
+func (d *harnessDocument) Close()                    {}
+func (d *harnessDocument) Select() {
+	if d.onSelect != nil {
+		d.onSelect()
+	}
+}
 func (d *harnessDocument) Rename(string) error                           { return nil }
 func (d *harnessDocument) Window() *mygo.Window                          { return nil }
 func (d *harnessDocument) OnStateChange(func(mygo.DocumentState)) func() { return func() {} }

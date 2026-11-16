@@ -83,14 +83,17 @@ The new path uses the stroke's width, cap and join. For rectangles it also uses 
 
 Blueline refuses to combine or outline text, icons, frames and layers inside component instances, and shows a message.
 
-### Tabs
+### Projects and tabs
 
-Each project opens in one window, with its open designs as tabs above the toolbar. A design outside every project opens in a window of its own.
+The editor window holds every project you have open. The rail down its left edge shows one tile per project; the tabs above the toolbar are the open designs of the project shown. A design outside every project opens in a window of its own.
 
-- The project switcher returns to another project's home. Choosing a tab shows its design.
+- Choose a tile, or press ⌘1–⌘9, to show that project. Each project keeps its own tabs, selection and Agent conversation, and its agent keeps working while another project is shown. A dot on the tile marks a running agent or unsaved changes.
+- Hover a tile to see the project's folder and open designs, and choose a design to show it.
+- The home button at the top of the rail returns to the Projects screen, and **+** opens another project. The gear opens Settings.
+- Opening a design from another project adds that project to the rail. A project leaves the rail when its last tab closes.
 - Double-click a tab, or choose **Rename…** from its menu, to rename the design's file.
 - The **+** beside the tabs creates a design, opens another design in the project, or opens a file from disk. The inspector's **Project** tab lists the same designs.
-- **File > Close Tab** (⌘W) closes the design shown, and **Close Window** (⇧⌘W) closes the project's window with all its tabs. Both follow the normal save and close flow.
+- **File > Close Tab** (⌘W) closes the design shown, and **Close Window** (⇧⌘W) closes the window with every project in it. Both follow the normal save and close flow.
 
 Inspector sections are cards. Click a header to fold or unfold it. Import, export and presentation actions stay in the inspector.
 

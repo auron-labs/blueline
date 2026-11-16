@@ -518,13 +518,13 @@ func (d *dashboard) chooseProjectFolder() string {
 }
 
 func projectButton(c *ui.Context, label string, icon *ui.SVG, variant components.ButtonVariant) ui.Element {
-	b := components.Button(c, "", variant).Label(label).Height(36).Padding(0, 12)
+	b := components.Button(c, "", variant).Label(label).Padding(8, 13).Radius(10)
 	b.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if icon != nil {
 				components.Icon(c, icon).Size(16, 16)
 			}
-			components.Text(c, label).FontSize(14).SingleLine()
+			components.Text(c, label).FontSize(14).FontWeight(500).SingleLine()
 		})
 	})
 	return b
@@ -568,8 +568,8 @@ func (d *dashboard) projectsView(c *ui.Context) {
 
 func (d *dashboard) sidebar(c *ui.Context, colors chromePalette, libraryUpdates map[string]int) {
 	ui.Column(c).Width(dashboardSidebarWidth).FillHeight().Padding(24, 16).Gap(16).Background(colors.panel).Children(func() {
-		components.Text(c, "M A Q U E T T E").Bold().FontSize(12)
-		components.TextBox(c, &d.projectSearch, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Placeholder("Filter projects").Label("Filter projects").FillWidth().Height(36)
+		components.Text(c, "BLUELINE").Bold().FontSize(12).LetterSpacing(3)
+		components.TextBox(c, &d.projectSearch, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Placeholder("Filter projects").Label("Filter projects").FillWidth().Height(33).Radius(10).Background(colors.raised).Border(0, colors.raised).FontSize(14)
 		ui.Scroll(c).Grow(1).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
 				q := strings.ToLower(strings.TrimSpace(d.projectSearch))
@@ -695,7 +695,7 @@ func (d *dashboard) projectActionsMenu(m *ui.Menu, index int) {
 }
 
 func sectionTitle(c *ui.Context, title string) ui.Element {
-	return components.Text(c, title).FontSize(18).Bold()
+	return components.Text(c, title).FontSize(18).FontWeight(600)
 }
 
 func (d *dashboard) projectDetail(c *ui.Context) {
@@ -713,7 +713,7 @@ func (d *dashboard) projectDetail(c *ui.Context) {
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 			components.Text(c, p.Name).FontSize(28).Bold().Wrap()
-			components.Text(c, displayProjectPath(p.Path)).FontSize(12).TextColor(colors.muted).Wrap()
+			components.Text(c, displayProjectPath(p.Path)).FontSize(12).FontWeight(500).TextColor(colors.muted).Wrap()
 		})
 		projectButton(c, "New design", lucide.Plus(), components.ButtonOutline).Disabled(d.projectBusy).OnClick(d.newProjectDesign)
 		components.IconButton(c, lucide.Ellipsis(), "Actions for "+p.Name, components.IconButtonPlain).PopoverMenuButton(func(m *ui.Menu) { d.projectActionsMenu(m, d.projectIndex) })
@@ -769,9 +769,9 @@ func (d *dashboard) resumeCard(c *ui.Context, colors chromePalette, p projects.P
 		}
 		ui.Row(c).FillWidth().Padding(24).Radius(16).Background(colors.panel).Border(1, colors.border).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-				components.Text(c, "Continue where you left off").FontSize(12).TextColor(colors.muted)
+				components.Text(c, "Continue where you left off").FontSize(12).FontWeight(500).TextColor(colors.muted)
 				sectionTitle(c, design.Name).Wrap()
-				components.Text(c, fmt.Sprintf("Edited %s · %s", projectModified(design.Modified), screenCount(design.Screens))).FontSize(12).TextColor(colors.muted)
+				components.Text(c, fmt.Sprintf("Edited %s · %s", projectModified(design.Modified), screenCount(design.Screens))).FontSize(12).FontWeight(500).TextColor(colors.muted)
 			})
 			projectButton(c, "Resume", lucide.ArrowRight(), components.ButtonPrimary).OnClick(func() { d.resumeProject(p, design.Path) })
 		})
@@ -804,7 +804,7 @@ func (d *dashboard) designRow(c *ui.Context, colors chromePalette, p projects.Pr
 				})
 			})
 			open.OnClick(func() { d.openProjectDesign(design.Path) })
-			components.Text(c, projectModified(design.Modified)).FontSize(12).TextColor(colors.muted).SingleLine()
+			components.Text(c, projectModified(design.Modified)).FontSize(12).FontWeight(500).TextColor(colors.muted).SingleLine()
 			components.IconButton(c, lucide.Ellipsis(), "Actions for "+design.Name, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
 				if m.Item("Open design").Disabled(design.Err != nil).Chosen() {
 					d.openProjectDesign(design.Path)

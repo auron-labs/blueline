@@ -14,13 +14,58 @@ func appPalette(c *ui.Context) chromePalette {
 	t := c.Theme()
 	p := chromePalette{
 		bg: t.Background, panel: ui.Hex("#FFFFFF"), raised: t.Surface, border: t.Border,
-		text: t.Text, muted: t.TextMuted, accent: t.Accent, canvas: ui.Hex("#E6E7EB"), selected: t.Selection,
+		text: t.Text, muted: t.TextMuted, accent: t.Accent, canvas: ui.Hex("#E5E7EB"), selected: t.Selection,
 		subtle: ui.Hex("#E4EBFF"), success: ui.Hex("#14944F"),
 	}
 	if t.Dark {
 		p.panel, p.subtle, p.success = ui.Hex("#16191F"), ui.Hex("#1B2747"), ui.Hex("#3DD68C")
 	}
 	return p
+}
+
+// monoFont is the family of code-like text: tool names, paths and times.
+const monoFont = "JetBrains Mono, monospace"
+
+// agentGreys are the nine hand-set neutrals of the Agent tab in the dark
+// appearance. They sit outside the design system's tokens.
+var agentGreys = struct{ inset, bg, raised, line, outline, faint, muted, secondary, text ui.Color }{
+	inset: ui.Hex("#0E0E10"), bg: ui.Hex("#141416"), raised: ui.Hex("#1E1E21"), line: ui.Hex("#26262A"),
+	outline: ui.Hex("#34343A"), faint: ui.Hex("#5E5E66"), muted: ui.Hex("#82828A"), secondary: ui.Hex("#A1A1A9"), text: ui.Hex("#EDEDEF"),
+}
+
+// agentPalette is the colours of the Agent tab's body. The dark appearance
+// uses agentGreys; the light one keeps the chrome's token colours.
+type agentPalette struct {
+	bg        ui.Color // panel body
+	inset     ui.Color // message field card
+	raised    ui.Color // user message, current row, permission card
+	line      ui.Color // dividers
+	outline   ui.Color // card and button outlines
+	text      ui.Color
+	secondary ui.Color // quieter text and icons
+	muted     ui.Color // labels and placeholders
+	faint     ui.Color // disabled controls
+	primary   ui.Color // send and allow buttons
+	onPrimary ui.Color
+	warning   ui.Color
+	accent    ui.Color
+}
+
+func appAgentPalette(c *ui.Context) agentPalette {
+	p, t := appPalette(c), c.Theme()
+	if t.Dark {
+		g := agentGreys
+		return agentPalette{
+			bg: g.bg, inset: g.inset, raised: g.raised, line: g.line, outline: g.outline,
+			text: g.text, secondary: g.secondary, muted: g.muted, faint: g.faint,
+			primary: g.text, onPrimary: g.inset, warning: ui.Hex("#F5B547"), accent: p.accent,
+		}
+	}
+	return agentPalette{
+		bg: p.panel, inset: p.bg, raised: p.raised, line: p.border, outline: p.border,
+		text: p.text, secondary: p.muted, muted: p.muted, faint: p.muted,
+		primary: p.accent, onPrimary: t.AccentText, warning: ui.Hex("#B7790F"), accent: p.accent,
+	}
 }
 
 func appearanceTheme(c *ui.Context) *ui.Theme {

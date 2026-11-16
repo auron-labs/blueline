@@ -132,7 +132,7 @@ Each request runs in the project folder, or in the design's folder outside a pro
 
 Blueline allows its own design tools. Other actions need your approval.
 
-- For ACP agents, file writes, shell commands and other actions appear as a card in the Agent panel. Choose **Allow once** or **Deny**. **Always allow for this turn** appears when the agent offers it. **Stop** cancels a pending card.
+- For ACP agents, file writes, shell commands and other actions appear as a card in the Agent panel. Choose **Allow once** or **Deny**. **Allow for this turn** appears when the agent offers it. **Stop** cancels a pending card.
 - Codex runs with a read-only sandbox, so its shell and file writes are refused.
 - Deleting a design or a design system asks for approval for every agent: in the panel for Agent panel turns, and in a dialog for external clients. A deleted design or system keeps a final version in its history.
 - Blueline advertises no client filesystem or terminal access to the agent, and selects an advertised `read-only` mode when one is available.

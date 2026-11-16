@@ -188,19 +188,19 @@ func (a *editorApp) closeSkillMenu(prompt string) {
 	a.panel().skillMenu, a.panel().skillDismissed, a.panel().skillIndex = false, prompt, 0
 }
 
-func (a *editorApp) skillMenuView(c *ui.Context, colors chromePalette) {
+func (a *editorApp) skillMenuView(c *ui.Context, colors agentPalette) {
 	p := a.panel()
 	query, _ := p.slashQuery()
 	choices := a.availableSkills(query)
 	p.skillIndex = max(0, min(p.skillIndex, len(choices)-1))
-	menu := ui.Column(c.Key("skill-menu")).FillWidth().Padding(6).Gap(2).Radius(10).Border(1, colors.border).Background(colors.raised)
+	menu := ui.Column(c.Key("skill-menu")).FillWidth().Padding(6).Gap(2).Radius(10).Border(1, colors.outline).Background(colors.raised)
 	menu.OnShortcut(0, ui.KeyEscape, func() { a.closeSkillMenu(p.prompt) })
 	menu.Children(func() {
 		for i, skill := range choices {
 			ui.Row(c.Key("skill-" + skill.id())).FillWidth().Gap(4).Children(func() {
 				row := components.Button(c.Key("pick"), skill.name, components.ButtonGhost).Grow(1).MinWidth(0).TextAlign(ui.Start).Label("Use skill " + skill.name)
 				if i == p.skillIndex {
-					row.Background(colors.selected)
+					row.Background(colors.line)
 				}
 				row.OnClick(func() { a.chooseSkill(skill) })
 				if skill.kind == addedSkill {

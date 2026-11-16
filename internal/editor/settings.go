@@ -67,7 +67,7 @@ func (s *settingsWindow) view(c *ui.Context) {
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
 			components.Text(c, "Default agent").Bold().FontSize(14)
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Select(c.Key("settings-agent"), &p.provider, names).Grow(1).MinWidth(0).Label("Agent").Disabled(p.discovering || len(names) == 0).OnChange(func() {
+				ui.Select(c.Key("settings-agent"), &p.provider, names).Grow(1).MinWidth(0).Height(30).Background(colors.bg).Label("Agent").Disabled(p.discovering || len(names) == 0).OnChange(func() {
 					appPrefs.DefaultAgent = p.provider
 					appPrefs.save()
 					p.loadOptions(s.win, settingsWorkDir)
@@ -79,7 +79,7 @@ func (s *settingsWindow) view(c *ui.Context) {
 				name := choiceName(p.options.Models, model)
 				ui.Column(c.Key("settings-model-field")).FillWidth().Gap(4).Children(func() {
 					components.Text(c, "Model").FontSize(12).TextColor(colors.muted)
-					ui.Select(c.Key("settings-model"), &name, choiceNames(p.options.Models)).FillWidth().Label("Model").OnChange(func() {
+					ui.Select(c.Key("settings-model"), &name, choiceNames(p.options.Models)).FillWidth().Height(30).Background(colors.bg).Label("Model").OnChange(func() {
 						p.choose(p.options.Models, name, func(choice *agentChoice, id string) { choice.Model = id })
 					})
 				})

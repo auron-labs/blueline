@@ -1,0 +1,65 @@
+package editor
+
+// Seeded left-sidebar states for the mygo-mcp development harness.
+
+import (
+	"blueline/internal/ble"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// HarnessLayers builds the editor with a nested layer tree, a hidden layer and
+// a selected layer.
+func HarnessLayers(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+	a, cleanup, err := newHarnessEditor(fixtures)
+	if err != nil {
+		return nil, nil, err
+	}
+	doc := a.cv.Doc
+	detail := &ble.Node{ID: "detail", Type: "frame", Props: map[string]any{"name": "Detail", "x": 24., "y": 320., "width": 200., "height": 120.}}
+	doc.AddChild(doc.Find("screen"), detail)
+	doc.AddChild(detail, &ble.Node{ID: "resume-card", Type: "rectangle", Props: map[string]any{"name": "Resume card", "x": 8., "y": 8., "width": 80., "height": 40., "fill": "#f4f0fa"}})
+	doc.AddChild(detail, &ble.Node{ID: "note-spacing", Type: "rectangle", Props: map[string]any{"name": "Note: spacing", "x": 100., "y": 8., "width": 80., "height": 40., "enabled": false}})
+	a.cv.InvalidateLayout()
+	a.cv.selectNodes([]string{"resume-card"})
+	return a.view, cleanup, nil
+}
+
+// HarnessComments builds the editor on the Comments tab with open and resolved
+// comments and a layer selected. With composing set, a new comment is being
+// written on it.
+func HarnessComments(composing bool) func(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+	return func(fixtures string) (func(*ui.Context), func(), error) {
+		a, cleanup, err := newHarnessEditor(fixtures)
+		if err != nil {
+			return nil, nil, err
+		}
+		cv := a.cv
+		cv.selectNodes([]string{"body-copy"})
+		var firstErr error
+		add := func(author string, text, node string) ble.Comment {
+			c, err := cv.WS.AddComment(author, text, node, nil)
+			if err != nil && firstErr == nil {
+				firstErr = err
+			}
+			return c
+		}
+		add(ble.CommentByPerson, "The body copy should say how many games are in the library.", "body-copy")
+		add(ble.CommentByAgent, "I used a literal colour for the card shadow; the system has no shadow token.", "play-card")
+		add(ble.CommentByPerson, "Can we try the light mode for this screen?", "")
+		old := add(ble.CommentByPerson, "Align the title with the cards.", "screen-title")
+		if firstErr == nil {
+			firstErr = cv.WS.SetCommentResolved(old.ID, true)
+		}
+		if firstErr != nil {
+			cleanup()
+			return nil, nil, firstErr
+		}
+		a.sidebarTab = "Comments"
+		if composing {
+			cv.startCommentDraft("body-copy", nil)
+			cv.comments.draft.text = "Make the copy shorter."
+		}
+		return a.view, cleanup, nil
+	}
+}

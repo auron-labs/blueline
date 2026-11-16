@@ -159,18 +159,18 @@ func (a *editorApp) mentionMenuKey(k ui.TextKey) bool {
 	return true
 }
 
-func (a *editorApp) mentionMenuView(c *ui.Context, colors chromePalette) {
+func (a *editorApp) mentionMenuView(c *ui.Context, colors agentPalette) {
 	p := a.panel()
 	_, query, _ := p.mentionQuery()
 	choices := a.mentionChoices(query)
 	p.mentionIndex = max(0, min(p.mentionIndex, len(choices)-1))
-	menu := ui.Column(c.Key("mention-menu")).FillWidth().Padding(6).Gap(2).Radius(10).Border(1, colors.border).Background(colors.raised)
+	menu := ui.Column(c.Key("mention-menu")).FillWidth().Padding(6).Gap(2).Radius(10).Border(1, colors.outline).Background(colors.raised)
 	menu.OnShortcut(0, ui.KeyEscape, func() { p.mentionDismissed = p.prompt })
 	menu.Children(func() {
 		for i, choice := range choices {
 			row := components.Button(c.Key("mention-"+choice.rel), choice.rel, components.ButtonGhost).FillWidth().TextAlign(ui.Start).Label("Reference " + choice.rel)
 			if i == p.mentionIndex {
-				row.Background(colors.selected)
+				row.Background(colors.line)
 			}
 			row.OnClick(func() { a.chooseMention(choice) })
 		}

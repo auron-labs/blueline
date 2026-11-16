@@ -65,6 +65,8 @@ type agentPanel struct {
 	scope                              string // folder the conversations are saved in
 	historyOpen                        bool
 	modelOpen                          bool // the model and reasoning menu
+	modelFocus                         bool // the menu moves the keyboard focus on its next build
+	modelColumn                        int  // column of the menu that holds it
 	providers                          []agent.Provider
 	discovering                        bool
 	discoveryNotice                    string
@@ -171,28 +173,24 @@ func (p *agentPanel) newConversation() {
 
 func (a *editorApp) agentView(c *ui.Context) {
 	a.syncAgentScope()
-	p, colors := a.panel(), appPalette(c)
+	p, colors := a.panel(), appAgentPalette(c)
 	conversation := p.conversation()
 	busy := !p.running && a.agentBusyElsewhere()
-	panel := ui.Column(c).Grow(1).FillWidth()
+	panel := ui.Column(c).Grow(1).FillWidth().Background(colors.bg)
 	// Claiming the drop here keeps it from also reaching the window's import handler.
 	if dropped := panel.DroppedFiles(); len(dropped) > 0 && !p.running {
 		p.notice = p.addAttachments(dropped)
 	}
 	fileOver := panel.FileDragOver()
 	panel.Children(func() {
-		ui.Column(c).FillWidth().Padding(8).Gap(16).Children(func() {
-			if a.cv.Doc.DesignSystem() == nil {
-				a.designSystemLink(c)
-			}
-			a.conversationMenu(c, colors)
-		})
+		a.agentDesignSystem(c, colors)
+		a.conversationMenu(c, colors)
 		if p.historyOpen {
 			a.conversationList(c, colors)
 		} else {
 			a.agentTranscript(c, colors, conversation)
 		}
-		ui.Column(c).Padding(8).Gap(4).Children(func() {
+		ui.Column(c).FillWidth().Padding(0, 8, 8).Gap(8).Children(func() {
 			if busy {
 				components.Text(c, "An agent is already working in this project. Send is available when it finishes.").Wrap().FontSize(12).TextColor(colors.muted)
 			}
@@ -212,22 +210,22 @@ func (a *editorApp) agentView(c *ui.Context) {
 
 // agentTranscript is the conversation so far and, while a turn runs, its live
 // activity.
-func (a *editorApp) agentTranscript(c *ui.Context, colors chromePalette, conversation *agentConversation) {
+func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversation *agentConversation) {
 	p := a.panel()
 	// The transcript follows new activity unless the user scrolled up from its end.
 	if conversation.scroll.Y >= conversation.scroll.MaxY {
 		conversation.scroll.Y = math.MaxFloat32
 	}
-	ui.Scroll(c.Key("agent-transcript-" + conversation.id)).TrackScroll(&conversation.scroll).Grow(1).FillWidth().Padding(16).Children(func() {
+	ui.Scroll(c.Key("agent-transcript-"+conversation.id)).TrackScroll(&conversation.scroll).Grow(1).FillWidth().Padding(8, 16).Children(func() {
 		// One selection across the whole transcript, so text can be copied from any message.
 		markdownOptions := a.agentMarkdownOptions(c)
 		ui.Column(c).FillWidth().Gap(16).Selectable().Children(func() {
 			if len(conversation.messages) == 0 {
 				ui.Column(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(24, 8, 0).Children(func() {
-					ui.Row(c).Size(40, 40).Radius(10).Background(colors.subtle).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+					ui.Row(c).Size(40, 40).Radius(10).Background(colors.raised).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 						components.Icon(c, lucide.Sparkles()).Size(20, 20).TextColor(colors.accent)
 					})
-					components.Text(c, "Design with your agent").Bold().FontSize(14)
+					components.Text(c, "Design with your agent").Bold().FontSize(14).TextColor(colors.text)
 					components.Text(c, "Describe what to design. The agent works in this project through Blueline's tools; every change can be undone.").FontSize(12).Wrap().TextAlign(ui.Center).TextColor(colors.muted)
 				})
 			}
@@ -235,11 +233,11 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors chromePalette, convers
 				ui.Column(c.Key(fmt.Sprintf("message-%d", i))).FillWidth().Gap(16).Children(func() {
 					if message.Role == "You" {
 						ui.Column(c).FillWidth().AlignItems(ui.End).Children(func() {
-							ui.Column(c).MaxWidth(280).Padding(10, 12).Radius(10).Background(colors.subtle).Border(1, colors.accent).Children(func() {
+							ui.Column(c).MaxWidth(280).Padding(8, 12).Radius(10).Background(colors.raised).Children(func() {
 								if text, linked := linkDesigns(message.Text, a.nav.designs, true); linked {
 									markdown.View(c, text, markdownOptions).FillWidth()
 								} else {
-									components.Text(c, message.Text).FontSize(14).Wrap()
+									components.Text(c, message.Text).FontSize(13).Wrap().TextColor(colors.text)
 								}
 							})
 						})

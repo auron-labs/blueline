@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/markup"
+	"fmt"
 	"math"
 	"strings"
 
@@ -283,6 +284,12 @@ func init() {
 				cv.Status = map[bool]string{true: "Snap to pixel on", false: "Snap to pixel off"}[appPrefs.SnapPixel]
 			},
 		},
+	}
+	for n, key := range [...]ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8, ui.Key9} {
+		commands = append(commands, command{
+			id: fmt.Sprintf("project%d", n+1), keys: []shortcut{cmdKey(key)},
+			run: func(*canvas, *ui.Context) { switchToProjectNumber(n + 1) },
+		})
 	}
 	if captureSupported {
 		commands = append(commands, command{
