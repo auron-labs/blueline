@@ -19,7 +19,7 @@ From source, run it with `go run ./cmd/blueline-cli <command>`. An unknown comma
 | `export <file.ble> ...` | Exports to an image, PDF, SVG or HTML. See [Export](#export). |
 | `import <file.pen> [--project dir]` | Imports a pen.dev design. See [Import pen.dev designs](#import-pendev-designs). |
 | `agent ...` | Runs a local agent on a design. See [Run an agent without the app](#run-an-agent-without-the-app). |
-| `exec <file.ble> <script.js\|->` | Runs an `execute` snippet on a design and saves it. See [Run a script](#run-a-script). |
+| `exec <file.ble> <script.js\|script.ts\|->` | Runs an `execute` snippet on a design and saves it. See [Run a script](#run-a-script). |
 | `interactive -i <file.ble>` | Calls tools by name from a line-based shell. See [Call tools from a shell](#call-tools-from-a-shell). |
 | `mcp [--project dir]` | Runs a stdio MCP server for the running app, or for the project's files when the app is not running. See [Use with other MCP clients](#use-with-other-mcp-clients). |
 | `mcp install [--project dir]` | Adds the MCP server to the project's `.mcp.json`. See [Use with other MCP clients](#use-with-other-mcp-clients). |
@@ -132,10 +132,11 @@ This reads one tool call per line from stdin, such as `execute {"input":"return 
 
 ```sh
 blueline-cli exec design.ble build.js
+blueline-cli exec design.ble build.ts
 blueline-cli exec design.ble - < build.js
 ```
 
-This runs the script as one `execute` snippet on the design, with the same `doc` API (see `read_skill {"path":"execute.md"}` in the shell). When the snippet changes the design, the design is saved. It prints the result as one line of JSON, such as `{"ok":true,"result":"frame-1"}`.
+This runs a JavaScript or TypeScript file as one `execute` snippet on the design, with the same `doc` API (see `read_skill {"path":"execute.md"}` in the shell). When the snippet changes the design, the design is saved. It prints the result as one line of JSON, such as `{"ok":true,"result":"frame-1"}`.
 
 If the snippet fails, the error goes to stderr, nothing is saved, and the exit status is 1.
 

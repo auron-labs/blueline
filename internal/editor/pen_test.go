@@ -476,7 +476,7 @@ func TestCSSTokenSync(t *testing.T) {
 	}
 }
 
-// TestScriptNode covers header inputs, isolated run,
+// TestScriptNode covers declared inputs, isolated run,
 // generated children, error surfacing, and convert-to-layers undo.
 func TestScriptNode(t *testing.T) {
 	f, err := os.Open("../../fixtures/script-node.ble")
@@ -517,7 +517,7 @@ func TestScriptNode(t *testing.T) {
 
 	// Convert to layers: one undoable transaction.
 	before := s.Layout().Roots[0].Node.Type
-	if err := s.WS.ConvertScript(s.Layout().Roots[0].Node); err != nil {
+	if err := s.WS.ConvertScript(s.Layout().Roots[0].Node, s.Measurer()); err != nil {
 		t.Fatal(err)
 	}
 	s.InvalidateLayout()
@@ -548,17 +548,17 @@ func TestScriptErrors(t *testing.T) {
 		s.InvalidateLayout()
 		return s.FindPath(s.Layout().Roots[len(s.Layout().Roots)-1].Path())
 	}
-	e := mk("nope.js")
+	e := mk("nope.ts")
 	if e.ScriptError == nil {
 		t.Fatal("missing file should error")
 	}
-	os.WriteFile(filepath.Join(dir, "loop.js"), []byte(`function generate(){ for(;;){} }`), 0o644)
-	e = mk("loop.js")
+	os.WriteFile(filepath.Join(dir, "loop.ts"), []byte(`export default { generate() { for(;;){} } }`), 0o644)
+	e = mk("loop.ts")
 	if e.ScriptError == nil || !strings.Contains(e.ScriptError.Error(), "limit") {
 		t.Fatalf("loop not contained: %v", e.ScriptError)
 	}
-	os.WriteFile(filepath.Join(dir, "io.js"), []byte(`function generate(){ return {children: fetch('x')} }`), 0o644)
-	e = mk("io.js")
+	os.WriteFile(filepath.Join(dir, "io.ts"), []byte(`export default { generate() { return {children: fetch('x')} } }`), 0o644)
+	e = mk("io.ts")
 	if e.ScriptError == nil {
 		t.Fatal("fetch must not exist in the sandbox")
 	}

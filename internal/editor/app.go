@@ -1375,7 +1375,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 	if n.Type == "script" {
 		components.Text(c, "SCRIPT").Bold()
 		a.strField(c, e, "scriptUri", "File")
-		r := s.Doc.RunScript(n)
+		r := s.Doc.RunScript(n, s.Measurer())
 		if r.Err != nil {
 			components.Text(c, "Error: "+r.Err.Error()).Wrap()
 		}
@@ -1416,7 +1416,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 			}
 		}
 		components.Button(c, "Convert to layers", components.ButtonSecondary).OnClick(func() {
-			if err := s.WS.ConvertScript(e.Node); err != nil {
+			if err := s.WS.ConvertScript(e.Node, s.Measurer()); err != nil {
 				s.Status = err.Error()
 			}
 		})

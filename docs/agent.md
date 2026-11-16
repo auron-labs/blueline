@@ -200,6 +200,8 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `blu
 | `check_design` | Finds values that should be bound to the system; `bind: true` connects literals to their suggested tokens first. |
 | `get_screenshot` | Returns an image of the design or a layer. |
 | `browser` | Loads a page in the browser pane and works with it. Actions are listed below. |
+| `write_project_file {path, content}` | Writes a script (`scripts/**/*.ts`) or data file (`data/**/*.json`) in the project's `.blueline` folder, checks it first and reports the script nodes that use it. |
+| `delete_project_file {path}` | Deletes one of those files. |
 | `save` | Saves a design. |
 | `get_app_state` | Lists the open designs and their metadata. In a project, only that project's. |
 | `read_skill` | Returns the skill's index of reference files, or one of them with `read_skill {path}`, or the project's guidance with `read_skill {path:"project/SKILL.md"}`. |

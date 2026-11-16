@@ -52,7 +52,7 @@ func findingDetail(f ble.BindingFinding) string {
 		return fmt.Sprintf("%s uses %v, which the design system doesn't have", ble.PropertyLabel(f.Property), f.Value)
 	case ble.FindingUnknownIcon:
 		return "Icon can't be drawn: " + f.Problem
-	case ble.FindingGeneratedID, ble.FindingLowContrast:
+	case ble.FindingGeneratedID, ble.FindingLowContrast, ble.FindingScriptError:
 		return f.Problem
 	case ble.FindingOverflow:
 		return fmt.Sprintf("Content spills past the edge (%v)", f.Value)

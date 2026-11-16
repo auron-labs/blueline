@@ -49,11 +49,11 @@
      "type": "string"
     },
     "input": {
-     "description": "The JavaScript snippet to execute. Send exactly one of `input`, `inputFile`, or `editId` with `edits`.",
+     "description": "The JavaScript or TypeScript snippet to execute (types are stripped, not checked; strict mode). Send exactly one of `input`, `inputFile`, or `editId` with `edits`.",
      "type": "string"
     },
     "inputFile": {
-     "description": "Absolute path of a JavaScript file to run exactly as `input` would be. Use it for snippets too large to send inline, such as generated `doc.createTree` specs. A failed snippet can be patched with `editId` and `edits` as usual.",
+     "description": "Absolute path of a JavaScript or TypeScript file to run exactly as `input` would be. Use it for snippets too large to send inline, such as generated `doc.createTree` specs. A failed snippet can be patched with `editId` and `edits` as usual.",
      "type": "string"
     }
    },
@@ -66,7 +66,7 @@
  },
  {
   "name": "define_helpers",
-  "description": "Define JavaScript helpers once instead of repeating them in every execute call. The source runs before each later execute snippet of this agent session, in name order, with that call's doc, so its top-level functions and constants are available to the snippet (a snippet must not redeclare them). Helpers are kept in memory for this session only and are never written to a design or the project. Sending a source again replaces it; an empty source removes the helper. The result lists the defined helpers. A source that does not compile is refused.",
+  "description": "Define JavaScript or TypeScript helpers once instead of repeating them in every execute call. The source runs before each later execute snippet of this agent session, in name order, with that call's doc, so its top-level functions and constants are available to the snippet (a snippet must not redeclare them). Helpers are kept in memory for this session only and are never written to a design or the project. Sending a source again replaces it; an empty source removes the helper. The result lists the defined helpers. A source that does not compile is refused.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
@@ -83,7 +83,7 @@
     },
     "source": {
      "type": "string",
-     "description": "JavaScript run before each execute snippet, typically function declarations such as `function navItem(label, active) { return {type: \"ref\", ref: \"kit:nav-item\", ...}; }`. Empty removes the helper."
+     "description": "JavaScript or TypeScript run before each execute snippet, typically function declarations such as `function navItem(label, active) { return {type: \"ref\", ref: \"kit:nav-item\", ...}; }`. Empty removes the helper."
     }
    },
    "required": [
@@ -176,6 +176,57 @@
    "type": "object"
   },
   "name": "save"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Write Blueline project file"
+  },
+  "description": "Write a script or a data file of the project: scripts/**/*.ts (TypeScript modules that script nodes run) or data/**/*.json (data they import), in the project's .blueline folder. The file is checked first (a .ts file must compile, a .json file must be valid JSON): a failure writes nothing and names the line. Every open design that uses the file runs again, and the result lists each script node that does, with its generated layer count and its error and console output if it failed. Writing a .ts file also refreshes .blueline/types and .blueline/tsconfig.json, so `tsc --noEmit -p .blueline` can check the scripts. There is no undo for these files; the project's git history is the record. Use read_skill {path:\"scripting.md\"} for the script contract.",
+  "inputSchema": {
+   "properties": {
+    "content": {
+     "description": "The whole file. It replaces the file when it exists.",
+     "type": "string"
+    },
+    "path": {
+     "description": "Path relative to the project's .blueline folder: scripts/<name>.ts or data/<name>.json, in subfolders if wanted. Absolute paths and \"..\" are refused.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path",
+    "content"
+   ],
+   "type": "object"
+  },
+  "name": "write_project_file"
+ },
+ {
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Delete Blueline project file"
+  },
+  "description": "Delete a script or data file of the project (scripts/**/*.ts or data/**/*.json in its .blueline folder). Script nodes that used it show an error until the file is back or they are changed; the result lists them. There is no undo; the project's git history is the record.",
+  "inputSchema": {
+   "properties": {
+    "path": {
+     "description": "Path relative to the project's .blueline folder: scripts/<name>.ts or data/<name>.json.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path"
+   ],
+   "type": "object"
+  },
+  "name": "delete_project_file"
  },
  {
   "name": "create_design",

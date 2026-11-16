@@ -6,7 +6,7 @@
       "type": "script",
       "x": 0, "y": 0,
       "width": 200, "height": 100,
-      "scriptUri": "./generator.js",
+      "scriptUri": "./generator.ts",
       "inputs": { "count": 3, "label": "Item" }
     }
   ]

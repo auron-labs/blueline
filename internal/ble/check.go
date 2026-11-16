@@ -21,6 +21,7 @@ const (
 	FindingUnknownIcon      = "unknown-icon"
 	FindingOverlap          = "overlap"
 	FindingOverflow         = "overflow"
+	FindingScriptError      = "script-error"
 )
 
 type BindingFinding struct {

@@ -1,8 +1,8 @@
 package toolhost
 
-// helpers.go implements define_helpers: JavaScript an agent defines once and
-// every later execute call of the same client runs before its snippet, with
-// that call's doc. Helpers live in memory, never in a design or the project.
+// helpers.go implements define_helpers: JavaScript or TypeScript an agent
+// defines once and every later execute call of the same client runs before its
+// snippet, with that call's doc. Helpers live in memory, never in a design or the project.
 
 import (
 	"errors"
@@ -10,8 +10,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-
-	"github.com/dop251/goja"
 )
 
 // helper is one named helper source.
@@ -31,7 +29,7 @@ func (c *toolCall) defineHelpers() (any, error) {
 		delete(c.helpers[c.clientID], name)
 		return map[string]any{"ok": true, "removed": name, "helpers": c.helperNames()}, nil
 	}
-	if _, err := goja.Compile(name, *p.Source, false); err != nil {
+	if err := validateHelper(*p.Source); err != nil {
 		return nil, fmt.Errorf("define_helpers: %w", err)
 	}
 	if c.helpers == nil {

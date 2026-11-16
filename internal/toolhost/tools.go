@@ -33,6 +33,8 @@ var tools = []tool{
 	{name: "get_app_state", run: (*toolCall).appState},
 	{name: "get_style", run: (*toolCall).getStyle},
 	{name: "read_skill", run: (*toolCall).readSkillTool},
+	{name: "write_project_file", run: (*toolCall).writeProjectFile},
+	{name: "delete_project_file", run: (*toolCall).deleteProjectFile},
 	{name: "save", run: (*toolCall).saveDocument},
 	{name: "create_design", run: (*toolCall).createDesign},
 	{name: "list_designs", run: (*toolCall).listDesigns},

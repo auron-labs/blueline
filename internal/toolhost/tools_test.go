@@ -244,7 +244,24 @@ func TestExecuteGivesSlotContentIDs(t *testing.T) {
 
 func TestExecuteErrorNamesTheSnippetLine(t *testing.T) {
 	_, err := runSnippet(plainSession(t), "const a = 1;\ndoc.move('ghost', 0, 0)", "bad")
-	if err == nil || err.Error() != `no node "ghost" (line 2, column 9)` {
+	if err == nil || err.Error() != `no node "ghost" (line 2, column 5)` {
 		t.Fatalf("error %v", err)
+	}
+}
+
+func TestExecuteAcceptsTypeScript(t *testing.T) {
+	s := plainSession(t)
+	out, err := runSnippet(s, "interface Box { w: number }\nconst b: Box = { w: 20 };\nconst id: string = doc.create('rectangle', { width: b.w });\nreturn doc.get(id, 'width') as number", "ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := ble.Number(out.(map[string]any)["result"]); got != 20 {
+		t.Fatalf("result %v", got)
+	}
+	if _, err := runSnippet(s, "doc.move(1, 2, 3)", "bad arg"); err == nil || err.Error() != "doc.move: argument 1 must be a string (line 1, column 5)" {
+		t.Fatalf("error %v", err)
+	}
+	if _, err := runSnippet(s, "missing = 1", "strict"); err == nil || !strings.Contains(err.Error(), "missing is not defined") {
+		t.Fatalf("strict mode: %v", err)
 	}
 }

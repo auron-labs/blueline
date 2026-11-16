@@ -78,9 +78,10 @@ Each is rejected when opened, and the file on disk is untouched:
 - `cycle.ble`: a reusable node references itself.
 - `dup-ids.ble`: duplicate ids.
 
-## script-node.ble / generator.js
+## script-node.ble / generator.ts
 
-- Runs `generate(ctx)` with `ctx.inputs`, `ctx.width`, `ctx.height`.
+- Runs the default export's `generate(ctx)` (a TypeScript module using
+  `defineScript`) with `ctx.inputs`, `ctx.width`, `ctx.height`.
 - Produces 3 `#5646E5` rectangle children, 200×20 each, stacked at y
   0/24/48. Derived children are read-only output.
 - Missing script file and runtime errors surface on the node.

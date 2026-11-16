@@ -4,10 +4,10 @@ go 1.27.3
 
 require (
 	github.com/HugoSmits86/nativewebp v1.3.0
+	github.com/MoeForge/moejs v0.1.0-alpha.11
 	github.com/auron-labs/harness-detect/packages/golang v0.4.0
 	github.com/auron-labs/mygo-mcp v0.1.0
 	github.com/caelis-labs/acp-go-sdk v1.6.0
-	github.com/dop251/goja v0.0.0-20261103214539-f5d1d0025744
 	github.com/egoist/mygo v0.7.4
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/getsentry/sentry-go v0.50.0
@@ -31,14 +31,11 @@ require (
 	github.com/benoitkugler/textlayout v0.3.2 // indirect
 	github.com/benoitkugler/textprocessing v0.0.6 // indirect
 	github.com/cloudflare/circl v1.6.2 // indirect
-	github.com/dlclark/regexp2/v2 v2.11.0 // indirect
 	github.com/ebitengine/purego v0.11.2 // indirect
 	github.com/go-fonts/latin-modern v0.3.3 // indirect
-	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
-	github.com/google/pprof v0.0.0-20230207041349-798e818bf904 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/klauspost/compress v1.18.6 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect

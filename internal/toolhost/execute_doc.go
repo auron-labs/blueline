@@ -14,8 +14,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-
-	"github.com/dop251/goja"
 )
 
 // layoutBounds is the box of the laid-out node id names, in document
@@ -102,28 +100,6 @@ func propError(key string, v any) error {
 	return nil
 }
 
-// textStyleProps returns the token references of the named text style of the
-// design's own or attached system, qualified with the system's alias.
-func textStyleProps(d *ble.Document, name string) (map[string]any, error) {
-	context := d.DesignSystemContext()
-	if context == nil {
-		return nil, errors.New("this design has no design system, so it has no text styles")
-	}
-	if context.Unavailable != "" {
-		return nil, errors.New(context.Unavailable)
-	}
-	style, ok := context.TextStyles[name]
-	if !ok {
-		available := slices.Sorted(maps.Keys(context.TextStyles))
-		return nil, fmt.Errorf("unknown text style %q; available: %s", name, strings.Join(available, ", "))
-	}
-	props := make(map[string]any, len(style.Properties))
-	for property, ref := range style.Properties {
-		props[property] = ref
-	}
-	return props, nil
-}
-
 // specCompleter readies the props an execute call writes for storage: each
 // textStyle becomes the style's token references, and each node in content
 // written as children (a slot filled through an override) gets an id, as the
@@ -154,7 +130,7 @@ func (c *specCompleter) node(typ string, props map[string]any) (map[string]any, 
 		if !isString || typ != "text" {
 			return nil, errors.New("textStyle is the name of a text style and applies to text nodes only")
 		}
-		style, err := textStyleProps(c.d, styleName)
+		style, err := c.d.TextStyleProps(styleName)
 		if err != nil {
 			return nil, err
 		}
@@ -285,23 +261,23 @@ func newNode(d *ble.Document, typ string, props map[string]any) (*ble.Node, erro
 }
 
 // createFromCall implements doc.create(type, props, [parentId]).
-func createFromCall(d *ble.Document, find func(string) *ble.Node, args []goja.Value) (*ble.Node, error) {
+func createFromCall(d *ble.Document, find func(string) *ble.Node, args []any) (*ble.Node, error) {
 	if len(args) < 2 {
 		return nil, errors.New("doc.create(type, props, [parentId]) needs a type and a props object")
 	}
-	typ, ok := args[0].Export().(string)
+	typ, ok := args[0].(string)
 	if !ok || typ == "" {
 		return nil, errors.New("doc.create: type must be a non-empty string")
 	}
 	var props map[string]any
-	if raw := args[1].Export(); raw != nil {
-		if props, ok = raw.(map[string]any); !ok {
+	if args[1] != nil {
+		if props, ok = args[1].(map[string]any); !ok {
 			return nil, errors.New("doc.create: props must be an object")
 		}
 	}
 	var parent *ble.Node
-	if len(args) > 2 && args[2].Export() != nil {
-		pid, ok := args[2].Export().(string)
+	if len(args) > 2 && args[2] != nil {
+		pid, ok := args[2].(string)
 		if !ok {
 			return nil, errors.New("doc.create: parent must be a node id")
 		}
@@ -367,7 +343,7 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 		if n.Type != "text" {
 			return nil, fmt.Errorf("%q is a %s node; applyTextStyle needs a text node", id, n.Type)
 		}
-		style, err := textStyleProps(d, name)
+		style, err := d.TextStyleProps(name)
 		if err != nil {
 			return nil, err
 		}

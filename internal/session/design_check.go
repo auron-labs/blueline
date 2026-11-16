@@ -29,28 +29,12 @@ func (s *Session) CheckFindings() []ble.BindingFinding {
 		findings = append(findings, laid.OverflowFindings()...)
 		findings = append(findings, laid.OverlapFindings()...)
 		findings = append(findings, quality...)
+		runs := s.ScriptRuns()
+		markGenerated(findings, runs)
+		findings = append(scriptFindings(runs), findings...)
 		s.derived.findings, s.derived.findingsSet = findings, true
 	}
 	return append([]ble.BindingFinding{}, s.derived.findings...)
-}
-
-// iconSynonyms names the icon to suggest for a common name other libraries use
-// that has no Lucide match by text. They are only suggestions, never aliases.
-var iconSynonyms = map[string]string{"history": "clock"}
-
-// similarIcons suggests icons for a name that is not one, trying its first
-// word when no icon contains the whole name.
-func similarIcons(lib *icons.Library, name string) []string {
-	if similar := icons.Search(lib, name, 3); len(similar) > 0 {
-		return similar
-	}
-	if synonym, ok := iconSynonyms[icons.Canonical(name)]; ok {
-		if similar := icons.Search(lib, synonym, 3); len(similar) > 0 {
-			return similar
-		}
-	}
-	first, _, _ := strings.Cut(icons.Canonical(name), "-")
-	return icons.Search(lib, first, 3)
 }
 
 func (s *Session) iconFindings(root *ble.Node) []ble.BindingFinding {
@@ -64,7 +48,7 @@ func (s *Session) iconFindings(root *ble.Node) []ble.BindingFinding {
 		weight, _ := s.Doc.EvalNum(n, "weight", nil)
 		if _, problem := icons.Lookup(library, name, weight); problem != "" {
 			if lib, ok := icons.FindLibrary(library); ok {
-				if similar := similarIcons(lib, name); len(similar) > 0 {
+				if similar := icons.Similar(lib, name); len(similar) > 0 {
 					problem += "; similar: " + strings.Join(similar, ", ")
 				}
 			}

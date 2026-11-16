@@ -33,5 +33,6 @@ A question about a design needs only the calls that answer it. For a change:
 | Changing a design system with `update_design_system`, or importing and exporting tokens | `design-system-editing.md` |
 | Building a design system from the project's code | `design-system-from-code.md` |
 | Fixing `check_design` findings, addressing review comments | `review.md` |
+| Making repeated or data-driven mockups that stay tied to project data (script nodes, `write_project_file`) | `scripting.md` |
 | Importing a web page or element with the `browser` tool (needs the app) | `browser.md` |
 | Creating, opening, renaming, deleting or saving designs; app versus headless mode | `projects.md` |

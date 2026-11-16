@@ -332,3 +332,6 @@ func (r Ref) Drawing() (Drawing, bool) {
 	set := r.lib.sets(r.weight)
 	return Drawing{ViewBox: set.viewBox, Inner: fmt.Sprintf(`<path d="%s"/>`, set.paths[r.name])}, true
 }
+
+// Name is the icon's canonical name in its library.
+func (r Ref) Name() string { return r.name }

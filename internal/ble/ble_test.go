@@ -208,18 +208,18 @@ func TestFlexLayout(t *testing.T) {
 
 func TestConvertScriptGroupOutputAtTopLevel(t *testing.T) {
 	dir := t.TempDir()
-	script := `function generate(ctx) { return {children: [
-		{id: "g", type: "group", children: [{id: "r", type: "rectangle", width: 10, height: 10}]}]} }`
-	if err := os.WriteFile(filepath.Join(dir, "gen.js"), []byte(script), 0o644); err != nil {
+	script := `export default { generate() { return {children: [
+		{id: "g", type: "group", children: [{id: "r", type: "rectangle", width: 10, height: 10}]}]} } }`
+	if err := os.WriteFile(filepath.Join(dir, "gen.ts"), []byte(script), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	d, err := Parse(strings.NewReader(`{"version":"1","children":[
-		{"id":"s","type":"script","width":100,"height":100,"scriptUri":"./gen.js"}]}`), dir)
+		{"id":"s","type":"script","width":100,"height":100,"scriptUri":"./gen.ts"}]}`), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ws := NewWorkspace(d)
-	if err := ws.ConvertScript(d.Find("s")); err != nil {
+	if err := ws.ConvertScript(d.Find("s"), EstimateMeasurer{}); err != nil {
 		t.Fatal(err)
 	}
 	g := d.Children[0]

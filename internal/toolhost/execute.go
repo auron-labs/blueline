@@ -12,8 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"github.com/dop251/goja"
 )
 
 // executeLabel is the undo step label of an execute call: its `description`,
@@ -41,7 +39,31 @@ func (c *toolCall) executeTool() (any, error) {
 	if c.turn == nil {
 		label = executeLabel(c.payload)
 	}
-	return c.edit(c.filePath, s, func() (any, error) { return c.execute(s, label) })
+	result, err := c.edit(c.filePath, s, func() (any, error) { return c.execute(s, label) })
+	if err != nil {
+		return result, err
+	}
+	return withScriptErrors(result, s), nil
+}
+
+// withScriptErrors adds scriptErrors to the snippet's result when script nodes
+// of the design fail to run, so the agent sees them even though the snippet
+// itself succeeded. A result that is not an object is returned as {result, scriptErrors}.
+func withScriptErrors(result any, s *session.Session) any {
+	var failed []map[string]any
+	for _, run := range s.ScriptRuns() {
+		if run.Run.Err != nil {
+			failed = append(failed, map[string]any{"nodeId": run.Node.ID, "scriptUri": run.Node.Str("scriptUri"), "error": run.Run.Err.Error()})
+		}
+	}
+	if failed == nil {
+		return result
+	}
+	if m, ok := result.(map[string]any); ok {
+		m["scriptErrors"] = failed
+		return m
+	}
+	return map[string]any{"result": result, "scriptErrors": failed}
 }
 
 // execute resolves an execute call's snippet from `input`, or from `edits`
@@ -145,35 +167,34 @@ func (e *SnippetError) Error() string {
 
 func (e *SnippetError) Unwrap() error { return e.Err }
 
-// runSnippet runs a JavaScript snippet against the document inside a
-// Workspace transaction (undoable), with the `doc` binding installed by
-// installDocHelpers. The snippet's
-// result is its top-level `return` value or, without one, its last expression.
 // snippetTimeLimit bounds a snippet's run. Snippets run on the UI thread, so
 // a runaway loop would otherwise freeze the app.
 var snippetTimeLimit = 10 * time.Second
 
+// runSnippet runs a JavaScript or TypeScript snippet against the document
+// inside a Workspace transaction (undoable), with the `doc` binding installed
+// by installDocHelpers. The snippet's result is its top-level `return` value
+// or, without one, its last expression.
 func runSnippet(s *session.Session, input, label string, helpers ...helper) (any, error) {
 	var out any
 	var read, written []string
 	err := s.WS.Edit(label, func(d *ble.Document) error {
-		vm := goja.New()
 		find := d.FindLocal
 		doc := map[string]any{
 			"find": func(id string) (any, error) {
 				n := find(id)
 				if n == nil {
-					return goja.Null(), nil
+					return nil, nil //nolint:nilnil // a missing node reads as null
 				}
 				return plainJS(n)
 			},
-			"create": func(call goja.FunctionCall) goja.Value {
-				n, err := createFromCall(d, find, call.Arguments)
+			"create": func(args ...any) (string, error) {
+				n, err := createFromCall(d, find, args)
 				if err != nil {
-					panic(vm.NewGoError(err))
+					return "", err
 				}
 				written = append(written, n.ID)
-				return vm.ToValue(n.ID)
+				return n.ID, nil
 			},
 			"set": func(id, key string, v any) (bool, error) {
 				if err := propError(key, v); err != nil {
@@ -236,7 +257,12 @@ func runSnippet(s *session.Session, input, label string, helpers ...helper) (any
 				d.EachNode(func(n *ble.Node) bool { ids = append(ids, n.ID); return true })
 				return ids
 			},
-			"variables": func() map[string]*ble.Variable { return d.Variables },
+			"variables": func() map[string]*ble.Variable {
+				if d.Variables == nil {
+					return map[string]*ble.Variable{}
+				}
+				return d.Variables
+			},
 		}
 		installDocHelpers(doc, d, s.Measurer(), find, func(write bool, ids ...string) {
 			if write {
@@ -245,28 +271,9 @@ func runSnippet(s *session.Session, input, label string, helpers ...helper) (any
 				read = append(read, ids...)
 			}
 		})
-		if err := vm.Set("doc", doc); err != nil {
-			return fmt.Errorf("install doc: %w", err)
-		}
-		prog, err := compileSnippet(input)
-		if err != nil {
-			return err
-		}
-		timer := time.AfterFunc(snippetTimeLimit, func() {
-			vm.Interrupt(fmt.Sprintf("snippet stopped after %s; no changes applied", snippetTimeLimit))
-		})
-		defer timer.Stop()
-		for _, h := range helpers {
-			if _, err := vm.RunString(h.source); err != nil {
-				return fmt.Errorf("helper %q: %w", h.name, snippetFailure(err))
-			}
-		}
-		v, err := vm.RunProgram(prog)
-		if err != nil {
-			return snippetFailure(err)
-		}
-		out = v.Export()
-		return nil
+		var err error
+		out, err = runScripts(input, doc, helpers)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -274,43 +281,4 @@ func runSnippet(s *session.Session, input, label string, helpers ...helper) (any
 	s.MarkAgent(false, read...)
 	s.MarkAgent(true, written...)
 	return map[string]any{"ok": true, "result": out}, nil
-}
-
-// snippetFailure words an exception a snippet threw as its message and the
-// snippet line that threw it. goja's own wording names the innermost frame,
-// which for a doc helper is the Go function ("GoError: ... at
-// blueline/internal/toolhost.runSnippet.func1.2 (native)") rather than the line
-// to fix.
-func snippetFailure(err error) error {
-	ex, ok := errors.AsType[*goja.Exception](err)
-	if !ok {
-		return err
-	}
-	where := ""
-	for _, frame := range ex.Stack() {
-		if frame.SrcName() != "<native>" {
-			p := frame.Position()
-			where = fmt.Sprintf(" (line %d, column %d)", p.Line, p.Column)
-			break
-		}
-	}
-	if cause := ex.Unwrap(); cause != nil {
-		return fmt.Errorf("%w%s", cause, where)
-	}
-	return fmt.Errorf("%s%s", ex.Value(), where)
-}
-
-// compileSnippet compiles a snippet as a script, so its last expression is
-// the result. Only a script that does not compile is retried inside a function
-// body, where a top-level `return` is legal. Compiling first (rather than
-// RunString) avoids goja doubling the "SyntaxError:" prefix on syntax errors.
-func compileSnippet(src string) (*goja.Program, error) {
-	prog, err := goja.Compile("", src, false)
-	if err == nil {
-		return prog, nil
-	}
-	if wrapped, werr := goja.Compile("", "(function(){"+src+"\n})()", false); werr == nil {
-		return wrapped, nil
-	}
-	return nil, err //nolint:wrapcheck // the agent reads the syntax error as goja words it, starting "SyntaxError:"
 }

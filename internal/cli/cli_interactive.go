@@ -76,7 +76,7 @@ reference files, and read_skill {"path":"execute.md"} has the doc API of execute
 
 func newExecCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "exec <file.ble> <script.js|->",
+		Use:   "exec <file.ble> <script.js|script.ts|->",
 		Short: "Run a script on a design and save it",
 		Long: `Runs the script as one execute snippet on the design, with the same doc API,
 and saves the design when the snippet changes it. Use - to read the script from
