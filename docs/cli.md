@@ -21,8 +21,12 @@ From source, run it with `go run ./cmd/blueline-cli <command>`. An unknown comma
 | `agent ...` | Runs a local agent on a design. See [Run an agent without the app](#run-an-agent-without-the-app). |
 | `exec <file.ble> <script.js\|script.ts\|->` | Runs an `execute` snippet on a design and saves it. See [Run a script](#run-a-script). |
 | `interactive -i <file.ble>` | Calls tools by name from a line-based shell. See [Call tools from a shell](#call-tools-from-a-shell). |
-| `mcp [--project dir]` | Runs a stdio MCP server for the running app, or for the project's files when the app is not running. See [Use with other MCP clients](#use-with-other-mcp-clients). |
+| `mcp [--project dir]` | Runs a stdio MCP server for the running app, or through the background process when the app is not running. See [Use with other MCP clients](#use-with-other-mcp-clients). |
 | `mcp install [--project dir]` | Adds the MCP server to the project's `.mcp.json`. See [Use with other MCP clients](#use-with-other-mcp-clients). |
+| `daemon start` | Makes sure the app or the background process is running tool calls, starting the background process if not. |
+| `daemon stop` | Saves designs with unsaved edits and stops the background process. Does nothing when the app runs tool calls or when nothing runs. |
+| `daemon status` | Prints who runs tool calls (`app`, `daemon` or `nobody`), with its process id and build. |
+| `daemon run` | Runs the background process in the foreground. Calls start it for you, so you rarely need this. |
 | `version` | Prints the version and build revision. |
 
 `blueline-cli help` lists the commands, and `blueline-cli help <command>` shows a command's arguments and flags. `blueline-cli completion <shell>` prints shell completions for bash, zsh, fish or PowerShell.
@@ -59,9 +63,13 @@ MCP, the Model Context Protocol, lets a tool call Blueline's design tools. To us
 1. [Install the command](#install-the-command).
 2. Configure the client to run `blueline-cli mcp` over stdio. For clients that read a project's `.mcp.json`, such as Claude Code, run `blueline-cli mcp install` in the project folder, or pass `--project dir`. It adds a `blueline` server to the file, creating it when missing, and leaves the other servers alone. If a `blueline` server is already there, it changes nothing.
 
-When the Blueline app is running, the command passes each call to it, so edits appear live in the open editor and can be undone there. These clients are not confined to a project.
+When the Blueline app is running, the command passes each call to it, so edits appear live in the open editor and can be undone there. A client acts on the project it was started in when that project is registered in Blueline, and otherwise on the focused project.
 
-When the app is not running, the command works on the project's files directly, with no window or display. The project is the git repository holding the current directory, or the main worktree's folder when the current directory is in a linked worktree. Outside git, it is the nearest parent folder with a `.blueline` folder; if there is none, the client's user is asked for the folder on the first tool call, and a client that cannot ask gets an error. `--project dir` names the project instead. Designs open when a tool first uses them, and edits are written to the file when the client calls `save`. If an open design's file changes meanwhile, because another process or you in the app saved it, the command reloads it from the file. Edits not yet saved are discarded, and the next call on that design fails once to say so. Edits keep the same version history as in the app, and `rename_design` renames the design file. Anything that needs a decision from you is refused, and `browser` needs the app. The command picks which of the two it uses when it starts, so start it again after you open or quit the app.
+When the app is not running, the command passes each call to a background process that works on the project's files directly, with no window or display. The first call starts it, and every agent shares it, so agents on one project work on the same open designs and see each other's unsaved edits. A `save` by either writes both. The background process exits after 30 minutes without a call, and when the app opens. Its log is `~/.blueline/daemon.log`. The project is the git repository holding the current directory, or the main worktree's folder when the current directory is in a linked worktree. Outside git, it is the nearest parent folder with a `.blueline` folder; if there is none, the client's user is asked for the folder on the first tool call, and a client that cannot ask gets an error. `--project dir` names the project instead.
+
+Designs open when a tool first uses them, and edits are written to the file when the client calls `save`. Unsaved edits are saved when the background process exits. If an open design's file changes meanwhile, because another process or you in the app saved it, the background process reloads it from the file. Edits not yet saved are discarded, and the next call on that design fails once to say so. Edits keep the same version history as in the app, and `rename_design` renames the design file. Anything that needs a decision from you is refused, and `browser` needs the app. State such as `define_helpers` lives in the process that runs the calls, so it is lost when the app opens or the background process exits.
+
+The command follows the app as it opens and quits, so agents keep working without a restart. The tool list is fixed when the command starts, so start it again only to gain or lose `browser`, which is offered when the app is running at that moment.
 
 The available tools are listed in the [tool reference](agent.md#tools). The implementation tracking tools are offered only when the project the client starts in has [turned tracking on](implementation.md).
 
@@ -126,7 +134,7 @@ This reads one tool call per line from stdin, such as `execute {"input":"return 
 
 - A tool that takes a `filePath` acts on the design given with `-i` when the payload has none.
 - `get_screenshot` writes the PNG to a temporary file and prints its path as `image`, with the image's size and bounds.
-- Changes stay in memory until you call `save`. Unsaved changes are discarded when the shell exits.
+- Changes stay in memory until you call `save`. For a design in a project, they stay in the Blueline app, or in its background process when the app is closed, and are saved when it leaves. Any other design is edited in the shell's own memory, and unsaved changes are discarded when the shell exits.
 
 ## Run a script
 
@@ -136,7 +144,7 @@ blueline-cli exec design.ble build.ts
 blueline-cli exec design.ble - < build.js
 ```
 
-This runs a JavaScript or TypeScript file as one `execute` snippet on the design, with the same `doc` API (see `read_skill {"path":"execute.md"}` in the shell). When the snippet changes the design, the design is saved. It prints the result as one line of JSON, such as `{"ok":true,"result":"frame-1"}`.
+This runs a JavaScript or TypeScript file as one `execute` snippet on the design, with the same `doc` API (see `read_skill {"path":"execute.md"}` in the shell). A design in a project is edited through the Blueline app when it is running, so the edit shows in the editor and can be undone there; with the app closed, the background process makes the edit. When the snippet changes the design, the design is saved. It prints the result as one line of JSON, such as `{"ok":true,"result":"frame-1"}`.
 
 If the snippet fails, the error goes to stderr, nothing is saved, and the exit status is 1.
 

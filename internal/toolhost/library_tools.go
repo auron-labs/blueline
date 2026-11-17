@@ -49,7 +49,7 @@ func decodeOptional[T any](c *toolCall, invalid func(error) error) (T, error) {
 // it is empty. An agent turn reaches only its own project.
 func (c *toolCall) projectAt(projectPath string) (projects.Project, error) {
 	if projectPath == "" {
-		return c.project(c.turn)
+		return c.project(c.turn, c.root)
 	}
 	registered, err := c.env.RegisteredProjects()
 	if err != nil {

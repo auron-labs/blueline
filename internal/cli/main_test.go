@@ -14,6 +14,10 @@ func TestMain(m *testing.M) {
 	if scenario := os.Getenv(fakeCodexEnv); scenario != "" {
 		os.Exit(runFakeCodex(scenario, os.Args[1:]))
 	}
+	// A spawned daemon is this binary started with `daemon run`.
+	if len(os.Args) == 3 && os.Args[1] == "daemon" && os.Args[2] == "run" {
+		os.Exit(Run(os.Args[1:]))
+	}
 	home, err := os.MkdirTemp("", "blueline-test-home")
 	if err != nil {
 		panic(err)

@@ -80,6 +80,7 @@ linters:
           files:
             - "**/internal/toolhost/**"
             - "**/internal/toolbus/**"
+            - "**/internal/daemon/**"
             - "**/internal/mcpserver/**"
             - "**/internal/cli/**"
             - "**/cmd/blueline-cli/**"

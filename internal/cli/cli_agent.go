@@ -372,7 +372,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	}
 	defer func() { _ = os.RemoveAll(sockDir) }()
 	sock := filepath.Join(sockDir, "tools.sock")
-	ln, err := toolbus.ServeSocket(h, sock)
+	ln, err := toolbus.ServeSocket(toolbus.HostHandler(h), sock)
 	if err != nil {
 		return fail(exitFailed, "%v", err)
 	}

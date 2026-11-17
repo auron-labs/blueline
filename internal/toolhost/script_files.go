@@ -28,7 +28,7 @@ type projectFile struct {
 // folder, for tool. Only scripts/**/*.ts and data/**/*.json are files an agent
 // may write, and an agent turn may reach only its own project.
 func (c *toolCall) projectFile(tool, rel string) (projectFile, error) {
-	project, err := c.project(c.turn)
+	project, err := c.project(c.turn, c.root)
 	if err != nil {
 		return projectFile{}, fmt.Errorf("%s: %w", tool, err)
 	}

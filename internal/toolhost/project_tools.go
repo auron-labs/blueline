@@ -16,14 +16,25 @@ import (
 	"strings"
 )
 
-// project is the project a tool acts on: the Agent panel turn's project, or
-// for other clients the active one (see activeProject).
-func (h *Host) project(turn *agentTurn) (projects.Project, error) {
+// project is the project a tool acts on: the Agent panel turn's project. For
+// other clients it is the registered project at root, the folder the client was
+// started in, else the active one.
+func (h *Host) project(turn *agentTurn, root string) (projects.Project, error) {
 	if turn != nil {
 		if turn.project == nil {
 			return projects.Project{}, errors.New("this design is outside a Blueline project")
 		}
 		return *turn.project, nil
+	}
+	if root != "" {
+		if registered, err := h.env.RegisteredProjects(); err == nil {
+			want := ble.CanonicalDocumentPath(root)
+			for _, p := range registered {
+				if ble.CanonicalDocumentPath(p.Path) == want {
+					return p, nil
+				}
+			}
+		}
 	}
 	if p := h.env.ActiveProject(); p != nil {
 		return *p, nil
@@ -42,7 +53,7 @@ func (h *Host) sessionKey(path string) string {
 }
 
 func (c *toolCall) listDesigns() (any, error) {
-	project, err := c.project(c.turn)
+	project, err := c.project(c.turn, c.root)
 	if err != nil {
 		return nil, err
 	}
@@ -84,8 +95,8 @@ func (c *toolCall) listDesigns() (any, error) {
 
 // availableDesignSystems lists the design systems of the tool's project, for
 // a design not attached to one. Without a project there are none to offer.
-func (h *Host) availableDesignSystems(turn *agentTurn) []map[string]any {
-	project, err := h.project(turn)
+func (h *Host) availableDesignSystems(turn *agentTurn, root string) []map[string]any {
+	project, err := h.project(turn, root)
 	if err != nil {
 		return nil
 	}
@@ -113,7 +124,7 @@ func (c *toolCall) createDesign() (any, error) {
 	if err != nil || strings.TrimSpace(p.Name) == "" {
 		return nil, errors.New(required)
 	}
-	project, err := c.project(c.turn)
+	project, err := c.project(c.turn, c.root)
 	if err != nil {
 		return nil, fmt.Errorf("create_design: %w", err)
 	}
@@ -148,7 +159,7 @@ func (c *toolCall) createDesignSystem() (any, error) {
 	if title == "" || title == "." || title == ".." || strings.ContainsAny(title, `/\`) {
 		return nil, fmt.Errorf("create_design_system: %q is not a valid design system name", p.Title)
 	}
-	project, err := c.project(c.turn)
+	project, err := c.project(c.turn, c.root)
 	if err != nil {
 		return nil, fmt.Errorf("create_design_system: %w", err)
 	}

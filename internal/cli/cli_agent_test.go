@@ -3,16 +3,22 @@ package cli
 import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
+	"blueline/internal/daemon"
 	"blueline/internal/libraries"
+	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func runCLI(t *testing.T, stdin string, args ...string) (stdout, stderr string, code int) {
@@ -304,7 +310,50 @@ func TestAgentCommandListsAgentsAndModels(t *testing.T) {
 	}
 }
 
-func TestInteractiveCallsToolsHeadlessly(t *testing.T) {
+// shortDir is a temp dir with a path short enough for a unix socket.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "cq") //nolint:usetesting // t.TempDir paths include the test name and can pass the socket path limit
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
+	return dir
+}
+
+// useInProcessDaemon isolates the home folder and makes a daemon spawn run the
+// daemon in this process, released when the test ends.
+func useInProcessDaemon(t *testing.T) {
+	t.Helper()
+	home := shortDir(t)
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	var running sync.WaitGroup
+	previous := daemon.Spawn
+	daemon.Spawn = func() error {
+		running.Go(func() { _ = daemon.Run() })
+		return nil
+	}
+	t.Cleanup(func() {
+		daemon.Spawn = previous
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if _, err := daemon.Stop(ctx); err != nil {
+			var dial *toolbus.DialError
+			if !errors.As(err, &dial) {
+				t.Errorf("release the daemon: %v", err)
+			}
+		}
+		running.Wait()
+	})
+}
+
+func TestInteractiveCallsToolsThroughTheOwner(t *testing.T) {
+	useInProcessDaemon(t)
 	_, design := newProjectDir(t)
 	if err := toolhost.WriteDesign(design, ble.NewDocument()); err != nil {
 		t.Fatal(err)
@@ -318,6 +367,7 @@ func TestInteractiveCallsToolsHeadlessly(t *testing.T) {
 		`check_design {"filePath":` + quote(design) + `}`,
 		`browser {"action":"load-page","url":"https://example.com","filePath":` + quote(design) + `}`,
 		`delete_design {"filePath":` + quote(design) + `}`,
+		`tools`,
 		`save`,
 		`exit`,
 	}, "\n")
@@ -329,7 +379,7 @@ func TestInteractiveCallsToolsHeadlessly(t *testing.T) {
 	var shot struct {
 		Image string `json:"image"`
 	}
-	if len(lines) != 5 || json.Unmarshal([]byte(lines[2]), &shot) != nil {
+	if len(lines) < 5 || json.Unmarshal([]byte(lines[2]), &shot) != nil {
 		t.Fatalf("want one JSON line per successful call:\n%s", stdout)
 	}
 	if png, err := os.ReadFile(shot.Image); err != nil || !bytes.HasPrefix(png, []byte("\x89PNG")) {
@@ -341,7 +391,10 @@ func TestInteractiveCallsToolsHeadlessly(t *testing.T) {
 	if !strings.Contains(lines[0], "Other.ble") {
 		t.Fatalf("create_design printed %s", lines[0])
 	}
-	if !strings.Contains(stderr, "needs the Blueline app") || !strings.Contains(stderr, "denied: Delete design") {
+	if !slices.Contains(lines, "execute") || !slices.Contains(lines, "save") {
+		t.Fatalf("tools listed:\n%s", stdout)
+	}
+	if !strings.Contains(stderr, "needs the Blueline app") || !strings.Contains(stderr, "delete_design:") || strings.Contains(stderr, "discarded") {
 		t.Fatalf("stderr:\n%s", stderr)
 	}
 	if names := frameNames(t, design); len(names) != 1 || names[0] != "Home" {
@@ -352,7 +405,23 @@ func TestInteractiveCallsToolsHeadlessly(t *testing.T) {
 	}
 }
 
+func TestInteractiveOutsideAProjectUsesAnInProcessHost(t *testing.T) {
+	design := filepath.Join(t.TempDir(), "loose.ble")
+	if err := toolhost.WriteDesign(design, ble.NewDocument()); err != nil {
+		t.Fatal(err)
+	}
+	script := `execute {"input":"doc.create('frame', {name:'Home', x:0, y:0, width:200, height:100})"}` + "\nexit\n"
+	_, stderr, code := runCLI(t, script, "interactive", "-i", design)
+	if code != 0 || !strings.Contains(stderr, "unsaved changes were discarded") {
+		t.Fatalf("exit %d\n%s", code, stderr)
+	}
+	if names := frameNames(t, design); len(names) != 0 {
+		t.Fatalf("unsaved changes were written: %v", names)
+	}
+}
+
 func TestExecRunsASnippetAndSaves(t *testing.T) {
+	useInProcessDaemon(t)
 	_, design := newProjectDir(t)
 	if err := toolhost.WriteDesign(design, ble.NewDocument()); err != nil {
 		t.Fatal(err)
@@ -376,5 +445,44 @@ func TestExecRunsASnippetAndSaves(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(design); !bytes.Equal(before, after) {
 		t.Fatal("a failed snippet changed the file")
+	}
+}
+
+func TestExecOutsideAProjectUsesAnInProcessHost(t *testing.T) {
+	design := filepath.Join(t.TempDir(), "loose.ble")
+	if err := toolhost.WriteDesign(design, ble.NewDocument()); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, code := runCLI(t, `doc.create("frame", {name: "Home"})`, "exec", design, "-")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, stderr)
+	}
+	if names := frameNames(t, design); len(names) != 1 || names[0] != "Home" {
+		t.Fatalf("saved design has frames %v", names)
+	}
+	_, stderr, code = runCLI(t, `missing()`, "exec", design, "-")
+	if code != exitFailed || !strings.Contains(stderr, "missing") || strings.Contains(stderr, "editId") {
+		t.Fatalf("failed snippet: exit %d, stderr %s", code, stderr)
+	}
+}
+
+func TestExecKeepsAnotherClientsUnsavedEdits(t *testing.T) {
+	useInProcessDaemon(t)
+	root, design := newProjectDir(t)
+	if err := toolhost.WriteDesign(design, ble.NewDocument()); err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(map[string]string{"filePath": design, "input": `doc.create("frame", {name: "FromMCP"})`})
+	if _, err := daemon.Call(context.Background(), "mcp-test", root, "execute", payload, true); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, code := runCLI(t, `doc.create("frame", {name: "FromExec"})`, "exec", design, "-")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, stderr)
+	}
+	names := frameNames(t, design)
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"FromExec", "FromMCP"}) {
+		t.Fatalf("saved design has frames %v", names)
 	}
 }

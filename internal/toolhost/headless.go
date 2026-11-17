@@ -189,6 +189,32 @@ func (h *Host) SaveChanged() error {
 	return nil
 }
 
+// SyncAndSaveChanged reloads the open designs whose files changed outside,
+// then saves every design that still has unsaved changes, trying all of them.
+// A design whose file changed outside keeps the file's content and its unsaved
+// edits are dropped, and logged.
+func (h *Host) SyncAndSaveChanged() error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for key := range h.sessions {
+		h.disk.markChanged(key)
+	}
+	h.syncWithDisk()
+	for _, note := range h.disk.notes {
+		log.Print(note.err)
+	}
+	var errs []error
+	for path, s := range h.sessions {
+		if !s.WS.Dirty {
+			continue
+		}
+		if err := s.Save(); err != nil {
+			errs = append(errs, fmt.Errorf("save %s: %w", path, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // Session is the open design at path, or nil.
 func (h *Host) Session(path string) *session.Session { return h.sessions[h.sessionKey(path)] }
 

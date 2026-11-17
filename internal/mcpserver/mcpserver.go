@@ -1,16 +1,19 @@
 // Package mcpserver is `blueline-cli mcp`: an MCP server over stdio that
-// offers the Blueline tools. It runs each call in the open app when there is
-// one, and in a headless tool host otherwise.
+// offers the Blueline tools. It relays each call to whichever process owns the
+// tool host: the open app, or the Blueline background process, which a call
+// starts when nothing runs.
 package mcpserver
 
 import (
+	"blueline/internal/daemon"
 	"blueline/internal/errreport"
 	"blueline/internal/implementation"
-	"blueline/internal/projects"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"context"
+	"crypto/rand"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,28 +47,36 @@ const (
 // the same call.
 type backend func(ctx context.Context, name string, args json.RawMessage, responses mcp.InputResponseMap) (json.RawMessage, error)
 
+// processID names this server to the host when no agent turn does.
+var processID = sync.OnceValue(func() string {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	return "mcp-" + hex.EncodeToString(b[:])
+})
+
 // clientID identifies this server to the host. The in-app agent launches it
-// with its turn's token, which lets the app group that turn's edits.
+// with its turn's token, which lets the app group that turn's edits; any other
+// client gets an id of its own, so agents do not share helpers.
 func clientID() string {
 	if token := os.Getenv(toolhost.AgentTurnEnv); token != "" {
 		return token
 	}
-	return "blueline-mcp"
+	return processID()
 }
 
 // Serve serves the Blueline tools over MCP on stdio until the client
-// disconnects. projectDir is the project to serve when the app is not running;
-// "" means the one holding the current directory.
+// disconnects. projectDir is the project the tools act on; "" means the one
+// holding the current directory.
 //
-// The backend is chosen once, at startup. A socket named by BLUELINE_TOOL_SOCKET
-// is used as given. Otherwise the running app's socket is used if it accepts
-// connections, and if not the tools run in this process on the project.
+// Each call finds the tool host's owner again: the app when it is running,
+// otherwise the Blueline background process, which a call starts when nothing
+// runs. A socket named by BLUELINE_TOOL_SOCKET is used as given.
 func Serve(projectDir string) error {
-	call, root, headless, err := chooseBackend(projectDir)
+	r, err := newRelay(projectDir)
 	if err != nil {
 		return err
 	}
-	server, err := newServer(call, root, headless)
+	server, err := newServer(r.call, r.root, r.headless)
 	if err != nil {
 		return err
 	}
@@ -77,76 +88,83 @@ func Serve(projectDir string) error {
 	return nil
 }
 
-// chooseBackend picks where tool calls run, and returns the project folder
-// whose tools are offered: "" when it is not known yet. headless reports that
-// the tools run in this process rather than in the app.
-func chooseBackend(projectDir string) (call backend, root string, headless bool, err error) {
+// relay sends each tool call to the owner of the tool host.
+type relay struct {
+	sock      string // a socket named by BLUELINE_TOOL_SOCKET, else ""
+	agentTurn bool   // started by the app's Agent panel: never starts anything
+	dir       string // where the client was started
+	// headless is true when the app did not own the host at startup, so the
+	// browser tool is not offered.
+	headless bool
+
+	mu   sync.Mutex
+	root string // the project folder; "" until known
+}
+
+func newRelay(projectDir string) (*relay, error) {
 	explicit := projectDir != ""
 	if !explicit {
 		var err error
 		if projectDir, err = os.Getwd(); err != nil {
-			return nil, "", false, fmt.Errorf("find the current directory: %w", err)
+			return nil, fmt.Errorf("find the current directory: %w", err)
 		}
 	}
 	dir, err := filepath.Abs(projectDir)
 	if err != nil {
-		return nil, "", false, fmt.Errorf("resolve %s: %w", projectDir, err)
+		return nil, fmt.Errorf("resolve %s: %w", projectDir, err)
 	}
-	root = dir
+	r := &relay{sock: os.Getenv(toolhost.ToolSocketEnv), agentTurn: os.Getenv(toolhost.AgentTurnEnv) != "", dir: dir, root: dir}
 	if !explicit {
-		root = implementation.DiscoverRoot(dir)
+		r.root = implementation.DiscoverRoot(dir)
 	}
-	if sock := os.Getenv(toolhost.ToolSocketEnv); sock != "" {
-		return relayTo(sock), relayProjectRoot(root), false, nil
+	if r.agentTurn {
+		// The in-app agent names its own project, which is "" outside one.
+		r.root = os.Getenv(toolhost.ProjectRootEnv)
 	}
-	if sock := toolbus.AppSocketPath(); toolbus.Reachable(sock) {
-		return relayTo(sock), relayProjectRoot(root), false, nil
-	}
-	return headlessBackend(root, dir), root, true, nil
+	r.headless = r.sock == "" && !appOwnsHost()
+	return r, nil
 }
 
-func relayTo(sock string) backend {
-	return func(ctx context.Context, name string, args json.RawMessage, _ mcp.InputResponseMap) (json.RawMessage, error) {
-		return toolbus.Call(ctx, sock, clientID(), name, args)
-	}
+// appOwnsHost reports whether the running app owns the tool host.
+func appOwnsHost() bool {
+	st, err := daemon.Owner(context.Background())
+	return err == nil && st.Owner == toolbus.OwnerApp
 }
 
-// relayProjectRoot is the project a relayed server was started for: the
-// in-app agent's, which it names in ProjectRootEnv, else root, as for a client
-// started from the project's .mcp.json. It is "" outside a project.
-func relayProjectRoot(root string) string {
-	if env, ok := os.LookupEnv(toolhost.ProjectRootEnv); ok {
-		return env
+func (r *relay) call(ctx context.Context, name string, args json.RawMessage, responses mcp.InputResponseMap) (json.RawMessage, error) {
+	switch {
+	case r.sock != "":
+		return toolbus.Call(ctx, r.sock, clientID(), "", name, args)
+	case r.agentTurn:
+		// A turn's token means nothing outside the app, so there is no root
+		// to send and no daemon to start.
+		return daemon.Call(ctx, clientID(), "", name, args, false)
 	}
-	return root
+	root, err := r.projectRoot(ctx, responses)
+	if err != nil {
+		return nil, err
+	}
+	return daemon.Call(ctx, clientID(), root, name, args, true)
 }
 
-// headlessBackend runs the tools in this process on the project at root. When
-// root is "" the project is not known: calls ask the client's user for the
-// folder, starting from dir, until one is answered, and then use the answer.
-func headlessBackend(root, dir string) backend {
-	var mu sync.Mutex
-	var host *toolhost.Host
-	newHost := func(root string) *toolhost.Host {
-		return toolhost.NewHeadlessHost(&projects.Project{Name: filepath.Base(root), Path: root}, toolhost.RefuseToAsk)
+// projectRoot is the folder to send with a call. When the project is not known
+// it is "" if the app owns the host, which acts on its own project, and
+// otherwise the folder the client's user names, asked before anything starts.
+func (r *relay) projectRoot(ctx context.Context, responses mcp.InputResponseMap) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.root != "" {
+		return r.root, nil
 	}
-	if root != "" {
-		host = newHost(root)
+	if st, err := daemon.Owner(ctx); err == nil && st.Owner == toolbus.OwnerApp {
+		return "", nil
 	}
-	return func(_ context.Context, name string, args json.RawMessage, responses mcp.InputResponseMap) (json.RawMessage, error) {
-		mu.Lock()
-		if host == nil {
-			chosen, err := chosenFolder(responses, dir)
-			if err != nil {
-				mu.Unlock()
-				return nil, err
-			}
-			host = newHost(chosen)
-		}
-		h := host
-		mu.Unlock()
-		return h.Serve(clientID(), name, args)
+	chosen, err := chosenFolder(responses, r.dir)
+	if err != nil {
+		return "", err
 	}
+	r.root = chosen
+	return chosen, nil
 }
 
 // projectFolderKey names the input request that asks for the project folder.
@@ -197,7 +215,7 @@ func chosenFolder(responses mcp.InputResponseMap, dir string) (string, error) {
 // newServer advertises the bundled tool definitions and the MCP App view, and
 // runs calls on call. The tracking tools are advertised only when the project
 // at projectRoot tracks implementation. initialize, tools/list and
-// resources/read never run a tool, so they work whichever backend is chosen.
+// resources/read never run a tool, so they work whoever owns the tool host.
 func newServer(call backend, projectRoot string, headless bool) (*mcp.Server, error) {
 	definitions, err := toolhost.ToolDefinitions(projectRoot != "" && implementation.Enabled(projectRoot), headless)
 	if err != nil {
