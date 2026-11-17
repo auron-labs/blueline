@@ -104,14 +104,20 @@ func (h *Host) Call(name string, payload json.RawMessage) (any, error) {
 	return h.callFrom("", name, payload)
 }
 
-// callFrom runs a tool for a client; an in-app agent turn's token as client
-// groups its edits (see agent_turn.go).
+// callFrom runs a tool for a client that names no project folder.
 func (h *Host) callFrom(clientID, name string, payload json.RawMessage) (any, error) {
+	return h.callIn(clientID, "", name, payload)
+}
+
+// callIn runs a tool for a client started in the project folder root, which
+// may be empty; an in-app agent turn's token as client groups its edits (see
+// agent_turn.go).
+func (h *Host) callIn(clientID, root, name string, payload json.RawMessage) (any, error) {
 	h.syncWithDisk()
 	t, known := toolNamed(name)
 	var c *toolCall
 	var err error
-	newCall := func() { c, err = h.newCall(clientID, payload) }
+	newCall := func() { c, err = h.newCall(clientID, root, payload) }
 	if t.offUI {
 		// The host's turns are the UI thread's state, which an offUI tool is not on.
 		h.env.OnMain(newCall)
@@ -156,7 +162,7 @@ func (c *toolCall) appState() (any, error) {
 		mode = "headless"
 	}
 	state := map[string]any{"app": "blueline", "mode": mode, "documents": docs}
-	if project, err := c.project(c.turn); err == nil {
+	if project, err := c.project(c.turn, c.root); err == nil {
 		if vendored := c.projectLibraries(project); len(vendored) > 0 {
 			state["libraries"] = vendored
 		}
@@ -253,7 +259,7 @@ func (c *toolCall) getStyle() (any, error) {
 		}
 		if system := s.Doc.DesignSystemContext(); system != nil {
 			result["designSystem"] = system
-		} else if available := c.availableDesignSystems(c.turn); len(available) > 0 {
+		} else if available := c.availableDesignSystems(c.turn, c.root); len(available) > 0 {
 			result["availableDesignSystems"] = available
 			result["note"] = "This design has no design system attached. Attach one with attach_design_system, then call get_style again."
 		}

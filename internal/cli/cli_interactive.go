@@ -6,16 +6,23 @@ package cli
 import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
+	"blueline/internal/daemon"
+	"blueline/internal/implementation"
+	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"bufio"
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"mime"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -27,24 +34,98 @@ const interactiveHelp = `Call a tool as: <tool> [json payload], for example:
 read_skill lists the reference files; read_skill {"path":"execute.md"} has the doc API of execute. A tool that takes a
 filePath uses this shell's design when the payload has none.
 Other commands: tools (list tool names), help, exit.
-Changes stay in memory until you call save.`
+Call save to write changes to the file. For a design in a project, unsaved changes
+stay in the Blueline app or background process and are saved when it leaves.`
 
-// openHeadless opens the design at in with the tools an agent has and no one
-// to approve requests. It returns the host and the design's canonical path.
-func openHeadless(in string) (*toolhost.Host, string, error) {
+// toolSession calls the agent tools on one design.
+type toolSession struct {
+	path string
+	call func(name string, payload json.RawMessage) (json.RawMessage, error)
+	// save writes the design when it has unsaved changes.
+	save func() error
+	// toolNames lists the tools the design's tool host offers.
+	toolNames func() ([]string, error)
+	// host is the in-process host of a design outside a project, nil when the
+	// design is edited through the tool host's owner.
+	host *toolhost.Host
+}
+
+// openSession opens the design at in. A design directly inside a project's
+// .blueline folder is edited through the owner of the tool host, so it shares
+// its in-memory copy with the app and with agents; any other design is opened
+// in an in-process host with no one to approve requests.
+func openSession(in string) (*toolSession, error) {
 	path, err := filepath.Abs(in)
 	if err != nil {
-		return nil, "", fmt.Errorf("resolve %s: %w", in, err)
+		return nil, fmt.Errorf("resolve %s: %w", in, err)
 	}
 	path = ble.CanonicalDocumentPath(path)
-	project, _ := projectOfDesign(path)
-	h := toolhost.NewHeadlessHost(project, toolhost.DenyPermission(func(p agent.Permission) {
+	project, root := projectOfDesign(path)
+	if project == nil {
+		return openInProcess(path)
+	}
+	if _, err := toolhost.LoadDesign(path); err != nil {
+		return nil, err
+	}
+	var id [4]byte
+	_, _ = rand.Read(id[:])
+	clientID := "cli-" + hex.EncodeToString(id[:])
+	call := func(name string, payload json.RawMessage) (json.RawMessage, error) {
+		return daemon.Call(context.Background(), clientID, root, name, payload, true)
+	}
+	return &toolSession{
+		path: path,
+		call: call,
+		save: func() error {
+			payload, _ := json.Marshal(map[string]string{"filePath": path})
+			_, err := call("save", payload)
+			return err
+		},
+		toolNames: func() ([]string, error) {
+			owner, err := daemon.EnsureStarted(context.Background())
+			if err != nil {
+				return nil, err
+			}
+			definitions, err := toolhost.ToolDefinitions(implementation.Enabled(root), owner.Owner == toolbus.OwnerDaemon)
+			if err != nil {
+				return nil, err
+			}
+			names := make([]string, len(definitions))
+			for i, d := range definitions {
+				names[i] = d.Name
+			}
+			slices.Sort(names)
+			return names, nil
+		},
+	}, nil
+}
+
+func openInProcess(path string) (*toolSession, error) {
+	h := toolhost.NewHeadlessHost(nil, toolhost.DenyPermission(func(p agent.Permission) {
 		fmt.Fprintf(os.Stderr, "denied: %s; there is no one to ask\n", describeRequest(p))
 	}))
 	if _, err := h.OpenHeadless(path); err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	return h, path, nil
+	return &toolSession{
+		path: path,
+		call: func(name string, payload json.RawMessage) (json.RawMessage, error) {
+			result, err := h.Call(name, payload)
+			if err != nil {
+				return nil, err
+			}
+			var b bytes.Buffer
+			enc := json.NewEncoder(&b)
+			enc.SetEscapeHTML(false)
+			if err := enc.Encode(result); err != nil {
+				return nil, fmt.Errorf("encode result: %w", err)
+			}
+			return b.Bytes(), nil
+		},
+		save:      h.SaveChanged,
+		toolNames: func() ([]string, error) { return h.ToolNames(), nil },
+		host:      h,
+	}, nil
 }
 
 func newInteractiveCmd() *cobra.Command {
@@ -54,16 +135,21 @@ func newInteractiveCmd() *cobra.Command {
 		Short: "Call design tools by name from a line-based shell",
 		Long: `Reads one tool call per line from stdin and prints each result. It uses the
 tools an agent has, on one design opened from a file. read_skill lists the
-reference files, and read_skill {"path":"execute.md"} has the doc API of execute.`,
+reference files, and read_skill {"path":"execute.md"} has the doc API of execute.
+
+A design in a project is edited through the Blueline app when it is running, or
+else through its background process, so changes show in the app and unsaved
+changes outlive this shell. Any other design is edited in memory here, and
+unsaved changes are discarded when the shell exits.`,
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			h, path, err := openHeadless(in)
+			session, err := openSession(in)
 			if err != nil {
 				return exit(fail(exitFailed, "%v", err))
 			}
-			fmt.Fprintf(os.Stderr, "opened %s; type help for commands\n", path)
-			interactiveLoop(h, path, os.Stdin, os.Stdout, os.Stderr)
-			if h.Dirty() {
+			fmt.Fprintf(os.Stderr, "opened %s; type help for commands\n", session.path)
+			interactiveLoop(session, os.Stdin, os.Stdout, os.Stderr)
+			if session.host != nil && session.host.Dirty() {
 				fmt.Fprintln(os.Stderr, "unsaved changes were discarded; call save to keep changes")
 			}
 			return nil
@@ -79,8 +165,9 @@ func newExecCmd() *cobra.Command {
 		Use:   "exec <file.ble> <script.js|script.ts|->",
 		Short: "Run a script on a design and save it",
 		Long: `Runs the script as one execute snippet on the design, with the same doc API,
-and saves the design when the snippet changes it. Use - to read the script from
-stdin.`,
+and saves the design when the snippet changes it. A design in a project is edited
+through the Blueline app when it is running, so the edit shows in the editor and
+can be undone there. Use - to read the script from stdin.`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return exit(runExec(args[0], args[1]))
@@ -105,23 +192,20 @@ func runExec(design, script string) int {
 	if err != nil {
 		return failed(err)
 	}
-	h, path, err := openHeadless(design)
+	session, err := openSession(design)
 	if err != nil {
 		return failed(err)
 	}
-	payload, err := json.Marshal(map[string]string{"filePath": path, "input": string(snippet)})
+	payload, err := json.Marshal(map[string]string{"filePath": session.path, "input": string(snippet)})
 	if err != nil {
 		return failed(err)
 	}
-	result, err := h.Call("execute", payload)
+	result, err := session.call("execute", payload)
 	if err != nil {
 		// The editId retry the error offers lives only as long as this process.
-		if snippetErr, ok := errors.AsType[*toolhost.SnippetError](err); ok {
-			err = snippetErr.Err
-		}
-		return failed(fmt.Errorf("%w\nnothing was saved", err))
+		return failed(fmt.Errorf("%s\nnothing was saved", toolhost.WithoutRetryHint(err.Error())))
 	}
-	if err := h.SaveChanged(); err != nil {
+	if err := session.save(); err != nil {
 		return failed(err)
 	}
 	text, err := formatToolResult(result)
@@ -132,7 +216,7 @@ func runExec(design, script string) int {
 	return 0
 }
 
-func interactiveLoop(h *toolhost.Host, design string, in io.Reader, out, errOut io.Writer) {
+func interactiveLoop(session *toolSession, in io.Reader, out, errOut io.Writer) {
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
 	for sc.Scan() {
@@ -148,7 +232,11 @@ func interactiveLoop(h *toolhost.Host, design string, in io.Reader, out, errOut 
 			fmt.Fprintln(out, interactiveHelp)
 			continue
 		case "tools":
-			for _, tool := range h.ToolNames() {
+			names, err := session.toolNames()
+			if err != nil {
+				fmt.Fprintf(errOut, "tools: %v\n", err)
+			}
+			for _, tool := range names {
 				fmt.Fprintln(out, tool)
 			}
 			continue
@@ -165,10 +253,10 @@ func interactiveLoop(h *toolhost.Host, design string, in io.Reader, out, errOut 
 			fields = map[string]json.RawMessage{}
 		}
 		if _, ok := fields["filePath"]; !ok && toolhost.TakesFilePath(name) {
-			fields["filePath"], _ = json.Marshal(design)
+			fields["filePath"], _ = json.Marshal(session.path)
 		}
 		raw, _ := json.Marshal(fields)
-		result, err := h.Call(name, raw)
+		result, err := session.call(name, raw)
 		if err != nil {
 			fmt.Fprintf(errOut, "%s: %v\n", name, err)
 			continue
@@ -182,15 +270,17 @@ func interactiveLoop(h *toolhost.Host, design string, in io.Reader, out, errOut 
 	}
 }
 
-// formatToolResult renders a result as one line: text as it is, anything else
-// as JSON. An image is written to a temporary file, which the line names as
+// formatToolResult renders a JSON result as one line: text as it is, anything
+// else as JSON. An image is written to a temporary file, which the line names as
 // "image" beside the image's details.
-func formatToolResult(result any) (string, error) {
-	switch r := result.(type) {
-	case string:
-		return r, nil
-	case *toolhost.ImageResult:
-		exts, _ := mime.ExtensionsByType(r.MimeType)
+func formatToolResult(result json.RawMessage) (string, error) {
+	var text string
+	if json.Unmarshal(result, &text) == nil {
+		return text, nil
+	}
+	var image toolhost.ImageResult
+	if json.Unmarshal(result, &image) == nil && image.Type == "image" {
+		exts, _ := mime.ExtensionsByType(image.MimeType)
 		pattern := "blueline-*"
 		if len(exts) > 0 {
 			pattern += exts[0]
@@ -199,25 +289,29 @@ func formatToolResult(result any) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("save image: %w", err)
 		}
-		_, err = f.Write(r.Data)
+		_, err = f.Write(image.Data)
 		if closeErr := f.Close(); err == nil {
 			err = closeErr
 		}
 		if err != nil {
 			return "", fmt.Errorf("save image: %w", err)
 		}
-		info := maps.Clone(r.Info)
+		info := maps.Clone(image.Info)
 		if info == nil {
 			info = map[string]any{}
 		}
 		info["image"] = f.Name()
-		result = info
+		var b bytes.Buffer
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(info); err != nil {
+			return "", fmt.Errorf("encode result: %w", err)
+		}
+		return strings.TrimSuffix(b.String(), "\n"), nil
 	}
-	var b strings.Builder
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(result); err != nil {
+	var b bytes.Buffer
+	if err := json.Compact(&b, result); err != nil {
 		return "", fmt.Errorf("encode result: %w", err)
 	}
-	return strings.TrimSuffix(b.String(), "\n"), nil
+	return b.String(), nil
 }

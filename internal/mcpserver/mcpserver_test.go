@@ -1,18 +1,23 @@
 package mcpserver
 
 import (
+	"blueline/internal/daemon"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -32,6 +37,54 @@ func shortDir(t *testing.T) string {
 	return dir
 }
 
+func TestMain(m *testing.M) {
+	// A test binary that re-executed itself here would run the whole suite
+	// again, so the default spawn fails; tests that need a daemon run one in
+	// this process.
+	daemon.Spawn = func() error { return errors.New("unexpected daemon spawn") }
+	os.Exit(m.Run())
+}
+
+// setSpawn replaces the daemon spawn for the test.
+func setSpawn(t *testing.T, spawn func() error) {
+	t.Helper()
+	previous := daemon.Spawn
+	daemon.Spawn = spawn
+	t.Cleanup(func() { daemon.Spawn = previous })
+}
+
+// spawnInProcess makes a spawn run the daemon in this process, and returns the
+// number of spawns. The daemons it started are released when the test ends.
+func spawnInProcess(t *testing.T) *atomic.Int32 {
+	t.Helper()
+	var spawned atomic.Int32
+	var running sync.WaitGroup
+	setSpawn(t, func() error {
+		spawned.Add(1)
+		running.Go(func() { _ = daemon.Run() })
+		return nil
+	})
+	t.Cleanup(func() {
+		releaseDaemon(t)
+		running.Wait()
+	})
+	return &spawned
+}
+
+// releaseDaemon asks a daemon that owns the shared socket to leave, and waits
+// until the lock is free.
+func releaseDaemon(t *testing.T) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := daemon.Stop(ctx); err != nil {
+		var dial *toolbus.DialError
+		if !errors.As(err, &dial) {
+			t.Errorf("release the daemon: %v", err)
+		}
+	}
+}
+
 // newProject makes a project folder holding one empty design and returns the
 // folder and the design's path.
 func newProject(t *testing.T, design string) (root, path string) {
@@ -47,31 +100,49 @@ func newProject(t *testing.T, design string) (root, path string) {
 	return root, path
 }
 
-// isolate points the app socket lookup at an empty home folder and clears the
-// agent environment, so the choice of backend is the test's.
+// isolate points the shared socket lookup at an empty home folder and clears
+// the agent environment, so who owns the tool host is the test's choice.
 func isolate(t *testing.T) (home string) {
 	t.Helper()
 	home = shortDir(t)
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv(toolhost.ToolSocketEnv, "")
 	t.Setenv(toolhost.AgentTurnEnv, "")
 	t.Setenv(toolhost.ProjectRootEnv, "")
 	return home
 }
 
+// headlessHandler is a headless host for the project at root.
+func headlessHandler(root string) toolbus.Handler {
+	h := toolhost.NewHeadlessHost(&projects.Project{Name: "relay", Path: root}, toolhost.RefuseToAsk)
+	return toolbus.HostHandler(h)
+}
+
+// serveApp serves a headless host for the project at root on the shared app
+// socket, through the claim, as the app does.
+func serveApp(t *testing.T, root string) {
+	t.Helper()
+	claim, err := toolbus.TryClaim(toolbus.AppSocketPath(), headlessHandler(root), toolbus.Control{Owner: toolbus.OwnerApp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = claim.Close() })
+}
+
 // serveHeadless serves a headless host for the project at root on the socket.
 func serveHeadless(t *testing.T, root, sock string) {
 	t.Helper()
-	h := toolhost.NewHeadlessHost(&projects.Project{Name: "relay", Path: root}, toolhost.RefuseToAsk)
-	ln, err := toolbus.ServeSocket(h, sock)
+	ln, err := toolbus.ServeSocket(headlessHandler(root), sock)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
 }
 
-// connect starts the server for the project dir over in-memory pipes, with
-// the backend chosen as at startup, and returns a real MCP client session.
+// connect starts the server for the project dir over in-memory pipes, as at
+// startup, and returns a real MCP client session. Without an app, calls start
+// a daemon in this process.
 func connect(t *testing.T, projectDir string) *mcp.ClientSession {
 	t.Helper()
 	return connectWith(t, projectDir, nil)
@@ -79,11 +150,12 @@ func connect(t *testing.T, projectDir string) *mcp.ClientSession {
 
 func connectWith(t *testing.T, projectDir string, options *mcp.ClientOptions) *mcp.ClientSession {
 	t.Helper()
-	call, root, headless, err := chooseBackend(projectDir)
+	spawnInProcess(t)
+	r, err := newRelay(projectDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := newServer(call, root, headless)
+	server, err := newServer(r.call, r.root, r.headless)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,9 +214,9 @@ func nodeCount(t *testing.T, path string) int {
 	return d.NodeCount()
 }
 
-// With no app running, the server hosts the tools itself: designs open on
-// demand and an edit reaches the file when the client saves.
-func TestToolCallsRunInProcessWithoutApp(t *testing.T) {
+// With no app running, calls start the background process, which opens
+// designs on demand and writes an edit to the file when the client saves.
+func TestToolCallsRelayToTheDaemonWithoutApp(t *testing.T) {
 	isolate(t)
 	root, design := newProject(t, "a.ble")
 	cs := connect(t, root)
@@ -154,6 +226,9 @@ func TestToolCallsRunInProcessWithoutApp(t *testing.T) {
 	}
 	if !slices.Contains(toolNames(t, cs), "execute") {
 		t.Fatal("tools/list lacks execute")
+	}
+	if toolbus.Reachable(toolbus.AppSocketPath()) {
+		t.Fatal("initialize and tools/list started the daemon")
 	}
 
 	list := callTool(t, cs, "list_designs", nil)
@@ -185,8 +260,8 @@ func TestToolCallsRunInProcessWithoutApp(t *testing.T) {
 	}
 }
 
-// The backend is chosen once: BLUELINE_TOOL_SOCKET, else the app's socket if
-// it accepts connections, else this process.
+// Each call finds the owner of the tool host: BLUELINE_TOOL_SOCKET as named,
+// else the shared socket, which a call fills with a daemon when nobody owns it.
 func TestBackendChoice(t *testing.T) {
 	localRoot, _ := newProject(t, "local.ble")
 	remoteRoot, _ := newProject(t, "remote.ble")
@@ -204,32 +279,145 @@ func TestBackendChoice(t *testing.T) {
 		sock := filepath.Join(home, "agent.sock")
 		serveHeadless(t, remoteRoot, sock)
 		t.Setenv(toolhost.ToolSocketEnv, sock)
-		if got := designs(t, connect(t, localRoot)); !strings.Contains(got, "remote.ble") || strings.Contains(got, "local.ble") {
+		cs := connect(t, localRoot)
+		if got := designs(t, cs); !strings.Contains(got, "remote.ble") || strings.Contains(got, "local.ble") {
 			t.Fatalf("designs from the named socket's host: %s", got)
+		}
+		if toolbus.Reachable(toolbus.AppSocketPath()) {
+			t.Fatal("a named socket started a daemon")
 		}
 	})
 	t.Run("named socket nobody serves", func(t *testing.T) {
 		home := isolate(t)
 		t.Setenv(toolhost.ToolSocketEnv, filepath.Join(home, "gone.sock"))
-		res := callTool(t, connect(t, localRoot), "list_designs", nil)
+		cs := connect(t, localRoot)
+		spawned := countSpawns(t)
+		res := callTool(t, cs, "list_designs", nil)
 		if !res.IsError || !strings.Contains(resultText(t, res), "Blueline is not running") {
 			t.Fatalf("want the not-running error, not a fallback: %+v", res)
+		}
+		if spawned.Load() != 0 {
+			t.Fatal("a named socket started a daemon")
 		}
 	})
 	t.Run("running app", func(t *testing.T) {
 		isolate(t)
-		serveHeadless(t, remoteRoot, toolbus.AppSocketPath())
-		if got := designs(t, connect(t, localRoot)); !strings.Contains(got, "remote.ble") || strings.Contains(got, "local.ble") {
+		serveApp(t, remoteRoot)
+		cs := connect(t, localRoot)
+		if got := designs(t, cs); !strings.Contains(got, "remote.ble") || strings.Contains(got, "local.ble") {
 			t.Fatalf("designs from the app's host: %s", got)
+		}
+		if !slices.Contains(toolNames(t, cs), "browser") {
+			t.Fatal("the browser tool is not offered with the app running")
 		}
 	})
 	t.Run("stale app socket", func(t *testing.T) {
 		isolate(t)
 		leaveStaleSocket(t, toolbus.AppSocketPath())
 		if got := designs(t, connect(t, localRoot)); !strings.Contains(got, "local.ble") {
-			t.Fatalf("designs after falling back to this process: %s", got)
+			t.Fatalf("designs from the daemon that replaced the stale socket: %s", got)
 		}
 	})
+	t.Run("owner changes from daemon to app", func(t *testing.T) {
+		isolate(t)
+		cs := connect(t, localRoot)
+		if got := designs(t, cs); !strings.Contains(got, "local.ble") {
+			t.Fatalf("designs from the daemon: %s", got)
+		}
+		releaseDaemon(t)
+		serveApp(t, remoteRoot)
+		if got := designs(t, cs); !strings.Contains(got, "remote.ble") || strings.Contains(got, "local.ble") {
+			t.Fatalf("second call did not reach the app: %s", got)
+		}
+	})
+	t.Run("agent turn never starts a daemon", func(t *testing.T) {
+		isolate(t)
+		t.Setenv(toolhost.AgentTurnEnv, "turn-token")
+		t.Setenv(toolhost.ProjectRootEnv, localRoot)
+		cs := connect(t, localRoot)
+		spawned := countSpawns(t)
+		res := callTool(t, cs, "list_designs", nil)
+		if !res.IsError || !strings.Contains(resultText(t, res), "Blueline is not running") {
+			t.Fatalf("want the not-running error: %+v", res)
+		}
+		if spawned.Load() != 0 {
+			t.Fatal("an agent turn's relay started a daemon")
+		}
+	})
+	t.Run("agent turn sends no project root", func(t *testing.T) {
+		isolate(t)
+		t.Setenv(toolhost.AgentTurnEnv, "turn-token")
+		t.Setenv(toolhost.ProjectRootEnv, localRoot)
+		var gotRoot, gotClient atomic.Value
+		serveStandIn(t, func(clientID, root string) error {
+			gotClient.Store(clientID)
+			gotRoot.Store(root)
+			return nil
+		})
+		if res := callTool(t, connect(t, localRoot), "list_designs", nil); res.IsError {
+			t.Fatal(resultText(t, res))
+		}
+		if gotRoot.Load() != "" || gotClient.Load() != "turn-token" {
+			t.Fatalf("sent root %q for client %q", gotRoot.Load(), gotClient.Load())
+		}
+	})
+	t.Run("relays have their own client ids", func(t *testing.T) {
+		isolate(t)
+		var ids sync.Map
+		serveStandIn(t, func(clientID, root string) error {
+			ids.Store(clientID, root)
+			return nil
+		})
+		callTool(t, connect(t, localRoot), "list_designs", nil)
+		if root, ok := ids.Load(clientID()); !ok || root != localRoot || !strings.HasPrefix(clientID(), "mcp-") {
+			t.Fatalf("client id %q, root %v", clientID(), root)
+		}
+	})
+	t.Run("retry is followed", func(t *testing.T) {
+		isolate(t)
+		var calls atomic.Int32
+		serveStandIn(t, func(string, string) error {
+			if calls.Add(1) == 1 {
+				return toolbus.ErrRetry
+			}
+			return nil
+		})
+		cs := connect(t, localRoot)
+		if res := callTool(t, cs, "list_designs", nil); res.IsError {
+			t.Fatal(resultText(t, res))
+		}
+		if calls.Load() != 2 {
+			t.Fatalf("owner saw %d requests, want the retry and one more", calls.Load())
+		}
+	})
+}
+
+// countSpawns replaces the spawn with one that only counts.
+func countSpawns(t *testing.T) *atomic.Int32 {
+	t.Helper()
+	var spawned atomic.Int32
+	setSpawn(t, func() error {
+		spawned.Add(1)
+		return nil
+	})
+	return &spawned
+}
+
+// serveStandIn owns the shared socket as the app, answering every call with an
+// empty result unless check returns an error.
+func serveStandIn(t *testing.T, check func(clientID, root string) error) {
+	t.Helper()
+	handler := func(clientID, root, _ string, _ json.RawMessage) (json.RawMessage, error) {
+		if err := check(clientID, root); err != nil {
+			return nil, err
+		}
+		return json.RawMessage(`"ok"`), nil
+	}
+	claim, err := toolbus.TryClaim(toolbus.AppSocketPath(), handler, toolbus.Control{Owner: toolbus.OwnerApp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = claim.Close() })
 }
 
 // leaveStaleSocket creates a socket file that refuses connections, as an app

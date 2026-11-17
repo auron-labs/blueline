@@ -24,7 +24,7 @@ func (c *toolCall) attachDesignSystem() (any, error) {
 	if strings.HasSuffix(strings.ToLower(p.FilePath), ".lib.ble") {
 		return nil, fmt.Errorf("attach_design_system: %q is a design system; attach a system to a design", p.FilePath)
 	}
-	project, err := c.project(c.turn)
+	project, err := c.project(c.turn, c.root)
 	if err != nil {
 		return nil, fmt.Errorf("attach_design_system: %w", err)
 	}

@@ -161,7 +161,7 @@ Agents in different projects run at the same time. A project runs one agent at a
 
 An agent's tools reach only its own project. Paths outside the project's `.blueline` folder are rejected, and `get_app_state` lists only that project's open designs. Stopping one project's agent leaves the others running.
 
-External `blueline-cli mcp` clients are not confined to a project. See [Command line](cli.md#use-with-other-mcp-clients).
+With the app running, an external `blueline-cli mcp` client acts on the project it was started in when that project is registered in Blueline, and otherwise on the focused project. See [Command line](cli.md#use-with-other-mcp-clients).
 
 ## Canvas highlights
 

@@ -199,3 +199,82 @@ func TestProjectToolsNeedAProject(t *testing.T) {
 		t.Errorf("turn project not used: %v", err)
 	}
 }
+
+func TestServeActsOnTheProjectTheCallerNames(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir())
+	var registered []projects.Project
+	roots := make([]string, 2)
+	for i, name := range []string{"First", "Second"} {
+		roots[i] = ble.CanonicalDocumentPath(t.TempDir())
+		var err error
+		if registered, _, err = projects.Register(registered, name, roots[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	active := registered[0]
+
+	h := newTestHost(nil)
+	env := testEnv(h)
+	env.active = func() *projects.Project { return &active }
+	env.projectList = func() []projects.Project { return registered }
+	env.open = func(path string) (string, error) {
+		doc, err := LoadDesign(path)
+		if err != nil {
+			return "", err
+		}
+		s := session.New(doc)
+		s.Save = saveTo(s, path)
+		h.RegisterSession("", path, s)
+		return path, nil
+	}
+
+	serve := func(root, name string, payload string) map[string]any {
+		t.Helper()
+		raw, err := h.Serve("client", root, name, json.RawMessage(payload))
+		if err != nil {
+			t.Fatalf("%s in %q: %v", name, root, err)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	designPath := func(root, name string) string { return filepath.Join(root, ".blueline", name+".ble") }
+
+	// The same folder spelled with a redundant element still matches.
+	spelled := filepath.Join(roots[1], ".")
+	created := serve(spelled, "create_design", `{"name":"Elsewhere"}`)
+	if created["filePath"] != designPath(roots[1], "Elsewhere") {
+		t.Fatalf("created %v, want it in the second project", created["filePath"])
+	}
+	if names := listedDesignNames(serve(roots[1], "list_designs", "")); len(names) != 1 || names[0] != "Elsewhere" {
+		t.Fatalf("second project lists %v", names)
+	}
+	if names := listedDesignNames(serve(roots[0], "list_designs", "")); len(names) != 0 {
+		t.Fatalf("first project lists %v", names)
+	}
+
+	// No root, or one that is not registered, acts on the active project.
+	for _, root := range []string{"", t.TempDir()} {
+		created = serve(root, "create_design", `{"name":"Here"}`)
+		if created["filePath"] != designPath(roots[0], "Here") {
+			t.Fatalf("root %q created %v, want it in the active project", root, created["filePath"])
+		}
+		if err := os.Remove(designPath(roots[0], "Here")); err != nil {
+			t.Fatal(err)
+		}
+		h.sessions = map[string]*session.Session{}
+	}
+}
+
+func listedDesignNames(listing map[string]any) []string {
+	designs := listing["designs"].([]any)
+	names := make([]string, 0, len(designs))
+	for _, d := range designs {
+		names = append(names, d.(map[string]any)["name"].(string))
+	}
+	return names
+}

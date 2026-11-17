@@ -162,12 +162,12 @@ func TestConversationTokenServesEachTurnAndIsRefusedBetweenThem(t *testing.T) {
 		if err != nil || token != "conversation-token" {
 			t.Fatalf("turn %d: token %q, %v", turn, token, err)
 		}
-		call, err := h.newCall(token, nil)
+		call, err := h.newCall(token, "", nil)
 		if err != nil || call.turn == nil {
 			t.Fatalf("turn %d: a call from the running turn must be scoped to it: %v", turn, err)
 		}
 		h.EndTurn(token)
-		if _, err := h.newCall(token, nil); err == nil {
+		if _, err := h.newCall(token, "", nil); err == nil {
 			t.Fatalf("turn %d: a kept agent made an unscoped call after its turn ended", turn)
 		}
 	}

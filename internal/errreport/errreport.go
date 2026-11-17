@@ -46,6 +46,16 @@ func Init() (flush func()) {
 	return func() { sentry.Flush(flushTimeout) }
 }
 
+// SetLogOutput sends the standard log package's output to w, still reporting
+// it when Init linked in a DSN.
+func SetLogOutput(w io.Writer) {
+	if dsn == "" {
+		log.SetOutput(w)
+		return
+	}
+	log.SetOutput(logWriter{w})
+}
+
 func Capture(err error) {
 	if err != nil {
 		sentry.CaptureException(err)

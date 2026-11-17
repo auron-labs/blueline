@@ -14,7 +14,7 @@ import (
 // requireTracking refuses a tracking tool in a project that has not turned
 // tracking on.
 func (c *toolCall) requireTracking(name string) error {
-	project, err := c.project(c.turn)
+	project, err := c.project(c.turn, c.root)
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
@@ -66,7 +66,7 @@ func (c *toolCall) linkTarget(tool string) (linkTarget, error) {
 	if p.FilePath == "" || p.NodeID == "" {
 		return linkTarget{}, fmt.Errorf("%s: filePath and nodeId required", tool)
 	}
-	project, err := c.project(c.turn)
+	project, err := c.project(c.turn, c.root)
 	if err != nil {
 		return linkTarget{}, fmt.Errorf("%s: %w", tool, err)
 	}
@@ -125,7 +125,7 @@ func (c *toolCall) unlinkImplementation() (any, error) {
 
 func (c *toolCall) implementationStatus() (any, error) {
 	const name = "get_implementation_status"
-	project, err := c.project(c.turn)
+	project, err := c.project(c.turn, c.root)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}

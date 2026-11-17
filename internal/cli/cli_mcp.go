@@ -19,8 +19,9 @@ func newMCPCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mcp [--project dir]",
 		Short: "Run a stdio MCP server for the running app or the project's files",
-		Long: `Runs a stdio MCP server. It uses the running Blueline app when there is one,
-and otherwise edits the project's files directly. The project is the git
+		Long: `Runs a stdio MCP server. Each call runs in the Blueline app when it is
+running, and otherwise in a background process shared by all agents, which
+starts when a call needs it (see 'daemon'). The project is the git
 repository holding the current directory (the main worktree's folder for a
 linked worktree) unless --project is given. Outside a git repository the
 client's user is asked for the folder.`,

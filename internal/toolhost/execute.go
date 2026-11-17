@@ -162,7 +162,16 @@ type SnippetError struct {
 }
 
 func (e *SnippetError) Error() string {
-	return fmt.Sprintf("%v\n\nTo fix, retry with edits and editId %q instead of resending input; nothing was committed", e.Err, e.EditID)
+	return fmt.Sprintf("%v%s%q instead of resending input; nothing was committed", e.Err, retryHintPrefix, e.EditID)
+}
+
+const retryHintPrefix = "\n\nTo fix, retry with edits and editId "
+
+// WithoutRetryHint drops the editId retry hint from a snippet error's message,
+// for a caller whose client id does not outlive the call.
+func WithoutRetryHint(msg string) string {
+	trimmed, _, _ := strings.Cut(msg, retryHintPrefix)
+	return trimmed
 }
 
 func (e *SnippetError) Unwrap() error { return e.Err }

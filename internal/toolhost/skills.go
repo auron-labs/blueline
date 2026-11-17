@@ -43,7 +43,7 @@ func skillFileNames() []string {
 // "project/SKILL.md".
 func (c *toolCall) readSkillTool() (any, error) {
 	path := c.path
-	project, err := c.project(c.turn)
+	project, err := c.project(c.turn, c.root)
 	if path == projectSkillPath {
 		// Missing guidance is an answer for the agent, not a tool error.
 		text := ""
