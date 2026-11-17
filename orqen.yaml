@@ -2,7 +2,6 @@ agent:
     - codex
     - opencode
     - claude-code
-    
 scope: project
 skills:
     - source: https://github.com/jeffallan/claude-skills
@@ -14,3 +13,6 @@ skills:
     - source: https://github.com/caldoai/skills
       skills:
         - untangle-codebase
+    - source: https://github.com/shadcn/improve
+      skills:
+        - improve

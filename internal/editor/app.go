@@ -51,7 +51,8 @@ type editorApp struct {
 	space             *workspace // the project workspace the design is a tab of
 	sidebarTab        string
 	fontsDismissed    bool   // the Project tab's missing-fonts notice was closed
-	inspectorTab      string // "" or "Design" is the inspector; "Project" lists designs and systems
+	inspectorTab      string // "" or "Properties" is the selection's properties; see inspectorTabs
+	todos             todosState
 	inspectorSettings bool
 	catalogue         catalogueState
 	metadataKey       string // the entry being added in the Metadata section
@@ -254,11 +255,22 @@ func (a *editorApp) leftTab() string {
 	return a.sidebarTab
 }
 
+// inspectorTabs are the views of the right panel, in order.
+var inspectorTabs = []struct {
+	name string
+	icon func() *ui.SVG
+}{
+	{"Properties", lucide.SlidersHorizontal},
+	{"Design", lucide.TriangleAlert},
+	{"Project", lucide.Folder},
+	{"To Dos", lucide.ListChecks},
+}
+
 // rightTab is the view the right panel shows; a window that has not chosen
-// one opens on the inspector, which also holds the editor settings.
+// one opens on Properties, which also holds the editor settings.
 func (a *editorApp) rightTab() string {
 	if a.inspectorTab == "" || a.inspectorSettings {
-		return "Design"
+		return "Properties"
 	}
 	return a.inspectorTab
 }
@@ -1120,40 +1132,23 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 func (a *editorApp) inspector(c *ui.Context) {
 	s := a.cv
 	p := appPalette(c)
-	ui.Column(c).Width(300).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).Children(func() {
-		ui.Row(c).FillWidth().Padding(8).Gap(4).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
-			for _, tab := range []string{"Design", "Project"} {
-				variant := components.ButtonGhost
-				if a.rightTab() == tab {
-					variant = components.ButtonSecondary
-				}
-				components.Button(c, tab, variant).Grow(1).MinWidth(0).Height(30).Padding(0, 4).FontSize(12).OnClick(func() { a.inspectorTab, a.inspectorSettings = tab, false })
-			}
-		})
-		if a.rightTab() == "Project" {
+	ui.Column(c).Width(360).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).Children(func() {
+		a.inspectorTabBar(c)
+		tab := a.rightTab()
+		if tab == "Project" {
 			a.projectPanel(c)
 			return
 		}
 		ui.Scroll(c.Key("inspector-content")).Grow(1).FillWidth().Padding(16).Gap(12).Children(func() {
-			if a.inspectorSettings {
+			switch {
+			case tab == "Design":
+				a.designPanel(c)
+			case tab == "To Dos":
+				a.todosPanel(c)
+			case a.inspectorSettings:
 				a.settingsSection(c)
-				return
-			}
-			a.checksSection(c)
-			a.implementationSection(c)
-			sel := s.SelectionNodes()
-			if len(sel) == 0 {
-				components.Text(c, "Select a layer to edit its properties.").Wrap().TextColor(p.muted)
-				a.docInspector(c)
-			} else if len(sel) > 1 {
-				components.Text(c, fmt.Sprintf("%d layers selected", len(sel)))
-				a.multiInspector(c, sel)
-				a.multiActions(c)
-			} else {
-				a.nodeInspector(c, sel[0])
-			}
-			if len(sel) > 0 {
-				a.exportSection(c, sel)
+			default:
+				a.propertiesPanel(c)
 			}
 		})
 		ui.Row(c).FillWidth().Padding(8).Gap(4).AlignItems(ui.Center).Border(1, p.border).BorderWidth(1, 0, 0, 0).Children(func() {
@@ -1170,6 +1165,58 @@ func (a *editorApp) inspector(c *ui.Context) {
 			})
 		})
 	})
+}
+
+// inspectorTabBar switches the right panel's view. The Design tab shows how
+// many findings the design has.
+func (a *editorApp) inspectorTabBar(c *ui.Context) {
+	p := appPalette(c)
+	errs, warns := findingCounts(a.cv.CheckFindings())
+	ui.Row(c).FillWidth().Padding(8).Gap(2).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
+		for _, tab := range inspectorTabs {
+			variant, tint := components.ButtonGhost, p.tertiary
+			if a.rightTab() == tab.name {
+				variant, tint = components.ButtonSecondary, p.text
+			}
+			button := components.Button(c.Key("inspector-tab-"+tab.name), "", variant).Label(tab.name).Height(28).Padding(0, 6).MinWidth(0).Radius(6)
+			button.Children(func() {
+				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+					components.Icon(c, tab.icon()).Size(14, 14).TextColor(tint)
+					components.Text(c, tab.name).FontSize(12).TextColor(tint).SingleLine()
+					if n := errs + warns; tab.name == "Design" && n > 0 {
+						ui.Row(c).Height(16).Padding(0, 5).Radius(8).AlignItems(ui.Center).Background(p.danger).Children(func() {
+							components.Text(c, strconv.Itoa(n)).FontSize(11).FontWeight(600).TextColor(p.panel)
+						})
+					}
+				})
+			})
+			if button.Clicked() {
+				a.inspectorTab, a.inspectorSettings = tab.name, false
+			}
+		}
+	})
+}
+
+// propertiesPanel is the properties of the selected layers, or of the design
+// when nothing is selected.
+func (a *editorApp) propertiesPanel(c *ui.Context) {
+	s := a.cv
+	a.implementationSection(c)
+	sel := s.SelectionNodes()
+	switch len(sel) {
+	case 0:
+		components.Text(c, "Select a layer to edit its properties.").Wrap().TextColor(appPalette(c).muted)
+		a.docInspector(c)
+	case 1:
+		a.nodeInspector(c, sel[0])
+	default:
+		components.Text(c, fmt.Sprintf("%d layers selected", len(sel)))
+		a.multiInspector(c, sel)
+		a.multiActions(c)
+	}
+	if len(sel) > 0 {
+		a.exportSection(c, sel)
+	}
 }
 
 func (a *editorApp) docInspector(c *ui.Context) {

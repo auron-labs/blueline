@@ -93,7 +93,7 @@ func TestCheckDesignToolReportsFindings(t *testing.T) {
 func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 	s, _ := checkFixture(t)
 	s.InvalidateLayout()
-	findings := s.scopedFindings()
+	findings := s.CheckFindings()
 	if len(findings) != 2 {
 		t.Fatalf("findings = %+v", findings)
 	}
@@ -111,18 +111,8 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 	if v := s.Doc.Find(literal.NodeID).Props["fill"]; v != literal.SuggestedTokens[0] {
 		t.Errorf("fill = %v", v)
 	}
-	if rest := s.scopedFindings(); len(rest) != 1 || rest[0].Kind != ble.FindingMissingToken {
+	if rest := s.CheckFindings(); len(rest) != 1 || rest[0].Kind != ble.FindingMissingToken {
 		t.Errorf("after the fix: %+v", rest)
-	}
-
-	// Selecting a layer scopes the list to it.
-	s.selectNode("lost-token")
-	if scoped := s.scopedFindings(); len(scoped) != 1 || scoped[0].NodeID != "lost-token" {
-		t.Errorf("scoped = %+v", scoped)
-	}
-	s.selectNode("screen-title")
-	if scoped := s.scopedFindings(); len(scoped) != 0 {
-		t.Errorf("screen-title scoped = %+v", scoped)
 	}
 
 	s.WS.Undo()
@@ -131,8 +121,8 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 	}
 }
 
-// A frame overlapping two others has a finding for each, and the inspector
-// lists both.
+// A frame overlapping two others has a finding for each, and the Design tab
+// lists both, as warnings.
 func TestChecksListAFrameOverlappingTwoOthers(t *testing.T) {
 	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
 		{"id":"wide","type":"frame","width":300,"height":100},
@@ -142,10 +132,12 @@ func TestChecksListAFrameOverlappingTwoOthers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &editorApp{doc: &harnessDocument{}, cv: newCanvas(doc)}
+	a := &editorApp{doc: &harnessDocument{}, cv: newCanvas(doc), inspectorTab: "Design"}
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
-	if !tt.HasText("DESIGN CHECK · 2") {
-		t.Fatalf("checks: %v", tt.Texts())
+	for _, want := range []string{"Warnings", "(wide) overlaps", "(left) at x=10", "(right) at x=200"} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing %q in %v", want, tt.Texts())
+		}
 	}
 }

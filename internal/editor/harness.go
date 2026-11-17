@@ -260,7 +260,7 @@ func newHarnessAgentPanel(fixtures string) (*editorApp, func(), error) {
 }
 
 // HarnessChecks builds the editor on a design with a copied colour and a
-// missing token, so the inspector shows its Design check.
+// missing token, with the inspector on its Design tab.
 func HarnessChecks(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
@@ -268,6 +268,7 @@ func HarnessChecks(fixtures string) (view func(*ui.Context), cleanup func(), err
 	}
 	seedCheckFindings(a.cv.Doc)
 	a.cv.InvalidateLayout()
+	a.inspectorTab = "Design"
 	return a.view, cleanup, nil
 }
 

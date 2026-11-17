@@ -37,9 +37,17 @@ Choose a tool in the toolbar, then drag on the canvas to draw.
 
 - **Layers** selects and organises the layers in the document.
 - **Assets** holds components, imported libraries and variables. A variable is a named value, such as a colour or a size, that layers can use.
-- The inspector edits whatever is selected.
+- The inspector has four tabs. **Properties** edits whatever is selected, **Design** lists the design's [errors and warnings](design-systems.md#design-check), **Project** lists the project's designs and design systems, and **To Dos** keeps the project's [to do list](#to-dos).
 
 Undo and redo apply to document changes, including changes made by the Agent.
+
+### To dos
+
+The **To Dos** tab is a checklist for the project. Select **+** to add a task. It is kept with the layer you have selected, if any, and the design that is open. Tick a task to mark it done, or select **×** to delete it.
+
+Agents work from the same list. They can read it, add tasks for things they notice but were not asked to change, tick off the ones they finish, and delete ones that no longer apply. See [Agent tools](agent.md#tools).
+
+The list is stored in `.blueline/todos.json` in the project folder, so it is committed with the designs. Changes to it are not part of a design's undo history.
 
 ### Move around the canvas
 

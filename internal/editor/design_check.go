@@ -1,39 +1,18 @@
 package editor
 
-// design_check.go shows the values that should be bindings in the inspector,
-// with a fix.
+// design_check.go is the inspector's Design tab: the design's errors and
+// warnings, with a fix for the values that should be bindings.
 
 import (
 	"blueline/internal/ble"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
+	"github.com/oneo-me/onevra/source/icons/lucide"
 )
-
-// scopedFindings keeps the findings inside the selected layers, or all of them
-// when nothing is selected.
-func (s *canvas) scopedFindings() []ble.BindingFinding {
-	findings := s.CheckFindings()
-	selected := s.SelectionNodes()
-	if len(selected) == 0 {
-		return findings
-	}
-	inScope := map[string]bool{}
-	for _, e := range selected {
-		if n := s.DocNode(e); n != nil {
-			n.Each(func(c *ble.Node) bool { inScope[c.ID] = true; return true })
-		}
-	}
-	var scoped []ble.BindingFinding
-	for _, f := range findings {
-		if inScope[f.NodeID] {
-			scoped = append(scoped, f)
-		}
-	}
-	return scoped
-}
 
 func (s *canvas) selectNode(nodeID string) {
 	for path, e := range s.layout().Paths() {
@@ -52,7 +31,7 @@ func findingDetail(f ble.BindingFinding) string {
 		return fmt.Sprintf("%s uses %v, which the design system doesn't have", ble.PropertyLabel(f.Property), f.Value)
 	case ble.FindingUnknownIcon:
 		return "Icon can't be drawn: " + f.Problem
-	case ble.FindingGeneratedID, ble.FindingLowContrast, ble.FindingScriptError:
+	case ble.FindingGeneratedID, ble.FindingLowContrast, ble.FindingScriptError, ble.FindingOverlap:
 		return f.Problem
 	case ble.FindingOverflow:
 		return fmt.Sprintf("Content spills past the edge (%v)", f.Value)
@@ -79,31 +58,77 @@ func findingNodeIDs(findings []ble.BindingFinding) []string {
 	return ids
 }
 
-func (a *editorApp) checksSection(c *ui.Context) {
-	s := a.cv
-	findings := s.scopedFindings()
-	if len(findings) == 0 {
-		return
+// findingIsError says whether a finding is a break the design cannot be used
+// with, as opposed to something to tidy.
+func findingIsError(f ble.BindingFinding) bool {
+	switch f.Kind {
+	case ble.FindingMissingToken, ble.FindingDetachedInstance, ble.FindingUnknownIcon, ble.FindingScriptError:
+		return true
 	}
-	p := appPalette(c)
-	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Grow(1).MinWidth(0).Children(func() {
-			components.Text(c, fmt.Sprintf("DESIGN CHECK · %d", len(findings))).FontSize(11).LetterSpacing(.8).TextColor(p.muted)
-		})
-		if len(findings) > 1 {
-			selectAll := components.Button(c.Key("check-select-all"), "Select all", components.ButtonGhost).Padding(0, 8).Height(24)
-			if selectAll.Clicked() {
-				s.selectNodes(findingNodeIDs(findings))
-			}
+	return false
+}
+
+// findingCounts is how many findings are errors and how many are warnings.
+func findingCounts(findings []ble.BindingFinding) (errors, warnings int) {
+	for _, f := range findings {
+		if findingIsError(f) {
+			errors++
+		} else {
+			warnings++
 		}
-		if n := connectable(findings); n > 0 {
-			connect := components.Button(c.Key("check-connect-all"), fmt.Sprintf("Connect all (%d)", n), components.ButtonSecondary).Padding(0, 8).Height(24)
-			if connect.Clicked() {
-				_, err := s.WS.ConnectTokens(findingNodeIDs(findings)...)
-				a.showError(err)
-			}
+	}
+	return errors, warnings
+}
+
+// designPanel lists the design's findings, errors first.
+func (a *editorApp) designPanel(c *ui.Context) {
+	s := a.cv
+	p := appPalette(c)
+	// The session's list is shared, so sort a copy.
+	findings := slices.Clone(s.CheckFindings())
+	slices.SortStableFunc(findings, func(x, y ble.BindingFinding) int {
+		switch ex, ey := findingIsError(x), findingIsError(y); {
+		case ex && !ey:
+			return -1
+		case ey && !ex:
+			return 1
+		}
+		return 0
+	})
+	errs, warns := findingCounts(findings)
+	ui.Row(c).FillWidth().Gap(8).Children(func() {
+		for _, card := range []struct {
+			n     int
+			label string
+			color ui.Color
+		}{{errs, "Errors", p.danger}, {warns, "Warnings", p.warning}} {
+			ui.Row(c).Grow(1).Width(0).Gap(8).AlignItems(ui.Center).Padding(8).Radius(6).Background(p.raised).Children(func() {
+				components.Text(c, strconv.Itoa(card.n)).FontSize(20).Bold().TextColor(card.color)
+				components.Text(c, card.label).FontSize(14).TextColor(p.muted).SingleLine()
+			})
 		}
 	})
+	if len(findings) == 0 {
+		components.Text(c, "Nothing to fix.").FontSize(13).TextColor(p.muted)
+		return
+	}
+	if len(findings) > 1 || connectable(findings) > 0 {
+		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			if len(findings) > 1 {
+				selectAll := components.Button(c.Key("check-select-all"), "Select all", components.ButtonGhost).Padding(0, 8).Height(24)
+				if selectAll.Clicked() {
+					s.selectNodes(findingNodeIDs(findings))
+				}
+			}
+			if n := connectable(findings); n > 0 {
+				connect := components.Button(c.Key("check-connect-all"), fmt.Sprintf("Connect all (%d)", n), components.ButtonSecondary).Padding(0, 8).Height(24)
+				if connect.Clicked() {
+					_, err := s.WS.ConnectTokens(findingNodeIDs(findings)...)
+					a.showError(err)
+				}
+			}
+		})
+	}
 	seen := map[string]int{}
 	for _, f := range findings {
 		key := f.NodeID + "-" + f.Property + "-" + f.Kind
@@ -114,33 +139,38 @@ func (a *editorApp) checksSection(c *ui.Context) {
 		} else {
 			seen[key] = 1
 		}
-		ui.Column(c.Key("check-" + key)).FillWidth().Gap(3).Children(func() {
-			node := s.Doc.FindLocal(f.NodeID)
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-				name := components.Button(c.Key("check-select-"+key), "", components.ButtonGhost).Label("Select " + node.Label()).Grow(1).MinWidth(0).Padding(0).Height(24)
+		node := s.Doc.FindLocal(f.NodeID)
+		icon, tint := lucide.TriangleAlert, p.warning
+		if findingIsError(f) {
+			icon, tint = lucide.CircleAlert, p.danger
+		}
+		ui.Row(c.Key("check-" + key)).FillWidth().Gap(8).AlignItems(ui.Center).Padding(8).Radius(6).Background(p.raised).Children(func() {
+			components.Icon(c, icon()).Size(14, 14).Shrink(0).TextColor(tint)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+				components.Text(c, findingDetail(f)).FontSize(14).Wrap()
+				name := components.Button(c.Key("check-select-"+key), "", components.ButtonGhost).Label("Select " + node.Label()).FillWidth().Padding(0).Height(18).Justify(ui.Start)
 				name.Children(func() {
-					ui.Row(c).FillWidth().Children(func() { components.Text(c, node.Label()).SingleLine() })
+					components.Text(c, node.Label()).FontSize(12).TextColor(p.muted).SingleLine()
 				})
 				if name.Clicked() {
 					s.selectNode(f.NodeID)
 				}
-				if len(f.SuggestedTokens) == 0 {
-					return
-				}
-				bind := components.Button(c.Key("check-bind-"+key), "Bind to token", components.ButtonSecondary).Label("Bind "+node.Label()+" "+ble.PropertyLabel(f.Property)+" to token").Padding(0, 8).Height(24)
-				if len(f.SuggestedTokens) == 1 {
-					bind.OnClick(func() { a.showError(s.WS.BindToken(f.NodeID, f.Property, f.SuggestedTokens[0])) })
-					return
-				}
-				bind.PopoverMenuButton(func(m *ui.Menu) {
-					for _, token := range f.SuggestedTokens {
-						if m.Item(token).Chosen() {
-							a.showError(s.WS.BindToken(f.NodeID, f.Property, token))
-						}
-					}
-				})
 			})
-			components.Text(c, findingDetail(f)).FontSize(11).TextColor(p.muted).Wrap()
+			if len(f.SuggestedTokens) == 0 {
+				return
+			}
+			bind := components.Button(c.Key("check-bind-"+key), "Bind to token", components.ButtonSecondary).Label("Bind "+node.Label()+" "+ble.PropertyLabel(f.Property)+" to token").Padding(0, 8).Height(24).Shrink(0)
+			if len(f.SuggestedTokens) == 1 {
+				bind.OnClick(func() { a.showError(s.WS.BindToken(f.NodeID, f.Property, f.SuggestedTokens[0])) })
+				return
+			}
+			bind.PopoverMenuButton(func(m *ui.Menu) {
+				for _, token := range f.SuggestedTokens {
+					if m.Item(token).Chosen() {
+						a.showError(s.WS.BindToken(f.NodeID, f.Property, token))
+					}
+				}
+			})
 		})
 	}
 }

@@ -1520,5 +1520,105 @@
    "type": "object"
   },
   "name": "unlink_implementation"
+ },
+{
+ "name": "list_tasks",
+ "description": "List the project's to do list: tasks the person and agents added, each with id, title, done and, when set, location. When the person asks you to work through the to dos, take the open ones, do the work, then mark each task you finished with update_task. Nothing is changed.",
+ "annotations": {
+  "destructiveHint": false,
+  "idempotentHint": true,
+  "openWorldHint": false,
+  "readOnlyHint": true,
+  "title": "List Blueline tasks"
+ },
+ "inputSchema": {
+  "type": "object",
+  "properties": {
+   "status": {
+    "type": "string",
+    "enum": ["open", "done"],
+    "description": "Only the open or only the done tasks. Omit for all."
+   }
+  }
  }
+},
+{
+ "name": "add_task",
+ "description": "Add a task to the project's to do list, for work to come back to, such as something you noticed but were not asked to change. The task shows in the To Dos tab. Added open, at the end of the list.",
+ "annotations": {
+  "destructiveHint": false,
+  "idempotentHint": false,
+  "openWorldHint": false,
+  "readOnlyHint": false,
+  "title": "Add Blueline task"
+ },
+ "inputSchema": {
+  "type": "object",
+  "properties": {
+   "title": {
+    "type": "string",
+    "description": "What needs doing, in a line."
+   },
+   "location": {
+    "type": "string",
+    "description": "Where it applies, shown under the title, for example \"Home · Hero\"."
+   }
+  },
+  "required": ["title"]
+ }
+},
+{
+ "name": "update_task",
+ "description": "Change a task: mark it done or open again, or change its title or location. Fields you leave out stay as they are.",
+ "annotations": {
+  "destructiveHint": false,
+  "idempotentHint": true,
+  "openWorldHint": false,
+  "readOnlyHint": false,
+  "title": "Update Blueline task"
+ },
+ "inputSchema": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "description": "The id list_tasks gives the task."
+   },
+   "title": {
+    "type": "string",
+    "description": "The new title."
+   },
+   "location": {
+    "type": "string",
+    "description": "The new location. An empty string clears it."
+   },
+   "done": {
+    "type": "boolean",
+    "description": "true marks the task done, false opens it again."
+   }
+  },
+  "required": ["id"]
+ }
+},
+{
+ "name": "remove_task",
+ "description": "Delete a task from the project's to do list, for example one that no longer applies. To record that a task is finished, use update_task with done instead.",
+ "annotations": {
+  "destructiveHint": true,
+  "idempotentHint": false,
+  "openWorldHint": false,
+  "readOnlyHint": false,
+  "title": "Remove Blueline task"
+ },
+ "inputSchema": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "description": "The id list_tasks gives the task."
+   }
+  },
+  "required": ["id"]
+ }
+}
 ]

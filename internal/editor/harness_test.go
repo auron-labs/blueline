@@ -26,7 +26,7 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		{"agent sidebar permission", HarnessAgentSidebar("permission"), []string{"NEEDS YOUR OK", "2 more requests waiting"}},
 		{"agent model menu", HarnessAgentSidebar("levels"), []string{"MODEL", "REASONING", "Extra high"}},
 		{"agent model menu models only", HarnessAgentSidebar("models"), []string{"MODEL", "Haiku 5.5"}},
-		{"design check", HarnessChecks, []string{"DESIGN CHECK · 2", "Fill #f4f0fa matches $romlin:color.ink", "Bind to token"}},
+		{"design check", HarnessChecks, []string{"Errors", "Warnings", "Fill #f4f0fa matches $romlin:color.ink", "Bind to token"}},
 		{"missing font", HarnessMissingFont, []string{"Nonexistent Sans is not installed. Showing the system font."}},
 		{"fills", HarnessFills, []string{"Select fill 1, #2F2A6B", "Select fill 2, Linear gradient", "Select fill 3, Image", "Add stop", "Add fill"}},
 		{"fills dragged", HarnessFillsDragged, []string{"Select fill 2, Linear gradient"}},
@@ -63,6 +63,7 @@ func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
 	defer cleanup()
 	seedCheckFindings(a.cv.Doc)
 	a.cv.InvalidateLayout()
+	a.inspectorTab = "Design"
 	tt := ui.NewTester(a.view, 1440, 900)
 	undo := a.cv.WS.UndoDepth()
 
@@ -75,7 +76,7 @@ func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
 	if got := a.cv.WS.UndoDepth() - undo; got != 1 {
 		t.Errorf("bind added %d undo steps", got)
 	}
-	if !tt.HasText("DESIGN CHECK · 1") || tt.HasText("Bind to token") {
+	if tt.HasText("Fill #f4f0fa") || tt.HasText("Bind to token") {
 		t.Errorf("list after the fix: %v", tt.Texts())
 	}
 }

@@ -6,9 +6,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestLeftBarOpensOnAgentAndRightPanelOnDesign(t *testing.T) {
+func TestLeftBarOpensOnAgentAndRightPanelOnProperties(t *testing.T) {
 	_, tt := newChromeTester(t, 1440, 900)
-	for _, text := range []string{"Agent", "Layers", "Assets", "Comments", "Design with your agent", "Design", "Project"} {
+	for _, text := range []string{"Agent", "Layers", "Assets", "Comments", "Design with your agent", "Properties", "Design", "Project", "To Dos"} {
 		if !tt.HasText(text) {
 			t.Fatalf("missing %q in %v", text, tt.Texts())
 		}
@@ -41,11 +41,11 @@ func TestProjectTabListsDesignsAndMarksLinkedSystem(t *testing.T) {
 	if !tt.HasText("Project designs") || !tt.HasText("Linked") {
 		t.Fatalf("the Project tab should list designs and mark the linked system: %v", tt.Texts())
 	}
-	if err := tt.Click("Design"); err != nil {
+	if err := tt.Click("Properties"); err != nil {
 		t.Fatal(err)
 	}
 	if tt.HasText("Project designs") {
-		t.Fatal("the Design tab did not restore the inspector")
+		t.Fatal("the Properties tab did not restore the inspector")
 	}
 }
 

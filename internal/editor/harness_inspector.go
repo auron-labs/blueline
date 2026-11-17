@@ -5,13 +5,15 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/todos"
 
 	"github.com/egoist/mygo/ui"
 )
 
 // HarnessInspector builds the editor with the right panel on one of its states:
-// "design" has a frame selected and its sections but Layout folded, "project" is the Project tab and "settings"
-// the editor settings.
+// "design" is the Properties tab with a frame selected and its sections but
+// Layout folded, "issues" the Design tab, "project" the Project tab, "todos" the
+// To Dos tab with a few tasks and "settings" the editor settings.
 func HarnessInspector(state string) func(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
 	return func(fixtures string) (func(*ui.Context), func(), error) {
 		a, cleanup, err := newHarnessEditor(fixtures)
@@ -25,8 +27,28 @@ func HarnessInspector(state string) func(fixtures string) (view func(*ui.Context
 			for _, title := range []string{"Appearance", "Fill", "Stroke", "Effects", "Selection colors"} {
 				collapsedSections[title] = true
 			}
+		case "issues":
+			seedCheckFindings(a.cv.Doc)
+			a.cv.InvalidateLayout()
+			a.inspectorTab = "Design"
 		case "project":
 			a.inspectorTab = "Project"
+		case "todos":
+			a.inspectorTab = "To Dos"
+			for _, task := range [][2]string{{"Replace placeholder hero image", "Home · Hero"}, {"Confirm empty state copy", "Project · Sidebar"}, {"Add dark mode variant", "Settings"}, {"Align toolbar spacing", "Editor window"}} {
+				added, err := todos.Add(a.nav.current.Path, task[0], task[1])
+				if err != nil {
+					cleanup()
+					return nil, nil, err
+				}
+				if added.ID == "t4" {
+					done := true
+					if _, err := todos.Update(a.nav.current.Path, added.ID, todos.Change{Done: &done}); err != nil {
+						cleanup()
+						return nil, nil, err
+					}
+				}
+			}
 		case "settings":
 			a.inspectorSettings = true
 		}

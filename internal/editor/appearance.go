@@ -9,9 +9,9 @@ import (
 // chromePalette is the app's colours, the Blueline design system's tokens:
 // bg is color.surface.page, muted color.text.secondary, tertiary
 // color.text.tertiary, strong color.border.strong and subtle
-// color.accent.subtle.
+// color.accent.subtle, and success, danger and warning color.status.*.
 type chromePalette struct {
-	bg, panel, raised, border, strong, text, muted, tertiary, accent, subtle, success, canvas, selected ui.Color
+	bg, panel, raised, border, strong, text, muted, tertiary, accent, subtle, success, danger, warning, canvas, selected ui.Color
 }
 
 func appPalette(c *ui.Context) chromePalette {
@@ -19,11 +19,11 @@ func appPalette(c *ui.Context) chromePalette {
 	p := chromePalette{
 		bg: t.Background, panel: ui.Hex("#FFFFFF"), raised: t.Surface, border: t.Border, strong: ui.Hex("#B4BAC6"),
 		text: t.Text, muted: t.TextMuted, tertiary: ui.Hex("#6B7280"), accent: t.Accent, canvas: ui.Hex("#E5E7EB"), selected: t.Selection,
-		subtle: ui.Hex("#E4EBFF"), success: ui.Hex("#14944F"),
+		subtle: ui.Hex("#E4EBFF"), success: ui.Hex("#14944F"), danger: ui.Hex("#D93636"), warning: ui.Hex("#B7790F"),
 	}
 	if t.Dark {
 		p.panel, p.strong, p.tertiary, p.canvas = ui.Hex("#141416"), ui.Hex("#34343A"), ui.Hex("#8A8A92"), ui.Hex("#1A1A1D")
-		p.subtle, p.success = ui.Hex("#1B2747"), ui.Hex("#3DD68C")
+		p.subtle, p.success, p.danger, p.warning = ui.Hex("#1B2747"), ui.Hex("#3DD68C"), ui.Hex("#FF6B6B"), ui.Hex("#F5B547")
 	}
 	return p
 }

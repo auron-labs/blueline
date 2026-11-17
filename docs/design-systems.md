@@ -36,13 +36,13 @@ When other designs in the project bind the token, you choose:
 
 ### Design check
 
-The inspector's **Design check** lists:
+The inspector's **Design** tab lists, for the whole design:
 
 - fills, strokes, spacing, radii and type values that equal a system token in the current mode;
 - bindings to tokens the system does not have;
 - copies of system components that are no longer linked.
 
-**Bind to token** fixes a value in one undo step. Selecting layers limits the list to them.
+Missing tokens, detached copies, icons that cannot be drawn and script errors count as errors; everything else counts as a warning. The tab shows the total. Select a finding to jump to its layer. **Bind to token** fixes a value in one undo step.
 
 ## Dependencies
 
