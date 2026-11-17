@@ -19,7 +19,7 @@ func (c *toolCall) listTasks() (any, error) {
 	if !slices.Contains([]string{"", "open", "done"}, p.Status) {
 		return nil, fmt.Errorf("%s: status must be \"open\" or \"done\"", name)
 	}
-	project, err := c.project(c.turn)
+	project, err := c.project(c.turn, c.root)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
@@ -46,7 +46,7 @@ func (c *toolCall) addTask() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	project, err := c.project(c.turn)
+	project, err := c.project(c.turn, c.root)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
@@ -71,7 +71,7 @@ func (c *toolCall) updateTask() (any, error) {
 	if p.ID == "" {
 		return nil, fmt.Errorf("%s: id required", name)
 	}
-	project, err := c.project(c.turn)
+	project, err := c.project(c.turn, c.root)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
@@ -93,7 +93,7 @@ func (c *toolCall) removeTask() (any, error) {
 	if p.ID == "" {
 		return nil, fmt.Errorf("%s: id required", name)
 	}
-	project, err := c.project(c.turn)
+	project, err := c.project(c.turn, c.root)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
