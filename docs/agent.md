@@ -233,6 +233,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `blu
 Notes on specific tools:
 
 - `read_skill {path:"design-system-from-code.md"}` lets an agent build a system from the project's CSS, Tailwind configuration and components, with `import_css_variables`.
+- `read_skill {path:"implement.md"}` guides an agent that can edit the project's code through implementing a design in it: reading the system and the screens, mapping them to the code's theme and components, comparing the result with the design, and recording it when the project tracks [implementation](implementation.md).
 - `browser` actions: `load-page`, `import-to-canvas`, `return-element`, `return-screenshot` (returns the image) and `screenshot-to-canvas` (adds it as an image layer beside the design and records the page address as the design's `url` metadata). `browser` needs the app.
 - In `execute`, agents merge shapes with `doc.boolean(op, ids)` and outline a stroke with `doc.outlineStroke(id)`. See [Combine shapes](editing.md#combine-shapes).
 - While an agent works, `get_screenshot` of a layer, `doc.get` and `doc.bounds` count as reads for the [canvas highlight](#canvas-highlights).

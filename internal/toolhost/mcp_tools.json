@@ -141,7 +141,7 @@
    "readOnlyHint": true,
    "title": "Read Blueline skill"
   },
-  "description": "Read the Blueline skill that teaches how to design on the Blueline canvas.\n\nUsage:\n1. read_skill(): returns a short index that names the reference file for each kind of task\n2. read_skill({ path }): read a file named in the index (e.g. \"execute.md\")\n\nRead only the files your task needs, each once.",
+  "description": "Read the Blueline skill that teaches how to design on the Blueline canvas and how to implement its designs in the project's code.\n\nUsage:\n1. read_skill(): returns a short index that names the reference file for each kind of task\n2. read_skill({ path }): read a file named in the index (e.g. \"execute.md\")\n\nRead only the files your task needs, each once.",
   "inputSchema": {
    "properties": {
     "path": {

@@ -40,7 +40,7 @@ When tracking is on, agents get three more tools. They appear only in projects t
 | `get_implementation_status {filePath?}` | Lists the links with their status, and for one design the screens and components that have no link. |
 | `unlink_implementation {filePath, nodeId}` | Removes a link. |
 
-An agent marks a design after implementing it. When a link reports that the code changed, it compares the code with the design and either marks it again or reports the difference. When the design changed, it updates the code.
+An agent marks a design after implementing it. When a link reports that the code changed, it compares the code with the design and either marks it again or reports the difference. When the design changed, it updates the code. The steps are in the bundled skill, which an agent reads with `read_skill {path:"implement.md"}`.
 
 ## Where it is stored
 
