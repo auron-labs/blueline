@@ -41,7 +41,7 @@ func TestInspectorTabsLeaveEditorSettings(t *testing.T) {
 	a, tt := newChromeTester(t, 1440, 900)
 	a.inspectorTab, a.inspectorSettings = "Project", true
 	tt.Frame()
-	if !tt.HasText("EDITOR SETTINGS") {
+	if !tt.HasText("Editor settings") {
 		t.Fatalf("settings hidden behind the Project tab: %v", tt.Texts())
 	}
 	if err := tt.Click("Project"); err != nil {

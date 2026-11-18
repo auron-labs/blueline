@@ -164,14 +164,14 @@ func TestModelMenuKeyboard(t *testing.T) {
 	// Down moves to Haiku and Enter picks it; the menu stays open for a level.
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if got := label(); got != "Haiku 5.5 · Default" || !tt.HasText("REASONING") {
-		t.Fatalf("after choosing a model: %q, menu open %v", got, tt.HasText("REASONING"))
+	if got := label(); got != "Haiku 5.5 · Default" || !tt.HasText("Reasoning") {
+		t.Fatalf("after choosing a model: %q, menu open %v", got, tt.HasText("Reasoning"))
 	}
 	// Right moves to the levels, Down to Low; choosing it closes the menu.
 	tt.Key(0, ui.KeyRight)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if got := label(); got != "Haiku 5.5 · Low" || tt.HasText("REASONING") {
-		t.Fatalf("after choosing a level: %q, menu open %v", got, tt.HasText("REASONING"))
+	if got := label(); got != "Haiku 5.5 · Low" || tt.HasText("Reasoning") {
+		t.Fatalf("after choosing a level: %q, menu open %v", got, tt.HasText("Reasoning"))
 	}
 }

@@ -22,6 +22,8 @@ type agentExportLayer struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Type string `json:"type"`
+	// Metadata is the layer's metadata, by key.
+	Metadata map[string]ble.MetadataEntry `json:"metadata,omitempty"`
 }
 
 type agentExportNote struct {
@@ -88,7 +90,7 @@ func exportForAgents(s *session.Session, design, dir string, scale float64) (*ag
 		var walk func(l *ble.Expanded)
 		walk = func(l *ble.Expanded) {
 			id := s.AnchorID(l)
-			f.Layers = append(f.Layers, agentExportLayer{ID: id, Name: l.Name(), Type: l.Node.Type})
+			f.Layers = append(f.Layers, agentExportLayer{ID: id, Name: l.Name(), Type: l.Node.Type, Metadata: s.Doc.LayerMetadata(l.Node.ID)})
 			if l.Node.Type == "note" {
 				f.Notes = append(f.Notes, agentExportNote{ID: id, Text: l.Node.Str("content")})
 			}

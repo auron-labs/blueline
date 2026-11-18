@@ -21,11 +21,12 @@ const (
 	colorRowHigh = 36
 )
 
-// inspectorCell is the surface of a field: the page colour inside a border.
-// Callers add what it holds with Children.
+// inspectorCell is the surface of a field the person can edit: filled, with
+// an accent border while it holds the focus. Callers add what it holds with
+// Children.
 func inspectorCell(c *ui.Context, key string, height float32) ui.Element {
 	p := appPalette(c)
-	return ui.Row(c.Key(key)).MinWidth(0).Height(height).Padding(0, 8).Gap(8).AlignItems(ui.Center).Radius(6).Background(p.bg).Border(1, p.border)
+	return ui.Row(c.Key(key)).MinWidth(0).Height(height).Padding(0, 8).Gap(8).AlignItems(ui.Center).Radius(6).Background(p.raised).Border(1, p.raised)
 }
 
 // fieldRow lays cells out side by side, sharing the width.
@@ -154,13 +155,6 @@ func tokenControls(c *ui.Context, doc *ble.Document, cell ui.Element, label, kin
 	}
 }
 
-// boundToken shows the token a field is bound to, with the value it resolves to
-// in a tooltip.
-func boundToken(c *ui.Context, label, name, resolved string) {
-	components.Text(c, tokenName(name)).Label("Bound " + label + " to $" + name).Tooltip("$" + name + " = " + resolved).
-		Grow(1).MinWidth(0).SingleLine().TextAlign(ui.End).TextColor(appPalette(c).accent)
-}
-
 // colorRow is a colour field: a swatch that opens the picker, the token the
 // colour is bound to or its hex value, and its opacity. bind and unlink default
 // to writing the token reference or the resolved colour through set.
@@ -174,34 +168,37 @@ func (a *editorApp) colorRow(c *ui.Context, e *ble.Expanded, key, label string, 
 	if unlink == nil {
 		unlink = func() { set(colorHex(col)) }
 	}
-	cell := inspectorCell(c, key, colorRowHigh).FillWidth()
-	focused := false
-	cell.Children(func() {
-		switch {
-		case bound:
-			ui.Box(c).Width(18).Height(18).Radius(4).Border(1, appPalette(c).border).Background(col)
-			components.Text(c, tokenName(name)).Label("Bound " + label + " to $" + name).Tooltip("$" + name).Grow(1).MinWidth(0).SingleLine()
-		default:
-			well := col
-			ui.ColorWell(c.Key("well"), &well).Label(label + " colour").Width(18).Height(18).OnChange(func() {
-				a.cv.WS.Coalesce("color:" + key)
-				set(colorHex(well))
-			})
-			text, _ := raw.(string)
-			if raw != nil && text == "" && resolved {
-				text = colorHex(col)
-			}
-			input := ui.TextInputBase(c.Key("value-"+key), &text).Grow(1).MinWidth(0).Label(label).Placeholder("None")
-			if input.Changed() {
-				a.cv.WS.Coalesce("color:" + key)
-				set(text)
-			}
-			focused = input.Focused()
-		}
+	opacity := func() {
 		if resolved {
 			components.Text(c, strconv.Itoa(int(math.Round(float64(col.A)/255*100)))+"%").FontSize(12).TextColor(appPalette(c).muted).SingleLine()
 		}
-		tokenControls(c, doc, cell, label, "color", bound, false, bind, unlink)
+	}
+	if bound {
+		a.tokenCell(c, key, label, name, "color", colorHex(col), colorRowHigh, func() {
+			ui.Box(c).Width(18).Height(18).Radius(4).Border(1, appPalette(c).border).Background(col)
+		}, opacity, bind, unlink).FillWidth()
+		return
+	}
+	cell := inspectorCell(c, key, colorRowHigh).FillWidth()
+	focused := false
+	cell.Children(func() {
+		well := col
+		ui.ColorWell(c.Key("well"), &well).Label(label + " colour").Width(18).Height(18).OnChange(func() {
+			a.cv.WS.Coalesce("color:" + key)
+			set(colorHex(well))
+		})
+		text, _ := raw.(string)
+		if raw != nil && text == "" && resolved {
+			text = colorHex(col)
+		}
+		input := ui.TextInputBase(c.Key("value-"+key), &text).Grow(1).MinWidth(0).Label(label).Placeholder("None")
+		if input.Changed() {
+			a.cv.WS.Coalesce("color:" + key)
+			set(text)
+		}
+		focused = input.Focused()
+		opacity()
+		tokenControls(c, doc, cell, label, "color", false, false, bind, unlink)
 	})
 	focusBorder(c, cell, focused)
 }

@@ -11,6 +11,7 @@ func (c *toolCall) setMetadata() (any, error) {
 	const required = "set_metadata: filePath and metadata required"
 	p, err := decode[struct {
 		FilePath string             `json:"filePath"`
+		NodeID   string             `json:"nodeId"`
 		Metadata map[string]*string `json:"metadata"`
 	}](c, fixedError(required))
 	if err != nil || p.FilePath == "" || len(p.Metadata) == 0 {
@@ -19,6 +20,9 @@ func (c *toolCall) setMetadata() (any, error) {
 	changes := make(map[string]*string, len(p.Metadata))
 	for key, value := range p.Metadata {
 		trimmed := strings.TrimSpace(key)
+		if p.NodeID != "" {
+			trimmed = ble.NormalizeMetadataKey(key)
+		}
 		if trimmed == "" {
 			return nil, errors.New("set_metadata: keys must not be empty")
 		}
@@ -33,10 +37,18 @@ func (c *toolCall) setMetadata() (any, error) {
 	}
 	apply := func() (any, error) {
 		err := s.WS.Edit("Edit metadata", func(d *ble.Document) error {
+			if p.NodeID != "" && d.FindLocal(p.NodeID) == nil {
+				return fmt.Errorf("no layer %q", p.NodeID)
+			}
 			for key, value := range changes {
-				if value == nil {
+				switch {
+				case p.NodeID != "" && value == nil:
+					d.RemoveLayerMetadata(p.NodeID, key)
+				case p.NodeID != "":
+					d.SetLayerMetadata(p.NodeID, key, *value, ble.MetadataByAgent)
+				case value == nil:
 					d.RemoveMetadata(key)
-				} else {
+				default:
 					d.SetMetadata(key, *value)
 				}
 			}
@@ -44,6 +56,9 @@ func (c *toolCall) setMetadata() (any, error) {
 		})
 		if err != nil {
 			return nil, fmt.Errorf("set_metadata: %w", err)
+		}
+		if p.NodeID != "" {
+			return map[string]any{"ok": true, "filePath": p.FilePath, "nodeId": p.NodeID, "metadata": s.Doc.LayerMetadata(p.NodeID)}, nil
 		}
 		return map[string]any{"ok": true, "filePath": p.FilePath, "metadata": s.Doc.Metadata()}, nil
 	}

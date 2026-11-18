@@ -42,7 +42,7 @@ func (a *editorApp) missingFontsSection(c *ui.Context) {
 	if len(s.MissingFonts()) == 0 {
 		return
 	}
-	components.Text(c, "MISSING FONTS").Bold()
+	components.Text(c, "Missing fonts").Bold()
 	for _, use := range s.MissingFonts() {
 		ui.Row(c.Key("missing-font-" + use.Family)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() { fontWarning(c, use.Summary()) })

@@ -1035,7 +1035,7 @@
  },
  {
   "name": "set_metadata",
-  "description": "Set or remove entries in a design's metadata: text the person or an agent attaches to a design, such as the route or URL it mocks up. Entries show in the editor's Metadata box and in list_designs and get_app_state. Each key in metadata is set to its string value, or removed when its value is null; other entries are untouched. One undoable edit; a design that is not open is opened first.",
+  "description": "Set or remove entries in a design's metadata, or in one layer's with nodeId: text the person or an agent attaches, such as the route or URL a design mocks up or the ticket a layer belongs to. Design entries show in the editor's Metadata box and in list_designs and get_app_state; a layer's show in the inspector when the layer is selected, and in get_app_state (layerMetadata) and export_for_agents, with who set each last. Layer keys are lowercased. Each key in metadata is set to its string value, or removed when its value is null; other entries are untouched. One undoable edit; a design that is not open is opened first.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
@@ -1049,6 +1049,10 @@
     "filePath": {
      "type": "string",
      "description": "Absolute path of the design, as listed by list_designs."
+    },
+    "nodeId": {
+     "type": "string",
+     "description": "Id of a layer, to change its metadata instead of the design's."
     },
     "metadata": {
      "type": "object",

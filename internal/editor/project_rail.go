@@ -119,12 +119,11 @@ func (w *editorWindow) projectTile(c *ui.Context, s *workspace, active bool) {
 	cell := ui.Row(c.Key(fmt.Sprintf("rail-%p", s))).Width(railWidth).Height(railTileSize).Padding(0, 0, 0, 10)
 	cell.ContextMenu(func(m *ui.Menu) { w.tileMenu(m, s) })
 	cell.Children(func() {
-		tile := components.Button(c, monogram(name), components.ButtonGhost).Size(railTileSize, railTileSize).Padding(0).Radius(10).
-			FontSize(13).FontWeight(600).Label("Project " + name).Background(projectColor(c, name)).TextColor(projectInk(c))
+		tile := components.Button(c, monogram(name), components.ButtonGhost).Size(railTileSize, railTileSize).Padding(0).Radius(6).
+			FontSize(13).FontWeight(500).Label("Project "+name).Background(p.panel).Border(1, p.border).TextColor(projectColor(c, name))
 		if active {
+			tile.Background(p.raised).Border(1, p.strong)
 			ui.Box(c).Absolute().Left(0).Top(8).Size(3, 20).Radius(2).Background(p.text)
-		} else {
-			tile.Opacity(0.8)
 		}
 		tile.OnClick(func() { w.switchTo(s) })
 		dot := ui.Color{}
@@ -197,21 +196,25 @@ func (w *editorWindow) projectCard(c *ui.Context, anchor ui.Element, s *workspac
 				w.card = nil
 			}
 			ui.Column(c).FillWidth().Gap(2).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(8, 8).Radius(2).Background(projectColor(c, s.title()))
-					components.Text(c, s.title()).FontSize(13).FontWeight(600).SingleLine()
+				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Size(railTileSize, railTileSize).Radius(6).Background(p.panel).Border(1, p.border).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+						components.Text(c, monogram(s.title())).FontSize(13).FontWeight(500).TextColor(projectColor(c, s.title()))
+					})
+					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+						components.Text(c, s.title()).FontSize(13).FontWeight(500).SingleLine()
+						if folder != "" {
+							components.Text(c, displayProjectPath(folder)).Font(monoFont).FontSize(12).TextColor(p.muted).SingleLine()
+						}
+					})
 				})
-				if folder != "" {
-					components.Text(c, displayProjectPath(folder)).Font(monoFont).FontSize(12).FontWeight(500).TextColor(p.muted).SingleLine()
-				}
 			})
 			if s.running() && s.last != nil {
-				ui.Row(c).FillWidth().Gap(8).Padding(4, 8).AlignItems(ui.Center).Radius(6).Background(p.subtle).Children(func() {
+				ui.Row(c).FillWidth().Gap(8).Padding(4, 0).AlignItems(ui.Center).Children(func() {
 					ui.Box(c).Size(8, 8).Radius(4).Background(p.accent)
 					components.Text(c, "Agent running · "+s.last.State().Name).FontSize(12).FontWeight(500).SingleLine()
 				})
 			}
-			components.Text(c, "OPEN FILES").FontSize(12).FontWeight(500).TextColor(p.muted)
+			components.Text(c, "Open files").FontSize(12).TextColor(p.tertiary)
 			for _, app := range s.tabs {
 				doc := app.doc
 				row := components.Button(c.Key("card-"+doc.Path()), "", components.ButtonGhost).FillWidth().Height(30).Padding(0, 8).Radius(6).

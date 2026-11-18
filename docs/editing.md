@@ -29,11 +29,11 @@ A project whose folder has moved shows **Folder not found** on Home. Choose it t
 
 ### Saving
 
-Blueline saves in place as you work, recovers unsaved documents, and detects changes made outside the app. The standard File menu is available. The editor status bar shows whether a file is saved, edited, missing or in conflict.
+Blueline saves in place as you work, recovers unsaved documents, and detects changes made outside the app. The standard File menu is available. A tab shows a dot while its design has unsaved changes, and a message appears over the canvas when its file changed on disk, was deleted or is read only.
 
 ## The canvas and tools
 
-Choose a tool in the toolbar, then drag on the canvas to draw.
+Choose a tool in the strip on the canvas's left edge, then drag on the canvas to draw. The shape tool holds rectangle, ellipse, line and polygon; choose it to pick one.
 
 - **Layers** selects and organises the layers in the document.
 - **Assets** holds components, imported libraries and variables. A variable is a named value, such as a colour or a size, that layers can use.
@@ -51,7 +51,7 @@ The list is stored in `.blueline/todos.json` in the project folder, so it is com
 
 ### Move around the canvas
 
-Use the hand tool, or hold Space and drag, to pan. **Fit**, the zoom controls and the wheel settings control the view.
+Use the hand tool, or hold Space and drag, to pan. The zoom level at the canvas's bottom-right opens zooming, snapping to objects, pixel units and the pixel grid, the editor settings and the keyboard shortcuts. The wheel settings control the view too.
 
 The inspector's editor settings select system, light or dark appearance and set nudging and snapping.
 
@@ -59,7 +59,7 @@ The inspector's editor settings select system, light or dark appearance and set 
 
 When a selection uses several colours, **Selection colors** lists each colour once, with the number of places it is used. A selected container counts everything it holds, including instances.
 
-Change a colour there and every use changes together, as one undo step. A colour bound to a token is listed by token. It stays bound until you unlink it or pick another token with the ◇ button.
+Change a colour there and every use changes together, as one undo step. A colour bound to a token is listed by token. It stays bound until you detach it or choose another token from its menu.
 
 ### Auto-layout grips
 
@@ -71,7 +71,7 @@ An auto-layout frame arranges its children in a row or column with padding and g
 
 Values snap like other moves and show live while you drag.
 
-Spacing bound to a token shows a muted grip. It does nothing until you unlink the token in the inspector. Grips are hidden when the zone is thin, when the zoom is low, or when `justifyContent` spaces the children.
+Spacing bound to a token shows a muted grip. It does nothing until you detach the token in the inspector. Grips are hidden when the zone is thin, when the zoom is low, or when `justifyContent` spaces the children.
 
 ### Combine shapes
 
@@ -92,7 +92,7 @@ Blueline refuses to combine or outline text, icons, frames and layers inside com
 
 ### Projects and tabs
 
-Blueline works in one window. The rail down its left edge shows Home and a tile for each open project; the tabs above the toolbar are the open designs of the project shown. A design outside every project gets a tile of its own.
+Blueline works in one window. The rail down its left edge shows Home and a tile for each open project; the tabs in the header above are the open designs of the project shown. **+** opens a new design, one of the project's closed designs, or **Browse…** and **Import…**. A design outside every project gets a tile of its own.
 
 - Choose a tile, or press ⌘1–⌘9, to show that project. Each project keeps its own tabs, selection and Agent conversation, and its agent keeps working while another project is shown. A dot on the tile marks a running agent or unsaved changes.
 - Hover a tile to see the project's folder and open designs, and choose a design to show it. Right-click it to show its folder, copy its path, or close the project or the others.
@@ -101,7 +101,9 @@ Blueline works in one window. The rail down its left edge shows Home and a tile 
 - Double-click a tab, or choose **Rename…** from its menu, to rename the design's file.
 - **File > Close Tab** (⌘W) closes the design shown; closing a project's last design shows Home. **Close Window** (⇧⌘W) closes the window with every project in it. Both follow the normal save and close flow.
 
-Inspector sections are cards. Click a header to fold or unfold it. Import, export and presentation actions stay in the inspector.
+Click an inspector section's header to fold or unfold it. Export and Present are in the header.
+
+In **Properties**, a filled field is one you can edit. A field with a hexagon and an outline is set by a token and locked: click it to choose another token, **Detach** it to keep its current value, or **Go to token** to open the design system that defines it. A muted field with a lock is set by auto layout, such as the position of a layer it places or the size of a layer that fills its space. With nothing selected, Properties shows the design's system, imports and mode.
 
 ## Components
 
@@ -132,7 +134,9 @@ To use them as a linked library instead, choose **Add starter library** under **
 
 ## Metadata
 
-A design can carry metadata: text entries, each a name and a value, such as `route` = `/login`. With nothing selected, the **Design** tab of the right sidebar has a **Metadata** box where you add, edit and remove entries. Agents see a design's metadata in `list_designs` and `get_app_state`.
+A design can carry metadata: text entries, each a name and a value, such as `route` = `/login`. With nothing selected, the **Properties** tab of the right sidebar has a **Metadata** box where you add, edit and remove entries. Agents see a design's metadata in `list_designs` and `get_app_state`.
+
+Layers carry metadata too, with the same entries plus who set each one, a person or an agent. Select a layer and use **Metadata** in Properties; keys are lowercase and unique per layer. Agents read layer metadata in `get_app_state` and the agent export, and set it with `set_metadata` and a `nodeId`.
 
 Taking a screenshot of a page in the browser adds the page's address as the `url` entry, replacing any earlier value.
 

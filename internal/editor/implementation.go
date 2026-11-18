@@ -120,7 +120,7 @@ func (a *editorApp) implementationSection(c *ui.Context) {
 		return
 	}
 	heading := func() {
-		components.Text(c, "IMPLEMENTATION").FontSize(11).LetterSpacing(.8).TextColor(appPalette(c).muted)
+		components.Text(c, "Implementation").FontSize(11).TextColor(appPalette(c).muted)
 	}
 	selected := a.cv.SelectionNodes()
 	if len(selected) == 0 {

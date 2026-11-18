@@ -1024,6 +1024,9 @@ func (d *Document) validate(changed map[*Node]bool) error {
 		if _, blank := d.Blueline.Metadata[""]; blank {
 			return errors.New("metadata keys must not be empty")
 		}
+		if err := validateLayerMetadata(d.Blueline.LayerMetadata); err != nil {
+			return err
+		}
 		if alias := d.Blueline.DesignSystemAlias; alias != "" {
 			if d.Imports[alias] == "" {
 				return fmt.Errorf("design system alias %q has no import", alias)

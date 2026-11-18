@@ -70,14 +70,20 @@ func (a *editorApp) effectSection(c *ui.Context, e *ble.Expanded) {
 		if len(effects) > 0 {
 			a.effectDetail(c, e, s.effectFocus.index)
 		}
-		addButton(c, "Add effect").PopoverMenuButton(func(m *ui.Menu) {
-			for _, choice := range effectChoices {
-				if m.Item(choice.label).Chosen() {
-					s.effectFocus.index = len(effects)
-					s.setEffect(e, "Add effect", ble.AddEffect(e.Node.Props["effect"], ble.NewEffect(choice.kind)))
-				}
+	})
+}
+
+// addEffectButton is the section header's button that offers the kinds of
+// effect to add.
+func (a *editorApp) addEffectButton(c *ui.Context, e *ble.Expanded) {
+	s := a.cv
+	components.IconButton(c, lucide.Plus(), "Add effect", components.IconButtonCompact).TextColor(appPalette(c).tertiary).PopoverMenuButton(func(m *ui.Menu) {
+		for _, choice := range effectChoices {
+			if m.Item(choice.label).Chosen() {
+				s.effectFocus.index = len(ble.EffectList(e.Node.Props["effect"]))
+				s.setEffect(e, "Add effect", ble.AddEffect(e.Node.Props["effect"], ble.NewEffect(choice.kind)))
 			}
-		})
+		}
 	})
 }
 

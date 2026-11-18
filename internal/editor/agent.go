@@ -208,6 +208,17 @@ func (a *editorApp) agentView(c *ui.Context) {
 	})
 }
 
+// agentSuggestions start an empty conversation; choosing one fills the
+// composer.
+var agentSuggestions = []struct {
+	prompt string
+	icon   func() *ui.SVG
+}{
+	{"Design a settings screen", lucide.LayoutDashboard},
+	{"Review this design for issues", lucide.ScanSearch},
+	{"Build a design system from code", lucide.Code},
+}
+
 // agentTranscript is the conversation so far and, while a turn runs, its live
 // activity.
 func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversation *agentConversation) {
@@ -225,8 +236,20 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversa
 					ui.Row(c).Size(40, 40).Radius(10).Background(colors.raised).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 						components.Icon(c, lucide.Sparkles()).Size(20, 20).TextColor(colors.accent)
 					})
-					components.Text(c, "Design with your agent").Bold().FontSize(14).TextColor(colors.text)
-					components.Text(c, "Describe what to design. The agent works in this project through Blueline's tools; every change can be undone.").FontSize(12).Wrap().TextAlign(ui.Center).TextColor(colors.muted)
+					components.Text(c, "Design with your agent").FontWeight(500).FontSize(14).TextColor(colors.text)
+					components.Text(c, "Describe what to design. Changes can be undone.").FontSize(12).Wrap().TextAlign(ui.Center).TextColor(colors.muted)
+					for _, suggestion := range agentSuggestions {
+						chip := components.Button(c.Key("suggest-"+suggestion.prompt), "", components.ButtonGhost).Label(suggestion.prompt).FillWidth().Height(32).Padding(0, 12).Radius(6).Border(1, colors.outline).Justify(ui.Start)
+						chip.Children(func() {
+							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+								components.Icon(c, suggestion.icon()).Size(14, 14).TextColor(colors.muted)
+								components.Text(c, suggestion.prompt).FontSize(13).TextColor(colors.secondary).SingleLine()
+							})
+						})
+						if chip.Clicked() {
+							p.prompt = suggestion.prompt
+						}
+					}
 				})
 			}
 			for i, message := range conversation.messages {

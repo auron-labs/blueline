@@ -112,7 +112,7 @@ func (a *editorApp) designSystemView(c *ui.Context) {
 		} else {
 			ui.Scroll(c.Key("catalogue-navigation")).Grow(1).FillWidth().Padding(16).Gap(8).Children(func() {
 				components.TextBox(c.Key("catalogue-search"), &a.catalogue.query, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Label("Search design system").Placeholder("Search names, groups, notes").FillWidth().MinWidth(0)
-				components.Text(c, "DESIGN SYSTEM").FontSize(10).LetterSpacing(1).TextColor(p.muted).Margin(12, 0, 4)
+				components.Text(c, "Design system").FontSize(10).TextColor(p.muted).Margin(12, 0, 4)
 				for _, section := range a.catalogueSectionNames() {
 					variant := components.ButtonGhost
 					if a.catalogue.section == section {

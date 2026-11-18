@@ -101,10 +101,19 @@ func (a *editorApp) inspectorField(c *ui.Context, e *ble.Expanded, property, lab
 		a.colorRow(c, e, key, label, raw, commit, bind, unlink)
 		return
 	}
+	if bound {
+		cell := a.tokenCell(c, key, label, name, tokenKind, text, cellHeight, func() { cellLabel(c, label) }, nil, bind, unlink)
+		if kind == "number" || kind == "percent" {
+			cell.Width(0).Grow(1)
+		} else {
+			cell.FillWidth()
+		}
+		return
+	}
 	var after func(cell ui.Element)
 	if tokenKind != "" {
 		after = func(cell ui.Element) {
-			tokenControls(c, s.Doc, cell, label, tokenKind, bound, kind == "number" || kind == "percent", bind, unlink)
+			tokenControls(c, s.Doc, cell, label, tokenKind, false, false, bind, unlink)
 		}
 	}
 	if kind == "number" || kind == "percent" {
@@ -120,9 +129,7 @@ func (a *editorApp) inspectorField(c *ui.Context, e *ble.Expanded, property, lab
 			suffix = "°"
 		}
 		val *= scale
-		if bound {
-			boundCell(c, key, label, name, text, after)
-		} else if numberCell(c, key, label, &val, numberOptions{Suffix: suffix, Lo: lo, Hi: hi, Step: 1}, after) {
+		if numberCell(c, key, label, &val, numberOptions{Suffix: suffix, Lo: lo, Hi: hi, Step: 1}, after) {
 			commit(val / scale)
 		}
 		return
@@ -132,8 +139,6 @@ func (a *editorApp) inspectorField(c *ui.Context, e *ble.Expanded, property, lab
 	cell.Children(func() {
 		cellLabel(c, label)
 		switch {
-		case bound:
-			boundToken(c, label, name, text)
 		case kind == "font":
 			a.fontPickerButton(c, e, text)
 		default:
@@ -145,16 +150,6 @@ func (a *editorApp) inspectorField(c *ui.Context, e *ble.Expanded, property, lab
 		}
 	})
 	focusBorder(c, cell, focused)
-}
-
-// boundCell is a numeric cell whose value comes from a token. It names the
-// token rather than the field, to fit half the width of the panel.
-func boundCell(c *ui.Context, key, label, name, resolved string, after func(cell ui.Element)) {
-	cell := inspectorCell(c, key, cellHeight).Width(0).Grow(1)
-	cell.Children(func() {
-		boundToken(c, label, name, resolved)
-		after(cell)
-	})
 }
 
 func colorHex(c ui.Color) string {
@@ -231,8 +226,9 @@ func (s *canvas) applyTextStyle(alias, name string) error {
 
 var fontWeightNames = map[float64]string{100: "Thin", 200: "Extra light", 300: "Light", 400: "Regular", 500: "Medium", 600: "Semibold", 700: "Bold", 800: "Extra bold", 900: "Black"}
 
-// assetCard is a foldable card of rows in the Assets panel.
-func (a *editorApp) assetCard(c *ui.Context, title string, icon *ui.SVG, count int, rows func()) {
+// assetCard is a foldable list of rows in the Assets panel, set off by a
+// hairline.
+func (a *editorApp) assetCard(c *ui.Context, title string, count int, rows func()) {
 	p := appPalette(c)
 	if a.assetCardsOpen == nil {
 		a.assetCardsOpen = map[string]bool{"Colours": true}
@@ -242,21 +238,21 @@ func (a *editorApp) assetCard(c *ui.Context, title string, icon *ui.SVG, count i
 	if open {
 		chevron = lucide.ChevronDown()
 	}
-	ui.Column(c.Key("asset-card-"+title)).FillWidth().Radius(10).Border(1, p.border).Background(p.raised).Clip().Children(func() {
-		head := components.Button(c, "", components.ButtonGhost).Label(title).FillWidth().Height(44).Padding(0, 16).Radius(0).Background(p.raised)
+	ui.Column(c.Key("asset-card-"+title)).FillWidth().Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
+		head := components.Button(c, "", components.ButtonGhost).Label(title).FillWidth().Height(44).Padding(0).Radius(6)
 		head.Children(func() {
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, icon).Size(16, 16).TextColor(p.muted)
-				components.Text(c, title).FontSize(14).Bold().Grow(1).MinWidth(0).SingleLine()
-				components.Text(c, strconv.Itoa(count)).FontSize(12).TextColor(p.muted)
-				components.Icon(c, chevron).Size(16, 16).TextColor(p.muted)
+				components.Text(c, title).FontSize(13).FontWeight(500).MinWidth(0).SingleLine()
+				components.Text(c, strconv.Itoa(count)).FontSize(12).TextColor(p.tertiary)
+				ui.Spacer(c).Grow(1)
+				components.Icon(c, chevron).Size(14, 14).TextColor(p.tertiary)
 			})
 		})
 		if head.Clicked() {
 			a.assetCardsOpen[title] = !open
 		}
 		if open {
-			ui.Column(c).FillWidth().Padding(4, 8, 8).Gap(8).Children(rows)
+			ui.Column(c).FillWidth().Padding(0, 0, 12).Gap(2).Children(rows)
 		}
 	})
 }
@@ -267,14 +263,14 @@ func assetRow(c *ui.Context, key, label string, apply func(), menu func(*ui.Menu
 	p := appPalette(c)
 	content := func() {
 		leading()
-		components.Text(c, name).FontSize(14).Grow(1).MinWidth(0).SingleLine()
-		components.Text(c, value).FontSize(12).TextColor(p.muted).SingleLine()
+		components.Text(c, name).FontSize(13).TextColor(p.muted).Grow(1).MinWidth(0).SingleLine()
+		components.Text(c, value).Font(monoFont).FontSize(12).TextColor(p.muted).SingleLine()
 	}
 	if apply == nil {
-		ui.Row(c.Key(key)).FillWidth().Height(36).Padding(0, 8).Gap(8).AlignItems(ui.Center).Radius(6).Border(1, p.border).Background(p.bg).Children(content)
+		ui.Row(c.Key(key)).FillWidth().Height(32).Padding(0, 8, 0, 0).Gap(8).AlignItems(ui.Center).Children(content)
 		return
 	}
-	row := components.Button(c.Key(key), "", components.ButtonGhost).Label(label).FillWidth().Height(36).Padding(0, 8).Radius(6).Border(1, p.border).Background(p.bg).OnClick(apply)
+	row := components.Button(c.Key(key), "", components.ButtonGhost).Label(label).FillWidth().Height(32).Padding(0, 8, 0, 0).Radius(6).OnClick(apply)
 	row.Children(func() { ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(content) })
 	if menu != nil {
 		row.ContextMenu(menu)
@@ -333,7 +329,7 @@ func (a *editorApp) systemApplyAssets(c *ui.Context, alias string, library *ble.
 		}
 	}
 	if len(colours) > 0 {
-		a.assetCard(c, "Colours", lucide.Palette(), len(colours), rows(colours, "Apply fill ", func(_ string, v any) func() {
+		a.assetCard(c, "Colours", len(colours), rows(colours, "Apply fill ", func(_ string, v any) func() {
 			return func() {
 				swatch := ui.Box(c).Size(18, 18).Radius(3).Border(1, p.border)
 				if color, ok := render.ParseColor(tokenString(v)); ok {
@@ -359,7 +355,7 @@ func (a *editorApp) systemApplyAssets(c *ui.Context, alias string, library *ble.
 		}))
 	}
 	if len(sizes) > 0 {
-		a.assetCard(c, "Spacing and radius", lucide.Ruler(), len(sizes), rows(sizes, "", func(name string, _ any) func() {
+		a.assetCard(c, "Spacing and radius", len(sizes), rows(sizes, "", func(name string, _ any) func() {
 			icon := lucide.MoveHorizontal
 			if strings.Contains(strings.ToLower(name), "radius") {
 				icon = lucide.SquareRoundCorner
@@ -368,7 +364,7 @@ func (a *editorApp) systemApplyAssets(c *ui.Context, alias string, library *ble.
 		}, nil))
 	}
 	if len(system.TextStyles) > 0 {
-		a.assetCard(c, "Text styles", lucide.Type(), len(system.TextStyles), func() {
+		a.assetCard(c, "Text styles", len(system.TextStyles), func() {
 			for _, name := range slices.Sorted(maps.Keys(system.TextStyles)) {
 				summary := a.textStyleSummary(alias, system.TextStyles[name])
 				apply := func() {
@@ -383,7 +379,7 @@ func (a *editorApp) systemApplyAssets(c *ui.Context, alias string, library *ble.
 		})
 	}
 	if len(others) > 0 {
-		a.assetCard(c, "Other tokens", lucide.Shapes(), len(others), rows(others, "", func(string, any) func() {
+		a.assetCard(c, "Other tokens", len(others), rows(others, "", func(string, any) func() {
 			return func() { components.Icon(c, lucide.Hash()).Size(14, 14).TextColor(p.muted) }
 		}, nil))
 	}

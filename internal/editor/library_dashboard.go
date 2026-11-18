@@ -91,7 +91,7 @@ func (d *dashboard) librariesSection(c *ui.Context) {
 	d.libs.refresh(false)
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			overline(c, "LIBRARIES")
+			overline(c, "Libraries")
 			ui.Box(c).Grow(1)
 			iconButton(c, lucide.FolderOpen(), "Import library").OnClick(d.importLibrary)
 			iconButton(c, lucide.Plus(), "New library").OnClick(func() { d.libs.newOpen, d.libs.newName, d.libs.err = true, "", "" })

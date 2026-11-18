@@ -15,17 +15,17 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		build func(string) (func(*ui.Context), func(), error)
 		texts []string
 	}{
-		{"home", HarnessHome, []string{"Projects", "blueline", "Open · 2 files · agent running", "LIBRARIES"}},
+		{"home", HarnessHome, []string{"Projects", "blueline", "Open · 2 files · agent running", "Libraries"}},
 		{"home first run", HarnessHomeFirstRun, []string{"No projects yet", "Add project"}},
-		{"editor", HarnessEditor, []string{"romlin.ble", "Romlin library", "LAYERS"}},
+		{"editor", HarnessEditor, []string{"romlin.ble", "Romlin library", "Layers"}},
 		{"agent", HarnessAgent, []string{"Agent conversations", "Create the settings design with the Romlin system", "Save", "GPT-6.1-Sol · Default"}},
 		{"agent working", HarnessAgentWorking, []string{"Bind the card fills to palette tokens", "Get app state"}},
-		{"agent permission", HarnessAgentPermission, []string{"NEEDS YOUR OK", "Run rm -rf build", "Allow once", "Deny", "Allow for this turn"}},
+		{"agent permission", HarnessAgentPermission, []string{"Needs your OK", "Run rm -rf build", "Allow once", "Deny", "Allow for this turn"}},
 		{"agent delete", HarnessAgentDelete, []string{"Delete design", "Settings.ble", "Allow once", "Deny"}},
-		{"agent sidebar history", HarnessAgentSidebar("history"), []string{"Conversations", "TODAY", "EARLIER", "Home dashboard"}},
-		{"agent sidebar permission", HarnessAgentSidebar("permission"), []string{"NEEDS YOUR OK", "2 more requests waiting"}},
-		{"agent model menu", HarnessAgentSidebar("levels"), []string{"MODEL", "REASONING", "Extra high"}},
-		{"agent model menu models only", HarnessAgentSidebar("models"), []string{"MODEL", "Haiku 5.5"}},
+		{"agent sidebar history", HarnessAgentSidebar("history"), []string{"Conversations", "Today", "Earlier", "Home dashboard"}},
+		{"agent sidebar permission", HarnessAgentSidebar("permission"), []string{"Needs your OK", "2 more requests waiting"}},
+		{"agent model menu", HarnessAgentSidebar("levels"), []string{"Model", "Reasoning", "Extra high"}},
+		{"agent model menu models only", HarnessAgentSidebar("models"), []string{"Model", "Haiku 5.5"}},
 		{"design check", HarnessChecks, []string{"Errors", "Warnings", "Fill #f4f0fa matches $romlin:color.ink", "Bind to token"}},
 		{"missing font", HarnessMissingFont, []string{"Nonexistent Sans is not installed. Showing the system font."}},
 		{"fills", HarnessFills, []string{"Select fill 1, #2F2A6B", "Select fill 2, Linear gradient", "Select fill 3, Image", "Add stop", "Add fill"}},
@@ -96,7 +96,7 @@ func TestHarnessMissingFontsSectionSelectsTheirLayers(t *testing.T) {
 	addMissingFontText(a.cv.Doc)
 	a.cv.InvalidateLayout()
 	tt := ui.NewTester(a.view, 1440, 900)
-	if !tt.HasText("MISSING FONTS") || !tt.HasText("Nonexistent Sans · 1 layer") {
+	if !tt.HasText("Missing fonts") || !tt.HasText("Nonexistent Sans · 1 layer") {
 		t.Fatalf("section missing in %v", tt.Texts())
 	}
 	if err := tt.Click("Select layers"); err != nil {

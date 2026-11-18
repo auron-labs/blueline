@@ -274,8 +274,8 @@ func (a *editorApp) conversationList(c *ui.Context, colors agentPalette) {
 				title string
 				match func(*agentConversation) bool
 			}{
-				{"TODAY", func(x *agentConversation) bool { return today(x.updated) }},
-				{"EARLIER", func(x *agentConversation) bool { return !today(x.updated) }},
+				{"Today", func(x *agentConversation) bool { return today(x.updated) }},
+				{"Earlier", func(x *agentConversation) bool { return !today(x.updated) }},
 			} {
 				var rows []*agentConversation
 				for _, conversation := range ordered {

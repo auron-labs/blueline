@@ -38,7 +38,10 @@ func inspectEffects(s *canvas, id string) *ui.Tester {
 	a := &editorApp{cv: s}
 	tt := ui.NewTester(func(c *ui.Context) {
 		s.InvalidateLayout()
-		ui.Scroll(c).Width(288).FillHeight().Padding(16).Gap(12).Children(func() { a.effectSection(c, s.FindPath(id)) })
+		ui.Scroll(c).Width(288).FillHeight().Padding(16).Gap(12).Children(func() {
+			a.addEffectButton(c, s.FindPath(id))
+			a.effectSection(c, s.FindPath(id))
+		})
 	}, 288, 900)
 	tt.Frame()
 	return tt
@@ -143,9 +146,7 @@ func TestEffectFieldsEditTheChosenEffect(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("Unlink Shadow color"); err != nil {
-		t.Fatal(err)
-	}
+	chooseMenuItem(t, tt, "Bound Shadow color to $shade", "Detach")
 	if got := effectJSON(t, s, "card"); !strings.Contains(got, `"color":"#11223380"`) {
 		t.Errorf("after unlinking: %s", got)
 	}

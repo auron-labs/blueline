@@ -145,7 +145,7 @@ func (a *editorApp) commentsPanel(c *ui.Context) {
 		showing = "open"
 	}
 	ui.Scroll(c.Key("sidebar-comments")).Label("Comments").Grow(1).FillWidth().Padding(16).Gap(8).Children(func() {
-		components.Text(c, "COMMENTS").FontSize(12).FontWeight(500).TextColor(p.muted)
+		components.Text(c, "Comments").FontSize(12).TextColor(p.tertiary)
 		a.commentComposer(c)
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
 			for _, f := range []struct {

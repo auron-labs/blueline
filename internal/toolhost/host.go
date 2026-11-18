@@ -149,6 +149,9 @@ func (c *toolCall) appState() (any, error) {
 		if metadata := s.Doc.Metadata(); len(metadata) > 0 {
 			info["metadata"] = metadata
 		}
+		if layers := s.Doc.AllLayerMetadata(); len(layers) > 0 {
+			info["layerMetadata"] = layers
+		}
 		if images := imageLayers(s); len(images) > 0 {
 			info["images"] = images
 		}

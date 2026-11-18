@@ -75,10 +75,10 @@ func TestHomeRowsSayWhetherEachProjectIsOpen(t *testing.T) {
 	defer cleanup()
 	tt := ui.NewTester(view, 1440, 900)
 	for _, text := range []string{
-		"Projects", "Add project", "RECENT", "7",
+		"Projects", "Add project", "Recent", "7",
 		"Open · 4 files", "Open · 2 files · agent running", "Open · 1 file · unsaved changes", "Open · 1 file",
 		"Opened 2 days ago", "Opened 5 days ago", "Opened 2 weeks ago",
-		"LIBRARIES", "Starter UI (shadcn-style)",
+		"Libraries", "Starter UI (shadcn-style)",
 	} {
 		if !tt.HasText(text) {
 			t.Errorf("Home is missing %q: %v", text, tt.Texts())
@@ -94,7 +94,7 @@ func TestHomeFirstRun(t *testing.T) {
 			t.Errorf("first run is missing %q: %v", text, tt.Texts())
 		}
 	}
-	if tt.HasText("RECENT") || tt.HasText("LIBRARIES") {
+	if tt.HasText("Recent") || tt.HasText("Libraries") {
 		t.Fatalf("first run lists sections: %v", tt.Texts())
 	}
 }

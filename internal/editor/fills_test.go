@@ -42,7 +42,10 @@ func inspect(s *canvas, id string) *ui.Tester {
 	a := &editorApp{cv: s}
 	tt := ui.NewTester(func(c *ui.Context) {
 		s.InvalidateLayout()
-		ui.Scroll(c).Width(288).FillHeight().Padding(16).Gap(12).Children(func() { a.fillSection(c, s.FindPath(id)) })
+		ui.Scroll(c).Width(288).FillHeight().Padding(16).Gap(12).Children(func() {
+			a.addFillButton(c, s.FindPath(id))
+			a.fillSection(c, s.FindPath(id))
+		})
 	}, 288, 900)
 	tt.Frame()
 	return tt
@@ -113,9 +116,7 @@ func TestTokenBoundFillColourKeepsItsBinding(t *testing.T) {
 	if !tt.HasText("$brand") {
 		t.Errorf("the bound colour is not shown as a token: %v", tt.Texts())
 	}
-	if err := tt.Click("Unlink Color"); err != nil {
-		t.Fatal(err)
-	}
+	chooseMenuItem(t, tt, "Bound Color to $brand", "Detach")
 	if got := fillJSON(t, s, "box"); got != `["#112233","#FF0000"]` {
 		t.Errorf("after unlinking: %s", got)
 	}

@@ -56,6 +56,9 @@ type editorApp struct {
 	inspectorSettings bool
 	catalogue         catalogueState
 	metadataKey       string // the entry being added in the Metadata section
+	layerMetaKey      string // the entry being added to the selected layer's metadata
+	layerMetaValue    string
+	layerMetaFocus    int // bumped to focus the new-entry key field
 	metadataValue     string
 	systemDialog      systemDocumentDialog
 	systemError       string
@@ -78,12 +81,12 @@ func (a *editorApp) view(c *ui.Context) {
 	applyAppearance(c)
 	a.cv.layerHover = ""
 	ui.Column(c).Fill().Background(appPalette(c).bg).Children(func() {
+		a.header(c)
 		ui.Row(c).Grow(1).MinHeight(0).Children(func() {
 			if a.space != nil {
 				a.space.window.projectRail(c, a.space)
 			}
 			ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
-				a.documentbar(c)
 				// Keyed by the editor, so that the tabs of a window keep their own
 				// focus, scroll offsets and text being edited.
 				ui.Column(c.Key(a)).Grow(1).FillWidth().Children(func() {
@@ -92,12 +95,10 @@ func (a *editorApp) view(c *ui.Context) {
 						a.systemViewSwitch(c)
 					}
 					catalogue := isSystem && a.catalogue.view == 0
-					if !catalogue {
-						a.toolbar(c)
-					}
 					ui.Row(c).Grow(1).Children(func() {
 						if catalogue {
 							a.designSystemView(c)
+							a.statusNotice(c)
 							return
 						}
 						if a.cv.showLayers {
@@ -117,74 +118,10 @@ func (a *editorApp) view(c *ui.Context) {
 				})
 			})
 		})
-		a.statusbar(c)
 	})
 	a.systemDialog.view(c, func() { a.systemDialog.create(a.win, a.openNavigationDocument) })
 	a.tokenExchangeView(c)
 	a.versionBrowserView(c)
-}
-
-func (a *editorApp) toolbar(c *ui.Context) {
-	s := a.cv
-	p := appPalette(c)
-	divider := func() { ui.Column(c).Size(1, 16).Background(p.border) }
-	ui.Row(c).Height(44).FillWidth().Padding(0, 16).Gap(4).AlignItems(ui.Center).
-		Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
-		a.panelToggle(c, lucide.PanelLeft(), "Toggle left sidebar", &s.showLayers)
-		divider()
-		components.Text(c, "BLE").Bold()
-		divider()
-		icons := []func() *ui.SVG{lucide.MousePointer2, lucide.Hand, lucide.Scaling, lucide.Frame, lucide.Square, lucide.Circle, lucide.Type, lucide.StickyNote, lucide.Minus, lucide.PenTool, lucide.Pentagon, lucide.Shapes, lucide.MessageSquare}
-		for i, t := range toolOrder {
-			ui.Row(c.Key("tool-" + t.label)).Children(func() {
-				b := components.IconButton(c, icons[i](), t.label, components.IconButtonPlain).Size(32, 32).TextColor(p.text)
-				if s.Tool == t.kind {
-					b.Background(p.accent).TextColor(c.Theme().AccentText)
-				}
-				b.OnClick(func() { s.Tool = t.kind })
-			})
-			if i == 2 {
-				divider()
-			}
-		}
-		ui.Spacer(c).Grow(1)
-		components.IconButton(c, lucide.Undo2(), "Undo", components.IconButtonPlain).TextColor(p.text).Disabled(s.WS.UndoLabel() == "").OnClick(func() { s.WS.Undo() })
-		components.IconButton(c, lucide.Redo2(), "Redo", components.IconButtonPlain).TextColor(p.text).Disabled(s.WS.RedoLabel() == "").OnClick(func() { s.WS.Redo() })
-		divider()
-		browserLabel, browserVariant := "Open browser", components.IconButtonPlain
-		if a.browser.open {
-			browserLabel = "Close browser"
-		}
-		browserButton := components.IconButton(c, lucide.Globe(), browserLabel, browserVariant).TextColor(p.text).OnClick(a.toggleBrowser)
-		if a.browser.open {
-			browserButton.Background(p.accent).TextColor(c.Theme().AccentText)
-		}
-		components.Button(c, "Fit", components.ButtonGhost).Height(28).Padding(0, 8).OnClick(s.zoomFitAll)
-		components.Button(c, "Snap", snapVariant(s.snapOn)).Height(28).Padding(0, 8).OnClick(func() { s.snapOn = !s.snapOn })
-		components.Button(c, "Px", snapVariant(appPrefs.SnapPixel)).Height(28).Padding(0, 8).Label("Snap to pixel").OnClick(func() { appPrefs.SnapPixel = !appPrefs.SnapPixel; appPrefs.save() })
-		components.IconButton(c, lucide.SlidersHorizontal(), "View options", components.IconButtonPlain).TextColor(p.text).PopoverMenuButton(func(m *ui.Menu) {
-			if m.Item("Layers panel").Checked(s.showLayers).Chosen() {
-				s.showLayers = !s.showLayers
-			}
-			if m.Item("Inspector panel").Checked(s.showInspector).Chosen() {
-				s.showInspector = !s.showInspector
-			}
-			if m.Item("Pixel grid").Checked(appPrefs.PixelGrid).Chosen() {
-				appPrefs.PixelGrid = !appPrefs.PixelGrid
-				appPrefs.save()
-			}
-			m.Separator()
-			if m.Item("Editor settings").Chosen() {
-				s.showInspector = true
-				a.inspectorSettings = true
-			}
-			if m.Item("Keyboard shortcuts").Chosen() {
-				openShortcuts()
-			}
-		})
-		divider()
-		a.panelToggle(c, lucide.PanelRight(), "Toggle inspector", &s.showInspector)
-	})
 }
 
 // panelToggle shows or hides a panel, and looks pressed while it is shown.
@@ -196,37 +133,22 @@ func (a *editorApp) panelToggle(c *ui.Context, icon *ui.SVG, label string, shown
 	}
 }
 
-func snapVariant(on bool) components.ButtonVariant {
-	if on {
-		return components.ButtonSecondary
-	}
-	return components.ButtonGhost
-}
-
 func (a *editorApp) sidebar(c *ui.Context) {
 	p := appPalette(c)
 	if a.cv.comments.reveal {
 		a.cv.comments.reveal, a.sidebarTab = false, "Comments"
 	}
-	ui.Column(c).Width(360).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 1, 0, 0).Children(func() {
-		ui.Row(c).FillWidth().Padding(8).Justify(ui.SpaceBetween).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
+	ui.Column(c).Width(352).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 1, 0, 0).Children(func() {
+		ui.Row(c).FillWidth().Padding(8).Gap(2).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 			for _, tab := range []struct {
 				name string
 				icon func() *ui.SVG
 			}{{"Agent", lucide.Sparkles}, {"Layers", lucide.Layers}, {"Assets", lucide.Package}, {"Comments", lucide.MessageSquare}} {
-				variant := components.ButtonGhost
-				if a.leftTab() == tab.name {
-					variant = components.ButtonSecondary
-				}
-				components.Button(c, "", variant).Label(tab.name).Height(30).Padding(0, 8).Tooltip(tab.name).OnClick(func() { a.sidebarTab = tab.name }).Children(func() {
-					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-						components.Icon(c, tab.icon()).Size(12, 12)
-						components.Text(c, tab.name).FontSize(12).FontWeight(500)
-						if n := a.cv.commentsCount(); tab.name == "Comments" && n > 0 {
-							components.Text(c, strconv.Itoa(n)).FontSize(12).FontWeight(500)
-						}
-					})
-				})
+				a.panelTab(c, "sidebar-tab-"+tab.name, tab.name, tab.icon, a.leftTab() == tab.name, func() {
+					if n := a.cv.commentsCount(); tab.name == "Comments" && n > 0 {
+						components.Text(c, strconv.Itoa(n)).FontSize(13).TextColor(p.muted)
+					}
+				}).OnClick(func() { a.sidebarTab = tab.name })
 			}
 		})
 		switch a.leftTab() {
@@ -253,6 +175,25 @@ func (a *editorApp) leftTab() string {
 		return "Agent"
 	}
 	return a.sidebarTab
+}
+
+// panelTab is one tab of the sidebar or the inspector: its icon and name, with
+// the chosen tab on a raised fill in medium weight. extra adds to the label.
+func (a *editorApp) panelTab(c *ui.Context, key, name string, icon func() *ui.SVG, chosen bool, extra func()) ui.Element {
+	p := appPalette(c)
+	ink, weight := p.muted, 400
+	button := components.Button(c.Key(key), "", components.ButtonGhost).Label(name).Height(28).Padding(0, 6).MinWidth(0).Radius(6)
+	if chosen {
+		ink, weight = p.text, 500
+		button.Background(p.raised)
+	}
+	return button.Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			components.Icon(c, icon()).Size(14, 14).TextColor(p.tertiary)
+			components.Text(c, name).FontSize(13).FontWeight(weight).TextColor(ink).SingleLine()
+			extra()
+		})
+	})
 }
 
 // inspectorTabs are the views of the right panel, in order.
@@ -333,7 +274,7 @@ func (s *canvas) searchLayerEntries(list []*ble.Expanded, query string) []layerE
 
 func (a *editorApp) layers(c *ui.Context) {
 	s := a.cv
-	components.Text(c, "LAYERS").FontSize(12).FontWeight(500).TextColor(appPalette(c).muted)
+	components.Text(c, "Layers").FontSize(12).TextColor(appPalette(c).tertiary)
 	var list []*ble.Expanded
 	if s.Enter != "" {
 		if e := s.FindPath(s.Enter); e != nil {
@@ -403,7 +344,7 @@ func (a *editorApp) layers(c *ui.Context) {
 func (a *editorApp) assets(c *ui.Context) {
 	s := a.cv
 	a.systemAssets(c)
-	components.Text(c, "COMPONENTS").FontSize(12).FontWeight(500).TextColor(appPalette(c).muted)
+	components.Text(c, "Components").FontSize(12).TextColor(appPalette(c).tertiary)
 	ui.TextInput(c.Key("comp-search"), &a.compSearch).Placeholder("Search components…")
 	for _, comp := range s.Doc.Components() {
 		if a.compSearch != "" && !strings.Contains(
@@ -454,7 +395,7 @@ func (a *editorApp) variables(c *ui.Context) {
 	if a.newVarType == "" {
 		a.newVarType = "color"
 	}
-	components.Text(c, "VARIABLES").FontSize(12).FontWeight(500).TextColor(appPalette(c).muted)
+	components.Text(c, "Variables").FontSize(12).TextColor(appPalette(c).tertiary)
 	if missing := s.BindingErrors(); len(missing) > 0 {
 		components.Text(c, strings.Join(missing, "\n")).Wrap()
 	}
@@ -746,22 +687,9 @@ func (a *editorApp) canvas(c *ui.Context) {
 		if a.cv.compare.active() {
 			a.compareOverlay(c, el)
 		}
-		p := appPalette(c)
-		ui.Row(c).Absolute().Right(16).Bottom(16).Height(40).Padding(3).Gap(2).AlignItems(ui.Center).Background(p.panel).Border(1, p.border).Radius(10).Children(func() {
-			components.IconButton(c, lucide.Minus(), "Zoom out", components.IconButtonPlain).OnClick(func() { a.cv.zoomCentre(1 / 1.25) })
-			components.Button(c, fmt.Sprintf("%.0f%%", a.cv.zoom*100), components.ButtonGhost).Width(58).Height(32).Padding(0).Label("Zoom level").PopoverMenuButton(func(m *ui.Menu) {
-				if m.Item("100%").Chosen() {
-					a.cv.zoomAt(P{a.cv.viewW / 2, a.cv.viewH / 2}, 1/a.cv.zoom)
-				}
-				if m.Item("Fit all").Chosen() {
-					a.cv.zoomFitAll()
-				}
-				if m.Item("Fit selection").Disabled(len(a.cv.Sel) == 0).Chosen() {
-					a.cv.zoomFitSel()
-				}
-			})
-			components.IconButton(c, lucide.Plus(), "Zoom in", components.IconButtonPlain).OnClick(func() { a.cv.zoomCentre(1.25) })
-		})
+		a.toolStrip(c)
+		a.zoomControl(c)
+		a.statusNotice(c)
 		if a.cv.textEdit.active() {
 			a.textEditOverlay(c, el)
 		}
@@ -1130,9 +1058,8 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 }
 
 func (a *editorApp) inspector(c *ui.Context) {
-	s := a.cv
 	p := appPalette(c)
-	ui.Column(c).Width(360).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).Children(func() {
+	ui.Column(c).Width(384).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).Children(func() {
 		a.inspectorTabBar(c)
 		tab := a.rightTab()
 		if tab == "Project" {
@@ -1151,19 +1078,6 @@ func (a *editorApp) inspector(c *ui.Context) {
 				a.propertiesPanel(c)
 			}
 		})
-		ui.Row(c).FillWidth().Padding(8).Gap(4).AlignItems(ui.Center).Border(1, p.border).BorderWidth(1, 0, 0, 0).Children(func() {
-			a.exportButtons(c)
-			a.importButtons(c)
-			components.Button(c, "Present", components.ButtonSecondary).Grow(1).MinWidth(0).Height(28).Padding(0, 4).Tooltip("Present (F5)").OnClick(s.startPresent)
-			components.IconButton(c, lucide.Ellipsis(), "Document actions", components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
-				if m.Item("New browser node").Chosen() {
-					a.newBrowserNode()
-				}
-				if m.Item("Save copy as .lib.ble").Chosen() {
-					a.saveLibrary()
-				}
-			})
-		})
 	})
 }
 
@@ -1174,21 +1088,10 @@ func (a *editorApp) inspectorTabBar(c *ui.Context) {
 	errs, warns := findingCounts(a.cv.CheckFindings())
 	ui.Row(c).FillWidth().Padding(8).Gap(2).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 		for _, tab := range inspectorTabs {
-			variant, tint := components.ButtonGhost, p.tertiary
-			if a.rightTab() == tab.name {
-				variant, tint = components.ButtonSecondary, p.text
-			}
-			button := components.Button(c.Key("inspector-tab-"+tab.name), "", variant).Label(tab.name).Height(28).Padding(0, 6).MinWidth(0).Radius(6)
-			button.Children(func() {
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					components.Icon(c, tab.icon()).Size(14, 14).TextColor(tint)
-					components.Text(c, tab.name).FontSize(12).TextColor(tint).SingleLine()
-					if n := errs + warns; tab.name == "Design" && n > 0 {
-						ui.Row(c).Height(16).Padding(0, 5).Radius(8).AlignItems(ui.Center).Background(p.danger).Children(func() {
-							components.Text(c, strconv.Itoa(n)).FontSize(11).FontWeight(600).TextColor(p.panel)
-						})
-					}
-				})
+			button := a.panelTab(c, "inspector-tab-"+tab.name, tab.name, tab.icon, a.rightTab() == tab.name, func() {
+				if n := errs + warns; tab.name == "Design" && n > 0 {
+					components.Text(c, strconv.Itoa(n)).FontSize(12).TextColor(p.danger)
+				}
 			})
 			if button.Clicked() {
 				a.inspectorTab, a.inspectorSettings = tab.name, false
@@ -1205,6 +1108,7 @@ func (a *editorApp) propertiesPanel(c *ui.Context) {
 	sel := s.SelectionNodes()
 	switch len(sel) {
 	case 0:
+		a.designSummary(c)
 		components.Text(c, "Select a layer to edit its properties.").Wrap().TextColor(appPalette(c).muted)
 		a.docInspector(c)
 	case 1:
@@ -1221,12 +1125,6 @@ func (a *editorApp) propertiesPanel(c *ui.Context) {
 
 func (a *editorApp) docInspector(c *ui.Context) {
 	s := a.cv
-	if len(s.Doc.Imports) > 0 {
-		components.Text(c, "IMPORTS").Bold()
-		for _, im := range s.Doc.Imports {
-			components.Text(c, im)
-		}
-	}
 	libErrs := s.Doc.LibErrors()
 	for _, alias := range slices.Sorted(maps.Keys(libErrs)) {
 		components.Text(c, "Library "+alias+": "+libErrs[alias].Error()).Wrap()
@@ -1234,7 +1132,7 @@ func (a *editorApp) docInspector(c *ui.Context) {
 	a.metadataSection(c)
 	a.missingFontsSection(c)
 	if missing := missingDependencies(s.Doc, s.layout().Roots, s.Images()); len(missing) > 0 {
-		components.Text(c, "MISSING DEPENDENCIES").Bold()
+		components.Text(c, "Missing dependencies").FontWeight(500)
 		for _, m := range missing {
 			components.Text(c, m).Wrap()
 		}
@@ -1286,7 +1184,7 @@ func (a *editorApp) settingsSection(c *ui.Context) {
 	}
 	hideStepper := components.NumberInputOptions{HideStepper: true}
 	ui.Column(c).FillWidth().Gap(16).Children(func() {
-		components.Text(c, "EDITOR SETTINGS").FontSize(12).TextColor(p.muted)
+		components.Text(c, "Editor settings").FontSize(12).TextColor(p.muted)
 		labelled("Nudge (px)", func() {
 			components.NumberInput(c, &appPrefs.NudgeSmall, 0.1, 100, 0.5, hideStepper).FillWidth().Height(30).Background(p.raised).FontSize(14).Label("Nudge (px)").OnChange(func() { appPrefs.save() })
 		})
@@ -1362,7 +1260,9 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 	s := a.cv
 	n := e.Node
 
-	a.selectionHeader(c, e)
+	a.layerHeader(c, e)
+	a.fieldLegend(c)
+	a.alignmentSection(c)
 
 	if ref, path := s.RefOwner(e); ref != nil {
 		components.Text(c, "◇ Instance of "+ref.Str("ref")).Wrap()
@@ -1371,24 +1271,17 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 		}
 	}
 	a.slotSection(c, e)
-	if ref, path := s.RefOwner(e); ref != nil && path == "" {
-		components.Button(c, "Go to component", components.ButtonSecondary).OnClick(s.goToComponent)
-		components.Button(c, "Detach instance", components.ButtonSecondary).OnClick(s.detachInstance)
-	}
 
 	if n.Type == "icon" {
 		a.iconPicker(c, e)
 	}
 
-	a.layoutSection(c, e)
+	a.positionSection(c, e)
+	a.autoLayoutSection(c, e)
+	a.fillStrokeSection(c, e)
+	a.layerMetadataSection(c, e)
+	a.effectsSection(c, e)
 	a.appearanceSection(c, e)
-	if hasFillList(e) {
-		inspectorSectionSummary(c, "Fill", strconv.Itoa(len(ble.FillList(n.Props["fill"]))), func() { a.fillSection(c, e) })
-	} else if n.Type == "icon" {
-		inspectorSection(c, "Fill", func() { a.colorField(c, e, "fill", "Color") })
-	}
-	a.strokeSection(c, e)
-	inspectorSectionSummary(c, "Effects", strconv.Itoa(len(ble.EffectList(n.Props["effect"]))), func() { a.effectSection(c, e) })
 	if len(e.Children) > 0 {
 		a.selectionColorsSection(c, []*ble.Expanded{e})
 	}
@@ -1426,7 +1319,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 
 	// browser node: persisted live-page state + live window
 	if n.Type == "browser" {
-		components.Text(c, "BROWSER").Bold()
+		components.Text(c, "Browser").FontWeight(500)
 		a.strField(c, e, "url", "URL")
 		fieldRow(c, func() { a.numField(c, e, "zoom", "Zoom", 0.25, 4) })
 		ui.Row(c).Gap(4).Children(func() {
@@ -1451,7 +1344,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 
 	// script node: typed inputs, errors, convert
 	if n.Type == "script" {
-		components.Text(c, "SCRIPT").Bold()
+		components.Text(c, "Script").FontWeight(500)
 		a.strField(c, e, "scriptUri", "File")
 		r := s.Doc.RunScript(n, s.Measurer())
 		if r.Err != nil {
@@ -1501,10 +1394,12 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 	}
 
 	inspectorSection(c, "Actions", func() {
-		clip := n.BoolOr("clip", false)
-		ui.Checkbox(c, &clip, "Clip content").OnChange(func() {
-			a.showError(s.editProps("Set clip", e, func() { s.setProp(e, "clip", clip) }))
-		})
+		if n.Type != "frame" && n.Type != "group" {
+			clip := n.BoolOr("clip", false)
+			ui.Checkbox(c, &clip, "Clip content").OnChange(func() {
+				a.showError(s.editProps("Set clip", e, func() { s.setProp(e, "clip", clip) }))
+			})
+		}
 		enabled := n.BoolOr("enabled", true)
 		ui.Checkbox(c, &enabled, "Visible").OnChange(func() {
 			a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", enabled) }))
@@ -1514,41 +1409,45 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 }
 
 // exportButtons offers per-format export of the current selection.
-func (a *editorApp) exportButtons(c *ui.Context) {
+// exportMenu is the Export button's menu: the design as an image, a
+// document or code, and as a library.
+func (a *editorApp) exportMenu(m *ui.Menu) {
 	s := a.cv
-	components.Button(c, "Export…", components.ButtonSecondary).Grow(1).MinWidth(0).Height(28).Padding(0, 4).PopoverMenuButton(func(m *ui.Menu) {
-		if m.Item("Export token JSON…").Chosen() {
-			a.beginTokenExport()
-		}
-		export := func(m *ui.Menu, label, def string, fn func(string) error) {
-			if m.Item(label).Chosen() {
-				go func() {
-					defer errreport.Recover()
-					path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: label, DefaultPath: def})
-					if err == nil && path != "" {
-						if err := fn(path); err != nil {
-							reportError(err)
-						}
+	if m.Item("Export token JSON…").Chosen() {
+		a.beginTokenExport()
+	}
+	export := func(m *ui.Menu, label, def string, fn func(string) error) {
+		if m.Item(label).Chosen() {
+			go func() {
+				defer errreport.Recover()
+				path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: label, DefaultPath: def})
+				if err == nil && path != "" {
+					if err := fn(path); err != nil {
+						reportError(err)
 					}
-				}()
-			}
+				}
+			}()
 		}
-		export(m, "Export PNG", "export.png", func(p string) error { return s.ExportImage(p, 2) })
-		export(m, "Export JPEG", "export.jpg", func(p string) error { return s.ExportImage(p, 2) })
-		export(m, "Export WEBP", "export.webp", func(p string) error { return s.ExportImage(p, 2) })
-		export(m, "Export PDF", "export.pdf", func(p string) error { return s.ExportImage(p, 2) })
-		export(m, "Export SVG", "export.svg", s.ExportSVG)
-		m.Submenu("Export HTML", func(m *ui.Menu) { a.htmlExportMenu(m) })
-		m.Separator()
-		m.Submenu("Export selection as ZIP", func(m *ui.Menu) {
-			for _, f := range []string{"png", "jpg", "webp", "svg"} {
-				export(m, "Each layer as "+strings.ToUpper(f), "export.zip", func(p string) error { return s.ExportSelectionZip(p, f, 2) })
-			}
-		})
-		export(m, "Export selection as PDF", "export.pdf", func(p string) error { return s.ExportSelectionPDF(p, 2) })
-		export(m, "Export slides as PDF", "slides.pdf", func(p string) error { return s.ExportSlidesPDF(p, 2) })
-		export(m, "Export slides ZIP", "slides.zip", func(p string) error { return s.ExportSlides(p, 2) })
+	}
+	export(m, "Export PNG", "export.png", func(p string) error { return s.ExportImage(p, 2) })
+	export(m, "Export JPEG", "export.jpg", func(p string) error { return s.ExportImage(p, 2) })
+	export(m, "Export WEBP", "export.webp", func(p string) error { return s.ExportImage(p, 2) })
+	export(m, "Export PDF", "export.pdf", func(p string) error { return s.ExportImage(p, 2) })
+	export(m, "Export SVG", "export.svg", s.ExportSVG)
+	m.Submenu("Export HTML", func(m *ui.Menu) { a.htmlExportMenu(m) })
+	m.Separator()
+	m.Submenu("Export selection as ZIP", func(m *ui.Menu) {
+		for _, f := range []string{"png", "jpg", "webp", "svg"} {
+			export(m, "Each layer as "+strings.ToUpper(f), "export.zip", func(p string) error { return s.ExportSelectionZip(p, f, 2) })
+		}
 	})
+	export(m, "Export selection as PDF", "export.pdf", func(p string) error { return s.ExportSelectionPDF(p, 2) })
+	export(m, "Export slides as PDF", "slides.pdf", func(p string) error { return s.ExportSlidesPDF(p, 2) })
+	export(m, "Export slides ZIP", "slides.zip", func(p string) error { return s.ExportSlides(p, 2) })
+	m.Separator()
+	if m.Item("Save copy as .lib.ble").Chosen() {
+		a.saveLibrary()
+	}
 }
 
 // htmlExportMenu lists the HTML export choices: plain CSS or Tailwind, as one
@@ -1609,51 +1508,26 @@ func (a *editorApp) htmlExportMenu(m *ui.Menu) {
 	}
 }
 
-func (a *editorApp) importButtons(c *ui.Context) {
+// importMenu lists what Import… in the tab bar's + menu brings into the
+// design.
+func (a *editorApp) importMenu(m *ui.Menu) {
 	s := a.cv
-	components.Button(c, "Import…", components.ButtonSecondary).Grow(1).MinWidth(0).Height(28).Padding(0, 4).PopoverMenuButton(func(m *ui.Menu) {
-		if m.Item("Import token JSON…").Chosen() {
-			a.chooseTokenImport()
+	if m.Item("Import token JSON…").Chosen() {
+		a.chooseTokenImport()
+	}
+	pick := func(label string, exts []string, fn func(string) error) {
+		if m.Item(label).Chosen() {
+			go func() {
+				defer errreport.Recover()
+				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: label, Filters: []mygo.FileFilter{{Name: label, Extensions: exts}}})
+				if err == nil && len(paths) > 0 {
+					a.win.Update(func() { reportError(fn(paths[0])) })
+				}
+			}()
 		}
-		pick := func(label string, exts []string, fn func(string) error) {
-			if m.Item(label).Chosen() {
-				go func() {
-					defer errreport.Recover()
-					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: label, Filters: []mygo.FileFilter{{Name: label, Extensions: exts}}})
-					if err == nil && len(paths) > 0 {
-						a.win.Update(func() { reportError(fn(paths[0])) })
-					}
-				}()
-			}
-		}
-		pick("Import image…", []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}, s.ImportImageFile)
-		pick("Import SVG…", []string{"svg"}, s.ImportSVGFile)
-	})
-}
-
-func (a *editorApp) statusbar(c *ui.Context) {
-	s := a.cv
-	p := appPalette(c)
-	ui.Row(c).Height(24).FillWidth().Padding(0, 16).Gap(12).AlignItems(ui.Center).Background(p.bg).Border(1, p.border).BorderWidth(1, 0, 0, 0).Children(func() {
-		tool := "Select"
-		for _, t := range toolOrder {
-			if s.Tool == t.kind {
-				tool = t.label
-			}
-		}
-		components.Text(c, fmt.Sprintf("%.0f%% · %s", s.zoom*100, tool)).FontSize(12).FontWeight(500).TextColor(p.muted)
-		if s.WS.Dirty {
-			components.Text(c, "Edited").FontSize(12).FontWeight(500).TextColor(p.muted)
-		}
-		status := s.Status
-		if status == "" {
-			if errors := s.BindingErrors(); len(errors) > 0 {
-				status = errors[0]
-			}
-		}
-		components.Text(c, status).Grow(1).SingleLine().FontSize(12).FontWeight(500).TextColor(p.muted)
-		components.Text(c, fmt.Sprintf("Schema %s · %d nodes · %s", s.Doc.Version, s.Doc.NodeCount(), a.documentStatus())).SingleLine().FontSize(12).FontWeight(500).TextColor(p.muted)
-	})
+	}
+	pick("Import image…", []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}, s.ImportImageFile)
+	pick("Import SVG…", []string{"svg"}, s.ImportSVGFile)
 }
 
 func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {

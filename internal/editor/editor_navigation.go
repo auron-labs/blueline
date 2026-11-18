@@ -131,54 +131,40 @@ func (a *editorApp) activeProject() *projects.Project {
 	return nil
 }
 
-// documentbar is the bar above the editor: a tab for each open design of the
-// project.
-func (a *editorApp) documentbar(c *ui.Context) {
-	p := appPalette(c)
-	ui.Row(c).FillWidth().Height(40).Padding(0, 8).Gap(8).AlignItems(ui.Center).
-		Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
-		ui.ScrollHorizontal(c).Grow(1).Height(32).Children(func() {
-			ui.Row(c).Height(32).Gap(2).AlignItems(ui.Center).Children(func() {
-				open := a.tabDocuments()
-				for _, doc := range open {
-					a.designTab(c, doc)
-				}
-				components.IconButton(c, lucide.Plus(), "New or open design", components.IconButtonCompact).Size(24, 24).TextColor(p.tertiary).PopoverMenuButton(func(m *ui.Menu) {
-					if m.Item("New design").Chosen() {
-						a.newNavigationDocument()
-					}
-					m.Separator()
-					var closed []projects.Design
-					if a.activeProject() != nil {
-						for _, design := range a.nav.designs {
-							if !slices.ContainsFunc(open, func(doc documentHandle) bool {
-								return ble.CanonicalDocumentPath(doc.Path()) == ble.CanonicalDocumentPath(design.Path)
-							}) {
-								closed = append(closed, design)
-							}
-						}
-					}
-					if len(closed) > 0 {
-						m.Item("OPEN EXISTING").Disabled(true)
-					}
-					for _, design := range closed {
-						if m.Item(filepath.Base(design.Path)).Chosen() {
-							a.openNavigationDocument(design.Path)
-						}
-					}
-					if m.Item("Browse…").Chosen() {
-						if err := openDesignDialog(a.win, a.activeProject()); err != nil {
-							reportError(err)
-						}
-					}
-				})
-			})
-		})
-		if a.doc != nil {
-			components.IconButton(c, lucide.Clock(), "Browse Versions…", components.IconButtonPlain).Size(28, 28).TextColor(p.tertiary).
-				Disabled(a.doc.Path() == "").OnClick(a.openVersionBrowser)
+// newTabMenu is the tab bar's + menu: a new design, the project's designs that
+// are not open, and opening or importing from elsewhere.
+func (a *editorApp) newTabMenu(m *ui.Menu, open []documentHandle) {
+	if m.Item("New design").Shortcut(ui.Cmd, ui.KeyN).Chosen() {
+		a.newNavigationDocument()
+	}
+	m.Separator()
+	var closed []projects.Design
+	if a.activeProject() != nil {
+		for _, design := range a.nav.designs {
+			if !slices.ContainsFunc(open, func(doc documentHandle) bool {
+				return ble.CanonicalDocumentPath(doc.Path()) == ble.CanonicalDocumentPath(design.Path)
+			}) {
+				closed = append(closed, design)
+			}
 		}
-	})
+	}
+	if len(closed) > 0 {
+		m.Item("Open existing").Disabled(true)
+	}
+	for _, design := range closed {
+		if m.Item(filepath.Base(design.Path)).Chosen() {
+			a.openNavigationDocument(design.Path)
+		}
+	}
+	if len(closed) > 0 {
+		m.Separator()
+	}
+	if m.Item("Browse…").Shortcut(ui.Cmd, ui.KeyO).Chosen() {
+		if err := openDesignDialog(a.win, a.activeProject()); err != nil {
+			reportError(err)
+		}
+	}
+	m.Submenu("Import…", a.importMenu)
 }
 
 // designTab is one open design's tab. Double-clicking it, or choosing Rename
@@ -188,17 +174,17 @@ func (a *editorApp) designTab(c *ui.Context, doc documentHandle) {
 	st := doc.State()
 	// The active tab's fill holds its close button too.
 	frame := ui.Row(c.Key(fmt.Sprintf("document-%p", doc))).Height(28).Gap(0).AlignItems(ui.Center).Radius(6).Padding(0, 4, 0, 0)
-	color := p.muted
+	color, weight := p.muted, 400
 	if doc == a.doc {
 		frame.Background(p.raised)
-		color = p.text
+		color, weight = p.text, 500
 	}
 	frame.Children(func() {
 		label := st.Name
 		if st.Edited {
 			label += " •"
 		}
-		tab := components.Button(c, label, components.ButtonGhost).FontSize(12).FontWeight(500).TextColor(color).
+		tab := components.Button(c, label, components.ButtonGhost).FontSize(13).FontWeight(weight).TextColor(color).
 			Height(28).Padding(0, 4, 0, 12).Background(ui.Color{}).Tooltip(st.Path)
 		startRename := func() {
 			if st.Path == "" {
@@ -238,7 +224,9 @@ func (a *editorApp) designTab(c *ui.Context, doc documentHandle) {
 		if !renaming && a.nav.renaming == st.Path {
 			a.nav.renaming = ""
 		}
-		components.IconButton(c, lucide.X(), "Close "+st.Name, components.IconButtonCompact).Size(20, 20).TextColor(p.tertiary).OnClick(doc.Close)
+		if doc == a.doc || frame.Hovered() {
+			components.IconButton(c, lucide.X(), "Close "+st.Name, components.IconButtonCompact).Size(20, 20).TextColor(p.tertiary).OnClick(doc.Close)
+		}
 	})
 }
 

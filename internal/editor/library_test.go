@@ -23,7 +23,7 @@ func TestDashboardLibraries(t *testing.T) {
 	d.libs = librarySection{store: store, storeReady: true, open: func(path string) error { opened = path; return nil }}
 	d.libs.refresh(true)
 	tt := librariesTester(d, 1200, 800)
-	if !tt.HasText("LIBRARIES") || !tt.HasText("No component libraries yet. Build one once, use it in any project.") {
+	if !tt.HasText("Libraries") || !tt.HasText("No component libraries yet. Build one once, use it in any project.") {
 		t.Fatalf("empty state: %v", tt.Texts())
 	}
 	if err := tt.Click("New library"); err != nil {

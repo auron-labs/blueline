@@ -12,11 +12,11 @@ func TestZoomMenuIsDrawnInTheWindowAndDismissesOnOutsideClick(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A native menu's items are not among the window's texts.
-	if !tt.HasText("Fit all") {
+	if !tt.HasText("Zoom to fit") {
 		t.Fatalf("zoom menu should be drawn in the window, not native: texts %v", tt.Texts())
 	}
 	tt.ClickAt(700, 450)
-	if tt.HasText("Fit all") {
+	if tt.HasText("Zoom to fit") {
 		t.Fatal("an outside click left the zoom menu open")
 	}
 
@@ -24,11 +24,11 @@ func TestZoomMenuIsDrawnInTheWindowAndDismissesOnOutsideClick(t *testing.T) {
 	if err := tt.Click("Zoom level"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("100%"); err != nil {
+	if err := tt.Click("Zoom to 100%"); err != nil {
 		t.Fatal(err)
 	}
-	if a.cv.zoom != 1 || tt.HasText("Fit all") {
-		t.Fatalf("choosing 100%% left zoom %v, menu open %v", a.cv.zoom, tt.HasText("Fit all"))
+	if a.cv.zoom != 1 || tt.HasText("Zoom to fit") {
+		t.Fatalf("choosing Zoom to 100%% left zoom %v, menu open %v", a.cv.zoom, tt.HasText("Zoom to fit"))
 	}
 }
 

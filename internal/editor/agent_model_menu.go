@@ -97,7 +97,7 @@ func (a *editorApp) modelMenu(c *ui.Context, chip, composer ui.Element) {
 				if len(efforts) > 0 {
 					width = 160
 				}
-				a.menuColumn(c, colors, "MODEL", width, column, func(row func(name string, selected bool, pick func())) {
+				a.menuColumn(c, colors, "Model", width, column, func(row func(name string, selected bool, pick func())) {
 					for _, m := range p.options.Models {
 						row(m.Name, m.ID == model, func() { p.update(func(choice *agentChoice) { choice.Model = m.ID }) })
 					}
@@ -109,7 +109,7 @@ func (a *editorApp) modelMenu(c *ui.Context, chip, composer ui.Element) {
 			}
 			if len(efforts) > 0 {
 				chosen := p.chosenEffort(model)
-				a.menuColumn(c, colors, "REASONING", 143, column, func(row func(name string, selected bool, pick func())) {
+				a.menuColumn(c, colors, "Reasoning", 143, column, func(row func(name string, selected bool, pick func())) {
 					row("Default", chosen == "", func() {
 						p.update(func(choice *agentChoice) { choice.Effort = "" })
 						p.modelOpen = false

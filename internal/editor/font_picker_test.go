@@ -123,9 +123,7 @@ func TestBoundFontOffersNoPickerUntilUnlinked(t *testing.T) {
 	if !tt.HasText("$font.body") {
 		t.Fatalf("no bound display in %v", tt.Texts())
 	}
-	if err := tt.Click("Unlink Font"); err != nil {
-		t.Fatal(err)
-	}
+	chooseMenuItem(t, tt, "Bound Font to $font.body", "Detach")
 	if err := tt.Click("Choose font"); err != nil {
 		t.Errorf("no picker after unlinking: %v", err)
 	}

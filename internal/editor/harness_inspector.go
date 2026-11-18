@@ -12,7 +12,7 @@ import (
 
 // HarnessInspector builds the editor with the right panel on one of its states:
 // "design" is the Properties tab with a frame selected and its sections but
-// Layout folded, "issues" the Design tab, "project" the Project tab, "todos" the
+// Position and size and Auto layout folded, "issues" the Design tab, "project" the Project tab, "todos" the
 // To Dos tab with a few tasks and "settings" the editor settings.
 func HarnessInspector(state string) func(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
 	return func(fixtures string) (func(*ui.Context), func(), error) {
@@ -24,7 +24,7 @@ func HarnessInspector(state string) func(fixtures string) (view func(*ui.Context
 		case "design":
 			a.cv.selectNodes([]string{"screen"})
 			// The fold state is process-wide, so serve this fixture on its own.
-			for _, title := range []string{"Appearance", "Fill", "Stroke", "Effects", "Selection colors"} {
+			for _, title := range []string{"Appearance", "Fill & stroke", "Metadata", "Effects", "Selection colors"} {
 				collapsedSections[title] = true
 			}
 		case "issues":

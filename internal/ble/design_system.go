@@ -26,6 +26,8 @@ type BluelineMetadata struct {
 	// Metadata is free-form text the person or an agent attaches to the
 	// design, such as the route or URL it mocks up.
 	Metadata map[string]string `json:"metadata,omitempty"`
+	// LayerMetadata is the same kind of text on layers, by layer id.
+	LayerMetadata map[string]map[string]MetadataEntry `json:"layerMetadata,omitempty"`
 }
 
 type DesignSystemMetadata struct {

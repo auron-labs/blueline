@@ -141,7 +141,9 @@ func (w *editorWindow) view(c *ui.Context) {
 	}
 	app := w.editor()
 	ui.Column(c).Fill().Background(appPalette(c).bg).Children(func() {
-		w.titleBar(c, app)
+		if app == nil {
+			w.titleBar(c)
+		}
 		ui.Column(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
 			if app != nil {
 				app.view(c)
@@ -155,28 +157,17 @@ func (w *editorWindow) view(c *ui.Context) {
 // titleBarHeight is the height of the window's title bar.
 const titleBarHeight = 28
 
-// titleBar names the project and design app shows, or Home, beside the
-// window controls, and drags the window.
-func (w *editorWindow) titleBar(c *ui.Context, app *editorApp) {
+// titleBar is the window's title bar on Home, beside the window controls. An
+// editor has the header in its place.
+func (w *editorWindow) titleBar(c *ui.Context) {
 	p := appPalette(c)
 	bar := c.TitleBar()
-	project, file, dot := "Blueline", "Home", p.tertiary
-	if app != nil {
-		project, file = app.space.name, app.doc.State().Name
-		if app.space.key == "" {
-			project = filepath.Base(app.space.folder())
-			if app.space.folder() == "" {
-				project = "Blueline"
-			}
-		}
-		dot = projectColor(c, app.space.title())
-	}
 	ui.Row(c).FillWidth().Height(max(bar.Height, titleBarHeight)).Padding(0, bar.Right+16, 0, max(bar.Left, 16)).Gap(6).
 		AlignItems(ui.Center).Background(p.bg).DragWindow().Children(func() {
-		ui.Box(c).Size(8, 8).Radius(2).Background(dot)
-		components.Text(c, project).FontSize(12).FontWeight(500).SingleLine()
+		ui.Box(c).Size(8, 8).Radius(2).Background(p.tertiary)
+		components.Text(c, "Blueline").FontSize(12).FontWeight(500).SingleLine()
 		components.Text(c, "/").FontSize(12).FontWeight(500).TextColor(p.tertiary)
-		components.Text(c, file).FontSize(12).FontWeight(500).TextColor(p.muted).SingleLine().MinWidth(0)
+		components.Text(c, "Home").FontSize(12).FontWeight(500).TextColor(p.muted).SingleLine().MinWidth(0)
 	})
 }
 

@@ -46,9 +46,7 @@ func TestToolbarPanelTogglesShowAndHidePanels(t *testing.T) {
 func TestEditorChromeToolsTabsAndZoom(t *testing.T) {
 	a, tt := newChromeTester(t, 1440, 900)
 	for _, tool := range toolOrder {
-		if err := tt.Click(tool.label); err != nil {
-			t.Fatal(err)
-		}
+		chooseTool(t, tt, tool.label)
 		if a.cv.Tool != tool.kind {
 			t.Fatalf("%s did not activate its canvas tool", tool.label)
 		}
@@ -56,21 +54,27 @@ func TestEditorChromeToolsTabsAndZoom(t *testing.T) {
 	if err := tt.Click("Assets"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("COMPONENTS") || !tt.HasText("VARIABLES") {
+	if !tt.HasText("Components") || !tt.HasText("Variables") {
 		t.Fatal("Assets must expose the real component and variable libraries")
 	}
 	if err := tt.Click("Layers"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("LAYERS") {
+	if !tt.HasText("Layers") {
 		t.Fatal("Layers tab did not restore the layer tree")
 	}
 	oldZoom := a.cv.zoom
+	if err := tt.Click("Zoom level"); err != nil {
+		t.Fatal(err)
+	}
 	if err := tt.Click("Zoom in"); err != nil {
 		t.Fatal(err)
 	}
 	if a.cv.zoom <= oldZoom {
 		t.Fatal("zoom control did not change the canvas viewport")
+	}
+	if err := tt.Click("Zoom level"); err != nil {
+		t.Fatal(err)
 	}
 	if err := tt.Click("Zoom out"); err != nil {
 		t.Fatal(err)
@@ -81,11 +85,25 @@ func TestEditorChromeToolsTabsAndZoom(t *testing.T) {
 	if err := tt.Click("Zoom level"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("100%"); err != nil {
+	if err := tt.Click("Zoom to 100%"); err != nil {
 		t.Fatal(err)
 	}
 	if a.cv.zoom != 1 {
-		t.Fatal("100% must reset the canvas zoom")
+		t.Fatal("Zoom to 100% must reset the canvas zoom")
+	}
+}
+
+// chooseTool activates a tool from the tool strip; the shape tools are in the
+// shape button's menu.
+func chooseTool(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	if slices.Contains([]string{"Rectangle", "Ellipse", "Line", "Polygon"}, label) {
+		if err := tt.Click("Shape"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -94,9 +112,7 @@ func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 	if err := tt.Click("Layers"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Rectangle"); err != nil {
-		t.Fatal(err)
-	}
+	chooseTool(t, tt, "Rectangle")
 	canvas, ok := tt.Find("Design canvas")
 	if !ok {
 		t.Fatal("missing canvas")
@@ -142,7 +158,7 @@ func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 
 func TestEditorChromeFitsMinimumWindow(t *testing.T) {
 	_, tt := newChromeTester(t, 960, 620)
-	for _, label := range []string{"Select", "Icon", "Undo", "Redo", "Fit", "Snap", "View options", "Layers", "Assets", "Agent", "Design canvas", "Zoom in", "Export…", "Import…", "Present", "Document actions"} {
+	for _, label := range []string{"Select", "Shape", "Icon", "Undo", "Redo", "Layers", "Assets", "Agent", "Design canvas", "Zoom level", "Export", "Present", "New or open design"} {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("%s is missing", label)
@@ -151,10 +167,10 @@ func TestEditorChromeFitsMinimumWindow(t *testing.T) {
 			t.Errorf("%s is outside the minimum window: %+v", label, r)
 		}
 	}
-	if err := tt.Click("View options"); err != nil {
+	if err := tt.Click("Zoom level"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Editor settings"); err != nil {
+	if err := tt.Click("Editor settings…"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("Scroll to zoom") || !tt.HasText("Reduce motion") {
@@ -164,7 +180,7 @@ func TestEditorChromeFitsMinimumWindow(t *testing.T) {
 
 func TestEditorChromeDocumentActions(t *testing.T) {
 	a, tt := newChromeTester(t, 960, 620)
-	if err := tt.Click("Export…"); err != nil {
+	if err := tt.Click("Export"); err != nil {
 		t.Fatal(err)
 	}
 	for _, format := range []string{"Export token JSON…", "Export PNG", "Export JPEG", "Export SVG", "Export HTML", "Export slides ZIP"} {
@@ -172,11 +188,14 @@ func TestEditorChromeDocumentActions(t *testing.T) {
 			t.Fatalf("export menu omitted %s: %v", format, tt.Texts())
 		}
 	}
+	if !slices.Contains(tt.Texts(), "Save copy as .lib.ble") {
+		t.Fatalf("export menu omitted the library copy: %v", tt.Texts())
+	}
 	tt.Key(0, ui.KeyEscape)
-	if err := tt.Click("Document actions"); err != nil {
+	if err := tt.Click("Shape"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("New browser node"); err != nil {
+	if err := tt.Click("Browser"); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.cv.Doc.Children) != 1 || a.cv.Doc.Children[0].Type != "browser" {

@@ -46,8 +46,9 @@ type canvas struct {
 	viewport
 
 	snapOn      bool
-	fillFocus   fillFocus   // the fill the inspector edits
-	effectFocus effectFocus // the effect the inspector edits
+	shape       session.Tool // the shape tool the tool strip last showed
+	fillFocus   fillFocus    // the fill the inspector edits
+	effectFocus effectFocus  // the effect the inspector edits
 
 	drag *gesture
 

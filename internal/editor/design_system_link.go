@@ -51,15 +51,14 @@ func (a *editorApp) agentDesignSystem(c *ui.Context, colors agentPalette) {
 	}
 	linked, action, status, saved := a.designSystemStatus()
 	ui.Column(c).FillWidth().Gap(4).Padding(12, 16).Border(1, colors.line).BorderWidth(0, 0, 1, 0).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				components.Text(c, "DESIGN SYSTEM").FontSize(11).FontWeight(600).LetterSpacing(.6).TextColor(colors.muted)
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Column(c).Size(8, 8).Radius(2).Background(colors.accent)
-					components.Text(c, status).FontSize(13).FontWeight(500).TextColor(colors.text).SingleLine()
-				})
+		picker := components.Button(c, "", components.ButtonGhost).Label(action + " design system").FillWidth().Height(28).Padding(0).Disabled(!saved).PopoverMenuButton(a.designSystemMenu(linked))
+		picker.Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				components.Text(c, "Design system").FontSize(13).TextColor(colors.muted).Grow(1).SingleLine()
+				ui.Column(c).Size(8, 8).Radius(2).Background(colors.accent)
+				components.Text(c, status).FontSize(13).FontWeight(500).TextColor(colors.text).SingleLine()
+				components.Icon(c, lucide.ChevronsUpDown()).Size(14, 14).TextColor(colors.muted)
 			})
-			components.Button(c, action, components.ButtonGhost).Label(action+" design system").Height(28).Padding(0, 8).TextColor(colors.secondary).Disabled(!saved).PopoverMenuButton(a.designSystemMenu(linked))
 		})
 		if !saved {
 			components.Text(c, "Save the design before linking a system.").Wrap().FontSize(12).TextColor(colors.muted)
@@ -79,13 +78,14 @@ func (a *editorApp) designSystemLink(c *ui.Context) {
 	p := appPalette(c)
 	linked, action, status, saved := a.designSystemStatus()
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).Padding(8, 16).AlignItems(ui.Center).Radius(6).Background(p.raised).Children(func() {
-			components.Icon(c, lucide.Library()).Size(16, 16)
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				components.Text(c, "DESIGN SYSTEM").FontSize(12).TextColor(p.muted)
-				components.Text(c, status).FontSize(14).Bold().SingleLine()
+		picker := components.Button(c, "", components.ButtonGhost).Label(action + " design system").FillWidth().Height(28).Padding(0).Disabled(!saved).PopoverMenuButton(a.designSystemMenu(linked))
+		picker.Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				components.Text(c, "Design system").FontSize(13).TextColor(p.muted).Grow(1).SingleLine()
+				ui.Column(c).Size(8, 8).Radius(2).Background(p.accent)
+				components.Text(c, status).FontSize(13).FontWeight(500).SingleLine()
+				components.Icon(c, lucide.ChevronsUpDown()).Size(14, 14).TextColor(p.muted)
 			})
-			components.Button(c, action, components.ButtonSecondary).Label(action+" design system").Height(28).Padding(0, 16).Disabled(!saved).PopoverMenuButton(a.designSystemMenu(linked))
 		})
 		if !saved {
 			components.Text(c, "Save the design before linking a system.").Wrap().FontSize(12).TextColor(p.muted)
@@ -150,7 +150,11 @@ func (a *editorApp) projectDesigns(c *ui.Context, systems bool) {
 				}
 				row.Children(func() {
 					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-						components.Icon(c, lucide.FileImage()).Size(16, 16)
+						icon := lucide.File
+						if design.System {
+							icon = lucide.Library
+						}
+						components.Icon(c, icon()).Size(16, 16).TextColor(p.muted)
 						components.Text(c, filepath.Base(design.Path)).FontSize(13).SingleLine().Grow(1).MinWidth(0)
 						missingFontsLine(c, design)
 						if design.System && linked != "" && ble.CanonicalDocumentPath(design.Path) == linked {
@@ -161,7 +165,12 @@ func (a *editorApp) projectDesigns(c *ui.Context, systems bool) {
 			}
 		})
 		if !systems {
-			addButton(c, create).Disabled(a.nav.creating).OnClick(a.newNavigationDocument)
+			components.Button(c, "", components.ButtonGhost).Label(create).FillWidth().Height(30).Padding(0, 8).Disabled(a.nav.creating).OnClick(a.newNavigationDocument).Children(func() {
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+					components.Icon(c, lucide.Plus()).Size(16, 16).TextColor(p.muted)
+					components.Text(c, create).FontSize(13).TextColor(p.muted)
+				})
+			})
 		}
 	})
 }

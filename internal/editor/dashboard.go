@@ -239,7 +239,7 @@ func (w *editorWindow) recentSection(c *ui.Context) {
 	updates := d.updateBadges.count(d.projects, d.libs.store, d.libs.storeReady)
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			overline(c, "RECENT")
+			overline(c, "Recent")
 			components.Text(c, strconv.Itoa(len(recent))).Font(monoFont).FontSize(12).FontWeight(500).TextColor(p.tertiary)
 		})
 		for _, project := range recent {

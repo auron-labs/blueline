@@ -41,7 +41,7 @@ func TestNavigationStandalone(t *testing.T) {
 	a := &editorApp{nav: editorNavigation{projects: []projects.Project{{Name: "Actual project", Path: "/work/actual"}}}}
 	tt := ui.NewTester(func(c *ui.Context) {
 		applyAppearance(c)
-		ui.Column(c).Fill().Children(func() { a.documentbar(c); a.projectNavigation(c); a.projectFooter(c) })
+		ui.Column(c).Fill().Children(func() { a.projectNavigation(c); a.projectFooter(c) })
 	}, 900, 500)
 	if !tt.HasText("This document is outside a registered project.") {
 		t.Fatalf("standalone context missing: %v", tt.Texts())

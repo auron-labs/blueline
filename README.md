@@ -53,7 +53,7 @@ To build Blueline from source instead, see [Development](docs/development.md#bui
 1. Start the app. It opens the **Projects** screen.
 2. Choose **Add project**, select an existing folder, and give the project a name. Blueline creates a `.blueline` folder inside it.
 3. Choose **New design**. A blank design opens in an editor window.
-4. Choose a tool in the toolbar and drag on the canvas to draw. A shape appears in **Layers**, and the inspector shows its properties.
+4. Choose a tool in the tool strip and drag on the canvas to draw. A shape appears in **Layers**, and the inspector shows its properties.
 5. Optional: open the **Agent** tab, choose a **Local agent**, and send a request such as "design a sign-in screen". The agent's edits appear on the canvas as it works.
 
 The Agent tab needs a supported agent installed first. If no agent is listed, see [the Agent guide](docs/agent.md#set-up-an-agent).

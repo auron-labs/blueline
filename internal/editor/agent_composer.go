@@ -56,7 +56,7 @@ func (a *editorApp) agentComposer(c *ui.Context, colors agentPalette, fileOver b
 	}
 	var modelChip ui.Element
 	card.Children(func() {
-		placeholder := "Ask the agent to design something, or type / for skills"
+		placeholder := "Describe a change, or type / for skills"
 		if p.running {
 			placeholder = "Working…"
 		}

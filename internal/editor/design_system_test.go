@@ -271,10 +271,7 @@ func TestDesignSystemInvalidatedHistoryLeavesCurrentStateIntact(t *testing.T) {
 			changes := 0
 			w.OnChange = func() { changes++ }
 			a := &editorApp{cv: s}
-			tt := ui.NewTester(func(c *ui.Context) {
-				applyAppearance(c)
-				ui.Column(c).Fill().Children(func() { a.toolbar(c); a.statusbar(c) })
-			}, 1440, 180)
+			tt := ui.NewTester(a.view, 1440, 900)
 			if err := tt.Click(direction); err != nil {
 				t.Fatal(err)
 			}

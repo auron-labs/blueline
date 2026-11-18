@@ -96,15 +96,16 @@ func (a *editorApp) designPanel(c *ui.Context) {
 		return 0
 	})
 	errs, warns := findingCounts(findings)
-	ui.Row(c).FillWidth().Gap(8).Children(func() {
-		for _, card := range []struct {
-			n     int
-			label string
-			color ui.Color
-		}{{errs, "Errors", p.danger}, {warns, "Warnings", p.warning}} {
-			ui.Row(c).Grow(1).Width(0).Gap(8).AlignItems(ui.Center).Padding(8).Radius(6).Background(p.raised).Children(func() {
-				components.Text(c, strconv.Itoa(card.n)).FontSize(20).Bold().TextColor(card.color)
-				components.Text(c, card.label).FontSize(14).TextColor(p.muted).SingleLine()
+	ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
+		for _, count := range []struct {
+			n      int
+			label  string
+			colour ui.Color
+		}{{errs, "errors", p.danger}, {warns, "warnings", p.warning}} {
+			ui.Row(c.Key("count-" + count.label)).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(8, 8).Radius(4).Background(count.colour)
+				components.Text(c, strconv.Itoa(count.n)).FontSize(13).FontWeight(500)
+				components.Text(c, count.label).FontSize(13).TextColor(p.muted)
 			})
 		}
 	})
@@ -130,6 +131,13 @@ func (a *editorApp) designPanel(c *ui.Context) {
 		})
 	}
 	seen := map[string]int{}
+	kind := func(f ble.BindingFinding) string {
+		if findingIsError(f) {
+			return "Errors"
+		}
+		return "Warnings"
+	}
+	last := ""
 	for _, f := range findings {
 		key := f.NodeID + "-" + f.Property + "-" + f.Kind
 		// A frame overlapping several others has one finding per overlap.
@@ -144,10 +152,14 @@ func (a *editorApp) designPanel(c *ui.Context) {
 		if findingIsError(f) {
 			icon, tint = lucide.CircleAlert, p.danger
 		}
-		ui.Row(c.Key("check-" + key)).FillWidth().Gap(8).AlignItems(ui.Center).Padding(8).Radius(6).Background(p.raised).Children(func() {
-			components.Icon(c, icon()).Size(14, 14).Shrink(0).TextColor(tint)
+		if heading := kind(f); heading != last {
+			last = heading
+			components.Text(c, heading).FontSize(12).TextColor(p.muted).Margin(8, 0, 0)
+		}
+		ui.Row(c.Key("check-"+key)).FillWidth().Gap(8).AlignItems(ui.Start).Padding(4, 0).Children(func() {
+			components.Icon(c, icon()).Size(16, 16).Shrink(0).TextColor(tint)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				components.Text(c, findingDetail(f)).FontSize(14).Wrap()
+				components.Text(c, findingDetail(f)).FontSize(13).Wrap()
 				name := components.Button(c.Key("check-select-"+key), "", components.ButtonGhost).Label("Select " + node.Label()).FillWidth().Padding(0).Height(18).Justify(ui.Start)
 				name.Children(func() {
 					components.Text(c, node.Label()).FontSize(12).TextColor(p.muted).SingleLine()

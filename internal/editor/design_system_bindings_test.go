@@ -68,9 +68,7 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	if s.Doc.FindLocal("screen").Str("fill") != "$romlin:color.action.primary" || !tt.HasText("color.action.primary") {
 		t.Fatal("binding did not show its token")
 	}
-	if err := tt.Click("Unlink Fill"); err != nil {
-		t.Fatal(err)
-	}
+	chooseMenuItem(t, tt, "Bound Fill to $romlin:color.action.primary", "Detach")
 	if s.Doc.FindLocal("screen").Str("fill") != "#B5A8DC" {
 		t.Fatal("unlink did not retain the resolved literal")
 	}
@@ -373,9 +371,7 @@ func TestInstanceDetachDeleteAndPortableAssets(t *testing.T) {
 		applyAppearance(c)
 		ui.Column(c).Fill().Padding(12).Gap(6).Children(func() { a.nodeInspector(c, s.FindPath(id)) })
 	}, 330, 1200)
-	if err := tt.Click("Detach instance"); err != nil {
-		t.Fatal(err)
-	}
+	chooseMenuItem(t, tt, "Layer actions", "Detach instance")
 	detached := s.Doc.FindLocal(id)
 	if detached == nil || detached.Type == "ref" {
 		t.Fatal("selected instance did not detach")

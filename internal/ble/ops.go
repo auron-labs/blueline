@@ -358,6 +358,7 @@ func (w *Workspace) Delete(nodes ...*Node) error {
 	return w.Edit("Delete", func(d *Document) error {
 		for _, n := range nodes {
 			n.Remove()
+			d.dropLayerMetadata(n)
 		}
 		return nil
 	})

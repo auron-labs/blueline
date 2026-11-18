@@ -73,7 +73,7 @@ func (a *editorApp) agentPermissionCard(c *ui.Context, colors agentPalette) {
 	ui.Column(c.Key("agent-permission")).FillWidth().Padding(12).Radius(10).Border(1, colors.outline).Background(colors.raised).Gap(12).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Size(6, 6).Radius(3).Background(colors.warning)
-			components.Text(c, "NEEDS YOUR OK").FontSize(11).FontWeight(600).LetterSpacing(.6).TextColor(colors.warning)
+			components.Text(c, "Needs your OK").FontSize(11).FontWeight(600).TextColor(colors.warning)
 		})
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
 			components.Text(c, request.Title).Wrap().FontSize(13).FontWeight(600).TextColor(colors.text)

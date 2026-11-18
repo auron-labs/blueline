@@ -81,24 +81,34 @@ func (a *editorApp) todosPanel(c *ui.Context) {
 		components.TextBox(c.Key("todo-new"), &st.draft, components.TextBoxOptions{}).Label("New to do").Placeholder("What needs doing?").FillWidth().AutoFocus().OnSubmit(add)
 	}
 	for _, task := range st.file.Tasks {
-		ui.Row(c.Key("todo-" + task.ID)).FillWidth().Gap(8).AlignItems(ui.Center).Padding(8).Radius(6).Background(p.raised).Children(func() {
+		row := ui.Row(c.Key("todo-" + task.ID)).FillWidth().Gap(8).AlignItems(ui.Center).Padding(8).Radius(6)
+		if row.Hovered() {
+			row.Background(p.raised)
+		}
+		row.Children(func() {
 			icon, tint, label := lucide.Square, p.tertiary, "Mark done"
 			if task.Done {
-				icon, tint, label = lucide.SquareCheck, p.success, "Mark open"
+				icon, tint, label = lucide.SquareCheck, p.accent, "Mark open"
 			}
 			components.IconButton(c.Key("todo-done-"+task.ID), icon(), label+": "+task.Title, components.IconButtonCompact).TextColor(tint).Shrink(0).OnClick(func() {
 				finished := !task.Done
 				change(func() error { _, err := todos.Update(project.Path, task.ID, todos.Change{Done: &finished}); return err })
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				components.Text(c, task.Title).FontSize(14).Wrap()
+				title := components.Text(c, task.Title).FontSize(13).Wrap()
+				if task.Done {
+					title.TextColor(p.muted)
+				}
 				if task.Location != "" {
 					components.Text(c, task.Location).FontSize(12).TextColor(p.muted).SingleLine()
 				}
 			})
-			components.IconButton(c.Key("todo-remove-"+task.ID), lucide.X(), "Remove: "+task.Title, components.IconButtonCompact).TextColor(p.tertiary).Shrink(0).OnClick(func() {
+			remove := components.IconButton(c.Key("todo-remove-"+task.ID), lucide.X(), "Remove: "+task.Title, components.IconButtonCompact).TextColor(p.tertiary).Shrink(0).OnClick(func() {
 				change(func() error { _, err := todos.Remove(project.Path, task.ID); return err })
 			})
+			if !row.Hovered() {
+				remove.Opacity(0)
+			}
 		})
 	}
 }

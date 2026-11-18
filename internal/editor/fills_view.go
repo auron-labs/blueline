@@ -88,24 +88,17 @@ func (a *editorApp) fillSection(c *ui.Context, e *ble.Expanded) {
 		if len(fills) > 0 {
 			a.fillDetail(c, e, s.fillFocus.index)
 		}
-		addButton(c, "Add fill").OnClick(func() {
-			s.fillFocus.index = len(fills)
-			s.setFill(e, "Add fill", ble.AddFill(e.Node.Props["fill"], "#D9D9D9"))
-		})
 	})
 }
 
-// addButton is the full-width button that ends a list of rows.
-func addButton(c *ui.Context, label string) ui.Element {
-	p := appPalette(c)
-	b := components.Button(c, "", components.ButtonGhost).Label(label).FillWidth().Height(cellHeight).Radius(6).Background(p.bg).Border(1, p.border)
-	b.Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			components.Icon(c, lucide.Plus()).Size(14, 14).TextColor(p.muted)
-			components.Text(c, label).FontSize(12).TextColor(p.muted)
-		})
+// addFillButton is the section header's button for a new fill, above the
+// others.
+func (a *editorApp) addFillButton(c *ui.Context, e *ble.Expanded) {
+	s := a.cv
+	components.IconButton(c, lucide.Plus(), "Add fill", components.IconButtonCompact).TextColor(appPalette(c).tertiary).OnClick(func() {
+		s.fillFocus.index = len(ble.FillList(e.Node.Props["fill"]))
+		s.setFill(e, "Add fill", ble.AddFill(e.Node.Props["fill"], "#D9D9D9"))
 	})
-	return b
 }
 
 // paintName is what a fill row calls its paint: the token a colour is bound to,
@@ -124,7 +117,16 @@ func (a *editorApp) fillRow(c *ui.Context, e *ble.Expanded, fills []any, i int) 
 	p := appPalette(c)
 	paint := fills[i]
 	enabled := ble.PaintEnabled(paint)
-	cell := inspectorCell(c, fmt.Sprintf("fill-%s-%d", e.Path(), i), colorRowHigh).FillWidth().Padding(0, 8).Gap(4)
+	_, bound := ble.VarName(ble.PaintColor(paint))
+	bound = bound && ble.PaintType(paint) == ble.PaintColorType
+	key := fmt.Sprintf("fill-%s-%d", e.Path(), i)
+	var cell ui.Element
+	if bound {
+		cell = lockedCell(c, key, colorRowHigh)
+	} else {
+		cell = inspectorCell(c, key, colorRowHigh)
+	}
+	cell.FillWidth().Padding(0, 8).Gap(4)
 	if i == s.fillFocus.index {
 		cell.Border(1, p.accent)
 	}
@@ -136,6 +138,10 @@ func (a *editorApp) fillRow(c *ui.Context, e *ble.Expanded, fills []any, i int) 
 				components.Text(c, paintName(paint)).Grow(1).MinWidth(0).SingleLine()
 				if opacity, ok := ble.PaintOpacity(paint); ok {
 					components.Text(c, formatNumber(opacity*100)+"%").FontSize(12).TextColor(p.muted).SingleLine()
+				}
+				if bound {
+					components.Text(c, "Fill").FontSize(12).TextColor(p.muted).SingleLine()
+					lockIcon(c)
 				}
 			})
 		})
