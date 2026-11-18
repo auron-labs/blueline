@@ -3,7 +3,7 @@
 // capture; the page root is the document element. It only reads: nothing
 // here calls into the app, and the payload is validated as data on receipt.
 async (root, isPage) => {
-  const MAX_NODES = 1500, MAX_DEPTH = 40, MAX_IMAGES = 60, MAX_BYTES = 8e6;
+  const MAX_NODES = 20000, MAX_DEPTH = 120, MAX_IMAGES = 60, MAX_BYTES = 8e6;
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD', 'LINK', 'META', 'BR', 'WBR', 'TITLE']);
   const px = (v) => parseFloat(v) || 0;
   const imageSources = new Set();
@@ -330,7 +330,47 @@ async (root, isPage) => {
     }
   };
 
-  const tree = walk(root, rect(root), null, 0);
+  // Scroll containers show only part of their content; the design should hold
+  // all of it. Lay the page out once with every vertical scroller, and the
+  // boxes holding it, grown to fit, read it, and put the styles back before
+  // the page can run any other code.
+  const expandScrollers = () => {
+    const scrollers = [root, ...root.querySelectorAll('*')].filter((el) => {
+      if (el === document.documentElement || el === document.body) return false;
+      const overflow = getComputedStyle(el).overflowY;
+      return (overflow === 'auto' || overflow === 'scroll') && el.scrollHeight > el.clientHeight + 1;
+    });
+    const grown = new Map(); // element -> its style attribute before
+    for (const scroller of scrollers) {
+      for (let el = scroller; el; el = el.parentElement) {
+        if (grown.has(el)) break;
+        grown.set(el, el.getAttribute('style'));
+        const column = el.parentElement && /^column/.test(getComputedStyle(el.parentElement).flexDirection)
+          && getComputedStyle(el.parentElement).display.includes('flex');
+        const fixed = ['absolute', 'fixed'].includes(getComputedStyle(el).position);
+        el.style.setProperty('height', 'auto', 'important');
+        el.style.setProperty('max-height', 'none', 'important');
+        el.style.setProperty('overflow-y', 'visible', 'important');
+        if (column) el.style.setProperty('flex', '0 0 auto', 'important');
+        if (fixed) el.style.setProperty('bottom', 'auto', 'important');
+        if (el === root) break;
+      }
+    }
+    return () => {
+      for (const [el, style] of grown) {
+        if (style === null) el.removeAttribute('style');
+        else el.setAttribute('style', style);
+      }
+    };
+  };
+
+  const restore = expandScrollers();
+  let tree;
+  try {
+    tree = walk(root, rect(root), null, 0);
+  } finally {
+    restore();
+  }
   if (!tree || tree.contents) throw new Error('nothing visible to capture');
   const sources = [...imageSources, ...canvases.keys()].slice(0, MAX_IMAGES);
   const images = {};
