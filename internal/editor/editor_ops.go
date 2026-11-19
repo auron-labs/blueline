@@ -637,5 +637,5 @@ Arrange     ⌘G/⌘⇧G group · ⌘⌥G frame · [ ] reorder · ⇧A/⇧⌥A f
 Text        ⌘B bold · ⌘I italic · ⌘⇧, . size · ⌘⌥, . weight · ⌥, . letter spacing · ⌥⇧, . line height
 Component   ⌘⌥K create · ⌘⌥X detach · ⌥⇧R replace inside instance
 View        ⌘' pixel grid · ⌘⇧' snap-pixel · arrows nudge (⇧ = big) · ⌘⇧B browser · ⌘1–9 project
-Layers      click select · double-click rename · eye hide · drag reparent · right-click menu
+Layers      click select · double-click rename · eye hide · drag reparent · right-click menu (also on the canvas)
 Undo        ⌘Z undo · ⌘⇧Z/⌘Y redo`

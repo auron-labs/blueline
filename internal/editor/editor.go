@@ -138,22 +138,26 @@ const (
 )
 
 type gesture struct {
-	kind     gestureKind
-	mode     mode // the mode that started the gesture and continues it, nil for none
-	start    P    // document-space press point
-	last     P
-	screen   P // last screen point (pan)
-	handle   int
-	moved    bool
-	additive bool
-	deep     bool   // ⌘ held at gesture start: deep select
-	drill    string // press on a selection's content: selected on release if no drag follows
-	pinned   bool   // the status message explains the gesture and outlives it
-	basePos  map[string]P
-	baseBox  map[string]ble.Rect
-	drawR    ble.Rect
-	guides   []guide
-	spacing  []spacingMark // equal-gap indicators shown while moving
+	kind   gestureKind
+	mode   mode // the mode that started the gesture and continues it, nil for none
+	start  P    // document-space press point
+	last   P
+	screen P // last screen point (pan)
+	// pressScreen is where a pan began; secondary marks one made with the
+	// right button, which is a click, not a pan, while it has not moved.
+	pressScreen P
+	secondary   bool
+	handle      int
+	moved       bool
+	additive    bool
+	deep        bool   // ⌘ held at gesture start: deep select
+	drill       string // press on a selection's content: selected on release if no drag follows
+	pinned      bool   // the status message explains the gesture and outlives it
+	basePos     map[string]P
+	baseBox     map[string]ble.Rect
+	drawR       ble.Rect
+	guides      []guide
+	spacing     []spacingMark // equal-gap indicators shown while moving
 	// reorder gesture: the path of the dragged auto-layout child, the index
 	// MoveNode takes, and the insertion line (document space, zero thickness
 	// along the parent's main axis)
@@ -677,6 +681,9 @@ func (cv *canvas) dragMove(pt P, ev ui.InputEvent) {
 	}
 	switch g.kind {
 	case gestPan:
+		if dragDistance(pt, g.pressScreen) > secondaryClickTolerance {
+			g.moved = true
+		}
 		cv.panX += pt.X - g.screen.X
 		cv.panY += pt.Y - g.screen.Y
 		g.screen = pt

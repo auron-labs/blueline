@@ -69,6 +69,7 @@ type editorApp struct {
 	browser           browserPane
 	assetCardsOpen    map[string]bool // Assets cards unfolded; Colours starts open
 	layerList         ui.ListState
+	canvasMenu        canvasMenuState
 	layerQuery        string
 	layerSearch       layerSearchCache
 	multiEdit         multiEditState
@@ -575,33 +576,12 @@ func (a *editorApp) layerRow(c *ui.Context, e *ble.Expanded, id string, depth, i
 		s.dropOnLayer(e, from, false)
 	}
 	row.ContextMenu(func(m *ui.Menu) {
-		if m.Item("Rename").Chosen() {
+		rename := menuEntry{label: "Rename", run: func() {
 			s.renaming = id
 			s.renameBuf = e.Node.Label()
-		}
-		if len(e.Children) > 0 && m.Item("Enter").Chosen() {
-			s.enterNode(e)
-		}
-		if m.Item("Duplicate").Chosen() {
-			s.Sel = []string{id}
-			s.duplicate()
-		}
-		if m.Item(hiddenText(hidden)).Chosen() {
-			a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", hidden) }))
-		}
-		if m.Item("Compare with Before").Disabled(s.compareSteps() == 0).Chosen() {
-			s.Sel = []string{id}
-			s.startCompare()
-		}
-		m.Separator()
-		if m.Item("Group").Chosen() {
-			s.Sel = []string{id}
-			s.groupSelection()
-		}
-		if m.Item("Delete").Chosen() {
-			s.Sel = []string{id}
-			s.deleteSelection()
-		}
+		}}
+		entries := a.layerMenuEntries(e, id, func() { s.Sel = []string{id} })
+		renderMenu(m, append([]menuEntry{rename}, entries...))
 	})
 }
 
@@ -688,6 +668,7 @@ func (a *editorApp) canvas(c *ui.Context) {
 		if a.cv.compare.active() {
 			a.compareOverlay(c, el)
 		}
+		a.canvasContextMenu(c)
 		a.toolStrip(c)
 		a.zoomControl(c)
 		a.statusNotice(c)
@@ -1001,7 +982,7 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 		return true
 	case ui.InputPointerDown:
 		if ev.Button == 2 || ev.Button == 1 {
-			s.drag = &gesture{kind: gestPan, screen: evPt(ev)}
+			s.drag = &gesture{kind: gestPan, screen: evPt(ev), pressScreen: evPt(ev), secondary: ev.Button == 1}
 			return true
 		}
 		if ev.Button != 0 {
@@ -1018,7 +999,11 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 		}
 		return s.trackHover(evPt(ev), ev.Mods&ui.Alt != 0)
 	case ui.InputPointerUp:
+		click := s.drag != nil && s.drag.secondary && !s.drag.moved
 		s.drop(evPt(ev), ev)
+		if click && ev.Button == 1 && !ev.Canceled {
+			a.openCanvasMenu(evPt(ev))
+		}
 		s.hoverPt = evPt(ev)
 		s.updateHover()
 		return true
