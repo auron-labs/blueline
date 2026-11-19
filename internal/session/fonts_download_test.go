@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/image/font/gofont/goregular"
 )
@@ -61,9 +62,7 @@ func TestMissingFontIsDownloadedCachedAndRegistered(t *testing.T) {
 	}
 
 	// A later run finds it in the cache without the network.
-	fontsTriedMu.Lock()
-	delete(fontsTried, strings.ToLower(family))
-	fontsTriedMu.Unlock()
+	backdateFontAttempt(family, 2*fontRetryAfter)
 	if ok, err := registerCachedFont(family); !ok || err != nil {
 		t.Errorf("font not in the cache: %v", err)
 	}
@@ -97,6 +96,48 @@ func TestUnservedFontStaysMissingAndIsNotRetried(t *testing.T) {
 	}
 	if first == 0 || requests.Load() != first {
 		t.Errorf("%d requests after the first load and %d after the second", first, requests.Load())
+	}
+	backdateFontAttempt("Blueline Unserved Sans", 2*fontRetryAfter)
+	s.LoadMissingFonts()
+	if requests.Load() != first {
+		t.Errorf("an unserved family was requested again after the retry delay: %d requests", requests.Load())
+	}
+}
+
+func backdateFontAttempt(family string, age time.Duration) {
+	fontsTriedMu.Lock()
+	defer fontsTriedMu.Unlock()
+	key := strings.ToLower(family)
+	a := fontsTried[key]
+	a.at = time.Now().Add(-age)
+	fontsTried[key] = a
+}
+
+func TestFailedDownloadIsRetriedAfterTheDelay(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	prev := googleFontsCSS
+	googleFontsCSS = server.URL
+	defer func() { googleFontsCSS = prev }()
+
+	const family = "Blueline Offline Sans"
+	s := fontSession(t, family)
+	s.LoadMissingFonts()
+	first := requests.Load()
+	s.LoadMissingFonts()
+	if first == 0 || requests.Load() != first {
+		t.Fatalf("%d requests after the first load and %d right after: want no retry yet", first, requests.Load())
+	}
+	backdateFontAttempt(family, 2*fontRetryAfter)
+	s.LoadMissingFonts()
+	if requests.Load() <= first {
+		t.Error("the failed family was not requested again after the retry delay")
 	}
 }
 

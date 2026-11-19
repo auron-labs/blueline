@@ -39,22 +39,38 @@ const (
 
 var fontClient = &http.Client{Timeout: 30 * time.Second}
 
-// fontsTried holds the families this run has already tried, so a family that
-// cannot be fetched is not requested again.
+// fontRetryAfter is how long a family that failed to load is left alone
+// before it is tried again, so a moment offline does not cost the font for
+// the rest of the run.
+var fontRetryAfter = 5 * time.Minute
+
+// fontsTried holds when this run last tried each family. A family Google Fonts
+// does not serve is never retried.
 var (
 	fontsTriedMu sync.Mutex
-	fontsTried   = map[string]bool{}
+	fontsTried   = map[string]fontAttempt{}
 )
+
+type fontAttempt struct {
+	at        time.Time
+	notServed bool
+}
 
 func claimFontFamily(family string) bool {
 	fontsTriedMu.Lock()
 	defer fontsTriedMu.Unlock()
 	key := strings.ToLower(family)
-	if fontsTried[key] {
+	if prev, ok := fontsTried[key]; ok && (prev.notServed || time.Since(prev.at) < fontRetryAfter) {
 		return false
 	}
-	fontsTried[key] = true
+	fontsTried[key] = fontAttempt{at: time.Now()}
 	return true
+}
+
+func markFontNotServed(family string) {
+	fontsTriedMu.Lock()
+	defer fontsTriedMu.Unlock()
+	fontsTried[strings.ToLower(family)] = fontAttempt{at: time.Now(), notServed: true}
 }
 
 type fontFace struct {
@@ -123,6 +139,9 @@ func (s *Session) MissingFontLoad() (fetch, arrived func()) {
 		for _, r := range pending {
 			if err := downloadFont(r); err != nil {
 				log.Printf("fonts: %s: %v", r.family, err)
+				if errors.Is(err, errFontNotServed) {
+					markFontNotServed(r.family)
+				}
 				fetchFailures = append(fetchFailures, fmt.Sprintf("%s: %v", r.family, err))
 			}
 		}
