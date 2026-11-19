@@ -38,7 +38,7 @@ go build -o bin/blueline-cli ./cmd/blueline-cli
 | `mise run test` | Runs `go test ./...` with a temporary `HOME`. |
 | `mise run bench` | Runs the editor benchmarks. |
 | `mise run build:e2e` | Builds `bin/blueline-e2e` (profiling through `BLUELINE_PPROF`) and `bin/blueline-cli`. |
-| `mise run perf` | Builds the e2e binary and runs it with frame stats and pprof. Override the address with `BLUELINE_PPROF` (default `127.0.0.1:6060`). |
+| `mise run perf` | Builds the e2e binary and runs it with frame stats and pprof. Override the address with `BLUELINE_PPROF` (default `127.0.0.1:6060`). When the UI freezes for 2s or more, it writes a goroutine dump and, on macOS, a `sample` of every thread to `perf-out/<timestamp>/hang-HHMMSS-*.txt`, and logs the freeze and its length in `frames.log`. |
 | `mise run perf:capture` | While `perf` runs, records a timed CPU profile and a heap snapshot into the newest `perf-out/<timestamp>/`. `PROFILE_SECONDS` sets the length (default 20). |
 
 ## Tests
