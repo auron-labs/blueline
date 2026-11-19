@@ -43,6 +43,7 @@ func (a *editorApp) header(c *ui.Context) {
 		ui.Spacer(c).Grow(1).MinWidth(0).FillHeight().DragWindow()
 		iconButton(lucide.Undo2(), "Undo").Disabled(s.WS.UndoLabel() == "").OnClick(func() { s.WS.Undo() })
 		iconButton(lucide.Redo2(), "Redo").Disabled(s.WS.RedoLabel() == "").OnClick(func() { s.WS.Redo() })
+		iconButton(lucide.LayoutGrid(), "Tidy canvas").Disabled(!s.canMosaic()).OnClick(s.mosaic)
 		divider()
 		browserLabel := "Open browser"
 		if a.browser.open {
