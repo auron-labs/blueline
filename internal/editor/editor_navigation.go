@@ -3,9 +3,11 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/errreport"
+	"blueline/internal/history"
 	"blueline/internal/projects"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -30,7 +32,9 @@ type editorNavigation struct {
 	renaming       string // path of the open design whose file is being renamed
 	renameName     string
 	focus          string // desired focus, for the rename field
-	folded         bool   // the sidebar's designs list is hidden
+	deleteOpen     bool   // the delete confirmation is showing
+	deleteDoc      documentHandle
+	folded         bool // the sidebar's designs list is hidden
 	creating       bool
 	closed         bool
 	refresh        chan string
@@ -206,6 +210,10 @@ func (a *editorApp) designTab(c *ui.Context, doc documentHandle) {
 			if m.Item("Rename…").Chosen() {
 				startRename()
 			}
+			if m.Item("Delete…").Disabled(st.Path == "").Chosen() {
+				a.nav.deleteOpen, a.nav.deleteDoc = true, doc
+			}
+			m.Separator()
 			if m.Item("Close").Chosen() {
 				doc.Close()
 			}
@@ -242,6 +250,70 @@ func (a *editorApp) renameDesign(doc documentHandle, name string) {
 	if _, err := renameOpenDesign(doc, name); err != nil {
 		reportError(err)
 	}
+}
+
+// deleteDesignDialog confirms deleting the file of the design whose tab asked.
+func (a *editorApp) deleteDesignDialog(c *ui.Context) {
+	if a.nav.deleteDoc == nil {
+		return
+	}
+	p := appPalette(c)
+	doc := a.nav.deleteDoc
+	components.Dialog(c, &a.nav.deleteOpen, components.DialogOptions{Label: "Confirm design deletion"}, func(panel ui.Element) {
+		panel.Width(440).Padding(28).Gap(16).Background(p.panel).Radius(12)
+		components.Text(c, "Delete "+doc.State().Name+"?").Bold().FontSize(20).Wrap()
+		components.Text(c, "This deletes the file from the project. A final version stays in its version history.").Wrap().TextColor(p.muted).FontSize(13)
+		ui.Row(c).FillWidth().Justify(ui.End).Gap(10).Children(func() {
+			components.Button(c, "Cancel", components.ButtonSecondary).OnClick(func() { a.nav.deleteOpen = false })
+			components.Button(c, "Delete file", components.ButtonPrimary).OnClick(func() {
+				a.nav.deleteOpen = false
+				if err := a.deleteDesign(doc); err != nil {
+					reportError(err)
+				}
+			})
+		})
+	})
+	if !a.nav.deleteOpen {
+		a.nav.deleteDoc = nil
+	}
+}
+
+// deleteDesign deletes a design's file as the agent's delete_design tool
+// does: a final version, including unsaved edits, stays in its history, and
+// its tab closes without keeping a recovery copy.
+func (a *editorApp) deleteDesign(doc documentHandle) error {
+	path := doc.Path()
+	var data []byte
+	var err error
+	if open := a.tabApp(doc); open != nil {
+		data, err = open.cv.Session.Doc.Bytes()
+	} else {
+		data, err = os.ReadFile(path)
+	}
+	if err != nil {
+		return fmt.Errorf("keep a final version of %s: %w", filepath.Base(path), err)
+	}
+	recordVersion(path, data, history.BeforeDelete)
+	closeProjectDesign(path)
+	if err := os.Remove(path); err != nil {
+		return fmt.Errorf("delete file: %w", err)
+	}
+	return nil
+}
+
+// tabApp is the editor of doc's tab, nil when the tab strip has none.
+func (a *editorApp) tabApp(doc documentHandle) *editorApp {
+	if a.space != nil {
+		for _, app := range a.space.tabs {
+			if app.doc == doc {
+				return app
+			}
+		}
+	}
+	if a.doc == doc && a.cv != nil {
+		return a
+	}
+	return nil
 }
 
 func (a *editorApp) newNavigationDocument() {
