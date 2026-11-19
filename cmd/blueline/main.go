@@ -1,6 +1,7 @@
 package main
 
 import (
+	"blueline/internal/applog"
 	"blueline/internal/editor"
 	"blueline/internal/errreport"
 	"blueline/internal/fonts"
@@ -17,6 +18,9 @@ func run() int {
 	loginenv.Apply()
 	flush := errreport.Init()
 	defer flush()
+	// Launched from Finder, stderr goes nowhere; the file keeps why it quit.
+	// Not restored: a panic prints its trace after the deferred calls run.
+	applog.Redirect("blueline.log")
 	defer errreport.Recover()
 	// Without its own fonts the interface falls back to the system's, which
 	// measure differently on each platform.
