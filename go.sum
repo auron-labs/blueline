@@ -30,6 +30,8 @@ github.com/andybalholm/brotli v1.2.2 h1:HzTuoo2ErYQqf5qvcJInB8uvqSVxRttzkFexPWtn
 github.com/andybalholm/brotli v1.2.2/go.mod h1:rzTDkvFWvIrjDXZHkuS16NPggd91W3kUSvPlQ1pLaKY=
 github.com/auron-labs/harness-detect/packages/golang v0.4.0 h1:TCOU/XlJzDgTmnOeOY1e3fKtbXJzHG7E0rCxaUQHkIU=
 github.com/auron-labs/harness-detect/packages/golang v0.4.0/go.mod h1:O3+nm0yB6RNpdvj7xaeWkC26NSOh07MHJuMCbcDMja4=
+github.com/auron-labs/harness-detect/packages/golang v0.5.0 h1:+uCouGIpEePb5h/zPXh2ZNdMatzok3rRejgGI5DFyBI=
+github.com/auron-labs/harness-detect/packages/golang v0.5.0/go.mod h1:O3+nm0yB6RNpdvj7xaeWkC26NSOh07MHJuMCbcDMja4=
 github.com/auron-labs/mygo v0.9.1-0.20261119042957-30993a5d3587 h1:ddG8C0BozxIs0hEe3wuy5OiBA1s01JEWxkos7PhMlA0=
 github.com/auron-labs/mygo v0.9.1-0.20261119042957-30993a5d3587/go.mod h1:Hw9sxdSQ4tHuehHw5Q6alR1qTS8kgv3oSFxEejg+7qo=
 github.com/auron-labs/mygo-mcp v0.1.0 h1:paIt8gO7UClcLJphqXAwtQlzpD8Y2RU7Ief0HLrXlv8=

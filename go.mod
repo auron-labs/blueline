@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	github.com/HugoSmits86/nativewebp v1.3.0
 	github.com/MoeForge/moejs v0.1.0-alpha.11
-	github.com/auron-labs/harness-detect/packages/golang v0.4.0
+	github.com/auron-labs/harness-detect/packages/golang v0.5.0
 	github.com/auron-labs/mygo-mcp v0.1.0
 	github.com/caelis-labs/acp-go-sdk v1.6.0
 	github.com/egoist/mygo v0.7.4
