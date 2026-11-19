@@ -18,6 +18,7 @@ import (
 	"io"
 	"log"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +53,12 @@ func newUUID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
+// claudeCLITools adds Claude Code's sub-agent tool to the read-only set. Sub-agents
+// run in this process, so they use the same MCP server, and --tools also caps
+// theirs: they cannot run commands or write files. "Task" is the name every
+// version accepts; newer ones list it as "Agent".
+var claudeCLITools = append(slices.Clone(claudeReadTools), "Task")
+
 // claudeArgs is the command line of a conversation's process. It resumes the
 // saved session when resume is set, else creates one under sessionID.
 func claudeArgs(req Request, sessionID string, resume bool) ([]string, error) {
@@ -67,7 +74,7 @@ func claudeArgs(req Request, sessionID string, resume bool) ([]string, error) {
 		"--permission-prompts", "none",
 		// No settings file applies: not the person's allow rules, default mode or hooks, nor the project's.
 		"--setting-sources", "",
-		"--tools", strings.Join(claudeReadTools, ","),
+		"--tools", strings.Join(claudeCLITools, ","),
 		"--mcp-config", string(config), "--strict-mcp-config"}
 	if allowed := req.Tools.allowedTools(toolServerName); len(allowed) > 0 {
 		args = append(args, "--allowedTools", strings.Join(allowed, ","))

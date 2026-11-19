@@ -89,7 +89,7 @@ func TestClaudeCommandLine(t *testing.T) {
 		}
 	}
 	for flag, want := range map[string]string{
-		"--permission-mode": "manual", "--permission-prompts": "none", "--setting-sources": "", "--tools": "Read,Grep,Glob,ToolSearch",
+		"--permission-mode": "manual", "--permission-prompts": "none", "--setting-sources": "", "--tools": "Read,Grep,Glob,ToolSearch,Task",
 		"--allowedTools": "mcp__blueline__execute,mcp__blueline__save", "--append-system-prompt": "Be a designer.",
 		"--input-format": "stream-json", "--output-format": "stream-json", "--model": "haiku", "--effort": "low",
 	} {
