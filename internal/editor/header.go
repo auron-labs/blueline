@@ -16,9 +16,14 @@ import (
 
 const headerHeight = 44
 
+// headerDragMinWidth keeps a strip of the header free of tabs, so the window
+// can always be grabbed there however many designs are open.
+const headerDragMinWidth = 48
+
 // header is one row above the rail and the panels: the panel toggles, the
 // open designs as tabs, undo and redo, the browser and the version history,
-// then Export and Present. Its empty space moves the window.
+// then Export and Present. The bar itself moves the window; the buttons and
+// tabs keep their clicks.
 func (a *editorApp) header(c *ui.Context) {
 	s := a.cv
 	p := appPalette(c)
@@ -27,7 +32,7 @@ func (a *editorApp) header(c *ui.Context) {
 	iconButton := func(icon *ui.SVG, label string) ui.Element {
 		return components.IconButton(c, icon, label, components.IconButtonPlain).Size(28, 28).Radius(6).TextColor(p.muted)
 	}
-	ui.Row(c).FillWidth().Height(headerHeight).Padding(0, bar.Right+12, 0, max(bar.Left, 16)).Gap(4).AlignItems(ui.Center).Background(p.bg).Children(func() {
+	ui.Row(c).FillWidth().Height(headerHeight).Padding(0, bar.Right+12, 0, max(bar.Left, 16)).Gap(4).AlignItems(ui.Center).Background(p.bg).DragWindow().Children(func() {
 		a.panelToggle(c, lucide.PanelLeft(), "Toggle left sidebar", &s.showLayers)
 		ui.Row(c).Width(8)
 		ui.ScrollHorizontal(c).MinWidth(0).Shrink(1).Height(32).Children(func() {
@@ -40,7 +45,7 @@ func (a *editorApp) header(c *ui.Context) {
 					PopoverMenuButton(func(m *ui.Menu) { a.newTabMenu(m, open) })
 			})
 		})
-		ui.Spacer(c).Grow(1).MinWidth(0).FillHeight().DragWindow()
+		ui.Spacer(c).Grow(1).MinWidth(headerDragMinWidth).FillHeight().DragWindow()
 		iconButton(lucide.Undo2(), "Undo").Disabled(s.WS.UndoLabel() == "").OnClick(func() { s.WS.Undo() })
 		iconButton(lucide.Redo2(), "Redo").Disabled(s.WS.RedoLabel() == "").OnClick(func() { s.WS.Redo() })
 		iconButton(lucide.LayoutGrid(), "Tidy canvas").Disabled(!s.canMosaic()).OnClick(s.mosaic)
