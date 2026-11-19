@@ -175,3 +175,72 @@ func TestModelMenuKeyboard(t *testing.T) {
 		t.Fatalf("after choosing a level: %q, menu open %v", got, tt.HasText("Reasoning"))
 	}
 }
+
+func groupedModelPanel(t *testing.T) (*editorApp, *ui.Tester) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	saved := appPrefs
+	t.Cleanup(func() { appPrefs = saved })
+	appPrefs.AgentChoices, appPrefs.PinnedModels = nil, nil
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	a.agent.setProviders([]agent.Provider{{Name: "First · ACP"}}, nil)
+	a.agent.optionsFor = a.agent.provider
+	a.agent.options = agent.Options{
+		Models: []agent.Choice{
+			{ID: "a/opus", Name: "Opus", Group: "Anthropic"}, {ID: "a/sonnet", Name: "Sonnet", Group: "Anthropic"},
+			{ID: "o/sol", Name: "GPT Sol", Group: "OpenAI"}, {ID: "o/astra", Name: "GPT Astra", Group: "OpenAI"},
+		},
+		DefaultModel: "a/sonnet",
+		Efforts:      agent.Efforts{Choices: []agent.Choice{{ID: "low", Name: "Low"}, {ID: "high", Name: "High"}}, Default: "low"},
+	}
+	return a, ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 360, 900)
+}
+
+func TestModelMenuGroupsSearchesAndPins(t *testing.T) {
+	a, tt := groupedModelPanel(t)
+	if err := tt.Click("Model"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Anthropic") || !tt.HasText("OpenAI") || tt.HasText("Pinned") {
+		t.Fatalf("menu without a search or pins: %v", tt.Texts())
+	}
+
+	a.agent.togglePin("o/astra")
+	tt.Frame()
+	if !tt.HasText("Pinned") {
+		t.Fatalf("pinned model missing from the menu: %v", tt.Texts())
+	}
+	sections := a.agent.modelSections("")
+	if len(sections) != 3 || sections[0].title != "Pinned" || sections[0].models[0].ID != "o/astra" {
+		t.Fatalf("sections %+v", sections)
+	}
+
+	sections = a.agent.modelSections("sol")
+	if len(sections) != 1 || sections[0].title != "OpenAI" || sections[0].count != 2 || len(sections[0].models) != 1 {
+		t.Fatalf("search sections %+v", sections)
+	}
+	if got := a.agent.modelSections("anthropic"); len(got) != 1 || len(got[0].models) != 2 {
+		t.Fatalf("a group name finds its models: %+v", got)
+	}
+
+	a.agent.togglePin("o/astra")
+	if len(a.agent.modelSections("")) != 2 {
+		t.Fatalf("unpinned model stayed pinned: %+v", a.agent.modelSections(""))
+	}
+}
+
+func TestModelMenuKeyboardPicksFilteredModel(t *testing.T) {
+	a, tt := groupedModelPanel(t)
+	if err := tt.Click("Model"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("gpt")
+	tt.KeyDown(ui.KeyDown)
+	tt.KeyDown(ui.KeyEnter)
+	if got := appPrefs.AgentChoices["First · ACP"].Model; got != "o/astra" {
+		t.Fatalf("model after typing and arrowing: %q", got)
+	}
+	if !a.agent.modelOpen {
+		t.Fatal("picking a model closed the menu before a level could be chosen")
+	}
+}

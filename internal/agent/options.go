@@ -16,7 +16,9 @@ import (
 	acp "github.com/caelis-labs/acp-go-sdk"
 )
 
-type Choice struct{ ID, Name string }
+// Choice is one selectable model or effort. Group names the provider a model
+// is listed under when the agent reports its models grouped.
+type Choice struct{ ID, Name, Group string }
 
 // Efforts are the reasoning efforts a model offers.
 type Efforts struct {
@@ -113,7 +115,7 @@ func claudeOptions() Options {
 		efforts.Choices = append(efforts.Choices, Choice{ID: id, Name: effortName(id)})
 	}
 	return Options{
-		Models:       []Choice{{"sonnet", "Sonnet"}, {"opus", "Opus"}, {"haiku", "Haiku"}, {"fable", "Fable"}},
+		Models:       []Choice{{ID: "sonnet", Name: "Sonnet"}, {ID: "opus", Name: "Opus"}, {ID: "haiku", Name: "Haiku"}, {ID: "fable", Name: "Fable"}},
 		DefaultModel: "sonnet",
 		Efforts:      efforts,
 		ByModel:      map[string]Efforts{"haiku": {}},
@@ -151,10 +153,10 @@ func acpOptions(ctx context.Context, provider Provider, dir string) (opts Option
 func acpConfigOptions(configs []acp.SessionConfigOption) Options {
 	var opts Options
 	if model := acpSelect(configs, acp.SessionConfigOptionCategoryModel); model != nil {
-		opts.Models, opts.DefaultModel = acpChoices(model), string(model.CurrentValue)
+		opts.Models, opts.DefaultModel = acpChoices(model, true), string(model.CurrentValue)
 	}
 	if effort := acpSelect(configs, acp.SessionConfigOptionCategoryThoughtLevel); effort != nil {
-		opts.Efforts = Efforts{Choices: acpChoices(effort), Default: string(effort.CurrentValue)}
+		opts.Efforts = Efforts{Choices: acpChoices(effort, false), Default: string(effort.CurrentValue)}
 	}
 	return opts
 }
@@ -168,19 +170,25 @@ func acpSelect(configs []acp.SessionConfigOption, category acp.SessionConfigOpti
 	return nil
 }
 
-func acpChoices(s *acp.SessionConfigOptionSelect) []Choice {
+// acpChoices lists a selector's options; withGroups records the group each
+// belongs to, which only models use.
+func acpChoices(s *acp.SessionConfigOptionSelect, withGroups bool) []Choice {
 	var choices []Choice
-	add := func(options []acp.SessionConfigSelectOption) {
+	add := func(group string, options []acp.SessionConfigSelectOption) {
 		for _, option := range options {
-			choices = append(choices, Choice{ID: string(option.Value), Name: strings.TrimSpace(option.Name)})
+			choices = append(choices, Choice{ID: string(option.Value), Name: strings.TrimSpace(option.Name), Group: group})
 		}
 	}
 	if s.Options.Ungrouped != nil {
-		add(*s.Options.Ungrouped)
+		add("", *s.Options.Ungrouped)
 	}
 	if s.Options.Grouped != nil {
 		for _, group := range *s.Options.Grouped {
-			add(group.Options)
+			name := ""
+			if withGroups {
+				name = strings.TrimSpace(group.Name)
+			}
+			add(name, group.Options)
 		}
 	}
 	return choices

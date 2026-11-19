@@ -64,9 +64,14 @@ type agentPanel struct {
 	conversations                      []*agentConversation
 	scope                              string // folder the conversations are saved in
 	historyOpen                        bool
-	modelOpen                          bool // the model and reasoning menu
-	modelFocus                         bool // the menu moves the keyboard focus on its next build
-	modelColumn                        int  // column of the menu that holds it
+	modelOpen                          bool   // the model and reasoning menu
+	modelFocus                         bool   // the menu moves the keyboard focus on its next build
+	modelColumn                        int    // column of the menu that holds it
+	modelQuery                         string // the menu's search text
+	modelShownQuery                    string // modelQuery the highlight was last reset for
+	modelCursor                        int    // index of the highlighted model among the listed ones, -1 to start at the chosen one
+	modelHover                         string // row the pointer last entered, so resting on one does not fight the arrow keys
+	modelReveal                        bool   // the highlighted row scrolls into view on the next build
 	providers                          []agent.Provider
 	discovering                        bool
 	discoveryNotice                    string

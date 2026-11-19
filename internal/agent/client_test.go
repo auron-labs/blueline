@@ -188,10 +188,10 @@ JSON
 	if err != nil {
 		t.Fatal(err)
 	}
-	if opts.DefaultModel != "big" || len(opts.Models) != 2 || opts.Models[1] != (Choice{"small", "small"}) {
+	if opts.DefaultModel != "big" || len(opts.Models) != 2 || opts.Models[1] != (Choice{ID: "small", Name: "small"}) {
 		t.Fatalf("models=%+v default=%q", opts.Models, opts.DefaultModel)
 	}
-	if e := opts.EffortsFor(""); len(e.Choices) != 3 || e.Choices[1] != (Choice{"xhigh", "Extra high"}) || e.Default != "low" {
+	if e := opts.EffortsFor(""); len(e.Choices) != 3 || e.Choices[1] != (Choice{ID: "xhigh", Name: "Extra high"}) || e.Default != "low" {
 		t.Fatalf("efforts=%+v", e)
 	}
 	if e := opts.EffortsFor("small"); len(e.Choices) != 1 || e.Default != "medium" {

@@ -50,11 +50,11 @@ func HarnessAgentSidebar(state string) func(string) (func(*ui.Context), func(), 
 			)
 			p.historyOpen = true
 		case "levels":
-			p.modelOpen, p.modelFocus = true, true
+			p.modelOpen, p.modelFocus, p.modelCursor = true, true, -1
 		case "models":
 			p.options.Efforts = agent.Efforts{}
 			p.options.DefaultModel = "haiku"
-			p.modelOpen, p.modelFocus = true, true
+			p.modelOpen, p.modelFocus, p.modelCursor = true, true, -1
 		}
 		view := func(c *ui.Context) {
 			applyAppearance(c)
@@ -69,7 +69,10 @@ func HarnessAgentSidebar(state string) func(string) (func(*ui.Context), func(), 
 func harnessAgentOptions(p *agentPanel) {
 	p.providers = []agent.Provider{{Name: "Claude Agent ACP"}}
 	p.provider, p.optionsFor = "Claude Agent ACP", "Claude Agent ACP"
-	models := []agent.Choice{{ID: "opus", Name: "Opus 5.5"}, {ID: "sonnet", Name: "Sonnet 5.5"}, {ID: "haiku", Name: "Haiku 5.5"}}
+	models := []agent.Choice{
+		{ID: "opus", Name: "Opus 5.5", Group: "Anthropic"}, {ID: "sonnet", Name: "Sonnet 5.5", Group: "Anthropic"}, {ID: "haiku", Name: "Haiku 5.5", Group: "Anthropic"},
+		{ID: "gpt-sol", Name: "GPT-6.1 Sol", Group: "OpenAI"}, {ID: "gpt-astra", Name: "GPT-6 Astra", Group: "OpenAI"}, {ID: "o4-mini", Name: "o4-mini", Group: "OpenAI"},
+	}
 	p.options = agent.Options{Models: models, DefaultModel: "sonnet", Efforts: agent.Efforts{
 		Choices: []agent.Choice{{ID: "low", Name: "Low"}, {ID: "medium", Name: "Medium"}, {ID: "high", Name: "High"}, {ID: "xhigh", Name: "Extra high"}},
 	}}

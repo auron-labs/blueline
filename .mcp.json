@@ -1,8 +1,17 @@
 {
-"mcpServers": {
-	"agentsview": {
-		"command": "agentsview",
-		"args": ["mcp", "--pg"]
-	}
-}	
+  "mcpServers": {
+    "agentsview": {
+      "command": "agentsview",
+      "args": [
+        "mcp",
+        "--pg"
+      ]
+    },
+    "blueline": {
+      "command": "blueline-cli",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
 }

@@ -192,12 +192,27 @@ func TestACPOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	efforts := opts.EffortsFor("")
-	if opts.DefaultModel != "default" || len(opts.Models) != 2 || opts.Models[1] != (Choice{"fast", "Fast"}) ||
-		len(efforts.Choices) != 2 || efforts.Choices[1] != (Choice{"high", "High"}) || efforts.Default != "medium" {
+	if opts.DefaultModel != "default" || len(opts.Models) != 2 || opts.Models[1] != (Choice{ID: "fast", Name: "Fast"}) ||
+		len(efforts.Choices) != 2 || efforts.Choices[1] != (Choice{ID: "high", Name: "High"}) || efforts.Default != "medium" {
 		t.Fatalf("options=%+v", opts)
 	}
 	if none := acpConfigOptions(nil); len(none.Models) != 0 || none.DefaultModel != "" {
 		t.Fatalf("agent without selectors listed options: %+v", none)
+	}
+}
+
+func TestACPOptionsKeepModelGroups(t *testing.T) {
+	category := acp.SessionConfigOptionCategoryModel
+	grouped := acp.SessionConfigSelectOptionsGrouped{
+		{Group: "anthropic", Name: "Anthropic", Options: []acp.SessionConfigSelectOption{{Value: "a/opus", Name: "Opus"}, {Value: "a/sonnet", Name: "Sonnet"}}},
+		{Group: "openai", Name: "OpenAI", Options: []acp.SessionConfigSelectOption{{Value: "o/gpt", Name: "GPT"}}},
+	}
+	opts := acpConfigOptions([]acp.SessionConfigOption{{Select: &acp.SessionConfigOptionSelect{
+		Category: &category, CurrentValue: "a/sonnet", Options: acp.SessionConfigSelectOptions{Grouped: &grouped},
+	}}})
+	want := []Choice{{ID: "a/opus", Name: "Opus", Group: "Anthropic"}, {ID: "a/sonnet", Name: "Sonnet", Group: "Anthropic"}, {ID: "o/gpt", Name: "GPT", Group: "OpenAI"}}
+	if fmt.Sprint(opts.Models) != fmt.Sprint(want) {
+		t.Fatalf("models=%v, want %v", opts.Models, want)
 	}
 }
 
