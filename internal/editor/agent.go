@@ -60,6 +60,7 @@ type agentPanel struct {
 	mentionDismissed                   string // prompt for which Esc closed the @ menu
 	mentionIndex                       int
 	caret                              int // caret of the message field when it was last built, in runes
+	recall                             promptRecall
 	completion                         *mentionCompletion
 	conversations                      []*agentConversation
 	scope                              string // folder the conversations are saved in
@@ -323,7 +324,7 @@ func (a *editorApp) composerKey(k ui.TextKey) bool {
 		}
 		return true
 	}
-	return a.skillMenuKey(k) || a.mentionMenuKey(k)
+	return a.skillMenuKey(k) || a.mentionMenuKey(k) || a.recallKey(k)
 }
 
 func (a *editorApp) startAgent() {
