@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -127,6 +128,7 @@ func TestHomeProjectSettingsRenameAndRemove(t *testing.T) {
 		t.Fatalf("project settings did not open: %v", tt.Texts())
 	}
 	d.projectName = "Renamed"
+	d.projectPrompt = "Design for iOS."
 	tt.Frame()
 	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
@@ -134,6 +136,23 @@ func TestHomeProjectSettingsRenameAndRemove(t *testing.T) {
 	loaded, err := projects.Load()
 	if err != nil || len(loaded) != 1 || loaded[0].Name != "Renamed" || !tt.HasText("Renamed") {
 		t.Fatalf("rename not persisted or shown: %v %v %v", loaded, err, tt.Texts())
+	}
+
+	promptFile := filepath.Join(root, ".blueline", "PROMPT.md")
+	if data, err := os.ReadFile(promptFile); err != nil || strings.TrimSpace(string(data)) != "Design for iOS." {
+		t.Fatalf("additional prompt not saved: %q %v", data, err)
+	}
+	chooseContextItem(t, tt, "Renamed", "Project settings…")
+	if d.projectPrompt != "Design for iOS." {
+		t.Fatalf("dialog did not load the saved prompt: %q", d.projectPrompt)
+	}
+	d.projectPrompt = " \n"
+	tt.Frame()
+	if err := tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(promptFile); !os.IsNotExist(err) {
+		t.Fatalf("clearing the prompt left its file: %v", err)
 	}
 
 	chooseContextItem(t, tt, "Renamed", "Remove from projects")

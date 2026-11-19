@@ -23,7 +23,7 @@ Images you import, paste or capture are stored in `.blueline/assets/`, named by 
 
 ### Project settings and missing folders
 
-Right-click a project on Home for **Project settings…** (its name and implementation tracking), its **Libraries…**, **New design system…**, **Locate folder…** and **Remove from projects**. Removing a project from the list leaves its files on disk.
+Right-click a project on Home for **Project settings…** (its name, an additional prompt for the agent, and implementation tracking), its **Libraries…**, **New design system…**, **Locate folder…** and **Remove from projects**. Removing a project from the list leaves its files on disk.
 
 A project whose folder has moved shows **Folder not found** on Home. Choose it to locate the folder.
 

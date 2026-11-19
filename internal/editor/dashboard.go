@@ -9,6 +9,7 @@ import (
 	"blueline/internal/errreport"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
+	"blueline/internal/toolhost"
 	"cmp"
 	"errors"
 	"fmt"
@@ -34,11 +35,12 @@ type dashboard struct {
 	keys map[string]string
 
 	// The Project settings dialog edits the project at settingsPath.
-	settings     bool
-	settingsPath string
-	projectName  string
-	tracking     bool // the dialog's "Track implementation" choice
-	projectError string
+	settings      bool
+	settingsPath  string
+	projectName   string
+	tracking      bool   // the dialog's "Track implementation" choice
+	projectPrompt string // the dialog's additional prompt
+	projectError  string
 
 	// The project libraries dialog lists the libraries of libsProject.
 	libsOpen     bool
@@ -433,6 +435,11 @@ func (d *dashboard) openProjectSettings(project projects.Project) {
 	d.projectName = project.Name
 	d.tracking = implementation.Enabled(project.Path)
 	d.projectError = ""
+	prompt, err := toolhost.ProjectPrompt(project)
+	if err != nil {
+		d.projectError = err.Error()
+	}
+	d.projectPrompt = prompt
 }
 
 func (d *dashboard) projectSettingsDialog(c *ui.Context) {
@@ -444,6 +451,9 @@ func (d *dashboard) projectSettingsDialog(c *ui.Context) {
 		if d.projectError != "" {
 			components.Text(c, d.projectError).Wrap().TextColor(c.Theme().Danger)
 		}
+		components.Text(c, "Additional prompt")
+		components.TextBox(c, &d.projectPrompt, components.TextBoxOptions{Multiline: true}).Label("Additional prompt").Lines(4, 8).FillWidth()
+		components.Text(c, "Sent to the agent with every request in this project. Saved as .blueline/PROMPT.md.").Wrap().FontSize(12).TextColor(c.Theme().TextMuted)
 		components.Checkbox(c, &d.tracking, "Track implementation")
 		components.Text(c, "Record which designs are implemented in code, and see when the design or the code has changed since.").Wrap().FontSize(12).TextColor(c.Theme().TextMuted)
 		components.Text(c, "Removing a project only removes it from this list. Your files stay on disk.").Wrap().FontSize(12).TextColor(c.Theme().TextMuted)
@@ -466,6 +476,10 @@ func (d *dashboard) saveProjectSettings() {
 	}
 	ps, err := projects.Rename(d.projects, i, d.projectName)
 	if err != nil {
+		d.projectError = err.Error()
+		return
+	}
+	if err := toolhost.SetProjectPrompt(ps[i], d.projectPrompt); err != nil {
 		d.projectError = err.Error()
 		return
 	}

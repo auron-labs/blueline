@@ -89,3 +89,36 @@ func TestAgentPromptPointsAtProjectGuidance(t *testing.T) {
 		t.Fatalf("the prompt must point at the project's SKILL.md without inlining it:\n%s", got)
 	}
 }
+
+func TestAgentPromptIncludesProjectPrompt(t *testing.T) {
+	root := t.TempDir()
+	project := &projects.Project{Name: "App", Path: root}
+	build := func() (string, error) {
+		out, _, err := buildAgentPrompt(filepath.Join(root, ".blueline", "home.ble"), project, nil, nil, nil, "design it", "", "")
+		return out, err
+	}
+	if out, err := build(); err != nil || strings.Contains(out, "PROMPT.md") {
+		t.Fatalf("prompt mentions a missing PROMPT.md: %v\n%s", err, out)
+	}
+	if err := SetProjectPrompt(*project, "Always use the brand blue."); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := build(); err != nil || !strings.Contains(out, "Always use the brand blue.") {
+		t.Fatalf("prompt lacks the project prompt: %v\n%s", err, out)
+	}
+	if err := SetProjectPrompt(*project, strings.Repeat("x", ProjectPromptLimit+1)); err == nil {
+		t.Fatal("saved a prompt over the cap")
+	}
+	if err := os.WriteFile(filepath.Join(root, ".blueline", "PROMPT.md"), []byte(strings.Repeat("x", ProjectPromptLimit+1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := build(); err == nil || !strings.Contains(err.Error(), "at most") {
+		t.Fatalf("an oversized PROMPT.md must fail the turn clearly: %v", err)
+	}
+	if err := SetProjectPrompt(*project, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".blueline", "PROMPT.md")); !os.IsNotExist(err) {
+		t.Fatalf("blank prompt kept its file: %v", err)
+	}
+}
