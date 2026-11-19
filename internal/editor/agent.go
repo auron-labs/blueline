@@ -26,6 +26,8 @@ type agentMessage struct {
 	Role  string      `json:"role"`
 	Text  string      `json:"text"`
 	Steps []agentStep `json:"-"` // what the agent said and did before its closing message
+	// Changed holds the designs the turn changed. Only the latest turn keeps it.
+	Changed []string `json:"-"`
 }
 
 // agentStep is one thing the agent did during a turn: say something (text) or call a tool.
@@ -274,6 +276,9 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversa
 						a.agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors, markdownOptions)
 						text, _ := linkDesigns(message.Text, a.nav.designs, false)
 						markdown.View(c, text, markdownOptions).FillWidth()
+						if len(message.Changed) > 0 {
+							a.agentChanged(c, message.Changed, colors)
+						}
 					}
 				})
 			}
@@ -434,7 +439,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	}
 	steps := p.live
 	p.running, p.cancel, p.turn, p.live, p.pending = false, nil, "", nil, nil
-	appTools.EndTurn(token)
+	changed := appTools.EndTurn(token)
 	// Other windows in the project were waiting on this turn; nothing else
 	// would redraw them to enable their Send.
 	appTools.InvalidateSessions()
@@ -461,7 +466,10 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 		text = "Done."
 	}
 	p.notice = ""
-	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: text, Steps: steps})
+	for i := range conversation.messages {
+		conversation.messages[i].Changed = nil
+	}
+	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: text, Steps: steps, Changed: changed})
 	conversation.save()
 	if !errors.Is(err, context.Canceled) {
 		p.notifyAgent("The agent has finished", text)

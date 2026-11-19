@@ -7,7 +7,10 @@ import (
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
 	"context"
+	"encoding/json"
+	"github.com/egoist/mygo/ui"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -88,5 +91,82 @@ func TestAgentPromptListsCanvasSelectionOnlyWhenPresent(t *testing.T) {
 	}
 	if got := summarizeLayers(append(layers, layers[0], layers[0])); !strings.HasSuffix(got, "+1 more") {
 		t.Errorf("summary=%q", got)
+	}
+}
+
+// A finished turn lists the designs it changed under its reply, and the list
+// belongs to that turn alone.
+func TestFinishedTurnListsChangedDesigns(t *testing.T) {
+	project := projects.Project{Name: "P", Path: t.TempDir()}
+	path := func(name string) string { return filepath.Join(project.Path, ".blueline", name+".ble") }
+	sessions := map[string]*session.Session{}
+	h := newTestHost(nil)
+	saved := appTools
+	appTools = h
+	t.Cleanup(func() { appTools = saved })
+
+	fakeNotifications(t, false)
+	w := &editorWindow{}
+	w.shown = func() documentHandle { return nil }
+	space := w.openSpace(project.Path, "P")
+	space.agent.setProviders([]agent.Provider{{Name: "First · ACP"}}, nil)
+	selected := ""
+	var apps []*editorApp
+	for _, name := range []string{"home", "profile", "untouched"} {
+		p := path(name)
+		s := session.New(ble.NewDocument())
+		sessions[name] = s
+		h.RegisterSession("", p, s)
+		doc := &harnessDocument{state: mygo.DocumentState{Name: name + ".ble", Path: p}, onSelect: func() { selected = p }}
+		app := &editorApp{space: space, doc: doc, cv: newCanvas(ble.NewDocument()), nav: editorNavigation{current: &project, path: p}}
+		space.tabs = append(space.tabs, app)
+		apps = append(apps, app)
+	}
+	a := apps[0]
+	a.syncAgentScope()
+	conversation := space.agent.conversation()
+
+	turn := func(designs ...string) {
+		t.Helper()
+		token, _, err := h.StartTurn(context.Background(), toolhost.TurnStart{Project: &project, Design: path("home"), Request: "tidy"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		space.agent.running, space.agent.turn = true, token
+		for _, name := range designs {
+			input := `{"filePath":` + strconv.Quote(path(name)) + `,"input":"doc.create('rectangle',{width:10,height:10})"}`
+			if _, err := h.Serve(token, "", "execute", json.RawMessage(input)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		a.finishAgent(context.Background(), conversation, token, "Done", nil)
+	}
+	render := func() *ui.Tester {
+		return ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
+	}
+
+	var view *ui.Tester
+	turn("home", "profile")
+	view = render()
+	if !view.HasText("Changed") || !view.HasText("home.ble") || !view.HasText("profile.ble") || view.HasText("untouched.ble") {
+		t.Fatalf("changed list: %v", view.Texts())
+	}
+	if err := view.Click("Open profile.ble"); err != nil {
+		t.Fatal(err)
+	}
+	if selected != path("profile") {
+		t.Fatalf("clicking an entry selected %q", selected)
+	}
+
+	turn("untouched")
+	view = render()
+	if view.HasText("home.ble") || view.HasText("profile.ble") || !view.HasText("untouched.ble") {
+		t.Fatalf("the next turn kept the earlier list: %v", view.Texts())
+	}
+
+	turn()
+	view = render()
+	if view.HasText("Changed") {
+		t.Fatalf("a turn that changed nothing lists designs: %v", view.Texts())
 	}
 }
