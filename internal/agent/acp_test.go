@@ -152,9 +152,14 @@ func TestBluelineToolRecognition(t *testing.T) {
 		{"claude meta", acp.ToolCallUpdate{Title: str("Execute"), Meta: map[string]json.RawMessage{"claudeCode": json.RawMessage(`{"toolName":"mcp__blueline__save"}`)}}, "save"},
 		{"another server", acp.ToolCallUpdate{Title: str("mcp__other__execute")}, ""},
 		{"shell", acp.ToolCallUpdate{Title: str("Run a command")}, ""},
-		{"unknown form", acp.ToolCallUpdate{Title: str("blueline/execute")}, ""},
+		{"title is never trusted", acp.ToolCallUpdate{Title: str("blueline/execute")}, ""},
+		{"double underscore", acp.ToolCallUpdate{Name: str("blueline__execute"), Title: str("Execute")}, "execute"},
+		{"slash", acp.ToolCallUpdate{Name: str("blueline/save"), Title: str("Save")}, "save"},
+		{"colon in claude meta", acp.ToolCallUpdate{Meta: map[string]json.RawMessage{"claudeCode": json.RawMessage(`{"toolName":"blueline:save"}`)}}, "save"},
+		{"qualified but not a served tool", acp.ToolCallUpdate{Name: str("blueline__rm_rf")}, ""},
+		{"bare name", acp.ToolCallUpdate{Name: str("execute")}, ""},
 	} {
-		if got := bluelineToolName(tc.call); got != tc.want {
+		if got := bluelineToolName(tc.call, []string{"execute", "save"}); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -612,4 +617,28 @@ func checkClaudeMeta(params json.RawMessage) error {
 		return fmt.Errorf("instructions not sent as the system prompt: %q", meta.SystemPrompt.Append)
 	}
 	return nil
+}
+
+func TestRequestPermissionAllowsServerQualifiedBluelineTools(t *testing.T) {
+	str := func(s string) *string { return &s }
+	client := &agentACPClient{}
+	client.begin(context.Background(), func(error) {}, Request{Tools: ToolServer{Tools: []string{"execute", "save"}}})
+	options := []acp.PermissionOption{
+		{OptionId: "allow", Kind: acp.PermissionOptionKindAllowOnce, Name: "Allow"},
+		{OptionId: "reject", Kind: acp.PermissionOptionKindRejectOnce, Name: "Reject"},
+	}
+	ask := func(call acp.ToolCallUpdate) acp.RequestPermissionResponse {
+		response, err := client.RequestPermission(context.Background(), acp.RequestPermissionRequest{ToolCall: call, Options: options})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response
+	}
+	if got := ask(acp.ToolCallUpdate{Name: str("blueline__execute"), Title: str("blueline: execute")}); got.Outcome.Selected == nil || got.Outcome.Selected.OptionId != "allow" {
+		t.Fatalf("Blueline's tool was not allowed: %+v", got.Outcome)
+	}
+	// No one is listening, so anything not auto-allowed is cancelled.
+	if got := ask(acp.ToolCallUpdate{Title: str("Run rm -rf build"), Kind: new(acp.ToolKindExecute)}); got.Outcome.Cancelled == nil {
+		t.Fatalf("shell command was not refused: %+v", got.Outcome)
+	}
 }

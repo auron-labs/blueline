@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	acp "github.com/caelis-labs/acp-go-sdk"
@@ -40,7 +41,7 @@ func (c *agentACPClient) RequestPermission(_ context.Context, req acp.RequestPer
 		return acp.RequestPermissionResponse{}, false
 	}
 	cancelled := acp.RequestPermissionResponse{Outcome: acp.NewRequestPermissionOutcomeCancelled()}
-	if bluelineToolName(req.ToolCall) != "" {
+	if bluelineToolName(req.ToolCall, c.servedTools()) != "" {
 		if response, ok := selected(acp.PermissionOptionKindAllowOnce); ok {
 			return response, nil
 		}
@@ -72,12 +73,13 @@ func (c *agentACPClient) RequestPermission(_ context.Context, req acp.RequestPer
 }
 
 // bluelineToolName returns the Blueline tool a call names, or "" when it is not
-// recognisably one. ACP does not standardise MCP tool names; agents that
-// report Claude Code's `mcp__<server>__<tool>` form are recognised, and any
-// other form is asked about like any other action. Titles are not trusted:
-// adapters put shell commands there.
-func bluelineToolName(call acp.ToolCallUpdate) string {
-	prefix := "mcp__" + toolServerName + "__"
+// recognisably one. ACP does not standardise MCP tool names. Claude Code's
+// `mcp__<server>__<tool>` form is trusted as is; other agents qualify the tool
+// with the server in their own way (`blueline__execute`, `blueline/execute`),
+// so those forms must also name a tool the server offers. A bare tool name is
+// not enough: it cannot be told from a built-in of the same name. Titles are
+// not trusted: adapters put shell commands there.
+func bluelineToolName(call acp.ToolCallUpdate, served []string) string {
 	names := []string{}
 	if call.Name != nil {
 		names = append(names, *call.Name)
@@ -89,8 +91,13 @@ func bluelineToolName(call acp.ToolCallUpdate) string {
 		names = append(names, claude.ToolName)
 	}
 	for _, name := range names {
-		if tool, ok := strings.CutPrefix(name, prefix); ok && tool != "" {
+		if tool, ok := strings.CutPrefix(name, "mcp__"+toolServerName+"__"); ok && tool != "" {
 			return tool
+		}
+		for _, separator := range []string{"__", "/", ":", "."} {
+			if tool, ok := strings.CutPrefix(name, toolServerName+separator); ok && slices.Contains(served, tool) {
+				return tool
+			}
 		}
 	}
 	return ""

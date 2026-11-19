@@ -23,14 +23,15 @@ type agentACPClient struct {
 	messageID string          // the message chunks currently belong to
 	ctx       context.Context // the prompt's; ends when the turn is stopped
 	permit    Permit
-	paused    bool // between turns of a kept session, when nothing is shown
+	tools     []string // the Blueline tools this turn's agent was given
+	paused    bool     // between turns of a kept session, when nothing is shown
 }
 
 // begin readies the client for a turn of a session that may have run others.
 func (c *agentACPClient) begin(ctx context.Context, cancel context.CancelCauseFunc, req Request) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.ctx, c.cancel, c.emit, c.permit = ctx, cancel, req.OnEvent, req.Permit
+	c.ctx, c.cancel, c.emit, c.permit, c.tools = ctx, cancel, req.OnEvent, req.Permit, req.Tools.Tools
 	c.text.Reset()
 	c.messageID, c.paused = "", false
 }
@@ -50,6 +51,12 @@ func (c *agentACPClient) setSession(id acp.SessionId) {
 }
 
 // turn is what the current turn's permission requests are decided with.
+func (c *agentACPClient) servedTools() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.tools
+}
+
 func (c *agentACPClient) turn() (context.Context, Permit) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
