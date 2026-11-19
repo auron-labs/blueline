@@ -50,8 +50,9 @@ type editorApp struct {
 	agent             agentPanel // the panel of an editor outside a window, as in tests
 	space             *workspace // the project workspace the design is a tab of
 	sidebarTab        string
-	fontsDismissed    bool   // the Project tab's missing-fonts notice was closed
-	inspectorTab      string // "" or "Properties" is the selection's properties; see inspectorTabs
+	canvasWidth       float32 // the canvas's width in the last frame, which limits how wide a panel may be dragged
+	fontsDismissed    bool    // the Project tab's missing-fonts notice was closed
+	inspectorTab      string  // "" or "Properties" is the selection's properties; see inspectorTabs
 	todos             todosState
 	inspectorSettings bool
 	catalogue         catalogueState
@@ -141,7 +142,10 @@ func (a *editorApp) sidebar(c *ui.Context) {
 	if a.cv.comments.reveal {
 		a.cv.comments.reveal, a.sidebarTab = false, "Comments"
 	}
-	ui.Column(c).Width(352).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 1, 0, 0).Children(func() {
+	ui.Column(c).Width(sidebarSize.width(appPrefs.SidebarWidth)).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 1, 0, 0).Children(func() {
+		if a.resizeHandle(c, "sidebar-resize", "Resize left sidebar", sidebarSize, &appPrefs.SidebarWidth, true) {
+			appPrefs.save()
+		}
 		ui.Row(c).FillWidth().Padding(8).Gap(2).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 			for _, tab := range []struct {
 				name string
@@ -647,6 +651,7 @@ func (a *editorApp) canvas(c *ui.Context) {
 			Focusable().
 			Cursor(a.cv.cursor).
 			Label("Design canvas")
+		a.canvasWidth = el.Bounds().W
 		// A held key's release goes elsewhere once the canvas loses focus.
 		if !el.Focused() {
 			a.cv.spaceDown, a.cv.zoomDown = false, false
@@ -1046,7 +1051,10 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 
 func (a *editorApp) inspector(c *ui.Context) {
 	p := appPalette(c)
-	ui.Column(c).Width(384).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).Children(func() {
+	ui.Column(c).Width(inspectorSize.width(appPrefs.InspectorWidth)).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).Children(func() {
+		if a.resizeHandle(c, "inspector-resize", "Resize inspector", inspectorSize, &appPrefs.InspectorWidth, false) {
+			appPrefs.save()
+		}
 		a.inspectorTabBar(c)
 		tab := a.rightTab()
 		if tab == "Project" {

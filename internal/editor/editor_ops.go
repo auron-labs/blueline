@@ -35,6 +35,9 @@ type prefs struct {
 	ReduceMotion bool    `json:"reduceMotion"`
 	Appearance   string  `json:"appearance"` // "system" | "light" | "dark"
 
+	SidebarWidth   float32 `json:"sidebarWidth,omitempty"`   // left sidebar width; 0 is the default
+	InspectorWidth float32 `json:"inspectorWidth,omitempty"` // inspector width; 0 is the default
+
 	DefaultAgent string                 `json:"defaultAgent,omitempty"` // agent provider new Agent panels start with
 	AgentChoices map[string]agentChoice `json:"agentChoices,omitempty"` // model and effort per agent provider
 	PinnedModels map[string][]string    `json:"pinnedModels,omitempty"` // models pinned to the top of the model menu per agent provider

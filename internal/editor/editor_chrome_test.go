@@ -270,3 +270,49 @@ func TestEditorChromeRenderedArtifacts(t *testing.T) {
 	tt.Frame()
 	save("editor-inspector-dark")
 }
+
+func TestPanelEdgesResizeWithinBoundsAndPersist(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	_, tt := newChromeTester(t, 1440, 900)
+	tt.Frame()
+	drag := func(label string, dx float32) {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("%s is missing", label)
+		}
+		x, y := r.X+r.W/2, r.Y+r.H/2
+		tt.Press(x, y)
+		tt.Move(x+dx/2, y)
+		tt.Move(x+dx, y)
+		tt.Release(x+dx, y)
+		tt.Frame()
+	}
+	before, _ := tt.Find("Resize left sidebar")
+	drag("Resize left sidebar", 60)
+	if after, _ := tt.Find("Resize left sidebar"); after.X != before.X+60 {
+		t.Fatalf("sidebar edge moved from %v to %v, want +60", before.X, after.X)
+	}
+	if got := appPrefs.SidebarWidth; got != sidebarSize.def+60 {
+		t.Fatalf("sidebar width = %v, want %v", got, sidebarSize.def+60)
+	}
+	drag("Resize left sidebar", -1000)
+	if got := appPrefs.SidebarWidth; got != sidebarSize.min {
+		t.Fatalf("sidebar width = %v, want the minimum %v", got, sidebarSize.min)
+	}
+	drag("Resize inspector", -50)
+	if got := appPrefs.InspectorWidth; got != inspectorSize.def+50 {
+		t.Fatalf("inspector width = %v, want %v", got, inspectorSize.def+50)
+	}
+	drag("Resize inspector", -2000)
+	if got := appPrefs.InspectorWidth; got != inspectorSize.max {
+		t.Fatalf("inspector width = %v, want the maximum %v", got, inspectorSize.max)
+	}
+	wantSidebar, wantInspector := appPrefs.SidebarWidth, appPrefs.InspectorWidth
+	appPrefs.SidebarWidth, appPrefs.InspectorWidth = 0, 0
+	loadPrefs()
+	if appPrefs.SidebarWidth != wantSidebar || appPrefs.InspectorWidth != wantInspector {
+		t.Fatalf("reloaded widths = %v, %v; want %v, %v", appPrefs.SidebarWidth, appPrefs.InspectorWidth, wantSidebar, wantInspector)
+	}
+}
