@@ -71,6 +71,13 @@ func (a *editorApp) startNavigation() {
 			case path = <-n.refresh:
 				forced = true
 			case <-ticker.C:
+				// Only the design the window shows needs to watch for
+				// changes on disk; a hidden tab's own changes force their
+				// refresh, and it catches up on the first tick after it
+				// is shown again.
+				if docs.ForWindow(a.win) != a.doc {
+					continue
+				}
 			}
 			registered, err := projects.Load()
 			projectsLoaded := err == nil

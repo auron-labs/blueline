@@ -328,6 +328,7 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	stopVersions := trackVersions(doc)
 	doc.OnSelect(func() {
 		s.last, w.home = doc, false
+		app.refreshNavigation(doc.Path())
 		w.retitle()
 		w.win.Invalidate()
 	})
