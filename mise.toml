@@ -18,8 +18,8 @@ depends = ["build"]
 run = "./bin/blueline"
 
 [tasks.dev]
-description = "Run the app from source with BLUELINE_CLI pointing at bin/blueline-cli"
-run = "go build -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli && BLUELINE_CLI=\"$PWD/bin/blueline-cli\" go run -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" ./cmd/blueline"
+description = "Run the app from source with live reload, signed so macOS keeps its permissions, and BLUELINE_CLI pointing at bin/blueline-cli"
+run = "go build -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli && MYGO_LDFLAGS=\"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" BLUELINE_CLI=\"$PWD/bin/blueline-cli\" go run github.com/egoist/mygo/cmd/mygo dev"
 shell = "bash -c"
 
 [tasks."build:e2e"]

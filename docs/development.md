@@ -32,7 +32,7 @@ go build -o bin/blueline-cli ./cmd/blueline-cli
 | --- | --- |
 | `mise run build` | Builds `bin/blueline` and `bin/blueline-cli`. |
 | `mise run run` | Builds, then runs `bin/blueline`. |
-| `mise run dev` | Runs the app from source with `BLUELINE_CLI` pointing at a fresh `bin/blueline-cli`. |
+| `mise run dev` | Runs the app from source with live reload (`mygo dev`) and `BLUELINE_CLI` pointing at a fresh `bin/blueline-cli`. On macOS it signs the development app with your Apple Development identity so Screen Recording stays allowed across builds; without one it is signed ad hoc and needs the permission again after every build. |
 | `mise run dist` | Packages `dist/<os>-<arch>/Blueline.app` with `blueline-cli` bundled inside it. Also copies the same `blueline-cli` to `dist/<os>-<arch>/blueline-cli`. Both ship the icon sets' licences from `docs/third-party`. |
 | `mise run install` | Runs `dist` signed with `BLUELINE_SIGN_IDENTITY` (default: your Apple Development identity, so macOS keeps Screen Recording allowed across installs; without one the app is signed ad hoc), replaces `Blueline.app` in `BLUELINE_APP_DIR` (default `/Applications`), and links `blueline-cli` into `BLUELINE_BIN_DIR` (default `~/.local/bin`). On Linux and Windows (under Git Bash) it builds only `blueline-cli` into `BLUELINE_BIN_DIR`. |
 | `mise run test` | Runs `go test ./...` with a temporary `HOME`. |
