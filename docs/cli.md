@@ -61,7 +61,7 @@ The app does the same when you drop a `.pen` file on an editor window, choose it
 MCP, the Model Context Protocol, lets a tool call Blueline's design tools. To use it from an external client such as Claude Code or Cursor:
 
 1. [Install the command](#install-the-command).
-2. Configure the client to run `blueline-cli mcp` over stdio. For clients that read a project's `.mcp.json`, such as Claude Code, run `blueline-cli mcp install` in the project folder, or pass `--project dir`. It adds a `blueline` server to the file, creating it when missing, and leaves the other servers alone. If a `blueline` server is already there, it changes nothing.
+2. Configure the client to run `blueline-cli mcp` over stdio. For clients that read a project's `.mcp.json`, such as Claude Code, run `blueline-cli mcp install` in the project folder, or pass `--project dir`. Inside a git repository it writes the `.mcp.json` at the repository root (the main worktree's folder for a linked worktree), wherever in the repository you run it. It adds a `blueline` server to the file, creating it when missing, and leaves the other servers alone. If a `blueline` server is already there, it changes nothing.
 
 When the Blueline app is running, the command passes each call to it, so edits appear live in the open editor and can be undone there. A client acts on the project it was started in when that project is registered in Blueline, and otherwise on the focused project.
 

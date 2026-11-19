@@ -86,6 +86,27 @@ func TestMCPInstallRefusesInvalidJSON(t *testing.T) {
 	}
 }
 
+func TestMCPInstallWritesToTheRepositoryRoot(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "a", "b")
+	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(sub)
+	if _, _, code := runCLI(t, "", "mcp", "install"); code != 0 {
+		t.Fatalf("code=%d", code)
+	}
+	if readServers(t, filepath.Join(root, ".mcp.json"))["blueline"] == nil {
+		t.Fatal("no blueline server at the repository root")
+	}
+	if _, err := os.Stat(filepath.Join(sub, ".mcp.json")); !os.IsNotExist(err) {
+		t.Fatalf("wrote .mcp.json in the current directory: %v", err)
+	}
+}
+
 func TestMCPUnknownSubcommand(t *testing.T) {
 	if _, _, code := runCLI(t, "", "mcp", "bogus"); code != 2 {
 		t.Fatalf("code=%d", code)

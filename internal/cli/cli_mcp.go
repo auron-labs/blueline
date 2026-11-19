@@ -3,6 +3,7 @@ package cli
 import (
 	"blueline/internal/errreport"
 	"blueline/internal/mcpserver"
+	"blueline/internal/projects"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,9 +38,23 @@ client's user is asked for the folder.`,
 	cmd.AddCommand(&cobra.Command{
 		Use:   "install [--project dir]",
 		Short: "Add the MCP server to the project's .mcp.json",
-		Args:  cobra.NoArgs,
+		Long: `Adds the MCP server to .mcp.json in the git repository holding the
+current directory (the main worktree's folder for a linked worktree), or in
+the current directory outside a repository, unless --project is given.`,
+		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			path := filepath.Join(project, ".mcp.json")
+			dir := project
+			if dir == "" {
+				cwd, err := os.Getwd()
+				if err != nil {
+					return failed("mcp install", err)
+				}
+				dir = cwd
+				if root := projects.GitRoot(cwd); root != "" {
+					dir = root
+				}
+			}
+			path := filepath.Join(dir, ".mcp.json")
 			added, err := installMCPServer(path)
 			if err != nil {
 				errreport.Capture(err)
