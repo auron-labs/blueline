@@ -243,6 +243,20 @@ func (a *editorApp) browserNavigation(c *ui.Context, p chromePalette) {
 		page = b.view.Page()
 		canBack, canForward = page.CanGoBack(), page.CanGoForward()
 	}
+	// A mouse's back and forward buttons arrive as these keys. The harness
+	// stand-in has no page to step.
+	if page != nil {
+		c.OnWindowShortcut(0, ui.KeyBack, func() {
+			if canBack {
+				page.GoBack()
+			}
+		})
+		c.OnWindowShortcut(0, ui.KeyForward, func() {
+			if canForward {
+				page.GoForward()
+			}
+		})
+	}
 	ui.Row(c).FillWidth().Padding(8, 12).Gap(4).AlignItems(ui.Center).Children(func() {
 		outlinedIconButton(c, p, lucide.ArrowLeft(), "Back").Disabled(!canBack).OnClick(func() { page.GoBack() })
 		outlinedIconButton(c, p, lucide.ArrowRight(), "Forward").Disabled(!canForward).OnClick(func() { page.GoForward() })
