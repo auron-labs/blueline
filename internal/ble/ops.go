@@ -39,6 +39,8 @@ type Workspace struct {
 	// snapshot, which replaces every node.
 	OnRestore      func()
 	OnHistoryError func(error)
+	// OnHistoryStep fires after an undo or redo has changed the document.
+	OnHistoryStep func()
 }
 
 type txn struct {
@@ -301,6 +303,9 @@ func (w *Workspace) Undo() bool {
 	w.edited, w.editedAll = nil, true
 	w.Dirty = true
 	w.Doc.touch()
+	if w.OnHistoryStep != nil {
+		w.OnHistoryStep()
+	}
 	if w.OnChange != nil {
 		w.OnChange()
 	}
@@ -324,6 +329,9 @@ func (w *Workspace) Redo() bool {
 	w.edited, w.editedAll = nil, true
 	w.Dirty = true
 	w.Doc.touch()
+	if w.OnHistoryStep != nil {
+		w.OnHistoryStep()
+	}
 	if w.OnChange != nil {
 		w.OnChange()
 	}

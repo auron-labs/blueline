@@ -84,6 +84,7 @@ func trackVersions(doc *mygo.Document[*ble.Document]) (stop func()) {
 			return
 		}
 		recordDocumentVersion(doc, history.Autosaved)
+		pruneImages(doc.Content().Dir())
 	})
 }
 

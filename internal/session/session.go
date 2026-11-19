@@ -59,6 +59,10 @@ type Session struct {
 	// layoutGen counts invalidations; the painted scene is valid for one value.
 	layoutGen uint64
 
+	// pruned holds stored images deleted from disk, by file name, until an
+	// undo or redo needs them again.
+	pruned map[string][]byte
+
 	// agentMarks are layers an agent tool call just read or changed; see
 	// agent_marks.go. agentResolved caches their layers for agentResolvedGen.
 	agentMarks       []AgentMark
@@ -85,6 +89,7 @@ func New(doc *ble.Document) *Session {
 		s.AfterEdit()
 	}
 	s.WS.OnRestore = s.InvalidateLayout
+	s.WS.OnHistoryStep = s.restorePruned
 	s.LoadDocumentFonts()
 	s.WS.OnHistoryError = func(err error) {
 		errreport.Capture(err)

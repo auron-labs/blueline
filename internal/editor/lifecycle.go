@@ -359,12 +359,15 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 }
 
 // pruneImages deletes the stored images in dir that no design there uses any
-// more, once a design has closed. Open designs count with their unsaved edits.
+// more, after a design has saved or closed. Open designs count with their
+// unsaved edits, and keep what was deleted so undoing back to a layer that
+// uses it stores the image again.
 func pruneImages(dir string) {
 	if dir == "" {
 		return
 	}
 	var open [][]byte
+	var sessions []*session.Session
 	for _, app := range allEditors() {
 		if app.cv.Doc.Dir() != dir {
 			continue
@@ -375,11 +378,21 @@ func pruneImages(dir string) {
 			return
 		}
 		open = append(open, data)
+		sessions = append(sessions, app.cv.Session)
 	}
 	go func() {
 		defer errreport.Recover()
-		if err := session.PruneImages(dir, open...); err != nil {
+		removed, err := session.PruneImages(dir, open...)
+		if err != nil {
 			errreport.Capture(err)
 		}
+		if len(removed) == 0 {
+			return
+		}
+		mygo.RunOnMain(func() {
+			for _, s := range sessions {
+				s.KeepPruned(removed)
+			}
+		})
 	}()
 }
