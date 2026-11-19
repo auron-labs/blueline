@@ -116,7 +116,10 @@ func Run() error {
 
 	serveToolSocket()
 
-	mygo.App.OnDidBecomeActive(clearAgentBadge)
+	mygo.App.OnDidBecomeActive(func() {
+		clearAgentBadge()
+		clearSeenReply()
+	})
 	// Designs restored or opened at launch arrive after the window, and
 	// show in place of Home.
 	mygo.App.WhenReady(func() { openAppWindow() })

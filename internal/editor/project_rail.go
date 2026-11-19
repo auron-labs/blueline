@@ -112,7 +112,7 @@ func (w *editorWindow) projectRail(c *ui.Context, active *workspace) {
 
 // projectTile is a project's initials on its colour. Projects not shown are
 // dimmed; the one shown has a bar at the rail's edge. A dot at the corner
-// shows a running agent turn, else unsaved changes.
+// shows an agent reply not yet seen, else a running turn, else unsaved changes.
 func (w *editorWindow) projectTile(c *ui.Context, s *workspace, active bool) {
 	p, agent := appPalette(c), appAgentPalette(c)
 	name := s.title()
@@ -128,6 +128,8 @@ func (w *editorWindow) projectTile(c *ui.Context, s *workspace, active bool) {
 		tile.OnClick(func() { w.switchTo(s) })
 		dot := ui.Color{}
 		switch {
+		case s.unseenReply:
+			dot = p.danger
 		case s.running():
 			dot = p.accent
 		case s.edited():

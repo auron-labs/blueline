@@ -41,6 +41,29 @@ func clearAgentBadge() {
 	setBadge(0)
 }
 
+// markUnseenReply flags the project for the rail when the person is not
+// looking at it: another project or Home is shown, or the app is in the
+// background.
+func (s *workspace) markUnseenReply() {
+	if s == nil {
+		return
+	}
+	if s.window.active() != s || s.window.home || appInBackground() {
+		s.unseenReply = true
+	}
+}
+
+// clearSeenReply clears the flag of the project the window shows once the
+// app is active again.
+func clearSeenReply() {
+	if appWindow == nil || appWindow.home {
+		return
+	}
+	if s := appWindow.active(); s != nil {
+		s.unseenReply = false
+	}
+}
+
 // notifyAgent runs on the UI thread. The ID is stable per panel, so a newer
 // notification replaces the one it follows.
 func (p *agentPanel) notifyAgent(title, body string) {

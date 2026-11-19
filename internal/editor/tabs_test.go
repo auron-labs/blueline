@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"context"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -205,5 +206,43 @@ func TestClosingAProjectFromItsTileMenu(t *testing.T) {
 	chooseContextItem(t, tt, "Project b", "Close other projects")
 	if len(w.spaces) != 1 || w.spaces[0].name != "b" {
 		t.Fatalf("closing the other projects left %d", len(w.spaces))
+	}
+}
+
+func TestReplyInAnotherProjectIsFlaggedUntilItIsShown(t *testing.T) {
+	fakeNotifications(t, false)
+	w := railWindow(map[string][]string{"a": {"a1.ble"}, "b": {"b1.ble"}}, "a", "b")
+	a, b := w.spaces[0], w.spaces[1]
+	if w.active() != a {
+		t.Fatal("project a is not shown")
+	}
+	finish := func(s *workspace) {
+		s.agent.running = true
+		s.tabs[0].finishAgent(context.Background(), s.agent.conversation(), "", "Done", nil)
+	}
+
+	finish(a)
+	if a.unseenReply {
+		t.Fatal("a reply in the project being watched was flagged")
+	}
+	finish(b)
+	if !b.unseenReply || a.unseenReply {
+		t.Fatalf("flags after a reply in project b: a=%v b=%v", a.unseenReply, b.unseenReply)
+	}
+	w.switchTo(b)
+	if b.unseenReply {
+		t.Fatal("showing the project kept its flag")
+	}
+
+	appInBackground = func() bool { return true }
+	finish(b)
+	if !b.unseenReply {
+		t.Fatal("a reply while the app was in the background was not flagged")
+	}
+	appWindow = w
+	t.Cleanup(func() { appWindow = nil })
+	clearSeenReply()
+	if b.unseenReply {
+		t.Fatal("the flag outlived the app becoming active")
 	}
 }

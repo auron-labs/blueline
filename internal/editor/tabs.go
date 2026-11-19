@@ -42,6 +42,9 @@ type workspace struct {
 	opening bool
 	// closing tells that the project leaves the rail once its designs close.
 	closing bool
+	// unseenReply tells that the agent finished a turn while the person was not
+	// looking at the project.
+	unseenReply bool
 }
 
 // editorWindow is the native window, Home and the workspaces, in the order
@@ -241,6 +244,7 @@ func (w *editorWindow) active() *workspace {
 // switchTo shows the design s last showed. A project with no design open
 // opens one, and the window shows it once it is in.
 func (w *editorWindow) switchTo(s *workspace) {
+	s.unseenReply = false
 	s.remember()
 	if s.last != nil {
 		s.last.Select()
