@@ -39,13 +39,15 @@ func (s *canvas) ImportImageFile(src string) error {
 
 // imagePlacement says how an imported bitmap becomes a node: the node is the
 // bitmap's pixel size divided by scale, shrunk to fit maxDim when that is
-// set, and centred on at when that is set (else put in free space beside the content). The layer is called name, or
-// the file's name when that is empty.
+// set, and put in free space beside the content. The layer is selected when
+// selectNew is set. The layer is called name, or the file's name when that is
+// empty.
 type imagePlacement struct {
 	scale  float64
 	maxDim float64
-	at     *P
 	name   string
+
+	selectNew bool
 }
 
 func (s *canvas) importImage(src string, pl imagePlacement) error {
@@ -63,9 +65,6 @@ func (s *canvas) importImage(src string, pl imagePlacement) error {
 		w, h = w*f, h*f
 	}
 	x, y := s.FreeSpot()
-	if pl.at != nil {
-		x, y = math.Round(pl.at.X-w/2), math.Round(pl.at.Y-h/2)
-	}
 	var id string
 	err = s.WS.Edit("Import image", func(d *ble.Document) error {
 		id = d.NewID("image")
@@ -76,7 +75,7 @@ func (s *canvas) importImage(src string, pl imagePlacement) error {
 		d.AddChild(s.DrawParent(), n)
 		return nil
 	})
-	if err == nil && pl.at != nil {
+	if err == nil && pl.selectNew {
 		err = s.SelectByID([]string{id})
 	}
 	return err

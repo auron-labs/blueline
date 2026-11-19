@@ -32,18 +32,14 @@ func pngScale(data []byte) float64 {
 	return 1
 }
 
-// importCapture imports the screenshot at path at the centre of the view, at
-// logical size. An absent or empty file means the user cancelled.
+// importCapture imports the screenshot at path into free space beside the
+// content, at logical size, and selects it. An absent or empty file means the user cancelled.
 func (s *canvas) importCapture(path string) {
 	data, err := os.ReadFile(path)
 	if err != nil || len(data) == 0 {
 		return
 	}
-	pl := imagePlacement{scale: pngScale(data), name: "Screenshot"}
-	if s.DrawParent() == nil { // the view's centre isn't in an entered container's space
-		centre := s.toDoc(P{s.viewW / 2, s.viewH / 2})
-		pl.at = &centre
-	}
+	pl := imagePlacement{scale: pngScale(data), name: "Screenshot", selectNew: true}
 	if err := s.importImage(path, pl); err != nil {
 		s.Status = err.Error()
 	}

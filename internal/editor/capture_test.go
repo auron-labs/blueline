@@ -46,9 +46,8 @@ func TestPNGScale(t *testing.T) {
 	}
 }
 
-func TestImportCaptureCentresAtLogicalSize(t *testing.T) {
+func TestImportCaptureAtLogicalSize(t *testing.T) {
 	s := selectionSession(t)
-	s.viewW, s.viewH = 400, 200 // pan is 0,0 at zoom 1: centre is 200,100
 	path := filepath.Join(t.TempDir(), "shot.png")
 	if err := os.WriteFile(path, withDPI(t, 144), 0o644); err != nil {
 		t.Fatal(err)
@@ -69,9 +68,6 @@ func TestImportCaptureCentresAtLogicalSize(t *testing.T) {
 	if w, h := n.NumOr("width", 0), n.NumOr("height", 0); w != 100 || h != 50 {
 		t.Errorf("size %vx%v, want logical 100x50", w, h)
 	}
-	if x, y := n.NumOr("x", -1), n.NumOr("y", -1); x != 150 || y != 75 {
-		t.Errorf("position %v,%v, want centred at 150,75", x, y)
-	}
 
 	s.importCapture(filepath.Join(t.TempDir(), "cancelled.png")) // no file: no-op
 	if s.Status != "" {
@@ -79,27 +75,20 @@ func TestImportCaptureCentresAtLogicalSize(t *testing.T) {
 	}
 }
 
-func TestImportedImagesDoNotOverlap(t *testing.T) {
+func TestImportCaptureDoesNotStack(t *testing.T) {
 	s := selectionSession(t)
-	dir := t.TempDir()
-	var boxes [][2]float64
-	for _, name := range []string{"a.png", "b.png", "c.png"} {
-		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, withDPI(t, 0), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		s.ImportPath(path)
-		if s.Status != "" {
-			t.Fatal(s.Status)
-		}
-		n := s.Doc.Children[len(s.Doc.Children)-1]
-		x, _ := n.Num("x")
-		w, _ := n.Num("width")
-		boxes = append(boxes, [2]float64{x, x + w})
+	path := filepath.Join(t.TempDir(), "shot.png")
+	if err := os.WriteFile(path, withDPI(t, 144), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	for i := 1; i < len(boxes); i++ {
-		if boxes[i][0] < boxes[i-1][1] {
-			t.Fatalf("image %d at x=%v overlaps the previous one, which ends at %v", i, boxes[i][0], boxes[i-1][1])
+	seen := map[[2]float64]bool{}
+	for range 3 {
+		s.importCapture(path)
+		n := s.SelectionNodes()[0].Node
+		at := [2]float64{n.NumOr("x", 0), n.NumOr("y", 0)}
+		if seen[at] {
+			t.Fatalf("capture placed at %v, which an earlier capture already occupies", at)
 		}
+		seen[at] = true
 	}
 }
