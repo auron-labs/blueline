@@ -62,6 +62,6 @@ require (
 	star-tex.org/x/tex v0.7.1 // indirect
 )
 
-replace github.com/egoist/mygo => github.com/auron-labs/mygo v0.9.1-0.20261116055624-1bf9ccd60902
+replace github.com/egoist/mygo => github.com/auron-labs/mygo v0.9.1-0.20261119042957-30993a5d3587
 
 tool github.com/egoist/mygo/cmd/mygo
