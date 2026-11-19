@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"blueline/internal/ble"
 	"fmt"
 	"os"
@@ -10,13 +11,27 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/tdewolff/font"
 	"golang.org/x/image/font/sfnt"
 )
 
 const fontsDir = "fonts"
 
-// FontFileExtensions are the font files the text engine loads: TrueType and OpenType only.
-var FontFileExtensions = []string{"ttf", "otf"}
+// FontFileExtensions are the font files a design can import. The text engine
+// loads TrueType and OpenType; WOFF and WOFF2 are unpacked to those first.
+var FontFileExtensions = []string{"ttf", "otf", "woff", "woff2"}
+
+// sfntFont returns the TrueType or OpenType data of a font file, unpacking
+// WOFF and WOFF2 web fonts.
+func sfntFont(data []byte) ([]byte, error) {
+	switch {
+	case bytes.HasPrefix(data, []byte("wOFF")):
+		return font.ParseWOFF(data)
+	case bytes.HasPrefix(data, []byte("wOF2")):
+		return font.ParseWOFF2(data)
+	}
+	return data, nil
+}
 
 // LoadDocumentFonts registers the document's imported fonts with the text
 // engine. The engine has no way to unregister, so a font stays loaded for
@@ -54,6 +69,10 @@ func (s *Session) registerFontFile(src, file string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	data, err = sfntFont(data)
+	if err != nil {
+		return "", fmt.Errorf("%s is not a usable font: %w", filepath.Base(src), err)
+	}
 	parsed, err := sfnt.Parse(data)
 	if err != nil {
 		return "", fmt.Errorf("%s is not a usable font: %w", filepath.Base(src), err)
@@ -76,7 +95,7 @@ func (s *Session) registerFontFile(src, file string) (string, error) {
 // the document and makes it available to text. It returns the family.
 func (s *Session) AddFontFile(src string) (string, error) {
 	if ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(src), ".")); !slices.Contains(FontFileExtensions, ext) {
-		return "", fmt.Errorf("%s: fonts must be .ttf or .otf files", filepath.Base(src))
+		return "", fmt.Errorf("%s: fonts must be .ttf, .otf, .woff or .woff2 files", filepath.Base(src))
 	}
 	file := path.Join(fontsDir, filepath.Base(src))
 	dst := filepath.Join(s.Doc.Dir(), filepath.FromSlash(file))
