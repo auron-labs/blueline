@@ -28,26 +28,25 @@ func TestFontAvailability(t *testing.T) {
 	}
 }
 
-func TestMissingFontNamesTheRequestedFamilyAndFallback(t *testing.T) {
+func TestMissingFontNamesTheRequestedFamily(t *testing.T) {
 	installed := installedFamily(t)
 	cases := []struct {
-		value, family, fallback string
-		missing                 bool
+		value, family string
+		missing       bool
 	}{
 		{value: installed},
 		{value: ""},
-		{value: "Nonexistent Sans", family: "Nonexistent Sans", fallback: "the system font", missing: true},
-		{value: `"Nonexistent Sans", sans-serif`, family: "Nonexistent Sans", fallback: "the system font", missing: true},
-		{value: "Nonexistent Sans, " + installed, family: "Nonexistent Sans", fallback: installed, missing: true},
+		{value: "Nonexistent Sans", family: "Nonexistent Sans", missing: true},
+		{value: `"Nonexistent Sans", sans-serif`, family: "Nonexistent Sans", missing: true},
+		{value: "Nonexistent Sans, " + installed},
+		{value: "Nonexistent Sans, Other Missing, " + installed},
+		{value: "Nonexistent Sans, Other Missing", family: "Nonexistent Sans", missing: true},
 		{value: installed + ", Nonexistent Sans"},
 	}
 	for _, tc := range cases {
 		family, missing := MissingFont(tc.value)
 		if family != tc.family || missing != tc.missing {
 			t.Errorf("%q: got %q missing=%v", tc.value, family, missing)
-		}
-		if missing && FontFallbackName(tc.value) != tc.fallback {
-			t.Errorf("%q: fallback %q, want %q", tc.value, FontFallbackName(tc.value), tc.fallback)
 		}
 	}
 }

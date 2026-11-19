@@ -28,7 +28,7 @@ func (a *editorApp) missingFontNote(c *ui.Context, e *ble.Expanded) {
 	if !missing {
 		return
 	}
-	fontWarning(c, family+" is not installed. Showing "+session.FontFallbackName(value)+".")
+	fontWarning(c, family+" is not installed. Showing the system font.")
 	if _, bound := ble.VarName(bindingValue(e, "fontFamily")); !bound {
 		components.Button(c, "Replace font", components.ButtonSecondary).Label("Replace " + family).OnClick(func() { a.fontPicker.open = true })
 	}

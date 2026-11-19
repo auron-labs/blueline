@@ -56,24 +56,20 @@ func fontStack(value string) []string {
 }
 
 // MissingFont returns the requested family of a fontFamily value when the
-// machine lacks it, so text falls back to another font.
+// machine has none of its families, so text falls back to the system font.
+// A later installed family in the stack renders in its place, so it is not
+// reported.
 func MissingFont(value string) (family string, missing bool) {
 	stack := fontStack(value)
 	if len(stack) == 0 || fontAvailable(stack[0]) {
 		return "", false
 	}
-	return stack[0], true
-}
-
-// FontFallbackName names the font shown in place of a missing family: the
-// next available family of the stack, else the system font.
-func FontFallbackName(value string) string {
-	for _, f := range fontStack(value)[1:] {
-		if fontAvailable(f) && !genericFonts[strings.ToLower(f)] {
-			return f
+	for _, f := range stack[1:] {
+		if installedFonts()[strings.ToLower(f)] {
+			return "", false
 		}
 	}
-	return "the system font"
+	return stack[0], true
 }
 
 type MissingFontUse struct {
