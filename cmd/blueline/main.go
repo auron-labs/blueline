@@ -24,12 +24,14 @@ func run() int {
 	defer errreport.Recover()
 	// Without its own fonts the interface falls back to the system's, which
 	// measure differently on each platform.
+	var notice string
 	if err := fonts.Register(); err != nil {
 		errreport.Capture(err)
 		log.Print(err)
+		notice = "Blueline's fonts did not load, so text may look different. Restart the app; if it persists, reinstall."
 	}
 
-	if err := editor.Run(); err != nil {
+	if err := editor.Run(notice); err != nil {
 		log.Print(err)
 		return 1
 	}

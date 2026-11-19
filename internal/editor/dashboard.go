@@ -157,6 +157,9 @@ func (w *editorWindow) homeView(c *ui.Context) {
 			ui.Column(c).FillWidth().Padding(24).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).FillWidth().MaxWidth(860).Padding(32, 0, 0, 0).Gap(32).Children(func() {
 					d.cliUpdateNotice(c, p)
+					if startupNotice != "" {
+						components.Text(c, startupNotice).FontSize(12).TextColor(p.muted)
+					}
 					if len(d.projects) == 0 {
 						w.firstRun(c)
 						return

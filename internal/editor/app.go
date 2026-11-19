@@ -1527,6 +1527,7 @@ func (a *editorApp) importMenu(m *ui.Menu) {
 
 func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	s := newCanvas(doc.Content())
+	s.Status = startupNotice
 	if p := doc.Path(); p != "" {
 		s.Doc.SetDir(filepath.Dir(p))
 		s.LoadDocumentFonts()

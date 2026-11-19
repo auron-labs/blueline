@@ -71,7 +71,14 @@ func init() {
 	})
 }
 
-func Run() error {
+// startupNotice is a problem found before the window opened that the person
+// should know about, shown on Home and in each design's status message.
+var startupNotice string
+
+// Run opens the app. notice, when set, is shown to the person on Home and in
+// each design's status message.
+func Run(notice string) error {
+	startupNotice = notice
 	loadPrefs()
 	if dir, err := mygo.App.Path(mygo.PathResources); err == nil {
 		toolhost.SetResourceDir(dir)
