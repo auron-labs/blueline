@@ -103,7 +103,7 @@ func openAppWindow() *editorWindow {
 		// The view draws the title bar, naming the project and design shown.
 		TitleBarStyle:        mygo.TitleBarHidden,
 		TitleBarHeight:       titleBarHeight,
-		TrafficLightPosition: &mygo.Point{X: 16, Y: (titleBarHeight - 12) / 2},
+		TrafficLightPosition: &mygo.Point{X: 16, Y: (titleBarHeight - trafficLightSize) / 2},
 	})
 	appWindow = w
 	w.win.OnClosed(func() {
@@ -157,15 +157,32 @@ func (w *editorWindow) view(c *ui.Context) {
 	})
 }
 
-// titleBarHeight is the height of the window's title bar.
-const titleBarHeight = 28
+// titleBarHeight is the height of the title row on Home and of the editor's
+// header. The window controls are centred in it, and being the same in both
+// views they stay put when switching between them.
+const titleBarHeight = 44
+
+// trafficLightSize is the height the window controls are centred by, and
+// trafficLightsRight the room they take when the window reports none.
+const (
+	trafficLightSize   = 12
+	trafficLightsRight = 70
+)
+
+// titleBarInsets are the left and right padding of a row in the title bar:
+// clear of the window controls on the left, and of the window's own controls
+// on the right.
+func titleBarInsets(c *ui.Context) (left, right float32) {
+	bar := c.TitleBar()
+	return max(bar.Left, trafficLightsRight) + 16, bar.Right + 12
+}
 
 // titleBar is the window's title bar on Home, beside the window controls. An
 // editor has the header in its place.
 func (w *editorWindow) titleBar(c *ui.Context) {
 	p := appPalette(c)
-	bar := c.TitleBar()
-	ui.Row(c).FillWidth().Height(max(bar.Height, titleBarHeight)).Padding(0, bar.Right+16, 0, max(bar.Left, 16)).Gap(6).
+	left, right := titleBarInsets(c)
+	ui.Row(c).FillWidth().Height(titleBarHeight).Padding(0, right, 0, left).Gap(6).
 		AlignItems(ui.Center).Background(p.bg).DragWindow().Children(func() {
 		ui.Box(c).Size(8, 8).Radius(2).Background(p.tertiary)
 		components.Text(c, "Blueline").FontSize(12).FontWeight(500).SingleLine()

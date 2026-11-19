@@ -14,8 +14,6 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
-const headerHeight = 44
-
 // headerDragMinWidth keeps a strip of the header free of tabs, so the window
 // can always be grabbed there however many designs are open.
 const headerDragMinWidth = 48
@@ -27,12 +25,12 @@ const headerDragMinWidth = 48
 func (a *editorApp) header(c *ui.Context) {
 	s := a.cv
 	p := appPalette(c)
-	bar := c.TitleBar()
+	left, right := titleBarInsets(c)
 	divider := func() { ui.Column(c).Size(1, 16).Background(p.border) }
 	iconButton := func(icon *ui.SVG, label string) ui.Element {
 		return components.IconButton(c, icon, label, components.IconButtonPlain).Size(28, 28).Radius(6).TextColor(p.muted)
 	}
-	ui.Row(c).FillWidth().Height(headerHeight).Padding(0, bar.Right+12, 0, max(bar.Left, 16)).Gap(4).AlignItems(ui.Center).Background(p.bg).DragWindow().Children(func() {
+	ui.Row(c).FillWidth().Height(titleBarHeight).Padding(0, right, 0, left).Gap(4).AlignItems(ui.Center).Background(p.bg).DragWindow().Children(func() {
 		a.panelToggle(c, lucide.PanelLeft(), "Toggle left sidebar", &s.showLayers)
 		ui.Row(c).Width(8)
 		ui.ScrollHorizontal(c).MinWidth(0).Shrink(1).Height(32).Children(func() {
