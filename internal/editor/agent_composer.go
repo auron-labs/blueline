@@ -5,7 +5,11 @@ package editor
 
 import (
 	"blueline/internal/toolhost"
+	"regexp"
 	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
@@ -94,6 +98,40 @@ func (a *editorApp) agentComposer(c *ui.Context, colors agentPalette, fileOver b
 	if modelChip.Valid() {
 		a.modelMenu(c, modelChip, card)
 	}
+}
+
+// listItem matches a bullet ("- ", "* ", "+ ") or numbered ("1. ", "1) ") list
+// marker at the start of a line, after any indent.
+var listItem = regexp.MustCompile(`^(\s*)(?:([-*+])|(\d+)([.)]))[ \t]+`)
+
+// continueList handles Shift+Enter in a list item: it starts the next item
+// with the following marker, or, when the item is empty, ends the list by
+// removing its marker. It reports false when the caret's line is not a list
+// item, so the field breaks the line itself.
+func (p *agentPanel) continueList(text string) bool {
+	runes := []rune(text)
+	caret := min(max(p.caret, 0), len(runes))
+	before := string(runes[:caret])
+	line := before[strings.LastIndex(before, "\n")+1:]
+	lineStart := caret - utf8.RuneCountInString(line)
+	m := listItem.FindStringSubmatch(line)
+	if m == nil {
+		return false
+	}
+	if strings.TrimSpace(line[len(m[0]):]) == "" {
+		p.completion = &promptEdit{start: lineStart, end: caret}
+		return true
+	}
+	marker := m[1] + m[2] + " "
+	if m[3] != "" {
+		n, err := strconv.Atoi(m[3])
+		if err != nil {
+			return false
+		}
+		marker = m[1] + strconv.Itoa(n+1) + m[4] + " "
+	}
+	p.completion = &promptEdit{start: caret, end: caret, text: "\n" + marker}
+	return true
 }
 
 func composerIconButton(c *ui.Context, colors agentPalette, icon *ui.SVG, label string) ui.Element {

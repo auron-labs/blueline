@@ -41,7 +41,7 @@ The **Codex · CLI** option is also available when `codex` is installed. It uses
 ## Send a request
 
 1. Save the design you want the agent to change.
-2. Type a request in the composer and send it.
+2. Type a request in the composer and send it with Enter (or the send button). Shift+Enter starts a new line; on a bullet (`- `) or numbered (`1.`) line it starts the next item, and on an empty item it ends the list.
 
 For example: "design a sign-in screen and a dashboard as two files using the attached system".
 

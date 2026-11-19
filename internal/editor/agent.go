@@ -63,7 +63,7 @@ type agentPanel struct {
 	mentionIndex                       int
 	caret                              int // caret of the message field when it was last built, in runes
 	recall                             promptRecall
-	completion                         *mentionCompletion
+	completion                         *promptEdit
 	conversations                      []*agentConversation
 	scope                              string // folder the conversations are saved in
 	historyOpen                        bool
@@ -320,16 +320,33 @@ func (a *editorApp) sendBlocked() bool {
 	return strings.TrimSpace(p.prompt) == "" || !hasProvider || p.discovering || p.running || a.agentBusyElsewhere()
 }
 
-// composerKey sends on Cmd/Ctrl+Enter with the same guards as the send
-// button; plain Enter stays a newline (or picks a skill, see skillMenuKey).
+// composerKey sends on Enter (or Cmd/Ctrl+Enter) with the same guards as the
+// send button, unless Enter picks from the skill or @ menu. Shift+Enter breaks
+// the line, continuing a list the line belongs to.
 func (a *editorApp) composerKey(k ui.TextKey) bool {
 	if k.Key == ui.KeyEnter && k.Mods&(ui.Cmd|ui.Ctrl) != 0 {
-		if a.win != nil && !a.sendBlocked() {
-			a.startAgent()
-		}
+		a.sendFromComposer()
 		return true
 	}
-	return a.skillMenuKey(k) || a.mentionMenuKey(k) || a.recallKey(k)
+	if a.skillMenuKey(k) || a.mentionMenuKey(k) {
+		return true
+	}
+	if k.Key == ui.KeyEnter {
+		switch k.Mods { //nolint:exhaustive // other modifiers keep the field's own handling
+		case 0:
+			a.sendFromComposer()
+			return true
+		case ui.Shift:
+			return a.panel().continueList(k.Text())
+		}
+	}
+	return a.recallKey(k)
+}
+
+func (a *editorApp) sendFromComposer() {
+	if a.win != nil && !a.sendBlocked() {
+		a.startAgent()
+	}
 }
 
 func (a *editorApp) startAgent() {

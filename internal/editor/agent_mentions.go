@@ -28,9 +28,9 @@ const (
 // path from the folder the agent works in, which is what the message carries.
 type mentionCandidate struct{ rel, path string }
 
-// mentionCompletion replaces the @word being typed with the chosen path once
-// the message field is built again.
-type mentionCompletion struct {
+// promptEdit replaces a range of the message once the message field is built
+// again: the @word being completed, or the marker a list item continues with.
+type promptEdit struct {
 	start, end int // runes
 	text       string
 }
@@ -127,7 +127,7 @@ func (a *editorApp) chooseMention(c mentionCandidate) {
 	if !ok {
 		return
 	}
-	p.completion = &mentionCompletion{start: start, end: start + 1 + len([]rune(query)), text: "@" + c.rel + " "}
+	p.completion = &promptEdit{start: start, end: start + 1 + len([]rune(query)), text: "@" + c.rel + " "}
 	if !slices.Contains(p.mentions, c.rel) {
 		p.mentions = append(p.mentions, c.rel)
 	}
