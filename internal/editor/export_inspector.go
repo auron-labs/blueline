@@ -41,6 +41,19 @@ func (a *editorApp) exportSection(c *ui.Context, sel []*ble.Expanded) {
 	})
 }
 
+// exportLayer exports e, as the inspector's Export section would with e
+// selected, in the format and scale last chosen there.
+func (a *editorApp) exportLayer(e *ble.Expanded) {
+	if a.exportFormat == "" {
+		a.exportFormat, a.exportScale = "PNG", "2x"
+	}
+	if a.onExportLayer != nil {
+		a.onExportLayer(e)
+		return
+	}
+	a.exportSelection([]*ble.Expanded{e})
+}
+
 // exportSelection asks where to save the selection and exports it. The
 // dialog waits off the UI thread; the export runs on it because it reads the
 // session.

@@ -45,6 +45,7 @@ func (a *editorApp) layerMenuEntries(e *ble.Expanded, id string, pick func()) []
 			a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", hidden) }))
 		}},
 		menuEntry{label: "Compare with Before", disabled: s.compareSteps() == 0, run: func() { pick(); s.startCompare() }},
+		menuEntry{label: "Export…", run: func() { pick(); a.exportLayer(e) }},
 		menuEntry{divider: true},
 		menuEntry{label: "Group", run: func() { pick(); s.groupSelection() }},
 		menuEntry{label: "Delete", run: func() { pick(); s.deleteSelection() }},

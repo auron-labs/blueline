@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"blueline/internal/ble"
 	"slices"
 	"testing"
 	"time"
@@ -64,5 +65,19 @@ func TestRightDragStillPansWithoutOpeningTheMenu(t *testing.T) {
 	}
 	if a.canvasMenu.open || tt.HasText("Delete") {
 		t.Fatal("a drag opened the menu")
+	}
+}
+
+func TestExportFromAFramesMenuTargetsThatFrame(t *testing.T) {
+	tt, a, r := canvasMenuTester(t)
+	var got []string
+	a.onExportLayer = func(e *ble.Expanded) { got = append(got, e.Path()) }
+	tt.RightClickAt(r.X+150, r.Y+50)
+	tt.Advance(200 * time.Millisecond)
+	if err := tt.Click("Export…"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{"one"}) || !slices.Equal(a.cv.Sel, []string{"one"}) {
+		t.Fatalf("exported %v with selection %v, want the frame one", got, a.cv.Sel)
 	}
 }

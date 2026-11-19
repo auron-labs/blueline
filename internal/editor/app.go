@@ -75,6 +75,7 @@ type editorApp struct {
 	multiEdit         multiEditState
 	exportFormat      string // inspector export choices, kept while the selection changes
 	exportScale       string
+	onExportLayer     func(*ble.Expanded) // replaces the save dialog, for tests
 	implementation    implementationState
 }
 
