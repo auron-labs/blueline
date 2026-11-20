@@ -6,6 +6,7 @@ package session
 // removed once no design refers to it.
 
 import (
+	"blueline/internal/ble"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
@@ -68,4 +69,51 @@ func (s *Session) storeImage(data []byte, format string) (string, error) {
 		}
 	}
 	return path.Join(imageStoreDir, name), nil
+}
+
+// StoreFillImages moves the image files that image fills on n and its
+// descendants link to into the store, pointing the fills at the stored copies.
+// A fill is left alone when it is bound to a variable, remote, already stored,
+// or names a file that is missing or not a bitmap; those surface as missing
+// files when the design is opened. Nothing is stored for an unsaved design.
+func (s *Session) StoreFillImages(d *ble.Document, n *ble.Node) {
+	if d.Dir() == "" {
+		return
+	}
+	n.Each(func(node *ble.Node) bool {
+		value, ok := node.Props["fill"]
+		if !ok {
+			return true
+		}
+		changed := false
+		for i, paint := range ble.FillList(value) {
+			m, _ := paint.(map[string]any)
+			uri, _ := m["url"].(string)
+			if m["type"] != ble.PaintImageType || uri == "" || isStoredImageURL(uri) {
+				continue
+			}
+			if _, bound := ble.VarName(uri); bound {
+				continue
+			}
+			src, err := d.ResolveURI(uri)
+			if err != nil {
+				continue
+			}
+			stored, _, err := s.StoreImageFile(src)
+			if err != nil {
+				continue
+			}
+			value = ble.UpdateFill(value, i, func(p map[string]any) { p["url"] = stored })
+			changed = true
+		}
+		if changed {
+			node.Set("fill", value)
+		}
+		return true
+	})
+}
+
+func isStoredImageURL(uri string) bool {
+	dir, name := path.Split(path.Clean(uri))
+	return dir == imageStoreDir+"/" && storedImageName.MatchString(name)
 }

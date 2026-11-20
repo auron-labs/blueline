@@ -282,7 +282,15 @@ func runSnippet(s *session.Session, input, label string, helpers ...helper) (any
 		})
 		var err error
 		out, err = runScripts(input, doc, helpers)
-		return err
+		if err != nil {
+			return err
+		}
+		for _, id := range written {
+			if n := find(id); n != nil {
+				s.StoreFillImages(d, n)
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

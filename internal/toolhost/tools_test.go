@@ -5,6 +5,8 @@ import (
 	"blueline/internal/session"
 	"bytes"
 	"encoding/json"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -263,5 +265,30 @@ func TestExecuteAcceptsTypeScript(t *testing.T) {
 	}
 	if _, err := runSnippet(s, "missing = 1", "strict"); err == nil || !strings.Contains(err.Error(), "missing is not defined") {
 		t.Fatalf("strict mode: %v", err)
+	}
+}
+
+func TestExecuteCopiesLinkedImagesIntoTheStore(t *testing.T) {
+	s := plainSession(t)
+	dir := s.Doc.Dir()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "crops"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "crops", "a.png"), buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runSnippet(s, "const f = doc.create('frame', {width: 50, height: 50}); doc.create('rectangle', {width: 20, height: 20, fill: {type: 'image', url: './crops/a.png'}}, f)", "link"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := s.Doc.Bytes()
+	if !strings.Contains(string(b), `"url":"assets/`) || strings.Contains(string(b), "crops") {
+		t.Fatalf("fill still links the source: %s", b)
+	}
+	if entries, err := os.ReadDir(filepath.Join(dir, "assets")); err != nil || len(entries) != 1 {
+		t.Fatalf("store holds %d files (%v)", len(entries), err)
 	}
 }
