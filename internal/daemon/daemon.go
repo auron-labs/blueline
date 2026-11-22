@@ -5,6 +5,7 @@ package daemon
 
 import (
 	"blueline/internal/errreport"
+	"blueline/internal/projectlock"
 	"blueline/internal/projects"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
@@ -30,13 +31,20 @@ const replyWait = 5 * time.Second
 // in-app agent's relay that outlived the app sends none.
 var errNoRoot = errors.New("Blueline is not running. Open Blueline with this project, then retry.") //nolint:revive,staticcheck // shown as is to the agent
 
+// errHostBusy refuses to hand a project over while an agent's call runs on it.
+var errHostBusy = errors.New("An agent's tool call is running on this project. Try again in a moment.") //nolint:revive,staticcheck // shown as is to the person
+
 type daemon struct {
 	mu      sync.Mutex // guards the fields below
-	hosts   map[string]*toolhost.Host
+	hosts   map[string]*projectHost
 	leaving bool
-	active  int // calls running
-	pending int // release requests whose reply is not yet written
-	idle    *time.Timer
+	active  int         // calls running
+	pending int         // release requests whose reply is not yet written
+	idle    *time.Timer // nil when the daemon stays until released
+
+	// route, when set, names the handler of calls for a project another
+	// session in this process holds, or nil to run them on a headless host.
+	route func(root string) toolbus.Handler
 
 	calls sync.WaitGroup // running calls; added to only under mu while not leaving
 	wake  chan struct{}  // asks Run to leave
@@ -44,14 +52,30 @@ type daemon struct {
 	saved error          // what failed to save; read after done is closed
 }
 
+// projectHost is the headless tool host of one project folder, which it holds
+// while it has the host.
+type projectHost struct {
+	host   *toolhost.Host
+	lock   *projectlock.Lock
+	active int // calls running on it
+}
+
+func newDaemon(route func(string) toolbus.Handler) *daemon {
+	return &daemon{hosts: map[string]*projectHost{}, wake: make(chan struct{}, 1), done: make(chan struct{}), route: route}
+}
+
+func (d *daemon) control() toolbus.Control {
+	return toolbus.Control{Owner: toolbus.OwnerDaemon, Release: d.release, Replied: d.replied}
+}
+
 // Run serves the shared tool socket until the daemon is released or idle,
 // saves every design with unsaved edits, and returns. It returns nil at once,
 // touching nothing, when another process owns the socket.
 func Run() error {
-	d := &daemon{hosts: map[string]*toolhost.Host{}, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	d := newDaemon(nil)
 	d.idle = time.AfterFunc(idleTimeout, d.idleExpired)
 	sock := toolbus.AppSocketPath()
-	claim, err := toolbus.TryClaim(sock, d.handle, toolbus.Control{Owner: toolbus.OwnerDaemon, Release: d.release, Replied: d.replied})
+	claim, err := toolbus.TryClaim(sock, d.handle, d.control())
 	if errors.Is(err, toolbus.ErrHeld) {
 		d.idle.Stop()
 		return nil
@@ -63,6 +87,12 @@ func Run() error {
 	defer redirectLog()()
 
 	<-d.wake
+	d.finish(claim, sock)
+	return nil
+}
+
+// finish leaves, answers the release requests and gives the socket up.
+func (d *daemon) finish(claim *toolbus.Claim, sock string) {
 	d.saved = d.leave(claim, sock)
 	close(d.done)
 	d.awaitReplies()
@@ -70,7 +100,6 @@ func Run() error {
 		errreport.Capture(err)
 		log.Print(err)
 	}
-	return nil
 }
 
 func (d *daemon) idleExpired() {
@@ -126,7 +155,7 @@ func (d *daemon) awaitReplies() {
 func (d *daemon) leave(claim *toolbus.Claim, sock string) error {
 	d.mu.Lock()
 	d.leaving = true
-	d.idle.Stop()
+	d.stopIdle()
 	d.mu.Unlock()
 
 	taken := socketTaken(claim, sock)
@@ -143,17 +172,53 @@ func (d *daemon) leave(claim *toolbus.Claim, sock string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	var errs []error
-	for root, h := range d.hosts {
+	for root, p := range d.hosts {
 		if !taken {
-			if err := h.SyncAndSaveChanged(); err != nil {
+			if err := p.host.SyncAndSaveChanged(); err != nil {
 				errreport.Capture(err)
 				log.Printf("daemon: save %s: %v", root, err)
 				errs = append(errs, err)
 			}
 		}
-		h.StopWatching()
+		p.host.StopWatching()
+		if err := p.lock.Release(); err != nil {
+			log.Print(err)
+		}
 	}
+	clear(d.hosts)
 	return errors.Join(errs...)
+}
+
+// yield saves and drops the headless host of the project at the canonical
+// root, releasing the project for another session. It refuses while a call
+// runs on it.
+func (d *daemon) yield(root string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	p := d.hosts[root]
+	if p == nil {
+		return nil
+	}
+	if p.active > 0 {
+		return errHostBusy
+	}
+	err := p.host.SyncAndSaveChanged()
+	if err != nil {
+		errreport.Capture(err)
+		log.Printf("daemon: save %s: %v", root, err)
+	}
+	p.host.StopWatching()
+	delete(d.hosts, root)
+	if relErr := p.lock.Release(); relErr != nil {
+		log.Print(relErr)
+	}
+	return err
+}
+
+func (d *daemon) stopIdle() {
+	if d.idle != nil {
+		d.idle.Stop()
+	}
 }
 
 // socketTaken reports whether sock now holds a file other than the socket the
@@ -166,29 +231,36 @@ func socketTaken(claim *toolbus.Claim, sock string) bool {
 	return err != nil || !os.SameFile(cur, claim.SocketFile())
 }
 
-// begin registers a call on the project at root, answering ErrRetry once the
-// daemon is leaving.
-func (d *daemon) begin(root string) (*toolhost.Host, error) {
+// begin registers a call on the project at root, taking the project for its
+// headless host first. It answers ErrRetry once the daemon is leaving, and a
+// projectlock.HeldError while another session holds the project.
+func (d *daemon) begin(root string) (*projectHost, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.leaving {
 		return nil, toolbus.ErrRetry
 	}
+	p := d.hosts[root]
+	if p == nil {
+		lock, err := projectlock.Acquire(root, projectlock.Holder{Kind: projectlock.KindTools})
+		if err != nil {
+			return nil, err
+		}
+		p = &projectHost{host: toolhost.NewHeadlessHost(&projects.Project{Name: filepath.Base(root), Path: root}, toolhost.RefuseToAsk), lock: lock}
+		d.hosts[root] = p
+	}
 	d.calls.Add(1)
 	d.active++
-	d.idle.Stop()
-	h := d.hosts[root]
-	if h == nil {
-		h = toolhost.NewHeadlessHost(&projects.Project{Name: filepath.Base(root), Path: root}, toolhost.RefuseToAsk)
-		d.hosts[root] = h
-	}
-	return h, nil
+	p.active++
+	d.stopIdle()
+	return p, nil
 }
 
-func (d *daemon) end() {
+func (d *daemon) end(p *projectHost) {
 	d.mu.Lock()
 	d.active--
-	if d.active == 0 && !d.leaving {
+	p.active--
+	if d.active == 0 && !d.leaving && d.idle != nil {
 		d.idle.Reset(idleTimeout)
 	}
 	d.mu.Unlock()
@@ -203,12 +275,17 @@ func (d *daemon) handle(clientID, projectRoot, name string, payload json.RawMess
 	if err != nil {
 		return nil, err
 	}
-	h, err := d.begin(root)
+	if d.route != nil {
+		if relay := d.route(root); relay != nil {
+			return relay(clientID, projectRoot, name, payload)
+		}
+	}
+	p, err := d.begin(root)
 	if err != nil {
 		return nil, err
 	}
-	defer d.end()
-	return h.Serve(clientID, projectRoot, name, payload)
+	defer d.end(p)
+	return p.host.Serve(clientID, projectRoot, name, payload)
 }
 
 // canonicalRoot is the absolute, cleaned, symlink-resolved path of an

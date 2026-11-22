@@ -390,6 +390,7 @@ func (s *workspace) remove(app *editorApp) *editorApp {
 	s.tabs = slices.Delete(s.tabs, i, i+1)
 	if len(s.tabs) == 0 {
 		s.last = nil
+		letGoOfProject(s.key)
 		if s.key == "" || s.closing {
 			s.window.drop(s)
 		}

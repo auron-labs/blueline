@@ -8,6 +8,7 @@ import (
 	"blueline/internal/loginenv"
 	"log"
 	"os"
+	"runtime"
 )
 
 func main() {
@@ -15,12 +16,18 @@ func main() {
 }
 
 func run() int {
-	loginenv.Apply()
+	// In a browser there is no login shell, and the console keeps the log.
+	if runtime.GOOS != "js" {
+		loginenv.Apply()
+	}
 	flush := errreport.Init()
 	defer flush()
-	// Launched from Finder, stderr goes nowhere; the file keeps why it quit.
-	// Not restored: a panic prints its trace after the deferred calls run.
-	applog.Redirect("blueline.log")
+	if runtime.GOOS != "js" {
+		// Launched from Finder, stderr goes nowhere; the file keeps why it
+		// quit. Not restored: a panic prints its trace after the deferred
+		// calls run.
+		applog.Redirect("blueline.log")
+	}
 	defer errreport.Recover()
 	// Without its own fonts the interface falls back to the system's, which
 	// measure differently on each platform.

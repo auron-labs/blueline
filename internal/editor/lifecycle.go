@@ -11,15 +11,10 @@ import (
 	"blueline/internal/history"
 	"blueline/internal/projects"
 	"blueline/internal/session"
-	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"bytes"
-	"context"
-	"errors"
 	"io"
 	"runtime"
-	"sync/atomic"
-	"time"
 
 	"github.com/egoist/mygo"
 )
@@ -121,7 +116,7 @@ func Run(notice string) error {
 	)
 	mygo.App.SetMenu(mygo.NewMenu(items))
 
-	serveToolSocket()
+	startToolHost()
 
 	mygo.App.OnDidBecomeActive(func() {
 		clearAgentBadge()
@@ -134,50 +129,6 @@ func Run(notice string) error {
 	agent.CloseAllSessions()
 	return err
 }
-
-// toolSocketClaim keeps the app's claim on the tool socket for the life of the
-// process; the lock lives only as long as the claim does.
-var toolSocketClaim atomic.Pointer[toolbus.Claim]
-
-// serveToolSocket serves every open document's session on the shared tool
-// socket, keyed by filePath. A background daemon holding it is asked to save
-// and leave first. The window waits for that at most toolSocketWait; after
-// that the claim is retried in the background, with calls still reaching the
-// daemon meanwhile, until the app owns the socket or another app does.
-func serveToolSocket() {
-	sock := toolbus.AppSocketPath()
-	handler := toolbus.HostHandler(appTools)
-	ctl := toolbus.Control{Owner: toolbus.OwnerApp}
-	claim := func(wait time.Duration) (done bool) {
-		ctx, cancel := context.WithTimeout(context.Background(), wait)
-		defer cancel()
-		c, err := toolbus.Takeover(ctx, sock, handler, ctl)
-		switch {
-		case err == nil:
-			toolSocketClaim.Store(c)
-			return true
-		case errors.Is(err, toolbus.ErrHeld):
-			return false
-		case errors.Is(err, toolbus.ErrOwnedByApp):
-			return true
-		}
-		errreport.Capture(err)
-		return true
-	}
-	if claim(toolSocketWait) {
-		return
-	}
-	go func() {
-		defer errreport.Recover()
-		for {
-			if claim(toolSocketWait) {
-				return
-			}
-		}
-	}()
-}
-
-const toolSocketWait = 3 * time.Second
 
 // fileMenu is mygo's File menu for documents, with Close closing the design
 // shown rather than its project's window.
@@ -297,6 +248,13 @@ func focusedProject() *projects.Project {
 func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	key, name := tabKeyFor(doc.Path())
 	w := openAppWindow()
+	// Designs reach here from mygo's own Open and Open Recent too, which do
+	// not ask whether another session holds the project first.
+	if err := holdProject(key); err != nil {
+		reportError(err)
+		w.win.Update(func() { doc.Close() })
+		return w.win
+	}
 	s := w.openSpace(key, name)
 	s.closing = false
 	s.remember()

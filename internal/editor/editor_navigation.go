@@ -363,8 +363,13 @@ func (a *editorApp) openNavigationDocument(path string) {
 // openProjectDesign opens a project design in its editor window and returns
 // the path its tool session is registered under.
 func openProjectDesign(path string) (string, error) {
+	key, _ := tabKeyFor(path)
+	if err := holdProject(key); err != nil {
+		return "", err
+	}
 	doc, err := docs.Open(path)
 	if err != nil {
+		letGoOfProject(key)
 		return "", err
 	}
 	if err := projects.RememberDesign(path); err != nil {

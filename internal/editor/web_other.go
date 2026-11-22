@@ -1,0 +1,114 @@
+//go:build !js
+
+package editor
+
+import (
+	"blueline/internal/agent"
+	"blueline/internal/ble"
+	"blueline/internal/errreport"
+	"blueline/internal/projectlock"
+	"blueline/internal/toolbus"
+	"context"
+	"encoding/json"
+	"errors"
+	"sync/atomic"
+	"time"
+)
+
+const inBrowser = false
+
+// lockProject takes the project at the canonical root for the app.
+func lockProject(root string) (release func(), err error) {
+	l, err := projectlock.Acquire(root, projectlock.Holder{Kind: projectlock.KindDesktop})
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		if err := l.Release(); err != nil {
+			errreport.Capture(err)
+		}
+	}, nil
+}
+
+// holdsProject reports whether the window holds the project at root.
+func holdsProject(root string) bool {
+	holdsMu.Lock()
+	defer holdsMu.Unlock()
+	return holds[ble.CanonicalDocumentPath(root)] != nil
+}
+
+// The app runs agents on this computer.
+
+func detectAgents() ([]agent.Provider, error) { return agent.DetectProviders() }
+
+func agentOptions(ctx context.Context, p agent.Provider, dir string) (agent.Options, error) {
+	return p.Options(ctx, dir)
+}
+
+func runAgent(ctx context.Context, p agent.Provider, req agent.Request) (string, error) {
+	return p.Run(ctx, req)
+}
+
+func closeAgentSession(conversation string) { agent.CloseSession(conversation) }
+
+// startToolHost serves agents' tool calls on the shared tool socket.
+func startToolHost() { serveToolSocket(appToolsHandler) }
+
+// appToolsHandler runs a call in the app unless it names a project another
+// session holds. A free project is not taken: an agent reading a project
+// leaves it free for others until a design of it opens here.
+func appToolsHandler(clientID, root, name string, payload json.RawMessage) (json.RawMessage, error) {
+	if root != "" && !holdsProject(root) {
+		l, err := projectlock.Acquire(root, projectlock.Holder{Kind: projectlock.KindDesktop})
+		if err != nil {
+			return nil, err
+		}
+		if err := l.Release(); err != nil {
+			return nil, err
+		}
+	}
+	return appTools.Serve(clientID, root, name, payload)
+}
+
+// toolSocketClaim keeps the app's claim on the tool socket for the life of the
+// process; the lock lives only as long as the claim does.
+var toolSocketClaim atomic.Pointer[toolbus.Claim]
+
+// serveToolSocket serves every open document's session on the shared tool
+// socket, keyed by filePath. A background daemon holding it is asked to save
+// and leave first. The window waits for that at most toolSocketWait; after
+// that the claim is retried in the background, with calls still reaching the
+// daemon meanwhile, until the app owns the socket or another app does.
+func serveToolSocket(handler toolbus.Handler) {
+	sock := toolbus.AppSocketPath()
+	ctl := toolbus.Control{Owner: toolbus.OwnerApp}
+	claim := func(wait time.Duration) (done bool) {
+		ctx, cancel := context.WithTimeout(context.Background(), wait)
+		defer cancel()
+		c, err := toolbus.Takeover(ctx, sock, handler, ctl)
+		switch {
+		case err == nil:
+			toolSocketClaim.Store(c)
+			return true
+		case errors.Is(err, toolbus.ErrHeld):
+			return false
+		case errors.Is(err, toolbus.ErrOwnedByApp):
+			return true
+		}
+		errreport.Capture(err)
+		return true
+	}
+	if claim(toolSocketWait) {
+		return
+	}
+	go func() {
+		defer errreport.Recover()
+		for {
+			if claim(toolSocketWait) {
+				return
+			}
+		}
+	}()
+}
+
+const toolSocketWait = 3 * time.Second

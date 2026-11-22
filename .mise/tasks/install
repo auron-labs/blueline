@@ -20,6 +20,8 @@ linux_has_desktop() {
 }
 
 build_cli() {
+  # blueline-cli embeds the web editor; the other branches get it through dist.
+  mise run build:web
   mkdir -p "$bin_dir"
   cli="$bin_dir/blueline-cli$(go env GOEXE)"
   go build -ldflags "-X blueline/internal/errreport.dsn=${SENTRY_DSN:-}" -o "$cli" ./cmd/blueline-cli

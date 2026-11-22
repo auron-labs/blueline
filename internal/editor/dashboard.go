@@ -193,7 +193,7 @@ func (w *editorWindow) homeHeader(c *ui.Context, description string, add bool) {
 			components.Text(c, "Projects").FontSize(28).FontWeight(700)
 			components.Text(c, description).FontSize(13).TextColor(p.muted).Wrap()
 		})
-		if add {
+		if add && !inBrowser {
 			primaryButton(c, "Add project").OnClick(w.addProject)
 		}
 	})
@@ -202,6 +202,10 @@ func (w *editorWindow) homeHeader(c *ui.Context, description string, add bool) {
 // firstRun is Home before any project was added.
 func (w *editorWindow) firstRun(c *ui.Context) {
 	p := appPalette(c)
+	if inBrowser {
+		w.homeHeader(c, "Projects you add in the Blueline app on this computer appear here.", false)
+		return
+	}
 	w.homeHeader(c, "Open a folder to start designing. Projects you open appear here.", false)
 	ui.Column(c).FillWidth().Height(280).Gap(12).Padding(24).Radius(10).Border(1, p.strong).
 		AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -555,7 +559,7 @@ func (d *dashboard) projectLibrariesDialog(c *ui.Context) {
 // cliUpdateNotice is one muted line, shown only when the installed
 // blueline-cli differs from this app's.
 func (d *dashboard) cliUpdateNotice(c *ui.Context, colors chromePalette) {
-	if !d.cli.needsUpdate() {
+	if inBrowser || !d.cli.needsUpdate() {
 		return
 	}
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {

@@ -8,6 +8,7 @@ import (
 	"blueline/internal/appdata"
 	"blueline/internal/ble"
 	"blueline/internal/errreport"
+	"blueline/internal/projectlock"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"blueline/internal/toolbus"
@@ -353,6 +354,13 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	out, err := filepath.Abs(f.out)
 	if err != nil {
 		return fail(exitFailed, "%v", err)
+	}
+	if project, _ := projectOfDesign(ble.CanonicalDocumentPath(out)); project != nil {
+		lock, err := projectlock.Acquire(project.Path, projectlock.Holder{Kind: projectlock.KindAgent})
+		if err != nil {
+			return fail(exitFailed, "%v", err)
+		}
+		defer func() { _ = lock.Release() }()
 	}
 	if err := prepareAgentOutput(f.in, out, f.force); err != nil {
 		return fail(exitFailed, "%v", err)

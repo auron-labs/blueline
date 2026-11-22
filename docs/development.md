@@ -26,18 +26,27 @@ go build -o bin/blueline ./cmd/blueline
 go build -o bin/blueline-cli ./cmd/blueline-cli
 ```
 
+## The editor in a browser
+
+`blueline-cli serve` sends browsers the app itself, `cmd/blueline` compiled for `js/wasm`, which MyGo draws on a canvas. The editor keeps using `os` for files: `internal/webapp/client.js` stands in for the filesystem Go's `js/wasm` port calls and forwards each call to the server as a synchronous request, because Go makes them from event handlers on the browser's main thread. An open file's contents stay in the page until it is flushed or closed, then the server writes them whole and atomically. The server answers only inside Blueline's per-user and cache folders, the registered projects and a temporary folder of its own.
+
+The agent panel's turns run on the server, where the agents are installed. The tab builds the request as the app does and `internal/webapp/agent.go` starts the agent, with its MCP server pointed at a socket of the server's own. Calls on it carry the turn's token, which finds the tab that started the turn, and run there. The turn's activity and permission requests stream back to the tab as JSON lines; Stop ends the request, which stops the agent.
+
+Code that differs in a browser is in `internal/editor/web_js.go` and `web_other.go`. To try it from source, run `mise run build:web`, then `go run ./cmd/blueline-cli serve`.
+
 ## mise tasks
 
 | Task | What it does |
 | --- | --- |
-| `mise run build` | Builds `bin/blueline` and `bin/blueline-cli`. |
+| `mise run build:web` | Builds the editor for browsers into `internal/webapp/dist`, which `blueline-cli` embeds for `serve`. A `blueline-cli` built without it reports so when `serve` starts. |
+| `mise run build` | Runs `build:web`, then builds `bin/blueline` and `bin/blueline-cli`. |
 | `mise run run` | Builds, then runs `bin/blueline`. |
-| `mise run dev` | Runs the app from source with live reload (`mygo dev`) and `BLUELINE_CLI` pointing at a fresh `bin/blueline-cli`. On macOS it signs the development app with your Apple Development identity so Screen Recording stays allowed across builds; without one it is signed ad hoc and needs the permission again after every build. |
-| `mise run dist` | Packages `dist/<os>-<arch>/Blueline.app` with `blueline-cli` bundled inside it. Also copies the same `blueline-cli` to `dist/<os>-<arch>/blueline-cli`. Both ship the icon sets' licences from `docs/third-party`. |
-| `mise run install` | Runs `dist` signed with `BLUELINE_SIGN_IDENTITY` (default: your Apple Development identity, so macOS keeps Screen Recording allowed across installs; without one the app is signed ad hoc), replaces `Blueline.app` in `BLUELINE_APP_DIR` (default `/Applications`), and links `blueline-cli` into `BLUELINE_BIN_DIR` (default `~/.local/bin`). On Linux and Windows (under Git Bash) it builds only `blueline-cli` into `BLUELINE_BIN_DIR`. |
+| `mise run dev` | Runs `build:web`, then runs the app from source with live reload (`mygo dev`) and `BLUELINE_CLI` pointing at a fresh `bin/blueline-cli`. On macOS it signs the development app with your Apple Development identity so Screen Recording stays allowed across builds; without one it is signed ad hoc and needs the permission again after every build. |
+| `mise run dist` | Runs `build:web`, then packages `dist/<os>-<arch>/Blueline.app` with `blueline-cli` bundled inside it. Also copies the same `blueline-cli` to `dist/<os>-<arch>/blueline-cli`. Both ship the icon sets' licences from `docs/third-party`. |
+| `mise run install` | Runs `dist` signed with `BLUELINE_SIGN_IDENTITY` (default: your Apple Development identity, so macOS keeps Screen Recording allowed across installs; without one the app is signed ad hoc), replaces `Blueline.app` in `BLUELINE_APP_DIR` (default `/Applications`), and links `blueline-cli` into `BLUELINE_BIN_DIR` (default `~/.local/bin`). On Linux and Windows (under Git Bash) it runs `build:web` and builds only `blueline-cli` into `BLUELINE_BIN_DIR`. |
 | `mise run test` | Runs `go test ./...` with a temporary `HOME`. |
 | `mise run bench` | Runs the editor benchmarks. |
-| `mise run build:e2e` | Builds `bin/blueline-e2e` (profiling through `BLUELINE_PPROF`) and `bin/blueline-cli`. |
+| `mise run build:e2e` | Runs `build:web`, then builds `bin/blueline-e2e` (profiling through `BLUELINE_PPROF`) and `bin/blueline-cli`. |
 | `mise run perf` | Builds the e2e binary and runs it with frame stats and pprof. Override the address with `BLUELINE_PPROF` (default `127.0.0.1:6060`). When the UI freezes for 2s or more, it writes a goroutine dump and, on macOS, a `sample` of every thread to `perf-out/<timestamp>/hang-HHMMSS-*.txt`, and logs the freeze and its length in `frames.log`. |
 | `mise run perf:capture` | While `perf` runs, records a timed CPU profile and a heap snapshot into the newest `perf-out/<timestamp>/`. `PROFILE_SECONDS` sets the length (default 20). |
 
@@ -123,6 +132,8 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/toolhost` | The agent tools and what they run on: the tool table and its schemas (`mcp_tools.json`), the tool host and its headless form, agent turns and prompts, the execute JavaScript API, and the bundled design skills. |
 | `internal/toolbus` | The unix-socket protocol that carries tool calls to a tool host, with its server and client, and the lock that gives one process the shared socket. |
 | `internal/daemon` | The background process that runs tool calls when the app is not running, one headless tool host per project folder, and the client that finds the owner of the shared socket and starts the daemon. |
+| `internal/projectlock` | The per-project lock that keeps a project open in one place at a time: the app, a browser tab, the background process or `blueline-cli agent`. |
+| `internal/webapp` | `blueline-cli serve`'s web server: the editor built for browsers, the filesystem calls it makes on this machine, the projects its tabs hold and the tool calls relayed to them. |
 | `internal/mcpserver` | `blueline-cli mcp`: the stdio MCP server, which relays each tool call to the running app or to the daemon. |
 | `internal/buildinfo` | The version and VCS revision shared by both binaries. |
 | `internal/cli` | The headless commands run by `blueline-cli`. |
@@ -134,6 +145,6 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 
 `golangci-lint` enforces the layering with `depguard` rules in `.golangci.yml`, tests included:
 
-- The document, project, library, history, app data and implementation packages (`ble`, `projects`, `libraries`, `history`, `appdata`, `implementation`) import nothing from mygo or onevra and not `internal/editor`.
+- The document, project, library, history, app data, implementation and project lock packages (`ble`, `projects`, `libraries`, `history`, `appdata`, `implementation`, `projectlock`) import nothing from mygo or onevra and not `internal/editor`.
 - The rendering packages (`render`, `markup`, `icons`, `session`) may use mygo's drawing packages, such as `mygo/ui`, but not the root `mygo` package or `internal/editor`.
-- The headless path (`toolhost`, `toolbus`, `daemon`, `mcpserver`, `cli`, `cmd/blueline-cli`) imports neither the root `mygo` package, onevra's `components` or `theme`, nor `internal/editor`. That keeps `blueline-cli` free of the app framework. `toolhost` also does not import `toolbus` or `mcpserver`.
+- The headless path (`toolhost`, `toolbus`, `daemon`, `mcpserver`, `webapp`, `cli`, `cmd/blueline-cli`) imports neither the root `mygo` package, onevra's `components` or `theme`, nor `internal/editor`. That keeps `blueline-cli` free of the app framework. `toolhost` also does not import `toolbus` or `mcpserver`.

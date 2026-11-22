@@ -1,0 +1,293 @@
+//go:build js
+
+package editor
+
+// In a browser the editor runs on the page blueline-cli serve sends: files
+// are read and written on the server's machine through the page's filesystem
+// (see internal/webapp), the server locks projects for the tab, and agents'
+// tool calls for the projects the tab holds come from the server.
+
+import (
+	"blueline/internal/agent"
+	"blueline/internal/appdata"
+	"blueline/internal/errreport"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"syscall/js"
+	"time"
+
+	"github.com/egoist/mygo"
+)
+
+// relayRetry is how long the relay waits after the server could not be
+// reached.
+const relayRetry = 2 * time.Second
+
+// inBrowser tells that the editor runs in a browser, where it works on the
+// projects added in the app: it cannot ask for a folder.
+const inBrowser = true
+
+func page() js.Value { return js.Global().Get("blueline") }
+
+// lockProject asks the server for the project at the canonical root.
+func lockProject(root string) (release func(), err error) {
+	if msg := page().Call("lock", root).String(); msg != "" {
+		return nil, errors.New(msg)
+	}
+	return func() { page().Call("unlock", root) }, nil
+}
+
+// startToolHost keeps the tab's own state apart from the app's on the same
+// machine, and runs the tool calls the server relays.
+func startToolHost() {
+	// mygo keeps recovered designs and recent documents here, which an app
+	// with its own lock on them would share otherwise.
+	if dir, err := appdata.Dir(); err == nil {
+		dir = filepath.Join(dir, "web")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			log.Print(err)
+		}
+		mygo.App.SetPath(mygo.PathUserData, dir)
+	}
+	if dir, err := os.UserCacheDir(); err == nil {
+		mygo.App.SetPath(mygo.PathCache, filepath.Join(dir, "blueline", "web"))
+	}
+	origin := js.Global().Get("location").Get("origin").String()
+	go relayToolCalls(origin, os.Getenv("BLUELINE_WEB_SESSION"))
+}
+
+type relayedCall struct {
+	ID       int64           `json:"id"`
+	ClientID string          `json:"clientId"`
+	Root     string          `json:"root"`
+	Name     string          `json:"name"`
+	Payload  json.RawMessage `json:"payload"`
+}
+
+// relayToolCalls takes the tool calls the server holds for this tab, one
+// request at a time, and runs each as the app runs a call from its socket.
+// It stops once the server has ended the tab's session.
+func relayToolCalls(origin, session string) {
+	defer errreport.Recover()
+	for {
+		req, err := http.NewRequest(http.MethodGet, origin+"/api/calls", nil) //nolint:noctx // waits as long as the tab lives
+		if err != nil {
+			errreport.Capture(err)
+			return
+		}
+		req.Header.Set("X-Blueline-Session", session)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			log.Printf("tool calls: %v", err)
+			time.Sleep(relayRetry)
+			continue
+		}
+		var c relayedCall
+		status := resp.StatusCode
+		if status == http.StatusOK {
+			err = json.NewDecoder(resp.Body).Decode(&c)
+		}
+		_ = resp.Body.Close()
+		switch {
+		case status == http.StatusGone:
+			return
+		case status != http.StatusOK:
+			continue
+		case err != nil:
+			errreport.Capture(err)
+			continue
+		}
+		go runRelayedCall(origin, session, c)
+	}
+}
+
+func runRelayedCall(origin, session string, c relayedCall) {
+	defer errreport.Recover()
+	var reply struct {
+		Result json.RawMessage `json:"result,omitempty"`
+		Error  string          `json:"error,omitempty"`
+	}
+	result, err := appTools.Serve(c.ClientID, c.Root, c.Name, c.Payload)
+	if err != nil {
+		reply.Error = err.Error()
+	} else {
+		reply.Result = result
+	}
+	body, err := json.Marshal(reply)
+	if err != nil {
+		errreport.Capture(err)
+		return
+	}
+	req, err := http.NewRequest(http.MethodPost, origin+"/api/calls/result", bytes.NewReader(body)) //nolint:noctx // a reply the agent waits for
+	if err != nil {
+		errreport.Capture(err)
+		return
+	}
+	id, _ := json.Marshal(map[string]int64{"id": c.ID})
+	req.Header.Set("X-Blueline-Session", session)
+	req.Header.Set("X-Blueline-Args", url.QueryEscape(string(id)))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		log.Printf("tool call %s: reply: %v", c.Name, err)
+		return
+	}
+	_ = resp.Body.Close()
+}
+
+// postServer sends a JSON request for the tab to the server that sent the page.
+func postServer(ctx context.Context, path string, body any) (*http.Response, error) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("server request: %w", err)
+	}
+	origin := js.Global().Get("location").Get("origin").String()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, origin+path, bytes.NewReader(raw))
+	if err != nil {
+		return nil, fmt.Errorf("server request: %w", err)
+	}
+	req.Header.Set("X-Blueline-Session", os.Getenv("BLUELINE_WEB_SESSION"))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("the computer serving Blueline could not be reached: %w", err)
+	}
+	if resp.StatusCode >= http.StatusBadRequest {
+		text, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+		return nil, errors.New(string(bytes.TrimSpace(text)))
+	}
+	return resp, nil
+}
+
+// askServer posts body and decodes the reply into out; the server reports
+// a failure as {"error": ...}.
+func askServer(ctx context.Context, path string, body, out any) error {
+	resp, err := postServer(ctx, path, body)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if out == nil {
+		return nil
+	}
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("server reply: %w", err)
+	}
+	var failure struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(raw, &failure) == nil && failure.Error != "" {
+		return errors.New(failure.Error)
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("server reply: %w", err)
+	}
+	return nil
+}
+
+// Agents run on the computer serving Blueline, where they are installed.
+
+func detectAgents() ([]agent.Provider, error) {
+	var out struct {
+		Names []string `json:"names"`
+	}
+	if err := askServer(context.Background(), "/api/agent/providers", struct{}{}, &out); err != nil {
+		return nil, err
+	}
+	providers := make([]agent.Provider, len(out.Names))
+	for i, name := range out.Names {
+		providers[i] = agent.Provider{Name: name}
+	}
+	return providers, nil
+}
+
+func agentOptions(ctx context.Context, p agent.Provider, dir string) (agent.Options, error) {
+	var out struct {
+		Options agent.Options `json:"options"`
+	}
+	err := askServer(ctx, "/api/agent/options", map[string]string{"provider": p.Name, "dir": dir}, &out)
+	return out.Options, err
+}
+
+func closeAgentSession(conversation string) {
+	go func() {
+		defer errreport.Recover()
+		if err := askServer(context.Background(), "/api/agent/close", map[string]string{"conversation": conversation}, nil); err != nil {
+			log.Printf("agent: close session: %v", err)
+		}
+	}()
+}
+
+// turnMessage is one line of a turn's stream from the server.
+type turnMessage struct {
+	Event        *agent.Event      `json:"event"`
+	Session      string            `json:"session"`
+	Permission   *agent.Permission `json:"permission"`
+	PermissionID string            `json:"permissionId"`
+	Done         bool              `json:"done"`
+	Reply        string            `json:"reply"`
+	Error        string            `json:"error"`
+}
+
+// runAgent runs the turn on the server and plays its stream into req's
+// callbacks. Cancelling ctx ends the request, which stops the turn there.
+func runAgent(ctx context.Context, p agent.Provider, req agent.Request) (string, error) {
+	resp, err := postServer(ctx, "/api/agent/turn", map[string]any{"provider": p.Name, "request": req})
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	// Go's fetch stops honouring ctx once the response starts; closing the
+	// body cancels its stream, which ends the request and so the turn.
+	defer context.AfterFunc(ctx, func() { _ = resp.Body.Close() })()
+	lines := json.NewDecoder(resp.Body)
+	for {
+		var m turnMessage
+		if err := lines.Decode(&m); err != nil {
+			if ctx.Err() != nil {
+				return "", ctx.Err() //nolint:wrapcheck // the panel tells cancellation by it
+			}
+			return "", fmt.Errorf("the computer serving Blueline stopped answering: %w", err)
+		}
+		switch {
+		case m.Event != nil:
+			if req.OnEvent != nil {
+				req.OnEvent(*m.Event)
+			}
+		case m.Session != "":
+			if req.OnSession != nil {
+				req.OnSession(m.Session)
+			}
+		case m.Permission != nil:
+			go answerPermission(ctx, req.Permit, m.PermissionID, *m.Permission)
+		case m.Done:
+			if m.Error != "" {
+				return m.Reply, errors.New(m.Error)
+			}
+			return m.Reply, nil
+		}
+	}
+}
+
+func answerPermission(ctx context.Context, permit agent.Permit, id string, request agent.Permission) {
+	defer errreport.Recover()
+	decision := agent.Deny
+	if permit != nil {
+		if d, err := permit(ctx, request); err == nil {
+			decision = d
+		}
+	}
+	if err := askServer(ctx, "/api/agent/permit", map[string]any{"id": id, "decision": decision}, nil); err != nil && ctx.Err() == nil {
+		log.Printf("agent: answer permission: %v", err)
+	}
+}

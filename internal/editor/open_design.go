@@ -18,13 +18,22 @@ func openDesignFile(project *projects.Project, path string) error {
 		if project == nil {
 			return errors.New("Choose a project to import this .pen design into.")
 		}
+		if err := holdProject(canonicalProject(*project)); err != nil {
+			return err
+		}
 		imported, err := projects.ImportDesign(*project, path)
 		if err != nil {
+			letGoOfProject(canonicalProject(*project))
 			return err
 		}
 		path = imported
 	}
+	key, _ := tabKeyFor(path)
+	if err := holdProject(key); err != nil {
+		return err
+	}
 	if _, err := docs.Open(path); err != nil {
+		letGoOfProject(key)
 		return err
 	}
 	appWindow.leaveHome()

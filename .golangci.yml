@@ -58,6 +58,7 @@ linters:
             - "**/internal/history/**"
             - "**/internal/appdata/**"
             - "**/internal/implementation/**"
+            - "**/internal/projectlock/**"
           deny:
             - pkg: github.com/egoist/mygo
               desc: core packages must not depend on the app framework
@@ -82,6 +83,7 @@ linters:
             - "**/internal/toolbus/**"
             - "**/internal/daemon/**"
             - "**/internal/mcpserver/**"
+            - "**/internal/webapp/**"
             - "**/internal/cli/**"
             - "**/cmd/blueline-cli/**"
           deny:

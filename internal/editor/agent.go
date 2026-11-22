@@ -127,7 +127,7 @@ func (c *agentConversation) sessionFor(provider string) string {
 
 // endSession shuts down the agent session kept for the conversation; the
 // provider can resume it later from its ID.
-func (c *agentConversation) endSession() { agent.CloseSession(c.id) }
+func (c *agentConversation) endSession() { closeAgentSession(c.id) }
 
 func (c *agentConversation) promptMessages() []toolhost.Message {
 	messages := make([]toolhost.Message, len(c.messages))
@@ -432,7 +432,7 @@ func (a *editorApp) startAgent() {
 	go func() {
 		defer errreport.Recover()
 		defer discardPasted(sent)
-		summary, err := provider.Run(ctx, req)
+		summary, err := runAgent(ctx, provider, req)
 		update(func() {
 			defer cancel()
 			a.finishAgent(ctx, conversation, token, summary, err)

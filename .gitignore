@@ -6,3 +6,5 @@
 .unison.*
 /resources/*/blueline-cli*
 /mise.local.toml
+/internal/webapp/dist/*
+!/internal/webapp/dist/.gitkeep

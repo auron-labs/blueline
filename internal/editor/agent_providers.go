@@ -29,10 +29,13 @@ func (p *agentPanel) selectedProvider() (agent.Provider, bool) {
 func (p *agentPanel) setProviders(providers []agent.Provider, err error) {
 	p.providers, p.discovering = providers, false
 	p.discoveryNotice = ""
-	if err != nil {
+	switch {
+	case err != nil:
 		errreport.Capture(err)
 		p.discoveryNotice = err.Error()
-	} else if len(providers) == 0 {
+	case len(providers) == 0 && inBrowser:
+		p.discoveryNotice = "No supported agents found on the computer serving Blueline. Install an ACP harness or adapter there, sign in with its CLI, then refresh."
+	case len(providers) == 0:
 		p.discoveryNotice = "No supported local agents found. Install an ACP harness or adapter, sign in with its CLI, then refresh."
 	}
 	// Saved choices of a Claude adapter move to the native provider that replaces it.
@@ -135,7 +138,7 @@ func (p *agentPanel) loadOptions(win *mygo.Window, workDir func() string) {
 	dir := workDir()
 	go func() {
 		defer errreport.Recover()
-		options, err := provider.Options(context.Background(), dir)
+		options, err := agentOptions(context.Background(), provider, dir)
 		if err != nil {
 			log.Printf("agent: options for %s: %v", name, err)
 		}
@@ -154,7 +157,7 @@ func (p *agentPanel) refreshProviders(win *mygo.Window, workDir func() string) {
 	p.discovering = true
 	go func() {
 		defer errreport.Recover()
-		providers, err := agent.DetectProviders()
+		providers, err := detectAgents()
 		win.Update(func() {
 			if !p.closed {
 				p.setProviders(providers, err)

@@ -8,8 +8,13 @@ hk = { version = "2.12.0", workflow = "release.yml" }
 pkl = "0.33.0"
 tombi = "1.11.1"
 
+[tasks."build:web"]
+description = "Build the editor for browsers into internal/webapp/dist, which blueline-cli embeds for serve"
+run = "mkdir -p internal/webapp/dist && GOOS=js GOARCH=wasm go build -trimpath -tags mygo_noinspector -ldflags \"-s -w -X github.com/egoist/mygo.production=1 -X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o internal/webapp/dist/blueline.wasm ./cmd/blueline && gzip -9f internal/webapp/dist/blueline.wasm && cp -f \"$(go env GOROOT)/lib/wasm/wasm_exec.js\" internal/webapp/dist/wasm_exec.js"
+
 [tasks.build]
 description = "Build the app and the CLI to bin/blueline and bin/blueline-cli"
+depends = ["build:web"]
 run = "go build -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline ./cmd/blueline && go build -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli"
 
 [tasks.run]
@@ -19,11 +24,13 @@ run = "./bin/blueline"
 
 [tasks.dev]
 description = "Run the app from source with live reload, signed so macOS keeps its permissions, and BLUELINE_CLI pointing at bin/blueline-cli"
+depends = ["build:web"]
 run = "go build -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli && MYGO_LDFLAGS=\"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" BLUELINE_CLI=\"$PWD/bin/blueline-cli\" go run github.com/egoist/mygo/cmd/mygo dev"
 shell = "bash -c"
 
 [tasks."build:e2e"]
 description = "Build the e2e/profiling binary (pprof via BLUELINE_PPROF) to bin/blueline-e2e, plus bin/blueline-cli for agent turns"
+depends = ["build:web"]
 run = "go build -tags e2e -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline-e2e ./cmd/blueline && go build -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli"
 
 [env]

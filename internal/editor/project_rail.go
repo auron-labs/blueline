@@ -103,8 +103,10 @@ func (w *editorWindow) projectRail(c *ui.Context, active *workspace) {
 				}
 			})
 		})
-		components.IconButton(c, lucide.Plus(), "Open project", components.IconButtonPlain).Size(railTileSize, railTileSize).
-			Radius(10).TextColor(p.tertiary).Border(1, p.strong).OnClick(w.addProject)
+		if !inBrowser {
+			components.IconButton(c, lucide.Plus(), "Open project", components.IconButtonPlain).Size(railTileSize, railTileSize).
+				Radius(10).TextColor(p.tertiary).Border(1, p.strong).OnClick(w.addProject)
+		}
 		components.IconButton(c, lucide.Settings(), "Settings", components.IconButtonPlain).Size(railTileSize, railTileSize).
 			Radius(10).TextColor(p.tertiary).OnClick(openSettings)
 	})

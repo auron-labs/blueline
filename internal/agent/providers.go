@@ -100,11 +100,11 @@ type Request struct {
 	// reports the session in use so the caller can keep its ID.
 	Conversation string
 	SessionID    string
-	OnSession    func(id string)
-	Model        string      // model ID from Options; empty uses the provider's own choice
-	Effort       string      // reasoning effort ID from Options; empty uses the model's default
-	OnEvent      func(Event) // optional; receives activity as it happens, from the goroutine running the turn
-	Permit       Permit      // optional; asks the user before ACP agents act beyond Blueline's tools. Without it they are refused.
+	OnSession    func(id string) `json:"-"`
+	Model        string          // model ID from Options; empty uses the provider's own choice
+	Effort       string          // reasoning effort ID from Options; empty uses the model's default
+	OnEvent      func(Event)     `json:"-"` // optional; receives activity as it happens, from the goroutine running the turn
+	Permit       Permit          `json:"-"` // optional; asks the user before ACP agents act beyond Blueline's tools. Without it they are refused.
 }
 
 // Run sends one request using this provider's protocol and launch settings and

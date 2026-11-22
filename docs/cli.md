@@ -27,6 +27,7 @@ From source, run it with `go run ./cmd/blueline-cli <command>`. An unknown comma
 | `daemon stop` | Saves designs with unsaved edits and stops the background process. Does nothing when the app runs tool calls or when nothing runs. |
 | `daemon status` | Prints who runs tool calls (`app`, `daemon` or `nobody`), with its process id and build. |
 | `daemon run` | Runs the background process in the foreground. Calls start it for you, so you rarely need this. |
+| `serve [--host host] [--port port]` | Serves the editor to web browsers. See [Use Blueline in a browser](#use-blueline-in-a-browser). |
 | `version` | Prints the version and build revision. |
 
 `blueline-cli help` lists the commands, and `blueline-cli help <command>` shows a command's arguments and flags. `blueline-cli completion <shell>` prints shell completions for bash, zsh, fish or PowerShell.
@@ -74,6 +75,35 @@ The command follows the app as it opens and quits, so agents keep working withou
 The available tools are listed in the [tool reference](agent.md#tools). The implementation tracking tools are offered only when the project the client starts in has [turned tracking on](implementation.md).
 
 Clients that support [MCP Apps](https://github.com/modelcontextprotocol/ext-apps), such as T3 Code, show `get_screenshot`, `check_design` and `list_comments` results as an interactive view in the conversation. It shows the rendered design, and selecting a finding or comment shows that layer. From the view you can refresh a screenshot, bind suggested tokens, resolve comments, or ask the agent to fix findings or address open comments. Changes still go through the running app, and the client may ask before each one.
+
+## One place per project
+
+A project is worked on in one place at a time: the app, one browser tab connected to [`serve`](#use-blueline-in-a-browser), the background process running agents' tool calls, or `blueline-cli agent`. Opening a design in a project that is open somewhere else is refused with a message naming where, for example "The project shop is open in the Blueline app (process 4120). Close it there, then try again."
+
+- The app holds a project while one of its designs is open and lets go when the last one closes.
+- Agents' MCP calls run in whichever of the app, a browser tab or the background process holds the project, so their edits show live in that editor. A call on a project open somewhere it cannot reach is refused.
+- The background process holds each project it has run a call on until it exits.
+- A process that quits or crashes lets go of its projects at once.
+
+## Use Blueline in a browser
+
+```sh
+blueline-cli serve [--host 127.0.0.1] [--port 7420]
+```
+
+This serves the editor at `http://host:port`. It works on the projects in your project list, reading and saving their files on the computer running `serve`. Open a project from Home, and switch between open projects on the rail as in the app. Add projects in the app first: a browser cannot choose a folder.
+
+`serve` also runs agents' tool calls in place of the [background process](#use-with-other-mcp-clients). A call on a project open in a browser tab runs in that tab's editor, so the edit shows there and can be undone. When the app opens, it takes over the tool calls; `serve` takes them back once the app quits. While the app runs, a call on a project open in a browser is refused.
+
+| Topic | What happens |
+| --- | --- |
+| Access | There is no sign-in. Anyone who can reach the address can read and change your projects, so keep the default host, `127.0.0.1`, unless you trust the network. |
+| Closing a tab | Its projects are released when the tab closes, or 90 seconds after it stops responding. A tab that lost the server shows that changes can't be saved; reload it. |
+| Agent panel | Works as in the app. The agents are the ones installed on the computer running `serve`, and they run there, in the project folder. |
+| Not available | Opening or saving files through file dialogs, the browser panel, screen capture and installing `blueline-cli`. |
+| Platforms | macOS and Linux. |
+
+Stop it with Ctrl-C. Designs agents left unsaved are saved first.
 
 ## Run an agent without the app
 
