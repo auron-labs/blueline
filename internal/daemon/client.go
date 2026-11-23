@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -57,6 +58,34 @@ func EnsureStarted(ctx context.Context) (toolbus.Status, error) {
 		return err
 	})
 	return st, err
+}
+
+// StartServing starts a detached daemon that serves the web UI at host:port,
+// taking over a running background process, and returns its status once it
+// answers with the address it serves at. A daemon already serving is returned
+// as it is.
+func StartServing(ctx context.Context, host string, port int) (toolbus.Status, error) {
+	if st, err := Owner(ctx); err == nil {
+		switch {
+		case st.URL != "":
+			return st, nil
+		case st.Owner == toolbus.OwnerApp:
+			return st, ErrAppRunning
+		}
+	}
+	if err := spawnDaemon("--serve", "--host", host, "--port", strconv.Itoa(port)); err != nil {
+		return toolbus.Status{}, err
+	}
+	for {
+		if st, err := Owner(ctx); err == nil && st.URL != "" {
+			return st, nil
+		}
+		select {
+		case <-ctx.Done():
+			return toolbus.Status{}, fmt.Errorf("the Blueline web UI did not start; see %s", logPath())
+		case <-time.After(findPoll):
+		}
+	}
 }
 
 // Stop asks a running daemon to save and exit, and returns once it has left.

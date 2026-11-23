@@ -24,15 +24,46 @@ import (
 // shutdownWait bounds how long serve waits for requests in flight as it stops.
 const shutdownWait = 5 * time.Second
 
+// serveOptions are the flags that make a daemon serve the web UI.
+type serveOptions struct {
+	serve bool
+	host  string
+	port  int
+}
+
+func (o *serveOptions) addFlags(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&o.host, "host", "127.0.0.1", "the address to serve the web UI on")
+	cmd.Flags().IntVar(&o.port, "port", 7420, "the port to serve the web UI on")
+}
+
+// check rejects serving flags given without --serve, and serving on Windows.
+func (o *serveOptions) check(cmd *cobra.Command) error {
+	if !o.serve {
+		if cmd.Flags().Changed("host") || cmd.Flags().Changed("port") {
+			return errors.New("--host and --port need --serve")
+		}
+		return nil
+	}
+	if runtime.GOOS == "windows" {
+		return errors.New("serving the editor is not available on Windows yet")
+	}
+	return nil
+}
+
+func (o *serveOptions) addr() string { return net.JoinHostPort(o.host, strconv.Itoa(o.port)) }
+
+// newServeCmd is `daemon run --serve` under its own name.
 func newServeCmd() *cobra.Command {
-	var host string
-	var port int
+	opts := serveOptions{serve: true}
 	cmd := &cobra.Command{
 		Use:   "serve [--host host] [--port port]",
 		Short: "Serve the Blueline editor to web browsers",
-		Long: `Serves the Blueline editor at http://host:port for a web browser. It works on the
-projects in your project list, reading and saving their files on this
-machine, and runs agents' tool calls as the background process does: calls
+		Long: `Serves the Blueline editor at http://host:port for a web browser. It is the same
+as ` + "`daemon run --serve`" + `: the background process, serving the web UI as well, in the
+foreground.
+
+It works on the projects in your project list, reading and saving their files on
+this machine, and runs agents' tool calls as the background process does: calls
 for a project open in a browser run in that browser's editor.
 
 A project is open in one place at a time: the app, one browser tab, or an
@@ -40,27 +71,30 @@ agent's tool calls. Anyone who can reach the address can read and change your
 projects, so keep the default host unless you trust the network.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if runtime.GOOS == "windows" {
-				return failed("serve", errors.New("serving the editor is not available on Windows yet"))
-			}
-			if err := serve(cmd.Context(), host, port); err != nil {
-				errreport.Capture(err)
-				return failed("serve", err)
-			}
-			return nil
+			return runDaemon(cmd, &opts)
 		},
 	}
-	cmd.Flags().StringVar(&host, "host", "127.0.0.1", "the address to listen on")
-	cmd.Flags().IntVar(&port, "port", 7420, "the port to listen on")
+	opts.addFlags(cmd)
 	return cmd
 }
 
-func serve(ctx context.Context, host string, port int) error {
+// listen opens the web UI's address, so a bad address fails before the tool
+// socket is taken from a running daemon.
+func listen(ctx context.Context, opts *serveOptions) (net.Listener, error) {
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", opts.addr())
+	if err != nil {
+		return nil, fmt.Errorf("listen on %s: %w", opts.addr(), err)
+	}
+	return ln, nil
+}
+
+// serve runs the daemon with the web UI until it is stopped or released.
+func serve(ctx context.Context, opts *serveOptions) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	ln, err := listen(ctx, opts)
 	if err != nil {
-		return fmt.Errorf("listen: %w", err)
+		return err
 	}
 	where := "http://" + ln.Addr().String()
 	tmp, err := os.MkdirTemp("", "blueline-web-")
@@ -70,7 +104,7 @@ func serve(ctx context.Context, host string, port int) error {
 	defer func() { _ = os.RemoveAll(tmp) }()
 
 	var web *webapp.Server
-	tools := daemon.NewServer(func(root string) toolbus.Handler { return web.Route(root) })
+	tools := daemon.NewServer(func(root string) toolbus.Handler { return web.Route(root) }, where)
 	web, err = webapp.New(where, tmp, tools)
 	if err != nil {
 		return err
@@ -91,7 +125,13 @@ func serve(ctx context.Context, host string, port int) error {
 			serveDone <- fmt.Errorf("serve: %w", err)
 		}
 	}()
-	fmt.Printf("Blueline is at %s\n", where)
+	go func() {
+		select {
+		case <-tools.Ready():
+			fmt.Printf("Blueline is at %s\n", where)
+		case <-ctx.Done():
+		}
+	}()
 
 	select {
 	case <-ctx.Done():

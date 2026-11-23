@@ -6,6 +6,7 @@ import (
 	"blueline/internal/toolbus"
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,5 +74,66 @@ func TestConcurrentClientsShareOneDaemon(t *testing.T) {
 	}
 	if !toolbus.LockHeld(sock) {
 		t.Fatal("no process holds the lock")
+	}
+}
+
+func TestServeFlagsNeedServe(t *testing.T) {
+	for _, args := range [][]string{{"daemon", "run", "--port", "7421"}, {"daemon", "start", "--host", "127.0.0.1"}} {
+		_, errOut, code := runCLI(t, "", args...)
+		if code == 0 || !strings.Contains(errOut, "--host and --port need --serve") {
+			t.Errorf("%v: code %d, stderr %q; want the flags refused", args, code, errOut)
+		}
+	}
+}
+
+// A port that is taken fails before the tool socket is: the daemon that owns
+// it must keep running.
+func TestServeOnABusyPortLeavesTheDaemonAlone(t *testing.T) {
+	home, err := os.MkdirTemp("", "bc") //nolint:usetesting // t.TempDir paths can pass the unix socket path limit
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	exit := make(chan error, 1)
+	go func() { exit <- daemon.Run() }()
+	sock := toolbus.AppSocketPath()
+	deadline := time.Now().Add(5 * time.Second)
+	for !toolbus.Reachable(sock) {
+		if time.Now().After(deadline) {
+			t.Fatal("the daemon never listened")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if _, err := daemon.Stop(ctx); err != nil {
+			t.Error(err)
+		}
+		<-exit
+	})
+
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = busy.Close() }()
+	addr := busy.Addr().String()
+	host, port, _ := net.SplitHostPort(addr)
+
+	for _, cmd := range []string{"serve", "daemon run --serve"} {
+		args := append(strings.Fields(cmd), "--host", host, "--port", port)
+		_, errOut, code := runCLI(t, "", args...)
+		if code == 0 || !strings.Contains(errOut, addr) {
+			t.Errorf("%s: code %d, stderr %q; want a failure naming %s", cmd, code, errOut, addr)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if st, err := daemon.Owner(ctx); err != nil || st.Owner != toolbus.OwnerDaemon || st.PID != os.Getpid() {
+		t.Fatalf("owner after the failed serve = %+v, %v; want the daemon still running", st, err)
 	}
 }

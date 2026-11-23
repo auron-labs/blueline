@@ -41,6 +41,7 @@ type daemon struct {
 	active  int         // calls running
 	pending int         // release requests whose reply is not yet written
 	idle    *time.Timer // nil when the daemon stays until released
+	url     string      // where its web UI is served, if it serves one
 
 	// route, when set, names the handler of calls for a project another
 	// session in this process holds, or nil to run them on a headless host.
@@ -65,7 +66,7 @@ func newDaemon(route func(string) toolbus.Handler) *daemon {
 }
 
 func (d *daemon) control() toolbus.Control {
-	return toolbus.Control{Owner: toolbus.OwnerDaemon, Release: d.release, Replied: d.replied}
+	return toolbus.Control{Owner: toolbus.OwnerDaemon, URL: d.url, Release: d.release, Replied: d.replied}
 }
 
 // Run serves the shared tool socket until the daemon is released or idle,

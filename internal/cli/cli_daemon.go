@@ -25,38 +25,78 @@ func newDaemonCmd() *cobra.Command {
 		Short: "Manage the background process that runs tool calls without the app",
 		Long: `Agents' tool calls run in the Blueline app when it is open, and otherwise in a
 background process shared by every agent. It starts when a call needs it and
-exits after 30 minutes without one, saving designs with unsaved edits.`,
+exits after 30 minutes without one, saving designs with unsaved edits. Started
+with --serve it also serves the Blueline editor to web browsers and stays until
+stopped.`,
 	}
 	cmd.AddCommand(newDaemonRunCmd(), newDaemonStartCmd(), newDaemonStopCmd(), newDaemonStatusCmd())
 	return cmd
 }
 
 func newDaemonRunCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "run",
+	var opts serveOptions
+	cmd := &cobra.Command{
+		Use:   "run [--serve [--host host] [--port port]]",
 		Short: "Run the background process in the foreground",
 		Long: `Runs the background process until it is idle or told to stop. It exits at once,
-successfully, when another process already runs the tool host.`,
+successfully, when another process already runs the tool host.
+
+With --serve it also serves the Blueline editor to web browsers at
+http://host:port, and never exits for being idle. It takes over from a running
+background process, and fails when the Blueline app runs the tool host. Anyone
+who can reach the address can read and change your projects, so keep the
+default host unless you trust the network.`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := daemon.Run(); err != nil {
-				errreport.Capture(err)
-				return failed(cmd.Name(), err)
-			}
-			return nil
-		},
+		RunE: func(cmd *cobra.Command, _ []string) error { return runDaemon(cmd, &opts) },
 	}
+	cmd.Flags().BoolVar(&opts.serve, "serve", false, "also serve the web UI")
+	opts.addFlags(cmd)
+	return cmd
+}
+
+// runDaemon is the one path of `daemon run` and `serve`.
+func runDaemon(cmd *cobra.Command, opts *serveOptions) error {
+	name := cmd.CommandPath()
+	if err := opts.check(cmd); err != nil {
+		return failed(name, err)
+	}
+	var err error
+	if opts.serve {
+		err = serve(cmd.Context(), opts)
+	} else {
+		err = daemon.Run()
+	}
+	if err != nil {
+		errreport.Capture(err)
+		return failed(name, err)
+	}
+	return nil
 }
 
 func newDaemonStartCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "start",
+	var opts serveOptions
+	cmd := &cobra.Command{
+		Use:   "start [--serve [--host host] [--port port]]",
 		Short: "Make sure the app or the background process is running tool calls",
-		Args:  cobra.NoArgs,
+		Long: `Makes sure the app or the background process runs tool calls, starting the
+background process if not.
+
+With --serve it starts the background process serving the Blueline editor at
+http://host:port, taking over from a running one. See ` + "`daemon run`" + `.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := opts.check(cmd); err != nil {
+				return failed("daemon start", err)
+			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), startWait)
 			defer cancel()
-			st, err := daemon.EnsureStarted(ctx)
+			var st toolbus.Status
+			var err error
+			if opts.serve {
+				st, err = startServing(ctx, &opts)
+			} else {
+				st, err = daemon.EnsureStarted(ctx)
+			}
 			if err != nil {
 				return failed("daemon start", err)
 			}
@@ -64,6 +104,22 @@ func newDaemonStartCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&opts.serve, "serve", false, "also serve the web UI")
+	opts.addFlags(cmd)
+	return cmd
+}
+
+// startServing checks the address is free, as the new process would not be
+// able to report it, then starts the serving daemon.
+func startServing(ctx context.Context, opts *serveOptions) (toolbus.Status, error) {
+	if st, err := daemon.Owner(ctx); err != nil || st.URL == "" {
+		ln, err := listen(ctx, opts)
+		if err != nil {
+			return toolbus.Status{}, err
+		}
+		_ = ln.Close()
+	}
+	return daemon.StartServing(ctx, opts.host, opts.port)
 }
 
 func newDaemonStopCmd() *cobra.Command {
@@ -116,5 +172,9 @@ func newDaemonStatusCmd() *cobra.Command {
 }
 
 func describeOwner(st toolbus.Status) string {
-	return fmt.Sprintf("%s (pid %d, build %s)", st.Owner, st.PID, st.Build)
+	out := fmt.Sprintf("%s (pid %d, build %s)", st.Owner, st.PID, st.Build)
+	if st.URL != "" {
+		out += "\nweb UI: " + st.URL
+	}
+	return out
 }

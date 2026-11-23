@@ -13,14 +13,14 @@ import (
 // Spawn starts a detached daemon. It is a variable so tests can run the
 // daemon in their own process; a test binary must never re-execute itself
 // here unless its TestMain turns `daemon run` into the daemon.
-var Spawn = spawnDaemon
+var Spawn = func() error { return spawnDaemon() }
 
 // spawnEnvDrop is what the daemon must not inherit: a turn's token and
 // project belong to the relay that spawned it, and a named socket would not
 // be the shared one.
 var spawnEnvDrop = []string{toolhost.AgentTurnEnv, toolhost.ProjectRootEnv, toolhost.ToolSocketEnv}
 
-func spawnDaemon() error {
+func spawnDaemon(args ...string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("start the Blueline background process: %w", err)
@@ -32,7 +32,7 @@ func spawnDaemon() error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("start the Blueline background process: %w", err)
 	}
-	cmd := exec.CommandContext(context.Background(), exe, "daemon", "run") //nolint:gosec // re-executes this program
+	cmd := exec.CommandContext(context.Background(), exe, append([]string{"daemon", "run"}, args...)...) //nolint:gosec // re-executes this program
 	cmd.Dir = dir
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		return slices.ContainsFunc(spawnEnvDrop, func(name string) bool { return strings.HasPrefix(kv, name+"=") })

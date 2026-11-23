@@ -30,6 +30,7 @@ const statusTimeout = time.Second
 // can exit without dropping it.
 type Control struct {
 	Owner   string
+	URL     string // where the owner serves the web UI, if it does
 	Release func() error
 	Replied func()
 
@@ -48,6 +49,7 @@ type Status struct {
 	Executable string    `json:"executable,omitempty"`
 	Size       int64     `json:"size,omitempty"`
 	ModTime    time.Time `json:"mod_time,omitzero"`
+	URL        string    `json:"url,omitempty"`
 }
 
 type controlRequest struct {

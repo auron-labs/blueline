@@ -70,6 +70,7 @@ func listenClaimed(lock *flock.Flock, sockPath string, h Handler, ctl Control) (
 		return nil, fmt.Errorf("tool socket: %w", err)
 	}
 	ctl.status = SelfStatus(ctl.Owner)
+	ctl.status.URL = ctl.URL
 	serve(ln, h, &ctl)
 	return &Claim{lock: lock, ln: ln, file: file}, nil
 }
