@@ -8,7 +8,7 @@ import (
 )
 
 func addNode(d *Document, parent *Node, typ string, props map[string]any) *Node {
-	n := &Node{Type: typ, ID: d.NewID(typ), Props: props}
+	n := &Node{Type: typ, ID: d.NewID(typ), props: props}
 	d.AddChild(parent, n)
 	return n
 }
@@ -147,11 +147,11 @@ func TestCheckBindingsDetachedInstances(t *testing.T) {
 	// Edited text and a new position keep the match; restyling does not.
 	card := d.Find("play-card")
 	card.Set("x", 900.)
-	card.Children[0].Set("content", "Another game")
+	card.Children()[0].Set("content", "Another game")
 	if got := findingsFor(d.CheckBindings(), "play-card"); len(got) != 1 {
 		t.Fatalf("edited copy: %+v", got)
 	}
-	card.Children[0].Set("fontSize", 40.)
+	card.Children()[0].Set("fontSize", 40.)
 	for _, f := range findingsFor(d.CheckBindings(), "play-card") {
 		if f.Kind == FindingDetachedInstance {
 			t.Fatalf("a restyled copy is no longer the component: %+v", f)
@@ -178,20 +178,20 @@ func TestBindTokenIsOneUndoableStep(t *testing.T) {
 		t.Fatalf("each fix is one undo step, got %d steps for 3 fixes", got)
 	}
 	n = d.Find(n.ID)
-	if n.Props["fill"] != "$romlin:color.ink" {
-		t.Errorf("fill = %v", n.Props["fill"])
+	if n.Value("fill") != "$romlin:color.ink" {
+		t.Errorf("fill = %v", n.Value("fill"))
 	}
-	if n.Props["stroke"] != "$romlin:color.surface.page" || n.Props["strokeWidth"] != 2. {
-		t.Errorf("stroke = %v, width = %v", n.Props["stroke"], n.Props["strokeWidth"])
+	if n.Value("stroke") != "$romlin:color.surface.page" || n.Value("strokeWidth") != 2. {
+		t.Errorf("stroke = %v, width = %v", n.Value("stroke"), n.Value("strokeWidth"))
 	}
-	if padding := n.Props["padding"].([]any); padding[0] != "$romlin:space.md" || padding[1] != 24. {
+	if padding := n.Value("padding").([]any); padding[0] != "$romlin:space.md" || padding[1] != 24. {
 		t.Errorf("padding = %v", padding)
 	}
 	if got := findingsFor(d.CheckBindings(), n.ID); len(got) != 0 {
 		t.Errorf("bound values still reported: %+v", got)
 	}
 	ws.Undo()
-	if padding := d.Find(n.ID).Props["padding"].([]any); padding[0] == "$romlin:space.md" {
+	if padding := d.Find(n.ID).Value("padding").([]any); padding[0] == "$romlin:space.md" {
 		t.Errorf("undo left padding = %v", padding)
 	}
 
@@ -221,11 +221,11 @@ func TestBindLiteralsBindsOnlyAcceptedNodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if in.Props["fill"] != "$romlin:color.ink" || in.Props["cornerRadius"] != "$romlin:radius.md" {
-		t.Errorf("accepted node = %v", in.Props)
+	if in.Value("fill") != "$romlin:color.ink" || in.Value("cornerRadius") != "$romlin:radius.md" {
+		t.Errorf("accepted node = %v", in.props)
 	}
-	if out.Props["fill"] != "#F4F0FA" {
-		t.Errorf("other node = %v", out.Props)
+	if out.Value("fill") != "#F4F0FA" {
+		t.Errorf("other node = %v", out.props)
 	}
 }
 
@@ -370,21 +370,21 @@ func TestConnectTokensIsOneUndoStepScopedByIDs(t *testing.T) {
 	if ws.UndoDepth()-depth != 1 {
 		t.Errorf("want one undo step, got %d", ws.UndoDepth()-depth)
 	}
-	if label.Props["fill"] != first[0] {
-		t.Errorf("ambiguous fill = %v, want first suggestion %s", label.Props["fill"], first[0])
+	if label.Value("fill") != first[0] {
+		t.Errorf("ambiguous fill = %v, want first suggestion %s", label.Value("fill"), first[0])
 	}
-	if other.Props["gap"] != 8. {
-		t.Errorf("node outside the scope changed: %v", other.Props["gap"])
+	if other.Value("gap") != 8. {
+		t.Errorf("node outside the scope changed: %v", other.Value("gap"))
 	}
 
-	if n, _ := ws.ConnectTokens(); n != 1 || other.Props["gap"] != "$space.sm" {
-		t.Errorf("unscoped bound %d, gap = %v", n, other.Props["gap"])
+	if n, _ := ws.ConnectTokens(); n != 1 || other.Value("gap") != "$space.sm" {
+		t.Errorf("unscoped bound %d, gap = %v", n, other.Value("gap"))
 	}
 	if n, _ := ws.ConnectTokens(); n != 0 {
 		t.Errorf("nothing left to bind, got %d", n)
 	}
 	ws.Undo()
-	if got, _ := Number(ws.Doc.Find(other.ID).Props["gap"]); got != 8 {
+	if got, _ := Number(ws.Doc.Find(other.ID).Value("gap")); got != 8 {
 		t.Errorf("undo did not restore the last connect: %v", got)
 	}
 }

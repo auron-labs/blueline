@@ -45,6 +45,13 @@ linters:
     - whitespace
     - wrapcheck
   settings:
+    gocritic:
+      enabled-checks:
+        - ruleguard
+      settings:
+        ruleguard:
+          rules: "${base-path}/.golangci/rules.go"
+          failOn: all
     depguard:
       # Layering: the data and logic packages know nothing of the app
       # framework or the editor, the renderer knows the drawing packages but not

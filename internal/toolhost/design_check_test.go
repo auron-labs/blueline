@@ -26,7 +26,7 @@ func TestCheckDesignWithoutSystemSaysSo(t *testing.T) {
 
 func TestCheckDesignBindConnectsLiteralsInOneStep(t *testing.T) {
 	doc := parseFixture(t, "romlin.ble")
-	doc.AddChild(nil, &ble.Node{ID: "plain", Type: "rectangle", Props: map[string]any{"fill": "#F4F0FAFF"}})
+	doc.AddChild(nil, ble.NewNode("plain", "rectangle", map[string]any{"fill": "#F4F0FAFF"}))
 	s := session.New(doc)
 	h := newTestHost(map[string]*session.Session{"/p/a.ble": s})
 	if len(s.CheckFindings()) != 1 {
@@ -41,7 +41,7 @@ func TestCheckDesignBindConnectsLiteralsInOneStep(t *testing.T) {
 	if result["boundCount"] != 1 || len(result["findings"].([]ble.BindingFinding)) != 0 || s.WS.UndoDepth()-depth != 1 {
 		t.Errorf("result = %+v, undo steps = %d", result, s.WS.UndoDepth()-depth)
 	}
-	if s.Doc.Find("plain").Props["fill"] != "$romlin:color.ink" {
-		t.Errorf("fill = %v", s.Doc.Find("plain").Props["fill"])
+	if s.Doc.Find("plain").Value("fill") != "$romlin:color.ink" {
+		t.Errorf("fill = %v", s.Doc.Find("plain").Value("fill"))
 	}
 }

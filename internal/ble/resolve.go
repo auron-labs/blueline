@@ -334,8 +334,8 @@ func (d *Document) expandRef(ref *Node) *Expanded {
 // nested refs recursively.
 func (d *Document) instantiate(origin *Node, ref *Node, prefix string) *Expanded {
 	if origin.Type == "ref" {
-		variant := &Node{ID: origin.ID, Type: origin.Type, Props: originProps(origin, prefix)}
-		delete(variant.Props, "reusable")
+		variant := &Node{ID: origin.ID, Type: origin.Type, props: originProps(origin, prefix)}
+		delete(variant.props, "reusable")
 		root := d.expandRef(variant)
 		if root == nil {
 			return nil
@@ -354,15 +354,15 @@ func (d *Document) instantiate(origin *Node, ref *Node, prefix string) *Expanded
 		return root
 	}
 	e := &Expanded{Source: origin, Ref: ref, Node: &Node{ID: origin.ID, Type: origin.Type}}
-	if origin.Props != nil {
-		e.Node.Props = originProps(origin, prefix)
+	if origin.props != nil {
+		e.Node.props = originProps(origin, prefix)
 		// A clone is not itself a reusable origin.
-		delete(e.Node.Props, "reusable")
+		delete(e.Node.props, "reusable")
 	}
-	for _, oc := range origin.Children {
+	for _, oc := range origin.children {
 		var ce *Expanded
 		if oc.Type == "ref" {
-			qualified := &Node{ID: oc.ID, Type: oc.Type, Props: originProps(oc, prefix)}
+			qualified := &Node{ID: oc.ID, Type: oc.Type, props: originProps(oc, prefix)}
 			if sub := d.expandRef(qualified); sub != nil {
 				ce = sub
 				ce.Source = oc
@@ -375,17 +375,17 @@ func (d *Document) instantiate(origin *Node, ref *Node, prefix string) *Expanded
 		}
 		ce.Parent = e
 		e.Children = append(e.Children, ce)
-		e.Node.Children = append(e.Node.Children, ce.Node)
+		e.Node.children = append(e.Node.children, ce.Node)
 	}
 	return e
 }
 
 // Origin values are qualified before consumer-authored overrides are merged.
 func originProps(origin *Node, prefix string) map[string]any {
-	if origin.Props == nil {
+	if origin.props == nil {
 		return nil
 	}
-	props := MapVariableRefs(origin.Props, func(name string) string { return prefix + name }).(map[string]any)
+	props := MapVariableRefs(origin.props, func(name string) string { return prefix + name }).(map[string]any)
 	if prefix == "" {
 		return props
 	}
@@ -415,7 +415,7 @@ func originProps(origin *Node, prefix string) map[string]any {
 // mergeProps copies override props from ref onto the expanded node
 // (skip is the set consumed by expansion itself).
 func mergeProps(dst *Node, from *Node, skip map[string]bool) {
-	for k, v := range from.Props {
+	for k, v := range from.props {
 		if skip[k] {
 			continue
 		}
@@ -504,9 +504,9 @@ func applyDescendantSpec(d *Document, target *Expanded, spec map[string]any, ref
 		}
 		target.Node.ID = repl.ID
 		target.Node.Type = repl.Type
-		target.Node.Props = repl.Props
-		target.Node.Children = repl.Children
-		target.Children, target.Node.Children = expandClones(d, target.Node.Children, ref, target)
+		target.Node.props = repl.props
+		target.Node.children = repl.children
+		target.Children, target.Node.children = expandClones(d, target.Node.children, ref, target)
 		return
 	}
 	if rawKids, hasKids := spec["children"]; hasKids {
@@ -517,8 +517,8 @@ func applyDescendantSpec(d *Document, target *Expanded, spec map[string]any, ref
 					nodes = append(nodes, cn)
 				}
 			}
-			target.Node.Children = nodes
-			target.Children, target.Node.Children = expandClones(d, nodes, ref, target)
+			target.Node.children = nodes
+			target.Children, target.Node.children = expandClones(d, nodes, ref, target)
 		}
 	}
 	for k, v := range spec {
@@ -544,7 +544,7 @@ func expandClones(d *Document, nodes []*Node, ref *Node, owner *Expanded) ([]*Ex
 			e.Source = n
 		} else {
 			e = &Expanded{Source: n, Ref: ref, Node: n}
-			e.Children, e.Node.Children = expandClones(d, n.Children, ref, e)
+			e.Children, e.Node.children = expandClones(d, n.children, ref, e)
 		}
 		e.Parent = owner
 		out = append(out, e)

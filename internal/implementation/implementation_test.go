@@ -79,7 +79,7 @@ func TestDesignHashFollowsHowTheNodeRenders(t *testing.T) {
 
 func TestLinkableNodesAreScreensAndComponents(t *testing.T) {
 	d := parseDesign(t)
-	nested := &ble.Node{ID: "nested-component", Type: "frame", Props: map[string]any{"reusable": true}}
+	nested := ble.NewNode("nested-component", "frame", map[string]any{"reusable": true})
 	d.AddChild(d.FindLocal("home"), nested)
 	for _, id := range []string{"home", "button", "nested-component"} {
 		if _, err := Linkable(d, id); err != nil {

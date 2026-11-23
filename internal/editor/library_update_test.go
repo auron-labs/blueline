@@ -177,14 +177,14 @@ func TestLibraryUpdateViewFlagsBreakingAndLocalChanges(t *testing.T) {
 	b := newBindingProject(t)
 	// the library copy is edited in the project (a second component)
 	doc := readMockup(t, b.library.Path)
-	doc.AddChild(nil, &ble.Node{ID: "local", Type: "frame", Props: map[string]any{"reusable": true, "name": "Local"}})
+	doc.AddChild(nil, ble.NewNode("local", "frame", map[string]any{"reusable": true, "name": "Local"}))
 	data, _ := doc.Bytes()
 	if err := os.WriteFile(b.library.Path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	b.editGlobal(func(g *ble.Document) {
 		g.Children = nil
-		g.AddChild(nil, &ble.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "name": "Card", "fill": "#FFFFFF", "width": 50, "height": 50}})
+		g.AddChild(nil, ble.NewNode("card", "frame", map[string]any{"reusable": true, "name": "Card", "fill": "#FFFFFF", "width": 50, "height": 50}))
 	})
 	d := useStore(t, b)
 	tt := projectLibrariesTester(d, 900)

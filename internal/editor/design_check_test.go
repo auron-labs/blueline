@@ -108,7 +108,7 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 	if got := s.WS.UndoDepth() - before; got != 1 {
 		t.Fatalf("bind took %d undo steps", got)
 	}
-	if v := s.Doc.Find(literal.NodeID).Props["fill"]; v != literal.SuggestedTokens[0] {
+	if v := s.Doc.Find(literal.NodeID).Value("fill"); v != literal.SuggestedTokens[0] {
 		t.Errorf("fill = %v", v)
 	}
 	if rest := s.CheckFindings(); len(rest) != 1 || rest[0].Kind != ble.FindingMissingToken {
@@ -116,7 +116,7 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 	}
 
 	s.WS.Undo()
-	if v := s.Doc.Find(literal.NodeID).Props["fill"]; v != "#f4f0fa" {
+	if v := s.Doc.Find(literal.NodeID).Value("fill"); v != "#f4f0fa" {
 		t.Errorf("undo left fill = %v", v)
 	}
 }

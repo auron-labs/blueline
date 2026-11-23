@@ -320,8 +320,8 @@ func (ts *htmlTokens) themeCSS() string { return ts.declarationBlocks("@theme st
 
 // themeAttrs are the data attributes that select, for an element, the theme
 // modes it sets itself. Document defaults need none.
-func themeAttrs(props map[string]any) [][2]string {
-	m, _ := props["theme"].(map[string]any)
+func themeAttrs(n *ble.Node) [][2]string {
+	m, _ := n.Value("theme").(map[string]any)
 	var out [][2]string
 	for axis, v := range m {
 		if mode, ok := v.(string); ok {

@@ -4,6 +4,9 @@ import (
 	"blueline/internal/benchdoc"
 	"blueline/internal/ble"
 	"blueline/internal/session"
+	"bytes"
+	"crypto/sha256"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -148,4 +151,143 @@ func BenchmarkInspectorTyping(b *testing.B) {
 	if name := a.cv.Doc.Find("s0").Name(); !strings.HasSuffix(name, "aaa") {
 		b.Fatalf("typing did not rename the screen: %q", name)
 	}
+}
+
+// BenchmarkAutosave runs the parts of one autosave of the multi-screen design
+// that serialize it: the snapshot, the write, mygo's check for an edit made
+// during the write, the saved version and image pruning.
+func BenchmarkAutosave(b *testing.B) {
+	a := newBenchEditor(b)
+	ws := a.cv.WS
+	trackCommittedText(ws)
+	b.Cleanup(func() { openWorkspaces.Delete(ws.Doc) })
+	layer := ws.Doc.Children[0]
+	n := 0
+	edit := func() {
+		n++
+		if err := ws.EditSimple("edit", func(*ble.Document) { layer.Set("opacity", 0.5+float64(n%2)/10) }); err != nil {
+			b.Fatal(err)
+		}
+	}
+	write := func(d *ble.Document) {
+		if err := d.Write(io.Discard); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.Run("Snapshot", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			sealedSnapshot(ws.Doc)
+		}
+	})
+	snap := sealedSnapshot(ws.Doc)
+	b.Run("Write", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			write(snap)
+		}
+	})
+	b.Run("Equal", func(b *testing.B) {
+		edit()
+		b.ReportAllocs()
+		for b.Loop() {
+			documentsEqual(ws.Doc, snap)
+		}
+	})
+	b.Run("VersionAndPrune", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			for range 2 { // recordDocumentVersion and pruneImages
+				if _, err := designBytes(ws.Doc); err != nil {
+					b.Fatal(err)
+				}
+			}
+		}
+	})
+	b.Run("Cycle", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			s := sealedSnapshot(ws.Doc)
+			write(s)
+			b.StopTimer()
+			edit()
+			b.StartTimer()
+			documentsEqual(ws.Doc, s)
+			for range 2 {
+				if _, err := designBytes(ws.Doc); err != nil {
+					b.Fatal(err)
+				}
+			}
+		}
+	})
+}
+
+// BenchmarkUndoHistory measures what keeping the undo history on disk adds to
+// a save and to opening, with 500 steps, on the multi-screen design.
+func BenchmarkUndoHistory(b *testing.B) {
+	b.Setenv("XDG_CONFIG_HOME", b.TempDir())
+	a := newBenchEditor(b)
+	ws := a.cv.WS
+	trackCommittedText(ws)
+	b.Cleanup(func() { openWorkspaces.Delete(ws.Doc); workspacePaths.Delete(ws) })
+	path := filepath.Join(b.TempDir(), "Bench.ble")
+	layer := ws.Doc.Children[0]
+	n := 0
+	edit := func() {
+		n++
+		if err := ws.EditSimple("edit", func(*ble.Document) { layer.Set("opacity", 0.1+float64(n%8)/10) }); err != nil {
+			b.Fatal(err)
+		}
+	}
+	for range 500 {
+		edit()
+	}
+	save := func(b *testing.B) {
+		b.Helper()
+		b.StopTimer()
+		edit()
+		b.StartTimer()
+		if err := writeDesign(io.Discard, sealedSnapshot(ws.Doc)); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.Run("SaveWithoutHistory", func(b *testing.B) {
+		workspacePaths.Delete(ws)
+		for b.Loop() {
+			save(b)
+		}
+	})
+	b.Run("SaveWithHistory", func(b *testing.B) {
+		workspacePaths.Store(ws, path)
+		for b.Loop() {
+			save(b)
+		}
+	})
+	b.Run("Snapshot", func(b *testing.B) {
+		for b.Loop() {
+			sealedSnapshot(ws.Doc)
+		}
+	})
+	b.Run("Open", func(b *testing.B) {
+		text := ws.Commit()
+		sum := sha256.Sum256(text)
+		snap := sealedSnapshot(ws.Doc)
+		if err := writeDesign(io.Discard, snap); err != nil {
+			b.Fatal(err)
+		}
+		for b.Loop() {
+			b.StopTimer()
+			doc, err := ble.Parse(bytes.NewReader(text), ws.Doc.Dir())
+			if err != nil {
+				b.Fatal(err)
+			}
+			opened := ble.NewWorkspace(doc)
+			doc.SetSourceSum(sum)
+			b.StartTimer()
+			loadUndoHistory(opened, path)
+			if opened.UndoDepth() != 500 {
+				b.Fatalf("loaded %d steps, want 500", opened.UndoDepth())
+			}
+		}
+	})
 }

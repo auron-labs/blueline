@@ -44,6 +44,9 @@ type browserPane struct {
 	// and stopPick ends it.
 	importing, picking bool
 	pickToken          string
+	// repeats, while set, asks how much of the long repeated lists in the
+	// content being imported to keep.
+	repeats *repeatChoice
 	// shotMode is the chosen kind of screenshot; pickForShot is set while
 	// the pick in progress is for a screenshot rather than an import.
 	shotMode    string
@@ -345,6 +348,9 @@ func (a *editorApp) browserViewport(c *ui.Context, p chromePalette, view browser
 				ui.WebView(c, b.view).Size(w+2, h+2).Border(1, p.border).Radius(4).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .25))
 			})
 		})
+		if b.repeats != nil {
+			a.repeatChoiceBar(c, p)
+		}
 		ui.Row(c).FillWidth().Gap(16).Children(func() {
 			status, tint := browserPageCaption(b.pageURL(), b.title), p.muted
 			switch {
@@ -352,7 +358,7 @@ func (a *editorApp) browserViewport(c *ui.Context, p chromePalette, view browser
 				status, tint = b.notice, c.Theme().Danger
 			case b.picking:
 				status = "Click an element. Esc cancels."
-			case b.importing:
+			case b.importing && b.repeats == nil:
 				status = "Working…"
 			}
 			components.Text(c, status).Wrap().FontSize(12).TextColor(tint).Grow(1).MinWidth(0)

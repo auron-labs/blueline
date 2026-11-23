@@ -42,7 +42,7 @@ type fillDrag struct {
 // the focused layer, which keeps the chosen fill.
 func (cv *canvas) fillFocusFor(e *ble.Expanded) {
 	path := e.Path()
-	n := len(ble.FillList(e.Node.Props["fill"]))
+	n := len(ble.FillList(e.Node.Value("fill")))
 	if cv.fillFocus.path != path {
 		cv.fillFocus = fillFocus{path: path, index: max(0, n-1)}
 		cv.crop.on = false
@@ -62,7 +62,7 @@ func (cv *canvas) activeFill() (e *ble.Expanded, index int, paint map[string]any
 	if e == nil {
 		return nil, 0, nil, false
 	}
-	list := ble.FillList(e.Node.Props["fill"])
+	list := ble.FillList(e.Node.Value("fill"))
 	index = cv.fillFocus.index
 	if index < 0 || index >= len(list) {
 		return nil, 0, nil, false
@@ -136,7 +136,7 @@ func (cv *canvas) beginFillDrag(pt P) bool {
 	if !ok {
 		return false
 	}
-	drag := &fillDrag{path: e.Path(), index: index, baseFill: ble.CloneValue(e.Node.Props["fill"]), basePaint: ble.CloneValue(paint).(map[string]any), grab: frame.local(pt)}
+	drag := &fillDrag{path: e.Path(), index: index, baseFill: ble.CloneValue(e.Node.Value("fill")), basePaint: ble.CloneValue(paint).(map[string]any), grab: frame.local(pt)}
 	switch {
 	case cv.crop.active() && ble.PaintType(paint) == ble.PaintImageType:
 		if !cv.beginCropDrag(drag, frame, paint, pt) {

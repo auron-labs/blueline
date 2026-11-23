@@ -38,8 +38,10 @@ func catalogueFixture(t *testing.T) *ble.Document {
 	d.DesignSystem().Tokens["color.ink"] = ble.TokenMetadata{Group: "Text", Description: "Readable interface copy."}
 	d.DesignSystem().Tokens["space.md"] = ble.TokenMetadata{Group: "Spacing", Unit: "px", DTCGType: "dimension"}
 	d.DesignSystem().Tokens["radius.md"] = ble.TokenMetadata{Group: "Shape", Unit: "px", DTCGType: "dimension"}
-	label := &ble.Node{ID: "button-label", Type: "text", Props: map[string]any{"content": "Play", "width": "fit_content", "height": "fit_content", "fontFamily": "$type.body.family", "fontSize": "$type.body.size", "fontWeight": "$type.body.weight", "fill": "#24202C"}}
-	d.AddChild(nil, &ble.Node{ID: "button-primary", Type: "frame", Props: map[string]any{"name": "Button / Primary", "reusable": true, "width": 144., "height": 44., "fill": "$color.action.primary", "cornerRadius": "$radius.md", "layout": "horizontal", "alignItems": "center", "justifyContent": "center"}, Children: []*ble.Node{label}})
+	label := ble.NewNode("button-label", "text", map[string]any{"content": "Play", "width": "fit_content", "height": "fit_content", "fontFamily": "$type.body.family", "fontSize": "$type.body.size", "fontWeight": "$type.body.weight", "fill": "#24202C"})
+	button := ble.NewNode("button-primary", "frame", map[string]any{"name": "Button / Primary", "reusable": true, "width": 144., "height": 44., "fill": "$color.action.primary", "cornerRadius": "$radius.md", "layout": "horizontal", "alignItems": "center", "justifyContent": "center"})
+	button.AppendChild(label)
+	d.AddChild(nil, button)
 	d.DesignSystem().Components = map[string]ble.ComponentMetadata{"button-primary": {Group: "Actions", Description: "Use once per focused task."}}
 	return d
 }
@@ -242,13 +244,13 @@ func TestCataloguePreviewIsIsolatedAndMatchesCanvas(t *testing.T) {
 	roots, boxes := a.cv.layout().Roots, a.cv.layout().Boxes
 	history := a.cv.WS.UndoLabel()
 	theme := ble.Theme{"mode": "Console"}
-	node := &ble.Node{Type: "ref", Props: map[string]any{"ref": "button-primary", "x": 0., "y": 0.}}
+	node := ble.NewNode("", "ref", map[string]any{"ref": "button-primary", "x": 0., "y": 0.})
 	preview := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) { a.drawCataloguePreview(p, r, node, theme) })
 	}, 240, 160)
 	canvasDoc := d.Clone()
 	canvasDoc.ThemeOverride = theme
-	canvasDoc.Children = append(canvasDoc.Children, &ble.Node{ID: "canvas-instance", Type: "ref", Props: map[string]any{"ref": "button-primary", "x": 48., "y": 58.}})
+	canvasDoc.Children = append(canvasDoc.Children, ble.NewNode("canvas-instance", "ref", map[string]any{"ref": "button-primary", "x": 48., "y": 58.}))
 	canvas := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(r, a.previewSurface(canvasDoc, node, theme), 6)
@@ -410,8 +412,10 @@ func TestCatalogueModeAuthoringDefaultsAndLegacyVariables(t *testing.T) {
 
 func TestCatalogueEditSourceSelectsSerializedDefinition(t *testing.T) {
 	d := catalogueFixture(t)
-	d.AddChild(nil, &ble.Node{ID: "panel", Type: "frame", Props: map[string]any{"reusable": true, "width": 300., "height": 100.}, Children: []*ble.Node{{ID: "nested-button", Type: "ref", Props: map[string]any{"ref": "button-primary"}}}})
-	d.AddChild(nil, &ble.Node{ID: "button-variant", Type: "ref", Props: map[string]any{"ref": "button-primary", "reusable": true}})
+	panel := ble.NewNode("panel", "frame", map[string]any{"reusable": true, "width": 300., "height": 100.})
+	panel.AppendChild(ble.NewNode("nested-button", "ref", map[string]any{"ref": "button-primary"}))
+	d.AddChild(nil, panel)
+	d.AddChild(nil, ble.NewNode("button-variant", "ref", map[string]any{"ref": "button-primary", "reusable": true}))
 	a := &editorApp{cv: newCanvas(d)}
 	for range 20 {
 		a.editComponentSource("button-primary")

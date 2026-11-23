@@ -304,7 +304,7 @@ func nestedSession(t *testing.T) *canvas {
 
 func childIDs(n *ble.Node) string {
 	var ids []string
-	for _, k := range n.Children {
+	for _, k := range n.Children() {
 		ids = append(ids, k.ID)
 	}
 	return strings.Join(ids, ",")
@@ -386,6 +386,6 @@ func TestDrawingInsideAnEnteredFrameIsParentRelative(t *testing.T) {
 	s.Tool = session.ToolText
 	s.finishDraw(&gesture{drawR: ble.Rect{X: 120, Y: 60}})
 	if n := s.FindPath(s.Sel[0]).Node; n.Str("width") != "fit_content" || n.Str("height") != "fit_content" {
-		t.Errorf("text sizing = %v x %v, want fit_content", n.Props["width"], n.Props["height"])
+		t.Errorf("text sizing = %v x %v, want fit_content", n.Value("width"), n.Value("height"))
 	}
 }

@@ -88,7 +88,7 @@ func (cv *canvas) spacingHandles(pt P) []spacingHandle {
 	}
 	th := cv.Doc.ThemeAt(e)
 	pad := cv.Doc.Padding(e.Node, th)
-	rawPad := paddingSides(e.Node.Props["padding"])
+	rawPad := paddingSides(e.Node.Value("padding"))
 	z := float32(cv.zoom)
 	var out []spacingHandle
 
@@ -123,7 +123,7 @@ func (cv *canvas) spacingHandles(pt P) []spacingHandle {
 		}
 		for i := 0; i+1 < len(flow); i++ {
 			a, b := cv.scrRect(flow[i]), cv.scrRect(flow[i+1])
-			h := spacingHandle{gap: true, vertical: layout == "vertical", value: gap, disabled: isBound(e.Node.Props["gap"])}
+			h := spacingHandle{gap: true, vertical: layout == "vertical", value: gap, disabled: isBound(e.Node.Value("gap"))}
 			if h.vertical {
 				h.zone = ui.Rect{X: frame.X, Y: a.Y + a.H, W: frame.W, H: b.Y - a.Y - a.H}
 			} else {
@@ -257,7 +257,7 @@ func (cv *canvas) beginSpacingDrag(pt P) bool {
 		return true
 	}
 	e, _, _ := cv.spacingFrame()
-	d := &spaceDrag{path: e.Path(), handle: h, startVal: h.value, startRaw: paddingSides(e.Node.Props["padding"]), form: paddingForm(e.Node.Props["padding"]), shown: h.value}
+	d := &spaceDrag{path: e.Path(), handle: h, startVal: h.value, startRaw: paddingSides(e.Node.Value("padding")), form: paddingForm(e.Node.Value("padding")), shown: h.value}
 	cv.WS.BeginGesture()
 	cv.drag = &gesture{kind: gestSpacing, start: cv.toDoc(pt), last: cv.toDoc(pt), space: d}
 	return true

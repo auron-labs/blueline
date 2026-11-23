@@ -62,7 +62,7 @@ func (d *Document) dropLayerMetadata(n *Node) {
 		delete(all, n.ID)
 		d.Blueline.LayerMetadata = all
 	}
-	for _, child := range n.Children {
+	for _, child := range n.children {
 		d.dropLayerMetadata(child)
 	}
 }

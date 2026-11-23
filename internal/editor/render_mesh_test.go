@@ -137,7 +137,7 @@ func meshSession(t *testing.T) *canvas {
 
 func TestMeshVertexDragIsOneUndoStepAndEdgesStay(t *testing.T) {
 	s := meshSession(t)
-	fill := ble.ConvertPaint(s.Doc.Find("m").Props["fill"], ble.PaintMeshGradientType)
+	fill := ble.ConvertPaint(s.Doc.Find("m").Value("fill"), ble.PaintMeshGradientType)
 	s.Doc.Find("m").Set("fill", fill)
 	s.InvalidateLayout()
 	handles, ok := s.meshHandles()
@@ -161,7 +161,7 @@ func TestMeshVertexDragIsOneUndoStepAndEdgesStay(t *testing.T) {
 	s.drop(to, ui.InputEvent{})
 	s.InvalidateLayout()
 
-	paint := ble.FillList(s.Doc.Find("m").Props["fill"])[0].(map[string]any)
+	paint := ble.FillList(s.Doc.Find("m").Value("fill"))[0].(map[string]any)
 	if got := ble.ReadMesh(paint).Points[4].Pos; math.Abs(got.X-0.75) > 1e-3 || math.Abs(got.Y-0.2) > 1e-3 {
 		t.Errorf("vertex at %v, want (0.75, 0.2)", got)
 	}

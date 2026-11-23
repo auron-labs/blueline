@@ -37,7 +37,7 @@ func TestAppendJSONMatchesEncodingJSON(t *testing.T) {
 				t.Fatalf("%s: %v", path, err)
 			}
 			d.EachNode(func(n *Node) bool {
-				for _, v := range n.Props {
+				for _, v := range n.Props() {
 					values = append(values, v)
 				}
 				return true

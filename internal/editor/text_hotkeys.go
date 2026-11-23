@@ -77,7 +77,7 @@ func (s *canvas) stepText(property, label string, dir float64, next func(float64
 	}
 	return s.setText(texts, property, label, "step:"+property, func(e *ble.Expanded) any {
 		cur := unset
-		if _, set := e.Node.Props[property]; set {
+		if _, set := e.Node.Get(property); set {
 			cur = propNum(s.Session, e, property)
 		}
 		return next(cur)
@@ -91,7 +91,7 @@ func (s *canvas) toggleBold() bool {
 	}
 	bold := true
 	for _, e := range texts {
-		if _, isBound := ble.VarName(e.Node.Props["fontWeight"]); !isBound && textWeight(s.Session, e) < 600 {
+		if _, isBound := ble.VarName(e.Node.Value("fontWeight")); !isBound && textWeight(s.Session, e) < 600 {
 			bold = false
 		}
 	}
@@ -109,7 +109,7 @@ func (s *canvas) toggleItalic() bool {
 	}
 	italic := true
 	for _, e := range texts {
-		if _, isBound := ble.VarName(e.Node.Props["fontStyle"]); isBound {
+		if _, isBound := ble.VarName(e.Node.Value("fontStyle")); isBound {
 			continue
 		}
 		if style, _ := s.Doc.EvalStr(e.Node, "fontStyle", s.Doc.ThemeAt(e)); style != "italic" && style != "oblique" {
@@ -127,7 +127,7 @@ func textWeight(s *session.Session, e *ble.Expanded) float64 {
 	if w, ok := s.Doc.EvalStr(e.Node, "fontWeight", s.Doc.ThemeAt(e)); ok && strings.EqualFold(w, "bold") {
 		return 700
 	}
-	if _, set := e.Node.Props["fontWeight"]; !set {
+	if _, set := e.Node.Get("fontWeight"); !set {
 		return 400
 	}
 	return propNum(s, e, "fontWeight")
@@ -139,7 +139,7 @@ func (s *canvas) setText(texts []*ble.Expanded, property, label, coalesce string
 	var targets []*ble.Expanded
 	skipped := false
 	for _, e := range texts {
-		if _, isBound := ble.VarName(e.Node.Props[property]); isBound {
+		if _, isBound := ble.VarName(e.Node.Value(property)); isBound {
 			skipped = true
 			continue
 		}

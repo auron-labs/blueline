@@ -24,15 +24,15 @@ var harnessIconNames = []string{
 func harnessIconsDocument(doc *ble.Document) {
 	const cell, size = 56., 28.
 	for i, name := range append(harnessIconNames, "not-a-lucide-icon") {
-		doc.AddChild(nil, &ble.Node{ID: fmt.Sprintf("icon-%d", i), Type: "icon", Props: map[string]any{
+		doc.AddChild(nil, ble.NewNode(fmt.Sprintf("icon-%d", i), "icon", map[string]any{
 			"name": name, "icon": name, "library": "lucide", "fill": "#202430",
 			"x": 20 + float64(i%8)*cell, "y": 20 + float64(i/8)*cell, "width": size, "height": size,
-		}})
+		}))
 	}
-	doc.AddChild(nil, &ble.Node{ID: harnessIconsNode, Type: "icon", Props: map[string]any{
+	doc.AddChild(nil, ble.NewNode(harnessIconsNode, "icon", map[string]any{
 		"name": "Selected icon", "icon": "arrow-right", "library": "lucide", "fill": "#E5446D",
 		"x": 20., "y": 260., "width": 64., "height": 64.,
-	}})
+	}))
 }
 
 // HarnessIcons builds the editor on a grid of Lucide icons with an icon

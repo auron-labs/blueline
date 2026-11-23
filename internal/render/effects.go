@@ -36,7 +36,7 @@ func (st *drawState) effectNum(v any, t ble.Theme, def float64) float64 {
 
 func (st *drawState) effectMaps(n *ble.Node, t ble.Theme) []map[string]any {
 	var out []map[string]any
-	for _, eff := range ble.EffectList(n.Props["effect"]) {
+	for _, eff := range ble.EffectList(n.Value("effect")) {
 		if m, ok := eff.(map[string]any); ok && st.effectEnabled(m, t) {
 			out = append(out, m)
 		}
@@ -260,7 +260,7 @@ func (st *drawState) textReach(n *ble.Node, t ble.Theme) float64 {
 
 func (st *drawState) overflow(e *ble.Expanded, t ble.Theme) float64 {
 	reach, _ := st.d.EvalNum(e.Node, "strokeWidth", t)
-	if _, perSide := e.Node.Props["strokeWidth"].(map[string]any); perSide {
+	if _, perSide := e.Node.Value("strokeWidth").(map[string]any); perSide {
 		reach = st.d.StrokeWidth(e.Node, t)
 	}
 	if e.Node.Type == "text" {

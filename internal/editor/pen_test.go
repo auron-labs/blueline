@@ -223,11 +223,11 @@ func TestPenToolAndPathEdit(t *testing.T) {
 func TestPathSplit(t *testing.T) {
 	d := ble.NewDocument()
 	s := newCanvas(d)
-	root := &ble.Node{Type: "path", ID: "p1", Props: map[string]any{
+	root := ble.NewNode("p1", "path", map[string]any{
 		"x": 0.0, "y": 0.0, "width": 100.0, "height": 100.0,
 		"geometry": "M0 0 L100 0 L100 100 L0 100 Z",
 		"stroke":   "#202430",
-	}}
+	})
 	d.AddChild(nil, root)
 	s.InvalidateLayout()
 
@@ -324,7 +324,7 @@ func TestComponentFlows(t *testing.T) {
 		if comp := s.Doc.Components()[0]; comp != nil {
 			s.insertIntoSlot(comp.ID)
 			s.InvalidateLayout()
-			desc, _ := ref.Props["descendants"]
+			desc, _ := ref.Get("descendants")
 			m, _ := desc.(map[string]any)
 			foundKids := false
 			for _, v := range m {
@@ -521,8 +521,8 @@ func TestScriptNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.InvalidateLayout()
-	if g := s.Layout().Roots[0].Node; g.Type != "group" || len(g.Children) != 2 {
-		t.Fatalf("converted: %s kids=%d", g.Type, len(g.Children))
+	if g := s.Layout().Roots[0].Node; g.Type != "group" || len(g.Children()) != 2 {
+		t.Fatalf("converted: %s kids=%d", g.Type, len(g.Children()))
 	}
 	s.WS.Undo()
 	s.InvalidateLayout()
@@ -541,9 +541,9 @@ func TestScriptErrors(t *testing.T) {
 	s := session.New(d)
 
 	mk := func(uri string) *ble.Expanded {
-		n := &ble.Node{Type: "script", ID: d.NewID("s"), Props: map[string]any{
+		n := ble.NewNode(d.NewID("s"), "script", map[string]any{
 			"x": 0.0, "y": 0.0, "width": 100.0, "height": 100.0, "scriptUri": uri,
-		}}
+		})
 		d.AddChild(nil, n)
 		s.InvalidateLayout()
 		return s.FindPath(s.Layout().Roots[len(s.Layout().Roots)-1].Path())
@@ -573,11 +573,11 @@ func TestSlides(t *testing.T) {
 	d := ble.NewDocument()
 	d.SetDir(t.TempDir())
 	for i := range 2 {
-		d.AddChild(nil, &ble.Node{Type: "frame", ID: fmt.Sprintf("f%d", i), Props: map[string]any{
+		d.AddChild(nil, ble.NewNode(fmt.Sprintf("f%d", i), "frame", map[string]any{
 			"name": fmt.Sprintf("Slide %d", i), "x": float64(i * 200), "y": 0.0, "width": 100.0, "height": 100.0,
-		}})
+		}))
 	}
-	d.AddChild(nil, &ble.Node{Type: "rectangle", ID: "notaslide", Props: map[string]any{"x": 0.0, "y": 0.0, "width": 5.0, "height": 5.0}})
+	d.AddChild(nil, ble.NewNode("notaslide", "rectangle", map[string]any{"x": 0.0, "y": 0.0, "width": 5.0, "height": 5.0}))
 	s := newCanvas(d)
 	if len(s.Slides()) != 2 {
 		t.Fatalf("slides=%d", len(s.Slides()))
@@ -614,12 +614,12 @@ func TestImportSVGKeepsRectAndTextPositions(t *testing.T) {
 		t.Fatal(err)
 	}
 	group := s.Doc.Children[0]
-	text, rect := group.Children[0], group.Children[1]
+	text, rect := group.Children()[0], group.Children()[1]
 	if dx, dy := rect.NumOr("x", 0)-text.NumOr("x", 0), rect.NumOr("y", 0)-text.NumOr("y", 0); dx != 15 || dy != 22 {
 		t.Errorf("rect offset from text = %v,%v, want 15,22", dx, dy)
 	}
 	if text.Str("width") != "fit_content" || text.Str("height") != "fit_content" {
-		t.Errorf("text sizing = %v x %v, want fit_content", text.Props["width"], text.Props["height"])
+		t.Errorf("text sizing = %v x %v, want fit_content", text.Value("width"), text.Value("height"))
 	}
 	if len(s.Sel) != 1 || s.FindPath(s.Sel[0]) == nil || s.FindPath(s.Sel[0]).Node != group {
 		t.Errorf("selection after import = %v, want the imported group", s.Sel)
@@ -640,7 +640,7 @@ func TestPathEditInsideAFrameKeepsItsPosition(t *testing.T) {
 	s.pathEdit.sel = 1
 	s.splitAtPoint()
 	box := s.Doc.FindLocal("box")
-	tail := box.Children[len(box.Children)-1]
+	tail := box.Children()[len(box.Children())-1]
 	if x, y := p.NumOr("x", -1), p.NumOr("y", -1); x != 10 || y != 100 {
 		t.Errorf("split head at %v,%v, want 10,100", x, y)
 	}

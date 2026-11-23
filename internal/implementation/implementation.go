@@ -244,15 +244,15 @@ func DesignHash(n *ble.Node) (string, error) {
 
 func projection(n *ble.Node, root bool) map[string]any {
 	m := map[string]any{"id": n.ID, "type": n.Type}
-	for k, v := range n.Props {
+	for k, v := range n.Props() {
 		if k == "name" || (root && (k == "x" || k == "y")) {
 			continue
 		}
 		m[k] = v
 	}
-	if len(n.Children) > 0 {
-		children := make([]map[string]any, len(n.Children))
-		for i, c := range n.Children {
+	if len(n.Children()) > 0 {
+		children := make([]map[string]any, len(n.Children()))
+		for i, c := range n.Children() {
 			children[i] = projection(c, false)
 		}
 		m["children"] = children

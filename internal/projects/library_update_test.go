@@ -27,8 +27,8 @@ func newUpdateFixture(t *testing.T) *updateFixture {
 	p, store, global := vendorFixture(t)
 	f := &updateFixture{t: t, project: p, store: store, global: global}
 	f.editGlobal(func(d *ble.Document) {
-		d.AddChild(nil, &ble.Node{ID: "button", Type: "frame", Props: map[string]any{"name": "Button", "reusable": true, "fill": "$primary"}})
-		d.AddChild(d.FindLocal("button"), &ble.Node{ID: "label", Type: "text", Props: map[string]any{"content": "Button"}})
+		d.AddChild(nil, ble.NewNode("button", "frame", map[string]any{"name": "Button", "reusable": true, "fill": "$primary"}))
+		d.AddChild(d.FindLocal("button"), ble.NewNode("label", "text", map[string]any{"content": "Button"}))
 	})
 	var err error
 	if f.vendored, err = AddLibrary(p, store, global.ID); err != nil {
@@ -183,7 +183,7 @@ func TestLibraryUpdateFlagsBreakingUsagesBeforeApplying(t *testing.T) {
 
 	f.editGlobal(func(d *ble.Document) {
 		d.Children = nil
-		d.AddChild(nil, &ble.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "name": "Card"}})
+		d.AddChild(nil, ble.NewNode("card", "frame", map[string]any{"reusable": true, "name": "Card"}))
 	})
 	plan, err = PlanLibraryUpdate(f.project, f.store, f.vendored.Slug)
 	if err != nil {
@@ -251,7 +251,7 @@ func TestLibraryUpdateReportsDroppedBindings(t *testing.T) {
 func TestLibraryUpdateNeedsConfirmationToOverwriteLocalChanges(t *testing.T) {
 	f := newUpdateFixture(t)
 	doc := f.vendoredDoc()
-	doc.AddChild(nil, &ble.Node{ID: "local", Type: "frame", Props: map[string]any{"reusable": true}})
+	doc.AddChild(nil, ble.NewNode("local", "frame", map[string]any{"reusable": true}))
 	f.write(f.vendored.Path, doc)
 	f.editGlobal(func(d *ble.Document) { d.FindLocal("button").Set("fill", "#FF0000") })
 	if s := f.status(); !s.LocallyModified || !s.UpdateAvailable {

@@ -99,11 +99,11 @@ func TestBoldAndItalicToggleAcrossTheSelection(t *testing.T) {
 		t.Fatal("all-bold selection should return to regular")
 	}
 	press(s, ui.Cmd, ui.KeyI)
-	if got := s.Doc.Find("a").Props["fontStyle"]; got != "italic" {
+	if got := s.Doc.Find("a").Value("fontStyle"); got != "italic" {
 		t.Fatalf("a fontStyle = %v, want italic", got)
 	}
 	press(s, ui.Cmd, ui.KeyI)
-	if got := s.Doc.Find("b").Props["fontStyle"]; got != "normal" {
+	if got := s.Doc.Find("b").Value("fontStyle"); got != "normal" {
 		t.Fatalf("b fontStyle = %v, want normal", got)
 	}
 }
@@ -111,7 +111,7 @@ func TestBoldAndItalicToggleAcrossTheSelection(t *testing.T) {
 func TestTextHotkeysLeaveTokenBoundValuesAlone(t *testing.T) {
 	s := textHotkeySession(t, "one/a", "one/bound")
 	press(s, ui.Cmd|ui.Shift, ui.KeyPeriod)
-	if got := s.Doc.Find("bound").Props["fontSize"]; got != "$size" {
+	if got := s.Doc.Find("bound").Value("fontSize"); got != "$size" {
 		t.Errorf("bound size = %v, want it untouched", got)
 	}
 	if got := multiNum(t, s, "a", "fontSize"); got != 17 {
@@ -125,7 +125,7 @@ func TestTextHotkeysLeaveTokenBoundValuesAlone(t *testing.T) {
 func TestTextHotkeysWriteInstanceOverrides(t *testing.T) {
 	s := textHotkeySession(t, "inst/label")
 	press(s, ui.Cmd|ui.Shift, ui.KeyPeriod)
-	desc, _ := s.Doc.Find("inst").Props["descendants"].(map[string]any)
+	desc, _ := s.Doc.Find("inst").Value("descendants").(map[string]any)
 	spec, _ := desc["label"].(map[string]any)
 	if spec["fontSize"] != 15.0 {
 		t.Fatalf("override = %v, want fontSize 15", desc)

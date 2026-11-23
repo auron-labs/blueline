@@ -80,13 +80,13 @@ func TestTokenInterchangeSupportedRoundtripAndBindings(t *testing.T) {
 	if err := ble.NewWorkspace(consumer).AttachDesignSystem(path); err != nil {
 		t.Fatal(err)
 	}
-	consumer.AddChild(nil, &ble.Node{ID: "frame", Type: "frame", Props: map[string]any{"width": 100., "height": 100.}})
+	consumer.AddChild(nil, ble.NewNode("frame", "frame", map[string]any{"width": 100., "height": 100.}))
 	s := newCanvas(consumer)
 	s.Sel = []string{"frame"}
 	if err := s.applyToken("fill", "$imported:color.action"); err != nil {
 		t.Fatal(err)
 	}
-	if value, err := consumer.Eval(consumer.Children[0].Props["fill"], ble.Theme{"mode": "Console"}); err != nil || value != "#B5A8DB80" {
+	if value, err := consumer.Eval(consumer.Children[0].Value("fill"), ble.Theme{"mode": "Console"}); err != nil || value != "#B5A8DB80" {
 		t.Fatalf("binding: %v %v", value, err)
 	}
 }

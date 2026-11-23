@@ -36,11 +36,7 @@ func (cv *canvas) mosaic() {
 	}
 	origin, _ := cv.Layout().Bounds()
 	spots := mosaicSpots(sizes, origin.X, origin.Y)
-	nodes := make([]*ble.Node, len(roots))
-	for i, root := range roots {
-		nodes[i] = root.Node
-	}
-	err := cv.WS.EditLayers("Tidy canvas", nodes, func(*ble.Document) error {
+	err := cv.WS.Edit("Tidy canvas", func(*ble.Document) error {
 		for i, root := range roots {
 			cv.setPosition(root, spots[i].X, spots[i].Y)
 		}

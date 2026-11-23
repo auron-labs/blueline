@@ -434,21 +434,14 @@ func (s *canvas) setProp(e *ble.Expanded, key string, v any) {
 }
 
 // editProps runs fn, which writes only what setProp writes for e, as one undo
-// step that serializes again only the layer holding it.
+// step.
 func (cv *canvas) editProps(label string, e *ble.Expanded, fn func()) error {
-	n := e.Node
-	if ref, _ := cv.RefOwner(e); ref != nil {
-		n = ref
-	}
-	return cv.WS.EditLayers(label, []*ble.Node{n}, func(*ble.Document) error {
-		fn()
-		return nil
-	})
+	return cv.WS.EditSimple(label, func(*ble.Document) { fn() })
 }
 
 func (s *canvas) setDescendant(ref *ble.Node, path, key string, v any) {
-	desc, _ := ref.Props["descendants"]
-	m, _ := desc.(map[string]any)
+	desc, _ := ref.Get("descendants")
+	m, _ := ble.CloneValue(desc).(map[string]any)
 	if m == nil {
 		m = map[string]any{}
 	}
@@ -753,18 +746,23 @@ func (cv *canvas) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 	if cv.snapOn && len(g.baseBox) == 1 {
 		dx, dy = cv.snapDelta(g, dx, dy)
 	}
-	cv.WS.EditSimple("Move", func(d *ble.Document) {
-		for id, base := range g.basePos {
-			e := cv.FindPath(id)
-			if e == nil {
-				continue
-			}
+	moved := make(map[*ble.Expanded]P, len(g.basePos))
+	for id, base := range g.basePos {
+		if e := cv.FindPath(id); e != nil {
+			moved[e] = base
+		}
+	}
+	// Only the moved layers are serialized and validated again, so a move
+	// stays cheap on a large design.
+	_ = cv.WS.Edit("Move", func(*ble.Document) error {
+		for e, base := range moved {
 			x, y := base.X+dx, base.Y+dy
 			if !appPrefs.SnapPixel {
 				x, y = roundHalf(x), roundHalf(y)
 			}
 			cv.placeAt(e, x, y)
 		}
+		return nil
 	})
 }
 
@@ -1280,7 +1278,7 @@ func (s *canvas) finishDraw(g *gesture) {
 
 func (s *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node {
 	mk := func(t string, props map[string]any) *ble.Node {
-		n := &ble.Node{Type: t, ID: d.NewID(t), Props: props}
+		n := ble.NewNode(d.NewID(t), t, props)
 		return n
 	}
 	x, y := r.X, r.Y
@@ -1518,7 +1516,7 @@ func (s *canvas) duplicate() {
 			if n.Reusable() {
 				// duplicating an origin creates an instance, not a copy
 				// of the component.
-				cp = &ble.Node{Type: "ref", Props: map[string]any{"ref": n.ID}}
+				cp = ble.NewNode("", "ref", map[string]any{"ref": n.ID})
 				if x, ok := n.Num("x"); ok {
 					cp.Set("x", x+12)
 				}
@@ -1603,14 +1601,13 @@ func (s *canvas) reorder(dir int) {
 			p := n.Parent()
 			sibs := d.Children
 			if p != nil {
-				sibs = p.Children
+				sibs = p.Children()
 			}
 			to := n.Index() + dir
 			if to < 0 || to >= len(sibs) || selected[sibs[to]] {
 				continue
 			}
-			n.Remove()
-			d.Insert(p, to, n)
+			d.Move(n, p, to)
 		}
 	})
 }

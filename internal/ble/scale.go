@@ -13,6 +13,7 @@ package ble
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -96,7 +97,13 @@ func (d *Document) RestoreNode(base *Node) error {
 		return fmt.Errorf("no node %q to restore", base.ID)
 	}
 	c := base.Clone()
-	n.Props, n.Children = c.Props, c.Children
+	for _, k := range slices.Clone(n.children) {
+		k.Remove()
+	}
+	n.SetProps(c.props)
+	for _, k := range c.children {
+		d.AddChild(n, k)
+	}
 	d.attach()
 	return nil
 }
@@ -149,10 +156,10 @@ func (d *Document) scaleSubtree(n *Node, factor float64) error {
 	if n.Type == "ref" {
 		return d.scaleInstance(n, factor)
 	}
-	for k, v := range scaledProps(n.Type, n.Props, factor) {
+	for k, v := range scaledProps(n.Type, n.props, factor) {
 		n.Set(k, v)
 	}
-	for _, c := range n.Children {
+	for _, c := range n.children {
 		if err := d.scaleSubtree(c, factor); err != nil {
 			return err
 		}
@@ -167,7 +174,7 @@ func (d *Document) scaleInstance(ref *Node, factor float64) error {
 	if err != nil {
 		return err
 	}
-	own := scaledProps(root.Node.Type, root.Node.Props, factor)
+	own := scaledProps(root.Node.Type, root.Node.props, factor)
 	// The ref's position is placed by the caller; descendants of the
 	// expansion are positioned relative to it.
 	delete(own, "x")
@@ -186,7 +193,7 @@ func (d *Document) scaleInstance(ref *Node, factor float64) error {
 	walk = func(e *Expanded, prefix string) {
 		for _, k := range e.Children {
 			path := prefix + k.Source.ID
-			if changes := scaledProps(k.Node.Type, k.Node.Props, factor); len(changes) > 0 {
+			if changes := scaledProps(k.Node.Type, k.Node.props, factor); len(changes) > 0 {
 				spec := map[string]any{}
 				if existing, ok := all[path].(map[string]any); ok {
 					spec = CloneValue(existing).(map[string]any)

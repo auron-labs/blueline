@@ -22,6 +22,7 @@ func pngBytes(t *testing.T, w, h int) []byte {
 
 func storeSession(t *testing.T) (*Session, string) {
 	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := t.TempDir()
 	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[]}`), dir)
 	if err != nil {
@@ -76,7 +77,7 @@ func TestScreenshotsLandInTheStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fills, _ := node.Props["fill"].([]any)
+	fills, _ := node.Value("fill").([]any)
 	url, _ := fills[0].(map[string]any)["url"].(string)
 	if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(url))); err != nil || !strings.HasPrefix(url, "assets/") {
 		t.Fatalf("screenshot url %q: %v", url, err)

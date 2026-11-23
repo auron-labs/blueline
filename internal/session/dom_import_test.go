@@ -3,6 +3,7 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -80,7 +81,7 @@ func child(t *testing.T, n *ble.Node, path ...string) *ble.Node {
 	t.Helper()
 	for _, name := range path {
 		var next *ble.Node
-		for _, c := range n.Children {
+		for _, c := range n.Children() {
 			if c.Str("name") == name && next == nil {
 				next = c
 			}
@@ -110,7 +111,7 @@ func TestImportDOMCaptureBuildsLayers(t *testing.T) {
 	})
 	card := child(t, page, "div.card")
 	var paragraphs []string
-	for _, p := range card.Children {
+	for _, p := range card.Children() {
 		if p.Str("name") == "p" {
 			paragraphs = append(paragraphs, p.ID)
 		}
@@ -123,73 +124,73 @@ func TestImportDOMCaptureBuildsLayers(t *testing.T) {
 	// in flow without coordinates, the absolute one placed.
 	header := child(t, page, "header.top")
 	if header.Str("layout") != "horizontal" || header.Str("justifyContent") != "space_between" || header.Str("alignItems") != "center" {
-		t.Errorf("header layout = %v", header.Props)
+		t.Errorf("header layout = %v", maps.Collect(header.Props()))
 	}
 	if gap, _ := header.Num("gap"); gap != 16 {
-		t.Errorf("gap = %v", header.Props["gap"])
+		t.Errorf("gap = %v", header.Value("gap"))
 	}
-	padding, _ := header.Props["padding"].([]any)
+	padding, _ := header.Value("padding").([]any)
 	if len(padding) != 4 || padding[2] != 17.0 { // 16 + the 1px bottom border
-		t.Errorf("padding = %v", header.Props["padding"])
+		t.Errorf("padding = %v", header.Value("padding"))
 	}
 	if title := child(t, header, "Games"); title.Has("x") || title.Str("width") != "fit_content" {
-		t.Errorf("flow child = %v", title.Props)
+		t.Errorf("flow child = %v", maps.Collect(title.Props()))
 	}
 	badge := child(t, header, "div.badge")
 	if badge.Str("layoutPosition") != "absolute" || !badge.Has("x") {
-		t.Errorf("absolute child = %v", badge.Props)
+		t.Errorf("absolute child = %v", maps.Collect(badge.Props()))
 	}
 	aside := child(t, page, "aside")
 	if aside.Str("layout") != "vertical" || aside.Str("alignItems") != "end" {
-		t.Errorf("column layout = %v", aside.Props)
+		t.Errorf("column layout = %v", maps.Collect(aside.Props()))
 	}
 	if grow := child(t, aside, "div.grow"); grow.Str("height") != "fill_container" {
-		t.Errorf("flex-grow child = %v", grow.Props)
+		t.Errorf("flex-grow child = %v", maps.Collect(grow.Props()))
 	}
 	if page.Str("layout") != "none" {
-		t.Errorf("block container must not flow: %v", page.Props["layout"])
+		t.Errorf("block container must not flow: %v", page.Value("layout"))
 	}
 
 	// Card: border, radius, shadows, clip.
-	if card.Props["stroke"] != "#F4F0FA" || card.Props["strokeWidth"] != 2.0 || card.Props["strokeAlignment"] != "inner" {
-		t.Errorf("card stroke = %v %v", card.Props["stroke"], card.Props["strokeWidth"])
+	if card.Value("stroke") != "#F4F0FA" || card.Value("strokeWidth") != 2.0 || card.Value("strokeAlignment") != "inner" {
+		t.Errorf("card stroke = %v %v", card.Value("stroke"), card.Value("strokeWidth"))
 	}
-	if card.Props["cornerRadius"] != 8.0 || card.Props["clip"] != true {
-		t.Errorf("card radius/clip = %v %v", card.Props["cornerRadius"], card.Props["clip"])
+	if card.Value("cornerRadius") != 8.0 || card.Value("clip") != true {
+		t.Errorf("card radius/clip = %v %v", card.Value("cornerRadius"), card.Value("clip"))
 	}
-	effects, _ := card.Props["effect"].([]any)
+	effects, _ := card.Value("effect").([]any)
 	if len(effects) != 2 {
-		t.Fatalf("effects = %v", card.Props["effect"])
+		t.Fatalf("effects = %v", card.Value("effect"))
 	}
 	outer, inner := effects[0].(map[string]any), effects[1].(map[string]any)
 	if outer["shadowType"] != "outer" || outer["blur"] != 12.0 || outer["color"] != "#00000040" ||
 		outer["offset"].(map[string]any)["y"] != 4.0 || inner["shadowType"] != "inner" || inner["spread"] != 2.0 {
 		t.Errorf("shadows = %v", effects)
 	}
-	if w, _ := header.Props["strokeWidth"].(map[string]any); w["bottom"] != 1.0 || w["top"] != 0.0 {
-		t.Errorf("header border widths = %v", header.Props["strokeWidth"])
+	if w, _ := header.Value("strokeWidth").(map[string]any); w["bottom"] != 1.0 || w["top"] != 0.0 {
+		t.Errorf("header border widths = %v", header.Value("strokeWidth"))
 	}
 
 	// Text: font properties, wrapping and alignment.
 	title := child(t, card, "Zelda")
-	if title.Props["fontFamily"] != "Georgia" || title.Props["fontSize"] != 20.0 || title.Props["fontWeight"] != 700.0 {
-		t.Errorf("title font = %v", title.Props)
+	if title.Value("fontFamily") != "Georgia" || title.Value("fontSize") != 20.0 || title.Value("fontWeight") != 700.0 {
+		t.Errorf("title font = %v", maps.Collect(title.Props()))
 	}
 	nav := child(t, header, "Library")
-	if nav.Props["letterSpacing"] != 0.5 || nav.Props["underline"] != true {
-		t.Errorf("nav font = %v", nav.Props)
+	if nav.Value("letterSpacing") != 0.5 || nav.Value("underline") != true {
+		t.Errorf("nav font = %v", maps.Collect(nav.Props()))
 	}
-	wrapped := card.Children[3].Children[0]
-	if wrapped.Str("textGrowth") != "fixed-width" || wrapped.Str("textAlign") != "center" || wrapped.Props["lineHeight"] != 1.286 {
-		t.Errorf("wrapped text = %v", wrapped.Props)
+	wrapped := card.Children()[3].Children()[0]
+	if wrapped.Str("textGrowth") != "fixed-width" || wrapped.Str("textAlign") != "center" || wrapped.Value("lineHeight") != 1.286 {
+		t.Errorf("wrapped text = %v", maps.Collect(wrapped.Props()))
 	}
 
 	// Image: copied into the project and referenced as a fill.
 	cover := child(t, card, "img")
-	fill, _ := cover.Props["fill"].(map[string]any)
+	fill, _ := cover.Value("fill").(map[string]any)
 	file, _ := fill["url"].(string)
 	if fill["type"] != "image" || fill["mode"] != "cover" || !strings.HasSuffix(file, ".png") {
-		t.Fatalf("image fill = %v", cover.Props["fill"])
+		t.Fatalf("image fill = %v", cover.Value("fill"))
 	}
 	if w, h, err := render.NewImageCache().Info(s.Doc, file); err != nil || w != 4 || h != 3 {
 		t.Errorf("copied image: %dx%d, %v", w, h, err)
@@ -197,18 +198,18 @@ func TestImportDOMCaptureBuildsLayers(t *testing.T) {
 
 	// Inline SVG: one path per shape, mapped from the view box.
 	icon := child(t, page, "svg.icon")
-	if len(icon.Children) != 2 {
-		t.Fatalf("svg children = %d", len(icon.Children))
+	if len(icon.Children()) != 2 {
+		t.Fatalf("svg children = %d", len(icon.Children()))
 	}
-	stroke := icon.Children[0]
-	if stroke.Type != "path" || stroke.Str("geometry") != "M5 12h14" || stroke.Props["strokeWidth"] != 2.0 ||
-		stroke.Props["strokeLinecap"] != "round" || stroke.Has("strokeCap") || stroke.Has("fill") {
-		t.Errorf("svg path = %v", stroke.Props)
+	stroke := icon.Children()[0]
+	if stroke.Type != "path" || stroke.Str("geometry") != "M5 12h14" || stroke.Value("strokeWidth") != 2.0 ||
+		stroke.Value("strokeLinecap") != "round" || stroke.Has("strokeCap") || stroke.Has("fill") {
+		t.Errorf("svg path = %v", maps.Collect(stroke.Props()))
 	}
 
 	// Without an attached system everything stays literal.
-	if got, _ := card.Props["fill"].(string); got != "#302A39" {
-		t.Errorf("card fill = %v", card.Props["fill"])
+	if got, _ := card.Value("fill").(string); got != "#302A39" {
+		t.Errorf("card fill = %v", card.Value("fill"))
 	}
 	if !strings.Contains(s.Status, "Imported") || strings.Contains(s.Status, "bound") {
 		t.Errorf("status = %q", s.Status)
@@ -221,30 +222,30 @@ func TestImportDOMCaptureBindsTokensOfTheAttachedSystem(t *testing.T) {
 	card := child(t, page, "div.card")
 	header := child(t, page, "header.top")
 
-	if page.Props["fill"] != "$romlin:color.surface.page" || card.Props["fill"] != "$romlin:color.surface.card" {
-		t.Errorf("fills = %v %v", page.Props["fill"], card.Props["fill"])
+	if page.Value("fill") != "$romlin:color.surface.page" || card.Value("fill") != "$romlin:color.surface.card" {
+		t.Errorf("fills = %v %v", page.Value("fill"), card.Value("fill"))
 	}
-	if card.Props["stroke"] != "$romlin:color.ink" || card.Props["cornerRadius"] != "$romlin:radius.md" {
-		t.Errorf("card stroke/radius = %v %v", card.Props["stroke"], card.Props["cornerRadius"])
+	if card.Value("stroke") != "$romlin:color.ink" || card.Value("cornerRadius") != "$romlin:radius.md" {
+		t.Errorf("card stroke/radius = %v %v", card.Value("stroke"), card.Value("cornerRadius"))
 	}
-	if header.Props["gap"] != "$romlin:space.md" {
-		t.Errorf("gap = %v", header.Props["gap"])
+	if header.Value("gap") != "$romlin:space.md" {
+		t.Errorf("gap = %v", header.Value("gap"))
 	}
-	padding, _ := header.Props["padding"].([]any)
+	padding, _ := header.Value("padding").([]any)
 	if len(padding) != 4 || padding[0] != "$romlin:space.md" || padding[2] != 17.0 {
-		t.Errorf("padding = %v", header.Props["padding"])
+		t.Errorf("padding = %v", header.Value("padding"))
 	}
 	games := child(t, header, "Games")
-	if games.Props["fill"] != "$romlin:color.ink" || games.Props["fontFamily"] != "$romlin:type.body.family" ||
-		games.Props["fontSize"] != "$romlin:type.body.size" || games.Props["fontWeight"] != "$romlin:type.body.weight" {
-		t.Errorf("text tokens = %v", games.Props)
+	if games.Value("fill") != "$romlin:color.ink" || games.Value("fontFamily") != "$romlin:type.body.family" ||
+		games.Value("fontSize") != "$romlin:type.body.size" || games.Value("fontWeight") != "$romlin:type.body.weight" {
+		t.Errorf("text tokens = %v", maps.Collect(games.Props()))
 	}
-	if got, _ := child(t, header, "div.badge").Props["fill"].(string); !strings.HasPrefix(got, "$romlin:") {
+	if got, _ := child(t, header, "div.badge").Value("fill").(string); !strings.HasPrefix(got, "$romlin:") {
 		t.Errorf("badge fill = %v", got)
 	}
 	// Values the system has no token for stay literal.
-	if title := child(t, card, "Zelda"); title.Props["fontSize"] != 20.0 || title.Props["fontWeight"] != 700.0 {
-		t.Errorf("unmatched type = %v", title.Props)
+	if title := child(t, card, "Zelda"); title.Value("fontSize") != 20.0 || title.Value("fontWeight") != 700.0 {
+		t.Errorf("unmatched type = %v", maps.Collect(title.Props()))
 	}
 	if !strings.Contains(s.Status, "bound to tokens") {
 		t.Errorf("status = %q", s.Status)
@@ -257,6 +258,17 @@ func TestImportDOMCaptureBindsTokensOfTheAttachedSystem(t *testing.T) {
 		if imported[f.NodeID] && f.Kind == ble.FindingLiteral {
 			t.Errorf("literal left on %s: %+v", f.NodeID, f)
 		}
+	}
+}
+
+func TestImportDOMCaptureSelectsAndRevealsThePage(t *testing.T) {
+	s := plainSession(t)
+	page := importedPage(t, s)
+	if !s.RevealSelection {
+		t.Error("an import did not ask for its page to be brought into view")
+	}
+	if got := s.SelectionNodes(); len(got) != 1 || got[0].Node != page {
+		t.Errorf("selection after import = %v, want the imported page", s.Sel)
 	}
 }
 
@@ -274,8 +286,9 @@ func TestImportDOMCaptureRejectsBadPayloads(t *testing.T) {
 	s := plainSession(t)
 	before := s.Doc.NodeCount()
 	for name, payload := range map[string]string{
-		"not json": "{bad",
-		"no root":  `{"url":"x"}`,
+		"not json":         "{bad",
+		"no root":          `{"url":"x"}`,
+		"negative trimmed": `{"root":{"tag":"div","w":10,"h":10},"trimmed":-1}`,
 	} {
 		if err := importPayload(s, []byte(payload), 0, 0); err == nil {
 			t.Errorf("%s: expected an error", name)
@@ -317,7 +330,7 @@ func TestImportDOMCaptureFetchesImagesThePageCouldNotRead(t *testing.T) {
 	}
 	page := s.Doc.Children[0]
 	if !child(t, page, "a").Has("fill") || child(t, page, "b").Has("fill") || child(t, page, "c").Has("fill") {
-		t.Errorf("fills: %v %v %v", child(t, page, "a").Props["fill"], child(t, page, "b").Props["fill"], child(t, page, "c").Props["fill"])
+		t.Errorf("fills: %v %v %v", child(t, page, "a").Value("fill"), child(t, page, "b").Value("fill"), child(t, page, "c").Value("fill"))
 	}
 	if !strings.Contains(s.Status, "2 images could not be copied") {
 		t.Errorf("status = %q", s.Status)
@@ -343,7 +356,7 @@ func TestFreeSpotIsRightOfExistingContent(t *testing.T) {
 		t.Fatalf("empty canvas spot = %g,%g", x, y)
 	}
 	s.WS.EditSimple("Add", func(d *ble.Document) {
-		d.AddChild(nil, &ble.Node{Type: "frame", ID: "a", Props: map[string]any{"x": 100.0, "y": 50.0, "width": 300.0, "height": 200.0}})
+		d.AddChild(nil, ble.NewNode("a", "frame", map[string]any{"x": 100.0, "y": 50.0, "width": 300.0, "height": 200.0}))
 	})
 	s.InvalidateLayout()
 	if x, y := s.FreeSpot(); x != 480 || y != 50 {
@@ -384,7 +397,7 @@ func TestImportDOMCaptureKeepsFormControlText(t *testing.T) {
 		t.Fatal(err)
 	}
 	input := child(t, s.Doc.Children[len(s.Doc.Children)-1], "input#q")
-	if input.Type != "frame" || len(input.Children) != 1 || input.Children[0].Str("content") != "Search runs..." {
-		t.Fatalf("input = %s with %d children", input.Type, len(input.Children))
+	if input.Type != "frame" || len(input.Children()) != 1 || input.Children()[0].Str("content") != "Search runs..." {
+		t.Fatalf("input = %s with %d children", input.Type, len(input.Children()))
 	}
 }

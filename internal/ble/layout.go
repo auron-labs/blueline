@@ -364,7 +364,7 @@ func (ctx *layoutCtx) expand(n *Node) *Expanded {
 		}
 		return e
 	}
-	for _, c := range n.Children {
+	for _, c := range n.children {
 		ce := ctx.expand(c)
 		if ce == nil {
 			continue

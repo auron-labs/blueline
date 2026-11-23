@@ -85,7 +85,7 @@ func TestReactTailwindUsesClassesAndThemeHeader(t *testing.T) {
 
 func TestReactTextEscapesMarkupBracesAndNewlines(t *testing.T) {
 	src, _ := htmlSource(t)
-	src.Layout.Find("title").Node.Props["content"] = "a {b} <i> \"q\" & c\nnext"
+	src.Layout.Find("title").Node.Set("content", "a {b} <i> \"q\" & c\nnext")
 	code := reactOf(t, src, ModeReact, "list")
 	if !strings.Contains(code, `{"a {b} <i> \"q\" & c\nnext"}`) {
 		t.Errorf("text not a JS string literal:\n%s", code)

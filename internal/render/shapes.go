@@ -42,13 +42,13 @@ func (st *drawState) textSpan(n *ble.Node, t ble.Theme, content string) ui.Span 
 }
 
 func defaultFill(n *ble.Node) any {
-	v, _ := n.Props["fill"]
+	v, _ := n.Get("fill")
 	return v
 }
 
 func enabledFills(n *ble.Node) []any {
 	var out []any
-	for _, f := range ble.FillList(n.Props["fill"]) {
+	for _, f := range ble.FillList(n.Value("fill")) {
 		if ble.PaintEnabled(f) {
 			out = append(out, f)
 		}
@@ -249,7 +249,7 @@ func (st *drawState) greekText(p *ui.Painter, e *ble.Expanded, box ble.Rect, t b
 
 func (st *drawState) note(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
 	n := e.Node
-	c, ok := EvalColor(st.d, cmp.Or(n.Props["color"], "#FEE484"), t)
+	c, ok := EvalColor(st.d, cmp.Or(n.Value("color"), "#FEE484"), t)
 	if !ok {
 		c = ui.RGB(254, 228, 132)
 	}
@@ -437,7 +437,7 @@ func nodeGeometry(d *ble.Document, n *ble.Node, t ble.Theme) (*Geometry, ui.Rect
 		return nil, ui.Rect{}, err
 	}
 	vb := sp.Bounds
-	if v, ok := n.Props["viewBox"]; ok {
+	if v, ok := n.Get("viewBox"); ok {
 		if list, ok := v.([]any); ok && len(list) == 4 {
 			vx, _ := ble.Number(list[0])
 			vy, _ := ble.Number(list[1])

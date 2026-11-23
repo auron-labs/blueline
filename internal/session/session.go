@@ -35,6 +35,10 @@ type Session struct {
 	Tool  Tool
 
 	Status string
+	// RevealSelection asks the window to bring the selection into view; it
+	// clears the flag when it has. Set by edits that add content away from
+	// the current view.
+	RevealSelection bool
 	// HTMLFiles exports HTML images into an assets folder instead of embedding them.
 	HTMLFiles bool
 

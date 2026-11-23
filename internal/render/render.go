@@ -315,7 +315,7 @@ func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.T
 	case "text", "icon":
 	default:
 		var buf [4]ble.Paint
-		st.paintFills(p, e, r, path, float32(maxR), ble.ResolvePaints(buf[:0], st.d, n.Props["fill"], t), t, opacity)
+		st.paintFills(p, e, r, path, float32(maxR), ble.ResolvePaints(buf[:0], st.d, n.Value("fill"), t), t, opacity)
 	}
 
 	switch n.Type {
@@ -443,7 +443,7 @@ func (st *drawState) stroke(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.
 		w = 1
 	}
 	align, _ := st.d.EvalStr(n, "strokeAlignment", t)
-	if m, isMap := n.Props["strokeWidth"].(map[string]any); isMap {
+	if m, isMap := n.Value("strokeWidth").(map[string]any); isMap {
 		sides := [4]float64{}
 		w = 0
 		for i, k := range []string{"top", "right", "bottom", "left"} {
@@ -533,7 +533,7 @@ func (st *drawState) strokeFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, path
 // images, meshes and shaders do not stroke.
 func (st *drawState) eachStrokeFill(p *ui.Painter, e *ble.Expanded, area ui.Rect, t ble.Theme, opacity float32, paint func(*ui.Painter, ui.Color)) {
 	var buf [4]ble.Paint
-	for _, pt := range ble.ResolvePaints(buf[:0], st.d, e.Node.Props["stroke"], t) {
+	for _, pt := range ble.ResolvePaints(buf[:0], st.d, e.Node.Value("stroke"), t) {
 		if !pt.HasColor {
 			continue
 		}

@@ -8,12 +8,12 @@ import (
 func TestEditAfterRejectedEditUsesTheRestoredNodes(t *testing.T) {
 	s := plainSession(t)
 	s.WS.EditSimple("Add", func(d *ble.Document) {
-		d.AddChild(nil, &ble.Node{Type: "frame", ID: "a", Props: map[string]any{"width": 100.0, "height": 50.0}})
+		d.AddChild(nil, ble.NewNode("a", "frame", map[string]any{"width": 100.0, "height": 50.0}))
 	})
 	stale := s.Layout().ByPath("a").Node
 
 	if err := s.WS.EditSimple("Break", func(d *ble.Document) {
-		d.AddChild(nil, &ble.Node{Type: "frame", ID: "a"})
+		d.AddChild(nil, ble.NewNode("a", "frame", nil))
 	}); err == nil {
 		t.Fatal("a duplicate id should be rejected")
 	}

@@ -109,7 +109,7 @@ func TestInsertSuggestionIntoInstanceSlot(t *testing.T) {
 	s.insertIntoSlot("button")
 
 	inst, _ := s.RefOwner(s.FindPath("inst"))
-	desc, _ := inst.Props["descendants"].(map[string]any)
+	desc, _ := inst.Value("descendants").(map[string]any)
 	spec, _ := desc["body"].(map[string]any)
 	kids, _ := spec["children"].([]any)
 	if len(kids) != 1 || kids[0].(map[string]any)["ref"] != "button" {
@@ -164,7 +164,7 @@ func TestSlotMarkingIsNotExported(t *testing.T) {
 func TestPastingSeveralLayersIntoASlotGivesDistinctIDs(t *testing.T) {
 	s := slotSession(t)
 	for _, id := range []string{"x1", "x2"} {
-		s.Doc.AddChild(nil, &ble.Node{Type: "rectangle", ID: id, Props: map[string]any{"width": 10.0, "height": 10.0}})
+		s.Doc.AddChild(nil, ble.NewNode(id, "rectangle", map[string]any{"width": 10.0, "height": 10.0}))
 	}
 	s.InvalidateLayout()
 	s.Sel = []string{"x1", "x2"}

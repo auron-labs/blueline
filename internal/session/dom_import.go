@@ -28,6 +28,8 @@ import (
 type DOMCapture struct {
 	Root   *domElement       `json:"root"`
 	Images map[string]string `json:"images"`
+	// Trimmed is how many items of long repeated lists the capture left out.
+	Trimmed int `json:"trimmed"`
 	// imageData is Images decoded, plus what the app fetched itself.
 	imageData map[string][]byte
 }
@@ -111,6 +113,7 @@ type importSummary struct {
 	Layers        int
 	Bound         int // literals bound to design system tokens
 	MissingImages int // images that could not be copied into the project
+	Trimmed       int // repeated list items the capture left out
 }
 
 func (r importSummary) String() string {
@@ -120,6 +123,9 @@ func (r importSummary) String() string {
 	}
 	if r.MissingImages > 0 {
 		msg += fmt.Sprintf("; %d images could not be copied", r.MissingImages)
+	}
+	if r.Trimmed > 0 {
+		msg += fmt.Sprintf("; left out %d items of long repeated lists", r.Trimmed)
 	}
 	return msg + "."
 }
@@ -134,6 +140,9 @@ func PrepareDOMCapture(data []byte) (*DOMCapture, error) {
 	}
 	if capture.Root == nil {
 		return nil, errors.New("dom capture: no visible elements")
+	}
+	if capture.Trimmed < 0 {
+		return nil, errors.New("dom capture: trimmed must not be negative")
 	}
 	capture.loadImages()
 	return &capture, nil
@@ -245,7 +254,7 @@ func (s *Session) ImportDOMCapture(capture *DOMCapture, x, y float64) (DOMImport
 	if err != nil {
 		return DOMImport{}, err
 	}
-	summary := importSummary{MissingImages: missing}
+	summary := importSummary{MissingImages: missing, Trimmed: capture.Trimmed}
 	var root *ble.Node
 	err = s.WS.Edit("Import page", func(d *ble.Document) error {
 		b := &domBuilder{newID: d.IDAllocator(), files: files}
@@ -264,6 +273,7 @@ func (s *Session) ImportDOMCapture(capture *DOMCapture, x, y float64) (DOMImport
 	}
 	if e := s.FindPath(root.ID); e != nil {
 		s.Sel = []string{e.Path()}
+		s.RevealSelection = true
 	}
 	s.Status = summary.String()
 	return DOMImport{RootID: root.ID, Name: root.Str("name"), Summary: summary}, nil
@@ -292,7 +302,7 @@ func (b *domBuilder) element(el *domElement, flex *domFlex) *ble.Node {
 	if el.Tag == "#text" {
 		return b.text(el, flex)
 	}
-	n := &ble.Node{ID: b.newID(idPrefix(el.Tag)), Type: "rectangle", Props: map[string]any{"name": el.Name, "context": el.Tag}}
+	n := ble.NewNode(b.newID(idPrefix(el.Tag)), "rectangle", map[string]any{"name": el.Name, "context": el.Tag})
 	b.place(n, el, flex)
 	b.paint(n, el)
 	switch {
@@ -316,7 +326,7 @@ func (b *domBuilder) element(el *domElement, flex *domFlex) *ble.Node {
 			if child.Tag == "#text" {
 				layer.Set("context", el.Tag)
 			}
-			n.Children = append(n.Children, layer)
+			n.AppendChild(layer)
 		}
 	}
 	return n
@@ -511,9 +521,9 @@ func flexAlign(value string) string {
 }
 
 func (b *domBuilder) text(el *domElement, flex *domFlex) *ble.Node {
-	n := &ble.Node{ID: b.newID("text"), Type: "text", Props: map[string]any{
+	n := ble.NewNode(b.newID("text"), "text", map[string]any{
 		"name": Truncate(el.Text, 32), "content": el.Text,
-	}}
+	})
 	position(n, el, flex)
 	n.Set("height", "fit_content")
 	if el.Lines > 1 {
@@ -627,10 +637,10 @@ func (b *domBuilder) svg(n *ble.Node, el *domElement) {
 		scale = el.W / vb[2]
 	}
 	for _, shape := range el.SVG.Shapes {
-		p := &ble.Node{ID: b.newID("path"), Type: "path", Props: map[string]any{
+		p := ble.NewNode(b.newID("path"), "path", map[string]any{
 			"name": "path", "x": 0.0, "y": 0.0, "width": roundPx(el.W), "height": roundPx(el.H),
 			"geometry": shape.D, "viewBox": []any{vb[0], vb[1], vb[2], vb[3]},
-		}}
+		})
 		if color, ok := captureColor(shape.Fill); ok {
 			p.Set("fill", color)
 		}
@@ -647,7 +657,7 @@ func (b *domBuilder) svg(n *ble.Node, el *domElement) {
 		if shape.Opacity > 0 && shape.Opacity < 1 {
 			p.Set("opacity", roundPx(shape.Opacity))
 		}
-		n.Children = append(n.Children, p)
+		n.AppendChild(p)
 	}
 }
 
@@ -738,11 +748,11 @@ func (s *Session) AddScreenshot(png []byte, width, height, x, y float64, pageURL
 	}
 	var node *ble.Node
 	err = s.WS.Edit("Add screenshot", func(d *ble.Document) error {
-		node = &ble.Node{Type: "rectangle", ID: d.NewID("screenshot"), Props: map[string]any{
+		node = ble.NewNode(d.NewID("screenshot"), "rectangle", map[string]any{
 			"name": "Screenshot", "x": x, "y": y,
 			"width": roundPx(width), "height": roundPx(height),
 			"fill": []any{imageFill(file, "cover")},
-		}}
+		})
 		d.AddChild(s.DrawParent(), node)
 		if pageURL != "" && pageURL != "about:blank" {
 			d.SetMetadata("url", pageURL)

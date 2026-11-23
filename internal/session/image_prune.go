@@ -4,8 +4,11 @@ package session
 
 import (
 	"blueline/internal/errreport"
+	"blueline/internal/history"
+	"blueline/internal/undostore"
 	"bytes"
 	"errors"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -14,7 +17,8 @@ import (
 
 // PruneImages deletes the stored images in dir that no design there refers to
 // and returns what it deleted, by file name, so an undo that brings a layer
-// back can store the image again (see Session.KeepPruned). open holds the
+// back can store the image again (see Session.KeepPruned). Images that the
+// undo history kept for a design there refers to are in use. open holds the
 // serialized designs that are open there, whose unsaved edits may refer to
 // images the files on disk do not.
 func PruneImages(dir string, open ...[]byte) (map[string][]byte, error) {
@@ -53,6 +57,13 @@ func PruneImages(dir string, open ...[]byte) (map[string][]byte, error) {
 			}
 		}
 	}
+	// The undo history is read last: a save writes its index before the file
+	// replaces the design, so a step that needs an image is in an index by the
+	// time the file that no longer shows it has been read. It is read only for
+	// what is still unused.
+	if len(unused) > 0 {
+		keepUndoImages(designs, unused)
+	}
 	var errs []error
 	removed := map[string][]byte{}
 	for name := range unused {
@@ -69,6 +80,35 @@ func PruneImages(dir string, open ...[]byte) (map[string][]byte, error) {
 		removed[name] = data
 	}
 	return removed, errors.Join(errs...)
+}
+
+// keepUndoImages removes from unused the images that the saved undo history of
+// any of designs refers to. History that cannot be read keeps nothing: it
+// cannot be undone to, and must not stop images being pruned.
+func keepUndoImages(designs []string, unused map[string]bool) {
+	store, err := history.DefaultStore()
+	if err != nil {
+		log.Printf("undo history: %v", err)
+		return
+	}
+	for _, file := range designs {
+		undoDir, err := store.UndoDir(file)
+		if err != nil {
+			log.Printf("undo history: %v", err)
+			continue
+		}
+		names, err := undostore.Images(undoDir)
+		if err != nil {
+			log.Printf("undo history: %v", err)
+			continue
+		}
+		for name := range names {
+			delete(unused, name)
+		}
+		if len(unused) == 0 {
+			return
+		}
+	}
 }
 
 // KeepPruned remembers images PruneImages deleted while this design's undo

@@ -27,9 +27,9 @@ func fontPickerEditor(t *testing.T, family string, build ...func(doc *ble.Docume
 		for _, b := range build {
 			b(doc)
 		}
-		doc.AddChild(nil, &ble.Node{ID: fontTextNode, Type: "text", Props: map[string]any{
+		doc.AddChild(nil, ble.NewNode(fontTextNode, "text", map[string]any{
 			"content": "Hello", "fontFamily": family, "fontSize": 20., "x": 20., "y": 20.,
-		}})
+		}))
 	}, func(s *canvas) { s.Sel = []string{fontTextNode} })
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestFontPickerChoiceIsOneUndoStep(t *testing.T) {
 	if err := tt.Click(installed); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.cv.Doc.Find(fontTextNode).Props["fontFamily"]; got != installed {
+	if got := a.cv.Doc.Find(fontTextNode).Value("fontFamily"); got != installed {
 		t.Errorf("fontFamily = %v, want %q", got, installed)
 	}
 	if got := a.cv.WS.UndoDepth() - undo; got != 1 {

@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
+	"maps"
 	"strings"
 	"testing"
 
@@ -45,14 +46,14 @@ func TestScaleToolScalesEverythingFromTheOppositeCorner(t *testing.T) {
 		t.Errorf("size = %vx%v, want 400x200", card.NumOr("width", 0), card.NumOr("height", 0))
 	}
 	if card.NumOr("x", -1) != 0 || card.NumOr("y", -1) != 0 {
-		t.Errorf("anchor moved: %v", card.Props)
+		t.Errorf("anchor moved: %v", maps.Collect(card.Props()))
 	}
 	if card.NumOr("cornerRadius", 0) != 16 || card.NumOr("strokeWidth", 0) != 4 {
 		t.Errorf("radius/stroke = %v/%v", card.NumOr("cornerRadius", 0), card.NumOr("strokeWidth", 0))
 	}
 	title := s.Doc.Find("title")
 	if title.NumOr("fontSize", 0) != 40 || title.NumOr("x", 0) != 20 {
-		t.Errorf("child = %v", title.Props)
+		t.Errorf("child = %v", maps.Collect(title.Props()))
 	}
 	if s.WS.UndoDepth() != 1 {
 		t.Fatalf("undo depth = %d, want the drag to be one step", s.WS.UndoDepth())
@@ -70,7 +71,7 @@ func TestScaleToolFromCentreAndShrink(t *testing.T) {
 
 	card := s.Doc.Find("card")
 	if card.NumOr("width", 0) != 100 || card.NumOr("x", 0) != 50 || card.NumOr("y", 0) != 25 {
-		t.Errorf("card = %v, want 100 wide centred at (100,50)", card.Props)
+		t.Errorf("card = %v, want 100 wide centred at (100,50)", maps.Collect(card.Props()))
 	}
 	if card.NumOr("strokeWidth", 0) != 1 {
 		t.Errorf("strokeWidth = %v", card.NumOr("strokeWidth", 0))

@@ -46,7 +46,7 @@ func effectLabel(effect any) string {
 // focused layer, which keeps the chosen effect.
 func (cv *canvas) effectFocusFor(e *ble.Expanded) {
 	path := e.Path()
-	n := len(ble.EffectList(e.Node.Props["effect"]))
+	n := len(ble.EffectList(e.Node.Value("effect")))
 	if cv.effectFocus.path != path {
 		cv.effectFocus = effectFocus{path: path}
 	}
@@ -62,7 +62,7 @@ func (s *canvas) setEffect(e *ble.Expanded, label string, effect any) {
 func (a *editorApp) effectSection(c *ui.Context, e *ble.Expanded) {
 	s := a.cv
 	s.effectFocusFor(e)
-	effects := ble.EffectList(e.Node.Props["effect"])
+	effects := ble.EffectList(e.Node.Value("effect"))
 	ui.Column(c.Key("effects-" + e.Path())).FillWidth().Gap(12).Children(func() {
 		for i := range effects {
 			a.effectRow(c, e, effects, i)
@@ -80,8 +80,8 @@ func (a *editorApp) addEffectButton(c *ui.Context, e *ble.Expanded) {
 	components.IconButton(c, lucide.Plus(), "Add effect", components.IconButtonCompact).TextColor(appPalette(c).tertiary).PopoverMenuButton(func(m *ui.Menu) {
 		for _, choice := range effectChoices {
 			if m.Item(choice.label).Chosen() {
-				s.effectFocus.index = len(ble.EffectList(e.Node.Props["effect"]))
-				s.setEffect(e, "Add effect", ble.AddEffect(e.Node.Props["effect"], ble.NewEffect(choice.kind)))
+				s.effectFocus.index = len(ble.EffectList(e.Node.Value("effect")))
+				s.setEffect(e, "Add effect", ble.AddEffect(e.Node.Value("effect"), ble.NewEffect(choice.kind)))
 			}
 		}
 	})
@@ -115,7 +115,7 @@ func (a *editorApp) effectRow(c *ui.Context, e *ble.Expanded, effects []any, i i
 			eye, label = lucide.EyeOff(), fmt.Sprintf("Show effect %d", i+1)
 		}
 		components.IconButton(c, eye, label, components.IconButtonCompact).OnClick(func() {
-			s.setEffect(e, "Toggle effect", ble.SetEffectEnabled(e.Node.Props["effect"], i, !enabled))
+			s.setEffect(e, "Toggle effect", ble.SetEffectEnabled(e.Node.Value("effect"), i, !enabled))
 		})
 		rowActions(c, cell, 28, func() {
 			components.IconButton(c, lucide.X(), fmt.Sprintf("Remove effect %d", i+1), components.IconButtonCompact).OnClick(func() {
@@ -123,7 +123,7 @@ func (a *editorApp) effectRow(c *ui.Context, e *ble.Expanded, effects []any, i i
 					s.effectFocus.index--
 				}
 				s.effectFocus.index = max(0, min(s.effectFocus.index, len(effects)-2))
-				s.setEffect(e, "Remove effect", ble.RemoveEffect(e.Node.Props["effect"], i))
+				s.setEffect(e, "Remove effect", ble.RemoveEffect(e.Node.Value("effect"), i))
 			})
 		})
 	})
@@ -131,7 +131,7 @@ func (a *editorApp) effectRow(c *ui.Context, e *ble.Expanded, effects []any, i i
 
 func (a *editorApp) effectDetail(c *ui.Context, e *ble.Expanded, i int) {
 	s := a.cv
-	value := e.Node.Props["effect"]
+	value := e.Node.Value("effect")
 	effect := ble.EffectList(value)[i]
 	m, _ := effect.(map[string]any)
 	kind := ble.EffectKind(effect)

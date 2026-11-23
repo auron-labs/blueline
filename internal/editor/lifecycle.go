@@ -13,17 +13,84 @@ import (
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
 	"bytes"
-	"io"
 	"runtime"
+	"sync"
 
 	"github.com/egoist/mygo"
 )
 
 var docs *mygo.Documents[*ble.Document]
 
+// openWorkspaces maps each design open in a canvas to its workspace. mygo
+// hands Snapshot and Equal only the document, and Equal runs on its write
+// goroutine, so a document's text is found by its identity: the document
+// itself is replaced in place by edits (Document.ReplaceWith) and cannot be
+// read from there.
+var openWorkspaces sync.Map // *ble.Document -> *ble.Workspace
+
+func workspaceOf(d *ble.Document) (*ble.Workspace, bool) {
+	ws, ok := openWorkspaces.Load(d)
+	if !ok {
+		return nil, false
+	}
+	return ws.(*ble.Workspace), true
+}
+
+// trackCommittedText makes the text of the design ws edits available to
+// Equal. Call it on the main thread whenever ws.Doc is replaced.
+func trackCommittedText(ws *ble.Workspace) {
+	ws.Commit()
+	openWorkspaces.Store(ws.Doc, ws)
+}
+
+// committedText is the saved or committed text of a document mygo holds,
+// without serializing it, and false when it has none. It is safe on any
+// goroutine.
+func committedText(d *ble.Document) ([]byte, bool) {
+	if d == nil {
+		return nil, false
+	}
+	if ws, ok := workspaceOf(d); ok {
+		text := ws.CommittedText()
+		return text, text != nil
+	}
+	return d.FrozenText()
+}
+
+// designBytes is the text of d as it is now. Main thread only.
+func designBytes(d *ble.Document) ([]byte, error) {
+	if ws, ok := workspaceOf(d); ok {
+		return ws.Commit(), nil
+	}
+	return d.Bytes()
+}
+
+// documentsEqual is DocumentsOptions.Equal: serialized .ble output is
+// deterministic, so equal texts mean the same design. mygo may call it off
+// the main thread with the live document, so it compares committed texts and
+// never serializes.
+func documentsEqual(a, b *ble.Document) bool {
+	if a == b {
+		return true
+	}
+	ta, okA := committedText(a)
+	tb, okB := committedText(b)
+	return okA && okB && bytes.Equal(ta, tb)
+}
+
+// sealedSnapshot freezes the text of the design for writing, after sealing a
+// component library, which changes the text.
 func sealedSnapshot(d *ble.Document) *ble.Document {
+	if _, frozen := d.FrozenText(); frozen {
+		return d
+	}
 	if _, err := d.SealComponentLibrary(); err != nil {
 		errreport.Capture(err)
+	}
+	if ws, ok := workspaceOf(d); ok {
+		path, _ := workspacePaths.Load(ws)
+		name, _ := path.(string)
+		return ws.Freeze(name)
 	}
 	return d.Clone()
 }
@@ -35,28 +102,14 @@ func init() {
 		Types: []mygo.DocumentType{
 			{Name: "Blueline Design", Extensions: []string{"ble"}},
 		},
-		New: func() *ble.Document { return ble.NewDocument() },
-		Read: func(r io.Reader) (*ble.Document, error) {
-			return ble.Parse(r, "")
-		},
-		Write: func(w io.Writer, d *ble.Document) error {
-			return d.Write(w)
-		},
+		New:   ble.NewDocument,
+		Read:  readDesign,
+		Write: writeDesign,
 		// A component library records its revision and hash as it is written,
 		// and only when its content changed; the live document keeps them too.
 		Snapshot: sealedSnapshot,
-		// Equal makes undoing back to the saved text clear the dirty
-		// state: serialized .ble output is deterministic.
-		Equal: func(a, b *ble.Document) bool {
-			var ba, bb bytes.Buffer
-			if a != nil {
-				_ = a.Write(&ba)
-			}
-			if b != nil {
-				_ = b.Write(&bb)
-			}
-			return bytes.Equal(ba.Bytes(), bb.Bytes())
-		},
+		// Equal makes undoing back to the saved text clear the dirty state.
+		Equal:    documentsEqual,
 		Window:   makeWindow,
 		Autosave: mygo.AutosaveInPlace,
 		// Home is the launch surface, not an empty document, and shows in
@@ -341,12 +394,7 @@ func pruneImages(dir string) {
 		if app.cv.Doc.Dir() != dir {
 			continue
 		}
-		data, err := app.cv.Doc.Bytes()
-		if err != nil {
-			errreport.Capture(err) // an unreadable design might use anything
-			return
-		}
-		open = append(open, data)
+		open = append(open, app.cv.WS.Commit())
 		sessions = append(sessions, app.cv.Session)
 	}
 	go func() {

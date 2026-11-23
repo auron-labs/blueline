@@ -37,7 +37,7 @@ var cssBlendModes = map[string]string{
 func (b *htmlBuilder) fills(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme) {
 	var list []ble.Paint
 	hasImage := false
-	for _, paint := range b.paints(e.Node.Props["fill"], t) {
+	for _, paint := range b.paints(e.Node.Value("fill"), t) {
 		if paint.Blend != ble.BlendModes[0] {
 			hasImage = true
 		}
@@ -195,7 +195,7 @@ func (b *htmlBuilder) meshSource(paint map[string]any, t ble.Theme) (string, boo
 // glyphs, or "" when its ink is a single colour. A paint's own opacity applies
 // to gradients and colours; an image's crop and opacity are not carried over.
 func (b *htmlBuilder) textBackground(e *ble.Expanded, r ble.Rect, t ble.Theme) string {
-	list := b.paints(e.Node.Props["fill"], t)
+	list := b.paints(e.Node.Value("fill"), t)
 	if len(list) == 1 && list[0].Kind == ble.SolidPaint {
 		return ""
 	}

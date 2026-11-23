@@ -3,11 +3,11 @@ package editor
 import "testing"
 
 func TestBrowserURLAllowedMatchesNormalization(t *testing.T) {
-	if !browserURLAllowed("http://localhost:3000/next") || !browserURLAllowed("https://example.com") {
-		t.Error("loopback http and https must be allowed")
+	if !browserURLAllowed("http://localhost:3000/next") || !browserURLAllowed("http://192.168.1.20:5173") || !browserURLAllowed("https://example.com") {
+		t.Error("local-network http and https must be allowed")
 	}
 	if browserURLAllowed("file:///tmp/x.html") || browserURLAllowed("http://example.com") {
-		t.Error("file and non-loopback http must be refused")
+		t.Error("file and public http must be refused")
 	}
 }
 

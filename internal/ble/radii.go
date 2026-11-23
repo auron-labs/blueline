@@ -3,7 +3,7 @@ package ble
 // CornerRadii resolves cornerRadius (uniform or [4]) as the largest radius
 // and the per-corner values.
 func (d *Document) CornerRadii(n *Node, t Theme) (float64, [4]float64, bool) {
-	raw, ok := n.Props["cornerRadius"]
+	raw, ok := n.props["cornerRadius"]
 	if !ok {
 		return 0, [4]float64{}, false
 	}

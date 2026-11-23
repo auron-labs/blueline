@@ -88,7 +88,7 @@ func QuadBounds(q [4]Point) Rect {
 // StrokeWidth is the thickness the canvas draws a shape's stroke with: the
 // widest side when sides differ, and 1 when unset.
 func (d *Document) StrokeWidth(n *Node, t Theme) float64 {
-	if m, ok := n.Props["strokeWidth"].(map[string]any); ok {
+	if m, ok := n.props["strokeWidth"].(map[string]any); ok {
 		w := 0.0
 		for _, side := range []string{"top", "right", "bottom", "left"} {
 			if f, ok := Number(m[side]); ok {

@@ -16,3 +16,6 @@ skills:
     - source: https://github.com/shadcn/improve
       skills:
         - improve
+    - source: https://github.com/el4cteo/fast-anything
+      skills:
+        - fast-anything

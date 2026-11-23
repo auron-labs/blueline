@@ -319,19 +319,19 @@ func newHarnessEditor(fixtures string) (*editorApp, func(), error) {
 // the Design check has something to report.
 func seedCheckFindings(doc *ble.Document) {
 	screen := doc.Find("screen")
-	doc.AddChild(screen, &ble.Node{ID: "copied-ink", Type: "rectangle", Props: map[string]any{
+	doc.AddChild(screen, ble.NewNode("copied-ink", "rectangle", map[string]any{
 		"name": "Divider", "x": 24., "y": 300., "width": 200., "height": 4., "fill": "#f4f0fa",
-	}})
-	doc.AddChild(screen, &ble.Node{ID: "lost-token", Type: "rectangle", Props: map[string]any{
+	}))
+	doc.AddChild(screen, ble.NewNode("lost-token", "rectangle", map[string]any{
 		"name": "Badge", "x": 240., "y": 300., "width": 60., "height": 20., "fill": "$romlin:color.gone",
-	}})
+	}))
 }
 
 const missingFontNodeID = "missing-font-title"
 
 func addMissingFontText(doc *ble.Document) {
-	doc.AddChild(doc.Find("screen"), &ble.Node{ID: missingFontNodeID, Type: "text", Props: map[string]any{
+	doc.AddChild(doc.Find("screen"), ble.NewNode(missingFontNodeID, "text", map[string]any{
 		"name": "Poster title", "content": "Summer sale", "x": 24., "y": 300.,
 		"fontFamily": "Nonexistent Sans", "fontSize": 28., "fontWeight": 700.,
-	}})
+	}))
 }

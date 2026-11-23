@@ -253,7 +253,7 @@ func runSnippet(s *session.Session, input, label string, helpers ...helper) (any
 						return nil, fmt.Errorf("no node %q", key)
 					}
 					read = append(read, key)
-					nodes = n.Children
+					nodes = n.Children()
 				}
 				ids := make([]string, len(nodes))
 				for i, n := range nodes {

@@ -11,7 +11,7 @@ import (
 func writeLibrary(t *testing.T, dir, name string) string {
 	t.Helper()
 	lib := NewDesignSystem(name)
-	lib.AddChild(nil, &Node{ID: "button", Type: "frame", Props: map[string]any{"reusable": true, "width": 100, "height": 40}})
+	lib.AddChild(nil, &Node{ID: "button", Type: "frame", props: map[string]any{"reusable": true, "width": 100, "height": 40}})
 	lib.Variables = map[string]*Variable{
 		"color.old": {Type: "color", Value: "#112233"},
 		"color.new": {Type: "color", Value: "#445566"},
@@ -73,16 +73,16 @@ func TestRenameQualifiedRefsRewritesOnlyTheAliasedToken(t *testing.T) {
 	}
 
 	card := d.Find("card")
-	if card.Props["fill"] != "$brand:color.primary" {
-		t.Errorf("fill %v", card.Props["fill"])
+	if card.Value("fill") != "$brand:color.primary" {
+		t.Errorf("fill %v", card.Value("fill"))
 	}
-	if stroke := card.Props["stroke"]; stroke != "$brand:color.primary" {
+	if stroke := card.Value("stroke"); stroke != "$brand:color.primary" {
 		t.Errorf("stroke %v", stroke)
 	}
-	if fills := d.Find("label").Props["fill"].([]any); fills[0] != "$brand:color.primary" || fills[1] != "$brand:color.new" {
+	if fills := d.Find("label").Value("fill").([]any); fills[0] != "$brand:color.primary" || fills[1] != "$brand:color.new" {
 		t.Errorf("text fills %v", fills)
 	}
-	if descendants := d.Find("inst").Props["descendants"].(map[string]any); descendants["label"].(map[string]any)["fill"] != "$brand:color.primary" {
+	if descendants := d.Find("inst").Value("descendants").(map[string]any); descendants["label"].(map[string]any)["fill"] != "$brand:color.primary" {
 		t.Errorf("instance override %v", descendants)
 	}
 	if d.Variables["accent"].Value != "$brand:color.primary" {
@@ -90,11 +90,11 @@ func TestRenameQualifiedRefsRewritesOnlyTheAliasedToken(t *testing.T) {
 	}
 
 	// Another alias, another library and a same-named local token are not the token.
-	if d.Find("viaLegacy").Props["fill"] != "$legacy:color.old" || d.Find("otherLib").Props["fill"] != "$other:color.old" ||
-		d.Find("local").Props["fill"] != "$color.old" || d.Variables["color.old"].Value != "#000000" {
+	if d.Find("viaLegacy").Value("fill") != "$legacy:color.old" || d.Find("otherLib").Value("fill") != "$other:color.old" ||
+		d.Find("local").Value("fill") != "$color.old" || d.Variables["color.old"].Value != "#000000" {
 		t.Error("a binding that is not $brand:color.old changed")
 	}
-	if d.Find("inst").Props["ref"] != "brand:button" {
+	if d.Find("inst").Value("ref") != "brand:button" {
 		t.Error("the component reference changed")
 	}
 	if use := d.QualifiedUses("brand", "color.old"); use.Total() != 0 {
@@ -107,7 +107,7 @@ func TestRenameQualifiedRefsHandlesEachAliasOfTheSameSystem(t *testing.T) {
 	for _, alias := range d.ImportAliases(system) {
 		d.RenameQualifiedRefs(alias, "color.old", "color.primary")
 	}
-	if d.Find("viaLegacy").Props["fill"] != "$legacy:color.primary" {
-		t.Errorf("legacy alias %v", d.Find("viaLegacy").Props["fill"])
+	if d.Find("viaLegacy").Value("fill") != "$legacy:color.primary" {
+		t.Errorf("legacy alias %v", d.Find("viaLegacy").Value("fill"))
 	}
 }

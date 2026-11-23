@@ -164,7 +164,7 @@ func (c *specCompleter) node(typ string, props map[string]any) (map[string]any, 
 		props["children"] = completed
 	}
 	if desc, ok := props["descendants"].(map[string]any); ok && typ == "ref" {
-		completed, err := c.overrides(&ble.Node{Type: typ, Props: props}, desc)
+		completed, err := c.overrides(ble.NewNode("", typ, props), desc)
 		if err != nil {
 			return nil, err
 		}
@@ -257,7 +257,7 @@ func newNode(d *ble.Document, typ string, props map[string]any) (*ble.Node, erro
 			props["layout"] = "none"
 		}
 	}
-	return &ble.Node{Type: typ, ID: id, Props: props}, nil
+	return ble.NewNode(id, typ, props), nil
 }
 
 // createFromCall implements doc.create(type, props, [parentId]).
@@ -412,12 +412,12 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 		}
 		props.addTo(entry, n)
 		switch {
-		case len(n.Children) == 0:
+		case len(n.Children()) == 0:
 		case depth <= 0:
-			entry["childCount"] = len(n.Children)
+			entry["childCount"] = len(n.Children())
 		default:
-			children := make([]map[string]any, len(n.Children))
-			for i, child := range n.Children {
+			children := make([]map[string]any, len(n.Children()))
+			for i, child := range n.Children() {
 				children[i] = outline(child, depth-1, props)
 			}
 			entry["children"] = children
@@ -504,7 +504,7 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 		n.Set("height", height)
 		changed := []string{id}
 		for parent := n.Parent(); parent != nil; parent = parent.Parent() {
-			if h, ok := ble.Number(parent.Props["height"]); ok {
+			if h, ok := ble.Number(parent.Value("height")); ok {
 				parent.Set("height", max(h+delta, 0))
 				changed = append(changed, parent.ID)
 			}
@@ -540,13 +540,13 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 		}
 		note(false, id)
 		out := map[string]any{}
-		for k, v := range n.Props {
+		for k, v := range n.Props() {
 			out[k] = scriptValue(v)
 		}
 		out["id"], out["type"] = n.ID, n.Type
-		if len(n.Children) > 0 {
-			ids := make([]string, len(n.Children))
-			for i, c := range n.Children {
+		if len(n.Children()) > 0 {
+			ids := make([]string, len(n.Children()))
+			for i, c := range n.Children() {
 				ids[i] = c.ID
 			}
 			out["children"] = ids
@@ -582,7 +582,7 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 		}
 		pos := len(d.Children)
 		if parent != nil {
-			pos = len(parent.Children)
+			pos = len(parent.Children())
 		}
 		if len(at) > 0 && at[0] != nil {
 			if pos, err = index(at[0]); err != nil {
@@ -613,7 +613,7 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 			}
 			pos = len(d.Children)
 			if parent != nil {
-				pos = len(parent.Children)
+				pos = len(parent.Children())
 			}
 		}
 		if v, ok := o["at"]; ok && v != nil {
@@ -628,11 +628,13 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 				return "", errors.New("clone: children must be true or false")
 			}
 			if !b {
-				cp.Children = nil
+				for _, k := range slices.Clone(cp.Children()) {
+					k.Remove()
+				}
 			}
 		}
 		cp.ReID(d.IDAllocator())
-		cp.Each(func(c *ble.Node) bool { delete(c.Props, "reusable"); return true })
+		cp.Each(func(c *ble.Node) bool { c.Set("reusable", nil); return true })
 		for _, key := range []string{"x", "y"} {
 			if v, ok := o[key]; ok {
 				f, isNum := ble.Number(v)
@@ -769,13 +771,13 @@ func treePropsFrom(opts []map[string]any) (treeProps, error) {
 
 func (p treeProps) addTo(entry map[string]any, n *ble.Node) {
 	if p.all {
-		for key, value := range n.Props {
+		for key, value := range n.Props() {
 			entry[key] = scriptValue(value)
 		}
 		return
 	}
 	for _, key := range p.keys {
-		if value, ok := n.Props[key]; ok {
+		if value, ok := n.Get(key); ok {
 			entry[key] = scriptValue(value)
 		}
 	}

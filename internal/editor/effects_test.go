@@ -26,7 +26,7 @@ func effectsSession(t *testing.T) *canvas {
 
 func effectJSON(t *testing.T, s *canvas, id string) string {
 	t.Helper()
-	b, err := json.Marshal(s.Doc.Find(id).Props["effect"])
+	b, err := json.Marshal(s.Doc.Find(id).Value("effect"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestEffectFieldsEditTheChosenEffect(t *testing.T) {
 func TestInstanceEffectRemovalOverridesWithAnEmptyList(t *testing.T) {
 	s := effectsSession(t)
 	e := s.FindPath("inst")
-	s.setEffect(e, "Remove effect", ble.RemoveEffect(e.Node.Props["effect"], 0))
+	s.setEffect(e, "Remove effect", ble.RemoveEffect(e.Node.Value("effect"), 0))
 	s.InvalidateLayout()
 	if got := effectJSON(t, s, "inst"); got != `[]` {
 		t.Errorf("instance effect = %s, want an empty override", got)

@@ -306,8 +306,8 @@ func (d *Document) moveSystemBindings(from, to string, system *Document) {
 		return v
 	}
 	d.EachNode(func(n *Node) bool {
-		if n.Props != nil {
-			n.Props = refs(MapVariableRefs(n.Props, token)).(map[string]any)
+		if n.props != nil {
+			n.SetProps(refs(MapVariableRefs(n.props, token)).(map[string]any))
 		}
 		return true
 	})
@@ -340,7 +340,7 @@ func (d *Document) SystemBindings(alias string) []string {
 		}
 	}
 	d.EachNode(func(n *Node) bool {
-		walk("", n.Props)
+		walk("", n.props)
 		return true
 	})
 	for _, variable := range d.Variables {
@@ -469,8 +469,8 @@ func (d *Document) libraryUsers(alias string) []string {
 	var users []string
 	d.EachNode(func(n *Node) bool {
 		used := strings.HasPrefix(n.RefID(), alias+":")
-		if n.Props != nil {
-			props := MapVariableRefs(n.Props, func(name string) string {
+		if n.props != nil {
+			props := MapVariableRefs(n.props, func(name string) string {
 				used = used || strings.HasPrefix(name, alias+":")
 				return name
 			}).(map[string]any)

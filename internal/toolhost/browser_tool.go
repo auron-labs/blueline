@@ -50,6 +50,18 @@ type browserRequest struct {
 	Target        string `json:"target"`
 	QuerySelector string `json:"querySelector"`
 	URL           string `json:"url"`
+	// MaxRepeats is how many items of each long repeated list an import
+	// keeps: nil for DefaultKeepRepeats, 0 for all of them.
+	MaxRepeats *int `json:"maxRepeats"`
+}
+
+// keepRepeats is how many items of each long repeated list to import, 0 for
+// all of them.
+func (r browserRequest) keepRepeats() int {
+	if r.MaxRepeats == nil {
+		return DefaultKeepRepeats
+	}
+	return *r.MaxRepeats
 }
 
 // parseBrowserRequest checks the payload against the contract. URL is
@@ -67,6 +79,9 @@ func parseBrowserRequest(payload json.RawMessage) (browserRequest, error) {
 	}
 	if !slices.Contains(browserTargets, req.Target) {
 		return req, fmt.Errorf("browser: target must be one of %s", strings.Join(browserTargets, ", "))
+	}
+	if req.MaxRepeats != nil && *req.MaxRepeats < 0 {
+		return req, errors.New("browser: maxRepeats must be 0 or more")
 	}
 	switch req.Action {
 	case "load-page":
@@ -243,17 +258,19 @@ func (c *toolCall) placeScreenshot(t browserTarget, req browserRequest) (any, er
 // importElement captures the target off the UI thread, then imports it as
 // layers on the UI thread, as one undo step of the agent's turn.
 func (c *toolCall) importElement(t browserTarget, req browserRequest) (any, error) {
-	capture, err := CaptureDOM(t.page, req.rootExpr(), req.Target == "full-page")
+	capture, err := CaptureDOM(t.page, req.rootExpr(), req.Target == "full-page", req.keepRepeats())
 	if err != nil {
 		return nil, pageError(err)
 	}
 	var imported session.DOMImport
 	c.env.OnMain(func() {
+		start := time.Now()
 		err = c.editBrowserDesign(t, func(x, y float64) error {
 			var importErr error
 			imported, importErr = t.session.ImportDOMCapture(capture, x, y)
 			return importErr
 		})
+		LogPerf("import %dms on the UI thread, %d layers", time.Since(start).Milliseconds(), imported.Summary.Layers)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("browser: %w", err)
@@ -261,7 +278,8 @@ func (c *toolCall) importElement(t browserTarget, req browserRequest) (any, erro
 	return map[string]any{
 		"ok": true, "filePath": t.path, "nodeId": imported.RootID, "name": imported.Name,
 		"layers": imported.Summary.Layers, "boundValues": imported.Summary.Bound, "missingImages": imported.Summary.MissingImages,
-		"message": imported.Summary.String(),
+		"repeatedItemsLeftOut": imported.Summary.Trimmed,
+		"message":              imported.Summary.String(),
 	}, nil
 }
 

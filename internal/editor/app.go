@@ -630,7 +630,7 @@ func (s *canvas) dropOnLayer(target *ble.Expanded, fromPath string, after bool) 
 	var parent *ble.Node
 	idx := 0
 	if (tn.Type == "frame" || tn.Type == "group") && !after {
-		parent, idx = tn, len(tn.Children)
+		parent, idx = tn, len(tn.Children())
 	} else {
 		parent, idx = tn.Parent(), tn.Index()+1
 	}
@@ -739,6 +739,10 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	if s.fitPending && s.viewW > 0 && s.viewH > 0 {
 		s.fitPending = false
 		s.zoomFitAll()
+	}
+	if s.RevealSelection && s.viewW > 0 && s.viewH > 0 {
+		s.RevealSelection = false
+		s.zoomFitSel()
 	}
 
 	p.Clip(r, 0, func() {
@@ -1137,11 +1141,11 @@ func (a *editorApp) docInspector(c *ui.Context) {
 func (a *editorApp) newBrowserNode() {
 	s := a.cv
 	s.WS.EditSimple("New browser node", func(d *ble.Document) {
-		d.AddChild(s.DrawParent(), &ble.Node{Type: "browser", ID: d.NewID("browser"), Props: map[string]any{
+		d.AddChild(s.DrawParent(), ble.NewNode(d.NewID("browser"), "browser", map[string]any{
 			"name": "Browser", "x": 80.0, "y": 80.0, "width": 800.0, "height": 600.0,
 			"url": "https://example.com/", "zoom": 1.0, "scrollX": 0.0, "scrollY": 0.0,
 			"cornerRadius": 12.0, "stroke": "#202430", "strokeWidth": 1.0,
-		}})
+		}))
 	})
 }
 
@@ -1213,7 +1217,7 @@ func (a *editorApp) multiActions(c *ui.Context) {
 func propStr(s *session.Session, e *ble.Expanded, key string) string {
 	v, ok := s.Doc.EvalStr(e.Node, key, s.Doc.ThemeAt(e))
 	if !ok {
-		if raw, ok2 := e.Node.Props[key]; ok2 {
+		if raw, ok2 := e.Node.Get(key); ok2 {
 			if ss, ok3 := raw.(string); ok3 {
 				return ss
 			}
@@ -1346,7 +1350,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 			components.Text(c, "Error: "+r.Err.Error()).Wrap()
 		}
 		for _, in := range r.Inputs {
-			cur, _ := n.Props["inputs"]
+			cur, _ := n.Get("inputs")
 			m, _ := cur.(map[string]any)
 			v := in.Def
 			if m != nil {
@@ -1526,18 +1530,21 @@ func (a *editorApp) importMenu(m *ui.Menu) {
 }
 
 func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
-	s := newCanvas(doc.Content())
+	s := newCanvas(designContent(doc))
 	s.Status = startupNotice
 	if p := doc.Path(); p != "" {
 		s.Doc.SetDir(filepath.Dir(p))
 		s.LoadDocumentFonts()
 		s.reportMissingFiles()
-		s.savedVersion = versionBeforeOpening(doc, s.Doc)
+		s.openHistory(doc, p)
 	}
 	if p := doc.Path(); p != "" && s.Doc.DesignSystem() != nil {
 		s.systemSavedPath = ble.CanonicalDocumentPath(p)
 		s.systemSavedBytes, _ = os.ReadFile(p)
 	}
+	trackCommittedText(s.WS)
+	trackUndoHistory(s.WS, doc)
+	doc.OnClosed(func() { openWorkspaces.Delete(s.WS.Doc) })
 	s.Save = doc.Save
 	s.AfterEdit = doc.Changed
 	doc.OnStateChange(func(st mygo.DocumentState) {
@@ -1549,9 +1556,12 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	})
 	doc.OnReload(func() {
 		theme := s.Doc.ThemeOverride
+		openWorkspaces.Delete(s.Doc)
 		s.Doc = doc.Content()
 		s.Doc.ThemeOverride = theme
 		s.WS.Doc = s.Doc
+		s.WS.ClearHistory()
+		trackCommittedText(s.WS)
 		if p := doc.Path(); p != "" {
 			s.Doc.SetDir(filepath.Dir(p))
 		}

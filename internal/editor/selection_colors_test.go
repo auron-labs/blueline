@@ -45,7 +45,7 @@ func colorGroupFor(t *testing.T, s *canvas, key string) colorGroup {
 	return colorGroup{}
 }
 
-func selFill(s *canvas, id string) any { return s.Doc.Find(id).Props["fill"] }
+func selFill(s *canvas, id string) any { return s.Doc.Find(id).Value("fill") }
 
 func TestSelectionColorsCoverNestedLayersAndInstances(t *testing.T) {
 	s := selectionColorsSession(t, "screen", "inst")
@@ -122,7 +122,7 @@ func TestRecolorWritesInstanceOverridesForItsContents(t *testing.T) {
 	}
 	s.InvalidateLayout()
 	inst := s.Doc.Find("inst")
-	spec := inst.Props["descendants"].(map[string]any)["label"].(map[string]any)
+	spec := inst.Value("descendants").(map[string]any)["label"].(map[string]any)
 	if spec["fill"] != "#00FFFF" {
 		t.Fatalf("override = %v", spec)
 	}

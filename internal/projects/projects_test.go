@@ -216,7 +216,7 @@ func TestProjectNewAndImportPreserveFilesAndDependencies(t *testing.T) {
 	if len(doc.LibErrors()) != 0 {
 		t.Fatalf("library copy: %v", doc.LibErrors())
 	}
-	fill := doc.Children[0].Props["fill"].(map[string]any)
+	fill := doc.Children[0].Value("fill").(map[string]any)
 	asset, err := doc.ResolveURI(fill["url"].(string))
 	if err != nil {
 		t.Fatal(err)
@@ -227,7 +227,7 @@ func TestProjectNewAndImportPreserveFilesAndDependencies(t *testing.T) {
 	}
 	for alias := range doc.Imports {
 		lib := doc.Library(alias)
-		fill := lib.Children[0].Props["fill"].(map[string]any)
+		fill := lib.Children[0].Value("fill").(map[string]any)
 		asset, err := lib.ResolveURI(fill["url"].(string))
 		if err != nil {
 			t.Fatal(err)
@@ -265,7 +265,7 @@ func TestImportDesignKeepsMissingImageReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if url := doc.Children[0].Props["fill"].(map[string]any)["url"]; url != "missing.png" {
+	if url := doc.Children[0].Value("fill").(map[string]any)["url"]; url != "missing.png" {
 		t.Fatalf("reference rewritten to %v", url)
 	}
 }

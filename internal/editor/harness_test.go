@@ -70,7 +70,7 @@ func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
 	if err := tt.Click("Bind to token"); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.cv.Doc.Find("copied-ink").Props["fill"]; got != "$romlin:color.ink" {
+	if got := a.cv.Doc.Find("copied-ink").Value("fill"); got != "$romlin:color.ink" {
 		t.Errorf("fill = %v", got)
 	}
 	if got := a.cv.WS.UndoDepth() - undo; got != 1 {

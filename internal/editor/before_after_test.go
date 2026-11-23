@@ -30,12 +30,12 @@ func newCompareEditor(t *testing.T) *editorApp {
 }
 
 func addSwatch(d *ble.Document) {
-	d.AddChild(d.Find("screen"), &ble.Node{ID: "swatch", Type: "rectangle", Props: map[string]any{
+	d.AddChild(d.Find("screen"), ble.NewNode("swatch", "rectangle", map[string]any{
 		"name": "Swatch", "x": 24., "y": 24., "width": 300., "height": 200., "fill": "#ff0000",
-	}})
+	}))
 }
 
-func setSwatchBlue(d *ble.Document) { d.Find("swatch").Props["fill"] = "#0000ff" }
+func setSwatchBlue(d *ble.Document) { d.Find("swatch").Set("fill", "#0000ff") }
 
 // compareSwatch opens the comparison on the swatch from its Layers menu and
 // returns the tester, a point across the swatch, and the colour there.
@@ -156,7 +156,7 @@ func TestCompareReachesTheVersionSavedBeforeOpening(t *testing.T) {
 
 	// An edit in this session comes first; the saved version is one step on.
 	tt.Key(0, ui.KeyEscape)
-	if err := s.WS.EditSimple("Set fill", func(d *ble.Document) { d.Find("swatch").Props["fill"] = "#00ff00" }); err != nil {
+	if err := s.WS.EditSimple("Set fill", func(d *ble.Document) { d.Find("swatch").Set("fill", "#00ff00") }); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

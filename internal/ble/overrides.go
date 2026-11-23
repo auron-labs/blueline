@@ -65,7 +65,7 @@ func (d *Document) checkDescendantPath(ref *Node, path string) error {
 }
 
 func (n *Node) descendantsMap() map[string]any {
-	m, _ := n.Props["descendants"].(map[string]any)
+	m, _ := n.props["descendants"].(map[string]any)
 	return m
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -649,27 +650,36 @@ func ImportDesign(p Project, source string) (string, error) {
 	for alias, rel := range doc.Imports {
 		doc.Imports[alias] = filepath.ToSlash(filepath.Join(filepath.Base(bundle), rel))
 	}
-	var rewriteRoot func(any)
-	rewriteRoot = func(v any) {
+	var rewriteRoot func(key string, v any) any
+	rewriteRoot = func(key string, v any) any {
 		switch v := v.(type) {
-		case map[string]any:
-			for k, child := range v {
-				if uri, ok := child.(string); ok && (k == "url" || k == "scriptUri") && uri != "" && !strings.Contains(uri, "://") {
-					if missing[uri] {
-						continue
-					}
-					v[k] = filepath.ToSlash(filepath.Join(filepath.Base(bundle), uri))
-				} else {
-					rewriteRoot(child)
-				}
+		case string:
+			if (key == "url" || key == "scriptUri") && v != "" && !strings.Contains(v, "://") && !missing[v] {
+				return filepath.ToSlash(filepath.Join(filepath.Base(bundle), v))
 			}
+		case map[string]any:
+			out := make(map[string]any, len(v))
+			for k, child := range v {
+				out[k] = rewriteRoot(k, child)
+			}
+			return out
 		case []any:
-			for _, child := range v {
-				rewriteRoot(child)
+			out := make([]any, len(v))
+			for i, child := range v {
+				out[i] = rewriteRoot("", child)
+			}
+			return out
+		}
+		return v
+	}
+	doc.EachNode(func(n *ble.Node) bool {
+		for k, v := range maps.Collect(n.Props()) {
+			if v != nil { // Set(k, nil) would delete a property that holds an explicit null
+				n.Set(k, rewriteRoot(k, v))
 			}
 		}
-	}
-	doc.EachNode(func(n *ble.Node) bool { rewriteRoot(n.Props); return true })
+		return true
+	})
 	var out strings.Builder
 	if err := doc.Write(&out); err != nil {
 		return "", err

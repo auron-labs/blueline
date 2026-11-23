@@ -1,33 +1,42 @@
 package ble
 
-// ops.go centralizes document mutations and undo/redo
-// transactions. Every edit flows through Workspace.Edit which
-// validates the result; a rejected edit restores the prior document so
-// invalid operations can never leave an unsavable workspace.
+// ops.go centralizes document mutations and undo/redo. Every edit flows
+// through Workspace.Edit which validates the result; a rejected edit restores
+// the prior document so invalid operations can never leave an unsavable
+// workspace.
 //
-// Undo steps snapshot the serialized document — robust across every
-// mutation kind including imports, component changes and agent edits.
+// An undo step records what its edit touched, as it was before (step.go).
 // Gestures (drags, scrubs, typing bursts) coalesce into one step.
 
 import (
 	"bytes"
+	"crypto/rand"
 	"errors"
+	"flag"
 	"fmt"
 	"slices"
+	"sync"
+	"sync/atomic"
+	"testing"
 )
 
 type Workspace struct {
 	Doc *Document
 
-	undo, redo []*txn
-	open       *txn // gesture transaction accumulating snapshots
-	coalesce   string
+	undo, redo []*step
+	// gesture is set between BeginGesture and EndGesture; open is the step the
+	// gesture's edits have accumulated so far.
+	gesture  bool
+	open     *step
+	coalesce string
 
-	// serialized is the document as last committed by Edit, valid only for
-	// serializedDoc. The next Edit reuses it as its before state instead of
-	// serializing the unchanged document again.
-	serialized    *docText
-	serializedDoc *Document
+	// text is the document as last committed, valid only for textDoc. The next
+	// Edit takes its before state from it, serializing again only what changed
+	// since.
+	text    *docText
+	textDoc *Document
+	// latest is text as last committed, for other goroutines to read.
+	latest atomic.Pointer[docText]
 	// edited and editedAll say what the change OnChange last announced
 	// touched; see EditedLayers.
 	edited    []*Node
@@ -43,32 +52,167 @@ type Workspace struct {
 	OnHistoryStep func()
 }
 
-type txn struct {
-	label  string
-	before []byte
-	after  []byte
-	key    string // coalescing key; equal keys merge
+// changes is what the tracked operations touched on a document since the
+// workspace last took it. A detached node records nothing.
+type changes struct {
+	// layers holds the top-level layers containing a node whose properties or
+	// child list changed. A layer that was removed may remain in it; the list
+	// of layers itself is always read from the document.
+	layers map[*Node]bool
+	// all is set when the whole document was replaced.
+	all bool
+	// rec is set while a workspace edit records its undo step.
+	rec *recording
 }
 
+// markLayerOf records n's top-level layer and returns it.
+func (c *changes) markLayerOf(n *Node) *Node {
+	for n.parent != nil {
+		n = n.parent
+	}
+	if c.layers == nil {
+		c.layers = map[*Node]bool{}
+	}
+	c.layers[n] = true
+	return n
+}
+
+// recordChange records a change to n's properties.
+func (n *Node) recordChange() {
+	d := n.doc
+	if d == nil {
+		return
+	}
+	layer := d.changes.markLayerOf(n)
+	if r := d.changes.rec; r != nil && !r.fresh[n] {
+		if _, ok := r.touched[n]; !ok {
+			r.touched[n] = layer
+		}
+	}
+}
+
+// recordAttach records that n is about to be attached under parent (nil is
+// the top level). It must run before the child list changes.
+func (d *Document) recordAttach(parent, n *Node) {
+	r := d.changes.rec
+	if r == nil {
+		return
+	}
+	if n.doc != d {
+		r.markFresh(n, d)
+	}
+	r.recordList(d, parent)
+}
+
+// recordInsert records that n was attached.
+func (d *Document) recordInsert(n *Node) {
+	d.changes.markLayerOf(n)
+}
+
+// recordRemoval records that n is about to leave its parent. It must run
+// before n is detached, while its layer can still be found.
+func (d *Document) recordRemoval(n *Node) {
+	if d == nil {
+		return
+	}
+	if n.parent != nil {
+		d.changes.markLayerOf(n.parent)
+	}
+	if r := d.changes.rec; r != nil {
+		r.recordList(d, n.parent)
+		if !r.fresh[n] {
+			r.removed = append(r.removed, n)
+		}
+	}
+}
+
+// takeChanges returns what was recorded and clears it.
+func (d *Document) takeChanges() changes {
+	c := d.changes
+	d.changes = changes{}
+	return c
+}
+
+// NewWorkspace returns a workspace editing d.
 func NewWorkspace(d *Document) *Workspace {
 	return &Workspace{Doc: d}
 }
 
-func (w *Workspace) snapshot(prev *docText, changed map[*Node]bool) *docText {
-	t, err := w.Doc.text(prev, changed)
+// committed returns the serialized document. Changes made outside an edit
+// (a test writing to Doc, a library sealed during a save, a replaced document)
+// are folded in without an undo step, so an edit's before state is the
+// document as it is.
+func (w *Workspace) committed() *docText {
+	d := w.Doc
+	c := d.takeChanges()
+	var t *docText
+	var err error
+	if w.text != nil && w.textDoc == d && !c.all {
+		t, err = d.textFrom(w.text, c.layers)
+	} else {
+		t, err = d.text(nil)
+	}
 	if err != nil {
 		panic(err)
 	}
-	return &t
+	if checkEdits() {
+		checkIncremental(d, t)
+	}
+	if prev := w.text; prev != nil && w.textDoc == d && slices.Equal(prev.layers, t.layers) && prev.equal(t) {
+		// Nothing changed: keep the text that has already been joined.
+		return prev
+	}
+	w.text, w.textDoc = t, d
+	w.latest.Store(t)
+	return t
 }
 
-// committed returns the serialized document, reusing the text the last Edit
-// produced when nothing has replaced the document since.
-func (w *Workspace) committed() *docText {
-	if w.serialized != nil && w.serializedDoc == w.Doc {
-		return w.serialized
+// Commit folds changes made outside an edit into the committed text and
+// returns it, which must not be modified. It is the text CommittedText
+// returns afterwards. Call it from the goroutine that edits the document.
+func (w *Workspace) Commit() []byte { return w.committed().bytes() }
+
+// CommittedText returns the text last committed by an edit or by Commit, or
+// nil before the first. It is safe to call from any goroutine, and the result
+// must not be modified.
+func (w *Workspace) CommittedText() []byte {
+	if t := w.latest.Load(); t != nil {
+		return t.bytes()
 	}
-	return w.snapshot(nil, nil)
+	return nil
+}
+
+// frozenText is what a frozen document carries.
+type frozenText struct {
+	text    *docText
+	path    string
+	history []SavedStep
+}
+
+// Freeze commits as Commit does and returns a document that carries only that
+// text, with the undo history that leads back from it (see ExportHistory) and
+// the path the history is kept for. It cannot be edited or read as a design:
+// Write, Bytes, FrozenText and FrozenHistory give what it carries, and nothing
+// else is valid. Unlike Clone it copies no nodes, and any goroutine may write
+// it while the workspace goes on editing.
+func (w *Workspace) Freeze(path string) *Document {
+	return &Document{frozen: &frozenText{text: w.committed(), path: path, history: w.ExportHistory()}}
+}
+
+// FrozenHistory returns the path and undo history a frozen document carries.
+func (d *Document) FrozenHistory() (path string, steps []SavedStep) {
+	if d.frozen == nil {
+		return "", nil
+	}
+	return d.frozen.path, d.frozen.history
+}
+
+// FrozenText returns the text a frozen document carries.
+func (d *Document) FrozenText() ([]byte, bool) {
+	if d.frozen == nil {
+		return nil, false
+	}
+	return d.frozen.text.bytes(), true
 }
 
 // EditedLayers names the top-level layers whose content the change OnChange
@@ -86,23 +230,38 @@ var reusableKey = []byte(`"reusable":`)
 
 // editedLayers compares two serializations of the document; see EditedLayers.
 func editedLayers(before, after *docText) (layers []*Node, all bool) {
-	if !bytes.Equal(before.bytes[:before.children[0]], after.bytes[:after.children[0]]) ||
-		!bytes.Equal(before.bytes[before.children[1]:], after.bytes[after.children[1]:]) {
+	if !bytes.Equal(before.head, after.head) || !bytes.Equal(before.tail, after.tail) {
 		return nil, true
+	}
+	// Instances of a component lay out from it, wherever they are.
+	touchesComponent := func(old, text []byte) bool {
+		return bytes.Contains(text, reusableKey) || bytes.Contains(old, reusableKey)
+	}
+	if slices.Equal(before.layers, after.layers) {
+		for i, n := range after.layers {
+			old, text := before.chunks[i], after.chunks[i]
+			if sameText(old, text) {
+				continue
+			}
+			if touchesComponent(old, text) {
+				return nil, true
+			}
+			layers = append(layers, n)
+		}
+		return layers, false
 	}
 	was := make(map[*Node][]byte, len(before.layers))
 	for i, n := range before.layers {
-		was[n] = before.layer(i)
+		was[n] = before.chunks[i]
 	}
 	for i, n := range after.layers {
-		text := after.layer(i)
+		text := after.chunks[i]
 		old, ok := was[n]
 		delete(was, n)
 		if ok && bytes.Equal(old, text) {
 			continue
 		}
-		// Instances of a component lay out from it, wherever they are.
-		if bytes.Contains(text, reusableKey) || bytes.Contains(old, reusableKey) {
+		if touchesComponent(old, text) {
 			return nil, true
 		}
 		layers = append(layers, n)
@@ -127,99 +286,166 @@ func (w *Workspace) restore(snap []byte, cached *Document) error {
 	return nil
 }
 
-// Edit applies fn to the document as one labeled undo step. The
-// mutation is validated before commit; an error restores the prior
-// state and the workspace is unchanged.
-func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
-	return w.edit(label, nil, fn)
-}
-
-// EditLayers is Edit for a change confined to the top-level layers holding
-// nodes: only those layers are serialized again, which keeps an edit to one
-// node of a large document cheap. fn must not change anything outside them,
-// or undo and EditedLayers miss that change. A node outside the document
-// serializes it whole, as Edit does.
-func (w *Workspace) EditLayers(label string, nodes []*Node, fn func(d *Document) error) error {
-	changed := make(map[*Node]bool, len(nodes))
-	for _, n := range nodes {
-		for n.parent != nil {
-			n = n.parent
-		}
-		if !slices.Contains(w.Doc.Children, n) {
-			return w.edit(label, nil, fn)
-		}
-		changed[n] = true
-	}
-	return w.edit(label, changed, fn)
-}
-
-// edit is Edit, serializing again only the layers in changed when it is
-// not nil.
-func (w *Workspace) edit(label string, changed map[*Node]bool, fn func(d *Document) error) error {
+// apply runs fn as an edit and returns the step that undoes it, and whether it
+// changed anything. The mutation is validated before commit; an error restores
+// the prior state and the workspace is unchanged. The caller files the step
+// and announces the change.
+//
+// What the edit changed is what the tracked operations recorded: only the
+// layers holding a touched node are serialized again, and only their
+// geometry is validated.
+func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded bool) (st *step, changed bool, err error) {
 	before := w.committed()
 	dependencies := &Document{dir: w.Doc.dir, Imports: cloneStringMap(w.Doc.Imports), libs: w.Doc.libs}
-	if w.open != nil && w.open.before == nil {
-		w.open.before = before.bytes
-	}
-	err := fn(w.Doc)
+	w.Doc.changes.rec = newRecording()
+	err = fn(w.Doc)
+	c := w.Doc.takeChanges()
 	if err == nil {
-		err = w.Doc.validate(changed)
+		var touched map[*Node]bool
+		if !c.all {
+			touched = c.layers
+			if touched == nil {
+				touched = map[*Node]bool{}
+			}
+		}
+		err = w.Doc.validate(touched)
+	}
+	var after *docText
+	if err == nil {
+		if c.all {
+			after, err = w.Doc.text(nil)
+		} else {
+			after, err = w.Doc.textFrom(before, c.layers)
+		}
+	}
+	if err == nil {
+		w.text, w.textDoc = after, w.Doc
+		w.latest.Store(after)
+		if checkEdits() {
+			checkIncremental(w.Doc, after)
+		}
+		if before.equal(after) {
+			return nil, false, nil
+		}
+		st, err = c.rec.step(w.Doc, label, before, after, trackAdded)
 	}
 	if err != nil {
-		w.serialized = nil
-		if restoreErr := w.restore(before.bytes, dependencies); restoreErr != nil {
+		if restoreErr := w.restore(before.bytes(), dependencies); restoreErr != nil {
 			panic(fmt.Errorf("cannot restore rejected edit: %w", restoreErr))
 		}
+		w.Doc.changes = changes{}
+		w.text = nil
 		if w.OnRestore != nil {
 			w.OnRestore()
 		}
-		return err
-	}
-	var prev *docText
-	if changed != nil {
-		prev = before
-	}
-	after := w.snapshot(prev, changed)
-	w.serialized, w.serializedDoc = after, w.Doc
-	if bytes.Equal(before.bytes, after.bytes) {
-		return nil
+		return nil, false, err
 	}
 	w.Dirty = true
-	if w.open != nil {
-		w.open.after = after.bytes
-		w.open.label = label
-	} else {
-		w.push(&txn{label: label, before: before.bytes, after: after.bytes})
-	}
 	w.edited, w.editedAll = editedLayers(before, after)
 	w.Doc.touch()
+	return st, true, nil
+}
+
+// Edit applies fn to the document as one labeled undo step.
+func (w *Workspace) Edit(label string, fn func(d *Document) error) error {
+	st, changed, err := w.apply(label, fn, w.gesture || w.coalesce != "")
+	if err != nil || !changed {
+		return err
+	}
+	if w.gesture {
+		if w.open == nil {
+			w.open = st
+		} else {
+			w.open.merge(st)
+			w.open.label = label
+		}
+	} else {
+		w.push(st)
+	}
 	if w.OnChange != nil {
 		w.OnChange()
 	}
 	return nil
 }
 
+// checkEdits reports whether each edit is checked against a full
+// serialization: in tests, but not while benchmarking, which would measure the
+// check.
+var checkEdits = sync.OnceValue(func() bool {
+	bench := flag.Lookup("test.bench")
+	return testing.Testing() && (bench == nil || bench.Value.String() == "")
+})
+
+// checkIncremental panics when an edit's incremental text differs from
+// serializing the document in full, which means a node changed without going
+// through the tracked operations.
+func checkIncremental(d *Document, got *docText) {
+	want, err := d.text(nil)
+	if err != nil {
+		panic(err)
+	}
+	if got.equal(want) {
+		return
+	}
+	panic("ble: incremental text differs from a full serialization: " + firstDifference(got, want))
+}
+
+func firstDifference(got, want *docText) string {
+	if !bytes.Equal(got.head, want.head) || !bytes.Equal(got.tail, want.tail) {
+		return "document-level text"
+	}
+	if len(got.layers) != len(want.layers) {
+		return fmt.Sprintf("%d layers, want %d", len(got.layers), len(want.layers))
+	}
+	for i, n := range want.layers {
+		if got.layers[i] != n {
+			return fmt.Sprintf("layer %d is %q, want %q", i, got.layers[i].ID, n.ID)
+		}
+		if bytes.Equal(got.chunks[i], want.chunks[i]) {
+			continue
+		}
+		g, w := bytes.Split(got.chunks[i], []byte("\n")), bytes.Split(want.chunks[i], []byte("\n"))
+		for j := range max(len(g), len(w)) {
+			if j >= len(g) || j >= len(w) || !bytes.Equal(g[j], w[j]) {
+				line := w
+				if j >= len(w) {
+					line = g
+				}
+				return fmt.Sprintf("layer %q, node %s was changed without a tracked operation", n.ID, lineID(line[min(j, len(line)-1)]))
+			}
+		}
+	}
+	return "unknown"
+}
+
+// lineID returns the id a node's line of text starts with.
+func lineID(line []byte) string {
+	_, rest, ok := bytes.Cut(line, []byte(`"id":`))
+	if !ok {
+		return "?"
+	}
+	id, _, _ := bytes.Cut(rest, []byte(","))
+	return string(id)
+}
+
+// EditSimple is Edit for a change that cannot fail.
 func (w *Workspace) EditSimple(label string, fn func(d *Document)) error {
 	return w.Edit(label, func(d *Document) error { fn(d); return nil })
 }
 
-// BeginGesture starts a transaction accumulating every edit until
-// EndGesture; the whole gesture is a single undo step labeled by the
-// last edit. Nested begins are ignored.
-func (w *Workspace) BeginGesture() {
-	if w.open == nil {
-		w.open = &txn{}
-	}
-}
+// BeginGesture starts accumulating every edit until EndGesture; the whole
+// gesture is a single undo step labeled by the last edit. Nested begins are
+// ignored.
+func (w *Workspace) BeginGesture() { w.gesture = true }
 
 func (w *Workspace) EndGesture() {
-	if w.open == nil {
+	if !w.gesture {
 		return
 	}
-	t := w.open
-	w.open = nil
-	if t.before != nil && t.after != nil {
-		w.push(t)
+	st := w.open
+	w.gesture, w.open = false, nil
+	if st != nil {
+		w.push(st)
 	}
 }
 
@@ -227,19 +453,23 @@ func (w *Workspace) EndGesture() {
 // key matches (e.g. typing into the same field).
 func (w *Workspace) Coalesce(key string) { w.coalesce = key }
 
-func (w *Workspace) push(t *txn) {
-	t.key = w.coalesce
-	if t.key != "" && len(w.undo) > 0 && w.undo[len(w.undo)-1].key == t.key {
-		w.undo[len(w.undo)-1].after = t.after
-		w.undo[len(w.undo)-1].label = t.label
-	} else {
-		w.undo = append(w.undo, t)
-		if len(w.undo) > 500 {
-			w.undo = w.undo[len(w.undo)-500:]
-		}
-	}
+func (w *Workspace) push(st *step) {
+	st.key = w.coalesce
 	w.coalesce = ""
-	w.redo = w.redo[:0]
+	w.redo = nil
+	top := len(w.undo) - 1
+	if st.key != "" && top >= 0 && w.undo[top].key == st.key && w.undo[top].added != nil {
+		w.undo[top].merge(st)
+		w.undo[top].label = st.label
+		return
+	}
+	if top >= 0 {
+		w.undo[top].added = nil
+	}
+	w.undo = append(w.undo, st)
+	if len(w.undo) > 500 {
+		w.undo = slices.Delete(w.undo, 0, len(w.undo)-500)
+	}
 }
 
 func (w *Workspace) UndoDepth() int { return len(w.undo) }
@@ -270,63 +500,72 @@ func (w *Workspace) RedoLabel() string {
 	return w.redo[len(w.redo)-1].label
 }
 
+// ClearHistory forgets every undo and redo step, as when the design is
+// replaced by one the steps do not describe.
+func (w *Workspace) ClearHistory() {
+	w.undo, w.redo, w.open, w.gesture, w.coalesce = nil, nil, nil, false, ""
+}
+
 // UndoBefore returns the label of the undo step back steps before the latest
-// (0 is the latest) and the serialized document as it was before that step.
-// The snapshot is shared with the history and must not be modified.
-func (w *Workspace) UndoBefore(back int) (label string, snapshot []byte, ok bool) {
+// (0 is the latest) and a copy of the design as it was before that step.
+// It returns ErrNoStep when the history has no such step.
+func (w *Workspace) UndoBefore(back int) (label string, doc *Document, err error) {
 	i := len(w.undo) - 1 - back
 	if back < 0 || i < 0 {
-		return "", nil, false
+		return "", nil, ErrNoStep
 	}
-	return w.undo[i].label, w.undo[i].before, true
+	doc = w.Doc.Clone()
+	if w.open != nil {
+		if err := doc.applyStep(w.open); err != nil {
+			return "", nil, err
+		}
+	}
+	for _, s := range slices.Backward(w.undo[i:]) {
+		if err := doc.applyStep(s); err != nil {
+			return "", nil, err
+		}
+	}
+	if err := doc.Validate(); err != nil {
+		return "", nil, err
+	}
+	return w.undo[i].label, doc, nil
 }
 
 // Undo reverts the latest step. An invalidated step stays in history and
 // reports its error through OnHistoryError without changing the document.
-func (w *Workspace) Undo() bool {
-	if w.open != nil {
-		return false
-	}
-	if len(w.undo) == 0 {
-		return false
-	}
-	t := w.undo[len(w.undo)-1]
-	if err := w.restore(t.before, w.Doc); err != nil {
-		if w.OnHistoryError != nil {
-			w.OnHistoryError(fmt.Errorf("Cannot undo %q with the current libraries: %w. No changes applied", t.label, err))
-		}
-		return false
-	}
-	w.undo = w.undo[:len(w.undo)-1]
-	w.redo = append(w.redo, t)
-	w.serialized = nil
-	w.edited, w.editedAll = nil, true
-	w.Dirty = true
-	w.Doc.touch()
-	if w.OnHistoryStep != nil {
-		w.OnHistoryStep()
-	}
-	if w.OnChange != nil {
-		w.OnChange()
-	}
-	return true
-}
+func (w *Workspace) Undo() bool { return w.travel(&w.undo, &w.redo, "undo") }
 
-func (w *Workspace) Redo() bool {
-	if len(w.redo) == 0 {
+// Redo reapplies the latest undone step.
+func (w *Workspace) Redo() bool { return w.travel(&w.redo, &w.undo, "redo") }
+
+// travel applies the latest of from as an edit and files what that edit
+// recorded, which reverses the step, on to.
+func (w *Workspace) travel(from, to *[]*step, verb string) bool {
+	if w.gesture || len(*from) == 0 {
 		return false
 	}
-	t := w.redo[len(w.redo)-1]
-	if err := w.restore(t.after, w.Doc); err != nil {
+	s := (*from)[len(*from)-1]
+	if err := s.ensure(); err != nil {
 		if w.OnHistoryError != nil {
-			w.OnHistoryError(fmt.Errorf("Cannot redo %q with the current libraries: %w. No changes applied", t.label, err))
+			//nolint:staticcheck // shown to the person as a sentence
+			w.OnHistoryError(fmt.Errorf("Cannot %s %q: its saved history could not be read: %w. No changes applied", verb, s.label, err))
 		}
 		return false
 	}
-	w.redo = w.redo[:len(w.redo)-1]
-	w.undo = append(w.undo, t)
-	w.serialized = nil
-	w.edited, w.editedAll = nil, true
+	reverse, changed, err := w.apply(s.label, func(d *Document) error { return d.applyStep(s) }, false)
+	if err != nil {
+		if w.OnHistoryError != nil {
+			//nolint:staticcheck // shown to the person as a sentence
+			w.OnHistoryError(fmt.Errorf("Cannot %s %q with the current libraries: %w. No changes applied", verb, s.label, err))
+		}
+		return false
+	}
+	if !changed {
+		reverse = &step{id: rand.Text(), nodes: map[string][]byte{}, lists: map[string][]string{}}
+	}
+	reverse.label, reverse.key = s.label, s.key
+	*from = slices.Delete(*from, len(*from)-1, len(*from))
+	*to = append(*to, reverse)
 	w.Dirty = true
 	w.Doc.touch()
 	if w.OnHistoryStep != nil {
@@ -357,8 +596,7 @@ func (d *Document) MoveNode(n *Node, parent *Node, index int) error {
 	if parent != nil && parent.Type == "ref" {
 		return fmt.Errorf("cannot move a node into instance %q: instances take descendant overrides", parent.ID)
 	}
-	n.Remove()
-	d.Insert(parent, index, n)
+	d.Move(n, parent, index)
 	return nil
 }
 
@@ -385,12 +623,11 @@ func (w *Workspace) Group(nodes []*Node, label string) (*Node, error) {
 				return errors.New("can only group siblings")
 			}
 		}
-		g = &Node{Type: "group", Props: map[string]any{}}
+		g = &Node{Type: "group", props: map[string]any{}}
 		g.ID = d.NewID("group")
 		d.Insert(parent, index, g)
 		for _, n := range nodes {
-			n.Remove()
-			d.AddChild(g, n)
+			d.Move(n, g, len(g.children))
 		}
 		return nil
 	})
@@ -410,12 +647,11 @@ func (w *Workspace) WrapInFrame(nodes []*Node) (*Node, error) {
 				return errors.New("can only wrap siblings")
 			}
 		}
-		f = &Node{Type: "frame", Props: map[string]any{"layout": "none"}}
+		f = &Node{Type: "frame", props: map[string]any{"layout": "none"}}
 		f.ID = d.NewID("frame")
 		d.Insert(parent, index, f)
 		for _, n := range nodes {
-			n.Remove()
-			d.AddChild(f, n)
+			d.Move(n, f, len(f.children))
 		}
 		return nil
 	})
@@ -434,19 +670,10 @@ func (w *Workspace) Ungroup(nodes ...*Node) error {
 		for _, n := range nodes {
 			parent := n.parent
 			idx := n.Index()
-			kids := append([]*Node(nil), n.Children...)
-			var pd *Document
-			if parent == nil {
-				pd = n.doc
-			}
+			kids := append([]*Node(nil), n.children...)
 			n.Remove()
 			for i, c := range kids {
-				c.Remove()
-				if parent == nil {
-					pd.Insert(nil, idx+i, c)
-				} else {
-					parent.doc.Insert(parent, idx+i, c)
-				}
+				d.Move(c, parent, idx+i)
 			}
 		}
 		return nil
@@ -459,7 +686,7 @@ func (w *Workspace) Instantiate(originID string, parent *Node, x, y float64) (*N
 		if d.Reusable(originID) == nil {
 			return fmt.Errorf("no reusable component %q", originID)
 		}
-		inst = &Node{Type: "ref", Props: map[string]any{
+		inst = &Node{Type: "ref", props: map[string]any{
 			"ref": originID, "x": x, "y": y,
 		}}
 		d.AddChild(parent, inst)
@@ -482,8 +709,8 @@ func (w *Workspace) Detach(n *Node) error {
 		}
 		clone := e.Node.Clone()
 		clone.Each(func(c *Node) bool {
-			if c.Props != nil {
-				c.Props = RebaseImageURLs(c.Props, d.dir, d.dir).(map[string]any)
+			if c.props != nil {
+				c.SetProps(RebaseImageURLs(c.props, d.dir, d.dir).(map[string]any))
 			}
 			return true
 		})
@@ -495,7 +722,7 @@ func (w *Workspace) Detach(n *Node) error {
 		i := 1
 		clone.Each(func(c *Node) bool {
 			if c != clone {
-				delete(c.Props, "reusable")
+				c.Set("reusable", nil)
 				for used[fmt.Sprintf("%s-%d", c.Type, i)] {
 					i++
 				}

@@ -12,7 +12,7 @@ func TestBrowserAddressFieldRejectsUnsupportedAddresses(t *testing.T) {
 	for _, tc := range []struct{ typed, notice string }{
 		{"", "Enter a web address."},
 		{"file:///etc/passwd", "file addresses are not supported"},
-		{"http://example.com", "Plain http is only allowed for localhost"},
+		{"http://example.com", "Plain http is only allowed for localhost and local network addresses"},
 	} {
 		a := &editorApp{}
 		a.browser.addr = tc.typed

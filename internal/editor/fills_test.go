@@ -30,7 +30,7 @@ func fillsSession(t *testing.T) *canvas {
 
 func fillJSON(t *testing.T, s *canvas, id string) string {
 	t.Helper()
-	b, err := json.Marshal(s.Doc.Find(id).Props["fill"])
+	b, err := json.Marshal(s.Doc.Find(id).Value("fill"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestInstanceFillRemovalOverridesWithAnEmptyList(t *testing.T) {
 	}
 	s := newCanvas(doc)
 	e := s.FindPath("inst")
-	s.setFill(e, "Remove fill", ble.RemoveFill(e.Node.Props["fill"], 0))
+	s.setFill(e, "Remove fill", ble.RemoveFill(e.Node.Value("fill"), 0))
 	s.InvalidateLayout()
 	if got := fillJSON(t, s, "inst"); got != `[]` {
 		t.Errorf("instance fill = %s, want an empty override", got)
@@ -170,7 +170,7 @@ func dragFillHandle(t *testing.T, cv *canvas, kind string, index int, to P) {
 
 func gradientOf(t *testing.T, s *canvas, id string) map[string]any {
 	t.Helper()
-	return ble.FillList(s.Doc.Find(id).Props["fill"])[0].(map[string]any)
+	return ble.FillList(s.Doc.Find(id).Value("fill"))[0].(map[string]any)
 }
 
 func focusGradient(cv *canvas) {
@@ -255,7 +255,7 @@ func TestNoGradientHandlesForOtherFills(t *testing.T) {
 		t.Error("a solid fill shows gradient handles")
 	}
 	focusGradient(s)
-	s.Doc.Find("grad").Set("fill", ble.SetPaintEnabled(s.Doc.Find("grad").Props["fill"], 0, false))
+	s.Doc.Find("grad").Set("fill", ble.SetPaintEnabled(s.Doc.Find("grad").Value("fill"), 0, false))
 	s.InvalidateLayout()
 	if _, ok := s.gradientHandles(); ok {
 		t.Error("a hidden gradient shows handles")
@@ -270,7 +270,7 @@ func focusCrop(cv *canvas) {
 
 func picRect(t *testing.T, s *canvas) ble.Rect {
 	t.Helper()
-	paint := ble.FillList(s.Doc.Find("pic").Props["fill"])[0].(map[string]any)
+	paint := ble.FillList(s.Doc.Find("pic").Value("fill"))[0].(map[string]any)
 	r, ok := s.imageRect(s.FindPath("pic"), paint, s.layout().Boxes[s.FindPath("pic")])
 	if !ok {
 		t.Fatal("no image")
@@ -306,7 +306,7 @@ func TestCropDragMovesTheImageInOneUndoStep(t *testing.T) {
 	}
 	s.WS.Undo()
 	s.WS.Undo()
-	if _, has := s.Doc.Find("pic").Props["fill"].(map[string]any)["transform"]; has {
+	if _, has := s.Doc.Find("pic").Value("fill").(map[string]any)["transform"]; has {
 		t.Error("undo kept the crop")
 	}
 }

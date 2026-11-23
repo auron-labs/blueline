@@ -264,7 +264,7 @@ func TestEditorChromeRenderedArtifacts(t *testing.T) {
 	save("editor-minimum-dark")
 	tt.SetSize(1440, 900)
 	a.sidebarTab = "Layers"
-	a.cv.Doc.AddChild(nil, &ble.Node{ID: "frame", Type: "frame", Props: map[string]any{"name": "Desktop", "x": 0., "y": 0., "width": 420., "height": 260., "fill": "#FFFFFF"}})
+	a.cv.Doc.AddChild(nil, ble.NewNode("frame", "frame", map[string]any{"name": "Desktop", "x": 0., "y": 0., "width": 420., "height": 260., "fill": "#FFFFFF"}))
 	a.cv.InvalidateLayout()
 	a.cv.Sel = []string{"frame"}
 	tt.Frame()

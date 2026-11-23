@@ -55,7 +55,7 @@ func (st *drawState) paintedText(p *ui.Painter, e *ble.Expanded, box ble.Rect, t
 		cp.Transform(shift, 0, 0, func() {
 			r := boxRect(nested.scaleBox(box))
 			var buf [4]ble.Paint
-			nested.paintFills(cp, e, r, nil, 0, ble.ResolvePaints(buf[:0], nested.d, e.Node.Props["fill"], t), t, opacity)
+			nested.paintFills(cp, e, r, nil, 0, ble.ResolvePaints(buf[:0], nested.d, e.Node.Value("fill"), t), t, opacity)
 		})
 	})
 	ink := span

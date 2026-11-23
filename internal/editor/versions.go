@@ -10,6 +10,7 @@ import (
 	"blueline/internal/history"
 	"blueline/internal/render"
 	"blueline/internal/session"
+	"blueline/internal/undostore"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
@@ -59,7 +60,7 @@ func recordDocumentVersion(doc *mygo.Document[*ble.Document], reason history.Rea
 	if doc.Path() == "" {
 		return
 	}
-	data, err := doc.Content().Bytes()
+	data, err := designBytes(doc.Content())
 	if err != nil {
 		log.Printf("history: serialize %s: %v", doc.Path(), err)
 		return
@@ -147,6 +148,13 @@ func moveVersions(from, to string) {
 	}
 	if err != nil {
 		log.Printf("history: move %s to %s: %v", from, to, err)
+		return
+	}
+	// Steps already loaded from the undo history read from where it moved to.
+	oldDir, err := store.UndoDir(from)
+	newDir, err2 := store.UndoDir(to)
+	if err == nil && err2 == nil {
+		undostore.Move(oldDir, newDir)
 	}
 }
 
@@ -171,7 +179,9 @@ type versionBrowser struct {
 	versions []history.Version // newest first
 	selected int
 	preview  *ui.Bitmap
-	err      string
+	// loading is set while the selected version's preview renders.
+	loading bool
+	err     string
 }
 
 func (a *editorApp) openVersionBrowser() {
@@ -195,32 +205,57 @@ func (a *editorApp) showVersions(path string) {
 	a.selectVersion(0)
 }
 
+// selectVersion shows version i and renders its preview in the background:
+// laying out a large design takes long enough to freeze the window.
 func (a *editorApp) selectVersion(i int) {
 	b := a.versions
-	b.selected, b.preview = i, nil
+	b.selected, b.preview, b.loading = i, nil, false
 	if i >= len(b.versions) {
 		return
 	}
-	data, err := a.readVersion(b.versions[i])
-	var doc *ble.Document
-	if err == nil {
-		doc, err = ble.Parse(bytes.NewReader(data), filepath.Dir(b.path))
+	b.err, b.loading = "", true
+	path, v := b.path, b.versions[i]
+	render := func() (*image.RGBA, error) {
+		data, err := readVersion(path, v)
+		if err != nil {
+			return nil, err
+		}
+		doc, err := ble.Parse(bytes.NewReader(data), filepath.Dir(path))
+		if err != nil {
+			return nil, err
+		}
+		return renderDocPreview(doc, 2*versionPreviewW, 2*versionPreviewH), nil
 	}
-	if err != nil {
-		log.Printf("history: preview %s: %v", b.path, err)
-		b.err = "This version could not be opened."
+	show := func(img *image.RGBA, err error) {
+		if a.versions != b || b.selected != i {
+			return
+		}
+		b.loading = false
+		if err != nil {
+			log.Printf("history: preview %s: %v", path, err)
+			b.err = "This version could not be opened."
+			return
+		}
+		b.preview = ui.NewBitmap(img)
+	}
+	// Without a window, as in view tests, there is no UI thread to post back to.
+	if a.win == nil {
+		show(render())
 		return
 	}
-	b.err = ""
-	b.preview = ui.NewBitmap(renderDocPreview(doc, 2*versionPreviewW, 2*versionPreviewH))
+	go func() {
+		defer errreport.Recover()
+		img, err := render()
+		a.win.Update(func() { show(img, err) })
+	}()
 }
 
-func (a *editorApp) readVersion(v history.Version) ([]byte, error) {
+func readVersion(path string, v history.Version) ([]byte, error) {
 	store, err := historyStore()
 	if err != nil {
 		return nil, err
 	}
-	return store.Read(a.versions.path, v)
+	return store.Read(path, v)
 }
 
 func (a *editorApp) restoreSelectedVersion() {
@@ -228,7 +263,7 @@ func (a *editorApp) restoreSelectedVersion() {
 	if b.selected >= len(b.versions) {
 		return
 	}
-	data, err := a.readVersion(b.versions[b.selected])
+	data, err := readVersion(b.path, b.versions[b.selected])
 	if err == nil {
 		// Keep the current content recoverable from the list.
 		if current, serr := a.cv.Doc.Bytes(); serr == nil {
@@ -274,7 +309,7 @@ func (a *editorApp) versionBrowserView(c *ui.Context) {
 					Radius(8).Border(1, ui.RGB(210, 213, 220)).Clip().Center().Children(func() {
 					if b.preview != nil {
 						ui.Image(c, b.preview).Size(versionPreviewW-2, versionPreviewH-2)
-					} else {
+					} else if !b.loading {
 						components.Text(c, "No preview")
 					}
 				})

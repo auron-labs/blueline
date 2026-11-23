@@ -41,8 +41,8 @@ func bindingConsumer(t *testing.T) (*canvas, string) {
 	if err := s.WS.AttachDesignSystem(path); err != nil {
 		t.Fatal(err)
 	}
-	d.AddChild(nil, &ble.Node{ID: "screen", Type: "frame", Props: map[string]any{"width": 300., "height": 160., "fill": "#FFFFFF", "stroke": map[string]any{"type": "color", "color": "#000000", "enabled": true}, "strokeWidth": 3., "strokeAlignment": "inner"}})
-	d.AddChild(nil, &ble.Node{ID: "body", Type: "text", Props: map[string]any{"x": 20., "y": 190., "content": "A game worth playing", "fontSize": 14., "fill": "#FFFFFF"}})
+	d.AddChild(nil, ble.NewNode("screen", "frame", map[string]any{"width": 300., "height": 160., "fill": "#FFFFFF", "stroke": map[string]any{"type": "color", "color": "#000000", "enabled": true}, "strokeWidth": 3., "strokeAlignment": "inner"}))
+	d.AddChild(nil, ble.NewNode("body", "text", map[string]any{"x": 20., "y": 190., "content": "A game worth playing", "fontSize": 14., "fill": "#FFFFFF"}))
 	s.InvalidateLayout()
 	return s, path
 }
@@ -78,7 +78,7 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	if err := tt.Click("$romlin:color.action.primary"); err != nil {
 		t.Fatal(err)
 	}
-	stroke := s.Doc.FindLocal("screen").Props["stroke"].(map[string]any)
+	stroke := s.Doc.FindLocal("screen").Value("stroke").(map[string]any)
 	if stroke["color"] != "$romlin:color.action.primary" || stroke["enabled"] != true {
 		t.Fatalf("stroke settings were lost: %v", stroke)
 	}
@@ -113,8 +113,8 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	if err := assets.ChooseMenuItem("Apply as stroke"); err != nil {
 		t.Fatal(err)
 	}
-	if ble.PaintColor(s.Doc.FindLocal("body").Props["stroke"]) != "$romlin:color.action.primary" {
-		t.Fatalf("Assets stroke action did not bind the token: %v", s.Doc.FindLocal("body").Props["stroke"])
+	if ble.PaintColor(s.Doc.FindLocal("body").Value("stroke")) != "$romlin:color.action.primary" {
+		t.Fatalf("Assets stroke action did not bind the token: %v", s.Doc.FindLocal("body").Value("stroke"))
 	}
 	if err := assets.Click("Text styles"); err != nil {
 		t.Fatal(err)
@@ -160,7 +160,7 @@ func TestCanvasTextStyleOneTransactionAndDescendantOverrides(t *testing.T) {
 		}
 	}
 	ref := s.Doc.FindLocal(id)
-	if ref.Props["descendants"].(map[string]any)["button-label"].(map[string]any)["fontSize"] != "$romlin:type.body.size" {
+	if ref.Value("descendants").(map[string]any)["button-label"].(map[string]any)["fontSize"] != "$romlin:type.body.size" {
 		t.Fatal("instance style did not use descendant override")
 	}
 	if s.Doc.FindLocal("screen").Has("fontSize") {
@@ -193,7 +193,7 @@ func TestSystemRenameKeepsOldConsumersAndNestedBindings(t *testing.T) {
 	if library.Variables["space.md"].Value != "$space.medium" || library.DesignSystem().Tokens["space.md"].RenamedTo != "space.medium" || library.DesignSystem().Tokens["space.md"].Unit != "px" {
 		t.Fatal("public alias lost its target or semantic metadata")
 	}
-	desc := library.Children[0].Props["descendants"].(map[string]any)["button-label"].(map[string]any)
+	desc := library.Children[0].Value("descendants").(map[string]any)["button-label"].(map[string]any)
 	if desc["id"] != "$space.md" || desc["content"] != "Use $space.md for gaps" || desc["width"] != "$space.medium" {
 		t.Fatalf("rename did not distinguish exact bindings/identifiers/prose: %v", desc)
 	}
@@ -313,7 +313,7 @@ func TestClipboardTransitiveVariablesThemesAndAtomicReplacement(t *testing.T) {
 	d := ble.NewDocument()
 	d.Themes = map[string][]string{"mode": {"Light", "Dark"}, "unrelated": {"Default", "Alternative"}}
 	d.Variables = map[string]*ble.Variable{"base": {Type: "color", Value: []any{map[string]any{"value": "#FFFFFF", "theme": map[string]any{"mode": "Light"}}, map[string]any{"value": "#000000", "theme": map[string]any{"mode": "Dark"}}}}, "alias": {Type: "color", Value: "$base"}, "semantic": {Type: "color", Value: "$alias"}}
-	d.AddChild(nil, &ble.Node{ID: "paint", Type: "rectangle", Props: map[string]any{"width": 40., "height": 40., "fill": []any{map[string]any{"type": "color", "color": "$semantic"}}}})
+	d.AddChild(nil, ble.NewNode("paint", "rectangle", map[string]any{"width": 40., "height": 40., "fill": []any{map[string]any{"type": "color", "color": "$semantic"}}}))
 	s := newCanvas(d)
 	s.Sel = []string{"paint"}
 	raw, _, err := s.clipboardString()
@@ -339,7 +339,7 @@ func TestClipboardTransitiveVariablesThemesAndAtomicReplacement(t *testing.T) {
 	if !reflect.DeepEqual(dst.Themes["mode"], []string{"Dark", "Light"}) {
 		t.Fatal("paste changed destination default mode")
 	}
-	color, err := dst.Eval(ble.PaintColor(dst.Children[0].Props["fill"]), dst.NodeTheme(dst.Children[0]))
+	color, err := dst.Eval(ble.PaintColor(dst.Children[0].Value("fill")), dst.NodeTheme(dst.Children[0]))
 	if err != nil || color != "#000000" {
 		t.Fatalf("copied aliases did not follow destination mode: %v,%v", color, err)
 	}
@@ -376,11 +376,11 @@ func TestInstanceDetachDeleteAndPortableAssets(t *testing.T) {
 	if detached == nil || detached.Type == "ref" {
 		t.Fatal("selected instance did not detach")
 	}
-	uri := detached.Props["fill"].(map[string]any)["url"].(string)
+	uri := detached.Value("fill").(map[string]any)["url"].(string)
 	if filepath.IsAbs(uri) || ble.CanonicalDocumentPath(filepath.Join(s.Doc.Dir(), uri)) != ble.CanonicalDocumentPath(filepath.Join(filepath.Dir(path), "art.png")) {
 		t.Fatalf("detached asset is not portable: %s", uri)
 	}
-	if detached.Children[0].Str("fontSize") != "$romlin:type.body.size" {
+	if detached.Children()[0].Str("fontSize") != "$romlin:type.body.size" {
 		t.Fatal("detach discarded qualified token bindings")
 	}
 	if !s.WS.Undo() {

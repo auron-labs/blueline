@@ -25,7 +25,7 @@ func missingDependencies(d *ble.Document, roots []*ble.Expanded, c *render.Image
 	})
 	var visit func(*ble.Expanded)
 	visit = func(e *ble.Expanded) {
-		if value, ok := e.Node.Props["fill"]; ok {
+		if value, ok := e.Node.Get("fill"); ok {
 			for _, fill := range ble.FillList(value) {
 				m, ok := fill.(map[string]any)
 				if !ok || m["type"] != "image" {

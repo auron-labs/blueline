@@ -66,7 +66,7 @@ func (f *consumerFixture) diskBytes(path string) string {
 func fillsOf(s *session.Session) []any {
 	var fills []any
 	s.Doc.EachNode(func(n *ble.Node) bool {
-		if fill, ok := n.Props["fill"]; ok {
+		if fill, ok := n.Get("fill"); ok {
 			fills = append(fills, fill)
 		}
 		return true
@@ -80,7 +80,7 @@ func fillOf(t *testing.T, s *session.Session, id string) any {
 	if node == nil {
 		t.Fatalf("no node %s", id)
 	}
-	return node.Props["fill"]
+	return node.Value("fill")
 }
 
 func TestRenameTokenRewritesEveryConsumerAsOneUndoStepEach(t *testing.T) {
@@ -121,8 +121,8 @@ func TestRenameTokenRewritesEveryConsumerAsOneUndoStepEach(t *testing.T) {
 	if got := fillsOf(home); !reflect.DeepEqual(got, []any{"$Romlin:color.primary", "$Romlin:color.spare"}) {
 		t.Errorf("Home fills %v", got)
 	}
-	stroke := settings.Doc.Find("bar").Props["stroke"]
-	override := settings.Doc.Find("inst").Props["descendants"].(map[string]any)["x"].(map[string]any)
+	stroke := settings.Doc.Find("bar").Value("stroke")
+	override := settings.Doc.Find("inst").Value("descendants").(map[string]any)["x"].(map[string]any)
 	if fillOf(t, settings, "bar") != "$ui:color.primary" || stroke != "$ui:color.primary" || override["fill"] != "$ui:color.primary" || fillOf(t, settings, "spare") != "$ui:color.spare" {
 		t.Errorf("Settings not rewritten:\n%s", docBytes(t, settings))
 	}

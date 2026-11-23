@@ -16,7 +16,7 @@ import (
 )
 
 func bindingValue(e *ble.Expanded, property string) any {
-	raw := e.Node.Props[property]
+	raw := e.Node.Value(property)
 	if ble.PropertyTokenType(property) == "color" {
 		return ble.PaintColor(raw)
 	}
@@ -25,7 +25,7 @@ func bindingValue(e *ble.Expanded, property string) any {
 
 func (s *canvas) setBindingValue(e *ble.Expanded, property string, value any) {
 	if ble.PropertyTokenType(property) == "color" {
-		value = ble.WithPaintColor(e.Node.Props[property], value)
+		value = ble.WithPaintColor(e.Node.Value(property), value)
 	}
 	s.setProp(e, property, value)
 }

@@ -137,7 +137,7 @@ func TestAgentModelAndEffortSelection(t *testing.T) {
 
 func TestAgentComposerShowsAndRemovesCanvasSelection(t *testing.T) {
 	doc := ble.NewDocument()
-	doc.AddChild(nil, &ble.Node{ID: "card", Type: "frame", Props: map[string]any{"name": "Card", "width": 10., "height": 10.}})
+	doc.AddChild(nil, ble.NewNode("card", "frame", map[string]any{"name": "Card", "width": 10., "height": 10.}))
 	a := &editorApp{cv: newCanvas(doc)}
 	a.cv.InvalidateLayout()
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)

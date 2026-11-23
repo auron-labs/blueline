@@ -8,16 +8,22 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/errreport"
+	"blueline/internal/session"
 	"blueline/internal/toolhost"
+	"cmp"
 	"context"
 	"crypto/rand"
 	_ "embed"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/oneo-me/onevra/source/components"
 )
 
 //go:embed dom_pick.js
@@ -25,30 +31,57 @@ var domPickJS string
 
 const pickPollInterval = 150 * time.Millisecond
 
-// importPageContent captures in the background, then imports on the UI
-// thread at the spot place returns then. done runs on the UI thread with the
-// outcome.
-func (a *editorApp) importPageContent(page *mygo.Page, rootExpr string, isPage bool, place func() (x, y float64), done func(error)) {
+// importPageContent captures in the background, keeping keep items of each
+// long repeated list (0 for all), then imports on the UI thread at the spot
+// place returns then. done runs on the UI thread with the outcome.
+func (a *editorApp) importPageContent(page *mygo.Page, rootExpr string, isPage bool, keep int, place func() (x, y float64), done func(error)) {
 	go func() {
 		defer errreport.Recover()
-		capture, err := toolhost.CaptureDOM(page, rootExpr, isPage)
+		capture, err := toolhost.CaptureDOM(page, rootExpr, isPage, keep)
 		a.win.Update(func() {
 			if err == nil {
+				start := time.Now()
 				x, y := place()
-				_, err = a.cv.ImportDOMCapture(capture, x, y)
+				var imported session.DOMImport
+				imported, err = a.cv.ImportDOMCapture(capture, x, y)
+				toolhost.LogPerf("import %dms on the UI thread, %d layers", time.Since(start).Milliseconds(), imported.Summary.Layers)
 			}
 			done(err)
 		})
 	}()
 }
 
-func (a *editorApp) importBrowserPage() {
+// importFromPane imports what rootExpr evaluates to in the pane's page. When
+// that holds long repeated lists, the pane first asks how many items of each
+// to keep. done runs on the UI thread with the outcome, nil when cancelled.
+func (a *editorApp) importFromPane(page *mygo.Page, rootExpr string, isPage bool, done func(error)) {
 	b := &a.browser
-	if b.importing {
+	b.importing, b.notice = true, ""
+	go func() {
+		defer errreport.Recover()
+		lists, err := toolhost.FindRepeats(page, rootExpr)
+		a.win.Update(func() {
+			switch {
+			case err != nil:
+				done(err)
+			case len(lists) == 0:
+				a.importPageContent(page, rootExpr, isPage, 0, a.cv.FreeSpot, done)
+			default:
+				b.repeats = &repeatChoice{
+					lists: lists, keep: repeatKeepLabel(toolhost.DefaultKeepRepeats),
+					importWith: func(keep int) { a.importPageContent(page, rootExpr, isPage, keep, a.cv.FreeSpot, done) },
+					cancel:     func() { done(nil) },
+				}
+			}
+		})
+	}()
+}
+
+func (a *editorApp) importBrowserPage() {
+	if a.browser.importing {
 		return
 	}
-	b.importing, b.notice = true, ""
-	a.importPageContent(b.view.Page(), "document.documentElement", true, a.cv.FreeSpot, b.importDone)
+	a.importFromPane(a.browser.view.Page(), "document.documentElement", true, a.browser.importDone)
 }
 
 func (b *browserPane) importDone(err error) {
@@ -58,12 +91,81 @@ func (b *browserPane) importDone(err error) {
 	}
 }
 
+// repeatChoice is what the pane asks before importing content with long
+// repeated lists: how many items of each to keep.
+type repeatChoice struct {
+	lists []toolhost.Repeat
+	keep  string // the chosen repeatKeepOptions entry
+	// importWith imports keeping keep items of each list, 0 for all of them;
+	// cancel gives the import up.
+	importWith func(keep int)
+	cancel     func()
+}
+
+var repeatKeepCounts = []int{10, 20, 50, 100}
+
+func repeatKeepLabel(n int) string { return fmt.Sprintf("First %d", n) }
+
+// summary names the tallest list and how many others there are.
+func (r *repeatChoice) summary() string {
+	tallest := slices.MaxFunc(r.lists, func(a, b toolhost.Repeat) int { return cmp.Compare(a.Height, b.Height) })
+	msg := fmt.Sprintf("%s repeats %s times, about %s px tall.", tallest.Name, groupDigits(tallest.Count), groupDigits(int(tallest.Height)))
+	switch more := len(r.lists) - 1; more {
+	case 0:
+	case 1:
+		msg += " 1 more list repeats too."
+	default:
+		msg += fmt.Sprintf(" %d more lists repeat too.", more)
+	}
+	return msg
+}
+
+// groupDigits writes n with thousands separators.
+func groupDigits(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+// repeatChoiceBar asks how many items of each long repeated list to import.
+func (a *editorApp) repeatChoiceBar(c *ui.Context, p chromePalette) {
+	b := &a.browser
+	r := b.repeats
+	options := make([]string, len(repeatKeepCounts))
+	for i, n := range repeatKeepCounts {
+		options[i] = repeatKeepLabel(n)
+	}
+	choose := func(keep int) {
+		b.repeats = nil
+		if keep < 0 {
+			r.cancel()
+			return
+		}
+		r.importWith(keep)
+	}
+	ui.Row(c).FillWidth().Wrap().Gap(8).GapY(8).Padding(8, 12).AlignItems(ui.Center).
+		Background(p.raised).Border(1, p.border).Radius(6).Children(func() {
+		components.Text(c, r.summary()).Wrap().FontSize(12).TextColor(p.text).Grow(1).MinWidth(200)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Select(c.Key("browser-repeat-keep"), &r.keep, options).Label("Keep").Width(130).MinWidth(0).Height(30).Background(p.bg)
+			components.Button(c.Key("browser-repeat-import"), "Import", components.ButtonPrimary).Height(28).Padding(0, 16).
+				OnClick(func() { choose(repeatKeepCounts[slices.Index(options, r.keep)]) })
+			components.Button(c.Key("browser-repeat-all"), "Import all", components.ButtonSecondary).Height(28).Padding(0, 16).
+				OnClick(func() { choose(0) })
+			components.Button(c.Key("browser-repeat-cancel"), "Cancel", components.ButtonGhost).Height(28).Padding(0, 12).
+				OnClick(func() { choose(-1) })
+		})
+	})
+}
+
 func (a *editorApp) importNodePage(page *mygo.Page, origin *ble.Expanded) {
 	x, y := 0.0, 0.0
 	if box, ok := a.cv.layout().Boxes[origin]; ok {
 		x, y = box.X+box.W+40, box.Y
 	}
-	a.importPageContent(page, "document.documentElement", true,
+	a.importPageContent(page, "document.documentElement", true, toolhost.DefaultKeepRepeats,
 		func() (float64, float64) { return x, y },
 		func(err error) {
 			if err != nil {
@@ -144,14 +246,16 @@ func (a *editorApp) startPick(forShot bool) {
 			a.win.Update(func() { a.endPick(token, a.placeShot(shot, err)) })
 			return
 		}
-		capture, err := toolhost.CaptureDOM(page, fmt.Sprintf("window[%q].el", token), false)
-		forgetPick(page, token)
 		a.win.Update(func() {
-			if err == nil {
-				x, y := a.cv.FreeSpot()
-				_, err = a.cv.ImportDOMCapture(capture, x, y)
+			if b.pickToken != token || !b.picking {
+				go forgetPick(page, token)
+				return
 			}
-			a.endPick(token, err)
+			b.picking = false
+			a.importFromPane(page, fmt.Sprintf("window[%q].el", token), false, func(err error) {
+				go forgetPick(page, token)
+				b.importDone(err)
+			})
 		})
 	}()
 }

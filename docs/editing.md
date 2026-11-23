@@ -13,7 +13,7 @@ A project is a folder on your machine that Blueline tracks. Its designs are `.bl
 
 Blueline names the project after its folder, creates the `.blueline` folder and finds any designs already stored there. The project opens on the rail.
 
-Images you import, paste or capture are stored in `.blueline/assets/`, named by a hash of their content. The same picture is stored once, however many layers or designs use it. When you close a design, stored images that no design in the project uses any more are deleted. Until then, undo can still bring a removed image back.
+Images you import, paste or capture are stored in `.blueline/assets/`, named by a hash of their content. The same picture is stored once, however many layers or designs use it. When you close a design, stored images that no design in the project uses any more are deleted, unless a design's kept undo history can still bring them back.
 
 ### Open, create and import designs
 
@@ -40,6 +40,8 @@ Choose a tool in the strip on the canvas's left edge, then drag on the canvas to
 - The inspector has four tabs. **Properties** edits whatever is selected, **Design** lists the design's [errors and warnings](design-systems.md#design-check), **Project** lists the project's designs and design systems, and **To Dos** keeps the project's [to do list](#to-dos).
 
 Undo and redo apply to document changes, including changes made by the Agent.
+
+Undo history is kept after you close a design or quit, so you can undo your last 500 changes when you open it again. Redo is not kept. The history is cleared when the file changes outside Blueline, for example when you check out another version with git or edit the design with the command line while it is closed.
 
 ### To dos
 

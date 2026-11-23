@@ -83,7 +83,7 @@ func TestInstanceOverrides(t *testing.T) {
 		t.Fatal("clearing whole overrides")
 	}
 	if inst.Has("descendants") {
-		t.Errorf("empty descendants map left behind: %v", inst.Props["descendants"])
+		t.Errorf("empty descendants map left behind: %v", inst.Value("descendants"))
 	}
 }
 
@@ -113,7 +113,7 @@ func TestReplaceDescendant(t *testing.T) {
 		t.Fatal(err)
 	}
 	inst := d.Find("card-1")
-	plain := &Node{ID: "x", Type: "text", Props: map[string]any{"content": "Swapped", "x": 5.0}}
+	plain := &Node{ID: "x", Type: "text", props: map[string]any{"content": "Swapped", "x": 5.0}}
 	if err := d.ReplaceDescendant(inst, "title", plain); err != nil {
 		t.Fatal(err)
 	}

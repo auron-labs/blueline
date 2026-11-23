@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -207,7 +208,7 @@ func TestLibraryModeSpecificAliasesAndOpaqueComponentIDs(t *testing.T) {
 	}
 	d = libraryResolutionFixture(t)
 	kit := d.Library("kit")
-	kit.AddChild(nil, &ble.Node{ID: "$button", Type: "rectangle", Props: map[string]any{"reusable": true, "fill": "$accent"}})
+	kit.AddChild(nil, ble.NewNode("$button", "rectangle", map[string]any{"reusable": true, "fill": "$accent"}))
 	kit.FindLocal("nested").Set("ref", "$button")
 	s := session.New(d)
 	e := s.FindPath("original/nested")
@@ -225,10 +226,10 @@ func TestLibraryReusableReferenceOrigins(t *testing.T) {
 			if origin == "base:inner" {
 				label = "label"
 			}
-			variant := &ble.Node{ID: "variant", Type: "ref", Props: map[string]any{
+			variant := ble.NewNode("variant", "ref", map[string]any{
 				"ref": origin, "reusable": true, "fill": "$accent",
 				"descendants": map[string]any{label: map[string]any{"content": "Variant", "fill": "$accent"}},
-			}}
+			})
 			kit.AddChild(nil, variant)
 			d.FindLocal("original").Set("ref", "kit:variant")
 			d.FindLocal("override").Set("ref", "kit:variant")
@@ -308,14 +309,16 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 	kit.Variables["asset"] = &ble.Variable{Type: "string", Value: "$base:asset"}
 	d.Variables["asset"] = &ble.Variable{Type: "string", Value: "image.png"}
 	kit.Find("button").Set("fill", map[string]any{"type": "image", "url": "image.png"})
-	kit.Find("button").Children = nil
+	for _, c := range slices.Clone(kit.Find("button").Children()) {
+		c.Remove()
+	}
 	tokenImage := kit.Find("button").Clone()
 	tokenImage.ID = "token-image"
 	tokenImage.Set("fill", map[string]any{"type": "image", "url": "$asset"})
 	kit.AddChild(nil, tokenImage)
 	d.Children = nil
 	for i, fill := range []any{nil, nil, map[string]any{"type": "image", "url": "$asset"}} {
-		n := &ble.Node{ID: string(rune('a' + i)), Type: "ref", Props: map[string]any{"ref": "kit:button", "x": i * 40, "width": 32, "height": 32}}
+		n := ble.NewNode(string(rune('a'+i)), "ref", map[string]any{"ref": "kit:button", "x": i * 40, "width": 32, "height": 32})
 		if i == 1 {
 			n.Set("ref", "kit:token-image")
 		}
@@ -361,7 +364,7 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 	if err != nil || !filepath.IsAbs(path) || cache.Get(d, path) != first {
 		t.Fatalf("relative document directory was rebased twice: %s, %v", path, err)
 	}
-	derived := roots[0].Node.Props
+	derived := maps.Collect(roots[0].Node.Props())
 	relativeDestination, err := filepath.Rel(wd, base.Dir())
 	if err != nil {
 		t.Fatal(err)
@@ -454,9 +457,9 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 func TestLibraryNestedSiblingRefResolvesInLibrary(t *testing.T) {
 	d := libraryResolutionFixture(t)
 	kit := d.Library("kit")
-	kit.AddChild(nil, &ble.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "width": 200.0, "height": 100.0}})
-	kit.AddChild(kit.FindLocal("card"), &ble.Node{ID: "inside", Type: "ref", Props: map[string]any{"ref": "button"}})
-	d.AddChild(nil, &ble.Node{ID: "host-button", Type: "frame", Props: map[string]any{"reusable": true, "width": 1.0, "height": 1.0, "fill": "#123456"}})
+	kit.AddChild(nil, ble.NewNode("card", "frame", map[string]any{"reusable": true, "width": 200.0, "height": 100.0}))
+	kit.AddChild(kit.FindLocal("card"), ble.NewNode("inside", "ref", map[string]any{"ref": "button"}))
+	d.AddChild(nil, ble.NewNode("host-button", "frame", map[string]any{"reusable": true, "width": 1.0, "height": 1.0, "fill": "#123456"}))
 	d.FindLocal("original").Set("ref", "kit:card")
 	s := session.New(d)
 	e := s.FindPath("original/inside/own-label")

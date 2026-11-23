@@ -181,7 +181,7 @@ func BooleanShapes(d *ble.Document, meas ble.Measurer, op string, ids []string) 
 		return nil, err
 	}
 	for _, key := range shapeStyleKeys {
-		if v, ok := style.Props[key]; ok {
+		if v, ok := style.Get(key); ok {
 			result.Set(key, ble.CloneValue(v))
 		}
 	}
@@ -202,7 +202,7 @@ func OutlineStroke(d *ble.Document, meas ble.Measurer, id string) (*ble.Node, er
 		return nil, err
 	}
 	n, t := l.e.Node, c.d.ThemeAt(l.e)
-	if !hasPaint(n.Props["stroke"]) {
+	if !hasPaint(n.Value("stroke")) {
 		return nil, fmt.Errorf("%s has no stroke to outline.", n.Label())
 	}
 	width := c.d.StrokeWidth(n, t)
@@ -234,13 +234,13 @@ func OutlineStroke(d *ble.Document, meas ble.Measurer, id string) (*ble.Node, er
 	if err != nil {
 		return nil, err
 	}
-	result.Set("fill", ble.CloneValue(n.Props["stroke"]))
+	result.Set("fill", ble.CloneValue(n.Value("stroke")))
 	for _, key := range []string{"opacity", "theme"} {
-		if v, ok := n.Props[key]; ok {
+		if v, ok := n.Get(key); ok {
 			result.Set(key, ble.CloneValue(v))
 		}
 	}
-	if hasPaint(n.Props["fill"]) {
+	if hasPaint(n.Value("fill")) {
 		for _, key := range []string{"stroke", "strokeWidth", "strokeLinecap", "strokeLinejoin", "strokeAlignment"} {
 			n.Set(key, nil)
 		}
@@ -293,7 +293,7 @@ func (c *pathContext) pathLayer(name string, p *vec.Path, parent *ble.Expanded) 
 			props["layoutPosition"] = "absolute"
 		}
 	}
-	return &ble.Node{Type: "path", ID: c.d.NewID("path"), Props: props}, nil
+	return ble.NewNode(c.d.NewID("path"), "path", props), nil
 }
 
 func round3(v float64) float64 { return math.Round(v*1000) / 1000 }

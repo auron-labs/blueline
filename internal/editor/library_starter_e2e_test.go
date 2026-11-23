@@ -251,7 +251,7 @@ func TestStarterLibraryEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	global.Find("button-default-md").Props["height"] = 44
+	global.Find("button-default-md").Set("height", 44)
 	if err := libraries.Save(filepath.Join(starterDir, seed.Shadcn.FileName), global); err != nil {
 		t.Fatal(err)
 	}

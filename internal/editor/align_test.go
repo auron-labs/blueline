@@ -127,7 +127,7 @@ func TestAlignLeavesAutoLayoutChildrenAlone(t *testing.T) {
 	if x, _ := pos(t, s, "a"); x != 180 {
 		t.Errorf("a x = %v, want 180", x)
 	}
-	if got := s.Doc.Find("f1").Props["x"]; got != nil {
+	if got := s.Doc.Find("f1").Value("x"); got != nil {
 		t.Errorf("auto layout child given x = %v", got)
 	}
 

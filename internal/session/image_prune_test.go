@@ -2,6 +2,8 @@ package session
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/history"
+	"blueline/internal/undostore"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,5 +100,98 @@ func TestUndoStoresAPrunedImageAgain(t *testing.T) {
 	s.WS.Undo()
 	if _, err := os.Stat(file); err != nil {
 		t.Fatal("second undo restored the layer without its image")
+	}
+}
+
+func TestPruneImagesKeepsWhatSavedUndoHistoryUses(t *testing.T) {
+	s, dir := storeSession(t)
+	url, _, err := s.StoreImage(pngBytes(t, 5, 5))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _, err := s.StoreImage(pngBytes(t, 6, 6))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := ble.NewDocument()
+	doc.AddChild(nil, ble.NewNode("shot", "frame", map[string]any{
+		"x": 0., "y": 0., "width": 50., "height": 50.,
+		"fill": map[string]any{"type": "image", "url": url, "mode": "cover"},
+	}))
+	ws := ble.NewWorkspace(doc)
+	if err := ws.Delete(doc.Find("shot")); err != nil {
+		t.Fatal(err)
+	}
+	// The history of a design in the folder, which is not open.
+	design := filepath.Join(dir, "Other.ble")
+	if err := os.WriteFile(design, []byte(`{"version":"1","children":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hist, err := history.DefaultStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	undoDir, err := hist.UndoDir(design)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := undostore.Open(undoDir).Save("abc", ws.ExportHistory()); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := PruneImages(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(url))); err != nil {
+		t.Fatalf("pruned an image the undo history refers to: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(other))); err == nil {
+		t.Fatal("kept an image nothing refers to")
+	}
+}
+
+func TestPruneImagesIgnoresAnUnreadableUndoIndex(t *testing.T) {
+	s, dir := storeSession(t)
+	url, _, err := s.StoreImage(pngBytes(t, 5, 5))
+	if err != nil {
+		t.Fatal(err)
+	}
+	design := filepath.Join(dir, "Other.ble")
+	if err := os.WriteFile(design, []byte(`{"version":"1","children":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hist, err := history.DefaultStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	undoDir, err := hist.UndoDir(design)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(undoDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(undoDir, "bad.index.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := PruneImages(dir)
+	if err != nil || len(removed) != 1 {
+		t.Fatalf("PruneImages removed %d, %v; an unreadable index must not stop pruning", len(removed), err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(url))); err == nil {
+		t.Fatal("kept an image nothing refers to")
+	}
+}
+
+func TestPruneImagesWithoutAHistoryFolderStillPrunes(t *testing.T) {
+	s, dir := storeSession(t)
+	if _, _, err := s.StoreImage(pngBytes(t, 5, 5)); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("HOME", "")
+	removed, err := PruneImages(dir)
+	if err != nil || len(removed) != 1 {
+		t.Fatalf("PruneImages removed %d, %v", len(removed), err)
 	}
 }

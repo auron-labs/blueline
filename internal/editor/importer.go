@@ -68,10 +68,10 @@ func (s *canvas) importImage(src string, pl imagePlacement) error {
 	var id string
 	err = s.WS.Edit("Import image", func(d *ble.Document) error {
 		id = d.NewID("image")
-		n := &ble.Node{Type: "rectangle", ID: id, Props: map[string]any{
+		n := ble.NewNode(id, "rectangle", map[string]any{
 			"name": name, "x": x, "y": y, "width": w, "height": h,
 			"fill": []any{map[string]any{"type": "image", "url": url, "mode": "cover"}},
-		}}
+		})
 		d.AddChild(s.DrawParent(), n)
 		return nil
 	})
@@ -116,7 +116,7 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 			}
 		case "rect":
 			n := mkNode(newID, "rectangle", at, ox+atf(at, "x"), oy+atf(at, "y"))
-			parent.Children = append(parent.Children, n)
+			parent.AppendChild(n)
 		case "circle", "ellipse":
 			n := mkNode(newID, "ellipse", at, ox, oy)
 			if x.XMLName.Local == "circle" {
@@ -131,13 +131,13 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 				n.Set("width", 2*atf(at, "rx"))
 				n.Set("height", 2*atf(at, "ry"))
 			}
-			parent.Children = append(parent.Children, n)
+			parent.AppendChild(n)
 		case "line":
 			x1, y1 := atf(at, "x1"), atf(at, "y1")
 			x2, y2 := atf(at, "x2"), atf(at, "y2")
 			n := mkNode(newID, "path", at, ox+math.Min(x1, x2), oy+math.Min(y1, y2))
 			n.Set("geometry", fmt.Sprintf("M%g %g L%g %g", x1-math.Min(x1, x2), y1-math.Min(y1, y2), x2-math.Min(x1, x2), y2-math.Min(y1, y2)))
-			parent.Children = append(parent.Children, n)
+			parent.AppendChild(n)
 		case "path":
 			gd := at["d"]
 			if gd == "" {
@@ -151,24 +151,24 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 			n.Set("width", float64(max(g.Bounds.W, 1)))
 			n.Set("height", float64(max(g.Bounds.H, 1)))
 			n.Set("geometry", gd)
-			parent.Children = append(parent.Children, n)
+			parent.AppendChild(n)
 		case "text":
 			n := mkNode(newID, "text", at, ox+atf(at, "x"), oy+atf(at, "y"))
 			n.Set("content", strings.TrimSpace(innerText(*x)))
 			n.Set("width", "fit_content")
 			n.Set("height", "fit_content")
-			parent.Children = append(parent.Children, n)
+			parent.AppendChild(n)
 		}
 	}
-	rootN := &ble.Node{Type: "group", ID: newID("svg"), Props: map[string]any{
+	rootN := ble.NewNode(newID("svg"), "group", map[string]any{
 		"name": name,
-	}}
+	})
 	conv(&root, rootN)
-	if len(rootN.Children) == 0 {
+	if len(rootN.Children()) == 0 {
 		return fmt.Errorf("svg import: no drawable elements in %s", name)
 	}
 	minX, minY, maxX, maxY := math.MaxFloat64, math.MaxFloat64, -math.MaxFloat64, -math.MaxFloat64
-	for _, ch := range rootN.Children {
+	for _, ch := range rootN.Children() {
 		x, _ := ch.Num("x")
 		y, _ := ch.Num("y")
 		w, _ := ch.Num("width")
@@ -180,7 +180,7 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 	rootN.Set("y", minY)
 	rootN.Set("width", maxX-minX)
 	rootN.Set("height", maxY-minY)
-	for _, ch := range rootN.Children {
+	for _, ch := range rootN.Children() {
 		x, _ := ch.Num("x")
 		y, _ := ch.Num("y")
 		ch.Set("x", x-minX)
@@ -220,7 +220,7 @@ func atf(at map[string]string, k string) float64 {
 }
 
 func mkNode(newID func(string) string, typ string, at map[string]string, x, y float64) *ble.Node {
-	n := &ble.Node{Type: typ, ID: newID(typ), Props: map[string]any{"x": x, "y": y}}
+	n := ble.NewNode(newID(typ), typ, map[string]any{"x": x, "y": y})
 	if w := atf(at, "width"); w > 0 {
 		n.Set("width", w)
 	}

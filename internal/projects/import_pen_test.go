@@ -75,7 +75,7 @@ func TestImportDesignConvertsPenDevFilesToNative(t *testing.T) {
 	if lib := doc.Library("kit"); lib == nil || lib.Blueline == nil || lib.Blueline.DesignSystem == nil || lib.Blueline.DesignSystem.Title != "Kit" {
 		t.Fatal("library metadata not carried over")
 	}
-	fill := doc.Children[0].Props["fill"].(map[string]any)
+	fill := doc.Children[0].Value("fill").(map[string]any)
 	asset, err := doc.ResolveURI(fill["url"].(string))
 	if err != nil {
 		t.Fatal(err)
@@ -182,10 +182,10 @@ func TestImportDesignRepairsDuplicatePenIDs(t *testing.T) {
 	if got := doc.Children[1].ID; got != "card-2" {
 		t.Fatalf("second occurrence is %q, want card-2", got)
 	}
-	if got := doc.Children[2].Props["ref"]; got != "card" {
+	if got := doc.Children[2].Value("ref"); got != "card" {
 		t.Fatalf("ref = %v", got)
 	}
-	if target := doc.Children[0].Children[0].Props["content"]; target != "first" {
+	if target := doc.Children[0].Children()[0].Value("content"); target != "first" {
 		t.Fatalf("first card changed: %v", target)
 	}
 	lib := doc.Library("kit")

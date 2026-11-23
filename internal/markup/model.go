@@ -177,7 +177,7 @@ func (b *htmlBuilder) build(box ble.Rect, roots []*ble.Expanded) *htmlElem {
 // selection that differ from the document's defaults.
 func (b *htmlBuilder) themeDiff(e *ble.Expanded) map[string]string {
 	out := map[string]string{}
-	own := themeAttrs(e.Node.Props)
+	own := themeAttrs(e.Node)
 	isOwn := func(axis string) bool {
 		for _, a := range own {
 			if a[0] == "data-"+cssIdent(axis) {
@@ -205,7 +205,7 @@ func (b *htmlBuilder) node(e *ble.Expanded, p parentCtx) *htmlElem {
 		return nil
 	}
 	el := &htmlElem{Tag: "div"}
-	for _, a := range themeAttrs(n.Props) {
+	for _, a := range themeAttrs(n) {
 		el.attr(a[0], a[1])
 	}
 
@@ -329,7 +329,7 @@ func paintOpacity(paint map[string]any) float64 {
 
 // ink is the colour of a text or icon layer, the top-most paint that has one.
 func (b *htmlBuilder) ink(n *ble.Node, t ble.Theme) htmlColor {
-	list := b.paints(n.Props["fill"], t)
+	list := b.paints(n.Value("fill"), t)
 	for i := len(list) - 1; i >= 0; i-- {
 		if c, ok := b.paintColor(list[i], t); ok {
 			return c
@@ -361,7 +361,7 @@ func (b *htmlBuilder) place(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.The
 		mode, fixed := d.SizingMode(n, a.prop, t)
 		switch {
 		case mode == "fixed":
-			el.setToken(a.prop, b.length(n.Props[a.prop], t, fixed))
+			el.setToken(a.prop, b.length(n.Value(a.prop), t, fixed))
 		case mode == "fill" && a.main:
 			el.set("flex", "1 1 0%")
 		case mode == "fill":
@@ -387,7 +387,7 @@ func (b *htmlBuilder) fixedSize(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble
 		mode, fixed := b.doc.SizingMode(n, a.prop, t)
 		switch {
 		case mode == "fixed":
-			el.setToken(a.prop, b.length(n.Props[a.prop], t, fixed))
+			el.setToken(a.prop, b.length(n.Value(a.prop), t, fixed))
 		case n.Type != "text":
 			el.set(a.prop, fmtPx(a.px))
 		case mode == "fill":
@@ -417,7 +417,7 @@ func (b *htmlBuilder) container(el *htmlElem, e *ble.Expanded, t ble.Theme, layo
 	}
 	el.set("display", "flex")
 	el.set("flex-direction", map[string]string{"horizontal": "row", "vertical": "column"}[layout])
-	if gap := b.length(n.Props["gap"], t, 0); gap.Num > 0 {
+	if gap := b.length(n.Value("gap"), t, 0); gap.Num > 0 {
 		el.setToken("gap", gap)
 	}
 	justify, _ := b.doc.EvalStr(n, "justifyContent", t)
@@ -441,7 +441,7 @@ func orDefault(s, def string) string {
 // padding sets the container's padding, reduced by the stroke that CSS draws
 // inside the padding edge.
 func (b *htmlBuilder) padding(el *htmlElem, n *ble.Node, t ble.Theme, border [4]float64) {
-	raw := n.Props["padding"]
+	raw := n.Value("padding")
 	if raw == nil {
 		return
 	}
@@ -505,7 +505,7 @@ func (b *htmlBuilder) box(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme
 }
 
 func (b *htmlBuilder) radius(el *htmlElem, n *ble.Node, t ble.Theme) {
-	raw := n.Props["cornerRadius"]
+	raw := n.Value("cornerRadius")
 	if list, ok := raw.([]any); ok && len(list) == 4 {
 		parts := make([]string, 4)
 		for i, item := range list {
@@ -531,7 +531,7 @@ func (b *htmlBuilder) stroke(el *htmlElem, n *ble.Node, t ble.Theme) [4]float64 
 	if !n.Has("stroke") || n.Type == "group" || n.Type == "script" {
 		return [4]float64{}
 	}
-	list := b.paints(n.Props["stroke"], t)
+	list := b.paints(n.Value("stroke"), t)
 	var color htmlColor
 	found := false
 	for i := len(list) - 1; i >= 0 && !found; i-- {
@@ -541,12 +541,12 @@ func (b *htmlBuilder) stroke(el *htmlElem, n *ble.Node, t ble.Theme) [4]float64 
 		return [4]float64{}
 	}
 	var sides [4]cssVal
-	if m, ok := n.Props["strokeWidth"].(map[string]any); ok {
+	if m, ok := n.Value("strokeWidth").(map[string]any); ok {
 		for i, k := range [4]string{"top", "right", "bottom", "left"} {
 			sides[i] = b.length(m[k], t, 0)
 		}
 	} else {
-		w := b.length(n.Props["strokeWidth"], t, 1)
+		w := b.length(n.Value("strokeWidth"), t, 1)
 		if w.Num <= 0 {
 			w = px(1)
 		}
@@ -572,7 +572,7 @@ func (b *htmlBuilder) stroke(el *htmlElem, n *ble.Node, t ble.Theme) [4]float64 
 }
 
 func (b *htmlBuilder) note(el *htmlElem, e *ble.Expanded, t ble.Theme) {
-	c, ok := b.color(cmp.Or(e.Node.Props["color"], "#FEE484"), t)
+	c, ok := b.color(cmp.Or(e.Node.Value("color"), "#FEE484"), t)
 	if !ok {
 		c, _ = b.color("#FEE484", t)
 	}
@@ -594,7 +594,7 @@ func (b *htmlBuilder) common(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Th
 		el.set("overflow", "hidden")
 	}
 	if n.Has("opacity") {
-		if o := b.number(n.Props["opacity"], t, 1); o.Num < 1 {
+		if o := b.number(n.Value("opacity"), t, 1); o.Num < 1 {
 			el.setToken("opacity", o)
 		}
 	}
@@ -628,7 +628,7 @@ func (b *htmlBuilder) transform(el *htmlElem, x ble.Transform) {
 
 func (b *htmlBuilder) effects(el *htmlElem, n *ble.Node, t ble.Theme) {
 	var boxShadows, dropShadows, textShadows, filters, backdrop []string
-	for _, eff := range ble.EffectList(n.Props["effect"]) {
+	for _, eff := range ble.EffectList(n.Value("effect")) {
 		m, ok := eff.(map[string]any)
 		if !ok {
 			continue
@@ -686,12 +686,12 @@ func (b *htmlBuilder) text(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Them
 	content, _ := d.EvalStr(n, "content", t)
 	el.Text = xmlEscape(content)
 
-	if name := b.tokens.bound(n.Props["fontFamily"], t, tokenFamily); name != "" {
+	if name := b.tokens.bound(n.Value("fontFamily"), t, tokenFamily); name != "" {
 		el.Decls = append(el.Decls, cssDecl{Prop: "font-family", Value: "var(--" + name + ")", Token: name})
 	} else if family, ok := d.EvalStr(n, "fontFamily", t); ok && family != "" {
 		el.set("font-family", cssFamily(family))
 	}
-	size := b.length(n.Props["fontSize"], t, 16)
+	size := b.length(n.Value("fontSize"), t, 16)
 	if size.Num <= 0 {
 		size = px(16)
 	}
@@ -703,9 +703,9 @@ func (b *htmlBuilder) text(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Them
 		el.set("font-style", "italic")
 	}
 	if n.Has("lineHeight") {
-		el.setToken("line-height", b.number(n.Props["lineHeight"], t, 1))
+		el.setToken("line-height", b.number(n.Value("lineHeight"), t, 1))
 	}
-	if ls := b.length(n.Props["letterSpacing"], t, 0); ls.Num != 0 {
+	if ls := b.length(n.Value("letterSpacing"), t, 0); ls.Num != 0 {
 		el.setToken("letter-spacing", ls)
 	}
 	if bg := b.textBackground(e, r, t); bg != "" {
@@ -749,7 +749,7 @@ func (b *htmlBuilder) text(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Them
 }
 
 func (b *htmlBuilder) fontWeight(n *ble.Node, t ble.Theme) cssVal {
-	raw := n.Props["fontWeight"]
+	raw := n.Value("fontWeight")
 	if name := b.tokens.bound(raw, t, tokenNumber); name != "" {
 		return cssVal{Text: "var(--" + name + ")", Token: name}
 	}
@@ -822,7 +822,7 @@ func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Th
 			return
 		}
 		vb := parsed.Bounds
-		if list, ok := n.Props["viewBox"].([]any); ok && len(list) == 4 {
+		if list, ok := n.Value("viewBox").([]any); ok && len(list) == 4 {
 			var v [4]float64
 			for i, item := range list {
 				v[i], _ = ble.Number(item)
@@ -835,7 +835,7 @@ func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Th
 	el.Inner = shape
 
 	fill := "none"
-	list := b.paints(n.Props["fill"], t)
+	list := b.paints(n.Value("fill"), t)
 	for i := len(list) - 1; i >= 0; i-- {
 		if c, ok := b.paintColor(list[i], t); ok {
 			el.Decls = append(el.Decls, cssDecl{Prop: "fill", Value: c.Text})
@@ -850,13 +850,13 @@ func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Th
 }
 
 func (b *htmlBuilder) vectorStroke(el *htmlElem, n *ble.Node, t ble.Theme) {
-	list := b.paints(n.Props["stroke"], t)
+	list := b.paints(n.Value("stroke"), t)
 	for i := len(list) - 1; i >= 0; i-- {
 		c, ok := b.paintColor(list[i], t)
 		if !ok {
 			continue
 		}
-		w := b.length(n.Props["strokeWidth"], t, 1)
+		w := b.length(n.Value("strokeWidth"), t, 1)
 		if w.Num <= 0 {
 			w = px(1)
 		}

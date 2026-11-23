@@ -21,7 +21,7 @@ func TestTextContentIsLiteralNotAVariable(t *testing.T) {
 	if got, _ := d.EvalStr(label, "content", Theme{}); got != "$romlin:color.ink" {
 		t.Errorf("content rewritten to %q", got)
 	}
-	if got := MapVariableRefs(label.Props, func(string) string { return "renamed" }).(map[string]any); got["content"] != "$romlin:color.ink" || got["fill"] != "$renamed" {
+	if got := MapVariableRefs(label.props, func(string) string { return "renamed" }).(map[string]any); got["content"] != "$romlin:color.ink" || got["fill"] != "$renamed" {
 		t.Errorf("MapVariableRefs: %+v", got)
 	}
 }

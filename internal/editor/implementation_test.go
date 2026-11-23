@@ -13,7 +13,7 @@ func TestImplementationStatusFollowsDesignAndCodeChanges(t *testing.T) {
 	design := filepath.Join(root, ".blueline", "Home.ble")
 	code := filepath.Join(root, "App.tsx")
 	doc := ble.NewDocument()
-	doc.AddChild(nil, &ble.Node{ID: "screen", Type: "frame", Props: map[string]any{"width": 100}})
+	doc.AddChild(nil, ble.NewNode("screen", "frame", map[string]any{"width": 100}))
 	for path, content := range map[string]string{design: "", code: "one"} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)

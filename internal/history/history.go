@@ -38,6 +38,7 @@ const (
 	keepDaily      = 30 * 24 * time.Hour
 
 	indexName    = "index.json"
+	undoDirName  = "undo"
 	snapshotExt  = ".ble.gz"
 	tempPrefix   = ".history-"
 	dirPerm      = 0o700
@@ -84,6 +85,17 @@ func (s *Store) dir(docPath string) (string, error) {
 	}
 	sum := sha256.Sum256([]byte(abs))
 	return filepath.Join(s.root, hex.EncodeToString(sum[:16])), nil
+}
+
+// UndoDir returns the folder holding the undo history of the document at path,
+// inside the document's history folder, so that it moves with the history and
+// is kept as long as it. It is not created.
+func (s *Store) UndoDir(docPath string) (string, error) {
+	dir, err := s.dir(docPath)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, undoDirName), nil
 }
 
 // Record stores data as the current content of the document at path. It
@@ -189,7 +201,7 @@ func (s *Store) Move(from, to string) error {
 	if err != nil {
 		return err
 	}
-	if len(idx.Versions) == 0 {
+	if _, err := os.Stat(filepath.Join(src, undoDirName)); len(idx.Versions) == 0 && err != nil {
 		return nil
 	}
 	if idx.Path, err = filepath.Abs(to); err != nil {

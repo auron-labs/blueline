@@ -67,7 +67,7 @@ func newHarnessFillEditor(fixtures string, build func(doc *ble.Document), prepar
 }
 
 func harnessFillsDocument(doc *ble.Document) {
-	doc.AddChild(nil, &ble.Node{ID: harnessFillsNode, Type: "rectangle", Props: map[string]any{
+	doc.AddChild(nil, ble.NewNode(harnessFillsNode, "rectangle", map[string]any{
 		"name": "Hero card", "x": 40., "y": 40., "width": 360., "height": 220., "cornerRadius": 18.,
 		"fill": []any{
 			"#2F2A6B",
@@ -81,14 +81,14 @@ func harnessFillsDocument(doc *ble.Document) {
 			},
 			map[string]any{"type": "image", "url": "./" + harnessPhoto, "mode": "cover", "opacity": 0.25},
 		},
-	}})
+	}))
 }
 
 func harnessCropDocument(doc *ble.Document) {
-	doc.AddChild(nil, &ble.Node{ID: harnessCropNode, Type: "rectangle", Props: map[string]any{
+	doc.AddChild(nil, ble.NewNode(harnessCropNode, "rectangle", map[string]any{
 		"name": "Photo", "x": 40., "y": 40., "width": 300., "height": 200., "cornerRadius": 12.,
 		"fill": map[string]any{"type": "image", "url": "./" + harnessPhoto, "mode": "cover"},
-	}})
+	}))
 }
 
 func focusHarnessFill(cv *canvas, id string, index int) {
@@ -117,7 +117,7 @@ func harnessMoveGradientEnd(cv *canvas) {
 func harnessMoveCroppedImage(cv *canvas) {
 	e := cv.FindPath(harnessCropNode)
 	frame, _ := cv.fillFrameOf(e)
-	paint := ble.FillList(e.Node.Props["fill"])[0].(map[string]any)
+	paint := ble.FillList(e.Node.Value("fill"))[0].(map[string]any)
 	rect, _ := cv.imageRect(e, paint, frame.box)
 	corner := frame.screen(ble.Pt{X: rect.X + rect.W, Y: rect.Y + rect.H})
 	harnessDragFrom(cv, corner, P{corner.X + 90, corner.Y + 60})

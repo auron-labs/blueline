@@ -5,10 +5,12 @@ package ble
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"maps"
 	"math"
 	"os"
@@ -16,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"unicode/utf8"
 )
@@ -33,23 +36,64 @@ var NodeTypes = map[string]bool{
 	"icon": true, "script": true, "browser": true, "ref": true,
 }
 
-// Node is one object in the document tree. Props holds every serialized
+// Node is one object in the document tree. props holds every serialized
 // property except id, type and children so that unsupported or
 // absent-versus-explicit values survive a round trip.
+//
+// Code outside package ble reads a node through its getters and changes an
+// attached node only through Set, SetProps, Document.AddChild,
+// Document.Insert, Document.Move and Node.Remove. A map or slice stored as a
+// property value is immutable once set: clone it with CloneValue, change the
+// clone, then Set it.
 type Node struct {
-	ID       string         `json:"id"`
-	Type     string         `json:"type"`
-	Props    map[string]any `json:"-"`
-	Children []*Node        `json:"children,omitempty"`
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	props    map[string]any
+	children []*Node
 	parent   *Node
 	doc      *Document
 }
 
+// NewNode returns a detached node that takes ownership of props. Build a
+// subtree with AppendChild before inserting it into a document.
+func NewNode(id, typ string, props map[string]any) *Node {
+	return &Node{ID: id, Type: typ, props: props}
+}
+
+// AppendChild adds child last under a node that is not in a document yet. Use
+// Document.AddChild or Document.Insert for a node that is.
+func (n *Node) AppendChild(child *Node) {
+	if n.doc != nil {
+		panic("ble: AppendChild on a node in a document")
+	}
+	child.parent = n
+	n.children = append(n.children, child)
+}
+
+// Children returns the node's child list. The slice is read-only: change it
+// with Document.AddChild, Document.Insert, Document.Move or Node.Remove.
+func (n *Node) Children() []*Node { return n.children }
+
+// Props iterates the node's properties in no particular order. Values that
+// are maps or slices are read-only.
+func (n *Node) Props() iter.Seq2[string, any] { return maps.All(n.props) }
+
+// Get returns a property and whether it is present. A map or slice value is
+// read-only.
+func (n *Node) Get(key string) (any, bool) { return n.get(key) }
+
+// Value returns a property, or nil when it is absent. A map or slice value is
+// read-only.
+func (n *Node) Value(key string) any {
+	v, _ := n.get(key)
+	return v
+}
+
 func (n *Node) get(key string) (any, bool) {
-	if n.Props == nil {
+	if n.props == nil {
 		return nil, false
 	}
-	v, ok := n.Props[key]
+	v, ok := n.props[key]
 	return v, ok
 }
 
@@ -68,14 +112,23 @@ func (d *Document) touch() {
 // Set writes a property; nil deletes it, restoring "absent".
 func (n *Node) Set(key string, v any) {
 	n.doc.touch()
-	if n.Props == nil {
-		n.Props = map[string]any{}
+	n.recordChange()
+	if n.props == nil {
+		n.props = map[string]any{}
 	}
 	if v == nil {
-		delete(n.Props, key)
+		delete(n.props, key)
 		return
 	}
-	n.Props[key] = v
+	n.props[key] = v
+}
+
+// SetProps replaces all of the node's properties with props, which the node
+// then owns and must not be changed. nil leaves the node without properties.
+func (n *Node) SetProps(props map[string]any) {
+	n.doc.touch()
+	n.recordChange()
+	n.props = props
 }
 
 func (n *Node) Has(key string) bool { _, ok := n.get(key); return ok }
@@ -141,7 +194,7 @@ func (n *Node) Reusable() bool { return n.BoolOr("reusable", false) }
 // suggests. `slot: false` and an absent property are not slots; an empty list
 // is a slot with no suggestions.
 func (n *Node) Slot() (suggested []string, ok bool) {
-	switch v := n.Props["slot"].(type) {
+	switch v := n.props["slot"].(type) {
 	case []string:
 		return v, true
 	case []any:
@@ -198,16 +251,16 @@ func (n *Node) Path() string {
 
 func (n *Node) Clone() *Node {
 	c := &Node{ID: n.ID, Type: n.Type}
-	if n.Props != nil {
-		c.Props = map[string]any{}
-		for k, v := range n.Props {
-			c.Props[k] = CloneValue(v)
+	if n.props != nil {
+		c.props = map[string]any{}
+		for k, v := range n.props {
+			c.props[k] = CloneValue(v)
 		}
 	}
-	for _, ch := range n.Children {
+	for _, ch := range n.children {
 		cc := ch.Clone()
 		cc.parent = c
-		c.Children = append(c.Children, cc)
+		c.children = append(c.children, cc)
 	}
 	return c
 }
@@ -216,7 +269,7 @@ func (n *Node) Clone() *Node {
 // Document.IDAllocator.
 func (n *Node) ReID(newID func(prefix string) string) {
 	n.ID = newID(n.Type)
-	for _, k := range n.Children {
+	for _, k := range n.children {
 		k.ReID(newID)
 	}
 }
@@ -244,7 +297,7 @@ func (n *Node) Each(fn func(*Node) bool) {
 	if !fn(n) {
 		return
 	}
-	for _, c := range n.Children {
+	for _, c := range n.children {
 		c.Each(fn)
 	}
 }
@@ -253,7 +306,7 @@ func (n *Node) Find(id string) *Node {
 	if n.ID == id {
 		return n
 	}
-	for _, c := range n.Children {
+	for _, c := range n.children {
 		if f := c.Find(id); f != nil {
 			return f
 		}
@@ -282,6 +335,19 @@ type Document struct {
 	// serialized).
 	scripts map[string]*ScriptRun
 
+	// frozen is set on a document made by Workspace.Freeze, which has no
+	// content of its own.
+	frozen *frozenText
+
+	// source is the SHA-256 of the bytes the document was read from, when the
+	// reader recorded it. Replacing or cloning the document drops it.
+	source    [sha256.Size]byte
+	hasSource bool
+
+	// changes is what tracked operations touched since the workspace last
+	// took it; see Workspace.edit.
+	changes changes
+
 	dir     string
 	libs    map[string]*Document
 	rev     uint64
@@ -292,22 +358,39 @@ type Document struct {
 }
 
 func (d *Document) ReplaceWith(other *Document) {
+	rec := d.changes.rec
+	if rec != nil {
+		rec.recordReplaced(d)
+	}
 	rev := d.Revision()
 	*d = *other
 	atomic.StoreUint64(&d.rev, rev+1)
 	d.attach()
-}
-
-func (d *Document) attach() {
-	var fix func(n *Node, p *Node)
-	fix = func(n *Node, p *Node) {
-		n.parent, n.doc = p, d
-		for _, c := range n.Children {
-			fix(c, n)
+	d.changes = changes{all: true, rec: rec}
+	if rec != nil {
+		for _, n := range d.Children {
+			rec.markFresh(n, nil)
 		}
 	}
+}
+
+// SetSourceSum records the SHA-256 of the bytes d was read from.
+func (d *Document) SetSourceSum(sum [sha256.Size]byte) { d.source, d.hasSource = sum, true }
+
+// SourceSum returns the SHA-256 of the bytes d was read from, if recorded.
+func (d *Document) SourceSum() ([sha256.Size]byte, bool) { return d.source, d.hasSource }
+
+func (d *Document) attach() {
 	for _, c := range d.Children {
-		fix(c, nil)
+		c.attachTo(d, nil)
+	}
+}
+
+// attachTo puts n and its descendants in document d, n under parent.
+func (n *Node) attachTo(d *Document, parent *Node) {
+	n.parent, n.doc = parent, d
+	for _, c := range n.children {
+		c.attachTo(d, n)
 	}
 }
 
@@ -459,26 +542,38 @@ func Parse(r io.Reader, dir string) (*Document, error) {
 	return parseDocument(r, dir, map[string]bool{}, nil)
 }
 
-func parseDocument(r io.Reader, dir string, importing map[string]bool, cached *Document) (*Document, error) {
-	data, err := io.ReadAll(r)
-	if err != nil {
-		return nil, err
-	}
+// rawDocument is a document as decoded from JSON, before libraries are loaded.
+type rawDocument struct {
+	Version   string               `json:"version"`
+	Themes    map[string][]string  `json:"themes"`
+	Imports   map[string]string    `json:"imports"`
+	Variables map[string]*Variable `json:"variables"`
+	Children  []*nodeJSON          `json:"children"`
+	Blueline  *BluelineMetadata    `json:"blueline"`
+}
+
+// decodeDocument decodes a .ble document and checks its version.
+func decodeDocument(data []byte) (*rawDocument, error) {
 	dec := json.NewDecoder(bytes.NewReader(StripJSONC(data)))
 	dec.UseNumber()
-	var raw struct {
-		Version   string               `json:"version"`
-		Themes    map[string][]string  `json:"themes"`
-		Imports   map[string]string    `json:"imports"`
-		Variables map[string]*Variable `json:"variables"`
-		Children  []*nodeJSON          `json:"children"`
-		Blueline  *BluelineMetadata    `json:"blueline"`
-	}
+	var raw rawDocument
 	if err := dec.Decode(&raw); err != nil {
 		return nil, fmt.Errorf("not a .ble document: %w", err)
 	}
 	if raw.Version != FormatVersion {
 		return nil, fmt.Errorf("unsupported .ble version %q (supported: %s)", raw.Version, FormatVersion)
+	}
+	return &raw, nil
+}
+
+func parseDocument(r io.Reader, dir string, importing map[string]bool, cached *Document) (*Document, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return nil, fmt.Errorf("read document: %w", err)
+	}
+	raw, err := decodeDocument(data)
+	if err != nil {
+		return nil, err
 	}
 	d := &Document{
 		Version:   raw.Version,
@@ -591,6 +686,12 @@ func (n *nodeJSON) UnmarshalJSON(data []byte) error {
 	if err := dec.Decode(&all); err != nil {
 		return err
 	}
+	return n.fromMap(all)
+}
+
+// fromMap builds the node from its already-decoded object, so a subtree is
+// decoded once rather than re-encoded and re-decoded at every level.
+func (n *nodeJSON) fromMap(all map[string]any) error {
 	if v, ok := all["id"].(string); ok {
 		n.ID = v
 	}
@@ -598,10 +699,18 @@ func (n *nodeJSON) UnmarshalJSON(data []byte) error {
 		n.Type = v
 	}
 	if ch, ok := all["children"].([]any); ok {
+		n.Children = make([]*nodeJSON, 0, len(ch))
 		for _, item := range ch {
-			b, _ := json.Marshal(item)
+			if item == nil {
+				n.Children = append(n.Children, nil)
+				continue
+			}
+			m, ok := item.(map[string]any)
+			if !ok {
+				return fmt.Errorf("child node is a %T, not an object", item)
+			}
 			cj := &nodeJSON{}
-			if err := cj.UnmarshalJSON(b); err != nil {
+			if err := cj.fromMap(m); err != nil {
 				return err
 			}
 			n.Children = append(n.Children, cj)
@@ -618,27 +727,27 @@ func nodeFromJSON(cj *nodeJSON) (*Node, error) {
 	if cj == nil {
 		return nil, errors.New("null node in document")
 	}
-	n := &Node{ID: cj.ID, Type: cj.Type, Props: cj.rest}
+	n := &Node{ID: cj.ID, Type: cj.Type, props: cj.rest}
 	for _, c := range cj.Children {
 		cn, err := nodeFromJSON(c)
 		if err != nil {
 			return nil, err
 		}
 		cn.parent = n
-		n.Children = append(n.Children, cn)
+		n.children = append(n.children, cn)
 	}
 	return n, nil
 }
 
 func (n *Node) MarshalJSON() ([]byte, error) {
 	m := map[string]any{}
-	for k, v := range n.Props {
+	for k, v := range n.props {
 		m[k] = v
 	}
 	m["id"] = n.ID
 	m["type"] = n.Type
-	if len(n.Children) > 0 {
-		m["children"] = n.Children
+	if len(n.children) > 0 {
+		m["children"] = n.children
 	}
 	return json.Marshal(m)
 }
@@ -646,64 +755,123 @@ func (n *Node) MarshalJSON() ([]byte, error) {
 // Write emits one node, variable, theme axis and import per line, so an edit
 // to one of them is a one-line diff and unrelated edits merge cleanly.
 func (d *Document) Write(w io.Writer) error {
-	t, err := d.text(nil, nil)
+	return d.withText(func(text []byte) error {
+		_, err := w.Write(text)
+		return err
+	})
+}
+
+// withText serializes the document into a pooled buffer and passes fn the
+// text, which is valid only during the call.
+func (d *Document) withText(fn func([]byte) error) error {
+	if d.frozen != nil {
+		return fn(d.frozen.text.bytes())
+	}
+	b := writeBuffers.Get().(*bytes.Buffer)
+	defer func() {
+		// One very large design should not keep its buffer alive.
+		if b.Cap() <= 64<<20 {
+			writeBuffers.Put(b)
+		}
+	}()
+	b.Reset()
+	t, err := d.text(b)
 	if err != nil {
 		return err
 	}
-	_, err = w.Write(t.bytes)
-	return err
+	return fn(t.joined)
 }
 
-// docText is a serialized document and where each top-level layer's text lies
-// in it, so two serializations show which layers an edit changed.
+// writeBuffers holds the buffers Write serializes into. Saving writes the
+// whole design several times (the file, the check for unsaved changes, the
+// version), and growing a fresh buffer to its size each time is most of the
+// garbage a save makes.
+var writeBuffers = sync.Pool{New: func() any { return new(bytes.Buffer) }}
+
+// docText is a serialized document: the document-level text up to and
+// including the opening bracket of the children list, each top-level layer's
+// text, and the document-level text after the last layer. The layers are
+// joined by commas. A text is never modified once built, so two share the
+// chunks of the layers between them that did not change.
 type docText struct {
-	bytes    []byte
-	layers   []*Node
-	spans    [][2]int
-	children [2]int // the span of the children list, layers included
+	head   []byte
+	layers []*Node
+	chunks [][]byte
+	tail   []byte
+
+	// joined is built on first use, which may be on any goroutine once the
+	// text is published (Workspace.CommittedText).
+	joined     []byte
+	joinedOnce sync.Once
 }
 
-func (t docText) layer(i int) []byte { return t.bytes[t.spans[i][0]:t.spans[i][1]] }
+// bytes returns the whole text, which must not be modified.
+func (t *docText) bytes() []byte {
+	t.joinedOnce.Do(func() {
+		if t.joined != nil {
+			return
+		}
+		n := len(t.head) + len(t.tail) + len(t.chunks)
+		for _, c := range t.chunks {
+			n += len(c)
+		}
+		b := make([]byte, 0, n)
+		b = append(b, t.head...)
+		for i, c := range t.chunks {
+			if i > 0 {
+				b = append(b, ',')
+			}
+			b = append(b, c...)
+		}
+		b = append(b, t.tail...)
+		t.joined = b
+	})
+	return t.joined
+}
 
-// text serializes the document. Layers prev holds at the same place, other
-// than those in changed, are copied from prev rather than written again.
-func (d *Document) text(prev *docText, changed map[*Node]bool) (docText, error) {
-	var b bytes.Buffer
-	if prev != nil {
-		b.Grow(len(prev.bytes) + len(prev.bytes)/8)
+// sameText reports whether two chunks are one slice or have equal bytes.
+func sameText(a, b []byte) bool {
+	if len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0]) {
+		return true
 	}
-	var t docText
-	jw := newJSONWriter(&b)
+	return bytes.Equal(a, b)
+}
+
+// equal reports whether two texts are the same bytes. Replacing a layer with
+// an identical one leaves the text equal.
+func (t *docText) equal(o *docText) bool {
+	if !bytes.Equal(t.head, o.head) || !bytes.Equal(t.tail, o.tail) || len(t.chunks) != len(o.chunks) {
+		return false
+	}
+	for i, c := range t.chunks {
+		if !sameText(c, o.chunks[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// writeHead writes the text before the first layer.
+func (d *Document) writeHead(b *bytes.Buffer, jw jsonWriter) error {
 	b.WriteString("{\n  \"version\": ")
 	if err := jw.value(d.Version); err != nil {
-		return t, err
+		return err
 	}
 	if err := writeEntryLines(jw, "themes", d.Themes); err != nil {
-		return t, err
+		return err
 	}
 	if err := writeEntryLines(jw, "imports", d.Imports); err != nil {
-		return t, err
+		return err
 	}
 	if err := writeEntryLines(jw, "variables", d.Variables); err != nil {
-		return t, err
+		return err
 	}
 	b.WriteString(",\n  \"children\": [")
-	t.children[0] = b.Len()
-	// A copy: Remove shifts d.Children in place, which would rewrite this record.
-	t.layers, t.spans = slices.Clone(d.Children), make([][2]int, len(d.Children))
-	for i, n := range d.Children {
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		t.spans[i][0] = b.Len()
-		if prev != nil && i < len(prev.layers) && prev.layers[i] == n && !changed[n] {
-			b.Write(prev.layer(i))
-		} else if err := writeNodeLine(jw, n, "    "); err != nil {
-			return t, err
-		}
-		t.spans[i][1] = b.Len()
-	}
-	t.children[1] = b.Len()
+	return nil
+}
+
+// writeTail writes the text after the last layer.
+func (d *Document) writeTail(b *bytes.Buffer) error {
 	if len(d.Children) > 0 {
 		b.WriteString("\n  ")
 	}
@@ -711,15 +879,101 @@ func (d *Document) text(prev *docText, changed map[*Node]bool) (docText, error) 
 	if d.Blueline != nil {
 		var meta bytes.Buffer
 		if err := writeCompactJSON(&meta, d.Blueline); err != nil {
-			return t, err
+			return err
 		}
 		b.WriteString(",\n  \"blueline\": ")
-		if err := json.Indent(&b, meta.Bytes(), "  ", "  "); err != nil {
-			return t, err
+		if err := json.Indent(b, meta.Bytes(), "  ", "  "); err != nil {
+			return fmt.Errorf("indent blueline metadata: %w", err)
 		}
 	}
 	b.WriteString("\n}\n")
-	t.bytes = b.Bytes()
+	return nil
+}
+
+// text serializes the document into b, or a new buffer when b is nil; the
+// text's chunks are slices of b.
+func (d *Document) text(b *bytes.Buffer) (*docText, error) {
+	if b == nil {
+		b = new(bytes.Buffer)
+	}
+	jw := newJSONWriter(b)
+	if err := d.writeHead(b, jw); err != nil {
+		return nil, err
+	}
+	headEnd := b.Len()
+	spans := make([][2]int, len(d.Children))
+	for i, n := range d.Children {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		spans[i][0] = b.Len()
+		if err := writeNodeLine(jw, n, 0); err != nil {
+			return nil, err
+		}
+		spans[i][1] = b.Len()
+	}
+	tailStart := b.Len()
+	if err := d.writeTail(b); err != nil {
+		return nil, err
+	}
+	all := b.Bytes()
+	t := &docText{
+		head: all[:headEnd:headEnd],
+		// A copy: Remove shifts d.Children in place, which would rewrite this record.
+		layers: slices.Clone(d.Children),
+		chunks: make([][]byte, len(spans)),
+		tail:   all[tailStart:],
+		joined: all,
+	}
+	for i, sp := range spans {
+		t.chunks[i] = all[sp[0]:sp[1]:sp[1]]
+	}
+	return t, nil
+}
+
+// textFrom serializes the document again, taking the chunk of every layer prev
+// holds from prev unless the layer is in touched. The document-level text is
+// always written afresh.
+func (d *Document) textFrom(prev *docText, touched map[*Node]bool) (*docText, error) {
+	var head, tail bytes.Buffer
+	if err := d.writeHead(&head, newJSONWriter(&head)); err != nil {
+		return nil, err
+	}
+	if err := d.writeTail(&tail); err != nil {
+		return nil, err
+	}
+	t := &docText{
+		head:   head.Bytes(),
+		layers: slices.Clone(d.Children),
+		chunks: make([][]byte, len(d.Children)),
+		tail:   tail.Bytes(),
+	}
+	var was map[*Node][]byte
+	var layer bytes.Buffer
+	jw := newJSONWriter(&layer)
+	for i, n := range d.Children {
+		if !touched[n] {
+			if i < len(prev.layers) && prev.layers[i] == n {
+				t.chunks[i] = prev.chunks[i]
+				continue
+			}
+			if was == nil {
+				was = make(map[*Node][]byte, len(prev.layers))
+				for j, p := range prev.layers {
+					was[p] = prev.chunks[j]
+				}
+			}
+			if chunk, ok := was[n]; ok {
+				t.chunks[i] = chunk
+				continue
+			}
+		}
+		layer.Reset()
+		if err := writeNodeLine(jw, n, 0); err != nil {
+			return nil, err
+		}
+		t.chunks[i] = bytes.Clone(layer.Bytes())
+	}
 	return t, nil
 }
 
@@ -739,6 +993,11 @@ func newJSONWriter(b *bytes.Buffer) jsonWriter {
 	enc := json.NewEncoder(b)
 	enc.SetEscapeHTML(false)
 	return jsonWriter{b, enc, new([]string)}
+}
+
+// str writes a JSON string; passing s to value would box it on the heap.
+func (w jsonWriter) str(s string) {
+	w.b.Write(appendJSONString(w.b.AvailableBuffer(), s))
 }
 
 func (w jsonWriter) value(v any) error {
@@ -795,8 +1054,16 @@ func appendJSON(b []byte, v any) ([]byte, bool) {
 		if v == nil {
 			return append(b, "null"...), true
 		}
+		// Most property objects are small; sorting their keys in place
+		// keeps them off the heap.
+		var small [16]string
+		keys := small[:0]
+		for key := range v {
+			keys = append(keys, key)
+		}
+		slices.Sort(keys)
 		b = append(b, '{')
-		for i, key := range slices.Sorted(maps.Keys(v)) {
+		for i, key := range keys {
 			if i > 0 {
 				b = append(b, ',')
 			}
@@ -890,9 +1157,7 @@ func writeEntryLines[V any](w jsonWriter, name string, entries map[string]V) err
 			w.b.WriteByte(',')
 		}
 		w.b.WriteString("\n    ")
-		if err := w.value(key); err != nil {
-			return err
-		}
+		w.str(key)
 		w.b.WriteString(": ")
 		if err := w.value(entries[key]); err != nil {
 			return err
@@ -902,20 +1167,31 @@ func writeEntryLines[V any](w jsonWriter, name string, entries map[string]V) err
 	return nil
 }
 
+// nodeIndent is a node line's line break and indent: four spaces, and two
+// more for each level of nesting.
+const nodeIndent = "\n                                                                "
+
+func writeIndent(b *bytes.Buffer, depth int) {
+	if n := 5 + 2*depth; n <= len(nodeIndent) {
+		b.WriteString(nodeIndent[:n])
+		return
+	}
+	b.WriteString(nodeIndent)
+	b.WriteString(strings.Repeat(" ", 5+2*depth-len(nodeIndent)))
+}
+
 // writeNodeLine puts id and type first and children last, so a node's line
-// identifies it and holds only its own properties.
-func writeNodeLine(w jsonWriter, n *Node, indent string) error {
+// identifies it and holds only its own properties. depth is its nesting
+// below the top-level layers.
+func writeNodeLine(w jsonWriter, n *Node, depth int) error {
 	b := w.b
-	b.WriteString("\n" + indent + `{"id":`)
-	if err := w.value(n.ID); err != nil {
-		return err
-	}
+	writeIndent(b, depth)
+	b.WriteString(`{"id":`)
+	w.str(n.ID)
 	b.WriteString(`,"type":`)
-	if err := w.value(n.Type); err != nil {
-		return err
-	}
+	w.str(n.Type)
 	keys := (*w.keys)[:0]
-	for key := range n.Props {
+	for key := range n.props {
 		keys = append(keys, key)
 	}
 	slices.Sort(keys)
@@ -925,36 +1201,36 @@ func writeNodeLine(w jsonWriter, n *Node, indent string) error {
 			continue // the node's own fields win, as in MarshalJSON
 		}
 		b.WriteByte(',')
-		if err := w.value(key); err != nil {
-			return err
-		}
+		w.str(key)
 		b.WriteByte(':')
-		if err := w.value(n.Props[key]); err != nil {
+		if err := w.value(n.props[key]); err != nil {
 			return err
 		}
 	}
-	if len(n.Children) > 0 {
+	if len(n.children) > 0 {
 		b.WriteString(`,"children":[`)
-		for i, c := range n.Children {
+		for i, c := range n.children {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			if err := writeNodeLine(w, c, indent+"  "); err != nil {
+			if err := writeNodeLine(w, c, depth+1); err != nil {
 				return err
 			}
 		}
-		b.WriteString("\n" + indent + "]")
+		writeIndent(b, depth)
+		b.WriteByte(']')
 	}
 	b.WriteByte('}')
 	return nil
 }
 
 func (d *Document) Bytes() ([]byte, error) {
-	var b bytes.Buffer
-	if err := d.Write(&b); err != nil {
-		return nil, err
-	}
-	return b.Bytes(), nil
+	var out []byte
+	err := d.withText(func(text []byte) error {
+		out = bytes.Clone(text)
+		return nil
+	})
+	return out, err
 }
 
 // Clone deep-copies the document (libraries are shared, not cloned).
@@ -1137,7 +1413,7 @@ func (d *Document) checkRefCycles() error {
 					}
 				}
 			}
-			visitSpec(n.Props)
+			visitSpec(n.props)
 			if holder := n.componentOwner(); holder != nil {
 				graph[holder.ID] = append(graph[holder.ID], targets...)
 			}
@@ -1193,17 +1469,20 @@ func (d *Document) AddChild(parent *Node, n *Node) {
 	if n.ID == "" {
 		n.ID = d.NewID(n.Type)
 	}
-	n.parent = parent
-	n.doc = d
+	d.recordAttach(parent, n)
+	n.attachTo(d, parent)
 	if parent == nil {
 		d.Children = append(d.Children, n)
 	} else {
-		parent.Children = append(parent.Children, n)
+		parent.children = append(parent.children, n)
 	}
+	d.recordInsert(n)
 }
 
 func (n *Node) Remove() {
 	n.doc.touch()
+	// Record while the node still has its layer.
+	n.doc.recordRemoval(n)
 	if n.parent == nil {
 		d := n.doc
 		for i, c := range d.Children {
@@ -1214,9 +1493,9 @@ func (n *Node) Remove() {
 		}
 	} else {
 		p := n.parent
-		for i, c := range p.Children {
+		for i, c := range p.children {
 			if c == n {
-				p.Children = append(p.Children[:i], p.Children[i+1:]...)
+				p.children = append(p.children[:i], p.children[i+1:]...)
 				break
 			}
 		}
@@ -1224,21 +1503,30 @@ func (n *Node) Remove() {
 	n.parent = nil
 }
 
+// Move takes n out of its parent and inserts it under parent (nil = top
+// level) at index. The index counts the new parent's children after n has left
+// its old position, so moving within one parent reorders it.
+func (d *Document) Move(n *Node, parent *Node, index int) {
+	n.Remove()
+	d.Insert(parent, index, n)
+}
+
 func (d *Document) Insert(parent *Node, index int, n *Node) {
 	d.touch()
 	if n.ID == "" {
 		n.ID = d.NewID(n.Type)
 	}
-	n.parent = parent
-	n.doc = d
+	d.recordAttach(parent, n)
+	n.attachTo(d, parent)
 	sibs := &d.Children
 	if parent != nil {
-		sibs = &parent.Children
+		sibs = &parent.children
 	}
 	index = max(0, min(index, len(*sibs)))
 	*sibs = append(*sibs, nil)
 	copy((*sibs)[index+1:], (*sibs)[index:])
 	(*sibs)[index] = n
+	d.recordInsert(n)
 }
 
 // siblings returns the child list containing n (top-level if nil-safe).
@@ -1249,7 +1537,7 @@ func (n *Node) siblings() []*Node {
 	if n.parent == nil {
 		return n.doc.Children
 	}
-	return n.parent.Children
+	return n.parent.children
 }
 
 func (n *Node) Index() int {
@@ -1281,14 +1569,18 @@ func (d *Document) NewID(prefix string) string {
 func (d *Document) IDAllocator() func(prefix string) string {
 	used := map[string]bool{}
 	d.EachNode(func(n *Node) bool { used[n.ID] = true; return true })
+	// next resumes each prefix where its last search stopped; probing from 1
+	// on every call makes building N nodes quadratic.
+	next := map[string]int{}
 	return func(prefix string) string {
 		if prefix == "" {
 			prefix = "node"
 		}
-		for i := 1; ; i++ {
-			id := fmt.Sprintf("%s-%d", prefix, i)
+		for i := max(next[prefix], 1); ; i++ {
+			id := prefix + "-" + strconv.Itoa(i)
 			if !used[id] {
 				used[id] = true
+				next[prefix] = i + 1
 				return id
 			}
 		}

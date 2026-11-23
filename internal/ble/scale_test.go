@@ -54,7 +54,7 @@ func TestScaleNodesScalesLengthsAndContents(t *testing.T) {
 			t.Errorf("screen %s = %v, want %v", key, got, want)
 		}
 	}
-	if got := marshal(t, screen.Props["padding"]); got != "[20,40]" {
+	if got := marshal(t, screen.Value("padding")); got != "[20,40]" {
 		t.Errorf("padding = %s", got)
 	}
 
@@ -62,13 +62,13 @@ func TestScaleNodesScalesLengthsAndContents(t *testing.T) {
 	if got := card.Str("width"); got != "fill_container(240)" {
 		t.Errorf("fill fallback = %q", got)
 	}
-	if got := marshal(t, card.Props["cornerRadius"]); got != "[8,8,0,0]" {
+	if got := marshal(t, card.Value("cornerRadius")); got != "[8,8,0,0]" {
 		t.Errorf("cornerRadius = %s", got)
 	}
-	if got := marshal(t, card.Props["strokeWidth"]); got != `{"bottom":2,"top":4}` {
+	if got := marshal(t, card.Value("strokeWidth")); got != `{"bottom":2,"top":4}` {
 		t.Errorf("strokeWidth = %s", got)
 	}
-	if got := marshal(t, card.Props["effect"]); got !=
+	if got := marshal(t, card.Value("effect")); got !=
 		`[{"blur":20,"color":"#00000040","offset":{"x":0,"y":8},"spread":4,"type":"shadow"},{"radius":16,"type":"background_blur"}]` {
 		t.Errorf("effect = %s", got)
 	}
@@ -88,10 +88,10 @@ func TestScaleNodesScalesLengthsAndContents(t *testing.T) {
 	}
 	pinned := d.Find("pinned")
 	if pinned.NumOr("x", 0) != 60 || pinned.NumOr("y", 0) != 80 || pinned.NumOr("width", 0) != 20 {
-		t.Errorf("absolute child = %v", pinned.Props)
+		t.Errorf("absolute child = %v", pinned.props)
 	}
 	if d.Find("card").Has("x") {
-		t.Errorf("flow child gained a position: %v", d.Find("card").Props)
+		t.Errorf("flow child gained a position: %v", d.Find("card").props)
 	}
 }
 
@@ -103,14 +103,14 @@ func TestScaleNodesLeavesBindingsAndComponentsAlone(t *testing.T) {
 	}
 	bound := d.Find("bound")
 	if bound.Str("cornerRadius") != "$radius" || bound.Str("strokeWidth") != "$radius" {
-		t.Errorf("bindings changed: %v", bound.Props)
+		t.Errorf("bindings changed: %v", bound.props)
 	}
 	if bound.NumOr("width", 0) != 100 {
-		t.Errorf("bound node still scales its box: %v", bound.Props)
+		t.Errorf("bound node still scales its box: %v", bound.props)
 	}
 	chip := d.Find("chip")
 	if chip.NumOr("cornerRadius", 0) != 4 || d.Find("chip-label").NumOr("fontSize", 0) != 12 {
-		t.Errorf("component definition changed: %v %v", chip.Props, d.Find("chip-label").Props)
+		t.Errorf("component definition changed: %v %v", chip.props, d.Find("chip-label").props)
 	}
 }
 
@@ -122,7 +122,7 @@ func TestScaleNodesInstanceScalesThroughOverrides(t *testing.T) {
 	}
 	tag := d.Find("tag")
 	if tag.NumOr("width", 0) != 200 || tag.NumOr("height", 0) != 60 || tag.NumOr("cornerRadius", 0) != 8 || tag.NumOr("strokeWidth", 0) != 2 {
-		t.Errorf("instance props = %v", tag.Props)
+		t.Errorf("instance props = %v", tag.props)
 	}
 	if got := tag.Override("chip-label")["fontSize"]; got != 40.0 {
 		t.Errorf("override fontSize = %v, want 40 (scaled from the overridden 20)", got)

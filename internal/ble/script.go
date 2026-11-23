@@ -371,7 +371,7 @@ func (w *Workspace) ConvertScript(n *Node, meas Measurer) error {
 	parent, idx := n.Parent(), n.Index()
 	return w.Edit("Convert to layers", func(d *Document) error {
 		newID := d.IDAllocator()
-		g := &Node{Type: "group", ID: newID("group"), Props: map[string]any{
+		g := &Node{Type: "group", ID: newID("group"), props: map[string]any{
 			"name": n.Str("name") + " (converted)",
 		}}
 		for _, k := range []string{"x", "y", "width", "height", "rotation", "opacity", "flipX", "flipY", "clip", "cornerRadius"} {
@@ -382,8 +382,7 @@ func (w *Workspace) ConvertScript(n *Node, meas Measurer) error {
 		for _, k := range r.Children {
 			ck := k.Clone()
 			renumberIDs(ck, newID)
-			g.Children = append(g.Children, ck)
-			ck.parent = g
+			g.AppendChild(ck)
 		}
 		n.Remove()
 		d.Insert(parent, idx, g)
@@ -395,7 +394,7 @@ func (w *Workspace) ConvertScript(n *Node, meas Measurer) error {
 // collides with generated IDs elsewhere in the document.
 func renumberIDs(n *Node, newID func(prefix string) string) {
 	n.ID = newID(n.Type)
-	for _, c := range n.Children {
+	for _, c := range n.children {
 		renumberIDs(c, newID)
 	}
 }

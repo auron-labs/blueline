@@ -30,7 +30,7 @@ func writeSystemFixture(t *testing.T, dir, name string) string {
 	t.Helper()
 	d := ble.NewDesignSystem(name)
 	d.Themes = map[string][]string{"mode": {"Cabinet", "Console"}}
-	d.AddChild(nil, &ble.Node{ID: "button", Type: "frame", Props: map[string]any{"reusable": true, "width": 120, "height": 40}})
+	d.AddChild(nil, ble.NewNode("button", "frame", map[string]any{"reusable": true, "width": 120, "height": 40}))
 	path := filepath.Join(dir, name+".lib.ble")
 	data, err := d.Bytes()
 	if err != nil {

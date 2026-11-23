@@ -68,7 +68,7 @@ func TestSaveBumpsRevisionOnlyOnRealChange(t *testing.T) {
 		t.Fatalf("no-op save changed %d %s", same.Revision, same.ContentHash)
 	}
 
-	doc.AddChild(nil, &ble.Node{ID: "button", Type: "frame", Props: map[string]any{"name": "Button", "reusable": true, "width": 120., "height": 40., "fill": "$primary", "cornerRadius": "$radius"}})
+	doc.AddChild(nil, ble.NewNode("button", "frame", map[string]any{"name": "Button", "reusable": true, "width": 120., "height": 40., "fill": "$primary", "cornerRadius": "$radius"}))
 	if err := doc.AddContractToken("accent", "color", "Accent", "#FF8800"); err != nil {
 		t.Fatal(err)
 	}

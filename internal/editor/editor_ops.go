@@ -330,7 +330,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 			// Pasting a component that already lives here creates an
 			// instance of it rather than a second origin.
 			if n.Reusable() && d.Find(n.ID) != nil {
-				ref := &ble.Node{Type: "ref", Props: map[string]any{"ref": n.ID}}
+				ref := ble.NewNode("", "ref", map[string]any{"ref": n.ID})
 				if x, ok := n.Num("x"); ok {
 					ref.Set("x", x+16)
 				}

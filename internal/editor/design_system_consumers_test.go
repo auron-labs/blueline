@@ -98,13 +98,13 @@ func fillOf(t *testing.T, s *session.Session, id string) any {
 	if node == nil {
 		t.Fatalf("no node %s", id)
 	}
-	return node.Props["fill"]
+	return node.Value("fill")
 }
 
 func fillsOf(s *session.Session) []any {
 	var fills []any
 	s.Doc.EachNode(func(n *ble.Node) bool {
-		if fill, ok := n.Props["fill"]; ok {
+		if fill, ok := n.Get("fill"); ok {
 			fills = append(fills, fill)
 		}
 		return true

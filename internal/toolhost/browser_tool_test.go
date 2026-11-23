@@ -48,7 +48,7 @@ func (p *stubPage) EvalContext(_ context.Context, code string) (any, error) {
 	}
 	switch {
 	case strings.Contains(code, domCaptureJS):
-		return string(p.capture), nil
+		return map[string]any{"json": string(p.capture), "timing": map[string]any{"walk": 1.0}, "nodes": 1.0}, nil
 	case strings.Contains(code, domReadJS):
 		return p.read, nil
 	}
@@ -100,6 +100,7 @@ func TestBrowserToolRejectsBadArguments(t *testing.T) {
 		"plain http":         {map[string]any{"action": "load-page", "url": "http://example.com"}, "Plain http"},
 		"cdp":                {map[string]any{"action": "cdp"}, "action must be one of"},
 		"selection":          {map[string]any{"action": "return-element", "target": "selection"}, "target must be one of"},
+		"negative repeats":   {map[string]any{"action": "import-to-canvas", "maxRepeats": -1}, "maxRepeats must be 0 or more"},
 	}
 	for name, c := range cases {
 		if _, err := callBrowser(h, c.args); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -176,7 +177,7 @@ func TestBrowserToolImportsAPageAndAnElement(t *testing.T) {
 	if textContext == "" {
 		t.Fatal("imported text has no source tag")
 	}
-	if !strings.Contains(surface.page.scripts[0], "document.documentElement") || !strings.HasSuffix(surface.page.scripts[0], ", true)") {
+	if !strings.Contains(surface.page.scripts[0], "document.documentElement") || !strings.HasSuffix(surface.page.scripts[0], ", true, 20, false)") {
 		t.Fatal("a full-page import did not capture the page")
 	}
 
@@ -184,7 +185,7 @@ func TestBrowserToolImportsAPageAndAnElement(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := surface.page.scripts[len(surface.page.scripts)-1]
-	if !strings.Contains(last, `".card"`) || !strings.HasSuffix(last, ", false)") || len(s.Doc.Children) != 2 {
+	if !strings.Contains(last, `".card"`) || !strings.HasSuffix(last, ", false, 20, false)") || len(s.Doc.Children) != 2 {
 		t.Fatalf("an element import captured %.120s into %d top-level nodes", last, len(s.Doc.Children))
 	}
 
@@ -194,6 +195,22 @@ func TestBrowserToolImportsAPageAndAnElement(t *testing.T) {
 	}
 	if len(s.Doc.Children) != 2 {
 		t.Fatal("a failed import changed the design")
+	}
+}
+
+func TestBrowserToolImportReportsTrimmedRepeats(t *testing.T) {
+	h, _, surface := browserToolHost(t)
+	surface.page.capture = bytes.Replace(readCapture(t), []byte("{"), []byte(`{"trimmed":13980,`), 1)
+	res, err := callBrowser(h, map[string]any{"action": "import-to-canvas", "maxRepeats": 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := surface.page.scripts[len(surface.page.scripts)-1]; !strings.HasSuffix(last, ", true, 5, false)") {
+		t.Fatalf("maxRepeats 5 ran %.80s", last[len(last)-40:])
+	}
+	got := res.(map[string]any)
+	if got["repeatedItemsLeftOut"] != 13980 || !strings.Contains(got["message"].(string), "left out 13980 items of long repeated lists") {
+		t.Fatalf("import result %v", got)
 	}
 }
 
@@ -246,7 +263,7 @@ func TestBrowserToolPlacesAScreenshotOnTheCanvas(t *testing.T) {
 		t.Fatalf("result %v; %d top-level nodes, undo depth %d", got, len(s.Doc.Children), s.WS.UndoDepth())
 	}
 	node := s.Doc.Children[0]
-	fill, _ := node.Props["fill"].([]any)
+	fill, _ := node.Value("fill").([]any)
 	file, _ := fill[0].(map[string]any)["url"].(string)
 	if node.Type != "rectangle" || node.NumOr("width", 0) != 20 || node.NumOr("height", 0) != 10 {
 		t.Fatalf("screenshot layer %+v", node)

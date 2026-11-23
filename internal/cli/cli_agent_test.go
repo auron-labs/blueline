@@ -75,7 +75,7 @@ func frameNames(t *testing.T, path string) []string {
 	}
 	var names []string
 	d.EachNode(func(n *ble.Node) bool {
-		if name, ok := n.Props["name"].(string); ok && n.Type == "frame" {
+		if name, ok := n.Value("name").(string); ok && n.Type == "frame" {
 			names = append(names, name)
 		}
 		return true
@@ -135,7 +135,7 @@ func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc.AddChild(nil, &ble.Node{ID: "button", Type: "frame", Props: map[string]any{"name": "Button", "reusable": true, "width": 80, "height": 40, "fill": "$primary"}})
+	doc.AddChild(nil, ble.NewNode("button", "frame", map[string]any{"name": "Button", "reusable": true, "width": 80, "height": 40, "fill": "$primary"}))
 	if err := libraries.Save(kit.Path, doc); err != nil {
 		t.Fatal(err)
 	}

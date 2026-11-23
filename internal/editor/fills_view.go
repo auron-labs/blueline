@@ -77,7 +77,7 @@ var blendLabels = []string{
 func (a *editorApp) fillSection(c *ui.Context, e *ble.Expanded) {
 	s := a.cv
 	s.fillFocusFor(e)
-	fills := ble.FillList(e.Node.Props["fill"])
+	fills := ble.FillList(e.Node.Value("fill"))
 	ui.Column(c.Key("fills-" + e.Path())).FillWidth().Gap(12).Children(func() {
 		if len(fills) == 0 {
 			components.Text(c, "No fill").TextColor(appPalette(c).muted)
@@ -96,8 +96,8 @@ func (a *editorApp) fillSection(c *ui.Context, e *ble.Expanded) {
 func (a *editorApp) addFillButton(c *ui.Context, e *ble.Expanded) {
 	s := a.cv
 	components.IconButton(c, lucide.Plus(), "Add fill", components.IconButtonCompact).TextColor(appPalette(c).tertiary).OnClick(func() {
-		s.fillFocus.index = len(ble.FillList(e.Node.Props["fill"]))
-		s.setFill(e, "Add fill", ble.AddFill(e.Node.Props["fill"], "#D9D9D9"))
+		s.fillFocus.index = len(ble.FillList(e.Node.Value("fill")))
+		s.setFill(e, "Add fill", ble.AddFill(e.Node.Value("fill"), "#D9D9D9"))
 	})
 }
 
@@ -158,22 +158,22 @@ func (a *editorApp) fillRow(c *ui.Context, e *ble.Expanded, fills []any, i int) 
 				eye, label = lucide.EyeOff(), fmt.Sprintf("Show fill %d", i+1)
 			}
 			components.IconButton(c, eye, label, components.IconButtonCompact).OnClick(func() {
-				s.setFill(e, "Toggle fill", ble.SetPaintEnabled(e.Node.Props["fill"], i, !enabled))
+				s.setFill(e, "Toggle fill", ble.SetPaintEnabled(e.Node.Value("fill"), i, !enabled))
 			})
 			components.IconButton(c, lucide.ChevronUp(), fmt.Sprintf("Raise fill %d", i+1), components.IconButtonCompact).Disabled(i == len(fills)-1).OnClick(func() {
 				s.fillFocus.index = i + 1
-				s.setFill(e, "Reorder fills", ble.MoveFill(e.Node.Props["fill"], i, i+1))
+				s.setFill(e, "Reorder fills", ble.MoveFill(e.Node.Value("fill"), i, i+1))
 			})
 			components.IconButton(c, lucide.ChevronDown(), fmt.Sprintf("Lower fill %d", i+1), components.IconButtonCompact).Disabled(i == 0).OnClick(func() {
 				s.fillFocus.index = i - 1
-				s.setFill(e, "Reorder fills", ble.MoveFill(e.Node.Props["fill"], i, i-1))
+				s.setFill(e, "Reorder fills", ble.MoveFill(e.Node.Value("fill"), i, i-1))
 			})
 			components.IconButton(c, lucide.X(), fmt.Sprintf("Remove fill %d", i+1), components.IconButtonCompact).OnClick(func() {
 				if i < s.fillFocus.index {
 					s.fillFocus.index--
 				}
 				s.fillFocus.index = max(0, min(s.fillFocus.index, len(fills)-2))
-				s.setFill(e, "Remove fill", ble.RemoveFill(e.Node.Props["fill"], i))
+				s.setFill(e, "Remove fill", ble.RemoveFill(e.Node.Value("fill"), i))
 			})
 		})
 	})
@@ -230,7 +230,7 @@ func gradientStops(paint map[string]any) []map[string]any {
 
 func (a *editorApp) fillDetail(c *ui.Context, e *ble.Expanded, i int) {
 	s := a.cv
-	value := e.Node.Props["fill"]
+	value := e.Node.Value("fill")
 	paint := ble.FillList(value)[i]
 	kind := ble.PaintType(paint)
 	key := fmt.Sprintf("%s-%d", e.Path(), i)
@@ -421,7 +421,7 @@ func (s *canvas) setFillImage(e *ble.Expanded, i int, src string) error {
 	if err != nil {
 		return err
 	}
-	s.setFill(e, "Set image", ble.UpdateFill(e.Node.Props["fill"], i, func(p map[string]any) {
+	s.setFill(e, "Set image", ble.UpdateFill(e.Node.Value("fill"), i, func(p map[string]any) {
 		p["url"] = url
 		delete(p, "transform")
 	}))

@@ -52,9 +52,9 @@ func (f *libraryFixture) newGlobalKit(name string) libraries.Library {
 		f.t.Fatal(err)
 	}
 	f.editGlobal(lib, func(d *ble.Document) {
-		d.AddChild(nil, &ble.Node{ID: "button", Type: "frame", Props: map[string]any{
+		d.AddChild(nil, ble.NewNode("button", "frame", map[string]any{
 			"name": "Button", "reusable": true, "width": 80, "height": 40, "fill": "$primary",
-		}})
+		}))
 	})
 	lib, _, err = f.store.Read(lib.ID)
 	if err != nil {
@@ -399,7 +399,7 @@ func TestLibraryUpdateToolsPreviewApplyAndConfirmLocalEdits(t *testing.T) {
 	// Revision 2 drops the Button, adds a Chip and removes the radius token.
 	f.editGlobal(f.kit, func(d *ble.Document) {
 		d.FindLocal("button").Remove()
-		d.AddChild(nil, &ble.Node{ID: "chip", Type: "frame", Props: map[string]any{"name": "Chip", "reusable": true, "width": 40, "height": 20, "fill": "$primary"}})
+		d.AddChild(nil, ble.NewNode("chip", "frame", map[string]any{"name": "Chip", "reusable": true, "width": 40, "height": 20, "fill": "$primary"}))
 		if err := d.RemoveContractToken("radius", true); err != nil {
 			t.Fatal(err)
 		}

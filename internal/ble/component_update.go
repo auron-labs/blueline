@@ -240,8 +240,9 @@ func (d *Document) ReplayBindings(vendored *Document) ([]BindingLoss, error) {
 // undo history, which described the document that was replaced.
 func (w *Workspace) ReplaceDocument(next *Document) {
 	w.Doc.ReplaceWith(next)
-	w.undo, w.redo, w.open, w.coalesce = nil, nil, nil, ""
-	w.serialized, w.serializedDoc = nil, nil
+	w.ClearHistory()
+	w.text, w.textDoc = nil, nil
+	w.committed() // keeps CommittedText current
 	w.Dirty = false
 	if w.OnRestore != nil {
 		w.OnRestore()

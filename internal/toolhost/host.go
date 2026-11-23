@@ -186,7 +186,7 @@ func imageLayers(s *session.Session) []map[string]any {
 		if len(images) >= maxListedImages {
 			return false
 		}
-		hasImage := slices.ContainsFunc(ble.FillList(n.Props["fill"]), func(paint any) bool {
+		hasImage := slices.ContainsFunc(ble.FillList(n.Value("fill")), func(paint any) bool {
 			return ble.PaintType(paint) == ble.PaintImageType && ble.PaintEnabled(paint)
 		})
 		if !hasImage {

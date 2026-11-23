@@ -298,7 +298,7 @@ func (env *scriptEnv) measureText(contentArg, styleArg, maxWidthArg any) (any, e
 			props[k] = v
 		}
 	}
-	node := &Node{ID: "measure", Type: "text", Props: props, doc: env.d, parent: env.n}
+	node := &Node{ID: "measure", Type: "text", props: props, doc: env.d, parent: env.n}
 	theme := env.d.NodeTheme(env.n)
 	meas := env.meas
 	if meas == nil {

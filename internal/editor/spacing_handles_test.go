@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -39,7 +40,7 @@ func handleSession(t *testing.T, mutate func(*ble.Node)) *canvas {
 }
 
 func padding(s *canvas, id string) any {
-	raw := s.Doc.Find(id).Props["padding"]
+	raw := s.Doc.Find(id).Value("padding")
 	list, ok := raw.([]any)
 	if !ok {
 		f, _ := ble.Number(raw)
@@ -159,8 +160,8 @@ func TestBoundSpacingIsNotOverwritten(t *testing.T) {
 	dragFrom(s, topGrip, 0, 20, ui.Shift)
 	dragFrom(s, gapGrip, 10, 0, 0)
 	card := s.Doc.Find("card")
-	if card.Props["padding"] != "$space" || card.Props["gap"] != "$space" {
-		t.Errorf("bound spacing changed: padding %v gap %v", card.Props["padding"], card.Props["gap"])
+	if card.Value("padding") != "$space" || card.Value("gap") != "$space" {
+		t.Errorf("bound spacing changed: padding %v gap %v", card.Value("padding"), card.Value("gap"))
 	}
 	if s.WS.UndoDepth() != 0 {
 		t.Errorf("undo depth = %d, want no edit", s.WS.UndoDepth())
@@ -189,7 +190,7 @@ func TestSpacingHandlesStayOutOfTheWay(t *testing.T) {
 	dragHandle(s, 1, 0, 30, 0) // top-middle resize handle, which sits on the top band
 	card := s.Doc.Find("card")
 	if card.NumOr("y", 0) != 30 || padding(s, "card") != 40.0 {
-		t.Errorf("resize handle drag changed %v", card.Props)
+		t.Errorf("resize handle drag changed %v", maps.Collect(card.Props()))
 	}
 
 	s = handleSession(t, nil)
@@ -229,6 +230,6 @@ func TestSpacingDragInInstanceWritesOverride(t *testing.T) {
 }
 
 func gapOf(s *canvas) float64 {
-	f, _ := ble.Number(s.Doc.Find("card").Props["gap"])
+	f, _ := ble.Number(s.Doc.Find("card").Value("gap"))
 	return f
 }

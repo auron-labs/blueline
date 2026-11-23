@@ -125,7 +125,7 @@ func componentsUseOnlyContractTokens(t *testing.T, starter Starter, required []s
 	for _, root := range d.Components() {
 		var walk func(n *ble.Node)
 		walk = func(n *ble.Node) {
-			for key, v := range n.Props {
+			for key, v := range n.Props() {
 				switch key {
 				case "fill", "stroke", "fontFamily":
 					checkToken(t, root.ID, n.ID, key, v, contract)
@@ -137,7 +137,7 @@ func componentsUseOnlyContractTokens(t *testing.T, starter Starter, required []s
 					}
 				}
 			}
-			for _, c := range n.Children {
+			for _, c := range n.Children() {
 				walk(c)
 			}
 		}

@@ -53,7 +53,7 @@ func TestParseRejectsEmptyMetadataKey(t *testing.T) {
 
 func TestLayerMetadataRoundTripsUndoesAndKeepsAuthor(t *testing.T) {
 	doc := NewDocument()
-	doc.AddChild(nil, &Node{ID: "frame", Type: "frame", Props: map[string]any{"width": 10.0, "height": 10.0}})
+	doc.AddChild(nil, &Node{ID: "frame", Type: "frame", props: map[string]any{"width": 10.0, "height": 10.0}})
 	w := NewWorkspace(doc)
 	if err := w.SetLayerMetadata("frame", " Route ", "/pricing", MetadataByPerson); err != nil {
 		t.Fatal(err)
@@ -99,9 +99,9 @@ func TestLayerMetadataRejectsAnUnknownAuthor(t *testing.T) {
 
 func TestDeletingALayerDropsItsMetadataAndUndoRestoresIt(t *testing.T) {
 	doc := NewDocument()
-	parent := &Node{ID: "outer", Type: "frame", Props: map[string]any{"width": 10.0, "height": 10.0}}
+	parent := &Node{ID: "outer", Type: "frame", props: map[string]any{"width": 10.0, "height": 10.0}}
 	doc.AddChild(nil, parent)
-	doc.AddChild(parent, &Node{ID: "inner", Type: "frame", Props: map[string]any{"width": 5.0, "height": 5.0}})
+	doc.AddChild(parent, &Node{ID: "inner", Type: "frame", props: map[string]any{"width": 5.0, "height": 5.0}})
 	w := NewWorkspace(doc)
 	for _, id := range []string{"outer", "inner"} {
 		if err := w.SetLayerMetadata(id, "k", "v", MetadataByPerson); err != nil {

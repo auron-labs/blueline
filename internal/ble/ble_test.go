@@ -223,8 +223,8 @@ func TestConvertScriptGroupOutputAtTopLevel(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := d.Children[0]
-	if g.Type != "group" || len(g.Children) != 1 || g.Children[0].Type != "group" {
-		t.Fatalf("converted tree = %s with %d children", g.Type, len(g.Children))
+	if g.Type != "group" || len(g.Children()) != 1 || g.Children()[0].Type != "group" {
+		t.Fatalf("converted tree = %s with %d children", g.Type, len(g.Children()))
 	}
 	if g.Index() != 0 {
 		t.Fatalf("converted group index = %d", g.Index())
@@ -266,7 +266,7 @@ func TestValidateRefTargets(t *testing.T) {
 func TestGroupUngroup(t *testing.T) {
 	d := parseFixture(t, "nested-frame.ble")
 	ws := NewWorkspace(d)
-	kids := d.Children[0].Children
+	kids := d.Children[0].Children()
 	if len(kids) < 2 {
 		t.Fatal("need two children")
 	}
@@ -274,13 +274,13 @@ func TestGroupUngroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.Type != "group" || len(g.Children) != 2 {
+	if g.Type != "group" || len(g.Children()) != 2 {
 		t.Fatal("group malformed")
 	}
 	if err := ws.Ungroup(g); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.Children[0].Children) != len(kids) {
+	if len(d.Children[0].Children()) != len(kids) {
 		t.Fatal("ungroup did not restore children")
 	}
 }
@@ -364,7 +364,7 @@ func TestWriteKeepsANodeEditToOneLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.Find("card").Props["name"] = "Card"
+	d.Find("card").Set("name", "Card")
 	after, err := d.Bytes()
 	if err != nil {
 		t.Fatal(err)
@@ -386,7 +386,7 @@ func TestWriteKeepsANodeEditToOneLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := reread.Find("label").Props["content"]; got != "<a> & b" {
+	if got := reread.Find("label").Value("content"); got != "<a> & b" {
 		t.Errorf("content read back as %q", got)
 	}
 }

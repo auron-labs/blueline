@@ -8,7 +8,7 @@ import (
 )
 
 func frameNode(id string) *ble.Node {
-	return &ble.Node{ID: id, Type: "frame", Props: map[string]any{"name": id, "x": 0., "y": 0., "width": 100., "height": 80., "fill": "#FFFFFF"}}
+	return ble.NewNode(id, "frame", map[string]any{"name": id, "x": 0., "y": 0., "width": 100., "height": 80., "fill": "#FFFFFF"})
 }
 
 func TestRestoreVersionReplacesContentAsUndoableEdit(t *testing.T) {

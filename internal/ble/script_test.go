@@ -42,7 +42,7 @@ func scriptDesign(t *testing.T, files map[string]string) (*Document, *Node, stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := &Node{Type: "script", ID: "gen", Props: map[string]any{"width": 200.0, "height": 100.0, "scriptUri": "./scripts/main.ts"}}
+	n := &Node{Type: "script", ID: "gen", props: map[string]any{"width": 200.0, "height": 100.0, "scriptUri": "./scripts/main.ts"}}
 	d.AddChild(nil, n)
 	return d, n, dir
 }
@@ -63,13 +63,13 @@ export default defineScript({
 	if r.Err != nil {
 		t.Fatal(r.Err)
 	}
-	if got := r.Children[0].Props["fill"]; got != "$romlin:color.ink" {
+	if got := r.Children[0].Value("fill"); got != "$romlin:color.ink" {
 		t.Errorf("system token = %v, want a reference to the system", got)
 	}
 	if got := r.Children[1].RefID(); got != "romlin:game-card" {
 		t.Errorf("component = %q", got)
 	}
-	if got := r.Children[2].Props["fill"]; got != "$romlin:palette.accent" {
+	if got := r.Children[2].Value("fill"); got != "$romlin:palette.accent" {
 		t.Errorf("token = %v", got)
 	}
 
@@ -150,7 +150,7 @@ export default defineScript({
 	}
 	d.Variables["local.fill"] = &Variable{Type: "color", Value: "#ff0000"}
 	r := d.RunScript(n, EstimateMeasurer{})
-	if r.Err != nil || r.Children[0].Props["fill"] != "$local.fill" {
+	if r.Err != nil || r.Children[0].Value("fill") != "$local.fill" {
 		t.Fatalf("after adding the variable: %v, err %v", r.Children, r.Err)
 	}
 }
@@ -175,7 +175,7 @@ export default { generate() { return { children: [{ type: "text", content: Strin
 
 func TestScriptRequiresTypeScript(t *testing.T) {
 	d, n, _ := scriptDesign(t, map[string]string{"scripts/main.js": `export default { generate() { return { children: [] }; } };`})
-	n.Props["scriptUri"] = "./scripts/main.js"
+	n.Set("scriptUri", "./scripts/main.js")
 	if err := d.RunScript(n, EstimateMeasurer{}).Err; err == nil || !strings.Contains(err.Error(), ".ts") {
 		t.Fatalf("error = %v", err)
 	}

@@ -76,7 +76,7 @@ func TestDeleteDesignAsksFirst(t *testing.T) {
 
 	// Unsaved edits are part of the final version kept in history.
 	s := session.New(ble.NewDocument())
-	s.Doc.AddChild(nil, &ble.Node{ID: "unsaved", Type: "rectangle", Props: map[string]any{"width": 10., "height": 10.}})
+	s.Doc.AddChild(nil, ble.NewNode("unsaved", "rectangle", map[string]any{"width": 10., "height": 10.}))
 	f.h.RegisterSession("", f.design, s)
 	want, err := s.Doc.Bytes()
 	if err != nil {

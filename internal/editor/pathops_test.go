@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
+	"maps"
 	"math"
 	"strings"
 	"testing"
@@ -97,10 +98,10 @@ func TestBooleanOperationsOfOverlappingSquares(t *testing.T) {
 			t.Fatalf("%s: %s", op, s.Status)
 		}
 		page := nodeByID(t, s, "page")
-		if len(page.Children) != 1 || page.Children[0].Type != "path" {
-			t.Fatalf("%s left %d children", op, len(page.Children))
+		if len(page.Children()) != 1 || page.Children()[0].Type != "path" {
+			t.Fatalf("%s left %d children", op, len(page.Children()))
 		}
-		checkArea(t, op, pathArea(t, page.Children[0]), want)
+		checkArea(t, op, pathArea(t, page.Children()[0]), want)
 	}
 }
 
@@ -130,7 +131,7 @@ func TestBooleanOperationsKeepCurvesAccurate(t *testing.T) {
 		if s.Status != "" {
 			t.Fatalf("%s: %s", c.name, s.Status)
 		}
-		checkArea(t, c.name, pathArea(t, nodeByID(t, s, "page").Children[0]), want)
+		checkArea(t, c.name, pathArea(t, nodeByID(t, s, "page").Children()[0]), want)
 	}
 }
 
@@ -142,7 +143,7 @@ func TestSubtractCutsAHoleThatRendersAsOne(t *testing.T) {
 	if s.Status != "" {
 		t.Fatal(s.Status)
 	}
-	checkArea(t, "ring", pathArea(t, nodeByID(t, s, "page").Children[0]), math.Pi*(100*100-50*50))
+	checkArea(t, "ring", pathArea(t, nodeByID(t, s, "page").Children()[0]), math.Pi*(100*100-50*50))
 
 	s.Sel = nil // export the page, not the result
 	img := exportedPixels(t, s, 1)
@@ -166,7 +167,7 @@ func TestBooleanHonoursRotationAndFlips(t *testing.T) {
 	if s.Status != "" {
 		t.Fatal(s.Status)
 	}
-	n := nodeByID(t, s, "page").Children[0]
+	n := nodeByID(t, s, "page").Children()[0]
 	// The bar turns clockwise about its top-left corner onto x 30..50, y 0..100.
 	got := [4]float64{n.NumOr("x", -1), n.NumOr("y", -1), n.NumOr("width", -1), n.NumOr("height", -1)}
 	if got != [4]float64{0, 0, 50, 100} {
@@ -187,7 +188,7 @@ func TestBooleanHonoursRotationAndFlips(t *testing.T) {
 		if s.Status != "" {
 			t.Fatal(s.Status)
 		}
-		checkArea(t, "triangle"+flip.prop, pathArea(t, nodeByID(t, s, "page").Children[0]), flip.want)
+		checkArea(t, "triangle"+flip.prop, pathArea(t, nodeByID(t, s, "page").Children()[0]), flip.want)
 	}
 }
 
@@ -204,15 +205,15 @@ func TestBooleanResultKeepsParentZOrderAndBottomStyle(t *testing.T) {
 	}
 	page := nodeByID(t, s, "page")
 	var order []string
-	for _, c := range page.Children {
+	for _, c := range page.Children() {
 		order = append(order, c.ID)
 	}
 	if got := strings.Join(order, " "); got != "below path-1 between above" {
 		t.Fatalf("children = %s", got)
 	}
-	r := page.Children[1]
-	if r.Props["fill"] != "$ink" || r.Props["stroke"] != "#FF0000" || r.NumOr("opacity", 0) != 0.5 || r.NumOr("strokeWidth", 0) != 3 {
-		t.Errorf("result did not take the bottom shape's appearance: %v", r.Props)
+	r := page.Children()[1]
+	if r.Value("fill") != "$ink" || r.Value("stroke") != "#FF0000" || r.NumOr("opacity", 0) != 0.5 || r.NumOr("strokeWidth", 0) != 3 {
+		t.Errorf("result did not take the bottom shape's appearance: %v", maps.Collect(r.Props()))
 	}
 	if len(s.Sel) != 1 || s.Sel[0] != "page/"+r.ID {
 		t.Errorf("selection = %v, want the result", s.Sel)
@@ -231,9 +232,9 @@ func TestBooleanInsideAutoLayoutStaysWhereTheShapesWere(t *testing.T) {
 	if s.Status != "" {
 		t.Fatal(s.Status)
 	}
-	r := nodeByID(t, s, "row").Children[0]
+	r := nodeByID(t, s, "row").Children()[0]
 	if r.Str("layoutPosition") != "absolute" || r.NumOr("x", -1) != 20 || r.NumOr("y", -1) != 20 || r.NumOr("width", 0) != 110 {
-		t.Errorf("result = %v", r.Props)
+		t.Errorf("result = %v", maps.Collect(r.Props()))
 	}
 }
 
@@ -289,7 +290,7 @@ func TestBooleanSelfIntersectingPathResolvesItsOverlap(t *testing.T) {
 	if s.Status != "" {
 		t.Fatal(s.Status)
 	}
-	checkArea(t, "bow tie", pathArea(t, nodeByID(t, s, "page").Children[0]), 5000)
+	checkArea(t, "bow tie", pathArea(t, nodeByID(t, s, "page").Children()[0]), 5000)
 }
 
 func TestOutlineStrokeAreaIsWidthTimesLength(t *testing.T) {
@@ -309,10 +310,10 @@ func TestOutlineStrokeAreaIsWidthTimesLength(t *testing.T) {
 			t.Fatalf("%s: %s", c.name, s.Status)
 		}
 		page := nodeByID(t, s, "page")
-		if len(page.Children) != 1 {
-			t.Fatalf("%s: %d children, want the line replaced by its outline", c.name, len(page.Children))
+		if len(page.Children()) != 1 {
+			t.Fatalf("%s: %d children, want the line replaced by its outline", c.name, len(page.Children()))
 		}
-		checkArea(t, c.name, pathArea(t, page.Children[0]), c.want)
+		checkArea(t, c.name, pathArea(t, page.Children()[0]), c.want)
 	}
 }
 
@@ -325,16 +326,16 @@ func TestOutlineStrokeHonoursAlignmentAndKeepsTheFill(t *testing.T) {
 			t.Fatalf("%s: %s", align, s.Status)
 		}
 		page := nodeByID(t, s, "page")
-		if len(page.Children) != 2 || page.Children[0].ID != "box" {
-			t.Fatalf("%s: children %v", align, page.Children)
+		if len(page.Children()) != 2 || page.Children()[0].ID != "box" {
+			t.Fatalf("%s: children %v", align, page.Children())
 		}
-		if page.Children[0].Has("stroke") || !page.Children[0].Has("fill") {
-			t.Errorf("%s: the shape should keep its fill and lose its stroke: %v", align, page.Children[0].Props)
+		if page.Children()[0].Has("stroke") || !page.Children()[0].Has("fill") {
+			t.Errorf("%s: the shape should keep its fill and lose its stroke: %v", align, maps.Collect(page.Children()[0].Props()))
 		}
-		ring := page.Children[1]
+		ring := page.Children()[1]
 		checkArea(t, align, pathArea(t, ring), want)
-		if ring.Props["fill"] != "#FF0000" {
-			t.Errorf("%s: outline fill = %v", align, ring.Props["fill"])
+		if ring.Value("fill") != "#FF0000" {
+			t.Errorf("%s: outline fill = %v", align, ring.Value("fill"))
 		}
 	}
 }
@@ -350,9 +351,9 @@ func TestOutlineStrokeKeepsTheTokenBinding(t *testing.T) {
 	if got := s.WS.UndoDepth() - depth; got != 1 {
 		t.Errorf("added %d undo steps", got)
 	}
-	out := nodeByID(t, s, "page").Children[0]
-	if out.Props["fill"] != "$ink" {
-		t.Errorf("outline fill = %v, want the bound token", out.Props["fill"])
+	out := nodeByID(t, s, "page").Children()[0]
+	if out.Value("fill") != "$ink" {
+		t.Errorf("outline fill = %v, want the bound token", out.Value("fill"))
 	}
 	want := math.Pi * (53*53 - 47*47)
 	checkArea(t, "ellipse ring", pathArea(t, out), want)
@@ -377,8 +378,8 @@ func TestInspectorOffersTheOperationsForShapesOnly(t *testing.T) {
 	if err := tt.Click("Subtract"); err != nil {
 		t.Fatal(err)
 	}
-	if page := nodeByID(t, a.cv, "page"); len(page.Children) != 2 || page.Children[0].Type != "path" {
-		t.Fatalf("subtract from the inspector left %v", page.Children)
+	if page := nodeByID(t, a.cv, "page"); len(page.Children()) != 2 || page.Children()[0].Type != "path" {
+		t.Fatalf("subtract from the inspector left %v", page.Children())
 	}
 
 	a.cv.selectIDs("path-1", "t")
@@ -397,7 +398,7 @@ func TestInspectorOutlinesAShapesStroke(t *testing.T) {
 	if err := tt.Click("Outline stroke"); err != nil {
 		t.Fatal(err)
 	}
-	if page := nodeByID(t, a.cv, "page"); len(page.Children) != 1 || page.Children[0].Type != "path" {
-		t.Fatalf("outline left %v", page.Children)
+	if page := nodeByID(t, a.cv, "page"); len(page.Children()) != 1 || page.Children()[0].Type != "path" {
+		t.Fatalf("outline left %v", page.Children())
 	}
 }

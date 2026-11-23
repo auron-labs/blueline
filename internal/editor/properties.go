@@ -269,7 +269,7 @@ func (a *editorApp) autoLayoutSection(c *ui.Context, e *ble.Expanded) {
 	setLayout := func(value string) {
 		a.showError(s.editProps("Set Direction", e, func() { s.setProp(e, "layout", value) }))
 	}
-	_, sides := e.Node.Props["padding"].([]any)
+	_, sides := e.Node.Value("padding").([]any)
 	action := func() {
 		tertiary := appPalette(c).tertiary
 		if !auto {
@@ -386,7 +386,7 @@ func (a *editorApp) fillStrokeSection(c *ui.Context, e *ble.Expanded) {
 
 // effectsSection is the layer's effects.
 func (a *editorApp) effectsSection(c *ui.Context, e *ble.Expanded) {
-	n := len(ble.EffectList(e.Node.Props["effect"]))
+	n := len(ble.EffectList(e.Node.Value("effect")))
 	o := sectionOptions{action: func() { a.addEffectButton(c, e) }}
 	if n > 0 {
 		o.count = strconv.Itoa(n)

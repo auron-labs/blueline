@@ -21,9 +21,9 @@ func trackedProject(t *testing.T, tracking bool) (h *Host, root, home string) {
 	t.Helper()
 	root = ble.CanonicalDocumentPath(t.TempDir())
 	d := ble.NewDocument()
-	d.AddChild(nil, &ble.Node{ID: "screen", Type: "frame", Props: map[string]any{"name": "Screen", "width": 320, "height": 200}})
-	d.AddChild(d.FindLocal("screen"), &ble.Node{ID: "label", Type: "text", Props: map[string]any{"content": "Hi"}})
-	d.AddChild(nil, &ble.Node{ID: "card", Type: "frame", Props: map[string]any{"reusable": true, "x": 400}})
+	d.AddChild(nil, ble.NewNode("screen", "frame", map[string]any{"name": "Screen", "width": 320, "height": 200}))
+	d.AddChild(d.FindLocal("screen"), ble.NewNode("label", "text", map[string]any{"content": "Hi"}))
+	d.AddChild(nil, ble.NewNode("card", "frame", map[string]any{"reusable": true, "x": 400}))
 	data, err := d.Bytes()
 	if err != nil {
 		t.Fatal(err)

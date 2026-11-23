@@ -6,6 +6,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"bytes"
+	"errors"
 	"fmt"
 	"log"
 
@@ -71,24 +72,28 @@ func (cv *canvas) compareSteps() int {
 // steps before the latest, or the saved version one step past the undo
 // history, and reports whether it could.
 func (cv *canvas) compareStep(back int) bool {
-	label, snapshot, ok := cv.WS.UndoBefore(back)
-	label = "Before: " + label
-	if !ok {
+	label, d, err := cv.WS.UndoBefore(back)
+	switch {
+	case errors.Is(err, ble.ErrNoStep):
 		if back != cv.WS.UndoDepth() || cv.savedVersion == nil {
 			return false
 		}
-		var err error
 		label = cv.savedVersion.label
-		if snapshot, err = cv.savedVersion.read(); err != nil {
+		snapshot, err := cv.savedVersion.read()
+		if err != nil {
 			log.Printf("history: read the version before opening: %v", err)
 			cv.Status = "This version could not be opened."
 			return false
 		}
-	}
-	d, err := ble.Parse(bytes.NewReader(snapshot), cv.Doc.Dir())
-	if err != nil {
+		if d, err = ble.Parse(bytes.NewReader(snapshot), cv.Doc.Dir()); err != nil {
+			cv.Status = fmt.Sprintf("Cannot show this earlier state with the current libraries: %v", err)
+			return false
+		}
+	case err != nil:
 		cv.Status = fmt.Sprintf("Cannot show this earlier state with the current libraries: %v", err)
 		return false
+	default:
+		label = "Before: " + label
 	}
 	d.ThemeOverride = cv.Doc.ThemeOverride
 	m := &cv.compare

@@ -45,13 +45,13 @@ func (d *Document) mapQualifiedRefs(from, to string, write bool) QualifiedUse {
 		return mapped, hit
 	}
 	d.EachNode(func(n *Node) bool {
-		if n.Props == nil {
+		if n.props == nil {
 			return true
 		}
-		if props, hit := remap(n.Props); hit {
+		if props, hit := remap(n.props); hit {
 			use.Nodes++
 			if write {
-				n.Props = props.(map[string]any)
+				n.SetProps(props.(map[string]any))
 			}
 		}
 		return true

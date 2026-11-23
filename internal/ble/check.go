@@ -156,7 +156,7 @@ func (b *BindingCheck) Layer(root *Node) []BindingFinding {
 				return
 			}
 		}
-		for _, child := range n.Children {
+		for _, child := range n.children {
 			walk(child, inComponent)
 		}
 	}
@@ -365,12 +365,12 @@ func normalizeColor(s string) string {
 
 func (c *bindingChecker) missingTokens(n *Node) []BindingFinding {
 	var findings []BindingFinding
-	for _, property := range sortedKeys(n.Props) {
+	for _, property := range sortedKeys(n.props) {
 		if property == "theme" || property == "ref" || literalProp(property) {
 			continue
 		}
 		seen := map[string]bool{}
-		MapVariableRefs(n.Props[property], func(name string) string {
+		MapVariableRefs(n.props[property], func(name string) string {
 			if _, variable := c.d.VariableDefinition(name); variable == nil && !seen[name] {
 				seen[name] = true
 				findings = append(findings, BindingFinding{
@@ -405,7 +405,7 @@ func (c *bindingChecker) sameTokenInSystem(property, name string) []string {
 // as the expanded component, ignoring text content and the root's position,
 // size and name.
 func (c *bindingChecker) detachedFrom(n *Node) string {
-	if c.context == nil || len(n.Children) == 0 {
+	if c.context == nil || len(n.children) == 0 {
 		return ""
 	}
 	if c.components == nil {
@@ -417,7 +417,7 @@ func (c *bindingChecker) detachedFrom(n *Node) string {
 			}
 			// The expansion takes no part of the node it stands in for that
 			// mirrors compares, so one expansion serves every candidate.
-			if expanded := c.d.expandRef(&Node{ID: id, Type: "ref", Props: map[string]any{"ref": id}}); expanded != nil {
+			if expanded := c.d.expandRef(&Node{ID: id, Type: "ref", props: map[string]any{"ref": id}}); expanded != nil {
 				c.components = append(c.components, detachable{id, origin, expanded.Node, comparableProps(expanded.Node, true)})
 			}
 		}
@@ -425,8 +425,8 @@ func (c *bindingChecker) detachedFrom(n *Node) string {
 	var props string
 	for _, comp := range c.components {
 		e := comp.expanded
-		if comp.origin.Type != n.Type || len(comp.origin.Children) != len(n.Children) ||
-			e.Type != n.Type || len(e.Children) != len(n.Children) {
+		if comp.origin.Type != n.Type || len(comp.origin.children) != len(n.children) ||
+			e.Type != n.Type || len(e.children) != len(n.children) {
 			continue
 		}
 		if props == "" {
@@ -440,8 +440,8 @@ func (c *bindingChecker) detachedFrom(n *Node) string {
 }
 
 func mirrorsChildren(n, expanded *Node) bool {
-	for i, child := range n.Children {
-		if !mirrors(child, expanded.Children[i], false) {
+	for i, child := range n.children {
+		if !mirrors(child, expanded.children[i], false) {
 			return false
 		}
 	}
@@ -449,11 +449,11 @@ func mirrorsChildren(n, expanded *Node) bool {
 }
 
 func mirrors(n, expanded *Node, root bool) bool {
-	if n.Type != expanded.Type || len(n.Children) != len(expanded.Children) || comparableProps(n, root) != comparableProps(expanded, root) {
+	if n.Type != expanded.Type || len(n.children) != len(expanded.children) || comparableProps(n, root) != comparableProps(expanded, root) {
 		return false
 	}
-	for i, child := range n.Children {
-		if !mirrors(child, expanded.Children[i], false) {
+	for i, child := range n.children {
+		if !mirrors(child, expanded.children[i], false) {
 			return false
 		}
 	}
@@ -461,7 +461,7 @@ func mirrors(n, expanded *Node, root bool) bool {
 }
 
 func comparableProps(n *Node, root bool) string {
-	props := maps.Clone(n.Props)
+	props := maps.Clone(n.props)
 	for _, key := range []string{"reusable", "content"} {
 		delete(props, key)
 	}
@@ -529,9 +529,9 @@ func (d *Document) bindToken(nodeID, property, token string) error {
 	}
 	switch {
 	case spec.kind == "color":
-		n.Set(name, WithPaintColor(n.Props[name], token))
+		n.Set(name, WithPaintColor(n.props[name], token))
 	case indexed:
-		list, _ := n.Props[name].([]any)
+		list, _ := n.props[name].([]any)
 		if index >= len(list) {
 			return fmt.Errorf("%s has no entry %d", name, index)
 		}
@@ -671,7 +671,19 @@ func inInstance(e *Expanded) bool { return e.Ref != nil && e.Node.ID != e.Ref.ID
 // isLocal reports whether e is a layer of this design itself: not inside an
 // instance, or the root of an instance placed in the design.
 func (l *LaidOut) isLocal(e *Expanded) bool {
-	return e.Ref == nil || (e.Node.ID == e.Ref.ID && l.doc.FindLocal(e.Ref.ID) == e.Ref)
+	if e.Ref == nil {
+		return true
+	}
+	if e.Node.ID != e.Ref.ID {
+		return false
+	}
+	// Walking up from the ref is a check of its own depth; finding it by id
+	// searches the whole design for every frame that overflows.
+	root := e.Ref
+	for root.parent != nil {
+		root = root.parent
+	}
+	return slices.Contains(l.doc.Children, root)
 }
 
 // OverlapFindings reports each pair of top-level nodes whose boxes share

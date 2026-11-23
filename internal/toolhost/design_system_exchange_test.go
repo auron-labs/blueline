@@ -6,6 +6,7 @@ import (
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"encoding/json"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -117,8 +118,8 @@ func TestAttachDesignSystemMovesMatchingBindings(t *testing.T) {
 	}
 	s := f.h.sessions[home]
 	a, b := s.Doc.FindLocal("a"), s.Doc.FindLocal("b")
-	if a.Props["fill"] != "$Brand:color.brand" || a.Props["stroke"] != "$Romlin:color.legacy" || b.Props["ref"] != "Brand:button" {
-		t.Errorf("after switch: a %v, b %v", a.Props, b.Props)
+	if a.Value("fill") != "$Brand:color.brand" || a.Value("stroke") != "$Romlin:color.legacy" || b.Value("ref") != "Brand:button" {
+		t.Errorf("after switch: a %v, b %v", maps.Collect(a.Props()), maps.Collect(b.Props()))
 	}
 	if left, _ := out["unmatched"].([]any); len(left) != 1 || left[0] != "$Romlin:color.legacy" {
 		t.Errorf("unmatched = %v", out["unmatched"])

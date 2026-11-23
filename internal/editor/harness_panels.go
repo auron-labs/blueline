@@ -16,10 +16,10 @@ func HarnessLayers(fixtures string) (view func(*ui.Context), cleanup func(), err
 		return nil, nil, err
 	}
 	doc := a.cv.Doc
-	detail := &ble.Node{ID: "detail", Type: "frame", Props: map[string]any{"name": "Detail", "x": 24., "y": 320., "width": 200., "height": 120.}}
+	detail := ble.NewNode("detail", "frame", map[string]any{"name": "Detail", "x": 24., "y": 320., "width": 200., "height": 120.})
 	doc.AddChild(doc.Find("screen"), detail)
-	doc.AddChild(detail, &ble.Node{ID: "resume-card", Type: "rectangle", Props: map[string]any{"name": "Resume card", "x": 8., "y": 8., "width": 80., "height": 40., "fill": "#f4f0fa"}})
-	doc.AddChild(detail, &ble.Node{ID: "note-spacing", Type: "rectangle", Props: map[string]any{"name": "Note: spacing", "x": 100., "y": 8., "width": 80., "height": 40., "enabled": false}})
+	doc.AddChild(detail, ble.NewNode("resume-card", "rectangle", map[string]any{"name": "Resume card", "x": 8., "y": 8., "width": 80., "height": 40., "fill": "#f4f0fa"}))
+	doc.AddChild(detail, ble.NewNode("note-spacing", "rectangle", map[string]any{"name": "Note: spacing", "x": 100., "y": 8., "width": 80., "height": 40., "enabled": false}))
 	a.cv.InvalidateLayout()
 	a.cv.selectNodes([]string{"resume-card"})
 	return a.view, cleanup, nil

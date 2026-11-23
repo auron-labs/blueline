@@ -1,9 +1,21 @@
 // Reads layout, computed style, text, images and inline SVG from a page into
 // a JSON payload (see domCapture in dom_import.go). It takes the element to
-// capture; the page root is the document element. It only reads: nothing
-// here calls into the app, and the payload is validated as data on receipt.
-async (root, isPage) => {
-  const MAX_NODES = 20000, MAX_DEPTH = 120, MAX_IMAGES = 60, MAX_BYTES = 8e6;
+// capture; the page root is the document element. keep, when above 0, is how
+// many items of each long repeated list to capture. With findOnly set it
+// captures nothing and lists those lists instead. It only reads: nothing here
+// calls into the app, and the payload is validated as data on receipt.
+async (root, isPage, keep, findOnly) => {
+  const MAX_NODES = 20000, MAX_DEPTH = 120, MAX_IMAGES = 60, MAX_BYTES = 8e6, MAX_SCROLL_HEIGHT = 10000;
+  // A long repeated list is at least REPEAT_MIN siblings of one shape that
+  // span at least REPEAT_HEIGHT: the rows of a log table or a feed's items,
+  // not a menu.
+  const REPEAT_MIN = 30, REPEAT_HEIGHT = 2000;
+  const timing = {};
+  const lap = (name, since) => {
+    const now = performance.now();
+    timing[name] = Math.round(now - since);
+    return now;
+  };
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD', 'LINK', 'META', 'BR', 'WBR', 'TITLE']);
   const px = (v) => parseFloat(v) || 0;
   const imageSources = new Set();
@@ -330,47 +342,132 @@ async (root, isPage) => {
     }
   };
 
+  // The long repeated lists under root, outer lists before the lists inside
+  // their items. Siblings share a shape when they have the same tag and the
+  // same children's tags, so striped or selected rows still match.
+  const findRepeats = () => {
+    const shape = (el) => {
+      let s = el.tagName;
+      for (const c of el.children) s += ',' + c.tagName;
+      return s;
+    };
+    const lists = [];
+    for (const parent of [root, ...root.querySelectorAll('*')]) {
+      if (parent.childElementCount < REPEAT_MIN) continue;
+      let run = [], last = '';
+      const close = () => {
+        if (run.length < REPEAT_MIN) return;
+        const height = run[run.length - 1].getBoundingClientRect().bottom - run[0].getBoundingClientRect().top;
+        if (height >= REPEAT_HEIGHT) lists.push({ parent, items: run, height });
+      };
+      for (const child of parent.children) {
+        if (SKIP.has(child.tagName)) continue;
+        const s = shape(child);
+        if (s !== last) {
+          close();
+          run = [];
+          last = s;
+        }
+        run.push(child);
+      }
+      close();
+    }
+    return lists;
+  };
+  // inside reports whether el or an ancestor below root is in set.
+  const inside = (el, set) => {
+    for (let a = el; a && a !== root; a = a.parentElement) {
+      if (set.has(a)) return true;
+    }
+    return false;
+  };
+
+  if (findOnly) {
+    const started = performance.now();
+    const items = new Set();
+    const repeats = [];
+    for (const list of findRepeats()) {
+      if (!inside(list.parent, items)) {
+        repeats.push({
+          name: nameOf(list.parent) + ' › ' + nameOf(list.items[0]), count: list.items.length, height: Math.round(list.height),
+        });
+      }
+      for (const item of list.items) items.add(item);
+    }
+    lap('find', started);
+    return JSON.stringify({ repeats, timing });
+  }
+
+  // Every element whose style the capture changed, with its style attribute
+  // before, so the page gets them all back before it can run other code.
+  const changed = new Map();
+  const restyle = (el, props) => {
+    if (!changed.has(el)) changed.set(el, el.getAttribute('style'));
+    for (const [name, value] of Object.entries(props)) el.style.setProperty(name, value, 'important');
+  };
+
+  // Hides all but the first keep items of each long repeated list, so the
+  // page lays out as if the list were that long, and returns how many items
+  // it hid. A list inside a hidden item is already gone.
+  const trimRepeats = () => {
+    if (!(keep > 0)) return 0;
+    const hidden = new Set();
+    for (const list of findRepeats()) {
+      if (inside(list.parent, hidden)) continue;
+      for (const item of list.items.slice(keep)) {
+        hidden.add(item);
+        restyle(item, { display: 'none' });
+      }
+    }
+    return hidden.size;
+  };
+
   // Scroll containers show only part of their content; the design should hold
-  // all of it. Lay the page out once with every vertical scroller, and the
-  // boxes holding it, grown to fit, read it, and put the styles back before
-  // the page can run any other code.
+  // all of it, up to MAX_SCROLL_HEIGHT: a longer feed or log stays clipped to
+  // its visible box rather than making a design tens of thousands of pixels
+  // tall. Lay the page out once with every vertical scroller, and the boxes
+  // holding it, grown to fit.
   const expandScrollers = () => {
     const scrollers = [root, ...root.querySelectorAll('*')].filter((el) => {
       if (el === document.documentElement || el === document.body) return false;
       const overflow = getComputedStyle(el).overflowY;
-      return (overflow === 'auto' || overflow === 'scroll') && el.scrollHeight > el.clientHeight + 1;
+      return (overflow === 'auto' || overflow === 'scroll') && el.scrollHeight > el.clientHeight + 1
+        && el.scrollHeight <= MAX_SCROLL_HEIGHT;
     });
-    const grown = new Map(); // element -> its style attribute before
+    const grown = new Set();
     for (const scroller of scrollers) {
       for (let el = scroller; el; el = el.parentElement) {
         if (grown.has(el)) break;
-        grown.set(el, el.getAttribute('style'));
+        grown.add(el);
         const column = el.parentElement && /^column/.test(getComputedStyle(el.parentElement).flexDirection)
           && getComputedStyle(el.parentElement).display.includes('flex');
         const fixed = ['absolute', 'fixed'].includes(getComputedStyle(el).position);
-        el.style.setProperty('height', 'auto', 'important');
-        el.style.setProperty('max-height', 'none', 'important');
-        el.style.setProperty('overflow-y', 'visible', 'important');
-        if (column) el.style.setProperty('flex', '0 0 auto', 'important');
-        if (fixed) el.style.setProperty('bottom', 'auto', 'important');
+        restyle(el, { height: 'auto', 'max-height': 'none', 'overflow-y': 'visible' });
+        if (column) restyle(el, { flex: '0 0 auto' });
+        if (fixed) restyle(el, { bottom: 'auto' });
         if (el === root) break;
       }
     }
-    return () => {
-      for (const [el, style] of grown) {
-        if (style === null) el.removeAttribute('style');
-        else el.setAttribute('style', style);
-      }
-    };
   };
 
-  const restore = expandScrollers();
-  let tree;
+  let t = performance.now();
+  let tree, trimmed = 0;
   try {
+    trimmed = trimRepeats();
+    t = lap('trim', t);
+    expandScrollers();
+    t = lap('expand', t);
     tree = walk(root, rect(root), null, 0);
   } finally {
-    restore();
+    for (const [el, style] of changed) {
+      // Setting the attribute first: Chrome writes an inline style changed
+      // through el.style back to the attribute lazily, so removing it straight
+      // away leaves style="" behind.
+      el.setAttribute('style', style ?? '');
+      if (style === null) el.removeAttribute('style');
+    }
   }
+  t = lap('walk', t);
   if (!tree || tree.contents) throw new Error('nothing visible to capture');
   const sources = [...imageSources, ...canvases.keys()].slice(0, MAX_IMAGES);
   const images = {};
@@ -378,5 +475,8 @@ async (root, isPage) => {
     const data = await grab(src);
     if (data) images[src] = data;
   }));
-  return JSON.stringify({ root: tree, images });
+  t = lap('images', t);
+  const json = JSON.stringify({ root: tree, images, trimmed });
+  lap('json', t);
+  return { json, timing, nodes: count };
 }

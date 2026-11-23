@@ -181,11 +181,11 @@ func (cv *canvas) commitPen() {
 	o := cv.drawOrigin()
 	var created *ble.Node
 	err := cv.WS.Edit("Pen path", func(d *ble.Document) error {
-		n := &ble.Node{Type: "path", ID: d.NewID("path"), Props: map[string]any{
+		n := ble.NewNode(d.NewID("path"), "path", map[string]any{
 			"x": r.X - o.X, "y": r.Y - o.Y, "width": r.W, "height": r.H,
 			"geometry": penGeometry(pts, closed, r.X, r.Y),
 			"stroke":   "#202430", "strokeWidth": 2.0,
-		}}
+		})
 		if closed {
 			n.Set("fill", "#D9D9D9")
 		}
@@ -550,12 +550,12 @@ func (cv *canvas) splitAtPoint() {
 			n.Set("width", r.W)
 			n.Set("height", r.H)
 			n.Set("geometry", penGeometry(cv.pathEdit.pts, false, r.X, r.Y))
-			nn := &ble.Node{Type: "path", ID: d.NewID("path"), Props: map[string]any{
+			nn := ble.NewNode(d.NewID("path"), "path", map[string]any{
 				"x": r2.X - o.X, "y": r2.Y - o.Y, "width": r2.W, "height": r2.H,
 				"geometry":    penGeometry(tail, false, r2.X, r2.Y),
 				"stroke":      n.Str("stroke"),
 				"strokeWidth": n.NumOr("strokeWidth", 2),
-			}}
+			})
 			d.AddChild(n.Parent(), nn)
 		}
 		return nil

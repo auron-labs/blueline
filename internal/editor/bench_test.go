@@ -52,7 +52,7 @@ func BenchmarkImageDecode(b *testing.B) {
 	forEachEditorKind(b, func(b *testing.B, bs *session.Session, _ string) {
 		var urls []string
 		bs.Doc.EachNode(func(n *ble.Node) bool {
-			if m, ok := n.Props["fill"].(map[string]any); ok && m["type"] == "image" {
+			if m, ok := n.Value("fill").(map[string]any); ok && m["type"] == "image" {
 				urls = append(urls, m["url"].(string))
 			}
 			return true

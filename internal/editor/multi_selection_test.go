@@ -38,7 +38,7 @@ func multiSession(t *testing.T, ids ...string) *canvas {
 
 func multiNum(t *testing.T, s *canvas, id, key string) float64 {
 	t.Helper()
-	n, _ := ble.Number(s.Doc.Find(id).Props[key])
+	n, _ := ble.Number(s.Doc.Find(id).Value(key))
 	return n
 }
 
@@ -144,11 +144,11 @@ func TestMultiInspectorLeavesTokenBoundValuesAlone(t *testing.T) {
 	if _, ok := tt.Find("Color colour"); ok {
 		t.Fatal("bound fill offers a colour picker")
 	}
-	if fill := s.Doc.Find("c").Props["fill"]; fill != "$brand" {
+	if fill := s.Doc.Find("c").Value("fill"); fill != "$brand" {
 		t.Fatalf("fill = %v, want the token kept", fill)
 	}
 	typeInField(t, tt, "W", "90")
-	if fill, w := s.Doc.Find("c").Props["fill"], multiNum(t, s, "c", "width"); fill != "$brand" || w != 90 {
+	if fill, w := s.Doc.Find("c").Value("fill"), multiNum(t, s, "c", "width"); fill != "$brand" || w != 90 {
 		t.Fatalf("fill=%v width=%v, want other properties edited and the token kept", fill, w)
 	}
 }
@@ -193,7 +193,7 @@ func TestMixedColourFieldAcceptsATypedHex(t *testing.T) {
 	tt, _ := multiInspectorTester(s)
 	typeInField(t, tt, "Color", "#ff0000")
 	for _, id := range []string{"a", "b"} {
-		if got := s.Doc.Find(id).Props["fill"]; got != "#FF0000" {
+		if got := s.Doc.Find(id).Value("fill"); got != "#FF0000" {
 			t.Fatalf("%s fill = %v", id, got)
 		}
 	}

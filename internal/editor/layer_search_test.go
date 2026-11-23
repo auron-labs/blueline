@@ -14,12 +14,12 @@ import (
 func layerSearchEditor(t *testing.T) (*editorApp, *ui.Tester) {
 	t.Helper()
 	a, cleanup, err := newHarnessFillEditor("../../fixtures", func(doc *ble.Document) {
-		outer := &ble.Node{ID: "outer", Type: "frame", Props: map[string]any{"name": "Outer", "x": 0., "y": 0., "width": 400., "height": 300.}}
+		outer := ble.NewNode("outer", "frame", map[string]any{"name": "Outer", "x": 0., "y": 0., "width": 400., "height": 300.})
 		doc.AddChild(nil, outer)
-		card := &ble.Node{ID: "card", Type: "frame", Props: map[string]any{"name": "Card", "x": 10., "y": 10., "width": 200., "height": 100.}}
+		card := ble.NewNode("card", "frame", map[string]any{"name": "Card", "x": 10., "y": 10., "width": 200., "height": 100.})
 		doc.AddChild(outer, card)
-		doc.AddChild(card, &ble.Node{ID: "needle", Type: "text", Props: map[string]any{"name": "Needle Label", "content": "Hi", "x": 5., "y": 5.}})
-		doc.AddChild(outer, &ble.Node{ID: "other", Type: "rectangle", Props: map[string]any{"name": "Plain", "x": 0., "y": 200., "width": 20., "height": 20.}})
+		doc.AddChild(card, ble.NewNode("needle", "text", map[string]any{"name": "Needle Label", "content": "Hi", "x": 5., "y": 5.}))
+		doc.AddChild(outer, ble.NewNode("other", "rectangle", map[string]any{"name": "Plain", "x": 0., "y": 200., "width": 20., "height": 20.}))
 	}, func(cv *canvas) { cv.collapsed["outer"] = true })
 	if err != nil {
 		t.Fatal(err)

@@ -125,7 +125,7 @@ func TestIconPickerSearchesAndSetsTheIcon(t *testing.T) {
 	if err := tt.Click("shopping-cart"); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.cv.Doc.Find(harnessIconsNode).Props["icon"]; got != "shopping-cart" {
+	if got := a.cv.Doc.Find(harnessIconsNode).Value("icon"); got != "shopping-cart" {
 		t.Errorf("icon = %v", got)
 	}
 	if got := a.cv.WS.UndoDepth() - undo; got != 1 {

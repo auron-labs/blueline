@@ -93,8 +93,8 @@ func (d *Document) RenameVariable(old, new string) error {
 		return name
 	}
 	d.EachNode(func(n *Node) bool {
-		if n.Props != nil {
-			n.Props = MapVariableRefs(n.Props, rename).(map[string]any)
+		if n.props != nil {
+			n.SetProps(MapVariableRefs(n.props, rename).(map[string]any))
 		}
 		return true
 	})
@@ -215,9 +215,9 @@ func (d *Document) LayerBindingErrors(root *Expanded) []string {
 	walk = func(e *Expanded, prefix string) {
 		path := prefix + e.Node.ID
 		theme := themes.At(e)
-		for _, property := range sortedKeys(e.Node.Props) {
+		for _, property := range sortedKeys(e.Node.props) {
 			if property != "theme" && property != "ref" && property != "descendants" && !literalProp(property) {
-				report(e.Node.Props[property], path+"."+property, theme)
+				report(e.Node.props[property], path+"."+property, theme)
 			}
 		}
 		for _, child := range e.Children {
@@ -330,10 +330,10 @@ func (d *Document) ClipboardDeps(nodes []*Node) (defs []*Node, vars map[string]*
 		return id
 	}
 	grabNode = func(n *Node) {
-		grabThemes(n.Props)
-		MapVariableRefs(n.Props, grabVariable)
-		mapComponentRefs(n.Props, grabComponent)
-		for _, child := range n.Children {
+		grabThemes(n.props)
+		MapVariableRefs(n.props, grabVariable)
+		mapComponentRefs(n.props, grabComponent)
+		for _, child := range n.children {
 			grabNode(child)
 		}
 	}
@@ -446,10 +446,10 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 		}
 	}
 	rewriteNode := func(n *Node) bool {
-		if n.Props != nil {
-			props := MapVariableRefs(n.Props, renameVariable)
+		if n.props != nil {
+			props := MapVariableRefs(n.props, renameVariable)
 			props = mapComponentRefs(props, rebaseAlias)
-			n.Props = RebaseImageURLs(props, sourceDir, d.dir).(map[string]any)
+			n.SetProps(RebaseImageURLs(props, sourceDir, d.dir).(map[string]any))
 		}
 		return true
 	}

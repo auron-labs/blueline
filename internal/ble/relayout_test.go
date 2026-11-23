@@ -60,7 +60,7 @@ func TestRelayoutOfEditedLayersMatchesFullLayout(t *testing.T) {
 	}
 	step("resize a child", func(d *Document) { d.Find("box").Set("width", 120.) }, false)
 	step("delete a layer", func(d *Document) { d.Find("c").Remove() }, false)
-	step("add a layer", func(d *Document) { d.AddChild(nil, &Node{ID: "e", Type: "frame", Props: map[string]any{"width": 10.}}) }, false)
+	step("add a layer", func(d *Document) { d.AddChild(nil, &Node{ID: "e", Type: "frame", props: map[string]any{"width": 10.}}) }, false)
 	step("edit text beside an instance", func(d *Document) { d.Find("note").Set("content", "a longer note") }, false)
 	step("edit the component", func(d *Document) { d.Find("label").Set("content", "Hello there") }, true)
 	step("move a layer back", func(d *Document) { d.Find("b").Set("x", 10.) }, false)

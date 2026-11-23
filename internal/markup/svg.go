@@ -83,8 +83,8 @@ func topColor(paints []ble.Paint) (ui.Color, bool) {
 func (w *svgWriter) node(e *ble.Expanded, r ble.Rect) {
 	n, d := e.Node, w.src.Doc
 	t := d.ThemeAt(e)
-	fills := ble.ResolvePaints(nil, d, n.Props["fill"], t)
-	strokes := ble.ResolvePaints(nil, d, n.Props["stroke"], t)
+	fills := ble.ResolvePaints(nil, d, n.Value("fill"), t)
+	strokes := ble.ResolvePaints(nil, d, n.Value("stroke"), t)
 	stroke := ""
 	if c, ok := topColor(strokes); ok {
 		stroke = fmt.Sprintf(` stroke="%s" stroke-width="%g"`, svgColor(c), d.StrokeWidth(n, t))
@@ -323,7 +323,7 @@ func (w *svgWriter) text(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.T
 	}
 	if n.Type == "note" {
 		background := "#FEE484"
-		if c, ok := render.EvalColor(d, n.Props["color"], t); ok {
+		if c, ok := render.EvalColor(d, n.Value("color"), t); ok {
 			background = svgColor(c)
 		}
 		fmt.Fprintf(&w.body, `<rect x="%g" y="%g" width="%g" height="%g" rx="4" fill="%s"/>`, r.X, r.Y, r.W, r.H, background)

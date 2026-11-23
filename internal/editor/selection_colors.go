@@ -83,7 +83,7 @@ func (s *canvas) selectionColors(sel []*ble.Expanded) []colorGroup {
 func (s *canvas) nodeColorUses(e *ble.Expanded, add func(colorUse)) {
 	path := e.Path()
 	paints := func(prop string) {
-		for i, paint := range ble.FillList(e.Node.Props[prop]) {
+		for i, paint := range ble.FillList(e.Node.Value(prop)) {
 			if !ble.PaintEnabled(paint) {
 				continue
 			}
@@ -126,7 +126,7 @@ func (s *canvas) nodeColorUses(e *ble.Expanded, add func(colorUse)) {
 	if e.Node.Has("stroke") {
 		paints("stroke")
 	}
-	for i, effect := range ble.EffectList(e.Node.Props["effect"]) {
+	for i, effect := range ble.EffectList(e.Node.Value("effect")) {
 		m, _ := effect.(map[string]any)
 		if !ble.EffectEnabled(effect) || !ble.IsShadowKind(ble.EffectKind(effect)) || m["color"] == nil {
 			continue
@@ -155,7 +155,7 @@ func (s *canvas) recolor(label string, uses []colorUse, colorFor func(colorUse) 
 			k := slot{u.owner, u.prop}
 			cur, seen := next[k]
 			if !seen {
-				cur = u.owner.Node.Props[u.prop]
+				cur = u.owner.Node.Value(u.prop)
 				order = append(order, k)
 			}
 			next[k] = u.rewrite(cur, colorFor(u))

@@ -81,7 +81,7 @@ func (s *Session) StoreFillImages(d *ble.Document, n *ble.Node) {
 		return
 	}
 	n.Each(func(node *ble.Node) bool {
-		value, ok := node.Props["fill"]
+		value, ok := node.Get("fill")
 		if !ok {
 			return true
 		}

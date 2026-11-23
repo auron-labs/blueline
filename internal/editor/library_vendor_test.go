@@ -25,9 +25,9 @@ func libraryWithButton(t *testing.T, store libraries.Store, name string) librari
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc.AddChild(nil, &ble.Node{ID: "button", Type: "frame", Props: map[string]any{
+	doc.AddChild(nil, ble.NewNode("button", "frame", map[string]any{
 		"name": "Button", "reusable": true, "width": 80, "height": 40, "fill": "$primary",
-	}})
+	}))
 	if err := libraries.Save(lib.Path, doc); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestEditingVendoredLibraryKeepsSourceRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := readMockup(t, vendored.Path)
-	doc.AddChild(nil, &ble.Node{ID: "extra", Type: "frame", Props: map[string]any{"reusable": true, "width": 10, "height": 10}})
+	doc.AddChild(nil, ble.NewNode("extra", "frame", map[string]any{"reusable": true, "width": 10, "height": 10}))
 	snapshot := sealedSnapshot(doc)
 	meta := snapshot.ComponentLibrary()
 	hash, _ := snapshot.ComponentLibraryHash()

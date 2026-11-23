@@ -133,7 +133,7 @@ const (
 )
 
 func sizingMode(n *ble.Node, property string) string {
-	raw, ok := n.Props[property]
+	raw, ok := n.Get(property)
 	if !ok {
 		if n.Type == "frame" {
 			return sizeHug
@@ -314,7 +314,7 @@ func (a *editorApp) multiInspector(c *ui.Context, sel []*ble.Expanded) {
 	a.combineSection(c, sel)
 	free, solid := true, true
 	for _, e := range sel {
-		fills := ble.FillList(e.Node.Props["fill"])
+		fills := ble.FillList(e.Node.Value("fill"))
 		free = free && !s.inFlow(e)
 		solid = solid && hasFillList(e) && len(fills) <= 1 && (len(fills) == 0 || ble.PaintType(fills[0]) == ble.PaintColorType)
 	}
@@ -459,7 +459,7 @@ func (a *editorApp) multiField(c *ui.Context, sel []*ble.Expanded, property, lab
 func percentSummary(n *ble.Node) string {
 	opacity, ok := 1.0, true
 	if n.Has("opacity") {
-		opacity, ok = ble.Number(n.Props["opacity"])
+		opacity, ok = ble.Number(n.Value("opacity"))
 	}
 	if !ok {
 		return ""

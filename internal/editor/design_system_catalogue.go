@@ -699,7 +699,7 @@ func (a *editorApp) catalogueTypography(c *ui.Context) {
 
 		ui.Column(c.Key("style-"+name)).FillWidth().MinWidth(0).Gap(10).Padding(16).Background(appPalette(c).panel).Radius(8).Border(1, appPalette(c).border).Children(func() {
 			components.Text(c, name).FontSize(16).Bold()
-			node := &ble.Node{Type: "text", Props: map[string]any{"content": "The quick brown fox jumps over the lazy dog.", "width": "fit_content", "height": "fit_content"}}
+			node := ble.NewNode("", "text", map[string]any{"content": "The quick brown fox jumps over the lazy dog.", "width": "fit_content", "height": "fit_content"})
 			for property, ref := range style.Properties {
 				node.Set(property, ref)
 			}
@@ -813,7 +813,7 @@ func (a *editorApp) catalogueComponents(c *ui.Context) {
 				components.Text(c, component.Label()).FontSize(16).Bold().Grow(1).Wrap()
 				components.Button(c, "Edit source", components.ButtonSecondary).Label("Edit source " + component.ID).OnClick(func() { a.editComponentSource(component.ID) })
 			})
-			a.nativeCataloguePreview(c, "Component preview "+component.ID, &ble.Node{Type: "ref", Props: map[string]any{"ref": component.ID, "x": 0., "y": 0.}}, 160)
+			a.nativeCataloguePreview(c, "Component preview "+component.ID, ble.NewNode("", "ref", map[string]any{"ref": component.ID, "x": 0., "y": 0.}), 160)
 			if metadata.Description != "" {
 				components.Text(c, metadata.Description).Wrap()
 			}
@@ -893,7 +893,7 @@ func (a *editorApp) previewSurface(d *ble.Document, node *ble.Node, theme ble.Th
 	if origin != nil {
 		origin.Each(func(n *ble.Node) bool {
 			if n.Type == "text" && !found {
-				if color, ok := render.EvalColor(d, n.Props["fill"], theme); ok {
+				if color, ok := render.EvalColor(d, n.Value("fill"), theme); ok {
 					ink = color
 					found = true
 				}

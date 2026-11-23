@@ -79,7 +79,7 @@ func (d *Document) checkQuality(n *Node, backdrop *rgb, inComponent bool, out *[
 			next = &c
 		}
 	}
-	for _, child := range n.Children {
+	for _, child := range n.children {
 		d.checkQuality(child, next, inComponent, out)
 	}
 }

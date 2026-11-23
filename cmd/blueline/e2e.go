@@ -4,10 +4,11 @@
 // automation socket listens when MYGO_AUTOMATION names a path, Go's pprof
 // endpoints serve on BLUELINE_PPROF (a loopback host:port) when set, and
 // BLUELINE_HANG_DIR names a folder that receives diagnostics whenever the UI
-// freezes.
+// freezes. Page captures report how long each step took on stderr.
 package main
 
 import (
+	"blueline/internal/toolhost"
 	"context"
 	"fmt"
 	"log"
@@ -32,6 +33,7 @@ func init() {
 	if dir := os.Getenv("BLUELINE_HANG_DIR"); dir != "" {
 		mygo.App.WhenReady(func() { go watchMainThread(dir) })
 	}
+	toolhost.SetPerfSink(func(line string) { logStderr("capture: " + line) })
 }
 
 // macOS shows the spinning cursor once the main thread has left events
@@ -61,10 +63,13 @@ func watchMainThread(dir string) {
 	}
 }
 
-// logHangf writes to stderr, which `mise run perf` keeps in frames.log, in the
-// standard log's clock format so the line sits among the frame stats.
-func logHangf(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "%s hang: %s\n", time.Now().Format("2006/01/02 15:04:05"), fmt.Sprintf(format, args...))
+func logHangf(format string, args ...any) { logStderr("hang: " + fmt.Sprintf(format, args...)) }
+
+// logStderr writes line to stderr, which `mise run perf` keeps in frames.log,
+// in the standard log's clock format so the line sits among the frame stats.
+// The standard log goes to a file and to error reporting instead.
+func logStderr(line string) {
+	fmt.Fprintf(os.Stderr, "%s %s\n", time.Now().Format("2006/01/02 15:04:05"), line)
 }
 
 // captureHang writes every goroutine's stack and, on macOS, a `sample` of

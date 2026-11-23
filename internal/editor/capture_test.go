@@ -58,7 +58,7 @@ func TestImportCaptureAtLogicalSize(t *testing.T) {
 		t.Fatalf("selection = %d nodes", len(sel))
 	}
 	n := sel[0].Node
-	fills, _ := n.Props["fill"].([]any)
+	fills, _ := n.Value("fill").([]any)
 	if url, _ := fills[0].(map[string]any)["url"].(string); !strings.HasPrefix(url, "assets/") {
 		t.Errorf("capture stored at %q, want the content-addressed store", url)
 	}

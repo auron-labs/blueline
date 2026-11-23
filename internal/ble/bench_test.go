@@ -93,7 +93,7 @@ func BenchmarkResolveReferences(b *testing.B) {
 			if n.Type == "ref" {
 				refs = append(refs, n)
 			}
-			for _, v := range n.Props {
+			for _, v := range n.Props() {
 				if s, ok := v.(string); ok && strings.HasPrefix(s, "$") {
 					bound = append(bound, n)
 					break
@@ -127,7 +127,7 @@ func BenchmarkResolveReferences(b *testing.B) {
 			for b.Loop() {
 				for _, n := range bound {
 					t := d.NodeTheme(n)
-					for _, v := range n.Props {
+					for _, v := range n.Props() {
 						if s, ok := v.(string); ok && strings.HasPrefix(s, "$") {
 							_, _ = d.Eval(s, t)
 						}
@@ -135,5 +135,54 @@ func BenchmarkResolveReferences(b *testing.B) {
 				}
 			}
 		})
+	})
+}
+
+// BenchmarkEdit changes one property of one node through Edit.
+func BenchmarkEdit(b *testing.B) {
+	forEachKind(b, func(b *testing.B, d *Document, _ benchSource) {
+		w := NewWorkspace(d)
+		var node *Node
+		d.EachNode(func(n *Node) bool {
+			if n.Type == "rectangle" {
+				node = n
+				return false
+			}
+			return true
+		})
+		if node == nil {
+			b.Skip("document has no rectangle")
+		}
+		for i := 0; b.Loop(); i++ {
+			if err := w.EditSimple("Edit", func(*Document) { node.Set("width", float64(10+i%2)) }); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
+
+// BenchmarkUndo changes one property of one node, then undoes and redoes it.
+func BenchmarkUndo(b *testing.B) {
+	forEachKind(b, func(b *testing.B, d *Document, _ benchSource) {
+		w := NewWorkspace(d)
+		var node *Node
+		d.EachNode(func(n *Node) bool {
+			if n.Type == "rectangle" {
+				node = n
+				return false
+			}
+			return true
+		})
+		if node == nil {
+			b.Skip("document has no rectangle")
+		}
+		if err := w.EditSimple("Edit", func(*Document) { node.Set("width", 11.0) }); err != nil {
+			b.Fatal(err)
+		}
+		for b.Loop() {
+			if !w.Undo() || !w.Redo() {
+				b.Fatal("undo or redo failed")
+			}
+		}
 	})
 }
