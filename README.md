@@ -19,30 +19,15 @@ Blueline is built with [MyGo](https://github.com/egoist/mygo) and Onevra.
 
 ## Install
 
-Blueline runs on macOS, Windows and Linux. Download the build for your system from the [releases page](https://github.com/auron-labs/blueline/releases/latest).
+Blueline runs on macOS, Windows and Linux. Download the file for your system from the [releases page](https://github.com/auron-labs/blueline/releases/latest):
 
-Releases are not signed yet, so your operating system asks you to confirm the first time you open the app.
+| System | File | Then |
+| --- | --- | --- |
+| macOS | The `.dmg` disk image | Open it and drag **Blueline** into Applications. |
+| Windows | The `blueline-setup-<version>-<arch>.exe` installer | Run it. |
+| Linux | The `.deb` or `.rpm` package, or the `.tar.gz` archive with `install.sh` | Install the package, or run `sh install.sh` on the archive. |
 
-### macOS
-
-1. Download the `.dmg` and open it.
-2. Drag **Blueline** into your Applications folder.
-3. Open Blueline from Applications. macOS says it cannot verify the app.
-4. Open **System Settings → Privacy & Security**, scroll to **Security**, and choose **Open Anyway** next to Blueline.
-
-### Windows
-
-1. Download the Windows build and run it.
-2. If Microsoft Defender SmartScreen shows "Windows protected your PC", choose **More info**, then **Run anyway**.
-
-### Linux
-
-1. Download the Linux build and unpack it.
-2. Run `blueline` from the unpacked folder.
-
-### After installing
-
-The app includes `blueline-cli`, which runs the same features without a window. To use it from a terminal, open **Settings** in the app and choose **Install** in the **Command line tool** row. See [Command line](docs/cli.md#install-the-command).
+Releases are not signed yet, so macOS and Windows ask you to confirm the first time you open the app. [Install Blueline](docs/install.md) has the steps for each system, and covers updating, uninstalling and the `blueline-cli` command.
 
 To use the Agent panel, you also need a supported agent installed and signed in. See [the Agent guide](docs/agent.md#set-up-an-agent).
 
@@ -50,31 +35,33 @@ To build Blueline from source instead, see [Development](docs/development.md#bui
 
 ## Quick start
 
-1. Start the app. It opens the **Projects** screen.
-2. Choose **Add project**, select an existing folder, and give the project a name. Blueline creates a `.blueline` folder inside it.
-3. Choose **New design**. A blank design opens in an editor window.
-4. Choose a tool in the tool strip and drag on the canvas to draw. A shape appears in **Layers**, and the inspector shows its properties.
-5. Optional: open the **Agent** tab, choose a **Local agent**, and send a request such as "design a sign-in screen". The agent's edits appear on the canvas as it works.
+1. Open Blueline. It shows **Home**.
+2. Choose **Add project** and select a folder. Blueline creates a `.blueline` folder inside it and opens a new design.
+3. Press R and drag on the canvas to draw a rectangle. It appears in **Layers**, and the inspector shows its properties.
+4. Optional: open the **Agent** tab, choose a **Local agent**, and send a request such as "design a sign-in screen". The agent's edits appear on the canvas as it works.
+5. Choose **Export**, then **Export PNG**, to save the design as an image.
 
-The Agent tab needs a supported agent installed first. If no agent is listed, see [the Agent guide](docs/agent.md#set-up-an-agent).
+[Getting started](docs/getting-started.md) walks through a first project step by step.
 
 ## Documentation
 
-- [Editing designs](docs/editing.md): projects, the canvas, components, slots and comments.
+- [Getting started](docs/getting-started.md): a first project, from install to an exported screen.
+- [Editing designs](docs/editing.md): projects, the canvas, components, slots, comments and version history.
 - [Design systems](docs/design-systems.md): tokens, modes, token import and export, and the Romlin example.
 - [The Agent panel](docs/agent.md): setup, requests, permissions, safety and the tool reference.
-- [Command line](docs/cli.md): `blueline-cli`, pen.dev import, MCP clients and exports.
-- [Development](docs/development.md): building, tests, source layout and tooling.
+- [Export and present](docs/export.md): images, PDF, SVG, HTML and React, and presenting.
+- [Command line](docs/cli.md): `blueline-cli`, pen.dev import, MCP clients and the editor in a browser.
+- [Troubleshooting](docs/troubleshooting.md).
 
 The full index is in [docs/README.md](docs/README.md).
 
 ## Storage, privacy and scope
 
 - Project designs are files in `<project>/.blueline/`. They stay in your project folder.
-- The project list, selected project and editor preferences live in Blueline's folder under your operating system's configuration directory: `~/Library/Application Support/blueline` on macOS, and `$XDG_CONFIG_HOME/blueline` or `~/.config/blueline` on Linux.
+- The project list, preferences, Agent conversations and version history live in Blueline's folder under your operating system's configuration directory. See [where Blueline keeps its files](docs/install.md#where-blueline-keeps-its-files).
 - There are no accounts, paid tiers or collaboration service.
-- Error reporting to Sentry is off in builds made without a `SENTRY_DSN`. See [Development](docs/development.md#error-reporting).
 - When you use the Agent panel, your request and attached files go to the model service of the agent you chose. See [what is sent](docs/agent.md#what-is-sent-to-the-model-service).
+- A build made with a `SENTRY_DSN` reports unexpected errors and crashes to its maintainers' Sentry project, without design files. A build made without one sends nothing. See [Development](docs/development.md#error-reporting).
 
 ## Working on Blueline
 

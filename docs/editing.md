@@ -1,6 +1,6 @@
 # Editing designs
 
-This guide covers projects, the canvas, components and comments. For shared colours and type, see [Design systems](design-systems.md). For the Agent panel, see [The Agent panel](agent.md).
+This guide covers projects, the canvas, components and comments. New to Blueline? Start with [Getting started](getting-started.md). For shared colours and type, see [Design systems](design-systems.md). For the Agent panel, see [The Agent panel](agent.md). Shortcuts are listed in [Keyboard shortcuts](shortcuts.md).
 
 ## Projects and documents
 
@@ -30,6 +30,36 @@ A project whose folder has moved shows **Folder not found** on Home. Choose it t
 ### Saving
 
 Blueline saves in place as you work, recovers unsaved documents, and detects changes made outside the app. The standard File menu is available. A tab shows a dot while its design has unsaved changes, and a message appears over the canvas when its file changed on disk, was deleted or is read only.
+
+### Version history
+
+Blueline keeps earlier versions of each design as you save. To go back to one:
+
+1. Choose the clock button in the header, **Browse Versions…**.
+2. Select a version to preview it. Each is labelled with its time and why it was kept.
+3. Choose **Restore this version**.
+
+Restoring is one undo step, and Blueline keeps the design as it was as a "Before restoring a version" entry.
+
+| Label | Kept |
+| --- | --- |
+| Autosaved | As you save changes, at most one per five minutes. |
+| Before agent changes | Before an agent changes the design, once per request. |
+| Before restoring a version | Before you restore an earlier version. |
+| Before deleting | Before a design is deleted. |
+
+Blueline keeps every version from the last day, the newest of each hour for the last week, and the newest of each day for the last month. Versions are stored in [Blueline's own folder](install.md#where-blueline-keeps-its-files), not in the project, so they are not committed with it.
+
+### Compare with before
+
+To see what a change did to a layer:
+
+1. Select one layer.
+2. Choose **Edit → Compare with Before**, or right-click the layer and choose **Compare with Before**.
+
+Blueline lays the earlier layer over the current one, split by a divider. Drag the divider to move between **Before** and **After**. **Earlier change** and **Later change** step through the design's undo steps. The step before the oldest one is the version saved before you opened the design.
+
+Press Esc or choose **Close comparison** to finish.
 
 ## The canvas and tools
 
@@ -103,7 +133,7 @@ Blueline works in one window. The rail down its left edge shows Home and a tile 
 - Double-click a tab, or choose **Rename…** from its menu, to rename the design's file.
 - **File > Close Tab** (⌘W) closes the design shown; closing a project's last design shows Home. **Close Window** (⇧⌘W) closes the window with every project in it. Both follow the normal save and close flow.
 
-Click an inspector section's header to fold or unfold it. Export and Present are in the header.
+Click an inspector section's header to fold or unfold it. Export and Present are in the header. See [Export and present](export.md).
 
 In **Properties**, a filled field is one you can edit. A field with a hexagon and an outline is set by a token and locked: click it to choose another token, **Detach** it to keep its current value, or **Go to token** to open the design system that defines it. A muted field with a lock is set by auto layout, such as the position of a layer it places or the size of a layer that fills its space. With nothing selected, Properties shows the design's system, imports and mode.
 
@@ -132,7 +162,7 @@ In an instance, select the slot and choose a suggestion to insert a linked insta
 
 **Starter kit** in **Assets** copies the shadcn-style Starter UI components into the document, with their tokens and Light and Dark modes.
 
-To use them as a linked library instead, choose **Add starter library** under **Libraries** on Home, then add it to a project from the project's **Libraries…**. Two starters are bundled: Starter UI (shadcn-style) and Starter UI (UIArc-style).
+To use them as a linked library instead, choose **Add starter library** under **Libraries** on Home, then add it to a project from the project's **Libraries…**. Two starters are bundled: Starter UI (shadcn-style) and Starter UI (UIArc-style). See [Component libraries](libraries.md).
 
 ## Metadata
 
