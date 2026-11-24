@@ -7,6 +7,10 @@ These `doc` methods run inside `execute` (see `execute.md` for the call itself a
 - To grow a fixed-height parent when a child grows, use `doc.resizeHeight(id, height)`, not hand-summed heights: it sets the node's height and adds the same change to every ancestor with a fixed height, returning the ids it changed. Layers below it in a frame without auto layout stay where they are; move them with `doc.move`.
 - `doc.scale(idOrIds, factor, [{anchor}])` makes a layer bigger or smaller the way the scale tool does: children, type size, spacing, radii, strokes and effects all scale, and it returns the new bounds (one object for an id, a map by id for a list). `anchor` is the fixed point: `"topLeft"` of the targets (default), `"center"` or `{x, y}`. Use `scale` for "make it bigger/smaller"; resizing a frame only adds empty space. Values bound to a token (`$space.md`, a text style's size) are not scaled, so on a design that uses a system the bound parts stay put: scale the system's tokens instead with `update_design_system` `scaleTokens` (`design-system-editing.md`). Instances scale through overrides, not by changing their component.
 
+## Removing unnecessary layers
+
+- `doc.simplify(id)` removes layers under `id` that draw nothing and whose removal moves or resizes nothing else, and returns the removed ids. Typical removals are wrappers around a single layer, stacks nested in a stack with the same direction and gap, and empty frames that take no space. A removed frame or group's children take its place unchanged. Each removal is checked against the layout in every mode and kept only if every other layer stays exactly where it was. Only layers with generated ids (`frame-3`) are removed. Components and their contents, instances, script layers, and layers with comments or metadata are kept. Throws when `id` is a component or inside one.
+
 ## Combining shapes and outlining strokes
 
     const ring = doc.boolean("subtract", [disc, hole]);   // disc minus hole

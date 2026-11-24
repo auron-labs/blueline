@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -570,6 +571,30 @@ func TestExecuteResizeHeightMovesFixedAncestors(t *testing.T) {
 	got := result.(map[string]any)
 	if got["page"] != 560. || got["card"] != 260. || got["hug"] != nil || len(got["changed"].([]any)) != 2 {
 		t.Errorf("after resize: %v", got)
+	}
+}
+
+func TestExecuteSimplifyRemovesWrappers(t *testing.T) {
+	f := newInspectFixture(t)
+	result, errText := f.execute(`
+		const page = doc.create("frame", {width: 200, layout: "vertical", gap: 8});
+		const wrapper = doc.create("frame", {layout: "vertical"}, page);
+		const label = doc.create("text", {content: "Hi"}, wrapper);
+		const before = doc.bounds(label);
+		const removed = doc.simplify(page);
+		return {removed, wrapper, before, after: doc.bounds(label), parent: doc.children(page)};`)
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	got := result.(map[string]any)
+	if removed := got["removed"].([]any); len(removed) != 1 || removed[0] != got["wrapper"] {
+		t.Errorf("removed %v, want the wrapper %v", removed, got["wrapper"])
+	}
+	if !reflect.DeepEqual(got["before"], got["after"]) {
+		t.Errorf("label moved from %v to %v", got["before"], got["after"])
+	}
+	if len(got["parent"].([]any)) != 1 {
+		t.Errorf("page children = %v", got["parent"])
 	}
 }
 

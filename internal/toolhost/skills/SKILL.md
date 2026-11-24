@@ -32,7 +32,7 @@ A question about a design needs only the calls that answer it. For a change:
 | Working on structure: grouping, spacing, density, alignment; choosing a system's spacing scale | `layout.md` |
 | Working on colour: emphasis, status, surfaces, light and dark; choosing a system's palette | `color.md` |
 | Reading a design system's `get_style` result, attaching or switching a system, fixing binding findings | `design-system.md` |
-| Resizing, scaling, combining shapes, recreating from an image, bulk edits | `restructure.md` |
+| Resizing, scaling, removing unnecessary layers, combining shapes, recreating from an image, bulk edits | `restructure.md` |
 | Making or using reusable components, instances, overrides, slots | `components.md` |
 | Using or building a vendored component library | `component-libraries.md` |
 | Changing a design system with `update_design_system`, or importing and exporting tokens | `design-system-editing.md` |

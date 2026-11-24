@@ -513,6 +513,21 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 		return changed, nil
 	}
 
+	// simplify(id) removes the layers under id that change nothing in how it
+	// draws and returns their ids.
+	doc["simplify"] = func(id string) ([]string, error) {
+		n, err := mustFind(id)
+		if err != nil {
+			return nil, err
+		}
+		removed, err := d.Simplify(n, meas)
+		if err != nil {
+			return nil, err
+		}
+		note(true, id)
+		return removed, nil
+	}
+
 	// bounds(id) → {x, y, width, height} in document coordinates after
 	// layout; bounds([ids]) → map by id. Unknown ids give null.
 	doc["bounds"] = func(arg any) any {
