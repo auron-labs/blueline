@@ -44,6 +44,7 @@ func newRootCmd() *cobra.Command {
 	root.SetVersionTemplate(programName + " {{.Version}}\n")
 	root.AddCommand(
 		newValidateCmd(),
+		newRepairCmd(),
 		newInfoCmd(),
 		newRenderCmd(),
 		newExportCmd(),

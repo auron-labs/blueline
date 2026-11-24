@@ -1,21 +1,12 @@
+extends:
+    - mygo
+    - core
 agent:
     - codex
     - opencode
     - claude-code
 scope: project
 skills:
-    - source: https://github.com/jeffallan/claude-skills
-      skills:
-        - golang-pro
-    - source: https://github.com/cursor/plugins
-      skills:
-        - thermo-nuclear-review
-    - source: https://github.com/caldoai/skills
+    - source: /home/aaron/Code/agent-skills/skills
       skills:
         - untangle-codebase
-    - source: https://github.com/shadcn/improve
-      skills:
-        - improve
-    - source: https://github.com/el4cteo/fast-anything
-      skills:
-        - fast-anything

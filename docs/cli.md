@@ -14,6 +14,7 @@ From source, run it with `go run ./cmd/blueline-cli <command>`. An unknown comma
 | Command | What it does |
 | --- | --- |
 | `validate <file.ble>` | Checks the schema and references. |
+| `repair <dir-or-file> [--dry-run]` | Fixes files that fail to load because of unescaped quotes in strings. See [Repair a design](#repair-a-design). |
 | `info <file.ble>` | Prints document statistics. |
 | `render <file.ble> -o out.png` | Rasterises the document. |
 | `export <file.ble> ...` | Exports to an image, PDF, SVG or HTML. See [Export](#export). |
@@ -42,6 +43,23 @@ This links `~/.local/bin/blueline-cli` to the `blueline-cli` inside `Blueline.ap
 Blueline does not edit your shell profile. Make sure `~/.local/bin` is on your shell's `PATH`.
 
 The app checks the installed copy at launch and when Settings opens, without a dialog. A link to the app's own `blueline-cli` is current. Any other copy is run with `version` and compared. When it differs, Settings shows both versions with an **Update** button, and Home shows a muted line with an Update action. Nothing is shown when the command is missing or current.
+
+## Repair a design
+
+```sh
+blueline-cli repair <dir-or-file> [--dry-run]
+```
+
+Fixes `.ble` and `.lib.ble` files that fail to open with an error such as `invalid character 'c' after object key:value pair` because a string holds unescaped double quotes, for example `"content":"Edit route "coder""`. Give it one file, or a folder: it checks the `.ble` and `.lib.ble` files in the folder (in its `.blueline` folder when it has one) and skips the ones that already load.
+
+Inside a string, a `"` ends the string only when the next character that is not whitespace or a comment is `,`, `}`, `]` or `:`; any other `"` is escaped as `\"`. Escapes already present are kept. A string that holds a quote followed by a comma, such as `"say "hi", ok"`, cannot be told apart from the end of the string, so such a file stays unrepaired.
+
+A fix is kept only when the result loads and validates. Truncated files, wrong versions and every other problem are left untouched and reported with the reason. For each file the command prints what was wrong with its line and column, the number of quotes escaped, and the start of each changed string with its line.
+
+- `--dry-run` reports what would change and writes nothing.
+- Before writing, the command takes the project's lock and stops with a message when the app or another session has the project open.
+- The original is first copied to `<file>.bak-<timestamp>` beside it. The project does not list backups as designs.
+- It exits with status 1 when a file could not be repaired, like `validate` does for an invalid file.
 
 ## Import pen.dev designs
 
