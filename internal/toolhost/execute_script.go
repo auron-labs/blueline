@@ -50,10 +50,56 @@ func syntaxFailure(err error) error {
 	return err
 }
 
-// validateHelper reports whether source compiles as a helper.
-func validateHelper(source string) error {
-	_, err := compileTS(context.Background(), "helper", source)
-	return err
+// errHelperCheckDoc ends checkHelpers at a helper's first doc call while it
+// loads: what doc returns depends on the design each execute call runs on.
+var errHelperCheckDoc = errors.New("doc called while checking helpers")
+
+// checkHelpers runs helpers as an execute call does before its snippet, but
+// without a design, and reports the first that fails before calling doc.
+func checkHelpers(helpers []helper) error {
+	ctx, cancel := context.WithTimeoutCause(context.Background(), snippetTimeLimit,
+		fmt.Errorf("helpers stopped after %s", snippetTimeLimit))
+	defer cancel()
+	rt := moejs.NewRuntime(moejs.Options{})
+	stop := context.AfterFunc(ctx, func() { rt.Interrupt(context.Cause(ctx)) })
+	defer stop()
+
+	call := rt.Function("doc", 0, func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
+		return moejs.Undefined(), errHelperCheckDoc
+	})
+	stub, err := compileTS(ctx, "doc", "(call) => new Proxy({}, {get: () => call})")
+	var newDoc, doc moejs.Value
+	if err == nil {
+		newDoc, err = rt.RunScript(stub)
+	}
+	if err == nil {
+		doc, err = rt.CallFunction(newDoc, moejs.Undefined(), call)
+	}
+	if err == nil {
+		err = rt.SetGlobal("doc", doc)
+	}
+	if err != nil {
+		return fmt.Errorf("install doc: %w", err)
+	}
+	if name, err := runHelpers(ctx, rt, helpers); err != nil && !errors.Is(err, errHelperCheckDoc) {
+		return fmt.Errorf("helper %q: %w", name, snippetFailure(ctx, rt, err, len(helpers), 0))
+	}
+	return nil
+}
+
+// runHelpers runs helpers in rt in order, and on a failure returns the name of
+// the helper that failed and its error.
+func runHelpers(ctx context.Context, rt *moejs.Runtime, helpers []helper) (string, error) {
+	for i, h := range helpers {
+		script, err := compileTS(ctx, helperScript(i), h.source)
+		if err == nil {
+			_, err = rt.RunScript(script)
+		}
+		if err != nil {
+			return h.name, err //nolint:wrapcheck // callers word the engine's error with snippetFailure
+		}
+	}
+	return "", nil
 }
 
 // runScripts runs the helpers, then the snippet, in a new runtime with doc
@@ -78,14 +124,8 @@ func runScripts(input string, doc map[string]any, helpers []helper) (any, error)
 	if err := rt.SetGlobal("doc", natives); err != nil {
 		return nil, fmt.Errorf("install doc: %w", err)
 	}
-	for i, h := range helpers {
-		script, err := compileTS(ctx, helperScript(i), h.source)
-		if err == nil {
-			_, err = rt.RunScript(script)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("helper %q: %w", h.name, snippetFailure(ctx, rt, err, len(helpers), 0))
-		}
+	if name, err := runHelpers(ctx, rt, helpers); err != nil {
+		return nil, fmt.Errorf("helper %q: %w", name, snippetFailure(ctx, rt, err, len(helpers), 0))
 	}
 	res, err := rt.RunScript(snippet)
 	if err == nil && isFunction {

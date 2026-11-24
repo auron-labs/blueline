@@ -33,8 +33,8 @@ type Host struct {
 
 	disk diskSync // a headless host's check of its open designs against their files
 
-	failedSnippets map[string]string            // editId → latest failed execute snippet, kept for `edits` retries
-	helpers        map[string]map[string]string // client → helper name → source, run before each of its execute snippets
+	failedSnippets map[string]string   // editId → latest failed execute snippet, kept for `edits` retries
+	helpers        map[string][]helper // client → helpers in the order they run before each of its execute snippets
 	editSeq        int
 }
 

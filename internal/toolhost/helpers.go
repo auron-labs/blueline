@@ -7,7 +7,6 @@ package toolhost
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 )
@@ -15,6 +14,9 @@ import (
 // helper is one named helper source.
 type helper struct{ name, source string }
 
+// defineHelpers adds, replaces or removes one helper. Helpers run in the order
+// they were first defined, so one can use what an earlier one declares; a
+// change after which they no longer run is refused.
 func (c *toolCall) defineHelpers() (any, error) {
 	const required = "define_helpers: name and source required"
 	p, err := decode[struct {
@@ -25,33 +27,31 @@ func (c *toolCall) defineHelpers() (any, error) {
 	if err != nil || name == "" || p.Source == nil {
 		return nil, errors.New(required)
 	}
-	if strings.TrimSpace(*p.Source) == "" {
-		delete(c.helpers[c.clientID], name)
-		return map[string]any{"ok": true, "removed": name, "helpers": c.helperNames()}, nil
+	helpers := slices.Clone(c.helpers[c.clientID])
+	i := slices.IndexFunc(helpers, func(h helper) bool { return h.name == name })
+	removed := strings.TrimSpace(*p.Source) == ""
+	switch {
+	case !removed && i < 0:
+		helpers = append(helpers, helper{name, *p.Source})
+	case !removed:
+		helpers[i].source = *p.Source
+	case i >= 0:
+		helpers = slices.Delete(helpers, i, i+1)
 	}
-	if err := validateHelper(*p.Source); err != nil {
-		return nil, fmt.Errorf("define_helpers: %w", err)
+	if err := checkHelpers(helpers); err != nil {
+		return nil, fmt.Errorf("define_helpers: %w; helpers are unchanged", err)
 	}
 	if c.helpers == nil {
-		c.helpers = map[string]map[string]string{}
+		c.helpers = map[string][]helper{}
 	}
-	if c.helpers[c.clientID] == nil {
-		c.helpers[c.clientID] = map[string]string{}
+	c.helpers[c.clientID] = helpers
+	names := make([]string, len(helpers))
+	for i, h := range helpers {
+		names[i] = h.name
 	}
-	c.helpers[c.clientID][name] = *p.Source
-	return map[string]any{"ok": true, "helpers": c.helperNames()}, nil
-}
-
-func (c *toolCall) helperNames() []string {
-	return slices.Sorted(maps.Keys(c.helpers[c.clientID]))
-}
-
-// clientHelpers is what the calling client defined, in name order.
-func (c *toolCall) clientHelpers() []helper {
-	defined := c.helpers[c.clientID]
-	out := make([]helper, 0, len(defined))
-	for _, name := range slices.Sorted(maps.Keys(defined)) {
-		out = append(out, helper{name, defined[name]})
+	out := map[string]any{"ok": true, "helpers": names}
+	if removed {
+		out["removed"] = name
 	}
-	return out
+	return out, nil
 }

@@ -4,7 +4,7 @@
 
 Send exactly one of `input`, `inputFile`, or `editId` with `edits`. `inputFile` is the absolute path of a JavaScript or TypeScript file that runs exactly as `input` would; use it for a snippet too large to send inline, such as a generated `doc.createTree` spec. From a shell, `blueline-cli exec <file.ble> <script.js|script.ts|->` runs one snippet on a design file and saves it; when you are already connected over MCP, prefer `inputFile`, which keeps the work in one process.
 
-Code you need in several calls, such as a function that builds a nav item or a table row, goes in `define_helpers {name, source}` once: its source runs before each later `execute` snippet in this session with that call's `doc`, so the snippet can call its functions. Do not redeclare a helper's top-level names in a snippet. Helpers live in the session; keep code out of the design itself, where it would be saved with the file.
+Code you need in several calls, such as a function that builds a nav item or a table row, goes in `define_helpers {name, source}` once: its source runs before each later `execute` snippet in this session with that call's `doc`, so the snippet can call its functions. Helpers run in the order you first define them, so define shared constants before the helpers that use them. Do not redeclare a helper's top-level names in a snippet. Helpers live in the session; keep code out of the design itself, where it would be saved with the file.
 
 The examples style layers with the tokens of a design system attached under the alias `romlin`; yours are the references `get_style {name:"document", filePath}` lists in `designSystem.tokens`. See "With a design system attached" below.
 

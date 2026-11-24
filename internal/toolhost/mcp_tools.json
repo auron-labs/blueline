@@ -66,7 +66,7 @@
  },
  {
   "name": "define_helpers",
-  "description": "Define JavaScript or TypeScript helpers once instead of repeating them in every execute call. The source runs before each later execute snippet of this agent session, in name order, with that call's doc, so its top-level functions and constants are available to the snippet (a snippet must not redeclare them). Helpers are kept in memory for this session only and are never written to a design or the project. Sending a source again replaces it; an empty source removes the helper. The result lists the defined helpers. A source that does not compile is refused.",
+  "description": "Define JavaScript or TypeScript helpers once instead of repeating them in every execute call. The source runs before each later execute snippet of this agent session, with that call's doc, so its top-level functions and constants are available to the snippet (a snippet must not redeclare them). Helpers run in the order they were first defined, so a helper can use what an earlier one declares; define shared constants before the helpers that use them. Helpers are kept in memory for this session only and are never written to a design or the project. Sending a source again replaces it in place; an empty source removes the helper. The result lists the defined helpers in run order. A change after which the helpers no longer compile or run is refused with the failing helper's error, and the helpers are left unchanged.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,

@@ -123,7 +123,7 @@ func (c *toolCall) execute(s *session.Session, label string) (any, error) {
 	case p.Input == "":
 		return nil, errors.New("execute: input or inputFile required")
 	}
-	out, err := runSnippet(s, snippet, label, c.clientHelpers()...)
+	out, err := runSnippet(s, snippet, label, c.helpers[c.clientID]...)
 	if err == nil {
 		delete(c.failedSnippets, editID)
 		return out, nil
