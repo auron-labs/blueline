@@ -221,6 +221,32 @@ func TestACPOptionsKeepModelGroups(t *testing.T) {
 	}
 }
 
+func TestACPOptionsDropEffortFromModelNames(t *testing.T) {
+	modelCategory, effortCategory := acp.SessionConfigOptionCategoryModel, acp.SessionConfigOptionCategoryThoughtLevel
+	models := acp.SessionConfigSelectOptionsUngrouped{
+		{Value: "swe-2-1-medium", Name: "SWE-2.1 Medium"},
+		{Value: "swe-2-medium-lightning", Name: "SWE-2 Medium Ultrafast"},
+		{Value: "glm-5-2", Name: "GLM-5.2 High"},
+		{Value: "fusion", Name: "Fusion (Claude Opus 5.5 Medium + SWE-2 High)"},
+		{Value: "swe-2-1-low-lightning", Name: "SWE-2.1 Ultrafast Low"},
+		{Value: "x-low", Name: "Duo Low"},
+		{Value: "x-high", Name: "Duo High"},
+	}
+	efforts := acp.SessionConfigSelectOptionsUngrouped{{Value: "medium", Name: "Medium"}, {Value: "high", Name: "High"}}
+	opts := acpConfigOptions([]acp.SessionConfigOption{
+		{Select: &acp.SessionConfigOptionSelect{Category: &modelCategory, CurrentValue: "swe-2-1-medium", Options: acp.SessionConfigSelectOptions{Ungrouped: &models}}},
+		{Select: &acp.SessionConfigOptionSelect{Category: &effortCategory, CurrentValue: "high", Options: acp.SessionConfigSelectOptions{Ungrouped: &efforts}}},
+	})
+	var names []string
+	for _, m := range opts.Models {
+		names = append(names, m.Name)
+	}
+	want := "SWE-2.1|SWE-2 Ultrafast|GLM-5.2|Fusion (Claude Opus 5.5 Medium + SWE-2 High)|SWE-2.1 Ultrafast|Duo Low|Duo High"
+	if got := strings.Join(names, "|"); got != want {
+		t.Fatalf("names=%s, want %s", got, want)
+	}
+}
+
 func TestAgentACPImage(t *testing.T) {
 	for _, mode := range []string{"image", "no-image"} {
 		t.Run(mode, func(t *testing.T) {
@@ -636,6 +662,17 @@ func TestRequestPermissionAllowsServerQualifiedBluelineTools(t *testing.T) {
 	}
 	if got := ask(acp.ToolCallUpdate{Name: str("blueline__execute"), Title: str("blueline: execute")}); got.Outcome.Selected == nil || got.Outcome.Selected.OptionId != "allow" {
 		t.Fatalf("Blueline's tool was not allowed: %+v", got.Outcome)
+	}
+	// Devin asks with only the ID of a call it announced earlier.
+	client.mu.Lock()
+	client.rememberCall(&acp.SessionUpdateToolCall{ToolCallId: "blueline-call", Title: "Calling execute from blueline", Meta: map[string]json.RawMessage{"cognition.ai/toolName": json.RawMessage(`"mcp__blueline__execute"`)}})
+	client.rememberCall(&acp.SessionUpdateToolCall{ToolCallId: "shell-call", Title: "Run rm -rf build", Meta: map[string]json.RawMessage{"cognition.ai/toolName": json.RawMessage(`"exec"`)}})
+	client.mu.Unlock()
+	if got := ask(acp.ToolCallUpdate{ToolCallId: "blueline-call"}); got.Outcome.Selected == nil || got.Outcome.Selected.OptionId != "allow" {
+		t.Fatalf("announced Blueline tool was not allowed: %+v", got.Outcome)
+	}
+	if got := ask(acp.ToolCallUpdate{ToolCallId: "shell-call"}); got.Outcome.Cancelled == nil {
+		t.Fatalf("announced shell command was not refused: %+v", got.Outcome)
 	}
 	// No one is listening, so anything not auto-allowed is cancelled.
 	if got := ask(acp.ToolCallUpdate{Title: str("Run rm -rf build"), Kind: new(acp.ToolKindExecute)}); got.Outcome.Cancelled == nil {

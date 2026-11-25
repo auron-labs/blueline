@@ -86,6 +86,8 @@ func (s *settingsWindow) view(c *ui.Context) {
 			}
 			if p.discovering {
 				components.Text(c, "Looking for local agents…").Wrap().FontSize(12).TextColor(colors.muted)
+			} else if p.loadingOptions {
+				components.Text(c, "Loading models…").Wrap().FontSize(12).TextColor(colors.muted)
 			} else if p.discoveryNotice != "" {
 				components.Text(c, p.discoveryNotice).Wrap().FontSize(12).TextColor(colors.muted)
 			}

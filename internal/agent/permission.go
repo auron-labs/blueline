@@ -41,6 +41,7 @@ func (c *agentACPClient) RequestPermission(_ context.Context, req acp.RequestPer
 		return acp.RequestPermissionResponse{}, false
 	}
 	cancelled := acp.RequestPermissionResponse{Outcome: acp.NewRequestPermissionOutcomeCancelled()}
+	req.ToolCall = c.announcedCall(req.ToolCall)
 	if bluelineToolName(req.ToolCall, c.servedTools()) != "" {
 		if response, ok := selected(acp.PermissionOptionKindAllowOnce); ok {
 			return response, nil

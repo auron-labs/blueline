@@ -84,6 +84,7 @@ type agentPanel struct {
 	live                               []agentStep        // activity of the running turn so far
 	options                            agent.Options      // models and efforts of the selected provider
 	optionsFor                         string             // provider whose options are loaded or loading
+	loadingOptions                     bool               // the provider is still reporting its models
 	pending                            []*agentPermission // questions the running turn waits on
 	closed                             bool
 }

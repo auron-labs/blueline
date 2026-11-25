@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -152,13 +153,53 @@ func acpOptions(ctx context.Context, provider Provider, dir string) (opts Option
 // configuration options.
 func acpConfigOptions(configs []acp.SessionConfigOption) Options {
 	var opts Options
-	if model := acpSelect(configs, acp.SessionConfigOptionCategoryModel); model != nil {
-		opts.Models, opts.DefaultModel = acpChoices(model, true), string(model.CurrentValue)
-	}
 	if effort := acpSelect(configs, acp.SessionConfigOptionCategoryThoughtLevel); effort != nil {
 		opts.Efforts = Efforts{Choices: acpChoices(effort, false), Default: string(effort.CurrentValue)}
 	}
+	if model := acpSelect(configs, acp.SessionConfigOptionCategoryModel); model != nil {
+		opts.Models, opts.DefaultModel = acpChoices(model, true), string(model.CurrentValue)
+		dropEffortNames(opts.Models, opts.Efforts.Choices)
+	}
 	return opts
+}
+
+// dropEffortNames removes an effort from the name of a model that also has a
+// Reasoning selector. Some agents list one model per effort ("SWE-2.1 Medium")
+// next to that selector, so the name would contradict the level chosen. Words
+// inside parentheses belong to a combination of models and stay; a name that
+// would then match another model's keeps its effort. The selector lists only
+// the levels of the current model, so the usual effort words count as well.
+func dropEffortNames(models, efforts []Choice) {
+	if len(efforts) == 0 {
+		return
+	}
+	words := []string{"Low", "Medium", "High", "XHigh", "Max"}
+	for _, e := range efforts {
+		words = append(words, e.Name)
+	}
+	stripped := make([]string, len(models))
+	counts := map[string]int{}
+	for i, m := range models {
+		depth := 0
+		var kept []string
+		for _, word := range strings.Fields(m.Name) {
+			isEffort := depth == 0 && slices.ContainsFunc(words, func(w string) bool { return strings.EqualFold(w, word) })
+			if !isEffort {
+				kept = append(kept, word)
+			}
+			depth += strings.Count(word, "(") - strings.Count(word, ")")
+		}
+		stripped[i] = strings.Join(kept, " ")
+		if stripped[i] == "" {
+			stripped[i] = m.Name
+		}
+		counts[stripped[i]]++
+	}
+	for i := range models {
+		if counts[stripped[i]] == 1 {
+			models[i].Name = stripped[i]
+		}
+	}
 }
 
 func acpSelect(configs []acp.SessionConfigOption, category acp.SessionConfigOptionCategory) *acp.SessionConfigOptionSelect {

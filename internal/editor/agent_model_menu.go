@@ -44,6 +44,12 @@ func (a *editorApp) modelChip(c *ui.Context, colors agentPalette) ui.Element {
 	label, ok := p.modelLabel()
 	if !ok {
 		p.modelOpen = false
+		if p.loadingOptions {
+			ui.Row(c.Key("agent-model-loading")).Gap(6).Padding(0, 6).AlignItems(ui.Center).Children(func() {
+				components.Text(c, "Loading models…").Font(monoFont).FontSize(12).FontWeight(500).TextColor(colors.faint).SingleLine()
+				components.Icon(c, lucide.LoaderCircle()).Size(12, 12).TextColor(colors.muted)
+			})
+		}
 		return ui.Element{}
 	}
 	chip := components.Button(c.Key("agent-model"), "", components.ButtonGhost).Label("Model").Height(24).Padding(0, 6).Radius(4).MinWidth(0).Disabled(p.running)

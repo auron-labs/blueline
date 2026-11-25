@@ -134,7 +134,7 @@ func (p *agentPanel) loadOptions(win *mygo.Window, workDir func() string) {
 		return
 	}
 	name := p.provider
-	p.optionsFor, p.options = name, agent.Options{}
+	p.optionsFor, p.options, p.loadingOptions = name, agent.Options{}, true
 	dir := workDir()
 	go func() {
 		defer errreport.Recover()
@@ -144,7 +144,7 @@ func (p *agentPanel) loadOptions(win *mygo.Window, workDir func() string) {
 		}
 		win.Update(func() {
 			if !p.closed && p.optionsFor == name {
-				p.options = options
+				p.options, p.loadingOptions = options, false
 			}
 		})
 	}()

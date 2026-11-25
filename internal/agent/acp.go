@@ -25,6 +25,9 @@ type agentACPClient struct {
 	permit    Permit
 	tools     []string // the Blueline tools this turn's agent was given
 	paused    bool     // between turns of a kept session, when nothing is shown
+	// calls are the tool calls this turn announced, by ID. Some agents (Devin)
+	// ask permission with only the ID, so what the call is comes from here.
+	calls map[acp.ToolCallId]acp.ToolCallUpdate
 }
 
 // begin readies the client for a turn of a session that may have run others.
@@ -34,6 +37,7 @@ func (c *agentACPClient) begin(ctx context.Context, cancel context.CancelCauseFu
 	c.ctx, c.cancel, c.emit, c.permit, c.tools = ctx, cancel, req.OnEvent, req.Permit, req.Tools.Tools
 	c.text.Reset()
 	c.messageID, c.paused = "", false
+	c.calls = map[acp.ToolCallId]acp.ToolCallUpdate{}
 }
 
 // pause ignores the agent's updates until the next turn begins: a resumed or
@@ -90,6 +94,7 @@ func (c *agentACPClient) SessionUpdate(_ context.Context, notification acp.Sessi
 		events = append(events, Event{Text: text, NewMessage: id != c.messageID})
 		c.messageID = id
 	case update.ToolCall != nil:
+		c.rememberCall(update.ToolCall)
 		events = append(events, Event{Call: acpToolCall(update.ToolCall)})
 	case update.ToolCallUpdate != nil:
 		events = append(events, Event{Call: acpToolCallUpdate(update.ToolCallUpdate)})
@@ -101,6 +106,58 @@ func (c *agentACPClient) SessionUpdate(_ context.Context, notification acp.Sessi
 		}
 	}
 	return nil
+}
+
+// rememberCall keeps what a tool call announced, for a permission request that
+// only names it. The programmatic name may be in the agent's own metadata.
+func (c *agentACPClient) rememberCall(call *acp.SessionUpdateToolCall) {
+	if c.calls == nil {
+		return
+	}
+	announced := acp.ToolCallUpdate{Meta: call.Meta, Name: call.Name, Title: &call.Title, RawInput: call.RawInput, Content: call.Content, Locations: call.Locations}
+	if call.Kind != "" {
+		announced.Kind = &call.Kind
+	}
+	if announced.Name == nil {
+		var name string
+		if json.Unmarshal(call.Meta["cognition.ai/toolName"], &name) == nil && name != "" {
+			announced.Name = &name
+		}
+	}
+	c.calls[call.ToolCallId] = announced
+}
+
+// announcedCall fills what a permission request leaves out of its tool call
+// from the call the agent announced under the same ID.
+func (c *agentACPClient) announcedCall(call acp.ToolCallUpdate) acp.ToolCallUpdate {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	announced, ok := c.calls[call.ToolCallId]
+	if !ok {
+		return call
+	}
+	if call.Name == nil {
+		call.Name = announced.Name
+	}
+	if call.Title == nil {
+		call.Title = announced.Title
+	}
+	if call.Kind == nil {
+		call.Kind = announced.Kind
+	}
+	if call.RawInput == nil {
+		call.RawInput = announced.RawInput
+	}
+	if call.Content == nil {
+		call.Content = announced.Content
+	}
+	if call.Locations == nil {
+		call.Locations = announced.Locations
+	}
+	if call.Meta == nil {
+		call.Meta = announced.Meta
+	}
+	return call
 }
 
 func acpToolCall(call *acp.SessionUpdateToolCall) *Call {
