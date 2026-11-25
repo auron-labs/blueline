@@ -195,7 +195,7 @@ func init() {
 		},
 		{
 			id: "replaceInsideInstance", keys: []shortcut{{key: ui.KeyR, mods: ui.Shift | ui.Alt}},
-			run: func(cv *canvas, c *ui.Context) { cv.replaceInsideInstance(c.ReadClipboard()) },
+			run: func(cv *canvas, c *ui.Context) { cv.replaceInsideInstance(c.Services().ReadClipboard()) },
 		},
 		{
 			id: "bringForward", keys: []shortcut{ignoring(plain(ui.KeyBracketRight), ui.Cmd|anyMods)},

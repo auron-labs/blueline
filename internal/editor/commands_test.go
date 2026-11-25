@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"blueline/internal/ble"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -26,5 +27,42 @@ func TestKeyPressRunsAtMostOneCommand(t *testing.T) {
 				t.Errorf("key %d with modifiers %d runs %v", key, mods, ids)
 			}
 		}
+	}
+}
+
+// Edit → Paste arrives as input between frames, where a frame's Context no
+// longer reads the clipboard.
+func TestPasteCommandAddsLayersCopiedFromAnotherDesign(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	prefs := appPrefs
+	t.Cleanup(func() { appPrefs = prefs })
+
+	src := ble.NewDocument()
+	src.SetDir(t.TempDir())
+	src.AddChild(nil, ble.NewNode("card", "rectangle", map[string]any{"name": "Copied card", "width": 40., "height": 40.}))
+	from := newCanvas(src)
+	from.Sel = []string{"card"}
+	raw, _, err := from.clipboardString()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	a, cleanup, err := newHarnessEditor("../../fixtures")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	before := len(a.cv.Doc.Children)
+	tt := ui.NewTester(a.view, 1440, 900)
+	canvas, ok := tt.Find("Design canvas")
+	if !ok {
+		t.Fatal("no canvas")
+	}
+	tt.ClickAt(canvas.X+8, canvas.Y+8)
+	tt.SetClipboard(raw)
+	tt.Command("paste")
+
+	if len(a.cv.Doc.Children) != before+1 || a.cv.Doc.Children[before].Name() != "Copied card" {
+		t.Fatalf("paste did not add the copied layer: %d -> %d, status %q", before, len(a.cv.Doc.Children), a.cv.Status)
 	}
 }

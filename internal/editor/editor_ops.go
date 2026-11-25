@@ -228,7 +228,7 @@ func (cv *canvas) editCommand(c *ui.Context, name string) bool {
 func (s *canvas) pasteAtSelection(c *ui.Context) {
 	if sel := s.SelectionNodes(); len(sel) == 1 {
 		if _, _, ok := s.slotTarget(sel[0]); ok {
-			s.pasteIntoSlot(c.ReadClipboard())
+			s.pasteIntoSlot(c.Services().ReadClipboard())
 			return
 		}
 	}
@@ -238,14 +238,17 @@ func (s *canvas) pasteAtSelection(c *ui.Context) {
 // paste inserts clipboard nodes under the current container; replace
 // first deletes the selection and puts the new nodes at its spot.
 // image files and raw PNG/SVG clipboard data import as layers.
+// Paste runs from input, between frames, where c itself no longer reads the
+// clipboard; its window's Services do.
 func (s *canvas) paste(c *ui.Context, replace bool) {
-	if files, err := mygo.Clipboard.ReadFiles(); err == nil && len(files) > 0 {
+	clip := c.Services()
+	if files, err := clip.ReadClipboardData(transfer.FileList, transfer.URIList).Files(); err == nil && len(files) > 0 {
 		for _, f := range files {
 			s.ImportPath(f)
 		}
 		return
 	}
-	if data, err := mygo.Clipboard.ReadFormat(transfer.PNG); err == nil && len(data) > 0 {
+	if data, err := clip.ReadClipboardData(transfer.PNG).Read(transfer.PNG); err == nil && len(data) > 0 {
 		tmp, err := os.CreateTemp("", "blueline-paste-*.png")
 		if err == nil {
 			tmp.Write(data)
@@ -257,7 +260,7 @@ func (s *canvas) paste(c *ui.Context, replace bool) {
 			return
 		}
 	}
-	s.pasteRaw(c.ReadClipboard(), replace)
+	s.pasteRaw(clip.ReadClipboard(), replace)
 }
 
 // pasteRaw pastes a serialized clipPayload string; SVG markup on the
