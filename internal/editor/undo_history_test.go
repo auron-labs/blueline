@@ -74,6 +74,19 @@ func (d *undoDesign) openFile(file string) *canvas {
 	return s
 }
 
+// mygo reads a design from the opened file, and its imports resolve against
+// that file's folder rather than the working directory.
+func TestReadDesignResolvesImportsBesideTheFile(t *testing.T) {
+	f, err := os.Open(filepath.Join("../../fixtures", "imports.ble"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if _, err := readDesign(f); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // writeSnapshot writes a snapshot as mygo's Write does, to file.
 func (d *undoDesign) writeSnapshot(snap *ble.Document, file string) {
 	d.t.Helper()

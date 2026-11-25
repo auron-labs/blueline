@@ -16,6 +16,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/egoist/mygo"
@@ -31,7 +32,13 @@ func readDesign(r io.Reader) (*ble.Document, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read design: %w", err)
 	}
-	d, err := ble.Parse(bytes.NewReader(data), "")
+	// Imports resolve against the folder of the file mygo opened; the bytes
+	// alone would resolve them against the working directory.
+	dir := ""
+	if f, ok := r.(*os.File); ok {
+		dir = filepath.Dir(f.Name())
+	}
+	d, err := ble.Parse(bytes.NewReader(data), dir)
 	if err != nil {
 		return nil, fmt.Errorf("read design: %w", err)
 	}
