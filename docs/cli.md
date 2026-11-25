@@ -28,7 +28,7 @@ agent:
 | Command | What it does |
 | --- | --- |
 | `validate <file.ble>` | Checks the schema and references. |
-| `repair <dir-or-file> [--dry-run]` | Fixes files that fail to load because of unescaped quotes in strings. See [Repair a design](#repair-a-design). |
+| `repair <dir-or-file>... [--dry-run]` | Fixes files that fail to load because of unescaped quotes in strings. See [Repair a design](#repair-a-design). |
 | `info <file.ble>` | Prints document statistics. |
 | `render <file.ble> -o out.png` | Rasterises the document. |
 | `export <file.ble> ...` | Exports to an image, PDF, SVG or HTML. See [Export](#export). |
@@ -61,10 +61,10 @@ The app checks the installed copy at launch and when Settings opens, without a d
 ## Repair a design
 
 ```sh
-blueline-cli repair <dir-or-file> [--dry-run]
+blueline-cli repair <dir-or-file>... [--dry-run]
 ```
 
-Fixes `.ble` and `.lib.ble` files that fail to open with an error such as `invalid character 'c' after object key:value pair` because a string holds unescaped double quotes, for example `"content":"Edit route "coder""`. Give it one file, or a folder: it checks the `.ble` and `.lib.ble` files in the folder (in its `.blueline` folder when it has one) and skips the ones that already load.
+Fixes `.ble` and `.lib.ble` files that fail to open with an error such as `invalid character 'c' after object key:value pair` because a string holds unescaped double quotes, for example `"content":"Edit route "coder""`. Give it files, folders, or both. A folder is checked shallowly: only the `.ble` and `.lib.ble` files directly in it (in its `.blueline` folder when it has one), not its subfolders. A file that is not a `.ble` file is skipped, so `blueline-cli repair *` works. Files that already load are skipped.
 
 Inside a string, a `"` ends the string only when the next character that is not whitespace or a comment is `,`, `}`, `]` or `:`; any other `"` is escaped as `\"`. Escapes already present are kept. A string that holds a quote followed by a comma, such as `"say "hi", ok"`, cannot be told apart from the end of the string, so such a file stays unrepaired.
 

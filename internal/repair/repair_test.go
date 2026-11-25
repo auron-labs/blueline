@@ -2,6 +2,7 @@ package repair
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/projectlock"
 	"os"
 	"path/filepath"
 	"strings"
@@ -95,6 +96,26 @@ func TestPlanApplyRepairsCorruptDesigns(t *testing.T) {
 				t.Errorf("status = %s", res.Status)
 			}
 		})
+	}
+}
+
+func TestApplyWaitsForProjectLock(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	dir := t.TempDir()
+	p := write(t, dir, "d.ble", doc(`Edit route "coder"`))
+	res, err := Plan(p)
+	if err != nil || res.Status != StatusRepairable {
+		t.Fatalf("plan = %+v, %v", res, err)
+	}
+	held, err := projectlock.Acquire(dir, projectlock.Holder{Kind: projectlock.KindTools})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(200*time.Millisecond, func() { _ = held.Release() })
+	if err := Apply(res, time.Now()); err != nil {
+		t.Fatalf("Apply did not wait for the lock: %v", err)
 	}
 }
 

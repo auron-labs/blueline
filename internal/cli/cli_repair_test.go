@@ -36,6 +36,14 @@ func TestRepairCommand(t *testing.T) {
 	if len(backups) != 1 {
 		t.Errorf("backups = %v", backups)
 	}
+	if err := os.WriteFile(filepath.Join(dir, "x.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stderr string
+	stdout, stderr, code = runCLI(t, "", "repair", filepath.Join(dir, "good.ble"), backups[0], filepath.Join(dir, "x.txt"))
+	if code != 0 || strings.Contains(stdout, ".bak-") || !strings.Contains(stdout, "good.ble: valid") {
+		t.Errorf("mixed paths: code %d, stdout %s, stderr %s", code, stdout, stderr)
+	}
 	if _, _, code := runCLI(t, "", "repair", filepath.Join(dir, "trunc.ble")); code != exitFailed {
 		t.Errorf("unrepairable: code %d", code)
 	}

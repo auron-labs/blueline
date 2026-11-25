@@ -15,19 +15,30 @@ import (
 func newRepairCmd() *cobra.Command {
 	var dryRun bool
 	cmd := &cobra.Command{
-		Use:   "repair <dir-or-file> [--dry-run]",
+		Use:   "repair <dir-or-file>... [--dry-run]",
 		Short: "Fix .ble files with unescaped quotes in their strings",
-		Long: `Checks a .ble or .lib.ble file, or the design files of a folder, and fixes
-those that fail to load because a string value holds unescaped double quotes.
-A repair is kept only when the result loads and validates; any other file is
+		Long: `Checks .ble and .lib.ble files, or the design files directly in a folder
+(not its subfolders), and fixes those that fail to load because a string
+value holds unescaped double quotes. A repair is kept only when the result loads and validates; any other file is
 left untouched and the reason is reported. Before a file is replaced, the
 project must not be open elsewhere and the original is copied to
-<file>.bak-<timestamp> beside it.`,
-		Args: cobra.ExactArgs(1),
+<file>.bak-<timestamp> beside it.
+
+Several paths may be given, so a shell glob such as * works: files that are not
+.ble files are skipped.`,
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			files, err := repair.Files(args[0])
-			if err != nil {
-				return failed(cmd.Name(), err)
+			var files []string
+			for _, arg := range args {
+				found, err := repair.Files(arg)
+				if err != nil {
+					return failed(cmd.Name(), err)
+				}
+				files = append(files, found...)
+			}
+			if len(files) == 0 {
+				fmt.Println("no .ble files to check")
+				return nil
 			}
 			now := time.Now()
 			bad := false

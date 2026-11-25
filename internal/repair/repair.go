@@ -25,6 +25,13 @@ const BackupTimeLayout = "20060102T150405"
 // contextRunes is how much of a changed string a Span shows.
 const contextRunes = 60
 
+// lockWait is how long Apply waits for a project another session holds, and
+// lockRetry how often it tries again.
+const (
+	lockWait  = 5 * time.Second
+	lockRetry = 25 * time.Millisecond
+)
+
 // Status is the outcome for one file.
 type Status string
 
@@ -232,7 +239,7 @@ func Apply(res *Result, now time.Time) error {
 	if res.Status != StatusRepairable {
 		return fmt.Errorf("%s: nothing to apply (%s)", res.Path, res.Status)
 	}
-	lock, err := projectlock.Acquire(projectRoot(res.Path), projectlock.Holder{Kind: projectlock.KindTools})
+	lock, err := acquireProject(projectRoot(res.Path))
 	if err != nil {
 		return err
 	}
@@ -257,6 +264,20 @@ func Apply(res *Result, now time.Time) error {
 	return nil
 }
 
+// acquireProject takes the project lock, waiting briefly for a holder to let go:
+// repairs of several files of one project, run in parallel, hold it only while
+// they write.
+func acquireProject(root string) (*projectlock.Lock, error) {
+	deadline := time.Now().Add(lockWait)
+	for {
+		lock, err := projectlock.Acquire(root, projectlock.Holder{Kind: projectlock.KindTools})
+		if err == nil || !projectlock.IsHeld(err) || time.Now().After(deadline) {
+			return lock, err
+		}
+		time.Sleep(lockRetry)
+	}
+}
+
 // projectRoot is the project a design file belongs to: the parent of a
 // .blueline folder, else the file's own folder.
 func projectRoot(path string) string {
@@ -267,15 +288,20 @@ func projectRoot(path string) string {
 	return dir
 }
 
-// Files lists the design files to check for target: the file itself, or the
-// .ble and .lib.ble files directly in a folder (in its .blueline folder when
-// it has one), libraries first so designs that import them are checked after.
+// Files lists the design files to check for target: the file itself when it is
+// a .ble file (any other file is skipped, so a shell glob such as * can be
+// passed whole), or the .ble and .lib.ble files directly in a folder (in its
+// .blueline folder when it has one), libraries first so designs that import
+// them are checked after.
 func Files(target string) ([]string, error) {
 	info, err := os.Stat(target)
 	if err != nil {
 		return nil, err
 	}
 	if !info.IsDir() {
+		if !isBle(target) {
+			return nil, nil
+		}
 		return []string{target}, nil
 	}
 	dir := target
@@ -288,7 +314,7 @@ func Files(target string) ([]string, error) {
 	}
 	var libs, designs []string
 	for _, e := range entries {
-		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".ble") {
+		if e.IsDir() || !isBle(e.Name()) {
 			continue
 		}
 		p := filepath.Join(dir, e.Name())
@@ -299,6 +325,10 @@ func Files(target string) ([]string, error) {
 		}
 	}
 	return append(libs, designs...), nil
+}
+
+func isBle(name string) bool {
+	return strings.EqualFold(filepath.Ext(name), ".ble")
 }
 
 func isDir(p string) bool {
