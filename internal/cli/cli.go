@@ -33,14 +33,23 @@ func exit(code int) error {
 }
 
 func newRootCmd() *cobra.Command {
+	var configFile string
 	root := &cobra.Command{
 		Use:     programName,
 		Short:   "Headless design editor commands",
 		Version: buildinfo.String(),
-		// Errors are reported by Run, which also picks the exit status.
-		SilenceErrors: true,
-		SilenceUsage:  true,
+		// Cobra reports usage errors: an unknown command or flag, or the wrong
+		// arguments. Past this point the arguments are valid and each command
+		// reports its own failures, so cobra stays quiet.
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			cmd.SilenceErrors, cmd.SilenceUsage = true, true
+			if err := applyConfig(cmd, configFile); err != nil {
+				return failed("config", err)
+			}
+			return nil
+		},
 	}
+	root.PersistentFlags().StringVar(&configFile, "config", "", "config file (default: config.yaml, .toml or .json in the Blueline app data folder)")
 	root.SetVersionTemplate(programName + " {{.Version}}\n")
 	root.AddCommand(
 		newValidateCmd(),
@@ -82,8 +91,13 @@ func Run(args []string) int {
 	if code, ok := errors.AsType[exitError](err); ok {
 		return int(code)
 	}
-	fmt.Fprintf(os.Stderr, "%s: %v\nRun '%s --help' for usage.\n", programName, err, cmd.CommandPath())
-	return 2
+	if cmd.SilenceErrors {
+		// Validation that cobra runs after PersistentPreRunE, such as a missing
+		// required flag. Print it as cobra would have.
+		cmd.PrintErrln(cmd.ErrPrefix(), err)
+		cmd.PrintErrln(cmd.UsageString())
+	}
+	return exitUsage
 }
 
 // loadDesign opens the design at path for a command that works on one file. A

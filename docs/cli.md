@@ -7,7 +7,21 @@ Blueline ships as two programs built from the same code:
 - `Blueline.app` (`cmd/blueline`) is the desktop app. It reads no command-line arguments.
 - `blueline-cli` (`cmd/blueline-cli`) runs every headless command.
 
-From source, run it with `go run ./cmd/blueline-cli <command>`. An unknown command or flag, or a missing argument, prints the problem and exits with status 2.
+From source, run it with `go run ./cmd/blueline-cli <command>`. An unknown command or flag, or a missing argument, prints the problem and the command's usage, and exits with status 2.
+
+## Configuration
+
+Any flag can take its default from the environment or a config file. A flag is named by its command and name: `serve --port` is the variable `BLUELINE_SERVE_PORT`, or `port` under `serve` in the file, and `daemon run --host` is `BLUELINE_DAEMON_RUN_HOST` or `host` under `run` under `daemon`. A flag on the command line wins over the environment, which wins over the file.
+
+The file is `config.yaml`, `config.toml` or `config.json` in Blueline's app data folder, or the file named by `--config`:
+
+```yaml
+serve:
+  host: 0.0.0.0
+  port: 7421
+agent:
+  agent: codex
+```
 
 ## Commands
 

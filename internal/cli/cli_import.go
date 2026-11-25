@@ -23,7 +23,7 @@ folder with a .blueline folder, else the current directory. --project names the
 project instead.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !cmd.Flags().Changed("project") {
+			if project == "" {
 				cwd, err := os.Getwd()
 				if err != nil {
 					return failed(cmd.Name(), err)

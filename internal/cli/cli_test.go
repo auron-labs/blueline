@@ -47,8 +47,8 @@ func TestRunDispatch(t *testing.T) {
 		{"short help flag", []string{"-h"}, 0, "Available Commands", ""},
 		{"version", []string{"version"}, 0, "blueline-cli ", ""},
 		{"version flag", []string{"--version"}, 0, "blueline-cli ", ""},
-		{"unknown command", []string{"exprot", "x.ble"}, 2, "", `blueline-cli: unknown command "exprot"`},
-		{"unknown flag", []string{"--bogus"}, 2, "", `blueline-cli: unknown flag: --bogus`},
+		{"unknown command", []string{"exprot", "x.ble"}, 2, "", `Error: unknown command "exprot"`},
+		{"unknown flag", []string{"--bogus"}, 2, "", `Error: unknown flag: --bogus`},
 		{"unknown command flag", []string{"info", "--bogus", "x.ble"}, 2, "", `unknown flag: --bogus`},
 		{"missing argument", []string{"validate"}, 2, "", "accepts 1 arg(s), received 0"},
 		{"missing required flag", []string{"interactive"}, 2, "", `required flag(s) "in" not set`},
@@ -65,8 +65,8 @@ func TestRunDispatch(t *testing.T) {
 			if !strings.Contains(errOut, tt.wantErr) {
 				t.Errorf("stderr %q lacks %q", errOut, tt.wantErr)
 			}
-			if tt.code == 2 && !strings.Contains(errOut, "--help") {
-				t.Errorf("stderr lacks usage hint: %q", errOut)
+			if tt.code == 2 && !strings.Contains(errOut, "--help") && !strings.Contains(errOut, "Usage:") {
+				t.Errorf("stderr lacks usage: %q", errOut)
 			}
 			if tt.code == 2 && out != "" {
 				t.Errorf("unexpected stdout %q", out)
@@ -122,5 +122,61 @@ func TestImportDefaultsToProjectRoot(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(filepath.Join(repo, ".blueline")); err != nil || len(entries) != 1 {
 		t.Fatalf("project root design folder: %v %v", entries, err)
+	}
+}
+
+func TestConfigSetsFlagDefaults(t *testing.T) {
+	good := filepath.Join(t.TempDir(), "d.ble")
+	if err := os.WriteFile(good, []byte(exportDoc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(cfg, []byte("export:\n  export-type: svg\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+
+	// The file sets the format; the environment beats the file; the command
+	// line beats both.
+	for _, tt := range []struct {
+		env, flag, want string
+	}{
+		{"", "", "<svg"},
+		{"html", "", "<html"},
+		{"html", "svg", "<svg"},
+	} {
+		if tt.env != "" {
+			t.Setenv("BLUELINE_EXPORT_EXPORT_TYPE", tt.env)
+		}
+		args := []string{"--config", cfg, "export", good, "-o", out}
+		if tt.flag != "" {
+			args = append(args, "-f", tt.flag)
+		}
+		if _, errOut, code := runCLI(t, "", args...); code != 0 {
+			t.Fatalf("%+v: code %d: %s", tt, code, errOut)
+		}
+		if b, err := os.ReadFile(out); err != nil || !strings.Contains(string(b), tt.want) {
+			t.Fatalf("%+v: output %q, %v", tt, b, err)
+		}
+	}
+}
+
+func TestConfigErrors(t *testing.T) {
+	dir := t.TempDir()
+	if _, errOut, code := runCLI(t, "", "--config", filepath.Join(dir, "missing.yaml"), "version"); code != 1 || !strings.Contains(errOut, "config:") {
+		t.Errorf("missing config file: code=%d err=%q", code, errOut)
+	}
+	bad := filepath.Join(dir, "bad.yaml")
+	if err := os.WriteFile(bad, []byte("serve:\n  port: nope\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, errOut, code := runCLI(t, "", "--config", bad, "serve", "--help"); code != 0 {
+		t.Errorf("help: code=%d err=%q", code, errOut)
+	}
+	if _, errOut, code := runCLI(t, "", "--config", bad, "daemon", "status"); code != 0 {
+		t.Errorf("unrelated command: code=%d err=%q", code, errOut)
+	}
+	if _, errOut, code := runCLI(t, "", "--config", bad, "serve"); code != 1 || !strings.Contains(errOut, "serve.port") {
+		t.Errorf("bad value: code=%d err=%q", code, errOut)
 	}
 }
