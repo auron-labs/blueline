@@ -177,10 +177,12 @@ func TestAgentACPActivityAndSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"call c1 mcp__blueline__execute running Add a card",
+		"call c1 mcp__blueline__execute running Add a card [Settings.ble]",
 		"call c1  done Tool call",
 		"call c2 mcp__blueline__save running Save",
 		"call c2  failed Tool call: disk full",
+		"thought new Plan the ",
+		"thought card",
 		"message new Added two ",
 		"message designs",
 	}
@@ -357,7 +359,7 @@ func serveTestACP(mode string) error {
 	finish := func(summary string) error {
 		if mode == "config" {
 			for _, update := range []map[string]any{
-				{"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "mcp__blueline__execute", "status": "in_progress", "rawInput": map[string]any{"description": "Add a card"}},
+				{"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "mcp__blueline__execute", "status": "in_progress", "rawInput": map[string]any{"description": "Add a card", "filePath": "/work/.blueline/Settings.ble"}},
 				{"sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed"},
 				{"sessionUpdate": "tool_call", "toolCallId": "c2", "title": "mcp__blueline__save", "status": "in_progress"},
 				{"sessionUpdate": "tool_call_update", "toolCallId": "c2", "status": "failed", "content": []map[string]any{{"type": "content", "content": map[string]any{"type": "text", "text": "disk full"}}}},
@@ -370,7 +372,8 @@ func serveTestACP(mode string) error {
 		split := strings.LastIndex(summary, " ") + 1
 		for _, chunk := range []struct{ session, kind, text string }{
 			{"other", "agent_message_chunk", "ignore unrelated session"},
-			{"test", "agent_thought_chunk", "ignore reasoning"},
+			{"test", "agent_thought_chunk", "Plan the "},
+			{"test", "agent_thought_chunk", "card"},
 			{"test", "agent_message_chunk", summary[:split]},
 			{"test", "agent_message_chunk", summary[split:]},
 		} {

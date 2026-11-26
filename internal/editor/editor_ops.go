@@ -118,6 +118,26 @@ type clipPayload struct {
 
 const clipType = "blueline-clipboard"
 
+// parse reads the payload's component origins and variables carried from
+// its document (defs), and its layers.
+func (p clipPayload) parse() (defs, nodes []*ble.Node, err error) {
+	for _, raw := range p.Defs {
+		n, err := ble.ParseNode(raw)
+		if err != nil {
+			return nil, nil, err
+		}
+		defs = append(defs, n)
+	}
+	for _, raw := range p.Nodes {
+		n, err := ble.ParseNode(raw)
+		if err != nil {
+			return nil, nil, err
+		}
+		nodes = append(nodes, n)
+	}
+	return defs, nodes, nil
+}
+
 // copySelection serializes the selected document nodes to the clipboard;
 // cut additionally deletes them.
 func (s *canvas) copySelection(cut bool) {
@@ -294,26 +314,12 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 	if parent == nil && idx < 0 {
 		parent = s.DrawParent()
 	}
-	// carried origins/variables from another document
-	var defNodes []*ble.Node
-	for _, rawD := range p.Defs {
-		dn, err := ble.ParseNode(rawD)
-		if err != nil {
-			s.Status = err.Error()
-			return
-		}
-		defNodes = append(defNodes, dn)
+	defNodes, parsed, err := p.parse()
+	if err != nil {
+		s.Status = err.Error()
+		return
 	}
-	var parsed []*ble.Node
-	for _, rawN := range p.Nodes {
-		n, err := ble.ParseNode(rawN)
-		if err != nil {
-			s.Status = err.Error()
-			return
-		}
-		parsed = append(parsed, n)
-	}
-	err := s.WS.Edit("Paste", func(d *ble.Document) error {
+	err = s.WS.Edit("Paste", func(d *ble.Document) error {
 		if parent != nil && parent.Doc() != d {
 			// remap parent to the transaction document
 			parent = d.Find(parent.ID)

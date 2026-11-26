@@ -21,6 +21,7 @@ type agentACPClient struct {
 	cancel    context.CancelCauseFunc
 	emit      func(Event)
 	messageID string          // the message chunks currently belong to
+	thinking  bool            // the latest update was a thought chunk
 	ctx       context.Context // the prompt's; ends when the turn is stopped
 	permit    Permit
 	tools     []string // the Blueline tools this turn's agent was given
@@ -36,7 +37,7 @@ func (c *agentACPClient) begin(ctx context.Context, cancel context.CancelCauseFu
 	defer c.mu.Unlock()
 	c.ctx, c.cancel, c.emit, c.permit, c.tools = ctx, cancel, req.OnEvent, req.Permit, req.Tools.Tools
 	c.text.Reset()
-	c.messageID, c.paused = "", false
+	c.messageID, c.thinking, c.paused = "", false, false
 	c.calls = map[acp.ToolCallId]acp.ToolCallUpdate{}
 }
 
@@ -91,12 +92,17 @@ func (c *agentACPClient) SessionUpdate(_ context.Context, notification acp.Sessi
 		if chunk.MessageId != nil {
 			id = string(*chunk.MessageId)
 		}
-		events = append(events, Event{Text: text, NewMessage: id != c.messageID})
-		c.messageID = id
+		events = append(events, Event{Text: text, NewMessage: id != c.messageID || c.thinking})
+		c.messageID, c.thinking = id, false
+	case update.AgentThoughtChunk != nil && update.AgentThoughtChunk.Content.Text != nil:
+		events = append(events, Event{Text: update.AgentThoughtChunk.Content.Text.Text, NewMessage: !c.thinking, Thought: true})
+		c.thinking = true
 	case update.ToolCall != nil:
+		c.thinking = false
 		c.rememberCall(update.ToolCall)
 		events = append(events, Event{Call: acpToolCall(update.ToolCall)})
 	case update.ToolCallUpdate != nil:
+		c.thinking = false
 		events = append(events, Event{Call: acpToolCallUpdate(update.ToolCallUpdate)})
 	}
 	c.mu.Unlock()
@@ -165,11 +171,16 @@ func acpToolCall(call *acp.SessionUpdateToolCall) *Call {
 	if call.Name != nil && *call.Name != "" {
 		name = *call.Name
 	}
-	return &Call{ID: string(call.ToolCallId), Name: name, Description: inputDescription(call.RawInput), Status: acpStatus(call.Status, ToolRunning), Error: acpFailure(call.Status, call.Content, call.RawOutput)}
+	described := inputCall(call.RawInput)
+	described.ID, described.Name = string(call.ToolCallId), name
+	described.Status, described.Error = acpStatus(call.Status, ToolRunning), acpFailure(call.Status, call.Content, call.RawOutput)
+	return &described
 }
 
 func acpToolCallUpdate(update *acp.SessionToolCallUpdate) *Call {
-	call := &Call{ID: string(update.ToolCallId), Description: inputDescription(update.RawInput)}
+	described := inputCall(update.RawInput)
+	call := &described
+	call.ID = string(update.ToolCallId)
 	if update.Name != nil {
 		call.Name = *update.Name
 	}
@@ -212,13 +223,11 @@ func acpFailure(status acp.ToolCallStatus, content []acp.ToolCallContent, output
 	return clipError(strings.Join(parts, "\n"))
 }
 
-func inputDescription(input any) string {
-	args, ok := input.(map[string]any)
-	if !ok {
-		return ""
-	}
-	description, _ := args["description"].(string)
-	return strings.TrimSpace(description)
+// inputCall is a call described by its decoded arguments.
+func inputCall(input any) Call {
+	args, _ := input.(map[string]any)
+	description, detail := describeArguments(args)
+	return Call{Description: description, Detail: detail}
 }
 
 // DiagnosticError is a failed ACP run with the agent process's log output.

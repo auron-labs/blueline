@@ -171,7 +171,7 @@ func HarnessAgent(fixtures string) (view func(*ui.Context), cleanup func(), err 
 	conversation := a.panel().conversation()
 	conversation.messages = append(conversation.messages,
 		agentMessage{Role: "You", Text: "Add a settings screen next to this one"},
-		agentMessage{Role: "Agent", Text: "Created settings.ble with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false)},
+		agentMessage{Role: "Agent", Text: "Created settings.ble with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false), took: 48 * time.Second, open: true},
 	)
 	return a.view, cleanup, nil
 }

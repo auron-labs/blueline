@@ -66,6 +66,8 @@ prompt=$(cat)
 test "$prompt" = 'A real request'
 echo ' Added two designs ' > "$output"
 echo '{"type":"thread.started","thread_id":"t"}'
+echo '{"type":"item.started","item":{"id":"r0","type":"reasoning","text":""}}'
+echo '{"type":"item.completed","item":{"id":"r0","type":"reasoning","text":"**Checking the project**"}}'
 echo '{"type":"item.completed","item":{"id":"i0","type":"agent_message","text":"Looking at the project."}}'
 echo '{"type":"item.started","item":{"id":"i1","type":"mcp_tool_call","server":"blueline","tool":"execute","arguments":{"description":"Add a sign-in card","input":"x"},"result":null,"error":null,"status":"in_progress"}}'
 echo '{"type":"item.completed","item":{"id":"i1","type":"mcp_tool_call","server":"blueline","tool":"execute","arguments":{"description":"Add a sign-in card","input":"x"},"result":{"content":[{"type":"text","text":"ok"}]},"error":null,"status":"completed"}}'
@@ -92,13 +94,14 @@ echo '{"type":"item.completed","item":{"id":"i5","type":"agent_message","text":"
 		t.Fatalf("successful run canceled request: %v", ctx.Err())
 	}
 	want := []string{
+		"thought new **Checking the project**",
 		"message new Looking at the project.",
 		"call i1 execute running Add a sign-in card",
 		"call i1 execute done Add a sign-in card",
 		"call i2 get_app_state running Get app state",
 		"call i2 get_app_state failed Get app state: Blueline is not running.",
-		"call i3 save running Save",
-		"call i3 save failed Save: read-only file system",
+		"call i3 save running Save [a.ble]",
+		"call i3 save failed Save [a.ble]: read-only file system",
 		"message new Added two designs",
 	}
 	if got := describeEvents(events); strings.Join(got, "\n") != strings.Join(want, "\n") {
@@ -112,10 +115,17 @@ func describeEvents(events []Event) []string {
 		switch {
 		case e.Call != nil:
 			line := "call " + e.Call.ID + " " + e.Call.Name + " " + string(e.Call.Status) + " " + e.Call.Label()
+			if e.Call.Detail != "" {
+				line += " [" + e.Call.Detail + "]"
+			}
 			if e.Call.Error != "" {
 				line += ": " + e.Call.Error
 			}
 			lines = append(lines, line)
+		case e.Thought && e.NewMessage:
+			lines = append(lines, "thought new "+e.Text)
+		case e.Thought:
+			lines = append(lines, "thought "+e.Text)
 		case e.NewMessage:
 			lines = append(lines, "message new "+e.Text)
 		default:

@@ -1,11 +1,12 @@
 package editor
 
-// Rendering of what the agent said and did during a turn.
+// Rendering of what the agent said, thought and did during a turn.
 
 import (
 	"blueline/internal/agent"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -13,65 +14,200 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
-const (
-	errorPreviewLines = 3
-	errorPreviewChars = 240
-)
-
-// agentSteps lists the agent's messages and tool calls in order. A failed
-// call shows its error, collapsed to a preview when it is long.
+// agentSteps lists the agent's messages, thoughts and tool calls in order.
+// Consecutive calls stack tightly.
 func (a *editorApp) agentSteps(c *ui.Context, steps []agentStep, key string, colors agentPalette, md *markdown.Options) {
-	for i := range steps {
-		step := &steps[i]
-		ui.Column(c.Key(fmt.Sprintf("%s-step-%d", key, i))).FillWidth().Gap(4).Children(func() {
-			if step.call == nil {
-				text, _ := linkDesigns(step.text, a.nav.designs, false)
-				markdown.View(c, text, md).FillWidth()
-				return
+	for i := 0; i < len(steps); {
+		step, k := &steps[i], c.Key(fmt.Sprintf("%s-step-%d", key, i))
+		switch {
+		case step.thought:
+			agentThought(k, step, colors)
+			i++
+		case step.call == nil:
+			text, _ := linkDesigns(step.text, a.nav.designs, false)
+			markdown.View(k, text, md).FillWidth()
+			i++
+		default:
+			calls := i
+			for i < len(steps) && steps[i].call != nil {
+				i++
 			}
-			glyph, tint, label := lucide.LoaderCircle(), colors.accent, colors.text
-			switch step.call.Status {
-			case agent.ToolDone:
-				glyph, tint, label = lucide.Check(), colors.muted, colors.secondary
-			case agent.ToolFailed:
-				glyph, tint, label = lucide.X(), c.Theme().Danger, colors.secondary
-			}
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, glyph).Size(12, 12).TextColor(tint)
-				components.Text(c, step.call.Label()).Font(monoFont).Grow(1).MinWidth(0).Wrap().FontSize(12).TextColor(label)
-			})
-			if step.call.Status != agent.ToolFailed {
-				return
-			}
-			details := step.call.Error
-			if details == "" {
-				details = "The tool call failed."
-			}
-			preview, clipped := errorPreview(details)
-			if step.expanded || !clipped {
-				preview = details
-			}
-			components.Text(c, preview).Wrap().FontSize(11).TextColor(c.Theme().Danger)
-			if clipped {
-				label := "Show details"
-				if step.expanded {
-					label = "Show less"
+			ui.Column(k).FillWidth().Gap(2).Children(func() {
+				for j := range steps[calls:i] {
+					agentCall(c.Key(fmt.Sprintf("call-%d", j)), &steps[calls+j], colors)
 				}
-				components.Button(c, label, components.ButtonSecondary).Label(label + " for " + step.call.Label()).OnClick(func() { step.expanded = !step.expanded })
-			}
-		})
+			})
+		}
 	}
 }
 
-func errorPreview(details string) (string, bool) {
-	lines := strings.Split(details, "\n")
-	preview := strings.Join(lines[:min(len(lines), errorPreviewLines)], "\n")
-	clipped := len(lines) > errorPreviewLines
-	if len(preview) > errorPreviewChars {
-		preview, clipped = strings.ToValidUTF8(preview[:errorPreviewChars], ""), true
+// agentThought is the agent's reasoning: open while it arrives, then
+// collapsed to how long it took.
+func agentThought(c *ui.Context, step *agentStep, colors agentPalette) {
+	open := step.thinking != step.toggled
+	label, tint := "Thinking…", colors.secondary
+	if !step.thinking {
+		label, tint = "Thought for "+formatTook(step.took), colors.muted
 	}
-	if clipped {
-		preview += "…"
+	chevron := lucide.ChevronRight()
+	if open {
+		chevron = lucide.ChevronDown()
 	}
-	return preview, clipped
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		components.Button(c.Key("toggle"), "", components.ButtonGhost).Label(label).Height(24).Padding(0, 4, 0, 0).Radius(6).Justify(ui.Start).
+			OnClick(func() { step.toggled = !step.toggled }).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				components.Icon(c, lucide.Brain()).Size(14, 14).TextColor(colors.muted)
+				components.Text(c, label).FontSize(13).TextColor(tint).SingleLine()
+				components.Icon(c, chevron).Size(12, 12).TextColor(colors.muted)
+			})
+		})
+		if !open || strings.TrimSpace(step.text) == "" {
+			return
+		}
+		quiet := &markdown.Options{ShareSelection: true, Theme: &markdown.Theme{FontSize: 13, LineHeight: 1.45, Text: colors.muted}}
+		ui.Column(c).FillWidth().Padding(2, 0, 2, 12).Border(1, colors.outline).BorderWidth(0, 0, 0, 1).Children(func() {
+			markdown.View(c, strings.TrimSpace(step.text), quiet).FillWidth()
+		})
+	})
+}
+
+// agentCall is one tool call: what it does, what it acts on, and how it
+// stands. A failed call shows its error until the person collapses it.
+func agentCall(c *ui.Context, step *agentStep, colors agentPalette) {
+	call := step.call
+	failed := call.Status == agent.ToolFailed
+	open := failed && !step.toggled
+	status, tint, label := lucide.LoaderCircle(), colors.accent, colors.text
+	switch {
+	case open:
+		status, tint = lucide.ChevronDown(), colors.muted
+	case failed:
+		status, tint, label = lucide.CircleX(), c.Theme().Danger, colors.secondary
+	case call.Status == agent.ToolDone:
+		status, tint, label = lucide.Check(), colors.muted, colors.secondary
+	}
+	content := func() {
+		ui.Row(c).FillWidth().Height(24).Gap(8).AlignItems(ui.Center).Children(func() {
+			components.Icon(c, toolIcon(call)).Size(14, 14).TextColor(colors.muted)
+			components.Text(c, call.Label()).FontSize(13).TextColor(label).MinWidth(0).Shrink(1).SingleLine()
+			if call.Detail != "" {
+				components.Text(c, call.Detail).Font(monoFont).FontSize(12).TextColor(colors.muted).MinWidth(0).Shrink(1).SingleLine()
+			}
+			ui.Row(c).Grow(1)
+			components.Icon(c, status).Size(12, 12).TextColor(tint)
+		})
+	}
+	ui.Column(c).FillWidth().Gap(4).Children(func() {
+		if !failed {
+			content()
+			return
+		}
+		action := "Hide error of "
+		if !open {
+			action = "Show error of "
+		}
+		components.Button(c.Key("toggle"), "", components.ButtonGhost).Label(action + call.Label()).FillWidth().Height(24).Padding(0).Radius(6).Justify(ui.Start).
+			OnClick(func() { step.toggled = !step.toggled }).Children(content)
+		if !open {
+			return
+		}
+		details := call.Error
+		if details == "" {
+			details = "The tool call failed."
+		}
+		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).Radius(6).Background(colors.raised).Children(func() {
+			components.Icon(c, lucide.CircleX()).Size(14, 14).TextColor(c.Theme().Danger)
+			components.Text(c, details).Font(monoFont).FontSize(12).LineHeight(1.5).TextColor(colors.secondary).Grow(1).MinWidth(0).Wrap()
+		})
+	})
+}
+
+// toolIcon shows what kind of tool a call is.
+func toolIcon(call *agent.Call) *ui.SVG {
+	switch strings.ToLower(call.Tool()) {
+	case "execute":
+		return lucide.PencilRuler()
+	case "read_skill":
+		return lucide.BookOpen()
+	case "get_style":
+		return lucide.Palette()
+	case "get_screenshot":
+		return lucide.ScanEye()
+	case "check_design":
+		return lucide.ListChecks()
+	case "save":
+		return lucide.Save()
+	case "grep", "glob", "read", "search":
+		return lucide.Search()
+	}
+	return lucide.Wrench()
+}
+
+// agentWorked is the divider above a finished turn's reply: how long the
+// agent worked and how many tools it used, opening the steps it took.
+func agentWorked(c *ui.Context, message *agentMessage, colors agentPalette) {
+	tools := 0
+	for _, step := range message.Steps {
+		if step.call != nil {
+			tools++
+		}
+	}
+	var parts []string
+	if message.took > 0 {
+		parts = append(parts, "Worked for "+formatTook(message.took))
+	}
+	switch {
+	case tools == 1:
+		parts = append(parts, "1 tool")
+	case tools > 1:
+		parts = append(parts, fmt.Sprintf("%d tools", tools))
+	}
+	if len(parts) == 0 {
+		parts = append(parts, "Steps")
+	}
+	label := strings.Join(parts, " · ")
+	row := func() {
+		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Grow(1).Height(1).Background(colors.line)
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+				components.Text(c, label).FontSize(12).TextColor(colors.muted).SingleLine()
+				if len(message.Steps) > 0 {
+					chevron := lucide.ChevronRight()
+					if message.open {
+						chevron = lucide.ChevronDown()
+					}
+					components.Icon(c, chevron).Size(12, 12).TextColor(colors.muted)
+				}
+			})
+			ui.Row(c).Grow(1).Height(1).Background(colors.line)
+		})
+	}
+	if len(message.Steps) == 0 {
+		row()
+		return
+	}
+	action := "Show steps: "
+	if message.open {
+		action = "Hide steps: "
+	}
+	components.Button(c.Key("worked"), "", components.ButtonGhost).Label(action + label).FillWidth().Height(24).Padding(0).
+		OnClick(func() { message.open = !message.open }).Children(row)
+}
+
+// formatTook is a duration to the second, as "6s", "1m 12s" or "1h 4m";
+// anything shorter than a second shows as a second.
+func formatTook(d time.Duration) string {
+	s := max(int(d.Round(time.Second)/time.Second), 1)
+	switch {
+	case s < 60:
+		return fmt.Sprintf("%ds", s)
+	case s < 3600 && s%60 == 0:
+		return fmt.Sprintf("%dm", s/60)
+	case s < 3600:
+		return fmt.Sprintf("%dm %ds", s/60, s%60)
+	case s%3600 < 60:
+		return fmt.Sprintf("%dh", s/3600)
+	}
+	return fmt.Sprintf("%dh %dm", s/3600, s%3600/60)
 }

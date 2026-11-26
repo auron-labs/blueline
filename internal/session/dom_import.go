@@ -282,7 +282,16 @@ func (s *Session) ImportDOMCapture(capture *DOMCapture, x, y float64) (DOMImport
 // FreeSpot is the top-left for imported content: level with and to the right
 // of what is already on the canvas, or the origin on an empty canvas.
 func (s *Session) FreeSpot() (x, y float64) {
-	if s.DrawParent() != nil || len(s.Layout().Roots) == 0 {
+	if s.DrawParent() != nil {
+		return 0, 0
+	}
+	return s.TopLevelFreeSpot()
+}
+
+// TopLevelFreeSpot is a point to the right of the design's top-level layers,
+// level with the highest of them, or the origin in an empty design.
+func (s *Session) TopLevelFreeSpot() (x, y float64) {
+	if len(s.Layout().Roots) == 0 {
 		return 0, 0
 	}
 	right, top := math.Inf(-1), math.Inf(1)

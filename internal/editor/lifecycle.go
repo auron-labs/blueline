@@ -134,6 +134,16 @@ func Run(notice string) error {
 	mygo.Theme.SetSource(mygo.ThemeSource(appPrefs.Appearance))
 
 	mygo.App.SetName("Blueline")
+	// On Linux and Windows, opening a design from the file manager starts the
+	// app again; the running app opens it instead.
+	if !mygo.App.RequestSingleInstanceLock() {
+		return nil
+	}
+	mygo.App.OnSecondInstance(func([]string, string) {
+		w := openAppWindow()
+		w.win.Show()
+		w.win.Focus()
+	})
 	moveLegacyHistory()
 
 	items := []*mygo.MenuItem{}

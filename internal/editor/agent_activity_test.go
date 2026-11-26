@@ -5,49 +5,54 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/toolhost"
 	"context"
-	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
-func TestAgentActivityStreamsAndKeepsFailureDetails(t *testing.T) {
+func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	a.agent.running, a.agent.turn = true, "turn"
-	for _, event := range []agent.Event{
+	start := time.Now().Add(-time.Minute)
+	a.agent.running, a.agent.turn, a.agent.started, a.agent.activity = true, "turn", start, start
+	at := func(seconds int) time.Time { return start.Add(time.Duration(seconds) * time.Second) }
+	for i, event := range []agent.Event{
+		{Text: "Plan the ", NewMessage: true, Thought: true},
+		{Text: "card.", Thought: true},
 		{Text: "Looking at ", NewMessage: true},
 		{Text: "the project."},
 		{Call: &agent.Call{ID: "1", Name: "mcp__blueline__get_app_state", Status: agent.ToolRunning}},
 		{Call: &agent.Call{ID: "1", Status: agent.ToolDone}},
-		{Call: &agent.Call{ID: "2", Name: "execute", Description: "Add a sign-in card", Status: agent.ToolRunning}},
-		{Call: &agent.Call{ID: "2", Status: agent.ToolFailed, Error: "node frame-1 not found\n" + strings.Repeat("stack line\n", 8)}},
-		{Text: "That edit failed.", NewMessage: true},
+		{Call: &agent.Call{ID: "2", Name: "execute", Description: "Add a sign-in card", Detail: "Settings.ble", Status: agent.ToolRunning}},
+		{Call: &agent.Call{ID: "2", Status: agent.ToolFailed, Error: "node frame-1 not found"}},
+		{Text: "Retry with ", NewMessage: true, Thought: true},
 	} {
-		a.agent.apply(event)
+		a.agent.apply(event, at(2*i+2))
 	}
 	live := a.agent.live
-	if len(live) != 4 || live[0].text != "Looking at the project." || live[1].call.Label() != "Get app state" || live[1].call.Status != agent.ToolDone ||
-		live[2].call.Label() != "Add a sign-in card" || live[2].call.Status != agent.ToolFailed {
+	if len(live) != 5 || !live[0].thought || live[0].text != "Plan the card." || live[0].took != 6*time.Second || live[0].thinking ||
+		live[1].text != "Looking at the project." || live[2].call.Label() != "Get app state" || live[2].call.Status != agent.ToolDone ||
+		live[3].call.Status != agent.ToolFailed || !live[4].thinking || live[4].started != at(16) {
 		t.Fatalf("steps=%+v", live)
 	}
 
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
-	for _, want := range []string{"Looking at the project.", "Get app state", "Add a sign-in card", "node frame-1 not found"} {
+	for _, want := range []string{"Thought for 6s", "Looking at the project.", "Get app state", "Add a sign-in card", "Settings.ble", "node frame-1 not found", "Thinking…", "Retry with"} {
 		if !tt.HasText(want) {
 			t.Fatalf("live view missing %q: %v", want, tt.Texts())
 		}
 	}
-	if strings.Count(strings.Join(tt.Texts(), "\n"), "stack line") > 2 {
-		t.Fatalf("long error was not collapsed: %v", tt.Texts())
+	if tt.HasText("Plan the card.") {
+		t.Fatal("a finished thought is open")
 	}
-	if err := tt.Click("Show details for Add a sign-in card"); err != nil {
+	if err := tt.Click("Hide error of Add a sign-in card"); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Count(strings.Join(tt.Texts(), "\n"), "stack line"); got != 8 {
-		t.Fatalf("expanded error shows %d stack lines", got)
+	if tt.HasText("node frame-1 not found") {
+		t.Fatal("collapsed error still shown")
 	}
 
-	// The finished turn keeps its steps with the closing message.
+	// The finished turn keeps its steps behind how long it worked.
 	h := newTestHost(nil)
 	saved := appTools
 	appTools = h
@@ -55,14 +60,31 @@ func TestAgentActivityStreamsAndKeepsFailureDetails(t *testing.T) {
 	token, _, _ := h.StartTurn(context.Background(), toolhost.TurnStart{Design: "/tmp/x.ble", Request: "tidy"})
 	a.agent.turn = token
 	conversation := a.agent.conversation()
+	a.agent.apply(agent.Event{Text: "That edit failed.", NewMessage: true}, time.Now())
 	a.finishAgent(context.Background(), conversation, token, "That edit failed.", nil)
 	message := conversation.messages[len(conversation.messages)-1]
-	if message.Text != "That edit failed." || len(message.Steps) != 3 || a.agent.live != nil {
+	if message.Text != "That edit failed." || len(message.Steps) != 5 || message.Steps[4].thinking || message.took <= 0 || a.agent.live != nil {
 		t.Fatalf("message=%+v live=%v", message, a.agent.live)
 	}
 	tt.Frame()
-	if !tt.HasText("Add a sign-in card") || !tt.HasText("That edit failed.") {
-		t.Fatalf("finished transcript lost its steps: %v", tt.Texts())
+	if tt.HasText("Add a sign-in card") || !tt.HasText("That edit failed.") || !tt.HasText("2 tools") {
+		t.Fatalf("finished transcript: %v", tt.Texts())
+	}
+	if err := tt.Click("Show steps: Worked for " + formatTook(message.took) + " · 2 tools"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Add a sign-in card") {
+		t.Fatalf("opened steps missing: %v", tt.Texts())
+	}
+}
+
+func TestFormatTook(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		200 * time.Millisecond: "1s", 6 * time.Second: "6s", 72 * time.Second: "1m 12s", 2 * time.Minute: "2m", 61 * time.Minute: "1h 1m", time.Hour: "1h",
+	} {
+		if got := formatTook(d); got != want {
+			t.Errorf("%v: got %q, want %q", d, got, want)
+		}
 	}
 }
 
@@ -79,6 +101,8 @@ func TestClosingMessage(t *testing.T) {
 		{"only tools", []agentStep{call}, "summary", 1},
 		{"ends with a message", []agentStep{say("first"), call, say("last ")}, "last", 2},
 		{"ends on a tool call", []agentStep{say("first"), call}, "", 2},
+		{"ends on a thought", []agentStep{say("first"), {text: "hmm", thought: true}}, "", 2},
+		{"only thoughts", []agentStep{{text: "hmm", thought: true}}, "summary", 1},
 	} {
 		text, rest := closingMessage(tc.steps, "summary")
 		if text != tc.want || len(rest) != tc.rest {

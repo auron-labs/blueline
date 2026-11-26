@@ -29,6 +29,7 @@ type catalogueState struct {
 	matrixAxis                                    string
 	initialized                                   bool
 	revealNotes                                   bool
+	picking                                       string // key of the token value whose colour picker is open
 }
 
 type catalogueDraft struct{ value, source, err string }
@@ -574,34 +575,76 @@ func (a *editorApp) tokenValueField(c *ui.Context, name string, theme ble.Theme,
 		suffix.WriteString("/" + axis + "=" + theme[axis])
 	}
 	key += suffix.String()
-	a.editCatalogueField(c, key, "Value "+name+" "+themeLabel(theme), tokenString(value), false, false, func(text string) error {
-		value, err := parseCatalogueValue(a.cv.Doc, a.cv.Doc.Variables[name].Type, text)
-		if err != nil {
-			return err
-		}
-		err = a.catalogueEdit("Set token value", key, func(d *ble.Document) error {
+	label := "Value " + name + " " + themeLabel(theme)
+	set := func(value any) error {
+		return a.catalogueEdit("Set token value", key, func(d *ble.Document) error {
 			if err := d.SetVariableThemeValue(name, theme, value); err != nil {
 				return err
 			}
 			_, err := d.Eval("$"+name, theme)
 			return err
 		})
-		if err == nil {
-			raw, _ := a.cv.Doc.VariableValue(name, theme)
-			a.catalogue.fields[key].source = tokenString(raw)
-		}
-		return err
-	})
+	}
 	resolved, err := d.Eval("$"+name, theme)
+	_, alias := ble.VarName(value)
+	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+		// A colour shows its swatch in the field; one of its own (not an
+		// alias, which picking would unlink) opens the colour picker.
+		if col, ok := render.ParseColor(tokenString(resolved)); ok && err == nil && d.Variables[name].Type == "color" {
+			if alias {
+				ui.Box(c).Size(18, 18).Radius(4).Border(1, appPalette(c).border).Background(col)
+			} else {
+				a.tokenColorPicker(c, key, label+" colour", col, func(picked ui.Color) {
+					if set(colorHex(picked)) == nil {
+						a.catalogue.fields[key].source = colorHex(picked)
+					}
+				})
+			}
+		}
+		a.editCatalogueField(c, key, label, tokenString(value), false, false, func(text string) error {
+			value, err := parseCatalogueValue(a.cv.Doc, a.cv.Doc.Variables[name].Type, text)
+			if err != nil {
+				return err
+			}
+			err = set(value)
+			if err == nil {
+				raw, _ := a.cv.Doc.VariableValue(name, theme)
+				a.catalogue.fields[key].source = tokenString(raw)
+			}
+			return err
+		})
+	})
 	if err != nil {
 		components.Text(c, err.Error()).FontSize(10).Wrap().TextColor(c.Theme().Danger)
 		return
 	}
-	if _, alias := ble.VarName(value); alias {
+	if alias {
 		components.Text(c, "→ "+tokenString(resolved)).FontSize(11).TextColor(appPalette(c).muted).Wrap()
 	}
 	if sample {
 		a.tokenSample(c, name, resolved)
+	}
+}
+
+// tokenColorPicker is a colour token value's swatch, which opens a colour
+// picker below it; set receives each colour picked.
+func (a *editorApp) tokenColorPicker(c *ui.Context, key, label string, col ui.Color, set func(ui.Color)) {
+	open := a.catalogue.picking == key
+	swatch := components.Button(c.Key("swatch-"+key), "", components.ButtonGhost).Label(label).Size(18, 18).Padding(0).Radius(4).
+		Background(col).Border(1, appPalette(c).border).OnClick(func() {
+		if open {
+			a.catalogue.picking = ""
+		} else {
+			a.catalogue.picking = key
+		}
+	})
+	ui.Popover(c, swatch, &open, func() {
+		if ui.ColorPicker(c.Key("picker-"+key), &col).Changed() {
+			set(col)
+		}
+	})
+	if !open && a.catalogue.picking == key {
+		a.catalogue.picking = ""
 	}
 }
 
@@ -616,11 +659,9 @@ func themeLabel(theme ble.Theme) string {
 	return strings.Join(parts, " · ")
 }
 
+// tokenSample shows a number token's size; a colour shows in its value field.
 func (a *editorApp) tokenSample(c *ui.Context, name string, value any) {
 	if variable := a.cv.Doc.Variables[name]; variable != nil && variable.Type == "color" {
-		if color, ok := render.ParseColor(tokenString(value)); ok {
-			ui.Box(c).Height(24).FillWidth().Radius(4).Background(color).Border(1, appPalette(c).border)
-		}
 		return
 	}
 	if number, ok := ble.Number(value); ok {

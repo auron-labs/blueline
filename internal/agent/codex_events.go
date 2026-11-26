@@ -1,7 +1,7 @@
 package agent
 
-// Codex's `exec --json` prints one JSON event per line. Only agent messages
-// and MCP tool calls are reported; everything else is ignored.
+// Codex's `exec --json` prints one JSON event per line. Only agent messages,
+// reasoning and MCP tool calls are reported; everything else is ignored.
 
 import (
 	"bufio"
@@ -78,8 +78,14 @@ func (ev codexEvent) dispatch(emit func(Event)) string {
 			if text := strings.TrimSpace(item.Text); text != "" {
 				emit(Event{Text: text, NewMessage: true})
 			}
+		case "reasoning":
+			// Reasoning arrives whole when it completes.
+			if text := strings.TrimSpace(item.Text); text != "" && ev.Type == "item.completed" {
+				emit(Event{Text: text, NewMessage: true, Thought: true})
+			}
 		case "mcp_tool_call":
-			call := Call{ID: item.ID, Name: item.Tool, Description: argumentDescription(item.Arguments), Status: ToolRunning}
+			call := argumentCall(item.Arguments)
+			call.ID, call.Name, call.Status = item.ID, item.Tool, ToolRunning
 			switch item.Status {
 			case "completed":
 				call.Status = ToolDone
@@ -113,14 +119,11 @@ func (item codexItem) failure() string {
 	return strings.Join(parts, "\n")
 }
 
-func argumentDescription(raw json.RawMessage) string {
-	var args struct {
-		Description string `json:"description"`
-	}
-	if json.Unmarshal(raw, &args) != nil {
-		return ""
-	}
-	return strings.TrimSpace(args.Description)
+// argumentCall is a call described by its JSON arguments.
+func argumentCall(raw json.RawMessage) Call {
+	var args map[string]any
+	_ = json.Unmarshal(raw, &args)
+	return inputCall(args)
 }
 
 func readLine(r *bufio.Reader, limit int) ([]byte, error) {

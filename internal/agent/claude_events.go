@@ -1,7 +1,7 @@
 package agent
 
 // Claude Code's `--output-format stream-json` prints one JSON event per line.
-// Streamed text, tool calls and their results are reported; a `result` event
+// Streamed text, thinking, tool calls and their results are reported; a `result` event
 // ends the turn. Everything else is ignored.
 
 import (
@@ -13,6 +13,7 @@ import (
 type claudeBlock struct {
 	Type      string          `json:"type"`
 	Text      string          `json:"text"`
+	Thinking  string          `json:"thinking"`
 	ID        string          `json:"id"`
 	Name      string          `json:"name"`
 	Input     json.RawMessage `json:"input"`
@@ -36,8 +37,9 @@ type claudeEvent struct {
 		Type         string      `json:"type"`
 		ContentBlock claudeBlock `json:"content_block"`
 		Delta        struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			Thinking string `json:"thinking"`
 		} `json:"delta"`
 	} `json:"event"`
 }
@@ -48,8 +50,8 @@ type claudeTurn struct {
 	refuse    func(requestID string) // answers a control request of the CLI's, if set
 	sessionID string                 // the session the CLI reported
 	started   bool                   // the CLI has reported anything for this turn
-	newBlock  bool                   // the next streamed text starts a new message
-	streamed  bool                   // text of the message in progress was already reported
+	newBlock  bool                   // the next streamed text or thinking starts a new block
+	streamed  bool                   // text or thinking of the message in progress was already reported
 	last      string                 // text of the latest assistant message
 	reply     string
 	failure   error
@@ -100,16 +102,22 @@ func (t *claudeTurn) stream(ev claudeEvent) {
 	case "content_block_start":
 		block := ev.Event.ContentBlock
 		switch block.Type {
-		case "text":
+		case "text", "thinking":
 			t.newBlock = true
 		case "tool_use":
 			t.report(Event{Call: &Call{ID: block.ID, Name: block.Name, Status: ToolRunning}})
 		}
 	case "content_block_delta":
-		if ev.Event.Delta.Type == "text_delta" && ev.Event.Delta.Text != "" {
-			t.report(Event{Text: ev.Event.Delta.Text, NewMessage: t.newBlock})
-			t.newBlock, t.streamed = false, true
+		delta := ev.Event.Delta
+		switch {
+		case delta.Type == "text_delta" && delta.Text != "":
+			t.report(Event{Text: delta.Text, NewMessage: t.newBlock})
+		case delta.Type == "thinking_delta" && delta.Thinking != "":
+			t.report(Event{Text: delta.Thinking, NewMessage: t.newBlock, Thought: true})
+		default:
+			return
 		}
+		t.newBlock, t.streamed = false, true
 	}
 }
 
@@ -125,8 +133,14 @@ func (t *claudeTurn) assistant(blocks []claudeBlock) {
 			if !t.streamed {
 				t.report(Event{Text: text, NewMessage: true})
 			}
+		case "thinking":
+			if text := strings.TrimSpace(block.Thinking); text != "" && !t.streamed {
+				t.report(Event{Text: text, NewMessage: true, Thought: true})
+			}
 		case "tool_use":
-			t.report(Event{Call: &Call{ID: block.ID, Name: block.Name, Description: argumentDescription(block.Input), Status: ToolRunning}})
+			call := argumentCall(block.Input)
+			call.ID, call.Name, call.Status = block.ID, block.Name, ToolRunning
+			t.report(Event{Call: &call})
 		}
 	}
 	t.streamed = false

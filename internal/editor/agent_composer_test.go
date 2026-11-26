@@ -2,6 +2,7 @@ package editor
 
 import (
 	"testing"
+	"time"
 
 	"blueline/internal/ble"
 
@@ -52,5 +53,41 @@ func TestAgentComposerEnterSendsInsteadOfBreakingTheLine(t *testing.T) {
 	tt.Frame()
 	if a.agent.prompt != "hello" {
 		t.Fatalf("Enter changed the prompt to %q", a.agent.prompt)
+	}
+}
+
+func TestAgentComposerDoubleEscapeStopsTheTurn(t *testing.T) {
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	stopped := false
+	a.agent.running, a.agent.cancel = true, func() { stopped = true }
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
+	tt.Frame()
+	if err := tt.Click("Message to agent"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if stopped {
+		t.Fatal("one Esc stopped the turn")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !stopped || !tt.HasText("Stopping…") {
+		t.Fatalf("second Esc did not stop the turn: %v", tt.Texts())
+	}
+}
+
+func TestAgentEscapesFarApartDoNotStop(t *testing.T) {
+	stopped := false
+	p := &agentPanel{running: true, cancel: func() { stopped = true }}
+	now := time.Now()
+	p.escapeKey(now)
+	p.escapeKey(now.Add(doubleEscape + time.Millisecond))
+	if stopped {
+		t.Fatal("Esc presses far apart stopped the turn")
+	}
+	p.escapeKey(now.Add(doubleEscape + 100*time.Millisecond))
+	if !stopped {
+		t.Fatal("a quick second Esc did not stop the turn")
 	}
 }
