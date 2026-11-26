@@ -91,6 +91,7 @@ type agentPanel struct {
 	turn                               string             // tool host token of the running turn
 	live                               []agentStep        // activity of the running turn so far
 	started, activity                  time.Time          // when the running turn started and last reported activity
+	escaped                            time.Time          // when Esc was last pressed in the message field of the running turn
 	options                            agent.Options      // models and efforts of the selected provider
 	optionsFor                         string             // provider whose options are loaded or loading
 	loadingOptions                     bool               // the provider is still reporting its models
@@ -323,6 +324,34 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversa
 	})
 }
 
+// stopTurn asks the running turn to stop; its edits so far stay.
+func (p *agentPanel) stopTurn() {
+	if p.cancel != nil {
+		p.cancel()
+		p.pending = nil
+		p.notice = "Stopping…"
+	}
+}
+
+// doubleEscape is how soon a second Esc in the message field must follow the
+// first to stop the running turn.
+const doubleEscape = 500 * time.Millisecond
+
+// escapeKey stops the running turn when Esc is pressed twice in quick
+// succession, reporting whether it handled the key.
+func (p *agentPanel) escapeKey(now time.Time) bool {
+	if !p.running {
+		return false
+	}
+	if !p.escaped.IsZero() && now.Sub(p.escaped) <= doubleEscape {
+		p.escaped = time.Time{}
+		p.stopTurn()
+		return true
+	}
+	p.escaped = now
+	return true
+}
+
 // stop ends the panel's running turn when its window closes.
 func (p *agentPanel) stop() {
 	p.closed = true
@@ -355,8 +384,11 @@ func (a *editorApp) sendBlocked() bool {
 
 // composerKey sends on Enter (or Cmd/Ctrl+Enter) with the same guards as the
 // send button, unless Enter picks from the skill or @ menu. Shift+Enter breaks
-// the line, continuing a list the line belongs to.
+// the line, continuing a list the line belongs to. Esc twice stops a running turn.
 func (a *editorApp) composerKey(k ui.TextKey) bool {
+	if k.Key == ui.KeyEscape && k.Mods == 0 && a.panel().escapeKey(time.Now()) {
+		return true
+	}
 	if k.Key == ui.KeyEnter && k.Mods&(ui.Cmd|ui.Ctrl) != 0 {
 		a.sendFromComposer()
 		return true
