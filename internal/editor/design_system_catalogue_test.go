@@ -139,6 +139,16 @@ func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 	if got, _ := a.cv.Doc.Eval("$color.brand", ble.Theme{"mode": "Light"}); got != "#8844CC" {
 		t.Fatal(got)
 	}
+	if err := tt.Click("Value color.brand mode=Light colour"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Green"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := a.cv.Doc.Eval("$color.brand", ble.Theme{"mode": "Light"}); got != "#22C55E" {
+		t.Fatalf("picked colour = %v", got)
+	}
+	tt.Key(0, ui.KeyEscape)
 	if err := tt.Click("Notes color.brand"); err != nil {
 		t.Fatal(err)
 	}
