@@ -11,6 +11,7 @@ import (
 	"blueline/internal/errreport"
 	"blueline/internal/projects"
 	"errors"
+	"log"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -78,7 +79,17 @@ func tabKeyFor(path string) (key, name string) {
 	if project := projects.ForDocument(registered, path); project != nil {
 		return ble.CanonicalDocumentPath(project.Path), project.Name
 	}
-	return "", ""
+	// A design opened from the file manager brings its project into the app.
+	root, ok := projects.RootOf(path)
+	if !ok {
+		return "", ""
+	}
+	registered, i, err := projects.Register(registered, filepath.Base(root), root)
+	if err != nil {
+		log.Printf("editor: registering the project of %s: %v", path, err)
+		return "", ""
+	}
+	return ble.CanonicalDocumentPath(registered[i].Path), registered[i].Name
 }
 
 // openAppWindow returns the window, opening it, with Home, when it is closed.

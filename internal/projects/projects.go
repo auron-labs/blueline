@@ -48,6 +48,18 @@ func ForDocument(registered []Project, path string) *Project {
 	return found
 }
 
+// RootOf is the project folder whose .blueline folder holds the design at
+// path, whether or not the project is registered, or false when the design is
+// outside any .blueline folder.
+func RootOf(path string) (string, bool) {
+	for dir := filepath.Dir(ble.CanonicalDocumentPath(path)); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		if filepath.Base(dir) == DesignDirName {
+			return filepath.Dir(dir), true
+		}
+	}
+	return "", false
+}
+
 func (p Project) Contains(path string) bool {
 	path = ble.CanonicalDocumentPath(path)
 	if path == "" {

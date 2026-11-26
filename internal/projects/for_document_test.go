@@ -7,6 +7,19 @@ import (
 	"testing"
 )
 
+func TestRootOf(t *testing.T) {
+	root := t.TempDir()
+	for path, want := range map[string]string{
+		filepath.Join(root, ".blueline", "Home.ble"):          ble.CanonicalDocumentPath(root),
+		filepath.Join(root, ".blueline", "drafts", "Old.ble"): ble.CanonicalDocumentPath(root),
+		filepath.Join(root, "Home.ble"):                       "",
+	} {
+		if got, _ := RootOf(path); got != want {
+			t.Errorf("%s: got %q, want %q", path, got, want)
+		}
+	}
+}
+
 func TestForDocument(t *testing.T) {
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, ".blueline"), 0o755); err != nil {
