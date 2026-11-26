@@ -6,6 +6,7 @@ package render
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/fonts"
 	"blueline/internal/icons"
 	"cmp"
 	"errors"
@@ -35,7 +36,7 @@ func (st *drawState) textSpan(n *ble.Node, t ble.Theme, content string) ui.Span 
 		}
 	}
 	return ui.Span{
-		Text: content, Font: family, Size: float32(fs), Weight: weight,
+		Text: content, Font: fonts.Stack(family), Size: float32(fs), Weight: weight,
 		Italic: italic, Color: c, Underline: underline,
 		Strikethrough: strike, LetterSpacing: float32(ls),
 	}

@@ -19,3 +19,20 @@ func TestRegisterProvidesInter(t *testing.T) {
 	}
 	t.Fatal("Inter is not among the registered families")
 }
+
+func TestStack(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                    "",
+		"Inter":               "Inter",
+		"SF Pro":              "SF Pro, Inter",
+		`"SF Pro", system-ui`: `"SF Pro", Inter`,
+		"system-ui":           "Inter",
+		"Menlo, monospace":    "Menlo, monospace",
+		"Georgia, serif":      "Georgia, serif",
+		"Roboto, sans-serif":  "Roboto, Inter",
+	} {
+		if got := Stack(in); got != want {
+			t.Errorf("Stack(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
