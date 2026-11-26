@@ -27,14 +27,22 @@ type agentMessage struct {
 	Text  string      `json:"text"`
 	Steps []agentStep `json:"-"` // what the agent said and did before its closing message
 	// Changed holds the designs the turn changed. Only the latest turn keeps it.
-	Changed []string `json:"-"`
+	Changed []string      `json:"-"`
+	took    time.Duration // how long the agent worked on the turn; zero when unknown
+	open    bool          // the turn's steps are shown
 }
 
-// agentStep is one thing the agent did during a turn: say something (text) or call a tool.
+// agentStep is one thing the agent did during a turn: say something (text),
+// think (a thought) or call a tool.
 type agentStep struct {
-	text     string
-	call     *agent.Call
-	expanded bool // a failed call's full error is shown
+	text    string
+	thought bool // text is the agent's reasoning
+	call    *agent.Call
+	// A thought is timed from the agent's previous activity until its next.
+	started  time.Time
+	took     time.Duration
+	thinking bool // the thought is still arriving
+	toggled  bool // the person flipped whether the step's details show
 }
 type agentConversation struct {
 	id               string
@@ -82,6 +90,7 @@ type agentPanel struct {
 	cancel                             context.CancelFunc
 	turn                               string             // tool host token of the running turn
 	live                               []agentStep        // activity of the running turn so far
+	started, activity                  time.Time          // when the running turn started and last reported activity
 	options                            agent.Options      // models and efforts of the selected provider
 	optionsFor                         string             // provider whose options are loaded or loading
 	loadingOptions                     bool               // the provider is still reporting its models
@@ -89,9 +98,17 @@ type agentPanel struct {
 	closed                             bool
 }
 
-// apply adds provider activity to the running turn: text continues the last
-// message, and a call updates the step with the same ID.
-func (p *agentPanel) apply(event agent.Event) {
+// apply adds provider activity reported at the given time to the running
+// turn: text continues the last message or thought, and a call updates the
+// step with the same ID. Any other activity ends the thought in progress.
+func (p *agentPanel) apply(event agent.Event, at time.Time) {
+	last := len(p.live) - 1
+	continues := event.Call == nil && !event.NewMessage && last >= 0 && p.live[last].call == nil && p.live[last].thought == event.Thought
+	if !continues {
+		p.endThought(at)
+	}
+	since := p.activity
+	p.activity = at
 	if call := event.Call; call != nil {
 		for i := range p.live {
 			if step := &p.live[i]; step.call != nil && step.call.ID == call.ID {
@@ -102,11 +119,20 @@ func (p *agentPanel) apply(event agent.Event) {
 		p.live = append(p.live, agentStep{call: call})
 		return
 	}
-	if last := len(p.live) - 1; last >= 0 && p.live[last].call == nil && !event.NewMessage {
+	if continues {
 		p.live[last].text += event.Text
 		return
 	}
-	p.live = append(p.live, agentStep{text: event.Text})
+	p.live = append(p.live, agentStep{text: event.Text, thought: event.Thought, thinking: event.Thought, started: since})
+}
+
+// endThought times the running turn's thought in progress, if any, as ending at.
+func (p *agentPanel) endThought(at time.Time) {
+	if last := len(p.live) - 1; last >= 0 && p.live[last].thinking {
+		step := &p.live[last]
+		// A finished thought starts collapsed, whatever was done to it while it arrived.
+		step.thinking, step.took, step.toggled = false, at.Sub(step.started), false
+	}
 }
 
 // turnToken identifies the conversation to the tool host. A kept agent session
@@ -261,7 +287,8 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversa
 					}
 				})
 			}
-			for i, message := range conversation.messages {
+			for i := range conversation.messages {
+				message := &conversation.messages[i]
 				ui.Column(c.Key(fmt.Sprintf("message-%d", i))).FillWidth().Gap(16).Children(func() {
 					if message.Role == "You" {
 						ui.Column(c).FillWidth().AlignItems(ui.End).Children(func() {
@@ -274,7 +301,12 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversa
 							})
 						})
 					} else {
-						a.agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors, markdownOptions)
+						if len(message.Steps) > 0 || message.took > 0 {
+							agentWorked(c, message, colors)
+						}
+						if message.open {
+							a.agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors, markdownOptions)
+						}
 						text, _ := linkDesigns(message.Text, a.nav.designs, false)
 						markdown.View(c, text, markdownOptions).FillWidth()
 						if len(message.Changed) > 0 {
@@ -401,9 +433,10 @@ func (a *editorApp) startAgent() {
 			return a.askAgentPermission(ctx, update, token, request)
 		},
 		OnEvent: func(event agent.Event) {
+			at := time.Now()
 			update(func() {
 				if !p.closed && p.turn == token {
-					p.apply(event)
+					p.apply(event, at)
 				}
 			})
 		},
@@ -430,6 +463,8 @@ func (a *editorApp) startAgent() {
 	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
 	p.mentions = nil
 	p.cancel, p.running, p.turn, p.live = cancel, true, token, nil
+	p.started = time.Now()
+	p.activity = p.started
 	go func() {
 		defer errreport.Recover()
 		defer discardPasted(sent)
@@ -455,7 +490,9 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	if p.closed {
 		return
 	}
-	steps := p.live
+	now := time.Now()
+	p.endThought(now)
+	steps, took := p.live, now.Sub(p.started)
 	p.running, p.cancel, p.turn, p.live, p.pending = false, nil, "", nil, nil
 	changed := appTools.EndTurn(token)
 	// Other windows in the project were waiting on this turn; nothing else
@@ -487,7 +524,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	for i := range conversation.messages {
 		conversation.messages[i].Changed = nil
 	}
-	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: text, Steps: steps, Changed: changed})
+	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: text, Steps: steps, Changed: changed, took: took})
 	conversation.save()
 	if !errors.Is(err, context.Canceled) {
 		p.notifyAgent("The agent has finished", text)
@@ -498,14 +535,17 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 // closingMessage splits a finished turn into its closing message and the
 // steps before it. With no streamed text it is the provider's summary.
 func closingMessage(steps []agentStep, summary string) (string, []agentStep) {
-	if last := len(steps) - 1; last >= 0 && steps[last].call == nil {
+	if last := len(steps) - 1; last >= 0 && steps[last].said() {
 		return strings.TrimSpace(steps[last].text), steps[:last]
 	}
 	for _, step := range steps {
-		if step.call == nil {
+		if step.said() {
 			// The turn spoke but ended on a tool call; the summary would repeat it.
 			return "", steps
 		}
 	}
 	return summary, steps
 }
+
+// said reports whether the step is a message to the person.
+func (s agentStep) said() bool { return s.call == nil && !s.thought }

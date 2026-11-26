@@ -98,6 +98,45 @@ func TestConversationMenuSwitchesAndRemoves(t *testing.T) {
 	}
 }
 
+func TestConversationKeepsTimesAndThoughts(t *testing.T) {
+	dir := t.TempDir()
+	c := &agentConversation{id: newConversationID(), dir: dir, created: time.Now(), messages: []agentMessage{
+		{Role: "You", Text: "Add a settings page"},
+		{Role: "Agent", Text: "Done.", took: 72 * time.Second, Steps: []agentStep{
+			{text: "Reuse the sidebar.", thought: true, took: 6 * time.Second},
+			{call: &agent.Call{ID: "1", Name: "execute", Detail: "Settings.ble", Status: agent.ToolDone}},
+		}},
+	}}
+	c.save()
+	loaded := loadConversations(dir)
+	if len(loaded) != 1 {
+		t.Fatalf("loaded %d conversations", len(loaded))
+	}
+	reply := loaded[0].messages[1]
+	if reply.took != 72*time.Second || !reply.Steps[0].thought || reply.Steps[0].took != 6*time.Second || reply.Steps[1].call.Detail != "Settings.ble" {
+		t.Fatalf("reply=%+v", reply)
+	}
+}
+
+func TestConversationAge(t *testing.T) {
+	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.Local)
+	for _, tc := range []struct {
+		at   time.Time
+		want string
+	}{
+		{now.Add(-10 * time.Second), "now"},
+		{now.Add(-12 * time.Minute), "12m"},
+		{now.Add(-3 * time.Hour), "3h"},
+		{now.Add(-48 * time.Hour), "2d"},
+		{time.Date(2026, 11, 9, 12, 0, 0, 0, time.Local), "Nov 9"},
+		{time.Date(2025, 11, 9, 12, 0, 0, 0, time.Local), "Nov 9, 2025"},
+	} {
+		if got := conversationAge(tc.at, now); got != tc.want {
+			t.Errorf("%v: got %q, want %q", tc.at, got, tc.want)
+		}
+	}
+}
+
 func TestRelativeTime(t *testing.T) {
 	now := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
 	for age, want := range map[time.Duration]string{10 * time.Second: "just now", 5 * time.Minute: "5m ago", 3 * time.Hour: "3h ago", 48 * time.Hour: "2d ago"} {

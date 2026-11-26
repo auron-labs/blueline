@@ -200,8 +200,10 @@ func TestClaudeSendsImagesAndReportsActivity(t *testing.T) {
 	req := claudeTestRequest(t, t.Name(), "TOOL look")
 	png := filepath.Join(t.TempDir(), "ref.png")
 	// A 1x1 PNG.
-	data := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 'I', 'H', 'D', 'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89,
-		0, 0, 0, 0x0d, 'I', 'D', 'A', 'T', 0x78, 0x9c, 0x63, 0xf8, 0xff, 0xff, 0x3f, 0, 5, 0xfe, 2, 0xfe, 0xa7, 0x35, 0x81, 0x84, 0, 0, 0, 0, 'I', 'E', 'N', 'D', 0xae, 0x42, 0x60, 0x82}
+	data := []byte{
+		0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 'I', 'H', 'D', 'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89,
+		0, 0, 0, 0x0d, 'I', 'D', 'A', 'T', 0x78, 0x9c, 0x63, 0xf8, 0xff, 0xff, 0x3f, 0, 5, 0xfe, 2, 0xfe, 0xa7, 0x35, 0x81, 0x84, 0, 0, 0, 0, 'I', 'E', 'N', 'D', 0xae, 0x42, 0x60, 0x82,
+	}
 	if err := os.WriteFile(png, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -353,6 +355,26 @@ func TestClaudeTurnReadsEvents(t *testing.T) {
 	}
 }
 
+func TestClaudeTurnReportsThinking(t *testing.T) {
+	var events []Event
+	turn := &claudeTurn{emit: func(e Event) { events = append(events, e) }}
+	for _, line := range []string{
+		`{"type":"stream_event","event":{"type":"message_start"}}`,
+		`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"thinking","thinking":""}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"Reuse the "}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"signature_delta","signature":"x"}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"sidebar."}}}`,
+		`{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Reuse the sidebar."}]}}`,
+		`{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Not streamed."},{"type":"tool_use","id":"t1","name":"mcp__blueline__read_skill","input":{"path":"skills/execute.md"}}]}}`,
+	} {
+		turn.handle([]byte(line))
+	}
+	want := []string{"thought new Reuse the ", "thought sidebar.", "thought new Not streamed.", "call t1 mcp__blueline__read_skill running Read skill [execute.md]"}
+	if got := describeEvents(events); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("events:\n%s", strings.Join(got, "\n"))
+	}
+}
+
 func TestClaudeProviderIsOfferedInPlaceOfItsAdapters(t *testing.T) {
 	bin := t.TempDir()
 	t.Setenv("HOME", t.TempDir())
@@ -497,9 +519,11 @@ func TestClaudeHelperProcess(t *testing.T) {
 			stream(map[string]any{"type": "content_block_delta", "delta": map[string]any{"type": "text_delta", "text": "working"}})
 			_ = out.Encode(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{
 				map[string]any{"type": "text", "text": "working"},
-				map[string]any{"type": "tool_use", "id": "toolu_1", "name": "mcp__blueline__execute", "input": map[string]any{"description": "Make it blue"}}}}})
+				map[string]any{"type": "tool_use", "id": "toolu_1", "name": "mcp__blueline__execute", "input": map[string]any{"description": "Make it blue"}},
+			}}})
 			_ = out.Encode(map[string]any{"type": "user", "message": map[string]any{"content": []any{
-				map[string]any{"type": "tool_result", "tool_use_id": "toolu_1", "is_error": true, "content": []any{map[string]any{"type": "text", "text": "boom"}}}}}})
+				map[string]any{"type": "tool_result", "tool_use_id": "toolu_1", "is_error": true, "content": []any{map[string]any{"type": "text", "text": "boom"}}},
+			}}})
 		}
 		_ = out.Encode(map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": fmt.Sprintf("turn %d: %s images=%d", turns, text, images), "session_id": id})
 	}

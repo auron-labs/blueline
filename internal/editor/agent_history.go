@@ -38,14 +38,17 @@ type storedConversation struct {
 }
 
 type storedMessage struct {
-	Role  string       `json:"role"`
-	Text  string       `json:"text"`
-	Steps []storedStep `json:"steps,omitempty"`
+	Role  string        `json:"role"`
+	Text  string        `json:"text"`
+	Steps []storedStep  `json:"steps,omitempty"`
+	Took  time.Duration `json:"took,omitempty"`
 }
 
 type storedStep struct {
-	Text string      `json:"text,omitempty"`
-	Call *agent.Call `json:"call,omitempty"`
+	Text    string        `json:"text,omitempty"`
+	Thought bool          `json:"thought,omitempty"`
+	Took    time.Duration `json:"took,omitempty"`
+	Call    *agent.Call   `json:"call,omitempty"`
 }
 
 var conversationFile = regexp.MustCompile(`^[0-9a-f]{16}\.json$`)
@@ -144,9 +147,9 @@ func readConversation(path string) (*agentConversation, error) {
 		if message.Role != "You" && message.Role != "Agent" {
 			return nil, fmt.Errorf("message %d has role %q", i, message.Role)
 		}
-		conversation.messages[i] = agentMessage{Role: message.Role, Text: message.Text}
+		conversation.messages[i] = agentMessage{Role: message.Role, Text: message.Text, took: message.Took}
 		for _, step := range message.Steps {
-			conversation.messages[i].Steps = append(conversation.messages[i].Steps, agentStep{text: step.Text, call: step.Call})
+			conversation.messages[i].Steps = append(conversation.messages[i].Steps, agentStep{text: step.Text, thought: step.Thought, took: step.Took, call: step.Call})
 		}
 	}
 	return conversation, nil
@@ -162,9 +165,9 @@ func (c *agentConversation) save() {
 	c.updated = time.Now()
 	stored := storedConversation{Created: c.created, Updated: c.updated, Messages: make([]storedMessage, len(c.messages)), Session: c.session, Provider: c.sessionProvider}
 	for i, message := range c.messages {
-		stored.Messages[i] = storedMessage{Role: message.Role, Text: message.Text}
+		stored.Messages[i] = storedMessage{Role: message.Role, Text: message.Text, Took: message.took}
 		for _, step := range message.Steps {
-			stored.Messages[i].Steps = append(stored.Messages[i].Steps, storedStep{Text: step.text, Call: step.call})
+			stored.Messages[i].Steps = append(stored.Messages[i].Steps, storedStep{Text: step.text, Thought: step.thought, Took: step.took, Call: step.call})
 		}
 	}
 	if err := writeStoredConversation(filepath.Join(c.dir, c.id+".json"), stored); err != nil {
@@ -240,21 +243,23 @@ func relativeTime(t, now time.Time) string {
 }
 
 // conversationMenu is the row at the top of the panel: the current
-// conversation, the earlier ones, and New.
+// conversation, opening the earlier ones, and New.
 func (a *editorApp) conversationMenu(c *ui.Context, colors agentPalette) {
 	p := a.panel()
-	current := p.conversation()
-	ui.Row(c.Key("agent-history")).FillWidth().Padding(8, 8, 8, 16).Gap(2).AlignItems(ui.Center).Children(func() {
-		title := current.title()
-		if p.historyOpen {
-			title = "Conversations"
-		}
-		components.Text(c, title).FontSize(13).FontWeight(600).TextColor(colors.text).Grow(1).MinWidth(0).SingleLine()
-		history := agentIconButton(c.Key("toggle"), colors, lucide.Clock(), "Agent conversations").Disabled(p.running)
-		if p.historyOpen {
-			history.Background(colors.raised).TextColor(colors.text)
-		}
-		history.OnClick(func() { p.historyOpen = !p.historyOpen })
+	title, chevron := p.conversation().title(), lucide.ChevronDown()
+	if p.historyOpen {
+		title, chevron = "Conversations", lucide.ChevronUp()
+	}
+	ui.Row(c.Key("agent-history")).FillWidth().Height(44).Padding(0, 8, 0, 16).Gap(6).AlignItems(ui.Center).Border(1, colors.line).BorderWidth(0, 0, 1, 0).Children(func() {
+		components.Button(c.Key("toggle"), "", components.ButtonGhost).Label("Agent conversations").Disabled(p.running).MinWidth(0).Shrink(1).Height(28).Padding(0, 6, 0, 0).Radius(6).Justify(ui.Start).
+			OnClick(func() { p.historyOpen = !p.historyOpen }).Children(func() {
+			ui.Row(c).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+				components.Icon(c, lucide.Sparkles()).Size(16, 16).TextColor(colors.muted)
+				components.Text(c, title).FontSize(13).FontWeight(500).TextColor(colors.text).MinWidth(0).Shrink(1).SingleLine()
+				components.Icon(c, chevron).Size(14, 14).TextColor(colors.muted)
+			})
+		})
+		ui.Row(c).Grow(1)
 		agentIconButton(c, colors, lucide.SquarePen(), "New conversation").Disabled(p.running).OnClick(p.newConversation)
 	})
 }
@@ -287,7 +292,7 @@ func (a *editorApp) conversationList(c *ui.Context, colors agentPalette) {
 					continue
 				}
 				ui.Column(c.Key(group.title)).FillWidth().Gap(2).Children(func() {
-					components.Text(c, group.title).FontSize(11).FontWeight(600).LetterSpacing(.6).TextColor(colors.muted).Padding(0, 8, 4)
+					components.Text(c, group.title).FontSize(12).TextColor(colors.muted).Padding(0, 8, 4)
 					for _, conversation := range rows {
 						a.conversationRow(c, colors, conversation, conversation.id == current.id, now)
 					}
@@ -311,6 +316,9 @@ func (a *editorApp) conversationRow(c *ui.Context, colors agentPalette, conversa
 		row.Background(colors.raised)
 		titleColor, weight = colors.text, 500
 	}
+	// Remove shows on the current row and the one under the pointer; the
+	// others show their age in its place.
+	removable := current || row.Hovered()
 	row.Children(func() {
 		components.Button(c.Key("open"), "", components.ButtonGhost).Grow(1).MinWidth(0).Height(32).Padding(0, 8).TextAlign(ui.Start).Label("Open conversation " + conversation.title()).OnClick(func() {
 			if p.selected != conversation.id {
@@ -320,11 +328,34 @@ func (a *editorApp) conversationRow(c *ui.Context, colors agentPalette, conversa
 		}).Children(func() {
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				components.Text(c, conversation.title()).FontSize(13).FontWeight(weight).TextColor(titleColor).Grow(1).MinWidth(0).SingleLine()
-				components.Text(c, relativeTime(conversation.updated, now)).Font(monoFont).FontSize(11).TextColor(colors.muted).SingleLine()
+				if !removable {
+					components.Text(c, conversationAge(conversation.updated, now)).FontSize(12).TextColor(colors.muted).SingleLine()
+				}
 			})
 		})
-		components.IconButton(c.Key("remove"), lucide.X(), "Remove conversation "+conversation.title(), components.IconButtonPlain).Size(28, 28).TextColor(colors.muted).OnClick(func() { a.removeConversation(conversation.id) })
+		if removable {
+			components.IconButton(c.Key("remove"), lucide.X(), "Remove conversation "+conversation.title(), components.IconButtonPlain).Size(28, 28).TextColor(colors.muted).OnClick(func() { a.removeConversation(conversation.id) })
+		}
 	})
+}
+
+// conversationAge is how long ago a conversation was last active, compactly:
+// "now", "12m", "3h", "2d", then the date.
+func conversationAge(t, now time.Time) string {
+	d := now.Sub(t)
+	switch {
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d/time.Minute))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d/time.Hour))
+	case d < 7*24*time.Hour:
+		return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
+	case t.Year() == now.Year():
+		return t.Local().Format("Jan 2")
+	}
+	return t.Local().Format("Jan 2, 2006")
 }
 
 // agentIconButton is a 28pt icon button of the agent panel's header.

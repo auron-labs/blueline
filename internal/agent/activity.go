@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -20,6 +21,7 @@ type Call struct {
 	ID          string
 	Name        string // the provider's tool name
 	Description string // the `description` argument the agent gave the call
+	Detail      string // the file or argument the call acts on
 	Status      Status
 	Error       string // why a failed call failed
 }
@@ -31,12 +33,20 @@ func (c Call) Label() string {
 	return readableTool(c.Name)
 }
 
+// Tool is the call's tool name without Blueline's MCP server prefix.
+func (c Call) Tool() string {
+	return strings.TrimPrefix(c.Name, "mcp__"+toolServerName+"__")
+}
+
 func (c Call) Merge(update Call) *Call {
 	if update.Name != "" {
 		c.Name = update.Name
 	}
 	if update.Description != "" {
 		c.Description = update.Description
+	}
+	if update.Detail != "" {
+		c.Detail = update.Detail
 	}
 	if update.Status != "" {
 		c.Status = update.Status
@@ -52,6 +62,7 @@ func (c Call) Merge(update Call) *Call {
 type Event struct {
 	Text       string // agent message text to append to the message in progress
 	NewMessage bool   // Text starts a new message rather than continuing one
+	Thought    bool   // Text is the agent's reasoning rather than a message to the person
 	Call       *Call
 }
 
@@ -59,8 +70,7 @@ const errorLimit = 4000
 
 // readableTool turns "mcp__blueline__get_app_state" or "get_app_state" into "Get app state".
 func readableTool(name string) string {
-	name = strings.TrimPrefix(name, "mcp__"+toolServerName+"__")
-	name = strings.TrimSpace(name)
+	name = strings.TrimSpace(Call{Name: name}.Tool())
 	if !strings.Contains(name, " ") {
 		name = strings.ReplaceAll(name, "_", " ")
 	}
@@ -77,4 +87,23 @@ func clipError(text string) string {
 		text = strings.ToValidUTF8(text[:errorLimit], "") + "…"
 	}
 	return text
+}
+
+// describeArguments reads what a call's arguments say about it: the
+// `description` the agent gave it and the file or argument it acts on.
+func describeArguments(args map[string]any) (description, detail string) {
+	description, _ = args["description"].(string)
+	for _, key := range []string{"filePath", "file_path", "path", "notebook_path", "pattern", "query", "url", "command"} {
+		value, _ := args[key].(string)
+		value, _, _ = strings.Cut(strings.TrimSpace(value), "\n")
+		if value == "" {
+			continue
+		}
+		if strings.HasSuffix(strings.ToLower(key), "path") {
+			value = filepath.Base(value)
+		}
+		detail = value
+		break
+	}
+	return strings.TrimSpace(description), detail
 }
