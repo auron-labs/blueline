@@ -71,6 +71,7 @@ type editorApp struct {
 	assetCardsOpen    map[string]bool // Assets cards unfolded; Colours starts open
 	layerList         ui.ListState
 	canvasMenu        canvasMenuState
+	moveTo            moveDialog
 	layerQuery        string
 	layerSearch       layerSearchCache
 	multiEdit         multiEditState
@@ -675,6 +676,7 @@ func (a *editorApp) canvas(c *ui.Context) {
 			a.compareOverlay(c, el)
 		}
 		a.canvasContextMenu(c)
+		a.moveDialogView(c)
 		a.toolStrip(c)
 		a.zoomControl(c)
 		a.statusNotice(c)

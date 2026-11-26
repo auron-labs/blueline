@@ -41,6 +41,7 @@ func (a *editorApp) layerMenuEntries(e *ble.Expanded, id string, pick func()) []
 	}
 	return append(entries,
 		menuEntry{label: "Duplicate", run: func() { pick(); s.duplicate() }},
+		menuEntry{label: "Move to Design…", disabled: len(a.moveTargets()) == 0, run: func() { pick(); a.openMoveDialog() }},
 		menuEntry{label: hiddenText(hidden), run: func() {
 			a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", hidden) }))
 		}},
