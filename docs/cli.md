@@ -2,12 +2,9 @@
 
 `blueline-cli` runs Blueline's headless commands. It needs no window or display and never opens one.
 
-Blueline ships as two programs built from the same code:
+It is installed with the desktop app. To run it from a terminal, see [Install the command](#install-the-command). The desktop app itself reads no command-line arguments.
 
-- `Blueline.app` (`cmd/blueline`) is the desktop app. It reads no command-line arguments.
-- `blueline-cli` (`cmd/blueline-cli`) runs every headless command.
-
-From source, run it with `go run ./cmd/blueline-cli <command>`. An unknown command or flag, or a missing argument, prints the problem and the command's usage, and exits with status 2.
+An unknown command or flag, or a missing argument, prints the problem and exits with status 2. To run it from a source checkout, see [Development](development.md#build-and-run).
 
 ## Configuration
 

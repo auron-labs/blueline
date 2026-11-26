@@ -1,0 +1,79 @@
+# Export and present
+
+This guide covers getting a design out of Blueline from the app: as an image, a PDF, SVG, HTML or React code, on the clipboard, or as a presentation. To export from a script, see [`blueline-cli export`](cli.md#export).
+
+## Export the whole design
+
+Choose **Export** in the header, then a format. Blueline asks where to save the file.
+
+| Menu item | Result |
+| --- | --- |
+| **Export PNG**, **Export JPEG**, **Export WEBP** | One image of the design at 2x. |
+| **Export PDF** | A PDF of the design. |
+| **Export SVG** | A vector image. |
+| **Export HTML** | A web page or React code. See [Export HTML and React](#export-html-and-react). |
+| **Export token JSON…** | The design system's tokens. See [Export tokens](design-systems.md#export-tokens). |
+| **Save copy as .lib.ble** | A copy of the design as a library file. |
+
+Comment pins, slot hatching and agent highlights are editor chrome. They never appear in exports.
+
+## Export selected layers
+
+1. Select one or more layers.
+2. In the inspector's **Export** section, choose a **Format** and a **Scale**. SVG has no scale.
+3. Choose **Export…** and pick where to save.
+
+One layer is saved as one file, named after the layer. Several layers are saved as a ZIP with a file per layer. With PDF, several layers become one PDF with a page per layer.
+
+Right-click a layer and choose **Export…** to export it with the format and scale you chose last.
+
+The **Export** menu in the header has the same choices for a selection: **Export selection as ZIP** and **Export selection as PDF**.
+
+## Export frames as slides
+
+Each top-level frame is a slide. In the **Export** menu:
+
+- **Export slides as PDF** writes one page per frame.
+- **Export slides ZIP** writes one PNG per frame, named after the frame.
+
+## Export HTML and React
+
+**Export → Export HTML** offers:
+
+| Menu item | Result |
+| --- | --- |
+| **Plain CSS file…** | One `.html` file styled with plain CSS. |
+| **Tailwind file…** | One `.html` file styled with Tailwind classes. |
+| **Plain CSS project folder…**, **Tailwind project folder…** | A project folder you choose. |
+| **React file…** | React components in one `.tsx` file. |
+| **Tailwind React file…** | React components with Tailwind classes in one `.tsx` file. |
+
+The last item in the menu sets how images are written. **Images: embedded in the page** puts them inside the file. Choose it to switch to **Images: copied to assets/**, which writes them beside the page.
+
+## Copy to the clipboard
+
+Select layers, then use the **Edit** menu or the shortcut. ⌘ is Ctrl on Windows and Linux.
+
+| Command | Shortcut |
+| --- | --- |
+| **Copy as PNG** | ⌘⇧C |
+| **Copy as HTML** | ⌘⌥C |
+| **Copy as React** | ⌥R |
+| **Copy as Tailwind React** | ⌥T |
+
+## Present
+
+Choose **Present** in the header, or press F5. Blueline shows the top-level frames one at a time, starting from the selected frame, or from the first when none is selected.
+
+| Key | Action |
+| --- | --- |
+| →, ↓, Space, Enter | Next slide |
+| ←, ↑ | Previous slide |
+| Esc | Leave |
+
+Going past the last slide also leaves. A design with no top-level frame shows "No top-level frames to present".
+
+## Hand a design to an agent or a developer
+
+- An agent that edits your project's code can read designs through Blueline's tools. See [Use with other MCP clients](cli.md#use-with-other-mcp-clients) and [Implementation tracking](implementation.md).
+- `blueline-cli export <file.ble> --for-agents` writes each top-level frame as a PNG with a `manifest.json` that lists its layers, notes and open comments. See [Export](cli.md#export).
