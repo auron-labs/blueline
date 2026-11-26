@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/projects"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -45,25 +46,51 @@ func homeTester(t *testing.T, d *dashboard, width int) *ui.Tester {
 	return ui.NewTester(w.view, width, 900)
 }
 
-func TestHomeListsRailProjectsFirstThenTheMostRecentlyOpened(t *testing.T) {
+func TestHomeListsTheMostRecentlyOpenedFirst(t *testing.T) {
 	now := time.Now()
 	registered := []projects.Project{
 		{Name: "old", Path: "/code/old", Opened: now.Add(-48 * time.Hour)},
 		{Name: "never", Path: "/code/never"},
 		{Name: "b", Path: "/code/b", Opened: now.Add(-time.Hour)},
 		{Name: "recent", Path: "/code/recent", Opened: now.Add(-time.Minute)},
-		{Name: "a", Path: "/code/a"},
 	}
-	w := &editorWindow{}
-	w.openSpace("/code/b", "b")
-	w.openSpace("", "") // a design outside every project
-	w.openSpace("/code/a", "a")
 	names := make([]string, 0, len(registered))
-	for _, p := range recentProjects(registered, w.spaces, func(p projects.Project) string { return p.Path }) {
+	for _, p := range recentProjects(registered) {
 		names = append(names, p.Name)
 	}
-	if want := []string{"b", "a", "recent", "old", "never"}; !slices.Equal(names, want) {
+	if want := []string{"recent", "b", "old", "never"}; !slices.Equal(names, want) {
 		t.Fatalf("Home order %v, want %v", names, want)
+	}
+}
+
+func TestHomePagesThroughRecentProjects(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	now := time.Now()
+	d := &dashboard{}
+	for i := range 23 {
+		d.projects = append(d.projects, projects.Project{Name: fmt.Sprintf("project %02d", i), Path: fmt.Sprintf("/code/p%02d", i), Opened: now.Add(-time.Duration(i) * time.Hour)})
+	}
+	tt := homeTester(t, d, 1440)
+	tt.SetSize(1440, 1400)
+	if !tt.HasText("project 00") || !tt.HasText("project 09") || tt.HasText("project 10") || !tt.HasText("1–10 of 23") {
+		t.Fatalf("first page: %v", tt.Texts())
+	}
+	if err := tt.Click("Previous page"); err == nil && d.page != 0 {
+		t.Fatal("Previous moved before the first page")
+	}
+	for range 2 {
+		if err := tt.Click("Next page"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !tt.HasText("project 20") || !tt.HasText("project 22") || tt.HasText("project 19") || !tt.HasText("21–23 of 23") {
+		t.Fatalf("last page: %v", tt.Texts())
+	}
+	// Removing projects keeps the page within the list.
+	d.projects = d.projects[:5]
+	tt.Frame()
+	if !tt.HasText("project 04") || tt.HasText("Next page") {
+		t.Fatalf("after removal: %v", tt.Texts())
 	}
 }
 

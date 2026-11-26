@@ -10,7 +10,6 @@ import (
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"blueline/internal/toolhost"
-	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -31,6 +30,7 @@ type dashboard struct {
 	projects []projects.Project
 	// unavailable holds the paths of the projects whose folder is missing.
 	unavailable map[string]bool
+	page        int // the page of the Recent list shown, from 0
 	// keys caches the rail keys of the projects, by path, until they reload.
 	keys map[string]string
 
@@ -124,28 +124,17 @@ func (d *dashboard) refreshAvailability() {
 	}()
 }
 
-// recentProjects orders the projects for Home: those on the rail first, in
-// its order, then the rest, the most recently opened first.
-func recentProjects(registered []projects.Project, rail []*workspace, key func(projects.Project) string) []projects.Project {
-	railIndex := func(p projects.Project) int {
-		k := key(p)
-		return slices.IndexFunc(rail, func(s *workspace) bool { return s.key != "" && s.key == k })
-	}
+// recentProjects orders the projects for Home, the most recently opened
+// first. Showing a project on the rail marks it opened, so the one in use
+// leads.
+func recentProjects(registered []projects.Project) []projects.Project {
 	sorted := slices.Clone(registered)
-	slices.SortStableFunc(sorted, func(a, b projects.Project) int {
-		ia, ib := railIndex(a), railIndex(b)
-		switch {
-		case ia >= 0 && ib >= 0:
-			return cmp.Compare(ia, ib)
-		case ia >= 0:
-			return -1
-		case ib >= 0:
-			return 1
-		}
-		return b.Opened.Compare(a.Opened)
-	})
+	slices.SortStableFunc(sorted, func(a, b projects.Project) int { return b.Opened.Compare(a.Opened) })
 	return sorted
 }
+
+// homePageSize is how many projects a page of Home's Recent list shows.
+const homePageSize = 10
 
 // homeView is Home beside the rail.
 func (w *editorWindow) homeView(c *ui.Context) {
@@ -241,19 +230,31 @@ func iconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
 	return components.IconButton(c, icon, label, components.IconButtonPlain).Size(28, 28).Radius(6).Border(1, p.border).TextColor(p.muted)
 }
 
-// recentSection lists the projects opened before.
+// recentSection lists the projects opened before, a page at a time.
 func (w *editorWindow) recentSection(c *ui.Context) {
 	p, d := appPalette(c), w.dash
-	recent := recentProjects(d.projects, w.spaces, d.projectKey)
+	recent := recentProjects(d.projects)
 	updates := d.updateBadges.count(d.projects, d.libs.store, d.libs.storeReady)
+	pages := (len(recent) + homePageSize - 1) / homePageSize
+	d.page = max(0, min(d.page, pages-1))
+	first := d.page * homePageSize
+	shown := recent[first:min(first+homePageSize, len(recent))]
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			overline(c, "Recent")
 			components.Text(c, strconv.Itoa(len(recent))).Font(monoFont).FontSize(12).FontWeight(500).TextColor(p.tertiary)
 		})
-		for _, project := range recent {
+		for _, project := range shown {
 			w.homeProjectRow(c, project, updates[project.Path])
 		}
+		if pages < 2 {
+			return
+		}
+		ui.Row(c).FillWidth().Gap(8).Padding(4, 0, 0).AlignItems(ui.Center).Children(func() {
+			components.Text(c, fmt.Sprintf("%d–%d of %d", first+1, first+len(shown), len(recent))).FontSize(12).FontWeight(500).TextColor(p.tertiary).Grow(1)
+			iconButton(c.Key("previous"), lucide.ChevronLeft(), "Previous page").Disabled(d.page == 0).OnClick(func() { d.page-- })
+			iconButton(c.Key("next"), lucide.ChevronRight(), "Next page").Disabled(d.page >= pages-1).OnClick(func() { d.page++ })
+		})
 	})
 }
 
