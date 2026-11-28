@@ -16,6 +16,12 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
+// The prompt field's height bounds, in lines of its text.
+const (
+	composerMinLines = 3
+	composerMaxLines = 10
+)
+
 // agentComposer is the request being written: what it carries (selection,
 // attachments, skill), the prompt, and the controls that shape and send it.
 func (a *editorApp) agentComposer(c *ui.Context, colors agentPalette, fileOver bool) {
@@ -64,7 +70,7 @@ func (a *editorApp) agentComposer(c *ui.Context, colors agentPalette, fileOver b
 		if p.running {
 			placeholder = "Working…"
 		}
-		field := ui.TextAreaBase(c.Key("agent-prompt"), &p.prompt).Height(48).FillWidth().Padding(0).FontSize(13).TextColor(colors.text).Placeholder(placeholder).Label("Message to agent").ReadOnly(p.running).OnTextKey(a.composerKey).OnPaste(p.pasteIntoPrompt)
+		field := ui.TextAreaBase(c.Key("agent-prompt"), &p.prompt).Lines(composerMinLines, composerMaxLines).FillWidth().Padding(0).FontSize(13).TextColor(colors.text).Placeholder(placeholder).Label("Message to agent").ReadOnly(p.running).OnTextKey(a.composerKey).OnPaste(p.pasteIntoPrompt)
 		if completion := p.completion; completion != nil {
 			p.completion = nil
 			field.ReplaceText(completion.start, completion.end, completion.text)
