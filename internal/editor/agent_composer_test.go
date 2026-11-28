@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +36,33 @@ func TestAgentComposerShiftEnterContinuesLists(t *testing.T) {
 				t.Fatalf("prompt = %q, want %q", a.agent.prompt, tc.want)
 			}
 		})
+	}
+}
+
+func TestAgentComposerGrowsWithThePrompt(t *testing.T) {
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
+	height := func(prompt string) float32 {
+		t.Helper()
+		a.agent.prompt = prompt
+		tt.Frame()
+		r, ok := tt.Find("Message to agent")
+		if !ok {
+			t.Fatal("prompt field not found")
+		}
+		return r.H
+	}
+	empty := height("")
+	if few := height("one\ntwo"); few != empty {
+		t.Errorf("two lines changed the height from %v to %v", empty, few)
+	}
+	grown := height(strings.Repeat("line\n", 6))
+	if grown <= empty {
+		t.Errorf("seven lines kept the height at %v", grown)
+	}
+	capped := height(strings.Repeat("line\n", 40))
+	if capped <= grown || capped != height(strings.Repeat("line\n", 80)) {
+		t.Errorf("the height does not stop growing: %v", capped)
 	}
 }
 
