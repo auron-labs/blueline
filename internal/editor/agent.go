@@ -38,7 +38,8 @@ type agentStep struct {
 	text    string
 	thought bool // text is the agent's reasoning
 	call    *agent.Call
-	// A thought is timed from the agent's previous activity until its next.
+	// A thought is timed from the agent's previous activity until its next; a
+	// sub-agent from when it started until it finished.
 	started  time.Time
 	took     time.Duration
 	thinking bool // the thought is still arriving
@@ -114,10 +115,13 @@ func (p *agentPanel) apply(event agent.Event, at time.Time) {
 		for i := range p.live {
 			if step := &p.live[i]; step.call != nil && step.call.ID == call.ID {
 				step.call = step.call.Merge(*call)
+				if step.call.Subagent && step.call.Status != agent.ToolRunning && step.took == 0 {
+					step.took = at.Sub(step.started)
+				}
 				return
 			}
 		}
-		p.live = append(p.live, agentStep{call: call})
+		p.live = append(p.live, agentStep{call: call, started: at})
 		return
 	}
 	if continues {
@@ -305,9 +309,8 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversa
 						if len(message.Steps) > 0 || message.took > 0 {
 							agentWorked(c, message, colors)
 						}
-						if message.open {
-							a.agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors, markdownOptions)
-						}
+						// A closed turn still shows its sub-agents.
+						a.agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors, markdownOptions, !message.open)
 						text, _ := linkDesigns(message.Text, a.nav.designs, false)
 						markdown.View(c, text, markdownOptions).FillWidth()
 						if len(message.Changed) > 0 {
@@ -317,7 +320,7 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversa
 				})
 			}
 			if p.running {
-				a.agentSteps(c, p.live, "live", colors, markdownOptions)
+				a.agentSteps(c, p.live, "live", colors, markdownOptions, false)
 				a.agentPermissionCard(c, colors)
 			}
 		})

@@ -24,6 +24,9 @@ type Call struct {
 	Detail      string // the file or argument the call acts on
 	Status      Status
 	Error       string // why a failed call failed
+	Subagent    bool   // the call starts a sub-agent
+	Parent      string // ID of the sub-agent call this call was made inside
+	Prompt      string // the brief a sub-agent was given
 }
 
 func (c Call) Label() string {
@@ -54,8 +57,19 @@ func (c Call) Merge(update Call) *Call {
 	if update.Error != "" {
 		c.Error = update.Error
 	}
+	if update.Prompt != "" {
+		c.Prompt = update.Prompt
+	}
+	c.Subagent = c.Subagent || update.Subagent
+	if update.Parent != "" {
+		c.Parent = update.Parent
+	}
 	return &c
 }
+
+// isSubagentTool reports whether a Claude Code tool name starts a sub-agent:
+// "Task", or "Agent" in newer versions.
+func isSubagentTool(name string) bool { return name == "Task" || name == "Agent" }
 
 // Event reports agent activity during a turn, in order, whichever provider
 // protocol produced it.

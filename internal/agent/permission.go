@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
 	"strings"
 
@@ -22,6 +21,7 @@ type Permission struct {
 	Kind      string // the tool kind: execute, edit, delete, ...
 	Detail    string // the command or file path
 	CanAlways bool   // an allow can be remembered for the rest of the turn
+	Parent    string // ID of the sub-agent call that asks, if a sub-agent does
 }
 
 type Permit func(ctx context.Context, p Permission) (Decision, error)
@@ -85,12 +85,7 @@ func bluelineToolName(call acp.ToolCallUpdate, served []string) string {
 	if call.Name != nil {
 		names = append(names, *call.Name)
 	}
-	var claude struct {
-		ToolName string `json:"toolName"`
-	}
-	if json.Unmarshal(call.Meta["claudeCode"], &claude) == nil {
-		names = append(names, claude.ToolName)
-	}
+	names = append(names, claudeMeta(call.Meta).ToolName)
 	for _, name := range names {
 		if tool, ok := strings.CutPrefix(name, "mcp__"+toolServerName+"__"); ok && tool != "" {
 			return tool
@@ -117,6 +112,7 @@ func describePermission(req acp.RequestPermissionRequest) Permission {
 		p.Kind = string(*call.Kind)
 	}
 	p.Detail = permissionDetail(call)
+	p.Parent = claudeMeta(call.Meta).ParentToolUseID
 	for _, option := range req.Options {
 		if option.Kind == acp.PermissionOptionKindAllowAlways {
 			p.CanAlways = true

@@ -375,6 +375,34 @@ func TestClaudeTurnReportsThinking(t *testing.T) {
 	}
 }
 
+func TestClaudeTurnAttributesSubagentCalls(t *testing.T) {
+	var events []Event
+	turn := &claudeTurn{emit: func(e Event) { events = append(events, e) }}
+	for _, line := range []string{
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"task1","name":"Task","input":{"description":"Permissions screen","prompt":"Build it."}}]}}`,
+		`{"type":"stream_event","parent_tool_use_id":"task1","event":{"type":"content_block_start","content_block":{"type":"tool_use","id":"c1","name":"mcp__blueline__execute"}}}`,
+		`{"type":"stream_event","parent_tool_use_id":"task1","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"hidden"}}}`,
+		`{"type":"assistant","parent_tool_use_id":"task1","message":{"content":[{"type":"text","text":"hidden"},{"type":"tool_use","id":"c1","name":"mcp__blueline__execute","input":{"description":"Add card"}}]}}`,
+	} {
+		turn.handle([]byte(line))
+	}
+	if len(events) != 3 {
+		t.Fatalf("events: %+v", events)
+	}
+	task := events[0].Call
+	if !task.Subagent || task.Parent != "" || task.Label() != "Permissions screen" || task.Prompt != "Build it." {
+		t.Fatalf("sub-agent call: %+v", task)
+	}
+	for _, e := range events[1:] {
+		if e.Call == nil || e.Call.ID != "c1" || e.Call.Parent != "task1" || e.Call.Subagent {
+			t.Fatalf("call inside the sub-agent: %+v", e)
+		}
+	}
+	if turn.last != "" {
+		t.Fatalf("a sub-agent's text became the turn's reply: %q", turn.last)
+	}
+}
+
 func TestClaudeProviderIsOfferedInPlaceOfItsAdapters(t *testing.T) {
 	bin := t.TempDir()
 	t.Setenv("HOME", t.TempDir())

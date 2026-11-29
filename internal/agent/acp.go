@@ -173,6 +173,8 @@ func acpToolCall(call *acp.SessionUpdateToolCall) *Call {
 	}
 	described := inputCall(call.RawInput)
 	described.ID, described.Name = string(call.ToolCallId), name
+	meta := claudeMeta(call.Meta)
+	described.Parent, described.Subagent = meta.ParentToolUseID, isSubagentTool(meta.ToolName)
 	described.Status, described.Error = acpStatus(call.Status, ToolRunning), acpFailure(call.Status, call.Content, call.RawOutput)
 	return &described
 }
@@ -181,6 +183,7 @@ func acpToolCallUpdate(update *acp.SessionToolCallUpdate) *Call {
 	described := inputCall(update.RawInput)
 	call := &described
 	call.ID = string(update.ToolCallId)
+	call.Parent = claudeMeta(update.Meta).ParentToolUseID
 	if update.Name != nil {
 		call.Name = *update.Name
 	}
@@ -227,7 +230,19 @@ func acpFailure(status acp.ToolCallStatus, content []acp.ToolCallContent, output
 func inputCall(input any) Call {
 	args, _ := input.(map[string]any)
 	description, detail := describeArguments(args)
-	return Call{Description: description, Detail: detail}
+	prompt, _ := args["prompt"].(string)
+	return Call{Description: description, Detail: detail, Prompt: strings.TrimSpace(prompt)}
+}
+
+// claudeCodeMeta is what Claude Code's ACP adapter reports about a tool call.
+type claudeCodeMeta struct {
+	ToolName        string `json:"toolName"`
+	ParentToolUseID string `json:"parentToolUseId"` // the sub-agent call this call was made inside
+}
+
+func claudeMeta(meta map[string]json.RawMessage) (m claudeCodeMeta) {
+	_ = json.Unmarshal(meta["claudeCode"], &m)
+	return m
 }
 
 // DiagnosticError is a failed ACP run with the agent process's log output.

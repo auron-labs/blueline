@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
+	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 type agentPermission struct {
@@ -74,6 +75,11 @@ func (a *editorApp) agentPermissionCard(c *ui.Context, colors agentPalette) {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Size(6, 6).Radius(3).Background(colors.warning)
 			components.Text(c, "Needs your OK").FontSize(11).FontWeight(600).TextColor(colors.warning)
+			if request.Parent != "" {
+				ui.Spacer(c).Grow(1)
+				components.Icon(c, lucide.Bot()).Size(12, 12).TextColor(colors.muted)
+				components.Text(c, p.subagentLabel(request.Parent)).FontSize(12).TextColor(colors.secondary).SingleLine()
+			}
 		})
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
 			components.Text(c, request.Title).Wrap().FontSize(13).FontWeight(600).TextColor(colors.text)
@@ -89,13 +95,18 @@ func (a *editorApp) agentPermissionCard(c *ui.Context, colors agentPalette) {
 				components.Button(c, "Allow for this turn", components.ButtonGhost).Label("Always allow for this turn: "+request.Title).Height(28).Padding(0, 8).TextColor(colors.secondary).OnClick(func() { p.answer(perm, agent.AllowAlways) })
 			}
 		})
-		if waiting := len(p.pending) - 1; waiting > 0 {
+		note := ""
+		switch waiting := len(p.pending) - 1; {
+		case waiting > 1:
+			note = fmt.Sprintf("%d more requests waiting", waiting)
+		case waiting == 1:
+			note = "1 more request waiting"
+		case request.Parent != "" && p.otherSubagentsRunning(request.Parent):
+			note = "The other sub-agents keep working while this waits."
+		}
+		if note != "" {
 			ui.Row(c).FillWidth().Padding(8, 0, 0).Border(1, colors.line).BorderWidth(1, 0, 0, 0).Children(func() {
-				text := "1 more request waiting"
-				if waiting > 1 {
-					text = fmt.Sprintf("%d more requests waiting", waiting)
-				}
-				components.Text(c, text).FontSize(12).TextColor(colors.muted)
+				components.Text(c, note).FontSize(12).TextColor(colors.muted)
 			})
 		}
 	})

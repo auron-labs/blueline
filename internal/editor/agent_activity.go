@@ -15,11 +15,14 @@ import (
 )
 
 // agentSteps lists the agent's messages, thoughts and tool calls in order.
-// Consecutive calls stack tightly.
-func (a *editorApp) agentSteps(c *ui.Context, steps []agentStep, key string, colors agentPalette, md *markdown.Options) {
+// Consecutive calls stack tightly. Sub-agents show as a group, with the calls
+// they made inside it; subagentsOnly leaves everything else out.
+func (a *editorApp) agentSteps(c *ui.Context, steps []agentStep, key string, colors agentPalette, md *markdown.Options, subagentsOnly bool) {
 	for i := 0; i < len(steps); {
 		step, k := &steps[i], c.Key(fmt.Sprintf("%s-step-%d", key, i))
 		switch {
+		case subagentsOnly && !inSubagentRun(*step), step.call != nil && step.call.Parent != "":
+			i++
 		case step.thought:
 			agentThought(k, step, colors)
 			i++
@@ -27,9 +30,17 @@ func (a *editorApp) agentSteps(c *ui.Context, steps []agentStep, key string, col
 			text, _ := linkDesigns(step.text, a.nav.designs, false)
 			markdown.View(k, text, md).FillWidth()
 			i++
+		case step.call.Subagent:
+			var group []*agentStep
+			for ; i < len(steps) && inSubagentRun(steps[i]); i++ {
+				if steps[i].call.Subagent {
+					group = append(group, &steps[i])
+				}
+			}
+			a.agentSubagents(k, group, steps, colors)
 		default:
 			calls := i
-			for i < len(steps) && steps[i].call != nil {
+			for i < len(steps) && steps[i].call != nil && !inSubagentRun(steps[i]) {
 				i++
 			}
 			ui.Column(k).FillWidth().Gap(2).Children(func() {
@@ -149,7 +160,7 @@ func toolIcon(call *agent.Call) *ui.SVG {
 func agentWorked(c *ui.Context, message *agentMessage, colors agentPalette) {
 	tools := 0
 	for _, step := range message.Steps {
-		if step.call != nil {
+		if step.call != nil && !inSubagentRun(step) {
 			tools++
 		}
 	}

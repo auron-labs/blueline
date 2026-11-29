@@ -42,6 +42,8 @@ type claudeEvent struct {
 			Thinking string `json:"thinking"`
 		} `json:"delta"`
 	} `json:"event"`
+	// ParentToolUseID is the sub-agent call a message was produced inside.
+	ParentToolUseID string `json:"parent_tool_use_id"`
 }
 
 // claudeTurn folds the events of one turn into activity and a closing message.
@@ -74,7 +76,7 @@ func (t *claudeTurn) handle(line []byte) bool {
 		t.stream(ev)
 	case "assistant":
 		t.started = true
-		t.assistant(ev.Message.Content)
+		t.assistant(ev.Message.Content, ev.ParentToolUseID)
 	case "user":
 		t.started = true
 		t.toolResults(ev.Message.Content)
@@ -95,19 +97,36 @@ func (t *claudeTurn) report(e Event) {
 	}
 }
 
+// toolCall is the running call a tool_use block starts, inside the sub-agent
+// call parent if it has one.
+func toolCall(block claudeBlock, parent string) Event {
+	call := argumentCall(block.Input)
+	call.ID, call.Name, call.Status, call.Parent = block.ID, block.Name, ToolRunning, parent
+	call.Subagent = isSubagentTool(block.Name)
+	return Event{Call: &call}
+}
+
+// stream reports the calls of a streamed message. A sub-agent's own text and
+// thinking are not shown: its calls are.
 func (t *claudeTurn) stream(ev claudeEvent) {
+	sub := ev.ParentToolUseID != ""
 	switch ev.Event.Type {
 	case "message_start":
-		t.streamed = false
+		if !sub {
+			t.streamed = false
+		}
 	case "content_block_start":
 		block := ev.Event.ContentBlock
-		switch block.Type {
-		case "text", "thinking":
+		switch {
+		case block.Type == "tool_use":
+			t.report(toolCall(block, ev.ParentToolUseID))
+		case !sub && (block.Type == "text" || block.Type == "thinking"):
 			t.newBlock = true
-		case "tool_use":
-			t.report(Event{Call: &Call{ID: block.ID, Name: block.Name, Status: ToolRunning}})
 		}
 	case "content_block_delta":
+		if sub {
+			return
+		}
 		delta := ev.Event.Delta
 		switch {
 		case delta.Type == "text_delta" && delta.Text != "":
@@ -121,7 +140,15 @@ func (t *claudeTurn) stream(ev claudeEvent) {
 	}
 }
 
-func (t *claudeTurn) assistant(blocks []claudeBlock) {
+func (t *claudeTurn) assistant(blocks []claudeBlock, parent string) {
+	if parent != "" {
+		for _, block := range blocks {
+			if block.Type == "tool_use" {
+				t.report(toolCall(block, parent))
+			}
+		}
+		return
+	}
 	for _, block := range blocks {
 		switch block.Type {
 		case "text":
@@ -138,9 +165,7 @@ func (t *claudeTurn) assistant(blocks []claudeBlock) {
 				t.report(Event{Text: text, NewMessage: true, Thought: true})
 			}
 		case "tool_use":
-			call := argumentCall(block.Input)
-			call.ID, call.Name, call.Status = block.ID, block.Name, ToolRunning
-			t.report(Event{Call: &call})
+			t.report(toolCall(block, ""))
 		}
 	}
 	t.streamed = false
