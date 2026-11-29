@@ -58,7 +58,7 @@ func (a *editorApp) agentComposer(c *ui.Context, colors agentPalette, fileOver b
 	if open {
 		a.mentionMenuView(c, colors)
 	}
-	card := ui.Column(c).FillWidth().Padding(12).Radius(10).Gap(12).Background(colors.inset)
+	card := ui.Column(c.Key("agent-composer-card")).FillWidth().Padding(12).Radius(10).Gap(12).Background(colors.inset)
 	if fileOver {
 		card.Border(2, colors.accent)
 	} else {

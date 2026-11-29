@@ -89,3 +89,30 @@ func TestPastedDataThatIsNotAnImageIsRefused(t *testing.T) {
 		t.Fatalf("attachments %+v, notice %q", p.attachments, p.notice)
 	}
 }
+
+func TestAgentComposerKeepsFocusWhenAnAttachmentIsAdded(t *testing.T) {
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
+	tt.Frame()
+	if err := tt.Click("Message to agent"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("see ")
+	// A pasted image lands as a row above the prompt card.
+	a.agent.attachPastedImage(pngBytes(t))
+	t.Cleanup(func() { discardPasted(a.agent.attachments) })
+	tt.Frame()
+	if !tt.Focused("Message to agent") {
+		t.Fatal("the prompt lost the keyboard focus")
+	}
+	tt.Type("this")
+	if a.agent.prompt != "see this" {
+		t.Fatalf("prompt = %q", a.agent.prompt)
+	}
+	// So does a notice, as when a pasted file is refused.
+	a.agent.notice = "data.bin is not a text file or image"
+	tt.Frame()
+	if !tt.Focused("Message to agent") {
+		t.Fatal("a notice took the keyboard focus from the prompt")
+	}
+}
