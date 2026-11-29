@@ -219,9 +219,11 @@ blueline-cli export design.ble --node a,b -o layers.zip [-f webp]
 blueline-cli export design.ble --node a,b -f pdf -o pages.pdf
 blueline-cli export design.ble --slides -o slides.pdf
 blueline-cli export design.ble --for-agents [--out-dir dir] [--scale n]
+blueline-cli export design.ble --for-agents --all [--out-dir dir] [--scale n]
 ```
 
 - `--node a,b` with a zip output writes one file per layer. With `-f pdf` it writes one page per layer.
 - `--slides` writes one PDF page per frame.
 - `--for-agents` writes each top-level frame as a PNG plus a `manifest.json`. It cannot be combined with `-f`, `--export-type`, `-o`, `--node`, `--slides`, `--html-mode`, `--assets` or `--scaffold`. The scale defaults to 2.
+- `--all` is only allowed with `--for-agents`. It exports every design in the file's project, each into `<out-dir>/<design-name>/` with the name in lower case and punctuation turned into hyphens (`My Design.ble` becomes `my-design`). Design systems and designs without frames are skipped. `--out-dir` defaults to `blueline-export` in the project folder.
 - The manifest lists, per frame, its image, layer ids, names and types, `note` text and open comments. See [`export_for_agents`](agent.md#tools) for the details.

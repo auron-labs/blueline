@@ -6,12 +6,14 @@ package cli
 import (
 	"blueline/internal/errreport"
 	"blueline/internal/markup"
+	"blueline/internal/projects"
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -98,6 +100,7 @@ func newExportCmd() *cobra.Command {
 	var (
 		opts      exportOptions
 		forAgents bool
+		all       bool
 		outDir    string
 	)
 	cmd := &cobra.Command{
@@ -107,14 +110,28 @@ func newExportCmd() *cobra.Command {
 extension, else it is png. A .zip output with --node writes one file per layer;
 with -f pdf, --node writes one page per layer. --slides writes one PDF page per
 frame. --for-agents writes each top-level frame as a PNG plus a manifest.json
-listing its layers, notes and open comments.`,
+listing its layers, notes and open comments; with --all it does so for every
+design in the file's project, each into <out-dir>/<design-name>/.`,
 		Example: `  blueline-cli export design.ble -f png -o out.png --scale 2
   blueline-cli export design.ble -f html -o out.html --html-mode tailwind
   blueline-cli export design.ble --node a,b -o layers.zip -f webp
   blueline-cli export design.ble --slides -o slides.pdf
-  blueline-cli export design.ble --for-agents --out-dir frames`,
+  blueline-cli export design.ble --for-agents --out-dir frames
+  blueline-cli export design.ble --for-agents --all --out-dir frames`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if all && !forAgents {
+				return errors.New("--all applies to --for-agents only")
+			}
+			if all {
+				out, err := exportAllForAgents(args[0], outDir, opts.scale)
+				if err != nil {
+					errreport.Capture(err)
+					return failed(cmd.Name(), err)
+				}
+				fmt.Println(out)
+				return nil
+			}
 			_, s, err := loadDesign(cmd, args[0], true)
 			if err != nil {
 				return err
@@ -146,7 +163,8 @@ listing its layers, notes and open comments.`,
 	f.StringVar(&opts.html.Assets, "assets", "", "html: embed images (default) or copy them to files")
 	f.StringVar(&opts.html.Scaffold, "scaffold", "", "html: single file (default) or a project folder")
 	f.BoolVar(&forAgents, "for-agents", false, "write each top-level frame as a PNG plus manifest.json")
-	f.StringVar(&outDir, "out-dir", "", "--for-agents folder (default: <file>-export beside the file)")
+	f.BoolVar(&all, "all", false, "with --for-agents, export every design in the project")
+	f.StringVar(&outDir, "out-dir", "", "--for-agents folder (default: <file>-export beside the file; with --all, blueline-export in the project)")
 	f.SetNormalizeFunc(func(_ *pflag.FlagSet, name string) pflag.NormalizedName {
 		if name == "export-scale" {
 			name = "scale"
@@ -158,6 +176,49 @@ listing its layers, notes and open comments.`,
 		cmd.MarkFlagsMutuallyExclusive("for-agents", other)
 	}
 	return cmd
+}
+
+var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+// exportAllForAgents exports every design in the project holding path into
+// <dir>/<slugified design name>/ and returns dir.
+func exportAllForAgents(path, dir string, scale float64) (string, error) {
+	if scale <= 0 {
+		return "", fmt.Errorf("invalid scale %v", scale)
+	}
+	root, ok := projects.RootOf(path)
+	if !ok {
+		return "", fmt.Errorf("%s is not inside a project's %s folder", path, projects.DesignDirName)
+	}
+	designs, err := projects.DiscoverDesigns(projects.Project{Path: root})
+	if err != nil {
+		return "", err
+	}
+	if dir == "" {
+		dir = filepath.Join(root, "blueline-export")
+	}
+	for _, d := range designs {
+		if d.Err != nil {
+			return "", fmt.Errorf("%s: %w", d.Path, d.Err)
+		}
+		if d.System || d.Screens == 0 {
+			continue
+		}
+		doc, err := toolhost.LoadDesign(d.Path)
+		if err != nil {
+			return "", err
+		}
+		s := session.New(doc)
+		s.LoadMissingFonts()
+		name := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(d.Name), "-"), "-")
+		if name == "" {
+			name = "design"
+		}
+		if _, err := toolhost.ExportForAgents(s, d.Path, filepath.Join(dir, name), scale); err != nil {
+			return "", fmt.Errorf("%s: %w", d.Path, err)
+		}
+	}
+	return dir, nil
 }
 
 // runExport writes the design as opts says and returns the written path.

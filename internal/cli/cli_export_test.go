@@ -30,6 +30,31 @@ func TestCLIExportForAgents(t *testing.T) {
 	}
 }
 
+func TestCLIExportForAgentsAll(t *testing.T) {
+	root := t.TempDir()
+	designs := filepath.Join(root, ".blueline")
+	if err := os.MkdirAll(designs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"My Design.ble", "Other.ble"} {
+		if err := os.WriteFile(filepath.Join(designs, name), []byte(exportDoc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := filepath.Join(root, "out")
+	if code := Run([]string{"export", filepath.Join(designs, "Other.ble"), "--for-agents", "--all", "--out-dir", out}); code != 0 {
+		t.Fatalf("export exit %d", code)
+	}
+	for _, slug := range []string{"my-design", "other"} {
+		if _, err := os.Stat(filepath.Join(out, slug, "manifest.json")); err != nil {
+			t.Error(err)
+		}
+	}
+	if code := Run([]string{"export", filepath.Join(designs, "Other.ble"), "--all"}); code != 2 {
+		t.Fatalf("--all without --for-agents: exit %d, want 2", code)
+	}
+}
+
 func TestCLIExportFormatsAndFailures(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "d.ble")
