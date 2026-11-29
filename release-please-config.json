@@ -1,0 +1,24 @@
+{
+  "bootstrap-sha": "e1bf75bc9f53de7b229fa03b1d41a1c2fe29c2ce",
+  "packages": {
+    ".": {
+      "release-type": "go",
+      "include-v-in-tag": true,
+      "include-component-in-tag": false,
+      "bump-minor-pre-major": true,
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "mygo.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "generic",
+          "path": "internal/buildinfo/buildinfo.go"
+        }
+      ],
+      "draft": true,
+      "force-tag-creation": true
+    }
+  }
+}

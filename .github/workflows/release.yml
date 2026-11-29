@@ -1,0 +1,27 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  release:
+    uses: auron-labs/release-actions/.github/workflows/release.yml@v1
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    with:
+      packager: mygo
+      nightly: true
+      setup: mise
+      version-files: internal/buildinfo/buildinfo.go
+      sentry-dsn-var: blueline/internal/errreport.dsn
+      mygo-before-build: mise run build:web
+      # mygo.json's buildCommand builds only the host's blueline-cli, so build each target's here.
+      mygo-before-platform: >-
+        go build -ldflags "-X blueline/internal/errreport.dsn=$SENTRY_DSN"
+        -o "resources/$GOOS-$GOARCH/blueline-cli$GOEXE" ./cmd/blueline-cli
+    secrets: inherit
