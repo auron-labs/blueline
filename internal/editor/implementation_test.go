@@ -105,4 +105,11 @@ func TestImplementationTabListsWhatNeedsAttention(t *testing.T) {
 	if got := a.cv.SelectionNodes(); len(got) != 1 || a.cv.DocNode(got[0]).ID != "screen" {
 		t.Fatalf("selection after choosing the row: %v", got)
 	}
+
+	if err := tt.Click("Reconcile…"); err != nil {
+		t.Fatal(err)
+	}
+	if p := a.panel(); p.skill == nil || p.skill.path != "implement.md" || p.prompt == "" || p.running {
+		t.Fatalf("Reconcile left skill %+v, prompt %q", p.skill, p.prompt)
+	}
 }

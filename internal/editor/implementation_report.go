@@ -153,10 +153,27 @@ func (a *editorApp) implementationPanel(c *ui.Context) {
 		components.Text(c, fmt.Sprintf("Everything is implemented. %d in sync.", t.InSync)).Wrap().TextColor(p.muted)
 		return
 	}
-	components.Text(c, fmt.Sprintf("%d need attention · %d in sync", attention, t.InSync)).FontSize(12).TextColor(p.muted)
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+		components.Text(c, fmt.Sprintf("%d need attention · %d in sync", attention, t.InSync)).FontSize(12).TextColor(p.muted).Grow(1)
+		if components.Button(c.Key("implementation-reconcile"), "Reconcile…", components.ButtonSecondary).Disabled(a.panel().running).Clicked() {
+			a.reconcile()
+		}
+	})
 	for _, d := range st.report.Designs {
 		a.implementationDesign(c, d)
 	}
+}
+
+// reconcileRequest is what Reconcile puts in the composer. It is not sent, so
+// the person can narrow it first.
+const reconcileRequest = "Reconcile the implementation status: bring the links that are out of sync back in line, and deal with the screens and components that have no link."
+
+// reconcile fills the Agent panel's message with the reconcile request and
+// chooses the implement skill for it.
+func (a *editorApp) reconcile() {
+	p := a.panel()
+	skill := implementSkill
+	p.prompt, p.skill, p.skillMenu = reconcileRequest, &skill, false
 }
 
 func (a *editorApp) implementationDesign(c *ui.Context, d implementation.DesignReport) {

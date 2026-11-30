@@ -36,6 +36,8 @@ A design counts as changed when something that affects how the layer looks chang
 
 When the project tracks implementation, the inspector has an Implementation tab (the two-branch icon, after To Dos). It lists each design with something to act on: links that are not in sync, with what changed, and screens and components that have no link. Links in sync are one count. Select a row to open its design and select the layer. For a changed design, the names of the changed layers under the row select those layers. Top-level text and notes are annotations and are left out.
 
+**Reconcile…** fills the Agent panel's message with a request to go through what is out of sync, and chooses the implement skill for it. It does not send, so you can edit or narrow the request first. The agent re-marks links whose code still matches, updates code to match a changed design, and files a to do for a difference it should not settle itself.
+
 The same report is `blueline-cli status`, which can fail a script with `--check`. See [Command line](cli.md#check-implementation-status).
 
 ## Agents

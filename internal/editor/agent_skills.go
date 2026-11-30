@@ -39,7 +39,11 @@ type agentSkill struct {
 // every agent turn reads the skill index and the reference files its task needs.
 var pickableBundledSkills = []agentSkill{
 	{name: "Design system from code", kind: bundledSkill, path: "design-system-from-code.md"},
+	implementSkill,
 }
+
+// implementSkill is what the Implementation tab's Reconcile chooses.
+var implementSkill = agentSkill{name: "Implement design", kind: bundledSkill, path: "implement.md"}
 
 func (s agentSkill) id() string { return fmt.Sprintf("%d:%s", s.kind, s.path) }
 

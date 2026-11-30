@@ -79,6 +79,26 @@ Use the project's framework idioms for everything else, including accessibility 
    - Only a top-level layer or a component can be linked. Link a component in the file that defines it, usually the system file. `unlinked` leaves out top-level text and notes, which are annotations.
    - Never edit `.blueline/implementation.json` by hand. It belongs in the same change as the code.
 
+## Reconcile
+
+Use this when asked to reconcile: bring the project's links back in line and deal with what has no link. Start with `get_implementation_status` (no `filePath`). It lists each link that is not in sync with its `detail` and the `unlinked` screens and components of each design.
+
+For each link that is not in sync, read its detail, then:
+
+| Finding | Action |
+| --- | --- |
+| `unverified`, and the diff does not change what the layer renders (formatting, renames, logic that draws nothing) | `mark_implemented` again, without `codePaths`. |
+| `unverified`, and the code now renders something different | Follow the project's instructions on which side leads. Without any, `add_task` describing the difference at that design, and leave the link stale. |
+| `design_ahead` | Update the code to the listed changes, verify as in step 7, then `mark_implemented`. |
+| `design_missing` | Report it. Do not unlink it unless asked. |
+
+For each `unlinked` screen or component, choose one:
+
+- The code renders it: `mark_implemented` with the files that render it.
+- It should be built: `add_task` naming it. Do not implement it unless asked.
+
+End with what you stamped, changed and filed, and what you left stale and why.
+
 ## When the code cannot match
 
 A token the system lacks, a platform constraint, or a conflict with existing behaviour: implement the closest faithful version and report the difference. Do not change the design to fit the code unless the user or the project's instructions ask for it.
