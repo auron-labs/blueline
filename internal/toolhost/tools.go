@@ -19,12 +19,15 @@ import (
 // tool is an agent tool. A tool with offUI waits for something outside the
 // editor (the user, a web page), so it must not hold the UI thread; it takes
 // the thread itself for its short steps (see Env.onMain). A tracked tool
-// exists only in projects that track implementation.
+// exists only in projects that track implementation. An internal tool is
+// called over the tool socket by Blueline's own clients, never offered to
+// agents, and has no definition in mcp_tools.json.
 type tool struct {
-	name    string
-	offUI   bool
-	tracked bool
-	run     func(*toolCall) (any, error)
+	name     string
+	offUI    bool
+	tracked  bool
+	internal bool
+	run      func(*toolCall) (any, error)
 }
 
 var tools = []tool{
@@ -68,6 +71,7 @@ var tools = []tool{
 	{name: "update_task", run: (*toolCall).updateTask},
 	{name: "remove_task", run: (*toolCall).removeTask},
 	{name: browserToolName, offUI: true, run: (*toolCall).browserTool},
+	{name: importPageToolName, offUI: true, internal: true, run: (*toolCall).importPage},
 	{name: "mark_implemented", tracked: true, run: (*toolCall).markImplemented},
 	{name: "get_implementation_status", tracked: true, run: (*toolCall).implementationStatus},
 	{name: "unlink_implementation", tracked: true, run: (*toolCall).unlinkImplementation},
@@ -175,7 +179,7 @@ func toolNames(tracking bool) []string { return offeredToolNames(tracking, false
 func offeredToolNames(tracking, headless bool) []string {
 	var names []string
 	for _, t := range tools {
-		if (tracking || !t.tracked) && (!headless || t.name != browserToolName) {
+		if !t.internal && (tracking || !t.tracked) && (!headless || t.name != browserToolName) {
 			names = append(names, t.name)
 		}
 	}

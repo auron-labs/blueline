@@ -26,6 +26,12 @@ func TestToolTableAndDefinitionsAgree(t *testing.T) {
 			t.Errorf("tool %s is listed twice", tl.name)
 		}
 		seen[tl.name] = true
+		if tl.internal {
+			if definitions[tl.name] != nil {
+				t.Errorf("internal tool %s is defined in mcp_tools.json", tl.name)
+			}
+			continue
+		}
 		if definitions[tl.name] == nil {
 			t.Errorf("tool %s has no definition in mcp_tools.json", tl.name)
 		}

@@ -1,0 +1,23 @@
+{
+  "name": "blueline-extension",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Send the current page to Blueline as editable layers.",
+  "scripts": {
+    "gen:capture": "bun scripts/gen-capture.ts",
+    "dev": "bun run gen:capture && extension dev --browser=chrome",
+    "build": "bun run gen:capture && extension build --browser=chrome,edge,firefox --zip",
+    "build:safari": "bun run gen:capture && extension build --browser=safari",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@sentry/browser": "11.20.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "@types/chrome": "0.1.40",
+    "extension": "4.4.1",
+    "typescript": "5.9.3"
+  }
+}
