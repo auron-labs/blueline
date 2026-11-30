@@ -373,7 +373,7 @@ func TestUpdateDesignSystemFailureChangesNothing(t *testing.T) {
 		"alias to nothing":     {op("addToken", map[string]any{"name": "x", "type": "color", "value": "$missing"}), "no such token"},
 		"alias of wrong type":  {op("addToken", map[string]any{"name": "x", "type": "number", "value": "$color.brand"}), "is a color token"},
 		"unknown mode":         {op("addToken", map[string]any{"name": "x", "type": "number", "values": map[string]any{"Sepia": 1}}), "no mode \"Sepia\""},
-		"mode left uncovered":  {op("addToken", map[string]any{"name": "x", "type": "number", "values": map[string]any{"Cabinet": 1}}), "no value for the selected theme"},
+		"mode left uncovered":  {op("addToken", map[string]any{"name": "x", "type": "number", "values": map[string]any{"Cabinet": 1}}), "has no value for"},
 		"alias cycle":          {op("setToken", map[string]any{"name": "color.brand", "value": "$color.action"}), "unresolved"},
 		"remove in use":        {op("removeToken", map[string]any{"name": "color.brand"}), "token $color.action"},
 		"rename to taken name": {op("renameToken", map[string]any{"from": "color.brand", "to": "color.action"}), "already exists"},

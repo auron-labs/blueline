@@ -17,6 +17,7 @@ import (
 const (
 	FindingLiteral          = "literal"
 	FindingMissingToken     = "missing-token"
+	FindingUnresolvedToken  = "unresolved-token"
 	FindingDetachedInstance = "detached-instance"
 	FindingUnknownIcon      = "unknown-icon"
 	FindingOverlap          = "overlap"
@@ -34,8 +35,8 @@ type BindingFinding struct {
 	// SuggestedTokens are qualified "$alias:name" references, best match first.
 	SuggestedTokens []string `json:"suggestedTokens,omitempty"`
 	Component       string   `json:"component,omitempty"`
-	// Problem says why an icon cannot be drawn, or which top-level frame an
-	// overlap is with and where.
+	// Problem says why an icon cannot be drawn, why a token has no value, or
+	// which top-level frame an overlap is with and where.
 	Problem string `json:"problem,omitempty"`
 }
 
@@ -365,17 +366,32 @@ func normalizeColor(s string) string {
 
 func (c *bindingChecker) missingTokens(n *Node) []BindingFinding {
 	var findings []BindingFinding
+	var theme Theme
 	for _, property := range sortedKeys(n.props) {
 		if property == "theme" || property == "ref" || literalProp(property) {
 			continue
 		}
 		seen := map[string]bool{}
 		MapVariableRefs(n.props[property], func(name string) string {
-			if _, variable := c.d.VariableDefinition(name); variable == nil && !seen[name] {
-				seen[name] = true
+			if seen[name] {
+				return name
+			}
+			seen[name] = true
+			if _, variable := c.d.VariableDefinition(name); variable == nil {
 				findings = append(findings, BindingFinding{
 					NodeID: n.ID, Property: property, Kind: FindingMissingToken, Value: "$" + name,
 					SuggestedTokens: c.sameTokenInSystem(property, name),
+				})
+				return name
+			}
+			// A defined token can still have no value in the mode this node
+			// shows, such as a design listing a mode its system lacks.
+			if theme == nil {
+				theme = c.d.NodeTheme(n)
+			}
+			if _, err := c.d.Eval("$"+name, theme); err != nil {
+				findings = append(findings, BindingFinding{
+					NodeID: n.ID, Property: property, Kind: FindingUnresolvedToken, Value: "$" + name, Problem: err.Error(),
 				})
 			}
 			return name

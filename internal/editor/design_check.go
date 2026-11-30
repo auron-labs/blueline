@@ -29,6 +29,8 @@ func findingDetail(f ble.BindingFinding) string {
 		return fmt.Sprintf("%s %v matches %s", ble.PropertyLabel(f.Property), f.Value, f.SuggestedTokens[0])
 	case ble.FindingMissingToken:
 		return fmt.Sprintf("%s uses %v, which the design system doesn't have", ble.PropertyLabel(f.Property), f.Value)
+	case ble.FindingUnresolvedToken:
+		return ble.PropertyLabel(f.Property) + ": " + f.Problem
 	case ble.FindingUnknownIcon:
 		return "Icon can't be drawn: " + f.Problem
 	case ble.FindingGeneratedID, ble.FindingLowContrast, ble.FindingScriptError, ble.FindingOverlap:
@@ -62,7 +64,7 @@ func findingNodeIDs(findings []ble.BindingFinding) []string {
 // with, as opposed to something to tidy.
 func findingIsError(f ble.BindingFinding) bool {
 	switch f.Kind {
-	case ble.FindingMissingToken, ble.FindingDetachedInstance, ble.FindingUnknownIcon, ble.FindingScriptError:
+	case ble.FindingMissingToken, ble.FindingUnresolvedToken, ble.FindingDetachedInstance, ble.FindingUnknownIcon, ble.FindingScriptError:
 		return true
 	}
 	return false
