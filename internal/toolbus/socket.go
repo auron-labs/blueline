@@ -4,7 +4,6 @@
 package toolbus
 
 import (
-	"blueline/internal/errreport"
 	"blueline/internal/toolhost"
 	"bufio"
 	"encoding/json"
@@ -13,6 +12,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
 )
 
 // request and response are the wire frames:
@@ -81,7 +82,7 @@ func ServeSocket(h Handler, sockPath string) (net.Listener, error) {
 // frames unanswered.
 func serve(ln net.Listener, h Handler, ctl *Control) {
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("serve", "toolbus")
 		for {
 			c, err := ln.Accept()
 			if err != nil {
@@ -94,7 +95,7 @@ func serve(ln net.Listener, h Handler, ctl *Control) {
 
 func handleConn(h Handler, ctl *Control, c net.Conn) {
 	defer func() { _ = c.Close() }()
-	defer errreport.Recover()
+	defer errorreport.RecoverAndRepanicWithTags("handleConn", "toolbus")
 	sc := bufio.NewScanner(c)
 	sc.Buffer(make([]byte, 4096), 8<<20)
 	for sc.Scan() {
@@ -123,7 +124,7 @@ func handleConn(h Handler, ctl *Control, c net.Conn) {
 		}
 		raw, err := json.Marshal(out)
 		if err != nil {
-			errreport.Capture(fmt.Errorf("encode %s frame: %w", head.Type, err))
+			errorreport.Capture(fmt.Errorf("encode %s frame: %w", head.Type, err), "handleConn", "toolbus")
 			return
 		}
 		_, err = c.Write(append(raw, '\n'))

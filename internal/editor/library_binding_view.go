@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 const libraryDefaultChoice = "Library default"

@@ -1,7 +1,6 @@
 package editor
 
 import (
-	"blueline/internal/errreport"
 	"blueline/internal/toolhost"
 	"errors"
 	"fmt"
@@ -9,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
 )
@@ -81,7 +81,7 @@ func attachmentNames(list []toolhost.Attachment) string {
 func (a *editorApp) attachAgentFiles() {
 	win := a.win
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.attachAgentFiles", "editor")
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Attach files", Multiple: true})
 		win.Update(func() {
 			if a.panel().closed || a.panel().running {

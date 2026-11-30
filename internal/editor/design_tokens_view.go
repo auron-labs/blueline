@@ -3,7 +3,6 @@ package editor
 import (
 	"blueline/internal/appdata"
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"errors"
@@ -15,9 +14,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 type tokenExchangeState struct {
@@ -75,7 +75,7 @@ func (a *editorApp) showTokenImport(path string, source *ble.TokenImport, err er
 
 func (a *editorApp) readTokenImport(path string) {
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.readTokenImport", "editor")
 		data, err := os.ReadFile(path)
 		var source *ble.TokenImport
 		if err == nil {
@@ -339,7 +339,7 @@ func (a *editorApp) saveTokenExport() {
 	data := append([]byte(nil), x.data...)
 	x.busy = true
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.saveTokenExport", "editor")
 		err := writeTokenExport(path, data)
 		a.win.Update(func() {
 			x.busy = false

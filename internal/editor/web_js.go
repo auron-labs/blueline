@@ -10,14 +10,13 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/appdata"
-	"blueline/internal/errreport"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -25,6 +24,8 @@ import (
 	"syscall/js"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/logging"
 	"github.com/egoist/mygo"
 )
 
@@ -54,7 +55,7 @@ func startToolHost() {
 	if dir, err := appdata.Dir(); err == nil {
 		dir = filepath.Join(dir, "web")
 		if err := os.MkdirAll(dir, 0o700); err != nil {
-			log.Print(err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "startToolHost", "editor", err)
 		}
 		mygo.App.SetPath(mygo.PathUserData, dir)
 	}
@@ -77,17 +78,17 @@ type relayedCall struct {
 // request at a time, and runs each as the app runs a call from its socket.
 // It stops once the server has ended the tab's session.
 func relayToolCalls(origin, session string) {
-	defer errreport.Recover()
+	defer errorreport.RecoverAndRepanicWithTags("relayToolCalls", "editor")
 	for {
 		req, err := http.NewRequest(http.MethodGet, origin+"/api/calls", nil) //nolint:noctx // waits as long as the tab lives
 		if err != nil {
-			errreport.Capture(err)
+			errorreport.Capture(err, "relayToolCalls", "editor")
 			return
 		}
 		req.Header.Set("X-Blueline-Session", session)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			log.Printf("tool calls: %v", err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "relayToolCalls", "editor", fmt.Errorf("tool calls: %w", err))
 			time.Sleep(relayRetry)
 			continue
 		}
@@ -103,7 +104,7 @@ func relayToolCalls(origin, session string) {
 		case status != http.StatusOK:
 			continue
 		case err != nil:
-			errreport.Capture(err)
+			errorreport.Capture(err, "relayToolCalls", "editor")
 			continue
 		}
 		go runRelayedCall(origin, session, c)
@@ -111,7 +112,7 @@ func relayToolCalls(origin, session string) {
 }
 
 func runRelayedCall(origin, session string, c relayedCall) {
-	defer errreport.Recover()
+	defer errorreport.RecoverAndRepanicWithTags("runRelayedCall", "editor")
 	var reply struct {
 		Result json.RawMessage `json:"result,omitempty"`
 		Error  string          `json:"error,omitempty"`
@@ -124,12 +125,12 @@ func runRelayedCall(origin, session string, c relayedCall) {
 	}
 	body, err := json.Marshal(reply)
 	if err != nil {
-		errreport.Capture(err)
+		errorreport.Capture(err, "runRelayedCall", "editor")
 		return
 	}
 	req, err := http.NewRequest(http.MethodPost, origin+"/api/calls/result", bytes.NewReader(body)) //nolint:noctx // a reply the agent waits for
 	if err != nil {
-		errreport.Capture(err)
+		errorreport.Capture(err, "runRelayedCall", "editor")
 		return
 	}
 	id, _ := json.Marshal(map[string]int64{"id": c.ID})
@@ -137,7 +138,7 @@ func runRelayedCall(origin, session string, c relayedCall) {
 	req.Header.Set("X-Blueline-Args", url.QueryEscape(string(id)))
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		log.Printf("tool call %s: reply: %v", c.Name, err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "runRelayedCall", "editor", fmt.Errorf("tool call %s: reply: %w", c.Name, err))
 		return
 	}
 	_ = resp.Body.Close()
@@ -221,9 +222,9 @@ func agentOptions(ctx context.Context, p agent.Provider, dir string) (agent.Opti
 
 func closeAgentSession(conversation string) {
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("closeAgentSession", "editor")
 		if err := askServer(context.Background(), "/api/agent/close", map[string]string{"conversation": conversation}, nil); err != nil {
-			log.Printf("agent: close session: %v", err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "closeAgentSession", "editor", fmt.Errorf("agent: close session: %w", err))
 		}
 	}()
 }
@@ -280,7 +281,7 @@ func runAgent(ctx context.Context, p agent.Provider, req agent.Request) (string,
 }
 
 func answerPermission(ctx context.Context, permit agent.Permit, id string, request agent.Permission) {
-	defer errreport.Recover()
+	defer errorreport.RecoverAndRepanicWithTags("answerPermission", "editor")
 	decision := agent.Deny
 	if permit != nil {
 		if d, err := permit(ctx, request); err == nil {
@@ -288,7 +289,7 @@ func answerPermission(ctx context.Context, permit agent.Permit, id string, reque
 		}
 	}
 	if err := askServer(ctx, "/api/agent/permit", map[string]any{"id": id, "decision": decision}, nil); err != nil && ctx.Err() == nil {
-		log.Printf("agent: answer permission: %v", err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "answerPermission", "editor", fmt.Errorf("agent: answer permission: %w", err))
 	}
 }
 

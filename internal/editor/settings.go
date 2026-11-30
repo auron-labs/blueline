@@ -6,13 +6,17 @@ package editor
 import (
 	"blueline/internal/extapi"
 	"blueline/internal/projects"
-	"log"
+	"context"
+	"fmt"
+	"log/slog"
 	"os"
 
+	"github.com/auron-labs/mygo-framework/v2/logging"
+
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
+	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 type settingsWindow struct {
@@ -107,14 +111,14 @@ func (s *settingsWindow) extensionView(c *ui.Context, colors chromePalette) {
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
 			components.Button(c, "Copy pairing key", components.ButtonSecondary).OnClick(func() {
 				if key, err := extapi.Key(); err != nil {
-					log.Printf("extension: %v", err)
+					logging.ReportUnexpected(context.Background(), slog.Default(), "settingsWindow.extensionView", "editor", fmt.Errorf("extension: %w", err))
 				} else {
 					mygo.Clipboard.WriteText(key)
 				}
 			})
 			components.Button(c, "New key", components.ButtonSecondary).OnClick(func() {
 				if _, err := extapi.NewKey(); err != nil {
-					log.Printf("extension: %v", err)
+					logging.ReportUnexpected(context.Background(), slog.Default(), "settingsWindow.extensionView", "editor", fmt.Errorf("extension: %w", err))
 				}
 			})
 		})

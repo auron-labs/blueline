@@ -3,16 +3,20 @@ package session
 // image_prune.go: removing the stored images no design uses any more.
 
 import (
-	"blueline/internal/errreport"
 	"blueline/internal/history"
 	"blueline/internal/undostore"
 	"bytes"
+	"context"
 	"errors"
-	"log"
+	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/logging"
 )
 
 // PruneImages deletes the stored images in dir that no design there refers to
@@ -88,18 +92,18 @@ func PruneImages(dir string, open ...[]byte) (map[string][]byte, error) {
 func keepUndoImages(designs []string, unused map[string]bool) {
 	store, err := history.DefaultStore()
 	if err != nil {
-		log.Printf("undo history: %v", err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "keepUndoImages", "session", fmt.Errorf("undo history: %w", err))
 		return
 	}
 	for _, file := range designs {
 		undoDir, err := store.UndoDir(file)
 		if err != nil {
-			log.Printf("undo history: %v", err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "keepUndoImages", "session", fmt.Errorf("undo history: %w", err))
 			continue
 		}
 		names, err := undostore.Images(undoDir)
 		if err != nil {
-			log.Printf("undo history: %v", err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "keepUndoImages", "session", fmt.Errorf("undo history: %w", err))
 			continue
 		}
 		for name := range names {
@@ -128,7 +132,7 @@ func (s *Session) restorePruned() {
 	}
 	doc, err := s.Doc.Bytes()
 	if err != nil {
-		errreport.Capture(err)
+		errorreport.Capture(err, "Session.restorePruned", "session")
 		return
 	}
 	for name, data := range s.pruned {
@@ -141,7 +145,7 @@ func (s *Session) restorePruned() {
 			err = os.WriteFile(file, data, 0o644)
 		}
 		if err != nil {
-			errreport.Capture(err)
+			errorreport.Capture(err, "Session.restorePruned", "session")
 			continue
 		}
 		delete(s.pruned, name)

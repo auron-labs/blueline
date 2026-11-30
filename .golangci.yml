@@ -69,7 +69,7 @@ linters:
           deny:
             - pkg: github.com/egoist/mygo
               desc: core packages must not depend on the app framework
-            - pkg: github.com/oneo-me/onevra
+            - pkg: github.com/auron-labs/mygo-framework/v2/onevra
               desc: core packages must not depend on the UI components
             - pkg: blueline/internal/editor
               desc: core packages must not depend on the editor
@@ -96,9 +96,9 @@ linters:
           deny:
             - pkg: github.com/egoist/mygo$
               desc: the headless path must not depend on the app framework
-            - pkg: github.com/oneo-me/onevra/source/components
+            - pkg: github.com/auron-labs/mygo-framework/v2/onevra/components
               desc: the headless path must not depend on UI components
-            - pkg: github.com/oneo-me/onevra/source/theme
+            - pkg: github.com/auron-labs/mygo-framework/v2/onevra/theme
               desc: the headless path must not depend on the UI theme
             - pkg: blueline/internal/editor
               desc: the headless path must not depend on the editor

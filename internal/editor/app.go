@@ -6,7 +6,6 @@ package editor
 import (
 	"blueline/internal/appdata"
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/markup"
 	"blueline/internal/render"
 	"blueline/internal/session"
@@ -19,10 +18,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
+	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 // documentHandle is the part of a mygo document the editor chrome reads, so
@@ -1169,7 +1169,7 @@ func (a *editorApp) saveLibrary() {
 		return
 	}
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.saveLibrary", "editor")
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Title: "Save library", DefaultPath: "library.lib.ble",
 		})
@@ -1430,7 +1430,7 @@ func (a *editorApp) exportMenu(m *ui.Menu) {
 	export := func(m *ui.Menu, label, def string, fn func(string) error) {
 		if m.Item(label).Chosen() {
 			go func() {
-				defer errreport.Recover()
+				defer errorreport.RecoverAndRepanicWithTags("editorApp.exportMenu", "editor")
 				path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: label, DefaultPath: def})
 				if err == nil && path != "" {
 					if err := fn(path); err != nil {
@@ -1486,7 +1486,7 @@ func (a *editorApp) htmlExportMenu(m *ui.Menu) {
 		opts := c.opts
 		opts.Assets = assets
 		go func() {
-			defer errreport.Recover()
+			defer errorreport.RecoverAndRepanicWithTags("editorApp.htmlExportMenu", "editor")
 			var path string
 			var err error
 			if opts.Scaffold == markup.ScaffoldProject {
@@ -1529,7 +1529,7 @@ func (a *editorApp) importMenu(m *ui.Menu) {
 	pick := func(label string, exts []string, fn func(string) error) {
 		if m.Item(label).Chosen() {
 			go func() {
-				defer errreport.Recover()
+				defer errorreport.RecoverAndRepanicWithTags("editorApp.importMenu", "editor")
 				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: label, Filters: []mygo.FileFilter{{Name: label, Extensions: exts}}})
 				if err == nil && len(paths) > 0 {
 					a.win.Update(func() { reportError(fn(paths[0])) })

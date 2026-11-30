@@ -7,7 +7,6 @@ package editor
 
 import (
 	"blueline/internal/buildinfo"
-	"blueline/internal/errreport"
 	"blueline/internal/toolhost"
 	"context"
 	"errors"
@@ -18,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
 	"github.com/egoist/mygo"
 )
 
@@ -45,7 +45,7 @@ func (s *cliInstall) run(win *mygo.Window, before func() error) {
 	}
 	s.busy = true
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("cliInstall.run", "editor")
 		var err error
 		if before != nil {
 			err = before()

@@ -6,13 +6,13 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/session"
 	"strings"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 type fontPickerState struct {
@@ -83,7 +83,7 @@ func (a *editorApp) fontPickerButton(c *ui.Context, e *ble.Expanded, current str
 			}
 			components.Button(c, "Add font file…", components.ButtonGhost).FillWidth().OnClick(func() {
 				go func() {
-					defer errreport.Recover()
+					defer errorreport.RecoverAndRepanicWithTags("editorApp.fontPickerButton", "editor")
 					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Add font file", Filters: []mygo.FileFilter{{Name: "Fonts", Extensions: session.FontFileExtensions}}})
 					if err != nil || len(paths) == 0 {
 						return

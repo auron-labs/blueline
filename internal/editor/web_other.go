@@ -5,7 +5,6 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/projectlock"
 	"blueline/internal/toolbus"
 	"context"
@@ -13,6 +12,8 @@ import (
 	"errors"
 	"sync/atomic"
 	"time"
+
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
 )
 
 const inBrowser = false
@@ -25,7 +26,7 @@ func lockProject(root string) (release func(), err error) {
 	}
 	return func() {
 		if err := l.Release(); err != nil {
-			errreport.Capture(err)
+			errorreport.Capture(err, "lockProject", "editor")
 		}
 	}, nil
 }
@@ -95,14 +96,14 @@ func serveToolSocket(handler toolbus.Handler) {
 		case errors.Is(err, toolbus.ErrOwnedByApp):
 			return true
 		}
-		errreport.Capture(err)
+		errorreport.Capture(err, "serveToolSocket", "editor")
 		return true
 	}
 	if claim(toolSocketWait) {
 		return
 	}
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("serveToolSocket", "editor")
 		for {
 			if claim(toolSocketWait) {
 				return

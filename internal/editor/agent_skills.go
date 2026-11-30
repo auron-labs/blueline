@@ -5,7 +5,6 @@ package editor
 // stay where they are and are read when a request is sent.
 
 import (
-	"blueline/internal/errreport"
 	"blueline/internal/toolhost"
 	"errors"
 	"fmt"
@@ -14,9 +13,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 type skillKind int
@@ -232,7 +232,7 @@ func (a *editorApp) addSkillDialog(folder bool) {
 		options.Filters = []mygo.FileFilter{{Name: "Skills", Extensions: []string{"md"}}}
 	}
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.addSkillDialog", "editor")
 		paths, err := mygo.Dialog.Open(options)
 		win.Update(func() {
 			p := a.panel()

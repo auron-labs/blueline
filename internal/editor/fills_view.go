@@ -6,15 +6,15 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/render"
 	"fmt"
 	"slices"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
+	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 // hasFillList reports whether the layer's fill is edited as a list; notes and
@@ -382,7 +382,7 @@ func (a *editorApp) imageDetail(c *ui.Context, e *ble.Expanded, key string, valu
 	})
 	components.Button(c, "Choose image…", components.ButtonSecondary).FillWidth().OnClick(func() {
 		go func() {
-			defer errreport.Recover()
+			defer errorreport.RecoverAndRepanicWithTags("editorApp.imageDetail", "editor")
 			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Choose image", Filters: []mygo.FileFilter{{Name: "Images", Extensions: []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}}}})
 			if err != nil || len(paths) == 0 {
 				return

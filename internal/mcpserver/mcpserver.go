@@ -6,7 +6,6 @@ package mcpserver
 
 import (
 	"blueline/internal/daemon"
-	"blueline/internal/errreport"
 	"blueline/internal/implementation"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
@@ -21,6 +20,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -82,7 +82,7 @@ func Serve(projectDir string) error {
 	}
 	if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		err = fmt.Errorf("serve over stdio: %w", err)
-		errreport.Capture(err)
+		errorreport.Capture(err, "Serve", "mcpserver")
 		return err
 	}
 	return nil

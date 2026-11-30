@@ -15,9 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"io"
 	"math"
-	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -200,21 +198,9 @@ func fetchImage(ctx context.Context, src string) ([]byte, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, fmt.Errorf("cannot fetch %q", src)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("fetch %s: %s", src, resp.Status)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxCaptureImageBytes+1))
-	if err == nil && len(data) > maxCaptureImageBytes {
-		err = fmt.Errorf("image %s is larger than %d MB", src, maxCaptureImageBytes>>20)
+	data, err := httpGet(ctx, "dom_import.image", src, maxCaptureImageBytes, map[string]string{"Accept": "image/*"})
+	if errors.Is(err, errTooLarge) {
+		return nil, fmt.Errorf("image %s is larger than %d MB", src, maxCaptureImageBytes>>20)
 	}
 	return data, err
 }

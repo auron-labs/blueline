@@ -14,8 +14,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 const (

@@ -12,12 +12,15 @@ import (
 	"blueline/internal/history"
 	"blueline/internal/projects"
 	"blueline/internal/session"
+	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/auron-labs/mygo-framework/v2/logging"
 )
 
 var errNoWindowToAsk = errors.New("there is no window to ask the user in; open the design in Blueline and retry")
@@ -45,7 +48,7 @@ func (e *headlessEnv) RecordVersion(path string, data []byte, reason history.Rea
 		_, err = store.Record(path, data, reason)
 	}
 	if err != nil {
-		log.Printf("history: record %s (%s): %v", path, reason, err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "headlessEnv.RecordVersion", "toolhost", fmt.Errorf("history: record %s (%s): %w", path, reason, err))
 	}
 }
 
@@ -65,10 +68,10 @@ func (e *headlessEnv) RenameDesign(from, to string) (string, error) {
 		err = store.Move(from, to)
 	}
 	if err != nil {
-		log.Printf("history: move %s to %s: %v", from, to, err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "headlessEnv.RenameDesign", "toolhost", fmt.Errorf("history: move %s to %s: %w", from, to, err))
 	}
 	if err := projects.RenameRememberedDesign(from, to); err != nil {
-		log.Printf("rename remembered design %s: %v", from, err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "headlessEnv.RenameDesign", "toolhost", fmt.Errorf("rename remembered design %s: %w", from, err))
 	}
 	return to, nil
 }
@@ -201,7 +204,7 @@ func (h *Host) SyncAndSaveChanged() error {
 	}
 	h.syncWithDisk()
 	for _, note := range h.disk.notes {
-		log.Print(note.err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "Host.SyncAndSaveChanged", "toolhost", note.err)
 	}
 	var errs []error
 	for path, s := range h.sessions {

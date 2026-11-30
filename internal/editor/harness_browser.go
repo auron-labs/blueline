@@ -5,8 +5,8 @@ package editor
 // web content.
 
 import (
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 // HarnessBrowser builds the editor window with the browser pane over the

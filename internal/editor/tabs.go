@@ -8,19 +8,22 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/projects"
+	"context"
 	"errors"
-	"log"
+	"fmt"
+	"log/slog"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 // workspace is a project on the rail and its open designs, or one design
@@ -86,7 +89,7 @@ func tabKeyFor(path string) (key, name string) {
 	}
 	registered, i, err := projects.Register(registered, filepath.Base(root), root)
 	if err != nil {
-		log.Printf("editor: registering the project of %s: %v", path, err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "tabKeyFor", "editor", fmt.Errorf("editor: registering the project of %s: %w", path, err))
 		return "", ""
 	}
 	return ble.CanonicalDocumentPath(registered[i].Path), registered[i].Name
@@ -284,7 +287,7 @@ func (w *editorWindow) switchTo(s *workspace) {
 	}
 	s.opening = true
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorWindow.switchTo", "editor")
 		path, err := projectDesignToOpen(s.key)
 		w.win.Update(func() {
 			s.opening = false
@@ -326,10 +329,10 @@ func (s *workspace) remember() {
 		return
 	}
 	if err := projects.MarkOpened(s.key, time.Now()); err != nil {
-		errreport.Capture(err)
+		errorreport.Capture(err, "workspace.remember", "editor")
 	}
 	if err := projects.SaveSelected(s.key); err != nil {
-		errreport.Capture(err)
+		errorreport.Capture(err, "workspace.remember", "editor")
 	}
 }
 

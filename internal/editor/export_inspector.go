@@ -5,7 +5,6 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/session"
 	"os"
 	"strconv"
@@ -14,7 +13,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/oneo-me/onevra/source/components"
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 )
 
 // Export choices: format labels with their file extensions, and scales.
@@ -62,7 +62,7 @@ func (a *editorApp) exportSelection(sel []*ble.Expanded) {
 	format, scale := a.exportFormat, exportScaleValue(a.exportScale)
 	def := exportFileName(sel, format)
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.exportSelection", "editor")
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: "Export " + format, DefaultPath: def})
 		if err != nil || path == "" {
 			return

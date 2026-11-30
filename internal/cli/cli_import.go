@@ -1,10 +1,10 @@
 package cli
 
 import (
-	"blueline/internal/errreport"
 	"blueline/internal/projects"
 	"fmt"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
 	"github.com/spf13/cobra"
 )
 
@@ -26,7 +26,7 @@ project instead.`,
 			}
 			path, err := projects.ImportDesign(projects.Project{Path: root}, args[0])
 			if err != nil {
-				errreport.Capture(err)
+				errorreport.Capture(err, "newImportCmd", "cli")
 				return failed(cmd.Name(), err)
 			}
 			fmt.Println(path)

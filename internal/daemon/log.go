@@ -7,14 +7,14 @@ import (
 	"path/filepath"
 )
 
-const logName = "daemon.log"
+const logName = "daemon"
 
-// redirectLog sends the standard log and fatal crash output to
-// ~/.blueline/daemon.log. It runs only once the daemon owns the socket, so a
-// daemon that lost never rotates the owner's log.
-func redirectLog() (restore func()) { return applog.Redirect(logName) }
+// redirectLog sends the daemon's logs and fatal crash output to daemon.log in
+// the app's log folder. It runs only once the daemon owns the socket, so a
+// daemon that lost never rotates the owner's crash log.
+func redirectLog() (stop func()) { return applog.Start(logName, false) }
 
-// stateDir is ~/.blueline, where the daemon keeps its log and runs from.
+// stateDir is ~/.blueline, where the daemon runs from.
 func stateDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -24,7 +24,4 @@ func stateDir() (string, error) {
 }
 
 // logPath is where the daemon writes its log.
-func logPath() string {
-	dir, _ := stateDir()
-	return filepath.Join(dir, logName)
-}
+func logPath() string { return applog.Path(logName) }

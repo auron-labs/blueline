@@ -2,17 +2,17 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/projects"
 	"errors"
 	"maps"
 	"path/filepath"
 	"slices"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
+	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 // systemDocumentDialog is shared by the project and editor creation actions.
@@ -88,7 +88,7 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 	d.busy, d.err = true, ""
 	p, title, source, modes := d.project, d.title, d.source, ble.Theme(maps.Clone(d.modes))
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("systemDocumentDialog.create", "editor")
 		var path string
 		var err error
 		if source == "" {

@@ -7,7 +7,6 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/implementation"
 	"errors"
 	"fmt"
@@ -17,9 +16,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 // implementationPoll is how often the files behind the statuses are checked
@@ -123,7 +123,7 @@ func (st *implementationState) loadDetails(win *mygo.Window, doc *ble.Document) 
 	}
 	root, path, gen, snapshot, links := st.root, st.path, st.detailGen, doc.Clone(), st.file.ForDesign(st.design)
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("implementationState.loadDetails", "editor")
 		details := map[string]implementation.Detail{}
 		for _, l := range links {
 			if check, ok := stale[l.Node]; ok {
@@ -237,7 +237,7 @@ func (a *editorApp) markImplemented(nodeID string, chooseFiles bool) {
 	}
 	win, root := a.win, st.root
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.markImplemented", "editor")
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Choose the code files", DefaultPath: root, Multiple: true})
 		win.Update(func() {
 			switch {

@@ -7,18 +7,20 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/undostore"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/logging"
 	"github.com/egoist/mygo"
 )
 
@@ -67,8 +69,7 @@ func designContent(doc contentHolder) *ble.Document {
 	}
 	d, err := ble.Parse(bytes.NewReader(text), "")
 	if err != nil {
-		errreport.Capture(err)
-		log.Printf("open a copy of a design: %v", err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "designContent", "editor", fmt.Errorf("open a copy of a design: %w", err))
 		return ble.NewDocument()
 	}
 	doc.Set(d)
@@ -113,8 +114,7 @@ func undoStoreFor(path string) (*undostore.Store, error) {
 
 func reportUndoHistory(path string, err error) {
 	err = fmt.Errorf("undo history of %s: %w", path, err)
-	errreport.Capture(err)
-	log.Print(err)
+	logging.ReportUnexpected(context.Background(), slog.Default(), "reportUndoHistory", "editor", err)
 }
 
 // openHistory sets up what the design's history offers when it opens. The
@@ -154,7 +154,7 @@ func loadUndoHistory(ws *ble.Workspace, path string) {
 // is deleted between being written and being indexed.
 func collectUndoHistory(store *undostore.Store, path string) {
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("collectUndoHistory", "editor")
 		if err := store.Collect(); err != nil {
 			reportUndoHistory(path, err)
 		}
@@ -202,7 +202,7 @@ func trackUndoHistory(ws *ble.Workspace, doc *mygo.Document[*ble.Document]) {
 		if _, err := os.Stat(from); from != "" && err == nil {
 			// Off the main thread: it reads and writes every step.
 			go func() {
-				defer errreport.Recover()
+				defer errorreport.RecoverAndRepanicWithTags("trackUndoHistory", "editor")
 				if err := copyUndoHistory(from, st.Path); err != nil {
 					reportUndoHistory(st.Path, err)
 				}

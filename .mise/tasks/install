@@ -24,7 +24,7 @@ build_cli() {
   mise run build:web
   mkdir -p "$bin_dir"
   cli="$bin_dir/blueline-cli$(go env GOEXE)"
-  go build -ldflags "-X blueline/internal/errreport.dsn=${SENTRY_DSN:-}" -o "$cli" ./cmd/blueline-cli
+  go build -ldflags "-X github.com/auron-labs/mygo-framework/v2/errorreport.buildDSN=${SENTRY_DSN:-}" -o "$cli" ./cmd/blueline-cli
   echo "cli: $cli"
 }
 

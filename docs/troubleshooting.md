@@ -76,7 +76,7 @@ The copy at `~/.local/bin/blueline-cli` is from a different build than the app. 
 
 ### Find out what runs an agent's tool calls
 
-`blueline-cli daemon status` prints who runs tool calls: `app`, `daemon` or `nobody`, with its process id and build. The background process logs to `~/.blueline/daemon.log`. See [Use with other MCP clients](cli.md#use-with-other-mcp-clients).
+`blueline-cli daemon status` prints who runs tool calls: `app`, `daemon` or `nobody`, with its process id and build. The background process logs to `daemon.log` in Blueline's log folder; see [where Blueline keeps its files](install.md#where-blueline-keeps-its-files). See [Use with other MCP clients](cli.md#use-with-other-mcp-clients).
 
 ### `blueline-cli serve` does not start
 

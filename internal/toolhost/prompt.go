@@ -5,11 +5,14 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
+
+	"github.com/auron-labs/mygo-framework/v2/logging"
 )
 
 // Message is one turn of the conversation an agent request carries.
@@ -44,7 +47,7 @@ func buildAgentPrompt(path string, project *projects.Project, system *ble.Design
 	if project != nil {
 		extra, err := ProjectPrompt(*project)
 		if err != nil {
-			log.Printf("project prompt: %s: %v", project.Name, err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "buildAgentPrompt", "toolhost", fmt.Errorf("project prompt: %s: %w", project.Name, err))
 			return "", "", err
 		}
 		if extra != "" {

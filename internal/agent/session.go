@@ -8,13 +8,12 @@ package agent
 // is gone, for example after a restart, is resumed from its ID.
 
 import (
-	"blueline/internal/errreport"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -23,6 +22,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/logging"
 	acp "github.com/caelis-labs/acp-go-sdk"
 	"github.com/caelis-labs/acp-go-sdk/transport/stdio"
 )
@@ -74,7 +75,7 @@ func CloseSession(key string) {
 	sessions.Unlock()
 	if s != nil {
 		go func() {
-			defer errreport.Recover()
+			defer errorreport.RecoverAndRepanicWithTags("CloseSession", "agent")
 			_ = s.stop(context.Background(), nil)
 		}()
 	}
@@ -235,7 +236,7 @@ func (s *acpSession) open(ctx context.Context, req Request) error {
 			s.id, s.remembers, modes, configs = id, true, resumed.Modes, resumed.ConfigOptions
 		} else {
 			// The conversation carries on in a new session that is told what was said.
-			log.Printf("agent: resuming %s session: %v", s.provider.Name, err)
+			logging.ReportUnexpected(ctx, slog.Default(), "acpSession.open", "agent", fmt.Errorf("agent: resuming %s session: %w", s.provider.Name, err))
 			s.client.setSession("")
 		}
 	}
@@ -346,7 +347,7 @@ func (s *acpSession) prompt(ctx context.Context, req Request, images []acp.Conte
 	promptDone, cancelDone := make(chan struct{}), make(chan struct{})
 	var cancelErr error
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("acpSession.prompt", "agent")
 		defer close(cancelDone)
 		select {
 		case <-promptDone:
