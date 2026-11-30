@@ -138,7 +138,7 @@ func (s *Store) Save(hash string, steps []ble.SavedStep) error {
 	if err := appdata.WriteFileAtomic(filepath.Join(s.folder(), hash+indexSuffix), data, filePerm); err != nil {
 		return fmt.Errorf("write undo index: %w", err)
 	}
-	return s.dropOldIndexes()
+	return s.dropOldIndexes(s.folder())
 }
 
 // ensureWritten writes st unless that copy, or a newer one, is on disk. A
@@ -301,8 +301,8 @@ func indexFiles(dir string) ([]string, error) {
 
 // dropOldIndexes deletes all but the KeepIndexes most recent indexes. It
 // leaves step files alone: see Collect.
-func (s *Store) dropOldIndexes() error {
-	paths, err := indexFiles(s.folder())
+func (s *Store) dropOldIndexes(dir string) error {
+	paths, err := indexFiles(dir)
 	if err != nil || len(paths) <= KeepIndexes {
 		return err
 	}
@@ -322,10 +322,13 @@ func (s *Store) dropOldIndexes() error {
 func (s *Store) Collect() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.dropOldIndexes(); err != nil {
+	// Read once: Move can rename the folder meanwhile, and the indexes of one
+	// folder must not decide which step files of another are unused.
+	dir := s.folder()
+	if err := s.dropOldIndexes(dir); err != nil {
 		return err
 	}
-	paths, err := indexFiles(s.folder())
+	paths, err := indexFiles(dir)
 	if err != nil {
 		return err
 	}
@@ -343,7 +346,7 @@ func (s *Store) Collect() error {
 			used[st.ID] = true
 		}
 	}
-	files, err := filepath.Glob(filepath.Join(s.folder(), "*"+stepSuffix))
+	files, err := filepath.Glob(filepath.Join(dir, "*"+stepSuffix))
 	if err != nil {
 		return fmt.Errorf("list undo steps: %w", err)
 	}
