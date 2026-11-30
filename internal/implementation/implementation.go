@@ -34,6 +34,10 @@ type File struct {
 	Version int    `json:"version"`
 	Enabled bool   `json:"enabled"`
 	Links   []Link `json:"links"`
+	// UIPaths are the folders and files, relative to the project root, that
+	// hold interface code. Code there that no link names is reported.
+	UIPaths []string `json:"uiPaths,omitempty"`
+	Ignore  Ignored  `json:"ignore,omitzero"`
 }
 
 // Link records that a design node was implemented in code, with the hashes of
@@ -289,13 +293,18 @@ func resolveCode(root, path string) (abs, rel string, err error) {
 		return "", "", fmt.Errorf("%s: %w", path, err)
 	}
 	rel, err = filepath.Rel(realRoot, abs)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if err != nil || escapes(rel) {
 		return "", "", fmt.Errorf("%s is outside the project", path)
 	}
 	if fi, err := os.Stat(abs); err != nil || fi.IsDir() {
 		return "", "", fmt.Errorf("%s is not a file", path)
 	}
 	return abs, filepath.ToSlash(rel), nil
+}
+
+// escapes reports whether rel, a path relative to the project root, leaves it.
+func escapes(rel string) bool {
+	return rel == ".." || strings.HasPrefix(filepath.ToSlash(rel), "../")
 }
 
 func hashFile(path string) (string, error) {

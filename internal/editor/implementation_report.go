@@ -23,6 +23,9 @@ import (
 // maxLayerButtons caps the changed layers a design-ahead row offers to select.
 const maxLayerButtons = 5
 
+// maxUndesignedRows caps the code files listed before Show more.
+const maxUndesignedRows = 20
+
 // implementationReport holds the project's report. The files it depends on are
 // polled; the open designs are compared by revision, so the report follows
 // edits that are not saved yet. It is computed off the UI thread, since it runs git.
@@ -36,6 +39,8 @@ type implementationReport struct {
 	report  implementation.ProjectReport
 	loaded  bool
 	err     error
+
+	undesignedExpanded bool // Show more was chosen
 }
 
 // poll reports whether the project at root tracks implementation, checking its
@@ -148,7 +153,7 @@ func (a *editorApp) implementationPanel(c *ui.Context) {
 		return
 	}
 	t := st.report.Totals
-	attention := t.NotInSync() + t.Unlinked
+	attention := t.NotInSync() + t.Unlinked + t.Undesigned
 	if attention == 0 {
 		components.Text(c, fmt.Sprintf("Everything is implemented. %d in sync.", t.InSync)).Wrap().TextColor(p.muted)
 		return
@@ -162,11 +167,14 @@ func (a *editorApp) implementationPanel(c *ui.Context) {
 	for _, d := range st.report.Designs {
 		a.implementationDesign(c, d)
 	}
+	if len(st.report.Undesigned) > 0 {
+		a.implementationUndesigned(c, st.report.Undesigned)
+	}
 }
 
 // reconcileRequest is what Reconcile puts in the composer. It is not sent, so
 // the person can narrow it first.
-const reconcileRequest = "Reconcile the implementation status: bring the links that are out of sync back in line, and deal with the screens and components that have no link."
+const reconcileRequest = "Reconcile the implementation status: bring the links that are out of sync back in line, and deal with the screens, components and code that have no link."
 
 // reconcile fills the Agent panel's message with the reconcile request and
 // chooses the implement skill for it.
@@ -174,6 +182,41 @@ func (a *editorApp) reconcile() {
 	p := a.panel()
 	skill := implementSkill
 	p.prompt, p.skill, p.skillMenu = reconcileRequest, &skill, false
+}
+
+// ignoreImplementation sets code or a screen aside, then recomputes the report.
+func (a *editorApp) ignoreImplementation(set func(root string) error) {
+	st := &a.implementationReport
+	if err := set(st.root); err != nil {
+		reportError(err)
+		return
+	}
+	st.shown = ""
+}
+
+func (a *editorApp) implementationUndesigned(c *ui.Context, files []string) {
+	p := appPalette(c)
+	ui.Column(c.Key("implementation-undesigned")).FillWidth().Gap(4).Children(func() {
+		ui.Row(c).FillWidth().Children(func() {
+			components.Text(c, "No design").FontSize(12).TextColor(p.tertiary).SingleLine()
+			ui.Spacer(c)
+			components.Text(c, strconv.Itoa(len(files))).FontSize(12).TextColor(p.tertiary)
+		})
+		shown := files
+		if hidden := len(files) - maxUndesignedRows; hidden > 0 && !a.implementationReport.undesignedExpanded {
+			shown = files[:maxUndesignedRows]
+		}
+		for _, file := range shown {
+			a.implementationUntracked(c, "code/"+file, lucide.FileCode, file, "No design", nil, func(root string) error {
+				return implementation.SetCodeIgnored(root, file, true)
+			})
+		}
+		if hidden := len(files) - len(shown); hidden > 0 {
+			if components.Button(c.Key("implementation-show-more"), fmt.Sprintf("Show %d more", hidden), components.ButtonGhost).Clicked() {
+				a.implementationReport.undesignedExpanded = true
+			}
+		}
+	})
 }
 
 func (a *editorApp) implementationDesign(c *ui.Context, d implementation.DesignReport) {
@@ -198,7 +241,9 @@ func (a *editorApp) implementationDesign(c *ui.Context, d implementation.DesignR
 			}
 		}
 		for _, n := range d.Unlinked {
-			a.implementationRow(c, d.FilePath+"/"+n.ID, lucide.CircleDashed, n.Name, "Not implemented", func() { a.selectDesignLayer(d.FilePath, n.ID) })
+			a.implementationUntracked(c, d.FilePath+"/"+n.ID, lucide.CircleDashed, n.Name, "Not implemented", func() { a.selectDesignLayer(d.FilePath, n.ID) }, func(root string) error {
+				return implementation.SetNodeIgnored(root, d.Design, n.ID, true)
+			})
 		}
 		if synced := len(d.Links) - stale; synced > 0 {
 			components.Text(c, fmt.Sprintf("%d in sync", synced)).FontSize(12).TextColor(p.tertiary)
@@ -243,6 +288,20 @@ func (a *editorApp) implementationLinkRow(c *ui.Context, d implementation.Design
 				}
 			})
 		}
+	})
+}
+
+// implementationUntracked is a row for a screen or code with no link, with
+// Don't track below it. selectIt is nil for code, which has no layer to select.
+func (a *editorApp) implementationUntracked(c *ui.Context, key string, icon func() *ui.SVG, title, detail string, selectIt func(), ignore func(root string) error) {
+	ui.Column(c.Key("implementation-untracked-" + key)).FillWidth().Children(func() {
+		a.implementationRow(c, key, icon, title, detail, selectIt)
+		ui.Row(c).FillWidth().Padding(0, 0, 0, 30).Children(func() {
+			b := components.Button(c.Key("implementation-ignore-"+key), "Don’t track", components.ButtonGhost).Label("Don’t track "+title).Padding(0, 4).Height(20)
+			if b.Clicked() {
+				a.ignoreImplementation(ignore)
+			}
+		})
 	})
 }
 

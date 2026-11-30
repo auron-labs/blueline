@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-var trackingTools = []string{"mark_implemented", "get_implementation_status", "unlink_implementation"}
+var trackingTools = []string{"mark_implemented", "get_implementation_status", "unlink_implementation", "ignore_implementation"}
 
 // trackedProject is a project whose Home design has a screen and a nested
 // layer, with one code file. The host's active project is this one.
@@ -126,6 +126,29 @@ func TestImplementationToolsTrackADesignsNodes(t *testing.T) {
 	totals := status["totals"].(map[string]any)
 	if totals["design_ahead"] != 1.0 || totals["unlinked"] != 1.0 {
 		t.Fatalf("unsaved design edit: totals %v", totals)
+	}
+
+	orig, err := os.ReadFile(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	callJSON(t, h, "ignore_implementation", args("card", map[string]any{"ignored": true}))
+	callJSON(t, h, "ignore_implementation", map[string]any{"codePath": "*_test.go", "ignored": true})
+	if f, _ := implementation.Load(root); len(f.Ignore.Nodes) != 1 || len(f.Ignore.Code) != 1 {
+		t.Fatalf("ignore list: %+v", f.Ignore)
+	}
+	if err := os.WriteFile(home, []byte(`{"version":"1","children":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	callJSON(t, h, "ignore_implementation", args("card", map[string]any{"ignored": false}))
+	if f, _ := implementation.Load(root); len(f.Ignore.Nodes) != 0 {
+		t.Fatalf("a node gone from its design stayed ignored: %+v", f.Ignore.Nodes)
+	}
+	if err := os.WriteFile(home, orig, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Call("ignore_implementation", json.RawMessage(`{"ignored":true}`)); err == nil {
+		t.Error("ignored without naming what")
 	}
 
 	callJSON(t, h, "unlink_implementation", args("screen", nil))

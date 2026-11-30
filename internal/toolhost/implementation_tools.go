@@ -123,6 +123,52 @@ func (c *toolCall) unlinkImplementation() (any, error) {
 	return map[string]any{"ok": true, "filePath": target.filePath, "nodeId": target.node.ID}, nil
 }
 
+func (c *toolCall) ignoreImplementation() (any, error) {
+	const name = "ignore_implementation"
+	args, err := decode[struct {
+		CodePath string `json:"codePath"`
+		FilePath string `json:"filePath"`
+		NodeID   string `json:"nodeId"`
+		Ignored  *bool  `json:"ignored"`
+	}](c, invalidPayload(name))
+	if err != nil {
+		return nil, err
+	}
+	if args.Ignored == nil || (args.CodePath == "") == (args.FilePath == "" && args.NodeID == "") {
+		return nil, fmt.Errorf("%s: ignored and either codePath or filePath and nodeId required", name)
+	}
+	project, err := c.project(c.turn, c.root)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	if args.CodePath != "" {
+		if err := implementation.SetCodeIgnored(project.Path, args.CodePath, *args.Ignored); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		return map[string]any{"ok": true, "codePath": args.CodePath, "ignored": *args.Ignored}, nil
+	}
+	if args.FilePath == "" || args.NodeID == "" {
+		return nil, fmt.Errorf("%s: filePath and nodeId required", name)
+	}
+	// A node deleted from its design can still be tracked again, so only
+	// ignoring needs it to be a screen or component that exists.
+	design, err := implementation.DesignRel(project.Path, args.FilePath)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	if *args.Ignored {
+		target, err := c.linkTarget(name)
+		if err != nil {
+			return nil, err
+		}
+		design = target.design
+	}
+	if err := implementation.SetNodeIgnored(project.Path, design, args.NodeID, *args.Ignored); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return map[string]any{"ok": true, "filePath": args.FilePath, "nodeId": args.NodeID, "ignored": *args.Ignored}, nil
+}
+
 func (c *toolCall) implementationStatus() (any, error) {
 	const name = "get_implementation_status"
 	project, err := c.project(c.turn, c.root)

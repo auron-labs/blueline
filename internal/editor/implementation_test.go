@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/implementation"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -111,5 +112,48 @@ func TestImplementationTabListsWhatNeedsAttention(t *testing.T) {
 	}
 	if p := a.panel(); p.skill == nil || p.skill.path != "implement.md" || p.prompt == "" || p.running {
 		t.Fatalf("Reconcile left skill %+v, prompt %q", p.skill, p.prompt)
+	}
+
+	if err := implementation.SetUIPaths(root, []string{"extra"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "extra"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "extra", "view.go"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.implementationReport.polled = time.Time{}
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("extra/view.go") {
+		t.Fatalf("undesigned file not listed: %v", tt.Texts())
+	}
+	for i := range maxUndesignedRows + 2 {
+		if err := os.WriteFile(filepath.Join(root, "extra", fmt.Sprintf("more%02d.go", i)), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.implementationReport.shown = ""
+	tt = ui.NewTester(a.view, 1440, 3000)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("Show 3 more") {
+		t.Fatalf("undesigned list not capped: %v", tt.Texts())
+	}
+	if err := tt.Click("Show 3 more"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText("Show 3 more") || !tt.HasText("extra/more21.go") {
+		t.Fatalf("Show more did not expand the list: %v", tt.Texts())
+	}
+	if err := tt.Click("Don’t track extra/view.go"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText("extra/view.go") {
+		t.Fatal("file still listed after Don’t track")
 	}
 }

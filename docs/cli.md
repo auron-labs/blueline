@@ -93,10 +93,10 @@ The app does the same when you drop a `.pen` file on an editor window, choose it
 blueline-cli status [--project dir] [--json] [--check]
 ```
 
-For a project that [tracks implementation](implementation.md), prints every design's links that are not in sync, with what changed behind each (the code files with lines added and removed, or how many layers changed in the design), the screens and components that have no link, and a count of each. It reads the files on disk, so unsaved edits in the app are not included. The project is chosen as for `import`. A project that does not track implementation is an error.
+For a project that [tracks implementation](implementation.md), prints every design's links that are not in sync, with what changed behind each (the code files with lines added and removed, or how many layers changed in the design), the screens and components that have no link, the code in the project's interface folders that no link names, and a count of each. It reads the files on disk, so unsaved edits in the app are not included. The project is chosen as for `import`. A project that does not track implementation is an error.
 
 - `--json` prints the report as the `get_implementation_status` tool returns it.
-- `--check` exits with status 1 when any link is not in sync. Screens and components without a link do not fail it.
+- `--check` exits with status 1 when any link is not in sync. Screens and components without a link, and code with no design, do not fail it.
 
 ## Use with other MCP clients
 

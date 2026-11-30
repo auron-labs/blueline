@@ -1489,7 +1489,7 @@
    "readOnlyHint": true,
    "title": "Get Blueline implementation status"
   },
-  "description": "Report how the project's implemented designs stand against their code. Each link has nodeId, nodeName, status, code (path with changed and missing flags) and stampedAt. A link that is not in sync also has detail when the stamped version is found in git history: for \"unverified\", detail.code lists each changed file with base (the commit holding the stamped version) and the lines added and removed since it, so \"git diff <base> -- <path>\" shows the change; for \"design_ahead\", detail.design lists the layers changed since the stamp (layer, name, change \"added\", \"removed\" or \"changed\" with property, before and after), with total counting all of them and changes capped at 50. Detail is absent without git or when the stamped version was never committed. Statuses: \"in_sync\" (the design and the code match what was stamped); \"unverified\" (the design is unchanged but a code file changed or is missing: compare the code with the design, then re-stamp with mark_implemented if they do not visibly differ, or report the difference); \"design_ahead\" (the design changed since it was implemented: the code needs updating to the design, then re-stamp); \"design_missing\" (the design or node no longer exists). The result is {totals, designs}: totals counts links by status (in_sync, design_ahead, unverified, design_missing, errors) and the unlinked screens and components; each of designs has filePath, links and unlinked (screens and components with id and name that have no link; top-level text and notes are annotations and left out). Designs with nothing to report are omitted. With filePath only that design is reported. Only available in projects that track implementation. Nothing is changed.",
+  "description": "Report how the project's implemented designs stand against their code. Each link has nodeId, nodeName, status, code (path with changed and missing flags) and stampedAt. A link that is not in sync also has detail when the stamped version is found in git history: for \"unverified\", detail.code lists each changed file with base (the commit holding the stamped version) and the lines added and removed since it, so \"git diff <base> -- <path>\" shows the change; for \"design_ahead\", detail.design lists the layers changed since the stamp (layer, name, change \"added\", \"removed\" or \"changed\" with property, before and after), with total counting all of them and changes capped at 50. Detail is absent without git or when the stamped version was never committed. Statuses: \"in_sync\" (the design and the code match what was stamped); \"unverified\" (the design is unchanged but a code file changed or is missing: compare the code with the design, then re-stamp with mark_implemented if they do not visibly differ, or report the difference); \"design_ahead\" (the design changed since it was implemented: the code needs updating to the design, then re-stamp); \"design_missing\" (the design or node no longer exists). The result is {totals, designs}: totals counts links by status (in_sync, design_ahead, unverified, design_missing, errors) and the unlinked screens and components; each of designs has filePath, links and unlinked (screens and components with id and name that have no link; top-level text and notes are annotations and left out). Designs with nothing to report are omitted. undesigned lists the files under the project's uiPaths (set in the project's settings) that no link names and the ignore list does not cover: link each to the screen it renders with mark_implemented, set it aside with ignore_implementation if it is not interface, or add_task to design it; it is project-wide, so it is left out when filePath is given, and totals.undesigned counts it. With filePath only that design is reported. Only available in projects that track implementation. Nothing is changed.",
   "inputSchema": {
    "properties": {
     "filePath": {
@@ -1529,6 +1529,41 @@
    "type": "object"
   },
   "name": "unlink_implementation"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Ignore Blueline implementation item"
+  },
+  "description": "Set aside something that is not meant to be tracked, or track it again. Give codePath to ignore code that get_implementation_status lists as undesigned: a file, a folder (which covers what is under it), a file name or a pattern such as \"*_test.go\" (matched against the path and the file name; no \"**\"). Give filePath and nodeId to ignore a screen or component that is listed as unlinked. Use it for code that is not interface, or a screen that is not meant to be built; to link code to the screen it renders, use mark_implemented. Only available in projects that track implementation. The design and the code are not touched.",
+  "inputSchema": {
+   "properties": {
+    "codePath": {
+     "type": "string",
+     "description": "A file, folder or pattern relative to the project root. Give this, or filePath and nodeId."
+    },
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design, as listed by list_designs."
+    },
+    "nodeId": {
+     "type": "string",
+     "description": "The id of a top-level node of the design, or of a component."
+    },
+    "ignored": {
+     "type": "boolean",
+     "description": "true to ignore, false to track again."
+    }
+   },
+   "required": [
+    "ignored"
+   ],
+   "type": "object"
+  },
+  "name": "ignore_implementation"
  },
 {
  "name": "list_tasks",

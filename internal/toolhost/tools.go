@@ -71,6 +71,7 @@ var tools = []tool{
 	{name: "mark_implemented", tracked: true, run: (*toolCall).markImplemented},
 	{name: "get_implementation_status", tracked: true, run: (*toolCall).implementationStatus},
 	{name: "unlink_implementation", tracked: true, run: (*toolCall).unlinkImplementation},
+	{name: "ignore_implementation", tracked: true, run: (*toolCall).ignoreImplementation},
 }
 
 func toolNamed(name string) (tool, bool) {

@@ -39,12 +39,13 @@ func newStatusCmd() *cobra.Command {
 		Short: "Report which designs are implemented and what drifted",
 		Long: `Reports, for a project that tracks implementation, every design's links with
 their status and what changed behind the ones that are not in sync, and the
-screens and components that have no link. It reads the files on disk. The
+screens and components that have no link, and the interface code (the
+project's uiPaths) that no link names. It reads the files on disk. The
 project is chosen as for import.
 
 --json prints the report as the get_implementation_status tool returns it.
 --check exits with status 1 when any link is not in sync; screens without a
-link do not fail it.`,
+link and code with no design do not fail it.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root, err := projectRoot(project)
@@ -119,8 +120,11 @@ func printStatus(r implementation.ProjectReport) {
 			fmt.Printf("  %s: not implemented\n", n.Name)
 		}
 	}
+	for _, file := range r.Undesigned {
+		fmt.Printf("%s: no design\n", file)
+	}
 	t := r.Totals
-	fmt.Printf("%d in sync, %d not in sync, %d not implemented\n", t.InSync, t.NotInSync(), t.Unlinked)
+	fmt.Printf("%d in sync, %d not in sync, %d not implemented, %d with no design\n", t.InSync, t.NotInSync(), t.Unlinked, t.Undesigned)
 }
 
 func nodeLabel(l implementation.LinkReport) string {

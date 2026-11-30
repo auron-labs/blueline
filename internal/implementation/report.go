@@ -1,7 +1,8 @@
 package implementation
 
 // report.go is the whole project's implementation status: every design's links
-// with what changed behind them, and the screens and components with no link.
+// with what changed behind them, the screens and components with no link, and
+// the interface code no link names.
 
 import (
 	"blueline/internal/ble"
@@ -46,16 +47,20 @@ type Totals struct {
 	DesignMissing int `json:"design_missing"`
 	Errors        int `json:"errors"`
 	Unlinked      int `json:"unlinked"`
+	Undesigned    int `json:"undesigned"`
 }
 
-// NotInSync is the number of links that need attention. Unlinked screens do
-// not count.
+// NotInSync is the number of links that need attention. Unlinked screens and
+// undesigned code do not count.
 func (t Totals) NotInSync() int { return t.DesignAhead + t.Unverified + t.DesignMissing + t.Errors }
 
 // ProjectReport is what the inspector, the tool and the command line show.
 type ProjectReport struct {
 	Totals  Totals         `json:"totals"`
 	Designs []DesignReport `json:"designs"`
+	// Undesigned is the interface code no link names. It is project-wide, so a
+	// report for one design leaves it out.
+	Undesigned []string `json:"undesigned"`
 }
 
 // Report checks every link of the project at root and lists what is not linked.
@@ -86,7 +91,13 @@ func Report(root, only string, open func(design string) (*ble.Document, error)) 
 			designs = append(designs, l.Design)
 		}
 	}
-	var report ProjectReport
+	report := ProjectReport{Undesigned: []string{}}
+	if only == "" {
+		if report.Undesigned, err = Undesigned(root, file); err != nil {
+			return ProjectReport{}, err
+		}
+		report.Totals.Undesigned = len(report.Undesigned)
+	}
 	for _, design := range designs {
 		if only != "" && design != only {
 			continue
@@ -140,7 +151,7 @@ func unlinked(doc *ble.Document, file File, design string) []NodeRef {
 	}
 	for _, n := range LinkableNodes(doc) {
 		annotation := n.Parent() == nil && (n.Type == "text" || n.Type == "note")
-		if _, linked := file.Find(design, n.ID); !linked && !annotation {
+		if _, linked := file.Find(design, n.ID); !linked && !annotation && !file.ignoresNode(design, n.ID) {
 			refs = append(refs, NodeRef{ID: n.ID, Name: n.Name()})
 		}
 	}

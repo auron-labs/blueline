@@ -5,7 +5,7 @@ Implementation tracking records which screens and components of a project you ha
 ## Turn it on
 
 1. On Home, right-click the project and choose **Project settings…**.
-2. Select **Track implementation** and choose **Save**.
+2. Select **Track implementation**. Under **Interface code**, list the folders and files that hold the project's interface code, one per line and relative to the project folder, for example `internal/editor`. Choose **Save**.
 
 Turning it off hides everything again but keeps the links you made, so turning it on later picks up where you left off.
 
@@ -34,24 +34,27 @@ A design counts as changed when something that affects how the layer looks chang
 
 ## See the whole project
 
-When the project tracks implementation, the inspector has an Implementation tab (the two-branch icon, after To Dos). It lists each design with something to act on: links that are not in sync, with what changed, and screens and components that have no link. Links in sync are one count. Select a row to open its design and select the layer. For a changed design, the names of the changed layers under the row select those layers. Top-level text and notes are annotations and are left out.
+When the project tracks implementation, the inspector has an Implementation tab (the two-branch icon, after To Dos). It lists each design with something to act on: links that are not in sync, with what changed, screens and components that have no link, and code in your interface folders that no link names. Links in sync are one count. Select a row to open its design and select the layer. For a changed design, the names of the changed layers under the row select those layers. Top-level text and notes are annotations and are left out.
 
-**Reconcile…** fills the Agent panel's message with a request to go through what is out of sync, and chooses the implement skill for it. It does not send, so you can edit or narrow the request first. The agent re-marks links whose code still matches, updates code to match a changed design, and files a to do for a difference it should not settle itself.
+Code that no design covers is listed under its own heading, with the files of the **Interface code** folders that no link names. A file in a git repository counts unless git ignores it. **Don’t track** on a code file, or on a screen or component with no link, sets it aside so it is no longer listed; it is kept in `ignore` in `implementation.json`, where an entry can also be a file name or a pattern such as `*_test.go` (matched against the path and the file name, with no `**`), and a folder covers everything under it. Code with no design never fails `--check`.
+
+**Reconcile…** fills the Agent panel's message with a request to go through what is out of sync, and chooses the implement skill for it. It does not send, so you can edit or narrow the request first. The agent re-marks links whose code still matches, updates code to match a changed design, and files a to do for a difference it should not settle itself. For code with no design it links the file to the screen it renders, sets it aside, or adds a to do to design it.
 
 The same report is `blueline-cli status`, which can fail a script with `--check`. See [Command line](cli.md#check-implementation-status).
 
 ## Agents
 
-When tracking is on, agents get three more tools. They appear only in projects that track implementation, in the Agent panel and in other MCP clients started in the project folder. A client picks up a change the next time it starts.
+When tracking is on, agents get four more tools. They appear only in projects that track implementation, in the Agent panel and in other MCP clients started in the project folder. A client picks up a change the next time it starts.
 
 | Tool | What it does |
 | --- | --- |
 | `mark_implemented {filePath, nodeId, codePaths?}` | Links a screen or component to the code that implements it, or marks an existing link again. `codePaths` is needed the first time. |
-| `get_implementation_status {filePath?}` | Reports every design of the project, or one: its links with their status and, for a link that is not in sync, what changed since it was marked (the commit to diff against and the lines changed per file, or the layers and properties that changed), its screens and components that have no link, and totals. |
+| `get_implementation_status {filePath?}` | Reports every design of the project, or one: its links with their status and, for a link that is not in sync, what changed since it was marked (the commit to diff against and the lines changed per file, or the layers and properties that changed), its screens and components that have no link, the interface code no link names (`undesigned`, for the whole project), and totals. |
 | `unlink_implementation {filePath, nodeId}` | Removes a link. |
+| `ignore_implementation {codePath \| filePath + nodeId, ignored}` | Sets aside a code file, folder or pattern, or a screen or component with no link, so it is no longer listed; `ignored: false` lists it again. |
 
 An agent marks a design after implementing it. When a link reports that the code changed, it compares the code with the design and either marks it again or reports the difference. When the design changed, it updates the code. The steps are in the bundled skill, which an agent reads with `read_skill {path:"implement.md"}`.
 
 ## Where it is stored
 
-Links are kept in `.blueline/implementation.json` in the project folder. It is plain, readable JSON, written so changes show up clearly in a diff. Commit it with the project so everyone sees the same links. Nothing is written into the design files.
+Links are kept in `.blueline/implementation.json` in the project folder. It is plain, readable JSON, written so changes show up clearly in a diff. Commit it with the project so everyone sees the same links. Nothing is written into the design files. The file also holds the optional `uiPaths` and `ignore` lists described above.

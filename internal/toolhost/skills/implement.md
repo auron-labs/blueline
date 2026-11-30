@@ -76,12 +76,12 @@ Use the project's framework idioms for everything else, including accessibility 
 3. Tracking applies only when `mark_implemented` is among your tools. Otherwise skip it.
    - `get_implementation_status {filePath}` reports the design's `links` with a `status`, and its `unlinked` screens and components, under `designs`; without `filePath` it covers every design, with `totals`. `in_sync`: nothing to do. `design_ahead`: the design changed, so update the code; `detail.design` lists the layers and properties that changed. `unverified`: a linked code file changed or is gone. `detail.code` gives each changed file's `base` commit and the lines added and removed, so run `git diff <base> -- <path>` to see what changed; compare the code with the design, then mark it again or fix it. `design_missing`: the layer is gone; report it.
    - When the code is final, including formatter and lint fixes, call `mark_implemented {filePath, nodeId, codePaths}` for each screen or component you implemented. `codePaths` are the files that render it, relative to the project root. To mark an existing link again, omit `codePaths`. A later change to a listed file turns the link `unverified`, which is why this comes last.
-   - Only a top-level layer or a component can be linked. Link a component in the file that defines it, usually the system file. `unlinked` leaves out top-level text and notes, which are annotations.
+   - Only a top-level layer or a component can be linked. Link a component in the file that defines it, usually the system file. `unlinked` leaves out top-level text and notes, which are annotations. `undesigned` lists interface code that no link names, when the project has set where its interface code lives.
    - Never edit `.blueline/implementation.json` by hand. It belongs in the same change as the code.
 
 ## Reconcile
 
-Use this when asked to reconcile: bring the project's links back in line and deal with what has no link. Start with `get_implementation_status` (no `filePath`). It lists each link that is not in sync with its `detail` and the `unlinked` screens and components of each design.
+Use this when asked to reconcile: bring the project's links back in line and deal with what has no link. Start with `get_implementation_status` (no `filePath`). It lists each link that is not in sync with its `detail`, the `unlinked` screens and components of each design, and the project's `undesigned` code files.
 
 For each link that is not in sync, read its detail, then:
 
@@ -92,12 +92,13 @@ For each link that is not in sync, read its detail, then:
 | `design_ahead` | Update the code to the listed changes, verify as in step 7, then `mark_implemented`. |
 | `design_missing` | Report it. Do not unlink it unless asked. |
 
-For each `unlinked` screen or component, choose one:
+For each `unlinked` screen or component and each `undesigned` file, choose one:
 
-- The code renders it: `mark_implemented` with the files that render it.
-- It should be built: `add_task` naming it. Do not implement it unless asked.
+- The code renders that screen or component: `mark_implemented` with the files that render it.
+- It is not interface, or not meant to be built: `ignore_implementation {codePath}` for a file, folder or pattern, or `{filePath, nodeId}` for a screen or component, with `ignored: true`. Do this only when it is clear; an ignored item is no longer listed.
+- It should be designed or built: `add_task` naming it. Do not design or implement it unless asked.
 
-End with what you stamped, changed and filed, and what you left stale and why.
+End with what you stamped, changed, ignored and filed, and what you left stale and why.
 
 ## When the code cannot match
 
