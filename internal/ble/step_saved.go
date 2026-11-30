@@ -57,7 +57,10 @@ func (s *step) export(mutable bool) SavedStep {
 	saved := SavedStep{ID: s.id, Rev: s.rev, Label: s.label, Key: s.key}
 	switch {
 	case s.load != nil:
-		// Not read yet, and nothing can change it until then.
+		// Not read yet, and nothing can change it until then. The loader is
+		// kept so a save that cannot find the step's file, as after a rename,
+		// can still read its content.
+		saved.load = s.load
 	case mutable:
 		c := *s
 		c.nodes, c.lists, c.removed, c.added = maps.Clone(s.nodes), maps.Clone(s.lists), slices.Clone(s.removed), nil

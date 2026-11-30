@@ -2,11 +2,8 @@ package cli
 
 import (
 	"blueline/internal/errreport"
-	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/spf13/cobra"
 )
@@ -23,17 +20,11 @@ folder with a .blueline folder, else the current directory. --project names the
 project instead.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if project == "" {
-				cwd, err := os.Getwd()
-				if err != nil {
-					return failed(cmd.Name(), err)
-				}
-				project = cwd
-				if root := implementation.DiscoverRoot(filepath.Clean(cwd)); root != "" {
-					project = root
-				}
+			root, err := projectRoot(project)
+			if err != nil {
+				return failed(cmd.Name(), err)
 			}
-			path, err := projects.ImportDesign(projects.Project{Path: project}, args[0])
+			path, err := projects.ImportDesign(projects.Project{Path: root}, args[0])
 			if err != nil {
 				errreport.Capture(err)
 				return failed(cmd.Name(), err)

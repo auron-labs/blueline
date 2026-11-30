@@ -38,47 +38,48 @@ type documentHandle interface {
 }
 
 type editorApp struct {
-	doc               documentHandle
-	cv                *canvas
-	compSearch        string
-	slotPicking       bool
-	iconQuery         string
-	fontPicker        fontPickerState
-	newVarType        string
-	win               *mygo.Window
-	nav               editorNavigation
-	agent             agentPanel // the panel of an editor outside a window, as in tests
-	space             *workspace // the project workspace the design is a tab of
-	sidebarTab        string
-	canvasWidth       float32 // the canvas's width in the last frame, which limits how wide a panel may be dragged
-	fontsDismissed    bool    // the Project tab's missing-fonts notice was closed
-	inspectorTab      string  // "" or "Properties" is the selection's properties; see inspectorTabs
-	todos             todosState
-	inspectorSettings bool
-	catalogue         catalogueState
-	metadataKey       string // the entry being added in the Metadata section
-	layerMetaKey      string // the entry being added to the selected layer's metadata
-	layerMetaValue    string
-	layerMetaFocus    int // bumped to focus the new-entry key field
-	metadataValue     string
-	systemDialog      systemDocumentDialog
-	systemError       string
-	libraryError      string // why a library could not be dropped from the design
-	projectLibs       projectLibraries
-	tokenExchange     tokenExchangeState
-	versions          *versionBrowser
-	browser           browserPane
-	assetCardsOpen    map[string]bool // Assets cards unfolded; Colours starts open
-	layerList         ui.ListState
-	canvasMenu        canvasMenuState
-	moveTo            moveDialog
-	layerQuery        string
-	layerSearch       layerSearchCache
-	multiEdit         multiEditState
-	exportFormat      string // inspector export choices, kept while the selection changes
-	exportScale       string
-	onExportLayer     func(*ble.Expanded) // replaces the save dialog, for tests
-	implementation    implementationState
+	doc                  documentHandle
+	cv                   *canvas
+	compSearch           string
+	slotPicking          bool
+	iconQuery            string
+	fontPicker           fontPickerState
+	newVarType           string
+	win                  *mygo.Window
+	nav                  editorNavigation
+	agent                agentPanel // the panel of an editor outside a window, as in tests
+	space                *workspace // the project workspace the design is a tab of
+	sidebarTab           string
+	canvasWidth          float32 // the canvas's width in the last frame, which limits how wide a panel may be dragged
+	fontsDismissed       bool    // the Project tab's missing-fonts notice was closed
+	inspectorTab         string  // "" or "Properties" is the selection's properties; see inspectorTabs
+	todos                todosState
+	inspectorSettings    bool
+	catalogue            catalogueState
+	metadataKey          string // the entry being added in the Metadata section
+	layerMetaKey         string // the entry being added to the selected layer's metadata
+	layerMetaValue       string
+	layerMetaFocus       int // bumped to focus the new-entry key field
+	metadataValue        string
+	systemDialog         systemDocumentDialog
+	systemError          string
+	libraryError         string // why a library could not be dropped from the design
+	projectLibs          projectLibraries
+	tokenExchange        tokenExchangeState
+	versions             *versionBrowser
+	browser              browserPane
+	assetCardsOpen       map[string]bool // Assets cards unfolded; Colours starts open
+	layerList            ui.ListState
+	canvasMenu           canvasMenuState
+	moveTo               moveDialog
+	layerQuery           string
+	layerSearch          layerSearchCache
+	multiEdit            multiEditState
+	exportFormat         string // inspector export choices, kept while the selection changes
+	exportScale          string
+	onExportLayer        func(*ble.Expanded) // replaces the save dialog, for tests
+	implementation       implementationState
+	implementationReport implementationReport
 }
 
 func (a *editorApp) view(c *ui.Context) {
@@ -152,7 +153,7 @@ func (a *editorApp) sidebar(c *ui.Context) {
 				name string
 				icon func() *ui.SVG
 			}{{"Agent", lucide.Sparkles}, {"Layers", lucide.Layers}, {"Assets", lucide.Package}, {"Comments", lucide.MessageSquare}} {
-				a.panelTab(c, "sidebar-tab-"+tab.name, tab.name, tab.icon, a.leftTab() == tab.name, func() {
+				a.panelTab(c, "sidebar-tab-"+tab.name, tab.name, tab.icon, a.leftTab() == tab.name, false, func() {
 					if n := a.cv.commentsCount(); tab.name == "Comments" && n > 0 {
 						components.Text(c, strconv.Itoa(n)).FontSize(13).TextColor(p.muted)
 					}
@@ -187,7 +188,7 @@ func (a *editorApp) leftTab() string {
 
 // panelTab is one tab of the sidebar or the inspector: its icon and name, with
 // the chosen tab on a raised fill in medium weight. extra adds to the label.
-func (a *editorApp) panelTab(c *ui.Context, key, name string, icon func() *ui.SVG, chosen bool, extra func()) ui.Element {
+func (a *editorApp) panelTab(c *ui.Context, key, name string, icon func() *ui.SVG, chosen, iconOnly bool, extra func()) ui.Element {
 	p := appPalette(c)
 	ink, weight := p.muted, 400
 	button := components.Button(c.Key(key), "", components.ButtonGhost).Label(name).Height(28).Padding(0, 6).MinWidth(0).Radius(6)
@@ -198,7 +199,9 @@ func (a *editorApp) panelTab(c *ui.Context, key, name string, icon func() *ui.SV
 	return button.Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			components.Icon(c, icon()).Size(14, 14).TextColor(p.tertiary)
-			components.Text(c, name).FontSize(13).FontWeight(weight).TextColor(ink).SingleLine()
+			if !iconOnly {
+				components.Text(c, name).FontSize(13).FontWeight(weight).TextColor(ink).SingleLine()
+			}
 			extra()
 		})
 	})
@@ -213,12 +216,13 @@ var inspectorTabs = []struct {
 	{"Design", lucide.TriangleAlert},
 	{"Project", lucide.Folder},
 	{"To Dos", lucide.ListChecks},
+	{"Implementation", lucide.GitCompare}, // an icon only, and only in a project that tracks implementation
 }
 
 // rightTab is the view the right panel shows; a window that has not chosen
 // one opens on Properties, which also holds the editor settings.
 func (a *editorApp) rightTab() string {
-	if a.inspectorTab == "" || a.inspectorSettings {
+	if a.inspectorTab == "" || a.inspectorSettings || (a.inspectorTab == "Implementation" && !a.implementationTracked()) {
 		return "Properties"
 	}
 	return a.inspectorTab
@@ -1073,6 +1077,8 @@ func (a *editorApp) inspector(c *ui.Context) {
 				a.designPanel(c)
 			case tab == "To Dos":
 				a.todosPanel(c)
+			case tab == "Implementation":
+				a.implementationPanel(c)
 			case a.inspectorSettings:
 				a.settingsSection(c)
 			default:
@@ -1087,9 +1093,13 @@ func (a *editorApp) inspector(c *ui.Context) {
 func (a *editorApp) inspectorTabBar(c *ui.Context) {
 	p := appPalette(c)
 	errs, warns := findingCounts(a.cv.CheckFindings())
-	ui.Row(c).FillWidth().Padding(8).Gap(2).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
+	ui.Row(c).FillWidth().Padding(8, 4).Gap(2).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 		for _, tab := range inspectorTabs {
-			button := a.panelTab(c, "inspector-tab-"+tab.name, tab.name, tab.icon, a.rightTab() == tab.name, func() {
+			iconOnly := tab.name == "Implementation"
+			if iconOnly && !a.implementationTracked() {
+				continue
+			}
+			button := a.panelTab(c, "inspector-tab-"+tab.name, tab.name, tab.icon, a.rightTab() == tab.name, iconOnly, func() {
 				if n := errs + warns; tab.name == "Design" && n > 0 {
 					components.Text(c, strconv.Itoa(n)).FontSize(12).TextColor(p.danger)
 				}

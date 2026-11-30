@@ -30,6 +30,7 @@ agent:
 | `render <file.ble> -o out.png` | Rasterises the document. |
 | `export <file.ble> ...` | Exports to an image, PDF, SVG or HTML. See [Export](#export). |
 | `import <file.pen> [--project dir]` | Imports a pen.dev design. See [Import pen.dev designs](#import-pendev-designs). |
+| `status [--project dir] [--json] [--check]` | Reports which designs are implemented in code and what drifted. See [Check implementation status](#check-implementation-status). |
 | `agent ...` | Runs a local agent on a design. See [Run an agent without the app](#run-an-agent-without-the-app). |
 | `exec <file.ble> <script.js\|script.ts\|->` | Runs an `execute` snippet on a design and saves it. See [Run a script](#run-a-script). |
 | `interactive -i <file.ble>` | Calls tools by name from a line-based shell. See [Call tools from a shell](#call-tools-from-a-shell). |
@@ -85,6 +86,17 @@ This converts a pen.dev `.pen` v2.22 file to `.ble` in the project's `.blueline`
 - Blueline writes only `.ble`.
 
 The app does the same when you drop a `.pen` file on an editor window, choose it in **Open design…**, or pick it in **Import design** or **Choose design system**.
+
+## Check implementation status
+
+```sh
+blueline-cli status [--project dir] [--json] [--check]
+```
+
+For a project that [tracks implementation](implementation.md), prints every design's links that are not in sync, with what changed behind each (the code files with lines added and removed, how many layers changed in the design, or for a design system's tokens how many values changed or differ from the code), the screens and components that have no link, the code in the project's interface folders that no link names, and a count of each. It reads the files on disk, so unsaved edits in the app are not included. The project is chosen as for `import`. A project that does not track implementation is an error.
+
+- `--json` prints the report as the `get_implementation_status` tool returns it.
+- `--check` exits with status 1 when any link is not in sync. Screens and components without a link, and code with no design, do not fail it.
 
 ## Use with other MCP clients
 

@@ -95,4 +95,4 @@ There is no verified Claude-specific token adapter.
 
 ## Design with an agent
 
-An agent can read a system's tokens, modes, text styles and components and create designs bound to it. See [The Agent panel](agent.md#design-with-a-design-system).
+An agent can read a system's tokens, modes, text styles and components and create designs bound to it. See [The Agent panel](agent.md#design-with-a-design-system). A system's tokens can also be [linked to the code's theme files](implementation.md#link-a-design-systems-tokens), so a changed token shows up as work to do.

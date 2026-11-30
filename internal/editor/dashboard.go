@@ -39,6 +39,7 @@ type dashboard struct {
 	settingsPath  string
 	projectName   string
 	tracking      bool   // the dialog's "Track implementation" choice
+	uiPaths       string // the dialog's interface code folders, one per line
 	projectPrompt string // the dialog's additional prompt
 	projectError  string
 
@@ -441,7 +442,8 @@ func (d *dashboard) projectIndex(path string) int {
 func (d *dashboard) openProjectSettings(project projects.Project) {
 	d.settings, d.settingsPath = true, project.Path
 	d.projectName = project.Name
-	d.tracking = implementation.Enabled(project.Path)
+	file, _ := implementation.Load(project.Path)
+	d.tracking, d.uiPaths = file.Enabled, strings.Join(file.UIPaths, "\n")
 	d.projectError = ""
 	prompt, err := toolhost.ProjectPrompt(project)
 	if err != nil {
@@ -464,6 +466,11 @@ func (d *dashboard) projectSettingsDialog(c *ui.Context) {
 		components.Text(c, "Sent to the agent with every request in this project. Saved as .blueline/PROMPT.md.").Wrap().FontSize(12).TextColor(c.Theme().TextMuted)
 		components.Checkbox(c, &d.tracking, "Track implementation")
 		components.Text(c, "Record which designs are implemented in code, and see when the design or the code has changed since.").Wrap().FontSize(12).TextColor(c.Theme().TextMuted)
+		if d.tracking {
+			components.Text(c, "Interface code")
+			components.TextBox(c, &d.uiPaths, components.TextBoxOptions{Multiline: true}).Label("Interface code").Lines(3, 6).FillWidth()
+			components.Text(c, "One folder or file per line, such as internal/editor. Code here that no design covers is listed in the Implementation tab.").Wrap().FontSize(12).TextColor(c.Theme().TextMuted)
+		}
 		components.Text(c, "Removing a project only removes it from this list. Your files stay on disk.").Wrap().FontSize(12).TextColor(c.Theme().TextMuted)
 		ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 			components.Button(c, "Locate folder…", components.ButtonSecondary).OnClick(func() { d.relocateProject(d.settingsPath) })
@@ -500,6 +507,12 @@ func (d *dashboard) saveProjectSettings() {
 	if err := implementation.SetEnabled(ps[i].Path, d.tracking); err != nil {
 		d.projectError = err.Error()
 		return
+	}
+	if d.tracking {
+		if err := implementation.SetUIPaths(ps[i].Path, strings.Split(d.uiPaths, "\n")); err != nil {
+			d.projectError = err.Error()
+			return
+		}
 	}
 	d.settings = false
 }

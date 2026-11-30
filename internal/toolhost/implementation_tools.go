@@ -52,7 +52,9 @@ type linkTarget struct {
 	project  projects.Project
 	design   string // as links record it
 	filePath string
-	node     *ble.Node
+	doc      *ble.Document
+	nodeID   string
+	nodeName string
 }
 
 func (c *toolCall) linkTarget(tool string) (linkTarget, error) {
@@ -74,11 +76,11 @@ func (c *toolCall) linkTarget(tool string) (linkTarget, error) {
 	if err != nil {
 		return linkTarget{}, fmt.Errorf("%s: %w", tool, err)
 	}
-	node, err := implementation.Linkable(doc, p.NodeID)
+	name, err := implementation.LinkName(doc, p.NodeID)
 	if err != nil {
 		return linkTarget{}, fmt.Errorf("%s: %w", tool, err)
 	}
-	return linkTarget{project, design, p.FilePath, node}, nil
+	return linkTarget{project, design, p.FilePath, doc, p.NodeID, name}, nil
 }
 
 func (c *toolCall) markImplemented() (any, error) {
@@ -93,7 +95,12 @@ func (c *toolCall) markImplemented() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	link, err := implementation.Mark(target.project.Path, target.design, target.node, args.CodePaths)
+	var link implementation.Link
+	if target.nodeID == implementation.TokensNode {
+		link, err = implementation.MarkTokens(target.project.Path, target.design, target.doc, args.CodePaths)
+	} else {
+		link, err = implementation.Mark(target.project.Path, target.design, target.doc.FindLocal(target.nodeID), args.CodePaths)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
@@ -102,7 +109,7 @@ func (c *toolCall) markImplemented() (any, error) {
 		code[i] = f.Path
 	}
 	return map[string]any{
-		"filePath": target.filePath, "nodeId": target.node.ID, "nodeName": target.node.Name(),
+		"filePath": target.filePath, "nodeId": target.nodeID, "nodeName": target.nodeName,
 		"code": code, "stampedAt": link.StampedAt,
 	}, nil
 }
@@ -113,14 +120,60 @@ func (c *toolCall) unlinkImplementation() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	removed, err := implementation.Unlink(target.project.Path, target.design, target.node.ID)
+	removed, err := implementation.Unlink(target.project.Path, target.design, target.nodeID)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	if !removed {
-		return nil, fmt.Errorf("%s: node %q has no implementation link", name, target.node.ID)
+		return nil, fmt.Errorf("%s: node %q has no implementation link", name, target.nodeID)
 	}
-	return map[string]any{"ok": true, "filePath": target.filePath, "nodeId": target.node.ID}, nil
+	return map[string]any{"ok": true, "filePath": target.filePath, "nodeId": target.nodeID}, nil
+}
+
+func (c *toolCall) ignoreImplementation() (any, error) {
+	const name = "ignore_implementation"
+	args, err := decode[struct {
+		CodePath string `json:"codePath"`
+		FilePath string `json:"filePath"`
+		NodeID   string `json:"nodeId"`
+		Ignored  *bool  `json:"ignored"`
+	}](c, invalidPayload(name))
+	if err != nil {
+		return nil, err
+	}
+	if args.Ignored == nil || (args.CodePath == "") == (args.FilePath == "" && args.NodeID == "") {
+		return nil, fmt.Errorf("%s: ignored and either codePath or filePath and nodeId required", name)
+	}
+	project, err := c.project(c.turn, c.root)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	if args.CodePath != "" {
+		if err := implementation.SetCodeIgnored(project.Path, args.CodePath, *args.Ignored); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		return map[string]any{"ok": true, "codePath": args.CodePath, "ignored": *args.Ignored}, nil
+	}
+	if args.FilePath == "" || args.NodeID == "" {
+		return nil, fmt.Errorf("%s: filePath and nodeId required", name)
+	}
+	// A node deleted from its design can still be tracked again, so only
+	// ignoring needs it to be a screen or component that exists.
+	design, err := implementation.DesignRel(project.Path, args.FilePath)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	if *args.Ignored {
+		target, err := c.linkTarget(name)
+		if err != nil {
+			return nil, err
+		}
+		design = target.design
+	}
+	if err := implementation.SetNodeIgnored(project.Path, design, args.NodeID, *args.Ignored); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return map[string]any{"ok": true, "filePath": args.FilePath, "nodeId": args.NodeID, "ignored": *args.Ignored}, nil
 }
 
 func (c *toolCall) implementationStatus() (any, error) {
@@ -129,58 +182,17 @@ func (c *toolCall) implementationStatus() (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	file, err := implementation.Load(project.Path)
+	only := ""
+	if c.filePath != "" {
+		if only, _, err = c.trackedDesign(project, c.filePath); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	report, err := implementation.Report(project.Path, only, func(design string) (*ble.Document, error) {
+		return c.designDocument(project, design)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	links, result := file.Links, map[string]any{}
-	if c.filePath != "" {
-		design, doc, err := c.trackedDesign(project, c.filePath)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
-		}
-		links = file.ForDesign(design)
-		linked := map[string]bool{}
-		for _, l := range links {
-			linked[l.Node] = true
-		}
-		unlinked := []map[string]any{}
-		for _, n := range implementation.LinkableNodes(doc) {
-			if !linked[n.ID] {
-				unlinked = append(unlinked, map[string]any{"id": n.ID, "name": n.Name()})
-			}
-		}
-		result["unlinked"] = unlinked
-	}
-	entries := []map[string]any{}
-	docs := map[string]*ble.Document{}
-	for _, l := range links {
-		entry := map[string]any{
-			"filePath": implementation.DesignPath(project.Path, l.Design), "nodeId": l.Node, "stampedAt": l.StampedAt,
-		}
-		doc, loaded := docs[l.Design]
-		if !loaded {
-			if doc, err = c.designDocument(project, l.Design); err != nil {
-				entry["error"] = err.Error()
-				entries = append(entries, entry)
-				continue
-			}
-			docs[l.Design] = doc
-		}
-		check, err := l.Check(project.Path, doc)
-		if err != nil {
-			entry["error"] = err.Error()
-			entries = append(entries, entry)
-			continue
-		}
-		entry["status"], entry["code"] = check.Status, check.Code
-		if doc != nil {
-			if n := doc.FindLocal(l.Node); n != nil {
-				entry["nodeName"] = n.Name()
-			}
-		}
-		entries = append(entries, entry)
-	}
-	result["links"] = entries
-	return result, nil
+	return report, nil
 }

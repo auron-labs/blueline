@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-var trackingTools = []string{"mark_implemented", "get_implementation_status", "unlink_implementation"}
+var trackingTools = []string{"mark_implemented", "get_implementation_status", "unlink_implementation", "ignore_implementation"}
 
 // trackedProject is a project whose Home design has a screen and a nested
 // layer, with one code file. The host's active project is this one.
@@ -105,11 +105,12 @@ func TestImplementationToolsTrackADesignsNodes(t *testing.T) {
 
 	callJSON(t, h, "mark_implemented", args("screen", map[string]any{"codePaths": []string{"src/App.tsx"}}))
 	status := callJSON(t, h, "get_implementation_status", map[string]any{"filePath": home})
-	links := status["links"].([]any)
+	design := status["designs"].([]any)[0].(map[string]any)
+	links := design["links"].([]any)
 	if len(links) != 1 || links[0].(map[string]any)["status"] != "in_sync" || links[0].(map[string]any)["nodeName"] != "Screen" {
 		t.Fatalf("status after marking: %v", status)
 	}
-	unlinked := status["unlinked"].([]any)
+	unlinked := design["unlinked"].([]any)
 	if len(unlinked) != 1 || unlinked[0].(map[string]any)["id"] != "card" {
 		t.Fatalf("unlinked: %v", unlinked)
 	}
@@ -122,11 +123,32 @@ func TestImplementationToolsTrackADesignsNodes(t *testing.T) {
 	d.FindLocal("label").Set("content", "Changed")
 	h.RegisterSession("", home, session.New(d))
 	status = callJSON(t, h, "get_implementation_status", nil)
-	if got := status["links"].([]any)[0].(map[string]any)["status"]; got != "design_ahead" {
-		t.Fatalf("unsaved design edit: status %v", got)
+	totals := status["totals"].(map[string]any)
+	if totals["design_ahead"] != 1.0 || totals["unlinked"] != 1.0 {
+		t.Fatalf("unsaved design edit: totals %v", totals)
 	}
-	if status["unlinked"] != nil {
-		t.Errorf("a project-wide status lists unlinked nodes: %v", status)
+
+	orig, err := os.ReadFile(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	callJSON(t, h, "ignore_implementation", args("card", map[string]any{"ignored": true}))
+	callJSON(t, h, "ignore_implementation", map[string]any{"codePath": "*_test.go", "ignored": true})
+	if f, _ := implementation.Load(root); len(f.Ignore.Nodes) != 1 || len(f.Ignore.Code) != 1 {
+		t.Fatalf("ignore list: %+v", f.Ignore)
+	}
+	if err := os.WriteFile(home, []byte(`{"version":"1","children":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	callJSON(t, h, "ignore_implementation", args("card", map[string]any{"ignored": false}))
+	if f, _ := implementation.Load(root); len(f.Ignore.Nodes) != 0 {
+		t.Fatalf("a node gone from its design stayed ignored: %+v", f.Ignore.Nodes)
+	}
+	if err := os.WriteFile(home, orig, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Call("ignore_implementation", json.RawMessage(`{"ignored":true}`)); err == nil {
+		t.Error("ignored without naming what")
 	}
 
 	callJSON(t, h, "unlink_implementation", args("screen", nil))
@@ -151,5 +173,32 @@ func TestAgentIsToldAboutTrackingOnlyInTrackingProjects(t *testing.T) {
 		if got := slices.Contains(toolNames(tracking), "mark_implemented"); got != tracking {
 			t.Errorf("tracking %v: allowed tools include them = %v", tracking, got)
 		}
+	}
+}
+
+func TestMarkImplementedLinksADesignSystemsTokens(t *testing.T) {
+	h, root, home := trackedProject(t, true)
+	system := ble.NewDesignSystem("Theme")
+	system.AddVariable("number", 8)
+	data, err := system.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	systemPath := filepath.Join(root, ".blueline", "Theme.lib.ble")
+	if err := os.WriteFile(systemPath, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := callJSON(t, h, "mark_implemented", map[string]any{"filePath": systemPath, "nodeId": implementation.TokensNode, "codePaths": []string{"src/App.tsx"}})
+	if got["nodeName"] != "Tokens" {
+		t.Errorf("mark_implemented = %v", got)
+	}
+	status := callJSON(t, h, "get_implementation_status", map[string]any{"filePath": systemPath})
+	if !strings.Contains(jsonOf(t, status), `"in_sync":1`) {
+		t.Errorf("status = %v", status)
+	}
+	// A design that is not a design system has no tokens to link.
+	if _, err := h.Call("mark_implemented", json.RawMessage(`{"filePath":`+jsonOf(t, home)+`,"nodeId":"$/tokens","codePaths":["src/App.tsx"]}`)); err == nil {
+		t.Error("linked the tokens of a design that is not a design system")
 	}
 }
