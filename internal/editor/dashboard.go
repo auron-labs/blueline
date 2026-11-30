@@ -28,9 +28,16 @@ import (
 type dashboard struct {
 	win      *mygo.Window
 	projects []projects.Project
-	// unavailable holds the paths of the projects whose folder is missing.
-	unavailable map[string]bool
-	page        int // the page of the Recent list shown, from 0
+	// unavailable holds the paths of the projects whose folder is missing;
+	// uninitialized those whose folder is there but has no .blueline folder.
+	unavailable   map[string]bool
+	uninitialized map[string]bool
+	page          int    // the page of the Recent list shown, from 0
+	search        string // narrows the Recent list to matching projects
+	// reinit is the project whose missing .blueline folder the person is asked
+	// to re-initialize.
+	reinit     projects.Project
+	reinitOpen bool
 	// keys caches the rail keys of the projects, by path, until they reload.
 	keys map[string]string
 
@@ -116,12 +123,16 @@ func (d *dashboard) refreshAvailability() {
 	snapshot := slices.Clone(d.projects)
 	go func() {
 		defer errreport.Recover()
-		missing := map[string]bool{}
+		missing, bare := map[string]bool{}, map[string]bool{}
 		for _, p := range snapshot {
+			if info, err := os.Stat(p.Path); err != nil || !info.IsDir() {
+				missing[p.Path] = true
+				continue
+			}
 			info, err := os.Stat(projects.DesignDir(p.Path))
-			missing[p.Path] = err != nil || !info.IsDir()
+			bare[p.Path] = err != nil || !info.IsDir()
 		}
-		d.win.Update(func() { d.unavailable = missing })
+		d.win.Update(func() { d.unavailable, d.uninitialized = missing, bare })
 	}()
 }
 
@@ -163,6 +174,7 @@ func (w *editorWindow) homeView(c *ui.Context) {
 	})
 	d.projectSettingsDialog(c)
 	d.projectLibrariesDialog(c)
+	w.reinitDialog(c)
 	d.newLibraryDialog(c)
 	d.deleteLibraryDialog(c)
 	d.systemDialog.view(c, func() {
@@ -235,6 +247,11 @@ func iconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
 func (w *editorWindow) recentSection(c *ui.Context) {
 	p, d := appPalette(c), w.dash
 	recent := recentProjects(d.projects)
+	if q := strings.ToLower(strings.TrimSpace(d.search)); q != "" {
+		recent = slices.DeleteFunc(recent, func(p projects.Project) bool {
+			return !strings.Contains(strings.ToLower(p.Name+"\n"+p.Path), q)
+		})
+	}
 	updates := d.updateBadges.count(d.projects, d.libs.store, d.libs.storeReady)
 	pages := (len(recent) + homePageSize - 1) / homePageSize
 	d.page = max(0, min(d.page, pages-1))
@@ -245,6 +262,11 @@ func (w *editorWindow) recentSection(c *ui.Context) {
 			overline(c, "Recent")
 			components.Text(c, strconv.Itoa(len(recent))).Font(monoFont).FontSize(12).FontWeight(500).TextColor(p.tertiary)
 		})
+		components.TextBox(c.Key("project-search"), &d.search, components.TextBoxOptions{LeadingIcon: lucide.Search()}).
+			Placeholder("Search projects").Label("Search projects").FillWidth().Height(32).FontSize(13).OnChange(func() { d.page = 0 })
+		if len(recent) == 0 {
+			components.Text(c, "No projects match your search.").FontSize(13).TextColor(p.muted)
+		}
 		for _, project := range shown {
 			w.homeProjectRow(c, project, updates[project.Path])
 		}
@@ -264,11 +286,13 @@ func (w *editorWindow) recentSection(c *ui.Context) {
 func (w *editorWindow) homeProjectRow(c *ui.Context, project projects.Project, updates int) {
 	p, d := appPalette(c), w.dash
 	s := w.space(d.projectKey(project))
-	missing := d.unavailable[project.Path]
+	missing, bare := d.unavailable[project.Path], d.uninitialized[project.Path]
 	meta, metaColor := "", p.tertiary
 	switch {
 	case missing:
 		meta, metaColor = "Folder not found", c.Theme().Warning
+	case bare:
+		meta, metaColor = "Not set up", c.Theme().Warning
 	case s != nil:
 		meta, metaColor = "Open", c.Theme().AccentHover
 		if n := len(s.tabs); n > 0 {
@@ -302,11 +326,36 @@ func (w *editorWindow) homeProjectRow(c *ui.Context, project projects.Project, u
 		})
 	})
 	row.OnClick(func() {
-		if missing {
+		switch {
+		case missing:
 			d.relocateProject(project.Path)
-			return
+		case bare:
+			d.reinit, d.reinitOpen = project, true
+		default:
+			w.openProject(project)
 		}
-		w.openProject(project)
+	})
+}
+
+// reinitDialog offers to recreate the .blueline folder a project lost.
+func (w *editorWindow) reinitDialog(c *ui.Context) {
+	d, p := w.dash, appPalette(c)
+	components.Dialog(c, &d.reinitOpen, components.DialogOptions{Label: "Re-initialize project"}, func(panel ui.Element) {
+		panel.Width(440).Padding(28).Gap(16).Background(p.panel).Radius(12)
+		components.Text(c, d.reinit.Name+" has no .blueline folder").Bold().FontSize(20).Wrap()
+		components.Text(c, "Re-initialize the project to create a new .blueline folder for its designs. Your other files are not touched.").Wrap().TextColor(p.muted).FontSize(13)
+		ui.Row(c).FillWidth().Justify(ui.End).Gap(10).Children(func() {
+			components.Button(c, "Cancel", components.ButtonSecondary).OnClick(func() { d.reinitOpen = false })
+			components.Button(c, "Re-initialize", components.ButtonPrimary).OnClick(func() {
+				d.reinitOpen = false
+				if err := projects.Initialize(d.reinit); err != nil {
+					reportError(err)
+					return
+				}
+				d.refreshAvailability()
+				w.openProject(d.reinit)
+			})
+		})
 	})
 }
 

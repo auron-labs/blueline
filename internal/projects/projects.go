@@ -185,6 +185,14 @@ func Register(ps []Project, name, path string) ([]Project, int, error) {
 	return next, len(next) - 1, nil
 }
 
+// Initialize creates the design folder of p again, as when it was added.
+func Initialize(p Project) error {
+	if err := os.MkdirAll(DesignDir(p.Path), 0o755); err != nil {
+		return fmt.Errorf("cannot create design folder (check that the location is writable): %w", err)
+	}
+	return nil
+}
+
 func Relink(ps []Project, index int, path string) ([]Project, error) {
 	if index < 0 || index >= len(ps) {
 		return ps, errors.New("project no longer exists")

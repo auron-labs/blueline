@@ -501,3 +501,13 @@ func TestMarkOpenedRecordsTheTime(t *testing.T) {
 		t.Fatalf("an unregistered folder: %v", err)
 	}
 }
+
+func TestInitializeRecreatesTheDesignFolder(t *testing.T) {
+	root := t.TempDir()
+	if err := Initialize(Project{Path: root}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(DesignDir(root)); err != nil || !info.IsDir() {
+		t.Fatalf("design folder not created: %v", err)
+	}
+}

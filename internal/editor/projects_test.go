@@ -136,6 +136,40 @@ func TestHomeMarksAProjectWhoseFolderIsGone(t *testing.T) {
 	}
 }
 
+func TestHomeSearchNarrowsTheRecentList(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d := &dashboard{projects: []projects.Project{{Name: "Alpha", Path: "/code/alpha"}, {Name: "Beta", Path: "/code/beta"}}}
+	tt := homeTester(t, d, 1440)
+	d.search = "bet"
+	tt.Frame()
+	if tt.HasText("Alpha") || !tt.HasText("Beta") {
+		t.Fatalf("search did not narrow the list: %v", tt.Texts())
+	}
+	d.search = "zzz"
+	tt.Frame()
+	if !tt.HasText("No projects match your search.") {
+		t.Fatalf("empty search not explained: %v", tt.Texts())
+	}
+}
+
+func TestHomeOffersToReinitializeAMissingDesignFolder(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root := t.TempDir()
+	project := projects.Project{Name: "Bare", Path: root}
+	d := &dashboard{projects: []projects.Project{project}, uninitialized: map[string]bool{root: true}}
+	tt := homeTester(t, d, 1440)
+	if !tt.HasText("Not set up") {
+		t.Fatalf("project without .blueline not marked: %v", tt.Texts())
+	}
+	if err := tt.Click("Bare"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !d.reinitOpen || !tt.HasText("Re-initialize") {
+		t.Fatalf("no offer to re-initialize: %v", tt.Texts())
+	}
+}
+
 func TestHomeProjectSettingsRenameAndRemove(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := t.TempDir()
