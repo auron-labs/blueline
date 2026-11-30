@@ -6,24 +6,26 @@ package editor
 import (
 	"blueline/internal/appdata"
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/history"
 	"blueline/internal/render"
 	"blueline/internal/session"
 	"blueline/internal/undostore"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"image"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 func historyStore() (*history.Store, error) { return history.DefaultStore() }
@@ -36,8 +38,7 @@ func moveLegacyHistory() {
 		err = appdata.MoveHistory(filepath.Join(legacy, "History"))
 	}
 	if err != nil {
-		errreport.Capture(fmt.Errorf("move version history: %w", err))
-		log.Printf("history: move to the shared folder: %v", err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "moveLegacyHistory", "editor", fmt.Errorf("history: move to the shared folder: %w", err))
 	}
 }
 
@@ -52,7 +53,7 @@ func recordVersion(path string, data []byte, reason history.Reason) {
 		_, err = store.Record(path, data, reason)
 	}
 	if err != nil {
-		log.Printf("history: record %s (%s): %v", path, reason, err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "recordVersion", "editor", fmt.Errorf("history: record %s (%s): %w", path, reason, err))
 	}
 }
 
@@ -62,7 +63,7 @@ func recordDocumentVersion(doc *mygo.Document[*ble.Document], reason history.Rea
 	}
 	data, err := designBytes(doc.Content())
 	if err != nil {
-		log.Printf("history: serialize %s: %v", doc.Path(), err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "recordDocumentVersion", "editor", fmt.Errorf("history: serialize %s: %w", doc.Path(), err))
 		return
 	}
 	recordVersion(doc.Path(), data, reason)
@@ -106,7 +107,7 @@ func versionBeforeOpening(doc documentHandle, content *ble.Document) *savedVersi
 	}
 	current, err := content.Bytes()
 	if err != nil {
-		log.Printf("history: serialize %s: %v", path, err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "versionBeforeOpening", "editor", fmt.Errorf("history: serialize %s: %w", path, err))
 		return nil
 	}
 	store, err := historyStore()
@@ -115,7 +116,7 @@ func versionBeforeOpening(doc documentHandle, content *ble.Document) *savedVersi
 		versions, err = store.List(path)
 	}
 	if err != nil {
-		log.Printf("history: list %s: %v", path, err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "versionBeforeOpening", "editor", fmt.Errorf("history: list %s: %w", path, err))
 		return nil
 	}
 	sum := sha256.Sum256(current)
@@ -147,7 +148,7 @@ func moveVersions(from, to string) {
 		err = store.Move(from, to)
 	}
 	if err != nil {
-		log.Printf("history: move %s to %s: %v", from, to, err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "moveVersions", "editor", fmt.Errorf("history: move %s to %s: %w", from, to, err))
 		return
 	}
 	// Steps already loaded from the undo history read from where it moved to.
@@ -199,7 +200,7 @@ func (a *editorApp) showVersions(path string) {
 		b.versions, err = store.List(b.path)
 	}
 	if err != nil {
-		log.Printf("history: list %s: %v", b.path, err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "editorApp.showVersions", "editor", fmt.Errorf("history: list %s: %w", b.path, err))
 		b.err = "Versions could not be loaded."
 	}
 	a.selectVersion(0)
@@ -232,7 +233,7 @@ func (a *editorApp) selectVersion(i int) {
 		}
 		b.loading = false
 		if err != nil {
-			log.Printf("history: preview %s: %v", path, err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "editorApp.selectVersion", "editor", fmt.Errorf("history: preview %s: %w", path, err))
 			b.err = "This version could not be opened."
 			return
 		}
@@ -244,7 +245,7 @@ func (a *editorApp) selectVersion(i int) {
 		return
 	}
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.selectVersion", "editor")
 		img, err := render()
 		a.win.Update(func() { show(img, err) })
 	}()
@@ -272,7 +273,7 @@ func (a *editorApp) restoreSelectedVersion() {
 		err = a.cv.restoreVersion(data)
 	}
 	if err != nil {
-		log.Printf("history: restore %s: %v", b.path, err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "editorApp.restoreSelectedVersion", "editor", fmt.Errorf("history: restore %s: %w", b.path, err))
 		b.err = "This version could not be restored."
 		return
 	}

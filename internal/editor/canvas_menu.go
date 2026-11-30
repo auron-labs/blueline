@@ -5,8 +5,8 @@ import (
 	"math"
 	"slices"
 
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 // menuEntry is one row of a layer's context menu, shared by the Layers

@@ -2,13 +2,13 @@ package cli
 
 import (
 	"blueline/internal/daemon"
-	"blueline/internal/errreport"
 	"blueline/internal/toolbus"
 	"context"
 	"errors"
 	"fmt"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
 	"github.com/spf13/cobra"
 )
 
@@ -67,7 +67,7 @@ func runDaemon(cmd *cobra.Command, opts *serveOptions) error {
 		err = daemon.Run()
 	}
 	if err != nil {
-		errreport.Capture(err)
+		errorreport.Capture(err, "runDaemon", "cli")
 		return failed(name, err)
 	}
 	return nil

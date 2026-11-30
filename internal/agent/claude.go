@@ -16,12 +16,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"os/exec"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/auron-labs/mygo-framework/v2/logging"
 )
 
 const claudeProviderName = "Claude Code · CLI"
@@ -114,7 +116,7 @@ func runClaudeAgent(ctx context.Context, provider Provider, req Request) (string
 	reply, keep, err := s.turn(ctx, req, images)
 	if err != nil && s.resumed && !s.reported && ctx.Err() == nil {
 		// The saved session is gone; the conversation carries on in a new one that is told what was said.
-		log.Printf("agent: resuming %s session: %v", provider.Name, err)
+		logging.ReportUnexpected(ctx, slog.Default(), "runClaudeAgent", "agent", fmt.Errorf("agent: resuming %s session: %w", provider.Name, err))
 		_ = s.release(ctx, false, nil)
 		req.SessionID = ""
 		return runClaudeAgent(ctx, provider, req)

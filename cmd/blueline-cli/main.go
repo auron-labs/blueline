@@ -3,10 +3,13 @@ package main
 
 import (
 	"blueline/internal/cli"
-	"blueline/internal/errreport"
 	"blueline/internal/fonts"
-	"log"
+	"context"
+	"log/slog"
 	"os"
+
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/logging"
 )
 
 func main() {
@@ -14,13 +17,19 @@ func main() {
 }
 
 func run() int {
-	flush := errreport.Init()
-	defer flush()
-	defer errreport.Recover()
+	// Commands log to stderr; the daemon moves its log to a file once it runs.
+	if logger, _, err := logging.New(logging.Options{Development: true, Level: slog.LevelInfo}); err == nil {
+		slog.SetDefault(logger)
+	}
+	// An empty release leaves the SDK to read SENTRY_RELEASE.
+	if err := errorreport.Init(""); err != nil {
+		slog.Error("error reporting is off", "error", err)
+	}
+	defer errorreport.Flush()
+	defer errorreport.RecoverAndRepanic()
 	// Renders and measurements must match the editor's, which ships these.
 	if err := fonts.Register(); err != nil {
-		errreport.Capture(err)
-		log.Print(err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "fonts.register", "cli", err)
 	}
 	return cli.Run(os.Args[1:])
 }

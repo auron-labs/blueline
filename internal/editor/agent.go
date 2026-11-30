@@ -5,7 +5,6 @@ package editor
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/errreport"
 	"blueline/internal/toolhost"
 	"context"
 	"errors"
@@ -16,10 +15,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
+	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 type agentMessage struct {
@@ -501,7 +501,7 @@ func (a *editorApp) startAgent() {
 	p.started = time.Now()
 	p.activity = p.started
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.startAgent", "editor")
 		defer discardPasted(sent)
 		summary, err := runAgent(ctx, provider, req)
 		update(func() {
@@ -545,7 +545,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	case errors.Is(err, context.Canceled):
 		text = "Stopped before finishing."
 	case err != nil:
-		errreport.Capture(err)
+		errorreport.Capture(err, "editorApp.finishAgent", "editor")
 		// The provider's process log is for the error report, not the transcript.
 		shown := err
 		if diagnostic := (*agent.DiagnosticError)(nil); errors.As(err, &diagnostic) {

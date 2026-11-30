@@ -5,7 +5,6 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"fmt"
@@ -15,9 +14,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
+	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 // maxLayerButtons caps the changed layers a design-ahead row offers to select.
@@ -134,7 +135,7 @@ func (a *editorApp) refreshImplementationReport() {
 	}
 	win := a.win
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.refreshImplementationReport", "editor")
 		report, err := compute()
 		win.Update(func() { apply(report, err) })
 	}()

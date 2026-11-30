@@ -9,8 +9,8 @@ import (
 	"blueline/internal/icons"
 	"slices"
 
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 // iconPickerLimit caps the matches drawn, so a broad query stays cheap.

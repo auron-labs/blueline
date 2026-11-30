@@ -4,7 +4,6 @@ package cli
 // it: validate, info, render and export.
 
 import (
-	"blueline/internal/errreport"
 	"blueline/internal/markup"
 	"blueline/internal/projects"
 	"blueline/internal/session"
@@ -16,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -75,7 +75,7 @@ func newRenderCmd() *cobra.Command {
 				out = filepath.Join(os.TempDir(), "render.png")
 			}
 			if err := s.ExportImage(out, defaultExportScale); err != nil {
-				errreport.Capture(err)
+				errorreport.Capture(err, "newRenderCmd", "cli")
 				return failed(cmd.Name(), err)
 			}
 			fmt.Println(out)
@@ -126,7 +126,7 @@ design in the file's project, each into <out-dir>/<design-name>/.`,
 			if all {
 				out, err := exportAllForAgents(args[0], outDir, opts.scale)
 				if err != nil {
-					errreport.Capture(err)
+					errorreport.Capture(err, "newExportCmd", "cli")
 					return failed(cmd.Name(), err)
 				}
 				fmt.Println(out)
@@ -146,7 +146,7 @@ design in the file's project, each into <out-dir>/<design-name>/.`,
 				out, err = runExport(s, args[0], opts)
 			}
 			if err != nil {
-				errreport.Capture(err)
+				errorreport.Capture(err, "newExportCmd", "cli")
 				return failed(cmd.Name(), err)
 			}
 			fmt.Println(out)

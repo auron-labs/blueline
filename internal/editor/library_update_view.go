@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 // libraryUpdates is the update state of a project's vendored libraries: how

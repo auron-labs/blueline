@@ -7,8 +7,8 @@ package editor
 import (
 	"blueline/internal/ble"
 
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 func (a *editorApp) catalogueContract(c *ui.Context) {

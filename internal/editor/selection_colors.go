@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 type colorUse struct {

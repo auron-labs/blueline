@@ -7,7 +7,6 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
 	"cmp"
@@ -21,9 +20,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 //go:embed dom_pick.js
@@ -36,7 +36,7 @@ const pickPollInterval = 150 * time.Millisecond
 // place returns then. done runs on the UI thread with the outcome.
 func (a *editorApp) importPageContent(page *mygo.Page, rootExpr string, isPage bool, keep int, place func() (x, y float64), done func(error)) {
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.importPageContent", "editor")
 		capture, err := toolhost.CaptureDOM(page, rootExpr, isPage, keep)
 		a.win.Update(func() {
 			if err == nil {
@@ -58,7 +58,7 @@ func (a *editorApp) importFromPane(page *mygo.Page, rootExpr string, isPage bool
 	b := &a.browser
 	b.importing, b.notice = true, ""
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.importFromPane", "editor")
 		lists, err := toolhost.FindRepeats(page, rootExpr)
 		a.win.Update(func() {
 			switch {
@@ -200,7 +200,7 @@ func (a *editorApp) screenshotPage(scope toolhost.ShotScope, rootExpr string) {
 	b.importing, b.notice = true, ""
 	page := a.panePage()
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.screenshotPage", "editor")
 		shot, err := page.Capture(context.Background(), scope, rootExpr)
 		a.win.Update(func() { b.importDone(a.placeShot(shot, err)) })
 	}()
@@ -234,7 +234,7 @@ func (a *editorApp) startPick(forShot bool) {
 	page := b.view.Page()
 	b.view.Focus() // so Escape reaches the page
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorApp.startPick", "editor")
 		picked, err := pickElement(ctx, page, token)
 		if !picked {
 			a.win.Update(func() { a.endPick(token, err) })

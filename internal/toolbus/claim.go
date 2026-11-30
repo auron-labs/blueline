@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -87,7 +87,7 @@ func listenClaimed(lock *flock.Flock, sockPath string, h Handler, ctl Control) (
 		Retry:  ErrRetry,
 	})
 	if claim.apiErr != nil {
-		log.Print(claim.apiErr)
+		slog.Warn("browser extension API did not start", "error", claim.apiErr)
 	}
 	return claim, nil
 }

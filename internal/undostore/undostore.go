@@ -15,18 +15,21 @@ import (
 	"bytes"
 	"cmp"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/auron-labs/mygo-framework/v2/logging"
 )
 
 const (
@@ -381,7 +384,7 @@ func Images(dir string) (map[string]bool, error) {
 		}
 		if err != nil {
 			if _, seen := reported.LoadOrStore(p, true); !seen {
-				log.Printf("undo history: skipping an unreadable index: %v", err)
+				logging.ReportUnexpected(context.Background(), slog.Default(), "Images", "undostore", fmt.Errorf("undo history: skipping an unreadable index: %w", err))
 			}
 			continue
 		}

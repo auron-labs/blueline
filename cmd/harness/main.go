@@ -16,7 +16,7 @@ import (
 	"strings"
 	"syscall"
 
-	mygomcp "github.com/auron-labs/mygo-mcp"
+	mygomcp "github.com/auron-labs/mygo-framework/v2/mygomcp"
 	"github.com/egoist/mygo/ui"
 )
 

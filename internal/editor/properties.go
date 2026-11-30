@@ -13,9 +13,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
+	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 // lockedCell is the surface of a field the person cannot type into: outlined,

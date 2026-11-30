@@ -7,7 +7,6 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/appdata"
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/projectlock"
 	"blueline/internal/projects"
 	"blueline/internal/session"
@@ -24,6 +23,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
 	"github.com/spf13/cobra"
 )
 
@@ -190,7 +190,7 @@ func exportAs(s *session.Session, path string, f agentFlags) int {
 	s.LoadMissingFonts()
 	out, err := runExport(s, path, exportOptions{out: f.export, format: f.exportType, scale: f.exportScale})
 	if err != nil {
-		errreport.Capture(err)
+		errorreport.Capture(err, "exportAs", "cli")
 		return fail(exitFailed, "export: %v", err)
 	}
 	fmt.Println(out)
@@ -401,7 +401,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	// a valid design; keep it.
 	saveErr := h.SaveChanged()
 	if saveErr != nil {
-		errreport.Capture(saveErr)
+		errorreport.Capture(saveErr, "runAgentCommand", "cli")
 		fmt.Fprintln(os.Stderr, "agent:", saveErr)
 	}
 	switch {
@@ -409,7 +409,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 		stream.notef("interrupted; the changes made so far are saved in %s", out)
 		return exitInterrupted
 	case runErr != nil:
-		errreport.Capture(runErr)
+		errorreport.Capture(runErr, "runAgentCommand", "cli")
 		stream.notef("agent: %v\nThe changes made so far are saved in %s", runErr, out)
 		return exitFailed
 	case saveErr != nil:

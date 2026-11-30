@@ -7,15 +7,17 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
+	"github.com/auron-labs/mygo-framework/v2/logging"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -79,7 +81,7 @@ func (d *diskSync) listen() {
 			if !ok {
 				return
 			}
-			log.Printf("watch designs: %v", err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "diskSync.listen", "toolhost", fmt.Errorf("watch designs: %w", err))
 		}
 	}
 }
@@ -92,7 +94,7 @@ func (h *Host) watch(path string) {
 		d.started = true
 		w, err := fsnotify.NewWatcher()
 		if err != nil {
-			log.Printf("watch designs: %v; changes to open designs made elsewhere will not be noticed", err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "Host.watch", "toolhost", fmt.Errorf("watch designs: %w; changes to open designs made elsewhere will not be noticed", err))
 			return
 		}
 		d.watcher = w
@@ -103,7 +105,7 @@ func (h *Host) watch(path string) {
 		return
 	}
 	if err := d.watcher.Add(dir); err != nil {
-		log.Printf("watch designs: %s: %v", dir, err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "Host.watch", "toolhost", fmt.Errorf("watch designs: %s: %w", dir, err))
 		return
 	}
 	if d.dirs == nil {

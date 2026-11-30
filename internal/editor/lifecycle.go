@@ -7,7 +7,6 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/history"
 	"blueline/internal/projects"
 	"blueline/internal/session"
@@ -16,6 +15,7 @@ import (
 	"runtime"
 	"sync"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
 	"github.com/egoist/mygo"
 )
 
@@ -85,7 +85,7 @@ func sealedSnapshot(d *ble.Document) *ble.Document {
 		return d
 	}
 	if _, err := d.SealComponentLibrary(); err != nil {
-		errreport.Capture(err)
+		errorreport.Capture(err, "sealedSnapshot", "editor")
 	}
 	if ws, ok := workspaceOf(d); ok {
 		path, _ := workspacePaths.Load(ws)
@@ -408,10 +408,10 @@ func pruneImages(dir string) {
 		sessions = append(sessions, app.cv.Session)
 	}
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("pruneImages", "editor")
 		removed, err := session.PruneImages(dir, open...)
 		if err != nil {
-			errreport.Capture(err)
+			errorreport.Capture(err, "pruneImages", "editor")
 		}
 		if len(removed) == 0 {
 			return

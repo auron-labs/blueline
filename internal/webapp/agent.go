@@ -17,9 +17,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"sync"
+
+	"github.com/auron-labs/mygo-framework/v2/logging"
 )
 
 var errNotInBrowser = errors.New("this project is not open in a Blueline browser tab")
@@ -212,7 +214,7 @@ func (s *Server) agentTurn(w http.ResponseWriter, r *http.Request, sess *session
 	if err != nil {
 		shown := err
 		if diagnostic := (*agent.DiagnosticError)(nil); errors.As(err, &diagnostic) {
-			log.Printf("serve: agent turn: %v", err)
+			logging.ReportUnexpected(ctx, slog.Default(), "Server.agentTurn", "webapp", fmt.Errorf("serve: agent turn: %w", err))
 			shown = diagnostic.Err
 		}
 		done.Error = shown.Error()
@@ -273,7 +275,7 @@ func (s *Server) serveAgentTools(sock string) error {
 	}
 	s.toolSock, s.stopTools = sock, func() {
 		if err := ln.Close(); err != nil {
-			log.Print(err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "Server.serveAgentTools", "webapp", err)
 		}
 	}
 	return nil

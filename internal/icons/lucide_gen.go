@@ -3,8 +3,8 @@
 package icons
 
 import (
+	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 // lucideAccessors holds every Lucide icon (upstream commit 440a1e1dfb1e712505308da46bead3c28b1f1398) by its kebab-case name.

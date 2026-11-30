@@ -7,16 +7,18 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/auron-labs/mygo-framework/v2/datadir"
 )
 
 // Dir returns the folder holding Blueline's per-user files, under the
 // operating system's configuration directory. It is not created.
 func Dir() (string, error) {
-	base, err := os.UserConfigDir()
+	dir, err := datadir.Default("blueline")
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("find Blueline's folder: %w", err)
 	}
-	return filepath.Join(base, "blueline"), nil
+	return dir, nil
 }
 
 // HistoryDir returns the folder holding the saved versions of designs, which

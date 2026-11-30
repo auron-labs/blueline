@@ -19,11 +19,11 @@ jobs:
       publish: false
       setup: mise
       version-files: internal/buildinfo/buildinfo.go
-      sentry-dsn-var: blueline/internal/errreport.dsn
+      sentry-dsn-var: github.com/auron-labs/mygo-framework/v2/errorreport.buildDSN
       mygo-before-build: mise run build:web
       # mygo.json's buildCommand builds only the host's blueline-cli, so build each target's here.
       mygo-before-platform: >-
-        go build -ldflags "-X blueline/internal/errreport.dsn=$SENTRY_DSN"
+        go build -ldflags "-X github.com/auron-labs/mygo-framework/v2/errorreport.buildDSN=$SENTRY_DSN"
         -o "resources/$GOOS-$GOARCH/blueline-cli$GOEXE" ./cmd/blueline-cli
     secrets: inherit
 

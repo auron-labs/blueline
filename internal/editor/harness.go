@@ -11,7 +11,7 @@ import (
 	"blueline/internal/libraries/seed"
 	"blueline/internal/projects"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -214,7 +214,7 @@ func harnessPermission(fixtures string, request agent.Permission) (view func(*ui
 	perm := &agentPermission{request: request, reply: make(chan agent.Decision, 1)}
 	a.panel().pending = []*agentPermission{perm}
 	go func() {
-		log.Printf("harness: %q answered %d (0 deny, 1 allow once, 2 always)", request.Title, <-perm.reply)
+		slog.Info("harness: permission answered (0 deny, 1 allow once, 2 always)", "title", request.Title, "answer", <-perm.reply)
 	}()
 	return a.view, cleanup, nil
 }

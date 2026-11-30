@@ -2,15 +2,15 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"fmt"
 	"strings"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
+	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 func fontWarning(c *ui.Context, text string) {
@@ -123,7 +123,7 @@ func (cv *canvas) loadMissingFonts() {
 		return
 	}
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("canvas.loadMissingFonts", "editor")
 		fetch()
 		cv.runOnMain(arrived)
 	}()

@@ -6,11 +6,12 @@ package session
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/render"
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
 )
 
 // Tool is the canvas tool in use. A headless session always has ToolSelect.
@@ -96,7 +97,7 @@ func New(doc *ble.Document) *Session {
 	s.WS.OnHistoryStep = s.restorePruned
 	s.LoadDocumentFonts()
 	s.WS.OnHistoryError = func(err error) {
-		errreport.Capture(err)
+		errorreport.Capture(err, "New", "session")
 		s.Status = err.Error()
 	}
 	return s

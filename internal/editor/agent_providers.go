@@ -2,11 +2,13 @@ package editor
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/errreport"
 	"context"
-	"log"
+	"fmt"
+	"log/slog"
 	"slices"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/logging"
 	"github.com/egoist/mygo"
 )
 
@@ -31,7 +33,7 @@ func (p *agentPanel) setProviders(providers []agent.Provider, err error) {
 	p.discoveryNotice = ""
 	switch {
 	case err != nil:
-		errreport.Capture(err)
+		errorreport.Capture(err, "agentPanel.setProviders", "editor")
 		p.discoveryNotice = err.Error()
 	case len(providers) == 0 && inBrowser:
 		p.discoveryNotice = "No supported agents found on the computer serving Blueline. Install an ACP harness or adapter there, sign in with its CLI, then refresh."
@@ -137,10 +139,10 @@ func (p *agentPanel) loadOptions(win *mygo.Window, workDir func() string) {
 	p.optionsFor, p.options, p.loadingOptions = name, agent.Options{}, true
 	dir := workDir()
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("agentPanel.loadOptions", "editor")
 		options, err := agentOptions(context.Background(), provider, dir)
 		if err != nil {
-			log.Printf("agent: options for %s: %v", name, err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "agentPanel.loadOptions", "editor", fmt.Errorf("agent: options for %s: %w", name, err))
 		}
 		win.Update(func() {
 			if !p.closed && p.optionsFor == name {
@@ -156,7 +158,7 @@ func (p *agentPanel) refreshProviders(win *mygo.Window, workDir func() string) {
 	}
 	p.discovering = true
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("agentPanel.refreshProviders", "editor")
 		providers, err := detectAgents()
 		win.Update(func() {
 			if !p.closed {

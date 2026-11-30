@@ -2,14 +2,10 @@ package editor
 
 // editor_ops.go implements the EDIT clipboard, arrange and settings
 // operations: cut/copy/paste/paste-to-replace, alignment, flips,
-// rotation gestures, select-all, and the app-level editor preferences
-// (nudge sizes, wheel zoom, pixel grid, reduced motion, appearance)
-// stored separately from documents in ~/.config/blueline/prefs.json.
+// rotation gestures and select-all.
 
 import (
-	"blueline/internal/appdata"
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/markup"
 	"blueline/internal/session"
 	"encoding/json"
@@ -17,88 +13,12 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
-
-type prefs struct {
-	NudgeSmall   float64 `json:"nudgeSmall"`
-	NudgeBig     float64 `json:"nudgeBig"`
-	WheelZoom    bool    `json:"wheelZoom"`   // scroll zooms without holding Cmd
-	InvertWheel  bool    `json:"invertWheel"` // reverse zoom direction
-	SnapPixel    bool    `json:"snapPixel"`
-	PixelGrid    bool    `json:"pixelGrid"`
-	ReduceMotion bool    `json:"reduceMotion"`
-	Appearance   string  `json:"appearance"` // "system" | "light" | "dark"
-
-	SidebarWidth   float32 `json:"sidebarWidth,omitempty"`   // left sidebar width; 0 is the default
-	InspectorWidth float32 `json:"inspectorWidth,omitempty"` // inspector width; 0 is the default
-
-	DefaultAgent string                 `json:"defaultAgent,omitempty"` // agent provider new Agent panels start with
-	AgentChoices map[string]agentChoice `json:"agentChoices,omitempty"` // model and effort per agent provider
-	PinnedModels map[string][]string    `json:"pinnedModels,omitempty"` // models pinned to the top of the model menu per agent provider
-	Skills       []string               `json:"skills,omitempty"`       // SKILL.md files the person added to the Agent composer
-}
-
-var appPrefs = prefs{NudgeSmall: 1, NudgeBig: 10, Appearance: "system"}
-
-func prefsPath() (string, error) {
-	dir, err := appdata.Dir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "prefs.json"), nil
-}
-
-func loadPrefs() {
-	path, err := prefsPath()
-	if err != nil {
-		return
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return
-	}
-	loaded := appPrefs
-	if err := json.Unmarshal(raw, &loaded); err != nil {
-		errreport.Capture(fmt.Errorf("read prefs.json: %w", err))
-		return
-	}
-	appPrefs = loaded
-	if appPrefs.NudgeSmall <= 0 {
-		appPrefs.NudgeSmall = 1
-	}
-	if appPrefs.NudgeBig <= 0 {
-		appPrefs.NudgeBig = 10
-	}
-}
-
-func (p *prefs) save() {
-	path, err := prefsPath()
-	if err != nil {
-		return
-	}
-	saveAppJSON(path, p)
-}
-
-// saveAppJSON writes a per-user file. A failure is not shown to the person
-// but is reported.
-func saveAppJSON(path string, v any) {
-	raw, err := json.MarshalIndent(v, "", "  ")
-	if err == nil {
-		err = os.MkdirAll(filepath.Dir(path), 0o700)
-	}
-	if err == nil {
-		err = appdata.WriteFileAtomic(path, raw, 0o600)
-	}
-	if err != nil {
-		errreport.Capture(fmt.Errorf("save %s: %w", filepath.Base(path), err))
-	}
-}
 
 func applyAppearance(c *ui.Context) {
 	c.SetTheme(appearanceTheme(c))

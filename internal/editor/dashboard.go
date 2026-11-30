@@ -6,7 +6,6 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"blueline/internal/toolhost"
@@ -19,10 +18,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
+	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 type dashboard struct {
@@ -122,7 +122,7 @@ func (d *dashboard) projectKey(p projects.Project) string {
 func (d *dashboard) refreshAvailability() {
 	snapshot := slices.Clone(d.projects)
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("dashboard.refreshAvailability", "editor")
 		missing, bare := map[string]bool{}, map[string]bool{}
 		for _, p := range snapshot {
 			if info, err := os.Stat(p.Path); err != nil || !info.IsDir() {
@@ -416,7 +416,7 @@ func (w *editorWindow) importDesign(project projects.Project) {
 		return
 	}
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("editorWindow.importDesign", "editor")
 		path, err := projects.ImportDesign(project, paths[0])
 		w.win.Update(func() {
 			if err == nil {
@@ -474,7 +474,7 @@ func displayProjectPath(path string) string {
 
 func reportError(err error) {
 	if err != nil {
-		errreport.Capture(err)
+		errorreport.Capture(err, "reportError", "editor")
 		mygo.Dialog.Error("Blueline", err.Error())
 	}
 }

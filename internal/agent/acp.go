@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/logging"
 	acp "github.com/caelis-labs/acp-go-sdk"
 	"github.com/caelis-labs/acp-go-sdk/transport/stdio"
 )
@@ -291,7 +292,7 @@ func startACP(ctx context.Context, client *agentACPClient, provider Provider, di
 		// The turn's outcome is already decided; a descendant the OS will not
 		// let us signal must not turn a finished turn into a failure.
 		if cleanupErr != nil {
-			log.Printf("agent: stopping %s: %v", provider.Name, cleanupErr)
+			logging.ReportUnexpected(ctx, slog.Default(), "startACP", "agent", fmt.Errorf("agent: stopping %s: %w", provider.Name, cleanupErr))
 		}
 		if ctx.Err() != nil {
 			err = ctx.Err()

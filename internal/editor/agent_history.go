@@ -8,13 +8,14 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/appdata"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,9 +23,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
+	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 type storedConversation struct {
@@ -75,7 +77,7 @@ func (a *editorApp) agentHistoryDir() string {
 	}
 	base, err := appdata.Dir()
 	if err != nil {
-		log.Printf("agent: conversation history unavailable: %v", err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "editorApp.agentHistoryDir", "editor", fmt.Errorf("agent: conversation history unavailable: %w", err))
 		return ""
 	}
 	sum := sha256.Sum256([]byte(scope))
@@ -107,7 +109,7 @@ func loadConversations(dir string) []*agentConversation {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			log.Printf("agent: reading conversations: %v", err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "loadConversations", "editor", fmt.Errorf("agent: reading conversations: %w", err))
 		}
 		return nil
 	}
@@ -118,7 +120,7 @@ func loadConversations(dir string) []*agentConversation {
 		}
 		conversation, err := readConversation(filepath.Join(dir, entry.Name()))
 		if err != nil {
-			log.Printf("agent: skipping saved conversation %s: %v", entry.Name(), err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "loadConversations", "editor", fmt.Errorf("agent: skipping saved conversation %s: %w", entry.Name(), err))
 			continue
 		}
 		conversations = append(conversations, conversation)
@@ -171,7 +173,7 @@ func (c *agentConversation) save() {
 		}
 	}
 	if err := writeStoredConversation(filepath.Join(c.dir, c.id+".json"), stored); err != nil {
-		log.Printf("agent: saving conversation: %v", err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "agentConversation.save", "editor", fmt.Errorf("agent: saving conversation: %w", err))
 	}
 }
 
@@ -196,7 +198,7 @@ func (a *editorApp) removeConversation(id string) {
 	}
 	if conversation.dir != "" {
 		if err := os.Remove(filepath.Join(conversation.dir, id+".json")); err != nil && !errors.Is(err, os.ErrNotExist) {
-			log.Printf("agent: removing conversation: %v", err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "editorApp.removeConversation", "editor", fmt.Errorf("agent: removing conversation: %w", err))
 			p.notice = "Could not remove the conversation."
 			return
 		}

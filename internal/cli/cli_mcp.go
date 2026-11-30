@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"blueline/internal/errreport"
 	"blueline/internal/mcpserver"
 	"blueline/internal/projects"
 	"encoding/json"
@@ -10,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
 	"github.com/spf13/cobra"
 )
 
@@ -57,7 +57,7 @@ the current directory outside a repository, unless --project is given.`,
 			path := filepath.Join(dir, ".mcp.json")
 			added, err := installMCPServer(path)
 			if err != nil {
-				errreport.Capture(err)
+				errorreport.Capture(err, "newMCPCmd", "cli")
 				return failed("mcp install", err)
 			}
 			if added {

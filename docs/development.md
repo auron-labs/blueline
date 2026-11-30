@@ -72,7 +72,7 @@ Expected output for the shared documents is described in [fixtures/EXPECTED.md](
 
 ## UI harness
 
-`cmd/harness` serves seeded views as [mygo-mcp](https://github.com/auron-labs/mygo-mcp) fixtures. An MCP client can inspect, click, type into and screenshot them without a display. The views are:
+`cmd/harness` serves seeded views as [mygomcp](https://github.com/auron-labs/mygo-framework/tree/main/mygomcp) fixtures. An MCP client can inspect, click, type into and screenshot them without a display. The views are:
 
 - Home, Home on first run and the Editor, including the project rail and the browser panel with a stand-in page,
 - the Layers and Comments tabs, the inspector, the Settings window and Keyboard shortcuts,
@@ -86,15 +86,15 @@ Run it from the module root, naming the fixtures to serve with `-only`. mygo-mcp
 go run ./cmd/harness -listen 127.0.0.1:8080 -only "Home,Editor"
 ```
 
-Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`. See the mygo-mcp guide for its tools.
+Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`. See the [mygomcp guide](https://github.com/auron-labs/mygo-framework/blob/main/mygomcp/README.md) for its tools.
 
 Each fixture opens a throwaway project built from `fixtures/` and leaves your Blueline configuration alone. Native windows, file dialogs, webviews and agent runs are not available in the harness.
 
 ## Error reporting
 
-The app and `blueline-cli` report unexpected errors and panics to your Sentry project. The DSN is linked into the binaries at build time from `SENTRY_DSN`; setting it when you run a binary has no effect. `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured at run time. A build made with `SENTRY_DSN` unset sends nothing.
+The app and `blueline-cli` report unexpected errors and panics to your Sentry project. The DSN is linked into the binaries at build time from `SENTRY_DSN`, so the MCP servers agents launch report without it in their environment. A build without a linked DSN reads `SENTRY_DSN` when it runs instead, and sends nothing when neither is set. `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured at run time.
 
-To set it for mise tasks, add it under `[env]` in a `mise.local.toml`, which git ignores. When you build without mise, pass `-ldflags "-X blueline/internal/errreport.dsn=$SENTRY_DSN"` to `go build`.
+To set it for mise tasks, add it under `[env]` in a `mise.local.toml`, which git ignores. When you build without mise, pass `-ldflags "-X github.com/auron-labs/mygo-framework/v2/errorreport.buildDSN=$SENTRY_DSN"` to `go build`.
 
 Events carry error text and stack traces. Paths under your home folder are shortened to `~`, and design files are not attached.
 
@@ -144,7 +144,7 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `cmd/genicons`, `cmd/genlucide` | Generators for the embedded icon data. |
 | `internal/ble` | Document parsing, validation, components, variables, layout, scripts, and undo and redo. |
 | `internal/agent` | Local harness discovery, Codex and ACP communication, and the MCP server configuration passed to agents. |
-| `internal/errreport` | Optional Sentry reporting of errors and panics. |
+| `internal/applog` | Log and crash-output files for the app and the background process, through the framework's `logging`. |
 | `internal/appdata` | The per-user Blueline folder, including the version history folder shared by the app and the headless commands, and atomic file writes. |
 | `internal/history` | Saved document versions, stored outside the documents. |
 | `internal/benchdoc` | Large deterministic documents for benchmarks. |

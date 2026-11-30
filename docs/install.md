@@ -111,7 +111,7 @@ Your designs stay in your project folders. Blueline has no accounts and no hoste
 | --- | --- |
 | Designs, design systems, images, project libraries, to dos and implementation links | `<project>/.blueline/` |
 | The project list, preferences, Agent conversations, version history and your component libraries | Blueline's folder in your system's configuration directory |
-| Logs of the background process | `~/.blueline/` |
+| Logs of the app and the background process | Blueline's folder in your system's log location: `~/Library/Logs/blueline` on macOS, `%LocalAppData%\blueline\Logs` on Windows, `$XDG_STATE_HOME/blueline` (default `~/.local/state/blueline`) on Linux. The app writes `blueline.log` and the background process `daemon.log`; a crash's trace goes to `blueline-crash.log` or `daemon-crash.log`. |
 
 Blueline's configuration folder is:
 
@@ -124,4 +124,4 @@ Blueline's configuration folder is:
 Two things leave your machine:
 
 - When you use the Agent panel, your request and attached files go to the model service of the agent you chose. See [what is sent](agent.md#what-is-sent-to-the-model-service).
-- A build made with a `SENTRY_DSN` reports unexpected errors and crashes to its maintainers' Sentry project. Reports carry error text and stack traces, with paths under your home folder shortened to `~`. Design files are not attached. A build made without one sends nothing. See [Error reporting](development.md#error-reporting).
+- A build made with a `SENTRY_DSN` reports unexpected errors and crashes to its maintainers' Sentry project. Reports carry error text and stack traces, with paths under your home folder shortened to `~`. Design files are not attached. A build made without one sends nothing unless `SENTRY_DSN` is set when it runs. See [Error reporting](development.md#error-reporting).

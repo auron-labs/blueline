@@ -19,7 +19,7 @@ import (
 	"strings"
 )
 
-const module = "github.com/oneo-me/onevra/source"
+const module = "github.com/auron-labs/mygo-framework/v2/onevra"
 
 var accessor = regexp.MustCompile(`(?m)^// (\w+) returns the Lucide (\S+) icon\.$`)
 

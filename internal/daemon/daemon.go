@@ -4,20 +4,22 @@
 package daemon
 
 import (
-	"blueline/internal/errreport"
 	"blueline/internal/projectlock"
 	"blueline/internal/projects"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/auron-labs/mygo-framework/v2/logging"
 )
 
 // idleTimeout is how long the daemon waits without a tool request before it
@@ -98,8 +100,7 @@ func (d *daemon) finish(claim *toolbus.Claim, sock string) {
 	close(d.done)
 	d.awaitReplies()
 	if err := claim.Close(); err != nil {
-		errreport.Capture(err)
-		log.Print(err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "daemon.finish", "daemon", err)
 	}
 }
 
@@ -162,11 +163,10 @@ func (d *daemon) leave(claim *toolbus.Claim, sock string) error {
 	taken := socketTaken(claim, sock)
 	if taken {
 		claim.Listener().SetUnlinkOnClose(false)
-		log.Printf("daemon: %s now holds another process's socket; leaving without saving", sock)
+		slog.Warn("daemon: another process holds the socket now; leaving without saving", "socket", sock)
 	}
 	if err := claim.Listener().Close(); err != nil {
-		errreport.Capture(err)
-		log.Print(err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "daemon.leave", "daemon", err)
 	}
 	d.calls.Wait()
 
@@ -176,14 +176,13 @@ func (d *daemon) leave(claim *toolbus.Claim, sock string) error {
 	for root, p := range d.hosts {
 		if !taken {
 			if err := p.host.SyncAndSaveChanged(); err != nil {
-				errreport.Capture(err)
-				log.Printf("daemon: save %s: %v", root, err)
+				logging.ReportUnexpected(context.Background(), slog.Default(), "daemon.leave", "daemon", fmt.Errorf("daemon: save %s: %w", root, err))
 				errs = append(errs, err)
 			}
 		}
 		p.host.StopWatching()
 		if err := p.lock.Release(); err != nil {
-			log.Print(err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "daemon.leave", "daemon", err)
 		}
 	}
 	clear(d.hosts)
@@ -205,13 +204,12 @@ func (d *daemon) yield(root string) error {
 	}
 	err := p.host.SyncAndSaveChanged()
 	if err != nil {
-		errreport.Capture(err)
-		log.Printf("daemon: save %s: %v", root, err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "daemon.yield", "daemon", fmt.Errorf("daemon: save %s: %w", root, err))
 	}
 	p.host.StopWatching()
 	delete(d.hosts, root)
 	if relErr := p.lock.Release(); relErr != nil {
-		log.Print(relErr)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "daemon.yield", "daemon", relErr)
 	}
 	return err
 }

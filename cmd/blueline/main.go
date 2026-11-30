@@ -3,12 +3,16 @@ package main
 import (
 	"blueline/internal/applog"
 	"blueline/internal/editor"
-	"blueline/internal/errreport"
 	"blueline/internal/fonts"
 	"blueline/internal/loginenv"
-	"log"
+	"context"
+	"log/slog"
 	"os"
 	"runtime"
+
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/egoist/mygo"
 )
 
 func main() {
@@ -20,26 +24,28 @@ func run() int {
 	if runtime.GOOS != "js" {
 		loginenv.Apply()
 	}
-	flush := errreport.Init()
-	defer flush()
+	// An empty release leaves the SDK to read SENTRY_RELEASE.
+	if err := errorreport.Init(""); err != nil {
+		slog.Error("error reporting is off", "error", err)
+	}
+	defer errorreport.Flush()
 	if runtime.GOOS != "js" {
 		// Launched from Finder, stderr goes nowhere; the file keeps why it
-		// quit. Not restored: a panic prints its trace after the deferred
+		// quit. Not stopped: a panic prints its trace after the deferred
 		// calls run.
-		applog.Redirect("blueline.log")
+		applog.Start("blueline", mygo.IsDev())
 	}
-	defer errreport.Recover()
+	defer errorreport.RecoverAndRepanic()
 	// Without its own fonts the interface falls back to the system's, which
 	// measure differently on each platform.
 	var notice string
 	if err := fonts.Register(); err != nil {
-		errreport.Capture(err)
-		log.Print(err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "fonts.register", "main", err)
 		notice = "Blueline's fonts did not load, so text may look different. Restart the app; if it persists, reinstall."
 	}
 
 	if err := editor.Run(notice); err != nil {
-		log.Print(err)
+		slog.Error("editor stopped", "error", err)
 		return 1
 	}
 	return 0

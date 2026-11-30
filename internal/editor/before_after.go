@@ -6,13 +6,15 @@ package editor
 import (
 	"blueline/internal/ble"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 
+	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/auron-labs/mygo-framework/v2/onevra/components"
+	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 // compareMode lays a before-and-after comparison over one layer. After is the
@@ -81,7 +83,7 @@ func (cv *canvas) compareStep(back int) bool {
 		label = cv.savedVersion.label
 		snapshot, err := cv.savedVersion.read()
 		if err != nil {
-			log.Printf("history: read the version before opening: %v", err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "canvas.compareStep", "editor", fmt.Errorf("history: read the version before opening: %w", err))
 			cv.Status = "This version could not be opened."
 			return false
 		}

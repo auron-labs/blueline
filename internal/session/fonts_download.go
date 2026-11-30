@@ -8,10 +8,10 @@ package session
 import (
 	"blueline/internal/appdata"
 	"blueline/internal/ble"
+	"context"
 	"errors"
 	"fmt"
-	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,6 +23,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/httpclient"
+	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/go-resty/resty/v2"
 	"golang.org/x/image/font/sfnt"
 )
 
@@ -36,8 +39,6 @@ const (
 	maxFontCSSBytes  = 1 << 20
 	maxFontFileBytes = 32 << 20
 )
-
-var fontClient = &http.Client{Timeout: 30 * time.Second}
 
 // fontRetryAfter is how long a family that failed to load is left alone
 // before it is tried again, so a moment offline does not cost the font for
@@ -138,7 +139,7 @@ func (s *Session) MissingFontLoad() (fetch, arrived func()) {
 	fetch = func() {
 		for _, r := range pending {
 			if err := downloadFont(r); err != nil {
-				log.Printf("fonts: %s: %v", r.family, err)
+				logging.ReportUnexpected(context.Background(), slog.Default(), "Session.MissingFontLoad", "session", fmt.Errorf("fonts: %s: %w", r.family, err))
 				if errors.Is(err, errFontNotServed) {
 					markFontNotServed(r.family)
 				}
@@ -219,7 +220,7 @@ func registerCachedFont(family string) (registered bool, firstErr error) {
 			err = registerFont(data, family)
 		}
 		if err != nil {
-			log.Printf("fonts: %s: %v", file, err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "registerCachedFont", "session", fmt.Errorf("fonts: %s: %w", file, err))
 			if firstErr == nil {
 				firstErr = fmt.Errorf("%s: %w", filepath.Base(file), err)
 			}
@@ -231,14 +232,15 @@ func registerCachedFont(family string) (registered bool, firstErr error) {
 }
 
 func downloadFont(r fontRequest) error {
+	ctx := context.Background()
 	dir, err := fontCacheDir(r.family)
 	if err != nil {
 		return err
 	}
-	css, err := fetchFontCSS(r)
+	css, err := fetchFontCSS(ctx, r)
 	if errors.Is(err, errFontNotServed) && len(r.faces) > 0 {
 		// A weight Google lacks fails the whole request; settle for the default.
-		css, err = fetchFontCSS(fontRequest{family: r.family})
+		css, err = fetchFontCSS(ctx, fontRequest{family: r.family})
 	}
 	if err != nil {
 		return err
@@ -251,7 +253,7 @@ func downloadFont(r fontRequest) error {
 		return err
 	}
 	for face, src := range sources {
-		data, err := httpGet(src, maxFontFileBytes)
+		data, err := fontGet(ctx, "fonts.file", src, maxFontFileBytes)
 		if err != nil {
 			return err
 		}
@@ -265,10 +267,13 @@ func downloadFont(r fontRequest) error {
 	return nil
 }
 
-// fetchFontCSS asks the CSS2 API for r's faces (the default face when none
-// are listed). The legacy User-Agent below makes it answer with TrueType
+// fontHeader's legacy User-Agent makes Google Fonts answer with TrueType
 // files, which the text engine loads.
-func fetchFontCSS(r fontRequest) (string, error) {
+var fontHeader = map[string]string{"User-Agent": "Mozilla/4.0", "Accept": "*/*"}
+
+// fetchFontCSS asks the CSS2 API for r's faces (the default face when none
+// are listed).
+func fetchFontCSS(ctx context.Context, r fontRequest) (string, error) {
 	query := "family=" + url.QueryEscape(r.family)
 	if len(r.faces) > 0 {
 		faces := slices.Clone(r.faces)
@@ -296,7 +301,7 @@ func fetchFontCSS(r fontRequest) (string, error) {
 		}
 		query += ":" + axes + "@" + strings.Join(spec, ";")
 	}
-	data, err := httpGet(googleFontsCSS+"?"+query, maxFontCSSBytes)
+	data, err := fontGet(ctx, "fonts.css", googleFontsCSS+"?"+query, maxFontCSSBytes)
 	return string(data), err
 }
 
@@ -326,31 +331,37 @@ func parseFontCSS(css string) map[fontFace]string {
 	return sources
 }
 
-// httpGet returns the body of a 200 response of at most limit bytes. 400 and
-// 404 mean the server does not have what was asked for.
-func httpGet(rawURL string, limit int64) ([]byte, error) {
-	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+// errTooLarge is a response body over its limit.
+var errTooLarge = errors.New("response too large")
+
+// httpGet returns the body of a successful response of at most limit bytes.
+// An unsuccessful status is an *httpclient.ResponseError.
+func httpGet(ctx context.Context, operation, rawURL string, limit int, header map[string]string) ([]byte, error) {
+	resp, err := webClient.Request(ctx, operation).SetHeaders(header).SetResponseBodyLimit(limit).Get(rawURL)
+	if errors.Is(err, resty.ErrResponseBodyTooLarge) {
+		return nil, fmt.Errorf("%s: %w", rawURL, errTooLarge)
+	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", rawURL, err)
 	}
-	req.Header.Set("User-Agent", "Mozilla/4.0")
-	resp, err := fontClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusNotFound:
-		return nil, errFontNotServed
-	case resp.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf("%s: %s", rawURL, resp.Status)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("%s: response too large", rawURL)
-	}
-	return data, nil
+	return resp.Body(), nil
 }
+
+// fontGet is httpGet for Google Fonts, where 400 and 404 mean it does not
+// have what was asked for.
+func fontGet(ctx context.Context, operation, rawURL string, limit int) ([]byte, error) {
+	data, err := httpGet(ctx, operation, rawURL, limit, fontHeader)
+	if status := new(httpclient.ResponseError); errors.As(err, &status) && (status.StatusCode == http.StatusBadRequest || status.StatusCode == http.StatusNotFound) {
+		return nil, errFontNotServed
+	}
+	return data, err
+}
+
+// webClient fetches fonts and imported images.
+var webClient = func() *httpclient.Client {
+	client, err := httpclient.New(httpclient.Options{})
+	if err != nil {
+		panic(err) // only invalid options fail
+	}
+	return client
+}()

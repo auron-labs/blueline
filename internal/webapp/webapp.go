@@ -7,7 +7,6 @@ package webapp
 import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
-	"blueline/internal/errreport"
 	"blueline/internal/projectlock"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
@@ -21,7 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
-	"log"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
@@ -30,6 +29,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/logging"
 )
 
 //go:embed client.js
@@ -168,7 +170,7 @@ func (s *Server) Run(ctx context.Context) {
 			s.mu.Lock()
 			for _, sess := range s.sessions {
 				if now.Sub(sess.seen) > sessionExpiry {
-					log.Printf("serve: session %s expired", sess.id)
+					slog.Info("serve: session expired", "session", sess.id)
 					s.closeLocked(sess)
 				}
 			}
@@ -274,7 +276,7 @@ func (s *Server) closeLocked(sess *session) {
 	for root, l := range sess.locks {
 		delete(s.held, root)
 		if err := l.Release(); err != nil {
-			log.Print(err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "Server.closeLocked", "webapp", err)
 		}
 	}
 	for token, tab := range s.turnTabs {
@@ -369,7 +371,7 @@ func (s *Server) unlock(w http.ResponseWriter, r *http.Request, sess *session) {
 		delete(sess.locks, root)
 		delete(s.held, root)
 		if err := l.Release(); err != nil {
-			log.Print(err)
+			logging.ReportUnexpected(context.Background(), slog.Default(), "Server.unlock", "webapp", err)
 		}
 	}
 	s.mu.Unlock()
@@ -463,7 +465,7 @@ func errText(err error) string {
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(v); err != nil {
-		log.Print(err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "writeJSON", "webapp", err)
 	}
 }
 
@@ -472,7 +474,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 func writeResult(w http.ResponseWriter, result any, data []byte) {
 	raw, err := json.Marshal(result)
 	if err != nil {
-		errreport.Capture(err)
+		errorreport.Capture(err, "writeResult", "webapp")
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

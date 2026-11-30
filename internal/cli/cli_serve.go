@@ -2,13 +2,12 @@ package cli
 
 import (
 	"blueline/internal/daemon"
-	"blueline/internal/errreport"
 	"blueline/internal/toolbus"
 	"blueline/internal/webapp"
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -18,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/logging"
 	"github.com/spf13/cobra"
 )
 
@@ -112,15 +113,15 @@ func serve(ctx context.Context, opts *serveOptions) error {
 	srv := &http.Server{Handler: web.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	toolsDone, serveDone := make(chan error, 1), make(chan error, 1)
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("serve", "cli")
 		toolsDone <- tools.Run(ctx)
 	}()
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("serve", "cli")
 		web.Run(ctx)
 	}()
 	go func() {
-		defer errreport.Recover()
+		defer errorreport.RecoverAndRepanicWithTags("serve", "cli")
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 			serveDone <- fmt.Errorf("serve: %w", err)
 		}
@@ -143,7 +144,7 @@ func serve(ctx context.Context, opts *serveOptions) error {
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownWait)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Print(err)
+		logging.ReportUnexpected(shutdownCtx, slog.Default(), "serve", "cli", err)
 	}
 	// The tool host saves the designs agents left unsaved as it stops.
 	if toolsDone != nil {
