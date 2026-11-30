@@ -28,6 +28,8 @@ Choose **Mark implemented** again after you update the code or the design, and B
 | Not implemented | The layer has no link. |
 | Design no longer exists | The layer or its design was deleted. |
 
+When the project is a git repository, the status says what changed. A changed code file shows the lines added and removed since the version you marked, for example `agent.go +120 −14`, and a changed design shows how many layers changed. Blueline finds the marked version in the file's last 200 commits. Content that was never committed, or a project without git, shows the status alone.
+
 A design counts as changed when something that affects how the layer looks changes: its contents, properties, token bindings or component overrides. Renaming layers or moving the screen on the canvas does not. Changing a token's value, or editing a component an instance uses, does not change the layers that use it.
 
 ## Agents
@@ -37,7 +39,7 @@ When tracking is on, agents get three more tools. They appear only in projects t
 | Tool | What it does |
 | --- | --- |
 | `mark_implemented {filePath, nodeId, codePaths?}` | Links a screen or component to the code that implements it, or marks an existing link again. `codePaths` is needed the first time. |
-| `get_implementation_status {filePath?}` | Lists the links with their status, and for one design the screens and components that have no link. |
+| `get_implementation_status {filePath?}` | Lists the links with their status and, for a link that is not in sync, what changed since it was marked (the commit to diff against and the lines changed per file, or the layers and properties that changed), and for one design the screens and components that have no link. |
 | `unlink_implementation {filePath, nodeId}` | Removes a link. |
 
 An agent marks a design after implementing it. When a link reports that the code changed, it compares the code with the design and either marks it again or reports the difference. When the design changed, it updates the code. The steps are in the bundled skill, which an agent reads with `read_skill {path:"implement.md"}`.

@@ -242,7 +242,8 @@ func DesignHash(n *ble.Node) (string, error) {
 	return hashBytes(data), nil
 }
 
-func projection(n *ble.Node, root bool) map[string]any {
+// layerProps is the part of a node's projection that is its own, without its children.
+func layerProps(n *ble.Node, root bool) map[string]any {
 	m := map[string]any{"id": n.ID, "type": n.Type}
 	for k, v := range n.Props() {
 		if k == "name" || (root && (k == "x" || k == "y")) {
@@ -250,6 +251,11 @@ func projection(n *ble.Node, root bool) map[string]any {
 		}
 		m[k] = v
 	}
+	return m
+}
+
+func projection(n *ble.Node, root bool) map[string]any {
+	m := layerProps(n, root)
 	if len(n.Children()) > 0 {
 		children := make([]map[string]any, len(n.Children()))
 		for i, c := range n.Children() {

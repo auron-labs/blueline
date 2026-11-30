@@ -9,6 +9,7 @@ import (
 	"blueline/internal/errreport"
 	"blueline/internal/implementation"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -40,10 +41,12 @@ type implementationState struct {
 	doc        *ble.Document
 	rev        uint64
 	file       implementation.File
-	checks     map[string]implementation.Check // by node id
+	checks     map[string]implementation.Check  // by node id
+	details    map[string]implementation.Detail // by node id; filled in after the checks
 	watched    []fileStamp
 	polled     time.Time
 	stale      bool // an action changed the file
+	detailGen  int  // the refresh the details belong to
 }
 
 func statFile(path string) fileStamp {
@@ -67,10 +70,11 @@ func (st *implementationState) watchStamps() []fileStamp {
 }
 
 // refresh brings the statuses up to date with the design in doc, which is
-// saved at path in the project at root.
-func (st *implementationState) refresh(root, path string, doc *ble.Document) {
+// saved at path in the project at root. It reports whether they were recomputed.
+func (st *implementationState) refresh(root, path string, doc *ble.Document) bool {
 	if st.root != root || st.path != path {
-		*st = implementationState{root: root, path: path, stale: true}
+		// The generation never restarts, so a stale load cannot match a later one.
+		*st = implementationState{root: root, path: path, stale: true, detailGen: st.detailGen}
 		st.design, _ = implementation.DesignRel(root, path)
 	}
 	changed := st.stale || st.doc != doc || st.rev != doc.Revision()
@@ -79,9 +83,10 @@ func (st *implementationState) refresh(root, path string, doc *ble.Document) {
 		changed = !slices.Equal(st.watched, st.watchStamps())
 	}
 	if !changed {
-		return
+		return false
 	}
 	st.stale, st.doc, st.rev = false, doc, doc.Revision()
+	st.detailGen++
 	st.file, st.checks = implementation.File{}, map[string]implementation.Check{}
 	if file, err := implementation.Load(root); err == nil {
 		st.file = file
@@ -94,19 +99,66 @@ func (st *implementationState) refresh(root, path string, doc *ble.Document) {
 		}
 	}
 	st.watched, st.polled = st.watchStamps(), time.Now()
+	return true
 }
 
-func implementationStatusText(check implementation.Check) string {
+// loadDetails works out what changed behind each stale link of the design in
+// doc. It runs git, so it happens off the UI thread; the details shown stay
+// until the new ones arrive, and the new ones are dropped when a later refresh
+// has superseded them.
+func (st *implementationState) loadDetails(win *mygo.Window, doc *ble.Document) {
+	stale := map[string]implementation.Check{}
+	for node, check := range st.checks {
+		if check.Status == implementation.Unverified || check.Status == implementation.DesignAhead {
+			stale[node] = check
+		}
+	}
+	if len(stale) == 0 {
+		st.details = nil
+		return
+	}
+	if win == nil {
+		return
+	}
+	root, path, gen, snapshot, links := st.root, st.path, st.detailGen, doc.Clone(), st.file.ForDesign(st.design)
+	go func() {
+		defer errreport.Recover()
+		details := map[string]implementation.Detail{}
+		for _, l := range links {
+			if check, ok := stale[l.Node]; ok {
+				details[l.Node] = l.Detail(root, snapshot, check)
+			}
+		}
+		win.Update(func() {
+			if st.root == root && st.path == path && st.detailGen == gen {
+				st.details = details
+			}
+		})
+	}()
+}
+
+func implementationStatusText(check implementation.Check, detail implementation.Detail) string {
 	switch check.Status {
 	case implementation.InSync:
 		return "Implemented"
 	case implementation.DesignAhead:
-		return "Design changed since it was implemented"
+		text := "Design changed since it was implemented"
+		if d := detail.Design; d != nil {
+			text += fmt.Sprintf(": %d %s changed", d.Total, plural(d.Total, "layer", "layers"))
+		}
+		return text
 	case implementation.Unverified:
-		return "Code changed since it was last checked: " + strings.Join(check.Changed(), ", ")
+		return "Code changed since it was last checked: " + strings.Join(implementation.CodeSummary(check, detail), ", ")
 	case implementation.DesignMissing:
 	}
 	return "Design no longer exists"
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 func (a *editorApp) implementationSection(c *ui.Context) {
@@ -115,7 +167,9 @@ func (a *editorApp) implementationSection(c *ui.Context) {
 		return
 	}
 	st := &a.implementation
-	st.refresh(project.Path, a.doc.Path(), a.cv.Doc)
+	if st.refresh(project.Path, a.doc.Path(), a.cv.Doc) {
+		st.loadDetails(a.win, a.cv.Doc)
+	}
 	if !st.file.Enabled || st.design == "" {
 		return
 	}
@@ -161,7 +215,7 @@ func (a *editorApp) implementationList(c *ui.Context) {
 					a.cv.selectNode(l.Node)
 				}
 			}
-			components.Text(c, implementationStatusText(check)).FontSize(11).TextColor(p.muted).Wrap()
+			components.Text(c, implementationStatusText(check, a.implementation.details[l.Node])).FontSize(11).TextColor(p.muted).Wrap()
 		})
 	}
 }
@@ -172,7 +226,7 @@ func (a *editorApp) implementationNode(c *ui.Context, node *ble.Node) {
 	link, linked := st.file.Find(st.design, node.ID)
 	status := "Not implemented"
 	if linked {
-		status = implementationStatusText(st.checks[node.ID])
+		status = implementationStatusText(st.checks[node.ID], st.details[node.ID])
 	}
 	components.Text(c, status).FontSize(11).TextColor(p.muted).Wrap()
 	ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {

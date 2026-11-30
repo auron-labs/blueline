@@ -174,6 +174,9 @@ func (c *toolCall) implementationStatus() (any, error) {
 			continue
 		}
 		entry["status"], entry["code"] = check.Status, check.Code
+		if detail := l.Detail(project.Path, doc, check); detail.Code != nil || detail.Design != nil {
+			entry["detail"] = detail
+		}
 		if doc != nil {
 			if n := doc.FindLocal(l.Node); n != nil {
 				entry["nodeName"] = n.Name()
