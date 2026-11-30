@@ -129,61 +129,17 @@ func (c *toolCall) implementationStatus() (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	file, err := implementation.Load(project.Path)
+	only := ""
+	if c.filePath != "" {
+		if only, _, err = c.trackedDesign(project, c.filePath); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	report, err := implementation.Report(project.Path, only, func(design string) (*ble.Document, error) {
+		return c.designDocument(project, design)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	links, result := file.Links, map[string]any{}
-	if c.filePath != "" {
-		design, doc, err := c.trackedDesign(project, c.filePath)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
-		}
-		links = file.ForDesign(design)
-		linked := map[string]bool{}
-		for _, l := range links {
-			linked[l.Node] = true
-		}
-		unlinked := []map[string]any{}
-		for _, n := range implementation.LinkableNodes(doc) {
-			if !linked[n.ID] {
-				unlinked = append(unlinked, map[string]any{"id": n.ID, "name": n.Name()})
-			}
-		}
-		result["unlinked"] = unlinked
-	}
-	entries := []map[string]any{}
-	docs := map[string]*ble.Document{}
-	for _, l := range links {
-		entry := map[string]any{
-			"filePath": implementation.DesignPath(project.Path, l.Design), "nodeId": l.Node, "stampedAt": l.StampedAt,
-		}
-		doc, loaded := docs[l.Design]
-		if !loaded {
-			if doc, err = c.designDocument(project, l.Design); err != nil {
-				entry["error"] = err.Error()
-				entries = append(entries, entry)
-				continue
-			}
-			docs[l.Design] = doc
-		}
-		check, err := l.Check(project.Path, doc)
-		if err != nil {
-			entry["error"] = err.Error()
-			entries = append(entries, entry)
-			continue
-		}
-		entry["status"], entry["code"] = check.Status, check.Code
-		if detail := l.Detail(project.Path, doc, check); detail.Code != nil || detail.Design != nil {
-			entry["detail"] = detail
-		}
-		if doc != nil {
-			if n := doc.FindLocal(l.Node); n != nil {
-				entry["nodeName"] = n.Name()
-			}
-		}
-		entries = append(entries, entry)
-	}
-	result["links"] = entries
-	return result, nil
+	return report, nil
 }

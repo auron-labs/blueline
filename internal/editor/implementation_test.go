@@ -6,6 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestImplementationStatusFollowsDesignAndCodeChanges(t *testing.T) {
@@ -55,5 +58,51 @@ func TestImplementationStatusFollowsDesignAndCodeChanges(t *testing.T) {
 	doc.FindLocal("screen").Set("width", 200)
 	if got := status(); got != implementation.DesignAhead {
 		t.Fatalf("after a design edit: %s", got)
+	}
+}
+
+func TestImplementationTabListsWhatNeedsAttention(t *testing.T) {
+	a, cleanup, err := newHarnessEditor("../../fixtures")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	root := a.nav.current.Path
+	code := filepath.Join(root, "app.go")
+	if err := os.WriteFile(code, []byte("one"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	if err := tt.Click("Implementation"); err == nil {
+		t.Fatal("the Implementation tab shows in a project that does not track")
+	}
+
+	if err := implementation.SetEnabled(root, true); err != nil {
+		t.Fatal(err)
+	}
+	screen := a.cv.Doc.FindLocal("screen")
+	if _, err := implementation.Mark(root, harnessDesign, screen, []string{"app.go"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(code, []byte("two"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.implementationReport.polled = time.Time{}
+	tt.Frame()
+	if err := tt.Click("Implementation"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("app.go") || !tt.HasText("need attention") {
+		t.Fatalf("tab content: %v", tt.Texts())
+	}
+
+	a.cv.Sel = nil
+	if err := tt.Click("Select " + screen.Name()); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.cv.SelectionNodes(); len(got) != 1 || a.cv.DocNode(got[0]).ID != "screen" {
+		t.Fatalf("selection after choosing the row: %v", got)
 	}
 }

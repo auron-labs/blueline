@@ -3,7 +3,7 @@
 Status: in progress.
 
 - [x] Phase 1: what changed since the stamp
-- [ ] Phase 2: project report, `blueline status`, Implementation tab
+- [x] Phase 2: project report, `blueline status`, Implementation tab
 - [ ] Phase 3: reconcile with the agent
 - [ ] Phase 4: UI code with no design
 - [ ] Phase 5: token links

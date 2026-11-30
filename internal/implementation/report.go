@@ -1,0 +1,212 @@
+package implementation
+
+// report.go is the whole project's implementation status: every design's links
+// with what changed behind them, and the screens and components with no link.
+
+import (
+	"blueline/internal/ble"
+	"blueline/internal/projects"
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+)
+
+// LinkReport is one link, checked.
+type LinkReport struct {
+	Node      string      `json:"nodeId"`
+	Name      string      `json:"nodeName,omitempty"`
+	StampedAt string      `json:"stampedAt"`
+	Status    Status      `json:"status,omitempty"`
+	Code      []CodeState `json:"code,omitempty"`
+	Detail    *Detail     `json:"detail,omitempty"`
+	Error     string      `json:"error,omitempty"`
+}
+
+// NodeRef names a screen or component.
+type NodeRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// DesignReport is one design's links and unlinked screens and components.
+type DesignReport struct {
+	Design   string       `json:"-"` // as links record it
+	FilePath string       `json:"filePath"`
+	Links    []LinkReport `json:"links"`
+	Unlinked []NodeRef    `json:"unlinked"`
+	Error    string       `json:"error,omitempty"` // the design could not be read
+}
+
+// Totals counts the links by status, and the unlinked screens and components.
+type Totals struct {
+	InSync        int `json:"in_sync"`
+	DesignAhead   int `json:"design_ahead"`
+	Unverified    int `json:"unverified"`
+	DesignMissing int `json:"design_missing"`
+	Errors        int `json:"errors"`
+	Unlinked      int `json:"unlinked"`
+}
+
+// NotInSync is the number of links that need attention. Unlinked screens do
+// not count.
+func (t Totals) NotInSync() int { return t.DesignAhead + t.Unverified + t.DesignMissing + t.Errors }
+
+// ProjectReport is what the inspector, the tool and the command line show.
+type ProjectReport struct {
+	Totals  Totals         `json:"totals"`
+	Designs []DesignReport `json:"designs"`
+}
+
+// Report checks every link of the project at root and lists what is not linked.
+// open returns a design's document, nil when it no longer exists, so a caller
+// can answer with designs that hold unsaved edits. Only the named design is
+// reported when only is not "". It runs git for each link that is not in sync.
+func Report(root, only string, open func(design string) (*ble.Document, error)) (ProjectReport, error) {
+	file, err := Load(root)
+	if err != nil {
+		return ProjectReport{}, err
+	}
+	if !file.Enabled {
+		return ProjectReport{}, ErrNotEnabled
+	}
+	found, err := projects.DiscoverDesigns(projects.Project{Path: root})
+	if err != nil {
+		return ProjectReport{}, fmt.Errorf("list designs: %w", err)
+	}
+	var designs []string
+	for _, d := range found {
+		if rel, err := DesignRel(root, d.Path); err == nil {
+			designs = append(designs, rel)
+		}
+	}
+	// A link can name a design that is gone.
+	for _, l := range file.Links {
+		if !slices.Contains(designs, l.Design) {
+			designs = append(designs, l.Design)
+		}
+	}
+	var report ProjectReport
+	for _, design := range designs {
+		if only != "" && design != only {
+			continue
+		}
+		d := DesignReport{Design: design, FilePath: DesignPath(root, design), Links: []LinkReport{}, Unlinked: []NodeRef{}}
+		doc, err := open(design)
+		if err != nil {
+			d.Error = err.Error()
+			report.Designs = append(report.Designs, d)
+			report.Totals.add(d)
+			continue
+		}
+		for _, l := range file.ForDesign(design) {
+			d.Links = append(d.Links, linkReport(root, l, doc))
+		}
+		d.Unlinked = unlinked(doc, file, design)
+		if len(d.Links)+len(d.Unlinked) == 0 {
+			continue
+		}
+		report.Designs = append(report.Designs, d)
+		report.Totals.add(d)
+	}
+	return report, nil
+}
+
+func linkReport(root string, l Link, doc *ble.Document) LinkReport {
+	r := LinkReport{Node: l.Node, StampedAt: l.StampedAt}
+	if doc != nil {
+		if n := doc.FindLocal(l.Node); n != nil {
+			r.Name = n.Name()
+		}
+	}
+	check, err := l.Check(root, doc)
+	if err != nil {
+		r.Error = err.Error()
+		return r
+	}
+	r.Status, r.Code = check.Status, check.Code
+	if detail := l.Detail(root, doc, check); detail.Code != nil || detail.Design != nil {
+		r.Detail = &detail
+	}
+	return r
+}
+
+// unlinked lists the screens and components of doc that design has no link for.
+// Top-level text and notes are annotations, not screens.
+func unlinked(doc *ble.Document, file File, design string) []NodeRef {
+	refs := []NodeRef{}
+	if doc == nil {
+		return refs
+	}
+	for _, n := range LinkableNodes(doc) {
+		annotation := n.Parent() == nil && (n.Type == "text" || n.Type == "note")
+		if _, linked := file.Find(design, n.ID); !linked && !annotation {
+			refs = append(refs, NodeRef{ID: n.ID, Name: n.Name()})
+		}
+	}
+	return refs
+}
+
+func (t *Totals) add(d DesignReport) {
+	t.Unlinked += len(d.Unlinked)
+	if d.Error != "" {
+		t.Errors++
+	}
+	counts := map[Status]*int{InSync: &t.InSync, DesignAhead: &t.DesignAhead, Unverified: &t.Unverified, DesignMissing: &t.DesignMissing}
+	for _, l := range d.Links {
+		if l.Error != "" {
+			t.Errors++
+			continue
+		}
+		*counts[l.Status]++
+	}
+}
+
+// StaleCount is the links of a design report that are not in sync, and the
+// design itself when it could not be read.
+func (d DesignReport) StaleCount() int {
+	var t Totals
+	t.add(d)
+	return t.NotInSync()
+}
+
+// CodeSummary names the changed code files of a check, each with its lines
+// added and removed when the detail knows them: "agent.go +120 −14".
+func CodeSummary(check Check, detail Detail) []string {
+	names := check.Changed()
+	for i, p := range names {
+		for _, c := range detail.Code {
+			if c.Path == p {
+				names[i] = fmt.Sprintf("%s +%d −%d", path.Base(p), c.Added, c.Removed)
+			}
+		}
+	}
+	return names
+}
+
+// Summary says in a few words what changed behind a link that is not in sync:
+// the changed code files, or how many layers changed. It is "" when nothing
+// more is known.
+func (l LinkReport) Summary() string {
+	var detail Detail
+	if l.Detail != nil {
+		detail = *l.Detail
+	}
+	switch l.Status {
+	case Unverified:
+		return strings.Join(CodeSummary(Check{Status: l.Status, Code: l.Code}, detail), ", ")
+	case DesignAhead:
+		if d := detail.Design; d != nil {
+			return fmt.Sprintf("%d %s changed", d.Total, plural(d.Total, "layer", "layers"))
+		}
+	case InSync, DesignMissing:
+	}
+	return ""
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}

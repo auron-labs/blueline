@@ -1,8 +1,9 @@
 package editor
 
-// implementation.go shows, for a project that tracks implementation, which
-// screens and components have been implemented in code and whether the design
-// or the code has changed since, with the actions to mark or unlink them.
+// implementation.go shows, for a project that tracks implementation, whether
+// the selected screen or component has been implemented in code and whether
+// the design or the code has changed since, with the actions to mark or unlink
+// it. The whole project's status is the Implementation tab.
 
 import (
 	"blueline/internal/ble"
@@ -173,50 +174,15 @@ func (a *editorApp) implementationSection(c *ui.Context) {
 	if !st.file.Enabled || st.design == "" {
 		return
 	}
-	heading := func() {
-		components.Text(c, "Implementation").FontSize(11).TextColor(appPalette(c).muted)
-	}
 	selected := a.cv.SelectionNodes()
-	if len(selected) == 0 {
-		heading()
-		a.implementationList(c)
-		return
-	}
-	if len(selected) > 1 {
+	if len(selected) != 1 {
 		return
 	}
 	if node := a.cv.DocNode(selected[0]); node != nil {
 		if _, err := implementation.Linkable(a.cv.Doc, node.ID); err == nil {
-			heading()
+			components.Text(c, "Implementation").FontSize(11).TextColor(appPalette(c).muted)
 			a.implementationNode(c, node)
 		}
-	}
-}
-
-func (a *editorApp) implementationList(c *ui.Context) {
-	p := appPalette(c)
-	links := a.implementation.file.ForDesign(a.implementation.design)
-	if len(links) == 0 {
-		components.Text(c, "Select a screen or component to mark it as implemented.").Wrap().FontSize(11).TextColor(p.muted)
-		return
-	}
-	for _, l := range links {
-		check := a.implementation.checks[l.Node]
-		node := a.cv.Doc.FindLocal(l.Node)
-		ui.Column(c.Key("implementation-" + l.Node)).FillWidth().Gap(3).Children(func() {
-			if node == nil {
-				components.Text(c, l.Node).SingleLine()
-			} else {
-				name := components.Button(c.Key("implementation-select-"+l.Node), "", components.ButtonGhost).Label("Select " + node.Label()).FillWidth().Padding(0).Height(24)
-				name.Children(func() {
-					ui.Row(c).FillWidth().Children(func() { components.Text(c, node.Label()).SingleLine() })
-				})
-				if name.Clicked() {
-					a.cv.selectNode(l.Node)
-				}
-			}
-			components.Text(c, implementationStatusText(check, a.implementation.details[l.Node])).FontSize(11).TextColor(p.muted).Wrap()
-		})
 	}
 }
 

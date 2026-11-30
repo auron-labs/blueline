@@ -231,7 +231,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `blu
 | `set_metadata {filePath, nodeId?, metadata}` | Sets entries in a design's metadata, or in one layer's with `nodeId`; a `null` value removes one. A layer's entries record that an agent set them. |
 | `export_for_agents {filePath, outDir?}` | Writes each top-level frame as a PNG plus a `manifest.json`. |
 | `mark_implemented {filePath, nodeId, codePaths?}` | Links a screen or component to the code that implements it. Only offered when the project tracks [implementation](implementation.md). |
-| `get_implementation_status {filePath?}` | Lists the links and whether the design or the code changed since. Only offered when the project tracks implementation. |
+| `get_implementation_status {filePath?}` | Reports each design's links, whether the design or the code changed since, and the screens with no link. Only offered when the project tracks implementation. |
 | `unlink_implementation {filePath, nodeId}` | Removes a link. Only offered when the project tracks implementation. |
 
 Notes on specific tools:

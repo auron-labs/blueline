@@ -105,11 +105,12 @@ func TestImplementationToolsTrackADesignsNodes(t *testing.T) {
 
 	callJSON(t, h, "mark_implemented", args("screen", map[string]any{"codePaths": []string{"src/App.tsx"}}))
 	status := callJSON(t, h, "get_implementation_status", map[string]any{"filePath": home})
-	links := status["links"].([]any)
+	design := status["designs"].([]any)[0].(map[string]any)
+	links := design["links"].([]any)
 	if len(links) != 1 || links[0].(map[string]any)["status"] != "in_sync" || links[0].(map[string]any)["nodeName"] != "Screen" {
 		t.Fatalf("status after marking: %v", status)
 	}
-	unlinked := status["unlinked"].([]any)
+	unlinked := design["unlinked"].([]any)
 	if len(unlinked) != 1 || unlinked[0].(map[string]any)["id"] != "card" {
 		t.Fatalf("unlinked: %v", unlinked)
 	}
@@ -122,11 +123,9 @@ func TestImplementationToolsTrackADesignsNodes(t *testing.T) {
 	d.FindLocal("label").Set("content", "Changed")
 	h.RegisterSession("", home, session.New(d))
 	status = callJSON(t, h, "get_implementation_status", nil)
-	if got := status["links"].([]any)[0].(map[string]any)["status"]; got != "design_ahead" {
-		t.Fatalf("unsaved design edit: status %v", got)
-	}
-	if status["unlinked"] != nil {
-		t.Errorf("a project-wide status lists unlinked nodes: %v", status)
+	totals := status["totals"].(map[string]any)
+	if totals["design_ahead"] != 1.0 || totals["unlinked"] != 1.0 {
+		t.Fatalf("unsaved design edit: totals %v", totals)
 	}
 
 	callJSON(t, h, "unlink_implementation", args("screen", nil))

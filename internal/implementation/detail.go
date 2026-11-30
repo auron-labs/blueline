@@ -271,17 +271,3 @@ func git(root string, stdin io.Reader, args ...string) ([]byte, error) {
 	}
 	return out, nil
 }
-
-// CodeSummary names the changed code files of a check, each with its lines
-// added and removed when the detail knows them: "agent.go +120 −14".
-func CodeSummary(check Check, detail Detail) []string {
-	names := check.Changed()
-	for i, p := range names {
-		for _, c := range detail.Code {
-			if c.Path == p {
-				names[i] = fmt.Sprintf("%s +%d −%d", path.Base(p), c.Added, c.Removed)
-			}
-		}
-	}
-	return names
-}

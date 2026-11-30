@@ -58,6 +58,7 @@ func newRootCmd() *cobra.Command {
 		newRenderCmd(),
 		newExportCmd(),
 		newImportCmd(),
+		newStatusCmd(),
 		newAgentCmd(),
 		newExecCmd(),
 		newInteractiveCmd(),

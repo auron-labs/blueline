@@ -16,7 +16,7 @@ Only screens (the top-level layers of a design) and components can be marked.
 1. Open the design and select a screen or component. The inspector shows an **Implementation** section.
 2. Choose **Mark implemented**, then choose the code files that implement it.
 
-Choose **Mark implemented** again after you update the code or the design, and Blueline notes that they match again. **Change code files…** picks a different set of files, and **Remove link** forgets the link. With nothing selected, the section lists the design's links and their statuses. Select one to jump to its layer.
+Choose **Mark implemented** again after you update the code or the design, and Blueline notes that they match again. **Change code files…** picks a different set of files, and **Remove link** forgets the link.
 
 ## Statuses
 
@@ -32,6 +32,12 @@ When the project is a git repository, the status says what changed. A changed co
 
 A design counts as changed when something that affects how the layer looks changes: its contents, properties, token bindings or component overrides. Renaming layers or moving the screen on the canvas does not. Changing a token's value, or editing a component an instance uses, does not change the layers that use it.
 
+## See the whole project
+
+When the project tracks implementation, the inspector has an Implementation tab (the two-branch icon, after To Dos). It lists each design with something to act on: links that are not in sync, with what changed, and screens and components that have no link. Links in sync are one count. Select a row to open its design and select the layer. For a changed design, the names of the changed layers under the row select those layers. Top-level text and notes are annotations and are left out.
+
+The same report is `blueline-cli status`, which can fail a script with `--check`. See [Command line](cli.md#check-implementation-status).
+
 ## Agents
 
 When tracking is on, agents get three more tools. They appear only in projects that track implementation, in the Agent panel and in other MCP clients started in the project folder. A client picks up a change the next time it starts.
@@ -39,7 +45,7 @@ When tracking is on, agents get three more tools. They appear only in projects t
 | Tool | What it does |
 | --- | --- |
 | `mark_implemented {filePath, nodeId, codePaths?}` | Links a screen or component to the code that implements it, or marks an existing link again. `codePaths` is needed the first time. |
-| `get_implementation_status {filePath?}` | Lists the links with their status and, for a link that is not in sync, what changed since it was marked (the commit to diff against and the lines changed per file, or the layers and properties that changed), and for one design the screens and components that have no link. |
+| `get_implementation_status {filePath?}` | Reports every design of the project, or one: its links with their status and, for a link that is not in sync, what changed since it was marked (the commit to diff against and the lines changed per file, or the layers and properties that changed), its screens and components that have no link, and totals. |
 | `unlink_implementation {filePath, nodeId}` | Removes a link. |
 
 An agent marks a design after implementing it. When a link reports that the code changed, it compares the code with the design and either marks it again or reports the difference. When the design changed, it updates the code. The steps are in the bundled skill, which an agent reads with `read_skill {path:"implement.md"}`.

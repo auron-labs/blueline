@@ -1,0 +1,131 @@
+package cli
+
+// cli_status.go: the status command, which reports how the project's
+// implemented designs stand against their code.
+
+import (
+	"blueline/internal/ble"
+	"blueline/internal/implementation"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/spf13/cobra"
+)
+
+// projectRoot is the folder --project names, else the project holding the
+// current directory, else the current directory.
+func projectRoot(flag string) (string, error) {
+	if flag != "" {
+		return flag, nil
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("current directory: %w", err)
+	}
+	if root := implementation.DiscoverRoot(filepath.Clean(cwd)); root != "" {
+		return root, nil
+	}
+	return cwd, nil
+}
+
+func newStatusCmd() *cobra.Command {
+	var project string
+	var asJSON, check bool
+	cmd := &cobra.Command{
+		Use:   "status [--project dir] [--json] [--check]",
+		Short: "Report which designs are implemented and what drifted",
+		Long: `Reports, for a project that tracks implementation, every design's links with
+their status and what changed behind the ones that are not in sync, and the
+screens and components that have no link. It reads the files on disk. The
+project is chosen as for import.
+
+--json prints the report as the get_implementation_status tool returns it.
+--check exits with status 1 when any link is not in sync; screens without a
+link do not fail it.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			root, err := projectRoot(project)
+			if err != nil {
+				return failed(cmd.Name(), err)
+			}
+			report, err := implementation.Report(root, "", func(design string) (*ble.Document, error) {
+				return implementation.LoadDesign(root, design)
+			})
+			if errors.Is(err, implementation.ErrNotEnabled) {
+				return failed(cmd.Name(), fmt.Errorf("%w; turn on \"Track implementation\" in the project's settings", err))
+			}
+			if err != nil {
+				return failed(cmd.Name(), err)
+			}
+			if asJSON {
+				out, err := json.MarshalIndent(report, "", "  ")
+				if err != nil {
+					return failed(cmd.Name(), err)
+				}
+				fmt.Println(string(out))
+			} else {
+				printStatus(report)
+			}
+			if check && report.Totals.NotInSync() > 0 {
+				return exitError(exitFailed)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&project, "project", "", "project folder (default: the project holding the current directory)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the report as JSON")
+	cmd.Flags().BoolVar(&check, "check", false, "exit with status 1 when any link is not in sync")
+	return cmd
+}
+
+var statusWords = map[implementation.Status]string{
+	implementation.DesignAhead:   "design changed",
+	implementation.Unverified:    "code changed",
+	implementation.DesignMissing: "design gone",
+}
+
+func printStatus(r implementation.ProjectReport) {
+	for _, d := range r.Designs {
+		if d.StaleCount() == 0 && len(d.Unlinked) == 0 {
+			continue
+		}
+		fmt.Println(filepath.Base(d.FilePath))
+		if d.Error != "" {
+			fmt.Println("  could not be read:", d.Error)
+		}
+		names := map[string]int{}
+		for _, l := range d.Links {
+			names[nodeLabel(l)]++
+		}
+		for _, l := range d.Links {
+			if l.Error != "" {
+				fmt.Printf("  %s: %s\n", l.Node, l.Error)
+			} else if l.Status != implementation.InSync {
+				label := nodeLabel(l)
+				if names[label] > 1 && l.Name != "" {
+					label += " [" + l.Node + "]"
+				}
+				line := fmt.Sprintf("  %s: %s", label, statusWords[l.Status])
+				if summary := l.Summary(); summary != "" {
+					line += " (" + summary + ")"
+				}
+				fmt.Println(line)
+			}
+		}
+		for _, n := range d.Unlinked {
+			fmt.Printf("  %s: not implemented\n", n.Name)
+		}
+	}
+	t := r.Totals
+	fmt.Printf("%d in sync, %d not in sync, %d not implemented\n", t.InSync, t.NotInSync(), t.Unlinked)
+}
+
+func nodeLabel(l implementation.LinkReport) string {
+	if l.Name != "" {
+		return l.Name
+	}
+	return l.Node
+}
