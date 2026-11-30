@@ -120,7 +120,11 @@ func (t *claudeTurn) stream(ev claudeEvent) {
 		switch {
 		case block.Type == "tool_use":
 			t.report(toolCall(block, ev.ParentToolUseID))
-		case !sub && (block.Type == "text" || block.Type == "thinking"):
+		case !sub && block.Type == "thinking":
+			// Models may stream no thinking text; the empty thought still shows the agent is thinking.
+			t.report(Event{NewMessage: true, Thought: true})
+			t.newBlock, t.streamed = false, true
+		case !sub && block.Type == "text":
 			t.newBlock = true
 		}
 	case "content_block_delta":
@@ -161,8 +165,8 @@ func (t *claudeTurn) assistant(blocks []claudeBlock, parent string) {
 				t.report(Event{Text: text, NewMessage: true})
 			}
 		case "thinking":
-			if text := strings.TrimSpace(block.Thinking); text != "" && !t.streamed {
-				t.report(Event{Text: text, NewMessage: true, Thought: true})
+			if !t.streamed {
+				t.report(Event{Text: strings.TrimSpace(block.Thinking), NewMessage: true, Thought: true})
 			}
 		case "tool_use":
 			t.report(toolCall(block, ""))

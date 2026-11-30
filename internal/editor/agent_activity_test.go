@@ -187,3 +187,25 @@ func TestAgentComposerShowsAndRemovesCanvasSelection(t *testing.T) {
 		t.Fatal("a changed selection stayed removed")
 	}
 }
+
+// The transcript shows the turn as working whenever nothing else on screen
+// is in progress.
+func TestIdleTurnShowsWorking(t *testing.T) {
+	a := &editorApp{}
+	now := time.Now()
+	if !idle(a.agent.live) {
+		t.Fatal("a turn with no activity yet is not idle")
+	}
+	a.agent.apply(agent.Event{Thought: true, NewMessage: true}, now)
+	if idle(a.agent.live) {
+		t.Fatal("a thought in progress counts as idle")
+	}
+	a.agent.apply(agent.Event{Call: &agent.Call{ID: "c1", Name: "execute", Status: agent.ToolRunning}}, now)
+	if idle(a.agent.live) {
+		t.Fatal("a running call counts as idle")
+	}
+	a.agent.apply(agent.Event{Call: &agent.Call{ID: "c1", Status: agent.ToolDone}}, now)
+	if !idle(a.agent.live) {
+		t.Fatal("a turn between steps is not idle")
+	}
+}

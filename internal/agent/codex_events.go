@@ -80,8 +80,8 @@ func (ev codexEvent) dispatch(emit func(Event)) string {
 			}
 		case "reasoning":
 			// Reasoning arrives whole when it completes.
-			if text := strings.TrimSpace(item.Text); text != "" && ev.Type == "item.completed" {
-				emit(Event{Text: text, NewMessage: true, Thought: true})
+			if ev.Type == "item.completed" {
+				emit(Event{Text: strings.TrimSpace(item.Text), NewMessage: true, Thought: true})
 			}
 		case "mcp_tool_call":
 			call := argumentCall(item.Arguments)

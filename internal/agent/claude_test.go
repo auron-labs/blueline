@@ -369,7 +369,7 @@ func TestClaudeTurnReportsThinking(t *testing.T) {
 	} {
 		turn.handle([]byte(line))
 	}
-	want := []string{"thought new Reuse the ", "thought sidebar.", "thought new Not streamed.", "call t1 mcp__blueline__read_skill running Read skill [execute.md]"}
+	want := []string{"thought new ", "thought Reuse the ", "thought sidebar.", "thought new Not streamed.", "call t1 mcp__blueline__read_skill running Read skill [execute.md]"}
 	if got := describeEvents(events); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("events:\n%s", strings.Join(got, "\n"))
 	}
@@ -556,4 +556,23 @@ func TestClaudeHelperProcess(t *testing.T) {
 		_ = out.Encode(map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": fmt.Sprintf("turn %d: %s images=%d", turns, text, images), "session_id": id})
 	}
 	os.Exit(0)
+}
+
+// A thinking block with no text still reports a thought, once, whether or not
+// it streamed.
+func TestClaudeTurnReportsEmptyThinking(t *testing.T) {
+	var events []Event
+	turn := &claudeTurn{emit: func(e Event) { events = append(events, e) }}
+	for _, line := range []string{
+		`{"type":"stream_event","event":{"type":"message_start"}}`,
+		`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"thinking","thinking":""}}}`,
+		`{"type":"assistant","message":{"content":[{"type":"thinking","thinking":""}]}}`,
+		`{"type":"assistant","message":{"content":[{"type":"thinking","thinking":""}]}}`,
+	} {
+		turn.handle([]byte(line))
+	}
+	want := []string{"thought new ", "thought new "}
+	if got := describeEvents(events); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("events:\n%s", strings.Join(got, "\n"))
+	}
 }
