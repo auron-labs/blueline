@@ -76,7 +76,7 @@
     },
     "type.body.family": {
       "type": "string",
-      "value": "DejaVu Sans"
+      "value": "Inter"
     },
     "type.body.size": {
       "type": "number",

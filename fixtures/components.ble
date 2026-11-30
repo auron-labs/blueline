@@ -11,7 +11,7 @@
       "cornerRadius": 9999,
       "fill": "#EEEEEE",
       "children": [
-        { "id": "label", "type": "text", "content": "Submit", "fill": "#000000" }
+        { "id": "label", "type": "text", "fontFamily": "Inter", "content": "Submit", "fill": "#000000" }
       ]
     },
     {
@@ -24,7 +24,7 @@
       "gap": 8,
       "fill": "#FFFFFF",
       "children": [
-        { "id": "message", "type": "text", "content": "This is an alert!", "fill": "#000000" },
+        { "id": "message", "type": "text", "fontFamily": "Inter", "content": "This is an alert!", "fill": "#000000" },
         {
           "id": "ok-button", "type": "ref", "ref": "round-button",
           "descendants": { "label": { "content": "OK" } }

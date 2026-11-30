@@ -13,7 +13,7 @@
       "cornerRadius": 16,
       "effect": { "type": "shadow", "offset": { "x": 0, "y": 6 }, "blur": 18, "color": "#00000030" },
       "children": [
-        { "id": "export-title", "type": "text", "content": "Export me", "fontSize": 20, "fontWeight": "600", "fill": "#202430" },
+        { "id": "export-title", "type": "text", "fontFamily": "Inter", "content": "Export me", "fontSize": 20, "fontWeight": "600", "fill": "#202430" },
         { "id": "export-chip", "type": "rectangle", "width": 60, "height": 24, "cornerRadius": 12, "fill": "#5646E5" }
       ]
     },

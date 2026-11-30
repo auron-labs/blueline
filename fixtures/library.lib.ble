@@ -15,7 +15,7 @@
       "cornerRadius": 8,
       "fill": "$color.lib.accent",
       "children": [
-        { "id": "lib-badge-label", "type": "text", "content": "Badge", "fill": "#FFFFFF", "fontSize": 12 }
+        { "id": "lib-badge-label", "type": "text", "fontFamily": "Inter", "content": "Badge", "fill": "#FFFFFF", "fontSize": 12 }
       ]
     }
   ]

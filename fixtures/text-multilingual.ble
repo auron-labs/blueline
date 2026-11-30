@@ -1,0 +1,14 @@
+{
+  "version": "1",
+  "children": [
+    {
+      "id": "multilingual",
+      "type": "text",
+      "x": 0, "y": 0,
+      "content": "Hello — こんにちは — مرحبا —  — 😀",
+      "fontFamily": "Inter",
+      "fontSize": 18,
+      "textGrowth": "auto"
+    }
+  ]
+}

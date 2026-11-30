@@ -83,7 +83,7 @@
       "h": 18,
       "lines": 1,
       "font": {
-       "family": "\"DejaVu Sans\", sans-serif",
+       "family": "\"Inter\", sans-serif",
        "size": 14,
        "weight": "400",
        "style": "normal",
@@ -104,7 +104,7 @@
       "h": 18,
       "lines": 1,
       "font": {
-       "family": "\"DejaVu Sans\", sans-serif",
+       "family": "\"Inter\", sans-serif",
        "size": 14,
        "weight": "700",
        "style": "normal",
@@ -250,7 +250,7 @@
         "h": 20,
         "lines": 1,
         "font": {
-         "family": "\"DejaVu Sans\", sans-serif",
+         "family": "\"Inter\", sans-serif",
          "size": 14,
          "weight": "400",
          "style": "normal",
@@ -293,7 +293,7 @@
         "h": 36,
         "lines": 2,
         "font": {
-         "family": "\"DejaVu Sans\", sans-serif",
+         "family": "\"Inter\", sans-serif",
          "size": 14,
          "weight": "400",
          "style": "normal",

@@ -169,7 +169,7 @@ func TestCompareFixtures(t *testing.T) {
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(path, got, 0o644); err != nil {
+				if err := os.WriteFile(path, append(got, '\n'), 0o644); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(renderedPath(name), encodePNG(t, img), 0o644); err != nil {
@@ -181,12 +181,12 @@ func TestCompareFixtures(t *testing.T) {
 			if err != nil {
 				t.Fatalf("no golden for %s (run UPDATE_GOLDEN=1): %v", name, err)
 			}
-			if !bytes.Equal(got, want) {
+			if !bytes.Equal(bytes.TrimSpace(got), bytes.TrimSpace(want)) {
 				t.Fatalf("%s mismatch against golden\ngot:  %s\nwant: %s", name, got, want)
 			}
-			// The reference renders come from the Linux font stack; macOS and
-			// Windows draw text with their own engines (Core Text, DirectWrite),
-			// so only the structural golden applies there.
+			// The reference renders come from Linux's renderer and the bundled
+			// fonts; macOS and Windows draw text with their own engines (Core Text,
+			// DirectWrite), so only the structural golden applies there.
 			if runtime.GOOS != "linux" {
 				return
 			}
@@ -206,6 +206,48 @@ func TestCompareFixtures(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCompareMultilingualRenderSmoke keeps the mixed-script and emoji fixture
+// in the real render path without comparing its pixels: those glyphs
+// intentionally come from the host's fallback fonts, which no Linux runner
+// image guarantees.
+func TestCompareMultilingualRenderSmoke(t *testing.T) {
+	prefs := appPrefs
+	appPrefs.Appearance = "light"
+	t.Cleanup(func() { appPrefs = prefs })
+
+	d := parseFixture(t, "text-multilingual.ble")
+	if err := d.Validate(); err != nil {
+		t.Fatalf("validate text-multilingual.ble: %v", err)
+	}
+	img := renderFixture(d)
+	if got, want := img.Bounds().Size(), image.Pt(1280, 860); got != want {
+		t.Fatalf("render size %v, want %v", got, want)
+	}
+	// The document is fitted in the canvas's centre. Count visible ink there,
+	// away from the tool strip and zoom control; missing-font tofu boxes count
+	// as ink too, since this test only requires the fallback text path to draw.
+	ink := 0
+	for y := 240; y < 660; y++ {
+		for x := 420; x < 850; x++ {
+			r, g, b, _ := img.At(x, y).RGBA()
+			dr, dg, db := int(r>>8)-229, int(g>>8)-231, int(b>>8)-235
+			if max(abs(dr), abs(dg), abs(db)) > 30 {
+				ink++
+			}
+		}
+	}
+	if ink < 100 {
+		t.Fatalf("multilingual render has %d ink pixels in the canvas centre; fallback text did not draw", ink)
+	}
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 // TestCompareMalformed verifies each malformed fixture fails with its

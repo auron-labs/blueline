@@ -65,7 +65,7 @@ checks layout against `golden/` and rendering against `rendered/`, and
 - Cabinet is the persisted default; Console changes page/card/ink colors.
 - `color.action.primary` aliases `palette.accent`. Imported Button fills resolve the library token, even though the consumer has a same-named local token.
 - Game card contains a linked nested Button. `custom-card` overrides its fill with the consumer's `$palette.accent` and label with "Continue"; the other card remains bound to the source.
-- Body recipes persist font family/size/weight and ink token references. All example fonts are installed DejaVu Sans.
+- Body recipes persist font family/size/weight and ink token references. Example text uses the bundled Inter font.
 - `romlin.tokens.json` supplies supported colors, an alias, px spacing and scalar font tokens.
 
 ## Malformed files
@@ -92,7 +92,11 @@ Each is rejected when opened, and the file on disk is untouched:
   1.4 line height and 0.5 letter spacing.
 - `fixed` keeps its 180×40 box, centred both ways, bold italic with
   underline and strikethrough, and may overflow.
-- `multilingual` mixes Latin, Japanese, Arabic and emoji on one line.
+
+## text-multilingual.ble
+
+- `multilingual` mixes Latin, Japanese, Arabic and emoji on one line. It is a
+  smoke-rendered fallback-font fixture, not an exact pixel reference.
 
 ## browser-node.ble
 

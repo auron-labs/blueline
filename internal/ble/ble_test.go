@@ -47,7 +47,7 @@ func roundtrip(t *testing.T, d *Document) *Document {
 func TestParseRoundtripFixtures(t *testing.T) {
 	names := []string{
 		"nested-frame.ble", "components.ble", "layout-flex.ble",
-		"text-typography.ble", "appearance.ble", "themes.ble",
+		"text-typography.ble", "text-multilingual.ble", "appearance.ble", "themes.ble",
 		"imports.ble", "exports.ble", "browser-node.ble",
 		"script-node.ble",
 		"romlin.lib.ble", "romlin.ble",

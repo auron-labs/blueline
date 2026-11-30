@@ -64,7 +64,7 @@ func TestCheckBindingsLiteralsMatchTokensInTheCurrentMode(t *testing.T) {
 
 func TestCheckBindingsTypeAndSpacing(t *testing.T) {
 	d := parseFixture(t, "romlin.ble")
-	text := addNode(d, nil, "text", map[string]any{"content": "Hi", "fontFamily": "DejaVu Sans", "fontSize": 14., "fontWeight": 400., "letterSpacing": 0.})
+	text := addNode(d, nil, "text", map[string]any{"content": "Hi", "fontFamily": "Inter", "fontSize": 14., "fontWeight": 400., "letterSpacing": 0.})
 	other := addNode(d, nil, "frame", map[string]any{"gap": 16., "cornerRadius": 8., "padding": []any{16., 24.}})
 	near := addNode(d, nil, "frame", map[string]any{"gap": 14., "padding": 0.})      // no spacing token is 14, 0 is the default
 	body := addNode(d, nil, "text", map[string]any{"content": "x", "fontSize": 16.}) // spacing token, not a size token

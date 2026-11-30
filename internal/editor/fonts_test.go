@@ -15,11 +15,13 @@ import (
 
 func installedFamily(t *testing.T) string {
 	t.Helper()
-	families := ui.FontFamilies()
-	if len(families) == 0 {
-		t.Skip("no fonts installed")
+	for _, f := range ui.FontFamilies() {
+		if !f.Registered {
+			return f.Name
+		}
 	}
-	return families[0].Name
+	t.Skip("no system fonts installed")
+	return ""
 }
 
 func fontAvailable(family string) bool {
