@@ -94,6 +94,23 @@ func TestCheckBindingsTypeAndSpacing(t *testing.T) {
 	}
 }
 
+func TestCheckBindingsUnresolvedInTheShownMode(t *testing.T) {
+	d := parseFixture(t, "romlin.ble")
+	d.Themes["mode"] = []string{"Dark", "Light"} // modes the system does not have
+	ink := addNode(d, nil, "rectangle", map[string]any{"fill": "$romlin:color.ink"})
+	console := addNode(d, nil, "frame", map[string]any{"theme": map[string]any{"mode": "Console"}})
+	inConsole := addNode(d, console, "rectangle", map[string]any{"fill": "$romlin:color.ink"})
+
+	findings := d.CheckBindings()
+	got := findingsFor(findings, ink.ID)
+	if len(got) != 1 || got[0].Kind != FindingUnresolvedToken || got[0].Value != "$romlin:color.ink" || !strings.Contains(got[0].Problem, "mode Dark") {
+		t.Errorf("ink: %+v", got)
+	}
+	if got := findingsFor(findings, inConsole.ID); len(got) != 0 {
+		t.Errorf("a mode the system has reported %+v", got)
+	}
+}
+
 func TestCheckBindingsNeedsAnAttachedSystem(t *testing.T) {
 	d := NewDocument()
 	addNode(d, nil, "rectangle", map[string]any{"fill": "#ffffff"})

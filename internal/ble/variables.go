@@ -388,10 +388,25 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 			return nil, fmt.Errorf("paste libraries: %w", err)
 		}
 	}
-	if d.Themes == nil && len(themes) > 0 {
-		d.Themes = map[string][]string{}
+	// A design's own axis replaces its system's, so a pasted copy of an axis
+	// the system owns would hide the system's modes and leave its tokens
+	// without values; the system keeps supplying that axis instead.
+	var system *Document
+	if d.DesignSystem() == nil && d.Blueline != nil && d.Blueline.DesignSystemAlias != "" {
+		system = d.Library(d.Blueline.DesignSystemAlias)
 	}
 	for _, axis := range sortedKeys(themes) {
+		if system != nil && len(system.Themes[axis]) > 0 {
+			for _, mode := range themes[axis] {
+				if !slices.Contains(system.Themes[axis], mode) {
+					notes = append(notes, fmt.Sprintf("%s %s left out: the design system has no such %s", axis, mode, axis))
+				}
+			}
+			continue
+		}
+		if d.Themes == nil {
+			d.Themes = map[string][]string{}
+		}
 		for _, mode := range themes[axis] {
 			d.addThemeValue(axis, mode)
 		}

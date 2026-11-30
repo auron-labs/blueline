@@ -25,6 +25,18 @@ import (
 
 type Theme map[string]string
 
+// label names the theme's modes for messages, such as "mode Dark".
+func (t Theme) label() string {
+	if len(t) == 0 {
+		return "the selected theme"
+	}
+	parts := make([]string, 0, len(t))
+	for _, axis := range slices.Sorted(maps.Keys(t)) {
+		parts = append(parts, axis+" "+t[axis])
+	}
+	return strings.Join(parts, ", ")
+}
+
 // DefaultTheme derives the document's default theme (first value of
 // each axis, overridden by the app's ThemeOverride selection).
 func (d *Document) DefaultTheme() Theme {
@@ -186,7 +198,7 @@ func (d *Document) evalOwned(v any, t Theme) (any, *Document, error) {
 			return nil, nil, fmt.Errorf("unknown variable $%s%s", prefix, name)
 		}
 		if !ok {
-			return nil, nil, fmt.Errorf("variable $%s%s has no value for the selected theme", prefix, name)
+			return nil, nil, fmt.Errorf("variable $%s%s has no value for %s", prefix, name, t.label())
 		}
 		key := variableKey{owner, definition}
 		if seen[key] {

@@ -28,7 +28,7 @@ With a design system attached (or when editing the system itself), every text no
 
 ## Binding findings
 
-`check_design` reports the values that should be bindings (the check loop is in `review.md`). The layers you built or changed should end with no `literal`, `missing-token` or `detached-instance` findings:
+`check_design` reports the values that should be bindings (the check loop is in `review.md`). The layers you built or changed should end with no `literal`, `missing-token`, `unresolved-token` or `detached-instance` findings:
 - `literal`: a value equal to a token in the current mode (a fill, stroke, gap, padding, cornerRadius or text value; `suggestedTokens` lists the matches). `check_design {filePath, bind:true}` takes the first suggestion for every one in the design in bulk rather than per finding in `execute`; where its role is wrong for one node, set the entry of `suggestedTokens` whose role fits. It binds layers you did not touch as well, so on a design that already had findings use it when the request is to bind the design, and fix your own layers with `execute` otherwise. A value that only happens to equal a token of the wrong role (a caption's weight that matches the title's weight token) is better left as a literal than bound to it. For `padding[1]`, set the whole `padding` list with that entry replaced.
 
         doc.set("hero", "fill", "$romlin:color.surface.page");
@@ -36,6 +36,7 @@ With a design system attached (or when editing the system itself), every text no
         doc.applyTextStyle("body-copy", "body");
 
 - `missing-token`: a reference to a token the system lacks, most often one written without the alias. Use `suggestedTokens`, or the right key from `designSystem.tokens`.
+- `unresolved-token`: a token the system has, but with no value in the mode this node shows; `problem` names the mode. Show a mode from `designSystem.themes` (set `theme` on the node or its frame), or give the token a value for that mode with `update_design_system`.
 - `detached-instance`: a frame that copies a system component, named in `component`. Replace it with a `ref` to `component`.
 
 The check sees only literals that equal a token in the current mode. A value you made up (a grey near the system's, `14` where the scale has `12` and `16`) passes it and is still off-system, so a clean check does not replace choosing from the tokens to begin with.
