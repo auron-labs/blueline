@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -324,6 +325,26 @@ func hashFile(path string) (string, error) {
 // design and its code files. codePaths replace the link's files; without them
 // an existing link keeps its own, and a new link needs some.
 func Mark(root, design string, n *ble.Node, codePaths []string) (Link, error) {
+	hash, err := DesignHash(n)
+	if err != nil {
+		return Link{}, err
+	}
+	return mark(root, design, n.ID, hash, codePaths)
+}
+
+// MarkTokens stamps the link of a design system's tokens, as Mark does a node.
+func MarkTokens(root, design string, d *ble.Document, codePaths []string) (Link, error) {
+	if _, err := LinkName(d, TokensNode); err != nil {
+		return Link{}, err
+	}
+	hash, err := tokensHash(d)
+	if err != nil {
+		return Link{}, err
+	}
+	return mark(root, design, TokensNode, hash, codePaths)
+}
+
+func mark(root, design, node, designHash string, codePaths []string) (Link, error) {
 	f, err := Load(root)
 	if err != nil {
 		return Link{}, err
@@ -331,7 +352,7 @@ func Mark(root, design string, n *ble.Node, codePaths []string) (Link, error) {
 	if !f.Enabled {
 		return Link{}, ErrNotEnabled
 	}
-	previous, linked := f.Find(design, n.ID)
+	previous, linked := f.Find(design, node)
 	if len(codePaths) == 0 {
 		if !linked {
 			return Link{}, errors.New("codePaths is required to link a node to its code")
@@ -340,10 +361,7 @@ func Mark(root, design string, n *ble.Node, codePaths []string) (Link, error) {
 			codePaths = append(codePaths, c.Path)
 		}
 	}
-	link := Link{Design: design, Node: n.ID, StampedAt: time.Now().UTC().Format(time.RFC3339)}
-	if link.DesignHash, err = DesignHash(n); err != nil {
-		return Link{}, err
-	}
+	link := Link{Design: design, Node: node, DesignHash: designHash, StampedAt: time.Now().UTC().Format(time.RFC3339)}
 	seen := map[string]bool{}
 	for _, p := range codePaths {
 		abs, rel, err := resolveCode(root, p)
@@ -362,7 +380,7 @@ func Mark(root, design string, n *ble.Node, codePaths []string) (Link, error) {
 	}
 	if linked {
 		for i, l := range f.Links {
-			if l.Design == design && l.Node == n.ID {
+			if l.Design == design && l.Node == node {
 				f.Links[i] = link
 			}
 		}
@@ -408,12 +426,15 @@ type CodeState struct {
 	Path    string `json:"path"`
 	Changed bool   `json:"changed"`
 	Missing bool   `json:"missing"`
+	// Compared marks a theme file compared by token value, not by hash.
+	Compared bool `json:"compared,omitempty"`
 }
 
 // Check is a link's status and the state of each of its code files.
 type Check struct {
-	Status Status      `json:"status"`
-	Code   []CodeState `json:"code"`
+	Status     Status      `json:"status"`
+	Code       []CodeState `json:"code"`
+	TokenDrift *TokenDrift `json:"tokenDrift,omitempty"`
 }
 
 // Changed lists the code files that differ from the stamp or are missing.
@@ -430,28 +451,43 @@ func (c Check) Changed() []string {
 // Check compares the link with its design, nil when the design file no longer
 // exists, and with its code files under root.
 func (l Link) Check(root string, design *ble.Document) (Check, error) {
-	var n *ble.Node
-	if design != nil {
-		n = design.FindLocal(l.Node)
-	}
-	if n == nil {
-		return Check{Status: DesignMissing}, nil
-	}
-	hash, err := DesignHash(n)
+	hash, found, err := linkHash(design, l.Node)
 	if err != nil {
 		return Check{}, err
 	}
+	if !found {
+		return Check{Status: DesignMissing}, nil
+	}
 	result := Check{Status: InSync, Code: make([]CodeState, len(l.Code))}
+	var drift TokenDrift
+	declared, allCompared := map[string]bool{}, true
 	for i, c := range l.Code {
 		state := CodeState{Path: c.Path}
-		if abs, _, err := resolveCode(root, c.Path); err != nil {
+		abs, _, err := resolveCode(root, c.Path)
+		if err != nil {
 			state.Missing = true
+		} else if cmp, ok := l.compareTheme(design, abs); ok {
+			state.Compared, state.Changed = true, len(cmp.differs) > 0
+			drift.Differs = append(drift.Differs, cmp.differs...)
+			maps.Copy(declared, cmp.declared)
 		} else if current, err := hashFile(abs); err != nil {
 			state.Missing = true
 		} else {
 			state.Changed = current != c.Hash
 		}
+		allCompared = allCompared && state.Compared
 		result.Code[i] = state
+	}
+	if allCompared && len(l.Code) > 0 {
+		for name := range design.Variables {
+			if !declared[name] {
+				drift.Missing = append(drift.Missing, name)
+			}
+		}
+		slices.Sort(drift.Missing)
+	}
+	if len(drift.Differs)+len(drift.Missing) > 0 {
+		result.TokenDrift = &drift
 	}
 	switch {
 	case hash != l.DesignHash:
@@ -460,4 +496,13 @@ func (l Link) Check(root string, design *ble.Document) (Check, error) {
 		result.Status = Unverified
 	}
 	return result, nil
+}
+
+// compareTheme compares a code file by token value when the link is the
+// tokens link and the file declares the system's tokens.
+func (l Link) compareTheme(design *ble.Document, abs string) (cssTheme, bool) {
+	if l.Node != TokensNode {
+		return cssTheme{}, false
+	}
+	return compareCSS(design, abs)
 }

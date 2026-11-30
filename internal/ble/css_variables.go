@@ -250,6 +250,40 @@ func (t *cssTokens) all() map[string]InterchangeToken {
 	return out
 }
 
+// ParseCSSTokens reads css's custom properties as tokens by mode, named as
+// ImportCSSVariables names them: "" holds the default scopes (:root, html,
+// @theme), "Light" and "Dark" the colour-scheme scopes. A scope that is not a
+// token scope is skipped, as it is on import.
+func ParseCSSTokens(css string) (map[string]map[string]InterchangeToken, error) {
+	decls, err := ParseCSSDeclarations(css)
+	if err != nil {
+		return nil, err
+	}
+	raw := map[string]map[string]string{}
+	for _, decl := range decls {
+		mode, reason := cssScopeMode(decl.Scope)
+		if reason != "" {
+			continue
+		}
+		if raw[mode] == nil {
+			raw[mode] = map[string]string{}
+		}
+		raw[mode][decl.Name] = decl.Value
+	}
+	var diags []TokenDiagnostic // an unusable token is left out; there is nobody to tell
+	newTokens := func(raw map[string]string, parent *cssTokens) *cssTokens {
+		return &cssTokens{raw: raw, parent: parent, resolved: map[string]*InterchangeToken{}, failed: map[string]bool{}, diags: &diags}
+	}
+	defaults := newTokens(raw[""], nil)
+	tokens := map[string]map[string]InterchangeToken{"": defaults.all()}
+	for _, scheme := range []string{"Light", "Dark"} {
+		if raw[scheme] != nil {
+			tokens[scheme] = newTokens(raw[scheme], defaults).all()
+		}
+	}
+	return tokens, nil
+}
+
 type CSSImport struct {
 	Modes       []string
 	Tokens      []string

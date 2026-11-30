@@ -1,12 +1,12 @@
 # Plan: implementation tracking that shows what drifted, project-wide
 
-Status: in progress.
+Status: implemented, not yet merged. Tick a phase off here when it merges.
 
 - [x] Phase 1: what changed since the stamp
 - [x] Phase 2: project report, `blueline status`, Implementation tab
 - [x] Phase 3: reconcile with the agent
 - [x] Phase 4: UI code with no design
-- [ ] Phase 5: token links
+- [x] Phase 5: token links
 
 ## Problem
 

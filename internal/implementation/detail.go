@@ -68,7 +68,8 @@ func (l Link) Detail(root string, design *ble.Document, check Check) Detail {
 	switch check.Status {
 	case Unverified:
 		for i, c := range l.Code {
-			if state := check.Code[i]; state.Changed || state.Missing {
+			// A theme file compared by value has no stamped version to diff.
+			if state := check.Code[i]; (state.Changed || state.Missing) && !state.Compared {
 				if change, ok := codeChange(root, c); ok {
 					d.Code = append(d.Code, change)
 				}
@@ -105,16 +106,8 @@ func codeChange(root string, c CodeFile) (CodeChange, bool) {
 func (l Link) designChanges(root string, current *ble.Document) *DesignChanges {
 	rel := path.Join(projects.DesignDirName, l.Design)
 	matches := func(data []byte) bool {
-		doc := l.parse(root, data)
-		if doc == nil {
-			return false
-		}
-		n := doc.FindLocal(l.Node)
-		if n == nil {
-			return false
-		}
-		hash, err := DesignHash(n)
-		return err == nil && hash == l.DesignHash
+		hash, found, err := linkHash(l.parse(root, data), l.Node)
+		return err == nil && found && hash == l.DesignHash
 	}
 	base := baseCommit(root, rel, l.DesignHash, matches)
 	if base == "" {
@@ -125,11 +118,16 @@ func (l Link) designChanges(root string, current *ble.Document) *DesignChanges {
 		return nil
 	}
 	before := l.parse(root, data)
-	was, now := before.FindLocal(l.Node), current.FindLocal(l.Node)
-	if was == nil || now == nil {
-		return nil
+	var changes []DesignChange
+	if l.Node == TokensNode {
+		changes = diffTokens(before, current)
+	} else {
+		was, now := before.FindLocal(l.Node), current.FindLocal(l.Node)
+		if was == nil || now == nil {
+			return nil
+		}
+		changes = diffLayers(was, now)
 	}
-	changes := diffLayers(was, now)
 	total := len(changes)
 	return &DesignChanges{Total: total, Changes: changes[:min(total, maxDesignChanges)]}
 }

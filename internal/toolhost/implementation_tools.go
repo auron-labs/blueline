@@ -52,7 +52,9 @@ type linkTarget struct {
 	project  projects.Project
 	design   string // as links record it
 	filePath string
-	node     *ble.Node
+	doc      *ble.Document
+	nodeID   string
+	nodeName string
 }
 
 func (c *toolCall) linkTarget(tool string) (linkTarget, error) {
@@ -74,11 +76,11 @@ func (c *toolCall) linkTarget(tool string) (linkTarget, error) {
 	if err != nil {
 		return linkTarget{}, fmt.Errorf("%s: %w", tool, err)
 	}
-	node, err := implementation.Linkable(doc, p.NodeID)
+	name, err := implementation.LinkName(doc, p.NodeID)
 	if err != nil {
 		return linkTarget{}, fmt.Errorf("%s: %w", tool, err)
 	}
-	return linkTarget{project, design, p.FilePath, node}, nil
+	return linkTarget{project, design, p.FilePath, doc, p.NodeID, name}, nil
 }
 
 func (c *toolCall) markImplemented() (any, error) {
@@ -93,7 +95,12 @@ func (c *toolCall) markImplemented() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	link, err := implementation.Mark(target.project.Path, target.design, target.node, args.CodePaths)
+	var link implementation.Link
+	if target.nodeID == implementation.TokensNode {
+		link, err = implementation.MarkTokens(target.project.Path, target.design, target.doc, args.CodePaths)
+	} else {
+		link, err = implementation.Mark(target.project.Path, target.design, target.doc.FindLocal(target.nodeID), args.CodePaths)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
@@ -102,7 +109,7 @@ func (c *toolCall) markImplemented() (any, error) {
 		code[i] = f.Path
 	}
 	return map[string]any{
-		"filePath": target.filePath, "nodeId": target.node.ID, "nodeName": target.node.Name(),
+		"filePath": target.filePath, "nodeId": target.nodeID, "nodeName": target.nodeName,
 		"code": code, "stampedAt": link.StampedAt,
 	}, nil
 }
@@ -113,14 +120,14 @@ func (c *toolCall) unlinkImplementation() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	removed, err := implementation.Unlink(target.project.Path, target.design, target.node.ID)
+	removed, err := implementation.Unlink(target.project.Path, target.design, target.nodeID)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	if !removed {
-		return nil, fmt.Errorf("%s: node %q has no implementation link", name, target.node.ID)
+		return nil, fmt.Errorf("%s: node %q has no implementation link", name, target.nodeID)
 	}
-	return map[string]any{"ok": true, "filePath": target.filePath, "nodeId": target.node.ID}, nil
+	return map[string]any{"ok": true, "filePath": target.filePath, "nodeId": target.nodeID}, nil
 }
 
 func (c *toolCall) ignoreImplementation() (any, error) {

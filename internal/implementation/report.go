@@ -21,7 +21,9 @@ type LinkReport struct {
 	Status    Status      `json:"status,omitempty"`
 	Code      []CodeState `json:"code,omitempty"`
 	Detail    *Detail     `json:"detail,omitempty"`
-	Error     string      `json:"error,omitempty"`
+	// TokenDrift is set on a tokens link whose theme files are compared by value.
+	TokenDrift *TokenDrift `json:"tokenDrift,omitempty"`
+	Error      string      `json:"error,omitempty"`
 }
 
 // NodeRef names a screen or component.
@@ -125,7 +127,9 @@ func Report(root, only string, open func(design string) (*ble.Document, error)) 
 
 func linkReport(root string, l Link, doc *ble.Document) LinkReport {
 	r := LinkReport{Node: l.Node, StampedAt: l.StampedAt}
-	if doc != nil {
+	if doc != nil && l.Node == TokensNode {
+		r.Name = "Tokens"
+	} else if doc != nil {
 		if n := doc.FindLocal(l.Node); n != nil {
 			r.Name = n.Name()
 		}
@@ -135,7 +139,7 @@ func linkReport(root string, l Link, doc *ble.Document) LinkReport {
 		r.Error = err.Error()
 		return r
 	}
-	r.Status, r.Code = check.Status, check.Code
+	r.Status, r.Code, r.TokenDrift = check.Status, check.Code, check.TokenDrift
 	if detail := l.Detail(root, doc, check); detail.Code != nil || detail.Design != nil {
 		r.Detail = &detail
 	}
@@ -205,14 +209,29 @@ func (l LinkReport) Summary() string {
 	}
 	switch l.Status {
 	case Unverified:
+		if d := l.TokenDrift; d != nil && len(d.Differs) > 0 {
+			return fmt.Sprintf("%d %s differ from the code", d.differing(), plural(d.differing(), "token", "tokens"))
+		}
 		return strings.Join(CodeSummary(Check{Status: l.Status, Code: l.Code}, detail), ", ")
 	case DesignAhead:
 		if d := detail.Design; d != nil {
+			if l.Node == TokensNode {
+				return fmt.Sprintf("%d token %s changed", d.Total, plural(d.Total, "value", "values"))
+			}
 			return fmt.Sprintf("%d %s changed", d.Total, plural(d.Total, "layer", "layers"))
 		}
 	case InSync, DesignMissing:
 	}
 	return ""
+}
+
+// differing is the number of tokens that differ in at least one mode.
+func (d TokenDrift) differing() int {
+	tokens := map[string]bool{}
+	for _, x := range d.Differs {
+		tokens[x.Token] = true
+	}
+	return len(tokens)
 }
 
 func plural(n int, one, many string) string {

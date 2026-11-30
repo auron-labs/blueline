@@ -269,7 +269,8 @@ func (a *editorApp) implementationLinkRow(c *ui.Context, d implementation.Design
 	}
 	ui.Column(c.Key("implementation-link-" + d.FilePath + "/" + l.Node)).FillWidth().Children(func() {
 		a.implementationRow(c, d.FilePath+"/"+l.Node, lucide.CircleAlert, title, detail, func() { a.selectDesignLayer(d.FilePath, l.Node) })
-		if l.Status == implementation.DesignAhead && l.Detail != nil && l.Detail.Design != nil {
+		// A tokens link's changes are tokens, which are not layers to select.
+		if l.Status == implementation.DesignAhead && l.Node != implementation.TokensNode && l.Detail != nil && l.Detail.Design != nil {
 			ui.Row(c).FillWidth().Wrap().Gap(4).Padding(0, 0, 0, 30).Children(func() {
 				seen := map[string]bool{}
 				for _, ch := range l.Detail.Design.Changes {
@@ -328,7 +329,7 @@ func (a *editorApp) implementationRow(c *ui.Context, key string, icon func() *ui
 }
 
 // selectDesignLayer opens the design at path, when it is not the shown one,
-// and selects the layer.
+// and selects the layer. The tokens of a design system have no layer.
 func (a *editorApp) selectDesignLayer(path, nodeID string) {
 	target := a
 	if ble.CanonicalDocumentPath(path) != ble.CanonicalDocumentPath(a.doc.Path()) {
@@ -337,5 +338,7 @@ func (a *editorApp) selectDesignLayer(path, nodeID string) {
 			return
 		}
 	}
-	target.cv.selectNode(nodeID)
+	if nodeID != implementation.TokensNode {
+		target.cv.selectNode(nodeID)
+	}
 }

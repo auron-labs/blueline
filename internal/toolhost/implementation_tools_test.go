@@ -175,3 +175,30 @@ func TestAgentIsToldAboutTrackingOnlyInTrackingProjects(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkImplementedLinksADesignSystemsTokens(t *testing.T) {
+	h, root, home := trackedProject(t, true)
+	system := ble.NewDesignSystem("Theme")
+	system.AddVariable("number", 8)
+	data, err := system.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	systemPath := filepath.Join(root, ".blueline", "Theme.lib.ble")
+	if err := os.WriteFile(systemPath, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := callJSON(t, h, "mark_implemented", map[string]any{"filePath": systemPath, "nodeId": implementation.TokensNode, "codePaths": []string{"src/App.tsx"}})
+	if got["nodeName"] != "Tokens" {
+		t.Errorf("mark_implemented = %v", got)
+	}
+	status := callJSON(t, h, "get_implementation_status", map[string]any{"filePath": systemPath})
+	if !strings.Contains(jsonOf(t, status), `"in_sync":1`) {
+		t.Errorf("status = %v", status)
+	}
+	// A design that is not a design system has no tokens to link.
+	if _, err := h.Call("mark_implemented", json.RawMessage(`{"filePath":`+jsonOf(t, home)+`,"nodeId":"$/tokens","codePaths":["src/App.tsx"]}`)); err == nil {
+		t.Error("linked the tokens of a design that is not a design system")
+	}
+}

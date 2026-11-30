@@ -11,7 +11,7 @@ Turning it off hides everything again but keeps the links you made, so turning i
 
 ## Mark a design as implemented
 
-Only screens (the top-level layers of a design) and components can be marked.
+Only screens (the top-level layers of a design) and components can be marked, and a design system's tokens (see below).
 
 1. Open the design and select a screen or component. The inspector shows an **Implementation** section.
 2. Choose **Mark implemented**, then choose the code files that implement it.
@@ -31,6 +31,12 @@ Choose **Mark implemented** again after you update the code or the design, and B
 When the project is a git repository, the status says what changed. A changed code file shows the lines added and removed since the version you marked, for example `agent.go +120 −14`, and a changed design shows how many layers changed. Blueline finds the marked version in the file's last 200 commits. Content that was never committed, or a project without git, shows the status alone.
 
 A design counts as changed when something that affects how the layer looks changes: its contents, properties, token bindings or component overrides. Renaming layers or moving the screen on the canvas does not. Changing a token's value, or editing a component an instance uses, does not change the layers that use it.
+
+## Link a design system's tokens
+
+A token's value changing does not change the screens that use it, so a design system's tokens are tracked on their own. An agent links them with `mark_implemented`, passing the design system file and the node id `$/tokens`, and the code files that hold the theme. The link appears as **Tokens** under the design system in the Implementation tab. It covers every token's value in every mode, so it reads as design changed when any of them changes, and the tab lists which tokens changed, by mode, with the old and new values.
+
+A theme file that is a stylesheet is compared with the system by value. Blueline reads its custom properties as the CSS import does: `--primary` is the token `primary`, and a declaration under `:root` or `@theme` is the system's default mode, under a dark or light selector or `prefers-color-scheme` query the mode named Dark or Light. The link then reports each token whose value in the stylesheet differs from the system's and each token the stylesheet does not declare, and it reads as code changed only when a value differs, so other edits to the stylesheet do not flag it. A stylesheet that declares none of the system's tokens, token JSON, and theme files in any other language are compared as files, like code.
 
 ## See the whole project
 
