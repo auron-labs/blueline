@@ -14,6 +14,7 @@ jobs:
       issues: write
       pull-requests: write
     with:
+      runs-on: boat
       packager: mygo
       nightly: true
       publish: false
@@ -30,7 +31,7 @@ jobs:
   extension:
     needs: release
     if: needs.release.outputs.tag != ''
-    runs-on: ubuntu-latest
+    runs-on: boat
     permissions:
       contents: write
     env:
@@ -85,7 +86,7 @@ jobs:
   publish:
     needs: [release, extension, extension-safari]
     if: always() && needs.release.result == 'success' && needs.release.outputs.tag != ''
-    runs-on: ubuntu-latest
+    runs-on: boat
     permissions:
       contents: write
     steps:
