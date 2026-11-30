@@ -15,7 +15,7 @@ The file is `config.yaml`, `config.toml` or `config.json` in Blueline's app data
 ```yaml
 serve:
   host: 0.0.0.0
-  port: 7421
+  port: 7430
 agent:
   agent: codex
 ```
@@ -41,6 +41,7 @@ agent:
 | `daemon status` | Prints who runs tool calls (`app`, `daemon` or `nobody`), with its process id and build, and the web UI address when it is serving. |
 | `daemon run [--serve [--host host] [--port port]]` | Runs the background process in the foreground. Calls start it for you, so you rarely need this. With `--serve` it also serves the editor to web browsers. See [Use Blueline in a browser](#use-blueline-in-a-browser). |
 | `serve [--host host] [--port port]` | The same as `daemon run --serve`. |
+| `extension key [--new]` | Prints the pairing key for the [browser extension](browser.md#send-a-page-from-your-browser), creating it when missing. `--new` replaces it, so the old key stops working. |
 | `version` | Prints the version and build revision. |
 
 `blueline-cli help` lists the commands, and `blueline-cli help <command>` shows a command's arguments and flags. `blueline-cli completion <shell>` prints shell completions for bash, zsh, fish or PowerShell.

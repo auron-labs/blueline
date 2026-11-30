@@ -4,7 +4,9 @@ package editor
 // prefs.json and apply to every project.
 
 import (
+	"blueline/internal/extapi"
 	"blueline/internal/projects"
+	"log"
 	"os"
 
 	"github.com/egoist/mygo"
@@ -93,6 +95,32 @@ func (s *settingsWindow) view(c *ui.Context) {
 			}
 		})
 		s.cliView(c, colors)
+		s.extensionView(c, colors)
+	})
+}
+
+// extensionView is the "Browser extension" section: the key that pairs the
+// extension with the app.
+func (s *settingsWindow) extensionView(c *ui.Context, colors chromePalette) {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		components.Text(c, "Browser extension").Bold().FontSize(14)
+		ui.Row(c).FillWidth().Gap(8).Children(func() {
+			components.Button(c, "Copy pairing key", components.ButtonSecondary).OnClick(func() {
+				if key, err := extapi.Key(); err != nil {
+					log.Printf("extension: %v", err)
+				} else {
+					mygo.Clipboard.WriteText(key)
+				}
+			})
+			components.Button(c, "New key", components.ButtonSecondary).OnClick(func() {
+				if _, err := extapi.NewKey(); err != nil {
+					log.Printf("extension: %v", err)
+				}
+			})
+		})
+		if extensionPortTaken() {
+			components.Text(c, "Another program is using port 7421, so the browser extension can't connect.").Wrap().FontSize(12).TextColor(colors.muted)
+		}
 	})
 }
 

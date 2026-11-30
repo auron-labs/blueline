@@ -49,6 +49,48 @@ When the page has long repeated lists, such as a table with hundreds of rows, Bl
 
 The screenshot is added to the design as an image layer. Blueline also records the page's address as the design's `url` [metadata](editing.md#metadata), replacing any earlier value.
 
+## Send a page from your browser
+
+The Blueline browser extension sends the page you are looking at, with your sign-ins and everything on screen, to a design as editable layers. It works in Chrome, Edge and Firefox.
+
+### Install the extension
+
+Build it from a source checkout (see [Development](development.md)), which needs [mise](https://mise.jdx.dev):
+
+```sh
+mise run ext:build
+```
+
+This writes an unpacked extension per browser to `extension/dist/` (`chrome`, `edge`, `firefox`), plus a zip of each. Load the folder as an unpacked extension in Chrome or Edge, or the Firefox zip as a temporary add-on.
+
+### Pair it with Blueline
+
+1. In Blueline, open **Settings** and choose **Copy pairing key** under **Browser extension**. Without the app, run `blueline-cli extension key` and copy what it prints.
+2. In the browser, open the extension and paste the key.
+
+The key lets the extension write to your projects, so keep it private.
+
+### Send a page
+
+1. Open the page you want.
+2. Open the extension, then choose a **Project** and a **Design**. Choose **New design…** to create one.
+3. Choose **Send page**.
+
+The page is added to the design as one change, so a single undo removes it. The extension reports how many layers it added, and any images or list items it left out. It remembers your last project and design.
+
+It works with the app closed: the [background process](cli.md#use-with-other-mcp-clients) writes the design file instead. When the app is open, the design shows the page at once. Closing the extension's popup does not stop a send.
+
+### Revoke the key
+
+Choose **New key** in **Settings → Browser extension**, or run `blueline-cli extension key --new`. The old key stops working. Copy the new one into the extension again.
+
+### Limits
+
+- Images behind a sign-in may be missing, because Blueline fetches them without your browser's cookies.
+- Long repeated lists keep their first 20 items.
+- The extension talks to Blueline on port 7421 of your computer. If another program uses it, Settings says so and the extension cannot connect.
+- Pages the browser protects, such as its settings pages and extension stores, can't be sent.
+
 ## Capture another app's window
 
 On macOS, **Edit → Capture Window…** (⌘⇧I) adds a screenshot of a window you choose as an image layer.

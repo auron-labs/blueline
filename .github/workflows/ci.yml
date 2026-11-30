@@ -22,3 +22,16 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: .mise/tasks/test
+
+  extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - run: bun install --frozen-lockfile
+      - run: bun run gen:capture
+      - run: bunx tsc --noEmit
+      - run: bun test

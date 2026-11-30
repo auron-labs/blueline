@@ -1,14 +1,17 @@
 package toolbus
 
 import (
+	"blueline/internal/extapi"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -31,6 +34,9 @@ type Claim struct {
 	lock *flock.Flock
 	ln   *net.UnixListener
 	file os.FileInfo
+
+	api    *extapi.Server
+	apiErr error
 }
 
 // TryClaim takes the lock beside sockPath without waiting, removes a stale
@@ -72,7 +78,46 @@ func listenClaimed(lock *flock.Flock, sockPath string, h Handler, ctl Control) (
 	ctl.status = SelfStatus(ctl.Owner)
 	ctl.status.URL = ctl.URL
 	serve(ln, h, &ctl)
-	return &Claim{lock: lock, ln: ln, file: file}, nil
+	claim := &Claim{lock: lock, ln: ln, file: file}
+	// The socket matters more than the extension: a taken port is reported,
+	// and the claim stands.
+	claim.api, claim.apiErr = extapi.Start(extensionAddr(), extapi.Config{
+		Call:   extapi.Call(h),
+		Status: map[string]string{"owner": ctl.status.Owner, "build": ctl.status.Build},
+		Retry:  ErrRetry,
+	})
+	if claim.apiErr != nil {
+		log.Print(claim.apiErr)
+	}
+	return claim, nil
+}
+
+// extensionAddrOverride replaces the extension API's address in tests.
+var extensionAddrOverride string
+
+// extensionAddr is where the browser extension's API listens. Test binaries
+// take any free port, so they never hold the real one.
+func extensionAddr() string {
+	if extensionAddrOverride != "" {
+		return extensionAddrOverride
+	}
+	if testing.Testing() {
+		return "127.0.0.1:0"
+	}
+	return extapi.DefaultAddr
+}
+
+// ExtensionAPIError is why the browser extension's API is not listening, nil
+// when it is.
+func (c *Claim) ExtensionAPIError() error { return c.apiErr }
+
+// ExtensionAPIAddr is the address the browser extension's API listens on, ""
+// when it is not listening.
+func (c *Claim) ExtensionAPIAddr() string {
+	if c.api == nil {
+		return ""
+	}
+	return c.api.Addr()
 }
 
 // Listener is the claim's listener. Its default is to unlink the socket path
@@ -86,6 +131,9 @@ func (c *Claim) SocketFile() os.FileInfo { return c.file }
 
 // Close stops serving and releases the lock.
 func (c *Claim) Close() error {
+	if c.api != nil {
+		_ = c.api.Close()
+	}
 	lnErr := c.ln.Close()
 	unlockErr := c.lock.Unlock()
 	if lnErr != nil && !errors.Is(lnErr, net.ErrClosed) {

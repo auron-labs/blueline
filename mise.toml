@@ -5,6 +5,7 @@ go = "1.27.3"
 golangci-lint = "2.15.0"
 hk = { version = "2.12.0", workflow = "release.yml" }
 "npm:@ls-lint/ls-lint" = { version = "2.3.2", lazy = true }
+node = "24.22.2"
 pkl = "0.33.0"
 tombi = "1.11.1"
 
@@ -32,6 +33,22 @@ shell = "bash -c"
 description = "Build the e2e/profiling binary (pprof via BLUELINE_PPROF) to bin/blueline-e2e, plus bin/blueline-cli for agent turns"
 depends = ["build:web"]
 run = "go build -tags e2e -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline-e2e ./cmd/blueline && go build -ldflags \"-X blueline/internal/errreport.dsn=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli"
+
+[tasks."ext:dev"]
+description = "Run the browser extension in Chrome with live reload (needs Node 22.12+)"
+dir = "extension"
+run = "bun install --frozen-lockfile && EXTENSION_PUBLIC_SENTRY_DSN=\"$SENTRY_DSN\" bun run dev"
+
+[tasks."ext:build"]
+description = "Build the browser extension for Chrome, Edge and Firefox into extension/dist, with zips"
+dir = "extension"
+run = "bun install --frozen-lockfile && EXTENSION_PUBLIC_SENTRY_DSN=\"$SENTRY_DSN\" bun run build"
+
+[tasks."ext:build:safari"]
+description = "Build the Safari extension on macOS (needs full Xcode); set EXTENSION_DEVELOPMENT_TEAM to sign it, otherwise it is ad-hoc signed"
+dir = "extension"
+run = "bun install --frozen-lockfile && EXTENSION_PUBLIC_SENTRY_DSN=\"$SENTRY_DSN\" bun run build:safari ${EXTENSION_DEVELOPMENT_TEAM:+--development-team=$EXTENSION_DEVELOPMENT_TEAM}"
+shell = "bash -c"
 
 [env]
 BETTERLEAKS_CONFIG = "{{ config_root }}/.betterleaks.toml"

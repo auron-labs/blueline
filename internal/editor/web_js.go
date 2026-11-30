@@ -291,3 +291,6 @@ func answerPermission(ctx context.Context, permit agent.Permit, id string, reque
 		log.Printf("agent: answer permission: %v", err)
 	}
 }
+
+// extensionPortTaken is false in a browser: the page has no extension API to bind.
+func extensionPortTaken() bool { return false }

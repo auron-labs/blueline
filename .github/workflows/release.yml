@@ -16,6 +16,7 @@ jobs:
     with:
       packager: mygo
       nightly: true
+      publish: false
       setup: mise
       version-files: internal/buildinfo/buildinfo.go
       sentry-dsn-var: blueline/internal/errreport.dsn
@@ -25,3 +26,71 @@ jobs:
         go build -ldflags "-X blueline/internal/errreport.dsn=$SENTRY_DSN"
         -o "resources/$GOOS-$GOARCH/blueline-cli$GOEXE" ./cmd/blueline-cli
     secrets: inherit
+
+  extension:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.ref }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          cache: false
+      - run: mise run ext:build
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: gh release upload --clobber "$TAG" extension/dist/*.zip
+
+  # Unsigned unless the EXTENSION_DEVELOPMENT_TEAM secret is set.
+  extension-safari:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    env:
+      SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+      EXTENSION_DEVELOPMENT_TEAM: ${{ secrets.EXTENSION_DEVELOPMENT_TEAM }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.ref }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          cache: false
+      - run: mise run ext:build:safari
+      # The converter writes the Xcode project next to the build, with the app under .derived.
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          for dir in extension/dist/*-xcode; do
+            ditto -c -k --keepParent "$dir" "$dir.zip"
+          done
+          gh release upload --clobber "$TAG" extension/dist/*-xcode.zip
+
+  # Publishes whenever the app builds succeeded, so an extension failure never strands
+  # the draft. It waits for the uploads, since an immutable release takes no files after.
+  publish:
+    needs: [release, extension, extension-safari]
+    if: always() && needs.release.result == 'success' && needs.release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: auron-labs/release-actions@5fe558fd0298c595541a2999caf0be320dd0a9e3 # v1.2.0
+        with:
+          command: publish
+          tag: ${{ needs.release.outputs.tag }}
+          preview: ${{ needs.release.outputs.preview }}

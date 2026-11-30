@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -294,4 +295,64 @@ func (c *toolCall) editBrowserDesign(t browserTarget, add func(x, y float64) err
 		return nil, add(x, y)
 	})
 	return err
+}
+
+const importPageToolName = "import_page"
+
+// importPage imports a page the browser extension captured in the user's own
+// browser, as layers at the design's free spot, and records the page address
+// as the design's "url" metadata, as one undo step. It is not offered to
+// agents. Fetching the page's remaining images blocks, so it runs off the UI
+// thread and takes the thread only to edit.
+func (c *toolCall) importPage() (any, error) {
+	p, err := decode[struct {
+		FilePath string `json:"filePath"`
+		URL      string `json:"url"`
+		Capture  string `json:"capture"`
+	}](c, invalidPayload(importPageToolName))
+	if err != nil {
+		return nil, err
+	}
+	if p.FilePath == "" || p.Capture == "" {
+		return nil, errors.New("import_page: filePath and capture required")
+	}
+	capture, err := session.PrepareDOMCapture([]byte(p.Capture))
+	if err != nil {
+		return nil, fmt.Errorf("import_page: %w", err)
+	}
+	var imported session.DOMImport
+	var path string
+	c.env.OnMain(func() {
+		var s *session.Session
+		if s, err = c.pickOrOpen(c.turn, p.FilePath); err != nil {
+			return
+		}
+		path = c.pathOfSession(s)
+		_, err = c.edit(path, s, func() (any, error) {
+			// One undo step for the layers and the address; the key is unique
+			// so a second import is a step of its own.
+			key := "import-page:" + strconv.FormatInt(time.Now().UnixNano(), 10)
+			s.WS.Coalesce(key)
+			defer s.WS.Coalesce("")
+			x, y := s.FreeSpot()
+			var importErr error
+			if imported, importErr = s.ImportDOMCapture(capture, x, y); importErr != nil || p.URL == "" || p.URL == "about:blank" {
+				return nil, importErr
+			}
+			s.WS.Coalesce(key)
+			return nil, s.WS.Edit("Import page", func(d *ble.Document) error {
+				d.SetMetadata("url", p.URL)
+				return nil
+			})
+		})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("import_page: %w", err)
+	}
+	return map[string]any{
+		"ok": true, "filePath": path, "nodeId": imported.RootID, "name": imported.Name,
+		"layers": imported.Summary.Layers, "boundValues": imported.Summary.Bound, "missingImages": imported.Summary.MissingImages,
+		"repeatedItemsLeftOut": imported.Summary.Trimmed,
+		"message":              imported.Summary.String(),
+	}, nil
 }

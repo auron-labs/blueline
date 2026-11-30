@@ -211,3 +211,40 @@ func TestControlToSilentPeerFailsAtDeadline(t *testing.T) {
 		t.Fatalf("returned after %v", d)
 	}
 }
+
+func TestClaimServesTheExtensionAPIUntilClose(t *testing.T) {
+	c, err := TryClaim(shortSocket(t), echo, Control{Owner: OwnerApp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.ExtensionAPIError() != nil {
+		t.Fatal(c.ExtensionAPIError())
+	}
+	addr := c.ExtensionAPIAddr()
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatalf("API not listening: %v", err)
+	}
+	_ = conn.Close()
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if conn, err := net.Dial("tcp", addr); err == nil {
+		_ = conn.Close()
+		t.Fatal("API still listening after Close")
+	}
+}
+
+func TestClaimStandsWhenTheExtensionPortIsTaken(t *testing.T) {
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	extensionAddrOverride = taken.Addr().String()
+	defer func() { extensionAddrOverride = "" }()
+	c := claimAs(t, shortSocket(t), Control{Owner: OwnerApp})
+	if c.ExtensionAPIError() == nil {
+		t.Fatal("expected the bind error")
+	}
+}

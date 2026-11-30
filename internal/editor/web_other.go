@@ -111,4 +111,11 @@ func serveToolSocket(handler toolbus.Handler) {
 	}()
 }
 
+// extensionPortTaken reports that the app owns the tool socket but another
+// program holds the browser extension's port.
+func extensionPortTaken() bool {
+	c := toolSocketClaim.Load()
+	return c != nil && c.ExtensionAPIError() != nil
+}
+
 const toolSocketWait = 3 * time.Second
