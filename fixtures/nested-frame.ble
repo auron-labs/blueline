@@ -27,6 +27,7 @@
         {
           "id": "title",
           "type": "text",
+          "fontFamily": "Inter",
           "content": "Make room for bold ideas.",
           "fontSize": 24,
           "fontWeight": "600",
@@ -57,6 +58,7 @@
         {
           "id": "label",
           "type": "text",
+          "fontFamily": "Inter",
           "content": "Start creating",
           "fontSize": 16,
           "fontWeight": "500",

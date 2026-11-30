@@ -86,9 +86,6 @@ func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
 }
 
 func TestHarnessMissingFontsSectionSelectsTheirLayers(t *testing.T) {
-	if !fontAvailable("DejaVu Sans") {
-		t.Skip("the harness fixtures use DejaVu Sans, which is not installed here, so other layers also count as missing a font")
-	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })

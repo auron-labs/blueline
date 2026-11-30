@@ -7,16 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"blueline/internal/fonts"
-
 	"github.com/egoist/mygo/ui"
 )
 
 // Throwaway: renders harness views for design comparison. Not committed.
 func TestZZRender(t *testing.T) {
-	if err := fonts.Register(); err != nil {
-		t.Fatal(err)
-	}
 	fx := filepath.Join("..", "..", "fixtures")
 	out := os.Getenv("OUT")
 	if out == "" {

@@ -3,6 +3,7 @@ body { width: 280px; margin: 0; padding: 16px; font: 13px/1.4 system-ui, sans-se
 form { display: flex; flex-direction: column; gap: 8px; }
 form[hidden], div[hidden] { display: none; }
 #new-design { display: flex; flex-direction: column; gap: 8px; }
+#new-design[hidden] { display: none; }
 label { font-weight: 600; }
 input, select, button { font: inherit; padding: 6px 8px; }
 button[type="submit"] { cursor: pointer; }

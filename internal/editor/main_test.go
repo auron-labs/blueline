@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"blueline/internal/fonts"
 	"os"
 	"testing"
 )
@@ -14,6 +15,9 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("HOME", home)
+	if err := fonts.Register(); err != nil {
+		panic(err)
+	}
 	// StartTurn needs a blueline-cli path; no test launches it.
 	os.Setenv("BLUELINE_CLI", "/opt/blueline-cli")
 	setBadge = func(int) {} // there is no Dock without a running app

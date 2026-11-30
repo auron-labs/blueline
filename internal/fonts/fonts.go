@@ -10,8 +10,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Inter is the interface font, in the weights the interface uses. The text
-// engine takes no variable fonts, so each weight is a font of its own.
+// Inter is the interface font, in the weights the interface uses and their
+// italics. The text engine takes no variable fonts, so each face is a font
+// of its own.
 //
 //go:embed Inter-*.ttf
 var inter embed.FS

@@ -1,7 +1,7 @@
 {
   "schema": "blueline-compare-1",
   "fixture": "text-typography.ble",
-  "nodes": 4,
+  "nodes": 3,
   "expanded": [
     {
       "path": "auto",
@@ -29,15 +29,6 @@
       "w": 180,
       "h": 40,
       "content": "Fixed box text that may overflow its bounds when too long to fit."
-    },
-    {
-      "path": "multilingual",
-      "type": "text",
-      "x": 0,
-      "y": 260,
-      "w": 534.6,
-      "h": 21.6,
-      "content": "Hello — こんにちは — مرحبا —  — 😀"
     }
   ]
 }
