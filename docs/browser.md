@@ -51,7 +51,7 @@ The screenshot is added to the design as an image layer. Blueline also records t
 
 ## Send a page from your browser
 
-The Blueline browser extension sends the page you are looking at, with your sign-ins and everything on screen, to a design as editable layers. It works in Chrome, Edge and Firefox.
+The Blueline browser extension sends the page or element you are looking at, with your sign-ins and everything on screen, to a design as editable layers. It works in Chrome, Edge and Firefox.
 
 ### Install the extension
 
@@ -70,15 +70,17 @@ This writes an unpacked extension per browser to `extension/dist/` (`chrome`, `e
 
 The key lets the extension write to your projects, so keep it private.
 
-### Send a page
+### Send a page or element
 
 1. Open the page you want.
 2. Open the extension, then choose a **Project** and a **Design**. Choose **New design…** to create one.
-3. Choose **Send page**.
+3. Choose **Send page** for the whole page. For one part of it, choose **Pick element**, then click that element in the page. Esc cancels.
 
-The page is added to the design as one change, so a single undo removes it. The extension reports how many layers it added, and any images or list items it left out. It remembers your last project and design.
+The page or element is added to the design as one change, so a single undo removes it. The extension reports how many layers it added, and any images or list items it left out. It remembers your last project and design.
 
-It works with the app closed: the [background process](cli.md#use-with-other-mcp-clients) writes the design file instead. When the app is open, the design shows the page at once. Closing the extension's popup does not stop a send.
+The first click in the page closes the extension's popup and picks the element under it. Reopening the popup shows whether the import finished, was cancelled or failed. Choosing **New design…** with **Pick element** creates the design only after an element is captured, so cancelling leaves nothing behind.
+
+It works with the app closed: the [background process](cli.md#use-with-other-mcp-clients) writes the design file instead. When the app is open, the design shows the page at once. Closing the extension's popup does not stop a send or pick.
 
 ### Revoke the key
 
@@ -90,6 +92,7 @@ Choose **New key** in **Settings → Browser extension**, or run `blueline-cli e
 - Long repeated lists keep their first 20 items.
 - The extension talks to Blueline on port 7421 of your computer. If another program uses it, Settings says so and the extension cannot connect.
 - Pages the browser protects, such as its settings pages and extension stores, can't be sent.
+- Picking reaches the page's main frame. An element inside a cross-origin iframe picks the frame, and some shadow-DOM content picks its host element.
 
 ## Capture another app's window
 

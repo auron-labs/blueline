@@ -1,5 +1,6 @@
 import { checkKey, createDesign, listDesigns, listProjects, type Design } from "../lib/api";
-import { ext, stored, type SendRequest, type SendResponse } from "../lib/browser";
+import { ext, stored, type PickRequest, type PickStartResponse, type SendRequest, type SendResponse } from "../lib/browser";
+import { PICKING_HELP, readPickState, type DesignTarget, type PickOutcome } from "../lib/pick";
 import { reportError, reportUncaughtErrors } from "../lib/sentry";
 
 reportUncaughtErrors();
@@ -12,6 +13,8 @@ const projectSelect = $<HTMLSelectElement>("project");
 const designSelect = $<HTMLSelectElement>("design");
 const newDesign = $("new-design");
 const designName = $<HTMLInputElement>("design-name");
+const sendButton = sendForm.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+const pickButton = $<HTMLButtonElement>("pick-element");
 const status = $("status");
 
 const NEW_DESIGN = "\0new";
@@ -74,6 +77,37 @@ function showPair() {
   keyInput.focus();
 }
 
+function showPickOutcome(outcome: PickOutcome) {
+  switch (outcome.status) {
+    case "success":
+      show(outcome.message);
+      break;
+    case "error":
+      show(outcome.error, true);
+      break;
+    case "cancelled":
+      show("Pick cancelled; nothing was imported.");
+      break;
+  }
+}
+
+async function showPickState() {
+  const [tab] = await ext.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id === undefined) return;
+  const { job, outcome } = await readPickState(ext.storage.session, tab.id);
+  if (job) show(PICKING_HELP);
+  else if (outcome) showPickOutcome(outcome);
+}
+
+function selectedDesign(): { project: string; target: DesignTarget; filePath?: string } {
+  const project = projectSelect.value;
+  const filePath = designSelect.value;
+  if (filePath !== NEW_DESIGN) return { project, target: { filePath }, filePath };
+  const name = designName.value.trim();
+  if (!name) throw new Error("Name the new design first.");
+  return { project, target: { designName: name } };
+}
+
 pairForm.addEventListener("submit", (e) => {
   e.preventDefault();
   attempt(async () => {
@@ -97,8 +131,7 @@ projectSelect.addEventListener("change", () =>
 sendForm.addEventListener("submit", (e) => {
   e.preventDefault();
   attempt(async () => {
-    const button = sendForm.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    button.disabled = true;
+    sendButton.disabled = true;
     try {
       const key = (await stored()).key!;
       const project = projectSelect.value;
@@ -116,13 +149,36 @@ sendForm.addEventListener("submit", (e) => {
       if (!response.ok) throw new Error(response.error);
       show(response.message);
     } finally {
-      button.disabled = false;
+      sendButton.disabled = false;
+    }
+  });
+});
+
+pickButton.addEventListener("click", () => {
+  attempt(async () => {
+    pickButton.disabled = true;
+    try {
+      const { project, target, filePath } = selectedDesign();
+      const last: { lastProject: string; lastDesign?: string } = { lastProject: project };
+      if (filePath) last.lastDesign = filePath;
+      await ext.storage.local.set(last);
+
+      const request: PickRequest = { type: "pick", project, target };
+      const response: PickStartResponse = await ext.runtime.sendMessage(request);
+      if (!response.ok) throw new Error(response.error);
+      show(PICKING_HELP);
+    } finally {
+      pickButton.disabled = false;
     }
   });
 });
 
 attempt(async () => {
   const { key } = await stored();
-  if (key) await showSend(key);
-  else showPair();
+  if (key) {
+    await showSend(key);
+    await showPickState();
+  } else {
+    showPair();
+  }
 });

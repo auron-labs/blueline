@@ -30,6 +30,7 @@ test("declares the design-system colours in light and dark color schemes", () =>
     "--color-accent-hover: #2450CC",
     "--color-accent-on-accent: #FFFFFF",
     "--color-border-default: #CBD1DB",
+    "--color-border-strong: #B4BAC6",
     "--color-status-danger: #D93636",
     "--color-surface-page: #F6F7F9",
     "--color-surface-panel: #FFFFFF",
@@ -47,6 +48,7 @@ test("declares the design-system colours in light and dark color schemes", () =>
     "--color-accent-hover: #6B93FF",
     "--color-accent-on-accent: #0E0E10",
     "--color-border-default: #26262A",
+    "--color-border-strong: #34343A",
     "--color-status-danger: #FF6B6B",
     "--color-surface-page: #0E0E10",
     "--color-surface-panel: #141416",
@@ -110,6 +112,21 @@ test("styles the primary action as a full-width 28px accent button with states",
   expect(rule('button[type="submit"]:disabled')).toContain("opacity:");
   expect(popupCss).toContain("button:focus-visible");
   expect(popupCss).toContain("outline: 2px solid var(--color-accent-default)");
+});
+
+test("places the page and element actions side by side and styles the element action as secondary", () => {
+  expect(rule(".actions")).toContain("display: flex");
+  expect(rule(".actions")).toContain("gap: var(--space-sm)");
+  expect(rule(".actions button")).toContain("flex: 1");
+  expect(rule("#pick-element")).toContain("height: 28px");
+  expect(rule("#pick-element")).toContain("border: 1px solid var(--color-border-strong)");
+  expect(rule("#pick-element")).toContain("border-radius: var(--radius-sm)");
+  expect(rule("#pick-element")).toContain("background: transparent");
+  expect(rule("#pick-element")).toContain("color: var(--color-text-primary)");
+  expect(rule("#pick-element")).toContain("font-size: var(--type-body-size)");
+  expect(rule("#pick-element")).toContain("font-weight: var(--type-body-medium-weight)");
+  expect(rule("#pick-element:disabled")).toContain("cursor: default");
+  expect(popupHtml).toContain('<button type="button" id="pick-element">Pick element</button>');
 });
 
 test("styles the secondary action as a caption link", () => {

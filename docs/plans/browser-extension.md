@@ -153,7 +153,7 @@ CI: the check workflow type-checks and tests the extension. The release workflow
 
 - **Images behind sign-in:** images the page's script cannot read, such as cross-origin images without CORS, are fetched by the app without the browser's cookies. Images behind a sign-in come back as `missingImages`. Fetching them from the extension would need an all-sites host permission. The fix can wait until users hit it.
 - **Projects open in a `serve` browser tab:** the import runs in that tab's wasm editor, where the image fetch goes through the browser's `fetch` and is subject to CORS. More images may be missing there than in the app.
-- **One imported item per list:** there is no element picking or "how many items to keep" dialog in the extension. Long lists keep 20 items, as an agent's import does.
+- **No choice of how many repeated items to keep:** the extension has no "how many items to keep" dialog. Long lists keep 20 items, as an agent's import does.
 
 ## Not doing
 
