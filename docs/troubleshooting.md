@@ -91,3 +91,7 @@ The browser panel loads `https` addresses, and `http` only for `localhost` and h
 ### Capture Window does nothing on macOS
 
 Blueline needs Screen Recording access. Allow it in **System Settings → Privacy & Security → Screen Recording**, then quit and reopen Blueline.
+
+## Iconify icons show a dashed `?`
+
+Iconify artwork is downloaded on demand rather than bundled. An uncached icon needs network access to `api.iconify.design`; offline it draws the placeholder until a later open, edit, check, screenshot or export can fetch it. Icons already in the user's Blueline cache work offline. `check_design` says whether the `prefix:name` is malformed, Iconify does not serve it, downloading failed, or it is still loading.

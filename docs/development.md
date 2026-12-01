@@ -162,7 +162,7 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/editor` | Native windows, the canvas, panels and the Agent panel. It supplies the running app's side of the tool host and the install of `blueline-cli`. |
 | `internal/render` | Paints a laid-out document onto a mygo painter (fills, strokes, effects, text, SVG path geometry) and caches decoded images. |
 | `internal/markup` | Exports a laid-out design as HTML (plain CSS or Tailwind, embedded or copied images), React components or SVG. |
-| `internal/icons` | The bundled Lucide, Material Symbols and Phosphor icon sets, with name lookup and search. |
+| `internal/icons` | The bundled Lucide, Material Symbols and Phosphor icon sets, with name lookup and search, plus synchronous validation/parsing and the in-memory state of Iconify artwork loaded by `internal/session`. Icon fetching and the disk cache live in `internal/session`; `internal/icons` never uses the network. |
 | `fixtures` | Shared documents and rendering goldens. Tests stay with their owning packages. |
 
 `golangci-lint` enforces the layering with `depguard` rules in `.golangci.yml`, tests included:

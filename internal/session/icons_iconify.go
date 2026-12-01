@@ -215,9 +215,11 @@ func (s *Session) IconifyLoad() (fetch, arrived func()) {
 		return nil, nil
 	}
 	fetch = func() {
+		// Finish every owned request before waiting on another session's. Two
+		// designs can scan the same icons in opposite orders; waiting first could
+		// otherwise deadlock them.
 		for _, p := range pending {
 			if !p.owner {
-				<-p.attempt.done
 				continue
 			}
 			err := downloadIconify(p.name)
@@ -225,6 +227,11 @@ func (s *Session) IconifyLoad() (fetch, arrived func()) {
 				icons.FailIconifyLoad(p.name, err.Error(), errors.Is(err, errIconifyNotServed))
 			}
 			finishIconifyAttempt(p.name, p.attempt, err)
+		}
+		for _, p := range pending {
+			if !p.owner {
+				<-p.attempt.done
+			}
 		}
 	}
 	arrived = func() {
