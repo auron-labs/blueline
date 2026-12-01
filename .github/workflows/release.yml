@@ -90,7 +90,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: auron-labs/release-actions@5fe558fd0298c595541a2999caf0be320dd0a9e3 # v1.2.0
+      - uses: auron-labs/release-actions@dcc7aa9505bdfa9fda52607f2d083502c96b8fe3 # v1.3.1
         with:
           command: publish
           tag: ${{ needs.release.outputs.tag }}
