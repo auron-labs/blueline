@@ -16,7 +16,7 @@ The tools' own descriptions give their parameters. The reference files below hol
 A question about a design needs only the calls that answer it. For a change:
 
 1. Find out where you are. A request from the Agent panel starts with the current design, its project and its design system, which is enough to begin. Otherwise `get_app_state` gives the open designs, the selection and `mode`, and `list_designs` gives the project's designs, its systems and each design's attached system.
-2. Screens that belong in new files get one design each, with `create_design` (`projects.md`).
+2. New screens go as frames in the design for their feature area; create a design with `create_design` only for a new area or when asked for a separate file (`projects.md`).
 3. With a design system attached, read it once with `get_style {name:"document", filePath}`: its token references, text styles and components. Designs made with `create_design {designSystem}` for the same system share its alias, so one read covers them.
 4. Before composing a new screen or reworking one, read `craft.md` and the file it names for the screen's platform. A detailed request does not replace them: it says what the screen holds, and they say how to arrange it. Then build with `execute`. Before changing an existing design, look at it: `doc.tree` outlines its layers and `get_screenshot` shows it.
 5. Check, fix and save as above.
