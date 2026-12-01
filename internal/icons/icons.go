@@ -1,6 +1,7 @@
 // Package icons resolves `icon` nodes to the bundled icon sets: Lucide (which
 // also draws the format's Feather library, whose icons Lucide continues),
-// Material Symbols in three styles, and Phosphor.
+// Material Symbols in three styles, and Phosphor, and to Iconify artwork
+// loaded into memory by the session. This package never fetches it.
 package icons
 
 //go:generate go run ../../cmd/genlucide
@@ -108,8 +109,9 @@ type Library struct {
 	Value string   // what the picker writes to `library`
 	Label string   // what the picker shows
 	keys  []string // canonical names accepted in `library`
-	// sets is nil for Lucide; otherwise it picks the style for a node weight.
-	sets func(weight float64) *glyphSet
+	// sets is nil for Lucide and Iconify; otherwise it picks the style for a node weight.
+	sets    func(weight float64) *glyphSet
+	iconify bool
 }
 
 func materialSet(style string) func(float64) *glyphSet {
@@ -143,6 +145,7 @@ var Libraries = []Library{
 	{Value: "Material Symbols Rounded", Label: "Material Rounded", keys: []string{"material-symbols-rounded"}, sets: materialSet("rounded")},
 	{Value: "Material Symbols Sharp", Label: "Material Sharp", keys: []string{"material-symbols-sharp"}, sets: materialSet("sharp")},
 	{Value: "phosphor", Label: "Phosphor", keys: []string{"phosphor"}, sets: phosphorSets()},
+	{Value: IconifyLibrary, Label: "Iconify", keys: []string{IconifyLibrary}, iconify: true},
 }
 
 // FindLibrary returns the library a `library` value names; an unset value
@@ -169,6 +172,13 @@ func Resolve(library, name string, weight float64) (Ref, string) {
 	lib, ok := FindLibrary(library)
 	if !ok {
 		return Ref{}, fmt.Sprintf("there is no %q icon library; use %s", library, libraryChoices())
+	}
+	if lib.iconify {
+		canonical, valid := ParseIconifyName(name)
+		if !valid {
+			return Ref{}, fmt.Sprintf("%q is not an Iconify icon name: use the form \"prefix:name\" with lowercase letters, digits and single hyphens", name)
+		}
+		return Ref{lib, weight, canonical}, ""
 	}
 	canonical := Canonical(name)
 	if canonical == "" {
@@ -200,6 +210,12 @@ func libraryChoices() string {
 }
 
 func (r Ref) SVG() *ui.SVG {
+	if r.lib.iconify {
+		if artwork := r.iconifyArtwork(); artwork != nil {
+			return artwork.svg
+		}
+		return nil
+	}
 	if r.lib.sets == nil {
 		return lucideAccessors[r.name]()
 	}
@@ -207,16 +223,25 @@ func (r Ref) SVG() *ui.SVG {
 }
 
 // Lookup returns the SVG for a library, icon name and weight, or why
-// there is none.
+// there is none. Iconify artwork must already have been loaded by the session.
 func Lookup(library, name string, weight float64) (*ui.SVG, string) {
 	ref, problem := Resolve(library, name, weight)
 	if problem != "" {
 		return nil, problem
 	}
+	if ref.IsIconify() {
+		if svg := ref.SVG(); svg != nil {
+			return svg, ""
+		}
+		return nil, iconifyProblem(ref.name, ref.IconifyStatus())
+	}
 	return ref.SVG(), ""
 }
 
 func libraryNames(lib *Library) []string {
+	if lib.iconify {
+		return nil
+	}
 	if lib.sets != nil {
 		set := lib.sets(0)
 		set.load()
@@ -265,7 +290,7 @@ func Search(lib *Library, query string, limit int) []string {
 		}
 		matches = append(matches, match{name, rank})
 	}
-	if target, ok := lucideAliases[canonical]; ok && lib.sets == nil {
+	if target, ok := lucideAliases[canonical]; ok && lib.sets == nil && !lib.iconify {
 		matches = append(matches, match{target, 0})
 	}
 	slices.SortStableFunc(matches, func(a, b match) int {
@@ -316,15 +341,27 @@ var lucideShapes = sync.OnceValue(func() map[string]string {
 
 // Drawing is an icon's shapes and the view box they are drawn in. Lucide
 // icons are strokes (Outline); Material and Phosphor icons are filled.
+// Iconify drawings carry their own artwork: PreserveColors says their palette
+// is part of the artwork rather than the node ink, and UsesCurrentColor says
+// some of it follows the node ink.
 type Drawing struct {
-	ViewBox string
-	Inner   string
-	Outline bool
+	ViewBox          string
+	Inner            string
+	Outline          bool
+	Iconify          bool
+	PreserveColors   bool
+	UsesCurrentColor bool
 }
 
 // Drawing returns the shapes of a resolved icon; ok is false when the bundled
 // markup has none for it.
 func (r Ref) Drawing() (Drawing, bool) {
+	if r.lib.iconify {
+		if artwork := r.iconifyArtwork(); artwork != nil {
+			return artwork.drawing, true
+		}
+		return Drawing{}, false
+	}
 	if r.lib.sets == nil {
 		shapes, found := lucideShapes()[r.name]
 		return Drawing{ViewBox: "0 0 24 24", Inner: shapes, Outline: true}, found

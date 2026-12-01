@@ -1,0 +1,165 @@
+package icons
+
+import (
+	"strings"
+	"testing"
+)
+
+func resetIconifyEntries() {
+	iconifyCache.Lock()
+	defer iconifyCache.Unlock()
+	iconifyCache.entries = map[string]iconifyEntry{}
+}
+
+func TestParseIconifyName(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{
+		"mdi:home", "simple-line-icons:arrow-left", "carbon:ibm-cloud", "lucide:a-1",
+		"twemoji:red-heart", "mdi:home2", "a:b",
+	} {
+		if got, ok := ParseIconifyName(name); !ok || got != name {
+			t.Errorf("ParseIconifyName(%q) = %q, %v", name, got, ok)
+		}
+	}
+	for _, name := range []string{
+		"", "mdi", "mdi:", ":home", "mdi:home:extra", "MDI:home", "mdi:Home",
+		"mdi--x:home", "mdi:home--x", "mdi:-home", "mdi:home-", "mdi:home_icon",
+		"mdi:home icon", "mdi/home", "mdi::home",
+	} {
+		if got, ok := ParseIconifyName(name); ok {
+			t.Errorf("ParseIconifyName(%q) = %q, true", name, got)
+		}
+	}
+}
+
+func TestResolveIconifyValidatesOnlyTheName(t *testing.T) {
+	resetIconifyEntries()
+	ref, problem := Resolve("iconify", "mdi:home", 700)
+	if problem != "" || !ref.IsIconify() || ref.Name() != "mdi:home" {
+		t.Fatalf("Resolve = %+v, %q", ref, problem)
+	}
+	if _, problem := Lookup("iconify", "mdi:home", 0); !strings.Contains(problem, "has not been loaded") {
+		t.Errorf("unloaded Lookup problem = %q", problem)
+	}
+	if _, problem := Resolve("iconify", "mdi:Home", 0); !strings.Contains(problem, "prefix:name") {
+		t.Errorf("malformed Resolve problem = %q", problem)
+	}
+}
+
+const (
+	iconifyMonoSVG    = `<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><path fill="currentColor" d="M10 20v-6h4v6h5v-8h3L12 3L2 12h3v8z"/></svg>`
+	iconifyPaletteSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><path fill="#dd2e44" d="M4 4h28v28H4z"/></svg>`
+)
+
+func TestStoreIconifySVGParsesMonotoneArtwork(t *testing.T) {
+	resetIconifyEntries()
+	if err := StoreIconifySVG("mdi:home", []byte(iconifyMonoSVG)); err != nil {
+		t.Fatal(err)
+	}
+	ref, problem := Resolve("iconify", "mdi:home", 0)
+	if problem != "" {
+		t.Fatal(problem)
+	}
+	if ref.SVG() == nil {
+		t.Fatal("ready icon has no SVG")
+	}
+	if ref.PreservesColors() {
+		t.Error("monotone artwork preserves its palette")
+	}
+	drawing, ok := ref.Drawing()
+	if !ok {
+		t.Fatal("ready icon has no drawing")
+	}
+	if drawing.ViewBox != "0 0 24 24" || !drawing.Iconify || !drawing.UsesCurrentColor || drawing.PreserveColors {
+		t.Errorf("drawing = %+v", drawing)
+	}
+	if !strings.Contains(drawing.Inner, `fill="currentColor"`) || !strings.Contains(drawing.Inner, `<path`) {
+		t.Errorf("inner = %q", drawing.Inner)
+	}
+	if got := IconifyStatusOf("mdi:home"); got.State != IconifyReady {
+		t.Errorf("status = %+v", got)
+	}
+	if _, problem := Lookup("iconify", "mdi:home", 0); problem != "" {
+		t.Errorf("ready Lookup problem = %q", problem)
+	}
+}
+
+func TestStoreIconifySVGDetectsHardcodedPalette(t *testing.T) {
+	resetIconifyEntries()
+	if err := StoreIconifySVG("twemoji:red-heart", []byte(iconifyPaletteSVG)); err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := Resolve("iconify", "twemoji:red-heart", 0)
+	if !ref.PreservesColors() {
+		t.Fatal("hardcoded palette does not preserve its colours")
+	}
+	drawing, _ := ref.Drawing()
+	if drawing.UsesCurrentColor || !drawing.PreserveColors {
+		t.Errorf("drawing = %+v", drawing)
+	}
+}
+
+func TestStoreIconifySVGRejectsMalformedAndUnusableArtwork(t *testing.T) {
+	for _, tc := range []struct {
+		name, svg, want string
+	}{
+		{"malformed", `<svg viewBox="0 0 24 24"><path`, "malformed SVG"},
+		{"no viewBox", `<svg><path d="M0 0h1v1H0z"/></svg>`, "no viewBox"},
+		{"bad viewBox", `<svg viewBox="0 0 0 24"><path d="M0 0h1v1H0z"/></svg>`, "unusable"},
+		{"empty", `<svg viewBox="0 0 24 24"></svg>`, "no artwork"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetIconifyEntries()
+			err := StoreIconifySVG("mdi:bad", []byte(tc.svg))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+			if got := IconifyStatusOf("mdi:bad"); got.State != IconifyFailed || !strings.Contains(got.Problem, tc.want) {
+				t.Errorf("status = %+v", got)
+			}
+		})
+	}
+}
+
+func TestIconifyLoadStates(t *testing.T) {
+	resetIconifyEntries()
+	StartIconifyLoad("mdi:loading")
+	if got := IconifyStatusOf("mdi:loading"); got.State != IconifyLoading {
+		t.Errorf("loading status = %+v", got)
+	}
+	if _, problem := Lookup("iconify", "mdi:loading", 0); !strings.Contains(problem, "still loading") {
+		t.Errorf("loading problem = %q", problem)
+	}
+	FailIconifyLoad("mdi:loading", "offline", false)
+	if got := IconifyStatusOf("mdi:loading"); got.State != IconifyFailed || got.Problem != "offline" {
+		t.Errorf("failed status = %+v", got)
+	}
+	if _, problem := Lookup("iconify", "mdi:loading", 0); !strings.Contains(problem, "offline") {
+		t.Errorf("failed problem = %q", problem)
+	}
+	FailIconifyLoad("mdi:missing", "not found", true)
+	if got := IconifyStatusOf("mdi:missing"); got.State != IconifyMissing {
+		t.Errorf("missing status = %+v", got)
+	}
+	if _, problem := Lookup("iconify", "mdi:missing", 0); !strings.Contains(problem, "no Iconify icon") {
+		t.Errorf("missing problem = %q", problem)
+	}
+}
+
+func TestIconifyExtractionOmitsScriptAndEventHandlers(t *testing.T) {
+	resetIconifyEntries()
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><script>alert(1)</script><g onclick="alert(2)"><a href="javascript:alert(3)"><path fill="currentColor" d="M0 0h1v1H0z"/></a></g></svg>`
+	if err := StoreIconifySVG("mdi:safe", []byte(svg)); err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := Resolve("iconify", "mdi:safe", 0)
+	drawing, _ := ref.Drawing()
+	for _, bad := range []string{"script", "onclick", "javascript:"} {
+		if strings.Contains(drawing.Inner, bad) {
+			t.Errorf("inner contains %q: %s", bad, drawing.Inner)
+		}
+	}
+	if !strings.Contains(drawing.Inner, `<path`) {
+		t.Errorf("artwork was removed: %s", drawing.Inner)
+	}
+}

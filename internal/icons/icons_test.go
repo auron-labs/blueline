@@ -49,6 +49,9 @@ func TestSearchIconsRanksAndCaps(t *testing.T) {
 
 func TestSearchIconsInEachLibrary(t *testing.T) {
 	for _, lib := range Libraries[1:] {
+		if lib.iconify {
+			continue
+		}
 		got := Search(&lib, "arrow", 10)
 		if len(got) == 0 {
 			t.Errorf("%s: no results for arrow", lib.Label)
@@ -60,5 +63,15 @@ func TestSearchIconsInEachLibrary(t *testing.T) {
 	}
 	if got := Search(&Libraries[1], "arrow back", 10); !slices.Contains(got, "arrow_back") {
 		t.Errorf("material results %v lack arrow_back", got)
+	}
+}
+
+func TestIconifyHasNoBundledSearch(t *testing.T) {
+	lib, ok := FindLibrary("iconify")
+	if !ok || !lib.iconify {
+		t.Fatal("iconify library not registered")
+	}
+	if got := Search(lib, "home", 10); len(got) != 0 {
+		t.Errorf("iconify search = %v, want no bundled results", got)
 	}
 }
