@@ -11,13 +11,14 @@ func (s *Session) CheckFindings() []ble.BindingFinding {
 	if !s.derived.findingsSet {
 		var bindings, icons, quality []ble.BindingFinding
 		var check *ble.BindingCheck
-		for _, n := range s.Doc.Children {
+		laid := s.Layout()
+		for i, n := range s.Doc.Children {
 			c := s.layerCheck(n)
 			if !c.findingsSet {
 				if check == nil {
 					check = s.Doc.NewBindingCheck()
 				}
-				c.bindings, c.icons, c.quality = check.Layer(n), s.iconFindings(n), s.Doc.LayerQuality(n)
+				c.bindings, c.icons, c.quality = check.Layer(n), s.iconFindings(laid.Roots[i]), s.Doc.LayerQuality(n)
 				c.findingsSet = true
 			}
 			bindings = append(bindings, c.bindings...)
@@ -25,7 +26,6 @@ func (s *Session) CheckFindings() []ble.BindingFinding {
 			quality = append(quality, c.quality...)
 		}
 		findings := append(append([]ble.BindingFinding{}, bindings...), icons...)
-		laid := s.Layout()
 		findings = append(findings, laid.OverflowFindings()...)
 		findings = append(findings, laid.OverlapFindings()...)
 		findings = append(findings, quality...)
@@ -37,24 +37,32 @@ func (s *Session) CheckFindings() []ble.BindingFinding {
 	return append([]ble.BindingFinding{}, s.derived.findings...)
 }
 
-func (s *Session) iconFindings(root *ble.Node) []ble.BindingFinding {
+func (s *Session) iconFindings(root *ble.Expanded) []ble.BindingFinding {
 	var findings []ble.BindingFinding
-	root.Each(func(n *ble.Node) bool {
-		if n.Type != "icon" {
-			return true
-		}
-		name, _ := s.Doc.EvalStr(n, "icon", nil)
-		library, _ := s.Doc.EvalStr(n, "library", nil)
-		weight, _ := s.Doc.EvalNum(n, "weight", nil)
-		if _, problem := icons.Lookup(library, name, weight); problem != "" {
-			if lib, ok := icons.FindLibrary(library); ok {
-				if similar := icons.Similar(lib, name); len(similar) > 0 {
-					problem += "; similar: " + strings.Join(similar, ", ")
+	var walk func(e *ble.Expanded)
+	walk = func(e *ble.Expanded) {
+		if e.Node.Type == "icon" {
+			theme := s.Doc.ThemeAt(e)
+			name, _ := s.Doc.EvalStr(e.Node, "icon", theme)
+			library, _ := s.Doc.EvalStr(e.Node, "library", theme)
+			weight, _ := s.Doc.EvalNum(e.Node, "weight", theme)
+			if _, problem := icons.Lookup(library, name, weight); problem != "" {
+				if lib, ok := icons.FindLibrary(library); ok && !icons.IsIconifyLibrary(library) {
+					if similar := icons.Similar(lib, name); len(similar) > 0 {
+						problem += "; similar: " + strings.Join(similar, ", ")
+					}
 				}
+				id := e.Node.ID
+				if e.Ref != nil && e.Node.ID != e.Ref.ID {
+					id = e.Path()
+				}
+				findings = append(findings, ble.BindingFinding{NodeID: id, Property: "icon", Kind: ble.FindingUnknownIcon, Value: name, Problem: problem})
 			}
-			findings = append(findings, ble.BindingFinding{NodeID: n.ID, Property: "icon", Kind: ble.FindingUnknownIcon, Value: name, Problem: problem})
 		}
-		return true
-	})
+		for _, child := range e.Children {
+			walk(child)
+		}
+	}
+	walk(root)
 	return findings
 }
