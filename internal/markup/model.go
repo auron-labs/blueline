@@ -141,10 +141,11 @@ type parentCtx struct {
 }
 
 type htmlBuilder struct {
-	doc    *ble.Document
-	layout *ble.LaidOut
-	tokens *htmlTokens
-	assets *htmlAssets
+	doc     *ble.Document
+	layout  *ble.LaidOut
+	tokens  *htmlTokens
+	assets  *htmlAssets
+	iconSeq int
 }
 
 func newBuilder(src Source, embed bool) *htmlBuilder {
@@ -788,7 +789,10 @@ func (b *htmlBuilder) icon(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Them
 	el.attr("xmlns", "http://www.w3.org/2000/svg")
 	el.attr("aria-hidden", "true")
 	el.attr("viewBox", drawing.ViewBox)
-	if drawing.Outline {
+	if drawing.PreserveColors {
+		// Palette artwork keeps its own fills and strokes. Its currentColor, if
+		// any, follows the element's color declaration set above.
+	} else if drawing.Outline {
 		el.attr("fill", "none")
 		el.attr("stroke", "currentColor")
 		el.attr("stroke-width", "2")
@@ -797,7 +801,17 @@ func (b *htmlBuilder) icon(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Them
 	} else {
 		el.attr("fill", "currentColor")
 	}
-	el.Inner = drawing.Inner
+	el.Inner = b.iconInner(drawing)
+}
+
+// iconInner returns artwork for one emitted instance, with fragment ids made
+// unique across the export.
+func (b *htmlBuilder) iconInner(drawing icons.Drawing) string {
+	if !drawing.Iconify {
+		return drawing.Inner
+	}
+	b.iconSeq++
+	return rewriteXMLIDs(drawing.Inner, "i"+strconv.Itoa(b.iconSeq))
 }
 
 func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme) {
