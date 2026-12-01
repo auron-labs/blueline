@@ -1,6 +1,8 @@
 package markup
 
 import (
+	"blueline/internal/ble"
+	"blueline/internal/icons"
 	"strings"
 	"testing"
 )
@@ -89,5 +91,32 @@ func TestReactTextEscapesMarkupBracesAndNewlines(t *testing.T) {
 	code := reactOf(t, src, ModeReact, "list")
 	if !strings.Contains(code, `{"a {b} <i> \"q\" & c\nnext"}`) {
 		t.Errorf("text not a JS string literal:\n%s", code)
+	}
+}
+
+func TestReactExportConvertsIconifyArtworkToJSX(t *testing.T) {
+	const name = "mdi:react-jsx"
+	artwork := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24"><defs><path id="a" d="M0 0h24v24H0z"/></defs><!-- c --><use xlink:href="#a" class="x" style="opacity:.5; mask-type:alpha"/></svg>`
+	if err := icons.StoreIconifySVG(name, []byte(artwork)); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","width":40,"height":40,"children":[{"id":"icon","type":"icon","width":24,"height":24,"library":"iconify","icon":"`+name+`"}]}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Build(sourceOf(doc), Options{Mode: ModeReact})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := string(out.Files[componentFile])
+	for _, bad := range []string{"<!--", "xlink:", "class=", `style="opacity`} {
+		if strings.Contains(code, bad) {
+			t.Errorf("output contains non-JSX %q:\n%s", bad, code)
+		}
+	}
+	for _, want := range []string{"xlinkHref=\"#a-i", "className=\"x\"", "style={{ opacity: .5, maskType: \"alpha\" }}"} {
+		if !strings.Contains(code, want) {
+			t.Errorf("output lacks %q:\n%s", want, code)
+		}
 	}
 }

@@ -146,3 +146,16 @@ func TestUnavailableIconifyFallsBackInMarkup(t *testing.T) {
 		t.Errorf("unloaded iconify icon was exported as artwork")
 	}
 }
+
+func TestRewriteXMLIDsDoesNotMatchDataIDOrCascade(t *testing.T) {
+	inner := `<g data-id="keep"><path id="a"/><path id="a-i1" fill="url(#a-i1)"/><path fill="url(#a)"/></g>`
+	got := rewriteXMLIDs(inner, "i1")
+	for _, want := range []string{`data-id="keep"`, `id="a-i1"`, `id="a-i1-i1"`, `url(#a-i1)`, `url(#a-i1-i1)`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("rewritten fragment lacks %q: %s", want, got)
+		}
+	}
+	if strings.Count(got, `id="a-i1"`) != 1 || strings.Count(got, `id="a-i1-i1"`) != 1 {
+		t.Errorf("rewritten ids collided or cascaded: %s", got)
+	}
+}

@@ -242,10 +242,10 @@ type documentChecks struct {
 // layerChecks are one top-level layer's findings, by kind so that they merge
 // in CheckFindings' order, and its binding errors.
 type layerChecks struct {
-	bindings, icons, quality []ble.BindingFinding
-	findingsSet              bool
-	errors                   []string
-	errorsSet                bool
+	bindings, quality []ble.BindingFinding
+	findingsSet       bool
+	errors            []string
+	errorsSet         bool
 }
 
 func (s *Session) layerCheck(n *ble.Node) *layerChecks {

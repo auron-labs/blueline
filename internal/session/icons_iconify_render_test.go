@@ -65,3 +65,15 @@ func TestMixedPaletteIconifyBindsCurrentColorToFill(t *testing.T) {
 		t.Errorf("currentColor pixel = %#v, want the node fill", right)
 	}
 }
+
+func TestPaletteIconifyKeepsAspectRatio(t *testing.T) {
+	const wide = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24"><rect width="48" height="24" fill="#00FF00"/></svg>`
+	top := renderIconifyPixel(t, "mdi:render-wide", wide, "#FF0000", 20, 9)
+	if top.R < 240 || top.G < 240 || top.B < 240 {
+		t.Errorf("letterboxed pixel = %#v, want the white page", top)
+	}
+	center := renderIconifyPixel(t, "mdi:render-wide", wide, "#FF0000", 20, 20)
+	if center.R > 20 || center.G < 240 || center.B > 20 {
+		t.Errorf("center pixel = %#v, want the artwork palette", center)
+	}
+}

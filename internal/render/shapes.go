@@ -513,7 +513,7 @@ func (st *drawState) icon(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Th
 	if ref, problem := icons.Resolve(library, name, weight); problem == "" {
 		if svg := ref.SVG(); svg != nil {
 			if ref.IsIconify() && ref.PreservesColors() {
-				p.Image(ref.PaletteSVG(c, float64(opacity)), r, ui.FillBox)
+				p.Image(ref.PaletteSVG(c, float64(opacity)), r, ui.Contain)
 			} else {
 				p.Icon(svg, r, WithAlpha(c, opacity))
 			}
