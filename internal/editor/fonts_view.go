@@ -128,3 +128,17 @@ func (cv *canvas) loadMissingFonts() {
 		cv.runOnMain(arrived)
 	}()
 }
+
+// loadIconifyIcons starts loading a design's remote Iconify artwork off the UI
+// thread; arrival invalidates and redraws through the session.
+func (cv *canvas) loadIconifyIcons() {
+	fetch, arrived := cv.IconifyLoad()
+	if fetch == nil {
+		return
+	}
+	go func() {
+		defer errorreport.RecoverAndRepanicWithTags("canvas.loadIconifyIcons", "editor")
+		fetch()
+		cv.runOnMain(arrived)
+	}()
+}

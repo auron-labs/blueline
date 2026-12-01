@@ -46,6 +46,10 @@ func (a *editorApp) iconPicker(c *ui.Context, e *ble.Expanded) {
 	if !known {
 		return
 	}
+	if icons.IsIconifyLibrary(lib.Value) {
+		components.Text(c, "Iconify icons use the public prefix:name form, such as mdi:home. Blueline loads them on demand; there is no Iconify search here yet.").FontSize(11).TextColor(p.muted).Wrap()
+		return
+	}
 
 	ui.TextInput(c.Key("icon-search"), &a.iconQuery).Placeholder("Search icons…").Label("Search icons")
 	if a.iconQuery == "" {

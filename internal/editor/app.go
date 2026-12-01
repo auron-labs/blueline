@@ -1579,6 +1579,7 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 		}
 		s.LoadDocumentFonts()
 		s.loadMissingFonts()
+		s.loadIconifyIcons()
 		s.InvalidateLayout()
 		appTools.LibraryReplaced(doc.Path(), s.Session)
 	})

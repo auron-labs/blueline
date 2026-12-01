@@ -21,7 +21,8 @@ declare module "blueline" {
     | "Material Symbols Outlined"
     | "Material Symbols Rounded"
     | "Material Symbols Sharp"
-    | "phosphor";
+    | "phosphor"
+    | "iconify";
 
   export interface NumberInput {
     type: "number";

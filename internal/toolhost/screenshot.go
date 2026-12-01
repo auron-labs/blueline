@@ -5,6 +5,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/session"
 	"errors"
 	"fmt"
 	"strings"
@@ -42,16 +43,21 @@ func (c *toolCall) screenshot() (any, error) {
 	if r := p.Region; r != nil {
 		region = &ble.Rect{X: r.X, Y: r.Y, W: r.Width, H: r.Height}
 	}
-	s, err := c.pickOrOpen(c.turn, p.FilePath)
+	var s *session.Session
+	c.env.OnMain(func() { s, err = c.pickOrOpen(c.turn, p.FilePath) })
 	if err != nil {
 		return nil, err
 	}
-	data, info, err := s.ScreenshotPNG(strings.TrimSpace(p.NodeID), p.Scale, region)
+	c.loadIconifyIcons(s)
+	var data []byte
+	var info map[string]any
+	nodeID := strings.TrimSpace(p.NodeID)
+	c.env.OnMain(func() { data, info, err = s.ScreenshotPNG(nodeID, p.Scale, region) })
 	if err != nil {
 		return nil, fmt.Errorf("get_screenshot: %w", err)
 	}
 	res := &ImageResult{Type: "image", MimeType: "image/png", Data: data, Info: info}
-	s.MarkAgent(false, strings.TrimSpace(p.NodeID))
+	c.env.OnMain(func() { s.MarkAgent(false, nodeID) })
 	res.Info["filePath"] = p.FilePath
 	return res, nil
 }

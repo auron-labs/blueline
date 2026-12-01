@@ -210,6 +210,7 @@ func exportAllForAgents(path, dir string, scale float64) (string, error) {
 		}
 		s := session.New(doc)
 		s.LoadMissingFonts()
+		s.LoadMissingIconifyIcons()
 		name := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(d.Name), "-"), "-")
 		if name == "" {
 			name = "design"

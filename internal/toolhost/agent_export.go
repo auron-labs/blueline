@@ -190,11 +190,14 @@ func (c *toolCall) exportForAgents() (any, error) {
 	if c.turn != nil && !c.turn.allowsFolder(dir) {
 		return nil, fmt.Errorf("export_for_agents: %s is outside this agent's scope: write inside %s", dir, c.turn.scopeName())
 	}
-	s, err := c.pickOrOpen(c.turn, p.FilePath)
+	var s *session.Session
+	c.env.OnMain(func() { s, err = c.pickOrOpen(c.turn, p.FilePath) })
 	if err != nil {
 		return nil, err
 	}
-	m, err := exportForAgents(s, p.FilePath, dir, defaultScreenshotScale)
+	c.loadIconifyIcons(s)
+	var m *agentManifest
+	c.env.OnMain(func() { m, err = exportForAgents(s, p.FilePath, dir, defaultScreenshotScale) })
 	if err != nil {
 		return nil, fmt.Errorf("export_for_agents: %w", err)
 	}

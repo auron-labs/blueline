@@ -206,3 +206,34 @@ export default defineScript({
 		t.Errorf("measured width = %v, want the wrap width", w)
 	}
 }
+
+func TestScriptIconifyNameIsValidatedWithoutLoading(t *testing.T) {
+	d, n, _ := scriptDesign(t, map[string]string{"scripts/main.ts": `
+import { defineScript, icon } from "blueline";
+export default defineScript({
+  generate() {
+    return { children: [{ type: "icon", icon: icon("mdi:home", "iconify"), width: 24, height: 24 }] };
+  },
+});`})
+	r := d.RunScript(n, EstimateMeasurer{})
+	if r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	if got := r.Children[0].Str("icon"); got != "mdi:home" {
+		t.Errorf("icon = %q", got)
+	}
+}
+
+func TestScriptRejectsMalformedIconifyName(t *testing.T) {
+	d, n, _ := scriptDesign(t, map[string]string{"scripts/main.ts": `
+import { defineScript, icon } from "blueline";
+export default defineScript({
+  generate() {
+    return { children: [{ type: "icon", icon: icon("mdi:Home", "iconify"), width: 24, height: 24 }] };
+  },
+});`})
+	err := d.RunScript(n, EstimateMeasurer{}).Err
+	if err == nil || !strings.Contains(err.Error(), "prefix:name") {
+		t.Fatalf("error = %v", err)
+	}
+}

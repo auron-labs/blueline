@@ -43,6 +43,7 @@ func (c *toolCall) executeTool() (any, error) {
 	if err != nil {
 		return result, err
 	}
+	c.startIconifyLoad(s)
 	return withScriptErrors(result, s), nil
 }
 
