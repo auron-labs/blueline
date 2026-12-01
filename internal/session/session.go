@@ -126,7 +126,11 @@ func (s *Session) invalidateEdited() {
 	}
 	for _, n := range layers {
 		s.edited[n] = true
-		delete(s.layerChecks, n)
+		// A layer that only moved is checked as it was: its findings and
+		// binding errors do not depend on where it is.
+		if !s.WS.MovedOnly(n) {
+			delete(s.layerChecks, n)
+		}
 	}
 	// EditedLayers omits removed layers; drop their checks too.
 	live := make(map[*ble.Node]bool, len(s.Doc.Children))
@@ -187,6 +191,9 @@ func (s *Session) Layout() *ble.LaidOut {
 type layerMarks struct {
 	components, slots []*ble.Expanded
 	fonts             []ble.FontUse
+	// overflow is the layer's overflow findings, once overflowSet.
+	overflow    []ble.BindingFinding
+	overflowSet bool
 }
 
 func (s *Session) gatherMarks(root *ble.Expanded, layer *ble.Node) *layerMarks {

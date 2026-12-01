@@ -12,14 +12,26 @@ import (
 )
 
 func missingDependencies(d *ble.Document, roots []*ble.Expanded, c *render.ImageCache) []string {
-	var out []string
+	return missingFiles(d, dependenciesOf(d, roots), c)
+}
+
+// dependency is a file a design loads: a script's, or an image fill's, with
+// the error resolving its URL, if any.
+type dependency struct {
+	uri   string
+	image bool
+	err   error
+}
+
+// dependenciesOf lists the files d loads, once each: its scripts, then the
+// image fills of the laid-out roots.
+func dependenciesOf(d *ble.Document, roots []*ble.Expanded) []dependency {
+	var out []dependency
 	seen := map[string]bool{}
 	d.EachNode(func(n *ble.Node) bool {
 		if uri := n.Str("scriptUri"); uri != "" && !seen[uri] {
 			seen[uri] = true
-			if path, err := d.ResolveURI(uri); err != nil || fileMissing(path) {
-				out = append(out, uri)
-			}
+			out = append(out, dependency{uri: uri})
 		}
 		return true
 	})
@@ -39,12 +51,7 @@ func missingDependencies(d *ble.Document, roots []*ble.Expanded, c *render.Image
 					continue
 				}
 				seen[uri] = true
-				if err == nil && c != nil {
-					_, _, err = c.Info(d, uri)
-				}
-				if err != nil || fileMissing(uri) {
-					out = append(out, uri)
-				}
+				out = append(out, dependency{uri: uri, image: true, err: err})
 			}
 		}
 		for _, child := range e.Children {
@@ -57,8 +64,40 @@ func missingDependencies(d *ble.Document, roots []*ble.Expanded, c *render.Image
 	return out
 }
 
+// missingFiles is the URLs of deps that cannot be loaded now.
+func missingFiles(d *ble.Document, deps []dependency, c *render.ImageCache) []string {
+	var out []string
+	for _, dep := range deps {
+		if !dep.image {
+			if path, err := d.ResolveURI(dep.uri); err != nil || fileMissing(path) {
+				out = append(out, dep.uri)
+			}
+			continue
+		}
+		err := dep.err
+		if err == nil && c != nil {
+			_, _, err = c.Info(d, dep.uri)
+		}
+		if err != nil || fileMissing(dep.uri) {
+			out = append(out, dep.uri)
+		}
+	}
+	return out
+}
+
+// missingDependencies is missingDependencies for the canvas's design. The
+// files it loads are listed again only when the layout changes; whether they
+// are there is checked on every call.
+func (s *canvas) missingDependencies() []string {
+	laid := s.layout()
+	if !s.depsSet || s.depsGen != s.LayoutGen() {
+		s.deps, s.depsGen, s.depsSet = dependenciesOf(s.Doc, laid.Roots), s.LayoutGen(), true
+	}
+	return missingFiles(s.Doc, s.deps, s.Images())
+}
+
 func (s *canvas) reportMissingFiles() {
-	missing := missingDependencies(s.Doc, s.layout().Roots, s.Images())
+	missing := s.missingDependencies()
 	if len(missing) == 0 {
 		return
 	}

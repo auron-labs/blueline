@@ -615,6 +615,17 @@ const overflowTolerance = 0.5
 // so they spill out of it. A clipping frame hides what passes its edge on
 // purpose, so it is not reported.
 func (l *LaidOut) OverflowFindings() []BindingFinding {
+	by := make([][]BindingFinding, len(l.Roots))
+	for i, root := range l.Roots {
+		by[i] = l.RootOverflowFindings(root)
+	}
+	return slices.Concat(by...)
+}
+
+// RootOverflowFindings is OverflowFindings for one of l.Roots. They depend
+// only on the root's own boxes, so a root that a later Relayout keeps keeps
+// its findings too.
+func (l *LaidOut) RootOverflowFindings(root *Expanded) []BindingFinding {
 	var findings []BindingFinding
 	var walk func(e *Expanded)
 	walk = func(e *Expanded) {
@@ -667,9 +678,7 @@ func (l *LaidOut) OverflowFindings() []BindingFinding {
 			"content of %q (%s) extends past it on the %s (%s); let it fit its content (\"fit_content\"), make it larger, or shrink or wrap the content",
 			e.Name(), id, past, strings.Join(spilling, ", "))})
 	}
-	for _, root := range l.Roots {
-		walk(root)
-	}
+	walk(root)
 	return findings
 }
 

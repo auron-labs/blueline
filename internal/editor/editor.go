@@ -52,9 +52,16 @@ type canvas struct {
 
 	drag *gesture
 
-	hoverPt  P    // last pointer position, screen space
-	altHeld  bool // Alt was down at the last pointer or key event
-	deepHeld bool // ⌘ was down at the last pointer or key event
+	hoverPt   P    // last pointer position, screen space
+	altHeld   bool // Alt was down at the last pointer or key event
+	deepHeld  bool // ⌘ was down at the last pointer or key event
+	selColors selectionColorsCache
+	labels    labelFits // board labels as shortened to fit
+	// deps are the files the design loads, listed for layout generation
+	// depsGen once depsSet.
+	deps    []dependency
+	depsGen uint64
+	depsSet bool
 	// hover is what a click at the pointer would select, layerHover the row
 	// under the pointer in the Layers panel; expanded paths, "" none.
 	hover      string
@@ -158,6 +165,7 @@ type gesture struct {
 	drawR       ble.Rect
 	guides      []guide
 	spacing     []spacingMark // equal-gap indicators shown while moving
+	snap        *snapTargets  // what a move snaps to, kept between its steps
 	// reorder gesture: the path of the dragged auto-layout child, the index
 	// MoveNode takes, and the insertion line (document space, zero thickness
 	// along the parent's main axis)
@@ -1088,51 +1096,18 @@ func (s *canvas) drawnOverlaps(e *ble.Expanded, r ble.Rect) bool {
 
 func (cv *canvas) snapDelta(g *gesture, dx, dy float64) (float64, float64) {
 	var moving ble.Rect
-	for _, b := range g.baseBox {
-		moving = b
+	var id string
+	for path, b := range g.baseBox {
+		id, moving = path, b
 	}
 	moving.X += dx
 	moving.Y += dy
 	cx := &snapAxis{tol: 6 / cv.zoom}
 	cy := &snapAxis{tol: 6 / cv.zoom}
-	var all []*ble.Expanded
-	var gather func(list []*ble.Expanded)
-	gather = func(list []*ble.Expanded) {
-		for _, e := range list {
-			all = append(all, e)
-			gather(e.Children)
-		}
-	}
-	gather(cv.layout().Roots)
-	for _, e := range all {
-		if _, skip := g.baseBox[e.Path()]; skip {
-			continue
-		}
-		// skip descendants of a moving node
-		skip := false
-		for cur := e; cur != nil; cur = cur.Parent {
-			if _, ok := g.baseBox[cur.Path()]; ok {
-				skip = true
-			}
-		}
-		if skip {
-			continue
-		}
-		b, ok := cv.layout().Boxes[e]
-		if !ok {
-			continue
-		}
-		for _, edge := range [3]float64{b.X, b.X + b.W/2, b.X + b.W} {
-			for _, m := range [3]float64{moving.X, moving.X + moving.W/2, moving.X + moving.W} {
-				cx.consider(m, edge)
-			}
-		}
-		for _, edge := range [3]float64{b.Y, b.Y + b.H/2, b.Y + b.H} {
-			for _, m := range [3]float64{moving.Y, moving.Y + moving.H/2, moving.Y + moving.H} {
-				cy.consider(m, edge)
-			}
-		}
-	}
+	laid := cv.layout()
+	mx := [3]float64{moving.X, moving.X + moving.W/2, moving.X + moving.W}
+	my := [3]float64{moving.Y, moving.Y + moving.H/2, moving.Y + moving.H}
+	cv.snapTargetsFor(g, laid, id).snap(laid, mx, my, cx, cy)
 	sibs := cv.siblingBoxes(g)
 	spX := equalSpacingSnap(moving, sibs, true, cx.tol)
 	spY := equalSpacingSnap(moving, sibs, false, cx.tol)
@@ -1187,13 +1162,6 @@ type snapAxis struct {
 	delta float64
 	at    float64
 	ok    bool
-}
-
-func (s *snapAxis) consider(from, to float64) {
-	d := to - from
-	if math.Abs(d) <= s.tol && (!s.ok || math.Abs(d) < math.Abs(s.delta)) {
-		s.ok, s.delta, s.at = true, d, to
-	}
 }
 
 func (cv *canvas) drop(pt P, ev ui.InputEvent) {
