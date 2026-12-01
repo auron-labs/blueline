@@ -4,7 +4,11 @@ package toolhost
 // load plan and the rendering/checking that use session state stay on the UI
 // thread; only the network fetch runs in the off-UI tool body.
 
-import "blueline/internal/session"
+import (
+	"blueline/internal/session"
+
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
+)
 
 func (c *toolCall) loadIconifyIcons(s *session.Session) {
 	var fetch, arrived func()
@@ -30,6 +34,7 @@ func (c *toolCall) startIconifyLoad(s *session.Session) {
 		return
 	}
 	go func() {
+		defer errorreport.RecoverAndRepanicWithTags("toolCall.startIconifyLoad", "toolhost")
 		fetch()
 		if arrived != nil {
 			c.env.OnMain(arrived)

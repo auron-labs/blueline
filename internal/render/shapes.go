@@ -510,17 +510,17 @@ func (st *drawState) icon(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Th
 	if !ok {
 		c = ui.RGB(32, 36, 48)
 	}
-	c = WithAlpha(c, opacity)
 	if ref, problem := icons.Resolve(library, name, weight); problem == "" {
 		if svg := ref.SVG(); svg != nil {
 			if ref.IsIconify() && ref.PreservesColors() {
-				p.Image(ref.OpacitySVG(float64(opacity)), r, ui.FillBox)
+				p.Image(ref.PaletteSVG(c, float64(opacity)), r, ui.FillBox)
 			} else {
-				p.Icon(svg, r, c)
+				p.Icon(svg, r, WithAlpha(c, opacity))
 			}
 			return
 		}
 	}
+	c = WithAlpha(c, opacity)
 	p.StrokeDashed(r, c, max(st.px(2), r.W/12), st.px(1.5))
 	span := ui.Span{Text: "?", Size: r.H / 2, Color: c}
 	w, _ := p.MeasureText(0, span)

@@ -1541,6 +1541,13 @@ func (a *editorApp) importMenu(m *ui.Menu) {
 	pick("Import SVG…", []string{"svg"}, s.ImportSVGFile)
 }
 
+func canvasAfterEdit(cv *canvas, changed func()) func() {
+	return func() {
+		changed()
+		cv.loadIconifyIcons()
+	}
+}
+
 func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	s := newCanvas(designContent(doc))
 	s.Status = startupNotice
@@ -1558,7 +1565,7 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	trackUndoHistory(s.WS, doc)
 	doc.OnClosed(func() { openWorkspaces.Delete(s.WS.Doc) })
 	s.Save = doc.Save
-	s.AfterEdit = doc.Changed
+	s.AfterEdit = canvasAfterEdit(s, doc.Changed)
 	doc.OnStateChange(func(st mygo.DocumentState) {
 		s.WS.Dirty = st.Edited
 		if st.Path != "" {

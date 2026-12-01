@@ -12,7 +12,7 @@ func (s *Session) CheckFindings() []ble.BindingFinding {
 		var bindings, icons, quality []ble.BindingFinding
 		var check *ble.BindingCheck
 		laid := s.Layout()
-		for i, n := range s.Doc.Children {
+		for i, n := range laid.Layers() {
 			c := s.layerCheck(n)
 			if !c.findingsSet {
 				if check == nil {

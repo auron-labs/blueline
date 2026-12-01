@@ -32,14 +32,23 @@ func backdateIconifyAttempt(name string, age time.Duration) {
 
 func iconifySession(t *testing.T, name string, copies int) *Session {
 	t.Helper()
+	names := make([]string, copies)
+	for i := range names {
+		names[i] = name
+	}
+	return iconifySessionNames(t, names)
+}
+
+func iconifySessionNames(t *testing.T, names []string) *Session {
+	t.Helper()
 	var nodes strings.Builder
-	for i := range copies {
+	for i, name := range names {
 		if i > 0 {
 			nodes.WriteByte(',')
 		}
 		fmt.Fprintf(&nodes, `{"id":"icon-%d","type":"icon","x":%d,"y":0,"width":24,"height":24,"library":"iconify","icon":%q}`, i, i*30, name)
 	}
-	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","layout":"none","x":0,"y":0,"width":200,"height":40,"children":[`+nodes.String()+`]}]}`), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","layout":"none","x":0,"y":0,"width":240,"height":40,"children":[`+nodes.String()+`]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,5 +265,38 @@ export default defineScript({
 	}
 	if _, problem := icons.Lookup("iconify", "mdi:generated", 0); problem != "" {
 		t.Errorf("script-generated icon did not load: %s", problem)
+	}
+}
+
+func TestIconifyFetchesInOneLoadRunTogether(t *testing.T) {
+	prepareIconifyTest(t)
+	var requests, active, mostActive atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		now := active.Add(1)
+		for {
+			seen := mostActive.Load()
+			if now <= seen || mostActive.CompareAndSwap(seen, now) {
+				break
+			}
+		}
+		time.Sleep(30 * time.Millisecond)
+		active.Add(-1)
+		w.Header().Set("Content-Type", "image/svg+xml")
+		fmt.Fprint(w, testIconifySVG)
+	}))
+	t.Cleanup(server.Close)
+	prev := IconifyAPI
+	IconifyAPI = server.URL
+	t.Cleanup(func() { IconifyAPI = prev })
+
+	names := []string{"mdi:parallel-one", "mdi:parallel-two", "mdi:parallel-three", "mdi:parallel-four"}
+	s := iconifySessionNames(t, names)
+	s.LoadMissingIconifyIcons()
+	if requests.Load() != int32(len(names)) {
+		t.Errorf("%d requests, want %d", requests.Load(), len(names))
+	}
+	if mostActive.Load() < 2 {
+		t.Errorf("at most %d requests were active together", mostActive.Load())
 	}
 }

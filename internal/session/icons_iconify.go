@@ -28,8 +28,9 @@ import (
 var IconifyAPI = "https://api.iconify.design"
 
 const (
-	maxIconifySVGBytes  = 512 << 10
-	iconifyFetchTimeout = 10 * time.Second
+	maxIconifySVGBytes      = 512 << 10
+	iconifyFetchTimeout     = 10 * time.Second
+	iconifyFetchConcurrency = 4
 )
 
 // iconifyRetryAfter is how long a transient failure is left alone in this run.
@@ -217,16 +218,35 @@ func (s *Session) IconifyLoad() (fetch, arrived func()) {
 	fetch = func() {
 		// Finish every owned request before waiting on another session's. Two
 		// designs can scan the same icons in opposite orders; waiting first could
-		// otherwise deadlock them.
+		// otherwise deadlock them. Owned requests run together because a headless
+		// load of several uncached icons must not cost one network timeout each.
+		var owned []pendingIconify
 		for _, p := range pending {
-			if !p.owner {
-				continue
+			if p.owner {
+				owned = append(owned, p)
 			}
-			err := downloadIconify(p.name)
-			if err != nil {
-				icons.FailIconifyLoad(p.name, err.Error(), errors.Is(err, errIconifyNotServed))
+		}
+		if len(owned) > 0 {
+			jobs := make(chan pendingIconify, len(owned))
+			var wg sync.WaitGroup
+			for range min(iconifyFetchConcurrency, len(owned)) {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for p := range jobs {
+						err := downloadIconify(p.name)
+						if err != nil {
+							icons.FailIconifyLoad(p.name, err.Error(), errors.Is(err, errIconifyNotServed))
+						}
+						finishIconifyAttempt(p.name, p.attempt, err)
+					}
+				}()
 			}
-			finishIconifyAttempt(p.name, p.attempt, err)
+			for _, p := range owned {
+				jobs <- p
+			}
+			close(jobs)
+			wg.Wait()
 		}
 		for _, p := range pending {
 			if !p.owner {

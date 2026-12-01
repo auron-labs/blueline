@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,7 +47,12 @@ type iconifyArtwork struct {
 	svg            *ui.SVG
 	drawing        Drawing
 	preserveColors bool
-	opacitySVGs    sync.Map // per-thousandth opacity to SVG, for palette rendering
+	variantSVGs    sync.Map // iconifyVariantKey to SVG, for palette rendering
+}
+
+type iconifyVariantKey struct {
+	r, g, b, a uint8
+	opacity    uint32
 }
 
 type iconifyEntry struct {
@@ -177,32 +183,51 @@ func (r Ref) iconifyArtwork() *iconifyArtwork {
 	return entry.artwork
 }
 
-// OpacitySVG returns artwork for a palette icon drawn at opacity. Palette
-// icons render through Painter.Image, whose own opacity state rendering cannot
-// set, so the alpha is part of the vector artwork instead. Monotone icons do
-// not need this: Painter.Icon multiplies their tint.
-func (r Ref) OpacitySVG(opacity float64) *ui.SVG {
+// PaletteSVG returns artwork for a palette icon with currentColor bound to
+// current and the node's opacity baked in. Palette icons render through
+// Painter.Image, whose own opacity state rendering cannot set, so the alpha is
+// part of the vector artwork instead. Monotone icons do not need this:
+// Painter.Icon multiplies their tint.
+func (r Ref) PaletteSVG(current ui.Color, opacity float64) *ui.SVG {
 	artwork := r.iconifyArtwork()
-	if artwork == nil || opacity >= 1 {
-		if artwork == nil {
-			return nil
-		}
+	if artwork == nil {
+		return nil
+	}
+	usesCurrent := artwork.drawing.UsesCurrentColor
+	if opacity >= 1 && !usesCurrent {
 		return artwork.svg
 	}
 	if opacity < 0 {
 		opacity = 0
 	}
-	key := uint32(math.Round(opacity * 1000))
-	if cached, ok := artwork.opacitySVGs.Load(key); ok {
+	key := iconifyVariantKey{opacity: uint32(math.Round(opacity * 1000))}
+	if usesCurrent {
+		key.r, key.g, key.b, key.a = current.R, current.G, current.B, current.A
+	}
+	if cached, ok := artwork.variantSVGs.Load(key); ok {
 		return cached.(*ui.SVG)
 	}
-	data := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="%s"><g opacity="%g">%s</g></svg>`, artwork.drawing.ViewBox, float64(key)/1000, artwork.drawing.Inner)
+	inner := artwork.drawing.Inner
+	if usesCurrent {
+		inner = recolorXMLCurrentColor(inner, iconifySVGColor(current))
+	}
+	if opacity < 1 {
+		inner = fmt.Sprintf(`<g opacity="%g">%s</g>`, float64(key.opacity)/1000, inner)
+	}
+	data := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="%s">%s</svg>`, artwork.drawing.ViewBox, inner)
 	svg, err := ui.ParseSVG([]byte(data))
 	if err != nil {
 		return artwork.svg
 	}
-	cached, _ := artwork.opacitySVGs.LoadOrStore(key, svg)
+	cached, _ := artwork.variantSVGs.LoadOrStore(key, svg)
 	return cached.(*ui.SVG)
+}
+
+func iconifySVGColor(c ui.Color) string {
+	if c.A == 255 {
+		return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
+	}
+	return fmt.Sprintf("rgba(%d,%d,%d,%.3f)", c.R, c.G, c.B, float64(c.A)/255)
 }
 
 // PreservesColors reports whether the icon's own palette is part of the
@@ -319,8 +344,9 @@ func validViewBox(value string) bool {
 
 // extractInnerSVG returns the root element's contents. RawToken keeps namespace
 // prefixes; the document has already been validated strictly by strictSVGViewBox.
-// Script-like content and event or javascript: URL attributes do not belong in
-// artwork and are omitted.
+// Script-like, animated and document-global style content does not belong in
+// artwork and is omitted, as are event handlers and links or resources outside
+// the artwork itself.
 func extractInnerSVG(data []byte) (string, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	inside := false
@@ -386,7 +412,8 @@ func extractInnerSVG(data []byte) (string, error) {
 
 func omittedSVGElement(local string) bool {
 	switch strings.ToLower(local) {
-	case "script", "foreignobject", "iframe", "object", "embed":
+	case "script", "foreignobject", "iframe", "object", "embed", "style",
+		"animate", "animatemotion", "animatetransform", "set":
 		return true
 	}
 	return false
@@ -401,9 +428,13 @@ func writeXMLName(out *strings.Builder, name xml.Name) {
 }
 
 func writeXMLStart(out *strings.Builder, start xml.StartElement) {
+	writeXMLStartAttrs(out, start, start.Attr)
+}
+
+func writeXMLStartAttrs(out *strings.Builder, start xml.StartElement, attrs []xml.Attr) {
 	out.WriteByte('<')
 	writeXMLName(out, start.Name)
-	for _, attr := range start.Attr {
+	for _, attr := range attrs {
 		if omittedXMLAttribute(attr) {
 			continue
 		}
@@ -421,13 +452,97 @@ func omittedXMLAttribute(attr xml.Attr) bool {
 	if strings.HasPrefix(local, "on") {
 		return true
 	}
-	return local == "href" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(attr.Value)), "javascript:")
+	if local == "href" {
+		value := strings.ToLower(strings.TrimSpace(attr.Value))
+		return !strings.HasPrefix(value, "#") && !strings.HasPrefix(value, "data:image/")
+	}
+	return (local == "style" || paintAttribute(local)) && externalXMLURL(attr.Value)
+}
+
+// externalXMLURL reports whether a CSS value takes a resource outside the
+// artwork. Fragment URLs name gradients, clips and reusable shapes inside the
+// SVG; other URLs are links or external resources, not icon artwork.
+func externalXMLURL(value string) bool {
+	lower := strings.ToLower(value)
+	for pos := 0; ; {
+		i := strings.Index(lower[pos:], "url(")
+		if i < 0 {
+			return false
+		}
+		i += pos + len("url(")
+		for i < len(value) && (value[i] == ' ' || value[i] == '\t' || value[i] == '\n' || value[i] == '\r') {
+			i++
+		}
+		if i < len(value) && (value[i] == '\'' || value[i] == '"') {
+			i++
+		}
+		for i < len(value) && (value[i] == ' ' || value[i] == '\t' || value[i] == '\n' || value[i] == '\r') {
+			i++
+		}
+		if i >= len(value) || value[i] != '#' {
+			return true
+		}
+		pos = i
+	}
 }
 
 func writeXMLEnd(out *strings.Builder, end xml.EndElement) {
 	out.WriteString("</")
 	writeXMLName(out, end.Name)
 	out.WriteByte('>')
+}
+
+var currentColorPattern = regexp.MustCompile(`(?i)currentcolor`)
+
+// recolorXMLCurrentColor returns inner with currentColor paint replaced by
+// replacement. The fragment comes from extractInnerSVG, so re-encoding it with
+// the same writer preserves its namespaces and sanitisation.
+func recolorXMLCurrentColor(inner, replacement string) string {
+	decoder := xml.NewDecoder(strings.NewReader(inner))
+	var out strings.Builder
+	for {
+		tok, err := decoder.RawToken()
+		if errors.Is(err, io.EOF) {
+			return out.String()
+		}
+		if err != nil {
+			return inner
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			writeXMLStartAttrs(&out, t, recoloredXMLAttributes(t.Attr, replacement))
+		case xml.EndElement:
+			writeXMLEnd(&out, t)
+		case xml.CharData:
+			out.WriteString(escapeXMLText(string(t)))
+		case xml.Comment:
+			out.WriteString("<!--" + string(t) + "-->")
+		}
+	}
+}
+
+func recoloredXMLAttributes(attrs []xml.Attr, replacement string) []xml.Attr {
+	var out []xml.Attr
+	for i, attr := range attrs {
+		local := strings.ToLower(attr.Name.Local)
+		value := attr.Value
+		if paintAttribute(local) && strings.EqualFold(strings.TrimSpace(value), "currentcolor") {
+			value = replacement
+		} else if local == "style" {
+			value = currentColorPattern.ReplaceAllString(value, replacement)
+		}
+		if value == attr.Value {
+			continue
+		}
+		if out == nil {
+			out = append([]xml.Attr{}, attrs...)
+		}
+		out[i].Value = value
+	}
+	if out != nil {
+		return out
+	}
+	return attrs
 }
 
 var (

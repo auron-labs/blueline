@@ -53,3 +53,15 @@ func TestPaletteIconifyFollowsNodeOpacity(t *testing.T) {
 		t.Errorf("half-opacity green over white = %#v", got)
 	}
 }
+
+func TestMixedPaletteIconifyBindsCurrentColorToFill(t *testing.T) {
+	const mixed = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="0" y="0" width="12" height="24" fill="#00FF00"/><rect x="12" y="0" width="12" height="24" fill="currentColor"/></svg>`
+	left := renderIconifyPixel(t, "mdi:render-mixed", mixed, "#FF0000", 10, 20)
+	if left.R > 20 || left.G < 240 || left.B > 20 {
+		t.Errorf("fixed-colour pixel = %#v, want the artwork green", left)
+	}
+	right := renderIconifyPixel(t, "mdi:render-mixed", mixed, "#FF0000", 30, 20)
+	if right.R < 240 || right.G > 20 || right.B > 20 {
+		t.Errorf("currentColor pixel = %#v, want the node fill", right)
+	}
+}

@@ -14,6 +14,7 @@ const toolhostIconifySVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 
 func TestHeadlessExecutePreloadsIconifyForCheckAndScreenshot(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
