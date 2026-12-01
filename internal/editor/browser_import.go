@@ -12,7 +12,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	_ "embed"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -25,9 +24,6 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
-
-//go:embed dom_pick.js
-var domPickJS string
 
 const pickPollInterval = 150 * time.Millisecond
 
@@ -286,7 +282,7 @@ func (a *editorApp) endPick(token string, err error) {
 // an element (true), cancels, or the page changes under it. ctx ends the
 // pick from the app's side.
 func pickElement(ctx context.Context, page *mygo.Page, token string) (picked bool, err error) {
-	if _, err := page.EvalContext(ctx, fmt.Sprintf("(%s)(%q)", domPickJS, token)); err != nil {
+	if _, err := page.EvalContext(ctx, fmt.Sprintf("(%s)(%q)", toolhost.DOMPickScript(), token)); err != nil {
 		return false, fmt.Errorf("could not start picking: %w", err)
 	}
 	ticker := time.NewTicker(pickPollInterval)

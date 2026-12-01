@@ -4,6 +4,7 @@
   --color-accent-hover: #2450CC;
   --color-accent-on-accent: #FFFFFF;
   --color-border-default: #CBD1DB;
+  --color-border-strong: #B4BAC6;
   --color-status-danger: #D93636;
   --color-surface-page: #F6F7F9;
   --color-surface-panel: #FFFFFF;
@@ -27,6 +28,7 @@
     --color-accent-hover: #6B93FF;
     --color-accent-on-accent: #0E0E10;
     --color-border-default: #26262A;
+    --color-border-strong: #34343A;
     --color-status-danger: #FF6B6B;
     --color-surface-page: #0E0E10;
     --color-surface-panel: #141416;
@@ -69,6 +71,15 @@ form[hidden], div[hidden] {
 
 #new-design[hidden] {
   display: none;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.actions button {
+  flex: 1;
 }
 
 label {
@@ -133,6 +144,10 @@ input {
   mask-size: contain;
 }
 
+button {
+  cursor: pointer;
+}
+
 button[type="submit"] {
   display: flex;
   align-items: center;
@@ -154,6 +169,25 @@ button[type="submit"]:hover:not(:disabled) {
 }
 
 button[type="submit"]:disabled {
+  cursor: default;
+  opacity: 0.64;
+}
+
+#pick-element {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--type-body-size);
+  font-weight: var(--type-body-medium-weight);
+}
+
+#pick-element:disabled {
   cursor: default;
   opacity: 0.64;
 }

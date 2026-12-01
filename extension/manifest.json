@@ -2,11 +2,11 @@
   "manifest_version": 3,
   "name": "Blueline",
   "version": "0.1.0",
-  "description": "Send the current page to Blueline as editable layers.",
+  "description": "Send the current page or a picked element to Blueline as editable layers.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": ["http://127.0.0.1:7421/*"],
   "action": {
-    "default_title": "Send page to Blueline",
+    "default_title": "Send to Blueline",
     "default_popup": "popup/index.html"
   },
   "chromium:background": { "service_worker": "background.ts" },
