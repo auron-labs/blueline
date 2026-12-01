@@ -3,7 +3,7 @@ betterleaks = "1.10.0"
 bun = "1.4.4"
 go = "1.27.3"
 golangci-lint = "2.15.0"
-hk = { version = "2.12.0", workflow = "release.yml" }
+hk = "2.12.0"
 "npm:@ls-lint/ls-lint" = { version = "2.3.2", lazy = true }
 node = "24.22.2"
 pkl = "0.33.0"
