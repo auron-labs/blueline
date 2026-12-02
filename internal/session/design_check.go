@@ -3,6 +3,7 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/icons"
+	"reflect"
 	"strings"
 )
 
@@ -11,21 +12,21 @@ func (s *Session) CheckFindings() []ble.BindingFinding {
 	if !s.derived.findingsSet {
 		var bindings, icons, quality []ble.BindingFinding
 		var check *ble.BindingCheck
-		for _, n := range s.Doc.Children {
+		laid := s.Layout()
+		for _, n := range laid.Layers() {
 			c := s.layerCheck(n)
 			if !c.findingsSet {
 				if check == nil {
 					check = s.Doc.NewBindingCheck()
 				}
-				c.bindings, c.icons, c.quality = check.Layer(n), s.iconFindings(n), s.Doc.LayerQuality(n)
+				c.bindings, c.quality = check.Layer(n), s.Doc.LayerQuality(n)
 				c.findingsSet = true
 			}
 			bindings = append(bindings, c.bindings...)
-			icons = append(icons, c.icons...)
 			quality = append(quality, c.quality...)
 		}
+		icons = s.iconFindings(laid)
 		findings := append(append([]ble.BindingFinding{}, bindings...), icons...)
-		laid := s.Layout()
 		findings = append(findings, laid.OverflowFindings()...)
 		findings = append(findings, laid.OverlapFindings()...)
 		findings = append(findings, quality...)
@@ -37,24 +38,92 @@ func (s *Session) CheckFindings() []ble.BindingFinding {
 	return append([]ble.BindingFinding{}, s.derived.findings...)
 }
 
-func (s *Session) iconFindings(root *ble.Node) []ble.BindingFinding {
-	var findings []ble.BindingFinding
-	root.Each(func(n *ble.Node) bool {
-		if n.Type != "icon" {
-			return true
+func unchangedInstanceIcon(e *ble.Expanded) bool {
+	if e.Ref == nil || e.Source == nil || e.Source == e.Node {
+		return false
+	}
+	prefix := ""
+	if i := strings.LastIndexByte(e.Ref.RefID(), ':'); i >= 0 {
+		prefix = e.Ref.RefID()[:i+1]
+	}
+	for _, prop := range []string{"icon", "library"} {
+		instanceValue, instanceHas := e.Node.Get(prop)
+		originValue, originHas := e.Source.Get(prop)
+		if instanceHas != originHas {
+			return false
 		}
-		name, _ := s.Doc.EvalStr(n, "icon", nil)
-		library, _ := s.Doc.EvalStr(n, "library", nil)
-		weight, _ := s.Doc.EvalNum(n, "weight", nil)
-		if _, problem := icons.Lookup(library, name, weight); problem != "" {
-			if lib, ok := icons.FindLibrary(library); ok {
-				if similar := icons.Similar(lib, name); len(similar) > 0 {
-					problem += "; similar: " + strings.Join(similar, ", ")
+		if !instanceHas {
+			continue
+		}
+		if prefix != "" {
+			originValue = ble.MapVariableRefs(originValue, func(name string) string { return prefix + name })
+		}
+		if !reflect.DeepEqual(instanceValue, originValue) {
+			return false
+		}
+	}
+	return true
+}
+
+type iconFindingKey struct {
+	source                 *ble.Node
+	library, name, problem string
+}
+
+type iconFindingCandidate struct {
+	key       iconFindingKey
+	finding   ble.BindingFinding
+	inherited bool
+}
+
+func (s *Session) iconFindings(laid *ble.LaidOut) []ble.BindingFinding {
+	var candidates []iconFindingCandidate
+	documentKeys := map[iconFindingKey]bool{}
+	var walk func(e *ble.Expanded)
+	walk = func(e *ble.Expanded) {
+		if e.Node.Type == "icon" {
+			theme := s.Doc.ThemeAt(e)
+			name, _ := s.Doc.EvalStr(e.Node, "icon", theme)
+			library, _ := s.Doc.EvalStr(e.Node, "library", theme)
+			if _, problem := icons.Lookup(library, name); problem != "" {
+				id := e.Node.ID
+				if e.Ref != nil && e.Node.ID != e.Ref.ID {
+					id = e.Path()
+				}
+				source := e.Source
+				if source == nil {
+					source = e.Node
+				}
+				key := iconFindingKey{source: source, library: library, name: name, problem: problem}
+				candidates = append(candidates, iconFindingCandidate{
+					key:       key,
+					finding:   ble.BindingFinding{NodeID: id, Property: "icon", Kind: ble.FindingUnknownIcon, Value: name, Problem: problem},
+					inherited: unchangedInstanceIcon(e),
+				})
+				if e.Ref == nil {
+					documentKeys[key] = true
 				}
 			}
-			findings = append(findings, ble.BindingFinding{NodeID: n.ID, Property: "icon", Kind: ble.FindingUnknownIcon, Value: name, Problem: problem})
 		}
-		return true
-	})
+		for _, child := range e.Children {
+			walk(child)
+		}
+	}
+	for _, root := range laid.Roots {
+		walk(root)
+	}
+	var findings []ble.BindingFinding
+	inheritedSeen := map[iconFindingKey]bool{}
+	for _, candidate := range candidates {
+		if !candidate.inherited {
+			findings = append(findings, candidate.finding)
+			continue
+		}
+		if documentKeys[candidate.key] || inheritedSeen[candidate.key] {
+			continue
+		}
+		inheritedSeen[candidate.key] = true
+		findings = append(findings, candidate.finding)
+	}
 	return findings
 }

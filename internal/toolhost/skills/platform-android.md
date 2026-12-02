@@ -33,7 +33,7 @@ Every target is at least 48 × 48 dp, with 8 dp or more between targets.
 
 - Buttons are filled, tonal, outlined or text, by emphasis. Also chips, switches, bottom sheets, Material dialogs, and the navigation bar, rail and drawer.
 - Passing feedback is a snackbar, with an action when one helps. A dialog is only for a decision that must interrupt.
-- Icons: `Material Symbols Outlined` or `Material Symbols Rounded` (`execute.md`), one of them throughout.
+- Icons: the `material-symbols` set (`execute.md`), outlined (`-outline`) or rounded (`-outline-rounded`) throughout.
 
 ## The same screen on iOS
 

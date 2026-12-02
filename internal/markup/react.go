@@ -7,6 +7,7 @@ import (
 	"blueline/internal/ble"
 	"bytes"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"html"
 	"maps"
@@ -210,7 +211,7 @@ var reactUnitless = map[string]bool{
 }
 
 var (
-	numberValue = regexp.MustCompile(`^-?\d+(\.\d+)?$`)
+	numberValue = regexp.MustCompile(`^-?(\d+(\.\d+)?|\.\d+)$`)
 	pixelValue  = regexp.MustCompile(`^(-?\d+(\.\d+)?)px$`)
 )
 
@@ -239,13 +240,190 @@ func jsTemplate(s string) string {
 	return "`\n" + s + "`"
 }
 
-var hyphenAttr = regexp.MustCompile(`(\s)([a-z]+(?:-[a-z]+)+)=`)
-
 func reactAttr(name string) string {
 	if strings.HasPrefix(name, "data-") || strings.HasPrefix(name, "aria-") {
 		return name
 	}
 	return camelCase(name)
+}
+
+func jsxifyXMLFragment(inner string) string {
+	parts, err := parseXMLFragment(inner)
+	if err != nil {
+		return ""
+	}
+	var out strings.Builder
+	for _, part := range parts {
+		writeXMLPartAsJSX(&out, part)
+	}
+	return out.String()
+}
+
+func writeXMLPartAsJSX(out *strings.Builder, part *xmlPart) {
+	if part.kind == xmlTextPart {
+		out.WriteString("{" + jsString(part.text) + "}")
+		return
+	}
+	if part.kind != xmlElementPart {
+		return
+	}
+	out.WriteByte('<')
+	out.WriteString(part.name.Local)
+	for _, attr := range part.attrs {
+		name, ok := jsxAttrName(attr)
+		if !ok {
+			continue
+		}
+		if attr.Name.Space == "" && attr.Name.Local == "style" {
+			if style := reactStyleObject(attr.Value); style != "" {
+				out.WriteByte(' ')
+				out.WriteString(style)
+			}
+			continue
+		}
+		out.WriteByte(' ')
+		out.WriteString(name)
+		out.WriteByte('=')
+		out.WriteString(jsxAttrValue(attr.Value))
+	}
+	if len(part.children) == 0 {
+		out.WriteString(" />")
+		return
+	}
+	out.WriteByte('>')
+	for _, child := range part.children {
+		writeXMLPartAsJSX(out, child)
+	}
+	out.WriteString("</")
+	out.WriteString(part.name.Local)
+	out.WriteByte('>')
+}
+
+func jsxAttrName(attr xml.Attr) (string, bool) {
+	if attr.Name.Local == "xmlns" || attr.Name.Space == "xmlns" {
+		return "", false
+	}
+	name := attr.Name.Local
+	if attr.Name.Space != "" {
+		name = attr.Name.Space + "-" + name
+	}
+	if attr.Name.Space == "" {
+		switch name {
+		case "class":
+			return "className", true
+		case "for":
+			return "htmlFor", true
+		}
+		if strings.HasPrefix(name, "data-") || strings.HasPrefix(name, "aria-") {
+			return name, true
+		}
+	}
+	return camelCase(name), true
+}
+
+func jsxAttrValue(value string) string {
+	if safeJSXAttrValue(value) {
+		return `"` + value + `"`
+	}
+	return "{" + jsString(value) + "}"
+}
+
+func safeJSXAttrValue(value string) bool {
+	if strings.ContainsAny(value, "\"&<>{}\n\r\t") {
+		return false
+	}
+	for _, r := range value {
+		if r < ' ' {
+			return false
+		}
+	}
+	return true
+}
+
+func reactStyleObject(style string) string {
+	var props []string
+	index := map[string]int{}
+	for _, declaration := range splitCSSDeclarations(style) {
+		prop, value, found := strings.Cut(declaration, ":")
+		prop = strings.TrimSpace(prop)
+		if !strings.HasPrefix(prop, "--") {
+			prop = strings.ToLower(prop)
+		}
+		value = strings.TrimSpace(value)
+		if !found || prop == "" || value == "" {
+			continue
+		}
+		key := camelCase(prop)
+		if strings.HasPrefix(prop, "--") || !validJSIdentifier(key) {
+			key = jsString(prop)
+		}
+		item := key + ": " + reactValue(prop, value)
+		if i, duplicate := index[prop]; duplicate {
+			props[i] = item
+			continue
+		}
+		index[prop] = len(props)
+		props = append(props, item)
+	}
+	if len(props) == 0 {
+		return ""
+	}
+	return "style={{ " + strings.Join(props, ", ") + " }}"
+}
+
+func splitCSSDeclarations(style string) []string {
+	var out []string
+	start := 0
+	depth := 0
+	var quote byte
+	escaped := false
+	for i := range len(style) {
+		c := style[i]
+		if escaped {
+			escaped = false
+			continue
+		}
+		if quote != 0 {
+			switch c {
+			case '\\':
+				escaped = true
+			case quote:
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '\'', '"':
+			quote = c
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		case ';':
+			if depth == 0 {
+				out = append(out, style[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return append(out, style[start:])
+}
+
+func validJSIdentifier(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		letter := c == '_' || c == '$' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+		if letter || i > 0 && c >= '0' && c <= '9' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func writeJSX(b *strings.Builder, el *htmlElem, st styler, depth int) {
@@ -265,10 +443,7 @@ func writeJSX(b *strings.Builder, el *htmlElem, st styler, depth int) {
 	case el.Text != "":
 		b.WriteString(">{" + jsString(html.UnescapeString(el.Text)) + "}</" + el.Tag + ">\n")
 	case el.Inner != "":
-		inner := hyphenAttr.ReplaceAllStringFunc(el.Inner, func(m string) string {
-			return m[:1] + camelCase(m[1:len(m)-1]) + "="
-		})
-		b.WriteString(">" + inner + "</" + el.Tag + ">\n")
+		b.WriteString(">" + jsxifyXMLFragment(el.Inner) + "</" + el.Tag + ">\n")
 	default:
 		b.WriteString(" />\n")
 	}

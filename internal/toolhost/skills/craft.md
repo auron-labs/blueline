@@ -35,7 +35,7 @@ Each of these is what a screen looks like when nobody chose. Use one only when t
 - A small uppercase label above every heading, or 01 / 02 / 03 on sections that are not a sequence.
 - Gradient text, background blur as decoration, or a thick coloured stripe down one side of a card or alert.
 - A border and a shadow on the same surface. Choose one.
-- Emoji or text glyphs standing in for icons, or icons from two libraries.
+- Emoji or text glyphs standing in for icons, or icons from two sets.
 - Charts, sparklines and progress rings with no data behind them.
 - Monospace to look technical, rather than for code and figures.
 - A dialog for a task that could sit in the screen.

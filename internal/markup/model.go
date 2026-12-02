@@ -141,10 +141,11 @@ type parentCtx struct {
 }
 
 type htmlBuilder struct {
-	doc    *ble.Document
-	layout *ble.LaidOut
-	tokens *htmlTokens
-	assets *htmlAssets
+	doc     *ble.Document
+	layout  *ble.LaidOut
+	tokens  *htmlTokens
+	assets  *htmlAssets
+	iconSeq int
 }
 
 func newBuilder(src Source, embed bool) *htmlBuilder {
@@ -772,9 +773,8 @@ func (b *htmlBuilder) icon(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Them
 	d, n := b.doc, e.Node
 	name, _ := d.EvalStr(n, "icon", t)
 	library, _ := d.EvalStr(n, "library", t)
-	weight, _ := d.EvalNum(n, "weight", t)
 	el.setToken("color", b.ink(n, t).val())
-	ref, problem := icons.Resolve(library, name, weight)
+	ref, problem := icons.Resolve(library, name)
 	var drawing icons.Drawing
 	found := false
 	if problem == "" {
@@ -788,16 +788,19 @@ func (b *htmlBuilder) icon(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Them
 	el.attr("xmlns", "http://www.w3.org/2000/svg")
 	el.attr("aria-hidden", "true")
 	el.attr("viewBox", drawing.ViewBox)
-	if drawing.Outline {
-		el.attr("fill", "none")
-		el.attr("stroke", "currentColor")
-		el.attr("stroke-width", "2")
-		el.attr("stroke-linecap", "round")
-		el.attr("stroke-linejoin", "round")
-	} else {
+	// Palette artwork keeps its own fills and strokes. Its currentColor, if
+	// any, follows the element's color declaration set above.
+	if !drawing.PreserveColors {
 		el.attr("fill", "currentColor")
 	}
-	el.Inner = drawing.Inner
+	el.Inner = b.iconInner(drawing)
+}
+
+// iconInner returns artwork for one emitted instance, with fragment ids made
+// unique across the export.
+func (b *htmlBuilder) iconInner(drawing icons.Drawing) string {
+	b.iconSeq++
+	return rewriteXMLIDs(drawing.Inner, "i"+strconv.Itoa(b.iconSeq))
 }
 
 func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme) {

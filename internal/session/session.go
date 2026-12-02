@@ -6,9 +6,11 @@ package session
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/icons"
 	"blueline/internal/render"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/auron-labs/mygo-framework/v2/errorreport"
@@ -29,6 +31,7 @@ type Session struct {
 	AfterEdit    func()            // runs after every committed edit, once the layout is invalidated
 	LibraryError string            // why the last library reload failed, "" if it did not
 	missingFonts []MissingFontUse  // gathered with the layout
+	iconifyIcons []string          // canonical Iconify names gathered with the layout
 	fontFamilies map[string]string // family of each loaded font file, by its path in the document
 
 	Sel   []string // expanded paths, paint order
@@ -156,6 +159,7 @@ func (s *Session) Layout() *ble.LaidOut {
 	s.reuse, s.edited = nil, nil
 	s.components, s.slots = s.components[:0], s.slots[:0]
 	var fonts []ble.FontUse
+	var iconify []string
 	marks := make(map[*ble.Expanded]*layerMarks, len(laid.Roots))
 	for i, r := range laid.Roots {
 		m, ok := s.marks[r]
@@ -166,9 +170,15 @@ func (s *Session) Layout() *ble.LaidOut {
 		s.components = append(s.components, m.components...)
 		s.slots = append(s.slots, m.slots...)
 		fonts = append(fonts, m.fonts...)
+		for _, name := range m.iconify {
+			if !slices.Contains(iconify, name) {
+				iconify = append(iconify, name)
+			}
+		}
 	}
 	s.marks = marks
 	s.missingFonts = missingFontsIn(ble.MergeFontUses(fonts))
+	s.iconifyIcons = iconify
 	var keep []string
 	for _, id := range s.Sel {
 		if laid.ByPath(id) != nil {
@@ -183,16 +193,26 @@ func (s *Session) Layout() *ble.LaidOut {
 }
 
 // layerMarks is what Layout gathers from one top-level layer: its
-// components, its empty slots and the fonts its text asks for.
+// components, its empty slots, the fonts its text asks for and the Iconify
+// names of the icons its expanded tree uses.
 type layerMarks struct {
 	components, slots []*ble.Expanded
 	fonts             []ble.FontUse
+	iconify           []string
 }
 
 func (s *Session) gatherMarks(root *ble.Expanded, layer *ble.Node) *layerMarks {
 	m := &layerMarks{fonts: s.Doc.LayerFontUses(layer)}
 	var walk func(e *ble.Expanded)
 	walk = func(e *ble.Expanded) {
+		if e.Node.Type == "icon" {
+			theme := s.Doc.ThemeAt(e)
+			library, _ := s.Doc.EvalStr(e.Node, "library", theme)
+			name, _ := s.Doc.EvalStr(e.Node, "icon", theme)
+			if ref, problem := icons.Resolve(library, name); problem == "" && !slices.Contains(m.iconify, ref.Name()) {
+				m.iconify = append(m.iconify, ref.Name())
+			}
+		}
 		if e.Node.Reusable() {
 			m.components = append(m.components, e)
 		}
@@ -220,10 +240,10 @@ type documentChecks struct {
 // layerChecks are one top-level layer's findings, by kind so that they merge
 // in CheckFindings' order, and its binding errors.
 type layerChecks struct {
-	bindings, icons, quality []ble.BindingFinding
-	findingsSet              bool
-	errors                   []string
-	errorsSet                bool
+	bindings, quality []ble.BindingFinding
+	findingsSet       bool
+	errors            []string
+	errorsSet         bool
 }
 
 func (s *Session) layerCheck(n *ble.Node) *layerChecks {

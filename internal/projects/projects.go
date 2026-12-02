@@ -493,8 +493,9 @@ func nativeFileName(name string) string {
 }
 
 // convertToNative turns a decoded pen.dev 2.22 document into a native one:
-// the format version is replaced and data under a `penpoc` key moves to `blueline`.
-// Documents that are already native pass through.
+// the format version is replaced, data under a `penpoc` key moves to `blueline`
+// and Material Symbols and Phosphor icons become their Iconify sets. Documents
+// that are already native pass through.
 func convertToNative(value map[string]any) error {
 	if v := value["version"]; v != ble.PenDevVersion && v != ble.FormatVersion {
 		return fmt.Errorf("unsupported version %v (supported: pen.dev %s, native %s)", v, ble.PenDevVersion, ble.FormatVersion)
@@ -506,7 +507,31 @@ func convertToNative(value map[string]any) error {
 		}
 		delete(value, "penpoc")
 	}
+	convertPenDevIcons(value)
 	return nil
+}
+
+// convertPenDevIcons rewrites every node or override, at any depth, that sets
+// a pen.dev icon library and name.
+func convertPenDevIcons(value any) {
+	switch v := value.(type) {
+	case map[string]any:
+		library, _ := v["library"].(string)
+		icon, hasIcon := v["icon"].(string)
+		number, _ := v["weight"].(json.Number) // documents are decoded with UseNumber
+		weight, _ := number.Float64()
+		if lib, name, ok := penDevIcon(library, icon, weight); ok && hasIcon {
+			v["library"], v["icon"] = lib, name
+			delete(v, "weight")
+		}
+		for _, child := range v {
+			convertPenDevIcons(child)
+		}
+	case []any:
+		for _, child := range v {
+			convertPenDevIcons(child)
+		}
+	}
 }
 
 // ImportDesign copies a .pen or .ble design, with its libraries and local
@@ -859,4 +884,38 @@ func designProject(path string) ([]Project, int, error) {
 		}
 	}
 	return ps, -1, nil
+}
+
+// penDevIcon maps an icon node from a pen.dev file, whose Material Symbols and
+// Phosphor libraries select a style by library and weight, to the Iconify set
+// and name drawing the same icon. ok is false for any other library.
+func penDevIcon(library, icon string, weight float64) (string, string, bool) {
+	icon = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(icon)), "_", "-")
+	switch strings.ToLower(strings.TrimSpace(library)) {
+	case "phosphor":
+		switch {
+		case weight <= 0 || weight >= 350 && weight <= 500:
+		case weight < 200:
+			icon += "-thin"
+		case weight < 350:
+			icon += "-light"
+		default:
+			icon += "-bold"
+		}
+		return "ph", icon, true
+	case "material symbols outlined", "material symbols rounded", "material symbols sharp":
+		// pen.dev's styles are unfilled unless the name has a -fill suffix;
+		// Iconify's unsuffixed names are the filled ones.
+		suffix := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(library)), "material symbols ")
+		filled := strings.HasSuffix(icon, "-fill")
+		icon = strings.TrimSuffix(icon, "-fill")
+		if !filled {
+			icon += "-outline"
+		}
+		if suffix != "outlined" {
+			icon += "-" + suffix
+		}
+		return "material-symbols", icon, true
+	}
+	return "", "", false
 }

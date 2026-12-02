@@ -261,16 +261,12 @@ func (env *scriptEnv) icon(nameArgv, libraryArg any) (any, error) {
 		return nil, err
 	}
 	library, _ := libraryArg.(string)
-	ref, problem := icons.Resolve(library, name, 0)
-	if problem == "" {
-		return ref.Name(), nil
+	// Scripts stay network-free, so only the form is checked; check_design
+	// reports names Iconify does not serve.
+	if _, problem := icons.Resolve(library, name); problem != "" {
+		return nil, errors.New(problem)
 	}
-	if lib, ok := icons.FindLibrary(library); ok {
-		if similar := icons.Similar(lib, name); len(similar) > 0 {
-			problem += "; similar: " + strings.Join(similar, ", ")
-		}
-	}
-	return nil, errors.New(problem)
+	return name, nil
 }
 
 var measureStyleProps = []string{"fontFamily", "fontSize", "fontWeight", "letterSpacing", "lineHeight"}

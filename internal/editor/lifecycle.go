@@ -329,6 +329,7 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	app.cv.Redraw = w.win.Invalidate
 	app.cv.runOnMain = w.win.Update
 	app.cv.loadMissingFonts()
+	app.cv.loadIconifyIcons()
 	app.startNavigation()
 	if len(s.tabs) == 1 {
 		app.refreshAgentProviders()

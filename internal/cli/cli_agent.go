@@ -188,6 +188,7 @@ func exportDesign(path string, f agentFlags) int {
 
 func exportAs(s *session.Session, path string, f agentFlags) int {
 	s.LoadMissingFonts()
+	s.LoadMissingIconifyIcons()
 	out, err := runExport(s, path, exportOptions{out: f.export, format: f.exportType, scale: f.exportScale})
 	if err != nil {
 		errorreport.Capture(err, "exportAs", "cli")

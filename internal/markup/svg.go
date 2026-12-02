@@ -338,14 +338,13 @@ func (w *svgWriter) icon(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.T
 	n, d := e.Node, w.src.Doc
 	name, _ := d.EvalStr(n, "icon", t)
 	library, _ := d.EvalStr(n, "library", t)
-	weight, _ := d.EvalNum(n, "weight", t)
 	ink, ok := topColor(fills)
 	if !ok {
 		ink = ui.RGB(32, 36, 48)
 	}
 	var drawing icons.Drawing
 	found := false
-	if ref, problem := icons.Resolve(library, name, weight); problem == "" {
+	if ref, problem := icons.Resolve(library, name); problem == "" {
 		drawing, found = ref.Drawing()
 	}
 	if !found {
@@ -353,12 +352,15 @@ func (w *svgWriter) icon(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.T
 			r.X, r.Y, r.W, r.H, svgColor(ink), opacityAttr(opacity))
 		return
 	}
-	look := fmt.Sprintf(`fill="%s"`, svgColor(ink))
-	if drawing.Outline {
-		look = fmt.Sprintf(`fill="none" stroke="%s" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`, svgColor(ink))
+	look := ""
+	if drawing.UsesCurrentColor {
+		look = fmt.Sprintf(`color="%s"`, svgColor(ink))
+	}
+	if !drawing.PreserveColors {
+		look = strings.TrimSpace(fmt.Sprintf(`fill="%s"`, svgColor(ink)) + " " + look)
 	}
 	fmt.Fprintf(&w.body, `<svg x="%g" y="%g" width="%g" height="%g" viewBox="%s" %s%s>%s</svg>`,
-		r.X, r.Y, r.W, r.H, drawing.ViewBox, look, opacityAttr(opacity), drawing.Inner)
+		r.X, r.Y, r.W, r.H, drawing.ViewBox, look, opacityAttr(opacity), w.html.iconInner(drawing))
 }
 
 func opacityAttr(opacity float64) string {
