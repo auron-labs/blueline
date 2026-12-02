@@ -346,7 +346,8 @@ func validViewBox(value string) bool {
 // prefixes; the document has already been validated strictly by strictSVGViewBox.
 // Script-like, animated and document-global style content does not belong in
 // artwork and is omitted, as are event handlers and links or resources outside
-// the artwork itself.
+// the artwork itself. Comments, processing instructions and directives are
+// dropped: HTML parses them differently from XML, so one can hide live markup.
 func extractInnerSVG(data []byte) (string, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	inside := false
@@ -392,18 +393,6 @@ func extractInnerSVG(data []byte) (string, error) {
 		case xml.CharData:
 			if skip == 0 {
 				out.WriteString(escapeXMLText(string(t)))
-			}
-		case xml.Comment:
-			if skip == 0 {
-				out.WriteString("<!--" + string(t) + "-->")
-			}
-		case xml.ProcInst:
-			if skip == 0 {
-				out.WriteString("<?" + t.Target + " " + string(t.Inst) + "?>")
-			}
-		case xml.Directive:
-			if skip == 0 {
-				out.WriteString("<!" + string(t) + ">")
 			}
 		}
 	}
@@ -515,8 +504,6 @@ func recolorXMLCurrentColor(inner, replacement string) string {
 			writeXMLEnd(&out, t)
 		case xml.CharData:
 			out.WriteString(escapeXMLText(string(t)))
-		case xml.Comment:
-			out.WriteString("<!--" + string(t) + "-->")
 		}
 	}
 }

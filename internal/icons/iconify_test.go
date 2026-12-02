@@ -148,13 +148,13 @@ func TestIconifyLoadStates(t *testing.T) {
 
 func TestIconifyExtractionOmitsScriptAndEventHandlers(t *testing.T) {
 	resetIconifyEntries()
-	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><script>alert(1)</script><style>.leak{fill:red}</style><defs><path id="shape" d="M1 1h2v2H1z"/></defs><use href="#shape"/><g onclick="alert(2)"><a href="java&#x09;script:alert(3)"><animate attributeName="href" values="javascript:alert(4)"/><set attributeName="href" to="javascript:alert(5)"/><path fill="currentColor" d="M0 0h1v1H0z"/></a></g></svg>`
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><?x a><script>alert(6)</script>?><!-- note --><script>alert(1)</script><style>.leak{fill:red}</style><defs><path id="shape" d="M1 1h2v2H1z"/></defs><use href="#shape"/><g onclick="alert(2)"><a href="java&#x09;script:alert(3)"><animate attributeName="href" values="javascript:alert(4)"/><set attributeName="href" to="javascript:alert(5)"/><path fill="currentColor" d="M0 0h1v1H0z"/></a></g></svg>`
 	if err := StoreIconifySVG("mdi:safe", []byte(svg)); err != nil {
 		t.Fatal(err)
 	}
 	ref, _ := Resolve("iconify", "mdi:safe", 0)
 	drawing, _ := ref.Drawing()
-	for _, bad := range []string{"script", "onclick", "javascript:", "<style", "<animate", "<set"} {
+	for _, bad := range []string{"script", "onclick", "javascript:", "<style", "<animate", "<set", "<?", "<!"} {
 		if strings.Contains(drawing.Inner, bad) {
 			t.Errorf("inner contains %q: %s", bad, drawing.Inner)
 		}
