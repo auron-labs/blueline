@@ -804,7 +804,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 		if e.Node.Type == "frame" && !e.Node.Reusable() {
 			if b, ok := s.layout().Boxes[e]; ok {
 				r2 := s.scrRect(b)
-				drawFrameLabel(p, r2.X, r2.Y-20, r2.W, e.Node.Label(), ink.label)
+				drawFrameLabel(p, r2.X, r2.Y-20, r2.W, e.Node.Label(), ink.label, &s.labels)
 			}
 		}
 	}
@@ -1093,7 +1093,7 @@ func (a *editorApp) inspector(c *ui.Context) {
 // many findings the design has.
 func (a *editorApp) inspectorTabBar(c *ui.Context) {
 	p := appPalette(c)
-	errs, warns := findingCounts(a.cv.CheckFindings())
+	errs, warns := a.cv.FindingCounts(findingIsError)
 	ui.Row(c).FillWidth().Padding(8, 4).Gap(2).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 		for _, tab := range inspectorTabs {
 			iconOnly := tab.name == "Implementation"
@@ -1143,7 +1143,7 @@ func (a *editorApp) docInspector(c *ui.Context) {
 	}
 	a.metadataSection(c)
 	a.missingFontsSection(c)
-	if missing := missingDependencies(s.Doc, s.layout().Roots, s.Images()); len(missing) > 0 {
+	if missing := s.missingDependencies(); len(missing) > 0 {
 		components.Text(c, "Missing dependencies").FontWeight(500)
 		for _, m := range missing {
 			components.Text(c, m).Wrap()

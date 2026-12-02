@@ -35,6 +35,26 @@ type colorGroup struct {
 // disabled paints and effects are left out. Groups are ordered by use count,
 // then by first appearance.
 func (s *canvas) selectionColors(sel []*ble.Expanded) []colorGroup {
+	// The inspector asks every frame; the colours change only with the
+	// document, its theme or the selection, each of which lays it out again.
+	if c := &s.selColors; c.set && c.gen == s.LayoutGen() && slices.Equal(c.sel, sel) {
+		return c.groups
+	}
+	groups := s.gatherSelectionColors(sel)
+	s.selColors = selectionColorsCache{set: true, gen: s.LayoutGen(), sel: slices.Clone(sel), groups: groups}
+	return groups
+}
+
+// selectionColorsCache is selectionColors for the selection sel at layout
+// generation gen, once set. Callers must not modify groups.
+type selectionColorsCache struct {
+	set    bool
+	gen    uint64
+	sel    []*ble.Expanded
+	groups []colorGroup
+}
+
+func (s *canvas) gatherSelectionColors(sel []*ble.Expanded) []colorGroup {
 	var groups []colorGroup
 	index := map[string]int{}
 	add := func(u colorUse) {

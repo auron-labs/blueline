@@ -41,6 +41,12 @@ type Workspace struct {
 	// touched; see EditedLayers.
 	edited    []*Node
 	editedAll bool
+	// valid is the index of text's validation: the next edit validates again
+	// only the layers it or another change touched. nil when not known.
+	valid *validIndex
+	// moved holds the layers in edited that the change only moved; see
+	// MovedOnly.
+	moved map[*Node]bool
 
 	Dirty    bool
 	OnChange func()
@@ -295,6 +301,7 @@ func (w *Workspace) restore(snap []byte, cached *Document) error {
 // layers holding a touched node are serialized again, and only their
 // geometry is validated.
 func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded bool) (st *step, changed bool, err error) {
+	w.moved = nil
 	before := w.committed()
 	dependencies := &Document{dir: w.Doc.dir, Imports: cloneStringMap(w.Doc.Imports), libs: w.Doc.libs}
 	w.Doc.changes.rec = newRecording()
@@ -308,7 +315,7 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 				touched = map[*Node]bool{}
 			}
 		}
-		err = w.Doc.validate(touched)
+		err = w.validate(touched, before)
 	}
 	var after *docText
 	if err == nil {
@@ -317,6 +324,9 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 		} else {
 			after, err = w.Doc.textFrom(before, c.layers)
 		}
+	}
+	if err == nil && w.valid != nil && !w.valid.seal(after) {
+		w.valid = nil
 	}
 	if err == nil {
 		w.text, w.textDoc = after, w.Doc
@@ -330,6 +340,7 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 		st, err = c.rec.step(w.Doc, label, before, after, trackAdded)
 	}
 	if err != nil {
+		w.valid = nil
 		if restoreErr := w.restore(before.bytes(), dependencies); restoreErr != nil {
 			panic(fmt.Errorf("cannot restore rejected edit: %w", restoreErr))
 		}
@@ -342,8 +353,45 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 	}
 	w.Dirty = true
 	w.edited, w.editedAll = editedLayers(before, after)
+	if !w.editedAll {
+		w.moved = movedLayers(before, after, w.edited)
+	}
 	w.Doc.touch()
 	return st, true, nil
+}
+
+// validate validates the document after an edit that touched the layers in
+// touched, or replaced it when touched is nil. before is the text committed
+// before the edit: a layer whose chunk of it is the one the last validation
+// sealed has not changed since, and is not validated again unless touched.
+func (w *Workspace) validate(touched map[*Node]bool, before *docText) error {
+	prev := w.valid
+	w.valid = nil
+	if prev != nil && prev.doc == w.Doc && touched != nil {
+		var chunks map[*Node][]byte
+		keep := func(i int, layer *Node, li *layerIndex) bool {
+			if i < len(before.layers) && before.layers[i] == layer {
+				return sameChunk(li.chunk, before.chunks[i])
+			}
+			if chunks == nil {
+				chunks = make(map[*Node][]byte, len(before.layers))
+				for j, n := range before.layers {
+					chunks[n] = before.chunks[j]
+				}
+			}
+			return sameChunk(li.chunk, chunks[layer])
+		}
+		if idx, err := w.Doc.validateIndexed(touched, prev, keep); err == nil {
+			w.valid = idx
+			return nil
+		}
+		// Validate in full for the error it reports first.
+	}
+	idx, err := w.Doc.validateIndexed(touched, nil, nil)
+	if err == nil {
+		w.valid = idx
+	}
+	return err
 }
 
 // Edit applies fn to the document as one labeled undo step.

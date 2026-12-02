@@ -291,3 +291,45 @@ func BenchmarkUndoHistory(b *testing.B) {
 		}
 	})
 }
+
+// BenchmarkHoverFrame moves the pointer across the canvas of a large
+// document without a button down, one step per frame, as moving the mouse
+// over the designs does.
+func BenchmarkHoverFrame(b *testing.B) {
+	a := newBenchEditor(b)
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	x, y := benchScreenCentre(b, a)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; b.Loop(); i++ {
+		tt.Advance(16 * time.Millisecond)
+		tt.Move(x+float32(i%200), y+float32(i%150))
+	}
+}
+
+// BenchmarkSelectFrame clicks one screen of a large document and then
+// another, each click selecting it.
+func BenchmarkSelectFrame(b *testing.B) {
+	a := newBenchEditor(b)
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	x, y := benchScreenCentre(b, a)
+	// The next screen in the row.
+	next := a.cv.scrRect(a.cv.layout().Boxes[a.cv.FindPath("s1")])
+	nx := next.X + next.W/2 + x - a.cv.scrRect(a.cv.layout().Boxes[a.cv.FindPath("s0")]).X - a.cv.scrRect(a.cv.layout().Boxes[a.cv.FindPath("s0")]).W/2
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; b.Loop(); i++ {
+		tt.Advance(time.Second)
+		if i%2 == 0 {
+			tt.ClickAt(x, y)
+		} else {
+			tt.ClickAt(nx, y)
+		}
+	}
+	b.StopTimer()
+	if len(a.cv.Sel) != 1 || !strings.HasPrefix(a.cv.Sel[0], "s") {
+		b.Fatalf("clicking did not select a screen: %v", a.cv.Sel)
+	}
+}
