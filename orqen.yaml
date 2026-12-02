@@ -1,12 +1,16 @@
 extends:
     - mygo
     - core
+    - go
 agent:
     - codex
     - opencode
     - claude-code
 scope: project
 skills:
-    - source: /home/aaron/Code/agent-skills/skills
-      skills:
-        - untangle-codebase
+    - source: https://github.com/remotion-dev/skills
+      skills: '*'
+    - source: https://github.com/samber/cc-skills-golang
+      branch: main
+      sub-dir: skills
+      skills: '*'
