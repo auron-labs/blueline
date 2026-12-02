@@ -36,4 +36,4 @@ Blueline is a native desktop design editor with local projects and a local AI Ag
 
 - [Development](development.md): build, test and package Blueline, and find your way around the source.
 - [Fixture notes](../fixtures/EXPECTED.md): what each shared test document is expected to render.
-- [Third-party notices](third-party): licences for the bundled icon sets and font, and for the sources of the agent's design guidance.
+- [Third-party notices](third-party): licences for the bundled font, and for the sources of the agent's design guidance.

@@ -15,13 +15,8 @@ declare module "blueline" {
   /** A component id, with or without its "alias:" prefix. */
   export type ComponentName = Name<"components"> | `${string}:${string}`;
 
-  export type IconLibrary =
-    | "lucide"
-    | "feather"
-    | "Material Symbols Outlined"
-    | "Material Symbols Rounded"
-    | "Material Symbols Sharp"
-    | "phosphor";
+  /** An Iconify icon set prefix, such as "lucide", "mdi" or "ph". */
+  export type IconLibrary = string;
 
   export interface NumberInput {
     type: "number";
@@ -71,7 +66,7 @@ declare module "blueline" {
   export function textStyle(name: TextStyleName): TextStyleProps;
   /** The reference of a reusable component, for a `ref` node. */
   export function component(id: ComponentName): string;
-  /** The canonical name of an icon in a library (Lucide by default). */
+  /** A checked icon name in an Iconify icon set (Lucide by default). */
   export function icon(name: string, library?: IconLibrary): string;
   /** Sizes text as the layout would. */
   export function measureText(
@@ -192,7 +187,6 @@ declare module "blueline" {
     type: "icon";
     icon: string;
     library?: IconLibrary;
-    weight?: number;
     fill?: Color;
   }
   export interface RefSpec extends Base {

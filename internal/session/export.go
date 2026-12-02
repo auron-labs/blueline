@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/HugoSmits86/nativewebp"
 	"github.com/egoist/mygo/ui"
@@ -37,10 +38,14 @@ func (s *Session) documentBox() ble.Rect {
 	return b
 }
 
+var offscreenRenderMu sync.Mutex
+
 // RenderOffscreen draws into a w by h image over the background colour bg.
 // Painting measures text with the offscreen painter, which lays out nothing:
 // boxes come from the session's own layout.
 func RenderOffscreen(w, h float64, bg ui.Color, draw func(p *ui.Painter, r ui.Rect)) *image.RGBA {
+	offscreenRenderMu.Lock()
+	defer offscreenRenderMu.Unlock()
 	return ui.Render(func(c *ui.Context) {
 		c.Root().Background(bg)
 		ui.Column(c).Width(float32(w)).Height(float32(h)).Clip().Draw(draw)

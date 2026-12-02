@@ -47,7 +47,7 @@ Import these from `"blueline"` instead of writing values. They return references
 - `token(name)`: a token name from `get_style`, as `"color.text"` (not `"$romlin:color.text"`). Returns the reference for `fill`, `gap` and the rest. A variable of the design itself also works.
 - `textStyle(name)`: the style's properties, to spread into a text layer, `{type: "text", ...textStyle("body"), content}`. Properties after the spread win.
 - `component(id)`: the reference for `{type: "ref", ref: component("button-primary")}`.
-- `icon(name, library?)`: a checked icon name (Lucide by default).
+- `icon(name, library?)`: a checked icon name in an Iconify icon set (`lucide` by default), such as `icon("house-bold", "ph")`; set the same `library` on the icon layer. Scripts check only the form of the name; Blueline downloads the artwork outside script execution, and `check_design` reports a name Iconify does not serve.
 - `measureText(content, style, maxWidth?)`: `{width, height, lineCount}` as the layout would size it; `style` is `{textStyle}` or `{fontFamily, fontSize, fontWeight, letterSpacing, lineHeight}`.
 
 ## Data

@@ -113,6 +113,7 @@ func loadDesign(cmd *cobra.Command, path string, withFonts bool) (*ble.Document,
 	s := session.New(d)
 	if withFonts {
 		s.LoadMissingFonts()
+		s.LoadMissingIconifyIcons()
 	}
 	return d, s, nil
 }
