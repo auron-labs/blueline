@@ -46,7 +46,7 @@ func iconifySessionNames(t *testing.T, names []string) *Session {
 		if i > 0 {
 			nodes.WriteByte(',')
 		}
-		fmt.Fprintf(&nodes, `{"id":"icon-%d","type":"icon","x":%d,"y":0,"width":24,"height":24,"library":"iconify","icon":%q}`, i, i*30, name)
+		fmt.Fprintf(&nodes, `{"id":"icon-%d","type":"icon","x":%d,"y":0,"width":24,"height":24,"library":"mdi","icon":%q}`, i, i*30, strings.TrimPrefix(name, "mdi:"))
 	}
 	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","layout":"none","x":0,"y":0,"width":240,"height":40,"children":[`+nodes.String()+`]}]}`), t.TempDir())
 	if err != nil {
@@ -58,6 +58,10 @@ func iconifySessionNames(t *testing.T, names []string) *Session {
 func useIconifyServer(t *testing.T, status int, body string, requests *atomic.Int32) {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/search" {
+			fmt.Fprint(w, `{"icons":["mdi:home","mdi:house"]}`)
+			return
+		}
 		requests.Add(1)
 		if status != http.StatusOK {
 			http.Error(w, "icon error", status)
@@ -87,7 +91,7 @@ func TestIconifyIsDownloadedCachedAndReportedReady(t *testing.T) {
 	const name = "mdi:home"
 	s := iconifySession(t, name, 2)
 	s.LoadMissingIconifyIcons()
-	if _, problem := icons.Lookup("iconify", name, 0); problem != "" {
+	if _, problem := icons.Lookup("mdi", strings.TrimPrefix(name, "mdi:")); problem != "" {
 		t.Fatalf("icon did not load: %s", problem)
 	}
 	if requests.Load() != 1 {
@@ -127,7 +131,7 @@ func TestCachedIconifyNeedsNoRequest(t *testing.T) {
 	if requests.Load() != 0 {
 		t.Errorf("%d requests for a cached icon", requests.Load())
 	}
-	if _, problem := icons.Lookup("iconify", name, 0); problem != "" {
+	if _, problem := icons.Lookup("mdi", strings.TrimPrefix(name, "mdi:")); problem != "" {
 		t.Errorf("cached icon did not load: %s", problem)
 	}
 }
@@ -177,7 +181,7 @@ func TestMissingIconifyIconIsNotRetriedInOneRun(t *testing.T) {
 			problem = finding.Problem
 		}
 	}
-	if !strings.Contains(problem, "no Iconify icon") || strings.Contains(problem, "similar:") {
+	if !strings.Contains(problem, "no Iconify icon") || !strings.Contains(problem, "similar: home, house") {
 		t.Errorf("problem = %q", problem)
 	}
 }
@@ -211,7 +215,7 @@ func TestIconifyReferencesInsideInstancesAreScanned(t *testing.T) {
 	var requests atomic.Int32
 	useIconifyServer(t, http.StatusOK, testIconifySVG, &requests)
 	dir := t.TempDir()
-	library := `{"version":"1","children":[{"id":"badge","type":"frame","reusable":true,"width":40,"height":40,"children":[{"id":"inner","type":"icon","width":24,"height":24,"library":"iconify","icon":"mdi:inside"}]}]}`
+	library := `{"version":"1","children":[{"id":"badge","type":"frame","reusable":true,"width":40,"height":40,"children":[{"id":"inner","type":"icon","width":24,"height":24,"library":"mdi","icon":"inside"}]}]}`
 	design := `{"version":"1","imports":{"ui":"library.lib.ble"},"children":[{"id":"instance","type":"ref","ref":"ui:badge","x":0,"y":0}]}`
 	if err := os.WriteFile(filepath.Join(dir, "library.lib.ble"), []byte(library), 0o644); err != nil {
 		t.Fatal(err)
@@ -232,7 +236,7 @@ func TestIconifyReferencesInsideInstancesAreScanned(t *testing.T) {
 	if requests.Load() != 1 {
 		t.Errorf("%d requests for icon inside instance, want 1", requests.Load())
 	}
-	if _, problem := icons.Lookup("iconify", "mdi:inside", 0); problem != "" {
+	if _, problem := icons.Lookup("mdi", "inside"); problem != "" {
 		t.Errorf("icon inside instance did not load: %s", problem)
 	}
 }
@@ -245,7 +249,7 @@ func TestScriptGeneratedIconifyIconsAreScanned(t *testing.T) {
 	script := `import { defineScript } from "blueline";
 export default defineScript({
   generate() {
-    return { children: [{ type: "icon", width: 24, height: 24, library: "iconify", icon: "mdi:generated" }] };
+    return { children: [{ type: "icon", width: 24, height: 24, library: "mdi", icon: "generated" }] };
   },
 });`
 	if err := os.MkdirAll(filepath.Join(dir, "scripts"), 0o755); err != nil {
@@ -263,7 +267,7 @@ export default defineScript({
 	if requests.Load() != 1 {
 		t.Errorf("%d requests for a script-generated icon, want 1", requests.Load())
 	}
-	if _, problem := icons.Lookup("iconify", "mdi:generated", 0); problem != "" {
+	if _, problem := icons.Lookup("mdi", "generated"); problem != "" {
 		t.Errorf("script-generated icon did not load: %s", problem)
 	}
 }
@@ -271,7 +275,7 @@ export default defineScript({
 func TestIconifyFetchesInOneLoadRunTogether(t *testing.T) {
 	prepareIconifyTest(t)
 	var requests, active, mostActive atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 		now := active.Add(1)
 		for {
@@ -293,7 +297,7 @@ func TestIconifyFetchesInOneLoadRunTogether(t *testing.T) {
 	names := []string{"mdi:parallel-one", "mdi:parallel-two", "mdi:parallel-three", "mdi:parallel-four"}
 	s := iconifySessionNames(t, names)
 	s.LoadMissingIconifyIcons()
-	if requests.Load() != int32(len(names)) {
+	if int(requests.Load()) != len(names) {
 		t.Errorf("%d requests, want %d", requests.Load(), len(names))
 	}
 	if mostActive.Load() < 2 {

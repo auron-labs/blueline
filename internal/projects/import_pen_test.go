@@ -2,6 +2,7 @@ package projects
 
 import (
 	"blueline/internal/ble"
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -216,5 +217,43 @@ func TestImportDesignStillRejectsDuplicateNativeIDs(t *testing.T) {
 	})
 	if _, err := ImportDesign(ps[0], filepath.Join(source, "dup.ble")); err == nil || !strings.Contains(err.Error(), "duplicate id") {
 		t.Fatalf("want duplicate id error, got %v", err)
+	}
+}
+
+func TestImportDesignMapsPenDevIconsToIconify(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	ps, _, err := Register(nil, "Example", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := t.TempDir()
+	writeFiles(t, source, map[string]string{"icons.pen": `{"version":"2.22","children":[
+  {"id":"btn","type":"frame","reusable":true,"children":[
+    {"id":"glyph","type":"icon","library":"phosphor","icon":"house","weight":700,"width":24,"height":24}]},
+  {"id":"use","type":"ref","ref":"btn","descendants":{"glyph":{"library":"Material Symbols Rounded","icon":"arrow_back"}}},
+  {"id":"plain","type":"icon","library":"lucide","icon":"house","width":24,"height":24}]}`})
+
+	imported, err := ImportDesign(ps[0], filepath.Join(source, "icons.pen"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(imported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := ble.Parse(bytes.NewReader(data), filepath.Dir(imported))
+	if err != nil {
+		t.Fatal(err)
+	}
+	glyph := doc.Find("glyph")
+	if glyph.Value("library") != "ph" || glyph.Value("icon") != "house-bold" || glyph.Value("weight") != nil {
+		t.Errorf("phosphor icon = %v %v weight %v", glyph.Value("library"), glyph.Value("icon"), glyph.Value("weight"))
+	}
+	override := doc.Find("use").Value("descendants").(map[string]any)["glyph"].(map[string]any)
+	if override["library"] != "material-symbols" || override["icon"] != "arrow-back-outline-rounded" {
+		t.Errorf("override = %v", override)
+	}
+	if plain := doc.Find("plain"); plain.Value("library") != "lucide" || plain.Value("icon") != "house" {
+		t.Errorf("lucide icon changed: %v %v", plain.Value("library"), plain.Value("icon"))
 	}
 }

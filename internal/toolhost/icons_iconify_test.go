@@ -16,7 +16,7 @@ func TestHeadlessExecutePreloadsIconifyForCheckAndScreenshot(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 		w.Header().Set("Content-Type", "image/svg+xml")
 		fmt.Fprint(w, toolhostIconifySVG)
@@ -32,7 +32,7 @@ func TestHeadlessExecutePreloadsIconifyForCheckAndScreenshot(t *testing.T) {
 		t.Fatal(text)
 	}
 	path := created["filePath"].(string)
-	if _, text := call("execute", map[string]any{"filePath": path, "input": `doc.create("icon", {id: "home", width: 24, height: 24, library: "iconify", icon: "mdi:toolhost-home", fill: "#000000"})`}); text != "" {
+	if _, text := call("execute", map[string]any{"filePath": path, "input": `doc.create("icon", {id: "home", width: 24, height: 24, library: "mdi", icon: "toolhost-home", fill: "#000000"})`}); text != "" {
 		t.Fatal(text)
 	}
 	if requests.Load() != 1 {

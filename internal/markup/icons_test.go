@@ -7,30 +7,6 @@ import (
 	"testing"
 )
 
-func TestHTMLExportInlinesEachLibrary(t *testing.T) {
-	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","layout":"vertical","width":100,"height":200,"children":[
-{"id":"a","type":"icon","width":24,"height":24,"fill":"#000000","library":"Material Symbols Rounded","icon":"home"},
-{"id":"b","type":"icon","width":24,"height":24,"fill":"#000000","library":"phosphor","icon":"house","weight":700},
-{"id":"c","type":"icon","width":24,"height":24,"fill":"#000000","library":"phosphor","icon":"nope"}]}]}`), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	page := modelOf(sourceOf(doc), Options{})
-	for len(page.Children) == 1 {
-		page = page.Children[0]
-	}
-	material, phosphor, unknown := page.Children[0], page.Children[1], page.Children[2]
-	if material.Tag != "svg" || !strings.Contains(material.Inner, "<path") || material.Inner == phosphor.Inner {
-		t.Errorf("material icon: %+v", material)
-	}
-	if phosphor.Tag != "svg" || !strings.Contains(phosphor.Inner, "<path") {
-		t.Errorf("phosphor icon: %+v", phosphor)
-	}
-	if unknown.Tag == "svg" {
-		t.Errorf("unknown icon was inlined: %+v", unknown)
-	}
-}
-
 const (
 	markupIconifyMono     = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M10 20v-6h4v6h5v-8h3L12 3L2 12h3v8z"/></svg>`
 	markupIconifyGradient = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="grad"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><path fill="url(#grad)" d="M0 0h24v24H0z"/></svg>`
@@ -42,8 +18,8 @@ func iconifyExportModel(t *testing.T, svg, name string) *htmlElem {
 		t.Fatal(err)
 	}
 	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","layout":"vertical","width":60,"height":60,"children":[
-{"id":"one","type":"icon","width":24,"height":24,"fill":"#123456","library":"iconify","icon":"`+name+`"},
-{"id":"two","type":"icon","width":24,"height":24,"fill":"#123456","library":"iconify","icon":"`+name+`"}]}]}`), t.TempDir())
+{"id":"one","type":"icon","width":24,"height":24,"fill":"#123456","library":"mdi","icon":"`+strings.TrimPrefix(name, "mdi:")+`"},
+{"id":"two","type":"icon","width":24,"height":24,"fill":"#123456","library":"mdi","icon":"`+strings.TrimPrefix(name, "mdi:")+`"}]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,8 +73,8 @@ func TestSVGExportRewritesRepeatedIconifyIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","layout":"vertical","width":60,"height":60,"children":[
-{"id":"one","type":"icon","width":24,"height":24,"library":"iconify","icon":"mdi:markup-svg"},
-{"id":"two","type":"icon","width":24,"height":24,"library":"iconify","icon":"mdi:markup-svg"}]}]}`), t.TempDir())
+{"id":"one","type":"icon","width":24,"height":24,"library":"mdi","icon":"markup-svg"},
+{"id":"two","type":"icon","width":24,"height":24,"library":"mdi","icon":"markup-svg"}]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +91,7 @@ func TestSVGExportWiresIconifyCurrentColorToInk(t *testing.T) {
 	if err := icons.StoreIconifySVG("mdi:markup-ink", []byte(markupIconifyMono)); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","width":60,"height":60,"children":[{"id":"one","type":"icon","width":24,"height":24,"fill":"#123456","library":"iconify","icon":"mdi:markup-ink"}]}]}`), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","width":60,"height":60,"children":[{"id":"one","type":"icon","width":24,"height":24,"fill":"#123456","library":"mdi","icon":"markup-ink"}]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +102,7 @@ func TestSVGExportWiresIconifyCurrentColorToInk(t *testing.T) {
 }
 
 func TestUnavailableIconifyFallsBackInMarkup(t *testing.T) {
-	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","width":60,"height":60,"children":[{"id":"missing","type":"icon","width":24,"height":24,"library":"iconify","icon":"mdi:not-loaded-export"}]}]}`), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","width":60,"height":60,"children":[{"id":"missing","type":"icon","width":24,"height":24,"library":"mdi","icon":"not-loaded-export"}]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

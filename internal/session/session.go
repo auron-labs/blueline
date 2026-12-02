@@ -194,7 +194,7 @@ func (s *Session) Layout() *ble.LaidOut {
 
 // layerMarks is what Layout gathers from one top-level layer: its
 // components, its empty slots, the fonts its text asks for and the Iconify
-// icons its expanded tree uses.
+// names of the icons its expanded tree uses.
 type layerMarks struct {
 	components, slots []*ble.Expanded
 	fonts             []ble.FontUse
@@ -209,10 +209,8 @@ func (s *Session) gatherMarks(root *ble.Expanded, layer *ble.Node) *layerMarks {
 			theme := s.Doc.ThemeAt(e)
 			library, _ := s.Doc.EvalStr(e.Node, "library", theme)
 			name, _ := s.Doc.EvalStr(e.Node, "icon", theme)
-			if icons.IsIconifyLibrary(library) {
-				if canonical, ok := icons.ParseIconifyName(name); ok && !slices.Contains(m.iconify, canonical) {
-					m.iconify = append(m.iconify, canonical)
-				}
+			if ref, problem := icons.Resolve(library, name); problem == "" && !slices.Contains(m.iconify, ref.Name()) {
+				m.iconify = append(m.iconify, ref.Name())
 			}
 		}
 		if e.Node.Reusable() {

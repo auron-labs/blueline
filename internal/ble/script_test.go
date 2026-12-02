@@ -207,33 +207,33 @@ export default defineScript({
 	}
 }
 
-func TestScriptIconifyNameIsValidatedWithoutLoading(t *testing.T) {
+func TestScriptIconNameIsValidatedWithoutLoading(t *testing.T) {
 	d, n, _ := scriptDesign(t, map[string]string{"scripts/main.ts": `
 import { defineScript, icon } from "blueline";
 export default defineScript({
   generate() {
-    return { children: [{ type: "icon", icon: icon("mdi:home", "iconify"), width: 24, height: 24 }] };
+    return { children: [{ type: "icon", icon: icon("home", "mdi"), library: "mdi", width: 24, height: 24 }] };
   },
 });`})
 	r := d.RunScript(n, EstimateMeasurer{})
 	if r.Err != nil {
 		t.Fatal(r.Err)
 	}
-	if got := r.Children[0].Str("icon"); got != "mdi:home" {
+	if got := r.Children[0].Str("icon"); got != "home" {
 		t.Errorf("icon = %q", got)
 	}
 }
 
-func TestScriptRejectsMalformedIconifyName(t *testing.T) {
+func TestScriptRejectsMalformedIconName(t *testing.T) {
 	d, n, _ := scriptDesign(t, map[string]string{"scripts/main.ts": `
 import { defineScript, icon } from "blueline";
 export default defineScript({
   generate() {
-    return { children: [{ type: "icon", icon: icon("mdi:Home", "iconify"), width: 24, height: 24 }] };
+    return { children: [{ type: "icon", icon: icon("Home", "mdi"), width: 24, height: 24 }] };
   },
 });`})
 	err := d.RunScript(n, EstimateMeasurer{}).Err
-	if err == nil || !strings.Contains(err.Error(), "prefix:name") {
+	if err == nil || !strings.Contains(err.Error(), "not an Iconify icon name") {
 		t.Fatalf("error = %v", err)
 	}
 }

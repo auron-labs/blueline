@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -16,7 +17,7 @@ func TestCommittedEditStartsIconifyLoad(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	const name = "mdi:editor-edit-load"
 	requested := make(chan struct{}, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		select {
 		case requested <- struct{}{}:
 		default:
@@ -33,7 +34,7 @@ func TestCommittedEditStartsIconifyLoad(t *testing.T) {
 	changed := false
 	cv.AfterEdit = canvasAfterEdit(cv, func() { changed = true })
 	err := cv.WS.EditSimple("Add icon", func(d *ble.Document) {
-		d.AddChild(nil, ble.NewNode("icon", "icon", map[string]any{"x": 0., "y": 0., "width": 24., "height": 24., "library": "iconify", "icon": name}))
+		d.AddChild(nil, ble.NewNode("icon", "icon", map[string]any{"x": 0., "y": 0., "width": 24., "height": 24., "library": "mdi", "icon": strings.TrimPrefix(name, "mdi:")}))
 	})
 	if err != nil {
 		t.Fatal(err)

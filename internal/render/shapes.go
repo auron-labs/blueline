@@ -498,21 +498,20 @@ func (st *drawState) svgGeometry(n *ble.Node, r ui.Rect, t ble.Theme) *ui.Path {
 	return sp.Path(r.X-vb.X*sx, r.Y-vb.Y*sy, sx, sy)
 }
 
-// icon draws the bundled icon, else a dashed box with a question mark
+// icon draws the loaded icon, else a dashed box with a question mark
 // that check_design and the inspector explain.
 func (st *drawState) icon(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
 	n := e.Node
 	name, _ := st.d.EvalStr(n, "icon", t)
 	library, _ := st.d.EvalStr(n, "library", t)
-	weight, _ := st.d.EvalNum(n, "weight", t)
 	r := boxRect(box)
 	c, ok := EvalColor(st.d, defaultFill(n), t)
 	if !ok {
 		c = ui.RGB(32, 36, 48)
 	}
-	if ref, problem := icons.Resolve(library, name, weight); problem == "" {
+	if ref, problem := icons.Resolve(library, name); problem == "" {
 		if svg := ref.SVG(); svg != nil {
-			if ref.IsIconify() && ref.PreservesColors() {
+			if ref.PreservesColors() {
 				p.Image(ref.PaletteSVG(c, float64(opacity)), r, ui.Contain)
 			} else {
 				p.Icon(svg, r, WithAlpha(c, opacity))

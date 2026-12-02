@@ -9,12 +9,15 @@ import (
 	"blueline/internal/appdata"
 	"blueline/internal/icons"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -125,7 +128,7 @@ func writeCachedIconify(name string, data []byte) {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "writeCachedIconify", "session", err)
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // G301: a cache folder in the user's cache directory gets ordinary permissions
 		logging.ReportUnexpected(context.Background(), slog.Default(), "writeCachedIconify", "session", fmt.Errorf("create icon cache: %w", err))
 		return
 	}
@@ -183,18 +186,24 @@ func (s *Session) LoadMissingIconifyIcons() {
 	}
 }
 
-// IconifyLoad reads cached Iconify artwork and returns the steps that fetch
-// and then apply the rest, or nil when nothing needs the network. Reading the
-// layout and cache is synchronous; fetch must run off the UI thread and
-// arrived back on it.
+// IconifyLoad reads the design's cached Iconify artwork and returns the steps
+// that fetch and then apply the rest, or nil when nothing needs the network.
+// Reading the layout and cache is synchronous; fetch must run off the UI
+// thread and arrived back on it.
 func (s *Session) IconifyLoad() (fetch, arrived func()) {
 	s.Layout()
-	if len(s.iconifyIcons) == 0 {
+	return s.IconifyNamesLoad(s.iconifyIcons)
+}
+
+// IconifyNamesLoad is IconifyLoad for valid Iconify names the design need not
+// use, such as icon search results.
+func (s *Session) IconifyNamesLoad(names []string) (fetch, arrived func()) {
+	if len(names) == 0 {
 		return nil, nil
 	}
 	var pending []pendingIconify
 	cached := false
-	for _, name := range s.iconifyIcons {
+	for _, name := range names {
 		status := icons.IconifyStatusOf(name)
 		if status.State == icons.IconifyReady || status.State == icons.IconifyMissing {
 			continue
@@ -235,8 +244,10 @@ func (s *Session) IconifyLoad() (fetch, arrived func()) {
 					defer wg.Done()
 					for p := range jobs {
 						err := downloadIconify(p.name)
-						if err != nil {
-							icons.FailIconifyLoad(p.name, err.Error(), errors.Is(err, errIconifyNotServed))
+						if errors.Is(err, errIconifyNotServed) {
+							icons.FailIconifyLoad(p.name, similarIconify(p.name), true)
+						} else if err != nil {
+							icons.FailIconifyLoad(p.name, err.Error(), false)
 						}
 						finishIconifyAttempt(p.name, p.attempt, err)
 					}
@@ -272,4 +283,54 @@ func (s *Session) IconifyLoad() (fetch, arrived func()) {
 		}
 	}
 	return fetch, arrived
+}
+
+// SearchIconify returns up to limit icon names in the prefix set that match
+// query, best first, without the prefix.
+func SearchIconify(ctx context.Context, prefix, query string, limit int) ([]string, error) {
+	// The API refuses limits below 32.
+	params := url.Values{"query": {query}, "prefix": {prefix}, "limit": {strconv.Itoa(max(limit, 32))}}
+	resp, err := webClient.Request(ctx, "iconify.search").
+		SetResponseBodyLimit(maxIconifySVGBytes).
+		Get(strings.TrimRight(IconifyAPI, "/") + "/search?" + params.Encode())
+	if err != nil {
+		return nil, fmt.Errorf("search Iconify: %w", err)
+	}
+	var result struct {
+		Icons []string `json:"icons"`
+	}
+	if err := json.Unmarshal(resp.Body(), &result); err != nil {
+		return nil, fmt.Errorf("search Iconify: %w", err)
+	}
+	var names []string
+	for _, full := range result.Icons {
+		name, ok := icons.ParseIconifyName(full)
+		set, icon, _ := strings.Cut(name, ":")
+		if !ok || set != prefix {
+			continue
+		}
+		names = append(names, icon)
+		if len(names) == limit {
+			break
+		}
+	}
+	return names, nil
+}
+
+// similarIconify suggests names in the set of an icon Iconify does not serve,
+// trying the name's first word when the whole name finds none. It returns ""
+// when there are no suggestions or the search fails.
+func similarIconify(name string) string {
+	prefix, icon, _ := strings.Cut(name, ":")
+	ctx, cancel := context.WithTimeout(context.Background(), iconifyFetchTimeout)
+	defer cancel()
+	similar, err := SearchIconify(ctx, prefix, strings.ReplaceAll(icon, "-", " "), 3)
+	if err == nil && len(similar) == 0 {
+		first, _, _ := strings.Cut(icon, "-")
+		similar, err = SearchIconify(ctx, prefix, first, 3)
+	}
+	if err != nil || len(similar) == 0 {
+		return ""
+	}
+	return "similar: " + strings.Join(similar, ", ")
 }

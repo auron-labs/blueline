@@ -1,6 +1,6 @@
 package editor
 
-// Seeded view for the Lucide icon set and the icon picker.
+// Seeded view for icon nodes and the icon picker.
 
 import (
 	"blueline/internal/ble"
@@ -11,8 +11,8 @@ import (
 
 const harnessIconsNode = "icon-selected"
 
-// harnessIconNames mixes icons with a renamed one (home), a Feather name (alert-triangle)
-// and a name Lucide lacks.
+// harnessIconNames mixes icons with a renamed one (home), a Feather name
+// (alert-triangle) and a name Lucide lacks.
 var harnessIconNames = []string{
 	"camera", "bell", "calendar", "credit-card", "shopping-cart", "user",
 	"mail", "map-pin", "message-circle", "music", "phone", "wifi",
@@ -36,7 +36,9 @@ func harnessIconsDocument(doc *ble.Document) {
 }
 
 // HarnessIcons builds the editor on a grid of Lucide icons with an icon
-// selected and "arrow" typed into the picker search.
+// selected and "arrow" typed into the picker search. The search results are
+// fixed so the view does not need the network; icon artwork is drawn only when
+// it is already loaded.
 func HarnessIcons(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessIconsDocument, func(cv *canvas) {
 		cv.Sel = []string{harnessIconsNode}
@@ -45,5 +47,8 @@ func HarnessIcons(fixtures string) (view func(*ui.Context), cleanup func(), err 
 		return nil, nil, err
 	}
 	a.iconQuery = "arrow"
+	a.iconSearch = iconSearch{key: "lucide:arrow", names: []string{
+		"arrow-right", "arrow-left", "arrow-up", "arrow-down", "arrow-up-right", "arrow-down-left",
+	}}
 	return a.view, cleanup, nil
 }

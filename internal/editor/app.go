@@ -43,6 +43,7 @@ type editorApp struct {
 	compSearch           string
 	slotPicking          bool
 	iconQuery            string
+	iconSearch           iconSearch
 	fontPicker           fontPickerState
 	newVarType           string
 	win                  *mygo.Window

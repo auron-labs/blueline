@@ -19,9 +19,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// IconifyLibrary is the `library` value for artwork from iconify.design.
-const IconifyLibrary = "iconify"
-
 // IconifyState is where one icon is in the load lifecycle.
 type IconifyState int
 
@@ -89,8 +86,7 @@ func validIconifyPart(s string) bool {
 }
 
 // ParseIconifyName validates the public API form "prefix:name" and returns it
-// in its canonical form. Iconify names are case-sensitive and lowercase, so
-// unlike the bundled sets this is not forgiving about spelling or separators.
+// in its canonical form. Iconify names are case-sensitive and lowercase.
 func ParseIconifyName(name string) (string, bool) {
 	prefix, icon, found := strings.Cut(name, ":")
 	if !found || strings.Contains(icon, ":") || !validIconifyPart(prefix) || !validIconifyPart(icon) {
@@ -98,15 +94,6 @@ func ParseIconifyName(name string) (string, bool) {
 	}
 	return prefix + ":" + icon, true
 }
-
-// IsIconifyLibrary reports whether library names the Iconify library.
-func IsIconifyLibrary(library string) bool {
-	lib, ok := FindLibrary(library)
-	return ok && lib.iconify
-}
-
-// IsIconify reports whether the reference is an Iconify icon.
-func (r Ref) IsIconify() bool { return r.lib != nil && r.lib.iconify }
 
 // IconifyStatus returns the state of a resolved Iconify icon.
 func (r Ref) IconifyStatus() IconifyStatus { return IconifyStatusOf(r.name) }
@@ -139,7 +126,8 @@ func StartIconifyLoad(name string) {
 	iconifyCache.entries[name] = iconifyEntry{state: IconifyLoading}
 }
 
-// FailIconifyLoad records a load failure; missing means the API has no such icon.
+// FailIconifyLoad records a load failure; missing means the API has no such
+// icon, and then problem suggests similar names, if any.
 func FailIconifyLoad(name, problem string, missing bool) {
 	if _, ok := ParseIconifyName(name); !ok {
 		return
@@ -172,9 +160,6 @@ func StoreIconifySVG(name string, data []byte) error {
 }
 
 func (r Ref) iconifyArtwork() *iconifyArtwork {
-	if !r.IsIconify() {
-		return nil
-	}
 	iconifyCache.RLock()
 	defer iconifyCache.RUnlock()
 	entry := iconifyCache.entries[r.name]
@@ -243,6 +228,9 @@ func iconifyProblem(name string, status IconifyStatus) string {
 	case IconifyLoading:
 		return fmt.Sprintf("the Iconify icon %q is still loading", name)
 	case IconifyMissing:
+		if status.Problem != "" {
+			return fmt.Sprintf("there is no Iconify icon named %q; %s", name, status.Problem)
+		}
 		return fmt.Sprintf("there is no Iconify icon named %q", name)
 	case IconifyFailed:
 		if status.Problem != "" {
@@ -276,7 +264,7 @@ func parseIconifyArtwork(data []byte) (*iconifyArtwork, error) {
 	current, hardcoded := scanIconifyColors(inner)
 	preserve := hardcoded || !current
 	drawing := Drawing{
-		ViewBox: viewBox, Inner: inner, Iconify: true,
+		ViewBox: viewBox, Inner: inner,
 		PreserveColors: preserve, UsesCurrentColor: current,
 	}
 	return &iconifyArtwork{svg: svg, drawing: drawing, preserveColors: preserve}, nil

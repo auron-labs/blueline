@@ -46,7 +46,7 @@ func unchangedInstanceIcon(e *ble.Expanded) bool {
 	if i := strings.LastIndexByte(e.Ref.RefID(), ':'); i >= 0 {
 		prefix = e.Ref.RefID()[:i+1]
 	}
-	for _, prop := range []string{"icon", "library", "weight"} {
+	for _, prop := range []string{"icon", "library"} {
 		instanceValue, instanceHas := e.Node.Get(prop)
 		originValue, originHas := e.Source.Get(prop)
 		if instanceHas != originHas {
@@ -68,7 +68,6 @@ func unchangedInstanceIcon(e *ble.Expanded) bool {
 type iconFindingKey struct {
 	source                 *ble.Node
 	library, name, problem string
-	weight                 float64
 }
 
 type iconFindingCandidate struct {
@@ -86,13 +85,7 @@ func (s *Session) iconFindings(laid *ble.LaidOut) []ble.BindingFinding {
 			theme := s.Doc.ThemeAt(e)
 			name, _ := s.Doc.EvalStr(e.Node, "icon", theme)
 			library, _ := s.Doc.EvalStr(e.Node, "library", theme)
-			weight, _ := s.Doc.EvalNum(e.Node, "weight", theme)
-			if _, problem := icons.Lookup(library, name, weight); problem != "" {
-				if lib, ok := icons.FindLibrary(library); ok && !icons.IsIconifyLibrary(library) {
-					if similar := icons.Similar(lib, name); len(similar) > 0 {
-						problem += "; similar: " + strings.Join(similar, ", ")
-					}
-				}
+			if _, problem := icons.Lookup(library, name); problem != "" {
 				id := e.Node.ID
 				if e.Ref != nil && e.Node.ID != e.Ref.ID {
 					id = e.Path()
@@ -101,7 +94,7 @@ func (s *Session) iconFindings(laid *ble.LaidOut) []ble.BindingFinding {
 				if source == nil {
 					source = e.Node
 				}
-				key := iconFindingKey{source: source, library: library, name: name, weight: weight, problem: problem}
+				key := iconFindingKey{source: source, library: library, name: name, problem: problem}
 				candidates = append(candidates, iconFindingCandidate{
 					key:       key,
 					finding:   ble.BindingFinding{NodeID: id, Property: "icon", Kind: ble.FindingUnknownIcon, Value: name, Problem: problem},

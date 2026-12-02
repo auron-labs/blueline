@@ -100,7 +100,7 @@ func TestReactExportConvertsIconifyArtworkToJSX(t *testing.T) {
 	if err := icons.StoreIconifySVG(name, []byte(artwork)); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","width":40,"height":40,"children":[{"id":"icon","type":"icon","width":24,"height":24,"library":"iconify","icon":"`+name+`"}]}]}`), t.TempDir())
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[{"id":"page","type":"frame","width":40,"height":40,"children":[{"id":"icon","type":"icon","width":24,"height":24,"library":"mdi","icon":"`+strings.TrimPrefix(name, "mdi:")+`"}]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

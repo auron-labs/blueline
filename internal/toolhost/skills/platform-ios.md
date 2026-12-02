@@ -36,7 +36,7 @@ For native iPhone and iPad apps. The test: would someone fluent in iPhone trust 
 
 - Draw the platform's controls as they look on iOS: switch, segmented control, stepper, pickers, action sheet, alert, context menu, swipe actions on rows.
 - Settings-shaped content is a grouped, inset list, not a stack of cards.
-- Icons come from one library at one weight. SF Symbols is not bundled, so pick the closest of the libraries in `execute.md` and stay with it.
+- Icons come from one set at one weight. SF Symbols is not available, so pick the closest Iconify set in `execute.md`, such as `ph`, and stay with it.
 
 ## The same screen on Android
 

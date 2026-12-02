@@ -34,15 +34,24 @@ func TestParseIconifyName(t *testing.T) {
 
 func TestResolveIconifyValidatesOnlyTheName(t *testing.T) {
 	resetIconifyEntries()
-	ref, problem := Resolve("iconify", "mdi:home", 700)
-	if problem != "" || !ref.IsIconify() || ref.Name() != "mdi:home" {
+	ref, problem := Resolve("mdi", "home")
+	if problem != "" || ref.Name() != "mdi:home" {
 		t.Fatalf("Resolve = %+v, %q", ref, problem)
 	}
-	if _, problem := Lookup("iconify", "mdi:home", 0); !strings.Contains(problem, "has not been loaded") {
+	if _, problem := Lookup("mdi", "home"); !strings.Contains(problem, "has not been loaded") {
 		t.Errorf("unloaded Lookup problem = %q", problem)
 	}
-	if _, problem := Resolve("iconify", "mdi:Home", 0); !strings.Contains(problem, "prefix:name") {
-		t.Errorf("malformed Resolve problem = %q", problem)
+	for _, c := range []struct{ library, icon, problem string }{
+		{"mdi", "Home", "not an Iconify icon name"},
+		{"Material Symbols", "home", "not an Iconify icon set"},
+		{"mdi", "", "no icon name"},
+	} {
+		if _, problem := Resolve(c.library, c.icon); !strings.Contains(problem, c.problem) {
+			t.Errorf("Resolve(%q, %q) problem = %q, want %q", c.library, c.icon, problem, c.problem)
+		}
+	}
+	if ref, _ := Resolve("", "house"); ref.Name() != "lucide:house" {
+		t.Errorf("default library gave %q", ref.Name())
 	}
 }
 
@@ -56,7 +65,7 @@ func TestStoreIconifySVGParsesMonotoneArtwork(t *testing.T) {
 	if err := StoreIconifySVG("mdi:home", []byte(iconifyMonoSVG)); err != nil {
 		t.Fatal(err)
 	}
-	ref, problem := Resolve("iconify", "mdi:home", 0)
+	ref, problem := Resolve("mdi", "home")
 	if problem != "" {
 		t.Fatal(problem)
 	}
@@ -70,7 +79,7 @@ func TestStoreIconifySVGParsesMonotoneArtwork(t *testing.T) {
 	if !ok {
 		t.Fatal("ready icon has no drawing")
 	}
-	if drawing.ViewBox != "0 0 24 24" || !drawing.Iconify || !drawing.UsesCurrentColor || drawing.PreserveColors {
+	if drawing.ViewBox != "0 0 24 24" || !drawing.UsesCurrentColor || drawing.PreserveColors {
 		t.Errorf("drawing = %+v", drawing)
 	}
 	if !strings.Contains(drawing.Inner, `fill="currentColor"`) || !strings.Contains(drawing.Inner, `<path`) {
@@ -79,7 +88,7 @@ func TestStoreIconifySVGParsesMonotoneArtwork(t *testing.T) {
 	if got := IconifyStatusOf("mdi:home"); got.State != IconifyReady {
 		t.Errorf("status = %+v", got)
 	}
-	if _, problem := Lookup("iconify", "mdi:home", 0); problem != "" {
+	if _, problem := Lookup("mdi", "home"); problem != "" {
 		t.Errorf("ready Lookup problem = %q", problem)
 	}
 }
@@ -89,7 +98,7 @@ func TestStoreIconifySVGDetectsHardcodedPalette(t *testing.T) {
 	if err := StoreIconifySVG("twemoji:red-heart", []byte(iconifyPaletteSVG)); err != nil {
 		t.Fatal(err)
 	}
-	ref, _ := Resolve("iconify", "twemoji:red-heart", 0)
+	ref, _ := Resolve("twemoji", "red-heart")
 	if !ref.PreservesColors() {
 		t.Fatal("hardcoded palette does not preserve its colours")
 	}
@@ -127,21 +136,21 @@ func TestIconifyLoadStates(t *testing.T) {
 	if got := IconifyStatusOf("mdi:loading"); got.State != IconifyLoading {
 		t.Errorf("loading status = %+v", got)
 	}
-	if _, problem := Lookup("iconify", "mdi:loading", 0); !strings.Contains(problem, "still loading") {
+	if _, problem := Lookup("mdi", "loading"); !strings.Contains(problem, "still loading") {
 		t.Errorf("loading problem = %q", problem)
 	}
 	FailIconifyLoad("mdi:loading", "offline", false)
 	if got := IconifyStatusOf("mdi:loading"); got.State != IconifyFailed || got.Problem != "offline" {
 		t.Errorf("failed status = %+v", got)
 	}
-	if _, problem := Lookup("iconify", "mdi:loading", 0); !strings.Contains(problem, "offline") {
+	if _, problem := Lookup("mdi", "loading"); !strings.Contains(problem, "offline") {
 		t.Errorf("failed problem = %q", problem)
 	}
 	FailIconifyLoad("mdi:missing", "not found", true)
 	if got := IconifyStatusOf("mdi:missing"); got.State != IconifyMissing {
 		t.Errorf("missing status = %+v", got)
 	}
-	if _, problem := Lookup("iconify", "mdi:missing", 0); !strings.Contains(problem, "no Iconify icon") {
+	if _, problem := Lookup("mdi", "missing"); !strings.Contains(problem, "no Iconify icon") {
 		t.Errorf("missing problem = %q", problem)
 	}
 }
@@ -152,7 +161,7 @@ func TestIconifyExtractionOmitsScriptAndEventHandlers(t *testing.T) {
 	if err := StoreIconifySVG("mdi:safe", []byte(svg)); err != nil {
 		t.Fatal(err)
 	}
-	ref, _ := Resolve("iconify", "mdi:safe", 0)
+	ref, _ := Resolve("mdi", "safe")
 	drawing, _ := ref.Drawing()
 	for _, bad := range []string{"script", "onclick", "javascript:", "<style", "<animate", "<set", "<?", "<!", "<p>", "<img", "<meta"} {
 		if strings.Contains(drawing.Inner, bad) {
@@ -173,7 +182,7 @@ func TestIconifyExtractionOmitsExternalResources(t *testing.T) {
 	if err := StoreIconifySVG("mdi:resources", []byte(svg)); err != nil {
 		t.Fatal(err)
 	}
-	ref, _ := Resolve("iconify", "mdi:resources", 0)
+	ref, _ := Resolve("mdi", "resources")
 	drawing, _ := ref.Drawing()
 	if !strings.Contains(drawing.Inner, `fill="url('#grad')"`) || !strings.Contains(drawing.Inner, `fill:url(#grad)`) {
 		t.Errorf("internal paint references were removed: %s", drawing.Inner)
@@ -191,7 +200,7 @@ func TestIconifyExtractionRewritesXlinkHref(t *testing.T) {
 	if err := StoreIconifySVG("mdi:xlink", []byte(svg)); err != nil {
 		t.Fatal(err)
 	}
-	ref, _ := Resolve("iconify", "mdi:xlink", 0)
+	ref, _ := Resolve("mdi", "xlink")
 	drawing, _ := ref.Drawing()
 	if !strings.Contains(drawing.Inner, `<use href="#p">`) || strings.Contains(drawing.Inner, "xlink") {
 		t.Errorf("xlink:href was not rewritten to href: %s", drawing.Inner)
