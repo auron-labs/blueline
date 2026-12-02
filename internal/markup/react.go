@@ -303,9 +303,6 @@ func jsxAttrName(attr xml.Attr) (string, bool) {
 	if attr.Name.Local == "xmlns" || attr.Name.Space == "xmlns" {
 		return "", false
 	}
-	if attr.Name.Space == "xlink" && attr.Name.Local == "href" {
-		return "xlinkHref", true
-	}
 	name := attr.Name.Local
 	if attr.Name.Space != "" {
 		name = attr.Name.Space + "-" + name

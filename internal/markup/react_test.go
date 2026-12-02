@@ -114,7 +114,7 @@ func TestReactExportConvertsIconifyArtworkToJSX(t *testing.T) {
 			t.Errorf("output contains non-JSX %q:\n%s", bad, code)
 		}
 	}
-	for _, want := range []string{"xlinkHref=\"#a-i", "className=\"x\"", "style={{ opacity: .5, maskType: \"alpha\" }}"} {
+	for _, want := range []string{"<use href=\"#a-i", "className=\"x\"", "style={{ opacity: .5, maskType: \"alpha\" }}"} {
 		if !strings.Contains(code, want) {
 			t.Errorf("output lacks %q:\n%s", want, code)
 		}

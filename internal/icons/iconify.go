@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -374,7 +375,7 @@ func extractInnerSVG(data []byte) (string, error) {
 				skip++
 				continue
 			}
-			if omittedSVGElement(t.Name.Local) {
+			if omittedSVGElement(t.Name) {
 				skip = 1
 				continue
 			}
@@ -399,13 +400,25 @@ func extractInnerSVG(data []byte) (string, error) {
 	return "", errors.New("the SVG root is not closed")
 }
 
-func omittedSVGElement(local string) bool {
-	switch strings.ToLower(local) {
-	case "script", "foreignobject", "iframe", "object", "embed", "style",
-		"animate", "animatemotion", "animatetransform", "set":
+// omittedSVGElement keeps only static SVG artwork elements. Anything else,
+// including HTML elements that break out of inline SVG in an HTML export, is
+// dropped with its subtree.
+func omittedSVGElement(name xml.Name) bool {
+	if name.Space != "" {
 		return true
 	}
-	return false
+	local := strings.ToLower(name.Local)
+	if strings.HasPrefix(local, "fe") {
+		return false
+	}
+	switch local {
+	case "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon",
+		"defs", "use", "symbol", "lineargradient", "radialgradient", "stop",
+		"clippath", "mask", "pattern", "marker", "filter", "image",
+		"text", "tspan", "textpath", "title", "desc":
+		return false
+	}
+	return true
 }
 
 func writeXMLName(out *strings.Builder, name xml.Name) {
@@ -423,9 +436,17 @@ func writeXMLStart(out *strings.Builder, start xml.StartElement) {
 func writeXMLStartAttrs(out *strings.Builder, start xml.StartElement, attrs []xml.Attr) {
 	out.WriteByte('<')
 	writeXMLName(out, start.Name)
+	hasHref := slices.ContainsFunc(attrs, func(a xml.Attr) bool { return a.Name.Space == "" && a.Name.Local == "href" })
 	for _, attr := range attrs {
 		if omittedXMLAttribute(attr) {
 			continue
+		}
+		// The root's xmlns:xlink is not carried over, so write SVG 2's plain href.
+		if attr.Name.Space == "xlink" && attr.Name.Local == "href" {
+			if hasHref {
+				continue
+			}
+			attr.Name.Space = ""
 		}
 		out.WriteByte(' ')
 		writeXMLName(out, attr.Name)
@@ -445,7 +466,8 @@ func omittedXMLAttribute(attr xml.Attr) bool {
 		value := strings.ToLower(strings.TrimSpace(attr.Value))
 		return !strings.HasPrefix(value, "#") && !strings.HasPrefix(value, "data:image/")
 	}
-	return (local == "style" || paintAttribute(local)) && externalXMLURL(attr.Value)
+	// A CSS escape can spell url( without matching it; artwork never needs one.
+	return strings.Contains(attr.Value, `\`) || externalXMLURL(attr.Value)
 }
 
 // externalXMLURL reports whether a CSS value takes a resource outside the

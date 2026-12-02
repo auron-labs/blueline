@@ -148,13 +148,13 @@ func TestIconifyLoadStates(t *testing.T) {
 
 func TestIconifyExtractionOmitsScriptAndEventHandlers(t *testing.T) {
 	resetIconifyEntries()
-	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><?x a><script>alert(6)</script>?><!-- note --><script>alert(1)</script><style>.leak{fill:red}</style><defs><path id="shape" d="M1 1h2v2H1z"/></defs><use href="#shape"/><g onclick="alert(2)"><a href="java&#x09;script:alert(3)"><animate attributeName="href" values="javascript:alert(4)"/><set attributeName="href" to="javascript:alert(5)"/><path fill="currentColor" d="M0 0h1v1H0z"/></a></g></svg>`
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><?x a><script>alert(6)</script>?><!-- note --><script>alert(1)</script><style>.leak{fill:red}</style><defs><path id="shape" d="M1 1h2v2H1z"/></defs><use href="#shape"/><g onclick="alert(2)"><a href="java&#x09;script:alert(3)"><animate attributeName="href" values="javascript:alert(4)"/><set attributeName="href" to="javascript:alert(5)"/><path fill="currentColor" d="M0 0h1v1H0z"/></a></g><p><img src="x"/><meta http-equiv="refresh" content="0"/></p></svg>`
 	if err := StoreIconifySVG("mdi:safe", []byte(svg)); err != nil {
 		t.Fatal(err)
 	}
 	ref, _ := Resolve("iconify", "mdi:safe", 0)
 	drawing, _ := ref.Drawing()
-	for _, bad := range []string{"script", "onclick", "javascript:", "<style", "<animate", "<set", "<?", "<!"} {
+	for _, bad := range []string{"script", "onclick", "javascript:", "<style", "<animate", "<set", "<?", "<!", "<p>", "<img", "<meta"} {
 		if strings.Contains(drawing.Inner, bad) {
 			t.Errorf("inner contains %q: %s", bad, drawing.Inner)
 		}
@@ -169,7 +169,7 @@ func TestIconifyExtractionOmitsScriptAndEventHandlers(t *testing.T) {
 
 func TestIconifyExtractionOmitsExternalResources(t *testing.T) {
 	resetIconifyEntries()
-	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="grad"><stop offset="0" stop-color="#fff"/></linearGradient></defs><path fill="url('#grad')" stroke="url(https://example.test/paint.svg#x)" style="fill:url(#grad);stroke-width:2" d="M0 0h1v1H0z"/><image href="https://example.test/pixel.png"/></svg>`
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="grad"><stop offset="0" stop-color="#fff"/></linearGradient></defs><path fill="url('#grad')" stroke="url(https://example.test/paint.svg#x)" style="fill:url(#grad);stroke-width:2" d="M0 0h1v1H0z"/><image href="https://example.test/pixel.png"/><g mask="url(https://example.test/m.svg#m)" filter="url(https://example.test/f.svg#f)" style="fill:\75 rl(https://example.test/e.svg)"/></svg>`
 	if err := StoreIconifySVG("mdi:resources", []byte(svg)); err != nil {
 		t.Fatal(err)
 	}
@@ -182,5 +182,18 @@ func TestIconifyExtractionOmitsExternalResources(t *testing.T) {
 		if strings.Contains(drawing.Inner, bad) {
 			t.Errorf("inner contains external resource %q: %s", bad, drawing.Inner)
 		}
+	}
+}
+
+func TestIconifyExtractionRewritesXlinkHref(t *testing.T) {
+	resetIconifyEntries()
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24"><defs><path id="p" d="M0 0h1v1H0z"/></defs><use xlink:href="#p"/></svg>`
+	if err := StoreIconifySVG("mdi:xlink", []byte(svg)); err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := Resolve("iconify", "mdi:xlink", 0)
+	drawing, _ := ref.Drawing()
+	if !strings.Contains(drawing.Inner, `<use href="#p">`) || strings.Contains(drawing.Inner, "xlink") {
+		t.Errorf("xlink:href was not rewritten to href: %s", drawing.Inner)
 	}
 }
