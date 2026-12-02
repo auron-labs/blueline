@@ -73,6 +73,9 @@ func TestImplementationTabListsWhatNeedsAttention(t *testing.T) {
 	if err := os.WriteFile(code, []byte("one"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := implementation.SetEnabled(root, false); err != nil {
+		t.Fatal(err)
+	}
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
 	if err := tt.Click("Implementation"); err == nil {

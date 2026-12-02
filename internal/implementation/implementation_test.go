@@ -111,10 +111,8 @@ func newProject(t *testing.T, tracking bool) project {
 	p := project{root: root, design: "Home.ble"}
 	p.write(t, filepath.Join(".blueline", "Home.ble"), homeDesign)
 	p.write(t, "src/Button.tsx", "export const Button = () => null\n")
-	if tracking {
-		if err := SetEnabled(root, true); err != nil {
-			t.Fatal(err)
-		}
+	if err := SetEnabled(root, tracking); err != nil {
+		t.Fatal(err)
 	}
 	return p
 }
@@ -207,13 +205,20 @@ func TestStatusIsDerivedFromDesignAndCode(t *testing.T) {
 	}
 }
 
+func TestTrackingDefaultsOn(t *testing.T) {
+	root := t.TempDir()
+	if !Enabled(root) {
+		t.Fatal("a project without implementation.json should track")
+	}
+}
+
 func TestEnablingKeepsLinks(t *testing.T) {
 	p := newProject(t, false)
 	if err := SetEnabled(p.root, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(Path(p.root)); !os.IsNotExist(err) {
-		t.Fatalf("turning tracking off created the file: %v", err)
+	if Enabled(p.root) {
+		t.Fatal("tracking still on after turning it off")
 	}
 	d, _ := LoadDesign(p.root, p.design)
 	if _, err := Mark(p.root, p.design, d.FindLocal("home"), []string{"src/Button.tsx"}); err == nil {

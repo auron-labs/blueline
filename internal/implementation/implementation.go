@@ -1,7 +1,7 @@
 // Package implementation records which design nodes a project has implemented
 // in code, and tells whether the design or the code has changed since. The
 // records live in the project's .blueline/implementation.json, which a project
-// opts into; nothing is written to the designs themselves.
+// can turn off; nothing is written to the designs themselves.
 package implementation
 
 import (
@@ -61,11 +61,11 @@ type CodeFile struct {
 // Path is the sidecar file of the project at root.
 func Path(root string) string { return filepath.Join(projects.DesignDir(root), fileName) }
 
-// Load reads the project's file. A project without one has tracking off and no links.
+// Load reads the project's file. A project without one has tracking on and no links.
 func Load(root string) (File, error) {
 	data, err := os.ReadFile(filepath.Clean(Path(root)))
 	if errors.Is(err, os.ErrNotExist) {
-		return File{Version: fileVersion}, nil
+		return File{Version: fileVersion, Enabled: true}, nil
 	}
 	if err != nil {
 		return File{}, fmt.Errorf("read %s: %w", Path(root), err)
@@ -102,8 +102,8 @@ func (f File) save(root string) error {
 	return appdata.WriteFileAtomic(Path(root), append(data, '\n'), 0o644)
 }
 
-// SetEnabled turns tracking on, creating the file if needed, or off, keeping
-// the links. Turning it off for a project without a file does nothing.
+// SetEnabled turns tracking on or off, creating the file if needed and keeping
+// the links.
 func SetEnabled(root string, on bool) error {
 	f, err := Load(root)
 	if err != nil {
@@ -112,16 +112,8 @@ func SetEnabled(root string, on bool) error {
 	if f.Enabled == on {
 		return nil
 	}
-	if !on && !fileExists(root) {
-		return nil
-	}
 	f.Enabled = on
 	return f.save(root)
-}
-
-func fileExists(root string) bool {
-	_, err := os.Stat(Path(root))
-	return err == nil
 }
 
 // Find returns the link of a node in a design.

@@ -1,13 +1,13 @@
 # Implementation tracking
 
-Implementation tracking records which screens and components of a project you have built in code, and tells you when the design or the code has changed since. It is off until you turn it on for a project, and a project that has not turned it on shows nothing of it.
+Implementation tracking records which screens and components of a project you have built in code, and tells you when the design or the code has changed since. It is on for every project unless you turn it off.
 
-## Turn it on
+## Turn it on or off
 
 1. On Home, right-click the project and choose **Project settings…**.
-2. Select **Track implementation**. Under **Interface code**, list the folders and files that hold the project's interface code, one per line and relative to the project folder, for example `internal/editor`. Choose **Save**.
+2. **Track implementation** is selected by default; clear it to turn tracking off for the project. Under **Interface code**, list the folders and files that hold the project's interface code, one per line and relative to the project folder, for example `internal/editor`. Choose **Save**.
 
-Turning it off hides everything again but keeps the links you made, so turning it on later picks up where you left off.
+Turning it off hides everything but keeps the links you made, so turning it on later picks up where you left off.
 
 ## Mark a design as implemented
 
@@ -50,7 +50,7 @@ The same report is `blueline-cli status`, which can fail a script with `--check`
 
 ## Agents
 
-When tracking is on, agents get four more tools. They appear only in projects that track implementation, in the Agent panel and in other MCP clients started in the project folder. A client picks up a change the next time it starts.
+When tracking is on, agents get four more tools. They appear only in projects that track implementation (the default), in the Agent panel and in other MCP clients started in the project folder. A client picks up a change the next time it starts.
 
 | Tool | What it does |
 | --- | --- |

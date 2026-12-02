@@ -37,10 +37,8 @@ func trackedProject(t *testing.T, tracking bool) (h *Host, root, home string) {
 			t.Fatal(err)
 		}
 	}
-	if tracking {
-		if err := implementation.SetEnabled(root, true); err != nil {
-			t.Fatal(err)
-		}
+	if err := implementation.SetEnabled(root, tracking); err != nil {
+		t.Fatal(err)
 	}
 	project := projects.Project{Name: "Example", Path: root}
 	h = newTestHost(nil)

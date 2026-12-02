@@ -19,6 +19,9 @@ func TestStatusCheckFailsOnlyWhenALinkIsNotInSync(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := implementation.SetEnabled(root, false); err != nil {
+		t.Fatal(err)
+	}
 	status := func(args ...string) int { return Run(append([]string{"status", "--project", root}, args...)) }
 
 	if code := status("--check"); code == 0 {

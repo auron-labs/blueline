@@ -441,7 +441,7 @@ func TestTrackingToolsOnlyForTrackingProjects(t *testing.T) {
 	isolate(t)
 	off, _ := newProject(t, "a.ble")
 	on, _ := newProject(t, "a.ble")
-	if err := implementation.SetEnabled(on, true); err != nil {
+	if err := implementation.SetEnabled(off, false); err != nil {
 		t.Fatal(err)
 	}
 	for root, want := range map[string]bool{off: false, on: true} {
