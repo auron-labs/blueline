@@ -20,7 +20,7 @@ func (cv *canvas) canMosaic() bool {
 }
 
 // mosaic arranges the top-level designs in rows, keeping each one's size and
-// reading order, as a single undo step, then fits them in view.
+// grouping similar heights, as a single undo step, then fits them in view.
 func (cv *canvas) mosaic() {
 	if !cv.canMosaic() {
 		return
@@ -49,18 +49,35 @@ func (cv *canvas) mosaic() {
 	cv.zoomFitAll()
 }
 
-// mosaicSpots places boxes, in order, from (x, y) in rows that wrap near the
-// width of a square holding all of them.
+// mosaicHeightTolerance is how much shorter than the tallest design in its
+// row a design may be and still share that row.
+const mosaicHeightTolerance = 0.8
+
+// mosaicSpots places boxes from (x, y) in rows that wrap near the width of a
+// square holding all of them. Designs of similar height share a row, tallest
+// rows first; the input order breaks ties. Spots are returned in input order.
 func mosaicSpots(boxes []ble.Rect, x, y float64) []P {
 	area := 0.0
 	for _, b := range boxes {
 		area += (b.W + mosaicGap) * (b.H + mosaicGap)
 	}
 	rowWidth := math.Sqrt(area)
+
+	order := make([]int, len(boxes))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(boxes[b].H, boxes[a].H) })
+
 	spots := make([]P, len(boxes))
-	cx, cy, rowH := x, y, 0.0
-	for i, b := range boxes {
-		if cx > x && cx+b.W-x > rowWidth {
+	cx, cy, rowH, tallest := x, y, 0.0, 0.0
+	for _, i := range order {
+		b := boxes[i]
+		newTier := b.H < tallest*mosaicHeightTolerance
+		if newTier || tallest == 0 {
+			tallest = b.H
+		}
+		if cx > x && (newTier || cx+b.W-x > rowWidth) {
 			cx, cy, rowH = x, cy+rowH+mosaicGap, 0
 		}
 		spots[i] = P{cx, cy}
