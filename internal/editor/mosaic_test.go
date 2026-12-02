@@ -62,3 +62,23 @@ func TestMosaicNeedsSeveralDesigns(t *testing.T) {
 		t.Error("a single design can be tidied")
 	}
 }
+
+func TestMosaicSpotsGroupsSimilarHeightsIntoRows(t *testing.T) {
+	// Alternating tall and short designs would otherwise share rows.
+	var boxes []ble.Rect
+	for i := 0; i < 6; i++ {
+		h := 800.0
+		if i%2 == 1 {
+			h = 300
+		}
+		boxes = append(boxes, ble.Rect{W: 400, H: h + float64(i)})
+	}
+	spots := mosaicSpots(boxes, 0, 0)
+	for i, b := range boxes {
+		for j := i + 1; j < len(boxes); j++ {
+			if (b.H > 500) != (boxes[j].H > 500) && spots[i].Y == spots[j].Y {
+				t.Errorf("designs %d (h=%v) and %d (h=%v) share a row", i, b.H, j, boxes[j].H)
+			}
+		}
+	}
+}
