@@ -73,14 +73,14 @@ func TestScaleNodesScalesLengthsAndContents(t *testing.T) {
 		t.Errorf("effect = %s", got)
 	}
 
-	copy := d.Find("copy")
-	if got := copy.NumOr("fontSize", 0); got != 28 {
+	copyNode := d.Find("copy")
+	if got := copyNode.NumOr("fontSize", 0); got != 28 {
 		t.Errorf("fontSize = %v", got)
 	}
-	if got := copy.NumOr("letterSpacing", 0); got != 1 {
+	if got := copyNode.NumOr("letterSpacing", 0); got != 1 {
 		t.Errorf("letterSpacing = %v", got)
 	}
-	if got := copy.NumOr("lineHeight", 0); got != 1.4 {
+	if got := copyNode.NumOr("lineHeight", 0); got != 1.4 {
 		t.Errorf("lineHeight ratio changed to %v", got)
 	}
 	if got := d.Find("plain").NumOr("fontSize", 0); got != 32 {

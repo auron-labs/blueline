@@ -65,7 +65,7 @@ func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Re
 	img := onWhite(s.renderRegion(box, scale)) // the model sees a page, not a transparent canvas
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("encode screenshot: %w", err)
 	}
 	info := map[string]any{
 		"width": img.Bounds().Dx(), "height": img.Bounds().Dy(), "scale": scale,
@@ -80,6 +80,7 @@ func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Re
 	return buf.Bytes(), info, nil
 }
 
+// BoxInfo describes r as x, y, width and height for screenshot metadata.
 func BoxInfo(r ble.Rect) map[string]any {
 	return map[string]any{"x": r.X, "y": r.Y, "width": r.W, "height": r.H}
 }

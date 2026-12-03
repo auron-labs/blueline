@@ -29,14 +29,14 @@ func htmlSource(t *testing.T) (Source, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "photo.png"), photo, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "photo.png"), photo, 0o644); err != nil { //nolint:gosec // G703: test writes fixtures under t.TempDir
 		t.Fatal(err)
 	}
 	design, err := os.Open(filepath.Join("testdata", "design.ble"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer design.Close()
+	defer func() { _ = design.Close() }()
 	doc, err := ble.Parse(design, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -44,8 +44,8 @@ func htmlSource(t *testing.T) (Source, string) {
 	return sourceOf(doc), dir
 }
 
-func modelOf(src Source, opts Options) *htmlElem {
-	b := newBuilder(src, opts.Assets != AssetsFiles)
+func modelOf(src Source) *htmlElem {
+	b := newBuilder(src, true)
 	return b.build(src.Box, src.Roots)
 }
 
@@ -69,7 +69,7 @@ func wantDecls(t *testing.T, what string, el *htmlElem, want map[string]string) 
 
 func TestHTMLStyleModel(t *testing.T) {
 	src, _ := htmlSource(t)
-	page := modelOf(src, Options{})
+	page := modelOf(src)
 	board := page.Children[0]
 	list, grad, photo, dark := board.Children[0], board.Children[1], board.Children[2], board.Children[3]
 
@@ -165,17 +165,21 @@ func TestTokensStayBoundAcrossModes(t *testing.T) {
 	}
 }
 
-func between(s, open, close string) string {
+func between(s, open, end string) string {
 	i := strings.Index(s, open)
 	if i < 0 {
 		return ""
 	}
 	rest := s[i+len(open):]
-	return rest[:strings.Index(rest, close)]
+	j := strings.Index(rest, end)
+	if j < 0 {
+		return rest
+	}
+	return rest[:j]
 }
 
 func fileNames(out *Result) []string {
-	var names []string
+	names := make([]string, 0, len(out.Files))
 	for name := range out.Files {
 		names = append(names, name)
 	}
@@ -238,8 +242,12 @@ func TestHTMLSameNamedImagesKeepApart(t *testing.T) {
 	a := newHTMLAssets(false)
 	dir := t.TempDir()
 	for _, sub := range []string{"a", "b"} {
-		os.MkdirAll(filepath.Join(dir, sub), 0o755)
-		os.WriteFile(filepath.Join(dir, sub, "x.png"), []byte(sub), 0o644)
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, sub, "x.png"), []byte(sub), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	first, _, _, _ := a.add(filepath.Join(dir, "a", "x.png"))
 	second, _, _, _ := a.add(filepath.Join(dir, "b", "x.png"))
@@ -251,7 +259,9 @@ func TestHTMLSameNamedImagesKeepApart(t *testing.T) {
 
 func TestHTMLMissingImageWarnsAndStillExports(t *testing.T) {
 	src, dir := htmlSource(t)
-	os.Remove(filepath.Join(dir, "photo.png"))
+	if err := os.Remove(filepath.Join(dir, "photo.png")); err != nil {
+		t.Fatal(err)
+	}
 	out, err := Build(src, Options{})
 	if err != nil || len(out.Warnings) != 1 || !strings.Contains(out.Warnings[0], "photo.png") {
 		t.Fatalf("warnings %v err %v", out.Warnings, err)
@@ -265,7 +275,7 @@ func TestHTMLBlendModesBecomeMixBlendLayers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	board := modelOf(sourceOf(doc), Options{}).Children[0]
+	board := modelOf(sourceOf(doc)).Children[0]
 	blended, plain := board.Children[0], board.Children[1]
 	if len(blended.Children) != 3 {
 		t.Fatalf("blended fills should stack as layers: %+v", blended.Children)

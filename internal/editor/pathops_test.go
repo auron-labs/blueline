@@ -204,7 +204,7 @@ func TestBooleanResultKeepsParentZOrderAndBottomStyle(t *testing.T) {
 		t.Fatal(s.Status)
 	}
 	page := nodeByID(t, s, "page")
-	var order []string
+	order := make([]string, 0, len(page.Children()))
 	for _, c := range page.Children() {
 		order = append(order, c.ID)
 	}
@@ -260,9 +260,9 @@ func TestBooleanRefusesWithoutChangingTheDesign(t *testing.T) {
 		ids                      []string
 	}{
 		{"disjoint intersect", `{"id":"a","type":"rectangle","x":0,"y":0,"width":10,"height":10},{"id":"b","type":"rectangle","x":100,"y":100,"width":10,"height":10}`, "intersect", "don't overlap", []string{"a", "b"}},
-		{"subtract everything", `{"id":"a","type":"rectangle","x":10,"y":10,"width":10,"height":10},{"id":"b","type":"rectangle","x":0,"y":0,"width":50,"height":50}`, "subtract", "Nothing is left", []string{"a", "b"}},
+		{"subtract everything", `{"id":"a","type":"rectangle","x":10,"y":10,"width":10,"height":10},{"id":"b","type":"rectangle","x":0,"y":0,"width":50,"height":50}`, "subtract", "nothing is left", []string{"a", "b"}},
 		{"one shape", `{"id":"a","type":"rectangle","x":0,"y":0,"width":10,"height":10}`, "union", "two or more", []string{"a"}},
-		{"text", `{"id":"a","type":"rectangle","x":0,"y":0,"width":10,"height":10},{"id":"t","type":"text","content":"Hi","x":0,"y":0}`, "union", "Text", []string{"a", "t"}},
+		{"text", `{"id":"a","type":"rectangle","x":0,"y":0,"width":10,"height":10},{"id":"t","type":"text","content":"Hi","x":0,"y":0}`, "union", "text has no outline", []string{"a", "t"}},
 		{"frame", `{"id":"a","type":"rectangle","x":0,"y":0,"width":10,"height":10},{"id":"f","type":"frame","x":0,"y":0,"width":10,"height":10}`, "union", "can't be combined", []string{"a", "f"}},
 	}
 	for _, c := range cases {

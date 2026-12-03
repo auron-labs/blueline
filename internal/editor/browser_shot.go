@@ -29,12 +29,20 @@ const (
 	maxShotSide = 16000
 )
 
-type shotRegion struct{ X, Y, W, H float64 }
+type shotRegion struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+	W float64 `json:"w"`
+	H float64 `json:"h"`
+}
 
 // shotMeasure is what the page reports before a capture.
 type shotMeasure struct {
-	IW, IH, VW, VH float64 // window size, and the part of it the content fills
-	Region         shotRegion
+	IW     float64    `json:"iw"` // window size, and the part of it the content fills
+	IH     float64    `json:"ih"`
+	VW     float64    `json:"vw"`
+	VH     float64    `json:"vh"`
+	Region shotRegion `json:"region"`
 }
 
 // capturePage photographs the page, or the element rootExpr evaluates to, and
@@ -131,7 +139,7 @@ func photographPage(ctx context.Context, page toolhost.PageScripts, grab func() 
 	}
 	var out bytes.Buffer
 	if err := png.Encode(&out, canvas.img); err != nil {
-		return toolhost.PageShot{}, err
+		return toolhost.PageShot{}, fmt.Errorf("encode page shot: %w", err)
 	}
 	return toolhost.PageShot{PNG: out.Bytes(), Width: m.Region.W, Height: m.Region.H}, nil
 }

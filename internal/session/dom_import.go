@@ -23,6 +23,8 @@ import (
 	"time"
 )
 
+// DOMCapture is a recorded DOM subtree plus the images it references, as
+// produced by the in-page capture script and imported by ImportDOMCapture.
 type DOMCapture struct {
 	Root   *domElement       `json:"root"`
 	Images map[string]string `json:"images"`
@@ -133,7 +135,7 @@ func (r importSummary) String() string {
 // blocking I/O, so callers keep it off the UI thread.
 func PrepareDOMCapture(data []byte) (*DOMCapture, error) {
 	var capture DOMCapture
-	if err := json.Unmarshal(data, &capture); err != nil {
+	if err := json.Unmarshal(data, &capture); err != nil { //nolint:musttag // the capture payload's keys match the fields case-insensitively
 		return nil, fmt.Errorf("dom capture: %w", err)
 	}
 	if capture.Root == nil {
@@ -187,7 +189,11 @@ func decodeDataURL(raw string) ([]byte, error) {
 		return nil, errors.New("not a data URL")
 	}
 	if strings.HasSuffix(meta, ";base64") {
-		return base64.StdEncoding.DecodeString(payload)
+		decoded, err := base64.StdEncoding.DecodeString(payload)
+		if err != nil {
+			return nil, fmt.Errorf("decode data URL: %w", err)
+		}
+		return decoded, nil
 	}
 	text, err := url.PathUnescape(payload)
 	return []byte(text), err
@@ -229,12 +235,16 @@ func (s *Session) storeImages(c *DOMCapture) (files map[string]string, missing i
 	return files, missing, nil
 }
 
+// DOMImport describes the result of importing a DOM capture: the id of the
+// new root node, its name, and a summary of what the import did.
 type DOMImport struct {
 	RootID  string
 	Name    string
 	Summary importSummary
 }
 
+// ImportDOMCapture converts a captured DOM subtree into Blueline layers,
+// placed with their top-left corner at (x, y) in document coordinates.
 func (s *Session) ImportDOMCapture(capture *DOMCapture, x, y float64) (DOMImport, error) {
 	files, missing, err := s.storeImages(capture)
 	if err != nil {
@@ -668,12 +678,14 @@ func captureColor(css string) (string, bool) {
 
 func roundPx(v float64) float64 { return math.Round(v*100) / 100 }
 
-func Truncate(s string, max int) string {
+// Truncate shortens s to at most limit runes, adding an ellipsis when it had
+// to cut something.
+func Truncate(s string, limit int) string {
 	runes := []rune(s)
-	if len(runes) <= max {
+	if len(runes) <= limit {
 		return s
 	}
-	return string(runes[:max]) + "…"
+	return string(runes[:limit]) + "…"
 }
 
 func boxShadows(css string) []any {

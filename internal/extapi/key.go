@@ -28,7 +28,7 @@ func readKey() (string, error) {
 	}
 	b, err := os.ReadFile(path) //nolint:gosec // path is the app's own key file
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("read pairing key: %w", err)
 	}
 	return strings.TrimSpace(string(b)), nil
 }

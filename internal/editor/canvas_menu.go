@@ -32,7 +32,7 @@ func renderMenu(m *ui.Menu, entries []menuEntry) {
 // layerMenuEntries are the operations on layer e, whose Layers path is id.
 // pick runs before those that act on the selection, to make the selection
 // what the menu is for.
-func (a *editorApp) layerMenuEntries(e *ble.Expanded, id string, pick func()) []menuEntry {
+func (a *editorApp) layerMenuEntries(e *ble.Expanded, _ string, pick func()) []menuEntry {
 	s := a.cv
 	hidden := !e.Node.BoolOr("enabled", true)
 	var entries []menuEntry
@@ -95,11 +95,12 @@ func (a *editorApp) canvasMenuEntries(c *ui.Context, e *ble.Expanded) []menuEntr
 	command := func(label, id string) menuEntry {
 		return menuEntry{label: label, run: func() { s.editCommand(c, id) }}
 	}
-	entries := []menuEntry{
+	rest := a.layerMenuEntries(e, e.Path(), func() {})
+	entries := make([]menuEntry, 0, 4+len(rest))
+	entries = append(entries,
 		command("Cut", "cut"), command("Copy", "copy"), command("Paste", "paste"),
-		{divider: true},
-	}
-	return append(entries, a.layerMenuEntries(e, e.Path(), func() {})...)
+		menuEntry{divider: true})
+	return append(entries, rest...)
 }
 
 // canvasContextMenu draws the menu openCanvasMenu opened, at the click.

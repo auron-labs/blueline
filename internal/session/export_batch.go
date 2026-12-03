@@ -57,20 +57,27 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) error {
 		}
 		w, err := zw.Create(f.name)
 		if err != nil {
-			return err
+			return fmt.Errorf("zip entry %s: %w", f.name, err)
 		}
-		_, err = w.Write(f.data)
-		return err
+		if _, err := w.Write(f.data); err != nil {
+			return fmt.Errorf("write %s: %w", f.name, err)
+		}
+		return nil
 	})
 	if err != nil {
 		return err
 	}
 	if err := zw.Close(); err != nil {
-		return err
+		return fmt.Errorf("finish zip: %w", err)
 	}
-	return os.WriteFile(path, buf.Bytes(), 0o644)
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil { //nolint:gosec // G306: exported archives are meant to be readable
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
 }
 
+// ExportSelectionPDF writes one PDF page per selected layer, in selection
+// order, to path.
 func (s *Session) ExportSelectionPDF(path string, scale float64) error {
 	layers, err := s.SelectedLayers()
 	if err != nil {
@@ -79,6 +86,8 @@ func (s *Session) ExportSelectionPDF(path string, scale float64) error {
 	return s.exportPDF(path, layers, scale)
 }
 
+// ExportSlidesPDF writes one PDF page per slide frame, in slide order, to
+// path.
 func (s *Session) ExportSlidesPDF(path string, scale float64) error {
 	slides := s.Slides()
 	if len(slides) == 0 {
@@ -114,7 +123,10 @@ func (s *Session) exportPDF(path string, layers []*ble.Expanded, scale float64) 
 	if err := writePDF(&buf, pages); err != nil {
 		return err
 	}
-	return os.WriteFile(path, buf.Bytes(), 0o644)
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil { //nolint:gosec // G306: exported PDFs are meant to be readable
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
 }
 
 // SelectedLayers is the selection in selection order, or an error when
@@ -136,6 +148,8 @@ func (s *Session) renderLayer(o *offscreen, e *ble.Expanded, scale float64) (*im
 	return s.renderNode(o, e, b, scale), nil
 }
 
+// LayerBytes renders the expanded layer e to format (png, jpg, webp or svg)
+// at the given scale and returns the encoded bytes.
 func (s *Session) LayerBytes(e *ble.Expanded, format string, scale float64) ([]byte, error) {
 	if format == "svg" {
 		return []byte(markup.SVG(s.markupSource(s.Layout().Boxes[e], []*ble.Expanded{e}))), nil
@@ -151,6 +165,8 @@ func (s *Session) LayerBytes(e *ble.Expanded, format string, scale float64) ([]b
 	return buf.Bytes(), nil
 }
 
+// SafeFileName makes name usable as a file name, replacing path separators
+// and whitespace edges and falling back to "layer" when nothing is left.
 func SafeFileName(name string) string {
 	name = strings.TrimSpace(strings.NewReplacer("/", "-", "\\", "-", ":", "-").Replace(name))
 	if name == "" {

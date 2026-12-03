@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"syscall"
@@ -17,7 +18,10 @@ func isolateAgentProcess(cmd *exec.Cmd) {
 		if err == syscall.ESRCH {
 			return os.ErrProcessDone
 		}
-		return err
+		if err != nil {
+			return fmt.Errorf("kill agent process group: %w", err)
+		}
+		return nil
 	}
 	cmd.WaitDelay = 2 * time.Second
 }

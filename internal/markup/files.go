@@ -12,21 +12,27 @@ import (
 	"strings"
 )
 
+// Export modes: the stylesheet language and component format.
 const (
 	ModePlain         = "plain"
 	ModeTailwind      = "tailwind"
 	ModeReact         = "react"
 	ModeReactTailwind = "react-tailwind"
-	AssetsEmbed       = "embed"
-	AssetsFiles       = "files"
-	ScaffoldSingle    = "single"
-	ScaffoldProject   = "project"
+	// AssetsEmbed inlines images as data URIs; AssetsFiles collects them.
+	AssetsEmbed = "embed"
+	AssetsFiles = "files"
+	// ScaffoldSingle writes one self-contained file; ScaffoldProject writes a
+	// folder with separate styles, assets and package files.
+	ScaffoldSingle  = "single"
+	ScaffoldProject = "project"
 )
 
 // tailwindCDN is Tailwind CSS v4's in-browser build, which compiles the
 // utilities used by a page without a build step.
 const tailwindCDN = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"
 
+// Options selects the export's mode, asset handling and scaffold. Empty
+// fields take the defaults.
 type Options struct {
 	Mode     string
 	Assets   string
@@ -88,6 +94,8 @@ type Source struct {
 	Roots  []*ble.Expanded
 }
 
+// Build renders src into the files of an export for opts: a Result whose
+// Files map paths relative to the output folder.
 func Build(src Source, opts Options) (*Result, error) {
 	opts, err := opts.withDefaults()
 	if err != nil {

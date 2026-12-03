@@ -13,8 +13,11 @@ import (
 	"strings"
 )
 
+// DefaultModeAxis is the mode axis a design system gets when it has none.
 const DefaultModeAxis = "mode"
 
+// SystemOp is one structured edit to a design system, as ApplySystemOps
+// takes it.
 type SystemOp struct {
 	Op          string         `json:"op"`
 	Name        string         `json:"name,omitempty"`
@@ -175,7 +178,7 @@ func (d *Document) applySystemOp(op SystemOp) error {
 
 func validSystemName(kind, name string) error {
 	if name == "" || name != strings.TrimSpace(name) || strings.ContainsAny(name, "$:") {
-		return fmt.Errorf("%s name %q must be nonempty, without surrounding spaces, $ or :", kind, name)
+		return fmt.Errorf("%s name %q must be nonempty and contain no spaces, $ or : characters", kind, name)
 	}
 	return nil
 }

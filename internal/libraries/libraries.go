@@ -68,7 +68,7 @@ func (s Store) CreateWith(name string, configure func(*ble.Document) error) (Lib
 	}
 	dir := s.dir(id)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return Library{}, err
+		return Library{}, fmt.Errorf("create library folder: %w", err)
 	}
 	path := filepath.Join(dir, slug(name)+fileSuffix)
 	if err := Save(path, doc); err != nil {
@@ -101,7 +101,7 @@ func (s Store) List() ([]Library, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list libraries: %w", err)
 	}
 	var libs []Library
 	for _, e := range entries {
@@ -130,11 +130,11 @@ func (s Store) Read(id string) (Library, *ble.Document, error) {
 	if err != nil {
 		return Library{}, nil, err
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // G304: path comes from the store's own documentPath glob
 	if err != nil {
-		return Library{}, nil, err
+		return Library{}, nil, fmt.Errorf("open %s: %w", filepath.Base(path), err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	doc, err := ble.Parse(f, dir)
 	if err != nil {
 		return Library{}, nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
@@ -156,9 +156,12 @@ func (s Store) Delete(id string) error {
 		return fmt.Errorf("invalid library id %q", id)
 	}
 	if _, err := os.Stat(s.dir(id)); err != nil {
-		return err
+		return fmt.Errorf("stat library folder: %w", err)
 	}
-	return os.RemoveAll(s.dir(id))
+	if err := os.RemoveAll(s.dir(id)); err != nil {
+		return fmt.Errorf("delete library folder: %w", err)
+	}
+	return nil
 }
 
 // Export copies the library folder to dest, which must not exist yet.
@@ -179,12 +182,12 @@ func (s Store) Import(src string) (Library, error) {
 	if err != nil {
 		return Library{}, err
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // G304: path comes from the imported folder's own documentPath glob
 	if err != nil {
-		return Library{}, err
+		return Library{}, fmt.Errorf("open %s: %w", filepath.Base(path), err)
 	}
 	doc, err := ble.Parse(f, src)
-	f.Close()
+	_ = f.Close()
 	if err != nil {
 		return Library{}, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
@@ -196,7 +199,7 @@ func (s Store) Import(src string) (Library, error) {
 		return Library{}, fmt.Errorf("library %q is already in your libraries", meta.Name)
 	}
 	if err := os.MkdirAll(s.Root, 0o700); err != nil {
-		return Library{}, err
+		return Library{}, fmt.Errorf("create libraries folder: %w", err)
 	}
 	if err := CopyTree(src, s.dir(meta.ID)); err != nil {
 		_ = os.RemoveAll(s.dir(meta.ID))
@@ -217,7 +220,7 @@ func describe(doc *ble.Document, dir, path string) Library {
 func documentPath(dir string) (string, error) {
 	matches, err := filepath.Glob(filepath.Join(dir, "*"+fileSuffix))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("find library document: %w", err)
 	}
 	if len(matches) == 0 {
 		return "", fmt.Errorf("no %s file in %s", fileSuffix, dir)
@@ -229,7 +232,7 @@ func documentPath(dir string) (string, error) {
 func newID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
+		return "", fmt.Errorf("generate library id: %w", err)
 	}
 	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
@@ -248,13 +251,13 @@ func slug(name string) string {
 // CopyTree copies regular files and directories; links are refused so a
 // shared folder cannot pull in files from elsewhere.
 func CopyTree(src, dest string) error {
-	return filepath.WalkDir(src, func(path string, e fs.DirEntry, err error) error {
+	err := filepath.WalkDir(src, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		rel, err := filepath.Rel(src, path)
 		if err != nil {
-			return err
+			return fmt.Errorf("resolve %s under %s: %w", path, src, err)
 		}
 		target := filepath.Join(dest, rel)
 		switch {
@@ -263,10 +266,14 @@ func CopyTree(src, dest string) error {
 		case !e.Type().IsRegular():
 			return fmt.Errorf("%s is not a regular file", path)
 		}
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) //nolint:gosec // G304: path comes from walking src itself
 		if err != nil {
-			return err
+			return fmt.Errorf("read %s: %w", path, err)
 		}
 		return os.WriteFile(target, data, 0o600) //nolint:gosec // target stays under dest: rel comes from walking src
 	})
+	if err != nil {
+		return fmt.Errorf("copy %s to %s: %w", src, dest, err)
+	}
+	return nil
 }

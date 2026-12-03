@@ -68,7 +68,12 @@ func Start(addr string, cfg Config) (*Server, error) {
 func (s *Server) Addr() string { return s.ln.Addr().String() }
 
 // Close stops the API and frees its port.
-func (s *Server) Close() error { return s.http.Close() }
+func (s *Server) Close() error {
+	if err := s.http.Close(); err != nil {
+		return fmt.Errorf("close API server: %w", err)
+	}
+	return nil
+}
 
 var extensionOrigins = []string{"chrome-extension://", "moz-extension://", "safari-web-extension://"}
 

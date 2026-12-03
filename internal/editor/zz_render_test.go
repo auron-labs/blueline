@@ -40,9 +40,9 @@ func TestZZRender(t *testing.T) {
 		}
 		tt := ui.NewTester(view, s.w, s.h)
 		tt.Frame()
-		f, _ := os.Create(filepath.Join(out, s.name+".png"))
-		png.Encode(f, tt.Image())
-		f.Close()
+		f, _ := os.Create(filepath.Join(out, s.name+".png")) //nolint:gosec // G703: artifact file under the render out dir
+		_ = png.Encode(f, tt.Image())
+		_ = f.Close()
 		cleanup()
 	}
 }

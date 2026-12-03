@@ -290,7 +290,7 @@ func writeLibraryImage(t *testing.T, path string, col color.RGBA) {
 		copy(img.Pix[i:i+4], []byte{col.R, col.G, col.B, col.A})
 	}
 	if err := png.Encode(f, img); err != nil {
-		f.Close()
+		_ = f.Close()
 		t.Fatal(err)
 	}
 	if err := f.Close(); err != nil {
@@ -375,14 +375,14 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 		t.Fatalf("detached image did not become portable to destination: %s", uri)
 	}
 	if output := os.Getenv("BLUELINE_LIBRARY_ARTIFACT_DIR"); output != "" {
-		if err := os.MkdirAll(output, 0o755); err != nil {
+		if err := os.MkdirAll(output, 0o755); err != nil { //nolint:gosec // G703: artifact dir under t.TempDir()
 			t.Fatal(err)
 		}
-		f, err := os.Create(filepath.Join(output, "imported-image-owners.png"))
+		f, err := os.Create(filepath.Join(output, "imported-image-owners.png")) //nolint:gosec // G703: artifact file under t.TempDir()
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		if err := png.Encode(f, tt.Image()); err != nil {
 			t.Fatal(err)
 		}

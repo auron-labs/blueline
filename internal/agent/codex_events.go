@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 )
@@ -133,8 +134,11 @@ func readLine(r *bufio.Reader, limit int) ([]byte, error) {
 		if len(line) < limit {
 			line = append(line, part[:min(len(part), limit-len(line))]...)
 		}
-		if err != nil || !prefix {
-			return line, err
+		if err != nil {
+			return line, fmt.Errorf("read codex event: %w", err)
+		}
+		if !prefix {
+			return line, nil
 		}
 	}
 }

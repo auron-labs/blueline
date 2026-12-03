@@ -9,6 +9,7 @@ import (
 	"blueline/internal/render"
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -116,6 +117,8 @@ func (s *Session) renderSelection(scale float64) (*image.RGBA, error) {
 	return s.renderRegion(box, scale), nil
 }
 
+// SelectionPNG renders the selection (or the whole document) to PNG bytes at
+// scale.
 func (s *Session) SelectionPNG(scale float64) ([]byte, error) {
 	img, err := s.renderSelection(scale)
 	if err != nil {
@@ -154,7 +157,10 @@ func (s *Session) ExportImageAs(path, format string, scale float64) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, buf.Bytes(), 0o644)
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil { //nolint:gosec // G306: exported images are meant to be readable
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
 }
 
 // onWhite composites img over opaque white, for formats and consumers
@@ -176,19 +182,32 @@ func encodeImage(w io.Writer, img image.Image, format string) error {
 		if isRGBA {
 			return encodeJPEG(w, rgba, 92)
 		}
-		return jpeg.Encode(w, onWhite(img), &jpeg.Options{Quality: 92})
+		if err := jpeg.Encode(w, onWhite(img), &jpeg.Options{Quality: 92}); err != nil {
+			return fmt.Errorf("encode JPEG: %w", err)
+		}
+		return nil
 	case "webp":
-		return nativewebp.Encode(w, img, nil)
+		if err := nativewebp.Encode(w, img, nil); err != nil {
+			return fmt.Errorf("encode WebP: %w", err)
+		}
+		return nil
 	}
 	if isRGBA {
 		return encodePNG(w, rgba)
 	}
-	return png.Encode(w, img)
+	if err := png.Encode(w, img); err != nil {
+		return fmt.Errorf("encode PNG: %w", err)
+	}
+	return nil
 }
 
+// ExportSVG writes the selection (or the whole document) as an SVG file.
 func (s *Session) ExportSVG(path string) error {
 	box, roots := s.exportBox(), s.Layout().Roots
-	return os.WriteFile(path, []byte(markup.SVG(s.markupSource(box, roots))), 0o644)
+	if err := os.WriteFile(path, []byte(markup.SVG(s.markupSource(box, roots))), 0o644); err != nil { //nolint:gosec // G306: exported files are meant to be readable
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
 }
 
 // selectionRoots is the selected layers without those nested inside another

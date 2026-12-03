@@ -14,14 +14,14 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	os.Setenv("HOME", home)
+	_ = os.Setenv("HOME", home)
 	if err := fonts.Register(); err != nil {
 		panic(err)
 	}
 	// StartTurn needs a blueline-cli path; no test launches it.
-	os.Setenv("BLUELINE_CLI", "/opt/blueline-cli")
+	_ = os.Setenv("BLUELINE_CLI", "/opt/blueline-cli")
 	setBadge = func(int) {} // there is no Dock without a running app
 	code := m.Run()
-	os.RemoveAll(home)
+	_ = os.RemoveAll(home)
 	os.Exit(code)
 }

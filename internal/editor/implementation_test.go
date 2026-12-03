@@ -151,12 +151,12 @@ func TestImplementationTabListsWhatNeedsAttention(t *testing.T) {
 	if tt.HasText("Show 3 more") || !tt.HasText("extra/more21.go") {
 		t.Fatalf("Show more did not expand the list: %v", tt.Texts())
 	}
-	if err := tt.Click("Don’t track extra/view.go"); err != nil {
+	if err := tt.Click("Don't track extra/view.go"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	tt.Frame()
 	if tt.HasText("extra/view.go") {
-		t.Fatal("file still listed after Don’t track")
+		t.Fatal("file still listed after Don't track")
 	}
 }

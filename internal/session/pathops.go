@@ -68,13 +68,13 @@ func (c *pathContext) shape(id string) (layer, error) {
 		return layer{}, fmt.Errorf("no node %q", id)
 	}
 	if e.Ref != nil {
-		return layer{}, errors.New("Layers inside a component instance can't be combined or outlined. Detach the instance first.")
+		return layer{}, errors.New("layers inside a component instance can't be combined or outlined. Detach the instance first")
 	}
 	if !shapeTypes[e.Node.Type] {
 		if e.Node.Type == "text" {
-			return layer{}, errors.New("Text has no outline to combine. Use rectangles, ellipses, polygons or paths.")
+			return layer{}, errors.New("text has no outline to combine. Use rectangles, ellipses, polygons or paths")
 		}
-		return layer{}, fmt.Errorf("%s can't be combined or outlined. Use rectangles, ellipses, polygons or paths.", e.Node.Label())
+		return layer{}, fmt.Errorf("%s can't be combined or outlined. Use rectangles, ellipses, polygons or paths", e.Node.Label())
 	}
 	return layer{e: e, chain: c.d.ChainOf(c.laid, e), box: c.laid.Boxes[e]}, nil
 }
@@ -129,7 +129,7 @@ func BooleanShapes(d *ble.Document, meas ble.Measurer, op string, ids []string) 
 	}
 	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
 	if len(ids) < 2 {
-		return nil, errors.New("Select two or more shapes to combine.")
+		return nil, errors.New("select two or more shapes to combine")
 	}
 	c := newPathContext(d, meas)
 	layers := make([]layer, len(ids))
@@ -144,7 +144,7 @@ func BooleanShapes(d *ble.Document, meas ble.Measurer, op string, ids []string) 
 	bottom := layers[0]
 	parent := bottom.e.Parent
 	if parent != nil && parent.Ref != nil {
-		return nil, errors.New("Layers inside a component instance can't be combined. Detach the instance first.")
+		return nil, errors.New("layers inside a component instance can't be combined. Detach the instance first")
 	}
 
 	var acc *vec.Path
@@ -170,9 +170,9 @@ func BooleanShapes(d *ble.Document, meas ble.Measurer, op string, ids []string) 
 	}
 	if acc.Empty() {
 		if op == "intersect" {
-			return nil, errors.New("The selected shapes don't overlap, so there is nothing to intersect.")
+			return nil, errors.New("the selected shapes don't overlap, so there is nothing to intersect")
 		}
-		return nil, errors.New("Nothing is left after combining these shapes.")
+		return nil, errors.New("nothing is left after combining these shapes")
 	}
 
 	style := bottom.e.Node
@@ -203,10 +203,10 @@ func OutlineStroke(d *ble.Document, meas ble.Measurer, id string) (*ble.Node, er
 	}
 	n, t := l.e.Node, c.d.ThemeAt(l.e)
 	if !hasPaint(n.Value("stroke")) {
-		return nil, fmt.Errorf("%s has no stroke to outline.", n.Label())
+		return nil, fmt.Errorf("%s has no stroke to outline", n.Label())
 	}
 	width := c.d.StrokeWidth(n, t)
-	cap, join := strokeEnds(c.d, n, t)
+	lineCap, join := strokeEnds(c.d, n, t)
 	base, err := c.outline(l)
 	if err != nil {
 		return nil, err
@@ -218,14 +218,14 @@ func OutlineStroke(d *ble.Document, meas ble.Measurer, id string) (*ble.Node, er
 	var ring *vec.Path
 	switch {
 	case n.Type != "rectangle" || align == "" || align == "center":
-		ring = base.Stroke(width, cap, join, vec.Tolerance)
+		ring = base.Stroke(width, lineCap, join, vec.Tolerance)
 	case align == "inner":
-		ring = base.Stroke(2*width, cap, join, vec.Tolerance).And(closed(base))
+		ring = base.Stroke(2*width, lineCap, join, vec.Tolerance).And(closed(base))
 	default:
-		ring = base.Stroke(2*width, cap, join, vec.Tolerance).Not(closed(base))
+		ring = base.Stroke(2*width, lineCap, join, vec.Tolerance).Not(closed(base))
 	}
 	if ring.Empty() {
-		return nil, fmt.Errorf("%s has no visible stroke to outline.", n.Label())
+		return nil, fmt.Errorf("%s has no visible stroke to outline", n.Label())
 	}
 	mapPoint := c.toParent(l, l.e.Parent)
 	ring = ring.TransformFunc(mapPoint)
@@ -258,12 +258,12 @@ func hasPaint(v any) bool {
 }
 
 func strokeEnds(d *ble.Document, n *ble.Node, t ble.Theme) (vec.Capper, vec.Joiner) {
-	cap := vec.ButtCap
+	lineCap := vec.ButtCap
 	switch s, _ := d.StrokeLinecap(n, t); s {
 	case "round":
-		cap = vec.RoundCap
+		lineCap = vec.RoundCap
 	case "square":
-		cap = vec.SquareCap
+		lineCap = vec.SquareCap
 	}
 	join := vec.MiterJoin
 	switch s, _ := d.StrokeLinejoin(n, t); s {
@@ -272,7 +272,7 @@ func strokeEnds(d *ble.Document, n *ble.Node, t ble.Theme) (vec.Capper, vec.Join
 	case "bevel":
 		join = vec.BevelJoin
 	}
-	return cap, join
+	return lineCap, join
 }
 
 // pathLayer builds the path node for p, whose points are in the frame that
@@ -281,7 +281,7 @@ func strokeEnds(d *ble.Document, n *ble.Node, t ble.Theme) (vec.Capper, vec.Join
 func (c *pathContext) pathLayer(name string, p *vec.Path, parent *ble.Expanded) (*ble.Node, error) {
 	b := p.Bounds()
 	if b.W() <= 0 || b.H() <= 0 {
-		return nil, errors.New("The result has no area.")
+		return nil, errors.New("the result has no area")
 	}
 	props := map[string]any{
 		"name": name, "x": round3(b.X0), "y": round3(b.Y0),
@@ -320,6 +320,8 @@ func pathData(p *vec.Path) string {
 	return sb.String()
 }
 
+// PathEditable reports whether the expanded node e is a shape that the path
+// operations (boolean combine, stroke outline) can work on.
 func PathEditable(e *ble.Expanded) bool {
 	return e.Ref == nil && shapeTypes[e.Node.Type]
 }

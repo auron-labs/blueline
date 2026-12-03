@@ -21,7 +21,7 @@ func parseFixture(t *testing.T, name string) *ble.Document {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	d, err := ble.Parse(f, "../../fixtures")
 	if err != nil {
 		t.Fatalf("parse %s: %v", name, err)
@@ -305,7 +305,7 @@ func TestComponentFlows(t *testing.T) {
 	// instance + an empty frame descendant = slot → insert component
 	exp := s.FindPath(ref.ID)
 	var slot *ble.Expanded
-	visit2 := func(list []*ble.Expanded) {}
+	visit2 := func(_ []*ble.Expanded) {}
 	_ = visit2
 	var findSlot func(list []*ble.Expanded)
 	findSlot = func(list []*ble.Expanded) {
@@ -408,7 +408,7 @@ func TestImportExport(t *testing.T) {
 	dir := t.TempDir()
 	svg := `<svg width="100" height="60"><rect x="0" y="0" width="100" height="60" fill="#FF0000"/><circle cx="30" cy="30" r="10" fill="#00FF00"/><text x="5" y="20" font-size="12">Hi</text><path d="M0 0 L10 10 Z" stroke="#000" stroke-width="2"/></svg>`
 	sp := filepath.Join(dir, "in.svg")
-	os.WriteFile(sp, []byte(svg), 0o644)
+	_ = os.WriteFile(sp, []byte(svg), 0o644)
 
 	d := ble.NewDocument()
 	d.SetDir(dir)
@@ -483,7 +483,7 @@ func TestScriptNode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	abs, _ := filepath.Abs("../../fixtures")
 	d, err := ble.Parse(f, abs)
 	if err != nil {
@@ -552,12 +552,12 @@ func TestScriptErrors(t *testing.T) {
 	if e.ScriptError == nil {
 		t.Fatal("missing file should error")
 	}
-	os.WriteFile(filepath.Join(dir, "loop.ts"), []byte(`export default { generate() { for(;;){} } }`), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "loop.ts"), []byte(`export default { generate() { for(;;){} } }`), 0o644)
 	e = mk("loop.ts")
 	if e.ScriptError == nil || !strings.Contains(e.ScriptError.Error(), "limit") {
 		t.Fatalf("loop not contained: %v", e.ScriptError)
 	}
-	os.WriteFile(filepath.Join(dir, "io.ts"), []byte(`export default { generate() { return {children: fetch('x')} } }`), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "io.ts"), []byte(`export default { generate() { return {children: fetch('x')} } }`), 0o644)
 	e = mk("io.ts")
 	if e.ScriptError == nil {
 		t.Fatal("fetch must not exist in the sandbox")

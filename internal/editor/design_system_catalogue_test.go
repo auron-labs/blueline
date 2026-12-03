@@ -283,17 +283,17 @@ func TestCatalogueRenderedArtifacts(t *testing.T) {
 	if dir == "" {
 		t.Skip("set BLUELINE_CATALOGUE_ARTIFACT_DIR to capture catalogue")
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G703: artifact dir comes from the test's own env var
 		t.Fatal(err)
 	}
 	a, tt := newCatalogueTester(t, catalogueFixture(t), 1440, 900)
 	save := func(name string) {
 		t.Helper()
-		f, err := os.Create(filepath.Join(dir, name+".png"))
+		f, err := os.Create(filepath.Join(dir, name+".png")) //nolint:gosec // G703: test file under t.TempDir()
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		if err := png.Encode(f, tt.Image()); err != nil {
 			t.Fatal(err)
 		}
@@ -527,7 +527,7 @@ func TestCatalogueInitialChoicesAndNoopHistory(t *testing.T) {
 	if err := a.catalogueEdit("Edit title", "title", func(d *ble.Document) error { d.DesignSystem().Title = "Draft"; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.catalogueEdit("Unchanged title", "title", func(d *ble.Document) error { return nil }); err != nil {
+	if err := a.catalogueEdit("Unchanged title", "title", func(_ *ble.Document) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.cv.WS.EditSimple("Separate action", func(d *ble.Document) { d.DesignSystem().Overview = "Guidance" }); err != nil {

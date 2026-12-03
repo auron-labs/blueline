@@ -23,7 +23,7 @@ func iconifyExportModel(t *testing.T, svg, name string) *htmlElem {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := modelOf(sourceOf(doc), Options{})
+	page := modelOf(sourceOf(doc))
 	for len(page.Children) == 1 {
 		page = page.Children[0]
 	}
@@ -106,7 +106,7 @@ func TestUnavailableIconifyFallsBackInMarkup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := modelOf(sourceOf(doc), Options{})
+	page := modelOf(sourceOf(doc))
 	var svgs int
 	var count func(*htmlElem)
 	count = func(e *htmlElem) {

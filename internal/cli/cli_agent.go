@@ -372,7 +372,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	stream := newAgentStream(os.Stderr)
 	deny := toolhost.DenyPermission(func(p agent.Permission) { stream.notef("denied: %s; there is no one to ask", describeRequest(p)) })
 	h := toolhost.NewHeadlessHost(project, deny)
-	if _, err := h.OpenHeadless(out); err != nil {
+	if _, err := h.OpenHeadless(out); err != nil { //nolint:contextcheck // the headless host manages its own turn contexts
 		return fail(exitFailed, "%v", err)
 	}
 	sockDir, err := os.MkdirTemp("", "blueline-")
@@ -418,7 +418,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	}
 	stream.summary(summary)
 	if f.export != "" {
-		if code := exportAs(h.Session(out), out, f); code != 0 {
+		if code := exportAs(h.Session(out), out, f); code != 0 { //nolint:contextcheck // export loads fonts without a request context
 			return code
 		}
 	}

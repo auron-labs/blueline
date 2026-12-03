@@ -31,7 +31,7 @@ func seededCheckDocument(t *testing.T) *ble.Document {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil { //nolint:gosec // G703: test writes fixture names into t.TempDir()
 			t.Fatal(err)
 		}
 	}
@@ -39,7 +39,7 @@ func seededCheckDocument(t *testing.T) *ble.Document {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	doc, err := ble.Parse(f, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -57,9 +57,9 @@ func TestCheckDesignToolReportsFindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out struct {
-		FilePath string
-		Message  string
-		Findings []ble.BindingFinding
+		FilePath string               `json:"filePath"`
+		Message  string               `json:"message"`
+		Findings []ble.BindingFinding `json:"findings"`
 	}
 	raw, _ := json.Marshal(res)
 	if err := json.Unmarshal(raw, &out); err != nil {

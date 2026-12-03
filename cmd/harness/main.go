@@ -105,9 +105,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer os.RemoveAll(config)
-	os.Setenv("XDG_CONFIG_HOME", config)
-	os.Setenv("HOME", config)
+	defer func() { _ = os.RemoveAll(config) }()
+	_ = os.Setenv("XDG_CONFIG_HOME", config)
+	_ = os.Setenv("HOME", config)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -115,7 +115,7 @@ func main() {
 	if err != nil {
 		log.Printf("harness: %v", err)
 		stop()
-		os.RemoveAll(config)
-		os.Exit(1)
+		_ = os.RemoveAll(config)
+		os.Exit(1) //nolint:gocritic // stop() already ran; os.Exit only skips the deferred copy
 	}
 }

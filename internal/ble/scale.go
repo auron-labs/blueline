@@ -18,6 +18,7 @@ import (
 	"strings"
 )
 
+// Point is a position in document coordinates.
 type Point struct{ X, Y float64 }
 
 const defaultFontSize = 16

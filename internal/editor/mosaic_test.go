@@ -65,8 +65,8 @@ func TestMosaicNeedsSeveralDesigns(t *testing.T) {
 
 func TestMosaicSpotsGroupsSimilarHeightsIntoRows(t *testing.T) {
 	// Alternating tall and short designs would otherwise share rows.
-	var boxes []ble.Rect
-	for i := 0; i < 6; i++ {
+	boxes := make([]ble.Rect, 0, 6)
+	for i := range 6 {
 		h := 800.0
 		if i%2 == 1 {
 			h = 300

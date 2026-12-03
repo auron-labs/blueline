@@ -242,7 +242,7 @@ func (a *editorApp) catalogueMatrixAxis() string {
 func (a *editorApp) catalogueSelect(c *ui.Context, label, value string, options []string, set func(string)) {
 	sel := components.Select(c, &value)
 	sel.Trigger.Label(label).MinWidth(110).Children(func() { components.Text(c, value).SingleLine() })
-	sel.Popup(func(panel ui.Element) {
+	sel.Popup(func(_ ui.Element) {
 		for _, option := range options {
 			sel.Item(option).Label(option).Children(func() { components.Text(c, option).SingleLine() })
 		}
@@ -348,7 +348,7 @@ func (a *editorApp) modeAuthoring(c *ui.Context) {
 		ui.Row(c.Key("default-" + axis)).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 			components.Text(c, axis+" · default: "+d.Themes[axis][0]).Grow(1).Wrap()
 			components.Button(c, "Set preview as default", components.ButtonSecondary).Label("Set default " + axis).Disabled(theme[axis] == d.Themes[axis][0]).OnClick(func() {
-				a.catalogueEdit("Set default mode", "default-"+axis, func(d *ble.Document) error {
+				_ = a.catalogueEdit("Set default mode", "default-"+axis, func(d *ble.Document) error {
 					values := d.Themes[axis]
 					index := slices.Index(values, theme[axis])
 					if index < 0 {
@@ -448,7 +448,8 @@ func (a *editorApp) catalogueTokens(c *ui.Context, colors bool) {
 				label = "Ungrouped"
 			}
 			components.Text(c, label).Bold().FontSize(14)
-			columns := []ui.TableColumn{{Title: "Token · Enter to rename", Width: 220, Fixed: true}}
+			columns := make([]ui.TableColumn, 0, 1+len(modes)+1)
+			columns = append(columns, ui.TableColumn{Title: "Token · Enter to rename", Width: 220, Fixed: true})
 			for _, mode := range modes {
 				columns = append(columns, ui.TableColumn{Title: mode, Width: 190, Fixed: true})
 			}
@@ -466,7 +467,7 @@ func (a *editorApp) catalogueTokens(c *ui.Context, colors bool) {
 								case col == 0:
 									a.tokenNameField(c, name)
 								case col <= len(modes):
-									selection := ble.Theme(maps.Clone(theme))
+									selection := maps.Clone(theme)
 									if axis != "" {
 										selection[axis] = modes[col-1]
 									}
@@ -504,7 +505,7 @@ func (a *editorApp) addTokenControls(c *ui.Context, colors bool) {
 			if colors {
 				kind = "color"
 			}
-			a.catalogueEdit("Add token", "", func(d *ble.Document) error {
+			_ = a.catalogueEdit("Add token", "", func(d *ble.Document) error {
 				d.AddVariable(kind, map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}[kind])
 				return nil
 			})
@@ -517,7 +518,7 @@ func (a *editorApp) tokenNameField(c *ui.Context, name string) {
 	a.editCatalogueField(c, "token-name-"+name, "Rename token "+name, name, false, true, func(value string) error {
 		value = strings.TrimSpace(value)
 		if value == "" || strings.ContainsAny(value, "$:") {
-			return errors.New("use a nonempty local token name without $ or :")
+			return errors.New("use a nonempty local token name without $ or : characters")
 		}
 		return a.requestTokenRename(name, value)
 	})
@@ -649,7 +650,7 @@ func (a *editorApp) tokenColorPicker(c *ui.Context, key, label string, col ui.Co
 }
 
 func themeLabel(theme ble.Theme) string {
-	parts := []string{}
+	parts := make([]string, 0, len(theme))
 	for _, axis := range slices.Sorted(maps.Keys(theme)) {
 		parts = append(parts, axis+"="+theme[axis])
 	}
@@ -714,7 +715,7 @@ func (a *editorApp) catalogueTypography(c *ui.Context) {
 	ui.Row(c.Key("add-style")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		components.TextBox(c, &a.catalogue.newStyle, components.TextBoxOptions{}).Label("New text style name").Width(180)
 		components.Button(c, "Add text style", components.ButtonSecondary).OnClick(func() {
-			a.catalogueEdit("Add text style", "", func(d *ble.Document) error { return d.AddCatalogueTextStyle(a.catalogue.newStyle) })
+			_ = a.catalogueEdit("Add text style", "", func(d *ble.Document) error { return d.AddCatalogueTextStyle(a.catalogue.newStyle) })
 		})
 	})
 	d := a.cv.Doc
@@ -785,7 +786,7 @@ func (a *editorApp) catalogueTypography(c *ui.Context) {
 }
 
 func (a *editorApp) ensureStyleToken(name string, field ble.CatalogueTextField) {
-	a.catalogueEdit("Create style token", "", func(d *ble.Document) error {
+	_ = a.catalogueEdit("Create style token", "", func(d *ble.Document) error {
 		style := d.DesignSystem().TextStyles[name]
 		token := "type." + name + "." + field.Suffix
 		if d.Variables[token] != nil {

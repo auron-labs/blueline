@@ -25,7 +25,7 @@ func TestInstanceOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var paths []string
+	paths := make([]string, 0, len(list))
 	for _, item := range list {
 		paths = append(paths, item.Path)
 		if err := d.checkDescendantPath(inst, item.Path); err != nil {

@@ -28,10 +28,10 @@ import (
 func PruneImages(dir string, open ...[]byte) (map[string][]byte, error) {
 	entries, err := os.ReadDir(filepath.Join(dir, imageStoreDir))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, nil //nolint:nilnil // no store means nothing to prune
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list stored images: %w", err)
 	}
 	unused := map[string]bool{}
 	for _, e := range entries {
@@ -40,17 +40,17 @@ func PruneImages(dir string, open ...[]byte) (map[string][]byte, error) {
 		}
 	}
 	if len(unused) == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil // nothing unused is a result, not a failure
 	}
 	designs, err := filepath.Glob(filepath.Join(dir, "*.ble"))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list designs: %w", err)
 	}
 	docs := slices.Clone(open)
 	for _, file := range designs {
-		data, err := os.ReadFile(file)
+		data, err := os.ReadFile(file) //nolint:gosec // G304: file comes from the design folder's own glob
 		if err != nil {
-			return nil, err // an unread design might use anything
+			return nil, fmt.Errorf("read %s: %w", file, err) // an unread design might use anything
 		}
 		docs = append(docs, data)
 	}
@@ -72,7 +72,7 @@ func PruneImages(dir string, open ...[]byte) (map[string][]byte, error) {
 	removed := map[string][]byte{}
 	for name := range unused {
 		file := filepath.Join(dir, imageStoreDir, name)
-		data, err := os.ReadFile(file)
+		data, err := os.ReadFile(file) //nolint:gosec // G304: file is a content hash inside the document's own store
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -140,9 +140,9 @@ func (s *Session) restorePruned() {
 			continue
 		}
 		file := filepath.Join(s.Doc.Dir(), imageStoreDir, name)
-		err := os.MkdirAll(filepath.Dir(file), 0o755)
+		err := os.MkdirAll(filepath.Dir(file), 0o755) //nolint:gosec // G301: the image store is meant to be readable
 		if err == nil {
-			err = os.WriteFile(file, data, 0o644)
+			err = os.WriteFile(file, data, 0o644) //nolint:gosec // G306: stored images are meant to be readable
 		}
 		if err != nil {
 			errorreport.Capture(err, "Session.restorePruned", "session")

@@ -134,7 +134,7 @@ func (s *canvas) applyOrientedResize(g *gesture, dp P, constrain bool) {
 		round = math.Round
 	}
 	nb := resizedBox(o.own, g.handle, P{to.X - from.X, to.Y - from.Y}, constrain, round)
-	s.WS.EditSimple("Resize", func(d *ble.Document) {
+	_ = s.WS.EditSimple("Resize", func(_ *ble.Document) {
 		s.setPosition(e, nb.X, nb.Y)
 		s.setProp(e, "width", nb.W)
 		s.setProp(e, "height", nb.H)

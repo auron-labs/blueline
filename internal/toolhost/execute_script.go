@@ -154,11 +154,11 @@ var stackFrame = regexp.MustCompile(`\(?([^\s()]+):(\d+):(\d+)\)?$`)
 // often a doc function, which has no line to fix.
 func snippetFailure(ctx context.Context, rt *moejs.Runtime, err error, helpers, lineOffset int) error {
 	if cause := context.Cause(ctx); cause != nil && errors.Is(err, cause) {
-		return cause
+		return cause //nolint:wrapcheck // cause is the turn context's own error
 	}
 	exc, ok := errors.AsType[*moejs.Exception](err)
 	if !ok {
-		return err
+		return fmt.Errorf("script error: %w", err)
 	}
 	msg := exceptionMessage(exc)
 	if cause := exc.Unwrap(); cause != nil {

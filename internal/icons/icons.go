@@ -13,6 +13,7 @@ import (
 // DefaultLibrary is the icon set an icon node without a `library` draws from.
 const DefaultLibrary = "lucide"
 
+// Ref is a validated icon set and name.
 type Ref struct {
 	name string // the Iconify name, "prefix:icon"
 }

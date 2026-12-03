@@ -19,6 +19,8 @@ type Descendant struct {
 	Name string
 }
 
+// InstanceDescendants lists the nodes inside an instance's expansion that
+// overrides can address.
 func (d *Document) InstanceDescendants(ref *Node) ([]Descendant, error) {
 	root, err := d.instanceRoot(ref)
 	if err != nil {
@@ -157,11 +159,11 @@ func (d *Document) ReplaceDescendant(ref *Node, path string, repl *Node) error {
 	}
 	b, err := json.Marshal(repl)
 	if err != nil {
-		return err
+		return fmt.Errorf("marshal replacement: %w", err)
 	}
 	spec := map[string]any{}
 	if err := json.Unmarshal(b, &spec); err != nil {
-		return err
+		return fmt.Errorf("unmarshal replacement: %w", err)
 	}
 	if repl.Reusable() && d.Find(repl.ID) != nil {
 		spec = map[string]any{"type": "ref", "ref": repl.ID}

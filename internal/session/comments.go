@@ -31,6 +31,8 @@ func (s *Session) AnchorID(e *ble.Expanded) string {
 	return e.Path()
 }
 
+// CommentNumber returns the 1-based display number of the comment with id,
+// or 0.
 func (s *Session) CommentNumber(id string) int {
 	for i, c := range s.Doc.Comments() {
 		if c.ID == id {
@@ -40,6 +42,8 @@ func (s *Session) CommentNumber(id string) int {
 	return 0
 }
 
+// CommentInfo returns the comment's fields for the inspector, with its
+// number and pinned layer when it has one.
 func (s *Session) CommentInfo(c ble.Comment) map[string]any {
 	info := map[string]any{
 		"id": c.ID, "number": s.CommentNumber(c.ID), "text": c.Text, "author": c.Author,

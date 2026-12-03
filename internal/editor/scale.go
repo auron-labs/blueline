@@ -57,7 +57,7 @@ func scaleFactor(grab, anchor, dp P) float64 {
 	return max(factor, minScale)
 }
 
-func (s *canvas) applyScale(g *gesture, dp P, fromCentre bool) {
+func (cv *canvas) applyScale(g *gesture, dp P, fromCentre bool) {
 	b := g.scaleBox
 	grab := boxHandle(b, g.handle)
 	anchor := boxHandle(b, (g.handle+4)%8)
@@ -66,17 +66,17 @@ func (s *canvas) applyScale(g *gesture, dp P, fromCentre bool) {
 	}
 	factor := scaleFactor(grab, anchor, dp)
 
-	err := s.WS.Edit("Scale", func(d *ble.Document) error {
+	err := cv.WS.Edit("Scale", func(d *ble.Document) error {
 		for _, base := range g.scaleBase {
 			if err := d.RestoreNode(base); err != nil {
 				return err
 			}
 		}
-		return d.ScaleNodes(g.scaleIDs, factor, ble.Point{X: anchor.X, Y: anchor.Y}, s.Measurer())
+		return d.ScaleNodes(g.scaleIDs, factor, ble.Point{X: anchor.X, Y: anchor.Y}, cv.Measurer())
 	})
 	if err != nil {
-		s.Status = err.Error()
+		cv.Status = err.Error()
 		return
 	}
-	s.Status = fmt.Sprintf("Scale %.0f%%", factor*100)
+	cv.Status = fmt.Sprintf("Scale %.0f%%", factor*100)
 }

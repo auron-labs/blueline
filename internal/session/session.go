@@ -83,8 +83,11 @@ type Session struct {
 	slots      []*ble.Expanded
 }
 
+// ErrNoFile is the Save result of a session whose document was never read
+// from or written to a file.
 var ErrNoFile = errors.New("the design has no file")
 
+// New returns a session over doc, laid out but not yet measured.
 func New(doc *ble.Document) *Session {
 	s := &Session{
 		WS: ble.NewWorkspace(doc), Doc: doc, images: render.NewImageCache(),
@@ -265,6 +268,8 @@ func (s *Session) layerCheck(n *ble.Node) *layerChecks {
 	return c
 }
 
+// BindingErrors lists the design-system binding problems of the laid-out
+// document, computed once per layout.
 func (s *Session) BindingErrors() []string {
 	if !s.derived.errorsSet {
 		laid := s.Layout()
@@ -291,8 +296,10 @@ func (s *Session) BindingErrors() []string {
 	return s.derived.errors
 }
 
+// FindPath returns the laid-out layer with the given path, or nil.
 func (s *Session) FindPath(path string) *ble.Expanded { return s.Layout().ByPath(path) }
 
+// SelectionNodes returns the laid-out layers the session has selected.
 func (s *Session) SelectionNodes() []*ble.Expanded {
 	var out []*ble.Expanded
 	for _, id := range s.Sel {
@@ -303,6 +310,8 @@ func (s *Session) SelectionNodes() []*ble.Expanded {
 	return out
 }
 
+// SelBox returns the union of the selection's boxes and whether it is
+// non-empty.
 func (s *Session) SelBox() (ble.Rect, bool) {
 	var u ble.Rect
 	first := true
@@ -370,10 +379,12 @@ func (s *Session) DrawParent() *ble.Node {
 	return nil
 }
 
+// IsContainer reports whether n can hold children in the editor.
 func IsContainer(n *ble.Node) bool {
 	return n.Type == "frame" || n.Type == "group" || n.Type == "ref"
 }
 
+// Tool is the canvas tool a session edits with.
 const (
 	ToolSelect Tool = iota
 	ToolHand
@@ -418,24 +429,30 @@ func (s *Session) UseMeasurer(m render.Measurer) {
 	}
 }
 
+// Measurer returns the text measurer layout currently uses.
 func (s *Session) Measurer() ble.Measurer { return s.meas }
 
 // LayoutGen counts layout invalidations; anything derived from the layout is
 // valid for one value.
 func (s *Session) LayoutGen() uint64 { return s.layoutGen }
 
+// Images returns the session's image cache.
 func (s *Session) Images() *render.ImageCache { return s.images }
 
+// Components returns the reusable component layers in the layout.
 func (s *Session) Components() []*ble.Expanded {
 	s.Layout()
 	return s.components
 }
 
+// Slots returns the empty slot frames in the layout.
 func (s *Session) Slots() []*ble.Expanded {
 	s.Layout()
 	return s.slots
 }
 
+// MissingFonts returns the font families the document asks for that are not
+// available.
 func (s *Session) MissingFonts() []MissingFontUse {
 	s.Layout()
 	return s.missingFonts

@@ -208,7 +208,7 @@ func TestSystemRenameKeepsOldConsumersAndNestedBindings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	reopened, err := ble.Parse(f, filepath.Dir(consumerPath))
 	if err != nil {
 		t.Fatal(err)
@@ -295,7 +295,7 @@ func TestClipboardImportedInstanceCollisionsAndPortableReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	reopened, err := ble.Parse(f, destination)
 	if err != nil {
 		t.Fatal(err)

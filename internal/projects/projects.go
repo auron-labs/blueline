@@ -1,3 +1,5 @@
+// Package projects finds, registers and edits the .blueline project folders
+// that hold a user's designs.
 package projects
 
 import (
@@ -22,6 +24,8 @@ const DesignDirName = ".blueline"
 // DesignDir returns the folder holding the designs of the project at root.
 func DesignDir(root string) string { return filepath.Join(root, DesignDirName) }
 
+// Project is a registered project folder whose .blueline directory holds
+// its designs.
 type Project struct {
 	Name       string `json:"name"`
 	Path       string `json:"path"`
@@ -41,8 +45,8 @@ func ForDocument(registered []Project, path string) *Project {
 			continue
 		}
 		if found == nil || len(p.Path) > len(found.Path) {
-			copy := p
-			found = &copy
+			candidate := p
+			found = &candidate
 		}
 	}
 	return found
@@ -60,6 +64,8 @@ func RootOf(path string) (string, bool) {
 	return "", false
 }
 
+// Contains reports whether path names a file inside the project's .blueline
+// folder.
 func (p Project) Contains(path string) bool {
 	path = ble.CanonicalDocumentPath(path)
 	if path == "" {
@@ -70,6 +76,7 @@ func (p Project) Contains(path string) bool {
 	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
+// Design is one .ble file discovered in a project's design folder.
 type Design struct {
 	Path     string
 	Name     string
@@ -91,17 +98,18 @@ func projectsPath() (string, error) {
 	return filepath.Join(d, "projects.json"), nil
 }
 
+// Load reads the registered projects, or nil when none are registered yet.
 func Load() ([]Project, error) {
 	p, e := projectsPath()
 	if e != nil {
 		return nil, e
 	}
-	b, e := os.ReadFile(p)
+	b, e := os.ReadFile(p) //nolint:gosec // G304: p is the app's own projects.json path
 	if errors.Is(e, os.ErrNotExist) {
 		return nil, nil
 	}
 	if e != nil {
-		return nil, e
+		return nil, fmt.Errorf("read %s: %w", p, e)
 	}
 	var ps []Project
 	if e = json.Unmarshal(b, &ps); e != nil {
@@ -110,6 +118,7 @@ func Load() ([]Project, error) {
 	return ps, nil
 }
 
+// Save writes the registered projects atomically.
 func Save(ps []Project) error {
 	p, e := projectsPath()
 	if e != nil {
@@ -117,10 +126,10 @@ func Save(ps []Project) error {
 	}
 	b, e := json.MarshalIndent(ps, "", "  ")
 	if e != nil {
-		return e
+		return fmt.Errorf("encode projects: %w", e)
 	}
 	if e = os.MkdirAll(filepath.Dir(p), 0o700); e != nil {
-		return e
+		return fmt.Errorf("create app data folder: %w", e)
 	}
 	return appdata.WriteFileAtomic(p, b, 0o600)
 }
@@ -131,7 +140,7 @@ func projectLocation(path string) (string, error) {
 	}
 	p, e := filepath.Abs(strings.TrimSpace(path))
 	if e != nil {
-		return "", e
+		return "", fmt.Errorf("project folder: %w", e)
 	}
 	p, e = filepath.EvalSymlinks(p)
 	if e != nil {
@@ -139,7 +148,7 @@ func projectLocation(path string) (string, error) {
 	}
 	fi, e := os.Stat(p)
 	if e != nil {
-		return "", e
+		return "", fmt.Errorf("project folder: %w", e)
 	}
 	if !fi.IsDir() {
 		return "", errors.New("project location is not a folder")
@@ -147,6 +156,8 @@ func projectLocation(path string) (string, error) {
 	return p, nil
 }
 
+// Register adds the project folder at path under name, or returns its index
+// when the folder is already registered.
 func Register(ps []Project, name, path string) ([]Project, int, error) {
 	p, e := projectLocation(path)
 	if e != nil {
@@ -163,7 +174,7 @@ func Register(ps []Project, name, path string) ([]Project, int, error) {
 		return ps, -1, errors.New("project name is required")
 	}
 	dir := DesignDir(p)
-	if e = os.MkdirAll(dir, 0o755); e != nil {
+	if e = os.MkdirAll(dir, 0o755); e != nil { //nolint:gosec // G301: a design folder in the person's project gets ordinary permissions
 		return ps, -1, fmt.Errorf("cannot create design folder (check that the location is writable): %w", e)
 	}
 	f, e := os.CreateTemp(dir, ".blueline-write-test-*")
@@ -187,12 +198,13 @@ func Register(ps []Project, name, path string) ([]Project, int, error) {
 
 // Initialize creates the design folder of p again, as when it was added.
 func Initialize(p Project) error {
-	if err := os.MkdirAll(DesignDir(p.Path), 0o755); err != nil {
+	if err := os.MkdirAll(DesignDir(p.Path), 0o755); err != nil { //nolint:gosec // G301: a design folder in the person's project gets ordinary permissions
 		return fmt.Errorf("cannot create design folder (check that the location is writable): %w", err)
 	}
 	return nil
 }
 
+// Relink points a registered project at a different folder.
 func Relink(ps []Project, index int, path string) ([]Project, error) {
 	if index < 0 || index >= len(ps) {
 		return ps, errors.New("project no longer exists")
@@ -226,6 +238,7 @@ func Relink(ps []Project, index int, path string) ([]Project, error) {
 	return next, nil
 }
 
+// DiscoverDesigns lists the .ble designs in the project's design folder.
 func DiscoverDesigns(p Project) ([]Design, error) {
 	entries, e := os.ReadDir(DesignDir(p.Path))
 	if errors.Is(e, os.ErrNotExist) {
@@ -236,7 +249,7 @@ func DiscoverDesigns(p Project) ([]Design, error) {
 		}
 	}
 	if e != nil {
-		return nil, e
+		return nil, fmt.Errorf("list designs: %w", e)
 	}
 	var designs []Design
 	for _, entry := range entries {
@@ -291,13 +304,13 @@ func cachedDesign(path, file string, fi os.FileInfo) Design {
 
 func readDesign(path, file string, fi os.FileInfo) Design {
 	d := Design{Path: path, Name: designName(file), Modified: fi.ModTime()}
-	f, e := os.Open(path)
+	f, e := os.Open(path) //nolint:gosec // G304: path is the design file being discovered
 	if e != nil {
 		d.Err = e
 		return d
 	}
 	doc, err := ble.Parse(f, filepath.Dir(path))
-	f.Close()
+	_ = f.Close()
 	d.Err = err
 	if err != nil {
 		return d
@@ -356,6 +369,7 @@ func WatchDesigns(selections <-chan Project, stop <-chan struct{}, interval time
 	}
 }
 
+// CreateDesign writes a new empty design in the project.
 func CreateDesign(p Project) (string, error) { return CreateNamedDesign(p, "Untitled") }
 
 // CreateNamedDesign writes an empty design called name, adding a number when
@@ -368,6 +382,7 @@ func CreateNamedDesign(p Project, name string) (string, error) {
 	return WriteProjectDesign(p, name, []byte(data.String()))
 }
 
+// CreateProjectDesignSystem writes a new empty design system in the project.
 func CreateProjectDesignSystem(p Project, title string) (string, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
@@ -380,6 +395,7 @@ func CreateProjectDesignSystem(p Project, title string) (string, error) {
 	return WriteProjectDesign(p, title+".lib.ble", data)
 }
 
+// DefaultModes picks the first value of every theme axis in system.
 func DefaultModes(system *ble.Document) ble.Theme {
 	modes := ble.Theme{}
 	for axis, values := range system.Themes {
@@ -390,6 +406,8 @@ func DefaultModes(system *ble.Document) ble.Theme {
 	return modes
 }
 
+// CreateNamedDesignUsingSystem writes a new design bound to the design
+// system at path, starting in the given theme modes.
 func CreateNamedDesignUsingSystem(p Project, name, path string, modes ble.Theme) (string, error) {
 	system, err := ble.ReadDesignSystem(path)
 	if err != nil {
@@ -432,6 +450,8 @@ func CreateNamedDesignUsingSystem(p Project, name, path string, modes ble.Theme)
 	return WriteProjectDesign(p, name, data)
 }
 
+// WriteProjectDesign writes data as a new .ble file in the project's design
+// folder, adding a number to name when the name is taken.
 func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 	root, err := projectLocation(p.Path)
 	if err != nil {
@@ -460,12 +480,12 @@ func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 			base = fmt.Sprintf("%s %d", name, i)
 		}
 		path := filepath.Join(dir, base+ext)
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: path is a fresh name inside the project's design folder
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("create %s: %w", path, err)
 		}
 		_, err = f.Write(data)
 		if closeErr := f.Close(); err == nil {
@@ -473,7 +493,7 @@ func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 		}
 		if err != nil {
 			_ = os.Remove(path)
-			return "", err
+			return "", fmt.Errorf("write %s: %w", path, err)
 		}
 		return path, nil
 	}
@@ -543,12 +563,12 @@ func ImportDesign(p Project, source string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(DesignDir(root), 0o755); err != nil {
-		return "", err
+	if err := os.MkdirAll(DesignDir(root), 0o755); err != nil { //nolint:gosec // G301: a design folder in the person's project gets ordinary permissions
+		return "", fmt.Errorf("create design folder: %w", err)
 	}
 	bundle, err := os.MkdirTemp(DesignDir(root), ".import-")
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("stage import: %w", err)
 	}
 	keep := false
 	defer func() {
@@ -565,15 +585,15 @@ func ImportDesign(p Project, source string) (string, error) {
 	copyFile = func(src string, document bool) (string, error) {
 		src, err := filepath.Abs(src)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("resolve %s: %w", src, err)
 		}
 		src, err = filepath.EvalSymlinks(src)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("resolve %s: %w", src, err)
 		}
 		info, err := os.Stat(src)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("stat %s: %w", src, err)
 		}
 		if !info.Mode().IsRegular() {
 			return "", fmt.Errorf("import dependency is not a regular file: %s", src)
@@ -667,11 +687,11 @@ func ImportDesign(p Project, source string) (string, error) {
 			}
 			data, err = json.MarshalIndent(value, "", "  ")
 			if err != nil {
-				return "", err
+				return "", fmt.Errorf("encode %s: %w", filepath.Base(src), err)
 			}
 		}
-		if err := os.WriteFile(dest, data, 0o600); err != nil {
-			return "", err
+		if err := os.WriteFile(dest, data, 0o600); err != nil { //nolint:gosec // G703: dest is a fresh name inside the bundle this import created
+			return "", fmt.Errorf("write %s: %w", dest, err)
 		}
 		return dest, nil
 	}
@@ -679,9 +699,9 @@ func ImportDesign(p Project, source string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	f, err := os.Open(staged)
+	f, err := os.Open(staged) //nolint:gosec // G304: staged is a file this import just wrote
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("open %s: %w", staged, err)
 	}
 	doc, err := ble.Parse(f, bundle)
 	_ = f.Close()
@@ -730,7 +750,7 @@ func ImportDesign(p Project, source string) (string, error) {
 		return "", err
 	}
 	if err := os.Remove(staged); err != nil {
-		return "", err
+		return "", fmt.Errorf("remove %s: %w", staged, err)
 	}
 	path, err := WriteProjectDesign(p, nativeFileName(filepath.Base(source)), []byte(out.String()))
 	if err != nil {
@@ -743,6 +763,7 @@ func ImportDesign(p Project, source string) (string, error) {
 	return path, nil
 }
 
+// Rename sets the name of a registered project.
 func Rename(ps []Project, index int, name string) ([]Project, error) {
 	if index < 0 || index >= len(ps) {
 		return ps, errors.New("project no longer exists")
@@ -767,10 +788,12 @@ func selectedProjectPath() (string, error) {
 	return filepath.Join(filepath.Dir(p), "selected-project"), nil
 }
 
+// LoadSelected returns the index of the last selected project, the first
+// project, or -1 when there are none.
 func LoadSelected(ps []Project) int {
 	path, err := selectedProjectPath()
 	if err == nil {
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) //nolint:gosec // G304: path is the app's own selected-project file
 		if err == nil {
 			for i, p := range ps {
 				if p.Path == string(data) {
@@ -785,15 +808,19 @@ func LoadSelected(ps []Project) int {
 	return -1
 }
 
+// SaveSelected remembers which project folder was last selected.
 func SaveSelected(path string) error {
 	p, err := selectedProjectPath()
 	if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return err
+		return fmt.Errorf("create app data folder: %w", err)
 	}
-	return os.WriteFile(p, []byte(path), 0o600)
+	if err := os.WriteFile(p, []byte(path), 0o600); err != nil {
+		return fmt.Errorf("remember selected project: %w", err)
+	}
+	return nil
 }
 
 // MarkOpened records that the project at path, as the app keys it, was shown
@@ -843,6 +870,7 @@ func DesignToOpen(p Project) (string, error) {
 	return CreateDesign(p)
 }
 
+// RememberDesign records path as the last opened design of its project.
 func RememberDesign(path string) error {
 	ps, i, err := designProject(path)
 	if err != nil || i < 0 {
@@ -872,7 +900,7 @@ func designProject(path string) ([]Project, int, error) {
 	}
 	canonical, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return nil, -1, err
+		return nil, -1, fmt.Errorf("resolve %s: %w", path, err)
 	}
 	for i, p := range ps {
 		dir, err := filepath.EvalSymlinks(DesignDir(p.Path))

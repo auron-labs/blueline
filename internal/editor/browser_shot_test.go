@@ -36,7 +36,7 @@ func (p *scrollingPage) EvalContext(_ context.Context, code string) (any, error)
 	_ = x
 	var hide bool
 	if _, err := fmt.Sscanf(args, "'scroll', null, %g, %g, %t", &x, &y, &hide); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("parse scroll args: %w", err)
 	}
 	p.y = min(y, shotPageHeight-100)
 	p.scroll = append(p.scroll, y)
@@ -49,12 +49,12 @@ func (p *scrollingPage) grab() ([]byte, error) {
 	for row := range 200 {
 		docRow := int(p.y) + row/2
 		for col := range 200 {
-			img.Set(col, row, color.NRGBA{R: uint8(docRow), G: uint8(col / 2), A: 255})
+			img.Set(col, row, color.NRGBA{R: uint8(docRow), G: uint8(col / 2), A: 255}) //nolint:gosec // G115: test pixels wrap harmlessly
 		}
 	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("encode page shot: %w", err)
 	}
 	return buf.Bytes(), nil
 }

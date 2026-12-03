@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -35,6 +36,7 @@ const (
 // Status is the outcome for one file.
 type Status string
 
+// The Status values report what Repair did with one file.
 const (
 	StatusValid      Status = "valid"      // already loads; left alone
 	StatusRepairable Status = "repairable" // a fix loads and validates; not written yet
@@ -203,7 +205,7 @@ func describe(src []byte, err error) string {
 
 // Plan checks the file at path and works out a repair without writing anything.
 func Plan(path string) (*Result, error) {
-	src, err := os.ReadFile(path)
+	src, err := os.ReadFile(path) //nolint:gosec // G304: reads the file the repair targets
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
@@ -224,7 +226,7 @@ func Plan(path string) (*Result, error) {
 		return res, nil
 	}
 	if err := load(path, fixed); err != nil {
-		res.Reason = "escaping " + fmt.Sprint(res.Escaped) + " quote(s) does not make it load: " + describe(fixed, err)
+		res.Reason = "escaping " + strconv.Itoa(res.Escaped) + " quote(s) does not make it load: " + describe(fixed, err)
 		return res, nil
 	}
 	res.Status, res.Spans, res.Fixed = StatusRepairable, spans, fixed
@@ -256,7 +258,7 @@ func Write(res *Result, now time.Time) error {
 	}
 	info, err := os.Stat(res.Path)
 	if err != nil {
-		return err
+		return fmt.Errorf("stat %s: %w", res.Path, err)
 	}
 	backup := res.Path + ".bak-" + now.Format(BackupTimeLayout)
 	if err := appdata.WriteFileAtomic(backup, orig, info.Mode().Perm()); err != nil {
@@ -301,7 +303,7 @@ func projectRoot(path string) string {
 func Files(target string) ([]string, error) {
 	info, err := os.Stat(target)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("stat %s: %w", target, err)
 	}
 	if !info.IsDir() {
 		if !isBle(target) {
@@ -315,7 +317,7 @@ func Files(target string) ([]string, error) {
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read %s: %w", dir, err)
 	}
 	var libs, designs []string
 	for _, e := range entries {

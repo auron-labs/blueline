@@ -31,7 +31,7 @@ func exportText(t *testing.T, fill string, scale float64) *image.RGBA {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	img, err := png.Decode(f)
 	if err != nil {
 		t.Fatal(err)
@@ -136,7 +136,7 @@ func TestTextLayersEditTheirFillsAsAList(t *testing.T) {
 	}
 	s := newCanvas(doc)
 	tt := inspect(s, "t")
-	tt.Click("Add fill")
+	_ = tt.Click("Add fill")
 	if got := fillJSON(t, s, "t"); got != `["#FF0000","#D9D9D9"]` {
 		t.Fatalf("fill after Add fill = %s", got)
 	}

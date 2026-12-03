@@ -158,7 +158,7 @@ func (s *Server) Run(ctx context.Context) {
 		case <-ctx.Done():
 			s.mu.Lock()
 			for _, sess := range s.sessions {
-				s.closeLocked(sess)
+				s.closeLocked(sess) //nolint:contextcheck // shutdown closing has no request to bound it
 			}
 			s.mu.Unlock()
 			if s.stopTools != nil {
@@ -171,7 +171,7 @@ func (s *Server) Run(ctx context.Context) {
 			for _, sess := range s.sessions {
 				if now.Sub(sess.seen) > sessionExpiry {
 					slog.Info("serve: session expired", "session", sess.id)
-					s.closeLocked(sess)
+					s.closeLocked(sess) //nolint:contextcheck // the expiry sweep has no request to bound it
 				}
 			}
 			s.mu.Unlock()
@@ -256,7 +256,7 @@ func (s *Server) openSession(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Unlock()
 	env := maps.Clone(s.env)
 	env["BLUELINE_WEB_SESSION"] = sess.id
-	writeJSON(w, map[string]any{"id": sess.id, "env": env})
+	writeJSON(w, map[string]any{"id": sess.id, "env": env}) //nolint:contextcheck // writeJSON only writes the response
 }
 
 // closeSession ends a tab's session as the tab goes away. The tab sends it as
@@ -264,7 +264,7 @@ func (s *Server) openSession(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) closeSession(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	if sess := s.sessions[r.URL.Query().Get("id")]; sess != nil {
-		s.closeLocked(sess)
+		s.closeLocked(sess) //nolint:contextcheck // the beacon carries no headers to bound it
 	}
 	s.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
@@ -423,7 +423,7 @@ func (s *Server) nextCall(w http.ResponseWriter, r *http.Request, sess *session)
 		s.mu.Lock()
 		sess.sent[c.ID] = c
 		s.mu.Unlock()
-		writeJSON(w, c)
+		writeJSON(w, c) //nolint:contextcheck // writeJSON only writes the response
 	case <-timer.C:
 		w.WriteHeader(http.StatusNoContent)
 	case <-sess.closed:

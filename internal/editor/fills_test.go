@@ -168,7 +168,7 @@ func dragFillHandle(t *testing.T, cv *canvas, kind string, index int, to P) {
 	t.Fatalf("no %s handle in %v", kind, handles)
 }
 
-func gradientOf(t *testing.T, s *canvas, id string) map[string]any {
+func gradientOf(t *testing.T, s *canvas, id string) map[string]any { //nolint:unparam // test helper kept general
 	t.Helper()
 	return ble.FillList(s.Doc.Find(id).Value("fill"))[0].(map[string]any)
 }

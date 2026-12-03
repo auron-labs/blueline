@@ -71,13 +71,13 @@ func (cv *canvas) OpenBrowserWindow(e *ble.Expanded) {
 	p.OnDOMReady(func() {
 		sx, _ := n.Num("scrollX")
 		sy, _ := n.Num("scrollY")
-		p.Eval(fmt.Sprintf("scrollTo(%g,%g)", sx, sy))
+		_, _ = p.Eval(fmt.Sprintf("scrollTo(%g,%g)", sx, sy))
 	})
 	p.OnDidNavigate(func(newURL string) {
 		cv.setNodeProp(n, "url", newURL)
 	})
 	// Persist scroll+zoom while the page still exists.
-	win.OnClose(func(e *mygo.CloseEvent) {
+	win.OnClose(func(_ *mygo.CloseEvent) {
 		if st, err := mygo.EvalAs[map[string]any](p,
 			"({x: scrollX, y: scrollY})"); err == nil {
 			if x, ok := st["x"].(float64); ok {
@@ -100,14 +100,14 @@ func (cv *canvas) BrowserPage(e *ble.Expanded) *mygo.Page {
 
 // SetBrowserDevice applies a device preset's viewport size to a browser
 // node; the live window adopts it on next open.
-func (s *canvas) SetBrowserDevice(e *ble.Expanded, w, h float64) {
+func (cv *canvas) SetBrowserDevice(e *ble.Expanded, w, h float64) {
 	n := e.Node
-	s.WS.EditSimple("Set device", func(d *ble.Document) {
+	_ = cv.WS.EditSimple("Set device", func(_ *ble.Document) {
 		n.Set("width", w)
 		n.Set("height", h)
 	})
 }
 
-func (s *canvas) setNodeProp(n *ble.Node, key string, v any) {
-	s.WS.EditSimple("Browser state", func(d *ble.Document) { n.Set(key, v) })
+func (cv *canvas) setNodeProp(n *ble.Node, key string, v any) {
+	_ = cv.WS.EditSimple("Browser state", func(_ *ble.Document) { n.Set(key, v) })
 }

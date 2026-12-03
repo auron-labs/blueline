@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/markup"
+	"fmt"
 	"image"
 	"image/draw"
 	"image/png"
@@ -30,13 +31,16 @@ func exportMarkup(t *testing.T, s exporter, opts markup.Options) *markup.Result 
 		if err != nil || d.IsDir() {
 			return err
 		}
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) //nolint:gosec // G122: test walk reads files it just listed under t.TempDir()
 		if err != nil {
-			return err
+			return fmt.Errorf("read export file: %w", err)
 		}
 		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return fmt.Errorf("rel export path: %w", err)
+		}
 		out.Files[filepath.ToSlash(rel)] = data
-		return err
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +60,7 @@ func exportedPixels(t *testing.T, s exporter, scale float64) *image.RGBA {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	img, err := png.Decode(f)
 	if err != nil {
 		t.Fatal(err)

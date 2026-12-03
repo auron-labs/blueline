@@ -49,9 +49,9 @@ func (cv *canvas) textHotkey(ev ui.InputEvent) bool {
 	return false
 }
 
-func (s *canvas) selectedText() []*ble.Expanded {
+func (cv *canvas) selectedText() []*ble.Expanded {
 	var out []*ble.Expanded
-	for _, e := range s.SelectionNodes() {
+	for _, e := range cv.SelectionNodes() {
 		if e.Node.Type == "text" {
 			out = append(out, e)
 		}
@@ -61,8 +61,8 @@ func (s *canvas) selectedText() []*ble.Expanded {
 
 // stepText applies next to a numeric property of every selected text layer.
 // unset is the value assumed for a layer that does not set the property.
-func (s *canvas) stepText(property, label string, dir float64, next func(float64) float64, unset float64) bool {
-	texts := s.selectedText()
+func (cv *canvas) stepText(property, label string, dir float64, next func(float64) float64, unset float64) bool {
+	texts := cv.selectedText()
 	if len(texts) == 0 {
 		return false
 	}
@@ -75,23 +75,23 @@ func (s *canvas) stepText(property, label string, dir float64, next func(float64
 			return math.Max(100, math.Ceil(cur/100)*100-100)
 		}
 	}
-	return s.setText(texts, property, label, "step:"+property, func(e *ble.Expanded) any {
+	return cv.setText(texts, property, label, "step:"+property, func(e *ble.Expanded) any {
 		cur := unset
 		if _, set := e.Node.Get(property); set {
-			cur = propNum(s.Session, e, property)
+			cur = propNum(cv.Session, e, property)
 		}
 		return next(cur)
 	})
 }
 
-func (s *canvas) toggleBold() bool {
-	texts := s.selectedText()
+func (cv *canvas) toggleBold() bool {
+	texts := cv.selectedText()
 	if len(texts) == 0 {
 		return false
 	}
 	bold := true
 	for _, e := range texts {
-		if _, isBound := ble.VarName(e.Node.Value("fontWeight")); !isBound && textWeight(s.Session, e) < 600 {
+		if _, isBound := ble.VarName(e.Node.Value("fontWeight")); !isBound && textWeight(cv.Session, e) < 600 {
 			bold = false
 		}
 	}
@@ -99,11 +99,11 @@ func (s *canvas) toggleBold() bool {
 	if bold {
 		weight = 400
 	}
-	return s.setText(texts, "fontWeight", "Font weight", "bold", func(*ble.Expanded) any { return weight })
+	return cv.setText(texts, "fontWeight", "Font weight", "bold", func(*ble.Expanded) any { return weight })
 }
 
-func (s *canvas) toggleItalic() bool {
-	texts := s.selectedText()
+func (cv *canvas) toggleItalic() bool {
+	texts := cv.selectedText()
 	if len(texts) == 0 {
 		return false
 	}
@@ -112,7 +112,7 @@ func (s *canvas) toggleItalic() bool {
 		if _, isBound := ble.VarName(e.Node.Value("fontStyle")); isBound {
 			continue
 		}
-		if style, _ := s.Doc.EvalStr(e.Node, "fontStyle", s.Doc.ThemeAt(e)); style != "italic" && style != "oblique" {
+		if style, _ := cv.Doc.EvalStr(e.Node, "fontStyle", cv.Doc.ThemeAt(e)); style != "italic" && style != "oblique" {
 			italic = false
 		}
 	}
@@ -120,7 +120,7 @@ func (s *canvas) toggleItalic() bool {
 	if italic {
 		style = "normal"
 	}
-	return s.setText(texts, "fontStyle", "Font style", "italic", func(*ble.Expanded) any { return style })
+	return cv.setText(texts, "fontStyle", "Font style", "italic", func(*ble.Expanded) any { return style })
 }
 
 func textWeight(s *session.Session, e *ble.Expanded) float64 {
@@ -135,7 +135,7 @@ func textWeight(s *session.Session, e *ble.Expanded) float64 {
 
 // setText writes value(e) to property on every unbound layer in one undo step.
 // Layers bound to a token are left alone and reported once.
-func (s *canvas) setText(texts []*ble.Expanded, property, label, coalesce string, value func(*ble.Expanded) any) bool {
+func (cv *canvas) setText(texts []*ble.Expanded, property, label, coalesce string, value func(*ble.Expanded) any) bool {
 	var targets []*ble.Expanded
 	skipped := false
 	for _, e := range texts {
@@ -146,18 +146,18 @@ func (s *canvas) setText(texts []*ble.Expanded, property, label, coalesce string
 		targets = append(targets, e)
 	}
 	if skipped {
-		s.Status = label + " is bound to a token and was left unchanged"
+		cv.Status = label + " is bound to a token and was left unchanged"
 	}
 	if len(targets) == 0 {
 		return true
 	}
-	s.WS.Coalesce("text-hotkey:" + coalesce + ":" + strings.Join(s.Sel, ","))
-	if err := s.WS.EditSimple("Set "+strings.ToLower(label), func(d *ble.Document) {
+	cv.WS.Coalesce("text-hotkey:" + coalesce + ":" + strings.Join(cv.Sel, ","))
+	if err := cv.WS.EditSimple("Set "+strings.ToLower(label), func(_ *ble.Document) {
 		for _, e := range targets {
-			s.setBindingValue(e, property, value(e))
+			cv.setBindingValue(e, property, value(e))
 		}
 	}); err != nil {
-		s.Status = err.Error()
+		cv.Status = err.Error()
 	}
 	return true
 }

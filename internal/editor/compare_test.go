@@ -201,7 +201,7 @@ func TestCompareFixtures(t *testing.T) {
 			if err != nil {
 				t.Fatalf("no reference render for %s (run UPDATE_GOLDEN=1): %v", name, err)
 			}
-			defer file.Close()
+			defer func() { _ = file.Close() }()
 			reference, err := png.Decode(file)
 			if err != nil {
 				t.Fatal(err)
@@ -273,7 +273,7 @@ func TestCompareMalformed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer f.Close()
+			defer func() { _ = f.Close() }()
 			d, err := ble.Parse(f, "../../fixtures/malformed")
 			if err == nil {
 				err = d.Validate()

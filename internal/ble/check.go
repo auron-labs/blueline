@@ -14,6 +14,7 @@ import (
 	"strings"
 )
 
+// Binding finding kinds.
 const (
 	FindingLiteral          = "literal"
 	FindingMissingToken     = "missing-token"
@@ -25,6 +26,7 @@ const (
 	FindingScriptError      = "script-error"
 )
 
+// BindingFinding is one issue CheckBindings or CheckQuality reports.
 type BindingFinding struct {
 	NodeID   string `json:"nodeId"`
 	Property string `json:"property"` // "padding[1]" addresses one entry of a padding list
@@ -123,7 +125,7 @@ type detachable struct {
 // document's current mode (node `theme` overrides included).
 func (d *Document) CheckBindings() []BindingFinding {
 	check := d.NewBindingCheck()
-	var findings []BindingFinding
+	findings := make([]BindingFinding, 0, len(d.Children))
 	for _, root := range d.Children {
 		findings = append(findings, check.Layer(root)...)
 	}
@@ -587,6 +589,7 @@ func PaintColor(value any) any {
 	return value
 }
 
+// WithPaintColor replaces the colour of a fill or stroke value with color.
 func WithPaintColor(value, color any) any {
 	switch value := CloneValue(value).(type) {
 	case map[string]any:

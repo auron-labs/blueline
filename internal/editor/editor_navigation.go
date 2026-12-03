@@ -293,9 +293,9 @@ func (a *editorApp) deleteDesign(doc documentHandle) error {
 	var data []byte
 	var err error
 	if open := a.tabApp(doc); open != nil {
-		data, err = open.cv.Session.Doc.Bytes()
+		data, err = open.cv.Doc.Bytes()
 	} else {
-		data, err = os.ReadFile(path)
+		data, err = os.ReadFile(path) //nolint:gosec // G304: reads a design the navigation entry names
 	}
 	if err != nil {
 		return fmt.Errorf("keep a final version of %s: %w", filepath.Base(path), err)
@@ -374,7 +374,7 @@ func openProjectDesign(path string) (string, error) {
 		}
 		if err != nil {
 			letGoOfProject(key)
-			return "", err
+			return "", fmt.Errorf("open design %s: %w", path, err)
 		}
 	}
 	if err := projects.RememberDesign(path); err != nil {
@@ -429,7 +429,7 @@ func closeProjectDesign(path string) {
 func renameProjectDesign(from, to string) (string, error) {
 	doc, err := docs.Open(from)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("open design %s: %w", from, err)
 	}
 	return renameOpenDesign(doc, filepath.Base(to))
 }
@@ -475,11 +475,12 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 		if a.nav.folded {
 			return
 		}
-		if a.nav.err != nil {
+		switch {
+		case a.nav.err != nil:
 			components.Text(c, a.nav.err.Error()).FontSize(11).TextColor(p.muted).Wrap()
-		} else if a.activeProject() == nil {
+		case a.activeProject() == nil:
 			components.Text(c, "This document is outside a registered project.").FontSize(11).TextColor(p.muted).Wrap()
-		} else if len(a.nav.designs) == 0 {
+		case len(a.nav.designs) == 0:
 			components.Text(c, "No designs yet").FontSize(11).TextColor(p.muted)
 		}
 		designs := a.nav.designs

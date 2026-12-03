@@ -19,14 +19,18 @@ import (
 	"time"
 )
 
+// Reason says why a version was saved.
 type Reason string
 
 const (
 	// Autosaved versions are coalesced: at most one per CoalesceWindow.
-	Autosaved     Reason = "Autosaved"
-	BeforeAgent   Reason = "Before agent changes"
+	Autosaved Reason = "Autosaved"
+	// BeforeAgent marks a version saved before an agent changed the document.
+	BeforeAgent Reason = "Before agent changes"
+	// BeforeRestore marks a version saved before a restore.
 	BeforeRestore Reason = "Before restoring a version"
-	BeforeDelete  Reason = "Before deleting"
+	// BeforeDelete marks a version saved before a delete.
+	BeforeDelete Reason = "Before deleting"
 )
 
 const (
@@ -46,6 +50,7 @@ const (
 	snapshotGlob = "*" + snapshotExt
 )
 
+// Version is one saved snapshot of a document.
 type Version struct {
 	Time   time.Time `json:"time"`
 	SHA256 string    `json:"sha256"`
@@ -58,12 +63,14 @@ type index struct {
 	Versions []Version `json:"versions"` // oldest first
 }
 
+// Store keeps document versions under a root directory.
 type Store struct {
 	root string
 	// Now is the clock; tests replace it.
 	Now func() time.Time
 }
 
+// NewStore returns a Store keeping versions under root.
 func NewStore(root string) *Store {
 	return &Store{root: root, Now: time.Now}
 }
@@ -81,7 +88,7 @@ func DefaultStore() (*Store, error) {
 func (s *Store) dir(docPath string) (string, error) {
 	abs, err := filepath.Abs(docPath)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("resolve document path: %w", err)
 	}
 	sum := sha256.Sum256([]byte(abs))
 	return filepath.Join(s.root, hex.EncodeToString(sum[:16])), nil
@@ -133,12 +140,12 @@ func (s *Store) Record(path string, data []byte, reason Reason) (bool, error) {
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("resolve document path: %w", err)
 	}
 	idx.Path = abs
 	idx.Versions = prune(append(idx.Versions, v), v.Time)
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
-		return false, err
+		return false, fmt.Errorf("create history dir: %w", err)
 	}
 	if err := writeSnapshot(dir, v.SHA256, data); err != nil {
 		return false, err
@@ -149,6 +156,7 @@ func (s *Store) Record(path string, data []byte, reason Reason) (bool, error) {
 	return true, removeUnreferenced(dir, idx)
 }
 
+// List returns the document's saved versions, newest first.
 func (s *Store) List(path string) ([]Version, error) {
 	dir, err := s.dir(path)
 	if err != nil {
@@ -170,17 +178,21 @@ func (s *Store) Read(path string, v Version) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(filepath.Join(dir, v.SHA256+snapshotExt))
+	f, err := os.Open(filepath.Join(dir, v.SHA256+snapshotExt)) //nolint:gosec // G304: opens a snapshot named by its content hash inside the history dir
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open snapshot: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	zr, err := gzip.NewReader(f)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open snapshot gzip: %w", err)
 	}
-	defer zr.Close()
-	return io.ReadAll(zr)
+	defer func() { _ = zr.Close() }()
+	data, err := io.ReadAll(zr)
+	if err != nil {
+		return nil, fmt.Errorf("read snapshot: %w", err)
+	}
+	return data, nil
 }
 
 // Move carries the history of a renamed document to its new path. History
@@ -202,18 +214,21 @@ func (s *Store) Move(from, to string) error {
 		return err
 	}
 	if _, err := os.Stat(filepath.Join(src, undoDirName)); len(idx.Versions) == 0 && err != nil {
-		return nil
+		return nil //nolint:nilerr // no versions and no undo dir means there is no history to move
 	}
 	if idx.Path, err = filepath.Abs(to); err != nil {
-		return err
+		return fmt.Errorf("resolve document path: %w", err)
 	}
 	if err := writeIndex(src, idx); err != nil {
 		return err
 	}
 	if err := os.RemoveAll(dst); err != nil {
-		return err
+		return fmt.Errorf("clear existing history: %w", err)
 	}
-	return os.Rename(src, dst)
+	if err := os.Rename(src, dst); err != nil {
+		return fmt.Errorf("move history: %w", err)
+	}
+	return nil
 }
 
 // prune keeps every version from the last day, the newest per hour for the
@@ -255,12 +270,12 @@ func prune(versions []Version, now time.Time) []Version {
 
 func readIndex(dir string) (index, error) {
 	var idx index
-	data, err := os.ReadFile(filepath.Join(dir, indexName))
+	data, err := os.ReadFile(filepath.Join(dir, indexName)) //nolint:gosec // G304: reads the index inside the history dir
 	if errors.Is(err, fs.ErrNotExist) {
 		return idx, nil
 	}
 	if err != nil {
-		return idx, err
+		return idx, fmt.Errorf("read history index: %w", err)
 	}
 	if err := json.Unmarshal(data, &idx); err != nil {
 		return idx, fmt.Errorf("read history index: %w", err)
@@ -271,11 +286,13 @@ func readIndex(dir string) (index, error) {
 func writeIndex(dir string, idx index) error {
 	data, err := json.MarshalIndent(idx, "", "  ")
 	if err != nil {
-		return err
+		return fmt.Errorf("encode history index: %w", err)
 	}
 	return writeFileAtomic(filepath.Join(dir, indexName), func(w io.Writer) error {
-		_, err := w.Write(data)
-		return err
+		if _, err := w.Write(data); err != nil {
+			return fmt.Errorf("write history index: %w", err)
+		}
+		return nil
 	})
 }
 
@@ -288,7 +305,7 @@ func writeSnapshot(dir, hash string, data []byte) error {
 	return writeFileAtomic(path, func(w io.Writer) error {
 		zw := gzip.NewWriter(w)
 		if _, err := io.Copy(zw, bytes.NewReader(data)); err != nil {
-			return err
+			return fmt.Errorf("write snapshot: %w", err)
 		}
 		return zw.Close()
 	})
@@ -301,7 +318,7 @@ func removeUnreferenced(dir string, idx index) error {
 	}
 	files, err := filepath.Glob(filepath.Join(dir, snapshotGlob))
 	if err != nil {
-		return err
+		return fmt.Errorf("list snapshots: %w", err)
 	}
 	var errs []error
 	for _, f := range files {
@@ -317,9 +334,9 @@ func removeUnreferenced(dir string, idx index) error {
 func writeFileAtomic(path string, write func(io.Writer) error) error {
 	f, err := os.CreateTemp(filepath.Dir(path), tempPrefix+"*")
 	if err != nil {
-		return err
+		return fmt.Errorf("create temp file: %w", err)
 	}
-	defer os.Remove(f.Name())
+	defer func() { _ = os.Remove(f.Name()) }()
 	err = f.Chmod(filePerm)
 	if err == nil {
 		err = write(f)
@@ -331,7 +348,10 @@ func writeFileAtomic(path string, write func(io.Writer) error) error {
 		err = ce
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("write temp file: %w", err)
 	}
-	return os.Rename(f.Name(), path)
+	if err := os.Rename(f.Name(), path); err != nil {
+		return fmt.Errorf("replace file: %w", err)
+	}
+	return nil
 }

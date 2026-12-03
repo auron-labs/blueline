@@ -55,8 +55,8 @@ func (cv *canvas) effectFocusFor(e *ble.Expanded) {
 	}
 }
 
-func (s *canvas) setEffect(e *ble.Expanded, label string, effect any) {
-	s.setListProp(e, "effect", label, effect)
+func (cv *canvas) setEffect(e *ble.Expanded, label string, effect any) {
+	cv.setListProp(e, "effect", label, effect)
 }
 
 func (a *editorApp) effectSection(c *ui.Context, e *ble.Expanded) {

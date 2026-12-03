@@ -6,6 +6,7 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/markup"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -46,11 +47,11 @@ func (s *Session) ExportHTMLAs(path string, opts markup.Options) ([]string, erro
 		if single && name == export.Main {
 			target = path
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return nil, err
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil { //nolint:gosec // G301: exported projects are meant to be readable
+			return nil, fmt.Errorf("create folder for %s: %w", name, err)
 		}
-		if err := os.WriteFile(target, export.Files[name], 0o644); err != nil {
-			return nil, err
+		if err := os.WriteFile(target, export.Files[name], 0o644); err != nil { //nolint:gosec // G306: exported files are meant to be readable
+			return nil, fmt.Errorf("write %s: %w", target, err)
 		}
 	}
 	return export.Warnings, nil

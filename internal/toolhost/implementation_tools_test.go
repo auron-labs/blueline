@@ -142,7 +142,7 @@ func TestImplementationToolsTrackADesignsNodes(t *testing.T) {
 	if f, _ := implementation.Load(root); len(f.Ignore.Nodes) != 0 {
 		t.Fatalf("a node gone from its design stayed ignored: %+v", f.Ignore.Nodes)
 	}
-	if err := os.WriteFile(home, orig, 0o644); err != nil {
+	if err := os.WriteFile(home, orig, 0o644); err != nil { //nolint:gosec // G703: restores a fixture under t.TempDir()
 		t.Fatal(err)
 	}
 	if _, err := h.Call("ignore_implementation", json.RawMessage(`{"ignored":true}`)); err == nil {

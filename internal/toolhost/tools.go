@@ -1,6 +1,6 @@
-// Package tools implements the tools agents use on Blueline designs: the tool
-// host that runs them in the editor or headless, the tool socket, and the MCP
-// server that relays an agent's calls to that socket.
+// Package toolhost implements the tools agents use on Blueline designs: the
+// tool host that runs them in the editor or headless, the tool socket, and
+// the MCP server that relays an agent's calls to that socket.
 package toolhost
 
 // tools.go is the one list of agent tools, and the value a tool handler

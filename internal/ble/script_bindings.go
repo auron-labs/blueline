@@ -64,15 +64,17 @@ func (env *scriptEnv) install(rt *moejs.Runtime) error {
 	}
 	for name, v := range map[string]any{"__blueline": native, "__random": random, "console": console} {
 		if err := rt.SetGlobal(name, v); err != nil {
-			return err
+			return fmt.Errorf("set global %s: %w", name, err)
 		}
 	}
 	prelude, err := randomPrelude()
 	if err != nil {
 		return err
 	}
-	_, err = rt.RunScript(prelude)
-	return err
+	if _, err := rt.RunScript(prelude); err != nil {
+		return fmt.Errorf("run script prelude: %w", err)
+	}
+	return nil
 }
 
 // nativeLookup wraps a lookup as a native function taking up to arity
@@ -85,7 +87,7 @@ func (env *scriptEnv) nativeLookup(rt *moejs.Runtime, arity int, lookup func(*sc
 			if i < len(args) {
 				v, err := rt.ToGo(args[i])
 				if err != nil {
-					return moejs.Value{}, err
+					return moejs.Value{}, fmt.Errorf("convert argument %d: %w", i, err)
 				}
 				goArgs[i] = v
 			}

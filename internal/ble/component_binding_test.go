@@ -37,7 +37,7 @@ func bindingFixture(t *testing.T) (*Workspace, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	doc, err := Parse(f, filepath.Dir(libPath))
 	if err != nil {
 		t.Fatal(err)

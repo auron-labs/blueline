@@ -60,7 +60,7 @@ func shot(t *testing.T, d *ble.Document, mode, name string) image.Image {
 		t.Fatal(err)
 	}
 	if dir := os.Getenv("BLUELINE_E2E_SHOTS"); dir != "" {
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil { //nolint:gosec // G703: artifact file under t.TempDir()
 			t.Fatal(err)
 		}
 	}
@@ -77,7 +77,7 @@ func countColor(img image.Image, hex string) int {
 	for i, p := range []*uint8{&want.R, &want.G, &want.B} {
 		var v uint8
 		for _, c := range hex[1+2*i : 3+2*i] {
-			v = v<<4 | uint8(strings.IndexRune("0123456789ABCDEF", c))
+			v = v<<4 | uint8(strings.IndexRune("0123456789ABCDEF", c)) //nolint:gosec // G115: hex digits index 0..15
 		}
 		*p = v
 	}
@@ -136,9 +136,9 @@ func TestStarterLibraryEndToEnd(t *testing.T) {
 	tt := librariesTester(d, 1200, 800)
 	dashboardShot := func(name string) {
 		if dir := os.Getenv("BLUELINE_E2E_SHOTS"); dir != "" {
-			f, _ := os.Create(filepath.Join(dir, name))
+			f, _ := os.Create(filepath.Join(dir, name)) //nolint:gosec // G703: artifact file under t.TempDir()
 			_ = png.Encode(f, tt.Image())
-			f.Close()
+			_ = f.Close()
 		}
 	}
 	dashboardShot("e2e-1a-dashboard-offer.png")

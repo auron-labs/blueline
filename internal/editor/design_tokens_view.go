@@ -76,7 +76,7 @@ func (a *editorApp) showTokenImport(path string, source *ble.TokenImport, err er
 func (a *editorApp) readTokenImport(path string) {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.readTokenImport", "editor")
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) //nolint:gosec // G304: reads the token file the user picked
 		var source *ble.TokenImport
 		if err == nil {
 			source, err = ble.ParseDesignTokens(data)
@@ -253,7 +253,7 @@ func openTokenSystemSession(path string) (*session.Session, error) {
 		return target, nil
 	}
 	if _, err := docs.Open(path); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open design %s: %w", path, err)
 	}
 	if target := appTools.Session(path); target != nil {
 		return target, nil
@@ -365,9 +365,9 @@ func writeTokenSystem(p *projects.Project, title, path string) (string, error) {
 	if p != nil {
 		return projects.WriteProjectDesign(*p, title+".lib.ble", data)
 	}
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: writes a new file at a validated project path
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("create design system file: %w", err)
 	}
 	_, err = file.Write(data)
 	if closeErr := file.Close(); err == nil {

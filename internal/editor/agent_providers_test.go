@@ -187,8 +187,10 @@ func groupedModelPanel(t *testing.T) (*editorApp, *ui.Tester) {
 	a.agent.optionsFor = a.agent.provider
 	a.agent.options = agent.Options{
 		Models: []agent.Choice{
-			{ID: "a/opus", Name: "Opus", Group: "Anthropic"}, {ID: "a/sonnet", Name: "Sonnet", Group: "Anthropic"},
-			{ID: "o/sol", Name: "GPT Sol", Group: "OpenAI"}, {ID: "o/astra", Name: "GPT Astra", Group: "OpenAI"},
+			{ID: "a/opus", Name: "Opus", Group: "Anthropic"},
+			{ID: "a/sonnet", Name: "Sonnet", Group: "Anthropic"},
+			{ID: "o/sol", Name: "GPT Sol", Group: "OpenAI"},
+			{ID: "o/astra", Name: "GPT Astra", Group: "OpenAI"},
 		},
 		DefaultModel: "a/sonnet",
 		Efforts:      agent.Efforts{Choices: []agent.Choice{{ID: "low", Name: "Low"}, {ID: "high", Name: "High"}}, Default: "low"},

@@ -31,7 +31,7 @@ func GitRoot(dir string) string {
 // commondir file; the main worktree is that directory's parent. Anything else
 // is its own root.
 func mainWorktree(dir string) string {
-	data, err := os.ReadFile(filepath.Join(dir, ".git"))
+	data, err := os.ReadFile(filepath.Join(dir, ".git")) //nolint:gosec // G304: reads the .git marker of the folder being inspected
 	if err != nil {
 		return dir
 	}
@@ -43,7 +43,7 @@ func mainWorktree(dir string) string {
 	if !filepath.IsAbs(gitDir) {
 		gitDir = filepath.Join(dir, gitDir)
 	}
-	common, err := os.ReadFile(filepath.Join(gitDir, "commondir"))
+	common, err := os.ReadFile(filepath.Join(gitDir, "commondir")) //nolint:gosec // G304: reads git's own commondir file inside the repository
 	if err != nil {
 		return dir
 	}

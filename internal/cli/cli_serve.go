@@ -106,7 +106,7 @@ func serve(ctx context.Context, opts *serveOptions) error {
 
 	var web *webapp.Server
 	tools := daemon.NewServer(func(root string) toolbus.Handler { return web.Route(root) }, where)
-	web, err = webapp.New(where, tmp, tools)
+	web, err = webapp.New(where, tmp, tools) //nolint:contextcheck // the server outlives any one request
 	if err != nil {
 		return err
 	}

@@ -25,7 +25,7 @@ func renderNode(t *testing.T, dir, fill string) *image.RGBA {
 	}
 	images := render.NewImageCache()
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(100).Height(100).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box(c).Width(100).Height(100).Draw(func(p *ui.Painter, _ ui.Rect) {
 			laid := doc.Layout(ble.EstimateMeasurer{})
 			boxes, roots := laid.Boxes, laid.Roots
 			render.Draw(doc, p, boxes, roots, ble.EstimateMeasurer{}, images, 1)
@@ -35,7 +35,7 @@ func renderNode(t *testing.T, dir, fill string) *image.RGBA {
 	return tt.Image()
 }
 
-func isColor(c color.RGBA, r, g, b uint8) bool {
+func isColor(c color.RGBA, r, g, b uint8) bool { //nolint:unparam // test helper kept general
 	d := func(a, b uint8) int {
 		if a > b {
 			return int(a - b)
@@ -100,7 +100,7 @@ func writeTwoTonePNG(t *testing.T, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if err := png.Encode(f, img); err != nil {
 		t.Fatal(err)
 	}

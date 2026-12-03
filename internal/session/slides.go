@@ -15,6 +15,8 @@ import (
 	"os"
 )
 
+// Slides returns the top-level frames of the document, the frames a deck or
+// slideshow export treats as slides.
 func (s *Session) Slides() []*ble.Expanded {
 	var out []*ble.Expanded
 	for _, e := range s.Layout().Roots {
@@ -62,7 +64,7 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 		}
 		w, err := zw.Create(sd.name)
 		if err != nil {
-			return err
+			return fmt.Errorf("zip entry for slide %s: %w", sd.name, err)
 		}
 		return encodePNG(w, onWhiteParallel(sd.img)) // a slide is a full page
 	})
@@ -70,9 +72,12 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 		return err
 	}
 	if err := zw.Close(); err != nil {
-		return err
+		return fmt.Errorf("finish zip: %w", err)
 	}
-	return os.WriteFile(path, buf.Bytes(), 0o644)
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil { //nolint:gosec // G306: exported archives are meant to be readable
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
 }
 
 // renderNode draws one expanded subtree at scale into an image with a

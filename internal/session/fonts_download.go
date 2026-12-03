@@ -201,7 +201,7 @@ func fontFacesIn(d *ble.Document) map[string][]fontFace {
 func fontCacheDir(family string) (string, error) {
 	base, err := os.UserCacheDir()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("locate user cache dir: %w", err)
 	}
 	return filepath.Join(base, "blueline", "fonts", strings.ToLower(url.PathEscape(family))), nil
 }
@@ -215,7 +215,7 @@ func registerCachedFont(family string) (registered bool, firstErr error) {
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.ttf"))
 	for _, file := range files {
-		data, err := os.ReadFile(file)
+		data, err := os.ReadFile(file) //nolint:gosec // G304: file comes from the font cache's own glob
 		if err == nil {
 			err = registerFont(data, family)
 		}
@@ -249,8 +249,8 @@ func downloadFont(r fontRequest) error {
 	if len(sources) == 0 {
 		return fmt.Errorf("no font files in the response for %s", r.family)
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: the font cache is meant to be readable
+		return fmt.Errorf("create font cache dir: %w", err)
 	}
 	for face, src := range sources {
 		data, err := fontGet(ctx, "fonts.file", src, maxFontFileBytes)
@@ -287,7 +287,7 @@ func fetchFontCSS(ctx context.Context, r fontRequest) (string, error) {
 			return a.weight - b.weight
 		})
 		italics := slices.ContainsFunc(faces, func(f fontFace) bool { return f.italic })
-		var spec []string
+		spec := make([]string, 0, len(faces))
 		for _, f := range faces {
 			axis := strconv.Itoa(f.weight)
 			if italics {

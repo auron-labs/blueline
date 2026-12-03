@@ -47,6 +47,8 @@ func (b *htmlBuilder) fills(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.The
 		case ble.ImagePaint, ble.MeshPaint:
 			list = append(list, paint)
 			hasImage = true
+		case ble.ShaderPaint:
+			// shader paints have no HTML form and are skipped
 		}
 	}
 	if len(list) == 0 {
@@ -91,6 +93,10 @@ func (b *htmlBuilder) paintLayer(paint ble.Paint, r ble.Rect, t ble.Theme) *html
 		return b.imageLayer(paint.Object(), r, t)
 	case ble.MeshPaint:
 		return b.meshLayer(paint.Object(), t)
+	case ble.ShaderPaint:
+		// shader paints have no HTML form; the layer below stays empty
+	case ble.SolidPaint, ble.GradientPaint:
+		// solid and gradient paints are painted by the layer below
 	}
 	layer := &htmlElem{Tag: "div"}
 	cover(layer)
@@ -225,6 +231,8 @@ func (b *htmlBuilder) textBackground(e *ble.Expanded, r ble.Rect, t ble.Theme) s
 			if src, ok := b.meshSource(object, t); ok {
 				layers = append(layers, fmt.Sprintf("url(%q) center/100%% 100%% no-repeat", src))
 			}
+		case ble.ShaderPaint:
+			// shader paints have no CSS form and are skipped
 		}
 	}
 	return strings.Join(layers, ",")

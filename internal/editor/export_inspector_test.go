@@ -63,17 +63,17 @@ func TestExportSeveralLayersZipsOneFileEach(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var names []string
+		names := make([]string, 0, len(zr.File))
 		for _, f := range zr.File {
 			names = append(names, f.Name)
 			if rc, _ := f.Open(); rc != nil {
 				if data, _ := io.ReadAll(rc); len(data) == 0 {
 					t.Fatalf("%s is empty", f.Name)
 				}
-				rc.Close()
+				_ = rc.Close()
 			}
 		}
-		zr.Close()
+		_ = zr.Close()
 		if !slices.Equal(names, want) {
 			t.Fatalf("%s zip entries = %v, want %v", format, names, want)
 		}
@@ -186,7 +186,7 @@ func TestExportingANestedLayerLeavesOutWhatIsBehindIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	img, err := png.Decode(f)
 	if err != nil {
 		t.Fatal(err)
@@ -219,7 +219,7 @@ func exportFixture(t *testing.T, shape, fill, format string) image.Image {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var img image.Image
 	switch format {
 	case "webp":

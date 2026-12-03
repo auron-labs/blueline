@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -21,9 +22,9 @@ func savedConversation(t *testing.T, dir, request string, age time.Duration) *ag
 			{call: &agent.Call{ID: "1", Name: "execute", Description: "Recolour", Status: agent.ToolFailed, Error: "no such node"}},
 		}},
 	}}
-	c.save()
+	c.save(context.Background())
 	c.updated = at
-	c.save()
+	c.save(context.Background())
 	return c
 }
 
@@ -107,7 +108,7 @@ func TestConversationKeepsTimesAndThoughts(t *testing.T) {
 			{call: &agent.Call{ID: "1", Name: "execute", Detail: "Settings.ble", Status: agent.ToolDone}},
 		}},
 	}}
-	c.save()
+	c.save(context.Background())
 	loaded := loadConversations(dir)
 	if len(loaded) != 1 {
 		t.Fatalf("loaded %d conversations", len(loaded))
@@ -150,7 +151,7 @@ func TestConversationKeepsItsAgentSessionAcrossRestarts(t *testing.T) {
 	dir := t.TempDir()
 	c := savedConversation(t, dir, "Design a sign-in screen", time.Minute)
 	c.session, c.sessionProvider = "session-1", "Claude Code · ACP"
-	c.save()
+	c.save(context.Background())
 
 	loaded := loadConversations(dir)
 	if len(loaded) != 1 {

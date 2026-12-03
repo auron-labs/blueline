@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/projects"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -67,7 +68,7 @@ type renamingDocument struct {
 func (d *renamingDocument) Rename(name string) error {
 	to := filepath.Join(filepath.Dir(d.path), name)
 	if err := os.Rename(d.path, to); err != nil {
-		return err
+		return fmt.Errorf("rename design file: %w", err)
 	}
 	d.path = to
 	d.renamed = append(d.renamed, name)

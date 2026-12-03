@@ -57,7 +57,7 @@ func DiscoverLibraries(p Project) ([]VendoredLibrary, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list vendored libraries: %w", err)
 	}
 	var libs []VendoredLibrary
 	for _, e := range entries {
@@ -96,11 +96,11 @@ func readVendored(dir string) VendoredLibrary {
 }
 
 func parseFile(path string) (*ble.Document, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // G304: path is the library file being inspected
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return ble.Parse(f, filepath.Dir(path))
 }
 
@@ -127,11 +127,11 @@ func AddLibrary(p Project, store libraries.Store, id string) (VendoredLibrary, e
 	}
 	libsDir := vendoredDir(root)
 	if err := os.MkdirAll(libsDir, 0o700); err != nil {
-		return VendoredLibrary{}, err
+		return VendoredLibrary{}, fmt.Errorf("create libraries folder: %w", err)
 	}
 	stage, err := os.MkdirTemp(libsDir, ".vendor-")
 	if err != nil {
-		return VendoredLibrary{}, err
+		return VendoredLibrary{}, fmt.Errorf("stage library copy: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(stage) }() // already renamed on success
 	if err := libraries.CopyTree(global.Dir, stage); err != nil {
@@ -150,14 +150,14 @@ func AddLibrary(p Project, store libraries.Store, id string) (VendoredLibrary, e
 		return VendoredLibrary{}, err
 	}
 	if err := os.Remove(filepath.Join(stage, filepath.Base(global.Path))); err != nil {
-		return VendoredLibrary{}, err
+		return VendoredLibrary{}, fmt.Errorf("replace library file: %w", err)
 	}
 	if err := appdata.WriteFileAtomic(filepath.Join(stage, slug+libraryFileExt), data, 0o600); err != nil {
-		return VendoredLibrary{}, err
+		return VendoredLibrary{}, fmt.Errorf("write library file: %w", err)
 	}
 	dest := filepath.Join(libsDir, slug)
 	if err := os.Rename(stage, dest); err != nil {
-		return VendoredLibrary{}, err
+		return VendoredLibrary{}, fmt.Errorf("install library: %w", err)
 	}
 	return readVendored(dest), nil
 }
@@ -179,7 +179,7 @@ func RemoveLibrary(p Project, slug string) error {
 	}
 	dir := filepath.Join(vendoredDir(root), slug)
 	if _, err := os.Stat(dir); err != nil {
-		return err
+		return fmt.Errorf("library folder: %w", err)
 	}
 	users, err := designsImporting(root, dir)
 	if err != nil {
@@ -188,14 +188,17 @@ func RemoveLibrary(p Project, slug string) error {
 	if len(users) > 0 {
 		return &LibraryInUseError{Library: readVendored(dir).Name, Designs: users}
 	}
-	return os.RemoveAll(dir)
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("remove library folder: %w", err)
+	}
+	return nil
 }
 
 // designsImporting names the project's designs whose imports point into dir.
 func designsImporting(root, dir string) ([]string, error) {
 	entries, err := os.ReadDir(DesignDir(root))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list designs: %w", err)
 	}
 	var users []string
 	for _, e := range entries {
@@ -204,7 +207,7 @@ func designsImporting(root, dir string) ([]string, error) {
 		}
 		data, err := os.ReadFile(filepath.Join(DesignDir(root), e.Name()))
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("read %s: %w", e.Name(), err)
 		}
 		var head struct {
 			Imports map[string]string `json:"imports"`

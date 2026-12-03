@@ -107,11 +107,11 @@ func (s *Server) agentOptions(w http.ResponseWriter, r *http.Request, _ *session
 		var options agent.Options
 		options, err = provider.Options(r.Context(), in.Dir)
 		if err == nil {
-			writeJSON(w, map[string]any{"options": options})
+			writeJSON(w, map[string]any{"options": options}) //nolint:contextcheck // writeJSON only writes the response
 			return
 		}
 	}
-	writeJSON(w, map[string]any{"error": err.Error()})
+	writeJSON(w, map[string]any{"error": err.Error()}) //nolint:contextcheck // writeJSON only writes the response
 }
 
 func (s *Server) closeAgentSession(w http.ResponseWriter, r *http.Request, _ *session) {

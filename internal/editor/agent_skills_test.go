@@ -45,7 +45,7 @@ func TestAddedSkillIsReadFreshAndReportsAMissingFile(t *testing.T) {
 		t.Fatal("added skill is not framed as advice")
 	}
 
-	os.Remove(file)
+	_ = os.Remove(file)
 	if _, err := a.skillPrompt(&skill); err == nil || !strings.Contains(err.Error(), file) {
 		t.Fatalf("missing skill must name its file: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestAddedSkillIsReadFreshAndReportsAMissingFile(t *testing.T) {
 func TestAddSkillRejectsOtherFiles(t *testing.T) {
 	dir := t.TempDir()
 	other := filepath.Join(dir, "notes.md")
-	os.WriteFile(other, []byte("x"), 0o644)
+	_ = os.WriteFile(other, []byte("x"), 0o644)
 	if _, err := addSkill(other); err == nil {
 		t.Fatal("accepted a file that is not SKILL.md")
 	}
@@ -109,7 +109,7 @@ func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
 	for _, focus := range []string{"Message to agent", "Use skill Design system from code"} {
 		a.agent.skillMenu = true
 		tt.Frame()
-		tt.Click(focus)
+		_ = tt.Click(focus)
 		if focus != "Message to agent" {
 			a.agent.skill = nil
 			a.agent.skillMenu = true

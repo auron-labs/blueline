@@ -14,8 +14,10 @@ const (
 	EffectShader         = "shader"
 )
 
+// EffectList returns value as a list of effects.
 func EffectList(value any) []any { return FillList(value) }
 
+// EffectEnabled reports whether an effect entry is enabled.
 func EffectEnabled(effect any) bool { return PaintEnabled(effect) }
 
 // EffectKind names an effect's kind. A shadow without `shadowType` is a drop
@@ -37,10 +39,12 @@ func EffectKind(effect any) string {
 	}
 }
 
+// IsShadowKind reports whether kind is a shadow effect kind.
 func IsShadowKind(kind string) bool {
 	return kind == EffectDropShadow || kind == EffectInnerShadow
 }
 
+// NewEffect returns a new effect of kind with default values.
 func NewEffect(kind string) map[string]any {
 	switch kind {
 	case EffectInnerShadow:
@@ -92,17 +96,21 @@ func ConvertEffect(effect any, kind string) map[string]any {
 	return out
 }
 
+// AddEffect appends an effect to an effect value.
 func AddEffect(value, effect any) any { return AddFill(value, effect) }
 
 // RemoveEffect drops effect i. Removing the last effect clears the value (nil).
 func RemoveEffect(value any, i int) any { return RemoveFill(value, i) }
 
+// ReplaceEffect replaces effect i with effect.
 func ReplaceEffect(value any, i int, effect any) any { return ReplaceFill(value, i, effect) }
 
+// UpdateEffect applies fn to a copy of effect i and returns the new value.
 func UpdateEffect(value any, i int, fn func(effect map[string]any)) any {
 	return UpdateFill(value, i, fn)
 }
 
+// SetEffectEnabled shows or hides effect i.
 func SetEffectEnabled(value any, i int, enabled bool) any {
 	return SetPaintEnabled(value, i, enabled)
 }

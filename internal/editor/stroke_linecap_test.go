@@ -26,7 +26,7 @@ func strokedPathDoc(t *testing.T, strokeProps string) *ble.Document {
 func renderDoc(doc *ble.Document) *image.RGBA {
 	images := render.NewImageCache()
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(100).Height(100).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box(c).Width(100).Height(100).Draw(func(p *ui.Painter, _ ui.Rect) {
 			laid := doc.Layout(ble.EstimateMeasurer{})
 			boxes, roots := laid.Boxes, laid.Roots
 			render.Draw(doc, p, boxes, roots, ble.EstimateMeasurer{}, images, 1)

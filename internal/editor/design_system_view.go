@@ -86,7 +86,7 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 		return
 	}
 	d.busy, d.err = true, ""
-	p, title, source, modes := d.project, d.title, d.source, ble.Theme(maps.Clone(d.modes))
+	p, title, source, modes := d.project, d.title, d.source, maps.Clone(d.modes)
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("systemDocumentDialog.create", "editor")
 		var path string

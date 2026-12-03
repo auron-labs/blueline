@@ -219,17 +219,17 @@ func (cv *canvas) beginMeshDrag(drag *fillDrag, pt P) bool {
 
 func withinGrab(a, b P) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) <= fillGrab }
 
-func (s *canvas) imageRect(e *ble.Expanded, paint map[string]any, box ble.Rect) (ble.Rect, bool) {
-	rect, _, ok := s.imageRectAndBitmap(e, paint, box)
+func (cv *canvas) imageRect(e *ble.Expanded, paint map[string]any, box ble.Rect) (ble.Rect, bool) {
+	rect, _, ok := cv.imageRectAndBitmap(e, paint, box)
 	return rect, ok
 }
 
-func (s *canvas) imageRectAndBitmap(e *ble.Expanded, paint map[string]any, box ble.Rect) (ble.Rect, *ui.Bitmap, bool) {
-	url, err := s.Doc.ImageURI(paint["url"], s.Doc.ThemeAt(e))
+func (cv *canvas) imageRectAndBitmap(e *ble.Expanded, paint map[string]any, box ble.Rect) (ble.Rect, *ui.Bitmap, bool) {
+	url, err := cv.Doc.ImageURI(paint["url"], cv.Doc.ThemeAt(e))
 	if err != nil {
 		return ble.Rect{}, nil, false
 	}
-	img := s.Images().Get(s.Doc, url)
+	img := cv.Images().Get(cv.Doc, url)
 	if img == nil {
 		return ble.Rect{}, nil, false
 	}
@@ -238,7 +238,7 @@ func (s *canvas) imageRectAndBitmap(e *ble.Expanded, paint map[string]any, box b
 	return ble.ImageRect(mode, float64(iw), float64(ih), box.W, box.H, ble.ReadCrop(paint["transform"])), img, true
 }
 
-// cropCorners are the image frame's corners on the screen, clockwise from the
+// cropCorners are the image frame'cv corners on the screen, clockwise from the
 // top-left.
 func cropCorners(frame fillFrame, r ble.Rect) [4]P {
 	return [4]P{
@@ -276,9 +276,9 @@ func (cv *canvas) cropFrame() (cropView, bool) {
 	return view, true
 }
 
-func (s *canvas) beginCropDrag(drag *fillDrag, frame fillFrame, paint map[string]any, pt P) bool {
-	e := s.FindPath(drag.path)
-	rect, ok := s.imageRect(e, paint, frame.box)
+func (cv *canvas) beginCropDrag(drag *fillDrag, frame fillFrame, paint map[string]any, pt P) bool {
+	e := cv.FindPath(drag.path)
+	rect, ok := cv.imageRect(e, paint, frame.box)
 	if !ok {
 		return false
 	}
@@ -323,7 +323,7 @@ func (cv *canvas) applyFillDrag(d *fillDrag, pt P) {
 	default:
 		ble.WriteGradient(paint, ble.DragGradientHandle(d.spec, d.kind, local, frame.box.W, frame.box.H))
 	}
-	cv.WS.EditSimple("Edit fill", func(*ble.Document) {
+	_ = cv.WS.EditSimple("Edit fill", func(*ble.Document) {
 		cv.setProp(e, "fill", ble.ReplaceFill(d.baseFill, d.index, paint))
 	})
 }
@@ -344,21 +344,21 @@ func cropPaint(d *fillDrag, paint map[string]any, box ble.Rect, local ble.Pt) {
 	paint["transform"] = ble.CropForImageRect(r, box.W, box.H).Value()
 }
 
-func (s *canvas) setFill(e *ble.Expanded, label string, fill any) {
-	s.setListProp(e, "fill", label, fill)
+func (cv *canvas) setFill(e *ble.Expanded, label string, fill any) {
+	cv.setListProp(e, "fill", label, fill)
 }
 
-// setListProp writes a layer's list property (`fill` or `effect`) as one undo
+// setListProp writes a layer'cv list property (`fill` or `effect`) as one undo
 // step. An emptied list is removed, or set to an empty list on an instance,
-// where removing the key would show the component's list again.
-func (s *canvas) setListProp(e *ble.Expanded, key, label string, list any) {
+// where removing the key would show the component'cv list again.
+func (cv *canvas) setListProp(e *ble.Expanded, key, label string, list any) {
 	if list == nil {
-		if ref, _ := s.RefOwner(e); ref != nil {
+		if ref, _ := cv.RefOwner(e); ref != nil {
 			list = []any{}
 		}
 	}
-	if err := s.editProps(label, e, func() { s.setProp(e, key, list) }); err != nil {
-		s.Status = err.Error()
+	if err := cv.editProps(label, e, func() { cv.setProp(e, key, list) }); err != nil {
+		cv.Status = err.Error()
 	}
 }
 
@@ -457,7 +457,7 @@ func (cv *canvas) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
 	}
 }
 
-func (s *canvas) drawEllipse(p *ui.Painter, frame fillFrame, spec ble.GradientSpec) {
+func (cv *canvas) drawEllipse(p *ui.Painter, frame fillFrame, spec ble.GradientSpec) {
 	const steps = 48
 	points := make([][2]float32, 0, steps+1)
 	for i := 0; i <= steps; i++ {
@@ -469,13 +469,13 @@ func (s *canvas) drawEllipse(p *ui.Painter, frame fillFrame, spec ble.GradientSp
 
 // drawCropFrame outlines the image and, upright, shows the part of it that the
 // layer hides faintly beside the layer.
-func (s *canvas) drawCropFrame(p *ui.Painter, view cropView) {
+func (cv *canvas) drawCropFrame(p *ui.Painter, view cropView) {
 	accent := ui.Hex("#087CFA")
 	corners := view.corners
 	if view.ghost != nil {
 		whole := ui.Rect{X: float32(corners[0].X), Y: float32(corners[0].Y), W: float32(corners[2].X - corners[0].X), H: float32(corners[2].Y - corners[0].Y)}
 		n := view.node
-		// the four strips of the image outside the layer's box
+		// the four strips of the image outside the layer'cv box
 		for _, strip := range []ui.Rect{
 			{X: whole.X, Y: whole.Y, W: whole.W, H: n.Y - whole.Y},
 			{X: whole.X, Y: n.Y + n.H, W: whole.W, H: whole.Y + whole.H - n.Y - n.H},

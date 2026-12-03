@@ -221,7 +221,7 @@ func TestClaimServesTheExtensionAPIUntilClose(t *testing.T) {
 		t.Fatal(c.ExtensionAPIError())
 	}
 	addr := c.ExtensionAPIAddr()
-	conn, err := net.Dial("tcp", addr)
+	conn, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", addr)
 	if err != nil {
 		t.Fatalf("API not listening: %v", err)
 	}
@@ -229,18 +229,18 @@ func TestClaimServesTheExtensionAPIUntilClose(t *testing.T) {
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if conn, err := net.Dial("tcp", addr); err == nil {
+	if conn, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", addr); err == nil {
 		_ = conn.Close()
 		t.Fatal("API still listening after Close")
 	}
 }
 
 func TestClaimStandsWhenTheExtensionPortIsTaken(t *testing.T) {
-	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	taken, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer taken.Close()
+	defer func() { _ = taken.Close() }()
 	extensionAddrOverride = taken.Addr().String()
 	defer func() { extensionAddrOverride = "" }()
 	c := claimAs(t, shortSocket(t), Control{Owner: OwnerApp})

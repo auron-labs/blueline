@@ -12,6 +12,7 @@ import (
 	"strings"
 )
 
+// Quality finding kinds.
 const (
 	FindingGeneratedID = "generated-id"
 	FindingLowContrast = "low-contrast"
@@ -43,7 +44,7 @@ var generatedID = func() *regexp.Regexp {
 // CheckQuality reports generated ids inside reusable components and
 // low-contrast text, judged in the document's current mode.
 func (d *Document) CheckQuality() []BindingFinding {
-	var findings []BindingFinding
+	findings := make([]BindingFinding, 0, len(d.Children))
 	for _, root := range d.Children {
 		findings = append(findings, d.LayerQuality(root)...)
 	}
@@ -118,20 +119,20 @@ func (d *Document) contrastFinding(n *Node, backdrop rgb) (BindingFinding, bool)
 		fg = rgb{fg.r*alpha + backdrop.r*(1-alpha), fg.g*alpha + backdrop.g*(1-alpha), fg.b*alpha + backdrop.b*(1-alpha)}
 	}
 	ratio := contrastRatio(fg, backdrop)
-	min := minContrastSmall
+	need := minContrastSmall
 	size, _ := d.EvalNum(n, "fontSize", theme)
 	if size == 0 {
 		size = defaultFontSize
 	}
 	if weight, _ := d.EvalNum(n, "fontWeight", theme); size >= 24 || size >= 18.66 && weight >= 700 {
-		min = minContrastLarge
+		need = minContrastLarge
 	}
-	if ratio >= min {
+	if ratio >= need {
 		return BindingFinding{}, false
 	}
 	return BindingFinding{
 		NodeID: n.ID, Property: "fill", Kind: FindingLowContrast, Value: hexOf(fg),
-		Problem: fmt.Sprintf("text colour %s on %s has contrast %.1f:1, below the %.1f:1 needed; use a colour that contrasts with its background", hexOf(fg), hexOf(backdrop), ratio, min),
+		Problem: fmt.Sprintf("text colour %s on %s has contrast %.1f:1, below the %.1f:1 needed; use a colour that contrasts with its background", hexOf(fg), hexOf(backdrop), ratio, need),
 	}, true
 }
 

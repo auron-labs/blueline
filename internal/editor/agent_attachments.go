@@ -49,14 +49,14 @@ func (p *agentPanel) attachPastedImage(data []byte) {
 	}
 	path := filepath.Join(dir, fmt.Sprintf("pasted-image-%d.png", len(p.attachments)+1))
 	if err := os.WriteFile(path, data, 0o600); err != nil {
-		os.RemoveAll(dir)
+		_ = os.RemoveAll(dir)
 		p.notice = err.Error()
 		return
 	}
 	before := len(p.attachments)
 	p.notice = p.addAttachments([]string{path})
 	if len(p.attachments) == before {
-		os.RemoveAll(dir)
+		_ = os.RemoveAll(dir)
 		return
 	}
 	p.attachments[before].Pasted = true
@@ -65,7 +65,7 @@ func (p *agentPanel) attachPastedImage(data []byte) {
 func discardPasted(list []toolhost.Attachment) {
 	for _, a := range list {
 		if a.Pasted {
-			os.RemoveAll(filepath.Dir(a.Path))
+			_ = os.RemoveAll(filepath.Dir(a.Path))
 		}
 	}
 }

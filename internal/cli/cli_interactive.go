@@ -187,7 +187,7 @@ func runExec(design, script string) int {
 	if script == "-" {
 		snippet, err = io.ReadAll(os.Stdin)
 	} else {
-		snippet, err = os.ReadFile(script)
+		snippet, err = os.ReadFile(script) //nolint:gosec // G304: reads the script path the user passed
 	}
 	if err != nil {
 		return failed(err)

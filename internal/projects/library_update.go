@@ -150,7 +150,7 @@ func vendoredBySlug(root, slug string) (VendoredLibrary, error) {
 func breakingDesigns(root, path string, next *ble.Document) ([]DesignBreakage, error) {
 	entries, err := os.ReadDir(DesignDir(root))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list designs: %w", err)
 	}
 	var out []DesignBreakage
 	for _, e := range entries {
@@ -225,7 +225,7 @@ func ApplyLibraryUpdate(p Project, store libraries.Store, slug string, overwrite
 	libsDir := vendoredDir(root)
 	stage, err := os.MkdirTemp(libsDir, ".vendor-")
 	if err != nil {
-		return LibraryUpdateResult{}, err
+		return LibraryUpdateResult{}, fmt.Errorf("stage library update: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(stage) }() // gone already on success
 	dropped, err := stageUpdate(stage, global, next, vendored, filepath.Base(lib.Path))
@@ -246,7 +246,7 @@ func stageUpdate(stage string, global libraries.Library, next, vendored *ble.Doc
 		return nil, err
 	}
 	if err := os.Remove(filepath.Join(stage, filepath.Base(global.Path))); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("replace library file: %w", err)
 	}
 	meta := next.ComponentLibrary()
 	meta.Source = &ble.LibrarySource{ID: meta.ID, Revision: meta.Revision, ContentHash: meta.ContentHash, VendoredAt: time.Now().UTC().Truncate(time.Second)}
@@ -274,18 +274,18 @@ func stageUpdate(stage string, global libraries.Library, next, vendored *ble.Doc
 func swapDir(parent, dest, stage string) error {
 	backup, err := os.MkdirTemp(parent, ".vendor-old-")
 	if err != nil {
-		return err
+		return fmt.Errorf("stage rollback folder: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(backup) }()
 	held := filepath.Join(backup, "previous")
 	if err := os.Rename(dest, held); err != nil {
-		return err
+		return fmt.Errorf("move old library aside: %w", err)
 	}
 	if err := os.Rename(stage, dest); err != nil {
 		if restore := os.Rename(held, dest); restore != nil {
 			return fmt.Errorf("%w (and restoring the old copy failed: %w)", err, restore)
 		}
-		return err
+		return fmt.Errorf("install updated library: %w", err)
 	}
 	return nil
 }

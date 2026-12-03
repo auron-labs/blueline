@@ -70,14 +70,16 @@ func claudeArgs(req Request, sessionID string, resume bool) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encode tool server: %w", err)
 	}
-	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+	args := []string{
+		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
 		"--permission-mode", "manual",
 		// Nobody answers permission prompts: anything that would prompt is denied instead of waiting on us.
 		"--permission-prompts", "none",
 		// No settings file applies: not the person's allow rules, default mode or hooks, nor the project's.
 		"--setting-sources", "",
 		"--tools", strings.Join(claudeCLITools, ","),
-		"--mcp-config", string(config), "--strict-mcp-config"}
+		"--mcp-config", string(config), "--strict-mcp-config",
+	}
 	if allowed := req.Tools.allowedTools(toolServerName); len(allowed) > 0 {
 		args = append(args, "--allowedTools", strings.Join(allowed, ","))
 	}
@@ -98,7 +100,7 @@ func claudeArgs(req Request, sessionID string, resume bool) ([]string, error) {
 
 func runClaudeAgent(ctx context.Context, provider Provider, req Request) (string, error) {
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return "", err //nolint:wrapcheck // context errors stay unwrapped so callers can match them
 	}
 	var images []map[string]any
 	for _, image := range req.Images {
@@ -107,7 +109,8 @@ func runClaudeAgent(ctx context.Context, provider Provider, req Request) (string
 			return "", err
 		}
 		images = append(images, map[string]any{"type": "image", "source": map[string]string{
-			"type": "base64", "media_type": "image/" + format, "data": base64.StdEncoding.EncodeToString(data)}})
+			"type": "base64", "media_type": "image/" + format, "data": base64.StdEncoding.EncodeToString(data),
+		}})
 	}
 	s, err := acquireClaude(ctx, provider, req)
 	if err != nil {
@@ -133,7 +136,7 @@ func runClaudeAgent(ctx context.Context, provider Provider, req Request) (string
 func acquireClaude(ctx context.Context, provider Provider, req Request) (*claudeSession, error) {
 	fingerprint := sessionFingerprint(provider, req)
 	if req.Conversation != "" {
-		k, err := takeSession(req.Conversation, fingerprint)
+		k, err := takeSession(ctx, req.Conversation, fingerprint)
 		if err != nil {
 			return nil, err
 		}
@@ -162,11 +165,13 @@ func startClaude(ctx context.Context, provider Provider, req Request, id string,
 	}
 	// The process outlives the turn that started it; stop ends it.
 	processCtx, stopProcess := context.WithCancel(context.WithoutCancel(ctx))
-	cmd := exec.CommandContext(processCtx, provider.executable, args...)
+	cmd := exec.CommandContext(processCtx, provider.executable, args...) //nolint:gosec // G204: runs the agent CLI the provider check resolved
 	cmd.Dir = req.Dir
 	isolateAgentProcess(cmd)
-	s := &claudeSession{provider: provider, id: id, resumed: resume, remembers: resume,
-		lines: make(chan []byte, 256), quit: make(chan struct{}), done: make(chan struct{}), stderr: &cappedAgentLog{}}
+	s := &claudeSession{
+		provider: provider, id: id, resumed: resume, remembers: resume,
+		lines: make(chan []byte, 256), quit: make(chan struct{}), done: make(chan struct{}), stderr: &cappedAgentLog{},
+	}
 	cmd.Stderr = s.stderr
 	out, err := cmd.StdoutPipe()
 	if err == nil {
@@ -180,7 +185,8 @@ func startClaude(ctx context.Context, provider Provider, req Request, id string,
 		return nil, fmt.Errorf("start %s: %w", provider.Name, err)
 	}
 	go s.readLines(out, cmd)
-	s.keptSession = &keptSession{value: s,
+	s.keptSession = &keptSession{
+		value: s,
 		gone: func() bool {
 			select {
 			case <-s.done:
@@ -189,7 +195,8 @@ func startClaude(ctx context.Context, provider Provider, req Request, id string,
 				return false
 			}
 		},
-		stop: func(ctx context.Context, err error) error { return s.shutdown(ctx, err, stopProcess) }}
+		stop: func(ctx context.Context, err error) error { return s.shutdown(ctx, err, stopProcess) },
+	}
 	return s, nil
 }
 
@@ -244,12 +251,14 @@ func (s *claudeSession) shutdown(ctx context.Context, err error, stopProcess fun
 func (s *claudeSession) send(message any) error {
 	line, err := json.Marshal(message)
 	if err != nil {
-		return err
+		return fmt.Errorf("marshal agent message: %w", err)
 	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	_, err = s.stdin.Write(append(line, '\n'))
-	return err
+	if _, err = s.stdin.Write(append(line, '\n')); err != nil {
+		return fmt.Errorf("write agent message: %w", err)
+	}
+	return nil
 }
 
 // turn runs one request. keep reports whether the process is fit for another.
@@ -292,7 +301,8 @@ func (s *claudeSession) turn(ctx context.Context, req Request, images []map[stri
 func (s *claudeSession) refuse(requestID string) {
 	go func() {
 		_ = s.send(map[string]any{"type": "control_response", "response": map[string]any{
-			"subtype": "error", "request_id": requestID, "error": "not supported by this host"}})
+			"subtype": "error", "request_id": requestID, "error": "not supported by this host",
+		}})
 	}()
 }
 

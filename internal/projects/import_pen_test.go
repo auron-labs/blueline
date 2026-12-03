@@ -56,7 +56,7 @@ func TestImportDesignConvertsPenDevFilesToNative(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	doc, err := ble.Parse(f, filepath.Dir(imported))
 	if err != nil {
 		t.Fatalf("imported design does not load: %v", err)
@@ -121,7 +121,7 @@ func TestImportDesignBringsInThePenDevFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	doc, err := ble.Parse(f, filepath.Dir(imported))
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +165,7 @@ func TestImportDesignRepairsDuplicatePenIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	doc, err := ble.Parse(f, filepath.Dir(imported))
 	if err != nil {
 		t.Fatal(err)

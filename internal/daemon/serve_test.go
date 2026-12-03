@@ -89,7 +89,8 @@ func runServer(t *testing.T, route func(string) toolbus.Handler) (*Server, chan 
 	t.Cleanup(func() {
 		cancel()
 		select {
-		case <-exit:
+		case err := <-exit:
+			_ = err
 		case <-time.After(10 * time.Second):
 			t.Error("the server did not stop")
 		}
@@ -152,7 +153,12 @@ func TestServerTakesOverARunningDaemon(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	exit := make(chan error, 1)
 	go func() { exit <- srv.Run(ctx) }()
-	t.Cleanup(func() { cancel(); <-exit })
+	t.Cleanup(func() {
+		cancel()
+		if err := <-exit; err != nil {
+			t.Error(err)
+		}
+	})
 	waitReady(t, srv)
 	old.waitLeft(t)
 	if st, err := Owner(ctx); err != nil || st.URL != "http://x" {

@@ -127,7 +127,7 @@ func (a *editorApp) createBrowserView() error {
 	b := &a.browser
 	view, err := a.win.NewWebView(mygo.WebViewOptions{URL: "about:blank", Page: browserPageOptions})
 	if err != nil {
-		return err
+		return fmt.Errorf("create browser webview: %w", err)
 	}
 	b.view = view
 	b.device = browserDevices[0].Label()

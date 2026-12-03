@@ -187,7 +187,7 @@ func TestDesignSystemCanvasHistoryKeepsLastLoadedSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.EditSimple("Move instance", func(d *ble.Document) { instance.Set("x", 20) }); err != nil {
+	if err := w.EditSimple("Move instance", func(_ *ble.Document) { instance.Set("x", 20) }); err != nil {
 		t.Fatal(err)
 	}
 	lastLoaded := doc.Library("Brand")
@@ -334,7 +334,7 @@ func TestProjectSystemCreationDiscoveryImportAndInitialMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc, err := ble.Parse(f, "")
-	f.Close()
+	_ = f.Close()
 	if err != nil || doc.Blueline.DesignSystemAlias != "Romlin" || doc.DefaultTheme()["mode"] != "Console" || doc.Library("Romlin") == nil {
 		t.Fatalf("new design did not persist its system and chosen mode: %+v %v", doc, err)
 	}
@@ -466,14 +466,14 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 func saveSystemUIArtifact(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	if dir := os.Getenv("BLUELINE_UI_ARTIFACT_DIR"); dir != "" {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil { //nolint:gosec // G703: artifact dir comes from the test's own env var
 			t.Fatal(err)
 		}
-		f, err := os.Create(filepath.Join(dir, name))
+		f, err := os.Create(filepath.Join(dir, name)) //nolint:gosec // G703: artifact file under the test's env dir
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		if err := png.Encode(f, tt.Image()); err != nil {
 			t.Fatal(err)
 		}

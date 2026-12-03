@@ -54,23 +54,23 @@ type harnessProject struct {
 func seedHarnessProject(fixtures string) (*harnessProject, func(), error) {
 	root, err := os.MkdirTemp("", "blueline-harness-")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("create harness project dir: %w", err)
 	}
-	cleanup := func() { os.RemoveAll(root) }
+	cleanup := func() { _ = os.RemoveAll(root) }
 	fail := func(err error) (*harnessProject, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
 	dir := filepath.Join(root, ".blueline")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: harness dir is shared with spawned agents
 		return fail(err)
 	}
 	for _, name := range harnessFiles {
-		data, err := os.ReadFile(filepath.Join(fixtures, name))
+		data, err := os.ReadFile(filepath.Join(fixtures, name)) //nolint:gosec // G304: reads harness fixture files
 		if err != nil {
 			return fail(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil { //nolint:gosec // G306: harness files are read by the spawned agent
 			return fail(err)
 		}
 	}
@@ -93,7 +93,7 @@ func HarnessHome(string) (view func(*ui.Context), cleanup func(), err error) {
 	appPrefs.Appearance = "dark"
 	root, err := os.MkdirTemp("", "blueline-harness-home-")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("create harness home dir: %w", err)
 	}
 	cleanup = func() { _ = os.RemoveAll(root) }
 	d := &dashboard{}
@@ -153,6 +153,7 @@ func HarnessHomeFirstRun(string) (view func(*ui.Context), cleanup func(), err er
 	return w.view, func() {}, nil
 }
 
+// HarnessEditor builds the editor on the Romlin fixture project.
 func HarnessEditor(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
@@ -293,9 +294,9 @@ func newHarnessEditor(fixtures string) (*editorApp, func(), error) {
 	f, err := os.Open(seed.design)
 	if err != nil {
 		cleanup()
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("open harness design: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	doc, err := ble.Parse(f, filepath.Dir(seed.design))
 	if err != nil {
 		cleanup()

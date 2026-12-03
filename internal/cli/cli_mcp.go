@@ -76,11 +76,11 @@ the current directory outside a repository, unless --project is given.`,
 // reports whether it changed the file.
 func installMCPServer(path string) (bool, error) {
 	config := map[string]json.RawMessage{}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // G304: reads the MCP config the command named
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:
-		return false, err
+		return false, fmt.Errorf("read mcp config: %w", err)
 	default:
 		if err := json.Unmarshal(data, &config); err != nil {
 			return false, fmt.Errorf("%s: %w", path, err)
@@ -97,11 +97,14 @@ func installMCPServer(path string) (bool, error) {
 	}
 	servers[mcpServerName] = json.RawMessage(`{"command":"blueline-cli","args":["mcp"]}`)
 	if config["mcpServers"], err = json.Marshal(servers); err != nil {
-		return false, err
+		return false, fmt.Errorf("encode mcp servers: %w", err)
 	}
 	out, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("encode mcp config: %w", err)
 	}
-	return true, os.WriteFile(path, append(out, '\n'), 0o644)
+	if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil { //nolint:gosec // G306: user MCP config files are conventionally user-readable
+		return false, fmt.Errorf("write mcp config: %w", err)
+	}
+	return true, nil
 }

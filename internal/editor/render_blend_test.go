@@ -116,8 +116,8 @@ func TestFillBlendModeIsChosenInTheInspectorAsOneUndoStep(t *testing.T) {
 func TestBlendedTextFillBlendsWithTheTextsEarlierFills(t *testing.T) {
 	img := exportText(t, `[{"type":"color","color":"#FF0000"},{"type":"color","color":"#00FF00","blendMode":"screen"}]`, 1)
 	yellow, other := 0, 0
-	for y := 0; y < img.Bounds().Dy(); y++ {
-		for x := 0; x < img.Bounds().Dx(); x++ {
+	for y := range img.Bounds().Dy() {
+		for x := range img.Bounds().Dx() {
 			c := img.RGBAAt(x, y)
 			switch {
 			case c.A == 255 && c.R == 255 && c.G == 255 && c.B == 0:

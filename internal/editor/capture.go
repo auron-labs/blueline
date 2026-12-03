@@ -35,7 +35,7 @@ func pngScale(data []byte) float64 {
 // importCapture imports the screenshot at path into free space beside the
 // content, at logical size, and selects it. An absent or empty file means the user cancelled.
 func (s *canvas) importCapture(path string) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // G304: reads the image path the caller passed
 	if err != nil || len(data) == 0 {
 		return
 	}
@@ -53,11 +53,11 @@ func (s *canvas) captureWindow() {
 		s.Status = err.Error()
 		return
 	}
-	tmp.Close()
+	_ = tmp.Close()
 	go func() {
 		err := runScreenCapture(tmp.Name())
 		s.runOnMain(func() {
-			defer os.Remove(tmp.Name())
+			defer func() { _ = os.Remove(tmp.Name()) }()
 			if err != nil {
 				s.Status = err.Error()
 				return

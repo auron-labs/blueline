@@ -268,7 +268,7 @@ type layerSearchCache struct {
 
 // searchLayerEntries returns every layer under list, collapsed or not,
 // whose label contains the query, in panel order.
-func (s *canvas) searchLayerEntries(list []*ble.Expanded, query string) []layerEntry {
+func (cv *canvas) searchLayerEntries(list []*ble.Expanded, query string) []layerEntry {
 	query = strings.ToLower(query)
 	var out []layerEntry
 	var walk func(list []*ble.Expanded)
@@ -447,10 +447,10 @@ func (a *editorApp) variables(c *ui.Context) {
 			a.tokenValueField(c, name, theme, true)
 			ui.Row(c).Gap(6).Children(func() {
 				components.Button(c, "Duplicate", components.ButtonGhost).Label("Duplicate token " + name).OnClick(func() {
-					s.WS.EditSimple("Duplicate variable", func(d *ble.Document) { d.DuplicateVariable(name) })
+					_ = s.WS.EditSimple("Duplicate variable", func(d *ble.Document) { d.DuplicateVariable(name) })
 				})
 				components.Button(c, "Delete", components.ButtonGhost).Label("Delete token " + name).OnClick(func() {
-					s.WS.EditSimple("Delete variable", func(d *ble.Document) { d.DeleteVariable(name) })
+					_ = s.WS.EditSimple("Delete variable", func(d *ble.Document) { d.DeleteVariable(name) })
 				})
 			})
 		})
@@ -458,7 +458,7 @@ func (a *editorApp) variables(c *ui.Context) {
 	ui.Row(c.Key("add-variable")).Gap(6).Children(func() {
 		a.catalogueSelect(c, "Variable type", a.newVarType, ble.VariableTypes, func(value string) { a.newVarType = value })
 		components.Button(c, "+ Variable", components.ButtonSecondary).OnClick(func() {
-			s.WS.EditSimple("Add variable", func(d *ble.Document) {
+			_ = s.WS.EditSimple("Add variable", func(d *ble.Document) {
 				d.AddVariable(a.newVarType, map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}[a.newVarType])
 			})
 		})
@@ -501,7 +501,7 @@ func layerIcon(n *ble.Node) *ui.SVG {
 // layerRow renders one Layers-tree row: disclosure, icon, name,
 // visibility toggle, selection, inline rename, drag reorder/reparent
 // and a context menu.
-func (a *editorApp) layerRow(c *ui.Context, e *ble.Expanded, id string, depth, i int, flat bool) {
+func (a *editorApp) layerRow(c *ui.Context, e *ble.Expanded, id string, depth, _ int, flat bool) {
 	s := a.cv
 	sel := false
 	for _, x := range s.Sel {
@@ -617,13 +617,13 @@ func (cv *canvas) renameTo(e *ble.Expanded) {
 // dropOnLayer reparents the dragged row onto/into the drop target:
 // containers take it as their last child, other nodes as a sibling
 // after them.
-func (s *canvas) dropOnLayer(target *ble.Expanded, fromPath string, after bool) {
-	from := s.FindPath(fromPath)
+func (cv *canvas) dropOnLayer(target *ble.Expanded, fromPath string, after bool) {
+	from := cv.FindPath(fromPath)
 	if from == nil || from == target {
 		return
 	}
-	fn := s.DocNode(from)
-	tn := s.DocNode(target)
+	fn := cv.DocNode(from)
+	tn := cv.DocNode(target)
 	if fn == nil || tn == nil {
 		return
 	}
@@ -634,7 +634,7 @@ func (s *canvas) dropOnLayer(target *ble.Expanded, fromPath string, after bool) 
 		}
 	}
 	var parent *ble.Node
-	idx := 0
+	var idx int
 	if (tn.Type == "frame" || tn.Type == "group") && !after {
 		parent, idx = tn, len(tn.Children())
 	} else {
@@ -643,8 +643,8 @@ func (s *canvas) dropOnLayer(target *ble.Expanded, fromPath string, after bool) 
 	if parent == fn.Parent() && idx > fn.Index() {
 		idx--
 	}
-	if err := s.WS.MoveNode(fn, parent, idx, "Move layer"); err != nil {
-		s.Status = err.Error()
+	if err := cv.WS.MoveNode(fn, parent, idx, "Move layer"); err != nil {
+		cv.Status = err.Error()
 	}
 }
 
@@ -971,21 +971,22 @@ func (a *editorApp) drawHoverOutline(p *ui.Painter, accent ui.Color) {
 
 func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 	s := a.cv
-	switch ev.Kind {
+	switch ev.Kind { //nolint:exhaustive // text and compose events are ignored here
 	case ui.InputCommand:
 		return s.editCommand(c, ev.Text)
 	case ui.InputScroll:
 		// ⌘/Ctrl+scroll always zooms; WheelZoom makes bare scroll zoom
 		// too. Shift turns vertical scroll into horizontal pan.
-		if ev.Mods&ui.Ctrl != 0 || ev.Mods&ui.Cmd != 0 || appPrefs.WheelZoom {
+		switch {
+		case ev.Mods&ui.Ctrl != 0 || ev.Mods&ui.Cmd != 0 || appPrefs.WheelZoom:
 			f := math.Exp(-float64(ev.DY) * 0.002)
 			if appPrefs.InvertWheel {
 				f = 1 / f
 			}
 			s.zoomAt(evPt(ev), f)
-		} else if ev.Mods&ui.Shift != 0 {
+		case ev.Mods&ui.Shift != 0:
 			s.panX -= float64(ev.DY)
-		} else {
+		default:
 			s.panX -= float64(ev.DX)
 			s.panY -= float64(ev.DY)
 		}
@@ -1153,7 +1154,7 @@ func (a *editorApp) docInspector(c *ui.Context) {
 
 func (a *editorApp) newBrowserNode() {
 	s := a.cv
-	s.WS.EditSimple("New browser node", func(d *ble.Document) {
+	_ = s.WS.EditSimple("New browser node", func(d *ble.Document) {
 		d.AddChild(s.DrawParent(), ble.NewNode(d.NewID("browser"), "browser", map[string]any{
 			"name": "Browser", "x": 80.0, "y": 80.0, "width": 800.0, "height": 600.0,
 			"url": "https://example.com/", "zoom": 1.0, "scrollX": 0.0, "scrollY": 0.0,
@@ -1372,12 +1373,10 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 				}
 			}
 			setInput := func(x any) {
-				s.WS.EditSimple("Set input", func(d *ble.Document) {
+				_ = s.WS.EditSimple("Set input", func(_ *ble.Document) {
 					mm := map[string]any{}
-					if m != nil {
-						for k, val := range m {
-							mm[k] = val
-						}
+					for k, val := range m {
+						mm[k] = val
 					}
 					mm[in.Name] = x
 					n.Set("inputs", mm)
@@ -1560,7 +1559,7 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	}
 	if p := doc.Path(); p != "" && s.Doc.DesignSystem() != nil {
 		s.systemSavedPath = ble.CanonicalDocumentPath(p)
-		s.systemSavedBytes, _ = os.ReadFile(p)
+		s.systemSavedBytes, _ = os.ReadFile(p) //nolint:gosec // G304: reads a design-system file inside the project
 	}
 	trackCommittedText(s.WS)
 	trackUndoHistory(s.WS, doc)

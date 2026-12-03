@@ -138,7 +138,7 @@ func (s *canvas) clipboardString() (string, int, error) {
 	for _, n := range nodes {
 		raw, err := json.Marshal(n)
 		if err != nil {
-			return "", 0, err
+			return "", 0, fmt.Errorf("marshal copied node: %w", err)
 		}
 		p.Nodes = append(p.Nodes, raw)
 	}
@@ -146,7 +146,7 @@ func (s *canvas) clipboardString() (string, int, error) {
 	for _, o := range defs {
 		raw, err := json.Marshal(o)
 		if err != nil {
-			return "", 0, err
+			return "", 0, fmt.Errorf("marshal clipboard dep: %w", err)
 		}
 		p.Defs = append(p.Defs, raw)
 	}
@@ -155,10 +155,10 @@ func (s *canvas) clipboardString() (string, int, error) {
 	return string(raw), len(nodes), err
 }
 
-func (cv *canvas) editCommand(c *ui.Context, name string) bool {
+func (s *canvas) editCommand(c *ui.Context, name string) bool {
 	for i := range commands {
 		if cmd := &commands[i]; cmd.id == name && cmd.run != nil {
-			cmd.run(cv, c)
+			cmd.run(s, c)
 			return true
 		}
 	}
@@ -191,9 +191,9 @@ func (s *canvas) paste(c *ui.Context, replace bool) {
 	if data, err := clip.ReadClipboardData(transfer.PNG).Read(transfer.PNG); err == nil && len(data) > 0 {
 		tmp, err := os.CreateTemp("", "blueline-paste-*.png")
 		if err == nil {
-			tmp.Write(data)
-			tmp.Close()
-			defer os.Remove(tmp.Name())
+			_, _ = tmp.Write(data)
+			_ = tmp.Close()
+			defer func() { _ = os.Remove(tmp.Name()) }()
 			if err := s.importImage(tmp.Name(), imagePlacement{scale: 1, maxDim: 800, name: "Pasted image"}); err != nil {
 				s.Status = err.Error()
 			}
@@ -342,7 +342,7 @@ func (s *canvas) alignSelection(kind string) {
 	if !ok {
 		return
 	}
-	s.WS.EditSimple("Align "+kind, func(d *ble.Document) {
+	_ = s.WS.EditSimple("Align "+kind, func(_ *ble.Document) {
 		for _, e := range movable {
 			b := s.layout().Boxes[e]
 			nx, ny := b.X, b.Y
@@ -392,7 +392,7 @@ func (s *canvas) distributeSelection(horizontal bool) {
 		free -= size(s.layout().Boxes[e])
 	}
 	gap := free / float64(len(movable)-1)
-	s.WS.EditSimple("Distribute", func(d *ble.Document) {
+	_ = s.WS.EditSimple("Distribute", func(_ *ble.Document) {
 		pos := lo(first) + size(first) + gap
 		for _, e := range inner {
 			b := s.layout().Boxes[e]
@@ -410,11 +410,9 @@ func (s *canvas) sortSelAxis(list []*ble.Expanded, horizontal bool) {
 	for i := 1; i < len(list); i++ {
 		for j := i; j > 0; j-- {
 			ba, bb := s.layout().Boxes[list[j-1]], s.layout().Boxes[list[j]]
-			less := false
+			less := bb.Y < ba.Y
 			if horizontal {
 				less = bb.X < ba.X
-			} else {
-				less = bb.Y < ba.Y
 			}
 			if !less {
 				break
@@ -433,7 +431,7 @@ func (s *canvas) flip(horizontal bool) {
 	if !horizontal {
 		key = "flipY"
 	}
-	s.WS.EditSimple("Flip", func(d *ble.Document) {
+	_ = s.WS.EditSimple("Flip", func(d *ble.Document) {
 		for _, e := range sel {
 			cur, _ := d.EvalBool(e.Node, key, s.Doc.ThemeAt(e))
 			s.setProp(e, key, !cur)
@@ -478,7 +476,7 @@ func (s *canvas) setFlex(on bool) {
 	if len(sel) == 0 {
 		return
 	}
-	s.WS.EditSimple("Layout", func(d *ble.Document) {
+	_ = s.WS.EditSimple("Layout", func(_ *ble.Document) {
 		for _, e := range sel {
 			if !session.IsContainer(e.Node) {
 				continue
@@ -492,36 +490,36 @@ func (s *canvas) setFlex(on bool) {
 	})
 }
 
-func (cv *canvas) beginRotate(pt P) {
-	b, ok := cv.SelBox()
+func (s *canvas) beginRotate(pt P) {
+	b, ok := s.SelBox()
 	if !ok {
 		return
 	}
 	g := &gesture{
-		kind: gestRotate, start: cv.toDoc(pt),
+		kind: gestRotate, start: s.toDoc(pt),
 		baseBox: map[string]ble.Rect{}, basePos: map[string]P{},
 		rotCenter: P{b.X + b.W/2, b.Y + b.H/2},
 		rotStart:  map[string]float64{}, rotPos: map[string]P{},
 	}
-	if nodes := cv.SelectionNodes(); len(nodes) == 1 {
+	if nodes := s.SelectionNodes(); len(nodes) == 1 {
 		// a rotated node turns about the middle of its drawn shape
-		if q, ok := cv.quadOf(nodes[0]); ok {
+		if q, ok := s.quadOf(nodes[0]); ok {
 			g.rotCenter = P{(q[0].X + q[2].X) / 2, (q[0].Y + q[2].Y) / 2}
 		}
 	}
-	for _, e := range cv.SelectionNodes() {
-		if bb, ok := cv.layout().Boxes[e]; ok {
+	for _, e := range s.SelectionNodes() {
+		if bb, ok := s.layout().Boxes[e]; ok {
 			id := e.Path()
 			g.baseBox[id] = bb
 			g.rotPos[id] = P{bb.X, bb.Y}
-			if n := cv.DocNode(e); n != nil {
-				r, _ := cv.Doc.EvalNum(n, "rotation", cv.Doc.ThemeAt(e))
+			if n := s.DocNode(e); n != nil {
+				r, _ := s.Doc.EvalNum(n, "rotation", s.Doc.ThemeAt(e))
 				g.rotStart[id] = r
 			}
 		}
 	}
-	cv.WS.BeginGesture()
-	cv.drag = g
+	s.WS.BeginGesture()
+	s.drag = g
 }
 
 // applyRotate rotates the selection around its union center; shift
@@ -534,7 +532,7 @@ func (s *canvas) applyRotate(g *gesture, dp P, snap bool) {
 	if snap {
 		deg = math.Round(deg/15) * 15
 	}
-	s.WS.EditSimple("Rotate", func(d *ble.Document) {
+	_ = s.WS.EditSimple("Rotate", func(_ *ble.Document) {
 		for id, bb := range g.baseBox {
 			e := s.FindPath(id)
 			if e == nil {

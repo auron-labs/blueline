@@ -6,6 +6,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -113,5 +114,8 @@ func (s *canvas) exportSelected(path, format string, scale float64) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0o644)
+	if err := os.WriteFile(path, data, 0o644); err != nil { //nolint:gosec // G306: exported files are meant to be user-readable
+		return fmt.Errorf("write export file: %w", err)
+	}
+	return nil
 }

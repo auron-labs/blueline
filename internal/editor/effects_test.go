@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -33,7 +34,7 @@ func effectJSON(t *testing.T, s *canvas, id string) string {
 	return string(b)
 }
 
-func inspectEffects(s *canvas, id string) *ui.Tester {
+func inspectEffects(s *canvas, id string) *ui.Tester { //nolint:unparam // test helper kept general
 	s.Sel = []string{id}
 	a := &editorApp{cv: s}
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -92,9 +93,12 @@ func TestEffectEditsAreOneUndoStepEach(t *testing.T) {
 
 func chooseAdd(tt *ui.Tester, label string) error {
 	if err := tt.Click("Add effect"); err != nil {
-		return err
+		return fmt.Errorf("click add effect: %w", err)
 	}
-	return tt.Click(label)
+	if err := tt.Click(label); err != nil {
+		return fmt.Errorf("click %s: %w", label, err)
+	}
+	return nil
 }
 
 func TestEffectFieldsEditTheChosenEffect(t *testing.T) {

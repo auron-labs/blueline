@@ -52,15 +52,6 @@ func (a *editorApp) agentSteps(c *ui.Context, steps []agentStep, key string, col
 	}
 }
 
-// agentWorking shows the running turn is still going while nothing else on
-// screen does: before its first activity and between steps.
-func agentWorking(c *ui.Context, colors agentPalette) {
-	ui.Row(c).FillWidth().Height(24).Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Icon(c, lucide.LoaderCircle()).Size(14, 14).TextColor(colors.accent)
-		components.Text(c, "Working…").FontSize(13).TextColor(colors.secondary).SingleLine()
-	})
-}
-
 // idle reports whether the turn's live steps show nothing in progress: no
 // thought arriving and no call running.
 func idle(live []agentStep) bool {

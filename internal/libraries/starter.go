@@ -21,10 +21,10 @@ func (s Store) InstallStarter(starter seed.Starter) (lib Library, installed bool
 		}
 		return lib, false, nil
 	} else if !errors.Is(statErr, os.ErrNotExist) {
-		return Library{}, false, statErr
+		return Library{}, false, fmt.Errorf("check starter library folder: %w", statErr)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return Library{}, false, err
+		return Library{}, false, fmt.Errorf("create starter library folder: %w", err)
 	}
 	if err := appdata.WriteFileAtomic(filepath.Join(dir, starter.FileName), starter.Document(), 0o600); err != nil {
 		_ = os.RemoveAll(dir)

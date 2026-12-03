@@ -95,11 +95,11 @@ func saveLibraryShot(t *testing.T, tt *ui.Tester, name string) {
 	if dir == "" {
 		return
 	}
-	f, err := os.Create(filepath.Join(dir, name))
+	f, err := os.Create(filepath.Join(dir, name)) //nolint:gosec // G703: artifact file under t.TempDir()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if err := png.Encode(f, tt.Image()); err != nil {
 		t.Fatal(err)
 	}

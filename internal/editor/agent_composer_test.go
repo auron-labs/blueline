@@ -1,11 +1,10 @@
 package editor
 
 import (
+	"blueline/internal/ble"
 	"strings"
 	"testing"
 	"time"
-
-	"blueline/internal/ble"
 
 	"github.com/egoist/mygo/ui"
 )

@@ -18,7 +18,7 @@ func TestRestoreVersionReplacesContentAsUndoableEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.WS.EditSimple("Add frame", func(d *ble.Document) { d.AddChild(nil, frameNode("second")) })
+	_ = s.WS.EditSimple("Add frame", func(d *ble.Document) { d.AddChild(nil, frameNode("second")) })
 	edited, _ := s.Doc.Bytes()
 
 	if err := s.restoreVersion(old); err != nil {

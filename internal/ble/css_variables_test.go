@@ -40,7 +40,8 @@ func TestParseCSSDeclarations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var names, values []string
+	names := make([]string, 0, len(got))
+	values := make([]string, 0, len(got))
 	for _, d := range got {
 		names = append(names, d.Name)
 		values = append(values, d.Value)

@@ -25,11 +25,18 @@ var FontFileExtensions = []string{"ttf", "otf", "woff", "woff2"}
 // sfntFont returns the TrueType or OpenType data of a font file, unpacking
 // WOFF and WOFF2 web fonts.
 func sfntFont(data []byte) ([]byte, error) {
+	unpack := func(parse func([]byte) ([]byte, error)) ([]byte, error) {
+		out, err := parse(data)
+		if err != nil {
+			return nil, fmt.Errorf("unpack web font: %w", err)
+		}
+		return out, nil
+	}
 	switch {
 	case bytes.HasPrefix(data, []byte("wOFF")):
-		return font.ParseWOFF(data)
+		return unpack(font.ParseWOFF)
 	case bytes.HasPrefix(data, []byte("wOF2")):
-		return font.ParseWOFF2(data)
+		return unpack(font.ParseWOFF2)
 	}
 	return data, nil
 }
@@ -57,7 +64,7 @@ func (s *Session) LoadDocumentFonts() {
 // installed-families snapshot, which no longer matches what it renders.
 func registerFont(data []byte, family string) error {
 	if err := ui.RegisterFont(data, family); err != nil {
-		return err
+		return fmt.Errorf("register font %s: %w", family, err)
 	}
 	installedMu.Lock()
 	installedSet = nil
@@ -67,9 +74,9 @@ func registerFont(data []byte, family string) error {
 }
 
 func (s *Session) registerFontFile(src, file string) (string, error) {
-	data, err := os.ReadFile(src)
+	data, err := os.ReadFile(src) //nolint:gosec // G304: src is the font file the user asked to add
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("read %s: %w", src, err)
 	}
 	data, err = sfntFont(data)
 	if err != nil {
@@ -102,21 +109,21 @@ func (s *Session) AddFontFile(src string) (string, error) {
 	file := path.Join(fontsDir, filepath.Base(src))
 	dst := filepath.Join(s.Doc.Dir(), filepath.FromSlash(file))
 	if src != dst {
-		data, err := os.ReadFile(src)
+		data, err := os.ReadFile(src) //nolint:gosec // G304: src is the font file the user asked to add
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("read %s: %w", src, err)
 		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			return "", err
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil { //nolint:gosec // G301: document fonts are meant to be readable
+			return "", fmt.Errorf("create fonts folder: %w", err)
 		}
-		if err := os.WriteFile(dst, data, 0o644); err != nil {
-			return "", err
+		if err := os.WriteFile(dst, data, 0o644); err != nil { //nolint:gosec // G306: document fonts are meant to be readable
+			return "", fmt.Errorf("write %s: %w", dst, err)
 		}
 	}
 	family, err := s.registerFontFile(dst, file)
 	if err != nil {
 		if src != dst {
-			os.Remove(dst)
+			_ = os.Remove(dst)
 		}
 		return "", err
 	}
@@ -134,6 +141,8 @@ func (s *Session) AddFontFile(src string) (string, error) {
 	return family, err
 }
 
+// DocumentFontFamilies returns the families of the fonts the document
+// imported, in order.
 func (s *Session) DocumentFontFamilies() []string {
 	if s.Doc.Blueline == nil {
 		return nil
