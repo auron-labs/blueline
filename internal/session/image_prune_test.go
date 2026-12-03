@@ -12,7 +12,7 @@ import (
 
 func TestPruneImagesKeepsWhatDesignsUse(t *testing.T) {
 	s, dir := storeSession(t)
-	var urls []string
+	urls := make([]string, 0, 4)
 	for _, w := range []int{1, 2, 3, 4} {
 		url, _, err := s.StoreImage(pngBytes(t, w, 1))
 		if err != nil {

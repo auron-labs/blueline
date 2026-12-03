@@ -7,28 +7,33 @@ import (
 	"unicode/utf8"
 )
 
+// Status is the state of one tool call.
 type Status string
 
 const (
+	// ToolRunning marks a call the agent is still executing.
 	ToolRunning Status = "running"
-	ToolDone    Status = "done"
-	ToolFailed  Status = "failed"
+	// ToolDone marks a call that finished.
+	ToolDone Status = "done"
+	// ToolFailed marks a call that errored.
+	ToolFailed Status = "failed"
 )
 
 // Call is the latest known state of one tool call. Consumers merge updates
 // that share an ID; a field a provider has not reported yet is empty.
 type Call struct {
-	ID          string
-	Name        string // the provider's tool name
-	Description string // the `description` argument the agent gave the call
-	Detail      string // the file or argument the call acts on
-	Status      Status
-	Error       string // why a failed call failed
-	Subagent    bool   // the call starts a sub-agent
-	Parent      string // ID of the sub-agent call this call was made inside
-	Prompt      string // the brief a sub-agent was given
+	ID          string `json:"id"`
+	Name        string `json:"name"`        // the provider's tool name
+	Description string `json:"description"` // the `description` argument the agent gave the call
+	Detail      string `json:"detail"`      // the file or argument the call acts on
+	Status      Status `json:"status"`
+	Error       string `json:"error"`    // why a failed call failed
+	Subagent    bool   `json:"subagent"` // the call starts a sub-agent
+	Parent      string `json:"parent"`   // ID of the sub-agent call this call was made inside
+	Prompt      string `json:"prompt"`   // the brief a sub-agent was given
 }
 
+// Label is the call's display text: its description, or a readable tool name.
 func (c Call) Label() string {
 	if c.Description != "" {
 		return c.Description
@@ -41,6 +46,7 @@ func (c Call) Tool() string {
 	return strings.TrimPrefix(c.Name, "mcp__"+toolServerName+"__")
 }
 
+// Merge folds update into c and returns it.
 func (c Call) Merge(update Call) *Call {
 	if update.Name != "" {
 		c.Name = update.Name

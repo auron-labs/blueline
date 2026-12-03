@@ -34,6 +34,8 @@ type svgLayer struct {
 	draw  func(opacity float64, stroke string) string
 }
 
+// SVG renders src as a standalone SVG document: every selected layer (all
+// top-level layers when the selection is empty) becomes a positioned group.
 func SVG(src Source) string {
 	w := &svgWriter{src: src, html: &htmlBuilder{doc: src.Doc, layout: src.Layout, assets: newHTMLAssets(true)}}
 	var emit func(list []*ble.Expanded)
@@ -235,6 +237,8 @@ func (w *svgWriter) layer(p ble.Paint, shape func(string) string, r ble.Rect, t 
 			return svgLayer{}, false
 		}
 		return w.embeddedImage(shape, src, r.X, r.Y, r.W, r.H, "none", p.Opacity, blend), true
+	case ble.ShaderPaint:
+		// shader paints have no SVG form
 	}
 	return svgLayer{}, false
 }
@@ -393,4 +397,4 @@ func (p *pathData) QuadTo(cx, cy, x, y float64) {
 func (p *pathData) CubeTo(c1x, c1y, c2x, c2y, x, y float64) {
 	fmt.Fprintf(p, "C%g %g %g %g %g %g", c1x, c1y, c2x, c2y, x, y)
 }
-func (p *pathData) Close() { p.WriteString("Z") }
+func (p *pathData) Close() { _, _ = p.WriteString("Z") }

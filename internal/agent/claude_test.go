@@ -43,7 +43,7 @@ func claudeLaunches(t *testing.T, log string) [][]string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var launches [][]string
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(nil, 1<<20)
@@ -104,9 +104,10 @@ func TestClaudeCommandLine(t *testing.T) {
 	}
 	var config struct {
 		Servers map[string]struct {
-			Type, Command string
-			Args          []string
-			Env           map[string]string
+			Type    string            `json:"type"`
+			Command string            `json:"command"`
+			Args    []string          `json:"args"`
+			Env     map[string]string `json:"env"`
 		} `json:"mcpServers"`
 	}
 	raw, _ := flagValue(argv, "--mcp-config")
@@ -216,12 +217,14 @@ func TestClaudeSendsImagesAndReportsActivity(t *testing.T) {
 	}
 	var text string
 	calls := map[string]Call{}
+	var textSb219 strings.Builder
 	for _, e := range events {
-		text += e.Text
+		textSb219.WriteString(e.Text)
 		if e.Call != nil {
 			calls[e.Call.ID] = *calls[e.Call.ID].Merge(*e.Call)
 		}
 	}
+	text += textSb219.String()
 	call := calls["toolu_1"]
 	if text != "working" || call.Name != "mcp__blueline__execute" || call.Description != "Make it blue" || call.Status != ToolFailed || call.Error != "boom" || call.Label() != "Make it blue" {
 		t.Fatalf("text=%q call=%+v", text, call)
@@ -416,7 +419,7 @@ func TestClaudeProviderIsOfferedInPlaceOfItsAdapters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var names []string
+	names := make([]string, 0, len(providers))
 	for _, p := range providers {
 		names = append(names, p.Name)
 	}
@@ -446,17 +449,17 @@ func hasModel(o Options, id string) bool {
 }
 
 // TestClaudeHelperProcess plays the claude CLI for the tests above.
-func TestClaudeHelperProcess(t *testing.T) {
+func TestClaudeHelperProcess(_ *testing.T) {
 	mode := os.Getenv("BLUELINE_TEST_CLAUDE")
 	if mode == "" {
 		return
 	}
 	i := slices.Index(os.Args, "--")
 	argv := os.Args[i+1:]
-	if f, err := os.OpenFile(os.Getenv("BLUELINE_TEST_CLAUDE_LOG"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+	if f, err := os.OpenFile(os.Getenv("BLUELINE_TEST_CLAUDE_LOG"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil { //nolint:gosec // G703: opens the log path the test env names
 		line, _ := json.Marshal(argv)
 		fmt.Fprintf(f, "%s\n", line)
-		f.Close()
+		_ = f.Close()
 	}
 	id, resumed := flagValue(argv, "--resume")
 	if !resumed {

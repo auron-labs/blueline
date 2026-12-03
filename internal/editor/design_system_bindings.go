@@ -138,8 +138,8 @@ func (a *editorApp) inspectorField(c *ui.Context, e *ble.Expanded, property, lab
 	focused := false
 	cell.Children(func() {
 		cellLabel(c, label)
-		switch {
-		case kind == "font":
+		switch kind {
+		case "font":
 			a.fontPickerButton(c, e, text)
 		default:
 			input := ui.TextInputBase(c.Key("value"), &text).Grow(1).MinWidth(0).Label(label).OnChange(func() { commit(text) })
@@ -177,7 +177,7 @@ func (s *canvas) applyToken(property, reference string) error {
 		return errors.New("choose a color token")
 	}
 	selected := s.SelectionNodes()
-	return s.WS.EditSimple("Apply "+property, func(d *ble.Document) {
+	return s.WS.EditSimple("Apply "+property, func(_ *ble.Document) {
 		for _, e := range selected {
 			if supportsPaint(e) {
 				s.setBindingValue(e, property, reference)
@@ -213,7 +213,7 @@ func (s *canvas) applyTextStyle(alias, name string) error {
 		properties[property] = "$" + prefix + token
 	}
 	selected := s.SelectionNodes()
-	return s.WS.EditSimple("Apply text style "+name, func(d *ble.Document) {
+	return s.WS.EditSimple("Apply text style "+name, func(_ *ble.Document) {
 		for _, e := range selected {
 			if e.Node.Type == "text" {
 				for _, property := range slices.Sorted(maps.Keys(properties)) {

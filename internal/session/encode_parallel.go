@@ -15,6 +15,7 @@ import (
 	"compress/flate"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"hash/adler32"
 	"hash/crc32"
 	"image"
@@ -91,7 +92,7 @@ var stripPool = sync.Pool{New: func() any {
 // n bytes of b, from the checksums of each (zlib's adler32_combine).
 func adler32Combine(a, b uint32, n int) uint32 {
 	const base = 65521
-	rem := uint32(n % base)
+	rem := uint32(n % base) //nolint:gosec // G115: encoder byte/pixel conversions are bounded by image format limits
 	s1 := a & 0xffff
 	s2 := rem * s1 % base
 	s1 += (b & 0xffff) + base - 1
@@ -198,9 +199,9 @@ func encodePNG(w io.Writer, img *image.RGBA) error {
 				// Unpremultiplied as color.NRGBAModel does.
 				const m = 0x101 * 0xffff
 				a := uint32(s[3]) * 0x101
-				d[0] = uint8((uint32(s[0]) * m / a) >> 8)
-				d[1] = uint8((uint32(s[1]) * m / a) >> 8)
-				d[2] = uint8((uint32(s[2]) * m / a) >> 8)
+				d[0] = uint8((uint32(s[0]) * m / a) >> 8) //nolint:gosec // G115: encoder byte/pixel conversions are bounded by image format limits
+				d[1] = uint8((uint32(s[1]) * m / a) >> 8) //nolint:gosec // G115: encoder byte/pixel conversions are bounded by image format limits
+				d[2] = uint8((uint32(s[2]) * m / a) >> 8) //nolint:gosec // G115: encoder byte/pixel conversions are bounded by image format limits
 				d[3] = s[3]
 			}
 		}
@@ -217,7 +218,7 @@ func encodePNG(w io.Writer, img *image.RGBA) error {
 		for y := y0; y < y1; y++ {
 			unpacked(b.Min.Y+y, cur)
 			f := filterRow(cur, prev, bpp, &filtered)
-			buf = append(buf, byte(f))
+			buf = append(buf, byte(f)) //nolint:gosec // G115: encoder byte/pixel conversions are bounded by image format limits
 			if f == 0 {
 				buf = append(buf, cur...)
 			} else {
@@ -294,7 +295,7 @@ func filterRow(cur, prev []byte, bpp int, out *[5][]byte) int {
 		sum += abs8(avg[i])
 	}
 	for i := bpp; i < n && sum < bestSum; i++ {
-		avg[i] = cur[i] - uint8((int(cur[i-bpp])+int(prev[i]))/2)
+		avg[i] = cur[i] - uint8((int(cur[i-bpp])+int(prev[i]))/2) //nolint:gosec // G115: encoder byte/pixel conversions are bounded by image format limits
 		sum += abs8(avg[i])
 	}
 	if sum < bestSum {
@@ -305,7 +306,7 @@ func filterRow(cur, prev []byte, bpp int, out *[5][]byte) int {
 
 // abs8 is the size of the filtered byte d read as a signed difference.
 func abs8(d uint8) int {
-	x := int(int8(d))
+	x := int(int8(d)) //nolint:gosec // G115: encoder byte/pixel conversions are bounded by image format limits
 	m := x >> 63
 	return (x ^ m) - m
 }
@@ -342,7 +343,7 @@ func writePNGChunks(w io.Writer, width, height int, colorType byte, parts [][]by
 	out.WriteString("\x89PNG\r\n\x1a\n")
 	chunk := func(kind string, data []byte) {
 		var head [8]byte
-		binary.BigEndian.PutUint32(head[:4], uint32(len(data)))
+		binary.BigEndian.PutUint32(head[:4], uint32(len(data))) //nolint:gosec // G115: encoder byte/pixel conversions are bounded by image format limits
 		copy(head[4:], kind)
 		out.Write(head[:])
 		out.Write(data)
@@ -350,9 +351,9 @@ func writePNGChunks(w io.Writer, width, height int, colorType byte, parts [][]by
 		out.Write(binary.BigEndian.AppendUint32(nil, crc))
 	}
 	var ihdr [13]byte
-	binary.BigEndian.PutUint32(ihdr[0:], uint32(width))
-	binary.BigEndian.PutUint32(ihdr[4:], uint32(height))
-	ihdr[8], ihdr[9] = 8, colorType // 8 bits a sample; compression, filter and interlace 0
+	binary.BigEndian.PutUint32(ihdr[0:], uint32(width))  //nolint:gosec // G115: encoder byte/pixel conversions are bounded by image format limits
+	binary.BigEndian.PutUint32(ihdr[4:], uint32(height)) //nolint:gosec // G115: encoder byte/pixel conversions are bounded by image format limits
+	ihdr[8], ihdr[9] = 8, colorType                      // 8 bits a sample; compression, filter and interlace 0
 	chunk("IHDR", ihdr[:])
 	for _, p := range parts {
 		if len(p) > 0 {
@@ -360,8 +361,10 @@ func writePNGChunks(w io.Writer, width, height int, colorType byte, parts [][]by
 		}
 	}
 	chunk("IEND", nil)
-	_, err := w.Write(out.Bytes())
-	return err
+	if _, err := w.Write(out.Bytes()); err != nil {
+		return fmt.Errorf("write png: %w", err)
+	}
+	return nil
 }
 
 // whiteRGB appends row y of img flattened over opaque white as RGB, as
@@ -385,7 +388,7 @@ func whiteRGB(img *image.RGBA, y int, dst []byte) []byte {
 func overWhite(c, a byte) byte {
 	const m = 1<<16 - 1
 	k := (m - uint32(a)*0x101) * 0x101
-	return uint8((0xff*k/m + uint32(c)*0x101) >> 8)
+	return uint8((0xff*k/m + uint32(c)*0x101) >> 8) //nolint:gosec // G115: encoder byte/pixel conversions are bounded by image format limits
 }
 
 // onWhiteParallel is onWhite on every core.
@@ -418,7 +421,10 @@ func encodeJPEG(w io.Writer, img *image.RGBA, quality int) error {
 	rows := 16 * mcuRows
 	n := (height + rows - 1) / rows
 	if n < 2 || mcuRows < 1 {
-		return jpeg.Encode(w, onWhiteParallel(img), opts)
+		if err := jpeg.Encode(w, onWhiteParallel(img), opts); err != nil {
+			return fmt.Errorf("encode JPEG: %w", err)
+		}
+		return nil
 	}
 	parts := make([][]byte, n)
 	errs := make([]error, n)
@@ -449,7 +455,7 @@ func encodeJPEG(w io.Writer, img *image.RGBA, quality int) error {
 			}
 			interval := mcuRows * mcusPerRow
 			out.Write(head)
-			out.Write([]byte{0xff, 0xdd, 0, 4, byte(interval >> 8), byte(interval)}) // DRI
+			out.Write([]byte{0xff, 0xdd, 0, 4, byte(interval >> 8), byte(interval)}) //nolint:gosec // G115: DRI restart interval is a 16-bit value split across two bytes
 			out.Write(sos)
 		} else {
 			out.Write([]byte{0xff, 0xd0 + byte((i-1)%8)}) // RSTn
@@ -457,8 +463,10 @@ func encodeJPEG(w io.Writer, img *image.RGBA, quality int) error {
 		out.Write(scan)
 	}
 	out.Write([]byte{0xff, 0xd9}) // EOI
-	_, err := w.Write(out.Bytes())
-	return err
+	if _, err := w.Write(out.Bytes()); err != nil {
+		return fmt.Errorf("write jpeg: %w", err)
+	}
+	return nil
 }
 
 // jpegScan splits a JPEG that image/jpeg wrote into what comes before its
@@ -482,7 +490,7 @@ func jpegScan(data []byte) (head, sos, scan []byte, err error) {
 func setJPEGHeight(head []byte, height int) error {
 	for p := 2; p+7 <= len(head) && head[p] == 0xff; {
 		if head[p+1] == 0xc0 {
-			head[p+5], head[p+6] = byte(height>>8), byte(height)
+			head[p+5], head[p+6] = byte(height>>8), byte(height) //nolint:gosec // G115: encoder byte/pixel conversions are bounded by image format limits
 			return nil
 		}
 		p += 2 + (int(head[p+2])<<8 | int(head[p+3]))

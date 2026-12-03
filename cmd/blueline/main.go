@@ -1,3 +1,4 @@
+// Command blueline launches the Blueline design editor and its agent tooling.
 package main
 
 import (

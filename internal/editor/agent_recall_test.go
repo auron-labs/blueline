@@ -1,9 +1,8 @@
 package editor
 
 import (
-	"testing"
-
 	"blueline/internal/ble"
+	"testing"
 
 	"github.com/egoist/mygo/ui"
 )

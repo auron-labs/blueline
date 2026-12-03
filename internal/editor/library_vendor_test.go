@@ -15,7 +15,7 @@ import (
 )
 
 // libraryWithButton is a global library whose Button fills with the $primary token default.
-func libraryWithButton(t *testing.T, store libraries.Store, name string) libraries.Library {
+func libraryWithButton(t *testing.T, store libraries.Store, name string) libraries.Library { //nolint:unparam // test helper kept general
 	t.Helper()
 	lib, err := store.Create(name)
 	if err != nil {
@@ -62,7 +62,7 @@ func readMockup(t *testing.T, path string) *ble.Document {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	d, err := ble.Parse(f, filepath.Dir(path))
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func readMockup(t *testing.T, path string) *ble.Document {
 	return d
 }
 
-func pixelAt(d *ble.Document, x, y int) color.RGBA {
+func pixelAt(d *ble.Document, x, y int) color.RGBA { //nolint:unparam // test helper kept general
 	cache := render.NewImageCache()
 	laid := d.Layout(nil)
 	boxes, roots := laid.Boxes, laid.Roots

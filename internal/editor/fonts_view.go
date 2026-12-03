@@ -117,15 +117,15 @@ func missingFontsLine(c *ui.Context, design projects.Design) {
 
 // loadMissingFonts is the canvas's variant of Session.LoadMissingFonts, with the fetch in the background and the
 // design laid out again as the fonts arrive.
-func (cv *canvas) loadMissingFonts() {
-	fetch, arrived := cv.MissingFontLoad()
+func (s *canvas) loadMissingFonts() {
+	fetch, arrived := s.MissingFontLoad()
 	if fetch == nil {
 		return
 	}
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("canvas.loadMissingFonts", "editor")
 		fetch()
-		cv.runOnMain(arrived)
+		s.runOnMain(arrived)
 	}()
 }
 

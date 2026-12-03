@@ -1,3 +1,6 @@
+// Package agent starts and drives the local agent CLIs a project can
+// hand design work to: session lifecycle, permission prompts and event
+// streams for each provider.
 package agent
 
 import (
@@ -23,7 +26,7 @@ type agentACPClient struct {
 	emit      func(Event)
 	messageID string          // the message chunks currently belong to
 	thinking  bool            // the latest update was a thought chunk
-	ctx       context.Context // the prompt's; ends when the turn is stopped
+	ctx       context.Context //nolint:containedctx // the prompt's context; ends when the turn is stopped
 	permit    Permit
 	tools     []string // the Blueline tools this turn's agent was given
 	paused    bool     // between turns of a kept session, when nothing is shown
@@ -284,7 +287,7 @@ func startACP(ctx context.Context, client *agentACPClient, provider Provider, di
 		defer stopProcess()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		cleanupErr := process.Shutdown(shutdownCtx)
+		cleanupErr := process.Shutdown(shutdownCtx) //nolint:contextcheck // shutdown must finish even after the turn's context is done
 		// A completed turn may need forced process cleanup after the grace period.
 		if errors.Is(cleanupErr, context.DeadlineExceeded) {
 			cleanupErr = process.Close()

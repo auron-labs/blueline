@@ -205,8 +205,8 @@ func TestTokenInterchangeModeMergeConflictsNotesAndUndo(t *testing.T) {
 	if !w.Undo() || before != must(d.Bytes()) || !w.Redo() {
 		t.Fatal("import is not one reversible transaction")
 	}
-	clear := tokenFixture(t, `{"x":{"$type":"number","$value":9,"$description":""}}`)
-	if _, err := w.ImportDesignTokens(clear, ble.Theme{"mode": "New"}, nil); err != nil {
+	blank := tokenFixture(t, `{"x":{"$type":"number","$value":9,"$description":""}}`)
+	if _, err := w.ImportDesignTokens(blank, ble.Theme{"mode": "New"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if d.DesignSystem().Tokens["x"].Description != "" || len(d.Themes["mode"]) != 3 {
@@ -415,7 +415,7 @@ func TestTokenInterchangeRenderedArtifacts(t *testing.T) {
 	if dir == "" {
 		t.Skip("set BLUELINE_TOKEN_ARTIFACT_DIR for conversion preview renders")
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G703: artifact dir comes from the test's own env var
 		t.Fatal(err)
 	}
 	for _, appearance := range []string{"dark", "light"} {
@@ -430,7 +430,7 @@ func TestTokenInterchangeRenderedArtifacts(t *testing.T) {
 				tt.Frame()
 				tt.Advance(250 * time.Millisecond)
 			}
-			f, err := os.Create(filepath.Join(dir, "tokens-"+state+"-"+appearance+".png"))
+			f, err := os.Create(filepath.Join(dir, "tokens-"+state+"-"+appearance+".png")) //nolint:gosec // G703: artifact file under the test's env dir
 			if err != nil {
 				t.Fatal(err)
 			}

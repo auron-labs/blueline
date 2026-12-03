@@ -2,6 +2,8 @@ package ble
 
 import "strings"
 
+// DesignSystemContext is the design system catalogue the Agent and MCP
+// receive.
 type DesignSystemContext struct {
 	Alias       string                           `json:"alias,omitempty"`
 	Title       string                           `json:"title,omitempty"`
@@ -14,12 +16,16 @@ type DesignSystemContext struct {
 	Components  map[string]DesignSystemComponent `json:"components,omitempty"`
 }
 
+// DesignSystemToken is one catalogue token: its type, resolved value and
+// metadata.
 type DesignSystemToken struct {
 	Type  string `json:"type"`
 	Value any    `json:"value"`
 	TokenMetadata
 }
 
+// DesignSystemComponent is one catalogue component: name, slot suggestions
+// and metadata.
 type DesignSystemComponent struct {
 	Name string `json:"name"`
 	// Slots maps the id of each slot frame inside the component to the

@@ -167,7 +167,7 @@ func writeScriptTypes(project projects.Project) error {
 			continue
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
-			return err
+			return fmt.Errorf("create project folder: %w", err)
 		}
 		if err := appdata.WriteFileAtomic(target, []byte(content), 0o644); err != nil {
 			return err

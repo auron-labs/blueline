@@ -140,11 +140,11 @@ func harnessSubagents(p *agentPanel, current *agentConversation, state string, n
 		Prompt: "Build the permissions screen in Onboarding 2.ble: camera and notifications, each with Allow and Not now.",
 	}}
 	first := agentStep{started: started(31 * time.Second), call: &agent.Call{ID: "t3", Name: "Task", Subagent: true, Description: "First project screen", Status: agent.ToolRunning}}
-	steps := []agentStep{
-		{text: "I'll give each screen to its own sub-agent so they build in parallel, then review them together."},
-		{call: &agent.Call{ID: "1", Name: "mcp__blueline__read_skill", Detail: "craft.md", Status: agent.ToolDone}},
-		welcome, permissions, first,
-	}
+	steps := make([]agentStep, 0, 16)
+	steps = append(steps,
+		agentStep{text: "I'll give each screen to its own sub-agent so they build in parallel, then review them together."},
+		agentStep{call: &agent.Call{ID: "1", Name: "mcp__blueline__read_skill", Detail: "craft.md", Status: agent.ToolDone}},
+		welcome, permissions, first)
 	steps = append(steps, inside("t1", "Add hero", "Add value props", "Add Get started button")...)
 	steps = append(steps, inside("t2", "Read the design skill", "Read the design system", "Add notifications card", "Add camera permission card")...)
 	steps = append(steps, inside("t3", "Check the layout in a screenshot")...)
@@ -166,7 +166,9 @@ func harnessSubagents(p *agentPanel, current *agentConversation, state string, n
 			steps[i].call.Status, steps[i].took = agent.ToolDone, 80*time.Second
 		}
 		steps[4].call.Status, steps[4].call.Error, steps[4].took = agent.ToolFailed, "Couldn't save: file is open elsewhere", 44*time.Second
-		current.messages = append(current.messages, agentMessage{Role: "Agent", took: 134 * time.Second, Steps: steps,
-			Text: "Built the welcome and permissions screens in Onboarding 1 and 2. The first-project screen wasn't saved because Onboarding 3.ble is open in another window."})
+		current.messages = append(current.messages, agentMessage{
+			Role: "Agent", took: 134 * time.Second, Steps: steps,
+			Text: "Built the welcome and permissions screens in Onboarding 1 and 2. The first-project screen wasn't saved because Onboarding 3.ble is open in another window.",
+		})
 	}
 }

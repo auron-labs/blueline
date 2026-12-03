@@ -180,13 +180,13 @@ func everyComponentRendersInBothModes(t *testing.T, s Starter) {
 		t.Fatal(err)
 	}
 	library := parse(t, s)
-	var refs []string
+	refs := make([]string, 0, len(library.Components()))
 	for _, c := range library.Components() {
 		refs = append(refs, `{"id":"i-`+c.ID+`","type":"ref","ref":"kit:`+c.ID+`"}`)
 	}
 	mockup := `{"version":"1","themes":{"mode":["Light","Dark"]},"imports":{"kit":"` + s.FileName + `"},"children":[
 		{"id":"page","type":"frame","layout":"vertical","gap":16,"padding":24,"width":900,"fill":"$kit:background","children":[` + strings.Join(refs, ",") + `]}]}`
-	var sheets []string
+	sheets := make([]string, 0, 2)
 	for _, mode := range []string{"Light", "Dark"} {
 		d, err := ble.Parse(strings.NewReader(mockup), dir)
 		if err != nil {
@@ -223,7 +223,7 @@ func pixel(t *testing.T, path string) color.RGBA {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	img, err := png.Decode(f)
 	if err != nil {
 		t.Fatal(err)

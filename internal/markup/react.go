@@ -20,6 +20,7 @@ import (
 
 const componentFile = "components.tsx"
 
+// IsReactMode reports whether mode produces React components.
 func IsReactMode(mode string) bool { return mode == ModeReact || mode == ModeReactTailwind }
 
 // buildReact renders each selected layer (every top-level layer when nothing
@@ -231,7 +232,7 @@ func jsString(s string) string {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	enc.Encode(s)
+	_ = enc.Encode(s)
 	return strings.TrimSuffix(buf.String(), "\n")
 }
 

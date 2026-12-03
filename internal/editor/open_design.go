@@ -20,7 +20,7 @@ var designFileTypes = []mygo.FileFilter{{Name: "Designs (.ble, .pen)", Extension
 func openDesignFile(project *projects.Project, path string) error {
 	if projects.IsPenDevFile(path) {
 		if project == nil {
-			return errors.New("Choose a project to import this .pen design into.")
+			return errors.New("choose a project to import this .pen design into")
 		}
 		if err := holdProject(canonicalProject(*project)); err != nil {
 			return err
@@ -42,7 +42,7 @@ func openDesignFile(project *projects.Project, path string) error {
 		}
 		if err != nil {
 			letGoOfProject(key)
-			return err
+			return fmt.Errorf("open design %s: %w", path, err)
 		}
 	}
 	appWindow.leaveHome()
@@ -57,7 +57,7 @@ func openDesignDialog(parent *mygo.Window, project *projects.Project) error {
 		return nil
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("open designs: %w", err)
 	}
 	return openDesignFile(project, paths[0])
 }

@@ -20,6 +20,7 @@ import (
 	"testing"
 )
 
+// Workspace edits a Document as undoable steps; see Edit.
 type Workspace struct {
 	Doc *Document
 
@@ -486,6 +487,8 @@ func (w *Workspace) EditSimple(label string, fn func(d *Document)) error {
 // ignored.
 func (w *Workspace) BeginGesture() { w.gesture = true }
 
+// EndGesture closes the gesture begun by BeginGesture, filing its
+// accumulated edits as one undo step.
 func (w *Workspace) EndGesture() {
 	if !w.gesture {
 		return
@@ -520,10 +523,13 @@ func (w *Workspace) push(st *step) {
 	}
 }
 
+// UndoDepth returns how many undo steps the workspace holds.
 func (w *Workspace) UndoDepth() int { return len(w.undo) }
 
+// RedoDepth returns how many redo steps the workspace holds.
 func (w *Workspace) RedoDepth() int { return len(w.redo) }
 
+// HistoryLabels returns the labels of the undo and redo steps, oldest first.
 func (w *Workspace) HistoryLabels() (undo, redo []string) {
 	for _, t := range w.undo {
 		undo = append(undo, t.label)
@@ -534,6 +540,8 @@ func (w *Workspace) HistoryLabels() (undo, redo []string) {
 	return undo, redo
 }
 
+// UndoLabel returns the label of the next undo step, or "" when there is
+// none.
 func (w *Workspace) UndoLabel() string {
 	if len(w.undo) == 0 {
 		return ""
@@ -541,6 +549,8 @@ func (w *Workspace) UndoLabel() string {
 	return w.undo[len(w.undo)-1].label
 }
 
+// RedoLabel returns the label of the next redo step, or "" when there is
+// none.
 func (w *Workspace) RedoLabel() string {
 	if len(w.redo) == 0 {
 		return ""
@@ -625,6 +635,8 @@ func (w *Workspace) travel(from, to *[]*step, verb string) bool {
 	return true
 }
 
+// MoveNode places n at index among parent (nil = top level)'s children as
+// one undo step labeled label.
 func (w *Workspace) MoveNode(n *Node, parent *Node, index int, label string) error {
 	return w.Edit(label, func(d *Document) error { return d.MoveNode(n, parent, index) })
 }
@@ -648,6 +660,7 @@ func (d *Document) MoveNode(n *Node, parent *Node, index int) error {
 	return nil
 }
 
+// Delete removes nodes and their layer metadata as one undo step.
 func (w *Workspace) Delete(nodes ...*Node) error {
 	return w.Edit("Delete", func(d *Document) error {
 		for _, n := range nodes {
@@ -658,6 +671,7 @@ func (w *Workspace) Delete(nodes ...*Node) error {
 	})
 }
 
+// Group wraps sibling nodes in a new group node and returns it.
 func (w *Workspace) Group(nodes []*Node, label string) (*Node, error) {
 	if len(nodes) == 0 {
 		return nil, errors.New("nothing to group")
@@ -682,6 +696,7 @@ func (w *Workspace) Group(nodes []*Node, label string) (*Node, error) {
 	return g, err
 }
 
+// WrapInFrame wraps sibling nodes in a new frame node and returns it.
 func (w *Workspace) WrapInFrame(nodes []*Node) (*Node, error) {
 	if len(nodes) == 0 {
 		return nil, errors.New("nothing to wrap")
@@ -728,6 +743,8 @@ func (w *Workspace) Ungroup(nodes ...*Node) error {
 	})
 }
 
+// Instantiate inserts a ref instance of the reusable component originID
+// under parent at position (x, y) and returns it.
 func (w *Workspace) Instantiate(originID string, parent *Node, x, y float64) (*Node, error) {
 	var inst *Node
 	err := w.Edit("Insert instance", func(d *Document) error {

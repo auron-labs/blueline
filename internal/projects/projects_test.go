@@ -56,8 +56,7 @@ func TestProjectRegistryDiscovery(t *testing.T) {
 	if _, err := DiscoverDesigns(ps[0]); err == nil {
 		t.Fatal("missing project not reported")
 	}
-	ps, err = Relink(ps, 0, moved)
-	if err != nil {
+	if _, err = Relink(ps, 0, moved); err != nil {
 		t.Fatal(err)
 	}
 	if err := Save(nil); err != nil {
@@ -125,7 +124,7 @@ func TestProjectDiscoveryMetadataAndLocationErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "valid.ble"), fixture, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "valid.ble"), fixture, 0o600); err != nil { //nolint:gosec // G703: test fixture written inside t.TempDir
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "unsupported.ble"), []byte(`{"version":"0.1","children":[]}`), 0o600); err != nil {
@@ -209,7 +208,7 @@ func TestProjectNewAndImportPreserveFilesAndDependencies(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc, err := ble.Parse(f, filepath.Dir(imported))
-	f.Close()
+	_ = f.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +259,7 @@ func TestImportDesignKeepsMissingImageReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	doc, err := ble.Parse(f, filepath.Dir(imported))
 	if err != nil {
 		t.Fatal(err)
@@ -316,16 +315,16 @@ func TestImportWithoutDependenciesLeavesOnlyTheDesign(t *testing.T) {
 
 func TestRelinkRefusesAFolderRegisteredThroughASymlink(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	real := t.TempDir()
+	target := t.TempDir()
 	link := filepath.Join(t.TempDir(), "link")
-	if err := os.Symlink(real, link); err != nil {
+	if err := os.Symlink(target, link); err != nil {
 		t.Skip("symlinks unavailable:", err)
 	}
 	ps := []Project{{Name: "A", Path: link}, {Name: "B", Path: t.TempDir()}}
-	if err := os.MkdirAll(DesignDir(real), 0o755); err != nil {
+	if err := os.MkdirAll(DesignDir(target), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Relink(ps, 1, real); err == nil {
+	if _, err := Relink(ps, 1, target); err == nil {
 		t.Fatal("relinked onto a folder another project already uses")
 	}
 }

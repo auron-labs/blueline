@@ -284,6 +284,8 @@ func ParseCSSTokens(css string) (map[string]map[string]InterchangeToken, error) 
 	return tokens, nil
 }
 
+// CSSImport is the result of importing CSS custom properties into a design
+// system.
 type CSSImport struct {
 	Modes       []string
 	Tokens      []string

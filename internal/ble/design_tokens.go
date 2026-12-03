@@ -12,15 +12,20 @@ import (
 	"strings"
 )
 
-// Token JSON is a declared DTCG 2025.10 subset; the native library owns editing.
+// TokenDiagnostic is one parse problem in a token document, located by JSON
+// path.
 type TokenDiagnostic struct{ Path, Message string }
 
+// InterchangeToken is one DTCG token parsed from an interchange document,
+// before conversion to native types.
 type InterchangeToken struct {
 	Name, Path, DTCGType, NativeType, Group string
 	Value                                   any
 	Description                             *string
 }
 
+// TokenImport is the result of parsing or planning a token document: the
+// usable tokens, per-entry diagnostics and a count of skipped entries.
 type TokenImport struct {
 	Tokens      map[string]InterchangeToken
 	Diagnostics []TokenDiagnostic
@@ -84,8 +89,10 @@ func readTokenJSON(dec *json.Decoder, path string, depth int) (any, error) {
 				return nil, err
 			}
 		}
-		_, err = dec.Token()
-		return out, err
+		if _, err := dec.Token(); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		return out, nil
 	}
 	if delim == '[' {
 		out := []any{}
@@ -96,12 +103,16 @@ func readTokenJSON(dec *json.Decoder, path string, depth int) (any, error) {
 			}
 			out = append(out, item)
 		}
-		_, err = dec.Token()
-		return out, err
+		if _, err := dec.Token(); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		return out, nil
 	}
 	return nil, fmt.Errorf("%s: unexpected closing delimiter", path)
 }
 
+// ParseDesignTokens parses a DTCG token JSON document into a TokenImport,
+// collecting per-entry diagnostics instead of failing on the first problem.
 func ParseDesignTokens(data []byte) (*TokenImport, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
@@ -303,6 +314,8 @@ func (result *TokenImport) validateAliases() {
 	}
 }
 
+// ImportTokenValue converts a DTCG $value to its native token representation,
+// returning the JSON path of the offending field on error.
 func ImportTokenValue(typ string, value any) (any, string, error) {
 	unsupported := func(message string) (any, string, error) {
 		return nil, "$value", fmt.Errorf("%s; token skipped", message)
@@ -382,10 +395,11 @@ func ImportTokenValue(typ string, value any) (any, string, error) {
 		}
 		return unsupported("Only a single fontFamily string is supported")
 	default:
-		return nil, "$type", fmt.Errorf("Unsupported or missing DTCG type %q; token skipped", typ)
+		return nil, "$type", fmt.Errorf("unsupported or missing DTCG type %q; token skipped", typ)
 	}
 }
 
+// TokenHex normalizes a legacy hex color string to #RRGGBB or #RRGGBBAA.
 func TokenHex(text string) (string, error) {
 	if !strings.HasPrefix(text, "#") || !slices.Contains([]int{4, 5, 7, 9}, len(text)) {
 		return "", errors.New("expected legacy #RGB, #RGBA, #RRGGBB, or #RRGGBBAA color; token skipped")
@@ -400,6 +414,8 @@ func TokenHex(text string) (string, error) {
 	return fmt.Sprintf("#%02X%02X%02X%02X", r, g, b, a), nil
 }
 
+// PlanTokenImport validates a parsed token import against the destination
+// document without changing it, dropping entries that conflict.
 func PlanTokenImport(d *Document, source *TokenImport) *TokenImport {
 	plan := &TokenImport{Tokens: map[string]InterchangeToken{}, Diagnostics: append([]TokenDiagnostic(nil), source.Diagnostics...), Skipped: source.Skipped}
 	for name, token := range source.Tokens {
@@ -438,6 +454,8 @@ func (result *TokenImport) pruneAliases() {
 	}
 }
 
+// ImportDesignTokens commits a planned token import into the workspace's
+// design system for the selected theme.
 func (w *Workspace) ImportDesignTokens(source *TokenImport, theme, copyFrom Theme) (*TokenImport, error) {
 	if w.Doc.DesignSystem() == nil {
 		return nil, errors.New("choose a native design system as the import destination")
@@ -504,6 +522,8 @@ func (d *Document) applyTokenImport(plan *TokenImport, theme, copyFrom Theme) er
 	return nil
 }
 
+// ExportDesignTokens serializes the design system's tokens for the selected
+// theme as a DTCG JSON document.
 func ExportDesignTokens(d *Document, theme Theme) ([]byte, *TokenImport, error) {
 	if d.DesignSystem() == nil {
 		return nil, nil, errors.New("choose a native design system to export")
@@ -603,13 +623,14 @@ func ExportDesignTokens(d *Document, theme Theme) ([]byte, *TokenImport, error) 
 	return append(data, '\n'), result, err
 }
 
+// ExportTokenValue converts a native token value to its DTCG representation.
 func ExportTokenValue(typ string, value any) (any, error) {
 	switch typ {
 	case "color":
 		text, ok := value.(string)
 		color, err := TokenHex(text)
 		if !ok || err != nil {
-			return nil, errors.New("Color is not a supported native hex value; omitted")
+			return nil, errors.New("color is not a supported native hex value; omitted")
 		}
 		r, g, b, a, _ := ParseHexColor(color)
 		return map[string]any{"colorSpace": "srgb", "components": []float64{float64(r) / 255, float64(g) / 255, float64(b) / 255}, "alpha": float64(a) / 255}, nil

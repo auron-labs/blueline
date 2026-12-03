@@ -25,6 +25,7 @@ func ParseColor(s string) (ui.Color, bool) {
 	return ui.RGBA(r, g, b, float32(a)/255), true
 }
 
+// UIColor converts a document color to a painter color.
 func UIColor(c ble.Color) ui.Color {
 	return ui.RGBA(c.R, c.G, c.B, float32(c.A)/255)
 }
@@ -478,7 +479,7 @@ func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radiu
 	}
 }
 
-func (st *drawState) imageFill(p *ui.Painter, e *ble.Expanded, r ui.Rect, radius float32, pt *ble.Paint, t ble.Theme, opacity float32) {
+func (st *drawState) imageFill(p *ui.Painter, _ *ble.Expanded, r ui.Rect, radius float32, pt *ble.Paint, t ble.Theme, opacity float32) {
 	m := pt.Object()
 	if st.images == nil {
 		p.Fill(r, ui.RGBA(160, 160, 170, 0.2353), radius)
@@ -587,14 +588,14 @@ func (st *drawState) strokeSides(p *ui.Painter, e *ble.Expanded, r ui.Rect, radi
 
 func (st *drawState) strokeFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.Path, radius, width float32, t ble.Theme, opacity float32) {
 	s := st.style(e)
-	cap_, join := s.strokeCap, s.strokeJoin
+	lineCap, join := s.strokeCap, s.strokeJoin
 	// Joins can reach past the stroke's width.
 	area := inflateRect(r, 2*width+1)
 	if path != nil {
 		area = inflateRect(path.Bounds(), 2*width+1)
 	}
 	st.eachStrokeFill(p, e, area, t, opacity, func(cp *ui.Painter, c ui.Color) {
-		st.paintStroke(cp, r, path, c, radius, width, cap_, join)
+		st.paintStroke(cp, r, path, c, radius, width, lineCap, join)
 	})
 }
 
@@ -602,7 +603,7 @@ func (st *drawState) strokeFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, path
 // inside a blend layer over area when the fill has a blend mode. A gradient
 // strokes with its first stop (the painter has no gradient stroke on rects);
 // images, meshes and shaders do not stroke.
-func (st *drawState) eachStrokeFill(p *ui.Painter, e *ble.Expanded, area ui.Rect, t ble.Theme, opacity float32, paint func(*ui.Painter, ui.Color)) {
+func (st *drawState) eachStrokeFill(p *ui.Painter, e *ble.Expanded, area ui.Rect, _ ble.Theme, opacity float32, paint func(*ui.Painter, ui.Color)) {
 	for _, pt := range st.style(e).strokePaints {
 		if !pt.HasColor {
 			continue
@@ -616,9 +617,9 @@ func (st *drawState) eachStrokeFill(p *ui.Painter, e *ble.Expanded, area ui.Rect
 	}
 }
 
-func (st *drawState) paintStroke(p *ui.Painter, r ui.Rect, path *ui.Path, c ui.Color, radius, width float32, cap_ ui.LineCap, join ui.LineJoin) {
+func (st *drawState) paintStroke(p *ui.Painter, r ui.Rect, path *ui.Path, c ui.Color, radius, width float32, lineCap ui.LineCap, join ui.LineJoin) {
 	if path != nil {
-		path.Cap(cap_).Join(join)
+		path.Cap(lineCap).Join(join)
 		p.StrokePath(path, width, c)
 	} else {
 		p.Stroke(r, c, radius, width)
@@ -634,6 +635,7 @@ func (st *drawState) innerShadow(p *ui.Painter, r ui.Rect, radius, x, y, blur fl
 	})
 }
 
+// WithAlpha scales a color's alpha by k, clamped at fully opaque.
 func WithAlpha(c ui.Color, k float32) ui.Color {
 	if k >= 1 {
 		return c
@@ -645,13 +647,13 @@ func WithAlpha(c ui.Color, k float32) ui.Color {
 func roundf(v float32) float32 { return float32(math.Round(float64(v))) }
 
 func (st *drawState) capJoin(n *ble.Node, t ble.Theme) (ui.LineCap, ui.LineJoin) {
-	cap_ := ui.ButtCap
+	lineCap := ui.ButtCap
 	if s, ok := st.d.StrokeLinecap(n, t); ok {
 		switch s {
 		case "round":
-			cap_ = ui.RoundCap
+			lineCap = ui.RoundCap
 		case "square":
-			cap_ = ui.SquareCap
+			lineCap = ui.SquareCap
 		}
 	}
 	join := ui.MiterJoin
@@ -663,11 +665,14 @@ func (st *drawState) capJoin(n *ble.Node, t ble.Theme) (ui.LineCap, ui.LineJoin)
 			join = ui.BevelJoin
 		}
 	}
-	return cap_, join
+	return lineCap, join
 }
 
+// Measurer measures text with the painter the document is rendered on, for
+// layout.
 type Measurer struct{ Painter *ui.Painter }
 
+// MeasureText returns the laid-out width and height of content set on n.
 func (m Measurer) MeasureText(n *ble.Node, d *ble.Document, t ble.Theme, content string, wrap float64, growth string) (w, h float64) {
 	st := &drawState{d: d}
 	span := st.textSpan(n, t, content)

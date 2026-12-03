@@ -48,7 +48,7 @@ type scriptLoader struct {
 func newScriptLoader(ctx context.Context, dir string) (*scriptLoader, error) {
 	root, err := filepath.Abs(dir)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("absolute path of %s: %w", dir, err)
 	}
 	if resolved, err := filepath.EvalSymlinks(root); err == nil {
 		root = resolved
@@ -104,7 +104,7 @@ func (l *scriptLoader) module(path string) (*moejs.Module, error) {
 	}
 	src, err := os.ReadFile(path) //nolint:gosec // G304: the script graph reads files its design names, inside the design folder
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read %s: %w", name, err)
 	}
 	var mod *moejs.Module
 	if filepath.Ext(path) == ".json" {
@@ -116,7 +116,7 @@ func (l *scriptLoader) module(path string) (*moejs.Module, error) {
 		mod, err = moejs.CompileWith(name, string(src), moejs.CompileOptions{TypeScript: true, Context: l.ctx})
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("compile %s: %w", name, err)
 	}
 	compiledModules.Lock()
 	if len(compiledModules.m) >= maxCompiledModules {
@@ -177,5 +177,8 @@ func ValidateScriptFile(name, content string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*scriptTimeLimit)
 	defer cancel()
 	_, err := moejs.CompileWith(name, content, moejs.CompileOptions{TypeScript: true, Context: ctx})
-	return err
+	if err != nil {
+		return fmt.Errorf("compile %s: %w", name, err)
+	}
+	return nil
 }

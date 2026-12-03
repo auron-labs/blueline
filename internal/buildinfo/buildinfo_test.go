@@ -9,7 +9,7 @@ func TestFormat(t *testing.T) {
 	set := func(kv ...string) []debug.BuildSetting {
 		var out []debug.BuildSetting
 		for i := 0; i < len(kv); i += 2 {
-			out = append(out, debug.BuildSetting{Key: kv[i], Value: kv[i+1]})
+			out = append(out, debug.BuildSetting{Key: kv[i], Value: kv[i+1]}) //nolint:gosec // G602: the test always passes key/value pairs
 		}
 		return out
 	}

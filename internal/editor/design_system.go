@@ -10,7 +10,7 @@ func (s *canvas) refreshSavedSystem(path string, conflict, deleted bool) {
 	if (s.Doc.DesignSystem() == nil && s.systemSavedPath == "") || path == "" || conflict || deleted {
 		return
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: reads the design-system file the caller named
 	if err != nil {
 		return
 	}

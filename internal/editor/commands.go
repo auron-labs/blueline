@@ -78,7 +78,7 @@ func ignoring(sc shortcut, m ui.Modifiers) shortcut { sc.ignore = m; return sc }
 // a run action may claim the same key press.
 var commands []command
 
-func init() {
+func init() { //nolint:gochecknoinits // the closures refer back to commands through the key-handling call graph
 	commands = []command{
 		{
 			id: "present", keys: []shortcut{ignoring(plain(ui.KeyF5), ui.Cmd|anyMods)},
@@ -270,7 +270,7 @@ func init() {
 
 		{
 			id: "pixelGrid", keys: []shortcut{ignoring(cmdKey(ui.KeyQuote), ui.Alt)},
-			run: func(cv *canvas, _ *ui.Context) {
+			run: func(_ *canvas, _ *ui.Context) {
 				appPrefs.PixelGrid = !appPrefs.PixelGrid
 				appPrefs.save()
 			},

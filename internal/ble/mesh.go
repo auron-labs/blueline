@@ -7,6 +7,7 @@ package ble
 // worked out from the neighbours when a point does not give them. The edge
 // vertices keep their default positions so the mesh always covers the box.
 
+// PaintMeshGradientType is the paint type name of a mesh gradient fill.
 const PaintMeshGradientType = "mesh_gradient"
 
 // MeshPoint is one vertex: its position and the handles the file gives for it.
@@ -16,6 +17,8 @@ type MeshPoint struct {
 	Left, Right, Top, Bottom *Pt
 }
 
+// MeshSpec is a mesh gradient's vertex grid: Columns x Rows points,
+// row-major.
 type MeshSpec struct {
 	Columns, Rows int
 	Points        []MeshPoint // row-major, Columns*Rows of them
@@ -25,6 +28,7 @@ const defaultMeshSize = 3
 
 const maxMeshSize = 64
 
+// Valid reports whether the grid has at least two columns and rows.
 func (m MeshSpec) Valid() bool { return m.Columns >= 2 && m.Rows >= 2 }
 
 // ReadMesh reads a mesh gradient paint. Missing or malformed points fall back
@@ -90,10 +94,12 @@ func readPt(v any) (Pt, bool) {
 	return Pt{x, y}, okX && okY
 }
 
+// DefaultPosition returns the regular-grid position of vertex i.
 func (m MeshSpec) DefaultPosition(i int) Pt {
 	return Pt{X: float64(i%m.Columns) / float64(m.Columns-1), Y: float64(i/m.Columns) / float64(m.Rows-1)}
 }
 
+// IsEdge reports whether vertex i lies on the grid's border.
 func (m MeshSpec) IsEdge(i int) bool {
 	col, row := i%m.Columns, i/m.Columns
 	return col == 0 || row == 0 || col == m.Columns-1 || row == m.Rows-1
@@ -143,6 +149,7 @@ func bezier(a, b, c, d Pt, t float64) Pt {
 	return a.scale(u * u * u).add(b.scale(3 * u * u * t)).add(c.scale(3 * u * t * t)).add(d.scale(t * t * t))
 }
 
+// MeshCell is one quad of a mesh grid with its four bezier edges.
 type MeshCell struct {
 	a, b, c, d  Pt // top-left, top-right, bottom-right, bottom-left
 	top, bot    [4]Pt
@@ -150,6 +157,7 @@ type MeshCell struct {
 	idx         [4]int
 }
 
+// Cell returns the patch of the cell at column col, row row.
 func (m MeshSpec) Cell(col, row int) MeshCell {
 	ia, ib := row*m.Columns+col, row*m.Columns+col+1
 	id, ic := (row+1)*m.Columns+col, (row+1)*m.Columns+col+1
@@ -168,6 +176,8 @@ func (m MeshSpec) Cell(col, row int) MeshCell {
 	}
 }
 
+// Vertices returns the grid indices of the cell's four corners, top-left
+// first.
 func (c MeshCell) Vertices() [4]int { return c.idx }
 
 // At is the point of the patch at u across and v down, both 0..1: a Coons
@@ -250,6 +260,7 @@ func meshPointValue(paint map[string]any, m MeshSpec, k int) any {
 	return ptValue(m.Points[k].Pos)
 }
 
+// SetMeshColor sets vertex i's colour in the paint.
 func SetMeshColor(paint map[string]any, i int, color any) {
 	colors := MeshColors(paint, ReadMesh(paint))
 	if i < 0 || i >= len(colors) {

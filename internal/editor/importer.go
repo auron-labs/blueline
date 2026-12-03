@@ -90,9 +90,9 @@ type svgXML struct {
 
 // ImportSVGFile parses an SVG file into editable layers.
 func (s *canvas) ImportSVGFile(path string) error {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // G304: reads the svg path the import named
 	if err != nil {
-		return err
+		return fmt.Errorf("read svg file: %w", err)
 	}
 	return s.ImportSVGString(string(data), filepath.Base(path))
 }
@@ -101,7 +101,7 @@ func (s *canvas) ImportSVGFile(path string) error {
 // editable layers.
 func (s *canvas) ImportSVGString(markup, name string) error {
 	var root svgXML
-	if err := xml.Unmarshal([]byte(markup), &root); err != nil {
+	if err := xml.Unmarshal([]byte(markup), &root); err != nil { //nolint:musttag // svgXML.XMLName stays untagged so each element records its own name
 		return fmt.Errorf("svg import: %w", err)
 	}
 	ox, oy := s.FreeSpot()

@@ -391,7 +391,7 @@ func (a *editorApp) multiField(c *ui.Context, sel []*ble.Expanded, property, lab
 	edit := &a.multiEdit
 	commit := func(v any) {
 		s.WS.Coalesce("multi:" + property + ":" + edit.selection)
-		a.showError(s.WS.EditSimple("Set "+label, func(d *ble.Document) {
+		a.showError(s.WS.EditSimple("Set "+label, func(_ *ble.Document) {
 			for _, e := range sel {
 				s.setBindingValue(e, property, v)
 			}

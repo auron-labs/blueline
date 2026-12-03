@@ -55,9 +55,9 @@ func (s *canvas) commentPosition(c ble.Comment) (P, bool) {
 	return P{b.X + b.W, b.Y}, ok
 }
 
-func (cv *canvas) startCommentDraft(nodeID string, point *ble.CommentPoint) {
-	cv.comments.draft = &commentDraft{nodeID: nodeID, point: point}
-	cv.comments.reveal, cv.showLayers = true, true
+func (s *canvas) startCommentDraft(nodeID string, point *ble.CommentPoint) {
+	s.comments.draft = &commentDraft{nodeID: nodeID, point: point}
+	s.comments.reveal, s.showLayers = true, true
 }
 
 func (s *canvas) saveCommentDraft() {
@@ -73,16 +73,16 @@ func (s *canvas) saveCommentDraft() {
 	s.comments.draft, s.comments.focus, s.comments.filter = nil, c.ID, "open"
 }
 
-func (cv *canvas) jumpToComment(c ble.Comment) {
-	cv.comments.focus = c.ID
+func (s *canvas) jumpToComment(c ble.Comment) {
+	s.comments.focus = c.ID
 	if c.NodeID != "" {
-		if e := cv.CommentLayer(c.NodeID); e != nil {
-			cv.Sel = []string{e.Path()}
-			cv.reveal = cv.Sel[0]
+		if e := s.CommentLayer(c.NodeID); e != nil {
+			s.Sel = []string{e.Path()}
+			s.reveal = s.Sel[0]
 		}
 	}
-	if at, ok := cv.commentPosition(c); ok {
-		cv.panX = cv.viewW/2 - at.X*cv.zoom
-		cv.panY = cv.viewH/2 - at.Y*cv.zoom
+	if at, ok := s.commentPosition(c); ok {
+		s.panX = s.viewW/2 - at.X*s.zoom
+		s.panY = s.viewH/2 - at.Y*s.zoom
 	}
 }

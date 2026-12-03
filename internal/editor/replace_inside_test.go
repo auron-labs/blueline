@@ -1,11 +1,10 @@
 package editor
 
 import (
+	"blueline/internal/ble"
 	"bytes"
 	"strings"
 	"testing"
-
-	"blueline/internal/ble"
 )
 
 func TestReplaceInsideInstanceIsUndoable(t *testing.T) {

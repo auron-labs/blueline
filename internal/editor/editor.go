@@ -195,6 +195,7 @@ type guide struct {
 	from, to float64
 }
 
+// P is a point in canvas coordinates.
 type P struct{ X, Y float64 }
 
 func newCanvas(doc *ble.Document) *canvas { return canvasOn(session.New(doc)) }
@@ -288,10 +289,10 @@ func (cv *canvas) collapseDeepLayers(laid *ble.LaidOut) {
 // inside, else the node itself. So the first click takes a whole screen and
 // later clicks reach what is inside it. Inside an entered container a hit
 // selects directly, and hits outside it are nil.
-func (s *canvas) selectable(e *ble.Expanded) *ble.Expanded {
-	if s.Enter != "" {
+func (cv *canvas) selectable(e *ble.Expanded) *ble.Expanded {
+	if cv.Enter != "" {
 		for cur := e; cur != nil; cur = cur.Parent {
-			if cur.Path() == s.Enter {
+			if cur.Path() == cv.Enter {
 				return e
 			}
 		}
@@ -310,7 +311,7 @@ func (s *canvas) selectable(e *ble.Expanded) *ble.Expanded {
 		}
 	}
 	for i, cur := range chain[top:] {
-		if (i == 0 || isInstanceRoot(cur)) && !s.selectionWithin(cur) {
+		if (i == 0 || isInstanceRoot(cur)) && !cv.selectionWithin(cur) {
 			return cur
 		}
 	}
@@ -350,9 +351,9 @@ func isInstanceRoot(e *ble.Expanded) bool {
 	return e.Ref != nil && e.Node.ID == e.Ref.ID
 }
 
-func (s *canvas) selectionWithin(e *ble.Expanded) bool {
+func (cv *canvas) selectionWithin(e *ble.Expanded) bool {
 	path := e.Path()
-	for _, id := range s.Sel {
+	for _, id := range cv.Sel {
 		if id == path || strings.HasPrefix(id, path+"/") {
 			return true
 		}
@@ -360,9 +361,9 @@ func (s *canvas) selectionWithin(e *ble.Expanded) bool {
 	return false
 }
 
-func (s *canvas) insideSelection(e *ble.Expanded) bool {
+func (cv *canvas) insideSelection(e *ble.Expanded) bool {
 	for cur := e.Parent; cur != nil; cur = cur.Parent {
-		if slices.Contains(s.Sel, cur.Path()) {
+		if slices.Contains(cv.Sel, cur.Path()) {
 			return true
 		}
 	}
@@ -429,12 +430,12 @@ func (cv *canvas) hitRaw(p P) *ble.Expanded {
 
 // setProp writes a property on the document node backing e, going
 // through the ref's descendants map when e is inside an instance.
-func (s *canvas) setProp(e *ble.Expanded, key string, v any) {
-	if ref, path := s.RefOwner(e); ref != nil {
+func (cv *canvas) setProp(e *ble.Expanded, key string, v any) {
+	if ref, path := cv.RefOwner(e); ref != nil {
 		if path == "" {
 			ref.Set(key, v)
 		} else {
-			s.setDescendant(ref, path, key, v)
+			cv.setDescendant(ref, path, key, v)
 		}
 		return
 	}
@@ -443,11 +444,11 @@ func (s *canvas) setProp(e *ble.Expanded, key string, v any) {
 
 // editProps runs fn, which writes only what setProp writes for e, as one undo
 // step.
-func (cv *canvas) editProps(label string, e *ble.Expanded, fn func()) error {
+func (cv *canvas) editProps(label string, _ *ble.Expanded, fn func()) error {
 	return cv.WS.EditSimple(label, func(*ble.Document) { fn() })
 }
 
-func (s *canvas) setDescendant(ref *ble.Node, path, key string, v any) {
+func (cv *canvas) setDescendant(ref *ble.Node, path, key string, v any) {
 	desc, _ := ref.Get("descendants")
 	m, _ := ble.CloneValue(desc).(map[string]any)
 	if m == nil {
@@ -480,7 +481,7 @@ func (cv *canvas) press(pt P, ev ui.InputEvent) {
 	if cv.pressComments(pt) {
 		return
 	}
-	switch cv.Tool {
+	switch cv.Tool { //nolint:exhaustive // every drawing tool starts a draw gesture in default
 	case session.ToolHand:
 		cv.drag = &gesture{kind: gestPan, screen: pt}
 		return
@@ -595,33 +596,33 @@ func (cv *canvas) clickSelect(e *ble.Expanded, additive bool) {
 	}
 }
 
-func (s *canvas) enterNode(e *ble.Expanded) {
+func (cv *canvas) enterNode(e *ble.Expanded) {
 	if len(e.Children) == 0 {
-		s.Sel = []string{e.Path()}
+		cv.Sel = []string{e.Path()}
 		return
 	}
-	s.Enter = e.Path()
-	s.Sel = []string{s.Enter}
-	s.Status = "Entered " + e.Node.Label() + " — Esc to exit"
+	cv.Enter = e.Path()
+	cv.Sel = []string{cv.Enter}
+	cv.Status = "Entered " + e.Node.Label() + " — Esc to exit"
 }
 
-func (s *canvas) exitEnter() {
-	if s.Enter == "" {
+func (cv *canvas) exitEnter() {
+	if cv.Enter == "" {
 		return
 	}
-	s.Sel = []string{s.Enter}
-	s.Enter = ""
+	cv.Sel = []string{cv.Enter}
+	cv.Enter = ""
 }
 
 // orientedSelection is the lone selected node, when the select tool shows
 // it with handles that follow its drawn shape because rotation or flips
 // (its own or an ancestor's) move it away from its layout box.
-func (s *canvas) orientedSelection() (*ble.Expanded, xchain, bool) {
-	nodes := s.SelectionNodes()
-	if s.Tool != session.ToolSelect || len(nodes) != 1 {
+func (cv *canvas) orientedSelection() (*ble.Expanded, xchain, bool) {
+	nodes := cv.SelectionNodes()
+	if cv.Tool != session.ToolSelect || len(nodes) != 1 {
 		return nil, nil, false
 	}
-	c := s.xchainOf(nodes[0])
+	c := cv.xchainOf(nodes[0])
 	return nodes[0], c, !c.identity()
 }
 
@@ -680,7 +681,7 @@ func (cv *canvas) dragMove(pt P, ev ui.InputEvent) {
 		g.mode.drag(cv, g, dp, ev)
 		return
 	}
-	switch g.kind {
+	switch g.kind { //nolint:exhaustive // pen and point drags are handled by their modes
 	case gestPan:
 		if dragDistance(pt, g.pressScreen) > secondaryClickTolerance {
 			g.moved = true
@@ -776,21 +777,21 @@ func (cv *canvas) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 
 // inFlow reports whether e is placed by its parent's auto layout, where x and
 // y have no effect.
-func (s *canvas) inFlow(e *ble.Expanded) bool {
+func (cv *canvas) inFlow(e *ble.Expanded) bool {
 	if e.Parent == nil || e.Parent.Node.Type != "frame" {
 		return false
 	}
-	lay, _ := s.Doc.EvalStr(e.Parent.Node, "layout", s.Doc.ThemeAt(e.Parent))
+	lay, _ := cv.Doc.EvalStr(e.Parent.Node, "layout", cv.Doc.ThemeAt(e.Parent))
 	if lay == "none" {
 		return false
 	}
-	pos, _ := s.Doc.EvalStr(e.Node, "layoutPosition", s.Doc.ThemeAt(e))
+	pos, _ := cv.Doc.EvalStr(e.Node, "layoutPosition", cv.Doc.ThemeAt(e))
 	return pos != "absolute"
 }
 
-func (s *canvas) startReorder(g *gesture) bool {
-	sel := s.SelectionNodes()
-	if len(sel) != 1 || !s.inFlow(sel[0]) || s.DocNode(sel[0]) == nil {
+func (cv *canvas) startReorder(g *gesture) bool {
+	sel := cv.SelectionNodes()
+	if len(sel) != 1 || !cv.inFlow(sel[0]) || cv.DocNode(sel[0]) == nil {
 		return false
 	}
 	g.kind, g.flowPath = gestReorder, sel[0].Path()
@@ -800,13 +801,13 @@ func (s *canvas) startReorder(g *gesture) bool {
 // updateReorder finds where the dragged layer would land among its in-flow
 // siblings by comparing the pointer with their midpoints along the parent's
 // main axis, and places the insertion line in that gap.
-func (s *canvas) updateReorder(g *gesture, dp P) {
-	e := s.FindPath(g.flowPath)
+func (cv *canvas) updateReorder(g *gesture, dp P) {
+	e := cv.FindPath(g.flowPath)
 	if e == nil {
 		return
 	}
 	parent := e.Parent
-	lay, _ := s.Doc.EvalStr(parent.Node, "layout", s.Doc.ThemeAt(parent))
+	lay, _ := cv.Doc.EvalStr(parent.Node, "layout", cv.Doc.ThemeAt(parent))
 	g.flowVert = lay == "vertical"
 	axis := func(r ble.Rect) (lo, hi float64) {
 		if g.flowVert {
@@ -818,21 +819,21 @@ func (s *canvas) updateReorder(g *gesture, dp P) {
 	if g.flowVert {
 		ptr = dp.Y
 	}
-	own := s.DocNode(e).Index()
-	gap, _ := axis(s.layout().Boxes[e])
+	own := cv.DocNode(e).Index()
+	gap, _ := axis(cv.layout().Boxes[e])
 	// Land after the previous in-flow sibling, so hidden and absolute layers
 	// between neighbours do not make an unchanged position look like a move.
 	slot, prevEnd, found, placed := own, 0.0, false, false
 	for _, sib := range parent.Children {
-		b, ok := s.layout().Boxes[sib]
-		if sib == e || !ok || !s.inFlow(sib) {
+		b, ok := cv.layout().Boxes[sib]
+		if sib == e || !ok || !cv.inFlow(sib) {
 			continue
 		}
-		if on, ok := s.Doc.EvalBool(sib.Node, "enabled", s.Doc.ThemeAt(sib)); ok && !on {
+		if on, ok := cv.Doc.EvalBool(sib.Node, "enabled", cv.Doc.ThemeAt(sib)); ok && !on {
 			continue
 		}
 		lo, hi := axis(b)
-		idx := s.DocNode(sib).Index()
+		idx := cv.DocNode(sib).Index()
 		if !placed && ptr < (lo+hi)/2 {
 			placed, gap = true, lo
 			if found {
@@ -850,60 +851,60 @@ func (s *canvas) updateReorder(g *gesture, dp P) {
 		slot-- // MoveNode counts after the layer has left its place
 	}
 	g.flowTo = slot
-	pb := s.layout().Boxes[parent]
+	pb := cv.layout().Boxes[parent]
 	g.flowLine = ble.Rect{X: pb.X, Y: gap, W: pb.W}
 	if !g.flowVert {
 		g.flowLine = ble.Rect{X: gap, Y: pb.Y, H: pb.H}
 	}
 }
 
-func (s *canvas) finishReorder(g *gesture) {
-	e := s.FindPath(g.flowPath)
+func (cv *canvas) finishReorder(g *gesture) {
+	e := cv.FindPath(g.flowPath)
 	if e == nil {
 		return
 	}
-	n := s.DocNode(e)
+	n := cv.DocNode(e)
 	if g.flowTo == n.Index() {
 		return
 	}
-	if err := s.WS.MoveNode(n, n.Parent(), g.flowTo, "Reorder"); err != nil {
-		s.Status = err.Error()
+	if err := cv.WS.MoveNode(n, n.Parent(), g.flowTo, "Reorder"); err != nil {
+		cv.Status = err.Error()
 	}
 }
 
 // dropFlowChildren takes layers that auto layout places out of a starting
 // move, and reports whether none are left to move.
-func (s *canvas) dropFlowChildren(g *gesture) bool {
+func (cv *canvas) dropFlowChildren(g *gesture) bool {
 	for id := range g.basePos {
-		if e := s.FindPath(id); e != nil && s.inFlow(e) {
+		if e := cv.FindPath(id); e != nil && cv.inFlow(e) {
 			delete(g.basePos, id)
 			delete(g.baseBox, id)
-			s.Status = "Auto layout places this layer. Turn on Absolute position to move it freely."
+			cv.Status = "Auto layout places this layer. Turn on Absolute position to move it freely."
 		}
 	}
 	return len(g.basePos) == 0
 }
 
 // placeAt moves e to a document-space point, for callers inside an edit.
-func (s *canvas) placeAt(e *ble.Expanded, x, y float64) {
+func (cv *canvas) placeAt(e *ble.Expanded, x, y float64) {
 	if appPrefs.SnapPixel {
 		x, y = math.Round(x), math.Round(y)
 	}
-	s.setPosition(e, x, y)
+	cv.setPosition(e, x, y)
 }
 
 // setPosition writes a document-space point as e's x and y, which the format
 // holds relative to the parent.
-func (s *canvas) setPosition(e *ble.Expanded, x, y float64) {
-	o := s.parentOrigin(e)
-	s.setProp(e, "x", x-o.X)
-	s.setProp(e, "y", y-o.Y)
+func (cv *canvas) setPosition(e *ble.Expanded, x, y float64) {
+	o := cv.parentOrigin(e)
+	cv.setProp(e, "x", x-o.X)
+	cv.setProp(e, "y", y-o.Y)
 }
 
 // parentOrigin is the document-space point e's x and y are relative to.
-func (s *canvas) parentOrigin(e *ble.Expanded) P {
+func (cv *canvas) parentOrigin(e *ble.Expanded) P {
 	if e.Parent != nil {
-		if b, ok := s.layout().Boxes[e.Parent]; ok {
+		if b, ok := cv.layout().Boxes[e.Parent]; ok {
 			return P{b.X, b.Y}
 		}
 	}
@@ -912,17 +913,17 @@ func (s *canvas) parentOrigin(e *ble.Expanded) P {
 
 // drawOrigin is the document-space point new layers' x and y are relative
 // to: the entered container's box, or the canvas origin.
-func (s *canvas) drawOrigin() P {
-	if s.DrawParent() == nil {
+func (cv *canvas) drawOrigin() P {
+	if cv.DrawParent() == nil {
 		return P{}
 	}
-	b := s.layout().Boxes[s.FindPath(s.Enter)]
+	b := cv.layout().Boxes[cv.FindPath(cv.Enter)]
 	return P{b.X, b.Y}
 }
 
-func (s *canvas) applyResize(g *gesture, dp P, constrain bool) {
+func (cv *canvas) applyResize(g *gesture, dp P, constrain bool) {
 	if g.oriented != nil {
-		s.applyOrientedResize(g, dp, constrain)
+		cv.applyOrientedResize(g, dp, constrain)
 		return
 	}
 	b, ok := unionAll(g.baseBox)
@@ -947,9 +948,9 @@ func (s *canvas) applyResize(g *gesture, dp P, constrain bool) {
 		sx, sy = s, s
 		nb.W, nb.H = b.W*s, b.H*s
 	}
-	s.WS.EditSimple("Resize", func(d *ble.Document) {
+	_ = cv.WS.EditSimple("Resize", func(_ *ble.Document) {
 		for id, bb := range g.baseBox {
-			e := s.FindPath(id)
+			e := cv.FindPath(id)
 			if e == nil {
 				continue
 			}
@@ -963,11 +964,11 @@ func (s *canvas) applyResize(g *gesture, dp P, constrain bool) {
 				nx, ny = roundHalf(nx), roundHalf(ny)
 				nw, nh = roundHalf(nw), roundHalf(nh)
 			}
-			if !s.inFlow(e) {
-				s.setPosition(e, nx, ny)
+			if !cv.inFlow(e) {
+				cv.setPosition(e, nx, ny)
 			}
-			s.setProp(e, "width", nw)
-			s.setProp(e, "height", nh)
+			cv.setProp(e, "width", nw)
+			cv.setProp(e, "height", nh)
 		}
 	})
 }
@@ -1014,7 +1015,7 @@ func resizeRect(b ble.Rect, h int, dx, dy float64) ble.Rect {
 	return ble.Rect{X: x0, Y: y0, W: max(1, x1-x0), H: max(1, y1-y0)}
 }
 
-func (s *canvas) applyMarquee(g *gesture) {
+func (cv *canvas) applyMarquee(g *gesture) {
 	mr := ble.Rect{
 		X: min(g.start.X, g.last.X), Y: min(g.start.Y, g.last.Y),
 		W: math.Abs(g.last.X - g.start.X),
@@ -1023,9 +1024,9 @@ func (s *canvas) applyMarquee(g *gesture) {
 	if mr.W < 2 && mr.H < 2 {
 		return
 	}
-	list := screensIn(s.layout().Roots)
-	if s.Enter != "" {
-		if e := s.FindPath(s.Enter); e != nil {
+	list := screensIn(cv.layout().Roots)
+	if cv.Enter != "" {
+		if e := cv.FindPath(cv.Enter); e != nil {
 			list = e.Children
 		} else {
 			list = nil
@@ -1034,7 +1035,7 @@ func (s *canvas) applyMarquee(g *gesture) {
 	seen := map[string]bool{}
 	var sel []string
 	if g.additive {
-		sel = append(sel, s.Sel...)
+		sel = append(sel, cv.Sel...)
 		for _, id := range sel {
 			seen[id] = true
 		}
@@ -1046,7 +1047,7 @@ func (s *canvas) applyMarquee(g *gesture) {
 		var walk func(list []*ble.Expanded)
 		walk = func(list []*ble.Expanded) {
 			for _, e := range list {
-				if s.drawnOverlaps(e, mr) {
+				if cv.drawnOverlaps(e, mr) {
 					hits = append(hits, e)
 				}
 				walk(e.Children)
@@ -1071,11 +1072,11 @@ func (s *canvas) applyMarquee(g *gesture) {
 				sel = append(sel, p)
 			}
 		}
-		s.Sel = sel
+		cv.Sel = sel
 		return
 	}
 	for _, c := range list {
-		if !s.drawnOverlaps(c, mr) {
+		if !cv.drawnOverlaps(c, mr) {
 			continue
 		}
 		if id := c.Path(); !seen[id] {
@@ -1083,14 +1084,14 @@ func (s *canvas) applyMarquee(g *gesture) {
 			sel = append(sel, id)
 		}
 	}
-	s.Sel = sel
+	cv.Sel = sel
 }
 
 // drawnOverlaps reports whether e as drawn, rotation included, overlaps r.
 // Marquee selection takes any node the marquee touches, so a rotated node
 // is tested by its rotated outline rather than its layout box.
-func (s *canvas) drawnOverlaps(e *ble.Expanded, r ble.Rect) bool {
-	q, ok := s.quadOf(e)
+func (cv *canvas) drawnOverlaps(e *ble.Expanded, r ble.Rect) bool {
+	q, ok := cv.quadOf(e)
 	return ok && quadOverlapsRect(q, r)
 }
 
@@ -1133,15 +1134,17 @@ func (cv *canvas) snapDelta(g *gesture, dx, dy float64) (float64, float64) {
 	return dx, dy
 }
 
-func (s *canvas) siblingBoxes(g *gesture) []ble.Rect {
+func (cv *canvas) siblingBoxes(g *gesture) []ble.Rect {
 	var id string
-	for id = range g.baseBox {
+	for k := range g.baseBox {
+		id = k
+		break
 	}
-	e := s.FindPath(id)
+	e := cv.FindPath(id)
 	if e == nil {
 		return nil
 	}
-	list := s.layout().Roots
+	list := cv.layout().Roots
 	if e.Parent != nil {
 		list = e.Parent.Children
 	}
@@ -1150,7 +1153,7 @@ func (s *canvas) siblingBoxes(g *gesture) []ble.Rect {
 		if sib == e {
 			continue
 		}
-		if b, ok := s.layout().Boxes[sib]; ok {
+		if b, ok := cv.layout().Boxes[sib]; ok {
 			out = append(out, b)
 		}
 	}
@@ -1179,7 +1182,7 @@ func (cv *canvas) drop(pt P, ev ui.InputEvent) {
 		g.spacing = nil
 		return
 	}
-	switch g.kind {
+	switch g.kind { //nolint:exhaustive // pan, marquee and pen drags already ended or never began a gesture
 	case gestMove, gestResize, gestRotate, gestScale, gestFill, gestSpacing:
 		cv.WS.EndGesture()
 	case gestReorder:
@@ -1215,19 +1218,19 @@ func (cv *canvas) finishZoom(g *gesture, pt P, out bool) {
 	}
 }
 
-func (s *canvas) finishDraw(g *gesture) {
+func (cv *canvas) finishDraw(g *gesture) {
 	r := g.drawR
 	clicked := r.W < 4 && r.H < 4
-	if clicked && s.Tool != session.ToolText && s.Tool != session.ToolNote {
-		s.Tool = session.ToolSelect
+	if clicked && cv.Tool != session.ToolText && cv.Tool != session.ToolNote {
+		cv.Tool = session.ToolSelect
 		return
 	}
-	parent := s.DrawParent()
-	o := s.drawOrigin()
+	parent := cv.DrawParent()
+	o := cv.drawOrigin()
 	r.X, r.Y = r.X-o.X, r.Y-o.Y
 	var created *ble.Node
-	err := s.WS.Edit("Draw", func(d *ble.Document) error {
-		n := s.newShape(d, r, clicked)
+	err := cv.WS.Edit("Draw", func(d *ble.Document) error {
+		n := cv.newShape(d, r, clicked)
 		if n == nil {
 			return errors.New("no shape for tool")
 		}
@@ -1236,22 +1239,22 @@ func (s *canvas) finishDraw(g *gesture) {
 		return nil
 	})
 	if err != nil {
-		s.Status = err.Error()
+		cv.Status = err.Error()
 	}
-	s.Tool = session.ToolSelect
+	cv.Tool = session.ToolSelect
 	if created != nil {
-		_ = s.SelectByID([]string{created.ID})
+		_ = cv.SelectByID([]string{created.ID})
 	}
 }
 
-func (s *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node {
+func (cv *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node {
 	mk := func(t string, props map[string]any) *ble.Node {
 		n := ble.NewNode(d.NewID(t), t, props)
 		return n
 	}
 	x, y := r.X, r.Y
 	w, h := r.W, r.H
-	switch s.Tool {
+	switch cv.Tool { //nolint:exhaustive // non-shape tools keep the dragged size
 	case session.ToolFrame:
 		if clicked {
 			w, h = 100, 100
@@ -1312,7 +1315,7 @@ func (cv *canvas) key(c *ui.Context, ev ui.InputEvent) bool {
 			return true
 		}
 	}
-	switch ev.Key {
+	switch ev.Key { //nolint:exhaustive // only the editing keys are handled here
 	case ui.KeyEscape:
 		if cv.Enter != "" {
 			cv.exitEnter()
@@ -1334,7 +1337,7 @@ func (cv *canvas) key(c *ui.Context, ev ui.InputEvent) bool {
 			d = appPrefs.NudgeBig
 		}
 		var dx, dy float64
-		switch ev.Key {
+		switch ev.Key { //nolint:exhaustive // only the arrow keys move the selection
 		case ui.KeyLeft:
 			dx = -d
 		case ui.KeyRight:
@@ -1411,64 +1414,64 @@ func (cv *canvas) selectParents() bool {
 
 // reorderInFlow turns an arrow key on a lone auto-layout child into a swap
 // with its neighbour along the layout's axis, and reports whether it did.
-func (s *canvas) reorderInFlow(dx, dy float64) bool {
-	sel := s.SelectionNodes()
-	if len(sel) != 1 || !s.inFlow(sel[0]) {
+func (cv *canvas) reorderInFlow(dx, dy float64) bool {
+	sel := cv.SelectionNodes()
+	if len(sel) != 1 || !cv.inFlow(sel[0]) {
 		return false
 	}
-	lay, _ := s.Doc.EvalStr(sel[0].Parent.Node, "layout", s.Doc.ThemeAt(sel[0].Parent))
+	lay, _ := cv.Doc.EvalStr(sel[0].Parent.Node, "layout", cv.Doc.ThemeAt(sel[0].Parent))
 	d := dx
 	if lay == "vertical" {
 		d = dy
 	}
 	switch {
 	case d > 0:
-		s.reorder(1)
+		cv.reorder(1)
 	case d < 0:
-		s.reorder(-1)
+		cv.reorder(-1)
 	}
 	return true
 }
 
-func (s *canvas) nudge(dx, dy float64) {
-	sel := s.SelectionNodes()
+func (cv *canvas) nudge(dx, dy float64) {
+	sel := cv.SelectionNodes()
 	if len(sel) == 0 {
 		return
 	}
-	s.WS.EditSimple("Nudge", func(d *ble.Document) {
+	_ = cv.WS.EditSimple("Nudge", func(_ *ble.Document) {
 		for _, e := range sel {
-			b, ok := s.layout().Boxes[e]
-			if !ok || s.inFlow(e) {
+			b, ok := cv.layout().Boxes[e]
+			if !ok || cv.inFlow(e) {
 				continue
 			}
-			s.placeAt(e, b.X+dx, b.Y+dy)
+			cv.placeAt(e, b.X+dx, b.Y+dy)
 		}
 	})
 }
 
-func (s *canvas) deleteSelection() {
+func (cv *canvas) deleteSelection() {
 	var nodes []*ble.Node
-	for _, e := range s.SelectionNodes() {
-		if n := s.DocNode(e); n != nil {
+	for _, e := range cv.SelectionNodes() {
+		if n := cv.DocNode(e); n != nil {
 			nodes = append(nodes, n)
 		} else {
-			s.Status = "Instance contents can't be deleted; detach or override"
+			cv.Status = "Instance contents can't be deleted; detach or override"
 		}
 	}
 	if len(nodes) == 0 {
 		return
 	}
-	if err := s.WS.Delete(nodes...); err != nil {
-		s.Status = err.Error()
+	if err := cv.WS.Delete(nodes...); err != nil {
+		cv.Status = err.Error()
 	}
-	s.Sel = nil
+	cv.Sel = nil
 }
 
-func (s *canvas) duplicate() {
-	sel := s.SelectionNodes()
+func (cv *canvas) duplicate() {
+	sel := cv.SelectionNodes()
 	var docNodes []*ble.Node
 	for _, e := range sel {
-		if n := s.DocNode(e); n != nil {
+		if n := cv.DocNode(e); n != nil {
 			docNodes = append(docNodes, n)
 		}
 	}
@@ -1476,7 +1479,7 @@ func (s *canvas) duplicate() {
 		return
 	}
 	var created []*ble.Node
-	s.WS.EditSimple("Duplicate", func(d *ble.Document) {
+	_ = cv.WS.EditSimple("Duplicate", func(d *ble.Document) {
 		for _, n := range docNodes {
 			parent := n.Parent()
 			idx := n.Index() + 1
@@ -1507,7 +1510,7 @@ func (s *canvas) duplicate() {
 		}
 	})
 	if len(created) > 0 {
-		_ = s.SelectByID(nodeIDs(created))
+		_ = cv.SelectByID(nodeIDs(created))
 	}
 }
 
@@ -1519,43 +1522,43 @@ func nodeIDs(nodes []*ble.Node) []string {
 	return ids
 }
 
-func (s *canvas) groupSelection() {
-	sel := s.SelectionNodes()
+func (cv *canvas) groupSelection() {
+	sel := cv.SelectionNodes()
 	var nodes []*ble.Node
 	for _, e := range sel {
-		if n := s.DocNode(e); n != nil {
+		if n := cv.DocNode(e); n != nil {
 			nodes = append(nodes, n)
 		}
 	}
-	g, err := s.WS.Group(nodes, "Group")
+	g, err := cv.WS.Group(nodes, "Group")
 	if err != nil {
-		s.Status = err.Error()
+		cv.Status = err.Error()
 		return
 	}
-	_ = s.SelectByID([]string{g.ID})
+	_ = cv.SelectByID([]string{g.ID})
 }
 
-func (s *canvas) ungroup() {
-	sel := s.SelectionNodes()
+func (cv *canvas) ungroup() {
+	sel := cv.SelectionNodes()
 	var nodes []*ble.Node
 	for _, e := range sel {
-		if n := s.DocNode(e); n != nil {
+		if n := cv.DocNode(e); n != nil {
 			nodes = append(nodes, n)
 		}
 	}
-	if err := s.WS.Ungroup(nodes...); err != nil {
-		s.Status = err.Error()
+	if err := cv.WS.Ungroup(nodes...); err != nil {
+		cv.Status = err.Error()
 	}
 }
 
 // reorder moves each selected layer one step forward (dir 1) or back (dir -1)
 // among its siblings. Layers nearest the destination move first and a layer
 // stops behind a selected neighbour, so adjacent selected layers move together.
-func (s *canvas) reorder(dir int) {
+func (cv *canvas) reorder(dir int) {
 	var nodes []*ble.Node
 	selected := map[*ble.Node]bool{}
-	for _, e := range s.SelectionNodes() {
-		if n := s.DocNode(e); n != nil {
+	for _, e := range cv.SelectionNodes() {
+		if n := cv.DocNode(e); n != nil {
 			nodes = append(nodes, n)
 			selected[n] = true
 		}
@@ -1564,7 +1567,7 @@ func (s *canvas) reorder(dir int) {
 		return
 	}
 	slices.SortFunc(nodes, func(a, b *ble.Node) int { return dir * (b.Index() - a.Index()) })
-	s.WS.EditSimple("Reorder", func(d *ble.Document) {
+	_ = cv.WS.EditSimple("Reorder", func(d *ble.Document) {
 		for _, n := range nodes {
 			p := n.Parent()
 			sibs := d.Children
@@ -1582,91 +1585,91 @@ func (s *canvas) reorder(dir int) {
 
 // canCreateComponent reports whether e is a plain layer that can become
 // a component: not already reusable and not part of an instance.
-func (s *canvas) canCreateComponent(e *ble.Expanded) bool {
-	n := s.DocNode(e)
+func (cv *canvas) canCreateComponent(e *ble.Expanded) bool {
+	n := cv.DocNode(e)
 	if n == nil || n.Reusable() {
 		return false
 	}
-	ref, _ := s.RefOwner(e)
+	ref, _ := cv.RefOwner(e)
 	return ref == nil
 }
 
-func (s *canvas) createComponent() {
-	sel := s.SelectionNodes()
+func (cv *canvas) createComponent() {
+	sel := cv.SelectionNodes()
 	var nodes []*ble.Node
 	for _, e := range sel {
-		if n := s.DocNode(e); n != nil {
+		if n := cv.DocNode(e); n != nil {
 			nodes = append(nodes, n)
 		}
 	}
 	if len(nodes) == 0 {
-		s.Status = "Select layers to make a component"
+		cv.Status = "Select layers to make a component"
 		return
 	}
 	var target *ble.Node
 	if len(nodes) == 1 {
 		target = nodes[0]
-		s.WS.EditSimple("Create component", func(d *ble.Document) {
+		_ = cv.WS.EditSimple("Create component", func(_ *ble.Document) {
 			target.Set("reusable", true)
 		})
 		return
 	}
-	s.WS.BeginGesture()
-	defer s.WS.EndGesture()
-	g, err := s.WS.Group(nodes, "Create component")
+	cv.WS.BeginGesture()
+	defer cv.WS.EndGesture()
+	g, err := cv.WS.Group(nodes, "Create component")
 	if err != nil {
-		s.Status = err.Error()
+		cv.Status = err.Error()
 		return
 	}
-	s.WS.EditSimple("Create component", func(d *ble.Document) {
+	_ = cv.WS.EditSimple("Create component", func(_ *ble.Document) {
 		g.Set("reusable", true)
 	})
-	_ = s.SelectByID([]string{g.ID})
+	_ = cv.SelectByID([]string{g.ID})
 }
 
-func (s *canvas) insertInstance(comp *ble.Node, at P) {
-	s.insertInstanceID(comp.ID, at)
+func (cv *canvas) insertInstance(comp *ble.Node, at P) {
+	cv.insertInstanceID(comp.ID, at)
 }
 
 // insertInstanceID places a ref by id, including library aliases
 // ("alias:id").
-func (s *canvas) insertInstanceID(id string, at P) {
-	parent := s.DrawParent()
-	n, err := s.WS.Instantiate(id, parent, at.X, at.Y)
+func (cv *canvas) insertInstanceID(id string, at P) {
+	parent := cv.DrawParent()
+	n, err := cv.WS.Instantiate(id, parent, at.X, at.Y)
 	if err != nil {
-		s.Status = err.Error()
+		cv.Status = err.Error()
 		return
 	}
-	_ = s.SelectByID([]string{n.ID})
+	_ = cv.SelectByID([]string{n.ID})
 }
 
-func (s *canvas) detachInstance() {
-	sel := s.SelectionNodes()
+func (cv *canvas) detachInstance() {
+	sel := cv.SelectionNodes()
 	var done []string
 	for _, e := range sel {
-		n := s.DocNode(e)
+		n := cv.DocNode(e)
 		if n == nil || n.Type != "ref" {
 			continue
 		}
-		if err := s.WS.Detach(n); err != nil {
-			s.Status = err.Error()
+		if err := cv.WS.Detach(n); err != nil {
+			cv.Status = err.Error()
 			continue
 		}
 		done = append(done, n.ID)
 	}
-	_ = s.SelectByID(done)
+	_ = cv.SelectByID(done)
 }
 
 // goToComponent selects the selected instance's origin on the canvas.
-func (s *canvas) goToComponent() {
-	for _, e := range s.SelectionNodes() {
-		ref, _ := s.RefOwner(e)
+func (cv *canvas) goToComponent() {
+	for _, e := range cv.SelectionNodes() {
+		ref, _ := cv.RefOwner(e)
 		if ref == nil {
 			continue
 		}
-		origin := s.Doc.Reusable(ref.RefID())
+		origin := cv.Doc.Reusable(ref.RefID())
 		if origin == nil {
-			s.Status = "Component lives in a library: " + ref.RefID()
+			cv.Status = "Component lives in a library: " + ref.RefID()
 			return
 		}
 		var target *ble.Expanded
@@ -1680,11 +1683,11 @@ func (s *canvas) goToComponent() {
 				visit(x.Children)
 			}
 		}
-		visit(s.layout().Roots)
+		visit(cv.layout().Roots)
 		if target != nil {
-			s.Sel = []string{target.Path()}
+			cv.Sel = []string{target.Path()}
 		} else {
-			s.Status = "Component has no canvas origin to focus"
+			cv.Status = "Component has no canvas origin to focus"
 		}
 		return
 	}
@@ -1693,14 +1696,14 @@ func (s *canvas) goToComponent() {
 // slotTarget reports whether e is an empty container inside an
 // instance — a slot — and returns the owning ref + descendant path.
 // Eligible empty origin frames become drop targets.
-func (s *canvas) slotTarget(e *ble.Expanded) (*ble.Node, string, bool) {
+func (cv *canvas) slotTarget(e *ble.Expanded) (*ble.Node, string, bool) {
 	if e == nil || len(e.Children) > 0 {
 		return nil, "", false
 	}
 	if e.Node.Type != "frame" && e.Node.Type != "group" {
 		return nil, "", false
 	}
-	ref, path := s.RefOwner(e)
+	ref, path := cv.RefOwner(e)
 	if ref == nil || path == "" {
 		return nil, "", false
 	}
@@ -1710,14 +1713,14 @@ func (s *canvas) slotTarget(e *ble.Expanded) (*ble.Node, string, bool) {
 // insertIntoSlot puts an instance of the component with the given id, which
 // may be library-qualified, into the selected slot via a children-list
 // replacement on the owning ref.
-func (s *canvas) insertIntoSlot(compID string) {
-	for _, e := range s.SelectionNodes() {
-		ref, path, ok := s.slotTarget(e)
+func (cv *canvas) insertIntoSlot(compID string) {
+	for _, e := range cv.SelectionNodes() {
+		ref, path, ok := cv.slotTarget(e)
 		if !ok {
 			continue
 		}
-		s.WS.EditSimple("Insert into slot", func(d *ble.Document) {
-			s.setDescendant(ref, path, "children", []any{map[string]any{
+		_ = cv.WS.EditSimple("Insert into slot", func(d *ble.Document) {
+			cv.setDescendant(ref, path, "children", []any{map[string]any{
 				"type": "ref", "ref": compID,
 				"id": d.NewID("ref"),
 				"x":  0.0, "y": 0.0,
@@ -1729,21 +1732,21 @@ func (s *canvas) insertIntoSlot(compID string) {
 
 // pasteIntoSlot writes clipboard nodes into the selected slot as a
 // children-list replacement.
-func (s *canvas) pasteIntoSlot(raw string) {
+func (cv *canvas) pasteIntoSlot(raw string) {
 	var p clipPayload
 	if json.Unmarshal([]byte(raw), &p) != nil || p.Type != clipType || len(p.Nodes) == 0 {
-		s.Status = "Nothing to paste"
+		cv.Status = "Nothing to paste"
 		return
 	}
-	sel := s.SelectionNodes()
+	sel := cv.SelectionNodes()
 	if len(sel) != 1 {
 		return
 	}
-	ref, path, ok := s.slotTarget(sel[0])
+	ref, path, ok := cv.slotTarget(sel[0])
 	if !ok {
 		return
 	}
-	err := s.WS.Edit("Paste into slot", func(d *ble.Document) error {
+	err := cv.WS.Edit("Paste into slot", func(d *ble.Document) error {
 		var kids []any
 		newID := d.IDAllocator()
 		for _, rawN := range p.Nodes {
@@ -1754,45 +1757,45 @@ func (s *canvas) pasteIntoSlot(raw string) {
 			n.ReID(newID)
 			raw, _ := json.Marshal(n)
 			var m map[string]any
-			json.Unmarshal(raw, &m)
+			_ = json.Unmarshal(raw, &m)
 			kids = append(kids, m)
 		}
-		s.setDescendant(ref, path, "children", kids)
+		cv.setDescendant(ref, path, "children", kids)
 		return nil
 	})
 	if err != nil {
-		s.Status = err.Error()
+		cv.Status = err.Error()
 	}
 }
 
 // replaceInsideInstance swaps the selected instance descendant for the
 // first layer on the clipboard (⌥⇧R), as an undoable descendant replacement.
-func (s *canvas) replaceInsideInstance(raw string) {
-	sel := s.SelectionNodes()
+func (cv *canvas) replaceInsideInstance(raw string) {
+	sel := cv.SelectionNodes()
 	var ref *ble.Node
 	var path string
 	if len(sel) == 1 {
-		ref, path = s.RefOwner(sel[0])
+		ref, path = cv.RefOwner(sel[0])
 	}
 	if ref == nil || path == "" {
-		s.Status = "Select a layer inside an instance to replace"
+		cv.Status = "Select a layer inside an instance to replace"
 		return
 	}
 	var p clipPayload
 	if json.Unmarshal([]byte(raw), &p) != nil || p.Type != clipType || len(p.Nodes) == 0 {
-		s.Status = "Nothing to paste"
+		cv.Status = "Nothing to paste"
 		return
 	}
 	repl, err := ble.ParseNode(p.Nodes[0])
 	if err != nil {
-		s.Status = err.Error()
+		cv.Status = err.Error()
 		return
 	}
-	err = s.WS.Edit("Replace inside instance", func(d *ble.Document) error {
+	err = cv.WS.Edit("Replace inside instance", func(d *ble.Document) error {
 		return d.ReplaceDescendant(ref, path, repl)
 	})
 	if err != nil {
-		s.Status = err.Error()
+		cv.Status = err.Error()
 	}
 }
 

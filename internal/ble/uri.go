@@ -39,7 +39,11 @@ func (d *Document) ImageURI(raw any, theme Theme) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Abs(path)
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("absolute path of %s: %w", path, err)
+	}
+	return abs, nil
 }
 
 // CanonicalDocumentPath normalizes a document path so identity survives
@@ -54,8 +58,8 @@ func CanonicalDocumentPath(path string) string {
 	if err != nil {
 		return filepath.Clean(path)
 	}
-	if real, err := filepath.EvalSymlinks(abs); err == nil {
-		return real
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		return resolved
 	}
 	rest := ""
 	for dir := abs; ; {
@@ -64,8 +68,8 @@ func CanonicalDocumentPath(path string) string {
 		if parent == dir {
 			break
 		}
-		if real, err := filepath.EvalSymlinks(parent); err == nil {
-			return filepath.Join(real, rest)
+		if resolved, err := filepath.EvalSymlinks(parent); err == nil {
+			return filepath.Join(resolved, rest)
 		}
 		dir = parent
 	}

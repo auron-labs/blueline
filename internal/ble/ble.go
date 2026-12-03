@@ -1,3 +1,6 @@
+// Package ble implements the .ble document model: a typed node tree that
+// preserves absent-versus-explicit properties by keeping every serialized
+// field in a raw property map.
 package ble
 
 // ble.go implements the .ble document model (format version 1): a typed node tree that preserves absent-versus-explicit properties by
@@ -30,6 +33,7 @@ const (
 	PenDevVersion = "2.22"
 )
 
+// NodeTypes is the set of node type names a .ble document accepts.
 var NodeTypes = map[string]bool{
 	"frame": true, "group": true, "rectangle": true, "ellipse": true,
 	"polygon": true, "path": true, "text": true, "note": true,
@@ -131,8 +135,11 @@ func (n *Node) SetProps(props map[string]any) {
 	n.props = props
 }
 
+// Has reports whether the node has property key.
 func (n *Node) Has(key string) bool { _, ok := n.get(key); return ok }
 
+// Str returns property key as a string, or "" when it is absent or not a
+// string.
 func (n *Node) Str(key string) string {
 	if v, ok := n.get(key); ok {
 		if s, ok := v.(string); ok {
@@ -142,6 +149,7 @@ func (n *Node) Str(key string) string {
 	return ""
 }
 
+// Num returns property key as a number and whether it is one.
 func (n *Node) Num(key string) (float64, bool) {
 	if v, ok := n.get(key); ok {
 		return Number(v)
@@ -149,6 +157,8 @@ func (n *Node) Num(key string) (float64, bool) {
 	return 0, false
 }
 
+// NumOr returns property key as a number, or d when it is absent or not a
+// number.
 func (n *Node) NumOr(key string, d float64) float64 {
 	if v, ok := n.Num(key); ok {
 		return v
@@ -164,6 +174,8 @@ func (n *Node) boolean(key string) (bool, bool) {
 	return false, false
 }
 
+// BoolOr returns property key as a bool, or d when it is absent or not a
+// bool.
 func (n *Node) BoolOr(key string, d bool) bool {
 	if v, ok := n.boolean(key); ok {
 		return v
@@ -171,6 +183,8 @@ func (n *Node) BoolOr(key string, d bool) bool {
 	return d
 }
 
+// Number converts v to float64 for the numeric representations document
+// properties use.
 func Number(v any) (float64, bool) {
 	switch t := v.(type) {
 	case float64:
@@ -188,6 +202,7 @@ func Number(v any) (float64, bool) {
 	return 0, false
 }
 
+// Reusable reports whether the node is marked as a reusable component.
 func (n *Node) Reusable() bool { return n.BoolOr("reusable", false) }
 
 // Slot reports whether this frame is a slot and lists the component ids it
@@ -208,6 +223,7 @@ func (n *Node) Slot() (suggested []string, ok bool) {
 	return nil, false
 }
 
+// Parent returns the node's parent, or nil for a top-level layer.
 func (n *Node) Parent() *Node { return n.parent }
 
 // Doc returns the owning document (nil for detached clones).
@@ -221,6 +237,8 @@ func (n *Node) RefID() string {
 	return n.Str("ref")
 }
 
+// Name returns the node's display name: its name property, "Instance of
+// <ref>" for a ref node, or a capitalized type name.
 func (n *Node) Name() string {
 	if s := n.Str("name"); s != "" {
 		return s
@@ -234,6 +252,7 @@ func (n *Node) Name() string {
 	return strings.ToUpper(n.Type[:1]) + n.Type[1:]
 }
 
+// Label returns the node's Name, or "<type> <id>" when it has none.
 func (n *Node) Label() string {
 	if name := n.Name(); name != "" {
 		return name
@@ -241,6 +260,7 @@ func (n *Node) Label() string {
 	return n.Type + " " + n.ID
 }
 
+// Path returns the node's id path from the top level, e.g. "a/b/c".
 func (n *Node) Path() string {
 	parts := []string{n.ID}
 	for p := n.parent; p != nil; p = p.parent {
@@ -249,6 +269,8 @@ func (n *Node) Path() string {
 	return strings.Join(parts, "/")
 }
 
+// Clone deep-copies the node and its subtree; the copy is detached from any
+// document.
 func (n *Node) Clone() *Node {
 	c := &Node{ID: n.ID, Type: n.Type}
 	if n.props != nil {
@@ -274,6 +296,8 @@ func (n *Node) ReID(newID func(prefix string) string) {
 	}
 }
 
+// CloneValue deep-copies a property value's maps and slices; scalars are
+// returned unchanged.
 func CloneValue(v any) any {
 	switch t := v.(type) {
 	case map[string]any:
@@ -293,6 +317,8 @@ func CloneValue(v any) any {
 	}
 }
 
+// Each calls fn on the node and its descendants in document order, stopping
+// a subtree when fn returns false.
 func (n *Node) Each(fn func(*Node) bool) {
 	if !fn(n) {
 		return
@@ -302,6 +328,7 @@ func (n *Node) Each(fn func(*Node) bool) {
 	}
 }
 
+// Find returns the descendant with id, or nil.
 func (n *Node) Find(id string) *Node {
 	if n.ID == id {
 		return n
@@ -357,6 +384,8 @@ type Document struct {
 	ThemeOverride Theme `json:"-"`
 }
 
+// ReplaceWith swaps the document's content for other's, keeping this
+// document's revision counter and change record.
 func (d *Document) ReplaceWith(other *Document) {
 	rec := d.changes.rec
 	if rec != nil {
@@ -394,11 +423,14 @@ func (n *Node) attachTo(d *Document, parent *Node) {
 	}
 }
 
+// NewDocument returns an empty document at the current format version.
 func NewDocument() *Document {
 	d := &Document{Version: FormatVersion, Children: []*Node{}}
 	return d
 }
 
+// Dir returns the directory the document was read from, which imports and
+// image URLs resolve against.
 func (d *Document) Dir() string { return d.dir }
 
 // SetDir resolves libraries again only when the document moves.
@@ -410,8 +442,10 @@ func (d *Document) SetDir(dir string) {
 	_ = d.loadLibraries(map[string]bool{})
 }
 
+// LibErrors returns the per-alias errors from loading the document's imports.
 func (d *Document) LibErrors() map[string]error { return d.libErrs }
 
+// Library returns the loaded library document for alias, or nil.
 func (d *Document) Library(alias string) *Document {
 	if d.libs == nil {
 		return nil
@@ -422,6 +456,7 @@ func (d *Document) Library(alias string) *Document {
 // DropLibrary removes a loaded library, simulating an unavailable dependency.
 func (d *Document) DropLibrary(alias string) { delete(d.libs, alias) }
 
+// ImportPath resolves alias's import path against the document's directory.
 func (d *Document) ImportPath(alias string) string {
 	path := d.Imports[alias]
 	if !filepath.IsAbs(path) {
@@ -447,6 +482,8 @@ func (d *Document) Find(id string) *Node {
 	return nil
 }
 
+// FindLocal finds id among this document's own nodes, without following
+// library aliases.
 func (d *Document) FindLocal(id string) *Node {
 	for _, c := range d.Children {
 		if f := c.Find(id); f != nil {
@@ -466,18 +503,22 @@ func (d *Document) Reusable(id string) *Node {
 	return nil
 }
 
+// EachNode calls fn on every node of the forest in document order, stopping a
+// subtree when fn returns false.
 func (d *Document) EachNode(fn func(*Node) bool) {
 	for _, c := range d.Children {
 		c.Each(fn)
 	}
 }
 
+// NodeCount returns the number of nodes in the forest.
 func (d *Document) NodeCount() int {
 	n := 0
 	d.EachNode(func(*Node) bool { n++; return true })
 	return n
 }
 
+// Components returns every reusable node in the forest.
 func (d *Document) Components() []*Node {
 	var out []*Node
 	d.EachNode(func(n *Node) bool {
@@ -603,6 +644,7 @@ func parseDocument(r io.Reader, dir string, importing map[string]bool, cached *D
 	return d, nil
 }
 
+// ErrCyclicImport is returned when library imports form a cycle.
 var ErrCyclicImport = errors.New("cyclic library import")
 
 // loadLibraries resolves the document's imports relative to its
@@ -647,7 +689,7 @@ func (d *Document) loadLibrariesFrom(importing map[string]bool, cached *Document
 		if contents, open := openLibraryContents(path); open {
 			src = bytes.NewReader(contents)
 		} else {
-			f, err := os.Open(path)
+			f, err := os.Open(path) //nolint:gosec // G304: path comes from the document's own imports map
 			if err != nil {
 				d.libErrs[alias] = fmt.Errorf("import %q: %w", rel, err)
 				continue
@@ -658,7 +700,7 @@ func (d *Document) loadLibrariesFrom(importing map[string]bool, cached *Document
 		lib, err := parseDocument(src, filepath.Dir(path), importing, nil)
 		delete(importing, path)
 		if file != nil {
-			file.Close()
+			_ = file.Close()
 		}
 		if err != nil {
 			d.libErrs[alias] = fmt.Errorf("import %q: %w", rel, err)
@@ -684,7 +726,7 @@ func (n *nodeJSON) UnmarshalJSON(data []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	if err := dec.Decode(&all); err != nil {
-		return err
+		return fmt.Errorf("decode node: %w", err)
 	}
 	return n.fromMap(all)
 }
@@ -739,6 +781,7 @@ func nodeFromJSON(cj *nodeJSON) (*Node, error) {
 	return n, nil
 }
 
+// MarshalJSON serializes the node for encoding/json.
 func (n *Node) MarshalJSON() ([]byte, error) {
 	m := map[string]any{}
 	for k, v := range n.props {
@@ -749,15 +792,21 @@ func (n *Node) MarshalJSON() ([]byte, error) {
 	if len(n.children) > 0 {
 		m["children"] = n.children
 	}
-	return json.Marshal(m)
+	data, err := json.Marshal(m)
+	if err != nil {
+		return nil, fmt.Errorf("marshal node %s: %w", n.ID, err)
+	}
+	return data, nil
 }
 
 // Write emits one node, variable, theme axis and import per line, so an edit
 // to one of them is a one-line diff and unrelated edits merge cleanly.
 func (d *Document) Write(w io.Writer) error {
 	return d.withText(func(text []byte) error {
-		_, err := w.Write(text)
-		return err
+		if _, err := w.Write(text); err != nil {
+			return fmt.Errorf("write document: %w", err)
+		}
+		return nil
 	})
 }
 
@@ -1006,7 +1055,7 @@ func (w jsonWriter) value(v any) error {
 		return nil
 	}
 	if err := w.enc.Encode(v); err != nil {
-		return err
+		return fmt.Errorf("encode value: %w", err)
 	}
 	w.b.Truncate(w.b.Len() - 1) // Encode appends a newline
 	return nil
@@ -1224,6 +1273,7 @@ func writeNodeLine(w jsonWriter, n *Node, depth int) error {
 	return nil
 }
 
+// Bytes returns the document's serialized .ble text.
 func (d *Document) Bytes() ([]byte, error) {
 	var out []byte
 	err := d.withText(func(text []byte) error {
@@ -1322,6 +1372,7 @@ func (d *Document) AddChild(parent *Node, n *Node) {
 	d.recordInsert(n)
 }
 
+// Remove detaches the node from its parent and the document.
 func (n *Node) Remove() {
 	n.doc.touch()
 	// Record while the node still has its layer.
@@ -1354,6 +1405,8 @@ func (d *Document) Move(n *Node, parent *Node, index int) {
 	d.Insert(parent, index, n)
 }
 
+// Insert puts n under parent (nil = top level) at index, clamped to the
+// child list's bounds.
 func (d *Document) Insert(parent *Node, index int, n *Node) {
 	d.touch()
 	if n.ID == "" {
@@ -1383,6 +1436,7 @@ func (n *Node) siblings() []*Node {
 	return n.parent.children
 }
 
+// Index returns n's position among its siblings, or -1 when it has none.
 func (n *Node) Index() int {
 	for i, c := range n.siblings() {
 		if c == n {
@@ -1392,6 +1446,7 @@ func (n *Node) Index() int {
 	return -1
 }
 
+// NewID returns a fresh "<prefix>-<n>" id that is unused in the document.
 func (d *Document) NewID(prefix string) string {
 	if prefix == "" {
 		prefix = "node"

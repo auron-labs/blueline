@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"image"
 	"os"
 	"path"
@@ -27,7 +28,7 @@ var storedImageName = regexp.MustCompile(`^[0-9a-f]{64}\.(png|jpg|gif|webp|bmp)$
 func (s *Session) StoreImage(data []byte) (string, image.Config, error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return "", image.Config{}, err
+		return "", image.Config{}, fmt.Errorf("read image header: %w", err)
 	}
 	url, err := s.storeImage(data, format)
 	return url, cfg, err
@@ -35,9 +36,9 @@ func (s *Session) StoreImage(data []byte) (string, image.Config, error) {
 
 // StoreImageFile stores the bitmap at src.
 func (s *Session) StoreImageFile(src string) (string, image.Config, error) {
-	data, err := os.ReadFile(src)
+	data, err := os.ReadFile(src) //nolint:gosec // G304: src is the image file the user asked to import
 	if err != nil {
-		return "", image.Config{}, err
+		return "", image.Config{}, fmt.Errorf("read %s: %w", src, err)
 	}
 	url, cfg, err := s.StoreImage(data)
 	if err != nil {
@@ -60,12 +61,12 @@ func (s *Session) storeImage(data []byte, format string) (string, error) {
 	}
 	name := hex.EncodeToString(sum[:]) + ext
 	file := filepath.Join(dir, imageStoreDir, name)
-	if _, err := os.Stat(file); err != nil {
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			return "", err
+	if _, err := os.Stat(file); err != nil { //nolint:gosec // G703: file is a content hash inside the document's own store
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil { //nolint:gosec // G301: the image store is meant to be readable
+			return "", fmt.Errorf("create image store: %w", err)
 		}
-		if err := os.WriteFile(file, data, 0o644); err != nil {
-			return "", err
+		if err := os.WriteFile(file, data, 0o644); err != nil { //nolint:gosec // G306: stored images are meant to be readable
+			return "", fmt.Errorf("write %s: %w", file, err)
 		}
 	}
 	return path.Join(imageStoreDir, name), nil

@@ -113,10 +113,12 @@ func TestServeOnABusyPortLeavesTheDaemonAlone(t *testing.T) {
 		if _, err := daemon.Stop(ctx); err != nil {
 			t.Error(err)
 		}
-		<-exit
+		if err := <-exit; err != nil {
+			t.Error(err)
+		}
 	})
 
-	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	busy, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}

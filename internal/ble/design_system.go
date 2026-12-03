@@ -13,6 +13,8 @@ import (
 	"unicode"
 )
 
+// BluelineMetadata is the "blueline" object of a .ble document: design
+// system, libraries, fonts, comments and free-form metadata.
 type BluelineMetadata struct {
 	SchemaVersion     int                   `json:"schemaVersion"`
 	DesignSystem      *DesignSystemMetadata `json:"designSystem,omitempty"`
@@ -30,6 +32,8 @@ type BluelineMetadata struct {
 	LayerMetadata map[string]map[string]MetadataEntry `json:"layerMetadata,omitempty"`
 }
 
+// DesignSystemMetadata is the catalogue a design system document declares:
+// title, overview, tokens, text styles and components.
 type DesignSystemMetadata struct {
 	Title      string                       `json:"title"`
 	Overview   string                       `json:"overview,omitempty"`
@@ -38,6 +42,8 @@ type DesignSystemMetadata struct {
 	Components map[string]ComponentMetadata `json:"components,omitempty"`
 }
 
+// TokenMetadata describes a design token for the catalogue: group,
+// description, DTCG type, unit and rename target.
 type TokenMetadata struct {
 	Group       string `json:"group,omitempty"`
 	Description string `json:"description,omitempty"`
@@ -46,17 +52,22 @@ type TokenMetadata struct {
 	RenamedTo   string `json:"renamedTo,omitempty"`
 }
 
+// TextStyleMetadata describes a named text style: group, description and the
+// node properties it sets.
 type TextStyleMetadata struct {
 	Group       string            `json:"group,omitempty"`
 	Description string            `json:"description,omitempty"`
 	Properties  map[string]string `json:"properties"`
 }
 
+// ComponentMetadata describes a reusable component for the catalogue: group
+// and description.
 type ComponentMetadata struct {
 	Group       string `json:"group,omitempty"`
 	Description string `json:"description,omitempty"`
 }
 
+// Clone deep-copies the metadata, including the design system's maps.
 func (p *BluelineMetadata) Clone() *BluelineMetadata {
 	if p == nil {
 		return nil
@@ -93,6 +104,8 @@ func (p *BluelineMetadata) Clone() *BluelineMetadata {
 	return &c
 }
 
+// DesignSystem returns the document's declared design system metadata, or
+// nil.
 func (d *Document) DesignSystem() *DesignSystemMetadata {
 	if d.Blueline == nil {
 		return nil
@@ -100,22 +113,26 @@ func (d *Document) DesignSystem() *DesignSystemMetadata {
 	return d.Blueline.DesignSystem
 }
 
+// NewDesignSystem returns an empty document carrying a design system with the
+// given title.
 func NewDesignSystem(title string) *Document {
 	d := NewDocument()
 	d.Blueline = &BluelineMetadata{SchemaVersion: 1, DesignSystem: &DesignSystemMetadata{Title: title}}
 	return d
 }
 
+// ReadDesignSystem reads a .ble file and returns it as a design system
+// document, or an error when the file is not metadata-marked.
 func ReadDesignSystem(path string) (*Document, error) {
 	var src io.Reader
 	if contents, open := openLibraryContents(path); open {
 		src = bytes.NewReader(contents)
 	} else {
-		f, err := os.Open(path)
+		f, err := os.Open(path) //nolint:gosec // G304: path comes from the caller's file picker or project file
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("open %s: %w", path, err)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		src = f
 	}
 	d, err := Parse(src, filepath.Dir(path))
@@ -172,7 +189,11 @@ func (d *Document) importAlias(path, fallback string) string {
 // canonical, so a folder reached through a symlink still yields a path that
 // resolves after the project moves.
 func (d *Document) relativeImport(path string) (string, error) {
-	return filepath.Rel(CanonicalDocumentPath(d.dir), path)
+	rel, err := filepath.Rel(CanonicalDocumentPath(d.dir), path)
+	if err != nil {
+		return "", fmt.Errorf("make %s relative to %s: %w", path, d.dir, err)
+	}
+	return rel, nil
 }
 
 // ImportsPath reports whether the document imports the file at path.
@@ -368,6 +389,8 @@ func (d *Document) ReloadLibraries() error {
 	return nil
 }
 
+// DependsOnSystem reports whether the document imports the design system file
+// at path, directly or through another library.
 func (d *Document) DependsOnSystem(path string) bool {
 	path = CanonicalDocumentPath(path)
 	for alias := range d.Imports {
@@ -381,11 +404,15 @@ func (d *Document) DependsOnSystem(path string) bool {
 	return false
 }
 
+// CatalogueTextField is one property a catalogue text style token can bind:
+// the node property, its token suffix, label, token kind and default value.
 type CatalogueTextField struct {
 	Property, Suffix, Label, Kind string
 	Value                         any
 }
 
+// CatalogueTextFields lists the properties a catalogue text style creates
+// tokens for.
 var CatalogueTextFields = []CatalogueTextField{
 	{"fontFamily", "family", "Font family", "string", "Inter"},
 	{"fontSize", "size", "Font size", "number", 16.},
@@ -395,10 +422,12 @@ var CatalogueTextFields = []CatalogueTextField{
 	{"fontStyle", "style", "Font style", "string", "normal"},
 }
 
+// AddCatalogueTextStyle creates the tokens and text style for name in the
+// document's design system.
 func (d *Document) AddCatalogueTextStyle(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" || strings.ContainsAny(name, "$:") {
-		return errors.New("enter a text style name without $ or :")
+		return errors.New("text style name must not contain $ or : characters")
 	}
 	system := d.DesignSystem()
 	if system == nil {
@@ -432,6 +461,8 @@ func (d *Document) AddCatalogueTextStyle(name string) error {
 	return nil
 }
 
+// CatalogueTextTokenMetadata returns the token metadata for a catalogue text
+// style property.
 func CatalogueTextTokenMetadata(property string) TokenMetadata {
 	metadata := TokenMetadata{Group: "Typography"}
 	switch property {

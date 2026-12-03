@@ -28,7 +28,7 @@ type agentPermission struct {
 // the turn's own goroutines, never on it.
 func (a *editorApp) askAgentPermission(ctx context.Context, update func(func()), token string, request agent.Permission) (agent.Decision, error) {
 	perm := &agentPermission{request: request, reply: make(chan agent.Decision, 1)}
-	update(func() {
+	update(func() { //nolint:contextcheck // runs on the UI thread; the turn's ctx cannot cross
 		p := a.panel()
 		if p.closed || p.turn != token {
 			perm.reply <- agent.Deny
@@ -44,7 +44,7 @@ func (a *editorApp) askAgentPermission(ctx context.Context, update func(func()),
 		return decision, nil
 	case <-ctx.Done():
 		update(func() { a.panel().dropPending(perm) })
-		return agent.Deny, ctx.Err()
+		return agent.Deny, fmt.Errorf("permission request: %w", ctx.Err())
 	}
 }
 
@@ -122,7 +122,7 @@ func askInDialog(request agent.Permission) (agent.Decision, error) {
 		Buttons: []string{"Allow", "Deny"}, DefaultButton: 1, CancelButton: 1, DestructiveButtons: []int{0},
 	})
 	if err != nil {
-		return agent.Deny, err
+		return agent.Deny, fmt.Errorf("show permission dialog: %w", err)
 	}
 	if result.Button != 0 {
 		return agent.Deny, nil

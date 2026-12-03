@@ -12,6 +12,7 @@ import (
 	"strings"
 )
 
+// Paint type names.
 const (
 	PaintColorType    = "color"
 	PaintGradientType = "gradient"
@@ -51,6 +52,7 @@ func SetPaintBlendMode(value any, i int, mode string) any {
 	})
 }
 
+// FillList returns value as a list of paints.
 func FillList(value any) []any {
 	switch value := value.(type) {
 	case nil:
@@ -74,6 +76,7 @@ func PaintType(paint any) string {
 	return PaintColorType
 }
 
+// PaintEnabled reports whether a paint entry is enabled.
 func PaintEnabled(paint any) bool {
 	m, ok := paint.(map[string]any)
 	if !ok {
@@ -92,6 +95,7 @@ func paintObject(paint any) map[string]any {
 	return map[string]any{"type": PaintColorType, "color": paint}
 }
 
+// AddFill appends a paint to a fill value.
 func AddFill(value, paint any) any {
 	switch value := CloneValue(value).(type) {
 	case nil:
@@ -119,6 +123,7 @@ func RemoveFill(value any, i int) any {
 	return list
 }
 
+// MoveFill moves paint i to position to.
 func MoveFill(value any, i, to int) any {
 	list := FillList(CloneValue(value))
 	if i < 0 || i >= len(list) || to < 0 || to >= len(list) || i == to {
@@ -130,6 +135,7 @@ func MoveFill(value any, i, to int) any {
 	return list
 }
 
+// ReplaceFill replaces paint i with paint.
 func ReplaceFill(value any, i int, paint any) any {
 	list := FillList(CloneValue(value))
 	if i < 0 || i >= len(list) {
@@ -142,6 +148,7 @@ func ReplaceFill(value any, i int, paint any) any {
 	return list
 }
 
+// UpdateFill applies fn to a copy of paint i and returns the new fill value.
 func UpdateFill(value any, i int, fn func(paint map[string]any)) any {
 	list := FillList(value)
 	if i < 0 || i >= len(list) {
@@ -267,6 +274,7 @@ func SetPaintColor(value any, i int, color any) any {
 	return UpdateFill(value, i, func(paint map[string]any) { paint["color"] = color })
 }
 
+// SetPaintOpacity sets paint i's opacity.
 func SetPaintOpacity(value any, i int, opacity float64) any {
 	opacity = max(0, min(1, opacity))
 	if list := FillList(value); i >= 0 && i < len(list) {

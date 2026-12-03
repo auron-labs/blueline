@@ -14,7 +14,7 @@ func parseFixture(t *testing.T, name string) *Document {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	d, err := Parse(f, "../../fixtures")
 	if err != nil {
 		t.Fatalf("parse %s: %v", name, err)
@@ -74,7 +74,7 @@ func TestMalformedFixtures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer f.Close()
+			defer func() { _ = f.Close() }()
 			d, err := Parse(f, "../../fixtures/malformed")
 			if err == nil {
 				err = d.Validate()

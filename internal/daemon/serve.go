@@ -57,13 +57,13 @@ func (s *Server) Run(ctx context.Context) error {
 	default:
 		return fmt.Errorf("tool host: %w", err)
 	}
-	defer redirectLog()()
+	defer redirectLog()() //nolint:contextcheck // log redirection is process-wide, not request-scoped
 	close(s.ready)
 	select {
 	case <-s.d.wake:
 	case <-ctx.Done():
 	}
-	s.d.finish(claim, sock)
+	s.d.finish(claim, sock) //nolint:contextcheck // saving must complete even as serve stops
 	return nil
 }
 

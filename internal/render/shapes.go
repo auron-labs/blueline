@@ -153,6 +153,8 @@ func OnSpanMetrics(p *ui.Painter, span ui.Span, fn func()) {
 	t.Font, t.FontSize = font, size
 }
 
+// RichText draws span at (x, y) wrapped to width, with the painter's span
+// metrics applied.
 func RichText(p *ui.Painter, x, y, width float32, span ui.Span) {
 	OnSpanMetrics(p, span, func() { p.RichText(x, y, width, span) })
 }
@@ -521,7 +523,7 @@ func (st *drawState) icon(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Th
 
 // scriptPlaceholder marks a script node's region when it produced no
 // children; run errors are lettered on the node.
-func (st *drawState) scriptPlaceholder(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
+func (st *drawState) scriptPlaceholder(p *ui.Painter, e *ble.Expanded, box ble.Rect, _ ble.Theme, opacity float32) {
 	r := boxRect(box)
 	p.StrokeDashed(r, ui.RGBA(90, 140, 240, 0.5490), st.px(4), st.px(1))
 	msg := "ƒ script"
@@ -534,7 +536,7 @@ func (st *drawState) scriptPlaceholder(p *ui.Painter, e *ble.Expanded, box ble.R
 	p.Text(r.X+st.px(4), r.Y+st.px(4), msg, st.px(11), ui.RGBA(90, 140, 240, 1).Alpha(opacity))
 }
 
-func (st *drawState) browserNode(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
+func (st *drawState) browserNode(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, _ float32) {
 	r := boxRect(box)
 	p.Fill(r, ui.RGBA(240, 242, 248, 1.0000), st.px(8))
 	url, _ := st.d.EvalStr(e.Node, "url", t)

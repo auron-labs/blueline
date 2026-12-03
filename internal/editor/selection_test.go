@@ -274,7 +274,7 @@ func TestCanvasShowsDocumentChanges(t *testing.T) {
 	x, y := int(bounds.X)+220, int(bounds.Y)+70
 	before := tt.Image().RGBAAt(x, y)
 
-	s.WS.EditSimple("Recolour", func(d *ble.Document) { d.FindLocal("badge").Set("fill", "#FF0000") })
+	_ = s.WS.EditSimple("Recolour", func(d *ble.Document) { d.FindLocal("badge").Set("fill", "#FF0000") })
 	tt.Frame()
 	after := tt.Image().RGBAAt(x, y)
 	if after == before || after.R != 255 {
@@ -303,7 +303,7 @@ func nestedSession(t *testing.T) *canvas {
 }
 
 func childIDs(n *ble.Node) string {
-	var ids []string
+	ids := make([]string, 0, len(n.Children()))
 	for _, k := range n.Children() {
 		ids = append(ids, k.ID)
 	}

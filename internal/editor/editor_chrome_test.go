@@ -233,11 +233,11 @@ func TestEditorChromeRenderedArtifacts(t *testing.T) {
 	a, tt := newChromeTester(t, 1440, 900)
 	save := func(name string) {
 		t.Helper()
-		f, err := os.Create(filepath.Join(dir, name+".png"))
+		f, err := os.Create(filepath.Join(dir, name+".png")) //nolint:gosec // G703: artifact file under the test's env dir
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		if err := png.Encode(f, tt.Image()); err != nil {
 			t.Fatal(err)
 		}

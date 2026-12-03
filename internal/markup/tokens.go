@@ -215,7 +215,7 @@ func cssSafe(s string) bool { return !strings.ContainsAny(s, ";{}<>\n") }
 func (ts *htmlTokens) declarations(t ble.Theme, keep func(tokenKey) bool) []string {
 	var out []string
 	done := map[tokenKey]bool{}
-	for i := 0; i < len(ts.keys); i++ { // varValue can append to ts.keys
+	for i := range len(ts.keys) { // varValue can append to ts.keys
 		key := ts.keys[i]
 		if done[key] || (keep != nil && !keep(key)) {
 			continue

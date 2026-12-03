@@ -12,6 +12,7 @@ import (
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
 	"bytes"
+	"fmt"
 	"runtime"
 	"sync"
 
@@ -97,7 +98,7 @@ func sealedSnapshot(d *ble.Document) *ble.Document {
 
 // docs is built before Run, which the document service allows; makeWindow
 // refers to docs, so a variable initializer would be an initialization cycle.
-func init() {
+func init() { //nolint:gochecknoinits // docs and makeWindow refer to each other; a var initializer would be an initialization cycle
 	docs = mygo.NewDocuments[*ble.Document](mygo.DocumentsOptions[*ble.Document]{
 		Types: []mygo.DocumentType{
 			{Name: "Blueline Design", Extensions: []string{"ble"}},
@@ -190,7 +191,7 @@ func Run(notice string) error {
 	mygo.App.WhenReady(func() { openAppWindow() })
 	err := mygo.App.Run()
 	agent.CloseAllSessions()
-	return err
+	return fmt.Errorf("run app: %w", err)
 }
 
 // fileMenu is mygo's File menu for documents, with Close closing the design

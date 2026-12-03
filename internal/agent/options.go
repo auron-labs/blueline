@@ -36,6 +36,8 @@ type Options struct {
 	ByModel      map[string]Efforts // efforts that differ by model; others use Efforts
 }
 
+// EffortsFor returns the efforts a model accepts, falling back to the
+// provider-wide list.
 func (o Options) EffortsFor(model string) Efforts {
 	if model == "" {
 		model = o.DefaultModel

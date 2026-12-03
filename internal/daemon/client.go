@@ -73,7 +73,7 @@ func StartServing(ctx context.Context, host string, port int) (toolbus.Status, e
 			return st, ErrAppRunning
 		}
 	}
-	if err := spawnDaemon("--serve", "--host", host, "--port", strconv.Itoa(port)); err != nil {
+	if err := spawnDaemon("--serve", "--host", host, "--port", strconv.Itoa(port)); err != nil { //nolint:contextcheck // the daemon detaches from this call
 		return toolbus.Status{}, err
 	}
 	for {

@@ -38,7 +38,7 @@ func (noMode) release(*canvas, *gesture)                {}
 // the normal behaviour. Path editing and an in-progress pen path can both be
 // live at once; Escape resolves them path first, Enter pen first.
 func (cv *canvas) keyModes(key ui.Key) []mode {
-	switch key {
+	switch key { //nolint:exhaustive // every other key leaves the modes alone
 	case ui.KeyEscape:
 		return []mode{&cv.compare, &cv.crop, &cv.pathEdit, &cv.pen, &cv.textEdit}
 	case ui.KeyEnter:
@@ -79,7 +79,7 @@ func (m *penMode) press(cv *canvas, dp P, _ ui.InputEvent) bool {
 	return true
 }
 
-func (m *penMode) drag(cv *canvas, g *gesture, dp P, _ ui.InputEvent) { cv.penDragPull(dp) }
+func (m *penMode) drag(cv *canvas, _ *gesture, dp P, _ ui.InputEvent) { cv.penDragPull(dp) }
 
 func (m *penMode) draw(a *editorApp, p *ui.Painter) {
 	if m.active() {
@@ -97,7 +97,7 @@ type pathEditMode struct {
 func (m *pathEditMode) active() bool { return m.path != "" }
 
 func (m *pathEditMode) key(cv *canvas, ev ui.InputEvent) bool {
-	switch ev.Key {
+	switch ev.Key { //nolint:exhaustive // every other key returns false below
 	case ui.KeyEscape, ui.KeyEnter:
 		cv.exitPathEdit()
 	case ui.KeyDelete, ui.KeyBackspace:
@@ -189,7 +189,7 @@ func (m *presentMode) active() bool { return m.idx >= 0 }
 
 // key navigates the slides and swallows every other key.
 func (m *presentMode) key(cv *canvas, ev ui.InputEvent) bool {
-	switch ev.Key {
+	switch ev.Key { //nolint:exhaustive // every other key is swallowed below
 	case ui.KeyEscape:
 		m.idx = -1
 	case ui.KeyRight, ui.KeyDown, ui.KeySpace, ui.KeyEnter:

@@ -152,8 +152,8 @@ func darkestIn(img *image.RGBA, x0, y0, x1, y1 int) uint8 {
 func TestSubPixelStrokesKeepTheirWeight(t *testing.T) {
 	const zoom = 0.3
 	const want = 255 * (1 - zoom)
-	var nodes []string
-	var lefts []float64
+	nodes := make([]string, 0, 24)
+	lefts := make([]float64, 0, 12)
 	for i := range 12 {
 		x := 20 + float64(i)*91.7
 		lefts = append(lefts, x)

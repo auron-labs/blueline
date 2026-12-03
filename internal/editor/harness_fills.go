@@ -4,6 +4,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -35,12 +36,15 @@ func writeHarnessPhoto(dir string) error {
 			img.Set(x, y, c)
 		}
 	}
-	f, err := os.Create(filepath.Join(dir, harnessPhoto))
+	f, err := os.Create(filepath.Join(dir, harnessPhoto)) //nolint:gosec // G304: writes into the harness temp dir
 	if err != nil {
-		return err
+		return fmt.Errorf("create harness photo: %w", err)
 	}
-	defer f.Close()
-	return png.Encode(f, img)
+	defer func() { _ = f.Close() }()
+	if err := png.Encode(f, img); err != nil {
+		return fmt.Errorf("encode harness photo: %w", err)
+	}
+	return nil
 }
 
 // newHarnessFillEditor opens an editor on a fresh document made by build, in
@@ -135,6 +139,8 @@ func HarnessFills(fixtures string) (view func(*ui.Context), cleanup func(), err 
 	return a.view, cleanup, nil
 }
 
+// HarnessFillsDragged builds the fills fixture with a gradient end already
+// dragged.
 func HarnessFillsDragged(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessFillsDocument, func(cv *canvas) {
 		focusHarnessFill(cv, harnessFillsNode, 1)
@@ -146,6 +152,8 @@ func HarnessFillsDragged(fixtures string) (view func(*ui.Context), cleanup func(
 	return a.view, cleanup, nil
 }
 
+// HarnessImageCrop builds the crop fixture with cropping enabled on the
+// image.
 func HarnessImageCrop(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessCropDocument, func(cv *canvas) {
 		focusHarnessFill(cv, harnessCropNode, 0)
@@ -157,6 +165,8 @@ func HarnessImageCrop(fixtures string) (view func(*ui.Context), cleanup func(), 
 	return a.view, cleanup, nil
 }
 
+// HarnessImageCropDragged builds the crop fixture with cropping enabled and
+// the image already moved.
 func HarnessImageCropDragged(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessCropDocument, func(cv *canvas) {
 		focusHarnessFill(cv, harnessCropNode, 0)

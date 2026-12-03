@@ -81,7 +81,7 @@ func TestPlanApplyRepairsCorruptDesigns(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer f.Close()
+			defer func() { _ = f.Close() }()
 			d, err := ble.Parse(f, dir)
 			if err != nil {
 				t.Fatal(err)
@@ -134,7 +134,7 @@ func TestWriteRepairsHeldProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer held.Release()
+	defer func() { _ = held.Release() }()
 	if err := Write(res, time.Now()); err != nil {
 		t.Fatal(err)
 	}

@@ -129,13 +129,13 @@ func loadConversations(dir string) []*agentConversation {
 }
 
 func readConversation(path string) (*agentConversation, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: reads the file the agent turn named inside the project
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read agent conversation: %w", err)
 	}
 	var stored storedConversation
 	if err := json.Unmarshal(raw, &stored); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("decode agent conversation: %w", err)
 	}
 	conversation := &agentConversation{
 		id:       strings.TrimSuffix(filepath.Base(path), ".json"),
@@ -160,7 +160,7 @@ func readConversation(path string) (*agentConversation, error) {
 // save writes the conversation if it is kept and has messages. Only the
 // transcript is stored; an attached file appears as its file name, so the
 // file itself is never copied.
-func (c *agentConversation) save() {
+func (c *agentConversation) save(ctx context.Context) {
 	if c.dir == "" || len(c.messages) == 0 {
 		return
 	}
@@ -173,17 +173,17 @@ func (c *agentConversation) save() {
 		}
 	}
 	if err := writeStoredConversation(filepath.Join(c.dir, c.id+".json"), stored); err != nil {
-		logging.ReportUnexpected(context.Background(), slog.Default(), "agentConversation.save", "editor", fmt.Errorf("agent: saving conversation: %w", err))
+		logging.ReportUnexpected(context.WithoutCancel(ctx), slog.Default(), "agentConversation.save", "editor", fmt.Errorf("agent: saving conversation: %w", err))
 	}
 }
 
 func writeStoredConversation(path string, stored storedConversation) error {
 	raw, err := json.Marshal(stored)
 	if err != nil {
-		return err
+		return fmt.Errorf("encode agent conversation: %w", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
+		return fmt.Errorf("create agent history dir: %w", err)
 	}
 	return appdata.WriteFileAtomic(path, raw, 0o600)
 }

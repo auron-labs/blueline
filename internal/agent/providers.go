@@ -13,6 +13,7 @@ import (
 	acp "github.com/caelis-labs/acp-go-sdk"
 )
 
+// Provider is an installed agent the app can start a session with.
 type Provider struct {
 	Name       string
 	executable string
@@ -21,6 +22,7 @@ type Provider struct {
 	claude     bool
 }
 
+// DetectProviders finds the agent CLIs installed on this machine.
 func DetectProviders() ([]Provider, error) {
 	var providers []Provider
 	codex, err := harnessdetect.CheckHarness("codex", harnessdetect.CheckOptions{})
@@ -83,6 +85,7 @@ type ToolServer struct {
 	Tools   []string // names of the tools the server offers, which agents may call without asking
 }
 
+// Request is everything one agent turn needs.
 type Request struct {
 	Prompt string   // this turn's request and context
 	Images []string // reference image paths (PNG or JPEG)
@@ -144,7 +147,7 @@ func (s ToolServer) codexConfig(name string) []string {
 }
 
 func (s ToolServer) acpServer(name string) acp.McpServer {
-	env := []acp.EnvVariable{}
+	env := make([]acp.EnvVariable, 0, len(s.Env))
 	for _, key := range slices.Sorted(maps.Keys(s.Env)) {
 		env = append(env, acp.EnvVariable{Name: key, Value: s.Env[key]})
 	}

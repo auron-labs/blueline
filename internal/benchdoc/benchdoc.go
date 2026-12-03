@@ -14,6 +14,8 @@ import (
 	"runtime"
 )
 
+// Screen metrics for MultiScreen: Screens screens of SectionsPerScreen
+// sections, each with RowsPerSection rows of CellsPerRow cells.
 const (
 	Screens           = 40
 	SectionsPerScreen = 8
@@ -25,6 +27,8 @@ const (
 	screenColumns    = 10
 )
 
+// Image metrics for ImageHeavy: Boards boards of ImagesPerBoard image fills
+// drawn from DistinctImages generated PNGs.
 const (
 	Boards         = 8
 	ImagesPerBoard = 25 // 200 image fills in all
@@ -40,6 +44,7 @@ const (
 	boardColumns   = 4
 )
 
+// Paths names the files a generator writes.
 type Paths struct {
 	Design  string
 	Library string
@@ -130,7 +135,8 @@ func screen(i int) map[string]any {
 	if i%3 == 2 {
 		theme = "Dark"
 	}
-	kids := []any{header(id)}
+	kids := make([]any, 0, 1+SectionsPerScreen+1)
+	kids = append(kids, header(id))
 	for s := range SectionsPerScreen {
 		kids = append(kids, section(fmt.Sprintf("%s-sec%d", id, s), s))
 	}
@@ -169,10 +175,11 @@ func tabBar(id string) map[string]any {
 }
 
 func section(id string, n int) map[string]any {
-	kids := []any{map[string]any{
+	kids := make([]any, 0, 1+RowsPerSection)
+	kids = append(kids, map[string]any{
 		"id": id + "-title", "type": "text", "content": fmt.Sprintf("Section %d", n),
 		"fontSize": "$ds:text-md", "fontWeight": "600", "fill": "$ds:ink",
-	}}
+	})
 	for r := range RowsPerSection {
 		cells := make([]any, CellsPerRow)
 		for c := range cells {
@@ -266,36 +273,42 @@ func ImageHeavy(dir string) (Paths, error) {
 // writePNG writes a photo-like picture: smooth colour gradients plus
 // per-pixel noise so the encoded file is not trivially small.
 func writePNG(path string, w, h int, seed int64) error {
-	rng := rand.New(rand.NewSource(seed))
+	rng := rand.New(rand.NewSource(seed)) //nolint:gosec // deterministic fixtures need a seeded PRNG, not a CSPRNG
 	im := image.NewNRGBA(image.Rect(0, 0, w, h))
 	r0, g0, b0 := rng.Intn(256), rng.Intn(256), rng.Intn(256)
 	for y := range h {
 		for x := range w {
 			n := rng.Intn(24)
 			im.SetNRGBA(x, y, color.NRGBA{
-				R: uint8((r0 + x*255/w + n) % 256), G: uint8((g0 + y*255/h + n) % 256),
-				B: uint8((b0 + (x+y)*255/(w+h) + n) % 256), A: 255,
+				R: uint8((r0 + x*255/w + n) % 256), G: uint8((g0 + y*255/h + n) % 256), //nolint:gosec // the modulo keeps each channel in byte range
+				B: uint8((b0 + (x+y)*255/(w+h) + n) % 256), A: 255, //nolint:gosec // the modulo keeps each channel in byte range
 			})
 		}
 	}
-	f, err := os.Create(path)
+	f, err := os.Create(path) //nolint:gosec // the caller chooses the output path
 	if err != nil {
-		return err
+		return fmt.Errorf("create %s: %w", path, err)
 	}
 	enc := png.Encoder{CompressionLevel: png.BestSpeed}
 	if err := enc.Encode(f, im); err != nil {
-		f.Close()
-		return err
+		_ = f.Close()
+		return fmt.Errorf("encode %s: %w", path, err)
 	}
-	return f.Close()
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("close %s: %w", path, err)
+	}
+	return nil
 }
 
 func writeJSON(path string, v any) error {
 	data, err := json.Marshal(v)
 	if err != nil {
-		return err
+		return fmt.Errorf("marshal %s: %w", path, err)
 	}
-	return os.WriteFile(path, data, 0o644)
+	if err := os.WriteFile(path, data, 0o644); err != nil { //nolint:gosec // fixture output is meant to be readable
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
 }
 
 // RetainedHeapMB reports how much live heap the value returned by build keeps
@@ -313,5 +326,5 @@ func RetainedHeapMB(build func() any) float64 {
 	collect()
 	runtime.ReadMemStats(&after)
 	runtime.KeepAlive(v)
-	return float64(int64(after.HeapAlloc)-int64(before.HeapAlloc)) / (1 << 20)
+	return (float64(after.HeapAlloc) - float64(before.HeapAlloc)) / (1 << 20)
 }

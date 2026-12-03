@@ -72,11 +72,14 @@ func MissingFont(value string) (family string, missing bool) {
 	return stack[0], true
 }
 
+// MissingFontUse records one font family the document asks for that is not
+// installed, and the ids of the layers using it.
 type MissingFontUse struct {
 	Family  string
 	NodeIDs []string
 }
 
+// Summary renders the use for display, e.g. "Inter · 3 layers".
 func (u MissingFontUse) Summary() string {
 	if len(u.NodeIDs) == 1 {
 		return u.Family + " · 1 layer"

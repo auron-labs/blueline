@@ -97,7 +97,7 @@ func TestExportWEBPDecodesToTheRenderedSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	img, err := webp.Decode(f)
 	if err != nil {
 		t.Fatalf("not a WEBP: %v", err)
@@ -121,13 +121,13 @@ func TestExportSelectionZipNamesLayersUniquely(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer zr.Close()
-	var names []string
+	defer func() { _ = zr.Close() }()
+	names := make([]string, 0, len(zr.File))
 	for _, f := range zr.File {
 		names = append(names, f.Name)
 		rc, _ := f.Open()
 		img, err := webp.Decode(rc)
-		rc.Close()
+		_ = rc.Close()
 		if err != nil {
 			t.Fatalf("%s: %v", f.Name, err)
 		}
@@ -158,8 +158,8 @@ func TestExportSelectionZipSVGAndPNG(t *testing.T) {
 		}
 		rc, _ := zr.File[0].Open()
 		data, _ := io.ReadAll(rc)
-		rc.Close()
-		zr.Close()
+		_ = rc.Close()
+		_ = zr.Close()
 		if len(zr.File) != 2 || !strings.HasSuffix(zr.File[0].Name, "."+format) || !check(data) {
 			t.Errorf("%s zip: %d entries, first %q", format, len(zr.File), zr.File[0].Name)
 		}

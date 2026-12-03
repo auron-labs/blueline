@@ -299,7 +299,7 @@ func (a *editorApp) implementationUntracked(c *ui.Context, key string, icon func
 	ui.Column(c.Key("implementation-untracked-" + key)).FillWidth().Children(func() {
 		a.implementationRow(c, key, icon, title, detail, selectIt)
 		ui.Row(c).FillWidth().Padding(0, 0, 0, 30).Children(func() {
-			b := components.Button(c.Key("implementation-ignore-"+key), "Don’t track", components.ButtonGhost).Label("Don’t track "+title).Padding(0, 4).Height(20)
+			b := components.Button(c.Key("implementation-ignore-"+key), "Don't track", components.ButtonGhost).Label("Don't track "+title).Padding(0, 4).Height(20)
 			if b.Clicked() {
 				a.ignoreImplementation(ignore)
 			}

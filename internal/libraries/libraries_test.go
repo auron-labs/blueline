@@ -114,7 +114,7 @@ func TestMetadataRoundTripAndClone(t *testing.T) {
 		t.Fatal(err)
 	}
 	f, _ := os.Open(path)
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	back, err := ble.Parse(f, filepath.Dir(path))
 	if err != nil {
 		t.Fatal(err)

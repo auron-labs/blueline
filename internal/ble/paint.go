@@ -8,6 +8,7 @@ import (
 	"slices"
 )
 
+// Color is an RGBA colour with 8-bit channels.
 type Color struct{ R, G, B, A uint8 }
 
 // EvalColor resolves a colour value: a hex string, a variable reference, or a
@@ -29,8 +30,10 @@ func EvalColor(d *Document, v any, t Theme) (Color, bool) {
 	return Color{}, false
 }
 
+// PaintKind identifies which kind of paint a Paint holds.
 type PaintKind uint8
 
+// Paint kind values.
 const (
 	SolidPaint PaintKind = iota + 1
 	GradientPaint
@@ -39,11 +42,13 @@ const (
 	ShaderPaint
 )
 
+// GradientStop is one colour stop of a gradient.
 type GradientStop struct {
 	Color Color
 	At    float64
 }
 
+// Paint is a fill or stroke entry resolved for one theme.
 type Paint struct {
 	Kind PaintKind
 	// Index is the entry's position in the fill value, counting disabled ones.

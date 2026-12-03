@@ -16,6 +16,7 @@ package ble
 
 import "math"
 
+// Pt is a point in box pixels, from the box's top-left corner.
 type Pt struct{ X, Y float64 }
 
 func (p Pt) add(q Pt) Pt          { return Pt{p.X + q.X, p.Y + q.Y} }
@@ -26,6 +27,8 @@ func (p Pt) length() float64      { return math.Hypot(p.X, p.Y) }
 func round4(v float64) float64    { return math.Round(v*1e4) / 1e4 }
 func radians(deg float64) float64 { return deg * math.Pi / 180 }
 
+// GradientSpec is a gradient fill's placement: type, centre, size and
+// rotation.
 type GradientSpec struct {
 	Type     string  // linear, radial or angular
 	CenterX  float64 // normalised to the box
@@ -35,6 +38,8 @@ type GradientSpec struct {
 	Rotation float64 // degrees counter-clockwise from up
 }
 
+// ReadGradient reads a gradient paint's placement, with defaults for missing
+// fields.
 func ReadGradient(paint map[string]any) GradientSpec {
 	g := GradientSpec{Type: "linear", CenterX: 0.5, CenterY: 0.5, SizeW: 1, SizeH: 1}
 	if t, _ := paint["gradientType"].(string); t != "" {
@@ -57,6 +62,7 @@ func numberOr(v any, def float64) float64 {
 	return def
 }
 
+// WriteGradient writes a gradient's placement into the paint.
 func WriteGradient(paint map[string]any, g GradientSpec) {
 	paint["center"] = map[string]any{"x": round4(g.CenterX), "y": round4(g.CenterY)}
 	paint["size"] = map[string]any{"width": round4(g.SizeW), "height": round4(g.SizeH)}
@@ -91,12 +97,14 @@ func (g GradientSpec) lineExtent(w, h float64) float64 {
 
 func (g GradientSpec) center(w, h float64) Pt { return Pt{g.CenterX * w, g.CenterY * h} }
 
+// LinearLine returns the gradient line's endpoints for a box of w x h.
 func (g GradientSpec) LinearLine(w, h float64) (start, end Pt) {
 	half := g.direction().scale(g.SizeH * g.lineExtent(w, h) / 2)
 	c := g.center(w, h)
 	return c.sub(half), c.add(half)
 }
 
+// Radii returns the gradient ellipse's radii for a box of w x h.
 func (g GradientSpec) Radii(w, h float64) (rx, ry float64) {
 	return g.SizeW * w / 2, g.SizeH * h / 2
 }
@@ -110,6 +118,7 @@ func (g GradientSpec) EllipsePoint(t, w, h float64) Pt {
 	return g.center(w, h).add(ex.scale(rx * cos)).add(ey.scale(ry * sin))
 }
 
+// Gradient handle kinds.
 const (
 	HandleStart   = "start"  // linear: stop 0
 	HandleEnd     = "end"    // linear: stop 1
@@ -120,6 +129,7 @@ const (
 	HandleStop    = "stop"  // a colour stop along the line or the width axis
 )
 
+// GradientHandle is one draggable point of a gradient on the canvas.
 type GradientHandle struct {
 	Kind  string
 	Index int // stop index for HandleStop
@@ -242,6 +252,7 @@ func CSSLinear(g GradientSpec, w, h float64) (angle, from, to float64) {
 	return angle, 0.5 + start.sub(mid).dot(u)/extent, 0.5 + end.sub(mid).dot(u)/extent
 }
 
+// StopPositions lists a gradient paint's stop positions in order.
 func StopPositions(paint map[string]any) []float64 {
 	stops, _ := paint["colors"].([]any)
 	out := make([]float64, len(stops))

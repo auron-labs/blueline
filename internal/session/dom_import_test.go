@@ -32,7 +32,7 @@ func romlinSession(t *testing.T) *Session {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil { //nolint:gosec // G703: test writes fixtures under t.TempDir
 			t.Fatal(err)
 		}
 	}
@@ -40,7 +40,7 @@ func romlinSession(t *testing.T) *Session {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	doc, err := ble.Parse(f, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -314,10 +314,10 @@ func TestImportDOMCaptureFetchesImagesThePageCouldNotRead(t *testing.T) {
 	png := readCapturePNG(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/ok.png" {
-			w.Write(png)
+			_, _ = w.Write(png)
 			return
 		}
-		w.Write([]byte("not an image"))
+		_, _ = w.Write([]byte("not an image"))
 	}))
 	defer server.Close()
 	payload := `{"root":{"tag":"div","name":"div","w":100,"h":100,"children":[
@@ -355,7 +355,7 @@ func TestFreeSpotIsRightOfExistingContent(t *testing.T) {
 	if x, y := s.FreeSpot(); x != 0 || y != 0 {
 		t.Fatalf("empty canvas spot = %g,%g", x, y)
 	}
-	s.WS.EditSimple("Add", func(d *ble.Document) {
+	_ = s.WS.EditSimple("Add", func(d *ble.Document) {
 		d.AddChild(nil, ble.NewNode("a", "frame", map[string]any{"x": 100.0, "y": 50.0, "width": 300.0, "height": 200.0}))
 	})
 	s.InvalidateLayout()

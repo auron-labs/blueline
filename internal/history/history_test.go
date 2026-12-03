@@ -150,7 +150,7 @@ func TestPruneThinsOldVersionsAndRemovesUnreferencedSnapshots(t *testing.T) {
 	f.now = now
 	f.record("current", BeforeRestore)
 
-	var got []string
+	got := make([]string, 0, len(f.list()))
 	for _, v := range f.list() {
 		b, err := f.store.Read(f.path, v)
 		if err != nil {

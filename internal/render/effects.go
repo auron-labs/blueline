@@ -22,14 +22,14 @@ func (st *drawState) effectEnabled(m map[string]any, t ble.Theme) bool {
 	return err != nil || !ok || b
 }
 
-func (st *drawState) effectNum(v any, t ble.Theme, def float64) float64 {
+func (st *drawState) effectNum(v any, t ble.Theme) float64 {
 	v, err := st.d.Eval(v, t)
 	if err != nil {
-		return def
+		return 0
 	}
 	f, ok := ble.Number(v)
 	if !ok {
-		return def
+		return 0
 	}
 	return f
 }
@@ -62,10 +62,10 @@ func (st *drawState) effects(p *ui.Painter, e *ble.Expanded, r ui.Rect, t ble.Th
 			}
 			var ox, oy float64
 			if o, ok := m["offset"].(map[string]any); ok {
-				ox, oy = st.effectNum(o["x"], t, 0), st.effectNum(o["y"], t, 0)
+				ox, oy = st.effectNum(o["x"], t), st.effectNum(o["y"], t)
 			}
 			ox, oy = float64(st.px(ox)), float64(st.px(oy))
-			blur := float64(st.px(st.effectNum(m["blur"], t, 0)))
+			blur := float64(st.px(st.effectNum(m["blur"], t)))
 			c, ok := EvalColor(st.d, cmp.Or(m["color"], "#00000040"), t)
 			if !ok {
 				c = ui.RGBA(0, 0, 0, 0.2510)
@@ -73,12 +73,12 @@ func (st *drawState) effects(p *ui.Painter, e *ble.Expanded, r ui.Rect, t ble.Th
 			if inner {
 				st.innerShadow(p, r, float32(radius), float32(ox), float32(oy), float32(blur), WithAlpha(c, opacity))
 			} else {
-				spread := st.px(st.effectNum(m["spread"], t, 0))
+				spread := st.px(st.effectNum(m["spread"], t))
 				p.Shadow(r, float32(radius), float32(ox), float32(oy), float32(blur), spread, WithAlpha(c, opacity))
 			}
 		case ble.EffectBackgroundBlur:
 			if !inner {
-				st.backgroundBlur(p, n, r, corners, st.effectNum(m["radius"], t, 0))
+				st.backgroundBlur(p, n, r, corners, st.effectNum(m["radius"], t))
 			}
 		case ble.EffectShader:
 			if inner {
@@ -108,7 +108,7 @@ func (st *drawState) layerBlurSigma(e *ble.Expanded, t ble.Theme) float64 {
 	sigma := 0.0
 	for _, m := range st.effectMaps(e.Node, t) {
 		if ble.EffectKind(m) == ble.EffectLayerBlur {
-			sigma += ble.BlurSigma(max(0, st.effectNum(m["radius"], t, 0)))
+			sigma += ble.BlurSigma(max(0, st.effectNum(m["radius"], t)))
 		}
 	}
 	return sigma
@@ -272,9 +272,9 @@ func (st *drawState) overflow(e *ble.Expanded, t ble.Theme) float64 {
 		}
 		var ox, oy float64
 		if o, ok := m["offset"].(map[string]any); ok {
-			ox, oy = st.effectNum(o["x"], t, 0), st.effectNum(o["y"], t, 0)
+			ox, oy = st.effectNum(o["x"], t), st.effectNum(o["y"], t)
 		}
-		reach = max(reach, math.Abs(ox)+math.Abs(oy)+st.effectNum(m["blur"], t, 0)+max(st.effectNum(m["spread"], t, 0), 0))
+		reach = max(reach, math.Abs(ox)+math.Abs(oy)+st.effectNum(m["blur"], t)+max(st.effectNum(m["spread"], t), 0))
 	}
 	return reach
 }

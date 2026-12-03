@@ -33,7 +33,7 @@ func Apply() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, shell, shellArgs(shell)...)
+	cmd := exec.CommandContext(ctx, shell, shellArgs(shell)...) //nolint:gosec // G204: runs the user's login shell on purpose
 	cmd.Stdin = nil
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
@@ -47,7 +47,7 @@ func Apply() {
 	}
 	for _, key := range []string{"PATH", "LANG", "LC_ALL", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"} {
 		if v, ok := env[key]; ok && v != "" {
-			os.Setenv(key, v)
+			_ = os.Setenv(key, v)
 		}
 	}
 }

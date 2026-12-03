@@ -99,7 +99,7 @@ func TestCSSLinearMatchesDefaultAndOffsets(t *testing.T) {
 		t.Errorf("half size = %v..%v", from, to)
 	}
 	g.CenterX = 0.75 // the whole line slides along its direction (leftwards, so it moves away from the tail)
-	if _, from, to := CSSLinear(g, w, h); !near(from, 0.25-0.25) || !near(to, 0.75-0.25) {
+	if _, from, to := CSSLinear(g, w, h); !near(from, 0) || !near(to, 0.5) {
 		t.Errorf("shifted = %v..%v", from, to)
 	}
 }

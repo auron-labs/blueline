@@ -65,7 +65,7 @@ func variables(tokens []contractToken) obj {
 }
 
 func contract(tokens []contractToken) []any {
-	out := []any{}
+	out := make([]any, 0, len(tokens))
 	for _, t := range tokens {
 		out = append(out, obj{"name": t.name, "type": t.vtype, "description": t.description})
 	}
@@ -94,7 +94,7 @@ func frame(id, name string, props obj, children ...obj) obj {
 }
 
 func withChildren(n obj, children []obj) obj {
-	kids := []any{}
+	kids := make([]any, 0, len(children))
 	for _, c := range children {
 		kids = append(kids, c)
 	}
@@ -141,7 +141,7 @@ func buttons() []obj {
 		gap          int
 	}
 	sizes := []size{{"sm", "Small", 32, 12, 6}, {"md", "Default", 36, 16, 8}, {"lg", "Large", 40, 24, 8}}
-	var out []obj
+	out := make([]obj, 0, len(sizes)*len(variants))
 	for row, v := range variants {
 		x := 0
 		for _, s := range sizes {
@@ -199,7 +199,7 @@ func badges() []obj {
 		{"outline", "Outline", "", "foreground", "border"},
 		{"destructive", "Destructive", "destructive", "destructive-foreground", ""},
 	}
-	var out []obj
+	out := make([]obj, 0, len(variants))
 	for i, v := range variants {
 		id := "badge-" + v.id
 		props := obj{
@@ -293,7 +293,7 @@ func dialog() obj {
 }
 
 func shadcnParts() []obj {
-	var all []obj
+	all := make([]obj, 0, 32)
 	all = append(all, buttons()...)
 	all = append(all, inputs()...)
 	all = append(all, card())
@@ -307,8 +307,9 @@ func shadcnParts() []obj {
 
 // Build is the starter library: sealed at revision 1 with its content hash.
 func (s Starter) Build() (*ble.Document, error) {
-	kids := []any{}
-	for _, c := range s.parts() {
+	parts := s.parts()
+	kids := make([]any, 0, len(parts))
+	for _, c := range parts {
 		kids = append(kids, c)
 	}
 	raw, err := json.Marshal(obj{
@@ -326,7 +327,7 @@ func (s Starter) Build() (*ble.Document, error) {
 		"children":  kids,
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("build %s: %w", s.Name, err)
 	}
 	doc, err := ble.Parse(bytes.NewReader(raw), "")
 	if err != nil {

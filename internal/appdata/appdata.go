@@ -65,9 +65,9 @@ func MoveHistory(legacy string) error {
 func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".blueline-*")
 	if err != nil {
-		return err
+		return fmt.Errorf("create temp file: %w", err)
 	}
-	defer os.Remove(f.Name())
+	defer func() { _ = os.Remove(f.Name()) }()
 	_, err = f.Write(data)
 	if err == nil {
 		err = f.Sync()
@@ -79,7 +79,10 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 		err = os.Chmod(f.Name(), perm)
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("write file: %w", err)
 	}
-	return os.Rename(f.Name(), path)
+	if err := os.Rename(f.Name(), path); err != nil {
+		return fmt.Errorf("replace file: %w", err)
+	}
+	return nil
 }

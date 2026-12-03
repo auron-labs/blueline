@@ -26,7 +26,7 @@ func parseFixture(t *testing.T, name string) *ble.Document {
 	return d
 }
 
-func writeSystemFixture(t *testing.T, dir, name string) string {
+func writeSystemFixture(t *testing.T, dir, name string) string { //nolint:unparam // callers pass the system name for readability
 	t.Helper()
 	d := ble.NewDesignSystem(name)
 	d.Themes = map[string][]string{"mode": {"Cabinet", "Console"}}

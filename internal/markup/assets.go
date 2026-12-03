@@ -6,7 +6,7 @@ package markup
 
 import (
 	"bytes"
-	"crypto/sha1"
+	"crypto/sha1" //nolint:gosec // G505: content hash for asset naming, not a security primitive
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -60,7 +60,7 @@ func (a *htmlAssets) add(file string) (src string, w, h int, err error) {
 // addPNG references rendered image data, named by its content so the same
 // pixels are stored once.
 func (a *htmlAssets) addPNG(data []byte) string {
-	sum := sha1.Sum(data)
+	sum := sha1.Sum(data) //nolint:gosec // G401: content hash for asset naming, not a security primitive
 	name := fmt.Sprintf("mesh-%x.png", sum[:5])
 	if known, ok := a.added[name]; ok {
 		return known.src
@@ -76,7 +76,7 @@ func (a *htmlAssets) addPNG(data []byte) string {
 }
 
 func (a *htmlAssets) read(file string) htmlAsset {
-	data, err := os.ReadFile(file)
+	data, err := os.ReadFile(file) //nolint:gosec // G304: file is an image path resolved from the document
 	if err != nil {
 		return htmlAsset{err: fmt.Errorf("%s: %w", filepath.Base(file), unwrapPathError(err))}
 	}

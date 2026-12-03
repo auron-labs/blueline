@@ -11,8 +11,10 @@ package ble
 
 import "math"
 
+// Affine is an image crop's 2D transform [a b c d tx ty].
 type Affine [6]float64
 
+// IdentityCrop is the transform that crops nothing.
 var IdentityCrop = Affine{1, 0, 0, 1, 0, 0}
 
 // ReadCrop reads an image fill's `transform`, or the identity when it is
@@ -36,6 +38,7 @@ func ReadCrop(v any) Affine {
 	return t
 }
 
+// Value returns the transform as a JSON-ready list.
 func (t Affine) Value() []any {
 	out := make([]any, len(t))
 	for i, f := range t {

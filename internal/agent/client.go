@@ -9,8 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	_ "image/jpeg"
-	_ "image/png"
+	_ "image/jpeg" // registers the JPEG decoder for attached reference images
+	_ "image/png"  // registers the PNG decoder for attached reference images
 	"io"
 	"os"
 	"os/exec"
@@ -27,6 +27,7 @@ const (
 	summaryLimit       = 1 << 20
 )
 
+// Instructions is the system prompt every agent session starts with.
 const Instructions = `You are Blueline's design agent. You work in the user's open Blueline project by calling the blueline MCP tools. Do not reply with a document; make the changes with tools, then summarise them.
 
 Workflow: call read_skill before your first edit; it is a short index, and its execute.md covers ordinary layer edits, so read the other files it names only when your task reaches their topic. Composing a new screen or reworking one always reaches craft.md and the platform file it names: read both before you build, however detailed the request is. Each request starts with the current design, its project and its design system; get_app_state and list_designs give the rest when you need it. Read an attached design system once with get_style {name:"document", filePath}. Change designs with execute {filePath, input, description}; each call is validated and undoable, and a failed call changes nothing.
@@ -63,9 +64,9 @@ func (b *cappedAgentLog) Write(p []byte) (int, error) {
 func runAgent(ctx context.Context, executable string, req Request) (string, error) {
 	dir, err := os.MkdirTemp("", "blueline-agent-")
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("create agent work dir: %w", err)
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 	out := filepath.Join(dir, "response.txt")
 	model := req.Model
 	if model == "" {
@@ -88,7 +89,7 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 		}
 		path := filepath.Join(dir, fmt.Sprintf("reference-%d.%s", i, format))
 		if err = os.WriteFile(path, data, 0o600); err != nil {
-			return "", err
+			return "", fmt.Errorf("write reference image: %w", err)
 		}
 		args = append(args, "--image", path)
 	}
@@ -97,17 +98,17 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 		args = append(args, "resume", req.SessionID)
 	}
 	args = append(args, "-")
-	cmd := exec.CommandContext(ctx, executable, args...)
+	cmd := exec.CommandContext(ctx, executable, args...) //nolint:gosec // G204: runs the agent CLI the provider check resolved
 	cmd.Dir, cmd.Stdin = req.Dir, strings.NewReader(req.text(resuming, true))
 	isolateAgentProcess(cmd)
 	var diagnostics cappedAgentLog
 	cmd.Stderr = &diagnostics
 	events, err := cmd.StdoutPipe()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("pipe agent events: %w", err)
 	}
 	if err = cmd.Start(); err != nil {
-		return "", fmt.Errorf("Codex: %w", err)
+		return "", fmt.Errorf("Codex: %w", err) //nolint:staticcheck // ST1005: Codex is a proper noun
 	}
 	reported := false
 	emit := func(e Event) {
@@ -120,7 +121,7 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 	err = errors.Join(cmd.Wait(), readErr)
 	if err != nil {
 		if ctx.Err() != nil {
-			return "", ctx.Err()
+			return "", ctx.Err() //nolint:wrapcheck // context errors stay unwrapped so callers can match them
 		}
 		if resuming && !reported {
 			// The thread is gone; the conversation carries on in a new one that is told what was said.
@@ -128,10 +129,10 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 			return runAgent(ctx, executable, req)
 		}
 		details := strings.TrimSpace(strings.Join(append(failures, diagnostics.String()), "\n"))
-		return "", fmt.Errorf("Codex: %w\n%s", err, details)
+		return "", fmt.Errorf("Codex: %w\n%s", err, details) //nolint:staticcheck // ST1005: Codex is a proper noun
 	}
 	if ctx.Err() != nil {
-		return "", ctx.Err()
+		return "", ctx.Err() //nolint:wrapcheck // context errors stay unwrapped so callers can match them
 	}
 	raw, err := readAgentFile(out, summaryLimit)
 	if err != nil {
@@ -156,14 +157,14 @@ func readAgentImage(path string) ([]byte, string, error) {
 }
 
 func readAgentFile(path string, limit int64) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // G304: opens the file the caller named
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open agent file: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read agent file: %w", err)
 	}
 	if int64(len(data)) > limit {
 		return nil, fmt.Errorf("file exceeds %d MiB", limit>>20)

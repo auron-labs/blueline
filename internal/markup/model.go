@@ -311,6 +311,8 @@ func (b *htmlBuilder) paintColor(paint ble.Paint, t ble.Theme) (htmlColor, bool)
 		}
 		first, _ := stops[0].(map[string]any)
 		raw = first["color"]
+	case ble.ImagePaint, ble.MeshPaint, ble.ShaderPaint:
+		return htmlColor{}, false
 	default:
 		return htmlColor{}, false
 	}
@@ -397,7 +399,7 @@ func (b *htmlBuilder) fixedSize(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble
 	}
 }
 
-func (b *htmlBuilder) hasFlowChildren(e *ble.Expanded, t ble.Theme) bool {
+func (b *htmlBuilder) hasFlowChildren(e *ble.Expanded, _ ble.Theme) bool {
 	for _, k := range e.Children {
 		if _, ok := b.layout.Boxes[k]; ok && !layoutPositionAbsolute(b.doc, k.Node, b.doc.ThemeAt(k)) {
 			return true
@@ -769,7 +771,7 @@ func (b *htmlBuilder) fontWeight(n *ble.Node, t ble.Theme) cssVal {
 	return cssVal{Text: fmtNum(w), Num: w}
 }
 
-func (b *htmlBuilder) icon(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme) {
+func (b *htmlBuilder) icon(el *htmlElem, e *ble.Expanded, _ ble.Rect, t ble.Theme) {
 	d, n := b.doc, e.Node
 	name, _ := d.EvalStr(n, "icon", t)
 	library, _ := d.EvalStr(n, "library", t)
@@ -812,8 +814,9 @@ func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Th
 	switch n.Type {
 	case "polygon":
 		count, _ := d.EvalNum(n, "polygonCount", t)
-		var pts []string
-		for _, v := range ble.PolygonVertices(count, ble.Rect{W: r.W, H: r.H}) {
+		verts := ble.PolygonVertices(count, ble.Rect{W: r.W, H: r.H})
+		pts := make([]string, 0, len(verts))
+		for _, v := range verts {
 			pts = append(pts, fmt.Sprintf("%s,%s", fmtNum(v.X), fmtNum(v.Y)))
 		}
 		el.attr("viewBox", fmt.Sprintf("0 0 %s %s", fmtNum(r.W), fmtNum(r.H)))
@@ -865,8 +868,8 @@ func (b *htmlBuilder) vectorStroke(el *htmlElem, n *ble.Node, t ble.Theme) {
 		}
 		el.set("stroke", c.Text)
 		el.set("stroke-width", fmtNum(w.Num))
-		if cap, _ := b.doc.StrokeLinecap(n, t); cap == "round" || cap == "square" {
-			el.set("stroke-linecap", cap)
+		if lineCap, _ := b.doc.StrokeLinecap(n, t); lineCap == "round" || lineCap == "square" {
+			el.set("stroke-linecap", lineCap)
 		}
 		if join, _ := b.doc.StrokeLinejoin(n, t); join == "round" || join == "bevel" {
 			el.set("stroke-linejoin", join)

@@ -237,12 +237,12 @@ func (a *editorApp) startPick(forShot bool) {
 			return
 		}
 		if forShot {
-			shot, err := a.panePage().Capture(context.Background(), toolhost.ShotElement, fmt.Sprintf("window[%q].el", token))
+			shot, err := a.panePage().Capture(context.WithoutCancel(ctx), toolhost.ShotElement, fmt.Sprintf("window[%q].el", token))
 			forgetPick(page, token)
-			a.win.Update(func() { a.endPick(token, a.placeShot(shot, err)) })
+			a.win.Update(func() { a.endPick(token, a.placeShot(shot, err)) }) //nolint:contextcheck // runs on the UI thread; the pick's ctx cannot cross
 			return
 		}
-		a.win.Update(func() {
+		a.win.Update(func() { //nolint:contextcheck // runs on the UI thread; the pick's ctx cannot cross
 			if b.pickToken != token || !b.picking {
 				go forgetPick(page, token)
 				return
@@ -297,7 +297,7 @@ func pickElement(ctx context.Context, page *mygo.Page, token string) (picked boo
 		state, err := mygo.EvalAs[string](page, fmt.Sprintf("(window[%q] && window[%q].state) || ''", token, token))
 		switch {
 		case err != nil || state == "":
-			return false, errors.New("The page changed before an element was picked.")
+			return false, errors.New("the page changed before an element was picked")
 		case state == "picked":
 			return true, nil
 		case state == "cancelled":

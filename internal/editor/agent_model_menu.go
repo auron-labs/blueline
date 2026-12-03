@@ -8,6 +8,7 @@ import (
 	"blueline/internal/agent"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/auron-labs/mygo-framework/v2/onevra/components"
@@ -194,7 +195,7 @@ func (a *editorApp) modelMenu(c *ui.Context, chip, composer ui.Element) {
 				search := components.TextBox(c.Key("model-search"), &p.modelQuery, components.TextBoxOptions{LeadingIcon: lucide.Search()})
 				search.Background(colors.raised).Border(1, colors.strong).Height(28).FontSize(14).Placeholder("Search models").Label("Search models").
 					OnTextKey(func(k ui.TextKey) bool {
-						switch k.Key {
+						switch k.Key { //nolint:exhaustive // only the navigation keys are handled here
 						case ui.KeyDown:
 							p.modelCursor, p.modelReveal = min(p.modelCursor+1, len(rows)-1), true
 						case ui.KeyUp:
@@ -226,7 +227,7 @@ func (a *editorApp) modelMenu(c *ui.Context, chip, composer ui.Element) {
 						if section.title != "" {
 							ui.Row(c).FillWidth().Padding(2, 8).AlignItems(ui.Center).Children(func() {
 								components.Text(c, section.title).FontSize(14).FontWeight(500).TextColor(colors.text).Grow(1).SingleLine()
-								components.Text(c, fmt.Sprint(section.count)).FontSize(12).TextColor(colors.tertiary)
+								components.Text(c, strconv.Itoa(section.count)).FontSize(12).TextColor(colors.tertiary)
 							})
 						}
 						for _, m := range section.models {

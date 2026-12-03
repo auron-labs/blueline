@@ -4,10 +4,14 @@ package ble
 // imported design system ("$alias:token"), the consumer-side counterpart of
 // RenameVariable.
 
+// QualifiedUse counts where a design binds to one qualified token reference.
 type QualifiedUse struct{ Nodes, Variables int }
 
+// Total returns the number of bindings counted.
 func (u QualifiedUse) Total() int { return u.Nodes + u.Variables }
 
+// ImportAliases returns the aliases under which the document imports the file
+// at path.
 func (d *Document) ImportAliases(path string) []string {
 	path = CanonicalDocumentPath(path)
 	var aliases []string

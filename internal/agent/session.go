@@ -48,7 +48,7 @@ type acpSession struct {
 	*keptSession
 	provider   Provider
 	process    *stdio.ClientProcess
-	processCtx context.Context
+	processCtx context.Context //nolint:containedctx // the process context lives for the whole agent session, not one request
 	client     *agentACPClient
 	id         acp.SessionId
 	images     bool // the agent accepts reference images
@@ -103,7 +103,7 @@ func CloseAllSessions() {
 
 func runACPAgent(ctx context.Context, provider Provider, req Request) (reply string, err error) {
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return "", err //nolint:wrapcheck // context errors stay unwrapped so callers can match them
 	}
 	var images []acp.ContentBlock
 	for _, image := range req.Images {
@@ -132,7 +132,7 @@ func runACPAgent(ctx context.Context, provider Provider, req Request) (reply str
 func acquireSession(ctx context.Context, provider Provider, req Request) (*acpSession, error) {
 	fingerprint := sessionFingerprint(provider, req)
 	if req.Conversation != "" {
-		k, err := takeSession(req.Conversation, fingerprint)
+		k, err := takeSession(ctx, req.Conversation, fingerprint)
 		if err != nil {
 			return nil, err
 		}
@@ -146,7 +146,8 @@ func acquireSession(ctx context.Context, provider Provider, req Request) (*acpSe
 		return nil, err
 	}
 	s := &acpSession{provider: provider, process: process, processCtx: processCtx, client: client}
-	s.keptSession = &keptSession{value: s, fingerprint: fingerprint, key: req.Conversation, stop: stop,
+	s.keptSession = &keptSession{
+		value: s, fingerprint: fingerprint, key: req.Conversation, stop: stop,
 		gone: func() bool {
 			select {
 			case <-process.Connection.Done():
@@ -154,7 +155,8 @@ func acquireSession(ctx context.Context, provider Provider, req Request) (*acpSe
 			default:
 				return false
 			}
-		}}
+		},
+	}
 	if err := s.open(ctx, req); err != nil {
 		return nil, stop(ctx, err)
 	}
@@ -175,12 +177,12 @@ func (k *keptSession) keep() {
 
 // takeSession marks the kept session of key as running a turn. A session that
 // no longer matches the request, or whose process has gone, is ended instead.
-func takeSession(key, fingerprint string) (*keptSession, error) {
+func takeSession(ctx context.Context, key, fingerprint string) (*keptSession, error) {
 	sessions.Lock()
 	s := sessions.kept[key]
 	if s == nil {
 		sessions.Unlock()
-		return nil, nil
+		return nil, nil //nolint:nilnil // a nil session with no error means the conversation has no live session
 	}
 	if s.busy {
 		sessions.Unlock()
@@ -196,8 +198,8 @@ func takeSession(key, fingerprint string) (*keptSession, error) {
 	}
 	delete(sessions.kept, key)
 	sessions.Unlock()
-	_ = s.stop(context.Background(), nil)
-	return nil, nil
+	_ = s.stop(context.WithoutCancel(ctx), nil)
+	return nil, nil //nolint:nilnil // a nil session with no error means the conversation has no live session
 }
 
 func sessionFingerprint(provider Provider, req Request) string {
@@ -205,8 +207,10 @@ func sessionFingerprint(provider Provider, req Request) string {
 	for _, key := range slices.Sorted(maps.Keys(req.Tools.Env)) {
 		env = append(env, key+"="+req.Tools.Env[key])
 	}
-	return strings.Join(append([]string{provider.Name, provider.executable, strings.Join(provider.args, " "), req.Dir, req.Model, req.Effort,
-		req.Tools.Command, strings.Join(req.Tools.Args, " "), strings.Join(req.Tools.Tools, " ")}, env...), "\x00")
+	return strings.Join(append([]string{
+		provider.Name, provider.executable, strings.Join(provider.args, " "), req.Dir, req.Model, req.Effort,
+		req.Tools.Command, strings.Join(req.Tools.Args, " "), strings.Join(req.Tools.Tools, " "),
+	}, env...), "\x00")
 }
 
 // open starts the session: the conversation's earlier one when the agent can
@@ -346,7 +350,7 @@ func (s *acpSession) prompt(ctx context.Context, req Request, images []acp.Conte
 	conn := s.process.Connection
 	promptDone, cancelDone := make(chan struct{}), make(chan struct{})
 	var cancelErr error
-	go func() {
+	go func() { //nolint:gosec // G118: the cancel notification must be sent even after the turn's contexts are done
 		defer errorreport.RecoverAndRepanicWithTags("acpSession.prompt", "agent")
 		defer close(cancelDone)
 		select {
@@ -357,7 +361,7 @@ func (s *acpSession) prompt(ctx context.Context, req Request, images []acp.Conte
 		// Drain the original prompt response; canceling its RPC context sends a different notification.
 		cancelCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
-		cancelErr = conn.Cancel(cancelCtx, acp.CancelNotification{SessionId: s.id})
+		cancelErr = conn.Cancel(cancelCtx, acp.CancelNotification{SessionId: s.id}) //nolint:contextcheck // the cancel must reach the agent even after the turn's context is done
 		if cancelErr == nil {
 			select {
 			case <-promptDone:
@@ -367,7 +371,7 @@ func (s *acpSession) prompt(ctx context.Context, req Request, images []acp.Conte
 		}
 		cancelErr = errors.Join(cancelErr, conn.Close())
 	}()
-	response, err := conn.Prompt(s.processCtx, acp.PromptRequest{SessionId: s.id, Prompt: blocks})
+	response, err := conn.Prompt(s.processCtx, acp.PromptRequest{SessionId: s.id, Prompt: blocks}) //nolint:contextcheck // the process context governs the connection; promptCtx drives cancellation separately
 	close(promptDone)
 	<-cancelDone
 	if promptCtx.Err() != nil {
@@ -389,15 +393,15 @@ func (s *acpSession) prompt(ctx context.Context, req Request, images []acp.Conte
 // release ends a turn. A session that can take another is kept for its
 // conversation until it has been idle too long; any other ends with the turn,
 // and err is annotated with the provider and its diagnostics.
-func (s *keptSession) release(ctx context.Context, keep bool, err error) error {
-	if s.key != "" {
+func (k *keptSession) release(ctx context.Context, keep bool, err error) error {
+	if k.key != "" {
 		sessions.Lock()
-		keep = keep && !s.closing
-		s.busy = false
+		keep = keep && !k.closing
+		k.busy = false
 		if keep {
-			s.idle = time.AfterFunc(idleTimeout, func() { s.expire() })
-		} else if sessions.kept[s.key] == s {
-			delete(sessions.kept, s.key)
+			k.idle = time.AfterFunc(idleTimeout, func() { k.expire() }) //nolint:contextcheck // the idle timer outlives the turn'k context
+		} else if sessions.kept[k.key] == k {
+			delete(sessions.kept, k.key)
 		}
 		sessions.Unlock()
 	} else {
@@ -407,26 +411,26 @@ func (s *keptSession) release(ctx context.Context, keep bool, err error) error {
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		return err
+		return err //nolint:wrapcheck // context errors stay unwrapped so callers can match them
 	}
-	return s.stop(ctx, err)
+	return k.stop(ctx, err)
 }
 
 // expire ends the session if it is still waiting for a turn.
-func (s *keptSession) expire() {
+func (k *keptSession) expire() {
 	sessions.Lock()
-	if s.busy || sessions.kept[s.key] != s {
+	if k.busy || sessions.kept[k.key] != k {
 		sessions.Unlock()
 		return
 	}
-	delete(sessions.kept, s.key)
+	delete(sessions.kept, k.key)
 	sessions.Unlock()
-	_ = s.stop(context.Background(), nil)
+	_ = k.stop(context.Background(), nil)
 }
 
 // WorkDir is where agents run for a project folder: the git repository that
 // holds it, so the agent sees the same project files and guidance the
-// repository's own tools do, or the folder itself when there is none.
+// repository'k own tools do, or the folder itself when there is none.
 func WorkDir(dir string) string {
 	if dir == "" {
 		return dir

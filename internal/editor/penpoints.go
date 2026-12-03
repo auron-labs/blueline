@@ -120,7 +120,6 @@ func geoToPen(g *render.Geometry) (pts []penPoint, closed bool, ok bool) {
 			end := P{float64(c.Pts[4]), float64(c.Pts[5])}
 			pts[len(pts)-1].C2 = &c1
 			pts = append(pts, penPoint{P: end, C1: &c2})
-			cur = end
 		case 'Z':
 			closed = true
 		default:
@@ -289,7 +288,7 @@ func (cv *canvas) writeBackPoints(label string) {
 	pts, closed := cv.pathEdit.pts, cv.pathEdit.closed
 	r := penBounds(pts)
 	o := cv.parentOrigin(e)
-	cv.WS.EditSimple(label, func(d *ble.Document) {
+	_ = cv.WS.EditSimple(label, func(d *ble.Document) {
 		n := e.Node
 		if tgt := d.Find(n.ID); tgt != nil {
 			n = tgt

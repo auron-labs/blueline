@@ -67,23 +67,23 @@ func (a *editorApp) availableSkills(filter string) []agentSkill {
 // skillInstructions reads the skill's instructions for one request, fresh
 // from disk for project and added skills.
 func (a *editorApp) skillInstructions(s agentSkill) (string, error) {
-	switch s.kind {
+	switch s.kind { //nolint:exhaustive // the remaining kinds return an error below
 	case bundledSkill:
 		return toolhost.ReadSkill(s.path), nil
 	case projectSkill:
 		project := a.activeProject()
 		if project == nil {
-			return "", errors.New("This design is not in a project, so there is no project guidance.")
+			return "", errors.New("this design is not in a project, so there is no project guidance")
 		}
 		text, err := toolhost.ProjectGuidance(*project)
 		if err != nil {
-			return "", fmt.Errorf("The project guidance could not be read: %w. Remove it from this request or restore .blueline/SKILL.md.", err)
+			return "", fmt.Errorf("the project guidance could not be read: %w. Remove it from this request or restore .blueline/SKILL.md", err)
 		}
 		return text, nil
 	}
 	text, err := toolhost.ReadSkillFile(s.path)
 	if err != nil {
-		return "", fmt.Errorf("The skill %q could not be read from %s: %w. Restore the file, or remove the skill from the menu.", s.name, s.path, err)
+		return "", fmt.Errorf("the skill %q could not be read from %s: %w. Restore the file, or remove the skill from the menu", s.name, s.path, err)
 	}
 	return addedSkillNotice + text, nil
 }
@@ -104,7 +104,7 @@ func (a *editorApp) skillPrompt(s *agentSkill) (string, error) {
 func resolveSkillFile(chosen string) (string, error) {
 	info, err := os.Stat(chosen)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("stat skill path: %w", err)
 	}
 	if info.IsDir() {
 		chosen = filepath.Join(chosen, "SKILL.md")
@@ -113,9 +113,13 @@ func resolveSkillFile(chosen string) (string, error) {
 		}
 	}
 	if filepath.Base(chosen) != "SKILL.md" || !info.Mode().IsRegular() {
-		return "", errors.New("Choose a SKILL.md file, or a folder that contains one.")
+		return "", errors.New("choose a SKILL.md file, or a folder that contains one")
 	}
-	return filepath.Abs(chosen)
+	abs, err := filepath.Abs(chosen)
+	if err != nil {
+		return "", fmt.Errorf("resolve skill path: %w", err)
+	}
+	return abs, nil
 }
 
 func addSkill(chosen string) (agentSkill, error) {
@@ -167,7 +171,7 @@ func (a *editorApp) skillMenuKey(k ui.TextKey) bool {
 	}
 	query, _ := p.slashQuery()
 	choices := a.availableSkills(query)
-	switch k.Key {
+	switch k.Key { //nolint:exhaustive // every other key types into the query
 	case ui.KeyDown:
 		p.skillIndex = min(p.skillIndex+1, len(choices)-1)
 	case ui.KeyUp:

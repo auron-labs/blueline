@@ -40,7 +40,7 @@ func TestMissingFontIsDownloadedCachedAndRegistered(t *testing.T) {
 			fmt.Fprintf(w, "@font-face {\n  font-family: 'Blueline Test Sans';\n  font-style: normal;\n  font-weight: 500;\n  src: url(%s/file.ttf) format('truetype');\n}\n", server.URL)
 		case "/file.ttf":
 			fileRequests.Add(1)
-			w.Write(goregular.TTF)
+			_, _ = w.Write(goregular.TTF)
 		}
 	}))
 	defer server.Close()
@@ -75,7 +75,7 @@ func TestUnservedFontStaysMissingAndIsNotRetried(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 		http.Error(w, "no such family", http.StatusBadRequest)
 	}))
@@ -117,7 +117,7 @@ func TestFailedDownloadIsRetriedAfterTheDelay(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
 	}))

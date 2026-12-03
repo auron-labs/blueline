@@ -113,9 +113,9 @@ func (cv *canvas) drawCommentPins(p *ui.Painter, r ui.Rect) {
 	}
 }
 
-func (s *canvas) commentsCount() int {
+func (cv *canvas) commentsCount() int {
 	n := 0
-	for _, c := range s.Doc.Comments() {
+	for _, c := range cv.Doc.Comments() {
 		if !c.Resolved {
 			n++
 		}
@@ -123,17 +123,17 @@ func (s *canvas) commentsCount() int {
 	return n
 }
 
-func (s *canvas) commentWhere(c ble.Comment) string {
+func (cv *canvas) commentWhere(c ble.Comment) string {
 	switch {
 	case c.NodeID == "":
 		if c.Point != nil {
 			return "On the canvas"
 		}
 		return "On the design"
-	case s.commentDetached(c):
+	case cv.commentDetached(c):
 		return "Layer removed"
 	}
-	return "On " + s.CommentLayer(c.NodeID).Name()
+	return "On " + cv.CommentLayer(c.NodeID).Name()
 }
 
 func (a *editorApp) commentsPanel(c *ui.Context) {

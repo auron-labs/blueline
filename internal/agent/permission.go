@@ -8,14 +8,19 @@ import (
 	acp "github.com/caelis-labs/acp-go-sdk"
 )
 
+// Decision is how the user answered a permission request.
 type Decision int
 
 const (
+	// Deny declines the request; the agent may report it and move on.
 	Deny Decision = iota
+	// AllowOnce permits this one action.
 	AllowOnce
-	AllowAlways // the rest of the turn
+	// AllowAlways permits the rest of the turn.
+	AllowAlways
 )
 
+// Permission describes what an agent wants to do.
 type Permission struct {
 	Title     string // what the agent wants to do, for example "Run a command"
 	Kind      string // the tool kind: execute, edit, delete, ...
@@ -24,6 +29,7 @@ type Permission struct {
 	Parent    string // ID of the sub-agent call that asks, if a sub-agent does
 }
 
+// Permit asks the user to decide on a permission request.
 type Permit func(ctx context.Context, p Permission) (Decision, error)
 
 // RequestPermission answers an agent's permission request. Blueline's own tools
@@ -52,13 +58,13 @@ func (c *agentACPClient) RequestPermission(_ context.Context, req acp.RequestPer
 		return cancelled, nil
 	}
 	permission := describePermission(req)
-	decision, err := permit(ctx, permission)
+	decision, err := permit(ctx, permission) //nolint:contextcheck // the turn context governs; the ACP request ctx is not used here
 	if err != nil {
-		return cancelled, nil
+		return cancelled, nil //nolint:nilerr // a failed prompt cancels the request without failing the turn
 	}
 	var response acp.RequestPermissionResponse
-	ok := false
-	switch decision {
+	var ok bool
+	switch decision { //nolint:exhaustive // Deny and anything else decline
 	case AllowAlways:
 		response, ok = selected(acp.PermissionOptionKindAllowAlways, acp.PermissionOptionKindAllowOnce)
 	case AllowOnce:

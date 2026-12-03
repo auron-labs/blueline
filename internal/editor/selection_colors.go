@@ -59,7 +59,7 @@ func (s *canvas) gatherSelectionColors(sel []*ble.Expanded) []colorGroup {
 	index := map[string]int{}
 	add := func(u colorUse) {
 		theme := s.Doc.ThemeAt(u.owner)
-		key, token := "", ""
+		var key, token string
 		col, resolved := render.EvalColor(s.Doc, u.raw, theme)
 		if name, bound := ble.VarName(u.raw); bound {
 			key, token = "$"+name, name

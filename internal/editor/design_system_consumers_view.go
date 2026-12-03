@@ -86,7 +86,7 @@ func (a *editorApp) renameToken(from, to string, inConsumers bool) error {
 	consumers, err := appTools.SystemConsumers(a.systemPath())
 	if err != nil {
 		a.catalogue.prompt = &tokenPrompt{message: "Renamed in this system only: " + err.Error(), failed: true}
-		return nil
+		return nil //nolint:nilerr // the failure is shown in the catalogue prompt
 	}
 	changed, failed := appTools.RenameInConsumers(consumers, []toolhost.TokenRename{{From: from, To: to}})
 	prompt := &tokenPrompt{message: "Renamed in " + designCount(len(changed)) + "."}
@@ -152,8 +152,8 @@ func (a *editorApp) tokenPromptView(c *ui.Context) {
 			components.Text(c, "Rename $"+prompt.from+" to $"+prompt.to+"?").Bold()
 			components.Text(c, "Used in "+useSummary(prompt.uses)+".").Wrap().TextColor(p.muted)
 			ui.Row(c).Gap(8).Children(func() {
-				components.Button(c, "Rename in "+designCount(len(prompt.uses))+" too", components.ButtonPrimary).OnClick(func() { a.renameToken(prompt.from, prompt.to, true) })
-				components.Button(c, "Only in this system", components.ButtonSecondary).OnClick(func() { a.renameToken(prompt.from, prompt.to, false) })
+				components.Button(c, "Rename in "+designCount(len(prompt.uses))+" too", components.ButtonPrimary).OnClick(func() { _ = a.renameToken(prompt.from, prompt.to, true) })
+				components.Button(c, "Only in this system", components.ButtonSecondary).OnClick(func() { _ = a.renameToken(prompt.from, prompt.to, false) })
 				components.Button(c, "Cancel", components.ButtonGhost).OnClick(dismiss)
 			})
 			components.Text(c, "Other designs keep working through the old name.").FontSize(11).TextColor(p.muted)

@@ -14,8 +14,11 @@ import (
 	"strings"
 )
 
+// VariableTypes lists the types a design variable can have.
 var VariableTypes = []string{"color", "number", "string", "boolean"}
 
+// AddVariable adds a variable of vtype named after its type (suffixed when
+// taken) and returns it.
 func (d *Document) AddVariable(vtype string, value any) *Variable {
 	if d.Variables == nil {
 		d.Variables = map[string]*Variable{}
@@ -45,6 +48,8 @@ func (d *Document) DeleteVariable(name string) {
 	}
 }
 
+// DuplicateVariable copies the variable name into a fresh "<name>-copy"
+// entry.
 func (d *Document) DuplicateVariable(name string) {
 	v := d.Variables[name]
 	if v == nil {
@@ -65,30 +70,30 @@ func (d *Document) freshVarName(base string) string {
 }
 
 // RenameVariable updates owned bindings; systems retain their old public name.
-func (d *Document) RenameVariable(old, new string) error {
-	if old == new {
+func (d *Document) RenameVariable(old, target string) error {
+	if old == target {
 		return nil
 	}
-	if strings.TrimSpace(new) == "" || strings.ContainsAny(new, "$:") {
-		return fmt.Errorf("invalid variable name %q", new)
+	if strings.TrimSpace(target) == "" || strings.ContainsAny(target, "$:") {
+		return fmt.Errorf("invalid variable name %q", target)
 	}
 	v := d.Variables[old]
 	if v == nil {
 		return fmt.Errorf("no variable $%s", old)
 	}
-	if d.Variables[new] != nil {
-		return fmt.Errorf("variable $%s already exists", new)
+	if d.Variables[target] != nil {
+		return fmt.Errorf("variable $%s already exists", target)
 	}
-	d.Variables[new] = v
+	d.Variables[target] = v
 	delete(d.Variables, old)
 	if lib := d.ComponentLibrary(); lib != nil {
 		if i := lib.ContractIndex(old); i >= 0 {
-			lib.Contract[i].Name = new
+			lib.Contract[i].Name = target
 		}
 	}
 	rename := func(name string) string {
 		if name == old {
-			return new
+			return target
 		}
 		return name
 	}
@@ -107,15 +112,15 @@ func (d *Document) RenameVariable(old, new string) error {
 		}
 		meta := system.Tokens[old]
 		meta.RenamedTo = ""
-		system.Tokens[new] = meta
+		system.Tokens[target] = meta
 		aliasMetadata := meta
-		aliasMetadata.RenamedTo = new
-		aliasMetadata.Description = fmt.Sprintf("Renamed to %s. Retained for existing designs; use the new name.", new)
+		aliasMetadata.RenamedTo = target
+		aliasMetadata.Description = fmt.Sprintf("Renamed to %s. Retained for existing designs; use the new name.", target)
 		system.Tokens[old] = aliasMetadata
 		for name, metadata := range system.Tokens {
 			if metadata.RenamedTo == old {
-				metadata.RenamedTo = new
-				metadata.Description = fmt.Sprintf("Renamed to %s. Retained for existing designs; use the new name.", new)
+				metadata.RenamedTo = target
+				metadata.Description = fmt.Sprintf("Renamed to %s. Retained for existing designs; use the new name.", target)
 				system.Tokens[name] = metadata
 			}
 		}
@@ -125,7 +130,7 @@ func (d *Document) RenameVariable(old, new string) error {
 			}
 			system.TextStyles[name] = style
 		}
-		d.Variables[old] = &Variable{Type: v.Type, Value: "$" + new}
+		d.Variables[old] = &Variable{Type: v.Type, Value: "$" + target}
 	}
 	return nil
 }
@@ -168,6 +173,8 @@ func (d *Document) MissingVariables() []string {
 	return d.BindingErrors(d.Layout(nil).Roots)
 }
 
+// BindingErrors lists unresolved variable references in roots and in the
+// document's own variables.
 func (d *Document) BindingErrors(roots []*Expanded) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -369,7 +376,7 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 			}
 			rel, err := filepath.Rel(d.dir, path)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("make %s relative to %s: %w", path, d.dir, err)
 			}
 			d.Imports[alias] = filepath.ToSlash(rel)
 		}
@@ -539,7 +546,8 @@ func (d *Document) SetVariableThemeValue(name string, theme Theme, value any) er
 	for axis, mode := range theme {
 		constraint[axis] = mode
 	}
-	v.Value = append(entries, map[string]any{"value": CloneValue(value), "theme": constraint})
+	entries = append(entries, map[string]any{"value": CloneValue(value), "theme": constraint})
+	v.Value = entries
 	return nil
 }
 
@@ -570,16 +578,17 @@ func (d *Document) CopyThemeMode(axis, source, target string) error {
 			if mode, constrained := constraint[axis]; constrained && mode != source {
 				continue
 			}
-			copy := CloneValue(entry).(map[string]any)
-			theme, _ := copy["theme"].(map[string]any)
+			candidate := CloneValue(entry).(map[string]any)
+			theme, _ := candidate["theme"].(map[string]any)
 			if theme == nil {
 				theme = map[string]any{}
-				copy["theme"] = theme
+				candidate["theme"] = theme
 			}
 			theme[axis] = target
-			copies = append(copies, copy)
+			copies = append(copies, candidate)
 		}
-		variable.Value = append(entries, copies...)
+		entries = append(entries, copies...)
+		variable.Value = entries
 	}
 	if len(d.Themes[axis]) == 0 {
 		d.addThemeAxis(axis, target)

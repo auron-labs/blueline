@@ -143,7 +143,7 @@ func (h *Host) StartTurn(ctx context.Context, t TurnStart) (string, agent.Reques
 	if err != nil {
 		return "", agent.Request{}, err
 	}
-	prompt, history, err := buildAgentPrompt(t.Design, t.Project, t.System, t.Libraries, t.Messages, t.Request, t.Selection, t.Skill)
+	prompt, history, err := buildAgentPrompt(t.Design, t.Project, t.System, t.Libraries, t.Messages, t.Request, t.Selection, t.Skill) //nolint:contextcheck // prompt building does bounded file IO without a request context
 	if err != nil {
 		return "", agent.Request{}, err
 	}

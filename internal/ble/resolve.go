@@ -23,6 +23,7 @@ import (
 	"strings"
 )
 
+// Theme is a node's effective theme: axis name to mode.
 type Theme map[string]string
 
 // label names the theme's modes for messages, such as "mode Dark".
@@ -140,6 +141,8 @@ func (d *Document) VariableDefinition(name string) (*Document, *Variable) {
 	}
 }
 
+// AvailableThemes returns every theme axis's modes, including those of the
+// attached design system.
 func (d *Document) AvailableThemes() map[string][]string {
 	axes := cloneStringSlices(d.Themes)
 	if axes == nil {
@@ -159,6 +162,7 @@ func (d *Document) AvailableThemes() map[string][]string {
 	return axes
 }
 
+// VarName returns the variable name a "$name" reference points at.
 func VarName(v any) (string, bool) {
 	s, ok := v.(string)
 	if ok && strings.HasPrefix(s, "$") && len(s) > 1 {
@@ -242,6 +246,8 @@ func (d *Document) StrokeLinecap(n *Node, t Theme) (string, bool) {
 	return d.evalStrAlias(n, "strokeLinecap", "strokeCap", t)
 }
 
+// StrokeLinejoin resolves the node's stroke corner style, honoring the
+// legacy strokeJoin property.
 func (d *Document) StrokeLinejoin(n *Node, t Theme) (string, bool) {
 	return d.evalStrAlias(n, "strokeLinejoin", "strokeJoin", t)
 }
@@ -253,6 +259,7 @@ func (d *Document) evalStrAlias(n *Node, prop, legacy string, t Theme) (string, 
 	return d.EvalStr(n, legacy, t)
 }
 
+// EvalStr resolves prop to a string for the node and theme.
 func (d *Document) EvalStr(n *Node, prop string, t Theme) (string, bool) {
 	raw, ok := n.get(prop)
 	if !ok {
@@ -279,6 +286,7 @@ func (d *Document) EvalStr(n *Node, prop string, t Theme) (string, bool) {
 	return "", false
 }
 
+// EvalBool resolves prop to a bool for the node and theme.
 func (d *Document) EvalBool(n *Node, prop string, t Theme) (bool, bool) {
 	raw, ok := n.get(prop)
 	if !ok {
@@ -568,7 +576,7 @@ func expandClones(d *Document, nodes []*Node, ref *Node, owner *Expanded) ([]*Ex
 func nodeFromAny(v any) (*Node, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("marshal node: %w", err)
 	}
 	cj := &nodeJSON{}
 	if err := cj.UnmarshalJSON(b); err != nil {
@@ -577,6 +585,8 @@ func nodeFromAny(v any) (*Node, error) {
 	return nodeFromJSON(cj)
 }
 
+// FontUse is one font family the document requests and the ids of the nodes
+// that use it.
 type FontUse struct {
 	Family  string
 	NodeIDs []string
@@ -586,7 +596,7 @@ type FontUse struct {
 // request, in order of first use. Token-bound values are resolved in the mode
 // in effect at each node.
 func (d *Document) FontUses() []FontUse {
-	var uses []FontUse
+	uses := make([]FontUse, 0, len(d.Children))
 	for _, root := range d.Children {
 		uses = append(uses, d.LayerFontUses(root)...)
 	}

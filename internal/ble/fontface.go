@@ -5,6 +5,7 @@ import (
 	"strings"
 )
 
+// FontFace returns the node's evaluated font weight and italic flag.
 func (d *Document) FontFace(n *Node, t Theme) (weight int, italic bool) {
 	weight = 400
 	if w, ok := d.EvalStr(n, "fontWeight", t); ok {

@@ -239,7 +239,7 @@ func TestACPOptionsDropEffortFromModelNames(t *testing.T) {
 		{Select: &acp.SessionConfigOptionSelect{Category: &modelCategory, CurrentValue: "swe-2-1-medium", Options: acp.SessionConfigSelectOptions{Ungrouped: &models}}},
 		{Select: &acp.SessionConfigOptionSelect{Category: &effortCategory, CurrentValue: "high", Options: acp.SessionConfigSelectOptions{Ungrouped: &efforts}}},
 	})
-	var names []string
+	names := make([]string, 0, len(opts.Models))
 	for _, m := range opts.Models {
 		names = append(names, m.Name)
 	}
@@ -329,7 +329,7 @@ func TestAgentACPOutputLimit(t *testing.T) {
 }
 
 // This subprocess speaks JSON-RPC independently of the client SDK, checking the wire contract.
-func TestACPHelperProcess(t *testing.T) {
+func TestACPHelperProcess(_ *testing.T) {
 	mode := os.Getenv("BLUELINE_TEST_ACP")
 	if mode == "" {
 		return
@@ -409,13 +409,13 @@ func serveTestACP(mode string) error {
 			Result json.RawMessage `json:"result"`
 		}
 		if err := json.Unmarshal(scanner.Bytes(), &request); err != nil {
-			return err
+			return fmt.Errorf("decode ACP request: %w", err)
 		}
 		switch request.Method {
 		case "initialize":
 			var params acp.InitializeRequest
 			if err := json.Unmarshal(request.Params, &params); err != nil {
-				return err
+				return fmt.Errorf("decode initialize params: %w", err)
 			}
 			if params.ClientCapabilities.Fs.ReadTextFile || params.ClientCapabilities.Fs.WriteTextFile || params.ClientCapabilities.Terminal {
 				return errors.New("client advertised filesystem or terminal access")
@@ -436,7 +436,7 @@ func serveTestACP(mode string) error {
 		case "session/new":
 			var params acp.NewSessionRequest
 			if err := json.Unmarshal(request.Params, &params); err != nil {
-				return err
+				return fmt.Errorf("decode session params: %w", err)
 			}
 			cwd, _ := os.Getwd()
 			if params.Cwd != cwd {
@@ -490,7 +490,7 @@ func serveTestACP(mode string) error {
 				SessionID string `json:"sessionId"`
 			}
 			if err := json.Unmarshal(request.Params, &params); err != nil {
-				return err
+				return fmt.Errorf("decode resume params: %w", err)
 			}
 			if err := checkClaudeMeta(request.Params); err != nil {
 				return err
@@ -511,7 +511,7 @@ func serveTestACP(mode string) error {
 				Value    string `json:"value"`
 			}
 			if err := json.Unmarshal(request.Params, &params); err != nil {
-				return err
+				return fmt.Errorf("decode config params: %w", err)
 			}
 			configured[params.ConfigID] = params.Value
 			if err := respond(request.ID, map[string]any{"configOptions": []any{}}); err != nil {
@@ -540,7 +540,7 @@ func serveTestACP(mode string) error {
 			}
 			var params acp.PromptRequest
 			if err := json.Unmarshal(request.Params, &params); err != nil {
-				return err
+				return fmt.Errorf("decode prompt params: %w", err)
 			}
 			if params.SessionId != "test" || len(params.Prompt) == 0 || params.Prompt[0].Text == nil || !strings.Contains(params.Prompt[0].Text.Text, "A real request") {
 				return errors.New("prompt context missing")
@@ -562,8 +562,8 @@ func serveTestACP(mode string) error {
 				}
 			}
 			if mode == "cancel" || mode == "ignore-cancel" {
-				if err := os.WriteFile(os.Getenv("BLUELINE_TEST_ACP_MARKER"), []byte("prompt received"), 0o600); err != nil {
-					return err
+				if err := os.WriteFile(os.Getenv("BLUELINE_TEST_ACP_MARKER"), []byte("prompt received"), 0o600); err != nil { //nolint:gosec // G703: writes the marker path the test env names
+					return fmt.Errorf("write ACP marker: %w", err)
 				}
 			} else if strings.HasPrefix(mode, "permission") {
 				if err := askPermission("permission-blueline", map[string]any{"title": "mcp__blueline__execute", "_meta": map[string]any{"claudeCode": map[string]any{"toolName": "mcp__blueline__execute"}}}); err != nil {
@@ -573,8 +573,8 @@ func serveTestACP(mode string) error {
 				return err
 			}
 		case "session/cancel":
-			if err := os.WriteFile(os.Getenv("BLUELINE_TEST_ACP_MARKER")+".cancelled", []byte("cancel received"), 0o600); err != nil {
-				return err
+			if err := os.WriteFile(os.Getenv("BLUELINE_TEST_ACP_MARKER")+".cancelled", []byte("cancel received"), 0o600); err != nil { //nolint:gosec // G703: writes the marker path the test env names
+				return fmt.Errorf("write ACP cancel marker: %w", err)
 			}
 			if mode == "ignore-cancel" {
 				select {}
@@ -601,7 +601,10 @@ func serveTestACP(mode string) error {
 			return fmt.Errorf("unexpected ACP method %q", request.Method)
 		}
 	}
-	return scanner.Err()
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("scan ACP input: %w", err)
+	}
+	return nil
 }
 
 func permissionOutcome(result json.RawMessage) string {
@@ -636,7 +639,7 @@ func checkClaudeMeta(params json.RawMessage) error {
 		} `json:"_meta"`
 	}
 	if err := json.Unmarshal(params, &request); err != nil {
-		return err
+		return fmt.Errorf("decode claude meta: %w", err)
 	}
 	meta := request.Meta
 	if strings.Join(meta.ClaudeCode.Options.Tools, ",") != "Read,Grep,Glob,ToolSearch" || strings.Join(meta.ClaudeCode.Options.AllowedTools, ",") != "mcp__blueline__execute,mcp__blueline__save" {

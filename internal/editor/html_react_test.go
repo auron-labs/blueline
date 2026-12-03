@@ -19,7 +19,7 @@ func TestReactCopyFallsBackToEveryTopLevelLayer(t *testing.T) {
 
 func TestReactExportFiles(t *testing.T) {
 	s, _ := htmlSession(t)
-	s.SelectByID([]string{"photo"})
+	_ = s.SelectByID([]string{"photo"})
 	out := filepath.Join(t.TempDir(), "photo.tsx")
 	if _, err := s.ExportHTMLAs(out, markup.Options{Mode: markup.ModeReact, Assets: markup.AssetsFiles}); err != nil {
 		t.Fatal(err)

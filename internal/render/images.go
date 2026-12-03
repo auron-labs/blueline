@@ -7,11 +7,12 @@ package render
 import (
 	"blueline/internal/ble"
 	"errors"
+	"fmt"
 	"image"
 	"image/draw"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
+	_ "image/gif"  // register the GIF decoder with image.Decode
+	_ "image/jpeg" // register the JPEG decoder with image.Decode
+	_ "image/png"  // register the PNG decoder with image.Decode
 	"os"
 	"path/filepath"
 	"sync"
@@ -19,6 +20,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// ImageCache decodes and caches the bitmap files a document's image fills
+// reference, plus the offscreen layers and rasterised meshes painting reuses.
 type ImageCache struct {
 	mu     sync.Mutex
 	items  map[string]*cacheItem
@@ -62,6 +65,7 @@ type cacheItem struct {
 	h   int
 }
 
+// NewImageCache returns an empty image cache.
 func NewImageCache() *ImageCache {
 	return &ImageCache{items: map[string]*cacheItem{}}
 }
@@ -75,6 +79,7 @@ func (c *ImageCache) Get(d *ble.Document, url string) *ui.Bitmap {
 	return it.bmp
 }
 
+// Info reports the pixel size of the image at url and any decode error.
 func (c *ImageCache) Info(d *ble.Document, url string) (w, h int, err error) {
 	it := c.lookup(d, url)
 	if it == nil {
@@ -87,7 +92,7 @@ func (c *ImageCache) lookup(d *ble.Document, url string) *cacheItem {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	path, err := d.ResolveURI(url)
-	key := path
+	var key string
 	if err != nil {
 		key = url
 	} else {
@@ -107,14 +112,14 @@ func (c *ImageCache) lookup(d *ble.Document, url string) *cacheItem {
 }
 
 func decodeImage(path string) (w, h int, bmp *ui.Bitmap, err error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // G304: path is resolved from the document's own image URL
 	if err != nil {
-		return 0, 0, nil, err
+		return 0, 0, nil, fmt.Errorf("open image %s: %w", path, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	img, _, err := image.Decode(f)
 	if err != nil {
-		return 0, 0, nil, err
+		return 0, 0, nil, fmt.Errorf("decode image %s: %w", path, err)
 	}
 	b := img.Bounds()
 	rgba := image.NewRGBA(b)

@@ -64,8 +64,15 @@ func TestReactExportOfEverySupportedLayer(t *testing.T) {
 	}
 	// Each component's root sits in flow instead of at its canvas offset.
 	for _, root := range strings.Split(code, "export function ")[1:] {
-		line := root[strings.Index(root, "<div data-component"):]
-		line = line[:strings.Index(line, "\n")]
+		i := strings.Index(root, "<div data-component")
+		if i < 0 {
+			t.Errorf("component lacks its root div: %.80s", root)
+			continue
+		}
+		line := root[i:]
+		if j := strings.Index(line, "\n"); j >= 0 {
+			line = line[:j]
+		}
 		if strings.Contains(line, "left:") || !strings.Contains(line, `position: "relative"`) {
 			t.Errorf("root keeps its canvas offset: %s", line)
 		}

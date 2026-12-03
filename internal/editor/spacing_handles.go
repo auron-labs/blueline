@@ -230,7 +230,7 @@ func isBound(raw any) bool {
 // packPadding writes four raw sides in the narrowest form that is no
 // narrower than the form the document already used.
 func packPadding(sides [4]any, form int) any {
-	same := func(a, b any) bool { return reflect.DeepEqual(a, b) }
+	same := reflect.DeepEqual
 	if form == 1 && same(sides[0], sides[1]) && same(sides[0], sides[2]) && same(sides[0], sides[3]) {
 		return sides[0]
 	}
@@ -265,9 +265,9 @@ func (cv *canvas) beginSpacingDrag(pt P) bool {
 
 // applySpacingDrag sets the dragged padding or gap for the pointer at dp.
 // Alt also moves the opposite padding side and Shift every side.
-func (s *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
+func (cv *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 	d := g.space
-	e := s.FindPath(d.path)
+	e := cv.FindPath(d.path)
 	if e == nil {
 		return
 	}
@@ -277,7 +277,7 @@ func (s *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 		delta = dp.Y - g.start.Y
 	}
 	if !h.gap && (h.side == 1 || h.side == 2) {
-		delta = -delta // the right and bottom bands grow towards the frame's centre
+		delta = -delta // the right and bottom bands grow towards the frame'cv centre
 	}
 	v := d.startVal + delta
 	if appPrefs.SnapPixel {
@@ -288,9 +288,9 @@ func (s *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 	v = max(v, 0)
 	d.shown = v
 
-	s.WS.EditSimple(map[bool]string{true: "Set gap", false: "Set padding"}[h.gap], func(*ble.Document) {
+	_ = cv.WS.EditSimple(map[bool]string{true: "Set gap", false: "Set padding"}[h.gap], func(*ble.Document) {
 		if h.gap {
-			s.setProp(e, "gap", v)
+			cv.setProp(e, "gap", v)
 			return
 		}
 		sides := d.startRaw
@@ -300,7 +300,7 @@ func (s *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 				sides[i] = v
 			}
 		}
-		s.setProp(e, "padding", packPadding(sides, d.form))
+		cv.setProp(e, "padding", packPadding(sides, d.form))
 	})
 }
 

@@ -108,7 +108,7 @@ func (b *bindingProject) pixel(s *session.Session, mode string) color.RGBA {
 	return pixelAt(s.Doc, 30, 30)
 }
 
-func (b *bindingProject) bind(token, system string) {
+func (b *bindingProject) bind(token, system string) { //nolint:unparam // test helper kept general
 	b.t.Helper()
 	err := b.h.EditLibrary(b.library.Path, func(ws *ble.Workspace) error {
 		return ws.BindContract(b.systemPath, map[string]ble.BindingTarget{token: {Token: system}})

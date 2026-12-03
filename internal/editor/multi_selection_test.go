@@ -68,7 +68,7 @@ func TestReleasingOnAMemberNarrowsTheSelection(t *testing.T) {
 	}
 }
 
-func multiInspectorTester(s *canvas) (*ui.Tester, *editorApp) {
+func multiInspectorTester(s *canvas) (*ui.Tester, *editorApp) { //nolint:unparam // callers only need the tester
 	a := &editorApp{cv: s}
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.inspector(c) }, 288, 1600)
 	return tt, a

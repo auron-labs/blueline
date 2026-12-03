@@ -19,14 +19,14 @@ func htmlFixture(t *testing.T) string {
 	return string(data)
 }
 
-func htmlSession(t *testing.T) (*session.Session, string) {
+func htmlSession(t *testing.T) (*session.Session, string) { //nolint:unparam // callers only need the session
 	t.Helper()
 	dir := t.TempDir()
 	photo, err := os.ReadFile(filepath.Join("..", "markup", "testdata", "photo.png"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "photo.png"), photo, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "photo.png"), photo, 0o644); err != nil { //nolint:gosec // G703: test writes into t.TempDir()
 		t.Fatal(err)
 	}
 	doc, err := ble.Parse(strings.NewReader(htmlFixture(t)), dir)

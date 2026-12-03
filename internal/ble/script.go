@@ -22,6 +22,7 @@ import (
 	"github.com/MoeForge/moejs"
 )
 
+// ScriptInput declares one input a script's generate(ctx) receives.
 type ScriptInput struct {
 	Name string
 	Type string // number|string|boolean|color
@@ -29,6 +30,8 @@ type ScriptInput struct {
 	Def  any
 }
 
+// ScriptRun is the cached output of running a script node: generated
+// children, declared inputs, logs and errors.
 type ScriptRun struct {
 	Children []*Node
 	Inputs   []ScriptInput
@@ -160,7 +163,7 @@ func (env *scriptEnv) execute(uri string, w, h float64, inputs any, varsRaw []by
 			return err
 		}
 		if err := rt.Load(mod); err != nil {
-			return err
+			return fmt.Errorf("load script module: %w", err)
 		}
 		def, ok := rt.Export("default")
 		if !ok || !def.IsObject() {
@@ -171,18 +174,18 @@ func (env *scriptEnv) execute(uri string, w, h float64, inputs any, varsRaw []by
 		}
 		gen, err := rt.Get(def, "generate")
 		if err != nil {
-			return err
+			return fmt.Errorf("read generate: %w", err)
 		}
 		arg, err := rt.ParseJSON(env.contextJSON(w, h, inputs, varsRaw))
 		if err != nil {
-			return err
+			return fmt.Errorf("parse script context: %w", err)
 		}
 		res, err := rt.CallFunction(gen, moejs.Undefined(), arg)
 		if errors.Is(err, moejs.ErrNotCallable) {
 			return errors.New("generate must be a function")
 		}
 		if err != nil {
-			return err
+			return fmt.Errorf("call generate: %w", err)
 		}
 		out, err := rt.AppendJSON(nil, res)
 		if err != nil {
@@ -215,7 +218,11 @@ func (env *scriptEnv) load(ctx context.Context, uri string) (*moejs.Module, erro
 	if err != nil {
 		return nil, err
 	}
-	return moejs.Link(entry, l.resolve)
+	mod, err := moejs.Link(entry, l.resolve)
+	if err != nil {
+		return nil, fmt.Errorf("link script modules: %w", err)
+	}
+	return mod, nil
 }
 
 // contextJSON is the ctx argument: the node's inputs over the declared
@@ -238,7 +245,7 @@ func (env *scriptEnv) contextJSON(w, h float64, given any, varsRaw []byte) []byt
 func (env *scriptEnv) readInputs(rt *moejs.Runtime, def moejs.Value) error {
 	v, err := rt.Get(def, "inputs")
 	if err != nil {
-		return err
+		return fmt.Errorf("read inputs: %w", err)
 	}
 	if v.IsUndefined() || v.IsNull() {
 		return nil
@@ -351,7 +358,7 @@ func (env *scriptEnv) describe(err error) error {
 func scriptSeed(id string) uint32 {
 	seed := uint32(2166136261)
 	for _, c := range id {
-		seed = seed*16777619 ^ uint32(c)
+		seed = seed*16777619 ^ uint32(c) //nolint:gosec // G115: c is a rune from range, always non-negative
 	}
 	if seed == 0 {
 		seed = 1

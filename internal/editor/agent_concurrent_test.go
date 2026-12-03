@@ -23,7 +23,7 @@ func TestStoppingOneProjectsAgentLeavesTheOtherRunning(t *testing.T) {
 		app    *editorApp
 		panel  *agentConversation
 		token  string
-		ctx    context.Context
+		ctx    context.Context //nolint:containedctx // the test drives the turn's ctx directly
 		cancel context.CancelFunc
 	}
 	start := func(project projects.Project) *run {

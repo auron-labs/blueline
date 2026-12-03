@@ -13,11 +13,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// Cmd is one path command: an operator and up to six coordinates.
 type Cmd struct {
 	Op  byte // 'M' 'L' 'C' 'Q' 'Z'
 	Pts [6]float32
 }
 
+// Geometry is a parsed SVG path as a list of commands plus its bounds.
 type Geometry struct {
 	Cmds   []Cmd
 	Bounds ui.Rect
@@ -44,6 +46,8 @@ func (g *Geometry) emit(b PathBuilder, dx, dy, sx, sy float64) {
 	}
 }
 
+// Path emits the geometry as a ui.Path placed at (dx, dy) and scaled by
+// (sx, sy), with the stroke cap and join the parser recorded.
 func (g *Geometry) Path(dx, dy, sx, sy float32) *ui.Path {
 	p := &ui.Path{}
 	g.emit(uiBuilder{p}, float64(dx), float64(dy), float64(sx), float64(sy))
@@ -70,6 +74,8 @@ func (g *Geometry) grow(x, y float32) {
 	g.Bounds.H = max(g.Bounds.H, y)
 }
 
+// ParseSVGPath parses SVG path data (M L H V C S Q T A Z, absolute and
+// relative) into a Geometry.
 func ParseSVGPath(d string) (*Geometry, error) {
 	p := &svgParser{s: d}
 	if err := p.parse(); err != nil {
@@ -134,15 +140,17 @@ func (p *svgParser) number() (float32, error) {
 		p.i++
 	}
 	digits := false
+scan:
 	for p.i < len(p.s) {
 		c := p.s[p.i]
-		if c >= '0' && c <= '9' {
+		switch {
+		case c >= '0' && c <= '9':
 			p.i++
 			digits = true
-		} else if c == '.' {
+		case c == '.':
 			p.i++
-		} else {
-			break
+		default:
+			break scan
 		}
 	}
 	if p.i < len(p.s) && (p.s[p.i] == 'e' || p.s[p.i] == 'E') {

@@ -17,7 +17,7 @@ import (
 )
 
 func (w *Workspace) SetProp(n *Node, key string, v any, label string) error {
-	return w.Edit(label, func(d *Document) error {
+	return w.Edit(label, func(_ *Document) error {
 		n.Set(key, v)
 		return nil
 	})
@@ -42,7 +42,8 @@ func historyDoc(t *testing.T) (*Workspace, func() []byte) {
 
 func TestUndoRedoRestoreEveryStateByteForByte(t *testing.T) {
 	ws, bytesNow := historyDoc(t)
-	states := [][]byte{bytesNow()}
+	states := make([][]byte, 0, 4)
+	states = append(states, bytesNow())
 	for _, x := range []float64{5, 15, 25} {
 		if err := ws.SetProp(ws.Doc.Find("a"), "x", x, "Move"); err != nil {
 			t.Fatal(err)

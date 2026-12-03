@@ -7,6 +7,7 @@ import (
 
 const (
 	maxAgentMarks = 48 // a call touching more layers keeps its latest
+	// AgentMarkLife is how long a mark stays on the canvas.
 	AgentMarkLife = 1600 * time.Millisecond
 )
 
@@ -18,6 +19,8 @@ type AgentMark struct {
 	At    time.Time
 }
 
+// MarkAgent records that an agent touched the layers with these ids, as a
+// read or a write, and redraws their marks.
 func (s *Session) MarkAgent(write bool, ids ...string) {
 	now := time.Now()
 	for _, id := range ids {

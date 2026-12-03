@@ -8,11 +8,12 @@ import (
 	"blueline/internal/toolhost"
 	"context"
 	"encoding/json"
-	"github.com/egoist/mygo/ui"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 
 	"github.com/egoist/mygo"
 )
@@ -111,7 +112,7 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 	space := w.openSpace(project.Path, "P")
 	space.agent.setProviders([]agent.Provider{{Name: "First · ACP"}}, nil)
 	selected := ""
-	var apps []*editorApp
+	apps := make([]*editorApp, 0, 3)
 	for _, name := range []string{"home", "profile", "untouched"} {
 		p := path(name)
 		s := session.New(ble.NewDocument())

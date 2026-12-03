@@ -1,3 +1,5 @@
+// Package editor is Blueline's design editor: the document canvas and its
+// tools, the agent conversation, and the app shell that hosts them.
 package editor
 
 // The agent edits designs through Blueline's MCP tools. Each turn's edits are
@@ -461,7 +463,7 @@ func (a *editorApp) startAgent() {
 		OnSession: func(id string) {
 			update(func() {
 				conversation.session, conversation.sessionProvider = id, provider.Name
-				conversation.save()
+				conversation.save(ctx)
 			})
 		},
 		Permit: func(ctx context.Context, request agent.Permission) (agent.Decision, error) {
@@ -492,7 +494,7 @@ func (a *editorApp) startAgent() {
 		shown += "\nAttached: " + attachmentNames(p.attachments)
 	}
 	conversation.messages = append(conversation.messages, agentMessage{Role: "You", Text: shown})
-	conversation.save()
+	conversation.save(ctx)
 	sent := p.attachments
 	// The turn shows in the transcript, where it may ask for permission.
 	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
@@ -560,7 +562,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 		conversation.messages[i].Changed = nil
 	}
 	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: text, Steps: steps, Changed: changed, took: took})
-	conversation.save()
+	conversation.save(ctx)
 	if !errors.Is(err, context.Canceled) {
 		p.notifyAgent("The agent has finished", text)
 		a.space.markUnseenReply()

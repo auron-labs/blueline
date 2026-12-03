@@ -12,6 +12,7 @@ import (
 	"strings"
 )
 
+// Rect is an axis-aligned box in document coordinates.
 type Rect struct {
 	X, Y, W, H float64
 }
@@ -88,6 +89,7 @@ func (s sizing) resolve(available, natural float64) float64 {
 	}
 }
 
+// Padding returns the node's evaluated padding as top, right, bottom, left.
 func (d *Document) Padding(n *Node, t Theme) [4]float64 {
 	raw, ok := n.get("padding")
 	if !ok {
@@ -252,6 +254,7 @@ func (e *Expanded) Path() string {
 	return e.path
 }
 
+// Name returns the node's name property, or its id when unset.
 func (e *Expanded) Name() string {
 	if name := e.Node.Str("name"); name != "" {
 		return name
@@ -259,11 +262,13 @@ func (e *Expanded) Name() string {
 	return e.Node.ID
 }
 
+// ByPath returns the expanded node at path, or nil.
 func (l *LaidOut) ByPath(path string) *Expanded { return l.byPath[path] }
 
 // Layers is the top-level document node each of Roots expands, in order.
 func (l *LaidOut) Layers() []*Node { return l.layers }
 
+// Paths iterates every slash-joined path and its expanded node.
 func (l *LaidOut) Paths() iter.Seq2[string, *Expanded] { return maps.All(l.byPath) }
 
 // Find resolves id: a document node's id, or a path through an instance such
@@ -323,6 +328,8 @@ func nearestDescendant(e *Expanded, id string) *Expanded {
 	return nil
 }
 
+// Bounds returns the union of the top-level layers' boxes, or false when
+// there are none.
 func (l *LaidOut) Bounds() (Rect, bool) {
 	var u Rect
 	first := true
@@ -340,6 +347,7 @@ func (l *LaidOut) Bounds() (Rect, bool) {
 	return u, !first
 }
 
+// Union returns the smallest rect containing both r and o.
 func (r Rect) Union(o Rect) Rect {
 	x, y := min(r.X, o.X), min(r.Y, o.Y)
 	return Rect{X: x, Y: y, W: max(r.X+r.W, o.X+o.W) - x, H: max(r.Y+r.H, o.Y+o.H) - y}
@@ -414,6 +422,8 @@ type ThemeCache struct {
 	themes map[*Expanded]Theme
 }
 
+// NewThemeCache returns a ThemeCache for one layout or paint pass over the
+// document.
 func (d *Document) NewThemeCache() *ThemeCache {
 	return &ThemeCache{d: d, base: d.DefaultTheme(), themes: map[*Expanded]Theme{}}
 }
@@ -796,8 +806,11 @@ func rawOf(n *Node, key string) any {
 	return v
 }
 
+// EstimateMeasurer is a Measurer that estimates text extents from font size
+// and content length, for contexts without a text engine.
 type EstimateMeasurer struct{}
 
+// MeasureText estimates text extents; see EstimateMeasurer.
 func (EstimateMeasurer) MeasureText(n *Node, d *Document, t Theme, content string, wrap float64, growth string) (w, h float64) {
 	fs, _ := d.EvalNum(n, "fontSize", t)
 	if fs <= 0 {

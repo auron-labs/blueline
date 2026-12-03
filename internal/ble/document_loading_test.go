@@ -19,7 +19,7 @@ func TestNativeReaderPreservesRelativeLibraries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	// MyGo's Read callback supplies an *os.File without a separate path argument.
 	doc, err := Parse(f, "")
 	if err != nil {
