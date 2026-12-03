@@ -119,6 +119,30 @@ func TestApplyWaitsForProjectLock(t *testing.T) {
 	}
 }
 
+// The desktop app repairs a design of a project it already holds.
+func TestWriteRepairsHeldProject(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	dir := t.TempDir()
+	p := write(t, dir, "d.ble", doc(`Edit route "coder"`))
+	res, err := Plan(p)
+	if err != nil || res.Status != StatusRepairable {
+		t.Fatalf("plan = %+v, %v", res, err)
+	}
+	held, err := projectlock.Acquire(dir, projectlock.Holder{Kind: projectlock.KindDesktop})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	if err := Write(res, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Plan(p); err != nil || again.Status != StatusValid {
+		t.Fatalf("after Write: %+v, %v", again, err)
+	}
+}
+
 func TestPlanLeavesValidFileAlone(t *testing.T) {
 	p := write(t, t.TempDir(), "d.ble", doc(`say \"hi\", ok`))
 	res, err := Plan(p)

@@ -2,7 +2,11 @@ package editor
 
 import (
 	"blueline/internal/projects"
+	"blueline/internal/repair"
 	"errors"
+	"fmt"
+	"path/filepath"
+	"time"
 
 	"github.com/egoist/mygo"
 )
@@ -33,8 +37,13 @@ func openDesignFile(project *projects.Project, path string) error {
 		return err
 	}
 	if _, err := docs.Open(path); err != nil {
-		letGoOfProject(key)
-		return err
+		if err = offerRepair(path, err); err == nil {
+			_, err = docs.Open(path)
+		}
+		if err != nil {
+			letGoOfProject(key)
+			return err
+		}
 	}
 	appWindow.leaveHome()
 	return nil
@@ -51,4 +60,29 @@ func openDesignDialog(parent *mygo.Window, project *projects.Project) error {
 		return err
 	}
 	return openDesignFile(project, paths[0])
+}
+
+// offerRepair asks to fix a design that failed to open with openErr because
+// its strings hold unescaped quotes. It returns nil once the file is repaired,
+// else openErr, or why the repair could not be written. The caller holds the
+// design's project, so the repair does not take it again.
+func offerRepair(path string, openErr error) error {
+	res, err := repair.Plan(path)
+	if err != nil || res.Status != repair.StatusRepairable {
+		return openErr
+	}
+	answer, err := mygo.Dialog.Message(mygo.MessageOptions{
+		Parent: mygo.FocusedWindow(), Type: mygo.MessageWarning, Title: "Blueline",
+		Message: fmt.Sprintf("Repair %s?", filepath.Base(path)),
+		Detail: fmt.Sprintf("It can't be opened because %d quotation mark(s) in its text aren't escaped. "+
+			"Blueline can escape them and keep a copy of the original beside it.", res.Escaped),
+		Buttons: []string{"Repair", "Cancel"}, DefaultButton: 0, CancelButton: 1,
+	})
+	if err != nil || answer.Button != 0 {
+		return openErr
+	}
+	if err := repair.Write(res, time.Now()); err != nil {
+		return fmt.Errorf("repair %s: %w", filepath.Base(path), err)
+	}
+	return nil
 }

@@ -236,15 +236,20 @@ func Plan(path string) (*Result, error) {
 // is named <file>.bak-<timestamp>; its extension is not .ble, so the project
 // does not list it as a design.
 func Apply(res *Result, now time.Time) error {
-	if res.Status != StatusRepairable {
-		return fmt.Errorf("%s: nothing to apply (%s)", res.Path, res.Status)
-	}
 	lock, err := acquireProject(projectRoot(res.Path))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = lock.Release() }()
+	return Write(res, now)
+}
 
+// Write is Apply for a caller that already holds the file's project, such as
+// the desktop app with the project open.
+func Write(res *Result, now time.Time) error {
+	if res.Status != StatusRepairable {
+		return fmt.Errorf("%s: nothing to apply (%s)", res.Path, res.Status)
+	}
 	orig, err := os.ReadFile(res.Path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", res.Path, err)

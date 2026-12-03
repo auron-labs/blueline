@@ -369,8 +369,13 @@ func openProjectDesign(path string) (string, error) {
 	}
 	doc, err := docs.Open(path)
 	if err != nil {
-		letGoOfProject(key)
-		return "", err
+		if err = offerRepair(path, err); err == nil {
+			doc, err = docs.Open(path)
+		}
+		if err != nil {
+			letGoOfProject(key)
+			return "", err
+		}
 	}
 	if err := projects.RememberDesign(path); err != nil {
 		reportError(err)
