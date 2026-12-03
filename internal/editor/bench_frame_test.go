@@ -333,3 +333,37 @@ func BenchmarkSelectFrame(b *testing.B) {
 		b.Fatalf("clicking did not select a screen: %v", a.cv.Sel)
 	}
 }
+
+// BenchmarkZoomFrame pinch-zooms the canvas of a large document in and out by
+// a step per frame, which paints the visible document anew every frame: at
+// about 100% on the first screen, and with the whole document in view, as
+// the editor opens it.
+func BenchmarkZoomFrame(b *testing.B) {
+	for _, fit := range []bool{false, true} {
+		name := "actual"
+		if fit {
+			name = "fit-all"
+		}
+		b.Run(name, func(b *testing.B) {
+			a := newBenchEditor(b)
+			tt := ui.NewTester(a.view, 1440, 900)
+			tt.Frame()
+			if !fit {
+				first := a.cv.layout().Boxes[a.cv.FindPath("s0")]
+				a.cv.zoomAt(a.cv.toScreen(P{first.X + first.W/2, first.Y + 300}), 1/a.cv.zoom)
+				tt.Frame()
+			}
+			x, y := benchScreenCentre(b, a)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; b.Loop(); i++ {
+				tt.Advance(16 * time.Millisecond)
+				if i%2 == 0 {
+					tt.Pinch(x, y, 1.05)
+				} else {
+					tt.Pinch(x, y, 1/1.05)
+				}
+			}
+		})
+	}
+}

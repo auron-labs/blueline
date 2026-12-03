@@ -68,14 +68,15 @@ func (st *drawState) inkIsPaint(n *ble.Node) bool {
 // other fills are painted through the glyphs.
 func (st *drawState) text(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
 	n := e.Node
-	content, _ := st.d.EvalStr(n, "content", t)
-	if st.greekText(p, e, box, t, opacity, content) {
+	s := st.style(e)
+	if st.greekText(p, s, box, opacity) {
 		return
 	}
-	span := st.textSpan(n, t, content)
+	st.textStyle(e, s)
+	span := s.span
 	span.Color = WithAlpha(span.Color, opacity)
 	pl := st.placeText(p, n, box, t, span)
-	if st.inkIsPaint(n) {
+	if s.inkPaint {
 		st.paintedText(p, e, box, t, opacity, span, pl)
 		return
 	}
@@ -102,7 +103,7 @@ func (st *drawState) measureSpan(p *ui.Painter, n *ble.Node, t ble.Theme, span u
 		return w, h, nil
 	}
 	box := float32(lh) * span.Size
-	lines = wrappedLines(span, wrap)
+	lines = append([]textLine(nil), cachedWrappedLines(span, wrap)...)
 	for i := range lines {
 		lines[i].y = float32(i)*box + (box-lines[i].h)/2
 	}
@@ -169,7 +170,7 @@ func (st *drawState) drawSpan(p *ui.Painter, span ui.Span, pl textPlacement) {
 			RichText(p, st.px(pl.x), st.px(pl.y), 0, scaled)
 			return
 		}
-		lines = wrappedLines(span, pl.wrap)
+		lines = cachedWrappedLines(span, pl.wrap)
 	}
 	scaled := span
 	scaled.Size, scaled.LetterSpacing = st.px(float64(span.Size)), st.px(float64(span.LetterSpacing))
@@ -205,34 +206,26 @@ func wrappedLines(span ui.Span, width float32) []textLine {
 // thousands of such runs is the bulk of a zoomed-out frame.
 const greekFontPixels = 3.5
 
-// greekText paints e's lines as bars when its text is too small to read, and
-// reports whether it did.
-func (st *drawState) greekText(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32, content string) bool {
+// greekText paints the lines of the text whose style is s as bars when its
+// text is too small to read, and reports whether it did.
+func (st *drawState) greekText(p *ui.Painter, s *nodeStyle, box ble.Rect, opacity float32) bool {
 	if st.visible == nil {
 		return false
 	}
-	fs, _ := st.d.EvalNum(e.Node, "fontSize", t)
-	if fs <= 0 {
-		fs = 16
-	}
+	fs := s.fontSize
 	if fs*st.zoom >= greekFontPixels {
 		return false
 	}
-	c, ok := EvalColor(st.d, defaultFill(e.Node), t)
-	if !ok {
-		c = ui.RGB(32, 36, 48)
-	}
-	c = WithAlpha(c, opacity*0.45)
+	c := WithAlpha(s.greekInk, opacity*0.45)
 	pitch := fs * 1.3
-	if lh, _ := st.d.EvalNum(e.Node, "lineHeight", t); lh > 0 {
+	if lh := s.lineHeight; lh > 0 {
 		pitch = fs * lh
 	}
 	lines := max(1, int(math.Round(box.H/pitch)))
-	width := min(box.W, float64(utf8.RuneCountInString(content))*fs*0.5/float64(lines))
-	align, _ := st.d.EvalStr(e.Node, "textAlign", t)
+	width := min(box.W, float64(utf8.RuneCountInString(s.content))*fs*0.5/float64(lines))
 	k := float64(st.px(1))
 	x := box.X
-	switch align {
+	switch s.textAlign {
 	case "center":
 		x += (box.W - width) / 2
 	case "right":

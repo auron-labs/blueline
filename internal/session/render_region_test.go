@@ -3,6 +3,7 @@ package session
 import (
 	"blueline/internal/benchdoc"
 	"blueline/internal/ble"
+	"bytes"
 	"image"
 	"os"
 	"path/filepath"
@@ -126,4 +127,37 @@ func BenchmarkRenderViewport(b *testing.B) {
 			s.renderRegion(box, 1)
 		}
 	})
+}
+
+// Pages rendered one after another in one window must each match the page
+// rendered in a window of its own, including pages of the same size, which
+// the window might take for an unchanged frame.
+func TestOffscreenReuseRendersEachPage(t *testing.T) {
+	const doc = `{"version":"1","children":[
+ {"id":"a","type":"frame","layout":"none","x":0,"y":0,"width":120,"height":80,"fill":"#FFFFFF","children":[
+  {"id":"a-dot","type":"rectangle","x":10,"y":10,"width":30,"height":30,"fill":"#3366FF"},
+  {"id":"a-text","type":"text","x":10,"y":50,"content":"First","fontSize":14,"fill":"#000000"}]},
+ {"id":"b","type":"frame","layout":"none","x":200,"y":0,"width":120,"height":80,"fill":"#FFEEDD","children":[
+  {"id":"b-dot","type":"ellipse","x":70,"y":30,"width":40,"height":40,"fill":"#AA0000"},
+  {"id":"b-text","type":"text","x":10,"y":10,"content":"Second page","fontSize":12,"fill":"#222222"}]},
+ {"id":"c","type":"frame","layout":"none","x":400,"y":0,"width":60,"height":200,"fill":"#00AA00"}]}`
+	d, err := ble.Parse(strings.NewReader(doc), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(d)
+	var o offscreen
+	for round := range 2 {
+		for _, e := range s.Layout().Roots {
+			b := s.Layout().Boxes[e]
+			got := s.renderNode(&o, e, b, 2)
+			want := s.renderNode(nil, e, b, 2)
+			if got.Bounds() != want.Bounds() {
+				t.Fatalf("round %d, %s: bounds %v, want %v", round, e.Node.ID, got.Bounds(), want.Bounds())
+			}
+			if !bytes.Equal(got.Pix, want.Pix) {
+				t.Fatalf("round %d, %s: the reused window drew a different picture", round, e.Node.ID)
+			}
+		}
+	}
 }

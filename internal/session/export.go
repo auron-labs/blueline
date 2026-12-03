@@ -44,29 +44,67 @@ var offscreenRenderMu sync.Mutex
 // Painting measures text with the offscreen painter, which lays out nothing:
 // boxes come from the session's own layout.
 func RenderOffscreen(w, h float64, bg ui.Color, draw func(p *ui.Painter, r ui.Rect)) *image.RGBA {
-	offscreenRenderMu.Lock()
-	defer offscreenRenderMu.Unlock()
-	return ui.Render(func(c *ui.Context) {
-		c.Root().Background(bg)
-		ui.Column(c).Width(float32(w)).Height(float32(h)).Clip().Draw(draw)
-	}, int(w), int(h), 1)
+	return new(offscreen).render(w, h, bg, draw)
 }
 
-// paintRegion paints the document region box at scale with a transparent
-// backdrop (premultiplied, as image.RGBA is); paint draws the document in
-// its own coordinates.
-func paintRegion(box ble.Rect, scale float64, paint func(p *ui.Painter)) *image.RGBA {
-	return RenderOffscreen(box.W*scale, box.H*scale, ui.Transparent, func(p *ui.Painter, _ ui.Rect) {
-		p.Transform(
-			ui.Scaling(float32(scale), float32(scale)).
-				Then(ui.Translation(float32(-box.X*scale), float32(-box.Y*scale))), 0, 0,
-			func() { paint(p) })
+// offscreen renders pictures one after another in one headless window. Its
+// text engine keeps what it shaped, so the pages of an export that repeat
+// labels and components shape them once; a window of its own each would
+// start cold, and shaping is most of painting a page of text. The zero value
+// is ready to use; it holds its last picture's memory until dropped.
+type offscreen struct {
+	t    *ui.Tester
+	w, h float64
+	bg   ui.Color
+	draw func(p *ui.Painter, r ui.Rect)
+}
+
+// render draws into a w by h image over the background colour bg, as
+// RenderOffscreen does. It renders one frame at scale 1 with a Tester rather
+// than ui.Render, which renders a second, identical frame after setting the
+// scale: painting a large document twice.
+func (o *offscreen) render(w, h float64, bg ui.Color, draw func(p *ui.Painter, r ui.Rect)) *image.RGBA {
+	offscreenRenderMu.Lock()
+	defer offscreenRenderMu.Unlock()
+	o.w, o.h, o.bg, o.draw = w, h, bg, draw
+	defer func() { o.draw = nil }()
+	if o.t == nil {
+		o.t = ui.NewTester(o.view, int(w), int(h))
+	} else {
+		o.t.SetSize(int(w), int(h)) // renders a frame
+	}
+	return o.t.Image()
+}
+
+func (o *offscreen) view(c *ui.Context) {
+	c.Root().Background(o.bg)
+	draw := o.draw
+	ui.Column(c).Width(float32(o.w)).Height(float32(o.h)).Clip().Draw(func(p *ui.Painter, r ui.Rect) {
+		if draw != nil {
+			draw(p, r)
+		}
 	})
 }
 
+// renderRegion paints the document region box at scale with a transparent
+// backdrop (premultiplied, as image.RGBA is), leaving out the layers outside
+// it.
 func (s *Session) renderRegion(box ble.Rect, scale float64) *image.RGBA {
-	return paintRegion(box, scale, func(p *ui.Painter) {
-		render.DrawVisible(s.Doc, p, s.Layout().Boxes, s.Layout().Roots, render.Measurer{Painter: p}, s.images, scale, &box)
+	return s.paintRegion(nil, box, scale, s.Layout().Roots, true)
+}
+
+// paintRegion paints roots over a transparent backdrop into an image of the
+// document region box at scale, with o, or a window of its own when o is
+// nil. The scale is baked into the geometry rather than set as a painter
+// transform, which would rasterise every shape through the slow transformed
+// path (render.DrawRegion).
+func (s *Session) paintRegion(o *offscreen, box ble.Rect, scale float64, roots []*ble.Expanded, cull bool) *image.RGBA {
+	if o == nil {
+		o = new(offscreen)
+	}
+	laid := s.Layout()
+	return o.render(box.W*scale, box.H*scale, ui.Transparent, func(p *ui.Painter, _ ui.Rect) {
+		render.DrawRegion(s.Doc, p, laid.Boxes, roots, render.Measurer{Painter: p}, s.images, box, scale, cull)
 	})
 }
 
@@ -84,7 +122,7 @@ func (s *Session) SelectionPNG(scale float64) ([]byte, error) {
 		return nil, err
 	}
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	if err := encodePNG(&buf, img); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -109,7 +147,7 @@ func (s *Session) ExportImageAs(path, format string, scale float64) error {
 	var buf bytes.Buffer
 	if format == "pdf" {
 		box := s.exportBox()
-		err = writePDF(&buf, []pdfPage{{img: img, w: box.W, h: box.H}})
+		err = writePDF(&buf, []pdfPage{newPDFPage(img, box.W, box.H)})
 	} else {
 		err = encodeImage(&buf, img, format)
 	}
@@ -132,11 +170,18 @@ func onWhite(img image.Image) *image.RGBA {
 // encodeImage encodes img as jpg/jpeg (flattened on white), webp (lossless)
 // or, by default, PNG; the last two keep alpha.
 func encodeImage(w io.Writer, img image.Image, format string) error {
+	rgba, isRGBA := img.(*image.RGBA)
 	switch format {
 	case "jpg", "jpeg":
+		if isRGBA {
+			return encodeJPEG(w, rgba, 92)
+		}
 		return jpeg.Encode(w, onWhite(img), &jpeg.Options{Quality: 92})
 	case "webp":
 		return nativewebp.Encode(w, img, nil)
+	}
+	if isRGBA {
+		return encodePNG(w, rgba)
 	}
 	return png.Encode(w, img)
 }

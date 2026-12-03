@@ -8,15 +8,11 @@ package session
 import (
 	"archive/zip"
 	"blueline/internal/ble"
-	"blueline/internal/render"
 	"bytes"
 	"errors"
 	"fmt"
 	"image"
-	"image/png"
 	"os"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func (s *Session) Slides() []*ble.Expanded {
@@ -42,23 +38,36 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	taken := map[string]bool{}
-	for i, e := range sl {
+	// A slide encodes while the next one renders, in the same window. Only
+	// the rendering side reads the session.
+	type slide struct {
+		name string
+		img  *image.RGBA // nil for a slide with no box
+	}
+	var o offscreen
+	err := pipeline(len(sl), func(i int) (slide, error) {
+		e := sl[i]
 		b, ok := s.Layout().Boxes[e]
 		if !ok {
-			continue
+			return slide{}, nil
 		}
-		img := onWhite(s.renderNode(e, b, scale)) // a slide is a full page
 		name := e.Node.Str("name")
 		if name == "" {
 			name = e.Node.ID
 		}
-		w, err := zw.Create(UniqueFileName(fmt.Sprintf("%02d-%s", i+1, name), ".png", taken))
+		return slide{UniqueFileName(fmt.Sprintf("%02d-%s", i+1, name), ".png", taken), s.renderNode(&o, e, b, scale)}, nil
+	}, func(_ int, sd slide) error {
+		if sd.img == nil {
+			return nil
+		}
+		w, err := zw.Create(sd.name)
 		if err != nil {
 			return err
 		}
-		if err := png.Encode(w, img); err != nil {
-			return err
-		}
+		return encodePNG(w, onWhiteParallel(sd.img)) // a slide is a full page
+	})
+	if err != nil {
+		return err
 	}
 	if err := zw.Close(); err != nil {
 		return err
@@ -67,9 +76,7 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 }
 
 // renderNode draws one expanded subtree at scale into an image with a
-// transparent backdrop.
-func (s *Session) renderNode(e *ble.Expanded, b ble.Rect, scale float64) *image.RGBA {
-	return paintRegion(b, scale, func(p *ui.Painter) {
-		render.Draw(s.Doc, p, s.Layout().Boxes, []*ble.Expanded{e}, render.Measurer{Painter: p}, s.images, scale)
-	})
+// transparent backdrop, with o (nil for a window of its own).
+func (s *Session) renderNode(o *offscreen, e *ble.Expanded, b ble.Rect, scale float64) *image.RGBA {
+	return s.paintRegion(o, b, scale, []*ble.Expanded{e}, false)
 }
