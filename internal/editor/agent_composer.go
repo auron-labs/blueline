@@ -70,7 +70,7 @@ func (a *editorApp) agentComposer(c *ui.Context, colors agentPalette, fileOver b
 		if p.running {
 			placeholder = "Working…"
 		}
-		field := ui.TextAreaBase(c.Key("agent-prompt"), &p.prompt).Lines(composerMinLines, composerMaxLines).FillWidth().Padding(0).FontSize(13).TextColor(colors.text).Placeholder(placeholder).Label("Message to agent").ReadOnly(p.running).OnTextKey(a.composerKey).OnPaste(p.pasteIntoPrompt)
+		field := ui.TextAreaBase(c.Key("agent-prompt"), &p.prompt).Lines(composerMinLines, composerMaxLines).FillWidth().Padding(0).FontSize(13).TextColor(colors.text).Placeholder(placeholder).Label("Message to agent").ReadOnly(p.running).OnTextKey(a.composerKey).OnPaste(a.pasteIntoPrompt)
 		if completion := p.completion; completion != nil {
 			p.completion = nil
 			field.ReplaceText(completion.start, completion.end, completion.text)

@@ -31,7 +31,8 @@ func (p *agentPanel) addAttachments(paths []string) string {
 
 // pasteIntoPrompt attaches files or an image on the clipboard; anything else
 // pastes as text.
-func (p *agentPanel) pasteIntoPrompt(text string) bool {
+func (a *editorApp) pasteIntoPrompt(text string) bool {
+	p := a.panel()
 	if files, err := mygo.Clipboard.ReadFiles(); err == nil && len(files) > 0 {
 		p.notice = p.addAttachments(files)
 		return true
@@ -47,17 +48,33 @@ func (p *agentPanel) pasteIntoPrompt(text string) bool {
 		p.notice = err.Error()
 		return true
 	}
-	p.attachPastedImage(data)
+	p.pasteImage(data, a.cv.runOnMain)
 	return true
 }
 
-func (p *agentPanel) attachPastedImage(data []byte) {
+// pasteImage shrinks a clipboard image off the UI thread and attaches it on it.
+// Send is blocked meanwhile, and a draft discarded meanwhile does not get it.
+func (p *agentPanel) pasteImage(data []byte, runOnMain func(func())) {
+	p.pasting++
+	draft := p.draft
+	go func() {
+		defer errorreport.RecoverAndRepanicWithTags("agentPanel.pasteImage", "editor")
+		shrunk, ext := shrinkPastedImage(data)
+		runOnMain(func() {
+			p.pasting--
+			if !p.closed && p.draft == draft {
+				p.attachPastedImage(shrunk, ext)
+			}
+		})
+	}()
+}
+
+func (p *agentPanel) attachPastedImage(data []byte, ext string) {
 	dir, err := os.MkdirTemp("", "blueline-paste-")
 	if err != nil {
 		p.notice = err.Error()
 		return
 	}
-	data, ext := shrinkPastedImage(data)
 	path := filepath.Join(dir, fmt.Sprintf("pasted-image-%d%s", len(p.attachments)+1, ext))
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		_ = os.RemoveAll(dir)
@@ -74,8 +91,9 @@ func (p *agentPanel) attachPastedImage(data []byte) {
 }
 
 // shrinkPastedImage returns the bytes to attach for a clipboard PNG and their
-// file extension. It keeps the original when it can't be decoded or when
-// re-encoding doesn't make it smaller.
+// file extension. An image over the size cap is always replaced by a resized
+// one; otherwise the original is kept unless re-encoding makes it smaller. It
+// also keeps data it can't decode.
 func shrinkPastedImage(data []byte) ([]byte, string) {
 	img, err := png.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -84,7 +102,9 @@ func shrinkPastedImage(data []byte) ([]byte, string) {
 	opaquer, ok := img.(interface{ Opaque() bool })
 	opaque := ok && opaquer.Opaque()
 	size := img.Bounds().Size()
-	if edge := max(size.X, size.Y); edge > maxPastedImageEdge {
+	edge := max(size.X, size.Y)
+	resize := edge > maxPastedImageEdge
+	if resize {
 		scale := float64(maxPastedImageEdge) / float64(edge)
 		width := max(1, int(math.Round(float64(size.X)*scale)))
 		height := max(1, int(math.Round(float64(size.Y)*scale)))
@@ -92,18 +112,21 @@ func shrinkPastedImage(data []byte) ([]byte, string) {
 		draw.CatmullRom.Scale(scaled, scaled.Bounds(), img, img.Bounds(), draw.Src, nil)
 		img = scaled
 	}
-	var out bytes.Buffer
-	ext := ".png"
-	if opaque {
-		ext = ".jpg"
-		err = jpeg.Encode(&out, img, &jpeg.Options{Quality: 85})
-	} else {
-		err = (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&out, img)
-	}
-	if err != nil || out.Len() >= len(data) {
+	var asPNG bytes.Buffer
+	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&asPNG, img); err != nil {
 		return data, ".png"
 	}
-	return out.Bytes(), ext
+	best, ext := asPNG.Bytes(), ".png"
+	if opaque {
+		var asJPEG bytes.Buffer
+		if err := jpeg.Encode(&asJPEG, img, &jpeg.Options{Quality: 85}); err == nil && asJPEG.Len() < len(best) {
+			best, ext = asJPEG.Bytes(), ".jpg"
+		}
+	}
+	if !resize && len(best) >= len(data) {
+		return data, ".png"
+	}
+	return best, ext
 }
 
 func discardPasted(list []toolhost.Attachment) {

@@ -62,6 +62,8 @@ type agentConversation struct {
 type agentPanel struct {
 	prompt, selected, provider, notice string
 	attachments                        []toolhost.Attachment
+	pasting                            int         // pasted images still being prepared
+	draft                              int         // counts discarded drafts, so a late paste is dropped
 	droppedSelection                   string      // selectionKey the person removed from the composer
 	skill                              *agentSkill // chosen for the next request
 	skillMenu                          bool        // opened with the control rather than a typed "/"
@@ -199,6 +201,7 @@ func (p *agentPanel) find(id string) *agentConversation {
 func (p *agentPanel) newConversation() {
 	p.endSession()
 	discardPasted(p.attachments)
+	p.draft++
 	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
 	p.mentions = nil
 	for _, conversation := range p.conversations {
@@ -379,12 +382,12 @@ func (a *editorApp) agentBusyElsewhere() bool {
 }
 
 // sendBlocked reports whether the panel cannot start a turn now: the prompt is
-// empty, no agent is chosen or still being found, or this project already has
-// a turn running.
+// empty, a pasted image is not attached yet, no agent is chosen or still being
+// found, or this project already has a turn running.
 func (a *editorApp) sendBlocked() bool {
 	p := a.panel()
 	_, hasProvider := p.selectedProvider()
-	return strings.TrimSpace(p.prompt) == "" || !hasProvider || p.discovering || p.running || a.agentBusyElsewhere()
+	return strings.TrimSpace(p.prompt) == "" || !hasProvider || p.pasting > 0 || p.discovering || p.running || a.agentBusyElsewhere()
 }
 
 // composerKey sends on Enter (or Cmd/Ctrl+Enter) with the same guards as the
@@ -421,7 +424,7 @@ func (a *editorApp) sendFromComposer() {
 
 func (a *editorApp) startAgent() {
 	p := a.panel()
-	if p.running || p.discovering || p.closed || a.win == nil || strings.TrimSpace(p.prompt) == "" {
+	if p.running || p.pasting > 0 || p.discovering || p.closed || a.win == nil || strings.TrimSpace(p.prompt) == "" {
 		return
 	}
 	a.syncAgentScope()
