@@ -31,6 +31,48 @@ func TestEllipsizeKeepsLabelsOnOneLineWithinWidth(t *testing.T) {
 	}
 }
 
+func TestScreensAreNamedOnce(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+		{"id":"comp","type":"frame","reusable":true,"x":-900,"y":0,"width":300,"height":600},
+		{"id":"plain","type":"frame","name":"Plain","x":0,"y":0,"width":300,"height":600,"children":[
+			{"id":"inner","type":"frame","name":"Inner","width":100,"height":100}]},
+		{"id":"inst","type":"ref","ref":"comp","name":"Instance","x":400,"y":0},
+		{"id":"titled","type":"ref","ref":"comp","name":"Titled","x":800,"y":0},
+		{"id":"t1","type":"text","content":"Titled","x":800,"y":-26,"fontSize":12},
+		{"id":"titledframe","type":"frame","name":"Titled frame","x":1200,"y":0,"width":300,"height":600},
+		{"id":"t2","type":"text","content":"Titled frame","x":1200,"y":-26,"fontSize":12},
+		{"id":"far","type":"frame","name":"Far","x":1600,"y":0,"width":300,"height":600},
+		{"id":"t3","type":"text","content":"Far","x":1600,"y":-80,"fontSize":12},
+		{"id":"aside","type":"frame","name":"Aside","x":2000,"y":0,"width":300,"height":600},
+		{"id":"t4","type":"text","content":"Aside","x":2100,"y":-26,"fontSize":12},
+		{"id":"other","type":"frame","name":"Other","x":2400,"y":0,"width":300,"height":600},
+		{"id":"t5","type":"text","content":"A note","x":2400,"y":-26,"fontSize":12}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	laid := newCanvas(doc).layout()
+	for path, want := range map[string]layerLabel{
+		"plain":       labelAlways,
+		"inst":        labelAlways,
+		"titled":      labelNever,
+		"titledframe": labelNever,
+		"far":         labelAlways,
+		"aside":       labelAlways,
+		"other":       labelAlways,
+		"comp":        labelWhileHovered,
+		"plain/inner": labelWhileHovered,
+		"t1":          labelWhileHovered,
+	} {
+		e := laid.ByPath(path)
+		if e == nil {
+			t.Fatalf("%s: not laid out", path)
+		}
+		if got := labelFor(laid, e); got != want {
+			t.Errorf("%s: label %v, want %v", path, got, want)
+		}
+	}
+}
+
 func TestOpeningADesignFitsItToTheCanvas(t *testing.T) {
 	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
 		{"id":"a","type":"frame","name":"Subscriptions/Create — /subscriptions/create","x":0,"y":0,"width":1280,"height":800,"fill":"#FFFFFF"},

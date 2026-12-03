@@ -1,11 +1,63 @@
 package editor
 
 import (
+	"blueline/internal/ble"
 	"blueline/internal/render"
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
+
+// layerLabel is when the canvas names a layer above it.
+type layerLabel int
+
+const (
+	labelWhileHovered layerLabel = iota
+	labelAlways                  // a screen's name, accented while hovered
+	labelNever                   // the design titles the screen itself
+)
+
+// labelFor says when to name e. Screens are the top-level frames and frame
+// instances; component origins have their own marker.
+func labelFor(laid *ble.LaidOut, e *ble.Expanded) layerLabel {
+	switch {
+	case e.Parent != nil || e.Node.Type != "frame" || e.Node.Reusable():
+		return labelWhileHovered
+	case titledByText(laid, e):
+		return labelNever
+	default:
+		return labelAlways
+	}
+}
+
+// How far a title text may sit from its screen's left edge and above its top,
+// in design units.
+const (
+	titleMaxIndent = 4
+	titleMaxGap    = 24
+)
+
+// titledByText reports whether a visible top-level text layer reading the
+// screen's name sits directly above it.
+func titledByText(laid *ble.LaidOut, screen *ble.Expanded) bool {
+	name := screen.Node.Str("name")
+	box, ok := laid.Boxes[screen]
+	if name == "" || !ok {
+		return false
+	}
+	for _, e := range laid.Roots {
+		if e.Node.Type != "text" || e.Node.Str("content") != name || !e.Node.BoolOr("enabled", true) {
+			continue
+		}
+		t, ok := laid.Boxes[e]
+		gap := box.Y - (t.Y + t.H)
+		if ok && math.Abs(t.X-box.X) <= titleMaxIndent && gap >= 0 && gap <= titleMaxGap {
+			return true
+		}
+	}
+	return false
+}
 
 // frameLabelMinWidth keeps a label readable over a board too small to hold it.
 const frameLabelMinWidth = 48

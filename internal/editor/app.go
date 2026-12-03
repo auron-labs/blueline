@@ -800,12 +800,19 @@ func mathMod(v, m float64) float64 {
 func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	s := a.cv
 	accent := ui.Hex("#087CFA")
-	for _, e := range s.layout().Roots {
-		if e.Node.Type == "frame" && !e.Node.Reusable() {
-			if b, ok := s.layout().Boxes[e]; ok {
-				r2 := s.scrRect(b)
-				drawFrameLabel(p, r2.X, r2.Y-20, r2.W, e.Node.Label(), ink.label, &s.labels)
+	laid := s.layout() // also gathers the components and slots below
+	hovered := s.hoveredLayer()
+	for _, e := range laid.Roots {
+		if labelFor(laid, e) != labelAlways {
+			continue
+		}
+		if b, ok := laid.Boxes[e]; ok {
+			col := ink.label
+			if e == hovered {
+				col = accent
 			}
+			r2 := s.scrRect(b)
+			drawFrameLabel(p, r2.X, r2.Y-20, r2.W, e.Node.Label(), col, &s.labels)
 		}
 	}
 
@@ -818,7 +825,6 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	}
 	// component origins and instances get a violet identity
 	violet := ui.RGB(160, 80, 220)
-	laid := s.layout() // gathers the components and slots below
 	onScreen := func(b ui.Rect) bool { return b.X < r.W && b.Y < r.H && b.X+b.W > 0 && b.Y+b.H > 0 }
 	for _, e := range s.Components() {
 		if r2 := s.scrRect(laid.Boxes[e]); onScreen(r2) {
@@ -950,20 +956,30 @@ func (cv *canvas) outlineNode(p *ui.Painter, e *ble.Expanded, col ui.Color, widt
 	p.Stroke(cv.scrRect(b), col, 0, width)
 }
 
-// drawHoverOutline shows what a click would select, or the layer under the
-// pointer in the Layers panel, with its name above it.
+// hoveredLayer is what a click would select, or the layer under the pointer in
+// the Layers panel; nil for none and during a gesture.
+func (cv *canvas) hoveredLayer() *ble.Expanded {
+	if cv.drag != nil {
+		return nil
+	}
+	path := cv.hover
+	if cv.layerHover != "" {
+		path = cv.layerHover
+	}
+	return cv.FindPath(path)
+}
+
+// drawHoverOutline outlines the hovered layer, with its name above it unless
+// the canvas or the design already shows it.
 func (a *editorApp) drawHoverOutline(p *ui.Painter, accent ui.Color) {
 	s := a.cv
-	path := s.hover
-	if s.layerHover != "" {
-		path = s.layerHover
-	}
-	e := s.FindPath(path)
-	if e == nil || s.drag != nil {
+	e := s.hoveredLayer()
+	if e == nil {
 		return
 	}
 	s.outlineNode(p, e, accent, 1.5)
-	if b, ok := s.layout().Boxes[e]; ok && s.xchainOf(e).identity() {
+	laid := s.layout()
+	if b, ok := laid.Boxes[e]; ok && s.xchainOf(e).identity() && labelFor(laid, e) == labelWhileHovered {
 		r := s.scrRect(b)
 		p.RichText(r.X, r.Y-18, 0, ui.Span{Text: e.Node.Label(), Size: 11, Font: "Inter", Color: accent})
 	}
