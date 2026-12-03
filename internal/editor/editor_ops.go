@@ -204,12 +204,16 @@ func (s *canvas) paste(c *ui.Context, replace bool) {
 }
 
 // pasteRaw pastes a serialized clipPayload string; SVG markup on the
-// clipboard (Figma, browsers) imports as editable layers.
+// clipboard (Figma, browsers) and HTML snippets import as editable layers.
 func (s *canvas) pasteRaw(raw string, replace bool) {
 	if strings.HasPrefix(strings.TrimSpace(raw), "<svg") {
 		if err := s.ImportSVGString(raw, "clipboard.svg"); err != nil {
 			s.Status = err.Error()
 		}
+		return
+	}
+	if session.IsHTMLSnippet(raw) {
+		s.pasteHTML(raw)
 		return
 	}
 	var p clipPayload

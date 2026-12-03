@@ -15,6 +15,8 @@ Blueline names the project after its folder, creates the `.blueline` folder and 
 
 Images you import, paste or capture are stored in `.blueline/assets/`, named by a hash of their content. The same picture is stored once, however many layers or designs use it. When you close a design, stored images that no design in the project uses any more are deleted, unless a design's kept undo history can still bring them back.
 
+Pasting an HTML snippet adds it to the canvas as layers, keeping its structure, text, images and common inline styles. Stylesheets and classes are not applied, and inline SVG becomes an empty box.
+
 ### Open, create and import designs
 
 - Choose a project on Home, or its tile on the rail. A project with no design open opens the design you showed last, else its first design, or a new design when it has none.

@@ -9,6 +9,7 @@ package session
 import (
 	"blueline/internal/ble"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -32,6 +33,11 @@ type DOMCapture struct {
 	Trimmed int `json:"trimmed"`
 	// imageData is Images decoded, plus what the app fetched itself.
 	imageData map[string][]byte
+	// htmlImages, placeholders and label are set for pasted HTML: images to
+	// size once loaded, those replaced by a placeholder, and the undo label.
+	htmlImages   []htmlImage
+	placeholders int
+	label        string
 }
 
 // domElement is a box of the page, positioned relative to its parent's box,
@@ -61,6 +67,8 @@ type domElement struct {
 	Flex     *domFlex   `json:"flex"`
 	SVG      *domSVG    `json:"svg"`
 	Children []*domElement
+	// sizing replaces W and H as the layer's size when set.
+	sizing *domSizing
 }
 
 // domBorder lists top, right, bottom and left.
@@ -250,9 +258,9 @@ func (s *Session) ImportDOMCapture(capture *DOMCapture, x, y float64) (DOMImport
 	if err != nil {
 		return DOMImport{}, err
 	}
-	summary := importSummary{MissingImages: missing, Trimmed: capture.Trimmed}
+	summary := importSummary{MissingImages: missing + capture.placeholders, Trimmed: capture.Trimmed}
 	var root *ble.Node
-	err = s.WS.Edit("Import page", func(d *ble.Document) error {
+	err = s.WS.Edit(cmp.Or(capture.label, "Import page"), func(d *ble.Document) error {
 		b := &domBuilder{newID: d.IDAllocator(), files: files}
 		root = b.element(capture.Root, nil)
 		root.Set("x", x)
@@ -351,6 +359,12 @@ func idPrefix(tag string) string {
 }
 
 func (b *domBuilder) place(n *ble.Node, el *domElement, flex *domFlex) {
+	if el.sizing != nil {
+		position(n, el, flex)
+		n.Set("width", el.sizing.width)
+		n.Set("height", el.sizing.height)
+		return
+	}
 	n.Set("width", roundPx(el.W))
 	n.Set("height", roundPx(el.H))
 	if !position(n, el, flex) {
