@@ -92,7 +92,7 @@ Choose **New key** in **Settings → Browser extension**, or run `blueline-cli e
 - Long repeated lists keep their first 20 items.
 - The extension talks to Blueline on port 7421 of your computer. If another program uses it, Settings says so and the extension cannot connect.
 - Pages the browser protects, such as its settings pages and extension stores, can't be sent.
-- Picking reaches the page's main frame. An element inside a cross-origin iframe picks the frame, and some shadow-DOM content picks its host element.
+- Picking reaches inside frames from the page's own site, such as a Storybook preview. A frame from another site is picked whole and comes in as an empty frame, and some shadow-DOM content picks its host element.
 
 ## Capture another app's window
 
