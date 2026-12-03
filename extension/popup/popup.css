@@ -38,6 +38,19 @@
   }
 }
 
+/* The design's typeface; scripts/gen-capture.ts copies the files into public/. */
+@font-face {
+  font-family: Inter;
+  font-weight: 400;
+  src: url("/fonts/Inter-Regular.ttf");
+}
+
+@font-face {
+  font-family: Inter;
+  font-weight: 500;
+  src: url("/fonts/Inter-Medium.ttf");
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -117,7 +130,8 @@ input {
   height: 30px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-sm);
-  padding: 0 calc(var(--space-sm) + 22px) 0 var(--space-sm);
+  /* The design's text inset is measured from the outer edge, so it includes the border. */
+  padding: 0 calc(var(--space-sm) + 22px) 0 calc(var(--space-sm) - 1px);
   background: var(--color-surface-page);
   color: var(--color-text-primary);
   font-size: var(--type-caption-size);
@@ -154,7 +168,8 @@ button[type="submit"] {
   justify-content: center;
   width: 100%;
   height: 28px;
-  border: 0;
+  /* Same box as the outlined button, so the two actions split the row evenly. */
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   padding: 0 var(--space-md);
   background: var(--color-accent-default);
