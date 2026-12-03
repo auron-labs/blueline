@@ -64,13 +64,22 @@ type canvasMenuState struct {
 // move and still be a click rather than a pan.
 const secondaryClickTolerance = 3
 
-// openCanvasMenu opens the context menu for the layer under pt, selecting
-// it first unless it is already selected. Nothing opens over empty canvas.
+// openCanvasMenu opens the context menu for the selected layer under pt,
+// else selects the layer a click would and opens it for that. Nothing opens
+// over empty canvas.
 func (a *editorApp) openCanvasMenu(pt P) {
 	s := a.cv
 	e := s.hit(s.toDoc(pt))
 	if e == nil {
 		return
+	}
+	// hit drills below a selected container, which would swap it for a child.
+	// The entered container is only the scope being worked in, so stop there.
+	for cur := e; cur != nil && cur.Path() != s.Enter; cur = cur.Parent {
+		if slices.Contains(s.Sel, cur.Path()) {
+			e = cur
+			break
+		}
 	}
 	id := e.Path()
 	if !slices.Contains(s.Sel, id) {

@@ -53,6 +53,33 @@ func TestRightClickOnAFrameOpensItsMenuAndDeleteIsOneUndoStep(t *testing.T) {
 	}
 }
 
+// rightClickB right-clicks the middle of rectangle b, inside frame one.
+func rightClickB(t *testing.T, tt *ui.Tester, a *editorApp, r ui.Rect) {
+	t.Helper()
+	box := a.cv.layout().Boxes[a.cv.FindPath("one/b")]
+	p := a.cv.toScreen(P{box.X + box.W/2, box.Y + box.H/2})
+	tt.RightClickAt(r.X+float32(p.X), r.Y+float32(p.Y))
+	tt.Advance(200 * time.Millisecond)
+}
+
+func TestRightClickOnASelectedFramesContentKeepsTheFrame(t *testing.T) {
+	tt, a, r := canvasMenuTester(t)
+	a.cv.Sel = []string{"one"}
+	rightClickB(t, tt, a, r)
+	if !slices.Equal(a.cv.Sel, []string{"one"}) || a.canvasMenu.id != "one" {
+		t.Fatalf("menu on %q with selection %v, want the selected frame", a.canvasMenu.id, a.cv.Sel)
+	}
+}
+
+func TestRightClickInAnEnteredFrameTargetsTheChild(t *testing.T) {
+	tt, a, r := canvasMenuTester(t)
+	a.cv.Enter, a.cv.Sel = "one", []string{"one"}
+	rightClickB(t, tt, a, r)
+	if !slices.Equal(a.cv.Sel, []string{"one/b"}) {
+		t.Fatalf("selection = %v, want the child of the entered frame", a.cv.Sel)
+	}
+}
+
 func TestRightDragStillPansWithoutOpeningTheMenu(t *testing.T) {
 	tt, a, r := canvasMenuTester(t)
 	px, py := a.cv.panX, a.cv.panY
