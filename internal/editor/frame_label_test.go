@@ -50,7 +50,8 @@ func TestScreensAreNamedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	laid := newCanvas(doc).layout()
+	s := newCanvas(doc)
+	laid := s.layout()
 	for path, want := range map[string]layerLabel{
 		"plain":       labelAlways,
 		"inst":        labelAlways,
@@ -67,9 +68,15 @@ func TestScreensAreNamedOnce(t *testing.T) {
 		if e == nil {
 			t.Fatalf("%s: not laid out", path)
 		}
-		if got := labelFor(laid, e); got != want {
+		if got := s.labelFor(e); got != want {
 			t.Errorf("%s: label %v, want %v", path, got, want)
 		}
+	}
+	// Rewording a title hands the screen's name back to the canvas.
+	doc.FindLocal("t1").Set("content", "Reworded")
+	s.InvalidateLayout()
+	if got := s.labelFor(s.layout().ByPath("titled")); got != labelAlways {
+		t.Errorf("after rewording its title: label %v, want %v", got, labelAlways)
 	}
 }
 

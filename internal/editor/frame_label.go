@@ -20,11 +20,11 @@ const (
 
 // labelFor says when to name e. Screens are the top-level frames and frame
 // instances; component origins have their own marker.
-func labelFor(laid *ble.LaidOut, e *ble.Expanded) layerLabel {
+func (cv *canvas) labelFor(e *ble.Expanded) layerLabel {
 	switch {
 	case e.Parent != nil || e.Node.Type != "frame" || e.Node.Reusable():
 		return labelWhileHovered
-	case titledByText(laid, e):
+	case cv.titledByText(e):
 		return labelNever
 	default:
 		return labelAlways
@@ -40,23 +40,45 @@ const (
 
 // titledByText reports whether a visible top-level text layer reading the
 // screen's name sits directly above it.
-func titledByText(laid *ble.LaidOut, screen *ble.Expanded) bool {
+func (cv *canvas) titledByText(screen *ble.Expanded) bool {
 	name := screen.Node.Str("name")
-	box, ok := laid.Boxes[screen]
+	box, ok := cv.layout().Boxes[screen]
 	if name == "" || !ok {
 		return false
 	}
-	for _, e := range laid.Roots {
-		if e.Node.Type != "text" || e.Node.Str("content") != name || !e.Node.BoolOr("enabled", true) {
-			continue
-		}
-		t, ok := laid.Boxes[e]
+	for _, t := range cv.textBoxes()[name] {
 		gap := box.Y - (t.Y + t.H)
-		if ok && math.Abs(t.X-box.X) <= titleMaxIndent && gap >= 0 && gap <= titleMaxGap {
+		if math.Abs(t.X-box.X) <= titleMaxIndent && gap >= 0 && gap <= titleMaxGap {
 			return true
 		}
 	}
 	return false
+}
+
+// titleCache holds where the visible top-level texts sit, by what they read,
+// for one layout generation. Every paint looks each screen up in it.
+type titleCache struct {
+	gen   uint64
+	boxes map[string][]ble.Rect
+}
+
+func (cv *canvas) textBoxes() map[string][]ble.Rect {
+	laid := cv.layout()
+	if cv.titles.boxes != nil && cv.titles.gen == cv.LayoutGen() {
+		return cv.titles.boxes
+	}
+	boxes := map[string][]ble.Rect{}
+	for _, e := range laid.Roots {
+		if e.Node.Type != "text" || !e.Node.BoolOr("enabled", true) {
+			continue
+		}
+		if b, ok := laid.Boxes[e]; ok {
+			content := e.Node.Str("content")
+			boxes[content] = append(boxes[content], b)
+		}
+	}
+	cv.titles = titleCache{gen: cv.LayoutGen(), boxes: boxes}
+	return boxes
 }
 
 // frameLabelMinWidth keeps a label readable over a board too small to hold it.

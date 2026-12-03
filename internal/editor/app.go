@@ -803,7 +803,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	laid := s.layout() // also gathers the components and slots below
 	hovered := s.hoveredLayer()
 	for _, e := range laid.Roots {
-		if labelFor(laid, e) != labelAlways {
+		if s.labelFor(e) != labelAlways {
 			continue
 		}
 		if b, ok := laid.Boxes[e]; ok {
@@ -978,8 +978,7 @@ func (a *editorApp) drawHoverOutline(p *ui.Painter, accent ui.Color) {
 		return
 	}
 	s.outlineNode(p, e, accent, 1.5)
-	laid := s.layout()
-	if b, ok := laid.Boxes[e]; ok && s.xchainOf(e).identity() && labelFor(laid, e) == labelWhileHovered {
+	if b, ok := s.layout().Boxes[e]; ok && s.xchainOf(e).identity() && s.labelFor(e) == labelWhileHovered {
 		r := s.scrRect(b)
 		p.RichText(r.X, r.Y-18, 0, ui.Span{Text: e.Node.Label(), Size: 11, Font: "Inter", Color: accent})
 	}

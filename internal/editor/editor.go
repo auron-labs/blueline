@@ -57,6 +57,7 @@ type canvas struct {
 	deepHeld  bool // ⌘ was down at the last pointer or key event
 	selColors selectionColorsCache
 	labels    labelFits // board labels as shortened to fit
+	titles    titleCache
 	// deps are the files the design loads, listed for layout generation
 	// depsGen once depsSet.
 	deps    []dependency
