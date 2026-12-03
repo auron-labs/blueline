@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"image"
 	"image/png"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,6 +80,51 @@ func TestPastedImageIsAttachedAndDiscarded(t *testing.T) {
 	discardPasted(p.attachments)
 	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
 		t.Fatalf("temporary folder remains: %v", err)
+	}
+}
+
+func TestLargePastedImageIsShrunk(t *testing.T) {
+	for _, tc := range []struct {
+		name, ext, format string
+		opaque            bool
+	}{
+		{"opaque", ".jpg", "jpeg", true},
+		{"transparent", ".png", "png", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Noise, so that neither encoding gets away with flat areas.
+			src := image.NewNRGBA(image.Rect(0, 0, 2000, 1000))
+			noise := rand.NewChaCha8([32]byte{})
+			_, _ = noise.Read(src.Pix)
+			for i := 3; i < len(src.Pix); i += 4 {
+				if tc.opaque {
+					src.Pix[i] = 0xff
+				} else {
+					src.Pix[i] = 0x80
+				}
+			}
+			var original bytes.Buffer
+			if err := png.Encode(&original, src); err != nil {
+				t.Fatal(err)
+			}
+			p := &agentPanel{}
+			p.attachPastedImage(original.Bytes())
+			t.Cleanup(func() { discardPasted(p.attachments) })
+			if len(p.attachments) != 1 || filepath.Ext(p.attachments[0].Path) != tc.ext {
+				t.Fatalf("attachments: %+v, notice %q", p.attachments, p.notice)
+			}
+			data, err := os.ReadFile(p.attachments[0].Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			config, format, err := image.DecodeConfig(bytes.NewReader(data))
+			if err != nil || format != tc.format || config.Width != 1568 || config.Height != 784 {
+				t.Fatalf("format %q, %dx%d, err %v", format, config.Width, config.Height, err)
+			}
+			if len(data) >= original.Len() {
+				t.Fatalf("%d bytes, original %d", len(data), original.Len())
+			}
+		})
 	}
 }
 

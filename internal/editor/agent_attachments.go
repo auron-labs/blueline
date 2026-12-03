@@ -2,8 +2,13 @@ package editor
 
 import (
 	"blueline/internal/toolhost"
+	"bytes"
 	"errors"
 	"fmt"
+	"image"
+	"image/jpeg"
+	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +16,12 @@ import (
 	"github.com/auron-labs/mygo-framework/v2/errorreport"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
+	"golang.org/x/image/draw"
 )
+
+// maxPastedImageEdge is the long edge Claude resizes images down to, so any
+// larger paste only costs upload.
+const maxPastedImageEdge = 1568
 
 func (p *agentPanel) addAttachments(paths []string) string {
 	var refused []string
@@ -47,7 +57,8 @@ func (p *agentPanel) attachPastedImage(data []byte) {
 		p.notice = err.Error()
 		return
 	}
-	path := filepath.Join(dir, fmt.Sprintf("pasted-image-%d.png", len(p.attachments)+1))
+	data, ext := shrinkPastedImage(data)
+	path := filepath.Join(dir, fmt.Sprintf("pasted-image-%d%s", len(p.attachments)+1, ext))
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		_ = os.RemoveAll(dir)
 		p.notice = err.Error()
@@ -60,6 +71,39 @@ func (p *agentPanel) attachPastedImage(data []byte) {
 		return
 	}
 	p.attachments[before].Pasted = true
+}
+
+// shrinkPastedImage returns the bytes to attach for a clipboard PNG and their
+// file extension. It keeps the original when it can't be decoded or when
+// re-encoding doesn't make it smaller.
+func shrinkPastedImage(data []byte) ([]byte, string) {
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return data, ".png"
+	}
+	opaquer, ok := img.(interface{ Opaque() bool })
+	opaque := ok && opaquer.Opaque()
+	size := img.Bounds().Size()
+	if edge := max(size.X, size.Y); edge > maxPastedImageEdge {
+		scale := float64(maxPastedImageEdge) / float64(edge)
+		width := max(1, int(math.Round(float64(size.X)*scale)))
+		height := max(1, int(math.Round(float64(size.Y)*scale)))
+		scaled := image.NewRGBA(image.Rect(0, 0, width, height))
+		draw.CatmullRom.Scale(scaled, scaled.Bounds(), img, img.Bounds(), draw.Src, nil)
+		img = scaled
+	}
+	var out bytes.Buffer
+	ext := ".png"
+	if opaque {
+		ext = ".jpg"
+		err = jpeg.Encode(&out, img, &jpeg.Options{Quality: 85})
+	} else {
+		err = (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&out, img)
+	}
+	if err != nil || out.Len() >= len(data) {
+		return data, ".png"
+	}
+	return out.Bytes(), ext
 }
 
 func discardPasted(list []toolhost.Attachment) {
