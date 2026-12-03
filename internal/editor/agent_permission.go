@@ -37,7 +37,7 @@ func (a *editorApp) askAgentPermission(ctx context.Context, update func(func()),
 		p.pending = append(p.pending, perm)
 		// Bring the card into view, even if the transcript was scrolled back.
 		p.conversation().scroll.Y = math.MaxFloat32
-		p.notifyAgent("The agent needs your OK", request.Title)
+		a.notifyAgent("The agent needs your OK", request.Title)
 	})
 	select {
 	case decision := <-perm.reply:

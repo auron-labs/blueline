@@ -567,7 +567,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: text, Steps: steps, Changed: changed, took: took})
 	conversation.save(ctx)
 	if !errors.Is(err, context.Canceled) {
-		p.notifyAgent("The agent has finished", text)
+		a.notifyAgent("The agent has finished", text)
 		a.space.markUnseenReply()
 	}
 }
