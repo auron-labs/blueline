@@ -29,18 +29,41 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) error {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	taken := map[string]bool{}
-	for _, e := range layers {
-		data, err := s.LayerBytes(e, format, scale)
+	// A picture encodes while the next layer renders, in the same window.
+	// Only the rendering side reads the session.
+	type layerFile struct {
+		name string
+		img  *image.RGBA // nil for SVG
+		data []byte
+	}
+	var o offscreen
+	err = pipeline(len(layers), func(i int) (layerFile, error) {
+		e := layers[i]
+		f := layerFile{name: UniqueFileName(e.Name(), "."+strings.TrimPrefix(format, "."), taken)}
+		if format == "svg" {
+			f.data = []byte(markup.SVG(s.markupSource(s.Layout().Boxes[e], []*ble.Expanded{e})))
+			return f, nil
+		}
+		var err error
+		f.img, err = s.renderLayer(&o, e, scale)
+		return f, err
+	}, func(_ int, f layerFile) error {
+		if f.img != nil {
+			var out bytes.Buffer
+			if err := encodeImage(&out, f.img, format); err != nil {
+				return err
+			}
+			f.data = out.Bytes()
+		}
+		w, err := zw.Create(f.name)
 		if err != nil {
 			return err
 		}
-		w, err := zw.Create(UniqueFileName(e.Name(), "."+strings.TrimPrefix(format, "."), taken))
-		if err != nil {
-			return err
-		}
-		if _, err := w.Write(data); err != nil {
-			return err
-		}
+		_, err = w.Write(f.data)
+		return err
+	})
+	if err != nil {
+		return err
 	}
 	if err := zw.Close(); err != nil {
 		return err
@@ -68,14 +91,24 @@ func (s *Session) exportPDF(path string, layers []*ble.Expanded, scale float64) 
 	if scale <= 0 {
 		scale = 2
 	}
-	pages := make([]pdfPage, 0, len(layers))
-	for _, e := range layers {
-		b := s.Layout().Boxes[e]
-		img, err := s.renderLayer(e, scale)
-		if err != nil {
-			return err
-		}
-		pages = append(pages, pdfPage{img: img, w: b.W, h: b.H})
+	// A page encodes while the next one renders, in the same window. Only
+	// the rendering side reads the session.
+	type rendered struct {
+		img  *image.RGBA
+		w, h float64
+	}
+	pages := make([]pdfPage, len(layers))
+	var o offscreen
+	err := pipeline(len(layers), func(i int) (rendered, error) {
+		b := s.Layout().Boxes[layers[i]]
+		img, err := s.renderLayer(&o, layers[i], scale)
+		return rendered{img, b.W, b.H}, err
+	}, func(i int, r rendered) error {
+		pages[i] = newPDFPage(r.img, r.w, r.h)
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	var buf bytes.Buffer
 	if err := writePDF(&buf, pages); err != nil {
@@ -94,19 +127,20 @@ func (s *Session) SelectedLayers() ([]*ble.Expanded, error) {
 	return layers, nil
 }
 
-func (s *Session) renderLayer(e *ble.Expanded, scale float64) (*image.RGBA, error) {
+// renderLayer draws e at scale with o (nil for a window of its own).
+func (s *Session) renderLayer(o *offscreen, e *ble.Expanded, scale float64) (*image.RGBA, error) {
 	b := s.Layout().Boxes[e]
 	if int(b.W*scale) < 1 || int(b.H*scale) < 1 {
 		return nil, fmt.Errorf("%s has no size to export", e.Name())
 	}
-	return s.renderNode(e, b, scale), nil
+	return s.renderNode(o, e, b, scale), nil
 }
 
 func (s *Session) LayerBytes(e *ble.Expanded, format string, scale float64) ([]byte, error) {
 	if format == "svg" {
 		return []byte(markup.SVG(s.markupSource(s.Layout().Boxes[e], []*ble.Expanded{e}))), nil
 	}
-	img, err := s.renderLayer(e, scale)
+	img, err := s.renderLayer(nil, e, scale)
 	if err != nil {
 		return nil, err
 	}

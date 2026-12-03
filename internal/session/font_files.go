@@ -2,6 +2,7 @@ package session
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/render"
 	"bytes"
 	"fmt"
 	"os"
@@ -61,6 +62,7 @@ func registerFont(data []byte, family string) error {
 	installedMu.Lock()
 	installedSet = nil
 	installedMu.Unlock()
+	render.ForgetShapedText()
 	return nil
 }
 

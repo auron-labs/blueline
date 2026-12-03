@@ -9,6 +9,7 @@ package render
 
 import (
 	"blueline/internal/ble"
+	"maps"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -57,6 +58,9 @@ type drawState struct {
 	// transformed counts the rotated or flipped ancestors being painted
 	// inside; their local frame is no longer the document's, so no culling.
 	transformed int
+	// styles, when set, keeps what layers' properties were read as for
+	// later paints (Extents).
+	styles map[*ble.Expanded]*nodeStyle
 }
 
 // themeAt is the theme at e, memoised for this paint. The result is shared and
@@ -91,33 +95,102 @@ func DrawScaled(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect
 // afresh.
 func DrawCached(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, zoom float64, visible *ble.Rect, baked bool, extents *Extents) {
 	st := &drawState{d: d, boxes: boxes, meas: meas, images: images, zoom: zoom, visible: visible, baked: baked}
-	extents.keep(roots)
+	if extents != nil {
+		extents.sync(d)
+		extents.keep(roots)
+	}
 	for _, e := range roots {
 		if extents != nil {
-			st.extents = extents.of(e)
+			st.use(extents.of(d, e))
 		}
 		st.node(p, e, 1)
 	}
 }
 
-// Extents remembers where laid-out layers paint, so that a paint showing a
-// small part of a large document need not measure all of it. What it knows of
-// a top-level layer holds while its Expanded does: a relayout keeps the
-// Expanded of a layer only when nothing about it changed.
+// DrawRegion paints roots into a painter with no transform so that the
+// document point (region.X, region.Y) lands at its origin, region.W by
+// region.H document units spanning region.W*zoom by region.H*zoom of the
+// painter's units. The zoom is baked into the geometry and the offset into a
+// copy of the roots' boxes: a painter transform, even a translation, sends
+// every shape through the rasteriser's per-pixel transformed path, which is
+// many times slower than the axis-aligned one. cull skips the layers outside
+// region, as DrawVisible does.
+func DrawRegion(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, region ble.Rect, zoom float64, cull bool) {
+	moved := shiftBoxes(boxes, roots, -region.X, -region.Y)
+	var visible *ble.Rect
+	if cull {
+		visible = &ble.Rect{W: region.W, H: region.H}
+	}
+	DrawCached(d, p, moved, roots, meas, images, zoom, visible, true, nil)
+}
+
+// shiftBoxes is the boxes of roots and everything inside them, moved by
+// (dx, dy).
+func shiftBoxes(boxes map[*ble.Expanded]ble.Rect, roots []*ble.Expanded, dx, dy float64) map[*ble.Expanded]ble.Rect {
+	if dx == 0 && dy == 0 {
+		return boxes
+	}
+	out := map[*ble.Expanded]ble.Rect{}
+	var walk func(e *ble.Expanded)
+	walk = func(e *ble.Expanded) {
+		if b, ok := boxes[e]; ok {
+			b.X += dx
+			b.Y += dy
+			out[e] = b
+		}
+		for _, k := range e.Children {
+			walk(k)
+		}
+	}
+	for _, e := range roots {
+		walk(e)
+	}
+	return out
+}
+
+// Extents remembers what painting laid-out layers found, so that a paint
+// showing a small part of a large document need not measure all of it, and a
+// paint of many layers, as zooming does, need not read their properties
+// again: where each layer paints, its theme and its style. What it knows of a
+// top-level layer holds while its Expanded does: a relayout keeps the
+// Expanded of a layer only when nothing about it changed, and the session
+// lays everything out anew after a change it did not follow.
 type Extents struct {
-	roots map[*ble.Expanded]map[*ble.Expanded]extent
+	roots map[*ble.Expanded]*rootMemo
+	// doc and base are the document and default theme what is kept was read
+	// with.
+	doc  *ble.Document
+	base ble.Theme
+}
+
+// rootMemo is what Extents knows of one top-level layer and its subtree.
+type rootMemo struct {
+	extents map[*ble.Expanded]extent
+	styles  map[*ble.Expanded]*nodeStyle
+	themes  *ble.ThemeCache
 }
 
 // NewExtents returns an Extents that knows nothing yet.
-func NewExtents() *Extents { return &Extents{roots: map[*ble.Expanded]map[*ble.Expanded]extent{}} }
+func NewExtents() *Extents { return &Extents{roots: map[*ble.Expanded]*rootMemo{}} }
 
-func (x *Extents) of(root *ble.Expanded) map[*ble.Expanded]extent {
+func (x *Extents) of(d *ble.Document, root *ble.Expanded) *rootMemo {
 	m, ok := x.roots[root]
 	if !ok {
-		m = map[*ble.Expanded]extent{}
+		m = &rootMemo{extents: map[*ble.Expanded]extent{}, styles: map[*ble.Expanded]*nodeStyle{}, themes: d.NewThemeCache()}
 		x.roots[root] = m
 	}
 	return m
+}
+
+// sync forgets everything when the document or its default theme, which
+// every layer's theme starts from, is not what it was.
+func (x *Extents) sync(d *ble.Document) {
+	base := d.DefaultTheme()
+	if x.doc == d && maps.Equal(x.base, base) {
+		return
+	}
+	x.doc, x.base = d, base
+	clear(x.roots)
 }
 
 // keep forgets the layers a layout no longer has.
@@ -136,10 +209,17 @@ func (x *Extents) keep(roots []*ble.Expanded) {
 	}
 }
 
+// use makes st paint with what x knows of root.
+func (st *drawState) use(m *rootMemo) {
+	st.extents, st.styles, st.themes = m.extents, m.styles, m.themes
+}
+
 // Bounds is where the top-level layer root paints, in document space, and
 // false when it paints nothing.
 func (x *Extents) Bounds(d *ble.Document, boxes map[*ble.Expanded]ble.Rect, root *ble.Expanded) (ble.Rect, bool) {
-	st := &drawState{d: d, boxes: boxes, extents: x.of(root)}
+	x.sync(d)
+	st := &drawState{d: d, boxes: boxes}
+	st.use(x.of(d, root))
 	return st.visualBounds(root)
 }
 
@@ -208,24 +288,21 @@ func (st *drawState) node(p *ui.Painter, e *ble.Expanded, opacity float32) {
 	if st.culled(e) || st.tooSmall(box) {
 		return
 	}
-	n := e.Node
-	t := st.themeAt(e)
-
-	if en, ok := st.d.EvalBool(n, "enabled", t); ok && !en {
+	s := st.style(e)
+	if s.hidden {
 		return
 	}
-	if op, ok := st.d.EvalNum(n, "opacity", t); ok {
-		opacity *= float32(op)
-	}
-	if sigma := st.layerBlurSigma(e, t); sigma > 0 {
-		st.blurredLayer(p, e, sigma, opacity)
+	opacity *= s.opacity
+	if s.blur > 0 {
+		st.blurredLayer(p, e, s.blur, opacity)
 		return
 	}
-	st.content(p, e, box, t, opacity)
+	st.content(p, e, box, s.theme, opacity)
 }
 
 func (st *drawState) content(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
-	xf := st.d.NodeTransform(e, box, st.themeAt(e))
+	s := st.style(e)
+	xf := ble.Transform{Box: box, Rot: s.rot, FlipX: s.flipX, FlipY: s.flipY}
 	draw := func() {
 		st.paint(p, e, box, t, opacity)
 		if !xf.Identity() {
@@ -236,9 +313,8 @@ func (st *drawState) content(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble
 			st.node(p, k, opacity)
 		}
 	}
-	if cl, ok := st.d.EvalBool(e.Node, "clip", t); ok && cl {
-		radius, _, _ := st.d.CornerRadii(e.Node, t)
-		p.Clip(boxRect(st.scaleBox(box)), st.px(radius), func() {
+	if s.clip {
+		p.Clip(boxRect(st.scaleBox(box)), st.px(s.radius), func() {
 			st.withTransform(p, xf, draw)
 		})
 		return
@@ -300,22 +376,23 @@ func (st *drawState) shapePath(e *ble.Expanded, r ui.Rect, t ble.Theme) *ui.Path
 
 func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
 	n := e.Node
+	s := st.style(e)
 	world := box
 	box = st.scaleBox(box)
 	r := boxRect(box)
-	maxR, _, _ := st.d.CornerRadii(n, t)
-	maxR = float64(st.px(maxR))
+	maxR := float64(st.px(s.radius))
 	path := st.shapePath(e, r, t)
 
-	st.effects(p, e, r, t, opacity, false)
+	if s.effects {
+		st.effects(p, e, r, t, opacity, false)
+	}
 
 	// Fills in order (text/icon use fill as ink, handled by their
 	// type painters instead).
 	switch n.Type {
 	case "text", "icon":
 	default:
-		var buf [4]ble.Paint
-		st.paintFills(p, e, r, path, float32(maxR), ble.ResolvePaints(buf[:0], st.d, n.Value("fill"), t), t, opacity)
+		st.paintFills(p, e, r, path, float32(maxR), s.fills, t, opacity)
 	}
 
 	switch n.Type {
@@ -333,7 +410,9 @@ func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.T
 
 	st.stroke(p, e, r, path, float32(maxR), t, opacity)
 
-	st.effects(p, e, r, t, opacity, true)
+	if s.effects {
+		st.effects(p, e, r, t, opacity, true)
+	}
 }
 
 func (st *drawState) fill(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.Path, radius float32, pt *ble.Paint, t ble.Theme, opacity float32) {
@@ -434,22 +513,13 @@ func (st *drawState) imageFill(p *ui.Painter, e *ble.Expanded, r ui.Rect, radius
 }
 
 func (st *drawState) stroke(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.Path, radius float32, t ble.Theme, opacity float32) {
-	n := e.Node
-	if !n.Has("stroke") {
+	s := st.style(e)
+	if !s.stroked {
 		return
 	}
-	w, ok := st.d.EvalNum(n, "strokeWidth", t)
-	if !ok || w <= 0 {
-		w = 1
-	}
-	align, _ := st.d.EvalStr(n, "strokeAlignment", t)
-	if m, isMap := n.Value("strokeWidth").(map[string]any); isMap {
-		sides := [4]float64{}
-		w = 0
-		for i, k := range []string{"top", "right", "bottom", "left"} {
-			sides[i], _ = ble.Number(m[k])
-			w = max(w, sides[i])
-		}
+	w, align := s.strokeWidth, s.strokeAlign
+	if s.perSide {
+		sides := s.strokeSides
 		if path == nil && sides != [4]float64{w, w, w, w} {
 			st.strokeSides(p, e, r, radius, sides, align, t, opacity)
 			return
@@ -516,7 +586,8 @@ func (st *drawState) strokeSides(p *ui.Painter, e *ble.Expanded, r ui.Rect, radi
 }
 
 func (st *drawState) strokeFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.Path, radius, width float32, t ble.Theme, opacity float32) {
-	cap_, join := st.capJoin(e.Node, t)
+	s := st.style(e)
+	cap_, join := s.strokeCap, s.strokeJoin
 	// Joins can reach past the stroke's width.
 	area := inflateRect(r, 2*width+1)
 	if path != nil {
@@ -532,8 +603,7 @@ func (st *drawState) strokeFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, path
 // strokes with its first stop (the painter has no gradient stroke on rects);
 // images, meshes and shaders do not stroke.
 func (st *drawState) eachStrokeFill(p *ui.Painter, e *ble.Expanded, area ui.Rect, t ble.Theme, opacity float32, paint func(*ui.Painter, ui.Color)) {
-	var buf [4]ble.Paint
-	for _, pt := range ble.ResolvePaints(buf[:0], st.d, e.Node.Value("stroke"), t) {
+	for _, pt := range st.style(e).strokePaints {
 		if !pt.HasColor {
 			continue
 		}

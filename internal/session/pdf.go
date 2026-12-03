@@ -7,7 +7,6 @@ package session
 
 import (
 	"bytes"
-	"compress/zlib"
 	"errors"
 	"fmt"
 	"image"
@@ -17,9 +16,26 @@ import (
 	"strings"
 )
 
+// pdfPage is a page of a PDF: its picture, flattened on white and deflated
+// (newPDFPage), and its size.
 type pdfPage struct {
-	img  *image.RGBA
-	w, h float64 // page size in points
+	w, h   float64 // page size in points
+	pw, ph int     // picture size in pixels
+	data   []byte  // the picture's RGB rows, as a zlib stream
+}
+
+// newPDFPage is a page w by h points showing img. The picture is flattened
+// on white because the image object carries no alpha; its rows are
+// flattened and deflated on every core (zlibStrips).
+func newPDFPage(img *image.RGBA, w, h float64) pdfPage {
+	b := img.Bounds()
+	parts := zlibStrips(b.Dy(), 3*b.Dx(), func(y0, y1 int, buf []byte) []byte {
+		for y := y0; y < y1; y++ {
+			buf = whiteRGB(img, b.Min.Y+y, buf)
+		}
+		return buf
+	})
+	return pdfPage{w: w, h: h, pw: b.Dx(), ph: b.Dy(), data: bytes.Join(parts, nil)}
 }
 
 func writePDF(w io.Writer, pages []pdfPage) error {
@@ -47,10 +63,8 @@ func writePDF(w io.Writer, pages []pdfPage) error {
 	offsets = append(offsets, 0, 0)
 	kids := make([]string, 0, len(pages))
 	for _, p := range pages {
-		imgID, err := writePDFImage(obj, p.img)
-		if err != nil {
-			return err
-		}
+		imgID := obj(fmt.Sprintf("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length %d >>",
+			p.pw, p.ph, len(p.data)), p.data)
 		content := fmt.Sprintf("q %s 0 0 %s 0 0 cm /Im0 Do Q", pdfNum(p.w), pdfNum(p.h))
 		contentID := obj(fmt.Sprintf("<< /Length %d >>", len(content)), []byte(content))
 		pageID := obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %s %s] /Contents %d 0 R /Resources << /XObject << /Im0 %d 0 R >> >> >>",
@@ -72,38 +86,6 @@ func writePDF(w io.Writer, pages []pdfPage) error {
 	fmt.Fprintf(&out, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(offsets)+1, xref)
 	_, err := w.Write(out.Bytes())
 	return err
-}
-
-// writePDFImage adds an RGB image object and returns its id. The image is
-// flattened on white because the object carries no alpha.
-func writePDFImage(obj func(string, []byte) int, img *image.RGBA) (int, error) {
-	img = onWhite(img)
-	b := img.Bounds()
-	rgb := make([]byte, 0, b.Dx()*b.Dy()*3)
-	for y := b.Min.Y; y < b.Max.Y; y++ {
-		row := img.Pix[(y-b.Min.Y)*img.Stride:]
-		for x := 0; x < b.Dx(); x++ {
-			rgb = append(rgb, row[x*4], row[x*4+1], row[x*4+2])
-		}
-	}
-	z, err := deflate(rgb)
-	if err != nil {
-		return 0, err
-	}
-	return obj(fmt.Sprintf("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length %d >>",
-		b.Dx(), b.Dy(), len(z)), z), nil
-}
-
-func deflate(data []byte) ([]byte, error) {
-	var buf bytes.Buffer
-	zw := zlib.NewWriter(&buf)
-	if _, err := zw.Write(data); err != nil {
-		return nil, err
-	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
 }
 
 // pdfNum formats a length with at most two decimals.
