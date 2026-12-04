@@ -78,7 +78,7 @@ The key lets the extension write to your projects, so keep it private.
 
 The page or element is added to the design as one change, so a single undo removes it. The extension reports how many layers it added, and any images or list items it left out. It remembers your last project and design.
 
-The first click in the page closes the extension's popup and picks the element under it. Reopening the popup shows whether the import finished, was cancelled or failed. Choosing **New design…** with **Pick element** creates the design only after an element is captured, so cancelling leaves nothing behind.
+The first click in the page closes the extension's popup and picks the element under it. With touch input, such as touch simulation in Firefox's responsive design mode, touch the element instead: dragging moves the outline, and lifting picks what is under it. Reopening the popup shows whether the import finished, was cancelled or failed. Choosing **New design…** with **Pick element** creates the design only after an element is captured, so cancelling leaves nothing behind.
 
 It works with the app closed: the [background process](cli.md#use-with-other-mcp-clients) writes the design file instead. When the app is open, the design shows the page at once. Closing the extension's popup does not stop a send or pick.
 

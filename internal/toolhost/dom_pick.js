@@ -7,6 +7,11 @@
 // pointer inside one. While picking, frames ignore the pointer and the picker
 // finds them itself: it picks inside a frame whose page it can read, such as a
 // same-origin preview, and the frame itself otherwise.
+//
+// Touch input picks too: a touch outlines the element under it, dragging
+// moves the outline, and lifting picks. Firefox's responsive design mode
+// turns the mouse into touches when touch simulation is on, and sends the
+// page no mouse moves or clicks at all.
 (token) => {
   const result = { state: 'picking', el: null, cancel: null };
   Object.defineProperty(window, token, { value: result, configurable: true });
@@ -142,6 +147,13 @@
     label.textContent = describe(hovered);
     label.style.top = top < 22 ? '2px' : '-20px';
   };
+  // A touch event as a pointer: its touch point, and what is under it. A
+  // touch's target stays where the touch began, so it is hit-tested here.
+  const touch = (e) => {
+    const t = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]);
+    if (!t) return null;
+    return { clientX: t.clientX, clientY: t.clientY, target: document.elementFromPoint(t.clientX, t.clientY) || e.target };
+  };
   const hover = (e) => {
     const el = under(e);
     if (el) {
@@ -168,6 +180,21 @@
   result.cancel = () => finish('cancelled');
 
   const swallow = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+  // Cancelling the touch also stops the page's own touch handling, scrolling,
+  // and the mouse events and click the browser would make from the touch.
+  const touched = (e) => {
+    swallow(e);
+    const p = touch(e);
+    if (p) hover(p);
+  };
+  const lifted = (e) => {
+    swallow(e);
+    const p = touch(e);
+    const el = (p && under(p)) || hovered;
+    if (!el) return;
+    result.el = el;
+    finish('picked');
+  };
   const listeners = [
     ['mousemove', hover, true],
     ['wheel', wheel, { capture: true, passive: false }],
@@ -175,8 +202,13 @@
     ['resize', show, true],
     ['click', (e) => { swallow(e); result.el = under(e) || e.target; finish('picked'); }, true],
     ['keydown', (e) => { if (e.key === 'Escape') { swallow(e); finish('cancelled'); } }, true],
+    // Touch listeners on the window are passive unless told otherwise.
+    ['touchstart', touched, { capture: true, passive: false }],
+    ['touchmove', touched, { capture: true, passive: false }],
+    ['touchend', lifted, { capture: true, passive: false }],
+    ['touchcancel', swallow, true],
   ];
-  for (const type of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'dblclick', 'auxclick', 'contextmenu', 'touchstart', 'touchend']) {
+  for (const type of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'dblclick', 'auxclick', 'contextmenu']) {
     listeners.push([type, swallow, true]);
   }
   for (const [type, fn, options] of listeners) window.addEventListener(type, fn, options);
