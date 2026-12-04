@@ -187,6 +187,10 @@ func (d *Document) indexLayer(layer *Node, ids map[string]*Node, count *int, geo
 			verr = fmt.Errorf("node %q has unknown type %q", n.ID, n.Type)
 			return false
 		}
+		if n.Type == SectionType && (n.parent != nil || len(n.children) > 0 || n.Reusable()) {
+			verr = fmt.Errorf("section %q must be a top-level layer, with no children and not a component", n.ID)
+			return false
+		}
 		if geometry {
 			for _, k := range [...]string{"x", "y", "width", "height", "rotation"} {
 				if v, ok := n.Num(k); ok && (math.IsNaN(v) || math.IsInf(v, 0)) {

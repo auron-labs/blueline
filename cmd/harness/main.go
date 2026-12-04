@@ -38,6 +38,7 @@ func main() {
 	agentSidebar := func(name, state string) mygomcp.Fixture {
 		return sized(name, 360, 734, editor.HarnessAgentSidebar(state))
 	}
+	assets := func(name, state string) mygomcp.Fixture { return sized(name, 360, 734, editor.HarnessAssets(state)) }
 	all := []mygomcp.Fixture{
 		sized("Home", 1440, 900, editor.HarnessHome),
 		sized("Home first run", 1440, 900, editor.HarnessHomeFirstRun),
@@ -54,6 +55,10 @@ func main() {
 		sized("Editor layers", 1600, 900, editor.HarnessLayers),
 		sized("Editor comments", 1600, 900, editor.HarnessComments(false)),
 		sized("Editor comment draft", 1600, 900, editor.HarnessComments(true)),
+		assets("Assets components", "components"),
+		assets("Assets tokens", "tokens"),
+		assets("Assets search", "search"),
+		assets("Assets empty", "empty"),
 		fixture("Agent panel", editor.HarnessAgent),
 		fixture("Agent working", editor.HarnessAgentWorking),
 		fixture("Agent permission", editor.HarnessAgentPermission),

@@ -188,7 +188,7 @@ func (s *Session) Layout() *ble.LaidOut {
 	s.iconifyIcons = iconify
 	var keep []string
 	for _, id := range s.Sel {
-		if laid.ByPath(id) != nil {
+		if laid.ByPath(id) != nil || s.Doc.Section(id) != nil {
 			keep = append(keep, id)
 		}
 	}
@@ -310,6 +310,15 @@ func (s *Session) SelectionNodes() []*ble.Expanded {
 	return out
 }
 
+// SelectedSection returns the section that is selected, or nil. A section is
+// not laid out, so SelectionNodes never includes it; it is selected alone.
+func (s *Session) SelectedSection() *ble.Node {
+	if len(s.Sel) != 1 {
+		return nil
+	}
+	return s.Doc.Section(s.Sel[0])
+}
+
 // SelBox returns the union of the selection's boxes and whether it is
 // non-empty.
 func (s *Session) SelBox() (ble.Rect, bool) {
@@ -399,6 +408,7 @@ const (
 	ToolIcon
 	ToolScale
 	ToolComment
+	ToolSection
 )
 
 // SelectByID selects the layers with these ids (a node id or a path of ids
@@ -408,6 +418,10 @@ func (s *Session) SelectByID(ids []string) error {
 	laid := s.Layout()
 	for _, id := range ids {
 		id = strings.TrimSpace(id)
+		if s.Doc.Section(id) != nil {
+			s.Sel = append(s.Sel, id)
+			continue
+		}
 		e := laid.Find(id)
 		if e == nil {
 			return fmt.Errorf("no layer %q", id)
@@ -420,7 +434,10 @@ func (s *Session) SelectByID(ids []string) error {
 // UseMeasurer lays text out with m from now on. A window supplies a new one
 // every frame; only the first changes what layout means.
 func (s *Session) UseMeasurer(m render.Measurer) {
+	s.WS.Measurer = m
 	if _, ok := s.meas.(render.Measurer); !ok {
+		// Loading fitted the sections with estimated text sizes.
+		s.Doc.FitSections(m)
 		s.InvalidateLayout()
 	}
 	s.meas = m

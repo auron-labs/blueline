@@ -1,6 +1,6 @@
 // Wraps the panel's capture and pick scripts so executeScript({files}) can
 // run them in a tab. 20 matches toolhost.DefaultKeepRepeats.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 export function pageCaptureScript(captureSource: string): string {
   return `(${captureSource})(document.documentElement, true, 20, false)`;
@@ -77,4 +77,19 @@ export function writeCaptureScripts(): void {
   writeFileSync(new URL("../public/capture-element.js", import.meta.url), elementCaptureScript(pickSource, captureSource));
 }
 
-if (import.meta.main) writeCaptureScripts();
+// The popup's typeface, from the files the editor ships, with its licence.
+export function copyPopupFonts(): void {
+  mkdirSync(new URL("../public/fonts/", import.meta.url), { recursive: true });
+  for (const [source, name] of [
+    ["internal/fonts/Inter-Regular.ttf", "Inter-Regular.ttf"],
+    ["internal/fonts/Inter-Medium.ttf", "Inter-Medium.ttf"],
+    ["docs/third-party/inter-LICENSE", "inter-LICENSE"],
+  ]) {
+    copyFileSync(new URL(`../../${source}`, import.meta.url), new URL(`../public/fonts/${name}`, import.meta.url));
+  }
+}
+
+if (import.meta.main) {
+  writeCaptureScripts();
+  copyPopupFonts();
+}

@@ -186,6 +186,10 @@ func Run(notice string) error {
 		clearAgentBadge()
 		clearSeenReply()
 	})
+	// The click that launched the app arrives before it is ready for windows.
+	mygo.App.OnNotificationClick(func(id string) {
+		mygo.App.WhenReady(func() { openNotification(id) })
+	})
 	// Designs restored or opened at launch arrive after the window, and
 	// show in place of Home.
 	mygo.App.WhenReady(func() { openAppWindow() })

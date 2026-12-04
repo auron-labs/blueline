@@ -28,6 +28,7 @@ var toolOrder = []struct {
 	{session.ToolHand, "Pan", ui.KeyH},
 	{session.ToolScale, "Scale", ui.KeyK},
 	{session.ToolFrame, "Frame", ui.KeyF},
+	{session.ToolSection, "Section", ui.KeyS},
 	{session.ToolRect, "Rectangle", ui.KeyR},
 	{session.ToolEllipse, "Ellipse", ui.KeyO},
 	{session.ToolText, "Text", ui.KeyT},
@@ -57,6 +58,7 @@ type canvas struct {
 	deepHeld  bool // ⌘ was down at the last pointer or key event
 	selColors selectionColorsCache
 	labels    labelFits // board labels as shortened to fit
+	titles    titleCache
 	// deps are the files the design loads, listed for layout generation
 	// depsGen once depsSet.
 	deps    []dependency
@@ -79,6 +81,8 @@ type canvas struct {
 	collapsed     map[string]bool // collapsed layer rows
 	renaming      string          // expanded path being renamed, "" none
 	renameBuf     string          // rename field text
+	titleEdit     string          // section whose title is edited on the canvas, "" none
+	titleBuf      string          // title field text
 	showLayers    bool
 	showInspector bool
 
@@ -159,6 +163,7 @@ type gesture struct {
 	additive    bool
 	deep        bool   // ⌘ held at gesture start: deep select
 	drill       string // press on a selection's content: selected on release if no drag follows
+	section     string // the section a press took hold of, moved with its members
 	pinned      bool   // the status message explains the gesture and outlives it
 	basePos     map[string]P
 	baseBox     map[string]ble.Rect
@@ -478,6 +483,7 @@ func (cv *canvas) press(pt P, ev ui.InputEvent) {
 			return
 		}
 	}
+	cv.commitSectionTitle()
 	if cv.pressComments(pt) {
 		return
 	}
@@ -519,6 +525,9 @@ func (cv *canvas) press(pt P, ev ui.InputEvent) {
 		if ev.Mods&ui.Cmd != 0 {
 			// ⌘+click selects the deepest node directly (deep select).
 			e = cv.hitRaw(dp)
+		}
+		if e == nil && cv.Enter == "" && cv.Tool == session.ToolSelect && cv.pressSection(pt, dp, ev) {
+			return
 		}
 		if e != nil {
 			if ev.Clicks >= 2 {
@@ -582,6 +591,7 @@ func (cv *canvas) clickSelect(e *ble.Expanded, additive bool) {
 	id := e.Path()
 	cv.reveal = id
 	if additive {
+		cv.dropSectionSelection()
 		for i, x := range cv.Sel {
 			if x == id {
 				cv.Sel = append(cv.Sel[:i], cv.Sel[i+1:]...)
@@ -698,7 +708,7 @@ func (cv *canvas) dragMove(pt P, ev ui.InputEvent) {
 				cv.updateReorder(g, dp)
 				break
 			}
-			if cv.dropFlowChildren(g) {
+			if g.section == "" && cv.dropFlowChildren(g) {
 				g.moved, g.pinned = true, true
 				break
 			}
@@ -752,7 +762,7 @@ func (cv *canvas) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 			dx = 0
 		}
 	}
-	if cv.snapOn && len(g.baseBox) == 1 {
+	if cv.snapOn && g.section == "" && len(g.baseBox) == 1 {
 		dx, dy = cv.snapDelta(g, dx, dy)
 	}
 	moved := make(map[*ble.Expanded]P, len(g.basePos))
@@ -771,6 +781,7 @@ func (cv *canvas) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 			}
 			cv.placeAt(e, x, y)
 		}
+		cv.moveSection(g, dx, dy)
 		return nil
 	})
 }
@@ -1035,6 +1046,7 @@ func (cv *canvas) applyMarquee(g *gesture) {
 	seen := map[string]bool{}
 	var sel []string
 	if g.additive {
+		cv.dropSectionSelection()
 		sel = append(sel, cv.Sel...)
 		for _, id := range sel {
 			seen[id] = true
@@ -1184,6 +1196,9 @@ func (cv *canvas) drop(pt P, ev ui.InputEvent) {
 	}
 	switch g.kind { //nolint:exhaustive // pan, marquee and pen drags already ended or never began a gesture
 	case gestMove, gestResize, gestRotate, gestScale, gestFill, gestSpacing:
+		if g.kind == gestMove {
+			cv.rejoinSections(g)
+		}
 		cv.WS.EndGesture()
 	case gestReorder:
 		cv.finishReorder(g)
@@ -1221,6 +1236,10 @@ func (cv *canvas) finishZoom(g *gesture, pt P, out bool) {
 func (cv *canvas) finishDraw(g *gesture) {
 	r := g.drawR
 	clicked := r.W < 4 && r.H < 4
+	if cv.Tool == session.ToolSection {
+		cv.drawSection(g.start, r, clicked)
+		return
+	}
 	if clicked && cv.Tool != session.ToolText && cv.Tool != session.ToolNote {
 		cv.Tool = session.ToolSelect
 		return
@@ -1358,7 +1377,7 @@ func (cv *canvas) key(c *ui.Context, ev ui.InputEvent) bool {
 				if cv.pen.active() {
 					cv.commitPen()
 				}
-				cv.Tool = t.kind
+				cv.chooseTool(t.kind)
 				return true
 			}
 		}
@@ -1457,6 +1476,9 @@ func (cv *canvas) deleteSelection() {
 		} else {
 			cv.Status = "Instance contents can't be deleted; detach or override"
 		}
+	}
+	if n := cv.SelectedSection(); n != nil {
+		nodes = append(nodes, n) // its members stay
 	}
 	if len(nodes) == 0 {
 		return
@@ -1625,10 +1647,6 @@ func (cv *canvas) createComponent() {
 		g.Set("reusable", true)
 	})
 	_ = cv.SelectByID([]string{g.ID})
-}
-
-func (cv *canvas) insertInstance(comp *ble.Node, at P) {
-	cv.insertInstanceID(comp.ID, at)
 }
 
 // insertInstanceID places a ref by id, including library aliases
@@ -1800,7 +1818,7 @@ func (cv *canvas) replaceInsideInstance(raw string) {
 }
 
 func (cv *canvas) zoomFit(viewW, viewH float64) {
-	if u, ok := cv.layout().Bounds(); ok {
+	if u, ok := cv.CanvasBounds(); ok {
 		cv.fitRect(u, viewW, viewH)
 	}
 }
@@ -1809,6 +1827,9 @@ func (cv *canvas) zoomFitAll() { cv.zoomFit(cv.viewW, cv.viewH) }
 
 func (cv *canvas) zoomFitSel() {
 	u, ok := cv.SelBox()
+	if n := cv.SelectedSection(); n != nil {
+		u, ok = n.SectionBox(), true
+	}
 	if !ok {
 		cv.zoomFitAll()
 		return

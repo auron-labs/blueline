@@ -38,6 +38,7 @@ var NodeTypes = map[string]bool{
 	"frame": true, "group": true, "rectangle": true, "ellipse": true,
 	"polygon": true, "path": true, "text": true, "note": true,
 	"icon": true, "script": true, "browser": true, "ref": true,
+	"section": true,
 }
 
 // Node is one object in the document tree. props holds every serialized
@@ -382,6 +383,10 @@ type Document struct {
 	// ThemeOverride is the app's active theme selection per axis
 	// (session-level, not serialized).
 	ThemeOverride Theme `json:"-"`
+	// FrameThemes is the modes a top-level layer shows instead, by its id.
+	// Like ThemeOverride it is how the design is being looked at, not part of
+	// it, and it wins over the layer's own `theme` property.
+	FrameThemes map[string]Theme `json:"-"`
 }
 
 // ReplaceWith swaps the document's content for other's, keeping this
@@ -641,6 +646,7 @@ func parseDocument(r io.Reader, dir string, importing map[string]bool, cached *D
 	if err := d.Validate(); err != nil {
 		return nil, err
 	}
+	d.FitSections(nil)
 	return d, nil
 }
 
@@ -1295,6 +1301,9 @@ func (d *Document) Clone() *Document {
 		Variables:     map[string]*Variable{},
 		Blueline:      d.Blueline.Clone(),
 		ThemeOverride: Theme(cloneStringMap(d.ThemeOverride)),
+	}
+	for id, theme := range d.FrameThemes {
+		c.SetFrameTheme(id, theme)
 	}
 	for k, v := range d.Variables {
 		c.Variables[k] = &Variable{Type: v.Type, Value: CloneValue(v.Value)}

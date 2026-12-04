@@ -45,7 +45,7 @@ func (m *compareMode) stop() { *m = compareMode{} }
 // startCompare compares the one selected layer with how it was before the
 // latest change.
 func (cv *canvas) startCompare() {
-	if len(cv.Sel) != 1 {
+	if len(cv.Sel) != 1 || cv.SelectedSection() != nil {
 		cv.Status = "Select one layer to compare"
 		return
 	}
@@ -97,7 +97,7 @@ func (cv *canvas) compareStep(back int) bool {
 	default:
 		label = "Before: " + label
 	}
-	d.ThemeOverride = cv.Doc.ThemeOverride
+	d.KeepViewThemes(cv.Doc)
 	m := &cv.compare
 	m.back, m.label, m.before = back, label, d
 	m.laid = d.Layout(cv.Measurer())

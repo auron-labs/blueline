@@ -1,11 +1,85 @@
 package editor
 
 import (
+	"blueline/internal/ble"
 	"blueline/internal/render"
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
+
+// layerLabel is when the canvas names a layer above it.
+type layerLabel int
+
+const (
+	labelWhileHovered layerLabel = iota
+	labelAlways                  // a screen's name, accented while hovered
+	labelNever                   // the design titles the screen itself
+)
+
+// labelFor says when to name e. Screens are the top-level frames and frame
+// instances; component origins have their own marker.
+func (cv *canvas) labelFor(e *ble.Expanded) layerLabel {
+	switch {
+	case e.Parent != nil || e.Node.Type != "frame" || e.Node.Reusable():
+		return labelWhileHovered
+	case cv.titledByText(e):
+		return labelNever
+	default:
+		return labelAlways
+	}
+}
+
+// How far a title text may sit from its screen's left edge and above its top,
+// in design units.
+const (
+	titleMaxIndent = 4
+	titleMaxGap    = 24
+)
+
+// titledByText reports whether a visible top-level text layer reading the
+// screen's name sits directly above it.
+func (cv *canvas) titledByText(screen *ble.Expanded) bool {
+	name := screen.Node.Str("name")
+	box, ok := cv.layout().Boxes[screen]
+	if name == "" || !ok {
+		return false
+	}
+	for _, t := range cv.textBoxes()[name] {
+		gap := box.Y - (t.Y + t.H)
+		if math.Abs(t.X-box.X) <= titleMaxIndent && gap >= 0 && gap <= titleMaxGap {
+			return true
+		}
+	}
+	return false
+}
+
+// titleCache holds where the visible top-level texts sit, by what they read,
+// for one layout generation. Every paint looks each screen up in it.
+type titleCache struct {
+	gen   uint64
+	boxes map[string][]ble.Rect
+}
+
+func (cv *canvas) textBoxes() map[string][]ble.Rect {
+	laid := cv.layout()
+	if cv.titles.boxes != nil && cv.titles.gen == cv.LayoutGen() {
+		return cv.titles.boxes
+	}
+	boxes := map[string][]ble.Rect{}
+	for _, e := range laid.Roots {
+		if e.Node.Type != "text" || !e.Node.BoolOr("enabled", true) {
+			continue
+		}
+		if b, ok := laid.Boxes[e]; ok {
+			content := e.Node.Str("content")
+			boxes[content] = append(boxes[content], b)
+		}
+	}
+	cv.titles = titleCache{gen: cv.LayoutGen(), boxes: boxes}
+	return boxes
+}
 
 // frameLabelMinWidth keeps a label readable over a board too small to hold it.
 const frameLabelMinWidth = 48

@@ -1,6 +1,7 @@
 package ble
 
 import (
+	"bytes"
 	"maps"
 	"os"
 	"path/filepath"
@@ -124,4 +125,40 @@ func TestLibraryTokenFallsBackToTheLibrarysOwnDefaultTheme(t *testing.T) {
 	if got := sizeOf(d, "sq").W; got != 10 {
 		t.Fatalf("consumer theme wins over the library default = %g, want 10", got)
 	}
+}
+
+func TestFrameThemeChangesOnlyTheViewOfItsFrame(t *testing.T) {
+	d := parseThemed(t, themedDoc)
+	ws := NewWorkspace(d)
+	saved, err := d.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string, light, dark float64) {
+		t.Helper()
+		for id, want := range map[string]float64{"sq": light, "sq2": dark} {
+			resolved, _ := d.EvalNum(d.Find(id), "width", d.NodeTheme(d.Find(id)))
+			if laid := sizeOf(d, id).W; laid != want || resolved != want {
+				t.Errorf("%s: %s laid out %g, resolved %g, want %g", when, id, laid, resolved, want)
+			}
+		}
+	}
+
+	d.SetFrameTheme("light", Theme{"mode": "Dark"})
+	check("light frame shown dark", 90, 90)
+	// It wins over the theme the frame saves.
+	d.SetFrameTheme("dark", Theme{"mode": "Light"})
+	check("dark frame shown light", 90, 40)
+
+	after, err := d.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(saved, after) || ws.Dirty || ws.UndoLabel() != "" {
+		t.Errorf("a frame theme changed the design: dirty %v, undo %q", ws.Dirty, ws.UndoLabel())
+	}
+
+	d.SetFrameTheme("light", nil)
+	d.SetFrameTheme("dark", nil)
+	check("after reset", 40, 90)
 }

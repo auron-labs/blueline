@@ -210,7 +210,10 @@ func Linkable(d *ble.Document, id string) (*ble.Node, error) {
 	return n, nil
 }
 
-func isLinkable(n *ble.Node) bool { return n.Parent() == nil || n.Reusable() }
+// A section groups screens on the canvas and is not one itself.
+func isLinkable(n *ble.Node) bool {
+	return n.Type != ble.SectionType && (n.Parent() == nil || n.Reusable())
+}
 
 // LinkableNodes lists the document's screens and components.
 func LinkableNodes(d *ble.Document) []*ble.Node {

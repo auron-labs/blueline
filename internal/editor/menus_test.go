@@ -2,8 +2,6 @@ package editor
 
 import (
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestZoomMenuIsDrawnInTheWindowAndDismissesOnOutsideClick(t *testing.T) {
@@ -36,20 +34,14 @@ func TestCanvasThemeSelectSwitchesToDark(t *testing.T) {
 	a, tt := newChromeTester(t, 1440, 900)
 	a.cv.Doc.Themes = map[string][]string{"mode": {"Light", "Dark"}}
 	a.cv.InvalidateLayout()
-	if err := tt.Click("Assets"); err != nil {
+	tt.Frame()
+	if err := tt.Click("Theme mode: Light"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Canvas theme mode"); err != nil {
-		t.Fatal(err)
-	}
-	if tt.Menu() != nil {
-		t.Fatal("canvas theme options should be drawn in the window, not native")
-	}
-	if err := tt.Click("Dark"); err != nil {
+	if err := tt.ChooseMenuItem("Dark"); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.cv.Doc.DefaultTheme()["mode"]; got != "Dark" {
 		t.Fatalf("canvas mode = %q, want Dark", got)
 	}
-	tt.Key(0, ui.KeyEscape)
 }

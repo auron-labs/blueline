@@ -15,6 +15,8 @@ Blueline names the project after its folder, creates the `.blueline` folder and 
 
 Images you import, paste or capture are stored in `.blueline/assets/`, named by a hash of their content. The same picture is stored once, however many layers or designs use it. When you close a design, stored images that no design in the project uses any more are deleted, unless a design's kept undo history can still bring them back.
 
+Pasting an HTML snippet adds it to the canvas as layers, keeping its structure, text, images and common inline styles. Stylesheets and classes are not applied, and inline SVG becomes an empty box.
+
 ### Open, create and import designs
 
 - Choose a project on Home, or its tile on the rail. A project with no design open opens the design you showed last, else its first design, or a new design when it has none.
@@ -66,7 +68,7 @@ Press Esc or choose **Close comparison** to finish.
 Choose a tool in the strip on the canvas's left edge, then drag on the canvas to draw. The shape tool holds rectangle, ellipse, line and polygon; choose it to pick one.
 
 - **Layers** selects and organises the layers in the document.
-- **Assets** holds components, imported libraries and variables. A variable is a named value, such as a colour or a size, that layers can use.
+- **Assets** holds the design system, components and tokens. **Components** lists what you can place; **Tokens** lists the system's colours, sizes and text styles, and this design's variables. A variable is a named value, such as a colour or a size, that layers can use.
 - The inspector has four tabs. **Properties** edits whatever is selected, **Design** lists the design's [errors and warnings](design-systems.md#design-check), **Project** lists the project's designs and design systems, and **To Dos** keeps the project's [to do list](#to-dos).
 
 Undo and redo apply to document changes, including changes made by the Agent.
@@ -81,11 +83,27 @@ Agents work from the same list. They can read it, add tasks for things they noti
 
 The list is stored in `.blueline/todos.json` in the project folder, so it is committed with the designs. Changes to it are not part of a design's undo history.
 
+### Sections
+
+A section groups screens on the canvas: a faint outline with a title, behind the screens in it. It draws nothing in exports or screenshots, and its screens stay ordinary top-level layers.
+
+- Select screens and choose **Section** in the tool strip, or press S, to put a section around them. With nothing selected, drag on the canvas, or click, to add an empty one.
+- Double-click the title to rename it, or edit **Name** in Properties.
+- Drag a screen so its centre lands inside a section to add it; drag it outside to remove it. A screen is in one section at most.
+- Drag a section by its title or outline to move it with its screens. Dragging inside it selects screens as on bare canvas.
+- A section fits itself around its screens as they move, resize or are removed. An empty section keeps its size.
+- Delete removes the section and keeps its screens.
+- **Tidy canvas** arranges each section as one block, and the screens within it.
+
 ### Move around the canvas
 
 Use the hand tool, or hold Space and drag, to pan. The zoom level at the canvas's bottom-right opens zooming, snapping to objects, pixel units and the pixel grid, the editor settings and the keyboard shortcuts. The wheel settings control the view too.
 
 The inspector's editor settings select system, light or dark appearance and set nudging and snapping.
+
+### Preview another theme
+
+With nothing selected, **Theme** in **Properties** changes the mode the whole design shows. Select a top-level frame, or anything inside one, to show just that frame in another mode; **Same as design** or the reset button returns it. Neither choice is saved or added to undo. Exports and agent screenshots of the open design show what the canvas shows.
 
 ### Selection colours
 
@@ -135,14 +153,14 @@ Blueline works in one window. The rail down its left edge shows Home and a tile 
 
 Click an inspector section's header to fold or unfold it. Export and Present are in the header. See [Export and present](export.md).
 
-In **Properties**, a filled field is one you can edit. A field with a hexagon and an outline is set by a token and locked: click it to choose another token, **Detach** it to keep its current value, or **Go to token** to open the design system that defines it. A muted field with a lock is set by auto layout, such as the position of a layer it places or the size of a layer that fills its space. With nothing selected, Properties shows the design's system, imports and mode.
+In **Properties**, a filled field is one you can edit. A field with a hexagon and an outline is set by a token and locked: click it to choose another token, **Detach** it to keep its current value, or **Go to token** to open the design system that defines it. A muted field with a lock is set by auto layout, such as the position of a layer it places or the size of a layer that fills its space. With nothing selected, Properties shows the design's system, imports and theme.
 
 ## Components
 
 A component is a reusable layer. Places where you use it are instances, and they stay linked to the source.
 
 1. Draw and select a layer, then choose **Create component** in its inspector.
-2. Open **Assets** and insert instances from **Components**.
+2. Open **Assets** and click a component under **Components** to insert an instance, or drag it onto the canvas. **+** beside the search also makes a component of the selection.
 3. Edit the source to update every linked instance.
 
 Edits made to an instance become overrides on that instance only. **Detach instance** makes an independent copy.
@@ -160,7 +178,7 @@ In an instance, select the slot and choose a suggestion to insert a linked insta
 
 ### Starter kit
 
-**Starter kit** in **Assets** copies the shadcn-style Starter UI components into the document, with their tokens and Light and Dark modes.
+**Add starter kit** in **Assets** (in the empty list, or in the **⋯** menu of the **Design system** row) copies the shadcn-style Starter UI components into the document, with their tokens and Light and Dark modes.
 
 To use them as a linked library instead, choose **Add starter library** under **Libraries** on Home, then add it to a project from the project's **Libraries…**. Two starters are bundled: Starter UI (shadcn-style) and Starter UI (UIArc-style). See [Component libraries](libraries.md).
 

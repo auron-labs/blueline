@@ -40,12 +40,10 @@ type documentHandle interface {
 type editorApp struct {
 	doc                  documentHandle
 	cv                   *canvas
-	compSearch           string
 	slotPicking          bool
 	iconQuery            string
 	iconSearch           iconSearch
 	fontPicker           fontPickerState
-	newVarType           string
 	win                  *mygo.Window
 	nav                  editorNavigation
 	agent                agentPanel // the panel of an editor outside a window, as in tests
@@ -69,7 +67,7 @@ type editorApp struct {
 	tokenExchange        tokenExchangeState
 	versions             *versionBrowser
 	browser              browserPane
-	assetCardsOpen       map[string]bool // Assets cards unfolded; Colours starts open
+	assetsTab            assetsState
 	layerList            ui.ListState
 	canvasMenu           canvasMenuState
 	moveTo               moveDialog
@@ -167,11 +165,7 @@ func (a *editorApp) sidebar(c *ui.Context) {
 		case "Comments":
 			a.commentsPanel(c)
 		case "Assets":
-			ui.Scroll(c.Key("sidebar-content")).Label("Assets and layers").Grow(1).FillWidth().Padding(16).Gap(12).Children(func() {
-				a.designSystemLink(c)
-				a.assets(c)
-				a.variables(c)
-			})
+			a.assets(c)
 		default:
 			ui.Column(c.Key("sidebar-layers")).Grow(1).FillWidth().Padding(16, 16, 0).Gap(8).Children(func() { a.layers(c) })
 		}
@@ -234,6 +228,8 @@ type layerEntry struct {
 	id    string
 	depth int
 	i     int
+	// section is set on a section's row, which has no e.
+	section *ble.Node
 }
 
 // layerEntries flattens the expanded tree into the rows the panel shows,
@@ -245,7 +241,7 @@ func (cv *canvas) layerEntries(list []*ble.Expanded) []layerEntry {
 		for i := len(list) - 1; i >= 0; i-- {
 			e := list[i]
 			id := e.Path()
-			out = append(out, layerEntry{e, id, depth, i})
+			out = append(out, layerEntry{e: e, id: id, depth: depth, i: i})
 			if len(e.Children) > 0 && !cv.collapsed[id] {
 				walk(e.Children, depth+1)
 			}
@@ -276,7 +272,7 @@ func (cv *canvas) searchLayerEntries(list []*ble.Expanded, query string) []layer
 		for i := len(list) - 1; i >= 0; i-- {
 			e := list[i]
 			if strings.Contains(strings.ToLower(e.Node.Label()), query) {
-				out = append(out, layerEntry{e, e.Path(), 0, i})
+				out = append(out, layerEntry{e: e, id: e.Path(), i: i})
 			}
 			walk(e.Children)
 		}
@@ -298,7 +294,7 @@ func (a *editorApp) layers(c *ui.Context) {
 	if list == nil && s.Enter == "" {
 		list = s.layout().Roots
 	}
-	if len(list) == 0 {
+	if len(list) == 0 && (s.Enter != "" || len(s.Doc.Sections()) == 0) {
 		components.Text(c, "Draw on the canvas to add your first layer.").Wrap().TextColor(appPalette(c).muted)
 		return
 	}
@@ -326,7 +322,7 @@ func (a *editorApp) layers(c *ui.Context) {
 			delete(s.collapsed, cur.Parent.Path())
 		}
 		defer func() {
-			if row := slices.IndexFunc(s.layerEntries(list), func(en layerEntry) bool { return en.id == id }); row >= 0 {
+			if row := slices.IndexFunc(s.withSections(s.layerEntries(list)), func(en layerEntry) bool { return en.id == id }); row >= 0 {
 				a.layerList.ScrollIntoView(row)
 			}
 		}()
@@ -337,7 +333,7 @@ func (a *editorApp) layers(c *ui.Context) {
 		cache := &a.layerSearch
 		if !cache.valid || cache.query != a.layerQuery || cache.gen != s.LayoutGen() || cache.scope != s.Enter {
 			cache.query, cache.gen, cache.scope, cache.valid = a.layerQuery, s.LayoutGen(), s.Enter, true
-			cache.entries = s.searchLayerEntries(list, a.layerQuery)
+			cache.entries = append(s.searchSectionEntries(a.layerQuery), s.searchLayerEntries(list, a.layerQuery)...)
 		}
 		entries = cache.entries
 		if len(entries) == 0 {
@@ -345,124 +341,17 @@ func (a *editorApp) layers(c *ui.Context) {
 			return
 		}
 	} else {
-		entries = s.layerEntries(list)
+		entries = s.withSections(s.layerEntries(list))
 	}
 	a.layerList.Key = func(row int) any { return entries[row].id }
 	ui.List(c, &a.layerList, len(entries), func(row int) {
 		en := entries[row]
+		if en.section != nil {
+			a.sectionRow(c, en.section)
+			return
+		}
 		a.layerRow(c, en.e, en.id, en.depth, en.i, searching)
 	}).Label("Layers").Grow(1).FillWidth().Gap(2)
-}
-
-func (a *editorApp) assets(c *ui.Context) {
-	s := a.cv
-	a.systemAssets(c)
-	components.Text(c, "Components").FontSize(12).TextColor(appPalette(c).tertiary)
-	ui.TextInput(c.Key("comp-search"), &a.compSearch).Placeholder("Search components…")
-	for _, comp := range s.Doc.Components() {
-		if a.compSearch != "" && !strings.Contains(
-			strings.ToLower(comp.Label()), strings.ToLower(a.compSearch)) {
-			continue
-		}
-		label := "◇ " + comp.Label()
-		el := components.Button(c.Key("comp-"+comp.ID), label, components.ButtonSecondary)
-		el.OnClick(func() {
-			if sel := s.SelectionNodes(); len(sel) == 1 {
-				if _, _, ok := s.slotTarget(sel[0]); ok {
-					s.insertIntoSlot(comp.ID)
-					return
-				}
-			}
-			s.insertInstance(comp, P{100, 100})
-		})
-		// drag a component onto the canvas to place an instance
-		el.Drag("component:" + comp.ID)
-	}
-	if len(s.Doc.Components()) == 0 {
-		components.Text(c, "Select layers and \u201cCreate component\u201d to start a library.").Wrap()
-	}
-	components.Button(c, "＋ Starter kit", components.ButtonSecondary).OnClick(s.insertStarterKit)
-	a.vendoredLibraryUses(c)
-	// imported libraries: browse + insert their components, grouped by library
-	for _, alias := range slices.Sorted(maps.Keys(s.Doc.Imports)) {
-		lib := s.Doc.Library(alias)
-		if lib == nil {
-			continue
-		}
-		a.importedLibraryHeading(c, alias, lib)
-		for _, comp := range lib.Components() {
-			if a.compSearch != "" && !strings.Contains(
-				strings.ToLower(comp.Label()), strings.ToLower(a.compSearch)) {
-				continue
-			}
-			id := alias + ":" + comp.ID
-			el := components.Button(c.Key("lcomp-"+id), "◇ "+comp.Label(), components.ButtonSecondary)
-			el.OnClick(func() { s.insertInstanceID(id, P{100, 100}) })
-			el.Drag("component:" + id)
-		}
-	}
-}
-
-func (a *editorApp) variables(c *ui.Context) {
-	s := a.cv
-	if a.newVarType == "" {
-		a.newVarType = "color"
-	}
-	components.Text(c, "Variables").FontSize(12).TextColor(appPalette(c).tertiary)
-	if missing := s.BindingErrors(); len(missing) > 0 {
-		components.Text(c, strings.Join(missing, "\n")).Wrap()
-	}
-	for _, axis := range slices.Sorted(maps.Keys(s.Doc.AvailableThemes())) {
-		values := s.Doc.AvailableThemes()[axis]
-		if len(values) == 0 {
-			continue
-		}
-		selected := s.Doc.DefaultTheme()[axis]
-		if selected == "" {
-			selected = values[0]
-		}
-		ui.Column(c.Key("asset-theme-" + axis)).FillWidth().Gap(4).Children(func() {
-			components.Text(c, "Theme · "+axis)
-			a.catalogueSelect(c, "Canvas theme "+axis, selected, values, func(value string) {
-				if s.Doc.ThemeOverride == nil {
-					s.Doc.ThemeOverride = ble.Theme{}
-				}
-				s.Doc.ThemeOverride[axis] = value
-				s.InvalidateLayout()
-			})
-		})
-	}
-	for _, name := range slices.Sorted(maps.Keys(s.Doc.Variables)) {
-		ui.Column(c.Key("asset-variable-"+name)).FillWidth().Gap(6).Padding(8).Border(1, appPalette(c).border).Radius(6).Children(func() {
-			a.tokenNameField(c, name)
-			theme := ble.Theme{}
-			for axis, values := range s.Doc.AvailableThemes() {
-				if len(values) > 0 {
-					theme[axis] = s.Doc.DefaultTheme()[axis]
-					if theme[axis] == "" {
-						theme[axis] = values[0]
-					}
-				}
-			}
-			a.tokenValueField(c, name, theme, true)
-			ui.Row(c).Gap(6).Children(func() {
-				components.Button(c, "Duplicate", components.ButtonGhost).Label("Duplicate token " + name).OnClick(func() {
-					_ = s.WS.EditSimple("Duplicate variable", func(d *ble.Document) { d.DuplicateVariable(name) })
-				})
-				components.Button(c, "Delete", components.ButtonGhost).Label("Delete token " + name).OnClick(func() {
-					_ = s.WS.EditSimple("Delete variable", func(d *ble.Document) { d.DeleteVariable(name) })
-				})
-			})
-		})
-	}
-	ui.Row(c.Key("add-variable")).Gap(6).Children(func() {
-		a.catalogueSelect(c, "Variable type", a.newVarType, ble.VariableTypes, func(value string) { a.newVarType = value })
-		components.Button(c, "+ Variable", components.ButtonSecondary).OnClick(func() {
-			_ = s.WS.EditSimple("Add variable", func(d *ble.Document) {
-				d.AddVariable(a.newVarType, map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}[a.newVarType])
-			})
-		})
-	})
 }
 
 func layerIcon(n *ble.Node) *ui.SVG {
@@ -494,6 +383,8 @@ func layerIcon(n *ble.Node) *ui.SVG {
 		return lucide.Code()
 	case "browser":
 		return lucide.Globe()
+	case ble.SectionType:
+		return lucide.SquareDashed()
 	}
 	return lucide.Square()
 }
@@ -688,6 +579,9 @@ func (a *editorApp) canvas(c *ui.Context) {
 		if a.cv.textEdit.active() {
 			a.textEditOverlay(c, el)
 		}
+		if a.cv.titleEdit != "" {
+			a.sectionTitleOverlay(c, el)
+		}
 	})
 }
 
@@ -728,15 +622,15 @@ func (a *editorApp) textEditOverlay(c *ui.Context, canvasEl ui.Element) {
 }
 
 // canvasInk is the colour of what the editor draws on the canvas outside the
-// design: the boards' names and the pixel grid, which follow the canvas's
-// appearance.
-type canvasInk struct{ label, grid ui.Color }
+// design: the boards' names, section outlines and the pixel grid, which follow
+// the canvas's appearance.
+type canvasInk struct{ label, grid, section ui.Color }
 
 func newCanvasInk(c *ui.Context) canvasInk {
 	if c.Theme().Dark {
-		return canvasInk{label: appPalette(c).tertiary, grid: ui.RGBA(237, 237, 239, 0.08)}
+		return canvasInk{label: appPalette(c).tertiary, grid: ui.RGBA(237, 237, 239, 0.08), section: ui.RGBA(237, 237, 239, 0.18)}
 	}
-	return canvasInk{label: ui.Hex("#5F636B"), grid: ui.RGBA(60, 64, 74, 0.14)}
+	return canvasInk{label: ui.Hex("#5F636B"), grid: ui.RGBA(60, 64, 74, 0.14), section: ui.RGBA(60, 64, 74, 0.24)}
 }
 
 func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
@@ -781,6 +675,9 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 			return
 		}
 
+		// Sections lie behind the screens.
+		p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() { s.drawSections(p, ui.Rect{W: r.W, H: r.H}, ink) })
+
 		s.paintScene(p, r)
 
 		p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() { a.drawChrome(p, ui.Rect{W: r.W, H: r.H}, ink) })
@@ -800,12 +697,19 @@ func mathMod(v, m float64) float64 {
 func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	s := a.cv
 	accent := ui.Hex("#087CFA")
-	for _, e := range s.layout().Roots {
-		if e.Node.Type == "frame" && !e.Node.Reusable() {
-			if b, ok := s.layout().Boxes[e]; ok {
-				r2 := s.scrRect(b)
-				drawFrameLabel(p, r2.X, r2.Y-20, r2.W, e.Node.Label(), ink.label, &s.labels)
+	laid := s.layout() // also gathers the components and slots below
+	hovered := s.hoveredLayer()
+	for _, e := range laid.Roots {
+		if s.labelFor(e) != labelAlways {
+			continue
+		}
+		if b, ok := laid.Boxes[e]; ok {
+			col := ink.label
+			if e == hovered {
+				col = accent
 			}
+			r2 := s.scrRect(b)
+			drawFrameLabel(p, r2.X, r2.Y-20, r2.W, e.Node.Label(), col, &s.labels)
 		}
 	}
 
@@ -818,7 +722,6 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	}
 	// component origins and instances get a violet identity
 	violet := ui.RGB(160, 80, 220)
-	laid := s.layout() // gathers the components and slots below
 	onScreen := func(b ui.Rect) bool { return b.X < r.W && b.Y < r.H && b.X+b.W > 0 && b.Y+b.H > 0 }
 	for _, e := range s.Components() {
 		if r2 := s.scrRect(laid.Boxes[e]); onScreen(r2) {
@@ -950,20 +853,29 @@ func (cv *canvas) outlineNode(p *ui.Painter, e *ble.Expanded, col ui.Color, widt
 	p.Stroke(cv.scrRect(b), col, 0, width)
 }
 
-// drawHoverOutline shows what a click would select, or the layer under the
-// pointer in the Layers panel, with its name above it.
+// hoveredLayer is what a click would select, or the layer under the pointer in
+// the Layers panel; nil for none and during a gesture.
+func (cv *canvas) hoveredLayer() *ble.Expanded {
+	if cv.drag != nil {
+		return nil
+	}
+	path := cv.hover
+	if cv.layerHover != "" {
+		path = cv.layerHover
+	}
+	return cv.FindPath(path)
+}
+
+// drawHoverOutline outlines the hovered layer, with its name above it unless
+// the canvas or the design already shows it.
 func (a *editorApp) drawHoverOutline(p *ui.Painter, accent ui.Color) {
 	s := a.cv
-	path := s.hover
-	if s.layerHover != "" {
-		path = s.layerHover
-	}
-	e := s.FindPath(path)
-	if e == nil || s.drag != nil {
+	e := s.hoveredLayer()
+	if e == nil {
 		return
 	}
 	s.outlineNode(p, e, accent, 1.5)
-	if b, ok := s.layout().Boxes[e]; ok && s.xchainOf(e).identity() {
+	if b, ok := s.layout().Boxes[e]; ok && s.xchainOf(e).identity() && s.labelFor(e) == labelWhileHovered {
 		r := s.scrRect(b)
 		p.RichText(r.X, r.Y-18, 0, ui.Span{Text: e.Node.Label(), Size: 11, Font: "Inter", Color: accent})
 	}
@@ -1117,11 +1029,16 @@ func (a *editorApp) inspectorTabBar(c *ui.Context) {
 // when nothing is selected.
 func (a *editorApp) propertiesPanel(c *ui.Context) {
 	s := a.cv
+	if n := s.SelectedSection(); n != nil {
+		a.sectionInspector(c, n)
+		return
+	}
 	a.implementationSection(c)
 	sel := s.SelectionNodes()
 	switch len(sel) {
 	case 0:
 		a.designSummary(c)
+		a.designThemeSection(c)
 		components.Text(c, "Select a layer to edit its properties.").Wrap().TextColor(appPalette(c).muted)
 		a.docInspector(c)
 	case 1:
@@ -1289,6 +1206,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 		a.iconPicker(c, e)
 	}
 
+	a.frameThemeSection(c, []*ble.Expanded{e})
 	a.positionSection(c, e)
 	a.autoLayoutSection(c, e)
 	a.fillStrokeSection(c, e)
@@ -1574,10 +1492,10 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 		s.refreshSavedSystem(st.Path, st.Conflict, st.Deleted)
 	})
 	doc.OnReload(func() {
-		theme := s.Doc.ThemeOverride
+		previous := s.Doc
 		openWorkspaces.Delete(s.Doc)
 		s.Doc = doc.Content()
-		s.Doc.ThemeOverride = theme
+		s.Doc.KeepViewThemes(previous)
 		s.WS.Doc = s.Doc
 		s.WS.ClearHistory()
 		trackCommittedText(s.WS)
@@ -1591,53 +1509,4 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 		appTools.LibraryReplaced(doc.Path(), s.Session)
 	})
 	return s
-}
-
-// libraryHeading names an imported library by its component-library name.
-func libraryHeading(alias string, lib *ble.Document) string {
-	if meta := lib.ComponentLibrary(); meta != nil {
-		return meta.Name
-	}
-	return "Library · " + alias
-}
-
-// importedLibraryHeading names an imported library and, for a component
-// library, offers to stop using it. That is refused while instances remain.
-func (a *editorApp) importedLibraryHeading(c *ui.Context, alias string, lib *ble.Document) {
-	ui.Row(c.Key("library-heading-" + alias)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-		name := libraryHeading(alias, lib)
-		components.Text(c, name).Bold().Grow(1).SingleLine()
-		if lib.ComponentLibrary() == nil {
-			return
-		}
-		components.Button(c, "Stop using", components.ButtonGhost).Label("Stop using " + name).Tooltip("Remove " + name + " from this design").OnClick(func() {
-			a.libraryError = ""
-			if err := a.cv.WS.StopUsingLibrary(a.cv.Doc.ImportPath(alias)); err != nil {
-				a.libraryError = name + ": " + err.Error()
-			}
-		})
-	})
-	if a.libraryError != "" && strings.HasPrefix(a.libraryError, libraryHeading(alias, lib)+": ") {
-		components.Text(c, a.libraryError).Wrap().FontSize(12).TextColor(c.Theme().Danger)
-	}
-}
-
-// vendoredLibraryUses offers the project's library copies that the open
-// design does not import yet.
-func (a *editorApp) vendoredLibraryUses(c *ui.Context) {
-	p := a.activeProject()
-	if p == nil {
-		return
-	}
-	a.projectLibs.refresh(*p, false)
-	for _, lib := range a.projectLibs.items {
-		if lib.Err != nil || a.cv.Doc.ImportsPath(lib.Path) {
-			continue
-		}
-		components.Button(c.Key("use-library-"+lib.Slug), "Use "+lib.Name, components.ButtonSecondary).Tooltip("Add " + lib.Name + " components to this design").OnClick(func() {
-			if _, err := a.cv.WS.UseLibrary(lib.Path); err != nil {
-				a.systemError = err.Error()
-			}
-		})
-	}
 }

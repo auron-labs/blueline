@@ -178,7 +178,8 @@ func (b *htmlBuilder) build(box ble.Rect, roots []*ble.Expanded) *htmlElem {
 // selection that differ from the document's defaults.
 func (b *htmlBuilder) themeDiff(e *ble.Expanded) map[string]string {
 	out := map[string]string{}
-	own := themeAttrs(e.Node)
+	shown := b.doc.ThemeAt(e)
+	own := themeAttrs(e.Node, shown)
 	isOwn := func(axis string) bool {
 		for _, a := range own {
 			if a[0] == "data-"+cssIdent(axis) {
@@ -187,7 +188,7 @@ func (b *htmlBuilder) themeDiff(e *ble.Expanded) map[string]string {
 		}
 		return false
 	}
-	for axis, mode := range b.doc.ThemeAt(e) {
+	for axis, mode := range shown {
 		if mode != b.tokens.base[axis] && !isOwn(axis) {
 			out[axis] = mode
 		}
@@ -206,7 +207,7 @@ func (b *htmlBuilder) node(e *ble.Expanded, p parentCtx) *htmlElem {
 		return nil
 	}
 	el := &htmlElem{Tag: "div"}
-	for _, a := range themeAttrs(n) {
+	for _, a := range themeAttrs(n, t) {
 		el.attr(a[0], a[1])
 	}
 

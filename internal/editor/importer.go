@@ -6,13 +6,17 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
+	"blueline/internal/session"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/auron-labs/mygo-framework/v2/errorreport"
 )
 
 func (s *canvas) ImportPath(p string) {
@@ -79,6 +83,37 @@ func (s *canvas) importImage(src string, pl imagePlacement) error {
 		err = s.SelectByID([]string{id})
 	}
 	return err
+}
+
+// pasteHTML inserts an HTML snippet as layers. Images on the network are
+// fetched off the UI thread first.
+func (s *canvas) pasteHTML(markup string) {
+	snippet, err := session.ParseHTMLSnippet(markup)
+	switch {
+	case errors.Is(err, session.ErrHTMLTooLarge):
+		s.Status = err.Error()
+		return
+	case err != nil:
+		s.Status = "Nothing to paste"
+		return
+	}
+	insert := func() {
+		x, y := s.FreeSpot()
+		if _, err := s.ImportDOMCapture(snippet, x, y); err != nil {
+			s.Status = err.Error()
+		}
+	}
+	if !snippet.NeedsFetch() {
+		snippet.LoadHTMLImages()
+		insert()
+		return
+	}
+	s.Status = "Pasting…"
+	go func() {
+		defer errorreport.RecoverAndRepanicWithTags("canvas.pasteHTML", "editor")
+		snippet.LoadHTMLImages()
+		s.runOnMain(insert)
+	}()
 }
 
 type svgXML struct {

@@ -9,6 +9,7 @@ package session
 import (
 	"blueline/internal/ble"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -32,6 +33,11 @@ type DOMCapture struct {
 	Trimmed int `json:"trimmed"`
 	// imageData is Images decoded, plus what the app fetched itself.
 	imageData map[string][]byte
+	// htmlImages, placeholders and label are set for pasted HTML: images to
+	// size once loaded, those replaced by a placeholder, and the undo label.
+	htmlImages   []htmlImage
+	placeholders int
+	label        string
 }
 
 // domElement is a box of the page, positioned relative to its parent's box,
@@ -61,6 +67,8 @@ type domElement struct {
 	Flex     *domFlex   `json:"flex"`
 	SVG      *domSVG    `json:"svg"`
 	Children []*domElement
+	// sizing replaces W and H as the layer's size when set.
+	sizing *domSizing
 }
 
 // domBorder lists top, right, bottom and left.
@@ -250,9 +258,9 @@ func (s *Session) ImportDOMCapture(capture *DOMCapture, x, y float64) (DOMImport
 	if err != nil {
 		return DOMImport{}, err
 	}
-	summary := importSummary{MissingImages: missing, Trimmed: capture.Trimmed}
+	summary := importSummary{MissingImages: missing + capture.placeholders, Trimmed: capture.Trimmed}
 	var root *ble.Node
-	err = s.WS.Edit("Import page", func(d *ble.Document) error {
+	err = s.WS.Edit(cmp.Or(capture.label, "Import page"), func(d *ble.Document) error {
 		b := &domBuilder{newID: d.IDAllocator(), files: files}
 		root = b.element(capture.Root, nil)
 		root.Set("x", x)
@@ -275,6 +283,20 @@ func (s *Session) ImportDOMCapture(capture *DOMCapture, x, y float64) (DOMImport
 	return DOMImport{RootID: root.ID, Name: root.Str("name"), Summary: summary}, nil
 }
 
+// CanvasBounds returns the union of the top-level layers and sections, or
+// false when there are none.
+func (s *Session) CanvasBounds() (ble.Rect, bool) {
+	u, ok := s.Layout().Bounds()
+	for _, n := range s.Doc.Sections() {
+		if !ok {
+			u, ok = n.SectionBox(), true
+		} else {
+			u = u.Union(n.SectionBox())
+		}
+	}
+	return u, ok
+}
+
 // FreeSpot is the top-left for imported content: level with and to the right
 // of what is already on the canvas, or the origin on an empty canvas.
 func (s *Session) FreeSpot() (x, y float64) {
@@ -284,18 +306,14 @@ func (s *Session) FreeSpot() (x, y float64) {
 	return s.TopLevelFreeSpot()
 }
 
-// TopLevelFreeSpot is a point to the right of the design's top-level layers,
+// TopLevelFreeSpot is a point to the right of the top-level layers and sections,
 // level with the highest of them, or the origin in an empty design.
 func (s *Session) TopLevelFreeSpot() (x, y float64) {
-	if len(s.Layout().Roots) == 0 {
+	box, ok := s.CanvasBounds()
+	if !ok {
 		return 0, 0
 	}
-	right, top := math.Inf(-1), math.Inf(1)
-	for _, root := range s.Layout().Roots {
-		box := s.Layout().Boxes[root]
-		right, top = math.Max(right, box.X+box.W), math.Min(top, box.Y)
-	}
-	return right + 80, top
+	return box.X + box.W + 80, box.Y
 }
 
 type domBuilder struct {
@@ -351,6 +369,12 @@ func idPrefix(tag string) string {
 }
 
 func (b *domBuilder) place(n *ble.Node, el *domElement, flex *domFlex) {
+	if el.sizing != nil {
+		position(n, el, flex)
+		n.Set("width", el.sizing.width)
+		n.Set("height", el.sizing.height)
+		return
+	}
 	n.Set("width", roundPx(el.W))
 	n.Set("height", roundPx(el.H))
 	if !position(n, el, flex) {

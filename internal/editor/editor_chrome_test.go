@@ -54,8 +54,14 @@ func TestEditorChromeToolsTabsAndZoom(t *testing.T) {
 	if err := tt.Click("Assets"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Components") || !tt.HasText("Variables") {
-		t.Fatal("Assets must expose the real component and variable libraries")
+	if !tt.HasText("Components") {
+		t.Fatal("Assets must expose the component library")
+	}
+	if err := tt.Click("Tokens"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("This design's variables") {
+		t.Fatal("Assets must expose the design's variables")
 	}
 	if err := tt.Click("Layers"); err != nil {
 		t.Fatal(err)

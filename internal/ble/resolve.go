@@ -55,8 +55,28 @@ func (d *Document) DefaultTheme() Theme {
 	return t
 }
 
+// SetFrameTheme shows the top-level layer id in theme's modes. An empty theme
+// shows it as the document has it again.
+func (d *Document) SetFrameTheme(id string, theme Theme) {
+	if len(theme) == 0 {
+		delete(d.FrameThemes, id)
+		return
+	}
+	if d.FrameThemes == nil {
+		d.FrameThemes = map[string]Theme{}
+	}
+	d.FrameThemes[id] = maps.Clone(theme)
+}
+
+// KeepViewThemes carries the theme selection over from the document d takes
+// the place of.
+func (d *Document) KeepViewThemes(from *Document) {
+	d.ThemeOverride, d.FrameThemes = from.ThemeOverride, from.FrameThemes
+}
+
 // NodeTheme returns the theme in effect at a node (document default
-// overridden by every ancestor's `theme` property, nearest last).
+// overridden by every ancestor's `theme` property, nearest last, with
+// FrameThemes applied over the top-level one).
 func (d *Document) NodeTheme(n *Node) Theme {
 	var chain []*Node
 	for p := n; p != nil; p = p.parent {
@@ -72,6 +92,9 @@ func (d *Document) NodeTheme(n *Node) Theme {
 					}
 				}
 			}
+		}
+		if i == len(chain)-1 {
+			maps.Copy(t, d.FrameThemes[chain[i].ID])
 		}
 	}
 	return t

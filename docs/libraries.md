@@ -38,10 +38,10 @@ Edit the contract in the library's catalogue, under **Contract**. Use the contra
 Then, in a design of that project:
 
 1. Open the **Assets** tab.
-2. Choose **Use <library name>**. The library's components are now listed for this design.
+2. Under **Components**, choose **Use <library name>** at the end of the list. The library's components are now listed for this design.
 3. Click or drag a component to insert an instance.
 
-**Stop using** removes the library from the design. Blueline refuses while the design still uses the library's components or tokens.
+**Stop using**, the button beside the library's heading, removes the library from the design. Blueline refuses while the design still uses the library's components or tokens.
 
 ## Theme a library with the design system
 

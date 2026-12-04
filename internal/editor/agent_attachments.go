@@ -2,8 +2,13 @@ package editor
 
 import (
 	"blueline/internal/toolhost"
+	"bytes"
 	"errors"
 	"fmt"
+	"image"
+	"image/jpeg"
+	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +16,12 @@ import (
 	"github.com/auron-labs/mygo-framework/v2/errorreport"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
+	"golang.org/x/image/draw"
 )
+
+// maxPastedImageEdge is the long edge Claude resizes images down to, so any
+// larger paste only costs upload.
+const maxPastedImageEdge = 1568
 
 func (p *agentPanel) addAttachments(paths []string) string {
 	var refused []string
@@ -21,7 +31,8 @@ func (p *agentPanel) addAttachments(paths []string) string {
 
 // pasteIntoPrompt attaches files or an image on the clipboard; anything else
 // pastes as text.
-func (p *agentPanel) pasteIntoPrompt(text string) bool {
+func (a *editorApp) pasteIntoPrompt(text string) bool {
+	p := a.panel()
 	if files, err := mygo.Clipboard.ReadFiles(); err == nil && len(files) > 0 {
 		p.notice = p.addAttachments(files)
 		return true
@@ -37,17 +48,34 @@ func (p *agentPanel) pasteIntoPrompt(text string) bool {
 		p.notice = err.Error()
 		return true
 	}
-	p.attachPastedImage(data)
+	p.pasteImage(data, a.cv.runOnMain)
 	return true
 }
 
-func (p *agentPanel) attachPastedImage(data []byte) {
+// pasteImage shrinks a clipboard image off the UI thread and attaches it on it.
+// Send is blocked meanwhile, and a draft discarded meanwhile does not get it.
+func (p *agentPanel) pasteImage(data []byte, runOnMain func(func())) {
+	p.pasting++
+	draft := p.draft
+	go func() {
+		defer errorreport.RecoverAndRepanicWithTags("agentPanel.pasteImage", "editor")
+		shrunk, ext := shrinkPastedImage(data)
+		runOnMain(func() {
+			p.pasting--
+			if !p.closed && p.draft == draft {
+				p.attachPastedImage(shrunk, ext)
+			}
+		})
+	}()
+}
+
+func (p *agentPanel) attachPastedImage(data []byte, ext string) {
 	dir, err := os.MkdirTemp("", "blueline-paste-")
 	if err != nil {
 		p.notice = err.Error()
 		return
 	}
-	path := filepath.Join(dir, fmt.Sprintf("pasted-image-%d.png", len(p.attachments)+1))
+	path := filepath.Join(dir, fmt.Sprintf("pasted-image-%d%s", len(p.attachments)+1, ext))
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		_ = os.RemoveAll(dir)
 		p.notice = err.Error()
@@ -60,6 +88,45 @@ func (p *agentPanel) attachPastedImage(data []byte) {
 		return
 	}
 	p.attachments[before].Pasted = true
+}
+
+// shrinkPastedImage returns the bytes to attach for a clipboard PNG and their
+// file extension. An image over the size cap is always replaced by a resized
+// one; otherwise the original is kept unless re-encoding makes it smaller. It
+// also keeps data it can't decode.
+func shrinkPastedImage(data []byte) ([]byte, string) {
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return data, ".png"
+	}
+	opaquer, ok := img.(interface{ Opaque() bool })
+	opaque := ok && opaquer.Opaque()
+	size := img.Bounds().Size()
+	edge := max(size.X, size.Y)
+	resize := edge > maxPastedImageEdge
+	if resize {
+		scale := float64(maxPastedImageEdge) / float64(edge)
+		width := max(1, int(math.Round(float64(size.X)*scale)))
+		height := max(1, int(math.Round(float64(size.Y)*scale)))
+		scaled := image.NewRGBA(image.Rect(0, 0, width, height))
+		draw.CatmullRom.Scale(scaled, scaled.Bounds(), img, img.Bounds(), draw.Src, nil)
+		img = scaled
+	}
+	var asPNG bytes.Buffer
+	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&asPNG, img); err != nil {
+		return data, ".png"
+	}
+	best, ext := asPNG.Bytes(), ".png"
+	if opaque {
+		var asJPEG bytes.Buffer
+		if err := jpeg.Encode(&asJPEG, img, &jpeg.Options{Quality: 85}); err == nil && asJPEG.Len() < len(best) {
+			best, ext = asJPEG.Bytes(), ".jpg"
+		}
+	}
+	if !resize && len(best) >= len(data) {
+		return data, ".png"
+	}
+	return best, ext
 }
 
 func discardPasted(list []toolhost.Attachment) {

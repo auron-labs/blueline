@@ -204,12 +204,16 @@ func (s *canvas) paste(c *ui.Context, replace bool) {
 }
 
 // pasteRaw pastes a serialized clipPayload string; SVG markup on the
-// clipboard (Figma, browsers) imports as editable layers.
+// clipboard (Figma, browsers) and HTML snippets import as editable layers.
 func (s *canvas) pasteRaw(raw string, replace bool) {
 	if strings.HasPrefix(strings.TrimSpace(raw), "<svg") {
 		if err := s.ImportSVGString(raw, "clipboard.svg"); err != nil {
 			s.Status = err.Error()
 		}
+		return
+	}
+	if session.IsHTMLSnippet(raw) {
+		s.pasteHTML(raw)
 		return
 	}
 	var p clipPayload
@@ -558,7 +562,7 @@ func (s *canvas) applyRotate(g *gesture, dp P, snap bool) {
 }
 
 // shortcutReference is the in-app shortcut help (⌘? / ? button).
-const shortcutReference = `Tools       V select · H pan · K scale · F frame · R rect · O ellipse · T text · N note · C comment · L line
+const shortcutReference = `Tools       V select · H pan · K scale · F frame · S section · R rect · O ellipse · T text · N note · C comment · L line
 Canvas      Space/middle-drag pan · ⌘scroll zoom · ⇧scroll pan-X · ⌘+/−/0 zoom · ⇧1 fit · ⇧2 fit sel · hold Z click/drag zoom in · Z⌥click zoom out
 Select      click a screen, then the elements inside it · ⌘click deepest · ⇧click add · marquee · Enter children · ⇧Enter parent · Esc exit/clear · ⌘A all
 Scale       K, then drag a handle: size, strokes, effects, radii and text scale together · ⌥ from centre
@@ -567,5 +571,6 @@ Arrange     ⌘G/⌘⇧G group · ⌘⌥G frame · [ ] reorder · ⇧A/⇧⌥A f
 Text        ⌘B bold · ⌘I italic · ⌘⇧, . size · ⌘⌥, . weight · ⌥, . letter spacing · ⌥⇧, . line height
 Component   ⌘⌥K create · ⌘⌥X detach · ⌥⇧R replace inside instance
 View        ⌘' pixel grid · ⌘⇧' snap-pixel · arrows nudge (⇧ = big) · ⌘⇧B browser · ⌘1–9 project
+Section     S around the selected screens, or draw one · drag its title or outline to move it · double-click the title to rename · drag screens in or out
 Layers      click select · double-click rename · eye hide · drag reparent · right-click menu (also on the canvas)
 Undo        ⌘Z undo · ⌘⇧Z/⌘Y redo`

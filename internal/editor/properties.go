@@ -504,19 +504,9 @@ func (a *editorApp) designSummary(c *ui.Context) {
 	if len(files) > 0 {
 		imports = strings.Join(files, ", ")
 	}
-	mode := "None"
-	theme := s.Doc.DefaultTheme()
-	for _, alias := range slices.Sorted(maps.Keys(s.Doc.Imports)) {
-		if lib := s.Doc.Library(alias); lib != nil && len(theme) == 0 {
-			theme = lib.DefaultTheme()
-		}
-	}
-	if values := slices.Sorted(maps.Values(theme)); len(values) > 0 {
-		mode = strings.Join(values, ", ")
-	}
 	ui.Column(c).FillWidth().Gap(8).Padding(0, 0, 16).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
 		components.Text(c, "Design").FontSize(13).FontWeight(500)
-		for _, row := range [][2]string{{"Design system", system}, {"Imports", imports}, {"Mode", mode}} {
+		for _, row := range [][2]string{{"Design system", system}, {"Imports", imports}} {
 			ui.Row(c.Key("design-" + row[0])).FillWidth().Gap(8).Children(func() {
 				components.Text(c, row[0]).FontSize(13).TextColor(p.muted).Grow(1).SingleLine()
 				components.Text(c, row[1]).FontSize(13).MinWidth(0).SingleLine().Tooltip(row[1])

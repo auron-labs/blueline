@@ -1,7 +1,7 @@
 package editor
 
 // mosaic.go: the header's Tidy canvas action, which packs the top-level
-// designs into rows.
+// designs and sections into rows, and each section's members within it.
 
 import (
 	"blueline/internal/ble"
@@ -13,32 +13,51 @@ import (
 // mosaicGap is the space between designs, matching Session.FreeSpot.
 const mosaicGap = 80
 
-// canMosaic reports whether the canvas has several top-level designs to
-// arrange.
+// canMosaic reports whether the canvas has several top-level designs or
+// sections to arrange.
 func (cv *canvas) canMosaic() bool {
-	return cv.DrawParent() == nil && len(cv.Layout().Roots) > 1
+	return cv.DrawParent() == nil && len(cv.Layout().Roots)+len(cv.Doc.Sections()) > 1
 }
 
-// mosaic arranges the top-level designs in rows, keeping each one's size and
-// grouping similar heights, as a single undo step, then fits them in view.
+// mosaicUnit is what Tidy canvas packs: a loose design, or a section with the
+// designs in it.
+type mosaicUnit struct {
+	at      ble.Rect // where it is now
+	size    ble.Rect // how big it will be
+	design  *ble.Expanded
+	section *ble.Node
+	members []*ble.Expanded
+	places  []P // the members', from the section's corner
+}
+
+// mosaic arranges the top-level designs and sections in rows, keeping each
+// design's size and grouping similar heights, as a single undo step, then fits
+// them in view. A section's members are arranged the same way inside it.
 func (cv *canvas) mosaic() {
 	if !cv.canMosaic() {
 		return
 	}
-	roots := slices.Clone(cv.Layout().Roots)
-	boxes := cv.Layout().Boxes
-	slices.SortStableFunc(roots, func(a, b *ble.Expanded) int {
-		return cmp.Or(cmp.Compare(boxes[a].Y, boxes[b].Y), cmp.Compare(boxes[a].X, boxes[b].X))
-	})
-	sizes := make([]ble.Rect, len(roots))
-	for i, root := range roots {
-		sizes[i] = boxes[root]
+	units := cv.mosaicUnits()
+	slices.SortStableFunc(units, func(a, b mosaicUnit) int { return readingOrder(a.at, b.at) })
+	sizes := make([]ble.Rect, len(units))
+	origin := units[0].at
+	for i, u := range units {
+		sizes[i] = u.size
+		origin = origin.Union(u.at)
 	}
-	origin, _ := cv.Layout().Bounds()
 	spots := mosaicSpots(sizes, origin.X, origin.Y)
 	err := cv.WS.Edit("Tidy canvas", func(*ble.Document) error {
-		for i, root := range roots {
-			cv.setPosition(root, spots[i].X, spots[i].Y)
+		for i, u := range units {
+			spot := spots[i]
+			if u.section == nil {
+				cv.setPosition(u.design, spot.X, spot.Y)
+				continue
+			}
+			u.section.Set("x", spot.X)
+			u.section.Set("y", spot.Y)
+			for j, member := range u.members {
+				cv.setPosition(member, spot.X+u.places[j].X, spot.Y+u.places[j].Y)
+			}
 		}
 		return nil
 	})
@@ -47,6 +66,45 @@ func (cv *canvas) mosaic() {
 		return
 	}
 	cv.zoomFitAll()
+}
+
+func readingOrder(a, b ble.Rect) int {
+	return cmp.Or(cmp.Compare(a.Y, b.Y), cmp.Compare(a.X, b.X))
+}
+
+func (cv *canvas) mosaicUnits() []mosaicUnit {
+	laid := cv.Layout()
+	var units []mosaicUnit
+	grouped := map[string]bool{}
+	for _, n := range cv.Doc.Sections() {
+		u := mosaicUnit{at: n.SectionBox(), section: n}
+		u.size = u.at
+		for _, id := range n.SectionMembers() {
+			if e := laid.ByPath(id); e != nil {
+				u.members, grouped[id] = append(u.members, e), true
+			}
+		}
+		if len(u.members) > 0 {
+			slices.SortStableFunc(u.members, func(a, b *ble.Expanded) int { return readingOrder(laid.Boxes[a], laid.Boxes[b]) })
+			inner := make([]ble.Rect, len(u.members))
+			for i, e := range u.members {
+				inner[i] = laid.Boxes[e]
+			}
+			u.places = mosaicSpots(inner, ble.SectionPadding, ble.SectionPadding+ble.SectionTitleHeight)
+			u.size = ble.Rect{}
+			for i, p := range u.places {
+				u.size.W = max(u.size.W, p.X+inner[i].W+ble.SectionPadding)
+				u.size.H = max(u.size.H, p.Y+inner[i].H+ble.SectionPadding)
+			}
+		}
+		units = append(units, u)
+	}
+	for _, e := range laid.Roots {
+		if !grouped[e.Path()] {
+			units = append(units, mosaicUnit{at: laid.Boxes[e], size: laid.Boxes[e], design: e})
+		}
+	}
+	return units
 }
 
 // mosaicHeightTolerance is how much shorter than the tallest design in its

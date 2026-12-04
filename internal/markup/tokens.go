@@ -319,13 +319,13 @@ func (ts *htmlTokens) rootCSS() string { return ts.declarationBlocks(":root") }
 func (ts *htmlTokens) themeCSS() string { return ts.declarationBlocks("@theme static") }
 
 // themeAttrs are the data attributes that select, for an element, the theme
-// modes it sets itself. Document defaults need none.
-func themeAttrs(n *ble.Node) [][2]string {
+// modes it sets itself, as shown there. Document defaults need none.
+func themeAttrs(n *ble.Node, shown ble.Theme) [][2]string {
 	m, _ := n.Value("theme").(map[string]any)
 	var out [][2]string
 	for axis, v := range m {
-		if mode, ok := v.(string); ok {
-			out = append(out, [2]string{"data-" + cssIdent(axis), mode})
+		if _, ok := v.(string); ok {
+			out = append(out, [2]string{"data-" + cssIdent(axis), shown[axis]})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i][0] < out[j][0] })

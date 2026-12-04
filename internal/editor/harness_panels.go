@@ -4,6 +4,9 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -61,5 +64,54 @@ func HarnessComments(composing bool) func(fixtures string) (view func(*ui.Contex
 			cv.comments.draft.text = "Make the copy shorter."
 		}
 		return a.view, cleanup, nil
+	}
+}
+
+// HarnessAssets builds the left sidebar on its Assets tab with the project's
+// own design system attached, in one state: "components", "tokens" or
+// "search"; "empty" has no system and no components.
+func HarnessAssets(state string) func(string) (func(*ui.Context), func(), error) {
+	return func(fixtures string) (func(*ui.Context), func(), error) {
+		a, cleanup, err := newHarnessEditor(fixtures)
+		if err != nil {
+			return nil, nil, err
+		}
+		fail := func(err error) (func(*ui.Context), func(), error) {
+			cleanup()
+			return nil, nil, err
+		}
+		dir := filepath.Dir(a.nav.path)
+		doc := ble.NewDocument()
+		doc.SetDir(dir)
+		a.cv, a.sidebarTab = newCanvas(doc), "Assets"
+		if state != "empty" {
+			data, err := os.ReadFile(filepath.Join(fixtures, "..", ".blueline", "Blueline.lib.ble")) //nolint:gosec // G304: reads a harness fixture file
+			if err != nil {
+				return fail(fmt.Errorf("read the Blueline system: %w", err))
+			}
+			system := filepath.Join(dir, "Blueline.lib.ble")
+			if err := os.WriteFile(system, data, 0o644); err != nil { //nolint:gosec // G306: harness files are read by the spawned agent
+				return fail(err)
+			}
+			if err := a.cv.WS.AttachDesignSystem(system); err != nil {
+				return fail(err)
+			}
+		}
+		switch state {
+		case "components":
+			for _, group := range []string{"Agent", "Editor shell", "Inspector", "Menus", ""} {
+				a.assetsTab.flip("components:system:" + group)
+			}
+		case "tokens":
+			a.assetsTab.tokens = true
+			a.assetsTab.flip("tokens:colours:Accent")
+		case "search":
+			a.assetsTab.componentQuery = "tab"
+		}
+		view := func(c *ui.Context) {
+			applyAppearance(c)
+			ui.Row(c).Fill().Background(appPalette(c).bg).Children(func() { a.sidebar(c) })
+		}
+		return view, cleanup, nil
 	}
 }

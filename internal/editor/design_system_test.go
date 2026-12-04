@@ -444,7 +444,10 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 		applyAppearance(c)
 		ui.Column(c).Fill().Padding(16).Gap(8).Children(func() { a.assets(c) })
 	}, 320, 700)
-	if !assets.HasText("Romlin") || !assets.HasText("Open system") || !assets.HasText("Reload system") || a.systemError != "" {
+	if err := assets.Click("Design system actions"); err != nil {
+		t.Fatal(err)
+	}
+	if !assets.HasText("Romlin") || !assets.HasText("Open Romlin") || !assets.HasText("Reload system") || a.systemError != "" {
 		t.Fatalf("attachment actions missing: %v, %s", assets.Texts(), a.systemError)
 	}
 	before, _ := doc.Bytes()
