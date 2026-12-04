@@ -18,7 +18,7 @@ import (
 
 const (
 	minComponentCandidateNodes    = 4
-	maxVariantDifferences         = 3
+	maxVariantDifferences         = 2
 	maxVariantGroupsPerShape      = 64
 	maxVariantComparisonsPerShape = 256
 )
