@@ -1,6 +1,7 @@
 package toolhost
 
 import (
+	"blueline/internal/ble"
 	"blueline/internal/session"
 	"errors"
 )
@@ -31,7 +32,10 @@ func (c *toolCall) checkDesign() (any, error) {
 		result["boundCount"] = bound
 	}
 	c.loadIconifyIcons(s)
-	c.env.OnMain(func() { result["findings"] = s.CheckFindings() })
+	var findings []ble.BindingFinding
+	c.env.OnMain(func() { findings = s.CheckFindings() })
+	findings = append(findings, c.componentCandidateFindings(p.FilePath)...)
+	result["findings"] = findings
 	var noSystem bool
 	c.env.OnMain(func() { noSystem = s.Doc.DesignSystemContext() == nil })
 	if noSystem {
