@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,25 +34,31 @@ type ComponentOccurrence struct {
 // Values align with the candidate's occurrences; nil means the property is
 // absent there. Path is empty for the repeated subtree's root and otherwise
 // uses the representative copy's descendant ids, in the form a ref's
-// descendants overrides use.
+// descendants overrides use. A wire representation may truncate Values and
+// set ValuesOmitted to the number of occurrences left out.
 type ComponentOverride struct {
-	Path     string `json:"path"`
-	Property string `json:"property"`
-	Values   []any  `json:"values"`
+	Path          string `json:"path"`
+	Property      string `json:"property"`
+	Values        []any  `json:"values"`
+	ValuesOmitted int    `json:"valuesOmitted,omitempty"`
 }
 
 // ComponentCandidate describes a repeated subtree. Count is the number of
 // surviving occurrences after copies contained in a larger repeated subtree
 // are set aside, Nodes the number of nodes in one occurrence, Files the number
 // of files the occurrences span, and Variant whether exact copies were merged
-// with near-copies whose overridable properties differ slightly.
+// with near-copies whose overridable properties differ slightly. Detection
+// itself returns every occurrence. A wire representation may truncate
+// Occurrences and Overrides, recording how many it left out.
 type ComponentCandidate struct {
-	Count       int                   `json:"count"`
-	Nodes       int                   `json:"nodes"`
-	Files       int                   `json:"files"`
-	Variant     bool                  `json:"variant"`
-	Occurrences []ComponentOccurrence `json:"occurrences"`
-	Overrides   []ComponentOverride   `json:"overrides,omitempty"`
+	Count              int                   `json:"count"`
+	Nodes              int                   `json:"nodes"`
+	Files              int                   `json:"files"`
+	Variant            bool                  `json:"variant"`
+	Occurrences        []ComponentOccurrence `json:"occurrences"`
+	OccurrencesOmitted int                   `json:"occurrencesOmitted,omitempty"`
+	Overrides          []ComponentOverride   `json:"overrides,omitempty"`
+	OverridesOmitted   int                   `json:"overridesOmitted,omitempty"`
 }
 
 type subtreeHash [sha256.Size]byte
@@ -86,6 +93,16 @@ func NewSubtreeIndex(d *Document) *SubtreeIndex {
 		index.add(root, false)
 	}
 	return index
+}
+
+// NodeCount returns how many document nodes the indexing pass visited. It is
+// a stable proxy for the index's retained document tree when a caller bounds
+// cache memory.
+func (x *SubtreeIndex) NodeCount() int {
+	if x == nil {
+		return 0
+	}
+	return x.order
 }
 
 func (x *SubtreeIndex) add(n *Node, excluded bool) *subtreeNodeInfo {
@@ -451,7 +468,12 @@ func countVariantDifferences(a, b *Node) int {
 			if !exactComparisonProperty(property, i == 0) {
 				continue
 			}
+			av, _ := aa[i].node.get(property)
+			bv, _ := bb[i].node.get(property)
 			if canonicalProperty(aa[i].node, property) != canonicalProperty(bb[i].node, property) {
+				if largeNumericVariantDifference(property, av, bv) {
+					return maxVariantDifferences + 1
+				}
 				differences++
 				if differences > maxVariantDifferences {
 					return differences
@@ -460,6 +482,55 @@ func countVariantDifferences(a, b *Node) int {
 		}
 	}
 	return differences
+}
+
+// largeNumericVariantDifference reports whether a numeric leaf in two forms
+// of one property is too far apart to call the copies near-duplicates. A
+// small positional or spacing adjustment is exactly what a variant is for;
+// treating a 100px difference as equivalent merely because it is one property
+// merges plainly different styles.
+func largeNumericVariantDifference(property string, a, b any) bool {
+	an, aNumeric := Number(a)
+	bn, bNumeric := Number(b)
+	if aNumeric && bNumeric {
+		return math.Abs(an-bn) > variantNumericTolerance(property, an, bn)
+	}
+	switch av := a.(type) {
+	case []any:
+		bv, ok := b.([]any)
+		if !ok || len(av) != len(bv) {
+			return false
+		}
+		for i := range av {
+			if largeNumericVariantDifference(property, av[i], bv[i]) {
+				return true
+			}
+		}
+	case map[string]any:
+		bv, ok := b.(map[string]any)
+		if !ok {
+			return false
+		}
+		for key, avalue := range av {
+			bvalue, ok := bv[key]
+			if ok && largeNumericVariantDifference(property, avalue, bvalue) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func variantNumericTolerance(property string, a, b float64) float64 {
+	switch property {
+	case "x", "y", "width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight", "padding", "gap", "cornerRadius":
+		return 2
+	case "opacity":
+		return 0.05
+	case "rotation":
+		return 2
+	}
+	return 0.05 * math.Max(math.Abs(a), math.Abs(b))
 }
 
 func exactComparisonProperty(property string, root bool) bool {

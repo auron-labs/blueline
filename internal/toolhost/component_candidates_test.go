@@ -106,6 +106,193 @@ func TestCheckDesignReportsDuplicatesAcrossProjectWithoutOpeningThem(t *testing.
 	}
 }
 
+func TestCheckDesignCapsComponentCandidatePayload(t *testing.T) {
+	root := t.TempDir()
+	designs := filepath.Join(root, ".blueline")
+	a := filepath.Join(designs, "A.ble")
+	const copies = 200
+	children := make([]string, 0, copies)
+	longContent := strings.Repeat("long content ", 80)
+	for i := range copies {
+		id := fmt.Sprintf("card-%03d", i)
+		children = append(children, candidateCardJSON(id, fmt.Sprintf("%03d %s", i, longContent), i*150))
+	}
+	writeDesignFile(t, a, candidateDesign(children...))
+
+	h := newTestHost(nil)
+	projectWithOpener(t, h, root)
+	found := componentCandidates(checkDesignResult(t, h, a))
+	if len(found) != 1 {
+		t.Fatalf("component findings = %+v", found)
+	}
+	candidate := found[0].Candidate
+	if candidate == nil || candidate.Count != copies {
+		t.Fatalf("candidate = %+v", candidate)
+	}
+	if len(candidate.Occurrences) != componentCandidateOccurrenceLimit || candidate.OccurrencesOmitted != copies-componentCandidateOccurrenceLimit {
+		t.Fatalf("occurrence sample = %d omitted %d", len(candidate.Occurrences), candidate.OccurrencesOmitted)
+	}
+	for _, override := range candidate.Overrides {
+		if len(override.Values) != len(candidate.Occurrences) || override.ValuesOmitted != candidate.Count-len(candidate.Occurrences) {
+			t.Fatalf("override values do not align with the occurrence sample: %+v", override)
+		}
+		for _, value := range override.Values {
+			if text, ok := value.(string); ok && len(text) > componentCandidateStringValueBytes+40 {
+				t.Fatalf("override value was not truncated (%d bytes): %q", len(text), text)
+			}
+		}
+	}
+}
+
+func repeatedTextGroupJSON(id string, textCount int, content string) string {
+	children := make([]string, 0, textCount)
+	for i := range textCount {
+		children = append(children, fmt.Sprintf(`{"id":%q,"type":"text","content":%q,"fontSize":14,"fill":"#111111"}`, fmt.Sprintf("%s-text-%d", id, i), content))
+	}
+	return fmt.Sprintf(`{"id":%q,"type":"frame","fill":"#ffffff","padding":10,"layout":"vertical","children":[%s]}`, id, strings.Join(children, ","))
+}
+
+func TestCheckDesignSharesComponentCandidatePayloadBudget(t *testing.T) {
+	root := t.TempDir()
+	designs := filepath.Join(root, ".blueline")
+	a := filepath.Join(designs, "A.ble")
+	children := make([]string, 0, 48)
+	for kind := range 4 {
+		for replica := range 12 {
+			id := fmt.Sprintf("group-%d-%02d", kind, replica)
+			content := fmt.Sprintf("%s %s", id, strings.Repeat("verbose repeated content ", 30))
+			children = append(children, repeatedTextGroupJSON(id, kind+3, content))
+		}
+	}
+	writeDesignFile(t, a, candidateDesign(children...))
+
+	h := newTestHost(nil)
+	projectWithOpener(t, h, root)
+	found := componentCandidates(checkDesignResult(t, h, a))
+	if len(found) != 4 {
+		t.Fatalf("component findings = %+v", found)
+	}
+	total := 0
+	for _, finding := range found {
+		raw, err := json.Marshal(finding.Candidate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		total += len(raw)
+	}
+	if total > componentCandidatesPayloadBytes {
+		t.Fatalf("component candidate payloads total %d bytes", total)
+	}
+}
+
+func TestCapComponentCandidateCapsOverridesAndSamplesAcrossFiles(t *testing.T) {
+	candidate := ble.ComponentCandidate{Count: 12, Files: 2}
+	for i := range 12 {
+		file := "a.ble"
+		if i%2 == 1 {
+			file = "b.ble"
+		}
+		candidate.Occurrences = append(candidate.Occurrences, ble.ComponentOccurrence{FilePath: file, NodeID: fmt.Sprintf("n%d", i)})
+	}
+	for i := range 10 {
+		values := make([]any, 12)
+		for j := range values {
+			values[j] = j
+		}
+		candidate.Overrides = append(candidate.Overrides, ble.ComponentOverride{Path: "x", Property: fmt.Sprintf("p%d", i), Values: values})
+	}
+
+	capped := capComponentCandidate(candidate)
+	if len(capped.Occurrences) != componentCandidateOccurrenceLimit || capped.OccurrencesOmitted != 4 {
+		t.Fatalf("occurrences = %+v omitted %d", capped.Occurrences, capped.OccurrencesOmitted)
+	}
+	seen := map[string]bool{}
+	for _, occurrence := range capped.Occurrences {
+		seen[occurrence.FilePath] = true
+	}
+	if !seen["a.ble"] || !seen["b.ble"] {
+		t.Fatalf("sample does not represent both files: %+v", capped.Occurrences)
+	}
+	if len(capped.Overrides) != componentCandidateOverrideLimit || capped.OverridesOmitted != 2 {
+		t.Fatalf("overrides = %d omitted %d", len(capped.Overrides), capped.OverridesOmitted)
+	}
+}
+
+func TestCapComponentCandidateKeepsLargePayloadsBounded(t *testing.T) {
+	candidate := ble.ComponentCandidate{Count: 12, Files: 1}
+	for i := range 12 {
+		candidate.Occurrences = append(candidate.Occurrences, ble.ComponentOccurrence{FilePath: "a.ble", NodeID: fmt.Sprintf("n%d", i)})
+	}
+	for i := range 10 {
+		values := make([]any, 12)
+		for j := range values {
+			values[j] = strings.Repeat(fmt.Sprintf("value-%d-%d ", i, j), 20)
+		}
+		candidate.Overrides = append(candidate.Overrides, ble.ComponentOverride{Path: "node", Property: fmt.Sprintf("property-%d", i), Values: values})
+	}
+
+	capped := capComponentCandidate(candidate)
+	raw, err := json.Marshal(capped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) > componentCandidatePayloadBytes {
+		t.Fatalf("capped payload is %d bytes: %s", len(raw), raw)
+	}
+	if len(capped.Occurrences) == 0 || capped.OccurrencesOmitted == 0 {
+		t.Fatalf("payload cap lost the occurrence sample: %+v", capped)
+	}
+}
+
+func TestOrdinaryProjectDesignsSkipsLibrariesAndNonDesigns(t *testing.T) {
+	root := t.TempDir()
+	designs := filepath.Join(root, ".blueline")
+	writeDesignFile(t, filepath.Join(designs, "A.ble"), candidateDesign())
+	writeDesignFile(t, filepath.Join(designs, "Theme.lib.ble"), candidateDesign())
+	writeDesignFile(t, filepath.Join(designs, "notes.txt"), "not a design")
+
+	got, err := ordinaryProjectDesigns(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || filepath.Base(got[0]) != "A.ble" {
+		t.Fatalf("ordinaryProjectDesigns = %+v", got)
+	}
+}
+
+func TestComponentCandidateScanSkipsAndCachesMalformedSibling(t *testing.T) {
+	root := t.TempDir()
+	designs := filepath.Join(root, ".blueline")
+	a := filepath.Join(designs, "A.ble")
+	broken := filepath.Join(designs, "Broken.ble")
+	writeDesignFile(t, a, candidateDesign())
+	writeDesignFile(t, broken, `{"version":"1",`)
+
+	h := newTestHost(nil)
+	projectWithOpener(t, h, root)
+	_ = checkDesignResult(t, h, a)
+	element := h.componentScans.entries[ble.CanonicalDocumentPath(broken)]
+	if element == nil {
+		t.Fatalf("malformed sibling was not cached; entries = %+v", h.componentScans.entries)
+	}
+	entry := element.Value.(*componentScanEntry)
+	if entry.err == nil || entry.index != nil {
+		t.Fatalf("malformed sibling cache entry = %+v", entry)
+	}
+}
+
+func TestComponentScanCostIncludesRetainedNodes(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(candidateDesign(candidateCardJSON("card-a", "First", 0))), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := ble.NewSubtreeIndex(doc)
+	want := int64(1000 + index.NodeCount()*componentScanNodeCostBytes)
+	if got := componentScanCost(1000, index); got != want {
+		t.Fatalf("componentScanCost = %d, want %d", got, want)
+	}
+}
+
 func candidateCardNode(id, content string) *ble.Node {
 	card := ble.NewNode(id, "frame", map[string]any{"x": 0., "y": 0., "width": 120., "height": 80., "fill": "#ffffff", "padding": 10., "layout": "vertical"})
 	card.AppendChild(ble.NewNode(id+"-title", "text", map[string]any{"content": content, "fontSize": 16., "fill": "#111111"}))

@@ -10,15 +10,30 @@ import (
 	"blueline/internal/projects"
 	"bytes"
 	clist "container/list"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
-const componentCandidateReportLimit = 10
+const (
+	componentCandidateReportLimit      = 10
+	componentCandidateOccurrenceLimit  = 8
+	componentCandidateOverrideLimit    = 8
+	componentCandidateStringValueBytes = 120
+	componentCandidateJSONValueBytes   = 200
+	componentCandidatePayloadBytes     = 4 << 10
+	componentCandidatesPayloadBytes    = 12 << 10
+
+	// A parsed node, its property maps and slices, and its subtree index entry
+	// retain much more than one byte per input byte. Measurements of the
+	// multi-screen benchmark were close to len(JSON) plus 640 bytes per node.
+	componentScanNodeCostBytes = 640
+)
 
 var (
 	componentScanCacheBudgetBytes int64 = 32 << 20
@@ -171,7 +186,7 @@ func (c *toolCall) componentCandidateFindings(filePath string) []ble.BindingFind
 				continue
 			}
 			index = ble.NewSubtreeIndex(doc)
-			c.componentScans.put(canonical, key, index, nil, int64(len(data)))
+			c.componentScans.put(canonical, key, index, nil, componentScanCost(len(data), index))
 		}
 		if index != nil {
 			inputs = append(inputs, ble.SubtreeIndexInput{FilePath: canonical, Index: index})
@@ -180,15 +195,23 @@ func (c *toolCall) componentCandidateFindings(filePath string) []ble.BindingFind
 	if len(inputs) == 0 {
 		return nil
 	}
-	var findings []ble.BindingFinding
+	var relevant []ble.ComponentCandidate
 	for _, candidate := range ble.DetectComponentCandidates(inputs) {
-		if len(findings) == componentCandidateReportLimit {
+		if len(relevant) == componentCandidateReportLimit {
 			break
 		}
 		if len(candidate.Occurrences) == 0 || candidate.Occurrences[0].FilePath != checked {
 			continue
 		}
-		candidateCopy := candidate
+		relevant = append(relevant, candidate)
+	}
+	allowance := componentCandidatePayloadBytes
+	if len(relevant) > 0 {
+		allowance = min(allowance, componentCandidatesPayloadBytes/len(relevant))
+	}
+	findings := make([]ble.BindingFinding, 0, len(relevant))
+	for _, candidate := range relevant {
+		candidateCopy := capComponentCandidateWithin(candidate, allowance)
 		findings = append(findings, ble.BindingFinding{
 			NodeID:    candidate.Occurrences[0].NodeID,
 			Kind:      ble.FindingComponentCandidate,
@@ -273,4 +296,132 @@ func componentCandidateProblem(candidate ble.ComponentCandidate) string {
 		files = "file"
 	}
 	return fmt.Sprintf("%d %s of a %d-node subtree in %d %s could be a reusable component", candidate.Count, kind, candidate.Nodes, candidate.Files, files)
+}
+
+func componentScanCost(jsonBytes int, index *ble.SubtreeIndex) int64 {
+	cost := int64(jsonBytes)
+	if index != nil {
+		cost += int64(index.NodeCount()) * componentScanNodeCostBytes
+	}
+	return max(cost, 1)
+}
+
+// capComponentCandidate bounds the wire payload without hiding the match's
+// total shape: count, files and the omitted counts still describe everything,
+// while the occurrence and override samples give the agent enough locations
+// and example values to inspect the design itself. Occurrences are chosen
+// across files first so a multi-file candidate does not sample only the
+// checked file. Override values keep aligning with the returned occurrences.
+func capComponentCandidate(candidate ble.ComponentCandidate) ble.ComponentCandidate {
+	return capComponentCandidateWithin(candidate, componentCandidatePayloadBytes)
+}
+
+func capComponentCandidateWithin(candidate ble.ComponentCandidate, payloadBytes int) ble.ComponentCandidate {
+	if len(candidate.Occurrences) == 0 {
+		return candidate
+	}
+	occurrenceLimit := min(len(candidate.Occurrences), componentCandidateOccurrenceLimit)
+	overrideMaximum := min(len(candidate.Overrides), componentCandidateOverrideLimit)
+	for {
+		for overrideLimit := overrideMaximum; overrideLimit >= 0; overrideLimit-- {
+			capped := buildCappedComponentCandidate(candidate, occurrenceLimit, overrideLimit)
+			raw, err := json.Marshal(capped)
+			if err == nil && len(raw) <= payloadBytes {
+				return capped
+			}
+		}
+		if occurrenceLimit == 1 {
+			// Occurrence file paths and node ids must stay usable, so a single
+			// occurrence with no overrides is the smallest truthful payload.
+			return buildCappedComponentCandidate(candidate, 1, 0)
+		}
+		occurrenceLimit = max(1, occurrenceLimit/2)
+	}
+}
+
+func buildCappedComponentCandidate(candidate ble.ComponentCandidate, occurrenceLimit, overrideLimit int) ble.ComponentCandidate {
+	indices := componentOccurrenceSample(candidate.Occurrences, occurrenceLimit)
+	occurrences := make([]ble.ComponentOccurrence, 0, len(indices))
+	for _, index := range indices {
+		occurrences = append(occurrences, candidate.Occurrences[index])
+	}
+
+	out := candidate
+	out.Occurrences = occurrences
+	out.OccurrencesOmitted = len(candidate.Occurrences) - len(occurrences)
+	out.Overrides = nil
+	out.OverridesOmitted = len(candidate.Overrides) - min(len(candidate.Overrides), overrideLimit)
+	if overrideLimit > 0 {
+		limit := min(len(candidate.Overrides), overrideLimit)
+		out.Overrides = make([]ble.ComponentOverride, 0, limit)
+		for _, original := range candidate.Overrides[:limit] {
+			override := original
+			values := make([]any, 0, len(indices))
+			for _, index := range indices {
+				var value any
+				if index < len(original.Values) {
+					value = original.Values[index]
+				}
+				values = append(values, compactComponentOverrideValue(value))
+			}
+			override.ValuesOmitted = max(0, len(original.Values)-len(indices))
+			override.Values = values
+			out.Overrides = append(out.Overrides, override)
+		}
+	}
+	return out
+}
+
+func componentOccurrenceSample(occurrences []ble.ComponentOccurrence, limit int) []int {
+	count := min(len(occurrences), limit)
+	indices := make([]int, 0, count)
+	if count == 0 {
+		return indices
+	}
+	chosen := make([]bool, len(occurrences))
+	choose := func(index int) {
+		if !chosen[index] && len(indices) < count {
+			chosen[index] = true
+			indices = append(indices, index)
+		}
+	}
+	choose(0) // the representative occurrence stays first
+	files := map[string]bool{occurrences[0].FilePath: true}
+	for index := 1; index < len(occurrences) && len(indices) < count; index++ {
+		file := occurrences[index].FilePath
+		if !files[file] {
+			files[file] = true
+			choose(index)
+		}
+	}
+	for index := 1; index < len(occurrences) && len(indices) < count; index++ {
+		choose(index)
+	}
+	slices.Sort(indices)
+	return indices
+}
+
+func compactComponentOverrideValue(value any) any {
+	if text, ok := value.(string); ok {
+		return truncateComponentValueString(text, componentCandidateStringValueBytes)
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Sprintf("<unserializable %T>", value)
+	}
+	if len(raw) <= componentCandidateJSONValueBytes {
+		return value
+	}
+	return truncateComponentValueString(string(raw), componentCandidateJSONValueBytes)
+}
+
+func truncateComponentValueString(value string, limit int) string {
+	if len(value) <= limit {
+		return value
+	}
+	cut := limit
+	for cut > 0 && !utf8.ValidString(value[:cut]) {
+		cut--
+	}
+	return fmt.Sprintf("%s… (%d bytes total)", value[:cut], len(value))
 }

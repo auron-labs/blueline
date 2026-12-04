@@ -118,6 +118,38 @@ func TestNearDuplicatePaddingIsAVariant(t *testing.T) {
 	}
 }
 
+func TestLargeNumericDifferenceIsNotAVariant(t *testing.T) {
+	doc := twoCardDocument(t, func(card string, first bool) string {
+		if first {
+			return card
+		}
+		return replaceOnce(card, `"padding":10`, `"padding":100`)
+	})
+	if candidates := detectInDocs(doc); len(candidates) != 0 {
+		t.Fatalf("large padding difference reported as a near-duplicate: %+v", candidates)
+	}
+}
+
+func TestVariantNumericToleranceDoesNotMergeDistantExactGroups(t *testing.T) {
+	cards := make([]string, 0, 6)
+	for _, padding := range []string{"0", "1", "100"} {
+		for replica := range 2 {
+			id := fmt.Sprintf("card-%s-%d", padding, replica)
+			cards = append(cards, cardJSON(id, "Same", "heart", padding, replica*150, 0, 120, 80))
+		}
+	}
+	doc := parseDuplicateDoc(t, `{"version":"1","children":[`+strings.Join(cards, ",")+`]}`)
+	candidates := detectInDocs(doc)
+	if len(candidates) != 2 {
+		t.Fatalf("candidates = %+v", candidates)
+	}
+	for _, candidate := range candidates {
+		if candidate.Count == 6 {
+			t.Fatalf("distant padding values merged into one variant: %+v", candidates)
+		}
+	}
+}
+
 func TestDifferentDescendantPositionIsNotAnExactMatch(t *testing.T) {
 	doc := twoCardDocument(t, func(card string, first bool) string {
 		if first {
