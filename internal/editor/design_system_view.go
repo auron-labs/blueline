@@ -10,7 +10,6 @@ import (
 
 	"github.com/auron-labs/mygo-framework/v2/errorreport"
 	"github.com/auron-labs/mygo-framework/v2/onevra/components"
-	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -106,47 +105,6 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 			open(path)
 		})
 	}()
-}
-
-// systemAssets is the head of the Assets panel: actions on the design's
-// system and the tokens of a linked system.
-func (a *editorApp) systemAssets(c *ui.Context) {
-	s := a.cv
-	if s.Doc.DesignSystem() != nil && a.doc != nil {
-		a.systemActions(c, a.doc.Path(), false)
-	} else if s.Doc.Blueline != nil && s.Doc.Blueline.DesignSystemAlias != "" {
-		alias := s.Doc.Blueline.DesignSystemAlias
-		a.systemActions(c, s.Doc.ImportPath(alias), true)
-		if lib := s.Doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
-			a.systemApplyAssets(c, alias, lib)
-		}
-		if err := s.Doc.LibErrors()[alias]; err != nil {
-			components.Text(c, "System unavailable: "+err.Error()).Wrap().TextColor(c.Theme().Danger)
-		}
-	}
-	if s.LibraryError != "" {
-		components.Text(c, s.LibraryError).Wrap().TextColor(c.Theme().Danger)
-	}
-	if a.systemError != "" {
-		components.Text(c, a.systemError).Wrap().TextColor(c.Theme().Danger)
-	}
-}
-
-// systemActions opens or reloads the system a design links to, and starts a
-// design that uses the system at path.
-func (a *editorApp) systemActions(c *ui.Context, path string, linked bool) {
-	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		if linked {
-			components.Button(c, "Open system", components.ButtonSecondary).Height(28).Grow(1).OnClick(func() { a.openNavigationDocument(path) })
-		}
-		project := a.activeProject()
-		components.Button(c, "New design", components.ButtonSecondary).Height(28).Grow(1).Disabled(project == nil).OnClick(func() {
-			a.systemDialog = newDesignUsingSystemDialog(*project, path)
-		})
-		if linked {
-			components.IconButton(c, lucide.RefreshCw(), "Reload system", components.IconButtonPlain).Size(28, 28).Border(1, appPalette(c).border).OnClick(a.reloadDesignSystem)
-		}
-	})
 }
 
 func (a *editorApp) chooseDesignSystem() {

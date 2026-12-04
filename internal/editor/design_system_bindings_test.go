@@ -101,6 +101,9 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 		applyAppearance(c)
 		ui.Column(c).Fill().Padding(12).Gap(6).Children(func() { a.systemApplyAssets(c, "romlin", library) })
 	}, 350, 600)
+	if err := assets.Click("Action"); err != nil {
+		t.Fatal(err)
+	}
 	if err := assets.Click("Apply fill color.action.primary"); err != nil {
 		t.Fatal(err)
 	}

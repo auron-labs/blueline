@@ -1628,10 +1628,6 @@ func (cv *canvas) createComponent() {
 	_ = cv.SelectByID([]string{g.ID})
 }
 
-func (cv *canvas) insertInstance(comp *ble.Node, at P) {
-	cv.insertInstanceID(comp.ID, at)
-}
-
 // insertInstanceID places a ref by id, including library aliases
 // ("alias:id").
 func (cv *canvas) insertInstanceID(id string, at P) {

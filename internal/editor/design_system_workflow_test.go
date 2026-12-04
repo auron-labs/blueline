@@ -82,6 +82,12 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		viewport, _ := canvas.Find("Assets and layers")
 		t.Fatalf("%s is unreachable: target=%+v, viewport=%+v", label, target, viewport)
 	}
+	if err := canvas.Click("Tokens"); err != nil {
+		t.Fatal(err)
+	}
+	if err := canvas.Click("Surface"); err != nil {
+		t.Fatal(err)
+	}
 	reveal("Apply fill color.surface.page")
 	if err := canvas.Click("Apply fill color.surface.page"); err != nil {
 		t.Fatal(err)
@@ -98,8 +104,11 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if d.FindLocal("screen").Str("fill") != "$romlin:color.surface.page" || d.FindLocal("body-copy").Str("fontSize") != "$romlin:type.body.size" {
 		t.Fatal("UI application copied values instead of bindings")
 	}
-	reveal("◇ Game card")
-	button, _ := canvas.Find("◇ Game card")
+	if err := canvas.Click("Components"); err != nil {
+		t.Fatal(err)
+	}
+	reveal("Game card")
+	button, _ := canvas.Find("Game card")
 	area, _ := canvas.Find("Design canvas")
 	canvas.Press(button.X+button.W/2, button.Y+button.H/2)
 	canvas.Move(area.X+300, area.Y+540)
@@ -148,7 +157,9 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	}
 	replaceCatalogueInput(t, catalogue, "Search design system", "game-card")
 	saveSystemUIArtifact(t, catalogue, "romlin-game-card-cabinet.png")
-	reveal("Canvas theme mode")
+	if err := canvas.Click("Tokens"); err != nil {
+		t.Fatal(err)
+	}
 	if err := canvas.Click("Canvas theme mode"); err != nil {
 		t.Fatal(err)
 	}
@@ -205,6 +216,9 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	source.cv.refreshSavedSystem(systemPath, false, false)
 	s.Sel = []string{"screen/body-copy"}
 	canvas.Frame()
+	if err := canvas.Click("Imported"); err != nil {
+		t.Fatal(err)
+	}
 	reveal("Apply fill color.imported.action")
 	if err := canvas.Click("Apply fill color.imported.action"); err != nil {
 		t.Fatal(err)

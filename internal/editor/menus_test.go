@@ -39,6 +39,9 @@ func TestCanvasThemeSelectSwitchesToDark(t *testing.T) {
 	if err := tt.Click("Assets"); err != nil {
 		t.Fatal(err)
 	}
+	if err := tt.Click("Tokens"); err != nil {
+		t.Fatal(err)
+	}
 	if err := tt.Click("Canvas theme mode"); err != nil {
 		t.Fatal(err)
 	}

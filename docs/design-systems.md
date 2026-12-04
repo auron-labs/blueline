@@ -13,9 +13,9 @@ When you edit the system, every design bound to it updates.
 
 1. In a project, choose **New design system**.
 2. In the catalogue, edit **Overview**, **Colors**, **Typography**, **Spacing and shape** and **Components**. Create reusable artwork in **Canvas**. The catalogue previews use the same renderer as the editor. Cabinet and Console are example mode names, not built-in themes.
-3. Choose **New design using this system**. Or save an existing design and select **Assets → Choose design system**. Choosing a different system for a design moves its colours, text styles and components to the new system wherever it has the same names; anything else stays linked to the old system.
-4. In **Assets**, apply colours and text styles, or use the inspector's binding picker. Click or drag a component to insert a linked instance.
-5. Switch the preview or canvas mode to inspect another theme.
+3. Choose **New design using this system**. Or save an existing design and choose the system from the **Design system** row in **Assets**. Choosing a different system for a design moves its colours, text styles and components to the new system wherever it has the same names; anything else stays linked to the old system.
+4. In **Assets**, apply colours and text styles from **Tokens**, or use the inspector's binding picker. Click or drag a component to insert a linked instance.
+5. Switch the preview mode, or the canvas mode at the foot of **Assets → Tokens**, to inspect another theme.
 
 ## Keep designs and the system in step
 

@@ -48,7 +48,7 @@ A component is a reusable layer. Each place you use it is an instance, and insta
 
 1. Click the rectangle, then Shift-click the text, so both are selected.
 2. Press ⌘⌥K, or choose **Create component** in the inspector. Blueline groups the two layers into one component.
-3. Open the **Assets** tab. The button is listed under **Components**.
+3. Open the **Assets** tab. The button is listed under **Components**, in **This design**.
 4. Click it to insert an instance, and drag the instance to another spot on the canvas.
 
 Now change the source. In **Layers**, select the rectangle inside the original button and pick a different fill in the inspector. The instance changes too.

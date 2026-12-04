@@ -199,7 +199,7 @@ func TestProjectLibrariesDashboardAndAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	at.Advance(200 * time.Millisecond)
-	if !at.HasText("Kit") || !at.HasText("◇ Button") || at.HasText("Use Kit") {
+	if !at.HasText("Kit") || !at.HasText("Button") || at.HasText("Use Kit") {
 		t.Fatalf("assets not grouped by library: %v", at.Texts())
 	}
 	saveLibraryShot(t, at, "assets-by-library.png")

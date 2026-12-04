@@ -413,7 +413,7 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 		}
 		t.Fatalf("%s is unreachable in Assets after scrolling", label)
 	}
-	label := "◇ Nested library button"
+	label := "Nested library button"
 	reveal(label)
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
@@ -439,7 +439,9 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 		}
 		before[k] = slices.Clone(v)
 	}
-	reveal("Canvas theme mode")
+	if err := tt.Click("Tokens"); err != nil {
+		t.Fatal(err)
+	}
 	if err := tt.Click("Canvas theme mode"); err != nil {
 		t.Fatal(err)
 	}
