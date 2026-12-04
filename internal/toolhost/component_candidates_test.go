@@ -164,6 +164,36 @@ func TestComponentCandidateCacheInvalidatesWhenAClosedFileChanges(t *testing.T) 
 	}
 }
 
+func TestComponentCandidateCacheDoesNotReuseIndexAcrossReopenedDocuments(t *testing.T) {
+	root := t.TempDir()
+	designs := filepath.Join(root, ".blueline")
+	a := filepath.Join(designs, "A.ble")
+	b := filepath.Join(designs, "B.ble")
+	writeDesignFile(t, a, candidateDesign())
+	writeDesignFile(t, b, candidateDesign(candidateCardJSON("card-b", "Second", 200)))
+
+	h := newTestHost(nil)
+	projectWithOpener(t, h, root)
+	if found := componentCandidates(checkDesignResult(t, h, a)); len(found) != 0 {
+		t.Fatalf("initial candidates = %+v", found)
+	}
+
+	// Close A without keeping its empty in-memory document, then put a card in
+	// its file. Reopening parses a fresh document whose revision counter starts
+	// over; the scan must not confuse it with the document it replaced.
+	old := h.Session(a)
+	if old == nil {
+		t.Fatal("check_design did not open the checked design")
+	}
+	h.UnregisterSession(a, old)
+	writeDesignFile(t, a, candidateDesign(candidateCardJSON("card-a", "First", 0)))
+
+	found := componentCandidates(checkDesignResult(t, h, a))
+	if len(found) != 1 || found[0].Candidate.Count != 2 {
+		t.Fatalf("reopened document used a stale index: %+v", found)
+	}
+}
+
 func TestStandaloneDesignDoesNotScanNeighboringFiles(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "Standalone.ble")

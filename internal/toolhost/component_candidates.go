@@ -27,6 +27,7 @@ var (
 
 type componentScanKey struct {
 	open     bool
+	document uint64
 	revision uint64
 	modified int64
 	size     int64
@@ -103,8 +104,9 @@ func (c *componentScanCache) put(path string, key componentScanKey, index *ble.S
 }
 
 type componentOpenSnapshot struct {
-	revision uint64
-	data     []byte
+	key   componentScanKey
+	data  []byte
+	entry *componentScanEntry
 }
 
 // componentCandidateFindings scans the project containing filePath and turns
@@ -137,18 +139,27 @@ func (c *toolCall) componentCandidateFindings(filePath string) []ble.BindingFind
 	for _, path := range paths {
 		canonical := ble.CanonicalDocumentPath(path)
 		snapshot, open := snapshots[canonical]
-		key, data, err := componentScanSource(path, snapshot, open)
+		key, data, cached, err := componentScanSource(path, snapshot, open)
 		if err != nil {
 			continue
 		}
 		var index *ble.SubtreeIndex
-		if entry, ok := c.componentScans.get(canonical, key); ok {
+		entry := cached
+		if entry == nil {
+			if hit, ok := c.componentScans.get(canonical, key); ok {
+				entry = hit
+			}
+		}
+		if entry != nil {
 			if entry.err != nil {
 				continue
 			}
 			index = entry.index
 		} else {
 			if data == nil {
+				if open {
+					continue
+				}
 				data, err = os.ReadFile(filepath.Clean(path))
 				if err != nil {
 					continue
@@ -208,9 +219,11 @@ func ordinaryProjectDesigns(root string) ([]string, error) {
 	return paths, nil
 }
 
-// openComponentSnapshots serializes every open design in paths on the owner
-// goroutine and keys the snapshots by canonical path. The scan later keys its
-// cache by the document revision read at the same time.
+// openComponentSnapshots reads the identity and revision of every open
+// design in paths on the owner goroutine. It serializes a document only when
+// the cache does not already hold that document revision; a cache hit keeps
+// its entry in the snapshot, so concurrent eviction cannot make the scan
+// serialize the document after all. Snapshots are keyed by canonical path.
 func (c *toolCall) openComponentSnapshots(paths []string) map[string]componentOpenSnapshot {
 	snapshots := map[string]componentOpenSnapshot{}
 	c.env.OnMain(func() {
@@ -223,25 +236,31 @@ func (c *toolCall) openComponentSnapshots(paths []string) map[string]componentOp
 			if s == nil {
 				continue
 			}
+			canonical := ble.CanonicalDocumentPath(path)
+			scanKey := componentScanKey{open: true, document: s.Doc.InstanceID(), revision: s.Doc.Revision()}
+			if entry, ok := c.componentScans.get(canonical, scanKey); ok {
+				snapshots[canonical] = componentOpenSnapshot{key: scanKey, entry: entry}
+				continue
+			}
 			data, err := s.Doc.Bytes()
 			if err != nil {
 				continue
 			}
-			snapshots[ble.CanonicalDocumentPath(path)] = componentOpenSnapshot{revision: s.Doc.Revision(), data: data}
+			snapshots[canonical] = componentOpenSnapshot{key: scanKey, data: data}
 		}
 	})
 	return snapshots
 }
 
-func componentScanSource(path string, snapshot componentOpenSnapshot, open bool) (componentScanKey, []byte, error) {
+func componentScanSource(path string, snapshot componentOpenSnapshot, open bool) (componentScanKey, []byte, *componentScanEntry, error) {
 	if open {
-		return componentScanKey{open: true, revision: snapshot.revision}, snapshot.data, nil
+		return snapshot.key, snapshot.data, snapshot.entry, nil
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return componentScanKey{}, nil, fmt.Errorf("stat design: %w", err)
+		return componentScanKey{}, nil, nil, fmt.Errorf("stat design: %w", err)
 	}
-	return componentScanKey{modified: info.ModTime().UnixNano(), size: info.Size()}, nil, nil
+	return componentScanKey{modified: info.ModTime().UnixNano(), size: info.Size()}, nil, nil, nil
 }
 
 func componentCandidateProblem(candidate ble.ComponentCandidate) string {

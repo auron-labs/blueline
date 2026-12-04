@@ -62,7 +62,7 @@ type fileStamp struct {
 
 func stampOf(path string) fileStamp {
 	s := fileStamp{path: path}
-	if fi, err := os.Stat(filepath.Clean(path)); err == nil {
+	if fi, err := os.Stat(path); err == nil {
 		s.mtime, s.size = fi.ModTime().UnixNano(), fi.Size()
 	}
 	return s
