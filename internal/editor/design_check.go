@@ -33,7 +33,7 @@ func findingDetail(f ble.BindingFinding) string {
 		return ble.PropertyLabel(f.Property) + ": " + f.Problem
 	case ble.FindingUnknownIcon:
 		return "Icon can't be drawn: " + f.Problem
-	case ble.FindingGeneratedID, ble.FindingLowContrast, ble.FindingScriptError, ble.FindingOverlap:
+	case ble.FindingGeneratedID, ble.FindingLowContrast, ble.FindingScriptError, ble.FindingOverlap, ble.FindingComponentCandidate:
 		return f.Problem
 	case ble.FindingOverflow:
 		return fmt.Sprintf("Content spills past the edge (%v)", f.Value)

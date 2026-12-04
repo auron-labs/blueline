@@ -44,6 +44,25 @@ func roundtrip(t *testing.T, d *Document) *Document {
 	return d2
 }
 
+func TestDocumentInstanceID(t *testing.T) {
+	d := NewDocument()
+	id := d.InstanceID()
+	if id == 0 || d.InstanceID() != id {
+		t.Fatalf("unstable instance id: %d then %d", id, d.InstanceID())
+	}
+	other := NewDocument()
+	if other.InstanceID() == id {
+		t.Fatal("new documents share an instance id")
+	}
+	if clone := d.Clone(); clone.InstanceID() == id {
+		t.Fatal("clone shares its source's instance id")
+	}
+	d.ReplaceWith(other)
+	if d.InstanceID() != id {
+		t.Fatal("ReplaceWith changed the document's instance id")
+	}
+}
+
 func TestParseRoundtripFixtures(t *testing.T) {
 	names := []string{
 		"nested-frame.ble", "components.ble", "layout-flex.ble",

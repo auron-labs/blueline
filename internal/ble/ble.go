@@ -107,6 +107,25 @@ func (n *Node) get(key string) (any, bool) {
 // that something may have changed without comparing documents.
 func (d *Document) Revision() uint64 { return atomic.LoadUint64(&d.rev) }
 
+var documentInstanceSeq uint64
+
+// InstanceID returns a process-unique identity for this document object. It
+// is not serialized, survives ReplaceWith, and differs for every newly
+// parsed or cloned document, so caches keyed by Revision can tell successive
+// documents apart even when their revision counters happen to agree.
+func (d *Document) InstanceID() uint64 {
+	for {
+		id := atomic.LoadUint64(&d.instance)
+		if id != 0 {
+			return id
+		}
+		next := atomic.AddUint64(&documentInstanceSeq, 1)
+		if atomic.CompareAndSwapUint64(&d.instance, 0, next) {
+			return next
+		}
+	}
+}
+
 // touch advances the revision; a detached node has no document to advance.
 func (d *Document) touch() {
 	if d != nil {
@@ -376,10 +395,11 @@ type Document struct {
 	// took it; see Workspace.edit.
 	changes changes
 
-	dir     string
-	libs    map[string]*Document
-	rev     uint64
-	libErrs map[string]error
+	dir      string
+	libs     map[string]*Document
+	rev      uint64
+	instance uint64
+	libErrs  map[string]error
 	// ThemeOverride is the app's active theme selection per axis
 	// (session-level, not serialized).
 	ThemeOverride Theme `json:"-"`
@@ -390,15 +410,17 @@ type Document struct {
 }
 
 // ReplaceWith swaps the document's content for other's, keeping this
-// document's revision counter and change record.
+// document's instance identity, revision counter and change record.
 func (d *Document) ReplaceWith(other *Document) {
 	rec := d.changes.rec
 	if rec != nil {
 		rec.recordReplaced(d)
 	}
 	rev := d.Revision()
+	instance := atomic.LoadUint64(&d.instance)
 	*d = *other
 	atomic.StoreUint64(&d.rev, rev+1)
+	atomic.StoreUint64(&d.instance, instance)
 	d.attach()
 	d.changes = changes{all: true, rec: rec}
 	if rec != nil {

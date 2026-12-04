@@ -36,6 +36,8 @@ type Host struct {
 	failedSnippets map[string]string   // editId → latest failed execute snippet, kept for `edits` retries
 	helpers        map[string][]helper // client → helpers in the order they run before each of its execute snippets
 	editSeq        int
+
+	componentScans componentScanCache // immutable subtree indexes for project-wide component-candidate detection
 }
 
 // NewHost returns a tool host that serves the designs env opens.

@@ -10,8 +10,9 @@ The findings to clear are the ones in layers you built or changed. A design you 
 - `overflow`: a frame whose children extend past its edges; `problem` names the edges, by how much, and the children. Let the frame fit its content (`"fit_content"`), make it larger, or shrink the content. A frame with `clip: true` is not reported.
 - `low-contrast`: text under 4.5:1 against the nearest filled ancestor (or the white canvas), or 3:1 when large; `problem` gives the ratio. Fix the text fill, or pass `{fill: false}` to `applyTextStyle` for labels outside the system's surfaces (`design-system.md`).
 - `generated-id`: a reusable component or its layers still named `frame-4`, `ref-14`; `problem` suggests a readable one. Give them readable ids at creation, `id: "button-label"`, so overrides and `descendants` paths are legible.
+- `component-candidate`: the same subtree repeats in the project and may deserve a reusable component. `candidate.count`, `nodes`, `files` and `variant` summarize it; `occurrences` is a bounded sample of files and nodes, and `overrides` lists examples of the differing content or properties a conversion would parameterize, aligned with that sample. `occurrencesOmitted`, `overridesOmitted` and `valuesOmitted` say what the sample leaves out, and long values are previews; inspect the named designs for complete details. Treat it as a suggestion, not an error: converting it means creating the component in the design system and replacing copies with refs yourself; do not mass-convert merely because the finding exists.
 
-`bind:true` does not change `low-contrast` or `generated-id`.
+`bind:true` does not change `low-contrast`, `generated-id` or `component-candidate`.
 
 ## Looking at the result
 

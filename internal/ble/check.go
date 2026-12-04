@@ -16,14 +16,15 @@ import (
 
 // Binding finding kinds.
 const (
-	FindingLiteral          = "literal"
-	FindingMissingToken     = "missing-token"
-	FindingUnresolvedToken  = "unresolved-token"
-	FindingDetachedInstance = "detached-instance"
-	FindingUnknownIcon      = "unknown-icon"
-	FindingOverlap          = "overlap"
-	FindingOverflow         = "overflow"
-	FindingScriptError      = "script-error"
+	FindingLiteral            = "literal"
+	FindingMissingToken       = "missing-token"
+	FindingUnresolvedToken    = "unresolved-token"
+	FindingDetachedInstance   = "detached-instance"
+	FindingUnknownIcon        = "unknown-icon"
+	FindingOverlap            = "overlap"
+	FindingOverflow           = "overflow"
+	FindingScriptError        = "script-error"
+	FindingComponentCandidate = "component-candidate"
 )
 
 // BindingFinding is one issue CheckBindings or CheckQuality reports.
@@ -40,6 +41,8 @@ type BindingFinding struct {
 	// Problem says why an icon cannot be drawn, why a token has no value, or
 	// which top-level frame an overlap is with and where.
 	Problem string `json:"problem,omitempty"`
+	// Candidate is the repeated-subtree data of a component-candidate finding.
+	Candidate *ComponentCandidate `json:"candidate,omitempty"`
 }
 
 type checkedProperty struct {

@@ -207,6 +207,7 @@
       el("ul", {}, items.map((f) => pick(el("li", {},
         el("span", { class: "row-title" }, el("code", {}, f.nodeId), " ", f.property || ""),
         el("span", { class: "kind" }, f.kind),
+        f.candidate ? el("span", { class: "meta" }, `${f.candidate.count}× · ${f.candidate.files} file${f.candidate.files === 1 ? "" : "s"}${f.candidate.variant ? " · variant" : ""}`) : null,
         el("span", { class: "row-body" },
           f.value !== undefined ? ["value ", el("code", {}, typeof f.value === "string" ? f.value : JSON.stringify(f.value))] : null,
           f.suggestedTokens && f.suggestedTokens.length ? [" → ", el("code", {}, f.suggestedTokens[0])] : null,
