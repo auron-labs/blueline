@@ -49,7 +49,10 @@ type Workspace struct {
 	// MovedOnly.
 	moved map[*Node]bool
 
-	Dirty    bool
+	Dirty bool
+	// Measurer sizes the text of section members when sections are fitted;
+	// nil estimates it.
+	Measurer Measurer
 	OnChange func()
 	// OnRestore fires after a rejected edit has restored the document from its
 	// snapshot, which replaces every node.
@@ -318,6 +321,12 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 		}
 		err = w.validate(touched, before)
 	}
+	// Sections are fitted after validation, which rules out the component
+	// cycles layout would not return from. Not while a gesture is open: a
+	// screen dragged out of a section must not stretch it on the way.
+	if err == nil && !w.gesture {
+		w.fitSections(&c)
+	}
 	var after *docText
 	if err == nil {
 		if c.all {
@@ -359,6 +368,18 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 	}
 	w.Doc.touch()
 	return st, true, nil
+}
+
+// fitSections fits the sections as part of the edit that recorded c.
+func (w *Workspace) fitSections(c *changes) {
+	w.Doc.changes.rec = c.rec
+	w.Doc.FitSections(w.Measurer)
+	for layer := range w.Doc.takeChanges().layers {
+		if c.layers == nil {
+			c.layers = map[*Node]bool{}
+		}
+		c.layers[layer] = true
+	}
 }
 
 // validate validates the document after an edit that touched the layers in
@@ -495,9 +516,20 @@ func (w *Workspace) EndGesture() {
 	}
 	st := w.open
 	w.gesture, w.open = false, nil
-	if st != nil {
-		w.push(st)
+	if st == nil {
+		return
 	}
+	if len(w.Doc.Sections()) > 0 {
+		// Fit what the gesture left, as part of its step.
+		fitted, changed, err := w.apply(st.label, func(*Document) error { return nil }, true)
+		if err == nil && changed {
+			st.merge(fitted)
+			if w.OnChange != nil {
+				w.OnChange()
+			}
+		}
+	}
+	w.push(st)
 }
 
 // Coalesce merges the next Edit into the previous undo step when the

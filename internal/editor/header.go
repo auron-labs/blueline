@@ -77,7 +77,7 @@ func (a *editorApp) header(c *ui.Context) {
 // chosen from the shape tool's menu.
 var toolGroups = [][]session.Tool{
 	{session.ToolSelect, session.ToolHand, session.ToolScale},
-	{session.ToolFrame, session.ToolRect, session.ToolText, session.ToolPen},
+	{session.ToolFrame, session.ToolSection, session.ToolRect, session.ToolText, session.ToolPen},
 	{session.ToolNote, session.ToolComment, session.ToolIcon},
 }
 
@@ -89,7 +89,7 @@ var toolIcons = map[session.Tool]func() *ui.SVG{
 	session.ToolFrame: lucide.Frame, session.ToolRect: lucide.Square, session.ToolEllipse: lucide.Circle,
 	session.ToolLine: lucide.Minus, session.ToolPolygon: lucide.Pentagon, session.ToolText: lucide.Type,
 	session.ToolPen: lucide.PenTool, session.ToolNote: lucide.StickyNote, session.ToolComment: lucide.MessageSquare,
-	session.ToolIcon: lucide.Shapes,
+	session.ToolIcon: lucide.Shapes, session.ToolSection: lucide.SquareDashed,
 }
 
 func toolLabel(kind session.Tool) string {
@@ -121,7 +121,7 @@ func (a *editorApp) toolStrip(c *ui.Context) {
 				if s.Tool == kind {
 					b.Background(p.accent).TextColor(c.Theme().AccentText)
 				}
-				b.OnClick(func() { s.Tool = kind })
+				b.OnClick(func() { s.chooseTool(kind) })
 			}
 		}
 	})

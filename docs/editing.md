@@ -83,6 +83,18 @@ Agents work from the same list. They can read it, add tasks for things they noti
 
 The list is stored in `.blueline/todos.json` in the project folder, so it is committed with the designs. Changes to it are not part of a design's undo history.
 
+### Sections
+
+A section groups screens on the canvas: a faint outline with a title, behind the screens in it. It draws nothing in exports or screenshots, and its screens stay ordinary top-level layers.
+
+- Select screens and choose **Section** in the tool strip, or press S, to put a section around them. With nothing selected, drag on the canvas, or click, to add an empty one.
+- Double-click the title to rename it, or edit **Name** in Properties.
+- Drag a screen so its centre lands inside a section to add it; drag it outside to remove it. A screen is in one section at most.
+- Drag a section by its title or outline to move it with its screens. Dragging inside it selects screens as on bare canvas.
+- A section fits itself around its screens as they move, resize or are removed. An empty section keeps its size.
+- Delete removes the section and keeps its screens.
+- **Tidy canvas** arranges each section as one block, and the screens within it.
+
 ### Move around the canvas
 
 Use the hand tool, or hold Space and drag, to pan. The zoom level at the canvas's bottom-right opens zooming, snapping to objects, pixel units and the pixel grid, the editor settings and the keyboard shortcuts. The wheel settings control the view too.

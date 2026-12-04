@@ -82,3 +82,36 @@ func TestMosaicSpotsGroupsSimilarHeightsIntoRows(t *testing.T) {
 		}
 	}
 }
+
+func TestMosaicTidiesSectionsAsUnits(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"type":"frame","id":"a","x":0,"y":0,"width":200,"height":300},
+ {"type":"frame","id":"b","x":1900,"y":700,"width":200,"height":300},
+ {"type":"frame","id":"c","x":50,"y":40,"width":200,"height":300},
+ {"type":"section","id":"s","blueline":{"members":["a","b"]}}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newCanvas(doc)
+	s.viewW, s.viewH = 1000, 800
+	s.mosaic()
+	laid := s.Layout()
+	box := s.Doc.Section("s").SectionBox()
+	if got := s.Doc.Section("s").SectionMembers(); len(got) != 2 {
+		t.Fatalf("members = %v", got)
+	}
+	for _, id := range []string{"a", "b"} {
+		m := laid.Boxes[laid.ByPath(id)]
+		if m.X < box.X || m.Y < box.Y || m.X+m.W > box.X+box.W || m.Y+m.H > box.Y+box.H {
+			t.Errorf("%s %v left its section %v", id, m, box)
+		}
+	}
+	// Two screens of one size stack a gap apart from the section's corner.
+	a, b := laid.Boxes[laid.ByPath("a")], laid.Boxes[laid.ByPath("b")]
+	if a.X != box.X+ble.SectionPadding || b.X != a.X || b.Y-(a.Y+a.H) != mosaicGap {
+		t.Errorf("members were not tidied: %v %v in %v", a, b, box)
+	}
+	if c := laid.Boxes[laid.ByPath("c")]; c.X < box.X+box.W && box.X < c.X+c.W && c.Y < box.Y+box.H && box.Y < c.Y+c.H {
+		t.Errorf("the loose screen %v overlaps the section %v", c, box)
+	}
+}

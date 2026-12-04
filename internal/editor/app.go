@@ -228,6 +228,8 @@ type layerEntry struct {
 	id    string
 	depth int
 	i     int
+	// section is set on a section's row, which has no e.
+	section *ble.Node
 }
 
 // layerEntries flattens the expanded tree into the rows the panel shows,
@@ -239,7 +241,7 @@ func (cv *canvas) layerEntries(list []*ble.Expanded) []layerEntry {
 		for i := len(list) - 1; i >= 0; i-- {
 			e := list[i]
 			id := e.Path()
-			out = append(out, layerEntry{e, id, depth, i})
+			out = append(out, layerEntry{e: e, id: id, depth: depth, i: i})
 			if len(e.Children) > 0 && !cv.collapsed[id] {
 				walk(e.Children, depth+1)
 			}
@@ -270,7 +272,7 @@ func (cv *canvas) searchLayerEntries(list []*ble.Expanded, query string) []layer
 		for i := len(list) - 1; i >= 0; i-- {
 			e := list[i]
 			if strings.Contains(strings.ToLower(e.Node.Label()), query) {
-				out = append(out, layerEntry{e, e.Path(), 0, i})
+				out = append(out, layerEntry{e: e, id: e.Path(), i: i})
 			}
 			walk(e.Children)
 		}
@@ -292,7 +294,7 @@ func (a *editorApp) layers(c *ui.Context) {
 	if list == nil && s.Enter == "" {
 		list = s.layout().Roots
 	}
-	if len(list) == 0 {
+	if len(list) == 0 && (s.Enter != "" || len(s.Doc.Sections()) == 0) {
 		components.Text(c, "Draw on the canvas to add your first layer.").Wrap().TextColor(appPalette(c).muted)
 		return
 	}
@@ -320,7 +322,7 @@ func (a *editorApp) layers(c *ui.Context) {
 			delete(s.collapsed, cur.Parent.Path())
 		}
 		defer func() {
-			if row := slices.IndexFunc(s.layerEntries(list), func(en layerEntry) bool { return en.id == id }); row >= 0 {
+			if row := slices.IndexFunc(s.withSections(s.layerEntries(list)), func(en layerEntry) bool { return en.id == id }); row >= 0 {
 				a.layerList.ScrollIntoView(row)
 			}
 		}()
@@ -331,7 +333,7 @@ func (a *editorApp) layers(c *ui.Context) {
 		cache := &a.layerSearch
 		if !cache.valid || cache.query != a.layerQuery || cache.gen != s.LayoutGen() || cache.scope != s.Enter {
 			cache.query, cache.gen, cache.scope, cache.valid = a.layerQuery, s.LayoutGen(), s.Enter, true
-			cache.entries = s.searchLayerEntries(list, a.layerQuery)
+			cache.entries = append(s.searchSectionEntries(a.layerQuery), s.searchLayerEntries(list, a.layerQuery)...)
 		}
 		entries = cache.entries
 		if len(entries) == 0 {
@@ -339,11 +341,15 @@ func (a *editorApp) layers(c *ui.Context) {
 			return
 		}
 	} else {
-		entries = s.layerEntries(list)
+		entries = s.withSections(s.layerEntries(list))
 	}
 	a.layerList.Key = func(row int) any { return entries[row].id }
 	ui.List(c, &a.layerList, len(entries), func(row int) {
 		en := entries[row]
+		if en.section != nil {
+			a.sectionRow(c, en.section)
+			return
+		}
 		a.layerRow(c, en.e, en.id, en.depth, en.i, searching)
 	}).Label("Layers").Grow(1).FillWidth().Gap(2)
 }
@@ -377,6 +383,8 @@ func layerIcon(n *ble.Node) *ui.SVG {
 		return lucide.Code()
 	case "browser":
 		return lucide.Globe()
+	case ble.SectionType:
+		return lucide.SquareDashed()
 	}
 	return lucide.Square()
 }
@@ -571,6 +579,9 @@ func (a *editorApp) canvas(c *ui.Context) {
 		if a.cv.textEdit.active() {
 			a.textEditOverlay(c, el)
 		}
+		if a.cv.titleEdit != "" {
+			a.sectionTitleOverlay(c, el)
+		}
 	})
 }
 
@@ -611,15 +622,15 @@ func (a *editorApp) textEditOverlay(c *ui.Context, canvasEl ui.Element) {
 }
 
 // canvasInk is the colour of what the editor draws on the canvas outside the
-// design: the boards' names and the pixel grid, which follow the canvas's
-// appearance.
-type canvasInk struct{ label, grid ui.Color }
+// design: the boards' names, section outlines and the pixel grid, which follow
+// the canvas's appearance.
+type canvasInk struct{ label, grid, section ui.Color }
 
 func newCanvasInk(c *ui.Context) canvasInk {
 	if c.Theme().Dark {
-		return canvasInk{label: appPalette(c).tertiary, grid: ui.RGBA(237, 237, 239, 0.08)}
+		return canvasInk{label: appPalette(c).tertiary, grid: ui.RGBA(237, 237, 239, 0.08), section: ui.RGBA(237, 237, 239, 0.18)}
 	}
-	return canvasInk{label: ui.Hex("#5F636B"), grid: ui.RGBA(60, 64, 74, 0.14)}
+	return canvasInk{label: ui.Hex("#5F636B"), grid: ui.RGBA(60, 64, 74, 0.14), section: ui.RGBA(60, 64, 74, 0.24)}
 }
 
 func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
@@ -663,6 +674,9 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 			}
 			return
 		}
+
+		// Sections lie behind the screens.
+		p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() { s.drawSections(p, ui.Rect{W: r.W, H: r.H}, ink) })
 
 		s.paintScene(p, r)
 
@@ -1015,6 +1029,10 @@ func (a *editorApp) inspectorTabBar(c *ui.Context) {
 // when nothing is selected.
 func (a *editorApp) propertiesPanel(c *ui.Context) {
 	s := a.cv
+	if n := s.SelectedSection(); n != nil {
+		a.sectionInspector(c, n)
+		return
+	}
 	a.implementationSection(c)
 	sel := s.SelectionNodes()
 	switch len(sel) {

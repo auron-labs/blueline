@@ -38,6 +38,7 @@ var NodeTypes = map[string]bool{
 	"frame": true, "group": true, "rectangle": true, "ellipse": true,
 	"polygon": true, "path": true, "text": true, "note": true,
 	"icon": true, "script": true, "browser": true, "ref": true,
+	"section": true,
 }
 
 // Node is one object in the document tree. props holds every serialized
@@ -645,6 +646,7 @@ func parseDocument(r io.Reader, dir string, importing map[string]bool, cached *D
 	if err := d.Validate(); err != nil {
 		return nil, err
 	}
+	d.FitSections(nil)
 	return d, nil
 }
 

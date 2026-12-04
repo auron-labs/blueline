@@ -51,12 +51,14 @@ Layout is computed from the design as it stands inside the call, so read bounds 
 
 A node takes the `id` you pass in its props, which must be unused in the design and free of `/` and `:`; without one it gets a generated id such as `frame-3`. Choose ids for components and the layers inside them (`button-primary`, `button-primary-label`): designs place a component by `alias:id` and address its layers by id paths, so readable ids keep both readable. A screen you will refer to again is worth one too (`page-login`). Every other layer is fine with its generated id.
 
-Types: `frame`, `group`, `rectangle`, `ellipse`, `polygon`, `path`, `text`, `icon`, `note`, `ref`, `script` (see `scripting.md`), `browser`. Any other type, `line` and `image` included, makes the call fail when it commits.
+Types: `frame`, `group`, `rectangle`, `ellipse`, `polygon`, `path`, `text`, `icon`, `note`, `ref`, `script` (see `scripting.md`), `browser`, `section` (below). Any other type, `line` and `image` included, makes the call fail when it commits.
 
 - A line is a `path` with `geometry` set to an SVG path and a `stroke`: `doc.create("path", {geometry: "M0 0 L120 0", width: 120, height: 0, stroke: "$romlin:color.border", strokeWidth: 1})`. A thin `rectangle` also works as a divider.
 - An image is a `rectangle` (or `frame`) with an image fill: `doc.create("rectangle", {width: 320, height: 200, fill: {type: "image", url: "./photo.png", mode: "cover"}})`. `mode` is `cover`, `contain` or `stretch`; the fill may also take `opacity`, and a fill list can stack an image with colours. `url` is a file path, relative to the design's folder or absolute; the file is copied into the design's `assets` store, so the design does not depend on where it came from; `http(s)` URLs are not fetched, so a remote image does not render. There is no tool that creates image files for you: use a file already in the project, or place a screenshot of a page with `browser` `screenshot-to-canvas` (`browser.md`), which adds a `rectangle` with an image fill.
 
 A `frame` created without `layout` gets `layout: "none"`, so its children keep their own `x` and `y`; pass `layout: "horizontal"` or `"vertical"` for auto layout.
+
+A `section` groups screens on the canvas under a title: a faint outline drawn behind them, which renders and exports nothing. It is a top-level node with no children, and the layers it holds stay top-level; `blueline.members` lists their ids: `doc.create("section", {name: "Onboarding", blueline: {members: ["page-welcome", "page-login"]}})`. Its `x`, `y`, `width` and `height` are fitted around the members when the call commits, so set them only for an empty section. A layer belongs to one section: take it out of the other's list before adding it. Removing a section keeps its members.
 
 Sizes may be numbers, `"fit_content"` or `"fill_container"`. Colours are a token reference (`"$alias:token"` for the attached system, `"$variable"` for the design's own variables) or, where no token applies, #RRGGBB(AA).
 

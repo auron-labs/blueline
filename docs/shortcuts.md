@@ -12,6 +12,7 @@ The same list is in the app: choose the zoom level at the canvas's bottom-right,
 | H | Pan |
 | K | Scale |
 | F | Frame |
+| S | Section, around the selection if any |
 | R | Rectangle |
 | O | Ellipse |
 | L | Line |

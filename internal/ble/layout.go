@@ -354,6 +354,10 @@ func (r Rect) Union(o Rect) Rect {
 }
 
 func (ctx *layoutCtx) expand(n *Node) *Expanded {
+	// A section is canvas arrangement, not artwork: it is not laid out.
+	if n.Type == SectionType {
+		return nil
+	}
 	if n.Type == "ref" {
 		return ctx.d.expandRef(n)
 	}

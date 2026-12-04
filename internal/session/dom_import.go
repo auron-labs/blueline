@@ -283,6 +283,20 @@ func (s *Session) ImportDOMCapture(capture *DOMCapture, x, y float64) (DOMImport
 	return DOMImport{RootID: root.ID, Name: root.Str("name"), Summary: summary}, nil
 }
 
+// CanvasBounds returns the union of the top-level layers and sections, or
+// false when there are none.
+func (s *Session) CanvasBounds() (ble.Rect, bool) {
+	u, ok := s.Layout().Bounds()
+	for _, n := range s.Doc.Sections() {
+		if !ok {
+			u, ok = n.SectionBox(), true
+		} else {
+			u = u.Union(n.SectionBox())
+		}
+	}
+	return u, ok
+}
+
 // FreeSpot is the top-left for imported content: level with and to the right
 // of what is already on the canvas, or the origin on an empty canvas.
 func (s *Session) FreeSpot() (x, y float64) {
@@ -292,18 +306,14 @@ func (s *Session) FreeSpot() (x, y float64) {
 	return s.TopLevelFreeSpot()
 }
 
-// TopLevelFreeSpot is a point to the right of the design's top-level layers,
+// TopLevelFreeSpot is a point to the right of the top-level layers and sections,
 // level with the highest of them, or the origin in an empty design.
 func (s *Session) TopLevelFreeSpot() (x, y float64) {
-	if len(s.Layout().Roots) == 0 {
+	box, ok := s.CanvasBounds()
+	if !ok {
 		return 0, 0
 	}
-	right, top := math.Inf(-1), math.Inf(1)
-	for _, root := range s.Layout().Roots {
-		box := s.Layout().Boxes[root]
-		right, top = math.Max(right, box.X+box.W), math.Min(top, box.Y)
-	}
-	return right + 80, top
+	return box.X + box.W + 80, box.Y
 }
 
 type domBuilder struct {
