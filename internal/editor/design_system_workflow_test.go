@@ -160,7 +160,10 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if err := canvas.Click("Tokens"); err != nil {
 		t.Fatal(err)
 	}
-	if err := canvas.Click("Canvas theme mode"); err != nil {
+	// With nothing selected, Properties changes the whole design's theme.
+	s.Sel = nil
+	canvas.Frame()
+	if err := canvas.Click("Theme mode: Cabinet"); err != nil {
 		t.Fatal(err)
 	}
 	if err := canvas.Click("Console"); err != nil {

@@ -393,6 +393,9 @@ func (d *Document) ThemeAt(e *Expanded) Theme {
 	t := d.DefaultTheme()
 	for i := len(chain) - 1; i >= 0; i-- {
 		applyThemeProp(t, chain[i].Node)
+		if i == len(chain)-1 {
+			maps.Copy(t, d.FrameThemes[chain[i].Node.ID])
+		}
 	}
 	return t
 }
@@ -428,19 +431,23 @@ func (d *Document) NewThemeCache() *ThemeCache {
 	return &ThemeCache{d: d, base: d.DefaultTheme(), themes: map[*Expanded]Theme{}}
 }
 
-// At returns the same theme ThemeAt would. Nodes without a `theme` property
-// share their parent's map, so callers must not modify the result.
+// At returns the same theme ThemeAt would. Nodes that set no modes share
+// their parent's map, so callers must not modify the result.
 func (c *ThemeCache) At(e *Expanded) Theme {
 	if t, ok := c.themes[e]; ok {
 		return t
 	}
 	t := c.base
+	var frame Theme
 	if e.Parent != nil {
 		t = c.At(e.Parent)
+	} else {
+		frame = c.d.FrameThemes[e.Node.ID]
 	}
-	if _, ok := e.Node.get("theme"); ok {
+	if _, ok := e.Node.get("theme"); ok || len(frame) > 0 {
 		own := maps.Clone(t)
 		applyThemeProp(own, e.Node)
+		maps.Copy(own, frame)
 		t = own
 	}
 	c.themes[e] = t

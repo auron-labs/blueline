@@ -282,13 +282,13 @@ func editedLayers(before, after *docText) (layers []*Node, all bool) {
 }
 
 // restore replaces the document contents from a snapshot, preserving
-// the workspace's directory, session theme and object identity of w.Doc.
+// the workspace's directory, session themes and object identity of w.Doc.
 func (w *Workspace) restore(snap []byte, cached *Document) error {
 	nd, err := parseDocument(bytes.NewReader(snap), w.Doc.dir, map[string]bool{}, cached)
 	if err != nil {
 		return err
 	}
-	nd.ThemeOverride = w.Doc.ThemeOverride
+	nd.KeepViewThemes(w.Doc)
 	w.Doc.ReplaceWith(nd)
 	return nil
 }

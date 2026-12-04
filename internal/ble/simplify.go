@@ -45,8 +45,10 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 	for layer.parent != nil {
 		layer = layer.parent
 	}
-	saved := d.ThemeOverride
-	defer func() { d.ThemeOverride = saved }()
+	saved, frames := d.ThemeOverride, d.FrameThemes
+	// A frame pinned to one mode would go unchecked in the others.
+	d.FrameThemes = nil
+	defer func() { d.ThemeOverride, d.FrameThemes = saved, frames }()
 	themes := d.modeThemes()
 	var want []map[*Node]Rect
 

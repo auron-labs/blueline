@@ -1020,6 +1020,7 @@ func (a *editorApp) propertiesPanel(c *ui.Context) {
 	switch len(sel) {
 	case 0:
 		a.designSummary(c)
+		a.designThemeSection(c)
 		components.Text(c, "Select a layer to edit its properties.").Wrap().TextColor(appPalette(c).muted)
 		a.docInspector(c)
 	case 1:
@@ -1187,6 +1188,7 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 		a.iconPicker(c, e)
 	}
 
+	a.frameThemeSection(c, []*ble.Expanded{e})
 	a.positionSection(c, e)
 	a.autoLayoutSection(c, e)
 	a.fillStrokeSection(c, e)
@@ -1472,10 +1474,10 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 		s.refreshSavedSystem(st.Path, st.Conflict, st.Deleted)
 	})
 	doc.OnReload(func() {
-		theme := s.Doc.ThemeOverride
+		previous := s.Doc
 		openWorkspaces.Delete(s.Doc)
 		s.Doc = doc.Content()
-		s.Doc.ThemeOverride = theme
+		s.Doc.KeepViewThemes(previous)
 		s.WS.Doc = s.Doc
 		s.WS.ClearHistory()
 		trackCommittedText(s.WS)

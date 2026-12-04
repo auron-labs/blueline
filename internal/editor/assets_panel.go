@@ -247,13 +247,11 @@ func (a *editorApp) assetsEmpty(c *ui.Context) {
 // assetsFooter says what a click does, or which theme the token values are of.
 func (a *editorApp) assetsFooter(c *ui.Context) {
 	p := appPalette(c)
-	s := a.cv
-	themes := s.Doc.AvailableThemes()
-	axes := slices.DeleteFunc(slices.Sorted(maps.Keys(themes)), func(axis string) bool { return len(themes[axis]) == 0 })
-	if a.assetsTab.tokens && len(axes) == 0 {
+	themes, shown := designTheme(a.cv.Doc)
+	if a.assetsTab.tokens && len(themes) == 0 {
 		return
 	}
-	ui.Row(c.Key("assets-footer")).FillWidth().MinHeight(36).Padding(4, 16).Gap(6).AlignItems(ui.Center).Wrap().
+	ui.Row(c.Key("assets-footer")).FillWidth().MinHeight(36).Padding(4, 16).Gap(6).AlignItems(ui.Center).
 		Border(1, p.border).BorderWidth(1, 0, 0, 0).Children(func() {
 		if !a.assetsTab.tokens {
 			components.Icon(c, lucide.MousePointerClick()).Size(14, 14).TextColor(p.tertiary)
@@ -261,28 +259,15 @@ func (a *editorApp) assetsFooter(c *ui.Context) {
 			return
 		}
 		icon := lucide.Moon
-		current := s.Doc.DefaultTheme()
-		if slices.ContainsFunc(axes, func(axis string) bool { return strings.EqualFold(current[axis], "light") }) {
-			icon = lucide.Sun
+		modes := make([]string, 0, len(shown))
+		for _, axis := range slices.Sorted(maps.Keys(shown)) {
+			modes = append(modes, shown[axis])
+			if strings.EqualFold(shown[axis], "light") {
+				icon = lucide.Sun
+			}
 		}
 		components.Icon(c, icon()).Size(14, 14).TextColor(p.tertiary)
-		assetCaption(c, "Showing")
-		for _, axis := range axes {
-			selected := current[axis]
-			if selected == "" {
-				selected = themes[axis][0]
-			}
-			ui.Row(c.Key("assets-theme-" + axis)).Children(func() {
-				a.catalogueSelect(c, "Canvas theme "+axis, selected, themes[axis], func(value string) {
-					if s.Doc.ThemeOverride == nil {
-						s.Doc.ThemeOverride = ble.Theme{}
-					}
-					s.Doc.ThemeOverride[axis] = value
-					s.InvalidateLayout()
-				})
-			})
-		}
-		assetCaption(c, "values")
+		assetCaption(c, "Showing "+strings.Join(modes, ", ")+" values · change in Properties").Grow(1).MinWidth(0).Wrap()
 	})
 }
 
@@ -925,15 +910,7 @@ func (a *editorApp) variables(c *ui.Context) {
 		if len(s.Doc.Variables) == 0 {
 			assetCaption(c, "Values only this design uses. None yet.").Wrap().Padding(0, 8, 4, assetIndent)
 		}
-		theme := ble.Theme{}
-		for axis, values := range s.Doc.AvailableThemes() {
-			if len(values) > 0 {
-				theme[axis] = s.Doc.DefaultTheme()[axis]
-				if theme[axis] == "" {
-					theme[axis] = values[0]
-				}
-			}
-		}
+		_, theme := designTheme(s.Doc)
 		for _, name := range names {
 			ui.Column(c.Key("asset-variable-"+name)).FillWidth().Gap(6).Padding(8).Border(1, p.border).Radius(6).Children(func() {
 				a.tokenNameField(c, name)

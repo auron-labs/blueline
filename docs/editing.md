@@ -89,6 +89,10 @@ Use the hand tool, or hold Space and drag, to pan. The zoom level at the canvas'
 
 The inspector's editor settings select system, light or dark appearance and set nudging and snapping.
 
+### Preview another theme
+
+With nothing selected, **Theme** in **Properties** changes the mode the whole design shows. Select a top-level frame, or anything inside one, to show just that frame in another mode; **Same as design** or the reset button returns it. Neither choice is saved or added to undo. Exports and agent screenshots of the open design show what the canvas shows.
+
 ### Selection colours
 
 When a selection uses several colours, **Selection colors** lists each colour once, with the number of places it is used. A selected container counts everything it holds, including instances.
@@ -137,7 +141,7 @@ Blueline works in one window. The rail down its left edge shows Home and a tile 
 
 Click an inspector section's header to fold or unfold it. Export and Present are in the header. See [Export and present](export.md).
 
-In **Properties**, a filled field is one you can edit. A field with a hexagon and an outline is set by a token and locked: click it to choose another token, **Detach** it to keep its current value, or **Go to token** to open the design system that defines it. A muted field with a lock is set by auto layout, such as the position of a layer it places or the size of a layer that fills its space. With nothing selected, Properties shows the design's system, imports and mode.
+In **Properties**, a filled field is one you can edit. A field with a hexagon and an outline is set by a token and locked: click it to choose another token, **Detach** it to keep its current value, or **Go to token** to open the design system that defines it. A muted field with a lock is set by auto layout, such as the position of a layer it places or the size of a layer that fills its space. With nothing selected, Properties shows the design's system, imports and theme.
 
 ## Components
 

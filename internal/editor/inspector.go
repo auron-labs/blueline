@@ -318,6 +318,7 @@ func (a *editorApp) multiInspector(c *ui.Context, sel []*ble.Expanded) {
 		free = free && !s.inFlow(e)
 		solid = solid && hasFillList(e) && len(fills) <= 1 && (len(fills) == 0 || ble.PaintType(fills[0]) == ble.PaintColorType)
 	}
+	a.frameThemeSection(c, sel)
 	inspectorSection(c, "Layout", func() {
 		if free {
 			fieldRow(c, func() {

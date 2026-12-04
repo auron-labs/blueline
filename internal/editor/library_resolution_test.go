@@ -439,10 +439,10 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 		}
 		before[k] = slices.Clone(v)
 	}
-	if err := tt.Click("Tokens"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.Click("Canvas theme mode"); err != nil {
+	// With nothing selected, Properties changes the whole design's theme.
+	a.cv.Sel = nil
+	tt.Frame()
+	if err := tt.Click("Theme mode: Cabinet"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Console"); err != nil {

@@ -384,6 +384,11 @@ func (d *Document) removeThemeMode(axis, mode string) error {
 	if d.ThemeOverride[axis] == mode {
 		delete(d.ThemeOverride, axis)
 	}
+	for _, theme := range d.FrameThemes {
+		if theme[axis] == mode {
+			delete(theme, axis)
+		}
+	}
 	return nil
 }
 
