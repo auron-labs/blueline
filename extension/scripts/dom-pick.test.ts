@@ -125,8 +125,12 @@ function addFrame(doc: FakeDocument, rect: Rect, readable: boolean) {
 
 function startPick(doc: FakeDocument) {
   const listeners = new Map<string, (e: unknown) => void>();
+  const options = new Map<string, unknown>();
   const window: Record<string, unknown> = {
-    addEventListener: (type: string, fn: (e: unknown) => void) => listeners.set(type, fn),
+    addEventListener: (type: string, fn: (e: unknown) => void, opts: unknown) => {
+      listeners.set(type, fn);
+      options.set(type, opts);
+    },
     removeEventListener: (type: string) => listeners.delete(type),
   };
   const context = vm.createContext({ window, document: doc, getComputedStyle: computedStyle });
@@ -141,7 +145,22 @@ function startPick(doc: FakeDocument) {
       preventDefault() {},
       stopImmediatePropagation() {},
     });
-  return { result, fire, listeners };
+  let cancelled = 0;
+  // A touch event: its target stays where the touch began, as in a browser.
+  const touch = (type: string, x: number, y: number, target: FakeElement) => {
+    const point = { clientX: x, clientY: y };
+    listeners.get(type)?.({
+      type,
+      target,
+      touches: type === "touchend" ? [] : [point],
+      changedTouches: [point],
+      preventDefault() {
+        cancelled++;
+      },
+      stopImmediatePropagation() {},
+    });
+  };
+  return { result, fire, touch, listeners, options, cancelled: () => cancelled };
 }
 
 test("frames ignore the pointer while picking and get their own style back after", () => {
@@ -222,4 +241,55 @@ test("clicking outside frames picks the element under the pointer", () => {
   fire("click", 20, 20, heading);
 
   expect(result.el).toBe(heading);
+});
+
+test("a touch outlines what is under it, dragging follows the touch, and lifting picks", () => {
+  const doc = new FakeDocument();
+  const top = new FakeElement("DIV", doc, { left: 0, top: 0, width: 300, height: 100 });
+  top.id = "top";
+  const bottom = new FakeElement("DIV", doc, { left: 0, top: 100, width: 300, height: 100 });
+  bottom.id = "bottom";
+  doc.hit = (_x, y) => (y < 100 ? top : bottom);
+
+  const { result, touch, cancelled } = startPick(doc);
+  touch("touchstart", 20, 20, top);
+  const overlay = doc.documentElement.children[0];
+  expect((overlay.children[0] as unknown as { textContent: string }).textContent).toBe("div#top  300 x 100");
+
+  // The touch keeps its first target as it moves, so the picker hit-tests.
+  touch("touchmove", 20, 150, top);
+  expect(overlay.style.top).toBe("100px");
+  expect(result.state).toBe("picking");
+
+  touch("touchend", 20, 150, top);
+  expect(result.state).toBe("picked");
+  expect(result.el).toBe(bottom);
+  // Cancelling the touches stops the page's handlers and the click the
+  // browser would otherwise make from them.
+  expect(cancelled()).toBe(3);
+});
+
+test("lifting a touch over a readable frame picks the element inside it", () => {
+  const doc = new FakeDocument();
+  const body = new FakeElement("BODY", doc);
+  doc.hit = () => body;
+  const { inner } = addFrame(doc, { left: 100, top: 50, width: 400, height: 300 }, true);
+  const card = new FakeElement("DIV", inner, { left: 20, top: 10, width: 200, height: 100 });
+  inner.hit = () => card;
+
+  const { result, touch } = startPick(doc);
+  touch("touchstart", 150, 80, body);
+  touch("touchend", 150, 80, body);
+
+  expect(result.el).toBe(card);
+});
+
+test("touch listeners can cancel the touch", () => {
+  const { options, result } = startPick(new FakeDocument());
+  // Browsers make window touchstart and touchmove listeners passive by default,
+  // which would ignore preventDefault and let the page scroll and click.
+  for (const type of ["touchstart", "touchmove", "touchend"]) {
+    expect(options.get(type)).toMatchObject({ capture: true, passive: false });
+  }
+  result.cancel();
 });
