@@ -36,6 +36,8 @@ To import one part of the page:
 1. Choose **Pick element**.
 2. Click the element in the page. Esc cancels.
 
+The outline follows the innermost element under the pointer. To pick a container its children fill, such as a list with a border around its items, press ↑ to outline its parent, ↓ to step back, then click inside the outline or press Enter.
+
 When the page has long repeated lists, such as a table with hundreds of rows, Blueline asks how many items of each list to keep:
 
 - Choose a number in **Keep**, then **Import**, to keep that many of each list.
@@ -74,11 +76,19 @@ The key lets the extension write to your projects, so keep it private.
 
 1. Open the page you want.
 2. Open the extension, then choose a **Project** and a **Design**. Choose **New design…** to create one.
-3. Choose **Send page** for the whole page. For one part of it, choose **Pick element**, then click that element in the page. Esc cancels.
+3. Choose **Send page** for the whole page. For one part of it, choose **Pick element**, then click that element in the page.
 
 The page or element is added to the design as one change, so a single undo removes it. The extension reports how many layers it added, and any images or list items it left out. It remembers your last project and design.
 
-The first click in the page closes the extension's popup and picks the element under it. With touch input, such as touch simulation in Firefox's responsive design mode, touch the element instead: dragging moves the outline, and lifting picks what is under it. Reopening the popup shows whether the import finished, was cancelled or failed. Choosing **New design…** with **Pick element** creates the design only after an element is captured, so cancelling leaves nothing behind.
+**Pick element** closes the popup and shows a bar at the bottom of the page while you pick:
+
+- Click an element to send it. The outline follows the innermost element under the pointer.
+- Press ↑ to outline the parent of what is outlined, such as the bordered list around the item under the pointer, and ↓ to step back. Click inside the outline, or press Enter, to send it.
+- Press Esc, or choose **Cancel** in the bar, to stop. **Cancel** works even when the keyboard is in the address bar. The bar then says **Click this bar to use ↑ ↓ and Esc**: clicking it gives the page the keyboard without picking anything.
+
+The bar then shows **Sending to Blueline…** and the result, such as how many layers were added. An image that takes more than a few seconds to download is left for Blueline to fetch, so a slow page can't hold the send up.
+
+With touch input, such as touch simulation in Firefox's responsive design mode, touch the element instead: dragging moves the outline, and lifting picks what is under it. Reopening the popup shows whether a pick is in progress, finished, was cancelled or failed. Choosing **Pick element** again starts over. Choosing **New design…** with **Pick element** creates the design only after an element is captured, so cancelling leaves nothing behind.
 
 It works with the app closed: the [background process](cli.md#use-with-other-mcp-clients) writes the design file instead. When the app is open, the design shows the page at once. Closing the extension's popup does not stop a send or pick.
 

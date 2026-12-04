@@ -6,6 +6,8 @@
 // calls into the app, and the payload is validated as data on receipt.
 async (root, isPage, keep, findOnly) => {
   const MAX_NODES = 20000, MAX_DEPTH = 120, MAX_IMAGES = 60, MAX_BYTES = 8e6, MAX_SCROLL_HEIGHT = 10000;
+  // How long one image may take to download before it is left to the app.
+  const IMAGE_TIMEOUT_MS = 8000;
   // A long repeated list is at least REPEAT_MIN siblings of one shape that
   // span at least REPEAT_HEIGHT: the rows of a log table or a feed's items,
   // not a menu.
@@ -319,11 +321,11 @@ async (root, isPage, keep, findOnly) => {
     reader.onerror = () => resolve(null);
     reader.readAsDataURL(blob);
   });
-  const grab = async (src) => {
+  const load = async (src, signal) => {
     try {
       if (src.startsWith('canvas:')) return canvases.get(src).toDataURL('image/png');
       if (src.startsWith('data:')) return src.length < MAX_BYTES ? src : null;
-      const resp = await fetch(src);
+      const resp = await fetch(src, signal ? { signal } : undefined);
       if (!resp.ok) return null;
       let blob = await resp.blob();
       if (blob.size > MAX_BYTES) return null;
@@ -341,6 +343,20 @@ async (root, isPage, keep, findOnly) => {
       return null; // blocked by CORS or undecodable: the app tries the URL itself
     }
   };
+  // An image whose server never finishes answering, such as a stream, would
+  // otherwise hold the capture forever. Past the limit it is left to the app,
+  // as a blocked one is.
+  const grab = (src) => new Promise((resolve) => {
+    const abort = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = setTimeout(() => {
+      if (abort) abort.abort();
+      resolve(null);
+    }, IMAGE_TIMEOUT_MS);
+    load(src, abort && abort.signal).then((data) => {
+      clearTimeout(timer);
+      resolve(data);
+    });
+  });
 
   // The long repeated lists under root, outer lists before the lists inside
   // their items. Siblings share a shape when they have the same tag and the

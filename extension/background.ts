@@ -1,5 +1,14 @@
 import { BAD_KEY, createDesign, importPage, RESTRICTED_PAGE } from "./lib/api";
-import { ext, stored, type PickRequest, type PickStartResponse, type SendRequest, type SendResponse } from "./lib/browser";
+import {
+  ext,
+  stored,
+  type PickRequest,
+  type PickStartResponse,
+  type PickStatusRequest,
+  type PickStatusResponse,
+  type SendRequest,
+  type SendResponse,
+} from "./lib/browser";
 import {
   clearPickForNavigation,
   completePickResult,
@@ -7,10 +16,16 @@ import {
   forgetPickTab,
   PICK_IN_PROGRESS,
   PICK_RESULT_TYPE,
+  PICK_STOPPED,
+  PICK_TOKEN,
+  readPickState,
   startPickJob,
   type PickJob,
+  type PickOutcome,
   type PickResultMessage,
 } from "./lib/pick";
+
+type PickResultResponse = { ok: true; outcome: PickOutcome } | { ok: false; error: string };
 import { reportError, reportUncaughtErrors } from "./lib/sentry";
 
 reportUncaughtErrors();
@@ -96,10 +111,48 @@ async function startElementPick({ project, target }: PickRequest): Promise<void>
   }
 }
 
-type RuntimeMessage = SendRequest | PickRequest | PickResultMessage;
+// pickerState reads the state of the picker the element script keeps in the
+// tab: "picking", "picked" while it captures, or null when there is none.
+async function pickerState(tabId: number): Promise<string | null> {
+  const [result] = await ext.scripting.executeScript({
+    target: { tabId },
+    func: (token: string) => {
+      const pick = (window as unknown as Record<string, { state?: string } | undefined>)[token];
+      return pick && typeof pick.state === "string" ? pick.state : null;
+    },
+    args: [PICK_TOKEN],
+  });
+  return (result?.result as string | null | undefined) ?? null;
+}
+
+// pickStatus reports the tab's pick as the popup should show it. A stored job
+// whose picker is gone from the page is ended here, so the popup never says
+// to click an element when nothing in the page is listening.
+async function pickStatus(tabId: number): Promise<PickStatusResponse> {
+  const { job } = await readPickState(ext.storage.session, tabId);
+  if (!job || startingPicks.has(tabId)) return { state: job ? "picking" : "none" };
+  let state: string | null;
+  try {
+    state = await pickerState(tabId);
+  } catch {
+    return { state: "picking" }; // the page can't be read now; leave the job be
+  }
+  if (state === "picking" || state === "picked") return { state };
+  // Read again: the result may have just completed the job.
+  if ((await readPickState(ext.storage.session, tabId)).job?.startedAt === job.startedAt) {
+    await failPickJob(ext.storage.session, tabId, PICK_STOPPED);
+  }
+  return { state: "none" };
+}
+
+type RuntimeMessage = SendRequest | PickRequest | PickStatusRequest | PickResultMessage;
 
 ext.runtime.onMessage.addListener(
-  (message: RuntimeMessage, sender, respond: (response: SendResponse | PickStartResponse) => void) => {
+  (
+    message: RuntimeMessage,
+    sender,
+    respond: (response: SendResponse | PickStartResponse | PickStatusResponse | PickResultResponse) => void,
+  ) => {
     if (message?.type === "send") {
       sendPage(message).then(
         (text) => respond({ ok: true, message: text }),
@@ -122,9 +175,17 @@ ext.runtime.onMessage.addListener(
       );
       return true;
     }
+    if (message?.type === "pick-status") {
+      pickStatus(message.tabId).then(respond, (err: unknown) => {
+        reportError(asError(err));
+        respond({ state: "none" });
+      });
+      return true;
+    }
     if (message?.type === PICK_RESULT_TYPE) {
+      // The page's bar shows the outcome, so the reply carries it.
       completePickResult(ext.storage.session, message, sender.tab?.id, importPicked).then(
-        () => respond({ ok: true }),
+        (handled) => respond(handled.accepted ? { ok: true, outcome: handled.outcome } : { ok: false, error: "stale" }),
         (err: unknown) => {
           const error = asError(err);
           reportError(error);

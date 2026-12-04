@@ -1,6 +1,15 @@
 import { checkKey, createDesign, listDesigns, listProjects, type Design } from "../lib/api";
-import { ext, stored, type PickRequest, type PickStartResponse, type SendRequest, type SendResponse } from "../lib/browser";
-import { PICKING_HELP, readPickState, type DesignTarget, type PickOutcome } from "../lib/pick";
+import {
+  ext,
+  stored,
+  type PickRequest,
+  type PickStartResponse,
+  type PickStatusRequest,
+  type PickStatusResponse,
+  type SendRequest,
+  type SendResponse,
+} from "../lib/browser";
+import { PICK_SENDING, PICKING_HELP, readPickState, type DesignTarget, type PickOutcome } from "../lib/pick";
 import { reportError, reportUncaughtErrors } from "../lib/sentry";
 
 reportUncaughtErrors();
@@ -91,12 +100,20 @@ function showPickOutcome(outcome: PickOutcome) {
   }
 }
 
+// showPickState shows the tab's pick. The background checks that a stored
+// pick still has its picker in the page before the popup says to click.
 async function showPickState() {
   const [tab] = await ext.tabs.query({ active: true, currentWindow: true });
   if (tab?.id === undefined) return;
-  const { job, outcome } = await readPickState(ext.storage.session, tab.id);
-  if (job) show(PICKING_HELP);
-  else if (outcome) showPickOutcome(outcome);
+  const { job } = await readPickState(ext.storage.session, tab.id);
+  if (job) {
+    const request: PickStatusRequest = { type: "pick-status", tabId: tab.id };
+    const { state }: PickStatusResponse = await ext.runtime.sendMessage(request);
+    if (state === "picking") return show(PICKING_HELP);
+    if (state === "picked") return show(PICK_SENDING);
+  }
+  const { outcome } = await readPickState(ext.storage.session, tab.id);
+  if (outcome) showPickOutcome(outcome);
 }
 
 function selectedDesign(): { project: string; target: DesignTarget; filePath?: string } {
@@ -167,6 +184,9 @@ pickButton.addEventListener("click", () => {
       const response: PickStartResponse = await ext.runtime.sendMessage(request);
       if (!response.ok) throw new Error(response.error);
       show(PICKING_HELP);
+      // While the popup is open it holds the keyboard, so Esc would close it
+      // rather than reach the page. The page's own bar takes over from here.
+      window.close();
     } finally {
       pickButton.disabled = false;
     }
