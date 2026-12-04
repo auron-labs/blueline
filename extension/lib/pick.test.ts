@@ -6,7 +6,6 @@ import {
   jobKey,
   outcomeKey,
   PAGE_CHANGED,
-  PICK_IN_PROGRESS,
   PICK_RESULT_TYPE,
   readPickState,
   startPickJob,
@@ -42,12 +41,43 @@ const job = (tabId = 1): PickJob => ({
   startedAt: 100,
 });
 
-test("starting a second pick in the same tab is rejected", async () => {
+test("a new pick in the same tab replaces the stored one", async () => {
+  // The stored job can outlive its picker (the capture stalled, or the page
+  // dropped the script), so a new pick must never be refused because of it.
   const storage = new MemoryStorage();
   await startPickJob(storage, job(1));
+  await storage.set({ [outcomeKey(1)]: { status: "cancelled", finishedAt: 1 } });
 
-  await expect(startPickJob(storage, job(1))).rejects.toThrow(PICK_IN_PROGRESS);
-  expect((await readPickState(storage, 1)).job?.tabId).toBe(1);
+  await startPickJob(storage, { ...job(1), startedAt: 200 });
+
+  const state = await readPickState(storage, 1);
+  expect(state.job?.startedAt).toBe(200);
+  expect(state.outcome).toBeUndefined();
+});
+
+test("a replaced pick's late result is ignored and the new pick still completes", async () => {
+  const storage = new MemoryStorage();
+  await startPickJob(storage, job(1));
+  await startPickJob(storage, { ...job(1), startedAt: 200 });
+  const imported: string[] = [];
+  const importCapture = async (_job: PickJob, capture: string) => (imported.push(capture), "Imported 1 layer.");
+
+  const stale = await completePickResult(
+    storage,
+    { type: PICK_RESULT_TYPE, status: "captured", capture: "old", startedAt: 150 },
+    1,
+    importCapture,
+  );
+  expect(stale).toEqual({ accepted: false });
+
+  const fresh = await completePickResult(
+    storage,
+    { type: PICK_RESULT_TYPE, status: "captured", capture: "new", startedAt: 210 },
+    1,
+    importCapture,
+  );
+  expect(fresh).toMatchObject({ accepted: true, outcome: { status: "success", message: "Imported 1 layer." } });
+  expect(imported).toEqual(["new"]);
 });
 
 test("a result from another tab does not bind to the job", async () => {

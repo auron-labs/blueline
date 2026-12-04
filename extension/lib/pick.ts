@@ -2,9 +2,14 @@
 // goes straight to the import callback; session storage only ever holds the
 // small job and its outcome.
 export const PICK_RESULT_TYPE = "blueline:pick-result";
-export const PICKING_HELP = "Click an element. Esc cancels.";
-export const PICK_IN_PROGRESS = "Already picking an element in this tab.";
+export const PICKING_HELP = "Click an element in the page. ↑ selects its parent. Esc cancels.";
+export const PICK_SENDING = "Sending the picked element to Blueline…";
+export const PICK_IN_PROGRESS = "Already starting a pick in this tab.";
+// The token the page script keeps its picker under, in the extension's
+// isolated world. It matches elementCaptureScript.
+export const PICK_TOKEN = "__blueline_extension_pick";
 export const PAGE_CHANGED = "The page changed before an element was picked.";
+export const PICK_STOPPED = "The pick stopped before an element was sent. Pick again.";
 
 export type DesignTarget = { filePath: string } | { designName: string };
 
@@ -98,14 +103,14 @@ function asResultMessage(value: unknown): PickResultMessage | undefined {
   }
 }
 
-// startPickJob stores the only active pick for its tab and clears the outcome
-// of the previous one. A second pick in the tab is rejected rather than
-// replacing the pick the person may be about to complete.
+// startPickJob stores the only active pick for its tab, replacing any earlier
+// one, and clears the previous outcome. A job outlives its picker whenever the
+// page drops the script without navigating, so refusing a new pick while one
+// is stored could leave the tab unable to pick again. The replaced picker's
+// late result carries an older startedAt and is ignored.
 export async function startPickJob(storage: SessionStorageLike, job: PickJob): Promise<void> {
-  const key = jobKey(job.tabId);
-  if (asJob((await storage.get(key))[key])) throw new Error(PICK_IN_PROGRESS);
   await storage.remove(outcomeKey(job.tabId));
-  await storage.set({ [key]: job });
+  await storage.set({ [jobKey(job.tabId)]: job });
 }
 
 export async function readPickState(
