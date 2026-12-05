@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -54,6 +55,29 @@ func TestAgentRepliesRenderMarkdown(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
 	if tt.HasText("Updated **three** screens") || !tt.HasText("three") {
 		t.Fatalf("reply was not rendered as markdown: %v", tt.Texts())
+	}
+}
+
+func TestAgentCopyMessageMarkdown(t *testing.T) {
+	var copied string
+	write := writeMessageText
+	writeMessageText = func(s string) { copied = s }
+	t.Cleanup(func() { writeMessageText = write })
+
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	a.nav.designs = testDesigns("Home.ble")
+	const reply = "Updated **Home.ble**"
+	sent := time.Date(time.Now().Year(), time.March, 4, 15, 6, 0, 0, time.Local)
+	a.agent.conversation().messages = []agentMessage{{Role: "Agent", Text: reply, at: sent}}
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
+	if !tt.HasText("Mar 4, 15:06") {
+		t.Fatalf("message time missing: %v", tt.Texts())
+	}
+	if err := tt.Click("Copy message"); err != nil {
+		t.Fatal(err)
+	}
+	if copied != reply {
+		t.Fatalf("copied %q, want %q", copied, reply)
 	}
 }
 

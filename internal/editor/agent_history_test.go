@@ -101,9 +101,10 @@ func TestConversationMenuSwitchesAndRemoves(t *testing.T) {
 
 func TestConversationKeepsTimesAndThoughts(t *testing.T) {
 	dir := t.TempDir()
+	sent := time.Date(2026, time.March, 4, 15, 6, 0, 0, time.Local)
 	c := &agentConversation{id: newConversationID(), dir: dir, created: time.Now(), messages: []agentMessage{
 		{Role: "You", Text: "Add a settings page"},
-		{Role: "Agent", Text: "Done.", took: 72 * time.Second, Steps: []agentStep{
+		{Role: "Agent", Text: "Done.", at: sent, took: 72 * time.Second, Steps: []agentStep{
 			{text: "Reuse the sidebar.", thought: true, took: 6 * time.Second},
 			{call: &agent.Call{ID: "1", Name: "execute", Detail: "Settings.ble", Status: agent.ToolDone}},
 		}},
@@ -116,6 +117,9 @@ func TestConversationKeepsTimesAndThoughts(t *testing.T) {
 	reply := loaded[0].messages[1]
 	if reply.took != 72*time.Second || !reply.Steps[0].thought || reply.Steps[0].took != 6*time.Second || reply.Steps[1].call.Detail != "Settings.ble" {
 		t.Fatalf("reply=%+v", reply)
+	}
+	if !reply.at.Equal(sent) || !loaded[0].messages[0].at.IsZero() {
+		t.Fatalf("message times: reply %v, untimed %v", reply.at, loaded[0].messages[0].at)
 	}
 }
 

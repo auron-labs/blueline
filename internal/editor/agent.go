@@ -20,6 +20,7 @@ import (
 	"github.com/auron-labs/mygo-framework/v2/errorreport"
 	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 )
@@ -32,6 +33,8 @@ type agentMessage struct {
 	Changed []string      `json:"-"`
 	took    time.Duration // how long the agent worked on the turn; zero when unknown
 	open    bool          // the turn's steps are shown
+	copied  time.Time     // when the message was last copied
+	at      time.Time     // when the message was sent; zero in older saved conversations
 }
 
 // agentStep is one thing the agent did during a turn: say something (text),
@@ -264,6 +267,45 @@ var agentSuggestions = []struct {
 	{"Build a design system from code", lucide.Code},
 }
 
+// writeMessageText puts a message on the clipboard; tests replace it. Not
+// c.WriteClipboard: on X11 that does not replace data written through
+// mygo.Clipboard (Copy as PNG / HTML).
+var writeMessageText = mygo.Clipboard.WriteText
+
+// agentMessageFooter is a message's copy button and when it was sent, with the
+// button on the side the message is aligned to.
+func agentMessageFooter(c *ui.Context, colors agentPalette, message *agentMessage) {
+	when := func() {
+		if !message.at.IsZero() {
+			components.Text(c, formatVersionTime(message.at, time.Now())).FontSize(12).TextColor(colors.muted).SingleLine()
+		}
+	}
+	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+		if message.Role == "You" {
+			when()
+			agentCopyButton(c, colors, message)
+		} else {
+			agentCopyButton(c, colors, message)
+			when()
+		}
+	})
+}
+
+// agentCopyButton copies a message's Markdown, showing a check for a moment.
+func agentCopyButton(c *ui.Context, colors agentPalette, message *agentMessage) {
+	const shown = 1500 * time.Millisecond
+	icon, label := lucide.Copy(), "Copy message"
+	if left := shown - time.Since(message.copied); left > 0 {
+		icon, label = lucide.Check(), "Copied"
+		c.After(left)
+	}
+	button := components.IconButton(c.Key("copy"), icon, label, components.IconButtonPlain).Size(24, 24).Radius(6).TextColor(colors.muted).Tooltip(label)
+	if button.Clicked() {
+		writeMessageText(message.Text)
+		message.copied = time.Now()
+	}
+}
+
 // agentTranscript is the conversation so far and, while a turn runs, its live
 // activity.
 func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversation *agentConversation) {
@@ -301,7 +343,7 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversa
 				message := &conversation.messages[i]
 				ui.Column(c.Key(fmt.Sprintf("message-%d", i))).FillWidth().Gap(16).Children(func() {
 					if message.Role == "You" {
-						ui.Column(c).FillWidth().AlignItems(ui.End).Children(func() {
+						ui.Column(c).FillWidth().Gap(4).AlignItems(ui.End).Children(func() {
 							ui.Column(c).MaxWidth(280).Padding(8, 12).Radius(10).Background(colors.raised).Children(func() {
 								if text, linked := linkDesigns(message.Text, a.nav.designs, true); linked {
 									markdown.View(c, text, markdownOptions).FillWidth()
@@ -309,6 +351,7 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversa
 									components.Text(c, message.Text).FontSize(13).Wrap().TextColor(colors.text)
 								}
 							})
+							agentMessageFooter(c, colors, message)
 						})
 					} else {
 						if len(message.Steps) > 0 || message.took > 0 {
@@ -316,8 +359,14 @@ func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversa
 						}
 						// A closed turn still shows its sub-agents.
 						a.agentSteps(c, message.Steps, fmt.Sprintf("message-%d", i), colors, markdownOptions, !message.open)
-						text, _ := linkDesigns(message.Text, a.nav.designs, false)
-						markdown.View(c, text, markdownOptions).FillWidth()
+						// A turn that ended on a tool call has no closing message.
+						if message.Text != "" {
+							ui.Column(c).FillWidth().Gap(4).AlignItems(ui.Start).Children(func() {
+								text, _ := linkDesigns(message.Text, a.nav.designs, false)
+								markdown.View(c, text, markdownOptions).FillWidth()
+								agentMessageFooter(c, colors, message)
+							})
+						}
 						if len(message.Changed) > 0 {
 							a.agentChanged(c, message.Changed, colors)
 						}
@@ -496,7 +545,7 @@ func (a *editorApp) startAgent() {
 	if len(p.attachments) > 0 {
 		shown += "\nAttached: " + attachmentNames(p.attachments)
 	}
-	conversation.messages = append(conversation.messages, agentMessage{Role: "You", Text: shown})
+	conversation.messages = append(conversation.messages, agentMessage{Role: "You", Text: shown, at: time.Now()})
 	conversation.save(ctx)
 	sent := p.attachments
 	// The turn shows in the transcript, where it may ask for permission.
@@ -564,7 +613,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	for i := range conversation.messages {
 		conversation.messages[i].Changed = nil
 	}
-	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: text, Steps: steps, Changed: changed, took: took})
+	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: text, Steps: steps, Changed: changed, took: took, at: now})
 	conversation.save(ctx)
 	if !errors.Is(err, context.Canceled) {
 		a.notifyAgent("The agent has finished", text)

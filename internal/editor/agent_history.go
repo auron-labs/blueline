@@ -44,6 +44,7 @@ type storedMessage struct {
 	Text  string        `json:"text"`
 	Steps []storedStep  `json:"steps,omitempty"`
 	Took  time.Duration `json:"took,omitempty"`
+	At    time.Time     `json:"at,omitzero"`
 }
 
 type storedStep struct {
@@ -149,7 +150,7 @@ func readConversation(path string) (*agentConversation, error) {
 		if message.Role != "You" && message.Role != "Agent" {
 			return nil, fmt.Errorf("message %d has role %q", i, message.Role)
 		}
-		conversation.messages[i] = agentMessage{Role: message.Role, Text: message.Text, took: message.Took}
+		conversation.messages[i] = agentMessage{Role: message.Role, Text: message.Text, took: message.Took, at: message.At}
 		for _, step := range message.Steps {
 			conversation.messages[i].Steps = append(conversation.messages[i].Steps, agentStep{text: step.Text, thought: step.Thought, took: step.Took, call: step.Call})
 		}
@@ -167,7 +168,7 @@ func (c *agentConversation) save(ctx context.Context) {
 	c.updated = time.Now()
 	stored := storedConversation{Created: c.created, Updated: c.updated, Messages: make([]storedMessage, len(c.messages)), Session: c.session, Provider: c.sessionProvider}
 	for i, message := range c.messages {
-		stored.Messages[i] = storedMessage{Role: message.Role, Text: message.Text, Took: message.took}
+		stored.Messages[i] = storedMessage{Role: message.Role, Text: message.Text, Took: message.took, At: message.at}
 		for _, step := range message.Steps {
 			stored.Messages[i].Steps = append(stored.Messages[i].Steps, storedStep{Text: step.text, Thought: step.thought, Took: step.took, Call: step.call})
 		}
