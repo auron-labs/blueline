@@ -4,6 +4,7 @@ package applog
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -48,11 +49,16 @@ func Start(name string, dev bool) (stop func()) {
 	}
 	options := logging.DefaultOptions(dev, dir)
 	options.Filename = name + ".log"
+	baseLevel = options.Level
+	level.Set(baseLevel)
+	// The handler writes everything; level, which SetDebug moves, decides what reaches it.
+	options.Level = slog.LevelDebug
 	logger, file, err := logging.New(options)
 	if err != nil {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "logs.open", "applog", err)
 		return func() {}
 	}
+	logger = slog.New(levelHandler{logger.Handler()})
 	// Logs used to be written to ~/.blueline; nothing writes those files now.
 	if home, err := os.UserHomeDir(); err == nil {
 		old := filepath.Join(home, ".blueline", name+".log")
@@ -73,6 +79,46 @@ func Start(name string, dev bool) (stop func()) {
 		slog.SetDefault(previous)
 		_ = file.Close()
 	}
+}
+
+var (
+	level     slog.LevelVar
+	baseLevel = slog.LevelInfo
+)
+
+// SetDebug turns debug records on or off in the log Start opened, without
+// restarting. Off returns to Start's level: debug in development, info
+// otherwise.
+func SetDebug(on bool) {
+	if on {
+		level.Set(slog.LevelDebug)
+	} else {
+		level.Set(baseLevel)
+	}
+}
+
+type levelHandler struct{ slog.Handler }
+
+func (h levelHandler) Enabled(_ context.Context, l slog.Level) bool { return l >= level.Level() }
+
+func (h levelHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return levelHandler{h.Handler.WithAttrs(attrs)}
+}
+
+func (h levelHandler) WithGroup(name string) slog.Handler {
+	return levelHandler{h.Handler.WithGroup(name)}
+}
+
+// JSON logs v as JSON, encoded only when the record is written.
+type JSON struct{ V any }
+
+// LogValue encodes v.
+func (j JSON) LogValue() slog.Value {
+	raw, err := json.Marshal(j.V)
+	if err != nil {
+		return slog.StringValue(fmt.Sprintf("%+v (not JSON: %v)", j.V, err))
+	}
+	return slog.StringValue(string(raw))
 }
 
 // openCrash points fatal crash output at path, which a panic's trace reaches

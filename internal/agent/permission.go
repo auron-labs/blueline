@@ -1,7 +1,9 @@
 package agent
 
 import (
+	"blueline/internal/applog"
 	"context"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -36,6 +38,7 @@ type Permit func(ctx context.Context, p Permission) (Decision, error)
 // are allowed: the tool host asks the user before anything destructive. Every
 // other action goes to the user, and is cancelled when there is no one to ask.
 func (c *agentACPClient) RequestPermission(_ context.Context, req acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
+	slog.Debug("agent received", "permission", applog.JSON{V: req})
 	selected := func(kinds ...acp.PermissionOptionKind) (acp.RequestPermissionResponse, bool) {
 		for _, kind := range kinds {
 			for _, option := range req.Options {

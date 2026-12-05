@@ -209,6 +209,7 @@ func (s *claudeSession) readLines(out io.Reader, cmd *exec.Cmd) {
 	for {
 		line, err := readLine(reader, Limit)
 		if len(line) > 0 {
+			slog.Debug("agent received", "provider", s.provider.Name, "line", string(line))
 			select {
 			case s.lines <- line:
 			case <-s.quit:
@@ -253,6 +254,7 @@ func (s *claudeSession) send(message any) error {
 	if err != nil {
 		return fmt.Errorf("marshal agent message: %w", err)
 	}
+	slog.Debug("agent sent", "provider", s.provider.Name, "line", string(line))
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if _, err = s.stdin.Write(append(line, '\n')); err != nil {

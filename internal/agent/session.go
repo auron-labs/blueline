@@ -8,6 +8,7 @@ package agent
 // is gone, for example after a restart, is resumed from its ID.
 
 import (
+	"blueline/internal/applog"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -341,6 +342,7 @@ func (s *acpSession) prompt(ctx context.Context, req Request, images []acp.Conte
 		return "", false, errors.New("this agent does not support reference images; remove the attachment and retry")
 	}
 	blocks := append([]acp.ContentBlock{acp.TextBlock(req.text(s.remembers, !s.claude))}, images...)
+	slog.Debug("agent sent", "prompt", applog.JSON{V: blocks})
 	promptCtx, cancelPrompt := context.WithCancelCause(ctx)
 	defer cancelPrompt(nil)
 	s.client.begin(promptCtx, cancelPrompt, req)

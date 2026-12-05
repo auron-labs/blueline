@@ -7,8 +7,10 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/applog"
 	"context"
 	"fmt"
+	"log/slog"
 	"math"
 	"slices"
 
@@ -27,6 +29,7 @@ type agentPermission struct {
 // or the end of the turn. update runs a function on the UI thread; this runs on
 // the turn's own goroutines, never on it.
 func (a *editorApp) askAgentPermission(ctx context.Context, update func(func()), token string, request agent.Permission) (agent.Decision, error) {
+	slog.Debug("agent permission asked", "turn", token, "request", applog.JSON{V: request})
 	perm := &agentPermission{request: request, reply: make(chan agent.Decision, 1)}
 	update(func() { //nolint:contextcheck // runs on the UI thread; the turn's ctx cannot cross
 		p := a.panel()
@@ -41,6 +44,7 @@ func (a *editorApp) askAgentPermission(ctx context.Context, update func(func()),
 	})
 	select {
 	case decision := <-perm.reply:
+		slog.Debug("agent permission answered", "turn", token, "decision", decision)
 		return decision, nil
 	case <-ctx.Done():
 		update(func() { a.panel().dropPending(perm) })

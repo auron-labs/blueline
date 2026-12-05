@@ -6,6 +6,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/applog"
 	"blueline/internal/ble"
 	"blueline/internal/history"
 	"blueline/internal/projects"
@@ -129,6 +130,7 @@ var startupNotice string
 func Run(notice string) error {
 	startupNotice = notice
 	loadPrefs()
+	applog.SetDebug(appPrefs.DebugLogging)
 	if dir, err := mygo.App.Path(mygo.PathResources); err == nil {
 		toolhost.SetResourceDir(dir)
 	}

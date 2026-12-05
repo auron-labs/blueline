@@ -4,6 +4,7 @@ package editor
 // prefs.json and apply to every project.
 
 import (
+	"blueline/internal/applog"
 	"blueline/internal/extapi"
 	"blueline/internal/projects"
 	"context"
@@ -38,7 +39,7 @@ func openSettings() {
 	s.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Settings",
 		Width:     560,
-		Height:    420,
+		Height:    560,
 		MinWidth:  420,
 		MinHeight: 300,
 		Content:   ui.View(s.view),
@@ -101,6 +102,25 @@ func (s *settingsWindow) view(c *ui.Context) {
 		})
 		s.cliView(c, colors)
 		s.extensionView(c, colors)
+		s.debugView(c, colors)
+	})
+}
+
+// debugView is the "Troubleshooting" section: debug logging and the log it writes to.
+func (s *settingsWindow) debugView(c *ui.Context, colors chromePalette) {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		components.Text(c, "Troubleshooting").Bold().FontSize(14)
+		ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
+			components.Checkbox(c, &appPrefs.DebugLogging, "Debug logging").OnChange(func() {
+				applog.SetDebug(appPrefs.DebugLogging)
+				appPrefs.save()
+			})
+			ui.Row(c).Grow(1)
+			if path := applog.Path("blueline"); path != "" {
+				components.Button(c, "Show log", components.ButtonSecondary).OnClick(func() { mygo.Shell.ShowItemInFolder(path) })
+			}
+		})
+		components.Text(c, "Logs everything agents send and receive. The log grows quickly, so turn this off when you're done.").Wrap().FontSize(12).TextColor(colors.muted)
 	})
 }
 

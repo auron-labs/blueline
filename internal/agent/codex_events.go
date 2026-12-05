@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 )
 
@@ -45,6 +46,7 @@ func readCodexEvents(r io.Reader, emit func(Event)) (failures []string, thread s
 	for {
 		line, err := readLine(reader, Limit*8)
 		if len(line) > 0 {
+			slog.Debug("agent received", "provider", "Codex", "line", string(line))
 			var ev codexEvent
 			if json.Unmarshal(line, &ev) == nil {
 				if ev.Type == "thread.started" && ev.ThreadID != "" {

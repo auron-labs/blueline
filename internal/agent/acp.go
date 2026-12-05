@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"blueline/internal/applog"
 	"context"
 	"encoding/json"
 	"errors"
@@ -73,6 +74,7 @@ func (c *agentACPClient) turn() (context.Context, Permit) {
 }
 
 func (c *agentACPClient) SessionUpdate(_ context.Context, notification acp.SessionNotification) error {
+	slog.Debug("agent received", "update", applog.JSON{V: notification})
 	c.mu.Lock()
 	if c.paused || c.session == "" || notification.SessionId != c.session {
 		c.mu.Unlock()

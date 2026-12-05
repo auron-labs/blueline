@@ -7,10 +7,12 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/applog"
 	"blueline/internal/toolhost"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"path/filepath"
 	"slices"
@@ -524,7 +526,9 @@ func (a *editorApp) startAgent() {
 		OnEvent: func(event agent.Event) {
 			at := time.Now()
 			update(func() {
-				if !p.closed && p.turn == token {
+				shown := !p.closed && p.turn == token
+				slog.Debug("agent event", "turn", token, "shown", shown, "event", applog.JSON{V: event})
+				if shown {
 					p.apply(event, at)
 				}
 			})
@@ -535,6 +539,7 @@ func (a *editorApp) startAgent() {
 		p.notice = err.Error()
 		return
 	}
+	slog.Debug("agent turn started", "turn", token, "provider", provider.Name, "model", model, "effort", effort, "session", conversation.sessionFor(provider.Name), "request", request)
 	shown := request
 	if len(layers) > 0 {
 		shown += "\nSelection: " + summarizeLayers(layers)
@@ -582,6 +587,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	now := time.Now()
 	p.endThought(now)
 	steps, took := p.live, now.Sub(p.started)
+	slog.Debug("agent turn finished", "turn", token, "took", took, "error", err, "summary", summary)
 	p.running, p.cancel, p.turn, p.live, p.pending = false, nil, "", nil, nil
 	changed := appTools.EndTurn(token)
 	// Other windows in the project were waiting on this turn; nothing else
