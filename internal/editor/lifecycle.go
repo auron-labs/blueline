@@ -195,7 +195,10 @@ func Run(notice string) error {
 	mygo.App.WhenReady(func() { openAppWindow() })
 	err := mygo.App.Run()
 	agent.CloseAllSessions()
-	return fmt.Errorf("run app: %w", err)
+	if err != nil {
+		return fmt.Errorf("run app: %w", err)
+	}
+	return nil
 }
 
 // fileMenu is mygo's File menu for documents, with Close closing the design
