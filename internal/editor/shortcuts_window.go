@@ -20,7 +20,6 @@ func openShortcuts() {
 		shortcutsWin.Focus()
 		return
 	}
-	rows := shortcutRows(shortcutReference)
 	var win *mygo.Window
 	win = mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Keyboard shortcuts",
@@ -28,7 +27,7 @@ func openShortcuts() {
 		Height:    740,
 		MinWidth:  420,
 		MinHeight: 300,
-		Content:   ui.View(func(c *ui.Context) { shortcutsView(c, rows, win.Close) }),
+		Content:   ui.View(func(c *ui.Context) { shortcutsView(c, shortcutRows(shortcutReference()), win.Close) }),
 	})
 	shortcutsWin = win
 }

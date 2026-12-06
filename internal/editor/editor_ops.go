@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -561,16 +562,43 @@ func (s *canvas) applyRotate(g *gesture, dp P, snap bool) {
 	})
 }
 
-// shortcutReference is the in-app shortcut help (⌘? / ? button).
-const shortcutReference = `Tools       V select · H pan · K scale · F frame · S section · R rect · O ellipse · T text · N note · C comment · L line
-Canvas      Space/middle-drag pan · ⌘scroll zoom · ⇧scroll pan-X · ⌘+/−/0 zoom · ⇧1 fit · ⇧2 fit sel · hold Z click/drag zoom in · Z⌥click zoom out
-Select      click a screen, then the elements inside it · ⌘click deepest · ⇧click add · marquee · Enter children · ⇧Enter parent · Esc exit/clear · ⌘A all
-Scale       K, then drag a handle: size, strokes, effects, radii and text scale together · ⌥ from centre
-Edit        ⌘C/X/V copy/cut/paste · ⌘⇧R paste-replace · ⌘⇧C copy as PNG · ⌘⌥C copy as HTML · ⌘⇧I capture window (macOS) · ⌘D duplicate · ⌫/Del delete
-Arrange     ⌘G/⌘⇧G group · ⌘⌥G frame · [ ] reorder · ⇧A/⇧⌥A flex · ⇧H/⇧V flip · ⌥WASD align · ⌥H/V center
-Text        ⌘B bold · ⌘I italic · ⌘⇧, . size · ⌘⌥, . weight · ⌥, . letter spacing · ⌥⇧, . line height
-Component   ⌘⌥K create · ⌘⌥X detach · ⌥⇧R replace inside instance
-View        ⌘' pixel grid · ⌘⇧' snap-pixel · arrows nudge (⇧ = big) · ⌘⇧B browser · ⌘1–9 project
-Section     S around the selected screens, or draw one · drag its title or outline to move it · double-click the title to rename · drag screens in or out
+// shortcutTemplate is the in-app shortcut help (⌘? / ? button). {id} stands
+// for that command's keys; an item whose command is missing is left out.
+const shortcutTemplate = `Tools       {tool.select} select · {tool.pan} pan · {tool.scale} scale · {tool.frame} frame · {tool.section} section · {tool.rectangle} rect · {tool.ellipse} ellipse · {tool.text} text · {tool.note} note · {tool.comment} comment · {tool.line} line
+Canvas      Space/middle-drag pan · ⌘scroll zoom · ⇧scroll pan-X · {zoomIn} {zoomOut} {zoomActual} zoom · {zoomFitAll} fit · {zoomFitSelection} fit sel · hold Z click/drag zoom in · Z⌥click zoom out
+Select      click a screen, then the elements inside it · ⌘click deepest · ⇧click add · marquee · Enter children · ⇧Enter parent · Esc exit/clear · {selectAll} all
+Scale       {tool.scale}, then drag a handle: size, strokes, effects, radii and text scale together · ⌥ from centre
+Edit        {copy} copy · {cut} cut · {paste} paste · {pasteReplace} paste-replace · {copyAsPNG} copy as PNG · {copyAsHTML} copy as HTML · {captureWindow} capture window · {duplicate} duplicate · ⌫/Del delete
+Arrange     {group} group · {ungroup} ungroup · {wrapFrame} frame · {sendBackward} {bringForward} reorder · {autoLayout} {removeAutoLayout} flex · {flipHorizontal} {flipVertical} flip · {alignTop} {alignLeft} {alignBottom} {alignRight} align · {alignHCenter} {alignVCenter} center
+Text        {bold} bold · {italic} italic · {fontSizeDown} {fontSizeUp} size · {fontWeightDown} {fontWeightUp} weight · {letterSpacingDown} {letterSpacingUp} letter spacing · {lineHeightDown} {lineHeightUp} line height
+Component   {createComponent} create · {detachInstance} detach · {replaceInsideInstance} replace inside instance
+View        {pixelGrid} pixel grid · {snapToPixel} snap-pixel · arrows nudge (⇧ = big) · {browser} browser · ⌘1–9 project
+Section     {tool.section} around the selected screens, or draw one · drag its title or outline to move it · double-click the title to rename · drag screens in or out
 Layers      click select · double-click rename · eye hide · drag reparent · right-click menu (also on the canvas)
-Undo        ⌘Z undo · ⌘⇧Z/⌘Y redo`
+Undo        {undo} undo · {redo} redo`
+
+var shortcutPlaceholder = regexp.MustCompile(`\{([A-Za-z.]+)\}`)
+
+// shortcutReference is the shortcut help with each command's current keys.
+func shortcutReference() string {
+	lines := strings.Split(shortcutTemplate, "\n")
+	for i, line := range lines {
+		var kept []string
+		for item := range strings.SplitSeq(line, " · ") {
+			missing := false
+			item = shortcutPlaceholder.ReplaceAllStringFunc(item, func(m string) string {
+				c := commandByID(m[1 : len(m)-1])
+				if c == nil {
+					missing = true
+					return ""
+				}
+				return shortcutText(c)
+			})
+			if !missing {
+				kept = append(kept, item)
+			}
+		}
+		lines[i] = strings.Join(kept, " · ")
+	}
+	return strings.Join(lines, "\n")
+}

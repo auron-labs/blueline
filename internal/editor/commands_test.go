@@ -13,10 +13,10 @@ func TestKeyPressRunsAtMostOneCommand(t *testing.T) {
 			ev := ui.InputEvent{Key: key, Mods: mods}
 			var ids []string
 			for _, c := range commands {
-				if c.run == nil {
+				if c.run == nil && c.try == nil {
 					continue
 				}
-				for _, sc := range c.keys {
+				for _, sc := range c.shortcuts() {
 					if sc.matches(ev) {
 						ids = append(ids, c.id)
 						break

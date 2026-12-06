@@ -1316,18 +1316,19 @@ func (cv *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node 
 }
 
 func (cv *canvas) key(c *ui.Context, ev ui.InputEvent) bool {
-	cmd := ev.Mods&ui.Cmd != 0
 	shift := ev.Mods&ui.Shift != 0
 	// Presentation owns every key.
 	if cv.present.active() {
 		return cv.present.key(cv, ev)
 	}
-	if cv.textHotkey(ev) {
-		return true
-	}
 	if found := keyCommand(ev); found != nil {
-		found.run(cv, c)
-		return true
+		if found.try == nil {
+			found.run(cv, c)
+			return true
+		}
+		if found.try(cv) {
+			return true
+		}
 	}
 	for _, m := range cv.keyModes(ev.Key) {
 		if m.active() && m.key(cv, ev) {
@@ -1370,17 +1371,6 @@ func (cv *canvas) key(c *ui.Context, ev ui.InputEvent) bool {
 			cv.nudge(dx, dy)
 		}
 		return true
-	}
-	if !cmd && !shift && ev.Mods&ui.Alt == 0 {
-		for _, t := range toolOrder {
-			if ev.Key == t.key {
-				if cv.pen.active() {
-					cv.commitPen()
-				}
-				cv.chooseTool(t.kind)
-				return true
-			}
-		}
 	}
 	return false
 }

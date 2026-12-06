@@ -2,7 +2,11 @@
 
 Shortcuts are written for macOS. On Windows and Linux, use Ctrl for ⌘ and Alt for ⌥. ⇧ is Shift.
 
-The same list is in the app: choose the zoom level at the canvas's bottom-right, then **Keyboard shortcuts**.
+These are the defaults. To change a tool, text or command shortcut, open **Settings** (⌘,), click its keys under **Keyboard shortcuts** and press the new ones. A key another command already uses is refused. The reset button beside a changed shortcut puts back the default.
+
+The list is also in the app, with any shortcuts you changed: choose the zoom level at the canvas's bottom-right, then **Keyboard shortcuts**.
+
+Window capture is not available on Linux yet.
 
 ## Tools
 
@@ -69,7 +73,8 @@ The same list is in the app: choose the zoom level at the canvas's bottom-right,
 | ⌘⌥C | Copy as HTML |
 | ⌥R | Copy as React |
 | ⌥T | Copy as Tailwind React |
-| ⌘⇧I | Capture a window (macOS) |
+| ⌘⇧I | Capture a window (macOS): click the window to add it to the design |
+| Ctrl+Alt+Shift+I | Capture a window (Windows): adds the window in front to the design shown, while any app is in front |
 
 ## Arrange
 

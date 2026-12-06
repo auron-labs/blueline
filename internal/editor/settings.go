@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"runtime"
+	"strings"
 
 	"github.com/auron-labs/mygo-framework/v2/logging"
 
@@ -25,6 +27,10 @@ type settingsWindow struct {
 	// agent reuses the Agent panel's provider discovery and model choices.
 	agent agentPanel
 	cli   cliInstall
+	// recording is the command whose new shortcut the next key press sets.
+	recording string
+	// shortcutErr says why the shortcut for errFor was not changed.
+	shortcutErr, errFor string
 }
 
 var settings *settingsWindow
@@ -69,41 +75,121 @@ func (s *settingsWindow) view(c *ui.Context) {
 	for i, provider := range p.providers {
 		names[i] = provider.Name
 	}
-	ui.Column(c).Fill().Background(colors.bg).Padding(24).Gap(24).Children(func() {
-		components.Text(c, "Settings").Bold().FontSize(28)
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			components.Text(c, "Default agent").Bold().FontSize(14)
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Select(c.Key("settings-agent"), &p.provider, names).Grow(1).MinWidth(0).Height(30).Background(colors.bg).Label("Agent").Disabled(p.discovering || len(names) == 0).OnChange(func() {
-					appPrefs.DefaultAgent = p.provider
-					appPrefs.save()
-					p.loadOptions(s.win, settingsWorkDir)
-				})
-				outlinedIconButton(c, colors, lucide.RefreshCw(), "Refresh local agents").Disabled(p.discovering).OnClick(func() { p.refreshProviders(s.win, settingsWorkDir) })
-			})
-			if len(p.options.Models) > 0 {
-				model, _ := p.selection()
-				name := choiceName(p.options.Models, model)
-				ui.Column(c.Key("settings-model-field")).FillWidth().Gap(4).Children(func() {
-					components.Text(c, "Model").FontSize(12).TextColor(colors.muted)
-					ui.Select(c.Key("settings-model"), &name, choiceNames(p.options.Models)).FillWidth().Height(30).Background(colors.bg).Label("Model").OnChange(func() {
-						p.choose(p.options.Models, name, func(choice *agentChoice, id string) { choice.Model = id })
+	ui.Scroll(c.Key("settings-scroll")).Label("Settings").Fill().Background(colors.bg).Children(func() {
+		ui.Column(c).FillWidth().Padding(24).Gap(24).Children(func() {
+			components.Text(c, "Settings").Bold().FontSize(28)
+			ui.Column(c).FillWidth().Gap(8).Children(func() {
+				components.Text(c, "Default agent").Bold().FontSize(14)
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Select(c.Key("settings-agent"), &p.provider, names).Grow(1).MinWidth(0).Height(30).Background(colors.bg).Label("Agent").Disabled(p.discovering || len(names) == 0).OnChange(func() {
+						appPrefs.DefaultAgent = p.provider
+						appPrefs.save()
+						p.loadOptions(s.win, settingsWorkDir)
 					})
+					outlinedIconButton(c, colors, lucide.RefreshCw(), "Refresh local agents").Disabled(p.discovering).OnClick(func() { p.refreshProviders(s.win, settingsWorkDir) })
 				})
-			}
-			switch {
-			case p.discovering:
-				components.Text(c, "Looking for local agents…").Wrap().FontSize(12).TextColor(colors.muted)
-			case p.loadingOptions:
-				components.Text(c, "Loading models…").Wrap().FontSize(12).TextColor(colors.muted)
-			case p.discoveryNotice != "":
-				components.Text(c, p.discoveryNotice).Wrap().FontSize(12).TextColor(colors.muted)
-			}
+				if len(p.options.Models) > 0 {
+					model, _ := p.selection()
+					name := choiceName(p.options.Models, model)
+					ui.Column(c.Key("settings-model-field")).FillWidth().Gap(4).Children(func() {
+						components.Text(c, "Model").FontSize(12).TextColor(colors.muted)
+						ui.Select(c.Key("settings-model"), &name, choiceNames(p.options.Models)).FillWidth().Height(30).Background(colors.bg).Label("Model").OnChange(func() {
+							p.choose(p.options.Models, name, func(choice *agentChoice, id string) { choice.Model = id })
+						})
+					})
+				}
+				switch {
+				case p.discovering:
+					components.Text(c, "Looking for local agents…").Wrap().FontSize(12).TextColor(colors.muted)
+				case p.loadingOptions:
+					components.Text(c, "Loading models…").Wrap().FontSize(12).TextColor(colors.muted)
+				case p.discoveryNotice != "":
+					components.Text(c, p.discoveryNotice).Wrap().FontSize(12).TextColor(colors.muted)
+				}
+			})
+			s.cliView(c, colors)
+			s.extensionView(c, colors)
+			s.shortcutsView(c, colors)
+			s.debugView(c, colors)
 		})
-		s.cliView(c, colors)
-		s.extensionView(c, colors)
-		s.debugView(c, colors)
 	})
+}
+
+// shortcutsView is the "Keyboard shortcuts" section. Clicking a command's
+// keys records the next key press as its shortcut.
+func (s *settingsWindow) shortcutsView(c *ui.Context, colors chromePalette) {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		components.Text(c, "Keyboard shortcuts").Bold().FontSize(14)
+		components.Text(c, "Click a shortcut, then press the keys you want. Esc cancels.").Wrap().FontSize(12).TextColor(colors.muted)
+		for i := range commands {
+			cmd := &commands[i]
+			label := strings.TrimSuffix(cmd.label, "…")
+			ui.Column(c.Key("shortcut-" + cmd.id)).FillWidth().Gap(4).Children(func() {
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+					components.Text(c, label).FontSize(14).Grow(1).MinWidth(0)
+					if s.recording == cmd.id {
+						components.Button(c, "Press keys…", components.ButtonPrimary).Width(150).Label("New shortcut for " + label).AutoFocus().
+							HandleInput(func(ev ui.InputEvent) bool { return s.record(cmd, ev) })
+					} else {
+						keys := shortcutText(cmd)
+						if keys == "" {
+							keys = "None"
+						}
+						components.Button(c, keys, components.ButtonSecondary).Width(150).Label("Change shortcut for " + label).OnClick(func() {
+							s.recording, s.shortcutErr = cmd.id, ""
+						})
+					}
+					if _, custom := appPrefs.Shortcuts[cmd.id]; custom {
+						outlinedIconButton(c, colors, lucide.RotateCcw(), "Reset shortcut for "+label).OnClick(func() {
+							s.recording, s.shortcutErr = "", ""
+							if err := setShortcut(cmd, nil); err != nil {
+								s.errFor, s.shortcutErr = cmd.id, err.Error()
+							}
+						})
+					} else {
+						ui.Box(c).Size(28, 28)
+					}
+				})
+				if s.errFor == cmd.id && s.shortcutErr != "" {
+					components.Text(c, s.shortcutErr).Wrap().FontSize(12).TextColor(colors.danger)
+				}
+			})
+		}
+	})
+}
+
+// record makes a key press the recording command's shortcut. Esc stops
+// recording; keys a shortcut cannot use go on to the button.
+func (s *settingsWindow) record(cmd *command, ev ui.InputEvent) bool {
+	if ev.Kind != ui.InputKeyDown {
+		return false
+	}
+	if ev.Key == ui.KeyEscape {
+		s.recording, s.shortcutErr = "", ""
+		return true
+	}
+	if _, ok := keyNames[ev.Key]; !ok {
+		return false
+	}
+	s.errFor = cmd.id
+	if ev.Mods&^(ui.Cmd|ui.Shift|ui.Alt) != 0 {
+		s.shortcutErr = "Shortcuts can use " + shortcutModifiers() + " with a key."
+		return true
+	}
+	sc := shortcut{key: ev.Key, mods: ev.Mods}
+	if err := setShortcut(cmd, &sc); err != nil {
+		s.shortcutErr = err.Error()
+		return true
+	}
+	s.recording, s.shortcutErr = "", ""
+	return true
+}
+
+func shortcutModifiers() string {
+	if runtime.GOOS == "darwin" {
+		return "⌘, ⌥ and ⇧"
+	}
+	return "Ctrl, Alt and Shift"
 }
 
 // debugView is the "Troubleshooting" section: debug logging and the log it writes to.

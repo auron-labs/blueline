@@ -9,44 +9,46 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// textHotkey maps a typography shortcut to the selected text layers. Size is
-// Cmd+Shift, weight Cmd+Alt, letter spacing Alt and line height Alt+Shift, each
-// with comma to decrease and period to increase; Cmd+B and Cmd+I toggle bold and
-// italic. It reports whether the key was consumed.
-func (cv *canvas) textHotkey(ev ui.InputEvent) bool {
-	if cv.textEdit.active() {
-		return false
-	}
-	cmd := ev.Mods&ui.Cmd != 0
-	shift := ev.Mods&ui.Shift != 0
-	alt := ev.Mods&ui.Alt != 0
-	switch {
-	case cmd && !shift && !alt && ev.Key == ui.KeyB:
-		return cv.toggleBold()
-	case cmd && !shift && !alt && ev.Key == ui.KeyI:
-		return cv.toggleItalic()
-	case ev.Key != ui.KeyComma && ev.Key != ui.KeyPeriod:
-		return false
-	}
-	dir := 1.0
-	if ev.Key == ui.KeyComma {
-		dir = -1
-	}
-	switch {
-	case cmd && shift && !alt:
-		return cv.stepText("fontSize", "Font size", dir, func(cur float64) float64 { return math.Max(1, cur+dir) }, 16)
-	case cmd && alt && !shift:
-		return cv.stepText("fontWeight", "Font weight", dir, nil, 400)
-	case alt && !cmd && !shift:
-		return cv.stepText("letterSpacing", "Letter spacing", dir, func(cur float64) float64 {
-			return math.Max(-20, math.Min(100, math.Round(cur*10+dir)/10))
-		}, 0)
-	case alt && shift && !cmd:
-		return cv.stepText("lineHeight", "Line height", dir, func(cur float64) float64 {
-			return math.Max(0.1, math.Min(10, math.Round(cur*10+dir)/10))
-		}, 1.2)
-	}
-	return false
+// textCommands change the typography of the selected text layers, each in
+// one undo step. A key with no text selected, or while text is being edited,
+// goes on to the canvas.
+var textCommands = []command{
+	textCommand("bold", "Bold", cmdKey(ui.KeyB), (*canvas).toggleBold),
+	textCommand("italic", "Italic", cmdKey(ui.KeyI), (*canvas).toggleItalic),
+	textStep("fontSizeDown", "Decrease Font Size", cmdShiftKey(ui.KeyComma), "fontSize", -1),
+	textStep("fontSizeUp", "Increase Font Size", cmdShiftKey(ui.KeyPeriod), "fontSize", 1),
+	textStep("fontWeightDown", "Decrease Font Weight", cmdAltKey(ui.KeyComma), "fontWeight", -1),
+	textStep("fontWeightUp", "Increase Font Weight", cmdAltKey(ui.KeyPeriod), "fontWeight", 1),
+	textStep("letterSpacingDown", "Decrease Letter Spacing", altKey(ui.KeyComma), "letterSpacing", -1),
+	textStep("letterSpacingUp", "Increase Letter Spacing", altKey(ui.KeyPeriod), "letterSpacing", 1),
+	textStep("lineHeightDown", "Decrease Line Height", shortcut{key: ui.KeyComma, mods: ui.Alt | ui.Shift}, "lineHeight", -1),
+	textStep("lineHeightUp", "Increase Line Height", shortcut{key: ui.KeyPeriod, mods: ui.Alt | ui.Shift}, "lineHeight", 1),
+}
+
+func textCommand(id, label string, key shortcut, apply func(*canvas) bool) command {
+	return command{id: id, label: label, keys: []shortcut{key}, try: func(cv *canvas) bool {
+		return !cv.textEdit.active() && apply(cv)
+	}}
+}
+
+// textStep moves a numeric text property one step in dir.
+func textStep(id, label string, key shortcut, property string, dir float64) command {
+	return textCommand(id, label, key, func(cv *canvas) bool {
+		switch property {
+		case "fontSize":
+			return cv.stepText(property, "Font size", dir, func(cur float64) float64 { return math.Max(1, cur+dir) }, 16)
+		case "fontWeight":
+			return cv.stepText(property, "Font weight", dir, nil, 400)
+		case "letterSpacing":
+			return cv.stepText(property, "Letter spacing", dir, func(cur float64) float64 {
+				return math.Max(-20, math.Min(100, math.Round(cur*10+dir)/10))
+			}, 0)
+		default:
+			return cv.stepText(property, "Line height", dir, func(cur float64) float64 {
+				return math.Max(0.1, math.Min(10, math.Round(cur*10+dir)/10))
+			}, 1.2)
+		}
+	})
 }
 
 func (cv *canvas) selectedText() []*ble.Expanded {

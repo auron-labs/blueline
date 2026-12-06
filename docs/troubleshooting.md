@@ -92,6 +92,12 @@ The browser panel loads `https` addresses, and `http` only for `localhost` and h
 
 Blueline needs Screen Recording access. Allow it in **System Settings → Privacy & Security → Screen Recording**, then quit and reopen Blueline.
 
+### Capture Window does nothing on Windows
+
+Bring the window you want to the front, then press the shortcut (Ctrl+Alt+Shift+I by default). It adds the window to the design shown in Blueline, so a design must be open. If another app already uses the shortcut, choose another one in **Settings → Keyboard shortcuts**.
+
+Window capture is not available on Linux yet.
+
 ## Icons show a dashed `?`
 
 Icons are downloaded from Iconify on demand rather than bundled. An icon not yet in Blueline's cache needs network access to `api.iconify.design`; offline it draws the placeholder until a later open, edit, check, screenshot or export can fetch it, and icon search in the inspector does not work. Cached icons work offline. The inspector and `check_design` say whether the icon set or name is malformed, Iconify does not serve it, downloading failed, or it is still loading.

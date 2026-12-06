@@ -5,6 +5,7 @@ package editor
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"os"
 
 	"github.com/egoist/mygo"
@@ -32,14 +33,19 @@ func pngScale(data []byte) float64 {
 	return 1
 }
 
-// importCapture imports the screenshot at path into free space beside the
-// content, at logical size, and selects it. An absent or empty file means the user cancelled.
-func (s *canvas) importCapture(path string) {
+// errOwnWindow is the capture of a Blueline window, which the global
+// shortcut leaves out: it captures the window in front of Blueline.
+var errOwnWindow = errors.New("own window")
+
+// importCapture imports the screenshot at path, taken at the display's
+// backing scale, into free space beside the content, at logical size, and
+// selects it. An absent or empty file means the user cancelled.
+func (s *canvas) importCapture(path string, scale float64) {
 	data, err := os.ReadFile(path) //nolint:gosec // G304: reads the image path the caller passed
 	if err != nil || len(data) == 0 {
 		return
 	}
-	pl := imagePlacement{scale: pngScale(data), name: "Screenshot", selectNew: true}
+	pl := imagePlacement{scale: scale, name: "Screenshot", selectNew: true}
 	if err := s.importImage(path, pl); err != nil {
 		s.Status = err.Error()
 	}
@@ -55,14 +61,18 @@ func (s *canvas) captureWindow() {
 	}
 	_ = tmp.Close()
 	go func() {
-		err := runScreenCapture(tmp.Name())
+		scale, err := runScreenCapture(tmp.Name())
 		s.runOnMain(func() {
 			defer func() { _ = os.Remove(tmp.Name()) }()
+			if errors.Is(err, errOwnWindow) {
+				s.Status = "Switch to the window you want, then press " + shortcutText(commandByID("captureWindow"))
+				return
+			}
 			if err != nil {
 				s.Status = err.Error()
 				return
 			}
-			s.importCapture(tmp.Name())
+			s.importCapture(tmp.Name(), scale)
 		})
 	}()
 }

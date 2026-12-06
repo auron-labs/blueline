@@ -7,6 +7,7 @@ import (
 	"blueline/internal/session"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
@@ -145,11 +146,7 @@ func (a *editorApp) shapeButton(c *ui.Context) {
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		for _, kind := range shapeTools {
 			item := m.Item(toolLabel(kind)).Checked(s.Tool == kind)
-			for _, t := range toolOrder {
-				if t.kind == kind {
-					item.Shortcut(0, t.key)
-				}
-			}
+			commandShortcut(item, "tool."+strings.ToLower(toolLabel(kind)))
 			if item.Chosen() {
 				s.Tool = kind
 			}
@@ -169,16 +166,16 @@ func (a *editorApp) zoomControl(c *ui.Context) {
 	ui.Row(c).Absolute().Right(16).Bottom(16).Children(func() {
 		components.Button(c, "", components.ButtonGhost).Height(32).Padding(0, 8, 0, 12).Background(p.panel).Border(1, p.border).Radius(6).Label("Zoom level").
 			PopoverMenuButton(func(m *ui.Menu) {
-				if m.Item("Zoom to fit").Shortcut(ui.Shift, ui.Key1).Chosen() {
+				if commandShortcut(m.Item("Zoom to fit"), "zoomFitAll").Chosen() {
 					s.zoomFitAll()
 				}
-				if m.Item("Zoom to 100%").Shortcut(ui.Cmd, ui.Key0).Chosen() {
+				if commandShortcut(m.Item("Zoom to 100%"), "zoomActual").Chosen() {
 					s.zoomCentre(1 / s.zoom)
 				}
-				if m.Item("Zoom in").Shortcut(ui.Cmd, ui.KeyEqual).Chosen() {
+				if commandShortcut(m.Item("Zoom in"), "zoomIn").Chosen() {
 					s.zoomCentre(1.25)
 				}
-				if m.Item("Zoom out").Shortcut(ui.Cmd, ui.KeyMinus).Chosen() {
+				if commandShortcut(m.Item("Zoom out"), "zoomOut").Chosen() {
 					s.zoomCentre(1 / 1.25)
 				}
 				m.Separator()

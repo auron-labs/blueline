@@ -1,0 +1,129 @@
+package editor
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// withPrefs gives the test its own prefs.json and puts appPrefs back after.
+func withPrefs(t *testing.T) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	saved := appPrefs
+	appPrefs.Shortcuts = nil
+	t.Cleanup(func() { appPrefs = saved })
+}
+
+func TestShortcutAcceleratorsRoundTrip(t *testing.T) {
+	for key := range keyNames {
+		for _, mods := range []ui.Modifiers{0, ui.Cmd, ui.Cmd | ui.Shift | ui.Alt, ui.Alt | ui.Shift} {
+			sc := shortcut{key: key, mods: mods}
+			got, err := parseShortcut(sc.accelerator())
+			if err != nil || got != sc {
+				t.Fatalf("%q parsed as %+v, %v; want %+v", sc.accelerator(), got, err, sc)
+			}
+		}
+	}
+	for _, bad := range []string{"", "Ctrl+K", "CmdOrCtrl+Escape", "Shift+"} {
+		if _, err := parseShortcut(bad); err == nil {
+			t.Errorf("%q parsed", bad)
+		}
+	}
+}
+
+func TestChosenShortcutReplacesTheDefaults(t *testing.T) {
+	withPrefs(t)
+	dup := commandByID("duplicate")
+	j := cmdShiftKey(ui.KeyJ)
+	if err := setShortcut(dup, &j); err != nil {
+		t.Fatal(err)
+	}
+	if c := keyCommand(ui.InputEvent{Key: ui.KeyJ, Mods: ui.Cmd | ui.Shift}); c != dup {
+		t.Errorf("⌘⇧J runs %v, want duplicate", c)
+	}
+	if c := keyCommand(ui.InputEvent{Key: ui.KeyD, Mods: ui.Cmd}); c != nil {
+		t.Errorf("⌘D still runs %s", c.id)
+	}
+	if !strings.Contains(shortcutReference(), j.String()+" duplicate") {
+		t.Error("shortcut help does not show the new key")
+	}
+
+	appPrefs.Shortcuts = nil
+	loadPrefs()
+	if appPrefs.Shortcuts["duplicate"] != "CmdOrCtrl+Shift+J" {
+		t.Errorf("saved shortcuts = %v", appPrefs.Shortcuts)
+	}
+
+	if err := setShortcut(dup, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := appPrefs.Shortcuts["duplicate"]; ok || keyCommand(ui.InputEvent{Key: ui.KeyD, Mods: ui.Cmd}) != dup {
+		t.Error("reset did not give duplicate back ⌘D")
+	}
+}
+
+func TestShortcutTakenElsewhereIsRefused(t *testing.T) {
+	withPrefs(t)
+	group := commandByID("group")
+	for _, tc := range []struct {
+		sc   shortcut
+		want string
+	}{
+		{cmdKey(ui.KeyD), "used by Duplicate"},
+		{plain(ui.KeyV), "used by Select Tool"},
+		{cmdKey(ui.KeyB), "used by Bold"},
+		{cmdKey(ui.Key3), "used by Switch project"},
+		{plain(ui.KeyZ), "used by Zoom (hold Z)"},
+	} {
+		err := setShortcut(group, &tc.sc)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want %q", tc.sc, err, tc.want)
+		}
+	}
+	if len(appPrefs.Shortcuts) != 0 {
+		t.Errorf("refused shortcuts were saved: %v", appPrefs.Shortcuts)
+	}
+
+	// Resetting to a default another command has taken since is refused too.
+	dup := commandByID("duplicate")
+	j := cmdKey(ui.KeyJ)
+	if err := setShortcut(dup, &j); err != nil {
+		t.Fatal(err)
+	}
+	d := cmdKey(ui.KeyD)
+	if err := setShortcut(group, &d); err != nil {
+		t.Fatal(err)
+	}
+	if err := setShortcut(dup, nil); err == nil || !strings.Contains(err.Error(), "used by Group") {
+		t.Errorf("reset err = %v", err)
+	}
+}
+
+func TestSettingsRecordsAShortcut(t *testing.T) {
+	withPrefs(t)
+	s := &settingsWindow{}
+	tt := ui.NewTester(s.view, 560, 6000)
+	if err := tt.Click("Change shortcut for Duplicate"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyG)
+	if !tt.HasText(cmdKey(ui.KeyG).String() + " is used by Group") {
+		t.Fatalf("no conflict shown; texts %q", tt.Texts())
+	}
+	tt.Key(ui.Cmd|ui.Alt, ui.KeyJ)
+	if got := appPrefs.Shortcuts["duplicate"]; got != "CmdOrCtrl+Alt+J" {
+		t.Fatalf("duplicate saved as %q", got)
+	}
+	if !tt.HasText(cmdAltKey(ui.KeyJ).String()) {
+		t.Error("the new shortcut is not shown")
+	}
+	if err := tt.Click("Reset shortcut for Duplicate"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := appPrefs.Shortcuts["duplicate"]; ok {
+		t.Error("reset kept the chosen shortcut")
+	}
+}

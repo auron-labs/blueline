@@ -1,0 +1,275 @@
+package editor
+
+// keybindings.go: the keys people choose for commands in Settings, saved in
+// prefs.json as menu accelerators by command id.
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"runtime"
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+// keyNames spells the keys a shortcut can use as menu accelerators do.
+var keyNames = func() map[ui.Key]string {
+	names := map[ui.Key]string{
+		ui.KeyMinus: "-", ui.KeyEqual: "=", ui.KeyComma: ",", ui.KeyPeriod: ".", ui.KeySlash: "/",
+		ui.KeySemicolon: ";", ui.KeyQuote: "'", ui.KeyBracketLeft: "[", ui.KeyBracketRight: "]",
+		ui.KeyBackslash: "\\", ui.KeyBackquote: "`",
+	}
+	for k := ui.KeyA; k <= ui.KeyZ; k++ {
+		names[k] = string(rune('A' + k - ui.KeyA))
+	}
+	for k := ui.Key0; k <= ui.Key9; k++ {
+		names[k] = string(rune('0' + k - ui.Key0))
+	}
+	for k := ui.KeyF1; k <= ui.KeyF12; k++ {
+		names[k] = "F" + strconv.Itoa(int(k-ui.KeyF1)+1)
+	}
+	return names
+}()
+
+var acceleratorMods = [...]struct {
+	mod  ui.Modifiers
+	name string
+}{{ui.Cmd, "CmdOrCtrl"}, {ui.Shift, "Shift"}, {ui.Alt, "Alt"}}
+
+func (sc shortcut) accelerator() string {
+	var b strings.Builder
+	for _, m := range acceleratorMods {
+		if sc.mods&m.mod != 0 {
+			b.WriteString(m.name + "+")
+		}
+	}
+	return b.String() + keyNames[sc.key]
+}
+
+func parseShortcut(acc string) (shortcut, error) {
+	parts := strings.Split(acc, "+")
+	name := parts[len(parts)-1]
+	var sc shortcut
+	for _, p := range parts[:len(parts)-1] {
+		i := 0
+		for i < len(acceleratorMods) && acceleratorMods[i].name != p {
+			i++
+		}
+		if i == len(acceleratorMods) {
+			return sc, fmt.Errorf("unknown modifier %q in shortcut %q", p, acc)
+		}
+		sc.mods |= acceleratorMods[i].mod
+	}
+	for k, n := range keyNames {
+		if n == name {
+			sc.key = k
+			return sc, nil
+		}
+	}
+	return sc, fmt.Errorf("unknown key %q in shortcut %q", name, acc)
+}
+
+// String is the shortcut as menus show it: "⌥⇧⌘K" on macOS and
+// "Ctrl+Alt+Shift+K" elsewhere.
+func (sc shortcut) String() string {
+	var b strings.Builder
+	if runtime.GOOS == "darwin" {
+		for _, m := range [...]struct {
+			mod  ui.Modifiers
+			name string
+		}{{ui.Alt, "⌥"}, {ui.Shift, "⇧"}, {ui.Cmd, "⌘"}} {
+			if sc.mods&m.mod != 0 {
+				b.WriteString(m.name)
+			}
+		}
+		return b.String() + keyNames[sc.key]
+	}
+	for _, m := range [...]struct {
+		mod  ui.Modifiers
+		name string
+	}{{ui.Cmd, "Ctrl+"}, {ui.Alt, "Alt+"}, {ui.Shift, "Shift+"}} {
+		if sc.mods&m.mod != 0 {
+			b.WriteString(m.name)
+		}
+	}
+	return b.String() + keyNames[sc.key]
+}
+
+// fixedShortcut is a key Blueline uses outside the command list, which no
+// command may take.
+type fixedShortcut struct {
+	sc   shortcut
+	name string
+}
+
+var fixedShortcuts = func() []fixedShortcut {
+	fixed := make([]fixedShortcut, 0, 10+len(projectKeys))
+	fixed = append(fixed,
+		fixedShortcut{cmdKey(ui.KeyN), "New design"},
+		fixedShortcut{cmdKey(ui.KeyO), "Open"},
+		fixedShortcut{cmdKey(ui.KeyS), "Save"},
+		fixedShortcut{cmdShiftKey(ui.KeyS), "Save as"},
+		fixedShortcut{cmdShiftKey(ui.KeyW), "Close Window"},
+		fixedShortcut{cmdKey(ui.KeyQ), "Quit"},
+		fixedShortcut{cmdKey(ui.KeyM), "Minimize"},
+		fixedShortcut{cmdKey(ui.KeyH), "Hide Blueline"},
+		fixedShortcut{ignoring(plain(ui.KeyZ), ui.Alt), "Zoom (hold Z)"},
+		fixedShortcut{ignoring(plain(ui.KeyX), ui.Shift|ui.Alt), "Split path (while editing a path)"},
+	)
+	for _, k := range projectKeys {
+		fixed = append(fixed, fixedShortcut{cmdKey(k), "Switch project"})
+	}
+	return fixed
+}()
+
+// shortcuts are the command's keys: the one chosen in Settings, else its
+// defaults.
+func (c *command) shortcuts() []shortcut {
+	if acc, ok := appPrefs.Shortcuts[c.id]; ok {
+		sc, _ := parseShortcut(acc) // prefs.json is validated as it loads
+		return []shortcut{sc}
+	}
+	return c.keys
+}
+
+// shortcutText is the command's keys as Settings and the shortcut help show
+// them, or "" when it has none.
+func shortcutText(c *command) string {
+	keys := c.shortcuts()
+	parts := make([]string, 0, len(keys))
+	for _, sc := range keys {
+		parts = append(parts, sc.String())
+	}
+	return strings.Join(parts, ", ")
+}
+
+// commandShortcut shows the command's first key by a popover menu item.
+func commandShortcut(item *ui.MenuItem, id string) *ui.MenuItem {
+	if keys := commandByID(id).shortcuts(); len(keys) > 0 {
+		item.Shortcut(keys[0].mods, keys[0].key)
+	}
+	return item
+}
+
+func commandByID(id string) *command {
+	for i := range commands {
+		if commands[i].id == id {
+			return &commands[i]
+		}
+	}
+	return nil
+}
+
+// setShortcut gives the command sc, or its defaults when sc is nil, unless a
+// key is already taken. It updates the menus and any system-wide shortcut.
+func setShortcut(c *command, sc *shortcut) error {
+	keys := c.keys
+	if sc != nil {
+		keys = []shortcut{*sc}
+	}
+	for _, k := range keys {
+		if err := shortcutTaken(c, k); err != nil {
+			return err
+		}
+	}
+	old, had := appPrefs.Shortcuts[c.id]
+	save := func(acc string, custom bool) {
+		if custom {
+			if appPrefs.Shortcuts == nil {
+				appPrefs.Shortcuts = map[string]string{}
+			}
+			appPrefs.Shortcuts[c.id] = acc
+		} else {
+			delete(appPrefs.Shortcuts, c.id)
+		}
+	}
+	unregisterGlobal(c)
+	if sc != nil && (len(c.keys) != 1 || c.keys[0] != *sc) {
+		save(sc.accelerator(), true)
+	} else {
+		save("", false)
+	}
+	if err := registerGlobal(c); err != nil {
+		save(old, had)
+		if again := registerGlobal(c); again != nil {
+			slog.Warn("restore system-wide shortcut", "command", c.id, "error", again)
+		}
+		return fmt.Errorf("another app is using %s", keys[0])
+	}
+	appPrefs.save()
+	setAppMenu()
+	return nil
+}
+
+// shortcutTaken reports which command or fixed key a press of sc already
+// goes to. The modifiers a default ignores make it lenient, not a claim on
+// those chords, so only sc's own chord is checked.
+func shortcutTaken(c *command, sc shortcut) error {
+	press := ui.InputEvent{Key: sc.key, Mods: sc.mods}
+	for i := range commands {
+		other := &commands[i]
+		if other == c {
+			continue
+		}
+		for _, k := range other.shortcuts() {
+			if k.matches(press) {
+				return fmt.Errorf("%s is used by %s", sc, strings.TrimSuffix(other.label, "…"))
+			}
+		}
+	}
+	for _, f := range fixedShortcuts {
+		if f.sc.matches(press) {
+			return fmt.Errorf("%s is used by %s", sc, f.name)
+		}
+	}
+	return nil
+}
+
+// registerGlobal binds a global command's key system-wide, so it works
+// while another app is in front. It does the command in the design the app
+// window shows.
+func registerGlobal(c *command) error {
+	keys := c.shortcuts()
+	if !c.global || len(keys) == 0 {
+		return nil
+	}
+	err := mygo.GlobalShortcut.Register(keys[0].accelerator(), func() {
+		if appWindow != nil {
+			commandFromMenu(appWindow.win, func(cv *canvas) { c.run(cv, nil) })
+		}
+	})
+	if err != nil {
+		return fmt.Errorf("register %s: %w", keys[0].accelerator(), err)
+	}
+	return nil
+}
+
+func unregisterGlobal(c *command) {
+	if keys := c.shortcuts(); c.global && len(keys) > 0 {
+		mygo.GlobalShortcut.Unregister(keys[0].accelerator())
+	}
+}
+
+// registerGlobalShortcuts binds every global command at launch. A key
+// another app holds leaves that command to its menu item.
+func registerGlobalShortcuts() {
+	for i := range commands {
+		if err := registerGlobal(&commands[i]); err != nil {
+			slog.Warn("system-wide shortcut unavailable", "command", commands[i].id, "error", err)
+		}
+	}
+}
+
+// validShortcuts checks the shortcuts read from prefs.json.
+func validShortcuts(m map[string]string) error {
+	var errs []error
+	for id, acc := range m {
+		if _, err := parseShortcut(acc); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", id, err))
+		}
+	}
+	return errors.Join(errs...)
+}

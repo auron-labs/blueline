@@ -52,7 +52,7 @@ func TestImportCaptureAtLogicalSize(t *testing.T) {
 	if err := os.WriteFile(path, withDPI(t, 144), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s.importCapture(path)
+	s.importCapture(path, 2)
 	sel := s.SelectionNodes()
 	if len(sel) != 1 {
 		t.Fatalf("selection = %d nodes", len(sel))
@@ -69,7 +69,7 @@ func TestImportCaptureAtLogicalSize(t *testing.T) {
 		t.Errorf("size %vx%v, want logical 100x50", w, h)
 	}
 
-	s.importCapture(filepath.Join(t.TempDir(), "cancelled.png")) // no file: no-op
+	s.importCapture(filepath.Join(t.TempDir(), "cancelled.png"), 1) // no file: no-op
 	if s.Status != "" {
 		t.Errorf("cancel set status %q", s.Status)
 	}
@@ -83,7 +83,7 @@ func TestImportCaptureDoesNotStack(t *testing.T) {
 	}
 	seen := map[[2]float64]bool{}
 	for range 3 {
-		s.importCapture(path)
+		s.importCapture(path, 2)
 		n := s.SelectionNodes()[0].Node
 		at := [2]float64{n.NumOr("x", 0), n.NumOr("y", 0)}
 		if seen[at] {

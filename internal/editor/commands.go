@@ -32,37 +32,21 @@ func (sc shortcut) matches(ev ui.InputEvent) bool {
 	return true
 }
 
-func (sc shortcut) accelerator() string {
-	var parts []string
-	if sc.mods&ui.Cmd != 0 {
-		parts = append(parts, "CmdOrCtrl")
-	}
-	if sc.mods&ui.Shift != 0 {
-		parts = append(parts, "Shift")
-	}
-	if sc.mods&ui.Alt != 0 {
-		parts = append(parts, "Alt")
-	}
-	switch {
-	case sc.key >= ui.KeyA && sc.key <= ui.KeyZ:
-		parts = append(parts, string(rune('A'+sc.key-ui.KeyA)))
-	case sc.key == ui.KeyComma:
-		parts = append(parts, ",")
-	default:
-		panic("shortcut has no menu accelerator spelling")
-	}
-	return strings.Join(parts, "+")
-}
-
 // command is one user action reachable from the menu, the keyboard or both.
-// A command with a label appears in the menu; its first key is the menu
-// accelerator. Commands with a window action instead of run are menu-only.
+// label names it in the menu and Settings; keys are its default shortcuts,
+// which Settings can replace, and the first is the menu accelerator.
+// Commands with a window action instead of run are menu-only. try is run for
+// a command that applies only to some selections: it reports whether it did
+// anything, and the key goes on to the canvas when it did not. A global
+// command's key works while another app is in front.
 type command struct {
 	id     string
 	label  string
 	keys   []shortcut
 	run    func(cv *canvas, c *ui.Context)
+	try    func(cv *canvas) bool
 	window func(w *mygo.Window)
+	global bool
 }
 
 func plain(key ui.Key) shortcut       { return shortcut{key: key} }
@@ -79,18 +63,19 @@ func ignoring(sc shortcut, m ui.Modifiers) shortcut { sc.ignore = m; return sc }
 var commands []command
 
 func init() { //nolint:gochecknoinits // the closures refer back to commands through the key-handling call graph
-	commands = []command{
+	commands = append(toolCommands(), textCommands...)
+	commands = append(commands, []command{
 		{
-			id: "present", keys: []shortcut{ignoring(plain(ui.KeyF5), ui.Cmd|anyMods)},
+			id: "present", label: "Present", keys: []shortcut{ignoring(plain(ui.KeyF5), ui.Cmd|anyMods)},
 			run: func(cv *canvas, _ *ui.Context) { cv.startPresent() },
 		},
 
 		{
-			id: "undo", keys: []shortcut{ignoring(cmdKey(ui.KeyZ), ui.Alt)},
+			id: "undo", label: "Undo", keys: []shortcut{ignoring(cmdKey(ui.KeyZ), ui.Alt)},
 			run: func(cv *canvas, _ *ui.Context) { cv.WS.Undo() },
 		},
 		{
-			id: "redo", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyZ), ui.Alt), ignoring(cmdKey(ui.KeyY), anyMods)},
+			id: "redo", label: "Redo", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyZ), ui.Alt), ignoring(cmdKey(ui.KeyY), anyMods)},
 			run: func(cv *canvas, _ *ui.Context) { cv.WS.Redo() },
 		},
 		{
@@ -98,23 +83,23 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 			run: func(cv *canvas, _ *ui.Context) { cv.startCompare() },
 		},
 		{
-			id: "selectAll", keys: []shortcut{ignoring(cmdKey(ui.KeyA), ui.Shift)},
+			id: "selectAll", label: "Select All", keys: []shortcut{ignoring(cmdKey(ui.KeyA), ui.Shift)},
 			run: func(cv *canvas, _ *ui.Context) { cv.selectAll() },
 		},
 		{
-			id: "copy", keys: []shortcut{cmdKey(ui.KeyC)},
+			id: "copy", label: "Copy", keys: []shortcut{cmdKey(ui.KeyC)},
 			run: func(cv *canvas, _ *ui.Context) { cv.copySelection(false) },
 		},
 		{
-			id: "cut", keys: []shortcut{ignoring(cmdKey(ui.KeyX), ui.Shift)},
+			id: "cut", label: "Cut", keys: []shortcut{ignoring(cmdKey(ui.KeyX), ui.Shift)},
 			run: func(cv *canvas, _ *ui.Context) { cv.copySelection(true) },
 		},
 		{
-			id: "paste", keys: []shortcut{cmdKey(ui.KeyV)},
+			id: "paste", label: "Paste", keys: []shortcut{cmdKey(ui.KeyV)},
 			run: func(cv *canvas, c *ui.Context) { cv.pasteAtSelection(c) },
 		},
 		{
-			id: "pasteReplace", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyR), ui.Alt)},
+			id: "pasteReplace", label: "Paste to Replace", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyR), ui.Alt)},
 			run: func(cv *canvas, c *ui.Context) { cv.paste(c, true) },
 		},
 		{
@@ -170,135 +155,154 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 		},
 
 		{
-			id: "duplicate", keys: []shortcut{ignoring(cmdKey(ui.KeyD), ui.Shift)},
+			id: "duplicate", label: "Duplicate", keys: []shortcut{ignoring(cmdKey(ui.KeyD), ui.Shift)},
 			run: func(cv *canvas, _ *ui.Context) { cv.duplicate() },
 		},
 		{
-			id: "wrapFrame", keys: []shortcut{ignoring(cmdAltKey(ui.KeyG), ui.Shift)},
+			id: "wrapFrame", label: "Wrap in Frame", keys: []shortcut{ignoring(cmdAltKey(ui.KeyG), ui.Shift)},
 			run: func(cv *canvas, _ *ui.Context) { cv.wrapFrame() },
 		},
 		{
-			id: "group", keys: []shortcut{cmdKey(ui.KeyG)},
+			id: "group", label: "Group", keys: []shortcut{cmdKey(ui.KeyG)},
 			run: func(cv *canvas, _ *ui.Context) { cv.groupSelection() },
 		},
 		{
-			id: "ungroup", keys: []shortcut{cmdShiftKey(ui.KeyG)},
+			id: "ungroup", label: "Ungroup", keys: []shortcut{cmdShiftKey(ui.KeyG)},
 			run: func(cv *canvas, _ *ui.Context) { cv.ungroup() },
 		},
 		{
-			id: "createComponent", keys: []shortcut{ignoring(cmdAltKey(ui.KeyK), ui.Shift)},
+			id: "createComponent", label: "Create Component", keys: []shortcut{ignoring(cmdAltKey(ui.KeyK), ui.Shift)},
 			run: func(cv *canvas, _ *ui.Context) { cv.createComponent() },
 		},
 		{
-			id: "detachInstance", keys: []shortcut{ignoring(cmdAltKey(ui.KeyX), ui.Shift)},
+			id: "detachInstance", label: "Detach Instance", keys: []shortcut{ignoring(cmdAltKey(ui.KeyX), ui.Shift)},
 			run: func(cv *canvas, _ *ui.Context) { cv.detachInstance() },
 		},
 		{
-			id: "replaceInsideInstance", keys: []shortcut{{key: ui.KeyR, mods: ui.Shift | ui.Alt}},
+			id: "replaceInsideInstance", label: "Replace Inside Instance", keys: []shortcut{{key: ui.KeyR, mods: ui.Shift | ui.Alt}},
 			run: func(cv *canvas, c *ui.Context) { cv.replaceInsideInstance(c.Services().ReadClipboard()) },
 		},
 		{
-			id: "bringForward", keys: []shortcut{ignoring(plain(ui.KeyBracketRight), ui.Cmd|anyMods)},
+			id: "bringForward", label: "Bring Forward", keys: []shortcut{ignoring(plain(ui.KeyBracketRight), ui.Cmd|anyMods)},
 			run: func(cv *canvas, _ *ui.Context) { cv.reorder(1) },
 		},
 		{
-			id: "sendBackward", keys: []shortcut{ignoring(plain(ui.KeyBracketLeft), ui.Cmd|anyMods)},
+			id: "sendBackward", label: "Send Backward", keys: []shortcut{ignoring(plain(ui.KeyBracketLeft), ui.Cmd|anyMods)},
 			run: func(cv *canvas, _ *ui.Context) { cv.reorder(-1) },
 		},
 
 		{
-			id: "autoLayout", keys: []shortcut{shiftKey(ui.KeyA)},
+			id: "autoLayout", label: "Add Auto Layout", keys: []shortcut{shiftKey(ui.KeyA)},
 			run: func(cv *canvas, _ *ui.Context) { cv.setFlex(true) },
 		},
 		{
-			id: "removeAutoLayout", keys: []shortcut{ignoring(shortcut{key: ui.KeyA, mods: ui.Shift | ui.Alt}, ui.Cmd)},
+			id: "removeAutoLayout", label: "Remove Auto Layout", keys: []shortcut{ignoring(shortcut{key: ui.KeyA, mods: ui.Shift | ui.Alt}, ui.Cmd)},
 			run: func(cv *canvas, _ *ui.Context) { cv.setFlex(false) },
 		},
 		{
-			id: "flipHorizontal", keys: []shortcut{ignoring(shiftKey(ui.KeyH), ui.Alt)},
+			id: "flipHorizontal", label: "Flip Horizontal", keys: []shortcut{ignoring(shiftKey(ui.KeyH), ui.Alt)},
 			run: func(cv *canvas, _ *ui.Context) { cv.flip(true) },
 		},
 		{
-			id: "flipVertical", keys: []shortcut{ignoring(shiftKey(ui.KeyV), ui.Alt)},
+			id: "flipVertical", label: "Flip Vertical", keys: []shortcut{ignoring(shiftKey(ui.KeyV), ui.Alt)},
 			run: func(cv *canvas, _ *ui.Context) { cv.flip(false) },
 		},
 		{
-			id: "alignTop", keys: []shortcut{ignoring(altKey(ui.KeyW), ui.Shift)},
+			id: "alignTop", label: "Align Top", keys: []shortcut{ignoring(altKey(ui.KeyW), ui.Shift)},
 			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("top") },
 		},
 		{
-			id: "alignLeft", keys: []shortcut{altKey(ui.KeyA)},
+			id: "alignLeft", label: "Align Left", keys: []shortcut{altKey(ui.KeyA)},
 			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("left") },
 		},
 		{
-			id: "alignBottom", keys: []shortcut{ignoring(altKey(ui.KeyS), ui.Shift)},
+			id: "alignBottom", label: "Align Bottom", keys: []shortcut{ignoring(altKey(ui.KeyS), ui.Shift)},
 			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("bottom") },
 		},
 		{
-			id: "alignRight", keys: []shortcut{ignoring(altKey(ui.KeyD), ui.Shift)},
+			id: "alignRight", label: "Align Right", keys: []shortcut{ignoring(altKey(ui.KeyD), ui.Shift)},
 			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("right") },
 		},
 		{
-			id: "alignHCenter", keys: []shortcut{altKey(ui.KeyH)},
+			id: "alignHCenter", label: "Align Horizontal Centres", keys: []shortcut{altKey(ui.KeyH)},
 			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("hcenter") },
 		},
 		{
-			id: "alignVCenter", keys: []shortcut{altKey(ui.KeyV)},
+			id: "alignVCenter", label: "Align Vertical Centres", keys: []shortcut{altKey(ui.KeyV)},
 			run: func(cv *canvas, _ *ui.Context) { cv.alignSelection("vcenter") },
 		},
 
 		{
-			id: "zoomFitAll", keys: []shortcut{ignoring(shiftKey(ui.Key1), ui.Cmd|ui.Alt)},
+			id: "zoomFitAll", label: "Zoom to Fit", keys: []shortcut{ignoring(shiftKey(ui.Key1), ui.Cmd|ui.Alt)},
 			run: func(cv *canvas, _ *ui.Context) { cv.zoomFitAll() },
 		},
 		{
-			id: "zoomFitSelection", keys: []shortcut{ignoring(shiftKey(ui.Key2), ui.Cmd|ui.Alt)},
+			id: "zoomFitSelection", label: "Zoom to Selection", keys: []shortcut{ignoring(shiftKey(ui.Key2), ui.Cmd|ui.Alt)},
 			run: func(cv *canvas, _ *ui.Context) { cv.zoomFitSel() },
 		},
 		{
-			id: "zoomActual", keys: []shortcut{ignoring(cmdKey(ui.Key0), anyMods)},
+			id: "zoomActual", label: "Zoom to 100%", keys: []shortcut{ignoring(cmdKey(ui.Key0), anyMods)},
 			run: func(cv *canvas, _ *ui.Context) { cv.zoomCentre(1 / cv.zoom) },
 		},
 		{
-			id: "zoomIn", keys: []shortcut{ignoring(cmdKey(ui.KeyEqual), anyMods)},
+			id: "zoomIn", label: "Zoom In", keys: []shortcut{ignoring(cmdKey(ui.KeyEqual), anyMods)},
 			run: func(cv *canvas, _ *ui.Context) { cv.zoomCentre(math.Exp(0.2)) },
 		},
 		{
-			id: "zoomOut", keys: []shortcut{ignoring(cmdKey(ui.KeyMinus), anyMods)},
+			id: "zoomOut", label: "Zoom Out", keys: []shortcut{ignoring(cmdKey(ui.KeyMinus), anyMods)},
 			run: func(cv *canvas, _ *ui.Context) { cv.zoomCentre(1 / math.Exp(0.2)) },
 		},
 
 		{
-			id: "pixelGrid", keys: []shortcut{ignoring(cmdKey(ui.KeyQuote), ui.Alt)},
+			id: "pixelGrid", label: "Pixel Grid", keys: []shortcut{ignoring(cmdKey(ui.KeyQuote), ui.Alt)},
 			run: func(_ *canvas, _ *ui.Context) {
 				appPrefs.PixelGrid = !appPrefs.PixelGrid
 				appPrefs.save()
 			},
 		},
 		{
-			id: "snapToPixel", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyQuote), ui.Alt)},
+			id: "snapToPixel", label: "Snap to Pixel", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyQuote), ui.Alt)},
 			run: func(cv *canvas, _ *ui.Context) {
 				appPrefs.SnapPixel = !appPrefs.SnapPixel
 				appPrefs.save()
 				cv.Status = map[bool]string{true: "Snap to pixel on", false: "Snap to pixel off"}[appPrefs.SnapPixel]
 			},
 		},
-	}
+	}...)
 	if captureSupported {
 		commands = append(commands, command{
-			id: "captureWindow", label: "Capture Window…", keys: []shortcut{cmdShiftKey(ui.KeyI)},
+			id: "captureWindow", label: "Capture Window…", keys: []shortcut{captureKey}, global: captureGlobal,
 			run: func(cv *canvas, _ *ui.Context) { cv.captureWindow() },
 		})
 	}
 }
 
+// toolCommands choose each tool by its key.
+func toolCommands() []command {
+	tools := make([]command, len(toolOrder))
+	for i, t := range toolOrder {
+		tools[i] = command{
+			id: "tool." + strings.ToLower(t.label), label: t.label + " Tool", keys: []shortcut{plain(t.key)},
+			run: func(cv *canvas, _ *ui.Context) {
+				if cv.pen.active() {
+					cv.commitPen()
+				}
+				cv.chooseTool(t.kind)
+			},
+		}
+	}
+	return tools
+}
+
+// keyCommand is the command a key press in the canvas runs. Global commands
+// take their key before it reaches the window.
 func keyCommand(ev ui.InputEvent) *command {
 	for i := range commands {
 		c := &commands[i]
-		if c.run == nil {
+		if c.run == nil && c.try == nil || c.global {
 			continue
 		}
-		for _, sc := range c.keys {
+		for _, sc := range c.shortcuts() {
 			if sc.matches(ev) {
 				return c
 			}
@@ -314,8 +318,8 @@ func menuItem(id string) *mygo.MenuItem {
 			continue
 		}
 		item := &mygo.MenuItem{Label: c.label}
-		if len(c.keys) > 0 {
-			item.Accelerator = c.keys[0].accelerator()
+		if keys := c.shortcuts(); len(keys) > 0 {
+			item.Accelerator = keys[0].accelerator()
 		}
 		if c.window != nil {
 			item.Click = func(_ *mygo.MenuItem, w *mygo.Window) { c.window(w) }

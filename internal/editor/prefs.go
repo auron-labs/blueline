@@ -39,6 +39,8 @@ type prefs struct {
 	Skills       []string               // SKILL.md files the person added to the Agent composer
 
 	DebugLogging bool // write agent protocol traffic and other detail to the log
+
+	Shortcuts map[string]string // accelerator chosen in Settings per command id
 }
 
 var (
@@ -57,6 +59,7 @@ var (
 	prefPinnedModels   = appsettings.NewKey[map[string][]string]("pinnedModels", nil, nil)
 	prefSkills         = appsettings.NewKey[[]string]("skills", nil, nil)
 	prefDebugLogging   = appsettings.NewKey("debugLogging", false, nil)
+	prefShortcuts      = appsettings.NewKey[map[string]string]("shortcuts", nil, validShortcuts)
 )
 
 // appPrefs holds the defaults until loadPrefs reads prefs.json.
@@ -100,7 +103,7 @@ func prefValues() (*appsettings.Values, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open prefs.json: %w", err)
 	}
-	values, err := appsettings.New(store, prefNudgeSmall, prefNudgeBig, prefWheelZoom, prefInvertWheel, prefSnapPixel, prefPixelGrid, prefReduceMotion, prefAppearance, prefSidebarWidth, prefInspectorWidth, prefDefaultAgent, prefAgentChoices, prefPinnedModels, prefSkills, prefDebugLogging)
+	values, err := appsettings.New(store, prefNudgeSmall, prefNudgeBig, prefWheelZoom, prefInvertWheel, prefSnapPixel, prefPixelGrid, prefReduceMotion, prefAppearance, prefSidebarWidth, prefInspectorWidth, prefDefaultAgent, prefAgentChoices, prefPinnedModels, prefSkills, prefDebugLogging, prefShortcuts)
 	if err != nil {
 		return nil, fmt.Errorf("define prefs: %w", err)
 	}
@@ -138,6 +141,7 @@ func loadPrefs() {
 		loadPref(ctx, values, prefPinnedModels, &p.PinnedModels),
 		loadPref(ctx, values, prefSkills, &p.Skills),
 		loadPref(ctx, values, prefDebugLogging, &p.DebugLogging),
+		loadPref(ctx, values, prefShortcuts, &p.Shortcuts),
 	)
 	if err != nil {
 		logging.ReportUnexpected(ctx, slog.Default(), "loadPrefs", "editor", fmt.Errorf("read prefs.json: %w", err))
@@ -169,6 +173,7 @@ func (p *prefs) save() {
 		savePref(ctx, values, prefPinnedModels, p.PinnedModels),
 		savePref(ctx, values, prefSkills, p.Skills),
 		savePref(ctx, values, prefDebugLogging, p.DebugLogging),
+		savePref(ctx, values, prefShortcuts, p.Shortcuts),
 	)
 	if err != nil {
 		logging.ReportUnexpected(ctx, slog.Default(), "prefs.save", "editor", fmt.Errorf("save prefs.json: %w", err))

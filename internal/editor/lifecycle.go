@@ -149,6 +149,35 @@ func Run(notice string) error {
 	})
 	moveLegacyHistory()
 
+	setAppMenu()
+
+	startToolHost()
+
+	mygo.App.OnDidBecomeActive(func() {
+		clearAgentBadge()
+		clearSeenReply()
+	})
+	// The click that launched the app arrives before it is ready for windows.
+	mygo.App.OnNotificationClick(func(id string) {
+		mygo.App.WhenReady(func() { openNotification(id) })
+	})
+	// Designs restored or opened at launch arrive after the window, and
+	// show in place of Home.
+	mygo.App.WhenReady(func() {
+		openAppWindow()
+		registerGlobalShortcuts()
+	})
+	err := mygo.App.Run()
+	agent.CloseAllSessions()
+	if err != nil {
+		return fmt.Errorf("run app: %w", err)
+	}
+	return nil
+}
+
+// setAppMenu installs the application menu, with the shortcuts chosen in
+// Settings.
+func setAppMenu() {
 	items := []*mygo.MenuItem{}
 	if runtime.GOOS == "darwin" {
 		items = append(items, &mygo.MenuItem{Role: mygo.RoleAppMenu})
@@ -156,15 +185,15 @@ func Run(notice string) error {
 	items = append(items,
 		&mygo.MenuItem{Role: mygo.RoleFileMenu, Submenu: fileMenu()},
 		&mygo.MenuItem{Role: mygo.RoleEditMenu, Submenu: []*mygo.MenuItem{
-			{Role: mygo.RoleUndo},
-			{Role: mygo.RoleRedo},
+			roleItem(mygo.RoleUndo, "undo"),
+			roleItem(mygo.RoleRedo, "redo"),
 			menuItem("compareBefore"),
 			{Type: mygo.MenuItemSeparator},
-			{Role: mygo.RoleCut},
-			{Role: mygo.RoleCopy},
-			{Role: mygo.RolePaste},
+			roleItem(mygo.RoleCut, "cut"),
+			roleItem(mygo.RoleCopy, "copy"),
+			roleItem(mygo.RolePaste, "paste"),
 			{Role: mygo.RoleDelete},
-			{Role: mygo.RoleSelectAll},
+			roleItem(mygo.RoleSelectAll, "selectAll"),
 			{Type: mygo.MenuItemSeparator},
 			menuItem("copyAsPNG"), menuItem("copyAsHTML"), menuItem("copyAsReact"), menuItem("copyAsTailwindReact"),
 			{Type: mygo.MenuItemSeparator},
@@ -181,26 +210,12 @@ func Run(notice string) error {
 		}},
 	)
 	mygo.App.SetMenu(mygo.NewMenu(items))
+}
 
-	startToolHost()
-
-	mygo.App.OnDidBecomeActive(func() {
-		clearAgentBadge()
-		clearSeenReply()
-	})
-	// The click that launched the app arrives before it is ready for windows.
-	mygo.App.OnNotificationClick(func(id string) {
-		mygo.App.WhenReady(func() { openNotification(id) })
-	})
-	// Designs restored or opened at launch arrive after the window, and
-	// show in place of Home.
-	mygo.App.WhenReady(func() { openAppWindow() })
-	err := mygo.App.Run()
-	agent.CloseAllSessions()
-	if err != nil {
-		return fmt.Errorf("run app: %w", err)
-	}
-	return nil
+// roleItem is a standard Edit menu item, with the shortcut chosen in Settings
+// for the command it sends, if any, in place of the system's.
+func roleItem(role mygo.MenuRole, id string) *mygo.MenuItem {
+	return &mygo.MenuItem{Role: role, Accelerator: appPrefs.Shortcuts[id]}
 }
 
 // fileMenu is mygo's File menu for documents, with Close closing the design

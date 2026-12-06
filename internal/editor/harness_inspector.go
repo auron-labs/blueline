@@ -72,6 +72,6 @@ func HarnessSettings() (view func(*ui.Context), cleanup func(), err error) {
 // HarnessShortcuts builds the keyboard shortcut window's content.
 func HarnessShortcuts() (view func(*ui.Context), cleanup func(), err error) {
 	appPrefs.Appearance = "dark"
-	rows := shortcutRows(shortcutReference)
+	rows := shortcutRows(shortcutReference())
 	return func(c *ui.Context) { shortcutsView(c, rows, func() {}) }, func() {}, nil
 }
