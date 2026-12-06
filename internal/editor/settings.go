@@ -202,8 +202,14 @@ func (s *settingsWindow) debugView(c *ui.Context, colors chromePalette) {
 				appPrefs.save()
 			})
 			ui.Row(c).Grow(1)
-			if path := applog.Path("blueline"); path != "" {
-				components.Button(c, "Show log", components.ButtonSecondary).OnClick(func() { mygo.Shell.ShowItemInFolder(path) })
+			// Open the folder rather than select the file: Explorer's /select
+			// switch is ignored by replacement file managers.
+			if dir, err := applog.Dir(); err == nil {
+				components.Button(c, "Show log", components.ButtonSecondary).OnClick(func() {
+					if err := mygo.Shell.OpenPath(dir); err != nil {
+						slog.Warn("open log folder", "dir", dir, "err", err)
+					}
+				})
 			}
 		})
 		components.Text(c, "Logs everything agents send and receive. The log grows quickly, so turn this off when you're done.").Wrap().FontSize(12).TextColor(colors.muted)
