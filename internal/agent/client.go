@@ -4,6 +4,7 @@ package agent
 // the open designs only through Blueline's MCP server, configured per invocation.
 
 import (
+	"blueline/internal/hideconsole"
 	"bytes"
 	"context"
 	"errors"
@@ -13,7 +14,6 @@ import (
 	_ "image/png"  // registers the PNG decoder for attached reference images
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -98,7 +98,7 @@ func runAgent(ctx context.Context, executable string, req Request) (string, erro
 		args = append(args, "resume", req.SessionID)
 	}
 	args = append(args, "-")
-	cmd := exec.CommandContext(ctx, executable, args...) //nolint:gosec // G204: runs the agent CLI the provider check resolved
+	cmd := hideconsole.CommandContext(ctx, executable, args...)
 	cmd.Dir, cmd.Stdin = req.Dir, strings.NewReader(req.text(resuming, true))
 	isolateAgentProcess(cmd)
 	var diagnostics cappedAgentLog

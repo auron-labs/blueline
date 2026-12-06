@@ -8,6 +8,7 @@ package agent
 // read-only apart from Blueline's own tools.
 
 import (
+	"blueline/internal/hideconsole"
 	"bufio"
 	"context"
 	"crypto/rand"
@@ -165,7 +166,7 @@ func startClaude(ctx context.Context, provider Provider, req Request, id string,
 	}
 	// The process outlives the turn that started it; stop ends it.
 	processCtx, stopProcess := context.WithCancel(context.WithoutCancel(ctx))
-	cmd := exec.CommandContext(processCtx, provider.executable, args...) //nolint:gosec // G204: runs the agent CLI the provider check resolved
+	cmd := hideconsole.CommandContext(processCtx, provider.executable, args...)
 	cmd.Dir = req.Dir
 	isolateAgentProcess(cmd)
 	s := &claudeSession{

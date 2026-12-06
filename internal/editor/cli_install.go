@@ -7,12 +7,12 @@ package editor
 
 import (
 	"blueline/internal/buildinfo"
+	"blueline/internal/hideconsole"
 	"blueline/internal/toolhost"
 	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -202,8 +202,7 @@ func sameFile(path string) bool {
 func runVersion(path string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), versionTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, path, "version")
-	hideConsole(cmd)
+	cmd := hideconsole.CommandContext(ctx, path, "version")
 	cmd.WaitDelay = 100 * time.Millisecond
 	out, err := cmd.Output()
 	if err != nil {

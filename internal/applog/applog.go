@@ -39,7 +39,7 @@ func Path(name string) string {
 
 // Start sends slog to name.log in Dir, rotated by size, and fatal crash output
 // to name-crash.log beside it, keeping the previous run's as name-crash.log.1.
-// In development both stay on stderr. It returns the function that puts them
+// Logs also go to stderr. In development the crash output stays there too. It returns the function that puts them
 // back on stderr. A log that cannot be opened leaves output on stderr.
 func Start(name string, dev bool) (stop func()) {
 	dir, err := Dir()
@@ -49,6 +49,9 @@ func Start(name string, dev bool) (stop func()) {
 	}
 	options := logging.DefaultOptions(dev, dir)
 	options.Filename = name + ".log"
+	// A development build is still a GUI process whose stderr goes nowhere
+	// on Windows and when launched from a desktop, so it logs to the file too.
+	options.Development = false
 	baseLevel = options.Level
 	level.Set(baseLevel)
 	// The handler writes everything; level, which SetDebug moves, decides what reaches it.

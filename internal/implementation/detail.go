@@ -5,6 +5,7 @@ package implementation
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/hideconsole"
 	"blueline/internal/projects"
 	"bufio"
 	"bytes"
@@ -12,7 +13,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -261,7 +261,7 @@ func baseCommit(root, file, hash string, matches func([]byte) bool) string {
 
 // git runs git in the project folder.
 func git(root string, stdin io.Reader, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(context.Background(), "git", args...) //nolint:gosec // fixed program; args are built here from git output and project paths
+	cmd := hideconsole.CommandContext(context.Background(), "git", args...)
 	cmd.Dir, cmd.Stdin = root, stdin
 	out, err := cmd.Output()
 	if err != nil {
