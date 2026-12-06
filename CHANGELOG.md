@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.3.0](https://github.com/auron-labs/blueline/compare/v0.2.0...v0.3.0) (2026-12-06)
+
+
+### Features
+
+* add video demo ([25afe71](https://github.com/auron-labs/blueline/commit/25afe71409a419a488421dad24bdb95903714ae7))
+* **agent:** add copy buttons and timestamps to messages ([b1b668e](https://github.com/auron-labs/blueline/commit/b1b668eb7f315ce6371cf78367457c70a8886f9d))
+* **ble:** detect repeated subtrees ([408068d](https://github.com/auron-labs/blueline/commit/408068d85367ce6e303e11e2164e7b2c57d5f563))
+* **editor:** allow rebinding keyboard shortcuts in settings ([20dd615](https://github.com/auron-labs/blueline/commit/20dd61545786e3afdf3a0a60839351a8f5e418c1))
+* **editor:** choose the canvas theme in Properties, per design or frame ([60ef5f4](https://github.com/auron-labs/blueline/commit/60ef5f418d5512b7b2ea59dc1d97e691239bc082))
+* **editor:** group screens on the canvas into sections ([4f82003](https://github.com/auron-labs/blueline/commit/4f820034e5d57e2b10ecd1e5a601ea2f2d09b6d0))
+* **editor:** open the notified project when a notification is clicked ([00cc25a](https://github.com/auron-labs/blueline/commit/00cc25a0f1809092f763f3cf90721220ca00aa6f))
+* **editor:** paste HTML snippets onto the canvas as layers ([bdcfd33](https://github.com/auron-labs/blueline/commit/bdcfd33c570c8135430e4406f776c103643fd8ba))
+* **editor:** rebuild the Assets sidebar to match its design ([226fe26](https://github.com/auron-labs/blueline/commit/226fe26bb95ac9f3672d195aa90317b23f013b16))
+* **editor:** shrink images pasted into the agent prompt ([fa6bfb8](https://github.com/auron-labs/blueline/commit/fa6bfb8c854cd18b7a4b75c9d871fd91fda7950e))
+* **implementation:** enable tracking by default ([3e06001](https://github.com/auron-labs/blueline/commit/3e0600179e06b1455eab10ce8aefc1ad03cbc3fa))
+* offer to repair ble file on corruption ([39a0985](https://github.com/auron-labs/blueline/commit/39a09853dd832b763c6c21c6ca73eed7ff48b0d4))
+* **settings:** add troubleshooting section with debug agent logging ([233d8e0](https://github.com/auron-labs/blueline/commit/233d8e004e9aba1c9c71d3203bd47edc8ad33e36))
+* **toolhost:** scan projects for component candidates ([e412014](https://github.com/auron-labs/blueline/commit/e4120144b7bc712bda67917c01efc35333ebc364))
+
+
+### Bug Fixes
+
+* **editor:** hide console window when probing cli version ([30440e4](https://github.com/auron-labs/blueline/commit/30440e404eb0624429759f1ded69b2308137936c))
+* **editor:** hold the paste size cap and shrink off the UI thread ([ddd6af0](https://github.com/auron-labs/blueline/commit/ddd6af0a717852e6fa5b07f86c78322c911ac453))
+* **editor:** keep selected container on right-click over its content ([7aa5a40](https://github.com/auron-labs/blueline/commit/7aa5a40d35767d663149bc834448558ec0bbfb5e))
+* **editor:** name a hovered screen only once ([9531b01](https://github.com/auron-labs/blueline/commit/9531b0168d612b78b038a7f8106f0a1f47854537))
+* **editor:** return nil when the app exits cleanly ([05cffa8](https://github.com/auron-labs/blueline/commit/05cffa85071575f088ba60b2e1d995b53dddcb54))
+* **extension:** make picking elements reliable ([1eeaa1b](https://github.com/auron-labs/blueline/commit/1eeaa1b340ed1f039c9cb67f3942ef704dd1c59c))
+* **extension:** make picking elements reliable ([013fcb8](https://github.com/auron-labs/blueline/commit/013fcb89e9e027ed4d2b1539a3b00c5dd1497487))
+* **extension:** match the popup to its design ([277a79c](https://github.com/auron-labs/blueline/commit/277a79c2eb7705f109ea568e6d6f6131666ca6e9))
+* **extension:** pick elements inside frames ([f957054](https://github.com/auron-labs/blueline/commit/f95705462a2ac4ee08dc8efa0f1a9a3d7cd43a86))
+* **extension:** pick elements inside frames ([3f8ef74](https://github.com/auron-labs/blueline/commit/3f8ef74b132cc9054214d846c2ae662260b7567b))
+* **extension:** pick elements with touch input ([10b675e](https://github.com/auron-labs/blueline/commit/10b675e8109d149a4f8e7847b7fb7de156712be4))
+* **extension:** pick elements with touch input ([b181039](https://github.com/auron-labs/blueline/commit/b1810396d30ebbb9fc3814b0d32f5427b29de50a))
+* **toolhost:** bound component candidate payloads ([cda2013](https://github.com/auron-labs/blueline/commit/cda2013a05d1e7db360ec4d6b8b44d953903b47b))
+* **toolhost:** key component scans by document identity ([cb59534](https://github.com/auron-labs/blueline/commit/cb59534d7d35f867570d9f8f748de84026068e98))
+
+
+### Performance Improvements
+
+* **ble:** tighten component variants ([7a2cf49](https://github.com/auron-labs/blueline/commit/7a2cf49ab2274c6abbacdcf60ffd90e4b83de774))
+* **editor:** index screen titles once per layout ([9fdc018](https://github.com/auron-labs/blueline/commit/9fdc01831142f60e0595d5acf7d352cd792de875))
+* speed up image/PDF export and canvas zoom on large designs ([35dfdc6](https://github.com/auron-labs/blueline/commit/35dfdc697bdd30354d740079cc162f2c0590f897))
+* speed up image/PDF export and canvas zoom on large designs ([bdf09a6](https://github.com/auron-labs/blueline/commit/bdf09a60b0ae9b5ddbf8f12cd173d3ec03c1274c))
+
 ## [0.2.0](https://github.com/auron-labs/blueline/compare/v0.1.0...v0.2.0) (2026-12-02)
 
 
