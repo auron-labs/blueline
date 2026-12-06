@@ -7,12 +7,12 @@ require (
 	github.com/MoeForge/moejs v0.1.1
 	github.com/auron-labs/harness-detect/packages/golang v0.6.0
 	github.com/auron-labs/mygo-framework/v2 v2.1.0
-	github.com/caelis-labs/acp-go-sdk v1.9.1
+	github.com/caelis-labs/acp-go-sdk v1.10.0
 	github.com/egoist/mygo v0.10.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-resty/resty/v2 v2.17.2
 	github.com/gofrs/flock v0.13.2
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/spf13/viper v1.21.0
