@@ -33,7 +33,7 @@ func (p *agentPanel) setProviders(providers []agent.Provider, err error) {
 	p.discoveryNotice = ""
 	switch {
 	case err != nil:
-		errorreport.Capture(err, "agentPanel.setProviders", "editor")
+		logging.ReportUnexpected(context.Background(), slog.Default(), "agentPanel.setProviders", "editor", err)
 		p.discoveryNotice = err.Error()
 	case len(providers) == 0 && inBrowser:
 		p.discoveryNotice = "No supported agents found on the computer serving Blueline. Install an ACP harness or adapter there, sign in with its CLI, then refresh."

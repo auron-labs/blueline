@@ -203,7 +203,12 @@ func startClaude(ctx context.Context, provider Provider, req Request, id string,
 // readLines forwards the process's output until it ends, then waits for the process.
 func (s *claudeSession) readLines(out io.Reader, cmd *exec.Cmd) {
 	defer close(s.done)
-	defer func() { s.exitErr = cmd.Wait() }()
+	defer func() {
+		s.exitErr = cmd.Wait()
+		if s.exitErr != nil {
+			slog.Warn("agent process exited", "provider", s.provider.Name, "error", s.exitErr, "stderr", s.stderr.String())
+		}
+	}()
 	defer close(s.lines)
 	reader := bufio.NewReaderSize(out, 64<<10)
 	for {
