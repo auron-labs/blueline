@@ -64,6 +64,11 @@ type editorWindow struct {
 	// home tells that the window shows Home in place of its design. It shows
 	// Home too while it has no design.
 	home bool
+	// settings tells that what the window shows in place of its design is
+	// Settings rather than Home. It matters only while home is true.
+	settings bool
+	// prefs is the state of the Settings page.
+	prefs settingsPage
 	// card is the workspace whose rail hover card is open.
 	card *workspace
 }
@@ -122,6 +127,7 @@ func openAppWindow() *editorWindow {
 	appWindow = w
 	w.win.OnClosed(func() {
 		appWindow = nil
+		w.prefs.agent.closed = true
 		for _, s := range w.spaces {
 			s.agent.stop()
 		}
@@ -162,11 +168,14 @@ func (w *editorWindow) view(c *ui.Context) {
 			w.titleBar(c)
 		}
 		ui.Column(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
-			if app != nil {
+			switch {
+			case app != nil:
 				app.view(c)
-				return
+			case w.settings:
+				w.settingsView(c)
+			default:
+				w.homeView(c)
 			}
-			w.homeView(c)
 		})
 	})
 }
@@ -191,8 +200,8 @@ func titleBarInsets(c *ui.Context) (left, right float32) {
 	return max(bar.Left, trafficLightsRight) + 16, bar.Right + 12
 }
 
-// titleBar is the window's title bar on Home, beside the window controls. An
-// editor has the header in its place.
+// titleBar is the window's title bar on Home and Settings, beside the window
+// controls. An editor has the header in its place.
 func (w *editorWindow) titleBar(c *ui.Context) {
 	p := appPalette(c)
 	left, right := titleBarInsets(c)
@@ -201,7 +210,11 @@ func (w *editorWindow) titleBar(c *ui.Context) {
 		ui.Box(c).Size(8, 8).Radius(2).Background(p.tertiary)
 		components.Text(c, "Blueline").FontSize(12).FontWeight(500).SingleLine()
 		components.Text(c, "/").FontSize(12).FontWeight(500).TextColor(p.tertiary)
-		components.Text(c, "Home").FontSize(12).FontWeight(500).TextColor(p.muted).SingleLine().MinWidth(0)
+		page := "Home"
+		if w.settings {
+			page = "Settings"
+		}
+		components.Text(c, page).FontSize(12).FontWeight(500).TextColor(p.muted).SingleLine().MinWidth(0)
 	})
 }
 
@@ -221,7 +234,7 @@ func (w *editorWindow) editor() *editorApp {
 // design's OnSelect.
 func (w *editorWindow) leaveHome() {
 	if w.home {
-		w.home = false
+		w.home, w.settings = false, false
 		w.retitle()
 	}
 }

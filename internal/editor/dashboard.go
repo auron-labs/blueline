@@ -64,7 +64,7 @@ type dashboard struct {
 // closed.
 func openDashboard() {
 	w := openAppWindow()
-	w.home = true
+	w.home, w.settings = true, false
 	w.dash.reload()
 	w.retitle()
 	w.win.Show()
