@@ -135,6 +135,15 @@ func (c *command) shortcuts() []shortcut {
 	return c.keys
 }
 
+// defaultShortcutText is the command's keys before Settings changed them.
+func defaultShortcutText(c *command) string {
+	parts := make([]string, 0, len(c.keys))
+	for _, sc := range c.keys {
+		parts = append(parts, sc.String())
+	}
+	return strings.Join(parts, ", ")
+}
+
 // shortcutText is the command's keys as Settings and the shortcut help show
 // them, or "" when it has none.
 func shortcutText(c *command) string {
@@ -204,6 +213,18 @@ func setShortcut(c *command, sc *shortcut) error {
 	return nil
 }
 
+// resetShortcuts gives every command its default keys at once, so that
+// commands which swapped keys do not each find the other's in the way.
+func resetShortcuts() {
+	for i := range commands {
+		unregisterGlobal(&commands[i])
+	}
+	appPrefs.Shortcuts = nil
+	registerGlobalShortcuts()
+	appPrefs.save()
+	setAppMenu()
+}
+
 // shortcutTaken reports which command or fixed key a press of sc already
 // goes to. The modifiers a default ignores make it lenient, not a claim on
 // those chords, so only sc's own chord is checked.
@@ -216,13 +237,13 @@ func shortcutTaken(c *command, sc shortcut) error {
 		}
 		for _, k := range other.shortcuts() {
 			if k.matches(press) {
-				return fmt.Errorf("%s is used by %s", sc, strings.TrimSuffix(other.label, "…"))
+				return fmt.Errorf("%s is already used by %s", sc, strings.TrimSuffix(other.label, "…"))
 			}
 		}
 	}
 	for _, f := range fixedShortcuts {
 		if f.sc.matches(press) {
-			return fmt.Errorf("%s is used by %s", sc, f.name)
+			return fmt.Errorf("%s is already used by %s", sc, f.name)
 		}
 	}
 	return nil

@@ -92,13 +92,6 @@ func (s *cliInstall) needsUpdate() bool {
 	return s.checked && s.err == nil && s.status.State == Mismatched
 }
 
-func (s *cliInstall) buttonLabel() string {
-	if s.status.State == NotInstalled {
-		return "Install"
-	}
-	return "Update"
-}
-
 // versionTimeout bounds running an installed copy to read its version.
 const versionTimeout = 2 * time.Second
 

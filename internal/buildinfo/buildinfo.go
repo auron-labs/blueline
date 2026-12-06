@@ -2,7 +2,10 @@
 // share it, so two binaries match when their String values match.
 package buildinfo
 
-import "runtime/debug"
+import (
+	"runtime/debug"
+	"strings"
+)
 
 // Version is the release version.
 const Version = "0.3.0" // x-release-please-version
@@ -38,4 +41,11 @@ func format(settings []debug.BuildSetting) string {
 		revision += "-dirty"
 	}
 	return Version + " (" + revision + ")"
+}
+
+// Revision returns the VCS revision String shows, or "" when the build
+// carries none.
+func Revision() string {
+	_, revision, _ := strings.Cut(String(), " (")
+	return strings.TrimSuffix(revision, ")")
 }

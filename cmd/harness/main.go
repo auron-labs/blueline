@@ -50,7 +50,7 @@ func main() {
 		sized("Project rail", 1600, 900, editor.HarnessRail),
 		sized("Browser open", 1440, 900, editor.HarnessBrowser(true)),
 		sized("Browser closed", 1440, 900, editor.HarnessBrowser(false)),
-		{Name: "Settings window", Width: 560, Height: 420, Factory: editor.HarnessSettings},
+		{Name: "Settings page", Width: 1440, Height: 900, Factory: editor.HarnessSettings},
 		{Name: "Keyboard shortcuts", Width: 520, Height: 740, Factory: editor.HarnessShortcuts},
 		sized("Editor layers", 1600, 900, editor.HarnessLayers),
 		sized("Editor comments", 1600, 900, editor.HarnessComments(false)),
