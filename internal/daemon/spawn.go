@@ -1,11 +1,11 @@
 package daemon
 
 import (
+	"blueline/internal/hideconsole"
 	"blueline/internal/toolhost"
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 )
@@ -32,7 +32,7 @@ func spawnDaemon(args ...string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("start the Blueline background process: %w", err)
 	}
-	cmd := exec.CommandContext(context.Background(), exe, append([]string{"daemon", "run"}, args...)...) //nolint:gosec // re-executes this program
+	cmd := hideconsole.CommandContext(context.Background(), exe, append([]string{"daemon", "run"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		return slices.ContainsFunc(spawnEnvDrop, func(name string) bool { return strings.HasPrefix(kv, name+"=") })
