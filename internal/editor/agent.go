@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo-framework/v2/logging"
 	"github.com/auron-labs/mygo-framework/v2/onevra/components"
 	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
 	"github.com/egoist/mygo"
@@ -605,7 +606,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	case errors.Is(err, context.Canceled):
 		text = "Stopped before finishing."
 	case err != nil:
-		errorreport.Capture(err, "editorApp.finishAgent", "editor")
+		logging.ReportUnexpected(ctx, slog.Default(), "editorApp.finishAgent", "editor", err)
 		// The provider's process log is for the error report, not the transcript.
 		shown := err
 		if diagnostic := (*agent.DiagnosticError)(nil); errors.As(err, &diagnostic) {
