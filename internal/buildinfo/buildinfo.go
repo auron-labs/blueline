@@ -5,7 +5,7 @@ package buildinfo
 import "runtime/debug"
 
 // Version is the release version.
-const Version = "0.2.0" // x-release-please-version
+const Version = "0.3.0" // x-release-please-version
 
 // String returns "<Version> (<revision>)", or just Version when the build
 // carries no VCS revision. A modified tree gets a "-dirty" suffix.
