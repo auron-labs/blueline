@@ -40,38 +40,47 @@ const (
 	maxFontFileBytes = 32 << 20
 )
 
-// fontRetryAfter is how long a family that failed to load is left alone
+// fontRetryAfter is how long a face that failed to load is left alone
 // before it is tried again, so a moment offline does not cost the font for
 // the rest of the run.
 var fontRetryAfter = 5 * time.Minute
 
-// fontsTried holds when this run last tried each family. A family Google Fonts
-// does not serve is never retried.
+// fontsTried holds this run's last attempt at each face. A face that was
+// answered, or that Google Fonts does not serve, is never asked for again.
 var (
 	fontsTriedMu sync.Mutex
-	fontsTried   = map[string]fontAttempt{}
+	fontsTried   = map[string]*fontAttempt{}
 )
 
+// downloadedFonts are the families registered from the download cache, which
+// may still lack faces that a later design uses.
+var downloadedFonts sync.Map
+
 type fontAttempt struct {
-	at        time.Time
-	notServed bool
+	at   time.Time
+	done chan struct{}
+	err  error // read only once done is closed
 }
 
-func claimFontFamily(family string) bool {
+// claimFontFace returns the attempt to wait for, or nil when there is nothing
+// to wait for. The owner has to make the request and close done.
+func claimFontFace(family string, face fontFace) (attempt *fontAttempt, owner bool) {
 	fontsTriedMu.Lock()
 	defer fontsTriedMu.Unlock()
-	key := strings.ToLower(family)
-	if prev, ok := fontsTried[key]; ok && (prev.notServed || time.Since(prev.at) < fontRetryAfter) {
-		return false
+	key := strings.ToLower(family) + "/" + face.fileName()
+	if prev, ok := fontsTried[key]; ok {
+		select {
+		case <-prev.done:
+		default:
+			return prev, false
+		}
+		if prev.err == nil || errors.Is(prev.err, errFontNotServed) || time.Since(prev.at) < fontRetryAfter {
+			return nil, false
+		}
 	}
-	fontsTried[key] = fontAttempt{at: time.Now()}
-	return true
-}
-
-func markFontNotServed(family string) {
-	fontsTriedMu.Lock()
-	defer fontsTriedMu.Unlock()
-	fontsTried[strings.ToLower(family)] = fontAttempt{at: time.Now(), notServed: true}
+	attempt = &fontAttempt{at: time.Now(), done: make(chan struct{})}
+	fontsTried[key] = attempt
+	return attempt, true
 }
 
 type fontFace struct {
@@ -100,59 +109,104 @@ func (s *Session) LoadMissingFonts() {
 	}
 }
 
-// MissingFontLoad registers the design's missing families that are cached and
-// returns the steps that fetch and then lay out the rest, or nil if none remain.
-// Fonts registered from the cache change how text measures, so the layout is
-// dropped here; failures to fetch or register a font are left in Status.
+// MissingFontLoad registers the fonts kept with the design and its libraries
+// and the cached faces of its missing families, and returns the steps that
+// fetch and then lay out the rest, or nil if none remain. Fonts registered here
+// change how text measures, so the layout is dropped; failures to fetch or
+// register a font are left in Status. fetch may run off the UI thread; arrived
+// must run back on it.
 func (s *Session) MissingFontLoad() (fetch, arrived func()) {
-	missing := missingFontsIn(s.Doc.FontUses())
-	if len(missing) == 0 {
-		return nil, nil
-	}
-	faces := fontFacesIn(s.Doc)
-	var pending []fontRequest
-	var failures []string
+	s.LoadDocumentFonts()
+	s.Layout()
+	var faces map[string][]fontFace
+	var owned []fontRequest
+	var attempts [][]*fontAttempt // of each owned request
+	var waiting []*fontAttempt
+	var families, failures []string
 	var cached bool
-	for _, u := range missing {
-		if !claimFontFamily(u.Family) {
+	for _, use := range s.fontUses {
+		stack := fontStack(use.Family)
+		if len(stack) == 0 {
 			continue
 		}
-		ok, err := registerCachedFont(u.Family)
+		family := stack[0]
+		_, missing := MissingFont(use.Family)
+		if _, downloaded := downloadedFonts.Load(strings.ToLower(family)); !missing && !downloaded {
+			continue
+		}
+		if missing {
+			ok, err := registerCachedFont(family)
+			if err != nil {
+				failures = append(failures, fmt.Sprintf("%s: %v", family, err))
+			}
+			cached = cached || ok
+		}
+		dir, err := fontCacheDir(family)
 		if err != nil {
-			failures = append(failures, fmt.Sprintf("%s: %v", u.Family, err))
-		}
-		if ok {
-			cached = true
+			failures = append(failures, fmt.Sprintf("%s: %v", family, err))
 			continue
 		}
-		pending = append(pending, fontRequest{u.Family, faces[strings.ToLower(u.Family)]})
+		if faces == nil {
+			faces = s.fontFaces()
+		}
+		request := fontRequest{family: family}
+		var claimed []*fontAttempt
+		var awaited bool
+		for _, face := range faces[strings.ToLower(family)] {
+			if _, err := os.Stat(filepath.Join(dir, face.fileName())); err == nil {
+				continue
+			}
+			attempt, owner := claimFontFace(family, face)
+			switch {
+			case owner:
+				request.faces = append(request.faces, face)
+				claimed = append(claimed, attempt)
+			case attempt != nil:
+				waiting = append(waiting, attempt)
+				awaited = true
+			}
+		}
+		if len(claimed) > 0 {
+			owned = append(owned, request)
+			attempts = append(attempts, claimed)
+		}
+		if len(claimed) > 0 || awaited {
+			families = append(families, family)
+		}
 	}
 	if cached {
 		s.InvalidateLayout()
 		s.Redraw()
 	}
 	s.reportFontFailures(failures)
-	if len(pending) == 0 {
+	if len(families) == 0 {
 		return nil, nil
 	}
 	var fetchFailures []string
 	fetch = func() {
-		for _, r := range pending {
-			if err := downloadFont(r); err != nil {
+		for i, r := range owned {
+			err := downloadFont(r)
+			if err != nil {
 				logging.ReportUnexpected(context.Background(), slog.Default(), "Session.MissingFontLoad", "session", fmt.Errorf("fonts: %s: %w", r.family, err))
-				if errors.Is(err, errFontNotServed) {
-					markFontNotServed(r.family)
-				}
 				fetchFailures = append(fetchFailures, fmt.Sprintf("%s: %v", r.family, err))
 			}
+			for _, attempt := range attempts[i] {
+				attempt.err = err
+				close(attempt.done)
+			}
+		}
+		// Waiting only after the owned requests keeps two sessions from waiting
+		// on each other.
+		for _, attempt := range waiting {
+			<-attempt.done
 		}
 	}
 	arrived = func() {
 		var added bool
-		for _, r := range pending {
-			ok, err := registerCachedFont(r.family)
+		for _, family := range families {
+			ok, err := registerCachedFont(family)
 			if err != nil {
-				fetchFailures = append(fetchFailures, fmt.Sprintf("%s: %v", r.family, err))
+				fetchFailures = append(fetchFailures, fmt.Sprintf("%s: %v", family, err))
 			}
 			added = ok || added
 		}
@@ -174,26 +228,29 @@ func (s *Session) reportFontFailures(failures []string) {
 	}
 }
 
-func fontFacesIn(d *ble.Document) map[string][]fontFace {
+// fontFaces are the faces the laid out design asks of each family, by
+// lowercased name.
+func (s *Session) fontFaces() map[string][]fontFace {
 	faces := map[string][]fontFace{}
-	for _, root := range d.Children {
-		root.Each(func(n *ble.Node) bool {
-			if n.Type != "text" && n.Type != "note" {
-				return true
+	var walk func(e *ble.Expanded)
+	walk = func(e *ble.Expanded) {
+		if n := e.Node; n.Type == "text" || n.Type == "note" {
+			t := s.Doc.ThemeAt(e)
+			value, _ := s.Doc.EvalStr(n, "fontFamily", t)
+			if stack := fontStack(value); len(stack) > 0 {
+				weight, italic := s.Doc.FontFace(n, t)
+				key := strings.ToLower(stack[0])
+				if f := (fontFace{weight, italic}); !slices.Contains(faces[key], f) {
+					faces[key] = append(faces[key], f)
+				}
 			}
-			t := d.NodeTheme(n)
-			value, _ := d.EvalStr(n, "fontFamily", t)
-			stack := fontStack(value)
-			if len(stack) == 0 {
-				return true
-			}
-			weight, italic := d.FontFace(n, t)
-			key := strings.ToLower(stack[0])
-			if f := (fontFace{weight, italic}); !slices.Contains(faces[key], f) {
-				faces[key] = append(faces[key], f)
-			}
-			return true
-		})
+		}
+		for _, child := range e.Children {
+			walk(child)
+		}
+	}
+	for _, root := range s.Layout().Roots {
+		walk(root)
 	}
 	return faces
 }
@@ -227,6 +284,7 @@ func registerCachedFont(family string) (registered bool, firstErr error) {
 			continue
 		}
 		registered = true
+		downloadedFonts.Store(strings.ToLower(family), true)
 	}
 	return registered, firstErr
 }

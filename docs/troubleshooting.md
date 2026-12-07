@@ -34,7 +34,12 @@ Another program changed or replaced the design's file, for example a git checkou
 
 ### Missing fonts
 
-When a design uses a font that is not installed, Blueline shows the system font in its place and lists the missing fonts. Install the font, or select the layers with **Select layers** and choose **Replace font** in the inspector.
+A design can use a font that is not installed on your computer:
+
+- **Google Fonts** are downloaded for you and kept in your user cache folder, so you need to be online the first time a font or a new weight is used. Blueline sends Google only the family name and the weights.
+- **Any other font** can be kept with the project: select a text layer, open the font list in the inspector and choose **Add font file…** (`.ttf`, `.otf`, `.woff` or `.woff2`). The file is copied to a `fonts` folder next to the design. Share that folder along with the design, and check that the font's licence allows it. A font added to a design system also loads in the designs that use it.
+
+If a font can be found in neither place, Blueline shows a fallback font and lists the missing fonts. Install the font, add its file, or select the layers with **Select layers** and choose **Replace font** in the inspector.
 
 ### I need an earlier state of a design
 

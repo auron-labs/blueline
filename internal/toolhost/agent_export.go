@@ -195,7 +195,7 @@ func (c *toolCall) exportForAgents() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.loadIconifyIcons(s)
+	c.loadRemoteAssets(s)
 	var m *agentManifest
 	c.env.OnMain(func() { m, err = exportForAgents(s, p.FilePath, dir, defaultScreenshotScale) })
 	if err != nil {

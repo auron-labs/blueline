@@ -1,6 +1,6 @@
 package toolhost
 
-// icons_iconify.go coordinates session Iconify loading for agent tools. The
+// icons_iconify.go coordinates session font and Iconify loading for agent tools. The
 // load plan and the rendering/checking that use session state stay on the UI
 // thread; only the network fetch runs in the off-UI tool body.
 
@@ -10,15 +10,19 @@ import (
 	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
-func (c *toolCall) loadIconifyIcons(s *session.Session) {
-	var fetch, arrived func()
-	c.env.OnMain(func() { fetch, arrived = s.IconifyLoad() })
-	if fetch == nil {
-		return
-	}
-	fetch()
-	if arrived != nil {
-		c.env.OnMain(arrived)
+// loadRemoteAssets loads the fonts and icons the design needs before it is
+// rendered or checked.
+func (c *toolCall) loadRemoteAssets(s *session.Session) {
+	for _, load := range []func() (func(), func()){s.MissingFontLoad, s.IconifyLoad} {
+		var fetch, arrived func()
+		c.env.OnMain(func() { fetch, arrived = load() })
+		if fetch == nil {
+			continue
+		}
+		fetch()
+		if arrived != nil {
+			c.env.OnMain(arrived)
+		}
 	}
 }
 

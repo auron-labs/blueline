@@ -1462,6 +1462,7 @@ func (a *editorApp) importMenu(m *ui.Menu) {
 func canvasAfterEdit(cv *canvas, changed func()) func() {
 	return func() {
 		changed()
+		cv.loadMissingFonts()
 		cv.loadIconifyIcons()
 	}
 }
@@ -1484,6 +1485,7 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	doc.OnClosed(func() { openWorkspaces.Delete(s.WS.Doc) })
 	s.Save = doc.Save
 	s.AfterEdit = canvasAfterEdit(s, doc.Changed)
+	s.AfterReload = s.loadMissingFonts
 	doc.OnStateChange(func(st mygo.DocumentState) {
 		s.WS.Dirty = st.Edited
 		if st.Path != "" {
