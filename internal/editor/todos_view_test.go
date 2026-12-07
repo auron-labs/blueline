@@ -4,7 +4,7 @@ import (
 	"blueline/internal/todos"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 func TestToDosTabShowsAndEditsTheProjectsList(t *testing.T) {

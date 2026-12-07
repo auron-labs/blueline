@@ -14,7 +14,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // svgWriter accumulates an SVG document: the shapes in order, and the

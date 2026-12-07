@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 const textHotkeyDoc = `{"version":"1","variables":{"size":{"type":"number","value":20}},"children":[

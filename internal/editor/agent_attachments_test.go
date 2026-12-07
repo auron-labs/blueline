@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 func writeAttachmentFile(t *testing.T, name string, data []byte) string {

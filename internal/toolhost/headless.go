@@ -20,7 +20,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 var errNoWindowToAsk = errors.New("there is no window to ask the user in; open the design in Blueline and retry")

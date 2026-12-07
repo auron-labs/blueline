@@ -1,0 +1,15 @@
+{
+  "name": "blueline-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "rm -rf dist && mkdir dist && cp -r index.html img dist/ && tailwindcss -i styles.css -o dist/styles.css --minify && bun build main.js --outdir dist --target browser --minify --define process.env.SENTRY_DSN=\"'\"$SENTRY_DSN\"'\""
+  },
+  "dependencies": {
+    "@sentry/browser": "11.20.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "tailwindcss": "4.3.5"
+  }
+}

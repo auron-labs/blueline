@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/auron-labs/mygo-framework/v2/onevra/components"
-	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // effectFocus is the effect the inspector is editing: an index into the

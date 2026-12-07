@@ -364,6 +364,10 @@ func (ctx *layoutCtx) expand(n *Node) *Expanded {
 	e := &Expanded{Node: n, Source: n}
 	// script children are generated, not serialized.
 	if n.Type == "script" {
+		// Without a measurer the caller only wants the authored tree.
+		if ctx.meas == nil {
+			return e
+		}
 		kids, err := ctx.d.scriptKids(n, ctx.meas)
 		e.ScriptError = err
 		for _, c := range kids {

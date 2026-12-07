@@ -48,7 +48,7 @@ func (c *toolCall) screenshot() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.loadIconifyIcons(s)
+	c.loadRemoteAssets(s)
 	var data []byte
 	var info map[string]any
 	nodeID := strings.TrimSpace(p.NodeID)

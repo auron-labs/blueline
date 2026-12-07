@@ -7,3 +7,4 @@ ignore:
   - bin
   - dist
   - perf-out
+  - website/node_modules

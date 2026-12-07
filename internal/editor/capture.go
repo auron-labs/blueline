@@ -8,7 +8,7 @@ import (
 	"errors"
 	"os"
 
-	"github.com/egoist/mygo"
+	"github.com/auron-labs/mygo"
 )
 
 // pngScale is the backing scale of a screenshot, from its pHYs chunk

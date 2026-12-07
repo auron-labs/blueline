@@ -13,7 +13,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 func catalogueFixture(t *testing.T) *ble.Document {

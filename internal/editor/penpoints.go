@@ -11,7 +11,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // penPoint is an editable anchor. C1/C2 are absolute doc-space control

@@ -7,7 +7,7 @@ package editor
 import (
 	"blueline/internal/session"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // drawAgentActivity outlines layers the agent just touched, fading out. Reads

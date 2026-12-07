@@ -8,8 +8,8 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
-	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/auron-labs/mygo/framework/errorreport"
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 func main() {

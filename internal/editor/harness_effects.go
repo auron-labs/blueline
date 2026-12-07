@@ -5,7 +5,7 @@ package editor
 import (
 	"blueline/internal/ble"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 const harnessEffectsNode = "glass"

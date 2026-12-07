@@ -20,7 +20,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

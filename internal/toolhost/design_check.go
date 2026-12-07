@@ -31,7 +31,7 @@ func (c *toolCall) checkDesign() (any, error) {
 		}
 		result["boundCount"] = bound
 	}
-	c.loadIconifyIcons(s)
+	c.loadRemoteAssets(s)
 	var findings []ble.BindingFinding
 	c.env.OnMain(func() { findings = s.CheckFindings() })
 	findings = append(findings, c.componentCandidateFindings(p.FilePath)...)

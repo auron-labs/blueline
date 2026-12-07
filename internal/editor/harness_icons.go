@@ -6,7 +6,7 @@ import (
 	"blueline/internal/ble"
 	"fmt"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 const harnessIconsNode = "icon-selected"

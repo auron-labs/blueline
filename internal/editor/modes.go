@@ -4,7 +4,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // mode is one way of editing the canvas that takes over keys and pointer

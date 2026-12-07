@@ -15,8 +15,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
-	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/auron-labs/mygo/framework/errorreport"
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 // PruneImages deletes the stored images in dir that no design there refers to

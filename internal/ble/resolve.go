@@ -14,6 +14,7 @@ package ble
 // children-list replacement when `children` is present.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -626,21 +627,42 @@ func (d *Document) FontUses() []FontUse {
 	return MergeFontUses(uses)
 }
 
-// LayerFontUses is what FontUses finds inside the top-level layer root.
+// LayerFontUses is what FontUses finds inside the top-level layer root,
+// including the text of its component instances. Scripts are not run.
 func (d *Document) LayerFontUses(root *Node) []FontUse {
+	e := (&layoutCtx{d: d}).expand(root)
+	if e == nil {
+		return nil
+	}
+	return d.ExpandedFontUses(e)
+}
+
+// ExpandedFontUses is LayerFontUses for a layer that is already expanded. Text
+// inside a component instance is listed under the instance, which is the layer
+// that can be selected.
+func (d *Document) ExpandedFontUses(root *Expanded) []FontUse {
 	var uses []FontUse
-	root.Each(func(n *Node) bool {
-		if n.Type != "text" && n.Type != "note" {
-			return true
+	var walk func(e *Expanded, instance string)
+	walk = func(e *Expanded, instance string) {
+		if instance == "" && e.Ref != nil {
+			instance = e.Node.ID
 		}
-		family, ok := d.EvalStr(n, "fontFamily", d.NodeTheme(n))
-		if family = strings.TrimSpace(family); !ok || family == "" {
-			return true
+		if n := e.Node; n.Type == "text" || n.Type == "note" {
+			family, ok := d.EvalStr(n, "fontFamily", d.ThemeAt(e))
+			if family = strings.TrimSpace(family); ok && family != "" {
+				uses = append(uses, FontUse{Family: family, NodeIDs: []string{cmp.Or(instance, n.ID)}})
+			}
 		}
-		uses = append(uses, FontUse{Family: family, NodeIDs: []string{n.ID}})
-		return true
-	})
-	return MergeFontUses(uses)
+		for _, child := range e.Children {
+			walk(child, instance)
+		}
+	}
+	walk(root, "")
+	uses = MergeFontUses(uses)
+	for i := range uses {
+		uses[i].NodeIDs = slices.Compact(uses[i].NodeIDs)
+	}
+	return uses
 }
 
 // MergeFontUses joins the uses of one family, whatever its case, under the

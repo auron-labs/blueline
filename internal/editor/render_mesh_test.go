@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 const meshFixture = `{"version":"1","themes":{"mode":["Light","Dark"]},

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 func TestAgentProviderSelection(t *testing.T) {
@@ -65,13 +65,15 @@ func TestSettingsWindowChoosesDefaultAgentAndModel(t *testing.T) {
 	defer func() { appPrefs = saved }()
 	appPrefs.DefaultAgent, appPrefs.AgentChoices = "", nil
 
-	s := &settingsWindow{}
+	w := &editorWindow{dash: &dashboard{}, home: true, settings: true}
+	s := &w.prefs
+	s.tab = "Agents"
 	s.agent.setProviders([]agent.Provider{{Name: "First · ACP"}, {Name: "Second · ACP"}}, nil)
 	s.agent.options = agent.Options{Models: []agent.Choice{{ID: "big", Name: "Big"}, {ID: "small", Name: "Small"}}, DefaultModel: "big"}
 	s.agent.optionsFor = s.agent.provider
-	tt := ui.NewTester(s.view, 560, 420)
+	tt := ui.NewTester(w.settingsView, 1440, 900)
 
-	if err := tt.Click("Agent"); err != nil {
+	if err := tt.Click("First · ACP"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Second · ACP"); err != nil {

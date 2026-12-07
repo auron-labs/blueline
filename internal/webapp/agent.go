@@ -21,7 +21,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 var errNotInBrowser = errors.New("this project is not open in a Blueline browser tab")

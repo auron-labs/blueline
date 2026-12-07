@@ -12,7 +12,7 @@ import (
 	"maps"
 	"math"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // ParseColor converts a hex colour to ui.Color. Every colour of every node

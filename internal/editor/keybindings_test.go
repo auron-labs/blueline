@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // withPrefs gives the test its own prefs.json and puts appPrefs back after.
@@ -104,13 +104,14 @@ func TestShortcutTakenElsewhereIsRefused(t *testing.T) {
 
 func TestSettingsRecordsAShortcut(t *testing.T) {
 	withPrefs(t)
-	s := &settingsWindow{}
-	tt := ui.NewTester(s.view, 560, 6000)
+	w := &editorWindow{dash: &dashboard{}, home: true, settings: true}
+	w.prefs.tab = "Keyboard"
+	tt := ui.NewTester(w.settingsView, 1440, 6000)
 	if err := tt.Click("Change shortcut for Duplicate"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd, ui.KeyG)
-	if !tt.HasText(cmdKey(ui.KeyG).String() + " is used by Group") {
+	if !tt.HasText(cmdKey(ui.KeyG).String() + " is already used by Group. Press other keys, or Esc to cancel.") {
 		t.Fatalf("no conflict shown; texts %q", tt.Texts())
 	}
 	tt.Key(ui.Cmd|ui.Alt, ui.KeyJ)
@@ -125,5 +126,37 @@ func TestSettingsRecordsAShortcut(t *testing.T) {
 	}
 	if _, ok := appPrefs.Shortcuts["duplicate"]; ok {
 		t.Error("reset kept the chosen shortcut")
+	}
+}
+
+func TestResetAllShortcutsFreesSwappedKeys(t *testing.T) {
+	withPrefs(t)
+	dup, group := commandByID("duplicate"), commandByID("group")
+	d, g := cmdKey(ui.KeyD), cmdKey(ui.KeyG)
+	// Swapping two commands' keys goes through a free key, then each takes the other's.
+	free := cmdKey(ui.KeyJ)
+	for _, step := range []struct {
+		c  *command
+		sc shortcut
+	}{{dup, free}, {group, d}, {dup, g}} {
+		if err := setShortcut(step.c, &step.sc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Neither command can take its default while the other holds it, one at a time.
+	if setShortcut(dup, nil) == nil || setShortcut(group, nil) == nil {
+		t.Fatal("a swapped command was reset on its own")
+	}
+	resetShortcuts()
+	if len(appPrefs.Shortcuts) != 0 || keyCommand(ui.InputEvent{Key: ui.KeyD, Mods: ui.Cmd}) != dup || keyCommand(ui.InputEvent{Key: ui.KeyG, Mods: ui.Cmd}) != group {
+		t.Errorf("reset all left %v", appPrefs.Shortcuts)
+	}
+}
+
+func TestEveryCommandHasAShortcutGroup(t *testing.T) {
+	for i := range commands {
+		if g := shortcutGroupOf(&commands[i]); g == "Other" {
+			t.Errorf("%s is in no group of the Keyboard page", commands[i].id)
+		}
 	}
 }

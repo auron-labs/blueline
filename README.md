@@ -6,7 +6,7 @@ Blueline is a native desktop editor for app mockups. You draw on a canvas, keep 
 
 It is for people who design interfaces and for people who want an agent to help, with every change reviewable and undoable.
 
-Blueline is built with [MyGo](https://github.com/egoist/mygo) and Onevra.
+Blueline is built with [MyGo](https://github.com/auron-labs/mygo) and Onevra.
 
 ## Features
 

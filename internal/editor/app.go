@@ -18,11 +18,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
-	"github.com/auron-labs/mygo-framework/v2/onevra/components"
-	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/framework/errorreport"
+	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // documentHandle is the part of a mygo document the editor chrome reads, so
@@ -1462,6 +1462,7 @@ func (a *editorApp) importMenu(m *ui.Menu) {
 func canvasAfterEdit(cv *canvas, changed func()) func() {
 	return func() {
 		changed()
+		cv.loadMissingFonts()
 		cv.loadIconifyIcons()
 	}
 }
@@ -1484,6 +1485,7 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	doc.OnClosed(func() { openWorkspaces.Delete(s.WS.Doc) })
 	s.Save = doc.Save
 	s.AfterEdit = canvasAfterEdit(s, doc.Changed)
+	s.AfterReload = s.loadMissingFonts
 	doc.OnStateChange(func(st mygo.DocumentState) {
 		s.WS.Dirty = st.Edited
 		if st.Path != "" {

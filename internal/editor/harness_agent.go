@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // HarnessAgentSidebar builds the left sidebar on its Agent tab in one state:

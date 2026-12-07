@@ -16,7 +16,7 @@ import (
 	"time"
 	"weak"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 func newBenchEditor(tb testing.TB) *editorApp {

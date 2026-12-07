@@ -13,9 +13,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/transfer"
+	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/framework/errorreport"
+	"github.com/auron-labs/mygo/transfer"
 	"golang.org/x/image/draw"
 )
 

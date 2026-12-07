@@ -4,10 +4,10 @@ package agent
 // provider that does not report them.
 
 import (
+	"blueline/internal/hideconsole"
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -67,7 +67,7 @@ func (p Provider) Options(ctx context.Context, dir string) (Options, error) {
 // codexOptions reads the model catalog the installed Codex reports, keeping
 // the models it lists for selection.
 func codexOptions(ctx context.Context, executable string) (Options, error) {
-	cmd := exec.CommandContext(ctx, executable, "debug", "models")
+	cmd := hideconsole.CommandContext(ctx, executable, "debug", "models")
 	isolateAgentProcess(cmd)
 	out, err := cmd.Output()
 	if err != nil {

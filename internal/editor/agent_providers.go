@@ -7,9 +7,9 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
-	"github.com/auron-labs/mygo-framework/v2/logging"
-	"github.com/egoist/mygo"
+	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/framework/errorreport"
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 // agentChoice is the model and effort chosen for one provider; empty means
@@ -33,7 +33,7 @@ func (p *agentPanel) setProviders(providers []agent.Provider, err error) {
 	p.discoveryNotice = ""
 	switch {
 	case err != nil:
-		errorreport.Capture(err, "agentPanel.setProviders", "editor")
+		logging.ReportUnexpected(context.Background(), slog.Default(), "agentPanel.setProviders", "editor", err)
 		p.discoveryNotice = err.Error()
 	case len(providers) == 0 && inBrowser:
 		p.discoveryNotice = "No supported agents found on the computer serving Blueline. Install an ACP harness or adapter there, sign in with its CLI, then refresh."

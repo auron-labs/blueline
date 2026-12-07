@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -107,10 +108,11 @@ func TestUnservedFontStaysMissingAndIsNotRetried(t *testing.T) {
 func backdateFontAttempt(family string, age time.Duration) {
 	fontsTriedMu.Lock()
 	defer fontsTriedMu.Unlock()
-	key := strings.ToLower(family)
-	a := fontsTried[key]
-	a.at = time.Now().Add(-age)
-	fontsTried[key] = a
+	for key, a := range fontsTried {
+		if strings.HasPrefix(key, strings.ToLower(family)+"/") {
+			a.at = time.Now().Add(-age)
+		}
+	}
 }
 
 func TestFailedDownloadIsRetriedAfterTheDelay(t *testing.T) {
@@ -165,5 +167,89 @@ func TestCachedFontInvalidatesTheLaidOutDesign(t *testing.T) {
 	}
 	if got := s.MissingFonts(); len(got) != 0 {
 		t.Errorf("still listed as missing after registering from the cache: %v", got)
+	}
+}
+
+// A family cached by an earlier design still gets the weights a later one uses,
+// including weights applied after the design was opened.
+func TestNewWeightOfACachedFontIsDownloaded(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	var asked []string
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/css2" {
+			_, _ = w.Write(goregular.TTF)
+			return
+		}
+		_, spec, _ := strings.Cut(r.URL.Query().Get("family"), "@")
+		weight, _ := strconv.Atoi(spec)
+		asked = append(asked, spec)
+		fmt.Fprintf(w, "@font-face {\n  font-weight: %d;\n  src: url(%s/file.ttf);\n}\n", weight, server.URL)
+	}))
+	defer server.Close()
+	prev := googleFontsCSS
+	googleFontsCSS = server.URL + "/css2"
+	defer func() { googleFontsCSS = prev }()
+
+	s := fontSession(t, "Blueline Weighted Sans")
+	s.LoadMissingFonts()
+	if err := s.WS.EditSimple("Bold", func(d *ble.Document) { d.Children[0].Set("fontWeight", "700") }); err != nil {
+		t.Fatal(err)
+	}
+	s.LoadMissingFonts()
+	s.LoadMissingFonts()
+	if got := strings.Join(asked, " "); got != "500 700" {
+		t.Errorf("weights requested: %q, want \"500 700\"", got)
+	}
+}
+
+func TestLibraryFontsLoadWithTheDesignsThatUseIt(t *testing.T) {
+	dir := t.TempDir()
+	lib := filepath.Join(dir, "libraries", "brand")
+	file := filepath.Join(lib, "fonts", "brand.ttf")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, goregular.TTF, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(lib, "brand.lib.ble"), []byte(`{"version":"1","children":[],"blueline":{"schemaVersion":1,"fonts":["fonts/brand.ttf"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","imports":{"brand":"libraries/brand/brand.lib.ble"},"children":[]}`), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := New(doc); s.fontFiles[file] != "Go" {
+		t.Errorf("library font not loaded: %v, status %q", s.fontFiles, s.Status)
+	}
+}
+
+// Text that exists only through a component is detected and its weight fetched.
+func TestFontOfAComponentInstanceIsDownloaded(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ui.lib.ble"), []byte(`{"version":"1","children":[{"id":"button","type":"frame","reusable":true,"children":[{"id":"label","type":"text","content":"Go","fontFamily":"Blueline Component Sans","fontWeight":"600"}]}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Query().Get("family"))
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	prev := googleFontsCSS
+	googleFontsCSS = server.URL
+	defer func() { googleFontsCSS = prev }()
+
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","imports":{"ui":"ui.lib.ble"},"children":[{"id":"one","type":"ref","ref":"ui:button"}]}`), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	New(doc).LoadMissingFonts()
+	if len(asked) == 0 || asked[0] != "Blueline Component Sans:wght@600" {
+		t.Errorf("requested %q", asked)
 	}
 }

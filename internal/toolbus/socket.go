@@ -13,7 +13,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
 // request and response are the wire frames:

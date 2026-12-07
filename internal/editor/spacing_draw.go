@@ -5,7 +5,7 @@ import (
 	"blueline/internal/session"
 	"slices"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 var (

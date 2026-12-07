@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 func applyTo(x ble.Transform, p P) P { return P(x.Apply(ble.Point(p))) }

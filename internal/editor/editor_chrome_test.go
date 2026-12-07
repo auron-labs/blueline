@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 func newChromeTester(t *testing.T, width, height int) (*editorApp, *ui.Tester) {

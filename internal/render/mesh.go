@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/shader"
+	"github.com/auron-labs/mygo/ui"
+	"github.com/auron-labs/mygo/ui/shader"
 )
 
 // meshResolution is the side, in pixels, of the bitmap a mesh is rasterised to.

@@ -19,5 +19,6 @@ func (s *Session) ReloadLibraries() error {
 	s.images = render.NewImageCache()
 	s.InvalidateLayout()
 	s.Redraw()
+	s.AfterReload()
 	return nil
 }

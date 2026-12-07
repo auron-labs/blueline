@@ -8,7 +8,7 @@ import (
 	"os"
 	"unsafe"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 	"golang.org/x/sys/windows"
 )
 

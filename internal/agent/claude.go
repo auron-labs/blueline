@@ -8,6 +8,7 @@ package agent
 // read-only apart from Blueline's own tools.
 
 import (
+	"blueline/internal/hideconsole"
 	"bufio"
 	"context"
 	"crypto/rand"
@@ -23,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 const claudeProviderName = "Claude Code · CLI"
@@ -165,7 +166,7 @@ func startClaude(ctx context.Context, provider Provider, req Request, id string,
 	}
 	// The process outlives the turn that started it; stop ends it.
 	processCtx, stopProcess := context.WithCancel(context.WithoutCancel(ctx))
-	cmd := exec.CommandContext(processCtx, provider.executable, args...) //nolint:gosec // G204: runs the agent CLI the provider check resolved
+	cmd := hideconsole.CommandContext(processCtx, provider.executable, args...)
 	cmd.Dir = req.Dir
 	isolateAgentProcess(cmd)
 	s := &claudeSession{
@@ -203,7 +204,12 @@ func startClaude(ctx context.Context, provider Provider, req Request, id string,
 // readLines forwards the process's output until it ends, then waits for the process.
 func (s *claudeSession) readLines(out io.Reader, cmd *exec.Cmd) {
 	defer close(s.done)
-	defer func() { s.exitErr = cmd.Wait() }()
+	defer func() {
+		s.exitErr = cmd.Wait()
+		if s.exitErr != nil {
+			slog.Warn("agent process exited", "provider", s.provider.Name, "error", s.exitErr, "stderr", s.stderr.String())
+		}
+	}()
 	defer close(s.lines)
 	reader := bufio.NewReaderSize(out, 64<<10)
 	for {

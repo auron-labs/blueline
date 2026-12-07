@@ -10,9 +10,9 @@ import (
 	"math"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/plugins/glass"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/shader"
+	"github.com/auron-labs/mygo/plugins/glass"
+	"github.com/auron-labs/mygo/ui"
+	"github.com/auron-labs/mygo/ui/shader"
 )
 
 // effectEnabled reports whether the effect applies; an unresolvable flag counts as enabled.

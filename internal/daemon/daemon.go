@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 // idleTimeout is how long the daemon waits without a tool request before it

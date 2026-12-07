@@ -5,8 +5,8 @@ import (
 	"blueline/internal/session"
 	"slices"
 
-	"github.com/auron-labs/mygo-framework/v2/onevra/components"
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // slotSection is the inspector block for slots: Make slot on an eligible

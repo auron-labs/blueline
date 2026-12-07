@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 func bindingValue(e *ble.Expanded, property string) any {

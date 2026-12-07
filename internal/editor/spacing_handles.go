@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 const (

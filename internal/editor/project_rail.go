@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/auron-labs/mygo-framework/v2/onevra/components"
-	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/ui"
 )
 
 const (
@@ -91,7 +91,8 @@ func (w *editorWindow) projectRail(c *ui.Context, active *workspace) {
 		Background(p.bg).Border(1, p.border).BorderWidth(0, 1, 0, 0).Children(func() {
 		home := components.IconButton(c, lucide.House(), "Home", components.IconButtonPlain).Size(railTileSize, railTileSize).
 			Radius(10).TextColor(p.tertiary).OnClick(openDashboard)
-		if active == nil {
+		onSettings := w.home && w.settings
+		if active == nil && !onSettings {
 			home.Background(p.raised).TextColor(p.text)
 		}
 		ui.Column(c).Width(24).Height(1).Background(p.border)
@@ -107,8 +108,11 @@ func (w *editorWindow) projectRail(c *ui.Context, active *workspace) {
 			components.IconButton(c, lucide.Plus(), "Open project", components.IconButtonPlain).Size(railTileSize, railTileSize).
 				Radius(10).TextColor(p.tertiary).Border(1, p.strong).OnClick(w.addProject)
 		}
-		components.IconButton(c, lucide.Settings(), "Settings", components.IconButtonPlain).Size(railTileSize, railTileSize).
+		gear := components.IconButton(c, lucide.Settings(), "Settings", components.IconButtonPlain).Size(railTileSize, railTileSize).
 			Radius(10).TextColor(p.tertiary).OnClick(openSettings)
+		if onSettings {
+			gear.Background(p.raised).TextColor(p.text)
+		}
 	})
 }
 

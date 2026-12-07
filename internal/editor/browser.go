@@ -10,7 +10,7 @@ import (
 	"blueline/internal/toolhost"
 	"fmt"
 
-	"github.com/egoist/mygo"
+	"github.com/auron-labs/mygo"
 )
 
 // browserPageOptions keeps web content apart from native APIs: the page

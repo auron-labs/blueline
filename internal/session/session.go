@@ -13,7 +13,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
 // Tool is the canvas tool in use. A headless session always has ToolSelect.
@@ -26,13 +26,15 @@ type Session struct {
 	WS           *ble.Workspace
 	Doc          *ble.Document
 	images       *render.ImageCache
-	Save         func() error      // writes the document to its file; ErrNoFile without one
-	Redraw       func()            // asks for a redraw; does nothing without a window
-	AfterEdit    func()            // runs after every committed edit, once the layout is invalidated
-	LibraryError string            // why the last library reload failed, "" if it did not
-	missingFonts []MissingFontUse  // gathered with the layout
+	Save         func() error     // writes the document to its file; ErrNoFile without one
+	Redraw       func()           // asks for a redraw; does nothing without a window
+	AfterEdit    func()           // runs after every committed edit, once the layout is invalidated
+	AfterReload  func()           // runs after the libraries are read again
+	LibraryError string           // why the last library reload failed, "" if it did not
+	missingFonts []MissingFontUse // gathered with the layout
+	fontUses     []ble.FontUse
 	iconifyIcons []string          // canonical Iconify names gathered with the layout
-	fontFamilies map[string]string // family of each loaded font file, by its path in the document
+	fontFiles    map[string]string // family of each font file tried, by path; "" if it failed
 
 	Sel   []string // expanded paths, paint order
 	Enter string   // expanded path of container whose interior is selectable
@@ -92,7 +94,8 @@ func New(doc *ble.Document) *Session {
 	s := &Session{
 		WS: ble.NewWorkspace(doc), Doc: doc, images: render.NewImageCache(),
 		Tool: ToolSelect, meas: ble.EstimateMeasurer{},
-		Save: func() error { return ErrNoFile }, Redraw: func() {}, AfterEdit: func() {},
+		Save: func() error { return ErrNoFile }, Redraw: func() {}, AfterEdit: func() {}, AfterReload: func() {},
+		fontFiles: map[string]string{},
 	}
 	s.InvalidateLayout()
 	s.WS.OnChange = func() {
@@ -168,10 +171,10 @@ func (s *Session) Layout() *ble.LaidOut {
 	var fonts []ble.FontUse
 	var iconify []string
 	marks := make(map[*ble.Expanded]*layerMarks, len(laid.Roots))
-	for i, r := range laid.Roots {
+	for _, r := range laid.Roots {
 		m, ok := s.marks[r]
 		if !ok {
-			m = s.gatherMarks(r, laid.Layers()[i])
+			m = s.gatherMarks(r)
 		}
 		marks[r] = m
 		s.components = append(s.components, m.components...)
@@ -184,7 +187,8 @@ func (s *Session) Layout() *ble.LaidOut {
 		}
 	}
 	s.marks = marks
-	s.missingFonts = missingFontsIn(ble.MergeFontUses(fonts))
+	s.fontUses = ble.MergeFontUses(fonts)
+	s.missingFonts = missingFontsIn(s.fontUses)
 	s.iconifyIcons = iconify
 	var keep []string
 	for _, id := range s.Sel {
@@ -211,8 +215,8 @@ type layerMarks struct {
 	overflowSet bool
 }
 
-func (s *Session) gatherMarks(root *ble.Expanded, layer *ble.Node) *layerMarks {
-	m := &layerMarks{fonts: s.Doc.LayerFontUses(layer)}
+func (s *Session) gatherMarks(root *ble.Expanded) *layerMarks {
+	m := &layerMarks{fonts: s.Doc.ExpandedFontUses(root)}
 	var walk func(e *ble.Expanded)
 	walk = func(e *ble.Expanded) {
 		if e.Node.Type == "icon" {

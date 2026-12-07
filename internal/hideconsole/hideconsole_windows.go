@@ -1,6 +1,6 @@
 //go:build windows
 
-package editor
+package hideconsole
 
 import (
 	"os/exec"
@@ -11,6 +11,6 @@ import (
 // when the parent is a GUI process with no console of its own.
 const createNoWindow = 0x08000000
 
-func hideConsole(cmd *exec.Cmd) {
+func hide(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 }

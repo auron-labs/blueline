@@ -6,8 +6,8 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/egoist/mygo/plugins/permissionflow"
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/plugins/permissionflow"
+	"github.com/auron-labs/mygo/ui"
 )
 
 const (

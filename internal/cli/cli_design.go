@@ -15,7 +15,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )

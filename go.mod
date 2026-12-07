@@ -6,9 +6,8 @@ require (
 	github.com/HugoSmits86/nativewebp v1.3.0
 	github.com/MoeForge/moejs v0.1.1
 	github.com/auron-labs/harness-detect/packages/golang v0.6.0
-	github.com/auron-labs/mygo-framework/v2 v2.1.0
+	github.com/auron-labs/mygo v0.12.0
 	github.com/caelis-labs/acp-go-sdk v1.10.0
-	github.com/egoist/mygo v0.10.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-resty/resty/v2 v2.17.2
 	github.com/gofrs/flock v0.13.2
@@ -75,9 +74,7 @@ require (
 	star-tex.org/x/tex v0.7.1 // indirect
 )
 
-replace github.com/egoist/mygo => github.com/auron-labs/mygo v0.9.1-0.20261127055320-ce97d4eaf5d3
-
 tool (
-	github.com/egoist/mygo/cmd/mygo
+	github.com/auron-labs/mygo/cmd/mygo
 	github.com/quasilyte/go-ruleguard/dsl
 )

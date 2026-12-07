@@ -15,9 +15,9 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/auron-labs/mygo-framework/v2/logging"
-	appsettings "github.com/auron-labs/mygo-framework/v2/settings"
-	"github.com/auron-labs/mygo-framework/v2/settings/jsonfile"
+	"github.com/auron-labs/mygo/framework/logging"
+	appsettings "github.com/auron-labs/mygo/framework/settings"
+	"github.com/auron-labs/mygo/framework/settings/jsonfile"
 )
 
 type prefs struct {

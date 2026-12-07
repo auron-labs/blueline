@@ -11,7 +11,7 @@ import (
 	"blueline/internal/session"
 	"math"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // fillFocus is the fill the inspector is editing: an index into the layer's

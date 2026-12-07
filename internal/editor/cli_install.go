@@ -7,18 +7,18 @@ package editor
 
 import (
 	"blueline/internal/buildinfo"
+	"blueline/internal/hideconsole"
 	"blueline/internal/toolhost"
 	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
-	"github.com/egoist/mygo"
+	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
 type cliInstall struct {
@@ -90,13 +90,6 @@ func (s *cliInstall) mismatchLine() string {
 // needsUpdate is true only for a mismatch, the one state the dashboard flags.
 func (s *cliInstall) needsUpdate() bool {
 	return s.checked && s.err == nil && s.status.State == Mismatched
-}
-
-func (s *cliInstall) buttonLabel() string {
-	if s.status.State == NotInstalled {
-		return "Install"
-	}
-	return "Update"
 }
 
 // versionTimeout bounds running an installed copy to read its version.
@@ -202,8 +195,7 @@ func sameFile(path string) bool {
 func runVersion(path string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), versionTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, path, "version")
-	hideConsole(cmd)
+	cmd := hideconsole.CommandContext(ctx, path, "version")
 	cmd.WaitDelay = 100 * time.Millisecond
 	out, err := cmd.Output()
 	if err != nil {

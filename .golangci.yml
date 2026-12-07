@@ -58,6 +58,7 @@ linters:
       # the app, and the headless tool path stays free of the app and its UI.
       rules:
         core:
+          list-mode: lax
           files:
             - "**/internal/ble/**"
             - "**/internal/projects/**"
@@ -67,12 +68,13 @@ linters:
             - "**/internal/implementation/**"
             - "**/internal/projectlock/**"
           deny:
-            - pkg: github.com/egoist/mygo
-              desc: core packages must not depend on the app framework
-            - pkg: github.com/auron-labs/mygo-framework/v2/onevra
-              desc: core packages must not depend on the UI components
+            - pkg: github.com/auron-labs/mygo
+              desc: core packages must not depend on the app framework or its UI components
             - pkg: blueline/internal/editor
               desc: core packages must not depend on the editor
+          # mygo's framework packages (datadir, logging) carry no UI.
+          allow:
+            - github.com/auron-labs/mygo/framework
         rendering:
           files:
             - "**/internal/render/**"
@@ -80,7 +82,7 @@ linters:
             - "**/internal/icons/**"
             - "**/internal/session/**"
           deny:
-            - pkg: github.com/egoist/mygo$
+            - pkg: github.com/auron-labs/mygo$
               desc: rendering may use mygo's drawing packages, not the app framework
             - pkg: blueline/internal/editor
               desc: rendering must not depend on the editor
@@ -94,11 +96,11 @@ linters:
             - "**/internal/cli/**"
             - "**/cmd/blueline-cli/**"
           deny:
-            - pkg: github.com/egoist/mygo$
+            - pkg: github.com/auron-labs/mygo$
               desc: the headless path must not depend on the app framework
-            - pkg: github.com/auron-labs/mygo-framework/v2/onevra/components
+            - pkg: github.com/auron-labs/mygo/onevra/components
               desc: the headless path must not depend on UI components
-            - pkg: github.com/auron-labs/mygo-framework/v2/onevra/theme
+            - pkg: github.com/auron-labs/mygo/onevra/theme
               desc: the headless path must not depend on the UI theme
             - pkg: blueline/internal/editor
               desc: the headless path must not depend on the editor

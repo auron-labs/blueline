@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // missingImageFill is the placeholder the renderer paints for an image that

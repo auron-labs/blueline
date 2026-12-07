@@ -5,10 +5,10 @@
 package loginenv
 
 import (
+	"blueline/internal/hideconsole"
 	"bytes"
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -33,7 +33,7 @@ func Apply() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, shell, shellArgs(shell)...) //nolint:gosec // G204: runs the user's login shell on purpose
+	cmd := hideconsole.CommandContext(ctx, shell, shellArgs(shell)...)
 	cmd.Stdin = nil
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()

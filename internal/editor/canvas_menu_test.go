@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 func canvasMenuTester(t *testing.T) (*ui.Tester, *editorApp, ui.Rect) {
