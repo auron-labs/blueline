@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-display: "Encode Sans Expanded", var(--font-sans);
+
+  /* Blueline design system, light mode */
+  --color-ink: #12151b;
+  --color-muted: #566070;
+  --color-faint: #6b7280;
+  --color-accent: #2f5fe8;
+  --color-accent-hover: #2450cc;
+  --color-accent-subtle: #e4ebff;
+  --color-line: #cbd1db;
+  --color-panel: #ffffff;
+
+  /* Website only */
+  --color-paper: #f3f4f1;
+  --color-guide: #a4dded;
+  --color-navy: #0e1630;
+  --color-navy-line: #26325a;
+  --color-navy-ink: #e8ecf4;
+  --color-navy-muted: #a3aecb;
+  --color-navy-faint: #7f8baa;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+}
+
+:root {
+  --gutter: 1.25rem;
+}
+@media (width >= 48rem) {
+  :root {
+    --gutter: 3rem;
+  }
+}
+@media (width >= 80rem) {
+  :root {
+    --gutter: 7rem;
+  }
+}
+
+/* The page column: 1216px at the design's 1440px width. */
+@utility wrap {
+  width: min(76rem, 100% - 2 * var(--gutter));
+  margin-inline: auto;
+}
+
+@layer base {
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+}
+
+@layer components {
+  h2 {
+    @apply font-display text-3xl/[1.1] font-semibold tracking-tight lg:text-[2.75rem]/[1.1] lg:tracking-[-1.2px];
+  }
+  .lead {
+    @apply text-base/[1.6] text-muted lg:text-[1.0625rem]/[1.6];
+  }
+  .fig {
+    @apply font-mono text-xs font-medium tracking-wider text-accent;
+  }
+  .caption {
+    @apply flex flex-col gap-1.5 pt-6 text-sm/[1.5] text-muted md:flex-row md:gap-8 md:pt-5 md:text-[0.9375rem]/[1.5];
+  }
+  .rows {
+    @apply border-b border-line;
+  }
+  .rows > div {
+    @apply flex flex-col gap-1 border-t border-line py-4 md:flex-row md:gap-5;
+  }
+}

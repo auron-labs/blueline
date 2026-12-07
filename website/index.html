@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blueline — A design editor your agent can use</title>
+  <meta name="description" content="Blueline is a free desktop editor for app mockups. You and the coding agent you already use work on the same canvas, and the designs are files in your repo.">
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Encode+Sans+Expanded:wght@600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+<!-- Lucide icons (ISC) -->
+<svg xmlns="http://www.w3.org/2000/svg" class="hidden">
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+  <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-chevrons" viewBox="0 0 24 24"><path d="m9 7-5 5 5 5"/><path d="m15 7 5 5-5 5"/></symbol>
+</svg>
+
+<div class="relative overflow-x-clip">
+  <div aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-1/2 w-[calc(min(76rem,100%-2*var(--gutter))+2px)] -translate-x-1/2 border-x border-guide"></div>
+
+  <header class="wrap relative z-20 flex h-16 items-center justify-between md:h-20">
+    <a href="./"><img src="img/logo.png" alt="Blueline" width="110" height="27" class="h-6 w-auto md:h-[27px]"></a>
+    <nav class="hidden items-center gap-9 text-[0.9375rem] font-medium md:flex">
+      <a class="hover:text-accent" href="https://github.com/auron-labs/blueline/blob/main/docs/README.md">Docs</a>
+      <a class="hover:text-accent" href="https://github.com/auron-labs/blueline/blob/main/CHANGELOG.md">Changelog</a>
+      <a class="hover:text-accent" href="https://github.com/auron-labs/blueline">GitHub</a>
+      <a class="flex h-[38px] items-center rounded-sm bg-ink px-4 font-semibold text-paper hover:bg-ink/85" href="#download">Download</a>
+    </nav>
+    <details id="menu" class="relative -mr-2 md:hidden">
+      <summary class="flex size-11 cursor-pointer list-none items-center justify-center [&::-webkit-details-marker]:hidden" aria-label="Menu">
+        <svg class="size-6 fill-none stroke-current stroke-2 [stroke-linecap:round]"><use href="#i-menu"/></svg>
+      </summary>
+      <nav class="absolute right-0 flex w-48 flex-col rounded-md border border-line bg-panel py-2 font-medium shadow-lg">
+        <a class="px-4 py-2.5" href="https://github.com/auron-labs/blueline/blob/main/docs/README.md">Docs</a>
+        <a class="px-4 py-2.5" href="https://github.com/auron-labs/blueline/blob/main/CHANGELOG.md">Changelog</a>
+        <a class="px-4 py-2.5" href="https://github.com/auron-labs/blueline">GitHub</a>
+        <a class="px-4 py-2.5" href="#download">Download</a>
+      </nav>
+    </details>
+  </header>
+
+  <main class="relative">
+    <!-- Hero -->
+    <section class="pt-10 lg:pt-[88px]">
+      <div class="wrap flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-12">
+        <h1 class="max-w-[800px] font-display text-[2.375rem]/[1.06] font-semibold tracking-[-1.2px] md:text-6xl/[1.04] xl:text-[4.75rem]/[1.02] xl:tracking-[-2.4px]">A design editor your agent can use.</h1>
+        <div class="flex max-w-lg shrink-0 flex-col gap-5 lg:w-96 lg:gap-7">
+          <p class="text-[1.0625rem]/[1.55] text-muted lg:text-[1.1875rem]/[1.5]">Blueline is a free desktop editor for app mockups. You and the coding agent you already use work on the same canvas, and the designs are files in your repo.</p>
+          <div class="flex flex-col items-center gap-3.5 pt-2 md:items-start md:pt-0">
+            <div class="flex w-full flex-col items-center gap-3.5 md:flex-row md:gap-6">
+              <a class="flex h-[52px] w-full items-center justify-center gap-2.5 rounded-sm bg-accent px-[22px] font-semibold text-white hover:bg-accent-hover md:h-12 md:w-auto" href="https://github.com/auron-labs/blueline/releases/latest">
+                <svg class="size-[18px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><use href="#i-download"/></svg>
+                Download for macOS
+              </a>
+              <a class="py-2 font-medium underline underline-offset-4 hover:text-accent" href="#download"><span class="md:hidden">Windows and Linux</span><span class="hidden md:inline">Other platforms</span></a>
+            </div>
+            <p class="text-sm/[1.5] text-muted"><span class="hidden md:inline">Also on Windows and Linux. </span>Free, with no account to create.</p>
+          </div>
+        </div>
+      </div>
+
+      <figure class="pt-10 lg:pt-20">
+        <!-- Narrow screens crop the product shot to the canvas. -->
+        <div class="relative aspect-[390/520] max-h-[520px] w-full overflow-hidden bg-[#0e0e10] md:hidden">
+          <img src="img/editor.webp" alt="Three onboarding screens on the Blueline canvas" class="absolute top-[-24.6%] left-[-103.6%] w-[311.8%] max-w-none">
+        </div>
+
+        <div class="wrap relative hidden aspect-[1216/760] md:block">
+          <img src="img/editor.webp" alt="The Blueline editor: the Agent panel running three sub-agents beside three onboarding screens on the canvas" width="2432" height="1520" class="size-full rounded-md shadow-[0_24px_60px_#0b10202e]">
+          <div aria-hidden="true" class="*:absolute *:bg-[#7fb6d3]">
+            <i class="top-0 -left-6 h-px w-3.5"></i><i class="-top-6 left-0 h-3.5 w-px"></i>
+            <i class="top-0 -right-6 h-px w-3.5"></i><i class="-top-6 right-0 h-3.5 w-px"></i>
+            <i class="bottom-0 -left-6 h-px w-3.5"></i><i class="-bottom-6 left-0 h-3.5 w-px"></i>
+            <i class="-right-6 bottom-0 h-px w-3.5"></i><i class="right-0 -bottom-6 h-3.5 w-px"></i>
+          </div>
+          <div aria-hidden="true" class="font-mono text-xs font-medium text-white *:absolute *:flex *:size-[26px] *:items-center *:justify-center *:rounded-full *:bg-accent *:ring-2 *:ring-white">
+            <span class="top-[52.9%] left-[4.85%]">1</span>
+            <span class="top-[19.5%] left-[39.6%]">2</span>
+            <span class="top-[51%] left-[78.1%]">3</span>
+          </div>
+        </div>
+
+        <figcaption class="wrap flex flex-col gap-1.5 pt-6 md:flex-row md:gap-8 md:pt-9">
+          <span class="fig w-[72px] shrink-0">Fig. 1</span>
+          <p class="text-sm/[1.5] text-muted md:hidden">Kiln's onboarding on the canvas while Claude builds it with three sub-agents. A teal outline marks each layer an agent changes.</p>
+          <ol class="hidden flex-1 grid-cols-3 gap-8 text-[0.9375rem]/[1.5] text-muted md:grid *:flex *:gap-3 [&_span]:flex [&_span]:size-[22px] [&_span]:shrink-0 [&_span]:items-center [&_span]:justify-center [&_span]:rounded-full [&_span]:border-[1.5px] [&_span]:border-accent [&_span]:font-mono [&_span]:text-[0.6875rem] [&_span]:font-medium [&_span]:text-accent">
+            <li><span aria-hidden="true">1</span><p>The Agent panel runs the agent you already have. Here Claude has split the work across three sub-agents.</p></li>
+            <li><span aria-hidden="true">2</span><p>Your design, on a real canvas: frames, sections, auto layout, components and tokens.</p></li>
+            <li><span aria-hidden="true">3</span><p>Teal marks the layer an agent just changed. The whole request is one undo step.</p></li>
+          </ol>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- Agents -->
+    <section class="pt-24 lg:pt-[168px]">
+      <div class="wrap flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-12">
+        <h2 class="max-w-[488px]">Use the agent you already have.</h2>
+        <p class="lead max-w-[488px]">Blueline doesn't sell you a model. The Agent panel starts the agent you've installed and signed in to, with its own model and account, and hands it Blueline's design tools. Agents in a terminal or editor get the same tools from blueline-cli.</p>
+      </div>
+
+      <div class="wrap mt-6 border-b border-line lg:mt-12">
+        <div class="flex flex-col gap-3 border-t border-line py-4 lg:flex-row lg:items-center lg:gap-0 lg:py-[26px]">
+          <div class="shrink-0 lg:w-[312px]">
+            <h3 class="font-semibold">In the Agent panel</h3>
+            <p class="text-sm/[1.5] text-muted">Over ACP</p>
+          </div>
+          <ul class="grid grid-cols-2 gap-y-2.5 text-lg font-medium md:flex md:flex-wrap md:gap-x-10 lg:text-xl">
+            <li>Claude Code</li><li>Codex</li><li>Gemini CLI</li><li>OpenCode</li><li>Kimi Code</li><li>Kiro</li>
+          </ul>
+        </div>
+        <div class="flex flex-col gap-3 border-t border-line py-4 lg:flex-row lg:items-center lg:gap-0 lg:py-[26px]">
+          <div class="shrink-0 lg:w-[312px]">
+            <h3 class="font-semibold">In your terminal or editor</h3>
+            <p class="text-sm/[1.5] text-muted">Over MCP</p>
+          </div>
+          <ul class="grid grid-cols-2 gap-y-2.5 text-lg font-medium md:flex md:flex-wrap md:gap-x-10 lg:text-xl">
+            <li>Claude Code</li><li>Codex</li><li>Cursor</li><li>T3 Code</li><li>Any MCP client</li>
+          </ul>
+        </div>
+      </div>
+
+      <figure class="pt-10 md:hidden">
+        <div class="relative aspect-[390/640] max-h-[640px] w-full overflow-hidden bg-[#0e0e10]">
+          <img src="img/editor.webp" alt="The Agent panel with three sub-agents at work" loading="lazy" class="absolute top-0 left-[-10.5%] w-[311.8%] max-w-none">
+        </div>
+        <figcaption class="wrap caption">
+          <span class="fig">Fig. 2</span>
+          <p>The Agent panel, running Claude through its ACP adapter. Sub-agents report their steps as they go.</p>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- Files -->
+    <section class="wrap grid grid-cols-[minmax(0,1fr)] items-start gap-y-6 pt-24 lg:grid-cols-[minmax(0,488fr)_minmax(0,696fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-9 lg:pt-[168px]">
+      <div class="flex max-w-[488px] flex-col gap-6 lg:gap-7">
+        <h2>Your mockups live in the repo.</h2>
+        <p class="lead max-w-[448px]">A Blueline project is a folder you already have. Designs are saved in .blueline/ as JSON, so they're committed, branched and reviewed alongside the code they describe.</p>
+      </div>
+
+      <figure class="@container lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <div class="flex overflow-hidden rounded-md border border-line bg-panel font-mono @xl:h-[470px]">
+          <ul class="hidden w-[216px] shrink-0 flex-col gap-0.5 border-r border-line bg-[#f7f8f6] px-2.5 py-4 text-[0.8125rem] text-muted @xl:flex *:flex *:h-[30px] *:items-center *:gap-2 *:rounded-sm *:px-2.5 [&_svg]:size-[15px] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-2 [&_svg]:text-faint">
+            <li><svg><use href="#i-folder"/></svg>kiln</li>
+            <li class="pl-[26px]!"><svg><use href="#i-folder"/></svg>.blueline</li>
+            <li class="pl-[42px]!"><svg><use href="#i-file"/></svg>Kiln.lib.ble</li>
+            <li class="bg-accent-subtle pl-[42px]! font-medium text-ink [&_svg]:text-accent!"><svg><use href="#i-file"/></svg>Onboarding.ble</li>
+            <li class="pl-[42px]!"><svg><use href="#i-file"/></svg>Studio.ble</li>
+            <li class="pl-[42px]!"><svg><use href="#i-file-text"/></svg>PROMPT.md</li>
+            <li class="pl-[26px]!"><svg><use href="#i-folder"/></svg>src</li>
+            <li class="pl-[26px]!"><svg><use href="#i-file"/></svg>package.json</li>
+            <li class="pl-[26px]!"><svg><use href="#i-file-text"/></svg>README.md</li>
+          </ul>
+          <div class="min-w-0 flex-1 pb-3">
+            <div class="flex h-[42px] items-center justify-between gap-3 border-b border-line px-4 text-xs text-muted @xl:h-[46px] @xl:px-5 @xl:text-[0.8125rem]">
+              <span class="truncate">git diff <span class="hidden @xl:inline">.blueline/</span>Onboarding.ble</span>
+              <span class="flex gap-2.5 font-medium"><span class="text-[#1f7a45]">+10</span><span class="text-[#b3362b]">−0</span></span>
+            </div>
+            <div class="overflow-x-auto pt-2.5 text-[0.6875rem]/[22px] text-muted @xl:text-xs/[23px]" tabindex="0">
+<pre class="w-max min-w-full font-mono [&>span]:block [&>span]:pr-5 [&>span]:pl-11 [&>ins]:block [&>ins]:bg-[#e7f4eb] [&>ins]:pr-5 [&>ins]:pl-5 [&>ins]:text-[#163e26] [&>ins]:no-underline [&_b]:inline-block [&_b]:w-6 [&_b]:font-normal [&_b]:text-[#1f7a45]"><span class="hidden! text-[#6a5acd] @xl:block!">@@ -212,6 +212,16 @@</span><span class="hidden! @xl:block!">    "ref": "kiln:session-row",</span><span class="hidden! @xl:block!">    "id": "hand-building"</span><span class="hidden! @xl:block!">  },</span><ins><b>+</b>  {</ins><ins><b>+</b>    "type": "ref",</ins><ins><b>+</b>    "ref": "kiln:session-row",</ins><ins><b>+</b>    "id": "glaze-night",</ins><ins><b>+</b>    "descendants": {</ins><ins><b>+</b>      "time": { "content": "18:30" },</ins><ins><b>+</b>      "title": { "content": "Glaze night" },</ins><ins><b>+</b>      "meta": { "content": "Bring bisqueware · 4 left" }</ins><ins><b>+</b>    }</ins><ins><b>+</b>  },</ins><span class="hidden! @xl:block!">  {</span><span class="hidden! @xl:block!">    "type": "ref",</span><span class="hidden! @xl:block!">    "ref": "kiln:queue-card",</span></pre>
+            </div>
+          </div>
+        </div>
+        <figcaption class="caption">
+          <span class="fig w-[72px] shrink-0">Fig. <span class="md:hidden">3</span><span class="hidden md:inline">2</span></span>
+          <p>The sub-agent's change to Onboarding.ble, as git sees it.<span class="hidden md:inline"> It reviews like any other pull request.</span></p>
+        </figcaption>
+      </figure>
+
+      <dl class="rows max-w-[448px] [&_dd]:text-sm/[1.5] [&_dd]:text-muted md:[&_dd]:text-[0.9375rem]/[1.5] [&_dt]:shrink-0 [&_dt]:font-mono [&_dt]:text-[0.8125rem]/[1.7] [&_dt]:font-medium md:[&_dt]:w-[132px]">
+        <div><dt>Onboarding.ble</dt><dd>A design. One file per feature area, with as many screens as it needs.</dd></div>
+        <div><dt>Kiln.lib.ble</dt><dd>A design system: tokens, modes, text styles and components.</dd></div>
+        <div><dt>PROMPT.md</dt><dd>Standing instructions sent with every agent request in the project.</dd></div>
+      </dl>
+    </section>
+
+    <!-- Review -->
+    <section class="wrap grid grid-cols-[minmax(0,1fr)] items-start gap-y-6 pt-24 pb-24 lg:grid-cols-[minmax(0,696fr)_minmax(0,488fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-9 lg:py-[168px]">
+      <div class="flex max-w-[488px] flex-col gap-6 lg:col-start-2 lg:gap-7">
+        <h2>You keep the undo button.</h2>
+        <p class="lead max-w-[448px]">Agents edit through the same tools you do, and each change lands on the canvas as it's made. Blueline keeps a version from just before every request, so you can step back long after the conversation has ended.</p>
+      </div>
+
+      <figure class="@container lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        <div class="flex items-start justify-center gap-6 overflow-hidden rounded-md bg-[#e7e9e5] px-6 py-6 @[40rem]:justify-between @[40rem]:px-11 @[40rem]:py-[33px]">
+          <div id="compare" class="relative aspect-[265.2/573.92] w-[195px] shrink-0 overflow-hidden [--pos:50%] @md:w-[265px]">
+            <img src="img/week-before.webp" alt="The This week screen before the agent's change" loading="lazy" class="size-full">
+            <img src="img/week-after.webp" alt="The This week screen after the agent added a Glaze night session" loading="lazy" class="absolute inset-0 size-full [clip-path:inset(0_0_0_var(--pos))]">
+            <input type="range" min="0" max="100" value="50" aria-label="Compare before and after" class="peer absolute inset-0 z-10 size-full cursor-ew-resize opacity-0">
+            <div aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-(--pos) w-0.5 -translate-x-1/2 bg-accent"></div>
+            <div aria-hidden="true" class="pointer-events-none absolute top-1/2 left-(--pos) flex size-8 -translate-1/2 items-center justify-center rounded-full bg-accent text-white ring-2 ring-white peer-focus-visible:ring-4 peer-focus-visible:ring-ink">
+              <svg class="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><use href="#i-chevrons"/></svg>
+            </div>
+            <div aria-hidden="true" class="pointer-events-none absolute top-1.5 left-(--pos) font-mono text-[0.6875rem] font-medium text-white *:absolute *:rounded-xs *:bg-ink/90 *:px-2 *:py-1">
+              <span class="right-2.5">Before</span><span class="left-2.5">After</span>
+            </div>
+          </div>
+          <div class="mt-[11px] hidden w-[284px] shrink-0 flex-col gap-0.5 rounded-md bg-panel px-2 pt-4 pb-2 text-sm shadow-[0_8px_24px_#0b102014] @[40rem]:flex">
+            <div class="px-1.5 pb-3">
+              <p class="text-[0.9375rem] font-semibold">Versions</p>
+              <p class="font-mono text-xs text-faint">Onboarding.ble</p>
+            </div>
+            <ul class="flex flex-col gap-0.5 *:flex *:h-11 *:items-center *:justify-between *:rounded-sm *:px-3.5 [&_time]:font-mono [&_time]:text-xs [&_time]:text-faint">
+              <li class="bg-accent-subtle font-semibold"><span>Before agent changes</span><time class="font-normal text-muted!">14:02</time></li>
+              <li><span>Autosaved</span><time>13:55</time></li>
+              <li><span>Autosaved</span><time>13:31</time></li>
+              <li><span>Before restoring a version</span><time>Yest.</time></li>
+              <li><span>Autosaved</span><time>Yest.</time></li>
+            </ul>
+            <div class="px-1.5 pt-2.5 pb-1.5">
+              <p class="flex h-[38px] items-center justify-center rounded-sm bg-accent font-semibold text-white">Restore this version</p>
+            </div>
+          </div>
+        </div>
+        <figcaption class="caption">
+          <span class="fig w-[72px] shrink-0">Fig. <span class="md:hidden">4</span><span class="hidden md:inline">3</span></span>
+          <p>Compare with Before, dragged halfway across the week screen. Glaze night is the row the agent added.</p>
+        </figcaption>
+      </figure>
+
+      <dl class="rows max-w-[448px] lg:col-start-2 [&_dd]:text-sm/[1.5] [&_dd]:text-muted md:[&_dd]:text-[0.9375rem]/[1.5] [&_dt]:shrink-0 [&_dt]:font-mono [&_dt]:text-[0.8125rem]/[1.7] [&_dt]:font-medium md:[&_dt]:w-[132px]">
+        <div>
+          <dt class="flex gap-1 *:flex *:h-7 *:items-center *:rounded-xs *:border *:border-b-2 *:border-line *:bg-panel *:px-[9px] *:font-mono"><kbd>⌘</kbd><kbd>Z</kbd></dt>
+          <dd>Undoes an agent's whole request. In the Agent panel, one request is one undo step.</dd>
+        </div>
+        <div><dt>Compare</dt><dd>Lays the earlier layer over the current one. Drag the divider between Before and After.</dd></div>
+        <div><dt>Versions</dt><dd>Every version from the last day, the newest of each hour for a week, and of each day for a month.</dd></div>
+      </dl>
+    </section>
+
+    <!-- Design system -->
+    <section class="relative bg-navy py-24 text-navy-ink lg:py-[152px]">
+      <div class="wrap flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-12">
+        <h2 class="max-w-[696px]">Change a token and every mockup follows.</h2>
+        <p class="lead max-w-[464px] text-navy-muted!">A design system is one .lib.ble file holding tokens, light and dark modes, text styles and components, with notes on when to use each. Mockups bind to it instead of copying values. Agents read the same file before they draw, so their screens use your tokens too.</p>
+      </div>
+
+      <div class="wrap mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:mt-[72px] lg:grid-cols-[minmax(0,488fr)_minmax(0,696fr)] lg:gap-8">
+        <div class="mx-auto grid w-full max-w-[696px] grid-cols-2 gap-[5.1%] font-mono text-xs text-navy-faint lg:order-2 lg:px-6 xl:px-10 xl:pt-3 xl:pb-[17px]">
+          <figure>
+            <figcaption class="pb-2">Light</figcaption>
+            <img src="img/welcome-light.webp" alt="Kiln's welcome screen in light mode" loading="lazy" width="585" height="1266" class="h-auto w-full rounded-xl md:rounded-[20px]">
+          </figure>
+          <figure>
+            <figcaption class="pb-2">Dark</figcaption>
+            <img src="img/welcome-dark.webp" alt="Kiln's welcome screen in dark mode" loading="lazy" width="585" height="1266" class="h-auto w-full rounded-xl md:rounded-[20px]">
+          </figure>
+        </div>
+
+        <div>
+          <table class="w-full table-fixed border-b border-navy-line text-left font-mono text-xs md:text-[0.8125rem] [&_td]:text-navy-muted [&_th]:font-normal [&_thead]:text-xs [&_thead]:text-navy-faint [&_tbody_tr]:border-t [&_tbody_tr]:border-navy-line [&_tbody_tr]:h-[46px] [&_i]:mr-2.5 [&_i]:inline-block [&_i]:size-4 [&_i]:rounded-xs [&_i]:border [&_i]:border-white/15 [&_i]:align-middle">
+            <thead><tr class="h-10"><th class="w-[40%] md:w-[36%]">Kiln.lib.ble</th><th>Light</th><th>Dark</th></tr></thead>
+            <tbody class="[&_th]:text-navy-ink">
+              <tr><th scope="row">color.accent</th><td><i class="bg-[#b4502e]"></i>#B4502E</td><td><i class="bg-[#d9784f]"></i>#D9784F</td></tr>
+              <tr><th scope="row">color.surface</th><td><i class="bg-[#f3eee6]"></i>#F3EEE6</td><td><i class="bg-[#1c1714]"></i>#1C1714</td></tr>
+              <tr><th scope="row">color.card</th><td><i class="bg-[#fbf8f3]"></i>#FBF8F3</td><td><i class="bg-[#2a221d]"></i>#2A221D</td></tr>
+              <tr><th scope="row">color.text</th><td><i class="bg-[#231d19]"></i>#231D19</td><td><i class="bg-[#f2e9df]"></i>#F2E9DF</td></tr>
+              <tr class="max-md:hidden"><th scope="row">color.text.muted</th><td><i class="bg-[#6f645b]"></i>#6F645B</td><td><i class="bg-[#a89b8e]"></i>#A89B8E</td></tr>
+              <tr><th scope="row">radius.card</th><td>18</td><td>18</td></tr>
+              <tr class="max-md:hidden"><th scope="row">font.display</th><td>Young Serif</td><td>Young Serif</td></tr>
+            </tbody>
+          </table>
+          <p class="caption text-navy-muted!">
+            <span class="fig shrink-0 text-[#8fb0ff]!">Fig. <span class="md:hidden">5</span><span class="hidden md:inline">4</span></span>
+            <span class="max-w-96">Kiln's welcome screen in both modes of its design system. Neither screen holds a copied colour.</span>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Specifications -->
+    <section class="wrap flex flex-col gap-6 pt-24 lg:flex-row lg:items-start lg:gap-8 lg:pt-[168px]">
+      <h2 class="shrink-0 lg:w-1/3 xl:w-96">Specifications.</h2>
+      <dl class="rows flex-1 text-[0.9375rem]/[1.55] md:text-base/[1.55] [&>div]:pt-[17px]! [&>div]:pb-[18px]! md:[&>div]:gap-8! [&_dd]:text-muted [&_dt]:shrink-0 [&_dt]:font-medium md:[&_dt]:w-52 lg:[&_dt]:w-40 xl:[&_dt]:w-52">
+        <div><dt>Platforms</dt><dd>macOS, Windows and Linux, as a native desktop app.</dd></div>
+        <div><dt>Files</dt><dd>.ble for designs and .lib.ble for design systems. Both are JSON, kept in .blueline/ inside your project.</dd></div>
+        <div><dt>Agents</dt><dd>Any ACP harness in the Agent panel. Any MCP client through blueline-cli mcp, with or without the app open.</dd></div>
+        <div><dt>Drawing</dt><dd>Frames, sections, auto layout, boolean operations, a pen tool, text, and icons from any Iconify set.</dd></div>
+        <div><dt>Components</dt><dd>Linked instances with overrides and slots. Starter libraries in shadcn and UIArc styles.</dd></div>
+        <div><dt>Import</dt><dd>pen.dev .pen files, CSS variables, token JSON, and live web pages from the browser panel or extension.</dd></div>
+        <div><dt>Export</dt><dd>PNG, JPEG, WebP, PDF and SVG. HTML with plain CSS or Tailwind, and React components.</dd></div>
+        <div><dt>Review</dt><dd>Comments, version history, Compare with Before, and a design check for values that should be tokens.</dd></div>
+        <div><dt>Code</dt><dd>Implementation tracking links each screen to the files that build it, and says which side changed since.</dd></div>
+        <div><dt>Account and price</dt><dd>No account. Free.</dd></div>
+        <div><dt>Privacy</dt><dd>Designs stay in your project folder. A request you send an agent goes to that agent's model service.</dd></div>
+      </dl>
+    </section>
+
+    <!-- Download -->
+    <section id="download" class="wrap pt-24 lg:pt-[168px]">
+      <h2 class="text-[2rem]/[1.08]! md:text-6xl/[1.02]! xl:text-[4.5rem]/[1.02]! xl:tracking-[-2.2px]!">Draw the first screen,<br class="max-md:hidden"> or ask for it.</h2>
+
+      <div class="grid gap-4 pt-8 md:grid-cols-3 md:gap-5 lg:gap-8 lg:pt-14 *:flex *:flex-col *:gap-2 *:rounded-md *:border *:border-line *:bg-panel *:p-5 lg:*:min-h-[214px] lg:*:p-7 [&_h3]:font-display [&_h3]:text-[1.375rem]/[1.1] [&_h3]:font-semibold [&_h3]:tracking-tight lg:[&_h3]:text-[1.75rem]/[1.1] [&_p]:text-[0.9375rem]/[1.5] [&_p]:text-muted [&_a]:mt-auto [&_a]:flex [&_a]:items-center [&_a]:gap-2 [&_a]:self-start [&_a]:pt-3 [&_a]:font-semibold [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-4 [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-2">
+        <div>
+          <h3>macOS</h3>
+          <p>A .dmg disk image. Open it and drag Blueline into Applications.</p>
+          <a href="https://github.com/auron-labs/blueline/releases/latest"><svg><use href="#i-download"/></svg>Download .dmg</a>
+        </div>
+        <div>
+          <h3>Windows</h3>
+          <p>The blueline-setup .exe installer.</p>
+          <a href="https://github.com/auron-labs/blueline/releases/latest"><svg><use href="#i-download"/></svg>Download installer</a>
+        </div>
+        <div>
+          <h3>Linux</h3>
+          <p>.deb and .rpm packages, or a .tar.gz archive with install.sh.</p>
+          <a href="https://github.com/auron-labs/blueline/releases/latest"><svg><use href="#i-download"/></svg>See Linux packages</a>
+        </div>
+      </div>
+
+      <p class="lead pt-8">Working from a terminal? Run <code class="rounded-xs bg-[#e5e8e3] px-2 py-[3px] font-mono text-sm font-medium whitespace-nowrap text-ink">blueline-cli mcp install</code> in a project to give your agent the design tools.</p>
+    </section>
+  </main>
+
+  <footer class="wrap relative flex flex-col gap-5 pt-24 pb-12 lg:pt-[168px]">
+    <div class="grid grid-cols-2 border-[1.5px] border-ink text-sm/[1.5] lg:grid-cols-[416fr_260fr_260fr_280fr]">
+      <div class="col-span-2 flex flex-col gap-3.5 border-b border-ink p-5 lg:col-span-1 lg:border-b-0 lg:p-6">
+        <img src="img/logo.png" alt="Blueline" width="110" height="27" class="h-6 w-auto self-start md:h-[27px]">
+        <p class="max-w-[260px] text-[0.9375rem]/[1.5] text-muted">A native design editor for app mockups.</p>
+      </div>
+      <nav aria-label="Blueline" class="flex flex-col gap-1.5 px-5 py-[22px] lg:border-l lg:border-ink lg:px-6 [&_a]:text-muted [&_a:hover]:text-accent">
+        <p class="font-semibold leading-[1.4]">Blueline</p>
+        <a href="#download">Download</a>
+        <a href="https://github.com/auron-labs/blueline/blob/main/docs/README.md">Docs</a>
+        <a href="https://github.com/auron-labs/blueline/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/auron-labs/blueline/blob/main/docs/install.md">Install guide</a>
+      </nav>
+      <nav aria-label="Project" class="flex flex-col gap-1.5 px-5 py-[22px] lg:border-l lg:border-ink lg:px-6 [&_a]:text-muted [&_a:hover]:text-accent">
+        <p class="font-semibold leading-[1.4]">Project</p>
+        <a href="https://github.com/auron-labs/blueline">GitHub</a>
+        <a href="https://github.com/auron-labs/blueline/issues">Report an issue</a>
+        <a href="https://github.com/auron-labs/blueline/blob/main/docs/development.md">Development guide</a>
+      </nav>
+      <dl class="col-span-2 grid grid-cols-3 divide-x divide-ink border-t border-ink lg:col-span-1 lg:grid-cols-1 lg:divide-x-0 lg:divide-y lg:border-t-0 lg:border-l [&>div]:px-3 [&>div]:py-3 lg:[&>div]:px-5 [&_dd]:font-medium [&_dd]:break-words [&_dt]:font-mono [&_dt]:mb-[3px] [&_dt]:text-[0.6875rem]/[1.7] [&_dt]:tracking-[0.4px] [&_dt]:text-muted">
+        <div><dt>Drawn in</dt><dd>Blueline</dd></div>
+        <div><dt>File</dt><dd><span class="max-lg:hidden">.blueline/</span>Website.ble</dd></div>
+        <div><dt>Sheet</dt><dd>1 of 1</dd></div>
+      </dl>
+    </div>
+    <div class="flex flex-col gap-2 text-[0.8125rem]/[1.5] text-muted md:flex-row md:justify-between">
+      <p>© 2026 Auron Labs</p>
+      <p>This page was designed in Blueline by an agent and the people it works for.</p>
+    </div>
+  </footer>
+</div>
+</body>
+</html>
