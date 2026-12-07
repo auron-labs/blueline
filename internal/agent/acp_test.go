@@ -420,6 +420,9 @@ func serveTestACP(mode string) error {
 			if params.ClientCapabilities.Fs.ReadTextFile || params.ClientCapabilities.Fs.WriteTextFile || params.ClientCapabilities.Terminal {
 				return errors.New("client advertised filesystem or terminal access")
 			}
+			if session := params.ClientCapabilities.Session; session == nil || session.Notices == nil || session.Compaction == nil {
+				return errors.New("client did not advertise notices and compaction")
+			}
 			version := 1
 			if mode == "protocol" {
 				version = 99
@@ -683,5 +686,119 @@ func TestRequestPermissionAllowsServerQualifiedBluelineTools(t *testing.T) {
 	// No one is listening, so anything not auto-allowed is cancelled.
 	if got := ask(acp.ToolCallUpdate{Title: str("Run rm -rf build"), Kind: new(acp.ToolKindExecute)}); got.Outcome.Cancelled == nil {
 		t.Fatalf("shell command was not refused: %+v", got.Outcome)
+	}
+}
+
+// acpUpdates feeds raw session/update payloads through the client, as the
+// agent would send them, and returns the events emitted.
+func acpUpdates(t *testing.T, client *agentACPClient, updates ...string) []Event {
+	t.Helper()
+	var events []Event
+	client.emit = func(e Event) { events = append(events, e) }
+	for _, raw := range updates {
+		var update acp.SessionUpdate
+		if err := json.Unmarshal([]byte(raw), &update); err != nil {
+			t.Fatalf("%s: %v", raw, err)
+		}
+		if err := client.SessionUpdate(context.Background(), acp.SessionNotification{SessionId: "s", Update: update}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return events
+}
+
+func newTestClient() *agentACPClient {
+	client := &agentACPClient{}
+	client.begin(context.Background(), func(error) {}, Request{})
+	client.setSession("s")
+	return client
+}
+
+func TestACPToolCallKindsAndResults(t *testing.T) {
+	events := acpUpdates(t, newTestClient(),
+		`{"sessionUpdate":"tool_call","toolCallId":"a","title":"Run ls","kind":"execute","status":"in_progress","rawInput":{"command":"ls"},"_meta":{"claudeCode":{"toolName":"mcp__github__search"}}}`,
+		`{"sessionUpdate":"tool_call_update","toolCallId":"b","kind":"edit","title":"Edit main.go","status":"completed","locations":[{"path":"/w/src/main.go"}],"content":[{"type":"diff","path":"/w/src/main.go","oldText":"a\nb\nc","newText":"a\nB\nc"}]}`,
+		`{"sessionUpdate":"tool_call_update","toolCallId":"c","kind":"execute","status":"completed","content":[{"type":"terminal","terminalId":"t"}],"rawOutput":{"stdout":"hi\n","exit_code":3}}`,
+		`{"sessionUpdate":"tool_call_update","toolCallId":"d","kind":"read","status":"completed","content":[{"type":"content","content":{"type":"text","text":"file body"}}]}`,
+		`{"sessionUpdate":"tool_call_update","toolCallId":"e","kind":"fetch","status":"failed","content":[{"type":"content","content":{"type":"text","text":"boom"}}]}`,
+		`{"sessionUpdate":"tool_call_update","toolCallId":"f","kind":"think","status":"completed","rawOutput":"plain"}`,
+	)
+	if len(events) != 6 {
+		t.Fatalf("events=%d", len(events))
+	}
+	a := events[0].Call
+	if a.Kind != KindMCP || a.Server != "github" || !strings.Contains(a.Input, `"command": "ls"`) || a.Detail != "ls" {
+		t.Errorf("tool call: %+v", a)
+	}
+	b := events[1].Call
+	if b.Kind != KindEdit || b.Description != "Edit main.go" || b.Detail != "main.go" || b.Added != 1 || b.Removed != 1 || !strings.Contains(b.Diff, "-b\n+B") {
+		t.Errorf("diff update: %+v", b)
+	}
+	c := events[2].Call
+	if c.Kind != KindCommand || c.Output != "hi" || c.ExitCode == nil || *c.ExitCode != 3 {
+		t.Errorf("command update: %+v", c)
+	}
+	if d := events[3].Call; d.Kind != KindRead || d.Output != "file body" || d.Error != "" {
+		t.Errorf("text output: %+v", d)
+	}
+	if e := events[4].Call; e.Kind != KindWeb || e.Error != "boom" || e.Output != "" {
+		t.Errorf("failure: %+v", e)
+	}
+	if f := events[5].Call; f.Kind != "" || f.Output != "plain" {
+		t.Errorf("raw string output: %+v", f)
+	}
+}
+
+func TestACPPlanUpdates(t *testing.T) {
+	events := acpUpdates(t, newTestClient(),
+		`{"sessionUpdate":"plan","entries":[{"content":"Draft","priority":"high","status":"completed"},{"content":"Review","priority":"low","status":"in_progress"}]}`,
+		`{"sessionUpdate":"plan_removed","planId":"p"}`,
+	)
+	want := []PlanEntry{{"Draft", PlanDone}, {"Review", PlanActive}}
+	if len(events) != 2 || len(events[0].Plan) != 2 || events[0].Plan[0] != want[0] || events[0].Plan[1] != want[1] {
+		t.Fatalf("plan: %+v", events)
+	}
+	if events[1].Plan == nil || len(events[1].Plan) != 0 {
+		t.Fatalf("removal must clear with a non-nil empty plan: %#v", events[1].Plan)
+	}
+}
+
+func TestACPUsageCostIsPerTurn(t *testing.T) {
+	client := newTestClient()
+	first := acpUpdates(t, client,
+		`{"sessionUpdate":"usage_update","used":100,"size":1000,"cost":{"amount":0.5,"currency":"USD"}}`,
+		`{"sessionUpdate":"usage_update","used":200,"size":1000,"cost":{"amount":0.75,"currency":"USD"}}`)
+	client.begin(context.Background(), func(error) {}, Request{})
+	second := acpUpdates(t, client, `{"sessionUpdate":"usage_update","used":300,"size":1000,"cost":{"amount":1.25,"currency":"USD"}}`)
+	for i, want := range []struct {
+		got  *Usage
+		cost float64
+		used int64
+	}{{first[0].Usage, 0.5, 100}, {first[1].Usage, 0.75, 200}, {second[0].Usage, 0.5, 300}} {
+		if want.got.Cost != want.cost || want.got.ContextUsed != want.used || want.got.ContextSize != 1000 || want.got.Currency != "USD" {
+			t.Errorf("update %d: %+v", i, want.got)
+		}
+	}
+}
+
+func TestACPNoticesAndCompaction(t *testing.T) {
+	events := acpUpdates(t, newTestClient(),
+		`{"sessionUpdate":"notice","severity":"warning","title":"Rate limited","description":"retrying in 5s"}`,
+		`{"sessionUpdate":"notice","severity":"error","title":"Down"}`,
+		`{"sessionUpdate":"compaction_update","compactionId":"k","status":"in_progress"}`,
+		`{"sessionUpdate":"compaction_summary_chunk","compactionId":"k","content":{"type":"text","text":"summary"}}`,
+		`{"sessionUpdate":"compaction_update","compactionId":"k","status":"completed"}`,
+	)
+	if len(events) != 3 {
+		t.Fatalf("events=%+v", events)
+	}
+	if n := events[0].Notice; n.Kind != NoticeWarning || n.Text != "Rate limited: retrying in 5s" {
+		t.Errorf("notice: %+v", n)
+	}
+	if n := events[1].Notice; n.Kind != NoticeError || n.Text != "Down" {
+		t.Errorf("notice: %+v", n)
+	}
+	if n := events[2].Notice; n.Kind != NoticeCompacted {
+		t.Errorf("compaction: %+v", n)
 	}
 }

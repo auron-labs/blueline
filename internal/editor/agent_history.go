@@ -45,6 +45,9 @@ type storedMessage struct {
 	Steps []storedStep  `json:"steps,omitempty"`
 	Took  time.Duration `json:"took,omitempty"`
 	At    time.Time     `json:"at,omitzero"`
+	Usage agent.Usage   `json:"usage,omitzero"`
+	Ended string        `json:"ended,omitempty"`
+	Error string        `json:"error,omitempty"`
 }
 
 type storedStep struct {
@@ -52,6 +55,10 @@ type storedStep struct {
 	Thought bool          `json:"thought,omitempty"`
 	Took    time.Duration `json:"took,omitempty"`
 	Call    *agent.Call   `json:"call,omitempty"`
+
+	Plan       []agent.PlanEntry     `json:"plan,omitempty"`
+	Notice     *agent.Notice         `json:"notice,omitempty"`
+	Permission *agentPermissionTrace `json:"permission,omitempty"`
 }
 
 var conversationFile = regexp.MustCompile(`^[0-9a-f]{16}\.json$`)
@@ -150,9 +157,9 @@ func readConversation(path string) (*agentConversation, error) {
 		if message.Role != "You" && message.Role != "Agent" {
 			return nil, fmt.Errorf("message %d has role %q", i, message.Role)
 		}
-		conversation.messages[i] = agentMessage{Role: message.Role, Text: message.Text, took: message.Took, at: message.At}
+		conversation.messages[i] = agentMessage{Role: message.Role, Text: message.Text, took: message.Took, at: message.At, usage: message.Usage, ended: agentEnd(message.Ended), endErr: message.Error}
 		for _, step := range message.Steps {
-			conversation.messages[i].Steps = append(conversation.messages[i].Steps, agentStep{text: step.Text, thought: step.Thought, took: step.Took, call: step.Call})
+			conversation.messages[i].Steps = append(conversation.messages[i].Steps, agentStep{text: step.Text, thought: step.Thought, took: step.Took, call: step.Call, plan: step.Plan, notice: step.Notice, permission: step.Permission})
 		}
 	}
 	return conversation, nil
@@ -168,9 +175,9 @@ func (c *agentConversation) save(ctx context.Context) {
 	c.updated = time.Now()
 	stored := storedConversation{Created: c.created, Updated: c.updated, Messages: make([]storedMessage, len(c.messages)), Session: c.session, Provider: c.sessionProvider}
 	for i, message := range c.messages {
-		stored.Messages[i] = storedMessage{Role: message.Role, Text: message.Text, Took: message.took, At: message.at}
+		stored.Messages[i] = storedMessage{Role: message.Role, Text: message.Text, Took: message.took, At: message.at, Usage: message.usage, Ended: string(message.ended), Error: message.endErr}
 		for _, step := range message.Steps {
-			stored.Messages[i].Steps = append(stored.Messages[i].Steps, storedStep{Text: step.text, Thought: step.thought, Took: step.took, Call: step.call})
+			stored.Messages[i].Steps = append(stored.Messages[i].Steps, storedStep{Text: step.text, Thought: step.thought, Took: step.took, Call: step.call, Plan: step.plan, Notice: step.notice, Permission: step.permission})
 		}
 	}
 	if err := writeStoredConversation(filepath.Join(c.dir, c.id+".json"), stored); err != nil {

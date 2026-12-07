@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +35,10 @@ type agentACPClient struct {
 	// calls are the tool calls this turn announced, by ID. Some agents (Devin)
 	// ask permission with only the ID, so what the call is comes from here.
 	calls map[acp.ToolCallId]acp.ToolCallUpdate
+	// The agent reports cost as a session total; a turn's is the total less
+	// what the session had spent when the turn began.
+	lastCost, turnCostStart float64
+	compacting              map[acp.CompactionId]bool // compactions already reported
 }
 
 // begin readies the client for a turn of a session that may have run others.
@@ -44,6 +49,7 @@ func (c *agentACPClient) begin(ctx context.Context, cancel context.CancelCauseFu
 	c.text.Reset()
 	c.messageID, c.thinking, c.paused = "", false, false
 	c.calls = map[acp.ToolCallId]acp.ToolCallUpdate{}
+	c.turnCostStart = c.lastCost
 }
 
 // pause ignores the agent's updates until the next turn begins: a resumed or
@@ -110,6 +116,24 @@ func (c *agentACPClient) SessionUpdate(_ context.Context, notification acp.Sessi
 	case update.ToolCallUpdate != nil:
 		c.thinking = false
 		events = append(events, Event{Call: acpToolCallUpdate(update.ToolCallUpdate)})
+	case update.Plan != nil:
+		events = append(events, Event{Plan: planEntries(update.Plan.Entries)})
+	case update.PlanUpdate != nil && update.PlanUpdate.Plan.Items != nil:
+		events = append(events, Event{Plan: planEntries(update.PlanUpdate.Plan.Items.Entries)})
+	case update.PlanRemoved != nil:
+		events = append(events, Event{Plan: []PlanEntry{}})
+	case update.UsageUpdate != nil:
+		events = append(events, Event{Usage: c.usage(update.UsageUpdate)})
+	case update.Notice != nil:
+		events = append(events, Event{Notice: acpNotice(update.Notice)})
+	case update.CompactionUpdate != nil:
+		if id := update.CompactionUpdate.CompactionId; !c.compacting[id] {
+			if c.compacting == nil {
+				c.compacting = map[acp.CompactionId]bool{}
+			}
+			c.compacting[id] = true
+			events = append(events, Event{Notice: &Notice{Kind: NoticeCompacted}})
+		}
 	}
 	c.mu.Unlock()
 	if emit != nil {
@@ -118,6 +142,43 @@ func (c *agentACPClient) SessionUpdate(_ context.Context, notification acp.Sessi
 		}
 	}
 	return nil
+}
+
+// usage reports the context window and this turn's cost. Callers hold c.mu.
+func (c *agentACPClient) usage(update *acp.SessionUsageUpdate) *Usage {
+	usage := &Usage{ContextUsed: int64(update.Used), ContextSize: int64(update.Size)} //nolint:gosec // token counts are far below 2^63
+	if update.Cost != nil {
+		usage.Cost, usage.Currency = update.Cost.Amount-c.turnCostStart, update.Cost.Currency
+		c.lastCost = update.Cost.Amount
+	}
+	return usage
+}
+
+func planEntries(entries []acp.PlanEntry) []PlanEntry {
+	plan := make([]PlanEntry, 0, len(entries))
+	for _, e := range entries {
+		plan = append(plan, PlanEntry{Content: e.Content, Status: PlanStatus(e.Status)})
+	}
+	return plan
+}
+
+func acpNotice(n *acp.SessionUpdateNotice) *Notice {
+	var kind NoticeKind
+	switch n.Severity {
+	case acp.NoticeSeverityInfo:
+		kind = NoticeInfo
+	case acp.NoticeSeverityWarning:
+		kind = NoticeWarning
+	case acp.NoticeSeverityError:
+		kind = NoticeError
+	default:
+		kind = NoticeInfo
+	}
+	text := n.Title
+	if n.Description != nil && *n.Description != "" {
+		text += ": " + *n.Description
+	}
+	return &Notice{Kind: kind, Text: text}
 }
 
 // rememberCall keeps what a tool call announced, for a permission request that
@@ -182,6 +243,9 @@ func acpToolCall(call *acp.SessionUpdateToolCall) *Call {
 	meta := claudeMeta(call.Meta)
 	described.Parent, described.Subagent = meta.ParentToolUseID, isSubagentTool(meta.ToolName)
 	described.Status, described.Error = acpStatus(call.Status, ToolRunning), acpFailure(call.Status, call.Content, call.RawOutput)
+	described.Kind, described.Server = acpKind(meta.ToolName, call.Kind)
+	described.Input = inputJSON(call.RawInput)
+	describeResult(&described, call.Status, call.Content, call.Locations, call.RawOutput)
 	return &described
 }
 
@@ -189,15 +253,107 @@ func acpToolCallUpdate(update *acp.SessionToolCallUpdate) *Call {
 	described := inputCall(update.RawInput)
 	call := &described
 	call.ID = string(update.ToolCallId)
-	call.Parent = claudeMeta(update.Meta).ParentToolUseID
+	meta := claudeMeta(update.Meta)
+	call.Parent = meta.ParentToolUseID
+	var kind acp.ToolKind
+	if update.Kind != nil {
+		kind = *update.Kind
+	}
+	call.Kind, call.Server = acpKind(meta.ToolName, kind)
+	call.Input = inputJSON(update.RawInput)
 	if update.Name != nil {
 		call.Name = *update.Name
 	}
-	if update.Status != nil {
-		call.Status = acpStatus(*update.Status, "")
-		call.Error = acpFailure(*update.Status, update.Content, update.RawOutput)
+	if update.Title != nil && call.Description == "" {
+		call.Description = *update.Title
 	}
+	var status acp.ToolCallStatus
+	if update.Status != nil {
+		status = *update.Status
+		call.Status = acpStatus(status, "")
+		call.Error = acpFailure(status, update.Content, update.RawOutput)
+	}
+	describeResult(call, status, update.Content, update.Locations, update.RawOutput)
 	return call
+}
+
+// acpKind classifies a call by Claude Code's tool name when the agent reports
+// it, and otherwise by the protocol's tool kind.
+func acpKind(toolName string, kind acp.ToolKind) (Kind, string) {
+	if k, server := classify(toolName); k != "" {
+		return k, server
+	}
+	switch kind {
+	case acp.ToolKindRead:
+		return KindRead, ""
+	case acp.ToolKindEdit, acp.ToolKindDelete, acp.ToolKindMove:
+		return KindEdit, ""
+	case acp.ToolKindSearch:
+		return KindSearch, ""
+	case acp.ToolKindExecute:
+		return KindCommand, ""
+	case acp.ToolKindFetch:
+		return KindWeb, ""
+	case acp.ToolKindThink, acp.ToolKindSwitchMode, acp.ToolKindOther:
+	}
+	return "", ""
+}
+
+// describeResult fills what a call's content, locations and raw output say
+// about its file, diff, output and exit code. Terminal content is ignored:
+// the client does not offer terminals.
+func describeResult(call *Call, status acp.ToolCallStatus, content []acp.ToolCallContent, locations []acp.ToolCallLocation, rawOutput any) {
+	var texts []string
+	for _, c := range content {
+		switch {
+		case c.Diff != nil:
+			oldText := ""
+			if c.Diff.OldText != nil {
+				oldText = *c.Diff.OldText
+			}
+			call.Diff, call.Added, call.Removed = lineDiff(oldText, c.Diff.NewText)
+			if call.Detail == "" {
+				call.Detail = filepath.Base(c.Diff.Path)
+			}
+		case c.Content != nil && c.Content.Content.Text != nil:
+			texts = append(texts, c.Content.Content.Text.Text)
+		}
+	}
+	if call.Detail == "" && len(locations) > 0 {
+		call.Detail = filepath.Base(locations[0].Path)
+	}
+	output := strings.Join(texts, "\n")
+	fields, _ := rawOutput.(map[string]any)
+	if output == "" {
+		output = rawOutputText(rawOutput)
+	}
+	if status != acp.ToolCallStatusFailed {
+		call.Output = clip(output)
+	}
+	if call.Kind == KindCommand {
+		for _, key := range []string{"exit_code", "exitCode"} {
+			if code, ok := fields[key].(float64); ok && code == float64(int(code)) {
+				exit := int(code)
+				call.ExitCode = &exit
+				break
+			}
+		}
+	}
+}
+
+// rawOutputText is a raw output that is text, or an object holding the text
+// in the field agents commonly use.
+func rawOutputText(output any) string {
+	if text, ok := output.(string); ok {
+		return text
+	}
+	fields, _ := output.(map[string]any)
+	for _, key := range []string{"output", "stdout", "content"} {
+		if text, ok := fields[key].(string); ok {
+			return text
+		}
+	}
+	return ""
 }
 
 func acpStatus(status acp.ToolCallStatus, fallback Status) Status {
@@ -229,7 +385,7 @@ func acpFailure(status acp.ToolCallStatus, content []acp.ToolCallContent, output
 			parts = append(parts, string(raw))
 		}
 	}
-	return clipError(strings.Join(parts, "\n"))
+	return clip(strings.Join(parts, "\n"))
 }
 
 // inputCall is a call described by its decoded arguments.
@@ -321,6 +477,10 @@ func initializeACP(ctx context.Context, conn *acp.ClientSideConnection) (acp.Ini
 	initialized, err := conn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion: acp.ProtocolVersion(acp.WireProtocolVersion),
 		ClientInfo:      &acp.Implementation{Name: "blueline", Version: "dev"},
+		ClientCapabilities: acp.ClientCapabilities{Session: &acp.ClientSessionCapabilities{
+			Notices:    &acp.NoticeCapabilities{},
+			Compaction: &acp.CompactionCapabilities{},
+		}},
 	})
 	if err != nil {
 		return initialized, fmt.Errorf("initialize ACP: %w", err)

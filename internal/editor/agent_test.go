@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -121,9 +120,9 @@ func TestAgentCompletion(t *testing.T) {
 				a.agent.closed = true
 			}
 			a.finishAgent(ctx, conversation, token, "Made the home screen", err)
-			text := ""
+			text, ended, endErr := "", agentEnd(""), ""
 			if len(conversation.messages) > 0 {
-				text = conversation.messages[0].Text
+				text, ended, endErr = conversation.messages[0].Text, conversation.messages[0].ended, conversation.messages[0].endErr
 			}
 			switch mode {
 			case "success":
@@ -135,12 +134,12 @@ func TestAgentCompletion(t *testing.T) {
 					t.Fatalf("answer message=%q", text)
 				}
 			case "failure":
-				if !strings.Contains(text, "provider failed") || strings.Contains(text, "[session/create]") {
-					t.Fatalf("failure message=%q", text)
+				if ended != endFailed || text != "" || endErr != "provider failed" {
+					t.Fatalf("failure message=%q ended=%q error=%q", text, ended, endErr)
 				}
 			case "cancel":
-				if text != "Stopped before finishing." {
-					t.Fatalf("canceled message=%q", text)
+				if ended != endStopped || text != "" {
+					t.Fatalf("canceled message=%q ended=%q", text, ended)
 				}
 			case "closed":
 				if len(conversation.messages) != 0 {

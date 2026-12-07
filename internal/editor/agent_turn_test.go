@@ -8,10 +8,13 @@ import (
 	"blueline/internal/toolhost"
 	"context"
 	"encoding/json"
+	"errors"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/auron-labs/mygo/ui"
 
@@ -169,5 +172,97 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 	view = render()
 	if view.HasText("Changed") {
 		t.Fatalf("a turn that changed nothing lists designs: %v", view.Texts())
+	}
+}
+
+func TestApplyKeepsOnePlanStepAndAppendsNotices(t *testing.T) {
+	var p agentPanel
+	now := time.Now()
+	plan := func(statuses ...agent.PlanStatus) []agent.PlanEntry {
+		entries := make([]agent.PlanEntry, len(statuses))
+		for i, status := range statuses {
+			entries[i] = agent.PlanEntry{Content: strconv.Itoa(i), Status: status}
+		}
+		return entries
+	}
+	p.apply(agent.Event{Text: "Starting", NewMessage: true}, now)
+	p.apply(agent.Event{Plan: plan("pending", "pending")}, now)
+	p.apply(agent.Event{Text: "Working", NewMessage: true}, now)
+	p.apply(agent.Event{Plan: plan("completed", "in_progress")}, now)
+	p.apply(agent.Event{Notice: &agent.Notice{Kind: agent.NoticeRetry, Text: "Retrying"}}, now)
+	if len(p.live) != 4 || p.live[1].plan == nil || p.live[1].plan[0].Status != "completed" || p.live[2].text != "Working" || p.live[3].notice.Text != "Retrying" {
+		t.Fatalf("steps=%+v", p.live)
+	}
+	p.apply(agent.Event{Plan: []agent.PlanEntry{}}, now)
+	if len(p.live) != 3 || slices.ContainsFunc(p.live, func(s agentStep) bool { return s.plan != nil }) {
+		t.Fatalf("an empty plan left its step: %+v", p.live)
+	}
+}
+
+func TestUsageMergesIntoTheTurnAndCarriesToTheReply(t *testing.T) {
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	h := newTestHost(nil)
+	saved := appTools
+	appTools = h
+	defer func() { appTools = saved }()
+	token, _, _ := h.StartTurn(context.Background(), toolhost.TurnStart{Design: "/tmp/x.ble", Request: "tidy"})
+	p := &a.agent
+	p.running, p.turn, p.started = true, token, time.Now()
+	conversation := p.conversation()
+	conversation.messages = []agentMessage{{Role: "Agent", usage: agent.Usage{InputTokens: 10, OutputTokens: 5, Cost: 0.5, Currency: "USD", ContextUsed: 100, ContextSize: 1000}}}
+
+	p.apply(agent.Event{Usage: &agent.Usage{InputTokens: 20, ContextUsed: 300, ContextSize: 1000}}, time.Now())
+	p.apply(agent.Event{Usage: &agent.Usage{InputTokens: 30, OutputTokens: 7}}, time.Now())
+	if len(p.live) != 0 || p.usage.InputTokens != 30 || p.usage.OutputTokens != 7 || p.usage.ContextUsed != 300 {
+		t.Fatalf("live=%+v usage=%+v", p.live, p.usage)
+	}
+	total := conversation.totalUsage(p.usage)
+	if total.InputTokens != 40 || total.OutputTokens != 12 || total.Cost != 0.5 || total.Currency != "USD" || total.ContextUsed != 300 || total.ContextSize != 1000 {
+		t.Fatalf("total=%+v", total)
+	}
+
+	a.finishAgent(context.Background(), conversation, token, "Done", nil)
+	reply := conversation.messages[len(conversation.messages)-1]
+	if reply.usage.InputTokens != 30 || p.usage != (agent.Usage{}) {
+		t.Fatalf("reply usage=%+v panel usage=%+v", reply.usage, p.usage)
+	}
+	if total := conversation.totalUsage(p.usage); total.InputTokens != 40 || total.ContextUsed != 300 {
+		t.Fatalf("total after the turn=%+v", total)
+	}
+}
+
+func TestFinishRecordsHowATurnEnded(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		err     error
+		ended   agentEnd
+		endErr  string
+		notices int
+	}{
+		{"finished", nil, "", "", 1},
+		{"failed", errors.New("boom"), endFailed, "boom", 1},
+		{"stopped", context.Canceled, endStopped, "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sent := fakeNotifications(t, true)
+			a := &editorApp{cv: newCanvas(ble.NewDocument())}
+			h := newTestHost(nil)
+			saved := appTools
+			appTools = h
+			defer func() { appTools = saved }()
+			token, _, _ := h.StartTurn(context.Background(), toolhost.TurnStart{Design: "/tmp/x.ble", Request: "tidy"})
+			a.agent.running, a.agent.turn = true, token
+			conversation := a.agent.conversation()
+			a.agent.apply(agent.Event{Text: "Halfway there", NewMessage: true}, time.Now())
+			a.agent.apply(agent.Event{Notice: &agent.Notice{Kind: agent.NoticeWarning, Text: "Slow"}}, time.Now())
+			a.finishAgent(context.Background(), conversation, token, "", tc.err)
+			reply := conversation.messages[0]
+			if reply.ended != tc.ended || reply.endErr != tc.endErr || reply.Text != "Halfway there" || len(reply.Steps) != 1 || reply.Steps[0].notice == nil {
+				t.Fatalf("reply=%+v", reply)
+			}
+			if len(*sent) != tc.notices || tc.endErr != "" && (*sent)[0].body != "The agent stopped: boom" {
+				t.Fatalf("notifications=%+v", *sent)
+			}
+		})
 	}
 }

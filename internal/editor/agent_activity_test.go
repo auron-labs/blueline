@@ -21,9 +21,9 @@ func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
 		{Text: "card.", Thought: true},
 		{Text: "Looking at ", NewMessage: true},
 		{Text: "the project."},
-		{Call: &agent.Call{ID: "1", Name: "mcp__blueline__get_app_state", Status: agent.ToolRunning}},
+		{Call: &agent.Call{ID: "1", Name: "mcp__blueline__get_app_state", Kind: agent.KindDesign, Status: agent.ToolRunning}},
 		{Call: &agent.Call{ID: "1", Status: agent.ToolDone}},
-		{Call: &agent.Call{ID: "2", Name: "execute", Description: "Add a sign-in card", Detail: "Settings.ble", Status: agent.ToolRunning}},
+		{Call: &agent.Call{ID: "2", Name: "execute", Kind: agent.KindDesign, Description: "Add a sign-in card", Detail: "Settings.ble", Status: agent.ToolRunning}},
 		{Call: &agent.Call{ID: "2", Status: agent.ToolFailed, Error: "node frame-1 not found"}},
 		{Text: "Retry with ", NewMessage: true, Thought: true},
 	} {
@@ -37,6 +37,13 @@ func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
+	// The calls are grouped under one line until it is opened.
+	if tt.HasText("Get app state") {
+		t.Fatalf("group not collapsed: %v", tt.Texts())
+	}
+	if err := tt.Click("Show steps: Edited the design once"); err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{"Thought for 6s", "Looking at the project.", "Get app state", "Add a sign-in card", "Settings.ble", "node frame-1 not found", "Thinking…", "Retry with"} {
 		if !tt.HasText(want) {
 			t.Fatalf("live view missing %q: %v", want, tt.Texts())
@@ -45,7 +52,7 @@ func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
 	if tt.HasText("Plan the card.") {
 		t.Fatal("a finished thought is open")
 	}
-	if err := tt.Click("Hide error of Add a sign-in card"); err != nil {
+	if err := tt.Click("Hide details of Add a sign-in card"); err != nil {
 		t.Fatal(err)
 	}
 	if tt.HasText("node frame-1 not found") {
@@ -67,13 +74,14 @@ func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
 		t.Fatalf("message=%+v live=%v", message, a.agent.live)
 	}
 	tt.Frame()
-	if tt.HasText("Add a sign-in card") || !tt.HasText("That edit failed.") || !tt.HasText("2 tools") {
+	// A finished turn keeps only its failed call beside the reply.
+	if tt.HasText("Get app state") || !tt.HasText("Add a sign-in card") || !tt.HasText("That edit failed.") {
 		t.Fatalf("finished transcript: %v", tt.Texts())
 	}
-	if err := tt.Click("Show steps: Worked for " + formatTook(message.took) + " · 2 tools"); err != nil {
+	if err := tt.Click("Show steps: Worked for " + formatTook(message.took)); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Add a sign-in card") {
+	if !tt.HasText("Get app state") {
 		t.Fatalf("opened steps missing: %v", tt.Texts())
 	}
 }
@@ -207,5 +215,92 @@ func TestIdleTurnShowsWorking(t *testing.T) {
 	a.agent.apply(agent.Event{Call: &agent.Call{ID: "c1", Status: agent.ToolDone}}, now)
 	if !idle(a.agent.live) {
 		t.Fatal("a turn between steps is not idle")
+	}
+}
+
+func TestCallLabelTense(t *testing.T) {
+	tests := []struct {
+		call          agent.Call
+		running, done string
+	}{
+		{agent.Call{Kind: agent.KindCommand}, "Running", "Ran"},
+		{agent.Call{Kind: agent.KindWeb, Name: "WebFetch"}, "Fetching", "Fetched"},
+		{agent.Call{Kind: agent.KindEdit, Name: "Write"}, "Creating", "Created"},
+		{agent.Call{Kind: agent.KindEdit, Name: "Edit"}, "Editing", "Edited"},
+		{agent.Call{Kind: agent.KindMCP, Name: "mcp__github__search_issues", Server: "github"}, "github · search_issues", "github · search_issues"},
+		{agent.Call{Kind: agent.KindDesign, Description: "Add hero"}, "Add hero", "Add hero"},
+	}
+	for _, tt := range tests {
+		call := tt.call
+		call.Status = agent.ToolRunning
+		if got := callLabel(&call); got != tt.running {
+			t.Errorf("%s running: got %q, want %q", call.Name, got, tt.running)
+		}
+		call.Status = agent.ToolDone
+		if got := callLabel(&call); got != tt.done {
+			t.Errorf("%s done: got %q, want %q", call.Name, got, tt.done)
+		}
+	}
+}
+
+func TestLimitLines(t *testing.T) {
+	if kept, more := limitLines("a\nb\nc\nd\n", 2); kept != "a\nb" || more != 2 {
+		t.Errorf("got %q, %d", kept, more)
+	}
+	if kept, more := limitLines("a\nb\n", 2); kept != "a\nb" || more != 0 {
+		t.Errorf("got %q, %d", kept, more)
+	}
+}
+
+func TestFinishedTurnsShowHowTheyEnded(t *testing.T) {
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	p := a.panel()
+	read := agentStep{call: &agent.Call{ID: "r", Name: "Read", Kind: agent.KindRead, Detail: "a.go", Status: agent.ToolDone}}
+	p.conversations = []*agentConversation{{id: "c", messages: []agentMessage{
+		{Role: "You", Text: "go"},
+		{Role: "Agent", ended: endStopped, took: 48 * time.Second, Steps: []agentStep{read}},
+		{Role: "Agent", ended: endFailed, endErr: "Servers are overloaded\n529 overloaded_error", took: 5 * time.Second, Steps: []agentStep{read}},
+	}}}
+	p.selected = "c"
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 360, 900)
+	for _, want := range []string{"You stopped after 48s", "Servers are overloaded", "529 overloaded_error", "The agent stopped", "a.go"} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing %q: %v", want, tt.Texts())
+		}
+	}
+	if tt.HasText("Worked for 5s") {
+		t.Fatal("an unfinished turn folded to its Worked line")
+	}
+}
+
+func TestPlanCardReportsProgressAndFolds(t *testing.T) {
+	plan := []agent.PlanEntry{{Content: "one", Status: agent.PlanDone}, {Content: "two", Status: agent.PlanActive}, {Content: "three", Status: agent.PlanPending}}
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	p := a.panel()
+	p.running = true
+	p.live = []agentStep{{plan: plan}}
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 360, 900)
+	if !tt.HasText("2 of 3") || !tt.HasText("three") {
+		t.Fatalf("card: %v", tt.Texts())
+	}
+	if err := tt.Click("Hide plan: 2 of 3"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasText("three") || !tt.HasText("two") {
+		t.Fatalf("one-line form should show only the current entry: %v", tt.Texts())
+	}
+}
+
+func TestSubagentRowsCannotBeOpened(t *testing.T) {
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	p := a.panel()
+	p.running = true
+	p.live = []agentStep{{call: &agent.Call{ID: "t", Name: "Task", Subagent: true, Description: "Welcome screen", Status: agent.ToolRunning}}}
+	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 360, 900)
+	if !tt.HasText("Welcome screen") {
+		t.Fatalf("missing sub-agent: %v", tt.Texts())
+	}
+	if err := tt.Click("Show sub-agent: Welcome screen"); err == nil {
+		t.Fatal("a sub-agent row opened")
 	}
 }

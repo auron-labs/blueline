@@ -136,7 +136,7 @@ func permissionDetail(call acp.ToolCallUpdate) string {
 			switch value := input[key].(type) {
 			case string:
 				if strings.TrimSpace(value) != "" {
-					return clipError(value)
+					return clip(value)
 				}
 			case []any:
 				parts := make([]string, 0, len(value))
@@ -146,7 +146,7 @@ func permissionDetail(call acp.ToolCallUpdate) string {
 					}
 				}
 				if len(parts) > 0 {
-					return clipError(strings.Join(parts, " "))
+					return clip(strings.Join(parts, " "))
 				}
 			}
 		}

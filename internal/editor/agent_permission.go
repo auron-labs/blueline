@@ -64,6 +64,7 @@ func (p *agentPanel) dropPending(perm *agentPermission) bool {
 // answer resolves a question once; a stale click does nothing.
 func (p *agentPanel) answer(perm *agentPermission, decision agent.Decision) {
 	if p.dropPending(perm) {
+		p.live = append(p.live, agentStep{permission: &agentPermissionTrace{Title: perm.request.Title, Detail: perm.request.Detail, Parent: perm.request.Parent, Decision: decision}})
 		perm.reply <- decision
 	}
 }
@@ -82,7 +83,7 @@ func (a *editorApp) agentPermissionCard(c *ui.Context, colors agentPalette) {
 			if request.Parent != "" {
 				ui.Spacer(c).Grow(1)
 				components.Icon(c, lucide.Bot()).Size(12, 12).TextColor(colors.muted)
-				components.Text(c, p.subagentLabel(request.Parent)).FontSize(12).TextColor(colors.secondary).SingleLine()
+				components.Text(c, subagentLabel(p.live, request.Parent)).FontSize(12).TextColor(colors.secondary).SingleLine()
 			}
 		})
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
@@ -99,20 +100,6 @@ func (a *editorApp) agentPermissionCard(c *ui.Context, colors agentPalette) {
 				components.Button(c, "Allow for this turn", components.ButtonGhost).Label("Always allow for this turn: "+request.Title).Height(28).Padding(0, 8).TextColor(colors.secondary).OnClick(func() { p.answer(perm, agent.AllowAlways) })
 			}
 		})
-		note := ""
-		switch waiting := len(p.pending) - 1; {
-		case waiting > 1:
-			note = fmt.Sprintf("%d more requests waiting", waiting)
-		case waiting == 1:
-			note = "1 more request waiting"
-		case request.Parent != "" && p.otherSubagentsRunning(request.Parent):
-			note = "The other sub-agents keep working while this waits."
-		}
-		if note != "" {
-			ui.Row(c).FillWidth().Padding(8, 0, 0).Border(1, colors.line).BorderWidth(1, 0, 0, 0).Children(func() {
-				components.Text(c, note).FontSize(12).TextColor(colors.muted)
-			})
-		}
 	})
 }
 

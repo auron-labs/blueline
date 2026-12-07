@@ -46,6 +46,7 @@ type claudeSession struct {
 	quit      chan struct{}
 	done      chan struct{} // closed once the process has been waited for
 	exitErr   error         // valid after done
+	cost      float64       // the CLI's running cost total after the latest result
 	stderr    *cappedAgentLog
 }
 
@@ -273,7 +274,7 @@ func (s *claudeSession) send(message any) error {
 func (s *claudeSession) turn(ctx context.Context, req Request, images []map[string]any) (reply string, keep bool, err error) {
 	content := append([]map[string]any{{"type": "text", "text": req.text(s.remembers, false)}}, images...)
 	s.remembers = true
-	t := &claudeTurn{emit: req.OnEvent, refuse: s.refuse}
+	t := &claudeTurn{emit: req.OnEvent, refuse: s.refuse, priorCost: s.cost}
 	defer func() { s.reported = t.started }()
 	sent := make(chan error, 1)
 	go func() {
@@ -316,6 +317,9 @@ func (s *claudeSession) refuse(requestID string) {
 
 // adopt takes the session ID the CLI reported.
 func (s *claudeSession) adopt(t *claudeTurn) {
+	if t.totalCost != 0 {
+		s.cost = t.totalCost
+	}
 	if t.sessionID != "" {
 		s.id = t.sessionID
 	}
