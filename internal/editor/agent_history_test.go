@@ -4,6 +4,7 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,7 +18,7 @@ func savedConversation(t *testing.T, dir, request string, age time.Duration) *ag
 	at := time.Now().Add(-age)
 	c := &agentConversation{id: newConversationID(), dir: dir, created: at, messages: []agentMessage{
 		{Role: "You", Text: request + "\nReference: gone.png"},
-		{Role: "Agent", Text: "The agent stopped: boom", Steps: []agentStep{
+		{Role: "Agent", Text: "Partway there", ended: endFailed, endErr: "boom", Steps: []agentStep{
 			{text: "Looking"},
 			{call: &agent.Call{ID: "1", Name: "execute", Description: "Recolour", Status: agent.ToolFailed, Error: "no such node"}},
 		}},
@@ -65,14 +66,14 @@ func TestConversationMenuSwitchesAndRemoves(t *testing.T) {
 	a.agent.conversations = loadConversations(dir)
 	a.agent.selected = first.id
 	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
-	if !tt.HasText("Design a sign-in screen") || !tt.HasText("no such node") && !tt.HasText("The agent stopped: boom") {
+	if !tt.HasText("Design a sign-in screen") || !tt.HasText("no such node") && !tt.HasText("Partway there") {
 		t.Fatalf("transcript missing: %v", tt.Texts())
 	}
 
 	if err := tt.Click("New conversation"); err != nil {
 		t.Fatal(err)
 	}
-	if tt.HasText("The agent stopped: boom") {
+	if tt.HasText("Partway there") {
 		t.Fatal("new conversation shows the old transcript")
 	}
 	if err := tt.Click("Agent conversations"); err != nil {
@@ -81,7 +82,7 @@ func TestConversationMenuSwitchesAndRemoves(t *testing.T) {
 	if err := tt.Click("Open conversation Design a sign-in screen"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("The agent stopped: boom") {
+	if !tt.HasText("Partway there") {
 		t.Fatal("conversation did not reopen")
 	}
 
@@ -91,7 +92,7 @@ func TestConversationMenuSwitchesAndRemoves(t *testing.T) {
 	if err := tt.Click("Remove conversation Design a sign-in screen"); err != nil {
 		t.Fatal(err)
 	}
-	if tt.HasText("The agent stopped: boom") || !tt.HasText("Design with your agent") {
+	if tt.HasText("Partway there") || !tt.HasText("Design with your agent") {
 		t.Fatal("removing the current conversation did not leave an empty panel")
 	}
 	if left := loadConversations(dir); len(left) != 0 {
@@ -169,5 +170,45 @@ func TestConversationKeepsItsAgentSessionAcrossRestarts(t *testing.T) {
 	}
 	if first, second := loaded[0].turnToken(), loaded[0].turnToken(); first == "" || first != second {
 		t.Fatalf("turn token must be stable for a kept session: %q %q", first, second)
+	}
+}
+
+func TestSavedConversationKeepsPlanNoticePermissionUsageAndEnding(t *testing.T) {
+	dir := t.TempDir()
+	c := &agentConversation{id: newConversationID(), dir: dir, created: time.Now(), messages: []agentMessage{
+		{Role: "You", Text: "Go"},
+		{Role: "Agent", ended: endFailed, endErr: "boom", usage: agent.Usage{InputTokens: 3, Cost: 0.25, Currency: "USD"}, Steps: []agentStep{
+			{plan: []agent.PlanEntry{{Content: "Draw", Status: "in_progress"}}},
+			{notice: &agent.Notice{Kind: agent.NoticeRetry, Text: "Retrying"}},
+			{permission: &agentPermissionTrace{Title: "Run ls", Detail: "ls", Parent: "t1", Decision: agent.AllowAlways}},
+		}},
+	}}
+	c.save(context.Background())
+	got := loadConversations(dir)[0].messages[1]
+	if got.ended != endFailed || got.endErr != "boom" || got.usage != c.messages[1].usage || len(got.Steps) != 3 ||
+		got.Steps[0].plan[0].Content != "Draw" || got.Steps[1].notice.Text != "Retrying" || *got.Steps[2].permission != *c.messages[1].Steps[2].permission {
+		t.Fatalf("restored %+v", got)
+	}
+}
+
+func TestOldSavedConversationsStillLoad(t *testing.T) {
+	dir := t.TempDir()
+	old := `{"created":"2025-01-02T03:04:05Z","updated":"2025-01-02T03:04:05Z","messages":[` +
+		`{"role":"You","text":"Hi"},` +
+		`{"role":"Agent","text":"Stopped before finishing.","took":1000000000,"steps":[{"text":"Looking"},{"thought":true,"text":"hm"},{"call":{"id":"1","name":"execute","status":"done"}}]}]}`
+	if !json.Valid([]byte(old)) {
+		t.Fatal("bad fixture")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "0123456789abcdef.json"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded := loadConversations(dir)
+	if len(loaded) != 1 {
+		t.Fatalf("loaded %d", len(loaded))
+	}
+	reply := loaded[0].messages[1]
+	if reply.Text != "Stopped before finishing." || reply.ended != "" || reply.usage != (agent.Usage{}) || len(reply.Steps) != 3 ||
+		reply.Steps[0].meta() || reply.Steps[2].call.Name != "execute" {
+		t.Fatalf("old conversation changed: %+v", reply)
 	}
 }

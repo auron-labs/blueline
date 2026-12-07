@@ -43,8 +43,8 @@ func TestStoppingOneProjectsAgentLeavesTheOtherRunning(t *testing.T) {
 
 	a.app.agent.cancel() // the Stop button
 	a.app.finishAgent(a.ctx, a.panel, a.token, "Made the home screen", nil)
-	if text := a.panel.messages[0].Text; text != "Stopped before finishing." {
-		t.Fatalf("stopped agent reported %q", text)
+	if m := a.panel.messages[0]; m.ended != endStopped || m.Text != "" {
+		t.Fatalf("stopped agent reported %+v", m)
 	}
 	if !h.ProjectBusy(&two, "") || h.ProjectBusy(&one, "") {
 		t.Fatal("stopping project One changed project Two's turn")

@@ -64,7 +64,8 @@ func (a *editorApp) agentComposer(c *ui.Context, colors agentPalette, fileOver b
 	} else {
 		card.Border(1, colors.outline)
 	}
-	var modelChip ui.Element
+	var modelChip, meter ui.Element
+	usage := p.conversation().totalUsage(p.usage)
 	card.Children(func() {
 		placeholder := "Describe a change, or type / for skills"
 		if p.running {
@@ -81,6 +82,7 @@ func (a *editorApp) agentComposer(c *ui.Context, colors agentPalette, fileOver b
 			composerIconButton(c.Key("skill"), colors, lucide.Slash(), "Choose skill").Disabled(p.running).OnClick(func() { p.skillMenu = !p.skillMenu })
 			ui.Spacer(c).Grow(1)
 			modelChip = a.modelChip(c, colors)
+			meter = a.usageMeter(c, colors, usage)
 			if p.running {
 				stop := components.Button(c, "", components.ButtonGhost).Label("Cancel agent").Height(28).Padding(0, 10).Radius(14).Border(1, colors.outline)
 				stop.Children(func() {
@@ -97,6 +99,9 @@ func (a *editorApp) agentComposer(c *ui.Context, colors agentPalette, fileOver b
 	})
 	if modelChip.Valid() {
 		a.modelMenu(c, modelChip, card)
+	}
+	if meter.Valid() {
+		a.usageMenu(c, meter, card, usage)
 	}
 }
 

@@ -83,7 +83,7 @@ func TestAgentPanelAsksBeforeActing(t *testing.T) {
 				t.Fatalf("answer=%+v, want %v", got, tc.want)
 			}
 			p.tt.Frame()
-			if p.tt.HasText("Run rm -rf build") || len(p.a.agent.pending) != 0 {
+			if p.tt.HasText("Needs your OK") || len(p.a.agent.pending) != 0 {
 				t.Fatal("the card stayed after the answer")
 			}
 		})
@@ -196,5 +196,19 @@ func TestNoNotificationWhileFocusedOrStopped(t *testing.T) {
 	p.a.finishAgent(ctx, p.a.agent.conversation(), "turn-1", "", nil)
 	if len(*background) != 0 {
 		t.Fatalf("notified after Stop: %+v", *background)
+	}
+}
+
+func TestAnsweringAPermissionLeavesATraceStep(t *testing.T) {
+	p := newPermissionPanel(t)
+	p.ask(context.Background(), agent.Permission{Title: "Run ls", Detail: "ls -la", Parent: "task-1"})
+	p.pump(t)
+	if err := p.tt.Click("Deny: Run ls"); err != nil {
+		t.Fatal(err)
+	}
+	live := p.a.agent.live
+	want := agentPermissionTrace{Title: "Run ls", Detail: "ls -la", Parent: "task-1", Decision: agent.Deny}
+	if len(live) != 1 || live[0].permission == nil || *live[0].permission != want || live[0].said() {
+		t.Fatalf("steps=%+v", live)
 	}
 }

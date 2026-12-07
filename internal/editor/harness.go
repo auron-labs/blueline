@@ -223,12 +223,12 @@ func harnessPermission(fixtures string, request agent.Permission) (view func(*ui
 func harnessAgentSteps(working bool) []agentStep {
 	steps := []agentStep{
 		{text: "I'll check the project and its design system first."},
-		{call: &agent.Call{ID: "1", Name: "get_app_state", Status: agent.ToolDone}},
-		{call: &agent.Call{ID: "2", Name: "create_design", Description: "Create the settings design with the Romlin system", Status: agent.ToolDone}},
-		{call: &agent.Call{ID: "3", Name: "execute", Description: "Lay out the profile and notification sections", Status: agent.ToolDone}},
+		{call: &agent.Call{ID: "1", Name: "get_app_state", Kind: agent.KindDesign, Status: agent.ToolDone}},
+		{call: &agent.Call{ID: "2", Name: "create_design", Kind: agent.KindDesign, Description: "Create the settings design with the Romlin system", Status: agent.ToolDone}},
+		{call: &agent.Call{ID: "3", Name: "execute", Kind: agent.KindDesign, Description: "Lay out the profile and notification sections", Status: agent.ToolDone}},
 	}
 	if working {
-		return append(steps, agentStep{call: &agent.Call{ID: "4", Name: "execute", Description: "Bind the card fills to palette tokens", Status: agent.ToolRunning}})
+		return append(steps, agentStep{call: &agent.Call{ID: "4", Name: "execute", Kind: agent.KindDesign, Description: "Bind the card fills to palette tokens", Status: agent.ToolRunning}})
 	}
 	return append(steps, agentStep{call: &agent.Call{
 		ID: "4", Name: "save", Status: agent.ToolFailed,

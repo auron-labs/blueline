@@ -1,8 +1,7 @@
 package editor
 
 // The sub-agents the agent started during a turn, shown together where it
-// started them: each with its task, latest step and elapsed time, and opening
-// to its brief and its own tool calls.
+// started them: each with its task, latest step, step count and elapsed time.
 
 import (
 	"blueline/internal/agent"
@@ -32,24 +31,14 @@ func subagentCalls(steps []agentStep, id string) []*agentStep {
 	return calls
 }
 
-// subagentLabel is the task of the sub-agent call id in the running turn.
-func (p *agentPanel) subagentLabel(id string) string {
-	for _, s := range p.live {
+// subagentLabel is the task of the sub-agent call id among a turn's steps.
+func subagentLabel(steps []agentStep, id string) string {
+	for _, s := range steps {
 		if s.call != nil && s.call.ID == id {
 			return s.call.Label()
 		}
 	}
 	return ""
-}
-
-// otherSubagentsRunning reports whether a sub-agent besides id is still working.
-func (p *agentPanel) otherSubagentsRunning(id string) bool {
-	for _, s := range p.live {
-		if s.call != nil && s.call.Subagent && s.call.ID != id && s.call.Status == agent.ToolRunning {
-			return true
-		}
-	}
-	return false
 }
 
 func (p *agentPanel) subagentWaiting(id string) bool {
@@ -131,6 +120,7 @@ func (a *editorApp) agentSubagent(c *ui.Context, step *agentStep, calls []*agent
 	switch {
 	case call.Status == agent.ToolFailed && call.Error != "":
 		latest, _, _ = strings.Cut(call.Error, "\n")
+		latestTint = c.Theme().Danger
 	case waiting:
 		latest, latestTint = "Waiting for your OK", colors.warning
 	case len(calls) > 0:
@@ -140,42 +130,18 @@ func (a *editorApp) agentSubagent(c *ui.Context, step *agentStep, calls []*agent
 	if len(calls) == 1 {
 		steps = "1 step"
 	}
-	open := step.toggled
-	chevron, action := lucide.ChevronRight(), "Show sub-agent: "
-	if open {
-		chevron, action = lucide.ChevronDown(), "Hide sub-agent: "
-	}
 	ui.Column(c).FillWidth().Padding(8, 12).Gap(2).Border(1, colors.line).BorderWidth(1, 0, 0, 0).Children(func() {
-		components.Button(c.Key("toggle"), "", components.ButtonGhost).Label(action + call.Label()).FillWidth().Height(24).Padding(0).Radius(6).Justify(ui.Start).
-			OnClick(func() { step.toggled = !step.toggled }).Children(func() {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, lucide.Bot()).Size(14, 14).TextColor(colors.muted)
-				components.Text(c, call.Label()).FontSize(13).TextColor(colors.text).MinWidth(0).Shrink(1).SingleLine()
-				components.Icon(c, chevron).Size(12, 12).TextColor(colors.muted)
-				ui.Row(c).Grow(1)
-				components.Text(c, formatClock(elapsed)).Font(monoFont).FontSize(12).TextColor(colors.muted).SingleLine()
-				components.Icon(c, status).Size(12, 12).TextColor(tint)
-			})
+		ui.Row(c).FillWidth().Height(24).Gap(8).AlignItems(ui.Center).Children(func() {
+			components.Icon(c, lucide.Bot()).Size(14, 14).TextColor(colors.muted)
+			components.Text(c, call.Label()).FontSize(13).TextColor(colors.text).MinWidth(0).Shrink(1).SingleLine()
+			ui.Row(c).Grow(1)
+			components.Text(c, formatClock(elapsed)).Font(monoFont).FontSize(12).TextColor(colors.muted).SingleLine()
+			components.Icon(c, status).Size(12, 12).TextColor(tint)
 		})
-		if !open {
-			ui.Row(c).FillWidth().Padding(0, 0, 0, 22).Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Text(c, latest).FontSize(12).TextColor(latestTint).MinWidth(0).Shrink(1).SingleLine()
-				ui.Row(c).Grow(1)
-				components.Text(c, steps).FontSize(12).TextColor(colors.muted).Shrink(0).SingleLine()
-			})
-			return
-		}
-		ui.Column(c).FillWidth().Padding(0, 0, 0, 7).Children(func() {
-			ui.Column(c).FillWidth().Padding(0, 0, 0, 14).Gap(8).Border(1, colors.outline).BorderWidth(0, 0, 0, 1).Children(func() {
-				if call.Prompt != "" {
-					components.Text(c, call.Prompt).FontSize(12).TextColor(colors.secondary).Wrap()
-				}
-				ui.Column(c).FillWidth().Gap(2).Children(func() {
-					for i, inner := range calls {
-						agentCall(c.Key(fmt.Sprintf("call-%d", i)), inner, colors)
-					}
-				})
-			})
+		ui.Row(c).FillWidth().Padding(0, 0, 0, 22).Gap(8).AlignItems(ui.Center).Children(func() {
+			components.Text(c, latest).FontSize(12).TextColor(latestTint).MinWidth(0).Shrink(1).SingleLine()
+			ui.Row(c).Grow(1)
+			components.Text(c, steps).FontSize(12).TextColor(colors.muted).Shrink(0).SingleLine()
 		})
 	})
 }

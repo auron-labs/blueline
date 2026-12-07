@@ -45,7 +45,11 @@ The **Codex · CLI** option is also available when `codex` is installed. It uses
 
 For example: "design a sign-in screen and a dashboard as two files using the attached system".
 
-The panel streams what the agent says and each tool call as it happens. Each call is labelled with its description or a readable tool name. A failed call shows its error, with a toggle for long details.
+The panel streams what the agent says and does as it happens. Work between two messages collapses to one summary line, such as "Ran 3 commands, read 4 files", that opens to a row for each call. A call with something to show opens to it: a command's output, a file change as a diff, or a tool's input and result. A failed call starts open on its error. A plan appears as a card that lists its steps, and you can fold it to one line. Sub-agents appear together with their task, latest step, step count, elapsed time and status (waiting for your OK, running, done or failed). They cannot be opened. Notices from the agent, such as a retry, a warning or "Context compacted", appear in the feed.
+
+When a turn finishes, its work folds to a "Worked for 1m 12s" line above the reply, which opens to everything again. Failed calls, the plan, your permission answers, sub-agents, warnings and errors stay visible. A turn you stopped, or that failed, stays unfolded and ends with a divider ("You stopped after 40s", or "The agent stopped" under the error).
+
+Under a reply, the footer shows the time, and the tokens and cost when the agent reports them. A meter beside the composer shows how full the agent's context is, or the tokens used when the agent doesn't report a context size. Click it for a popover with the context use and the conversation's token and cost totals. What is shown depends on the agent: Claude reports cost and context size, Codex reports tokens only, and ACP agents vary. Nothing is shown for what an agent doesn't report.
 
 Model and effort selectors appear when the provider reports them. Your choices are remembered for each provider. A provider that reports none shows no selectors. Codex lists the models and efforts of its own catalogue (`codex debug models`). An ACP agent lists the `model` and `thought_level` options it advertises.
 

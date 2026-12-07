@@ -579,3 +579,77 @@ func TestClaudeTurnReportsEmptyThinking(t *testing.T) {
 		t.Fatalf("events:\n%s", strings.Join(got, "\n"))
 	}
 }
+
+func claudeEvents(t *testing.T, turn *claudeTurn, lines ...string) []Event {
+	t.Helper()
+	var events []Event
+	turn.emit = func(e Event) { events = append(events, e) }
+	for _, line := range lines {
+		turn.handle([]byte(line))
+	}
+	return events
+}
+
+func TestClaudeTurnReportsToolInputOutputAndDiff(t *testing.T) {
+	events := claudeEvents(t, &claudeTurn{},
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"ls"}},{"type":"tool_use","id":"e1","name":"Edit","input":{"file_path":"/a/b.go","old_string":"x\ny","new_string":"x\nz"}}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b1","content":[{"type":"text","text":"a.go"},{"type":"text","text":"b.go"}]}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b1","is_error":true,"content":"Exit code 2\nboom"}]}}`,
+	)
+	bash, edit, ok, failed := events[0].Call, events[1].Call, events[2].Call, events[3].Call
+	if bash.Kind != KindCommand || !strings.Contains(bash.Input, `"command": "ls"`) || bash.Detail != "ls" {
+		t.Fatalf("bash call: %+v", bash)
+	}
+	if edit.Kind != KindEdit || edit.Added != 1 || edit.Removed != 1 || !strings.Contains(edit.Diff, "-y\n+z") {
+		t.Fatalf("edit call: %+v", edit)
+	}
+	if ok.Output != "a.go\nb.go" || ok.ExitCode != nil || ok.Status != ToolDone {
+		t.Fatalf("successful result: %+v", ok)
+	}
+	if failed.Status != ToolFailed || failed.ExitCode == nil || *failed.ExitCode != 2 {
+		t.Fatalf("failed result: %+v", failed)
+	}
+}
+
+func TestClaudeTurnReportsTodoWriteAsPlan(t *testing.T) {
+	events := claudeEvents(t, &claudeTurn{},
+		`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","id":"w1","name":"TodoWrite"}}}`,
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"w1","name":"TodoWrite","input":{"todos":[{"content":"Build","status":"in_progress","activeForm":"Building"},{"content":"Test","status":"pending","activeForm":"Testing"}]}}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"w1","content":"Todos modified"}]}}`,
+	)
+	if len(events) != 1 || events[0].Call != nil || len(events[0].Plan) != 2 ||
+		events[0].Plan[0] != (PlanEntry{Content: "Build", Status: PlanActive}) {
+		t.Fatalf("events: %+v", events)
+	}
+}
+
+func TestClaudeTurnReportsNotices(t *testing.T) {
+	events := claudeEvents(t, &claudeTurn{},
+		`{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto","pre_tokens":150000}}`,
+		`{"type":"system","subtype":"api_retry","attempt":2,"max_retries":10,"retry_delay_ms":7600,"error_status":429}`,
+		`{"type":"system","subtype":"api_retry","attempt":1,"max_retries":3,"retry_delay_ms":500,"error_status":529}`,
+	)
+	if events[0].Notice.Kind != NoticeCompacted ||
+		*events[1].Notice != (Notice{Kind: NoticeRetry, Text: "Rate limited, retry 2 of 10 in 8s"}) ||
+		events[2].Notice.Text != "Overloaded, retry 1 of 3 in 1s" {
+		t.Fatalf("events: %+v %+v %+v", events[0].Notice, events[1].Notice, events[2].Notice)
+	}
+}
+
+func TestClaudeTurnReportsUsageAndCostDelta(t *testing.T) {
+	turn := &claudeTurn{priorCost: 0.25}
+	events := claudeEvents(t, turn,
+		`{"type":"assistant","message":{"usage":{"input_tokens":10,"cache_creation_input_tokens":20,"cache_read_input_tokens":300,"output_tokens":5},"content":[]}}`,
+		`{"type":"assistant","parent_tool_use_id":"task1","message":{"usage":{"input_tokens":999},"content":[]}}`,
+		`{"type":"result","subtype":"success","result":"ok","total_cost_usd":0.75,"usage":{"input_tokens":10,"cache_creation_input_tokens":20,"cache_read_input_tokens":300,"output_tokens":50},"modelUsage":{"small":{"contextWindow":200000},"main":{"contextWindow":1000000}}}`,
+	)
+	if len(events) != 2 || events[0].Usage.ContextUsed != 330 {
+		t.Fatalf("events: %+v", events)
+	}
+	if u := *events[1].Usage; u != (Usage{InputTokens: 330, OutputTokens: 50, ContextSize: 1000000, Cost: 0.5, Currency: "USD"}) {
+		t.Fatalf("result usage: %+v", u)
+	}
+	if turn.totalCost != 0.75 {
+		t.Fatalf("running total = %v", turn.totalCost)
+	}
+}

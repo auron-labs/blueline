@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -102,6 +103,7 @@ echo '{"type":"item.completed","item":{"id":"i5","type":"agent_message","text":"
 		"call i2 get_app_state failed Get app state: Blueline is not running.",
 		"call i3 save running Save [a.ble]",
 		"call i3 save failed Save [a.ble]: read-only file system",
+		"call i4 command_execution done Command execution [ls]",
 		"message new Added two designs",
 	}
 	if got := describeEvents(events); strings.Join(got, "\n") != strings.Join(want, "\n") {
@@ -244,5 +246,60 @@ echo "$mode: $(cat)" > "$out"
 	base.SessionID = "thread-1"
 	if got, thread := run(base); got != "resumed: request" || thread != "" {
 		t.Fatalf("later turn = %q, thread %q", got, thread)
+	}
+}
+
+func TestReadCodexEventsRichItems(t *testing.T) {
+	stream := strings.Join([]string{
+		`{"type":"thread.started","thread_id":"t"}`,
+		`{"type":"item.started","item":{"id":"c1","type":"command_execution","command":"go test ./...\nextra","aggregated_output":"","exit_code":null,"status":"in_progress"}}`,
+		`{"type":"item.completed","item":{"id":"c1","type":"command_execution","command":"go test ./...\nextra","aggregated_output":"FAIL\n","exit_code":1,"status":"failed"}}`,
+		`{"type":"item.completed","item":{"id":"c2","type":"command_execution","command":"rm x","aggregated_output":"","exit_code":null,"status":"declined"}}`,
+		`{"type":"item.completed","item":{"id":"f1","type":"file_change","changes":[{"path":"/p/src/a.go","kind":"update"},{"path":"/p/b.go","kind":"add"}],"status":"completed"}}`,
+		`{"type":"item.started","item":{"id":"w1","type":"web_search","query":"go embed"}}`,
+		`{"type":"item.updated","item":{"id":"td","type":"todo_list","items":[{"text":"a","completed":true},{"text":"b","completed":false},{"text":"c","completed":false}]}}`,
+		`{"type":"item.completed","item":{"id":"s1","type":"collab_tool_call","tool":"spawn_agent","prompt":"Audit the tokens\nmore detail","status":"completed"}}`,
+		`{"type":"item.completed","item":{"id":"s2","type":"collab_tool_call","tool":"wait","status":"completed"}}`,
+		`{"type":"item.completed","item":{"id":"e1","type":"error","message":"config deprecated"}}`,
+		`{"type":"item.started","item":{"id":"m1","type":"mcp_tool_call","server":"docs","tool":"search","arguments":{"q":"x"},"status":"in_progress"}}`,
+		`{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":60,"output_tokens":7}}`,
+	}, "\n")
+	var events []Event
+	if _, _, err := readCodexEvents(strings.NewReader(stream), func(e Event) { events = append(events, e) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 10 {
+		t.Fatalf("got %d events: %+v", len(events), events)
+	}
+	if c := events[0].Call; c.Status != ToolRunning || c.Kind != KindCommand || c.Detail != "go test ./..." {
+		t.Errorf("started command: %+v", c)
+	}
+	if c := events[1].Call; c.Status != ToolFailed || c.Output != "FAIL" || c.ExitCode == nil || *c.ExitCode != 1 {
+		t.Errorf("failed command: %+v", c)
+	}
+	if c := events[2].Call; c.Status != ToolFailed || c.ExitCode != nil {
+		t.Errorf("declined command: %+v", c)
+	}
+	if c := events[3].Call; c.Kind != KindEdit || c.Detail != "a.go" || c.Diff != "" || c.Output != "update /p/src/a.go\nadd /p/b.go" {
+		t.Errorf("file change: %+v", c)
+	}
+	if c := events[4].Call; c.Kind != KindWeb || c.Detail != "go embed" || c.Status != ToolRunning {
+		t.Errorf("web search: %+v", c)
+	}
+	wantPlan := []PlanEntry{{"a", PlanDone}, {"b", PlanActive}, {"c", PlanPending}}
+	if fmt.Sprint(events[5].Plan) != fmt.Sprint(wantPlan) {
+		t.Errorf("plan: %+v", events[5].Plan)
+	}
+	if c := events[6].Call; !c.Subagent || c.Description != "Audit the tokens" || c.Prompt != "Audit the tokens\nmore detail" || c.Status != ToolDone {
+		t.Errorf("sub-agent: %+v", c)
+	}
+	if n := events[7].Notice; n == nil || n.Kind != NoticeWarning || n.Text != "config deprecated" {
+		t.Errorf("notice: %+v", events[7].Notice)
+	}
+	if c := events[8].Call; c.Kind != KindMCP || c.Server != "docs" || !strings.Contains(c.Input, `"q": "x"`) {
+		t.Errorf("mcp call: %+v", c)
+	}
+	if u := events[9].Usage; u == nil || *u != (Usage{InputTokens: 100, OutputTokens: 7}) {
+		t.Errorf("usage: %+v", u)
 	}
 }
