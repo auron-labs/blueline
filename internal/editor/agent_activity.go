@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/auron-labs/mygo-framework/v2/onevra/components"
-	"github.com/auron-labs/mygo-framework/v2/onevra/icons/lucide"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
+	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/ui"
+	"github.com/auron-labs/mygo/ui/markdown"
 )
 
 // agentSteps lists the agent's messages, thoughts and tool calls in order.

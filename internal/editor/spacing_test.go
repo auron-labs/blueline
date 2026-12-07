@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 func rect(x, y, w, h float64) ble.Rect { return ble.Rect{X: x, Y: y, W: w, H: h} }

@@ -6,7 +6,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // sceneCache keeps a painted document in a bitmap the size of the area showing it.

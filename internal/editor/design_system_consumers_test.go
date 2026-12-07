@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // consumerFixture is a system with a color.brand token and three designs in a

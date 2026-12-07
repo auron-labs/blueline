@@ -22,8 +22,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/egoist/mygo"
-	_ "github.com/egoist/mygo/plugins/automation"
+	"github.com/auron-labs/mygo"
+	_ "github.com/auron-labs/mygo/plugins/automation"
 )
 
 func init() {

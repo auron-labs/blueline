@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // panelSize bounds one resizable side panel, in DIPs.

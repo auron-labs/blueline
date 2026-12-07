@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 	"github.com/tdewolff/font"
 	"golang.org/x/image/font/sfnt"
 )

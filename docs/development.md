@@ -7,7 +7,7 @@ This guide is for people working on Blueline itself. To use the app, start with 
 Tool versions are pinned in `mise.toml`. The Go version is also in `go.mod`.
 
 - Go 1.27.3.
-- A desktop session with the native libraries that [MyGo](https://github.com/egoist/mygo) requires.
+- A desktop session with the native libraries that [MyGo](https://github.com/auron-labs/mygo) requires.
 - [mise](https://mise.jdx.dev) to run the tasks below (optional for plain `go` commands).
 
 ## Build and run
@@ -72,7 +72,7 @@ Expected output for the shared documents is described in [fixtures/EXPECTED.md](
 
 ## UI harness
 
-`cmd/harness` serves seeded views as [mygomcp](https://github.com/auron-labs/mygo-framework/tree/main/mygomcp) fixtures. An MCP client can inspect, click, type into and screenshot them without a display. The views are:
+`cmd/harness` serves seeded views as [mygomcp](https://github.com/auron-labs/mygo/tree/main/mygomcp) fixtures. An MCP client can inspect, click, type into and screenshot them without a display. The views are:
 
 - Home, Home on first run and the Editor, including the project rail and the browser panel with a stand-in page,
 - the Layers, Assets and Comments tabs, the inspector, the Settings window and Keyboard shortcuts,
@@ -86,7 +86,7 @@ Run it from the module root, naming the fixtures to serve with `-only`. mygo-mcp
 go run ./cmd/harness -listen 127.0.0.1:8080 -only "Home,Editor"
 ```
 
-Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`. See the [mygomcp guide](https://github.com/auron-labs/mygo-framework/blob/main/mygomcp/README.md) for its tools.
+Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`. See the [mygomcp guide](https://github.com/auron-labs/mygo/blob/main/mygomcp/README.md) for its tools.
 
 Each fixture opens a throwaway project built from `fixtures/` and leaves your Blueline configuration alone. Native windows, file dialogs, webviews and agent runs are not available in the harness.
 
@@ -94,7 +94,7 @@ Each fixture opens a throwaway project built from `fixtures/` and leaves your Bl
 
 The app and `blueline-cli` report unexpected errors and panics to your Sentry project. The DSN is linked into the binaries at build time from `SENTRY_DSN`, so the MCP servers agents launch report without it in their environment. A build without a linked DSN reads `SENTRY_DSN` when it runs instead, and sends nothing when neither is set. `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured at run time.
 
-To set it for mise tasks, add it under `[env]` in a `mise.local.toml`, which git ignores. When you build without mise, pass `-ldflags "-X github.com/auron-labs/mygo-framework/v2/errorreport.buildDSN=$SENTRY_DSN"` to `go build`.
+To set it for mise tasks, add it under `[env]` in a `mise.local.toml`, which git ignores. When you build without mise, pass `-ldflags "-X github.com/auron-labs/mygo/framework/errorreport.buildDSN=$SENTRY_DSN"` to `go build`.
 
 Events carry error text and stack traces. Paths under your home folder are shortened to `~`, and design files are not attached.
 

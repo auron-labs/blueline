@@ -17,8 +17,8 @@ import (
 	"runtime"
 	"sync"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
-	"github.com/egoist/mygo"
+	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
 var docs *mygo.Documents[*ble.Document]
@@ -142,10 +142,18 @@ func Run(notice string) error {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
-	mygo.App.OnSecondInstance(func([]string, string) {
+	showAppWindow := func() {
 		w := openAppWindow()
 		w.win.Show()
 		w.win.Focus()
+	}
+	mygo.App.OnSecondInstance(func([]string, string) { showAppWindow() })
+	// mygo's document flow keeps the app running on macOS after its last
+	// window closes and, with NoUntitled, opens nothing on a Dock click.
+	mygo.App.OnActivate(func(hasVisibleWindows bool) {
+		if !hasVisibleWindows {
+			showAppWindow()
+		}
 	})
 	moveLegacyHistory()
 

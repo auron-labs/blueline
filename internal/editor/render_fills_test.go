@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // renderNode draws a document made of one 100x100 rectangle with the given

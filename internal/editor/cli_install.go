@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
-	"github.com/egoist/mygo"
+	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
 type cliInstall struct {

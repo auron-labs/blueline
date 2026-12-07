@@ -7,7 +7,7 @@ package icons
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // DefaultLibrary is the icon set an icon node without a `library` draws from.

@@ -8,7 +8,7 @@ import (
 	"blueline/internal/ble"
 	"math"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // stretchStops places stops given on the gradient's own 0..1 line onto the

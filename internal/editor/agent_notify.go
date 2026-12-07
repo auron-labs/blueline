@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo"
+	"github.com/auron-labs/mygo"
 )
 
 // A notification's ID names what it is about: the project, or the design

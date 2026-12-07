@@ -18,7 +18,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // cssDecl is one CSS declaration. Token names the custom property when Value

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // Inter is the interface font, in the weights the interface uses and their

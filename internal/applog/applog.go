@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"runtime/debug"
 
-	"github.com/auron-labs/mygo-framework/v2/datadir"
-	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/auron-labs/mygo/framework/datadir"
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 // Dir is where the app writes its logs: ~/Library/Logs/blueline on macOS,

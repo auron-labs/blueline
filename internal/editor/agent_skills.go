@@ -13,10 +13,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
-	"github.com/auron-labs/mygo-framework/v2/onevra/components"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/framework/errorreport"
+	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/ui"
 )
 
 type skillKind int

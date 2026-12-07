@@ -7,7 +7,7 @@ package render
 import (
 	"sync"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // maxWrappedTexts bounds the cache; past it the cache starts over, which

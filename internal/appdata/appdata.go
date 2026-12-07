@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/auron-labs/mygo-framework/v2/datadir"
+	"github.com/auron-labs/mygo/framework/datadir"
 )
 
 // Dir returns the folder holding Blueline's per-user files, under the

@@ -1,9 +1,9 @@
 package editor
 
 import (
-	"github.com/auron-labs/mygo-framework/v2/onevra/theme"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/onevra/theme"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // chromePalette is the app's colours, the Blueline design system's tokens:

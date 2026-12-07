@@ -10,7 +10,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // Cmd is one path command: an operator and up to six coordinates.

@@ -8,7 +8,7 @@ package render
 import (
 	"blueline/internal/ble"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // nodeStyle is a layer's properties as painting reads them at its theme. It

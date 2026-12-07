@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 func parseFixture(t *testing.T, name string) *ble.Document {

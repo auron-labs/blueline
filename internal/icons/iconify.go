@@ -16,7 +16,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // IconifyState is where one icon is in the load lifecycle.

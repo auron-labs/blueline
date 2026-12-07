@@ -16,7 +16,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
 func (s *canvas) ImportPath(p string) {

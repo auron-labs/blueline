@@ -5,7 +5,7 @@ import (
 	"blueline/internal/projects"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 func testDesigns(names ...string) []projects.Design {

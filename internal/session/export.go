@@ -22,7 +22,7 @@ import (
 	"sync"
 
 	"github.com/HugoSmits86/nativewebp"
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // exportBox returns the selection's union box, or the whole document's when

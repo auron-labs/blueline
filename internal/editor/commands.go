@@ -5,8 +5,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // shortcut is a key chord. mods are the Cmd, Shift and Alt modifiers that must

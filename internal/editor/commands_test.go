@@ -4,7 +4,7 @@ import (
 	"blueline/internal/ble"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 func TestKeyPressRunsAtMostOneCommand(t *testing.T) {

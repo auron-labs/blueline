@@ -23,8 +23,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/auron-labs/mygo-framework/v2/httpclient"
-	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/auron-labs/mygo/framework/httpclient"
+	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/go-resty/resty/v2"
 	"golang.org/x/image/font/sfnt"
 )

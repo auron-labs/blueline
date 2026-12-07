@@ -7,7 +7,7 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/todos"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/auron-labs/mygo/ui"
 )
 
 // HarnessInspector builds the editor with the right panel on one of its states:

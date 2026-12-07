@@ -10,8 +10,8 @@ import (
 	"math"
 	"slices"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/shader"
+	"github.com/auron-labs/mygo/ui"
+	"github.com/auron-labs/mygo/ui/shader"
 )
 
 // Stages of a node's blend layers, apart from those of its blur and text

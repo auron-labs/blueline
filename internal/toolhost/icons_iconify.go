@@ -7,7 +7,7 @@ package toolhost
 import (
 	"blueline/internal/session"
 
-	"github.com/auron-labs/mygo-framework/v2/errorreport"
+	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
 func (c *toolCall) loadIconifyIcons(s *session.Session) {

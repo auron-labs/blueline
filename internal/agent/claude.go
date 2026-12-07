@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/auron-labs/mygo-framework/v2/logging"
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 const claudeProviderName = "Claude Code · CLI"

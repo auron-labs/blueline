@@ -11,12 +11,12 @@ tombi = "1.11.1"
 
 [tasks."build:web"]
 description = "Build the editor for browsers into internal/webapp/dist, which blueline-cli embeds for serve"
-run = "mkdir -p internal/webapp/dist && GOOS=js GOARCH=wasm go build -trimpath -tags mygo_noinspector -ldflags \"-s -w -X github.com/egoist/mygo.production=1 -X github.com/auron-labs/mygo-framework/v2/errorreport.buildDSN=$SENTRY_DSN\" -o internal/webapp/dist/blueline.wasm ./cmd/blueline && gzip -9f internal/webapp/dist/blueline.wasm && cp -f \"$(go env GOROOT)/lib/wasm/wasm_exec.js\" internal/webapp/dist/wasm_exec.js"
+run = "mkdir -p internal/webapp/dist && GOOS=js GOARCH=wasm go build -trimpath -tags mygo_noinspector -ldflags \"-s -w -X github.com/auron-labs/mygo.production=1 -X github.com/auron-labs/mygo/framework/errorreport.buildDSN=$SENTRY_DSN\" -o internal/webapp/dist/blueline.wasm ./cmd/blueline && gzip -9f internal/webapp/dist/blueline.wasm && cp -f \"$(go env GOROOT)/lib/wasm/wasm_exec.js\" internal/webapp/dist/wasm_exec.js"
 
 [tasks.build]
 description = "Build the app and the CLI to bin/blueline and bin/blueline-cli"
 depends = ["build:web"]
-run = "go build -ldflags \"-X github.com/auron-labs/mygo-framework/v2/errorreport.buildDSN=$SENTRY_DSN\" -o bin/blueline ./cmd/blueline && go build -ldflags \"-X github.com/auron-labs/mygo-framework/v2/errorreport.buildDSN=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli"
+run = "go build -ldflags \"-X github.com/auron-labs/mygo/framework/errorreport.buildDSN=$SENTRY_DSN\" -o bin/blueline ./cmd/blueline && go build -ldflags \"-X github.com/auron-labs/mygo/framework/errorreport.buildDSN=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli"
 
 [tasks.run]
 description = "Build and run blueline"
@@ -26,13 +26,13 @@ run = "./bin/blueline"
 [tasks.dev]
 description = "Run the app from source with live reload, signed so macOS keeps its permissions, and BLUELINE_CLI pointing at bin/blueline-cli"
 depends = ["build:web"]
-run = "go build -ldflags \"-X github.com/auron-labs/mygo-framework/v2/errorreport.buildDSN=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli && MYGO_LDFLAGS=\"-X github.com/auron-labs/mygo-framework/v2/errorreport.buildDSN=$SENTRY_DSN\" BLUELINE_CLI=\"$PWD/bin/blueline-cli\" go run github.com/egoist/mygo/cmd/mygo dev"
+run = "go build -ldflags \"-X github.com/auron-labs/mygo/framework/errorreport.buildDSN=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli && MYGO_LDFLAGS=\"-X github.com/auron-labs/mygo/framework/errorreport.buildDSN=$SENTRY_DSN\" BLUELINE_CLI=\"$PWD/bin/blueline-cli\" go run github.com/auron-labs/mygo/cmd/mygo dev"
 shell = "bash -c"
 
 [tasks."build:e2e"]
 description = "Build the e2e/profiling binary (pprof via BLUELINE_PPROF) to bin/blueline-e2e, plus bin/blueline-cli for agent turns"
 depends = ["build:web"]
-run = "go build -tags e2e -ldflags \"-X github.com/auron-labs/mygo-framework/v2/errorreport.buildDSN=$SENTRY_DSN\" -o bin/blueline-e2e ./cmd/blueline && go build -ldflags \"-X github.com/auron-labs/mygo-framework/v2/errorreport.buildDSN=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli"
+run = "go build -tags e2e -ldflags \"-X github.com/auron-labs/mygo/framework/errorreport.buildDSN=$SENTRY_DSN\" -o bin/blueline-e2e ./cmd/blueline && go build -ldflags \"-X github.com/auron-labs/mygo/framework/errorreport.buildDSN=$SENTRY_DSN\" -o bin/blueline-cli ./cmd/blueline-cli"
 
 [tasks."ext:dev"]
 description = "Run the browser extension in Chrome with live reload (needs Node 22.12+)"
