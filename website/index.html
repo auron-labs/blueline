@@ -24,7 +24,7 @@
 </svg>
 
 <div class="relative overflow-x-clip">
-  <div aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-1/2 w-[calc(min(76rem,100%-2*var(--gutter))+2px)] -translate-x-1/2 border-x border-guide"></div>
+  <div aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-1/2 w-[calc(min(76rem,100%-2*var(--gutter))+26px)] -translate-x-1/2 border-x border-guide md:w-[calc(min(76rem,100%-2*var(--gutter))+50px)]"></div>
 
   <header class="wrap relative z-20 flex h-16 items-center justify-between md:h-20">
     <a href="./"><img src="img/logo.png" alt="Blueline" width="110" height="27" class="h-6 w-auto md:h-[27px]"></a>
@@ -69,8 +69,8 @@
 
       <figure class="pt-10 lg:pt-20">
         <!-- Narrow screens crop the product shot to the canvas. -->
-        <div class="relative aspect-[390/520] max-h-[520px] w-full overflow-hidden bg-[#0e0e10] md:hidden">
-          <img src="img/editor.webp" alt="Three onboarding screens on the Blueline canvas" class="absolute top-[-24.6%] left-[-103.6%] w-[311.8%] max-w-none">
+        <div class="wrap relative aspect-[350/251] overflow-hidden rounded-md bg-[#1a1a1d] md:hidden">
+          <img src="img/editor.webp" alt="Three onboarding screens on the Blueline canvas" class="absolute top-[-31.42%] left-[-71.72%] w-[179.09%] max-w-none">
         </div>
 
         <div class="wrap relative hidden aspect-[1216/760] md:block">
@@ -88,7 +88,7 @@
           </div>
         </div>
 
-        <figcaption class="wrap flex flex-col gap-1.5 pt-6 md:flex-row md:gap-8 md:pt-9">
+        <figcaption class="wrap flex flex-col gap-1.5 pt-[30px] md:flex-row md:gap-8 md:pt-9">
           <span class="fig w-[72px] shrink-0">Fig. 1</span>
           <p class="text-sm/[1.5] text-muted md:hidden">Kiln's onboarding on the canvas while Claude builds it with three sub-agents. A teal outline marks each layer an agent changes.</p>
           <ol class="hidden flex-1 grid-cols-3 gap-8 text-[0.9375rem]/[1.5] text-muted md:grid *:flex *:gap-3 [&_span]:flex [&_span]:size-[22px] [&_span]:shrink-0 [&_span]:items-center [&_span]:justify-center [&_span]:rounded-full [&_span]:border-[1.5px] [&_span]:border-accent [&_span]:font-mono [&_span]:text-[0.6875rem] [&_span]:font-medium [&_span]:text-accent">
@@ -129,9 +129,7 @@
       </div>
 
       <figure class="pt-10 md:hidden">
-        <div class="relative aspect-[390/640] max-h-[640px] w-full overflow-hidden bg-[#0e0e10]">
-          <img src="img/editor.webp" alt="The Agent panel with three sub-agents at work" loading="lazy" class="absolute top-0 left-[-10.5%] w-[311.8%] max-w-none">
-        </div>
+        <img src="img/agent-panel.webp" alt="The Agent panel with three sub-agents at work" loading="lazy" width="700" height="1432" class="wrap h-auto max-w-[350px]">
         <figcaption class="wrap caption">
           <span class="fig">Fig. 2</span>
           <p>The Agent panel, running Claude through its ACP adapter. Sub-agents report their steps as they go.</p>
@@ -237,17 +235,17 @@
     </section>
 
     <!-- Design system -->
-    <section class="relative bg-navy py-24 text-navy-ink lg:py-[152px]">
+    <section class="relative bg-[#eceeea] py-24 lg:py-[152px]">
       <div class="wrap flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-12">
         <h2 class="max-w-[696px]">Change a token and every mockup follows.</h2>
-        <p class="lead max-w-[464px] text-navy-muted!">A design system is one .lib.ble file holding tokens, light and dark modes, text styles and components, with notes on when to use each. Mockups bind to it instead of copying values. Agents read the same file before they draw, so their screens use your tokens too.</p>
+        <p class="lead max-w-[464px]">A design system is one .lib.ble file holding tokens, light and dark modes, text styles and components, with notes on when to use each. Mockups bind to it instead of copying values. Agents read the same file before they draw, so their screens use your tokens too.</p>
       </div>
 
       <div class="wrap mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:mt-[72px] lg:grid-cols-[minmax(0,488fr)_minmax(0,696fr)] lg:gap-8">
-        <div class="mx-auto grid w-full max-w-[696px] grid-cols-2 gap-[5.1%] font-mono text-xs text-navy-faint lg:order-2 lg:px-6 xl:px-10 xl:pt-3 xl:pb-[17px]">
+        <div class="mx-auto grid w-full max-w-[696px] grid-cols-2 gap-[5.1%] font-mono text-xs text-muted lg:order-2 lg:px-6 xl:px-10 xl:pt-3 xl:pb-[17px]">
           <figure>
             <figcaption class="pb-2">Light</figcaption>
-            <img src="img/welcome-light.webp" alt="Kiln's welcome screen in light mode" loading="lazy" width="585" height="1266" class="h-auto w-full rounded-xl md:rounded-[20px]">
+            <img src="img/welcome-light.webp" alt="Kiln's welcome screen in light mode" loading="lazy" width="585" height="1266" class="h-auto w-full rounded-xl ring-1 ring-line md:rounded-[20px]">
           </figure>
           <figure>
             <figcaption class="pb-2">Dark</figcaption>
@@ -256,9 +254,9 @@
         </div>
 
         <div>
-          <table class="w-full table-fixed border-b border-navy-line text-left font-mono text-xs md:text-[0.8125rem] [&_td]:text-navy-muted [&_th]:font-normal [&_thead]:text-xs [&_thead]:text-navy-faint [&_tbody_tr]:border-t [&_tbody_tr]:border-navy-line [&_tbody_tr]:h-[46px] [&_i]:mr-2.5 [&_i]:inline-block [&_i]:size-4 [&_i]:rounded-xs [&_i]:border [&_i]:border-white/15 [&_i]:align-middle">
+          <table class="w-full table-fixed border-b border-line text-left font-mono text-xs md:text-[0.8125rem] [&_td]:text-muted [&_th]:font-normal [&_thead]:text-xs [&_thead]:text-muted [&_tbody_tr]:border-t [&_tbody_tr]:border-line [&_tbody_tr]:h-[46px] [&_i]:mr-2.5 [&_i]:inline-block [&_i]:size-4 [&_i]:rounded-xs [&_i]:border [&_i]:border-[#b4bac6] [&_i]:align-middle">
             <thead><tr class="h-10"><th class="w-[40%] md:w-[36%]">Kiln.lib.ble</th><th>Light</th><th>Dark</th></tr></thead>
-            <tbody class="[&_th]:text-navy-ink">
+            <tbody>
               <tr><th scope="row">color.accent</th><td><i class="bg-[#b4502e]"></i>#B4502E</td><td><i class="bg-[#d9784f]"></i>#D9784F</td></tr>
               <tr><th scope="row">color.surface</th><td><i class="bg-[#f3eee6]"></i>#F3EEE6</td><td><i class="bg-[#1c1714]"></i>#1C1714</td></tr>
               <tr><th scope="row">color.card</th><td><i class="bg-[#fbf8f3]"></i>#FBF8F3</td><td><i class="bg-[#2a221d]"></i>#2A221D</td></tr>
@@ -268,8 +266,8 @@
               <tr class="max-md:hidden"><th scope="row">font.display</th><td>Young Serif</td><td>Young Serif</td></tr>
             </tbody>
           </table>
-          <p class="caption text-navy-muted!">
-            <span class="fig shrink-0 text-[#8fb0ff]!">Fig. <span class="md:hidden">5</span><span class="hidden md:inline">4</span></span>
+          <p class="caption">
+            <span class="fig shrink-0">Fig. <span class="md:hidden">5</span><span class="hidden md:inline">4</span></span>
             <span class="max-w-96">Kiln's welcome screen in both modes of its design system. Neither screen holds a copied colour.</span>
           </p>
         </div>
