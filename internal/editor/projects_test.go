@@ -13,13 +13,22 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
+// chooseItem chooses an item of the menu showing: of the system's menu, or
+// of the menu drawn in the window.
+func chooseItem(tt *ui.Tester, item string) error {
+	if tt.SystemMenu() != nil {
+		return tt.ChooseMenuItem(item) //nolint:wrapcheck // test helper
+	}
+	return tt.Click(item) //nolint:wrapcheck // test helper
+}
+
 func chooseMenuItem(t *testing.T, tt *ui.Tester, button, item string) {
 	t.Helper()
 	if err := tt.Click(button); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(200 * time.Millisecond)
-	if err := tt.ChooseMenuItem(item); err != nil {
+	if err := chooseItem(tt, item); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(200 * time.Millisecond)
@@ -33,7 +42,7 @@ func chooseContextItem(t *testing.T, tt *ui.Tester, target, item string) {
 		t.Fatal(err)
 	}
 	tt.Advance(200 * time.Millisecond)
-	if err := tt.ChooseMenuItem(item); err != nil {
+	if err := chooseItem(tt, item); err != nil {
 		t.Fatalf("%v; menu: %v", err, tt.Menu())
 	}
 	tt.Advance(200 * time.Millisecond)
@@ -43,7 +52,7 @@ func chooseContextItem(t *testing.T, tt *ui.Tester, target, item string) {
 func homeTester(t *testing.T, d *dashboard, width int) *ui.Tester {
 	t.Helper()
 	w := &editorWindow{dash: d, home: true, shown: func() documentHandle { return nil }}
-	return ui.NewTester(w.view, width, 900)
+	return newTester(w.view, float32(width), 900)
 }
 
 func TestHomeListsTheMostRecentlyOpenedFirst(t *testing.T) {
@@ -71,7 +80,7 @@ func TestHomePagesThroughRecentProjects(t *testing.T) {
 		d.projects = append(d.projects, projects.Project{Name: fmt.Sprintf("project %02d", i), Path: fmt.Sprintf("/code/p%02d", i), Opened: now.Add(-time.Duration(i) * time.Hour)})
 	}
 	tt := homeTester(t, d, 1440)
-	tt.SetSize(1440, 1400)
+	tt.Resize(1440, 1400)
 	if !tt.HasText("project 00") || !tt.HasText("project 09") || tt.HasText("project 10") || !tt.HasText("1–10 of 23") {
 		t.Fatalf("first page: %v", tt.Texts())
 	}
@@ -88,7 +97,7 @@ func TestHomePagesThroughRecentProjects(t *testing.T) {
 	}
 	// Removing projects keeps the page within the list.
 	d.projects = d.projects[:5]
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("project 04") || tt.HasText("Next page") {
 		t.Fatalf("after removal: %v", tt.Texts())
 	}
@@ -101,7 +110,7 @@ func TestHomeRowsSayWhetherEachProjectIsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	tt := ui.NewTester(view, 1440, 900)
+	tt := newTester(view, 1440, 900)
 	for _, text := range []string{
 		"Projects", "Add project", "Recent", "7",
 		"Open · 4 files", "Open · 2 files · agent running", "Open · 1 file · unsaved changes", "Open · 1 file",
@@ -141,12 +150,12 @@ func TestHomeSearchNarrowsTheRecentList(t *testing.T) {
 	d := &dashboard{projects: []projects.Project{{Name: "Alpha", Path: "/code/alpha"}, {Name: "Beta", Path: "/code/beta"}}}
 	tt := homeTester(t, d, 1440)
 	d.search = "bet"
-	tt.Frame()
+	settle(tt)
 	if tt.HasText("Alpha") || !tt.HasText("Beta") {
 		t.Fatalf("search did not narrow the list: %v", tt.Texts())
 	}
 	d.search = "zzz"
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("No projects match your search.") {
 		t.Fatalf("empty search not explained: %v", tt.Texts())
 	}
@@ -164,7 +173,7 @@ func TestHomeOffersToReinitializeAMissingDesignFolder(t *testing.T) {
 	if err := tt.Click("Bare"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	if !d.reinitOpen || !tt.HasText("Re-initialize") {
 		t.Fatalf("no offer to re-initialize: %v", tt.Texts())
 	}
@@ -190,7 +199,7 @@ func TestHomeProjectSettingsRenameAndRemove(t *testing.T) {
 	}
 	d.projectName = "Renamed"
 	d.projectPrompt = "Design for iOS."
-	tt.Frame()
+	settle(tt)
 	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +217,7 @@ func TestHomeProjectSettingsRenameAndRemove(t *testing.T) {
 		t.Fatalf("dialog did not load the saved prompt: %q", d.projectPrompt)
 	}
 	d.projectPrompt = " \n"
-	tt.Frame()
+	settle(tt)
 	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
 	}

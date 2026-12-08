@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -94,78 +95,78 @@ func lossSummary(losses []ble.BindingLoss) string {
 }
 
 // libraryStatusBadges shows what differs between lib and its global source.
-func (d *dashboard) libraryStatusBadges(c *ui.Context, lib projects.VendoredLibrary) {
+func (d *dashboard) libraryStatusBadges(lib projects.VendoredLibrary) {
 	status, ok := d.projectLibs.updates.statuses[lib.Slug]
 	if !ok {
 		return
 	}
 	if status.UpdateAvailable {
-		components.Badge(c, "Update available", components.BadgeOptions{Tone: components.BadgeAccent})
+		components.Badge("Update available", components.BadgeOptions{Tone: components.BadgeAccent})
 	}
 	if status.LocallyModified {
-		components.Badge(c, "Modified locally", components.BadgeOptions{Tone: components.BadgeWarning})
+		components.Badge("Modified locally", components.BadgeOptions{Tone: components.BadgeWarning})
 	}
 	if status.SourceMissing {
-		components.Badge(c, "Source missing", components.BadgeOptions{Tone: components.BadgeDanger})
+		components.Badge("Source missing", components.BadgeOptions{Tone: components.BadgeDanger})
 	}
 }
 
 // libraryUpdateButton opens the update preview of a library with an update.
-func (d *dashboard) libraryUpdateButton(c *ui.Context, p projects.Project, lib projects.VendoredLibrary) {
+func (d *dashboard) libraryUpdateButton(p projects.Project, lib projects.VendoredLibrary) {
 	if !d.projectLibs.updates.statuses[lib.Slug].UpdateAvailable {
 		return
 	}
-	components.Button(c, "Update…", components.ButtonPrimary).Label("Update " + lib.Name).Tooltip("Review what changes in " + lib.Name).
+	components.Button("Update…", components.ButtonPrimary).Label("Update " + lib.Name).Tooltip("Review what changes in " + lib.Name).
 		OnClick(func() { d.projectLibs.openUpdate(p, d.libs.store, lib) })
 }
 
 // libraryUpdateView is the preview of the open update: the diff, the
 // instances it would break and the bindings it would drop.
-func (d *dashboard) libraryUpdateView(c *ui.Context, p projects.Project, lib projects.VendoredLibrary) {
+func (d *dashboard) libraryUpdateView(p projects.Project, lib projects.VendoredLibrary) {
 	u := &d.projectLibs.updates
 	if u.plan == nil || u.plan.Library.Slug != lib.Slug {
 		return
 	}
 	plan := u.plan
-	colors := appPalette(c)
-	ui.Column(c.Key("update-"+lib.Slug)).FillWidth().Gap(10).Padding(12).Radius(8).Background(colors.panel).Border(1, colors.border).Children(func() {
-		components.Text(c, fmt.Sprintf("Update %s: revision %d to %d", lib.Name, plan.FromRevision, plan.ToRevision)).Bold()
+	colors := appPalette()
+	ui.Column().Key("update-"+lib.Slug).Style(style.Width(style.Fill), style.Gap(10), style.Padding(12), style.Radius(8), style.Background(colors.panel), style.BorderWidth(1), style.BorderColor(colors.border)).Children(func() {
+		components.Text(fmt.Sprintf("Update %s: revision %d to %d", lib.Name, plan.FromRevision, plan.ToRevision)).Style(style.FontWeight(style.Bold))
 		if plan.Diff.Empty() {
-			components.Text(c, "No component or contract changes; only the library's other content differs.").Wrap().FontSize(12).TextColor(colors.muted)
+			components.Text("No component or contract changes; only the library's other content differs.").Style(style.FontSize(12), style.TextColor(colors.muted))
 		}
-		diffLines(c, colors.muted, plan.Diff)
-		breakingLines(c, plan.Breaking)
+		diffLines(colors.muted, plan.Diff)
+		breakingLines(plan.Breaking)
 		if len(plan.BindingLosses) > 0 {
-			components.Text(c, "These bindings will be removed").Bold().FontSize(12).TextColor(c.Theme().Warning)
+			components.Text("These bindings will be removed").Style(style.FontWeight(style.Bold), style.FontSize(12), style.TextColor(style.Palette.Warning))
 			for _, loss := range plan.BindingLosses {
-				components.Text(c, fmt.Sprintf("$%s: %s", loss.Token, loss.Reason)).Wrap().FontSize(12)
+				components.Text(fmt.Sprintf("$%s: %s", loss.Token, loss.Reason)).Style(style.FontSize(12))
 			}
 		}
 		if u.confirm {
-			components.Text(c, "This copy was modified in the project. Updating replaces those changes.").Wrap().FontSize(12).TextColor(c.Theme().Warning)
+			components.Text("This copy was modified in the project. Updating replaces those changes.").Style(style.FontSize(12), style.TextColor(style.Palette.Warning))
 		}
 		if u.err != "" {
-			components.Text(c, u.err).Wrap().FontSize(12).TextColor(c.Theme().Danger)
+			components.Text(u.err).Style(style.FontSize(12), style.TextColor(style.Palette.Danger))
 		}
-		ui.Row(c).Gap(8).Children(func() {
+		ui.Row().Style(style.Gap(8)).Children(func() {
 			label := "Apply update"
 			if u.confirm {
 				label = "Overwrite and update"
 			}
-			components.Button(c, label, components.ButtonPrimary).Label(label + " to " + lib.Name).OnClick(func() { d.projectLibs.applyUpdate(p, d.libs.store, u.confirm) })
-			components.Button(c, "Cancel", components.ButtonGhost).Label("Cancel update of " + lib.Name).OnClick(d.projectLibs.closeUpdate)
+			components.Button(label, components.ButtonPrimary).Label(label + " to " + lib.Name).OnClick(func() { d.projectLibs.applyUpdate(p, d.libs.store, u.confirm) })
+			components.Button("Cancel", components.ButtonGhost).Label("Cancel update of " + lib.Name).OnClick(d.projectLibs.closeUpdate)
 		})
 	})
 }
 
-func diffLines(c *ui.Context, muted ui.Color, diff ble.LibraryDiff) {
+func diffLines(muted style.Color, diff ble.LibraryDiff) {
 	section := func(title string, lines []string) {
 		if len(lines) == 0 {
 			return
 		}
-		components.Text(c, title).Bold().FontSize(12)
+		components.Text(title).Style(style.FontWeight(style.Bold), style.FontSize(12))
 		for _, line := range lines {
-			components.Text(c, line).Wrap().FontSize(12).TextColor(muted)
+			components.Text(line).Style(style.FontSize(12), style.TextColor(muted))
 		}
 	}
 	names := func(list []ble.ComponentChange) []string {
@@ -202,19 +203,19 @@ func diffLines(c *ui.Context, muted ui.Color, diff ble.LibraryDiff) {
 	section("Token defaults changed", defaults)
 }
 
-func breakingLines(c *ui.Context, breaking []projects.DesignBreakage) {
+func breakingLines(breaking []projects.DesignBreakage) {
 	if len(breaking) == 0 {
 		return
 	}
-	danger := c.Theme().Danger
-	components.Text(c, "These instances will break").Bold().FontSize(12).TextColor(danger)
+	danger := style.Palette.Danger
+	components.Text("These instances will break").Style(style.FontWeight(style.Bold), style.FontSize(12), style.TextColor(danger))
 	for _, design := range breaking {
 		for _, use := range design.Usages {
 			what := fmt.Sprintf("%s: %s uses %s, which no longer exists", design.Design, use.Instance, use.Component)
 			if !use.Removed() {
 				what = fmt.Sprintf("%s: %s overrides %q on %s, which no longer exists", design.Design, use.Instance, use.Path, use.Component)
 			}
-			components.Text(c, what).Wrap().FontSize(12).TextColor(danger)
+			components.Text(what).Style(style.FontSize(12), style.TextColor(danger))
 		}
 	}
 }

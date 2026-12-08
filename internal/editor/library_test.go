@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -45,7 +46,7 @@ func TestDashboardLibraries(t *testing.T) {
 	saveLibraryShot(t, tt, "dashboard-libraries.png")
 
 	d.libs.deleteOpen, d.libs.deleteTarget = true, libs[0]
-	tt.Frame()
+	settle(tt)
 	tt.Advance(200 * time.Millisecond)
 	if err := tt.Click("Delete library"); err != nil {
 		t.Fatal(err)
@@ -136,19 +137,19 @@ func TestDashboardOffersEachStarterLibraryOnce(t *testing.T) {
 
 // librariesTester shows Home's Libraries section with its dialogs.
 func librariesTester(d *dashboard, width, height int) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		applyAppearance(c)
-		ui.Column(c).Fill().Padding(24).Children(func() { d.librariesSection(c) })
-		d.newLibraryDialog(c)
-		d.deleteLibraryDialog(c)
-	}, width, height)
+	return newTester(func() {
+		applyAppearance()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() { d.librariesSection() })
+		d.newLibraryDialog()
+		d.deleteLibraryDialog()
+	}, float32(width), float32(height))
 }
 
 // projectLibrariesTester shows the libraries of the dashboard's first project,
 // as its Libraries dialog does.
 func projectLibrariesTester(d *dashboard, height int) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		applyAppearance(c)
-		ui.Column(c).Fill().Padding(24).Children(func() { d.projectLibrariesView(c, d.projects[0]) })
-	}, 1280, height)
+	return newTester(func() {
+		applyAppearance()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() { d.projectLibrariesView(d.projects[0]) })
+	}, 1280, float32(height))
 }

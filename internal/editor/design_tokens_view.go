@@ -17,6 +17,7 @@ import (
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -81,7 +82,7 @@ func (a *editorApp) readTokenImport(path string) {
 		if err == nil {
 			source, err = ble.ParseDesignTokens(data)
 		}
-		a.win.Update(func() {
+		update(a.win, func() {
 			if a.nav.closed {
 				return
 			}
@@ -133,117 +134,159 @@ func (a *editorApp) tokenPreviewDocument() *ble.Document {
 	return nil
 }
 
-func (a *editorApp) tokenExchangeView(c *ui.Context) {
+func (a *editorApp) tokenExchangeView() {
+	x := &a.tokenExchange
+	size := ui.Current().Size()
+	open := bound(func() bool { return x.open }, func(v bool) { x.open = v })
+	components.Dialog(open, components.DialogOptions{Label: "Import token JSON"}, func(panel ui.Element) {
+		observeChanges(panel).Label(live(func() string {
+			if x.exporting {
+				return "Export token JSON"
+			}
+			return "Import token JSON"
+		})).Style(style.Width(720), style.MaxHeight(func() float32 { return size.Get().Height - 32 }), style.Padding(24), style.Gap(16), style.Background(appPalette().panel), style.Radius(12))
+		ui.DynamicOn(live(a.tokenExchangeLayout), func(string) { a.tokenExchangeBody() })
+	})
+}
+
+// refreshTokenPlan chooses a mode for each axis of the destination and plans
+// the import, or the export, that the dialog previews.
+func (a *editorApp) refreshTokenPlan() {
+	x := &a.tokenExchange
+	d := a.tokenPreviewDocument()
+	if d == nil || x.source == nil && !x.exporting {
+		return
+	}
+	if x.theme == nil {
+		x.theme = ble.Theme{}
+	}
+	for axis, modes := range d.Themes {
+		if len(modes) > 0 && !slices.Contains(modes, x.theme[axis]) {
+			x.theme[axis] = modes[0]
+		}
+	}
+	if !x.exporting {
+		x.plan = ble.PlanTokenImport(d, x.source)
+		return
+	}
+	var err error
+	x.data, x.plan, err = ble.ExportDesignTokens(d, x.theme)
+	if err != nil {
+		x.err = err.Error()
+	}
+}
+
+// tokenExchangeLayout identifies what the dialog shows apart from the text in
+// its fields, which the dialog keeps while they are edited.
+func (a *editorApp) tokenExchangeLayout() string {
+	x := &a.tokenExchange
+	a.refreshTokenPlan()
+	var b strings.Builder
+	fmt.Fprintf(&b, "%t|%t|%s|%s|%t|%t|%v|%s\n", x.exporting, x.source != nil, x.sourcePath, x.destination, x.target != nil, x.targetPath != "", x.theme, x.err)
+	if d := a.tokenPreviewDocument(); d != nil {
+		fmt.Fprintf(&b, "%v\n", d.Themes)
+	}
+	if x.plan != nil {
+		fmt.Fprintf(&b, "%d|%d|%v|%v\n", len(x.plan.Tokens), x.plan.Skipped, x.plan.Diagnostics, slices.Sorted(maps.Keys(x.plan.Tokens)))
+	}
+	return b.String()
+}
+
+func (a *editorApp) tokenExchangeBody() {
 	x := &a.tokenExchange
 	label := "Import token JSON"
 	if x.exporting {
 		label = "Export token JSON"
 	}
-	components.Dialog(c, &x.open, components.DialogOptions{Label: label}, func(panel ui.Element) {
-		_, height := c.Size()
-		panel.Width(720).MaxHeight(height - 32).Padding(24).Gap(16).Background(appPalette(c).panel).Radius(12)
-		components.Text(c, label).FontSize(22).Bold()
-		components.Text(c, "DTCG 2025.10 subset · colors, px dimensions, numbers and scalar font tokens. Native libraries retain all modes, components and notes.").Wrap().FontSize(12).TextColor(appPalette(c).muted)
-		if x.sourcePath != "" {
-			components.Text(c, filepath.Base(x.sourcePath)).Wrap().Bold()
-		}
-		if !x.exporting && x.source != nil {
-			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-				components.Text(c, "Destination")
-				options := []string{"New system"}
-				if x.target != nil || x.targetPath != "" {
-					options = append([]string{"Current system"}, options...)
-				}
-				a.catalogueSelect(c, "Import destination", x.destination, options, func(value string) { x.destination = value })
-			})
-			if x.destination == "New system" {
-				components.TextBox(c, &x.title, components.TextBoxOptions{}).Label("Imported system name").Placeholder("System name").FillWidth()
+	components.Text(label).Style(style.FontSize(22), style.FontWeight(style.Bold))
+	components.Text("DTCG 2025.10 subset · colors, px dimensions, numbers and scalar font tokens. Native libraries retain all modes, components and notes.").Style(style.FontSize(12), style.TextColor(appPalette().muted))
+	if x.sourcePath != "" {
+		components.Text(filepath.Base(x.sourcePath)).Style(style.FontWeight(style.Bold))
+	}
+	if !x.exporting && x.source != nil {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
+			components.Text("Destination")
+			options := []string{"New system"}
+			if x.target != nil || x.targetPath != "" {
+				options = append([]string{"Current system"}, options...)
 			}
+			a.catalogueSelect("Import destination", func() string { return x.destination }, options, func(value string) { x.destination = value })
+		})
+		if x.destination == "New system" {
+			components.TextBox(bound(func() string { return x.title }, func(v string) { x.title = v }), components.TextBoxOptions{}).Label("Imported system name").Placeholder("System name").Style(style.Width(style.Fill))
 		}
-		d := a.tokenPreviewDocument()
-		if d != nil && (x.source != nil || x.exporting) {
-			if x.theme == nil {
-				x.theme = ble.Theme{}
-			}
-			ui.Row(c).FillWidth().Gap(12).Wrap().Children(func() {
-				for _, axis := range slices.Sorted(maps.Keys(d.Themes)) {
-					if len(d.Themes[axis]) == 0 {
-						continue
-					}
-					if !slices.Contains(d.Themes[axis], x.theme[axis]) {
-						x.theme[axis] = d.Themes[axis][0]
-					}
-					ui.Column(c.Key("exchange-axis-" + axis)).Gap(4).Children(func() {
-						components.Text(c, axis).FontSize(12)
-						a.catalogueSelect(c, "Token mode "+axis, x.theme[axis], d.Themes[axis], func(value string) {
-							x.theme[axis] = value
-							if axis == x.axis {
-								x.mode = value
-							}
-						})
-					})
+	}
+	if d := a.tokenPreviewDocument(); d != nil && (x.source != nil || x.exporting) {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Wrap(true)).Children(func() {
+			for _, axis := range slices.Sorted(maps.Keys(d.Themes)) {
+				if len(d.Themes[axis]) == 0 {
+					continue
 				}
-			})
-			if !x.exporting {
-				ui.Row(c).FillWidth().Gap(12).Children(func() {
-					ui.Column(c).Grow(1).Gap(4).Children(func() {
-						components.Text(c, "Mode axis").FontSize(12)
-						components.TextBox(c, &x.axis, components.TextBoxOptions{}).Label("Import mode axis").FillWidth()
-					})
-					ui.Column(c).Grow(1).Gap(4).Children(func() {
-						components.Text(c, "Destination mode").FontSize(12)
-						components.TextBox(c, &x.mode, components.TextBoxOptions{}).Label("Import destination mode").FillWidth()
+				ui.Column().Key("exchange-axis-" + axis).Style(style.Gap(4)).Children(func() {
+					components.Text(axis).Style(style.FontSize(12))
+					a.catalogueSelect("Token mode "+axis, func() string { return x.theme[axis] }, d.Themes[axis], func(value string) {
+						x.theme[axis] = value
+						if axis == x.axis {
+							x.mode = value
+						}
 					})
 				})
-				components.Text(c, "Name an existing mode to update it, or a new mode to copy current values before importing. Top-level groups are token groups, not modes.").Wrap().FontSize(12).TextColor(appPalette(c).muted)
-				x.plan = ble.PlanTokenImport(d, x.source)
+			}
+		})
+		if !x.exporting {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Gap(4)).Children(func() {
+					components.Text("Mode axis").Style(style.FontSize(12))
+					components.TextBox(bound(func() string { return x.axis }, func(v string) { x.axis = v }), components.TextBoxOptions{}).Label("Import mode axis").Style(style.Width(style.Fill))
+				})
+				ui.Column().Style(style.Grow(1), style.Gap(4)).Children(func() {
+					components.Text("Destination mode").Style(style.FontSize(12))
+					components.TextBox(bound(func() string { return x.mode }, func(v string) { x.mode = v }), components.TextBoxOptions{}).Label("Import destination mode").Style(style.Width(style.Fill))
+				})
+			})
+			components.Text("Name an existing mode to update it, or a new mode to copy current values before importing. Top-level groups are token groups, not modes.").Style(style.FontSize(12), style.TextColor(appPalette().muted))
+		}
+	}
+	if x.plan != nil {
+		components.Text(fmt.Sprintf("%d supported tokens · %d skipped tokens · %d diagnostics", len(x.plan.Tokens), x.plan.Skipped, len(x.plan.Diagnostics))).Style(style.FontWeight(style.Bold))
+		ui.ScrollView().Key("token-exchange-report").Label("Token conversion preview").Style(style.Width(style.Fill), style.Height(180)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+				for _, diagnostic := range x.plan.Diagnostics {
+					components.Text(diagnostic.Path+": "+diagnostic.Message).Style(style.FontSize(12), style.TextColor(style.Palette.Warning))
+				}
+				for _, name := range slices.Sorted(maps.Keys(x.plan.Tokens)) {
+					entry := x.plan.Tokens[name]
+					components.Text(name + " · " + entry.DTCGType).Style(style.FontSize(12))
+				}
+			})
+		})
+		if x.exporting {
+			components.Text("Export contains one selected mode. Reported omissions make this a partial export, not a lossless library backup. sRGB and alpha use 8-bit channels (maximum rounding error 1/510).").Style(style.FontSize(12), style.TextColor(appPalette().muted))
+		}
+	}
+	if x.err != "" {
+		components.Text(x.err).Style(style.TextColor(style.Palette.Danger))
+	}
+	ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(10)).Children(func() {
+		components.Button("Cancel", components.ButtonSecondary).Disabled(live(func() bool { return x.busy })).OnClick(func() { x.open = false })
+		action := "Import tokens"
+		if x.exporting {
+			action = "Save token JSON"
+			if x.plan != nil && len(x.plan.Diagnostics) > 0 {
+				action = "Save supported tokens"
+			}
+		} else if x.plan != nil && len(x.plan.Diagnostics) > 0 {
+			action = "Import supported tokens"
+		}
+		disabled := func() bool {
+			return x.busy || x.plan == nil || len(x.plan.Tokens) == 0 || !x.exporting && (strings.TrimSpace(x.axis) == "" || strings.TrimSpace(x.mode) == "" || x.destination == "New system" && strings.TrimSpace(x.title) == "")
+		}
+		components.Button(action, components.ButtonPrimary).Disabled(live(disabled)).OnClick(func() {
+			if x.exporting {
+				a.saveTokenExport()
 			} else {
-				var err error
-				x.data, x.plan, err = ble.ExportDesignTokens(d, x.theme)
-				if err != nil {
-					x.err = err.Error()
-				}
+				a.acceptTokenImport()
 			}
-		}
-		if x.plan != nil {
-			components.Text(c, fmt.Sprintf("%d supported tokens · %d skipped tokens · %d diagnostics", len(x.plan.Tokens), x.plan.Skipped, len(x.plan.Diagnostics))).Bold()
-			ui.Scroll(c.Key("token-exchange-report")).Label("Token conversion preview").FillWidth().Height(180).Children(func() {
-				ui.Column(c).FillWidth().Gap(8).Children(func() {
-					for _, diagnostic := range x.plan.Diagnostics {
-						components.Text(c, diagnostic.Path+": "+diagnostic.Message).FontSize(12).Wrap().TextColor(c.Theme().Warning)
-					}
-					for _, name := range slices.Sorted(maps.Keys(x.plan.Tokens)) {
-						entry := x.plan.Tokens[name]
-						components.Text(c, name+" · "+entry.DTCGType).FontSize(12).Wrap()
-					}
-				})
-			})
-			if x.exporting {
-				components.Text(c, "Export contains one selected mode. Reported omissions make this a partial export, not a lossless library backup. sRGB and alpha use 8-bit channels (maximum rounding error 1/510).").Wrap().FontSize(12).TextColor(appPalette(c).muted)
-			}
-		}
-		if x.err != "" {
-			components.Text(c, x.err).Wrap().TextColor(c.Theme().Danger)
-		}
-		ui.Row(c).FillWidth().Justify(ui.End).Gap(10).Children(func() {
-			components.Button(c, "Cancel", components.ButtonSecondary).Disabled(x.busy).OnClick(func() { x.open = false })
-			action := "Import tokens"
-			if x.exporting {
-				action = "Save token JSON"
-				if x.plan != nil && len(x.plan.Diagnostics) > 0 {
-					action = "Save supported tokens"
-				}
-			} else if x.plan != nil && len(x.plan.Diagnostics) > 0 {
-				action = "Import supported tokens"
-			}
-			disabled := x.busy || x.plan == nil || len(x.plan.Tokens) == 0 || !x.exporting && (strings.TrimSpace(x.axis) == "" || strings.TrimSpace(x.mode) == "" || x.destination == "New system" && strings.TrimSpace(x.title) == "")
-			components.Button(c, action, components.ButtonPrimary).Disabled(disabled).OnClick(func() {
-				if x.exporting {
-					a.saveTokenExport()
-				} else {
-					a.acceptTokenImport()
-				}
-			})
 		})
 	})
 }
@@ -341,7 +384,7 @@ func (a *editorApp) saveTokenExport() {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.saveTokenExport", "editor")
 		err := writeTokenExport(path, data)
-		a.win.Update(func() {
+		update(a.win, func() {
 			x.busy = false
 			if err != nil {
 				x.err = err.Error()

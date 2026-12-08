@@ -14,7 +14,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/auron-labs/mygo/ui"
+	"github.com/auron-labs/mygo/style"
 )
 
 // svgWriter accumulates an SVG document: the shapes in order, and the
@@ -73,13 +73,13 @@ func (w *svgWriter) newID(prefix string) string {
 
 // topColor is the colour of the top-most paint that has one, as text and
 // icons use.
-func topColor(paints []ble.Paint) (ui.Color, bool) {
+func topColor(paints []ble.Paint) (style.Color, bool) {
 	for i := len(paints) - 1; i >= 0; i-- {
 		if paints[i].HasColor {
 			return render.UIColor(paints[i].Color), true
 		}
 	}
-	return ui.Color{}, false
+	return style.Color{}, false
 }
 
 func (w *svgWriter) node(e *ble.Expanded, r ble.Rect) {
@@ -280,7 +280,7 @@ func (w *svgWriter) imageLayer(p ble.Paint, shape func(string) string, r ble.Rec
 	paint := p.Object()
 	src, iw, ih, err := w.html.imageSource(paint["url"], t)
 	if err != nil {
-		return shapeLayer(shape, fmt.Sprintf(` fill="%s"`, svgColor(ui.RGBA(160, 160, 170, 0.2353))), blend)
+		return shapeLayer(shape, fmt.Sprintf(` fill="%s"`, svgColor(style.RGBA(160, 160, 170, 0.2353))), blend)
 	}
 	mode, _ := paint["mode"].(string)
 	crop := ble.ReadCrop(paint["transform"])
@@ -312,9 +312,9 @@ func (w *svgWriter) embeddedImage(shape func(string) string, src string, x, y, w
 func (w *svgWriter) text(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.Theme, opacity float64) {
 	n, d := e.Node, w.src.Doc
 	// Unfilled text draws in the editor's default ink, as the renderer does.
-	ink := ui.RGB(32, 36, 48)
+	ink := style.RGB(32, 36, 48)
 	if n.Type == "note" {
-		ink = ui.RGB(60, 50, 10)
+		ink = style.RGB(60, 50, 10)
 	}
 	if c, ok := topColor(fills); ok {
 		ink = c
@@ -344,7 +344,7 @@ func (w *svgWriter) icon(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.T
 	library, _ := d.EvalStr(n, "library", t)
 	ink, ok := topColor(fills)
 	if !ok {
-		ink = ui.RGB(32, 36, 48)
+		ink = style.RGB(32, 36, 48)
 	}
 	var drawing icons.Drawing
 	found := false
@@ -374,7 +374,7 @@ func opacityAttr(opacity float64) string {
 	return fmt.Sprintf(` opacity="%g"`, opacity)
 }
 
-func svgColor(c ui.Color) string {
+func svgColor(c style.Color) string {
 	if c.A < 255 {
 		return fmt.Sprintf("rgba(%d,%d,%d,%.3f)", c.R, c.G, c.B, float64(c.A)/255)
 	}

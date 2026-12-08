@@ -14,6 +14,7 @@ import (
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -22,21 +23,21 @@ import (
 var collapsedSections = map[string]bool{}
 
 // inspectorSection is a titled section the person can fold.
-func inspectorSection(c *ui.Context, title string, body func()) {
-	sectionWith(c, title, sectionOptions{}, body)
+func inspectorSection(title string, body func()) {
+	sectionWith(title, sectionOptions{}, body)
 }
 
 // inspectorSectionSummary is inspectorSection that shows summary in the header
 // while the card is folded.
-func inspectorSectionSummary(c *ui.Context, title, summary string, body func()) {
-	sectionWith(c, title, sectionOptions{summary: summary}, body)
+func inspectorSectionSummary(title, summary string, body func()) {
+	sectionWith(title, sectionOptions{summary: summary}, body)
 }
 
 // sectionCard draws a foldable section: its title, a summary at the right and
 // a chevron, above a hairline. The summary shows while the section is folded. A
 // list section shows it always and keeps its rows close to the edges.
-func sectionCard(c *ui.Context, title, summary string, list bool, body func()) {
-	sectionWith(c, title, sectionOptions{summary: summary, list: list}, body)
+func sectionCard(title, summary string, list bool, body func()) {
+	sectionWith(title, sectionOptions{summary: summary, list: list}, body)
 }
 
 // sectionOptions shape a section's header.
@@ -48,48 +49,50 @@ type sectionOptions struct {
 	action  func() // buttons at the right, in place of the chevron
 }
 
-func sectionWith(c *ui.Context, title string, o sectionOptions, body func()) {
-	p := appPalette(c)
-	open := !collapsedSections[title]
-	chevron := lucide.ChevronRight()
-	if open {
-		chevron = lucide.ChevronDown()
-	}
-	ui.Column(c.Key("section-"+title)).FillWidth().Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
-		ui.Row(c).FillWidth().Height(40).Gap(8).AlignItems(ui.Center).Children(func() {
-			head := components.Button(c, "", components.ButtonGhost).Label(title).Tooltip(title).Grow(1).MinWidth(0).Height(40).Padding(0).Radius(6)
+func sectionWith(title string, o sectionOptions, body func()) {
+	p := appPalette()
+	open := live(func() bool { return !collapsedSections[title] })
+	ui.Column().Key("section-"+title).Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(40), style.Gap(8), style.Align(style.Center)).Children(func() {
+			head := components.Button("", components.ButtonGhost).Label(title).Tooltip(title).Style(style.Grow(1), style.MinWidth(0), style.Height(40), style.Padding(0), style.Radius(6))
 			head.Children(func() {
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-					components.Text(c, title).FontSize(13).FontWeight(500).MinWidth(0).SingleLine()
+				ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+					components.Text(title).Style(style.FontSize(13), style.FontWeight(500), style.MinWidth(0), style.SingleLine(true))
 					if o.count != "" {
-						components.Text(c, o.count).FontSize(12).TextColor(p.tertiary).SingleLine()
+						components.Text(o.count).Style(style.FontSize(12), style.TextColor(p.tertiary), style.SingleLine(true))
 					}
-					ui.Spacer(c).Grow(1)
+					ui.Spacer().Style(style.Grow(1))
 					if o.hint != "" {
-						components.Text(c, o.hint).FontSize(12).TextColor(p.muted).SingleLine()
+						components.Text(o.hint).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
 					}
-					if o.summary != "" && (o.list || !open) {
-						components.Text(c, o.summary).FontSize(12).TextColor(p.tertiary).SingleLine()
+					if o.summary != "" {
+						ui.Show(func() bool { return o.list || !open() }, func() {
+							components.Text(o.summary).Style(style.FontSize(12), style.TextColor(p.tertiary), style.SingleLine(true))
+						})
 					}
 					if o.action == nil {
-						components.Icon(c, chevron).Size(14, 14).TextColor(p.tertiary)
+						ui.DynamicOn(open, func(open bool) {
+							chevron := lucide.ChevronRight()
+							if open {
+								chevron = lucide.ChevronDown()
+							}
+							components.Icon(chevron).Style(style.Width(14), style.Height(14), style.TextColor(p.tertiary))
+						})
 					}
 				})
 			})
-			if head.Clicked() {
-				collapsedSections[title] = open
-			}
+			head.OnClick(func() { collapsedSections[title] = open() })
 			if o.action != nil {
 				o.action()
 			}
 		})
-		if open {
+		ui.Show(open, func() {
 			gap := float32(12)
 			if o.list {
 				gap = 8
 			}
-			ui.Column(c).FillWidth().Padding(0, 0, 16).Gap(gap).Children(body)
-		}
+			ui.Column().Style(style.Width(style.Fill), style.Gap(gap), style.Padding(0, 0, 16)).Children(body)
+		})
 	})
 }
 
@@ -155,7 +158,7 @@ func sizingMode(n *ble.Node, property string) string {
 
 // sizingModes lets the width and height be fixed, hug their content or, for a
 // layer placed by auto layout, fill the space available.
-func (a *editorApp) sizingModes(c *ui.Context, e *ble.Expanded, flow bool) {
+func (a *editorApp) sizingModes(e *ble.Expanded, flow bool) {
 	options := []string{sizeFixed}
 	if e.Node.Type == "frame" || e.Node.Type == "group" || e.Node.Type == "text" {
 		options = append(options, sizeHug)
@@ -166,17 +169,26 @@ func (a *editorApp) sizingModes(c *ui.Context, e *ble.Expanded, flow bool) {
 	if len(options) == 1 {
 		return
 	}
-	fieldRow(c, func() {
-		a.sizingMode(c, e, "width", "W", options)
-		a.sizingMode(c, e, "height", "H", options)
+	fieldRow(func() {
+		a.sizingMode(e, "width", "W", options)
+		a.sizingMode(e, "height", "H", options)
 	})
 }
 
-func (a *editorApp) sizingMode(c *ui.Context, e *ble.Expanded, property, label string, options []string) {
+func (a *editorApp) sizingMode(e *ble.Expanded, property, label string, options []string) {
 	s := a.cv
-	mode := sizingMode(e.Node, property)
-	ui.Select(c.Key("size-mode-"+property), &mode, options).Width(0).Grow(1).MinWidth(0).Height(cellHeight).Background(appPalette(c).raised).Border(1, appPalette(c).raised).Label(label + " sizing").OnChange(func() {
-		box := s.layout().Boxes[e]
+	cur := a.current(e)
+	mode := bound(func() string {
+		if ce := cur(); ce != nil {
+			return sizingMode(ce.Node, property)
+		}
+		return sizeFixed
+	}, func(mode string) {
+		ce := cur()
+		if ce == nil {
+			return
+		}
+		box := s.layout().Boxes[ce]
 		var value any = box.W
 		if property == "height" {
 			value = box.H
@@ -187,13 +199,14 @@ func (a *editorApp) sizingMode(c *ui.Context, e *ble.Expanded, property, label s
 		case sizeFill:
 			value = "fill_container"
 		}
-		a.showError(s.editProps("Set "+label+" sizing", e, func() { s.setProp(e, property, value) }))
+		a.showError(s.editProps("Set "+label+" sizing", ce, func() { s.setProp(ce, property, value) }))
 	})
+	ui.Select(mode, options).Key("size-mode-"+property).Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Height(cellHeight), style.Background(appPalette().raised), style.BorderWidth(1), style.BorderColor(appPalette().raised)).Label(label + " sizing")
 }
 
-func (a *editorApp) appearanceSection(c *ui.Context, e *ble.Expanded) {
-	inspectorSectionSummary(c, "Appearance", percentSummary(e.Node), func() {
-		fieldRow(c, func() { a.inspectorField(c, e, "opacity", "Opacity", "percent", 0, 100) })
+func (a *editorApp) appearanceSection(e *ble.Expanded) {
+	inspectorSectionSummary("Appearance", percentSummary(e.Node), func() {
+		fieldRow(func() { a.inspectorField(e, "opacity", "Opacity", "percent", 0, 100) })
 	})
 }
 
@@ -205,56 +218,70 @@ var (
 )
 
 // strokeSection is the stroke's colour, width and position, below the fills.
-func (a *editorApp) strokeSection(c *ui.Context, e *ble.Expanded) {
+func (a *editorApp) strokeSection(e *ble.Expanded) {
 	s := a.cv
 	n := e.Node
-	components.Text(c, "Stroke").FontSize(12).TextColor(appPalette(c).muted)
-	a.colorField(c, e, "stroke", "Color")
+	components.Text("Stroke").Style(style.FontSize(12), style.TextColor(appPalette().muted))
+	a.colorField(e, "stroke", "Color")
 	if !n.Has("stroke") {
 		return
 	}
-	alignment := "center"
-	if v := propStr(s.Session, e, "strokeAlignment"); slices.Contains(strokeAlignments, v) {
-		alignment = v
-	}
-	position := strokePositions[slices.Index(strokeAlignments, alignment)]
-	fieldRow(c, func() {
-		a.numField(c, e, "strokeWidth", "Width", 0, 200)
-		ui.Row(c).Width(0).Grow(1).MinWidth(0).Children(func() {
-			ui.Select(c.Key("stroke-position"), &position, strokePositions).FillWidth().MinWidth(0).Height(cellHeight).Background(appPalette(c).raised).Border(1, appPalette(c).raised).Label("Stroke position").OnChange(func() {
-				value := strokeAlignments[slices.Index(strokePositions, position)]
-				a.showError(s.editProps("Set stroke position", e, func() { s.setProp(e, "strokeAlignment", value) }))
-			})
+	cur := a.current(e)
+	position := bound(func() string {
+		alignment := "center"
+		if ce := cur(); ce != nil {
+			if v := propStr(s.Session, ce, "strokeAlignment"); slices.Contains(strokeAlignments, v) {
+				alignment = v
+			}
+		}
+		return strokePositions[slices.Index(strokeAlignments, alignment)]
+	}, func(position string) {
+		if ce := cur(); ce != nil {
+			value := strokeAlignments[slices.Index(strokePositions, position)]
+			a.showError(s.editProps("Set stroke position", ce, func() { s.setProp(ce, "strokeAlignment", value) }))
+		}
+	})
+	fieldRow(func() {
+		a.numField(e, "strokeWidth", "Width", 0, 200)
+		ui.Row().Style(style.Width(0), style.Grow(1), style.MinWidth(0)).Children(func() {
+			ui.Select(position, strokePositions).Key("stroke-position").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(cellHeight), style.Background(appPalette().raised), style.BorderWidth(1), style.BorderColor(appPalette().raised)).Label("Stroke position")
 		})
 	})
 	if session.PathEditable(e) {
-		components.Button(c, "Outline stroke", components.ButtonSecondary).FillWidth().OnClick(s.OutlineSelection)
+		components.Button("Outline stroke", components.ButtonSecondary).Style(style.Width(style.Fill)).OnClick(s.OutlineSelection)
 	}
 }
 
-func (a *editorApp) selectField(c *ui.Context, e *ble.Expanded, key, label, def string, options []string) {
+func (a *editorApp) selectField(e *ble.Expanded, key, label, def string, options []string) {
 	s := a.cv
-	cur := propStr(s.Session, e, key)
-	if cur == "" {
-		cur = def
-	}
-	ui.Row(c.Key("select-" + key)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Text(c, label).FontSize(12).TextColor(appPalette(c).muted).Grow(1)
-		ui.Select(c.Key("value"), &cur, options).Width(150).Height(cellHeight).Background(appPalette(c).bg).Label(label).OnChange(func() {
-			a.showError(s.editProps("Set "+label, e, func() { s.setProp(e, key, cur) }))
-		})
+	now := a.current(e)
+	value := bound(func() string {
+		if ce := now(); ce != nil {
+			if v := propStr(s.Session, ce, key); v != "" {
+				return v
+			}
+		}
+		return def
+	}, func(v string) {
+		if ce := now(); ce != nil {
+			a.showError(s.editProps("Set "+label, ce, func() { s.setProp(ce, key, v) }))
+		}
+	})
+	ui.Row().Key("select-"+key).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+		components.Text(label).Style(style.FontSize(12), style.TextColor(appPalette().muted), style.Grow(1))
+		ui.Select(value, options).Key("value").Style(style.Width(150), style.Height(cellHeight), style.Background(appPalette().bg)).Label(label)
 	})
 }
 
 // alignmentSection is the row of align and distribute buttons for the layers
 // that can move.
-func (a *editorApp) alignmentSection(c *ui.Context) {
+func (a *editorApp) alignmentSection() {
 	s := a.cv
 	movable, _, ok := s.alignTarget()
 	if !ok {
 		return
 	}
-	ui.Row(c).FillWidth().Gap(2).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
 		for _, b := range []struct {
 			icon  func() *ui.SVG
 			label string
@@ -267,85 +294,79 @@ func (a *editorApp) alignmentSection(c *ui.Context) {
 			{lucide.AlignVerticalJustifyCenter, "Align vertical centres", "vcenter"},
 			{lucide.AlignVerticalJustifyEnd, "Align bottom", "bottom"},
 		} {
-			components.IconButton(c, b.icon(), b.label, components.IconButtonCompact).OnClick(func() { s.alignSelection(b.kind) })
+			components.IconButton(b.icon(), b.label, components.IconButtonCompact).OnClick(func() { s.alignSelection(b.kind) })
 		}
 		if len(movable) >= 3 {
-			components.IconButton(c, lucide.AlignHorizontalSpaceBetween(), "Distribute horizontal spacing", components.IconButtonCompact).OnClick(func() { s.distributeSelection(true) })
-			components.IconButton(c, lucide.AlignVerticalSpaceBetween(), "Distribute vertical spacing", components.IconButtonCompact).OnClick(func() { s.distributeSelection(false) })
+			components.IconButton(lucide.AlignHorizontalSpaceBetween(), "Distribute horizontal spacing", components.IconButtonCompact).OnClick(func() { s.distributeSelection(true) })
+			components.IconButton(lucide.AlignVerticalSpaceBetween(), "Distribute vertical spacing", components.IconButtonCompact).OnClick(func() { s.distributeSelection(false) })
 		}
 	})
 }
 
 // combineSection offers the boolean operations when every selected layer is
 // a shape.
-func (a *editorApp) combineSection(c *ui.Context, sel []*ble.Expanded) {
+func (a *editorApp) combineSection(sel []*ble.Expanded) {
 	if !slices.ContainsFunc(sel, func(e *ble.Expanded) bool { return !session.PathEditable(e) }) {
-		inspectorSection(c, "Combine shapes", func() {
-			ui.Row(c).FillWidth().Gap(4).Children(func() {
+		inspectorSection("Combine shapes", func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 				for _, op := range []string{"union", "subtract", "intersect", "exclude"} {
-					components.Button(c, session.BooleanLabels[op], components.ButtonSecondary).Grow(1).MinWidth(0).Padding(0, 4).OnClick(func() { a.cv.CombineSelection(op) })
+					components.Button(session.BooleanLabels[op], components.ButtonSecondary).Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 4)).OnClick(func() { a.cv.CombineSelection(op) })
 				}
 			})
 		})
 	}
 }
 
-// multiEditState holds what is being typed into the multi-selection fields.
-// They apply every keystroke that parses and otherwise show the document, so
-// partial input such as "12." or "-" must outlive the rebuild it causes.
+// multiEditState identifies the selection the multi-selection fields edit.
 type multiEditState struct {
 	selection string
-	inputs    map[string]*ui.Handle
-	drafts    map[string]string
 }
 
 // multiInspector edits the properties the selected layers share. A field shows
 // the common value, or stays blank when the layers differ.
-func (a *editorApp) multiInspector(c *ui.Context, sel []*ble.Expanded) {
+func (a *editorApp) multiInspector(sel []*ble.Expanded) {
 	s := a.cv
 	paths := make([]string, len(sel))
 	for i, e := range sel {
 		paths[i] = e.Path()
 	}
-	if selection := strings.Join(paths, "|"); a.multiEdit.selection != selection || a.multiEdit.inputs == nil {
-		a.multiEdit = multiEditState{selection: selection, inputs: map[string]*ui.Handle{}, drafts: map[string]string{}}
-	}
-	a.alignmentSection(c)
-	a.combineSection(c, sel)
+	a.multiEdit = multiEditState{selection: strings.Join(paths, "|")}
+	a.alignmentSection()
+	a.combineSection(sel)
 	free, solid := true, true
 	for _, e := range sel {
 		fills := ble.FillList(e.Node.Value("fill"))
 		free = free && !s.inFlow(e)
 		solid = solid && hasFillList(e) && len(fills) <= 1 && (len(fills) == 0 || ble.PaintType(fills[0]) == ble.PaintColorType)
 	}
-	a.frameThemeSection(c, sel)
-	inspectorSection(c, "Layout", func() {
+	a.frameThemeSection(sel)
+	inspectorSection("Layout", func() {
 		if free {
-			fieldRow(c, func() {
-				a.multiField(c, sel, "x", "X", "number", -1e6, 1e6)
-				a.multiField(c, sel, "y", "Y", "number", -1e6, 1e6)
+			fieldRow(func() {
+				a.multiField(sel, "x", "X", "number", -1e6, 1e6)
+				a.multiField(sel, "y", "Y", "number", -1e6, 1e6)
 			})
 		}
-		fieldRow(c, func() {
-			a.multiField(c, sel, "width", "W", "number", 0, 1e6)
-			a.multiField(c, sel, "height", "H", "number", 0, 1e6)
+		fieldRow(func() {
+			a.multiField(sel, "width", "W", "number", 0, 1e6)
+			a.multiField(sel, "height", "H", "number", 0, 1e6)
 		})
-		fieldRow(c, func() {
-			a.multiField(c, sel, "rotation", "Rotate", "number", -360, 360)
-			a.multiField(c, sel, "cornerRadius", "Radius", "number", 0, 1e6)
+		fieldRow(func() {
+			a.multiField(sel, "rotation", "Rotate", "number", -360, 360)
+			a.multiField(sel, "cornerRadius", "Radius", "number", 0, 1e6)
 		})
 	})
-	inspectorSection(c, "Appearance", func() {
-		fieldRow(c, func() { a.multiField(c, sel, "opacity", "Opacity", "percent", 0, 100) })
+	inspectorSection("Appearance", func() {
+		fieldRow(func() { a.multiField(sel, "opacity", "Opacity", "percent", 0, 100) })
 	})
 	if solid {
-		inspectorSection(c, "Fill", func() { fieldRow(c, func() { a.multiField(c, sel, "fill", "Color", "color", 0, 0) }) })
+		inspectorSection("Fill", func() { fieldRow(func() { a.multiField(sel, "fill", "Color", "color", 0, 0) }) })
 	}
-	inspectorSection(c, "Stroke", func() {
-		fieldRow(c, func() { a.multiField(c, sel, "stroke", "Color", "color", 0, 0) })
-		fieldRow(c, func() { a.multiField(c, sel, "strokeWidth", "Width", "number", 0, 200) })
+	inspectorSection("Stroke", func() {
+		fieldRow(func() { a.multiField(sel, "stroke", "Color", "color", 0, 0) })
+		fieldRow(func() { a.multiField(sel, "strokeWidth", "Width", "number", 0, 200) })
 	})
-	a.selectionColorsSection(c, sel)
+	a.selectionColorsSection(sel)
 }
 
 // multiText is the text a field shows for one layer; layers agree when their
@@ -385,75 +406,113 @@ func (s *canvas) multiValue(sel []*ble.Expanded, property, kind string) (text st
 }
 
 // multiField edits one property of every selected layer. A property bound to a
-// token in any of them is left alone.
-func (a *editorApp) multiField(c *ui.Context, sel []*ble.Expanded, property, label, kind string, lo, hi float64) {
+// token in any of them is left alone. What is typed stays until the field loses
+// the focus, so partial input such as "12." or "-" is not replaced by the
+// value the layers show.
+func (a *editorApp) multiField(sel []*ble.Expanded, property, label, kind string, lo, hi float64) {
 	s := a.cv
-	text, common, bound := s.multiValue(sel, property, kind)
-	edit := &a.multiEdit
+	paths := make([]string, len(sel))
+	for i, e := range sel {
+		paths[i] = e.Path()
+	}
+	now := func() []*ble.Expanded {
+		layers := make([]*ble.Expanded, 0, len(paths))
+		for _, path := range paths {
+			if e := s.FindPath(path); e != nil {
+				layers = append(layers, e)
+			}
+		}
+		return layers
+	}
+	value := func() (text string, common, bound bool) {
+		layers := now()
+		if len(layers) == 0 {
+			return "", false, false
+		}
+		return s.multiValue(layers, property, kind)
+	}
+	display := func() string {
+		if text, common, _ := value(); common {
+			return text
+		}
+		return ""
+	}
 	commit := func(v any) {
-		s.WS.Coalesce("multi:" + property + ":" + edit.selection)
+		s.WS.Coalesce("multi:" + property + ":" + a.multiEdit.selection)
 		a.showError(s.WS.EditSimple("Set "+label, func(_ *ble.Document) {
-			for _, e := range sel {
+			for _, e := range now() {
 				s.setBindingValue(e, property, v)
 			}
 		}))
 	}
-	cell := inspectorCell(c, "multi-"+property+"-"+edit.selection, cellHeight).Width(0).Grow(1)
-	focused := false
+	drafting := false
+	mode := func() string {
+		if _, _, isBound := value(); isBound {
+			return "bound"
+		}
+		if _, ok := render.ParseColor(display()); kind == "color" && ok && !drafting {
+			return "well"
+		}
+		return "text"
+	}
+	cell := inspectorCell("multi-"+property+"-"+a.multiEdit.selection, cellHeight).Style(style.Width(0), style.Grow(1))
 	cell.Children(func() {
-		cellLabel(c, label)
-		if bound {
-			components.Text(c, "Bound to tokens").Grow(1).SingleLine().TextAlign(ui.End).TextColor(appPalette(c).muted)
-			return
-		}
-		placeholder := ""
-		if !common {
-			text, placeholder = "", "Mixed"
-		}
-		input := edit.inputs[property]
-		if input == nil {
-			input = &ui.Handle{}
-			edit.inputs[property] = input
-		}
-		draft, drafting := edit.drafts[property]
-		if drafting && input.Focused(c) {
-			text = draft
-		} else if drafting {
-			delete(edit.drafts, property)
-			drafting = false
-		}
-		if col, ok := render.ParseColor(text); kind == "color" && ok && !drafting {
-			ui.ColorWell(c.Key("well"), &col).Label(label + " colour").Width(18).Height(18).OnChange(func() { commit(colorHex(col)) })
-			return
-		}
-		field := ui.TextInputBase(c.Key("value"), &text).Bind(input).Grow(1).MinWidth(0).Label(label).Placeholder(placeholder)
-		if kind != "color" {
-			field.TextAlign(ui.End)
-		}
-		field.OnChange(func() {
-			edit.drafts[property] = text
-			if kind == "color" {
-				if col, ok := render.ParseColor(strings.TrimSpace(text)); ok {
-					commit(colorHex(col))
+		cellLabel(label)
+		ui.DynamicOn(live(mode), func(m string) {
+			switch m {
+			case "bound":
+				components.Text("Bound to tokens").Style(style.Grow(1), style.SingleLine(true), style.TextAlign(style.End), style.TextColor(appPalette().muted))
+			case "well":
+				col := bound(func() style.Color { c, _ := render.ParseColor(display()); return c }, func(c style.Color) { commit(colorHex(c)) })
+				ui.ColorWell(col).Key("well").Label(label+" colour").Style(style.Width(18), style.Height(18))
+			default:
+				text := ui.NewSignal(display())
+				ui.Watch(live(display), func(v, _ string) {
+					if !drafting {
+						text.Set(v)
+					}
+				})
+				placeholder := live(func() string {
+					if _, common, _ := value(); !common {
+						return "Mixed"
+					}
+					return ""
+				})
+				field := ui.TextInputBase(text).Placeholder(placeholder).Key("value").OnChange(func() {
+					drafting = true
+					typed := strings.TrimSpace(text.Get())
+					if kind == "color" {
+						if col, ok := render.ParseColor(typed); ok {
+							commit(colorHex(col))
+						}
+						return
+					}
+					n, err := strconv.ParseFloat(typed, 64)
+					if err != nil {
+						return
+					}
+					n = math.Min(math.Max(n, lo), hi)
+					if kind == "percent" {
+						n /= 100
+					}
+					commit(n)
+				}).Style(style.Grow(1), style.MinWidth(0)).Label(label)
+				if kind != "color" {
+					field.Style(style.TextAlign(style.End))
 				}
-				return
+				field.OnFocus(func(in bool) {
+					if !in {
+						drafting = false
+						text.Set(display())
+						changed()
+					}
+				})
+				if kind == "percent" {
+					components.Text("%").Style(style.FontSize(12), style.SingleLine(true))
+				}
 			}
-			n, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
-			if err != nil {
-				return
-			}
-			n = math.Min(math.Max(n, lo), hi)
-			if kind == "percent" {
-				n /= 100
-			}
-			commit(n)
 		})
-		focused = input.Focused(c)
-		if kind == "percent" {
-			components.Text(c, "%").FontSize(12).SingleLine()
-		}
 	})
-	focusBorder(c, cell, focused)
 }
 
 // percentSummary is a layer's opacity as a percentage; a bound opacity has none.

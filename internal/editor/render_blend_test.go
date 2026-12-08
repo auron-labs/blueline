@@ -97,7 +97,7 @@ func TestFillBlendModeIsChosenInTheInspectorAsOneUndoStep(t *testing.T) {
 	if err := tt.Click("Soft light"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	if got := fillJSON(t, s, "box"); got != `{"blendMode":"softLight","color":"#FF0000","type":"color"}` || s.WS.UndoDepth() != 1 {
 		t.Fatalf("after choosing Soft light: %s, undo %d", got, s.WS.UndoDepth())
 	}
@@ -107,7 +107,7 @@ func TestFillBlendModeIsChosenInTheInspectorAsOneUndoStep(t *testing.T) {
 	if err := tt.Click("Normal"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	if got := fillJSON(t, s, "box"); got != `{"color":"#FF0000","type":"color"}` || s.WS.UndoDepth() != 2 {
 		t.Fatalf("after choosing Normal: %s, undo %d", got, s.WS.UndoDepth())
 	}

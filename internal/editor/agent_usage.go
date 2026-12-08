@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo/onevra/components"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -85,45 +86,48 @@ func meterLabel(u agent.Usage) string {
 }
 
 // usageMeter is the composer's context meter, a button that opens the usage
-// popover. It is invalid when no usage has been reported.
-func (a *editorApp) usageMeter(c *ui.Context, colors agentPalette, usage agent.Usage) ui.Element {
+// popover above the composer card. It shows only once usage has been reported.
+func (a *editorApp) usageMeter(colors agentPalette, card ui.Element) {
 	p := a.panel()
-	label := meterLabel(usage)
-	if label == "" {
-		p.usageOpen = false
-		return ui.Element{}
-	}
-	meter := components.Button(c.Key("agent-usage"), "", components.ButtonGhost).Label(label).Height(24).Padding(0, 5).Radius(6).MinWidth(24).Background(colors.raised)
-	meter.Children(func() {
-		share, ok := contextShare(usage)
-		if !ok {
-			components.Text(c, formatTokens(usage.InputTokens+usage.OutputTokens)).FontSize(12).FontWeight(500).TextColor(colors.secondary).SingleLine()
+	total := live(func() agent.Usage { return p.conversation().totalUsage(p.usage) })
+	ui.DynamicOn(total, func(usage agent.Usage) {
+		label := meterLabel(usage)
+		if label == "" {
+			p.usageOpen = false
 			return
 		}
-		tint := colors.secondary
-		if share >= contextWarnAt {
-			tint = colors.warning
-		}
-		ui.Box(c).Size(14, 14).Draw(func(painter *ui.Painter, r ui.Rect) {
-			const width = 2
-			cx, cy, radius := r.X+r.W/2, r.Y+r.H/2, (r.W-width)/2
-			var track ui.Path
-			track.Circle(cx, cy, radius)
-			painter.StrokePath(&track, width, colors.outline)
-			if share <= 0 {
+		meter := components.Button("", components.ButtonGhost).Key("agent-usage").Label(label).Style(s.Height(24), s.Padding(0, 5), s.Radius(6), s.MinWidth(24), s.NoShrink(true), s.Background(colors.raised))
+		meter.Children(func() {
+			share, ok := contextShare(usage)
+			if !ok {
+				components.Text(formatTokens(usage.InputTokens+usage.OutputTokens)).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(colors.secondary), s.SingleLine(true))
 				return
 			}
-			var arc ui.Path
-			if share >= 1 {
-				arc.Circle(cx, cy, radius)
-			} else {
-				ringArc(&arc, cx, cy, radius, share)
+			tint := colors.secondary
+			if share >= contextWarnAt {
+				tint = colors.warning
 			}
-			painter.StrokePath(&arc, width, tint)
+			ui.Box().Style(s.Width(14), s.Height(14)).Draw(func(painter *ui.Painter, r ui.Rect) {
+				const width = 2
+				cx, cy, radius := r.X+r.W/2, r.Y+r.H/2, (r.W-width)/2
+				var track ui.Path
+				track.Circle(cx, cy, radius)
+				painter.StrokePath(&track, width, colors.outline)
+				if share <= 0 {
+					return
+				}
+				var arc ui.Path
+				if share >= 1 {
+					arc.Circle(cx, cy, radius)
+				} else {
+					ringArc(&arc, cx, cy, radius, share)
+				}
+				painter.StrokePath(&arc, width, tint)
+			})
 		})
+		meter.OnClick(func() { p.usageOpen = !p.usageOpen })
+		a.usageMenu(card, usage)
 	})
-	meter.OnClick(func() { p.usageOpen = !p.usageOpen })
-	return meter
 }
 
 // ringArc adds a clockwise arc from twelve o'clock covering share of the
@@ -147,49 +151,49 @@ func ringArc(path *ui.Path, cx, cy, radius float32, share float64) {
 	}
 }
 
-// usageMenu opens upward from the meter's end of the composer. It lists only
+// usageMenu opens upward from the composer's end. It lists only
 // what the provider reported.
-func (a *editorApp) usageMenu(c *ui.Context, meter, composer ui.Element, usage agent.Usage) {
+func (a *editorApp) usageMenu(composer ui.Element, usage agent.Usage) {
 	p := a.panel()
-	colors, agentColors := appPalette(c), appAgentPalette(c)
+	colors, agentColors := appPalette(), appAgentPalette()
 	share, hasContext := contextShare(usage)
-	ui.PopoverBase(c, meter, &p.usageOpen, func(panel ui.Element) {
-		panel.AttachTo(composer, ui.AnchorTopEnd, ui.AnchorBottomEnd).Margin(0, 0, 4, 0)
-		panel.Column().Width(248).Padding(12).Gap(12).Radius(10).Border(1, colors.strong).Background(colors.panel).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, .4))
-		panel.Children(func() {
-			if hasContext {
-				tint := agentColors.secondary
-				if share >= contextWarnAt {
-					tint = agentColors.warning
+	open := bound(func() bool { return p.usageOpen }, func(v bool) { p.usageOpen = v })
+	// Anchored to the composer, a press inside it outside the meter leaves the menu open.
+	ui.PopoverBase(composer, open, func(panel ui.Element) {
+		observeChanges(panel)
+		panel.Style(s.Width(248), s.Padding(12), s.Gap(12), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.strong), s.Background(colors.panel), s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, .4)}))
+		if hasContext {
+			tint := agentColors.secondary
+			if share >= contextWarnAt {
+				tint = agentColors.warning
+			}
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+					components.Text("Context").Style(s.FontSize(13), s.FontWeight(500), s.TextColor(agentColors.text))
+					usageValue(fmt.Sprintf("%d%%", int(math.Round(share*100))), agentColors).Style(s.Grow(1))
+				})
+				ui.Row().Style(s.Width(s.Fill), s.Height(4), s.Radius(2), s.Background(agentColors.raised), s.Overflow(s.Clip)).Children(func() {
+					ui.Column().Style(s.Height(s.Fill), s.Width(s.Percent(float32(share*100))), s.Radius(2), s.Background(tint))
+				})
+				components.Text(fmt.Sprintf("%s of %s tokens", formatTokens(usage.ContextUsed), formatTokens(usage.ContextSize))).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(agentColors.muted))
+			})
+		}
+		rows := usageRows(usage)
+		if hasContext && len(rows) > 0 {
+			ui.Column().Style(s.Width(s.Fill), s.Height(1), s.Background(agentColors.line))
+		}
+		if len(rows) > 0 {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+				components.Text("This conversation").Style(s.FontSize(12), s.FontWeight(500), s.TextColor(agentColors.muted))
+				for _, row := range rows {
+					ui.Row().Key(row[0]).Style(s.Width(s.Fill), s.Height(20), s.Align(s.Center)).Children(func() {
+						components.Text(row[0]).Style(s.FontSize(13), s.TextColor(agentColors.secondary))
+						usageValue(row[1], agentColors).Style(s.Grow(1))
+					})
 				}
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-						components.Text(c, "Context").FontSize(13).FontWeight(500).TextColor(agentColors.text)
-						usageValue(c, fmt.Sprintf("%d%%", int(math.Round(share*100))), agentColors).Grow(1)
-					})
-					ui.Row(c).FillWidth().Height(4).Radius(2).Background(agentColors.raised).Clip().Children(func() {
-						ui.Column(c).FillHeight().WidthPercent(float32(share * 100)).Radius(2).Background(tint)
-					})
-					components.Text(c, fmt.Sprintf("%s of %s tokens", formatTokens(usage.ContextUsed), formatTokens(usage.ContextSize))).FontSize(12).FontWeight(500).TextColor(agentColors.muted)
-				})
-			}
-			rows := usageRows(usage)
-			if hasContext && len(rows) > 0 {
-				ui.Column(c).FillWidth().Height(1).Background(agentColors.line)
-			}
-			if len(rows) > 0 {
-				ui.Column(c).FillWidth().Gap(4).Children(func() {
-					components.Text(c, "This conversation").FontSize(12).FontWeight(500).TextColor(agentColors.muted)
-					for _, row := range rows {
-						ui.Row(c.Key(row[0])).FillWidth().Height(20).AlignItems(ui.Center).Children(func() {
-							components.Text(c, row[0]).FontSize(13).TextColor(agentColors.secondary)
-							usageValue(c, row[1], agentColors).Grow(1)
-						})
-					}
-				})
-			}
-		})
-	})
+			})
+		}
+	}, ui.Placement{Side: ui.SideTop, Align: s.End, Offset: 4})
 }
 
 // usageRows are the label and value of each conversation total that was reported.
@@ -208,6 +212,6 @@ func usageRows(u agent.Usage) [][2]string {
 }
 
 // usageValue is a right-aligned figure in the popover.
-func usageValue(c *ui.Context, text string, colors agentPalette) ui.Element {
-	return components.Text(c, text).Font(monoFont).FontSize(12).FontWeight(500).TextColor(colors.text).TextAlign(ui.End).SingleLine()
+func usageValue(text string, colors agentPalette) ui.Element {
+	return components.Text(text).Style(s.Font(monoFont), s.FontSize(12), s.FontWeight(500), s.TextColor(colors.text), s.TextAlign(s.End), s.SingleLine(true))
 }

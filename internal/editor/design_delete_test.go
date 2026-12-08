@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/ui"
 )
 
 // namedDocument is a tab whose design has a file name.
@@ -29,7 +28,7 @@ func TestTabContextMenuDeletesDesignAfterConfirmation(t *testing.T) {
 	}
 	s := session.New(ble.NewDocument())
 	a := &editorApp{cv: canvasOn(s), doc: namedDocument{pathDocument{path}}}
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := newTester(a.view, 1440, 900)
 
 	chooseContextItem(t, tt, "Home.ble", "Delete…")
 	if !tt.HasText("Delete Home.ble?") {

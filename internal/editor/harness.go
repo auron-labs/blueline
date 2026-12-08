@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/ui"
 )
 
 // harnessFiles are copied from the fixtures directory into the seeded
@@ -89,7 +88,7 @@ func seedHarnessProject(fixtures string) (*harnessProject, func(), error) {
 // HarnessHome builds Home as Home.ble shows it: seven projects, four of them
 // open on the rail (folio's agent running, removix with unsaved changes), and
 // two libraries.
-func HarnessHome(string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessHome(string) (view func(), cleanup func(), err error) {
 	appPrefs.Appearance = "dark"
 	root, err := os.MkdirTemp("", "blueline-harness-home-")
 	if err != nil {
@@ -147,24 +146,24 @@ func HarnessHome(string) (view func(*ui.Context), cleanup func(), err error) {
 }
 
 // HarnessHomeFirstRun builds Home before any project was added.
-func HarnessHomeFirstRun(string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessHomeFirstRun(string) (view func(), cleanup func(), err error) {
 	appPrefs.Appearance = "dark"
 	w := &editorWindow{dash: &dashboard{}, shown: func() documentHandle { return nil }}
 	return w.view, func() {}, nil
 }
 
 // HarnessEditor builds the editor on the Romlin fixture project.
-func HarnessEditor(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessEditor(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
 		return nil, nil, err
 	}
-	return a.view, cleanup, nil
+	return inWindow(a.view), cleanup, nil
 }
 
 // HarnessAgent builds the editor with the Agent panel open on a short
 // conversation whose last reply shows labelled tool calls, one of them failed.
-func HarnessAgent(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessAgent(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessAgentPanel(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -174,12 +173,12 @@ func HarnessAgent(fixtures string) (view func(*ui.Context), cleanup func(), err 
 		agentMessage{Role: "You", Text: "Add a settings screen next to this one"},
 		agentMessage{Role: "Agent", Text: "Created settings.ble with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false), took: 48 * time.Second, open: true},
 	)
-	return a.view, cleanup, nil
+	return inWindow(a.view), cleanup, nil
 }
 
 // HarnessAgentWorking builds the Agent panel in the middle of a turn, with the
 // activity streamed so far.
-func HarnessAgentWorking(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessAgentWorking(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessAgentPanel(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -187,12 +186,12 @@ func HarnessAgentWorking(fixtures string) (view func(*ui.Context), cleanup func(
 	a.panel().running = true
 	a.panel().conversation().messages = append(a.panel().conversation().messages, agentMessage{Role: "You", Text: "Add a settings screen next to this one"})
 	a.panel().live = harnessAgentSteps(true)
-	return a.view, cleanup, nil
+	return inWindow(a.view), cleanup, nil
 }
 
 // HarnessAgentPermission builds the Agent panel mid-turn with the agent
 // waiting to run a shell command. The answer is logged.
-func HarnessAgentPermission(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessAgentPermission(fixtures string) (view func(), cleanup func(), err error) {
 	return harnessPermission(fixtures, agent.Permission{
 		Title: "Run rm -rf build", Kind: "execute", Detail: "rm -rf build", CanAlways: true,
 	})
@@ -200,11 +199,11 @@ func HarnessAgentPermission(fixtures string) (view func(*ui.Context), cleanup fu
 
 // HarnessAgentDelete builds the Agent panel mid-turn with the agent waiting to
 // delete a design.
-func HarnessAgentDelete(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessAgentDelete(fixtures string) (view func(), cleanup func(), err error) {
 	return harnessPermission(fixtures, agent.Permission{Title: "Delete design", Kind: "delete", Detail: "Settings.ble"})
 }
 
-func harnessPermission(fixtures string, request agent.Permission) (view func(*ui.Context), cleanup func(), err error) {
+func harnessPermission(fixtures string, request agent.Permission) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessAgentPanel(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -217,7 +216,7 @@ func harnessPermission(fixtures string, request agent.Permission) (view func(*ui
 	go func() {
 		slog.Info("harness: permission answered (0 deny, 1 allow once, 2 always)", "title", request.Title, "answer", <-perm.reply)
 	}()
-	return a.view, cleanup, nil
+	return inWindow(a.view), cleanup, nil
 }
 
 func harnessAgentSteps(working bool) []agentStep {
@@ -262,7 +261,7 @@ func newHarnessAgentPanel(fixtures string) (*editorApp, func(), error) {
 
 // HarnessChecks builds the editor on a design with a copied colour and a
 // missing token, with the inspector on its Design tab.
-func HarnessChecks(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessChecks(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -270,12 +269,12 @@ func HarnessChecks(fixtures string) (view func(*ui.Context), cleanup func(), err
 	seedCheckFindings(a.cv.Doc)
 	a.cv.InvalidateLayout()
 	a.inspectorTab = "Design"
-	return a.view, cleanup, nil
+	return inWindow(a.view), cleanup, nil
 }
 
 // HarnessMissingFont builds the editor with a text layer in a font that is not
 // installed selected, so the inspector shows the warning.
-func HarnessMissingFont(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessMissingFont(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -283,7 +282,7 @@ func HarnessMissingFont(fixtures string) (view func(*ui.Context), cleanup func()
 	addMissingFontText(a.cv.Doc)
 	a.cv.InvalidateLayout()
 	a.cv.selectNodes([]string{missingFontNodeID})
-	return a.view, cleanup, nil
+	return inWindow(a.view), cleanup, nil
 }
 
 func newHarnessEditor(fixtures string) (*editorApp, func(), error) {

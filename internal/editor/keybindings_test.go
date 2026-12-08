@@ -106,7 +106,7 @@ func TestSettingsRecordsAShortcut(t *testing.T) {
 	withPrefs(t)
 	w := &editorWindow{dash: &dashboard{}, home: true, settings: true}
 	w.prefs.tab = "Keyboard"
-	tt := ui.NewTester(w.settingsView, 1440, 6000)
+	tt := newTester(w.settingsView, 1440, 6000)
 	if err := tt.Click("Change shortcut for Duplicate"); err != nil {
 		t.Fatal(err)
 	}

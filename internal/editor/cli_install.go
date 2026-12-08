@@ -54,7 +54,7 @@ func (s *cliInstall) run(win *mygo.Window, before func() error) {
 		if err == nil {
 			err = statusErr
 		}
-		win.Update(func() {
+		update(win, func() {
 			s.busy = false
 			if s.closed {
 				return

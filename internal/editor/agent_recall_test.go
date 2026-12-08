@@ -14,13 +14,13 @@ func TestAgentComposerUpRecallsProjectMessagesAndDownRestoresDraft(t *testing.T)
 		{id: "newer", messages: []agentMessage{{Role: "You", Text: "second\nSelection: Card"}, {Role: "You", Text: "third\nline two"}}},
 	}
 	a.agent.conversations[0].updated = a.agent.conversations[1].updated.Add(-1)
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
-	tt.Frame()
+	tt := newTester(func() { a.agentView() }, 320, 900)
+	settle(tt)
 	if err := tt.Click("Message to agent"); err != nil {
 		t.Fatal(err)
 	}
 	a.agent.prompt = "draft"
-	tt.Frame()
+	settle(tt)
 
 	for _, step := range []struct {
 		key  ui.Key
@@ -36,7 +36,7 @@ func TestAgentComposerUpRecallsProjectMessagesAndDownRestoresDraft(t *testing.T)
 		{ui.KeyDown, "draft"},
 	} {
 		tt.Key(0, step.key)
-		tt.Frame()
+		settle(tt)
 		if a.agent.prompt != step.want {
 			t.Fatalf("after %v the composer holds %q, want %q", step.key, a.agent.prompt, step.want)
 		}

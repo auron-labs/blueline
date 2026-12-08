@@ -146,7 +146,7 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 		a.finishAgent(context.Background(), conversation, token, "Done", nil)
 	}
 	render := func() *ui.Tester {
-		return ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
+		return newTester(func() { a.agentView() }, 320, 900)
 	}
 
 	var view *ui.Tester

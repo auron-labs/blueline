@@ -14,6 +14,7 @@ import (
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -83,62 +84,81 @@ func (d *dashboard) openLibrary(lib libraries.Library) {
 	}
 }
 
+// librariesLayout identifies what the Libraries section lists, which it is made
+// again for when it changes. It also rescans the store, at most once per
+// libraryRescan, so revisions saved from an editor window show up.
+func (d *dashboard) librariesLayout() string {
+	d.libs.refresh(false)
+	var b strings.Builder
+	fmt.Fprintf(&b, "%t|%s\n", d.libs.storeReady, d.libs.err)
+	for _, lib := range d.libs.items {
+		fmt.Fprintf(&b, "%s|%s|%d|%d|%v\n", lib.ID, lib.Name, lib.Revision, lib.Contract, lib.Err)
+	}
+	if d.libs.storeReady {
+		for _, starter := range seed.Starters {
+			fmt.Fprintf(&b, "%s:%t\n", starter.Key, d.libs.store.StarterInstalled(starter))
+		}
+	}
+	return b.String()
+}
+
 // librariesSection lists every global library on Home, with import and new
 // in its header, opening one when chosen and its actions in its right-click
 // menu. Bundled starters not added yet are offered below.
-func (d *dashboard) librariesSection(c *ui.Context) {
-	p := appPalette(c)
-	d.libs.refresh(false)
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			overline(c, "Libraries")
-			ui.Box(c).Grow(1)
-			iconButton(c, lucide.FolderOpen(), "Import library").OnClick(d.importLibrary)
-			iconButton(c, lucide.Plus(), "New library").OnClick(func() { d.libs.newOpen, d.libs.newName, d.libs.err = true, "", "" })
+func (d *dashboard) librariesSection() {
+	p := appPalette()
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			overline("Libraries")
+			ui.Box().Style(s.Grow(1))
+			iconButton(lucide.FolderOpen(), "Import library").OnClick(d.importLibrary)
+			iconButton(lucide.Plus(), "New library").OnClick(func() { d.libs.newOpen, d.libs.newName, d.libs.err = true, "", "" })
 		})
-		if len(d.libs.items) == 0 {
-			components.Text(c, "No component libraries yet. Build one once, use it in any project.").Wrap().FontSize(12).FontWeight(500).TextColor(p.tertiary)
-		}
-		for _, lib := range d.libs.items {
-			row := components.Button(c.Key("library-"+lib.ID), "", components.ButtonGhost).Label("Open library "+lib.Name).
-				FillWidth().Padding(8, 16).Radius(10).Background(p.panel).Border(1, p.border).Justify(ui.Start).Disabled(lib.Err != nil)
-			row.ContextMenu(func(m *ui.Menu) { d.libraryMenu(m, lib) })
-			row.Children(func() {
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-					components.Icon(c, lucide.Library()).Size(16, 16).TextColor(p.text)
-					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						components.Text(c, lib.Name).FontSize(12).FontWeight(500).SingleLine()
-						if lib.Err != nil {
-							components.Text(c, "Unavailable: "+lib.Err.Error()).Wrap().FontSize(12).FontWeight(500).TextColor(c.Theme().Warning)
-						} else {
-							components.Text(c, fmt.Sprintf("Revision %d · %d tokens", lib.Revision, lib.Contract)).FontSize(12).FontWeight(500).TextColor(p.muted).SingleLine()
-						}
+		ui.DynamicOn(live(d.librariesLayout), func(string) {
+			if len(d.libs.items) == 0 {
+				components.Text("No component libraries yet. Build one once, use it in any project.").Style(s.FontSize(12), s.FontWeight(500), s.TextColor(p.tertiary))
+			}
+			for _, lib := range d.libs.items {
+				row := components.Button("", components.ButtonGhost).Label("Open library "+lib.Name).
+					Style(s.Width(s.Fill), s.Padding(8, 16), s.Radius(10), s.Background(p.panel), s.BorderWidth(1), s.BorderColor(p.border), s.Justify(s.Start)).Disabled(lib.Err != nil).Key("library-" + lib.ID)
+				row.ContextMenu(func(m *ui.Menu) { d.libraryMenu(m, lib) })
+				row.Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+						components.Icon(lucide.Library()).Style(s.Width(16), s.Height(16), s.TextColor(p.text))
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+							components.Text(lib.Name).Style(s.FontSize(12), s.FontWeight(500), s.SingleLine(true))
+							if lib.Err != nil {
+								components.Text("Unavailable: "+lib.Err.Error()).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.Warning))
+							} else {
+								components.Text(fmt.Sprintf("Revision %d · %d tokens", lib.Revision, lib.Contract)).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(p.muted), s.SingleLine(true))
+							}
+						})
 					})
-				})
-			}).OnClick(func() { d.openLibrary(lib) })
-		}
-		if d.libs.storeReady {
-			for _, starter := range seed.Starters {
-				if !d.libs.store.StarterInstalled(starter) {
-					d.starterOffer(c, starter)
+				}).OnClick(func() { d.openLibrary(lib) })
+			}
+			if d.libs.storeReady {
+				for _, starter := range seed.Starters {
+					if !d.libs.store.StarterInstalled(starter) {
+						d.starterOffer(starter)
+					}
 				}
 			}
-		}
-		if d.libs.err != "" {
-			components.Text(c, d.libs.err).Wrap().FontSize(12).TextColor(c.Theme().Danger)
-		}
+			if d.libs.err != "" {
+				components.Text(d.libs.err).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+			}
+		})
 	})
 }
 
 // starterOffer invites the person to add a bundled starter library. It is
 // shown only while the store has no copy, so it never replaces one.
-func (d *dashboard) starterOffer(c *ui.Context, starter seed.Starter) {
-	p := appPalette(c)
-	ui.Column(c.Key("starter-library-"+starter.Key)).FillWidth().Gap(8).Padding(12).Radius(10).Background(p.panel).Border(1, p.border).Children(func() {
-		components.Text(c, starter.Name).FontSize(13).FontWeight(600)
-		components.Text(c, starter.Summary).Wrap().FontSize(12).FontWeight(500).TextColor(p.tertiary)
-		ui.Row(c).Children(func() {
-			secondaryButton(c, "Add starter library").Label("Add " + starter.Name).OnClick(func() { d.addStarterLibrary(starter) })
+func (d *dashboard) starterOffer(starter seed.Starter) {
+	p := appPalette()
+	ui.Column().Key("starter-library-"+starter.Key).Style(s.Width(s.Fill), s.Gap(8), s.Padding(12), s.Radius(10), s.Background(p.panel), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
+		components.Text(starter.Name).Style(s.FontSize(13), s.FontWeight(600))
+		components.Text(starter.Summary).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(p.tertiary))
+		ui.Row().Children(func() {
+			secondaryButton("Add starter library").Label("Add " + starter.Name).OnClick(func() { d.addStarterLibrary(starter) })
 		})
 	})
 }
@@ -152,27 +172,21 @@ func (d *dashboard) addStarterLibrary(starter seed.Starter) {
 }
 
 func (d *dashboard) libraryMenu(m *ui.Menu, lib libraries.Library) {
-	if m.Item("Open").Disabled(lib.Err != nil).Chosen() {
-		d.openLibrary(lib)
-	}
-	if m.Item("Export…").Disabled(lib.Err != nil).Chosen() {
-		d.exportLibrary(lib)
-	}
-	if m.Item(revealLabel()).Chosen() {
-		mygo.Shell.ShowItemInFolder(lib.Dir)
-	}
-	if m.Item("Delete…").Chosen() {
+	m.Item("Open").Disabled(lib.Err != nil).OnClick(act(func() { d.openLibrary(lib) }))
+	m.Item("Export…").Disabled(lib.Err != nil).OnClick(act(func() { d.exportLibrary(lib) }))
+	m.Item(revealLabel()).OnClick(func() { mygo.Shell.ShowItemInFolder(lib.Dir) })
+	m.Item("Delete…").OnClick(act(func() {
 		d.libs.deleteOpen, d.libs.deleteTarget, d.libs.err = true, lib, ""
-	}
+	}))
 }
 
-func (d *dashboard) newLibraryDialog(c *ui.Context) {
-	colors := appPalette(c)
-	components.Dialog(c, &d.libs.newOpen, components.DialogOptions{Label: "New library"}, func(panel ui.Element) {
-		panel.Width(440).Padding(28).Gap(16).Background(colors.panel).Radius(12)
-		components.Text(c, "New component library").Bold().FontSize(20)
-		components.Text(c, "It starts with a small token contract you can edit in its catalogue.").Wrap().TextColor(colors.muted).FontSize(13)
-		input := components.TextBox(c, &d.libs.newName, components.TextBoxOptions{}).Label("Library name").Placeholder("Library name").FillWidth().Height(42)
+func (d *dashboard) newLibraryDialog() {
+	colors := appPalette()
+	open := bound(func() bool { return d.libs.newOpen }, func(v bool) { d.libs.newOpen = v })
+	components.Dialog(open, components.DialogOptions{Label: "New library"}, func(panel ui.Element) {
+		observeChanges(panel).Style(s.Width(440), s.Padding(28), s.Gap(16), s.Background(colors.panel), s.Radius(12))
+		components.Text("New component library").Style(s.FontWeight(s.Bold), s.FontSize(20))
+		components.Text("It starts with a small token contract you can edit in its catalogue.").Style(s.TextColor(colors.muted), s.FontSize(13))
 		submit := func() {
 			lib, err := d.libs.create()
 			if err != nil {
@@ -181,26 +195,28 @@ func (d *dashboard) newLibraryDialog(c *ui.Context) {
 			}
 			d.openLibrary(lib)
 		}
-		input.OnSubmit(submit)
-		if d.libs.err != "" {
-			components.Text(c, d.libs.err).Wrap().TextColor(c.Theme().Danger)
-		}
-		ui.Row(c).FillWidth().Justify(ui.End).Gap(10).Children(func() {
-			components.Button(c, "Cancel", components.ButtonSecondary).OnClick(func() { d.libs.newOpen = false })
-			components.Button(c, "Create library", components.ButtonPrimary).OnClick(submit)
+		components.TextBox(bound(func() string { return d.libs.newName }, func(v string) { d.libs.newName = v }), components.TextBoxOptions{}).Label("Library name").Placeholder("Library name").OnSubmit(submit).Style(s.Width(s.Fill), s.Height(42))
+		ui.Show(live(func() bool { return d.libs.err != "" }), func() {
+			ui.Text(live(func() string { return d.libs.err })).Style(s.TextColor(s.Palette.Danger))
+		})
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(10)).Children(func() {
+			components.Button("Cancel", components.ButtonSecondary).OnClick(func() { d.libs.newOpen = false })
+			components.Button("Create library", components.ButtonPrimary).OnClick(submit)
 		})
 	})
 }
 
-func (d *dashboard) deleteLibraryDialog(c *ui.Context) {
-	colors := appPalette(c)
-	components.Dialog(c, &d.libs.deleteOpen, components.DialogOptions{Label: "Confirm library deletion"}, func(panel ui.Element) {
-		panel.Width(440).Padding(28).Gap(16).Background(colors.panel).Radius(12)
-		components.Text(c, "Delete "+d.libs.deleteTarget.Name+"?").Bold().FontSize(20).Wrap()
-		components.Text(c, "This removes the library and its assets from your libraries. Projects that already use a copy keep it. Export it first to keep a backup.").Wrap().TextColor(colors.muted).FontSize(13)
-		ui.Row(c).FillWidth().Justify(ui.End).Gap(10).Children(func() {
-			components.Button(c, "Cancel", components.ButtonSecondary).OnClick(func() { d.libs.deleteOpen = false })
-			components.Button(c, "Delete library", components.ButtonPrimary).OnClick(func() {
+func (d *dashboard) deleteLibraryDialog() {
+	colors := appPalette()
+	open := bound(func() bool { return d.libs.deleteOpen }, func(v bool) { d.libs.deleteOpen = v })
+	// The panel is built each time the dialog opens, after the library to delete is chosen.
+	components.Dialog(open, components.DialogOptions{Label: "Confirm library deletion"}, func(panel ui.Element) {
+		observeChanges(panel).Style(s.Width(440), s.Padding(28), s.Gap(16), s.Background(colors.panel), s.Radius(12))
+		components.Text("Delete "+d.libs.deleteTarget.Name+"?").Style(s.FontWeight(s.Bold), s.FontSize(20))
+		components.Text("This removes the library and its assets from your libraries. Projects that already use a copy keep it. Export it first to keep a backup.").Style(s.TextColor(colors.muted), s.FontSize(13))
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(10)).Children(func() {
+			components.Button("Cancel", components.ButtonSecondary).OnClick(func() { d.libs.deleteOpen = false })
+			components.Button("Delete library", components.ButtonPrimary).OnClick(func() {
 				if err := d.libs.store.Delete(d.libs.deleteTarget.ID); err != nil {
 					d.libs.err = err.Error()
 				}

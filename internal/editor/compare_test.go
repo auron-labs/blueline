@@ -27,8 +27,6 @@ import (
 	"runtime"
 	"sort"
 	"testing"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 type goldenFile struct {
@@ -98,7 +96,7 @@ func renderedPath(name string) string {
 func renderFixture(d *ble.Document) *image.RGBA {
 	sess := newCanvas(d)
 	app := &editorApp{cv: sess}
-	tt := ui.NewTester(func(c *ui.Context) { app.view(c) }, 1280, 860)
+	tt := newTester(func() { app.view() }, 1280, 860)
 	tt.Frame()
 	return tt.Image()
 }

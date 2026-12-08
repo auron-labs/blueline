@@ -41,7 +41,7 @@ func fontPickerEditor(t *testing.T, family string, build ...func(doc *ble.Docume
 
 func openFontPicker(t *testing.T, a *editorApp) *ui.Tester {
 	t.Helper()
-	tt := ui.NewTester(a.view, 1440, 1600)
+	tt := newTester(a.view, 1440, 1600)
 	if err := tt.Click("Choose font"); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestFontPickerSearchNarrowsWhileTyping(t *testing.T) {
 	}
 	for _, r := range strings.ToLower(installed) {
 		tt.Type(string(r))
-		tt.Frame()
+		settle(tt)
 	}
 	if !tt.HasText(installed) {
 		t.Errorf("%q missing after typing its name: %v", installed, tt.Texts())
@@ -76,7 +76,7 @@ func TestFontPickerSearchNarrowsWhileTyping(t *testing.T) {
 		t.Errorf("%q still listed for query %q", other, a.fontPicker.query)
 	}
 	tt.Type("~")
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("No fonts match.") {
 		t.Errorf("no empty state in %v", tt.Texts())
 	}
@@ -103,7 +103,7 @@ func TestFontPickerChoiceIsOneUndoStep(t *testing.T) {
 
 func TestMissingFontOffersTheReplacementPicker(t *testing.T) {
 	a := fontPickerEditor(t, "Nonexistent Sans")
-	tt := ui.NewTester(a.view, 1440, 1600)
+	tt := newTester(a.view, 1440, 1600)
 	if err := tt.Click("Replace Nonexistent Sans"); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestBoundFontOffersNoPickerUntilUnlinked(t *testing.T) {
 	a := fontPickerEditor(t, "$font.body", func(doc *ble.Document) {
 		doc.Variables = map[string]*ble.Variable{"font.body": {Type: "string", Value: "Nonexistent Sans"}}
 	})
-	tt := ui.NewTester(a.view, 1440, 1600)
+	tt := newTester(a.view, 1440, 1600)
 	if err := tt.Click("Choose font"); err == nil {
 		t.Fatal("a bound font offered the picker")
 	}

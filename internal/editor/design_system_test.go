@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -271,7 +272,7 @@ func TestDesignSystemInvalidatedHistoryLeavesCurrentStateIntact(t *testing.T) {
 			changes := 0
 			w.OnChange = func() { changes++ }
 			a := &editorApp{cv: s}
-			tt := ui.NewTester(a.view, 1440, 900)
+			tt := newTester(a.view, 1440, 900)
 			if err := tt.Click(direction); err != nil {
 				t.Fatal(err)
 			}
@@ -402,9 +403,9 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	tab := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &harnessDocument{}, nav: editorNavigation{
 		projects: ps, projectsLoaded: true, current: &ps[0], designs: designs,
 	}}
-	panel := ui.NewTester(func(c *ui.Context) {
-		applyAppearance(c)
-		ui.Column(c).Fill().Children(func() { tab.projectPanel(c) })
+	panel := newTester(func() {
+		applyAppearance()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { tab.projectPanel() })
 	}, 320, 700)
 	if !panel.HasText("Design systems") || !panel.HasText(filepath.Base(path)) {
 		t.Fatalf("system not discoverable in the Project tab: %v", panel.Texts())
@@ -412,9 +413,9 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	saveSystemUIArtifact(t, panel, "system-project-tab.png")
 
 	tab.systemDialog = newDesignUsingSystemDialog(ps[0], path)
-	dialog := ui.NewTester(func(c *ui.Context) {
-		applyAppearance(c)
-		tab.systemDialog.view(c, func() {})
+	dialog := newTester(func() {
+		applyAppearance()
+		tab.systemDialog.view(func() {})
 	}, 1100, 900)
 	if tab.systemDialog.source != path || !dialog.HasText("Initial mode") || !dialog.HasText("Cabinet") {
 		t.Fatalf("new design must present an explicit starting mode: %v", dialog.Texts())
@@ -430,7 +431,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	}
 	saveSystemUIArtifact(t, dialog, "system-dialog.png")
 	appPrefs.Appearance = "dark"
-	dialog.SetSize(980, 680)
+	dialog.Resize(980, 680)
 	if !dialog.HasText("Console") || !dialog.HasText("Create design") || !dialog.HasText("Cancel") {
 		t.Fatal("mode dialog lost its actions in a constrained dark window")
 	}
@@ -440,9 +441,9 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	doc.SetDir(filepath.Dir(path))
 	a := &editorApp{cv: newCanvas(doc)}
 	a.attachDesignSystem(path)
-	assets := ui.NewTester(func(c *ui.Context) {
-		applyAppearance(c)
-		ui.Column(c).Fill().Padding(16).Gap(8).Children(func() { a.assets(c) })
+	assets := newTester(func() {
+		applyAppearance()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16), style.Gap(8)).Children(func() { a.assets() })
 	}, 320, 700)
 	if err := assets.Click("Design system actions"); err != nil {
 		t.Fatal(err)

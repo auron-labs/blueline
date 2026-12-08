@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 func savedConversation(t *testing.T, dir, request string, age time.Duration) *agentConversation {
@@ -65,7 +63,7 @@ func TestConversationMenuSwitchesAndRemoves(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	a.agent.conversations = loadConversations(dir)
 	a.agent.selected = first.id
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
+	tt := newTester(func() { a.agentView() }, 300, 720)
 	if !tt.HasText("Design a sign-in screen") || !tt.HasText("no such node") && !tt.HasText("Partway there") {
 		t.Fatalf("transcript missing: %v", tt.Texts())
 	}

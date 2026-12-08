@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo/onevra/components"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -125,38 +126,38 @@ func (a *editorApp) removeToken(name string) {
 	a.catalogue.prompt = nil
 }
 
-func (a *editorApp) tokenPromptView(c *ui.Context) {
+func (a *editorApp) tokenPromptView() {
 	prompt := a.catalogue.prompt
 	if prompt == nil {
 		return
 	}
-	p := appPalette(c)
-	ui.Column(c.Key("token-prompt")).FillWidth().MinWidth(0).Gap(8).Padding(12).Background(p.panel).Border(1, p.border).Radius(6).Children(func() {
+	p := appPalette()
+	ui.Column().Key("token-prompt").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(12), s.Background(p.panel), s.BorderWidth(1), s.BorderColor(p.border), s.Radius(6)).Children(func() {
 		dismiss := func() { a.catalogue.prompt = nil }
 		switch {
 		case prompt.message != "":
 			color := p.muted
 			if prompt.failed {
-				color = c.Theme().Danger
+				color = s.Palette.Danger
 			}
-			components.Text(c, prompt.message).Wrap().TextColor(color)
-			ui.Row(c).Children(func() { components.Button(c, "Dismiss", components.ButtonGhost).OnClick(dismiss) })
+			components.Text(prompt.message).Style(s.TextColor(color))
+			ui.Row().Children(func() { components.Button("Dismiss", components.ButtonGhost).OnClick(dismiss) })
 		case prompt.remove:
-			components.Text(c, "Remove $"+prompt.from+"?").Bold()
-			components.Text(c, "Still used in "+useSummary(prompt.uses)+". Those designs will show it as missing.").Wrap().TextColor(p.muted)
-			ui.Row(c).Gap(8).Children(func() {
-				components.Button(c, "Remove token", components.ButtonPrimary).OnClick(func() { a.removeToken(prompt.from) })
-				components.Button(c, "Cancel", components.ButtonGhost).OnClick(dismiss)
+			components.Text("Remove $" + prompt.from + "?").Style(s.FontWeight(s.Bold))
+			components.Text("Still used in " + useSummary(prompt.uses) + ". Those designs will show it as missing.").Style(s.TextColor(p.muted))
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				components.Button("Remove token", components.ButtonPrimary).OnClick(func() { a.removeToken(prompt.from) })
+				components.Button("Cancel", components.ButtonGhost).OnClick(dismiss)
 			})
 		default:
-			components.Text(c, "Rename $"+prompt.from+" to $"+prompt.to+"?").Bold()
-			components.Text(c, "Used in "+useSummary(prompt.uses)+".").Wrap().TextColor(p.muted)
-			ui.Row(c).Gap(8).Children(func() {
-				components.Button(c, "Rename in "+designCount(len(prompt.uses))+" too", components.ButtonPrimary).OnClick(func() { _ = a.renameToken(prompt.from, prompt.to, true) })
-				components.Button(c, "Only in this system", components.ButtonSecondary).OnClick(func() { _ = a.renameToken(prompt.from, prompt.to, false) })
-				components.Button(c, "Cancel", components.ButtonGhost).OnClick(dismiss)
+			components.Text("Rename $" + prompt.from + " to $" + prompt.to + "?").Style(s.FontWeight(s.Bold))
+			components.Text("Used in " + useSummary(prompt.uses) + ".").Style(s.TextColor(p.muted))
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				components.Button("Rename in "+designCount(len(prompt.uses))+" too", components.ButtonPrimary).OnClick(func() { _ = a.renameToken(prompt.from, prompt.to, true) })
+				components.Button("Only in this system", components.ButtonSecondary).OnClick(func() { _ = a.renameToken(prompt.from, prompt.to, false) })
+				components.Button("Cancel", components.ButtonGhost).OnClick(dismiss)
 			})
-			components.Text(c, "Other designs keep working through the old name.").FontSize(11).TextColor(p.muted)
+			components.Text("Other designs keep working through the old name.").Style(s.FontSize(11), s.TextColor(p.muted))
 		}
 	})
 }

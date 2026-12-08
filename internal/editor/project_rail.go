@@ -3,15 +3,16 @@ package editor
 import (
 	"blueline/internal/projects"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -44,15 +45,15 @@ func (s *workspace) folder() string {
 }
 
 // projectColors are the design system's color.project.1–8, dark then light.
-var projectColors = [8][2]ui.Color{
-	{ui.Hex("#4C7DFF"), ui.Hex("#2F5FE8")},
-	{ui.Hex("#8B5CF6"), ui.Hex("#7C3AED")},
-	{ui.Hex("#DB4F95"), ui.Hex("#C2337A")},
-	{ui.Hex("#E0693A"), ui.Hex("#C2541F")},
-	{ui.Hex("#B8860B"), ui.Hex("#9A6B00")},
-	{ui.Hex("#2E9E62"), ui.Hex("#15803D")},
-	{ui.Hex("#1F9488"), ui.Hex("#0F766E")},
-	{ui.Hex("#2B8FCC"), ui.Hex("#0369A1")},
+var projectColors = [8][2]style.Color{
+	{style.Hex("#4C7DFF"), style.Hex("#2F5FE8")},
+	{style.Hex("#8B5CF6"), style.Hex("#7C3AED")},
+	{style.Hex("#DB4F95"), style.Hex("#C2337A")},
+	{style.Hex("#E0693A"), style.Hex("#C2541F")},
+	{style.Hex("#B8860B"), style.Hex("#9A6B00")},
+	{style.Hex("#2E9E62"), style.Hex("#15803D")},
+	{style.Hex("#1F9488"), style.Hex("#0F766E")},
+	{style.Hex("#2B8FCC"), style.Hex("#0369A1")},
 }
 
 // projectColorIndex picks a project's colour, color.project.1–8, from its
@@ -66,117 +67,98 @@ func projectColorIndex(name string) int {
 	return int(h%8) + 1
 }
 
-func projectColor(c *ui.Context, name string) ui.Color {
+func projectColor(name string) style.Color {
 	pair := projectColors[projectColorIndex(name)-1]
-	if c.Theme().Dark {
-		return pair[0]
-	}
-	return pair[1]
+	return style.LightDark(pair[1], pair[0])
 }
 
 // projectInk is color.project.on, the initials on a project's colour.
-func projectInk(c *ui.Context) ui.Color {
-	if c.Theme().Dark {
-		return ui.Hex("#0E0E10")
-	}
-	return ui.Hex("#FFFFFF")
+func projectInk() style.Color {
+	return style.LightDark(style.Hex("#FFFFFF"), style.Hex("#0E0E10"))
 }
 
 // projectRail is the column down the window's left edge: the way home, a tile
 // for each open project, which scroll when they do not fit, then opening a
 // project and Settings. active is the workspace shown, nil on Home.
-func (w *editorWindow) projectRail(c *ui.Context, active *workspace) {
-	p := appPalette(c)
-	ui.Column(c).Width(railWidth).FillHeight().Padding(8, 0).Gap(8).AlignItems(ui.Center).
-		Background(p.bg).Border(1, p.border).BorderWidth(0, 1, 0, 0).Children(func() {
-		home := components.IconButton(c, lucide.House(), "Home", components.IconButtonPlain).Size(railTileSize, railTileSize).
-			Radius(10).TextColor(p.tertiary).OnClick(openDashboard)
-		onSettings := w.home && w.settings
-		if active == nil && !onSettings {
-			home.Background(p.raised).TextColor(p.text)
-		}
-		ui.Column(c).Width(24).Height(1).Background(p.border)
-		ui.Scroll(c).Width(railWidth).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).Width(railWidth).Gap(8).Children(func() {
+func (w *editorWindow) projectRail(active *workspace) {
+	p := appPalette()
+	onHome := live(func() bool { return active == nil && (!w.home || !w.settings) })
+	onSettings := live(func() bool { return w.home && w.settings })
+	ui.Column().Style(style.Width(railWidth), style.Height(style.Fill), style.Padding(8, 0), style.Gap(8), style.Align(style.Center), style.Background(p.bg), style.BorderWidth(1), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border)).Children(func() {
+		components.IconButton(lucide.House(), "Home", components.IconButtonPlain).OnClick(openDashboard).Style(style.Width(railTileSize), style.Height(railTileSize), style.Radius(10), style.TextColor(p.tertiary), style.When(onHome, style.Background(p.raised), style.TextColor(p.text)))
+		ui.Column().Style(style.Width(24), style.Height(1), style.Background(p.border))
+		ui.ScrollView().Style(style.Width(railWidth), style.Grow(1), style.MinHeight(0)).Children(func() {
+			ui.Column().Style(style.Width(railWidth), style.Gap(8)).Children(func() {
 				// A tile's menu can close projects while the rail is built.
-				for _, s := range slices.Clone(w.spaces) {
-					w.projectTile(c, s, s == active)
-				}
+				ui.For(live(func() []*workspace { return slices.Clone(w.spaces) }), func(s *workspace) *workspace { return s }, func(s *workspace) {
+					w.projectTile(s, s == active)
+				})
 			})
 		})
 		if !inBrowser {
-			components.IconButton(c, lucide.Plus(), "Open project", components.IconButtonPlain).Size(railTileSize, railTileSize).
-				Radius(10).TextColor(p.tertiary).Border(1, p.strong).OnClick(w.addProject)
+			components.IconButton(lucide.Plus(), "Open project", components.IconButtonPlain).OnClick(w.addProject).Style(style.Width(railTileSize), style.Height(railTileSize), style.Radius(10), style.TextColor(p.tertiary), style.BorderWidth(1), style.BorderColor(p.strong))
 		}
-		gear := components.IconButton(c, lucide.Settings(), "Settings", components.IconButtonPlain).Size(railTileSize, railTileSize).
-			Radius(10).TextColor(p.tertiary).OnClick(openSettings)
-		if onSettings {
-			gear.Background(p.raised).TextColor(p.text)
-		}
+		components.IconButton(lucide.Settings(), "Settings", components.IconButtonPlain).OnClick(openSettings).Style(style.Width(railTileSize), style.Height(railTileSize), style.Radius(10), style.TextColor(p.tertiary), style.When(onSettings, style.Background(p.raised), style.TextColor(p.text)))
 	})
 }
 
 // projectTile is a project's initials on its colour. Projects not shown are
 // dimmed; the one shown has a bar at the rail's edge. A dot at the corner
 // shows an agent reply not yet seen, else a running turn, else unsaved changes.
-func (w *editorWindow) projectTile(c *ui.Context, s *workspace, active bool) {
-	p, agent := appPalette(c), appAgentPalette(c)
-	name := s.title()
-	cell := ui.Row(c.Key(fmt.Sprintf("rail-%p", s))).Width(railWidth).Height(railTileSize).Padding(0, 0, 0, 10)
+func (w *editorWindow) projectTile(s *workspace, active bool) {
+	p, agent := appPalette(), appAgentPalette()
+	name := live(s.title)
+	cell := ui.Row().Style(style.Width(railWidth), style.Height(railTileSize), style.Padding(0, 0, 0, 10))
 	cell.ContextMenu(func(m *ui.Menu) { w.tileMenu(m, s) })
 	cell.Children(func() {
-		tile := components.Button(c, monogram(name), components.ButtonGhost).Size(railTileSize, railTileSize).Padding(0).Radius(6).
-			FontSize(13).FontWeight(500).Label("Project "+name).Background(p.panel).Border(1, p.border).TextColor(projectColor(c, name))
+		attrs := []style.Attr{style.Width(railTileSize), style.Height(railTileSize), style.Padding(0), style.Radius(6), style.FontSize(13), style.FontWeight(500), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.TextColor(live(func() style.Color { return projectColor(name()) }))}
 		if active {
-			tile.Background(p.raised).Border(1, p.strong)
-			ui.Box(c).Absolute().Left(0).Top(8).Size(3, 20).Radius(2).Background(p.text)
+			attrs = append(attrs, style.Background(p.raised), style.BorderColor(p.strong))
+			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(8), style.Width(3), style.Height(20), style.Radius(2), style.Background(p.text))
 		}
-		tile.OnClick(func() { w.switchTo(s) })
-		dot := ui.Color{}
-		switch {
-		case s.unseenReply:
-			dot = p.danger
-		case s.running():
-			dot = p.accent
-		case s.edited():
-			dot = agent.warning
+		components.Button("", components.ButtonGhost).OnClick(func() { w.switchTo(s) }).Label(live(func() string { return "Project " + name() })).Style(attrs...).Children(func() {
+			ui.Text(live(func() string { return monogram(name()) }))
+		})
+		dot := func() style.Color {
+			switch {
+			case s.unseenReply:
+				return p.danger
+			case s.running():
+				return p.accent
+			case s.edited():
+				return agent.warning
+			}
+			return style.Color{}
 		}
-		if dot != (ui.Color{}) {
-			ui.Box(c).Absolute().Left(38).Top(-2).Size(12, 12).Radius(6).Background(dot).Border(2, p.bg)
-		}
+		ui.Box().Style(style.Position(style.Absolute), style.Left(38), style.Top(-2), style.Width(12), style.Height(12), style.Radius(6), style.BorderWidth(2), style.BorderColor(p.bg), style.Background(live(dot))).Hidden(live(func() bool { return dot() == style.Color{} }))
 	})
-	if cell.Hovered() {
-		w.card = s
-	}
-	if w.card == s {
-		w.projectCard(c, cell, s)
-	}
+	w.projectCard(cell, s)
 }
 
 // tileMenu is a tile's right-click menu.
 func (w *editorWindow) tileMenu(m *ui.Menu, s *workspace) {
 	folder := s.folder()
-	if m.Item(revealLabel()).Disabled(folder == "").Chosen() {
+	m.Item(revealLabel()).Disabled(folder == "").OnClick(func() {
 		mygo.Shell.ShowItemInFolder(folder)
-	}
-	if m.Item("Copy path").Disabled(folder == "").Chosen() {
+	})
+	m.Item("Copy path").Disabled(folder == "").OnClick(func() {
 		mygo.Clipboard.WriteText(folder)
-	}
+	})
 	m.Separator()
 	label := "Close project"
 	if s.key == "" {
 		label = "Close design"
 	}
-	if m.Item(label).Chosen() {
+	m.Item(label).OnClick(act(func() {
 		w.closeProject(s)
-	}
-	if m.Item("Close other projects").Disabled(len(w.spaces) < 2).Chosen() {
+	}))
+	m.Item("Close other projects").Disabled(len(w.spaces) < 2).OnClick(act(func() {
 		for _, other := range slices.Clone(w.spaces) {
 			if other != s {
 				w.closeProject(other)
 			}
 		}
-	}
+	}))
 }
 
 // revealLabel names showing a file in the platform's file manager.
@@ -191,63 +173,81 @@ func revealLabel() string {
 }
 
 // projectCard is the hover card beside a tile: the project, what its agent is
-// doing, and its open designs.
-func (w *editorWindow) projectCard(c *ui.Context, anchor ui.Element, s *workspace) {
-	p := appPalette(c)
-	folder := s.folder()
-	open := true
-	ui.PopoverBase(c, anchor, &open, func(panel ui.Element) {
-		panel.AttachTo(anchor, ui.AnchorTopRight, ui.AnchorTopLeft).Column().Width(260).Padding(12).Gap(8).
-			Background(p.panel).Border(1, p.strong).Radius(10).TextColor(p.text).
-			Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, .4)).Children(func() {
-			if !anchor.Hovered() && !panel.Hovered() {
-				w.card = nil
-			}
-			ui.Column(c).FillWidth().Gap(2).Children(func() {
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Row(c).Size(railTileSize, railTileSize).Radius(6).Background(p.panel).Border(1, p.border).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						components.Text(c, monogram(s.title())).FontSize(13).FontWeight(500).TextColor(projectColor(c, s.title()))
+// doing, and its open designs. It shows while the pointer is on the tile or on
+// the card.
+func (w *editorWindow) projectCard(anchor ui.Element, s *workspace) {
+	c := ui.Current()
+	p := appPalette()
+	open := bound(func() bool { return w.card == s }, func(v bool) {
+		if v {
+			w.card = s
+		} else if w.card == s {
+			w.card = nil
+		}
+	})
+	var overAnchor, overCard bool
+	// Leaving the tile for the card has a moment where the pointer is on neither.
+	follow := func() {
+		if overAnchor || overCard {
+			open.Set(true)
+			return
+		}
+		c.After(50*time.Millisecond, func() { open.Set(overAnchor || overCard) })
+	}
+	anchor.OnHover(func(in bool) { overAnchor = in; follow() })
+	ui.PopoverBase(anchor, open, func(panel ui.Element) {
+		observeChanges(panel)
+		panel.OnHover(func(in bool) { overCard = in; follow() })
+		panel.Style(style.Direction(style.Vertical), style.Width(260), style.Padding(12), style.Gap(8), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.strong), style.Radius(10), style.TextColor(p.text), style.Shadow(style.BoxShadow{Y: 8, Blur: 24, Color: style.RGBA(0, 0, 0, .4)})).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
+				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+					ui.Row().Style(style.Width(railTileSize), style.Height(railTileSize), style.Radius(6), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						ui.Text(live(func() string { return monogram(s.title()) })).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(live(func() style.Color { return projectColor(s.title()) })))
 					})
-					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						components.Text(c, s.title()).FontSize(13).FontWeight(500).SingleLine()
-						if folder != "" {
-							components.Text(c, displayProjectPath(folder)).Font(monoFont).FontSize(12).TextColor(p.muted).SingleLine()
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+						ui.Text(live(s.title)).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true))
+						if folder := s.folder(); folder != "" {
+							components.Text(displayProjectPath(folder)).Style(style.Font(monoFont), style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
 						}
 					})
 				})
 			})
-			if s.running() && s.last != nil {
-				ui.Row(c).FillWidth().Gap(8).Padding(4, 0).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(8, 8).Radius(4).Background(p.accent)
-					components.Text(c, "Agent running · "+s.last.State().Name).FontSize(12).FontWeight(500).SingleLine()
+			ui.Show(live(func() bool { return s.running() && s.last != nil }), func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Padding(4, 0), style.Align(style.Center)).Children(func() {
+					ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(p.accent))
+					ui.Text(live(func() string {
+						if s.last == nil {
+							return ""
+						}
+						return "Agent running · " + s.last.State().Name
+					})).Style(style.FontSize(12), style.FontWeight(500), style.SingleLine(true))
 				})
-			}
-			components.Text(c, "Open files").FontSize(12).TextColor(p.tertiary)
-			for _, app := range s.tabs {
+			})
+			components.Text("Open files").Style(style.FontSize(12), style.TextColor(p.tertiary))
+			ui.For(live(func() []*editorApp { return slices.Clone(s.tabs) }), func(app *editorApp) *editorApp { return app }, func(app *editorApp) {
 				doc := app.doc
-				row := components.Button(c.Key("card-"+doc.Path()), "", components.ButtonGhost).FillWidth().Height(30).Padding(0, 8).Radius(6).
-					TextAlign(ui.Start).Label(doc.State().Name)
-				if doc == s.last {
-					row.Background(p.raised)
-				}
-				row.Children(func() {
-					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-						components.Icon(c, lucide.FileImage()).Size(16, 16)
-						components.Text(c, doc.State().Name).FontSize(13).SingleLine().Grow(1).MinWidth(0)
+				components.Button("", components.ButtonGhost).
+					OnClick(func() {
+						w.card = nil
+						s.remember()
+						doc.Select()
+						w.leaveHome()
+					}).
+					Label(live(func() string { return doc.State().Name })).
+					Style(style.Width(style.Fill), style.Height(30), style.Padding(0, 8), style.Radius(6), style.TextAlign(style.Start), style.When(live(func() bool { return doc == s.last }), style.Background(p.raised))).
+					Children(func() {
+						ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+							components.Icon(lucide.FileImage()).Style(style.Width(16), style.Height(16))
+							ui.Text(live(func() string { return doc.State().Name })).Style(style.FontSize(13), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+						})
 					})
-				}).OnClick(func() {
-					w.card = nil
-					s.remember()
-					doc.Select()
-					w.leaveHome()
-				})
-			}
-			if len(s.tabs) == 0 {
-				components.Text(c, "No files open").FontSize(13).TextColor(p.tertiary)
-			}
-			components.Text(c, shortcutHint()+"1–9 switches projects").FontSize(12).FontWeight(500).TextColor(p.muted)
+			})
+			ui.Show(live(func() bool { return len(s.tabs) == 0 }), func() {
+				components.Text("No files open").Style(style.FontSize(13), style.TextColor(p.tertiary))
+			})
+			components.Text(shortcutHint()+"1–9 switches projects").Style(style.FontSize(12), style.FontWeight(500), style.TextColor(p.muted))
 		})
-	})
+	}, ui.Placement{Side: ui.SideRight})
 }
 
 // addProject asks for a project folder, adds it to the projects when it is

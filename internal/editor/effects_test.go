@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -37,14 +38,14 @@ func effectJSON(t *testing.T, s *canvas, id string) string {
 func inspectEffects(s *canvas, id string) *ui.Tester { //nolint:unparam // test helper kept general
 	s.Sel = []string{id}
 	a := &editorApp{cv: s}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newTester(func() {
 		s.InvalidateLayout()
-		ui.Scroll(c).Width(288).FillHeight().Padding(16).Gap(12).Children(func() {
-			a.addEffectButton(c, s.FindPath(id))
-			a.effectSection(c, s.FindPath(id))
+		ui.ScrollView().Style(style.Width(288), style.Height(style.Fill), style.Padding(16), style.Gap(12)).Children(func() {
+			a.addEffectButton(s.FindPath(id))
+			a.effectSection(s.FindPath(id))
 		})
 	}, 288, 900)
-	tt.Frame()
+	settle(tt)
 	return tt
 }
 
@@ -71,7 +72,7 @@ func TestEffectEditsAreOneUndoStepEach(t *testing.T) {
 		if err := step.do(); err != nil {
 			t.Fatalf("step %d: %v", n, err)
 		}
-		tt.Frame()
+		settle(tt)
 		if got := effectJSON(t, s, "card"); got != step.want {
 			t.Errorf("step %d: %s, want %s", n, got, step.want)
 		}
@@ -119,14 +120,14 @@ func TestEffectFieldsEditTheChosenEffect(t *testing.T) {
 	if err := tt.Click("Select effect 2, Layer blur"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	if err := tt.Click("Effect type"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Background blur"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	if got := effectJSON(t, s, "card"); !strings.Contains(got, `{"radius":6,"type":"background_blur"}`) {
 		t.Errorf("after changing the type: %s", got)
 	}
@@ -137,7 +138,7 @@ func TestEffectFieldsEditTheChosenEffect(t *testing.T) {
 	// Typing a radius, then stepping it, is one more undo step.
 	typeInto(t, tt, "Effect radius", "12")
 	tt.Key(0, ui.KeyUp)
-	tt.Frame()
+	settle(tt)
 	if got := effectJSON(t, s, "card"); !strings.Contains(got, `{"radius":13,"type":"background_blur"}`) {
 		t.Errorf("after editing the radius: %s", got)
 	}
@@ -149,7 +150,7 @@ func TestEffectFieldsEditTheChosenEffect(t *testing.T) {
 	if err := tt.Click("Select effect 1, Drop shadow"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	chooseMenuItem(t, tt, "Bound Shadow color to $shade", "Detach")
 	if got := effectJSON(t, s, "card"); !strings.Contains(got, `"color":"#11223380"`) {
 		t.Errorf("after unlinking: %s", got)
@@ -180,10 +181,10 @@ func typeInto(t *testing.T, tt *ui.Tester, label, text string) {
 	if !ok {
 		t.Fatalf("no %q field in %v", label, tt.Texts())
 	}
-	tt.ClickAt(r.X+10, r.Y+r.H/2)
+	tt.ClickAt(pt(r.X+10, r.Y+r.H/2))
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type(text)
-	tt.Frame()
+	settle(tt)
 }
 
 func TestShadowFieldsWriteOffsetAndBlur(t *testing.T) {

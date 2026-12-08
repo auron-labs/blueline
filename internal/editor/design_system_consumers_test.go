@@ -131,7 +131,7 @@ func catalogueOnProject(t *testing.T, f *consumerFixture) (*editorApp, *ui.Teste
 	appPrefs.Appearance = "dark"
 	a := &editorApp{cv: canvasOn(f.s), doc: pathDocument{f.path}}
 	a.cv.InvalidateLayout()
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := newTester(a.view, 1440, 900)
 	if err := tt.Click("Colors"); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestCatalogueRenameOffersTheDesignsThatUseTheToken(t *testing.T) {
 	if err := tt.Click("Rename in 2 designs too"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	if f.s.Doc.Variables["color.primary"] == nil {
 		t.Fatal("the system was not renamed")
 	}

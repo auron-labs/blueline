@@ -10,25 +10,26 @@ import (
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
 // agentChanged lists the designs paths names, each opening its design.
-func (a *editorApp) agentChanged(c *ui.Context, paths []string, colors agentPalette) {
-	ui.Column(c).FillWidth().Gap(2).Children(func() {
-		components.Text(c, "Changed").FontSize(11).FontWeight(500).TextColor(colors.muted)
+func (a *editorApp) agentChanged(paths []string, colors agentPalette) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+		components.Text("Changed").Style(s.FontSize(11), s.FontWeight(500), s.TextColor(colors.muted))
 		for i, path := range paths {
 			name := filepath.Base(path)
-			entry := components.Button(c.Key(fmt.Sprintf("changed-%d", i)), "", components.ButtonGhost).Label("Open "+name).FillWidth().Height(28).Padding(0, 8).Radius(6).Justify(ui.Start)
+			entry := components.Button("", components.ButtonGhost).Key(fmt.Sprintf("changed-%d", i)).Label("Open "+name).Style(s.Width(s.Fill), s.Height(28), s.Padding(0, 8), s.Radius(6), s.Justify(s.Start))
 			entry.Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					components.Icon(c, lucide.File()).Size(14, 14).TextColor(colors.muted)
-					components.Text(c, name).FontSize(13).TextColor(colors.secondary).SingleLine()
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					components.Icon(lucide.File()).Style(s.Width(14), s.Height(14), s.TextColor(colors.muted))
+					components.Text(name).Style(s.FontSize(13), s.TextColor(colors.secondary), s.SingleLine(true))
 				})
 			})
-			if entry.Clicked() {
+			entry.OnClick(func() {
 				a.showDesign(path)
-			}
+			})
 		}
 	})
 }

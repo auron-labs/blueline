@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -70,7 +71,7 @@ type canvas struct {
 	hoverGen   uint64 // layoutGen hover was last checked against
 	spacingSig int    // which spacing handles are revealed and hot; see spacingSignature
 	layerHover string
-	cursor     ui.Cursor
+	cursor     style.CursorShape
 	pointerOff bool // the pointer is not over the canvas
 	// reveal is a layer selected on the canvas that the Layers panel has yet
 	// to scroll to.
@@ -1315,7 +1316,7 @@ func (cv *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node 
 	return nil
 }
 
-func (cv *canvas) key(c *ui.Context, ev ui.InputEvent) bool {
+func (cv *canvas) key(ev ui.InputEvent) bool {
 	shift := ev.Mods&ui.Shift != 0
 	// Presentation owns every key.
 	if cv.present.active() {
@@ -1323,7 +1324,7 @@ func (cv *canvas) key(c *ui.Context, ev ui.InputEvent) bool {
 	}
 	if found := keyCommand(ev); found != nil {
 		if found.try == nil {
-			found.run(cv, c)
+			found.run(cv)
 			return true
 		}
 		if found.try(cv) {

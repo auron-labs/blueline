@@ -12,30 +12,31 @@ import (
 	"maps"
 	"math"
 
+	mygostyle "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
 // ParseColor converts a hex colour to ui.Color. Every colour of every node
 // passes through it on each paint.
-func ParseColor(s string) (ui.Color, bool) {
+func ParseColor(s string) (mygostyle.Color, bool) {
 	r, g, b, a, ok := ble.ParseHexColor(s)
 	if !ok {
-		return ui.Color{}, false
+		return mygostyle.Color{}, false
 	}
-	return ui.RGBA(r, g, b, float32(a)/255), true
+	return mygostyle.RGBA(r, g, b, float32(a)/255), true
 }
 
 // UIColor converts a document color to a painter color.
-func UIColor(c ble.Color) ui.Color {
-	return ui.RGBA(c.R, c.G, c.B, float32(c.A)/255)
+func UIColor(c ble.Color) mygostyle.Color {
+	return mygostyle.RGBA(c.R, c.G, c.B, float32(c.A)/255)
 }
 
 // EvalColor resolves a fill-ish value to a color when it is a plain
 // color string or a {type:"color"} fill.
-func EvalColor(d *ble.Document, v any, t ble.Theme) (ui.Color, bool) {
+func EvalColor(d *ble.Document, v any, t ble.Theme) (mygostyle.Color, bool) {
 	c, ok := ble.EvalColor(d, v, t)
 	if !ok {
-		return ui.Color{}, false
+		return mygostyle.Color{}, false
 	}
 	return UIColor(c), true
 }
@@ -332,7 +333,7 @@ func (st *drawState) withTransform(p *ui.Painter, x ble.Transform, fn func()) {
 		return
 	}
 	box := st.scaleBox(x.Box)
-	p.Transform(ui.Rotation(float32(x.Rot)), float32(box.X), float32(box.Y), func() {
+	p.Transform(ui.Rotation(float32(x.Rot)).Around(float32(box.X), float32(box.Y)), func() {
 		if x.FlipX || x.FlipY {
 			sx, sy := float32(1), float32(1)
 			if x.FlipX {
@@ -341,7 +342,7 @@ func (st *drawState) withTransform(p *ui.Painter, x ble.Transform, fn func()) {
 			if x.FlipY {
 				sy = -1
 			}
-			p.Transform(ui.Scaling(sx, sy), float32(box.X+box.W/2), float32(box.Y+box.H/2), fn)
+			p.Transform(ui.Scaling(sx, sy).Around(float32(box.X+box.W/2), float32(box.Y+box.H/2)), fn)
 		} else {
 			fn()
 		}
@@ -431,12 +432,12 @@ func (st *drawState) fill(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.Pa
 	case ble.ShaderPaint:
 		// Approximation: flat tint + dashed outline so the fill's
 		// presence is visible without shader support.
-		st.paintFill(p, r, path, ui.RGBA(120, 90, 240, 0.1569), radius)
-		p.StrokeDashed(r, ui.RGBA(120, 90, 240, 0.6275), radius, st.px(1))
+		st.paintFill(p, r, path, mygostyle.RGBA(120, 90, 240, 0.1569), radius)
+		p.StrokeDashed(r, mygostyle.RGBA(120, 90, 240, 0.6275), radius, st.px(1))
 	}
 }
 
-func (st *drawState) paintFill(p *ui.Painter, r ui.Rect, path *ui.Path, c ui.Color, radius float32) {
+func (st *drawState) paintFill(p *ui.Painter, r ui.Rect, path *ui.Path, c mygostyle.Color, radius float32) {
 	if path != nil {
 		p.FillPath(path, c)
 	} else {
@@ -482,14 +483,14 @@ func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radiu
 func (st *drawState) imageFill(p *ui.Painter, _ *ble.Expanded, r ui.Rect, radius float32, pt *ble.Paint, t ble.Theme, opacity float32) {
 	m := pt.Object()
 	if st.images == nil {
-		p.Fill(r, ui.RGBA(160, 160, 170, 0.2353), radius)
+		p.Fill(r, mygostyle.RGBA(160, 160, 170, 0.2353), radius)
 		return
 	}
 	url, _ := st.d.ImageURI(m["url"], t)
 	img := st.images.Get(st.d, url)
 	if img == nil {
-		p.Fill(r, ui.RGBA(160, 160, 170, 0.2353), radius)
-		p.StrokeDashed(r, ui.RGBA(160, 160, 170, 0.7843), radius, st.px(1))
+		p.Fill(r, mygostyle.RGBA(160, 160, 170, 0.2353), radius)
+		p.StrokeDashed(r, mygostyle.RGBA(160, 160, 170, 0.7843), radius, st.px(1))
 		return
 	}
 	mode, _ := m["mode"].(string)
@@ -570,7 +571,7 @@ func (st *drawState) strokeSides(p *ui.Painter, e *ble.Expanded, r ui.Rect, radi
 		{ui.Rect{X: x1 - w[right], Y: y0 + w[top], W: w[right], H: y1 - w[bottom] - y0 - w[top]}, ink[right]},
 	}
 	clip, clipRadius := ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}, radius+reach
-	st.eachStrokeFill(p, e, inflateRect(clip, 1), t, opacity, func(cp *ui.Painter, c ui.Color) {
+	st.eachStrokeFill(p, e, inflateRect(clip, 1), t, opacity, func(cp *ui.Painter, c mygostyle.Color) {
 		paint := func() {
 			for _, s := range strips {
 				if s.rect.W > 0 && s.rect.H > 0 {
@@ -594,7 +595,7 @@ func (st *drawState) strokeFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, path
 	if path != nil {
 		area = inflateRect(path.Bounds(), 2*width+1)
 	}
-	st.eachStrokeFill(p, e, area, t, opacity, func(cp *ui.Painter, c ui.Color) {
+	st.eachStrokeFill(p, e, area, t, opacity, func(cp *ui.Painter, c mygostyle.Color) {
 		st.paintStroke(cp, r, path, c, radius, width, lineCap, join)
 	})
 }
@@ -603,7 +604,7 @@ func (st *drawState) strokeFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, path
 // inside a blend layer over area when the fill has a blend mode. A gradient
 // strokes with its first stop (the painter has no gradient stroke on rects);
 // images, meshes and shaders do not stroke.
-func (st *drawState) eachStrokeFill(p *ui.Painter, e *ble.Expanded, area ui.Rect, _ ble.Theme, opacity float32, paint func(*ui.Painter, ui.Color)) {
+func (st *drawState) eachStrokeFill(p *ui.Painter, e *ble.Expanded, area ui.Rect, _ ble.Theme, opacity float32, paint func(*ui.Painter, mygostyle.Color)) {
 	for _, pt := range st.style(e).strokePaints {
 		if !pt.HasColor {
 			continue
@@ -617,26 +618,26 @@ func (st *drawState) eachStrokeFill(p *ui.Painter, e *ble.Expanded, area ui.Rect
 	}
 }
 
-func (st *drawState) paintStroke(p *ui.Painter, r ui.Rect, path *ui.Path, c ui.Color, radius, width float32, lineCap ui.LineCap, join ui.LineJoin) {
+func (st *drawState) paintStroke(p *ui.Painter, r ui.Rect, path *ui.Path, c mygostyle.Color, radius, width float32, lineCap ui.LineCap, join ui.LineJoin) {
 	if path != nil {
 		path.Cap(lineCap).Join(join)
 		p.StrokePath(path, width, c)
 	} else {
-		p.Stroke(r, c, radius, width)
+		p.Border(r, c, width, radius)
 	}
 }
 
 // innerShadow approximates an inner shadow with an inset dashed-dark
 // edge (painter exposes outer shadows only).
-func (st *drawState) innerShadow(p *ui.Painter, r ui.Rect, radius, x, y, blur float32, c ui.Color) {
+func (st *drawState) innerShadow(p *ui.Painter, r ui.Rect, radius, x, y, blur float32, c mygostyle.Color) {
 	p.Clip(r, radius, func() {
 		shrunk := ui.Rect{X: r.X + x, Y: r.Y + y, W: r.W, H: r.H}
-		p.Stroke(shrunk, c, radius, max(st.px(1), blur/2))
+		p.Border(shrunk, c, max(st.px(1), blur/2), radius)
 	})
 }
 
 // WithAlpha scales a color's alpha by k, clamped at fully opaque.
-func WithAlpha(c ui.Color, k float32) ui.Color {
+func WithAlpha(c mygostyle.Color, k float32) mygostyle.Color {
 	if k >= 1 {
 		return c
 	}

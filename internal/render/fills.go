@@ -8,6 +8,7 @@ import (
 	"blueline/internal/ble"
 	"math"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -22,7 +23,7 @@ func stretchStops(stops []ui.GradientStop, from, to float64) []ui.GradientStop {
 	for i, s := range stops {
 		placed[i] = ui.GradientStop{Color: s.Color, At: float32(from + float64(s.At)*(to-from))}
 	}
-	colorAt := func(at float32) ui.Color {
+	colorAt := func(at float32) style.Color {
 		if at <= placed[0].At {
 			return placed[0].Color
 		}
@@ -62,7 +63,7 @@ func fillEllipseGradient(p *ui.Painter, r ui.Rect, radius float32, spec ble.Grad
 	g := ui.RadialGradient{Stops: stops, Center: ui.Point{X: 0.5, Y: 0.5}, Radius: float32(ry)}
 	p.Clip(r, radius, func() {
 		turn := ui.Scaling(float32(rx/ry), 1).Then(ui.Rotation(float32(-spec.Rotation)))
-		p.Transform(turn, float32(cx), float32(cy), func() { p.FillRadialGradient(canvas, g, 0) })
+		p.Transform(turn.Around(float32(cx), float32(cy)), func() { p.FillRadialGradient(canvas, g, 0) })
 	})
 }
 
@@ -85,7 +86,7 @@ func drawCroppedImage(p *ui.Painter, img *ui.Bitmap, r ui.Rect, radius float32, 
 	}
 	opts := ui.ImageOptions{}
 	if alpha < 1 {
-		opts.Tint = ui.RGBA(255, 255, 255, alpha)
+		opts.Tint = style.RGBA(255, 255, 255, alpha)
 	}
 	p.Clip(r, radius, func() {
 		p.ImageRegion(img, ui.Rect{X: float32(seen.X), Y: float32(seen.Y), W: float32(seen.W), H: float32(seen.H)}, shown, opts)

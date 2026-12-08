@@ -22,6 +22,7 @@ import (
 	"sync"
 
 	"github.com/HugoSmits86/nativewebp"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -44,7 +45,7 @@ var offscreenRenderMu sync.Mutex
 // RenderOffscreen draws into a w by h image over the background colour bg.
 // Painting measures text with the offscreen painter, which lays out nothing:
 // boxes come from the session's own layout.
-func RenderOffscreen(w, h float64, bg ui.Color, draw func(p *ui.Painter, r ui.Rect)) *image.RGBA {
+func RenderOffscreen(w, h float64, bg style.Color, draw func(p *ui.Painter, r ui.Rect)) *image.RGBA {
 	return new(offscreen).render(w, h, bg, draw)
 }
 
@@ -54,35 +55,40 @@ func RenderOffscreen(w, h float64, bg ui.Color, draw func(p *ui.Painter, r ui.Re
 // start cold, and shaping is most of painting a page of text. The zero value
 // is ready to use; it holds its last picture's memory until dropped.
 type offscreen struct {
-	t    *ui.Tester
-	w, h float64
-	bg   ui.Color
-	draw func(p *ui.Painter, r ui.Rect)
+	t      *ui.Tester
+	w, h   *ui.Signal[float32]
+	bg     *ui.Signal[style.Color]
+	canvas ui.Element
+	draw   func(p *ui.Painter, r ui.Rect)
 }
 
 // render draws into a w by h image over the background colour bg, as
 // RenderOffscreen does. It renders one frame at scale 1 with a Tester rather
 // than ui.Render, which renders a second, identical frame after setting the
 // scale: painting a large document twice.
-func (o *offscreen) render(w, h float64, bg ui.Color, draw func(p *ui.Painter, r ui.Rect)) *image.RGBA {
+func (o *offscreen) render(w, h float64, bg style.Color, draw func(p *ui.Painter, r ui.Rect)) *image.RGBA {
 	offscreenRenderMu.Lock()
 	defer offscreenRenderMu.Unlock()
-	o.w, o.h, o.bg, o.draw = w, h, bg, draw
+	o.draw = draw
 	defer func() { o.draw = nil }()
 	if o.t == nil {
-		o.t = ui.NewTester(o.view, int(w), int(h))
+		o.w, o.h, o.bg = ui.NewSignal(float32(w)), ui.NewSignal(float32(h)), ui.NewSignal(bg)
+		o.t = ui.NewTester(o.view, float32(int(w)), float32(int(h)))
 	} else {
-		o.t.SetSize(int(w), int(h)) // renders a frame
+		o.w.Set(float32(w))
+		o.h.Set(float32(h))
+		o.bg.Set(bg)
+		o.canvas.Repaint()
+		o.t.Resize(float32(int(w)), float32(int(h))) // renders a frame
 	}
 	return o.t.Image()
 }
 
-func (o *offscreen) view(c *ui.Context) {
-	c.Root().Background(o.bg)
-	draw := o.draw
-	ui.Column(c).Width(float32(o.w)).Height(float32(o.h)).Clip().Draw(func(p *ui.Painter, r ui.Rect) {
-		if draw != nil {
-			draw(p, r)
+func (o *offscreen) view() {
+	ui.Current().Root().Style(style.Background(o.bg))
+	ui.Column().Style(style.Width(o.w), style.Height(o.h), style.Overflow(style.Clip)).Ref(&o.canvas).Draw(func(p *ui.Painter, r ui.Rect) {
+		if o.draw != nil {
+			o.draw(p, r)
 		}
 	})
 }
@@ -104,7 +110,7 @@ func (s *Session) paintRegion(o *offscreen, box ble.Rect, scale float64, roots [
 		o = new(offscreen)
 	}
 	laid := s.Layout()
-	return o.render(box.W*scale, box.H*scale, ui.Transparent, func(p *ui.Painter, _ ui.Rect) {
+	return o.render(box.W*scale, box.H*scale, style.Transparent, func(p *ui.Painter, _ ui.Rect) {
 		render.DrawRegion(s.Doc, p, laid.Boxes, roots, render.Measurer{Painter: p}, s.images, box, scale, cull)
 	})
 }

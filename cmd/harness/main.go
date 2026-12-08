@@ -17,10 +17,9 @@ import (
 	"syscall"
 
 	mygomcp "github.com/auron-labs/mygo/mygomcp"
-	"github.com/auron-labs/mygo/ui"
 )
 
-type factory = func(fixtures string) (func(*ui.Context), func(), error)
+type factory = func(fixtures string) (func(), func(), error)
 
 func main() {
 	address := flag.String("listen", "127.0.0.1:8080", "explicit loopback IP:port")
@@ -31,7 +30,7 @@ func main() {
 	sized := func(name string, width, height int, build factory) mygomcp.Fixture {
 		return mygomcp.Fixture{
 			Name: name, Width: width, Height: height,
-			Factory: func() (func(*ui.Context), func(), error) { return build(*fixtures) },
+			Factory: func() (func(), func(), error) { return build(*fixtures) },
 		}
 	}
 	fixture := func(name string, build factory) mygomcp.Fixture { return sized(name, 1280, 900, build) }

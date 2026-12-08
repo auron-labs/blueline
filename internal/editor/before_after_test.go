@@ -44,7 +44,7 @@ func compareSwatch(t *testing.T, a *editorApp) (tt *ui.Tester, at func(float32) 
 	s := a.cv
 	swatch := s.layout().Find("swatch").Path()
 	s.Sel, s.reveal = []string{swatch}, swatch
-	tt = ui.NewTester(a.view, 1440, 900)
+	tt = newTester(a.view, 1440, 900)
 	if err := tt.RightClick("Select layer Swatch"); err != nil {
 		t.Fatal(err)
 	}
@@ -91,9 +91,9 @@ func TestCompareWithBeforeSplitsTheLayer(t *testing.T) {
 	}
 
 	// Dragging the divider reveals more of before.
-	tt.Press(at(.5))
-	tt.Move(at(.9))
-	tt.Release(at(.9))
+	tt.Press(pt(at(.5)), 0)
+	tt.MoveTo(pt(at(.9)))
+	tt.Release(pt(at(.9)))
 	tt.Advance(time.Second)
 	if got := colorAt(.75); got != red {
 		t.Errorf("after dragging, %v under the divider's old side, want before", got)
@@ -114,7 +114,7 @@ func TestCompareWithBeforeSplitsTheLayer(t *testing.T) {
 	// Scrolling over the comparison still pans the canvas under it.
 	panY := s.panY
 	x, y := at(.5)
-	tt.Scroll(x, y, 0, 40)
+	tt.Scroll(pt(x, y), 0, 40)
 	if s.panY == panY {
 		t.Error("scrolling over the comparison did not pan the canvas")
 	}
@@ -159,9 +159,9 @@ func TestCompareReachesTheVersionSavedBeforeOpening(t *testing.T) {
 	if err := s.WS.EditSimple("Set fill", func(d *ble.Document) { d.Find("swatch").Set("fill", "#00ff00") }); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	s.startCompare()
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("Before: Set fill") {
 		t.Fatalf("missing this session's edit: %v", tt.Texts())
 	}

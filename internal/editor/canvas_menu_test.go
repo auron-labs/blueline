@@ -13,8 +13,8 @@ func canvasMenuTester(t *testing.T) (*ui.Tester, *editorApp, ui.Rect) {
 	t.Helper()
 	s := multiSession(t)
 	a := &editorApp{cv: s}
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.view(c) }, 1440, 900)
-	tt.Frame()
+	tt := newTester(func() { a.view() }, 1440, 900)
+	settle(tt)
 	r, ok := tt.Find("Design canvas")
 	if !ok {
 		t.Fatalf("no canvas: %v", tt.Texts())
@@ -27,7 +27,7 @@ func canvasMenuTester(t *testing.T) (*ui.Tester, *editorApp, ui.Rect) {
 func TestRightClickOnAFrameOpensItsMenuAndDeleteIsOneUndoStep(t *testing.T) {
 	tt, a, r := canvasMenuTester(t)
 	x, y := r.X+150, r.Y+50 // on rectangle b, inside frame one
-	tt.RightClickAt(x, y)
+	tt.RightClickAt(pt(x, y))
 	tt.Advance(200 * time.Millisecond)
 	if !slices.Equal(a.cv.Sel, []string{"one"}) {
 		t.Fatalf("selection = %v, want the frame under the click", a.cv.Sel)
@@ -58,7 +58,7 @@ func rightClickB(t *testing.T, tt *ui.Tester, a *editorApp, r ui.Rect) {
 	t.Helper()
 	box := a.cv.layout().Boxes[a.cv.FindPath("one/b")]
 	p := a.cv.toScreen(P{box.X + box.W/2, box.Y + box.H/2})
-	tt.RightClickAt(r.X+float32(p.X), r.Y+float32(p.Y))
+	tt.RightClickAt(pt(r.X+float32(p.X), r.Y+float32(p.Y)))
 	tt.Advance(200 * time.Millisecond)
 }
 
@@ -83,9 +83,9 @@ func TestRightClickInAnEnteredFrameTargetsTheChild(t *testing.T) {
 func TestRightDragStillPansWithoutOpeningTheMenu(t *testing.T) {
 	tt, a, r := canvasMenuTester(t)
 	px, py := a.cv.panX, a.cv.panY
-	tt.PressButton(1, r.X+150, r.Y+50)
-	tt.Move(r.X+190, r.Y+80)
-	tt.ReleaseButton(1, r.X+190, r.Y+80)
+	tt.PressButton(pt(r.X+150, r.Y+50), 1, 1)
+	tt.MoveTo(pt(r.X+190, r.Y+80))
+	tt.ReleaseButton(pt(r.X+190, r.Y+80), 1)
 	tt.Advance(200 * time.Millisecond)
 	if a.cv.panX != px+40 || a.cv.panY != py+30 {
 		t.Fatalf("pan = (%v, %v), want it moved by the drag", a.cv.panX-px, a.cv.panY-py)
@@ -99,7 +99,7 @@ func TestExportFromAFramesMenuTargetsThatFrame(t *testing.T) {
 	tt, a, r := canvasMenuTester(t)
 	var got []string
 	a.onExportLayer = func(e *ble.Expanded) { got = append(got, e.Path()) }
-	tt.RightClickAt(r.X+150, r.Y+50)
+	tt.RightClickAt(pt(r.X+150, r.Y+50))
 	tt.Advance(200 * time.Millisecond)
 	if err := tt.Click("Export…"); err != nil {
 		t.Fatal(err)

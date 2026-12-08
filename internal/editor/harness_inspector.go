@@ -6,16 +6,14 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/todos"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 // HarnessInspector builds the editor with the right panel on one of its states:
 // "design" is the Properties tab with a frame selected and its sections but
 // Position and size and Auto layout folded, "issues" the Design tab, "project" the Project tab, "todos" the
 // To Dos tab with a few tasks and "settings" the editor settings.
-func HarnessInspector(state string) func(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
-	return func(fixtures string) (func(*ui.Context), func(), error) {
+func HarnessInspector(state string) func(fixtures string) (view func(), cleanup func(), err error) {
+	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessEditor(fixtures)
 		if err != nil {
 			return nil, nil, err
@@ -52,13 +50,13 @@ func HarnessInspector(state string) func(fixtures string) (view func(*ui.Context
 		case "settings":
 			a.inspectorSettings = true
 		}
-		return a.view, cleanup, nil
+		return inWindow(a.view), cleanup, nil
 	}
 }
 
 // HarnessSettings builds the Settings page with a discovered agent
 // and a command line tool that needs updating.
-func HarnessSettings() (view func(*ui.Context), cleanup func(), err error) {
+func HarnessSettings() (view func(), cleanup func(), err error) {
 	appPrefs.Appearance = "dark"
 	w := &editorWindow{dash: &dashboard{}, home: true, settings: true}
 	w.prefs.agent.providers = []agent.Provider{{Name: "Claude Agent ACP"}}
@@ -66,12 +64,12 @@ func HarnessSettings() (view func(*ui.Context), cleanup func(), err error) {
 	w.prefs.agent.options = agent.Options{DefaultModel: "sonnet", Models: []agent.Choice{{ID: "sonnet", Name: "Sonnet 5.5"}}}
 	w.dash.cli.checked = true
 	w.dash.cli.status = InstallStatus{State: Mismatched, Ours: "0.9.0", Theirs: "0.8.1"}
-	return func(c *ui.Context) { applyAppearance(c); w.settingsView(c) }, func() {}, nil
+	return inWindow(w.settingsView), func() {}, nil
 }
 
 // HarnessShortcuts builds the keyboard shortcut window's content.
-func HarnessShortcuts() (view func(*ui.Context), cleanup func(), err error) {
+func HarnessShortcuts() (view func(), cleanup func(), err error) {
 	appPrefs.Appearance = "dark"
 	rows := shortcutRows(shortcutReference())
-	return func(c *ui.Context) { shortcutsView(c, rows, func() {}) }, func() {}, nil
+	return func() { shortcutsView(rows, func() {}) }, func() {}, nil
 }

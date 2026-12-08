@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -47,35 +48,35 @@ func (a *editorApp) openMoveDialog() {
 	}
 }
 
-func (a *editorApp) moveDialogView(c *ui.Context) {
+func (a *editorApp) moveDialogView() {
 	d := &a.moveTo
-	if !d.open {
-		return
-	}
-	targets := a.moveTargets()
-	names := make([]string, len(targets))
-	for i, path := range targets {
-		names[i] = filepath.Base(path)
-	}
-	count := len(a.cv.SelectionNodes())
-	what := "The selected layer moves into the design you choose, which opens with it selected."
-	if count > 1 {
-		what = fmt.Sprintf("The %d selected layers move into the design you choose, which opens with them selected.", count)
-	}
-	components.Dialog(c, &d.open, components.DialogOptions{Label: "Move to design"}, func(panel ui.Element) {
-		panel.Width(420).Padding(28).Gap(20).Background(appPalette(c).panel)
-		components.Text(c, "Move to design").FontSize(20).Bold()
-		components.Text(c, what).Wrap().TextColor(appPalette(c).muted)
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			components.Text(c, "Design").FontWeight(500)
-			ui.Select(c.Key("move-target"), &d.target, names).Label("Design").FillWidth()
-		})
-		if d.err != "" {
-			components.Text(c, d.err).Wrap().TextColor(c.Theme().Danger)
+	open := bound(func() bool { return d.open }, func(v bool) { d.open = v })
+	components.Dialog(open, components.DialogOptions{Label: "Move to design"}, func(panel ui.Element) {
+		observeChanges(panel)
+		targets := a.moveTargets()
+		names := make([]string, len(targets))
+		for i, path := range targets {
+			names[i] = filepath.Base(path)
 		}
-		ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
-			components.Button(c, "Cancel", components.ButtonSecondary).OnClick(func() { d.open = false })
-			components.Button(c, "Move", components.ButtonPrimary).Disabled(d.target == "").OnClick(func() {
+		count := len(a.cv.SelectionNodes())
+		what := "The selected layer moves into the design you choose, which opens with it selected."
+		if count > 1 {
+			what = fmt.Sprintf("The %d selected layers move into the design you choose, which opens with them selected.", count)
+		}
+		target := bound(func() string { return d.target }, func(v string) { d.target = v })
+		panel.Style(style.Width(420), style.Padding(28), style.Gap(20), style.Background(appPalette().panel))
+		components.Text("Move to design").Style(style.FontSize(20), style.FontWeight(style.Bold))
+		components.Text(what).Style(style.TextColor(appPalette().muted))
+		ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+			components.Text("Design").Style(style.FontWeight(500))
+			ui.Select(target, names).Key("move-target").Label("Design").Style(style.Width(style.Fill))
+		})
+		ui.Show(live(func() bool { return d.err != "" }), func() {
+			ui.Text(live(func() string { return d.err })).Style(style.TextColor(style.Palette.Danger))
+		})
+		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Justify(style.End)).Children(func() {
+			components.Button("Cancel", components.ButtonSecondary).OnClick(func() { d.open = false })
+			components.Button("Move", components.ButtonPrimary).Disabled(live(func() bool { return d.target == "" })).OnClick(func() {
 				i := slices.Index(names, d.target)
 				if i < 0 {
 					return

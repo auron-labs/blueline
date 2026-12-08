@@ -41,7 +41,7 @@ func TestExportHTMLImageChoiceTogglesFromTheMenu(t *testing.T) {
 		if !ok {
 			t.Fatal("export menu has no HTML entry")
 		}
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(pt(r.X+r.W/2, r.Y+r.H/2))
 		if err := tt.Click(step.item); err != nil {
 			t.Fatal(err)
 		}

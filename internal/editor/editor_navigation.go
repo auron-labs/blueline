@@ -17,6 +17,7 @@ import (
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -31,8 +32,7 @@ type editorNavigation struct {
 	documentPath   string
 	renaming       string // path of the open design whose file is being renamed
 	renameName     string
-	focus          string // desired focus, for the rename field
-	deleteOpen     bool   // the delete confirmation is showing
+	deleteOpen     bool // the delete confirmation is showing
 	deleteDoc      documentHandle
 	folded         bool // the sidebar's designs list is hidden
 	creating       bool
@@ -99,7 +99,7 @@ func (a *editorApp) startNavigation() {
 				continue
 			}
 			last = snap
-			a.win.Update(func() {
+			update(a.win, func() {
 				if n.closed || a.doc.Path() != resolvedPath {
 					return
 				}
@@ -145,9 +145,7 @@ func (a *editorApp) activeProject() *projects.Project {
 // newTabMenu is the tab bar's + menu: a new design, the project's designs that
 // are not open, and opening or importing from elsewhere.
 func (a *editorApp) newTabMenu(m *ui.Menu, open []documentHandle) {
-	if m.Item("New design").Shortcut(ui.Cmd, ui.KeyN).Chosen() {
-		a.newNavigationDocument()
-	}
+	m.Item("New design").Shortcut(ui.Cmd, ui.KeyN).OnClick(act(a.newNavigationDocument))
 	m.Separator()
 	var closed []projects.Design
 	if a.activeProject() != nil {
@@ -163,31 +161,43 @@ func (a *editorApp) newTabMenu(m *ui.Menu, open []documentHandle) {
 		m.Item("Open existing").Disabled(true)
 	}
 	for _, design := range closed {
-		if m.Item(filepath.Base(design.Path)).Chosen() {
+		m.Item(filepath.Base(design.Path)).OnClick(act(func() {
 			a.openNavigationDocument(design.Path)
-		}
+		}))
 	}
 	if len(closed) > 0 {
 		m.Separator()
 	}
-	if m.Item("Browse…").Shortcut(ui.Cmd, ui.KeyO).Chosen() {
+	m.Item("Browse…").Shortcut(ui.Cmd, ui.KeyO).OnClick(act(func() {
 		if err := openDesignDialog(a.win, a.activeProject()); err != nil {
 			reportError(err)
 		}
-	}
+	}))
 	m.Submenu("Import…", a.importMenu)
+}
+
+// tabStripKey changes when a tab is added, removed, renamed or edited, or
+// when the active tab changes: the tab strip is made again then.
+func (a *editorApp) tabStripKey() string {
+	var key strings.Builder
+	for _, doc := range a.tabDocuments() {
+		st := doc.State()
+		fmt.Fprintf(&key, "%p|%s|%s|%t|%t;", doc, st.Path, st.Name, st.Edited, doc == a.doc)
+	}
+	return key.String()
 }
 
 // designTab is one open design's tab. Double-clicking it, or choosing Rename
 // from its menu, renames the design's file.
-func (a *editorApp) designTab(c *ui.Context, doc documentHandle) {
-	p := appPalette(c)
+func (a *editorApp) designTab(doc documentHandle) {
+	p := appPalette()
 	st := doc.State()
+	active := doc == a.doc
 	// The active tab's fill holds its close button too.
-	frame := ui.Row(c.Key(fmt.Sprintf("document-%p", doc))).Height(28).Gap(0).AlignItems(ui.Center).Radius(6).Padding(0, 4, 0, 0)
+	frame := ui.Row().Key(fmt.Sprintf("document-%p", doc)).Group().Style(s.Height(28), s.Gap(0), s.Align(s.Center), s.Radius(6), s.Padding(0, 4, 0, 0))
 	color, weight := p.muted, 400
-	if doc == a.doc {
-		frame.Background(p.raised)
+	if active {
+		frame.Style(s.Background(p.raised))
 		color, weight = p.text, 500
 	}
 	frame.Children(func() {
@@ -195,8 +205,7 @@ func (a *editorApp) designTab(c *ui.Context, doc documentHandle) {
 		if st.Edited {
 			label += " •"
 		}
-		tab := components.Button(c, label, components.ButtonGhost).FontSize(13).FontWeight(weight).TextColor(color).
-			Height(28).Padding(0, 4, 0, 12).Background(ui.Color{}).Tooltip(st.Path)
+		tab := components.Button(label, components.ButtonGhost).Style(s.FontSize(13), s.FontWeight(s.Weight(weight)), s.TextColor(color), s.Height(28), s.Padding(0, 4, 0, 12), s.Background(s.Transparent)).Tooltip(st.Path)
 		startRename := func() {
 			if st.Path == "" {
 				// An unsaved draft is named by saving it.
@@ -205,42 +214,42 @@ func (a *editorApp) designTab(c *ui.Context, doc documentHandle) {
 				}
 				return
 			}
-			a.nav.renaming, a.nav.renameName, a.nav.focus = st.Path, st.Name, "rename"
+			a.nav.renaming, a.nav.renameName = st.Path, st.Name
+			changed()
 		}
-		if tab.Clicked() {
-			doc.Select()
-		}
-		if tab.DoubleClicked() {
-			startRename()
-		}
-		tab.ContextMenu(func(m *ui.Menu) {
-			if m.Item("Rename…").Chosen() {
+		tab.OnClick(doc.Select)
+		tab.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerPress && ev.Clicks == 2 {
 				startRename()
 			}
-			if m.Item("Delete…").Disabled(st.Path == "").Chosen() {
+		})
+		tab.ContextMenu(func(m *ui.Menu) {
+			m.Item("Rename…").OnClick(act(startRename))
+			m.Item("Delete…").Disabled(st.Path == "").OnClick(act(func() {
 				a.nav.deleteOpen, a.nav.deleteDoc = true, doc
-			}
+			}))
 			m.Separator()
-			if m.Item("Close").Chosen() {
-				doc.Close()
+			m.Item("Close").OnClick(act(doc.Close))
+		})
+		renaming := bound(func() bool { return st.Path != "" && a.nav.renaming == st.Path }, func(open bool) {
+			if !open && a.nav.renaming == st.Path {
+				a.nav.renaming = ""
 			}
 		})
-		renaming := st.Path != "" && a.nav.renaming == st.Path
-		components.Popover(c, tab, &renaming, func(panel ui.Element) {
-			panel.Width(280).Padding(8).Gap(6).Background(p.raised).Children(func() {
-				components.Text(c, "Rename file").FontSize(11).TextColor(p.muted)
-				input := ui.TextInput(c.Key("rename"), &a.nav.renameName).FillWidth().Label("File name").FocusBind(&a.nav.focus, "rename")
-				if input.Submitted() {
+		components.Popover(tab, renaming, func(panel ui.Element) {
+			observeChanges(panel)
+			panel.Style(s.Width(280), s.Padding(8), s.Gap(6), s.Background(p.raised)).Children(func() {
+				components.Text("Rename file").Style(s.FontSize(11), s.TextColor(p.muted))
+				text := bound(func() string { return a.nav.renameName }, func(v string) { a.nav.renameName = v })
+				ui.TextInput(text).OnSubmit(func() {
 					a.renameDesign(doc, a.nav.renameName)
-					renaming = false
-				}
+					renaming.Set(false)
+				}).Key("rename").Style(s.Width(s.Fill)).Label("File name").AutoFocus()
 			})
 		})
-		if !renaming && a.nav.renaming == st.Path {
-			a.nav.renaming = ""
-		}
-		if doc == a.doc || frame.Hovered() {
-			components.IconButton(c, lucide.X(), "Close "+st.Name, components.IconButtonCompact).Size(20, 20).TextColor(p.tertiary).OnClick(doc.Close)
+		closeButton := components.IconButton(lucide.X(), "Close "+st.Name, components.IconButtonCompact).Style(s.Width(20), s.Height(20), s.TextColor(p.tertiary)).OnClick(doc.Close)
+		if !active {
+			closeButton.Style(s.Opacity(0), s.GroupHover(s.Opacity(1)), s.FocusVisible(s.Opacity(1)))
 		}
 	})
 }
@@ -260,29 +269,35 @@ func (a *editorApp) renameDesign(doc documentHandle, name string) {
 }
 
 // deleteDesignDialog confirms deleting the file of the design whose tab asked.
-func (a *editorApp) deleteDesignDialog(c *ui.Context) {
-	if a.nav.deleteDoc == nil {
-		return
-	}
-	p := appPalette(c)
-	doc := a.nav.deleteDoc
-	components.Dialog(c, &a.nav.deleteOpen, components.DialogOptions{Label: "Confirm design deletion"}, func(panel ui.Element) {
-		panel.Width(440).Padding(28).Gap(16).Background(p.panel).Radius(12)
-		components.Text(c, "Delete "+doc.State().Name+"?").Bold().FontSize(20).Wrap()
-		components.Text(c, "This deletes the file from the project. A final version stays in its version history.").Wrap().TextColor(p.muted).FontSize(13)
-		ui.Row(c).FillWidth().Justify(ui.End).Gap(10).Children(func() {
-			components.Button(c, "Cancel", components.ButtonSecondary).OnClick(func() { a.nav.deleteOpen = false })
-			components.Button(c, "Delete file", components.ButtonPrimary).OnClick(func() {
-				a.nav.deleteOpen = false
-				if err := a.deleteDesign(doc); err != nil {
-					reportError(err)
-				}
+func (a *editorApp) deleteDesignDialog() {
+	p := appPalette()
+	open := bound(func() bool { return a.nav.deleteOpen }, func(v bool) {
+		a.nav.deleteOpen = v
+		if !v {
+			a.nav.deleteDoc = nil
+		}
+	})
+	components.Dialog(open, components.DialogOptions{Label: "Confirm design deletion"}, func(panel ui.Element) {
+		observeChanges(panel)
+		doc := a.nav.deleteDoc
+		if doc == nil {
+			return
+		}
+		panel.Style(s.Width(440), s.Padding(28), s.Gap(16), s.Background(p.panel), s.Radius(12))
+		panel.Children(func() {
+			components.Text("Delete "+doc.State().Name+"?").Style(s.FontWeight(s.Bold), s.FontSize(20))
+			components.Text("This deletes the file from the project. A final version stays in its version history.").Style(s.TextColor(p.muted), s.FontSize(13))
+			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(10)).Children(func() {
+				components.Button("Cancel", components.ButtonSecondary).OnClick(func() { open.Set(false) })
+				components.Button("Delete file", components.ButtonPrimary).OnClick(func() {
+					open.Set(false)
+					if err := a.deleteDesign(doc); err != nil {
+						reportError(err)
+					}
+				})
 			})
 		})
 	})
-	if !a.nav.deleteOpen {
-		a.nav.deleteDoc = nil
-	}
 }
 
 // deleteDesign deletes a design's file as the agent's delete_design tool
@@ -337,7 +352,7 @@ func (a *editorApp) newNavigationDocument() {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.newNavigationDocument", "editor")
 		path, err := projects.CreateDesign(project)
-		a.win.Update(func() {
+		update(a.win, func() {
 			if a.nav.closed {
 				return
 			}
@@ -445,31 +460,45 @@ func renameOpenDesign(doc documentHandle, name string) (string, error) {
 	return doc.Path(), nil
 }
 
-func (a *editorApp) projectNavigation(c *ui.Context) {
-	p := appPalette(c)
-	ui.Column(c).FillWidth().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().Gap(2).AlignItems(ui.Center).Children(func() {
+// projectNavigation keeps the column, with its menu and list scroll, until
+// what it shows changes.
+func (a *editorApp) projectNavigation() {
+	ui.DynamicOn(live(a.navigationKey), func(string) { a.navigationColumn() })
+}
+
+func (a *editorApp) navigationKey() string {
+	linked, _ := a.linkedSystem()
+	var key strings.Builder
+	fmt.Fprint(&key, a.nav.folded, a.nav.creating, a.nav.err, a.activeProject() != nil, a.nav.documentPath, linked)
+	for _, d := range a.nav.designs {
+		fmt.Fprint(&key, "|", d.Path, d.System)
+	}
+	return key.String()
+}
+
+func (a *editorApp) navigationColumn() {
+	p := appPalette()
+	ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(2), s.Align(s.Center)).Children(func() {
 			fold, foldLabel := lucide.ChevronDown(), "Hide project designs"
 			if a.nav.folded {
 				fold, foldLabel = lucide.ChevronRight(), "Show project designs"
 			}
-			components.IconButton(c, fold, foldLabel, components.IconButtonCompact).OnClick(func() { a.nav.folded = !a.nav.folded })
-			components.Text(c, "Project designs").FontSize(12).Grow(1)
-			components.IconButton(c, lucide.Plus(), "New project design", components.IconButtonCompact).Disabled(a.nav.creating).OnClick(a.newNavigationDocument)
-			components.IconButton(c, lucide.Ellipsis(), "Project actions", components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
-				if m.Item("New design system").Disabled(a.activeProject() == nil).Chosen() {
+			components.IconButton(fold, foldLabel, components.IconButtonCompact).OnClick(func() { a.nav.folded = !a.nav.folded })
+			components.Text("Project designs").Style(s.FontSize(12), s.Grow(1))
+			components.IconButton(lucide.Plus(), "New project design", components.IconButtonCompact).Disabled(a.nav.creating).OnClick(a.newNavigationDocument)
+			components.IconButton(lucide.Ellipsis(), "Project actions", components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
+				m.Item("New design system").Disabled(a.activeProject() == nil).OnClick(act(func() {
 					if p := a.activeProject(); p != nil {
 						a.systemDialog = newSystemDocumentDialog(*p)
 					}
-				}
-				if m.Item("All projects").Chosen() {
-					openDashboard()
-				}
-				if m.Item("Open document…").Chosen() {
+				}))
+				m.Item("All projects").OnClick(act(openDashboard))
+				m.Item("Open document…").OnClick(act(func() {
 					if err := openDesignDialog(a.win, a.activeProject()); err != nil {
 						reportError(err)
 					}
-				}
+				}))
 			})
 		})
 		if a.nav.folded {
@@ -477,11 +506,11 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 		}
 		switch {
 		case a.nav.err != nil:
-			components.Text(c, a.nav.err.Error()).FontSize(11).TextColor(p.muted).Wrap()
+			components.Text(a.nav.err.Error()).Style(s.FontSize(11), s.TextColor(p.muted))
 		case a.activeProject() == nil:
-			components.Text(c, "This document is outside a registered project.").FontSize(11).TextColor(p.muted).Wrap()
+			components.Text("This document is outside a registered project.").Style(s.FontSize(11), s.TextColor(p.muted))
 		case len(a.nav.designs) == 0:
-			components.Text(c, "No designs yet").FontSize(11).TextColor(p.muted)
+			components.Text("No designs yet").Style(s.FontSize(11), s.TextColor(p.muted))
 		}
 		designs := a.nav.designs
 		if a.activeProject() == nil {
@@ -489,11 +518,11 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 		}
 		linked, _ := a.linkedSystem()
 		if len(designs) > 0 {
-			ui.Scroll(c).MaxHeight(navListHeight(designs)).FillWidth().Children(func() {
-				ui.Column(c).Gap(1).FillWidth().Children(func() {
+			ui.ScrollView().Style(s.MaxHeight(navListHeight(designs)), s.Width(s.Fill)).Children(func() {
+				ui.Column().Style(s.Gap(1), s.Width(s.Fill)).Children(func() {
 					for _, system := range []bool{false, true} {
 						if system && slices.ContainsFunc(designs, func(d projects.Design) bool { return d.System }) {
-							components.Text(c, "Design systems").FontSize(11).TextColor(p.muted)
+							components.Text("Design systems").Style(s.FontSize(11), s.TextColor(p.muted))
 						}
 						for _, design := range designs {
 							if design.System != system {
@@ -503,12 +532,12 @@ func (a *editorApp) projectNavigation(c *ui.Context) {
 							if design.Path == a.nav.documentPath {
 								variant = components.ButtonSecondary
 							}
-							components.Button(c.Key(design.Path), "", variant).FillWidth().Height(26).Padding(0, 8).TextAlign(ui.Start).Label(filepath.Base(design.Path)).Children(func() {
-								ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-									components.Icon(c, lucide.FilePen()).Size(14, 14)
-									components.Text(c, filepath.Base(design.Path)).FontSize(12).SingleLine().Grow(1)
+							components.Button("", variant).Key(design.Path).Style(s.Width(s.Fill), s.Height(26), s.Padding(0, 8), s.TextAlign(s.Start)).Label(filepath.Base(design.Path)).Children(func() {
+								ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+									components.Icon(lucide.FilePen()).Style(s.Width(14), s.Height(14))
+									components.Text(filepath.Base(design.Path)).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1))
 									if design.System && linked != "" && ble.CanonicalDocumentPath(design.Path) == linked {
-										components.Text(c, "Linked").FontSize(11).TextColor(p.accent)
+										components.Text("Linked").Style(s.FontSize(11), s.TextColor(p.accent))
 									}
 								})
 							}).OnClick(func() { a.openNavigationDocument(design.Path) })
@@ -557,14 +586,14 @@ func (a *editorApp) openProjectFolder() {
 	}
 }
 
-func (a *editorApp) projectFooter(c *ui.Context) {
-	p := appPalette(c)
-	ui.Row(c).FillWidth().Height(42).Padding(8, 12).AlignItems(ui.Center).Border(1, p.border).BorderWidth(1, 0, 0, 0).Children(func() {
+func (a *editorApp) projectFooter() {
+	p := appPalette()
+	ui.Row().Style(s.Width(s.Fill), s.Height(42), s.Padding(8, 12), s.Align(s.Center), s.BorderWidth(1), s.BorderWidth(1, 0, 0, 0), s.BorderColor(p.border)).Children(func() {
 		label := "Open project folder"
 		if a.activeProject() == nil {
 			label = "Open document folder"
 		}
-		components.Button(c, label, components.ButtonGhost).FontSize(11).FillWidth().Justify(ui.Start).TextAlign(ui.Start).Disabled(a.projectFolder() == "").OnClick(a.openProjectFolder)
+		components.Button(label, components.ButtonGhost).Style(s.FontSize(11), s.Width(s.Fill), s.Justify(s.Start), s.TextAlign(s.Start)).Disabled(a.projectFolder() == "").OnClick(a.openProjectFolder)
 	})
 }
 

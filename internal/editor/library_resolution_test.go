@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -176,10 +177,7 @@ func TestLibraryBindingErrorsAndExactReferenceWalker(t *testing.T) {
 	if output["descendants"].(map[string]any)["$old"].(map[string]any)["fill"] != "$new.old" {
 		t.Fatal("descendant path keys must stay stable while their values are mapped")
 	}
-	a, tt := newChromeTester(t, 1440, 900)
-	a.cv = newCanvas(d)
-	a.cv.InvalidateLayout()
-	tt.Frame()
+	a, tt := newChromeTesterFor(t, newCanvas(d), 1440, 900)
 	if !tt.HasText(d.BindingErrors(a.cv.layout().Roots)[0]) {
 		t.Fatal("missing binding context did not reach the existing status bar")
 	}
@@ -331,8 +329,8 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 	cache := render.NewImageCache()
 	laid := d.Layout(nil)
 	boxes, roots := laid.Boxes, laid.Roots
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Draw(func(p *ui.Painter, _ ui.Rect) { render.Draw(d, p, boxes, roots, nil, cache, 1) })
+	tt := newTester(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) { render.Draw(d, p, boxes, roots, nil, cache, 1) })
 	}, 160, 50)
 	for i, want := range []color.RGBA{green, blue, red} {
 		if got := tt.Image().RGBAAt(i*40+16, 16); got != want {
@@ -390,8 +388,7 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 }
 
 func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
-	a, tt := newChromeTester(t, 1440, 900)
-	a.cv = newCanvas(libraryResolutionFixture(t))
+	a, tt := newChromeTesterFor(t, newCanvas(libraryResolutionFixture(t)), 1440, 900)
 	a.cv.Doc.Library("kit").Find("button").Set("layout", "vertical")
 	a.cv.Doc.Library("kit").Library("base").Find("inner").Set("width", 100)
 	a.cv.Doc.Children = nil
@@ -409,7 +406,7 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 			if target, ok := tt.Find(label); ok && target.W > 0 && target.H > 0 && target.Y >= viewport.Y && target.Y+target.H <= viewport.Y+viewport.H {
 				return
 			}
-			tt.Scroll(viewport.X+viewport.W/2, viewport.Y+viewport.H/2, 0, 180)
+			tt.Scroll(pt(viewport.X+viewport.W/2, viewport.Y+viewport.H/2), 0, 180)
 		}
 		t.Fatalf("%s is unreachable in Assets after scrolling", label)
 	}
@@ -426,9 +423,9 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 	if !ok {
 		t.Fatal("missing canvas")
 	}
-	tt.Press(button.X+button.W/2, button.Y+button.H/2)
-	tt.Move(canvas.X+380, canvas.Y+260)
-	tt.Release(canvas.X+380, canvas.Y+260)
+	tt.Press(pt(button.X+button.W/2, button.Y+button.H/2), 0)
+	tt.MoveTo(pt(canvas.X+380, canvas.Y+260))
+	tt.Release(pt(canvas.X+380, canvas.Y+260))
 	if children := a.cv.Doc.Children; len(children) != 2 || children[0].RefID() != "kit:button" || children[1].RefID() != children[0].RefID() {
 		t.Fatalf("click and drag must store the same qualified ref: %v", children)
 	}
@@ -441,7 +438,7 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 	}
 	// With nothing selected, Properties changes the whole design's theme.
 	a.cv.Sel = nil
-	tt.Frame()
+	settle(tt)
 	if err := tt.Click("Theme mode: Cabinet"); err != nil {
 		t.Fatal(err)
 	}

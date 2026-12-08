@@ -25,7 +25,7 @@ func layerSearchEditor(t *testing.T) (*editorApp, *ui.Tester) {
 		t.Fatal(err)
 	}
 	t.Cleanup(cleanup)
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := newTester(a.view, 1440, 900)
 	return a, tt
 }
 
@@ -36,7 +36,7 @@ func typeInLayerSearch(t *testing.T, tt *ui.Tester, text string) {
 	}
 	for _, r := range text {
 		tt.Type(string(r))
-		tt.Frame()
+		settle(tt)
 	}
 }
 
@@ -74,9 +74,9 @@ func TestLayerSearchResultSelectsAndClearingRevealsIt(t *testing.T) {
 	}
 	for range "needle" {
 		tt.Key(0, ui.KeyBackspace)
-		tt.Frame()
+		settle(tt)
 	}
-	tt.Frame()
+	settle(tt)
 	if a.layerQuery != "" {
 		t.Fatalf("query = %q", a.layerQuery)
 	}
@@ -92,7 +92,7 @@ func TestLayerSearchEscapeClears(t *testing.T) {
 	a, tt := layerSearchEditor(t)
 	typeInLayerSearch(t, tt, "needle")
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	settle(tt)
 	if a.layerQuery != "" {
 		t.Fatalf("query after Escape = %q", a.layerQuery)
 	}
@@ -104,9 +104,10 @@ func TestLayerSearchEscapeClears(t *testing.T) {
 func TestLayerSearchTypingDoesNotTriggerToolShortcuts(t *testing.T) {
 	a, tt := layerSearchEditor(t)
 	before := a.cv.Tool
-	tt.ClickAt(800, 700)
-	tt.TypeKey(0, ui.KeyR, "r")
-	tt.Frame()
+	tt.ClickAt(pt(800, 700))
+	tt.Key(0, ui.KeyR)
+	tt.Type("r")
+	settle(tt)
 	if a.cv.Tool == before {
 		t.Fatal("control: R on the canvas should switch tools")
 	}
@@ -115,8 +116,9 @@ func TestLayerSearchTypingDoesNotTriggerToolShortcuts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for key, text := range map[ui.Key]string{ui.KeyR: "r", ui.KeyV: "v", ui.KeyT: "t"} {
-		tt.TypeKey(0, key, text)
-		tt.Frame()
+		tt.Key(0, key)
+		tt.Type(text)
+		settle(tt)
 	}
 	if len(a.layerQuery) != 3 {
 		t.Fatalf("query = %q", a.layerQuery)
@@ -139,13 +141,13 @@ func TestLayerSearchResultsRebuildOnlyWhenInputsChange(t *testing.T) {
 	typeInLayerSearch(t, tt, "needle")
 	built := reflect.ValueOf(a.layerSearch.entries).Pointer()
 	for range 3 {
-		tt.Frame()
+		settle(tt)
 	}
 	if reflect.ValueOf(a.layerSearch.entries).Pointer() != built {
 		t.Fatal("idle frames rebuilt the results")
 	}
 	a.cv.InvalidateLayout()
-	tt.Frame()
+	settle(tt)
 	if reflect.ValueOf(a.layerSearch.entries).Pointer() == built {
 		t.Fatal("a document refresh kept stale results")
 	}

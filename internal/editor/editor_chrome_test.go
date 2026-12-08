@@ -14,12 +14,18 @@ import (
 
 func newChromeTester(t *testing.T, width, height int) (*editorApp, *ui.Tester) {
 	t.Helper()
+	return newChromeTesterFor(t, newCanvas(ble.NewDocument()), width, height)
+}
+
+// newChromeTesterFor shows the editor of cv.
+func newChromeTesterFor(t *testing.T, cv *canvas, width, height int) (*editorApp, *ui.Tester) {
+	t.Helper()
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
 	appPrefs.Appearance = "dark"
-	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	a := &editorApp{cv: cv}
 	a.cv.InvalidateLayout()
-	tt := ui.NewTester(a.view, width, height)
+	tt := newTester(a.view, float32(width), float32(height))
 	return a, tt
 }
 
@@ -124,9 +130,9 @@ func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 		t.Fatal("missing canvas")
 	}
 	x, y := canvas.X+100, canvas.Y+100
-	tt.Press(x, y)
-	tt.Move(x+160, y+80)
-	tt.Release(x+160, y+80)
+	tt.Press(pt(x, y), 0)
+	tt.MoveTo(pt(x+160, y+80))
+	tt.Release(pt(x+160, y+80))
 	if a.cv.Doc.NodeCount() != 1 {
 		t.Fatalf("toolbar drawing created %d nodes, want 1", a.cv.Doc.NodeCount())
 	}
@@ -146,7 +152,7 @@ func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 	if a.cv.Doc.NodeCount() != 1 {
 		t.Fatal("Redo did not restore the drawn rectangle")
 	}
-	tt.Frame()
+	settle(tt)
 	name := a.cv.Doc.Children[0].Label()
 	if err := tt.Click("Hide layer " + name); err != nil {
 		t.Fatal(err)
@@ -218,8 +224,9 @@ func TestEditorChromeDocumentActions(t *testing.T) {
 func TestEditorChromeAppearance(t *testing.T) {
 	_, tt := newChromeTester(t, 1440, 900)
 	dark := tt.Image().RGBAAt(600, 4)
+	// Settings has the system follow the preference, and the window follows the system.
 	appPrefs.Appearance = "light"
-	tt.Frame()
+	tt.SetDark(false)
 	light := tt.Image().RGBAAt(600, 4)
 	if dark == light {
 		t.Fatal("appearance preference did not change the editor chrome")
@@ -257,23 +264,24 @@ func TestEditorChromeRenderedArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.agent.setProviders([]agent.Provider{{Name: "OpenCode · ACP"}, {Name: "Codex · GPT-6.1-sol"}}, nil)
-	tt.Frame()
+	settle(tt)
 	save("editor-agent-dark")
 	if err := tt.Click("Assets"); err != nil {
 		t.Fatal(err)
 	}
 	appPrefs.Appearance = "light"
-	tt.Frame()
+	tt.SetDark(false)
 	save("editor-assets-light")
 	appPrefs.Appearance = "dark"
-	tt.SetSize(960, 620)
+	tt.SetDark(true)
+	tt.Resize(960, 620)
 	save("editor-minimum-dark")
-	tt.SetSize(1440, 900)
+	tt.Resize(1440, 900)
 	a.sidebarTab = "Layers"
 	a.cv.Doc.AddChild(nil, ble.NewNode("frame", "frame", map[string]any{"name": "Desktop", "x": 0., "y": 0., "width": 420., "height": 260., "fill": "#FFFFFF"}))
 	a.cv.InvalidateLayout()
 	a.cv.Sel = []string{"frame"}
-	tt.Frame()
+	settle(tt)
 	save("editor-inspector-dark")
 }
 
@@ -281,7 +289,7 @@ func TestPanelEdgesResizeWithinBoundsAndPersist(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	_, tt := newChromeTester(t, 1440, 900)
-	tt.Frame()
+	settle(tt)
 	drag := func(label string, dx float32) {
 		t.Helper()
 		r, ok := tt.Find(label)
@@ -289,11 +297,11 @@ func TestPanelEdgesResizeWithinBoundsAndPersist(t *testing.T) {
 			t.Fatalf("%s is missing", label)
 		}
 		x, y := r.X+r.W/2, r.Y+r.H/2
-		tt.Press(x, y)
-		tt.Move(x+dx/2, y)
-		tt.Move(x+dx, y)
-		tt.Release(x+dx, y)
-		tt.Frame()
+		tt.Press(pt(x, y), 0)
+		tt.MoveTo(pt(x+dx/2, y))
+		tt.MoveTo(pt(x+dx, y))
+		tt.Release(pt(x+dx, y))
+		settle(tt)
 	}
 	before, _ := tt.Find("Resize left sidebar")
 	drag("Resize left sidebar", 60)
@@ -321,4 +329,19 @@ func TestPanelEdgesResizeWithinBoundsAndPersist(t *testing.T) {
 	if appPrefs.SidebarWidth != wantSidebar || appPrefs.InspectorWidth != wantInspector {
 		t.Fatalf("reloaded widths = %v, %v; want %v, %v", appPrefs.SidebarWidth, appPrefs.InspectorWidth, wantSidebar, wantInspector)
 	}
+}
+
+func pt(x, y float32) ui.Point { return ui.Point{X: x, Y: y} }
+
+// newTester shows view in the root the real window gives it, which tells the
+// views of the editor's state after each input.
+func newTester(view func(), width, height float32) *ui.Tester {
+	return ui.NewTester(inWindow(view), width, height)
+}
+
+// settle runs a frame after the test changed the editor's state outside any
+// input, which the code that does so outside input announces with changed.
+func settle(tt *ui.Tester) {
+	changed()
+	tt.Frame()
 }

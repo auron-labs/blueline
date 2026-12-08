@@ -6,13 +6,14 @@ package editor
 
 import (
 	"github.com/auron-labs/mygo/onevra/components"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
 // HarnessBrowser builds the editor window with the browser pane over the
 // canvas and inspector, or closed with its globe button ready to open it.
-func HarnessBrowser(open bool) func(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
-	return func(fixtures string) (func(*ui.Context), func(), error) {
+func HarnessBrowser(open bool) func(fixtures string) (view func(), cleanup func(), err error) {
+	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessEditor(fixtures)
 		if err != nil {
 			return nil, nil, err
@@ -23,13 +24,13 @@ func HarnessBrowser(open bool) func(fixtures string) (view func(*ui.Context), cl
 			applied: 1, shotMode: shotModes[1],
 			preview: &browserPreview{url: url, drawContent: drawHarnessPage},
 		}
-		return a.view, cleanup, nil
+		return inWindow(a.view), cleanup, nil
 	}
 }
 
-func drawHarnessPage(c *ui.Context) {
-	ui.Column(c).Fill().Padding(24).Gap(8).Children(func() {
-		components.Text(c, "Example").Bold().FontSize(24)
-		components.Text(c, "Simple pricing for every team").FontSize(40).Bold()
+func drawHarnessPage() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(8)).Children(func() {
+		components.Text("Example").Style(s.FontWeight(s.Bold), s.FontSize(24))
+		components.Text("Simple pricing for every team").Style(s.FontSize(40), s.FontWeight(s.Bold))
 	})
 }

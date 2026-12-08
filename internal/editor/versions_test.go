@@ -45,7 +45,7 @@ func TestVersionBrowserListsRecordedVersions(t *testing.T) {
 
 	a, tt := newChromeTester(t, 1440, 900)
 	a.showVersions(path)
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("Before agent changes") {
 		t.Fatal("version list does not show the recorded version")
 	}

@@ -2,8 +2,6 @@ package editor
 
 import (
 	"testing"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 func TestLeftBarOpensOnAgentAndRightPanelOnProperties(t *testing.T) {
@@ -28,7 +26,7 @@ func TestProjectTabListsDesignsAndMarksLinkedSystem(t *testing.T) {
 	}
 	defer cleanup()
 	a.sidebarTab = ""
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := newTester(a.view, 1440, 900)
 	if !tt.HasText("Romlin") || !tt.HasText("Change design system") {
 		t.Fatalf("the agent header should show the linked system: %v", tt.Texts())
 	}

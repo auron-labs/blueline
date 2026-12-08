@@ -239,7 +239,7 @@ func TestTokenInterchangePreviewCancelPartialAndExport(t *testing.T) {
 	a, tt := newCatalogueTester(t, ble.NewDesignSystem("Preview"), 1440, 900)
 	source := `{"color":{"$type":"color","$value":"#8844CC"},"unsupported":{"$type":"shadow","$value":[]}}`
 	importTokens(a, "sample.tokens.json", []byte(source))
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("Import supported tokens") || !tt.HasText("1 supported tokens · 1 skipped tokens · 1 diagnostics") || len(a.cv.Doc.Variables) != 0 {
 		t.Fatal(tt.Texts())
 	}
@@ -250,7 +250,7 @@ func TestTokenInterchangePreviewCancelPartialAndExport(t *testing.T) {
 		t.Fatal("cancel mutated document")
 	}
 	importTokens(a, "sample.tokens.json", []byte(source))
-	tt.Frame()
+	settle(tt)
 	replaceCatalogueInput(t, tt, "Import destination mode", "Console")
 	if err := tt.Click("Import supported tokens"); err != nil {
 		t.Fatal(err)
@@ -291,7 +291,7 @@ func TestTokenInterchangeAttachedImportUsesReopenedSource(t *testing.T) {
 	appTools.UnregisterSession(path, first)
 	second := session.New(first.Doc.Clone())
 	appTools.RegisterSession("", path, second)
-	tt.Frame()
+	settle(tt)
 	if err := tt.Click("Import tokens"); err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func TestTokenInterchangeAttachedImportUsesReopenedSource(t *testing.T) {
 	}
 	importTokens(a, "next.tokens.json", []byte(`{"value":{"$type":"number","$value":7}}`))
 	second.Doc.Variables["value"].Type = "color"
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("0 supported tokens · 1 skipped tokens · 1 diagnostics") {
 		t.Fatal(tt.Texts())
 	}
@@ -313,7 +313,7 @@ func TestTokenInterchangeAttachedImportUsesReopenedSource(t *testing.T) {
 		t.Fatal("stale preview bypassed a new type conflict")
 	}
 	second.Doc.Blueline = nil
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("0 supported tokens · 1 skipped tokens · 1 diagnostics") || !hasTokenDiagnostic(a.tokenExchange.plan, "#/value", "no longer") {
 		t.Fatal("source classification change was not reported safely")
 	}
@@ -331,7 +331,7 @@ func TestTokenInterchangeNewModeCopiesChosenExistingMode(t *testing.T) {
 	a, tt := newCatalogueTester(t, d, 1440, 900)
 	before := must(d.Bytes())
 	importTokens(a, "new.tokens.json", []byte(`{"incoming":{"$type":"number","$value":7}}`))
-	tt.Frame()
+	settle(tt)
 	if err := tt.Click("Token mode mode"); err != nil {
 		t.Fatal(err)
 	}
@@ -345,8 +345,8 @@ func TestTokenInterchangeNewModeCopiesChosenExistingMode(t *testing.T) {
 	}
 	// The catalogue has a second Import tokens label; click the actual dialog action.
 	x, y := cancel.X+cancel.W+24, cancel.Y+cancel.H/2
-	tt.Press(x, y)
-	tt.Release(x, y)
+	tt.Press(pt(x, y), 0)
+	tt.Release(pt(x, y))
 	for mode, want := range map[string]float64{"Cabinet": 10, "Console": 20, "Night": 20} {
 		got, err := d.Eval("$unrelated", ble.Theme{"mode": mode})
 		if number, _ := ble.Number(got); err != nil || number != want {
@@ -422,12 +422,12 @@ func TestTokenInterchangeRenderedArtifacts(t *testing.T) {
 		a, tt := newCatalogueTester(t, catalogueFixture(t), 960, 620)
 		appPrefs.Appearance = appearance
 		importTokens(a, "romlin.tokens.json", []byte(strings.TrimSuffix(interchangeFixture, "}")+`,"shadow":{"$type":"shadow","$value":[]}}`))
-		tt.Frame()
+		settle(tt)
 		tt.Advance(250 * time.Millisecond)
 		for _, state := range []string{"import", "export"} {
 			if state == "export" {
 				a.beginTokenExport()
-				tt.Frame()
+				settle(tt)
 				tt.Advance(250 * time.Millisecond)
 			}
 			f, err := os.Create(filepath.Join(dir, "tokens-"+state+"-"+appearance+".png")) //nolint:gosec // G703: artifact file under the test's env dir

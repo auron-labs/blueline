@@ -8,12 +8,11 @@ import (
 	"path/filepath"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/ui"
 )
 
 // HarnessRail builds an editor window of four projects: blueline is active,
 // romlin-web has an agent turn running and docs-site has unsaved changes.
-func HarnessRail(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessRail(fixtures string) (view func(), cleanup func(), err error) {
 	seeded := []struct {
 		name    string
 		designs []string

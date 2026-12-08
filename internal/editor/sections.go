@@ -14,6 +14,7 @@ import (
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -242,54 +243,61 @@ func (cv *canvas) drawSections(p *ui.Painter, view ui.Rect, ink canvasInk) {
 		}
 		outline, text, width := ink.section, ink.label, float32(1)
 		if n == selected {
-			accent := ui.Hex("#087CFA")
+			accent := style.Hex("#087CFA")
 			outline, text, width = accent, accent, 1.5
 		}
-		p.Stroke(box, outline, 8, width)
+		p.Border(box, outline, width, 8)
 		if n.ID != cv.titleEdit {
 			drawFrameLabel(p, title.X, title.Y, box.W-(title.X-box.X), n.Label(), text, &cv.labels)
 		}
 	}
 }
 
-// sectionTitleOverlay floats a text field over the title being edited.
-func (a *editorApp) sectionTitleOverlay(c *ui.Context, canvasEl ui.Element) {
+// sectionTitleOverlay floats a text field over the title of section id while it
+// is edited.
+func (a *editorApp) sectionTitleOverlay(canvasEl ui.Element, id string) {
 	s := a.cv
-	n := s.Doc.Section(s.titleEdit)
-	if n == nil {
-		s.titleEdit = ""
-		return
+	at := func() ui.Rect {
+		if n := s.Doc.Section(id); n != nil {
+			return s.sectionTitle(n)
+		}
+		return ui.Rect{}
 	}
-	at, canvas := s.sectionTitle(n), canvasEl.Bounds()
-	ui.Overlay(c, func() {
-		input := ui.TextInput(c.Key("section-title-"+n.ID), &s.titleBuf).
-			Absolute().Left(canvas.X + at.X - 6).Top(canvas.Y + at.Y - 6).Width(220).
-			Label("Section title").Focus().
+	text := bound(func() string { return s.titleBuf }, func(v string) { s.titleBuf = v })
+	ui.Overlay(func() {
+		ui.TextInput(text).
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEscape {
 					s.titleEdit = ""
+					changed()
 					return true
 				}
 				return false
-			})
-		if input.Submitted() {
-			s.commitSectionTitle()
-		}
+			}).
+			OnSubmit(func() {
+				s.commitSectionTitle()
+				changed()
+			}).Key("section-title-"+id).
+			Style(style.Position(style.Absolute),
+				style.Left(live(func() float32 { return canvasEl.Bounds().X + at().X - 6 })),
+				style.Top(live(func() float32 { return canvasEl.Bounds().Y + at().Y - 6 })),
+				style.Width(220)).
+			Label("Section title").AutoFocus()
 	})
 }
 
 // sectionInspector is the Properties of a selected section.
-func (a *editorApp) sectionInspector(c *ui.Context, n *ble.Node) {
+func (a *editorApp) sectionInspector(n *ble.Node) {
 	s := a.cv
-	p := appPalette(c)
-	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Icon(c, layerIcon(n)).Size(16, 16).TextColor(p.muted)
-		name := n.Str("name")
-		ui.TextInputBase(c.Key("section-name-"+n.ID), &name).Grow(1).MinWidth(0).Label("Name").Placeholder(n.Label()).FontSize(14).FontWeight(500).OnChange(func() {
+	p := appPalette()
+	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+		components.Icon(layerIcon(n)).Style(style.Width(16), style.Height(16), style.TextColor(p.muted))
+		name := bound(func() string { return n.Str("name") }, func(v string) {
 			s.WS.Coalesce("prop:name:" + n.ID)
-			a.showError(s.WS.EditSimple("Set Name", func(*ble.Document) { n.Set("name", name) }))
+			a.showError(s.WS.EditSimple("Set Name", func(*ble.Document) { n.Set("name", v) }))
 		})
-		components.Text(c, "Section").FontSize(12).TextColor(p.muted).SingleLine()
+		ui.TextInputBase(name).Placeholder(n.Label()).Key("section-name-"+n.ID).Style(style.Grow(1), style.MinWidth(0), style.FontSize(14), style.FontWeight(500)).Label("Name")
+		components.Text("Section").Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
 	})
 	count := "Drag screens into this section to add them."
 	switch members := len(n.SectionMembers()); {
@@ -298,50 +306,55 @@ func (a *editorApp) sectionInspector(c *ui.Context, n *ble.Node) {
 	case members > 1:
 		count = fmt.Sprintf("%d layers", members)
 	}
-	components.Text(c, count).Wrap().TextColor(p.muted)
+	components.Text(count).Style(style.TextColor(p.muted))
 }
 
 // sectionRow is a section's row in the Layers panel.
-func (a *editorApp) sectionRow(c *ui.Context, n *ble.Node) {
+func (a *editorApp) sectionRow(n *ble.Node) {
 	s := a.cv
-	p := appPalette(c)
+	p := appPalette()
 	id := n.ID
-	sel := s.SelectedSection() == n
-	row := ui.Row(c.Key("layer-"+id)).MinHeight(26).Gap(8).AlignItems(ui.Center).FillWidth().
-		Padding(0, 8, 0, 4).Radius(6)
-	if row.Hovered() {
-		row.Background(p.raised)
+	sel := func() bool { return s.SelectedSection() == n }
+	row := ui.Row().Key("layer-"+id).Style(style.MinHeight(26), style.Gap(8), style.Align(style.Center), style.Width(style.Fill), style.Padding(0, 8, 0, 4), style.Radius(6),
+		style.Dynamic(live(func() style.Attr { return rowLook(sel(), false) })))
+	rename := func() {
+		s.renaming, s.renameBuf = id, n.Label()
+		changed()
 	}
-	if sel {
-		row.Background(p.subtle)
-	}
-	rename := func() { s.renaming, s.renameBuf = id, n.Label() }
 	row.Children(func() {
-		ui.Box(c).Width(20)
-		if s.renaming == id {
-			if ui.TextInput(c.Key("rename-"+id), &s.renameBuf).Grow(1).Submitted() {
+		ui.Box().Style(style.Width(20))
+		ui.Show(live(func() bool { return s.renaming == id }), func() {
+			s.renameField(id, func() {
 				s.renaming = ""
 				s.renameSection(n, s.renameBuf)
-			}
-			return
-		}
-		button := components.Button(c, "", components.ButtonGhost).Label("Select layer " + n.Label()).Grow(1).MinWidth(0).Padding(0).Height(24)
-		button.Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-				iconColor, textColor := p.muted, p.text
-				if sel {
-					iconColor, textColor = p.accent, p.accent
+			})
+		}, func() {
+			iconColor := live(func() style.Color {
+				if sel() {
+					return p.accent
 				}
-				components.Icon(c, lucide.SquareDashed()).Size(14, 14).TextColor(iconColor)
-				components.Text(c, n.Label()).FontSize(14).Grow(1).MinWidth(0).SingleLine().TextColor(textColor)
+				return p.muted
+			})
+			textColor := live(func() style.Color {
+				if sel() {
+					return p.accent
+				}
+				return p.text
+			})
+			button := components.Button("", components.ButtonGhost).Label("Select layer "+n.Label()).Style(style.Grow(1), style.MinWidth(0), style.Padding(0), style.Height(24))
+			button.Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
+					components.Icon(lucide.SquareDashed()).Style(style.Width(14), style.Height(14), style.TextColor(iconColor))
+					ui.Text(live(n.Label)).Style(style.FontSize(14), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.TextColor(textColor))
+				})
+			})
+			button.OnClick(func() { s.Sel = []string{id} })
+			button.OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress && ev.Clicks == 2 {
+					rename()
+				}
 			})
 		})
-		if button.Clicked() {
-			s.Sel = []string{id}
-		}
-		if button.DoubleClicked() {
-			rename()
-		}
 	})
 	row.ContextMenu(func(m *ui.Menu) {
 		renderMenu(m, []menuEntry{

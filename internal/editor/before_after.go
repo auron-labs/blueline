@@ -14,6 +14,7 @@ import (
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -108,81 +109,102 @@ func (cv *canvas) compareStep(back int) bool {
 // compareOverlay lays the comparison over the compared layer's part of the
 // canvas, with a bar to step through earlier changes. It is built in the
 // canvas's clipped column, whose origin is the canvas's.
-func (a *editorApp) compareOverlay(c *ui.Context, canvasEl ui.Element) {
+func (a *editorApp) compareOverlay(canvasEl ui.Element) {
+	c := ui.Current()
 	s := a.cv
 	m := &s.compare
-	if len(s.Sel) != 1 || s.Sel[0] != m.path || s.textEdit.active() || s.pathEdit.active() || s.crop.active() || s.present.active() {
-		m.stop()
-		return
+	p := appPalette()
+	// The comparison ends when its layer is no longer the one thing selected,
+	// or something else takes the canvas.
+	ui.Watch(live(func() bool {
+		return len(s.Sel) == 1 && s.Sel[0] == m.path && !s.textEdit.active() && !s.pathEdit.active() && !s.crop.active() && !s.present.active() && s.FindPath(m.path) != nil
+	}), func(ok, _ bool) {
+		if !ok {
+			m.stop()
+			changed()
+		}
+	})
+	// The part of the canvas the comparison covers: the compared layer's
+	// box, which for a layer that moved or changed size shows where it was and
+	// where it is, grown about its centre to the comparison's minimum size,
+	// and only as much as is on screen, which also bounds the bitmaps' size.
+	type cover struct{ x0, y0, x1, y1 float32 }
+	covered := func() cover {
+		e := s.FindPath(m.path)
+		if e == nil || m.laid == nil {
+			return cover{}
+		}
+		box := s.layout().Boxes[e]
+		if old := m.laid.ByPath(m.path); old != nil {
+			box = box.Union(m.laid.Boxes[old])
+		}
+		minSide := float64(c.Theme().Space(20)) / s.zoom
+		if box.W < minSide {
+			box.X, box.W = box.X-(minSide-box.W)/2, minSide
+		}
+		if box.H < minSide {
+			box.Y, box.H = box.Y-(minSide-box.H)/2, minSide
+		}
+		sr := s.scrRect(box)
+		return cover{max(sr.X, 0), max(sr.Y, 0), min(sr.X+sr.W, float32(s.viewW)), min(sr.Y+sr.H, float32(s.viewH))}
 	}
-	e := s.FindPath(m.path)
-	if e == nil {
-		m.stop()
-		return
-	}
-	// A layer that moved or changed size shows where it was and where it is.
-	box := s.layout().Boxes[e]
-	if old := m.laid.ByPath(m.path); old != nil {
-		box = box.Union(m.laid.Boxes[old])
-	}
-	// Grow a layer smaller than the comparison's minimum size about its
-	// centre, so the comparison stays over it.
-	minSide := float64(c.Theme().Space(20)) / s.zoom
-	if box.W < minSide {
-		box.X, box.W = box.X-(minSide-box.W)/2, minSide
-	}
-	if box.H < minSide {
-		box.Y, box.H = box.Y-(minSide-box.H)/2, minSide
-	}
-	// Only the part on screen, which also bounds the bitmaps' size.
-	sr := s.scrRect(box)
-	x0, y0 := max(sr.X, 0), max(sr.Y, 0)
-	x1, y1 := min(sr.X+sr.W, float32(s.viewW)), min(sr.Y+sr.H, float32(s.viewH))
-	p := appPalette(c)
-	// One layer holds the comparison and its bar, so Escape closes it while
-	// the focus is in either.
-	layer := ui.Box(c.Key("compare")).Absolute().Left(0).Top(0).Right(0).Bottom(0).PassThrough()
-	if layer.Shortcut(0, ui.KeyEscape) {
-		m.stop()
-		return
-	}
+	// Escape closes the comparison wherever the focus is: stepping to the
+	// earliest change disables its button, which drops the focus.
+	ui.Shortcut(0, ui.KeyEscape, act(m.stop))
+	layer := ui.Box().Key("compare").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).PassThrough(true)
 	layer.Children(func() {
-		if x1 > x0 && y1 > y0 {
+		ui.Show(live(func() bool { v := covered(); return v.x1 > v.x0 && v.y1 > v.y0 }), func() {
 			// Each side paints the canvas background first, so that before
 			// hides after where before is transparent.
-			side := func(sc *sceneCache, d *ble.Document, layout func() *ble.LaidOut, gen uint64) func() {
+			side := func(sc *sceneCache, doc func() *ble.Document, laid func() *ble.LaidOut, gen func() uint64) func() {
 				return func() {
-					ui.Box(c).Fill().Draw(func(pt *ui.Painter, r ui.Rect) {
+					box := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(pt *ui.Painter, r ui.Rect) {
 						pt.Fill(r, p.canvas, 0)
+						if doc() == nil {
+							return
+						}
 						view := canvasEl.LayoutBounds()
-						sc.paint(pt, r, d, layout, s.Images(), gen, s.zoom, s.panX+float64(view.X-r.X), s.panY+float64(view.Y-r.Y))
+						sc.paint(pt, r, doc(), laid, s.Images(), gen(), s.zoom, s.panX+float64(view.X-r.X), s.panY+float64(view.Y-r.Y))
+					})
+					ui.Effect(func() {
+						revision.Get()
+						box.Repaint()
 					})
 				}
 			}
-			laid := m.laid
-			cmp := components.ImageCompare(c.Key("comparison"), &m.position,
-				side(&m.beforeScene, m.before, func() *ble.LaidOut { return laid }, 0),
-				side(&m.afterScene, s.Doc, s.layout, s.LayoutGen()),
+			layerName := ""
+			if e := s.FindPath(m.path); e != nil {
+				layerName = e.Node.Label()
+			}
+			position := bound(func() float32 { return m.position }, func(v float32) { m.position = v })
+			cmp := components.ImageCompare(position,
+				side(&m.beforeScene, func() *ble.Document { return m.before }, func() *ble.LaidOut { return m.laid }, func() uint64 { return 0 }),
+				side(&m.afterScene, func() *ble.Document { return s.Doc }, s.layout, s.LayoutGen),
 				components.ImageCompareOptions{BeforeLabel: "Before", AfterLabel: "After", AspectRatio: -1}).
-				Label("Compare " + e.Node.Label() + " with before")
-			cmp.Absolute().Left(x0).Top(y0).Width(x1 - x0).Height(y1 - y0).Radius(0).Background(p.canvas).
-				// The comparison covers the canvas under it, which still pans and zooms.
-				HandleInput(func(ev ui.InputEvent) bool {
-					if ev.Kind != ui.InputScroll && ev.Kind != ui.InputZoom {
-						return false
-					}
-					ev.X, ev.Y = ev.X+x0, ev.Y+y0
-					return a.canvasInput(c, ev)
-				})
-		}
-		ui.Row(c).Absolute().Left(0).Right(0).Top(16).Justify(ui.Center).PassThrough().Children(func() {
-			ui.Row(c).Height(40).Padding(3).Gap(2).AlignItems(ui.Center).Background(p.panel).Border(1, p.border).Radius(10).Children(func() {
-				components.IconButton(c, lucide.ChevronLeft(), "Earlier change", components.IconButtonPlain).
-					Disabled(m.back+1 >= s.compareSteps()).OnClick(func() { s.compareStep(m.back + 1) })
-				components.Text(c, m.label).FontSize(13).SingleLine().MaxWidth(320).Padding(0, 6)
-				components.IconButton(c, lucide.ChevronRight(), "Later change", components.IconButtonPlain).
-					Disabled(m.back == 0).OnClick(func() { s.compareStep(m.back - 1) })
-				components.IconButton(c, lucide.X(), "Close comparison", components.IconButtonPlain).OnClick(m.stop)
+				Label("Compare " + layerName + " with before")
+			// The comparison covers the canvas under it, which still pans and zooms.
+			cmp.OnScroll(func(ev ui.ScrollEvent) bool {
+				v := covered()
+				ev.X, ev.Y = ev.X+v.x0, ev.Y+v.y0
+				return a.canvasScroll(ev)
+			}).OnPinch(func(pc ui.Pinch) {
+				v := covered()
+				pc.X, pc.Y = pc.X+v.x0, pc.Y+v.y0
+				a.canvasPinch(pc)
+			}).Style(style.Position(style.Absolute), style.Radius(0), style.Background(p.canvas),
+				style.Dynamic(live(func() style.Attr {
+					v := covered()
+					return style.Of(style.Left(v.x0), style.Top(v.y0), style.Width(v.x1-v.x0), style.Height(v.y1-v.y0))
+				})))
+		})
+		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(16), style.Justify(style.Center)).PassThrough(true).Children(func() {
+			ui.Row().Style(style.Height(40), style.Padding(3), style.Gap(2), style.Align(style.Center), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(10)).Children(func() {
+				components.IconButton(lucide.ChevronLeft(), "Earlier change", components.IconButtonPlain).
+					Disabled(live(func() bool { return m.back+1 >= s.compareSteps() })).OnClick(func() { s.compareStep(m.back + 1) })
+				ui.Text(live(func() string { return m.label })).Style(style.FontSize(13), style.SingleLine(true), style.MaxWidth(320), style.Padding(0, 6))
+				components.IconButton(lucide.ChevronRight(), "Later change", components.IconButtonPlain).
+					Disabled(live(func() bool { return m.back == 0 })).OnClick(func() { s.compareStep(m.back - 1) })
+				components.IconButton(lucide.X(), "Close comparison", components.IconButtonPlain).OnClick(m.stop)
 			})
 		})
 	})

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -138,138 +139,190 @@ func (l *projectLibraries) acceptProposals(lib projects.VendoredLibrary, systemP
 	l.bindTokens(lib, systemPath, targets)
 }
 
-// bindingEditorView is the expandable binding editor of one vendored library.
-func (d *dashboard) bindingEditorView(c *ui.Context, p projects.Project, lib projects.VendoredLibrary) {
-	colors := appPalette(c)
+// bindingRow is one contract token of a library as the binding editor shows it.
+type bindingRow struct {
+	token            ble.ContractToken
+	binding          ble.TokenBinding
+	bound, isLiteral bool
+	choice           string
+	options          []string
+	summary, issue   string
+	swatch           string // hex of a colour token that resolves, else empty
+	noTokens         bool   // the design system has no token of the right type
+}
+
+// bindingView is what a library's binding editor shows.
+type bindingView struct {
+	systems   []string
+	path      string
+	title     string
+	empty     bool
+	err       string
+	proposals []ble.BindingProposal
+	rows      []bindingRow
+}
+
+// bindingSnapshot reads what the binding editor of lib shows, or false while
+// the library cannot be read.
+func (d *dashboard) bindingSnapshot(p projects.Project, lib projects.VendoredLibrary) (bindingView, bool) {
 	b := &d.projectLibs.bind
 	b.refreshSystems(p)
 	doc := b.doc(lib)
 	if doc == nil {
-		return
+		return bindingView{}, false
 	}
 	meta := doc.ComponentLibrary()
 	path := b.systemPath(lib, doc)
-	ui.Column(c.Key("bindings-"+lib.Slug)).FillWidth().Gap(10).Padding(12).Radius(8).Background(colors.panel).Border(1, colors.border).Children(func() {
-		if len(b.systems) == 0 {
-			components.Text(c, "This project has no design system. Create one, then bind this library's tokens to it.").Wrap().FontSize(12).TextColor(colors.muted)
-		} else {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Text(c, "Design system").FontSize(12).TextColor(colors.muted)
-				names := make([]string, len(b.systems))
-				byName := map[string]string{}
-				for i, s := range b.systems {
-					names[i], byName[s.Name] = s.Name, ble.CanonicalDocumentPath(s.Path)
+	var system *ble.Document
+	if path != "" {
+		system, _ = ble.OpenBindingSystem(path)
+	}
+	view := bindingView{path: path, title: b.systemTitle(path), empty: len(meta.Contract) == 0, err: b.err, proposals: b.proposals[lib.Slug]}
+	for _, s := range b.systems {
+		view.systems = append(view.systems, s.Name)
+	}
+	alias := ""
+	if meta.BindingImport != nil {
+		alias = meta.BindingImport.Alias
+	}
+	for _, token := range meta.Contract {
+		binding, bound := meta.Bindings[token.Name]
+		current, isToken := binding.BoundToken(alias)
+		row := bindingRow{token: token, binding: binding, bound: bound, isLiteral: bound && !isToken, choice: libraryDefaultChoice, issue: doc.BindingIssue(token.Name)}
+		if isToken {
+			row.choice = current
+		}
+		if system != nil {
+			for _, name := range slices.Sorted(maps.Keys(system.Variables)) {
+				if system.Variables[name].Type == token.Type && system.DesignSystem().Tokens[name].RenamedTo == "" {
+					row.options = append(row.options, name)
 				}
-				choiceSelect(c, "Design system for "+lib.Name, b.systemTitle(path), names, func(name string) {
-					if b.system == nil {
-						b.system = map[string]string{}
-					}
-					b.system[lib.Slug] = byName[name]
-				})
-				components.Button(c, "Auto-match", components.ButtonSecondary).Label("Auto-match " + lib.Name).Disabled(path == "").
-					Tooltip("Propose bindings for the unbound tokens by name").OnClick(func() { d.projectLibs.autoMatch(lib, doc, path) })
-			})
+			}
 		}
-		d.proposalsView(c, lib, path)
-		var system *ble.Document
-		if path != "" {
-			system, _ = ble.OpenBindingSystem(path)
+		if isToken && !slices.Contains(row.options, current) {
+			row.options = append(row.options, current) // keep a missing token visible
 		}
-		if len(meta.Contract) == 0 {
-			components.Text(c, "This library's contract is empty; it needs nothing from a design system.").Wrap().FontSize(12).TextColor(colors.muted)
+		row.options = append([]string{libraryDefaultChoice}, row.options...)
+		row.noTokens = system != nil && len(row.options) == 1 && !bound
+		row.summary = bindingSummary(token, bound, isToken, current, doc)
+		if value, err := doc.Eval("$"+token.Name, nil); err == nil {
+			if hex, _ := value.(string); token.Type == "color" && strings.HasPrefix(hex, "#") && (len(hex) == 7 || len(hex) == 9) {
+				row.swatch = hex
+			}
 		}
-		for _, token := range meta.Contract {
-			d.bindingRow(c, lib, doc, system, path, token)
-		}
-		if b.err != "" {
-			components.Text(c, b.err).Wrap().FontSize(12).TextColor(c.Theme().Danger)
+		view.rows = append(view.rows, row)
+	}
+	return view, true
+}
+
+// bindingEditorView is the expandable binding editor of one vendored library.
+// It is made again when what it shows changes, not as a literal is typed.
+func (d *dashboard) bindingEditorView(p projects.Project, lib projects.VendoredLibrary) {
+	ui.DynamicOn(live(func() string {
+		view, _ := d.bindingSnapshot(p, lib)
+		return fmt.Sprintf("%+v", view)
+	}), func(string) {
+		if view, ok := d.bindingSnapshot(p, lib); ok {
+			d.bindingEditorBody(p, lib, view)
 		}
 	})
 }
 
-func (d *dashboard) proposalsView(c *ui.Context, lib projects.VendoredLibrary, path string) {
+func (d *dashboard) bindingEditorBody(p projects.Project, lib projects.VendoredLibrary, view bindingView) {
+	colors := appPalette()
 	b := &d.projectLibs.bind
-	proposals := b.proposals[lib.Slug]
+	ui.Column().Key("bindings-"+lib.Slug).Style(style.Width(style.Fill), style.Gap(10), style.Padding(12), style.Radius(8), style.Background(colors.panel), style.BorderWidth(1), style.BorderColor(colors.border)).Children(func() {
+		if len(view.systems) == 0 {
+			components.Text("This project has no design system. Create one, then bind this library's tokens to it.").Style(style.FontSize(12), style.TextColor(colors.muted))
+		} else {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+				components.Text("Design system").Style(style.FontSize(12), style.TextColor(colors.muted))
+				byName := map[string]string{}
+				for _, s := range b.systems {
+					byName[s.Name] = ble.CanonicalDocumentPath(s.Path)
+				}
+				choiceSelect("Design system for "+lib.Name, func() string { return view.title }, view.systems, func(name string) {
+					if b.system == nil {
+						b.system = map[string]string{}
+					}
+					b.system[lib.Slug] = byName[name]
+				}, 140)
+				components.Button("Auto-match", components.ButtonSecondary).Label("Auto-match " + lib.Name).Disabled(view.path == "").
+					Tooltip("Propose bindings for the unbound tokens by name").OnClick(func() { d.projectLibs.autoMatch(lib, b.doc(lib), view.path) })
+			})
+		}
+		d.proposalsView(lib, view.path, view.proposals)
+		if view.empty {
+			components.Text("This library's contract is empty; it needs nothing from a design system.").Style(style.FontSize(12), style.TextColor(colors.muted))
+		}
+		for _, row := range view.rows {
+			d.bindingRow(lib, view.path, row)
+		}
+		if view.err != "" {
+			components.Text(view.err).Style(style.FontSize(12), style.TextColor(style.Palette.Danger))
+		}
+	})
+}
+
+func (d *dashboard) proposalsView(lib projects.VendoredLibrary, path string, proposals []ble.BindingProposal) {
+	b := &d.projectLibs.bind
 	if len(proposals) == 0 {
 		return
 	}
-	colors := appPalette(c)
-	ui.Column(c.Key("proposals-" + lib.Slug)).FillWidth().Gap(6).Padding(10).Radius(6).Background(colors.raised).Children(func() {
-		components.Text(c, "Proposed matches. Nothing is bound until you accept.").FontSize(12).Bold()
+	colors := appPalette()
+	ui.Column().Key("proposals-"+lib.Slug).Style(style.Width(style.Fill), style.Gap(6), style.Padding(10), style.Radius(6), style.Background(colors.raised)).Children(func() {
+		components.Text("Proposed matches. Nothing is bound until you accept.").Style(style.FontSize(12), style.FontWeight(style.Bold))
 		for _, pr := range proposals {
 			why := "same name"
 			if pr.Reason == "alias" {
 				why = "similar name"
 			}
-			ui.Row(c.Key("proposal-" + pr.Contract)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Text(c, fmt.Sprintf("$%s  →  %s", pr.Contract, pr.Token)).Grow(1).SingleLine()
-				components.Text(c, why).FontSize(11).TextColor(colors.muted)
-				components.Button(c, "Accept", components.ButtonSecondary).Label("Accept " + pr.Contract + " to " + pr.Token).OnClick(func() {
+			ui.Row().Key("proposal-"+pr.Contract).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+				components.Text(fmt.Sprintf("$%s  →  %s", pr.Contract, pr.Token)).Style(style.Grow(1), style.SingleLine(true))
+				components.Text(why).Style(style.FontSize(11), style.TextColor(colors.muted))
+				components.Button("Accept", components.ButtonSecondary).Label("Accept " + pr.Contract + " to " + pr.Token).OnClick(func() {
 					d.projectLibs.acceptProposals(lib, path, []ble.BindingProposal{pr})
 				})
 			})
 		}
-		ui.Row(c).Gap(8).Children(func() {
-			components.Button(c, "Accept all", components.ButtonPrimary).OnClick(func() { d.projectLibs.acceptProposals(lib, path, proposals) })
-			components.Button(c, "Dismiss", components.ButtonGhost).OnClick(func() { delete(b.proposals, lib.Slug) })
+		ui.Row().Style(style.Gap(8)).Children(func() {
+			components.Button("Accept all", components.ButtonPrimary).OnClick(func() { d.projectLibs.acceptProposals(lib, path, proposals) })
+			components.Button("Dismiss", components.ButtonGhost).OnClick(func() { delete(b.proposals, lib.Slug) })
 		})
 	})
 }
 
-func (d *dashboard) bindingRow(c *ui.Context, lib projects.VendoredLibrary, doc, system *ble.Document, path string, token ble.ContractToken) {
-	colors := appPalette(c)
-	meta := doc.ComponentLibrary()
-	binding, bound := meta.Bindings[token.Name]
-	alias := ""
-	if meta.BindingImport != nil {
-		alias = meta.BindingImport.Alias
-	}
-	current, isToken := binding.BoundToken(alias)
-	choice := libraryDefaultChoice
-	if isToken {
-		choice = current
-	}
-	var options []string
-	if system != nil {
-		for _, name := range slices.Sorted(maps.Keys(system.Variables)) {
-			if system.Variables[name].Type == token.Type && system.DesignSystem().Tokens[name].RenamedTo == "" {
-				options = append(options, name)
-			}
-		}
-	}
-	if isToken && !slices.Contains(options, current) {
-		options = append(options, current) // keep a missing token visible
-	}
-	options = append([]string{libraryDefaultChoice}, options...)
-	issue := doc.BindingIssue(token.Name)
+func (d *dashboard) bindingRow(lib projects.VendoredLibrary, path string, row bindingRow) {
+	colors := appPalette()
+	token := row.token
 	key := lib.Slug + "/" + token.Name
-	ui.Column(c.Key("binding-" + key)).FillWidth().Gap(4).Children(func() {
-		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-			bindingPreview(c, doc, token)
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				components.Text(c, "$"+token.Name).Bold().SingleLine()
-				components.Text(c, bindingSummary(token, bound, isToken, current, doc)).FontSize(11).TextColor(colors.muted).SingleLine()
+	ui.Column().Key("binding-"+key).Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Center)).Children(func() {
+			bindingPreview(row.swatch)
+			ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+				components.Text("$"+token.Name).Style(style.FontWeight(style.Bold), style.SingleLine(true))
+				components.Text(row.summary).Style(style.FontSize(11), style.TextColor(colors.muted), style.SingleLine(true))
 			})
-			choiceSelect(c, "Bind "+token.Name+" in "+lib.Name, choice, options, func(value string) {
+			choiceSelect("Bind "+token.Name+" in "+lib.Name, func() string { return row.choice }, row.options, func(value string) {
 				if value == libraryDefaultChoice {
-					if bound {
+					if row.bound {
 						d.projectLibs.unbindToken(lib, token.Name)
 					}
 					return
 				}
 				d.projectLibs.bindTokens(lib, path, map[string]ble.BindingTarget{token.Name: {Token: value}})
-			})
-			d.literalBox(c, lib, path, token, key, binding, bound && !isToken)
+			}, 140)
+			d.literalBox(lib, path, token, key, row.binding, row.isLiteral)
 		})
-		if issue != "" {
-			components.Text(c, issue).Wrap().FontSize(11).TextColor(c.Theme().Warning)
-		} else if system != nil && len(options) == 1 && !bound {
-			components.Text(c, fmt.Sprintf("The design system has no %s token for this.", token.Type)).FontSize(11).TextColor(colors.muted)
+		if row.issue != "" {
+			components.Text(row.issue).Style(style.FontSize(11), style.TextColor(style.Palette.Warning))
+		} else if row.noTokens {
+			components.Text(fmt.Sprintf("The design system has no %s token for this.", token.Type)).Style(style.FontSize(11), style.TextColor(colors.muted))
 		}
 	})
 }
 
-func (d *dashboard) literalBox(c *ui.Context, lib projects.VendoredLibrary, path string, token ble.ContractToken, key string, binding ble.TokenBinding, isLiteral bool) {
+func (d *dashboard) literalBox(lib projects.VendoredLibrary, path string, token ble.ContractToken, key string, binding ble.TokenBinding, isLiteral bool) {
 	b := &d.projectLibs.bind
 	if b.literals == nil {
 		b.literals = map[string]*string{}
@@ -283,13 +336,12 @@ func (d *dashboard) literalBox(c *ui.Context, lib projects.VendoredLibrary, path
 		draft = &text
 		b.literals[key] = draft
 	}
-	box := components.TextBox(c, draft, components.TextBoxOptions{}).Label("Literal for " + token.Name + " in " + lib.Name).Placeholder("or a literal").Width(110)
-	box.OnSubmit(func() {
+	components.TextBox(bound(func() string { return *draft }, func(v string) { *draft = v }), components.TextBoxOptions{}).Label("Literal for " + token.Name + " in " + lib.Name).Placeholder("or a literal").OnSubmit(func() {
 		if strings.TrimSpace(*draft) == "" {
 			return
 		}
 		d.projectLibs.bindTokens(lib, path, map[string]ble.BindingTarget{token.Name: {Literal: *draft}})
-	})
+	}).Style(style.Width(110))
 }
 
 func bindingSummary(token ble.ContractToken, bound, isToken bool, current string, doc *ble.Document) string {
@@ -307,29 +359,24 @@ func bindingSummary(token ble.ContractToken, bound, isToken bool, current string
 	return fmt.Sprintf("%s · %s · %v", token.Type, state, value)
 }
 
-// bindingPreview is a swatch for a colour token and a type tag otherwise.
-func bindingPreview(c *ui.Context, doc *ble.Document, token ble.ContractToken) {
-	colors := appPalette(c)
-	value, err := doc.Eval("$"+token.Name, nil)
-	hex, _ := value.(string)
-	if err == nil && token.Type == "color" && strings.HasPrefix(hex, "#") && (len(hex) == 7 || len(hex) == 9) {
-		ui.Box(c).Width(22).Height(22).Radius(5).Background(ui.Hex(hex)).Border(1, colors.border)
-		return
+// bindingPreview is a swatch for a colour token and a plain tile otherwise.
+func bindingPreview(hex string) {
+	colors := appPalette()
+	fill := colors.raised
+	if hex != "" {
+		fill = style.Hex(hex)
 	}
-	ui.Box(c).Width(22).Height(22).Radius(5).Background(colors.raised).Border(1, colors.border)
+	ui.Box().Style(style.Width(22), style.Height(22), style.Radius(5), style.Background(fill), style.BorderWidth(1), style.BorderColor(colors.border))
 }
 
 // choiceSelect is a drop-down of options that calls set when the person picks
 // another one.
-func choiceSelect(c *ui.Context, label, value string, options []string, set func(string)) {
-	sel := components.Select(c, &value)
-	sel.Trigger.Label(label).MinWidth(140).Children(func() { components.Text(c, value).SingleLine() })
+func choiceSelect(label string, value func() string, options []string, set func(string), minWidth float32) {
+	sel := components.Select(bound(value, set))
+	sel.Trigger.Style(style.MinWidth(minWidth)).Label(label).Children(func() { ui.Text(live(value)).Style(style.SingleLine(true)) })
 	sel.Popup(func(_ ui.Element) {
 		for _, option := range options {
-			sel.Item(option).Label(option).Children(func() { components.Text(c, option).SingleLine() })
+			sel.Item(option).Label(option).Children(func() { components.Text(option).Style(style.SingleLine(true)) })
 		}
 	})
-	if sel.Trigger.Changed() {
-		set(value)
-	}
 }

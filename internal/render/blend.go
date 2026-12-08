@@ -190,7 +190,7 @@ func (st *drawState) blendedPaint(p *ui.Painter, e *ble.Expanded, stage int, are
 	layer := st.layerCanvas(e, stage, w, h)
 	layer.Draw(p, func(cp *ui.Painter) {
 		to := ui.Scaling(float32(q), float32(q)).Then(ui.Translation(-area.X*float32(q), -area.Y*float32(q)))
-		cp.Transform(to, 0, 0, func() { draw(cp) })
+		cp.Transform(to.Around(0, 0), func() { draw(cp) })
 	})
 	shown := ui.Rect{X: area.X, Y: area.Y, W: float32(float64(w) / q), H: float32(float64(h) / q)}
 	blendPass.Draw(p, shown, shader.Options{

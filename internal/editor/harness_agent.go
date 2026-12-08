@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -28,8 +29,8 @@ import (
 // (the usage popover open, for an agent that reports cost and context, and for
 // one that reports tokens only), "levels" (model menu open, the agent
 // reports reasoning levels) or "models" (model menu open, models only).
-func HarnessAgentSidebar(state string) func(string) (func(*ui.Context), func(), error) {
-	return func(fixtures string) (func(*ui.Context), func(), error) {
+func HarnessAgentSidebar(state string) func(string) (func(), func(), error) {
+	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessAgentPanel(fixtures)
 		if err != nil {
 			return nil, nil, err
@@ -107,10 +108,9 @@ func HarnessAgentSidebar(state string) func(string) (func(*ui.Context), func(), 
 			p.options.DefaultModel = "haiku"
 			p.modelOpen, p.modelFocus, p.modelCursor = true, true, -1
 		}
-		view := func(c *ui.Context) {
-			applyAppearance(c)
-			ui.Row(c).Fill().Background(appPalette(c).bg).Children(func() { a.sidebar(c) })
-		}
+		view := inWindow(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.sidebar() })
+		})
 		return view, cleanup, nil
 	}
 }

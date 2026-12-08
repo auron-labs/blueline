@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -26,7 +28,7 @@ type colorUse struct {
 
 type colorGroup struct {
 	token string // the bound token's name, empty for a literal colour
-	color ui.Color
+	color style.Color
 	uses  []colorUse
 }
 
@@ -196,41 +198,78 @@ func (s *canvas) literalColor(u colorUse) any {
 // selectionColorsSection lists the colours used in the selection when there
 // are several. A literal colour is changed in place, and a token-bound one
 // keeps its token until the person unlinks or rebinds it.
-func (a *editorApp) selectionColorsSection(c *ui.Context, sel []*ble.Expanded) {
+func (a *editorApp) selectionColorsSection(sel []*ble.Expanded) {
 	s := a.cv
-	groups := s.selectionColors(sel)
-	if len(groups) < 2 {
-		return
+	groups := func() []colorGroup {
+		cur := make([]*ble.Expanded, len(sel))
+		for i, e := range sel {
+			cur[i] = a.fresh(e)
+		}
+		return s.selectionColors(cur)
 	}
-	p := appPalette(c)
-	inspectorSectionSummary(c, "Selection colors", strconv.Itoa(len(groups)), func() {
-		ui.Scroll(c.Key("selection-colors")).FillWidth().MaxHeight(240).Gap(8).Children(func() {
-			for _, g := range groups {
-				id := g.uses[0].id
-				label := colorHex(g.color) + " colors"
-				if g.token != "" {
-					label = "$" + g.token + " colors"
+	// The section is made again as colours join or leave groups, not as a
+	// group's own colour changes, so a colour picker stays open while it is
+	// dragged.
+	ui.DynamicOn(live(func() string {
+		gs := groups()
+		if len(gs) < 2 {
+			return ""
+		}
+		var b strings.Builder
+		for _, g := range gs {
+			fmt.Fprintf(&b, "%s,%s,%d;", g.uses[0].id, g.token, len(g.uses))
+		}
+		return b.String()
+	}), func(structure string) {
+		if structure == "" {
+			return
+		}
+		p := appPalette()
+		// group is the group a row stands for, found again by its id as the
+		// colours change.
+		group := func(id string) (colorGroup, bool) {
+			for _, g := range groups() {
+				if g.uses[0].id == id {
+					return g, true
 				}
-				cell := inspectorCell(c, "selcolor-"+id, colorRowHigh).FillWidth()
-				cell.Children(func() {
-					if g.token != "" {
-						ui.Box(c).Width(18).Height(18).Radius(4).Border(1, p.border).Background(g.color)
-						components.Text(c, tokenName(g.token)).Label("Bound colors to $" + g.token).Tooltip("$" + g.token).Grow(1).MinWidth(0).SingleLine()
-					} else {
-						col := g.color
-						ui.ColorWell(c.Key("well"), &col).Label("Recolor " + colorHex(g.color)).Width(18).Height(18).OnChange(func() {
-							s.WS.Coalesce("selection-color:" + id)
-							hex := colorHex(col)
-							a.showError(s.recolor("Set colors", g.uses, func(colorUse) any { return hex }))
-						})
-						components.Text(c, colorHex(g.color)).Grow(1).MinWidth(0).SingleLine()
-					}
-					components.Text(c, strconv.Itoa(len(g.uses))).Label(fmt.Sprintf("%d uses", len(g.uses))).FontSize(12).TextColor(p.muted)
-					tokenControls(c, s.Doc, cell, label, "color", g.token != "", false,
-						func(ref string) { a.showError(s.recolor("Bind colors", g.uses, func(colorUse) any { return ref })) },
-						func() { a.showError(s.recolor("Unlink colors", g.uses, s.literalColor)) })
-				})
 			}
+			return colorGroup{}, false
+		}
+		inspectorSectionSummary("Selection colors", strconv.Itoa(len(groups())), func() {
+			ui.ScrollView().Key("selection-colors").Style(style.Width(style.Fill), style.MaxHeight(240), style.Gap(8)).Children(func() {
+				for _, g := range groups() {
+					id := g.uses[0].id
+					token := g.token
+					uses := func() []colorUse {
+						g, _ := group(id)
+						return g.uses
+					}
+					label := colorHex(g.color) + " colors"
+					if token != "" {
+						label = "$" + token + " colors"
+					}
+					cell := inspectorCell("selcolor-"+id, colorRowHigh).Style(style.Width(style.Fill))
+					cell.Children(func() {
+						if token != "" {
+							ui.Box().Style(style.Width(18), style.Height(18), style.Radius(4), style.BorderWidth(1), style.BorderColor(p.border),
+								style.Background(live(func() style.Color { g, _ := group(id); return g.color })))
+							components.Text(tokenName(token)).Label("Bound colors to $"+token).Tooltip("$"+token).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+						} else {
+							col := bound(func() style.Color { g, _ := group(id); return g.color }, func(c style.Color) {
+								s.WS.Coalesce("selection-color:" + id)
+								hex := colorHex(c)
+								a.showError(s.recolor("Set colors", uses(), func(colorUse) any { return hex }))
+							})
+							ui.ColorWell(col).Key("well").Label(live(func() string { g, _ := group(id); return "Recolor " + colorHex(g.color) })).Style(style.Width(18), style.Height(18))
+							ui.Text(live(func() string { g, _ := group(id); return colorHex(g.color) })).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+						}
+						components.Text(strconv.Itoa(len(g.uses))).Label(fmt.Sprintf("%d uses", len(g.uses))).Style(style.FontSize(12), style.TextColor(p.muted))
+						tokenControls(s.Doc, cell, label, "color", token != "", false,
+							func(ref string) { a.showError(s.recolor("Bind colors", uses(), func(colorUse) any { return ref })) },
+							func() { a.showError(s.recolor("Unlink colors", uses(), s.literalColor)) })
+					})
+				}
+			})
 		})
 	})
 }

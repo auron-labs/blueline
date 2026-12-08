@@ -265,8 +265,8 @@ func TestCanvasShowsDocumentChanges(t *testing.T) {
 	a := &editorApp{doc: &harnessDocument{}, cv: s}
 	s.showLayers, s.showInspector = false, false
 	s.fitPending = false // sample a pixel at the 100% viewport
-	tt := ui.NewTester(a.view, 800, 600)
-	tt.Frame()
+	tt := newTester(a.view, 800, 600)
+	settle(tt)
 	bounds, ok := tt.Find("Design canvas")
 	if !ok {
 		t.Fatal("no canvas")
@@ -275,7 +275,7 @@ func TestCanvasShowsDocumentChanges(t *testing.T) {
 	before := tt.Image().RGBAAt(x, y)
 
 	_ = s.WS.EditSimple("Recolour", func(d *ble.Document) { d.FindLocal("badge").Set("fill", "#FF0000") })
-	tt.Frame()
+	settle(tt)
 	after := tt.Image().RGBAAt(x, y)
 	if after == before || after.R != 255 {
 		t.Fatalf("canvas pixel %v after edit, was %v", after, before)

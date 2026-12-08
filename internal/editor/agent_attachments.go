@@ -150,7 +150,7 @@ func (a *editorApp) attachAgentFiles() {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.attachAgentFiles", "editor")
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Attach files", Multiple: true})
-		win.Update(func() {
+		update(win, func() {
 			if a.panel().closed || a.panel().running {
 				return
 			}

@@ -8,8 +8,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 const commentsDoc = `{"version":"1","children":[
@@ -128,7 +126,7 @@ func TestCommentsPanelFiltersResolvesAndDeletes(t *testing.T) {
 		}
 	}
 	a := &editorApp{cv: s}
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := newTester(a.view, 1440, 900)
 	if err := tt.Click("Comments"); err != nil {
 		t.Fatal(err)
 	}

@@ -2,8 +2,6 @@ package editor
 
 import (
 	"testing"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 func TestHarnessViewsRenderSeededContent(t *testing.T) {
@@ -12,7 +10,7 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 	t.Cleanup(func() { appPrefs = before })
 	cases := []struct {
 		name  string
-		build func(string) (func(*ui.Context), func(), error)
+		build func(string) (func(), func(), error)
 		texts []string
 	}{
 		{"home", HarnessHome, []string{"Projects", "blueline", "Open · 2 files · agent running", "Libraries"}},
@@ -49,7 +47,7 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer cleanup()
-			tt := ui.NewTester(view, 1440, 900)
+			tt := newTester(view, 1440, 900)
 			for _, text := range tc.texts {
 				if !tt.HasText(text) {
 					t.Errorf("missing %q in %v", text, tt.Texts())
@@ -71,7 +69,7 @@ func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
 	seedCheckFindings(a.cv.Doc)
 	a.cv.InvalidateLayout()
 	a.inspectorTab = "Design"
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := newTester(a.view, 1440, 900)
 	undo := a.cv.WS.UndoDepth()
 
 	if err := tt.Click("Bind to token"); err != nil {
@@ -99,7 +97,7 @@ func TestHarnessMissingFontsSectionSelectsTheirLayers(t *testing.T) {
 	defer cleanup()
 	addMissingFontText(a.cv.Doc)
 	a.cv.InvalidateLayout()
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := newTester(a.view, 1440, 900)
 	if !tt.HasText("Missing fonts") || !tt.HasText("Nonexistent Sans · 1 layer") {
 		t.Fatalf("section missing in %v", tt.Texts())
 	}

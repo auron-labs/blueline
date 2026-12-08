@@ -17,6 +17,7 @@ import (
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -39,7 +40,7 @@ func (a *editorApp) askAgentPermission(ctx context.Context, update func(func()),
 		}
 		p.pending = append(p.pending, perm)
 		// Bring the card into view, even if the transcript was scrolled back.
-		p.conversation().scroll.Y = math.MaxFloat32
+		p.conversation().scrollState().ScrollTo(0, math.MaxFloat32)
 		a.notifyAgent("The agent needs your OK", request.Title)
 	})
 	select {
@@ -69,35 +70,46 @@ func (p *agentPanel) answer(perm *agentPermission, decision agent.Decision) {
 	}
 }
 
-func (a *editorApp) agentPermissionCard(c *ui.Context, colors agentPalette) {
+func (a *editorApp) agentPermissionCard(colors agentPalette) {
 	p := a.panel()
-	if len(p.pending) == 0 {
-		return
+	next := func() *agentPermission {
+		if len(p.pending) == 0 {
+			return nil
+		}
+		return p.pending[0]
 	}
-	perm := p.pending[0]
+	ui.DynamicOn(live(next), func(perm *agentPermission) {
+		if perm != nil {
+			a.permissionCard(colors, perm)
+		}
+	})
+}
+
+func (a *editorApp) permissionCard(colors agentPalette, perm *agentPermission) {
+	p := a.panel()
 	request := perm.request
-	ui.Column(c.Key("agent-permission")).FillWidth().Padding(12).Radius(10).Border(1, colors.outline).Background(colors.raised).Gap(12).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Size(6, 6).Radius(3).Background(colors.warning)
-			components.Text(c, "Needs your OK").FontSize(11).FontWeight(600).TextColor(colors.warning)
+	ui.Column().Key("agent-permission").Style(s.Width(s.Fill), s.Padding(12), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.outline), s.Background(colors.raised), s.Gap(12)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(colors.warning))
+			components.Text("Needs your OK").Style(s.FontSize(11), s.FontWeight(600), s.TextColor(colors.warning))
 			if request.Parent != "" {
-				ui.Spacer(c).Grow(1)
-				components.Icon(c, lucide.Bot()).Size(12, 12).TextColor(colors.muted)
-				components.Text(c, subagentLabel(p.live, request.Parent)).FontSize(12).TextColor(colors.secondary).SingleLine()
+				ui.Spacer().Style(s.Grow(1))
+				components.Icon(lucide.Bot()).Style(s.Width(12), s.Height(12), s.TextColor(colors.muted))
+				components.Text(subagentLabel(p.live, request.Parent)).Style(s.FontSize(12), s.TextColor(colors.secondary), s.SingleLine(true))
 			}
 		})
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			components.Text(c, request.Title).Wrap().FontSize(13).FontWeight(600).TextColor(colors.text)
+		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+			components.Text(request.Title).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(colors.text))
 			if request.Detail != "" {
-				components.Text(c, request.Detail).Font(monoFont).Wrap().FontSize(12).TextColor(colors.secondary)
+				components.Text(request.Detail).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.secondary))
 			}
 		})
-		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
-			components.Button(c, "Allow once", components.ButtonPrimary).Label("Allow once: "+request.Title).Height(28).Padding(0, 12).FontWeight(600).Background(colors.primary).Border(1, colors.primary).TextColor(colors.onPrimary).OnClick(func() { p.answer(perm, agent.AllowOnce) })
-			components.Button(c, "Deny", components.ButtonGhost).Label("Deny: "+request.Title).Height(28).Padding(0, 12).TextColor(colors.secondary).OnClick(func() { p.answer(perm, agent.Deny) })
-			ui.Spacer(c).Grow(1)
+		ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
+			components.Button("Allow once", components.ButtonPrimary).Label("Allow once: "+request.Title).Style(s.Height(28), s.Padding(0, 12), s.FontWeight(600), s.Background(colors.primary), s.BorderWidth(1), s.BorderColor(colors.primary), s.TextColor(colors.onPrimary)).OnClick(func() { p.answer(perm, agent.AllowOnce) })
+			components.Button("Deny", components.ButtonGhost).Label("Deny: "+request.Title).Style(s.Height(28), s.Padding(0, 12), s.TextColor(colors.secondary)).OnClick(func() { p.answer(perm, agent.Deny) })
+			ui.Spacer().Style(s.Grow(1))
 			if request.CanAlways {
-				components.Button(c, "Allow for this turn", components.ButtonGhost).Label("Always allow for this turn: "+request.Title).Height(28).Padding(0, 8).TextColor(colors.secondary).OnClick(func() { p.answer(perm, agent.AllowAlways) })
+				components.Button("Allow for this turn", components.ButtonGhost).Label("Always allow for this turn: "+request.Title).Style(s.Height(28), s.Padding(0, 8), s.TextColor(colors.secondary)).OnClick(func() { p.answer(perm, agent.AllowAlways) })
 			}
 		})
 	})

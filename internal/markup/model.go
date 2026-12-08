@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 
+	mygostyle "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -67,7 +68,7 @@ func (v cssVal) minus(f float64) string {
 type htmlColor struct {
 	Text    string
 	Token   string
-	Literal ui.Color
+	Literal mygostyle.Color
 }
 
 func (c htmlColor) val() cssVal { return cssVal{Text: c.Text, Token: c.Token} }
@@ -339,7 +340,7 @@ func (b *htmlBuilder) ink(n *ble.Node, t ble.Theme) htmlColor {
 			return c
 		}
 	}
-	def := ui.RGB(32, 36, 48)
+	def := mygostyle.RGB(32, 36, 48)
 	return htmlColor{Text: svgColor(def), Literal: def}
 }
 

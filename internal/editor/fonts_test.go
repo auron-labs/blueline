@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -101,9 +102,9 @@ func TestProjectTabMarksDesignsWithMissingFonts(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &harnessDocument{}, nav: editorNavigation{
 		projects: []projects.Project{project}, projectsLoaded: true, current: &project, designs: designs,
 	}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		applyAppearance(c)
-		ui.Column(c).Fill().Children(func() { a.projectPanel(c) })
+	tt := newTester(func() {
+		applyAppearance()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { a.projectPanel() })
 	}, 320, 700)
 	notice := "Missing fonts: Nonexistent Sans. Used by 1 design; fallbacks are shown instead."
 	if !tt.HasText(notice) {

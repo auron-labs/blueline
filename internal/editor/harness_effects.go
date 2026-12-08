@@ -4,8 +4,6 @@ package editor
 
 import (
 	"blueline/internal/ble"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 const harnessEffectsNode = "glass"
@@ -35,7 +33,7 @@ func harnessEffectsDocument(doc *ble.Document) {
 
 // HarnessEffects builds the editor on a glass card with a drop shadow and a
 // background blur over striped colour, next to a layer-blurred orb.
-func HarnessEffects(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessEffects(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessEffectsDocument, func(cv *canvas) {
 		cv.Sel = []string{harnessEffectsNode}
 		cv.effectFocusFor(cv.FindPath(harnessEffectsNode))
@@ -44,5 +42,5 @@ func HarnessEffects(fixtures string) (view func(*ui.Context), cleanup func(), er
 	if err != nil {
 		return nil, nil, err
 	}
-	return a.view, cleanup, nil
+	return inWindow(a.view), cleanup, nil
 }

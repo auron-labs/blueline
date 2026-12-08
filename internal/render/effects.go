@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/auron-labs/mygo/plugins/glass"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 	"github.com/auron-labs/mygo/ui/shader"
 )
@@ -68,7 +69,7 @@ func (st *drawState) effects(p *ui.Painter, e *ble.Expanded, r ui.Rect, t ble.Th
 			blur := float64(st.px(st.effectNum(m["blur"], t)))
 			c, ok := EvalColor(st.d, cmp.Or(m["color"], "#00000040"), t)
 			if !ok {
-				c = ui.RGBA(0, 0, 0, 0.2510)
+				c = s.RGBA(0, 0, 0, 0.2510)
 			}
 			if inner {
 				st.innerShadow(p, r, float32(radius), float32(ox), float32(oy), float32(blur), WithAlpha(c, opacity))
@@ -82,7 +83,7 @@ func (st *drawState) effects(p *ui.Painter, e *ble.Expanded, r ui.Rect, t ble.Th
 			}
 		case ble.EffectShader:
 			if inner {
-				p.StrokeDashed(r, ui.RGBA(120, 90, 240, 0.4706), float32(radius), st.px(1))
+				p.StrokeDashed(r, s.RGBA(120, 90, 240, 0.4706), float32(radius), st.px(1))
 			}
 		}
 	}
@@ -173,7 +174,7 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *ble.Expanded, sigma float64,
 	box := st.boxes[e]
 	t := st.themeAt(e)
 	source.Draw(p, func(cp *ui.Painter) {
-		cp.Transform(ui.Translation(-float32(area.X*k), -float32(area.Y*k)), 0, 0, func() {
+		cp.Transform(ui.Translation(-float32(area.X*k), -float32(area.Y*k)).Around(0, 0), func() {
 			nested.content(cp, e, box, t, 1)
 		})
 	})
@@ -184,9 +185,9 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *ble.Expanded, sigma float64,
 	result.Draw(p, func(cp *ui.Painter) {
 		blurPass.Draw(cp, full, shader.Options{Images: [4]*ui.Bitmap{across.Bitmap()}, Uniforms: map[string]any{"Dir": []float32{0, 1}, "Sigma": sigmaPx}})
 	})
-	var tint ui.Color
+	var tint s.Color
 	if opacity < 1 {
-		tint = ui.RGBA(255, 255, 255, opacity)
+		tint = s.RGBA(255, 255, 255, opacity)
 	}
 	p.ImageRegion(result.Bitmap(), ui.Rect{}, ui.Rect{X: st.px(area.X), Y: st.px(area.Y), W: st.px(float64(w) / k), H: st.px(float64(h) / k)}, ui.ImageOptions{Tint: tint})
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/auron-labs/mygo"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -40,9 +41,9 @@ func TestDocumentStateStatus(t *testing.T) {
 
 func TestNavigationStandalone(t *testing.T) {
 	a := &editorApp{nav: editorNavigation{projects: []projects.Project{{Name: "Actual project", Path: "/work/actual"}}}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		applyAppearance(c)
-		ui.Column(c).Fill().Children(func() { a.projectNavigation(c); a.projectFooter(c) })
+	tt := newTester(func() {
+		applyAppearance()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.projectNavigation(); a.projectFooter() })
 	}, 900, 500)
 	if !tt.HasText("This document is outside a registered project.") {
 		t.Fatalf("standalone context missing: %v", tt.Texts())

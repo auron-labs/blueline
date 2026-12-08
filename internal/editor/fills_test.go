@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -40,14 +41,14 @@ func fillJSON(t *testing.T, s *canvas, id string) string {
 func inspect(s *canvas, id string) *ui.Tester {
 	s.Sel = []string{id}
 	a := &editorApp{cv: s}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newTester(func() {
 		s.InvalidateLayout()
-		ui.Scroll(c).Width(288).FillHeight().Padding(16).Gap(12).Children(func() {
-			a.addFillButton(c, s.FindPath(id))
-			a.fillSection(c, s.FindPath(id))
+		ui.ScrollView().Style(style.Width(288), style.Height(style.Fill), style.Padding(16), style.Gap(12)).Children(func() {
+			a.addFillButton(s.FindPath(id))
+			a.fillSection(s.FindPath(id))
 		})
 	}, 288, 900)
-	tt.Frame()
+	settle(tt)
 	return tt
 }
 
@@ -72,7 +73,7 @@ func TestFillListEditsAreOneUndoStepEach(t *testing.T) {
 		if err := tt.Click(step.click); err != nil {
 			t.Fatalf("%s: %v", step.click, err)
 		}
-		tt.Frame()
+		settle(tt)
 		if got := fillJSON(t, s, "box"); got != step.want {
 			t.Errorf("after %q: %s, want %s", step.click, got, step.want)
 		}
@@ -112,7 +113,7 @@ func TestTokenBoundFillColourKeepsItsBinding(t *testing.T) {
 	s := newCanvas(doc)
 	tt := inspect(s, "box")
 	s.fillFocus.index = 0
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("$brand") {
 		t.Errorf("the bound colour is not shown as a token: %v", tt.Texts())
 	}
@@ -335,7 +336,7 @@ func TestCropDragScalesFromTheOppositeCorner(t *testing.T) {
 func TestCropModeEndsOnEscapeAndOnClickingAway(t *testing.T) {
 	s := fillsSession(t)
 	focusCrop(s)
-	s.key(nil, ui.InputEvent{Key: ui.KeyEscape})
+	s.key(ui.InputEvent{Key: ui.KeyEscape})
 	if s.crop.active() {
 		t.Error("Esc left crop mode on")
 	}

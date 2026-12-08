@@ -15,8 +15,8 @@ func TestToDosTabShowsAndEditsTheProjectsList(t *testing.T) {
 	defer cleanup()
 	root := a.nav.current.Path
 	a.inspectorTab = "To Dos"
-	tt := ui.NewTester(a.view, 1440, 900)
-	tt.Frame()
+	tt := newTester(a.view, 1440, 900)
+	settle(tt)
 	if !tt.HasText("0 open · 0 done") {
 		t.Fatalf("empty list: %v", tt.Texts())
 	}
@@ -26,7 +26,7 @@ func TestToDosTabShowsAndEditsTheProjectsList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("Replace hero image") || !tt.HasText("Home · Hero") || !tt.HasText("1 open · 0 done") {
 		t.Fatalf("task added by an agent: %v", tt.Texts())
 	}
@@ -34,7 +34,7 @@ func TestToDosTabShowsAndEditsTheProjectsList(t *testing.T) {
 	if err := tt.Click("Mark done: Replace hero image"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	if file, _ := todos.Load(root); !file.Tasks[0].Done || !tt.HasText("0 open · 1 done") {
 		t.Fatalf("after ticking %s: %+v %v", task.ID, file, tt.Texts())
 	}
@@ -42,7 +42,7 @@ func TestToDosTabShowsAndEditsTheProjectsList(t *testing.T) {
 	if err := tt.Click("Remove: Replace hero image"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	if file, _ := todos.Load(root); len(file.Tasks) != 0 || tt.HasText("Replace hero image") {
 		t.Fatalf("after removing: %+v %v", file, tt.Texts())
 	}
@@ -55,15 +55,15 @@ func TestToDosTabAddsATaskForTheOpenDesign(t *testing.T) {
 	}
 	defer cleanup()
 	a.inspectorTab = "To Dos"
-	tt := ui.NewTester(a.view, 1440, 900)
-	tt.Frame()
+	tt := newTester(a.view, 1440, 900)
+	settle(tt)
 	if err := tt.Click("Add to do"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	tt.Type("Check contrast")
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	settle(tt)
 	file, err := todos.Load(a.nav.current.Path)
 	if err != nil || len(file.Tasks) != 1 {
 		t.Fatalf("saved list = %+v, %v", file, err)
@@ -81,8 +81,8 @@ func TestDesignTabCountsFindingsInItsBadge(t *testing.T) {
 	defer cleanup()
 	seedCheckFindings(a.cv.Doc)
 	a.cv.InvalidateLayout()
-	tt := ui.NewTester(a.view, 1440, 900)
-	tt.Frame()
+	tt := newTester(a.view, 1440, 900)
+	settle(tt)
 	// The Properties tab is showing, and the badge counts both findings.
 	if !tt.HasText("Select a layer") && !tt.HasText("Layout") {
 		t.Fatalf("properties: %v", tt.Texts())
@@ -93,7 +93,7 @@ func TestDesignTabCountsFindingsInItsBadge(t *testing.T) {
 	if err := tt.Click("Design"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("Errors") || !tt.HasText("Warnings") {
 		t.Fatalf("design tab: %v", tt.Texts())
 	}

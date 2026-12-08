@@ -16,6 +16,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	mygostyle "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -29,16 +30,16 @@ func (st *drawState) textSpan(n *ble.Node, t ble.Theme, content string) ui.Span 
 	ls, _ := st.d.EvalNum(n, "letterSpacing", t)
 	underline, _ := st.d.EvalBool(n, "underline", t)
 	strike, _ := st.d.EvalBool(n, "strikethrough", t)
-	c := ui.RGB(32, 36, 48)
+	c := mygostyle.RGB(32, 36, 48)
 	if list := enabledFills(n); len(list) == 1 {
 		if solid, ok := EvalColor(st.d, list[0], t); ok {
 			c = solid
 		}
 	}
 	return ui.Span{
-		Text: content, Font: fonts.Stack(family), Size: float32(fs), Weight: weight,
-		Italic: italic, Color: c, Underline: underline,
-		Strikethrough: strike, LetterSpacing: float32(ls),
+		Text: content, Style: mygostyle.Of(mygostyle.Font(fonts.Stack(family)), mygostyle.FontSize(float32(fs)), mygostyle.FontWeight(mygostyle.Weight(weight)),
+			mygostyle.Italic(italic), mygostyle.TextColor(c), mygostyle.Underline(underline),
+			mygostyle.Strikethrough(strike), mygostyle.LetterSpacing(float32(ls))),
 	}
 }
 
@@ -74,7 +75,7 @@ func (st *drawState) text(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Th
 	}
 	st.textStyle(e, s)
 	span := s.span
-	span.Color = WithAlpha(span.Color, opacity)
+	span.Style = mygostyle.Of(span.Style, mygostyle.TextColor(WithAlpha(mygostyle.Resolve(span.Style).TextColor(), opacity)))
 	pl := st.placeText(p, n, box, t, span)
 	if s.inkPaint {
 		st.paintedText(p, e, box, t, opacity, span, pl)
@@ -97,12 +98,12 @@ type textPlacement struct {
 // height with the glyphs centred in it; unset keeps the font's own line
 // height and returns no lines.
 func (st *drawState) measureSpan(p *ui.Painter, n *ble.Node, t ble.Theme, span ui.Span, wrap float32) (w, h float32, lines []textLine) {
-	OnSpanMetrics(p, span, func() { w, h = p.MeasureText(wrap, span) })
+	w, h = MeasureSpan(span, wrap)
 	lh, _ := st.d.EvalNum(n, "lineHeight", t)
 	if lh <= 0 {
 		return w, h, nil
 	}
-	box := float32(lh) * span.Size
+	box := float32(lh) * mygostyle.Resolve(span.Style).FontSize()
 	lines = append([]textLine(nil), cachedWrappedLines(span, wrap)...)
 	for i := range lines {
 		lines[i].y = float32(i)*box + (box-lines[i].h)/2
@@ -145,10 +146,11 @@ func (st *drawState) placeText(p *ui.Painter, n *ble.Node, box ble.Rect, t ble.T
 func OnSpanMetrics(p *ui.Painter, span ui.Span, fn func()) {
 	t := p.Theme()
 	font, size := t.Font, t.FontSize
-	if span.Font != "" {
-		t.Font = span.Font
+	look := mygostyle.Resolve(span.Style)
+	if look.Font() != "" {
+		t.Font = look.Font()
 	}
-	t.FontSize = span.Size
+	t.FontSize = look.FontSize()
 	fn()
 	t.Font, t.FontSize = font, size
 }
@@ -159,6 +161,20 @@ func RichText(p *ui.Painter, x, y, width float32, span ui.Span) {
 	OnSpanMetrics(p, span, func() { p.RichText(x, y, width, span) })
 }
 
+// MeasureSpan is the width and height span takes wrapped at wrap (none for
+// 0), laid out as RichText lays it out.
+func MeasureSpan(span ui.Span, wrap float32) (w, h float32) {
+	l := ui.ShapeRichText([]ui.Span{span}, span.Style, wrap)
+	return l.Width, l.Height
+}
+
+// scaledSpan is span with its font size and letter spacing at the paint's zoom.
+func (st *drawState) scaledSpan(span ui.Span) ui.Span {
+	look := mygostyle.Resolve(span.Style)
+	span.Style = mygostyle.Of(span.Style, mygostyle.FontSize(st.px(float64(look.FontSize()))), mygostyle.LetterSpacing(st.px(float64(look.LetterSpacing()))))
+	return span
+}
+
 func (st *drawState) drawSpan(p *ui.Painter, span ui.Span, pl textPlacement) {
 	lines := pl.lines
 	if lines == nil {
@@ -166,16 +182,13 @@ func (st *drawState) drawSpan(p *ui.Painter, span ui.Span, pl textPlacement) {
 			RichText(p, float32(pl.x), float32(pl.y), pl.wrap, span)
 			return
 		}
-		if natural, _ := p.MeasureText(0, span); pl.wrap == 0 || natural <= pl.wrap && !strings.Contains(span.Text, "\n") {
-			scaled := span
-			scaled.Size, scaled.LetterSpacing = st.px(float64(span.Size)), st.px(float64(span.LetterSpacing))
-			RichText(p, st.px(pl.x), st.px(pl.y), 0, scaled)
+		if natural, _ := MeasureSpan(span, 0); pl.wrap == 0 || natural <= pl.wrap && !strings.Contains(span.Text, "\n") {
+			RichText(p, st.px(pl.x), st.px(pl.y), 0, st.scaledSpan(span))
 			return
 		}
 		lines = cachedWrappedLines(span, pl.wrap)
 	}
-	scaled := span
-	scaled.Size, scaled.LetterSpacing = st.px(float64(span.Size)), st.px(float64(span.LetterSpacing))
+	scaled := st.scaledSpan(span)
 	for _, line := range lines {
 		scaled.Text = line.text
 		RichText(p, st.px(pl.x), st.px(pl.y+float64(line.y)), 0, scaled)
@@ -192,13 +205,13 @@ type textLine struct {
 // wrappedLines breaks span at width as the painter lays it out at its own
 // size, so a zoomed paint keeps the lines of the document.
 func wrappedLines(span ui.Span, width float32) []textLine {
-	layout := ui.ShapeRichText([]ui.Span{span}, ui.Font{Family: span.Font, Size: span.Size, Weight: span.Weight, Italic: span.Italic}, width)
+	layout := ui.ShapeRichText([]ui.Span{span}, span.Style, width)
 	units := utf16.Encode([]rune(span.Text))
-	lines := layout.Lines()
+	lines := layout.Lines
 	out := make([]textLine, 0, len(lines))
 	for _, l := range lines {
 		start, end := min(l.Start, len(units)), min(l.End, len(units))
-		out = append(out, textLine{text: strings.TrimRight(string(utf16.Decode(units[start:end])), " \t"), y: l.Rect.Y, h: l.Rect.H})
+		out = append(out, textLine{text: strings.TrimRight(string(utf16.Decode(units[start:end])), " \t"), y: l.Y, h: l.Height})
 	}
 	return out
 }
@@ -247,13 +260,13 @@ func (st *drawState) note(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Th
 	n := e.Node
 	c, ok := EvalColor(st.d, cmp.Or(n.Value("color"), "#FEE484"), t)
 	if !ok {
-		c = ui.RGB(254, 228, 132)
+		c = mygostyle.RGB(254, 228, 132)
 	}
 	r := boxRect(box)
 	p.Fill(r, WithAlpha(c, opacity), st.px(4))
 	content, _ := st.d.EvalStr(n, "content", t)
-	ink := ui.RGB(60, 50, 10)
-	RichText(p, r.X+st.px(8), r.Y+st.px(8), r.W-st.px(16), ui.Span{Text: content, Size: st.px(13), Color: WithAlpha(ink, opacity)})
+	ink := mygostyle.RGB(60, 50, 10)
+	RichText(p, r.X+st.px(8), r.Y+st.px(8), r.W-st.px(16), ui.Span{Text: content, Style: mygostyle.Of(mygostyle.FontSize(st.px(13)), mygostyle.TextColor(WithAlpha(ink, opacity)))})
 }
 
 // PathBuilder is the part of path construction that the painter's ui.Path and
@@ -502,7 +515,7 @@ func (st *drawState) icon(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Th
 	r := boxRect(box)
 	c, ok := EvalColor(st.d, defaultFill(n), t)
 	if !ok {
-		c = ui.RGB(32, 36, 48)
+		c = mygostyle.RGB(32, 36, 48)
 	}
 	if ref, problem := icons.Resolve(library, name); problem == "" {
 		if svg := ref.SVG(); svg != nil {
@@ -516,8 +529,8 @@ func (st *drawState) icon(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Th
 	}
 	c = WithAlpha(c, opacity)
 	p.StrokeDashed(r, c, max(st.px(2), r.W/12), st.px(1.5))
-	span := ui.Span{Text: "?", Size: r.H / 2, Color: c}
-	w, _ := p.MeasureText(0, span)
+	span := ui.Span{Text: "?", Style: mygostyle.Of(mygostyle.FontSize(r.H/2), mygostyle.TextColor(c))}
+	w, _ := MeasureSpan(span, 0)
 	RichText(p, r.X+(r.W-w)/2, r.Y+r.H/4, r.W, span)
 }
 
@@ -525,7 +538,7 @@ func (st *drawState) icon(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Th
 // children; run errors are lettered on the node.
 func (st *drawState) scriptPlaceholder(p *ui.Painter, e *ble.Expanded, box ble.Rect, _ ble.Theme, opacity float32) {
 	r := boxRect(box)
-	p.StrokeDashed(r, ui.RGBA(90, 140, 240, 0.5490), st.px(4), st.px(1))
+	p.StrokeDashed(r, mygostyle.RGBA(90, 140, 240, 0.5490), st.px(4), st.px(1))
 	msg := "ƒ script"
 	if e.ScriptError != nil {
 		msg = "ƒ " + e.ScriptError.Error()
@@ -533,18 +546,18 @@ func (st *drawState) scriptPlaceholder(p *ui.Painter, e *ble.Expanded, box ble.R
 			msg = string(r[:60]) + "…"
 		}
 	}
-	p.Text(r.X+st.px(4), r.Y+st.px(4), msg, st.px(11), ui.RGBA(90, 140, 240, 1).Alpha(opacity))
+	p.Text(p.ShapeText(msg, mygostyle.FontSize(st.px(11)), 0), r.X+st.px(4), r.Y+st.px(4), mygostyle.RGBA(90, 140, 240, 1).Alpha(opacity))
 }
 
 func (st *drawState) browserNode(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, _ float32) {
 	r := boxRect(box)
-	p.Fill(r, ui.RGBA(240, 242, 248, 1.0000), st.px(8))
+	p.Fill(r, mygostyle.RGBA(240, 242, 248, 1.0000), st.px(8))
 	url, _ := st.d.EvalStr(e.Node, "url", t)
 	bar := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: st.px(28)}
-	p.Fill(bar, ui.RGBA(226, 230, 240, 1.0000), st.px(8))
+	p.Fill(bar, mygostyle.RGBA(226, 230, 240, 1.0000), st.px(8))
 	if url != "" {
-		RichText(p, r.X+st.px(10), r.Y+st.px(7), r.W-st.px(20), ui.Span{Text: url, Size: st.px(12), Color: ui.RGB(70, 74, 90)})
+		RichText(p, r.X+st.px(10), r.Y+st.px(7), r.W-st.px(20), ui.Span{Text: url, Style: mygostyle.Of(mygostyle.FontSize(st.px(12)), mygostyle.TextColor(mygostyle.RGB(70, 74, 90)))})
 	}
-	RichText(p, r.X+st.px(16), r.Y+st.px(48), r.W-st.px(32), ui.Span{Text: "Browser node", Size: st.px(15), Weight: 600, Color: ui.RGB(70, 74, 90)})
-	RichText(p, r.X+st.px(16), r.Y+st.px(72), r.W-st.px(32), ui.Span{Text: "Live page embedding requires a web runtime host.", Size: st.px(12), Color: ui.RGB(120, 124, 140)})
+	RichText(p, r.X+st.px(16), r.Y+st.px(48), r.W-st.px(32), ui.Span{Text: "Browser node", Style: mygostyle.Of(mygostyle.FontSize(st.px(15)), mygostyle.FontWeight(600), mygostyle.TextColor(mygostyle.RGB(70, 74, 90)))})
+	RichText(p, r.X+st.px(16), r.Y+st.px(72), r.W-st.px(32), ui.Span{Text: "Live page embedding requires a web runtime host.", Style: mygostyle.Of(mygostyle.FontSize(st.px(12)), mygostyle.TextColor(mygostyle.RGB(120, 124, 140)))})
 }

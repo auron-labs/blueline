@@ -4,6 +4,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/render"
 	"blueline/internal/session"
 	"fmt"
 	"math"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -86,29 +88,29 @@ func (cv *canvas) pressComments(pt P) bool {
 // drawCommentPins paints the pins, and the spot of a comment being written.
 // They are chrome: exports and renders never see them.
 func (cv *canvas) drawCommentPins(p *ui.Painter, r ui.Rect) {
-	accent := ui.Hex("#087CFA")
-	pin := func(x, y float32, label string, fill, ring ui.Color) {
+	accent := style.Hex("#087CFA")
+	pin := func(x, y float32, label string, fill, ring style.Color) {
 		if x < -pinRadius || y < -pinRadius || x > r.W+pinRadius || y > r.H+pinRadius {
 			return
 		}
 		const d = 2 * pinRadius
 		p.Fill(ui.Rect{X: x - pinRadius - 1.5, Y: y - pinRadius - 1.5, W: d + 3, H: d + 3}, ring, pinRadius+1.5)
 		p.Fill(ui.Rect{X: x - pinRadius, Y: y - pinRadius, W: d, H: d}, fill, pinRadius)
-		span := ui.Span{Text: label, Size: 10, Font: "Inter", Color: ui.RGB(255, 255, 255)}
-		w, h := p.MeasureText(0, span)
+		span := ui.Span{Text: label, Style: style.Of(style.FontSize(10), style.Font("Inter"), style.TextColor(style.RGB(255, 255, 255)))}
+		w, h := render.MeasureSpan(span, 0)
 		p.RichText(x-w/2, y-h/2, 0, span)
 	}
 	for _, pin2 := range cv.commentPins() {
-		ring := ui.RGB(255, 255, 255)
+		ring := style.RGB(255, 255, 255)
 		if pin2.id == cv.comments.focus {
-			ring = ui.RGB(32, 36, 48)
+			ring = style.RGB(32, 36, 48)
 		}
 		pin(pin2.x, pin2.y, strconv.Itoa(pin2.number), accent, ring)
 	}
 	if d := cv.comments.draft; d != nil {
 		if at, ok := cv.commentPosition(ble.Comment{NodeID: d.nodeID, Point: d.point}); ok {
 			sp := cv.toScreen(at)
-			pin(float32(sp.X), float32(sp.Y), "+", ui.RGBA(8, 124, 250, 0.7), ui.RGB(255, 255, 255))
+			pin(float32(sp.X), float32(sp.Y), "+", style.RGBA(8, 124, 250, 0.7), style.RGB(255, 255, 255))
 		}
 	}
 }
@@ -136,89 +138,125 @@ func (cv *canvas) commentWhere(c ble.Comment) string {
 	return "On " + cv.CommentLayer(c.NodeID).Name()
 }
 
-func (a *editorApp) commentsPanel(c *ui.Context) {
-	s := a.cv
-	p := appPalette(c)
-	open, done := s.commentsCount(), len(s.Doc.Comments())-s.commentsCount()
-	showing := s.comments.filter
-	if showing == "" {
-		showing = "open"
-	}
-	ui.Scroll(c.Key("sidebar-comments")).Label("Comments").Grow(1).FillWidth().Padding(16).Gap(8).Children(func() {
-		components.Text(c, "Comments").FontSize(12).TextColor(p.tertiary)
-		a.commentComposer(c)
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			for _, f := range []struct {
-				key, label string
-				n          int
-			}{{"open", "Open", open}, {"resolved", "Resolved", done}} {
-				variant := components.ButtonGhost
-				if showing == f.key {
-					variant = components.ButtonSecondary
+func (a *editorApp) commentsPanel() {
+	p := appPalette()
+	ui.ScrollView().Key("sidebar-comments").Label("Comments").Style(style.Grow(1), style.Width(style.Fill), style.Padding(16), style.Gap(8)).Children(func() {
+		components.Text("Comments").Style(style.FontSize(12), style.TextColor(p.tertiary))
+		a.commentComposer()
+		rebuilt(func() {
+			s := a.cv
+			open, done := s.commentsCount(), len(s.Doc.Comments())-s.commentsCount()
+			showing := s.comments.filter
+			if showing == "" {
+				showing = "open"
+			}
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+				for _, f := range []struct {
+					key, label string
+					n          int
+				}{{"open", "Open", open}, {"resolved", "Resolved", done}} {
+					variant := components.ButtonGhost
+					if showing == f.key {
+						variant = components.ButtonSecondary
+					}
+					components.Button(fmt.Sprintf("%s · %d", f.label, f.n), variant).Key("comment-filter-"+f.key).Label(f.label+" comments").Style(style.Height(28), style.Padding(0, 16)).
+						OnClick(func() { s.comments.filter = f.key })
 				}
-				components.Button(c.Key("comment-filter-"+f.key), fmt.Sprintf("%s · %d", f.label, f.n), variant).Label(f.label+" comments").Height(28).Padding(0, 16).
-					OnClick(func() { s.comments.filter = f.key })
+			})
+			shown := 0
+			now := time.Now()
+			for _, cm := range s.Doc.Comments() {
+				if cm.Resolved != (showing == "resolved") {
+					continue
+				}
+				shown++
+				a.commentRow(cm, now)
+			}
+			if shown == 0 {
+				msg := "No open comments. Use the Comment tool to pin one to a layer or the canvas."
+				if showing == "resolved" {
+					msg = "No resolved comments."
+				}
+				components.Text(msg).Style(style.TextColor(p.muted))
 			}
 		})
-		shown := 0
-		now := time.Now()
-		for _, cm := range s.Doc.Comments() {
-			if cm.Resolved != (showing == "resolved") {
-				continue
-			}
-			shown++
-			a.commentRow(c, cm, now)
+	})
+}
+
+// composerKey is what the comment composer is built around: nothing, the
+// button that starts a comment, or the text box and where its comment goes.
+type composerKey struct{ mode, where string }
+
+// commentComposer is the text box for a comment being written, or the button
+// that starts one on the selected layer.
+func (a *editorApp) commentComposer() {
+	ui.DynamicOn(live(func() composerKey {
+		s := a.cv
+		if d := s.comments.draft; d != nil {
+			return composerKey{"draft", s.commentWhere(ble.Comment{NodeID: d.nodeID, Point: d.point})}
 		}
-		if shown == 0 {
-			msg := "No open comments. Use the Comment tool to pin one to a layer or the canvas."
-			if showing == "resolved" {
-				msg = "No resolved comments."
-			}
-			components.Text(c, msg).Wrap().TextColor(p.muted)
+		if _, ok := s.selectedAnchor(); ok {
+			return composerKey{mode: "start"}
+		}
+		return composerKey{}
+	}), func(k composerKey) {
+		s := a.cv
+		switch k.mode {
+		case "start":
+			components.Button("Comment on selected layer", components.ButtonSecondary).Style(style.Height(28), style.Width(style.Fill)).
+				OnClick(func() {
+					if id, ok := s.selectedAnchor(); ok {
+						s.startCommentDraft(id, nil)
+					}
+				})
+		case "draft":
+			a.commentDraft(k.where)
 		}
 	})
 }
 
-// commentComposer is the text box for a comment being written, or the button
-// that starts one on the selected layer.
-func (a *editorApp) commentComposer(c *ui.Context) {
+func (a *editorApp) commentDraft(where string) {
 	s := a.cv
-	d := s.comments.draft
-	if d == nil {
-		if id, ok := s.selectedAnchor(); ok {
-			components.Button(c, "Comment on selected layer", components.ButtonSecondary).Height(28).FillWidth().
-				OnClick(func() { s.startCommentDraft(id, nil) })
+	p := appPalette()
+	text := func() string {
+		if d := s.comments.draft; d != nil {
+			return d.text
 		}
-		return
+		return ""
 	}
-	p := appPalette(c)
-	ui.Column(c.Key("comment-draft")).FillWidth().Gap(6).Children(func() {
-		components.Text(c, "New comment · "+s.commentWhere(ble.Comment{NodeID: d.nodeID, Point: d.point})).FontSize(12).FontWeight(500).TextColor(p.muted)
-		ui.TextArea(c.Key("comment-text"), &d.text).Height(70).FontSize(14).FillWidth().Placeholder("Add a comment…").Label("Comment text").
+	field := bound(text, func(v string) {
+		if d := s.comments.draft; d != nil {
+			d.text = v
+		}
+	})
+	ui.Column().Key("comment-draft").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+		components.Text("New comment · "+where).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(p.muted))
+		ui.TextArea(field).Placeholder("Add a comment…").
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key != ui.KeyEscape {
 					return false
 				}
 				s.comments.draft = nil
 				return true
-			})
-		ui.Row(c).Gap(6).Children(func() {
-			ui.Spacer(c).Grow(1)
-			components.Button(c, "Cancel", components.ButtonGhost).Label("Cancel comment").OnClick(func() { s.comments.draft = nil })
-			components.Button(c, "Comment", components.ButtonPrimary).Label("Add comment").Disabled(strings.TrimSpace(d.text) == "").OnClick(s.saveCommentDraft)
+			}).Key("comment-text").Style(style.Height(70), style.FontSize(14), style.Width(style.Fill)).Label("Comment text")
+
+		ui.Row().Style(style.Gap(6)).Children(func() {
+			ui.Spacer().Style(style.Grow(1))
+			components.Button("Cancel", components.ButtonGhost).Label("Cancel comment").OnClick(func() { s.comments.draft = nil })
+			components.Button("Comment", components.ButtonPrimary).Label("Add comment").Disabled(live(func() bool { return strings.TrimSpace(text()) == "" })).OnClick(s.saveCommentDraft)
 		})
 	})
 }
 
-func (a *editorApp) commentRow(c *ui.Context, cm ble.Comment, now time.Time) {
+func (a *editorApp) commentRow(cm ble.Comment, now time.Time) {
 	s := a.cv
-	p := appPalette(c)
+	p := appPalette()
 	number := s.CommentNumber(cm.ID)
-	row := ui.Column(c.Key("comment-"+cm.ID)).FillWidth().Gap(8).Padding(8).Radius(6).Border(1, p.border)
+	border := p.border
 	if s.comments.focus == cm.ID {
-		row.Border(1, p.accent)
+		border = p.accent
 	}
-	row.Children(func() {
+	ui.Column().Key("comment-"+cm.ID).Style(style.Width(style.Fill), style.Gap(8), style.Padding(8), style.Radius(6), style.BorderWidth(1), style.BorderColor(border)).Children(func() {
 		who := "Person"
 		if cm.Author == ble.CommentByAgent {
 			who = "Agent"
@@ -227,21 +265,21 @@ func (a *editorApp) commentRow(c *ui.Context, cm ble.Comment, now time.Time) {
 		if t, err := time.Parse(time.RFC3339, cm.Created); err == nil {
 			when = " · " + relativeTime(t, now)
 		}
-		components.Text(c, fmt.Sprintf("%d · %s%s", number, who, when)).FontSize(12).FontWeight(500).TextColor(p.muted)
-		components.Text(c, cm.Text).FontSize(14).Wrap()
-		components.Text(c, s.commentWhere(cm)).FontSize(12).FontWeight(500).TextColor(p.muted)
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		components.Text(fmt.Sprintf("%d · %s%s", number, who, when)).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(p.muted))
+		components.Text(cm.Text).Style(style.FontSize(14))
+		components.Text(s.commentWhere(cm)).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(p.muted))
+		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 			_, placed := s.commentPosition(cm)
-			components.Button(c.Key("jump"), "Go to", components.ButtonGhost).Label(fmt.Sprintf("Go to comment %d", number)).Height(28).Padding(0, 8).FontSize(14).FontWeight(400).TextColor(p.muted).
+			components.Button("Go to", components.ButtonGhost).Key("jump").Label(fmt.Sprintf("Go to comment %d", number)).Style(style.Height(28), style.Padding(0, 8), style.FontSize(14), style.FontWeight(400), style.TextColor(p.muted)).
 				Disabled(!placed).OnClick(func() { s.jumpToComment(cm) })
 			resolve := "Resolve"
 			if cm.Resolved {
 				resolve = "Reopen"
 			}
-			components.Button(c.Key("resolve"), resolve, components.ButtonSecondary).Label(fmt.Sprintf("%s comment %d", resolve, number)).Height(28).Padding(0, 16).
+			components.Button(resolve, components.ButtonSecondary).Key("resolve").Label(fmt.Sprintf("%s comment %d", resolve, number)).Style(style.Height(28), style.Padding(0, 16)).
 				OnClick(func() { a.showError(s.WS.SetCommentResolved(cm.ID, !cm.Resolved)) })
-			ui.Spacer(c).Grow(1)
-			components.IconButton(c.Key("delete"), lucide.Trash(), fmt.Sprintf("Delete comment %d", number), components.IconButtonPlain).Size(28, 28).Border(1, p.border).
+			ui.Spacer().Style(style.Grow(1))
+			components.IconButton(lucide.Trash(), fmt.Sprintf("Delete comment %d", number), components.IconButtonPlain).Key("delete").Style(style.Width(28), style.Height(28), style.BorderWidth(1), style.BorderColor(p.border)).
 				OnClick(func() { a.showError(s.WS.DeleteComment(cm.ID)) })
 		})
 	})
