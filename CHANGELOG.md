@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.4.0](https://github.com/auron-labs/blueline/compare/v0.3.0...v0.4.0) (2026-12-08)
+
+
+### Features
+
+* **editor:** add grouped agent feed with usage tracking ([69bfad1](https://github.com/auron-labs/blueline/commit/69bfad1991896fef9b518784a8ba0618627af59b))
+* **editor:** add grouped agent feed with usage tracking ([7154329](https://github.com/auron-labs/blueline/commit/7154329bfeb03d1d05d13bd01088affd7a9974cb))
+* **editor:** replace settings window with a dedicated page ([0775103](https://github.com/auron-labs/blueline/commit/0775103387f78ced1cc85e30557fae8183c2fcbc))
+* **editor:** replace settings window with a dedicated page ([bc45b0a](https://github.com/auron-labs/blueline/commit/bc45b0a335d9e1bb2e25405e3f80bb2576915e99))
+* **website:** add marketing site from the website design ([43c42f0](https://github.com/auron-labs/blueline/commit/43c42f021cd766bee519933f73a497232399c93d))
+* **website:** lighten design system section and add agent panel shot ([48a35fb](https://github.com/auron-labs/blueline/commit/48a35fb435a89e5f17c9a406f67df2c36099867a))
+
+
+### Bug Fixes
+
+* **agent:** report provider errors with context and log process exits ([b0263ca](https://github.com/auron-labs/blueline/commit/b0263ca9dabb6d2a8e43d97b36b89c69580f72f5))
+* **agent:** report provider errors with context and log process exits ([0cf5ad4](https://github.com/auron-labs/blueline/commit/0cf5ad4b7abc4e8a8b5522a0d4e62076daee3c31))
+* **fonts:** load all faces, library fonts and instance text ([b37ff15](https://github.com/auron-labs/blueline/commit/b37ff152041b27e802d8287fcbfe950a9ba588ff))
+* **fonts:** load all faces, library fonts and instance text ([624978e](https://github.com/auron-labs/blueline/commit/624978efb1ad2d7a31db4bbecec697446447633a))
+* hide console windows when starting child processes ([3949453](https://github.com/auron-labs/blueline/commit/3949453c9d20a8bc72b8f64496c96e17c6bf8c98))
+* hide console windows when starting child processes ([9815895](https://github.com/auron-labs/blueline/commit/9815895830bf6e804367f888555197474bc0fad3))
+* website deployment ([b03c289](https://github.com/auron-labs/blueline/commit/b03c2899422b7caa2b6d37d9b565dbcd5622e6a7))
+
 ## [0.3.0](https://github.com/auron-labs/blueline/compare/v0.2.0...v0.3.0) (2026-12-06)
 
 
