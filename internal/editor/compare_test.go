@@ -113,24 +113,38 @@ func encodePNG(t *testing.T, img image.Image) []byte {
 // renderTolerance is the largest difference per colour channel that still
 // matches. The renderer's atlases outlive each test, so what was painted
 // earlier in the process can round a few pixels differently.
-const renderTolerance = 2
+//
+// Linux distributions' text libraries also round a few glyph edge pixels
+// differently: up to outlierPixels may differ by up to outlierTolerance.
+const (
+	renderTolerance  = 2
+	outlierTolerance = 8
+	outlierPixels    = 50
+)
 
-// firstRenderDifference describes the first pixel of got that differs from
-// want beyond renderTolerance, or returns "" when they match.
+// firstRenderDifference describes the pixel of got that takes it past what
+// may differ from want, or returns "" when they match.
 func firstRenderDifference(got, want image.Image) string {
 	if got.Bounds().Size() != want.Bounds().Size() {
 		return fmt.Sprintf("size %v, want %v", got.Bounds().Size(), want.Bounds().Size())
 	}
 	g, w := got.Bounds().Min, want.Bounds().Min
 	size := got.Bounds().Size()
+	outliers := 0
 	for y := range size.Y {
 		for x := range size.X {
 			r1, g1, b1, a1 := got.At(g.X+x, g.Y+y).RGBA()
 			r2, g2, b2, a2 := want.At(w.X+x, w.Y+y).RGBA()
+			worst := 0
 			for _, c := range [][2]uint32{{r1, r2}, {g1, g2}, {b1, b2}, {a1, a2}} {
-				if d := int(c[0]>>8) - int(c[1]>>8); d > renderTolerance || -d > renderTolerance {
-					return fmt.Sprintf("pixel (%d,%d) is %v, want %v", x, y, got.At(g.X+x, g.Y+y), want.At(w.X+x, w.Y+y))
-				}
+				worst = max(worst, abs(int(c[0]>>8)-int(c[1]>>8)))
+			}
+			if worst <= renderTolerance {
+				continue
+			}
+			outliers++
+			if worst > outlierTolerance || outliers > outlierPixels {
+				return fmt.Sprintf("pixel (%d,%d) is %v, want %v", x, y, got.At(g.X+x, g.Y+y), want.At(w.X+x, w.Y+y))
 			}
 		}
 	}
