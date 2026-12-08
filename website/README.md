@@ -4,10 +4,10 @@ A static page built from `.blueline/Website.ble`.
 
 ```sh
 bun install --frozen-lockfile
-SENTRY_DSN=<dsn> bun run build
+bun run build
 ```
 
-Serve `dist/`. `SENTRY_DSN` is compiled into the page; without it nothing is reported.
+Serve `dist/`.
 
 The images in `img/` are exports of design layers. After changing those layers, export them again:
 
