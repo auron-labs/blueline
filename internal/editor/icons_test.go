@@ -11,8 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 func renderIcon(t *testing.T, props string) (*image.RGBA, *session.Session) {
@@ -87,7 +85,7 @@ func TestIconPickerSearchesAndSetsTheIcon(t *testing.T) {
 	a.cv.runOnMain = func(f func()) { main <- f }
 	a.iconQuery = "shopping"
 	a.cv.showLayers = false // a layer row shows the same name as the picker's result
-	if tt := ui.NewTester(a.view, 1440, 900); !tt.HasText("Searching…") {
+	if tt := newTester(a.view, 1440, 900); !tt.HasText("Searching…") {
 		t.Fatalf("no search in progress in %v", tt.Texts())
 	}
 	// The search result, then the arrival of its artwork.
@@ -109,7 +107,7 @@ func TestIconPickerSearchesAndSetsTheIcon(t *testing.T) {
 	if got := strings.Join(a.iconSearch.names, ","); got != "shopping-cart,shopping-bag" {
 		t.Errorf("results = %s, want only the node's icon set", got)
 	}
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := newTester(a.view, 1440, 900)
 	undo := a.cv.WS.UndoDepth()
 	if err := tt.Click("shopping-cart"); err != nil {
 		t.Fatal(err)

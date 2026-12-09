@@ -3,16 +3,17 @@ package editor
 import (
 	"testing"
 
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
 func TestNumberCellAppliesTypedValuesInRangeAndSteps(t *testing.T) {
 	value := 5.0
-	tt := ui.NewTester(func(c *ui.Context) {
-		applyAppearance(c)
-		ui.Column(c).Width(240).Children(func() {
-			fieldRow(c, func() {
-				numberCell(c, "n", "Amount", &value, numberOptions{Name: "Amount field", Hi: 10, Step: 2}, nil)
+	tt := newTester(func() {
+		applyAppearance()
+		ui.Column().Style(s.Width(240)).Children(func() {
+			fieldRow(func() {
+				numberCell("n", "Amount", func() float64 { return value }, func(v float64) { value = v }, numberOptions{Name: "Amount field", Hi: 10, Step: 2}, nil)
 			})
 		})
 	}, 300, 80)
@@ -26,12 +27,12 @@ func TestNumberCellAppliesTypedValuesInRangeAndSteps(t *testing.T) {
 	}
 	typeInto(t, tt, "Amount field", "7")
 	tt.Key(0, ui.KeyUp)
-	tt.Frame()
+	settle(tt)
 	if value != 9 {
 		t.Fatalf("Up arrow: value = %v, want 9", value)
 	}
 	tt.Key(0, ui.KeyUp)
-	tt.Frame()
+	settle(tt)
 	if value != 10 {
 		t.Fatalf("Up arrow at the limit: value = %v, want 10", value)
 	}
@@ -40,7 +41,7 @@ func TestNumberCellAppliesTypedValuesInRangeAndSteps(t *testing.T) {
 func TestInspectorTabsLeaveEditorSettings(t *testing.T) {
 	a, tt := newChromeTester(t, 1440, 900)
 	a.inspectorTab, a.inspectorSettings = "Project", true
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("Editor settings") {
 		t.Fatalf("settings hidden behind the Project tab: %v", tt.Texts())
 	}

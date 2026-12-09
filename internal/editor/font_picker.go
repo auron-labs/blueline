@@ -12,13 +12,13 @@ import (
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
 type fontPickerState struct {
 	open  bool
 	query string
-	list  ui.ListState
 }
 
 // fontChoice is a family in the picker; Document marks imported fonts.
@@ -51,49 +51,54 @@ func (s *canvas) pickableFonts(query string) []fontChoice {
 	return choices
 }
 
-func (a *editorApp) fontPickerButton(c *ui.Context, e *ble.Expanded, current string) {
+// fontPickerButton is the button showing the current font that opens the picker.
+// It is made again when the font changes, which closes the picker.
+func (a *editorApp) fontPickerButton(e *ble.Expanded, current func() string) {
 	s := a.cv
-	p := appPalette(c)
+	p := appPalette()
 	st := &a.fontPicker
-	label := current
-	if label == "" {
-		label = "Default"
-	}
-	anchor := components.Button(c.Key("font-picker"), label, components.ButtonSecondary).Grow(1).MinWidth(0).TextAlign(ui.Start).Label("Choose font")
-	anchor.OnClick(func() { st.open = !st.open })
-	components.Popover(c, anchor, &st.open, func(panel ui.Element) {
-		panel.Width(260).Padding(8).Gap(6).Background(p.raised).Children(func() {
-			ui.TextInput(c.Key("font-search"), &st.query).Placeholder("Search fonts…").Label("Search fonts")
-			choices := s.pickableFonts(st.query)
-			if len(choices) == 0 {
-				components.Text(c, "No fonts match.").FontSize(11).TextColor(p.muted)
-			} else {
-				st.list.Key = func(row int) any { return choices[row].Name }
-				ui.List(c, &st.list, len(choices), func(row int) {
-					choice := choices[row]
-					button := components.Button(c.Key("font-"+choice.Name), choice.Name, components.ButtonGhost).FillWidth().TextAlign(ui.Start).Label(choice.Name)
-					if strings.EqualFold(choice.Name, current) {
-						button.Background(p.selected)
-					}
-					button.OnClick(func() {
-						a.showError(s.editProps("Set Font", e, func() { s.setBindingValue(e, "fontFamily", choice.Name) }))
-						st.open, st.query = false, ""
-					})
-				}).Label("Fonts").FillWidth().Height(240)
-			}
-			components.Button(c, "Add font file…", components.ButtonGhost).FillWidth().OnClick(func() {
-				go func() {
-					defer errorreport.RecoverAndRepanicWithTags("editorApp.fontPickerButton", "editor")
-					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Add font file", Filters: []mygo.FileFilter{{Name: "Fonts", Extensions: session.FontFileExtensions}}})
-					if err != nil || len(paths) == 0 {
+	open := bound(func() bool { return st.open }, func(v bool) { st.open = v })
+	ui.DynamicOn(live(current), func(current string) {
+		label := current
+		if label == "" {
+			label = "Default"
+		}
+		anchor := components.Button(label, components.ButtonSecondary).Style(style.Grow(1), style.MinWidth(0), style.TextAlign(style.Start)).Label("Choose font").Key("font-picker")
+		anchor.OnClick(func() { open.Set(!open.Peek()) })
+		components.Popover(anchor, open, func(panel ui.Element) {
+			observeChanges(panel).Style(style.Width(260), style.Padding(8), style.Gap(6), style.Background(p.raised)).Children(func() {
+				ui.TextInput(bound(func() string { return st.query }, func(v string) { st.query = v })).Placeholder("Search fonts…").Key("font-search").Label("Search fonts")
+				ui.DynamicOn(live(func() string { return st.query }), func(query string) {
+					choices := s.pickableFonts(query)
+					if len(choices) == 0 {
+						components.Text("No fonts match.").Style(style.FontSize(11), style.TextColor(p.muted))
 						return
 					}
-					a.win.Update(func() {
-						if _, err := s.AddFontFile(paths[0]); err != nil {
-							reportError(err)
+					ui.List(choices, func(c fontChoice) string { return c.Name }, func(choice fontChoice, _ ui.ListRow) {
+						fill := style.Attr{}
+						if strings.EqualFold(choice.Name, current) {
+							fill = style.Background(p.selected)
 						}
-					})
-				}()
+						components.Button(choice.Name, components.ButtonGhost).Style(style.Width(style.Fill), style.TextAlign(style.Start), fill).Label(choice.Name).OnClick(func() {
+							a.showError(s.editProps("Set Font", a.fresh(e), func() { s.setBindingValue(a.fresh(e), "fontFamily", choice.Name) }))
+							st.open, st.query = false, ""
+						})
+					}).Label("Fonts").Style(style.Width(style.Fill), style.Height(240))
+				})
+				components.Button("Add font file…", components.ButtonGhost).Style(style.Width(style.Fill)).OnClick(func() {
+					go func() {
+						defer errorreport.RecoverAndRepanicWithTags("editorApp.fontPickerButton", "editor")
+						paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Add font file", Filters: []mygo.FileFilter{{Name: "Fonts", Extensions: session.FontFileExtensions}}})
+						if err != nil || len(paths) == 0 {
+							return
+						}
+						update(a.win, func() {
+							if _, err := s.AddFontFile(paths[0]); err != nil {
+								reportError(err)
+							}
+						})
+					}()
+				})
 			})
 		})
 	})

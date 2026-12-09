@@ -25,6 +25,7 @@ import (
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -247,7 +248,7 @@ func (a *editorApp) selectVersion(i int) {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.selectVersion", "editor")
 		img, err := render()
-		a.win.Update(func() { show(img, err) })
+		update(a.win, func() { show(img, err) })
 	}()
 }
 
@@ -285,59 +286,66 @@ const (
 	versionPreviewH = 320
 )
 
-func (a *editorApp) versionBrowserView(c *ui.Context) {
-	b := a.versions
-	if b == nil {
-		return
-	}
-	p := appPalette(c)
-	components.Dialog(c, &b.open, components.DialogOptions{Label: "Versions"}, func(panel ui.Element) {
-		panel.Width(760).Padding(24).Gap(16).Background(p.panel)
-		components.Text(c, "Versions").FontSize(20).Bold()
-		if len(b.versions) == 0 && b.err == "" {
-			components.Text(c, "No earlier versions yet. Versions are kept as you save changes.").Wrap().TextColor(p.muted)
+func (a *editorApp) versionBrowserView() {
+	p := appPalette()
+	// The browser is made anew each time it opens.
+	current := func() *versionBrowser {
+		if b := a.versions; b != nil {
+			return b
 		}
-		if len(b.versions) > 0 {
-			ui.Row(c).Gap(16).Children(func() {
-				ui.Scroll(c).Width(280).Height(versionPreviewH).Children(func() {
-					ui.Column(c).Gap(4).FillWidth().Children(func() {
-						for i, v := range b.versions {
-							a.versionRow(c, i, v)
+		return &versionBrowser{}
+	}
+	open := bound(func() bool { return current().open }, func(v bool) { current().open = v })
+	components.Dialog(open, components.DialogOptions{Label: "Versions"}, func(panel ui.Element) {
+		observeChanges(panel)
+		panel.Style(style.Width(760), style.Padding(24), style.Gap(16), style.Background(p.panel))
+		components.Text("Versions").Style(style.FontSize(20), style.FontWeight(style.Bold))
+		ui.Show(live(func() bool { b := current(); return len(b.versions) == 0 && b.err == "" }), func() {
+			components.Text("No earlier versions yet. Versions are kept as you save changes.").Style(style.TextColor(p.muted))
+		})
+		ui.Show(live(func() bool { return len(current().versions) > 0 }), func() {
+			ui.Row().Style(style.Gap(16)).Children(func() {
+				ui.ScrollView().Style(style.Width(280), style.Height(versionPreviewH)).Children(func() {
+					ui.Column().Style(style.Gap(4), style.Width(style.Fill)).Children(func() {
+						rebuilt(func() {
+							for i, v := range current().versions {
+								a.versionRow(i, v)
+							}
+						})
+					})
+				})
+				ui.Column().Style(style.Width(versionPreviewW), style.Height(versionPreviewH), style.Background(style.RGB(244, 245, 248)), style.Radius(8), style.BorderWidth(1), style.BorderColor(style.RGB(210, 213, 220)), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					rebuilt(func() {
+						if b := current(); b.preview != nil {
+							ui.Image(b.preview).Style(style.Width(versionPreviewW-2), style.Height(versionPreviewH-2))
+						} else if !b.loading {
+							components.Text("No preview")
 						}
 					})
 				})
-				ui.Column(c).Width(versionPreviewW).Height(versionPreviewH).Background(ui.RGB(244, 245, 248)).
-					Radius(8).Border(1, ui.RGB(210, 213, 220)).Clip().Center().Children(func() {
-					if b.preview != nil {
-						ui.Image(c, b.preview).Size(versionPreviewW-2, versionPreviewH-2)
-					} else if !b.loading {
-						components.Text(c, "No preview")
-					}
-				})
 			})
-		}
-		if b.err != "" {
-			components.Text(c, b.err).Wrap().TextColor(c.Theme().Danger)
-		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			components.Button(c, "Close", components.ButtonSecondary).OnClick(func() { b.open = false })
-			components.Button(c, "Restore this version", components.ButtonPrimary).
-				Disabled(b.preview == nil).OnClick(a.restoreSelectedVersion)
+		})
+		ui.Show(live(func() bool { return current().err != "" }), func() {
+			ui.Text(live(func() string { return current().err })).Style(style.TextColor(style.Palette.Danger))
+		})
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			components.Button("Close", components.ButtonSecondary).OnClick(func() { current().open = false })
+			components.Button("Restore this version", components.ButtonPrimary).
+				Disabled(live(func() bool { return current().preview == nil })).OnClick(a.restoreSelectedVersion)
 		})
 	})
 }
 
-func (a *editorApp) versionRow(c *ui.Context, i int, v history.Version) {
+func (a *editorApp) versionRow(i int, v history.Version) {
 	variant := components.ButtonGhost
 	if i == a.versions.selected {
 		variant = components.ButtonSecondary
 	}
 	when := formatVersionTime(v.Time, time.Now())
-	components.Button(c.Key(fmt.Sprintf("version-%d-%s", i, v.SHA256)), "", variant).FillWidth().Padding(10).
-		TextAlign(ui.Start).Label(when + ", " + string(v.Reason)).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
-			components.Text(c, when).FontSize(13)
-			components.Text(c, string(v.Reason)).FontSize(11).TextColor(appPalette(c).muted)
+	components.Button("", variant).Key(fmt.Sprintf("version-%d-%s", i, v.SHA256)).Style(style.Width(style.Fill), style.Padding(10), style.TextAlign(style.Start)).Label(when + ", " + string(v.Reason)).Children(func() {
+		ui.Column().Style(style.Gap(2)).Children(func() {
+			components.Text(when).Style(style.FontSize(13))
+			components.Text(string(v.Reason)).Style(style.FontSize(11), style.TextColor(appPalette().muted))
 		})
 	}).OnClick(func() { a.selectVersion(i) })
 }
@@ -353,7 +361,7 @@ func formatVersionTime(t, now time.Time) string {
 // renderDocPreview renders d scaled into w×h device pixels, white on
 // transparent, via a headless view so it shares the editor's painter.
 func renderDocPreview(d *ble.Document, w, h int) *image.RGBA {
-	return session.RenderOffscreen(float64(w), float64(h), ui.RGB(255, 255, 255), func(p *ui.Painter, r ui.Rect) {
+	return session.RenderOffscreen(float64(w), float64(h), style.RGB(255, 255, 255), func(p *ui.Painter, r ui.Rect) {
 		laid := d.Layout(render.Measurer{Painter: p})
 		b, ok := laid.Bounds()
 		if !ok || b.W <= 0 || b.H <= 0 {
@@ -362,7 +370,7 @@ func renderDocPreview(d *ble.Document, w, h int) *image.RGBA {
 		s := min(float64(r.W-16)/b.W, float64(r.H-16)/b.H, 1)
 		tx := r.X + (r.W-float32(b.W*s))/2 - float32(b.X*s)
 		ty := r.Y + (r.H-float32(b.H*s))/2 - float32(b.Y*s)
-		p.Transform(ui.Scaling(float32(s), float32(s)).Then(ui.Translation(tx, ty)), 0, 0, func() {
+		p.Transform(ui.Scaling(float32(s), float32(s)).Then(ui.Translation(tx, ty)).Around(0, 0), func() {
 			render.Draw(d, p, laid.Boxes, laid.Roots, render.Measurer{Painter: p}, render.NewImageCache(), s)
 		})
 	})

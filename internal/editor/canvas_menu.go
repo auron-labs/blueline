@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -23,8 +24,8 @@ func renderMenu(m *ui.Menu, entries []menuEntry) {
 	for _, en := range entries {
 		if en.divider {
 			m.Separator()
-		} else if m.Item(en.label).Disabled(en.disabled).Chosen() {
-			en.run()
+		} else {
+			m.Item(en.label).Disabled(en.disabled).OnClick(act(en.run))
 		}
 	}
 }
@@ -90,10 +91,10 @@ func (a *editorApp) openCanvasMenu(pt P) {
 
 // canvasMenuEntries are the clipboard commands and the layer operations for
 // the layer the canvas menu opened on.
-func (a *editorApp) canvasMenuEntries(c *ui.Context, e *ble.Expanded) []menuEntry {
+func (a *editorApp) canvasMenuEntries(e *ble.Expanded) []menuEntry {
 	s := a.cv
 	command := func(label, id string) menuEntry {
-		return menuEntry{label: label, run: func() { s.editCommand(c, id) }}
+		return menuEntry{label: label, run: func() { s.editCommand(id) }}
 	}
 	rest := a.layerMenuEntries(e, e.Path(), func() {})
 	entries := make([]menuEntry, 0, 4+len(rest))
@@ -104,36 +105,34 @@ func (a *editorApp) canvasMenuEntries(c *ui.Context, e *ble.Expanded) []menuEntr
 }
 
 // canvasContextMenu draws the menu openCanvasMenu opened, at the click.
-func (a *editorApp) canvasContextMenu(c *ui.Context) {
+func (a *editorApp) canvasContextMenu() {
 	menu := &a.canvasMenu
-	if !menu.open {
-		return
-	}
-	e := a.cv.FindPath(menu.id)
-	if e == nil {
-		menu.open = false
-		return
-	}
-	p := appPalette(c)
-	anchor := ui.Box(c.Key("canvas-menu")).Absolute().Left(float32(menu.at.X)).Top(float32(menu.at.Y)).Size(1, 1)
-	parts := ui.ContextMenuBase(c, anchor, &menu.open)
+	p := appPalette()
+	open := bound(func() bool { return menu.open }, func(v bool) { menu.open = v })
+	anchor := ui.Box().Key("canvas-menu").Style(style.Position(style.Absolute), style.Width(1), style.Height(1),
+		style.Dynamic(live(func() style.Attr { return style.Left(float32(menu.at.X)) })),
+		style.Dynamic(live(func() style.Attr { return style.Top(float32(menu.at.Y)) })))
+	parts := ui.ContextMenuBase(anchor, open)
 	parts.Popup(func(panel ui.Element) {
-		panel.MinWidth(176).Padding(4).Radius(8).Background(p.panel).Border(1, p.border)
-		for _, en := range a.canvasMenuEntries(c, e) {
+		observeChanges(panel)
+		panel.Style(style.MinWidth(176), style.Padding(4), style.Radius(8), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border))
+		e := a.cv.FindPath(menu.id)
+		if e == nil {
+			menu.open = false
+			return
+		}
+		for _, en := range a.canvasMenuEntries(e) {
 			if en.divider {
-				ui.Box(c).FillWidth().Height(1).Margin(4, 0).Background(p.border)
+				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Margin(4, 0), style.Background(p.border))
 				continue
 			}
-			item := parts.Item().Padding(6, 10).Radius(4).Label(en.label)
+			item := parts.Item().Label(en.label).Style(style.Padding(6, 10), style.Radius(4), style.Focused(style.Background(p.raised)))
 			if en.disabled {
-				item.Disabled(true).TextColor(p.muted)
-			} else if item.Highlighted() {
-				item.Background(p.raised)
+				item.Disabled(true).Style(style.TextColor(p.muted))
+			} else {
+				item.OnClick(act(en.run))
 			}
-			item.Children(func() { components.Text(c, en.label).FontSize(13) })
-			if item.Clicked() && !en.disabled {
-				en.run()
-			}
+			item.Children(func() { components.Text(en.label).Style(style.FontSize(13)) })
 		}
 	})
 }

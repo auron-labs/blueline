@@ -264,8 +264,7 @@ func closeWindowItem() *mygo.MenuItem {
 
 func commandFromMenu(w *mygo.Window, command func(*canvas)) {
 	if app := editorFor(w); app != nil {
-		command(app.cv)
-		w.Invalidate()
+		update(w, func() { command(app.cv) })
 	}
 }
 
@@ -294,10 +293,26 @@ func (appEnv) Serve(offUI bool, run func()) {
 		run()
 		return
 	}
-	mygo.RunOnMain(run)
+	mygo.RunOnMain(func() {
+		run()
+		refreshViews()
+	})
 }
 
-func (appEnv) OnMain(fn func()) { mygo.RunOnMain(fn) }
+func (appEnv) OnMain(fn func()) {
+	mygo.RunOnMain(func() {
+		fn()
+		refreshViews()
+	})
+}
+
+// refreshViews tells the app window that state changed outside its input,
+// as an edit of the tool host does.
+func refreshViews() {
+	if appWindow != nil {
+		update(appWindow.win, func() {})
+	}
+}
 
 func (appEnv) RecordVersion(path string, data []byte, reason history.Reason) {
 	recordVersion(path, data, reason)
@@ -348,7 +363,7 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	// not ask whether another session holds the project first.
 	if err := holdProject(key); err != nil {
 		reportError(err)
-		w.win.Update(func() { doc.Close() })
+		update(w.win, func() { doc.Close() })
 		return w.win
 	}
 	s := w.openSpace(key, name)
@@ -359,8 +374,8 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	s.tabs = append(s.tabs, app)
 	registeredPath := doc.Path()
 	registerEditor(app, registeredPath)
-	app.cv.Redraw = w.win.Invalidate
-	app.cv.runOnMain = w.win.Update
+	app.cv.Redraw = refreshViews
+	app.cv.runOnMain = func(f func()) { update(w.win, f) }
 	app.cv.loadMissingFonts()
 	app.cv.loadIconifyIcons()
 	app.startNavigation()
@@ -378,14 +393,14 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 			registeredPath = st.Path
 		}
 		w.retitle()
-		w.win.Invalidate() // the tab strip shows the name and edited marker
+		refreshViews() // the tab strip shows the name and edited marker
 	})
 	stopVersions := trackVersions(doc)
 	doc.OnSelect(func() {
 		s.last, w.home, w.settings = doc, false, false
 		app.refreshNavigation(doc.Path())
 		w.retitle()
-		w.win.Invalidate()
+		refreshViews()
 	})
 	dir := app.cv.Doc.Dir()
 	doc.OnClosed(func() {
@@ -400,7 +415,7 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 		}
 		next, home := s.remove(app), w.home
 		if shown {
-			w.win.Update(func() {
+			update(w.win, func() {
 				for other, last := range lasts {
 					if other != s {
 						other.last = last
@@ -419,7 +434,7 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 		off()
 		stopVersions()
 		app.nav.close()
-		w.win.Invalidate()
+		refreshViews()
 	})
 	return w.win
 }

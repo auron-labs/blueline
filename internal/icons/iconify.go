@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -174,7 +175,7 @@ func (r Ref) iconifyArtwork() *iconifyArtwork {
 // Painter.Image, whose own opacity state rendering cannot set, so the alpha is
 // part of the vector artwork instead. Monotone icons do not need this:
 // Painter.Icon multiplies their tint.
-func (r Ref) PaletteSVG(current ui.Color, opacity float64) *ui.SVG {
+func (r Ref) PaletteSVG(current style.Color, opacity float64) *ui.SVG {
 	artwork := r.iconifyArtwork()
 	if artwork == nil {
 		return nil
@@ -209,7 +210,7 @@ func (r Ref) PaletteSVG(current ui.Color, opacity float64) *ui.SVG {
 	return cached.(*ui.SVG)
 }
 
-func iconifySVGColor(c ui.Color) string {
+func iconifySVGColor(c style.Color) string {
 	if c.A == 255 {
 		return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -74,55 +75,81 @@ func (l *projectLibraries) remove(p projects.Project, lib projects.VendoredLibra
 	}
 }
 
-// projectLibrariesView is the project's Libraries section.
-func (d *dashboard) projectLibrariesView(c *ui.Context, p projects.Project) {
-	colors := appPalette(c)
-	d.libs.refresh(false)
-	d.projectLibs.refresh(p, false)
-	d.projectLibs.refreshStatus(d.libs.store, false)
-	d.projectLibs.bind.refreshSystems(p)
+// availableLibraries are the global libraries the project does not hold yet.
+func (d *dashboard) availableLibraries() []libraries.Library {
 	var available []libraries.Library
 	for _, lib := range d.libs.items {
 		if lib.Err == nil && !d.projectLibs.has(lib.ID) {
 			available = append(available, lib)
 		}
 	}
-	if len(d.projectLibs.items) == 0 && len(available) == 0 && d.projectLibs.err == "" {
-		return // nothing to list or add; the Libraries page creates one
+	return available
+}
+
+// projectLibrariesLayout identifies what the project's Libraries section shows
+// apart from the binding editors, which keep to their own: the section is made
+// again when it changes. It also rescans, at most once per libraryRescan.
+func (d *dashboard) projectLibrariesLayout(p projects.Project) string {
+	d.libs.refresh(false)
+	l := &d.projectLibs
+	l.refresh(p, false)
+	l.refreshStatus(d.libs.store, false)
+	l.bind.refreshSystems(p)
+	u := &l.updates
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d|%s|%s|%p|%t|%s\n", l.updateCount(), l.err, u.message, u.plan, u.confirm, u.err)
+	for _, lib := range d.availableLibraries() {
+		b.WriteString(lib.ID + ",")
 	}
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-			sectionTitle(c, "Libraries")
-			if n := d.projectLibs.updateCount(); n > 0 {
-				components.Badge(c, updateCountLabel(n), components.BadgeOptions{Tone: components.BadgeAccent})
-			}
-			ui.Box(c).Grow(1)
-			components.IconButton(c, lucide.Plus(), "Add library", components.IconButtonCompact).Disabled(len(available) == 0).PopoverMenuButton(func(m *ui.Menu) {
-				for _, lib := range available {
-					if m.Item("Add " + lib.Name).Chosen() {
-						d.projectLibs.add(p, d.libs.store, lib.ID)
+	b.WriteByte('\n')
+	for _, lib := range l.items {
+		fmt.Fprintf(&b, "%s|%s|%v|%d|%s|%+v|%t\n", lib.Slug, lib.Name, lib.Err, lib.Revision, l.themedBy(lib), u.statuses[lib.Slug], l.bind.open[lib.Slug])
+	}
+	return b.String()
+}
+
+// projectLibrariesView is the project's Libraries section.
+func (d *dashboard) projectLibrariesView(p projects.Project) {
+	ui.DynamicOn(live(func() string { return d.projectLibrariesLayout(p) }), func(string) {
+		available := d.availableLibraries()
+		if len(d.projectLibs.items) == 0 && len(available) == 0 && d.projectLibs.err == "" {
+			return // nothing to list or add; the Libraries page creates one
+		}
+		colors := appPalette()
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
+				sectionTitle("Libraries")
+				if n := d.projectLibs.updateCount(); n > 0 {
+					components.Badge(updateCountLabel(n), components.BadgeOptions{Tone: components.BadgeAccent})
+				}
+				ui.Box().Style(s.Grow(1))
+				components.IconButton(lucide.Plus(), "Add library", components.IconButtonCompact).Disabled(len(available) == 0).PopoverMenuButton(func(m *ui.Menu) {
+					for _, lib := range available {
+						m.Item("Add " + lib.Name).OnClick(act(func() {
+							d.projectLibs.add(p, d.libs.store, lib.ID)
+						}))
 					}
-				}
+				})
 			})
+			if d.projectLibs.updates.message != "" {
+				components.Text(d.projectLibs.updates.message).Style(s.FontSize(12), s.TextColor(s.Palette.Success))
+			}
+			if len(d.projectLibs.items) == 0 {
+				components.Text("No component libraries in this project yet.").Style(s.FontSize(12), s.TextColor(colors.muted))
+			}
+			for _, lib := range d.projectLibs.items {
+				ui.Column().Key("project-library-"+lib.Slug).Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					d.projectLibraryRow(p, lib)
+					d.libraryUpdateView(p, lib)
+					if d.projectLibs.bind.open[lib.Slug] && lib.Err == nil {
+						d.bindingEditorView(p, lib)
+					}
+				})
+			}
+			if d.projectLibs.err != "" {
+				components.Text(d.projectLibs.err).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+			}
 		})
-		if d.projectLibs.updates.message != "" {
-			components.Text(c, d.projectLibs.updates.message).Wrap().FontSize(12).TextColor(c.Theme().Success)
-		}
-		if len(d.projectLibs.items) == 0 {
-			components.Text(c, "No component libraries in this project yet.").Wrap().FontSize(12).TextColor(colors.muted)
-		}
-		for _, lib := range d.projectLibs.items {
-			ui.Column(c.Key("project-library-" + lib.Slug)).FillWidth().Gap(6).Children(func() {
-				d.projectLibraryRow(c, p, lib)
-				d.libraryUpdateView(c, p, lib)
-				if d.projectLibs.bind.open[lib.Slug] && lib.Err == nil {
-					d.bindingEditorView(c, p, lib)
-				}
-			})
-		}
-		if d.projectLibs.err != "" {
-			components.Text(c, d.projectLibs.err).Wrap().FontSize(12).TextColor(c.Theme().Danger)
-		}
 	})
 }
 
@@ -143,15 +170,15 @@ func (l *projectLibraries) themedBy(lib projects.VendoredLibrary) string {
 	return strings.TrimSuffix(filepath.Base(path), ".lib.ble")
 }
 
-func (d *dashboard) projectLibraryRow(c *ui.Context, p projects.Project, lib projects.VendoredLibrary) {
-	colors := appPalette(c)
+func (d *dashboard) projectLibraryRow(p projects.Project, lib projects.VendoredLibrary) {
+	colors := appPalette()
 	bind := &d.projectLibs.bind
-	ui.Row(c).FillWidth().Padding(8).Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Icon(c, lucide.Library()).Size(16, 16).TextColor(colors.muted)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			components.Text(c, lib.Name).FontSize(14).SingleLine()
+	ui.Row().Style(s.Width(s.Fill), s.Padding(8), s.Gap(8), s.Align(s.Center)).Children(func() {
+		components.Icon(lucide.Library()).Style(s.Width(16), s.Height(16), s.TextColor(colors.muted))
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+			components.Text(lib.Name).Style(s.FontSize(14), s.SingleLine(true))
 			if lib.Err != nil {
-				components.Text(c, "Unavailable: "+lib.Err.Error()).Wrap().FontSize(12).TextColor(c.Theme().Warning)
+				components.Text("Unavailable: "+lib.Err.Error()).Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
 			}
 		})
 		if lib.Err == nil {
@@ -159,24 +186,24 @@ func (d *dashboard) projectLibraryRow(c *ui.Context, p projects.Project, lib pro
 			if system := d.projectLibs.themedBy(lib); system != "" {
 				caption = "Themed by " + system
 			}
-			components.Text(c, caption).FontSize(12).TextColor(colors.muted).SingleLine()
-			d.libraryStatusBadges(c, lib)
-			d.libraryUpdateButton(c, p, lib)
+			components.Text(caption).Style(s.FontSize(12), s.TextColor(colors.muted), s.SingleLine(true))
+			d.libraryStatusBadges(lib)
+			d.libraryUpdateButton(p, lib)
 		}
-		components.IconButton(c, lucide.Ellipsis(), "Actions for "+lib.Name, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
+		components.IconButton(lucide.Ellipsis(), "Actions for "+lib.Name, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
 			label := "Bind tokens"
 			if bind.open[lib.Slug] {
 				label = "Hide tokens"
 			}
-			if m.Item(label).Disabled(lib.Err != nil).Chosen() {
+			m.Item(label).Disabled(lib.Err != nil).OnClick(act(func() {
 				if bind.open == nil {
 					bind.open = map[string]bool{}
 				}
 				bind.open[lib.Slug] = !bind.open[lib.Slug]
-			}
-			if m.Item("Remove from project").Chosen() {
+			}))
+			m.Item("Remove from project").OnClick(act(func() {
 				d.projectLibs.remove(p, lib)
-			}
+			}))
 		})
 	})
 }

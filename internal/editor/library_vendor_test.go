@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -74,8 +75,8 @@ func pixelAt(d *ble.Document, x, y int) color.RGBA { //nolint:unparam // test he
 	cache := render.NewImageCache()
 	laid := d.Layout(nil)
 	boxes, roots := laid.Boxes, laid.Roots
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Draw(func(p *ui.Painter, _ ui.Rect) { render.Draw(d, p, boxes, roots, nil, cache, 1) })
+	tt := newTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) { render.Draw(d, p, boxes, roots, nil, cache, 1) })
 	}, 120, 80)
 	return tt.Image().RGBAAt(x, y)
 }
@@ -194,7 +195,7 @@ func TestProjectLibrariesDashboardAndAssets(t *testing.T) {
 	a := &editorApp{cv: cv, doc: pathDocument{other}, sidebarTab: "Assets"}
 	a.nav.path, a.nav.current = other, &p
 	cv.InvalidateLayout()
-	at := ui.NewTester(a.view, 1440, 900)
+	at := newTester(a.view, 1440, 900)
 	if err := at.Click("Use Kit"); err != nil {
 		t.Fatal(err)
 	}

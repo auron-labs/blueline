@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 // Throwaway: renders harness views for design comparison. Not committed.
@@ -21,7 +19,7 @@ func TestZZRender(t *testing.T) {
 	shots := []struct {
 		name string
 		w, h int
-		f    func(string) (func(*ui.Context), func(), error)
+		f    func(string) (func(), func(), error)
 	}{
 		{"rail", 1600, 900, HarnessRail},
 		{"home", 1440, 900, HarnessHome},
@@ -38,7 +36,7 @@ func TestZZRender(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(view, s.w, s.h)
+		tt := newTester(view, float32(s.w), float32(s.h))
 		tt.Frame()
 		f, _ := os.Create(filepath.Join(out, s.name+".png")) //nolint:gosec // G703: artifact file under the render out dir
 		_ = png.Encode(f, tt.Image())

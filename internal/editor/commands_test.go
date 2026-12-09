@@ -53,12 +53,12 @@ func TestPasteCommandAddsLayersCopiedFromAnotherDesign(t *testing.T) {
 	}
 	t.Cleanup(cleanup)
 	before := len(a.cv.Doc.Children)
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := newTester(a.view, 1440, 900)
 	canvas, ok := tt.Find("Design canvas")
 	if !ok {
 		t.Fatal("no canvas")
 	}
-	tt.ClickAt(canvas.X+8, canvas.Y+8)
+	tt.ClickAt(pt(canvas.X+8, canvas.Y+8))
 	tt.SetClipboard(raw)
 	tt.Command("paste")
 

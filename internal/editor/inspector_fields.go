@@ -13,6 +13,7 @@ import (
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -23,27 +24,21 @@ const (
 
 // inspectorCell is the surface of a field the person can edit: filled, with
 // an accent border while it holds the focus. Callers add what it holds with
-// Children.
-func inspectorCell(c *ui.Context, key string, height float32) ui.Element {
-	p := appPalette(c)
-	return ui.Row(c.Key(key)).MinWidth(0).Height(height).Padding(0, 8).Gap(8).AlignItems(ui.Center).Radius(6).Background(p.raised).Border(1, p.raised)
+// Children. It is a group, so what it holds can show while it is hovered.
+func inspectorCell(key string, height float32) ui.Element {
+	p := appPalette()
+	return ui.Row().Key(key).Group().Style(s.MinWidth(0), s.Height(height), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Radius(6), s.Background(p.raised), s.BorderWidth(1), s.BorderColor(p.raised),
+		s.FocusWithin(s.BorderColor(p.accent)))
 }
 
 // fieldRow lays cells out side by side, sharing the width.
-func fieldRow(c *ui.Context, body func()) {
-	ui.Row(c).FillWidth().Gap(8).Children(body)
-}
-
-// focusBorder marks the cell that holds the focus.
-func focusBorder(c *ui.Context, cell ui.Element, focused bool) {
-	if focused {
-		cell.Border(1, appPalette(c).accent)
-	}
+func fieldRow(body func()) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(body)
 }
 
 // cellLabel is the muted name at the left of a cell.
-func cellLabel(c *ui.Context, label string) {
-	components.Text(c, label).FontSize(12).TextColor(appPalette(c).muted).SingleLine()
+func cellLabel(label string) {
+	components.Text(label).Style(s.FontSize(12), s.TextColor(appPalette().muted), s.SingleLine(true))
 }
 
 // tokenName is a token reference without its library alias, as the design
@@ -60,13 +55,6 @@ func formatNumber(v float64) string {
 	return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64)
 }
 
-// numberDraft is the text being typed into a numeric cell and the value it
-// last agreed with, so a change from elsewhere replaces it.
-type numberDraft struct {
-	text  string
-	value float64
-}
-
 // numberOptions say what a numeric cell accepts and shows.
 type numberOptions struct {
 	Name         string // accessible name when it differs from the label
@@ -75,140 +63,164 @@ type numberOptions struct {
 }
 
 // numberCell is a numeric field with its label inside at the left and its
-// value right-aligned. Valid in-range text applies as it is typed, and Up and
-// Down step the value. It reports a change to *value; after holds anything that
-// ends the cell, such as the token controls.
-func numberCell(c *ui.Context, key, label string, value *float64, o numberOptions, after func(cell ui.Element)) bool {
-	changed := false
+// value right-aligned. Valid in-range text calls set as it is typed, and Up and
+// Down step the value. value is read as the editor changes, so the field
+// follows changes made elsewhere; after holds anything that ends the cell, such
+// as the token controls.
+func numberCell(key, label string, value func() float64, set func(float64), o numberOptions, after func(cell ui.Element)) {
 	if o.Name == "" {
 		o.Name = label
 	}
-	cell := inspectorCell(c, key, cellHeight).Width(0).Grow(1)
-	draft := ui.Local(cell, "draft", func() numberDraft { return numberDraft{text: formatNumber(*value), value: *value} })
-	if draft.value != *value {
-		*draft = numberDraft{text: formatNumber(*value), value: *value}
+	text := ui.NewSignal(formatNumber(value()))
+	// A change from elsewhere replaces the text; what agrees with it, as "12."
+	// does with 12, is left to be typed on.
+	ui.Watch(live(value), func(v, _ float64) {
+		if n, err := strconv.ParseFloat(strings.TrimSpace(text.Get()), 64); err != nil || n != v {
+			text.Set(formatNumber(v))
+		}
+	})
+	showValue := func() { text.Set(formatNumber(value())) }
+	nudge := func(delta float64) {
+		v := max(o.Lo, min(o.Hi, math.Round((value()+delta)*100)/100))
+		set(v)
+		text.Set(formatNumber(v))
 	}
-	apply := func(v float64) {
-		*value, draft.value = v, v
-		changed = true
-	}
-	focused := false
+	cell := inspectorCell(key, cellHeight).Style(s.Width(0), s.Grow(1))
 	cell.Children(func() {
-		cellLabel(c, label)
-		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
-			input := ui.TextInputBase(c, &draft.text).Grow(1).MinWidth(0).TextAlign(ui.End).Label(o.Name)
-			if input.Changed() {
-				if v, err := strconv.ParseFloat(strings.TrimSpace(draft.text), 64); err == nil && !math.IsInf(v, 0) && v >= o.Lo && v <= o.Hi {
-					apply(v)
+		cellLabel(label)
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center)).Children(func() {
+			input := ui.TextInputBase(text).OnChange(func() {
+				if v, err := strconv.ParseFloat(strings.TrimSpace(text.Get()), 64); err == nil && !math.IsInf(v, 0) && v >= o.Lo && v <= o.Hi {
+					set(v)
 				}
-			}
-			nudge := func(delta float64) {
-				apply(max(o.Lo, min(o.Hi, math.Round((*value+delta)*100)/100)))
-				draft.text = formatNumber(*value)
-			}
-			if input.Shortcut(0, ui.KeyUp) {
-				nudge(o.Step)
-			}
-			if input.Shortcut(0, ui.KeyDown) {
-				nudge(-o.Step)
-			}
-			focused = input.Focused()
-			if !focused || input.Submitted() {
-				draft.text = formatNumber(*value)
-			}
+			}).OnSubmit(showValue).Style(s.Grow(1), s.MinWidth(0), s.TextAlign(s.End)).Label(o.Name)
+			input.OnShortcut(0, ui.KeyUp, func() { nudge(o.Step) })
+			input.OnShortcut(0, ui.KeyDown, func() { nudge(-o.Step) })
+			input.OnFocus(func(in bool) {
+				if !in {
+					showValue()
+				}
+			})
 			if o.Suffix != "" {
-				components.Text(c, o.Suffix).FontSize(14).SingleLine()
+				components.Text(o.Suffix).Style(s.FontSize(14), s.SingleLine(true))
 			}
 		})
 		if after != nil {
 			after(cell)
 		}
 	})
-	focusBorder(c, cell, focused)
-	return changed
 }
 
 // tokenControls ends a field that can hold a token: the button that unlinks a
 // bound value and the one that binds it. The bind button shows while the cell
 // is hovered or bound; a narrow cell leaves it out once bound, since the value
 // is unlinked before it is bound again.
-func tokenControls(c *ui.Context, doc *ble.Document, cell ui.Element, label, kind string, bound, narrow bool, bind func(ref string), unlink func()) {
+func tokenControls(doc *ble.Document, cell ui.Element, label, kind string, bound, narrow bool, bind func(ref string), unlink func()) {
 	if bound {
-		components.IconButton(c, lucide.X(), "Unlink "+label, components.IconButtonCompact).OnClick(unlink)
+		components.IconButton(lucide.X(), "Unlink "+label, components.IconButtonCompact).OnClick(unlink)
 		if narrow {
 			return
 		}
 	}
-	button := components.IconButton(c, lucide.Diamond(), "Bind "+label, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
+	button := components.IconButton(lucide.Diamond(), "Bind "+label, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
 		refs := tokenReferences(doc, kind)
 		if len(refs) == 0 {
 			m.Item("No applicable tokens").Disabled(true)
 		}
 		for _, ref := range refs {
-			if m.Item(ref).Chosen() {
-				bind(ref)
-			}
+			m.Item(ref).OnClick(act(func() { bind(ref) }))
 		}
 	})
-	if !bound && !cell.Hovered() {
-		button.Opacity(0)
+	if !bound {
+		cell.Group()
+		button.Style(s.Opacity(0), s.GroupHover(s.Opacity(1)), s.FocusVisible(s.Opacity(1)))
 	}
 }
 
+// colorMode is what a colour row shows: the token the colour is bound to and
+// the colour it resolves to, or neither while it is a plain colour.
+type colorMode struct {
+	bound     bool
+	name, hex string
+}
+
 // colorRow is a colour field: a swatch that opens the picker, the token the
-// colour is bound to or its hex value, and its opacity. bind and unlink default
-// to writing the token reference or the resolved colour through set.
-func (a *editorApp) colorRow(c *ui.Context, e *ble.Expanded, key, label string, raw any, set func(any), bind func(ref string), unlink func()) {
+// colour is bound to or its hex value, and its opacity. raw is read as the
+// editor changes. bind and unlink default to writing the token reference or
+// the resolved colour through set.
+func (a *editorApp) colorRow(e *ble.Expanded, key, label string, raw func() any, set func(any), bind func(ref string), unlink func()) {
 	doc := a.cv.Doc
-	name, bound := ble.VarName(raw)
-	col, resolved := render.EvalColor(doc, raw, doc.ThemeAt(e))
+	cur := a.current(e)
+	resolve := func() (value any, col s.Color, ok bool) {
+		value = raw()
+		if ce := cur(); ce != nil {
+			col, ok = render.EvalColor(doc, value, doc.ThemeAt(ce))
+		}
+		return value, col, ok
+	}
 	if bind == nil {
 		bind = func(ref string) { set(ref) }
 	}
 	if unlink == nil {
-		unlink = func() { set(colorHex(col)) }
+		unlink = func() {
+			_, col, _ := resolve()
+			set(colorHex(col))
+		}
 	}
 	opacity := func() {
-		if resolved {
-			components.Text(c, strconv.Itoa(int(math.Round(float64(col.A)/255*100)))+"%").FontSize(12).TextColor(appPalette(c).muted).SingleLine()
-		}
-	}
-	if bound {
-		a.tokenCell(c, key, label, name, "color", colorHex(col), colorRowHigh, func() {
-			ui.Box(c).Width(18).Height(18).Radius(4).Border(1, appPalette(c).border).Background(col)
-		}, opacity, bind, unlink).FillWidth()
-		return
-	}
-	cell := inspectorCell(c, key, colorRowHigh).FillWidth()
-	focused := false
-	cell.Children(func() {
-		well := col
-		ui.ColorWell(c.Key("well"), &well).Label(label + " colour").Width(18).Height(18).OnChange(func() {
-			a.cv.WS.Coalesce("color:" + key)
-			set(colorHex(well))
+		resolved := func() bool { _, _, ok := resolve(); return ok }
+		ui.Show(live(resolved), func() {
+			ui.Text(live(func() string {
+				_, col, _ := resolve()
+				return strconv.Itoa(int(math.Round(float64(col.A)/255*100))) + "%"
+			})).Style(s.FontSize(12), s.TextColor(appPalette().muted), s.SingleLine(true))
 		})
-		text, _ := raw.(string)
-		if raw != nil && text == "" && resolved {
-			text = colorHex(col)
+	}
+	mode := func() colorMode {
+		value, col, _ := resolve()
+		name, bound := ble.VarName(value)
+		if !bound {
+			return colorMode{}
 		}
-		input := ui.TextInputBase(c.Key("value-"+key), &text).Grow(1).MinWidth(0).Label(label).Placeholder("None")
-		if input.Changed() {
-			a.cv.WS.Coalesce("color:" + key)
-			set(text)
+		return colorMode{bound: true, name: name, hex: colorHex(col)}
+	}
+	ui.DynamicOn(live(mode), func(m colorMode) {
+		if m.bound {
+			_, col, _ := resolve()
+			a.tokenCell(key, label, m.name, "color", m.hex, colorRowHigh, func() {
+				ui.Box().Style(s.Width(18), s.Height(18), s.Radius(4), s.BorderWidth(1), s.BorderColor(appPalette().border), s.Background(col))
+			}, opacity, bind, unlink).Style(s.Width(s.Fill))
+			return
 		}
-		focused = input.Focused()
-		opacity()
-		tokenControls(c, doc, cell, label, "color", false, false, bind, unlink)
+		cell := inspectorCell(key, colorRowHigh).Style(s.Width(s.Fill))
+		cell.Children(func() {
+			well := bound(func() s.Color { _, col, _ := resolve(); return col }, func(c s.Color) {
+				a.cv.WS.Coalesce("color:" + key)
+				set(colorHex(c))
+			})
+			ui.ColorWell(well).Key("well").Label(label+" colour").Style(s.Width(18), s.Height(18))
+			text := bound(func() string {
+				value, col, ok := resolve()
+				text, _ := value.(string)
+				if value != nil && text == "" && ok {
+					text = colorHex(col)
+				}
+				return text
+			}, func(v string) {
+				a.cv.WS.Coalesce("color:" + key)
+				set(v)
+			})
+			ui.TextInputBase(text).Placeholder("None").Key("value-"+key).Style(s.Grow(1), s.MinWidth(0)).Label(label)
+			opacity()
+			tokenControls(doc, cell, label, "color", false, false, bind, unlink)
+		})
 	})
-	focusBorder(c, cell, focused)
 }
 
 // rowActions overlays a list row's buttons, inset from its right edge, while the
 // pointer is over the row, in place of what the row shows there.
-func rowActions(c *ui.Context, row ui.Element, inset float32, buttons func()) {
-	bar := ui.Row(c.Key("actions")).Absolute().Top(1).Bottom(1).Right(1+inset).Gap(0).AlignItems(ui.Center).Padding(0, 4).Radius(5).Background(appPalette(c).bg)
-	bar.Children(buttons)
-	if !row.Hovered() {
-		bar.Opacity(0)
-	}
+func rowActions(row ui.Element, inset float32, buttons func()) {
+	row.Group()
+	ui.Row().Key("actions").Style(s.Position(s.Absolute), s.Top(1), s.Bottom(1), s.Right(1+inset), s.Gap(0), s.Align(s.Center), s.Padding(0, 4), s.Radius(5), s.Background(appPalette().bg),
+		s.Opacity(0), s.GroupHover(s.Opacity(1)), s.FocusWithin(s.Opacity(1))).Children(buttons)
 }

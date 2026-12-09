@@ -10,6 +10,7 @@ import (
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -29,7 +30,7 @@ func planProgress(plan []agent.PlanEntry) (reached int, current agent.PlanEntry,
 }
 
 // planEntryIcon is the icon and tint of a plan entry's status.
-func planEntryIcon(status agent.PlanStatus, colors agentPalette) (*ui.SVG, ui.Color) {
+func planEntryIcon(status agent.PlanStatus, colors agentPalette) (*ui.SVG, s.Color) {
 	switch status {
 	case agent.PlanDone:
 		return lucide.CircleCheck(), colors.muted
@@ -42,7 +43,7 @@ func planEntryIcon(status agent.PlanStatus, colors agentPalette) (*ui.SVG, ui.Co
 
 // agentPlan is the turn's plan: a card listing its entries, or its one-line
 // form with the entry under way. The person can flip either way.
-func agentPlan(c *ui.Context, step *agentStep, compact bool, colors agentPalette) {
+func agentPlan(step *agentStep, compact bool, colors agentPalette) {
 	compact = compact != step.toggled
 	reached, current, finished := planProgress(step.plan)
 	progress := fmt.Sprintf("%d of %d", reached, len(step.plan))
@@ -50,31 +51,31 @@ func agentPlan(c *ui.Context, step *agentStep, compact bool, colors agentPalette
 	if compact {
 		chevron, action = lucide.ChevronRight(), "Show plan"
 	}
-	ui.Column(c).FillWidth().Radius(10).Border(1, colors.outline).Children(func() {
-		components.Button(c.Key("toggle"), "", components.ButtonGhost).Label(action+": "+progress).FillWidth().Height(36).Padding(0, 12).Radius(10).Justify(ui.Start).
+	ui.Column().Style(s.Width(s.Fill), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.outline)).Children(func() {
+		components.Button("", components.ButtonGhost).Key("toggle").Label(action+": "+progress).Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 12), s.Radius(10), s.Justify(s.Start)).
 			OnClick(func() { step.toggled = !step.toggled }).Children(func() {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, lucide.ListTodo()).Size(14, 14).TextColor(colors.secondary)
-				components.Text(c, "Plan").FontSize(13).FontWeight(500).TextColor(colors.text).SingleLine()
-				components.Text(c, progress).FontSize(12).TextColor(colors.muted).SingleLine()
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				components.Icon(lucide.ListTodo()).Style(s.Width(14), s.Height(14), s.TextColor(colors.secondary))
+				components.Text("Plan").Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.SingleLine(true))
+				components.Text(progress).Style(s.FontSize(12), s.TextColor(colors.muted), s.SingleLine(true))
 				if compact {
 					if finished {
-						components.Icon(c, lucide.Check()).Size(12, 12).TextColor(colors.muted)
-						components.Text(c, "All done").FontSize(13).TextColor(colors.muted).SingleLine()
+						components.Icon(lucide.Check()).Style(s.Width(12), s.Height(12), s.TextColor(colors.muted))
+						components.Text("All done").Style(s.FontSize(13), s.TextColor(colors.muted), s.SingleLine(true))
 					} else {
 						icon, tint := planEntryIcon(current.Status, colors)
-						components.Icon(c, icon).Size(12, 12).TextColor(tint)
-						components.Text(c, current.Content).FontSize(13).TextColor(colors.secondary).MinWidth(0).Shrink(1).SingleLine()
+						components.Icon(icon).Style(s.Width(12), s.Height(12), s.TextColor(tint))
+						components.Text(current.Content).Style(s.FontSize(13), s.TextColor(colors.secondary), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
 					}
 				}
-				ui.Row(c).Grow(1)
-				components.Icon(c, chevron).Size(12, 12).TextColor(colors.muted)
+				ui.Row().Style(s.Grow(1))
+				components.Icon(chevron).Style(s.Width(12), s.Height(12), s.TextColor(colors.muted))
 			})
 		})
 		if compact {
 			return
 		}
-		ui.Column(c).FillWidth().Gap(2).Padding(4, 12, 8).Border(1, colors.line).BorderWidth(1, 0, 0, 0).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.Padding(4, 12, 8), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.line)).Children(func() {
 			for i, e := range step.plan {
 				icon, tint := planEntryIcon(e.Status, colors)
 				text := colors.secondary
@@ -85,9 +86,9 @@ func agentPlan(c *ui.Context, step *agentStep, compact bool, colors agentPalette
 					text = colors.text
 				case agent.PlanPending:
 				}
-				ui.Row(c.Key(fmt.Sprintf("entry-%d", i))).FillWidth().Height(24).Gap(8).AlignItems(ui.Center).Children(func() {
-					components.Icon(c, icon).Size(14, 14).TextColor(tint)
-					components.Text(c, e.Content).FontSize(13).TextColor(text).MinWidth(0).Shrink(1).SingleLine()
+				ui.Row().Key(fmt.Sprintf("entry-%d", i)).Style(s.Width(s.Fill), s.Height(24), s.Gap(8), s.Align(s.Center)).Children(func() {
+					components.Icon(icon).Style(s.Width(14), s.Height(14), s.TextColor(tint))
+					components.Text(e.Content).Style(s.FontSize(13), s.TextColor(text), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
 				})
 			}
 		})
@@ -95,14 +96,14 @@ func agentPlan(c *ui.Context, step *agentStep, compact bool, colors agentPalette
 }
 
 // agentNotice is a status line from the agent's runtime.
-func agentNotice(c *ui.Context, notice *agent.Notice, colors agentPalette) {
+func agentNotice(notice *agent.Notice, colors agentPalette) {
 	icon, tint := lucide.RefreshCw(), colors.muted
 	switch notice.Kind {
 	case agent.NoticeCompacted:
-		agentDivider(c, "Context compacted", nil, colors)
+		agentDivider("Context compacted", nil, colors)
 		return
 	case agent.NoticeError:
-		agentError(c, notice.Text, ": ", colors)
+		agentError(notice.Text, ": ", colors)
 		return
 	case agent.NoticeRetry:
 		icon, tint = lucide.Timer(), colors.warning
@@ -110,22 +111,22 @@ func agentNotice(c *ui.Context, notice *agent.Notice, colors agentPalette) {
 		icon, tint = lucide.TriangleAlert(), colors.warning
 	case agent.NoticeInfo:
 	}
-	ui.Row(c).FillWidth().Padding(4, 0).Gap(8).AlignItems(ui.Start).Children(func() {
-		components.Icon(c, icon).Size(14, 14).TextColor(tint)
-		components.Text(c, notice.Text).FontSize(13).TextColor(colors.secondary).Grow(1).MinWidth(0).Wrap()
+	ui.Row().Style(s.Width(s.Fill), s.Padding(4, 0), s.Gap(8), s.Align(s.Start)).Children(func() {
+		components.Icon(icon).Style(s.Width(14), s.Height(14), s.TextColor(tint))
+		components.Text(notice.Text).Style(s.FontSize(13), s.TextColor(colors.secondary), s.Grow(1), s.MinWidth(0))
 	})
 }
 
 // agentError is an error: what went wrong, and the details after the first
 // sep when the text has them.
-func agentError(c *ui.Context, text, sep string, colors agentPalette) {
+func agentError(text, sep string, colors agentPalette) {
 	title, detail, _ := strings.Cut(text, sep)
-	ui.Row(c).FillWidth().Padding(8, 12).Gap(8).Radius(6).Background(colors.raised).Children(func() {
-		components.Icon(c, lucide.CircleX()).Size(14, 14).TextColor(c.Theme().Danger)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			components.Text(c, title).FontSize(13).TextColor(colors.text).Wrap()
+	ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(8), s.Radius(6), s.Background(colors.raised)).Children(func() {
+		components.Icon(lucide.CircleX()).Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.Danger))
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+			components.Text(title).Style(s.FontSize(13), s.TextColor(colors.text))
 			if detail != "" {
-				components.Text(c, detail).Font(monoFont).FontSize(12).TextColor(colors.secondary).Wrap()
+				components.Text(detail).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.secondary))
 			}
 		})
 	})
@@ -145,21 +146,21 @@ func decisionLabel(d agent.Decision) string {
 
 // agentPermissionDone is a permission request the person answered. from names
 // the sub-agent that asked, if one did.
-func agentPermissionDone(c *ui.Context, trace *agentPermissionTrace, from string, colors agentPalette) {
+func agentPermissionDone(trace *agentPermissionTrace, from string, colors agentPalette) {
 	icon := lucide.ShieldCheck()
 	if trace.Decision == agent.Deny {
 		icon = lucide.ShieldX()
 	}
-	ui.Row(c).FillWidth().Height(24).Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Icon(c, icon).Size(14, 14).TextColor(colors.muted)
-		components.Text(c, decisionLabel(trace.Decision)+" · "+trace.Title).FontSize(13).TextColor(colors.secondary).Shrink(0).SingleLine()
+	ui.Row().Style(s.Width(s.Fill), s.Height(24), s.Gap(8), s.Align(s.Center)).Children(func() {
+		components.Icon(icon).Style(s.Width(14), s.Height(14), s.TextColor(colors.muted))
+		components.Text(decisionLabel(trace.Decision)+" · "+trace.Title).Style(s.FontSize(13), s.TextColor(colors.secondary), s.NoShrink(true), s.SingleLine(true))
 		if trace.Detail != "" {
-			components.Text(c, trace.Detail).Font(monoFont).FontSize(12).TextColor(colors.muted).MinWidth(0).Shrink(1).SingleLine()
+			components.Text(trace.Detail).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.muted), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
 		}
-		ui.Row(c).Grow(1)
+		ui.Row().Style(s.Grow(1))
 		if from != "" {
-			components.Icon(c, lucide.Bot()).Size(12, 12).TextColor(colors.muted)
-			components.Text(c, from).FontSize(12).TextColor(colors.muted).MinWidth(0).Shrink(1).SingleLine()
+			components.Icon(lucide.Bot()).Style(s.Width(12), s.Height(12), s.TextColor(colors.muted))
+			components.Text(from).Style(s.FontSize(12), s.TextColor(colors.muted), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
 		}
 	})
 }

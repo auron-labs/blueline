@@ -23,6 +23,7 @@ import (
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -157,27 +158,36 @@ func openAppWindow() *editorWindow {
 	return w
 }
 
-func (w *editorWindow) view(c *ui.Context) {
-	applyAppearance(c)
-	for i, key := range projectKeys {
-		c.OnWindowShortcut(ui.Cmd, key, func() { w.switchToIndex(i) })
-	}
+// windowPage is what the window shows: an editor, or Home or Settings when
+// app is nil.
+type windowPage struct {
+	app      *editorApp
+	settings bool
+}
+
+func (w *editorWindow) page() windowPage {
 	app := w.editor()
-	ui.Column(c).Fill().Background(appPalette(c).bg).Children(func() {
-		if app == nil {
-			w.titleBar(c)
-		}
-		ui.Column(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+	return windowPage{app: app, settings: app == nil && w.settings}
+}
+
+func (w *editorWindow) view() {
+	for i, key := range projectKeys {
+		ui.Shortcut(ui.Cmd, key, act(func() { w.switchToIndex(i) }))
+	}
+	inWindow(func() {
+		ui.DynamicOn(live(w.page), func(page windowPage) {
 			switch {
-			case app != nil:
-				app.view(c)
-			case w.settings:
-				w.settingsView(c)
+			case page.app != nil:
+				page.app.view()
+			case page.settings:
+				w.titleBar()
+				ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(w.settingsView)
 			default:
-				w.homeView(c)
+				w.titleBar()
+				ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(w.homeView)
 			}
 		})
-	})
+	})()
 }
 
 // titleBarHeight is the height of the title row on Home and of the editor's
@@ -192,29 +202,29 @@ const (
 	trafficLightsRight = 70
 )
 
-// titleBarInsets are the left and right padding of a row in the title bar:
-// clear of the window controls on the left, and of the window's own controls
-// on the right.
-func titleBarInsets(c *ui.Context) (left, right float32) {
-	bar := c.TitleBar()
-	return max(bar.Left, trafficLightsRight) + 16, bar.Right + 12
+// titleBarPadding is the padding of a row in the title bar: clear of the
+// window controls on the left, and of the window's own controls on the right.
+func titleBarPadding() style.Attr {
+	bar := ui.Current().TitleBar()
+	return style.Dynamic(func() style.Attr {
+		b := bar.Get()
+		return style.Padding(0, b.Right+12, 0, max(b.Left, trafficLightsRight)+16)
+	})
 }
 
 // titleBar is the window's title bar on Home and Settings, beside the window
 // controls. An editor has the header in its place.
-func (w *editorWindow) titleBar(c *ui.Context) {
-	p := appPalette(c)
-	left, right := titleBarInsets(c)
-	ui.Row(c).FillWidth().Height(titleBarHeight).Padding(0, right, 0, left).Gap(6).
-		AlignItems(ui.Center).Background(p.bg).DragWindow().Children(func() {
-		ui.Box(c).Size(8, 8).Radius(2).Background(p.tertiary)
-		components.Text(c, "Blueline").FontSize(12).FontWeight(500).SingleLine()
-		components.Text(c, "/").FontSize(12).FontWeight(500).TextColor(p.tertiary)
+func (w *editorWindow) titleBar() {
+	p := appPalette()
+	ui.Row().Style(style.Width(style.Fill), style.Height(titleBarHeight), titleBarPadding(), style.Gap(6), style.Align(style.Center), style.Background(p.bg)).DragWindow().Children(func() {
+		ui.Box().Style(style.Width(8), style.Height(8), style.Radius(2), style.Background(p.tertiary))
+		components.Text("Blueline").Style(style.FontSize(12), style.FontWeight(500), style.SingleLine(true))
+		components.Text("/").Style(style.FontSize(12), style.FontWeight(500), style.TextColor(p.tertiary))
 		page := "Home"
 		if w.settings {
 			page = "Settings"
 		}
-		components.Text(c, page).FontSize(12).FontWeight(500).TextColor(p.muted).SingleLine().MinWidth(0)
+		components.Text(page).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(p.muted), style.SingleLine(true), style.MinWidth(0))
 	})
 }
 
@@ -302,7 +312,7 @@ func (w *editorWindow) switchTo(s *workspace) {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorWindow.switchTo", "editor")
 		path, err := projectDesignToOpen(s.key)
-		w.win.Update(func() {
+		update(w.win, func() {
 			s.opening = false
 			if err == nil {
 				_, err = openProjectDesign(path)

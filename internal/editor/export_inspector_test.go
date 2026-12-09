@@ -16,7 +16,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/auron-labs/mygo/ui"
 	"golang.org/x/image/webp"
 )
 
@@ -132,12 +131,12 @@ func TestExportFileNames(t *testing.T) {
 func TestExportSectionKeepsChoicesAcrossSelections(t *testing.T) {
 	s, _ := batchSession(t)
 	a := &editorApp{cv: s}
-	tt := ui.NewTester(a.view, 1440, 2400)
+	tt := newTester(a.view, 1440, 2400)
 	if tt.HasText("Format") {
 		t.Fatal("export section shown with nothing selected")
 	}
 	s.Sel = []string{"a"}
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("2x") {
 		t.Fatalf("raster export should offer a scale: %v", tt.Texts())
 	}
@@ -153,7 +152,7 @@ func TestExportSectionKeepsChoicesAcrossSelections(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Sel = []string{"a", "b"}
-	tt.Frame()
+	settle(tt)
 	if a.exportFormat != "WEBP" || a.exportScale != "4x" || !tt.HasText("4x") {
 		t.Fatalf("choices after reselecting = %s %s", a.exportFormat, a.exportScale)
 	}

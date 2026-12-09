@@ -142,7 +142,7 @@ func (c *sceneCache) paint(p *ui.Painter, r ui.Rect, d *ble.Document, layout fun
 			draw := func(region *pixRect) {
 				// Zoom is baked into the geometry: a scaling transform would turn
 				// every clip into a mask the GPU rasterises on the CPU.
-				cp.Transform(ui.Translation(float32(ox), float32(oy)), 0, 0, func() {
+				cp.Transform(ui.Translation(float32(ox), float32(oy)).Around(0, 0), func() {
 					px := zoom * float64(scale)
 					view := ble.Rect{X: float64(-ox) / px, Y: float64(-oy) / px, W: float64(w) / px, H: float64(h) / px}
 					if region != nil {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -25,8 +26,8 @@ func strokedPathDoc(t *testing.T, strokeProps string) *ble.Document {
 
 func renderDoc(doc *ble.Document) *image.RGBA {
 	images := render.NewImageCache()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(100).Height(100).Draw(func(p *ui.Painter, _ ui.Rect) {
+	tt := ui.NewTester(func() {
+		ui.Box().Style(style.Width(100), style.Height(100)).Draw(func(p *ui.Painter, _ ui.Rect) {
 			laid := doc.Layout(ble.EstimateMeasurer{})
 			boxes, roots := laid.Boxes, laid.Roots
 			render.Draw(doc, p, boxes, roots, ble.EstimateMeasurer{}, images, 1)

@@ -5,6 +5,7 @@ import (
 	"blueline/internal/projects"
 	"testing"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -79,16 +80,20 @@ func TestAgentChatLinksDesignNames(t *testing.T) {
 				{Role: "You", Text: "Open My Project File.ble"},
 				{Role: "Agent", Text: "Updated **My Project File.ble**"},
 			}
-			tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 720)
+			tt := newTester(func() { a.agentView() }, 320, 720)
 			if tt.HasText("design:") || tt.HasText("](") {
 				t.Fatalf("link syntax leaked into the transcript: %v", tt.Texts())
 			}
 			rect, ok := tt.Find(tc.text)
+			// A linked name is part of its paragraph's text: assistive technology tells where it is.
+			if link, found := tt.AccessByRole(ui.RoleLink, ""); found && tc.linked {
+				rect, ok = link.Bounds, true
+			}
 			if !ok {
 				t.Fatalf("design name missing: %v", tt.Texts())
 			}
-			tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
-			if got := tt.Cursor() == ui.CursorPointer; got != tc.linked {
+			tt.MoveTo(pt(rect.X+rect.W/2, rect.Y+rect.H/2))
+			if got := tt.Cursor() == style.CursorPointer; got != tc.linked {
 				t.Errorf("pointer over the name = %v, want %v", got, tc.linked)
 			}
 		})

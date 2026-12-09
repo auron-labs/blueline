@@ -18,6 +18,7 @@ import (
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -62,7 +63,7 @@ type browserPane struct {
 type browserPreview struct {
 	url         string
 	back, fwd   bool
-	drawContent func(c *ui.Context)
+	drawContent func()
 }
 
 func (p *browserPreview) history() (back, fwd bool) {
@@ -137,7 +138,7 @@ func (a *editorApp) createBrowserView() error {
 	// Page events arrive from the web engine; Update moves the state
 	// change onto the UI and redraws.
 	page.OnDidNavigate(func(url string) {
-		a.win.Update(func() {
+		update(a.win, func() {
 			if url == "about:blank" {
 				// The start page, or what the engine shows when a load
 				// ends without a page (a refused connection): nothing
@@ -159,24 +160,24 @@ func (a *editorApp) createBrowserView() error {
 		})
 	})
 	page.OnDidFailLoad(func(e *mygo.LoadError) {
-		a.win.Update(func() {
+		update(a.win, func() {
 			b.failed, b.pending = e.URL, ""
 			b.notice = "Could not load " + e.URL + ". " + e.Description
 			b.settleLoad(errors.New(b.notice))
 		})
 	})
 	page.OnPageTitleUpdated(func(e *mygo.TitleEvent) {
-		a.win.Update(func() { b.title = e.Title })
+		update(a.win, func() { b.title = e.Title })
 	})
 	page.OnDidFinishLoad(func() {
-		a.win.Update(func() {
+		update(a.win, func() {
 			if b.load != nil && b.load.committed {
 				b.settleLoad(nil)
 			}
 		})
 	})
 	guardBrowserPage(page, func(blocked string) {
-		a.win.Update(func() {
+		update(a.win, func() {
 			b.notice = "Blocked navigation to " + blocked
 			b.settleLoad(errors.New(b.notice))
 		})
@@ -211,158 +212,178 @@ func (a *editorApp) closeBrowserOnEscape() {
 // browserSlide is how long the pane takes to slide in or out.
 const browserSlide = 220 * time.Millisecond
 
-func (a *editorApp) browserPane(c *ui.Context) {
+func (a *editorApp) browserPane() {
 	b := &a.browser
-	p := appPalette(c)
-	device := browserDeviceByLabel(b.device)
-	view := device.view(b.zoom, b.areaW, b.areaH)
-	if b.view != nil && view.zoom != b.applied {
-		b.view.Page().SetZoomFactor(view.zoom)
-		b.applied = view.zoom
-	}
+	p := appPalette()
+	device := func() browserDevice { return browserDeviceByLabel(b.device) }
+	view := func() browserView { return device().view(b.zoom, b.areaW, b.areaH) }
+	ui.Watch(live(func() float64 { return view().zoom }), func(zoom, _ float64) {
+		if b.view != nil && zoom != b.applied {
+			b.view.Page().SetZoomFactor(zoom)
+			b.applied = zoom
+		}
+	})
+	ui.Shortcut(0, ui.KeyEscape, act(a.closeBrowserOnEscape))
 	// The work area clips the shadow, so it shows only while the pane slides in.
-	pane := ui.Column(c.Key("browser-pane")).Absolute().Fill().ZIndex(1).Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).
-		Shadow(-12, 0, 32, 0, ui.RGBA(0, 0, 0, .4)).
-		Transition(ui.ElementTransition{
-			Position: true, Duration: browserSlide,
-			Enter: &ui.Motion{XPercent: 100, Opacity: 1}, Exit: &ui.Motion{XPercent: 100, Opacity: 1},
-		})
-	if c.Shortcut(0, ui.KeyEscape) {
-		a.closeBrowserOnEscape()
-		return
-	}
-	pane.Children(func() {
-		a.browserNavigation(c, p)
-		a.browserTools(c, p, device)
-		a.browserViewport(c, p, view)
+	slide := s.TranslatePercent(100, 0)
+	ui.Column().Key("browser-pane").Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.ZIndex(1), s.Background(p.panel), s.BorderWidth(1), s.BorderWidth(0, 0, 0, 1), s.BorderColor(p.border), s.Shadow(s.BoxShadow{X: -12, Y: 0, Blur: 32, Spread: 0, Color: s.RGBA(0, 0, 0, .4)}),
+		s.Enter(slide), s.Exit(slide), ui.Animate(&ui.Transition{Position: true, Pose: true, Animation: ui.Animation{Duration: browserSlide}})).Children(func() {
+		a.browserNavigation(p)
+		a.browserTools(p, device)
+		a.browserViewport(p, view)
 	})
 }
 
-func (a *editorApp) browserNavigation(c *ui.Context, p chromePalette) {
+func (a *editorApp) browserNavigation(p chromePalette) {
 	b := &a.browser
-	canBack, canForward := b.preview.history()
+	canBack := func() bool {
+		if b.view != nil {
+			return b.view.Page().CanGoBack()
+		}
+		back, _ := b.preview.history()
+		return back
+	}
+	canForward := func() bool {
+		if b.view != nil {
+			return b.view.Page().CanGoForward()
+		}
+		_, forward := b.preview.history()
+		return forward
+	}
 	var page *mygo.Page
 	if b.view != nil {
 		page = b.view.Page()
-		canBack, canForward = page.CanGoBack(), page.CanGoForward()
 	}
 	// A mouse's back and forward buttons arrive as these keys. The harness
 	// stand-in has no page to step.
 	if page != nil {
-		c.OnWindowShortcut(0, ui.KeyBack, func() {
-			if canBack {
+		ui.Shortcut(0, ui.KeyBack, act(func() {
+			if canBack() {
 				page.GoBack()
 			}
-		})
-		c.OnWindowShortcut(0, ui.KeyForward, func() {
-			if canForward {
+		}))
+		ui.Shortcut(0, ui.KeyForward, act(func() {
+			if canForward() {
 				page.GoForward()
 			}
-		})
+		}))
 	}
-	ui.Row(c).FillWidth().Padding(8, 12).Gap(4).AlignItems(ui.Center).Children(func() {
-		outlinedIconButton(c, p, lucide.ArrowLeft(), "Back").Disabled(!canBack).OnClick(func() { page.GoBack() })
-		outlinedIconButton(c, p, lucide.ArrowRight(), "Forward").Disabled(!canForward).OnClick(func() { page.GoForward() })
-		outlinedIconButton(c, p, lucide.RotateCw(), "Reload").OnClick(func() { page.Reload() })
-		icon, tint := lucide.Globe(), p.muted
-		if strings.HasPrefix(b.pageURL(), "https://") {
-			icon, tint = lucide.Lock(), p.success
-		}
-		field := ui.TextInputBase(c.Key("browser-url"), &b.addr).Label("Web address").Placeholder("localhost:3000").
-			Grow(1).MinWidth(0).Height(30).Padding(0, 8, 0, 30).Radius(6).Background(p.raised).FontSize(14).OnSubmit(a.loadBrowserAddress)
-		border := p.border
-		if field.Focused() {
-			border = p.accent
-		}
-		field.Border(1, border).DrawOver(func(pt *ui.Painter, r ui.Rect) {
+	addr := bound(func() string { return b.addr }, func(v string) { b.addr = v })
+	ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(4), s.Align(s.Center)).Children(func() {
+		outlinedIconButton(p, lucide.ArrowLeft(), "Back").Disabled(live(func() bool { return !canBack() })).OnClick(func() { page.GoBack() })
+		outlinedIconButton(p, lucide.ArrowRight(), "Forward").Disabled(live(func() bool { return !canForward() })).OnClick(func() { page.GoForward() })
+		outlinedIconButton(p, lucide.RotateCw(), "Reload").OnClick(func() { page.Reload() })
+		field := ui.TextInputBase(addr).Placeholder("localhost:3000").
+			OnSubmit(a.loadBrowserAddress).Key("browser-url").Label("Web address").
+			Style(s.Grow(1), s.MinWidth(0), s.Height(30), s.Padding(0, 8, 0, 30), s.Radius(6), s.Background(p.raised), s.FontSize(14),
+				s.BorderWidth(1), s.BorderColor(p.border), s.FocusWithin(s.BorderColor(p.accent)))
+		field.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			icon, tint := lucide.Globe(), p.muted
+			if strings.HasPrefix(b.pageURL(), "https://") {
+				icon, tint = lucide.Lock(), p.success
+			}
 			pt.Icon(icon, ui.Rect{X: r.X + 9, Y: r.Y + (r.H-14)/2, W: 14, H: 14}, tint)
 		})
-		outlinedIconButton(c, p, lucide.X(), "Close browser").MarginStart(4).OnClick(a.toggleBrowser)
+		ui.Effect(func() {
+			revision.Get()
+			field.Repaint()
+		})
+		outlinedIconButton(p, lucide.X(), "Close browser").Style(s.MarginStart(4)).OnClick(a.toggleBrowser)
 	})
 }
 
 // browserTools sizes the page, and brings it, an element of it or a
 // screenshot of it into the active design.
-func (a *editorApp) browserTools(c *ui.Context, p chromePalette, device browserDevice) {
+func (a *editorApp) browserTools(p chromePalette, device func() browserDevice) {
 	b := &a.browser
-	loaded := b.pageURL() != "" && b.pageURL() != "about:blank"
-	ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Wrap().GapY(8).Justify(ui.SpaceBetween).AlignItems(ui.Center).
-		Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	loaded := func() bool { return b.pageURL() != "" && b.pageURL() != "about:blank" }
+	ui.Row().Style(s.Width(s.Fill), s.Padding(0, 12, 8, 12), s.Wrap(true), s.GapY(8), s.Justify(s.SpaceBetween), s.Align(s.Center), s.BorderWidth(1), s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.border)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			devices := make([]string, len(browserDevices))
 			for i, d := range browserDevices {
 				devices[i] = d.Label()
 			}
-			ui.Select(c.Key("browser-device"), &b.device, devices).Label("Device").Width(180).Height(30).Background(p.bg)
-			zooms := make([]string, len(browserZoomLevels))
-			for i, z := range browserZoomLevels {
-				zooms[i] = browserZoomLabel(z)
-				if z == 0 {
-					zooms[i] = "Fit · " + browserZoomLabel(device.view(0, b.areaW, b.areaH).zoom)
+			chosen := bound(func() string { return b.device }, func(v string) { b.device = v })
+			ui.Select(chosen, devices).Key("browser-device").Label("Device").Style(s.Width(180), s.Height(30), s.Background(p.bg))
+			zooms := func() []string {
+				labels := make([]string, len(browserZoomLevels))
+				for i, z := range browserZoomLevels {
+					labels[i] = browserZoomLabel(z)
+					if z == 0 {
+						labels[i] = "Fit · " + browserZoomLabel(device().view(0, b.areaW, b.areaH).zoom)
+					}
 				}
+				return labels
 			}
-			zoom := zooms[slices.Index(browserZoomLevels, b.zoom)]
-			ui.Select(c.Key("browser-zoom"), &zoom, zooms).Label("Zoom").Width(110).MinWidth(0).Height(30).Background(p.bg).OnChange(func() {
-				b.zoom = browserZoomLevels[slices.Index(zooms, zoom)]
+			zoom := bound(func() string { return zooms()[slices.Index(browserZoomLevels, b.zoom)] }, func(v string) {
+				b.zoom = browserZoomLevels[slices.Index(zooms(), v)]
 			})
+			ui.Select(zoom, live(zooms)).Key("browser-zoom").Label("Zoom").Style(s.Width(110), s.MinWidth(0), s.Height(30), s.Background(p.bg))
 		})
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			pick := "Pick element"
-			if b.picking {
-				pick = "Cancel pick"
-			}
-			components.Button(c.Key("browser-pick"), pick, components.ButtonSecondary).Height(28).Padding(0, 16).
-				Disabled(!loaded || b.importing).OnClick(func() { a.startPick(false) })
-			ui.Select(c.Key("browser-shot-mode"), &b.shotMode, shotModes).Label("Screenshot of").Width(120).MinWidth(0).Height(30).Background(p.bg)
-			components.Button(c.Key("browser-shot"), "Screenshot", components.ButtonSecondary).Height(28).Padding(0, 16).
-				Disabled(!loaded || b.importing || b.picking).OnClick(a.screenshotBrowser)
-			components.Button(c.Key("browser-import-page"), "Import page", components.ButtonPrimary).Height(28).Padding(0, 16).
-				Disabled(!loaded || b.importing || b.picking).OnClick(a.importBrowserPage)
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.DynamicOn(live(func() bool { return b.picking }), func(picking bool) {
+				pick := "Pick element"
+				if picking {
+					pick = "Cancel pick"
+				}
+				components.Button(pick, components.ButtonSecondary).Key("browser-pick").Style(s.Height(28), s.Padding(0, 16)).
+					Disabled(live(func() bool { return !loaded() || b.importing })).OnClick(func() { a.startPick(false) })
+			})
+			shotMode := bound(func() string { return b.shotMode }, func(v string) { b.shotMode = v })
+			ui.Select(shotMode, shotModes).Key("browser-shot-mode").Label("Screenshot of").Style(s.Width(120), s.MinWidth(0), s.Height(30), s.Background(p.bg))
+			components.Button("Screenshot", components.ButtonSecondary).Key("browser-shot").Style(s.Height(28), s.Padding(0, 16)).
+				Disabled(live(func() bool { return !loaded() || b.importing || b.picking })).OnClick(a.screenshotBrowser)
+			components.Button("Import page", components.ButtonPrimary).Key("browser-import-page").Style(s.Height(28), s.Padding(0, 16)).
+				Disabled(live(func() bool { return !loaded() || b.importing || b.picking })).OnClick(a.importBrowserPage)
 		})
 	})
 }
 
 // browserViewport shows the page at its view's size, centred in a scrolling
 // stage, above a caption naming the page and its size.
-func (a *editorApp) browserViewport(c *ui.Context, p chromePalette, view browserView) {
+func (a *editorApp) browserViewport(p chromePalette, view func() browserView) {
 	b := &a.browser
-	ui.Column(c).Grow(1).FillWidth().MinHeight(0).Background(p.canvas).Padding(24).Gap(8).Children(func() {
-		stage := ui.ScrollBoth(c.Key("browser-stage")).Grow(1).FillWidth().MinHeight(0)
+	shadow := s.Shadow(s.BoxShadow{X: 0, Y: 4, Blur: 16, Spread: 0, Color: s.RGBA(0, 0, 0, .25)})
+	pageWidth := live(func() float32 { w, _ := view().size(); return w + 2 })
+	pageHeight := live(func() float32 { _, h := view().size(); return h + 2 })
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Background(p.canvas), s.Padding(24), s.Gap(8)).Children(func() {
+		stage := ui.ScrollView().Style(s.Overflow(s.ScrollBoth), s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Key("browser-stage")
 		// The page's 1px border is inside its element's size.
-		r := stage.LayoutBounds()
-		if w, h := max(0, r.W-2), max(0, r.H-2); w != b.areaW || h != b.areaH {
-			b.areaW, b.areaH = w, h
-			c.Invalidate()
-		}
-		stage.Children(func() {
-			if b.areaW == 0 {
-				return // sized once the stage has been laid out
+		ui.Watch(stage.Size().Get, func(size, _ ui.Size) {
+			if w, h := max(0, size.Width-2), max(0, size.Height-2); w != b.areaW || h != b.areaH {
+				b.areaW, b.areaH = w, h
+				changed()
 			}
-			w, h := view.size()
-			ui.Column(c).MinWidth(r.W).AlignItems(ui.Center).Children(func() {
-				if b.view == nil {
-					ui.Column(c).Size(w+2, h+2).Background(p.bg).Border(1, p.border).Radius(4).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .25)).
-						Children(func() { b.preview.drawContent(c) })
-					return
-				}
-				ui.WebView(c, b.view).Size(w+2, h+2).Border(1, p.border).Radius(4).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .25))
+		})
+		stage.Children(func() {
+			// Sized once the stage has been laid out.
+			ui.Show(live(func() bool { return b.areaW != 0 }), func() {
+				ui.Column().Style(s.MinWidth(live(func() float32 { return b.areaW + 2 })), s.Align(s.Center)).Children(func() {
+					ui.Show(live(func() bool { return b.view == nil }), func() {
+						ui.Column().Style(s.Width(pageWidth), s.Height(pageHeight), s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.border), s.Radius(4), shadow).
+							Children(func() { b.preview.drawContent() })
+					}, func() {
+						ui.WebView(b.view).Style(s.Width(pageWidth), s.Height(pageHeight), s.BorderWidth(1), s.BorderColor(p.border), s.Radius(4), shadow)
+					})
+				})
 			})
 		})
-		if b.repeats != nil {
-			a.repeatChoiceBar(c, p)
-		}
-		ui.Row(c).FillWidth().Gap(16).Children(func() {
-			status, tint := browserPageCaption(b.pageURL(), b.title), p.muted
-			switch {
-			case b.notice != "":
-				status, tint = b.notice, c.Theme().Danger
-			case b.picking:
-				status = "Click an element. Esc cancels."
-			case b.importing && b.repeats == nil:
-				status = "Working…"
+		ui.Show(live(func() bool { return b.repeats != nil }), func() { a.repeatChoiceBar(p) })
+		ui.Row().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
+			status := func() (string, s.Color) {
+				switch {
+				case b.notice != "":
+					return b.notice, s.Palette.Danger
+				case b.picking:
+					return "Click an element. Esc cancels.", p.muted
+				case b.importing && b.repeats == nil:
+					return "Working…", p.muted
+				}
+				return browserPageCaption(b.pageURL(), b.title), p.muted
 			}
-			components.Text(c, status).Wrap().FontSize(12).TextColor(tint).Grow(1).MinWidth(0)
-			components.Text(c, view.String()).SingleLine().FontSize(12).TextColor(p.muted)
+			ui.Text(live(func() string { text, _ := status(); return text })).Style(s.FontSize(12), s.Grow(1), s.MinWidth(0),
+				s.Dynamic(live(func() s.Attr { _, tint := status(); return s.TextColor(tint) })))
+			ui.Text(live(func() string { return view().String() })).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(p.muted))
 		})
 	})
 }
@@ -371,7 +392,7 @@ func (a *editorApp) openBrowser() (toolhost.BrowserPage, error) {
 	if err := a.showBrowser(); err != nil {
 		return nil, err
 	}
-	a.win.Invalidate()
+	update(a.win, func() {})
 	return a.panePage(), nil
 }
 
@@ -407,7 +428,7 @@ func (p panePage) Capture(ctx context.Context, scope toolhost.ShotScope, rootExp
 func (p panePage) Load(ctx context.Context, address string) error {
 	b := &p.app.browser
 	done := make(chan error, 1)
-	p.app.win.Update(func() {
+	update(p.app.win, func() {
 		b.settleLoad(errors.New("another load replaced this one"))
 		b.load = &agentLoad{done: done}
 		b.notice, b.failed, b.pending, b.addr = "", "", address, address
@@ -419,7 +440,7 @@ func (p panePage) Load(ctx context.Context, address string) error {
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		p.app.win.Update(func() {
+		update(p.app.win, func() {
 			if b.load != nil && b.load.done == done {
 				b.load = nil
 			}

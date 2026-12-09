@@ -26,6 +26,7 @@ import (
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -254,60 +255,78 @@ func relativeTime(t, now time.Time) string {
 
 // conversationMenu is the row at the top of the panel: the current
 // conversation, opening the earlier ones, and New.
-func (a *editorApp) conversationMenu(c *ui.Context, colors agentPalette) {
+func (a *editorApp) conversationMenu(colors agentPalette) {
 	p := a.panel()
-	title, chevron := p.conversation().title(), lucide.ChevronDown()
-	if p.historyOpen {
-		title, chevron = "Conversations", lucide.ChevronUp()
-	}
-	ui.Row(c.Key("agent-history")).FillWidth().Height(44).Padding(0, 8, 0, 16).Gap(6).AlignItems(ui.Center).Border(1, colors.line).BorderWidth(0, 0, 1, 0).Children(func() {
-		components.Button(c.Key("toggle"), "", components.ButtonGhost).Label("Agent conversations").Disabled(p.running).MinWidth(0).Shrink(1).Height(28).Padding(0, 6, 0, 0).Radius(6).Justify(ui.Start).
+	running := live(func() bool { return p.running })
+	ui.Row().Key("agent-history").Style(s.Width(s.Fill), s.Height(44), s.Padding(0, 8, 0, 16), s.Gap(6), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colors.line)).Children(func() {
+		components.Button("", components.ButtonGhost).Key("toggle").Label("Agent conversations").Disabled(running).Style(s.MinWidth(0), s.Shrink(1), s.Height(28), s.Padding(0, 6, 0, 0), s.Radius(6), s.Justify(s.Start)).
 			OnClick(func() { p.historyOpen = !p.historyOpen }).Children(func() {
-			ui.Row(c).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, lucide.Sparkles()).Size(16, 16).TextColor(colors.muted)
-				components.Text(c, title).FontSize(13).FontWeight(500).TextColor(colors.text).MinWidth(0).Shrink(1).SingleLine()
-				components.Icon(c, chevron).Size(14, 14).TextColor(colors.muted)
+			ui.Row().Style(s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+				components.Icon(lucide.Sparkles()).Style(s.Width(16), s.Height(16), s.TextColor(colors.muted))
+				ui.Text(live(func() string {
+					if p.historyOpen {
+						return "Conversations"
+					}
+					return p.conversation().title()
+				})).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
+				ui.Show(live(func() bool { return p.historyOpen }), func() {
+					components.Icon(lucide.ChevronUp()).Style(s.Width(14), s.Height(14), s.TextColor(colors.muted))
+				}, func() {
+					components.Icon(lucide.ChevronDown()).Style(s.Width(14), s.Height(14), s.TextColor(colors.muted))
+				})
 			})
 		})
-		ui.Row(c).Grow(1)
-		agentIconButton(c, colors, lucide.SquarePen(), "New conversation").Disabled(p.running).OnClick(p.newConversation)
+		ui.Row().Style(s.Grow(1))
+		agentIconButton(colors, lucide.SquarePen(), "New conversation").Disabled(running).OnClick(p.newConversation)
 	})
+}
+
+// conversationListKey changes with what the conversation list shows.
+func (p *agentPanel) conversationListKey() string {
+	var key strings.Builder
+	key.WriteString(p.conversation().id)
+	for _, conversation := range p.conversations {
+		fmt.Fprintf(&key, "|%s|%d|%s", conversation.id, conversation.updated.UnixNano(), conversation.title())
+	}
+	return key.String()
 }
 
 // conversationList lists the saved conversations, newest first and grouped by
 // day, in place of the transcript.
-func (a *editorApp) conversationList(c *ui.Context, colors agentPalette) {
+func (a *editorApp) conversationList(colors agentPalette) {
 	p := a.panel()
-	current := p.conversation()
-	ordered := slices.Clone(p.conversations)
-	slices.SortStableFunc(ordered, func(x, y *agentConversation) int { return y.updated.Compare(x.updated) })
-	now := time.Now()
-	today := func(t time.Time) bool { return sameDay(t, now) }
-	ui.Scroll(c.Key("agent-conversations")).Grow(1).FillWidth().Padding(8, 16).Children(func() {
-		ui.Column(c).FillWidth().Gap(16).Children(func() {
-			for _, group := range []struct {
-				title string
-				match func(*agentConversation) bool
-			}{
-				{"Today", func(x *agentConversation) bool { return today(x.updated) }},
-				{"Earlier", func(x *agentConversation) bool { return !today(x.updated) }},
-			} {
-				var rows []*agentConversation
-				for _, conversation := range ordered {
-					if group.match(conversation) {
-						rows = append(rows, conversation)
+	ui.ScrollView().Key("agent-conversations").Style(s.Grow(1), s.Width(s.Fill), s.Padding(8, 16)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
+			ui.DynamicOn(live(p.conversationListKey), func(string) {
+				current := p.conversation()
+				ordered := slices.Clone(p.conversations)
+				slices.SortStableFunc(ordered, func(x, y *agentConversation) int { return y.updated.Compare(x.updated) })
+				now := time.Now()
+				today := func(t time.Time) bool { return sameDay(t, now) }
+				for _, group := range []struct {
+					title string
+					match func(*agentConversation) bool
+				}{
+					{"Today", func(x *agentConversation) bool { return today(x.updated) }},
+					{"Earlier", func(x *agentConversation) bool { return !today(x.updated) }},
+				} {
+					var rows []*agentConversation
+					for _, conversation := range ordered {
+						if group.match(conversation) {
+							rows = append(rows, conversation)
+						}
 					}
-				}
-				if len(rows) == 0 {
-					continue
-				}
-				ui.Column(c.Key(group.title)).FillWidth().Gap(2).Children(func() {
-					components.Text(c, group.title).FontSize(12).TextColor(colors.muted).Padding(0, 8, 4)
-					for _, conversation := range rows {
-						a.conversationRow(c, colors, conversation, conversation.id == current.id, now)
+					if len(rows) == 0 {
+						continue
 					}
-				})
-			}
+					ui.Column().Key(group.title).Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+						components.Text(group.title).Style(s.FontSize(12), s.TextColor(colors.muted), s.Padding(0, 8, 4))
+						for _, conversation := range rows {
+							a.conversationRow(colors, conversation, conversation.id == current.id, now)
+						}
+					})
+				}
+			})
 		})
 	})
 }
@@ -318,33 +337,38 @@ func sameDay(a, b time.Time) bool {
 	return ay == by && am == bm && ad == bd
 }
 
-func (a *editorApp) conversationRow(c *ui.Context, colors agentPalette, conversation *agentConversation, current bool, now time.Time) {
+func (a *editorApp) conversationRow(colors agentPalette, conversation *agentConversation, current bool, now time.Time) {
 	p := a.panel()
-	row := ui.Row(c.Key("conversation-" + conversation.id)).FillWidth().Height(32).Radius(6).AlignItems(ui.Center)
+	row := ui.Row().Key("conversation-"+conversation.id).Style(s.Width(s.Fill), s.Height(32), s.Radius(6), s.Align(s.Center)).Group()
 	titleColor, weight := colors.secondary, 400
 	if current {
-		row.Background(colors.raised)
+		row.Style(s.Background(colors.raised))
 		titleColor, weight = colors.text, 500
 	}
-	// Remove shows on the current row and the one under the pointer; the
-	// others show their age in its place.
-	removable := current || row.Hovered()
+	remove := func() ui.Element {
+		return components.IconButton(lucide.X(), "Remove conversation "+conversation.title(), components.IconButtonPlain).Key("remove").Style(s.Width(28), s.Height(28), s.TextColor(colors.muted)).OnClick(func() { a.removeConversation(conversation.id) })
+	}
 	row.Children(func() {
-		components.Button(c.Key("open"), "", components.ButtonGhost).Grow(1).MinWidth(0).Height(32).Padding(0, 8).TextAlign(ui.Start).Label("Open conversation " + conversation.title()).OnClick(func() {
+		components.Button("", components.ButtonGhost).Key("open").Style(s.Grow(1), s.MinWidth(0), s.Height(32), s.Padding(0, 8), s.TextAlign(s.Start)).Label("Open conversation " + conversation.title()).OnClick(func() {
 			if p.selected != conversation.id {
 				p.endSession()
 			}
 			p.selected, p.historyOpen = conversation.id, false
 		}).Children(func() {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Text(c, conversation.title()).FontSize(13).FontWeight(weight).TextColor(titleColor).Grow(1).MinWidth(0).SingleLine()
-				if !removable {
-					components.Text(c, conversationAge(conversation.updated, now)).FontSize(12).TextColor(colors.muted).SingleLine()
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				components.Text(conversation.title()).Style(s.FontSize(13), s.FontWeight(s.Weight(weight)), s.TextColor(titleColor), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+				// Remove shows on the current row and the one under the pointer; the
+				// others show their age in its place.
+				if !current {
+					components.Text(conversationAge(conversation.updated, now)).Style(s.FontSize(12), s.TextColor(colors.muted), s.SingleLine(true), s.GroupHover(s.Opacity(0)))
 				}
 			})
 		})
-		if removable {
-			components.IconButton(c.Key("remove"), lucide.X(), "Remove conversation "+conversation.title(), components.IconButtonPlain).Size(28, 28).TextColor(colors.muted).OnClick(func() { a.removeConversation(conversation.id) })
+		switch {
+		case current:
+			remove()
+		default:
+			remove().Style(s.Position(s.Absolute), s.Top(2), s.Right(0), s.Opacity(0), s.GroupHover(s.Opacity(1)), s.FocusVisible(s.Opacity(1)))
 		}
 	})
 }
@@ -369,11 +393,11 @@ func conversationAge(t, now time.Time) string {
 }
 
 // agentIconButton is a 28pt icon button of the agent panel's header.
-func agentIconButton(c *ui.Context, colors agentPalette, icon *ui.SVG, label string) ui.Element {
-	return components.IconButton(c, icon, label, components.IconButtonPlain).Size(28, 28).Radius(6).TextColor(colors.secondary)
+func agentIconButton(colors agentPalette, icon *ui.SVG, label string) ui.Element {
+	return components.IconButton(icon, label, components.IconButtonPlain).Style(s.Width(28), s.Height(28), s.Radius(6), s.TextColor(colors.secondary))
 }
 
 // outlinedIconButton is a 28pt icon button with an outlined face.
-func outlinedIconButton(c *ui.Context, colors chromePalette, icon *ui.SVG, label string) ui.Element {
-	return components.IconButton(c, icon, label, components.IconButtonPlain).Size(28, 28).Radius(6).Border(1, colors.border)
+func outlinedIconButton(colors chromePalette, icon *ui.SVG, label string) ui.Element {
+	return components.IconButton(icon, label, components.IconButtonPlain).Style(s.Width(28), s.Height(28), s.Radius(6), s.BorderWidth(1), s.BorderColor(colors.border))
 }

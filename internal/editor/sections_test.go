@@ -130,12 +130,12 @@ func TestDoubleClickingASectionTitleRenamesIt(t *testing.T) {
 	a, tt := newChromeTester(t, 1440, 900)
 	cv := a.cv
 	cv.drawSection(P{0, 0}, ble.Rect{X: 40, Y: 40, W: 300, H: 200}, false)
-	tt.Frame()
+	settle(tt)
 	title := cv.sectionTitle(cv.SelectedSection())
 	at := P{float64(title.X) + 4, float64(title.Y) + 4}
 	cv.press(at, ui.InputEvent{Clicks: 2})
 	cv.drop(at, ui.InputEvent{})
-	tt.Frame()
+	settle(tt)
 	if _, ok := tt.Find("Section title"); !ok {
 		t.Fatal("no title field")
 	}
@@ -145,7 +145,7 @@ func TestDoubleClickingASectionTitleRenamesIt(t *testing.T) {
 	if got := cv.Doc.Sections()[0].Str("name"); got != "Onboarding" {
 		t.Errorf("name = %q", got)
 	}
-	tt.Frame()
+	settle(tt)
 	if err := tt.Click("Layers"); err != nil {
 		t.Fatal(err)
 	}

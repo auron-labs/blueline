@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 
 	"github.com/auron-labs/mygo/framework/errorreport"
@@ -25,19 +26,21 @@ var (
 	exportScaleLabels  = []string{"0.5x", "1x", "2x", "3x", "4x"}
 )
 
-func (a *editorApp) exportSection(c *ui.Context, sel []*ble.Expanded) {
+func (a *editorApp) exportSection(_ []*ble.Expanded) {
 	if a.exportFormat == "" {
 		a.exportFormat, a.exportScale = "PNG", "2x"
 	}
-	inspectorSection(c, "Export", func() {
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			ui.Select(c.Key("export-format"), &a.exportFormat, exportFormatLabels).Label("Format").Grow(1).MinWidth(0)
-			if a.exportFormat != "SVG" {
-				ui.Select(c.Key("export-scale"), &a.exportScale, exportScaleLabels).Label("Scale").Width(84)
-			}
+	format := bound(func() string { return a.exportFormat }, func(v string) { a.exportFormat = v })
+	scale := bound(func() string { return a.exportScale }, func(v string) { a.exportScale = v })
+	inspectorSection("Export", func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+			ui.Select(format, exportFormatLabels).Key("export-format").Label("Format").Style(style.Grow(1), style.MinWidth(0))
+			ui.Show(live(func() bool { return a.exportFormat != "SVG" }), func() {
+				ui.Select(scale, exportScaleLabels).Key("export-scale").Label("Scale").Style(style.Width(84))
+			})
 		})
-		components.Button(c.Key("export-selection"), "Export…", components.ButtonSecondary).FillWidth().OnClick(func() {
-			a.exportSelection(sel)
+		components.Button("Export…", components.ButtonSecondary).Key("export-selection").Style(style.Width(style.Fill)).OnClick(func() {
+			a.exportSelection(a.cv.SelectionNodes())
 		})
 	})
 }
@@ -68,7 +71,7 @@ func (a *editorApp) exportSelection(sel []*ble.Expanded) {
 		if err != nil || path == "" {
 			return
 		}
-		a.win.Update(func() {
+		update(a.win, func() {
 			if err := s.exportSelected(path, format, scale); err != nil {
 				reportError(err)
 			}

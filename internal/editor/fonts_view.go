@@ -10,43 +10,52 @@ import (
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
-func fontWarning(c *ui.Context, text string) {
-	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Start).Children(func() {
-		components.Icon(c, lucide.TriangleAlert()).Size(14, 14).TextColor(c.Theme().Warning)
-		components.Text(c, text).FontSize(12).TextColor(c.Theme().Warning).Wrap().Grow(1).MinWidth(0)
+func fontWarning(text string) {
+	ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Start)).Children(func() {
+		components.Icon(lucide.TriangleAlert()).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.Warning))
+		components.Text(text).Style(style.FontSize(12), style.TextColor(style.Palette.Warning), style.Grow(1), style.MinWidth(0))
 	})
 }
 
 // missingFontNote warns under a text layer's Font field when its family is
 // not installed.
-func (a *editorApp) missingFontNote(c *ui.Context, e *ble.Expanded) {
+func (a *editorApp) missingFontNote(e *ble.Expanded) {
+	rebuilt(func() { a.missingFontNoteRows(a.fresh(e)) })
+}
+
+func (a *editorApp) missingFontNoteRows(e *ble.Expanded) {
 	value := propStr(a.cv.Session, e, "fontFamily")
 	family, missing := session.MissingFont(value)
 	if !missing {
 		return
 	}
-	fontWarning(c, family+" is not installed. Showing the system font.")
+	fontWarning(family + " is not installed. Showing the system font.")
 	if _, bound := ble.VarName(bindingValue(e, "fontFamily")); !bound {
-		components.Button(c, "Replace font", components.ButtonSecondary).Label("Replace " + family).OnClick(func() { a.fontPicker.open = true })
+		components.Button("Replace font", components.ButtonSecondary).Label("Replace " + family).OnClick(func() { a.fontPicker.open = true })
 	}
 }
 
 // missingFontsSection lists the document's missing fonts, each with an action
 // that selects the layers using it.
-func (a *editorApp) missingFontsSection(c *ui.Context) {
+func (a *editorApp) missingFontsSection() {
+	rebuilt(a.missingFontRows)
+}
+
+func (a *editorApp) missingFontRows() {
 	s := a.cv
 	s.layout()
 	if len(s.MissingFonts()) == 0 {
 		return
 	}
-	components.Text(c, "Missing fonts").Bold()
+	components.Text("Missing fonts").Style(style.FontWeight(style.Bold))
 	for _, use := range s.MissingFonts() {
-		ui.Row(c.Key("missing-font-" + use.Family)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() { fontWarning(c, use.Summary()) })
-			components.Button(c, "Select layers", components.ButtonSecondary).Label("Select layers using "+use.Family).Padding(0, 8).Height(24).OnClick(func() { s.selectNodes(use.NodeIDs) })
+		ui.Row().Key("missing-font-"+use.Family).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() { fontWarning(use.Summary()) })
+			components.Button("Select layers", components.ButtonSecondary).Label("Select layers using "+use.Family).Style(style.Padding(0, 8), style.Height(24)).OnClick(func() { s.selectNodes(use.NodeIDs) })
 		})
 	}
 }
@@ -90,7 +99,11 @@ func missingFontsSummary(designs []projects.Design) (families []string, affected
 // missingFontsNotice is the Project tab's one dismissible warning about fonts
 // the project's designs use and the machine lacks; design rows only carry a
 // subtle icon.
-func (a *editorApp) missingFontsNotice(c *ui.Context) {
+func (a *editorApp) missingFontsNotice() {
+	rebuilt(a.missingFontsNoticeRow)
+}
+
+func (a *editorApp) missingFontsNoticeRow() {
 	if a.activeProject() == nil || a.fontsDismissed {
 		return
 	}
@@ -98,21 +111,21 @@ func (a *editorApp) missingFontsNotice(c *ui.Context) {
 	if len(families) == 0 {
 		return
 	}
-	ui.Row(c).FillWidth().Gap(8).Padding(10, 12).Radius(10).Border(1, c.Theme().Warning).AlignItems(ui.Start).Children(func() {
-		components.Icon(c, lucide.TriangleAlert()).Size(14, 14).TextColor(c.Theme().Warning)
-		components.Text(c, fmt.Sprintf("Missing fonts: %s. Used by %s; fallbacks are shown instead.", strings.Join(families, ", "), designCount(affected))).FontSize(12).Wrap().Grow(1).MinWidth(0)
-		components.IconButton(c, lucide.X(), "Dismiss missing fonts notice", components.IconButtonCompact).OnClick(func() { a.fontsDismissed = true })
+	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Padding(10, 12), style.Radius(10), style.BorderWidth(1), style.BorderColor(style.Palette.Warning), style.Align(style.Start)).Children(func() {
+		components.Icon(lucide.TriangleAlert()).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.Warning))
+		components.Text(fmt.Sprintf("Missing fonts: %s. Used by %s; fallbacks are shown instead.", strings.Join(families, ", "), designCount(affected))).Style(style.FontSize(12), style.Grow(1), style.MinWidth(0))
+		components.IconButton(lucide.X(), "Dismiss missing fonts notice", components.IconButtonCompact).OnClick(func() { a.fontsDismissed = true })
 	})
 }
 
 // missingFontsLine marks a design row whose text uses fonts the machine lacks
 // with a warning icon; the tooltip names the fonts.
-func missingFontsLine(c *ui.Context, design projects.Design) {
+func missingFontsLine(design projects.Design) {
 	families := session.MissingFontFamilies(design.Fonts)
 	if len(families) == 0 {
 		return
 	}
-	components.Icon(c, lucide.TriangleAlert()).Size(13, 13).TextColor(c.Theme().Warning).Tooltip("Missing fonts: " + strings.Join(families, ", "))
+	components.Icon(lucide.TriangleAlert()).Style(style.Width(13), style.Height(13), style.TextColor(style.Palette.Warning)).Tooltip("Missing fonts: " + strings.Join(families, ", "))
 }
 
 // loadMissingFonts is the canvas's variant of Session.LoadMissingFonts, with the fetch in the background and the

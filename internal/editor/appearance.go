@@ -3,6 +3,7 @@ package editor
 import (
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/onevra/theme"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -11,100 +12,109 @@ import (
 // color.text.tertiary, strong color.border.strong and subtle
 // color.accent.subtle, and success, danger and warning color.status.*.
 type chromePalette struct {
-	bg, panel, raised, border, strong, text, muted, tertiary, accent, subtle, success, danger, warning, canvas, selected ui.Color
+	bg, panel, raised, border, strong, text, muted, tertiary, accent, subtle, success, danger, warning, canvas, selected s.Color
 }
 
-func appPalette(c *ui.Context) chromePalette {
-	t := c.Theme()
-	p := chromePalette{
-		bg: t.Background, panel: ui.Hex("#FFFFFF"), raised: t.Surface, border: t.Border, strong: ui.Hex("#B4BAC6"),
-		text: t.Text, muted: t.TextMuted, tertiary: ui.Hex("#6B7280"), accent: t.Accent, canvas: ui.Hex("#E5E7EB"), selected: t.Selection,
-		subtle: ui.Hex("#E4EBFF"), success: ui.Hex("#14944F"), danger: ui.Hex("#D93636"), warning: ui.Hex("#B7790F"),
+// palette holds the chrome's colours as theme tokens: each pair of light and
+// dark values is chosen as it paints, so a style given one follows the
+// appearance without a binding.
+var palette = func() chromePalette {
+	pair := s.LightDark
+	return chromePalette{
+		bg: s.Palette.Background, panel: pair(s.Hex("#FFFFFF"), s.Hex("#141416")), raised: s.Palette.Surface, border: s.Palette.Border,
+		strong: pair(s.Hex("#B4BAC6"), s.Hex("#34343A")), text: s.Palette.Text, muted: s.Palette.TextMuted,
+		tertiary: pair(s.Hex("#6B7280"), s.Hex("#8A8A92")), accent: s.Palette.Accent, canvas: pair(s.Hex("#E5E7EB"), s.Hex("#1A1A1D")),
+		selected: s.Palette.Selection, subtle: pair(s.Hex("#E4EBFF"), s.Hex("#1B2747")), success: pair(s.Hex("#14944F"), s.Hex("#3DD68C")),
+		danger: pair(s.Hex("#D93636"), s.Hex("#FF6B6B")), warning: pair(s.Hex("#B7790F"), s.Hex("#F5B547")),
 	}
-	if t.Dark {
-		p.panel, p.strong, p.tertiary, p.canvas = ui.Hex("#141416"), ui.Hex("#34343A"), ui.Hex("#8A8A92"), ui.Hex("#1A1A1D")
-		p.subtle, p.success, p.danger, p.warning = ui.Hex("#1B2747"), ui.Hex("#3DD68C"), ui.Hex("#FF6B6B"), ui.Hex("#F5B547")
-	}
-	return p
-}
+}()
+
+func appPalette() chromePalette { return palette }
 
 // monoFont is the family of code-like text: tool names, paths and times.
 const monoFont = "JetBrains Mono, monospace"
 
 // agentGreys are the nine hand-set neutrals of the Agent tab in the dark
 // appearance. They sit outside the design system's tokens.
-var agentGreys = struct{ inset, bg, raised, line, outline, faint, muted, secondary, text ui.Color }{
-	inset: ui.Hex("#0E0E10"), bg: ui.Hex("#141416"), raised: ui.Hex("#1E1E21"), line: ui.Hex("#26262A"),
-	outline: ui.Hex("#34343A"), faint: ui.Hex("#5E5E66"), muted: ui.Hex("#82828A"), secondary: ui.Hex("#A1A1A9"), text: ui.Hex("#EDEDEF"),
+var agentGreys = struct{ inset, bg, raised, line, outline, faint, muted, secondary, text s.Color }{
+	inset: s.Hex("#0E0E10"), bg: s.Hex("#141416"), raised: s.Hex("#1E1E21"), line: s.Hex("#26262A"),
+	outline: s.Hex("#34343A"), faint: s.Hex("#5E5E66"), muted: s.Hex("#82828A"), secondary: s.Hex("#A1A1A9"), text: s.Hex("#EDEDEF"),
 }
 
 // agentPalette is the colours of the Agent tab's body. The dark appearance
 // uses agentGreys; the light one keeps the chrome's token colours.
 type agentPalette struct {
-	bg        ui.Color // panel body
-	inset     ui.Color // message field card
-	raised    ui.Color // user message, current row, permission card
-	line      ui.Color // dividers
-	outline   ui.Color // card and button outlines
-	text      ui.Color
-	secondary ui.Color // quieter text and icons
-	muted     ui.Color // labels and placeholders
-	faint     ui.Color // disabled controls
-	primary   ui.Color // send and allow buttons
-	onPrimary ui.Color
-	warning   ui.Color
-	accent    ui.Color
+	bg        s.Color // panel body
+	inset     s.Color // message field card
+	raised    s.Color // user message, current row, permission card
+	line      s.Color // dividers
+	outline   s.Color // card and button outlines
+	text      s.Color
+	secondary s.Color // quieter text and icons
+	muted     s.Color // labels and placeholders
+	faint     s.Color // disabled controls
+	primary   s.Color // send and allow buttons
+	onPrimary s.Color
+	warning   s.Color
+	accent    s.Color
 }
 
-func appAgentPalette(c *ui.Context) agentPalette {
-	p, t := appPalette(c), c.Theme()
-	if t.Dark {
-		g := agentGreys
-		return agentPalette{
-			bg: g.bg, inset: g.inset, raised: g.raised, line: g.line, outline: g.outline,
-			text: g.text, secondary: g.secondary, muted: g.muted, faint: g.faint,
-			primary: g.text, onPrimary: g.inset, warning: ui.Hex("#F5B547"), accent: p.accent,
-		}
-	}
+var agentColors = func() agentPalette {
+	pair, g := s.LightDark, agentGreys
 	return agentPalette{
-		bg: p.panel, inset: p.bg, raised: p.raised, line: p.border, outline: p.border,
-		text: p.text, secondary: p.muted, muted: p.muted, faint: p.muted,
-		primary: p.accent, onPrimary: t.AccentText, warning: ui.Hex("#B7790F"), accent: p.accent,
+		bg: pair(s.Hex("#FFFFFF"), g.bg), inset: pair(s.Palette.Background, g.inset), raised: pair(s.Palette.Surface, g.raised),
+		line: pair(s.Palette.Border, g.line), outline: pair(s.Palette.Border, g.outline),
+		text: pair(s.Palette.Text, g.text), secondary: pair(s.Palette.TextMuted, g.secondary), muted: pair(s.Palette.TextMuted, g.muted),
+		faint: pair(s.Palette.TextMuted, g.faint), primary: pair(s.Palette.Accent, g.text), onPrimary: pair(s.Palette.AccentText, g.inset),
+		warning: pair(s.Hex("#B7790F"), s.Hex("#F5B547")), accent: s.Palette.Accent,
 	}
+}()
+
+func appAgentPalette() agentPalette { return agentColors }
+
+// chromeTheme is the theme of one appearance, Onevra's palette in the chrome's
+// own colours, following the desktop's text scale and higher contrast.
+func chromeTheme(dark bool, prefs ui.Preferences) *ui.Theme {
+	t := theme.Palette(dark)
+	if dark {
+		t.Background, t.Surface = s.Hex("#0E0E10"), s.Hex("#1E1E21")
+		t.SurfaceHover, t.SurfacePressed = s.Hex("#26262A"), s.Hex("#34343A")
+		t.Border, t.Text, t.TextMuted = s.Hex("#26262A"), s.Hex("#EDEDEF"), s.Hex("#A1A1A9")
+		t.Accent, t.AccentHover, t.AccentPressed = s.Hex("#4C7DFF"), s.Hex("#6B93FF"), s.Hex("#3A68E6")
+	} else {
+		t.Background, t.Surface = s.Hex("#F6F7F9"), s.Hex("#E8EBF1")
+		t.SurfaceHover, t.SurfacePressed = s.Hex("#DDE1E8"), s.Hex("#CBD1DB")
+		t.Border, t.Text, t.TextMuted = s.Hex("#CBD1DB"), s.Hex("#12151B"), s.Hex("#566070")
+		t.Accent, t.AccentHover, t.AccentPressed = s.Hex("#2F5FE8"), s.Hex("#2450CC"), s.Hex("#1F44B3")
+	}
+	t.AccentText, t.Selection, t.Focus = s.Hex("#FFFFFF"), t.Accent.Alpha(.2), t.Accent.Alpha(.8)
+	t.Font, t.FontSize, t.Radius = "Inter", 12*prefs.TextScale, 6
+	if t.FontSize <= 0 {
+		t.FontSize = 12
+	}
+	if prefs.HighContrast {
+		t.Scrollbar = t.Scrollbar.Alpha(1.6)
+		t.Border = t.Border.Mix(t.Text, .45)
+		t.TextMuted = t.TextMuted.Mix(t.Text, .4)
+	}
+	return t
 }
 
-func appearanceTheme(c *ui.Context) *ui.Theme {
+// applyAppearance gives the window the chrome's light and dark themes, which
+// follow the system's appearance (Settings picks it through
+// mygo.Theme.SetSource) and the desktop's preferences as they change. Call
+// it once, as the window's view is made.
+func applyAppearance() {
+	c := ui.Current()
 	switch appPrefs.Appearance {
 	case "dark":
 		c.SetTheme(ui.DarkTheme())
 	case "light":
 		c.SetTheme(ui.LightTheme())
 	}
-	t := theme.Onevra(c)
-	if t.Dark {
-		t.Background, t.Surface = ui.Hex("#0E0E10"), ui.Hex("#1E1E21")
-		t.SurfaceHover, t.SurfacePressed = ui.Hex("#26262A"), ui.Hex("#34343A")
-		t.Border, t.Text, t.TextMuted = ui.Hex("#26262A"), ui.Hex("#EDEDEF"), ui.Hex("#A1A1A9")
-	} else {
-		t.Background, t.Surface = ui.Hex("#F6F7F9"), ui.Hex("#E8EBF1")
-		t.SurfaceHover, t.SurfacePressed = ui.Hex("#DDE1E8"), ui.Hex("#CBD1DB")
-		t.Border, t.Text, t.TextMuted = ui.Hex("#CBD1DB"), ui.Hex("#12151B"), ui.Hex("#566070")
-	}
-	if t.Dark {
-		t.Accent, t.AccentHover, t.AccentPressed = ui.Hex("#4C7DFF"), ui.Hex("#6B93FF"), ui.Hex("#3A68E6")
-	} else {
-		t.Accent, t.AccentHover, t.AccentPressed = ui.Hex("#2F5FE8"), ui.Hex("#2450CC"), ui.Hex("#1F44B3")
-	}
-	t.AccentText, t.Selection, t.Focus = ui.Hex("#FFFFFF"), t.Accent.Alpha(.2), t.Accent.Alpha(.8)
-	t.Font, t.FontSize, t.Radius = "Inter", 12*c.Preferences().TextScale, 6
-	if t.FontSize <= 0 {
-		t.FontSize = 12
-	}
-	if c.Preferences().HighContrast {
-		t.Border = t.Border.Mix(t.Text, .45)
-		t.TextMuted = t.TextMuted.Mix(t.Text, .4)
-	}
-	return t
+	ui.Watch(c.Preferences, func(prefs, _ ui.Preferences) {
+		c.SetThemes(chromeTheme(false, prefs), chromeTheme(true, prefs))
+	})
 }
 
 func setAppearance(appearance string) {

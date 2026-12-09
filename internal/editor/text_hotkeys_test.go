@@ -30,7 +30,7 @@ func textHotkeySession(t *testing.T, paths ...string) *canvas {
 }
 
 func press(cv *canvas, mods ui.Modifiers, key ui.Key) bool {
-	return cv.key(nil, ui.InputEvent{Mods: mods, Key: key})
+	return cv.key(ui.InputEvent{Mods: mods, Key: key})
 }
 
 func TestTextHotkeysAdjustEverySelectedTextLayerInOneUndoStep(t *testing.T) {

@@ -128,7 +128,7 @@ func TestLibraryUpdateViewOnTheProjectPage(t *testing.T) {
 		}
 	})
 	d.projectLibs.updates.scanned, d.updateBadges.scanned = time.Time{}, time.Time{}
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("Update available") || !tt.HasText("1 library update") {
 		t.Fatalf("no update badge on the library row and project card: %v", tt.Texts())
 	}
@@ -154,7 +154,7 @@ func TestLibraryUpdateViewOnTheProjectPage(t *testing.T) {
 		t.Fatal("still outdated")
 	}
 	d.projectLibs.updates.scanned, d.updateBadges.scanned = time.Time{}, time.Time{}
-	tt.Frame()
+	settle(tt)
 	if tt.HasText("Update available") || tt.HasText("1 library update") {
 		t.Fatalf("badge after the update: %v", tt.Texts())
 	}
@@ -188,7 +188,7 @@ func TestLibraryUpdateViewFlagsBreakingAndLocalChanges(t *testing.T) {
 	})
 	d := useStore(t, b)
 	tt := projectLibrariesTester(d, 900)
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("Modified locally") {
 		t.Fatalf("local modification not shown: %v", tt.Texts())
 	}

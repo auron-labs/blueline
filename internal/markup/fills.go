@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/auron-labs/mygo/ui"
+	"github.com/auron-labs/mygo/style"
 )
 
 // missingImageFill is the placeholder the renderer paints for an image that
@@ -185,7 +185,7 @@ func (b *htmlBuilder) meshSource(paint map[string]any, t ble.Theme) (string, boo
 		return "", false
 	}
 	raw := ble.MeshColors(paint, spec)
-	colors := make([]ui.Color, len(raw))
+	colors := make([]style.Color, len(raw))
 	for i, c := range raw {
 		colors[i], _ = render.EvalColor(b.doc, c, t)
 	}

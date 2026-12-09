@@ -5,14 +5,15 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
 func assetsTester(t *testing.T, a *editorApp) *ui.Tester {
 	t.Helper()
-	return ui.NewTester(func(c *ui.Context) {
-		applyAppearance(c)
-		ui.Column(c).Fill().Children(func() { a.assets(c) })
+	return newTester(func() {
+		applyAppearance()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.assets() })
 	}, 360, 734)
 }
 
@@ -34,7 +35,7 @@ func TestAssetsComponentVariantsSearchAndPlacement(t *testing.T) {
 		t.Fatalf("variants not folded: %v", tt.Texts())
 	}
 	a.assetsTab.componentQuery = "primary"
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("1 of 3 components match") || tt.HasText("Logo / Claude") {
 		t.Fatalf("search: %v", tt.Texts())
 	}

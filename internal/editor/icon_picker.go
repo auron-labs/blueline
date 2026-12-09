@@ -13,6 +13,7 @@ import (
 
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -27,54 +28,83 @@ type iconSearch struct {
 	err     error
 }
 
-func (a *editorApp) iconPicker(c *ui.Context, e *ble.Expanded) {
+func (a *editorApp) iconPicker(e *ble.Expanded) {
 	s := a.cv
-	p := appPalette(c)
-	library, _ := s.Doc.EvalStr(e.Node, "library", s.Doc.ThemeAt(e))
-	name, _ := s.Doc.EvalStr(e.Node, "icon", s.Doc.ThemeAt(e))
-	if library == "" {
-		library = icons.DefaultLibrary
+	p := appPalette()
+	source := func() (library, name string) {
+		cur := a.fresh(e)
+		library, _ = s.Doc.EvalStr(cur.Node, "library", s.Doc.ThemeAt(cur))
+		name, _ = s.Doc.EvalStr(cur.Node, "icon", s.Doc.ThemeAt(cur))
+		if library == "" {
+			library = icons.DefaultLibrary
+		}
+		return library, name
+	}
+	problem := func() string {
+		_, issue := icons.Lookup(source())
+		return issue
 	}
 
-	a.strField(c, e, "icon", "Icon")
-	a.strField(c, e, "library", "Icon set")
-	if _, problem := icons.Lookup(library, name); problem != "" {
-		components.Text(c, "Can't be drawn: "+problem).FontSize(11).TextColor(c.Theme().Warning).Wrap()
-	}
+	a.strField(e, "icon", "Icon")
+	a.strField(e, "library", "Icon set")
+	ui.Show(live(func() bool { return problem() != "" }), func() {
+		ui.Text(live(func() string { return "Can't be drawn: " + problem() })).Style(style.FontSize(11), style.TextColor(style.Palette.Warning))
+	})
 
-	ui.TextInput(c.Key("icon-search"), &a.iconQuery).Placeholder("Search icons…").Label("Search icons")
-	if a.iconQuery == "" {
-		return
+	query := bound(func() string { return a.iconQuery }, func(v string) { a.iconQuery = v })
+	ui.TextInput(query).Placeholder("Search icons…").Key("icon-search").Label("Search icons")
+	ui.Watch(live(func() string { library, _ := source(); return library + ":" + a.iconQuery }), func(key, _ string) {
+		if library, _ := source(); a.iconQuery != "" && a.iconSearch.key != key {
+			a.searchIcons(library, a.iconQuery)
+		}
+	})
+
+	type resultsKey struct {
+		library string
+		status  string
+		query   bool
 	}
-	if key := library + ":" + a.iconQuery; a.iconSearch.key != key {
-		a.searchIcons(library, a.iconQuery)
-	}
-	switch {
-	case a.iconSearch.pending:
-		components.Text(c, "Searching…").FontSize(11).TextColor(p.muted)
-		return
-	case a.iconSearch.err != nil:
-		components.Text(c, "Search failed: "+a.iconSearch.err.Error()).FontSize(11).TextColor(c.Theme().Warning).Wrap()
-		return
-	case len(a.iconSearch.names) == 0:
-		components.Text(c, "No icons match.").FontSize(11).TextColor(p.muted)
-		return
-	}
-	ui.Row(c.Key("icon-results")).FillWidth().Wrap().Gap(2).Children(func() {
-		for _, match := range a.iconSearch.names {
-			svg, _ := icons.Lookup(library, match)
-			button := components.IconButton(c.Key("icon-"+match), svg, match, components.IconButtonCompact).Size(26, 26)
-			if match == name {
-				button.Background(p.selected)
-			}
-			button.OnClick(func() {
-				a.showError(s.editProps("Set icon", e, func() { s.setProp(e, "icon", match) }))
+	ui.DynamicOn(live(func() resultsKey {
+		library, _ := source()
+		k := resultsKey{library: library, query: a.iconQuery != ""}
+		switch {
+		case !k.query:
+		case a.iconSearch.pending:
+			k.status = "pending"
+		case a.iconSearch.err != nil:
+			k.status = "error"
+		case len(a.iconSearch.names) == 0:
+			k.status = "empty"
+		default:
+			k.status = "results"
+		}
+		return k
+	}), func(k resultsKey) {
+		switch k.status {
+		case "":
+		case "pending":
+			components.Text("Searching…").Style(style.FontSize(11), style.TextColor(p.muted))
+		case "error":
+			ui.Text(live(func() string { return "Search failed: " + a.iconSearch.err.Error() })).Style(style.FontSize(11), style.TextColor(style.Palette.Warning))
+		case "empty":
+			components.Text("No icons match.").Style(style.FontSize(11), style.TextColor(p.muted))
+		default:
+			ui.Row().Key("icon-results").Style(style.Width(style.Fill), style.Wrap(true), style.Gap(2)).Children(func() {
+				ui.For(live(func() []string { return a.iconSearch.names }), func(match string) string { return match }, func(match string) {
+					svg, _ := icons.Lookup(k.library, match)
+					components.IconButton(svg, match, components.IconButtonCompact).
+						OnClick(func() {
+							a.showError(s.editProps("Set icon", e, func() { s.setProp(e, "icon", match) }))
+						}).
+						Style(style.Width(26), style.Height(26), style.When(live(func() bool { _, name := source(); return name == match }), style.Background(p.selected))).
+						Key("icon-" + match)
+				})
+			})
+			ui.Show(live(func() bool { return len(a.iconSearch.names) == iconPickerLimit }), func() {
+				components.Text("Narrow the search to see more.").Style(style.FontSize(11), style.TextColor(p.muted))
 			})
 		}
 	})
-	if len(a.iconSearch.names) == iconPickerLimit {
-		components.Text(c, "Narrow the search to see more.").FontSize(11).TextColor(p.muted)
-	}
 }
 
 // searchIcons searches the set off the UI thread, then loads the matches'
@@ -82,6 +112,7 @@ func (a *editorApp) iconPicker(c *ui.Context, e *ble.Expanded) {
 func (a *editorApp) searchIcons(library, query string) {
 	key := library + ":" + query
 	a.iconSearch = iconSearch{key: key, pending: true}
+	changed()
 	cv := a.cv
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.searchIcons", "editor")

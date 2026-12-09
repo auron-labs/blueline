@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -194,9 +195,9 @@ func TestClosingAProjectFromItsTileMenu(t *testing.T) {
 		s.tabs = append(s.tabs, app)
 	}
 	shown = w.spaces[0].last
-	tt := ui.NewTester(func(c *ui.Context) {
-		applyAppearance(c)
-		ui.Row(c).Fill().Children(func() { w.projectRail(c, w.active()) })
+	tt := newTester(func() {
+		applyAppearance()
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { w.projectRail(w.active()) })
 	}, 400, 600)
 
 	chooseContextItem(t, tt, "Project a", "Close project")

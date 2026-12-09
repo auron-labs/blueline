@@ -5,16 +5,14 @@ import (
 	"image"
 	"testing"
 	"time"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 // A pan or an edit paints only part of the scene again; the window must look
 // exactly as it does when the whole scene is painted afresh.
 func TestPartialScenePaintMatchesFullPaint(t *testing.T) {
 	a := newBenchEditor(t)
-	tt := ui.NewTester(a.view, 1440, 900)
-	tt.Frame()
+	tt := newTester(a.view, 1440, 900)
+	settle(tt)
 	check := func(step string) {
 		t.Helper()
 		if a.cv.scene.spare == nil {
@@ -23,7 +21,7 @@ func TestPartialScenePaintMatchesFullPaint(t *testing.T) {
 		got := image.NewRGBA(tt.Image().Bounds())
 		copy(got.Pix, tt.Image().Pix)
 		a.cv.scene = sceneCache{}
-		tt.Frame()
+		settle(tt)
 		want := tt.Image()
 		for i := 0; i < len(got.Pix); i += 4 {
 			if string(got.Pix[i:i+4]) != string(want.Pix[i:i+4]) {
@@ -44,19 +42,19 @@ func TestPartialScenePaintMatchesFullPaint(t *testing.T) {
 	// everything; time moves on between frames as on a display.
 	frame := func() { tt.Advance(16 * time.Millisecond) }
 	frame()
-	tt.Wheel(800, 400, 0, 10)
+	tt.Wheel(pt(800, 400), 0, 10, false, 0)
 	check("a pan down")
 	frame()
-	tt.Wheel(800, 400, 7, -3)
+	tt.Wheel(pt(800, 400), 7, -3, false, 0)
 	frame()
-	tt.Wheel(800, 400, -2, 5)
+	tt.Wheel(pt(800, 400), -2, 5, false, 0)
 	check("diagonal pans")
 	frame()
 	move("s3", 300)
-	tt.Frame()
+	settle(tt)
 	check("moving a screen")
 	frame()
 	move("s5", -120)
-	tt.Wheel(800, 400, 4, 9)
+	tt.Wheel(pt(800, 400), 4, 9, false, 0)
 	check("an edit and a pan in one frame")
 }

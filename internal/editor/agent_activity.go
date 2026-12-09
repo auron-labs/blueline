@@ -4,41 +4,43 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"encoding/binary"
 	"fmt"
+	"hash/maphash"
 	"strings"
 	"time"
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 	"github.com/auron-labs/mygo/ui/markdown"
 )
 
 // agentFeedView draws a turn's activity as agentFeed lays it out.
-func (a *editorApp) agentFeedView(c *ui.Context, steps []agentStep, key string, running, folded bool, colors agentPalette, md *markdown.Options) {
+func (a *editorApp) agentFeedView(steps []agentStep, key string, running, folded bool, colors agentPalette, md *markdown.Options) {
 	for _, item := range agentFeed(steps, running, folded) {
-		k := c.Key(fmt.Sprintf("%s-step-%d", key, item.steps[0]))
 		switch item.kind {
 		case feedMessage:
 			text, _ := linkDesigns(steps[item.steps[0]].text, a.nav.designs, false)
-			markdown.View(k, text, md).FillWidth()
+			markdown.View(text, md).Key(fmt.Sprintf("%s-step-%d", key, item.steps[0])).Style(style.Width(style.Fill))
 		case feedWork:
-			agentWork(k, item, steps, colors)
+			agentWork(item, steps, colors)
 		case feedCall:
-			agentCall(k, &steps[item.steps[0]], colors)
+			agentCall(&steps[item.steps[0]], colors)
 		case feedSubagents:
 			group := make([]*agentStep, len(item.steps))
 			for i, s := range item.steps {
 				group[i] = &steps[s]
 			}
-			a.agentSubagents(k, group, steps, colors)
+			a.agentSubagents(group, steps, colors)
 		case feedPlan:
-			agentPlan(k, &steps[item.steps[0]], item.compact, colors)
+			agentPlan(&steps[item.steps[0]], item.compact, colors)
 		case feedNotice:
-			agentNotice(k, steps[item.steps[0]].notice, colors)
+			agentNotice(steps[item.steps[0]].notice, colors)
 		case feedPermission:
 			trace := steps[item.steps[0]].permission
-			agentPermissionDone(k, trace, subagentLabel(steps, trace.Parent), colors)
+			agentPermissionDone(trace, subagentLabel(steps, trace.Parent), colors)
 		}
 	}
 }
@@ -57,10 +59,10 @@ func idle(live []agentStep) bool {
 // agentWork is a group of calls and thoughts: one summary line that opens to
 // its rows. While the turn works in it, the collapsed group shows its latest
 // step beneath the summary.
-func agentWork(c *ui.Context, item feedItem, steps []agentStep, colors agentPalette) {
+func agentWork(item feedItem, steps []agentStep, colors agentPalette) {
 	g, first := item.group, &steps[item.steps[0]]
 	if g.calls == 0 && len(item.steps) == 1 {
-		agentThought(c, first, colors, false)
+		agentThought(first, colors, false)
 		return
 	}
 	open := first.groupOpen
@@ -71,14 +73,14 @@ func agentWork(c *ui.Context, item feedItem, steps []agentStep, colors agentPale
 	if more > 0 {
 		shown += fmt.Sprintf(" +%d more", more)
 	}
-	if w, _ := c.MeasureText(0, ui.Span{Text: shown, Size: 13}); w > 245 {
+	if ui.ShapeText(shown, style.Of(style.FontSize(13), style.Font("Inter")), 0).Width > 245 {
 		label, more = g.summary(false)
 	}
 	var status *ui.SVG
 	statusTint := colors.muted
 	switch {
 	case g.failed:
-		status, statusTint = lucide.CircleX(), c.Theme().Danger
+		status, statusTint = lucide.CircleX(), style.Palette.Danger
 	case g.live && open:
 		status, statusTint = lucide.LoaderCircle(), colors.accent
 	case !g.live:
@@ -92,19 +94,19 @@ func agentWork(c *ui.Context, item feedItem, steps []agentStep, colors agentPale
 	if g.live {
 		labelTint = colors.text
 	}
-	ui.Column(c).FillWidth().Gap(2).Children(func() {
-		components.Button(c.Key("toggle"), "", components.ButtonGhost).Label(action + label).FillWidth().Height(24).Padding(0).Radius(6).Justify(ui.Start).
+	ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
+		components.Button("", components.ButtonGhost).Key("toggle").Label(action+label).Style(style.Width(style.Fill), style.Height(24), style.Padding(0), style.Radius(6), style.Justify(style.Start)).
 			OnClick(func() { first.groupOpen = !first.groupOpen }).Children(func() {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, lucide.SquareStack()).Size(14, 14).TextColor(colors.muted)
-				components.Text(c, label).FontSize(13).TextColor(labelTint).MinWidth(0).Shrink(1).SingleLine()
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+				components.Icon(lucide.SquareStack()).Style(style.Width(14), style.Height(14), style.TextColor(colors.muted))
+				components.Text(label).Style(style.FontSize(13), style.TextColor(labelTint), style.MinWidth(0), style.Shrink(1), style.SingleLine(true))
 				if more > 0 {
-					components.Text(c, fmt.Sprintf("+%d more", more)).FontSize(13).TextColor(colors.muted).Shrink(0).SingleLine()
+					components.Text(fmt.Sprintf("+%d more", more)).Style(style.FontSize(13), style.TextColor(colors.muted), style.NoShrink(true), style.SingleLine(true))
 				}
-				components.Icon(c, chevron).Size(12, 12).TextColor(colors.muted)
-				ui.Row(c).Grow(1)
+				components.Icon(chevron).Style(style.Width(12), style.Height(12), style.TextColor(colors.muted))
+				ui.Row().Style(style.Grow(1))
 				if status != nil {
-					components.Icon(c, status).Size(12, 12).TextColor(statusTint)
+					components.Icon(status).Style(style.Width(12), style.Height(12), style.TextColor(statusTint))
 				}
 			})
 		})
@@ -115,13 +117,12 @@ func agentWork(c *ui.Context, item feedItem, steps []agentStep, colors agentPale
 		if !open {
 			shown = shown[len(shown)-1:]
 		}
-		ui.Column(c).FillWidth().Gap(2).Padding(2, 0, 2, 12).Border(1, colors.outline).BorderWidth(0, 0, 0, 1).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(2), style.Padding(2, 0, 2, 12), style.BorderWidth(0, 0, 0, 1), style.BorderColor(colors.outline)).Children(func() {
 			for _, i := range shown {
-				k := c.Key(fmt.Sprintf("row-%d", i))
 				if steps[i].thought {
-					agentThought(k, &steps[i], colors, true)
+					agentThought(&steps[i], colors, true)
 				} else {
-					agentCall(k, &steps[i], colors)
+					agentCall(&steps[i], colors)
 				}
 			}
 		})
@@ -131,7 +132,7 @@ func agentWork(c *ui.Context, item feedItem, steps []agentStep, colors agentPale
 // agentThought is the agent's reasoning: open while it arrives, then
 // collapsed to how long it took. Inside a group its text sits under the row
 // without a rail of its own.
-func agentThought(c *ui.Context, step *agentStep, colors agentPalette, nested bool) {
+func agentThought(step *agentStep, colors agentPalette, nested bool) {
 	open := step.thinking != step.toggled
 	label, tint := "Thinking…", colors.secondary
 	if !step.thinking {
@@ -141,25 +142,25 @@ func agentThought(c *ui.Context, step *agentStep, colors agentPalette, nested bo
 	if open {
 		chevron = lucide.ChevronDown()
 	}
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		components.Button(c.Key("toggle"), "", components.ButtonGhost).Label(label).Height(24).Padding(0, 4, 0, 0).Radius(6).Justify(ui.Start).
+	ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+		components.Button("", components.ButtonGhost).Key("toggle").Label(label).Style(style.Height(24), style.Padding(0, 4, 0, 0), style.Radius(6), style.Justify(style.Start)).
 			OnClick(func() { step.toggled = !step.toggled }).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, lucide.Brain()).Size(14, 14).TextColor(colors.muted)
-				components.Text(c, label).FontSize(13).TextColor(tint).SingleLine()
-				components.Icon(c, chevron).Size(12, 12).TextColor(colors.muted)
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+				components.Icon(lucide.Brain()).Style(style.Width(14), style.Height(14), style.TextColor(colors.muted))
+				components.Text(label).Style(style.FontSize(13), style.TextColor(tint), style.SingleLine(true))
+				components.Icon(chevron).Style(style.Width(12), style.Height(12), style.TextColor(colors.muted))
 			})
 		})
 		if !open || strings.TrimSpace(step.text) == "" {
 			return
 		}
 		quiet := &markdown.Options{ShareSelection: true, Theme: &markdown.Theme{FontSize: 13, LineHeight: 1.45, Text: colors.muted}}
-		body := ui.Column(c).FillWidth().Padding(2, 0, 2, 12)
+		body := style.Of(style.Width(style.Fill), style.Padding(2, 0, 2, 12))
 		if !nested {
-			body.Border(1, colors.outline).BorderWidth(0, 0, 0, 1)
+			body = style.Of(body, style.BorderWidth(0, 0, 0, 1), style.BorderColor(colors.outline))
 		}
-		body.Children(func() {
-			markdown.View(c, strings.TrimSpace(step.text), quiet).FillWidth()
+		ui.Column().Style(body).Children(func() {
+			markdown.View(strings.TrimSpace(step.text), quiet).Style(style.Width(style.Fill))
 		})
 	})
 }
@@ -167,7 +168,7 @@ func agentThought(c *ui.Context, step *agentStep, colors agentPalette, nested bo
 // agentCall is one tool call on a row: what it does, what it acts on and how
 // it stands. A row with something to show opens to it; a failed call starts
 // open on its error.
-func agentCall(c *ui.Context, step *agentStep, colors agentPalette) {
+func agentCall(step *agentStep, colors agentPalette) {
 	call := step.call
 	failed := call.Status == agent.ToolFailed
 	canOpen := failed || call.Output != "" || call.Diff != "" || call.Input != ""
@@ -178,48 +179,53 @@ func agentCall(c *ui.Context, step *agentStep, colors agentPalette) {
 	case agent.ToolDone:
 		status, tint, labelTint = lucide.Check(), colors.muted, colors.secondary
 	case agent.ToolFailed:
-		status, tint, labelTint = lucide.CircleX(), c.Theme().Danger, colors.secondary
+		status, tint, labelTint = lucide.CircleX(), style.Palette.Danger, colors.secondary
 	case agent.ToolRunning:
 	}
-	row := func(status *ui.SVG, tint ui.Color) {
-		ui.Row(c).FillWidth().Height(24).Gap(8).AlignItems(ui.Center).Children(func() {
-			components.Icon(c, toolIcon(call)).Size(14, 14).TextColor(colors.muted)
-			components.Text(c, label).FontSize(13).TextColor(labelTint).Shrink(0).SingleLine()
+	row := func(trailing func()) {
+		ui.Row().Style(style.Width(style.Fill), style.Height(24), style.Gap(8), style.Align(style.Center)).Children(func() {
+			components.Icon(toolIcon(call)).Style(style.Width(14), style.Height(14), style.TextColor(colors.muted))
+			components.Text(label).Style(style.FontSize(13), style.TextColor(labelTint), style.NoShrink(true), style.SingleLine(true))
 			if call.Detail != "" {
-				components.Text(c, call.Detail).Font(monoFont).FontSize(12).TextColor(colors.muted).MinWidth(0).Shrink(1).SingleLine()
+				components.Text(call.Detail).Style(style.Font(monoFont), style.FontSize(12), style.TextColor(colors.muted), style.MinWidth(0), style.Shrink(1), style.SingleLine(true))
 			}
-			ui.Row(c).Grow(1)
+			ui.Row().Style(style.Grow(1))
 			if call.Kind == agent.KindEdit {
 				if call.Added > 0 {
-					components.Text(c, fmt.Sprintf("+%d", call.Added)).Font(monoFont).FontSize(12).TextColor(c.Theme().Success).Shrink(0).SingleLine()
+					components.Text(fmt.Sprintf("+%d", call.Added)).Style(style.Font(monoFont), style.FontSize(12), style.TextColor(style.Palette.Success), style.NoShrink(true), style.SingleLine(true))
 				}
 				if call.Removed > 0 {
-					components.Text(c, fmt.Sprintf("\u2212%d", call.Removed)).Font(monoFont).FontSize(12).TextColor(c.Theme().Danger).Shrink(0).SingleLine()
+					components.Text(fmt.Sprintf("\u2212%d", call.Removed)).Style(style.Font(monoFont), style.FontSize(12), style.TextColor(style.Palette.Danger), style.NoShrink(true), style.SingleLine(true))
 				}
 			}
-			components.Icon(c, status).Size(12, 12).TextColor(tint)
+			trailing()
 		})
 	}
-	ui.Column(c).FillWidth().Gap(4).Children(func() {
+	icon := func(svg *ui.SVG, tint style.Color) func() {
+		return func() { components.Icon(svg).Style(style.Width(12), style.Height(12), style.TextColor(tint)) }
+	}
+	ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 		if !canOpen {
-			row(status, tint)
+			row(icon(status, tint))
 			return
 		}
 		action := "Show details of "
 		if open {
 			action = "Hide details of "
 		}
-		toggle := components.Button(c.Key("toggle"), "", components.ButtonGhost).Label(action + label).FillWidth().Height(24).Padding(0).Radius(6).Justify(ui.Start).
-			OnClick(func() { step.toggled = !step.toggled })
-		switch {
-		case open:
-			status, tint = lucide.ChevronDown(), colors.muted
-		case toggle.Hovered():
-			status, tint = lucide.ChevronRight(), colors.muted
-		}
-		toggle.Children(func() { row(status, tint) })
+		hovered := ui.NewSignal(false)
+		toggle := components.Button("", components.ButtonGhost).Key("toggle").Label(action+label).Style(style.Width(style.Fill), style.Height(24), style.Padding(0), style.Radius(6), style.Justify(style.Start)).
+			OnClick(func() { step.toggled = !step.toggled }).OnHover(hovered.Set)
+		toggle.Children(func() {
+			switch {
+			case open:
+				row(icon(lucide.ChevronDown(), colors.muted))
+			default:
+				row(func() { ui.Show(hovered.Get, icon(lucide.ChevronRight(), colors.muted), icon(status, tint)) })
+			}
+		})
 		if open {
-			callDetails(c, call, colors)
+			callDetails(call, colors)
 		}
 	})
 }
@@ -267,15 +273,15 @@ func createsFile(call *agent.Call) bool { return call.Name == "Write" && call.Re
 
 // callDetails is what an opened call shows: its error, its change, its output
 // or its input and result.
-func callDetails(c *ui.Context, call *agent.Call, colors agentPalette) {
+func callDetails(call *agent.Call, colors agentPalette) {
 	box := func(children func()) {
-		ui.Column(c).FillWidth().Padding(8, 12).Gap(6).Radius(6).Background(colors.raised).Children(children)
+		ui.Column().Style(style.Width(style.Fill), style.Padding(8, 12), style.Gap(6), style.Radius(6), style.Background(colors.raised)).Children(children)
 	}
-	mono := func(text string, tint ui.Color) {
-		components.Text(c, text).Font(monoFont).FontSize(12).LineHeight(1.2).TextColor(tint).MinWidth(0).Wrap()
+	mono := func(text string, tint style.Color) {
+		components.Text(text).Style(style.Font(monoFont), style.FontSize(12), style.LineHeight(1.2), style.TextColor(tint), style.MinWidth(0))
 	}
-	caption := func(text string, tint ui.Color) {
-		components.Text(c, text).FontSize(12).TextColor(tint).SingleLine()
+	caption := func(text string, tint style.Color) {
+		components.Text(text).Style(style.FontSize(12), style.TextColor(tint), style.SingleLine(true))
 	}
 	switch {
 	case call.Error != "" || call.Status == agent.ToolFailed && call.Output == "" && call.Diff == "" && call.Input == "":
@@ -283,9 +289,9 @@ func callDetails(c *ui.Context, call *agent.Call, colors agentPalette) {
 		if details == "" {
 			details = "The tool call failed."
 		}
-		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).Radius(6).Background(colors.raised).Children(func() {
-			components.Icon(c, lucide.CircleX()).Size(14, 14).TextColor(c.Theme().Danger)
-			components.Text(c, details).Font(monoFont).FontSize(12).LineHeight(1.5).TextColor(colors.secondary).Grow(1).MinWidth(0).Wrap()
+		ui.Row().Style(style.Width(style.Fill), style.Padding(8, 12), style.Gap(8), style.Radius(6), style.Background(colors.raised)).Children(func() {
+			components.Icon(lucide.CircleX()).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.Danger))
+			components.Text(details).Style(style.Font(monoFont), style.FontSize(12), style.LineHeight(1.5), style.TextColor(colors.secondary), style.Grow(1), style.MinWidth(0))
 		})
 	case call.Diff != "":
 		lines, more := limitLines(call.Diff, callDiffLines)
@@ -296,11 +302,11 @@ func callDetails(c *ui.Context, call *agent.Call, colors agentPalette) {
 				case strings.HasPrefix(line, "@@"):
 					tint = colors.muted
 				case strings.HasPrefix(line, "+"):
-					tint = c.Theme().Success
+					tint = style.Palette.Success
 				case strings.HasPrefix(line, "-"):
-					tint = c.Theme().Danger
+					tint = style.Palette.Danger
 				}
-				components.Text(c, line).Font(monoFont).FontSize(12).LineHeight(1.2).TextColor(tint).MinWidth(0).SingleLine()
+				components.Text(line).Style(style.Font(monoFont), style.FontSize(12), style.LineHeight(1.2), style.TextColor(tint), style.MinWidth(0), style.SingleLine(true))
 			}
 			if more > 0 {
 				caption(fmt.Sprintf("+%d lines", more), colors.muted)
@@ -314,13 +320,13 @@ func callDetails(c *ui.Context, call *agent.Call, colors agentPalette) {
 			if more == 0 && !failedExit {
 				return
 			}
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
 				if more > 0 {
 					caption(fmt.Sprintf("+%d lines", more), colors.muted)
 				}
-				ui.Row(c).Grow(1)
+				ui.Row().Style(style.Grow(1))
 				if failedExit {
-					caption(fmt.Sprintf("Exit code %d", *call.ExitCode), c.Theme().Danger)
+					caption(fmt.Sprintf("Exit code %d", *call.ExitCode), style.Palette.Danger)
 				}
 			})
 		})
@@ -331,7 +337,7 @@ func callDetails(c *ui.Context, call *agent.Call, colors agentPalette) {
 					continue
 				}
 				if i > 0 && call.Input != "" {
-					ui.Row(c).FillWidth().Height(1).Background(colors.line)
+					ui.Row().Style(style.Width(style.Fill), style.Height(1), style.Background(colors.line))
 				}
 				lines, more := limitLines(part.text, callOutputLines)
 				caption(part.title, colors.muted)
@@ -405,7 +411,7 @@ func toolIcon(call *agent.Call) *ui.SVG {
 
 // agentWorked is the divider above a finished turn's reply: how long the
 // agent worked and how many tools it used, opening the steps it took.
-func agentWorked(c *ui.Context, message *agentMessage, colors agentPalette) {
+func agentWorked(message *agentMessage, colors agentPalette) {
 	label := "Steps"
 	if message.took > 0 {
 		label = "Worked for " + formatTook(message.took)
@@ -418,7 +424,7 @@ func agentWorked(c *ui.Context, message *agentMessage, colors agentPalette) {
 				chevron = lucide.ChevronDown()
 			}
 		}
-		agentDivider(c, label, chevron, colors)
+		agentDivider(label, chevron, colors)
 	}
 	if len(message.Steps) == 0 {
 		row()
@@ -428,38 +434,38 @@ func agentWorked(c *ui.Context, message *agentMessage, colors agentPalette) {
 	if message.open {
 		action = "Hide steps: "
 	}
-	components.Button(c.Key("worked"), "", components.ButtonGhost).Label(action + label).FillWidth().Height(24).Padding(0).
+	components.Button("", components.ButtonGhost).Key("worked").Label(action+label).Style(style.Width(style.Fill), style.Height(24), style.Padding(0)).
 		OnClick(func() { message.open = !message.open }).Children(row)
 }
 
 // agentDivider is a centred label between two rules, with an optional chevron
 // after it: the line that closes a turn or marks where its context changed.
-func agentDivider(c *ui.Context, label string, chevron *ui.SVG, colors agentPalette) {
-	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Grow(1).Height(1).Background(colors.line)
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-			components.Text(c, label).FontSize(12).TextColor(colors.muted).SingleLine()
+func agentDivider(label string, chevron *ui.SVG, colors agentPalette) {
+	ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Grow(1), style.Height(1), style.Background(colors.line))
+		ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+			components.Text(label).Style(style.FontSize(12), style.TextColor(colors.muted), style.SingleLine(true))
 			if chevron != nil {
-				components.Icon(c, chevron).Size(12, 12).TextColor(colors.muted)
+				components.Icon(chevron).Style(style.Width(12), style.Height(12), style.TextColor(colors.muted))
 			}
 		})
-		ui.Row(c).Grow(1).Height(1).Background(colors.line)
+		ui.Row().Style(style.Grow(1), style.Height(1), style.Background(colors.line))
 	})
 }
 
 // agentOutcome closes a turn that did not finish: a failed turn shows its
 // error above the divider.
-func agentOutcome(c *ui.Context, message *agentMessage, colors agentPalette) {
+func agentOutcome(message *agentMessage, colors agentPalette) {
 	switch message.ended {
 	case endStopped:
 		label := "You stopped the agent"
 		if message.took > 0 {
 			label = "You stopped after " + formatTook(message.took)
 		}
-		agentDivider(c, label, nil, colors)
+		agentDivider(label, nil, colors)
 	case endFailed:
-		agentError(c, message.endErr, "\n", colors)
-		agentDivider(c, "The agent stopped", nil, colors)
+		agentError(message.endErr, "\n", colors)
+		agentDivider("The agent stopped", nil, colors)
 	}
 }
 
@@ -478,4 +484,100 @@ func formatTook(d time.Duration) string {
 		return fmt.Sprintf("%dh", s/3600)
 	}
 	return fmt.Sprintf("%dh %dm", s/3600, s%3600/60)
+}
+
+// fingerprint summarises what the transcript shows of messages and steps, as
+// flags, lengths and statuses, so that a view bound to it is made again when
+// something changes and not otherwise. The text of a step only ever grows.
+type fingerprint struct{ maphash.Hash }
+
+var fingerprintSeed = maphash.MakeSeed()
+
+func newFingerprint() *fingerprint {
+	f := &fingerprint{}
+	f.SetSeed(fingerprintSeed)
+	return f
+}
+
+func (f *fingerprint) num(values ...int) {
+	for _, v := range values {
+		var b [8]byte
+		binary.LittleEndian.PutUint64(b[:], uint64(v))
+		_, _ = f.Write(b[:])
+	}
+}
+
+func (f *fingerprint) flag(on bool) {
+	if on {
+		_ = f.WriteByte(1)
+	} else {
+		_ = f.WriteByte(0)
+	}
+}
+
+func (f *fingerprint) str(s string) {
+	_, _ = f.WriteString(s)
+	_ = f.WriteByte(0)
+}
+
+func (f *fingerprint) steps(steps []agentStep) {
+	for i := range steps {
+		step := &steps[i]
+		f.num(len(step.text), int(step.took))
+		f.flag(step.thought)
+		f.flag(step.thinking)
+		f.flag(step.toggled)
+		f.flag(step.groupOpen)
+		if call := step.call; call != nil {
+			f.str(call.ID)
+			f.str(string(call.Status))
+			f.num(len(call.Name), len(call.Description), len(call.Detail), len(call.Error), len(call.Input), len(call.Output), len(call.Diff), call.Added, call.Removed)
+			if call.ExitCode != nil {
+				f.num(*call.ExitCode)
+			}
+		}
+		for _, entry := range step.plan {
+			f.str(string(entry.Status))
+			f.num(len(entry.Content))
+		}
+		if step.notice != nil {
+			f.str(string(step.notice.Kind))
+			f.num(len(step.notice.Text))
+		}
+		if step.permission != nil {
+			f.num(int(step.permission.Decision), len(step.permission.Title), len(step.permission.Detail))
+		}
+	}
+}
+
+// designNames is what link rendering depends on besides the text.
+func (a *editorApp) designNames(f *fingerprint) {
+	for _, d := range a.nav.designs {
+		f.str(d.Path)
+	}
+}
+
+// messageKey changes when the message shows something else.
+func (a *editorApp) messageKey(m *agentMessage) uint64 {
+	f := newFingerprint()
+	f.str(m.Role)
+	f.str(string(m.ended))
+	f.num(len(m.Text), len(m.endErr), int(m.took), len(m.Changed), int(m.at.UnixNano()))
+	f.flag(m.open)
+	f.flag(time.Since(m.copied) < copiedFor)
+	f.steps(m.Steps)
+	a.designNames(f)
+	return f.Sum64()
+}
+
+// liveKey changes when the running turn's activity shows something else.
+func (a *editorApp) liveKey() uint64 {
+	p := a.panel()
+	f := newFingerprint()
+	f.steps(p.live)
+	for _, perm := range p.pending {
+		f.str(perm.request.Parent)
+	}
+	a.designNames(f)
+	return f.Sum64()
 }

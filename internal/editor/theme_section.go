@@ -6,12 +6,14 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -32,27 +34,31 @@ func designTheme(d *ble.Document) (themes map[string][]string, shown ble.Theme) 
 }
 
 // designThemeSection chooses the modes the whole design shows.
-func (a *editorApp) designThemeSection(c *ui.Context) {
+func (a *editorApp) designThemeSection() {
+	ui.DynamicOn(live(func() string { return fmt.Sprint(designTheme(a.cv.Doc)) }), func(string) { a.designThemes() })
+}
+
+func (a *editorApp) designThemes() {
 	s := a.cv
 	themes, shown := designTheme(s.Doc)
 	if len(themes) == 0 {
 		return
 	}
-	inspectorSection(c, "Theme", func() {
+	inspectorSection("Theme", func() {
 		for _, axis := range slices.Sorted(maps.Keys(themes)) {
-			themeRow(c, axis, shown[axis], "", func(m *ui.Menu) {
+			themeRow(axis, shown[axis], "", func(m *ui.Menu) {
 				for _, mode := range themes[axis] {
-					if m.Item(mode).Checked(mode == shown[axis]).Chosen() {
+					m.Item(mode).Checked(mode == shown[axis]).OnClick(act(func() {
 						if s.Doc.ThemeOverride == nil {
 							s.Doc.ThemeOverride = ble.Theme{}
 						}
 						s.Doc.ThemeOverride[axis] = mode
 						s.InvalidateLayout()
-					}
+					}))
 				}
 			})
 		}
-		themeNote(c, "Every frame uses this unless it sets its own. Select a frame to change it there.")
+		themeNote("Every frame uses this unless it sets its own. Select a frame to change it there.")
 	})
 }
 
@@ -74,7 +80,29 @@ func selectedFrame(sel []*ble.Expanded) *ble.Expanded {
 
 // frameThemeSection shows the selection's top-level frame in other modes than
 // the rest of the design.
-func (a *editorApp) frameThemeSection(c *ui.Context, sel []*ble.Expanded) {
+func (a *editorApp) frameThemeSection(sel []*ble.Expanded) {
+	current := func() []*ble.Expanded {
+		out := make([]*ble.Expanded, len(sel))
+		for i, e := range sel {
+			out[i] = a.fresh(e)
+		}
+		return out
+	}
+	// Keyed by what the section shows, so that its menus stay open while
+	// other parts of the editor change.
+	key := live(func() string {
+		frame := selectedFrame(current())
+		themes, shown := designTheme(a.cv.Doc)
+		if frame == nil {
+			return ""
+		}
+		id := frame.Node.ID
+		return fmt.Sprint(id, themes, shown, a.cv.Doc.FrameThemes[id], frame.Node.NodeTheme())
+	})
+	ui.DynamicOn(key, func(string) { a.frameThemes(current()) })
+}
+
+func (a *editorApp) frameThemes(sel []*ble.Expanded) {
 	s := a.cv
 	frame := selectedFrame(sel)
 	themes, shown := designTheme(s.Doc)
@@ -104,11 +132,11 @@ func (a *editorApp) frameThemeSection(c *ui.Context, sel []*ble.Expanded) {
 	o := sectionOptions{}
 	if len(replaced) > 0 {
 		o.action = func() {
-			components.IconButton(c, lucide.RotateCcw(), "Reset theme", components.IconButtonCompact).
-				TextColor(appPalette(c).muted).OnClick(func() { show(nil) })
+			components.IconButton(lucide.RotateCcw(), "Reset theme", components.IconButtonCompact).
+				Style(style.TextColor(appPalette().muted)).OnClick(func() { show(nil) })
 		}
 	}
-	sectionWith(c, "Theme", o, func() {
+	sectionWith("Theme", o, func() {
 		for _, axis := range slices.Sorted(maps.Keys(themes)) {
 			value, source := override[axis], ""
 			follow := "Same as design (" + shown[axis] + ")"
@@ -134,57 +162,54 @@ func (a *editorApp) frameThemeSection(c *ui.Context, sel []*ble.Expanded) {
 				}
 				show(next)
 			}
-			themeRow(c, axis, value, source, func(m *ui.Menu) {
-				if m.Item(follow).Checked(override[axis] == "").Chosen() {
+			themeRow(axis, value, source, func(m *ui.Menu) {
+				m.Item(follow).Checked(override[axis] == "").OnClick(act(func() {
 					choose("")
-				}
+				}))
 				m.Separator()
 				for _, mode := range themes[axis] {
-					if m.Item(mode).Checked(override[axis] == mode).Chosen() {
+					m.Item(mode).Checked(override[axis] == mode).OnClick(act(func() {
 						choose(mode)
-					}
+					}))
 				}
 			})
 		}
 		switch {
 		case len(replaced) == 0:
-			themeNote(c, "Only this frame and its contents.")
+			themeNote("Only this frame and its contents.")
 		case replacesSaved:
-			themeNote(c, "Overrides the saved "+strings.Join(replaced, ", ")+". Reset to show it again.")
+			themeNote("Overrides the saved " + strings.Join(replaced, ", ") + ". Reset to show it again.")
 		default:
-			themeNote(c, "Overrides the design's "+strings.Join(replaced, ", ")+". Reset to follow the design again.")
+			themeNote("Overrides the design's " + strings.Join(replaced, ", ") + ". Reset to follow the design again.")
 		}
 	})
 }
 
 // themeRow is one axis: its name and a field showing the mode, with where the
 // mode comes from, that opens the choices.
-func themeRow(c *ui.Context, axis, mode, source string, choices func(*ui.Menu)) {
-	p := appPalette(c)
+func themeRow(axis, mode, source string, choices func(*ui.Menu)) {
+	p := appPalette()
 	name := optionName(axis)
-	ui.Row(c.Key("theme-" + axis)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Text(c, name).FontSize(13).TextColor(p.muted).Width(64).SingleLine()
+	ui.Row().Key("theme-"+axis).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+		components.Text(name).Style(style.FontSize(13), style.TextColor(p.muted), style.Width(64), style.SingleLine(true))
 		label := strings.TrimSpace("Theme " + axis + ": " + mode + " " + source)
-		field := components.Button(c, "", components.ButtonGhost).Label(label).Grow(1).MinWidth(0).
-			Height(28).Padding(0, 8).Radius(6).Background(p.raised).Border(1, p.raised)
-		open := ui.Local(field, "open", func() bool { return false })
+		open := ui.NewSignal(false)
+		field := components.Button("", components.ButtonGhost).Label(label).Style(style.Grow(1), style.MinWidth(0), style.Height(28), style.Padding(0, 8), style.Radius(6), style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.raised),
+			style.When(open.Get, style.BorderColor(p.accent)))
 		field.PopoverMenuButton(choices, ui.PopoverMenuButtonOptions{Open: open})
-		if *open {
-			field.Border(1, p.accent)
-		}
 		field.Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-				components.Text(c, mode).FontSize(13).MinWidth(0).SingleLine()
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+				components.Text(mode).Style(style.FontSize(13), style.MinWidth(0), style.SingleLine(true))
 				if source != "" {
-					components.Text(c, source).FontSize(12).TextColor(p.tertiary).SingleLine()
+					components.Text(source).Style(style.FontSize(12), style.TextColor(p.tertiary), style.SingleLine(true))
 				}
-				ui.Spacer(c).Grow(1)
-				components.Icon(c, lucide.ChevronDown()).Size(14, 14).TextColor(p.tertiary)
+				ui.Spacer().Style(style.Grow(1))
+				components.Icon(lucide.ChevronDown()).Style(style.Width(14), style.Height(14), style.TextColor(p.tertiary))
 			})
 		})
 	})
 }
 
-func themeNote(c *ui.Context, text string) {
-	components.Text(c, text).FontSize(12).TextColor(appPalette(c).tertiary).FillWidth().Wrap()
+func themeNote(text string) {
+	components.Text(text).Style(style.FontSize(12), style.TextColor(appPalette().tertiary), style.Width(style.Fill))
 }

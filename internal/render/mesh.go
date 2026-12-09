@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 	"github.com/auron-labs/mygo/ui/shader"
 )
@@ -38,7 +39,7 @@ func (st *drawState) meshFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius fl
 	if !spec.Valid() {
 		return
 	}
-	colors := make([]ui.Color, len(pt.MeshColors))
+	colors := make([]s.Color, len(pt.MeshColors))
 	for i, c := range pt.MeshColors {
 		colors[i] = UIColor(c)
 	}
@@ -50,7 +51,7 @@ func (st *drawState) meshFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius fl
 	bmp := st.images.meshBitmap(spec, colors)
 	opts := shader.Options{Images: [4]*ui.Bitmap{bmp}, Uniforms: map[string]any{"Alpha": opacity}, Radius: radius}
 	if path != nil {
-		meshPass.Fill(p, r, opts, func() { p.FillPath(path, ui.RGB(255, 255, 255)) })
+		meshPass.Fill(p, r, opts, func() { p.FillPath(path, s.RGB(255, 255, 255)) })
 		return
 	}
 	meshPass.Draw(p, r, opts)
@@ -58,7 +59,7 @@ func (st *drawState) meshFill(p *ui.Painter, r ui.Rect, path *ui.Path, radius fl
 
 // meshBitmap returns the rasterised mesh, from the cache when it holds it.
 // A nil cache rasterises every time.
-func (c *ImageCache) meshBitmap(spec ble.MeshSpec, colors []ui.Color) *ui.Bitmap {
+func (c *ImageCache) meshBitmap(spec ble.MeshSpec, colors []s.Color) *ui.Bitmap {
 	if c == nil {
 		return ui.NewBitmap(RasterizeMesh(spec, colors))
 	}
@@ -76,7 +77,7 @@ func (c *ImageCache) meshBitmap(spec ble.MeshSpec, colors []ui.Color) *ui.Bitmap
 	return b
 }
 
-func meshKey(spec ble.MeshSpec, colors []ui.Color) string {
+func meshKey(spec ble.MeshSpec, colors []s.Color) string {
 	var b strings.Builder
 	num := func(v float64) { b.WriteString(strconv.FormatFloat(v, 'g', -1, 64)); b.WriteByte(',') }
 	b.WriteString(strconv.Itoa(spec.Columns) + "x" + strconv.Itoa(spec.Rows) + ":")
@@ -105,7 +106,7 @@ type meshVertex struct {
 
 // RasterizeMesh draws every patch of the mesh as small triangles whose
 // corners carry the bilinearly blended vertex colours.
-func RasterizeMesh(spec ble.MeshSpec, colors []ui.Color) *image.RGBA {
+func RasterizeMesh(spec ble.MeshSpec, colors []s.Color) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, meshResolution, meshResolution))
 	premul := make([][4]float64, len(colors))
 	for i, c := range colors {

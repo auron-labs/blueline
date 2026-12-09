@@ -20,17 +20,17 @@ func TestAgentComposerShiftEnterContinuesLists(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := &editorApp{cv: newCanvas(ble.NewDocument())}
-			tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
-			tt.Frame()
+			tt := newTester(func() { a.agentView() }, 320, 900)
+			settle(tt)
 			if err := tt.Click("Message to agent"); err != nil {
 				t.Fatal(err)
 			}
 			a.agent.prompt = tc.prompt
-			tt.Frame()
+			settle(tt)
 			tt.Key(ui.Ctrl, ui.KeyEnd)
-			tt.Frame()
+			settle(tt)
 			tt.Key(ui.Shift, ui.KeyEnter)
-			tt.Frame()
+			settle(tt)
 			if a.agent.prompt != tc.want {
 				t.Fatalf("prompt = %q, want %q", a.agent.prompt, tc.want)
 			}
@@ -40,11 +40,11 @@ func TestAgentComposerShiftEnterContinuesLists(t *testing.T) {
 
 func TestAgentComposerGrowsWithThePrompt(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
+	tt := newTester(func() { a.agentView() }, 320, 900)
 	height := func(prompt string) float32 {
 		t.Helper()
 		a.agent.prompt = prompt
-		tt.Frame()
+		settle(tt)
 		r, ok := tt.Find("Message to agent")
 		if !ok {
 			t.Fatal("prompt field not found")
@@ -67,17 +67,17 @@ func TestAgentComposerGrowsWithThePrompt(t *testing.T) {
 
 func TestAgentComposerEnterSendsInsteadOfBreakingTheLine(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
-	tt.Frame()
+	tt := newTester(func() { a.agentView() }, 320, 900)
+	settle(tt)
 	if err := tt.Click("Message to agent"); err != nil {
 		t.Fatal(err)
 	}
 	a.agent.prompt = "hello"
-	tt.Frame()
+	settle(tt)
 	tt.Key(ui.Ctrl, ui.KeyEnd)
-	tt.Frame()
+	settle(tt)
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	settle(tt)
 	if a.agent.prompt != "hello" {
 		t.Fatalf("Enter changed the prompt to %q", a.agent.prompt)
 	}
@@ -87,18 +87,18 @@ func TestAgentComposerDoubleEscapeStopsTheTurn(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	stopped := false
 	a.agent.running, a.agent.cancel = true, func() { stopped = true }
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
-	tt.Frame()
+	tt := newTester(func() { a.agentView() }, 320, 900)
+	settle(tt)
 	if err := tt.Click("Message to agent"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	settle(tt)
 	if stopped {
 		t.Fatal("one Esc stopped the turn")
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	settle(tt)
 	if !stopped || !tt.HasText("Stopping…") {
 		t.Fatalf("second Esc did not stop the turn: %v", tt.Texts())
 	}

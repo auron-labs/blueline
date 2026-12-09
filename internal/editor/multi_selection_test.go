@@ -70,7 +70,7 @@ func TestReleasingOnAMemberNarrowsTheSelection(t *testing.T) {
 
 func multiInspectorTester(s *canvas) (*ui.Tester, *editorApp) { //nolint:unparam // callers only need the tester
 	a := &editorApp{cv: s}
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.inspector(c) }, 288, 1600)
+	tt := newTester(func() { a.inspector() }, 288, 1600)
 	return tt, a
 }
 
@@ -82,11 +82,11 @@ func typeInField(t *testing.T, tt *ui.Tester, label, text string) {
 	if !ok {
 		t.Fatalf("no %q field in %v", label, tt.Texts())
 	}
-	tt.ClickAt(r.X+r.W+40, r.Y+r.H/2)
+	tt.ClickAt(pt(r.X+r.W+40, r.Y+r.H/2))
 	tt.Key(ui.Cmd, ui.KeyA)
 	for _, r := range text { // one keystroke per frame, as a person types
 		tt.Type(string(r))
-		tt.Frame()
+		settle(tt)
 	}
 }
 

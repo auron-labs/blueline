@@ -131,17 +131,17 @@ func harnessMoveCroppedImage(cv *canvas) {
 
 // HarnessFills builds the editor on a layer with three fills, the gradient
 // chosen so its handles show on the canvas.
-func HarnessFills(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessFills(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessFillsDocument, func(cv *canvas) { focusHarnessFill(cv, harnessFillsNode, 1) })
 	if err != nil {
 		return nil, nil, err
 	}
-	return a.view, cleanup, nil
+	return inWindow(a.view), cleanup, nil
 }
 
 // HarnessFillsDragged builds the fills fixture with a gradient end already
 // dragged.
-func HarnessFillsDragged(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessFillsDragged(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessFillsDocument, func(cv *canvas) {
 		focusHarnessFill(cv, harnessFillsNode, 1)
 		harnessMoveGradientEnd(cv)
@@ -149,12 +149,12 @@ func HarnessFillsDragged(fixtures string) (view func(*ui.Context), cleanup func(
 	if err != nil {
 		return nil, nil, err
 	}
-	return a.view, cleanup, nil
+	return inWindow(a.view), cleanup, nil
 }
 
 // HarnessImageCrop builds the crop fixture with cropping enabled on the
 // image.
-func HarnessImageCrop(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessImageCrop(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessCropDocument, func(cv *canvas) {
 		focusHarnessFill(cv, harnessCropNode, 0)
 		cv.crop.on = true
@@ -162,12 +162,12 @@ func HarnessImageCrop(fixtures string) (view func(*ui.Context), cleanup func(), 
 	if err != nil {
 		return nil, nil, err
 	}
-	return a.view, cleanup, nil
+	return inWindow(a.view), cleanup, nil
 }
 
 // HarnessImageCropDragged builds the crop fixture with cropping enabled and
 // the image already moved.
-func HarnessImageCropDragged(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessImageCropDragged(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessCropDocument, func(cv *canvas) {
 		focusHarnessFill(cv, harnessCropNode, 0)
 		cv.crop.on = true
@@ -176,5 +176,5 @@ func HarnessImageCropDragged(fixtures string) (view func(*ui.Context), cleanup f
 	if err != nil {
 		return nil, nil, err
 	}
-	return a.view, cleanup, nil
+	return inWindow(a.view), cleanup, nil
 }

@@ -8,17 +8,18 @@ import (
 	"blueline/internal/ble"
 
 	"github.com/auron-labs/mygo/onevra/components"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
-func (a *editorApp) catalogueContract(c *ui.Context) {
-	p := appPalette(c)
+func (a *editorApp) catalogueContract() {
+	p := appPalette()
 	lib := a.cv.Doc.ComponentLibrary()
-	a.catalogueHeading(c, "Contract", "Tokens this library needs from a design system. Each is a variable here; its value is the default used when no design system is bound.")
-	ui.Row(c.Key("add-contract")).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-		components.TextBox(c, &a.catalogue.contractName, components.TextBoxOptions{}).Label("New contract token name").Placeholder("token name").Width(200)
-		a.catalogueSelect(c, "New contract token type", a.catalogue.newType, ble.VariableTypes, func(value string) { a.catalogue.newType = value })
-		components.Button(c, "Add contract token", components.ButtonSecondary).OnClick(func() {
+	a.catalogueHeading("Contract", "Tokens this library needs from a design system. Each is a variable here; its value is the default used when no design system is bound.")
+	ui.Row().Key("add-contract").Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		components.TextBox(bound(func() string { return a.catalogue.contractName }, func(v string) { a.catalogue.contractName = v }), components.TextBoxOptions{}).Label("New contract token name").Placeholder("token name").Style(s.Width(200))
+		a.catalogueSelect("New contract token type", func() string { return a.catalogue.newType }, ble.VariableTypes, func(value string) { a.catalogue.newType = value })
+		components.Button("Add contract token", components.ButtonSecondary).OnClick(func() {
 			if err := a.catalogueEdit("Add contract token", "", func(d *ble.Document) error {
 				return d.AddContractToken(a.catalogue.contractName, a.catalogue.newType, "", nil)
 			}); err == nil {
@@ -31,28 +32,34 @@ func (a *editorApp) catalogueContract(c *ui.Context) {
 			continue
 		}
 		name := token.Name
-		ui.Column(c.Key("contract-"+name)).FillWidth().MinWidth(0).Gap(8).Padding(16).Background(p.panel).Radius(8).Border(1, p.border).Children(func() {
-			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-				components.Text(c, "$"+name).Bold().Grow(1).SingleLine()
-				a.catalogueSelect(c, "Type "+name, token.Type, ble.VariableTypes, func(value string) {
+		ui.Column().Key("contract-"+name).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(16), s.Background(p.panel), s.Radius(8), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+				components.Text("$"+name).Style(s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true))
+				a.catalogueSelect("Type "+name, func() string { return token.Type }, ble.VariableTypes, func(value string) {
 					_ = a.catalogueEdit("Change contract token type", "", func(d *ble.Document) error { return d.RetypeContractToken(name, value) })
 				})
-				components.Button(c, "Remove", components.ButtonGhost).Label("Remove " + name + " from contract").OnClick(func() {
+				components.Button("Remove", components.ButtonGhost).Label("Remove " + name + " from contract").OnClick(func() {
 					_ = a.catalogueEdit("Remove contract token", "", func(d *ble.Document) error { return d.RemoveContractToken(name, false) })
 				})
-				components.Button(c, "Delete", components.ButtonGhost).Label("Delete token " + name).OnClick(func() {
+				components.Button("Delete", components.ButtonGhost).Label("Delete token " + name).OnClick(func() {
 					_ = a.catalogueEdit("Delete contract token", "", func(d *ble.Document) error { return d.RemoveContractToken(name, true) })
 				})
 			})
-			a.editCatalogueField(c, "contract-note-"+name, "Description "+name, token.Description, false, false, func(value string) error {
+			a.catalogueField("contract-note-"+name, "Description "+name, func() string {
+				lib := a.cv.Doc.ComponentLibrary()
+				if lib == nil || lib.ContractIndex(name) < 0 {
+					return ""
+				}
+				return lib.Contract[lib.ContractIndex(name)].Description
+			}, false, commitOnChange, func(value string) error {
 				return a.catalogueEdit("Edit contract token description", "contract-"+name, func(d *ble.Document) error {
 					lib := d.ComponentLibrary()
 					lib.Contract[lib.ContractIndex(name)].Description = value
 					return nil
 				})
 			})
-			components.Text(c, "Default value").FontSize(11).TextColor(p.muted)
-			a.tokenValueField(c, name, a.catalogueTheme(), token.Type == "color")
+			components.Text("Default value").Style(s.FontSize(11), s.TextColor(p.muted))
+			a.tokenValueField(name, a.catalogueTheme(), token.Type == "color")
 		})
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	mygostyle "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -67,89 +68,108 @@ func (s *canvas) unlinkProperty(e *ble.Expanded, property string) error {
 	return s.editProps("Unlink "+property, e, func() { s.setBindingValue(e, property, value) })
 }
 
+// fieldMode is what an inspector field shows: a token's name and value while
+// the property is bound, nothing while it is a plain value that is edited.
+type fieldMode struct {
+	bound      bool
+	name, text string
+}
+
 // inspectorField keeps bound values read-only until the user explicitly unlinks.
-func (a *editorApp) inspectorField(c *ui.Context, e *ble.Expanded, property, label, kind string, lo, hi float64) {
+func (a *editorApp) inspectorField(e *ble.Expanded, property, label, kind string, lo, hi float64) {
 	s := a.cv
-	raw := bindingValue(e, property)
-	name, bound := ble.VarName(raw)
+	layer := func() *ble.Expanded { return a.fresh(e) }
 	tokenKind := ble.PropertyTokenType(property)
-	bound = bound && tokenKind != ""
-	value, err := s.Doc.Eval(raw, s.Doc.ThemeAt(e))
-	text := fmt.Sprint(value)
-	if value == nil {
-		text = ""
-	}
-	if err != nil {
-		text = err.Error()
-	}
-	if kind == "number" || kind == "percent" {
-		if v, ok := s.computedNumber(e, property, value); ok {
-			value = v
+	raw := func() any { return bindingValue(layer(), property) }
+	resolved := func() (any, error) { return s.Doc.Eval(raw(), s.Doc.ThemeAt(layer())) }
+	text := func() string {
+		value, err := resolved()
+		switch {
+		case err != nil:
+			return err.Error()
+		case value == nil:
+			return ""
 		}
+		return fmt.Sprint(value)
 	}
 	commit := func(v any) {
 		s.WS.Coalesce("prop:" + property + ":" + e.Path())
-		a.showError(s.editProps("Set "+label, e, func() { s.setBindingValue(e, property, v) }))
+		a.showError(s.editProps("Set "+label, layer(), func() { s.setBindingValue(layer(), property, v) }))
 	}
-	bind := func(ref string) { a.showError(s.bindProperty(e, property, ref)) }
-	unlink := func() { a.showError(s.unlinkProperty(e, property)) }
+	bind := func(ref string) { a.showError(s.bindProperty(layer(), property, ref)) }
+	unlink := func() { a.showError(s.unlinkProperty(layer(), property)) }
 	key := "field-" + e.Path() + "-" + property
 	if kind == "color" {
-		a.colorRow(c, e, key, label, raw, commit, bind, unlink)
+		a.colorRow(e, key, label, raw, commit, bind, unlink)
 		return
 	}
-	if bound {
-		cell := a.tokenCell(c, key, label, name, tokenKind, text, cellHeight, func() { cellLabel(c, label) }, nil, bind, unlink)
+	mode := func() fieldMode {
+		name, bound := ble.VarName(raw())
+		if !bound || tokenKind == "" {
+			return fieldMode{}
+		}
+		return fieldMode{bound: true, name: name, text: text()}
+	}
+	ui.DynamicOn(live(mode), func(m fieldMode) {
+		if m.bound {
+			cell := a.tokenCell(key, label, m.name, tokenKind, m.text, cellHeight, func() { cellLabel(label) }, nil, bind, unlink)
+			if kind == "number" || kind == "percent" {
+				cell.Style(mygostyle.Width(0), mygostyle.Grow(1))
+			} else {
+				cell.Style(mygostyle.Width(mygostyle.Fill))
+			}
+			return
+		}
+		var after func(cell ui.Element)
+		if tokenKind != "" {
+			after = func(cell ui.Element) {
+				tokenControls(s.Doc, cell, label, tokenKind, false, false, bind, unlink)
+			}
+		}
 		if kind == "number" || kind == "percent" {
-			cell.Width(0).Grow(1)
-		} else {
-			cell.FillWidth()
+			suffix, scale := "", 1.0
+			switch {
+			case kind == "percent":
+				suffix, scale = "%", 100
+			case property == "rotation":
+				suffix = "°"
+			}
+			number := func() float64 {
+				value, _ := resolved()
+				if v, ok := s.computedNumber(layer(), property, value); ok {
+					value = v
+				}
+				val, _ := ble.Number(value)
+				if str, ok := value.(string); ok {
+					val, _ = strconv.ParseFloat(str, 64)
+				}
+				return val * scale
+			}
+			numberCell(key, label, number, func(v float64) { commit(v / scale) }, numberOptions{Suffix: suffix, Lo: lo, Hi: hi, Step: 1}, after)
+			return
 		}
-		return
-	}
-	var after func(cell ui.Element)
-	if tokenKind != "" {
-		after = func(cell ui.Element) {
-			tokenControls(c, s.Doc, cell, label, tokenKind, false, false, bind, unlink)
-		}
-	}
-	if kind == "number" || kind == "percent" {
-		val, _ := ble.Number(value)
-		if str, ok := value.(string); ok {
-			val, _ = strconv.ParseFloat(str, 64)
-		}
-		suffix, scale := "", 1.0
-		switch {
-		case kind == "percent":
-			suffix, scale = "%", 100
-		case property == "rotation":
-			suffix = "°"
-		}
-		val *= scale
-		if numberCell(c, key, label, &val, numberOptions{Suffix: suffix, Lo: lo, Hi: hi, Step: 1}, after) {
-			commit(val / scale)
-		}
-		return
-	}
-	cell := inspectorCell(c, key, cellHeight).FillWidth()
-	focused := false
-	cell.Children(func() {
-		cellLabel(c, label)
-		switch kind {
-		case "font":
-			a.fontPickerButton(c, e, text)
-		default:
-			input := ui.TextInputBase(c.Key("value"), &text).Grow(1).MinWidth(0).Label(label).OnChange(func() { commit(text) })
-			focused = input.Focused()
-		}
-		if after != nil {
-			after(cell)
-		}
+		cell := inspectorCell(key, cellHeight).Style(mygostyle.Width(mygostyle.Fill))
+		cell.Children(func() {
+			cellLabel(label)
+			if kind == "font" {
+				a.fontPickerButton(e, text)
+			} else {
+				value := ui.NewSignal(text())
+				ui.Watch(live(text), func(v, _ string) {
+					if value.Peek() != v {
+						value.Set(v)
+					}
+				})
+				ui.TextInputBase(value).Key("value").OnChange(func() { commit(value.Peek()) }).Style(mygostyle.Grow(1), mygostyle.MinWidth(0)).Label(label)
+			}
+			if after != nil {
+				after(cell)
+			}
+		})
 	})
-	focusBorder(c, cell, focused)
 }
 
-func colorHex(c ui.Color) string {
+func colorHex(c mygostyle.Color) string {
 	if c.A == 255 {
 		return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
 	}

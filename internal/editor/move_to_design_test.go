@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/ui"
 )
 
 func moveTestDesign(t *testing.T, text string) *ble.Document {
@@ -101,7 +100,7 @@ func TestMoveDialogMovesToTheChosenDesign(t *testing.T) {
 	]}`)
 	from.cv.Sel = []string{"card"}
 	from.openMoveDialog()
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); from.moveDialogView(c) }, 800, 600)
+	tt := newTester(func() { from.moveDialogView() }, 800, 600)
 	for _, want := range []string{"Move to design", "The selected layer moves into the design you choose, which opens with it selected.", "Settings.ble"} {
 		if !tt.HasText(want) {
 			t.Fatalf("dialog missing %q: %v", want, tt.Texts())

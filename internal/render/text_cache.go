@@ -7,6 +7,7 @@ package render
 import (
 	"sync"
 
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -15,8 +16,11 @@ import (
 const maxWrappedTexts = 1 << 14
 
 type wrapKey struct {
-	span  ui.Span
-	width float32
+	text, font, features string
+	size, letterSpacing  float32
+	weight               s.Weight
+	italic               bool
+	width                float32
 }
 
 var wrapped = struct {
@@ -36,12 +40,12 @@ func ForgetShapedText() {
 // shared and must not be modified.
 func cachedWrappedLines(span ui.Span, width float32) []textLine {
 	// Colours and decorations do not move a line break.
-	key := wrapKey{span: ui.Span{
-		Text: span.Text, Font: span.Font, Size: span.Size, Weight: span.Weight, Italic: span.Italic,
-		LetterSpacing: span.LetterSpacing, NoLetterSpacing: span.NoLetterSpacing, Features: span.Features, Lang: span.Lang,
-		PaddingX: span.PaddingX, PaddingStart: span.PaddingStart,
-		ObjectWidth: span.ObjectWidth, ObjectHeight: span.ObjectHeight, ObjectDescent: span.ObjectDescent,
-	}, width: width}
+	look := s.Resolve(span.Style)
+	key := wrapKey{
+		text: span.Text, font: look.Font(), features: look.FontFeatures(),
+		size: look.FontSize(), letterSpacing: look.LetterSpacing(), weight: look.FontWeight(), italic: look.Italic(),
+		width: width,
+	}
 	wrapped.Lock()
 	lines, ok := wrapped.lines[key]
 	wrapped.Unlock()

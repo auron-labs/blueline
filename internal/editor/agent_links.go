@@ -23,21 +23,20 @@ const designLinkScheme = "design:"
 // transcript, so text can be selected across messages. Links to designs open
 // them in the editor; other links open only when they are safe to hand to the
 // system.
-func (a *editorApp) agentMarkdownOptions(c *ui.Context) *markdown.Options {
-	services := c.Services()
-	designs := a.nav.designs
+func (a *editorApp) agentMarkdownOptions() *markdown.Options {
+	c := ui.Current()
 	return &markdown.Options{
 		ShareSelection: true,
 		Theme:          &markdown.Theme{FontSize: 13},
 		CodeLink: func(code string) (string, bool) {
-			d, ok := designNamed(designs, code)
+			d, ok := designNamed(a.nav.designs, code)
 			return designLinkScheme + url.PathEscape(filepath.Base(d.Path)), ok
 		},
 		OnLink: func(dest string) {
-			if d, ok := designForLink(designs, dest); ok {
+			if d, ok := designForLink(a.nav.designs, dest); ok {
 				a.openNavigationDocument(d.Path)
 			} else if ui.SafeToOpen(dest) {
-				services.OpenURL(dest)
+				c.OpenURL(dest)
 			}
 		},
 	}

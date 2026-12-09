@@ -144,7 +144,7 @@ func (p *agentPanel) loadOptions(win *mygo.Window, workDir func() string) {
 		if err != nil {
 			logging.ReportUnexpected(context.Background(), slog.Default(), "agentPanel.loadOptions", "editor", fmt.Errorf("agent: options for %s: %w", name, err))
 		}
-		win.Update(func() {
+		update(win, func() {
 			if !p.closed && p.optionsFor == name {
 				p.options, p.loadingOptions = options, false
 			}
@@ -160,7 +160,7 @@ func (p *agentPanel) refreshProviders(win *mygo.Window, workDir func() string) {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("agentPanel.refreshProviders", "editor")
 		providers, err := detectAgents()
-		win.Update(func() {
+		update(win, func() {
 			if !p.closed {
 				p.setProviders(providers, err)
 				p.optionsFor = ""

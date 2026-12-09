@@ -24,6 +24,7 @@ import (
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 	"github.com/auron-labs/mygo/ui/markdown"
 )
@@ -78,12 +79,13 @@ type agentStep struct {
 	// groupOpen is set on the first step of a work group the person opened.
 	groupOpen bool
 }
+
 type agentConversation struct {
 	id               string
 	dir              string // where it is saved; empty when it is not kept
 	created, updated time.Time
 	messages         []agentMessage
-	scroll           ui.ScrollState
+	scroll           *ui.ScrollState // made with the first view of the conversation
 	// session is the provider's session for the conversation, kept so that
 	// the next turn continues it rather than starting over; sessionProvider
 	// is the provider it belongs to.
@@ -224,6 +226,15 @@ func (c *agentConversation) sessionFor(provider string) string {
 	return c.session
 }
 
+// scrollState is where the conversation's transcript is scrolled, kept as the
+// person switches between conversations.
+func (c *agentConversation) scrollState() *ui.ScrollState {
+	if c.scroll == nil {
+		c.scroll = ui.NewScrollState()
+	}
+	return c.scroll
+}
+
 // endSession shuts down the agent session kept for the conversation; the
 // provider can resume it later from its ID.
 func (c *agentConversation) endSession() { closeAgentSession(c.id) }
@@ -279,39 +290,47 @@ func (p *agentPanel) newConversation() {
 	p.selected = conversation.id
 }
 
-func (a *editorApp) agentView(c *ui.Context) {
-	a.syncAgentScope()
-	p, colors := a.panel(), appAgentPalette(c)
-	conversation := p.conversation()
-	busy := !p.running && a.agentBusyElsewhere()
-	panel := ui.Column(c).Grow(1).FillWidth().Background(colors.bg)
+func (a *editorApp) agentView() {
+	p, colors := a.panel(), appAgentPalette()
+	dragging := ui.NewSignal(false)
+	panel := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Background(colors.bg))
 	// Claiming the drop here keeps it from also reaching the window's import handler.
-	if dropped := panel.DroppedFiles(); len(dropped) > 0 && !p.running {
-		p.notice = p.addAttachments(dropped)
-	}
-	fileOver := panel.FileDragOver()
-	panel.Children(func() {
-		a.agentDesignSystem(c, colors)
-		a.conversationMenu(c, colors)
-		if p.historyOpen {
-			a.conversationList(c, colors)
-		} else {
-			a.agentTranscript(c, colors, conversation)
+	panel.OnFileDrop(func(files []string) {
+		if !p.running {
+			p.notice = p.addAttachments(files)
 		}
-		ui.Column(c).FillWidth().Padding(0, 8, 8).Gap(8).Children(func() {
-			if busy {
-				components.Text(c, "An agent is already working in this project. Send is available when it finishes.").Wrap().FontSize(12).TextColor(colors.muted)
-			}
-			if p.notice != "" {
-				components.Text(c, p.notice).Wrap().FontSize(12).TextColor(colors.muted)
-			}
-			a.agentComposer(c, colors, fileOver)
-			a.agentProviderRow(c, colors)
-			if p.discovering {
-				components.Text(c, "Looking for local agents…").Wrap().FontSize(12).TextColor(colors.muted)
-			} else if p.discoveryNotice != "" {
-				components.Text(c, p.discoveryNotice).Wrap().FontSize(12).TextColor(colors.muted)
-			}
+		changed()
+	}).OnFileDragOver(dragging.Set)
+	panel.Children(func() {
+		current := live(func() string {
+			a.syncAgentScope()
+			return p.conversation().id
+		})
+		ui.DynamicOn(current, func(string) {
+			a.agentDesignSystem(colors)
+			a.conversationMenu(colors)
+			ui.Show(live(func() bool { return p.historyOpen }), func() {
+				a.conversationList(colors)
+			}, func() {
+				a.agentTranscript(colors, p.conversation())
+			})
+			ui.Column().Style(style.Width(style.Fill), style.Gap(8), style.Padding(0, 8, 8)).Children(func() {
+				ui.Show(live(func() bool { return !p.running && a.agentBusyElsewhere() }), func() {
+					components.Text("An agent is already working in this project. Send is available when it finishes.").Style(style.FontSize(12), style.TextColor(colors.muted))
+				})
+				ui.Show(live(func() bool { return p.notice != "" }), func() {
+					ui.Text(live(func() string { return p.notice })).Style(style.FontSize(12), style.TextColor(colors.muted))
+				})
+				a.agentComposer(colors, dragging)
+				a.agentProviderRow(colors)
+				ui.Show(live(func() bool { return p.discovering }), func() {
+					components.Text("Looking for local agents…").Style(style.FontSize(12), style.TextColor(colors.muted))
+				}, func() {
+					ui.Show(live(func() bool { return p.discoveryNotice != "" }), func() {
+						ui.Text(live(func() string { return p.discoveryNotice })).Style(style.FontSize(12), style.TextColor(colors.muted))
+					})
+				})
+			})
 		})
 	})
 }
@@ -332,112 +351,135 @@ var agentSuggestions = []struct {
 // mygo.Clipboard (Copy as PNG / HTML).
 var writeMessageText = mygo.Clipboard.WriteText
 
+// copiedFor is how long a message's copy button shows a check after a copy.
+const copiedFor = 1500 * time.Millisecond
+
 // agentMessageFooter is a message's copy button and when it was sent, with the
 // tokens and cost of a reply, and the button on the side the message is aligned to.
-func agentMessageFooter(c *ui.Context, colors agentPalette, message *agentMessage) {
+func agentMessageFooter(colors agentPalette, message *agentMessage) {
 	when := func() {
 		if text := replyFooterText(message, formatVersionTime(message.at, time.Now())); text != "" {
-			components.Text(c, text).FontSize(12).TextColor(colors.muted).SingleLine()
+			components.Text(text).Style(style.FontSize(12), style.TextColor(colors.muted), style.SingleLine(true))
 		}
 	}
-	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 		if message.Role == "You" {
 			when()
-			agentCopyButton(c, colors, message)
+			agentCopyButton(colors, message)
 		} else {
-			agentCopyButton(c, colors, message)
+			agentCopyButton(colors, message)
 			when()
 		}
 	})
 }
 
 // agentCopyButton copies a message's Markdown, showing a check for a moment.
-func agentCopyButton(c *ui.Context, colors agentPalette, message *agentMessage) {
-	const shown = 1500 * time.Millisecond
+func agentCopyButton(colors agentPalette, message *agentMessage) {
+	c := ui.Current()
 	icon, label := lucide.Copy(), "Copy message"
-	if left := shown - time.Since(message.copied); left > 0 {
+	if time.Since(message.copied) < copiedFor {
 		icon, label = lucide.Check(), "Copied"
-		c.After(left)
 	}
-	button := components.IconButton(c.Key("copy"), icon, label, components.IconButtonPlain).Size(24, 24).Radius(6).TextColor(colors.muted).Tooltip(label)
-	if button.Clicked() {
+	components.IconButton(icon, label, components.IconButtonPlain).Key("copy").Style(style.Width(24), style.Height(24), style.Radius(6), style.TextColor(colors.muted)).Tooltip(label).OnClick(func() {
 		writeMessageText(message.Text)
 		message.copied = time.Now()
-	}
+		c.After(copiedFor, changed)
+	})
 }
 
 // agentTranscript is the conversation so far and, while a turn runs, its live
 // activity.
-func (a *editorApp) agentTranscript(c *ui.Context, colors agentPalette, conversation *agentConversation) {
+func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConversation) {
 	p := a.panel()
-	// The transcript follows new activity unless the user scrolled up from its end.
-	if conversation.scroll.Y >= conversation.scroll.MaxY {
-		conversation.scroll.Y = math.MaxFloat32
-	}
-	ui.Scroll(c.Key("agent-transcript-"+conversation.id)).TrackScroll(&conversation.scroll).Grow(1).FillWidth().Padding(8, 16).Children(func() {
-		// One selection across the whole transcript, so text can be copied from any message.
-		markdownOptions := a.agentMarkdownOptions(c)
-		ui.Column(c).FillWidth().Gap(16).Selectable().Children(func() {
-			if len(conversation.messages) == 0 {
-				ui.Column(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(24, 8, 0).Children(func() {
-					ui.Row(c).Size(40, 40).Radius(10).Background(colors.raised).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						components.Icon(c, lucide.Sparkles()).Size(20, 20).TextColor(colors.accent)
+	scroll := conversation.scrollState()
+	activity := ui.NewMemo(live(a.liveKey))
+	// One selection across the whole transcript, so text can be copied from any message.
+	markdownOptions := a.agentMarkdownOptions()
+	ui.ScrollView().Key("agent-transcript-"+conversation.id).TrackScroll(scroll).Style(style.Grow(1), style.Width(style.Fill), style.Padding(8, 16)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Selectable().Children(func() {
+			ui.Show(live(func() bool { return len(conversation.messages) == 0 }), func() { agentEmptyState(colors, p) })
+			ui.DynamicOn(live(func() int { return len(conversation.messages) }), func(count int) {
+				for i := range count {
+					ui.DynamicOn(live(func() uint64 { return a.messageKey(&conversation.messages[i]) }), func(uint64) {
+						a.agentMessageView(colors, &conversation.messages[i], i, markdownOptions)
 					})
-					components.Text(c, "Design with your agent").FontWeight(500).FontSize(14).TextColor(colors.text)
-					components.Text(c, "Describe what to design. Changes can be undone.").FontSize(12).Wrap().TextAlign(ui.Center).TextColor(colors.muted)
-					for _, suggestion := range agentSuggestions {
-						chip := components.Button(c.Key("suggest-"+suggestion.prompt), "", components.ButtonGhost).Label(suggestion.prompt).FillWidth().Height(32).Padding(0, 12).Radius(6).Border(1, colors.outline).Justify(ui.Start)
-						chip.Children(func() {
-							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-								components.Icon(c, suggestion.icon()).Size(14, 14).TextColor(colors.muted)
-								components.Text(c, suggestion.prompt).FontSize(13).TextColor(colors.secondary).SingleLine()
-							})
-						})
-						if chip.Clicked() {
-							p.prompt = suggestion.prompt
-						}
-					}
+				}
+			})
+			ui.Show(live(func() bool { return p.running }), func() {
+				ui.DynamicOn(activity.Get, func(uint64) {
+					a.agentFeedView(p.live, "live", true, false, colors, markdownOptions)
 				})
-			}
-			for i := range conversation.messages {
-				message := &conversation.messages[i]
-				ui.Column(c.Key(fmt.Sprintf("message-%d", i))).FillWidth().Gap(16).Children(func() {
-					if message.Role == "You" {
-						ui.Column(c).FillWidth().Gap(4).AlignItems(ui.End).Children(func() {
-							ui.Column(c).MaxWidth(280).Padding(8, 12).Radius(10).Background(colors.raised).Children(func() {
-								if text, linked := linkDesigns(message.Text, a.nav.designs, true); linked {
-									markdown.View(c, text, markdownOptions).FillWidth()
-								} else {
-									components.Text(c, message.Text).FontSize(13).Wrap().TextColor(colors.text)
-								}
-							})
-							agentMessageFooter(c, colors, message)
-						})
-					} else {
-						if message.ended == "" && (len(message.Steps) > 0 || message.took > 0) {
-							agentWorked(c, message, colors)
-						}
-						a.agentFeedView(c, message.Steps, fmt.Sprintf("message-%d", i), false, message.folded(), colors, markdownOptions)
-						// A turn that ended on a tool call has no closing message.
-						if message.Text != "" {
-							text, _ := linkDesigns(message.Text, a.nav.designs, false)
-							markdown.View(c, text, markdownOptions).FillWidth()
-						}
-						agentOutcome(c, message, colors)
-						if len(message.Changed) > 0 {
-							a.agentChanged(c, message.Changed, colors)
-						}
-						if message.Text != "" {
-							agentMessageFooter(c, colors, message)
-						}
-					}
-				})
-			}
-			if p.running {
-				a.agentFeedView(c, p.live, "live", true, false, colors, markdownOptions)
-				a.agentPermissionCard(c, colors)
-			}
+				a.agentPermissionCard(colors)
+			})
 		})
+	})
+	// The transcript follows new activity unless the user scrolled up from its end.
+	type shown struct {
+		messages, pending int
+		activity          uint64
+	}
+	ui.Watch(live(func() shown { return shown{len(conversation.messages), len(p.pending), activity.Get()} }), func(shown, shown) {
+		if scroll.Y() >= scroll.MaxY() {
+			scroll.ScrollTo(0, math.MaxFloat32)
+		}
+	})
+}
+
+// agentEmptyState is what an empty conversation shows: what the agent is for
+// and a few requests to start from.
+func agentEmptyState(colors agentPalette, p *agentPanel) {
+	ui.Column().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Padding(24, 8, 0)).Children(func() {
+		ui.Row().Style(style.Width(40), style.Height(40), style.Radius(10), style.Background(colors.raised), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			components.Icon(lucide.Sparkles()).Style(style.Width(20), style.Height(20), style.TextColor(colors.accent))
+		})
+		components.Text("Design with your agent").Style(style.FontWeight(500), style.FontSize(14), style.TextColor(colors.text))
+		components.Text("Describe what to design. Changes can be undone.").Style(style.FontSize(12), style.TextAlign(style.Center), style.TextColor(colors.muted))
+		for _, suggestion := range agentSuggestions {
+			chip := components.Button("", components.ButtonGhost).Key("suggest-"+suggestion.prompt).Label(suggestion.prompt).Style(style.Width(style.Fill), style.Height(32), style.Padding(0, 12), style.Radius(6), style.BorderWidth(1), style.BorderColor(colors.outline), style.Justify(style.Start))
+			chip.Children(func() {
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					components.Icon(suggestion.icon()).Style(style.Width(14), style.Height(14), style.TextColor(colors.muted))
+					components.Text(suggestion.prompt).Style(style.FontSize(13), style.TextColor(colors.secondary), style.SingleLine(true))
+				})
+			})
+			chip.OnClick(func() { p.prompt = suggestion.prompt })
+		}
+	})
+}
+
+// agentMessageView is one message of the transcript: a person's request, or an
+// agent's turn with what it did, said and changed.
+func (a *editorApp) agentMessageView(colors agentPalette, message *agentMessage, i int, markdownOptions *markdown.Options) {
+	ui.Column().Key(fmt.Sprintf("message-%d", i)).Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
+		if message.Role == "You" {
+			ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.End)).Children(func() {
+				ui.Column().Style(style.MaxWidth(280), style.Padding(8, 12), style.Radius(10), style.Background(colors.raised)).Children(func() {
+					if text, linked := linkDesigns(message.Text, a.nav.designs, true); linked {
+						markdown.View(text, markdownOptions).Style(style.Width(style.Fill))
+					} else {
+						components.Text(message.Text).Style(style.FontSize(13), style.TextColor(colors.text))
+					}
+				})
+				agentMessageFooter(colors, message)
+			})
+			return
+		}
+		if message.ended == "" && (len(message.Steps) > 0 || message.took > 0) {
+			agentWorked(message, colors)
+		}
+		a.agentFeedView(message.Steps, fmt.Sprintf("message-%d", i), false, message.folded(), colors, markdownOptions)
+		// A turn that ended on a tool call has no closing message.
+		if message.Text != "" {
+			text, _ := linkDesigns(message.Text, a.nav.designs, false)
+			markdown.View(text, markdownOptions).Style(style.Width(style.Fill))
+		}
+		agentOutcome(message, colors)
+		if len(message.Changed) > 0 {
+			a.agentChanged(message.Changed, colors)
+		}
+		if message.Text != "" {
+			agentMessageFooter(colors, message)
+		}
 	})
 }
 
@@ -565,7 +607,7 @@ func (a *editorApp) startAgent() {
 	}
 	model, effort := p.selection()
 	ctx, cancel := context.WithCancel(context.Background())
-	update := a.win.Update
+	post := func(fn func()) { update(a.win, fn) }
 	var token string
 	token, req, err := appTools.StartTurn(ctx, toolhost.TurnStart{
 		Project: project, Design: path, System: a.cv.Doc.DesignSystemContext(), Libraries: a.cv.Doc.LibraryContexts(), WorkDir: dir,
@@ -573,17 +615,17 @@ func (a *editorApp) startAgent() {
 		Images: images, Model: model, Effort: effort,
 		Conversation: conversation.id, SessionID: conversation.sessionFor(provider.Name), Token: conversation.turnToken(),
 		OnSession: func(id string) {
-			update(func() {
+			post(func() {
 				conversation.session, conversation.sessionProvider = id, provider.Name
 				conversation.save(ctx)
 			})
 		},
 		Permit: func(ctx context.Context, request agent.Permission) (agent.Decision, error) {
-			return a.askAgentPermission(ctx, update, token, request)
+			return a.askAgentPermission(ctx, post, token, request)
 		},
 		OnEvent: func(event agent.Event) {
 			at := time.Now()
-			update(func() {
+			post(func() {
 				shown := !p.closed && p.turn == token
 				slog.Debug("agent event", "turn", token, "shown", shown, "event", applog.JSON{V: event})
 				if shown {
@@ -621,7 +663,7 @@ func (a *editorApp) startAgent() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.startAgent", "editor")
 		defer discardPasted(sent)
 		summary, err := runAgent(ctx, provider, req)
-		update(func() {
+		post(func() {
 			defer cancel()
 			a.finishAgent(ctx, conversation, token, summary, err)
 		})

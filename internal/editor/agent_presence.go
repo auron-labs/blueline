@@ -7,6 +7,7 @@ package editor
 import (
 	"blueline/internal/session"
 
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -19,7 +20,7 @@ func (cv *canvas) drawAgentActivity(p *ui.Painter, r ui.Rect) {
 	if len(marks) == 0 {
 		return
 	}
-	teal := func(a float32) ui.Color { return ui.RGBA(13, 148, 136, a) }
+	teal := func(a float32) s.Color { return s.RGBA(13, 148, 136, a) }
 	for i, m := range marks {
 		e := layers[i]
 		if e == nil {
@@ -48,10 +49,10 @@ func (cv *canvas) drawAgentActivity(p *ui.Painter, r ui.Rect) {
 		// Right-aligned, clear of the frame name the canvas draws at the left.
 		chip := ui.Rect{X: box.X + box.W - 38, Y: box.Y - 15, W: 38, H: 14}
 		p.Fill(chip, teal(0.9*fade), 3)
-		p.RichText(chip.X+6, chip.Y+1, chip.W, ui.Span{Text: "Agent", Size: 10, Font: "Inter", Color: ui.RGBA(255, 255, 255, fade)})
+		p.RichText(chip.X+6, chip.Y+1, chip.W, ui.Span{Text: "Agent", Style: s.Of(s.FontSize(10), s.Font("Inter"), s.TextColor(s.RGBA(255, 255, 255, fade)))})
 	}
 	if appPrefs.ReduceMotion {
-		p.After(marks[0].At.Add(session.AgentMarkLife).Sub(now))
+		p.RepaintAfter(marks[0].At.Add(session.AgentMarkLife).Sub(now))
 		return
 	}
 	p.AnimationFrameRate(30)

@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -87,16 +88,15 @@ const frameLabelMinWidth = 48
 // drawFrameLabel paints a board's name on one line above it, in color, ending
 // in an ellipsis where it would run past the board's on-screen width. fits
 // keeps what each name was shortened to, nil for none.
-func drawFrameLabel(p *ui.Painter, x, y, boardW float32, name string, color ui.Color, fits *labelFits) {
-	span := ui.Span{Size: 11, Font: "Inter", Color: color}
+func drawFrameLabel(p *ui.Painter, x, y, boardW float32, name string, color style.Color, fits *labelFits) {
+	span := ui.Span{Style: style.Of(style.FontSize(11), style.Font("Inter"), style.TextColor(color))}
 	width := max(boardW, frameLabelMinWidth)
 	key := labelFit{name: name, width: width, scale: p.Scale()}
 	text, ok := fits.get(key)
 	if !ok {
 		text = ellipsize(name, width, func(s string) float32 {
 			span.Text = s
-			var w float32
-			render.OnSpanMetrics(p, span, func() { w, _ = p.MeasureText(0, span) })
+			w, _ := render.MeasureSpan(span, 0)
 			return w
 		})
 		fits.put(key, text)

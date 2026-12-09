@@ -5,12 +5,13 @@ import (
 	"blueline/internal/session"
 	"slices"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
 var (
-	spacingPink = ui.RGB(240, 80, 120)
-	measureRed  = ui.RGB(242, 72, 34)
+	spacingPink = style.RGB(240, 80, 120)
+	measureRed  = style.RGB(242, 72, 34)
 )
 
 // trackHover records the pointer and Alt state, and reports whether the
@@ -31,30 +32,30 @@ func (cv *canvas) updateHover() bool {
 	return changed
 }
 
-var handleCursors = [8]ui.Cursor{
-	ui.CursorResizeNWSE, ui.CursorResizeNS, ui.CursorResizeNESW, ui.CursorResizeEW,
-	ui.CursorResizeNWSE, ui.CursorResizeNS, ui.CursorResizeNESW, ui.CursorResizeEW,
+var handleCursors = [8]style.CursorShape{
+	style.CursorResizeNWSE, style.CursorResizeNS, style.CursorResizeNESW, style.CursorResizeEW,
+	style.CursorResizeNWSE, style.CursorResizeNS, style.CursorResizeNESW, style.CursorResizeEW,
 }
 
-func (cv *canvas) hoverTarget() (string, ui.Cursor) {
+func (cv *canvas) hoverTarget() (string, style.CursorShape) {
 	if cv.drag != nil {
 		return "", cv.cursor // a gesture keeps the cursor it started with
 	}
 	if cv.textEdit.active() || cv.pathEdit.active() || cv.present.active() || cv.pointerOff {
-		return "", ui.CursorDefault
+		return "", style.CursorDefault
 	}
 	if cv.zoomDown {
-		return "", ui.CursorCrosshair
+		return "", style.CursorCrosshair
 	}
 	if cv.spaceDown || cv.Tool == session.ToolHand {
-		return "", ui.CursorGrab
+		return "", style.CursorGrab
 	}
 	if cv.Tool != session.ToolSelect && cv.Tool != session.ToolScale {
-		return "", ui.CursorCrosshair
+		return "", style.CursorCrosshair
 	}
 	switch h := cv.handleAt(cv.hoverPt); {
 	case h >= 8:
-		return "", ui.CursorGrab
+		return "", style.CursorGrab
 	case h >= 0:
 		return "", handleCursors[h]
 	}
@@ -67,9 +68,9 @@ func (cv *canvas) hoverTarget() (string, ui.Cursor) {
 		e = cv.hitRaw(dp)
 	}
 	if e == nil || slices.Contains(cv.Sel, e.Path()) {
-		return "", ui.CursorDefault
+		return "", style.CursorDefault
 	}
-	return e.Path(), ui.CursorDefault
+	return e.Path(), style.CursorDefault
 }
 
 // hoverMeasureTarget is the layer under the pointer when Alt measurements
@@ -103,13 +104,13 @@ func (a *editorApp) drawHoverDistances(p *ui.Painter) {
 	if !ok {
 		return
 	}
-	p.Stroke(s.scrRect(target), measureRed, 0, 1)
+	p.Border(s.scrRect(target), measureRed, 1, 0)
 	for _, mk := range hoverDistances(sel, target) {
 		s.drawSpacingMark(p, mk, measureRed)
 	}
 }
 
-func (cv *canvas) drawSpacingMark(p *ui.Painter, mk spacingMark, col ui.Color) {
+func (cv *canvas) drawSpacingMark(p *ui.Painter, mk spacingMark, col style.Color) {
 	from, to, at := float32(mk.From*cv.zoom), float32(mk.To*cv.zoom), float32(mk.At*cv.zoom)
 	var x0, y0, x1, y1, cx, cy float32
 	if mk.Horizontal {
@@ -132,5 +133,5 @@ func (cv *canvas) drawSpacingMark(p *ui.Painter, mk spacingMark, col ui.Color) {
 		pill.X += w/2 + 4
 	}
 	p.Fill(pill, col, 8)
-	p.Text(pill.X+5, pill.Y+3, label, 11, ui.RGB(255, 255, 255))
+	p.Text(p.ShapeText(label, style.FontSize(11), 0), pill.X+5, pill.Y+3, style.RGB(255, 255, 255))
 }

@@ -71,14 +71,14 @@ func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
-	tt.Frame()
+	tt := newTester(func() { a.agentView() }, 320, 900)
+	settle(tt)
 	if tt.HasText("Design system from code") {
 		t.Fatal("menu open before asking for it")
 	}
 
 	a.agent.prompt = "/to"
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("tone") || tt.HasText("Design system from code") {
 		t.Fatal("typed query did not filter the menu")
 	}
@@ -89,7 +89,7 @@ func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
 	if a.agent.skill == nil || *a.agent.skill != added || a.agent.prompt != "" {
 		t.Fatalf("Enter did not choose the highlighted skill: %+v, prompt %q", a.agent.skill, a.agent.prompt)
 	}
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("Skill: tone") {
 		t.Fatal("chosen skill missing from composer")
 	}
@@ -108,11 +108,9 @@ func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
 	}
 	for _, focus := range []string{"Message to agent", "Use skill Design system from code"} {
 		a.agent.skillMenu = true
-		tt.Frame()
-		_ = tt.Click(focus)
-		if focus != "Message to agent" {
-			a.agent.skill = nil
-			a.agent.skillMenu = true
+		settle(tt)
+		if err := tt.Focus(focus); err != nil {
+			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeyEscape)
 		if a.agent.skillMenuOpen() {

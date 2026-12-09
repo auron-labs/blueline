@@ -21,10 +21,6 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-func applyAppearance(c *ui.Context) {
-	c.SetTheme(appearanceTheme(c))
-}
-
 type clipPayload struct {
 	Type  string            `json:"type"` // "blueline-clipboard"
 	Nodes []json.RawMessage `json:"nodes"`
@@ -156,40 +152,40 @@ func (s *canvas) clipboardString() (string, int, error) {
 	return string(raw), len(nodes), err
 }
 
-func (s *canvas) editCommand(c *ui.Context, name string) bool {
+func (s *canvas) editCommand(name string) bool {
 	for i := range commands {
 		if cmd := &commands[i]; cmd.id == name && cmd.run != nil {
-			cmd.run(s, c)
+			cmd.run(s)
 			return true
 		}
 	}
 	return false
 }
 
-func (s *canvas) pasteAtSelection(c *ui.Context) {
+func (s *canvas) pasteAtSelection() {
+	c := ui.Current()
 	if sel := s.SelectionNodes(); len(sel) == 1 {
 		if _, _, ok := s.slotTarget(sel[0]); ok {
-			s.pasteIntoSlot(c.Services().ReadClipboard())
+			s.pasteIntoSlot(c.Clipboard().Text())
 			return
 		}
 	}
-	s.paste(c, false)
+	s.paste(false)
 }
 
 // paste inserts clipboard nodes under the current container; replace
 // first deletes the selection and puts the new nodes at its spot.
 // image files and raw PNG/SVG clipboard data import as layers.
-// Paste runs from input, between frames, where c itself no longer reads the
-// clipboard; its window's Services do.
-func (s *canvas) paste(c *ui.Context, replace bool) {
-	clip := c.Services()
-	if files, err := clip.ReadClipboardData(transfer.FileList, transfer.URIList).Files(); err == nil && len(files) > 0 {
+func (s *canvas) paste(replace bool) {
+	c := ui.Current()
+	clip := c.Clipboard()
+	if files, err := clip.Data(transfer.FileList, transfer.URIList).Files(); err == nil && len(files) > 0 {
 		for _, f := range files {
 			s.ImportPath(f)
 		}
 		return
 	}
-	if data, err := clip.ReadClipboardData(transfer.PNG).Read(transfer.PNG); err == nil && len(data) > 0 {
+	if data, err := clip.Data(transfer.PNG).Read(transfer.PNG); err == nil && len(data) > 0 {
 		tmp, err := os.CreateTemp("", "blueline-paste-*.png")
 		if err == nil {
 			_, _ = tmp.Write(data)
@@ -201,7 +197,7 @@ func (s *canvas) paste(c *ui.Context, replace bool) {
 			return
 		}
 	}
-	s.pasteRaw(clip.ReadClipboard(), replace)
+	s.pasteRaw(clip.Text(), replace)
 }
 
 // pasteRaw pastes a serialized clipPayload string; SVG markup on the

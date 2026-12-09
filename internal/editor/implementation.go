@@ -19,6 +19,7 @@ import (
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -130,7 +131,7 @@ func (st *implementationState) loadDetails(win *mygo.Window, doc *ble.Document) 
 				details[l.Node] = l.Detail(root, snapshot, check)
 			}
 		}
-		win.Update(func() {
+		update(win, func() {
 			if st.root == root && st.path == path && st.detailGen == gen {
 				st.details = details
 			}
@@ -162,57 +163,100 @@ func plural(n int, one, many string) string {
 	return many
 }
 
-func (a *editorApp) implementationSection(c *ui.Context) {
+// refreshImplementation brings the statuses of the open design up to date and
+// reports whether they changed.
+func (a *editorApp) refreshImplementation() bool {
 	project := a.activeProject()
 	if project == nil || a.doc.Path() == "" {
-		return
+		return false
 	}
 	st := &a.implementation
-	if st.refresh(project.Path, a.doc.Path(), a.cv.Doc) {
-		st.loadDetails(a.win, a.cv.Doc)
+	if !st.refresh(project.Path, a.doc.Path(), a.cv.Doc) {
+		return false
 	}
-	if !st.file.Enabled || st.design == "" {
-		return
-	}
-	selected := a.cv.SelectionNodes()
-	if len(selected) != 1 {
-		return
-	}
-	if node := a.cv.DocNode(selected[0]); node != nil {
-		if _, err := implementation.Linkable(a.cv.Doc, node.ID); err == nil {
-			components.Text(c, "Implementation").FontSize(11).TextColor(appPalette(c).muted)
-			a.implementationNode(c, node)
-		}
-	}
+	st.loadDetails(a.win, a.cv.Doc)
+	return true
 }
 
-func (a *editorApp) implementationNode(c *ui.Context, node *ble.Node) {
-	p := appPalette(c)
+// pollImplementation has the editor look at the files behind the statuses of
+// the implementation views every implementationPoll while the view being made
+// lasts, and tell the views when they changed.
+func (a *editorApp) pollImplementation() {
+	c := ui.Current()
+	var cancel func()
+	var tick func()
+	tick = func() {
+		tracked := a.implementationReport.enabled
+		if a.implementationTracked() != tracked {
+			changed()
+		}
+		if a.rightTab() == "Implementation" {
+			shown := a.implementationReport.shown
+			a.refreshImplementationReport()
+			if a.implementationReport.shown != shown {
+				changed()
+			}
+		}
+		if a.refreshImplementation() {
+			changed()
+		}
+		cancel = c.After(implementationPoll, tick)
+	}
+	cancel = c.After(implementationPoll, tick)
+	ui.OnCleanup(func() { cancel() })
+}
+
+func (a *editorApp) implementationSection() {
+	rebuilt(func() {
+		a.refreshImplementation()
+		project := a.activeProject()
+		if project == nil || a.doc.Path() == "" {
+			return
+		}
+		st := &a.implementation
+		if !st.file.Enabled || st.design == "" {
+			return
+		}
+		selected := a.cv.SelectionNodes()
+		if len(selected) != 1 {
+			return
+		}
+		if node := a.cv.DocNode(selected[0]); node != nil {
+			if _, err := implementation.Linkable(a.cv.Doc, node.ID); err == nil {
+				components.Text("Implementation").Style(s.FontSize(11), s.TextColor(appPalette().muted))
+				a.implementationNode(node)
+			}
+		}
+	})
+}
+
+func (a *editorApp) implementationNode(node *ble.Node) {
+	p := appPalette()
 	st := &a.implementation
 	link, linked := st.file.Find(st.design, node.ID)
 	status := "Not implemented"
 	if linked {
 		status = implementationStatusText(st.checks[node.ID], st.details[node.ID])
 	}
-	components.Text(c, status).FontSize(11).TextColor(p.muted).Wrap()
-	ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-		mark := components.Button(c.Key("implementation-mark"), "Mark implemented", components.ButtonSecondary).Padding(0, 8).Height(24)
-		if mark.Clicked() {
+	components.Text(status).Style(s.FontSize(11), s.TextColor(p.muted))
+	ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+		mark := components.Button("Mark implemented", components.ButtonSecondary).Key("implementation-mark").Style(s.Padding(0, 8), s.Height(24))
+		mark.OnClick(func() {
 			a.markImplemented(node.ID, !linked)
-		}
+		})
 		if !linked {
 			return
 		}
-		change := components.Button(c.Key("implementation-change"), "Change code files…", components.ButtonSecondary).Padding(0, 8).Height(24)
-		if change.Clicked() {
+		change := components.Button("Change code files…", components.ButtonSecondary).Key("implementation-change").Style(s.Padding(0, 8), s.Height(24))
+		change.OnClick(func() {
 			a.markImplemented(node.ID, true)
-		}
-		remove := components.Button(c.Key("implementation-remove"), "Remove link", components.ButtonSecondary).Padding(0, 8).Height(24)
-		if remove.Clicked() {
+		})
+		remove := components.Button("Remove link", components.ButtonSecondary).Key("implementation-remove").Style(s.Padding(0, 8), s.Height(24))
+		remove.OnClick(func() {
 			_, err := implementation.Unlink(st.root, st.design, link.Node)
 			st.stale = true
 			a.showError(err)
-		}
+		})
 	})
 }
 
@@ -239,7 +283,7 @@ func (a *editorApp) markImplemented(nodeID string, chooseFiles bool) {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.markImplemented", "editor")
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Choose the code files", DefaultPath: root, Multiple: true})
-		win.Update(func() {
+		update(win, func() {
 			switch {
 			case errors.Is(err, mygo.ErrCanceled), err == nil && len(paths) == 0:
 			case err != nil:

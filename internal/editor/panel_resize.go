@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -32,37 +33,39 @@ func (s panelSize) width(stored float32) float32 {
 // resizeHandle lets the person drag a panel's inner edge to change its width,
 // and double-click it to restore the default. It goes inside the panel;
 // right is the panel's right edge, which is the inner edge of the left
-// sidebar. It stores the new width in *stored and reports whether it changed.
-func (a *editorApp) resizeHandle(c *ui.Context, key, label string, size panelSize, stored *float32, right bool) bool {
-	p := appPalette(c)
-	h := ui.Box(c.Key(key)).Absolute().Top(0).Bottom(0).Width(panelHandleWidth).Cursor(ui.CursorResizeEW).Label(label).ZIndex(1)
+// sidebar. It stores the new width in *stored, and saves it when the drag ends.
+func (a *editorApp) resizeHandle(key, label string, size panelSize, stored *float32, right bool) {
+	p := appPalette()
+	edge := style.Left(0)
 	if right {
-		h.Right(0)
-	} else {
-		h.Left(0)
+		edge = style.Right(0)
 	}
-	dx, _, held := h.Dragged()
-	if h.Hovered() || held {
-		h.Background(p.accent)
-	}
-	width := size.width(*stored)
-	next := width
-	switch {
-	case h.DoubleClicked():
-		next = size.def
-	case dx != 0:
-		if !right {
-			dx = -dx
-		}
-		limit := size.max
-		if a.canvasWidth > 0 {
-			limit = min(limit, width+max(a.canvasWidth-minCanvasWidth, 0))
-		}
-		next = min(max(width+dx, size.min), max(limit, size.min))
-	}
-	if next == *stored || (*stored <= 0 && next == size.def) {
-		return false
-	}
-	*stored = next
-	return true
+	var startX, startWidth float32
+	ui.Box().Key(key).Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Width(panelHandleWidth), edge, style.Cursor(style.CursorResizeEW), style.ZIndex(1),
+		style.Hover(style.Background(p.accent)), style.Pressed(style.Background(p.accent))).Label(label).
+		OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				if ev.Clicks == 2 {
+					*stored = size.def
+					appPrefs.save()
+					changed()
+					return
+				}
+				startX, startWidth = ev.Window.X, size.width(*stored)
+			case ui.PointerMove:
+				dx := ev.Window.X - startX
+				if !right {
+					dx = -dx
+				}
+				limit := size.max
+				if a.canvasWidth > 0 {
+					limit = min(limit, startWidth+max(a.canvasWidth-minCanvasWidth, 0))
+				}
+				*stored = min(max(startWidth+dx, size.min), max(limit, size.min))
+				changed()
+			case ui.PointerRelease:
+				appPrefs.save()
+			}
+		})
 }

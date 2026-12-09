@@ -371,10 +371,9 @@ func TestOutlineStrokeNeedsAStroke(t *testing.T) {
 }
 
 func TestInspectorOffersTheOperationsForShapesOnly(t *testing.T) {
-	a, tt := newChromeTester(t, 1440, 900)
-	a.cv = pagedSession(t, squares+`,{"id":"t","type":"text","content":"Hi","x":0,"y":0}`)
+	a, tt := newChromeTesterFor(t, pagedSession(t, squares+`,{"id":"t","type":"text","content":"Hi","x":0,"y":0}`), 1440, 900)
 	a.cv.selectIDs("a", "b")
-	tt.Frame()
+	settle(tt)
 	if err := tt.Click("Subtract"); err != nil {
 		t.Fatal(err)
 	}
@@ -384,17 +383,16 @@ func TestInspectorOffersTheOperationsForShapesOnly(t *testing.T) {
 
 	a.cv.selectIDs("path-1", "t")
 	a.cv.InvalidateLayout()
-	tt.Frame()
+	settle(tt)
 	if tt.HasText("Combine shapes") {
 		t.Error("the inspector offered shape operations for a selection with text")
 	}
 }
 
 func TestInspectorOutlinesAShapesStroke(t *testing.T) {
-	a, tt := newChromeTester(t, 1440, 1300)
-	a.cv = pagedSession(t, `{"id":"box","type":"rectangle","x":0,"y":0,"width":100,"height":100,"stroke":"#FF0000","strokeWidth":4}`)
+	a, tt := newChromeTesterFor(t, pagedSession(t, `{"id":"box","type":"rectangle","x":0,"y":0,"width":100,"height":100,"stroke":"#FF0000","strokeWidth":4}`), 1440, 1300)
 	a.cv.selectIDs("box")
-	tt.Frame()
+	settle(tt)
 	if err := tt.Click("Outline stroke"); err != nil {
 		t.Fatal(err)
 	}

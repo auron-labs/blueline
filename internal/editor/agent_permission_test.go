@@ -23,7 +23,7 @@ func newPermissionPanel(t *testing.T) *permissionPanel {
 	t.Helper()
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	a.agent.running, a.agent.turn = true, "turn-1"
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
+	tt := newTester(func() { a.agentView() }, 300, 720)
 	return &permissionPanel{a: a, tt: tt, updates: make(chan func(), 8)}
 }
 
@@ -37,7 +37,7 @@ func (p *permissionPanel) pump(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no update was posted")
 	}
-	p.tt.Frame()
+	settle(p.tt)
 }
 
 type permissionAnswer struct {
@@ -82,7 +82,7 @@ func TestAgentPanelAsksBeforeActing(t *testing.T) {
 			if got := <-answered; got.decision != tc.want || got.err != nil {
 				t.Fatalf("answer=%+v, want %v", got, tc.want)
 			}
-			p.tt.Frame()
+			settle(p.tt)
 			if p.tt.HasText("Needs your OK") || len(p.a.agent.pending) != 0 {
 				t.Fatal("the card stayed after the answer")
 			}

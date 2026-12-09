@@ -13,7 +13,7 @@ func TestZoomMenuIsDrawnInTheWindowAndDismissesOnOutsideClick(t *testing.T) {
 	if !tt.HasText("Zoom to fit") {
 		t.Fatalf("zoom menu should be drawn in the window, not native: texts %v", tt.Texts())
 	}
-	tt.ClickAt(700, 450)
+	tt.ClickAt(pt(700, 450))
 	if tt.HasText("Zoom to fit") {
 		t.Fatal("an outside click left the zoom menu open")
 	}
@@ -34,11 +34,11 @@ func TestCanvasThemeSelectSwitchesToDark(t *testing.T) {
 	a, tt := newChromeTester(t, 1440, 900)
 	a.cv.Doc.Themes = map[string][]string{"mode": {"Light", "Dark"}}
 	a.cv.InvalidateLayout()
-	tt.Frame()
+	settle(tt)
 	if err := tt.Click("Theme mode: Light"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Dark"); err != nil {
+	if err := chooseItem(tt, "Dark"); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.cv.Doc.DefaultTheme()["mode"]; got != "Dark" {

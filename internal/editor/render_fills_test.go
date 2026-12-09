@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -24,8 +25,8 @@ func renderNode(t *testing.T, dir, fill string) *image.RGBA {
 		t.Fatal(err)
 	}
 	images := render.NewImageCache()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(100).Height(100).Draw(func(p *ui.Painter, _ ui.Rect) {
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Width(100), s.Height(100)).Draw(func(p *ui.Painter, _ ui.Rect) {
 			laid := doc.Layout(ble.EstimateMeasurer{})
 			boxes, roots := laid.Boxes, laid.Roots
 			render.Draw(doc, p, boxes, roots, ble.EstimateMeasurer{}, images, 1)

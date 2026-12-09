@@ -16,6 +16,7 @@ import (
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -196,31 +197,41 @@ func (a *editorApp) closeSkillMenu(prompt string) {
 	a.panel().skillMenu, a.panel().skillDismissed, a.panel().skillIndex = false, prompt, 0
 }
 
-func (a *editorApp) skillMenuView(c *ui.Context, colors agentPalette) {
+func (a *editorApp) skillMenuView(colors agentPalette) {
 	p := a.panel()
-	query, _ := p.slashQuery()
-	choices := a.availableSkills(query)
-	p.skillIndex = max(0, min(p.skillIndex, len(choices)-1))
-	menu := ui.Column(c.Key("skill-menu")).FillWidth().Padding(6).Gap(2).Radius(10).Border(1, colors.outline).Background(colors.raised)
+	menu := ui.Column().Key("skill-menu").Style(style.Width(style.Fill), style.Padding(6), style.Gap(2), style.Radius(10), style.BorderWidth(1), style.BorderColor(colors.outline), style.Background(colors.raised))
 	menu.OnShortcut(0, ui.KeyEscape, func() { a.closeSkillMenu(p.prompt) })
 	menu.Children(func() {
-		for i, skill := range choices {
-			ui.Row(c.Key("skill-" + skill.id())).FillWidth().Gap(4).Children(func() {
-				row := components.Button(c.Key("pick"), skill.name, components.ButtonGhost).Grow(1).MinWidth(0).TextAlign(ui.Start).Label("Use skill " + skill.name)
-				if i == p.skillIndex {
-					row.Background(colors.line)
-				}
-				row.OnClick(func() { a.chooseSkill(skill) })
-				if skill.kind == addedSkill {
-					components.Button(c.Key("remove"), "×", components.ButtonGhost).Label("Remove skill " + skill.name + " from the menu").OnClick(func() { a.removeSkill(skill) })
-				}
-			})
-		}
-		if len(choices) == 0 {
-			components.Text(c, "No skills match.").FontSize(12).TextColor(colors.muted)
-		}
-		components.Button(c, "Add SKILL.md file…", components.ButtonGhost).FillWidth().TextAlign(ui.Start).OnClick(func() { a.addSkillDialog(false) })
-		components.Button(c, "Add skill folder…", components.ButtonGhost).FillWidth().TextAlign(ui.Start).OnClick(func() { a.addSkillDialog(true) })
+		key := live(func() pickerKey {
+			query, _ := p.slashQuery()
+			choices := a.availableSkills(query)
+			p.skillIndex = max(0, min(p.skillIndex, len(choices)-1))
+			ids := make([]string, len(choices))
+			for i, skill := range choices {
+				ids[i] = skill.id()
+			}
+			return pickerKey{query: query, index: p.skillIndex, items: strings.Join(ids, "\n")}
+		})
+		ui.DynamicOn(key, func(k pickerKey) {
+			choices := a.availableSkills(k.query)
+			for i, skill := range choices {
+				ui.Row().Key("skill-"+skill.id()).Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+					row := components.Button(skill.name, components.ButtonGhost).Key("pick").Style(style.Grow(1), style.MinWidth(0), style.TextAlign(style.Start)).Label("Use skill " + skill.name)
+					if i == k.index {
+						row.Style(style.Background(colors.line))
+					}
+					row.OnClick(func() { a.chooseSkill(skill) })
+					if skill.kind == addedSkill {
+						components.Button("×", components.ButtonGhost).Key("remove").Label("Remove skill " + skill.name + " from the menu").OnClick(func() { a.removeSkill(skill) })
+					}
+				})
+			}
+			if len(choices) == 0 {
+				components.Text("No skills match.").Style(style.FontSize(12), style.TextColor(colors.muted))
+			}
+		})
+		components.Button("Add SKILL.md file…", components.ButtonGhost).Style(style.Width(style.Fill), style.TextAlign(style.Start)).OnClick(func() { a.addSkillDialog(false) })
+		components.Button("Add skill folder…", components.ButtonGhost).Style(style.Width(style.Fill), style.TextAlign(style.Start)).OnClick(func() { a.addSkillDialog(true) })
 	})
 }
 
@@ -238,7 +249,7 @@ func (a *editorApp) addSkillDialog(folder bool) {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.addSkillDialog", "editor")
 		paths, err := mygo.Dialog.Open(options)
-		win.Update(func() {
+		update(win, func() {
 			p := a.panel()
 			if p.closed || (err == nil && len(paths) == 0) {
 				return

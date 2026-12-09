@@ -4,6 +4,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -37,10 +38,9 @@ func TestRegisterProvidesInter(t *testing.T) {
 // stay the upright face's.
 func TestRegisterProvidesInterItalics(t *testing.T) {
 	registerFonts(t)
-	font := ui.Font{Family: "Inter", Size: 20, Weight: 700}
-	upright, _ := ui.ShapeText("abcdefghijklmnopqrstuvwxyz", font, 0).Size()
-	font.Italic = true
-	italic, _ := ui.ShapeText("abcdefghijklmnopqrstuvwxyz", font, 0).Size()
+	font := style.Of(style.Font("Inter"), style.FontSize(20), style.FontWeight(700))
+	upright := ui.ShapeText("abcdefghijklmnopqrstuvwxyz", font, 0).Width
+	italic := ui.ShapeText("abcdefghijklmnopqrstuvwxyz", style.Of(font, style.Italic(true)), 0).Width
 	if italic == upright {
 		t.Fatalf("italic width = %v, the upright face's; Inter's italic faces are not registered", italic)
 	}

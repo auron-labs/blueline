@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -304,31 +305,31 @@ func (cv *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 	})
 }
 
-func (h spacingHandle) cursor() ui.Cursor {
+func (h spacingHandle) cursor() s.CursorShape {
 	switch {
 	case h.disabled:
-		return ui.CursorDefault
+		return s.CursorDefault
 	case h.vertical:
-		return ui.CursorResizeNS
+		return s.CursorResizeNS
 	}
-	return ui.CursorResizeEW
+	return s.CursorResizeEW
 }
 
 func (cv *canvas) drawSpacingHandles(p *ui.Painter) {
-	accent := ui.Hex("#087CFA")
+	accent := s.Hex("#087CFA")
 	pt := cv.hoverPt
 	handles := cv.spacingHandles(pt)
 	for _, h := range handles {
 		active := cv.drag != nil && cv.drag.space != nil && cv.drag.space.handle.gap == h.gap && cv.drag.space.handle.side == h.side
 		hot := active || cv.drag == nil && h.contains(pt)
-		col, fill := accent, ui.RGBA(8, 124, 250, 0.07)
+		col, fill := accent, s.RGBA(8, 124, 250, 0.07)
 		if h.disabled {
-			col, fill = ui.Hex("#8A8F98"), ui.RGBA(138, 143, 152, 0.07)
+			col, fill = s.Hex("#8A8F98"), s.RGBA(138, 143, 152, 0.07)
 		}
 		if hot {
-			fill = ui.RGBA(8, 124, 250, 0.16)
+			fill = s.RGBA(8, 124, 250, 0.16)
 			if h.disabled {
-				fill = ui.RGBA(138, 143, 152, 0.16)
+				fill = s.RGBA(138, 143, 152, 0.16)
 			}
 		}
 		p.Fill(h.zone, fill, 0)
@@ -339,7 +340,7 @@ func (cv *canvas) drawSpacingHandles(p *ui.Painter) {
 	}
 }
 
-func (cv *canvas) drawSpacingLabel(p *ui.Painter, h spacingHandle, active bool, col ui.Color) {
+func (cv *canvas) drawSpacingLabel(p *ui.Painter, h spacingHandle, active bool, col s.Color) {
 	value := h.value
 	if active {
 		value = cv.drag.space.shown
@@ -351,7 +352,7 @@ func (cv *canvas) drawSpacingLabel(p *ui.Painter, h spacingHandle, active bool, 
 		pill.Y = h.grip.Y + h.grip.H + 4
 	}
 	p.Fill(pill, col, 8)
-	p.Text(pill.X+5, pill.Y+3, label, 11, ui.RGB(255, 255, 255))
+	p.Text(p.ShapeText(label, s.FontSize(11), 0), pill.X+5, pill.Y+3, s.RGB(255, 255, 255))
 }
 
 // spacingSignature changes whenever the revealed handles or the hot one do,

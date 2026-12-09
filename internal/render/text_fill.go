@@ -8,6 +8,7 @@ import (
 	"blueline/internal/ble"
 	"math"
 
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 	"github.com/auron-labs/mygo/ui/shader"
 )
@@ -30,7 +31,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 // edges stay crisp at any zoom and export scale.
 func (st *drawState) paintedText(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32, span ui.Span, pl textPlacement) {
 	// Fills fill the box; glyphs can run past it, and italics past their lines.
-	area := inflate(box.Union(ble.Rect{X: pl.x, Y: pl.y, W: pl.w, H: pl.h}), float64(span.Size)*0.3)
+	area := inflate(box.Union(ble.Rect{X: pl.x, Y: pl.y, W: pl.w, H: pl.h}), float64(s.Resolve(span.Style).FontSize())*0.3)
 	vis := p.Visible()
 	if kk := float64(st.px(1)); kk != 1 {
 		vis = ui.Rect{X: float32(float64(vis.X) / kk), Y: float32(float64(vis.Y) / kk), W: float32(float64(vis.W) / kk), H: float32(float64(vis.H) / kk)}
@@ -52,16 +53,16 @@ func (st *drawState) paintedText(p *ui.Painter, e *ble.Expanded, box ble.Rect, t
 	result := st.layerCanvas(e, textResultStage, w, h)
 
 	fills.Draw(p, func(cp *ui.Painter) {
-		cp.Transform(shift, 0, 0, func() {
+		cp.Transform(shift.Around(0, 0), func() {
 			r := boxRect(nested.scaleBox(box))
 			var buf [4]ble.Paint
 			nested.paintFills(cp, e, r, nil, 0, ble.ResolvePaints(buf[:0], nested.d, e.Node.Value("fill"), t), t, opacity)
 		})
 	})
 	ink := span
-	ink.Color = ui.RGB(255, 255, 255)
+	ink.Style = s.Of(span.Style, s.TextColor(s.RGB(255, 255, 255)))
 	mask.Draw(p, func(cp *ui.Painter) {
-		cp.Transform(shift, 0, 0, func() { nested.drawSpan(cp, ink, pl) })
+		cp.Transform(shift.Around(0, 0), func() { nested.drawSpan(cp, ink, pl) })
 	})
 	result.Draw(p, func(cp *ui.Painter) {
 		glyphMaskPass.Draw(cp, ui.Rect{W: float32(w), H: float32(h)}, shader.Options{Images: [4]*ui.Bitmap{fills.Bitmap(), mask.Bitmap()}})

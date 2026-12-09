@@ -259,7 +259,7 @@ func registerGlobal(c *command) error {
 	}
 	err := mygo.GlobalShortcut.Register(keys[0].accelerator(), func() {
 		if appWindow != nil {
-			commandFromMenu(appWindow.win, func(cv *canvas) { c.run(cv, nil) })
+			commandFromMenu(appWindow.win, func(cv *canvas) { c.run(cv) })
 		}
 	})
 	if err != nil {

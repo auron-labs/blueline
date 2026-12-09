@@ -11,6 +11,7 @@ import (
 	"blueline/internal/session"
 	"math"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -376,7 +377,7 @@ func (cv *canvas) drawFillChrome(p *ui.Painter) {
 		return
 	}
 	e, _, paint, _ := cv.activeFill()
-	accent, white := ui.Hex("#087CFA"), ui.RGB(255, 255, 255)
+	accent, white := style.Hex("#087CFA"), style.RGB(255, 255, 255)
 	frame, _ := cv.fillFrameOf(e)
 	spec := ble.ReadGradient(paint)
 	byKind := map[string]P{}
@@ -387,7 +388,7 @@ func (cv *canvas) drawFillChrome(p *ui.Painter) {
 	}
 	line := func(a, b P) {
 		points := [][2]float32{{float32(a.X), float32(a.Y)}, {float32(b.X), float32(b.Y)}}
-		p.StrokePolyline(points, 3, ui.RGBA(255, 255, 255, 0.9))
+		p.StrokePolyline(points, 3, style.RGBA(255, 255, 255, 0.9))
 		p.StrokePolyline(points, 1, accent)
 	}
 	switch spec.Type {
@@ -400,11 +401,11 @@ func (cv *canvas) drawFillChrome(p *ui.Painter) {
 	default:
 		line(byKind[ble.HandleStart], byKind[ble.HandleEnd])
 	}
-	dot := func(at P, r float32, fill ui.Color) {
+	dot := func(at P, r float32, fill style.Color) {
 		rc := ui.Rect{X: float32(at.X) - r, Y: float32(at.Y) - r, W: 2 * r, H: 2 * r}
 		p.Fill(rc, white, r)
 		p.Fill(insetRect(rc, 1.5), fill, r)
-		p.Stroke(rc, accent, r, 1)
+		p.Border(rc, accent, 1, r)
 	}
 	stops, _ := paint["colors"].([]any)
 	theme := cv.Doc.ThemeAt(e)
@@ -425,7 +426,7 @@ func (cv *canvas) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
 	e, _, paint, _ := cv.activeFill()
 	spec := ble.ReadMesh(paint)
 	colors := ble.MeshColors(paint, spec)
-	accent, white := ui.Hex("#087CFA"), ui.RGB(255, 255, 255)
+	accent, white := style.Hex("#087CFA"), style.RGB(255, 255, 255)
 	at := func(col, row int) [2]float32 {
 		h := handles[row*spec.Columns+col].at
 		return [2]float32{float32(h.X), float32(h.Y)}
@@ -435,8 +436,8 @@ func (cv *canvas) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
 			for _, next := range [][2]int{{col + 1, row}, {col, row + 1}} {
 				if next[0] < spec.Columns && next[1] < spec.Rows {
 					line := [][2]float32{at(col, row), at(next[0], next[1])}
-					p.StrokePolyline(line, 3, ui.RGBA(255, 255, 255, 0.6))
-					p.StrokePolyline(line, 1, ui.RGBA(8, 124, 250, 0.8))
+					p.StrokePolyline(line, 3, style.RGBA(255, 255, 255, 0.6))
+					p.StrokePolyline(line, 1, style.RGBA(8, 124, 250, 0.8))
 				}
 			}
 		}
@@ -449,11 +450,11 @@ func (cv *canvas) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
 		p.Fill(rc, white, r)
 		if h.fixed {
 			p.Fill(insetRect(rc, 1.5), c, r)
-			p.Stroke(rc, ui.RGBA(8, 124, 250, 0.6), r, 1)
+			p.Border(rc, style.RGBA(8, 124, 250, 0.6), 1, r)
 			continue
 		}
 		p.Fill(insetRect(rc, 1.5), c, r)
-		p.Stroke(rc, accent, r, 1.5)
+		p.Border(rc, accent, 1.5, r)
 	}
 }
 
@@ -464,13 +465,13 @@ func (cv *canvas) drawEllipse(p *ui.Painter, frame fillFrame, spec ble.GradientS
 		at := frame.screen(spec.EllipsePoint(2*math.Pi*float64(i)/steps, frame.box.W, frame.box.H))
 		points = append(points, [2]float32{float32(at.X), float32(at.Y)})
 	}
-	p.StrokePolyline(points, 1, ui.RGBA(8, 124, 250, 0.7))
+	p.StrokePolyline(points, 1, style.RGBA(8, 124, 250, 0.7))
 }
 
 // drawCropFrame outlines the image and, upright, shows the part of it that the
 // layer hides faintly beside the layer.
 func (cv *canvas) drawCropFrame(p *ui.Painter, view cropView) {
-	accent := ui.Hex("#087CFA")
+	accent := style.Hex("#087CFA")
 	corners := view.corners
 	if view.ghost != nil {
 		whole := ui.Rect{X: float32(corners[0].X), Y: float32(corners[0].Y), W: float32(corners[2].X - corners[0].X), H: float32(corners[2].Y - corners[0].Y)}
@@ -484,7 +485,7 @@ func (cv *canvas) drawCropFrame(p *ui.Painter, view cropView) {
 		} {
 			if strip.W > 0 && strip.H > 0 {
 				p.Clip(strip, 0, func() {
-					p.ImageRegion(view.ghost, ui.Rect{}, whole, ui.ImageOptions{Tint: ui.RGBA(255, 255, 255, 0.4)})
+					p.ImageRegion(view.ghost, ui.Rect{}, whole, ui.ImageOptions{Tint: style.RGBA(255, 255, 255, 0.4)})
 				})
 			}
 		}
@@ -494,12 +495,12 @@ func (cv *canvas) drawCropFrame(p *ui.Painter, view cropView) {
 		c := corners[i%4]
 		outline = append(outline, [2]float32{float32(c.X), float32(c.Y)})
 	}
-	p.StrokePolyline(outline, 3, ui.RGBA(255, 255, 255, 0.9))
+	p.StrokePolyline(outline, 3, style.RGBA(255, 255, 255, 0.9))
 	p.StrokePolyline(outline, 1.5, accent)
 	for _, c := range corners {
 		rc := ui.Rect{X: float32(c.X) - 4.5, Y: float32(c.Y) - 4.5, W: 9, H: 9}
-		p.Fill(rc, ui.RGB(255, 255, 255), 1)
-		p.Stroke(rc, accent, 1, 1.5)
+		p.Fill(rc, style.RGB(255, 255, 255), 1)
+		p.Border(rc, accent, 1.5, 1)
 	}
 }
 

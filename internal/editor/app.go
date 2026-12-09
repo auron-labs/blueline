@@ -22,6 +22,7 @@ import (
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -68,7 +69,6 @@ type editorApp struct {
 	versions             *versionBrowser
 	browser              browserPane
 	assetsTab            assetsState
-	layerList            ui.ListState
 	canvasMenu           canvasMenuState
 	moveTo               moveDialog
 	layerQuery           string
@@ -79,96 +79,104 @@ type editorApp struct {
 	onExportLayer        func(*ble.Expanded) // replaces the save dialog, for tests
 	implementation       implementationState
 	implementationReport implementationReport
+	// postRefresh tells the views that the editor changed while a frame was
+	// painted. The canvas sets it as it is made; nil while no window shows the
+	// editor.
+	postRefresh func()
 }
 
-func (a *editorApp) view(c *ui.Context) {
-	applyAppearance(c)
-	a.cv.layerHover = ""
-	ui.Column(c).Fill().Background(appPalette(c).bg).Children(func() {
-		a.header(c)
-		ui.Row(c).Grow(1).MinHeight(0).Children(func() {
+// refresh tells the views that the editor changed while painting.
+func (a *editorApp) refresh() {
+	if a.postRefresh != nil {
+		a.postRefresh()
+	}
+}
+
+func (a *editorApp) view() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(appPalette().bg)).Children(func() {
+		a.header()
+		ui.Row().Style(style.Grow(1), style.MinHeight(0)).Children(func() {
 			if a.space != nil {
-				a.space.window.projectRail(c, a.space)
+				a.space.window.projectRail(a.space)
 			}
-			ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
-				// Keyed by the editor, so that the tabs of a window keep their own
-				// focus, scroll offsets and text being edited.
-				ui.Column(c.Key(a)).Grow(1).FillWidth().Children(func() {
-					isSystem := a.cv.Doc.DesignSystem() != nil
-					if isSystem {
-						a.systemViewSwitch(c)
-					}
-					catalogue := isSystem && a.catalogue.view == 0
-					ui.Row(c).Grow(1).Children(func() {
-						if catalogue {
-							a.designSystemView(c)
-							a.statusNotice(c)
-							return
-						}
-						if a.cv.showLayers {
-							a.sidebar(c)
-						}
-						// The browser covers the canvas and inspector.
-						ui.Row(c).Grow(1).FillHeight().MinWidth(0).Clip().Children(func() {
-							a.canvas(c)
-							if a.cv.showInspector {
-								a.inspector(c)
-							}
-							if a.browser.open {
-								a.browserPane(c)
-							}
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
+					ui.Show(live(a.isSystem), a.systemViewSwitch)
+					ui.Row().Style(style.Grow(1)).Children(func() {
+						ui.Show(live(a.showsCatalogue), func() {
+							a.designSystemView()
+							a.statusNotice()
+						}, func() {
+							ui.Show(live(func() bool { return a.cv.showLayers }), a.sidebar)
+							// The browser covers the canvas and inspector.
+							ui.Row().Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.Overflow(style.Clip)).Children(func() {
+								a.canvas()
+								ui.Show(live(func() bool { return a.cv.showInspector }), a.inspector)
+								ui.Show(live(func() bool { return a.browser.open }), a.browserPane)
+							})
 						})
 					})
 				})
 			})
 		})
 	})
-	a.systemDialog.view(c, func() { a.systemDialog.create(a.win, a.openNavigationDocument) })
-	a.deleteDesignDialog(c)
-	a.tokenExchangeView(c)
-	a.versionBrowserView(c)
+	a.systemDialog.view(func() { a.systemDialog.create(a.win, a.openNavigationDocument) })
+	a.deleteDesignDialog()
+	a.tokenExchangeView()
+	a.versionBrowserView()
 }
+
+// isSystem is whether the design is a design system.
+func (a *editorApp) isSystem() bool { return a.cv.Doc.DesignSystem() != nil }
+
+// showsCatalogue is whether the design system's catalogue replaces the canvas.
+func (a *editorApp) showsCatalogue() bool { return a.isSystem() && a.catalogue.view == 0 }
 
 // panelToggle shows or hides a panel, and looks pressed while it is shown.
-func (a *editorApp) panelToggle(c *ui.Context, icon *ui.SVG, label string, shown *bool) {
-	p := appPalette(c)
-	b := components.IconButton(c, icon, label, components.IconButtonPlain).OnClick(func() { *shown = !*shown })
-	if *shown {
-		b.Background(p.raised).TextColor(p.text)
-	}
+func (a *editorApp) panelToggle(icon *ui.SVG, label string, shown *bool) {
+	p := appPalette()
+	components.IconButton(icon, label, components.IconButtonPlain).OnClick(func() { *shown = !*shown }).
+		Style(style.When(live(func() bool { return *shown }), style.Background(p.raised), style.TextColor(p.text)))
 }
 
-func (a *editorApp) sidebar(c *ui.Context) {
-	p := appPalette(c)
-	if a.cv.comments.reveal {
-		a.cv.comments.reveal, a.sidebarTab = false, "Comments"
-	}
-	ui.Column(c).Width(sidebarSize.width(appPrefs.SidebarWidth)).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 1, 0, 0).Children(func() {
-		if a.resizeHandle(c, "sidebar-resize", "Resize left sidebar", sidebarSize, &appPrefs.SidebarWidth, true) {
-			appPrefs.save()
-		}
-		ui.Row(c).FillWidth().Padding(8).Gap(2).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
+func (a *editorApp) sidebar() {
+	p := appPalette()
+	ui.Column().Style(style.Width(live(func() float32 { return sidebarSize.width(appPrefs.SidebarWidth) })), style.Height(style.Fill), style.Background(p.panel), style.BorderWidth(1), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border)).Children(func() {
+		a.resizeHandle("sidebar-resize", "Resize left sidebar", sidebarSize, &appPrefs.SidebarWidth, true)
+		ui.Row().Style(style.Width(style.Fill), style.Padding(8), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
 			for _, tab := range []struct {
 				name string
 				icon func() *ui.SVG
 			}{{"Agent", lucide.Sparkles}, {"Layers", lucide.Layers}, {"Assets", lucide.Package}, {"Comments", lucide.MessageSquare}} {
-				a.panelTab(c, "sidebar-tab-"+tab.name, tab.name, tab.icon, a.leftTab() == tab.name, false, func() {
-					if n := a.cv.commentsCount(); tab.name == "Comments" && n > 0 {
-						components.Text(c, strconv.Itoa(n)).FontSize(13).TextColor(p.muted)
+				a.panelTab("sidebar-tab-"+tab.name, tab.name, tab.icon, func() bool { return a.leftTab() == tab.name }, false, func() {
+					if tab.name != "Comments" {
+						return
 					}
+					ui.Show(live(func() bool { return a.cv.commentsCount() > 0 }), func() {
+						ui.Text(live(func() string { return strconv.Itoa(a.cv.commentsCount()) })).Style(style.FontSize(13), style.TextColor(p.muted))
+					})
 				}).OnClick(func() { a.sidebarTab = tab.name })
 			}
 		})
-		switch a.leftTab() {
-		case "Agent":
-			a.agentView(c)
-		case "Comments":
-			a.commentsPanel(c)
-		case "Assets":
-			a.assets(c)
-		default:
-			ui.Column(c.Key("sidebar-layers")).Grow(1).FillWidth().Padding(16, 16, 0).Gap(8).Children(func() { a.layers(c) })
-		}
+		// A comment pin revealed on the canvas opens the Comments tab.
+		ui.Watch(live(func() bool { return a.cv.comments.reveal }), func(reveal, _ bool) {
+			if reveal {
+				a.cv.comments.reveal, a.sidebarTab = false, "Comments"
+				changed()
+			}
+		})
+		ui.DynamicOn(live(a.leftTab), func(tab string) {
+			switch tab {
+			case "Agent":
+				a.agentView()
+			case "Comments":
+				a.commentsPanel()
+			case "Assets":
+				a.assets()
+			default:
+				ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Gap(8), style.Padding(16, 16, 0)).Children(a.layers)
+			}
+		})
 	})
 }
 
@@ -183,19 +191,27 @@ func (a *editorApp) leftTab() string {
 
 // panelTab is one tab of the sidebar or the inspector: its icon and name, with
 // the chosen tab on a raised fill in medium weight. extra adds to the label.
-func (a *editorApp) panelTab(c *ui.Context, key, name string, icon func() *ui.SVG, chosen, iconOnly bool, extra func()) ui.Element {
-	p := appPalette(c)
-	ink, weight := p.muted, 400
-	button := components.Button(c.Key(key), "", components.ButtonGhost).Label(name).Height(28).Padding(0, 6).MinWidth(0).Radius(6)
-	if chosen {
-		ink, weight = p.text, 500
-		button.Background(p.raised)
-	}
+func (a *editorApp) panelTab(key, name string, icon func() *ui.SVG, chosen func() bool, iconOnly bool, extra func()) ui.Element {
+	p := appPalette()
+	picked := live(chosen)
+	button := components.Button("", components.ButtonGhost).Key(key).Label(name).Style(style.Height(28), style.Padding(0, 6), style.Radius(6),
+		style.When(picked, style.Background(p.raised)))
 	return button.Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			components.Icon(c, icon()).Size(14, 14).TextColor(p.tertiary)
+		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+			components.Icon(icon()).Style(style.Width(14), style.Height(14), style.TextColor(p.tertiary))
 			if !iconOnly {
-				components.Text(c, name).FontSize(13).FontWeight(weight).TextColor(ink).SingleLine()
+				components.Text(name).Style(style.FontSize(13), style.NoWrap(true),
+					style.FontWeight(func() style.Weight {
+						if picked() {
+							return 500
+						}
+						return 400
+					}), style.TextColor(func() style.Color {
+						if picked() {
+							return p.text
+						}
+						return p.muted
+					}))
 			}
 			extra()
 		})
@@ -230,6 +246,8 @@ type layerEntry struct {
 	i     int
 	// section is set on a section's row, which has no e.
 	section *ble.Node
+	// flat marks a search result, which has no disclosure.
+	flat bool
 }
 
 // layerEntries flattens the expanded tree into the rows the panel shows,
@@ -259,7 +277,6 @@ type layerSearchCache struct {
 	scope   string
 	entries []layerEntry
 	valid   bool
-	active  bool // a query was showing last frame
 }
 
 // searchLayerEntries returns every layer under list, collapsed or not,
@@ -272,7 +289,7 @@ func (cv *canvas) searchLayerEntries(list []*ble.Expanded, query string) []layer
 		for i := len(list) - 1; i >= 0; i-- {
 			e := list[i]
 			if strings.Contains(strings.ToLower(e.Node.Label()), query) {
-				out = append(out, layerEntry{e: e, id: e.Path(), i: i})
+				out = append(out, layerEntry{e: e, id: e.Path(), i: i, flat: true})
 			}
 			walk(e.Children)
 		}
@@ -281,77 +298,124 @@ func (cv *canvas) searchLayerEntries(list []*ble.Expanded, query string) []layer
 	return out
 }
 
-func (a *editorApp) layers(c *ui.Context) {
+// layersFrame is what the Layers tab is built around: the container entered,
+// or none, and whether there is nothing to list. A change of it remounts the
+// tab.
+type layersFrame struct {
+	enter, enterLabel string
+	empty             bool
+}
+
+func (a *editorApp) layerFrame() layersFrame {
 	s := a.cv
-	components.Text(c, "Layers").FontSize(12).TextColor(appPalette(c).tertiary)
-	var list []*ble.Expanded
+	var f layersFrame
+	list := s.layerRoot()
 	if s.Enter != "" {
 		if e := s.FindPath(s.Enter); e != nil {
-			components.Button(c, "← "+e.Node.Label(), components.ButtonSecondary).OnClick(s.exitEnter)
-			list = e.Children
+			f.enter, f.enterLabel = s.Enter, e.Node.Label()
 		}
 	}
-	if list == nil && s.Enter == "" {
-		list = s.layout().Roots
+	f.empty = len(list) == 0 && (s.Enter != "" || len(s.Doc.Sections()) == 0)
+	return f
+}
+
+// layerRoot is the layers the panel lists: the children of the container
+// entered, or the document's roots.
+func (cv *canvas) layerRoot() []*ble.Expanded {
+	if cv.Enter != "" {
+		if e := cv.FindPath(cv.Enter); e != nil {
+			return e.Children
+		}
+		return nil
 	}
-	if len(list) == 0 && (s.Enter != "" || len(s.Doc.Sections()) == 0) {
-		components.Text(c, "Draw on the canvas to add your first layer.").Wrap().TextColor(appPalette(c).muted)
-		return
+	return cv.layout().Roots
+}
+
+// layerRows is the rows the Layers panel shows now: the layers, sections
+// included, or the matches of the search.
+func (a *editorApp) layerRows() []layerEntry {
+	s := a.cv
+	list := s.layerRoot()
+	if a.layerQuery == "" {
+		return s.withSections(s.layerEntries(list))
 	}
-	search := components.TextBox(c.Key("layer-search"), &a.layerQuery, components.TextBoxOptions{LeadingIcon: lucide.Search()})
-	searchBorder := appPalette(c).raised
-	if search.Focused() {
-		searchBorder = appPalette(c).accent
+	cache := &a.layerSearch
+	if !cache.valid || cache.query != a.layerQuery || cache.gen != s.LayoutGen() || cache.scope != s.Enter {
+		cache.query, cache.gen, cache.scope, cache.valid = a.layerQuery, s.LayoutGen(), s.Enter, true
+		cache.entries = append(s.searchSectionEntries(a.layerQuery), s.searchLayerEntries(list, a.layerQuery)...)
 	}
-	search.Background(appPalette(c).raised).Border(1, searchBorder).Height(30).FontSize(14).Placeholder("Search layers…").Label("Search layers").
-		OnTextKey(func(k ui.TextKey) bool {
-			if k.Key != ui.KeyEscape {
+	return cache.entries
+}
+
+func (a *editorApp) layers() {
+	s := a.cv
+	components.Text("Layers").Style(style.FontSize(12), style.TextColor(appPalette().tertiary))
+	ui.DynamicOn(live(a.layerFrame), func(f layersFrame) {
+		if f.enter != "" {
+			components.Button("← "+f.enterLabel, components.ButtonSecondary).OnClick(s.exitEnter)
+		}
+		if f.empty {
+			components.Text("Draw on the canvas to add your first layer.").Style(style.TextColor(appPalette().muted))
+			return
+		}
+		a.layerSearchBox()
+		rows := ui.NewMemoFunc(live(a.layerRows), slices.Equal[[]layerEntry])
+		ui.Show(live(func() bool { return a.layerQuery != "" && len(rows.Get()) == 0 }), func() {
+			components.Text("No layers match.").Style(style.TextColor(appPalette().muted))
+		}, func() {
+			// Only the rows in view are built; a large document has thousands.
+			list := ui.List(rows, func(en layerEntry) string { return en.id }, func(en layerEntry, _ ui.ListRow) {
+				if en.section != nil {
+					a.sectionRow(en.section)
+					return
+				}
+				a.layerRow(en.e, en.id, en.depth, en.flat)
+			}).Label("Layers").Style(style.Grow(1), style.Width(style.Fill), style.Gap(2))
+			a.revealLayer(list, rows)
+		})
+	})
+}
+
+// layerSearchBox is the search field above the layers. Escape clears it.
+func (a *editorApp) layerSearchBox() {
+	s := a.cv
+	p := appPalette()
+	query := bound(func() string { return a.layerQuery }, func(v string) { a.layerQuery = v })
+	components.TextBox(query, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Placeholder("Search layers…").Label("Search layers").
+		Style(style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.raised), style.FocusWithin(style.BorderColor(p.accent)), style.Height(30), style.FontSize(14)).
+		OnKey(func(ev ui.KeyEvent) bool {
+			if ev.Key != ui.KeyEscape {
 				return false
 			}
-			k.SetText("")
+			query.Set("")
 			return true
 		})
-	searching := a.layerQuery != ""
-	if a.layerSearch.active && !searching && len(s.Sel) > 0 {
-		s.reveal = s.Sel[len(s.Sel)-1]
-	}
-	a.layerSearch.active = searching
-	if id := s.reveal; id != "" {
+	// Clearing the search returns to the selection in the full tree.
+	ui.Watch(query.Get, func(q, prev string) {
+		if prev != "" && q == "" && len(s.Sel) > 0 {
+			s.reveal = s.Sel[len(s.Sel)-1]
+		}
+	})
+}
+
+// revealLayer scrolls the list to the layer s.reveal names, opening the
+// layers around it first.
+func (a *editorApp) revealLayer(list *ui.ListElement[layerEntry, string], rows *ui.Memo[[]layerEntry]) {
+	s := a.cv
+	ui.Watch(live(func() string { return s.reveal }), func(id, _ string) {
+		if id == "" {
+			return
+		}
 		s.reveal = ""
 		for cur := s.FindPath(id); cur != nil && cur.Parent != nil; cur = cur.Parent {
 			delete(s.collapsed, cur.Parent.Path())
 		}
-		defer func() {
-			if row := slices.IndexFunc(s.withSections(s.layerEntries(list)), func(en layerEntry) bool { return en.id == id }); row >= 0 {
-				a.layerList.ScrollIntoView(row)
-			}
-		}()
-	}
-	// Only the rows in view are built; a large document has thousands.
-	var entries []layerEntry
-	if searching {
-		cache := &a.layerSearch
-		if !cache.valid || cache.query != a.layerQuery || cache.gen != s.LayoutGen() || cache.scope != s.Enter {
-			cache.query, cache.gen, cache.scope, cache.valid = a.layerQuery, s.LayoutGen(), s.Enter, true
-			cache.entries = append(s.searchSectionEntries(a.layerQuery), s.searchLayerEntries(list, a.layerQuery)...)
+		changed()
+		ui.Flush()
+		if row := slices.IndexFunc(rows.Peek(), func(en layerEntry) bool { return en.id == id }); row >= 0 {
+			list.ScrollTo(row, 0)
 		}
-		entries = cache.entries
-		if len(entries) == 0 {
-			components.Text(c, "No layers match.").TextColor(appPalette(c).muted)
-			return
-		}
-	} else {
-		entries = s.withSections(s.layerEntries(list))
-	}
-	a.layerList.Key = func(row int) any { return entries[row].id }
-	ui.List(c, &a.layerList, len(entries), func(row int) {
-		en := entries[row]
-		if en.section != nil {
-			a.sectionRow(c, en.section)
-			return
-		}
-		a.layerRow(c, en.e, en.id, en.depth, en.i, searching)
-	}).Label("Layers").Grow(1).FillWidth().Gap(2)
+	})
 }
 
 func layerIcon(n *ble.Node) *ui.SVG {
@@ -389,94 +453,116 @@ func layerIcon(n *ble.Node) *ui.SVG {
 	return lucide.Square()
 }
 
+// rowLook is the fill of a Layers row: raised under the pointer, subtle while
+// the layer is selected and accent while it is the container entered.
+func rowLook(selected, entered bool) style.Attr {
+	p := appPalette()
+	switch {
+	case entered:
+		fill := p.accent.Alpha(.32)
+		return style.Of(style.Background(fill), style.Hover(style.Background(fill)))
+	case selected:
+		return style.Of(style.Background(p.subtle), style.Hover(style.Background(p.subtle)))
+	}
+	return style.Hover(style.Background(p.raised))
+}
+
+// renameField is the text field that renames the layer or section id; commit
+// runs on Enter.
+func (cv *canvas) renameField(id string, commit func()) {
+	text := bound(func() string { return cv.renameBuf }, func(v string) { cv.renameBuf = v })
+	ui.TextInput(text).OnSubmit(commit).Style(style.Grow(1)).Key("rename-" + id).AutoFocus()
+}
+
 // layerRow renders one Layers-tree row: disclosure, icon, name,
 // visibility toggle, selection, inline rename, drag reorder/reparent
 // and a context menu.
-func (a *editorApp) layerRow(c *ui.Context, e *ble.Expanded, id string, depth, _ int, flat bool) {
+func (a *editorApp) layerRow(e *ble.Expanded, id string, depth int, flat bool) {
 	s := a.cv
-	sel := false
-	for _, x := range s.Sel {
-		if x == id {
-			sel = true
+	p := appPalette()
+	hidden := func() bool { return !e.Node.BoolOr("enabled", true) }
+	selected := func() bool { return slices.Contains(s.Sel, id) }
+	row := ui.Row().Key("layer-"+id).Group().Style(style.MinHeight(26), style.Gap(8), style.Align(style.Center), style.Width(style.Fill), style.Padding(0, 8, 0, float32(4+depth*12)), style.Radius(6),
+		style.Dynamic(live(func() style.Attr { return rowLook(selected(), id == s.Enter) })),
+		style.Opacity(live(func() float32 {
+			if hidden() {
+				return 0.45
+			}
+			return 1
+		})))
+	row.OnHover(func(in bool) {
+		if in {
+			s.layerHover = id
+		} else if s.layerHover == id {
+			s.layerHover = ""
 		}
-	}
-	hidden := !e.Node.BoolOr("enabled", true)
-	row := ui.Row(c.Key("layer-"+id)).MinHeight(26).Gap(8).AlignItems(ui.Center).FillWidth().
-		Padding(0, 8, 0, float32(4+depth*12)).Radius(6)
-	hovered := row.Hovered()
-	if hovered {
-		s.layerHover = id
-		row.Background(appPalette(c).raised)
-	}
-	if sel {
-		row.Background(appPalette(c).subtle)
-	}
-	if id == s.Enter {
-		row.Background(appPalette(c).accent.Alpha(.32))
-	}
-	if hidden {
-		row.Opacity(0.45)
-	}
+		changed()
+	})
 	row.Children(func() {
 		switch {
 		case flat:
 			// Search results are a flat list: no disclosure.
 		case len(e.Children) > 0:
-			arrow, label := lucide.ChevronDown(), "Collapse "+e.Node.Label()
-			if s.collapsed[id] {
-				arrow, label = lucide.ChevronRight(), "Expand "+e.Node.Label()
-			}
-			ar := components.IconButton(c, arrow, label, components.IconButtonCompact)
-			if ar.Clicked() {
-				s.collapsed[id] = !s.collapsed[id]
-			}
+			ui.DynamicOn(live(func() bool { return s.collapsed[id] }), func(collapsed bool) {
+				arrow, label := lucide.ChevronDown(), "Collapse "+e.Node.Label()
+				if collapsed {
+					arrow, label = lucide.ChevronRight(), "Expand "+e.Node.Label()
+				}
+				components.IconButton(arrow, label, components.IconButtonCompact).OnClick(func() { s.collapsed[id] = !collapsed })
+			})
 		default:
-			ui.Box(c).Width(20)
+			ui.Box().Style(style.Width(20))
 		}
-		if s.renaming == id {
-			ti := ui.TextInput(c.Key("rename-"+id), &s.renameBuf).Grow(1)
-			if ti.Submitted() {
-				s.renameTo(e)
-			}
-		} else {
-			lbl := components.Button(c, "", components.ButtonGhost).Label("Select layer " + e.Node.Label()).Grow(1).MinWidth(0).Padding(0).Height(24)
+		ui.Show(live(func() bool { return s.renaming == id }), func() {
+			s.renameField(id, func() { s.renameTo(e) })
+		}, func() {
+			iconColor := live(func() style.Color {
+				if selected() {
+					return p.accent
+				}
+				return p.muted
+			})
+			textColor := live(func() style.Color {
+				if selected() {
+					return p.accent
+				}
+				return p.text
+			})
+			lbl := components.Button("", components.ButtonGhost).Label(live(func() string { return "Select layer " + e.Node.Label() })).Style(style.Grow(1), style.MinWidth(0), style.Padding(0), style.Height(24))
 			lbl.Children(func() {
-				ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-					iconColor, textColor := appPalette(c).muted, appPalette(c).text
-					if sel {
-						iconColor, textColor = appPalette(c).accent, appPalette(c).accent
-					}
-					components.Icon(c, layerIcon(e.Node)).Size(14, 14).TextColor(iconColor)
-					components.Text(c, e.Node.Label()).FontSize(14).Grow(1).MinWidth(0).SingleLine().TextColor(textColor)
+				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
+					components.Icon(layerIcon(e.Node)).Style(style.Width(14), style.Height(14), style.TextColor(iconColor))
+					ui.Text(live(e.Node.Label)).Style(style.FontSize(14), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.TextColor(textColor))
 					if flat && e.Parent != nil {
-						components.Text(c, e.Parent.Node.Label()).FontSize(12).TextColor(appPalette(c).muted).MinWidth(0).SingleLine()
+						components.Text(e.Parent.Node.Label()).Style(style.FontSize(12), style.TextColor(p.muted), style.MinWidth(0), style.SingleLine(true))
 					}
 				})
 			})
-			if lbl.Clicked() {
-				s.Sel = []string{id}
+			lbl.OnClick(func() { s.Sel = []string{id} })
+			lbl.OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress && ev.Clicks == 2 {
+					s.renaming = id
+					s.renameBuf = e.Node.Label()
+					changed()
+				}
+			})
+		})
+		ui.DynamicOn(live(hidden), func(hidden bool) {
+			eye, label := lucide.Eye(), "Hide layer "+e.Node.Label()
+			if hidden {
+				eye, label = lucide.EyeOff(), "Show layer "+e.Node.Label()
 			}
-			if lbl.DoubleClicked() {
-				s.renaming = id
-				s.renameBuf = e.Node.Label()
+			eb := components.IconButton(eye, label, components.IconButtonCompact).OnClick(func() {
+				a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", hidden) }))
+			})
+			// The toggle of a visible layer shows with the row.
+			if !hidden {
+				eb.Style(style.Opacity(0), style.GroupHover(style.Opacity(1)), style.FocusVisible(style.Opacity(1)))
 			}
-		}
-		eye, label := lucide.Eye(), "Hide layer "+e.Node.Label()
-		if hidden {
-			eye, label = lucide.EyeOff(), "Show layer "+e.Node.Label()
-		}
-		eb := components.IconButton(c, eye, label, components.IconButtonCompact)
-		if !hovered && !hidden {
-			eb.Opacity(0)
-		}
-		if eb.Clicked() {
-			a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", hidden) }))
-		}
+		})
 	})
 	row.Drag(id)
-	if from, ok := ui.Drop[string](row); ok {
-		s.dropOnLayer(e, from, false)
-	}
+	row.OnDrop(func(from string, _ ui.Point) { s.dropOnLayer(e, from, false) })
 	row.ContextMenu(func(m *ui.Menu) {
 		rename := menuEntry{label: "Rename", run: func() {
 			s.renaming = id
@@ -539,111 +625,173 @@ func (cv *canvas) dropOnLayer(target *ble.Expanded, fromPath string, after bool)
 	}
 }
 
-func (a *editorApp) canvas(c *ui.Context) {
-	ui.Column(c).Grow(1).FillHeight().Clip().Children(func() {
-		ink := newCanvasInk(c)
-		el := ui.Column(c).Grow(1).FillHeight().Background(appPalette(c).canvas).Clip().
+func (a *editorApp) canvas() {
+	c := ui.Current()
+	ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {
+		ink := newCanvasInk()
+		a.postRefresh = func() { c.Post(changed) }
+		var el ui.Element
+		el = ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.Background(appPalette().canvas), style.Overflow(style.Clip),
+			style.Cursor(live(func() style.CursorShape { return a.cv.cursor }))).
 			Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r, ink) }).
-			HandleInput(func(ev ui.InputEvent) bool { return a.canvasInput(c, ev) }).
 			Focusable().
-			Cursor(a.cv.cursor).
-			Label("Design canvas")
-		a.canvasWidth = el.Bounds().W
-		// A held key's release goes elsewhere once the canvas loses focus.
-		if !el.Focused() {
-			a.cv.spaceDown, a.cv.zoomDown = false, false
-		}
-		if a.cv.pointerOff = !el.Hovered(); a.cv.pointerOff {
-			a.cv.updateHover()
-		}
-		// dropping a dragged component inserts an instance at the point
-		if v, ok := ui.Drop[string](el); ok && strings.HasPrefix(v, "component:") {
-			id := strings.TrimPrefix(v, "component:")
-			if a.cv.Doc.Reusable(id) != nil {
-				at := P{60, 60}
-				if px, py, inside := el.PointerPosition(); inside {
-					dp, o := a.cv.toDoc(P{float64(px), float64(py)}), a.cv.drawOrigin()
-					at = P{dp.X - o.X, dp.Y - o.Y}
+			Label("Design canvas").
+			OnPointer(a.canvasPointer).
+			OnPointerMove(func(x, y float32) { a.canvasHover(P{float64(x), float64(y)}) }).
+			OnScroll(a.canvasScroll).
+			OnPinch(a.canvasPinch).
+			OnKey(func(ev ui.KeyEvent) bool { return a.canvasKey(ui.InputKeyDown, ev) }).
+			OnKeyUp(func(ev ui.KeyEvent) bool { return a.canvasKey(ui.InputKeyUp, ev) }).
+			ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputCommand {
+					a.canvasInput(ev)
 				}
-				a.cv.insertInstanceID(id, at)
+			}).
+			OnFocus(func(focused bool) {
+				// A held key's release goes elsewhere once the canvas loses focus.
+				if !focused {
+					a.cv.spaceDown, a.cv.zoomDown = false, false
+				}
+			}).
+			OnHover(func(in bool) {
+				if a.cv.pointerOff = !in; a.cv.pointerOff {
+					a.cv.updateHover()
+					changed()
+				}
+			})
+		// dropping a dragged component inserts an instance at the point
+		el.OnDrop(func(v string, at ui.Point) {
+			id, ok := strings.CutPrefix(v, "component:")
+			if !ok || a.cv.Doc.Reusable(id) == nil {
+				return
 			}
-		}
-		if a.cv.compare.active() {
-			a.compareOverlay(c, el)
-		}
-		a.canvasContextMenu(c)
-		a.moveDialogView(c)
-		a.toolStrip(c)
-		a.zoomControl(c)
-		a.statusNotice(c)
-		if a.cv.textEdit.active() {
-			a.textEditOverlay(c, el)
-		}
-		if a.cv.titleEdit != "" {
-			a.sectionTitleOverlay(c, el)
-		}
+			pt := P{60, 60}
+			if x, y, inside := el.WindowToLocal(at.X, at.Y); inside {
+				dp, o := a.cv.toDoc(P{float64(x), float64(y)}), a.cv.drawOrigin()
+				pt = P{dp.X - o.X, dp.Y - o.Y}
+			}
+			a.cv.insertInstanceID(id, pt)
+		})
+		// The canvas draws what the editor holds: paint again as it changes.
+		ui.Effect(func() {
+			revision.Get()
+			el.Repaint()
+		})
+		ui.Show(live(a.cv.compare.active), func() { a.compareOverlay(el) })
+		a.canvasContextMenu()
+		a.moveDialogView()
+		a.toolStrip()
+		a.zoomControl()
+		a.statusNotice()
+		ui.DynamicOn(live(a.textEditPath), func(path string) {
+			if path != "" {
+				a.textEditOverlay(el, path)
+			}
+		})
+		ui.DynamicOn(live(func() string { return a.cv.titleEdit }), func(id string) {
+			if id != "" {
+				a.sectionTitleOverlay(el, id)
+			}
+		})
 	})
 }
 
-// textEditOverlay floats a live text editor over the edited node.
-// Edits write through on every keystroke, coalesced.
-func (a *editorApp) textEditOverlay(c *ui.Context, canvasEl ui.Element) {
+// textEditPath is the layer being edited on the canvas, "" for none.
+func (a *editorApp) textEditPath() string {
+	if a.cv.textEdit.active() {
+		return a.cv.textEdit.path
+	}
+	return ""
+}
+
+// textEditGeometry is where the editor of the text layer at path floats, in
+// the window, and the font size it shows. It reports false once the layer is
+// gone.
+func (a *editorApp) textEditGeometry(canvasEl ui.Element, path string) (box ui.Rect, fontSize float32, ok bool) {
 	s := a.cv
-	e := s.FindPath(s.textEdit.path)
+	e := s.FindPath(path)
 	if e == nil {
-		s.commitTextEdit()
-		return
+		return ui.Rect{}, 0, false
 	}
-	box, ok := s.layout().Boxes[e]
-	if !ok {
-		return
+	b, found := s.layout().Boxes[e]
+	if !found {
+		return ui.Rect{}, 0, false
 	}
-	cb := canvasEl.Bounds()
-	sr := s.scrRect(box)
+	cb, sr := canvasEl.Bounds(), s.scrRect(b)
 	fs := propNum(s.Session, e, "fontSize") * s.zoom
 	if fs <= 0 {
 		fs = 16 * s.zoom
 	}
-	ui.Overlay(c, func() {
-		ui.TextArea(c.Key("textedit-"+s.textEdit.path), &s.textEdit.buf).
-			Absolute().Left(cb.X + sr.X).Top(cb.Y + sr.Y).
-			Width(max(80, sr.W+12)).Height(max(float32(fs)*1.6, sr.H+12)).
-			Font(propStr(s.Session, e, "fontFamily")).FontSize(float32(fs)).
-			Focus().
-			OnChange(s.liveTextEdit).
+	return ui.Rect{X: cb.X + sr.X, Y: cb.Y + sr.Y, W: max(80, sr.W+12), H: max(float32(fs)*1.6, sr.H+12)}, float32(fs), true
+}
+
+// textEditOverlay floats a live text editor over the edited node.
+// Edits write through on every keystroke, coalesced.
+func (a *editorApp) textEditOverlay(canvasEl ui.Element, path string) {
+	s := a.cv
+	e := s.FindPath(path)
+	if e == nil {
+		s.commitTextEdit()
+		ui.Current().Post(changed)
+		return
+	}
+	geometry := func() (ui.Rect, float32) {
+		box, fs, _ := a.textEditGeometry(canvasEl, path)
+		return box, fs
+	}
+	buf := bound(func() string { return s.textEdit.buf }, func(v string) { s.textEdit.buf = v })
+	ui.Overlay(func() {
+		ui.TextArea(buf).
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEscape {
 					s.commitTextEdit()
+					changed()
 					return true
 				}
 				return false
-			})
+			}).
+			OnChange(s.liveTextEdit).
+			Style(style.Position(style.Absolute),
+				style.Left(live(func() float32 { b, _ := geometry(); return b.X })),
+				style.Top(live(func() float32 { b, _ := geometry(); return b.Y })),
+				style.Width(live(func() float32 { b, _ := geometry(); return b.W })),
+				style.Height(live(func() float32 { b, _ := geometry(); return b.H })),
+				style.Font(propStr(s.Session, e, "fontFamily")),
+				style.FontSize(live(func() float32 { _, fs := geometry(); return fs }))).
+			Key("textedit-" + path).
+			AutoFocus()
 	})
 }
 
 // canvasInk is the colour of what the editor draws on the canvas outside the
 // design: the boards' names, section outlines and the pixel grid, which follow
 // the canvas's appearance.
-type canvasInk struct{ label, grid, section ui.Color }
+type canvasInk struct{ label, grid, section style.Color }
 
-func newCanvasInk(c *ui.Context) canvasInk {
-	if c.Theme().Dark {
-		return canvasInk{label: appPalette(c).tertiary, grid: ui.RGBA(237, 237, 239, 0.08), section: ui.RGBA(237, 237, 239, 0.18)}
-	}
-	return canvasInk{label: ui.Hex("#5F636B"), grid: ui.RGBA(60, 64, 74, 0.14), section: ui.RGBA(60, 64, 74, 0.24)}
+var canvasColors = canvasInk{
+	label:   style.LightDark(style.Hex("#5F636B"), style.Hex("#8A8A92")),
+	grid:    style.LightDark(style.RGBA(60, 64, 74, 0.14), style.RGBA(237, 237, 239, 0.08)),
+	section: style.LightDark(style.RGBA(60, 64, 74, 0.24), style.RGBA(237, 237, 239, 0.18)),
 }
+
+func newCanvasInk() canvasInk { return canvasColors }
 
 func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	s := a.cv
 	s.UseMeasurer(render.Measurer{Painter: p})
 	s.viewW, s.viewH = float64(r.W), float64(r.H)
+	a.canvasWidth = r.W
+	// The first frame fits the content; the panels that show the zoom hear of it
+	// after the frame.
 	if s.fitPending && s.viewW > 0 && s.viewH > 0 {
 		s.fitPending = false
 		s.zoomFitAll()
+		a.refresh()
 	}
 	if s.RevealSelection && s.viewW > 0 && s.viewH > 0 {
 		s.RevealSelection = false
 		s.zoomFitSel()
+		a.refresh()
 	}
 
 	p.Clip(r, 0, func() {
@@ -667,8 +815,8 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 				scale := math.Min(float64(r.W)/b.W, float64(r.H)/b.H) * 0.9
 				ox := float64(r.X) + (float64(r.W)-b.W*scale)/2 - b.X*scale
 				oy := float64(r.Y) + (float64(r.H)-b.H*scale)/2 - b.Y*scale
-				p.Fill(r, ui.RGBA(0, 0, 0, 1), 0)
-				p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(ox), float32(oy))), 0, 0, func() {
+				p.Fill(r, style.RGBA(0, 0, 0, 1), 0)
+				p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(ox), float32(oy))).Around(0, 0), func() {
 					render.Draw(s.Doc, p, s.layout().Boxes, []*ble.Expanded{e}, render.Measurer{Painter: p}, s.Images(), scale)
 				})
 			}
@@ -676,11 +824,11 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 		}
 
 		// Sections lie behind the screens.
-		p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() { s.drawSections(p, ui.Rect{W: r.W, H: r.H}, ink) })
+		p.Transform(ui.Translation(r.X, r.Y).Around(0, 0), func() { s.drawSections(p, ui.Rect{W: r.W, H: r.H}, ink) })
 
 		s.paintScene(p, r)
 
-		p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() { a.drawChrome(p, ui.Rect{W: r.W, H: r.H}, ink) })
+		p.Transform(ui.Translation(r.X, r.Y).Around(0, 0), func() { a.drawChrome(p, ui.Rect{W: r.W, H: r.H}, ink) })
 	})
 }
 
@@ -696,7 +844,7 @@ func mathMod(v, m float64) float64 {
 // screen space.
 func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	s := a.cv
-	accent := ui.Hex("#087CFA")
+	accent := style.Hex("#087CFA")
 	laid := s.layout() // also gathers the components and slots below
 	hovered := s.hoveredLayer()
 	for _, e := range laid.Roots {
@@ -716,17 +864,17 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	if s.Enter != "" {
 		if e := s.FindPath(s.Enter); e != nil {
 			if b, ok := s.layout().Boxes[e]; ok {
-				p.Stroke(s.scrRect(b), ui.RGBA(8, 124, 250, 0.5490), 0, 2)
+				p.Border(s.scrRect(b), style.RGBA(8, 124, 250, 0.5490), 2, 0)
 			}
 		}
 	}
 	// component origins and instances get a violet identity
-	violet := ui.RGB(160, 80, 220)
+	violet := style.RGB(160, 80, 220)
 	onScreen := func(b ui.Rect) bool { return b.X < r.W && b.Y < r.H && b.X+b.W > 0 && b.Y+b.H > 0 }
 	for _, e := range s.Components() {
 		if r2 := s.scrRect(laid.Boxes[e]); onScreen(r2) {
-			p.StrokeDashed(r2, ui.RGBA(160, 80, 220, 0.6275), 0, 1)
-			p.RichText(r2.X, r2.Y-15, r2.W+60, ui.Span{Text: "◆ " + e.Node.Label(), Size: 11, Color: violet})
+			p.StrokeDashed(r2, style.RGBA(160, 80, 220, 0.6275), 0, 1)
+			p.RichText(r2.X, r2.Y-15, r2.W+60, ui.Span{Text: "◆ " + e.Node.Label(), Style: style.Of(style.FontSize(11), style.TextColor(violet))})
 		}
 	}
 	// empty slots are hatched with diagonal lines; this is canvas chrome and
@@ -753,8 +901,8 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	// handles on the union box, or on the drawn shape of a lone rotated node
 	if handles, ok := s.handlePoints(); ok {
 		for _, hx := range handles {
-			p.Fill(ui.Rect{X: float32(hx.X) - 3.5, Y: float32(hx.Y) - 3.5, W: 7, H: 7}, ui.RGB(255, 255, 255), 1)
-			p.Stroke(ui.Rect{X: float32(hx.X) - 3.5, Y: float32(hx.Y) - 3.5, W: 7, H: 7}, accent, 1, 1)
+			p.Fill(ui.Rect{X: float32(hx.X) - 3.5, Y: float32(hx.Y) - 3.5, W: 7, H: 7}, style.RGB(255, 255, 255), 1)
+			p.Border(ui.Rect{X: float32(hx.X) - 3.5, Y: float32(hx.Y) - 3.5, W: 7, H: 7}, accent, 1, 1)
 		}
 	}
 	if s.drag == nil {
@@ -767,10 +915,10 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 		for _, gd := range g.guides {
 			if gd.vertical {
 				x := gd.at*s.zoom + s.panX
-				p.Line(r.X+float32(x), r.Y+float32(gd.from*s.zoom+s.panY), r.X+float32(x), r.Y+float32(gd.to*s.zoom+s.panY), 1, ui.RGB(240, 80, 120))
+				p.Line(r.X+float32(x), r.Y+float32(gd.from*s.zoom+s.panY), r.X+float32(x), r.Y+float32(gd.to*s.zoom+s.panY), 1, style.RGB(240, 80, 120))
 			} else {
 				y := gd.at*s.zoom + s.panY
-				p.Line(r.X+float32(gd.from*s.zoom+s.panX), r.Y+float32(y), r.X+float32(gd.to*s.zoom+s.panX), r.Y+float32(y), 1, ui.RGB(240, 80, 120))
+				p.Line(r.X+float32(gd.from*s.zoom+s.panX), r.Y+float32(y), r.X+float32(gd.to*s.zoom+s.panX), r.Y+float32(y), 1, style.RGB(240, 80, 120))
 			}
 		}
 		if g.kind == gestReorder {
@@ -788,8 +936,8 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 				W: math.Abs(g.last.X - g.start.X), H: math.Abs(g.last.Y - g.start.Y),
 			}
 			mr2 := s.scrRect(mr)
-			p.Fill(mr2, ui.RGBA(8, 124, 250, 0.1176), 0)
-			p.Stroke(mr2, ui.RGBA(8, 124, 250, 0.6275), 0, 1)
+			p.Fill(mr2, style.RGBA(8, 124, 250, 0.1176), 0)
+			p.Border(mr2, style.RGBA(8, 124, 250, 0.6275), 1, 0)
 		}
 		if g.kind == gestDraw && g.drawR.W > 0 {
 			p.StrokeDashed(s.scrRect(g.drawR), accent, 0, 1)
@@ -804,7 +952,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 // bezier handles (screen space).
 func (a *editorApp) drawPenChrome(p *ui.Painter, pts []penPoint, closed bool, sel int) {
 	s := a.cv
-	accent := ui.Hex("#087CFA")
+	accent := style.Hex("#087CFA")
 	sp := func(pt P) (float32, float32) {
 		return float32(pt.X*s.zoom + s.panX), float32(pt.Y*s.zoom + s.panY)
 	}
@@ -812,7 +960,7 @@ func (a *editorApp) drawPenChrome(p *ui.Painter, pts []penPoint, closed bool, se
 		b := penBounds(pts)
 		if g, err := render.ParseSVGPath(penGeometry(pts, closed, b.X, b.Y)); err == nil {
 			path := g.Path(float32(b.X*s.zoom+s.panX), float32(b.Y*s.zoom+s.panY), float32(s.zoom), float32(s.zoom))
-			p.StrokePath(path, 1.5, ui.RGBA(8, 124, 250, 0.7843))
+			p.StrokePath(path, 1.5, style.RGBA(8, 124, 250, 0.7843))
 		}
 	}
 	for i, pt := range pts {
@@ -822,20 +970,20 @@ func (a *editorApp) drawPenChrome(p *ui.Painter, pts []penPoint, closed bool, se
 				continue
 			}
 			hx, hy := sp(*h)
-			p.Line(px, py, hx, hy, 1, ui.RGBA(8, 124, 250, 0.4706))
-			p.Fill(ui.Rect{X: hx - 3, Y: hy - 3, W: 6, H: 6}, ui.RGB(255, 255, 255), 3)
-			p.Stroke(ui.Rect{X: hx - 3, Y: hy - 3, W: 6, H: 6}, accent, 3, 1)
+			p.Line(px, py, hx, hy, 1, style.RGBA(8, 124, 250, 0.4706))
+			p.Fill(ui.Rect{X: hx - 3, Y: hy - 3, W: 6, H: 6}, style.RGB(255, 255, 255), 3)
+			p.Border(ui.Rect{X: hx - 3, Y: hy - 3, W: 6, H: 6}, accent, 1, 3)
 		}
-		fill := ui.RGB(255, 255, 255)
+		fill := style.RGB(255, 255, 255)
 		if i == sel || i == 0 && len(pts) > 2 && s.Tool == session.ToolPen {
 			fill = accent
 		}
 		p.Fill(ui.Rect{X: px - 4, Y: py - 4, W: 8, H: 8}, fill, 1)
-		p.Stroke(ui.Rect{X: px - 4, Y: py - 4, W: 8, H: 8}, accent, 1, 1.5)
+		p.Border(ui.Rect{X: px - 4, Y: py - 4, W: 8, H: 8}, accent, 1.5, 1)
 	}
 }
 
-func (cv *canvas) outlineNode(p *ui.Painter, e *ble.Expanded, col ui.Color, width float32) {
+func (cv *canvas) outlineNode(p *ui.Painter, e *ble.Expanded, col style.Color, width float32) {
 	b, ok := cv.layout().Boxes[e]
 	if !ok {
 		return
@@ -850,7 +998,7 @@ func (cv *canvas) outlineNode(p *ui.Painter, e *ble.Expanded, col ui.Color, widt
 		p.StrokePolyline(outline, width, col)
 		return
 	}
-	p.Stroke(cv.scrRect(b), col, 0, width)
+	p.Border(cv.scrRect(b), col, width, 0)
 }
 
 // hoveredLayer is what a click would select, or the layer under the pointer in
@@ -868,7 +1016,7 @@ func (cv *canvas) hoveredLayer() *ble.Expanded {
 
 // drawHoverOutline outlines the hovered layer, with its name above it unless
 // the canvas or the design already shows it.
-func (a *editorApp) drawHoverOutline(p *ui.Painter, accent ui.Color) {
+func (a *editorApp) drawHoverOutline(p *ui.Painter, accent style.Color) {
 	s := a.cv
 	e := s.hoveredLayer()
 	if e == nil {
@@ -877,39 +1025,88 @@ func (a *editorApp) drawHoverOutline(p *ui.Painter, accent ui.Color) {
 	s.outlineNode(p, e, accent, 1.5)
 	if b, ok := s.layout().Boxes[e]; ok && s.xchainOf(e).identity() && s.labelFor(e) == labelWhileHovered {
 		r := s.scrRect(b)
-		p.RichText(r.X, r.Y-18, 0, ui.Span{Text: e.Node.Label(), Size: 11, Font: "Inter", Color: accent})
+		p.RichText(r.X, r.Y-18, 0, ui.Span{Text: e.Node.Label(), Style: style.Of(style.FontSize(11), style.Font("Inter"), style.TextColor(accent))})
 	}
 }
 
-func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
+// canvasPointer is a press, the moves while it lasts and its release.
+func (a *editorApp) canvasPointer(ev ui.PointerEvent) {
+	in := ui.InputEvent{Mods: ev.Mods, X: ev.X, Y: ev.Y, Button: ev.Button, Clicks: ev.Clicks, Pointer: ev.Pointer, Pressure: ev.Pressure}
+	switch ev.Kind {
+	case ui.PointerPress:
+		in.Kind = ui.InputPointerDown
+		pointerHeld = false // a drag on the canvas keeps the panels following it
+		a.canvasInput(in)
+	case ui.PointerMove:
+		s := a.cv
+		s.deepHeld = ev.Mods&ui.Cmd != 0
+		if s.drag != nil {
+			s.dragMove(evPt(in), in)
+		} else {
+			s.trackHover(evPt(in), ev.Mods&ui.Alt != 0)
+		}
+	case ui.PointerRelease, ui.PointerCancel:
+		in.Kind, in.Canceled = ui.InputPointerUp, ev.Kind == ui.PointerCancel
+		a.canvasInput(in)
+	}
+	changed()
+}
+
+// canvasHover follows the pointer over the canvas while no button is down.
+func (a *editorApp) canvasHover(pt P) {
+	mods := ui.Current().Modifiers()
+	a.cv.deepHeld = mods&ui.Cmd != 0
+	if a.cv.trackHover(pt, mods&ui.Alt != 0) {
+		changed()
+	}
+}
+
+// canvasScroll zooms or pans. ⌘/Ctrl+scroll always zooms; WheelZoom makes bare
+// scroll zoom too. Shift turns vertical scroll into horizontal pan.
+func (a *editorApp) canvasScroll(ev ui.ScrollEvent) bool {
+	s := a.cv
+	at := P{float64(ev.X), float64(ev.Y)}
+	switch {
+	case ev.Mods&ui.Ctrl != 0 || ev.Mods&ui.Cmd != 0 || appPrefs.WheelZoom:
+		f := math.Exp(-float64(ev.DY) * 0.002)
+		if appPrefs.InvertWheel {
+			f = 1 / f
+		}
+		s.zoomAt(at, f)
+	case ev.Mods&ui.Shift != 0:
+		s.panX -= float64(ev.DY)
+	default:
+		s.panX -= float64(ev.DX)
+		s.panY -= float64(ev.DY)
+	}
+	s.hoverPt = at
+	s.updateHover()
+	changed()
+	return true
+}
+
+func (a *editorApp) canvasPinch(p ui.Pinch) {
+	at := P{float64(p.X), float64(p.Y)}
+	a.cv.zoomAt(at, float64(p.Scale))
+	a.cv.hoverPt = at
+	a.cv.updateHover()
+	changed()
+}
+
+// canvasKey is a key pressed or released with the canvas focused.
+func (a *editorApp) canvasKey(kind ui.InputKind, ev ui.KeyEvent) bool {
+	handled := a.canvasInput(ui.InputEvent{Kind: kind, Key: ev.Key, Physical: ev.Physical, Code: ev.Code, Mods: ev.Mods, Repeat: ev.Repeat})
+	changed()
+	return handled
+}
+
+// canvasInput handles the input of the kinds the canvas hears as an
+// InputEvent: presses and releases, keys and the edit commands of the menus.
+func (a *editorApp) canvasInput(ev ui.InputEvent) bool {
 	s := a.cv
 	switch ev.Kind { //nolint:exhaustive // text and compose events are ignored here
 	case ui.InputCommand:
-		return s.editCommand(c, ev.Text)
-	case ui.InputScroll:
-		// ⌘/Ctrl+scroll always zooms; WheelZoom makes bare scroll zoom
-		// too. Shift turns vertical scroll into horizontal pan.
-		switch {
-		case ev.Mods&ui.Ctrl != 0 || ev.Mods&ui.Cmd != 0 || appPrefs.WheelZoom:
-			f := math.Exp(-float64(ev.DY) * 0.002)
-			if appPrefs.InvertWheel {
-				f = 1 / f
-			}
-			s.zoomAt(evPt(ev), f)
-		case ev.Mods&ui.Shift != 0:
-			s.panX -= float64(ev.DY)
-		default:
-			s.panX -= float64(ev.DX)
-			s.panY -= float64(ev.DY)
-		}
-		s.hoverPt = evPt(ev)
-		s.updateHover()
-		return true
-	case ui.InputZoom:
-		s.zoomAt(evPt(ev), float64(ev.Scale))
-		s.hoverPt = evPt(ev)
-		s.updateHover()
-		return true
+		return s.editCommand(ev.Text)
 	case ui.InputPointerDown:
 		if ev.Button == 2 || ev.Button == 1 {
 			s.drag = &gesture{kind: gestPan, screen: evPt(ev), pressScreen: evPt(ev), secondary: ev.Button == 1}
@@ -921,13 +1118,6 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 		s.press(evPt(ev), ev)
 		s.updateHover()
 		return true
-	case ui.InputPointerMove:
-		s.deepHeld = ev.Mods&ui.Cmd != 0
-		if s.drag != nil {
-			s.dragMove(evPt(ev), ev)
-			return true
-		}
-		return s.trackHover(evPt(ev), ev.Mods&ui.Alt != 0)
 	case ui.InputPointerUp:
 		click := s.drag != nil && s.drag.secondary && !s.drag.moved
 		s.drop(evPt(ev), ev)
@@ -954,7 +1144,7 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 			return true
 		}
 		s.deepHeld = ev.Mods&ui.Cmd != 0
-		handled := s.key(c, ev)
+		handled := s.key(ev)
 		return s.trackHover(s.hoverPt, ev.Mods&ui.Alt != 0) || handled
 	case ui.InputKeyUp:
 		s.deepHeld = ev.Mods&ui.Cmd != 0
@@ -973,100 +1163,174 @@ func (a *editorApp) canvasInput(c *ui.Context, ev ui.InputEvent) bool {
 	return false
 }
 
-func (a *editorApp) inspector(c *ui.Context) {
-	p := appPalette(c)
-	ui.Column(c).Width(inspectorSize.width(appPrefs.InspectorWidth)).FillHeight().Background(p.panel).Border(1, p.border).BorderWidth(0, 0, 0, 1).Children(func() {
-		if a.resizeHandle(c, "inspector-resize", "Resize inspector", inspectorSize, &appPrefs.InspectorWidth, false) {
-			appPrefs.save()
-		}
-		a.inspectorTabBar(c)
-		tab := a.rightTab()
-		if tab == "Project" {
-			a.projectPanel(c)
-			return
-		}
-		ui.Scroll(c.Key("inspector-content")).Grow(1).FillWidth().Padding(16).Gap(12).Children(func() {
-			switch {
-			case tab == "Design":
-				a.designPanel(c)
-			case tab == "To Dos":
-				a.todosPanel(c)
-			case tab == "Implementation":
-				a.implementationPanel(c)
-			case a.inspectorSettings:
-				a.settingsSection(c)
-			default:
-				a.propertiesPanel(c)
+// inspectorPage is what the right panel shows: a tab, or the editor settings
+// in place of Properties.
+type inspectorPage struct {
+	tab      string
+	settings bool
+}
+
+func (a *editorApp) inspectorPage() inspectorPage {
+	return inspectorPage{tab: a.rightTab(), settings: a.inspectorSettings}
+}
+
+func (a *editorApp) inspector() {
+	p := appPalette()
+	a.pollImplementation()
+	ui.Column().Style(style.Width(live(func() float32 { return inspectorSize.width(appPrefs.InspectorWidth) })), style.Height(style.Fill), style.Background(p.panel), style.BorderWidth(1), style.BorderWidth(0, 0, 0, 1), style.BorderColor(p.border)).Children(func() {
+		a.resizeHandle("inspector-resize", "Resize inspector", inspectorSize, &appPrefs.InspectorWidth, false)
+		a.inspectorTabBar()
+		ui.DynamicOn(live(a.inspectorPage), func(page inspectorPage) {
+			if page.tab == "Project" {
+				a.projectPanel()
+				return
 			}
+			ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.Padding(16), style.Gap(12)).Children(func() {
+				switch {
+				case page.tab == "Design":
+					a.designPanel()
+				case page.tab == "To Dos":
+					a.todosPanel()
+				case page.tab == "Implementation":
+					a.implementationPanel()
+				case page.settings:
+					a.settingsSection()
+				default:
+					a.propertiesPanel()
+				}
+			})
 		})
 	})
 }
 
 // inspectorTabBar switches the right panel's view. The Design tab shows how
 // many findings the design has.
-func (a *editorApp) inspectorTabBar(c *ui.Context) {
-	p := appPalette(c)
-	errs, warns := a.cv.FindingCounts(findingIsError)
-	ui.Row(c).FillWidth().Padding(8, 4).Gap(2).AlignItems(ui.Center).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
+func (a *editorApp) inspectorTabBar() {
+	p := appPalette()
+	findings := func() int {
+		errs, warns := a.cv.FindingCounts(findingIsError)
+		return errs + warns
+	}
+	ui.Row().Style(style.Width(style.Fill), style.Padding(8, 4), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
 		for _, tab := range inspectorTabs {
 			iconOnly := tab.name == "Implementation"
-			if iconOnly && !a.implementationTracked() {
-				continue
-			}
-			button := a.panelTab(c, "inspector-tab-"+tab.name, tab.name, tab.icon, a.rightTab() == tab.name, iconOnly, func() {
-				if n := errs + warns; tab.name == "Design" && n > 0 {
-					components.Text(c, strconv.Itoa(n)).FontSize(12).TextColor(p.danger)
+			button := a.panelTab("inspector-tab-"+tab.name, tab.name, tab.icon, func() bool { return a.rightTab() == tab.name }, iconOnly, func() {
+				if tab.name != "Design" {
+					return
 				}
+				ui.Show(live(func() bool { return findings() > 0 }), func() {
+					ui.Text(live(func() string { return strconv.Itoa(findings()) })).Style(style.FontSize(12), style.TextColor(p.danger))
+				})
 			})
-			if button.Clicked() {
+			button.OnClick(func() {
 				a.inspectorTab, a.inspectorSettings = tab.name, false
+			})
+			if iconOnly {
+				button.Hidden(live(func() bool { return !a.implementationTracked() }))
 			}
 		}
 	})
 }
 
-// propertiesPanel is the properties of the selected layers, or of the design
-// when nothing is selected.
-func (a *editorApp) propertiesPanel(c *ui.Context) {
+// propertiesKey is what the Properties tab is built around: the section or the
+// layers selected, and their kinds. Edits to a layer leave it alone, so the
+// fields keep the focus while it is edited; the fields follow the layer through
+// bindings.
+type propertiesKey struct{ section, layers, kinds string }
+
+func (a *editorApp) propertiesKey() propertiesKey {
 	s := a.cv
 	if n := s.SelectedSection(); n != nil {
-		a.sectionInspector(c, n)
-		return
+		return propertiesKey{section: n.ID}
 	}
-	a.implementationSection(c)
-	sel := s.SelectionNodes()
-	switch len(sel) {
-	case 0:
-		a.designSummary(c)
-		a.designThemeSection(c)
-		components.Text(c, "Select a layer to edit its properties.").Wrap().TextColor(appPalette(c).muted)
-		a.docInspector(c)
-	case 1:
-		a.nodeInspector(c, sel[0])
-	default:
-		components.Text(c, fmt.Sprintf("%d layers selected", len(sel)))
-		a.multiInspector(c, sel)
-		a.multiActions(c)
+	var paths, kinds []string
+	for _, e := range s.SelectionNodes() {
+		paths, kinds = append(paths, e.Path()), append(kinds, e.Node.Type)
 	}
-	if len(sel) > 0 {
-		a.exportSection(c, sel)
-	}
+	return propertiesKey{layers: strings.Join(paths, "\x00"), kinds: strings.Join(kinds, "\x00")}
 }
 
-func (a *editorApp) docInspector(c *ui.Context) {
+// propertiesPanel is the properties of the selected layers, or of the design
+// when nothing is selected.
+func (a *editorApp) propertiesPanel() {
 	s := a.cv
-	libErrs := s.Doc.LibErrors()
-	for _, alias := range slices.Sorted(maps.Keys(libErrs)) {
-		components.Text(c, "Library "+alias+": "+libErrs[alias].Error()).Wrap()
-	}
-	a.metadataSection(c)
-	a.missingFontsSection(c)
-	if missing := s.missingDependencies(); len(missing) > 0 {
-		components.Text(c, "Missing dependencies").FontWeight(500)
-		for _, m := range missing {
-			components.Text(c, m).Wrap()
+	ui.DynamicOn(live(a.propertiesKey), func(k propertiesKey) {
+		if n := s.SelectedSection(); n != nil {
+			a.sectionInspector(n)
+			return
 		}
+		a.implementationSection()
+		sel := s.SelectionNodes()
+		switch len(sel) {
+		case 0:
+			a.designSummary()
+			a.designThemeSection()
+			components.Text("Select a layer to edit its properties.").Style(style.TextColor(appPalette().muted))
+			a.docInspector()
+		case 1:
+			a.nodeInspector(sel[0])
+		default:
+			components.Text(fmt.Sprintf("%d layers selected", len(sel)))
+			a.multiInspector(sel)
+			a.multiActions()
+		}
+		if len(sel) > 0 {
+			a.exportSection(sel)
+		}
+	})
+}
+
+func (a *editorApp) docInspector() {
+	s := a.cv
+	rebuilt(func() {
+		libErrs := s.Doc.LibErrors()
+		for _, alias := range slices.Sorted(maps.Keys(libErrs)) {
+			components.Text("Library " + alias + ": " + libErrs[alias].Error())
+		}
+	})
+	a.metadataSection()
+	a.missingFontsSection()
+	rebuilt(func() {
+		if missing := s.missingDependencies(); len(missing) > 0 {
+			components.Text("Missing dependencies").Style(style.FontWeight(500))
+			for _, m := range missing {
+				components.Text(m)
+			}
+		}
+	})
+}
+
+// settingsSection holds the app-level editor preferences (stored in
+// prefs.json, not in the document).
+func (a *editorApp) settingsSection() {
+	p := appPalette()
+	labelled := func(label string, field func()) {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+			components.Text(label).Style(style.FontSize(12), style.TextColor(p.muted))
+			field()
+		})
 	}
+	hideStepper := components.NumberInputOptions{HideStepper: true}
+	ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
+		components.Text("Editor settings").Style(style.FontSize(12), style.TextColor(p.muted))
+		labelled("Nudge (px)", func() {
+			components.NumberInput(pref(&appPrefs.NudgeSmall), 0.1, 100, 0.5, hideStepper).Style(style.Width(style.Fill), style.Height(30), style.Background(p.raised), style.FontSize(14)).Label("Nudge (px)")
+		})
+		labelled("Shift-nudge (px)", func() {
+			components.NumberInput(pref(&appPrefs.NudgeBig), 1, 200, 1, hideStepper).Style(style.Width(style.Fill), style.Height(30), style.Background(p.raised), style.FontSize(14)).Label("Shift-nudge (px)")
+		})
+		ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+			components.Checkbox(pref(&appPrefs.WheelZoom), "Scroll to zoom").Style(style.FontSize(14))
+			components.Checkbox(pref(&appPrefs.InvertWheel), "Invert zoom direction").Style(style.FontSize(14))
+			components.Checkbox(pref(&appPrefs.SnapPixel), "Snap to pixel").Style(style.FontSize(14))
+			components.Checkbox(pref(&appPrefs.PixelGrid), "Pixel grid (⌘')").Style(style.FontSize(14))
+			components.Checkbox(pref(&appPrefs.ReduceMotion), "Reduce motion").Style(style.FontSize(14))
+		})
+		labelled("Appearance", func() {
+			appearance := bound(func() string { return appPrefs.Appearance }, setAppearance)
+			ui.Select(appearance, []string{"system", "light", "dark"}).Style(style.Width(style.Fill), style.Height(30), style.Background(p.bg)).Label("Appearance")
+		})
+	})
 }
 
 func (a *editorApp) newBrowserNode() {
@@ -1102,47 +1366,12 @@ func (a *editorApp) saveLibrary() {
 	}()
 }
 
-// settingsSection holds the app-level editor preferences (stored in
-// prefs.json, not in the document).
-func (a *editorApp) settingsSection(c *ui.Context) {
-	p := appPalette(c)
-	labelled := func(label string, field func()) {
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			components.Text(c, label).FontSize(12).TextColor(p.muted)
-			field()
-		})
-	}
-	hideStepper := components.NumberInputOptions{HideStepper: true}
-	ui.Column(c).FillWidth().Gap(16).Children(func() {
-		components.Text(c, "Editor settings").FontSize(12).TextColor(p.muted)
-		labelled("Nudge (px)", func() {
-			components.NumberInput(c, &appPrefs.NudgeSmall, 0.1, 100, 0.5, hideStepper).FillWidth().Height(30).Background(p.raised).FontSize(14).Label("Nudge (px)").OnChange(func() { appPrefs.save() })
-		})
-		labelled("Shift-nudge (px)", func() {
-			components.NumberInput(c, &appPrefs.NudgeBig, 1, 200, 1, hideStepper).FillWidth().Height(30).Background(p.raised).FontSize(14).Label("Shift-nudge (px)").OnChange(func() { appPrefs.save() })
-		})
-		ui.Column(c).FillWidth().Gap(12).Children(func() {
-			components.Checkbox(c, &appPrefs.WheelZoom, "Scroll to zoom").FontSize(14).OnChange(func() { appPrefs.save() })
-			components.Checkbox(c, &appPrefs.InvertWheel, "Invert zoom direction").FontSize(14).OnChange(func() { appPrefs.save() })
-			components.Checkbox(c, &appPrefs.SnapPixel, "Snap to pixel").FontSize(14).OnChange(func() { appPrefs.save() })
-			components.Checkbox(c, &appPrefs.PixelGrid, "Pixel grid (⌘')").FontSize(14).OnChange(func() { appPrefs.save() })
-			components.Checkbox(c, &appPrefs.ReduceMotion, "Reduce motion").FontSize(14).OnChange(func() { appPrefs.save() })
-		})
-		labelled("Appearance", func() {
-			ap := appPrefs.Appearance
-			ui.Select(c.Key("pref-appearance"), &ap, []string{"system", "light", "dark"}).FillWidth().Height(30).Background(p.bg).Label("Appearance").OnChange(func() {
-				setAppearance(ap)
-			})
-		})
-	})
-}
-
-func (a *editorApp) multiActions(c *ui.Context) {
+func (a *editorApp) multiActions() {
 	s := a.cv
-	components.Button(c, "Group (⌘G)", components.ButtonSecondary).OnClick(s.groupSelection)
-	components.Button(c, "Create component", components.ButtonSecondary).OnClick(s.createComponent)
-	components.Button(c, "Duplicate (⌘D)", components.ButtonSecondary).OnClick(s.duplicate)
-	components.Button(c, "Delete", components.ButtonSecondary).OnClick(s.deleteSelection)
+	components.Button("Group (⌘G)", components.ButtonSecondary).OnClick(s.groupSelection)
+	components.Button("Create component", components.ButtonSecondary).OnClick(s.createComponent)
+	components.Button("Duplicate (⌘D)", components.ButtonSecondary).OnClick(s.duplicate)
+	components.Button("Delete", components.ButtonSecondary).OnClick(s.deleteSelection)
 }
 
 func propStr(s *session.Session, e *ble.Expanded, key string) string {
@@ -1165,176 +1394,216 @@ func propNum(s *session.Session, e *ble.Expanded, key string) float64 {
 
 func drawSlotHatch(p *ui.Painter, r ui.Rect) {
 	const gap = 8
-	line := ui.RGBA(160, 80, 220, 0.4)
+	line := style.RGBA(160, 80, 220, 0.4)
 	p.Clip(r, 0, func() {
 		for off := -r.H; off < r.W; off += gap {
 			p.Line(r.X+off, r.Y+r.H, r.X+off+r.H, r.Y, 1, line)
 		}
 	})
-	p.Stroke(r, ui.RGBA(160, 80, 220, 0.55), 0, 1)
+	p.Border(r, style.RGBA(160, 80, 220, 0.55), 1, 0)
 }
 
-func (a *editorApp) numField(c *ui.Context, e *ble.Expanded, key, label string, lo, hi float64) {
-	a.inspectorField(c, e, key, label, "number", lo, hi)
+func (a *editorApp) numField(e *ble.Expanded, key, label string, lo, hi float64) {
+	a.inspectorField(e, key, label, "number", lo, hi)
 }
 
-func (a *editorApp) strField(c *ui.Context, e *ble.Expanded, key, label string) {
-	a.inspectorField(c, e, key, label, "string", 0, 0)
+func (a *editorApp) strField(e *ble.Expanded, key, label string) {
+	a.inspectorField(e, key, label, "string", 0, 0)
 }
 
-func (a *editorApp) colorField(c *ui.Context, e *ble.Expanded, key, label string) {
-	a.inspectorField(c, e, key, label, "color", 0, 0)
+func (a *editorApp) colorField(e *ble.Expanded, key, label string) {
+	a.inspectorField(e, key, label, "color", 0, 0)
 }
 
-func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
+func (a *editorApp) nodeInspector(e *ble.Expanded) {
 	s := a.cv
 	n := e.Node
+	cur := a.current(e)
 
-	a.layerHeader(c, e)
-	a.fieldLegend(c)
-	a.alignmentSection(c)
+	a.layerHeader(e)
+	a.fieldLegend()
+	a.alignmentSection()
 
 	if ref, path := s.RefOwner(e); ref != nil {
-		components.Text(c, "◇ Instance of "+ref.Str("ref")).Wrap()
+		components.Text("◇ Instance of " + ref.Str("ref"))
 		if path != "" {
-			components.Text(c, "Descendant "+path+" — edits write overrides").Wrap()
+			components.Text("Descendant " + path + " — edits write overrides")
 		}
 	}
-	a.slotSection(c, e)
+	a.slotSection(e)
 
 	if n.Type == "icon" {
-		a.iconPicker(c, e)
+		a.iconPicker(e)
 	}
 
-	a.frameThemeSection(c, []*ble.Expanded{e})
-	a.positionSection(c, e)
-	a.autoLayoutSection(c, e)
-	a.fillStrokeSection(c, e)
-	a.layerMetadataSection(c, e)
-	a.effectsSection(c, e)
-	a.appearanceSection(c, e)
+	a.frameThemeSection([]*ble.Expanded{e})
+	a.positionSection(e)
+	a.autoLayoutSection(e)
+	a.fillStrokeSection(e)
+	a.layerMetadataSection(e)
+	a.effectsSection(e)
+	a.appearanceSection(e)
 	if len(e.Children) > 0 {
-		a.selectionColorsSection(c, []*ble.Expanded{e})
+		a.selectionColorsSection([]*ble.Expanded{e})
 	}
 
 	if n.Type == "text" || n.Type == "note" {
-		inspectorSection(c, "Typography", func() {
-			a.strField(c, e, "content", "Content")
-			a.inspectorField(c, e, "fontFamily", "Font", "font", 0, 0)
-			a.missingFontNote(c, e)
-			ui.Row(c).FillWidth().Gap(8).Children(func() {
-				a.numField(c, e, "fontSize", "Size", 1, 400)
-				a.numField(c, e, "fontWeight", "Weight", 1, 1000)
+		inspectorSection("Typography", func() {
+			a.strField(e, "content", "Content")
+			a.inspectorField(e, "fontFamily", "Font", "font", 0, 0)
+			a.missingFontNote(e)
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+				a.numField(e, "fontSize", "Size", 1, 400)
+				a.numField(e, "fontWeight", "Weight", 1, 1000)
 			})
-			ui.Row(c).FillWidth().Gap(8).Children(func() {
-				a.numField(c, e, "lineHeight", "Line", 0, 10)
-				a.numField(c, e, "letterSpacing", "Spacing", -20, 100)
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+				a.numField(e, "lineHeight", "Line", 0, 10)
+				a.numField(e, "letterSpacing", "Spacing", -20, 100)
 			})
 			if n.Type == "note" {
-				a.colorField(c, e, "fill", "Color")
+				a.colorField(e, "fill", "Color")
 			}
-			a.strField(c, e, "fontStyle", "Style")
-			a.selectField(c, e, "textAlign", "Align", "left", []string{"left", "center", "right", "justify"})
-			a.selectField(c, e, "textGrowth", "Resize", "auto", []string{"auto", "fixed-width", "fixed-width-height"})
+			a.strField(e, "fontStyle", "Style")
+			a.selectField(e, "textAlign", "Align", "left", []string{"left", "center", "right", "justify"})
+			a.selectField(e, "textGrowth", "Resize", "auto", []string{"auto", "fixed-width", "fixed-width-height"})
 		})
 	}
 	if n.Type == "note" {
-		a.colorField(c, e, "color", "Note color")
+		a.colorField(e, "color", "Note color")
 	}
 	if n.Type == "polygon" {
-		fieldRow(c, func() { a.numField(c, e, "polygonCount", "Sides", 3, 24) })
+		fieldRow(func() { a.numField(e, "polygonCount", "Sides", 3, 24) })
 	}
 	if n.Type == "path" {
-		components.Button(c, "Edit points", components.ButtonSecondary).OnClick(func() { s.enterPathEdit(e) })
+		components.Button("Edit points", components.ButtonSecondary).OnClick(func() { s.enterPathEdit(e) })
 	}
 
 	// browser node: persisted live-page state + live window
 	if n.Type == "browser" {
-		components.Text(c, "Browser").FontWeight(500)
-		a.strField(c, e, "url", "URL")
-		fieldRow(c, func() { a.numField(c, e, "zoom", "Zoom", 0.25, 4) })
-		ui.Row(c).Gap(4).Children(func() {
+		components.Text("Browser").Style(style.FontWeight(500))
+		a.strField(e, "url", "URL")
+		fieldRow(func() { a.numField(e, "zoom", "Zoom", 0.25, 4) })
+		ui.Row().Style(style.Gap(4)).Children(func() {
 			for _, d := range [][3]float64{{1280, 800, 0}, {768, 1024, 0}, {390, 844, 0}} {
 				label := map[float64]string{1280: "Desktop", 768: "Tablet", 390: "Phone"}[d[0]]
 				w, h := d[0], d[1]
-				components.Button(c.Key("dev-"+label), label, components.ButtonSecondary).OnClick(func() {
-					s.SetBrowserDevice(e, w, h)
+				components.Button(label, components.ButtonSecondary).Key("dev-" + label).OnClick(func() {
+					s.SetBrowserDevice(cur(), w, h)
 				})
 			}
 		})
-		components.Button(c, "Open live view", components.ButtonSecondary).OnClick(func() {
-			s.OpenBrowserWindow(e)
+		components.Button("Open live view", components.ButtonSecondary).OnClick(func() {
+			s.OpenBrowserWindow(cur())
 		})
-		if p := s.BrowserPage(e); p != nil {
-			components.Button(c, "Import page as layers", components.ButtonSecondary).OnClick(func() {
-				a.importNodePage(p, e)
+		ui.Show(live(func() bool { return s.BrowserPage(cur()) != nil }), func() {
+			components.Button("Import page as layers", components.ButtonSecondary).OnClick(func() {
+				if e := cur(); e != nil {
+					a.importNodePage(s.BrowserPage(e), e)
+				}
 			})
-			components.Text(c, "Live: "+p.URL()).Wrap()
-		}
+			ui.Text(live(func() string {
+				if p := s.BrowserPage(cur()); p != nil {
+					return "Live: " + p.URL()
+				}
+				return ""
+			}))
+		})
 	}
 
 	// script node: typed inputs, errors, convert
 	if n.Type == "script" {
-		components.Text(c, "Script").FontWeight(500)
-		a.strField(c, e, "scriptUri", "File")
-		r := s.Doc.RunScript(n, s.Measurer())
-		if r.Err != nil {
-			components.Text(c, "Error: "+r.Err.Error()).Wrap()
-		}
-		for _, in := range r.Inputs {
-			cur, _ := n.Get("inputs")
-			m, _ := cur.(map[string]any)
-			v := in.Def
-			if m != nil {
-				if x, ok := m[in.Name]; ok {
-					v = x
-				}
-			}
-			setInput := func(x any) {
-				_ = s.WS.EditSimple("Set input", func(_ *ble.Document) {
-					mm := map[string]any{}
-					for k, val := range m {
-						mm[k] = val
-					}
-					mm[in.Name] = x
-					n.Set("inputs", mm)
-				})
-			}
-			switch in.Type {
-			case "number":
-				f, _ := v.(float64)
-				ui.NumberInput(c.Key("si-"+in.Name), &f, -1e9, 1e9, 1).OnChange(func() { setInput(f) })
-			case "boolean":
-				b, _ := v.(bool)
-				ui.Checkbox(c.Key("si-"+in.Name), &b, in.Name).OnChange(func() { setInput(b) })
-			default:
-				str, _ := v.(string)
-				ui.TextInput(c.Key("si-"+in.Name), &str).Placeholder(in.Name).OnChange(func() { setInput(str) })
-			}
-			if in.Desc != "" {
-				components.Text(c, in.Name+" — "+in.Desc).Wrap()
-			}
-		}
-		components.Button(c, "Convert to layers", components.ButtonSecondary).OnClick(func() {
-			if err := s.WS.ConvertScript(e.Node, s.Measurer()); err != nil {
+		components.Text("Script").Style(style.FontWeight(500))
+		a.strField(e, "scriptUri", "File")
+		ui.DynamicOn(live(func() string { return a.scriptSignature(cur()) }), func(string) { a.scriptInputs(cur) })
+		components.Button("Convert to layers", components.ButtonSecondary).OnClick(func() {
+			if err := s.WS.ConvertScript(cur().Node, s.Measurer()); err != nil {
 				s.Status = err.Error()
 			}
 		})
 	}
 
-	inspectorSection(c, "Actions", func() {
+	inspectorSection("Actions", func() {
 		if n.Type != "frame" && n.Type != "group" {
-			clip := n.BoolOr("clip", false)
-			ui.Checkbox(c, &clip, "Clip content").OnChange(func() {
-				a.showError(s.editProps("Set clip", e, func() { s.setProp(e, "clip", clip) }))
+			clip := bound(func() bool { return cur().Node.BoolOr("clip", false) }, func(v bool) {
+				e := cur()
+				a.showError(s.editProps("Set clip", e, func() { s.setProp(e, "clip", v) }))
+			})
+			ui.Checkbox(clip, "Clip content")
+		}
+		enabled := bound(func() bool { return cur().Node.BoolOr("enabled", true) }, func(v bool) {
+			e := cur()
+			a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", v) }))
+		})
+		ui.Checkbox(enabled, "Visible")
+		a.multiActions()
+	})
+}
+
+// scriptSignature is what a script node's input fields are built from: the
+// script's error and the names and types of its inputs.
+func (a *editorApp) scriptSignature(e *ble.Expanded) string {
+	if e == nil {
+		return ""
+	}
+	r := a.cv.Doc.RunScript(e.Node, a.cv.Measurer())
+	sig := ""
+	if r.Err != nil {
+		sig = r.Err.Error()
+	}
+	for _, in := range r.Inputs {
+		sig += "\x00" + in.Name + "\x00" + in.Type + "\x00" + in.Desc
+	}
+	return sig
+}
+
+// scriptInputs is the fields of a script node's inputs, and the error that
+// stops it.
+func (a *editorApp) scriptInputs(cur func() *ble.Expanded) {
+	s := a.cv
+	r := s.Doc.RunScript(cur().Node, s.Measurer())
+	if r.Err != nil {
+		components.Text("Error: " + r.Err.Error())
+	}
+	for _, in := range r.Inputs {
+		value := func() any {
+			if e := cur(); e != nil {
+				raw, _ := e.Node.Get("inputs")
+				if values, ok := raw.(map[string]any); ok {
+					if x, ok := values[in.Name]; ok {
+						return x
+					}
+				}
+			}
+			return in.Def
+		}
+		setInput := func(x any) {
+			e := cur()
+			if e == nil {
+				return
+			}
+			_ = s.WS.EditSimple("Set input", func(_ *ble.Document) {
+				mm := map[string]any{}
+				raw, _ := e.Node.Get("inputs")
+				m, _ := raw.(map[string]any)
+				for k, val := range m {
+					mm[k] = val
+				}
+				mm[in.Name] = x
+				e.Node.Set("inputs", mm)
 			})
 		}
-		enabled := n.BoolOr("enabled", true)
-		ui.Checkbox(c, &enabled, "Visible").OnChange(func() {
-			a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", enabled) }))
-		})
-		a.multiActions(c)
-	})
+		switch in.Type {
+		case "number":
+			ui.NumberInput(bound(func() float64 { f, _ := value().(float64); return f }, func(v float64) { setInput(v) }), -1e9, 1e9, 1).Key("si-" + in.Name)
+		case "boolean":
+			ui.Checkbox(bound(func() bool { b, _ := value().(bool); return b }, func(v bool) { setInput(v) }), in.Name).Key("si-" + in.Name)
+		default:
+			ui.TextInput(bound(func() string { str, _ := value().(string); return str }, func(v string) { setInput(v) })).Placeholder(in.Name).Key("si-" + in.Name)
+		}
+		if in.Desc != "" {
+			components.Text(in.Name + " — " + in.Desc)
+		}
+	}
 }
 
 // exportButtons offers per-format export of the current selection.
@@ -1342,11 +1611,9 @@ func (a *editorApp) nodeInspector(c *ui.Context, e *ble.Expanded) {
 // document or code, and as a library.
 func (a *editorApp) exportMenu(m *ui.Menu) {
 	s := a.cv
-	if m.Item("Export token JSON…").Chosen() {
-		a.beginTokenExport()
-	}
+	m.Item("Export token JSON…").OnClick(act(a.beginTokenExport))
 	export := func(m *ui.Menu, label, def string, fn func(string) error) {
-		if m.Item(label).Chosen() {
+		m.Item(label).OnClick(func() {
 			go func() {
 				defer errorreport.RecoverAndRepanicWithTags("editorApp.exportMenu", "editor")
 				path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: label, DefaultPath: def})
@@ -1356,7 +1623,7 @@ func (a *editorApp) exportMenu(m *ui.Menu) {
 					}
 				}
 			}()
-		}
+		})
 	}
 	export(m, "Export PNG", "export.png", func(p string) error { return s.ExportImage(p, 2) })
 	export(m, "Export JPEG", "export.jpg", func(p string) error { return s.ExportImage(p, 2) })
@@ -1374,9 +1641,7 @@ func (a *editorApp) exportMenu(m *ui.Menu) {
 	export(m, "Export slides as PDF", "slides.pdf", func(p string) error { return s.ExportSlidesPDF(p, 2) })
 	export(m, "Export slides ZIP", "slides.zip", func(p string) error { return s.ExportSlides(p, 2) })
 	m.Separator()
-	if m.Item("Save copy as .lib.ble").Chosen() {
-		a.saveLibrary()
-	}
+	m.Item("Save copy as .lib.ble").OnClick(act(a.saveLibrary))
 }
 
 // htmlExportMenu lists the HTML export choices: plain CSS or Tailwind, as one
@@ -1398,42 +1663,40 @@ func (a *editorApp) htmlExportMenu(m *ui.Menu) {
 		{"React file…", markup.Options{Mode: markup.ModeReact, Scaffold: markup.ScaffoldSingle}},
 		{"Tailwind React file…", markup.Options{Mode: markup.ModeReactTailwind, Scaffold: markup.ScaffoldSingle}},
 	} {
-		if !m.Item(c.label).Chosen() {
-			continue
-		}
 		opts := c.opts
 		opts.Assets = assets
-		go func() {
-			defer errorreport.RecoverAndRepanicWithTags("editorApp.htmlExportMenu", "editor")
-			var path string
-			var err error
-			if opts.Scaffold == markup.ScaffoldProject {
-				var paths []string
-				paths, err = mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Choose export folder", Directory: true})
-				if len(paths) > 0 {
-					path = paths[0]
-				}
-			} else {
-				title, name := "Export HTML", "export.html"
-				if markup.IsReactMode(opts.Mode) {
-					title, name = "Export React", "export.tsx"
-				}
-				path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Title: title, DefaultPath: name})
-			}
-			if err == nil && path != "" {
-				if _, err = s.ExportHTMLAs(path, opts); err != nil {
-					reportError(err)
-				}
-			}
-		}()
+		m.Item(c.label).OnClick(func() { go a.exportHTML(opts) })
 	}
 	m.Separator()
 	label := "Images: embedded in the page"
 	if s.HTMLFiles {
 		label = "Images: copied to assets/"
 	}
-	if m.Item(label).Chosen() {
-		s.HTMLFiles = !s.HTMLFiles
+	m.Item(label).OnClick(act(func() { s.HTMLFiles = !s.HTMLFiles }))
+}
+
+// exportHTML asks where to write the design as HTML or React and writes it.
+func (a *editorApp) exportHTML(opts markup.Options) {
+	defer errorreport.RecoverAndRepanicWithTags("editorApp.htmlExportMenu", "editor")
+	var path string
+	var err error
+	if opts.Scaffold == markup.ScaffoldProject {
+		var paths []string
+		paths, err = mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Choose export folder", Directory: true})
+		if len(paths) > 0 {
+			path = paths[0]
+		}
+	} else {
+		title, name := "Export HTML", "export.html"
+		if markup.IsReactMode(opts.Mode) {
+			title, name = "Export React", "export.tsx"
+		}
+		path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Title: title, DefaultPath: name})
+	}
+	if err == nil && path != "" {
+		if _, err = a.cv.ExportHTMLAs(path, opts); err != nil {
+			reportError(err)
+		}
 	}
 }
 
@@ -1441,19 +1704,17 @@ func (a *editorApp) htmlExportMenu(m *ui.Menu) {
 // design.
 func (a *editorApp) importMenu(m *ui.Menu) {
 	s := a.cv
-	if m.Item("Import token JSON…").Chosen() {
-		a.chooseTokenImport()
-	}
+	m.Item("Import token JSON…").OnClick(act(a.chooseTokenImport))
 	pick := func(label string, exts []string, fn func(string) error) {
-		if m.Item(label).Chosen() {
+		m.Item(label).OnClick(func() {
 			go func() {
 				defer errorreport.RecoverAndRepanicWithTags("editorApp.importMenu", "editor")
 				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: label, Filters: []mygo.FileFilter{{Name: label, Extensions: exts}}})
 				if err == nil && len(paths) > 0 {
-					a.win.Update(func() { reportError(fn(paths[0])) })
+					update(a.win, func() { reportError(fn(paths[0])) })
 				}
 			}()
-		}
+		})
 	}
 	pick("Import image…", []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}, s.ImportImageFile)
 	pick("Import SVG…", []string{"svg"}, s.ImportSVGFile)

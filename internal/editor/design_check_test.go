@@ -9,8 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 // checkFixture opens the Romlin design, with a copied colour and a missing
@@ -133,8 +131,8 @@ func TestChecksListAFrameOverlappingTwoOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &editorApp{doc: &harnessDocument{}, cv: newCanvas(doc), inspectorTab: "Design"}
-	tt := ui.NewTester(a.view, 1440, 900)
-	tt.Frame()
+	tt := newTester(a.view, 1440, 900)
+	settle(tt)
 	for _, want := range []string{"Warnings", "(wide) overlaps", "(left) at x=10", "(right) at x=200"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q in %v", want, tt.Texts())

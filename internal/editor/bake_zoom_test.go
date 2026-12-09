@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -18,15 +19,15 @@ func paintAtZoom(t *testing.T, doc *ble.Document, zoom float64, baked bool) *ima
 	laid := doc.Layout(ble.EstimateMeasurer{})
 	boxes, roots := laid.Boxes, laid.Roots
 	view := ble.Rect{X: 20 / zoom, Y: 10 / zoom, W: 600 / zoom, H: 500 / zoom}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(600).Height(500).Draw(func(p *ui.Painter, _ ui.Rect) {
+	tt := ui.NewTester(func() {
+		ui.Box().Style(style.Width(600), style.Height(500)).Draw(func(p *ui.Painter, _ ui.Rect) {
 			if baked {
-				p.Transform(ui.Translation(-20, -10), 0, 0, func() {
+				p.Transform(ui.Translation(-20, -10).Around(0, 0), func() {
 					render.DrawScaled(doc, p, boxes, roots, render.Measurer{Painter: p}, render.NewImageCache(), zoom, &view, true)
 				})
 				return
 			}
-			p.Transform(ui.Scaling(float32(zoom), float32(zoom)).Then(ui.Translation(-20, -10)), 0, 0, func() {
+			p.Transform(ui.Scaling(float32(zoom), float32(zoom)).Then(ui.Translation(-20, -10)).Around(0, 0), func() {
 				render.DrawVisible(doc, p, boxes, roots, render.Measurer{Painter: p}, render.NewImageCache(), zoom, &view)
 			})
 		})
@@ -93,8 +94,8 @@ func TestZoomedOutTextStaysInItsBox(t *testing.T) {
 	laid := doc.Layout(ble.EstimateMeasurer{})
 	boxes, roots := laid.Boxes, laid.Roots
 	view := ble.Rect{W: 600 / zoom, H: 500 / zoom}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(600).Height(500).Draw(func(p *ui.Painter, _ ui.Rect) {
+	tt := ui.NewTester(func() {
+		ui.Box().Style(style.Width(600), style.Height(500)).Draw(func(p *ui.Painter, _ ui.Rect) {
 			render.DrawScaled(doc, p, boxes, roots, render.Measurer{Painter: p}, render.NewImageCache(), zoom, &view, true)
 		})
 	}, 600, 500)
@@ -127,9 +128,9 @@ func paintSceneAt(t *testing.T, doc *ble.Document, zoom, panX float64) *image.RG
 	t.Helper()
 	s := newCanvas(doc)
 	s.zoom, s.panX, s.panY = zoom, panX, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(400).Height(100).Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(r, ui.RGB(255, 255, 255), 0)
+	tt := ui.NewTester(func() {
+		ui.Box().Style(style.Width(400), style.Height(100)).Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(r, style.RGB(255, 255, 255), 0)
 			s.paintScene(p, r)
 		})
 	}, 400, 100)

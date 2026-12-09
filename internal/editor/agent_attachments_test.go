@@ -12,8 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 func writeAttachmentFile(t *testing.T, name string, data []byte) string {
@@ -48,17 +46,17 @@ func TestAgentComposerAcceptsDroppedFilesAndRejectsBinary(t *testing.T) {
 	shot := writeAttachmentFile(t, "ref.png", pngBytes(t))
 	blob := writeAttachmentFile(t, "data.bin", []byte("abc\x00def"))
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
-	tt.Frame()
+	tt := newTester(func() { a.agentView() }, 320, 900)
+	settle(tt)
 	// Anywhere on the panel attaches, so a file meant for the agent never lands on the canvas.
-	if !tt.DropFiles(160, 100, notes) {
+	if !tt.DropFiles(pt(160, 100), notes) {
 		t.Fatal("the transcript did not take the drop")
 	}
-	tt.Frame()
-	if !tt.DropFiles(160, 780, notes, source, shot, blob) {
+	settle(tt)
+	if !tt.DropFiles(pt(160, 780), notes, source, shot, blob) {
 		t.Fatal("the composer did not take the drop")
 	}
-	tt.Frame()
+	settle(tt)
 	for _, name := range []string{"notes.md", "main.zig", "ref.png"} {
 		if !tt.HasText(name) {
 			t.Fatalf("%s not listed", name)
@@ -188,8 +186,8 @@ func TestPastedDataThatIsNotAnImageIsRefused(t *testing.T) {
 
 func TestAgentComposerKeepsFocusWhenAnAttachmentIsAdded(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
-	tt.Frame()
+	tt := newTester(func() { a.agentView() }, 320, 900)
+	settle(tt)
 	if err := tt.Click("Message to agent"); err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +195,7 @@ func TestAgentComposerKeepsFocusWhenAnAttachmentIsAdded(t *testing.T) {
 	// A pasted image lands as a row above the prompt card.
 	pasteImage(&a.agent, pngBytes(t))
 	t.Cleanup(func() { discardPasted(a.agent.attachments) })
-	tt.Frame()
+	settle(tt)
 	if !tt.Focused("Message to agent") {
 		t.Fatal("the prompt lost the keyboard focus")
 	}
@@ -207,7 +205,7 @@ func TestAgentComposerKeepsFocusWhenAnAttachmentIsAdded(t *testing.T) {
 	}
 	// So does a notice, as when a pasted file is refused.
 	a.agent.notice = "data.bin is not a text file or image"
-	tt.Frame()
+	settle(tt)
 	if !tt.Focused("Message to agent") {
 		t.Fatal("a notice took the keyboard focus from the prompt")
 	}

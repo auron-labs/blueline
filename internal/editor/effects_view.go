@@ -11,6 +11,7 @@ import (
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -59,122 +60,168 @@ func (cv *canvas) setEffect(e *ble.Expanded, label string, effect any) {
 	cv.setListProp(e, "effect", label, effect)
 }
 
-func (a *editorApp) effectSection(c *ui.Context, e *ble.Expanded) {
+// effectStructure is what the Effects section is built around: the chosen
+// effect, the kind and state of each, and which fields of the chosen one are
+// bound to tokens. Edits to values leave it alone, so a field keeps the focus
+// while it is typed in.
+type effectStructure struct {
+	focus         int
+	rows, details string
+}
+
+func (a *editorApp) effectStructure(e *ble.Expanded) effectStructure {
 	s := a.cv
+	e = a.fresh(e)
 	s.effectFocusFor(e)
 	effects := ble.EffectList(e.Node.Value("effect"))
-	ui.Column(c.Key("effects-" + e.Path())).FillWidth().Gap(12).Children(func() {
-		for i := range effects {
-			a.effectRow(c, e, effects, i)
+	var rows strings.Builder
+	for _, effect := range effects {
+		fmt.Fprintf(&rows, "%s,%t;", ble.EffectKind(effect), ble.EffectEnabled(effect))
+	}
+	var details strings.Builder
+	if len(effects) > 0 {
+		m, _ := effects[s.effectFocus.index].(map[string]any)
+		offset, _ := m["offset"].(map[string]any)
+		for _, raw := range []any{m["radius"], offset["x"], offset["y"], m["blur"], m["spread"]} {
+			_, bound := ble.VarName(raw)
+			fmt.Fprintf(&details, "%t,", bound)
 		}
-		if len(effects) > 0 {
-			a.effectDetail(c, e, s.effectFocus.index)
-		}
+	}
+	return effectStructure{focus: s.effectFocus.index, rows: rows.String(), details: details.String()}
+}
+
+// effectAt is effect i of e as the design has it now, nil once it is gone.
+func (a *editorApp) effectAt(e *ble.Expanded, i int) any {
+	effects := ble.EffectList(a.fresh(e).Node.Value("effect"))
+	if i >= len(effects) {
+		return nil
+	}
+	return effects[i]
+}
+
+func (a *editorApp) effectSection(e *ble.Expanded) {
+	ui.Column().Key("effects-"+e.Path()).Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+		ui.DynamicOn(live(func() effectStructure { return a.effectStructure(e) }), func(st effectStructure) {
+			effects := ble.EffectList(a.fresh(e).Node.Value("effect"))
+			for i := range effects {
+				a.effectRow(e, len(effects), i, st.focus)
+			}
+			if len(effects) > 0 {
+				a.effectDetail(e, st.focus)
+			}
+		})
 	})
 }
 
 // addEffectButton is the section header's button that offers the kinds of
 // effect to add.
-func (a *editorApp) addEffectButton(c *ui.Context, e *ble.Expanded) {
+func (a *editorApp) addEffectButton(e *ble.Expanded) {
 	s := a.cv
-	components.IconButton(c, lucide.Plus(), "Add effect", components.IconButtonCompact).TextColor(appPalette(c).tertiary).PopoverMenuButton(func(m *ui.Menu) {
+	components.IconButton(lucide.Plus(), "Add effect", components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).PopoverMenuButton(func(m *ui.Menu) {
 		for _, choice := range effectChoices {
-			if m.Item(choice.label).Chosen() {
+			m.Item(choice.label).OnClick(act(func() {
+				e := a.fresh(e)
 				s.effectFocus.index = len(ble.EffectList(e.Node.Value("effect")))
 				s.setEffect(e, "Add effect", ble.AddEffect(e.Node.Value("effect"), ble.NewEffect(choice.kind)))
-			}
+			}))
 		}
 	})
 }
 
-func (a *editorApp) effectRow(c *ui.Context, e *ble.Expanded, effects []any, i int) {
+func (a *editorApp) effectRow(e *ble.Expanded, n, i, focus int) {
 	s := a.cv
-	p := appPalette(c)
-	effect := effects[i]
+	p := appPalette()
+	effect := a.effectAt(e, i)
 	enabled := ble.EffectEnabled(effect)
-	cell := inspectorCell(c, fmt.Sprintf("effect-%s-%d", e.Path(), i), colorRowHigh).FillWidth().Padding(0, 4, 0, 8).Gap(4)
-	if i == s.effectFocus.index {
-		cell.Border(1, p.accent)
+	cell := inspectorCell(fmt.Sprintf("effect-%s-%d", e.Path(), i), colorRowHigh).Style(style.Width(style.Fill), style.Padding(0, 4, 0, 8), style.Gap(4))
+	if i == focus {
+		cell.Style(style.BorderWidth(1), style.BorderColor(p.accent))
 	}
 	cell.Children(func() {
-		pick := components.Button(c, "", components.ButtonGhost).Label(fmt.Sprintf("Select effect %d, %s", i+1, effectLabel(effect))).Grow(1).MinWidth(0).Padding(0).Height(colorRowHigh - 2)
+		pick := components.Button("", components.ButtonGhost).Label(fmt.Sprintf("Select effect %d, %s", i+1, effectLabel(effect))).Style(style.Grow(1), style.MinWidth(0), style.Padding(0), style.Height(colorRowHigh-2))
 		pick.Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Icon(c, lucide.Sparkles()).Size(16, 16).TextColor(p.muted)
-				components.Text(c, effectLabel(effect)).Grow(1).MinWidth(0).SingleLine()
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
+				components.Icon(lucide.Sparkles()).Style(style.Width(16), style.Height(16), style.TextColor(p.muted))
+				components.Text(effectLabel(effect)).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 			})
 		})
 		if !enabled {
-			pick.Opacity(0.5)
+			pick.Style(style.Opacity(0.5))
 		}
-		if pick.Clicked() {
+		pick.OnClick(func() {
 			s.effectFocus = effectFocus{path: e.Path(), index: i}
-		}
+		})
 		eye, label := lucide.Eye(), fmt.Sprintf("Hide effect %d", i+1)
 		if !enabled {
 			eye, label = lucide.EyeOff(), fmt.Sprintf("Show effect %d", i+1)
 		}
-		components.IconButton(c, eye, label, components.IconButtonCompact).OnClick(func() {
-			s.setEffect(e, "Toggle effect", ble.SetEffectEnabled(e.Node.Value("effect"), i, !enabled))
+		components.IconButton(eye, label, components.IconButtonCompact).OnClick(func() {
+			e := a.fresh(e)
+			s.setEffect(e, "Toggle effect", ble.SetEffectEnabled(e.Node.Value("effect"), i, !ble.EffectEnabled(a.effectAt(e, i))))
 		})
-		rowActions(c, cell, 28, func() {
-			components.IconButton(c, lucide.X(), fmt.Sprintf("Remove effect %d", i+1), components.IconButtonCompact).OnClick(func() {
+		rowActions(cell, 28, func() {
+			components.IconButton(lucide.X(), fmt.Sprintf("Remove effect %d", i+1), components.IconButtonCompact).OnClick(func() {
+				e := a.fresh(e)
 				if i < s.effectFocus.index {
 					s.effectFocus.index--
 				}
-				s.effectFocus.index = max(0, min(s.effectFocus.index, len(effects)-2))
+				s.effectFocus.index = max(0, min(s.effectFocus.index, n-2))
 				s.setEffect(e, "Remove effect", ble.RemoveEffect(e.Node.Value("effect"), i))
 			})
 		})
 	})
 }
 
-func (a *editorApp) effectDetail(c *ui.Context, e *ble.Expanded, i int) {
+func (a *editorApp) effectDetail(e *ble.Expanded, i int) {
 	s := a.cv
-	value := e.Node.Value("effect")
-	effect := ble.EffectList(value)[i]
-	m, _ := effect.(map[string]any)
-	kind := ble.EffectKind(effect)
+	value := func() any { return a.fresh(e).Node.Value("effect") }
+	effect := func() any { return a.effectAt(e, i) }
+	fields := func() map[string]any { m, _ := effect().(map[string]any); return m }
+	kind := ble.EffectKind(effect())
 	key := fmt.Sprintf("%s-%d", e.Path(), i)
-	edit := func(label string, next any) { s.setEffect(e, label, next) }
+	edit := func(label string, next any) { s.setEffect(a.fresh(e), label, next) }
 	// typed edits to one field merge into a single undo step
 	typed := func(label string, next any) {
 		s.WS.Coalesce("effect:" + label + ":" + key)
 		edit(label, next)
 	}
 
-	ui.Column(c.Key("effect-detail-" + key)).FillWidth().Gap(8).Children(func() {
+	ui.Column().Key("effect-detail-"+key).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 		if kind == ble.EffectShader {
-			components.Text(c, "Shader effect").TextColor(appPalette(c).muted)
+			components.Text("Shader effect").Style(style.TextColor(appPalette().muted))
 			return
 		}
 		labels := make([]string, len(effectChoices))
-		current := ""
 		for n, choice := range effectChoices {
 			labels[n] = choice.label
-			if choice.kind == kind {
-				current = choice.label
-			}
 		}
-		ui.Select(c.Key("effect-type-"+key), &current, labels).Label("Effect type").FillWidth().Height(cellHeight).Background(appPalette(c).bg).OnChange(func() {
+		current := bound(func() string {
 			for _, choice := range effectChoices {
-				if choice.label == current && choice.kind != kind {
-					edit("Change effect type", ble.ReplaceEffect(value, i, ble.ConvertEffect(effect, choice.kind)))
+				if choice.kind == ble.EffectKind(effect()) {
+					return choice.label
+				}
+			}
+			return ""
+		}, func(label string) {
+			for _, choice := range effectChoices {
+				if choice.label == label && choice.kind != ble.EffectKind(effect()) {
+					edit("Change effect type", ble.ReplaceEffect(value(), i, ble.ConvertEffect(effect(), choice.kind)))
 				}
 			}
 		})
+		ui.Select(current, labels).Key("effect-type-"+key).Label("Effect type").Style(style.Width(style.Fill), style.Height(cellHeight), style.Background(appPalette().bg))
 
 		if !ble.IsShadowKind(kind) {
-			fieldRow(c, func() {
-				a.effectNumber(c, e, key+"-radius", "Radius", m["radius"], 0, 500, func(v float64) {
-					typed("Set blur radius", ble.UpdateEffect(value, i, func(p map[string]any) { p["radius"] = v }))
+			fieldRow(func() {
+				a.effectNumber(e, key+"-radius", "Radius", func() any { return fields()["radius"] }, 0, 500, func(v float64) {
+					typed("Set blur radius", ble.UpdateEffect(value(), i, func(p map[string]any) { p["radius"] = v }))
 				})
 			})
 			return
 		}
-		offset, _ := m["offset"].(map[string]any)
+		offset := func() map[string]any { o, _ := fields()["offset"].(map[string]any); return o }
 		setOffset := func(axis string, v float64) any {
-			return ble.UpdateEffect(value, i, func(p map[string]any) {
+			return ble.UpdateEffect(value(), i, func(p map[string]any) {
 				o, _ := p["offset"].(map[string]any)
 				if o == nil {
 					o = map[string]any{"x": 0.0, "y": 0.0}
@@ -183,40 +230,42 @@ func (a *editorApp) effectDetail(c *ui.Context, e *ble.Expanded, i int) {
 				p["offset"] = o
 			})
 		}
-		fieldRow(c, func() {
-			a.effectNumber(c, e, key+"-x", "X", offset["x"], -1e4, 1e4, func(v float64) { typed("Set shadow X", setOffset("x", v)) })
-			a.effectNumber(c, e, key+"-y", "Y", offset["y"], -1e4, 1e4, func(v float64) { typed("Set shadow Y", setOffset("y", v)) })
+		fieldRow(func() {
+			a.effectNumber(e, key+"-x", "X", func() any { return offset()["x"] }, -1e4, 1e4, func(v float64) { typed("Set shadow X", setOffset("x", v)) })
+			a.effectNumber(e, key+"-y", "Y", func() any { return offset()["y"] }, -1e4, 1e4, func(v float64) { typed("Set shadow Y", setOffset("y", v)) })
 		})
-		fieldRow(c, func() {
-			a.effectNumber(c, e, key+"-blur", "Blur", m["blur"], 0, 500, func(v float64) {
-				typed("Set shadow blur", ble.UpdateEffect(value, i, func(p map[string]any) { p["blur"] = v }))
+		fieldRow(func() {
+			a.effectNumber(e, key+"-blur", "Blur", func() any { return fields()["blur"] }, 0, 500, func(v float64) {
+				typed("Set shadow blur", ble.UpdateEffect(value(), i, func(p map[string]any) { p["blur"] = v }))
 			})
-			a.effectNumber(c, e, key+"-spread", "Spread", m["spread"], -1e4, 1e4, func(v float64) {
-				typed("Set shadow spread", ble.UpdateEffect(value, i, func(p map[string]any) { p["spread"] = v }))
+			a.effectNumber(e, key+"-spread", "Spread", func() any { return fields()["spread"] }, -1e4, 1e4, func(v float64) {
+				typed("Set shadow spread", ble.UpdateEffect(value(), i, func(p map[string]any) { p["spread"] = v }))
 			})
 		})
-		color := m["color"]
-		if color == nil {
-			color = "#00000040"
+		color := func() any {
+			if c := fields()["color"]; c != nil {
+				return c
+			}
+			return "#00000040"
 		}
-		a.paintColorField(c, e, "effect-color-"+key, "Shadow color", color, func(v any) {
-			edit("Set shadow color", ble.UpdateEffect(value, i, func(p map[string]any) { p["color"] = v }))
+		a.paintColorField(e, "effect-color-"+key, "Shadow color", color, func(v any) {
+			edit("Set shadow color", ble.UpdateEffect(value(), i, func(p map[string]any) { p["color"] = v }))
 		})
 	})
 }
 
 // effectNumber edits a number of an effect, showing the token a bound value
 // comes from; typing writes a literal.
-func (a *editorApp) effectNumber(c *ui.Context, e *ble.Expanded, key, label string, raw any, lo, hi float64, set func(float64)) {
+func (a *editorApp) effectNumber(e *ble.Expanded, key, label string, raw func() any, lo, hi float64, set func(float64)) {
 	s := a.cv
-	name, bound := ble.VarName(raw)
-	resolved, _ := s.Doc.Eval(raw, s.Doc.ThemeAt(e))
-	val, _ := ble.Number(resolved)
 	var tooltip func(cell ui.Element)
-	if bound {
+	if name, bound := ble.VarName(raw()); bound {
 		tooltip = func(cell ui.Element) { cell.Tooltip("$" + name) }
 	}
-	if numberCell(c, key, label, &val, numberOptions{Name: "Effect " + strings.ToLower(label), Lo: lo, Hi: hi, Step: 1}, tooltip) {
-		set(val)
+	value := func() float64 {
+		resolved, _ := s.Doc.Eval(raw(), s.Doc.ThemeAt(a.fresh(e)))
+		v, _ := ble.Number(resolved)
+		return v
 	}
+	numberCell(key, label, value, set, numberOptions{Name: "Effect " + strings.ToLower(label), Lo: lo, Hi: hi, Step: 1}, tooltip)
 }

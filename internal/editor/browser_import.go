@@ -22,6 +22,7 @@ import (
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -34,7 +35,7 @@ func (a *editorApp) importPageContent(page *mygo.Page, rootExpr string, isPage b
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.importPageContent", "editor")
 		capture, err := toolhost.CaptureDOM(page, rootExpr, isPage, keep)
-		a.win.Update(func() {
+		update(a.win, func() {
 			if err == nil {
 				start := time.Now()
 				x, y := place()
@@ -56,7 +57,7 @@ func (a *editorApp) importFromPane(page *mygo.Page, rootExpr string, isPage bool
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.importFromPane", "editor")
 		lists, err := toolhost.FindRepeats(page, rootExpr)
-		a.win.Update(func() {
+		update(a.win, func() {
 			switch {
 			case err != nil:
 				done(err)
@@ -126,7 +127,7 @@ func groupDigits(n int) string {
 }
 
 // repeatChoiceBar asks how many items of each long repeated list to import.
-func (a *editorApp) repeatChoiceBar(c *ui.Context, p chromePalette) {
+func (a *editorApp) repeatChoiceBar(p chromePalette) {
 	b := &a.browser
 	r := b.repeats
 	options := make([]string, len(repeatKeepCounts))
@@ -141,16 +142,15 @@ func (a *editorApp) repeatChoiceBar(c *ui.Context, p chromePalette) {
 		}
 		r.importWith(keep)
 	}
-	ui.Row(c).FillWidth().Wrap().Gap(8).GapY(8).Padding(8, 12).AlignItems(ui.Center).
-		Background(p.raised).Border(1, p.border).Radius(6).Children(func() {
-		components.Text(c, r.summary()).Wrap().FontSize(12).TextColor(p.text).Grow(1).MinWidth(200)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Select(c.Key("browser-repeat-keep"), &r.keep, options).Label("Keep").Width(130).MinWidth(0).Height(30).Background(p.bg)
-			components.Button(c.Key("browser-repeat-import"), "Import", components.ButtonPrimary).Height(28).Padding(0, 16).
+	ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.GapY(8), style.Padding(8, 12), style.Align(style.Center), style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(6)).Children(func() {
+		components.Text(r.summary()).Style(style.FontSize(12), style.TextColor(p.text), style.Grow(1), style.MinWidth(200))
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Select(bound(func() string { return r.keep }, func(v string) { r.keep = v }), options).Key("browser-repeat-keep").Label("Keep").Style(style.Width(130), style.MinWidth(0), style.Height(30), style.Background(p.bg))
+			components.Button("Import", components.ButtonPrimary).Key("browser-repeat-import").Style(style.Height(28), style.Padding(0, 16)).
 				OnClick(func() { choose(repeatKeepCounts[slices.Index(options, r.keep)]) })
-			components.Button(c.Key("browser-repeat-all"), "Import all", components.ButtonSecondary).Height(28).Padding(0, 16).
+			components.Button("Import all", components.ButtonSecondary).Key("browser-repeat-all").Style(style.Height(28), style.Padding(0, 16)).
 				OnClick(func() { choose(0) })
-			components.Button(c.Key("browser-repeat-cancel"), "Cancel", components.ButtonGhost).Height(28).Padding(0, 12).
+			components.Button("Cancel", components.ButtonGhost).Key("browser-repeat-cancel").Style(style.Height(28), style.Padding(0, 12)).
 				OnClick(func() { choose(-1) })
 		})
 	})
@@ -198,7 +198,7 @@ func (a *editorApp) screenshotPage(scope toolhost.ShotScope, rootExpr string) {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.screenshotPage", "editor")
 		shot, err := page.Capture(context.Background(), scope, rootExpr)
-		a.win.Update(func() { b.importDone(a.placeShot(shot, err)) })
+		update(a.win, func() { b.importDone(a.placeShot(shot, err)) })
 	}()
 }
 
@@ -233,16 +233,16 @@ func (a *editorApp) startPick(forShot bool) {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.startPick", "editor")
 		picked, err := pickElement(ctx, page, token)
 		if !picked {
-			a.win.Update(func() { a.endPick(token, err) })
+			update(a.win, func() { a.endPick(token, err) })
 			return
 		}
 		if forShot {
 			shot, err := a.panePage().Capture(context.WithoutCancel(ctx), toolhost.ShotElement, fmt.Sprintf("window[%q].el", token))
 			forgetPick(page, token)
-			a.win.Update(func() { a.endPick(token, a.placeShot(shot, err)) }) //nolint:contextcheck // runs on the UI thread; the pick's ctx cannot cross
+			update(a.win, func() { a.endPick(token, a.placeShot(shot, err)) }) //nolint:contextcheck // runs on the UI thread; the pick's ctx cannot cross
 			return
 		}
-		a.win.Update(func() { //nolint:contextcheck // runs on the UI thread; the pick's ctx cannot cross
+		update(a.win, func() { //nolint:contextcheck // runs on the UI thread; the pick's ctx cannot cross
 			if b.pickToken != token || !b.picking {
 				go forgetPick(page, token)
 				return

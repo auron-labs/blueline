@@ -5,8 +5,6 @@ package editor
 import (
 	"blueline/internal/ble"
 	"fmt"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 const harnessIconsNode = "icon-selected"
@@ -39,7 +37,7 @@ func harnessIconsDocument(doc *ble.Document) {
 // selected and "arrow" typed into the picker search. The search results are
 // fixed so the view does not need the network; icon artwork is drawn only when
 // it is already loaded.
-func HarnessIcons(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessIcons(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessIconsDocument, func(cv *canvas) {
 		cv.Sel = []string{harnessIconsNode}
 	})
@@ -50,5 +48,5 @@ func HarnessIcons(fixtures string) (view func(*ui.Context), cleanup func(), err 
 	a.iconSearch = iconSearch{key: "lucide:arrow", names: []string{
 		"arrow-right", "arrow-left", "arrow-up", "arrow-down", "arrow-up-right", "arrow-down-left",
 	}}
-	return a.view, cleanup, nil
+	return inWindow(a.view), cleanup, nil
 }

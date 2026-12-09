@@ -8,12 +8,13 @@ import (
 	"os"
 	"path/filepath"
 
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
 // HarnessLayers builds the editor with a nested layer tree, a hidden layer and
 // a selected layer.
-func HarnessLayers(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
+func HarnessLayers(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -25,14 +26,14 @@ func HarnessLayers(fixtures string) (view func(*ui.Context), cleanup func(), err
 	doc.AddChild(detail, ble.NewNode("note-spacing", "rectangle", map[string]any{"name": "Note: spacing", "x": 100., "y": 8., "width": 80., "height": 40., "enabled": false}))
 	a.cv.InvalidateLayout()
 	a.cv.selectNodes([]string{"resume-card"})
-	return a.view, cleanup, nil
+	return inWindow(a.view), cleanup, nil
 }
 
 // HarnessComments builds the editor on the Comments tab with open and resolved
 // comments and a layer selected. With composing set, a new comment is being
 // written on it.
-func HarnessComments(composing bool) func(fixtures string) (view func(*ui.Context), cleanup func(), err error) {
-	return func(fixtures string) (func(*ui.Context), func(), error) {
+func HarnessComments(composing bool) func(fixtures string) (view func(), cleanup func(), err error) {
+	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessEditor(fixtures)
 		if err != nil {
 			return nil, nil, err
@@ -63,20 +64,20 @@ func HarnessComments(composing bool) func(fixtures string) (view func(*ui.Contex
 			cv.startCommentDraft("body-copy", nil)
 			cv.comments.draft.text = "Make the copy shorter."
 		}
-		return a.view, cleanup, nil
+		return inWindow(a.view), cleanup, nil
 	}
 }
 
 // HarnessAssets builds the left sidebar on its Assets tab with the project's
 // own design system attached, in one state: "components", "tokens" or
 // "search"; "empty" has no system and no components.
-func HarnessAssets(state string) func(string) (func(*ui.Context), func(), error) {
-	return func(fixtures string) (func(*ui.Context), func(), error) {
+func HarnessAssets(state string) func(string) (func(), func(), error) {
+	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessEditor(fixtures)
 		if err != nil {
 			return nil, nil, err
 		}
-		fail := func(err error) (func(*ui.Context), func(), error) {
+		fail := func(err error) (func(), func(), error) {
 			cleanup()
 			return nil, nil, err
 		}
@@ -108,10 +109,9 @@ func HarnessAssets(state string) func(string) (func(*ui.Context), func(), error)
 		case "search":
 			a.assetsTab.componentQuery = "tab"
 		}
-		view := func(c *ui.Context) {
-			applyAppearance(c)
-			ui.Row(c).Fill().Background(appPalette(c).bg).Children(func() { a.sidebar(c) })
-		}
+		view := inWindow(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.sidebar() })
+		})
 		return view, cleanup, nil
 	}
 }

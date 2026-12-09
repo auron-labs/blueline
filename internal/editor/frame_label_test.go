@@ -6,6 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -90,8 +91,8 @@ func TestOpeningADesignFitsItToTheCanvas(t *testing.T) {
 	s := newCanvas(doc)
 	a := &editorApp{cv: s}
 	draw := func() {
-		ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Width(900).Height(600).Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r, newCanvasInk(c)) })
+		ui.NewTester(func() {
+			ui.Box().Style(style.Width(900), style.Height(600)).Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r, newCanvasInk()) })
 		}, 900, 600).Frame()
 	}
 	draw()

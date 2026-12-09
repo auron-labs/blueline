@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -51,12 +52,12 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	s, _ := bindingConsumer(t)
 	a := &editorApp{cv: s}
 	s.Sel = []string{"screen"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		applyAppearance(c)
-		ui.Column(c).Fill().Padding(12).Gap(10).Children(func() {
-			a.colorField(c, s.FindPath("screen"), "fill", "Fill")
-			a.colorField(c, s.FindPath("screen"), "stroke", "Stroke")
-			a.numField(c, s.FindPath("screen"), "width", "Width", 0, 1000)
+	tt := newTester(func() {
+		applyAppearance()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Gap(10)).Children(func() {
+			a.colorField(s.FindPath("screen"), "fill", "Fill")
+			a.colorField(s.FindPath("screen"), "stroke", "Stroke")
+			a.numField(s.FindPath("screen"), "width", "Width", 0, 1000)
 		})
 	}, 420, 250)
 	if err := tt.Click("Bind Fill"); err != nil {
@@ -97,9 +98,9 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	s.Sel = []string{"body"}
 	library := s.Doc.Library("romlin").Clone()
 	library.Variables = map[string]*ble.Variable{"color.action.primary": library.Variables["color.action.primary"], "palette.accent": library.Variables["palette.accent"]}
-	assets := ui.NewTester(func(c *ui.Context) {
-		applyAppearance(c)
-		ui.Column(c).Fill().Padding(12).Gap(6).Children(func() { a.systemApplyAssets(c, "romlin", library) })
+	assets := newTester(func() {
+		applyAppearance()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Gap(6)).Children(func() { a.systemApplyAssets("romlin", library, a.newAssetsModel()) })
 	}, 350, 600)
 	if err := assets.Click("Action"); err != nil {
 		t.Fatal(err)
@@ -138,7 +139,7 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	s.insertInstanceID("romlin:button-primary", P{360, 80})
 	s.Sel = []string{"screen"}
 	a.sidebarTab = "Assets"
-	full := ui.NewTester(a.view, 1440, 1000)
+	full := newTester(a.view, 1440, 1000)
 	saveSystemUIArtifact(t, full, "canvas-system-bound.png")
 }
 
@@ -370,9 +371,9 @@ func TestInstanceDetachDeleteAndPortableAssets(t *testing.T) {
 	s.insertInstanceID("romlin:button-primary", P{20, 20})
 	id := s.Sel[0]
 	a := &editorApp{cv: s}
-	tt := ui.NewTester(func(c *ui.Context) {
-		applyAppearance(c)
-		ui.Column(c).Fill().Padding(12).Gap(6).Children(func() { a.nodeInspector(c, s.FindPath(id)) })
+	tt := newTester(func() {
+		applyAppearance()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Gap(6)).Children(func() { a.nodeInspector(s.FindPath(id)) })
 	}, 330, 1200)
 	chooseMenuItem(t, tt, "Layer actions", "Detach instance")
 	detached := s.Doc.FindLocal(id)

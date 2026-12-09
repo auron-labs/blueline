@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/auron-labs/mygo/onevra/components"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -159,24 +160,37 @@ func (a *editorApp) mentionMenuKey(k ui.TextKey) bool {
 	return true
 }
 
-func (a *editorApp) mentionMenuView(c *ui.Context, colors agentPalette) {
+// pickerKey is what a picker menu below the composer shows: the text it
+// filters by and the highlighted row. The menu is made anew when it changes.
+type pickerKey struct {
+	query string
+	index int
+	items string
+}
+
+func (a *editorApp) mentionMenuView(colors agentPalette) {
 	p := a.panel()
-	_, query, _ := p.mentionQuery()
-	choices := a.mentionChoices(query)
-	p.mentionIndex = max(0, min(p.mentionIndex, len(choices)-1))
-	menu := ui.Column(c.Key("mention-menu")).FillWidth().Padding(6).Gap(2).Radius(10).Border(1, colors.outline).Background(colors.raised)
+	menu := ui.Column().Key("mention-menu").Style(s.Width(s.Fill), s.Padding(6), s.Gap(2), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.outline), s.Background(colors.raised))
 	menu.OnShortcut(0, ui.KeyEscape, func() { p.mentionDismissed = p.prompt })
 	menu.Children(func() {
-		for i, choice := range choices {
-			row := components.Button(c.Key("mention-"+choice.rel), choice.rel, components.ButtonGhost).FillWidth().TextAlign(ui.Start).Label("Reference " + choice.rel)
-			if i == p.mentionIndex {
-				row.Background(colors.line)
+		key := live(func() pickerKey {
+			_, query, _ := p.mentionQuery()
+			p.mentionIndex = max(0, min(p.mentionIndex, len(a.mentionChoices(query))-1))
+			return pickerKey{query: query, index: p.mentionIndex}
+		})
+		ui.DynamicOn(key, func(k pickerKey) {
+			choices := a.mentionChoices(k.query)
+			for i, choice := range choices {
+				row := components.Button(choice.rel, components.ButtonGhost).Key("mention-"+choice.rel).Style(s.Width(s.Fill), s.TextAlign(s.Start)).Label("Reference " + choice.rel)
+				if i == k.index {
+					row.Style(s.Background(colors.line))
+				}
+				row.OnClick(func() { a.chooseMention(choice) })
 			}
-			row.OnClick(func() { a.chooseMention(choice) })
-		}
-		if len(choices) == 0 {
-			components.Text(c, "No files or designs match.").FontSize(12).TextColor(colors.muted)
-		}
+			if len(choices) == 0 {
+				components.Text("No files or designs match.").Style(s.FontSize(12), s.TextColor(colors.muted))
+			}
+		})
 	})
 }
 

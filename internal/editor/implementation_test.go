@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 func TestImplementationStatusFollowsDesignAndCodeChanges(t *testing.T) {
@@ -76,8 +74,8 @@ func TestImplementationTabListsWhatNeedsAttention(t *testing.T) {
 	if err := implementation.SetEnabled(root, false); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(a.view, 1440, 900)
-	tt.Frame()
+	tt := newTester(a.view, 1440, 900)
+	settle(tt)
 	if err := tt.Click("Implementation"); err == nil {
 		t.Fatal("the Implementation tab shows in a project that does not track")
 	}
@@ -92,12 +90,14 @@ func TestImplementationTabListsWhatNeedsAttention(t *testing.T) {
 	if err := os.WriteFile(code, []byte("two"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Nothing the person does shows the change: the editor looks for it. The
+	// poll's own limit counts wall time, which the test does not wait for.
 	a.implementationReport.polled = time.Time{}
-	tt.Frame()
+	tt.Advance(2 * implementationPoll)
 	if err := tt.Click("Implementation"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("app.go") || !tt.HasText("need attention") {
 		t.Fatalf("tab content: %v", tt.Texts())
 	}
@@ -127,8 +127,7 @@ func TestImplementationTabListsWhatNeedsAttention(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.implementationReport.polled = time.Time{}
-	tt.Frame()
-	tt.Frame()
+	tt.Advance(2 * implementationPoll)
 	if !tt.HasText("extra/view.go") {
 		t.Fatalf("undesigned file not listed: %v", tt.Texts())
 	}
@@ -138,24 +137,24 @@ func TestImplementationTabListsWhatNeedsAttention(t *testing.T) {
 		}
 	}
 	a.implementationReport.shown = ""
-	tt = ui.NewTester(a.view, 1440, 3000)
-	tt.Frame()
-	tt.Frame()
+	tt = newTester(a.view, 1440, 3000)
+	settle(tt)
+	settle(tt)
 	if !tt.HasText("Show 3 more") {
 		t.Fatalf("undesigned list not capped: %v", tt.Texts())
 	}
 	if err := tt.Click("Show 3 more"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	settle(tt)
 	if tt.HasText("Show 3 more") || !tt.HasText("extra/more21.go") {
 		t.Fatalf("Show more did not expand the list: %v", tt.Texts())
 	}
 	if err := tt.Click("Don't track extra/view.go"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	tt.Frame()
+	settle(tt)
+	settle(tt)
 	if tt.HasText("extra/view.go") {
 		t.Fatal("file still listed after Don't track")
 	}

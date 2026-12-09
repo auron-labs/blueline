@@ -8,6 +8,7 @@ import (
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -27,7 +28,7 @@ func openShortcuts() {
 		Height:    740,
 		MinWidth:  420,
 		MinHeight: 300,
-		Content:   ui.View(func(c *ui.Context) { shortcutsView(c, shortcutRows(shortcutReference()), win.Close) }),
+		Content:   ui.View(func() { shortcutsView(shortcutRows(shortcutReference()), win.Close) }),
 	})
 	shortcutsWin = win
 }
@@ -43,28 +44,28 @@ func shortcutRows(reference string) []shortcutRow {
 	return rows
 }
 
-func shortcutsView(c *ui.Context, rows []shortcutRow, closeWindow func()) {
-	applyAppearance(c)
-	colors := appPalette(c)
-	ui.Column(c).Fill().Background(colors.panel).Padding(24).Gap(16).Children(func() {
-		ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
-			ui.Row(c.Key("shortcuts-icon")).Size(48, 48).Radius(10).Background(colors.subtle).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				components.Icon(c, lucide.Sparkles()).Size(24, 24).TextColor(colors.accent)
+func shortcutsView(rows []shortcutRow, closeWindow func()) {
+	applyAppearance()
+	colors := appPalette()
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(colors.panel), s.Padding(24), s.Gap(16)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Center)).Children(func() {
+			ui.Row().Key("shortcuts-icon").Style(s.Width(48), s.Height(48), s.Radius(10), s.Background(colors.subtle), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				components.Icon(lucide.Sparkles()).Style(s.Width(24), s.Height(24), s.TextColor(colors.accent))
 			})
-			components.Text(c, "Blueline shortcuts").Bold().FontSize(18)
+			components.Text("Blueline shortcuts").Style(s.FontWeight(s.Bold), s.FontSize(18))
 		})
-		ui.Scroll(c.Key("shortcuts-rows")).Label("Shortcuts").Grow(1).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.ScrollView().Key("shortcuts-rows").Label("Shortcuts").Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 				for _, row := range rows {
-					ui.Row(c.Key("shortcuts-" + row.category)).FillWidth().Gap(16).Children(func() {
-						components.Text(c, row.category).Bold().FontSize(12).TextColor(colors.muted).Width(90).AlignSelf(ui.Start)
-						components.Text(c, row.keys).Wrap().FontSize(14).Grow(1).MinWidth(0)
+					ui.Row().Key("shortcuts-"+row.category).Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
+						components.Text(row.category).Style(s.FontWeight(s.Bold), s.FontSize(12), s.TextColor(colors.muted), s.Width(90), s.AlignSelf(s.Start))
+						components.Text(row.keys).Style(s.FontSize(14), s.Grow(1), s.MinWidth(0))
 					})
 				}
 			})
 		})
-		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			components.Button(c, "OK", components.ButtonPrimary).OnClick(closeWindow)
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+			components.Button("OK", components.ButtonPrimary).OnClick(closeWindow)
 		})
 	})
 }

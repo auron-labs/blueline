@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"testing"
 
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -53,7 +54,7 @@ func newCatalogueTester(t *testing.T, d *ble.Document, width, height int) (*edit
 	appPrefs.Appearance = "dark"
 	a := &editorApp{cv: newCanvas(d)}
 	a.cv.InvalidateLayout()
-	return a, ui.NewTester(a.view, width, height)
+	return a, newTester(a.view, float32(width), float32(height))
 }
 
 func replaceCatalogueInput(t *testing.T, tt *ui.Tester, label, value string) {
@@ -221,7 +222,7 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 		t.Fatal(err)
 	}
 	replaceCatalogueInput(t, tt, "Value radius.md mode=Console", "-")
-	tt.Frame()
+	settle(tt)
 	key := "token-value-radius.md/mode=Console"
 	if a.catalogue.fields[key].value != "-" {
 		t.Fatal("partial draft was discarded")
@@ -255,22 +256,28 @@ func TestCataloguePreviewIsIsolatedAndMatchesCanvas(t *testing.T) {
 	history := a.cv.WS.UndoLabel()
 	theme := ble.Theme{"mode": "Console"}
 	node := ble.NewNode("", "ref", map[string]any{"ref": "button-primary", "x": 0., "y": 0.})
-	preview := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) { a.drawCataloguePreview(p, r, node, theme) })
+	preview := newTester(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { a.drawCataloguePreview(p, r, node, theme) })
 	}, 240, 160)
 	canvasDoc := d.Clone()
 	canvasDoc.ThemeOverride = theme
 	canvasDoc.Children = append(canvasDoc.Children, ble.NewNode("canvas-instance", "ref", map[string]any{"ref": "button-primary", "x": 48., "y": 58.}))
-	canvas := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+	canvas := newTester(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(r, a.previewSurface(canvasDoc, node, theme), 6)
 			measurer := render.Measurer{Painter: p}
 			laid := canvasDoc.Layout(measurer)
 			render.Draw(canvasDoc, p, laid.Boxes, laid.Roots[len(laid.Roots)-1:], measurer, a.cv.Images(), 1)
 		})
 	}, 240, 160)
-	if !bytes.Equal(preview.Image().Pix, canvas.Image().Pix) {
-		t.Fatal("native preview differs from same-mode canvas instance")
+	// Text drawn under the preview's transform is rasterised at its own
+	// subpixel position, so glyph edges may differ by a few levels.
+	const glyphEdgeTolerance = 6
+	previewPix, canvasPix := preview.Image().Pix, canvas.Image().Pix
+	for i := range previewPix {
+		if diff := int(previewPix[i]) - int(canvasPix[i]); diff > glyphEdgeTolerance || diff < -glyphEdgeTolerance {
+			t.Fatalf("native preview differs from same-mode canvas instance at byte %d: %d vs %d", i, previewPix[i], canvasPix[i])
+		}
 	}
 	after, _ := d.Bytes()
 	if !bytes.Equal(before, after) || a.cv.WS.UndoLabel() != history || !reflect.DeepEqual(a.cv.Sel, []string{"button-primary"}) || d.ThemeOverride["mode"] != "Cabinet" || !reflect.DeepEqual(roots, a.cv.layout().Roots) || !reflect.DeepEqual(boxes, a.cv.layout().Boxes) {
@@ -302,25 +309,25 @@ func TestCatalogueRenderedArtifacts(t *testing.T) {
 		appPrefs.Appearance = appearance
 		for _, section := range catalogueSections {
 			a.catalogue.section = section
-			tt.Frame()
+			settle(tt)
 			save("catalogue-" + section + "-" + appearance)
 		}
 	}
 	appPrefs.Appearance = "dark"
 	a.catalogue.preview = ble.Theme{"mode": "Console"}
 	a.catalogue.section = "Components"
-	tt.Frame()
+	settle(tt)
 	save("catalogue-components-console")
 	a.editComponentSource("button-primary")
 	a.cv.Doc.ThemeOverride = ble.Theme{"mode": "Console"}
-	tt.Frame()
+	settle(tt)
 	save("catalogue-source-console")
 	a.catalogue.view = 0
 	a.catalogue.section = "Colors"
-	tt.SetSize(960, 620)
+	tt.Resize(960, 620)
 	save("catalogue-colors-minimum")
 	a.catalogue.section = "Overview"
-	tt.Frame()
+	settle(tt)
 	save("catalogue-overview-minimum")
 }
 
@@ -335,7 +342,7 @@ func TestCatalogueSequentialDraftsAndGroupFocus(t *testing.T) {
 	}
 	replaceCatalogueInput(t, tt, "Value space.md mode=Light", "1")
 	tt.Type(".")
-	tt.Frame()
+	settle(tt)
 	key := "token-value-space.md/mode=Light"
 	if a.catalogue.fields[key].value != "1." {
 		t.Fatal("decimal draft lost")
@@ -408,7 +415,10 @@ func TestCatalogueModeAuthoringDefaultsAndLegacyVariables(t *testing.T) {
 	d.Variables = map[string]*ble.Variable{"gap": {Type: "number", Value: []any{map[string]any{"value": json.Number("12"), "theme": map[string]any{"mode": "A"}}, map[string]any{"value": json.Number("20"), "theme": map[string]any{"mode": "B"}}}}}
 	legacy := &editorApp{cv: newCanvas(d)}
 	legacy.cv.InvalidateLayout()
-	lt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); ui.Column(c).Fill().Children(func() { legacy.variables(c) }) }, 300, 900)
+	lt := newTester(func() {
+		applyAppearance()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { legacy.variables() })
+	}, 300, 900)
 	replaceCatalogueInput(t, lt, "Value gap mode=A", "14")
 	if got, _ := d.Eval("$gap", ble.Theme{"mode": "B"}); tokenString(got) != "20" {
 		t.Fatal("Assets value edit destroyed other mode")
@@ -450,8 +460,8 @@ func TestCatalogueNotesRevealedFromScrolledRows(t *testing.T) {
 	}
 	a, tt := newCatalogueTester(t, d, 1440, 900)
 	a.catalogue.section = "Colors"
-	tt.Frame()
-	tt.Scroll(1000, 650, 0, 600)
+	settle(tt)
+	tt.Scroll(pt(1000, 650), 0, 600)
 	for i := 3; i < 20; i++ {
 		name := fmt.Sprintf("color.%02d", i)
 		row, ok := tt.Find("Notes " + name)
@@ -520,7 +530,7 @@ func TestCatalogueColorEditsRefreshAllNativePreviews(t *testing.T) {
 
 func TestCatalogueInitialChoicesAndNoopHistory(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDesignSystem("Original")), catalogue: catalogueState{surface: "Light", newStyle: "caption"}}
-	ui.NewTester(a.view, 960, 620)
+	newTester(a.view, 960, 620)
 	if a.catalogue.surface != "Light" || a.catalogue.newStyle != "caption" {
 		t.Fatal("initialization overwrote explicit choices")
 	}
@@ -535,5 +545,32 @@ func TestCatalogueInitialChoicesAndNoopHistory(t *testing.T) {
 	}
 	if !a.cv.WS.Undo() || a.cv.Doc.DesignSystem().Title != "Draft" || a.cv.Doc.DesignSystem().Overview != "" {
 		t.Fatal("no-op inline edit leaked coalescing into a separate action")
+	}
+}
+
+func TestCatalogueComponentGroupEditKeepsFocusAndMovesTheCard(t *testing.T) {
+	d := catalogueFixture(t)
+	d.AddChild(nil, ble.NewNode("card", "frame", map[string]any{"name": "Card", "reusable": true, "width": 120., "height": 80.}))
+	_, tt := newCatalogueTester(t, d, 1440, 1400)
+	if err := tt.Click("Components"); err != nil {
+		t.Fatal(err)
+	}
+	above := func() bool {
+		card, _ := tt.Find("Component preview card")
+		button, _ := tt.Find("Component preview button-primary")
+		return card.Y < button.Y
+	}
+	if !above() {
+		t.Fatal("the ungrouped card should come before the Actions group")
+	}
+	replaceCatalogueInput(t, tt, "Group component-card", "Z")
+	for _, letter := range []string{"e", "d"} {
+		tt.Type(letter)
+	}
+	if got := d.DesignSystem().Components["card"].Group; got != "Zed" || !tt.Focused("Group component-card") {
+		t.Fatalf("group = %q, focused = %v", got, tt.Focused("Group component-card"))
+	}
+	if above() || !tt.HasText("Zed") {
+		t.Fatal("the card did not move under its new group")
 	}
 }

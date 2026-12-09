@@ -8,6 +8,7 @@ package render
 import (
 	"blueline/internal/ble"
 
+	mygostyle "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -57,7 +58,7 @@ type nodeStyle struct {
 	fontSize   float64
 	lineHeight float64
 	textAlign  string
-	greekInk   ui.Color
+	greekInk   mygostyle.Color
 }
 
 // style is e's nodeStyle, from the kept styles when the paint has them.
@@ -120,7 +121,7 @@ func (st *drawState) computeStyle(e *ble.Expanded) *nodeStyle {
 		if c, ok := EvalColor(st.d, defaultFill(n), t); ok {
 			s.greekInk = c
 		} else {
-			s.greekInk = ui.RGB(32, 36, 48)
+			s.greekInk = mygostyle.RGB(32, 36, 48)
 		}
 	case "icon":
 	default:

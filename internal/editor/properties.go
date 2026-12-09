@@ -15,30 +15,31 @@ import (
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
 // lockedCell is the surface of a field the person cannot type into: outlined,
 // with no fill.
-func lockedCell(c *ui.Context, key string, height float32) ui.Element {
-	return ui.Row(c.Key(key)).MinWidth(0).Height(height).Padding(0, 8).Gap(8).AlignItems(ui.Center).Radius(6).Border(1, appPalette(c).border)
+func lockedCell(key string, height float32) ui.Element {
+	return ui.Row().Key(key).Style(style.MinWidth(0), style.Height(height), style.Padding(0, 8), style.Gap(8), style.Align(style.Center), style.Radius(6), style.BorderWidth(1), style.BorderColor(appPalette().border))
 }
 
-func lockIcon(c *ui.Context) {
-	components.Icon(c, lucide.Lock()).Size(14, 14).TextColor(appPalette(c).tertiary)
+func lockIcon() {
+	components.Icon(lucide.Lock()).Style(style.Width(14), style.Height(14), style.TextColor(appPalette().tertiary))
 }
 
-func tokenIcon(c *ui.Context) {
-	components.Icon(c, lucide.Hexagon()).Size(14, 14).TextColor(appPalette(c).accent)
+func tokenIcon() {
+	components.Icon(lucide.Hexagon()).Style(style.Width(14), style.Height(14), style.TextColor(appPalette().accent))
 }
 
 // tokenCell shows a field whose value comes from a token. Choosing it opens
 // the choices to swap the token, detach the value from it or go to where it is
 // defined. leading and trailing add to the cell's two ends.
-func (a *editorApp) tokenCell(c *ui.Context, key, label, name, kind, resolved string, height float32, leading, trailing func(), bind func(ref string), unlink func()) ui.Element {
-	p := appPalette(c)
-	cell := components.Button(c.Key(key), "", components.ButtonGhost).Label("Bound "+label+" to $"+name).Tooltip("$"+name+" = "+resolved).
-		Height(height).Padding(0, 8).Radius(6).Border(1, p.border).MinWidth(0)
+func (a *editorApp) tokenCell(key, label, name, kind, resolved string, height float32, leading, trailing func(), bind func(ref string), unlink func()) ui.Element {
+	p := appPalette()
+	cell := components.Button("", components.ButtonGhost).Key(key).Label("Bound "+label+" to $"+name).Tooltip("$"+name+" = "+resolved).
+		Style(style.Height(height), style.Padding(0, 8), style.Radius(6), style.BorderWidth(1), style.BorderColor(p.border), style.MinWidth(0))
 	cell.PopoverMenuButton(func(m *ui.Menu) {
 		m.Submenu("Change token…", func(m *ui.Menu) {
 			refs := tokenReferences(a.cv.Doc, kind)
@@ -46,29 +47,23 @@ func (a *editorApp) tokenCell(c *ui.Context, key, label, name, kind, resolved st
 				m.Item("No applicable tokens").Disabled(true)
 			}
 			for _, ref := range refs {
-				if m.Item(ref).Checked("$"+name == ref).Chosen() {
-					bind(ref)
-				}
+				m.Item(ref).Checked("$"+name == ref).OnClick(act(func() { bind(ref) }))
 			}
 		})
-		if m.Item("Detach").Chosen() {
-			unlink()
-		}
-		if m.Item("Go to token").Chosen() {
-			a.goToToken(name)
-		}
+		m.Item("Detach").OnClick(act(unlink))
+		m.Item("Go to token").OnClick(act(func() { a.goToToken(name) }))
 	})
 	cell.Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
 			if leading != nil {
 				leading()
 			}
-			tokenIcon(c)
-			components.Text(c, tokenName(name)).Font(monoFont).FontSize(12).Grow(1).MinWidth(0).SingleLine()
+			tokenIcon()
+			components.Text(tokenName(name)).Style(style.Font(monoFont), style.FontSize(12), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 			if trailing != nil {
 				trailing()
 			}
-			lockIcon(c)
+			lockIcon()
 		})
 	})
 	return cell
@@ -98,63 +93,69 @@ func optionName(value string) string {
 }
 
 // cellSelect is a choice with its label inside the cell, sharing the row.
-func cellSelect(c *ui.Context, key, label, current string, options []string, choose func(value string)) {
+func cellSelect(key, label string, current func() string, options []string, choose func(value string)) {
 	names := make([]string, len(options))
 	for i, option := range options {
 		names[i] = optionName(option)
 	}
-	shown := optionName(current)
-	inspectorCell(c, "cell-"+key, cellHeight).Width(0).Grow(1).Children(func() {
-		cellLabel(c, label)
-		ui.Select(c.Key("value"), &shown, names).Grow(1).MinWidth(0).Height(cellHeight-2).Background(appPalette(c).raised).Border(1, appPalette(c).raised).Label(label).OnChange(func() {
-			choose(options[slices.Index(names, shown)])
-		})
+	shown := bound(func() string { return optionName(current()) }, func(name string) {
+		choose(options[slices.Index(names, name)])
+	})
+	inspectorCell("cell-"+key, cellHeight).Style(style.Width(0), style.Grow(1)).Children(func() {
+		cellLabel(label)
+		ui.Select(shown, names).Key("value").Style(style.Grow(1), style.MinWidth(0), style.Height(cellHeight-2), style.Background(appPalette().raised), style.BorderWidth(1), style.BorderColor(appPalette().raised)).Label(label)
 	})
 }
 
 // layerHeader names the layer and offers what to do with it as a whole: walk
 // up to its parents, make it a component, or work with the component it is an
 // instance of.
-func (a *editorApp) layerHeader(c *ui.Context, e *ble.Expanded) {
+func (a *editorApp) layerHeader(e *ble.Expanded) {
 	s := a.cv
-	p := appPalette(c)
+	p := appPalette()
 	var trail []*ble.Expanded
 	for cur := e.Parent; cur != nil && len(trail) < 2; cur = cur.Parent {
 		trail = append(trail, cur)
 	}
 	ref, path := s.RefOwner(e)
-	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Icon(c, layerIcon(e.Node)).Size(16, 16).TextColor(p.muted)
-		name := propStr(s.Session, e, "name")
-		ui.TextInputBase(c.Key("layer-name-"+e.Path()), &name).Grow(1).MinWidth(0).Label("Name").Placeholder(e.Node.Label()).FontSize(14).FontWeight(500).OnChange(func() {
+	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+		components.Icon(layerIcon(e.Node)).Style(style.Width(16), style.Height(16), style.TextColor(p.muted))
+		name := bound(func() string { return propStr(s.Session, a.fresh(e), "name") }, func(v string) {
 			s.WS.Coalesce("prop:name:" + e.Path())
-			a.showError(s.editProps("Set Name", e, func() { s.setProp(e, "name", name) }))
+			a.showError(s.editProps("Set Name", a.fresh(e), func() { s.setProp(a.fresh(e), "name", v) }))
 		})
-		components.Text(c, strings.ToUpper(e.Node.Type[:1])+e.Node.Type[1:]).FontSize(12).TextColor(p.muted).SingleLine()
-		switch {
-		case e.Node.Reusable():
-			components.Icon(c, lucide.Component()).Size(16, 16).TextColor(p.accent).Label("Component")
-		case s.canCreateComponent(e):
-			components.IconButton(c, lucide.Component(), "Create component", components.IconButtonCompact).TextColor(p.muted).OnClick(s.createComponent)
-		}
-		components.IconButton(c, lucide.Ellipsis(), "Layer actions", components.IconButtonCompact).TextColor(p.muted).PopoverMenuButton(func(m *ui.Menu) {
+		ui.TextInputBase(name).Placeholder(live(func() string { return a.fresh(e).Node.Label() })).Key("layer-name-"+e.Path()).Style(style.Grow(1), style.MinWidth(0), style.FontSize(14), style.FontWeight(500)).Label("Name")
+		components.Text(strings.ToUpper(e.Node.Type[:1])+e.Node.Type[1:]).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
+		ui.DynamicOn(live(func() string {
+			switch cur := a.fresh(e); {
+			case cur.Node.Reusable():
+				return "component"
+			case s.canCreateComponent(cur):
+				return "create"
+			}
+			return ""
+		}), func(state string) {
+			switch state {
+			case "component":
+				components.Icon(lucide.Component()).Style(style.Width(16), style.Height(16), style.TextColor(p.accent)).Label("Component")
+			case "create":
+				components.IconButton(lucide.Component(), "Create component", components.IconButtonCompact).Style(style.TextColor(p.muted)).OnClick(s.createComponent)
+			}
+		})
+		components.IconButton(lucide.Ellipsis(), "Layer actions", components.IconButtonCompact).Style(style.TextColor(p.muted)).PopoverMenuButton(func(m *ui.Menu) {
 			items := 0
 			for i := len(trail) - 1; i >= 0; i-- {
 				parent := trail[i]
 				items++
-				if m.Item("Select parent " + parent.Node.Label()).Chosen() {
+				m.Item("Select parent " + parent.Node.Label()).OnClick(act(func() {
 					s.Sel = []string{parent.Path()}
 					s.reveal = parent.Path()
-				}
+				}))
 			}
 			if ref != nil && path == "" {
 				items += 2
-				if m.Item("Go to component").Chosen() {
-					s.goToComponent()
-				}
-				if m.Item("Detach instance").Chosen() {
-					s.detachInstance()
-				}
+				m.Item("Go to component").OnClick(act(s.goToComponent))
+				m.Item("Detach instance").OnClick(act(s.detachInstance))
 			}
 			if items == 0 {
 				m.Item("No actions").Disabled(true)
@@ -164,18 +165,20 @@ func (a *editorApp) layerHeader(c *ui.Context, e *ble.Expanded) {
 }
 
 // fieldLegend explains how fields are drawn.
-func (a *editorApp) fieldLegend(c *ui.Context) {
-	p := appPalette(c)
+func (a *editorApp) fieldLegend() {
+	p := appPalette()
 	item := func(mark func(), label string) {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			mark()
-			components.Text(c, label).FontSize(12).TextColor(p.muted).SingleLine()
+			components.Text(label).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
 		})
 	}
-	ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
-		item(func() { ui.Box(c).Size(12, 12).Radius(3).Background(p.raised) }, "Editable")
-		item(func() { tokenIcon(c) }, "Token, locked")
-		item(func() { lockIcon(c) }, "Set by layout")
+	ui.Row().Style(style.Width(style.Fill), style.Gap(16), style.Align(style.Center)).Children(func() {
+		item(func() {
+			ui.Box().Style(style.Width(12), style.Height(12), style.Radius(3), style.Background(p.raised))
+		}, "Editable")
+		item(func() { tokenIcon() }, "Token, locked")
+		item(func() { lockIcon() }, "Set by layout")
 	})
 }
 
@@ -186,145 +189,183 @@ func (s *canvas) layoutNumber(e *ble.Expanded, property string) float64 {
 }
 
 // layoutCell shows a value layout sets, so it cannot be typed.
-func layoutCell(c *ui.Context, key, label, value string) {
-	p := appPalette(c)
-	ui.Row(c.Key(key)).Width(0).Grow(1).MinWidth(0).Height(cellHeight).Padding(0, 8).Gap(8).AlignItems(ui.Center).Children(func() {
-		cellLabel(c, label)
-		components.Text(c, value).FontSize(13).TextColor(p.muted).Grow(1).MinWidth(0).SingleLine().Label(label + " set by layout")
-		lockIcon(c)
+func layoutCell(key, label string, value func() string) {
+	p := appPalette()
+	ui.Row().Key(key).Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Height(cellHeight), style.Padding(0, 8), style.Gap(8), style.Align(style.Center)).Children(func() {
+		cellLabel(label)
+		ui.Text(live(value)).Style(style.FontSize(13), style.TextColor(p.muted), style.Grow(1), style.MinWidth(0), style.SingleLine(true)).Label(label + " set by layout")
+		lockIcon()
 	})
 }
 
+// positionStructure is what decides which fields the Position and size
+// section shows.
+type positionStructure struct {
+	flow, inLayout, widthFill, heightFill bool
+}
+
 // positionSection is where the layer sits and how big it is.
-func (a *editorApp) positionSection(c *ui.Context, e *ble.Expanded) {
+func (a *editorApp) positionSection(e *ble.Expanded) {
 	s := a.cv
-	flow := s.inFlow(e)
-	inLayout := e.Parent != nil && e.Parent.Node.Type == "frame" && (flow || e.Node.Str("layoutPosition") == "absolute")
+	structure := func() positionStructure {
+		e := a.fresh(e)
+		flow := s.inFlow(e)
+		return positionStructure{
+			flow:       flow,
+			inLayout:   e.Parent != nil && e.Parent.Node.Type == "frame" && (flow || e.Node.Str("layoutPosition") == "absolute"),
+			widthFill:  sizingMode(e.Node, "width") == sizeFill,
+			heightFill: sizingMode(e.Node, "height") == sizeFill,
+		}
+	}
 	o := sectionOptions{}
-	if flow {
+	if structure().flow {
 		o.hint = "In auto layout"
 	}
-	sectionWith(c, "Position and size", o, func() {
-		fieldRow(c, func() {
-			if flow {
-				layoutCell(c, "x", "X", formatNumber(s.layoutNumber(e, "x")))
-				layoutCell(c, "y", "Y", formatNumber(s.layoutNumber(e, "y")))
-				return
-			}
-			a.numField(c, e, "x", "X", -1e6, 1e6)
-			a.numField(c, e, "y", "Y", -1e6, 1e6)
-		})
-		fieldRow(c, func() {
-			a.sizeField(c, e, "width", "W")
-			a.sizeField(c, e, "height", "H")
-		})
-		a.sizingModes(c, e, flow)
-		fieldRow(c, func() {
-			a.numField(c, e, "rotation", "Rotate", -360, 360)
-			a.numField(c, e, "cornerRadius", "Radius", 0, 500)
-		})
-		if inLayout {
-			absolute := !flow
-			ui.Checkbox(c, &absolute, "Absolute position").OnChange(func() {
-				box := s.layout().Boxes[e]
-				a.showError(s.WS.EditSimple("Set absolute position", func(_ *ble.Document) {
-					if absolute {
-						s.setProp(e, "layoutPosition", "absolute")
-						s.setPosition(e, box.X, box.Y)
-					} else {
-						s.setProp(e, "layoutPosition", nil)
-					}
-				}))
+	sectionWith("Position and size", o, func() {
+		ui.DynamicOn(live(structure), func(st positionStructure) {
+			e := a.fresh(e)
+			fieldRow(func() {
+				if st.flow {
+					layoutCell("x", "X", func() string { return formatNumber(s.layoutNumber(a.fresh(e), "x")) })
+					layoutCell("y", "Y", func() string { return formatNumber(s.layoutNumber(a.fresh(e), "y")) })
+					return
+				}
+				a.numField(e, "x", "X", -1e6, 1e6)
+				a.numField(e, "y", "Y", -1e6, 1e6)
 			})
-		}
+			fieldRow(func() {
+				a.sizeField(e, "width", "W", st.widthFill)
+				a.sizeField(e, "height", "H", st.heightFill)
+			})
+			a.sizingModes(e, st.flow)
+			fieldRow(func() {
+				a.numField(e, "rotation", "Rotate", -360, 360)
+				a.numField(e, "cornerRadius", "Radius", 0, 500)
+			})
+			if st.inLayout {
+				absolute := bound(func() bool { return !s.inFlow(a.fresh(e)) }, func(on bool) {
+					e := a.fresh(e)
+					box := s.layout().Boxes[e]
+					a.showError(s.WS.EditSimple("Set absolute position", func(_ *ble.Document) {
+						if on {
+							s.setProp(e, "layoutPosition", "absolute")
+							s.setPosition(e, box.X, box.Y)
+						} else {
+							s.setProp(e, "layoutPosition", nil)
+						}
+					}))
+				})
+				ui.Checkbox(absolute, "Absolute position")
+			}
+		})
 	})
 }
 
 // sizeField edits a width or height, or shows it locked when it fills the
 // space layout gives it.
-func (a *editorApp) sizeField(c *ui.Context, e *ble.Expanded, property, label string) {
-	if sizingMode(e.Node, property) == sizeFill {
-		layoutCell(c, property, label, formatNumber(a.cv.layoutNumber(e, property))+" · "+sizeFill)
+func (a *editorApp) sizeField(e *ble.Expanded, property, label string, fill bool) {
+	if fill {
+		layoutCell(property, label, func() string { return formatNumber(a.cv.layoutNumber(a.fresh(e), property)) + " · " + sizeFill })
 		return
 	}
-	a.numField(c, e, property, label, 0, 1e6)
+	a.numField(e, property, label, 0, 1e6)
+}
+
+// autoLayoutStructure is what decides which fields the Auto layout section
+// shows.
+type autoLayoutStructure struct {
+	layout string
+	sides  bool
 }
 
 // autoLayoutSection is how a frame or group lays out its children.
-func (a *editorApp) autoLayoutSection(c *ui.Context, e *ble.Expanded) {
+func (a *editorApp) autoLayoutSection(e *ble.Expanded) {
 	s := a.cv
 	if e.Node.Type != "frame" && e.Node.Type != "group" {
 		return
 	}
-	// An absent layout is horizontal on a frame, as the format defines it.
-	def := "horizontal"
-	if e.Node.Type == "group" {
-		def = "none"
+	structure := func() autoLayoutStructure {
+		e := a.fresh(e)
+		// An absent layout is horizontal on a frame, as the format defines it.
+		def := "horizontal"
+		if e.Node.Type == "group" {
+			def = "none"
+		}
+		lay, _ := s.Doc.EvalStr(e.Node, "layout", s.Doc.ThemeAt(e))
+		if lay == "" {
+			lay = def
+		}
+		_, sides := e.Node.Value("padding").([]any)
+		return autoLayoutStructure{layout: lay, sides: sides}
 	}
-	lay, _ := s.Doc.EvalStr(e.Node, "layout", s.Doc.ThemeAt(e))
-	if lay == "" {
-		lay = def
-	}
-	auto := lay != "none"
 	setLayout := func(value string) {
+		e := a.fresh(e)
 		a.showError(s.editProps("Set Direction", e, func() { s.setProp(e, "layout", value) }))
 	}
-	_, sides := e.Node.Value("padding").([]any)
 	action := func() {
-		tertiary := appPalette(c).tertiary
-		if !auto {
-			components.IconButton(c, lucide.Plus(), "Add auto layout", components.IconButtonCompact).TextColor(tertiary).OnClick(func() { setLayout("vertical") })
-			return
-		}
-		if !sides {
-			components.IconButton(c, lucide.Maximize(), "Set padding per side", components.IconButtonCompact).TextColor(tertiary).OnClick(func() {
-				v, _ := s.Doc.EvalNum(e.Node, "padding", s.Doc.ThemeAt(e))
-				a.showError(s.editProps("Set padding", e, func() { s.setProp(e, "padding", []any{v, v, v, v}) }))
-			})
-		}
-		components.IconButton(c, lucide.Minus(), "Remove auto layout", components.IconButtonCompact).TextColor(tertiary).OnClick(func() { setLayout("none") })
+		tertiary := appPalette().tertiary
+		ui.DynamicOn(live(structure), func(st autoLayoutStructure) {
+			if st.layout == "none" {
+				components.IconButton(lucide.Plus(), "Add auto layout", components.IconButtonCompact).Style(style.TextColor(tertiary)).OnClick(func() { setLayout("vertical") })
+				return
+			}
+			if !st.sides {
+				components.IconButton(lucide.Maximize(), "Set padding per side", components.IconButtonCompact).Style(style.TextColor(tertiary)).OnClick(func() {
+					e := a.fresh(e)
+					v, _ := s.Doc.EvalNum(e.Node, "padding", s.Doc.ThemeAt(e))
+					a.showError(s.editProps("Set padding", e, func() { s.setProp(e, "padding", []any{v, v, v, v}) }))
+				})
+			}
+			components.IconButton(lucide.Minus(), "Remove auto layout", components.IconButtonCompact).Style(style.TextColor(tertiary)).OnClick(func() { setLayout("none") })
+		})
 	}
-	sectionWith(c, "Auto layout", sectionOptions{action: action}, func() {
-		if auto {
-			a.directionSwitch(c, lay, setLayout)
-			fieldRow(c, func() {
-				a.numField(c, e, "gap", "Gap", 0, 400)
-				if !sides {
-					a.numField(c, e, "padding", "Pad", 0, 400)
+	sectionWith("Auto layout", sectionOptions{action: action}, func() {
+		ui.DynamicOn(live(structure), func(st autoLayoutStructure) {
+			e := a.fresh(e)
+			if st.layout != "none" {
+				a.directionSwitch(st.layout, setLayout)
+				fieldRow(func() {
+					a.numField(e, "gap", "Gap", 0, 400)
+					if !st.sides {
+						a.numField(e, "padding", "Pad", 0, 400)
+					}
+				})
+				if st.sides {
+					a.paddingSides(e)
 				}
-			})
-			if sides {
-				a.paddingSides(c, e)
+				fieldRow(func() {
+					a.choiceCell(e, "justifyContent", "Justify", "start", []string{"start", "center", "end", "space_between", "space_around"})
+					a.choiceCell(e, "alignItems", "Align", "start", []string{"start", "center", "end"})
+				})
 			}
-			fieldRow(c, func() {
-				a.choiceCell(c, e, "justifyContent", "Justify", "start", []string{"start", "center", "end", "space_between", "space_around"})
-				a.choiceCell(c, e, "alignItems", "Align", "start", []string{"start", "center", "end"})
+			fieldRow(func() {
+				clip := func() string {
+					if a.fresh(e).Node.BoolOr("clip", false) {
+						return "on"
+					}
+					return "off"
+				}
+				cellSelect("clip", "Clip", clip, []string{"off", "on"}, func(value string) {
+					e := a.fresh(e)
+					a.showError(s.editProps("Set clip", e, func() { s.setProp(e, "clip", value == "on") }))
+				})
+				ui.Row().Style(style.Width(0), style.Grow(1))
 			})
-		}
-		fieldRow(c, func() {
-			clip := "off"
-			if e.Node.BoolOr("clip", false) {
-				clip = "on"
-			}
-			cellSelect(c, "clip", "Clip", clip, []string{"off", "on"}, func(value string) {
-				a.showError(s.editProps("Set clip", e, func() { s.setProp(e, "clip", value == "on") }))
-			})
-			ui.Row(c).Width(0).Grow(1)
 		})
 	})
 }
 
 // directionSwitch chooses whether a layout runs down or across.
-func (a *editorApp) directionSwitch(c *ui.Context, current string, choose func(value string)) {
-	p := appPalette(c)
-	ui.Row(c.Key("direction")).FillWidth().Padding(2).Gap(2).Radius(6).Background(p.raised).Children(func() {
+func (a *editorApp) directionSwitch(current string, choose func(value string)) {
+	p := appPalette()
+	ui.Row().Key("direction").Style(style.Width(style.Fill), style.Padding(2), style.Gap(2), style.Radius(6), style.Background(p.raised)).Children(func() {
 		for _, d := range []struct {
 			value, label string
 			icon         func() *ui.SVG
 		}{{"vertical", "Vertical layout", lucide.ArrowDown}, {"horizontal", "Horizontal layout", lucide.ArrowRight}} {
-			b := components.IconButton(c, d.icon(), d.label, components.IconButtonPlain).Width(0).Grow(1).Height(28).Radius(5).TextColor(p.muted)
+			b := components.IconButton(d.icon(), d.label, components.IconButtonPlain).Style(style.Width(0), style.Grow(1), style.Height(28), style.Radius(5), style.TextColor(p.muted))
 			if current == d.value {
-				b.Background(p.bg).TextColor(p.text)
+				b.Style(style.Background(p.bg), style.TextColor(p.text))
 			}
 			b.OnClick(func() { choose(d.value) })
 		}
@@ -332,74 +373,77 @@ func (a *editorApp) directionSwitch(c *ui.Context, current string, choose func(v
 }
 
 // choiceCell edits a choice stored on the layer.
-func (a *editorApp) choiceCell(c *ui.Context, e *ble.Expanded, key, label, def string, options []string) {
+func (a *editorApp) choiceCell(e *ble.Expanded, key, label, def string, options []string) {
 	s := a.cv
-	current := propStr(s.Session, e, key)
-	if current == "" {
-		current = def
+	current := func() string {
+		if v := propStr(s.Session, a.fresh(e), key); v != "" {
+			return v
+		}
+		return def
 	}
-	cellSelect(c, key, label, current, options, func(value string) {
+	cellSelect(key, label, current, options, func(value string) {
+		e := a.fresh(e)
 		a.showError(s.editProps("Set "+label, e, func() { s.setProp(e, key, value) }))
 	})
 }
 
 // paddingSides edits padding one side at a time.
-func (a *editorApp) paddingSides(c *ui.Context, e *ble.Expanded) {
+func (a *editorApp) paddingSides(e *ble.Expanded) {
 	s := a.cv
-	pad := s.Doc.Padding(e.Node, s.Doc.ThemeAt(e))
-	side := func(i int, label string) {
-		val := pad[i]
-		if numberCell(c, "pad-"+label, label, &val, numberOptions{Name: "Padding " + label, Hi: 400, Step: 1}, nil) {
-			next := []any{pad[0], pad[1], pad[2], pad[3]}
-			next[i] = val
-			s.WS.Coalesce("prop:padding:" + e.Path())
-			a.showError(s.editProps("Set padding", e, func() { s.setProp(e, "padding", next) }))
-		}
+	pad := func() [4]float64 {
+		e := a.fresh(e)
+		return s.Doc.Padding(e.Node, s.Doc.ThemeAt(e))
 	}
-	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-		components.Text(c, "Padding").FontSize(12).TextColor(appPalette(c).muted).Grow(1)
-		components.Button(c, "All sides", components.ButtonGhost).Label("Set one padding for all sides").Height(22).Padding(0, 4).OnClick(func() {
-			a.showError(s.editProps("Set padding", e, func() { s.setProp(e, "padding", pad[0]) }))
+	side := func(i int, label string) {
+		numberCell("pad-"+label, label, func() float64 { return pad()[i] }, func(v float64) {
+			next := pad()
+			next[i] = v
+			e := a.fresh(e)
+			s.WS.Coalesce("prop:padding:" + e.Path())
+			a.showError(s.editProps("Set padding", e, func() { s.setProp(e, "padding", []any{next[0], next[1], next[2], next[3]}) }))
+		}, numberOptions{Name: "Padding " + label, Hi: 400, Step: 1}, nil)
+	}
+	ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
+		components.Text("Padding").Style(style.FontSize(12), style.TextColor(appPalette().muted), style.Grow(1))
+		components.Button("All sides", components.ButtonGhost).Label("Set one padding for all sides").Style(style.Height(22), style.Padding(0, 4)).OnClick(func() {
+			e := a.fresh(e)
+			a.showError(s.editProps("Set padding", e, func() { s.setProp(e, "padding", pad()[0]) }))
 		})
 	})
-	fieldRow(c, func() { side(0, "T"); side(1, "R") })
-	fieldRow(c, func() { side(2, "B"); side(3, "L") })
+	fieldRow(func() { side(0, "T"); side(1, "R") })
+	fieldRow(func() { side(2, "B"); side(3, "L") })
 }
 
 // fillStrokeSection is the layer's fills and its stroke.
-func (a *editorApp) fillStrokeSection(c *ui.Context, e *ble.Expanded) {
+func (a *editorApp) fillStrokeSection(e *ble.Expanded) {
 	list := hasFillList(e)
 	o := sectionOptions{}
 	if list {
-		o.action = func() { a.addFillButton(c, e) }
+		o.action = func() { a.addFillButton(e) }
 	}
-	sectionWith(c, "Fill & stroke", o, func() {
+	sectionWith("Fill & stroke", o, func() {
 		switch {
 		case list:
-			a.fillSection(c, e)
+			a.fillSection(e)
 		case e.Node.Type == "icon":
-			a.colorField(c, e, "fill", "Color")
+			a.colorField(e, "fill", "Color")
 		}
-		a.strokeSection(c, e)
+		a.strokeSection(e)
 	})
 }
 
 // effectsSection is the layer's effects.
-func (a *editorApp) effectsSection(c *ui.Context, e *ble.Expanded) {
+func (a *editorApp) effectsSection(e *ble.Expanded) {
 	n := len(ble.EffectList(e.Node.Value("effect")))
-	o := sectionOptions{action: func() { a.addEffectButton(c, e) }}
+	o := sectionOptions{action: func() { a.addEffectButton(e) }}
 	if n > 0 {
 		o.count = strconv.Itoa(n)
 	}
-	sectionWith(c, "Effects", o, func() { a.effectSection(c, e) })
+	sectionWith("Effects", o, func() { a.effectSection(e) })
 }
 
-// layerMetadata is the text kept with one layer, such as a ticket or a status,
-// and who set it.
-type layerMetadata struct{ text string }
-
 // layerMetadataSection edits the notes kept on the layer for people and agents.
-func (a *editorApp) layerMetadataSection(c *ui.Context, e *ble.Expanded) {
+func (a *editorApp) layerMetadataSection(e *ble.Expanded) {
 	s := a.cv
 	node := s.DocNode(e)
 	if node == nil || node.ID == "" {
@@ -419,7 +463,7 @@ func (a *editorApp) layerMetadataSection(c *ui.Context, e *ble.Expanded) {
 		a.layerMetaKey, a.layerMetaValue = "", ""
 	}
 	o := sectionOptions{action: func() {
-		components.IconButton(c, lucide.Plus(), "Add metadata", components.IconButtonCompact).TextColor(appPalette(c).tertiary).OnClick(func() {
+		components.IconButton(lucide.Plus(), "Add metadata", components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).OnClick(func() {
 			if strings.TrimSpace(a.layerMetaKey) != "" {
 				add()
 				return
@@ -431,65 +475,73 @@ func (a *editorApp) layerMetadataSection(c *ui.Context, e *ble.Expanded) {
 	if len(meta) > 0 {
 		o.count = strconv.Itoa(len(meta))
 	}
-	p := appPalette(c)
-	sectionWith(c, "Metadata", o, func() {
-		for _, key := range slices.Sorted(maps.Keys(meta)) {
-			entry := meta[key]
-			cell := inspectorCell(c, "layer-meta-"+id+"-"+key, cellHeight).FillWidth().Gap(8)
-			cell.Children(func() {
-				components.Text(c, key).Font(monoFont).FontSize(12).TextColor(p.muted).Width(88).SingleLine()
-				draft := ui.Local(cell, "draft", func() layerMetadata { return layerMetadata{text: entry.Value} })
-				value := ui.Local(cell, "value", func() string { return entry.Value })
-				if *value != entry.Value {
-					*value, draft.text = entry.Value, entry.Value
-				}
-				input := ui.TextInputBase(c.Key("value"), &draft.text).Grow(1).MinWidth(0).Label(key)
-				if input.Changed() {
-					s.WS.Coalesce("layermeta:" + id + ":" + key)
-					if err := s.WS.SetLayerMetadata(id, key, draft.text, ble.MetadataByPerson); err != nil {
-						s.Status = err.Error()
-					}
-					*value = draft.text
-				}
-				if !input.Focused() {
-					draft.text = entry.Value
-				}
-				ui.Row(c).Size(24, 24).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					if cell.Hovered() {
-						components.IconButton(c, lucide.X(), "Remove "+key, components.IconButtonCompact).TextColor(p.tertiary).OnClick(func() {
-							if err := s.WS.RemoveLayerMetadata(id, key); err != nil {
-								s.Status = err.Error()
-							}
-						})
-						return
-					}
-					icon, label := lucide.User(), "Set by a person"
-					if entry.By == ble.MetadataByAgent {
-						icon, label = lucide.Bot(), "Set by an agent"
-					}
-					components.Icon(c, icon).Size(14, 14).TextColor(p.tertiary).Label(label)
-				})
-			})
-		}
-		cell := lockedCell(c, "layer-meta-add", cellHeight).FillWidth()
+	p := appPalette()
+	metaKeys := func() string { return strings.Join(slices.Sorted(maps.Keys(s.Doc.LayerMetadata(id))), "\x00") }
+	sectionWith("Metadata", o, func() {
+		ui.DynamicOn(live(metaKeys), func(keys string) {
+			if keys == "" {
+				return
+			}
+			for _, key := range strings.Split(keys, "\x00") {
+				a.metadataRow(id, key)
+			}
+		})
+		cell := lockedCell("layer-meta-add", cellHeight).Style(style.Width(style.Fill))
 		cell.Children(func() {
-			key := ui.TextInputBase(c.Key("key-"+strconv.Itoa(a.layerMetaFocus)), &a.layerMetaKey).Width(88).Label("Metadata key").Placeholder("key").FontSize(12)
-			if a.layerMetaFocus > 0 {
-				key.AutoFocus()
+			// A fresh key field takes the focus when it is created.
+			ui.DynamicOn(live(func() int { return a.layerMetaFocus }), func(focus int) {
+				text := bound(func() string { return a.layerMetaKey }, func(v string) { a.layerMetaKey = v })
+				key := ui.TextInputBase(text).Placeholder("key").OnSubmit(add).Key("key-"+strconv.Itoa(focus)).Style(style.Width(88), style.FontSize(12)).Label("Metadata key")
+				if focus > 0 {
+					key.AutoFocus()
+				}
+			})
+			text := bound(func() string { return a.layerMetaValue }, func(v string) { a.layerMetaValue = v })
+			ui.TextInputBase(text).Placeholder("value").OnSubmit(add).Key("value").Style(style.Grow(1), style.MinWidth(0)).Label("Metadata value")
+			components.Icon(lucide.CornerDownLeft()).Style(style.Width(14), style.Height(14), style.TextColor(p.tertiary))
+		})
+	})
+}
+
+// metadataRow edits the value kept under key on layer id. A person's
+// pointer over the row swaps who set it for the button that removes it.
+func (a *editorApp) metadataRow(id, key string) {
+	s := a.cv
+	p := appPalette()
+	entry := func() ble.MetadataEntry { return s.Doc.LayerMetadata(id)[key] }
+	cell := inspectorCell("layer-meta-"+id+"-"+key, cellHeight).Style(style.Width(style.Fill), style.Gap(8))
+	cell.Children(func() {
+		components.Text(key).Style(style.Font(monoFont), style.FontSize(12), style.TextColor(p.muted), style.Width(88), style.SingleLine(true))
+		value := bound(func() string { return entry().Value }, func(v string) {
+			s.WS.Coalesce("layermeta:" + id + ":" + key)
+			if err := s.WS.SetLayerMetadata(id, key, v, ble.MetadataByPerson); err != nil {
+				s.Status = err.Error()
 			}
-			value := ui.TextInputBase(c.Key("value"), &a.layerMetaValue).Grow(1).MinWidth(0).Label("Metadata value").Placeholder("value")
-			if key.Submitted() || value.Submitted() {
-				add()
-			}
-			components.Icon(c, lucide.CornerDownLeft()).Size(14, 14).TextColor(p.tertiary)
+		})
+		ui.TextInputBase(value).Key("value").Style(style.Grow(1), style.MinWidth(0)).Label(key)
+		ui.Row().Style(style.Width(24), style.Height(24), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.DynamicOn(live(func() string { return entry().By }), func(by string) {
+				icon, label := lucide.User(), "Set by a person"
+				if by == ble.MetadataByAgent {
+					icon, label = lucide.Bot(), "Set by an agent"
+				}
+				components.Icon(icon).Style(style.Width(14), style.Height(14), style.TextColor(p.tertiary), style.GroupHover(style.Opacity(0))).Label(label)
+			})
+			components.IconButton(lucide.X(), "Remove "+key, components.IconButtonCompact).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.TextColor(p.tertiary), style.Opacity(0), style.GroupHover(style.Opacity(1)), style.FocusVisible(style.Opacity(1))).OnClick(func() {
+				if err := s.WS.RemoveLayerMetadata(id, key); err != nil {
+					s.Status = err.Error()
+				}
+			})
 		})
 	})
 }
 
 // designSummary is what the Properties panel shows with nothing selected.
-func (a *editorApp) designSummary(c *ui.Context) {
+func (a *editorApp) designSummary() { rebuilt(a.designSummaryRows) }
+
+func (a *editorApp) designSummaryRows() {
 	s := a.cv
-	p := appPalette(c)
+	p := appPalette()
 	system, imports := "None", "None"
 	if own := s.Doc.DesignSystem(); own != nil {
 		system = own.Title
@@ -504,12 +556,12 @@ func (a *editorApp) designSummary(c *ui.Context) {
 	if len(files) > 0 {
 		imports = strings.Join(files, ", ")
 	}
-	ui.Column(c).FillWidth().Gap(8).Padding(0, 0, 16).Border(1, p.border).BorderWidth(0, 0, 1, 0).Children(func() {
-		components.Text(c, "Design").FontSize(13).FontWeight(500)
+	ui.Column().Style(style.Width(style.Fill), style.Gap(8), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border), style.Padding(0, 0, 16)).Children(func() {
+		components.Text("Design").Style(style.FontSize(13), style.FontWeight(500))
 		for _, row := range [][2]string{{"Design system", system}, {"Imports", imports}} {
-			ui.Row(c.Key("design-" + row[0])).FillWidth().Gap(8).Children(func() {
-				components.Text(c, row[0]).FontSize(13).TextColor(p.muted).Grow(1).SingleLine()
-				components.Text(c, row[1]).FontSize(13).MinWidth(0).SingleLine().Tooltip(row[1])
+			ui.Row().Key("design-"+row[0]).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+				components.Text(row[0]).Style(style.FontSize(13), style.TextColor(p.muted), style.Grow(1), style.SingleLine(true))
+				components.Text(row[1]).Style(style.FontSize(13), style.MinWidth(0), style.SingleLine(true)).Tooltip(row[1])
 			})
 		}
 	})

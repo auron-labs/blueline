@@ -9,8 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 func TestRomlinSystemWorkflow(t *testing.T) {
@@ -58,7 +56,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	s.InvalidateLayout()
 	a := &editorApp{cv: s, sidebarTab: "Assets"}
 	s.Sel = []string{"screen"}
-	canvas := ui.NewTester(a.view, 1440, 1000)
+	canvas := newTester(a.view, 1440, 1000)
 	reveal := func(label string) {
 		t.Helper()
 		for range 35 {
@@ -75,7 +73,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 					delta = -delta
 				}
 			}
-			canvas.Scroll(viewport.X+viewport.W/2, viewport.Y+viewport.H/2, 0, delta)
+			canvas.Scroll(pt(viewport.X+viewport.W/2, viewport.Y+viewport.H/2), 0, delta)
 		}
 		saveSystemUIArtifact(t, canvas, "romlin-workflow-unreachable.png")
 		target, _ := canvas.Find(label)
@@ -93,7 +91,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Sel = []string{"screen/body-copy"}
-	canvas.Frame()
+	settle(canvas)
 	if err := canvas.Click("Text styles"); err != nil {
 		t.Fatal(err)
 	}
@@ -110,9 +108,9 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	reveal("Game card")
 	button, _ := canvas.Find("Game card")
 	area, _ := canvas.Find("Design canvas")
-	canvas.Press(button.X+button.W/2, button.Y+button.H/2)
-	canvas.Move(area.X+300, area.Y+540)
-	canvas.Release(area.X+300, area.Y+540)
+	canvas.Press(pt(button.X+button.W/2, button.Y+button.H/2), 0)
+	canvas.MoveTo(pt(area.X+300, area.Y+540))
+	canvas.Release(pt(area.X+300, area.Y+540))
 	if len(d.Children) != 2 || d.Children[1].RefID() != "romlin:game-card" {
 		t.Fatal("drag did not insert the linked nested component")
 	}
@@ -150,7 +148,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 			t.Fatalf("source/local ownership %s: %s, want %s", path, got, want)
 		}
 	}
-	canvas.Frame()
+	settle(canvas)
 	saveSystemUIArtifact(t, canvas, "romlin-canvas-cabinet.png")
 	if err := catalogue.Click("Components"); err != nil {
 		t.Fatal(err)
@@ -162,7 +160,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	}
 	// With nothing selected, Properties changes the whole design's theme.
 	s.Sel = nil
-	canvas.Frame()
+	settle(canvas)
 	if err := canvas.Click("Theme mode: Cabinet"); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +200,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	importTokens(source, "romlin.tokens.json", tokenJSON)
-	catalogue.Frame()
+	settle(catalogue)
 	if err := catalogue.Click("Token mode mode"); err != nil {
 		t.Fatal(err)
 	}
@@ -210,15 +208,15 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	cancel, _ := catalogue.Find("Cancel")
-	catalogue.Press(cancel.X+cancel.W+24, cancel.Y+cancel.H/2)
-	catalogue.Release(cancel.X+cancel.W+24, cancel.Y+cancel.H/2)
+	catalogue.Press(pt(cancel.X+cancel.W+24, cancel.Y+cancel.H/2), 0)
+	catalogue.Release(pt(cancel.X+cancel.W+24, cancel.Y+cancel.H/2))
 	if library.Variables["color.imported.action"] == nil || source.cv.WS.UndoLabel() != "Import design tokens" || source.tokenExchange.open {
 		t.Fatal("UI token import failed", source.tokenExchange.err)
 	}
 	saveBindingDocument(t, library, systemPath)
 	source.cv.refreshSavedSystem(systemPath, false, false)
 	s.Sel = []string{"screen/body-copy"}
-	canvas.Frame()
+	settle(canvas)
 	if err := canvas.Click("Imported"); err != nil {
 		t.Fatal(err)
 	}

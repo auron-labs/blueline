@@ -15,8 +15,6 @@ import (
 	"testing"
 	"time"
 	"weak"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 func newBenchEditor(tb testing.TB) *editorApp {
@@ -43,23 +41,23 @@ func newBenchEditor(tb testing.TB) *editorApp {
 // per canvas wheel step on a large document.
 func BenchmarkViewFrame(b *testing.B) {
 	a := newBenchEditor(b)
-	tt := ui.NewTester(a.view, 1440, 900)
-	tt.Frame()
+	tt := newTester(a.view, 1440, 900)
+	settle(tt)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; b.Loop(); i++ {
 		tt.Advance(16 * time.Millisecond)
-		tt.Wheel(800, 400, 0, float32(10+i%2))
+		tt.Wheel(pt(800, 400), 0, float32(10+i%2), false, 0)
 	}
 }
 
 func TestCanvasRelayoutsOnlyWhenDocumentChanges(t *testing.T) {
 	a := newBenchEditor(t)
-	tt := ui.NewTester(a.view, 1440, 900)
-	tt.Frame()
+	tt := newTester(a.view, 1440, 900)
+	settle(tt)
 	layers := func() int { return len(a.cv.layout().Boxes) }
 	boxes := a.cv.layout().Boxes
-	tt.Wheel(800, 400, 0, 10)
+	tt.Wheel(pt(800, 400), 0, 10, false, 0)
 	if reflect.ValueOf(a.cv.layout().Boxes).Pointer() != reflect.ValueOf(boxes).Pointer() {
 		t.Fatal("panning laid the document out again")
 	}
@@ -70,7 +68,7 @@ func TestCanvasRelayoutsOnlyWhenDocumentChanges(t *testing.T) {
 	}
 	before := a.cv.layout().Boxes[title]
 	a.cv.setProp(title, "fontSize", 48.)
-	tt.Frame()
+	settle(tt)
 	if after := a.cv.layout().Boxes[a.cv.FindPath("s0/s0-hd/s0-hd-title")]; after == before || layers() != n {
 		t.Fatalf("edit without refresh not laid out: before %+v after %+v", before, after)
 	}
@@ -85,10 +83,12 @@ func TestClosedDocumentIsReleased(t *testing.T) {
 		docRef = weak.Make(a.cv.Doc)
 		host := newTestHost(map[string]*session.Session{})
 		host.RegisterSession("", "/tmp/large.ble", a.cv.Session)
-		tt := ui.NewTester(a.view, 1440, 900)
+		tt := newTester(a.view, 1440, 900)
 		tt.Frame()
-		tt.Wheel(800, 400, 0, 10)
+		tt.Wheel(pt(800, 400), 0, 10, false, 0)
 		host.UnregisterSession("/tmp/large.ble", a.cv.Session)
+		// The window's views follow the editor's global revision until it closes.
+		tt.Close()
 	}()
 	for range 5 {
 		runtime.GC()
@@ -113,25 +113,25 @@ func benchScreenCentre(tb testing.TB, a *editorApp) (float32, float32) {
 // frame, as dragging it on the canvas does.
 func BenchmarkDragFrame(b *testing.B) {
 	a := newBenchEditor(b)
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := newTester(a.view, 1440, 900)
 	tt.Frame()
 	x, y := benchScreenCentre(b, a)
-	tt.Press(x, y)
+	tt.Press(pt(x, y), 0)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; b.Loop(); i++ {
 		tt.Advance(16 * time.Millisecond)
-		tt.Move(x+float32(i%40), y+float32(i%40))
+		tt.MoveTo(pt(x+float32(i%40), y+float32(i%40)))
 	}
 	b.StopTimer()
-	tt.Release(x, y)
+	tt.Release(pt(x, y))
 }
 
 // BenchmarkInspectorTyping types one character per frame into the selected
 // screen's Name field in the inspector.
 func BenchmarkInspectorTyping(b *testing.B) {
 	a := newBenchEditor(b)
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := newTester(a.view, 1440, 900)
 	tt.Frame()
 	a.cv.Sel = []string{"s0"}
 	tt.Frame()
@@ -140,7 +140,7 @@ func BenchmarkInspectorTyping(b *testing.B) {
 	if !ok {
 		b.Fatal("no Name field")
 	}
-	tt.ClickAt(r.X+r.W+60, r.Y+r.H/2)
+	tt.ClickAt(pt(r.X+r.W+60, r.Y+r.H/2))
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
@@ -297,14 +297,14 @@ func BenchmarkUndoHistory(b *testing.B) {
 // over the designs does.
 func BenchmarkHoverFrame(b *testing.B) {
 	a := newBenchEditor(b)
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := newTester(a.view, 1440, 900)
 	tt.Frame()
 	x, y := benchScreenCentre(b, a)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; b.Loop(); i++ {
 		tt.Advance(16 * time.Millisecond)
-		tt.Move(x+float32(i%200), y+float32(i%150))
+		tt.MoveTo(pt(x+float32(i%200), y+float32(i%150)))
 	}
 }
 
@@ -312,7 +312,7 @@ func BenchmarkHoverFrame(b *testing.B) {
 // another, each click selecting it.
 func BenchmarkSelectFrame(b *testing.B) {
 	a := newBenchEditor(b)
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := newTester(a.view, 1440, 900)
 	tt.Frame()
 	x, y := benchScreenCentre(b, a)
 	// The next screen in the row.
@@ -323,9 +323,9 @@ func BenchmarkSelectFrame(b *testing.B) {
 	for i := 0; b.Loop(); i++ {
 		tt.Advance(time.Second)
 		if i%2 == 0 {
-			tt.ClickAt(x, y)
+			tt.ClickAt(pt(x, y))
 		} else {
-			tt.ClickAt(nx, y)
+			tt.ClickAt(pt(nx, y))
 		}
 	}
 	b.StopTimer()
@@ -346,7 +346,7 @@ func BenchmarkZoomFrame(b *testing.B) {
 		}
 		b.Run(name, func(b *testing.B) {
 			a := newBenchEditor(b)
-			tt := ui.NewTester(a.view, 1440, 900)
+			tt := newTester(a.view, 1440, 900)
 			tt.Frame()
 			if !fit {
 				first := a.cv.layout().Boxes[a.cv.FindPath("s0")]
@@ -359,9 +359,9 @@ func BenchmarkZoomFrame(b *testing.B) {
 			for i := 0; b.Loop(); i++ {
 				tt.Advance(16 * time.Millisecond)
 				if i%2 == 0 {
-					tt.Pinch(x, y, 1.05)
+					tt.Pinch(pt(x, y), 1.05)
 				} else {
-					tt.Pinch(x, y, 1/1.05)
+					tt.Pinch(pt(x, y), 1/1.05)
 				}
 			}
 		})

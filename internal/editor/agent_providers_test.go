@@ -13,7 +13,7 @@ func TestAgentProviderSelection(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	providers := []agent.Provider{{Name: "First · ACP"}, {Name: "Second · ACP"}}
 	a.agent.setProviders(providers, nil)
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 800)
+	tt := newTester(func() { a.agentView() }, 300, 800)
 	if err := tt.Click("Local agent"); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestAgentProviderSelection(t *testing.T) {
 		t.Fatal("removed provider stayed selected")
 	}
 	a.agent.setProviders(nil, nil)
-	tt.Frame()
+	settle(tt)
 	if a.agent.provider != "" || !tt.HasText(a.agent.discoveryNotice) {
 		t.Fatal("no-agent state missing")
 	}
@@ -71,7 +71,7 @@ func TestSettingsWindowChoosesDefaultAgentAndModel(t *testing.T) {
 	s.agent.setProviders([]agent.Provider{{Name: "First · ACP"}, {Name: "Second · ACP"}}, nil)
 	s.agent.options = agent.Options{Models: []agent.Choice{{ID: "big", Name: "Big"}, {ID: "small", Name: "Small"}}, DefaultModel: "big"}
 	s.agent.optionsFor = s.agent.provider
-	tt := ui.NewTester(w.settingsView, 1440, 900)
+	tt := newTester(w.settingsView, 1440, 900)
 
 	if err := tt.Click("First · ACP"); err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func TestSettingsWindowChoosesDefaultAgentAndModel(t *testing.T) {
 		t.Fatalf("default agent=%q", appPrefs.DefaultAgent)
 	}
 	s.agent.options = agent.Options{Models: []agent.Choice{{ID: "big", Name: "Big"}, {ID: "small", Name: "Small"}}, DefaultModel: "big"}
-	tt.Frame()
+	settle(tt)
 	if err := tt.Click("Big"); err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestModelMenuChoosesModelAndReasoning(t *testing.T) {
 		DefaultModel: "big",
 		Efforts:      agent.Efforts{Choices: []agent.Choice{{ID: "low", Name: "Low"}, {ID: "high", Name: "High"}}, Default: "low"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 360, 800)
+	tt := newTester(func() { a.agentView() }, 360, 800)
 	if !tt.HasText("Big · Default") {
 		t.Fatalf("button without a choice: %v", tt.Texts())
 	}
@@ -151,7 +151,7 @@ func TestModelMenuKeyboard(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	tt := ui.NewTester(view, 360, 734)
+	tt := newTester(view, 360, 734)
 	label := func() string {
 		for _, text := range tt.Texts() {
 			if strings.Contains(text, " · ") {
@@ -197,7 +197,7 @@ func groupedModelPanel(t *testing.T) (*editorApp, *ui.Tester) {
 		DefaultModel: "a/sonnet",
 		Efforts:      agent.Efforts{Choices: []agent.Choice{{ID: "low", Name: "Low"}, {ID: "high", Name: "High"}}, Default: "low"},
 	}
-	return a, ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 360, 900)
+	return a, newTester(func() { a.agentView() }, 360, 900)
 }
 
 func TestModelMenuGroupsSearchesAndPins(t *testing.T) {
@@ -210,7 +210,7 @@ func TestModelMenuGroupsSearchesAndPins(t *testing.T) {
 	}
 
 	a.agent.togglePin("o/astra")
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("Pinned") {
 		t.Fatalf("pinned model missing from the menu: %v", tt.Texts())
 	}
@@ -239,8 +239,8 @@ func TestModelMenuKeyboardPicksFilteredModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Type("gpt")
-	tt.KeyDown(ui.KeyDown)
-	tt.KeyDown(ui.KeyEnter)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
 	if got := appPrefs.AgentChoices["First · ACP"].Model; got != "o/astra" {
 		t.Fatalf("model after typing and arrowing: %q", got)
 	}

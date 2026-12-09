@@ -7,8 +7,6 @@ import (
 	"context"
 	"testing"
 	"time"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
@@ -36,7 +34,7 @@ func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
 		t.Fatalf("steps=%+v", live)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
+	tt := newTester(func() { a.agentView() }, 320, 900)
 	// The calls are grouped under one line until it is opened.
 	if tt.HasText("Get app state") {
 		t.Fatalf("group not collapsed: %v", tt.Texts())
@@ -73,7 +71,7 @@ func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
 	if message.Text != "That edit failed." || len(message.Steps) != 5 || message.Steps[4].thinking || message.took <= 0 || a.agent.live != nil {
 		t.Fatalf("message=%+v live=%v", message, a.agent.live)
 	}
-	tt.Frame()
+	settle(tt)
 	// A finished turn keeps only its failed call beside the reply.
 	if tt.HasText("Get app state") || !tt.HasText("Add a sign-in card") || !tt.HasText("That edit failed.") {
 		t.Fatalf("finished transcript: %v", tt.Texts())
@@ -128,7 +126,7 @@ func TestAgentModelAndEffortSelection(t *testing.T) {
 
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	a.agent.setProviders([]agent.Provider{{Name: "Codex · CLI"}, {Name: "Other · ACP"}}, nil)
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
+	tt := newTester(func() { a.agentView() }, 320, 900)
 	if tt.HasText("Default") {
 		t.Fatal("model button shown for a provider that exposes none")
 	}
@@ -138,7 +136,7 @@ func TestAgentModelAndEffortSelection(t *testing.T) {
 		Efforts:      agent.Efforts{Choices: []agent.Choice{{ID: "low", Name: "Low"}, {ID: "high", Name: "High"}}, Default: "low"},
 		ByModel:      map[string]agent.Efforts{"small": {Choices: []agent.Choice{{ID: "medium", Name: "Medium"}}, Default: "medium"}},
 	}
-	tt.Frame()
+	settle(tt)
 	if model, effort := a.agent.selection(); model != "big" || effort != "low" {
 		t.Fatalf("default selection=%q/%q", model, effort)
 	}
@@ -172,13 +170,13 @@ func TestAgentComposerShowsAndRemovesCanvasSelection(t *testing.T) {
 	doc.AddChild(nil, ble.NewNode("card", "frame", map[string]any{"name": "Card", "width": 10., "height": 10.}))
 	a := &editorApp{cv: newCanvas(doc)}
 	a.cv.InvalidateLayout()
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 320, 900)
-	tt.Frame()
+	tt := newTester(func() { a.agentView() }, 320, 900)
+	settle(tt)
 	if tt.HasText("Selected:") {
 		t.Fatal("selection shown with nothing selected")
 	}
 	a.cv.Sel = []string{"card"}
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("Selected: Card (frame)") {
 		t.Fatal("selection missing from composer")
 	}
@@ -189,7 +187,7 @@ func TestAgentComposerShowsAndRemovesCanvasSelection(t *testing.T) {
 		t.Fatal("removed selection still offered")
 	}
 	a.cv.Sel = nil
-	tt.Frame()
+	settle(tt)
 	a.cv.Sel = []string{"card", "card"}
 	if a.agentSelection() == nil {
 		t.Fatal("a changed selection stayed removed")
@@ -262,7 +260,7 @@ func TestFinishedTurnsShowHowTheyEnded(t *testing.T) {
 		{Role: "Agent", ended: endFailed, endErr: "Servers are overloaded\n529 overloaded_error", took: 5 * time.Second, Steps: []agentStep{read}},
 	}}}
 	p.selected = "c"
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 360, 900)
+	tt := newTester(func() { a.agentView() }, 360, 900)
 	for _, want := range []string{"You stopped after 48s", "Servers are overloaded", "529 overloaded_error", "The agent stopped", "a.go"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q: %v", want, tt.Texts())
@@ -279,7 +277,7 @@ func TestPlanCardReportsProgressAndFolds(t *testing.T) {
 	p := a.panel()
 	p.running = true
 	p.live = []agentStep{{plan: plan}}
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 360, 900)
+	tt := newTester(func() { a.agentView() }, 360, 900)
 	if !tt.HasText("2 of 3") || !tt.HasText("three") {
 		t.Fatalf("card: %v", tt.Texts())
 	}
@@ -296,7 +294,7 @@ func TestSubagentRowsCannotBeOpened(t *testing.T) {
 	p := a.panel()
 	p.running = true
 	p.live = []agentStep{{call: &agent.Call{ID: "t", Name: "Task", Subagent: true, Description: "Welcome screen", Status: agent.ToolRunning}}}
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 360, 900)
+	tt := newTester(func() { a.agentView() }, 360, 900)
 	if !tt.HasText("Welcome screen") {
 		t.Fatalf("missing sub-agent: %v", tt.Texts())
 	}

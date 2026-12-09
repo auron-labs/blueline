@@ -88,7 +88,7 @@ func TestSelectToolHandleStillResizesWithoutScalingContents(t *testing.T) {
 
 func TestKeyKSelectsScaleTool(t *testing.T) {
 	s := scaleSession(t)
-	s.key(nil, ui.InputEvent{Key: ui.KeyK})
+	s.key(ui.InputEvent{Key: ui.KeyK})
 	if s.Tool != session.ToolScale {
 		t.Errorf("tool = %v, want scale", s.Tool)
 	}

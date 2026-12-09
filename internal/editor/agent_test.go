@@ -12,18 +12,16 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 func TestAgentConversationUI(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
+	tt := newTester(func() { a.agentView() }, 300, 720)
 	if !tt.HasText("Design with your agent") {
 		t.Fatalf("missing empty state: %v", tt.Texts())
 	}
 	a.agent.conversation().messages = append(a.agent.conversation().messages, agentMessage{Role: "You", Text: "Make the frame blue"}, agentMessage{Role: "Agent", Text: "Updated the frame"})
-	tt.Frame()
+	settle(tt)
 	if !tt.HasText("Make the frame blue") || !tt.HasText("Updated the frame") {
 		t.Fatal("conversation missing")
 	}
@@ -51,7 +49,7 @@ func TestAgentConversationUI(t *testing.T) {
 func TestAgentRepliesRenderMarkdown(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	a.agent.conversation().messages = []agentMessage{{Role: "Agent", Text: "Updated **three** screens"}}
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
+	tt := newTester(func() { a.agentView() }, 300, 720)
 	if tt.HasText("Updated **three** screens") || !tt.HasText("three") {
 		t.Fatalf("reply was not rendered as markdown: %v", tt.Texts())
 	}
@@ -68,7 +66,7 @@ func TestAgentCopyMessageMarkdown(t *testing.T) {
 	const reply = "Updated **Home.ble**"
 	sent := time.Date(time.Now().Year(), time.March, 4, 15, 6, 0, 0, time.Local)
 	a.agent.conversation().messages = []agentMessage{{Role: "Agent", Text: reply, at: sent}}
-	tt := ui.NewTester(func(c *ui.Context) { applyAppearance(c); a.agentView(c) }, 300, 720)
+	tt := newTester(func() { a.agentView() }, 300, 720)
 	if !tt.HasText("Mar 4, 15:06") {
 		t.Fatalf("message time missing: %v", tt.Texts())
 	}
