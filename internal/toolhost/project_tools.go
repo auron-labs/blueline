@@ -7,6 +7,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/libraries/looks"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"errors"
@@ -145,15 +146,28 @@ func (c *toolCall) createDesign() (any, error) {
 	return map[string]any{"ok": true, "filePath": opened}, nil
 }
 
-// createDesignSystem adds an empty design system to the project and opens it.
-// Unlike create_design it refuses a taken name: designs attach a system by
-// name, so a numbered copy would be ambiguous.
+// createDesignSystem adds a design system to the project, empty or copied
+// from a starter look, and opens it. Unlike create_design it refuses a taken
+// name: designs attach a system by name, so a numbered copy would be
+// ambiguous.
 func (c *toolCall) createDesignSystem() (any, error) {
 	p, err := decode[struct {
 		Title string `json:"title"`
+		From  string `json:"from"`
 	}](c, invalidPayload("create_design_system"))
 	if err != nil {
 		return nil, err
+	}
+	var look looks.Look
+	if p.From != "" {
+		var ok bool
+		if look, ok = looks.Lookup(p.From); !ok {
+			names := make([]string, len(looks.All))
+			for i, l := range looks.All {
+				names[i] = l.Name
+			}
+			return nil, fmt.Errorf("create_design_system: there is no starter look named %q; the looks are %s", p.From, strings.Join(names, ", "))
+		}
 	}
 	title := strings.TrimSpace(p.Title)
 	if title == "" || title == "." || title == ".." || strings.ContainsAny(title, `/\`) {
@@ -172,7 +186,12 @@ func (c *toolCall) createDesignSystem() (any, error) {
 			return nil, fmt.Errorf("create_design_system: the project already has a design system named %q (%s)", d.Name, filepath.Base(d.Path))
 		}
 	}
-	path, err := projects.CreateProjectDesignSystem(project, title)
+	var path string
+	if p.From == "" {
+		path, err = projects.CreateProjectDesignSystem(project, title)
+	} else {
+		path, err = writeLook(project, title, look)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("create_design_system: %w", err)
 	}
@@ -181,6 +200,16 @@ func (c *toolCall) createDesignSystem() (any, error) {
 		return nil, fmt.Errorf("created %s but could not open it: %w", path, err)
 	}
 	return map[string]any{"ok": true, "filePath": opened, "designSystem": title}, nil
+}
+
+func writeLook(project projects.Project, title string, look looks.Look) (string, error) {
+	doc := look.Document()
+	doc.DesignSystem().Title = title
+	data, err := doc.Bytes()
+	if err != nil {
+		return "", err
+	}
+	return projects.WriteProjectDesign(project, title+".lib.ble", data)
 }
 
 // findProjectSystem returns the file of the project's design system that

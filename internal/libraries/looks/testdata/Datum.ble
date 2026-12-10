@@ -1,0 +1,315 @@
+{
+ "version": "1",
+ "imports": {
+  "look": "../Datum.lib.ble"
+ },
+ "children": [
+  {
+   "id": "frame-1",
+   "type": "frame",
+   "fill": "$look:color.surface.page",
+   "height": 900,
+   "layout": "horizontal",
+   "name": "Sample / Inventory",
+   "width": 1280,
+   "x": 0,
+   "y": 0,
+   "children": [
+    {
+     "id": "frame-2",
+     "type": "frame",
+     "fill": "$look:color.surface.chrome",
+     "gap": "$look:space.1",
+     "height": "fill_container",
+     "layout": "vertical",
+     "padding": [
+      "$look:space.5",
+      "$look:space.3"
+     ],
+     "width": 232,
+     "children": [
+      {
+       "id": "text-1",
+       "type": "text",
+       "content": "Line 3 workshop",
+       "fill": "$look:type.heading.color",
+       "fontFamily": "$look:type.heading.family",
+       "fontSize": "$look:type.heading.size",
+       "fontStyle": "$look:type.heading.style",
+       "fontWeight": "$look:type.heading.weight",
+       "letterSpacing": "$look:type.heading.tracking"
+      },
+      {
+       "id": "frame-3",
+       "type": "frame",
+       "height": 16,
+       "layout": "none",
+       "width": 1
+      },
+      {
+       "id": "ref-1",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "box"
+        },
+        "nav-item-label": {
+         "content": "Inventory"
+        },
+        "nav-item-mark": {
+         "enabled": true
+        }
+       },
+       "fill": "$look:color.surface.selected",
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-2",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "wrench"
+        },
+        "nav-item-label": {
+         "content": "Work orders"
+        }
+       },
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-3",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "truck"
+        },
+        "nav-item-label": {
+         "content": "Suppliers"
+        }
+       },
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-4",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "ruler"
+        },
+        "nav-item-label": {
+         "content": "Drawings"
+        }
+       },
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      }
+     ]
+    },
+    {
+     "id": "frame-4",
+     "type": "frame",
+     "gap": "$look:space.5",
+     "height": "fill_container",
+     "layout": "vertical",
+     "padding": [
+      "$look:space.6",
+      "$look:space.6"
+     ],
+     "width": "fill_container",
+     "children": [
+      {
+       "id": "frame-5",
+       "type": "frame",
+       "alignItems": "center",
+       "gap": "$look:space.3",
+       "layout": "horizontal",
+       "width": "fill_container",
+       "children": [
+        {
+         "id": "text-2",
+         "type": "text",
+         "content": "Parts",
+         "fill": "$look:type.display.color",
+         "fontFamily": "$look:type.display.family",
+         "fontSize": "$look:type.display.size",
+         "fontStyle": "$look:type.display.style",
+         "fontWeight": "$look:type.display.weight",
+         "letterSpacing": "$look:type.display.tracking",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-5",
+         "type": "ref",
+         "descendants": {
+          "badge-label": {
+           "content": "In stock"
+          }
+         },
+         "ref": "look:badge"
+        },
+        {
+         "id": "ref-6",
+         "type": "ref",
+         "descendants": {
+          "button-secondary-label": {
+           "content": "Print labels"
+          }
+         },
+         "ref": "look:button-secondary"
+        },
+        {
+         "id": "ref-7",
+         "type": "ref",
+         "descendants": {
+          "button-primary-label": {
+           "content": "Reserve parts"
+          }
+         },
+         "ref": "look:button-primary"
+        }
+       ]
+      },
+      {
+       "id": "ref-8",
+       "type": "ref",
+       "descendants": {
+        "tab-1-label": {
+         "content": "Parts"
+        },
+        "tab-2-label": {
+         "content": "Assemblies"
+        },
+        "tab-3-label": {
+         "content": "Orders"
+        }
+       },
+       "ref": "look:tabs"
+      },
+      {
+       "id": "frame-6",
+       "type": "frame",
+       "layout": "vertical",
+       "width": "fill_container",
+       "children": [
+        {
+         "id": "ref-9",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "126"
+          },
+          "row-name": {
+           "content": "Deep groove bearing, 20 x 47 x 14"
+          },
+          "row-status": {
+           "content": "Bin C-14"
+          }
+         },
+         "ref": "look:row",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-10",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "12"
+          },
+          "row-mark": {
+           "enabled": true
+          },
+          "row-name": {
+           "content": "Shaft seal, 25 x 40 x 7"
+          },
+          "row-status": {
+           "content": "Bin C-15"
+          }
+         },
+         "fill": "$look:color.surface.selected",
+         "ref": "look:row",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-11",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "1 840"
+          },
+          "row-name": {
+           "content": "Hex bolt M8 x 30, zinc"
+          },
+          "row-status": {
+           "content": "Bin A-02"
+          }
+         },
+         "ref": "look:row",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-12",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "3"
+          },
+          "row-name": {
+           "content": "Timing belt, 5M 450 mm"
+          },
+          "row-status": {
+           "content": "Reorder"
+          }
+         },
+         "ref": "look:row",
+         "width": "fill_container"
+        }
+       ]
+      },
+      {
+       "id": "frame-7",
+       "type": "frame",
+       "gap": "$look:space.6",
+       "layout": "horizontal",
+       "width": "fill_container",
+       "children": [
+        {
+         "id": "ref-13",
+         "type": "ref",
+         "descendants": {
+          "input-label": {
+           "content": "Part number"
+          },
+          "input-value": {
+           "content": "BRG-6204-2RS"
+          }
+         },
+         "ref": "look:input"
+        },
+        {
+         "id": "ref-14",
+         "type": "ref",
+         "descendants": {
+          "dialog-body": {
+           "content": "They are taken out of free stock for work order 4471 until the order is closed."
+          },
+          "dialog-title": {
+           "content": "Reserve 12 bearings?"
+          }
+         },
+         "ref": "look:dialog"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "blueline": {
+  "schemaVersion": 1,
+  "designSystemAlias": "look"
+ }
+}

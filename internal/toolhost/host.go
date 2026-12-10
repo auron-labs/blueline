@@ -7,6 +7,7 @@ package toolhost
 import (
 	"blueline/internal/ble"
 	"blueline/internal/libraries"
+	"blueline/internal/libraries/looks"
 	"blueline/internal/libraries/seed"
 	"blueline/internal/session"
 	"encoding/json"
@@ -243,10 +244,14 @@ func (c *toolCall) getStyle() (any, error) {
 		}
 	}
 	if p.Name == "" {
-		return map[string]any{"styles": []map[string]any{
+		styles := []map[string]any{
 			{"name": "starter", "description": seed.Shadcn.Name},
 			{"name": "document", "description": "The open document's own variables"},
-		}}, nil
+		}
+		for _, look := range looks.All {
+			styles = append(styles, map[string]any{"name": look.Name, "description": "Starter look. " + look.Summary})
+		}
+		return map[string]any{"styles": styles}, nil
 	}
 	if p.Name == "document" {
 		s, err := c.pickOrOpen(c.turn, p.FilePath)
@@ -276,6 +281,12 @@ func (c *toolCall) getStyle() (any, error) {
 			return nil, err
 		}
 		return map[string]any{"name": "starter", "variables": lib.Variables, "themes": lib.Themes}, nil
+	}
+	if look, ok := looks.Lookup(p.Name); ok {
+		return map[string]any{
+			"name": look.Name, "designSystem": look.Document().DesignSystemContext(),
+			"note": fmt.Sprintf("A starter look. Copy it into the project with create_design_system {title, from: %q}, then change it to fit the product.", look.Name),
+		}, nil
 	}
 	return nil, fmt.Errorf("unknown style %q", p.Name)
 }

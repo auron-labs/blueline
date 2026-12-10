@@ -1,0 +1,315 @@
+{
+ "version": "1",
+ "imports": {
+  "look": "../Kanton.lib.ble"
+ },
+ "children": [
+  {
+   "id": "frame-1",
+   "type": "frame",
+   "fill": "$look:color.surface.page",
+   "height": 900,
+   "layout": "horizontal",
+   "name": "Sample / Returns",
+   "width": 1280,
+   "x": 0,
+   "y": 0,
+   "children": [
+    {
+     "id": "frame-2",
+     "type": "frame",
+     "fill": "$look:color.surface.chrome",
+     "gap": "$look:space.1",
+     "height": "fill_container",
+     "layout": "vertical",
+     "padding": [
+      "$look:space.5",
+      "$look:space.3"
+     ],
+     "width": 232,
+     "children": [
+      {
+       "id": "text-1",
+       "type": "text",
+       "content": "Atelier Brunner",
+       "fill": "$look:type.heading.color",
+       "fontFamily": "$look:type.heading.family",
+       "fontSize": "$look:type.heading.size",
+       "fontStyle": "$look:type.heading.style",
+       "fontWeight": "$look:type.heading.weight",
+       "letterSpacing": "$look:type.heading.tracking"
+      },
+      {
+       "id": "frame-3",
+       "type": "frame",
+       "height": 16,
+       "layout": "none",
+       "width": 1
+      },
+      {
+       "id": "ref-1",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "file-text"
+        },
+        "nav-item-label": {
+         "content": "Returns"
+        },
+        "nav-item-mark": {
+         "enabled": true
+        }
+       },
+       "fill": "$look:color.surface.selected",
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-2",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "receipt"
+        },
+        "nav-item-label": {
+         "content": "Invoices"
+        }
+       },
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-3",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "landmark"
+        },
+        "nav-item-label": {
+         "content": "Accounts"
+        }
+       },
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-4",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "settings"
+        },
+        "nav-item-label": {
+         "content": "Settings"
+        }
+       },
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      }
+     ]
+    },
+    {
+     "id": "frame-4",
+     "type": "frame",
+     "gap": "$look:space.5",
+     "height": "fill_container",
+     "layout": "vertical",
+     "padding": [
+      "$look:space.6",
+      "$look:space.6"
+     ],
+     "width": "fill_container",
+     "children": [
+      {
+       "id": "frame-5",
+       "type": "frame",
+       "alignItems": "center",
+       "gap": "$look:space.3",
+       "layout": "horizontal",
+       "width": "fill_container",
+       "children": [
+        {
+         "id": "text-2",
+         "type": "text",
+         "content": "Returns",
+         "fill": "$look:type.display.color",
+         "fontFamily": "$look:type.display.family",
+         "fontSize": "$look:type.display.size",
+         "fontStyle": "$look:type.display.style",
+         "fontWeight": "$look:type.display.weight",
+         "letterSpacing": "$look:type.display.tracking",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-5",
+         "type": "ref",
+         "descendants": {
+          "badge-label": {
+           "content": "3 due"
+          }
+         },
+         "ref": "look:badge"
+        },
+        {
+         "id": "ref-6",
+         "type": "ref",
+         "descendants": {
+          "button-secondary-label": {
+           "content": "Export"
+          }
+         },
+         "ref": "look:button-secondary"
+        },
+        {
+         "id": "ref-7",
+         "type": "ref",
+         "descendants": {
+          "button-primary-label": {
+           "content": "New return"
+          }
+         },
+         "ref": "look:button-primary"
+        }
+       ]
+      },
+      {
+       "id": "ref-8",
+       "type": "ref",
+       "descendants": {
+        "tab-1-label": {
+         "content": "Open"
+        },
+        "tab-2-label": {
+         "content": "Filed"
+        },
+        "tab-3-label": {
+         "content": "Archive"
+        }
+       },
+       "ref": "look:tabs"
+      },
+      {
+       "id": "frame-6",
+       "type": "frame",
+       "layout": "vertical",
+       "width": "fill_container",
+       "children": [
+        {
+         "id": "ref-9",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "4 812.40"
+          },
+          "row-name": {
+           "content": "Quarterly return, third quarter"
+          },
+          "row-status": {
+           "content": "Due 31 October"
+          }
+         },
+         "ref": "look:row",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-10",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "12 106.00"
+          },
+          "row-mark": {
+           "enabled": true
+          },
+          "row-name": {
+           "content": "Payroll declaration, September"
+          },
+          "row-status": {
+           "content": "Due 15 October"
+          }
+         },
+         "fill": "$look:color.surface.selected",
+         "ref": "look:row",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-11",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "1 240.75"
+          },
+          "row-name": {
+           "content": "Withholding certificate, M. Keller"
+          },
+          "row-status": {
+           "content": "Draft"
+          }
+         },
+         "ref": "look:row",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-12",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "58 930.10"
+          },
+          "row-name": {
+           "content": "Annual statement 2025"
+          },
+          "row-status": {
+           "content": "Filed 2 March"
+          }
+         },
+         "ref": "look:row",
+         "width": "fill_container"
+        }
+       ]
+      },
+      {
+       "id": "frame-7",
+       "type": "frame",
+       "gap": "$look:space.6",
+       "layout": "horizontal",
+       "width": "fill_container",
+       "children": [
+        {
+         "id": "ref-13",
+         "type": "ref",
+         "descendants": {
+          "input-label": {
+           "content": "Find a return"
+          },
+          "input-value": {
+           "content": "Payroll"
+          }
+         },
+         "ref": "look:input"
+        },
+        {
+         "id": "ref-14",
+         "type": "ref",
+         "descendants": {
+          "dialog-body": {
+           "content": "Once submitted, the figures are sent to the tax office and can only be changed by an amendment."
+          },
+          "dialog-title": {
+           "content": "Submit the return?"
+          }
+         },
+         "ref": "look:dialog"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "blueline": {
+  "schemaVersion": 1,
+  "designSystemAlias": "look"
+ }
+}

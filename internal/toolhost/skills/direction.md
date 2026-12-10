@@ -52,6 +52,10 @@ The direction comes from the world the product's users already live in, not from
 - **Density.** From the use line. A tool used all day can be close-set; something opened now and then wants room.
 - **Layout premise.** One sentence on how the space divides on the main screen and what leads; for a working screen, start from the deal's `layoutPremise`. Colour and type on the standard layout is the standard screen.
 
+## Starting from a starter look
+
+`get_style {}` lists Blueline's starter looks: complete design systems with tokens, text styles, components and an overview saying what each is for. Treat one like a style in `styles.md`, as a frame and not an answer. Start from one only when the brief fits what its overview says it is for, copy it with `create_design_system {title, from}`, then make it this product's: move the accent's hue and the signature to the product's world and rewrite the overview's first part for it. A look used unchanged for a product it does not fit is the default again.
+
 ## Choosing type
 
 Any family on Google Fonts renders: Blueline fetches it. A name that is not there, or is misspelt, silently draws as Inter, so look at the first screenshot and check the letterforms are the face you chose.

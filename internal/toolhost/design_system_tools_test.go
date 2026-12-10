@@ -6,6 +6,7 @@ import (
 	"blueline/internal/history"
 	"blueline/internal/projects"
 	"blueline/internal/session"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -471,4 +472,29 @@ func TestUpdateDesignSystemInAnAgentTurnIsOneUndoStepWithOtherEdits(t *testing.T
 		t.Fatalf("versions %+v", got)
 	}
 	f.h.EndTurn(token)
+}
+
+func TestCreateDesignSystemCopiesAStarterLook(t *testing.T) {
+	call, root, h := projectToolsFixture(t)
+	listed, errText := call("get_style", nil)
+	if errText != "" || !strings.Contains(fmt.Sprint(listed["styles"]), "Switchboard") {
+		t.Fatalf("get_style does not list the looks: %v %s", listed, errText)
+	}
+	if _, errText := call("create_design_system", map[string]any{"title": "Depot", "from": "Nowhere"}); !strings.Contains(errText, "Switchboard") {
+		t.Fatalf("an unknown look is not refused with the names: %q", errText)
+	}
+
+	out, errText := call("create_design_system", map[string]any{"title": "Depot", "from": "switchboard"})
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	path := filepath.Join(root, ".blueline", "Depot.lib.ble")
+	s := h.sessions[path]
+	if out["filePath"] != path || s == nil {
+		t.Fatalf("created %v", out)
+	}
+	system := s.Doc.DesignSystem()
+	if system.Title != "Depot" || system.Overview == "" || len(system.Components) == 0 {
+		t.Fatalf("the copy is not the look renamed: %+v", system)
+	}
 }

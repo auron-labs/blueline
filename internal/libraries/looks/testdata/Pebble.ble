@@ -1,0 +1,267 @@
+{
+ "version": "1",
+ "imports": {
+  "look": "../Pebble.lib.ble"
+ },
+ "children": [
+  {
+   "id": "frame-1",
+   "type": "frame",
+   "fill": "$look:color.surface.page",
+   "gap": "$look:space.5",
+   "height": 844,
+   "layout": "vertical",
+   "name": "Sample / Reading",
+   "padding": [
+    "$look:space.6",
+    "$look:space.4"
+   ],
+   "width": 390,
+   "x": 0,
+   "y": 0,
+   "children": [
+    {
+     "id": "frame-2",
+     "type": "frame",
+     "alignItems": "center",
+     "layout": "horizontal",
+     "width": "fill_container",
+     "children": [
+      {
+       "id": "text-1",
+       "type": "text",
+       "content": "Mila's shelf",
+       "fill": "$look:type.caption.color",
+       "fontFamily": "$look:type.caption.family",
+       "fontSize": "$look:type.caption.size",
+       "fontStyle": "$look:type.caption.style",
+       "fontWeight": "$look:type.caption.weight",
+       "letterSpacing": "$look:type.caption.tracking",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-1",
+       "type": "ref",
+       "descendants": {
+        "badge-label": {
+         "content": "On a streak"
+        }
+       },
+       "ref": "look:badge"
+      }
+     ]
+    },
+    {
+     "id": "text-2",
+     "type": "text",
+     "content": "Six days in a row",
+     "fill": "$look:type.display.color",
+     "fontFamily": "$look:type.display.family",
+     "fontSize": "$look:type.display.size",
+     "fontStyle": "$look:type.display.style",
+     "fontWeight": "$look:type.display.weight",
+     "letterSpacing": "$look:type.display.tracking",
+     "textGrowth": "fixed-width",
+     "width": "fill_container"
+    },
+    {
+     "id": "ref-2",
+     "type": "ref",
+     "descendants": {
+      "tab-1-label": {
+       "content": "Reading"
+      },
+      "tab-2-label": {
+       "content": "Finished"
+      },
+      "tab-3-label": {
+       "content": "Wishlist"
+      }
+     },
+     "ref": "look:tabs"
+    },
+    {
+     "id": "frame-3",
+     "type": "frame",
+     "gap": "$look:space.2",
+     "layout": "vertical",
+     "width": "fill_container",
+     "children": [
+      {
+       "id": "ref-3",
+       "type": "ref",
+       "descendants": {
+        "row-figure": {
+         "content": "12 min"
+        },
+        "row-name": {
+         "content": "The Lighthouse Cat"
+        },
+        "row-status": {
+         "content": "Chapter 4"
+        }
+       },
+       "ref": "look:row",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-4",
+       "type": "ref",
+       "descendants": {
+        "row-figure": {
+         "content": "8 min"
+        },
+        "row-mark": {
+         "enabled": true
+        },
+        "row-name": {
+         "content": "Moon Soup"
+        },
+        "row-status": {
+         "content": "Chapter 1"
+        }
+       },
+       "fill": "$look:color.surface.selected",
+       "ref": "look:row",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-5",
+       "type": "ref",
+       "descendants": {
+        "row-figure": {
+         "content": "5 min"
+        },
+        "row-name": {
+         "content": "Captain Puddle"
+        },
+        "row-status": {
+         "content": "Picture book"
+        }
+       },
+       "ref": "look:row",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-6",
+       "type": "ref",
+       "descendants": {
+        "row-figure": {
+         "content": "15 min"
+        },
+        "row-name": {
+         "content": "The Map in the Attic"
+        },
+        "row-status": {
+         "content": "Chapter 9"
+        }
+       },
+       "ref": "look:row",
+       "width": "fill_container"
+      }
+     ]
+    },
+    {
+     "id": "ref-7",
+     "type": "ref",
+     "descendants": {
+      "input-label": {
+       "content": "Add a book"
+      },
+      "input-value": {
+       "content": "Moon Soup"
+      }
+     },
+     "ref": "look:input",
+     "width": "fill_container"
+    },
+    {
+     "id": "ref-8",
+     "type": "ref",
+     "descendants": {
+      "button-primary-label": {
+       "content": "Start reading"
+      }
+     },
+     "ref": "look:button-primary",
+     "width": "fill_container"
+    },
+    {
+     "id": "frame-4",
+     "type": "frame",
+     "layout": "horizontal",
+     "width": "fill_container",
+     "children": [
+      {
+       "id": "ref-9",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "book-open"
+        },
+        "nav-item-label": {
+         "content": "Books"
+        },
+        "nav-item-mark": {
+         "enabled": true
+        }
+       },
+       "fill": "$look:color.surface.selected",
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-10",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "star"
+        },
+        "nav-item-label": {
+         "content": "Stars"
+        }
+       },
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-11",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "users"
+        },
+        "nav-item-label": {
+         "content": "Family"
+        }
+       },
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ref-12",
+   "type": "ref",
+   "descendants": {
+    "dialog-body": {
+     "content": "Mila read for 18 minutes. Her streak is safe until tomorrow evening.",
+     "width": 312
+    },
+    "dialog-title": {
+     "content": "Finish for today?"
+    }
+   },
+   "ref": "look:dialog",
+   "width": 360,
+   "x": 440,
+   "y": 0
+  }
+ ],
+ "blueline": {
+  "schemaVersion": 1,
+  "designSystemAlias": "look"
+ }
+}

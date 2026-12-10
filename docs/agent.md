@@ -194,13 +194,13 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `blu
 
 | Tool | What it does |
 | --- | --- |
-| `get_style` | Reads the attached design system. |
+| `get_style` | Reads the attached design system, or lists and reads the starter looks. |
 | `list_designs` | Lists the project's designs, with their metadata. |
 | `create_design` | Creates a design. |
 | `open_design` | Opens a design. |
 | `rename_design` | Renames a design file. |
 | `delete_design` | Deletes a design. Asks for approval. |
-| `create_design_system` | Creates a design system. |
+| `create_design_system` | Creates a design system, empty or copied from a starter look. |
 | `update_design_system` | Changes tokens, modes, text styles and notes. Renaming a token rewrites the project's designs that use it. Removing one reports the designs that still do. |
 | `delete_design_system` | Deletes a design system. Asks for approval. |
 | `attach_design_system` | Binds an existing design to a system. |

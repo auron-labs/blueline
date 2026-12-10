@@ -1,0 +1,547 @@
+{
+  "version": "1",
+  "themes": {
+    "mode": ["Light"]
+  },
+  "variables": {
+    "color.action.default": {"type":"color","value":"#FF5B1F"},
+    "color.action.hover": {"type":"color","value":"#FF7743"},
+    "color.border.default": {"type":"color","value":"#C9D0DC"},
+    "color.border.strong": {"type":"color","value":"#14213D"},
+    "color.focus": {"type":"color","value":"#14213D"},
+    "color.status.error": {"type":"color","value":"#D2312B"},
+    "color.status.info": {"type":"color","value":"#2F6BD1"},
+    "color.status.success": {"type":"color","value":"#2C8A57"},
+    "color.status.warning": {"type":"color","value":"#B98000"},
+    "color.surface.chrome": {"type":"color","value":"#EAEEF3"},
+    "color.surface.page": {"type":"color","value":"#F5F7FA"},
+    "color.surface.raised": {"type":"color","value":"#FFFFFF"},
+    "color.surface.selected": {"type":"color","value":"#FFEDE3"},
+    "color.text.onAction": {"type":"color","value":"#14213D"},
+    "color.text.primary": {"type":"color","value":"#14213D"},
+    "color.text.secondary": {"type":"color","value":"#56627A"},
+    "font.figures": {"type":"string","value":"Chivo Mono"},
+    "font.text": {"type":"string","value":"Chivo"},
+    "radius.full": {"type":"number","value":999},
+    "radius.lg": {"type":"number","value":0},
+    "radius.md": {"type":"number","value":0},
+    "radius.sm": {"type":"number","value":0},
+    "size.control": {"type":"number","value":32},
+    "size.row": {"type":"number","value":40},
+    "space.1": {"type":"number","value":4},
+    "space.2": {"type":"number","value":8},
+    "space.3": {"type":"number","value":12},
+    "space.4": {"type":"number","value":16},
+    "space.5": {"type":"number","value":24},
+    "space.6": {"type":"number","value":32},
+    "type.body.color": {"type":"color","value":"$color.text.primary"},
+    "type.body.family": {"type":"string","value":"$font.text"},
+    "type.body.size": {"type":"number","value":14},
+    "type.body.style": {"type":"string","value":"normal"},
+    "type.body.tracking": {"type":"number","value":0},
+    "type.body.weight": {"type":"number","value":400},
+    "type.caption.color": {"type":"color","value":"$color.text.secondary"},
+    "type.caption.family": {"type":"string","value":"$font.text"},
+    "type.caption.size": {"type":"number","value":12},
+    "type.caption.style": {"type":"string","value":"normal"},
+    "type.caption.tracking": {"type":"number","value":0},
+    "type.caption.weight": {"type":"number","value":400},
+    "type.display.color": {"type":"color","value":"$color.text.primary"},
+    "type.display.family": {"type":"string","value":"$font.text"},
+    "type.display.size": {"type":"number","value":34},
+    "type.display.style": {"type":"string","value":"normal"},
+    "type.display.tracking": {"type":"number","value":-0.6},
+    "type.display.weight": {"type":"number","value":600},
+    "type.figure.color": {"type":"color","value":"$color.text.primary"},
+    "type.figure.family": {"type":"string","value":"$font.figures"},
+    "type.figure.size": {"type":"number","value":13},
+    "type.figure.style": {"type":"string","value":"normal"},
+    "type.figure.tracking": {"type":"number","value":0},
+    "type.figure.weight": {"type":"number","value":400},
+    "type.heading.color": {"type":"color","value":"$color.text.primary"},
+    "type.heading.family": {"type":"string","value":"$font.text"},
+    "type.heading.size": {"type":"number","value":17},
+    "type.heading.style": {"type":"string","value":"normal"},
+    "type.heading.tracking": {"type":"number","value":0},
+    "type.heading.weight": {"type":"number","value":600},
+    "type.label.color": {"type":"color","value":"$color.text.primary"},
+    "type.label.family": {"type":"string","value":"$font.text"},
+    "type.label.size": {"type":"number","value":14},
+    "type.label.style": {"type":"string","value":"normal"},
+    "type.label.tracking": {"type":"number","value":0},
+    "type.label.weight": {"type":"number","value":500},
+    "type.title.color": {"type":"color","value":"$color.text.primary"},
+    "type.title.family": {"type":"string","value":"$font.text"},
+    "type.title.size": {"type":"number","value":22},
+    "type.title.style": {"type":"string","value":"normal"},
+    "type.title.tracking": {"type":"number","value":0},
+    "type.title.weight": {"type":"number","value":600}
+  },
+  "children": [
+    {"id":"button-primary","type":"frame","alignItems":"center","cornerRadius":"$radius.sm","fill":"$color.action.default","height":"$size.control","justifyContent":"center","layout":"horizontal","name":"Button / Primary","padding":[0,"$space.4"],"reusable":true,"width":"fit_content","x":0,"y":0,"children":[
+      {"id":"button-primary-label","type":"text","content":"Reserve parts","fill":"$color.text.onAction","fontFamily":"$type.label.family","fontSize":"$type.label.size","fontWeight":"$type.label.weight","letterSpacing":"$type.label.tracking"}
+    ]},
+    {"id":"button-secondary","type":"frame","alignItems":"center","cornerRadius":"$radius.sm","height":"$size.control","justifyContent":"center","layout":"horizontal","name":"Button / Secondary","padding":[0,"$space.4"],"reusable":true,"stroke":"$color.border.strong","strokeAlignment":"inner","strokeWidth":1,"width":"fit_content","x":200,"y":0,"children":[
+      {"id":"button-secondary-label","type":"text","content":"Print label","fill":"$type.label.color","fontFamily":"$type.label.family","fontSize":"$type.label.size","fontWeight":"$type.label.weight","letterSpacing":"$type.label.tracking"}
+    ]},
+    {"id":"input","type":"frame","gap":"$space.1","height":"fit_content","layout":"vertical","name":"Input","reusable":true,"width":280,"x":400,"y":0,"children":[
+      {"id":"input-label","type":"text","content":"Part number","fill":"$type.caption.color","fontFamily":"$type.caption.family","fontSize":"$type.caption.size","fontWeight":"$type.caption.weight","letterSpacing":"$type.caption.tracking"},
+      {"id":"input-field","type":"frame","alignItems":"center","cornerRadius":"$radius.sm","fill":"$color.surface.raised","height":"$size.control","layout":"horizontal","padding":[0,"$space.3"],"stroke":"$color.border.strong","strokeAlignment":"inner","strokeWidth":1,"width":"fill_container","children":[
+        {"id":"input-value","type":"text","content":"BRG-6204-2RS","fill":"$type.body.color","fontFamily":"$type.body.family","fontSize":"$type.body.size","fontWeight":"$type.body.weight","letterSpacing":"$type.body.tracking"}
+      ]}
+    ]},
+    {"id":"row","type":"frame","alignItems":"center","fill":"$color.surface.page","gap":"$space.3","height":"$size.row","layout":"horizontal","name":"Row","padding":[0,"$space.3",0,0],"reusable":true,"stroke":"$color.border.default","strokeAlignment":"inner","strokeWidth":{"bottom":1},"width":600,"x":0,"y":100,"children":[
+      {"id":"row-mark","type":"rectangle","enabled":false,"fill":"$color.action.default","height":"fill_container","width":3},
+      {"id":"row-name","type":"text","content":"Deep groove bearing, 20 x 47 x 14","fill":"$type.body.color","fontFamily":"$type.body.family","fontSize":"$type.body.size","fontWeight":"$type.body.weight","letterSpacing":"$type.body.tracking","width":"fill_container"},
+      {"id":"row-status","type":"text","content":"Bin C-14","fill":"$type.caption.color","fontFamily":"$type.caption.family","fontSize":"$type.caption.size","fontWeight":"$type.caption.weight","letterSpacing":"$type.caption.tracking"},
+      {"id":"row-figure","type":"text","content":"126","fill":"$type.figure.color","fontFamily":"$type.figure.family","fontSize":"$type.figure.size","fontWeight":"$type.figure.weight","letterSpacing":"$type.figure.tracking","textAlign":"right","textGrowth":"fixed-width","width":96}
+    ]},
+    {"id":"badge","type":"frame","alignItems":"center","gap":"$space.1","height":22,"layout":"horizontal","name":"Badge","padding":[0,"$space.2"],"reusable":true,"stroke":"$color.border.strong","strokeAlignment":"inner","strokeWidth":1,"width":"fit_content","x":640,"y":100,"children":[
+      {"id":"badge-mark","type":"rectangle","fill":"$color.status.success","height":6,"width":6},
+      {"id":"badge-label","type":"text","content":"In stock","fill":"$color.text.primary","fontFamily":"$type.caption.family","fontSize":"$type.caption.size","fontWeight":"$type.caption.weight","letterSpacing":"$type.caption.tracking"}
+    ]},
+    {"id":"tabs","type":"frame","layout":"horizontal","name":"Tabs","reusable":true,"stroke":"$color.border.strong","strokeAlignment":"inner","strokeWidth":{"bottom":1},"width":600,"x":0,"y":180,"children":[
+      {"id":"tab-1","type":"frame","fill":"$color.surface.raised","layout":"vertical","stroke":"$color.border.strong","strokeAlignment":"inner","strokeWidth":{"left":1,"right":1},"width":"fit_content","children":[
+        {"id":"tab-1-mark","type":"rectangle","fill":"$color.action.default","height":2,"width":"fill_container"},
+        {"id":"tab-1-body","type":"frame","alignItems":"center","height":34,"layout":"horizontal","padding":[0,"$space.4"],"width":"fit_content","children":[
+          {"id":"tab-1-label","type":"text","content":"Parts","fill":"$type.label.color","fontFamily":"$type.label.family","fontSize":"$type.label.size","fontWeight":"$type.label.weight","letterSpacing":"$type.label.tracking"}
+        ]}
+      ]},
+      {"id":"tab-2","type":"frame","alignItems":"center","height":36,"layout":"horizontal","padding":[0,"$space.4"],"width":"fit_content","children":[
+        {"id":"tab-2-label","type":"text","content":"Assemblies","fill":"$color.text.secondary","fontFamily":"$type.label.family","fontSize":"$type.label.size","fontWeight":"$type.label.weight","letterSpacing":"$type.label.tracking"}
+      ]},
+      {"id":"tab-3","type":"frame","alignItems":"center","height":36,"layout":"horizontal","padding":[0,"$space.4"],"width":"fit_content","children":[
+        {"id":"tab-3-label","type":"text","content":"Orders","fill":"$color.text.secondary","fontFamily":"$type.label.family","fontSize":"$type.label.size","fontWeight":"$type.label.weight","letterSpacing":"$type.label.tracking"}
+      ]}
+    ]},
+    {"id":"dialog","type":"frame","fill":"$color.surface.raised","gap":"$space.4","height":"fit_content","layout":"vertical","name":"Dialog","padding":"$space.5","reusable":true,"stroke":"$color.border.strong","strokeAlignment":"inner","strokeWidth":1,"width":420,"x":0,"y":260,"children":[
+      {"id":"dialog-title","type":"text","content":"Reserve 12 bearings?","fill":"$type.title.color","fontFamily":"$type.title.family","fontSize":"$type.title.size","fontWeight":"$type.title.weight","letterSpacing":"$type.title.tracking"},
+      {"id":"dialog-body","type":"text","content":"They are taken out of free stock for work order 4471 until the order is closed.","fill":"$color.text.secondary","fontFamily":"$type.body.family","fontSize":"$type.body.size","fontWeight":"$type.body.weight","letterSpacing":"$type.body.tracking","textGrowth":"fixed-width","width":372},
+      {"id":"dialog-actions","type":"frame","gap":"$space.2","height":"fit_content","justifyContent":"end","layout":"horizontal","width":"fill_container","children":[
+        {"id":"dialog-cancel","type":"ref","descendants":{"button-secondary-label":{"content":"Cancel"}},"ref":"button-secondary"},
+        {"id":"dialog-confirm","type":"ref","descendants":{"button-primary-label":{"content":"Reserve"}},"ref":"button-primary"}
+      ]}
+    ]},
+    {"id":"nav-item","type":"frame","alignItems":"center","gap":"$space.2","height":"$size.row","layout":"horizontal","name":"Nav item","padding":[0,"$space.3",0,0],"reusable":true,"width":220,"x":460,"y":260,"children":[
+      {"id":"nav-item-mark","type":"rectangle","enabled":false,"fill":"$color.action.default","height":"fill_container","width":3},
+      {"id":"nav-item-icon","type":"icon","fill":"$color.text.secondary","height":16,"icon":"box","library":"lucide","width":16},
+      {"id":"nav-item-label","type":"text","content":"Inventory","fill":"$type.label.color","fontFamily":"$type.label.family","fontSize":"$type.label.size","fontWeight":"$type.label.weight","letterSpacing":"$type.label.tracking"}
+    ]}
+  ],
+  "blueline": {
+    "schemaVersion": 1,
+    "designSystem": {
+      "title": "Datum",
+      "overview": "Starter look for engineering and making tools: inventories, bills of materials, CAD libraries, lab and field instruments, maintenance logs. Taken from a technical drawing: ink lines on drafting film, a title block, dimensions in mono, and safety orange where something can be done.\n\nKey characteristics:\n- Light only: ink navy on cool film white.\n- Chivo for text and headings; Chivo Mono for part numbers, quantities, dimensions and codes.\n- Every control is drawn with a 1-thick ink line; corners are square.\n- Rows are separated by hairlines; sections by ink rules.\n- No shadows, no gradients, no fills used for decoration.\n- Compact: controls 32 high, rows 40.\n\nColour roles:\n- color.surface.page is the film; color.surface.chrome for the navigation column and tab track; color.surface.raised for fields, tabs and dialogs; color.surface.selected an orange tint for the selected row.\n- color.text.primary and color.border.strong are the ink; color.text.secondary for captions and units.\n- color.action.default (safety orange) for the primary action, the selection bar and the current tab's top edge only.\n- color.status.* on small square marks with a word.\n\nSignature: the title block. Tabs and dialogs are boxed in ink like a drawing's frame, and the current tab carries an orange top edge.\n\nComponent recipes:\n- Button / Primary: orange slab, 32 high, ink label 500, no radius.\n- Button / Secondary: 1-thick ink outline.\n- Tabs: boxed in ink on an ink rule; the current one has an orange top edge.\n- Dialog: white with a 1-thick ink outline and no shadow.\n\nDon'ts:\n- No rounded corners or pills.\n- No orange text, icons or headings.\n- No boxes inside boxes: inside an ink frame, use hairlines.\n- No blueprint-blue page or white-on-blue lines.\n- Do not set prose in mono.\n\nNot for: consumer and lifestyle apps, editorial reading, anything meant to feel soft.",
+      "tokens": {
+        "color.action.default": {
+          "group": "Colour",
+          "description": "The primary action, the selection mark and live state"
+        },
+        "color.action.hover": {
+          "group": "Colour",
+          "description": "Primary action under the pointer"
+        },
+        "color.border.default": {
+          "group": "Colour",
+          "description": "Separators"
+        },
+        "color.border.strong": {
+          "group": "Colour",
+          "description": "Control outlines and rules"
+        },
+        "color.focus": {
+          "group": "Colour",
+          "description": "Keyboard focus ring"
+        },
+        "color.status.error": {
+          "group": "Colour",
+          "description": "Failed, overdue, refused"
+        },
+        "color.status.info": {
+          "group": "Colour",
+          "description": "Scheduled, new, informational"
+        },
+        "color.status.success": {
+          "group": "Colour",
+          "description": "Done, paid, in stock"
+        },
+        "color.status.warning": {
+          "group": "Colour",
+          "description": "Due soon, low, needs a look"
+        },
+        "color.surface.chrome": {
+          "group": "Colour",
+          "description": "Sidebars, toolbars and tab tracks, a step from the page"
+        },
+        "color.surface.page": {
+          "group": "Colour",
+          "description": "Page behind the content"
+        },
+        "color.surface.raised": {
+          "group": "Colour",
+          "description": "Rows, menus, dialogs and fields"
+        },
+        "color.surface.selected": {
+          "group": "Colour",
+          "description": "Background of the selected row, tab or destination"
+        },
+        "color.text.onAction": {
+          "group": "Colour",
+          "description": "Text on the action colour"
+        },
+        "color.text.primary": {
+          "group": "Colour",
+          "description": "Default text"
+        },
+        "color.text.secondary": {
+          "group": "Colour",
+          "description": "Labels, captions and help"
+        },
+        "font.figures": {
+          "group": "Type",
+          "description": "Part numbers, dimensions, quantities and codes"
+        },
+        "font.text": {
+          "group": "Type",
+          "description": "Text, headings and controls"
+        },
+        "radius.full": {
+          "group": "Radius",
+          "description": "Round ends"
+        },
+        "radius.lg": {
+          "group": "Radius",
+          "description": "Dialogs and large surfaces"
+        },
+        "radius.md": {
+          "group": "Radius",
+          "description": "Rows, tiles and fields"
+        },
+        "radius.sm": {
+          "group": "Radius",
+          "description": "Small marks and fields"
+        },
+        "size.control": {
+          "group": "Size",
+          "description": "Height of buttons, inputs and tabs"
+        },
+        "size.row": {
+          "group": "Size",
+          "description": "Height of a list or table row"
+        },
+        "space.1": {
+          "group": "Space",
+          "description": "Gap inside a control"
+        },
+        "space.2": {
+          "group": "Space",
+          "description": "Gap between controls"
+        },
+        "space.3": {
+          "group": "Space",
+          "description": "Cell and field padding"
+        },
+        "space.4": {
+          "group": "Space",
+          "description": "Panel padding"
+        },
+        "space.5": {
+          "group": "Space",
+          "description": "Between groups"
+        },
+        "space.6": {
+          "group": "Space",
+          "description": "Between sections"
+        },
+        "type.body.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.body.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.body.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.body.style": {
+          "group": "Typography"
+        },
+        "type.body.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.body.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.caption.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.caption.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.caption.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.caption.style": {
+          "group": "Typography"
+        },
+        "type.caption.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.caption.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.display.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.display.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.display.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.display.style": {
+          "group": "Typography"
+        },
+        "type.display.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.display.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.figure.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.figure.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.figure.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.figure.style": {
+          "group": "Typography"
+        },
+        "type.figure.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.figure.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.heading.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.heading.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.heading.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.heading.style": {
+          "group": "Typography"
+        },
+        "type.heading.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.heading.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.label.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.label.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.label.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.label.style": {
+          "group": "Typography"
+        },
+        "type.label.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.label.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.title.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.title.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.title.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.title.style": {
+          "group": "Typography"
+        },
+        "type.title.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.title.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        }
+      },
+      "textStyles": {
+        "body": {
+          "group": "Type",
+          "description": "Reading text, rows and form values",
+          "properties": {
+            "fill": "$type.body.color",
+            "fontFamily": "$type.body.family",
+            "fontSize": "$type.body.size",
+            "fontStyle": "$type.body.style",
+            "fontWeight": "$type.body.weight",
+            "letterSpacing": "$type.body.tracking"
+          }
+        },
+        "caption": {
+          "group": "Type",
+          "description": "Help, timestamps and secondary labels",
+          "properties": {
+            "fill": "$type.caption.color",
+            "fontFamily": "$type.caption.family",
+            "fontSize": "$type.caption.size",
+            "fontStyle": "$type.caption.style",
+            "fontWeight": "$type.caption.weight",
+            "letterSpacing": "$type.caption.tracking"
+          }
+        },
+        "display": {
+          "group": "Type",
+          "description": "One per screen: the page's name or the headline figure",
+          "properties": {
+            "fill": "$type.display.color",
+            "fontFamily": "$type.display.family",
+            "fontSize": "$type.display.size",
+            "fontStyle": "$type.display.style",
+            "fontWeight": "$type.display.weight",
+            "letterSpacing": "$type.display.tracking"
+          }
+        },
+        "figure": {
+          "group": "Type",
+          "description": "Figures, times, codes and amounts",
+          "properties": {
+            "fill": "$type.figure.color",
+            "fontFamily": "$type.figure.family",
+            "fontSize": "$type.figure.size",
+            "fontStyle": "$type.figure.style",
+            "fontWeight": "$type.figure.weight",
+            "letterSpacing": "$type.figure.tracking"
+          }
+        },
+        "heading": {
+          "group": "Type",
+          "description": "Group headings",
+          "properties": {
+            "fill": "$type.heading.color",
+            "fontFamily": "$type.heading.family",
+            "fontSize": "$type.heading.size",
+            "fontStyle": "$type.heading.style",
+            "fontWeight": "$type.heading.weight",
+            "letterSpacing": "$type.heading.tracking"
+          }
+        },
+        "label": {
+          "group": "Type",
+          "description": "Buttons, tabs and field labels",
+          "properties": {
+            "fill": "$type.label.color",
+            "fontFamily": "$type.label.family",
+            "fontSize": "$type.label.size",
+            "fontStyle": "$type.label.style",
+            "fontWeight": "$type.label.weight",
+            "letterSpacing": "$type.label.tracking"
+          }
+        },
+        "title": {
+          "group": "Type",
+          "description": "Section and dialog titles",
+          "properties": {
+            "fill": "$type.title.color",
+            "fontFamily": "$type.title.family",
+            "fontSize": "$type.title.size",
+            "fontStyle": "$type.title.style",
+            "fontWeight": "$type.title.weight",
+            "letterSpacing": "$type.title.tracking"
+          }
+        }
+      },
+      "components": {
+        "badge": {
+          "description": "Status: a mark and a word. Set badge-mark fill to a color.status token and override badge-label."
+        },
+        "button-primary": {
+          "description": "The one main action of a view. Override button-primary-label."
+        },
+        "button-secondary": {
+          "description": "Every other action. Override button-secondary-label."
+        },
+        "dialog": {
+          "description": "Confirmation or form dialog. Override dialog-title, dialog-body and the button labels."
+        },
+        "input": {
+          "description": "Text field with its label above. Override input-label and input-value."
+        },
+        "nav-item": {
+          "description": "Navigation destination. Override nav-item-label and nav-item-icon's icon; for the current one set nav-item-mark visible and fill to color.surface.selected."
+        },
+        "row": {
+          "description": "A list or table row. Override row-name, row-status and row-figure (figures, times, amounts). For the selected row set row-mark visible and fill to color.surface.selected."
+        },
+        "tabs": {
+          "description": "Three tabs; the first is current. Override tab-1-label, tab-2-label and tab-3-label."
+        }
+      }
+    }
+  }
+}

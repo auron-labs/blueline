@@ -116,7 +116,7 @@
    "readOnlyHint": true,
    "title": "Get Blueline style"
   },
-  "description": "Load visual style archetypes for working with .ble files. Styles provide reference variables and modes; they do not save anything.\n\nUsage:\n1. get_style(): list available styles\n2. get_style({ name }): load a style",
+  "description": "Load visual style archetypes for working with .ble files. Styles provide reference variables and modes; they do not save anything. The starter looks are complete design systems (tokens, text styles, components and an overview saying what each is for): get_style {name} returns one, and create_design_system {title, from} copies it into the project.\n\nUsage:\n1. get_style(): list available styles\n2. get_style({ name }): load a style",
   "inputSchema": {
    "properties": {
     "filePath": {
@@ -363,7 +363,7 @@
  },
  {
   "name": "create_design_system",
-  "description": "Create an empty design system (a .lib.ble file) in the project's .blueline folder and open it in Blueline. Returns its filePath, and the designSystem name to pass to create_design so a design is bound to it. Fails when the project already has a design system with that name. The project is chosen as for create_design.",
+  "description": "Create a design system (a .lib.ble file) in the project's .blueline folder and open it in Blueline: empty, or a copy of a starter look named in from (get_style lists them). Returns its filePath, and the designSystem name to pass to create_design so a design is bound to it. Fails when the project already has a design system with that name. The project is chosen as for create_design.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
@@ -377,6 +377,10 @@
     "title": {
      "type": "string",
      "description": "The design system's name, without extension. Designs attach it by this name."
+    },
+    "from": {
+     "type": "string",
+     "description": "A starter look's name from get_style, to copy instead of starting empty."
     }
    },
    "required": [

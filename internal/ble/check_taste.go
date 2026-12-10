@@ -69,6 +69,12 @@ var reflexFonts = []string{
 	"Bebas Neue", "Syne", "Space Mono",
 }
 
+// IsReflexFont reports whether family is one of the faces an agent reaches
+// for by default.
+func IsReflexFont(family string) bool {
+	return slices.ContainsFunc(reflexFonts, func(f string) bool { return strings.EqualFold(f, family) })
+}
+
 // copyTells mirrors the first two lists under "Words that give it away" in
 // skills/copy.md; a test keeps them the same.
 var copyTells = []string{
@@ -281,7 +287,7 @@ func (t *tasteWalk) text(e *Expanded, id string, theme Theme, fills []Paint, sur
 	if t.fontsChosenHere {
 		family, _ := d.EvalStr(n, "fontFamily", theme)
 		family = strings.Trim(strings.TrimSpace(strings.Split(family, ",")[0]), `"'`)
-		if i := slices.IndexFunc(reflexFonts, func(f string) bool { return strings.EqualFold(f, family) }); i >= 0 {
+		if IsReflexFont(family) {
 			t.add(BindingFinding{NodeID: id, Property: "fontFamily", Kind: FindingDefaultFont, Value: family, Problem: family + " is a default face; choose one for this product"})
 		}
 	}

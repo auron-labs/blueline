@@ -1,0 +1,551 @@
+{
+  "version": "1",
+  "themes": {
+    "mode": ["Light","Dark"]
+  },
+  "variables": {
+    "color.action.default": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#FF7A63"},{"theme":{"mode":"Dark"},"value":"#FF8E7A"}]},
+    "color.action.hover": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#FF907C"},{"theme":{"mode":"Dark"},"value":"#FFA392"}]},
+    "color.action.lip": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#D9573F"},{"theme":{"mode":"Dark"},"value":"#D9573F"}]},
+    "color.border.default": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#C5DDD3"},{"theme":{"mode":"Dark"},"value":"#2E4A40"}]},
+    "color.border.strong": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#8FB3A5"},{"theme":{"mode":"Dark"},"value":"#4D6E62"}]},
+    "color.focus": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#1D3A33"},{"theme":{"mode":"Dark"},"value":"#E8F4EF"}]},
+    "color.status.error": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#D6404D"},{"theme":{"mode":"Dark"},"value":"#FF7480"}]},
+    "color.status.info": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#3A87D6"},{"theme":{"mode":"Dark"},"value":"#7DB6F0"}]},
+    "color.status.success": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#2E9E6B"},{"theme":{"mode":"Dark"},"value":"#5CCB95"}]},
+    "color.status.warning": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#D89A00"},{"theme":{"mode":"Dark"},"value":"#F0BB3C"}]},
+    "color.surface.chrome": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#D6EAE2"},{"theme":{"mode":"Dark"},"value":"#1B302A"}]},
+    "color.surface.page": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#E7F3EE"},{"theme":{"mode":"Dark"},"value":"#142420"}]},
+    "color.surface.raised": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#FFFFFF"},{"theme":{"mode":"Dark"},"value":"#22392F"}]},
+    "color.surface.selected": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#FFE1D9"},{"theme":{"mode":"Dark"},"value":"#4A2C25"}]},
+    "color.text.onAction": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#2B0F09"},{"theme":{"mode":"Dark"},"value":"#2B0F09"}]},
+    "color.text.primary": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#1D3A33"},{"theme":{"mode":"Dark"},"value":"#E8F4EF"}]},
+    "color.text.secondary": {"type":"color","value":[{"theme":{"mode":"Light"},"value":"#4F6B63"},{"theme":{"mode":"Dark"},"value":"#A7C2B8"}]},
+    "font.figures": {"type":"string","value":"Gabarito"},
+    "font.text": {"type":"string","value":"Gabarito"},
+    "radius.full": {"type":"number","value":999},
+    "radius.lg": {"type":"number","value":24},
+    "radius.md": {"type":"number","value":16},
+    "radius.sm": {"type":"number","value":10},
+    "size.control": {"type":"number","value":44},
+    "size.row": {"type":"number","value":56},
+    "space.1": {"type":"number","value":4},
+    "space.2": {"type":"number","value":8},
+    "space.3": {"type":"number","value":12},
+    "space.4": {"type":"number","value":16},
+    "space.5": {"type":"number","value":24},
+    "space.6": {"type":"number","value":32},
+    "type.body.color": {"type":"color","value":"$color.text.primary"},
+    "type.body.family": {"type":"string","value":"$font.text"},
+    "type.body.size": {"type":"number","value":15},
+    "type.body.style": {"type":"string","value":"normal"},
+    "type.body.tracking": {"type":"number","value":0},
+    "type.body.weight": {"type":"number","value":400},
+    "type.caption.color": {"type":"color","value":"$color.text.secondary"},
+    "type.caption.family": {"type":"string","value":"$font.text"},
+    "type.caption.size": {"type":"number","value":13},
+    "type.caption.style": {"type":"string","value":"normal"},
+    "type.caption.tracking": {"type":"number","value":0},
+    "type.caption.weight": {"type":"number","value":500},
+    "type.display.color": {"type":"color","value":"$color.text.primary"},
+    "type.display.family": {"type":"string","value":"$font.text"},
+    "type.display.size": {"type":"number","value":36},
+    "type.display.style": {"type":"string","value":"normal"},
+    "type.display.tracking": {"type":"number","value":0},
+    "type.display.weight": {"type":"number","value":800},
+    "type.figure.color": {"type":"color","value":"$color.text.primary"},
+    "type.figure.family": {"type":"string","value":"$font.figures"},
+    "type.figure.size": {"type":"number","value":15},
+    "type.figure.style": {"type":"string","value":"normal"},
+    "type.figure.tracking": {"type":"number","value":0},
+    "type.figure.weight": {"type":"number","value":700},
+    "type.heading.color": {"type":"color","value":"$color.text.primary"},
+    "type.heading.family": {"type":"string","value":"$font.text"},
+    "type.heading.size": {"type":"number","value":18},
+    "type.heading.style": {"type":"string","value":"normal"},
+    "type.heading.tracking": {"type":"number","value":0},
+    "type.heading.weight": {"type":"number","value":700},
+    "type.label.color": {"type":"color","value":"$color.text.primary"},
+    "type.label.family": {"type":"string","value":"$font.text"},
+    "type.label.size": {"type":"number","value":15},
+    "type.label.style": {"type":"string","value":"normal"},
+    "type.label.tracking": {"type":"number","value":0},
+    "type.label.weight": {"type":"number","value":700},
+    "type.title.color": {"type":"color","value":"$color.text.primary"},
+    "type.title.family": {"type":"string","value":"$font.text"},
+    "type.title.size": {"type":"number","value":24},
+    "type.title.style": {"type":"string","value":"normal"},
+    "type.title.tracking": {"type":"number","value":0},
+    "type.title.weight": {"type":"number","value":700}
+  },
+  "children": [
+    {"id":"button-primary","type":"frame","alignItems":"center","cornerRadius":"$radius.full","effect":{"blur":0,"color":"$color.action.lip","offset":{"x":0,"y":-3},"shadowType":"inner","type":"shadow"},"fill":"$color.action.default","height":"$size.control","justifyContent":"center","layout":"horizontal","name":"Button / Primary","padding":[0,"$space.4"],"reusable":true,"width":"fit_content","x":0,"y":0,"children":[
+      {"id":"button-primary-label","type":"text","content":"Start reading","fill":"$color.text.onAction","fontFamily":"$type.label.family","fontSize":"$type.label.size","fontWeight":"$type.label.weight","letterSpacing":"$type.label.tracking"}
+    ]},
+    {"id":"button-secondary","type":"frame","alignItems":"center","cornerRadius":"$radius.full","fill":"$color.surface.chrome","height":"$size.control","justifyContent":"center","layout":"horizontal","name":"Button / Secondary","padding":[0,"$space.4"],"reusable":true,"width":"fit_content","x":200,"y":0,"children":[
+      {"id":"button-secondary-label","type":"text","content":"Later","fill":"$type.label.color","fontFamily":"$type.label.family","fontSize":"$type.label.size","fontWeight":"$type.label.weight","letterSpacing":"$type.label.tracking"}
+    ]},
+    {"id":"input","type":"frame","gap":"$space.1","height":"fit_content","layout":"vertical","name":"Input","reusable":true,"width":280,"x":400,"y":0,"children":[
+      {"id":"input-label","type":"text","content":"Book title","fill":"$type.caption.color","fontFamily":"$type.caption.family","fontSize":"$type.caption.size","fontWeight":"$type.caption.weight","letterSpacing":"$type.caption.tracking"},
+      {"id":"input-field","type":"frame","alignItems":"center","cornerRadius":"$radius.md","fill":"$color.surface.chrome","height":"$size.control","layout":"horizontal","padding":[0,"$space.3"],"width":"fill_container","children":[
+        {"id":"input-value","type":"text","content":"The Lighthouse Cat","fill":"$type.body.color","fontFamily":"$type.body.family","fontSize":"$type.body.size","fontWeight":"$type.body.weight","letterSpacing":"$type.body.tracking"}
+      ]}
+    ]},
+    {"id":"row","type":"frame","alignItems":"center","cornerRadius":"$radius.md","fill":"$color.surface.raised","gap":"$space.3","height":"$size.row","layout":"horizontal","name":"Row","padding":[0,"$space.4"],"reusable":true,"width":600,"x":0,"y":100,"children":[
+      {"id":"row-mark","type":"ellipse","enabled":false,"fill":"$color.action.default","height":10,"width":10},
+      {"id":"row-text","type":"frame","gap":2,"layout":"vertical","width":"fill_container","children":[
+        {"id":"row-name","type":"text","content":"The Lighthouse Cat","fill":"$type.body.color","fontFamily":"$type.body.family","fontSize":"$type.body.size","fontWeight":"$type.body.weight","letterSpacing":"$type.body.tracking"},
+        {"id":"row-status","type":"text","content":"Chapter 4","fill":"$type.caption.color","fontFamily":"$type.caption.family","fontSize":"$type.caption.size","fontWeight":"$type.caption.weight","letterSpacing":"$type.caption.tracking"}
+      ]},
+      {"id":"row-figure","type":"text","content":"12 min","fill":"$type.figure.color","fontFamily":"$type.figure.family","fontSize":"$type.figure.size","fontWeight":"$type.figure.weight","letterSpacing":"$type.figure.tracking","textAlign":"right","textGrowth":"fixed-width","width":96}
+    ]},
+    {"id":"badge","type":"frame","alignItems":"center","cornerRadius":"$radius.full","fill":"$color.surface.selected","gap":"$space.1","height":24,"layout":"horizontal","name":"Badge","padding":[0,"$space.3"],"reusable":true,"width":"fit_content","x":640,"y":100,"children":[
+      {"id":"badge-mark","type":"ellipse","fill":"$color.status.success","height":8,"width":8},
+      {"id":"badge-label","type":"text","content":"On a streak","fill":"$color.text.primary","fontFamily":"$type.caption.family","fontSize":"$type.caption.size","fontWeight":"$type.caption.weight","letterSpacing":"$type.caption.tracking"}
+    ]},
+    {"id":"tabs","type":"frame","cornerRadius":"$radius.full","fill":"$color.surface.chrome","gap":"$space.1","layout":"horizontal","name":"Tabs","padding":"$space.1","reusable":true,"width":"fit_content","x":0,"y":180,"children":[
+      {"id":"tab-1","type":"frame","alignItems":"center","cornerRadius":"$radius.full","fill":"$color.surface.raised","height":32,"layout":"horizontal","padding":[0,"$space.4"],"width":"fit_content","children":[
+        {"id":"tab-1-label","type":"text","content":"Reading","fill":"$type.label.color","fontFamily":"$type.label.family","fontSize":"$type.label.size","fontWeight":"$type.label.weight","letterSpacing":"$type.label.tracking"}
+      ]},
+      {"id":"tab-2","type":"frame","alignItems":"center","height":32,"layout":"horizontal","padding":[0,"$space.4"],"width":"fit_content","children":[
+        {"id":"tab-2-label","type":"text","content":"Finished","fill":"$color.text.secondary","fontFamily":"$type.label.family","fontSize":"$type.label.size","fontWeight":"$type.label.weight","letterSpacing":"$type.label.tracking"}
+      ]},
+      {"id":"tab-3","type":"frame","alignItems":"center","height":32,"layout":"horizontal","padding":[0,"$space.4"],"width":"fit_content","children":[
+        {"id":"tab-3-label","type":"text","content":"Wishlist","fill":"$color.text.secondary","fontFamily":"$type.label.family","fontSize":"$type.label.size","fontWeight":"$type.label.weight","letterSpacing":"$type.label.tracking"}
+      ]}
+    ]},
+    {"id":"dialog","type":"frame","cornerRadius":"$radius.lg","effect":{"blur":32,"color":"#1D3A3326","offset":{"x":0,"y":12},"shadowType":"outer","type":"shadow"},"fill":"$color.surface.raised","gap":"$space.4","height":"fit_content","layout":"vertical","name":"Dialog","padding":"$space.5","reusable":true,"width":420,"x":0,"y":260,"children":[
+      {"id":"dialog-title","type":"text","content":"Finish for today?","fill":"$type.title.color","fontFamily":"$type.title.family","fontSize":"$type.title.size","fontWeight":"$type.title.weight","letterSpacing":"$type.title.tracking"},
+      {"id":"dialog-body","type":"text","content":"Mila read for 18 minutes. Her streak is safe until tomorrow evening.","fill":"$color.text.secondary","fontFamily":"$type.body.family","fontSize":"$type.body.size","fontWeight":"$type.body.weight","letterSpacing":"$type.body.tracking","textGrowth":"fixed-width","width":372},
+      {"id":"dialog-actions","type":"frame","gap":"$space.2","height":"fit_content","justifyContent":"end","layout":"horizontal","width":"fill_container","children":[
+        {"id":"dialog-cancel","type":"ref","descendants":{"button-secondary-label":{"content":"Keep reading"}},"ref":"button-secondary"},
+        {"id":"dialog-confirm","type":"ref","descendants":{"button-primary-label":{"content":"Finish"}},"ref":"button-primary"}
+      ]}
+    ]},
+    {"id":"nav-item","type":"frame","alignItems":"center","cornerRadius":"$radius.full","gap":"$space.2","height":"$size.row","layout":"horizontal","name":"Nav item","padding":[0,"$space.3"],"reusable":true,"width":220,"x":460,"y":260,"children":[
+      {"id":"nav-item-mark","type":"ellipse","enabled":false,"fill":"$color.action.default","height":6,"width":6},
+      {"id":"nav-item-icon","type":"icon","fill":"$color.text.secondary","height":18,"icon":"book-open","library":"lucide","width":18},
+      {"id":"nav-item-label","type":"text","content":"Books","fill":"$type.label.color","fontFamily":"$type.label.family","fontSize":"$type.label.size","fontWeight":"$type.label.weight","letterSpacing":"$type.label.tracking"}
+    ]}
+  ],
+  "blueline": {
+    "schemaVersion": 1,
+    "designSystem": {
+      "title": "Pebble",
+      "overview": "Starter look for friendly everyday apps: learning, reading and chores for families, pet care, language practice, small games. Taken from sea glass and beach pebbles: cool mint, soft white stones, and one coral to tap.\n\nKey characteristics:\n- Light and dark modes on a cool mint ground, never cream.\n- Gabarito throughout, heavy (700 and 800) for anything that leads.\n- Everything soft: rows and tiles round 16, dialogs 24, buttons and tabs fully round.\n- Surfaces are white stones on mint with no borders and no shadows.\n- The primary button has a 3-thick darker lip inside its lower edge, so it looks pressable.\n- Roomy: controls 44 high, rows 56, sections 32 apart.\n\nColour roles:\n- color.surface.page is the mint ground; color.surface.chrome for tab tracks and the navigation column; color.surface.raised (white) for rows, fields and dialogs; color.surface.selected is a coral tint.\n- color.text.primary is a deep sea green, not black; color.text.secondary for captions.\n- color.action.default (coral) for the primary action and selection marks; color.action.lip under the primary button.\n- color.status.* on badge dots and their words.\n\nSignature: the coral pill with its darker lip, and the coral dot on whatever is selected.\n\nComponent recipes:\n- Button / Primary: coral pill, 44 high, dark label 700, 3-thick inner lip in color.action.lip along the bottom edge.\n- Row: white tile, round 16, 56 high, 8 apart; the selected one gets a coral dot and the coral tint.\n- Tabs: segmented pill track on chrome; the current segment is white.\n- Dialog: white, round 24, a soft shadow.\n\nDon'ts:\n- No black text and no pure grey.\n- No borders on tiles or fields.\n- No square corners.\n- No more than one coral thing per row.\n- No emoji in place of icons.\n\nNot for: professional tools, finance and legal products, anything that must look serious or dense.",
+      "tokens": {
+        "color.action.default": {
+          "group": "Colour",
+          "description": "The primary action, the selection mark and live state"
+        },
+        "color.action.hover": {
+          "group": "Colour",
+          "description": "Primary action under the pointer"
+        },
+        "color.action.lip": {
+          "group": "Colour",
+          "description": "The darker lip under a primary button"
+        },
+        "color.border.default": {
+          "group": "Colour",
+          "description": "Separators"
+        },
+        "color.border.strong": {
+          "group": "Colour",
+          "description": "Control outlines and rules"
+        },
+        "color.focus": {
+          "group": "Colour",
+          "description": "Keyboard focus ring"
+        },
+        "color.status.error": {
+          "group": "Colour",
+          "description": "Failed, overdue, refused"
+        },
+        "color.status.info": {
+          "group": "Colour",
+          "description": "Scheduled, new, informational"
+        },
+        "color.status.success": {
+          "group": "Colour",
+          "description": "Done, paid, in stock"
+        },
+        "color.status.warning": {
+          "group": "Colour",
+          "description": "Due soon, low, needs a look"
+        },
+        "color.surface.chrome": {
+          "group": "Colour",
+          "description": "Sidebars, toolbars and tab tracks, a step from the page"
+        },
+        "color.surface.page": {
+          "group": "Colour",
+          "description": "Page behind the content"
+        },
+        "color.surface.raised": {
+          "group": "Colour",
+          "description": "Rows, menus, dialogs and fields"
+        },
+        "color.surface.selected": {
+          "group": "Colour",
+          "description": "Background of the selected row, tab or destination"
+        },
+        "color.text.onAction": {
+          "group": "Colour",
+          "description": "Text on the action colour"
+        },
+        "color.text.primary": {
+          "group": "Colour",
+          "description": "Default text"
+        },
+        "color.text.secondary": {
+          "group": "Colour",
+          "description": "Labels, captions and help"
+        },
+        "font.figures": {
+          "group": "Type",
+          "description": "Counts, scores and times"
+        },
+        "font.text": {
+          "group": "Type",
+          "description": "Everything people read"
+        },
+        "radius.full": {
+          "group": "Radius",
+          "description": "Round ends"
+        },
+        "radius.lg": {
+          "group": "Radius",
+          "description": "Dialogs and large surfaces"
+        },
+        "radius.md": {
+          "group": "Radius",
+          "description": "Rows, tiles and fields"
+        },
+        "radius.sm": {
+          "group": "Radius",
+          "description": "Small marks and fields"
+        },
+        "size.control": {
+          "group": "Size",
+          "description": "Height of buttons, inputs and tabs"
+        },
+        "size.row": {
+          "group": "Size",
+          "description": "Height of a list or table row"
+        },
+        "space.1": {
+          "group": "Space",
+          "description": "Gap inside a control"
+        },
+        "space.2": {
+          "group": "Space",
+          "description": "Gap between controls"
+        },
+        "space.3": {
+          "group": "Space",
+          "description": "Cell and field padding"
+        },
+        "space.4": {
+          "group": "Space",
+          "description": "Panel padding"
+        },
+        "space.5": {
+          "group": "Space",
+          "description": "Between groups"
+        },
+        "space.6": {
+          "group": "Space",
+          "description": "Between sections"
+        },
+        "type.body.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.body.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.body.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.body.style": {
+          "group": "Typography"
+        },
+        "type.body.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.body.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.caption.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.caption.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.caption.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.caption.style": {
+          "group": "Typography"
+        },
+        "type.caption.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.caption.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.display.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.display.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.display.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.display.style": {
+          "group": "Typography"
+        },
+        "type.display.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.display.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.figure.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.figure.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.figure.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.figure.style": {
+          "group": "Typography"
+        },
+        "type.figure.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.figure.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.heading.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.heading.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.heading.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.heading.style": {
+          "group": "Typography"
+        },
+        "type.heading.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.heading.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.label.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.label.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.label.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.label.style": {
+          "group": "Typography"
+        },
+        "type.label.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.label.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.title.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.title.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.title.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.title.style": {
+          "group": "Typography"
+        },
+        "type.title.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.title.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        }
+      },
+      "textStyles": {
+        "body": {
+          "group": "Type",
+          "description": "Reading text, rows and form values",
+          "properties": {
+            "fill": "$type.body.color",
+            "fontFamily": "$type.body.family",
+            "fontSize": "$type.body.size",
+            "fontStyle": "$type.body.style",
+            "fontWeight": "$type.body.weight",
+            "letterSpacing": "$type.body.tracking"
+          }
+        },
+        "caption": {
+          "group": "Type",
+          "description": "Help, timestamps and secondary labels",
+          "properties": {
+            "fill": "$type.caption.color",
+            "fontFamily": "$type.caption.family",
+            "fontSize": "$type.caption.size",
+            "fontStyle": "$type.caption.style",
+            "fontWeight": "$type.caption.weight",
+            "letterSpacing": "$type.caption.tracking"
+          }
+        },
+        "display": {
+          "group": "Type",
+          "description": "One per screen: the page's name or the headline figure",
+          "properties": {
+            "fill": "$type.display.color",
+            "fontFamily": "$type.display.family",
+            "fontSize": "$type.display.size",
+            "fontStyle": "$type.display.style",
+            "fontWeight": "$type.display.weight",
+            "letterSpacing": "$type.display.tracking"
+          }
+        },
+        "figure": {
+          "group": "Type",
+          "description": "Figures, times, codes and amounts",
+          "properties": {
+            "fill": "$type.figure.color",
+            "fontFamily": "$type.figure.family",
+            "fontSize": "$type.figure.size",
+            "fontStyle": "$type.figure.style",
+            "fontWeight": "$type.figure.weight",
+            "letterSpacing": "$type.figure.tracking"
+          }
+        },
+        "heading": {
+          "group": "Type",
+          "description": "Group headings",
+          "properties": {
+            "fill": "$type.heading.color",
+            "fontFamily": "$type.heading.family",
+            "fontSize": "$type.heading.size",
+            "fontStyle": "$type.heading.style",
+            "fontWeight": "$type.heading.weight",
+            "letterSpacing": "$type.heading.tracking"
+          }
+        },
+        "label": {
+          "group": "Type",
+          "description": "Buttons, tabs and field labels",
+          "properties": {
+            "fill": "$type.label.color",
+            "fontFamily": "$type.label.family",
+            "fontSize": "$type.label.size",
+            "fontStyle": "$type.label.style",
+            "fontWeight": "$type.label.weight",
+            "letterSpacing": "$type.label.tracking"
+          }
+        },
+        "title": {
+          "group": "Type",
+          "description": "Section and dialog titles",
+          "properties": {
+            "fill": "$type.title.color",
+            "fontFamily": "$type.title.family",
+            "fontSize": "$type.title.size",
+            "fontStyle": "$type.title.style",
+            "fontWeight": "$type.title.weight",
+            "letterSpacing": "$type.title.tracking"
+          }
+        }
+      },
+      "components": {
+        "badge": {
+          "description": "Status: a mark and a word. Set badge-mark fill to a color.status token and override badge-label."
+        },
+        "button-primary": {
+          "description": "The one main action of a view. Override button-primary-label."
+        },
+        "button-secondary": {
+          "description": "Every other action. Override button-secondary-label."
+        },
+        "dialog": {
+          "description": "Confirmation or form dialog. Override dialog-title, dialog-body and the button labels."
+        },
+        "input": {
+          "description": "Text field with its label above. Override input-label and input-value."
+        },
+        "nav-item": {
+          "description": "Navigation destination. Override nav-item-label and nav-item-icon's icon; for the current one set nav-item-mark visible and fill to color.surface.selected."
+        },
+        "row": {
+          "description": "A list or table row. Override row-name, row-status and row-figure (figures, times, amounts). For the selected row set row-mark visible and fill to color.surface.selected."
+        },
+        "tabs": {
+          "description": "Three tabs; the first is current. Override tab-1-label, tab-2-label and tab-3-label."
+        }
+      }
+    }
+  }
+}

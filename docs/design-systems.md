@@ -98,3 +98,16 @@ There is no verified Claude-specific token adapter.
 ## Design with an agent
 
 An agent can read a system's tokens, modes, text styles and components and create designs bound to it. See [The Agent panel](agent.md#design-with-a-design-system). A system's tokens can also be [linked to the code's theme files](implementation.md#link-a-design-systems-tokens), so a changed token shows up as work to do.
+
+### Starter looks
+
+When a project has no system and the request leaves the look open, an agent can start from one of Blueline's starter looks: complete systems with tokens, text styles, eight components and an overview saying what each is for. It copies one into the project's `.blueline` folder under a new name and then changes it to fit the product, so the copy is the project's own.
+
+| Look | For |
+| --- | --- |
+| Switchboard | Dense dark operations tools: dispatch, monitoring, queues |
+| Kanton | Calm, exact information products on true grey, light and dark |
+| Glasshouse | Consumer phone apps drenched in one deep green |
+| Duplex | Programmes and listings in two print inks |
+| Pebble | Friendly everyday apps on mint, light and dark |
+| Datum | Engineering and inventory tools drawn like a technical drawing |

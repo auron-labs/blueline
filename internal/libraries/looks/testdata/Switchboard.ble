@@ -1,0 +1,350 @@
+{
+ "version": "1",
+ "imports": {
+  "look": "../Switchboard.lib.ble"
+ },
+ "children": [
+  {
+   "id": "frame-1",
+   "type": "frame",
+   "fill": "$look:color.surface.page",
+   "height": 800,
+   "layout": "horizontal",
+   "name": "Sample / Routes",
+   "width": 1280,
+   "x": 0,
+   "y": 0,
+   "children": [
+    {
+     "id": "frame-2",
+     "type": "frame",
+     "fill": "$look:color.surface.chrome",
+     "gap": "$look:space.1",
+     "height": "fill_container",
+     "layout": "vertical",
+     "padding": [
+      "$look:space.4",
+      "$look:space.2"
+     ],
+     "stroke": "$look:color.border.default",
+     "strokeAlignment": "inner",
+     "strokeWidth": {
+      "right": 1
+     },
+     "width": 220,
+     "children": [
+      {
+       "id": "text-1",
+       "type": "text",
+       "content": "Northgate depot",
+       "fill": "$look:color.text.primary",
+       "fontFamily": "$look:type.heading.family",
+       "fontSize": "$look:type.heading.size",
+       "fontStyle": "$look:type.heading.style",
+       "fontWeight": "$look:type.heading.weight",
+       "letterSpacing": "$look:type.heading.tracking"
+      },
+      {
+       "id": "frame-3",
+       "type": "frame",
+       "height": 12,
+       "layout": "none",
+       "width": 1
+      },
+      {
+       "id": "ref-1",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "route"
+        },
+        "nav-item-label": {
+         "content": "Routes"
+        },
+        "nav-item-lamp": {
+         "enabled": true
+        }
+       },
+       "fill": "$look:color.surface.selected",
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-2",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "bus"
+        },
+        "nav-item-label": {
+         "content": "Vehicles"
+        }
+       },
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-3",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "users"
+        },
+        "nav-item-label": {
+         "content": "Drivers"
+        }
+       },
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      },
+      {
+       "id": "ref-4",
+       "type": "ref",
+       "descendants": {
+        "nav-item-icon": {
+         "icon": "triangle-alert"
+        },
+        "nav-item-label": {
+         "content": "Incidents"
+        }
+       },
+       "ref": "look:nav-item",
+       "width": "fill_container"
+      }
+     ]
+    },
+    {
+     "id": "frame-4",
+     "type": "frame",
+     "height": "fill_container",
+     "layout": "vertical",
+     "width": "fill_container",
+     "children": [
+      {
+       "id": "frame-5",
+       "type": "frame",
+       "alignItems": "center",
+       "gap": "$look:space.3",
+       "layout": "horizontal",
+       "padding": [
+        "$look:space.5",
+        "$look:space.5",
+        "$look:space.4",
+        "$look:space.5"
+       ],
+       "width": "fill_container",
+       "children": [
+        {
+         "id": "text-2",
+         "type": "text",
+         "content": "Routes",
+         "fill": "$look:type.display.color",
+         "fontFamily": "$look:type.display.family",
+         "fontSize": "$look:type.display.size",
+         "fontStyle": "$look:type.display.style",
+         "fontWeight": "$look:type.display.weight",
+         "letterSpacing": "$look:type.display.tracking",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-5",
+         "type": "ref",
+         "descendants": {
+          "badge-label": {
+           "content": "38 running"
+          }
+         },
+         "ref": "look:badge"
+        },
+        {
+         "id": "ref-6",
+         "type": "ref",
+         "descendants": {
+          "button-secondary-label": {
+           "content": "Export"
+          }
+         },
+         "ref": "look:button-secondary"
+        },
+        {
+         "id": "ref-7",
+         "type": "ref",
+         "descendants": {
+          "button-primary-label": {
+           "content": "Add route"
+          }
+         },
+         "ref": "look:button-primary"
+        }
+       ]
+      },
+      {
+       "id": "ref-8",
+       "type": "ref",
+       "ref": "look:tabs",
+       "width": "fill_container"
+      },
+      {
+       "id": "frame-6",
+       "type": "frame",
+       "layout": "vertical",
+       "padding": [
+        0,
+        "$look:space.5"
+       ],
+       "width": "fill_container",
+       "children": [
+        {
+         "id": "ref-9",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "07:42"
+          },
+          "row-name": {
+           "content": "Route 14 Northgate to Harbour"
+          },
+          "row-status": {
+           "content": "On time"
+          }
+         },
+         "ref": "look:row",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-10",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "07:45"
+          },
+          "row-lamp": {
+           "enabled": true
+          },
+          "row-name": {
+           "content": "Route 22 Mill Lane loop"
+          },
+          "row-status": {
+           "content": "Held at Station Road"
+          }
+         },
+         "fill": "$look:color.surface.selected",
+         "ref": "look:row",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-11",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "07:51"
+          },
+          "row-name": {
+           "content": "Route 31 Airport express"
+          },
+          "row-status": {
+           "content": "On time"
+          }
+         },
+         "ref": "look:row",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-12",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "07:53"
+          },
+          "row-name": {
+           "content": "Route 9 Hospital shuttle"
+          },
+          "row-status": {
+           "content": "4 min late"
+          }
+         },
+         "ref": "look:row",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-13",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "08:02"
+          },
+          "row-name": {
+           "content": "Route 40 University via Park Street"
+          },
+          "row-status": {
+           "content": "On time"
+          }
+         },
+         "ref": "look:row",
+         "width": "fill_container"
+        },
+        {
+         "id": "ref-14",
+         "type": "ref",
+         "descendants": {
+          "row-figure": {
+           "content": "08:06"
+          },
+          "row-name": {
+           "content": "Route 17 Canal Basin"
+          },
+          "row-status": {
+           "content": "On time"
+          }
+         },
+         "ref": "look:row",
+         "width": "fill_container"
+        }
+       ]
+      },
+      {
+       "id": "frame-7",
+       "type": "frame",
+       "gap": "$look:space.5",
+       "layout": "horizontal",
+       "padding": [
+        "$look:space.6",
+        "$look:space.5"
+       ],
+       "width": "fill_container",
+       "children": [
+        {
+         "id": "ref-15",
+         "type": "ref",
+         "descendants": {
+          "input-label": {
+           "content": "Find a route"
+          },
+          "input-value": {
+           "content": "Harbour"
+          }
+         },
+         "ref": "look:input"
+        },
+        {
+         "id": "ref-16",
+         "type": "ref",
+         "descendants": {
+          "dialog-title": {
+           "content": "Hold route 22?"
+          }
+         },
+         "ref": "look:dialog"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "blueline": {
+  "schemaVersion": 1,
+  "designSystemAlias": "look"
+ }
+}
