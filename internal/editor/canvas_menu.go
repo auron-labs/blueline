@@ -97,7 +97,11 @@ func (a *editorApp) canvasMenuEntries(e *ble.Expanded) []menuEntry {
 		return menuEntry{label: label, run: func() { s.editCommand(id) }}
 	}
 	rest := a.layerMenuEntries(e, e.Path(), func() {})
-	entries := make([]menuEntry, 0, 4+len(rest))
+	entries := make([]menuEntry, 0, 6+len(rest))
+	if slot := s.emptySlotAt(a.canvasMenu.at); slot != nil {
+		path := slot.Path()
+		entries = append(entries, menuEntry{label: "Choose picture…", run: func() { a.choosePicture(path) }}, menuEntry{divider: true})
+	}
 	entries = append(entries,
 		command("Cut", "cut"), command("Copy", "copy"), command("Paste", "paste"),
 		menuEntry{divider: true})

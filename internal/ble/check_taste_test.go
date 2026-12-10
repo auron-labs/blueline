@@ -86,6 +86,11 @@ func TestLayerTasteKinds(t *testing.T) {
 		{FindingTextAtEdge, page(card("c", "", text("t", `,"x":4,"y":40`))), page(card("c", "", text("t", `,"x":16,"y":40`)))},
 		{FindingPlaceholderCopy, page(text("t", `,"content":"Lorem ipsum dolor"`)), page(text("t", `,"content":"Soup of the day"`))},
 		{FindingCopyTell, page(text("t", `,"content":"A seamless way to pay"`)), page(text("t", `,"content":"Pay your invoices"`))},
+		{
+			FindingEmptyPicture,
+			page(`{"id":"p","type":"rectangle","width":360,"height":200,"fill":"#E4E7EC","blueline":{"picture":"tinned tomatoes on a tiled counter"}}`),
+			page(`{"id":"p","type":"rectangle","width":360,"height":200,"fill":[{"type":"image","url":"./tomatoes.png","mode":"cover"}],"blueline":{"picture":"tinned tomatoes on a tiled counter"}}`),
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind, func(t *testing.T) {

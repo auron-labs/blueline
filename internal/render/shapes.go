@@ -549,6 +549,25 @@ func (st *drawState) scriptPlaceholder(p *ui.Painter, e *ble.Expanded, box ble.R
 	p.Text(p.ShapeText(msg, mygostyle.FontSize(st.px(11)), 0), r.X+st.px(4), r.Y+st.px(4), mygostyle.RGBA(90, 140, 240, 1).Alpha(opacity))
 }
 
+// pictureSlot marks an empty picture slot with a dashed edge and its art
+// direction, so screenshots and exports show what belongs there.
+func (st *drawState) pictureSlot(p *ui.Painter, box ble.Rect, direction string, opacity float32) {
+	r := boxRect(box)
+	p.StrokeDashed(r, mygostyle.RGBA(100, 108, 124, 0.8).Alpha(opacity), st.px(6), st.px(1))
+	pad := st.px(8)
+	width := r.W - 2*pad
+	if width <= st.px(24) || r.H <= 2*pad {
+		return
+	}
+	span := ui.Span{Text: "Picture: " + direction, Style: mygostyle.Of(mygostyle.FontSize(st.px(11)), mygostyle.Font("Inter"), mygostyle.TextColor(mygostyle.RGBA(52, 58, 72, 1).Alpha(opacity)))}
+	w, h := MeasureSpan(span, width-2*st.px(6))
+	h = min(h, r.H-2*pad-2*st.px(4))
+	p.Fill(ui.Rect{X: r.X + pad, Y: r.Y + pad, W: w + 2*st.px(6), H: h + 2*st.px(4)}, mygostyle.RGBA(255, 255, 255, 0.85).Alpha(opacity), st.px(4))
+	p.Clip(ui.Rect{X: r.X + pad, Y: r.Y + pad, W: width, H: h + 2*st.px(4)}, 0, func() {
+		RichText(p, r.X+pad+st.px(6), r.Y+pad+st.px(4), width-2*st.px(6), span)
+	})
+}
+
 func (st *drawState) browserNode(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, _ float32) {
 	r := boxRect(box)
 	p.Fill(r, mygostyle.RGBA(240, 242, 248, 1.0000), st.px(8))

@@ -41,6 +41,7 @@ type documentHandle interface {
 type editorApp struct {
 	doc                  documentHandle
 	cv                   *canvas
+	canvasEl             ui.Element
 	slotPicking          bool
 	iconQuery            string
 	iconSearch           iconSearch
@@ -659,6 +660,7 @@ func (a *editorApp) canvas() {
 					changed()
 				}
 			})
+		a.canvasEl = el
 		// dropping a dragged component inserts an instance at the point
 		el.OnDrop(func(v string, at ui.Point) {
 			id, ok := strings.CutPrefix(v, "component:")

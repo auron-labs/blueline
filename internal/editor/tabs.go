@@ -151,7 +151,7 @@ func openAppWindow() *editorWindow {
 					reportError(err)
 				}
 			case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg":
-				app.cv.ImportPath(p)
+				app.dropImage(p, e.X, e.Y)
 			}
 		}
 	})

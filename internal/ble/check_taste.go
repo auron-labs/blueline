@@ -35,6 +35,7 @@ const (
 	FindingTextAtEdge      = "text-at-edge"
 	FindingPlaceholderCopy = "placeholder-copy"
 	FindingCopyTell        = "copy-tell"
+	FindingEmptyPicture    = "empty-picture"
 )
 
 // Thresholds. Colours are judged in OKLCH: lightness 0 to 1, chroma, hue in
@@ -175,6 +176,11 @@ func (t *tasteWalk) walk(e *Expanded, surface *Expanded, internal bool) {
 	}
 	if !internal {
 		t.node(e, id, theme, fills, strokes, surface)
+	}
+	// Each instance's slot is its own content to fill, so slots inside
+	// instances are reported too.
+	if direction, ok := d.EmptyPictureSlot(n, theme); ok {
+		t.add(BindingFinding{NodeID: id, Property: "fill", Kind: FindingEmptyPicture, Value: direction, Problem: "Picture slot to fill: " + direction})
 	}
 	next := surface
 	if (len(fills) > 0 || len(strokes) > 0) && n.Type != "text" && n.Type != "icon" {

@@ -397,6 +397,10 @@ func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.T
 		st.paintFills(p, e, r, path, float32(maxR), s.fills, t, opacity)
 	}
 
+	if direction, ok := st.d.EmptyPictureSlot(n, t); ok {
+		st.pictureSlot(p, box, direction, opacity)
+	}
+
 	switch n.Type {
 	case "text":
 		st.text(p, e, world, t, opacity)
