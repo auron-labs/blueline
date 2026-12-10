@@ -261,6 +261,7 @@ type agentStream struct {
 	midLine bool
 	spoke   bool
 	calls   map[string]*agent.Call
+	order   []string // call IDs in the order they started
 }
 
 func newAgentStream(w *os.File) *agentStream {
@@ -294,6 +295,7 @@ func (s *agentStream) event(e agent.Event) {
 	}
 	s.calls[call.ID] = call
 	if !seen {
+		s.order = append(s.order, call.ID)
 		s.endLine()
 		fmt.Fprintln(s.w, s.mark("•", "tool:"), call.Label())
 	}
@@ -330,6 +332,17 @@ func (s *agentStream) summary(text string) {
 	s.endLine()
 }
 
+// toolLog returns the calls seen so far, in the order they started.
+func (s *agentStream) toolLog() []agent.Call {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	log := make([]agent.Call, len(s.order))
+	for i, id := range s.order {
+		log[i] = *s.calls[id]
+	}
+	return log
+}
+
 func describeRequest(p agent.Permission) string {
 	if p.Detail == "" {
 		return p.Title
@@ -338,52 +351,67 @@ func describeRequest(p agent.Permission) string {
 }
 
 func runAgentCommand(ctx context.Context, f agentFlags) int {
+	out, h, code := runHeadlessAgent(ctx, f, newAgentStream(os.Stderr))
+	if code != 0 {
+		return code
+	}
+	if f.export != "" {
+		if code := exportAs(h.Session(out), out, f); code != 0 { //nolint:contextcheck // export loads fonts without a request context
+			return code
+		}
+	}
+	fmt.Println(out)
+	return 0
+}
+
+// runHeadlessAgent runs the agent on f.out, reporting its activity to stream,
+// and returns the canonical design path and the host that holds it.
+func runHeadlessAgent(ctx context.Context, f agentFlags, stream *agentStream) (string, *toolhost.Host, int) {
 	switch {
 	case f.prompt == "":
-		return fail(exitUsage, "a prompt is required: --prompt text, or text after --")
+		return "", nil, fail(exitUsage, "a prompt is required: --prompt text, or text after --")
 	case f.out == "":
-		return fail(exitUsage, "--out is required")
+		return "", nil, fail(exitUsage, "--out is required")
 	}
 	request, images, err := agentRequestText(f)
 	if err != nil {
-		return fail(exitUsage, "%v", err)
+		return "", nil, fail(exitUsage, "%v", err)
 	}
 	provider, err := selectProvider(f.agent)
 	if err != nil {
-		return fail(exitFailed, "%v", err)
+		return "", nil, fail(exitFailed, "%v", err)
 	}
 	out, err := filepath.Abs(f.out)
 	if err != nil {
-		return fail(exitFailed, "%v", err)
+		return "", nil, fail(exitFailed, "%v", err)
 	}
 	if project, _ := projectOfDesign(ble.CanonicalDocumentPath(out)); project != nil {
 		lock, err := projectlock.Acquire(project.Path, projectlock.Holder{Kind: projectlock.KindAgent})
 		if err != nil {
-			return fail(exitFailed, "%v", err)
+			return "", nil, fail(exitFailed, "%v", err)
 		}
 		defer func() { _ = lock.Release() }()
 	}
 	if err := prepareAgentOutput(f.in, out, f.force); err != nil {
-		return fail(exitFailed, "%v", err)
+		return "", nil, fail(exitFailed, "%v", err)
 	}
 	out = ble.CanonicalDocumentPath(out)
 	project, workDir := projectOfDesign(out)
 
-	stream := newAgentStream(os.Stderr)
 	deny := toolhost.DenyPermission(func(p agent.Permission) { stream.notef("denied: %s; there is no one to ask", describeRequest(p)) })
 	h := toolhost.NewHeadlessHost(project, deny)
 	if _, err := h.OpenHeadless(out); err != nil { //nolint:contextcheck // the headless host manages its own turn contexts
-		return fail(exitFailed, "%v", err)
+		return "", nil, fail(exitFailed, "%v", err)
 	}
 	sockDir, err := os.MkdirTemp("", "blueline-")
 	if err != nil {
-		return fail(exitFailed, "%v", err)
+		return "", nil, fail(exitFailed, "%v", err)
 	}
 	defer func() { _ = os.RemoveAll(sockDir) }()
 	sock := filepath.Join(sockDir, "tools.sock")
 	ln, err := toolbus.ServeSocket(toolbus.HostHandler(h), sock)
 	if err != nil {
-		return fail(exitFailed, "%v", err)
+		return "", nil, fail(exitFailed, "%v", err)
 	}
 	defer func() { _ = ln.Close() }()
 
@@ -394,7 +422,7 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 		OnEvent: stream.event,
 	})
 	if err != nil {
-		return fail(exitFailed, "%v", err)
+		return "", nil, fail(exitFailed, "%v", err)
 	}
 	summary, runErr := provider.Run(ctx, req)
 	h.EndTurn(token)
@@ -408,22 +436,16 @@ func runAgentCommand(ctx context.Context, f agentFlags) int {
 	switch {
 	case ctx.Err() != nil:
 		stream.notef("interrupted; the changes made so far are saved in %s", out)
-		return exitInterrupted
+		return "", nil, exitInterrupted
 	case runErr != nil:
 		errorreport.Capture(runErr, "runAgentCommand", "cli")
 		stream.notef("agent: %v\nThe changes made so far are saved in %s", runErr, out)
-		return exitFailed
+		return "", nil, exitFailed
 	case saveErr != nil:
-		return exitFailed
+		return "", nil, exitFailed
 	}
 	stream.summary(summary)
-	if f.export != "" {
-		if code := exportAs(h.Session(out), out, f); code != 0 { //nolint:contextcheck // export loads fonts without a request context
-			return code
-		}
-	}
-	fmt.Println(out)
-	return 0
+	return out, h, 0
 }
 
 // projectOfDesign finds the project a design belongs to and the folder an

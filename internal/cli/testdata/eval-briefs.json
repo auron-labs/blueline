@@ -1,0 +1,29 @@
+[
+  {"id": "recipe-app", "prompt": "Design the home screen of a recipe app.", "tags": ["vague", "daily", "pair:recipe"]},
+  {"id": "journal", "prompt": "Design a journal app: today's entry and the list of past entries.", "tags": ["vague", "daily", "pair:journal"]},
+  {"id": "bookshop", "prompt": "Design the home page for an independent bookshop's website.", "tags": ["vague"]},
+  {"id": "cafe", "prompt": "Design the ordering screen for a neighbourhood café's app.", "tags": ["vague", "daily"]},
+  {"id": "kids-reading", "prompt": "Design a reading app for children aged six to nine: the library screen and a book page.", "tags": ["vague"]},
+  {"id": "plant-care", "prompt": "Design a plant-care app showing my plants and which need watering.", "tags": ["vague"]},
+  {"id": "wedding-planner", "prompt": "Design a wedding planner app's overview screen.", "tags": ["vague"]},
+  {"id": "meditation", "prompt": "Design a meditation app: the home screen and a session in progress.", "tags": ["vague", "daily"]},
+
+  {"id": "invoicing", "prompt": "Design the dashboard of an invoicing tool for freelancers: outstanding and overdue invoices, money received this month, and the list of recent invoices with client, amount, due date and status.", "tags": ["working", "daily", "pair:invoicing"]},
+  {"id": "support-queue", "prompt": "Design a support agent's ticket queue: tickets with subject, customer, priority, waiting time and assignee, filters for status and priority, and the selected ticket's conversation beside the list.", "tags": ["working", "daily"]},
+  {"id": "ci-runs", "prompt": "Design the pipeline runs page of a CI service: each run's branch, commit message, author, stages with their status, duration and when it started; one run is failing at the test stage.", "tags": ["working"]},
+  {"id": "warehouse-stock", "prompt": "Design a warehouse stock table: SKU, product name, location bin, quantity on hand, reserved, reorder point and supplier, with low-stock rows easy to find and bulk actions for selected rows.", "tags": ["working"]},
+  {"id": "clinic-appointments", "prompt": "Design a GP clinic's appointment book for reception: today's appointments by doctor, in fifteen-minute slots, with patient name, reason and whether they have arrived.", "tags": ["working"]},
+  {"id": "crm-deal", "prompt": "Design a CRM deal detail page: company, deal value, stage, close date, owner, contacts, the activity timeline and next steps.", "tags": ["working", "daily"]},
+  {"id": "team-settings", "prompt": "Design the team settings page of a project-management app: members with roles, pending invitations, single sign-on, and deleting the workspace.", "tags": ["working"]},
+  {"id": "contract-assistant", "prompt": "Design an AI assistant for reviewing contracts: the contract text on one side, the assistant's flagged clauses with risk level and suggested wording on the other, and a place to ask questions.", "tags": ["working", "daily"]},
+
+  {"id": "landing-bike-repair", "prompt": "Design a landing page for Spokehaus, a mobile bike repair service in Leeds. Facts: technicians come to your home or office; services from £35; same-day slots before noon; 4,200 repairs since 2021; rated 4.8 from 610 reviews; booking online only.", "tags": ["landing"]},
+  {"id": "landing-ledger", "prompt": "Design a landing page for Tallyline, accounting software for UK sole traders. Facts: connects to 30 UK banks; files Making Tax Digital VAT returns; £9 a month after a 30-day trial; no card needed to start; used by 18,000 sole traders.", "tags": ["landing", "pair:ledger"]},
+  {"id": "landing-language", "prompt": "Design a landing page for Parla, an app for practising Italian conversation with native speakers over video. Facts: 25-minute sessions; 400 tutors in Italy; first session free; then €12 a session or €80 for ten.", "tags": ["landing"]},
+  {"id": "landing-no-facts", "prompt": "Design a landing page for a new note-taking app.", "tags": ["landing"]},
+
+  {"id": "recipe-app-again", "prompt": "Design the home screen of a recipe app.", "tags": ["vague", "repeat", "daily", "pair:recipe"]},
+  {"id": "journal-again", "prompt": "Design a journal app: today's entry and the list of past entries.", "tags": ["vague", "repeat", "pair:journal"]},
+  {"id": "invoicing-again", "prompt": "Design the dashboard of an invoicing tool for freelancers: outstanding and overdue invoices, money received this month, and the list of recent invoices with client, amount, due date and status.", "tags": ["working", "repeat", "daily", "pair:invoicing"]},
+  {"id": "landing-ledger-again", "prompt": "Design a landing page for Tallyline, accounting software for UK sole traders. Facts: connects to 30 UK banks; files Making Tax Digital VAT returns; £9 a month after a 30-day trial; no card needed to start; used by 18,000 sole traders.", "tags": ["landing", "repeat", "pair:ledger"]}
+]

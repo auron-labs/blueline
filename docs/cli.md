@@ -32,6 +32,8 @@ agent:
 | `import <file.pen> [--project dir]` | Imports a pen.dev design. See [Import pen.dev designs](#import-pendev-designs). |
 | `status [--project dir] [--json] [--check]` | Reports which designs are implemented in code and what drifted. See [Check implementation status](#check-implementation-status). |
 | `agent ...` | Runs a local agent on a design. See [Run an agent without the app](#run-an-agent-without-the-app). |
+| `eval --briefs file --out dir ...` | Runs a set of briefs through a local agent and measures how alike the results look. See [Measure agent output](#measure-agent-output). |
+| `eval compare <dirA> <dirB>` | Prints two eval summaries side by side. |
 | `exec <file.ble> <script.js\|script.ts\|->` | Runs an `execute` snippet on a design and saves it. See [Run a script](#run-a-script). |
 | `interactive -i <file.ble>` | Calls tools by name from a line-based shell. See [Call tools from a shell](#call-tools-from-a-shell). |
 | `mcp [--project dir]` | Runs a stdio MCP server for the running app, or through the background process when the app is not running. See [Use with other MCP clients](#use-with-other-mcp-clients). |
@@ -196,6 +198,37 @@ With `--in` and no prompt, the design is exported without running an agent.
 | 1 | The agent fails, refuses or is not found, or the files cannot be written. |
 | 2 | Usage error. |
 | 130 | Interrupted. |
+
+## Measure agent output
+
+`blueline-cli eval` runs each brief in a briefs file through a local agent, as `agent` does, and measures the designs it makes. Use it to check whether a change to the skills or tools makes output more varied, against a baseline run.
+
+```sh
+blueline-cli eval --briefs internal/cli/testdata/eval-briefs.json --tags daily --out eval/main --label main
+blueline-cli eval compare eval/main eval/next
+```
+
+The briefs file is a JSON list of `{"id", "prompt", "tags"}`; ids are lowercase letters, digits and hyphens. Briefs that share a `pair:<name>` tag are the same request, and the summary says whether their runs came out differently. `internal/cli/testdata/eval-briefs.json` holds 24 briefs, ten of them tagged `daily`.
+
+| Flag | Meaning |
+| --- | --- |
+| `--briefs` | The briefs file. Required. |
+| `--out` | A new or empty folder for the results. Required. |
+| `--tags` | Run only briefs with one of these tags. |
+| `--trials` | Runs per brief. Default 1. |
+| `--agent`, `--model` | As for `agent`. |
+| `--label` | The name the summary uses. Default: the `--out` folder's name. |
+
+Each run gets its own project, `<out>/<id>-<trial>/`, holding:
+
+| File | Contents |
+| --- | --- |
+| `.blueline/` | The designs the agent made. |
+| `frames/` | A PNG per top-level frame, as `export --for-agents --all` writes them. |
+| `agent.log`, `tools.json` | The agent's activity, and its tool calls with their arguments and results. |
+| `metrics.json` | Skill files read; each top-level frame's fill in hex and OKLCH; the accent (the saturated colour on the most layers) and its share of filled area; font families, and those drawn in the fallback face; distinct font sizes and corner radii; the share of frames with a border and how many bordered frames sit inside another; and `check_design` findings by kind. |
+
+`<out>/summary.json` and `summary.md` count, across runs, the page-colour bands, 30-degree accent hue buckets and font families that appeared, the share of runs on a warm near-white page and the share using Inter, and a spread score: the mean of distinct values per run over those three measures, each capped at 1. A run whose agent fails is still measured and counted as failed. Ctrl-C stops the current run and writes the summary of the runs so far, the interrupted one included.
 
 ## Call tools from a shell
 

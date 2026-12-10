@@ -142,3 +142,25 @@ func cssOKLCHChannels(fields []string) (r, g, b float64, ok bool) {
 		gamma(-1.2684380046*lc + 2.6097574011*mc - 0.3413193965*sc),
 		gamma(-0.0041960863*lc - 0.7034186147*mc + 1.7076147010*sc), true
 }
+
+// OKLCH converts an 8-bit sRGB colour to OKLCH: lightness 0 to 1, chroma
+// (about 0.4 at most) and hue in degrees. It is the inverse of the oklch()
+// parsing above.
+func OKLCH(r, g, b uint8) (l, c, h float64) {
+	linear := func(v uint8) float64 {
+		f := float64(v) / 255
+		if f <= 0.04045 {
+			return f / 12.92
+		}
+		return math.Pow((f+0.055)/1.055, 2.4)
+	}
+	lr, lg, lb := linear(r), linear(g), linear(b)
+	lc := math.Cbrt(0.4122214708*lr + 0.5363325363*lg + 0.0514459929*lb)
+	mc := math.Cbrt(0.2119034982*lr + 0.6806995451*lg + 0.1073969566*lb)
+	sc := math.Cbrt(0.0883024619*lr + 0.2817188376*lg + 0.6299787005*lb)
+	l = 0.2104542553*lc + 0.7936177850*mc - 0.0040720468*sc
+	a := 1.9779984951*lc - 2.4285922050*mc + 0.4505937099*sc
+	bb := 0.0259040371*lc + 0.7827717662*mc - 0.8086757660*sc
+	h = math.Mod(math.Atan2(bb, a)*180/math.Pi+360, 360)
+	return l, math.Hypot(a, bb), h
+}

@@ -116,8 +116,13 @@ func runFakeCodex(scenario string, args []string) int {
 		n++
 		id := fmt.Sprintf("c%d", n)
 		input, _ := json.Marshal(args)
+		arguments := map[string]any{"description": description}
+		_ = json.Unmarshal(input, &arguments)
 		event := func(kind, status string) {
-			fmt.Printf(`{"type":"item.%s","item":{"id":%q,"type":"mcp_tool_call","server":"blueline","tool":%q,"arguments":{"description":%q},"status":%q}}`+"\n", kind, id, tool, description, status)
+			line, _ := json.Marshal(map[string]any{"type": "item." + kind, "item": map[string]any{
+				"id": id, "type": "mcp_tool_call", "server": "blueline", "tool": tool, "arguments": arguments, "status": status,
+			}})
+			fmt.Println(string(line))
 		}
 		event("started", "in_progress")
 		text, err := callToolBus(sock, tool, input)
@@ -152,6 +157,20 @@ func runFakeCodex(scenario string, args []string) int {
 		_ = json.Unmarshal([]byte(text), &created)
 		if _, err := call("execute", "Fill the second screen", map[string]any{"filePath": created.FilePath, "input": `doc.create("frame", {name: "Second", x: 0, y: 0, width: 100, height: 100})`}); err != nil {
 			say("execute failed: " + err.Error())
+			return 1
+		}
+	case "eval":
+		_, err := call("read_skill", "Read craft", map[string]any{"path": "craft.md"})
+		if err == nil {
+			_, err = call("execute", "Fill the screen", map[string]any{"filePath": design, "input": `
+				const login = doc.children()[0];
+				doc.set(login, "fill", "#f7f1e8");
+				doc.create("text", {content: "Welcome", fontFamily: "serif", fontSize: 32, fill: "#2b2118"}, login);
+				doc.create("frame", {width: 200, height: 48, fill: "#c0532d", cornerRadius: 8, stroke: "#2b2118", strokeWidth: 1}, login);
+				doc.create("text", {content: "Sign in", fontFamily: "monospace", fontSize: 16, fill: "#c0532d"}, login);`})
+		}
+		if err != nil {
+			say("eval failed: " + err.Error())
 			return 1
 		}
 	case "libraries":
