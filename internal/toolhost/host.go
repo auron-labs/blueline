@@ -118,6 +118,8 @@ func (h *Host) callFrom(clientID, name string, payload json.RawMessage) (any, er
 // callIn runs a tool for a client started in the project folder root, which
 // may be empty; an in-app agent turn's token as client groups its edits (see
 // agent_turn.go).
+//
+//nolint:contextcheck,nolintlint // the trace starts here; contextcheck reads this itself, so it looks unused
 func (h *Host) callIn(clientID, root, name string, payload json.RawMessage) (any, error) {
 	tx := sentry.StartTransaction(context.Background(), "tool "+name,
 		sentry.WithOpName("mcp.tool"), sentry.WithTransactionSource(sentry.SourceTask))

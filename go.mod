@@ -6,7 +6,7 @@ require (
 	github.com/HugoSmits86/nativewebp v1.3.0
 	github.com/MoeForge/moejs v0.1.1
 	github.com/auron-labs/harness-detect/packages/golang v0.6.0
-	github.com/auron-labs/mygo v0.13.0
+	github.com/auron-labs/mygo v0.14.0
 	github.com/caelis-labs/acp-go-sdk v1.10.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/getsentry/sentry-go v0.50.0

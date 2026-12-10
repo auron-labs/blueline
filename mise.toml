@@ -42,7 +42,7 @@ run = "bun install --frozen-lockfile && EXTENSION_PUBLIC_SENTRY_DSN=\"$SENTRY_DS
 [tasks."ext:build"]
 description = "Build the browser extension for Chrome, Edge and Firefox into extension/dist, with zips"
 dir = "extension"
-run = "bun install --frozen-lockfile && EXTENSION_PUBLIC_SENTRY_DSN=\"$SENTRY_DSN\" bun run build"
+run = "bun install --frozen-lockfile && bun run build"
 
 [tasks."ext:build:safari"]
 description = "Build the Safari extension on macOS (needs full Xcode); set EXTENSION_DEVELOPMENT_TEAM to sign it, otherwise it is ad-hoc signed"
