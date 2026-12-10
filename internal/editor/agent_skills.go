@@ -230,6 +230,7 @@ func (a *editorApp) skillMenuView(colors agentPalette) {
 					row := components.Button("", components.ButtonGhost).Key("command-" + c.verb).Style(style.Width(style.Fill)).Label(c.label + ": " + c.hint)
 					if i == k.index {
 						row.Style(style.Background(colors.line))
+						revealRow(row)
 					}
 					row.Children(func() {
 						ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -253,6 +254,11 @@ func (a *editorApp) skillMenuView(colors agentPalette) {
 	})
 }
 
+// revealRow scrolls the menu to a row the keys highlighted, once it is laid out.
+func revealRow(row ui.Element) {
+	ui.Current().Post(func() { row.ScrollIntoView(ui.ScrollIntoViewOptions{}) })
+}
+
 func menuGroupHeading(text string, colors agentPalette) {
 	components.Text(text).Style(style.Padding(4, 8, 2), style.FontSize(12), style.TextColor(colors.muted))
 }
@@ -261,7 +267,11 @@ func menuGroupHeading(text string, colors agentPalette) {
 // position among them.
 func (a *editorApp) skillRows(colors agentPalette, choices []agentSkill, index int) {
 	for i, skill := range choices {
-		ui.Row().Key("skill-"+skill.id()).Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+		line := ui.Row().Key("skill-"+skill.id()).Style(style.Width(style.Fill), style.Gap(4))
+		if i == index {
+			revealRow(line)
+		}
+		line.Children(func() {
 			row := components.Button(skill.name, components.ButtonGhost).Key("pick").Style(style.Grow(1), style.MinWidth(0), style.TextAlign(style.Start)).Label("Use skill " + skill.name)
 			if i == index {
 				row.Style(style.Background(colors.line))

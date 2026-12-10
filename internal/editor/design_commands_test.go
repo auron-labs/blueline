@@ -65,6 +65,33 @@ func TestSlashMenuInsertsADesignCommand(t *testing.T) {
 	}
 }
 
+func TestSlashMenuKeepsTheHighlightedRowInView(t *testing.T) {
+	appPrefs.Skills = nil
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	tt := newTester(func() { a.agentView() }, 320, 900)
+	settle(tt)
+	a.agent.prompt = "/"
+	settle(tt)
+	if err := tt.Click("Message to agent"); err != nil {
+		t.Fatal(err)
+	}
+	commands := a.commandChoices("")
+	last := len(commands) - 1
+	for range last {
+		tt.Key(0, ui.KeyDown)
+		settle(tt)
+	}
+	c := commands[last]
+	// a row scrolled out of the menu cannot be clicked
+	if err := tt.Click(c.label + ": " + c.hint); err != nil {
+		t.Fatalf("highlighted %q is out of view: %v", c.verb, err)
+	}
+	settle(tt)
+	if a.agent.prompt != "/"+c.verb+" " {
+		t.Fatalf("prompt %q after choosing %q", a.agent.prompt, c.verb)
+	}
+}
+
 func TestCanvasDesignCommandKeepsTheMessageBeingWritten(t *testing.T) {
 	tt, a, r := canvasMenuTester(t)
 	a.agent.prompt = "a draft"
