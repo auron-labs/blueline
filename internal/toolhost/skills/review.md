@@ -30,7 +30,7 @@ The findings marked `advisory: true` are the patterns that make a design look ge
 - `flat-type`: no two neighbouring font sizes in a screen differ by 1.25 times or more, so nothing leads.
 - `text-at-edge`: text less than 8 from the left or right edge of the filled or bordered surface it sits on.
 - `copy-tell`: a word or phrase from the list in `copy.md`; `value` quotes it.
-- `empty-picture`: a picture slot with no image fill yet; `value` is its art direction. It is reported inside instances too. Leave it for the person to fill unless you have the image, and list the slots in your summary.
+- `empty-picture`: a picture slot with no image fill yet; `value` is its art direction. It is reported inside instances too. Fill it with `find_image` (`execute.md`). Leave it for the person only when the search finds nothing that fits or is turned off, and list those slots in your summary.
 
 `bind:true` does not change `low-contrast`, `generated-id`, `component-candidate` or any of the findings above.
 
