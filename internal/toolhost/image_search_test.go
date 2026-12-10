@@ -109,6 +109,11 @@ func TestFindImageFillsTheSlotAndKeepsTheCredit(t *testing.T) {
 	if len(m.Credits) != 1 || m.Credits[0].Author != "A. Baker" {
 		t.Fatalf("manifest credits = %+v", m.Credits)
 	}
+	// a picture put in its place by hand is not the one credited
+	s.Doc.FindLocal("hero").Set("fill", []any{map[string]any{"type": "image", "url": "assets/other.png", "mode": "cover"}})
+	if credit, ok := s.Doc.FindLocal("hero").PictureCredit(); ok {
+		t.Fatalf("replaced picture still credited to %+v", credit)
+	}
 }
 
 func TestFindImageLeavesTheSlotWhenNothingUsableArrives(t *testing.T) {

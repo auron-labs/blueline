@@ -35,7 +35,7 @@ var (
 )
 
 // pictureTypes are the content types a found picture may have.
-var pictureTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/gif": true}
+var pictureTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true, "image/gif": true}
 
 // pictureCandidates is how many search results are tried before giving up,
 // since a result's file is sometimes gone from the site that hosted it.
@@ -162,7 +162,8 @@ func (c *toolCall) findImage() (any, error) {
 				for k, v := range data {
 					next[k] = v
 				}
-				next["credit"] = map[string]any{"title": credit.Title, "author": credit.Author, "source": credit.Source, "licence": credit.Licence, "licenceUrl": credit.LicenceURL}
+				credit.Image = src
+				next["credit"] = map[string]any{"image": src, "title": credit.Title, "author": credit.Author, "source": credit.Source, "licence": credit.Licence, "licenceUrl": credit.LicenceURL}
 				n.Set("blueline", next)
 				n.Set("fill", []any{map[string]any{"type": "image", "url": src, "mode": "cover"}})
 				return nil
