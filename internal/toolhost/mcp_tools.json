@@ -1111,7 +1111,7 @@
     },
     "nodeId": {
      "type": "string",
-     "description": "Id of the rectangle or frame to fill, usually a picture slot."
+     "description": "Id of the rectangle or frame to fill, usually a picture slot. A layer inside an instance is addressed as \"instanceId/path\" and takes the picture as an override."
     },
     "query": {
      "type": "string",

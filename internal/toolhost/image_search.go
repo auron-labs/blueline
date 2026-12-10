@@ -101,12 +101,12 @@ func (c *toolCall) findImage() (any, error) {
 		if s, err = c.pickOrOpen(c.turn, p.FilePath); err != nil {
 			return
 		}
-		n := s.Doc.FindLocal(p.NodeID)
-		if n == nil || (n.Type != "rectangle" && n.Type != "frame") {
-			err = fmt.Errorf("find_image: %q is not a rectangle or frame in this design", p.NodeID)
+		e := s.Layout().Find(p.NodeID)
+		if e == nil || (e.Node.Type != "rectangle" && e.Node.Type != "frame") {
+			err = fmt.Errorf("find_image: %q is not a rectangle or frame in this design; for one inside an instance use \"instanceId/path\"", p.NodeID)
 			return
 		}
-		if b, ok := s.Layout().Boxes[s.FindPath(p.NodeID)]; ok && orientation == "" {
+		if b, ok := s.Layout().Boxes[e]; ok && orientation == "" {
 			orientation = map[bool]string{true: "landscape", false: "portrait"}[b.W >= b.H]
 			if b.W > 0 && b.H > 0 && max(b.W/b.H, b.H/b.W) < 1.2 {
 				orientation = "square"
@@ -153,19 +153,30 @@ func (c *toolCall) findImage() (any, error) {
 				return nil, fmt.Errorf("find_image: %w", err)
 			}
 			err = s.WS.Edit("Find picture", func(d *ble.Document) error {
-				n := d.FindLocal(p.NodeID)
-				if n == nil {
+				e := s.Layout().Find(p.NodeID)
+				if e == nil {
 					return fmt.Errorf("no layer %q", p.NodeID)
 				}
-				data, _ := n.Value("blueline").(map[string]any)
+				data, _ := e.Node.Value("blueline").(map[string]any)
 				next := make(map[string]any, len(data)+1)
 				for k, v := range data {
 					next[k] = v
 				}
 				credit.Image = src
 				next["credit"] = map[string]any{"image": src, "title": credit.Title, "author": credit.Author, "source": credit.Source, "licence": credit.Licence, "licenceUrl": credit.LicenceURL}
-				n.Set("blueline", next)
-				n.Set("fill", []any{map[string]any{"type": "image", "url": src, "mode": "cover"}})
+				props := map[string]any{"blueline": next, "fill": []any{map[string]any{"type": "image", "url": src, "mode": "cover"}}}
+				// A layer inside an instance takes the picture as an override.
+				ref, path := s.RefOwner(e)
+				if ref != nil && path != "" {
+					return d.SetOverride(ref, path, props)
+				}
+				target := e.Node
+				if ref != nil {
+					target = ref
+				}
+				for k, v := range props {
+					target.Set(k, v)
+				}
 				return nil
 			})
 			if err != nil {

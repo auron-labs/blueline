@@ -59,7 +59,7 @@ func pictureServer(t *testing.T) *httptest.Server {
 	return srv
 }
 
-func findImageHost(t *testing.T, search string) (*Host, *session.Session, string) {
+func findImageHost(t *testing.T, search string, design ...string) (*Host, *session.Session, string) {
 	t.Helper()
 	config := t.TempDir()
 	t.Setenv("HOME", config)
@@ -67,7 +67,11 @@ func findImageHost(t *testing.T, search string) (*Host, *session.Session, string
 	before := openverseURL
 	openverseURL = search
 	t.Cleanup(func() { openverseURL = before })
-	doc, err := ble.Parse(strings.NewReader(slotDoc), t.TempDir())
+	source := slotDoc
+	if len(design) > 0 {
+		source = design[0]
+	}
+	doc, err := ble.Parse(strings.NewReader(source), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,5 +176,24 @@ func TestFindImageRespectsTheSetting(t *testing.T) {
 	}
 	if s.WS.UndoDepth() != 0 {
 		t.Fatal("the design changed with search turned off")
+	}
+}
+
+func TestFindImageFillsASlotInsideAnInstance(t *testing.T) {
+	srv := pictureServer(t)
+	h, s, path := findImageHost(t, srv.URL+"/search/", `{"version":"1","children":[
+{"type":"frame","id":"card","reusable":true,"width":200,"height":200,"layout":"vertical","children":[
+ {"type":"rectangle","id":"card-photo","width":200,"height":150,"fill":"#DDDDDD","blueline":{"picture":"A bowl of soup"}}]},
+{"type":"ref","id":"c1","ref":"card","x":300}]}`)
+	payload, _ := json.Marshal(map[string]any{"filePath": path, "nodeId": "c1/card-photo", "query": "loaf"})
+	if _, err := h.callFrom("", "find_image", payload); err != nil {
+		t.Fatal(err)
+	}
+	photo := s.Layout().Find("c1/card-photo")
+	if credit, ok := photo.Node.PictureCredit(); !ok || credit.Author != "A. Baker" {
+		t.Fatalf("instance photo credit %+v, fill %v", credit, photo.Node.Value("fill"))
+	}
+	if _, empty := s.Doc.EmptyPictureSlot(s.Doc.FindLocal("card-photo"), s.Doc.DefaultTheme()); !empty {
+		t.Fatal("the component's own slot was filled")
 	}
 }
