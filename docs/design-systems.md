@@ -11,7 +11,7 @@ When you edit the system, every design bound to it updates.
 
 ## Create and use a design system
 
-1. In a project, choose **New design system**.
+1. In a project, choose **New design system**. Start it empty, or from one of the [starter looks](#starter-looks), which is copied into the project under the name you give it.
 2. In the catalogue, edit **Overview**, **Colors**, **Typography**, **Spacing and shape** and **Components**. Create reusable artwork in **Canvas**. The catalogue previews use the same renderer as the editor. Cabinet and Console are example mode names, not built-in themes.
 3. Choose **New design using this system**. Or save an existing design and choose the system from the **Design system** row in **Assets**. Choosing a different system for a design moves its colours, text styles and components to the new system wherever it has the same names; anything else stays linked to the old system.
 4. In **Assets**, apply colours and text styles from **Tokens**, or use the inspector's binding picker. Click or drag a component to insert a linked instance.
@@ -101,7 +101,7 @@ An agent can read a system's tokens, modes, text styles and components and creat
 
 ### Starter looks
 
-When a project has no system and the request leaves the look open, an agent can start from one of Blueline's starter looks: complete systems with tokens, text styles, eight components and an overview saying what each is for. It copies one into the project's `.blueline` folder under a new name and then changes it to fit the product, so the copy is the project's own.
+You can start a new system from a starter look, and so can an agent when a project has no system and the request leaves the look open. Starter looks are complete systems with tokens, text styles, eight components and an overview saying what each is for. A look is copied into the project's `.blueline` folder under a new name, so the copy is the project's own; an agent then changes it to fit the product.
 
 | Look | For |
 | --- | --- |

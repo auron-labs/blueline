@@ -22,6 +22,7 @@ func TestLooksAreCompleteAndPassTheDesignCheck(t *testing.T) {
 			if strings.TrimSpace(system.Overview) == "" || look.Summary == "" {
 				t.Fatal("no overview")
 			}
+			look.Thumbnail()
 			if len(system.TextStyles) == 0 || len(system.Components) < 6 {
 				t.Fatalf("%d text styles and %d components", len(system.TextStyles), len(system.Components))
 			}

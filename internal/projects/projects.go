@@ -382,13 +382,19 @@ func CreateNamedDesign(p Project, name string) (string, error) {
 	return WriteProjectDesign(p, name, []byte(data.String()))
 }
 
-// CreateProjectDesignSystem writes a new empty design system in the project.
-func CreateProjectDesignSystem(p Project, title string) (string, error) {
+// CreateProjectDesignSystem writes a new design system in the project: empty,
+// or from, a system document such as a starter look, under title.
+func CreateProjectDesignSystem(p Project, title string, from *ble.Document) (string, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return "", errors.New("design system name is required")
 	}
-	data, err := ble.NewDesignSystem(title).Bytes()
+	system := ble.NewDesignSystem(title)
+	if from != nil {
+		system = from
+		system.DesignSystem().Title = title
+	}
+	data, err := system.Bytes()
 	if err != nil {
 		return "", err
 	}

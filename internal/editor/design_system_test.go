@@ -314,15 +314,15 @@ func TestProjectSystemCreationDiscoveryImportAndInitialMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := ps[0]
-	first, err := projects.CreateProjectDesignSystem(p, "Brand")
+	first, err := projects.CreateProjectDesignSystem(p, "Brand", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := projects.CreateProjectDesignSystem(p, "Brand")
+	second, err := projects.CreateProjectDesignSystem(p, "Brand", nil)
 	if err != nil || filepath.Base(first) != "Brand.lib.ble" || filepath.Base(second) != "Brand 2.lib.ble" {
 		t.Fatalf("collision-safe system filenames: %s, %s, %v", first, second, err)
 	}
-	if _, err := projects.CreateProjectDesignSystem(p, " "); err == nil {
+	if _, err := projects.CreateProjectDesignSystem(p, " ", nil); err == nil {
 		t.Fatal("empty system title accepted")
 	}
 	system := writeSystemFixture(t, filepath.Join(root, ".blueline"), "Romlin")
@@ -481,5 +481,30 @@ func saveSystemUIArtifact(t *testing.T, tt *ui.Tester, name string) {
 		if err := png.Encode(f, tt.Image()); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestNewDesignSystemCanStartFromAStarterLook(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	ps, _, err := projects.Register(nil, "Example", ble.CanonicalDocumentPath(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := newSystemDocumentDialog(ps[0])
+	tt := newTester(func() { d.view(func() {}) }, 1100, 900)
+	if !tt.HasText("Start from") || !tt.HasText("Add tokens, text styles and components yourself.") {
+		t.Fatalf("no choice of where to start: %v", tt.Texts())
+	}
+	if err := tt.Click("Start from Kanton"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(100 * time.Millisecond)
+	saveSystemUIArtifact(t, tt, "system-start-from.png")
+	if d.look != "Kanton" || d.title != "Kanton" || !tt.HasText("For information-heavy products that must read as calm and exact.") {
+		t.Fatalf("look %q, title %q: %v", d.look, d.title, tt.Texts())
+	}
+	d.title = "Atelier"
+	if err := tt.Click("Start from Switchboard"); err != nil || d.title != "Atelier" {
+		t.Fatalf("choosing a look replaced a typed name: %q, %v", d.title, err)
 	}
 }

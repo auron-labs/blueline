@@ -186,12 +186,11 @@ func (c *toolCall) createDesignSystem() (any, error) {
 			return nil, fmt.Errorf("create_design_system: the project already has a design system named %q (%s)", d.Name, filepath.Base(d.Path))
 		}
 	}
-	var path string
-	if p.From == "" {
-		path, err = projects.CreateProjectDesignSystem(project, title)
-	} else {
-		path, err = writeLook(project, title, look)
+	var from *ble.Document
+	if p.From != "" {
+		from = look.Document()
 	}
+	path, err := projects.CreateProjectDesignSystem(project, title, from)
 	if err != nil {
 		return nil, fmt.Errorf("create_design_system: %w", err)
 	}
@@ -200,16 +199,6 @@ func (c *toolCall) createDesignSystem() (any, error) {
 		return nil, fmt.Errorf("created %s but could not open it: %w", path, err)
 	}
 	return map[string]any{"ok": true, "filePath": opened, "designSystem": title}, nil
-}
-
-func writeLook(project projects.Project, title string, look looks.Look) (string, error) {
-	doc := look.Document()
-	doc.DesignSystem().Title = title
-	data, err := doc.Bytes()
-	if err != nil {
-		return "", err
-	}
-	return projects.WriteProjectDesign(project, title+".lib.ble", data)
 }
 
 // findProjectSystem returns the file of the project's design system that

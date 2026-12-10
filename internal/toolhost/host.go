@@ -249,7 +249,7 @@ func (c *toolCall) getStyle() (any, error) {
 			{"name": "document", "description": "The open document's own variables"},
 		}
 		for _, look := range looks.All {
-			styles = append(styles, map[string]any{"name": look.Name, "description": "Starter look. " + look.Summary})
+			styles = append(styles, map[string]any{"name": look.Name, "description": "Starter look. " + look.Summary + "."})
 		}
 		return map[string]any{"styles": styles}, nil
 	}
