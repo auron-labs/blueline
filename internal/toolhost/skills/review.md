@@ -12,7 +12,26 @@ The findings to clear are the ones in layers you built or changed. A design you 
 - `generated-id`: a reusable component or its layers still named `frame-4`, `ref-14`; `problem` suggests a readable one. Give them readable ids at creation, `id: "button-label"`, so overrides and `descendants` paths are legible.
 - `component-candidate`: the same subtree repeats in the project and may deserve a reusable component. `candidate.count`, `nodes`, `files` and `variant` summarize it; `occurrences` is a bounded sample of files and nodes, and `overrides` lists examples of the differing content or properties a conversion would parameterize, aligned with that sample. `occurrencesOmitted`, `overridesOmitted` and `valuesOmitted` say what the sample leaves out, and long values are previews; inspect the named designs for complete details. Treat it as a suggestion, not an error: converting it means creating the component in the design system and replacing copies with refs yourself; do not mass-convert merely because the finding exists.
 
-`bind:true` does not change `low-contrast`, `generated-id` or `component-candidate`.
+- `font-fallback`: text whose family is not installed and could not be fetched, so it draws in the fallback face; `value` is the family. Fix the spelling or choose a family on Google Fonts (`direction.md`).
+- `placeholder-copy`: "Lorem ipsum", "John Doe", "Acme", "Item 1" and the like; `value` quotes it. Write what this product would show (`copy.md`).
+
+The findings marked `advisory: true` are the patterns that make a design look generated. Each is wrong unless the request or the system's `overview` asked for it. Fix the ones in your own layers; when the request or the system did ask for one, leave it and say so in your summary. They are reported once at a component, not at each instance.
+- `default-font`: a face from the reflex list in `direction.md`, on a design with no system attached or in a system's own layers.
+- `stock-accent`: an indigo, violet or purple fill or stroke, the accent every component kit ships.
+- `warm-default`: a warm near-white screen whose most used saturated colour is also warm: the cream page with a terracotta accent.
+- `border-and-shadow`: a frame with both a border and a drop shadow. Separate surfaces with one.
+- `nested-cards`: a card-sized filled or bordered rounded frame directly inside another.
+- `heavy-shadow`: a drop shadow with blur of 40 or more.
+- `side-stripe`: a thick stroke on one side only of a rounded frame.
+- `gradient-text`: text filled with a gradient.
+- `emoji-icon`: an emoji, as text or from an emoji icon set, standing in for an icon.
+- `tracked-caps`: a small all-capitals label with wide letter spacing.
+- `type-sizes`: more than six font sizes in one screen; `problem` lists them.
+- `flat-type`: no two neighbouring font sizes in a screen differ by 1.25 times or more, so nothing leads.
+- `text-at-edge`: text less than 8 from the left or right edge of the filled or bordered surface it sits on.
+- `copy-tell`: a word or phrase from the list in `copy.md`; `value` quotes it.
+
+`bind:true` does not change `low-contrast`, `generated-id`, `component-candidate` or any of the findings above.
 
 ## Looking at the result
 

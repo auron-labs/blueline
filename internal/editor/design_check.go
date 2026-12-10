@@ -34,10 +34,13 @@ func findingDetail(f ble.BindingFinding) string {
 		return ble.PropertyLabel(f.Property) + ": " + f.Problem
 	case ble.FindingUnknownIcon:
 		return "Icon can't be drawn: " + f.Problem
-	case ble.FindingGeneratedID, ble.FindingLowContrast, ble.FindingScriptError, ble.FindingOverlap, ble.FindingComponentCandidate:
+	case ble.FindingGeneratedID, ble.FindingLowContrast, ble.FindingScriptError, ble.FindingOverlap, ble.FindingComponentCandidate, ble.FindingPlaceholderCopy:
 		return f.Problem
 	case ble.FindingOverflow:
 		return fmt.Sprintf("Content spills past the edge (%v)", f.Value)
+	}
+	if f.Advisory {
+		return f.Problem
 	}
 	return "Copy of " + f.Component + " that is no longer linked to it"
 }
@@ -71,9 +74,13 @@ func findingIsError(f ble.BindingFinding) bool {
 	return false
 }
 
-// findingCounts is how many findings are errors and how many are warnings.
+// findingCounts is how many findings are errors and how many are warnings;
+// suggestions are neither.
 func findingCounts(findings []ble.BindingFinding) (errors, warnings int) {
 	for _, f := range findings {
+		if f.Advisory {
+			continue
+		}
 		if findingIsError(f) {
 			errors++
 		} else {
@@ -90,15 +97,17 @@ func (a *editorApp) designPanel() {
 		p := appPalette()
 		// The session's list is shared, so sort a copy.
 		findings := slices.Clone(s.CheckFindings())
-		slices.SortStableFunc(findings, func(x, y ble.BindingFinding) int {
-			switch ex, ey := findingIsError(x), findingIsError(y); {
-			case ex && !ey:
-				return -1
-			case ey && !ex:
-				return 1
+		// Errors, then warnings, then suggestions.
+		rank := func(f ble.BindingFinding) int {
+			switch {
+			case f.Advisory:
+				return 2
+			case findingIsError(f):
+				return 0
 			}
-			return 0
-		})
+			return 1
+		}
+		slices.SortStableFunc(findings, func(x, y ble.BindingFinding) int { return rank(x) - rank(y) })
 		errs, warns := findingCounts(findings)
 		ui.Row().Style(style.Width(style.Fill), style.Gap(16), style.Align(style.Center)).Children(func() {
 			for _, count := range []struct {
@@ -136,7 +145,10 @@ func (a *editorApp) designPanel() {
 		}
 		seen := map[string]int{}
 		kind := func(f ble.BindingFinding) string {
-			if findingIsError(f) {
+			switch {
+			case f.Advisory:
+				return "Suggestions"
+			case findingIsError(f):
 				return "Errors"
 			}
 			return "Warnings"
@@ -152,8 +164,11 @@ func (a *editorApp) designPanel() {
 				seen[key] = 1
 			}
 			node := s.Doc.FindLocal(f.NodeID)
-			icon, tint := lucide.TriangleAlert, p.warning
-			if findingIsError(f) {
+			icon, tint, text := lucide.TriangleAlert, p.warning, p.text
+			switch {
+			case f.Advisory:
+				icon, tint, text = lucide.Lightbulb, p.tertiary, p.muted
+			case findingIsError(f):
 				icon, tint = lucide.CircleAlert, p.danger
 			}
 			if heading := kind(f); heading != last {
@@ -163,7 +178,7 @@ func (a *editorApp) designPanel() {
 			ui.Row().Key("check-"+key).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Start), style.Padding(4, 0)).Children(func() {
 				components.Icon(icon()).Style(style.Width(16), style.Height(16), style.NoShrink(true), style.TextColor(tint))
 				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-					components.Text(findingDetail(f)).Style(style.FontSize(13))
+					components.Text(findingDetail(f)).Style(style.FontSize(13), style.TextColor(text))
 					name := components.Button("", components.ButtonGhost).Key("check-select-"+key).Label("Select "+node.Label()).Style(style.Width(style.Fill), style.Padding(0), style.Height(18), style.Justify(style.Start))
 					name.Children(func() {
 						components.Text(node.Label()).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))

@@ -33,7 +33,7 @@ func (c *toolCall) checkDesign() (any, error) {
 	}
 	c.loadRemoteAssets(s)
 	var findings []ble.BindingFinding
-	c.env.OnMain(func() { findings = s.CheckFindings() })
+	c.env.OnMain(func() { findings = append(s.CheckFindings(), session.FontFallbackFindings(s.MissingFonts())...) })
 	findings = append(findings, c.componentCandidateFindings(p.FilePath)...)
 	result["findings"] = findings
 	var noSystem bool

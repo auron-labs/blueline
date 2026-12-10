@@ -40,9 +40,11 @@ The inspector's **Design** tab lists, for the whole design:
 
 - fills, strokes, spacing, radii and type values that equal a system token in the current mode;
 - bindings to tokens the system does not have;
-- copies of system components that are no longer linked.
+- copies of system components that are no longer linked;
+- placeholder copy such as "Lorem ipsum" or "John Doe";
+- suggestions: patterns that make a design look generated, such as a default typeface on a design with no system, the indigo accent component kits ship, a cream page with a warm accent, a card inside a card, or more than six font sizes on one screen. They are right when you asked for that look, so they are listed last and do not count towards the total.
 
-Missing tokens, detached copies, icons that cannot be drawn and script errors count as errors; everything else counts as a warning. The tab shows the total. Select a finding to jump to its layer. **Bind to token** fixes a value in one undo step.
+Missing tokens, detached copies, icons that cannot be drawn and script errors count as errors; everything else apart from suggestions counts as a warning. The tab shows the total of errors and warnings. Select a finding to jump to its layer. **Bind to token** fixes a value in one undo step.
 
 ## Dependencies
 

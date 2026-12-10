@@ -28,7 +28,8 @@ func (s *Session) checkFindings() []ble.BindingFinding {
 			if check == nil {
 				check = s.Doc.NewBindingCheck()
 			}
-			c.bindings, c.quality = check.Layer(n), s.Doc.LayerQuality(n)
+			c.bindings = check.Layer(n)
+			c.quality = append(s.Doc.LayerQuality(n), laid.LayerTaste(laid.Roots[i])...)
 			c.findingsSet = true
 		}
 		layers[i] = c
@@ -74,10 +75,29 @@ func (s *Session) checkFindings() []ble.BindingFinding {
 	return findings
 }
 
+// FontFallbackFindings reports each layer whose font family is not available,
+// so it draws in the fallback face. Load the design's fonts first.
+func FontFallbackFindings(missing []MissingFontUse) []ble.BindingFinding {
+	var findings []ble.BindingFinding
+	for _, use := range missing {
+		for _, id := range use.NodeIDs {
+			findings = append(findings, ble.BindingFinding{
+				NodeID: id, Property: "fontFamily", Kind: ble.FindingFontFallback, Value: use.Family,
+				Problem: use.Family + " is not available, so this text draws in the fallback face; check the spelling or choose a family on Google Fonts",
+			})
+		}
+	}
+	return findings
+}
+
 // FindingCounts is how many of the design's findings are errors and how many
-// are warnings, as isError tells them apart. It does not copy the findings.
+// are warnings, as isError tells them apart; advisory findings are neither.
+// It does not copy the findings.
 func (s *Session) FindingCounts(isError func(ble.BindingFinding) bool) (errors, warnings int) {
 	for _, f := range s.checkFindings() {
+		if f.Advisory {
+			continue
+		}
 		if isError(f) {
 			errors++
 		} else {
