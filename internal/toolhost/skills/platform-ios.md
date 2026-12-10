@@ -13,7 +13,11 @@ For native iPhone and iPad apps. The test: would someone fluent in iPhone trust 
 - A tab bar holds 2 to 5 top-level sections. Each tab is a place, never an action.
 - Hierarchy is a navigation bar: a back control at the leading edge, and the title. Top-level screens take a large title; screens deeper in take a small one inside the bar.
 - A self-contained task (compose, edit, pick) is a sheet that rises over the screen, with Cancel and the confirming action in its bar. A full-screen cover is for immersion only.
-- No hamburger menu, no web-style row of links, no navigation invented for the app.
+- No hamburger menu, no web-style row of links, no breadcrumbs, no centred dialog where a sheet belongs, no navigation invented for the app.
+- The tab bar follows the kind of screen: feeds, profiles and top-level screens keep it; onboarding, a task in a sheet and checkout drop it.
+- One screen, one job. The primary action is reachable by a thumb, and a destructive or paid action is never beside a common tap target. The first screen's primary action is visible without scrolling.
+- Across a flow, hold the navigation model, type, colour, radius and icon style fixed, and let each screen's composition differ: what leads, how dense it is, where the action sits. State carries forward from one screen to the next.
+- The status bar reads 9:41, at full strength, and the home indicator is present.
 
 ## Touch
 

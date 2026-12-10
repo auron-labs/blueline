@@ -32,10 +32,10 @@ A value is a literal (`"#1F6FEB"`, `16`) or an alias to a token of the same type
   {"op": "addMode", "name": "Light"},
   {"op": "addMode", "name": "Dark", "copyFrom": "Light"},
   {"op": "addToken", "name": "color.brand", "type": "color", "value": "#1F6FEB", "group": "Colors"},
-  {"op": "addToken", "name": "color.page", "type": "color", "values": {"Light": "#FFFFFF", "Dark": "#0B1220"}, "group": "Colors"},
+  {"op": "addToken", "name": "color.page", "type": "color", "values": {"Light": "#EEEEEE", "Dark": "#111111"}, "group": "Colors"},
   {"op": "addToken", "name": "color.action", "type": "color", "value": "$color.brand"},
   {"op": "setTextStyle", "name": "heading", "properties": {"fontSize": 28, "fontWeight": 700, "fill": "$color.brand"}},
-  {"op": "setOverview", "text": "Calm, high-contrast product UI."}
+  {"op": "setOverview", "text": "Dispatch board for a courier firm. Headings in Barlow Condensed 600; surfaces separated by a surface step, never a border; the accent on the primary action and the selected row only."}
 ]}
 ```
 

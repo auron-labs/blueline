@@ -36,6 +36,18 @@ For native apps on macOS, Windows and Linux. The test: does it look like an app 
 - Order the buttons as the system does. macOS: the default action at the trailing end, with Cancel before it. Windows: the action first, with Cancel last.
 - On macOS a dialog about one window is a sheet attached to that window.
 
+## What gives a web page away
+
+- A toast in a corner. Desktop apps report in place, in a status area, or through the system's notifications.
+- A dialog floating over a blurred or dimmed page. Use the system's alert or a sheet, and give settings their own window.
+- A skeleton screen. A short wait shows nothing, a longer one a spinner, a long one a progress bar with what is happening.
+- A hover tint on a push button. Rows, sidebar items and toolbar icon buttons show hover; plain buttons show pressed.
+- An empty state with an illustration and a paragraph. An icon and a line are enough.
+- A tour on first run.
+- A hand-drawn window shadow or an odd window radius: the system draws the window. On macOS the window corner is about 10, scrollbars are overlays and are not drawn at rest, and a menu bar icon is one colour.
+- A brand colour hard-coded where the system accent belongs, or a web font in the window's own chrome.
+- Underlined links in navigation. Underlines are for links inside content.
+
 ## Appearance
 
-Design light and dark. Selection and the default button follow the accent colour the user chose in the system, unless the app sets its own.
+Design light and dark. Sidebars and title bars may use the system's window material rather than a flat fill. Selection and the default button follow the accent colour the user chose in the system, unless the app sets its own.

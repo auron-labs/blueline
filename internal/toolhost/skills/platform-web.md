@@ -5,7 +5,7 @@ For anything that runs in a browser, on a desktop or a phone. A number below giv
 ## What kind of page
 
 - **An app screen** (dashboard, settings, editor, admin): the visitor is doing a task. Everything in `craft.md` applies as written.
-- **A landing or marketing page:** the visitor is deciding. Type and colour may carry the voice and take more room, around one clear action.
+- **A landing or marketing page:** the visitor is deciding. Type and colour may carry the voice and take more room, around one clear action. Read `landing.md` before building one.
 - **A document** (article, guide, help): the visitor is reading. Structure and line length come first.
 
 Choose from the page in front of you, not from the product: a tool's landing page is still a landing page.
