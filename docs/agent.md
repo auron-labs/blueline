@@ -83,9 +83,19 @@ The list skips hidden folders and `node_modules`. Outside a project it offers th
 
 To send the agent the same extra instructions with every request in a project, right-click the project on Home, choose **Project settings…** and fill in **Additional prompt**. Blueline saves it as `.blueline/PROMPT.md` and removes the file when you clear the field. It can be up to 8 KiB; a longer file stops requests until you shorten it. Unlike `SKILL.md`, which the agent chooses to read, this text is always sent, and like it, it is advice and never a permission.
 
+### Run a design command
+
+A design command asks for one kind of pass over screens that already exist, such as Critique, Polish, Variants or Bolder. Type `/` at the start of the message, or use the **/** button, and choose one from the Design group above the skills; it is written into the message as `/polish`, and you can add what it should cover before sending. With layers selected, the command covers the selection and nothing else.
+
+On the canvas, right-click a layer and choose a command under **Design** to send it for the selection at once. A message you were writing stays in the composer.
+
+Critique, Audit and Smell report what they find as comments on the layers and change nothing. The others change the design, and every change can be undone.
+
+While a design has no system, or its system has no overview, **Explore directions** asks the agent for three small direction tiles to choose from before it builds anything. Reply with your choice, or right-click a tile and choose **Use this direction**.
+
 ### Use a skill
 
-A skill is a set of written instructions for the agent. Type `/` at the start of the message, or use the **/** button, to pick one for a single request.
+A skill is a set of written instructions for the agent. Type `/` at the start of the message, or use the **/** button, to pick one for a single request. Skills are listed below the design commands.
 
 The list offers:
 

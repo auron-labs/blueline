@@ -1,0 +1,86 @@
+package editor
+
+import (
+	"blueline/internal/ble"
+	"blueline/internal/toolhost"
+	"regexp"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/auron-labs/mygo/ui"
+)
+
+func TestDesignCommandsAreThePassesInPassesMd(t *testing.T) {
+	rows := regexp.MustCompile("(?m)^\\| `([a-z]+)` \\|").FindAllStringSubmatch(toolhost.ReadSkill("passes.md"), -1)
+	defined := make([]string, len(rows))
+	for i, m := range rows {
+		defined[i] = m[1]
+	}
+	offered := make([]string, len(designCommands))
+	for i, c := range designCommands {
+		offered[i] = c.verb
+	}
+	if !slices.Equal(offered, defined) {
+		t.Fatalf("the menus offer %v, passes.md defines %v", offered, defined)
+	}
+	for _, verb := range append(slices.Clone(canvasCommands), "bolder", "quieter") {
+		commandFor(verb)
+	}
+}
+
+func TestSlashMenuInsertsADesignCommand(t *testing.T) {
+	appPrefs.Skills = nil
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	tt := newTester(func() { a.agentView() }, 320, 900)
+	settle(tt)
+
+	a.agent.prompt = "make it /pol"
+	settle(tt)
+	if tt.HasText("Polish") {
+		t.Fatal("a / inside the message opened the menu")
+	}
+	a.agent.prompt = "/pol"
+	settle(tt)
+	if !tt.HasText("Polish") || tt.HasText("Critique") || tt.HasText("Implement design") {
+		t.Fatalf("typed query did not filter the menu: %v", tt.Texts())
+	}
+	if err := tt.Click("Message to agent"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	settle(tt)
+	if a.agent.prompt != "/polish " || a.agent.skillMenuOpen() {
+		t.Fatalf("Enter left prompt %q, menu open %v", a.agent.prompt, a.agent.skillMenuOpen())
+	}
+
+	a.agent.prompt = "/dir"
+	settle(tt)
+	if !tt.HasText("Explore directions") {
+		t.Fatal("a design with no system is not offered directions")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.agent.skillMenuOpen() {
+		t.Fatal("Esc left the menu open")
+	}
+}
+
+func TestCanvasDesignCommandKeepsTheMessageBeingWritten(t *testing.T) {
+	tt, a, r := canvasMenuTester(t)
+	a.agent.prompt = "a draft"
+	a.cv.Doc.Find("one").Set("name", "Direction / Harbour")
+	tt.RightClickAt(pt(r.X+150, r.Y+50))
+	tt.Advance(200 * time.Millisecond)
+	for _, item := range []string{"Use this direction", "Critique", "Variants", "Bolder", "Quieter"} {
+		if !tt.HasText(item) {
+			t.Fatalf("menu lacks %q: %v", item, tt.Texts())
+		}
+	}
+	if err := tt.Click("Variants"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(200 * time.Millisecond)
+	if a.sidebarTab != "Agent" || a.agent.prompt != "a draft" || a.canvasMenu.open {
+		t.Fatalf("tab %q, prompt %q, menu open %v", a.sidebarTab, a.agent.prompt, a.canvasMenu.open)
+	}
+}

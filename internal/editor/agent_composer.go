@@ -99,7 +99,7 @@ func (a *editorApp) agentComposer(colors agentPalette, dragging *ui.Signal[bool]
 			if p.running {
 				return "Working…"
 			}
-			return "Describe a change, or type / for skills"
+			return "Describe a change, or type / for commands"
 		})
 		field := ui.TextAreaBase(prompt).Lines(composerMinLines, composerMaxLines).Placeholder(placeholder).OnTextKey(a.composerKey).OnPaste(a.pasteIntoPrompt).ReadOnly(running)
 		field.Style(s.Width(s.Fill), s.Padding(0), s.FontSize(13), s.TextColor(colors.text)).Label("Message to agent").Key("agent-prompt")
@@ -120,7 +120,7 @@ func (a *editorApp) agentComposer(colors agentPalette, dragging *ui.Signal[bool]
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
 			composerIconButton(colors, lucide.Paperclip(), "Attach files").Key("agent-attach").Disabled(live(func() bool { return p.running || a.win == nil })).OnClick(a.attachAgentFiles)
-			composerIconButton(colors, lucide.Slash(), "Choose skill").Key("agent-skills").Disabled(running).OnClick(func() { p.skillMenu = !p.skillMenu })
+			composerIconButton(colors, lucide.Slash(), "Commands and skills").Key("agent-skills").Disabled(running).OnClick(func() { p.skillMenu = !p.skillMenu })
 			ui.Spacer().Style(s.Grow(1))
 			a.modelChip(colors, card)
 			a.usageMeter(colors, card)

@@ -97,15 +97,18 @@ func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
 		t.Fatalf("skill not removed: %v", err)
 	}
 
-	if err := tt.Click("Choose skill"); err != nil {
+	if err := tt.Click("Commands and skills"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("Design system from code") || !tt.HasText("tone") {
 		t.Fatal("control did not list the skills")
 	}
+	a.agent.prompt = "/tone"
+	settle(tt)
 	if err := tt.Click("Remove skill tone from the menu"); err != nil || len(appPrefs.Skills) != 0 {
 		t.Fatalf("added skill not removed from the menu: %v", err)
 	}
+	a.agent.prompt = ""
 	for _, focus := range []string{"Message to agent", "Use skill Design system from code"} {
 		a.agent.skillMenu = true
 		settle(tt)

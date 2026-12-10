@@ -138,4 +138,4 @@ Window capture is not available on Linux yet.
 | Enter | Send the request |
 | ⇧Enter | Start a new line |
 | @ | Reference a design or file in the project |
-| / | Pick a skill, at the start of the message |
+| / | Pick a design command or a skill, at the start of the message |

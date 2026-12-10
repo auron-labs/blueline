@@ -51,6 +51,12 @@ These change no layers, even when the fix is obvious; the user runs a changing p
 | `variants` | Build two or three alternatives beside the target as their own frames, without changing it, adding no content the original lacks. Write down each variant's choice on these axes: composition (what leads, how the space divides, the navigation), density, edges and depth, controls; and, only when the look is open, palette and type. No two variants share a choice on composition, and they share as few others as the system allows. They are plainly different at thumbnail size. Name what each one bets on. Do not average them or favour the easiest. |
 | `redesign` | Replace the look. Keep the content, the function and the brand's confirmed colours and marks; treat the old look as what not to repeat, and say what the new direction is not. Choose the new one with `direction.md`, then rebuild with `craft.md`. The change in composition is visible before colour or type is noticed, and old tokens do not carry forward by accident. If the old and new buttons, cards and headings could be swapped without anyone noticing, it did not go far enough. Different does not mean louder. |
 
+## Choosing a direction
+
+| Verb | Does |
+| --- | --- |
+| `directions` | Propose looks before building, when the design has no system or its system's overview is empty. Choose three directions with `direction.md` that differ in ground, type class and shape, and build each as a small top-level frame named `Direction / ` and its source (the place, object or tradition it comes from), side by side: the ground, a type sample, a button and one row of the product's real content. Build nothing else. When the user chooses one, by replying or with "Use this direction" on its tile, record it in the design system as `direction.md` says, remove the other tiles, and carry on with what they asked for. |
+
 A request that fits none of these is ordinary design work: `craft.md`.
 
 ## Finishing a pass

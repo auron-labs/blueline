@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
@@ -137,6 +138,49 @@ func (a *editorApp) canvasContextMenu() {
 				item.OnClick(act(en.run))
 			}
 			item.Children(func() { components.Text(en.label).Style(style.FontSize(13)) })
+		}
+		a.designMenuGroup(parts, e)
+	})
+}
+
+// designMenuGroup offers design passes for the selection the menu opened on.
+func (a *editorApp) designMenuGroup(parts *ui.MenuParts, e *ble.Expanded) {
+	p := appPalette()
+	blocked := a.designCommandsBlocked()
+	item := func(label, request string) ui.Element {
+		item := parts.Item().Label(label).Style(style.Padding(6, 10), style.Radius(4), style.Focused(style.Background(p.raised)))
+		if blocked {
+			item.Disabled(true).Style(style.TextColor(p.muted))
+		} else {
+			item.OnClick(act(func() { a.runDesignCommand(request) }))
+		}
+		return item
+	}
+	divider := func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Margin(4, 0), style.Background(p.border))
+	}
+	divider()
+	components.Text("Design").Style(style.Padding(4, 10, 2), style.FontSize(12), style.TextColor(p.muted))
+	if name, ok := directionTile(e); ok {
+		item("Use this direction", "Use this direction: "+name).Children(func() { components.Text("Use this direction").Style(style.FontSize(13)) })
+		divider()
+	}
+	for _, verb := range canvasCommands {
+		c := commandFor(verb)
+		item(c.label, "/"+verb).Children(func() { components.Text(c.label).Style(style.FontSize(13)) })
+	}
+	ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Padding(2, 4)).Children(func() {
+		for _, pair := range []struct {
+			verb string
+			icon *ui.SVG
+		}{{"bolder", lucide.ArrowUp()}, {"quieter", lucide.ArrowDown()}} {
+			c := commandFor(pair.verb)
+			item(c.label, "/"+pair.verb).Style(style.Grow(1), style.BorderWidth(1), style.BorderColor(p.border), style.Padding(5, 8)).Children(func() {
+				ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Justify(style.Center), style.Width(style.Fill)).Children(func() {
+					components.Icon(pair.icon).Style(style.Width(14), style.Height(14), style.TextColor(p.muted))
+					components.Text(c.label).Style(style.FontSize(13))
+				})
+			})
 		}
 	})
 }
