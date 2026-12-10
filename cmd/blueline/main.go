@@ -6,6 +6,7 @@ import (
 	"blueline/internal/editor"
 	"blueline/internal/fonts"
 	"blueline/internal/loginenv"
+	"blueline/internal/perf"
 	"context"
 	"log/slog"
 	"os"
@@ -26,11 +27,12 @@ func run() int {
 		loginenv.Apply()
 	}
 	// An empty release leaves the SDK to read SENTRY_RELEASE.
-	if err := errorreport.Init(""); err != nil {
+	if err := errorreport.Init("", errorreport.Tracing(1)); err != nil {
 		slog.Error("error reporting is off", "error", err)
 	}
 	defer errorreport.Flush()
 	if runtime.GOOS != "js" {
+		perf.Start()
 		// Launched from Finder, stderr goes nowhere; the file keeps why it
 		// quit. Not stopped: a panic prints its trace after the deferred
 		// calls run.
