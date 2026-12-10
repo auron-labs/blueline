@@ -527,8 +527,9 @@ func (a *editorApp) componentsView(all []componentGroup) componentsView {
 func (a *editorApp) assetComponents(m *assetsModel) {
 	view := ui.NewMemoFunc(func() componentsView { revision.Get(); return a.componentsView(m.groups.Get()) }, nil)
 	ui.For(live(func() []string {
-		var keys []string
-		for _, g := range view.Get().groups {
+		groups := view.Get().groups
+		keys := make([]string, 0, len(groups))
+		for _, g := range groups {
 			keys = append(keys, g.key)
 		}
 		return keys
@@ -900,8 +901,9 @@ func (a *editorApp) systemApplyAssets(alias string, library *ble.Document, m *as
 					return
 				}
 				values := live(func() []string {
-					var out []string
-					for _, name := range names() {
+					list := names()
+					out := make([]string, 0, len(list))
+					for _, name := range list {
 						out = append(out, value(name))
 					}
 					return out

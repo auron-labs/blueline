@@ -631,8 +631,7 @@ func (a *editorApp) canvas() {
 	ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {
 		ink := newCanvasInk()
 		a.postRefresh = func() { c.Post(changed) }
-		var el ui.Element
-		el = ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.Background(appPalette().canvas), style.Overflow(style.Clip),
+		el := ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.Background(appPalette().canvas), style.Overflow(style.Clip),
 			style.Cursor(live(func() style.CursorShape { return a.cv.cursor }))).
 			Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r, ink) }).
 			Focusable().
@@ -1256,7 +1255,7 @@ func (a *editorApp) propertiesKey() propertiesKey {
 // when nothing is selected.
 func (a *editorApp) propertiesPanel() {
 	s := a.cv
-	ui.DynamicOn(live(a.propertiesKey), func(k propertiesKey) {
+	ui.DynamicOn(live(a.propertiesKey), func(propertiesKey) {
 		if n := s.SelectedSection(); n != nil {
 			a.sectionInspector(n)
 			return
@@ -1548,14 +1547,14 @@ func (a *editorApp) scriptSignature(e *ble.Expanded) string {
 		return ""
 	}
 	r := a.cv.Doc.RunScript(e.Node, a.cv.Measurer())
-	sig := ""
+	var sig strings.Builder
 	if r.Err != nil {
-		sig = r.Err.Error()
+		sig.WriteString(r.Err.Error())
 	}
 	for _, in := range r.Inputs {
-		sig += "\x00" + in.Name + "\x00" + in.Type + "\x00" + in.Desc
+		sig.WriteString("\x00" + in.Name + "\x00" + in.Type + "\x00" + in.Desc)
 	}
-	return sig
+	return sig.String()
 }
 
 // scriptInputs is the fields of a script node's inputs, and the error that

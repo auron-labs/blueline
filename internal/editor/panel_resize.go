@@ -64,7 +64,7 @@ func (a *editorApp) resizeHandle(key, label string, size panelSize, stored *floa
 				}
 				*stored = min(max(startWidth+dx, size.min), max(limit, size.min))
 				changed()
-			case ui.PointerRelease:
+			case ui.PointerRelease, ui.PointerCancel:
 				appPrefs.save()
 			}
 		})

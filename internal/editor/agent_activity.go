@@ -500,10 +500,9 @@ func newFingerprint() *fingerprint {
 }
 
 func (f *fingerprint) num(values ...int) {
+	var b [binary.MaxVarintLen64]byte
 	for _, v := range values {
-		var b [8]byte
-		binary.LittleEndian.PutUint64(b[:], uint64(v))
-		_, _ = f.Write(b[:])
+		_, _ = f.Write(binary.AppendVarint(b[:0], int64(v)))
 	}
 }
 

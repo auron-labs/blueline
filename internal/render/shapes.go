@@ -76,7 +76,7 @@ func (st *drawState) text(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Th
 	st.textStyle(e, s)
 	span := s.span
 	span.Style = mygostyle.Of(span.Style, mygostyle.TextColor(WithAlpha(mygostyle.Resolve(span.Style).TextColor(), opacity)))
-	pl := st.placeText(p, n, box, t, span)
+	pl := st.placeText(n, box, t, span)
 	if s.inkPaint {
 		st.paintedText(p, e, box, t, opacity, span, pl)
 		return
@@ -97,7 +97,7 @@ type textPlacement struct {
 // lineHeight, a multiple of the font size, gives every line a box of that
 // height with the glyphs centred in it; unset keeps the font's own line
 // height and returns no lines.
-func (st *drawState) measureSpan(p *ui.Painter, n *ble.Node, t ble.Theme, span ui.Span, wrap float32) (w, h float32, lines []textLine) {
+func (st *drawState) measureSpan(n *ble.Node, t ble.Theme, span ui.Span, wrap float32) (w, h float32, lines []textLine) {
 	w, h = MeasureSpan(span, wrap)
 	lh, _ := st.d.EvalNum(n, "lineHeight", t)
 	if lh <= 0 {
@@ -113,7 +113,7 @@ func (st *drawState) measureSpan(p *ui.Painter, n *ble.Node, t ble.Theme, span u
 
 // placeText lays the text out at document size, so that zooming moves and
 // sizes it without wrapping it differently.
-func (st *drawState) placeText(p *ui.Painter, n *ble.Node, box ble.Rect, t ble.Theme, span ui.Span) textPlacement {
+func (st *drawState) placeText(n *ble.Node, box ble.Rect, t ble.Theme, span ui.Span) textPlacement {
 	growth, _ := st.d.EvalStr(n, "textGrowth", t)
 	align, _ := st.d.EvalStr(n, "textAlign", t)
 	valign, _ := st.d.EvalStr(n, "textAlignVertical", t)
@@ -121,7 +121,7 @@ func (st *drawState) placeText(p *ui.Painter, n *ble.Node, box ble.Rect, t ble.T
 	if growth == "fixed-width" || growth == "fixed-width-height" {
 		wrap = float32(box.W)
 	}
-	w, h, lines := st.measureSpan(p, n, t, span, wrap)
+	w, h, lines := st.measureSpan(n, t, span, wrap)
 	dx := float32(0)
 	switch align {
 	case "center":

@@ -144,7 +144,7 @@ func (a *editorApp) designSystemView() {
 func (a *editorApp) catalogueContent() {
 	p := appPalette()
 	if a.catalogue.query != "" {
-		components.Text("Search results for “"+a.catalogue.query+"”").Style(s.FontSize(16), s.FontWeight(s.Bold))
+		components.Text("Search results for \u201c"+a.catalogue.query+"\u201d").Style(s.FontSize(16), s.FontWeight(s.Bold))
 	}
 	matches := 0
 	for _, section := range a.catalogueSectionNames() {
@@ -318,12 +318,12 @@ func (a *editorApp) catalogueEdit(label, key string, mutate func(*ble.Document) 
 	return nil
 }
 
-func (a *editorApp) editCatalogueField(key, label, source string, multiline, submit bool, set func(string) error) ui.Element {
+func (a *editorApp) editCatalogueField(key, label, source string, multiline, submit bool, set func(string) error) {
 	commit := commitOnChange
 	if submit {
 		commit = commitOnSubmit
 	}
-	return a.catalogueField(key, label, func() string { return source }, multiline, commit, set)
+	a.catalogueField(key, label, func() string { return source }, multiline, commit, set)
 }
 
 // fieldCommit is when a catalogue field applies what was typed.

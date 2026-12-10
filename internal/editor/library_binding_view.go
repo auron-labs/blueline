@@ -223,12 +223,12 @@ func (d *dashboard) bindingEditorView(p projects.Project, lib projects.VendoredL
 		return fmt.Sprintf("%+v", view)
 	}), func(string) {
 		if view, ok := d.bindingSnapshot(p, lib); ok {
-			d.bindingEditorBody(p, lib, view)
+			d.bindingEditorBody(lib, view)
 		}
 	})
 }
 
-func (d *dashboard) bindingEditorBody(p projects.Project, lib projects.VendoredLibrary, view bindingView) {
+func (d *dashboard) bindingEditorBody(lib projects.VendoredLibrary, view bindingView) {
 	colors := appPalette()
 	b := &d.projectLibs.bind
 	ui.Column().Key("bindings-"+lib.Slug).Style(style.Width(style.Fill), style.Gap(10), style.Padding(12), style.Radius(8), style.Background(colors.panel), style.BorderWidth(1), style.BorderColor(colors.border)).Children(func() {

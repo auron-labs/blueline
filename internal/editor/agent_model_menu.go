@@ -150,13 +150,12 @@ func (p *agentPanel) togglePin(id string) {
 // lists in order, the highlighted one and the reasoning levels that one
 // offers. It settles the highlight first, so call it wherever the menu reads
 // the highlight.
-func (p *agentPanel) modelMenuState() (sections []modelSection, rows []agent.Choice, highlighted string, efforts []agent.Choice) {
+func (p *agentPanel) modelMenuState() (rows []agent.Choice, highlighted string, efforts []agent.Choice) {
 	model, _ := p.selection()
 	if p.modelQuery != p.modelShownQuery {
 		p.modelShownQuery, p.modelCursor = p.modelQuery, 0
 	}
-	sections = p.modelSections(p.modelQuery)
-	for _, section := range sections {
+	for _, section := range p.modelSections(p.modelQuery) {
 		rows = append(rows, section.models...)
 	}
 	if p.modelCursor < 0 {
@@ -167,7 +166,7 @@ func (p *agentPanel) modelMenuState() (sections []modelSection, rows []agent.Cho
 	if p.modelCursor >= 0 {
 		highlighted = rows[p.modelCursor].ID
 	}
-	return sections, rows, highlighted, p.options.EffortsFor(highlighted).Choices
+	return rows, highlighted, p.options.EffortsFor(highlighted).Choices
 }
 
 // modelListKey changes with what the model list shows.
@@ -211,7 +210,7 @@ func (a *editorApp) modelMenu(composer ui.Element, open *ui.Signal[bool]) {
 			}
 		})
 		panel.OnShortcut(0, ui.KeyRight, func() {
-			if _, _, _, efforts := p.modelMenuState(); p.modelColumn == 0 && p.modelQuery == "" && len(efforts) > 0 {
+			if _, _, efforts := p.modelMenuState(); p.modelColumn == 0 && p.modelQuery == "" && len(efforts) > 0 {
 				p.modelColumn, p.modelFocus = 1, true
 			}
 		})
@@ -246,7 +245,7 @@ func (a *editorApp) modelMenu(composer ui.Element, open *ui.Signal[bool]) {
 			}
 			search.Style(s.Background(colors.raised), s.BorderWidth(1), s.BorderColor(colors.strong), s.Height(28), s.FontSize(14)).
 				OnKey(func(k ui.KeyEvent) bool {
-					_, rows, _, _ := p.modelMenuState()
+					rows, _, _ := p.modelMenuState()
 					switch k.Key { //nolint:exhaustive // only the navigation keys are handled here
 					case ui.KeyDown:
 						p.modelCursor, p.modelReveal = min(p.modelCursor+1, len(rows)-1), true
@@ -263,7 +262,7 @@ func (a *editorApp) modelMenu(composer ui.Element, open *ui.Signal[bool]) {
 					}
 					return true
 				})
-			ui.DynamicOn(live(func() bool { _, rows, _, _ := p.modelMenuState(); return len(rows) == 0 }), func(none bool) {
+			ui.DynamicOn(live(func() bool { rows, _, _ := p.modelMenuState(); return len(rows) == 0 }), func(none bool) {
 				if none {
 					components.Text("No models match.").Style(s.FontSize(14), s.TextColor(colors.muted), s.Padding(4, 8))
 					return
@@ -296,7 +295,7 @@ func (a *editorApp) modelMenu(composer ui.Element, open *ui.Signal[bool]) {
 		})
 		type levelsKey struct{ highlighted, chosen, efforts string }
 		key := live(func() levelsKey {
-			_, _, highlighted, efforts := p.modelMenuState()
+			_, highlighted, efforts := p.modelMenuState()
 			ids := make([]string, len(efforts))
 			for i, e := range efforts {
 				ids[i] = e.ID
@@ -305,7 +304,7 @@ func (a *editorApp) modelMenu(composer ui.Element, open *ui.Signal[bool]) {
 		})
 		ui.DynamicOn(key, func(k levelsKey) {
 			chosenLevel = ui.Element{}
-			_, _, highlighted, efforts := p.modelMenuState()
+			_, highlighted, efforts := p.modelMenuState()
 			if len(efforts) == 0 {
 				return
 			}
@@ -347,7 +346,7 @@ func (a *editorApp) modelRow(colors chromePalette, key string, m agent.Choice, i
 	row.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 			components.Text(m.Name).Style(s.FontSize(14), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-			ui.Show(live(func() bool { _, _, _, efforts := p.modelMenuState(); return len(efforts) > 0 && index == p.modelCursor }), func() {
+			ui.Show(live(func() bool { _, _, efforts := p.modelMenuState(); return len(efforts) > 0 && index == p.modelCursor }), func() {
 				components.Icon(lucide.ChevronRight()).Style(s.Width(14), s.Height(14), s.TextColor(colors.accent))
 			})
 		})

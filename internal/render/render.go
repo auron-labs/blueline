@@ -685,6 +685,6 @@ func (m Measurer) MeasureText(n *ble.Node, d *ble.Document, t ble.Theme, content
 	if growth == "fixed-width" || growth == "fixed-width-height" {
 		wrapF = float32(wrap)
 	}
-	mw, mh, _ := st.measureSpan(m.Painter, n, t, span, wrapF)
+	mw, mh, _ := st.measureSpan(n, t, span, wrapF)
 	return float64(mw), float64(mh)
 }
