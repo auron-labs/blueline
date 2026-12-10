@@ -110,7 +110,7 @@ Your designs stay in your project folders. Blueline has no accounts and no hoste
 | What | Where |
 | --- | --- |
 | Designs, design systems, images, project libraries, to dos and implementation links | `<project>/.blueline/` |
-| The project list, preferences, Agent conversations, version history and your component libraries | Blueline's folder in your system's configuration directory |
+| The project list, preferences, Agent conversations, version history, your component libraries, and the last twelve directions `deal_direction` dealt (ground and hue only) | Blueline's folder in your system's configuration directory |
 | Logs of the app and the background process | Blueline's folder in your system's log location: `~/Library/Logs/blueline` on macOS, `%LocalAppData%\blueline\Logs` on Windows, `$XDG_STATE_HOME/blueline` (default `~/.local/state/blueline`) on Linux. The app writes `blueline.log` and the background process `daemon.log`; a crash's trace goes to `blueline-crash.log` or `daemon-crash.log`. |
 
 Blueline's configuration folder is:

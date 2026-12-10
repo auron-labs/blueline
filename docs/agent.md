@@ -216,6 +216,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `blu
 | `delete_project_file {path}` | Deletes one of those files. |
 | `save` | Saves a design. |
 | `get_app_state` | Lists the open designs and their metadata. In a project, only that project's. |
+| `deal_direction` | Deals a ground, hue, type classes with faces and a layout premise for a new direction, avoiding the last few deals across all projects. |
 | `read_skill` | Returns the skill's index of reference files, or one of them with `read_skill {path}`, or the project's guidance with `read_skill {path:"project/SKILL.md"}`. |
 | `list_libraries` | Lists component libraries in the app-wide store and in the project. |
 | `create_library` | Creates a component library in the app-wide store and opens it. |
