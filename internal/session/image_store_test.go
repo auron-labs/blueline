@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/image/bmp"
 )
 
 func pngBytes(t *testing.T, w, h int) []byte {
@@ -81,5 +83,17 @@ func TestScreenshotsLandInTheStore(t *testing.T) {
 	url, _ := fills[0].(map[string]any)["url"].(string)
 	if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(url))); err != nil || !strings.HasPrefix(url, "assets/") {
 		t.Fatalf("screenshot url %q: %v", url, err)
+	}
+}
+
+func TestStoreImageAcceptsEveryImportableFormat(t *testing.T) {
+	s, _ := storeSession(t)
+	var buf bytes.Buffer
+	if err := bmp.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 3, 2))); err != nil {
+		t.Fatal(err)
+	}
+	url, cfg, err := s.StoreImage(buf.Bytes())
+	if err != nil || !strings.HasSuffix(url, ".bmp") || cfg.Width != 3 {
+		t.Fatalf("bmp stored as %q, %dx%d (%v)", url, cfg.Width, cfg.Height, err)
 	}
 }

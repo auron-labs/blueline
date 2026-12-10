@@ -18,6 +18,8 @@ import (
 	"sync"
 
 	"github.com/auron-labs/mygo/ui"
+	_ "golang.org/x/image/bmp"  // register the BMP decoder with image.Decode
+	_ "golang.org/x/image/webp" // register the WebP decoder with image.Decode
 )
 
 // ImageCache decodes and caches the bitmap files a document's image fills
