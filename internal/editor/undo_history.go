@@ -22,6 +22,7 @@ import (
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
+	"github.com/getsentry/sentry-go"
 )
 
 // workspacePaths holds the file path of each design open in a canvas, for the
@@ -30,6 +31,9 @@ var workspacePaths sync.Map // *ble.Workspace -> string
 
 // readDesign is DocumentsOptions.Read.
 func readDesign(r io.Reader) (*ble.Document, error) {
+	tx := sentry.StartTransaction(context.Background(), "read design",
+		sentry.WithOpName("design.read"), sentry.WithTransactionSource(sentry.SourceTask))
+	defer tx.Finish()
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, fmt.Errorf("read design: %w", err)
@@ -80,6 +84,9 @@ func designContent(doc contentHolder) *ble.Document {
 // undo history is best effort: it is logged and reported, and never fails the
 // save.
 func writeDesign(w io.Writer, d *ble.Document) error {
+	tx := sentry.StartTransaction(context.Background(), "write design",
+		sentry.WithOpName("design.write"), sentry.WithTransactionSource(sentry.SourceTask))
+	defer tx.Finish()
 	if err := d.Write(w); err != nil {
 		return err
 	}

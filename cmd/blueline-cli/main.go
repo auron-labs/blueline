@@ -22,7 +22,7 @@ func run() int {
 		slog.SetDefault(logger)
 	}
 	// An empty release leaves the SDK to read SENTRY_RELEASE.
-	if err := errorreport.Init(""); err != nil {
+	if err := errorreport.Init("", errorreport.Tracing(1)); err != nil {
 		slog.Error("error reporting is off", "error", err)
 	}
 	defer errorreport.Flush()
