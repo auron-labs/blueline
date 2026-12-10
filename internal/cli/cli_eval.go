@@ -96,6 +96,21 @@ differ.`,
 			printComparison(a, b)
 			return nil
 		},
+	}, &cobra.Command{
+		Use:   "measure <dir>",
+		Short: "Measure an eval's runs again with this build's checks",
+		Long: `Measures each run in an eval folder again, as this build would, and rewrites
+its metrics.json, summary.json and summary.md. The agent is not run. Use it to
+compare runs made by an older build with this build's findings.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			path, err := remeasure(args[0])
+			if err != nil {
+				return failed("eval measure", err)
+			}
+			fmt.Println(path)
+			return nil
+		},
 	})
 	return cmd
 }
@@ -180,16 +195,56 @@ runs:
 		}
 	}
 
-	summary := summarise(cmp.Or(f.label, filepath.Base(out)), f, runs)
-	if err := writeJSON(filepath.Join(out, "summary.json"), summary); err != nil {
-		return evalFail(exitFailed, "%v", err)
-	}
-	md := filepath.Join(out, "summary.md")
-	if err := os.WriteFile(md, []byte(summary.markdown()), 0o644); err != nil { //nolint:gosec // G306: a report the person asked for
+	md, err := writeSummary(out, summarise(cmp.Or(f.label, filepath.Base(out)), f, runs))
+	if err != nil {
 		return evalFail(exitFailed, "%v", err)
 	}
 	fmt.Println(md)
 	return code
+}
+
+// writeSummary writes summary.json and summary.md into dir and returns the
+// path of summary.md.
+func writeSummary(dir string, summary evalSummary) (string, error) {
+	if err := writeJSON(filepath.Join(dir, "summary.json"), summary); err != nil {
+		return "", err
+	}
+	md := filepath.Join(dir, "summary.md")
+	if err := os.WriteFile(md, []byte(summary.markdown()), 0o644); err != nil { //nolint:gosec // G306: a report the person asked for
+		return "", fmt.Errorf("write summary.md: %w", err)
+	}
+	return md, nil
+}
+
+// remeasure measures every run in an eval folder again, keeping what only the
+// run itself knew: the brief, trial, tags, exit status and skill files read.
+func remeasure(dir string) (string, error) {
+	old, err := readSummary(dir)
+	if err != nil {
+		return "", err
+	}
+	var runs []runMetrics
+	for _, r := range old.Runs {
+		runDir := filepath.Join(dir, fmt.Sprintf("%s-%d", r.Brief, r.Trial))
+		var before runMetrics
+		raw, err := os.ReadFile(filepath.Join(runDir, "metrics.json")) //nolint:gosec // G304: inside the folder the person named
+		if err == nil {
+			err = json.Unmarshal(raw, &before)
+		}
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", runDir, err)
+		}
+		m, err := measureProject(runDir)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", runDir, err)
+		}
+		m.Brief, m.Trial, m.Tags, m.Exit, m.SkillsRead = before.Brief, before.Trial, before.Tags, before.Exit, before.SkillsRead
+		if err := writeJSON(filepath.Join(runDir, "metrics.json"), m); err != nil {
+			return "", err
+		}
+		runs = append(runs, *m)
+	}
+	return writeSummary(dir, summarise(old.Label, evalFlags{agent: old.Agent, model: old.Model}, runs))
 }
 
 // evalRun runs one brief in a new project at dir and measures what it made. A
@@ -270,6 +325,7 @@ type runMetrics struct {
 	StrokedFrameShare   float64        `json:"strokedFrameShare"` // of frames below the top level
 	NestedStrokedFrames int            `json:"nestedStrokedFrames"`
 	Findings            map[string]int `json:"findings"` // check_design findings by kind
+	Advisory            int            `json:"advisory"` // of those, the patterns that make a design look generated
 }
 
 // measureProject takes the metrics of every design (not design system or
@@ -319,6 +375,9 @@ func measureProject(dir string) (*runMetrics, error) {
 		}
 		for _, finding := range s.CheckFindings() {
 			m.Findings[finding.Kind]++
+			if finding.Advisory {
+				m.Advisory++
+			}
 		}
 	}
 	m.Fonts, m.FallbackFonts = distinctFold(m.Fonts), distinctFold(m.FallbackFonts)
@@ -437,6 +496,7 @@ type runSummary struct {
 	AccentHue string   `json:"accentHue"`
 	Fonts     []string `json:"fonts"`
 	Findings  int      `json:"findings"`
+	Advisory  int      `json:"advisory"`
 }
 
 type evalSummary struct {
@@ -460,6 +520,7 @@ type evalSummary struct {
 	Pairs      map[string]bool `json:"pairs,omitempty"`
 	SkillReads map[string]int  `json:"skillReads"` // runs that read each skill file
 	Findings   map[string]int  `json:"findings"`   // check_design findings by kind, all runs
+	Advisory   int             `json:"advisory"`   // advisory findings, all runs
 }
 
 func summarise(label string, f evalFlags, runs []runMetrics) evalSummary {
@@ -473,7 +534,8 @@ func summarise(label string, f evalFlags, runs []runMetrics) evalSummary {
 	warm, inter := 0, 0
 	for _, m := range runs {
 		page := m.pageColour()
-		r := runSummary{Brief: m.Brief, Trial: m.Trial, Exit: m.Exit, PageBand: pageBand(page), AccentHue: "none", Fonts: m.Fonts}
+		r := runSummary{Brief: m.Brief, Trial: m.Trial, Exit: m.Exit, PageBand: pageBand(page), AccentHue: "none", Fonts: m.Fonts, Advisory: m.Advisory}
+		s.Advisory += m.Advisory
 		if m.Accent != nil {
 			r.AccentHue = hueBucket(m.Accent.Hue)
 		}
@@ -566,13 +628,14 @@ func (s evalSummary) markdown() string {
 	fmt.Fprintf(&b, "| Warm near-white page | %s |\n", percent(s.WarmNearWhite))
 	fmt.Fprintf(&b, "| Using Inter | %s |\n", percent(s.Inter))
 	fmt.Fprintf(&b, "| Spread | %.2f |\n", s.Spread)
-	fmt.Fprintf(&b, "| Repeated briefs that differ | %s |\n\n", s.pairsDiffering())
+	fmt.Fprintf(&b, "| Repeated briefs that differ | %s |\n", s.pairsDiffering())
+	fmt.Fprintf(&b, "| Advisory findings | %d |\n\n", s.Advisory)
 	fmt.Fprintf(&b, "Spread is the mean, over page band, accent hue and font family, of distinct values per run, each capped at 1.\n\n")
 	fmt.Fprintf(&b, "- Page bands: %s\n- Accent hues: %s\n- Fonts: %s\n- Skill files read: %s\n- Findings: %s\n\n",
 		counted(s.PageBands), counted(s.AccentHues), counted(s.FontFamilies), counted(s.SkillReads), counted(s.Findings))
-	fmt.Fprintf(&b, "| Run | Exit | Page | Accent | Fonts | Findings |\n| --- | --- | --- | --- | --- | --- |\n")
+	fmt.Fprintf(&b, "| Run | Exit | Page | Accent | Fonts | Findings | Advisory |\n| --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, r := range s.Runs {
-		fmt.Fprintf(&b, "| %s-%d | %d | %s | %s | %s | %d |\n", r.Brief, r.Trial, r.Exit, r.PageBand, r.AccentHue, strings.Join(r.Fonts, ", "), r.Findings)
+		fmt.Fprintf(&b, "| %s-%d | %d | %s | %s | %s | %d | %d |\n", r.Brief, r.Trial, r.Exit, r.PageBand, r.AccentHue, strings.Join(r.Fonts, ", "), r.Findings, r.Advisory)
 	}
 	return b.String()
 }
@@ -602,6 +665,7 @@ func printComparison(a, b evalSummary) {
 	row("using Inter", percent(a.Inter), percent(b.Inter))
 	row("spread", fmt.Sprintf("%.2f", a.Spread), fmt.Sprintf("%.2f", b.Spread))
 	row("repeated briefs that differ", a.pairsDiffering(), b.pairsDiffering())
+	row("advisory findings", a.Advisory, b.Advisory)
 	tally := func(title string, ma, mb map[string]int) {
 		keys := append(slices.Collect(maps.Keys(ma)), slices.Collect(maps.Keys(mb))...)
 		slices.Sort(keys)

@@ -70,6 +70,23 @@ func TestEvalRunsBriefsAndMeasuresThem(t *testing.T) {
 		t.Fatalf("compare: exit %d\n%s%s", code, stdout, stderr)
 	}
 
+	if s.Advisory == 0 || s.Runs[0].Advisory == 0 {
+		t.Fatalf("the cream page with a terracotta accent was not counted as advisory: %+v", s)
+	}
+	// Measuring again with the same build gives the same summary.
+	if stdout, stderr, code := runCLI(t, "", "eval", "measure", out); code != 0 || strings.TrimSpace(stdout) != filepath.Join(out, "summary.md") {
+		t.Fatalf("measure: exit %d\n%s%s", code, stdout, stderr)
+	}
+	var again evalSummary
+	readJSON(t, filepath.Join(out, "summary.json"), &again)
+	if again.Advisory != s.Advisory || again.Label != "base" || len(again.Runs) != 2 || again.Runs[0].Brief != "login" {
+		t.Fatalf("after measure: %+v, before: %+v", again, s)
+	}
+	readJSON(t, filepath.Join(run, "metrics.json"), &m)
+	if !slices.Equal(m.SkillsRead, []string{"craft.md"}) || m.Brief != "login" {
+		t.Fatalf("measure lost what the run recorded: %+v", m)
+	}
+
 	if _, stderr, code := runCLI(t, "", "eval", "--briefs", briefs, "--out", out); code != exitUsage || !strings.Contains(stderr, "not empty") {
 		t.Fatalf("reusing --out: exit %d\n%s", code, stderr)
 	}

@@ -34,6 +34,7 @@ agent:
 | `agent ...` | Runs a local agent on a design. See [Run an agent without the app](#run-an-agent-without-the-app). |
 | `eval --briefs file --out dir ...` | Runs a set of briefs through a local agent and measures how alike the results look. See [Measure agent output](#measure-agent-output). |
 | `eval compare <dirA> <dirB>` | Prints two eval summaries side by side. |
+| `eval measure <dir>` | Measures an eval's runs again with this build's checks. |
 | `exec <file.ble> <script.js\|script.ts\|->` | Runs an `execute` snippet on a design and saves it. See [Run a script](#run-a-script). |
 | `interactive -i <file.ble>` | Calls tools by name from a line-based shell. See [Call tools from a shell](#call-tools-from-a-shell). |
 | `mcp [--project dir]` | Runs a stdio MCP server for the running app, or through the background process when the app is not running. See [Use with other MCP clients](#use-with-other-mcp-clients). |
@@ -226,9 +227,11 @@ Each run gets its own project, `<out>/<id>-<trial>/`, holding:
 | `.blueline/` | The designs the agent made. |
 | `frames/` | A PNG per top-level frame, as `export --for-agents --all` writes them. |
 | `agent.log`, `tools.json` | The agent's activity, and its tool calls with their arguments and results. |
-| `metrics.json` | Skill files read; each top-level frame's fill in hex and OKLCH; the accent (the saturated colour on the most layers) and its share of filled area; font families, and those drawn in the fallback face; distinct font sizes and corner radii; the share of frames with a border and how many bordered frames sit inside another; and `check_design` findings by kind. |
+| `metrics.json` | Skill files read; each top-level frame's fill in hex and OKLCH; the accent (the saturated colour on the most layers) and its share of filled area; font families, and those drawn in the fallback face; distinct font sizes and corner radii; the share of frames with a border and how many bordered frames sit inside another; and `check_design` findings by kind, with a count of the advisory ones. |
 
-`<out>/summary.json` and `summary.md` count, across runs, the page-colour bands, 30-degree accent hue buckets and font families that appeared, the share of runs on a warm near-white page and the share using Inter, and a spread score: the mean of distinct values per run over those three measures, each capped at 1. A run whose agent fails is still measured and counted as failed. Ctrl-C stops the current run and writes the summary of the runs so far, the interrupted one included.
+`<out>/summary.json` and `summary.md` count, across runs, the page-colour bands, 30-degree accent hue buckets and font families that appeared, the share of runs on a warm near-white page and the share using Inter, the advisory findings, and a spread score: the mean of distinct values per run over those three measures, each capped at 1. A run whose agent fails is still measured and counted as failed. Ctrl-C stops the current run and writes the summary of the runs so far, the interrupted one included.
+
+`blueline-cli eval measure <dir>` measures each run in an eval folder again and rewrites its `metrics.json` and summary, without running the agent. Use it on a baseline made by an older build, so both sides of a comparison are measured by the same checks.
 
 ## Call tools from a shell
 
