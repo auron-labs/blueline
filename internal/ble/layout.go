@@ -161,6 +161,13 @@ type layoutCtx struct {
 	// and nested fit-content frames would otherwise re-measure their subtree
 	// at every ancestor.
 	naturals map[*Expanded]Rect
+	// heights memoises heightAtWidth for frames.
+	heights map[sizedNode]float64
+}
+
+type sizedNode struct {
+	e     *Expanded
+	width float64
 }
 
 // LaidOut is a document laid out with one measurer: the expanded forest, a
@@ -190,7 +197,7 @@ func (d *Document) Relayout(meas Measurer, prev *LaidOut, edited map[*Node]bool)
 	if meas == nil {
 		meas = EstimateMeasurer{}
 	}
-	ctx := &layoutCtx{d: d, meas: meas, themes: d.NewThemeCache(), naturals: map[*Expanded]Rect{}}
+	ctx := &layoutCtx{d: d, meas: meas, themes: d.NewThemeCache(), naturals: map[*Expanded]Rect{}, heights: map[sizedNode]float64{}}
 	l := &LaidOut{doc: d}
 	var kept map[*Node]*Expanded
 	if prev == nil {
@@ -507,7 +514,7 @@ func (ctx *layoutCtx) resolveSize(e *Expanded, t Theme, availW, availH float64) 
 	}
 	ws.mode, hs.mode = wMode, hMode
 	w = ws.resolve(availW, natural.W)
-	natural.H = ctx.textHeightAtWidth(e, t, w, natural.H)
+	natural.H = ctx.heightAtWidth(e, t, w, natural.H)
 	h = hs.resolve(availH, natural.H)
 	return w, h
 }
@@ -739,7 +746,7 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 			}
 		}
 		if horizontal && cs.mode != "fixed" && cs.mode != "fill" {
-			cross = ctx.textHeightAtWidth(it.e, kt, it.mw, cross)
+			cross = ctx.heightAtWidth(it.e, kt, it.mw, cross)
 		}
 		switch align {
 		case "center":
@@ -797,9 +804,84 @@ func (ctx *layoutCtx) resolveFlowSize(e *Expanded, t Theme, horizontal bool, cw,
 		}
 	}
 	w = resolveOne(ws, cw, nat.W, horizontal)
-	nat.H = ctx.textHeightAtWidth(e, t, w, nat.H)
+	nat.H = ctx.heightAtWidth(e, t, w, nat.H)
 	h = resolveOne(hs, ch, nat.H, !horizontal)
 	return w, h
+}
+
+// heightAtWidth is e's fit height once its width is known. Wrapping text
+// takes more lines when narrower, and so does a frame holding it, whose
+// natural height was measured with every child at its own natural width.
+// fallback is that width-free height.
+func (ctx *layoutCtx) heightAtWidth(e *Expanded, t Theme, width, fallback float64) float64 {
+	n := e.Node
+	if n.Type == "text" {
+		return ctx.textHeightAtWidth(e, t, width, fallback)
+	}
+	if n.Type != "frame" || width <= 0 || len(e.Children) == 0 {
+		return fallback
+	}
+	layout, _ := ctx.d.EvalStr(n, "layout", t)
+	if layout == "none" {
+		return fallback
+	}
+	key := sizedNode{e, width}
+	if h, ok := ctx.heights[key]; ok {
+		return h
+	}
+	pad := ctx.d.Padding(n, t)
+	gap, _ := ctx.d.EvalNum(n, "gap", t)
+	cw := max(width-pad[1]-pad[3], 0)
+	type flowChild struct {
+		e  *Expanded
+		t  Theme
+		ws sizing
+		w  float64
+	}
+	var flow []flowChild
+	var fixedW float64
+	fills := 0
+	for _, k := range e.Children {
+		kt := ctx.themes.At(k)
+		if isAbsolute(k.Node, ctx.d, kt) {
+			continue
+		}
+		c := flowChild{e: k, t: kt, ws: ctx.d.parseSizing(rawOf(k.Node, "width"), kt)}
+		switch {
+		case c.ws.mode != "fill":
+			c.w = c.ws.resolve(-1, ctx.natural(k, kt).W)
+			fixedW += c.w
+		case layout == "vertical":
+			c.w = cw
+		default:
+			fills++
+		}
+		flow = append(flow, c)
+	}
+	gaps := gap * float64(max(len(flow)-1, 0))
+	share := 0.0
+	if fills > 0 {
+		share = max(cw-gaps-fixedW, 0) / float64(fills)
+	}
+	var content float64
+	for _, c := range flow {
+		if c.ws.mode == "fill" && layout != "vertical" {
+			c.w = share
+		}
+		hs := ctx.d.parseSizing(rawOf(c.e.Node, "height"), c.t)
+		kh := hs.resolve(-1, ctx.heightAtWidth(c.e, c.t, c.w, ctx.natural(c.e, c.t).H))
+		if layout == "vertical" {
+			content += kh
+		} else {
+			content = max(content, kh)
+		}
+	}
+	if layout == "vertical" {
+		content += gaps
+	}
+	h := content + pad[0] + pad[2]
+	ctx.heights[key] = h
+	return h
 }
 
 // Fixed-width text needs its final layout width to measure wrapped height.

@@ -225,6 +225,32 @@ func TestFlexLayout(t *testing.T) {
 	}
 }
 
+func TestFitHeightFramesHoldTheirWrappedText(t *testing.T) {
+	const long = "A paragraph long enough to wrap over several lines in a narrow column of text."
+	d, err := Parse(strings.NewReader(`{"version":"1","children":[
+{"type":"frame","id":"col","width":300,"height":"fit_content","layout":"vertical","padding":16,"children":[
+ {"type":"frame","id":"col-body","width":"fill_container","height":"fit_content","layout":"vertical","children":[
+  {"type":"text","id":"col-text","content":"`+long+`","width":"fill_container","textGrowth":"fixed-width","fontSize":14}]}]},
+{"type":"frame","id":"row","x":400,"width":300,"height":"fit_content","layout":"horizontal","padding":16,"gap":8,"children":[
+ {"type":"rectangle","id":"mark","width":40,"height":40},
+ {"type":"frame","id":"row-body","width":"fill_container","height":"fit_content","layout":"vertical","children":[
+  {"type":"text","id":"row-text","content":"`+long+`","width":"fill_container","textGrowth":"fixed-width","fontSize":14}]}]}]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := d.Layout(EstimateMeasurer{})
+	box := func(path string) Rect { return l.Boxes[l.ByPath(path)] }
+	for _, c := range []struct{ outer, body, text string }{{"col", "col/col-body", "col/col-body/col-text"}, {"row", "row/row-body", "row/row-body/row-text"}} {
+		text, body, outer := box(c.text), box(c.body), box(c.outer)
+		if text.H <= 20 {
+			t.Fatalf("%s did not wrap: %+v", c.text, text)
+		}
+		if body.H != text.H || outer.H != text.H+32 {
+			t.Fatalf("%s: text %g tall, body %g, frame %g", c.outer, text.H, body.H, outer.H)
+		}
+	}
+}
+
 func TestConvertScriptGroupOutputAtTopLevel(t *testing.T) {
 	dir := t.TempDir()
 	script := `export default { generate() { return {children: [

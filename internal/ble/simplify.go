@@ -201,7 +201,7 @@ func (d *Document) modeThemes() []Theme {
 // layoutAlone expands the local layer n on its own, in the theme it has in
 // the document, ready to measure or lay out.
 func (d *Document) layoutAlone(n *Node, meas Measurer) (*layoutCtx, *Expanded) {
-	ctx := &layoutCtx{d: d, meas: meas, themes: d.NewThemeCache(), naturals: map[*Expanded]Rect{}, boxes: map[*Expanded]Rect{}}
+	ctx := &layoutCtx{d: d, meas: meas, themes: d.NewThemeCache(), naturals: map[*Expanded]Rect{}, heights: map[sizedNode]float64{}, boxes: map[*Expanded]Rect{}}
 	e := ctx.expand(n)
 	ctx.themes.themes[e] = d.NodeTheme(n)
 	return ctx, e
