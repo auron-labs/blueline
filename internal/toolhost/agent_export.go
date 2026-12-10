@@ -13,6 +13,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -49,6 +50,8 @@ type agentManifest struct {
 	// Comments are the open comments that belong to no frame: attached to a
 	// removed layer, to nothing, or to a canvas point outside every frame.
 	Comments []map[string]any `json:"comments"`
+	// Credits are the found pictures the frames show, once each.
+	Credits []ble.PictureCredit `json:"credits,omitempty"`
 }
 
 func hundredths(v float64) float64 { return math.Round(v*100) / 100 }
@@ -91,6 +94,9 @@ func exportForAgents(s *session.Session, design, dir string, scale float64) (*ag
 		walk = func(l *ble.Expanded) {
 			id := s.AnchorID(l)
 			f.Layers = append(f.Layers, agentExportLayer{ID: id, Name: l.Name(), Type: l.Node.Type, Metadata: s.Doc.LayerMetadata(l.Node.ID)})
+			if credit, ok := l.Node.PictureCredit(); ok && !slices.Contains(m.Credits, credit) {
+				m.Credits = append(m.Credits, credit)
+			}
 			if l.Node.Type == "note" {
 				f.Notes = append(f.Notes, agentExportNote{ID: id, Text: l.Node.Str("content")})
 			}

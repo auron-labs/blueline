@@ -17,6 +17,8 @@ Images you import, paste or capture are stored in `.blueline/assets/`, named by 
 
 An agent that needs a photograph it cannot supply leaves a picture slot: a shape marked with a dashed edge and a description of the picture that belongs there. To fill a slot, drop an image file on it, or right-click it and choose **Choose picture…**. The image fills the slot, cropped to cover it.
 
+Agents can also fill a picture with a freely licensed photo they find on [Openverse](https://openverse.org). Only the picture's subject is sent. Each found picture keeps its title, author, source page and licence, and `export_for_agents` lists them, so you can credit them where the licence asks. To stop agents searching, turn off **Settings › Agents › Search for pictures**.
+
 Pasting an HTML snippet adds it to the canvas as layers, keeping its structure, text, images and common inline styles. Stylesheets and classes are not applied, and inline SVG becomes an empty box.
 
 ### Open, create and import designs

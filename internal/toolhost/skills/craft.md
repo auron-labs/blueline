@@ -40,7 +40,7 @@ The other files say how to build layers. This one says what makes a screen read 
 - Let it vary as data does: a long name beside a short one, a missing value, a large number. That is what shows whether the layout holds.
 - Invent no evidence. A customer count, a speed claim, a testimonial, a rating or a customer's logo appears only when the request or the project supplies it. Example data inside a drawn product screen is fine; a claim about the product is not. Where a real value is needed and you have none, leave an honest gap (a dash, a labelled slot) and say so in your summary.
 - Invented detail is not specificity. "Batch No. 047" and "6:12 a.m. from Room 9" are decoration; a specific comes from the request or from how the product works.
-- Pictures show the product's own object: the loaf, the room, the van, the screen. Never people at laptops, handshakes or a smiling team standing in for the product. When you have no image for one, leave a picture slot with its art direction (`execute.md`), never an unlabelled grey tile.
+- Pictures show the product's own object: the loaf, the room, the van, the screen. Never people at laptops, handshakes or a smiling team standing in for the product. When you have no image for one, find one with `find_image` or leave a picture slot with its art direction (`execute.md`), never an unlabelled grey tile.
 - One picture treatment and one crop ratio per screen: all full colour or all duotone, all 4:3 or all square. Pictures take no more than a third of a screen.
 - Charts, stats and tables of figures: `charts.md`.
 - Wording, buttons, errors and empty states: `copy.md`.

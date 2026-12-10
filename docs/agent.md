@@ -234,7 +234,8 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `blu
 | `update_task {id, title?, location?, done?}` | Changes a to do or ticks it off. |
 | `remove_task {id}` | Deletes a to do. |
 | `set_metadata {filePath, nodeId?, metadata}` | Sets entries in a design's metadata, or in one layer's with `nodeId`; a `null` value removes one. A layer's entries record that an agent set them. |
-| `export_for_agents {filePath, outDir?}` | Writes each top-level frame as a PNG plus a `manifest.json`. |
+| `find_image {filePath, nodeId, query, orientation?}` | Fills a rectangle or frame with a freely licensed photo from Openverse and keeps its credit with the layer. Only the query is sent. Turn it off with **Settings › Agents › Search for pictures**. |
+| `export_for_agents {filePath, outDir?}` | Writes each top-level frame as a PNG plus a `manifest.json`, which lists the credits of found pictures. |
 | `mark_implemented {filePath, nodeId, codePaths?}` | Links a screen or component to the code that implements it. Only offered when the project tracks [implementation](implementation.md). |
 | `get_implementation_status {filePath?}` | Reports each design's links, whether the design or the code changed since, the screens with no link and the code with no design. Only offered when the project tracks implementation. |
 | `unlink_implementation {filePath, nodeId}` | Removes a link. Only offered when the project tracks implementation. |

@@ -66,6 +66,7 @@ var tools = []tool{
 	{name: "add_comment", run: (*toolCall).addComment},
 	{name: "resolve_comment", run: (*toolCall).resolveComment},
 	{name: "set_metadata", run: (*toolCall).setMetadata},
+	{name: "find_image", offUI: true, run: (*toolCall).findImage},
 	{name: "export_for_agents", offUI: true, run: (*toolCall).exportForAgents},
 	{name: "list_tasks", run: (*toolCall).listTasks},
 	{name: "add_task", run: (*toolCall).addTask},

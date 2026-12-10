@@ -30,3 +30,24 @@ func (d *Document) EmptyPictureSlot(n *Node, t Theme) (string, bool) {
 	}
 	return direction, true
 }
+
+// PictureCredit is where a found picture came from, in blueline.credit, so
+// that it can be credited wherever the design is used.
+type PictureCredit struct {
+	Title      string `json:"title,omitempty"`
+	Author     string `json:"author,omitempty"`
+	Source     string `json:"source"`
+	Licence    string `json:"licence"`
+	LicenceURL string `json:"licenceUrl,omitempty"`
+}
+
+// PictureCredit returns the credit for n's picture, or false when it has none.
+func (n *Node) PictureCredit() (PictureCredit, bool) {
+	data, _ := n.Value("blueline").(map[string]any)
+	credit, ok := data["credit"].(map[string]any)
+	if !ok {
+		return PictureCredit{}, false
+	}
+	str := func(key string) string { s, _ := credit[key].(string); return s }
+	return PictureCredit{Title: str("title"), Author: str("author"), Source: str("source"), Licence: str("licence"), LicenceURL: str("licenceUrl")}, true
+}

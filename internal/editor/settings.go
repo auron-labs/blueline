@@ -311,6 +311,9 @@ func (s *settingsPage) agentsPage(p chromePalette, w *editorWindow) {
 			})
 		})
 	})
+	settingsSection(p, "Pictures", func(l *settingsList) {
+		l.toggle("Search for pictures", "Agents can fill a picture with a freely licensed photo from Openverse. Only the picture's subject is sent.", &appPrefs.ImageSearch, appPrefs.save)
+	})
 }
 
 // shortcutGroups are the Keyboard page's sections after Tools and Text,

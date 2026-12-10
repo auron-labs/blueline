@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/appdata"
+	"blueline/internal/toolhost"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -39,6 +40,7 @@ type prefs struct {
 	Skills       []string               // SKILL.md files the person added to the Agent composer
 
 	DebugLogging bool // write agent protocol traffic and other detail to the log
+	ImageSearch  bool // agents may search Openverse for pictures
 
 	Shortcuts map[string]string // accelerator chosen in Settings per command id
 }
@@ -63,7 +65,7 @@ var (
 )
 
 // appPrefs holds the defaults until loadPrefs reads prefs.json.
-var appPrefs = prefs{NudgeSmall: 1, NudgeBig: 10, Appearance: "system"}
+var appPrefs = prefs{NudgeSmall: 1, NudgeBig: 10, Appearance: "system", ImageSearch: true}
 
 func positive(v float64) error {
 	if v <= 0 {
@@ -103,7 +105,7 @@ func prefValues() (*appsettings.Values, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open prefs.json: %w", err)
 	}
-	values, err := appsettings.New(store, prefNudgeSmall, prefNudgeBig, prefWheelZoom, prefInvertWheel, prefSnapPixel, prefPixelGrid, prefReduceMotion, prefAppearance, prefSidebarWidth, prefInspectorWidth, prefDefaultAgent, prefAgentChoices, prefPinnedModels, prefSkills, prefDebugLogging, prefShortcuts)
+	values, err := appsettings.New(store, prefNudgeSmall, prefNudgeBig, prefWheelZoom, prefInvertWheel, prefSnapPixel, prefPixelGrid, prefReduceMotion, prefAppearance, prefSidebarWidth, prefInspectorWidth, prefDefaultAgent, prefAgentChoices, prefPinnedModels, prefSkills, prefDebugLogging, prefShortcuts, toolhost.PrefImageSearch)
 	if err != nil {
 		return nil, fmt.Errorf("define prefs: %w", err)
 	}
@@ -141,6 +143,7 @@ func loadPrefs() {
 		loadPref(ctx, values, prefPinnedModels, &p.PinnedModels),
 		loadPref(ctx, values, prefSkills, &p.Skills),
 		loadPref(ctx, values, prefDebugLogging, &p.DebugLogging),
+		loadPref(ctx, values, toolhost.PrefImageSearch, &p.ImageSearch),
 		loadPref(ctx, values, prefShortcuts, &p.Shortcuts),
 	)
 	if err != nil {
@@ -173,6 +176,7 @@ func (p *prefs) save() {
 		savePref(ctx, values, prefPinnedModels, p.PinnedModels),
 		savePref(ctx, values, prefSkills, p.Skills),
 		savePref(ctx, values, prefDebugLogging, p.DebugLogging),
+		savePref(ctx, values, toolhost.PrefImageSearch, p.ImageSearch),
 		savePref(ctx, values, prefShortcuts, p.Shortcuts),
 	)
 	if err != nil {

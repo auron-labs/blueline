@@ -1093,6 +1093,48 @@
   }
  },
  {
+  "name": "find_image",
+  "description": "Search Openverse for a freely licensed photograph and fill a rectangle or frame with it, cropped to cover. Only pictures whose licence allows commercial use and changes are used. The query is sent to Openverse, so it names the subject only (\"sourdough loaf on a floured board\"), never the product, the project or a person. The file is stored with the design, and its title, author, source page and licence are kept in the layer's blueline.credit and listed in export_for_agents. On any failure (no match, a download that is not a picture or is over 10 MB, no network) the layer is left as it was, so leave it as a picture slot. Fails when the person has turned picture search off in Settings. One undoable edit; a design that is not open is opened first.",
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": true,
+   "readOnlyHint": false,
+   "title": "Find a picture for a Blueline layer"
+  },
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design, as listed by list_designs."
+    },
+    "nodeId": {
+     "type": "string",
+     "description": "Id of the rectangle or frame to fill, usually a picture slot."
+    },
+    "query": {
+     "type": "string",
+     "description": "The subject to search for, in a few plain words."
+    },
+    "orientation": {
+     "type": "string",
+     "enum": [
+      "landscape",
+      "portrait",
+      "square"
+     ],
+     "description": "The picture's shape. Defaults to the layer's own."
+    }
+   },
+   "required": [
+    "filePath",
+    "nodeId",
+    "query"
+   ]
+  }
+ },
+ {
   "name": "export_for_agents",
   "description": "Export a design for reading without the editor: each top-level frame as a PNG, and manifest.json listing, per frame, its image file, size, every layer's id, name and type, the text of its note layers, and its open comments. Open comments that belong to no frame (their layer was deleted, or they sit outside every frame) are listed at the top level. Comments are never drawn into the images. Writes into outDir, which an agent turn must keep inside its project, or its design's folder outside a project; it defaults to a folder named after the design beside it. Existing files of the same name are overwritten. A design that is not open is opened first; the design is not changed.",
   "annotations": {
