@@ -222,7 +222,7 @@
     }) }, `Bind ${bindable} suggested token${bindable === 1 ? "" : "s"}`);
     if (!bindable) bind.disabled = true;
     const ask = el("button", { onclick: () => busy(ask, () =>
-      sendMessage(`Fix the remaining check_design findings in ${filePath}.`)) }, "Ask agent to fix");
+      sendMessage(`Review the remaining check_design findings in ${filePath}. Fix defects and correct quality issues after inspecting the affected screens. Keep stylistic choices that serve the design.`)) }, "Ask agent to fix");
     if (!findings.length) ask.disabled = true;
     const summary = findings.length ? `${findings.length} finding${findings.length === 1 ? "" : "s"}` : "No findings";
     show(

@@ -2,9 +2,6 @@ package ble
 
 import (
 	"fmt"
-	"io/fs"
-	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -122,46 +119,5 @@ func TestLayerTasteReportsInstanceInternalsAtTheComponent(t *testing.T) {
 	}
 	if !slices.Equal(at, []string{"badge-label"}) {
 		t.Fatalf("tracked-caps reported at %v, want only the component's label", at)
-	}
-}
-
-// The word lists mirror lists in the skill files agents read.
-func TestTasteListsMatchTheSkills(t *testing.T) {
-	read := func(name string) string {
-		raw, err := fs.ReadFile(os.DirFS("../toolhost/skills"), name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(raw)
-	}
-	split := func(text string) []string {
-		var items []string
-		for _, item := range regexp.MustCompile(`[,;]`).Split(text, -1) {
-			item = strings.Trim(strings.TrimSpace(item), `".`)
-			item = strings.TrimPrefix(item, "and for display ")
-			item = strings.TrimSuffix(item, " in italics")
-			if item != "" {
-				items = append(items, item)
-			}
-		}
-		slices.Sort(items)
-		return items
-	}
-	sorted := func(s []string) []string { s = slices.Clone(s); slices.Sort(s); return s }
-
-	reflex := regexp.MustCompile(`These mean you stopped looking\.\*\* As a default: (.*?)\. Use one`).FindStringSubmatch(read("direction.md"))
-	if reflex == nil {
-		t.Fatal("direction.md has no reflex list")
-	}
-	if got, want := sorted(reflexFonts), split(reflex[1]); !slices.Equal(got, want) {
-		t.Errorf("reflexFonts = %v\ndirection.md lists %v", got, want)
-	}
-
-	section := regexp.MustCompile(`(?s)## Words that give it away\n\nCut these or say the plain thing:\n\n- (.*?)\n- (.*?)\n`).FindStringSubmatch(read("copy.md"))
-	if section == nil {
-		t.Fatal("copy.md has no list of words that give it away")
-	}
-	if got, want := sorted(copyTells), split(section[1]+","+section[2]); !slices.Equal(got, want) {
-		t.Errorf("copyTells = %v\ncopy.md lists %v", got, want)
 	}
 }

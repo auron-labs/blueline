@@ -1,9 +1,6 @@
 package ble
 
-// check_taste.go reports the patterns that make a design look generated: the
-// reflex fonts and colours, decoration habits, flat or scattered type, and
-// placeholder or stock copy. Most are advisory: wrong unless the request or
-// the system asked for them.
+// Taste checks surface common visual patterns for review in context.
 
 import (
 	"fmt"
@@ -61,8 +58,7 @@ const (
 	nestedCardMinWidth  = 0.5  // of its parent's width
 )
 
-// reflexFonts mirrors the "These mean you stopped looking" list in
-// skills/direction.md; a test keeps the two the same.
+// reflexFonts contains common faces that can be worth reviewing in context.
 var reflexFonts = []string{
 	"Inter", "Roboto", "Open Sans", "Lato", "Poppins", "Montserrat", "Nunito", "Raleway", "Work Sans", "DM Sans",
 	"Plus Jakarta Sans", "Outfit", "Space Grotesk", "Geist", "Manrope",
@@ -76,8 +72,7 @@ func IsReflexFont(family string) bool {
 	return slices.ContainsFunc(reflexFonts, func(f string) bool { return strings.EqualFold(f, family) })
 }
 
-// copyTells mirrors the first two lists under "Words that give it away" in
-// skills/copy.md; a test keeps them the same.
+// copyTells flags common promotional phrases for review in context.
 var copyTells = []string{
 	"seamless", "effortless", "powerful", "robust", "cutting-edge", "next-generation", "all-in-one", "supercharge",
 	"unlock", "unleash", "empower", "elevate", "streamline", "reimagine", "revolutionise", "harness", "delve",
@@ -116,10 +111,10 @@ func (l *LaidOut) LayerTaste(root *Expanded) []BindingFinding {
 	}
 	id := address(root)
 	if len(t.sizes) > maxTypeSizes {
-		t.add(BindingFinding{NodeID: id, Kind: FindingTypeSizes, Value: len(t.sizes), Problem: fmt.Sprintf("%d font sizes (%s); keep to %d or fewer", len(t.sizes), sizeList(t.sizes), maxTypeSizes)})
+		t.add(BindingFinding{NodeID: id, Kind: FindingTypeSizes, Value: len(t.sizes), Problem: fmt.Sprintf("%d distinct font sizes (%s)", len(t.sizes), sizeList(t.sizes))})
 	}
 	if sizes := slices.Sorted(maps.Keys(t.sizes)); len(sizes) > 1 && !hasTypeStep(sizes) {
-		t.add(BindingFinding{NodeID: id, Kind: FindingFlatType, Value: sizeList(t.sizes), Problem: fmt.Sprintf("Font sizes %s never step by %g times, so nothing leads", sizeList(t.sizes), typeStepRatio)})
+		t.add(BindingFinding{NodeID: id, Kind: FindingFlatType, Value: sizeList(t.sizes), Problem: fmt.Sprintf("Adjacent font sizes in %s differ by less than %g times", sizeList(t.sizes), typeStepRatio)})
 	}
 	if page, _, ok := d.solidFill(root.Node, d.ThemeAt(root)); ok {
 		pl, pc, ph := oklchOf(page)
@@ -205,7 +200,7 @@ func (t *tasteWalk) node(e *Expanded, id string, theme Theme, fills, strokes []P
 			}
 			c := rgb{float64(p.Color.R), float64(p.Color.G), float64(p.Color.B)}
 			if _, _, h := oklchOf(c); saturated(c) && h >= stockHueMin && h <= stockHueMax {
-				t.add(BindingFinding{NodeID: id, Property: prop, Kind: FindingStockAccent, Value: hexOf(c), Problem: hexOf(c) + " is the indigo or violet every component kit ships"})
+				t.add(BindingFinding{NodeID: id, Property: prop, Kind: FindingStockAccent, Value: hexOf(c), Problem: hexOf(c) + " is in the common indigo to purple accent range"})
 				break
 			}
 		}
@@ -219,7 +214,7 @@ func (t *tasteWalk) node(e *Expanded, id string, theme Theme, fills, strokes []P
 		t.decoration(e, id, theme, stroked, rounded)
 	}
 	if n.Type == "frame" && e.Parent != nil && e.Parent.Parent != nil && rounded && (len(fills) > 0 || stroked) && isCard(d, e.Parent) && t.cardSized(e) {
-		t.add(BindingFinding{NodeID: id, Kind: FindingNestedCards, Problem: "Card inside a card; drop one of the two surfaces"})
+		t.add(BindingFinding{NodeID: id, Kind: FindingNestedCards, Problem: "Card inside another card"})
 	}
 	switch n.Type {
 	case "text":
@@ -268,10 +263,10 @@ func (t *tasteWalk) decoration(e *Expanded, id string, theme Theme, stroked, rou
 		}
 	}
 	if stroked && shadow && n.Type == "frame" {
-		t.add(BindingFinding{NodeID: id, Property: "effect", Kind: FindingBorderAndShadow, Problem: "Border and drop shadow on one frame; use one"})
+		t.add(BindingFinding{NodeID: id, Property: "effect", Kind: FindingBorderAndShadow, Problem: "Border and drop shadow on one frame"})
 	}
 	if heavy >= heavyShadowBlur {
-		t.add(BindingFinding{NodeID: id, Property: "effect", Kind: FindingHeavyShadow, Value: heavy, Problem: fmt.Sprintf("Drop shadow blur %g; keep it under %g", heavy, heavyShadowBlur)})
+		t.add(BindingFinding{NodeID: id, Property: "effect", Kind: FindingHeavyShadow, Value: heavy, Problem: fmt.Sprintf("Drop shadow blur %g", heavy)})
 	}
 	if sides, ok := n.Value("strokeWidth").(map[string]any); ok && stroked && rounded {
 		var drawn []string
@@ -294,7 +289,7 @@ func (t *tasteWalk) text(e *Expanded, id string, theme Theme, fills []Paint, sur
 		family, _ := d.EvalStr(n, "fontFamily", theme)
 		family = strings.Trim(strings.TrimSpace(strings.Split(family, ",")[0]), `"'`)
 		if IsReflexFont(family) {
-			t.add(BindingFinding{NodeID: id, Property: "fontFamily", Kind: FindingDefaultFont, Value: family, Problem: family + " is a default face; choose one for this product"})
+			t.add(BindingFinding{NodeID: id, Property: "fontFamily", Kind: FindingDefaultFont, Value: family, Problem: family + " is a commonly used face"})
 		}
 	}
 	if slices.ContainsFunc(fills, func(p Paint) bool { return p.Kind == GradientPaint }) {
@@ -315,7 +310,7 @@ func (t *tasteWalk) text(e *Expanded, id string, theme Theme, fills []Paint, sur
 		t.add(BindingFinding{NodeID: id, Property: "content", Kind: FindingPlaceholderCopy, Value: m, Problem: fmt.Sprintf("Placeholder copy %q", m)})
 	}
 	if m := copyTellPattern.FindString(content); m != "" {
-		t.add(BindingFinding{NodeID: id, Property: "content", Kind: FindingCopyTell, Value: m, Problem: fmt.Sprintf("%q reads as generated copy", m)})
+		t.add(BindingFinding{NodeID: id, Property: "content", Kind: FindingCopyTell, Value: m, Problem: fmt.Sprintf("Common promotional wording %q", m)})
 	}
 	// Only the sides: controls routinely have less than this above and below
 	// their label, and the line box adds space there. Centred text fills its
@@ -324,7 +319,7 @@ func (t *tasteWalk) text(e *Expanded, id string, theme Theme, fills []Paint, sur
 		box, around := t.l.Boxes[e], t.l.Boxes[surface]
 		for _, gap := range []float64{box.X - around.X, around.X + around.W - (box.X + box.W)} {
 			if gap >= 0 && gap < textEdgeMinDistance {
-				t.add(BindingFinding{NodeID: id, Kind: FindingTextAtEdge, Value: math.Round(gap), Problem: fmt.Sprintf("Text %g from the edge of its surface; give it at least %g", math.Round(gap), textEdgeMinDistance)})
+				t.add(BindingFinding{NodeID: id, Kind: FindingTextAtEdge, Value: math.Round(gap), Problem: fmt.Sprintf("Text %g from the edge of its surface", math.Round(gap))})
 				break
 			}
 		}

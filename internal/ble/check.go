@@ -43,8 +43,7 @@ type BindingFinding struct {
 	Problem string `json:"problem,omitempty"`
 	// Candidate is the repeated-subtree data of a component-candidate finding.
 	Candidate *ComponentCandidate `json:"candidate,omitempty"`
-	// Advisory marks a pattern that is wrong unless the request or the
-	// design system asked for it.
+	// Advisory marks a finding that needs judgment in the rendered design.
 	Advisory bool `json:"advisory,omitempty"`
 }
 

@@ -11,7 +11,7 @@ A request may be a single verb, alone or with a target: `/polish`, "critique thi
 - **Remove before adding.** Most screens improve by losing containers, colours, captions and copy.
 - **Keep what works where it is:** frequently used controls, the primary action, real content, and the user's own claims and wording.
 - **Honour a narrow request.** "Tighten the header" is the header. A broad verb with no target is the whole screen or selection.
-- **A fix holds** when the choice would survive the request changing and creates no new pattern from the refuse list. Swapping one default for its neighbour is not a fix.
+- **A fix holds** when it improves how the screen works or reads within the brief and identity.
 
 ## Passes that report
 
@@ -29,7 +29,7 @@ These change no layers, even when the fix is obvious; the user runs a changing p
 | --- | --- |
 | `critique` | Reviews hierarchy, clarity and fit for the visitor's job. Judge first whether another product could use the screen unchanged. Then run the checks at the end of `craft.md` (with `landing.md` or `screens.md` for the kind of screen) and report each failure. Walk it as a first-time visitor and as a returning one in a hurry. Count what competes: more than one primary action, more than four choices at a decision, more than five top-level destinations. Start with what blocks the task, then what misleads, then how it looks. |
 | `audit` | Reports what can be measured: `check_design` findings (`font-fallback`, `placeholder-copy`, `low-contrast` and the binding, overflow and overlap kinds), contrast, target sizes for the platform, text below the platform's smallest size, missing states, values off the system. |
-| `smell` | Reports only the patterns in "Patterns to refuse" (`craft.md`) and the wording in `copy.md`, with where each occurs. Start from the advisory `check_design` findings (`default-font`, `stock-accent`, `warm-default`, `border-and-shadow`, `nested-cards`, `heavy-shadow`, `side-stripe`, `gradient-text`, `emoji-icon`, `tracked-caps`, `type-sizes`, `flat-type`, `text-at-edge`, `copy-tell`; `empty-picture` is a slot waiting for an image, not a smell), then look for what they cannot see. |
+| `smell` | Review visual patterns from `check_design`, `craft.md` and `copy.md`. Report where a pattern weakens the composition, clarity or identity and how to improve it. |
 
 ## Passes that change the design
 
@@ -42,7 +42,7 @@ These change no layers, even when the fix is obvious; the user runs a changing p
 | `typeset` | Rework type only: roles, the fewest styles that keep them apart, line length, wrapping, numbers (`typography.md`). |
 | `recolor` | Rework colour only: roles, where the accent goes, status, contrast, both modes (`color.md`). |
 | `relayout` | Rework structure only: reading order, grouping, rhythm, density, what gives when content grows (`layout.md`, `screens.md`). Spacing and alignment changes cannot be the whole of it. At least one of these changes: what leads, how a section is composed, the order of sections, the relation of text to its proof, where navigation or the main action sits, or the kind of structure (grid, table, split, list). The before and after read differently as thumbnails. |
-| `deslop` | Remove what makes the screen look generated: fix what `smell` would report, in this order: composition, colour, type, depth, decoration, copy. A new palette on a broken layout is still broken. Tells clustered in one section mean that section is rebuilt from the work it does; tells across the whole screen mean it is rebuilt as one system, not patched. Do not swap one default for another; read both lists in `craft.md` first. When the tells are gone, look once more: if what is left is safe and flat, strengthen one decision. |
+| `deslop` | Fix the problems a `smell` pass would report, starting with composition and task clarity. Keep choices that serve the design. Rebuild a weak section around the work it supports and check the render. |
 | `style` | Apply a named style from `styles.md` to the target, with a system attached only as far as its tokens allow; a style that needs new tokens is a change to the system, so say so and ask when other designs share it. It changes how the target looks, not what it holds. |
 | `stress` | Fill the target with hard content and fix what breaks: the longest name, a label a third longer as a translation would be, an amount with many digits, no items, one item, hundreds, a missing image, a person without permission. Show the awkward cases as frames. |
 | `clarify` | Rewrite the words only (`copy.md`). Keep meaning, claims and the product's terms. |

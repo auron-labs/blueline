@@ -21,4 +21,4 @@ Vary what leads or how the content is framed, as well as the visual treatment. C
 
 `get_style {}` lists starter looks. Use one if its overview fits the brief, copy it with `create_design_system {title, from}`, and adapt it to the product.
 
-When creating a system, use `create_design_system` and `update_design_system` to record semantic tokens and text styles. Use `setOverview` for the product and audience, its characteristic visual choices, colour roles, the signature and where it belongs, and usage guidance for its defining components. See `design-system-editing.md` for the tool contract.
+For a new product, create its design system with `create_design_system` and record its semantic tokens and text styles with `update_design_system`. Use `setOverview` for the product and audience, its characteristic visual choices, colour roles, the signature and where it belongs, and usage guidance for its defining components. See `design-system-editing.md` for the tool contract.

@@ -49,9 +49,9 @@ The other files say how to build layers. This one says what makes a screen read 
 
 A mockup shows one moment, so choose it. Show a state worth seeing (a failed row, an alert, a filter with no results) rather than the tidy default. When the request is a flow or a component, give the states that matter their own frames or variant components: empty, loading, error, selected, disabled. A failed load is an error state with a way to recover, never an empty state.
 
-## Patterns to refuse
+## Patterns to inspect
 
-Each of these is what a screen looks like when nobody chose. Use one only when the request or the system asks for it by name, and then only for the element and place it named: "use glass on the navigation bar" allows that, and "make it modern" allows nothing. A style named in the request allows that style's own techniques (`styles.md`). Replacing a pattern with its nearest neighbour (a teal gradient for a purple one) is the same skipped decision, and so is the loud opposite: thick black borders, offset shadows and sticker colours when nothing asked for them.
+These patterns can obscure hierarchy, look interchangeable or add weight without helping the task. Inspect their effect in the rendered design. Keep any that serve the brief, platform or identity, such as a cream ground and warm ink from the product’s packaging, or a dense toolbar with tracked group labels. Judge the composition as a whole.
 
 The loud defaults:
 
@@ -67,7 +67,7 @@ The loud defaults:
 The quiet defaults, which read as tasteful and are just as generic:
 
 - Everything on white, every group in a rounded card with a grey border and a soft shadow, one radius everywhere, one blue or black accent that means nothing.
-- A warm cream or beige page with a brown, terracotta or amber accent, on a product that did not ask for it. It is the tasteful default, and still the default.
+- A warm cream or beige page with an equally warm accent, without a connection to the product or its identity.
 - Pale lavender, mint or peach fields where no colour decision was made.
 - Everything on one centred axis: heading, text, button and picture stacked in the middle.
 - Pills everywhere: fully round buttons, fields, tags and cards at once.
@@ -89,11 +89,11 @@ The quiet defaults, which read as tasteful and are just as generic:
 
 ## Before you call it done
 
-Look at each screen with `get_screenshot {nodeId}` at a scale where its text can be read, and answer every line from what the image shows. A line that fails is a fix, not a note. Fix everything one look shows before looking again.
+Look at each screen with `get_screenshot {nodeId}` at a scale where its text can be read, and answer every line from what the image shows. Fix the actual problems you can see in the render, then look again.
 
 1. **Squint.** With the detail gone, are the leading element, the next one and the main groups still found in that order? Equal weight everywhere means nothing was decided.
 2. **Cover the name.** Could this screen belong to a bank, a fitness app and a to-do list equally well? Then it is the default, however clean it looks. Could its main object be moved into another product without being wrong? Then it is too generic.
-3. **The neighbour.** Would any competitor get this exact screen from the same request? If so, change one decision and say which in your summary.
+3. **The neighbour.** Can you see the established identity or a deliberate product-specific detail? Is the screen consistent with its neighbours?
 4. **Count the containers.** Does every border, card and tinted background mark a real object? Remove the ones that only wrap a group.
 5. **Count the colours.** Does every colour on the screen have a job you can name? What colour is the page, and did you choose it? Would the hierarchy survive in grey?
 6. **Count the type sizes.** More than five on an app screen needs a reason.
@@ -103,4 +103,4 @@ Look at each screen with `get_screenshot {nodeId}` at a scale where its text can
 10. **Stress it.** Would the layout survive the longest name and the emptiest list?
 11. **Check the face.** Are the letterforms the family you chose, or did the text fall back to Inter?
 12. **Look for holes and crowds.** Is any region mostly empty with nothing large in it, or any heading closer to the block above than to its own content?
-13. **The last look.** Every named pattern can be gone and the screen still be flat and forgettable. If it is, strengthen one decision: the object larger, the ground more decided, the type with more range. Do not add decoration.
+13. **The last look.** If it is still flat, strengthen a decision that supports the task or identity. Try giving the main object more room or increasing the range of the type.
