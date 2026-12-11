@@ -79,7 +79,7 @@ Choose the structure from the content, then hold one rhythm through it.
 - **One idea and one visual per section.** No visual appears twice. A features section leads with the strongest feature and gives it more room; it is not a grid of equal tiles.
 - **Vary the pace.** A dense section earns a quiet one. Sections that differ only by their words read as wallpaper.
 - **Every visual holds something.** A frame for an image or a screen is finished when it shows the thing. A photograph comes from the project, or from `find_image` into a picture slot (`execute.md`); a slot stays empty only when nothing that fits is found, and is never an unlabelled grey tile. Do not caption a picture to explain it. More than a few picture slots on a page, or a row of blank portraits, is a wireframe: set that content in type instead.
-- **Pictures follow the rules in `craft.md`:** the product's own object, one treatment and one crop ratio across the page, and no more than a third of the page in pictures.
+- **Choose pictures for the product and the selling decision.** Give the strongest image enough space to show the object clearly. Carry a consistent treatment across related images and vary the crop when a different detail matters.
 - **The product's own screen, drawn, is one frame with real content in it,** showing what it works on. Text inside it is 13 with 12 for metadata and never under 11. Not a generic dashboard, and not fragments of interface floating on panels.
 - **With no picture to use,** the order of fallbacks is: type at poster size, the product's own artefact drawn as layers, a flat field of colour. Never a scene built from shapes, and never a coloured rectangle standing in for a physical thing.
 - **No fact twice.** A price, a date or a count printed in several sections is filler, and so is a section whose last line restates its heading.
@@ -107,7 +107,7 @@ Give the page its own frame at 390 (`platform-web.md`). Splits stack with the te
 
 ## Before you call it done
 
-Add these to the checks in `craft.md`.
+Use these in the render review in `craft.md`.
 
 1. Cover everything below the first screen. Does a stranger know what is sold, to whom, and what to press?
 2. Is the main visual built from this product's own artifact, or could it sit on any page in the category?

@@ -28,7 +28,7 @@ const instructions = `Use these tools to design native apps, mobile apps and web
 
 Edit .ble files only through these MCP tools; do not read or write them directly. When the Blueline app has the project open, edits show live in the editor; otherwise they are written to the files when you call save. Follow each tool's input schema exactly.
 
-Call read_skill for the index of reference files, then read only the ones your task needs (for example read_skill {path:"execute.md"} before editing with execute), each once. Before composing a new screen or reworking one, always read craft.md and the platform file it names, however detailed the request is, then the files craft.md names for the kind of screen, the product's field and the look. For substantial composition work, use the plan and first-screen render loop in craft.md before extending the design to more screens. Fix scoped correctness issues from check_design, inspect visual quality in a screenshot, and keep stylistic choices that serve the brief, platform or identity. Before implementing a design in the project's code, or checking code against a design, read implement.md.`
+Start with read_skill and follow the task routes in its index. When composing screens, use craft.md, the relevant platform and the screen’s reference. Use the first-screen render loop before extending the design. Before finishing, run check_design, inspect changed screens with get_screenshot, correct scoped defects and save the changed designs. Keep justified stylistic choices. Read implement.md for work in the project's code.`
 
 // mcpAppHTML is the MCP Apps view (ui://) that hosts such as T3 Code render
 // in place of the get_screenshot, check_design and list_comments calls that

@@ -4,7 +4,7 @@ Read this when the request names a visual style, or when you want a known style 
 
 ## Rules for any style
 
-- **A named style is permission for its defining techniques,** including ones `craft.md` refuses: hard shadows in neo-brutalism, glass in glassmorphism, tiles in bento. The permission covers that style's techniques where the style puts them, and nothing else on the refuse list.
+- **Use a named style’s defining techniques where they help.** Hard shadows in neo-brutalism, translucency in glassmorphism and varied tiles in bento can give a region character or structure. Check the result against the task and identity.
 - **A style changes how the target looks, not what it holds.** Keep the content, the actions and the platform's controls.
 - **Hue still comes from the subject** (`direction.md`). The recipes give structure and proportions on purpose; a style's stock colours are the cliché of that style.
 - **An unknown style name gets a question or this list,** never a silently substituted style.
@@ -134,4 +134,4 @@ Each entry: what it is made of, the move that makes it recognisable, where it fi
 
 ## After building in a style
 
-Check the screen against the style's own entry, then run the checks in `craft.md`. Two screens in the same style should differ in everything but the system.
+Check the screen against the style's own entry, then review the render with `craft.md`. Two screens in the same style should differ in everything but the system.

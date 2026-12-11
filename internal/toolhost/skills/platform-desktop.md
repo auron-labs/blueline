@@ -50,4 +50,4 @@ For native apps on macOS, Windows and Linux. The test: does it look like an app 
 
 ## Appearance
 
-Design light and dark. Sidebars and title bars may use the system's window material rather than a flat fill. Selection and the default button follow the accent colour the user chose in the system, unless the app sets its own.
+When the work covers both appearances, inspect each render. Sidebars and title bars may use the system's window material rather than a flat fill. Selection and the default button follow the accent colour the user chose in the system, unless the app sets its own.

@@ -55,7 +55,7 @@ These change no layers, even when the fix is obvious; the user runs a changing p
 
 | Verb | Does |
 | --- | --- |
-| `directions` | Propose looks before building, when the design has no system or its system's overview is empty. Choose three directions with `direction.md` that differ in ground, type class and shape, and build each as a small top-level frame named `Direction / ` and its source (the place, object or tradition it comes from), side by side: the ground, a type sample, a button and one row of the product's real content. Build nothing else. When the user chooses one, by replying or with "Use this direction" on its tile, record it in the design system as `direction.md` says, remove the other tiles, and carry on with what they asked for. |
+| `directions` | For an explicit exploration request, propose looks before building. Carry forward relevant brand assets and the existing system’s choices, including when its overview is empty, unless the request opens them up. Choose three directions with `direction.md` that differ in the aspects the request leaves open, and build each as a small top-level frame named `Direction / ` and its source (the place, object or tradition it comes from), side by side: the ground, a type sample, a button and one row of the product's real content. Build nothing else. When the user chooses one, by replying or with "Use this direction" on its tile, record it in the design system as `direction.md` says, remove the other tiles, and carry on with what they asked for. |
 
 A request that fits none of these is ordinary design work: `craft.md`.
 

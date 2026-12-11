@@ -46,7 +46,7 @@ Fewer than four points is a figure or a sentence, not a line chart. More than fi
 
 - A stat is the figure, its label and its unit, in tabular figures. The unit is about half the size of the number. It gets a comparison when one is true.
 - Amounts never wrap, keep their currency and sign, and use thousands separators. A negative is written with a minus sign.
-- One figure may lead a screen when the screen is about that figure. A row of large figures on top of a screen about something else is a pattern `craft.md` refuses.
+- One figure may lead a screen when the screen is about that figure. Keep large figures subordinate when the person needs to work with another object on the screen.
 - A real figure that matters gets a sentence beside it saying what it means.
 
 ## Around the chart
