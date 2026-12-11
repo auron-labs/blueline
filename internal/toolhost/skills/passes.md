@@ -27,7 +27,7 @@ These change no layers, even when the fix is obvious; the user runs a changing p
 
 | Verb | Does |
 | --- | --- |
-| `critique` | Reviews hierarchy, clarity and fit for the visitor's job. Judge first whether another product could use the screen unchanged. Then run the checks at the end of `craft.md` (with `landing.md` or `screens.md` for the kind of screen) and report each failure. Walk it as a first-time visitor and as a returning one in a hurry. Count what competes: more than one primary action, more than four choices at a decision, more than five top-level destinations. Start with what blocks the task, then what misleads, then how it looks. |
+| `critique` | Reviews hierarchy, clarity and fit for the visitor's job. Judge first whether another product could use the screen unchanged. Then use the priorities and render review in `craft.md` (with `landing.md` or `screens.md` for the kind of screen) and report each failure. Walk it as a first-time visitor and as a returning one in a hurry. Count what competes: more than one primary action, more than four choices at a decision, more than five top-level destinations. Start with what blocks the task, then what misleads, then how it looks. |
 | `audit` | Reports what can be measured: `check_design` findings (`font-fallback`, `placeholder-copy`, `low-contrast` and the binding, overflow and overlap kinds), contrast, target sizes for the platform, text below the platform's smallest size, missing states, values off the system. |
 | `smell` | Review visual patterns from `check_design`, `craft.md` and `copy.md`. Report where a pattern weakens the composition, clarity or identity and how to improve it. |
 
@@ -61,4 +61,4 @@ A request that fits none of these is ordinary design work: `craft.md`.
 
 ## Finishing a pass
 
-Run the checks at the end of `craft.md` on each changed screen, then say in your summary what the case was, what changed, and what you saw but left alone because it was outside the target.
+Use the render review in `craft.md` on each changed screen, then say in your summary what the case was, what changed, and what you saw but left alone because it was outside the target.
