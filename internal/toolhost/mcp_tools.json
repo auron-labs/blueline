@@ -162,7 +162,7 @@
    "readOnlyHint": true,
    "title": "Deal a Blueline design direction"
   },
-  "description": "Deal the parts of a new direction that a model otherwise chooses the same way every time: buildRank (which of your ranked visual sources to build), ground (light, mid-tone, colour or dark), hueHint (degrees; it breaks ties between sources and tints the neutrals, and does not override a hue the chosen source clearly has), three typeClasses with three Google Fonts faces each, a layoutPremise for a working screen, and the recent deals. Deals do not repeat recent ones across all projects.\n\nCall it once per product, when the look is yours to choose (direction.md). Do not call it when an attached design system has an overview or the request pins the look.",
+  "description": "Offer optional colour and type prompts for an open visual brief: a ground, a hue hint in degrees, three type classes with Google Fonts faces, and recent deals. Use any suggestions that fit the task and platform. Follow an established design system or brand when present.",
   "inputSchema": {
    "properties": {},
    "required": [],

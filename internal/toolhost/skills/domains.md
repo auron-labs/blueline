@@ -1,6 +1,6 @@
 # Kinds of product
 
-Read the entry for the product's field when you are composing its first screens or choosing its direction. Each entry says what the product's screens have to hold and where products of this kind go generic. None of them names a palette, a typeface or a style: those come from `direction.md`, from this product's own world, and a field's usual look is listed here so that you can refuse it.
+Read the entry for the product's field when you are composing its first screens or choosing its direction. Each entry says what the product's screens have to hold and where products of this kind go generic. None of them names a palette, a typeface or a style: those come from `direction.md`, from this product's own world, and a field's usual look gives you a point of comparison.
 
 A product in two fields takes both entries. A field that is not here: write the same five lines for it yourself before building.
 
@@ -10,7 +10,7 @@ Each entry gives:
 - **Must show:** what a user of this kind of product looks for and distrusts when missing.
 - **The usual look:** what the category ships. Not the direction.
 - **Traps:** where these screens go wrong.
-- **Sources:** places in the subject's world to look for a direction. Starting points for the list in `direction.md`, to be extended, never a shortlist to pick the first from.
+- **Sources:** places in the subject's world to look for a direction. Use these as starting points when an open brief calls for `direction.md`.
 
 ## Money: banking, payments, budgeting, invoicing, investing
 
@@ -118,4 +118,4 @@ Each entry gives:
 
 ## When the field is not here
 
-Write the five lines for it: the objects the screens are built around, what a user must see to trust it, the look the category ships, where its screens go wrong, and six or seven sources from its world. Then continue with `direction.md`.
+Identify the objects people work with, what they need to trust the product and where similar designs make the task harder. If the brief leaves the look open, consider sources from the product’s world with `direction.md`.

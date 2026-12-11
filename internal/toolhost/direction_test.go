@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"math/rand/v2"
 	"os"
-	"strings"
 	"testing"
 )
 
@@ -36,8 +35,13 @@ func TestDealDirectionBalancesHuesAndAvoidsRecentDeals(t *testing.T) {
 		if i >= 2 && deals[i-1].Ground == d.Ground && deals[i-2].Ground == d.Ground {
 			t.Fatalf("deal %d: ground %s three times running", i, d.Ground)
 		}
-		if d.BuildRank < 3 || d.BuildRank > 7 || len(d.TypeClasses) != classesDealt || len(d.Faces) != classesDealt || d.LayoutPremise == "" {
+		if len(d.TypeClasses) != classesDealt || len(d.Faces) != classesDealt {
 			t.Fatalf("deal %d is incomplete: %+v", i, d)
+		}
+		for _, class := range d.TypeClasses {
+			if len(d.Faces[class]) != facesPerClass {
+				t.Fatalf("deal %d has incomplete type class %q: %v", i, class, d.Faces[class])
+			}
 		}
 	}
 	for b, count := range buckets {
@@ -84,29 +88,5 @@ func TestDealDirectionToolKeepsTwelveDeals(t *testing.T) {
 	}
 	if len(log) != directionLogSize || log[0] != (directionRecord{last.Ground, last.HueHint}) {
 		t.Fatalf("log = %v, want the last %d deals, newest first", log, directionLogSize)
-	}
-}
-
-// The faces dealt are the ones direction.md offers instead of its reflex list.
-func TestDealtFacesAreNotOnTheReflexList(t *testing.T) {
-	skill, err := skillFiles.ReadFile("skills/direction.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var reflex string
-	for _, line := range strings.Split(string(skill), "\n") {
-		if strings.Contains(line, "These mean you stopped looking") {
-			reflex = line
-		}
-	}
-	if reflex == "" {
-		t.Fatal("direction.md has no reflex list")
-	}
-	for _, class := range typeClasses {
-		for _, face := range class.faces {
-			if strings.Contains(reflex, " "+face+",") || strings.Contains(reflex, " "+face+";") || strings.Contains(reflex, " "+face+" ") {
-				t.Errorf("%s (%s) is on direction.md's reflex list", face, class.name)
-			}
-		}
 	}
 }

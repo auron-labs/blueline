@@ -1,9 +1,5 @@
 package toolhost
 
-// direction.go: the deal_direction tool. A model asked to choose a look makes
-// the same choices every time; this deals those choices at random and
-// remembers recent deals across all projects so it does not repeat them.
-
 import (
 	"blueline/internal/appdata"
 	"encoding/json"
@@ -16,8 +12,7 @@ import (
 	"sync"
 )
 
-// typeClasses is the class table direction.md sends agents to this tool for.
-// Every face is on Google Fonts and none is on direction.md's reflex list.
+// Each face in typeClasses is available on Google Fonts.
 var typeClasses = []struct {
 	name  string
 	faces []string
@@ -40,18 +35,6 @@ var directionGrounds = []struct {
 	weight int
 }{{"light", 45}, {"mid-tone", 15}, {"colour", 15}, {"dark", 25}}
 
-// layoutPremises are shell shapes for a working screen's main view.
-var layoutPremises = []string{
-	"top bar, one leading object, list beneath",
-	"narrow rail of places, wide work area under a row of filters",
-	"list on the left, the selected item's detail filling the right",
-	"full-width table under a strip of the few figures that matter",
-	"columns by stage or status, items moving across them",
-	"one centred column: the main object large at the top, its history below",
-	"a calendar or timeline grid as the whole screen, detail in a side panel",
-	"the document or canvas in the middle, tools on one side and comments on the other",
-}
-
 const (
 	directionLogSize = 12 // deals kept in the log
 	directionAvoid   = 3  // recent deals a new one must differ from
@@ -66,13 +49,11 @@ type directionRecord struct {
 }
 
 type directionDeal struct {
-	BuildRank     int                 `json:"buildRank"`
-	Ground        string              `json:"ground"`
-	HueHint       int                 `json:"hueHint"`
-	TypeClasses   []string            `json:"typeClasses"`
-	Faces         map[string][]string `json:"faces"`
-	LayoutPremise string              `json:"layoutPremise"`
-	Recent        []directionRecord   `json:"recent"` // most recent first, this deal excluded
+	Ground      string              `json:"ground"`
+	HueHint     int                 `json:"hueHint"`
+	TypeClasses []string            `json:"typeClasses"`
+	Faces       map[string][]string `json:"faces"`
+	Recent      []directionRecord   `json:"recent"` // most recent first, this deal excluded
 }
 
 // dealDirection draws a deal. recent is the log, most recent first. A ground
@@ -80,7 +61,7 @@ type directionDeal struct {
 // from the last directionAvoid hints.
 func dealDirection(r *rand.Rand, recent []directionRecord) directionDeal {
 	last := recent[:min(len(recent), directionAvoid)]
-	d := directionDeal{BuildRank: 3 + r.IntN(5), Faces: map[string][]string{}, Recent: recent}
+	d := directionDeal{Faces: map[string][]string{}, Recent: recent}
 
 	total := 0
 	for _, g := range directionGrounds {
@@ -115,7 +96,6 @@ func dealDirection(r *rand.Rand, recent []directionRecord) directionDeal {
 		d.TypeClasses = append(d.TypeClasses, class.name)
 		d.Faces[class.name] = faces[:facesPerClass]
 	}
-	d.LayoutPremise = layoutPremises[r.IntN(len(layoutPremises))]
 	return d
 }
 

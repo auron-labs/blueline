@@ -31,7 +31,7 @@ In `get_screenshot`, at a scale where the text can be read: can title, heading, 
 
 With no system attached, or when building one (`design-system-editing.md`):
 
-- Choose the family with `direction.md`; `deal_direction` deals faces that render. Name styles by role (`title`, `body`, `label`, `caption`), not by size.
+- Choose a family for the intended roles using `direction.md` if the brief leaves it open. Name styles by role (`title`, `body`, `label`, `caption`), not by size.
 - Take the body size from the platform file where it gives one, then build the scale around it. A ratio of about 1.125 to 1.2 between steps suits app screens, which hold many kinds of text; 1.25 or more suits landing pages, which hold few. Neighbouring steps that differ by a point or two read as a mistake, not as hierarchy.
 - An app screen rarely needs more than six styles or sizes below 12. On the web: captions 12 to 13, labels and dense data 13 to 14, body 15 to 16, headings 18 to 28. Landing pages add display sizes (`landing.md`).
 - Three weights are enough: regular for reading, medium for labels and controls, semibold for headings. Bold on top of that is usually a missing size or colour step. Weights under 300 are for display at 28 and up only.
