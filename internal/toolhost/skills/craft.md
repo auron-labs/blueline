@@ -1,6 +1,6 @@
 # Composing a screen
 
-Work through these priorities in order when composing a new screen or substantially reworking one. Use the relevant platform, screen and domain guidance from `SKILL.md`.
+Work through these priorities in order when composing a new screen or substantially reworking one. Use `SKILL.md` to find the platform and the one reference whose screen job best matches the task. Use domain notes when the requirements are unfamiliar.
 
 ## 1. Brief and identity
 

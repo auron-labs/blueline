@@ -53,7 +53,7 @@ Fewer than four points is a figure or a sentence, not a line chart. More than fi
 
 - A title that states the finding or the question, the period, the source or how fresh the data is.
 - The empty state of a chart is a sentence and the action that produces data, not an empty axis.
-- In a dashboard: one leading chart, one supporting view, one table. See `screens.md`.
+- For a dashboard, use `screen-dashboard.md` to choose what should lead and which supporting views help.
 
 ## Checks
 

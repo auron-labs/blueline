@@ -19,6 +19,6 @@ Vary what leads or how the content is framed, as well as the visual treatment. C
 
 ## Carry it forward
 
-`get_style {}` lists starter looks. Use one if its overview fits the brief, copy it with `create_design_system {title, from}`, and adapt it to the product.
+`get_style {}` lists starter looks. Use one if its overview fits the brief. To copy the Switchboard starter, call `create_design_system {title:"Northgate Dispatch", from:"Switchboard"}`, then adapt the copy to the product. Passing only `title` creates an empty system.
 
 For a new product, create its design system with `create_design_system` and record its semantic tokens and text styles with `update_design_system`. Use `setOverview` for the product and audience, its characteristic visual choices, colour roles, the signature and where it belongs, and usage guidance for its defining components. See `design-system-editing.md` for the tool contract.

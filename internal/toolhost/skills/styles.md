@@ -1,6 +1,6 @@
 # Named styles
 
-Read this when the request names a visual style, or when you want a known style as the frame for a direction you chose with `direction.md`. A style says what a screen is made of: ground, ink, type, edges, depth and one or two layout moves. It never says what the screen contains or in what order; that still comes from `craft.md`, and from `landing.md` or `screens.md`.
+Read this when the request names a visual style, or when you want a known style as the frame for a direction you chose with `direction.md`. A style says what a screen is made of: ground, ink, type, edges, depth and one or two layout moves. It never says what the screen contains or in what order; that still comes from `craft.md` and the relevant screen reference in `SKILL.md`.
 
 ## Rules for any style
 
