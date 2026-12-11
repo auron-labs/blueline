@@ -1,7 +1,12 @@
 package cli
 
 import (
+	"blueline/internal/toolhost"
+	"bytes"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -52,6 +57,9 @@ func TestEvalRunsBriefsAndMeasuresThem(t *testing.T) {
 	if !slices.Equal(m.SkillsRead, []string{"craft.md"}) || !slices.Equal(m.Fonts, []string{"monospace", "serif"}) {
 		t.Fatalf("skills %v, fonts %v", m.SkillsRead, m.Fonts)
 	}
+	if a := m.Activity; a == nil || a.ToolCalls != 3 || a.Usage.InputTokens != 1200 || a.Usage.OutputTokens != 300 {
+		t.Fatalf("agent activity = %+v", a)
+	}
 	if !slices.Equal(m.FontSizes, []float64{16, 32}) || !slices.Equal(m.CornerRadii, []float64{8}) || m.StrokedFrameShare != 1 {
 		t.Fatalf("sizes %v, radii %v, stroked %v", m.FontSizes, m.CornerRadii, m.StrokedFrameShare)
 	}
@@ -83,12 +91,118 @@ func TestEvalRunsBriefsAndMeasuresThem(t *testing.T) {
 		t.Fatalf("after measure: %+v, before: %+v", again, s)
 	}
 	readJSON(t, filepath.Join(run, "metrics.json"), &m)
-	if !slices.Equal(m.SkillsRead, []string{"craft.md"}) || m.Brief != "login" {
+	if !slices.Equal(m.SkillsRead, []string{"craft.md"}) || m.Brief != "login" || m.Prompt != "design a login" || m.Activity == nil || m.Activity.Usage.InputTokens != 1200 {
 		t.Fatalf("measure lost what the run recorded: %+v", m)
 	}
 
 	if _, stderr, code := runCLI(t, "", "eval", "--briefs", briefs, "--out", out); code != exitUsage || !strings.Contains(stderr, "not empty") {
 		t.Fatalf("reusing --out: exit %d\n%s", code, stderr)
+	}
+}
+
+func TestEvalImportsSeedAndItsSystemBeforeRunningAgent(t *testing.T) {
+	installFakeCodex(t, "eval-seed")
+	briefs := filepath.Join(t.TempDir(), "briefs.json")
+	source, err := filepath.Abs("../../fixtures/romlin.ble")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed, err := filepath.Rel(filepath.Dir(briefs), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(briefs, []evalBrief{{ID: "seeded", Prompt: "Rename the title", Seed: seed}}); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "base")
+	if _, stderr, code := runCLI(t, "", "eval", "--briefs", briefs, "--out", out); code != 0 {
+		t.Fatalf("exit %d\n%s", code, stderr)
+	}
+	run := filepath.Join(out, "seeded-1")
+	var m runMetrics
+	readJSON(t, filepath.Join(run, "metrics.json"), &m)
+	if m.Exit != 0 || !slices.Equal(m.Designs, []string{"romlin.ble"}) || m.Seed != seed {
+		t.Fatalf("seeded run = %+v", m)
+	}
+	doc, err := toolhost.LoadDesign(filepath.Join(run, ".blueline", "romlin.ble"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if title := doc.FindLocal("screen-title").Str("content"); title != "Purchased games" {
+		t.Fatalf("seeded title = %q", title)
+	}
+	if system := doc.DesignSystemContext(); system == nil || system.Alias != "romlin" || system.Unavailable != "" {
+		t.Fatalf("seeded design system = %+v", system)
+	}
+}
+
+func TestEvalReviewMatchesTrialsAndBlindsRunSources(t *testing.T) {
+	dirs := [2]string{filepath.Join(t.TempDir(), "baseline"), filepath.Join(t.TempDir(), "candidate")}
+	images := make(map[string][]byte)
+	name := "onboarding-1"
+	for i, dir := range dirs {
+		run := filepath.Join(dir, name)
+		frames := filepath.Join(run, "frames", "named-design")
+		if err := os.MkdirAll(frames, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		im := image.NewRGBA(image.Rect(0, 0, 1, 1))
+		im.SetRGBA(0, 0, color.RGBA{R: uint8(i), A: 255})
+		var data bytes.Buffer
+		if err := png.Encode(&data, im); err != nil {
+			t.Fatal(err)
+		}
+		images[run] = data.Bytes()
+		if err := os.WriteFile(filepath.Join(frames, "01-variant-name.png"), data.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		metrics := runMetrics{Brief: "onboarding", Trial: 1}
+		runs := []runSummary{{Brief: "onboarding", Trial: 1}}
+		if i == 1 {
+			metrics.Prompt = "Review the <five screens>"
+			runs = append(runs, runSummary{Brief: "onboarding", Trial: 2})
+		}
+		if err := writeJSON(filepath.Join(run, "metrics.json"), metrics); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeJSON(filepath.Join(dir, "summary.json"), evalSummary{Label: filepath.Base(dir), Runs: runs}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	out := filepath.Join(t.TempDir(), "packet")
+	stdout, stderr, code := runCLI(t, "", "eval", "review", dirs[0], dirs[1], "--out", out)
+	if code != 0 || !strings.Contains(stderr, "omitted 0 from the first directory and 1 from the second") {
+		t.Fatalf("review exit %d\n%s%s", code, stdout, stderr)
+	}
+	page, err := os.ReadFile(strings.TrimSpace(stdout))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(page, []byte("Review the &lt;five screens&gt;")) ||
+		bytes.Contains(page, []byte("baseline")) || bytes.Contains(page, []byte("candidate")) ||
+		bytes.Contains(page, []byte("variant-name")) || bytes.Contains(page, []byte("answer-key.json")) ||
+		bytes.Contains(page, []byte("onboarding-2")) {
+		t.Fatalf("review page revealed run metadata or omitted the brief: %s", page)
+	}
+	var key []reviewSources
+	readJSON(t, filepath.Join(out, "answer-key.json"), &key)
+	if len(key) != 1 || key[0].Run != name || key[0].A == key[0].B {
+		t.Fatalf("unexpected answer key: %+v", key)
+	}
+	for side, source := range map[string]string{"A": key[0].A, "B": key[0].B} {
+		image, err := os.ReadFile(filepath.Join(out, "review", name, side, "01.png"))
+		if err != nil || !bytes.Equal(image, images[source]) {
+			t.Fatalf("side %s does not match %s: %v", side, source, err)
+		}
+	}
+
+	baseline := runMetrics{Brief: "onboarding", Trial: 1, Prompt: "A different exercise"}
+	if err := writeJSON(filepath.Join(dirs[0], name, "metrics.json"), baseline); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code := runCLI(t, "", "eval", "review", dirs[0], dirs[1], "--out", t.TempDir()); code != exitFailed || !strings.Contains(stderr, "different prompts or seeds") {
+		t.Fatalf("review with mismatched prompts: exit %d\n%s", code, stderr)
 	}
 }
 

@@ -200,38 +200,52 @@ With `--in` and no prompt, the design is exported without running an agent.
 | 2 | Usage error. |
 | 130 | Interrupted. |
 
-## Measure agent output
+## Evaluate designs
 
-`blueline-cli eval` runs each brief in a briefs file through a local agent, as `agent` does, and measures the designs it makes. Use it to check whether a change to the skills or tools makes output more varied, against a baseline run.
+`blueline-cli eval` runs each brief through a local agent, as `agent` does. Use the same harness, model, briefs, fixture revision and trial count on both builds. Run each build's binary against the same briefs file. Set `model` to the model ID for both runs.
 
 ```sh
-blueline-cli eval --briefs internal/cli/testdata/eval-briefs.json --tags daily --out eval/main --label main
+blueline-cli eval --briefs internal/cli/testdata/eval-briefs.json --tags quality --out eval/main --label main --agent codex --model "$model"
+blueline-cli eval --briefs internal/cli/testdata/eval-briefs.json --tags quality --out eval/next --label next --agent codex --model "$model"
+blueline-cli eval review eval/main eval/next --out eval/review
 blueline-cli eval compare eval/main eval/next
 ```
 
-The briefs file is a JSON list of `{"id", "prompt", "tags"}`; ids are lowercase letters, digits and hyphens. Briefs that share a `pair:<name>` tag are the same request, and the summary says whether their runs came out differently. `internal/cli/testdata/eval-briefs.json` holds 24 briefs, ten of them tagged `daily`.
+The briefs file is a JSON list of `{"id", "prompt", "tags", "seed"}`. IDs use lowercase letters, digits and hyphens. The optional `seed` is a design path relative to the briefs file. Each trial imports a fresh copy into its project, including the referenced design system and assets. Briefs sharing a `pair:<name>` tag are repeat requests used by the spread report.
+
+`internal/cli/testdata/eval-briefs.json` includes ten `quality` briefs covering a desktop incident console, mobile finance, a coffee storefront, native desktop email, a recipe collection, an infrastructure landing page, healthcare scheduling, attached system fidelity, five-screen onboarding, and an existing dashboard redesign. The two seeded tests use the Romlin library screen and Switchboard Routes dashboard fixtures. Use builds that support `seed` on both sides for those tests. Earlier binaries start those briefs from a blank design. Ten briefs are also tagged `daily` for the existing variation checks.
 
 | Flag | Meaning |
 | --- | --- |
 | `--briefs` | The briefs file. Required. |
 | `--out` | A new or empty folder for the results. Required. |
-| `--tags` | Run only briefs with one of these tags. |
+| `--tags` | Run briefs with any of these tags. |
 | `--trials` | Runs per brief. Default 1. |
 | `--agent`, `--model` | As for `agent`. |
-| `--label` | The name the summary uses. Default: the `--out` folder's name. |
+| `--label` | The name to use in the summary. Defaults to the output folder's name. |
 
-Each run gets its own project, `<out>/<id>-<trial>/`, holding:
+### Blind PNG review
+
+Open the path printed by `eval review` in a browser. Give the reviewer the generated `review/` folder, including its PNG subfolders, and keep `answer-key.json` private until they have recorded their preferences. Each brief and trial matched between the two runs gets an independent A/B assignment. The page shows every exported screen and links to the full-size PNGs. For seeded cases, give the reviewer the unchanged starting design as a shared reference.
+
+The rubric covers brief coverage, task clarity, composition, typography, identity and system fidelity, content, coherence across screens, and readiness to ship. Record A, B or tie, a short reason and any blocker for each pair. Reveal the answer key afterwards and tally wins, losses and ties by trial.
+
+Matching uses brief ID and trial number. The command reports unmatched runs and rejects differences in recorded prompts or seed paths when both runs have that metadata. Older eval outputs can be reviewed directly. Verify their brief text and inputs from the original brief file. Give reviewers the original brief alongside pairs with no recorded prompt.
+
+### Measurements and agent activity
+
+Each trial writes a project at `<out>/<id>-<trial>/`.
 
 | File | Contents |
 | --- | --- |
-| `.blueline/` | The designs the agent made. |
-| `frames/` | A PNG per top-level frame, as `export --for-agents --all` writes them. |
-| `agent.log`, `tools.json` | The agent's activity, and its tool calls with their arguments and results. |
-| `metrics.json` | Skill files read; each top-level frame's fill in hex and OKLCH; the accent (the saturated colour on the most layers) and its share of filled area; font families, and those drawn in the fallback face; distinct font sizes and corner radii; the share of frames with a border and how many bordered frames sit inside another; and `check_design` findings by kind, with a count of the advisory ones. |
+| `.blueline/` | The trial's designs. |
+| `frames/` | A PNG per exported top-level frame and the export manifests. |
+| `agent.log`, `tools.json` | The agent's activity and recorded tool calls. |
+| `metrics.json` | Page fills, accent and coverage, font families and fallbacks, type sizes, radii, borders, checker findings and skills read. The `activity` field carries the recorded tool-call count and usage reported by the provider. |
 
-`<out>/summary.json` and `summary.md` count, across runs, the page-colour bands, 30-degree accent hue buckets and font families that appeared, the share of runs on a warm near-white page and the share using Inter, the advisory findings, and a spread score: the mean of distinct values per run over those three measures, each capped at 1. A run whose agent fails is still measured and counted as failed. Ctrl-C stops the current run and writes the summary of the runs so far, the interrupted one included.
+`summary.json` and `summary.md` aggregate the existing measurements, including page-colour bands, accent hue buckets, font families, checker findings and the spread score. A separate activity table reports tool calls and available input and output token counts per trial. A dash denotes unavailable usage. Some providers report context use or cost without distinct input/output totals. Use the counts alongside the human review to assess the cost of changes. Spread and advisories describe the output and are independent of preference.
 
-`blueline-cli eval measure <dir>` measures each run in an eval folder again and rewrites its `metrics.json` and summary, without running the agent. Use it on a baseline made by an older build, so both sides of a comparison are measured by the same checks.
+A run whose agent fails is measured when it has a design. Ctrl-C stops the current run and writes the summary of the runs so far. Use `blueline-cli eval measure <dir>` on older output to recompute measurements with the current checker without running the agent. It preserves recorded activity and can recover legacy tool counts from `tools.json`. Compare the results with `eval compare`.
 
 ## Call tools from a shell
 

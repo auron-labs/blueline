@@ -262,6 +262,7 @@ type agentStream struct {
 	spoke   bool
 	calls   map[string]*agent.Call
 	order   []string // call IDs in the order they started
+	usage   agent.Usage
 }
 
 func newAgentStream(w *os.File) *agentStream {
@@ -279,6 +280,9 @@ func (s *agentStream) endLine() {
 func (s *agentStream) event(e agent.Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if e.Usage != nil {
+		s.usage = s.usage.Merge(*e.Usage)
+	}
 	if e.Call == nil {
 		if e.NewMessage {
 			s.endLine()
@@ -332,15 +336,15 @@ func (s *agentStream) summary(text string) {
 	s.endLine()
 }
 
-// toolLog returns the calls seen so far, in the order they started.
-func (s *agentStream) toolLog() []agent.Call {
+// activity returns the calls in start order and the latest reported usage.
+func (s *agentStream) activity() ([]agent.Call, agent.Usage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	log := make([]agent.Call, len(s.order))
 	for i, id := range s.order {
 		log[i] = *s.calls[id]
 	}
-	return log
+	return log, s.usage
 }
 
 func describeRequest(p agent.Permission) string {

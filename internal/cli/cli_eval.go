@@ -1,8 +1,6 @@
 package cli
 
-// cli_eval.go: `blueline-cli eval` runs a set of briefs through a local agent
-// and measures how alike the results look, so a change to the skills or tools
-// can be checked against a baseline instead of judged from one or two outputs.
+// cli_eval.go runs and measures design briefs for comparison with a baseline.
 
 import (
 	"blueline/internal/agent"
@@ -22,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -40,6 +39,7 @@ type evalBrief struct {
 	ID     string   `json:"id"`
 	Prompt string   `json:"prompt"`
 	Tags   []string `json:"tags,omitempty"`
+	Seed   string   `json:"seed,omitempty"`
 }
 
 type evalFlags struct {
@@ -53,15 +53,17 @@ func newEvalCmd() *cobra.Command {
 	var f evalFlags
 	cmd := &cobra.Command{
 		Use:   "eval --briefs briefs.json --out dir",
-		Short: "Run design briefs through an agent and measure how alike the results look",
+		Short: "Run design briefs for quantitative and visual comparison",
 		Long: `Runs each brief through a local agent, as the agent command does, in its
 own project under --out. Each run keeps its designs, a PNG per top-level frame,
 the agent's activity (agent.log) and tool calls (tools.json), and metrics.json:
 the skill files read, page and accent colours, fonts, type sizes, radii,
 borders and check_design findings. summary.json and summary.md describe the
-spread across runs; compare two of them with eval compare.
+spread across runs. Compare measurements with eval compare, or prepare a blind
+PNG review with eval review.
 
-The briefs file is a JSON list of {"id", "prompt", "tags"}. Briefs sharing a
+The briefs file is a JSON list of {"id", "prompt", "tags", "seed"}. An optional
+seed is a design to import before the run, relative to the briefs file. Briefs sharing a
 "pair:<name>" tag are the same request; the summary says whether their runs
 differ.`,
 		Example: `  blueline-cli eval --briefs internal/cli/testdata/eval-briefs.json --tags daily --out eval/base --label main
@@ -112,6 +114,7 @@ compare runs made by an older build with this build's findings.`,
 			return nil
 		},
 	})
+	cmd.AddCommand(newEvalReviewCmd())
 	return cmd
 }
 
@@ -216,8 +219,7 @@ func writeSummary(dir string, summary evalSummary) (string, error) {
 	return md, nil
 }
 
-// remeasure measures every run in an eval folder again, keeping what only the
-// run itself knew: the brief, trial, tags, exit status and skill files read.
+// remeasure updates the design measurements and keeps the evidence from the agent run.
 func remeasure(dir string) (string, error) {
 	old, err := readSummary(dir)
 	if err != nil {
@@ -225,26 +227,48 @@ func remeasure(dir string) (string, error) {
 	}
 	var runs []runMetrics
 	for _, r := range old.Runs {
-		runDir := filepath.Join(dir, fmt.Sprintf("%s-%d", r.Brief, r.Trial))
-		var before runMetrics
-		raw, err := os.ReadFile(filepath.Join(runDir, "metrics.json")) //nolint:gosec // G304: inside the folder the person named
-		if err == nil {
-			err = json.Unmarshal(raw, &before)
-		}
+		runDir := filepath.Join(dir, r.name())
+		before, err := readRunMetrics(runDir)
 		if err != nil {
-			return "", fmt.Errorf("%s: %w", runDir, err)
+			return "", err
 		}
 		m, err := measureProject(runDir)
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", runDir, err)
 		}
-		m.Brief, m.Trial, m.Tags, m.Exit, m.SkillsRead = before.Brief, before.Trial, before.Tags, before.Exit, before.SkillsRead
+		m.Brief, m.Trial, m.Tags, m.Exit = before.Brief, before.Trial, before.Tags, before.Exit
+		m.Prompt, m.Seed, m.SkillsRead, m.Activity = before.Prompt, before.Seed, before.SkillsRead, before.Activity
+		if m.Activity == nil {
+			raw, err := os.ReadFile(filepath.Join(runDir, "tools.json")) //nolint:gosec // G304: in the named eval folder
+			if err == nil {
+				var calls []agent.Call
+				if err := json.Unmarshal(raw, &calls); err != nil {
+					return "", fmt.Errorf("%s/tools.json: %w", runDir, err)
+				}
+				m.Activity = &runActivity{ToolCalls: len(calls)}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return "", fmt.Errorf("read tool calls: %w", err)
+			}
+		}
 		if err := writeJSON(filepath.Join(runDir, "metrics.json"), m); err != nil {
 			return "", err
 		}
 		runs = append(runs, *m)
 	}
 	return writeSummary(dir, summarise(old.Label, evalFlags{agent: old.Agent, model: old.Model}, runs))
+}
+
+func readRunMetrics(dir string) (runMetrics, error) {
+	path := filepath.Join(dir, "metrics.json")
+	var m runMetrics
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: inside the named eval folder
+	if err == nil {
+		err = json.Unmarshal(raw, &m)
+	}
+	if err != nil {
+		return m, fmt.Errorf("%s: %w", path, err)
+	}
+	return m, nil
 }
 
 // evalRun runs one brief in a new project at dir and measures what it made. A
@@ -261,8 +285,18 @@ func evalRun(ctx context.Context, f evalFlags, b evalBrief, trial int, dir strin
 	defer func() { _ = logFile.Close() }()
 	stream := newAgentStream(logFile)
 	design := filepath.Join(dir, projects.DesignDirName, b.ID+".ble")
+	if b.Seed != "" {
+		seed := b.Seed
+		if !filepath.IsAbs(seed) {
+			seed = filepath.Join(filepath.Dir(f.briefs), seed)
+		}
+		design, err = projects.ImportDesign(projects.Project{Path: dir}, seed)
+		if err != nil {
+			return nil, fmt.Errorf("import seed %s: %w", b.Seed, err)
+		}
+	}
 	_, _, code := runHeadlessAgent(ctx, agentFlags{out: design, prompt: b.Prompt, agent: f.agent, model: f.model}, stream)
-	calls := stream.toolLog()
+	calls, usage := stream.activity()
 	if err := writeJSON(filepath.Join(dir, "tools.json"), calls); err != nil {
 		return nil, err
 	}
@@ -281,7 +315,9 @@ func evalRun(ctx context.Context, f evalFlags, b evalBrief, trial int, dir strin
 		return nil, errors.Join(append(errs, err)...)
 	}
 	m.Brief, m.Trial, m.Tags, m.Exit = b.ID, trial, b.Tags, code
+	m.Prompt, m.Seed = b.Prompt, b.Seed
 	m.SkillsRead = skillsRead(calls)
+	m.Activity = &runActivity{ToolCalls: len(calls), Usage: usage}
 	if err := writeJSON(filepath.Join(dir, "metrics.json"), m); err != nil {
 		errs = append(errs, err)
 	}
@@ -307,8 +343,15 @@ type accentMetric struct {
 	AreaShare float64 `json:"areaShare"` // of all solid-filled area, overlaps counted twice
 }
 
+type runActivity struct {
+	ToolCalls int         `json:"toolCalls"`
+	Usage     agent.Usage `json:"usage,omitzero"`
+}
+
 type runMetrics struct {
 	Brief      string   `json:"brief"`
+	Prompt     string   `json:"prompt,omitempty"`
+	Seed       string   `json:"seed,omitempty"`
 	Trial      int      `json:"trial"`
 	Tags       []string `json:"tags,omitempty"`
 	Exit       int      `json:"exit"` // the agent run's exit status
@@ -325,7 +368,8 @@ type runMetrics struct {
 	StrokedFrameShare   float64        `json:"strokedFrameShare"` // of frames below the top level
 	NestedStrokedFrames int            `json:"nestedStrokedFrames"`
 	Findings            map[string]int `json:"findings"` // check_design findings by kind
-	Advisory            int            `json:"advisory"` // of those, the patterns that make a design look generated
+	Advisory            int            `json:"advisory"` // findings for review in context
+	Activity            *runActivity   `json:"activity,omitempty"`
 }
 
 // measureProject takes the metrics of every design (not design system or
@@ -482,22 +526,24 @@ func hueBucket(h float64) string {
 	return fmt.Sprintf("%d-%d", b, b+30)
 }
 
-// warmNearWhite is the cream page the skills argue against: very light, with a
-// trace of yellow-orange.
+// warmNearWhite detects a very light page with a trace of yellow-orange.
 func warmNearWhite(c *colourMetric) bool {
 	return c != nil && c.Lightness > 90 && c.Chroma >= 0.004 && c.Hue >= 50 && c.Hue <= 105
 }
 
 type runSummary struct {
-	Brief     string   `json:"brief"`
-	Trial     int      `json:"trial"`
-	Exit      int      `json:"exit"`
-	PageBand  string   `json:"pageBand"`
-	AccentHue string   `json:"accentHue"`
-	Fonts     []string `json:"fonts"`
-	Findings  int      `json:"findings"`
-	Advisory  int      `json:"advisory"`
+	Brief     string       `json:"brief"`
+	Trial     int          `json:"trial"`
+	Exit      int          `json:"exit"`
+	PageBand  string       `json:"pageBand"`
+	AccentHue string       `json:"accentHue"`
+	Fonts     []string     `json:"fonts"`
+	Findings  int          `json:"findings"`
+	Advisory  int          `json:"advisory"`
+	Activity  *runActivity `json:"activity,omitempty"`
 }
+
+func (r runSummary) name() string { return fmt.Sprintf("%s-%d", r.Brief, r.Trial) }
 
 type evalSummary struct {
 	Label        string         `json:"label"`
@@ -508,8 +554,7 @@ type evalSummary struct {
 	PageBands    map[string]int `json:"pageBands"`    // runs per page-colour band
 	AccentHues   map[string]int `json:"accentHues"`   // runs per 30-degree accent hue bucket, or "none"
 	FontFamilies map[string]int `json:"fontFamilies"` // runs using each family
-	// WarmNearWhite and Inter are the shares of runs on a cream page and using
-	// Inter: the two looks the skills say an agent reaches for by default.
+	// WarmNearWhite and Inter are the shares of runs on a warm near-white page and using Inter.
 	WarmNearWhite float64 `json:"warmNearWhite"`
 	Inter         float64 `json:"inter"`
 	// Spread is the mean, over page band, accent hue and font family, of
@@ -534,7 +579,7 @@ func summarise(label string, f evalFlags, runs []runMetrics) evalSummary {
 	warm, inter := 0, 0
 	for _, m := range runs {
 		page := m.pageColour()
-		r := runSummary{Brief: m.Brief, Trial: m.Trial, Exit: m.Exit, PageBand: pageBand(page), AccentHue: "none", Fonts: m.Fonts, Advisory: m.Advisory}
+		r := runSummary{Brief: m.Brief, Trial: m.Trial, Exit: m.Exit, PageBand: pageBand(page), AccentHue: "none", Fonts: m.Fonts, Advisory: m.Advisory, Activity: m.Activity}
 		s.Advisory += m.Advisory
 		if m.Accent != nil {
 			r.AccentHue = hueBucket(m.Accent.Hue)
@@ -637,6 +682,20 @@ func (s evalSummary) markdown() string {
 	for _, r := range s.Runs {
 		fmt.Fprintf(&b, "| %s-%d | %d | %s | %s | %s | %d | %d |\n", r.Brief, r.Trial, r.Exit, r.PageBand, r.AccentHue, strings.Join(r.Fonts, ", "), r.Findings, r.Advisory)
 	}
+	fmt.Fprint(&b, "\n## Agent activity\n\n| Run | Tool calls | Input tokens | Output tokens |\n| --- | --- | --- | --- |\n")
+	for _, r := range s.Runs {
+		calls, input, output := "-", "-", "-"
+		if a := r.Activity; a != nil {
+			calls = strconv.Itoa(a.ToolCalls)
+			if a.Usage.InputTokens > 0 {
+				input = strconv.FormatInt(a.Usage.InputTokens, 10)
+			}
+			if a.Usage.OutputTokens > 0 {
+				output = strconv.FormatInt(a.Usage.OutputTokens, 10)
+			}
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", r.name(), calls, input, output)
+	}
 	return b.String()
 }
 
@@ -648,6 +707,14 @@ func readSummary(dir string) (evalSummary, error) {
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return s, fmt.Errorf("%s: %w", dir, err)
+	}
+	seen := map[string]bool{}
+	for _, r := range s.Runs {
+		key := r.name()
+		if !briefID.MatchString(r.Brief) || r.Trial < 1 || seen[key] {
+			return s, fmt.Errorf("%s: invalid or duplicate run %q", dir, r.name())
+		}
+		seen[key] = true
 	}
 	return s, nil
 }
