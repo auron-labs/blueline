@@ -12,8 +12,13 @@ The other files say how to build layers. This one says what makes a screen read 
 - **Know the field.** On a product's first screens, read its entry in `domains.md`: the objects the screens are built around, what its users look for, and the look its category ships by habit.
 - **Name the screen's job.** Who is here, what did they come to do, and what is the one thing this screen is about? That decides what leads. Name the object too: the invoice, the route, the queue, the recipe. A screen built around its product's own object cannot be moved to another product; a screen built from generic modules can.
 - **Settle the look before the first layer.** Inherit the system’s guidance, tokens, type and components, including when its `overview` is empty. Match the surrounding screens in an existing design. Read `direction.md` when the brief genuinely leaves the look open. When the request names a style, read `styles.md`.
-- **Build structure first.** Regions and what leads, then spacing, then colour and type, then the states. A new palette on a wrong structure is still wrong.
 - **Be familiar first.** Someone who uses products of this kind should know where everything is at once. Take navigation and controls from the platform and the system, and make the screen distinct through type, colour and one considered detail, not through a reinvented control.
+
+## Plan the composition
+
+Before drawing, make a few decisions in your reasoning. Name the person, the object and the task. Decide what they should notice first, how the main regions divide the screen and which edges they share. Establish a density and rhythm for repeated information and space between groups. Choose representative content, a distinctive treatment that serves the product, and what to omit. For an incident queue, the active incident might take two thirds of the working area, with a compact list aligned beside it and a restrained severity treatment. Its title and timeline can carry the hierarchy with no greeting or unrelated charts.
+
+Lay out the regions and primary object first, then give the screen enough real content, type and colour to judge. Keep this plan internal. For a small edit, inspect the affected layer and make the edit directly.
 
 ## Hierarchy
 
@@ -89,7 +94,9 @@ The quiet defaults, which read as tasteful and are just as generic:
 
 ## Before you call it done
 
-Look at each screen with `get_screenshot {nodeId}` at a scale where its text can be read, and answer every line from what the image shows. Fix the actual problems you can see in the render, then look again.
+For substantial work, build a representative screen before extending its treatment to other screens or states. Run `check_design {filePath}` and inspect `get_screenshot {filePath, nodeId}`. Judge the whole composition first. Adjust the dominant region, proportions, edges, spacing or content while the changes are still local. Check the corrected result before propagating the pattern, then continue with the rest of the request.
+
+Before saving, review all changed screens individually and the related screens together for a flow. Look at the whole screen for composition, use a readable scale for type and content, and crop to inspect a detail when needed. Check adjacent screens for shared edges, navigation and continuity. Fix issues in scope, then look again.
 
 1. **Squint.** With the detail gone, are the leading element, the next one and the main groups still found in that order? Equal weight everywhere means nothing was decided.
 2. **Cover the name.** Could this screen belong to a bank, a fitness app and a to-do list equally well? Then it is the default, however clean it looks. Could its main object be moved into another product without being wrong? Then it is too generic.

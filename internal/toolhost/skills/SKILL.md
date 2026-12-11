@@ -19,7 +19,7 @@ A question about a design needs only the calls that answer it. For a change:
 2. New screens go as frames in the design for their feature area; create a design with `create_design` only for a new area or when asked for a separate file (`projects.md`).
 3. With a design system attached, read it once with `get_style {name:"document", filePath}`: its token references, text styles and components. Designs made with `create_design {designSystem}` for the same system share its alias, so one read covers them.
 4. Before composing a new screen or reworking one, read `craft.md` and the file it names for the screen's platform. A detailed request does not replace them: it says what the screen holds, and they say how to arrange it. `craft.md` then routes by what you are building: `screens.md` for a screen people work in, `landing.md` for a landing page, `domains.md` for the product's field, `direction.md` when the look is yours to choose, `styles.md` when a style is named, `charts.md` for charts and figures. Read the ones that apply then, before the first layer; they are short, and together they are what keeps the result from looking like every other generated screen. Then build with `execute`. Before changing an existing design, look at it: `doc.tree` outlines its layers and `get_screenshot` shows it.
-5. Check, fix and save as above.
+5. Use the composition and render loop in `craft.md` for substantial design work. Check the first representative screen before extending its treatment. Check the finished work and save.
 
 ## Which file to read
 
