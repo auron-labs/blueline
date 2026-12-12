@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo/onevra/components"
-	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
@@ -31,11 +30,13 @@ type catalogueState struct {
 	initialized                                   bool
 	revealNotes                                   bool
 	picking                                       string // key of the token value whose colour picker is open
+	agentOpen                                     bool
+	focusSearch                                   bool // the search field is to take the focus and select the query
 }
 
 type catalogueDraft struct{ value, source, err string }
 
-var catalogueSections = []string{"Overview", "Colors", "Typography", "Spacing and shape", "Components"}
+var catalogueSections = []string{"Overview", "Colours", "Typography", "Spacing and shape", "Components"}
 
 // catalogueSectionNames adds the token contract for a component library.
 func (a *editorApp) catalogueSectionNames() []string {
@@ -43,20 +44,6 @@ func (a *editorApp) catalogueSectionNames() []string {
 		return catalogueSections
 	}
 	return append(slices.Clone(catalogueSections), "Contract")
-}
-
-func (a *editorApp) systemViewSwitch() {
-	p := appPalette()
-	ui.Row().Key("system-switch").Style(s.Width(s.Fill), s.Height(48), s.Padding(0, 16), s.Gap(12), s.Align(s.Center), s.Background(p.panel), s.BorderWidth(1), s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.border)).Children(func() {
-		components.Tabs(bound(func() int { return a.catalogue.view }, func(v int) { a.catalogue.view = v }), components.TabsSegmented, "Design system", "Canvas")
-		ui.Spacer().Style(s.Grow(1))
-		components.Button("Import tokens", components.ButtonGhost).OnClick(a.chooseTokenImport)
-		components.Button("Export tokens", components.ButtonGhost).OnClick(a.beginTokenExport)
-		ui.Show(live(func() bool { return a.catalogue.view == 0 }), func() {
-			components.IconButton(lucide.Undo2(), "Undo", components.IconButtonPlain).Disabled(live(func() bool { return a.cv.WS.UndoLabel() == "" })).OnClick(func() { a.cv.WS.Undo() })
-			components.IconButton(lucide.Redo2(), "Redo", components.IconButtonPlain).Disabled(live(func() bool { return a.cv.WS.RedoLabel() == "" })).OnClick(func() { a.cv.WS.Redo() })
-		})
-	})
 }
 
 func (a *editorApp) catalogueTheme() ble.Theme {
@@ -78,101 +65,27 @@ func (a *editorApp) catalogueTheme() ble.Theme {
 	return theme
 }
 
-// choiceButton is a button that looks chosen while selected holds.
-func choiceButton(selected func() bool, button func(variant components.ButtonVariant) ui.Element) {
-	ui.Show(live(selected), func() { button(components.ButtonSecondary) }, func() { button(components.ButtonGhost) })
-}
-
-func (a *editorApp) designSystemView() {
-	p := appPalette()
-	if !a.catalogue.initialized {
-		if a.catalogue.newType == "" {
-			a.catalogue.newType = "number"
-		}
-		if a.catalogue.newAxis == "" {
-			a.catalogue.newAxis = "mode"
-		}
-		if a.catalogue.newStyle == "" {
-			a.catalogue.newStyle = "body"
-		}
-		if a.catalogue.surface == "" {
-			a.catalogue.surface = "Auto"
-		}
-		a.catalogue.initialized = true
-	}
-	if a.catalogue.section == "" {
-		a.catalogue.section = "Overview"
-	}
-	ui.Column().Key("catalogue-sidebar").Style(s.Width(240), s.Height(s.Fill), s.Background(p.panel), s.BorderWidth(1), s.BorderWidth(0, 1, 0, 0), s.BorderColor(p.border)).Children(func() {
-		ui.Row().Style(s.Padding(8, 12), s.Gap(4)).Children(func() {
-			for _, tab := range []string{"Catalogue", "Agent"} {
-				choiceButton(func() bool { return a.sidebarTab == tab || tab == "Catalogue" && a.sidebarTab != "Agent" }, func(variant components.ButtonVariant) ui.Element {
-					return components.Button(tab, variant).OnClick(func() { a.sidebarTab = tab })
-				})
-			}
-		})
-		ui.Show(live(func() bool { return a.sidebarTab == "Agent" }), a.agentView, func() {
-			ui.ScrollView().Key("catalogue-navigation").Style(s.Grow(1), s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
-				components.TextBox(bound(func() string { return a.catalogue.query }, func(v string) { a.catalogue.query = v }), components.TextBoxOptions{LeadingIcon: lucide.Search()}).Label("Search design system").Placeholder("Search names, groups, notes").Style(s.Width(s.Fill), s.MinWidth(0))
-				components.Text("Design system").Style(s.FontSize(10), s.TextColor(p.muted), s.Margin(12, 0, 4))
-				ui.DynamicOn(live(func() string { return strings.Join(a.catalogueSectionNames(), ",") }), func(string) {
-					for _, section := range a.catalogueSectionNames() {
-						choiceButton(func() bool { return a.catalogue.section == section }, func(variant components.ButtonVariant) ui.Element {
-							return components.Button(section, variant).Style(s.Width(s.Fill), s.Justify(s.Start)).OnClick(func() { a.catalogue.section = section; a.catalogue.query = ""; a.catalogue.details = "" })
-						})
-					}
-				})
-				components.Text("Edit tokens here. Create component artwork in Canvas.").Style(s.TextColor(p.muted), s.Margin(16, 0))
-			})
-		})
-	})
-	ui.Column().Key("catalogue-main").Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.BorderWidth(1), s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.border), s.Padding(24, 28, 16)).Children(func() {
-			ui.Text(live(func() string { return a.cv.Doc.DesignSystem().Title })).Style(s.FontSize(24), s.FontWeight(s.Bold))
-			a.previewControls()
-		})
-		ui.DynamicOn(live(func() string { return a.catalogue.section }), func(string) {
-			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.Padding(24, 28), s.Gap(24)).Children(func() {
-				ui.DynamicOn(live(a.catalogueLayout), func(string) { a.catalogueContent() })
-			})
-		})
-	})
-}
-
 func (a *editorApp) catalogueContent() {
-	p := appPalette()
-	if a.catalogue.query != "" {
-		components.Text("Search results for \u201c"+a.catalogue.query+"\u201d").Style(s.FontSize(16), s.FontWeight(s.Bold))
+	if a.searching() {
+		a.catalogueResults()
+		return
 	}
-	matches := 0
-	for _, section := range a.catalogueSectionNames() {
-		if a.catalogue.query == "" && a.catalogue.section != section {
-			continue
+	ui.Column().Key("content-"+a.catalogue.section).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(14)).Children(func() {
+		switch a.catalogue.section {
+		case "Overview":
+			a.catalogueOverview()
+		case "Colours":
+			a.catalogueTokens(true)
+		case "Typography":
+			a.catalogueTypography()
+		case "Spacing and shape":
+			a.catalogueTokens(false)
+		case "Components":
+			a.catalogueComponents()
+		case "Contract":
+			a.catalogueContract()
 		}
-		if a.catalogue.query != "" && !a.catalogueSectionMatches(section) {
-			continue
-		}
-		matches++
-		ui.Column().Key("content-"+section).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(14)).Children(func() {
-			switch section {
-			case "Overview":
-				a.catalogueOverview()
-			case "Colors":
-				a.catalogueTokens(true)
-			case "Typography":
-				a.catalogueTypography()
-			case "Spacing and shape":
-				a.catalogueTokens(false)
-			case "Components":
-				a.catalogueComponents()
-			case "Contract":
-				a.catalogueContract()
-			}
-		})
-	}
-	if matches == 0 {
-		components.Text("No matching names, groups or usage notes.").Style(s.TextColor(p.muted))
-	}
+	})
 }
 
 // catalogueLayout identifies what the catalogue's content shows, apart from the
@@ -187,87 +100,79 @@ func (a *editorApp) catalogueLayout() string {
 	}
 	cat := &a.catalogue
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s|%s|%s|%s|%v|%v|%+v\n", cat.section, cat.query, cat.details, a.catalogueMatrixAxis(), a.catalogueTheme(), d.Themes, cat.prompt)
-	for _, section := range a.catalogueSectionNames() {
-		fmt.Fprintf(&b, "s:%s:%t\n", section, a.catalogueSectionMatches(section))
+	if a.searching() {
+		b.WriteString(cat.query)
+		for _, section := range a.catalogueSectionNames() {
+			fmt.Fprintf(&b, "|%s%q", section, a.catalogueMatches(section))
+		}
+		return b.String()
 	}
+	fmt.Fprintf(&b, "%s|%s|%s|%v|%v|%+v\n", cat.section, cat.details, a.catalogueMatrixAxis(), a.catalogueTheme(), d.Themes, cat.prompt)
 	for _, name := range slices.Sorted(maps.Keys(d.Variables)) {
 		if variable := d.Variables[name]; variable != nil {
-			meta := system.Tokens[name]
-			fmt.Fprintf(&b, "v:%s:%s:%s:%t\n", name, variable.Type, meta.RenamedTo, a.matches(name, meta.Group, meta.Description))
+			fmt.Fprintf(&b, "v:%s:%s:%s\n", name, variable.Type, system.Tokens[name].RenamedTo)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(system.TextStyles)) {
-		style := system.TextStyles[name]
-		fmt.Fprintf(&b, "t:%s:%v:%t\n", name, style.Properties, a.matches(name, style.Group, style.Description))
+		fmt.Fprintf(&b, "t:%s:%v\n", name, system.TextStyles[name].Properties)
 	}
 	for _, node := range d.Components() {
-		meta := system.Components[node.ID]
-		fmt.Fprintf(&b, "c:%s:%s:%t\n", node.ID, node.Label(), a.matches(node.Label(), node.ID, meta.Group, meta.Description))
+		fmt.Fprintf(&b, "c:%s:%s\n", node.ID, node.Label())
 	}
 	if lib := d.ComponentLibrary(); lib != nil {
 		for _, token := range lib.Contract {
-			fmt.Fprintf(&b, "k:%s:%s:%t\n", token.Name, token.Type, a.matches(token.Name, token.Type, token.Description))
+			fmt.Fprintf(&b, "k:%s:%s\n", token.Name, token.Type)
 		}
 	}
 	return b.String()
 }
 
-func (a *editorApp) catalogueSectionMatches(section string) bool {
-	system := a.cv.Doc.DesignSystem()
-	switch section {
-	case "Overview":
-		return a.matches(system.Title, system.Overview, section)
-	case "Colors":
-		return len(a.tokenNames(true)) > 0
-	case "Spacing and shape":
-		return len(a.tokenNames(false)) > 0
-	case "Typography":
-		for name, style := range system.TextStyles {
-			if a.matches(name, style.Group, style.Description) {
-				return true
-			}
+// previewControls choose how the catalogue previews the system: a mode on each
+// of axes, and whatever more adds.
+func (a *editorApp) previewControls(axes []string, more func()) {
+	ui.Row().Key("preview-controls").Style(s.Gap(10), s.Align(s.End), s.Wrap(true)).Children(func() {
+		components.Text("Preview").Style(s.TextColor(appPalette().muted))
+		for _, axis := range axes {
+			a.captionedSelect(axis, "Preview "+axis, func() string { return a.catalogueTheme()[axis] }, a.cv.Doc.Themes[axis], func(value string) { a.catalogue.preview[axis] = value })
 		}
-	case "Contract":
-		for _, token := range a.cv.Doc.ComponentLibrary().Contract {
-			if a.matches(token.Name, token.Type, token.Description) {
-				return true
-			}
+		if more != nil {
+			more()
 		}
-	case "Components":
-		for _, node := range a.cv.Doc.Components() {
-			notes := system.Components[node.ID]
-			if a.matches(node.Label(), node.ID, notes.Group, notes.Description) {
-				return true
-			}
-		}
-	}
-	return false
+	})
 }
 
-func (a *editorApp) previewControls() {
-	muted := appPalette().muted
-	ui.DynamicOn(live(func() string { return fmt.Sprint(a.cv.Doc.Themes) }), func(string) {
-		ui.Row().Key("preview-controls").Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.Wrap(true)).Children(func() {
-			components.Text("Preview").Style(s.TextColor(muted))
-			axes := slices.Sorted(maps.Keys(a.cv.Doc.Themes))
-			if len(axes) > 1 {
-				ui.Column().Key("matrix-axis").Style(s.Gap(3)).Children(func() {
-					components.Text("Table columns").Style(s.FontSize(10), s.TextColor(muted))
-					a.catalogueSelect("Table axis", a.catalogueMatrixAxis, axes, func(value string) { a.catalogue.matrixAxis = value })
-				})
-			}
-			for _, axis := range axes {
-				ui.Column().Key("preview-" + axis).Style(s.Gap(3)).Children(func() {
-					components.Text(axis).Style(s.FontSize(10), s.TextColor(muted))
-					a.catalogueSelect("Preview "+axis, func() string { return a.catalogueTheme()[axis] }, a.cv.Doc.Themes[axis], func(value string) { a.catalogue.preview[axis] = value })
-				})
-			}
-			ui.Column().Key("preview-surface").Style(s.Gap(3)).Children(func() {
-				components.Text("Surface").Style(s.FontSize(10), s.TextColor(muted))
-				a.catalogueSelect("Preview surface", func() string { return a.catalogue.surface }, []string{"Auto", "Light", "Dark"}, func(value string) { a.catalogue.surface = value })
-			})
-		})
+func (a *editorApp) captionedSelect(caption, label string, value func() string, options []string, set func(string)) {
+	ui.Column().Key(label).Style(s.Gap(3)).Children(func() {
+		components.Text(caption).Style(s.FontSize(10), s.TextColor(appPalette().muted))
+		a.catalogueSelect(label, value, options, set)
+	})
+}
+
+// modeControls choose the preview mode where the system has any.
+func (a *editorApp) modeControls() {
+	if len(a.cv.Doc.Themes) > 0 {
+		a.previewControls(slices.Sorted(maps.Keys(a.cv.Doc.Themes)), nil)
+	}
+}
+
+// artworkControls choose the modes and surface behind native previews.
+func (a *editorApp) artworkControls() {
+	a.previewControls(slices.Sorted(maps.Keys(a.cv.Doc.Themes)), func() {
+		a.captionedSelect("Surface", "Preview surface", func() string { return a.catalogue.surface }, []string{"Auto", "Light", "Dark"}, func(value string) { a.catalogue.surface = value })
+	})
+}
+
+// tableControls choose, for a system with several axes, the one the token
+// tables give a column per mode, and the modes of the others.
+func (a *editorApp) tableControls() {
+	axes := slices.Sorted(maps.Keys(a.cv.Doc.Themes))
+	if len(axes) < 2 {
+		return
+	}
+	column := a.catalogueMatrixAxis()
+	others := slices.DeleteFunc(slices.Clone(axes), func(axis string) bool { return axis == column })
+	a.previewControls(others, func() {
+		a.captionedSelect("Table columns", "Table axis", a.catalogueMatrixAxis, axes, func(value string) { a.catalogue.matrixAxis = value })
 	})
 }
 
@@ -295,11 +200,16 @@ func (a *editorApp) matches(values ...string) bool {
 	return strings.Contains(strings.ToLower(strings.Join(values, " ")), strings.ToLower(strings.TrimSpace(a.catalogue.query)))
 }
 
-func (a *editorApp) catalogueHeading(title, description string) {
-	components.Text(title).Style(s.FontSize(20), s.FontWeight(s.Bold))
-	if description != "" {
-		components.Text(description).Style(s.TextColor(appPalette().muted))
-	}
+func (a *editorApp) catalogueHeading(title, description string, controls func()) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.End), s.Wrap(true)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(240), s.Gap(4)).Children(func() {
+			components.Text(title).Style(s.FontSize(18), s.FontWeight(s.Bold))
+			components.Text(description).Style(s.TextColor(appPalette().muted))
+		})
+		if controls != nil {
+			controls()
+		}
+	})
 }
 
 func (a *editorApp) catalogueEdit(label, key string, mutate func(*ble.Document) error) error {
@@ -388,13 +298,9 @@ func (a *editorApp) catalogueField(key, label string, source func() string, mult
 }
 
 func (a *editorApp) catalogueOverview() {
-	system := a.cv.Doc.DesignSystem()
-	if !a.matches(system.Title, system.Overview, "Overview") {
-		return
-	}
 	title := func() string { return a.cv.Doc.DesignSystem().Title }
 	overview := func() string { return a.cv.Doc.DesignSystem().Overview }
-	a.catalogueHeading("Overview", "Brand guidance for people and the Agent. Changes save with this library.")
+	a.catalogueHeading("Overview", "Brand guidance for people and the Agent. Changes save with this library.", nil)
 	components.Text("Title").Style(s.FontWeight(s.Bold))
 	a.catalogueField("system-title", "System title", title, false, commitOnChange, func(value string) error {
 		return a.catalogueEdit("Edit system title", "title", func(d *ble.Document) error { d.DesignSystem().Title = value; return nil })
@@ -404,7 +310,7 @@ func (a *editorApp) catalogueOverview() {
 	a.catalogueField("system-overview", "Brand guidance", overview, true, commitOnChange, func(value string) error {
 		return a.catalogueEdit("Edit brand guidance", "overview", func(d *ble.Document) error { d.DesignSystem().Overview = value; return nil })
 	})
-	a.catalogueHeading("Modes", "Copy a mode to start with its values. The first mode on each axis is the saved default.")
+	a.catalogueHeading("Modes", "Copy a mode to start with its values. The first mode on each axis is the saved default.", a.modeControls)
 	a.modeAuthoring()
 }
 
@@ -487,14 +393,14 @@ func (a *editorApp) tokenNames(colors bool) []string {
 func (a *editorApp) catalogueTokens(colors bool) {
 	title, description := "Spacing and shape", "Numeric tokens and shared values. Bars show spacing; rounded tiles show radius tokens."
 	if colors {
-		title, description = "Colors", "Compare mode values. Aliases stay linked; resolved colors appear beside each value."
+		title, description = "Colours", "Each mode side by side. Linked values show the colour they resolve to."
 	}
-	a.catalogueHeading(title, description)
+	a.catalogueHeading(title, description, a.tableControls)
 	a.addTokenControls(colors)
 	a.tokenPromptView()
 	names := a.tokenNames(colors)
 	if len(names) == 0 {
-		components.Text("No matching tokens. Add a token or change your search.").Style(s.TextColor(appPalette().muted))
+		components.Text("No tokens yet. Add a token.").Style(s.TextColor(appPalette().muted))
 		return
 	}
 	d := a.cv.Doc
@@ -809,7 +715,7 @@ func (a *editorApp) tokenMetadataFields(name string) {
 }
 
 func (a *editorApp) catalogueTypography() {
-	a.catalogueHeading("Typography", "Native specimens use the same fonts and measurement as Canvas. Edit linked token values below each specimen.")
+	a.catalogueHeading("Typography", "Native specimens use the same fonts and measurement as Canvas. Edit linked token values below each specimen.", a.artworkControls)
 	ui.Row().Key("add-style").Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 		components.TextBox(bound(func() string { return a.catalogue.newStyle }, func(v string) { a.catalogue.newStyle = v }), components.TextBoxOptions{}).Label("New text style name").Style(s.Width(180))
 		components.Button("Add text style", components.ButtonSecondary).OnClick(func() {
@@ -819,18 +725,11 @@ func (a *editorApp) catalogueTypography() {
 	d := a.cv.Doc
 	theme := a.catalogueTheme()
 	system := d.DesignSystem()
-	styles := func() []string {
-		names := slices.DeleteFunc(slices.Sorted(maps.Keys(a.cv.Doc.DesignSystem().TextStyles)), func(name string) bool {
-			style := a.cv.Doc.DesignSystem().TextStyles[name]
-			return !a.matches(name, style.Group, style.Description)
-		})
-		return names
-	}
-	if len(styles()) == 0 {
-		components.Text("No matching text styles. Add a style to create its linked tokens.").Style(s.TextColor(appPalette().muted))
+	if len(a.textStyleNames()) == 0 {
+		components.Text("No text styles yet. Add a style to create its linked tokens.").Style(s.TextColor(appPalette().muted))
 		return
 	}
-	groupedCards(styles, func(name string) string { return a.cv.Doc.DesignSystem().TextStyles[name].Group }, func(name string) {
+	groupedCards(a.textStyleNames, func(name string) string { return a.cv.Doc.DesignSystem().TextStyles[name].Group }, func(name string) {
 		style := system.TextStyles[name]
 		ui.Column().Key("style-"+name).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10), s.Padding(16), s.Background(appPalette().panel), s.Radius(8), s.BorderWidth(1), s.BorderColor(appPalette().border)).Children(func() {
 			components.Text(name).Style(s.FontSize(16), s.FontWeight(s.Bold))
@@ -876,6 +775,26 @@ func (a *editorApp) catalogueTypography() {
 			})
 		})
 	})
+}
+
+// textStyleNames are the text styles the search finds.
+func (a *editorApp) textStyleNames() []string {
+	styles := a.cv.Doc.DesignSystem().TextStyles
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(styles)), func(name string) bool {
+		return !a.matches(name, styles[name].Group, styles[name].Description)
+	})
+}
+
+// componentIDs are the components the search finds.
+func (a *editorApp) componentIDs() []string {
+	var ids []string
+	for _, component := range a.cv.Doc.Components() {
+		metadata := a.cv.Doc.DesignSystem().Components[component.ID]
+		if a.matches(component.Label(), component.ID, metadata.Group, metadata.Description) {
+			ids = append(ids, component.ID)
+		}
+	}
+	return ids
 }
 
 // groupedCards lists the cards of names, in order of their group, each group's
@@ -957,24 +876,14 @@ func (a *editorApp) catalogueNotes(key string, get func(*ble.Document) (group, n
 }
 
 func (a *editorApp) catalogueComponents() {
-	a.catalogueHeading("Components", "Live native artwork. Group reusable variants together; Edit source opens the same definition in Canvas.")
+	a.catalogueHeading("Components", "Live native artwork. Group reusable variants together; Edit source opens the same definition in Canvas.", a.artworkControls)
 	components.Button("Create component in Canvas", components.ButtonSecondary).OnClick(func() { a.catalogue.view = 1; a.sidebarTab = "Layers"; a.cv.showInspector = true })
 	d := a.cv.Doc
-	matching := func() []string {
-		var ids []string
-		for _, component := range a.cv.Doc.Components() {
-			metadata := a.cv.Doc.DesignSystem().Components[component.ID]
-			if a.matches(component.Label(), component.ID, metadata.Group, metadata.Description) {
-				ids = append(ids, component.ID)
-			}
-		}
-		return ids
-	}
-	if len(matching()) == 0 {
-		components.Text("No matching components. Create artwork in Canvas, select it, then choose Create component.").Style(s.TextColor(appPalette().muted))
+	if len(a.componentIDs()) == 0 {
+		components.Text("No components yet. Create artwork in Canvas, select it, then choose Create component.").Style(s.TextColor(appPalette().muted))
 		return
 	}
-	groupedCards(matching, func(id string) string { return a.cv.Doc.DesignSystem().Components[id].Group }, func(id string) {
+	groupedCards(a.componentIDs, func(id string) string { return a.cv.Doc.DesignSystem().Components[id].Group }, func(id string) {
 		component := d.Reusable(id)
 		ui.Column().Key("component-"+component.ID).Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(16), s.Gap(12), s.Background(appPalette().panel), s.BorderWidth(1), s.BorderColor(appPalette().border), s.Radius(8)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {

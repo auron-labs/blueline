@@ -90,8 +90,8 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 		{
 			id: "find", label: "Find…", keys: []shortcut{cmdKey(ui.KeyF)},
 			run: (*canvas).openFind,
-			// The menu takes the key over the whole window: it opens find
-			// only where a canvas shows.
+			// The menu takes the key over the whole window, so it finds in
+			// whatever the editor shows: see editorApp.openFind.
 			window: func(w *mygo.Window) {
 				if app := editorFor(w); app != nil {
 					update(w, app.openFind)

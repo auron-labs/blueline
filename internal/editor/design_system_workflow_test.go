@@ -121,7 +121,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	source.cv.systemSavedBytes, _ = os.ReadFile(systemPath)
 	beforeConsumer, _ := d.Bytes()
 	steps := s.WS.UndoDepth()
-	if err := catalogue.Click("Colors"); err != nil {
+	if err := catalogue.Click("Colours"); err != nil {
 		t.Fatal(err)
 	}
 	replaceCatalogueInput(t, catalogue, "Value palette.accent mode=Cabinet", "#A8D5BA")
@@ -171,13 +171,13 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		t.Fatal("consumer mode failed", got)
 	}
 	saveSystemUIArtifact(t, canvas, "romlin-canvas-console.png")
+	if err := catalogue.Click("Components"); err != nil {
+		t.Fatal(err)
+	}
 	if err := catalogue.Click("Preview mode"); err != nil {
 		t.Fatal(err)
 	}
 	if err := catalogue.Click("Console"); err != nil {
-		t.Fatal(err)
-	}
-	if err := catalogue.Click("Components"); err != nil {
 		t.Fatal(err)
 	}
 	saveSystemUIArtifact(t, catalogue, "romlin-components-console.png")

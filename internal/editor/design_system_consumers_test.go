@@ -132,7 +132,7 @@ func catalogueOnProject(t *testing.T, f *consumerFixture) (*editorApp, *ui.Teste
 	a := &editorApp{cv: canvasOn(f.s), doc: pathDocument{f.path}}
 	a.cv.InvalidateLayout()
 	tt := newTester(a.view, 1440, 900)
-	if err := tt.Click("Colors"); err != nil {
+	if err := tt.Click("Colours"); err != nil {
 		t.Fatal(err)
 	}
 	return a, tt

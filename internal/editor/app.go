@@ -96,20 +96,14 @@ func (a *editorApp) refresh() {
 func (a *editorApp) view() {
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(appPalette().bg)).Children(func() {
 		a.header()
-		ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
-			ui.Show(live(a.isSystem), a.systemViewSwitch)
-			ui.Row().Style(style.Grow(1)).Children(func() {
-				ui.Show(live(a.showsCatalogue), func() {
-					a.designSystemView()
-					a.statusNotice()
-				}, func() {
-					ui.Show(live(func() bool { return a.cv.showLayers }), a.sidebar)
-					// The browser covers the canvas and inspector.
-					ui.Row().Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(live(a.workMinWidth)), style.Overflow(style.Clip)).Children(func() {
-						a.canvas()
-						ui.Show(live(func() bool { return a.cv.showInspector }), a.inspector)
-						ui.Show(live(func() bool { return a.browser.open }), a.browserPane)
-					})
+		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+			ui.Show(live(a.showsCatalogue), a.designSystemView, func() {
+				ui.Show(live(func() bool { return a.cv.showLayers }), a.sidebar)
+				// The browser covers the canvas and inspector.
+				ui.Row().Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(live(a.workMinWidth)), style.Overflow(style.Clip)).Children(func() {
+					a.canvas()
+					ui.Show(live(func() bool { return a.cv.showInspector }), a.inspector)
+					ui.Show(live(func() bool { return a.browser.open }), a.browserPane)
 				})
 			})
 		})
@@ -706,10 +700,7 @@ func (a *editorApp) canvas() {
 		a.moveDialogView()
 		a.toolStrip()
 		ui.Show(live(func() bool { return a.cv.find.open }), a.findBar)
-		// ⌘F from anywhere beside the canvas, the find field included.
-		ui.DynamicOn(live(func() shortcut { return commandByID("find").shortcuts()[0] }), func(key shortcut) {
-			ui.Shortcut(key.mods, key.key, act(a.openFind))
-		})
+		a.findShortcut()
 		a.zoomControl()
 		a.statusNotice()
 		ui.DynamicOn(live(a.textEditPath), func(path string) {

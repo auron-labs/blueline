@@ -14,8 +14,7 @@ import (
 
 func (a *editorApp) catalogueContract() {
 	p := appPalette()
-	lib := a.cv.Doc.ComponentLibrary()
-	a.catalogueHeading("Contract", "Tokens this library needs from a design system. Each is a variable here; its value is the default used when no design system is bound.")
+	a.catalogueHeading("Contract", "Tokens this library needs from a design system. Each is a variable here; its value is the default used when no design system is bound.", a.modeControls)
 	ui.Row().Key("add-contract").Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		components.TextBox(bound(func() string { return a.catalogue.contractName }, func(v string) { a.catalogue.contractName = v }), components.TextBoxOptions{}).Label("New contract token name").Placeholder("token name").Style(s.Width(200))
 		a.catalogueSelect("New contract token type", func() string { return a.catalogue.newType }, ble.VariableTypes, func(value string) { a.catalogue.newType = value })
@@ -27,10 +26,7 @@ func (a *editorApp) catalogueContract() {
 			}
 		})
 	})
-	for _, token := range lib.Contract {
-		if !a.matches(token.Name, token.Type, token.Description) {
-			continue
-		}
+	for _, token := range a.contractTokens() {
 		name := token.Name
 		ui.Column().Key("contract-"+name).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(16), s.Background(p.panel), s.Radius(8), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
@@ -62,4 +58,17 @@ func (a *editorApp) catalogueContract() {
 			a.tokenValueField(name, a.catalogueTheme(), token.Type == "color")
 		})
 	}
+}
+
+// contractTokens are the contract tokens the search finds.
+func (a *editorApp) contractTokens() []ble.ContractToken {
+	var out []ble.ContractToken
+	if lib := a.cv.Doc.ComponentLibrary(); lib != nil {
+		for _, token := range lib.Contract {
+			if a.matches(token.Name, token.Type, token.Description) {
+				out = append(out, token)
+			}
+		}
+	}
+	return out
 }

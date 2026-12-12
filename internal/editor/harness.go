@@ -286,30 +286,36 @@ func HarnessMissingFont(fixtures string) (view func(), cleanup func(), err error
 }
 
 func newHarnessEditor(fixtures string) (*editorApp, func(), error) {
+	return newHarnessEditorOn(fixtures, harnessDesign)
+}
+
+// newHarnessEditorOn builds the editor on the seeded project's file named name.
+func newHarnessEditorOn(fixtures, name string) (*editorApp, func(), error) {
 	seed, cleanup, err := seedHarnessProject(fixtures)
 	if err != nil {
 		return nil, nil, err
 	}
-	f, err := os.Open(seed.design)
+	design := filepath.Join(filepath.Dir(seed.design), name)
+	f, err := os.Open(design) //nolint:gosec // G304: reads a seeded harness file
 	if err != nil {
 		cleanup()
 		return nil, nil, fmt.Errorf("open harness design: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	doc, err := ble.Parse(f, filepath.Dir(seed.design))
+	doc, err := ble.Parse(f, filepath.Dir(design))
 	if err != nil {
 		cleanup()
-		return nil, nil, fmt.Errorf("parse %s: %w", seed.design, err)
+		return nil, nil, fmt.Errorf("parse %s: %w", design, err)
 	}
 	appPrefs.Appearance = "dark"
 	a := &editorApp{
-		doc:        &harnessDocument{state: mygo.DocumentState{Name: harnessDesign, Path: seed.design}},
+		doc:        &harnessDocument{state: mygo.DocumentState{Name: name, Path: design}},
 		cv:         newCanvas(doc),
 		sidebarTab: "Layers",
 		nav: editorNavigation{
 			projects: []projects.Project{seed.project}, projectsLoaded: true,
 			current: &seed.project, designs: seed.designs,
-			path: seed.design, documentPath: seed.design,
+			path: design, documentPath: design,
 		},
 	}
 	return a, cleanup, nil

@@ -335,16 +335,31 @@ func (a *editorApp) agentView() {
 	})
 }
 
-// agentSuggestions start an empty conversation; choosing one fills the
-// composer.
-var agentSuggestions = []struct {
+// agentSuggestion is a request offered to start an empty conversation;
+// choosing one fills the composer.
+type agentSuggestion struct {
 	prompt string
 	icon   func() *ui.SVG
-}{
-	{"Design a settings screen", lucide.LayoutDashboard},
-	{"Review this design for issues", lucide.ScanSearch},
-	{"Build a design system from code", lucide.Code},
 }
+
+// agentStart is what an empty conversation shows.
+type agentStart struct {
+	title, body string
+	suggestions []agentSuggestion
+}
+
+var (
+	designStart = agentStart{"Design with your agent", "Describe what to design. Changes can be undone.", []agentSuggestion{
+		{"Design a settings screen", lucide.LayoutDashboard},
+		{"Review this design for issues", lucide.ScanSearch},
+		{"Build a design system from code", lucide.Code},
+	}}
+	systemStart = agentStart{"Edit this system with your agent", "Ask for tokens, modes or notes. You can undo.", []agentSuggestion{
+		{"Add a Light mode based on Dark", lucide.SunMoon},
+		{"Check text colours for contrast", lucide.Contrast},
+		{"Write usage notes for every token", lucide.NotebookPen},
+	}}
+)
 
 // writeMessageText puts a message on the clipboard; tests replace it. Not
 // c.WriteClipboard: on X11 that does not replace data written through
@@ -397,7 +412,7 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 	markdownOptions := a.agentMarkdownOptions()
 	ui.ScrollView().Key("agent-transcript-"+conversation.id).TrackScroll(scroll).Style(style.Grow(1), style.Width(style.Fill), style.Padding(8, 16)).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Selectable().Children(func() {
-			ui.Show(live(func() bool { return len(conversation.messages) == 0 }), func() { agentEmptyState(colors, p) })
+			ui.Show(live(func() bool { return len(conversation.messages) == 0 }), func() { agentEmptyState(colors, p, a.agentStart()) })
 			ui.DynamicOn(live(func() int { return len(conversation.messages) }), func(count int) {
 				for i := range count {
 					ui.DynamicOn(live(func() uint64 { return a.messageKey(&conversation.messages[i]) }), func(uint64) {
@@ -425,16 +440,23 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 	})
 }
 
+func (a *editorApp) agentStart() agentStart {
+	if a.isSystem() {
+		return systemStart
+	}
+	return designStart
+}
+
 // agentEmptyState is what an empty conversation shows: what the agent is for
 // and a few requests to start from.
-func agentEmptyState(colors agentPalette, p *agentPanel) {
+func agentEmptyState(colors agentPalette, p *agentPanel, start agentStart) {
 	ui.Column().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Padding(24, 8, 0)).Children(func() {
 		ui.Row().Style(style.Width(40), style.Height(40), style.Radius(10), style.Background(colors.raised), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			components.Icon(lucide.Sparkles()).Style(style.Width(20), style.Height(20), style.TextColor(colors.accent))
 		})
-		components.Text("Design with your agent").Style(style.FontWeight(500), style.FontSize(14), style.TextColor(colors.text))
-		components.Text("Describe what to design. Changes can be undone.").Style(style.FontSize(12), style.TextAlign(style.Center), style.TextColor(colors.muted))
-		for _, suggestion := range agentSuggestions {
+		components.Text(start.title).Style(style.FontWeight(500), style.FontSize(14), style.TextColor(colors.text))
+		components.Text(start.body).Style(style.FontSize(12), style.TextAlign(style.Center), style.TextColor(colors.muted))
+		for _, suggestion := range start.suggestions {
 			chip := components.Button("", components.ButtonGhost).Key("suggest-"+suggestion.prompt).Label(suggestion.prompt).Style(style.Width(style.Fill), style.Height(32), style.Padding(0, 12), style.Radius(6), style.BorderWidth(1), style.BorderColor(colors.outline), style.Justify(style.Start))
 			chip.Children(func() {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {

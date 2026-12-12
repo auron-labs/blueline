@@ -108,11 +108,22 @@ func (a *editorApp) showsCanvas() bool {
 	return !a.showsCatalogue() && !a.browser.open && !a.cv.present.active()
 }
 
-// openFind opens find where the canvas shows.
+// openFind finds in what the editor shows: it takes the focus to the design
+// system catalogue's search, or opens find on the canvas.
 func (a *editorApp) openFind() {
-	if a.showsCanvas() {
+	switch {
+	case a.showsCatalogue():
+		a.catalogue.focusSearch = true
+	case a.showsCanvas():
 		a.cv.openFind()
 	}
+}
+
+// findShortcut runs find for its key, pressed anywhere in the view it is in.
+func (a *editorApp) findShortcut() {
+	ui.DynamicOn(live(func() shortcut { return commandByID("find").shortcuts()[0] }), func(key shortcut) {
+		ui.Shortcut(key.mods, key.key, act(a.openFind))
+	})
 }
 
 // designName names the design in the find field.

@@ -125,7 +125,7 @@ func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 	if !reflect.DeepEqual(a.cv.Doc.Themes["mode"], []string{"Light"}) {
 		t.Fatal(a.cv.Doc.Themes)
 	}
-	if err := tt.Click("Colors"); err != nil {
+	if err := tt.Click("Colours"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Add token"); err != nil {
@@ -175,22 +175,25 @@ func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 	if a.cv.Doc.DesignSystem().Tokens["type.body.size"].Unit != "px" {
 		t.Fatal("missing style dimension hint")
 	}
-	if err := tt.Click("Agent"); err != nil {
+	if err := tt.Click("Toggle agent"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Design with your agent") {
+	if _, ok := tt.Find("Message to agent"); !ok {
 		t.Fatal("Agent unavailable")
 	}
 }
 
 func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 	a, tt := newCatalogueTester(t, catalogueFixture(t), 1440, 900)
-	if err := tt.Click("Colors"); err != nil {
+	if err := tt.Click("Colours"); err != nil {
 		t.Fatal(err)
 	}
 	replaceCatalogueInput(t, tt, "Value color.action.primary mode=Console", "#8844CC")
 	if got, _ := a.cv.Doc.Eval("$color.action.primary", ble.Theme{"mode": "Cabinet"}); got != "#B5A8DC" {
 		t.Fatalf("other mode overwritten: %v", got)
+	}
+	if err := tt.Click("Components"); err != nil {
+		t.Fatal(err)
 	}
 	if err := tt.Click("Preview mode"); err != nil {
 		t.Fatal(err)
@@ -209,14 +212,6 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 	}
 	if got, _ := a.cv.Doc.Eval("$color.action.primary", ble.Theme{"mode": "Console"}); got != "#B5A8DC" {
 		t.Fatal(got)
-	}
-	replaceCatalogueInput(t, tt, "Search design system", "focused task")
-	if _, ok := tt.Find("Component preview button-primary"); !ok {
-		t.Fatal("search did not find component usage notes")
-	}
-	replaceCatalogueInput(t, tt, "Search design system", "Actions")
-	if _, ok := tt.Find("Value color.action.primary mode=Console"); !ok {
-		t.Fatal("search did not find token group")
 	}
 	if err := tt.Click("Spacing and shape"); err != nil {
 		t.Fatal(err)
@@ -242,6 +237,51 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 	}
 	if a.catalogue.view != 1 || !reflect.DeepEqual(a.cv.Sel, []string{"button-primary"}) {
 		t.Fatalf("source navigation = view %d selection %v", a.catalogue.view, a.cv.Sel)
+	}
+}
+
+func TestCatalogueSearchSpansSectionsAndOpensThem(t *testing.T) {
+	a, tt := newCatalogueTester(t, catalogueFixture(t), 1440, 900)
+	tt.Key(ui.Cmd, ui.KeyF)
+	settle(tt)
+	if !tt.Focused("Search design system") {
+		t.Fatal("find did not focus the search")
+	}
+	// A token's group and a component's group, in two sections.
+	tt.Type("actions")
+	settle(tt)
+	for _, result := range []string{"Show color.action.primary", "Show button-primary"} {
+		if _, ok := tt.Find(result); !ok {
+			t.Fatalf("missing %q in %v", result, tt.Texts())
+		}
+	}
+	if _, ok := tt.Find("Show color.ink"); ok || !tt.HasText("2 matches") {
+		t.Fatalf("unmatched items listed: %v", tt.Texts())
+	}
+	if err := tt.Click("Show button-primary"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if _, ok := tt.Find("Component preview button-primary"); !ok || a.catalogue.query != "" {
+		t.Fatalf("result did not open its section: section %q, query %q", a.catalogue.section, a.catalogue.query)
+	}
+
+	// The chosen tab leaves the results too.
+	replaceCatalogueInput(t, tt, "Search design system", "ink")
+	if err := tt.Click("Components"); err != nil {
+		t.Fatal(err)
+	}
+	if a.catalogue.query != "" {
+		t.Fatalf("tab kept the search %q", a.catalogue.query)
+	}
+
+	replaceCatalogueInput(t, tt, "Search design system", "glow")
+	if err := tt.Click("Clear search"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if _, ok := tt.Find("Component preview button-primary"); !ok || a.catalogue.query != "" {
+		t.Fatalf("search not cleared: %q", a.catalogue.query)
 	}
 }
 
@@ -323,7 +363,7 @@ func TestCatalogueRenderedArtifacts(t *testing.T) {
 	settle(tt)
 	save("catalogue-source-console")
 	a.catalogue.view = 0
-	a.catalogue.section = "Colors"
+	a.catalogue.section = "Colours"
 	tt.Resize(960, 620)
 	save("catalogue-colors-minimum")
 	a.catalogue.section = "Overview"
@@ -459,7 +499,7 @@ func TestCatalogueNotesRevealedFromScrolledRows(t *testing.T) {
 		d.DesignSystem().Tokens[name] = ble.TokenMetadata{Group: "Brand"}
 	}
 	a, tt := newCatalogueTester(t, d, 1440, 900)
-	a.catalogue.section = "Colors"
+	a.catalogue.section = "Colours"
 	settle(tt)
 	tt.Scroll(pt(1000, 650), 0, 600)
 	for i := 3; i < 20; i++ {
@@ -472,7 +512,7 @@ func TestCatalogueNotesRevealedFromScrolledRows(t *testing.T) {
 			t.Fatal(err)
 		}
 		field, ok := tt.Find("Group " + name)
-		if !ok || field.H == 0 || field.Y < 200 || field.Y+field.H > 872 || !tt.Focused("Group "+name) {
+		if !ok || field.H == 0 || field.Y < 88 || field.Y+field.H > 900 || !tt.Focused("Group "+name) {
 			t.Fatalf("notes editor not revealed/focused: %+v", field)
 		}
 		return
@@ -508,7 +548,7 @@ func TestCatalogueColorEditsRefreshAllNativePreviews(t *testing.T) {
 		}
 		before[target.label] = pixels(target.label)
 	}
-	if err := tt.Click("Colors"); err != nil {
+	if err := tt.Click("Colours"); err != nil {
 		t.Fatal(err)
 	}
 	replaceCatalogueInput(t, tt, "Value color.action.primary mode=Cabinet", "#8844CC")

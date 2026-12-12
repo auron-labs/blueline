@@ -12,10 +12,17 @@ When you edit the system, every design bound to it updates.
 ## Create and use a design system
 
 1. In a project, choose **New design system**. Start it empty, or from one of the [starter looks](#starter-looks), which is copied into the project under the name you give it.
-2. In the catalogue, edit **Overview**, **Colors**, **Typography**, **Spacing and shape** and **Components**. Create reusable artwork in **Canvas**. The catalogue previews use the same renderer as the editor. Cabinet and Console are example mode names, not built-in themes.
+2. In the catalogue, edit **Overview**, **Colours**, **Typography**, **Spacing and shape** and **Components**. Create reusable artwork in **Canvas**; **Catalogue** and **Canvas** in the header switch between them. The catalogue previews use the same renderer as the editor. Cabinet and Console are example mode names, not built-in themes.
 3. Choose **New design using this system**. Or save an existing design and choose the system from the **Design system** row in **Assets**. Choosing a different system for a design moves its colours, text styles and components to the new system wherever it has the same names; anything else stays linked to the old system.
 4. In **Assets**, apply colours and text styles from **Tokens**, or use the inspector's binding picker. Click or drag a component to insert a linked instance.
 5. Switch the preview mode in the catalogue, or the canvas theme in [**Properties**](editing.md#preview-another-theme), to inspect another theme.
+
+## Find your way round the catalogue
+
+- The tabs choose a section, and show how many items each holds.
+- Search names, groups and usage notes in the field beside the tabs, or press ⌘F (Ctrl+F on Windows and Linux). It searches every section at once, and the tab counts follow. Choose a result to open its section. Escape clears the search.
+- **Preview** in **Typography** and **Components** chooses the mode and the surface behind the artwork; **Overview** and **Contract** offer the mode alone. A system with more than one mode axis also offers **Preview** above its token tables, with the axis that gets a column per mode.
+- The agent button in the header opens the [Agent panel](agent.md#design-with-a-design-system) beside the catalogue.
 
 ## Keep designs and the system in step
 

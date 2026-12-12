@@ -165,7 +165,7 @@ func (w *editorWindow) showAgent(s *workspace) {
 	for _, a := range s.editors {
 		if a.doc == s.last {
 			a.sidebarTab, a.cv.showLayers = "Agent", true
-			a.catalogue.view = 1 // a design system's catalogue has no sidebar
+			a.catalogue.agentOpen = true
 		}
 	}
 }

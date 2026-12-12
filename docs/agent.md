@@ -115,6 +115,8 @@ Remove one with × in the menu. A skill is advice to the agent, never a permissi
 
 ### Design with a design system
 
+To change a design system itself, open it and choose the agent button in the header; the panel opens beside the catalogue.
+
 Ask the agent to design with the attached system. It reads the system's tokens, modes, text styles and components, and creates new designs bound to them. Attaching a different system to an existing design is done in the interface. See [Design systems](design-systems.md).
 
 ### Design for a platform
