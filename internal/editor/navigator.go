@@ -1,0 +1,317 @@
+package editor
+
+// navigator.go: the sidebar down the window's left edge: the way home, the
+// window's projects and their designs, and Settings.
+
+import (
+	"slices"
+	"strconv"
+
+	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/icons/lucide"
+	"github.com/auron-labs/mygo/style"
+	"github.com/auron-labs/mygo/ui"
+)
+
+var navigatorSize = panelSize{def: 256, min: 200, max: 480}
+
+const navRowHeight = 28
+
+// navigatorState is the sidebar's state that is not saved.
+type navigatorState struct {
+	renaming   string // file of the design being renamed
+	renameName string
+	deleting   string // file of the design the delete confirmation is about
+}
+
+func navigatorShown() bool { return !appPrefs.NavigatorCollapsed }
+
+func setNavigatorShown(shown bool) {
+	appPrefs.NavigatorCollapsed = !shown
+	appPrefs.save()
+}
+
+// rowExpanded reports whether the project or folder row at key is open, as the
+// person left it, else byDefault.
+func rowExpanded(key string, byDefault bool) bool {
+	if open, ok := appPrefs.NavigatorRows[key]; ok {
+		return open
+	}
+	return byDefault
+}
+
+// setRowsExpanded opens or folds rows, and saves that.
+func setRowsExpanded(open bool, keys ...string) {
+	if appPrefs.NavigatorRows == nil {
+		appPrefs.NavigatorRows = map[string]bool{}
+	}
+	for _, key := range keys {
+		appPrefs.NavigatorRows[key] = open
+	}
+	appPrefs.save()
+}
+
+// showNavigatorButton brings the collapsed sidebar back, from the title bar.
+func showNavigatorButton() {
+	navButton(lucide.PanelLeft(), "Show sidebar", 28).OnClick(func() { setNavigatorShown(true) })
+}
+
+// navButton is a quiet icon button of the sidebar, size square.
+func navButton(icon *ui.SVG, label string, size float32) ui.Element {
+	return components.IconButton(icon, label, components.IconButtonPlain).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Padding(0), style.Radius(6), style.TextColor(appPalette().tertiary))
+}
+
+func navIcon(icon *ui.SVG, size float32) ui.Element {
+	return components.Icon(icon).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.TextColor(appPalette().tertiary))
+}
+
+// navCaption is the small grey text of the sidebar.
+func navCaption(text string) {
+	components.Text(text).Style(style.FontSize(12), style.TextColor(appPalette().tertiary), style.SingleLine(true), style.NoShrink(true))
+}
+
+// navRowButton is the face of a row, raised while selected and under the
+// pointer.
+func navRowButton(label string) ui.Element {
+	p := appPalette()
+	return components.Button("", components.ButtonGhost).Label(label).
+		Style(style.Width(style.Fill), style.Height(navRowHeight), style.Padding(0, 8), style.Radius(6), style.Justify(style.Start), style.TextAlign(style.Start),
+			style.GroupHover(style.Background(p.raised)), style.Checked(style.Background(p.raised), style.TextColor(p.text)))
+}
+
+// navContent lays out what a row's button holds.
+func navContent(content func()) {
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(content)
+}
+
+// navLink is one of the sidebar's fixed rows: Home and Settings.
+func navLink(icon *ui.SVG, label string, selected func() bool, open func()) {
+	p := appPalette()
+	chosen := live(selected)
+	ui.Row().Style(style.Width(style.Fill)).Group().Children(func() {
+		navRowButton(label).Selected(chosen).OnClick(open).Children(func() {
+			navContent(func() {
+				navIcon(icon, 16).Style(style.When(chosen, style.TextColor(p.text)))
+				components.Text(label).Style(style.FontSize(13), style.TextColor(p.muted), style.When(chosen, style.TextColor(p.text), style.FontWeight(500)), style.SingleLine(true))
+			})
+		})
+	})
+}
+
+// navigator is the sidebar.
+func (w *editorWindow) navigator() {
+	p := appPalette()
+	ui.Column().Label("Sidebar").Style(style.Width(live(func() float32 { return navigatorSize.width(appPrefs.NavigatorWidth) })), style.Height(style.Fill), style.MinWidth(navigatorSize.min), style.Background(p.bg), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border)).Children(func() {
+		resizeHandle("navigator-resize", "Resize sidebar", navigatorSize, &appPrefs.NavigatorWidth, true, nil)
+		ui.Row().Style(style.Width(style.Fill), style.Height(titleBarHeight), style.NoShrink(true), style.Padding(0, 8, 0, 12), style.Align(style.Center)).DragWindow().Children(func() {
+			ui.Spacer().Style(style.Grow(1), style.Height(style.Fill)).DragWindow()
+			navButton(lucide.PanelLeft(), "Hide sidebar", 28).OnClick(func() { setNavigatorShown(false) })
+		})
+		navigatorSearch()
+		ui.Column().Style(style.Width(style.Fill), style.Padding(8, 8, 0)).Children(func() {
+			navLink(lucide.House(), "Home", func() bool { return w.editor() == nil && !w.settings }, w.showHome)
+			ui.Row().Style(style.Width(style.Fill), style.Height(navRowHeight), style.Margin(16, 0, 2), style.Padding(0, 8), style.Align(style.Center)).Children(func() {
+				navCaption("Projects")
+				ui.Spacer().Style(style.Grow(1))
+				if !inBrowser {
+					navButton(lucide.Plus(), "Open project", 20).OnClick(w.addProject)
+				}
+			})
+		})
+		w.navigatorTree()
+		ui.Column().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(8), style.BorderWidth(1, 0, 0, 0), style.BorderColor(p.border)).Children(func() {
+			navLink(lucide.Settings(), "Settings", func() bool { return w.editor() == nil && w.settings }, w.showSettings)
+		})
+	})
+}
+
+func navigatorSearch() {
+	p := appPalette()
+	ui.Column().Style(style.Width(style.Fill), style.Padding(4, 8)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Padding(0, 8), style.Gap(8), style.Align(style.Center), style.Radius(6), style.Background(p.raised)).Children(func() {
+			navIcon(lucide.Search(), 14)
+			components.Text("Search").Style(style.FontSize(13), style.TextColor(p.tertiary), style.Grow(1))
+			navCaption(shortcutHint() + "K")
+		})
+	})
+}
+
+// navigatorTree is the projects and their designs. Only the rows in view are
+// built.
+func (w *editorWindow) navigatorTree() {
+	rows := ui.NewMemoFunc(live(func() []navRow { return navigatorRows(w.spaces, rowExpanded) }), slices.Equal[[]navRow])
+	list := ui.List(rows, func(r navRow) string { return r.key }, func(r navRow, _ ui.ListRow) { w.navigatorRow(r) }).
+		Label("Projects").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(0, 8, 8), style.Gap(2))
+	// A design that comes into view shows in the tree.
+	ui.Watch(live(w.editor), func(app, _ *editorApp) {
+		if app == nil || app.space == nil {
+			return
+		}
+		// The project's row is open by default, its folders' are folded.
+		folded := slices.DeleteFunc(app.space.revealKeys(app), func(key string) bool { return rowExpanded(key, key == app.space.key) })
+		if len(folded) > 0 {
+			setRowsExpanded(true, folded...)
+			changed()
+			ui.Flush()
+		}
+		if i := slices.IndexFunc(rows.Peek(), func(r navRow) bool { return r.app == app }); i >= 0 {
+			list.Reveal(i, 0, navRowHeight)
+		}
+	})
+}
+
+func (w *editorWindow) navigatorRow(r navRow) {
+	switch r.kind {
+	case navProject:
+		w.navigatorProjectRow(r)
+	case navFolder:
+		navigatorFolderRow(r)
+	case navGap:
+		ui.Box().Style(style.Width(style.Fill), style.Height(8))
+	case navNote:
+		components.Text(r.name).Tooltip(r.name).Style(style.Width(style.Fill), style.Padding(4, 8, 4, 28), style.FontSize(12), style.TextColor(appPalette().tertiary), style.SingleLine(true))
+	case navDesign, navSystem:
+		w.navigatorDesignRow(r)
+	}
+}
+
+func navChevron(open bool) {
+	if open {
+		navIcon(lucide.ChevronDown(), 14)
+		return
+	}
+	navIcon(lucide.ChevronRight(), 14)
+}
+
+// navIndent is the room before a row at depth.
+func navIndent(depth int) {
+	if depth > 0 {
+		// The gap after it is part of the indent.
+		ui.Box().Style(style.Width(float32(20*depth)-6), style.NoShrink(true))
+	}
+}
+
+func navigatorFolderRow(r navRow) {
+	p := appPalette()
+	icon := lucide.Folder()
+	if r.open {
+		icon = lucide.FolderOpen()
+	}
+	ui.Row().Style(style.Width(style.Fill)).Group().Children(func() {
+		navRowButton("Folder " + r.name).Expanded(r.open).OnClick(func() { setRowsExpanded(!r.open, r.key) }).Children(func() {
+			navContent(func() {
+				navIndent(r.depth)
+				navChevron(r.open)
+				navIcon(icon, 16)
+				components.Text(r.name).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+				navCaption(strconv.Itoa(r.count))
+			})
+		})
+	})
+}
+
+// navigatorDesignRow is a design or design system. Clicking it shows it,
+// opening it when it is not; double-clicking it renames its file.
+func (w *editorWindow) navigatorDesignRow(r navRow) {
+	p := appPalette()
+	selected := live(func() bool { return r.app != nil && w.editor() == r.app })
+	ink := func() style.Color {
+		if selected() {
+			return p.text
+		}
+		return p.muted
+	}
+	icon := lucide.LayoutTemplate()
+	if r.kind == navSystem {
+		icon = lucide.SwatchBook()
+	}
+	row := ui.Row().Style(style.Width(style.Fill)).Group()
+	row.ContextMenu(func(m *ui.Menu) { w.designMenu(m, r) })
+	row.Children(func() {
+		button := navRowButton(r.name).Selected(selected).Tooltip(r.path)
+		button.OnClick(func() { w.showDesign(r.space, r.app, r.path) })
+		button.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerPress && ev.Clicks == 2 {
+				w.startRename(r)
+			}
+		})
+		button.Children(func() {
+			navContent(func() {
+				navIndent(r.depth)
+				if r.depth <= 1 {
+					ui.Box().Style(style.Width(14), style.NoShrink(true))
+				}
+				navIcon(icon, 16).Style(style.When(selected, style.TextColor(p.text)))
+				components.Text(r.name).Style(style.FontSize(13), style.TextColor(ink), style.When(selected, style.FontWeight(500)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+				if r.kind == navSystem {
+					navCaption("system")
+				}
+				// A design outside every project has no project row to show
+				// its agent.
+				if r.space.key == "" {
+					agentStatus(r.space)
+				}
+				navDot("Unsaved changes", p.warning, func() bool { return r.app != nil && r.app.doc.State().Edited })
+			})
+		})
+		w.renamePopover(button, r)
+	})
+}
+
+// navDot is a small mark on a row, shown while shown holds.
+func navDot(label string, color style.Color, shown func() bool) {
+	ui.Box().Label(label).Style(style.Width(6), style.Height(6), style.NoShrink(true), style.Radius(3), style.Background(color)).
+		Hidden(live(func() bool { return !shown() }))
+}
+
+// agentStatus marks a reply not yet seen and a running turn.
+func agentStatus(s *workspace) {
+	navDot("Agent replied", appPalette().danger, func() bool { return s.unseenReply })
+	ui.Show(live(s.running), func() {
+		components.Spinner(components.SpinnerRing).Label("Agent running").Style(style.Width(14), style.Height(14))
+	})
+}
+
+// navigatorProjectRow is a project: folded or not, its agent and branch show.
+// Under the pointer its menu takes the branch's place.
+func (w *editorWindow) navigatorProjectRow(r navRow) {
+	p := appPalette()
+	s := r.space
+	row := ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Group()
+	row.ContextMenu(func(m *ui.Menu) { w.projectMenu(m, s) })
+	row.Children(func() {
+		navRowButton("Project " + r.name).Tooltip(displayProjectPath(s.key)).Expanded(r.open).OnClick(func() { setRowsExpanded(!r.open, r.key) }).Children(func() {
+			navContent(func() {
+				navChevron(r.open)
+				projectAvatar(r.name, 20, 4, 11)
+				components.Text(r.name).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(p.text), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
+				ui.Spacer().Style(style.Grow(1))
+				if !r.open {
+					navDot("Unsaved changes", p.warning, s.edited)
+				}
+				agentStatus(s)
+				ui.Show(live(func() bool { return s.scan.missing }), func() {
+					navIcon(lucide.TriangleAlert(), 14).Label("Folder not found").Tooltip("Folder not found").Style(style.TextColor(p.warning))
+				})
+				branchChip(s)
+			})
+		})
+		navButton(lucide.Ellipsis(), "Project actions", 20).
+			Style(style.Position(style.Absolute), style.Top((navRowHeight-20)/2), style.Right(8), style.Opacity(0), style.GroupHover(style.Opacity(1)), style.FocusVisible(style.Opacity(1))).
+			PopoverMenuButton(func(m *ui.Menu) { w.projectMenu(m, s) })
+	})
+}
+
+// branchChip names the branch checked out in the project's repository, and
+// keeps the menu's room while the project has none.
+func branchChip(s *workspace) {
+	p := appPalette()
+	ui.Show(live(func() bool { return s.scan.branch != "" }), func() {
+		ui.Row().Style(style.Padding(2, 6), style.Gap(4), style.Align(style.Center), style.Radius(4), style.BorderWidth(1), style.BorderColor(p.strong), style.MaxWidth(128), style.MinWidth(32), style.Shrink(4), style.Overflow(style.Clip), style.GroupHover(style.Opacity(0))).Children(func() {
+			navIcon(lucide.GitBranch(), 12)
+			ui.Text(live(func() string { return s.scan.branch })).Style(style.Font(monoFont), style.FontSize(11), style.TextColor(p.tertiary), style.SingleLine(true), style.MinWidth(0))
+		})
+	}, func() {
+		ui.Box().Style(style.Width(20), style.NoShrink(true))
+	})
+}

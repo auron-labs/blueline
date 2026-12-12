@@ -116,10 +116,11 @@ Window capture is not available on Linux yet.
 | ⌘O | Browse for a design to open |
 | ⌘W | Close the design shown |
 | ⇧⌘W | Close the window |
-| ⌘1–⌘9 | Show that project on the rail |
+| ⌘1–⌘9 | Show that project |
 | ⇧⌘D | Home |
 | ⌘, | Settings |
 | ⌘⇧B | Open or close the browser panel |
+| ⌘\ | Hide or show the left panel |
 
 ## Layers panel
 

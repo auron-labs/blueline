@@ -1,8 +1,7 @@
 package editor
 
 // settings.go: the app-wide Settings page, shown in the main window beside
-// the project rail. Settings are stored in prefs.json and apply to every
-// project.
+// the sidebar. Settings are stored in prefs.json and apply to every project.
 
 import (
 	"blueline/internal/applog"
@@ -57,13 +56,20 @@ type settingsPage struct {
 // is closed.
 func openSettings() {
 	w := openAppWindow()
+	w.showSettings()
+	w.win.Show()
+	w.win.Focus()
+}
+
+// showSettings shows Settings in place of the design.
+func (w *editorWindow) showSettings() {
 	w.home, w.settings = true, true
 	w.prefs.recording, w.prefs.shortcutErr = "", ""
 	w.prefs.agent.refreshProviders(w.win, settingsWorkDir)
-	w.dash.cli.refresh(w.win)
+	if w.dash != nil {
+		w.dash.cli.refresh(w.win)
+	}
 	w.retitle()
-	w.win.Show()
-	w.win.Focus()
 	changed()
 }
 
@@ -79,15 +85,13 @@ func settingsWorkDir() string {
 	return home
 }
 
-// settingsView is Settings beside the rail: the page's tabs, then the one
-// chosen.
+// settingsView is Settings: the page's tabs, then the one chosen.
 func (w *editorWindow) settingsView() {
 	p, s := appPalette(), &w.prefs
 	if s.tab == "" {
 		s.tab = settingsTabs[0].name
 	}
 	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.bg)).Children(func() {
-		w.projectRail(nil)
 		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Background(p.panel)).Children(func() {
 			s.nav(p)
 			ui.DynamicOn(live(func() string { return s.tab }), func(tab string) {
@@ -326,7 +330,7 @@ var shortcutGroups = []struct {
 	{"Edit", []string{"undo", "redo", "compareBefore", "selectAll", "copy", "cut", "paste", "pasteReplace", "copyAsPNG", "copyAsHTML", "copyAsReact", "copyAsTailwindReact", "duplicate"}},
 	{"Arrange", []string{"group", "ungroup", "wrapFrame", "bringForward", "sendBackward", "autoLayout", "removeAutoLayout", "flipHorizontal", "flipVertical", "alignTop", "alignLeft", "alignBottom", "alignRight", "alignHCenter", "alignVCenter", "union", "subtract", "intersect", "exclude", "outlineStroke"}},
 	{"Component", []string{"createComponent", "detachInstance", "replaceInsideInstance"}},
-	{"View", []string{"zoomFitAll", "zoomFitSelection", "zoomActual", "zoomIn", "zoomOut", "pixelGrid", "snapToPixel", "present", "browser", "captureWindow"}},
+	{"View", []string{"leftPanel", "zoomFitAll", "zoomFitSelection", "zoomActual", "zoomIn", "zoomOut", "pixelGrid", "snapToPixel", "present", "browser", "captureWindow"}},
 	{"App", []string{"home", "settings", "closeTab"}},
 }
 

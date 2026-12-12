@@ -38,9 +38,9 @@ func TestProjectColorComesFromTheName(t *testing.T) {
 	}
 }
 
-// railWindow is a window of projects, each with the named designs, showing the
+// sidebarWindow is a window of projects, each with the named designs, showing the
 // first design of the first project.
-func railWindow(projects map[string][]string, order ...string) *editorWindow {
+func sidebarWindow(projects map[string][]string, order ...string) *editorWindow {
 	w := &editorWindow{}
 	var shown documentHandle
 	w.shown = func() documentHandle { return shown }
@@ -49,65 +49,65 @@ func railWindow(projects map[string][]string, order ...string) *editorWindow {
 		for _, design := range projects[name] {
 			doc := &harnessDocument{state: mygo.DocumentState{Name: design, Path: "/code/" + name + "/" + design}}
 			doc.onSelect = func() { s.last, shown = doc, doc }
-			s.tabs = append(s.tabs, &editorApp{doc: doc, space: s})
+			s.editors = append(s.editors, &editorApp{doc: doc, space: s})
 			doc.Select()
 		}
 	}
-	w.spaces[0].tabs[0].doc.Select()
+	w.spaces[0].editors[0].doc.Select()
 	return w
 }
 
-func TestRailKeepsProjectsInOpeningOrder(t *testing.T) {
-	w := railWindow(map[string][]string{"a": {"1.ble"}, "b": {"2.ble"}, "c": {"3.ble"}}, "a", "b", "c")
+func TestProjectsKeepTheirOpeningOrder(t *testing.T) {
+	w := sidebarWindow(map[string][]string{"a": {"1.ble"}, "b": {"2.ble"}, "c": {"3.ble"}}, "a", "b", "c")
 	if again := w.openSpace("/code/b", "b"); again != w.spaces[1] || len(w.spaces) != 3 {
-		t.Fatalf("an open project was added to the rail again: %d projects", len(w.spaces))
+		t.Fatalf("an open project was added to the sidebar again: %d projects", len(w.spaces))
 	}
 	if got := w.spaces[0].name + w.spaces[1].name + w.spaces[2].name; got != "abc" {
-		t.Fatalf("rail order = %q", got)
+		t.Fatalf("sidebar order = %q", got)
 	}
 }
 
 func TestSwitchProjectShowsItsLastDesign(t *testing.T) {
-	w := railWindow(map[string][]string{"a": {"a1.ble", "a2.ble"}, "b": {"b1.ble", "b2.ble"}}, "a", "b")
-	w.spaces[0].tabs[0].doc.Select()
-	w.spaces[1].tabs[0].doc.Select()
-	w.spaces[0].tabs[1].doc.Select()
+	w := sidebarWindow(map[string][]string{"a": {"a1.ble", "a2.ble"}, "b": {"b1.ble", "b2.ble"}}, "a", "b")
+	w.spaces[0].editors[0].doc.Select()
+	w.spaces[1].editors[0].doc.Select()
+	w.spaces[0].editors[1].doc.Select()
 	if w.active() != w.spaces[0] {
 		t.Fatal("selecting a design did not make its project active")
 	}
 
 	w.switchToIndex(1)
-	if got := w.selected(); got != w.spaces[1].tabs[0] {
+	if got := w.selected(); got != w.spaces[1].editors[0] {
 		t.Fatalf("switching to project 2 showed %v, want its last design", got.doc.State().Name)
 	}
 	w.switchToIndex(0)
-	if got := w.selected(); got != w.spaces[0].tabs[1] {
+	if got := w.selected(); got != w.spaces[0].editors[1] {
 		t.Fatalf("switching back showed %v, want a2.ble", got.doc.State().Name)
 	}
 	w.switchToIndex(5)
 	w.switchToIndex(-1)
-	if w.selected() != w.spaces[0].tabs[1] {
+	if w.selected() != w.spaces[0].editors[1] {
 		t.Fatal("a number with no project changed the selection")
 	}
 }
 
-func TestProjectStaysOnTheRailWithoutDesignsUntilClosed(t *testing.T) {
-	w := railWindow(map[string][]string{"a": {"a1.ble", "a2.ble"}, "b": {"b1.ble"}}, "a", "b")
+func TestProjectStaysInTheSidebarWithoutDesignsUntilClosed(t *testing.T) {
+	w := sidebarWindow(map[string][]string{"a": {"a1.ble", "a2.ble"}, "b": {"b1.ble"}}, "a", "b")
 	a, b := w.spaces[0], w.spaces[1]
 	a.agent.running = true
-	a.last = a.tabs[0].doc
+	a.last = a.editors[0].doc
 
-	if next := a.remove(a.tabs[0]); next != a.tabs[0] || next.doc.State().Name != "a2.ble" {
+	if next := a.remove(a.editors[0]); next != a.editors[0] || next.doc.State().Name != "a2.ble" {
 		t.Fatalf("closing a1 hands over to %v", next)
 	}
-	if a.last != a.tabs[0].doc {
+	if a.last != a.editors[0].doc {
 		t.Fatal("the project's last design is still the closed one")
 	}
-	if next := a.remove(a.tabs[0]); next != nil {
+	if next := a.remove(a.editors[0]); next != nil {
 		t.Fatalf("closing the last design handed over to %v", next)
 	}
 	if len(w.spaces) != 2 || a.last != nil || a.agent.closed {
-		t.Fatalf("a project without designs left the rail or stopped its agent: %d projects, last %v", len(w.spaces), a.last)
+		t.Fatalf("a project without designs left the sidebar or stopped its agent: %d projects, last %v", len(w.spaces), a.last)
 	}
 
 	w.closeProject(a)
@@ -117,38 +117,38 @@ func TestProjectStaysOnTheRailWithoutDesignsUntilClosed(t *testing.T) {
 }
 
 func TestClosingAProjectWithDesignsWaitsForThemToClose(t *testing.T) {
-	w := railWindow(map[string][]string{"a": {"a1.ble"}, "b": {"b1.ble"}}, "a", "b")
+	w := sidebarWindow(map[string][]string{"a": {"a1.ble"}, "b": {"b1.ble"}}, "a", "b")
 	a := w.spaces[0]
 	w.closeProject(a) // the stand-in designs do not close by themselves
 	if len(w.spaces) != 2 || !a.closing {
-		t.Fatal("a project left the rail before its designs closed")
+		t.Fatal("a project left the sidebar before its designs closed")
 	}
-	a.remove(a.tabs[0])
+	a.remove(a.editors[0])
 	if len(w.spaces) != 1 {
-		t.Fatal("a closing project stayed on the rail once its designs closed")
+		t.Fatal("a closing project stayed in the sidebar once its designs closed")
 	}
 }
 
-func TestDesignOutsideProjectHasATileOfItsOwn(t *testing.T) {
+func TestDesignOutsideProjectHasARowOfItsOwn(t *testing.T) {
 	w := &editorWindow{}
 	for _, name := range []string{"Sketch.ble", "Untitled"} {
 		s := w.openSpace("", "")
-		s.tabs = append(s.tabs, &editorApp{doc: &harnessDocument{state: mygo.DocumentState{Name: name}}, space: s})
+		s.editors = append(s.editors, &editorApp{doc: &harnessDocument{state: mygo.DocumentState{Name: name}}, space: s})
 	}
 	if len(w.spaces) != 2 || w.spaces[0] == w.spaces[1] {
 		t.Fatal("two designs outside every project share a workspace")
 	}
 	if got := w.spaces[0].title() + "," + w.spaces[1].title(); got != "Sketch,Untitled" {
-		t.Fatalf("tiles named %q, want the designs' names", got)
+		t.Fatalf("rows named %q, want the designs' names", got)
 	}
-	w.spaces[0].remove(w.spaces[0].tabs[0])
+	w.spaces[0].remove(w.spaces[0].editors[0])
 	if len(w.spaces) != 1 || w.spaces[0].title() != "Untitled" {
-		t.Fatal("a design outside every project kept its tile after it closed")
+		t.Fatal("a design outside every project kept its row after it closed")
 	}
 }
 
 func TestHomeHidesTheDesignUntilAProjectIsChosen(t *testing.T) {
-	w := railWindow(map[string][]string{"a": {"a1.ble"}, "b": {"b1.ble"}}, "a", "b")
+	w := sidebarWindow(map[string][]string{"a": {"a1.ble"}, "b": {"b1.ble"}}, "a", "b")
 	w.home = true
 	if w.editor() != nil {
 		t.Fatal("Home shows an editor")
@@ -156,12 +156,12 @@ func TestHomeHidesTheDesignUntilAProjectIsChosen(t *testing.T) {
 	// The design of project a stays selected behind Home, so choosing a
 	// selects nothing new.
 	w.switchToIndex(0)
-	if w.home || w.editor() != w.spaces[0].tabs[0] {
+	if w.home || w.editor() != w.spaces[0].editors[0] {
 		t.Fatal("choosing the project shown behind Home did not leave Home")
 	}
 	w.home = true
 	w.switchToIndex(1)
-	if w.home || w.editor() != w.spaces[1].tabs[0] {
+	if w.home || w.editor() != w.spaces[1].editors[0] {
 		t.Fatal("choosing another project did not show its design")
 	}
 }
@@ -182,7 +182,7 @@ type closingDocument struct {
 
 func (d *closingDocument) Close() { d.close() }
 
-func TestClosingAProjectFromItsTileMenu(t *testing.T) {
+func TestClosingAProjectFromItsRowMenu(t *testing.T) {
 	w := &editorWindow{}
 	var shown documentHandle
 	w.shown = func() documentHandle { return shown }
@@ -192,17 +192,17 @@ func TestClosingAProjectFromItsTileMenu(t *testing.T) {
 		doc := &closingDocument{harnessDocument: harnessDocument{state: mygo.DocumentState{Name: name + ".ble"}}}
 		doc.close = func() { s.remove(app) }
 		app.doc, s.last = doc, doc
-		s.tabs = append(s.tabs, app)
+		s.editors = append(s.editors, app)
 	}
 	shown = w.spaces[0].last
 	tt := newTester(func() {
 		applyAppearance()
-		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { w.projectRail(w.active()) })
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(w.navigator)
 	}, 400, 600)
 
 	chooseContextItem(t, tt, "Project a", "Close project")
-	if len(w.spaces) != 2 || tt.HasText("Project a") {
-		t.Fatalf("project a is still on the rail: %d projects, %v", len(w.spaces), tt.Texts())
+	if _, listed := tt.Find("Project a"); listed || len(w.spaces) != 2 {
+		t.Fatalf("project a is still in the sidebar: %d projects, %v", len(w.spaces), tt.Texts())
 	}
 	chooseContextItem(t, tt, "Project b", "Close other projects")
 	if len(w.spaces) != 1 || w.spaces[0].name != "b" {
@@ -212,14 +212,14 @@ func TestClosingAProjectFromItsTileMenu(t *testing.T) {
 
 func TestReplyInAnotherProjectIsFlaggedUntilItIsShown(t *testing.T) {
 	fakeNotifications(t, false)
-	w := railWindow(map[string][]string{"a": {"a1.ble"}, "b": {"b1.ble"}}, "a", "b")
+	w := sidebarWindow(map[string][]string{"a": {"a1.ble"}, "b": {"b1.ble"}}, "a", "b")
 	a, b := w.spaces[0], w.spaces[1]
 	if w.active() != a {
 		t.Fatal("project a is not shown")
 	}
 	finish := func(s *workspace) {
 		s.agent.running = true
-		s.tabs[0].finishAgent(context.Background(), s.agent.conversation(), "", "Done", nil)
+		s.editors[0].finishAgent(context.Background(), s.agent.conversation(), "", "Done", nil)
 	}
 
 	finish(a)

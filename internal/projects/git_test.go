@@ -42,3 +42,39 @@ func TestGitRoot(t *testing.T) {
 		}
 	}
 }
+
+func TestBranch(t *testing.T) {
+	base := t.TempDir()
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	main := filepath.Join(base, "main")
+	write(filepath.Join(main, ".git", "HEAD"), "ref: refs/heads/feat/sidebar\n")
+	write(filepath.Join(main, "src", "x.go"), "")
+
+	linked := filepath.Join(base, "linked")
+	gitDir := filepath.Join(main, ".git", "worktrees", "linked")
+	write(filepath.Join(gitDir, "HEAD"), "ref: refs/heads/fix\n")
+	write(filepath.Join(linked, ".git"), "gitdir: "+gitDir+"\n")
+
+	detached := filepath.Join(base, "detached")
+	write(filepath.Join(detached, ".git", "HEAD"), "315dacc1f0e2b7c4a9d8e6f5a4b3c2d1e0f9a8b7\n")
+
+	for name, c := range map[string]struct{ dir, want string }{
+		"checkout subfolder": {filepath.Join(main, "src"), "feat/sidebar"},
+		"linked worktree":    {linked, "fix"},
+		"detached HEAD":      {detached, "315dacc"},
+		"outside git":        {base, ""},
+	} {
+		got, err := Branch(c.dir)
+		if err != nil || got != c.want {
+			t.Errorf("%s: Branch(%s) = %q, %v; want %q", name, c.dir, got, err, c.want)
+		}
+	}
+}

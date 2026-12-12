@@ -123,7 +123,7 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 		h.RegisterSession("", p, s)
 		doc := &harnessDocument{state: mygo.DocumentState{Name: name + ".ble", Path: p}, onSelect: func() { selected = p }}
 		app := &editorApp{space: space, doc: doc, cv: newCanvas(ble.NewDocument()), nav: editorNavigation{current: &project, path: p}}
-		space.tabs = append(space.tabs, app)
+		space.editors = append(space.editors, app)
 		apps = append(apps, app)
 	}
 	a := apps[0]

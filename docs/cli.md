@@ -137,7 +137,7 @@ blueline-cli daemon start --serve [--host 127.0.0.1] [--port 7420]   # in the ba
 blueline-cli daemon run --serve [--host 127.0.0.1] [--port 7420]     # in the foreground
 ```
 
-This serves the editor at `http://host:port` from the [background process](#use-with-other-mcp-clients). It works on the projects in your project list, reading and saving their files on the computer running it. Open a project from Home, and switch between open projects on the rail as in the app. Add projects in the app first: a browser cannot choose a folder. `blueline-cli serve` is a shorter name for `daemon run --serve`, and `--host` and `--port` need `--serve`.
+This serves the editor at `http://host:port` from the [background process](#use-with-other-mcp-clients). It works on the projects in your project list, reading and saving their files on the computer running it. Open a project from Home, and switch between open projects in the sidebar as in the app. Add projects in the app first: a browser cannot choose a folder. `blueline-cli serve` is a shorter name for `daemon run --serve`, and `--host` and `--port` need `--serve`.
 
 The serving process runs agents' tool calls in place of the plain background process, and stays until stopped instead of exiting when idle. It takes over from a background process that is already running, which saves and exits first. A call on a project open in a browser tab runs in that tab's editor, so the edit shows there and can be undone. It does not start while the app runs, because the app owns the tool calls: close the app first. When the app opens later, it takes over the tool calls and the web UI stops. `daemon status` prints the web UI address.
 

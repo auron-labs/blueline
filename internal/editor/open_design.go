@@ -32,7 +32,7 @@ func openDesignFile(project *projects.Project, path string) error {
 		}
 		path = imported
 	}
-	key, _ := tabKeyFor(path)
+	key, _ := workspaceFor(path)
 	if err := holdProject(key); err != nil {
 		return err
 	}

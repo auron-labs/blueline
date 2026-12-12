@@ -135,7 +135,7 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 		{
 			// Closes the design shown, not the app window, which Home
 			// keeps open; other windows close.
-			id: "closeTab", label: "Close Tab", keys: []shortcut{cmdKey(ui.KeyW)},
+			id: "closeTab", label: "Close Design", keys: []shortcut{cmdKey(ui.KeyW)},
 			window: func(w *mygo.Window) {
 				if app := editorFor(w); app != nil {
 					app.doc.Close()
@@ -143,6 +143,10 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 					w.Close()
 				}
 			},
+		},
+		{
+			id: "leftPanel", label: "Toggle Left Panel", keys: []shortcut{cmdKey(ui.KeyBackslash)},
+			run: func(cv *canvas) { cv.showLayers = !cv.showLayers },
 		},
 		{
 			id: "browser", label: "Browser", keys: []shortcut{cmdShiftKey(ui.KeyB)},

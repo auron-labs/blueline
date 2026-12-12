@@ -1,0 +1,292 @@
+package editor
+
+// navigator_menu.go: what the sidebar's rows do, by click and by menu.
+
+import (
+	"blueline/internal/history"
+	"blueline/internal/projects"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/framework/errorreport"
+	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/style"
+	"github.com/auron-labs/mygo/ui"
+)
+
+// showDesign shows the design of s: app's when it is open, else the one at
+// path, which it opens.
+func (w *editorWindow) showDesign(s *workspace, app *editorApp, path string) {
+	s.unseenReply = false
+	s.remember()
+	if app != nil {
+		app.doc.Select()
+	} else if _, err := openProjectDesign(path); err != nil {
+		reportError(err)
+		return
+	}
+	w.leaveHome()
+}
+
+// showCreatedDesign opens a design just made and shows it.
+func (w *editorWindow) showCreatedDesign(path string) {
+	if _, err := openProjectDesign(path); err != nil {
+		reportError(err)
+		return
+	}
+	w.leaveHome()
+}
+
+// rowEditor is the editor of a design row's design, opening the design behind
+// the one shown when it is closed. It reports the failure and returns nil when
+// it does not open.
+func rowEditor(r navRow) *editorApp {
+	if r.app != nil {
+		return r.app
+	}
+	opened, err := openDesignInBackground(r.path)
+	if err != nil {
+		reportError(err)
+		return nil
+	}
+	return r.space.openEditor(opened)
+}
+
+// designMenu is a design row's menu.
+func (w *editorWindow) designMenu(m *ui.Menu, r navRow) {
+	m.Item("Rename…").OnClick(act(func() { w.startRename(r) }))
+	if !inBrowser {
+		m.Item("Move…").Disabled(r.path == "").OnClick(act(func() { moveDesign(r) }))
+	}
+	m.Item("Delete…").Disabled(r.path == "").OnClick(act(func() { w.nav.deleting = r.path }))
+	m.Separator()
+	pathItems(m, r.path)
+	// Imports go into the design shown.
+	if r.app != nil && r.app == w.editor() {
+		m.Separator()
+		m.Submenu("Import…", r.app.importMenu)
+	}
+	if r.app != nil {
+		m.Separator()
+		m.Item("Close").OnClick(act(r.app.doc.Close))
+	}
+	if r.space.key == "" {
+		w.closeOthersItem(m, r.space)
+	}
+}
+
+// pathItems reveal the file or folder at path and copy its path.
+func pathItems(m *ui.Menu, path string) {
+	m.Item(revealLabel()).Disabled(path == "").OnClick(func() {
+		mygo.Shell.ShowItemInFolder(path)
+	})
+	m.Item("Copy path").Disabled(path == "").OnClick(func() {
+		mygo.Clipboard.WriteText(path)
+	})
+}
+
+func (w *editorWindow) closeOthersItem(m *ui.Menu, keep *workspace) {
+	m.Item("Close other projects").Disabled(len(w.spaces) < 2).OnClick(act(func() {
+		for _, other := range slices.Clone(w.spaces) {
+			if other != keep {
+				w.closeProject(other)
+			}
+		}
+	}))
+}
+
+// projectMenu is a project row's menu.
+func (w *editorWindow) projectMenu(m *ui.Menu, s *workspace) {
+	missing := s.scan.missing
+	// with runs do with the project as it is registered now.
+	with := func(do func(projects.Project)) func() {
+		return act(func() {
+			if p, ok := w.registeredProject(s.key); ok {
+				do(p)
+			}
+		})
+	}
+	m.Item("New design").Disabled(missing).OnClick(act(func() { w.newProjectDesign(s) }))
+	m.Item("Open design…").Disabled(missing).OnClick(with(func(p projects.Project) {
+		if err := openDesignDialog(w.win, &p); err != nil {
+			reportError(err)
+		}
+	}))
+	m.Item("Import design…").Disabled(missing).OnClick(with(w.importDesign))
+	m.Item("New design system…").Disabled(missing).OnClick(with(func(p projects.Project) {
+		w.dash.systemDialog = newSystemDocumentDialog(p)
+	}))
+	m.Separator()
+	m.Item("Libraries…").Disabled(missing).OnClick(with(func(p projects.Project) {
+		w.dash.libsOpen, w.dash.libsProject = true, p
+		w.dash.projectLibs.refresh(p, true)
+	}))
+	m.Item("Project settings…").OnClick(with(w.dash.openProjectSettings))
+	if missing && !inBrowser {
+		m.Item("Locate folder…").OnClick(with(func(p projects.Project) { w.dash.relocateProject(p.Path) }))
+	}
+	m.Separator()
+	pathItems(m, s.key)
+	m.Separator()
+	m.Item("Close project").OnClick(act(func() { w.closeProject(s) }))
+	w.closeOthersItem(m, s)
+}
+
+// registeredProject is the registered project at key, read again for Home,
+// whose dialogs edit it.
+func (w *editorWindow) registeredProject(key string) (projects.Project, bool) {
+	d := w.dash
+	d.reload()
+	i := slices.IndexFunc(d.projects, func(p projects.Project) bool { return canonicalProject(p) == key })
+	if i < 0 {
+		reportError(errors.New("the project is no longer in your projects"))
+		return projects.Project{}, false
+	}
+	return d.projects[i], true
+}
+
+// newProjectDesign adds an empty design to the project of s and shows it.
+func (w *editorWindow) newProjectDesign(s *workspace) {
+	project := projects.Project{Name: s.name, Path: s.key}
+	go func() {
+		defer errorreport.RecoverAndRepanicWithTags("editorWindow.newProjectDesign", "editor")
+		path, err := projects.CreateDesign(project)
+		update(w.win, func() {
+			if err != nil {
+				reportError(err)
+				return
+			}
+			s.rescanNow()
+			w.showDesign(s, nil, path)
+		})
+	}()
+}
+
+// moveDesign asks for the folder to move a design's file to.
+func moveDesign(r navRow) {
+	app := rowEditor(r)
+	if app == nil {
+		return
+	}
+	doc, ok := app.doc.(movableDocument)
+	if !ok {
+		return
+	}
+	if err := doc.MoveTo(""); err != nil && !errors.Is(err, mygo.ErrCanceled) {
+		reportError(err)
+	}
+	r.space.rescanNow()
+}
+
+// startRename asks for a design's new name. An unsaved draft is named by
+// saving it.
+func (w *editorWindow) startRename(r navRow) {
+	if r.path == "" {
+		if err := r.app.doc.Rename(""); err != nil && !errors.Is(err, mygo.ErrCanceled) {
+			reportError(err)
+		}
+		return
+	}
+	w.nav.renaming, w.nav.renameName = r.path, filepath.Base(r.path)
+	changed()
+}
+
+// renamePopover is the field, below a design's row, that renames its file.
+func (w *editorWindow) renamePopover(anchor ui.Element, r navRow) {
+	p := appPalette()
+	renaming := bound(func() bool { return r.path != "" && w.nav.renaming == r.path }, func(open bool) {
+		if !open && w.nav.renaming == r.path {
+			w.nav.renaming = ""
+		}
+	})
+	components.Popover(anchor, renaming, func(panel ui.Element) {
+		observeChanges(panel)
+		panel.Style(style.Width(280), style.Padding(8), style.Gap(6), style.Background(p.raised)).Children(func() {
+			components.Text("Rename file").Style(style.FontSize(11), style.TextColor(p.muted))
+			text := bound(func() string { return w.nav.renameName }, func(v string) { w.nav.renameName = v })
+			ui.TextInput(text).OnSubmit(func() {
+				name := w.nav.renameName
+				renaming.Set(false)
+				if app := rowEditor(r); app != nil {
+					renameDesign(app.doc, name)
+					r.space.rescanNow()
+				}
+			}).Key("rename").Style(style.Width(style.Fill)).Label("File name").AutoFocus()
+		})
+	})
+}
+
+// renameDesign renames the design's file to name, keeping the .ble extension.
+func renameDesign(doc documentHandle, name string) {
+	name = strings.TrimSpace(name)
+	if name == "" || name == filepath.Base(doc.Path()) {
+		return
+	}
+	if !strings.HasSuffix(name, ".ble") {
+		name += ".ble"
+	}
+	if _, err := renameOpenDesign(doc, name); err != nil {
+		reportError(err)
+	}
+}
+
+// deleteDesignDialog confirms deleting the file of the design whose row asked.
+func (w *editorWindow) deleteDesignDialog() {
+	p := appPalette()
+	open := bound(func() bool { return w.nav.deleting != "" }, func(v bool) {
+		if !v {
+			w.nav.deleting = ""
+		}
+	})
+	components.Dialog(open, components.DialogOptions{Label: "Confirm design deletion"}, func(panel ui.Element) {
+		observeChanges(panel)
+		path := w.nav.deleting
+		if path == "" {
+			return
+		}
+		panel.Style(style.Width(440), style.Padding(28), style.Gap(16), style.Background(p.panel), style.Radius(12))
+		panel.Children(func() {
+			components.Text("Delete "+filepath.Base(path)+"?").Style(style.FontWeight(style.Bold), style.FontSize(20))
+			components.Text("This deletes the file from the project. A final version stays in its version history.").Style(style.TextColor(p.muted), style.FontSize(13))
+			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(10)).Children(func() {
+				components.Button("Cancel", components.ButtonSecondary).OnClick(func() { open.Set(false) })
+				components.Button("Delete file", components.ButtonPrimary).OnClick(func() {
+					open.Set(false)
+					if err := deleteDesignFile(path); err != nil {
+						reportError(err)
+					}
+					for _, s := range w.spaces {
+						s.rescanNow()
+					}
+				})
+			})
+		})
+	})
+}
+
+// deleteDesignFile deletes a design's file as the agent's delete_design tool
+// does: a final version, including unsaved edits, stays in its history, and
+// the design closes without keeping a recovery copy.
+func deleteDesignFile(path string) error {
+	// A design that is not open has its project free for another session.
+	key, _ := workspaceFor(path)
+	if err := holdProject(key); err != nil {
+		return err
+	}
+	defer letGoOfProject(key)
+	data, err := currentDesign(path)
+	if err != nil {
+		return fmt.Errorf("keep a final version of %s: %w", filepath.Base(path), err)
+	}
+	recordVersion(path, data, history.BeforeDelete)
+	closeProjectDesign(path)
+	if err := os.Remove(path); err != nil {
+		return fmt.Errorf("delete file: %w", err)
+	}
+	return nil
+}

@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	"github.com/auron-labs/mygo"
-	s "github.com/auron-labs/mygo/style"
-	"github.com/auron-labs/mygo/ui"
 )
 
 func TestDocumentStateStatus(t *testing.T) {
@@ -39,27 +37,6 @@ func TestDocumentStateStatus(t *testing.T) {
 	}
 }
 
-func TestNavigationStandalone(t *testing.T) {
-	a := &editorApp{nav: editorNavigation{projects: []projects.Project{{Name: "Actual project", Path: "/work/actual"}}}}
-	tt := newTester(func() {
-		applyAppearance()
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.projectNavigation(); a.projectFooter() })
-	}, 900, 500)
-	if !tt.HasText("This document is outside a registered project.") {
-		t.Fatalf("standalone context missing: %v", tt.Texts())
-	}
-}
-
-func TestNavListHeightSnapsToWholeRows(t *testing.T) {
-	d := make([]projects.Design, 17)
-	if got := navListHeight(d); got != navMaxRows*navRowHeight-1 {
-		t.Fatalf("height %v; want %d (eight whole rows)", got, navMaxRows*navRowHeight-1)
-	}
-	if got := navListHeight(d[:2]); got != 2*navRowHeight-1 {
-		t.Fatalf("height %v; want two rows", got)
-	}
-}
-
 // renamingDocument renames its file on disk, as a mygo document does.
 type renamingDocument struct {
 	pathDocument
@@ -86,11 +63,10 @@ func TestRenameDesignKeepsPenExtensionAndSkipsNoChange(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	a := &editorApp{}
 	doc := &renamingDocument{pathDocument: pathDocument{path: path}}
-	a.renameDesign(doc, "  home  ")
-	a.renameDesign(doc, "home.ble")
-	a.renameDesign(doc, "")
+	renameDesign(doc, "  home  ")
+	renameDesign(doc, "home.ble")
+	renameDesign(doc, "")
 	if got := doc.renamed; len(got) != 1 || got[0] != "home.ble" {
 		t.Fatalf("renamed to %q; want only home.ble", got)
 	}

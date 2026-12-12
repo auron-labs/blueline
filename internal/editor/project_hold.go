@@ -33,7 +33,7 @@ func holdProject(key string) error {
 // designs open. Main thread only.
 func letGoOfProject(key string) {
 	if appWindow != nil {
-		if s := appWindow.space(key); s != nil && len(s.tabs) > 0 {
+		if s := appWindow.space(key); s != nil && len(s.editors) > 0 {
 			return
 		}
 	}

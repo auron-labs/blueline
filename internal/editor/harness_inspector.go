@@ -39,13 +39,13 @@ func HarnessInspector(state string) func(fixtures string) (view func(), cleanup 
 // and a command line tool that needs updating.
 func HarnessSettings() (view func(), cleanup func(), err error) {
 	appPrefs.Appearance = "dark"
-	w := &editorWindow{dash: &dashboard{}, home: true, settings: true}
+	w := &editorWindow{dash: &dashboard{}, home: true, settings: true, shown: func() documentHandle { return nil }}
 	w.prefs.agent.providers = []agent.Provider{{Name: "Claude Agent ACP"}}
 	w.prefs.agent.provider = "Claude Agent ACP"
 	w.prefs.agent.options = agent.Options{DefaultModel: "sonnet", Models: []agent.Choice{{ID: "sonnet", Name: "Sonnet 5.5"}}}
 	w.dash.cli.checked = true
 	w.dash.cli.status = InstallStatus{State: Mismatched, Ours: "0.9.0", Theirs: "0.8.1"}
-	return inWindow(w.settingsView), func() {}, nil
+	return w.view, func() {}, nil
 }
 
 // HarnessShortcuts builds the keyboard shortcut window's content.

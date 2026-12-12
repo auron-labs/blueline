@@ -10,10 +10,10 @@ Moving a design to another folder of its project with **File > Move To…** keep
 
 ### Add a project
 
-1. On **Home**, the first screen, choose **Add project**. The **+** at the bottom of the rail does the same.
+1. On **Home**, the first screen, choose **Add project**. The **+** beside **Projects** in the sidebar does the same.
 2. Select the project's folder.
 
-Blueline names the project after its folder, creates the `.blueline` folder and finds any designs already stored there. The project opens on the rail.
+Blueline names the project after its folder, creates the `.blueline` folder and finds any designs already stored there. The project opens in the sidebar.
 
 Images you import, paste or capture are stored in an `assets` folder beside the design, such as `.blueline/assets/`, named by a hash of their content. The same picture is stored once, however many layers or designs in that folder use it. When you close a design, stored images that no design in the project uses any more are deleted, unless a design's kept undo history can still bring them back.
 
@@ -25,19 +25,20 @@ Pasting an HTML snippet adds it to the canvas as layers, keeping its structure, 
 
 ### Open, create and import designs
 
-- Choose a project on Home, or its tile on the rail. A project with no design open opens the design you showed last, else its first design, or a new design when it has none.
-- The **+** beside the tabs offers **New design**, the project's designs that are not open, and **Browse…** for any file. A pen.dev `.pen` v2.22 file is converted to `.ble` and copied into the project.
-- Right-click a project on Home and choose **Import design…** to copy a `.ble` or `.pen` file into it, with its local assets and libraries. If a filename already exists, Blueline adds a number to the new one instead of overwriting.
+- Choose a project on Home to open it in the sidebar. A project with no design open opens the design you showed last, else its first design, or a new design when it has none.
+- Choose a design in the sidebar to show it. An open design is shown, not opened again.
+- A project's menu in the sidebar has **New design** and **Open design…** for any file. A pen.dev `.pen` v2.22 file is converted to `.ble` and copied into the project.
+- In the same menu, or a project's menu on Home, **Import design…** copies a `.ble` or `.pen` file into the project, with its local assets and libraries. If a filename already exists, Blueline adds a number to the new one instead of overwriting.
 
 ### Project settings and missing folders
 
-Right-click a project on Home for **Project settings…** (its name, an additional prompt for the agent, and implementation tracking), its **Libraries…**, **New design system…**, **Locate folder…** and **Remove from projects**. Removing a project from the list leaves its files on disk.
+Right-click a project on Home, or open its menu in the sidebar, for **Project settings…** (its name, an additional prompt for the agent, and implementation tracking), its **Libraries…**, **New design system…**, **Locate folder…** (when its folder is missing). The menu on Home also has **Remove from projects**. Removing a project from the list leaves its files on disk.
 
 A project whose folder has moved shows **Folder not found** on Home. Choose it to locate the folder.
 
 ### Saving
 
-Blueline saves in place as you work, recovers unsaved documents, and detects changes made outside the app. The standard File menu is available. A tab shows a dot while its design has unsaved changes, and a message appears over the canvas when its file changed on disk, was deleted or is read only.
+Blueline saves in place as you work, recovers unsaved documents, and detects changes made outside the app. The standard File menu is available. A design shows a dot in the sidebar while it has unsaved changes, and a message appears over the canvas when its file changed on disk, was deleted or is read only.
 
 ### Version history
 
@@ -138,16 +139,20 @@ The new path uses the stroke's width, cap and join. For rectangles it also uses 
 
 Blueline refuses to combine or outline text, icons, frames and layers inside component instances, and shows a message.
 
-### Projects and tabs
+### Projects and the sidebar
 
-Blueline works in one window. The rail down its left edge shows Home and a tile for each open project; the tabs in the header above are the open designs of the project shown. **+** opens a new design, one of the project's closed designs, or **Browse…** and **Import…**. A design outside every project gets a tile of its own.
+Blueline works in one window. The sidebar down its left edge holds **Home**, the open projects and **Settings**. Any number of projects can be open. Under each project are its design systems, folders and designs, as they are in `.blueline`; the tree follows the files as they change. A design outside every project has a row of its own.
 
-- Choose a tile, or press ⌘1–⌘9, to show that project. Each project keeps its own tabs, selection and Agent conversation, and its agent keeps working while another project is shown. A dot on the tile marks a running agent or unsaved changes.
-- Hover a tile to see the project's folder and open designs, and choose a design to show it. Right-click it to show its folder, copy its path, or close the project or the others.
-- The home button at the top of the rail, or **Window > Home** (⇧⌘D), shows Home in the same window. It lists the projects you have opened before, those on the rail first, and the component libraries. Choose a project to show it.
-- Opening a design from another project adds that project to the rail. A project stays on the rail until you close it from its menu.
-- Double-click a tab, or choose **Rename…** from its menu, to rename the design's file.
-- **File > Close Tab** (⌘W) closes the design shown; closing a project's last design shows Home. **Close Window** (⇧⌘W) closes the window with every project in it. Both follow the normal save and close flow.
+- Choose a design to show it, or press ⌘1–⌘9 to show that project's last design. Each project keeps its own Agent conversation, and its agent keeps working while another project is shown.
+- A project's row shows its git branch, a spinner while its agent is working and a dot when the agent has replied since you last looked. A folded project also shows whether a design has unsaved changes.
+- Choose a project or folder to fold or unfold it.
+- Right-click a project, or choose **…** on its row, to create, open or import a design, create a design system, open its libraries or settings, show its folder, copy its path, or close the project or the others.
+- Right-click a design to rename, move or delete its file, show it, copy its path, import into the design shown, or close it. Double-clicking a design renames its file.
+- **Home** at the top of the sidebar, or **Window > Home** (⇧⌘D), shows Home in the same window. It lists the projects you have opened before, those in the sidebar first, and the component libraries. Choose a project to show it.
+- Opening a design from another project adds that project to the sidebar. A project stays there until you close it from its menu.
+- Drag the sidebar's edge to resize it, or hide it with the button at its top. The button at the left of the title bar brings it back.
+- **File > Close Design** (⌘W) closes the design shown; closing a project's last design shows Home. **Close Window** (⇧⌘W) closes the window with every project in it. Both follow the normal save and close flow.
+- **Window > Toggle Left Panel** (⌘\\) hides or shows the Agent, Layers, Assets and Comments panel.
 
 Click an inspector section's header to fold or unfold it. Export and Present are in the header. See [Export and present](export.md).
 

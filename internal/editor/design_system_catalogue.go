@@ -104,7 +104,6 @@ func (a *editorApp) designSystemView() {
 		a.catalogue.section = "Overview"
 	}
 	ui.Column().Key("catalogue-sidebar").Style(s.Width(240), s.Height(s.Fill), s.Background(p.panel), s.BorderWidth(1), s.BorderWidth(0, 1, 0, 0), s.BorderColor(p.border)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() { a.projectNavigation() })
 		ui.Row().Style(s.Padding(8, 12), s.Gap(4)).Children(func() {
 			for _, tab := range []string{"Catalogue", "Agent"} {
 				choiceButton(func() bool { return a.sidebarTab == tab || tab == "Catalogue" && a.sidebarTab != "Agent" }, func(variant components.ButtonVariant) ui.Element {
@@ -126,7 +125,6 @@ func (a *editorApp) designSystemView() {
 				components.Text("Edit tokens here. Create component artwork in Canvas.").Style(s.TextColor(p.muted), s.Margin(16, 0))
 			})
 		})
-		a.projectFooter()
 	})
 	ui.Column().Key("catalogue-main").Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.BorderWidth(1), s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.border), s.Padding(24, 28, 16)).Children(func() {

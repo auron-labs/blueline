@@ -34,7 +34,7 @@ func TestToolbarPanelTogglesShowAndHidePanels(t *testing.T) {
 	for _, toggle := range []struct {
 		label string
 		shown *bool
-	}{{"Toggle left sidebar", &a.cv.showLayers}, {"Toggle inspector", &a.cv.showInspector}} {
+	}{{"Toggle inspector", &a.cv.showInspector}} {
 		if !*toggle.shown {
 			t.Fatalf("%s: panel starts hidden", toggle.label)
 		}
@@ -170,7 +170,7 @@ func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 
 func TestEditorChromeFitsMinimumWindow(t *testing.T) {
 	_, tt := newChromeTester(t, 960, 620)
-	for _, label := range []string{"Select", "Shape", "Icon", "Undo", "Redo", "Layers", "Assets", "Agent", "Design canvas", "Zoom level", "Export", "Present", "New or open design"} {
+	for _, label := range []string{"Select", "Shape", "Icon", "Undo", "Redo", "Layers", "Assets", "Agent", "Design canvas", "Zoom level", "Export", "Present"} {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("%s is missing", label)

@@ -34,6 +34,10 @@ type prefs struct {
 	SidebarWidth   float32 // left sidebar width; 0 is the default
 	InspectorWidth float32 // inspector width; 0 is the default
 
+	NavigatorWidth     float32         // the project sidebar's width; 0 is the default
+	NavigatorCollapsed bool            // the project sidebar is hidden
+	NavigatorRows      map[string]bool // project and folder rows opened or folded by the person, by folder
+
 	DefaultAgent string                 // agent provider new Agent panels start with
 	AgentChoices map[string]agentChoice // model and effort per agent provider
 	PinnedModels map[string][]string    // models pinned to the top of the model menu per agent provider
@@ -56,6 +60,9 @@ var (
 	prefAppearance     = appsettings.NewKey("appearance", "system", oneOf("system", "light", "dark"))
 	prefSidebarWidth   = appsettings.NewKey[float32]("sidebarWidth", 0, nil)
 	prefInspectorWidth = appsettings.NewKey[float32]("inspectorWidth", 0, nil)
+	prefNavigatorWidth = appsettings.NewKey[float32]("navigatorWidth", 0, nil)
+	prefNavCollapsed   = appsettings.NewKey("navigatorCollapsed", false, nil)
+	prefNavRows        = appsettings.NewKey[map[string]bool]("navigatorRows", nil, nil)
 	prefDefaultAgent   = appsettings.NewKey("defaultAgent", "", nil)
 	prefAgentChoices   = appsettings.NewKey[map[string]agentChoice]("agentChoices", nil, nil)
 	prefPinnedModels   = appsettings.NewKey[map[string][]string]("pinnedModels", nil, nil)
@@ -105,7 +112,7 @@ func prefValues() (*appsettings.Values, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open prefs.json: %w", err)
 	}
-	values, err := appsettings.New(store, prefNudgeSmall, prefNudgeBig, prefWheelZoom, prefInvertWheel, prefSnapPixel, prefPixelGrid, prefReduceMotion, prefAppearance, prefSidebarWidth, prefInspectorWidth, prefDefaultAgent, prefAgentChoices, prefPinnedModels, prefSkills, prefDebugLogging, prefShortcuts, toolhost.PrefImageSearch)
+	values, err := appsettings.New(store, prefNudgeSmall, prefNudgeBig, prefWheelZoom, prefInvertWheel, prefSnapPixel, prefPixelGrid, prefReduceMotion, prefAppearance, prefSidebarWidth, prefInspectorWidth, prefNavigatorWidth, prefNavCollapsed, prefNavRows, prefDefaultAgent, prefAgentChoices, prefPinnedModels, prefSkills, prefDebugLogging, prefShortcuts, toolhost.PrefImageSearch)
 	if err != nil {
 		return nil, fmt.Errorf("define prefs: %w", err)
 	}
@@ -138,6 +145,9 @@ func loadPrefs() {
 		loadPref(ctx, values, prefAppearance, &p.Appearance),
 		loadPref(ctx, values, prefSidebarWidth, &p.SidebarWidth),
 		loadPref(ctx, values, prefInspectorWidth, &p.InspectorWidth),
+		loadPref(ctx, values, prefNavigatorWidth, &p.NavigatorWidth),
+		loadPref(ctx, values, prefNavCollapsed, &p.NavigatorCollapsed),
+		loadPref(ctx, values, prefNavRows, &p.NavigatorRows),
 		loadPref(ctx, values, prefDefaultAgent, &p.DefaultAgent),
 		loadPref(ctx, values, prefAgentChoices, &p.AgentChoices),
 		loadPref(ctx, values, prefPinnedModels, &p.PinnedModels),
@@ -171,6 +181,9 @@ func (p *prefs) save() {
 		savePref(ctx, values, prefAppearance, p.Appearance),
 		savePref(ctx, values, prefSidebarWidth, p.SidebarWidth),
 		savePref(ctx, values, prefInspectorWidth, p.InspectorWidth),
+		savePref(ctx, values, prefNavigatorWidth, p.NavigatorWidth),
+		savePref(ctx, values, prefNavCollapsed, p.NavigatorCollapsed),
+		savePref(ctx, values, prefNavRows, p.NavigatorRows),
 		savePref(ctx, values, prefDefaultAgent, p.DefaultAgent),
 		savePref(ctx, values, prefAgentChoices, p.AgentChoices),
 		savePref(ctx, values, prefPinnedModels, p.PinnedModels),

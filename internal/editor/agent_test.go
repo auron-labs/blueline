@@ -83,7 +83,7 @@ func TestAgentPanelFollowsTabs(t *testing.T) {
 	first, second := &editorApp{space: pw}, &editorApp{space: pw}
 	first.panel().running = true
 	if !second.panel().running {
-		t.Fatal("the other tab of the window does not show the running turn")
+		t.Fatal("the other design of the project does not show the running turn")
 	}
 	pw.agent.stop()
 	if !second.panel().closed {

@@ -8,9 +8,9 @@ import (
 
 func TestClickingANotificationShowsItsProjectsAgent(t *testing.T) {
 	sent := fakeNotifications(t, true)
-	w := railWindow(map[string][]string{"a": {"a1.ble"}, "b": {"b1.ble"}}, "a", "b")
+	w := sidebarWindow(map[string][]string{"a": {"a1.ble"}, "b": {"b1.ble"}}, "a", "b")
 	a, b := w.spaces[0], w.spaces[1]
-	for _, app := range []*editorApp{a.tabs[0], b.tabs[0]} {
+	for _, app := range []*editorApp{a.editors[0], b.editors[0]} {
 		app.cv = newCanvas(ble.NewDocument())
 	}
 	raised := 0
@@ -19,8 +19,8 @@ func TestClickingANotificationShowsItsProjectsAgent(t *testing.T) {
 	t.Cleanup(func() { appWindow, raiseWindow = savedWindow, savedRaise })
 
 	b.agent.running = true
-	b.tabs[0].finishAgent(context.Background(), b.agent.conversation(), "", "Done", nil)
-	b.tabs[0].sidebarTab, b.tabs[0].cv.showLayers = "Layers", false
+	b.editors[0].finishAgent(context.Background(), b.agent.conversation(), "", "Done", nil)
+	b.editors[0].sidebarTab, b.editors[0].cv.showLayers = "Layers", false
 	id := (*sent)[0].id
 
 	for _, home := range []bool{false, true} {
@@ -30,8 +30,8 @@ func TestClickingANotificationShowsItsProjectsAgent(t *testing.T) {
 		if w.home || w.active() != b {
 			t.Fatalf("from home=%v the click did not show project b", home)
 		}
-		if b.tabs[0].leftTab() != "Agent" || !b.tabs[0].cv.showLayers {
-			t.Fatalf("from home=%v the agent panel is hidden: tab %q", home, b.tabs[0].leftTab())
+		if b.editors[0].leftTab() != "Agent" || !b.editors[0].cv.showLayers {
+			t.Fatalf("from home=%v the agent panel is hidden: tab %q", home, b.editors[0].leftTab())
 		}
 	}
 	if raised != 2 {

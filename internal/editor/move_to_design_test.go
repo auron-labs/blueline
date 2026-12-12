@@ -25,7 +25,7 @@ func moveTestProject(t *testing.T, home string) (from, to *editorApp) {
 	open := func(path, text string) *editorApp {
 		a := &editorApp{doc: &harnessDocument{state: mygo.DocumentState{Name: path, Path: path}}, cv: newCanvas(moveTestDesign(t, text)), space: s}
 		a.cv.InvalidateLayout()
-		s.tabs = append(s.tabs, a)
+		s.editors = append(s.editors, a)
 		return a
 	}
 	from = open("/code/app/.blueline/Home.ble", home)

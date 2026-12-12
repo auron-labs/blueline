@@ -53,7 +53,7 @@ func clearAgentBadge() {
 	setBadge(0)
 }
 
-// markUnseenReply flags the project for the rail when the person is not
+// markUnseenReply flags the project for the sidebar when the person is not
 // looking at it: another project or Home is shown, or the app is in the
 // background.
 func (s *workspace) markUnseenReply() {
@@ -112,12 +112,12 @@ func openNotification(id string) {
 	w := openAppWindow()
 	raiseWindow(w)
 	for _, s := range w.spaces {
-		// A project stays on the rail without open designs.
+		// A project stays in the sidebar without open designs.
 		if s.key != "" && id == projectNotification+s.key {
 			w.showAgent(s)
 			return
 		}
-		if slices.ContainsFunc(s.tabs, func(a *editorApp) bool { return a.notificationID() == id }) {
+		if slices.ContainsFunc(s.editors, func(a *editorApp) bool { return a.notificationID() == id }) {
 			w.showAgent(s)
 			return
 		}
@@ -162,7 +162,7 @@ func (w *editorWindow) openNotifiedProject(key string) {
 // view its design was left on.
 func (w *editorWindow) showAgent(s *workspace) {
 	w.switchTo(s)
-	for _, a := range s.tabs {
+	for _, a := range s.editors {
 		if a.doc == s.last {
 			a.sidebarTab, a.cv.showLayers = "Agent", true
 			a.catalogue.view = 1 // a design system's catalogue has no sidebar

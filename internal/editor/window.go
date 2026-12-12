@@ -2,9 +2,9 @@ package editor
 
 // Blueline has one window. It holds Home and the open designs of every
 // project; mygo shows the documents of a window one at a time, so the window
-// draws Home or the editor of the design it shows. The tab strip lists that
-// project's open designs, and the project rail lists the window's projects. A
-// design outside every project has a tile of its own on the rail.
+// draws Home or the editor of the design it shows, beside the sidebar that
+// lists the window's projects and their designs. A design outside every
+// project has a row of its own there.
 
 import (
 	"blueline/internal/ble"
@@ -27,29 +27,34 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// workspace is a project on the rail and its open designs, or one design
-// outside every project. A project stays on the rail without open designs
+// workspace is a project in the sidebar and its open designs, or one design
+// outside every project. A project stays in the sidebar without open designs
 // until it is closed.
 type workspace struct {
 	window *editorWindow
 	key    string // the project's folder; "" for a design outside every project
 	name   string // the project's name
-	// tabs are the editors of the open designs, in the order they opened.
-	tabs []*editorApp
+	// editors are those of the open designs, in the order they opened.
+	editors []*editorApp
 	// last is the design the workspace shows when the person returns to it,
 	// nil while it has none open.
 	last documentHandle
-	// agent is shared by the tabs, so a running turn and the conversation
+	// agent is shared by the editors, so a running turn and the conversation
 	// follow the person between them.
 	agent agentPanel
 	// opening tells that a design of the project is being opened, the
 	// project having none open.
 	opening bool
-	// closing tells that the project leaves the rail once its designs close.
+	// closing tells that the project leaves the sidebar once its designs close.
 	closing bool
 	// unseenReply tells that the agent finished a turn while the person was not
 	// looking at the project.
 	unseenReply bool
+	// scan is what the project's folder held when last read; watchProject
+	// keeps it current until stop closes.
+	scan   projectScan
+	rescan chan struct{}
+	stop   chan struct{}
 }
 
 // editorWindow is the native window, Home and the workspaces, in the order
@@ -70,17 +75,17 @@ type editorWindow struct {
 	settings bool
 	// prefs is the state of the Settings page.
 	prefs settingsPage
-	// card is the workspace whose rail hover card is open.
-	card *workspace
+	// nav is the sidebar's state that is not saved.
+	nav navigatorState
 }
 
 // appWindow is the window, nil while it is closed. Main thread only.
 var appWindow *editorWindow
 
-// tabKeyFor names the workspace a design opens in: its project's folder and
+// workspaceFor names the workspace a design opens in: its project's folder and
 // name, or "" for a design outside every project, which has a workspace of
 // its own.
-func tabKeyFor(path string) (key, name string) {
+func workspaceFor(path string) (key, name string) {
 	registered, err := projects.Load()
 	if err != nil {
 		return "", ""
@@ -95,7 +100,7 @@ func tabKeyFor(path string) (key, name string) {
 	}
 	registered, i, err := projects.Register(registered, filepath.Base(root), root)
 	if err != nil {
-		logging.ReportUnexpected(context.Background(), slog.Default(), "tabKeyFor", "editor", fmt.Errorf("editor: registering the project of %s: %w", path, err))
+		logging.ReportUnexpected(context.Background(), slog.Default(), "workspaceFor", "editor", fmt.Errorf("editor: registering the project of %s: %w", path, err))
 		return "", ""
 	}
 	return ble.CanonicalDocumentPath(registered[i].Path), registered[i].Name
@@ -131,6 +136,7 @@ func openAppWindow() *editorWindow {
 		w.prefs.agent.closed = true
 		for _, s := range w.spaces {
 			s.agent.stop()
+			s.unwatch()
 		}
 	})
 	w.dash.attach(w.win)
@@ -175,24 +181,51 @@ func (w *editorWindow) view() {
 		ui.Shortcut(ui.Cmd, key, act(func() { w.switchToIndex(i) }))
 	}
 	inWindow(func() {
-		ui.DynamicOn(live(w.page), func(page windowPage) {
-			switch {
-			case page.app != nil:
-				page.app.view()
-			case page.settings:
-				w.titleBar()
-				ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(w.settingsView)
-			default:
-				w.titleBar()
-				ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(w.homeView)
-			}
+		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+			ui.Show(live(navigatorShown), w.navigator)
+			ui.Column().Style(style.Grow(1), style.MinWidth(live(w.pageMinWidth)), style.Height(style.Fill)).Children(func() {
+				ui.DynamicOn(live(w.page), func(page windowPage) {
+					switch {
+					case page.app != nil:
+						page.app.view()
+					case page.settings:
+						w.titleBar()
+						ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(w.settingsView)
+					default:
+						w.titleBar()
+						ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(w.homeView)
+					}
+				})
+			})
 		})
+		w.dialogs()
 	})()
 }
 
-// titleBarHeight is the height of the title row on Home and of the editor's
-// header. The window controls are centred in it, and being the same in both
-// views they stay put when switching between them.
+// pageMinWidth is the width the sidebar leaves what is beside it: an editor's
+// panels at their least and its canvas. Home and Settings fit what is left.
+func (w *editorWindow) pageMinWidth() float32 {
+	if w.editor() == nil {
+		return 0
+	}
+	return sidebarSize.min + narrowCanvasWidth + inspectorSize.min
+}
+
+// dialogs are those the sidebar opens, whatever the window shows.
+func (w *editorWindow) dialogs() {
+	w.deleteDesignDialog()
+	d := w.dash
+	if d == nil {
+		return // a window without Home, as in tests
+	}
+	d.projectSettingsDialog()
+	d.projectLibrariesDialog()
+	d.systemDialog.view(func() { d.systemDialog.create(d.win, w.showCreatedDesign) })
+}
+
+// titleBarHeight is the height of the title row on Home, of the editor's
+// header and of the sidebar's top. The window controls are centred in it, so
+// they stay put when switching between views.
 const titleBarHeight = 44
 
 // trafficLightSize is the height the window controls are centred by, and
@@ -203,20 +236,25 @@ const (
 )
 
 // titleBarPadding is the padding of a row in the title bar: clear of the
-// window controls on the left, and of the window's own controls on the right.
-func titleBarPadding() style.Attr {
+// window's own controls on the right, and on the left of the window controls
+// unless the sidebar is beside the row, under them.
+func titleBarPadding(besideSidebar func() bool) style.Attr {
 	bar := ui.Current().TitleBar()
 	return style.Dynamic(func() style.Attr {
 		b := bar.Get()
+		if live(besideSidebar)() {
+			return style.Padding(0, b.Right+12, 0, 12)
+		}
 		return style.Padding(0, b.Right+12, 0, max(b.Left, trafficLightsRight)+16)
 	})
 }
 
-// titleBar is the window's title bar on Home and Settings, beside the window
-// controls. An editor has the header in its place.
+// titleBar is the window's title bar on Home and Settings. An editor has the
+// header in its place.
 func (w *editorWindow) titleBar() {
 	p := appPalette()
-	ui.Row().Style(style.Width(style.Fill), style.Height(titleBarHeight), titleBarPadding(), style.Gap(6), style.Align(style.Center), style.Background(p.bg)).DragWindow().Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.Height(titleBarHeight), titleBarPadding(navigatorShown), style.Gap(6), style.Align(style.Center), style.Background(p.bg)).DragWindow().Children(func() {
+		ui.Show(live(func() bool { return !navigatorShown() }), showNavigatorButton)
 		ui.Box().Style(style.Width(8), style.Height(8), style.Radius(2), style.Background(p.tertiary))
 		components.Text("Blueline").Style(style.FontSize(12), style.FontWeight(500), style.SingleLine(true))
 		components.Text("/").Style(style.FontSize(12), style.FontWeight(500), style.TextColor(p.tertiary))
@@ -228,7 +266,7 @@ func (w *editorWindow) titleBar() {
 	})
 }
 
-// projectKeys switch to the first nine projects on the rail, with ⌘.
+// projectKeys switch to the first nine projects in the sidebar, with ⌘.
 var projectKeys = [...]ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8, ui.Key9}
 
 // editor is the editor the window shows, nil while it shows Home.
@@ -260,7 +298,7 @@ func (w *editorWindow) space(key string) *workspace {
 }
 
 // openSpace returns the workspace of the project at key, adding it to the
-// rail when the window has none for it. A design outside every project always
+// sidebar when the window has none for it. A design outside every project always
 // gets a workspace of its own.
 func (w *editorWindow) openSpace(key, name string) *workspace {
 	if key != "" {
@@ -270,6 +308,9 @@ func (w *editorWindow) openSpace(key, name string) *workspace {
 	}
 	s := &workspace{window: w, key: key, name: name}
 	w.spaces = append(w.spaces, s)
+	if key != "" && w.win != nil {
+		s.watch(w.win)
+	}
 	return s
 }
 
@@ -278,7 +319,7 @@ func (w *editorWindow) openSpace(key, name string) *workspace {
 func (w *editorWindow) selected() *editorApp {
 	doc := w.shown()
 	for _, s := range w.spaces {
-		for _, app := range s.tabs {
+		for _, app := range s.editors {
 			if app.doc == doc {
 				return app
 			}
@@ -326,7 +367,7 @@ func (w *editorWindow) switchTo(s *workspace) {
 	}()
 }
 
-// openProject shows the registered project p, adding it to the rail.
+// openProject shows the registered project p, adding it to the sidebar.
 func (w *editorWindow) openProject(p projects.Project) {
 	w.switchTo(w.openSpace(canonicalProject(p), p.Name))
 }
@@ -360,28 +401,26 @@ func (s *workspace) remember() {
 }
 
 // closeProject closes the designs of s, each saved or asked about as when
-// its tab closes, and takes s off the rail once they are closed.
+// it closes alone, and takes s out of the sidebar once they are closed.
 func (w *editorWindow) closeProject(s *workspace) {
 	s.closing = true
-	if len(s.tabs) == 0 {
+	if len(s.editors) == 0 {
 		w.drop(s)
 		return
 	}
-	for _, app := range slices.Clone(s.tabs) {
+	for _, app := range slices.Clone(s.editors) {
 		app.doc.Close()
 	}
 }
 
-// drop takes s off the rail and stops its agent.
+// drop takes s out of the sidebar and stops its agent.
 func (w *editorWindow) drop(s *workspace) {
 	s.agent.stop()
+	s.unwatch()
 	w.spaces = slices.DeleteFunc(w.spaces, func(other *workspace) bool { return other == s })
-	if w.card == s {
-		w.card = nil
-	}
 }
 
-// switchToIndex shows the project at position i of the rail, counting from 0.
+// switchToIndex shows the project at position i of the sidebar, counting from 0.
 func (w *editorWindow) switchToIndex(i int) {
 	if i >= 0 && i < len(w.spaces) {
 		w.switchTo(w.spaces[i])
@@ -405,27 +444,52 @@ func (w *editorWindow) retitle() {
 	}
 }
 
-// title names the workspace on the rail: its project, or the design outside
-// every project.
+// title names the workspace: its project, or the design outside every
+// project.
 func (s *workspace) title() string {
-	if s.key != "" || len(s.tabs) == 0 {
+	if s.key != "" || len(s.editors) == 0 {
 		return s.name
 	}
-	name := s.tabs[0].doc.State().Name
+	name := s.editors[0].doc.State().Name
 	return strings.TrimSuffix(name, filepath.Ext(name))
 }
 
+// running reports whether the project's agent is working on a turn.
+func (s *workspace) running() bool { return s.agent.running }
+
+// edited reports whether any of the project's open designs has unsaved
+// changes.
+func (s *workspace) edited() bool {
+	for _, app := range s.editors {
+		if app.doc.State().Edited {
+			return true
+		}
+	}
+	return false
+}
+
+// openEditor is the editor of the open design at path, or nil.
+func (s *workspace) openEditor(path string) *editorApp {
+	want := ble.CanonicalDocumentPath(path)
+	for _, app := range s.editors {
+		if ble.CanonicalDocumentPath(app.doc.Path()) == want {
+			return app
+		}
+	}
+	return nil
+}
+
 // remove drops the editor of a closed design and returns the neighbour that
-// takes its place in the tab strip, nil when it was the workspace's last
-// design. A project stays on the rail then, unless it is closing; a design
-// outside every project leaves it.
+// takes its place in the window, nil when it was the workspace's last design.
+// A project stays in the sidebar then, unless it is closing; a design outside
+// every project leaves it.
 func (s *workspace) remove(app *editorApp) *editorApp {
-	i := slices.Index(s.tabs, app)
+	i := slices.Index(s.editors, app)
 	if i < 0 {
 		return nil
 	}
-	s.tabs = slices.Delete(s.tabs, i, i+1)
-	if len(s.tabs) == 0 {
+	s.editors = slices.Delete(s.editors, i, i+1)
+	if len(s.editors) == 0 {
 		s.last = nil
 		letGoOfProject(s.key)
 		if s.key == "" || s.closing {
@@ -433,7 +497,7 @@ func (s *workspace) remove(app *editorApp) *editorApp {
 		}
 		return nil
 	}
-	next := s.tabs[min(i, len(s.tabs)-1)]
+	next := s.editors[min(i, len(s.editors)-1)]
 	if s.last == app.doc {
 		s.last = next.doc
 	}
@@ -447,7 +511,7 @@ func allEditors() []*editorApp {
 	}
 	var all []*editorApp
 	for _, s := range appWindow.spaces {
-		all = append(all, s.tabs...)
+		all = append(all, s.editors...)
 	}
 	return all
 }
@@ -462,7 +526,7 @@ func editorFor(w *mygo.Window) *editorApp {
 }
 
 // panel is the agent panel the editor shows: its project's, shared by the
-// tabs.
+// project's designs.
 func (a *editorApp) panel() *agentPanel {
 	if a.space != nil {
 		return &a.space.agent
@@ -470,23 +534,7 @@ func (a *editorApp) panel() *agentPanel {
 	return &a.agent
 }
 
-// tabDocuments are the designs the tab strip lists: the project's open
-// designs in tab order, or just this editor's own.
-func (a *editorApp) tabDocuments() []documentHandle {
-	if a.space == nil {
-		if a.doc == nil {
-			return nil
-		}
-		return []documentHandle{a.doc}
-	}
-	open := make([]documentHandle, len(a.space.tabs))
-	for i, app := range a.space.tabs {
-		open[i] = app.doc
-	}
-	return open
-}
-
-// monogram is the two letters on a project's tile: the first two letters or
+// monogram is the two letters on a project's avatar: the first two letters or
 // digits of its name.
 func monogram(name string) string {
 	var letters []rune

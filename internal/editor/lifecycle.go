@@ -217,7 +217,7 @@ func setAppMenu() {
 			captureMenuItem(),
 		}},
 		&mygo.MenuItem{Label: "Window", Submenu: []*mygo.MenuItem{
-			menuItem("home"), menuItem("settings"), menuItem("browser"),
+			menuItem("home"), menuItem("settings"), menuItem("browser"), menuItem("leftPanel"),
 			{Type: mygo.MenuItemSeparator},
 			{Role: mygo.RoleMinimize},
 			{Role: mygo.RoleZoom},
@@ -333,7 +333,7 @@ func (appEnv) OpenBrowser(s *session.Session) (toolhost.BrowserPage, error) {
 	return nil, toolhost.ErrNoBrowser
 }
 
-func (appEnv) OpenDesign(path string) (string, error)       { return openDesignAsTab(path) }
+func (appEnv) OpenDesign(path string) (string, error)       { return openDesignInBackground(path) }
 func (appEnv) RenameDesign(from, to string) (string, error) { return renameProjectDesign(from, to) }
 func (appEnv) CloseDesign(path string)                      { closeProjectDesign(path) }
 func (appEnv) ActiveProject() *projects.Project             { return focusedProject() }
@@ -360,10 +360,10 @@ func focusedProject() *projects.Project {
 	return nil
 }
 
-// makeWindow opens doc as a tab of its project's workspace in the app
-// window, which it opens when it is closed.
+// makeWindow opens doc in its project's workspace in the app window, which it
+// opens when it is closed.
 func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
-	key, name := tabKeyFor(doc.Path())
+	key, name := workspaceFor(doc.Path())
 	w := openAppWindow()
 	// Designs reach here from mygo's own Open and Open Recent too, which do
 	// not ask whether another session holds the project first.
@@ -377,7 +377,7 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	s.remember()
 	app := &editorApp{doc: doc, space: s, win: w.win}
 	app.cv = openCanvas(doc)
-	s.tabs = append(s.tabs, app)
+	s.editors = append(s.editors, app)
 	registeredPath := doc.Path()
 	registerEditor(app, registeredPath)
 	app.cv.Redraw = refreshViews
@@ -385,7 +385,7 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	app.cv.loadMissingFonts()
 	app.cv.loadIconifyIcons()
 	app.startNavigation()
-	if len(s.tabs) == 1 {
+	if len(s.editors) == 1 {
 		app.refreshAgentProviders()
 	}
 	off := doc.OnStateChange(func(st mygo.DocumentState) {
@@ -398,7 +398,7 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 			}
 		}
 		w.retitle()
-		refreshViews() // the tab strip shows the name and edited marker
+		refreshViews() // the sidebar shows the name and edited marker
 	})
 	stopVersions := trackVersions(doc)
 	doc.OnSelect(func() {

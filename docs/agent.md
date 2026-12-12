@@ -168,7 +168,7 @@ Edits appear in the editor as the agent works.
 
 - Within one turn, all of the agent's changes to a design are one undo step.
 - Each design the agent changes gets one "Before agent changes" version.
-- Designs the agent creates open in their own tabs and are undoable the same way.
+- Designs the agent creates open beside yours, listed in the sidebar, and are undoable the same way.
 - **Stop** cancels the turn and stops its process. Changes made before it stopped stay, and you can undo them. The conversation says the agent was stopped.
 - An unresponsive ACP process is terminated after a short cleanup deadline.
 - Provider errors appear in the conversation.

@@ -86,7 +86,7 @@ func removeEmptyFolders(dir string) {
 
 // deleteProjectFolder deletes a folder of p's designs and everything in it,
 // once the person has confirmed. As when one design is deleted, each keeps a
-// final version, unsaved edits included, in its history, and its tab closes.
+// final version, unsaved edits included, in its history, and the design closes.
 // Main thread only.
 func deleteProjectFolder(p projects.Project, folder string) error {
 	files, err := projects.FolderDesigns(p, folder)

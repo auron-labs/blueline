@@ -1,6 +1,6 @@
 package editor
 
-// header.go: the editor window's chrome — the 44px header, the floating tool
+// header.go: the editor's chrome — the 44px header, the floating tool
 // strip and the zoom and view control on the canvas.
 
 import (
@@ -16,14 +16,9 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// headerDragMinWidth keeps a strip of the header free of tabs, so the window
-// can always be grabbed there however many designs are open.
-const headerDragMinWidth = 48
-
-// header is one row above the rail and the panels: the panel toggles, the
-// open designs as tabs, undo and redo, the browser and the version history,
-// then Export and Present. The bar itself moves the window; the buttons and
-// tabs keep their clicks.
+// header is one row above the panels: undo and redo, the browser and the
+// version history, then Export, Present and the inspector's toggle. The bar
+// itself moves the window; the buttons keep their clicks.
 func (a *editorApp) header() {
 	s := a.cv
 	p := appPalette()
@@ -33,21 +28,12 @@ func (a *editorApp) header() {
 	iconButton := func(icon *ui.SVG, label string) ui.Element {
 		return components.IconButton(icon, label, components.IconButtonPlain).Style(style.Width(28), style.Height(28), style.Radius(6), style.TextColor(p.muted))
 	}
-	ui.Row().Style(style.Width(style.Fill), style.Height(titleBarHeight), titleBarPadding(), style.Gap(4), style.Align(style.Center), style.Background(p.bg)).DragWindow().Children(func() {
-		a.panelToggle(lucide.PanelLeft(), "Toggle left sidebar", &s.showLayers)
-		ui.Row().Style(style.Width(8))
-		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.MinWidth(0), style.Shrink(1), style.Height(32)).Children(func() {
-			ui.Row().Style(style.Height(32), style.Gap(2), style.Align(style.Center)).Children(func() {
-				ui.DynamicOn(live(a.tabStripKey), func(string) {
-					for _, doc := range a.tabDocuments() {
-						a.designTab(doc)
-					}
-				})
-				components.IconButton(lucide.Plus(), "New or open design", components.IconButtonCompact).Style(style.Width(24), style.Height(24), style.Radius(6), style.TextColor(p.tertiary)).
-					PopoverMenuButton(func(m *ui.Menu) { a.newTabMenu(m, a.tabDocuments()) })
-			})
-		})
-		ui.Spacer().Style(style.Grow(1), style.MinWidth(headerDragMinWidth), style.Height(style.Fill)).DragWindow()
+	besideSidebar := func() bool { return a.space != nil && navigatorShown() }
+	ui.Row().Style(style.Width(style.Fill), style.Height(titleBarHeight), titleBarPadding(besideSidebar), style.Gap(4), style.Align(style.Center), style.Background(p.bg)).DragWindow().Children(func() {
+		if a.space != nil {
+			ui.Show(live(func() bool { return !navigatorShown() }), showNavigatorButton)
+		}
+		ui.Spacer().Style(style.Grow(1), style.Height(style.Fill)).DragWindow()
 		iconButton(lucide.Undo2(), "Undo").Disabled(live(func() bool { return s.WS.UndoLabel() == "" })).OnClick(func() { s.WS.Undo() })
 		iconButton(lucide.Redo2(), "Redo").Disabled(live(func() bool { return s.WS.RedoLabel() == "" })).OnClick(func() { s.WS.Redo() })
 		iconButton(lucide.LayoutGrid(), "Tidy canvas").Disabled(live(func() bool { return !s.canMosaic() })).OnClick(s.mosaic)

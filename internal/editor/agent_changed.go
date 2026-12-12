@@ -4,7 +4,6 @@ package editor
 // reply, so they are one click away.
 
 import (
-	"blueline/internal/ble"
 	"blueline/internal/projects"
 	"fmt"
 
@@ -34,16 +33,11 @@ func (a *editorApp) agentChanged(paths []string, colors agentPalette) {
 	})
 }
 
-// showDesign selects the project's open tab for path, or opens the design.
+// showDesign selects the project's open design at path, or opens it.
 func (a *editorApp) showDesign(path string) {
-	want := ble.CanonicalDocumentPath(path)
-	if a.space != nil {
-		for _, tab := range a.space.tabs {
-			if ble.CanonicalDocumentPath(tab.doc.Path()) == want {
-				tab.doc.Select()
-				return
-			}
-		}
+	if open := a.openEditor(path); open != nil {
+		open.doc.Select()
+		return
 	}
 	a.openNavigationDocument(path)
 }

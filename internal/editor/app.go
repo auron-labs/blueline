@@ -1,6 +1,6 @@
 package editor
 
-// app.go: the editor window — toolbar, layers/components panel, canvas,
+// app.go: the editor — toolbar, layers/components panel, canvas,
 // inspector and status bar, built on mygo's native view tree.
 
 import (
@@ -49,7 +49,8 @@ type editorApp struct {
 	win                  *mygo.Window
 	nav                  editorNavigation
 	agent                agentPanel // the panel of an editor outside a window, as in tests
-	space                *workspace // the project workspace the design is a tab of
+	space                *workspace // the project workspace the design is open in
+	seenPath, realPath   string     // the design's file and it with links resolved; see canonicalPath
 	sidebarTab           string
 	canvasWidth          float32 // the canvas's width in the last frame, which limits how wide a panel may be dragged
 	fontsDismissed       bool    // the Project tab's missing-fonts notice was closed
@@ -95,33 +96,25 @@ func (a *editorApp) refresh() {
 func (a *editorApp) view() {
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(appPalette().bg)).Children(func() {
 		a.header()
-		ui.Row().Style(style.Grow(1), style.MinHeight(0)).Children(func() {
-			if a.space != nil {
-				a.space.window.projectRail(a.space)
-			}
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
-				ui.Column().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
-					ui.Show(live(a.isSystem), a.systemViewSwitch)
-					ui.Row().Style(style.Grow(1)).Children(func() {
-						ui.Show(live(a.showsCatalogue), func() {
-							a.designSystemView()
-							a.statusNotice()
-						}, func() {
-							ui.Show(live(func() bool { return a.cv.showLayers }), a.sidebar)
-							// The browser covers the canvas and inspector.
-							ui.Row().Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.Overflow(style.Clip)).Children(func() {
-								a.canvas()
-								ui.Show(live(func() bool { return a.cv.showInspector }), a.inspector)
-								ui.Show(live(func() bool { return a.browser.open }), a.browserPane)
-							})
-						})
+		ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+			ui.Show(live(a.isSystem), a.systemViewSwitch)
+			ui.Row().Style(style.Grow(1)).Children(func() {
+				ui.Show(live(a.showsCatalogue), func() {
+					a.designSystemView()
+					a.statusNotice()
+				}, func() {
+					ui.Show(live(func() bool { return a.cv.showLayers }), a.sidebar)
+					// The browser covers the canvas and inspector.
+					ui.Row().Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(live(a.workMinWidth)), style.Overflow(style.Clip)).Children(func() {
+						a.canvas()
+						ui.Show(live(func() bool { return a.cv.showInspector }), a.inspector)
+						ui.Show(live(func() bool { return a.browser.open }), a.browserPane)
 					})
 				})
 			})
 		})
 	})
 	a.systemDialog.view(func() { a.systemDialog.create(a.win, a.openNavigationDocument) })
-	a.deleteDesignDialog()
 	a.tokenExchangeView()
 	a.versionBrowserView()
 }
@@ -141,8 +134,8 @@ func (a *editorApp) panelToggle(icon *ui.SVG, label string, shown *bool) {
 
 func (a *editorApp) sidebar() {
 	p := appPalette()
-	ui.Column().Style(style.Width(live(func() float32 { return sidebarSize.width(appPrefs.SidebarWidth) })), style.Height(style.Fill), style.Background(p.panel), style.BorderWidth(1), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border)).Children(func() {
-		a.resizeHandle("sidebar-resize", "Resize left sidebar", sidebarSize, &appPrefs.SidebarWidth, true)
+	ui.Column().Style(style.Width(live(func() float32 { return sidebarSize.width(appPrefs.SidebarWidth) })), style.MinWidth(sidebarSize.min), style.Height(style.Fill), style.Background(p.panel), style.BorderWidth(1), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border)).Children(func() {
+		resizeHandle("sidebar-resize", "Resize left sidebar", sidebarSize, &appPrefs.SidebarWidth, true, &a.canvasWidth)
 		ui.Row().Style(style.Width(style.Fill), style.Padding(8), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
 			for _, tab := range []struct {
 				name string
@@ -624,9 +617,18 @@ func (cv *canvas) dropOnLayer(target *ble.Expanded, fromPath string, after bool)
 	}
 }
 
+// workMinWidth is the least width of the canvas and the inspector beside it,
+// which the left panel leaves them.
+func (a *editorApp) workMinWidth() float32 {
+	if a.cv.showInspector {
+		return narrowCanvasWidth + inspectorSize.min
+	}
+	return narrowCanvasWidth
+}
+
 func (a *editorApp) canvas() {
 	c := ui.Current()
-	ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {
+	ui.Column().Style(style.Grow(1), style.MinWidth(narrowCanvasWidth), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {
 		ink := newCanvasInk()
 		a.postRefresh = func() { c.Post(changed) }
 		el := ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.Background(appPalette().canvas), style.Overflow(style.Clip),
@@ -1176,8 +1178,8 @@ func (a *editorApp) inspectorPage() inspectorPage {
 func (a *editorApp) inspector() {
 	p := appPalette()
 	a.pollImplementation()
-	ui.Column().Style(style.Width(live(func() float32 { return inspectorSize.width(appPrefs.InspectorWidth) })), style.Height(style.Fill), style.Background(p.panel), style.BorderWidth(1), style.BorderWidth(0, 0, 0, 1), style.BorderColor(p.border)).Children(func() {
-		a.resizeHandle("inspector-resize", "Resize inspector", inspectorSize, &appPrefs.InspectorWidth, false)
+	ui.Column().Style(style.Width(live(func() float32 { return inspectorSize.width(appPrefs.InspectorWidth) })), style.MinWidth(inspectorSize.min), style.Height(style.Fill), style.Background(p.panel), style.BorderWidth(1), style.BorderWidth(0, 0, 0, 1), style.BorderColor(p.border)).Children(func() {
+		resizeHandle("inspector-resize", "Resize inspector", inspectorSize, &appPrefs.InspectorWidth, false, &a.canvasWidth)
 		a.inspectorTabBar()
 		ui.DynamicOn(live(a.inspectorPage), func(page inspectorPage) {
 			if page.tab == "Project" {
@@ -1697,8 +1699,7 @@ func (a *editorApp) exportHTML(opts markup.Options) {
 	}
 }
 
-// importMenu lists what Import… in the tab bar's + menu brings into the
-// design.
+// importMenu lists what a design row's Import… menu brings into the design.
 func (a *editorApp) importMenu(m *ui.Menu) {
 	s := a.cv
 	m.Item("Import token JSON…").OnClick(act(a.chooseTokenImport))

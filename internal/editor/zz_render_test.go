@@ -21,7 +21,7 @@ func TestZZRender(t *testing.T) {
 		w, h int
 		f    func(string) (func(), func(), error)
 	}{
-		{"rail", 1600, 900, HarnessRail},
+		{"sidebar", 1440, 900, HarnessSidebar},
 		{"home", 1440, 900, HarnessHome},
 		{"firstrun", 1440, 900, HarnessHomeFirstRun},
 		{"inspector-project", 1600, 900, HarnessInspector("project")},

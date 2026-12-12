@@ -79,22 +79,22 @@ func (a *editorApp) implementationTracked() bool {
 	return project != nil && a.implementationReport.poll(project.Path)
 }
 
-// openDesigns are the documents of the project's open tabs. Snapshots are
+// openDesigns are the documents of the project's open designs. Snapshots are
 // taken on the UI thread because the report reads them from another.
 func (a *editorApp) openDesigns() (snapshots map[string]*ble.Document, revisions string) {
-	tabs := []*editorApp{a}
+	apps := []*editorApp{a}
 	if a.space != nil {
-		tabs = a.space.tabs
+		apps = a.space.editors
 	}
 	snapshots = map[string]*ble.Document{}
 	var b strings.Builder
-	for _, tab := range tabs {
-		if tab.cv == nil {
+	for _, app := range apps {
+		if app.cv == nil {
 			continue
 		}
-		path := ble.CanonicalDocumentPath(tab.doc.Path())
-		fmt.Fprintf(&b, "%s:%d;", path, tab.cv.Doc.Revision())
-		snapshots[path] = tab.cv.Doc
+		path := ble.CanonicalDocumentPath(app.doc.Path())
+		fmt.Fprintf(&b, "%s:%d;", path, app.cv.Doc.Revision())
+		snapshots[path] = app.cv.Doc
 	}
 	return snapshots, b.String()
 }

@@ -17,17 +17,16 @@ A project is a folder that Blueline tracks. Its designs are files in a `.bluelin
 1. Open Blueline. It shows **Home**.
 2. Choose **Add project** and select your folder.
 
-Blueline creates the `.blueline` folder and opens a new design called **Untitled**. If the folder already holds designs, it opens one of those instead. Choose **+** beside the tabs, then **New design**, to start a new one.
+Blueline creates the `.blueline` folder and opens a new design called **Untitled**. If the folder already holds designs, it opens one of those instead. To start a new one, right-click the project in the sidebar and choose **New design**.
 
 You now see the editor:
 
-- The rail on the left edge has a tile for your project. The home button above it returns to Home.
-- The tabs along the top are the project's open designs.
-- The left sidebar has the **Agent**, **Layers**, **Assets** and **Comments** tabs.
+- The sidebar on the left edge has **Home**, your project with its designs, and **Settings**.
+- The panel beside it has the **Agent**, **Layers**, **Assets** and **Comments** tabs.
 - The canvas is in the middle, with the tool strip on its left edge.
 - The inspector on the right shows the properties of whatever is selected.
 
-Double-click the **Untitled** tab and rename it to `Sign in`. This renames the file to `.blueline/Sign in.ble`.
+Double-click **Untitled** in the sidebar and rename it to `Sign in`. This renames the file to `.blueline/Sign in.ble`.
 
 ## 2. Draw a screen
 
@@ -40,7 +39,7 @@ A frame is a container for other layers. A top-level frame is one screen of your
 
 Open the **Layers** tab. It lists the frame, the rectangle and the text. Select one and the inspector's **Properties** tab shows its size, fill and other properties.
 
-Blueline saves as you work. A dot on the tab means changes are not yet written.
+Blueline saves as you work. A dot beside the design in the sidebar means changes are not yet written.
 
 ## 3. Make the button a component
 
@@ -65,7 +64,7 @@ Blueline also keeps earlier versions of each design. The clock button in the hea
 
 This step needs an agent. Skip to step 6 if you have none.
 
-1. Open the **Agent** tab in the left sidebar.
+1. Open the **Agent** tab in the left panel.
 2. Choose your agent from the **Local agent** menu. If the menu is empty, see [Set up an agent](agent.md#set-up-an-agent).
 3. Type a request and press Enter:
 

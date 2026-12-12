@@ -18,6 +18,10 @@ var (
 // minCanvasWidth is the room the canvas keeps while a panel is dragged wider.
 const minCanvasWidth = 320
 
+// narrowCanvasWidth is the room the canvas keeps in a window too narrow for
+// the panels' widths, which give way down to their least.
+const narrowCanvasWidth = 240
+
 // panelHandleWidth is the grab area over a panel's inner edge.
 const panelHandleWidth = 6
 
@@ -34,7 +38,8 @@ func (s panelSize) width(stored float32) float32 {
 // and double-click it to restore the default. It goes inside the panel;
 // right is the panel's right edge, which is the inner edge of the left
 // sidebar. It stores the new width in *stored, and saves it when the drag ends.
-func (a *editorApp) resizeHandle(key, label string, size panelSize, stored *float32, right bool) {
+// canvasWidth, when given, keeps the canvas its least width.
+func resizeHandle(key, label string, size panelSize, stored *float32, right bool, canvasWidth *float32) {
 	p := appPalette()
 	edge := style.Left(0)
 	if right {
@@ -59,8 +64,8 @@ func (a *editorApp) resizeHandle(key, label string, size panelSize, stored *floa
 					dx = -dx
 				}
 				limit := size.max
-				if a.canvasWidth > 0 {
-					limit = min(limit, startWidth+max(a.canvasWidth-minCanvasWidth, 0))
+				if canvasWidth != nil && *canvasWidth > 0 {
+					limit = min(limit, startWidth+max(*canvasWidth-minCanvasWidth, 0))
 				}
 				*stored = min(max(startWidth+dx, size.min), max(limit, size.min))
 				changed()

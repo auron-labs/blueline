@@ -1,7 +1,7 @@
 package editor
 
-// dashboard.go implements Home: the projects opened before, to open on the
-// rail, and the component libraries. It shows in the window in place of the
+// dashboard.go implements Home: the projects opened before, to open in the
+// sidebar, and the component libraries. It shows in the window in place of the
 // editor.
 
 import (
@@ -39,7 +39,7 @@ type dashboard struct {
 	// to re-initialize.
 	reinit     projects.Project
 	reinitOpen bool
-	// keys caches the rail keys of the projects, by path, until they reload.
+	// keys caches the sidebar's keys of the projects, by path, until they reload.
 	keys map[string]string
 
 	// The Project settings dialog edits the project at settingsPath.
@@ -65,11 +65,18 @@ type dashboard struct {
 // closed.
 func openDashboard() {
 	w := openAppWindow()
-	w.home, w.settings = true, false
-	w.dash.reload()
-	w.retitle()
+	w.showHome()
 	w.win.Show()
 	w.win.Focus()
+}
+
+// showHome shows Home in place of the design.
+func (w *editorWindow) showHome() {
+	w.home, w.settings = true, false
+	if w.dash != nil {
+		w.dash.reload()
+	}
+	w.retitle()
 	changed()
 }
 
@@ -105,7 +112,7 @@ func (d *dashboard) reload() {
 	d.refreshAvailability()
 }
 
-// projectKey is the key the rail knows p by.
+// projectKey is the key the sidebar knows p by.
 func (d *dashboard) projectKey(p projects.Project) string {
 	key, ok := d.keys[p.Path]
 	if !ok {
@@ -138,8 +145,7 @@ func (d *dashboard) refreshAvailability() {
 }
 
 // recentProjects orders the projects for Home, the most recently opened
-// first. Showing a project on the rail marks it opened, so the one in use
-// leads.
+// first. Showing a project's design marks it opened, so the one in use leads.
 func recentProjects(registered []projects.Project) []projects.Project {
 	sorted := slices.Clone(registered)
 	slices.SortStableFunc(sorted, func(a, b projects.Project) int { return b.Opened.Compare(a.Opened) })
@@ -149,12 +155,11 @@ func recentProjects(registered []projects.Project) []projects.Project {
 // homePageSize is how many projects a page of Home's Recent list shows.
 const homePageSize = 10
 
-// homeView is Home beside the rail.
+// homeView is Home.
 func (w *editorWindow) homeView() {
 	p := appPalette()
 	d := w.dash
 	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.bg)).Children(func() {
-		w.projectRail(nil)
 		ui.ScrollView().Key("home").Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Background(p.panel)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Padding(24), style.Align(style.Center)).Children(func() {
 				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(860), style.Padding(32, 0, 0, 0), style.Gap(32)).Children(func() {
@@ -167,7 +172,7 @@ func (w *editorWindow) homeView() {
 							w.firstRun()
 							return
 						}
-						w.homeHeader("Projects you have opened before. Click one to open it in the rail.", true)
+						w.homeHeader("Projects you have opened before. Click one to open it in the sidebar.", true)
 						w.recentSection()
 						d.librariesSection()
 					})
@@ -175,20 +180,9 @@ func (w *editorWindow) homeView() {
 			})
 		})
 	})
-	d.projectSettingsDialog()
-	d.projectLibrariesDialog()
 	w.reinitDialog()
 	d.newLibraryDialog()
 	d.deleteLibraryDialog()
-	d.systemDialog.view(func() {
-		d.systemDialog.create(d.win, func(path string) {
-			if _, err := openProjectDesign(path); err != nil {
-				reportError(err)
-				return
-			}
-			w.leaveHome()
-		})
-	})
 }
 
 func (w *editorWindow) homeHeader(description string, add bool) {
@@ -299,7 +293,7 @@ func (w *editorWindow) recentSection() {
 }
 
 // homeProjectRow is a project on Home: what it is and whether it is open.
-// Choosing it opens it on the rail, or shows it there.
+// Choosing it opens it in the sidebar, or shows it there.
 func (w *editorWindow) homeProjectRow(project projects.Project) {
 	p, d := appPalette(), w.dash
 	meta := func() (string, style.Color) {
@@ -312,7 +306,7 @@ func (w *editorWindow) homeProjectRow(project projects.Project) {
 			meta, metaColor = "Not set up", style.Palette.Warning
 		case s != nil:
 			meta, metaColor = "Open", style.Palette.AccentHover
-			if n := len(s.tabs); n > 0 {
+			if n := len(s.editors); n > 0 {
 				meta += " · " + fileCount(n)
 			}
 			if s.running() {
@@ -334,7 +328,7 @@ func (w *editorWindow) homeProjectRow(project projects.Project) {
 	row.ContextMenu(func(m *ui.Menu) { w.homeProjectMenu(m, project) })
 	row.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
-			projectAvatar(project.Name)
+			projectAvatar(project.Name, 36, 10, 13)
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				components.Text(project.Name).Style(style.FontSize(13), style.FontWeight(600), style.SingleLine(true))
 				components.Text(displayProjectPath(project.Path)).Style(style.Font(monoFont), style.FontSize(12), style.FontWeight(500), style.TextColor(p.tertiary), style.SingleLine(true))
@@ -383,15 +377,8 @@ func (w *editorWindow) reinitDialog() {
 	})
 }
 
-// canonicalProject is the key the rail knows the project by.
+// canonicalProject is the key the sidebar knows the project by.
 func canonicalProject(p projects.Project) string { return ble.CanonicalDocumentPath(p.Path) }
-
-// projectAvatar is a project's initials on its colour.
-func projectAvatar(name string) {
-	ui.Row().Style(style.Width(railTileSize), style.Height(railTileSize), style.Radius(10), style.Background(projectColor(name)), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-		components.Text(monogram(name)).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(projectInk()))
-	})
-}
 
 // homeProjectMenu is a project row's right-click menu.
 func (w *editorWindow) homeProjectMenu(m *ui.Menu, project projects.Project) {
@@ -608,6 +595,7 @@ func (d *dashboard) relocateProject(path string) {
 	if folder == "" {
 		return
 	}
+	was := canonicalProject(d.projects[i])
 	ps, err := projects.Relink(d.projects, i, folder)
 	if err != nil {
 		reportError(err)
@@ -615,10 +603,18 @@ func (d *dashboard) relocateProject(path string) {
 	}
 	d.projects, d.settings, d.keys = ps, false, nil
 	d.refreshAvailability()
+	if appWindow == nil || was == canonicalProject(ps[i]) {
+		return
+	}
+	// The sidebar follows the project to its new folder.
+	if s := appWindow.space(was); s != nil {
+		appWindow.closeProject(s)
+		appWindow.openSpace(canonicalProject(ps[i]), ps[i].Name)
+	}
 }
 
-// removeProject takes the project at path out of the projects, and off the
-// rail. Its files stay on disk.
+// removeProject takes the project at path out of the projects, and out of the
+// sidebar. Its files stay on disk.
 func (d *dashboard) removeProject(path string) {
 	i := d.projectIndex(path)
 	if i < 0 {

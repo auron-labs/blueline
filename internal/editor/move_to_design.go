@@ -156,13 +156,7 @@ func (a *editorApp) openEditor(path string) *editorApp {
 	if a.space == nil {
 		return nil
 	}
-	want := ble.CanonicalDocumentPath(path)
-	for _, tab := range a.space.tabs {
-		if ble.CanonicalDocumentPath(tab.doc.Path()) == want {
-			return tab
-		}
-	}
-	return nil
+	return a.space.openEditor(path)
 }
 
 // receiveMoved adds layers moved from another design at the top level,

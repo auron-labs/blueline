@@ -86,7 +86,7 @@ func seedHarnessProject(fixtures string) (*harnessProject, func(), error) {
 }
 
 // HarnessHome builds Home as Home.ble shows it: seven projects, four of them
-// open on the rail (folio's agent running, removix with unsaved changes), and
+// open in the sidebar (folio's agent running, removix with unsaved changes), and
 // two libraries.
 func HarnessHome(string) (view func(), cleanup func(), err error) {
 	appPrefs.Appearance = "dark"
@@ -133,9 +133,9 @@ func HarnessHome(string) (view func(), cleanup func(), err error) {
 		for _, file := range project.files {
 			doc := &harnessDocument{state: mygo.DocumentState{Name: file, Path: filepath.Join(path, ".blueline", file), Edited: project.edited}}
 			doc.onSelect = func() { s.last, shown = doc, doc }
-			s.tabs = append(s.tabs, &editorApp{doc: doc, space: s})
+			s.editors = append(s.editors, &editorApp{doc: doc, space: s})
 		}
-		s.last = s.tabs[0].doc
+		s.last = s.editors[0].doc
 	}
 	shown = w.spaces[0].last
 	d.keys = map[string]string{}
