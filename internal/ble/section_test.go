@@ -40,7 +40,7 @@ func TestSectionsLoadCleanedFittedAndRoundTrip(t *testing.T) {
 	if got := second.SectionMembers(); len(got) != 0 {
 		t.Errorf("second section's members = %v", got)
 	}
-	want := Rect{X: -SectionPadding, Y: -SectionPadding - SectionTitleHeight, W: 500 + 2*SectionPadding, H: 300 + 2*SectionPadding + SectionTitleHeight}
+	want := Rect{X: -SectionPadding, Y: -SectionPadding, W: 500 + 2*SectionPadding, H: 300 + 2*SectionPadding}
 	if got := first.SectionBox(); got != want {
 		t.Errorf("box = %v, want %v", got, want)
 	}

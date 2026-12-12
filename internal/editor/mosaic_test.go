@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -63,32 +64,24 @@ func TestMosaicNeedsSeveralDesigns(t *testing.T) {
 	}
 }
 
-func TestMosaicSpotsGroupsSimilarHeightsIntoRows(t *testing.T) {
-	// Alternating tall and short designs would otherwise share rows.
-	boxes := make([]ble.Rect, 0, 6)
-	for i := range 6 {
-		h := 800.0
-		if i%2 == 1 {
-			h = 300
-		}
-		boxes = append(boxes, ble.Rect{W: 400, H: h + float64(i)})
-	}
-	spots := mosaicSpots(boxes, 0, 0)
-	for i, b := range boxes {
-		for j := i + 1; j < len(boxes); j++ {
-			if (b.H > 500) != (boxes[j].H > 500) && spots[i].Y == spots[j].Y {
-				t.Errorf("designs %d (h=%v) and %d (h=%v) share a row", i, b.H, j, boxes[j].H)
-			}
-		}
+func TestMosaicSpotsOrdersBySizeAndStacksShortBoxes(t *testing.T) {
+	boxes := []ble.Rect{{W: 400, H: 300}, {W: 400, H: 800}, {W: 400, H: 300}, {W: 400, H: 800}}
+	got := mosaicSpots(boxes, 0, 0, 80, 2)
+	// The tall pair lead the row; the second short box fits under the first.
+	want := []P{{960, 0}, {0, 0}, {960, 380}, {480, 0}}
+	if !slices.Equal(got, want) {
+		t.Errorf("spots %v, want %v", got, want)
 	}
 }
 
 func TestMosaicTidiesSectionsAsUnits(t *testing.T) {
 	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
- {"type":"frame","id":"a","x":0,"y":0,"width":200,"height":300},
- {"type":"frame","id":"b","x":1900,"y":700,"width":200,"height":300},
+ {"type":"frame","id":"a","x":0,"y":0,"width":1000,"height":800},
+ {"type":"frame","id":"b","x":1900,"y":1700,"width":1000,"height":800},
+ {"type":"frame","id":"part","x":10,"y":2000,"width":300,"height":60},
+ {"type":"note","id":"n","x":500,"y":2000,"width":300,"height":200},
  {"type":"frame","id":"c","x":50,"y":40,"width":200,"height":300},
- {"type":"section","id":"s","blueline":{"members":["a","b"]}}]}`), t.TempDir())
+ {"type":"section","id":"s","blueline":{"members":["a","b","part","n"]}}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,22 +89,20 @@ func TestMosaicTidiesSectionsAsUnits(t *testing.T) {
 	s.viewW, s.viewH = 1000, 800
 	s.mosaic()
 	laid := s.Layout()
+	at := func(id string) ble.Rect { return laid.Boxes[laid.ByPath(id)] }
 	box := s.Doc.Section("s").SectionBox()
-	if got := s.Doc.Section("s").SectionMembers(); len(got) != 2 {
-		t.Fatalf("members = %v", got)
+	a, b, note, part := at("a"), at("b"), at("n"), at("part")
+	if a.X != box.X+ble.SectionPadding || a.Y != box.Y+ble.SectionPadding {
+		t.Errorf("the first screen %v is not padded from its section %v", a, box)
 	}
-	for _, id := range []string{"a", "b"} {
-		m := laid.Boxes[laid.ByPath(id)]
-		if m.X < box.X || m.Y < box.Y || m.X+m.W > box.X+box.W || m.Y+m.H > box.Y+box.H {
-			t.Errorf("%s %v left its section %v", id, m, box)
-		}
+	if b.X != a.X || b.Y-(a.Y+a.H) != mosaicGap {
+		t.Errorf("screens were not tidied: %v %v", a, b)
 	}
-	// Two screens of one size stack a gap apart from the section's corner.
-	a, b := laid.Boxes[laid.ByPath("a")], laid.Boxes[laid.ByPath("b")]
-	if a.X != box.X+ble.SectionPadding || b.X != a.X || b.Y-(a.Y+a.H) != mosaicGap {
-		t.Errorf("members were not tidied: %v %v in %v", a, b, box)
+	// The note and the component share a strip below the screens, tallest first.
+	if note.X != a.X || note.Y-(b.Y+b.H) != mosaicGap || part.Y != note.Y || part.X-(note.X+note.W) != mosaicStripGap {
+		t.Errorf("strip %v %v below %v", note, part, b)
 	}
-	if c := laid.Boxes[laid.ByPath("c")]; c.X < box.X+box.W && box.X < c.X+c.W && c.Y < box.Y+box.H && box.Y < c.Y+c.H {
-		t.Errorf("the loose screen %v overlaps the section %v", c, box)
+	if c := at("c"); c.X-(box.X+box.W) != mosaicSectionGap || c.Y != box.Y {
+		t.Errorf("the loose screen %v is not beside the section %v", c, box)
 	}
 }

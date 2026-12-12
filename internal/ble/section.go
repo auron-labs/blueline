@@ -16,12 +16,9 @@ import (
 // SectionType is the node type of a section.
 const SectionType = "section"
 
-// A section's box is its members' bounds grown by SectionPadding on every
-// side, with SectionTitleHeight more above them for the title.
-const (
-	SectionPadding     = 40.0
-	SectionTitleHeight = 40.0
-)
+// SectionPadding is how far a section's box extends past its members' bounds
+// on every side.
+const SectionPadding = 80.0
 
 // The size of an empty section that states none.
 const (
@@ -160,7 +157,7 @@ func (d *Document) FitSections(meas Measurer) {
 			continue
 		}
 		x := math.Floor(bounds.X - SectionPadding)
-		y := math.Floor(bounds.Y - SectionPadding - SectionTitleHeight)
+		y := math.Floor(bounds.Y - SectionPadding)
 		s.setNum("x", x)
 		s.setNum("y", y)
 		s.setNum("width", math.Ceil(bounds.X+bounds.W+SectionPadding)-x)

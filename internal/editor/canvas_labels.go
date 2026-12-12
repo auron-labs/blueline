@@ -41,7 +41,7 @@ const (
 func (l labelLook) span(text string, color style.Color) ui.Span {
 	size, weight := float32(11), 400
 	if l == lookSectionTitle {
-		size, weight = 13, 600
+		size, weight = 12, 500
 	}
 	return ui.Span{Text: text, Style: style.Of(style.FontSize(size), style.FontWeight(weight), style.Font("Inter"), style.TextColor(color))}
 }
@@ -98,7 +98,7 @@ func (cv *canvas) sectionTitles(view ui.Rect) labelSet {
 	selected := cv.SelectedSection()
 	if selected != nil && selected.ID != cv.titleEdit {
 		title := cv.sectionLabel(selected)
-		title.color = style.Hex("#087CFA")
+		title.color = appPalette().accentText
 		titles = append(titles, title)
 	}
 	for _, n := range slices.Backward(cv.Doc.Sections()) {
@@ -242,12 +242,12 @@ func (cv *canvas) nameLabel(e *ble.Expanded, box ui.Rect, width float32, color s
 // zoomed far out, else above it.
 func (cv *canvas) sectionLabel(n *ble.Node) canvasLabel {
 	box := cv.scrRect(n.SectionBox())
-	l := canvasLabel{look: lookSectionTitle, color: appPalette().text, section: n}
+	l := canvasLabel{look: lookSectionTitle, color: appPalette().muted, section: n}
 	if cv.zoom < screenNamesZoom {
 		text, w := cv.labels.fit(n.Label(), l.look, max(frameLabelMinWidth, box.W-24))
 		l.text, l.fill = text, appPalette().canvas
-		l.at = ui.Rect{X: box.X + 8, Y: box.Y - 11, W: w + 16, H: 22}
-		l.x, l.y = l.at.X+8, l.at.Y+3
+		l.at = ui.Rect{X: box.X + 10, Y: box.Y - 9, W: w + 12, H: 18}
+		l.x, l.y = l.at.X+6, l.at.Y+2
 		return l
 	}
 	text, w := cv.labels.fit(n.Label(), l.look, max(frameLabelMinWidth, box.W))

@@ -54,7 +54,7 @@ func TestDraggingScreensInAndOutOfASection(t *testing.T) {
 	if got := members(s); !slices.Equal(got, []string{"one"}) {
 		t.Fatalf("members after dragging out = %v", got)
 	}
-	if got := s.Doc.Section("flow").SectionBox(); got.W != 280 || got.H != before.H {
+	if got := s.Doc.Section("flow").SectionBox(); got.W != 200+2*ble.SectionPadding || got.H != before.H {
 		t.Errorf("section around one screen = %v", got)
 	}
 	s.WS.Undo()

@@ -98,7 +98,7 @@ A section groups screens on the canvas: a faint outline with a title, behind the
 - Drag a section by its title or outline to move it with its screens. Dragging inside it selects screens as on bare canvas.
 - A section fits itself around its screens as they move, resize or are removed. An empty section keeps its size.
 - Delete removes the section and keeps its screens.
-- **Tidy canvas** arranges each section as one block, and the screens within it.
+- **Tidy canvas** arranges each section as one block, tallest first, so blocks of similar size sit together. Inside a section, screens are arranged the same way, with notes and components in a strip below them.
 
 ### Names on the canvas
 
