@@ -39,7 +39,7 @@ To build Blueline from source instead, see [Development](docs/development.md#bui
 2. Choose **Add project** and select a folder. Blueline creates a `.blueline` folder inside it and opens a new design.
 3. Press R and drag on the canvas to draw a rectangle. It appears in **Layers**, and the inspector shows its properties.
 4. Optional: open the **Agent** tab, choose a **Local agent**, and send a request such as "design a sign-in screen". The agent's edits appear on the canvas as it works.
-5. Choose **Export**, then **Export PNG**, to save the design as an image.
+5. Choose **Export…** at the bottom of the inspector, then **Export PNG**, to save the design as an image.
 
 [Getting started](docs/getting-started.md) walks through a first project step by step.
 

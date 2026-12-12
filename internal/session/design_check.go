@@ -90,21 +90,16 @@ func FontFallbackFindings(missing []MissingFontUse) []ble.BindingFinding {
 	return findings
 }
 
-// FindingCounts is how many of the design's findings are errors and how many
-// are warnings, as isError tells them apart; advisory findings are neither.
-// It does not copy the findings.
-func (s *Session) FindingCounts(isError func(ble.BindingFinding) bool) (errors, warnings int) {
+// ErrorCount is how many of the design's findings are errors, as isError
+// tells; advisory findings never are. It does not copy the findings.
+func (s *Session) ErrorCount(isError func(ble.BindingFinding) bool) int {
+	n := 0
 	for _, f := range s.checkFindings() {
-		if f.Advisory {
-			continue
-		}
-		if isError(f) {
-			errors++
-		} else {
-			warnings++
+		if !f.Advisory && isError(f) {
+			n++
 		}
 	}
-	return errors, warnings
+	return n
 }
 
 func unchangedInstanceIcon(e *ble.Expanded) bool {

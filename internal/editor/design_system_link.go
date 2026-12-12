@@ -121,16 +121,6 @@ func (a *editorApp) projectPanel() {
 		a.projectDesigns(false)
 		a.projectDesigns(true)
 	})
-	ui.Row().Style(s.Width(s.Fill), s.Padding(16), s.BorderWidth(1), s.BorderWidth(1, 0, 0, 0), s.BorderColor(appPalette().border)).Children(func() {
-		ui.DynamicOn(live(func() string {
-			if a.activeProject() == nil {
-				return "Open document folder"
-			}
-			return "Open project folder"
-		}), func(label string) {
-			components.Button(label, components.ButtonSecondary).Style(s.Width(s.Fill), s.Height(28)).Disabled(live(func() bool { return a.projectFolder() == "" })).OnClick(a.openProjectFolder)
-		})
-	})
 }
 
 // projectDesigns is the card listing the project's designs, or its design

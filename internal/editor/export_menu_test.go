@@ -9,7 +9,7 @@ import (
 
 func TestExportMenuListsEveryFormat(t *testing.T) {
 	_, tt := newChromeTester(t, 960, 620)
-	if err := tt.Click("Export"); err != nil {
+	if err := tt.Click("Export…"); err != nil {
 		t.Fatal(err)
 	}
 	for _, label := range []string{
@@ -34,7 +34,7 @@ func TestExportHTMLImageChoiceTogglesFromTheMenu(t *testing.T) {
 		{"Images: embedded in the page", true},
 		{"Images: copied to assets/", false},
 	} {
-		if err := tt.Click("Export"); err != nil {
+		if err := tt.Click("Export…"); err != nil {
 			t.Fatal(err)
 		}
 		r, ok := tt.Find("Export HTML")

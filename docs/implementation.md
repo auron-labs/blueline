@@ -5,7 +5,7 @@ Implementation tracking records which screens and components of a project you ha
 ## Turn it on or off
 
 1. On Home, right-click the project and choose **Project settings…**.
-2. **Track implementation** is selected by default; clear it to turn tracking off for the project. Under **Interface code**, list the folders and files that hold the project's interface code, one per line and relative to the project folder, for example `internal/editor`. Choose **Save**.
+2. **Track implementation** is on by default; switch it off to stop tracking the project. Under **Interface code**, list the folders and files that hold the project's interface code, one per line and relative to the project folder, for example `internal/editor`. Choose **Save**.
 
 Turning it off hides everything but keeps the links you made, so turning it on later picks up where you left off.
 

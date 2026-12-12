@@ -32,7 +32,7 @@ Pasting an HTML snippet adds it to the canvas as layers, keeping its structure, 
 
 ### Project settings and missing folders
 
-Right-click a project on Home, or open its menu in the sidebar, for **Project settings…** (its name, an additional prompt for the agent, and implementation tracking), its **Libraries…**, **New design system…**, **Locate folder…** (when its folder is missing). The menu on Home also has **Remove from projects**. Removing a project from the list leaves its files on disk.
+Right-click a project on Home, or open its menu in the sidebar, for **Project settings…** (its name, an additional prompt for the agent, implementation tracking, **Locate…** for its folder, and **Remove** to take it off your projects), its **Libraries…**, **New design system…**, **Locate folder…** (when its folder is missing). The menu on Home also has **Remove from projects**. Removing a project from the list leaves its files on disk.
 
 A project whose folder has moved shows **Folder not found** on Home. Choose it to locate the folder.
 
@@ -76,7 +76,7 @@ Choose a tool in the strip on the canvas's left edge, then drag on the canvas to
 
 - **Layers** selects and organises the layers in the document.
 - **Assets** holds the design system, components and tokens. **Components** lists what you can place; **Tokens** lists the system's colours, sizes and text styles, and this design's variables. A variable is a named value, such as a colour or a size, that layers can use.
-- The inspector has three tabs. **Properties** edits whatever is selected, **Design** lists the design's [errors and warnings](design-systems.md#design-check), and **Project** lists the project's designs and design systems.
+- The inspector has three tabs. **Properties** edits whatever is selected, **Design** lists the design's [errors and warnings](design-systems.md#design-check), and **Project** lists the project's designs and design systems. Under every tab, **Export…**, **Import…** and **Present** act on the design, and **…** opens the project folder.
 
 Undo and redo apply to document changes, including changes made by the Agent.
 
@@ -169,16 +169,16 @@ Blueline works in one window. The sidebar down its left edge holds **Home**, the
 - Click **Search** at the top of the sidebar and type part of a name to list the matching designs of every open project, under their folders. Use the arrow keys and Enter to open one. Escape clears the search and folds the tree as it was.
 - Right-click a project, or choose **…** on its row, to create, open or import a design, create a folder or a design system, open its libraries or settings, show its folder, copy its path, or close the project or the others.
 - Right-click a folder to create a design (⌘N) or a folder (⇧⌘N) in it, rename it, show it in the file manager or delete it. Deleting asks first, and names the designs outside the folder that use a design system or images in it. Each design in the folder keeps a final version in its version history.
-- Right-click a design to rename, move or delete its file, show it, copy its path, import into the design shown, or close it. Double-clicking a design renames its file.
+- Right-click a design to rename, move or delete its file, show it, copy its path, import into, export or present the design shown, or close it. Double-clicking a design renames its file.
 - **Home** at the top of the sidebar, or **Window > Home** (⇧⌘D), shows Home in the same window. It lists the projects you have opened before, those in the sidebar first, and the component libraries. Choose a project to show it.
 - Opening a design from another project adds that project to the sidebar. A project stays there until you close it from its menu.
 - Drag the sidebar's edge to resize it, or hide it with the button at its top. The button at the left of the title bar brings it back.
-- The header above a design shows its project, folders and name. Choose the project or a folder to show it in the sidebar; in a deeper path, **…** stands for the folders above the last two. Choose the name for the same actions the design has in the sidebar. **Read only**, **Conflict**, **Missing** or **Unsaved draft** appears beside the name when it applies. A design system also has its [**Catalogue** and **Canvas**](design-systems.md) switch there; in the catalogue the header offers **Import tokens**, **Export tokens**, undo, redo and the panels, and **Export**, **Present** and **Browse Versions…** are in **Canvas**.
+- The header above a design shows its project, folders and name. Choose the project or a folder to show it in the sidebar; in a deeper path, **…** stands for the folders above the last two. Choose the name for the same actions the design has in the sidebar. **Read only**, **Conflict**, **Missing** or **Unsaved draft** appears beside the name when it applies. A design system also has its [**Catalogue** and **Canvas**](design-systems.md) switch there; in the catalogue the header offers **Import tokens**, **Export tokens**, undo, redo and the panels, and the inspector's **Export…** and **Present** and the header's **Browse Versions…** are in **Canvas**.
 - In a narrow window, the tabs of the side panels that are not chosen show their icons alone.
 - **File > Close Design** (⌘W) closes the design shown; closing a project's last design shows Home. **Close Window** (⇧⌘W) closes the window with every project in it. Both follow the normal save and close flow.
 - **Window > Toggle Left Panel** (⌘\\) hides or shows the Agent, Layers, Assets and Comments panel.
 
-Click an inspector section's header to fold or unfold it. Export and Present are in the header. See [Export and present](export.md).
+Click an inspector section's header to fold or unfold it. Export, import and present are at the bottom of the inspector. See [Export and present](export.md).
 
 In **Properties**, a filled field is one you can edit. A field with a hexagon and an outline is set by a token and locked: click it to choose another token, **Detach** it to keep its current value, or **Go to token** to open the design system that defines it. A muted field with a lock is set by auto layout, such as the position of a layer it places or the size of a layer that fills its space. With nothing selected, Properties shows the design's system, imports and theme.
 

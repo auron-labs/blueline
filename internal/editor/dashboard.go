@@ -524,39 +524,106 @@ func (d *dashboard) openProjectSettings(project projects.Project) {
 
 func (d *dashboard) projectSettingsDialog() {
 	open := bound(func() bool { return d.settings }, func(v bool) { d.settings = v })
+	components.Dialog(open, components.DialogOptions{Label: "Project settings"}, func(panel ui.Element) {
+		observeChanges(panel)
+		p := appPalette()
+		rule := func() {
+			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.NoShrink(true), style.Background(p.border))
+		}
+		panel.Style(style.Width(480), style.Padding(0), style.Gap(0), style.Background(p.panel))
+		panel.Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(16, 16, 16, 24), style.Align(style.Center)).Children(func() {
+				components.Text("Project settings").Style(style.Grow(1), style.FontSize(18), style.FontWeight(600))
+				components.IconButton(lucide.X(), "Close", components.IconButtonPlain).Style(style.Width(28), style.Height(28), style.TextColor(p.muted)).
+					OnClick(func() { d.settings = false })
+			})
+			rule()
+			ui.ScrollView().Style(style.Width(style.Fill), style.Shrink(1), style.MinHeight(0), style.Padding(0, 24)).Children(func() {
+				d.projectSettingsFields(rule)
+			})
+			ui.Show(live(func() bool { return d.projectError != "" }), func() {
+				ui.Text(live(func() string { return d.projectError })).Style(style.Padding(8, 24), style.FontSize(13), style.TextColor(style.Palette.Danger))
+			})
+			rule()
+			ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(16, 24), style.Justify(style.End), style.Gap(8)).Children(func() {
+				components.Button("Cancel", components.ButtonOutline).OnClick(func() { d.settings = false })
+				components.Button("Save", components.ButtonPrimary).OnClick(d.saveProjectSettings)
+			})
+		})
+	})
+}
+
+// projectSettingsFields is the body of the project settings dialog, its groups
+// divided by rule.
+func (d *dashboard) projectSettingsFields(rule func()) {
+	p := appPalette()
 	text := func(field *string) *ui.Signal[string] {
 		return bound(func() string { return *field }, func(v string) { *field = v })
 	}
-	muted := style.TextColor(style.Palette.TextMuted)
-	components.Dialog(open, components.DialogOptions{Label: "Project settings"}, func(panel ui.Element) {
-		observeChanges(panel)
-		panel.Style(style.Width(480), style.Padding(28), style.Gap(20), style.Background(appPalette().panel))
-		panel.Children(func() {
-			components.Text("Project settings").Style(style.FontWeight(style.Bold), style.FontSize(22))
-			components.Text("Project name")
-			components.TextBox(text(&d.projectName), components.TextBoxOptions{}).Label("Project name").Style(style.Width(style.Fill))
-			ui.Show(live(func() bool { return d.projectError != "" }), func() {
-				ui.Text(live(func() string { return d.projectError })).Style(style.TextColor(style.Palette.Danger))
+	title := func(s string) {
+		components.Text(s).Style(style.FontSize(13))
+	}
+	note := func(s string) {
+		components.Text(s).Style(style.FontSize(12), style.TextColor(p.muted))
+	}
+	group := func(children func()) {
+		ui.Column().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(16, 0), style.Gap(4)).Children(children)
+	}
+	// row is a title over what it means, with its control at the end.
+	row := func(name string, detail, control func()) {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(16), style.Align(style.Center)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+				title(name)
+				detail()
 			})
-			components.Text("Additional prompt")
-			components.TextBox(text(&d.projectPrompt), components.TextBoxOptions{Multiline: true}).Label("Additional prompt").Lines(4, 8).Style(style.Width(style.Fill))
-			components.Text("Sent to the agent with every request in this project. Saved as .blueline/PROMPT.md.").Style(style.FontSize(12), muted)
-			components.Checkbox(bound(func() bool { return d.tracking }, func(v bool) { d.tracking = v }), "Track implementation")
-			components.Text("Record which designs are implemented in code, and see when the design or the code has changed since.").Style(style.FontSize(12), muted)
-			ui.Show(live(func() bool { return d.tracking }), func() {
-				components.Text("Interface code")
-				components.TextBox(text(&d.uiPaths), components.TextBoxOptions{Multiline: true}).Label("Interface code").Lines(3, 6).Style(style.Width(style.Fill))
-				components.Text("One folder or file per line, such as internal/editor. Code here that no design covers is listed in the Implementation tab.").Style(style.FontSize(12), muted)
+			control()
+		})
+	}
+
+	group(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+			components.Text("Name").Style(style.Grow(1), style.FontSize(13))
+			components.TextBox(text(&d.projectName), components.TextBoxOptions{}).Label("Project name").Style(style.Width(240))
+		})
+	})
+	rule()
+	group(func() {
+		title("Additional prompt")
+		note("Sent to the agent with every request. Saved as .blueline/PROMPT.md.")
+		components.TextBox(text(&d.projectPrompt), components.TextBoxOptions{Multiline: true}).Label("Additional prompt").Lines(4, 8).Style(style.Width(style.Fill), style.Margin(8, 0, 0))
+	})
+	rule()
+	group(func() {
+		row("Track implementation", func() {
+			note("Records which designs are in code, and when either side changes.")
+		}, func() {
+			tracking := bound(func() bool { return d.tracking }, func(v bool) { d.tracking = v })
+			components.Switch(tracking, "Track implementation", components.SwitchOptions{HideLabel: true, Compact: true})
+		})
+		ui.Show(live(func() bool { return d.tracking }), func() {
+			ui.Column().Style(style.Width(style.Fill), style.Margin(12, 0, 0), style.Gap(8)).Children(func() {
+				title("Interface code")
+				components.TextBox(text(&d.uiPaths), components.TextBoxOptions{Multiline: true}).Label("Interface code").Lines(3, 6).Style(style.Width(style.Fill), style.Font(monoFont))
+				note("One folder or file per line, relative to the project folder. Code no design covers is listed in the Implementation tab.")
 			})
-			components.Text("Removing a project only removes it from this list. Your files stay on disk.").Style(style.FontSize(12), muted)
-			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8)).Children(func() {
-				components.Button("Locate folder…", components.ButtonSecondary).OnClick(func() { d.relocateProject(d.settingsPath) })
-				components.Button("Remove from projects", components.ButtonSecondary).OnClick(func() { d.removeProject(d.settingsPath) })
-			})
-			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(8)).Children(func() {
-				components.Button("Cancel", components.ButtonSecondary).OnClick(func() { d.settings = false })
-				components.Button("Save", components.ButtonPrimary).OnClick(d.saveProjectSettings)
-			})
+		})
+	})
+	rule()
+	group(func() {
+		row("Folder", func() {
+			components.Text(displayProjectPath(d.settingsPath)).Style(style.Font(monoFont), style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
+		}, func() {
+			if !inBrowser {
+				components.Button("Locate…", components.ButtonOutline).Label("Locate folder").OnClick(func() { d.relocateProject(d.settingsPath) })
+			}
+		})
+	})
+	rule()
+	group(func() {
+		row("Remove from projects", func() {
+			note("Takes it off this list. Your files stay on disk.")
+		}, func() {
+			components.Button("Remove", components.ButtonOutline).Label("Remove from projects").OnClick(func() { d.removeProject(d.settingsPath) })
 		})
 	})
 }

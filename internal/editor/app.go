@@ -677,6 +677,13 @@ func (a *editorApp) canvas() {
 				}
 			})
 		a.canvasEl = el
+		// Presentation reads its keys from the canvas, and the button or menu
+		// that started it holds the focus.
+		ui.Watch(live(a.cv.present.active), func(presenting, _ bool) {
+			if presenting {
+				el.Focus()
+			}
+		})
 		// dropping a dragged component inserts an instance at the point
 		el.OnDrop(func(v string, at ui.Point) {
 			id, ok := strings.CutPrefix(v, "component:")
@@ -1222,22 +1229,44 @@ func (a *editorApp) inspector() {
 				}
 			})
 		})
+		a.inspectorFooter()
+	})
+}
+
+// inspectorFooter holds the actions on the whole design, under every tab.
+func (a *editorApp) inspectorFooter() {
+	p := appPalette()
+	button := func(label string) ui.Element {
+		return components.Button(label, components.ButtonOutline).Style(style.Grow(1), style.Height(28), style.Padding(0, 8))
+	}
+	ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(8), style.Gap(4), style.Align(style.Center), style.BorderWidth(1, 0, 0, 0), style.BorderColor(p.border)).Children(func() {
+		button("Export…").PopoverMenuButton(a.exportMenu)
+		button("Import…").PopoverMenuButton(a.importMenu)
+		button("Present").Tooltip("Present (F5)").OnClick(a.cv.startPresent)
+		if inBrowser {
+			return
+		}
+		components.IconButton(lucide.Ellipsis(), "More actions", components.IconButtonPlain).Style(style.Width(28), style.Height(28), style.TextColor(p.muted)).
+			PopoverMenuButton(func(m *ui.Menu) {
+				label := "Open project folder"
+				if a.activeProject() == nil {
+					label = "Open document folder"
+				}
+				m.Item(label).Disabled(a.projectFolder() == "").OnClick(act(a.openProjectFolder))
+			})
 	})
 }
 
 // inspectorTabBar switches the right panel's view. The Design tab shows how
-// many findings the design has.
+// many errors the design has.
 func (a *editorApp) inspectorTabBar() {
 	p := appPalette()
-	findings := func() int {
-		errs, warns := a.cv.FindingCounts(findingIsError)
-		return errs + warns
-	}
+	errorCount := func() int { return a.cv.ErrorCount(findingIsError) }
 	bar := ui.Row().Style(style.Width(style.Fill), style.Padding(8, 4), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border))
 	width := bar.Size()
 	fits := func() bool {
 		count := ""
-		if n := findings(); n > 0 {
+		if n := errorCount(); n > 0 {
 			count = strconv.Itoa(n)
 		}
 		// The bar's padding and gaps, and each tab's icon and padding.
@@ -1256,8 +1285,8 @@ func (a *editorApp) inspectorTabBar() {
 				if tab.name != "Design" {
 					return
 				}
-				ui.Show(live(func() bool { return findings() > 0 }), func() {
-					ui.Text(live(func() string { return strconv.Itoa(findings()) })).Style(style.FontSize(12), style.TextColor(p.danger))
+				ui.Show(live(func() bool { return errorCount() > 0 }), func() {
+					ui.Text(live(func() string { return strconv.Itoa(errorCount()) })).Style(style.FontSize(12), style.TextColor(p.danger))
 				})
 			})
 			button.OnClick(func() {
@@ -1644,8 +1673,7 @@ func (a *editorApp) scriptInputs(cur func() *ble.Expanded) {
 	}
 }
 
-// exportButtons offers per-format export of the current selection.
-// exportMenu is the Export button's menu: the design as an image, a
+// exportMenu is the Export… menu: the design as an image, a
 // document or code, and as a library.
 func (a *editorApp) exportMenu(m *ui.Menu) {
 	s := a.cv
@@ -1738,7 +1766,7 @@ func (a *editorApp) exportHTML(opts markup.Options) {
 	}
 }
 
-// importMenu lists what a design row's Import… menu brings into the design.
+// importMenu is the Import… menu: what can be brought into the design.
 func (a *editorApp) importMenu(m *ui.Menu) {
 	s := a.cv
 	m.Item("Import token JSON…").OnClick(act(a.chooseTokenImport))

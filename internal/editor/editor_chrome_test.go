@@ -170,7 +170,7 @@ func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 
 func TestEditorChromeFitsMinimumWindow(t *testing.T) {
 	_, tt := newChromeTester(t, 960, 620)
-	for _, label := range []string{"Select", "Shape", "Icon", "Undo", "Redo", "Layers", "Assets", "Agent", "Design canvas", "Zoom level", "Export", "Present"} {
+	for _, label := range []string{"Select", "Shape", "Icon", "Undo", "Redo", "Layers", "Assets", "Agent", "Design canvas", "Zoom level", "Export…", "Import…", "Present", "More actions"} {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("%s is missing", label)
@@ -192,7 +192,7 @@ func TestEditorChromeFitsMinimumWindow(t *testing.T) {
 
 func TestEditorChromeDocumentActions(t *testing.T) {
 	a, tt := newChromeTester(t, 960, 620)
-	if err := tt.Click("Export"); err != nil {
+	if err := tt.Click("Export…"); err != nil {
 		t.Fatal(err)
 	}
 	for _, format := range []string{"Export token JSON…", "Export PNG", "Export JPEG", "Export SVG", "Export HTML", "Export slides ZIP"} {

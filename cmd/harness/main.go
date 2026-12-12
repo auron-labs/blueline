@@ -62,6 +62,7 @@ func main() {
 		sized("Browser open", 1440, 900, editor.HarnessBrowser(true)),
 		sized("Browser closed", 1440, 900, editor.HarnessBrowser(false)),
 		{Name: "Settings page", Width: 1440, Height: 900, Factory: editor.HarnessSettings},
+		{Name: "Project settings", Width: 1440, Height: 900, Factory: editor.HarnessProjectSettings},
 		{Name: "Keyboard shortcuts", Width: 520, Height: 740, Factory: editor.HarnessShortcuts},
 		sized("Editor layers", 1600, 900, editor.HarnessLayers),
 		sized("Editor comments", 1600, 900, editor.HarnessComments(false)),

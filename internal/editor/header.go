@@ -16,10 +16,10 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// header is one row above the panels: the path to the design, then Export,
-// Present and the buttons for history, the canvas and the panels. A design
-// system also has its view switch, and in the catalogue the buttons for its
-// tokens, history and panels only.
+// header is one row above the panels: the path to the design, then the
+// buttons for history, the canvas and the panels. A design system also has
+// its view switch, and in the catalogue the buttons for its tokens, history
+// and panels only.
 func (a *editorApp) header() {
 	s := a.cv
 	p := appPalette()
@@ -56,15 +56,6 @@ func (a *editorApp) header() {
 			inspectorToggle()
 		}
 		canvasActions := func() {
-			components.Button("Export", components.ButtonSecondary).Style(style.Height(28), style.Padding(0, 12)).PopoverMenuButton(a.exportMenu)
-			components.Button("", components.ButtonSecondary).Label("Present").Style(style.Height(28), style.Padding(0, 12), style.Background(p.text)).Tooltip("Present (F5)").
-				OnClick(s.startPresent).Children(func() {
-				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-					components.Icon(lucide.Play()).Style(style.Width(14), style.Height(14), style.TextColor(p.bg))
-					components.Text("Present").Style(style.FontSize(13), style.FontWeight(500), style.TextColor(p.bg))
-				})
-			})
-			separator()
 			history()
 			iconButton(lucide.LayoutGrid(), "Tidy canvas").Disabled(live(func() bool { return !s.canMosaic() })).OnClick(s.mosaic)
 			pressed(iconButton(lucide.Globe(), "Open browser"), func() bool { return a.browser.open }).Label(live(func() string {

@@ -70,10 +70,13 @@ func (w *editorWindow) designMenu(m *ui.Menu, r navRow) {
 	m.Item("Delete…").Disabled(r.path == "").OnClick(act(func() { w.nav.deleting = r.path }))
 	m.Separator()
 	pathItems(m, r.path)
-	// Imports go into the design shown.
+	// Imports, exports and presenting work on the design shown. They are here
+	// as well as in the inspector, which can be hidden.
 	if r.app != nil && r.app == w.editor() {
 		m.Separator()
 		m.Submenu("Import…", r.app.importMenu)
+		m.Submenu("Export…", r.app.exportMenu)
+		commandShortcut(m.Item("Present"), "present").Disabled(r.app.showsCatalogue()).OnClick(act(r.app.cv.startPresent))
 	}
 	if r.app != nil {
 		m.Separator()

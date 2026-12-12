@@ -71,7 +71,7 @@ func TestHeaderRenameOpensOneFieldBelowTheName(t *testing.T) {
 
 // newDesignTester shows the editor of the design at file in the project at
 // root, "" for none.
-func newDesignTester(t *testing.T, root, file string) *ui.Tester {
+func newDesignTester(t *testing.T, root, file string) (*editorApp, *ui.Tester) {
 	t.Helper()
 	before := appPrefs
 	t.Cleanup(func() { appPrefs = before })
@@ -84,12 +84,12 @@ func newDesignTester(t *testing.T, root, file string) *ui.Tester {
 	s.editors = []*editorApp{a}
 	tt := newTester(a.view, 1440, 900)
 	settle(tt)
-	return tt
+	return a, tt
 }
 
 func TestDeepPathNamesOnlyItsNearestFolders(t *testing.T) {
 	root := t.TempDir()
-	tt := newDesignTester(t, root, filepath.Join(root, ".blueline", "a", "b", "c", "d", "Deep.ble"))
+	_, tt := newDesignTester(t, root, filepath.Join(root, ".blueline", "a", "b", "c", "d", "Deep.ble"))
 	for _, folder := range []string{"c", "d", "b"} { // "b" is the "…" crumb
 		if _, ok := tt.Find("Show folder " + folder + " in sidebar"); !ok {
 			t.Errorf("folder %s cannot be shown: %v", folder, tt.Texts())
@@ -101,7 +101,7 @@ func TestDeepPathNamesOnlyItsNearestFolders(t *testing.T) {
 }
 
 func TestDesignOutsideEveryProjectHasOnlyItsNameAndActions(t *testing.T) {
-	tt := newDesignTester(t, "", "/tmp/Sketch.ble")
+	_, tt := newDesignTester(t, "", "/tmp/Sketch.ble")
 
 	for _, text := range tt.Texts() {
 		if text == "/" {
@@ -111,6 +111,35 @@ func TestDesignOutsideEveryProjectHasOnlyItsNameAndActions(t *testing.T) {
 	click(t, tt, "Sketch actions")
 	if !tt.HasText("Delete…") {
 		t.Fatalf("the name did not open the design's actions: %v", tt.Texts())
+	}
+}
+
+func TestDesignMenuPresentsAndExportsWithTheInspectorHidden(t *testing.T) {
+	a, tt := newDesignTester(t, "", "/tmp/Sketch.ble")
+	a.cv.Doc.AddChild(nil, ble.NewNode("screen", "frame", map[string]any{"width": 200., "height": 200.}))
+	a.cv.InvalidateLayout()
+	a.cv.showInspector = false
+	settle(tt)
+
+	click(t, tt, "Sketch actions")
+	if !tt.HasText("Export…") {
+		t.Fatalf("the design's menu cannot export: %v", tt.Menu())
+	}
+	click(t, tt, "Present")
+	if !a.cv.present.active() {
+		t.Fatal("presenting from the design's menu did not start")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.cv.present.active() {
+		t.Fatal("Escape did not leave the presentation")
+	}
+
+	a.cv.showInspector = true
+	settle(tt)
+	click(t, tt, "Present")
+	tt.Key(0, ui.KeyEscape)
+	if a.cv.present.active() {
+		t.Fatal("Escape did not leave a presentation started from the inspector")
 	}
 }
 

@@ -3,7 +3,10 @@ package editor
 // Seeded inspector, settings and shortcut views for the mygo-mcp development
 // harness.
 
-import "blueline/internal/agent"
+import (
+	"blueline/internal/agent"
+	"path/filepath"
+)
 
 // HarnessInspector builds the editor with the right panel on one of its states:
 // "design" is the Properties tab with a frame selected and its sections but
@@ -45,6 +48,18 @@ func HarnessSettings() (view func(), cleanup func(), err error) {
 	w.prefs.agent.options = agent.Options{DefaultModel: "sonnet", Models: []agent.Choice{{ID: "sonnet", Name: "Sonnet 5.5"}}}
 	w.dash.cli.checked = true
 	w.dash.cli.status = InstallStatus{State: Mismatched, Ours: "0.9.0", Theirs: "0.8.1"}
+	return w.view, func() {}, nil
+}
+
+// HarnessProjectSettings builds Home with a project's settings open.
+func HarnessProjectSettings() (view func(), cleanup func(), err error) {
+	appPrefs.Appearance = "dark"
+	d := &dashboard{
+		settings: true, settingsPath: filepath.Join(string(filepath.Separator), "Users", "you", "Code", "budgetfly"),
+		projectName: "budgetfly", tracking: true, uiPaths: "src/components\nsrc/screens\nsrc/theme.ts",
+		projectPrompt: "Amounts are in AUD with two decimals. Keep copy in sentence case and use the budgetfly system for every new screen.",
+	}
+	w := &editorWindow{dash: d, home: true, shown: func() documentHandle { return nil }}
 	return w.view, func() {}, nil
 }
 

@@ -4,7 +4,7 @@ This guide covers getting a design out of Blueline from the app: as an image, a 
 
 ## Export the whole design
 
-Choose **Export** in the header, then a format. Blueline asks where to save the file.
+Choose **Export…** at the bottom of the inspector, then a format. Blueline asks where to save the file. When the inspector is hidden, the design's name in the header has the same **Export…** menu.
 
 | Menu item | Result |
 | --- | --- |
@@ -27,18 +27,18 @@ One layer is saved as one file, named after the layer. Several layers are saved 
 
 Right-click a layer and choose **Export…** to export it with the format and scale you chose last.
 
-The **Export** menu in the header has the same choices for a selection: **Export selection as ZIP** and **Export selection as PDF**.
+The **Export…** menu at the bottom of the inspector has choices for a selection: **Export selection as ZIP** and **Export selection as PDF**.
 
 ## Export frames as slides
 
-Each top-level frame is a slide. In the **Export** menu:
+Each top-level frame is a slide. In the **Export…** menu:
 
 - **Export slides as PDF** writes one page per frame.
 - **Export slides ZIP** writes one PNG per frame, named after the frame.
 
 ## Export HTML and React
 
-**Export → Export HTML** offers:
+**Export… → Export HTML** offers:
 
 | Menu item | Result |
 | --- | --- |
@@ -63,7 +63,7 @@ Select layers, then use the **Edit** menu or the shortcut. ⌘ is Ctrl on Window
 
 ## Present
 
-Choose **Present** in the header, or press F5. Blueline shows the top-level frames one at a time, starting from the selected frame, or from the first when none is selected.
+Choose **Present** at the bottom of the inspector, or in the menu on the design's name in the header, or press F5. Blueline shows the top-level frames one at a time, starting from the selected frame, or from the first when none is selected.
 
 | Key | Action |
 | --- | --- |
