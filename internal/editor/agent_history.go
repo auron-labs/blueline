@@ -54,6 +54,7 @@ type storedMessage struct {
 type storedStep struct {
 	Text    string        `json:"text,omitempty"`
 	Thought bool          `json:"thought,omitempty"`
+	Started time.Time     `json:"started,omitzero"` // absent in older saved conversations
 	Took    time.Duration `json:"took,omitempty"`
 	Call    *agent.Call   `json:"call,omitempty"`
 
@@ -160,7 +161,7 @@ func readConversation(path string) (*agentConversation, error) {
 		}
 		conversation.messages[i] = agentMessage{Role: message.Role, Text: message.Text, took: message.Took, at: message.At, usage: message.Usage, ended: agentEnd(message.Ended), endErr: message.Error}
 		for _, step := range message.Steps {
-			conversation.messages[i].Steps = append(conversation.messages[i].Steps, agentStep{text: step.Text, thought: step.Thought, took: step.Took, call: step.Call, plan: step.Plan, notice: step.Notice, permission: step.Permission})
+			conversation.messages[i].Steps = append(conversation.messages[i].Steps, agentStep{text: step.Text, thought: step.Thought, started: step.Started, took: step.Took, call: step.Call, plan: step.Plan, notice: step.Notice, permission: step.Permission})
 		}
 	}
 	return conversation, nil
@@ -178,7 +179,7 @@ func (c *agentConversation) save(ctx context.Context) {
 	for i, message := range c.messages {
 		stored.Messages[i] = storedMessage{Role: message.Role, Text: message.Text, Took: message.took, At: message.at, Usage: message.usage, Ended: string(message.ended), Error: message.endErr}
 		for _, step := range message.Steps {
-			stored.Messages[i].Steps = append(stored.Messages[i].Steps, storedStep{Text: step.text, Thought: step.thought, Took: step.took, Call: step.call, Plan: step.plan, Notice: step.notice, Permission: step.permission})
+			stored.Messages[i].Steps = append(stored.Messages[i].Steps, storedStep{Text: step.text, Thought: step.thought, Started: step.started, Took: step.took, Call: step.call, Plan: step.plan, Notice: step.notice, Permission: step.permission})
 		}
 	}
 	if err := writeStoredConversation(filepath.Join(c.dir, c.id+".json"), stored); err != nil {

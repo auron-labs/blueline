@@ -171,8 +171,9 @@ func HarnessAgent(fixtures string) (view func(), cleanup func(), err error) {
 	conversation := a.panel().conversation()
 	conversation.messages = append(conversation.messages,
 		agentMessage{Role: "You", Text: "Add a settings screen next to this one"},
-		agentMessage{Role: "Agent", Text: "Created settings.ble with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false), took: 48 * time.Second, open: true},
+		agentMessage{Role: "Agent", Text: "Created settings.ble with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false), took: 48 * time.Second, at: time.Now(), open: true},
 	)
+	harnessTime(conversation.messages[len(conversation.messages)-1].Steps, time.Now().Add(-time.Minute))
 	return inWindow(a.view), cleanup, nil
 }
 
@@ -183,9 +184,10 @@ func HarnessAgentWorking(fixtures string) (view func(), cleanup func(), err erro
 	if err != nil {
 		return nil, nil, err
 	}
-	a.panel().running = true
+	a.panel().running, a.panel().started = true, time.Now().Add(-harnessElapsed)
 	a.panel().conversation().messages = append(a.panel().conversation().messages, agentMessage{Role: "You", Text: "Add a settings screen next to this one"})
 	a.panel().live = harnessAgentSteps(true)
+	harnessTime(a.panel().live, a.panel().started)
 	return inWindow(a.view), cleanup, nil
 }
 
@@ -208,9 +210,10 @@ func harnessPermission(fixtures string, request agent.Permission) (view func(), 
 	if err != nil {
 		return nil, nil, err
 	}
-	a.panel().running = true
+	a.panel().running, a.panel().started = true, time.Now().Add(-harnessElapsed)
 	a.panel().conversation().messages = append(a.panel().conversation().messages, agentMessage{Role: "You", Text: "Clean up the build output and remove the old settings design"})
 	a.panel().live = harnessAgentSteps(true)[:2]
+	harnessTime(a.panel().live, a.panel().started)
 	perm := &agentPermission{request: request, reply: make(chan agent.Decision, 1)}
 	a.panel().pending = []*agentPermission{perm}
 	go func() {

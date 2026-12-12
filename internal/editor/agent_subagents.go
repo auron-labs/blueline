@@ -1,25 +1,20 @@
 package editor
 
 // The sub-agents the agent started during a turn, shown together where it
-// started them: each with its task, latest step, step count and elapsed time.
+// started them: a lane each with its state, latest step, step count and
+// elapsed time, opening to the brief it was given and its calls.
 
 import (
 	"blueline/internal/agent"
-	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
-	"github.com/auron-labs/mygo/style"
+	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
-
-// inSubagentRun reports whether a step is a sub-agent call or a call made
-// inside one: the steps a group of sub-agents stands for.
-func inSubagentRun(s agentStep) bool {
-	return s.call != nil && (s.call.Subagent || s.call.Parent != "")
-}
 
 // subagentCalls are the steps taken inside the sub-agent call id.
 func subagentCalls(steps []agentStep, id string) []*agentStep {
@@ -34,127 +29,210 @@ func subagentCalls(steps []agentStep, id string) []*agentStep {
 
 // subagentLabel is the task of the sub-agent call id among a turn's steps.
 func subagentLabel(steps []agentStep, id string) string {
-	for _, s := range steps {
-		if s.call != nil && s.call.ID == id {
-			return s.call.Label()
+	for _, step := range steps {
+		if step.call != nil && step.call.ID == id {
+			return step.call.Label()
 		}
 	}
 	return ""
 }
 
-func (p *agentPanel) subagentWaiting(id string) bool {
+// waitingOn is the sub-agent's first unanswered request, or nil.
+func (p *agentPanel) waitingOn(id string) *agentPermission {
 	for _, perm := range p.pending {
 		if perm.request.Parent == id {
-			return true
+			return perm
 		}
 	}
-	return false
+	return nil
 }
 
-// formatClock is a duration as "0:48", or "1:02:03" past an hour.
-func formatClock(d time.Duration) string {
-	s := int(d / time.Second)
-	if s >= 3600 {
-		return fmt.Sprintf("%d:%02d:%02d", s/3600, s%3600/60, s%60)
+type laneState int
+
+const (
+	laneRunning laneState = iota
+	laneWaiting           // for the person to answer a request
+	laneDone
+	laneFailed
+	laneStopped // the turn ended first
+)
+
+// laneState is how the sub-agent call stands in a turn that is running or not.
+func (p *agentPanel) laneState(call *agent.Call, running bool) laneState {
+	switch {
+	case call.Status == agent.ToolDone:
+		return laneDone
+	case call.Status == agent.ToolFailed:
+		return laneFailed
+	case !running:
+		return laneStopped
+	case p.waitingOn(call.ID) != nil:
+		return laneWaiting
 	}
-	return fmt.Sprintf("%d:%02d", s/60, s%60)
+	return laneRunning
 }
 
-func (a *editorApp) agentSubagents(group []*agentStep, steps []agentStep, colors agentPalette) {
+// waitingFor names what a request asks to do.
+func waitingFor(request agent.Permission) string {
+	target, _, _ := strings.Cut(request.Detail, "\n")
+	verb := ""
+	switch request.Kind {
+	case "edit", "delete", "read":
+		verb = request.Kind
+		if target != "" {
+			target = filepath.Base(target)
+		}
+	case "execute":
+		verb = "run"
+	}
+	if verb == "" || target == "" {
+		return "Waiting for permission: " + request.Title
+	}
+	return "Waiting for permission to " + verb + " " + target
+}
+
+// agentSubagents is the card of a turn's sub-agents: how many stand where,
+// then their lanes in the order they were started.
+func (a *editorApp) agentSubagents(group []*agentStep, steps []agentStep, clock *ui.Signal[time.Time], colors agentPalette) {
 	p := a.panel()
-	var waiting, running, done, failed int
+	var states [laneStopped + 1]int
 	for _, step := range group {
-		switch {
-		case step.call.Status == agent.ToolFailed:
-			failed++
-		case step.call.Status == agent.ToolDone:
-			done++
-		case p.subagentWaiting(step.call.ID):
-			waiting++
-		default:
-			running++
-		}
+		states[p.laneState(step.call, clock != nil)]++
 	}
-	var summary []string
-	for _, count := range []struct {
-		n     int
-		label string
-	}{{waiting, "waiting"}, {running, "running"}, {done, "done"}, {failed, "failed"}} {
-		if count.n > 0 {
-			summary = append(summary, fmt.Sprintf("%d %s", count.n, count.label))
-		}
-	}
-	title := fmt.Sprintf("%d sub-agents", len(group))
-	if len(group) == 1 {
-		title = "1 sub-agent"
-	}
-	ui.Column().Style(style.Width(style.Fill), style.Radius(10), style.BorderWidth(1), style.BorderColor(colors.outline)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Height(36), style.Padding(0, 12), style.Gap(8), style.Align(style.Center)).Children(func() {
-			components.Icon(lucide.Split()).Style(style.Width(14), style.Height(14), style.TextColor(colors.secondary))
-			components.Text(title).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(colors.text), style.NoShrink(true), style.SingleLine(true))
-			ui.Row().Style(style.Grow(1))
-			components.Text(strings.Join(summary, " · ")).Style(style.FontSize(12), style.TextColor(colors.muted), style.MinWidth(0), style.Shrink(1), style.SingleLine(true))
+	chrome := appPalette()
+	ui.Column().Style(s.Width(s.Fill), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.outline)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
+			components.Icon(lucide.GitFork()).Style(s.Width(14), s.Height(14), s.TextColor(colors.muted))
+			components.Text(count(len(group), "sub-agent", "sub-agents")).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
+			ui.Row().Style(s.Grow(1))
+			tally := func(n int, label string, tint s.Color) {
+				if n > 0 {
+					components.Text(label).Style(s.FontSize(12), s.TextColor(tint), s.NoShrink(true), s.SingleLine(true))
+				}
+			}
+			number := func(state laneState, word string) string { return count(states[state], word, word) }
+			tally(states[laneRunning], number(laneRunning, "running"), chrome.accentText)
+			tally(states[laneWaiting], needsYou(states[laneWaiting]), colors.warning)
+			tally(states[laneDone], number(laneDone, "done"), colors.muted)
+			tally(states[laneFailed], number(laneFailed, "failed"), chrome.danger)
+			tally(states[laneStopped], number(laneStopped, "stopped"), colors.muted)
 		})
 		for _, step := range group {
-			a.agentSubagent(step, subagentCalls(steps, step.call.ID), colors)
+			a.agentLane(step, subagentCalls(steps, step.call.ID), clock, colors)
 		}
 	})
 }
 
-func (a *editorApp) agentSubagent(step *agentStep, calls []*agentStep, colors agentPalette) {
-	call := step.call
-	waiting := call.Status == agent.ToolRunning && a.panel().subagentWaiting(call.ID)
-	status, tint := lucide.LoaderCircle(), colors.accent
-	switch {
-	case call.Status == agent.ToolFailed:
-		status, tint = lucide.CircleX(), style.Palette.Danger
-	case call.Status == agent.ToolDone:
-		status, tint = lucide.Check(), colors.muted
-	case waiting:
-		status, tint = lucide.CirclePause(), colors.warning
-	}
-	elapsed := step.took
-	if call.Status == agent.ToolRunning {
-		elapsed = time.Since(step.started)
-	}
-	clock := ui.NewSignal(formatClock(elapsed))
-	if call.Status == agent.ToolRunning {
-		started, c := step.started, ui.Current()
-		var cancel func()
-		var tick func()
-		tick = func() {
-			clock.Set(formatClock(time.Since(started)))
-			cancel = c.After(time.Second, tick)
-		}
-		cancel = c.After(time.Second, tick)
-		ui.OnCleanup(func() { cancel() })
-	}
-	latest, latestTint := "Starting…", colors.secondary
-	switch {
-	case call.Status == agent.ToolFailed && call.Error != "":
-		latest, _, _ = strings.Cut(call.Error, "\n")
-		latestTint = style.Palette.Danger
-	case waiting:
-		latest, latestTint = "Waiting for your OK", colors.warning
-	case len(calls) > 0:
+// agentLane is one sub-agent: a finished one on one line, another with its
+// latest step under it. A lane with a brief or calls opens to them.
+func (a *editorApp) agentLane(step *agentStep, calls []*agentStep, clock *ui.Signal[time.Time], colors agentPalette) {
+	p, call, chrome := a.panel(), step.call, appPalette()
+	state := p.laneState(call, clock != nil)
+	icon, tint, word, wordTint := lucide.LoaderCircle(), colors.accent, "Running", chrome.accentText
+	nameTint, elapsed, latest := colors.text, fixedTime(step.took), ""
+	if len(calls) > 0 {
 		latest = calls[len(calls)-1].call.Label()
 	}
-	steps := fmt.Sprintf("%d steps", len(calls))
-	if len(calls) == 1 {
-		steps = "1 step"
+	switch state {
+	case laneRunning:
+		elapsed = runningTime(clock, step.started)
+	case laneWaiting:
+		icon, tint, word, wordTint = lucide.Hand(), colors.warning, "Needs you", colors.warning
+		elapsed, latest = runningTime(clock, step.started), waitingFor(p.waitingOn(call.ID).request)
+	case laneDone:
+		icon, tint, word, wordTint = lucide.Check(), colors.muted, "Done", colors.muted
+		nameTint, latest = colors.secondary, ""
+	case laneFailed:
+		icon, tint, word, wordTint = lucide.CircleX(), chrome.danger, "Failed", chrome.danger
+		latest, _, _ = strings.Cut(call.Error, "\n")
+	case laneStopped:
+		icon, tint, word, wordTint = lucide.Square(), colors.muted, "Stopped", colors.muted
 	}
-	ui.Column().Style(style.Width(style.Fill), style.Padding(8, 12), style.Gap(2), style.BorderWidth(1, 0, 0, 0), style.BorderColor(colors.line)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Height(24), style.Gap(8), style.Align(style.Center)).Children(func() {
-			components.Icon(lucide.Bot()).Style(style.Width(14), style.Height(14), style.TextColor(colors.muted))
-			components.Text(call.Label()).Style(style.FontSize(13), style.TextColor(colors.text), style.MinWidth(0), style.Shrink(1), style.SingleLine(true))
-			ui.Row().Style(style.Grow(1))
-			ui.Text(clock.Get).Style(style.Font(monoFont), style.FontSize(12), style.TextColor(colors.muted), style.SingleLine(true))
-			components.Icon(status).Style(style.Width(12), style.Height(12), style.TextColor(tint))
+	openable := call.Prompt != "" || len(calls) > 0
+	open := openable && step.toggled
+	row := func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(20), s.Gap(8), s.Align(s.Center)).Children(func() {
+				components.Icon(icon).Style(s.Width(14), s.Height(14), s.TextColor(tint))
+				components.Text(call.Label()).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(nameTint), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
+				ui.Row().Style(s.Grow(1))
+				components.Text(word).Style(s.FontSize(12), s.TextColor(wordTint), s.NoShrink(true), s.SingleLine(true))
+				if elapsed != nil {
+					ui.Text(elapsed).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.muted), s.NoShrink(true), s.SingleLine(true))
+				}
+			})
+			if open || latest == "" {
+				return
+			}
+			ui.Row().Style(s.Width(s.Fill), s.Padding(0, 0, 0, 22), s.Gap(8), s.Align(s.Start)).Children(func() {
+				components.Text(latest).Style(s.FontSize(12), s.TextColor(colors.secondary), s.Grow(1), s.MinWidth(0))
+				if len(calls) > 0 {
+					components.Text(count(len(calls), "step", "steps")).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.muted), s.NoShrink(true), s.SingleLine(true))
+				}
+			})
 		})
-		ui.Row().Style(style.Width(style.Fill), style.Padding(0, 0, 0, 22), style.Gap(8), style.Align(style.Center)).Children(func() {
-			components.Text(latest).Style(style.FontSize(12), style.TextColor(latestTint), style.MinWidth(0), style.Shrink(1), style.SingleLine(true))
-			ui.Row().Style(style.Grow(1))
-			components.Text(steps).Style(style.FontSize(12), style.TextColor(colors.muted), style.NoShrink(true), style.SingleLine(true))
-		})
+	}
+	ui.Column().Key("lane-"+call.ID).Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(6), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.line)).Children(func() {
+		if !openable {
+			row()
+			return
+		}
+		action := "Show sub-agent: "
+		if open {
+			action = "Hide sub-agent: "
+		}
+		components.Button("", components.ButtonGhost).Key("toggle").Label(action+call.Label()).Style(s.Width(s.Fill), s.Height(s.Auto), s.Padding(0), s.Radius(6), s.Justify(s.Start), s.TextAlign(s.Start)).
+			OnClick(func() { step.toggled = !step.toggled }).Children(row)
+		if open {
+			laneBody(step, calls, colors)
+		}
+	})
+}
+
+// laneBody is what an opened sub-agent shows: its brief, its calls and, if it
+// failed, why.
+func laneBody(step *agentStep, calls []*agentStep, colors agentPalette) {
+	timelineGuide(colors, 8, func() {
+		if step.call.Prompt != "" {
+			components.Text(step.call.Prompt).Style(s.Width(s.Fill), s.FontSize(12), s.TextColor(colors.muted))
+		}
+		if len(calls) > 0 {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+				for _, inner := range calls {
+					agentCall(inner, colors)
+				}
+			})
+		}
+		if step.call.Error != "" {
+			callDetails(step.call, colors)
+		}
+	})
+}
+
+// agentUnfinished is the row a folded turn keeps for a sub-agent that did not
+// finish.
+func agentUnfinished(step *agentStep, calls []*agentStep, colors agentPalette) {
+	call := step.call
+	openable := call.Prompt != "" || call.Error != "" || len(calls) > 0
+	var chevron *ui.SVG
+	action := "Show sub-agent: "
+	switch {
+	case openable && step.toggled:
+		chevron, action = lucide.ChevronDown(), "Hide sub-agent: "
+	case openable:
+		chevron = lucide.ChevronRight()
+	}
+	row := func() {
+		timelineRow(colors, lucide.CircleX(), appPalette().danger, call.Label()+" did not finish", colors.secondary, chevron, fixedTime(step.took), func() {})
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+		if !openable {
+			row()
+			return
+		}
+		timelineToggle(action+call.Label(), func() { step.toggled = !step.toggled }).Children(row)
+		if step.toggled {
+			laneBody(step, calls, colors)
+		}
 	})
 }

@@ -71,13 +71,14 @@ type agentStep struct {
 	notice     *agent.Notice
 	permission *agentPermissionTrace
 	// A thought is timed from the agent's previous activity until its next; a
-	// sub-agent from when it started until it finished.
+	// call from when it was first reported until it finished.
 	started  time.Time
 	took     time.Duration
 	thinking bool // the thought is still arriving
 	toggled  bool // the person flipped whether the step's details show
-	// groupOpen is set on the first step of a work group the person opened.
-	groupOpen bool
+	// groupOpen and groupClosed are set on the first step of a work group the
+	// person opened or closed, overriding how the group starts.
+	groupOpen, groupClosed bool
 }
 
 type agentConversation struct {
@@ -165,8 +166,9 @@ func (p *agentPanel) apply(event agent.Event, at time.Time) {
 	if call := event.Call; call != nil {
 		for i := range p.live {
 			if step := &p.live[i]; step.call != nil && step.call.ID == call.ID {
+				running := step.call.Status == agent.ToolRunning
 				step.call = step.call.Merge(*call)
-				if step.call.Subagent && step.call.Status != agent.ToolRunning && step.took == 0 {
+				if running && step.call.Status != agent.ToolRunning {
 					step.took = at.Sub(step.started)
 				}
 				return
@@ -206,6 +208,15 @@ func (p *agentPanel) endThought(at time.Time) {
 		step := &p.live[last]
 		// A finished thought starts collapsed, whatever was done to it while it arrived.
 		step.thinking, step.took, step.toggled = false, at.Sub(step.started), false
+	}
+}
+
+// endCalls times the calls still running when the turn ends at.
+func (p *agentPanel) endCalls(at time.Time) {
+	for i := range p.live {
+		if step := &p.live[i]; step.call != nil && step.call.Status == agent.ToolRunning {
+			step.took = at.Sub(step.started)
+		}
 	}
 }
 
@@ -408,6 +419,7 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 	p := a.panel()
 	scroll := conversation.scrollState()
 	activity := ui.NewMemo(live(a.liveKey))
+	content := ui.NewMemo(live(a.liveContentKey))
 	// One selection across the whole transcript, so text can be copied from any message.
 	markdownOptions := a.agentMarkdownOptions()
 	ui.ScrollView().Key("agent-transcript-"+conversation.id).TrackScroll(scroll).Style(style.Grow(1), style.Width(style.Fill), style.Padding(8, 16)).Children(func() {
@@ -422,7 +434,9 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 			})
 			ui.Show(live(func() bool { return p.running }), func() {
 				ui.DynamicOn(activity.Get, func(uint64) {
-					a.agentFeedView(p.live, "live", true, false, colors, markdownOptions)
+					clock := turnClock(p.started)
+					a.liveTurnHeader(clock, colors)
+					a.agentFeedView(p.live, "live", clock, false, colors, markdownOptions)
 				})
 				a.agentPermissionCard(colors)
 			})
@@ -431,9 +445,9 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 	// The transcript follows new activity unless the user scrolled up from its end.
 	type shown struct {
 		messages, pending int
-		activity          uint64
+		content           uint64
 	}
-	ui.Watch(live(func() shown { return shown{len(conversation.messages), len(p.pending), activity.Get()} }), func(shown, shown) {
+	ui.Watch(live(func() shown { return shown{len(conversation.messages), len(p.pending), content.Get()} }), func(shown, shown) {
 		if scroll.Y() >= scroll.MaxY() {
 			scroll.ScrollTo(0, math.MaxFloat32)
 		}
@@ -489,7 +503,7 @@ func (a *editorApp) agentMessageView(colors agentPalette, message *agentMessage,
 		if message.ended == "" && (len(message.Steps) > 0 || message.took > 0) {
 			agentWorked(message, colors)
 		}
-		a.agentFeedView(message.Steps, fmt.Sprintf("message-%d", i), false, message.folded(), colors, markdownOptions)
+		a.agentFeedView(message.Steps, fmt.Sprintf("message-%d", i), nil, message.folded(), colors, markdownOptions)
 		// A turn that ended on a tool call has no closing message.
 		if message.Text != "" {
 			text, _ := linkDesigns(message.Text, a.nav.designs, false)
@@ -708,6 +722,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	}
 	now := time.Now()
 	p.endThought(now)
+	p.endCalls(now)
 	steps, took, usage := p.live, now.Sub(p.started), p.usage
 	slog.Debug("agent turn finished", "turn", token, "took", took, "error", err, "summary", summary)
 	p.running, p.cancel, p.turn, p.live, p.pending, p.usage = false, nil, "", nil, nil, agent.Usage{}

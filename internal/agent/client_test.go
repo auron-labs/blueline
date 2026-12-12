@@ -262,13 +262,14 @@ func TestReadCodexEventsRichItems(t *testing.T) {
 		`{"type":"item.completed","item":{"id":"s2","type":"collab_tool_call","tool":"wait","status":"completed"}}`,
 		`{"type":"item.completed","item":{"id":"e1","type":"error","message":"config deprecated"}}`,
 		`{"type":"item.started","item":{"id":"m1","type":"mcp_tool_call","server":"docs","tool":"search","arguments":{"q":"x"},"status":"in_progress"}}`,
+		`{"type":"item.completed","item":{"id":"w1","type":"web_search","query":"go embed"}}`,
 		`{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":60,"output_tokens":7}}`,
 	}, "\n")
 	var events []Event
 	if _, _, err := readCodexEvents(strings.NewReader(stream), func(e Event) { events = append(events, e) }); err != nil {
 		t.Fatal(err)
 	}
-	if len(events) != 10 {
+	if len(events) != 11 {
 		t.Fatalf("got %d events: %+v", len(events), events)
 	}
 	if c := events[0].Call; c.Status != ToolRunning || c.Kind != KindCommand || c.Detail != "go test ./..." {
@@ -299,7 +300,10 @@ func TestReadCodexEventsRichItems(t *testing.T) {
 	if c := events[8].Call; c.Kind != KindMCP || c.Server != "docs" || !strings.Contains(c.Input, `"q": "x"`) {
 		t.Errorf("mcp call: %+v", c)
 	}
-	if u := events[9].Usage; u == nil || *u != (Usage{InputTokens: 100, OutputTokens: 7}) {
+	if c := events[9].Call; c.ID != "w1" || c.Status != ToolDone {
+		t.Errorf("completed web search: %+v", c)
+	}
+	if u := events[10].Usage; u == nil || *u != (Usage{InputTokens: 100, OutputTokens: 7}) {
 		t.Errorf("usage: %+v", u)
 	}
 }

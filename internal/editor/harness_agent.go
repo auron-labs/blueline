@@ -15,7 +15,7 @@ import (
 // arriving), "failed" (a failed tool call), "finished" (a finished turn that
 // changed designs), "permission" (a question with others waiting), "history"
 // (saved conversations of several ages), "subagents" (three sub-agents
-// working), "subagent-permission" (one
+// working beside the agent's own edits), "subagent-permission" (one
 // waiting for an OK), "subagents-done" (a finished turn with one failed
 // sub-agent), "feed-thinking" (a thought arriving), "feed-live" (a group with
 // its latest step), "feed-code" and "feed-design" (a live group opened on code
@@ -108,10 +108,33 @@ func HarnessAgentSidebar(state string) func(string) (func(), func(), error) {
 			p.options.DefaultModel = "haiku"
 			p.modelOpen, p.modelFocus, p.modelCursor = true, true, -1
 		}
+		if p.running {
+			p.started = now.Add(-harnessElapsed)
+			harnessTime(p.live, p.started)
+		}
+		for _, message := range p.conversation().messages {
+			harnessTime(message.Steps, now.Add(-harnessElapsed))
+		}
 		view := inWindow(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.sidebar() })
 		})
 		return view, cleanup, nil
+	}
+}
+
+// harnessElapsed is how long a harness turn has been running.
+const harnessElapsed = 4*time.Minute + 12*time.Second
+
+// harnessTime times the steps that have no times of their own as one after
+// another from start.
+func harnessTime(steps []agentStep, start time.Time) {
+	for i := range steps {
+		if step := &steps[i]; (step.call != nil || step.thought) && step.started.IsZero() {
+			step.started = start.Add(time.Duration(i) * 7 * time.Second)
+			if step.call != nil && step.call.Status != agent.ToolRunning {
+				step.took = 6 * time.Second
+			}
+		}
 	}
 }
 
@@ -163,6 +186,15 @@ func harnessSubagents(p *agentPanel, current *agentConversation, state string, n
 	steps = append(steps, inside("t1", "Add hero", "Add value props", "Add Get started button")...)
 	steps = append(steps, inside("t2", "Read the design skill", "Read the design system", "Add notifications card", "Add camera permission card")...)
 	steps = append(steps, inside("t3", "Check the layout in a screenshot")...)
+	if state != "subagents-done" {
+		edit := func(id, label string, status agent.Status) agentStep {
+			return agentStep{call: &agent.Call{ID: id, Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: label, Detail: "Onboarding.ble", Status: status}}
+		}
+		steps = append(steps,
+			agentStep{text: "While they run, I'm lining up the screens on one board."},
+			edit("m1", "Order the onboarding screens", agent.ToolDone),
+			edit("m2", "Label each screen", agent.ToolRunning))
+	}
 	for i := range steps {
 		if c := steps[i].call; c != nil && c.Parent == "t1" {
 			c.Status = agent.ToolDone
@@ -180,7 +212,7 @@ func harnessSubagents(p *agentPanel, current *agentConversation, state string, n
 		}
 		steps[4].call.Status, steps[4].call.Error, steps[4].took = agent.ToolFailed, "Couldn't save: file is open elsewhere", 44*time.Second
 		current.messages = append(current.messages, agentMessage{
-			Role: "Agent", took: 134 * time.Second, Steps: steps,
+			Role: "Agent", took: 134 * time.Second, at: now, Steps: steps,
 			Text: "Built the welcome and permissions screens in Onboarding 1 and 2. The first-project screen wasn't saved because Onboarding 3.ble is open in another window.",
 		})
 	}

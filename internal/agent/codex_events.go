@@ -151,7 +151,12 @@ func (item codexItem) emit(eventType string, emit func(Event)) {
 		}
 		emit(Event{Call: &call})
 	case "web_search":
-		emit(Event{Call: &Call{ID: item.ID, Name: item.Type, Kind: KindWeb, Detail: strings.TrimSpace(item.Query), Status: item.callStatus()}})
+		// A search carries no status: its completion is the only sign it finished.
+		status := item.callStatus()
+		if eventType == "item.completed" && item.Status == "" {
+			status = ToolDone
+		}
+		emit(Event{Call: &Call{ID: item.ID, Name: item.Type, Kind: KindWeb, Detail: strings.TrimSpace(item.Query), Status: status}})
 	case "todo_list":
 		plan := make([]PlanEntry, len(item.Items))
 		active := false

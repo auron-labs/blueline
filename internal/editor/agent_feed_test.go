@@ -87,6 +87,12 @@ func TestAgentFeedStructure(t *testing.T) {
 			[]shape{{feedWork, []int{0, 1}}, {feedSubagents, []int{2, 4}}, {feedWork, []int{6, 7}}},
 		},
 		{
+			"calls sub-agents make meanwhile do not break the agent's own group",
+			[]agentStep{subagent("a"), call(agent.KindRead, done), inside("a"), call(agent.KindRead, done)},
+			false, false,
+			[]shape{{feedSubagents, []int{0}}, {feedWork, []int{1, 3}}},
+		},
+		{
 			"running turn: trailing group is live",
 			[]agentStep{call(agent.KindRead, done), call(agent.KindCommand, running)},
 			true, false,
@@ -99,10 +105,10 @@ func TestAgentFeedStructure(t *testing.T) {
 			[]shape{{feedMessage, []int{0}}, {feedWork, []int{1}}},
 		},
 		{
-			"folded turn keeps failures, plan, permissions and sub-agents",
-			[]agentStep{say("a"), call(agent.KindRead, done), call(agent.KindCommand, failed), notice(agent.NoticeCompacted), notice(agent.NoticeWarning), perm(), plan(), subagent("a"), inside("a"), say("b")},
+			"folded turn keeps failures, plan, permissions and unfinished sub-agents",
+			[]agentStep{say("a"), call(agent.KindRead, done), call(agent.KindCommand, failed), notice(agent.NoticeCompacted), notice(agent.NoticeWarning), perm(), plan(), subagent("a"), {call: &agent.Call{ID: "b", Subagent: true, Status: failed}}, inside("b"), say("b")},
 			false, true,
-			[]shape{{feedPlan, []int{6}}, {feedCall, []int{2}}, {feedNotice, []int{4}}, {feedPermission, []int{5}}, {feedSubagents, []int{7}}},
+			[]shape{{feedPlan, []int{6}}, {feedCall, []int{2}}, {feedNotice, []int{4}}, {feedPermission, []int{5}}, {feedUnfinished, []int{8}}},
 		},
 		{
 			"running turn is never folded",
@@ -162,30 +168,33 @@ func repeat(n int, s agentStep) []agentStep {
 func TestFeedSummary(t *testing.T) {
 	read := call(agent.KindRead, agent.ToolDone)
 	cmd := call(agent.KindCommand, agent.ToolRunning)
+	file := func(kind agent.Kind, name string) agentStep {
+		return agentStep{call: &agent.Call{Kind: kind, Detail: name, Status: agent.ToolDone}}
+	}
 	tests := []struct {
-		name      string
-		steps     []agentStep
-		two       bool
-		wantLabel string
-		wantMore  int
+		name        string
+		steps       []agentStep
+		two         bool
+		wantLabel   string
+		wantMore    int
+		wantRunning string
 	}{
-		{"commands and files", append(repeat(2, cmd), repeat(4, read)...), true, "Ran 2 commands, read 4 files", 0},
-		{"singulars", []agentStep{cmd, read}, true, "Ran 1 command, read 1 file", 0},
-		{"edit and search with leftovers", append(append(repeat(3, call(agent.KindEdit, agent.ToolDone)), repeat(2, call(agent.KindSearch, agent.ToolDone))...), repeat(2, call(agent.KindWeb, agent.ToolDone))...), true, "Edited 3 files, searched code twice", 2},
-		{"search many times", repeat(6, call(agent.KindSearch, agent.ToolDone)), true, "Searched code 6 times", 0},
-		{"web", repeat(2, call(agent.KindWeb, agent.ToolDone)), true, "Searched the web twice", 0},
-		{"other tools", []agentStep{call(agent.KindMCP, agent.ToolDone), call(agent.KindSkill, agent.ToolDone), call("", agent.ToolDone)}, true, "Used 3 tools", 0},
-		{
-			"design edits, other design calls count as more",
-			[]agentStep{design("execute", "Project.ble"), design("get_screenshot", "Settings"), design("execute", "Project.ble"), design("save", "Project.ble")},
-			true, "Edited the design twice", 2,
-		},
-		{"design system edit", []agentStep{design("execute", "App.lib.ble")}, true, "Edited the design system once", 0},
-		{"design calls without an edit", []agentStep{design("get_screenshot", "Settings"), design("save", "x")}, true, "Used 2 tools", 0},
-		{"code and design edits order", []agentStep{design("execute", "P.ble"), cmd, call(agent.KindEdit, agent.ToolDone)}, true, "Ran 1 command, edited 1 file", 1},
-		{"one clause fallback counts the second as more", append(repeat(2, cmd), repeat(4, read)...), false, "Ran 2 commands", 4},
-		{"thoughts alone", []agentStep{thought("a")}, true, "Thought", 0},
-		{"thoughts are not calls", []agentStep{thought("a"), read}, true, "Read 1 file", 0},
+		{"commands and files", append(repeat(2, cmd), repeat(4, read)...), true, "Ran 2 commands, read 4 files", 0, "Reading 4 files"},
+		{"one design edited repeatedly", []agentStep{design("execute", "Home.ble"), design("get_screenshot", "Home"), design("execute", "Home.ble"), design("save", "Home.ble")}, true, "Edited Home.ble twice", 2, "Editing Home.ble"},
+		{"two designs", []agentStep{design("execute", "Home.ble"), design("execute", "Menu.ble")}, true, "Edited Home.ble and Menu.ble", 0, "Editing Home.ble and Menu.ble"},
+		{"three designs", []agentStep{design("execute", "A.ble"), design("execute", "B.ble"), design("execute", "C.ble")}, true, "Edited 3 designs", 0, "Editing 3 designs"},
+		{"edits naming no design", repeat(3, design("execute", "")), true, "Edited the design 3 times", 0, "Editing the design"},
+		{"design system edit", []agentStep{design("execute", "App.lib.ble")}, true, "Edited App.lib.ble", 0, "Editing App.lib.ble"},
+		{"skills and the design system", []agentStep{design("read_skill", "craft.md"), design("read_skill", "execute.md"), design("get_style", "Blueline")}, true, "Read 2 skills and the design system", 0, "Reading 2 skills and the design system"},
+		{"named files", []agentStep{file(agent.KindRead, "versions.go"), file(agent.KindRead, "header.go"), file(agent.KindRead, "header.go")}, true, "Read versions.go and header.go", 0, "Reading versions.go and header.go"},
+		{"code edits", []agentStep{file(agent.KindEdit, "a.go"), file(agent.KindEdit, "a.go"), file(agent.KindEdit, "a.go")}, true, "Edited a.go 3 times", 0, "Editing a.go"},
+		{"edit and search with leftovers", append(append(repeat(3, call(agent.KindEdit, agent.ToolDone)), repeat(2, call(agent.KindSearch, agent.ToolDone))...), repeat(2, call(agent.KindWeb, agent.ToolDone))...), true, "Edited 3 files, searched code twice", 2, "Searching the web"},
+		{"web", repeat(2, call(agent.KindWeb, agent.ToolDone)), true, "Searched the web twice", 0, "Searching the web"},
+		{"other tools", []agentStep{call(agent.KindMCP, agent.ToolDone), call(agent.KindSkill, agent.ToolDone), call("", agent.ToolDone)}, true, "Used 3 tools", 0, "Using 3 tools"},
+		{"design calls without an edit", []agentStep{design("get_screenshot", "Settings"), design("save", "x")}, true, "Used 2 tools", 0, "Using 2 tools"},
+		{"one clause fallback counts the second as more", append(repeat(2, cmd), repeat(4, read)...), false, "Ran 2 commands", 4, "Reading 4 files"},
+		{"thoughts alone", []agentStep{thought("a")}, true, "Thought", 0, "Thinking"},
+		{"thoughts are not calls", []agentStep{thought("a"), read}, true, "Read 1 file", 0, "Reading 1 file"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -193,15 +202,13 @@ func TestFeedSummary(t *testing.T) {
 			for i := range tc.steps {
 				idx = append(idx, i)
 			}
-			g := &feedGroup{clauses: feedClauses(tc.steps, idx)}
-			for _, s := range tc.steps {
-				if s.call != nil {
-					g.calls++
-				}
-			}
+			g := newFeedGroup(tc.steps, idx)
 			label, more := g.summary(tc.two)
 			if label != tc.wantLabel || more != tc.wantMore {
 				t.Errorf("summary = %q +%d, want %q +%d", label, more, tc.wantLabel, tc.wantMore)
+			}
+			if got := g.runningSummary(); got != tc.wantRunning {
+				t.Errorf("running summary = %q, want %q", got, tc.wantRunning)
 			}
 		})
 	}
