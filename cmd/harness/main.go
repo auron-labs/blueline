@@ -55,6 +55,8 @@ func main() {
 		sized("Design system overview", 1440, 900, editor.HarnessDesignSystem("overview")),
 		sized("Design system guidance", 1440, 900, editor.HarnessDesignSystem("guidance")),
 		sized("Design system token", 1440, 900, editor.HarnessDesignSystem("token")),
+		sized("Design system new colour", 1440, 900, editor.HarnessDesignSystem("new-colour")),
+		sized("Design system spacing", 1440, 900, editor.HarnessDesignSystem("spacing")),
 		sized("Design system text style", 1440, 900, editor.HarnessDesignSystem("text-style")),
 		sized("Design system component", 1440, 900, editor.HarnessDesignSystem("component")),
 		sized("Browser open", 1440, 900, editor.HarnessBrowser(true)),

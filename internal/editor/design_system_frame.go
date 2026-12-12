@@ -122,6 +122,7 @@ func (a *editorApp) showSection(section string) {
 	if section != a.catalogue.section || a.catalogue.query == "" {
 		a.catalogue.selected = catalogueSelection{}
 	}
+	a.catalogue.naming = nil
 	a.catalogue.section, a.catalogue.query = section, ""
 }
 

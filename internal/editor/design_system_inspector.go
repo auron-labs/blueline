@@ -45,6 +45,10 @@ type inspectorState struct {
 
 // selectItem makes the inspector edit the item.
 func (a *editorApp) selectItem(kind catalogueKind, name string) {
+	// Choosing anything but the token being renamed drops the name being typed.
+	if n := a.catalogue.naming; n != nil && (!n.renaming || kind != kindToken || n.source != name) {
+		a.catalogue.naming = nil
+	}
 	a.catalogue.selected = catalogueSelection{kind, name}
 	a.catalogue.inspector = inspectorState{byMode: kind == kindToken && a.tokenVaries(name)}
 }
@@ -299,16 +303,23 @@ func inspectorSelect(label string, value func() string, options []string, set fu
 // inlineName is a field for a name typed in place of what it names, which has
 // the focus: Enter submits it and Escape cancels.
 func inlineName(label, name string, submit func(string), cancel func()) {
-	p := appPalette()
 	text := ui.NewSignal(name)
+	nameField(label, text, func() { submit(text.Peek()) }, cancel)
+}
+
+// nameField is inlineName's field over a name kept elsewhere.
+func nameField(label string, text *ui.Signal[string], submit, cancel func()) ui.Element {
+	p := appPalette()
 	field := components.TextBox(text, components.TextBoxOptions{}).Label(label).Placeholder("Name")
-	field.OnSubmit(func() { submit(text.Peek()) }).AutoFocus().
+	field.OnSubmit(submit).AutoFocus().
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Background(p.raised), s.FontSize(13)).
 		OnKey(func(ev ui.KeyEvent) bool {
-			if ev.Key != ui.KeyEscape {
-				return false
+			if ev.Key == ui.KeyEscape {
+				cancel()
+				return true
 			}
-			cancel()
-			return true
+			// Kept from a table's row, which would take the focus to the next.
+			return ev.Key == ui.KeyUp || ev.Key == ui.KeyDown
 		})
+	return field.Element
 }

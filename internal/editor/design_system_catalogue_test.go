@@ -136,13 +136,14 @@ func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 	if err := tt.Click("Colours"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Add token"); err != nil {
+	if err := tt.Click("New colour"); err != nil {
 		t.Fatal(err)
 	}
-	replaceCatalogueInput(t, tt, "Rename token color", "color.brand")
+	settle(tt)
+	tt.Type("color.brand")
 	tt.Key(0, ui.KeyEnter)
 	if a.cv.Doc.Variables["color.brand"] == nil {
-		t.Fatal("rename input did not create intended token name")
+		t.Fatal("the named colour was not added")
 	}
 	replaceCatalogueInput(t, tt, "Value color.brand mode=Light", "#8844CC")
 	if got, _ := a.cv.Doc.Eval("$color.brand", ble.Theme{"mode": "Light"}); got != "#8844CC" {
@@ -258,6 +259,123 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 	}
 	if a.catalogue.view != 1 || !reflect.DeepEqual(a.cv.Sel, []string{"button-primary"}) {
 		t.Fatalf("source navigation = view %d selection %v", a.catalogue.view, a.cv.Sel)
+	}
+}
+
+func TestCatalogueNewColourCopiesTheSelectedToken(t *testing.T) {
+	d := catalogueFixture(t)
+	a, tt := newCatalogueTester(t, d, 1440, 900)
+	for _, label := range []string{"Colours", "$color.ink", "New colour"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		settle(tt)
+	}
+	steps := a.cv.WS.UndoDepth()
+	// The arrows stay in the field rather than moving between rows.
+	for _, key := range []ui.Key{ui.KeyUp, ui.KeyDown} {
+		tt.Key(0, key)
+		settle(tt)
+		if !tt.Focused("New token name") {
+			t.Fatal("an arrow key left the name field")
+		}
+	}
+	// The name starts as the copied token's, up to its last dot.
+	tt.Type("surface.page")
+	tt.Key(0, ui.KeyEnter)
+	settle(tt)
+	if a.cv.WS.UndoDepth() != steps || !tt.HasText("color.surface.page already exists") {
+		t.Fatalf("a taken name was not refused: %v", tt.Texts())
+	}
+	replaceCatalogueInput(t, tt, "New token name", "color.ink-soft")
+	tt.Key(0, ui.KeyEnter)
+	settle(tt)
+	if d.Variables["color.ink-soft"] == nil || a.cv.WS.UndoDepth() != steps+1 {
+		t.Fatal("the colour was not added in one step")
+	}
+	for _, mode := range d.Themes["mode"] {
+		want, _ := d.VariableValue("color.ink", ble.Theme{"mode": mode})
+		got, _ := d.VariableValue("color.ink-soft", ble.Theme{"mode": mode})
+		if got != want {
+			t.Fatalf("%s: %v, want %v", mode, got, want)
+		}
+	}
+	if m := d.DesignSystem().Tokens["color.ink-soft"]; m.Group != "Text" || m.Description != "" {
+		t.Fatalf("metadata %+v", m)
+	}
+	if a.catalogue.selected != (catalogueSelection{kindToken, "color.ink-soft"}) {
+		t.Fatalf("selected %+v", a.catalogue.selected)
+	}
+
+	if err := tt.Click("New colour"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	tt.Key(0, ui.KeyEscape)
+	settle(tt)
+	if _, ok := tt.Find("New token name"); ok || a.cv.WS.UndoDepth() != steps+1 || len(d.Variables) != 13 {
+		t.Fatalf("escape did not drop the new colour: %d variables", len(d.Variables))
+	}
+}
+
+func TestCatalogueDoubleClickRenamesInTheRow(t *testing.T) {
+	d := catalogueFixture(t)
+	_, tt := newCatalogueTester(t, d, 1440, 900)
+	doubleClick := func(label string) {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("no %q; texts %v", label, tt.Texts())
+		}
+		tt.ClickCount(pt(r.X+20, r.Y+r.H/2), 1)
+		tt.ClickCount(pt(r.X+20, r.Y+r.H/2), 2)
+		settle(tt)
+	}
+	for _, rename := range []struct{ section, from, to string }{{"Colours", "color.ink", "color.text"}, {"Spacing and shape", "space.md", "space.medium"}, {"Spacing and shape", "radius.md", "radius.medium"}} {
+		if err := tt.Click(rename.section); err != nil {
+			t.Fatal(err)
+		}
+		doubleClick("$" + rename.from)
+		if !tt.Focused("New name for " + rename.from) {
+			t.Fatalf("%s: the name field did not take the focus", rename.from)
+		}
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Type(rename.to)
+		tt.Key(0, ui.KeyEnter)
+		settle(tt)
+		if d.Variables[rename.to] == nil || d.DesignSystem().Tokens[rename.from].RenamedTo != rename.to {
+			t.Fatalf("%s was not renamed to %s", rename.from, rename.to)
+		}
+	}
+}
+
+func TestCatalogueGroupsFoldAndNewTokenOpensTheSelectedOne(t *testing.T) {
+	d := catalogueFixture(t)
+	_, tt := newCatalogueTester(t, d, 1440, 900)
+	for _, label := range []string{"Spacing and shape", "$space.md", "Toggle group Spacing"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		settle(tt)
+	}
+	if _, ok := tt.Find("$space.md"); ok {
+		t.Fatal("the folded group still lists its tokens")
+	}
+	for _, label := range []string{"New token", "Number"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		settle(tt)
+	}
+	tt.Type("lg")
+	tt.Key(0, ui.KeyEnter)
+	settle(tt)
+	value, _ := d.Eval("$space.lg", nil)
+	if m := d.DesignSystem().Tokens["space.lg"]; tokenString(value) != "16" || m.Group != "Spacing" || m.Unit != "px" {
+		t.Fatalf("copied %v %+v", value, m)
+	}
+	if _, ok := tt.Find("$space.md"); !ok {
+		t.Fatal("the group stayed folded")
 	}
 }
 

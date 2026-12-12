@@ -260,8 +260,8 @@ func (a *editorApp) tokenInspector(name string) {
 		inspectorBlock("Name", func() {
 			a.filledField("token-name-"+name, "Rename token "+name, func() string { return name }, false, commitOnSubmit, func(value string) error {
 				value = strings.TrimSpace(value)
-				if value == "" || strings.ContainsAny(value, "$:") {
-					return errors.New("use a nonempty local token name without $ or : characters")
+				if err := validTokenName(value); err != nil {
+					return err
 				}
 				return a.requestTokenRename(name, value)
 			}).Style(s.Font(monoFont), s.FontSize(12))

@@ -21,9 +21,18 @@ When you edit the system, every design bound to it updates.
 
 - The tabs choose a section, and show how many items each holds.
 - Search names, groups and usage notes in the field beside the tabs, or press ⌘F (Ctrl+F on Windows and Linux). It searches every section at once, and the tab counts follow. Choose a result to open its section. Escape clears the search.
-- **Preview** in **Typography** and **Components** chooses the mode and the surface behind the artwork; **Contract** offers the mode alone. A system with more than one mode axis also offers **Preview** above its token tables, with the axis that gets a column per mode.
+- **Preview** in **Typography** and **Components** chooses the mode and the surface behind the artwork; **Contract** offers the mode alone. A system with more than one mode axis also offers **Preview** above its tokens, with the axis whose modes are listed side by side.
 - The agent button in the header opens the [Agent panel](agent.md#design-with-a-design-system) beside the catalogue.
 - Select a token, text style or component to edit it in the inspector on the right. With nothing selected, the inspector edits the system: choose the open tab again, or another tab, to get back to it.
+
+### Colours, spacing and shape
+
+**Colours** is one table with a column per mode. A linked value shows the token it points at and the colour that resolves to. **Spacing and shape** shows radius tokens as tiles and lists the rest, with a bar for each length at four times its size. A number that differs between modes is listed once per mode.
+
+Fold a group from its heading. Values are edited in the [inspector](#edit-with-the-inspector).
+
+- **New colour**, or **New token** for a number, text or true/false value, opens a row under the selected token of the same kind, copying its values and group. Type the name and press Enter to add it, or Escape to drop it.
+- Double-click a token to rename it in place.
 
 ### Overview and guidance
 
@@ -57,7 +66,7 @@ Under **Modes** in the system inspector:
 
 ### Rename and remove tokens
 
-Rename a token in its inspector. The old name stays as an alias.
+Rename a token in its inspector, or by double-clicking it in the catalogue. The old name stays as an alias.
 
 When other designs in the project bind the token, you choose:
 

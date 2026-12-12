@@ -27,6 +27,8 @@ type catalogueState struct {
 	surface           string
 	prompt            *consumerPrompt
 	matrixAxis        string
+	naming            *tokenNaming    // the token whose name is being typed
+	collapsed         map[string]bool // token groups folded, by section and group
 	initialized       bool
 	picking           string // key of the token value whose colour picker is open
 	agentOpen         bool
@@ -92,9 +94,9 @@ func (a *editorApp) catalogueContent() {
 }
 
 // catalogueLayout identifies what the catalogue's content shows, apart from the
-// values in its fields and the groups its items are in, which the content
-// follows without being made again: a field keeps the focus while its value is
-// edited.
+// values in its fields and the groups its text styles and components are in,
+// which the content follows without being made again: a field keeps the focus
+// while its value is edited.
 func (a *editorApp) catalogueLayout() string {
 	d := a.cv.Doc
 	system := d.DesignSystem()
@@ -115,10 +117,13 @@ func (a *editorApp) catalogueLayout() string {
 		}
 		return b.String()
 	}
-	fmt.Fprintf(&b, "%s|%t|%s|%v|%v\n", cat.section, cat.editingGuidance, a.catalogueMatrixAxis(), a.catalogueTheme(), d.Themes)
+	fmt.Fprintf(&b, "%s|%t|%s|%v|%v|%v|%p\n", cat.section, cat.editingGuidance, a.catalogueMatrixAxis(), a.catalogueTheme(), d.Themes, cat.collapsed, cat.naming)
+	if cat.section == "Spacing and shape" {
+		fmt.Fprintf(&b, "%t\n", a.wideValues())
+	}
 	for _, name := range slices.Sorted(maps.Keys(d.Variables)) {
 		if variable := d.Variables[name]; variable != nil {
-			fmt.Fprintf(&b, "v:%s:%s:%s\n", name, variable.Type, system.Tokens[name].RenamedTo)
+			fmt.Fprintf(&b, "v:%s:%s:%s:%s\n", name, variable.Type, system.Tokens[name].RenamedTo, system.Tokens[name].Group)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(system.TextStyles)) {
@@ -305,175 +310,12 @@ func (a *editorApp) catalogueField(key, label string, source func() string, mult
 	return input
 }
 
-func (a *editorApp) tokenNames(colors bool) []string {
-	d := a.cv.Doc
-	system := d.DesignSystem()
-	var names []string
-	for name, variable := range d.Variables {
-		if variable == nil || (variable.Type == "color") != colors {
-			continue
-		}
-		metadata := system.Tokens[name]
-		if metadata.RenamedTo == "" && a.matches(name, metadata.Group, metadata.Description) {
-			names = append(names, name)
-		}
-	}
-	slices.SortFunc(names, func(x, y string) int {
-		if order := strings.Compare(system.Tokens[x].Group, system.Tokens[y].Group); order != 0 {
-			return order
-		}
-		return strings.Compare(x, y)
-	})
-	return names
-}
-
-func (a *editorApp) catalogueTokens(colors bool) {
-	title, description := "Spacing and shape", "Numeric tokens and shared values. Bars show spacing; rounded tiles show radius tokens."
-	if colors {
-		title, description = "Colours", "Each mode side by side. Linked values show the colour they resolve to."
-	}
-	a.catalogueHeading(title, description, a.tableControls)
-	a.addTokenControls(colors)
-	names := a.tokenNames(colors)
-	if len(names) == 0 {
-		components.Text("No tokens yet. Add a token.").Style(s.TextColor(appPalette().muted))
-		return
-	}
-	d := a.cv.Doc
-	theme := a.catalogueTheme()
-	axis := a.catalogueMatrixAxis()
-	modes := []string{"Value"}
-	if axis != "" {
-		modes = d.Themes[axis]
-	}
-	// The tables follow the groups the tokens are in, which change while the
-	// content stays.
-	groupsKey := live(func() string {
-		var b strings.Builder
-		for _, name := range a.tokenNames(colors) {
-			fmt.Fprintf(&b, "%s=%s\n", name, d.DesignSystem().Tokens[name].Group)
-		}
-		return b.String()
-	})
-	ui.DynamicOn(groupsKey, func(string) {
-		names := a.tokenNames(colors)
-		groups := []string{}
-		for _, name := range names {
-			group := d.DesignSystem().Tokens[name].Group
-			if !slices.Contains(groups, group) {
-				groups = append(groups, group)
-			}
-		}
-		for _, group := range groups {
-			ui.Column().Key("token-group-"+group).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
-				label := group
-				if label == "" {
-					label = "Ungrouped"
-				}
-				components.Text(label).Style(s.FontWeight(s.Bold), s.FontSize(14))
-				columns := make([]ui.TableColumn, 0, 1+len(modes)+1)
-				columns = append(columns, ui.TableColumn{Title: "Token", Width: 220, Fixed: true})
-				for _, mode := range modes {
-					columns = append(columns, ui.TableColumn{Title: mode, Width: 240, Fixed: true})
-				}
-				columns = append(columns, ui.TableColumn{Title: "Usage notes", Width: 260, Fixed: true})
-				ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Width(s.Fill)).Key("token-table-scroll").Children(func() {
-					components.Table(nil, columns, func() {
-						for _, name := range names {
-							if d.DesignSystem().Tokens[name].Group != group {
-								continue
-							}
-
-							components.TableRow(name, "$"+name, a.selected(kindToken, name), func(col int) {
-								ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(8, 6), s.Gap(5)).Children(func() {
-									switch {
-									case col == 0:
-										components.Text(name).Style(s.Font(monoFont), s.FontSize(12), s.SingleLine(true))
-									case col <= len(modes):
-										selection := maps.Clone(theme)
-										if axis != "" {
-											selection[axis] = modes[col-1]
-										}
-										a.tokenValueText(name, selection)
-									default:
-										ui.Text(live(func() string { return a.cv.Doc.DesignSystem().Tokens[name].Description })).Style(s.FontSize(12), s.TextColor(appPalette().muted))
-									}
-								})
-							}).OnClick(func() { a.selectItem(kindToken, name) })
-						}
-					})
-				})
-			})
-		}
-	})
-}
-
-// tokenValueText shows a token's value in theme's modes: a colour's swatch, the
-// token it is linked to and what that resolves to.
-func (a *editorApp) tokenValueText(name string, theme ble.Theme) {
-	p := appPalette()
-	value := func() any { value, _ := a.cv.Doc.VariableValue(name, theme); return value }
-	resolved := func() any { resolved, _ := a.cv.Doc.Eval("$"+name, theme); return resolved }
-	linked := func() string { linked, _ := ble.VarName(value()); return linked }
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
-		swatch := func() (col s.Color, ok bool) {
-			variable := a.cv.Doc.Variables[name]
-			if variable == nil || variable.Type != "color" {
-				return col, false
-			}
-			return render.ParseColor(tokenString(resolved()))
-		}
-		ui.Show(live(func() bool { _, ok := swatch(); return ok }), func() {
-			ui.Box().Style(s.Width(14), s.Height(14), s.NoShrink(true), s.Radius(3), s.BorderWidth(1), s.BorderColor(p.strong), s.Background(live(func() s.Color { col, _ := swatch(); return col })))
-		})
-		ui.Show(live(func() bool { return linked() != "" }), func() {
-			tokenIcon()
-			ui.Text(live(linked)).Style(s.Font(monoFont), s.FontSize(12), s.MinWidth(0), s.SingleLine(true))
-		})
-		ui.Text(live(func() string { return tokenString(resolved()) })).Style(s.FontSize(12), s.MinWidth(0), s.SingleLine(true))
-	})
-	failed := func() error { _, err := a.cv.Doc.Eval("$"+name, theme); return err }
-	ui.Show(live(func() bool { return failed() != nil }), func() {
-		ui.Text(live(func() string { return fmt.Sprint(failed()) })).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
-	})
-	a.tokenSample(name, resolved)
-}
-
-func (a *editorApp) addTokenControls(colors bool) {
-	if a.catalogue.newType == "" {
-		a.catalogue.newType = "number"
-	}
-	ui.Row().Key("add-token-controls").Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		if !colors {
-			a.catalogueSelect("Token type", func() string { return a.catalogue.newType }, ble.VariableTypes, func(value string) { a.catalogue.newType = value })
-		}
-		components.Button("Add token", components.ButtonSecondary).OnClick(func() {
-			kind := a.catalogue.newType
-			if colors {
-				kind = "color"
-			}
-			added := ""
-			if a.catalogueEdit("Add token", "", func(d *ble.Document) error {
-				variable := d.AddVariable(kind, map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}[kind])
-				for name, v := range d.Variables {
-					if v == variable {
-						added = name
-					}
-				}
-				return nil
-			}) == nil {
-				a.selectItem(kindToken, added)
-			}
-		})
-	})
-}
-
 func (a *editorApp) tokenNameField(name string) {
 	kind := a.cv.Doc.Variables[name].Type
 	a.editCatalogueField("token-name-"+name, "Rename token "+name, name, false, true, func(value string) error {
 		value = strings.TrimSpace(value)
-		if value == "" || strings.ContainsAny(value, "$:") {
-			return errors.New("use a nonempty local token name without $ or : characters")
+		if err := validTokenName(value); err != nil {
+			return err
 		}
 		return a.requestTokenRename(name, value)
 	})

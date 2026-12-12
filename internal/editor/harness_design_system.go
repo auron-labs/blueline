@@ -5,7 +5,8 @@ package editor
 // HarnessDesignSystem builds the editor on the fixture design system's Colours:
 // as it is with "", with its agent panel open with "agent", searched with
 // "search", with a token, text style or component selected with "token",
-// "text-style" or "component", and on its Overview with "overview" or, editing
+// "text-style" or "component", naming a new colour with "new-colour", on Spacing
+// and shape with a radius token selected with "spacing", and on its Overview with "overview" or, editing
 // the guidance, "guidance".
 func HarnessDesignSystem(state string) func(fixtures string) (view func(), cleanup func(), err error) {
 	return func(fixtures string) (func(), func(), error) {
@@ -22,6 +23,12 @@ func HarnessDesignSystem(state string) func(fixtures string) (view func(), clean
 			a.catalogue.query = "action"
 		case "token":
 			a.selectItem(kindToken, "color.action.primary")
+		case "new-colour":
+			a.selectItem(kindToken, "color.action.primary")
+			a.startNewToken("color")
+		case "spacing":
+			a.catalogue.section = "Spacing and shape"
+			a.selectItem(kindToken, "radius.md")
 		case "text-style":
 			a.catalogue.section = "Typography"
 			a.selectItem(kindTextStyle, "body")
