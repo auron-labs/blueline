@@ -7,7 +7,6 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/render"
 	"slices"
 
 	"github.com/auron-labs/mygo/onevra/components"
@@ -67,27 +66,25 @@ func (cv *canvas) zoomFitOutlines() {
 // apart from the selection outline touching the frame.
 const outlineOutset = 4
 
-var changedSpan = ui.Span{Text: "Changed", Style: style.Of(style.FontSize(11), style.Font("Inter"), style.TextColor(appPalette().accentText))}
+// changedWord marks an outlined screen, at the right of its name.
+const changedWord = "Changed"
 
-// changedWordRoom is the width the word "Changed" takes from the name of a
-// screen boardW wide on screen, and zero where there is no room for both.
-func changedWordRoom(boardW float32) float32 {
-	w, _ := render.MeasureSpan(changedSpan, 0)
+// changedWordRoom is the width changedWord takes from the name of a screen
+// boardW wide on screen, and zero where there is no room for both.
+func (cv *canvas) changedWordRoom(boardW float32) float32 {
+	_, w := cv.labels.natural(changedWord, lookName)
 	if room := w + 8; boardW-room >= frameLabelMinWidth {
 		return room
 	}
 	return 0
 }
 
-// drawOutlines rings each screen and, at the right of its name, says it changed.
-func (cv *canvas) drawOutlines(p *ui.Painter, screens []*ble.Expanded) {
+// drawOutlines rings each screen; drawLabels says that it changed.
+func (cv *canvas) drawOutlines(p *ui.Painter) {
 	accent := appPalette().accent
-	for _, e := range screens {
+	for _, e := range cv.outlinedScreens() {
 		box := cv.scrRect(cv.layout().Boxes[e])
 		p.Border(ui.Rect{X: box.X - outlineOutset, Y: box.Y - outlineOutset, W: box.W + 2*outlineOutset, H: box.H + 2*outlineOutset}, accent, 1, 6)
-		if room := changedWordRoom(box.W); room > 0 {
-			render.RichText(p, box.X+box.W-room+8, box.Y-20, room, changedSpan)
-		}
 	}
 }
 

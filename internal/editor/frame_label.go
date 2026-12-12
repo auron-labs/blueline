@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo/style"
-	"github.com/auron-labs/mygo/ui"
 )
 
 // layerLabel is when the canvas names a layer above it.
@@ -22,14 +21,13 @@ const (
 // labelFor says when to name e: screens always, component origins having
 // their own marker.
 func (cv *canvas) labelFor(e *ble.Expanded) layerLabel {
-	switch {
-	case !e.Screen():
+	if !e.Screen() {
 		return labelWhileHovered
-	case cv.titledByText(e):
-		return labelNever
-	default:
-		return labelAlways
 	}
+	if _, titled := cv.titleText(e); titled {
+		return labelNever
+	}
+	return labelAlways
 }
 
 // How far a title text may sit from its screen's left edge and above its top,
@@ -39,21 +37,21 @@ const (
 	titleMaxGap    = 24
 )
 
-// titledByText reports whether a visible top-level text layer reading the
-// screen's name sits directly above it.
-func (cv *canvas) titledByText(screen *ble.Expanded) bool {
+// titleText is where a visible top-level text layer reading the screen's name
+// sits directly above it.
+func (cv *canvas) titleText(screen *ble.Expanded) (ble.Rect, bool) {
 	name := screen.Node.Str("name")
 	box, ok := cv.layout().Boxes[screen]
 	if name == "" || !ok {
-		return false
+		return ble.Rect{}, false
 	}
 	for _, t := range cv.textBoxes()[name] {
 		gap := box.Y - (t.Y + t.H)
 		if math.Abs(t.X-box.X) <= titleMaxIndent && gap >= 0 && gap <= titleMaxGap {
-			return true
+			return t, true
 		}
 	}
-	return false
+	return ble.Rect{}, false
 }
 
 // titleCache holds where the visible top-level texts sit, by what they read,
@@ -85,57 +83,77 @@ func (cv *canvas) textBoxes() map[string][]ble.Rect {
 // frameLabelMinWidth keeps a label readable over a board too small to hold it.
 const frameLabelMinWidth = 48
 
-// drawFrameLabel paints a board's name on one line above it, in color, ending
-// in an ellipsis where it would run past the board's on-screen width. fits
-// keeps what each name was shortened to, nil for none.
-func drawFrameLabel(p *ui.Painter, x, y, boardW float32, name string, color style.Color, fits *labelFits) {
-	span := ui.Span{Style: style.Of(style.FontSize(11), style.Font("Inter"), style.TextColor(color))}
-	width := max(boardW, frameLabelMinWidth)
-	key := labelFit{name: name, width: width, scale: p.Scale()}
-	text, ok := fits.get(key)
-	if !ok {
-		text = ellipsize(name, width, func(s string) float32 {
-			span.Text = s
-			w, _ := render.MeasureSpan(span, 0)
-			return w
-		})
-		fits.put(key, text)
-	}
-	span.Text = text
-	render.RichText(p, x, y, width+1, span)
+// labelFits remembers how wide each canvas label is and what it was shortened
+// to. The canvas places its labels on every frame, and measuring a name costs
+// more than painting it.
+type labelFits struct {
+	scale float32 // the display scale they were measured at
+	m     map[labelFit]fittedLabel
 }
 
-// labelFits remembers the text each board label was shortened to. The
-// canvas paints every board's label on every frame, and measuring a name to
-// shorten it costs more than painting it.
-type labelFits struct{ m map[labelFit]string }
-
-// labelFit is a name shortened to fit a width, at a display scale.
+// labelFit is a name shortened to fit a width, or as it is for width 0.
 type labelFit struct {
-	name         string
-	width, scale float32
+	name  string
+	look  labelLook
+	width float32
 }
 
-// maxLabelFits bounds labelFits: zooming gives every board a new width on
+type fittedLabel struct {
+	text  string
+	width float32
+}
+
+// maxLabelFits bounds labelFits: zooming gives every cut name a new width on
 // every frame.
-const maxLabelFits = 512
+const maxLabelFits = 2048
 
-func (f *labelFits) get(k labelFit) (string, bool) {
-	if f == nil {
-		return "", false
+// atScale forgets what was measured at another display scale.
+func (f *labelFits) atScale(scale float32) {
+	if f.scale != scale {
+		f.scale, f.m = scale, nil
 	}
-	text, ok := f.m[k]
-	return text, ok
 }
 
-func (f *labelFits) put(k labelFit, text string) {
-	if f == nil {
-		return
+// natural is name on one line, and its width.
+func (f *labelFits) natural(name string, look labelLook) (string, float32) {
+	key := labelFit{name: name, look: look}
+	got, ok := f.m[key]
+	if !ok {
+		got.text = strings.Join(strings.Fields(name), " ")
+		got.width = measureLabel(got.text, look)
+		f.put(key, got)
 	}
+	return got.text, got.width
+}
+
+// fit is name on one line, ending in an ellipsis where it would run past width,
+// and the width that takes.
+func (f *labelFits) fit(name string, look labelLook, width float32) (string, float32) {
+	text, natural := f.natural(name, look)
+	if natural <= width {
+		return text, natural
+	}
+	key := labelFit{name: name, look: look, width: width}
+	got, ok := f.m[key]
+	if !ok {
+		got.text = ellipsize(text, width, func(s string) float32 { return measureLabel(s, look) })
+		got.width = measureLabel(got.text, look)
+		f.put(key, got)
+	}
+	return got.text, got.width
+}
+
+func (f *labelFits) put(k labelFit, v fittedLabel) {
 	if f.m == nil || len(f.m) >= maxLabelFits {
-		f.m = map[labelFit]string{}
+		f.m = map[labelFit]fittedLabel{}
 	}
-	f.m[k] = text
+	f.m[k] = v
+}
+
+// measureLabel is the width of text in look; its color changes nothing.
+func measureLabel(text string, look labelLook) float32 {
+	w, _ := render.MeasureSpan(look.span(text, style.Color{}), 0)
+	return w
 }
 
 // ellipsize shortens text so that measure(result) fits within width, cutting

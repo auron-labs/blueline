@@ -798,14 +798,15 @@ func (a *editorApp) textEditOverlay(canvasEl ui.Element, path string) {
 }
 
 // canvasInk is the colour of what the editor draws on the canvas outside the
-// design: the boards' names, section outlines and the pixel grid, which follow
-// the canvas's appearance.
-type canvasInk struct{ label, grid, section style.Color }
+// design: the screens' and components' names, section outlines and the pixel
+// grid, which follow the canvas's appearance.
+type canvasInk struct{ label, component, grid, section style.Color }
 
 var canvasColors = canvasInk{
-	label:   style.LightDark(style.Hex("#5F636B"), style.Hex("#8A8A92")),
-	grid:    style.LightDark(style.RGBA(60, 64, 74, 0.14), style.RGBA(237, 237, 239, 0.08)),
-	section: style.LightDark(style.RGBA(60, 64, 74, 0.24), style.RGBA(237, 237, 239, 0.18)),
+	label:     style.LightDark(style.Hex("#5F636B"), style.Hex("#8A8A92")),
+	component: style.LightDark(style.Hex("#A050DC"), style.Hex("#B87AE8")),
+	grid:      style.LightDark(style.RGBA(60, 64, 74, 0.14), style.RGBA(237, 237, 239, 0.08)),
+	section:   style.LightDark(style.RGBA(60, 64, 74, 0.24), style.RGBA(237, 237, 239, 0.18)),
 }
 
 func newCanvasInk() canvasInk { return canvasColors }
@@ -888,26 +889,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	s := a.cv
 	accent := style.Hex("#087CFA")
 	laid := s.layout() // also gathers the components and slots below
-	hovered := s.hoveredLayer()
-	outlined := s.outlinedScreens()
-	for _, e := range laid.Roots {
-		if s.labelFor(e) != labelAlways {
-			continue
-		}
-		if b, ok := laid.Boxes[e]; ok {
-			col := ink.label
-			if e == hovered {
-				col = accent
-			}
-			r2 := s.scrRect(b)
-			width := r2.W
-			if slices.Contains(outlined, e) {
-				width -= changedWordRoom(r2.W)
-			}
-			drawFrameLabel(p, r2.X, r2.Y-20, width, e.Node.Label(), col, &s.labels)
-		}
-	}
-	s.drawOutlines(p, outlined)
+	s.drawOutlines(p)
 
 	if s.Enter != "" {
 		if e := s.FindPath(s.Enter); e != nil {
@@ -922,7 +904,6 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	for _, e := range s.Components() {
 		if r2 := s.scrRect(laid.Boxes[e]); onScreen(r2) {
 			p.StrokeDashed(r2, style.RGBA(160, 80, 220, 0.6275), 0, 1)
-			p.RichText(r2.X, r2.Y-15, r2.W+60, ui.Span{Text: "◆ " + e.Node.Label(), Style: style.Of(style.FontSize(11), style.TextColor(violet))})
 		}
 	}
 	// empty slots are hatched with diagonal lines; this is canvas chrome and
@@ -942,6 +923,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 		s.outlineNode(p, e, col, 1.5)
 	}
 	a.drawHoverOutline(p, accent)
+	s.drawLabels(p, r, ink)
 	s.drawAgentActivity(p, r)
 	s.drawCommentPins(p, r)
 	s.drawFillChrome(p)
@@ -1062,18 +1044,10 @@ func (cv *canvas) hoveredLayer() *ble.Expanded {
 	return cv.FindPath(path)
 }
 
-// drawHoverOutline outlines the hovered layer, with its name above it unless
-// the canvas or the design already shows it.
+// drawHoverOutline outlines the hovered layer.
 func (a *editorApp) drawHoverOutline(p *ui.Painter, accent style.Color) {
-	s := a.cv
-	e := s.hoveredLayer()
-	if e == nil {
-		return
-	}
-	s.outlineNode(p, e, accent, 1.5)
-	if b, ok := s.layout().Boxes[e]; ok && s.xchainOf(e).identity() && s.labelFor(e) == labelWhileHovered {
-		r := s.scrRect(b)
-		p.RichText(r.X, r.Y-18, 0, ui.Span{Text: e.Node.Label(), Style: style.Of(style.FontSize(11), style.Font("Inter"), style.TextColor(accent))})
+	if e := a.cv.hoveredLayer(); e != nil {
+		a.cv.outlineNode(p, e, accent, 1.5)
 	}
 }
 

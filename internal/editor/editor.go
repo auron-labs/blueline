@@ -58,8 +58,9 @@ type canvas struct {
 	altHeld   bool // Alt was down at the last pointer or key event
 	deepHeld  bool // ⌘ was down at the last pointer or key event
 	selColors selectionColorsCache
-	labels    labelFits // board labels as shortened to fit
+	labels    labelFits // canvas labels as measured and shortened
 	titles    titleCache
+	members   memberSections
 	outlines  screenOutlines
 	// deps are the files the design loads, listed for layout generation
 	// depsGen once depsSet.
@@ -529,7 +530,8 @@ func (cv *canvas) press(pt P, ev ui.InputEvent) {
 			// ⌘+click selects the deepest node directly (deep select).
 			e = cv.hitRaw(dp)
 		}
-		if e == nil && cv.Enter == "" && cv.Tool == session.ToolSelect && cv.pressSection(pt, dp, ev) {
+		// A section's title is drawn over the layers, so it takes the press.
+		if cv.Enter == "" && cv.Tool == session.ToolSelect && (e == nil || cv.titleAt(pt) != nil) && cv.pressSection(pt, dp, ev) {
 			return
 		}
 		if e != nil {

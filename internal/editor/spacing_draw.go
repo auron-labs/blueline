@@ -62,6 +62,9 @@ func (cv *canvas) hoverTarget() (string, style.CursorShape) {
 	if h, ok := cv.spacingHandleAt(cv.hoverPt); ok {
 		return "", h.cursor()
 	}
+	if cv.Tool == session.ToolSelect && cv.Enter == "" && cv.titleAt(cv.hoverPt) != nil {
+		return "", style.CursorDefault
+	}
 	dp := cv.toDoc(cv.hoverPt)
 	e := cv.hit(dp)
 	if cv.deepHeld {

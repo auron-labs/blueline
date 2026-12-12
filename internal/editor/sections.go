@@ -10,7 +10,6 @@ import (
 	"math"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -76,39 +75,22 @@ func (cv *canvas) drawSection(at P, r ble.Rect, clicked bool) {
 	}, nil)
 }
 
-// sectionTitle is where a section's title is drawn, in screen space: inside
-// its top-left corner while the room left for it there also clears the names
-// of the screens below, else above its outline.
-func (cv *canvas) sectionTitle(n *ble.Node) ui.Rect {
-	box := cv.scrRect(n.SectionBox())
-	// The room above the members, in pixels; their names take 20 of it.
-	room := float32((ble.SectionPadding + ble.SectionTitleHeight) * cv.zoom)
-	var left, top float32 = 12, 10
-	if room < 46 {
-		left, top = 0, min(-18, room-38)
-	}
-	// The title is not measured outside painting; this is near enough to hit.
-	width := float32(utf8.RuneCountInString(n.Label())*7 + 8)
-	width = max(frameLabelMinWidth, min(width, box.W-left))
-	return ui.Rect{X: box.X + left, Y: box.Y + top, W: width, H: 16}
-}
-
 // sectionEdge is how far, in pixels, from a section's outline a press still
 // takes it.
 const sectionEdge = 5
 
-// sectionAt is the topmost section whose title or outline is at the screen
-// point pt, and whether it is the title. Its interior is bare canvas, so that
-// a marquee can start there.
+// sectionAt is the section whose title is at the screen point pt, else the
+// topmost whose outline is, and whether it is the title. Its interior is bare
+// canvas, so that a marquee can start there.
 func (cv *canvas) sectionAt(pt P) (n *ble.Node, title bool) {
+	if n := cv.titleAt(pt); n != nil {
+		return n, true
+	}
 	x, y := float32(pt.X), float32(pt.Y)
 	inside := func(r ui.Rect, grow float32) bool {
 		return x >= r.X-grow && x <= r.X+r.W+grow && y >= r.Y-grow && y <= r.Y+r.H+grow
 	}
 	for _, s := range slices.Backward(cv.Doc.Sections()) {
-		if inside(cv.sectionTitle(s), 2) {
-			return s, true
-		}
 		box := cv.scrRect(s.SectionBox())
 		if inside(box, sectionEdge) && !inside(box, -sectionEdge) {
 			return s, false
@@ -232,24 +214,20 @@ func (cv *canvas) commitSectionTitle() {
 	}
 }
 
-// drawSections outlines the sections and writes their titles, in screen space
-// within a canvas of size view. They are painted before the screens.
+// drawSections outlines the sections, in screen space within a canvas of size
+// view. They are painted before the screens; drawLabels writes their titles.
 func (cv *canvas) drawSections(p *ui.Painter, view ui.Rect, ink canvasInk) {
 	selected := cv.SelectedSection()
 	for _, n := range cv.Doc.Sections() {
-		box, title := cv.scrRect(n.SectionBox()), cv.sectionTitle(n)
-		if box.X > view.W || box.Y-title.H*2 > view.H || box.X+max(box.W, title.W) < 0 || box.Y+box.H < 0 {
+		box := cv.scrRect(n.SectionBox())
+		if box.X > view.W || box.Y > view.H || box.X+box.W < 0 || box.Y+box.H < 0 {
 			continue
 		}
-		outline, text, width := ink.section, ink.label, float32(1)
+		outline, width := ink.section, float32(1)
 		if n == selected {
-			accent := style.Hex("#087CFA")
-			outline, text, width = accent, accent, 1.5
+			outline, width = style.Hex("#087CFA"), 1.5
 		}
 		p.Border(box, outline, width, 8)
-		if n.ID != cv.titleEdit {
-			drawFrameLabel(p, title.X, title.Y, box.W-(title.X-box.X), n.Label(), text, &cv.labels)
-		}
 	}
 }
 
@@ -257,11 +235,11 @@ func (cv *canvas) drawSections(p *ui.Painter, view ui.Rect, ink canvasInk) {
 // is edited.
 func (a *editorApp) sectionTitleOverlay(canvasEl ui.Element, id string) {
 	s := a.cv
-	at := func() ui.Rect {
+	at := func() canvasLabel {
 		if n := s.Doc.Section(id); n != nil {
-			return s.sectionTitle(n)
+			return s.sectionLabel(n)
 		}
-		return ui.Rect{}
+		return canvasLabel{}
 	}
 	text := bound(func() string { return s.titleBuf }, func(v string) { s.titleBuf = v })
 	ui.Overlay(func() {
@@ -279,8 +257,8 @@ func (a *editorApp) sectionTitleOverlay(canvasEl ui.Element, id string) {
 				changed()
 			}).Key("section-title-"+id).
 			Style(style.Position(style.Absolute),
-				style.Left(live(func() float32 { return canvasEl.Bounds().X + at().X - 6 })),
-				style.Top(live(func() float32 { return canvasEl.Bounds().Y + at().Y - 6 })),
+				style.Left(live(func() float32 { return canvasEl.Bounds().X + at().x - 6 })),
+				style.Top(live(func() float32 { return canvasEl.Bounds().Y + at().y - 6 })),
 				style.Width(220)).
 			Label("Section title").AutoFocus()
 	})

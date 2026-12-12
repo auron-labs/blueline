@@ -131,7 +131,7 @@ func TestDoubleClickingASectionTitleRenamesIt(t *testing.T) {
 	cv := a.cv
 	cv.drawSection(P{0, 0}, ble.Rect{X: 40, Y: 40, W: 300, H: 200}, false)
 	settle(tt)
-	title := cv.sectionTitle(cv.SelectedSection())
+	title := cv.sectionLabel(cv.SelectedSection()).at
 	at := P{float64(title.X) + 4, float64(title.Y) + 4}
 	cv.press(at, ui.InputEvent{Clicks: 2})
 	cv.drop(at, ui.InputEvent{})

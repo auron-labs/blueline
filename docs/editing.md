@@ -98,6 +98,18 @@ A section groups screens on the canvas: a faint outline with a title, behind the
 - Delete removes the section and keeps its screens.
 - **Tidy canvas** arranges each section as one block, and the screens within it.
 
+### Names on the canvas
+
+The canvas names what it shows according to the zoom:
+
+| Zoom | Names |
+| --- | --- |
+| Below 15% | Section titles only, set into each section's top edge. |
+| 15% to 40% | Section titles, the screens whose whole name fits, and one **◆ components** count for each section (and one for the components in none). |
+| 40% and up | Every section, screen and component, cut to its width. |
+
+The layer under the pointer and a selected layer are always named; when several are selected, their names are placed first. Inside a section, a name leaves out the section's own prefix: **Agent feed / Live bar** reads **Live bar** in **Agent feed**. A name that would cover another is left out.
+
 ### Move around the canvas
 
 Use the hand tool, or hold Space and drag, to pan. The zoom level at the canvas's bottom-right opens zooming, snapping to objects, pixel units and the pixel grid, the editor settings and the keyboard shortcuts. The wheel settings control the view too.
