@@ -90,6 +90,10 @@ The bar then shows **Sending to Blueline…** and the result, such as how many l
 
 With touch input, such as touch simulation in Firefox's responsive design mode, touch the element instead: dragging moves the outline, and lifting picks what is under it. Reopening the popup shows whether a pick is in progress, finished, was cancelled or failed. Choosing **Pick element** again starts over. Choosing **New design…** with **Pick element** creates the design only after an element is captured, so cancelling leaves nothing behind.
 
+### Keyboard shortcuts
+
+**Alt+Shift+S** sends the page and **Alt+Shift+E** starts picking an element, both to the project and design you last used in the popup. The toolbar icon shows a green ✓ when a page was sent, or a red ! with the reason on hover when it could not be, such as when no design has been chosen in the popup yet. Change the keys in `chrome://extensions/shortcuts` (Edge: `edge://extensions/shortcuts`) or, in Firefox, **Manage Extension Shortcuts** in the add-ons page.
+
 It works with the app closed: the [background process](cli.md#use-with-other-mcp-clients) writes the design file instead. When the app is open, the design shows the page at once. Closing the extension's popup does not stop a send or pick.
 
 ### Revoke the key

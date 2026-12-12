@@ -145,6 +145,46 @@ async function pickStatus(tabId: number): Promise<PickStatusResponse> {
   return { state: "none" };
 }
 
+const NO_DESIGN = "Pick a design in the Blueline popup first.";
+
+// The keyboard shortcuts send to the design last used from the popup. With no
+// popup to show a result, the outcome goes on the toolbar icon.
+async function lastDesign(): Promise<{ project: string; filePath: string }> {
+  const { lastProject, lastDesign } = await stored();
+  if (!lastProject || !lastDesign) throw new Error(NO_DESIGN);
+  return { project: lastProject, filePath: lastDesign };
+}
+
+async function flagIcon(tabId: number, text: string, color: string, title: string) {
+  await ext.action.setBadgeBackgroundColor({ tabId, color });
+  await ext.action.setBadgeText({ tabId, text });
+  await ext.action.setTitle({ tabId, title });
+  setTimeout(() => {
+    void ext.action.setBadgeText({ tabId, text: "" }).catch(() => {});
+    void ext.action.setTitle({ tabId, title: "Send to Blueline" }).catch(() => {});
+  }, 5000);
+}
+
+ext.commands.onCommand.addListener((command) => {
+  if (command !== "send-page" && command !== "pick-element") return;
+  void (async () => {
+    const tab = await activeTab().catch(() => undefined);
+    try {
+      const design = await lastDesign();
+      if (command === "send-page") {
+        const message = await sendPage({ type: "send", ...design });
+        if (tab) await flagIcon(tab.id!, "✓", "#16a34a", message);
+      } else {
+        await startElementPick({ type: "pick", project: design.project, target: { filePath: design.filePath } });
+      }
+    } catch (err) {
+      const error = asError(err);
+      if (error.message !== NO_DESIGN && error.message !== BAD_KEY && error.message !== RESTRICTED_PAGE) reportError(error);
+      if (tab) await flagIcon(tab.id!, "!", "#dc2626", error.message);
+    }
+  })();
+});
+
 type RuntimeMessage = SendRequest | PickRequest | PickStatusRequest | PickResultMessage;
 
 ext.runtime.onMessage.addListener(
