@@ -273,7 +273,7 @@
  },
  {
   "name": "list_designs",
-  "description": "List the designs and design systems in the project's .blueline folder. Each design reports its filePath, screens, its metadata (text the person attached, such as the route or URL the design matches), whether it is open in the editor, and the name of the design system it is attached to (pass that name as designSystem to create_design). Use the filePath values with open_design, rename_design, execute, get_style and save.",
+  "description": "List the designs and design systems in the project's .blueline folder and its subfolders. Each design reports its filePath, its folder inside .blueline when it is in one, screens, its metadata (text the person attached, such as the route or URL the design matches), whether it is open in the editor, and the name of the design system it is attached to (pass that name as designSystem to create_design). Use the filePath values with open_design, rename_design, execute, get_style and save.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,

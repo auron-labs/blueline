@@ -310,3 +310,45 @@ func TestFindProjectRootSkipsHome(t *testing.T) {
 		t.Errorf("found %q, want no project", got)
 	}
 }
+
+func TestRenameKeepsLinksOnTheirDesigns(t *testing.T) {
+	p := newProject(t, true)
+	p.write(t, filepath.Join(".blueline", "mobile", "Home.ble"), homeDesign)
+	root := p.mark(t, "button", "src/Button.tsx")
+	p.design = "mobile/Home.ble"
+	p.mark(t, "button", "src/Button.tsx")
+	if err := SetNodeIgnored(p.root, p.design, "screen", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(p.root, ".blueline", "mobile"), filepath.Join(p.root, ".blueline", "phone")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Rename(p.root, "mobile", "phone"); err != nil {
+		t.Fatal(err)
+	}
+	p.design = "phone/Home.ble"
+	if got := p.check(t); got.Status != InSync {
+		t.Fatalf("link after renaming: %+v", got)
+	}
+	f, err := Load(p.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.ignoresNode(p.design, "screen") {
+		t.Fatalf("ignored screens: %+v", f.Ignore.Nodes)
+	}
+	if _, ok := f.Find(root.Design, root.Node); !ok {
+		t.Fatal("moved the link of a design outside the folder")
+	}
+	// A single design moves the same way.
+	if err := Rename(p.root, p.design, "web/Start.ble"); err != nil {
+		t.Fatal(err)
+	}
+	f, err = Load(p.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.Find("web/Start.ble", "button"); !ok || !f.ignoresNode("web/Start.ble", "screen") {
+		t.Fatalf("links after moving a design: %+v", f.Links)
+	}
+}

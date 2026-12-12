@@ -196,18 +196,15 @@ func RemoveLibrary(p Project, slug string) error {
 
 // designsImporting names the project's designs whose imports point into dir.
 func designsImporting(root, dir string) ([]string, error) {
-	entries, err := os.ReadDir(DesignDir(root))
+	files, err := DesignFiles(root)
 	if err != nil {
 		return nil, fmt.Errorf("list designs: %w", err)
 	}
 	var users []string
-	for _, e := range entries {
-		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".ble") {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(DesignDir(root), e.Name()))
+	for _, file := range files {
+		data, err := os.ReadFile(file) //nolint:gosec // G304: a design of this project
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", e.Name(), err)
+			return nil, fmt.Errorf("read %s: %w", file, err)
 		}
 		var head struct {
 			Imports map[string]string `json:"imports"`
@@ -217,10 +214,10 @@ func designsImporting(root, dir string) ([]string, error) {
 		}
 		for _, rel := range head.Imports {
 			if !filepath.IsAbs(rel) {
-				rel = filepath.Join(DesignDir(root), rel)
+				rel = filepath.Join(filepath.Dir(file), rel)
 			}
 			if strings.HasPrefix(filepath.Clean(rel), dir+string(filepath.Separator)) {
-				users = append(users, designName(e.Name()))
+				users = append(users, designName(ShortPath(file)))
 				break
 			}
 		}

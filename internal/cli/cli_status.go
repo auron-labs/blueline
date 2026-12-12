@@ -93,7 +93,7 @@ func printStatus(r implementation.ProjectReport) {
 		if d.StaleCount() == 0 && len(d.Unlinked) == 0 {
 			continue
 		}
-		fmt.Println(filepath.Base(d.FilePath))
+		fmt.Println(d.Design)
 		if d.Error != "" {
 			fmt.Println("  could not be read:", d.Error)
 		}

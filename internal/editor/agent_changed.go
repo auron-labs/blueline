@@ -5,8 +5,8 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/projects"
 	"fmt"
-	"path/filepath"
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -19,7 +19,7 @@ func (a *editorApp) agentChanged(paths []string, colors agentPalette) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
 		components.Text("Changed").Style(s.FontSize(11), s.FontWeight(500), s.TextColor(colors.muted))
 		for i, path := range paths {
-			name := filepath.Base(path)
+			name := projects.ShortPath(path)
 			entry := components.Button("", components.ButtonGhost).Key(fmt.Sprintf("changed-%d", i)).Label("Open "+name).Style(s.Width(s.Fill), s.Height(28), s.Padding(0, 8), s.Radius(6), s.Justify(s.Start))
 			entry.Children(func() {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {

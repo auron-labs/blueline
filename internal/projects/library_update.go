@@ -148,16 +148,12 @@ func vendoredBySlug(root, slug string) (VendoredLibrary, error) {
 // breakingDesigns finds, in every design of the project that imports the
 // vendored library at path, the instances next would break.
 func breakingDesigns(root, path string, next *ble.Document) ([]DesignBreakage, error) {
-	entries, err := os.ReadDir(DesignDir(root))
+	files, err := DesignFiles(root)
 	if err != nil {
 		return nil, fmt.Errorf("list designs: %w", err)
 	}
 	var out []DesignBreakage
-	for _, e := range entries {
-		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".ble") {
-			continue
-		}
-		file := filepath.Join(DesignDir(root), e.Name())
+	for _, file := range files {
 		doc, err := parseFile(file)
 		if err != nil {
 			continue
@@ -167,7 +163,7 @@ func breakingDesigns(root, path string, next *ble.Document) ([]DesignBreakage, e
 			usages = append(usages, doc.BreakingUsages(alias, next)...)
 		}
 		if len(usages) > 0 {
-			out = append(out, DesignBreakage{Design: designName(e.Name()), Path: file, Usages: usages})
+			out = append(out, DesignBreakage{Design: designName(ShortPath(file)), Path: file, Usages: usages})
 		}
 	}
 	return out, nil

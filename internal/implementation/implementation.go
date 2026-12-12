@@ -140,12 +140,11 @@ func (f File) ForDesign(design string) []Link {
 // DesignRel is the name of the design at path as a link records it: relative
 // to the project's .blueline folder.
 func DesignRel(root, path string) (string, error) {
-	dir := ble.CanonicalDocumentPath(projects.DesignDir(ble.CanonicalDocumentPath(root)))
-	rel, err := filepath.Rel(dir, ble.CanonicalDocumentPath(path))
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, ok := (projects.Project{Path: root}).Rel(path)
+	if !ok {
 		return "", fmt.Errorf("%s is not a design of this project", path)
 	}
-	return filepath.ToSlash(rel), nil
+	return rel, nil
 }
 
 // DesignPath is the file of a link's design.
@@ -383,6 +382,34 @@ func mark(root, design, node, designHash string, codePaths []string) (Link, erro
 		f.Links = append(f.Links, link)
 	}
 	return link, f.save(root)
+}
+
+// Rename keeps links and ignored screens on their designs after the design or
+// folder from, inside .blueline, was renamed or moved to to.
+func Rename(root, from, to string) error {
+	f, err := Load(root)
+	if err != nil {
+		return err
+	}
+	changed := false
+	renamed := func(design string) string {
+		rest, ok := strings.CutPrefix(design, from)
+		if !ok || rest != "" && rest[0] != '/' || from == to {
+			return design
+		}
+		changed = true
+		return to + rest
+	}
+	for i := range f.Links {
+		f.Links[i].Design = renamed(f.Links[i].Design)
+	}
+	for i := range f.Ignore.Nodes {
+		f.Ignore.Nodes[i].Design = renamed(f.Ignore.Nodes[i].Design)
+	}
+	if !changed {
+		return nil
+	}
+	return f.save(root)
 }
 
 // Unlink removes the link of a node and reports whether there was one.

@@ -50,6 +50,10 @@ func newScriptLoader(ctx context.Context, dir string) (*scriptLoader, error) {
 	if err != nil {
 		return nil, fmt.Errorf("absolute path of %s: %w", dir, err)
 	}
+	// Designs in any folder of a project share its scripts and data.
+	if project, ok := EnclosingDesignDir(root); ok {
+		root = project
+	}
 	if resolved, err := filepath.EvalSymlinks(root); err == nil {
 		root = resolved
 	}
@@ -152,7 +156,7 @@ func (l *scriptLoader) resolve(referrer moejs.Referrer, spec string) (*moejs.Mod
 		path = resolved
 	}
 	if _, ok := l.within(path); !ok {
-		return nil, errors.New("imports must stay inside the design's folder")
+		return nil, errors.New("imports must stay inside the project's .blueline folder, or the folder of a design outside a project")
 	}
 	return l.module(path)
 }

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -127,11 +128,11 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 	return deletion{}, fmt.Errorf("%s is not a design in project %s", p.FilePath, project.Name)
 }
 
-func attachedDesigns(found []projects.Design, path string) []string {
+func attachedDesigns(found []projects.Design, system string) []string {
 	var names []string
 	for _, d := range found {
-		if !d.System && d.Uses != "" && ble.CanonicalDocumentPath(d.Uses) == ble.CanonicalDocumentPath(path) {
-			names = append(names, d.Name)
+		if !d.System && d.Uses != "" && ble.CanonicalDocumentPath(d.Uses) == ble.CanonicalDocumentPath(system) {
+			names = append(names, path.Join(d.Folder, d.Name))
 		}
 	}
 	return names

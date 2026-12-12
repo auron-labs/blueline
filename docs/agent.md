@@ -205,7 +205,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `blu
 | Tool | What it does |
 | --- | --- |
 | `get_style` | Reads the attached design system, or lists and reads the starter looks. |
-| `list_designs` | Lists the project's designs, with their metadata. |
+| `list_designs` | Lists the project's designs, in any folder of `.blueline`, with their metadata. |
 | `create_design` | Creates a design. |
 | `open_design` | Opens a design. |
 | `rename_design` | Renames a design file. |

@@ -66,7 +66,7 @@ The app checks the installed copy at launch and when Settings opens, without a d
 blueline-cli repair <dir-or-file>... [--dry-run]
 ```
 
-Fixes `.ble` and `.lib.ble` files that fail to open with an error such as `invalid character 'c' after object key:value pair` because a string holds unescaped double quotes, for example `"content":"Edit route "coder""`. Give it files, folders, or both. A folder is checked shallowly: only the `.ble` and `.lib.ble` files directly in it (in its `.blueline` folder when it has one), not its subfolders. A file that is not a `.ble` file is skipped, so `blueline-cli repair *` works. Files that already load are skipped.
+Fixes `.ble` and `.lib.ble` files that fail to open with an error such as `invalid character 'c' after object key:value pair` because a string holds unescaped double quotes, for example `"content":"Edit route "coder""`. Give it files, folders, or both. For a project folder or its `.blueline` folder, the `.ble` and `.lib.ble` files at any depth in `.blueline` are checked; for any other folder, only those directly in it. A file that is not a `.ble` file is skipped, so `blueline-cli repair *` works. Files that already load are skipped.
 
 Inside a string, a `"` ends the string only when the next character that is not whitespace or a comment is `,`, `}`, `]` or `:`; any other `"` is escaped as `\"`. Escapes already present are kept. A string that holds a quote followed by a comma, such as `"say "hi", ok"`, cannot be told apart from the end of the string, so such a file stays unrepaired.
 
@@ -185,7 +185,7 @@ With `--in` and no prompt, the design is exported without running an agent.
 
 | Topic | What happens |
 | --- | --- |
-| Project | A design directly inside a folder's `.blueline` directory belongs to that folder's project. The agent works in the folder and can list, create and open the project's other designs. |
+| Project | A design inside a folder's `.blueline` directory, at any depth, belongs to that folder's project. The agent works in the folder and can list, create and open the project's other designs. |
 | Standalone design | Any other design stands alone, with its own folder as the working directory. |
 | Output | The agent's text and labelled tool calls stream to stderr: symbols on a terminal, `tool:` lines when piped. The design path is printed on stdout, followed by the export path when one was exported. |
 | Saving | The design is saved when the turn ends, including when it fails or is interrupted with Ctrl-C, which stops the agent process. Edits are validated one by one, so the file is always a valid design. |

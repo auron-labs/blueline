@@ -17,9 +17,9 @@ func newRepairCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "repair <dir-or-file>... [--dry-run]",
 		Short: "Fix .ble files with unescaped quotes in their strings",
-		Long: `Checks .ble and .lib.ble files, or the design files directly in a folder
-(not its subfolders), and fixes those that fail to load because a string
-value holds unescaped double quotes. A repair is kept only when the result loads and validates; any other file is
+		Long: `Checks .ble and .lib.ble files, or the design files of a folder (all of
+them for a project or .blueline folder, else those directly in it), and fixes
+those that fail to load because a string value holds unescaped double quotes. A repair is kept only when the result loads and validates; any other file is
 left untouched and the reason is reported. Before a file is replaced, the
 project must not be open elsewhere and the original is copied to
 <file>.bak-<timestamp> beside it.

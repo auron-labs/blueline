@@ -161,7 +161,7 @@ func (a *editorApp) newTabMenu(m *ui.Menu, open []documentHandle) {
 		m.Item("Open existing").Disabled(true)
 	}
 	for _, design := range closed {
-		m.Item(filepath.Base(design.Path)).OnClick(act(func() {
+		m.Item(design.RelPath()).OnClick(act(func() {
 			a.openNavigationDocument(design.Path)
 		}))
 	}
@@ -532,10 +532,10 @@ func (a *editorApp) navigationColumn() {
 							if design.Path == a.nav.documentPath {
 								variant = components.ButtonSecondary
 							}
-							components.Button("", variant).Key(design.Path).Style(s.Width(s.Fill), s.Height(26), s.Padding(0, 8), s.TextAlign(s.Start)).Label(filepath.Base(design.Path)).Children(func() {
+							components.Button("", variant).Key(design.Path).Style(s.Width(s.Fill), s.Height(26), s.Padding(0, 8), s.TextAlign(s.Start)).Label(design.RelPath()).Children(func() {
 								ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 									components.Icon(lucide.FilePen()).Style(s.Width(14), s.Height(14))
-									components.Text(filepath.Base(design.Path)).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1))
+									components.Text(design.RelPath()).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1))
 									if design.System && linked != "" && ble.CanonicalDocumentPath(design.Path) == linked {
 										components.Text("Linked").Style(s.FontSize(11), s.TextColor(p.accent))
 									}

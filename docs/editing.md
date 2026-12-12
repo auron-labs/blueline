@@ -4,7 +4,9 @@ This guide covers projects, the canvas, components and comments. New to Blueline
 
 ## Projects and documents
 
-A project is a folder on your machine that Blueline tracks. Its designs are `.ble` files stored in a `.blueline` folder inside it. A design system is a `.lib.ble` file in the same place.
+A project is a folder on your machine that Blueline tracks. Its designs are `.ble` files stored in a `.blueline` folder inside it, or in folders below that. A design system is a `.lib.ble` file in the same place, and a design can use one from any folder of its project. Blueline keeps its own files in folders named `assets`, `fonts` and, directly in `.blueline`, `libraries`, `scripts`, `data` and `types`, so designs in those are not listed.
+
+Moving a design to another folder of its project with **File > Move To…** keeps its design system and images.
 
 ### Add a project
 
@@ -13,7 +15,7 @@ A project is a folder on your machine that Blueline tracks. Its designs are `.bl
 
 Blueline names the project after its folder, creates the `.blueline` folder and finds any designs already stored there. The project opens on the rail.
 
-Images you import, paste or capture are stored in `.blueline/assets/`, named by a hash of their content. The same picture is stored once, however many layers or designs use it. When you close a design, stored images that no design in the project uses any more are deleted, unless a design's kept undo history can still bring them back.
+Images you import, paste or capture are stored in an `assets` folder beside the design, such as `.blueline/assets/`, named by a hash of their content. The same picture is stored once, however many layers or designs in that folder use it. When you close a design, stored images that no design in the project uses any more are deleted, unless a design's kept undo history can still bring them back.
 
 An agent that needs a photograph it cannot supply leaves a picture slot: a shape marked with a dashed edge and a description of the picture that belongs there. To fill a slot, drop an image file on it, or right-click it and choose **Choose picture…**. The image fills the slot, cropped to cover it.
 

@@ -3,24 +3,27 @@ package session
 // image_prune.go: removing the stored images no design uses any more.
 
 import (
+	"blueline/internal/ble"
 	"blueline/internal/history"
 	"blueline/internal/undostore"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 )
 
-// PruneImages deletes the stored images in dir that no design there refers to
-// and returns what it deleted, by file name, so an undo that brings a layer
+// PruneImages deletes the stored images in dir that no design there, or in the
+// rest of its project, refers to and returns what it deleted, by file name, so an undo that brings a layer
 // back can store the image again (see Session.KeepPruned). Images that the
 // undo history kept for a design there refers to are in use. open holds the
 // serialized designs that are open there, whose unsaved edits may refer to
@@ -42,7 +45,7 @@ func PruneImages(dir string, open ...[]byte) (map[string][]byte, error) {
 	if len(unused) == 0 {
 		return nil, nil //nolint:nilnil // nothing unused is a result, not a failure
 	}
-	designs, err := filepath.Glob(filepath.Join(dir, "*.ble"))
+	designs, err := designsReaching(dir)
 	if err != nil {
 		return nil, fmt.Errorf("list designs: %w", err)
 	}
@@ -84,6 +87,36 @@ func PruneImages(dir string, open ...[]byte) (map[string][]byte, error) {
 		removed[name] = data
 	}
 	return removed, errors.Join(errs...)
+}
+
+// designsReaching lists the designs that may use the images stored beside dir:
+// those in dir, and every design of its project, as one may name a file in
+// another folder.
+func designsReaching(dir string) ([]string, error) {
+	designs, err := filepath.Glob(filepath.Join(dir, "*.ble"))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", dir, err)
+	}
+	// Found from dir as given, then resolved: .blueline may be a symlink to a
+	// folder of another name.
+	project, ok := ble.EnclosingDesignDir(dir)
+	if !ok {
+		return designs, nil
+	}
+	if project, err = filepath.EvalSymlinks(project); err != nil {
+		return nil, fmt.Errorf("resolve design folder: %w", err)
+	}
+	err = filepath.WalkDir(project, func(file string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() && strings.EqualFold(filepath.Ext(file), ".ble") {
+			designs = append(designs, file)
+		}
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", project, err)
+	}
+	slices.Sort(designs)
+	return slices.Compact(designs), nil
 }
 
 // keepUndoImages removes from unused the images that the saved undo history of

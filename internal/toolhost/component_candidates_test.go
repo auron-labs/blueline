@@ -409,7 +409,7 @@ func BenchmarkComponentCandidateScan(b *testing.B) {
 	}
 	var bytesTotal int64
 	for _, path := range paths {
-		if info, err := os.Stat(path); err == nil {
+		if info, err := os.Stat(path); err == nil { //nolint:gosec // G703: a benchmark corpus
 			bytesTotal += info.Size()
 		}
 	}

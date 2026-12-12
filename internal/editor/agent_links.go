@@ -7,6 +7,7 @@ package editor
 import (
 	"blueline/internal/projects"
 	"net/url"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -30,7 +31,7 @@ func (a *editorApp) agentMarkdownOptions() *markdown.Options {
 		Theme:          &markdown.Theme{FontSize: 13},
 		CodeLink: func(code string) (string, bool) {
 			d, ok := designNamed(a.nav.designs, code)
-			return designLinkScheme + url.PathEscape(filepath.Base(d.Path)), ok
+			return designLinkScheme + url.PathEscape(d.RelPath()), ok
 		},
 		OnLink: func(dest string) {
 			if d, ok := designForLink(a.nav.designs, dest); ok {
@@ -42,8 +43,13 @@ func (a *editorApp) agentMarkdownOptions() *markdown.Options {
 	}
 }
 
+// designNamed finds the design called name: its path inside .blueline, else
+// its file name.
 func designNamed(designs []projects.Design, name string) (projects.Design, bool) {
-	i := slices.IndexFunc(designs, func(d projects.Design) bool { return strings.EqualFold(filepath.Base(d.Path), name) })
+	i := slices.IndexFunc(designs, func(d projects.Design) bool { return strings.EqualFold(d.RelPath(), name) })
+	if i < 0 {
+		i = slices.IndexFunc(designs, func(d projects.Design) bool { return strings.EqualFold(filepath.Base(d.Path), name) })
+	}
 	if i < 0 {
 		return projects.Design{}, false
 	}
@@ -51,7 +57,8 @@ func designNamed(designs []projects.Design, name string) (projects.Design, bool)
 }
 
 // designForLink finds the design a link points at: one made by linkDesigns,
-// or a path the agent wrote itself, which is matched by its file name.
+// or a path the agent wrote itself, which is matched by its path inside
+// .blueline, else its file name.
 func designForLink(designs []projects.Design, dest string) (projects.Design, bool) {
 	name, ok := strings.CutPrefix(dest, designLinkScheme)
 	if !ok {
@@ -61,7 +68,14 @@ func designForLink(designs []projects.Design, dest string) (projects.Design, boo
 	if err != nil {
 		return projects.Design{}, false
 	}
-	return designNamed(designs, filepath.Base(name))
+	name = filepath.ToSlash(name)
+	if i := strings.LastIndex(name, projects.DesignDirName+"/"); i >= 0 {
+		name = name[i+len(projects.DesignDirName)+1:]
+	}
+	if d, ok := designNamed(designs, name); ok {
+		return d, true
+	}
+	return designNamed(designs, path.Base(name))
 }
 
 // linkDesigns turns each design file named in text into a Markdown link and
@@ -71,7 +85,10 @@ func designForLink(designs []projects.Design, dest string) (projects.Design, boo
 func linkDesigns(text string, designs []projects.Design, plain bool) (string, bool) {
 	names := make([]string, 0, len(designs))
 	for _, d := range designs {
-		names = append(names, filepath.Base(d.Path))
+		names = append(names, d.RelPath())
+		if d.Folder != "" {
+			names = append(names, filepath.Base(d.Path))
+		}
 	}
 	// Longest first, so "Home.lib.ble" is not taken for "Home.ble"'s neighbour "lib.ble".
 	slices.SortFunc(names, func(x, y string) int { return len(y) - len(x) })

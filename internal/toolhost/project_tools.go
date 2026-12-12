@@ -71,6 +71,9 @@ func (c *toolCall) listDesigns() (any, error) {
 	designs, designSystems := []map[string]any{}, []map[string]any{}
 	for _, d := range found {
 		entry := map[string]any{"name": d.Name, "filePath": d.Path, "open": c.sessionKey(d.Path) != ""}
+		if d.Folder != "" {
+			entry["folder"] = d.Folder
+		}
 		if d.Err != nil {
 			entry["error"] = d.Err.Error()
 		}
@@ -183,7 +186,7 @@ func (c *toolCall) createDesignSystem() (any, error) {
 	}
 	for _, d := range found {
 		if strings.EqualFold(filepath.Base(d.Path), title+".lib.ble") || (d.System && strings.EqualFold(d.Name, title)) {
-			return nil, fmt.Errorf("create_design_system: the project already has a design system named %q (%s)", d.Name, filepath.Base(d.Path))
+			return nil, fmt.Errorf("create_design_system: the project already has a design system named %q (%s)", d.Name, d.RelPath())
 		}
 	}
 	var from *ble.Document
@@ -202,26 +205,35 @@ func (c *toolCall) createDesignSystem() (any, error) {
 }
 
 // findProjectSystem returns the file of the project's design system that
-// system names: its name, file name without extension, file name or path.
+// system names: its name, file name without extension, file name, path inside
+// .blueline or full path.
 func findProjectSystem(project projects.Project, system string) (string, error) {
 	designs, err := projects.DiscoverDesigns(project)
 	if err != nil {
 		return "", err
 	}
-	var available []string
+	var available, matches, matched []string
 	for _, design := range designs {
 		if !design.System || design.Err != nil {
 			continue
 		}
+		if strings.EqualFold(system, design.RelPath()) || system != "" && ble.CanonicalDocumentPath(system) == ble.CanonicalDocumentPath(design.Path) {
+			return design.Path, nil
+		}
 		base := strings.TrimSuffix(filepath.Base(design.Path), ".ble")
 		base = strings.TrimSuffix(base, ".lib")
-		if strings.EqualFold(system, design.Name) || strings.EqualFold(system, base) || strings.EqualFold(system, filepath.Base(design.Path)) ||
-			system != "" && ble.CanonicalDocumentPath(system) == ble.CanonicalDocumentPath(design.Path) {
-			return design.Path, nil
+		if strings.EqualFold(system, design.Name) || strings.EqualFold(system, base) || strings.EqualFold(system, filepath.Base(design.Path)) {
+			matches, matched = append(matches, design.Path), append(matched, design.RelPath())
 		}
 		available = append(available, design.Name)
 	}
-	return "", fmt.Errorf("design system %q not found in this project; available: %s", system, strings.Join(available, ", "))
+	switch len(matches) {
+	case 0:
+		return "", fmt.Errorf("design system %q not found in this project; available: %s", system, strings.Join(available, ", "))
+	case 1:
+		return matches[0], nil
+	}
+	return "", fmt.Errorf("several design systems are named %q; pass the filePath of one of %s", system, strings.Join(matched, ", "))
 }
 
 func createDesignUsingSystem(project projects.Project, name, system string) (string, error) {

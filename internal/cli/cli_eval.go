@@ -397,7 +397,7 @@ func measureProject(dir string) (*runMetrics, error) {
 		s := session.New(doc)
 		s.LoadMissingFonts()
 		s.LoadMissingIconifyIcons()
-		m.Designs = append(m.Designs, filepath.Base(d.Path))
+		m.Designs = append(m.Designs, d.RelPath())
 		st := s.Layout().StyleStats()
 		for _, hex := range st.PageFills {
 			m.Pages = append(m.Pages, colourOf(cmp.Or(hex, "#ffffff")))

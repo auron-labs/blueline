@@ -8,7 +8,6 @@ import (
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -59,11 +58,10 @@ func (st *implementationReport) poll(root string) bool {
 	st.enabled = err == nil && file.Enabled
 	var b strings.Builder
 	paths := []string{implementation.Path(root)}
-	if entries, err := os.ReadDir(projects.DesignDir(root)); err == nil {
-		for _, e := range entries {
-			paths = append(paths, filepath.Join(projects.DesignDir(root), e.Name()))
-		}
-	}
+	// The files found before a failure still say whether they changed; the
+	// report itself says what is unreadable.
+	designs, _ := projects.DesignFiles(root)
+	paths = append(paths, designs...)
 	for _, l := range file.Links {
 		for _, c := range l.Code {
 			paths = append(paths, filepath.Join(root, filepath.FromSlash(c.Path)))
@@ -229,7 +227,7 @@ func (a *editorApp) implementationDesign(d implementation.DesignReport) {
 	if stale+len(d.Unlinked) == 0 {
 		return
 	}
-	name := strings.TrimSuffix(filepath.Base(d.FilePath), ".ble")
+	name := strings.TrimSuffix(d.Design, ".ble")
 	ui.Column().Key("implementation-design-"+d.FilePath).Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill)).Children(func() {
 			components.Text(name).Style(s.FontSize(12), s.TextColor(p.tertiary), s.SingleLine(true))

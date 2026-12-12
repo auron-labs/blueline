@@ -8,18 +8,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 )
 
 // DesignDirName is the folder inside a project that holds its designs.
-const DesignDirName = ".blueline"
+const DesignDirName = ble.DesignDirName
 
 // DesignDir returns the folder holding the designs of the project at root.
 func DesignDir(root string) string { return filepath.Join(root, DesignDirName) }
@@ -56,30 +57,53 @@ func ForDocument(registered []Project, path string) *Project {
 // path, whether or not the project is registered, or false when the design is
 // outside any .blueline folder.
 func RootOf(path string) (string, bool) {
-	for dir := filepath.Dir(ble.CanonicalDocumentPath(path)); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
-		if filepath.Base(dir) == DesignDirName {
-			return filepath.Dir(dir), true
-		}
+	dir, ok := ble.EnclosingDesignDir(filepath.Dir(ble.CanonicalDocumentPath(path)))
+	if !ok {
+		return "", false
 	}
-	return "", false
+	return filepath.Dir(dir), true
 }
 
 // Contains reports whether path names a file inside the project's .blueline
 // folder.
 func (p Project) Contains(path string) bool {
+	_, ok := p.Rel(path)
+	return ok
+}
+
+// Rel is the slash-separated path inside the project's .blueline folder of the
+// file at path, or false when the file is outside it.
+func (p Project) Rel(path string) (string, bool) {
 	path = ble.CanonicalDocumentPath(path)
 	if path == "" {
-		return false
+		return "", false
 	}
 	root := ble.CanonicalDocumentPath(DesignDir(ble.CanonicalDocumentPath(p.Path)))
 	rel, err := filepath.Rel(root, path)
-	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", false
+	}
+	return filepath.ToSlash(rel), true
+}
+
+// ShortPath names the design at path for people: its path inside its
+// .blueline folder, else its file name.
+func ShortPath(path string) string {
+	if root, ok := RootOf(path); ok {
+		if rel, ok := (Project{Path: root}).Rel(path); ok {
+			return rel
+		}
+	}
+	return filepath.Base(path)
 }
 
 // Design is one .ble file discovered in a project's design folder.
 type Design struct {
-	Path     string
-	Name     string
+	Path string
+	Name string
+	// Folder is where the file is, slash-separated and relative to .blueline;
+	// "" is .blueline itself.
+	Folder   string
 	Modified time.Time
 	Screens  int
 	System   bool
@@ -238,33 +262,34 @@ func Relink(ps []Project, index int, path string) ([]Project, error) {
 	return next, nil
 }
 
-// DiscoverDesigns lists the .ble designs in the project's design folder.
+// RelPath is the file's slash-separated path inside .blueline, which tells
+// apart designs of the same name in different folders.
+func (d Design) RelPath() string { return path.Join(d.Folder, filepath.Base(d.Path)) }
+
+// DiscoverDesigns lists the .ble designs in the project's design folder, at
+// any depth, by name.
 func DiscoverDesigns(p Project) ([]Design, error) {
-	entries, e := os.ReadDir(DesignDir(p.Path))
-	if errors.Is(e, os.ErrNotExist) {
-		// A project that has no design folder yet has no designs; a project
-		// folder that is gone is an error.
-		if _, statErr := os.Stat(p.Path); statErr == nil {
-			return nil, nil
-		}
-	}
-	if e != nil {
-		return nil, fmt.Errorf("list designs: %w", e)
-	}
 	var designs []Design
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".ble") {
-			continue
+	err := walkDesignFolder(p.Path, func(rel string, entry fs.DirEntry) {
+		if !isDesignEntry(entry) {
+			return
 		}
-		path := filepath.Join(DesignDir(p.Path), entry.Name())
-		fi, e := entry.Info()
-		if e != nil {
-			designs = append(designs, Design{Path: path, Name: designName(entry.Name()), Err: e})
-			continue
+		file := filepath.Join(DesignDir(p.Path), filepath.FromSlash(rel))
+		var d Design
+		if fi, err := entry.Info(); err != nil {
+			d = Design{Path: file, Name: designName(entry.Name()), Err: err}
+		} else {
+			d = cachedDesign(file, entry.Name(), fi)
 		}
-		designs = append(designs, cachedDesign(path, entry.Name(), fi))
+		d.Folder = parentFolder(rel)
+		designs = append(designs, d)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list designs: %w", err)
 	}
-	sort.Slice(designs, func(i, j int) bool { return strings.ToLower(designs[i].Name) < strings.ToLower(designs[j].Name) })
+	slices.SortStableFunc(designs, func(a, b Design) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
 	return designs, nil
 }
 
@@ -375,11 +400,7 @@ func CreateDesign(p Project) (string, error) { return CreateNamedDesign(p, "Unti
 // CreateNamedDesign writes an empty design called name, adding a number when
 // that name is taken.
 func CreateNamedDesign(p Project, name string) (string, error) {
-	var data strings.Builder
-	if err := ble.NewDocument().Write(&data); err != nil {
-		return "", err
-	}
-	return WriteProjectDesign(p, name, []byte(data.String()))
+	return CreateDesignIn(p, "", name)
 }
 
 // CreateProjectDesignSystem writes a new design system in the project: empty,
@@ -467,6 +488,12 @@ func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: a design folder in the person's project gets ordinary permissions
 		return "", fmt.Errorf("create design folder: %w", err)
 	}
+	return writeNewDesign(dir, name, data)
+}
+
+// writeNewDesign writes data as a new .ble file in dir, adding a number to
+// name when the name is taken.
+func writeNewDesign(dir, name string, data []byte) (string, error) {
 	ext := ".ble"
 	name = filepath.Base(name)
 	if strings.HasSuffix(name, ".lib.ble") {
@@ -721,35 +748,11 @@ func ImportDesign(p Project, source string) (string, error) {
 	for alias, rel := range doc.Imports {
 		doc.Imports[alias] = filepath.ToSlash(filepath.Join(filepath.Base(bundle), rel))
 	}
-	var rewriteRoot func(key string, v any) any
-	rewriteRoot = func(key string, v any) any {
-		switch v := v.(type) {
-		case string:
-			if (key == "url" || key == "scriptUri") && v != "" && !strings.Contains(v, "://") && !missing[v] {
-				return filepath.ToSlash(filepath.Join(filepath.Base(bundle), v))
-			}
-		case map[string]any:
-			out := make(map[string]any, len(v))
-			for k, child := range v {
-				out[k] = rewriteRoot(k, child)
-			}
-			return out
-		case []any:
-			out := make([]any, len(v))
-			for i, child := range v {
-				out[i] = rewriteRoot("", child)
-			}
-			return out
+	rewriteNodeFiles(doc, func(v string) string {
+		if v != "" && !strings.Contains(v, "://") && !missing[v] {
+			return filepath.ToSlash(filepath.Join(filepath.Base(bundle), v))
 		}
 		return v
-	}
-	doc.EachNode(func(n *ble.Node) bool {
-		for k, v := range maps.Collect(n.Props()) {
-			if v != nil { // Set(k, nil) would delete a property that holds an explicit null
-				n.Set(k, rewriteRoot(k, v))
-			}
-		}
-		return true
 	})
 	var out strings.Builder
 	if err := doc.Write(&out); err != nil {
@@ -857,7 +860,7 @@ func DesignToOpen(p Project) (string, error) {
 	for _, d := range designs {
 		switch {
 		case d.Err != nil:
-		case p.LastDesign != "" && filepath.Base(d.Path) == p.LastDesign:
+		case p.LastDesign != "" && d.RelPath() == p.LastDesign:
 			return d.Path, nil
 		case d.System:
 			if system == "" {
@@ -878,46 +881,54 @@ func DesignToOpen(p Project) (string, error) {
 
 // RememberDesign records path as the last opened design of its project.
 func RememberDesign(path string) error {
-	ps, i, err := designProject(path)
+	ps, i, rel, err := designProject(path)
 	if err != nil || i < 0 {
 		return err
 	}
-	ps[i].LastDesign = filepath.Base(path)
+	ps[i].LastDesign = rel
 	return Save(ps)
 }
 
 // RenameRememberedDesign keeps a project's last opened design pointing at a
 // design that moved from one path to another.
 func RenameRememberedDesign(from, to string) error {
-	ps, i, err := designProject(to)
-	if err != nil || i < 0 || ps[i].LastDesign != filepath.Base(from) {
+	ps, i, rel, err := designProject(to)
+	if err != nil || i < 0 {
 		return err
 	}
-	ps[i].LastDesign = filepath.Base(to)
+	if was, ok := ps[i].Rel(from); !ok || was != ps[i].LastDesign {
+		return nil
+	}
+	ps[i].LastDesign = rel
 	return Save(ps)
 }
 
-// designProject loads the projects and finds the index of the one whose .blueline
-// folder holds path, or -1.
-func designProject(path string) ([]Project, int, error) {
+// designProject loads the projects and finds the index of the one that holds
+// the design at path, with the design's path inside its .blueline folder. The
+// index is -1 when there is none, as for a vendored library.
+func designProject(path string) ([]Project, int, string, error) {
 	ps, err := Load()
 	if err != nil {
-		return nil, -1, err
+		return nil, -1, "", err
 	}
 	canonical, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return nil, -1, fmt.Errorf("resolve %s: %w", path, err)
+		return nil, -1, "", fmt.Errorf("resolve %s: %w", path, err)
 	}
-	for i, p := range ps {
-		dir, err := filepath.EvalSymlinks(DesignDir(p.Path))
-		if err != nil {
-			continue
-		}
-		if filepath.Dir(canonical) == dir {
-			return ps, i, nil
-		}
+	found := ForDocument(ps, canonical)
+	if found == nil {
+		return ps, -1, "", nil
 	}
-	return ps, -1, nil
+	rel, _ := found.Rel(canonical)
+	folder := ""
+	for name := range strings.SplitSeq(parentFolder(rel), "/") {
+		if name != "" && reservedFolder(folder, name) {
+			return ps, -1, "", nil
+		}
+		folder = name
+	}
+	i := slices.IndexFunc(ps, func(p Project) bool { return ble.CanonicalDocumentPath(p.Path) == found.Path })
+	return ps, i, rel, nil
 }
 
 // penDevIcon maps an icon node from a pen.dev file, whose Material Symbols and

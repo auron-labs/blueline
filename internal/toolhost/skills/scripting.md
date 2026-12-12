@@ -6,7 +6,7 @@ Use a script node when the layers must follow data that outlives this turn (a ta
 
 ## Files
 
-Scripts and data live in the project's `.blueline` folder next to the designs:
+Scripts and data live directly in the project's `.blueline` folder, shared by the designs in all its folders:
 
 - `scripts/**/*.ts`: script modules.
 - `data/**/*.json`: data a script imports.
@@ -58,7 +58,7 @@ Import these from `"blueline"` instead of writing values. They return references
 
     doc.create("script", {scriptUri: "./scripts/team.ts", inputs: {count: 5}, width: 320, height: 200})
 
-`scriptUri` must be a `.ts` file. Set `width` and `height`; generated layers are placed inside that box.
+`scriptUri` must be a `.ts` file, named relative to the design's own folder: a design in `.blueline/mobile` uses `../scripts/team.ts`. Set `width` and `height`; generated layers are placed inside that box.
 
 ## Errors and limits
 

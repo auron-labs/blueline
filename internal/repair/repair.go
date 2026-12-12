@@ -8,6 +8,7 @@ import (
 	"blueline/internal/appdata"
 	"blueline/internal/ble"
 	"blueline/internal/projectlock"
+	"blueline/internal/projects"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -285,21 +286,21 @@ func acquireProject(root string) (*projectlock.Lock, error) {
 	}
 }
 
-// projectRoot is the project a design file belongs to: the parent of a
-// .blueline folder, else the file's own folder.
+// projectRoot is the project a design file belongs to: the folder whose
+// .blueline folder holds it, else the file's own folder.
 func projectRoot(path string) string {
-	dir, _ := filepath.Abs(filepath.Dir(path))
-	if filepath.Base(dir) == ".blueline" {
-		return filepath.Dir(dir)
+	if root, ok := projects.RootOf(path); ok {
+		return root
 	}
+	dir, _ := filepath.Abs(filepath.Dir(path))
 	return dir
 }
 
 // Files lists the design files to check for target: the file itself when it is
 // a .ble file (any other file is skipped, so a shell glob such as * can be
-// passed whole), or the .ble and .lib.ble files directly in a folder (in its
-// .blueline folder when it has one), libraries first so designs that import
-// them are checked after.
+// passed whole), or the .ble and .lib.ble files of a folder, libraries first so
+// designs that import them are checked after. A project folder or its
+// .blueline folder is searched at any depth, any other folder is not.
 func Files(target string) ([]string, error) {
 	info, err := os.Stat(target)
 	if err != nil {
@@ -311,27 +312,39 @@ func Files(target string) ([]string, error) {
 		}
 		return []string{target}, nil
 	}
-	dir := target
-	if sub := filepath.Join(target, ".blueline"); isDir(sub) {
-		dir = sub
-	}
-	entries, err := os.ReadDir(dir)
+	files, err := folderFiles(target)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", dir, err)
+		return nil, err
 	}
 	var libs, designs []string
-	for _, e := range entries {
-		if e.IsDir() || !isBle(e.Name()) {
-			continue
-		}
-		p := filepath.Join(dir, e.Name())
-		if strings.HasSuffix(strings.ToLower(e.Name()), ".lib.ble") {
+	for _, p := range files {
+		if strings.HasSuffix(strings.ToLower(p), ".lib.ble") {
 			libs = append(libs, p)
 		} else {
 			designs = append(designs, p)
 		}
 	}
 	return append(libs, designs...), nil
+}
+
+func folderFiles(target string) ([]string, error) {
+	if filepath.Base(filepath.Clean(target)) == projects.DesignDirName {
+		return projects.DesignFiles(filepath.Dir(filepath.Clean(target)))
+	}
+	if isDir(filepath.Join(target, projects.DesignDirName)) {
+		return projects.DesignFiles(target)
+	}
+	entries, err := os.ReadDir(target)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", target, err)
+	}
+	var files []string
+	for _, e := range entries {
+		if !e.IsDir() && isBle(e.Name()) {
+			files = append(files, filepath.Join(target, e.Name()))
+		}
+	}
+	return files, nil
 }
 
 func isBle(name string) bool {

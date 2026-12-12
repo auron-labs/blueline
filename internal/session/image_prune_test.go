@@ -195,3 +195,56 @@ func TestPruneImagesWithoutAHistoryFolderStillPrunes(t *testing.T) {
 		t.Fatalf("PruneImages removed %d, %v", len(removed), err)
 	}
 }
+
+func TestImagesAcrossFolders(t *testing.T) {
+	s, dir := storeSession(t)
+	project := filepath.Join(dir, ".blueline")
+	mobile := filepath.Join(project, "mobile")
+	s.Doc.SetDir(mobile)
+	url, _, err := s.StoreImage(pngBytes(t, 7, 7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A design in another folder names the image where it is.
+	root := filepath.Join(project, "Home.ble")
+	if err := os.WriteFile(root, []byte(`{"fill":"mobile/`+url+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := PruneImages(mobile); err != nil || len(removed) != 0 {
+		t.Fatalf("pruned an image another folder uses: %v %v", removed, err)
+	}
+
+	// Layers brought from that folder get a copy in the store beside them.
+	s.Doc.SetDir(project)
+	n := ble.NewNode("shot", "frame", map[string]any{"fill": map[string]any{"type": "image", "url": "mobile/" + url}})
+	s.AdoptStoredImages(s.Doc, n)
+	fill, _ := n.Get("fill")
+	if got := fill.(map[string]any)["url"]; got != url {
+		t.Fatalf("fill names %v, want %s", got, url)
+	}
+	if _, err := os.Stat(filepath.Join(project, filepath.FromSlash(url))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPruneImagesThroughASymlinkedDesignFolder(t *testing.T) {
+	s, dir := storeSession(t)
+	target, project := filepath.Join(dir, "designs"), filepath.Join(dir, ".blueline")
+	if err := os.MkdirAll(filepath.Join(target, "mobile"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, project); err != nil {
+		t.Fatal(err)
+	}
+	s.Doc.SetDir(project)
+	url, _, err := s.StoreImage(pngBytes(t, 7, 7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target, "mobile", "A.ble"), []byte(`{"fill":"../`+url+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := PruneImages(project); err != nil || len(removed) != 0 {
+		t.Fatalf("pruned an image another folder uses: %d %v", len(removed), err)
+	}
+}

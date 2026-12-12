@@ -175,7 +175,7 @@ func (c *toolCall) componentCandidateFindings(filePath string) []ble.BindingFind
 				if open {
 					continue
 				}
-				data, err = os.ReadFile(filepath.Clean(path))
+				data, err = os.ReadFile(filepath.Clean(path)) //nolint:gosec // G703: a design of the project
 				if err != nil {
 					continue
 				}
@@ -225,19 +225,11 @@ func (c *toolCall) componentCandidateFindings(filePath string) []ble.BindingFind
 // ordinaryProjectDesigns lists only the mockup files detection scans. Design
 // systems and component libraries use .lib.ble and are intentionally left out.
 func ordinaryProjectDesigns(root string) ([]string, error) {
-	dir := projects.DesignDir(root)
-	entries, err := os.ReadDir(dir)
+	files, err := projects.DesignFiles(root)
 	if err != nil {
 		return nil, fmt.Errorf("list project designs: %w", err)
 	}
-	var paths []string
-	for _, entry := range entries {
-		name := strings.ToLower(entry.Name())
-		if entry.IsDir() || !strings.HasSuffix(name, ".ble") || strings.HasSuffix(name, ".lib.ble") {
-			continue
-		}
-		paths = append(paths, filepath.Join(dir, entry.Name()))
-	}
+	paths := slices.DeleteFunc(files, func(file string) bool { return strings.HasSuffix(strings.ToLower(file), ".lib.ble") })
 	slices.Sort(paths)
 	return paths, nil
 }
@@ -279,7 +271,7 @@ func componentScanSource(path string, snapshot componentOpenSnapshot, open bool)
 	if open {
 		return snapshot.key, snapshot.data, snapshot.entry, nil
 	}
-	info, err := os.Stat(path)
+	info, err := os.Stat(path) //nolint:gosec // G703: a design of the project
 	if err != nil {
 		return componentScanKey{}, nil, nil, fmt.Errorf("stat design: %w", err)
 	}

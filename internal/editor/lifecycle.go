@@ -9,12 +9,18 @@ import (
 	"blueline/internal/applog"
 	"blueline/internal/ble"
 	"blueline/internal/history"
+	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 
 	"github.com/auron-labs/mygo"
@@ -384,13 +390,12 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	}
 	off := doc.OnStateChange(func(st mygo.DocumentState) {
 		if registeredPath != st.Path {
-			moveEditor(app, registeredPath, st.Path)
-			if registeredPath != "" {
-				if err := projects.RenameRememberedDesign(registeredPath, st.Path); err != nil {
-					reportError(err)
-				}
-			}
+			from := registeredPath
 			registeredPath = st.Path
+			moveEditor(app, from, st.Path)
+			if from != "" {
+				followDesignMove(doc, from, st)
+			}
 		}
 		w.retitle()
 		refreshViews() // the tab strip shows the name and edited marker
@@ -439,6 +444,44 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	return w.win
 }
 
+// followDesignMove keeps what names a design right after its file moved.
+func followDesignMove(doc *mygo.Document[*ble.Document], from string, st mygo.DocumentState) {
+	if err := projects.RenameRememberedDesign(from, st.Path); err != nil {
+		reportError(err)
+	}
+	root, inProject := projects.RootOf(st.Path)
+	// A source that is still there was copied, and keeps its links.
+	if _, err := os.Stat(from); inProject && errors.Is(err, fs.ErrNotExist) {
+		was, wasErr := implementation.DesignRel(root, from)
+		now, nowErr := implementation.DesignRel(root, st.Path)
+		if wasErr == nil && nowErr == nil {
+			if err := implementation.Rename(root, was, now); err != nil {
+				reportError(err)
+			}
+		}
+	}
+	if filepath.Dir(from) == filepath.Dir(st.Path) {
+		return
+	}
+	// Relative references changed meaning. They are rewritten on disk, which
+	// documents then read again, so those rewritten must not be newer in
+	// memory: this design, and for a design system the designs that import it.
+	system := strings.HasSuffix(strings.ToLower(st.Path), ".lib.ble")
+	for _, open := range docs.Documents() {
+		importer := system && inProject && (projects.Project{Path: root}).Contains(open.Path())
+		if (open != doc && !importer) || !open.State().Edited {
+			continue
+		}
+		if err := open.Save(); err != nil {
+			reportError(err)
+			return
+		}
+	}
+	if err := projects.FollowMovedDesign(from, st.Path); err != nil {
+		reportError(err)
+	}
+}
+
 // pruneImages deletes the stored images in dir that no design there uses any
 // more, after a design has saved or closed. Open designs count with their
 // unsaved edits, and keep what was deleted so undoing back to a layer that
@@ -450,16 +493,18 @@ func pruneImages(dir string) {
 	var open [][]byte
 	var sessions []*session.Session
 	for _, app := range allEditors() {
-		if app.cv.Doc.Dir() != dir {
-			continue
-		}
+		// A design in another folder may use an image stored here, but only
+		// the designs beside it can store a pruned one again.
 		open = append(open, app.cv.WS.Commit())
-		sessions = append(sessions, app.cv.Session)
+		if app.cv.Doc.Dir() == dir {
+			sessions = append(sessions, app.cv.Session)
+		}
 	}
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("pruneImages", "editor")
 		removed, err := session.PruneImages(dir, open...)
-		if err != nil {
+		// Deleting a folder closes its designs, whose folder may then be gone.
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errorreport.Capture(err, "pruneImages", "editor")
 		}
 		if len(removed) == 0 {

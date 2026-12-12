@@ -1,0 +1,223 @@
+package projects
+
+// references.go: the files a design names, and keeping those names right when
+// files move.
+
+import (
+	"blueline/internal/appdata"
+	"blueline/internal/ble"
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// rewriteNodeFiles replaces each image and script file the document's layers
+// name with rewrite's result.
+func rewriteNodeFiles(doc *ble.Document, rewrite func(string) string) {
+	var walk func(key string, v any) any
+	walk = func(key string, v any) any {
+		switch v := v.(type) {
+		case string:
+			if key == "url" || key == "scriptUri" {
+				return rewrite(v)
+			}
+		case map[string]any:
+			out := make(map[string]any, len(v))
+			for k, child := range v {
+				out[k] = walk(k, child)
+			}
+			return out
+		case []any:
+			out := make([]any, len(v))
+			for i, child := range v {
+				out[i] = walk("", child)
+			}
+			return out
+		}
+		return v
+	}
+	doc.EachNode(func(n *ble.Node) bool {
+		for k, v := range maps.Collect(n.Props()) {
+			if v != nil { // Set(k, nil) would delete a property that holds an explicit null
+				n.Set(k, walk(k, v))
+			}
+		}
+		return true
+	})
+}
+
+// retarget rewrites the imports, fonts, images and scripts doc names, read
+// from oldDir, so that they resolve from newDir. moved says where a named file
+// is now; false leaves the name as it is. It reports whether anything changed.
+func retarget(doc *ble.Document, oldDir, newDir string, moved func(string) (string, bool)) bool {
+	changed := false
+	rewrite := func(ref string) string {
+		if ref == "" || strings.Contains(ref, "://") {
+			return ref
+		}
+		name := filepath.FromSlash(ref)
+		absolute := filepath.IsAbs(name)
+		target := filepath.Clean(name)
+		if !absolute {
+			target = filepath.Join(oldDir, name)
+		}
+		want, ok := moved(target)
+		if !ok || absolute && want == target || !absolute && filepath.Join(newDir, name) == want {
+			return ref
+		}
+		if !absolute {
+			rel, err := filepath.Rel(newDir, want)
+			if err != nil {
+				return ref
+			}
+			want = rel
+		}
+		changed = true
+		return filepath.ToSlash(want)
+	}
+	for alias, ref := range doc.Imports {
+		doc.Imports[alias] = rewrite(ref)
+	}
+	if doc.Blueline != nil {
+		for i, font := range doc.Blueline.Fonts {
+			doc.Blueline.Fonts[i] = rewrite(font)
+		}
+	}
+	rewriteNodeFiles(doc, rewrite)
+	return changed
+}
+
+// retargetedFile is the content of the design at file with its names
+// retargeted, or nil when none changes. A file that does not load is left as
+// it is.
+func retargetedFile(file, oldDir, newDir string, moved func(string) (string, bool)) ([]byte, error) {
+	doc, err := parseFile(file)
+	if err != nil {
+		slog.Warn("references not updated in a design that does not load", "path", file, "error", err)
+		return nil, nil
+	}
+	if !retarget(doc, oldDir, newDir, moved) {
+		return nil, nil
+	}
+	data, err := doc.Bytes()
+	if err != nil {
+		return nil, fmt.Errorf("encode %s: %w", file, err)
+	}
+	return data, nil
+}
+
+func rewriteFile(file string, data []byte) error {
+	info, err := os.Stat(file)
+	if err != nil {
+		return fmt.Errorf("update references: %w", err)
+	}
+	if err := appdata.WriteFileAtomic(file, data, info.Mode().Perm()); err != nil {
+		return fmt.Errorf("update references in %s: %w", file, err)
+	}
+	return nil
+}
+
+// projectDocuments lists the designs and vendored libraries of the project at
+// root.
+func projectDocuments(root string) ([]string, error) {
+	files, err := DesignFiles(root)
+	if err != nil {
+		return nil, err
+	}
+	vendored, err := DiscoverLibraries(Project{Path: root})
+	if err != nil {
+		return nil, err
+	}
+	for _, lib := range vendored {
+		if lib.Err == nil {
+			files = append(files, lib.Path)
+		}
+	}
+	return files, nil
+}
+
+// copyStored gives a design moved from fromDir to toDir its own copy of target
+// when that is one of the images or fonts stored beside it, and returns the
+// copy. A name it still gave the old folder would break with that folder's
+// deletion.
+func copyStored(target, fromDir, toDir string) (string, bool) {
+	rel, err := filepath.Rel(fromDir, target)
+	if err != nil {
+		return "", false
+	}
+	if store, _, _ := strings.Cut(filepath.ToSlash(rel), "/"); store != imageStoreDirName && store != fontsDirName {
+		return "", false
+	}
+	data, err := os.ReadFile(target) //nolint:gosec // G304: a file the design names in its own store
+	if err != nil {
+		return "", false
+	}
+	to := filepath.Join(toDir, rel)
+	existing, err := os.ReadFile(to) //nolint:gosec // G304: the same place beside the moved design
+	switch {
+	case err == nil:
+		return to, bytes.Equal(existing, data) // never replace a different file
+	case errors.Is(err, fs.ErrNotExist):
+		if err = os.MkdirAll(filepath.Dir(to), 0o755); err == nil { //nolint:gosec // G301: a design folder in the person's project gets ordinary permissions
+			err = appdata.WriteFileAtomic(to, data, 0o644)
+		}
+	}
+	if err != nil {
+		slog.Warn("stored file not copied beside a moved design", "path", target, "error", err)
+		return "", false
+	}
+	return to, true
+}
+
+// FollowMovedDesign rewrites what moving the design file from from to to, on
+// its own, broke: the names it gives the files it left behind, and the names
+// other designs of its project give it. Its stored images and fonts are copied
+// along.
+func FollowMovedDesign(from, to string) error {
+	from, to = ble.CanonicalDocumentPath(from), ble.CanonicalDocumentPath(to)
+	files := []string{to}
+	if root, ok := RootOf(to); ok {
+		all, err := projectDocuments(root)
+		if err != nil {
+			return err
+		}
+		files = append(files, slices.DeleteFunc(all, func(f string) bool { return f == to })...)
+	}
+	_, err := os.Stat(from)
+	gone := err != nil // otherwise the move was a copy
+	for _, file := range files {
+		oldDir := filepath.Dir(file)
+		if file == to {
+			oldDir = filepath.Dir(from)
+		}
+		data, err := retargetedFile(file, oldDir, filepath.Dir(file), func(target string) (string, bool) {
+			if target == from {
+				return to, gone
+			}
+			if file != to {
+				return target, false
+			}
+			if copied, ok := copyStored(target, filepath.Dir(from), filepath.Dir(to)); ok {
+				return copied, true
+			}
+			_, err := os.Stat(target)
+			return target, err == nil
+		})
+		if err != nil {
+			return err
+		}
+		if data != nil {
+			if err := rewriteFile(file, data); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

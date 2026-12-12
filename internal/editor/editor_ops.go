@@ -14,6 +14,7 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/auron-labs/mygo"
@@ -248,6 +249,9 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 		notes, err := d.MergeClipDefs(defNodes, p.Vars, parsed, p.Imports, p.Themes, p.Directory)
 		if err != nil {
 			return err
+		}
+		for _, n := range slices.Concat(defNodes, parsed) {
+			s.AdoptStoredImages(d, n)
 		}
 		if len(notes) > 0 {
 			s.Status = strings.Join(notes, "; ")

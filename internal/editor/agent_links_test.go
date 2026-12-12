@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/projects"
+	"strings"
 	"testing"
 
 	"github.com/auron-labs/mygo/style"
@@ -60,6 +61,24 @@ func TestDesignForLink(t *testing.T) {
 	}
 	if _, ok := designForLink(designs, "https://example.com/Other.ble"); ok {
 		t.Error("linked an unknown file")
+	}
+}
+
+func TestDesignsOfOneNameAreToldApartByFolder(t *testing.T) {
+	designs := testDesigns("Home.ble", "mobile/Home.ble")
+	designs[1].Folder = "mobile"
+	text, _ := linkDesigns("see .blueline/mobile/Home.ble", designs, false)
+	if !strings.Contains(text, "(design:mobile%2FHome.ble)") {
+		t.Errorf("linked %q", text)
+	}
+	for dest, want := range map[string]projects.Design{
+		"design:Home.ble":              designs[0],
+		"design:mobile%2FHome.ble":     designs[1],
+		"/p/.blueline/mobile/Home.ble": designs[1],
+	} {
+		if d, ok := designForLink(designs, dest); !ok || d.Path != want.Path {
+			t.Errorf("designForLink(%q) = %v, %v", dest, d.Path, ok)
+		}
 	}
 }
 

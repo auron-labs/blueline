@@ -237,3 +237,17 @@ export default defineScript({
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestScriptsOfADesignInAFolderReadTheProjectsFiles(t *testing.T) {
+	project := filepath.Join(t.TempDir(), ".blueline")
+	writeFile(t, filepath.Join(project, "scripts", "main.ts"), `import rows from "../data/rows.json";
+export default { generate() { return { children: rows }; } };`)
+	writeFile(t, filepath.Join(project, "data", "rows.json"), `[{"type":"frame","id":"row","width":10,"height":10}]`)
+	d := NewDocument()
+	d.SetDir(filepath.Join(project, "mobile"))
+	n := &Node{Type: "script", ID: "gen", props: map[string]any{"width": 200.0, "height": 100.0, "scriptUri": "../scripts/main.ts"}}
+	d.AddChild(nil, n)
+	if run := d.RunScript(n, EstimateMeasurer{}); run.Err != nil || len(run.Children) != 1 {
+		t.Fatalf("run: %d children, %v", len(run.Children), run.Err)
+	}
+}

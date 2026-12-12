@@ -215,7 +215,7 @@ func exportAllForAgents(path, dir string, scale float64) (string, error) {
 		if name == "" {
 			name = "design"
 		}
-		if _, err := toolhost.ExportForAgents(s, d.Path, filepath.Join(dir, name), scale); err != nil {
+		if _, err := toolhost.ExportForAgents(s, d.Path, filepath.Join(dir, filepath.FromSlash(d.Folder), name), scale); err != nil {
 			return "", fmt.Errorf("%s: %w", d.Path, err)
 		}
 	}

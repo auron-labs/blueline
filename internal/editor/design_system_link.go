@@ -6,7 +6,6 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/projects"
-	"path/filepath"
 	"strconv"
 
 	"github.com/auron-labs/mygo/onevra/components"
@@ -169,7 +168,7 @@ func (a *editorApp) projectDesignsCard(systems bool) {
 				if current {
 					variant, fill = components.ButtonSecondary, s.Background(p.subtle)
 				}
-				row := components.Button("", variant).Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.TextAlign(s.Start), fill).Label(filepath.Base(design.Path)).Key(design.Path)
+				row := components.Button("", variant).Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.TextAlign(s.Start), fill).Label(design.RelPath()).Key(design.Path)
 				row.Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 						icon := lucide.File
@@ -177,7 +176,7 @@ func (a *editorApp) projectDesignsCard(systems bool) {
 							icon = lucide.Library
 						}
 						components.Icon(icon()).Style(s.Width(16), s.Height(16), s.TextColor(p.muted))
-						components.Text(filepath.Base(design.Path)).Style(s.FontSize(13), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+						components.Text(design.RelPath()).Style(s.FontSize(13), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 						missingFontsLine(design)
 						if design.System && linked != "" && ble.CanonicalDocumentPath(design.Path) == linked {
 							components.Text("Linked").Style(s.FontSize(12), s.TextColor(p.accent))

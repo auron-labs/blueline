@@ -7,10 +7,10 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/projects"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -44,7 +44,7 @@ func (a *editorApp) moveTargets() []string {
 func (a *editorApp) openMoveDialog() {
 	a.moveTo = moveDialog{open: true}
 	if targets := a.moveTargets(); len(targets) > 0 {
-		a.moveTo.target = filepath.Base(targets[0])
+		a.moveTo.target = projects.ShortPath(targets[0])
 	}
 }
 
@@ -56,7 +56,7 @@ func (a *editorApp) moveDialogView() {
 		targets := a.moveTargets()
 		names := make([]string, len(targets))
 		for i, path := range targets {
-			names[i] = filepath.Base(path)
+			names[i] = projects.ShortPath(path)
 		}
 		count := len(a.cv.SelectionNodes())
 		what := "The selected layer moves into the design you choose, which opens with it selected."
@@ -121,7 +121,7 @@ func (a *editorApp) moveSelection(path string) error {
 	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
 		return fmt.Errorf("read the layers to move: %w", err)
 	}
-	from, to := filepath.Base(a.doc.Path()), filepath.Base(path)
+	from, to := projects.ShortPath(a.doc.Path()), projects.ShortPath(path)
 	a.showDesign(path)
 	target := a.openEditor(path)
 	if target == nil {
@@ -190,6 +190,9 @@ func (s *canvas) receiveMoved(p clipPayload, boxes []ble.Rect, label string) err
 		}
 		if len(notes) > 0 {
 			s.Status = strings.Join(notes, "; ")
+		}
+		for _, n := range slices.Concat(defs, nodes) {
+			s.AdoptStoredImages(d, n)
 		}
 		newID := d.IDAllocator()
 		for i, n := range nodes {

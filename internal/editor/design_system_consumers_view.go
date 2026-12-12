@@ -6,9 +6,9 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/projects"
 	"blueline/internal/toolhost"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/auron-labs/mygo/onevra/components"
@@ -26,7 +26,7 @@ type tokenPrompt struct {
 	failed   bool
 }
 
-func designName(path string) string { return strings.TrimSuffix(filepath.Base(path), ".ble") }
+func designName(path string) string { return strings.TrimSuffix(projects.ShortPath(path), ".ble") }
 
 func designCount(n int) string {
 	if n == 1 {

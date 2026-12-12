@@ -78,6 +78,21 @@ func (s *Session) storeImage(data []byte, format string) (string, error) {
 // or names a file that is missing or not a bitmap; those surface as missing
 // files when the design is opened. Nothing is stored for an unsaved design.
 func (s *Session) StoreFillImages(d *ble.Document, n *ble.Node) {
+	s.storeFillImages(d, n, func(uri string) bool { return !isStoredImageURL(uri) })
+}
+
+// AdoptStoredImages copies into the design's own store the images that fills
+// on n and its descendants take from another folder's store, as layers pasted
+// from a design there do. Other links are left as they are.
+func (s *Session) AdoptStoredImages(d *ble.Document, n *ble.Node) {
+	s.storeFillImages(d, n, func(uri string) bool {
+		dir, name := path.Split(path.Clean(uri))
+		return !isStoredImageURL(uri) && isStoredImageURL(path.Join(path.Base(dir), name))
+	})
+}
+
+// storeFillImages stores the files of the image fills that wanted accepts.
+func (s *Session) storeFillImages(d *ble.Document, n *ble.Node, wanted func(uri string) bool) {
 	if d.Dir() == "" {
 		return
 	}
@@ -90,7 +105,7 @@ func (s *Session) StoreFillImages(d *ble.Document, n *ble.Node) {
 		for i, paint := range ble.FillList(value) {
 			m, _ := paint.(map[string]any)
 			uri, _ := m["url"].(string)
-			if m["type"] != ble.PaintImageType || uri == "" || isStoredImageURL(uri) {
+			if m["type"] != ble.PaintImageType || uri == "" || !wanted(uri) {
 				continue
 			}
 			if _, bound := ble.VarName(uri); bound {

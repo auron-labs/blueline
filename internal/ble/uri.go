@@ -46,6 +46,20 @@ func (d *Document) ImageURI(raw any, theme Theme) (string, error) {
 	return abs, nil
 }
 
+// DesignDirName is the folder inside a project that holds its designs.
+const DesignDirName = ".blueline"
+
+// EnclosingDesignDir is dir, or the nearest folder above it, that is a
+// .blueline folder, or false when there is none.
+func EnclosingDesignDir(dir string) (string, bool) {
+	for ; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		if filepath.Base(dir) == DesignDirName {
+			return dir, true
+		}
+	}
+	return "", false
+}
+
 // CanonicalDocumentPath normalizes a document path so identity survives
 // lexical differences (relative spelling, symlinks). A path that no longer
 // exists keeps its place: symlinks are resolved in its nearest existing
@@ -74,6 +88,22 @@ func CanonicalDocumentPath(path string) string {
 		dir = parent
 	}
 	return abs
+}
+
+// rebaseScript keeps a script layer copied from fromDir to toDir naming the
+// same file.
+func rebaseScript(n *Node, fromDir, toDir string) {
+	uri := n.Str("scriptUri")
+	if uri == "" || fromDir == "" || toDir == "" || fromDir == toDir || strings.Contains(uri, "://") {
+		return
+	}
+	file := filepath.FromSlash(uri)
+	if filepath.IsAbs(file) {
+		return
+	}
+	if rel, err := filepath.Rel(toDir, filepath.Join(fromDir, file)); err == nil {
+		n.Set("scriptUri", filepath.ToSlash(rel))
+	}
 }
 
 // RebaseImageURLs copies literal fill URLs between document directories.

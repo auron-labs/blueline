@@ -453,14 +453,13 @@ func runHeadlessAgent(ctx context.Context, f agentFlags, stream *agentStream) (s
 }
 
 // projectOfDesign finds the project a design belongs to and the folder an
-// agent works in: a design directly in a folder's .blueline directory belongs to
-// that folder's project. Any other design stands alone, and its own folder is
-// the working directory. path must be canonical.
+// agent works in: a design anywhere in a folder's .blueline directory belongs
+// to that folder's project. Any other design stands alone, and its own folder
+// is the working directory. path must be canonical.
 func projectOfDesign(path string) (project *projects.Project, workDir string) {
-	dir := filepath.Dir(path)
-	if filepath.Base(dir) != projects.DesignDirName {
-		return nil, dir
+	root, ok := projects.RootOf(path)
+	if !ok {
+		return nil, filepath.Dir(path)
 	}
-	root := filepath.Dir(dir)
 	return &projects.Project{Name: filepath.Base(root), Path: root}, root
 }
