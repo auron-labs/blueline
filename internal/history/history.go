@@ -6,6 +6,7 @@ package history
 import (
 	"blueline/internal/appdata"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
@@ -56,6 +57,10 @@ type Version struct {
 	SHA256 string    `json:"sha256"`
 	Size   int64     `json:"size"`
 	Reason Reason    `json:"reason"`
+	// Dir is the folder the document was in when the version was saved, set
+	// once it has moved out of it; the relative names in the version start
+	// there.
+	Dir string `json:"dir,omitempty"`
 }
 
 type index struct {
@@ -195,7 +200,8 @@ func (s *Store) Read(path string, v Version) ([]byte, error) {
 	return data, nil
 }
 
-// Move carries the history of a renamed document to its new path. History
+// Move carries the history of a renamed document to its new path, noting on
+// each version the folder it was saved in (see Version.Dir). History
 // already stored for the new path is replaced.
 func (s *Store) Move(from, to string) error {
 	src, err := s.dir(from)
@@ -215,6 +221,16 @@ func (s *Store) Move(from, to string) error {
 	}
 	if _, err := os.Stat(filepath.Join(src, undoDirName)); len(idx.Versions) == 0 && err != nil {
 		return nil //nolint:nilerr // no versions and no undo dir means there is no history to move
+	}
+	if from, err = filepath.Abs(from); err != nil {
+		return fmt.Errorf("resolve document path: %w", err)
+	}
+	// A folder that is gone was renamed, taking what was beside the document
+	// with it, so the names still start at the document's folder.
+	if _, err := os.Stat(filepath.Dir(from)); err == nil {
+		for i := range idx.Versions {
+			idx.Versions[i].Dir = cmp.Or(idx.Versions[i].Dir, filepath.Dir(from))
+		}
 	}
 	if idx.Path, err = filepath.Abs(to); err != nil {
 		return fmt.Errorf("resolve document path: %w", err)

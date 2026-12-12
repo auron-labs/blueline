@@ -7,10 +7,12 @@ import (
 	"blueline/internal/appdata"
 	"blueline/internal/ble"
 	"blueline/internal/history"
+	"blueline/internal/projects"
 	"blueline/internal/render"
 	"blueline/internal/session"
 	"blueline/internal/undostore"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -71,6 +73,16 @@ func recordDocumentVersion(doc *mygo.Document[*ble.Document], reason history.Rea
 	recordVersion(doc.Path(), data, reason)
 }
 
+// recordFileVersion stores the file of the document saved at path as a version.
+func recordFileVersion(path string, reason history.Reason) {
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the open design's own file
+	if err != nil {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "recordFileVersion", "editor", fmt.Errorf("history: read %s: %w", path, err))
+		return
+	}
+	recordVersion(path, data, reason)
+}
+
 // trackVersions records a version whenever the document's file is written
 // with its current content, and moves the history along when the file is
 // renamed. It returns the function that stops tracking.
@@ -80,14 +92,22 @@ func trackVersions(doc *mygo.Document[*ble.Document]) (stop func()) {
 		if st.Path == "" {
 			return
 		}
+		newFolder := false
 		if st.Path != path {
 			moveVersions(path, st.Path)
+			newFolder = path != "" && filepath.Dir(path) != filepath.Dir(st.Path)
 			path = st.Path
 		}
 		if st.Edited || st.Conflict || st.Deleted {
 			return
 		}
-		recordDocumentVersion(doc, history.Autosaved)
+		if newFolder {
+			// The content names files from the old folder until it is read
+			// again; the file has been rewritten already.
+			recordFileVersion(st.Path, history.Autosaved)
+		} else {
+			recordDocumentVersion(doc, history.Autosaved)
+		}
 		pruneImages(doc.Content().Dir())
 	})
 }
@@ -127,10 +147,12 @@ func versionBeforeOpening(doc documentHandle, content *ble.Document) *savedVersi
 		if v.SHA256 == opened {
 			continue
 		}
+		// The design may move before this is read.
+		v.Dir = cmp.Or(v.Dir, filepath.Dir(path))
 		return &savedVersion{
 			label: "Version: " + formatVersionTime(v.Time, time.Now()) + ", " + string(v.Reason),
 			// The history follows the design when it is renamed.
-			read: func() ([]byte, error) { return store.Read(doc.Path(), v) },
+			read: func() ([]byte, error) { return readVersion(doc.Path(), v) },
 		}
 	}
 	return nil
@@ -269,12 +291,18 @@ func (a *editorApp) selectVersion(i int) {
 	}()
 }
 
+// readVersion is the content of a version of the design now at path, naming its
+// files from there.
 func readVersion(path string, v history.Version) ([]byte, error) {
 	store, err := historyStore()
 	if err != nil {
 		return nil, err
 	}
-	return store.Read(path, v)
+	data, err := store.Read(path, v)
+	if err != nil || v.Dir == "" {
+		return data, err
+	}
+	return projects.RebaseDesign(data, v.Dir, filepath.Dir(path))
 }
 
 func (a *editorApp) restoreSelectedVersion() {

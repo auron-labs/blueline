@@ -1,8 +1,10 @@
 package editor
 
 import (
+	"blueline/internal/ble"
 	"blueline/internal/history"
 	"blueline/internal/projects"
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -82,6 +84,93 @@ func TestRenameProjectFolderMovesOpenDesignsAndHistory(t *testing.T) {
 	if len(keptVersions(t, renamed)) != 1 {
 		t.Fatal("history did not follow the design")
 	}
+}
+
+func TestEarlierVersionsOfAMovedDesignFindTheirFiles(t *testing.T) {
+	p, _ := folderProject(t)
+	root := projects.DesignDir(p.Path)
+	write := func(rel string, data []byte) string {
+		t.Helper()
+		file := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	system, err := ble.NewDesignSystem("Brand").Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	brand := write("Brand.lib.ble", system)
+	write("web/Kit.lib.ble", system)
+	write("assets/old.png", []byte("png"))
+	// The design in use has dropped the image, so moving it leaves that behind.
+	earlier := []byte(`{"version":"1","imports":{"system":"../Brand.lib.ble","kit":"Kit.lib.ble"},"children":[{"type":"frame","id":"f","fill":{"type":"image","url":"../assets/old.png"}}]}`)
+	design := write("web/Pay.ble", []byte(`{"version":"1","children":[]}`))
+	recordVersion(design, earlier, history.Autosaved)
+	doc := &movingDocument{path: design}
+	shown := &harnessDocument{state: mygo.DocumentState{Path: design}}
+	beforeOpening := versionBeforeOpening(shown, ble.NewDocument())
+	check := func(design string, data []byte, err error, kit string) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Dir(design)
+		doc, err := ble.Parse(bytes.NewReader(data), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !doc.ImportsPath(brand) || !doc.ImportsPath(filepath.Join(root, kit)) {
+			t.Fatalf("imports from %s: %v", dir, doc.Imports)
+		}
+		value, _ := doc.Find("f").Get("fill")
+		fill, _ := value.(map[string]any)
+		url, _ := fill["url"].(string)
+		if image, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(url))); err != nil || string(image) != "png" {
+			t.Fatalf("image %q from %s: %v", url, dir, err)
+		}
+	}
+
+	// Alone into a deeper folder: the design system beside it stays behind.
+	deeper := filepath.Join(root, "mobile", "flows")
+	if err := os.MkdirAll(deeper, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.MoveTo(deeper); err != nil {
+		t.Fatal(err)
+	}
+	moveVersions(design, doc.path)
+	shown.state.Path = doc.path
+	data, err := readVersion(doc.path, keptVersions(t, doc.path)[0])
+	check(doc.path, data, err, "web/Kit.lib.ble")
+	// A comparison chosen before the move reads the version after it.
+	data, err = beforeOpening.read()
+	check(doc.path, data, err, "web/Kit.lib.ble")
+
+	// With its folder renamed, what was in the folder came along.
+	write("sales/Kit.lib.ble", system)
+	write("sales/assets/old.png", []byte("png"))
+	sibling := write("sales/Home.ble", []byte(`{"version":"1","children":[]}`))
+	recordVersion(sibling, bytes.ReplaceAll(earlier, []byte("../assets/"), []byte("assets/")), history.Autosaved)
+	if err := renameProjectFolder[*movingDocument](p, "sales", "shop", nil); err != nil {
+		t.Fatal(err)
+	}
+	renamed := filepath.Join(root, "shop", "Home.ble")
+	data, err = readVersion(renamed, keptVersions(t, renamed)[0])
+	check(renamed, data, err, "shop/Kit.lib.ble")
+
+	// Then moved out on its own: the names start at the renamed folder.
+	alone := &movingDocument{path: renamed}
+	if err := alone.MoveTo(deeper); err != nil {
+		t.Fatal(err)
+	}
+	moveVersions(renamed, alone.path)
+	data, err = readVersion(alone.path, keptVersions(t, alone.path)[0])
+	check(alone.path, data, err, "shop/Kit.lib.ble")
 }
 
 func TestDeleteProjectFolderKeepsFinalVersions(t *testing.T) {

@@ -54,6 +54,8 @@ To close the list without restoring, click outside it or press **Escape**.
 
 Restoring is one undo step, and Blueline keeps the design as it was as a "Before restoring a version" entry.
 
+Versions stay with a design that you rename or move to another folder. A restored version still finds the design system, images and fonts that are where they were, or that moved with the design.
+
 | Label | Kept |
 | --- | --- |
 | Autosaved | As you save changes, at most one per five minutes. |

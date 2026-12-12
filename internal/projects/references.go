@@ -176,6 +176,35 @@ func copyStored(target, fromDir, toDir string) (string, bool) {
 	return to, true
 }
 
+// leftBehind says where a design moved from fromDir to toDir finds target: its
+// own copy of a stored file, else where the file still is. false means there is
+// no file at target.
+func leftBehind(target, fromDir, toDir string) (string, bool) {
+	if copied, ok := copyStored(target, fromDir, toDir); ok {
+		return copied, true
+	}
+	_, err := os.Stat(target)
+	return target, err == nil
+}
+
+// RebaseDesign returns data, a design as it was saved in fromDir, naming its
+// files from toDir. A file no longer found from fromDir is taken to have moved
+// along with the design, so its name is kept.
+func RebaseDesign(data []byte, fromDir, toDir string) ([]byte, error) {
+	doc, err := ble.Parse(bytes.NewReader(data), fromDir)
+	if err != nil {
+		return nil, fmt.Errorf("read the design saved in %s: %w", fromDir, err)
+	}
+	if !retarget(doc, fromDir, toDir, func(target string) (string, bool) { return leftBehind(target, fromDir, toDir) }) {
+		return data, nil
+	}
+	rebased, err := doc.Bytes()
+	if err != nil {
+		return nil, fmt.Errorf("encode the design saved in %s: %w", fromDir, err)
+	}
+	return rebased, nil
+}
+
 // FollowMovedDesign rewrites what moving the design file from from to to, on
 // its own, broke: the names it gives the files it left behind, and the names
 // other designs of its project give it. Its stored images and fonts are copied
@@ -204,11 +233,7 @@ func FollowMovedDesign(from, to string) error {
 			if file != to {
 				return target, false
 			}
-			if copied, ok := copyStored(target, filepath.Dir(from), filepath.Dir(to)); ok {
-				return copied, true
-			}
-			_, err := os.Stat(target)
-			return target, err == nil
+			return leftBehind(target, filepath.Dir(from), filepath.Dir(to))
 		})
 		if err != nil {
 			return err
