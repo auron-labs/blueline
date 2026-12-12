@@ -13,7 +13,7 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		build func(string) (func(), func(), error)
 		texts []string
 	}{
-		{"home", HarnessHome, []string{"Projects", "blueline", "Open · 2 files · agent running", "Libraries"}},
+		{"home", HarnessHome, []string{"Projects", "blueline", "Agent running", "Unsaved changes", "Component libraries"}},
 		{"home first run", HarnessHomeFirstRun, []string{"No projects yet", "Add project"}},
 		{"editor", HarnessEditor, []string{"Romlin library", "Layers"}},
 		{"design system", HarnessDesignSystem(""), []string{"Catalogue", "Canvas", "Colours", "Import tokens"}},

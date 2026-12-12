@@ -44,6 +44,9 @@ func newBindingProject(t *testing.T) *bindingProject {
 		t.Fatal(err)
 	}
 	b := &bindingProject{t: t, project: registered[0]}
+	if err := projects.Initialize(b.project); err != nil {
+		t.Fatal(err)
+	}
 	system := ble.NewDesignSystem("Acme")
 	system.Themes = map[string][]string{"mode": {"Light", "Dark"}}
 	system.Variables = map[string]*ble.Variable{

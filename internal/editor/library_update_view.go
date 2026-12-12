@@ -220,29 +220,6 @@ func breakingLines(breaking []projects.DesignBreakage) {
 	}
 }
 
-// updateBadges counts, per project, the libraries with an update available,
-// rescanned at most once per libraryRescan.
-type updateBadges struct {
-	counts  map[string]int
-	scanned time.Time
-}
-
-func (b *updateBadges) count(all []projects.Project, store libraries.Store, ready bool) map[string]int {
-	if !ready {
-		return nil
-	}
-	if b.counts == nil || time.Since(b.scanned) >= libraryRescan {
-		b.scanned = time.Now()
-		b.counts = map[string]int{}
-		for _, p := range all {
-			if n := projects.LibrariesWithUpdates(p, store); n > 0 {
-				b.counts[p.Path] = n
-			}
-		}
-	}
-	return b.counts
-}
-
 func updateCountLabel(n int) string {
 	if n == 1 {
 		return "1 library update"

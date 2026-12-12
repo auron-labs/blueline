@@ -181,7 +181,8 @@ func projectLocation(path string) (string, error) {
 }
 
 // Register adds the project folder at path under name, or returns its index
-// when the folder is already registered.
+// when the folder is already registered. It makes no .blueline folder: that
+// comes with the project's first design.
 func Register(ps []Project, name, path string) ([]Project, int, error) {
 	p, e := projectLocation(path)
 	if e != nil {
@@ -197,13 +198,14 @@ func Register(ps []Project, name, path string) ([]Project, int, error) {
 	if name == "" {
 		return ps, -1, errors.New("project name is required")
 	}
+	// Without a design folder yet, the project folder is where it will be made.
 	dir := DesignDir(p)
-	if e = os.MkdirAll(dir, 0o755); e != nil { //nolint:gosec // G301: a design folder in the person's project gets ordinary permissions
-		return ps, -1, fmt.Errorf("cannot create design folder (check that the location is writable): %w", e)
+	if _, e = os.Stat(dir); errors.Is(e, fs.ErrNotExist) {
+		dir = p
 	}
 	f, e := os.CreateTemp(dir, ".blueline-write-test-*")
 	if e != nil {
-		return ps, -1, fmt.Errorf("design folder is not writable: %w", e)
+		return ps, -1, fmt.Errorf("cannot save designs (check that the location is writable): %w", e)
 	}
 	n := f.Name()
 	e = f.Close()
@@ -228,7 +230,8 @@ func Initialize(p Project) error {
 	return nil
 }
 
-// Relink points a registered project at a different folder.
+// Relink points a registered project at a different folder. A project that has
+// had a design only moves to a folder with a .blueline folder.
 func Relink(ps []Project, index int, path string) ([]Project, error) {
 	if index < 0 || index >= len(ps) {
 		return ps, errors.New("project no longer exists")
@@ -246,12 +249,12 @@ func Relink(ps []Project, index int, path string) ([]Project, error) {
 			return ps, errors.New("folder is already registered")
 		}
 	}
-	dir := DesignDir(p)
-	fi, e := os.Stat(dir)
-	if e != nil {
+	fi, e := os.Stat(DesignDir(p))
+	switch {
+	case errors.Is(e, fs.ErrNotExist) && ps[index].LastDesign == "":
+	case e != nil:
 		return ps, fmt.Errorf("design folder: %w", e)
-	}
-	if !fi.IsDir() {
+	case !fi.IsDir():
 		return ps, errors.New("design folder is not a directory")
 	}
 	next := append([]Project(nil), ps...)

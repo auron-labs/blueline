@@ -36,6 +36,9 @@ func writeSystemFixture(t *testing.T, dir, name string) string { //nolint:unpara
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -6,19 +6,19 @@ A library differs from a [design system](design-systems.md). A design system bel
 
 ## How libraries are stored
 
-- Your libraries live in Blueline's own folder, outside any project. Home lists them under **Libraries**.
+- Your libraries live in Blueline's own folder, outside any project. Home lists them under **Component libraries**.
 - Adding a library to a project copies it into the project's `.blueline/libraries` folder. The project keeps working if the original is deleted, and the copy is committed with the project.
 - Each save of a library that changes its content gives it a new revision number. Blueline uses the revision to tell when a project's copy is behind.
 
 ## Create or add a library
 
-On Home, under **Libraries**:
+On Home, under **Component libraries**:
 
 | Action | What it does |
 | --- | --- |
 | **New library** | Creates an empty library with a small token contract. |
 | **Add starter library** | Adds a bundled starter: Starter UI (shadcn-style) or Starter UI (UIArc-style). |
-| **Import library** | Adds a library from a folder that someone exported. |
+| **Import…** | Adds a library from a folder that someone exported. |
 
 Choose a library to open it. Build its components as in any design: draw a layer, then choose **Create component**. See [Components](editing.md#components).
 
@@ -32,7 +32,7 @@ Edit the contract in the library's catalogue, under **Contract**. Use the contra
 
 ## Add a library to a project
 
-1. On Home, right-click the project and choose **Libraries…**.
+1. In the sidebar, right-click the project and choose **Libraries…**.
 2. Choose **Add library** and pick one.
 
 Then, in a design of that project:
@@ -49,7 +49,7 @@ You can also add one of the project's libraries with **+** beside **Component li
 
 Binding connects each contract token to a token of the project's design system. The library's components then follow the project's colours, type and modes.
 
-1. On Home, right-click the project and choose **Libraries…**.
+1. In the sidebar, right-click the project and choose **Libraries…**.
 2. Open the library's actions menu and choose **Bind tokens**.
 3. Choose the **Design system** to bind to. If the project has none, create one first.
 4. Choose **Auto-match** to propose bindings by name. Nothing is bound until you **Accept** a proposal, or **Accept all**.

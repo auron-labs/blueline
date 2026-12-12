@@ -26,6 +26,9 @@ func writeSystemFixture(t *testing.T, dir, name string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -390,10 +393,12 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := &dashboard{projects: ps}
-	tt := homeTester(t, d, 1100)
-	chooseContextItem(t, tt, "Example", "New design system…")
+	w := &editorWindow{dash: d, home: true, shown: func() documentHandle { return nil }}
+	w.openSpace(root, "Example")
+	tt := newTester(w.view, 1100, 900)
+	chooseContextItem(t, tt, "Project Example", "New design system…")
 	if !d.systemDialog.open || !tt.HasText("System name") {
-		t.Fatal("the project's menu on Home did not open the system creation form")
+		t.Fatal("the project's menu in the sidebar did not open the system creation form")
 	}
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)

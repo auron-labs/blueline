@@ -24,7 +24,7 @@ func TestDashboardLibraries(t *testing.T) {
 	d.libs = librarySection{store: store, storeReady: true, open: func(path string) error { opened = path; return nil }}
 	d.libs.refresh(true)
 	tt := librariesTester(d, 1200, 800)
-	if !tt.HasText("Libraries") || !tt.HasText("No component libraries yet. Build one once, use it in any project.") {
+	if !tt.HasText("Component libraries") || !tt.HasText("No component libraries yet. Build one once, use it in any project.") {
 		t.Fatalf("empty state: %v", tt.Texts())
 	}
 	if err := tt.Click("New library"); err != nil {
@@ -40,7 +40,7 @@ func TestDashboardLibraries(t *testing.T) {
 	if err != nil || len(libs) != 1 || libs[0].Name != "Shadcn" || opened != libs[0].Path {
 		t.Fatalf("created %+v opened %q err %v", libs, opened, err)
 	}
-	if !tt.HasText("Shadcn") || !tt.HasText("Revision 1 · 3 tokens") {
+	if !tt.HasText("Shadcn") || !tt.HasText("Revision 1") || !tt.HasText("3 tokens") {
 		t.Fatalf("library not listed: %v", tt.Texts())
 	}
 	saveLibraryShot(t, tt, "dashboard-libraries.png")

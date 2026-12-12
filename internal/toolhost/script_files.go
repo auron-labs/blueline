@@ -80,6 +80,9 @@ func (c *toolCall) writeProjectFile() (any, error) {
 	if err := ble.ValidateScriptFile(file.rel, *p.Content); err != nil {
 		return nil, fmt.Errorf("write_project_file: nothing written: %w", err)
 	}
+	if err := projects.Initialize(file.project); err != nil {
+		return nil, fmt.Errorf("write_project_file: %w", err)
+	}
 	if err := os.MkdirAll(filepath.Dir(file.path), 0o750); err != nil {
 		return nil, fmt.Errorf("write_project_file: %w", err)
 	}

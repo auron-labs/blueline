@@ -32,6 +32,12 @@ func TestProjectRegistryDiscovery(t *testing.T) {
 		t.Fatalf("load: %v %v", loaded, err)
 	}
 	dir := filepath.Join(root, ".blueline")
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("registering made the design folder")
+	}
+	if err := Initialize(ps[0]); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "valid.ble"), []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -117,6 +123,9 @@ func TestProjectDiscoveryMetadataAndLocationErrors(t *testing.T) {
 	root := t.TempDir()
 	ps, _, err := Register(nil, "Designs", root)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Initialize(ps[0]); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(root, ".blueline")
@@ -444,6 +453,9 @@ func TestDesignToOpenPrefersLastThenFirstDesignThenSystemThenNew(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := ps[0]
+	if err := Initialize(p); err != nil {
+		t.Fatal(err)
+	}
 	dir := DesignDir(root)
 	write := func(name, body string) {
 		t.Helper()
@@ -508,5 +520,22 @@ func TestInitializeRecreatesTheDesignFolder(t *testing.T) {
 	}
 	if info, err := os.Stat(DesignDir(root)); err != nil || !info.IsDir() {
 		t.Fatalf("design folder not created: %v", err)
+	}
+}
+
+// A folder that never had a design has no .blueline folder to be found by.
+func TestRelinkAProjectThatWasNeverSetUp(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	ps, _, err := Register(nil, "Site", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := t.TempDir()
+	if _, err := Relink(ps, 0, moved); err != nil {
+		t.Fatalf("relink: %v", err)
+	}
+	ps[0].LastDesign = "Home.ble"
+	if _, err := Relink(ps, 0, moved); err == nil {
+		t.Fatal("a project with a design moved to a folder without any")
 	}
 }

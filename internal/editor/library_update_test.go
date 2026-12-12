@@ -127,10 +127,10 @@ func TestLibraryUpdateViewOnTheProjectPage(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	d.projectLibs.updates.scanned, d.updateBadges.scanned = time.Time{}, time.Time{}
+	d.projectLibs.updates.scanned = time.Time{}
 	settle(tt)
 	if !tt.HasText("Update available") || !tt.HasText("1 library update") {
-		t.Fatalf("no update badge on the library row and project card: %v", tt.Texts())
+		t.Fatalf("no update badge on the library row: %v", tt.Texts())
 	}
 	saveLibraryShot(t, tt, "update-badges.png")
 	if err := tt.Click("Update Kit"); err != nil {
@@ -153,7 +153,7 @@ func TestLibraryUpdateViewOnTheProjectPage(t *testing.T) {
 	if b.status().UpdateAvailable {
 		t.Fatal("still outdated")
 	}
-	d.projectLibs.updates.scanned, d.updateBadges.scanned = time.Time{}, time.Time{}
+	d.projectLibs.updates.scanned = time.Time{}
 	settle(tt)
 	if tt.HasText("Update available") || tt.HasText("1 library update") {
 		t.Fatalf("badge after the update: %v", tt.Texts())

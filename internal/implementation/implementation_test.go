@@ -2,6 +2,7 @@ package implementation
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/projects"
 	"os"
 	"path/filepath"
 	"strings"
@@ -308,6 +309,22 @@ func TestFindProjectRootSkipsHome(t *testing.T) {
 	}
 	if got := FindProjectRoot(dir); got != "" {
 		t.Errorf("found %q, want no project", got)
+	}
+}
+
+// A registered project is found before its first design.
+func TestFindProjectRootFindsARegisteredProject(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	ps, _, err := projects.Register(nil, "Site", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	deep := filepath.Join(ps[0].Path, "src")
+	if err := os.Mkdir(deep, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if got := FindProjectRoot(deep); got != ps[0].Path {
+		t.Errorf("found %q, want %q", got, ps[0].Path)
 	}
 }
 

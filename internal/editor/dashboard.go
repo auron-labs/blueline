@@ -2,7 +2,7 @@ package editor
 
 // dashboard.go implements Home: the projects opened before, to open in the
 // sidebar, and the component libraries. It shows in the window in place of the
-// editor.
+// editor. It also holds the dialogs that edit a project.
 
 import (
 	"blueline/internal/ble"
@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -29,14 +28,19 @@ import (
 type dashboard struct {
 	win      *mygo.Window
 	projects []projects.Project
-	// unavailable holds the paths of the projects whose folder is missing;
-	// uninitialized those whose folder is there but has no .blueline folder.
-	unavailable   map[string]bool
-	uninitialized map[string]bool
-	page          int    // the page of the Recent list shown, from 0
-	search        string // narrows the Recent list to matching projects
+	// reads holds what was last read of the folders of projects shown, by path;
+	// readShown are those of the last reading, finished at readAt. stale asks for
+	// another reading.
+	reads       map[string]homeRead
+	readShown   []projects.Project
+	readAt      time.Time
+	reading     bool
+	stale       bool
+	page        int    // the page of the projects shown, from 0
+	search      string // narrows the projects to those matching
+	focusSearch bool   // Find asks for the keyboard in the search
 	// reinit is the project whose missing .blueline folder the person is asked
-	// to re-initialize.
+	// to set up.
 	reinit     projects.Project
 	reinitOpen bool
 	// keys caches the sidebar's keys of the projects, by path, until they reload.
@@ -57,7 +61,6 @@ type dashboard struct {
 	projectLibs  projectLibraries
 	systemDialog systemDocumentDialog
 	libs         librarySection
-	updateBadges updateBadges
 	cli          cliInstall
 }
 
@@ -97,7 +100,6 @@ func (d *dashboard) attach(win *mygo.Window) {
 	d.win.OnClosed(func() { d.cli.closed = true })
 	d.cli.refresh(d.win)
 	d.libs.refresh(true)
-	d.refreshAvailability()
 }
 
 // reload reads the projects again, as the editor records when they open.
@@ -107,9 +109,8 @@ func (d *dashboard) reload() {
 		reportError(err)
 		return
 	}
-	d.projects, d.keys = registered, nil
+	d.projects, d.keys, d.stale = registered, nil, true
 	d.libs.refresh(true)
-	d.refreshAvailability()
 }
 
 // projectKey is the key the sidebar knows p by.
@@ -123,20 +124,6 @@ func (d *dashboard) projectKey(p projects.Project) string {
 		d.keys[p.Path] = key
 	}
 	return key
-}
-
-// refreshAvailability finds, off the main thread, the projects whose folder
-// is missing.
-func (d *dashboard) refreshAvailability() {
-	snapshot := slices.Clone(d.projects)
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("dashboard.refreshAvailability", "editor")
-		missing, bare := map[string]bool{}, map[string]bool{}
-		for _, p := range snapshot {
-			missing[p.Path], bare[p.Path] = projectAvailability(p.Path)
-		}
-		update(d.win, func() { d.unavailable, d.uninitialized = missing, bare })
-	}()
 }
 
 // projectAvailability reports whether the folder of the project at root is
@@ -157,17 +144,17 @@ func recentProjects(registered []projects.Project) []projects.Project {
 	return sorted
 }
 
-// homePageSize is how many projects a page of Home's Recent list shows.
-const homePageSize = 10
-
 // homeView is Home.
 func (w *editorWindow) homeView() {
 	p := appPalette()
 	d := w.dash
+	ui.DynamicOn(live(func() shortcut { return commandByID("find").shortcuts()[0] }), func(key shortcut) {
+		ui.Shortcut(key.mods, key.key, act(d.focusProjectSearch))
+	})
 	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.bg)).Children(func() {
-		ui.ScrollView().Key("home").Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Background(p.panel)).Children(func() {
-			ui.Column().Style(style.Width(style.Fill), style.Padding(24), style.Align(style.Center)).Children(func() {
-				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(860), style.Padding(32, 0, 0, 0), style.Gap(32)).Children(func() {
+		ui.ScrollView().Key("home").Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Padding(40, 24), style.Align(style.Center)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(860), style.Gap(48)).Children(func() {
 					d.cliUpdateNotice(p)
 					if startupNotice != "" {
 						components.Text(startupNotice).Style(style.FontSize(12), style.TextColor(p.muted))
@@ -177,8 +164,7 @@ func (w *editorWindow) homeView() {
 							w.firstRun()
 							return
 						}
-						w.homeHeader("Projects you have opened before. Click one to open it in the sidebar.", true)
-						w.recentSection()
+						w.projectsSection()
 						d.librariesSection()
 					})
 				})
@@ -189,16 +175,12 @@ func (w *editorWindow) homeView() {
 	d.deleteLibraryDialog()
 }
 
-func (w *editorWindow) homeHeader(description string, add bool) {
+// homeHeader is the title of Home before any project was added.
+func homeHeader(description string) {
 	p := appPalette()
-	ui.Row().Style(style.Width(style.Fill), style.Gap(16), style.Align(style.Center)).Children(func() {
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-			components.Text("Projects").Style(style.FontSize(28), style.FontWeight(700))
-			components.Text(description).Style(style.FontSize(13), style.TextColor(p.muted))
-		})
-		if add && !inBrowser {
-			primaryButton("Add project").OnClick(w.addProject)
-		}
+	ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+		components.Text("Projects").Style(style.FontSize(28), style.FontWeight(700))
+		components.Text(description).Style(style.FontSize(13), style.TextColor(p.muted))
 	})
 }
 
@@ -206,10 +188,10 @@ func (w *editorWindow) homeHeader(description string, add bool) {
 func (w *editorWindow) firstRun() {
 	p := appPalette()
 	if inBrowser {
-		w.homeHeader("Projects you add in the Blueline app on this computer appear here.", false)
+		homeHeader("Projects you add in the Blueline app on this computer appear here.")
 		return
 	}
-	w.homeHeader("Open a folder to start designing. Projects you open appear here.", false)
+	homeHeader("Open a folder to start designing. Projects you open appear here.")
 	ui.Column().Style(style.Width(style.Fill), style.Height(280), style.Gap(12), style.Padding(24), style.Radius(10), style.BorderWidth(1), style.BorderColor(p.strong), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 		ui.Row().Style(style.Width(44), style.Height(44), style.Radius(10), style.Background(p.raised), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			components.Icon(lucide.FolderPlus()).Style(style.Width(20), style.Height(20), style.TextColor(p.muted))
@@ -218,11 +200,6 @@ func (w *editorWindow) firstRun() {
 		components.Text("Choose a folder to open it as a project. Blueline keeps its designs in .blueline.").Style(style.FontSize(12), style.FontWeight(500), style.TextColor(p.tertiary))
 		primaryButton("Add project").OnClick(w.addProject)
 	})
-}
-
-// overline is a section's heading on Home.
-func overline(text string) {
-	components.Text(text).Style(style.FontSize(11), style.FontWeight(600), style.LetterSpacing(0.6), style.TextColor(appPalette().tertiary))
 }
 
 // primaryButton is the design system's Button / Primary.
@@ -242,114 +219,8 @@ func iconButton(icon *ui.SVG, label string) ui.Element {
 	return components.IconButton(icon, label, components.IconButtonPlain).Style(style.Width(28), style.Height(28), style.Radius(6), style.BorderWidth(1), style.BorderColor(p.border), style.TextColor(p.muted))
 }
 
-// recentPage is the page of Home's Recent list shown.
-type recentPage struct {
-	shown        []projects.Project
-	total, pages int
-	first        int
-}
-
-// recentPage filters the recent projects by the search, clamps the page to
-// the matches and cuts it out.
-func (d *dashboard) recentPage() recentPage {
-	recent := recentProjects(d.projects)
-	if q := strings.ToLower(strings.TrimSpace(d.search)); q != "" {
-		recent = slices.DeleteFunc(recent, func(p projects.Project) bool {
-			return !strings.Contains(strings.ToLower(p.Name+"\n"+p.Path), q)
-		})
-	}
-	pages := (len(recent) + homePageSize - 1) / homePageSize
-	d.page = max(0, min(d.page, pages-1))
-	first := d.page * homePageSize
-	return recentPage{recent[first:min(first+homePageSize, len(recent))], len(recent), pages, first}
-}
-
-// recentSection lists the projects opened before, a page at a time.
-func (w *editorWindow) recentSection() {
-	p, d := appPalette(), w.dash
-	page := live(d.recentPage)
-	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
-			overline("Recent")
-			ui.Text(live(func() string { return strconv.Itoa(page().total) })).Style(style.Font(monoFont), style.FontSize(12), style.FontWeight(500), style.TextColor(p.tertiary))
-		})
-		search := bound(func() string { return d.search }, func(v string) {
-			d.search = v
-			d.page = 0
-		})
-		components.TextBox(search, components.TextBoxOptions{LeadingIcon: lucide.Search()}).
-			Placeholder("Search projects").Label("Search projects").Style(style.Width(style.Fill), style.Height(32), style.FontSize(13)).Key("project-search")
-		ui.Show(live(func() bool { return page().total == 0 }), func() {
-			components.Text("No projects match your search.").Style(style.FontSize(13), style.TextColor(p.muted))
-		})
-		ui.For(live(func() []projects.Project { return page().shown }), func(project projects.Project) string { return project.Path }, w.homeProjectRow)
-		ui.Show(live(func() bool { return page().pages >= 2 }), func() {
-			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Padding(4, 0, 0)).Children(func() {
-				ui.Text(live(func() string {
-					pg := page()
-					return fmt.Sprintf("%d–%d of %d", pg.first+1, pg.first+len(pg.shown), pg.total)
-				})).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(p.tertiary), style.Grow(1))
-				iconButton(lucide.ChevronLeft(), "Previous page").Disabled(live(func() bool { return d.page == 0 })).OnClick(func() { d.page-- })
-				iconButton(lucide.ChevronRight(), "Next page").Disabled(live(func() bool { return d.page >= page().pages-1 })).OnClick(func() { d.page++ })
-			})
-		})
-	})
-}
-
-// homeProjectRow is a project on Home: what it is and whether it is open.
-// Choosing it opens it in the sidebar, or shows it there.
-func (w *editorWindow) homeProjectRow(project projects.Project) {
-	p, d := appPalette(), w.dash
-	meta := func() (string, style.Color) {
-		s := w.space(d.projectKey(project))
-		meta, metaColor := "", p.tertiary
-		switch {
-		case d.unavailable[project.Path]:
-			meta, metaColor = "Folder not found", style.Palette.Warning
-		case d.uninitialized[project.Path]:
-			meta, metaColor = "Not set up", style.Palette.Warning
-		case s != nil:
-			meta, metaColor = "Open", style.Palette.AccentHover
-			if n := len(s.editors); n > 0 {
-				meta += " · " + fileCount(n)
-			}
-			if s.running() {
-				meta += " · agent running"
-			} else if s.edited() {
-				meta += " · unsaved changes"
-			}
-		case !project.Opened.IsZero():
-			meta = "Opened " + openedAgo(project.Opened, time.Now())
-		}
-		updates := d.updateBadges.count(d.projects, d.libs.store, d.libs.storeReady)[project.Path]
-		if updates > 0 && !d.unavailable[project.Path] {
-			meta = strings.TrimPrefix(meta+" · "+updateCountLabel(updates), " · ")
-		}
-		return meta, metaColor
-	}
-	row := components.Button("", components.ButtonGhost).Label(project.Name).
-		Style(style.Width(style.Fill), style.Padding(12), style.Radius(10), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Justify(style.Start))
-	row.ContextMenu(func(m *ui.Menu) { w.homeProjectMenu(m, project) })
-	row.Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
-			projectAvatar(project.Name, 36, 10, 13)
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-				components.Text(project.Name).Style(style.FontSize(13), style.FontWeight(600), style.SingleLine(true))
-				components.Text(displayProjectPath(project.Path)).Style(style.Font(monoFont), style.FontSize(12), style.FontWeight(500), style.TextColor(p.tertiary), style.SingleLine(true))
-			})
-			ui.Text(live(func() string { text, _ := meta(); return text })).
-				Style(style.FontSize(12), style.FontWeight(500), style.TextColor(live(func() style.Color { _, color := meta(); return color })), style.SingleLine(true)).
-				Hidden(live(func() bool { text, _ := meta(); return text == "" }))
-			components.Icon(lucide.ChevronRight()).Style(style.Width(14), style.Height(14), style.TextColor(p.tertiary))
-		})
-	})
-	row.OnClick(func() {
-		w.chooseProject(project, d.unavailable[project.Path], d.uninitialized[project.Path])
-	})
-}
-
 // chooseProject opens the project in the sidebar, first asking where its folder
-// went when it is missing, or whether to set it up again when it is bare.
+// went when it is missing, or whether to set it up when it is bare.
 func (w *editorWindow) chooseProject(project projects.Project, missing, bare bool) {
 	switch {
 	case missing:
@@ -361,25 +232,25 @@ func (w *editorWindow) chooseProject(project projects.Project, missing, bare boo
 	}
 }
 
-// reinitDialog offers to recreate the .blueline folder a project lost.
+// reinitDialog offers to create the .blueline folder a project is without.
 func (w *editorWindow) reinitDialog() {
 	d, p := w.dash, appPalette()
 	open := bound(func() bool { return d.reinitOpen }, func(v bool) { d.reinitOpen = v })
-	components.Dialog(open, components.DialogOptions{Label: "Re-initialize project"}, func(panel ui.Element) {
+	components.Dialog(open, components.DialogOptions{Label: "Set up project"}, func(panel ui.Element) {
 		observeChanges(panel)
 		panel.Style(style.Width(440), style.Padding(28), style.Gap(16), style.Background(p.panel), style.Radius(12))
 		panel.Children(func() {
 			components.Text(d.reinit.Name+" has no .blueline folder").Style(style.FontWeight(style.Bold), style.FontSize(20))
-			components.Text("Re-initialize the project to create a new .blueline folder for its designs. Your other files are not touched.").Style(style.TextColor(p.muted), style.FontSize(13))
+			components.Text("Set up the project to create a .blueline folder for its designs. Your other files are not touched.").Style(style.TextColor(p.muted), style.FontSize(13))
 			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(10)).Children(func() {
 				components.Button("Cancel", components.ButtonSecondary).OnClick(func() { d.reinitOpen = false })
-				components.Button("Re-initialize", components.ButtonPrimary).OnClick(func() {
+				components.Button("Set up", components.ButtonPrimary).OnClick(func() {
 					d.reinitOpen = false
 					if err := projects.Initialize(d.reinit); err != nil {
 						reportError(err)
 						return
 					}
-					d.refreshAvailability()
+					d.stale = true
 					w.openProject(d.reinit)
 				})
 			})
@@ -389,42 +260,6 @@ func (w *editorWindow) reinitDialog() {
 
 // canonicalProject is the key the sidebar knows the project by.
 func canonicalProject(p projects.Project) string { return ble.CanonicalDocumentPath(p.Path) }
-
-// homeProjectMenu is a project row's right-click menu.
-func (w *editorWindow) homeProjectMenu(m *ui.Menu, project projects.Project) {
-	d := w.dash
-	missing := d.unavailable[project.Path]
-	m.Item("Open").Disabled(missing).OnClick(act(func() {
-		w.openProject(project)
-	}))
-	m.Item(revealLabel()).Disabled(missing).OnClick(act(func() {
-		mygo.Shell.ShowItemInFolder(project.Path)
-	}))
-	m.Item("Copy path").OnClick(act(func() {
-		mygo.Clipboard.WriteText(project.Path)
-	}))
-	m.Separator()
-	m.Item("Project settings…").OnClick(act(func() {
-		d.openProjectSettings(project)
-	}))
-	m.Item("Libraries…").Disabled(missing).OnClick(act(func() {
-		d.libsOpen, d.libsProject = true, project
-		d.projectLibs.refresh(project, true)
-	}))
-	m.Item("Import design…").Disabled(missing).OnClick(act(func() {
-		w.importDesign(project)
-	}))
-	m.Item("New design system…").Disabled(missing).OnClick(act(func() {
-		d.systemDialog = newSystemDocumentDialog(project)
-	}))
-	m.Separator()
-	m.Item("Locate folder…").OnClick(act(func() {
-		d.relocateProject(project.Path)
-	}))
-	m.Item("Remove from projects").OnClick(act(func() {
-		d.removeProject(project.Path)
-	}))
-}
 
 // importDesign asks for a design file and copies it, with its local assets
 // and libraries, into the project, then opens it.
@@ -450,13 +285,6 @@ func (w *editorWindow) importDesign(project projects.Project) {
 			w.leaveHome()
 		})
 	}()
-}
-
-func fileCount(n int) string {
-	if n == 1 {
-		return "1 file"
-	}
-	return fmt.Sprintf("%d files", n)
 }
 
 // openedAgo says how long before now t was: minutes, hours, days or weeks,
@@ -500,8 +328,9 @@ func reportError(err error) {
 	}
 }
 
-func sectionTitle(title string) ui.Element {
-	return components.Text(title).Style(style.FontSize(18), style.FontWeight(600))
+// sectionTitle is a heading of a section on Home and in dialogs.
+func sectionTitle(title string) {
+	components.Text(title).Style(style.FontSize(18), style.FontWeight(600))
 }
 
 // projectIndex is the index of the registered project at path, or -1.
@@ -678,8 +507,7 @@ func (d *dashboard) relocateProject(path string) {
 		reportError(err)
 		return
 	}
-	d.projects, d.settings, d.keys = ps, false, nil
-	d.refreshAvailability()
+	d.projects, d.settings, d.keys, d.stale = ps, false, nil, true
 	if appWindow == nil || was == canonicalProject(ps[i]) {
 		return
 	}

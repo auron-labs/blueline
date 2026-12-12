@@ -6,6 +6,7 @@ package editor
 import (
 	"blueline/internal/projects"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -67,23 +68,30 @@ func revealLabel() string {
 	return "Show in Files"
 }
 
-// addProject asks for a project folder, adds it to the projects when it is
-// new, and opens it in the sidebar.
+// addProject asks for a project folder and adds it.
 func (w *editorWindow) addProject() {
-	path := chooseFolder(w.win, "Open project folder")
-	if path == "" {
-		return
+	if path := chooseFolder(w.win, "Open project folder"); path != "" {
+		reportError(w.addFolder(path))
 	}
+}
+
+// addFolder adds the folder at path to the projects, when it is new, and to
+// the sidebar. The view stays as it is and no design is made.
+func (w *editorWindow) addFolder(path string) error {
 	registered, err := projects.Load()
-	if err == nil {
-		var i int
-		registered, i, err = projects.Register(registered, filepath.Base(path), path)
-		if err == nil {
-			w.openProject(registered[i])
-			return
-		}
+	if err != nil {
+		return fmt.Errorf("add project: %w", err)
 	}
-	reportError(err)
+	registered, i, err := projects.Register(registered, filepath.Base(path), path)
+	if err != nil {
+		return fmt.Errorf("add project: %w", err)
+	}
+	s := w.openSpace(canonicalProject(registered[i]), registered[i].Name)
+	s.remember()
+	w.dash.reload()
+	w.dash.clearProjectSearch() // it is listed first, on the first page
+	w.revealInSidebar(s.key)
+	return nil
 }
 
 // chooseFolder asks for a folder, "" when the person cancels.

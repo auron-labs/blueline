@@ -92,7 +92,7 @@ func (d *dashboard) librariesLayout() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%t|%s\n", d.libs.storeReady, d.libs.err)
 	for _, lib := range d.libs.items {
-		fmt.Fprintf(&b, "%s|%s|%d|%d|%v\n", lib.ID, lib.Name, lib.Revision, lib.Contract, lib.Err)
+		fmt.Fprintf(&b, "%s|%s|%q|%d|%d|%v\n", lib.ID, lib.Name, lib.Description, lib.Revision, lib.Contract, lib.Err)
 	}
 	if d.libs.storeReady {
 		for _, starter := range seed.Starters {
@@ -102,39 +102,28 @@ func (d *dashboard) librariesLayout() string {
 	return b.String()
 }
 
-// librariesSection lists every global library on Home, with import and new
-// in its header, opening one when chosen and its actions in its right-click
-// menu. Bundled starters not added yet are offered below.
+// librariesSection lists every global library on Home as a grid of cards,
+// with import and new in its header, opening one when chosen and its actions in
+// its right-click menu. Bundled starters not added yet are offered below.
 func (d *dashboard) librariesSection() {
 	p := appPalette()
-	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			overline("Libraries")
-			ui.Box().Style(s.Grow(1))
-			iconButton(lucide.FolderOpen(), "Import library").OnClick(d.importLibrary)
-			iconButton(lucide.Plus(), "New library").OnClick(func() { d.libs.newOpen, d.libs.newName, d.libs.err = true, "", "" })
+			sectionTitle("Component libraries")
+			homeCount(func() int { return len(d.libs.items) })
+			ui.Spacer().Style(s.Grow(1))
+			secondaryButton("Import…").Label("Import library").OnClick(d.importLibrary)
+			secondaryButton("New library").OnClick(func() { d.libs.newOpen, d.libs.newName, d.libs.err = true, "", "" })
 		})
 		ui.DynamicOn(live(d.librariesLayout), func(string) {
 			if len(d.libs.items) == 0 {
 				components.Text("No component libraries yet. Build one once, use it in any project.").Style(s.FontSize(12), s.FontWeight(500), s.TextColor(p.tertiary))
-			}
-			for _, lib := range d.libs.items {
-				row := components.Button("", components.ButtonGhost).Label("Open library "+lib.Name).
-					Style(s.Width(s.Fill), s.Padding(8, 16), s.Radius(10), s.Background(p.panel), s.BorderWidth(1), s.BorderColor(p.border), s.Justify(s.Start)).Disabled(lib.Err != nil).Key("library-" + lib.ID)
-				row.ContextMenu(func(m *ui.Menu) { d.libraryMenu(m, lib) })
-				row.Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-						components.Icon(lucide.Library()).Style(s.Width(16), s.Height(16), s.TextColor(p.text))
-						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-							components.Text(lib.Name).Style(s.FontSize(12), s.FontWeight(500), s.SingleLine(true))
-							if lib.Err != nil {
-								components.Text("Unavailable: "+lib.Err.Error()).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.Warning))
-							} else {
-								components.Text(fmt.Sprintf("Revision %d · %d tokens", lib.Revision, lib.Contract)).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(p.muted), s.SingleLine(true))
-							}
-						})
-					})
-				}).OnClick(func() { d.openLibrary(lib) })
+			} else {
+				ui.Box().Style(s.Width(s.Fill), s.Gap(16), s.Columns(s.Repeat(3, s.Fr(1)))).Children(func() {
+					for _, lib := range d.libs.items {
+						d.libraryCard(lib)
+					}
+				})
 			}
 			if d.libs.storeReady {
 				for _, starter := range seed.Starters {
@@ -148,6 +137,41 @@ func (d *dashboard) librariesSection() {
 			}
 		})
 	})
+}
+
+// libraryCard is a library on Home: what it is for, or why it cannot be read.
+func (d *dashboard) libraryCard(lib libraries.Library) {
+	p := appPalette()
+	card := components.Button("", components.ButtonGhost).Label("Open library "+lib.Name).
+		Style(s.Width(s.Fill), s.MinWidth(0), s.Height(128), s.Padding(16), s.Radius(10), s.BorderWidth(1), s.BorderColor(p.border), s.Justify(s.Start), s.Align(s.Start), s.TextAlign(s.Start), s.Disabled(s.Opacity(1))).
+		Disabled(lib.Err != nil).Key("library-" + lib.ID)
+	card.ContextMenu(func(m *ui.Menu) { d.libraryMenu(m, lib) })
+	card.Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8), s.Align(s.Start)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				if lib.Err != nil {
+					components.Icon(lucide.TriangleAlert()).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(p.warning))
+				} else {
+					navIcon(lucide.Library(), 16)
+				}
+				components.Text(lib.Name).Style(s.FontSize(13), s.FontWeight(500), s.SingleLine(true), s.MinWidth(0))
+			})
+			if lib.Err != nil {
+				// What to do is a line of its own, so a long reason never cuts it off.
+				why := "Unavailable: " + strings.TrimSuffix(lib.Err.Error(), ".") + "."
+				components.Text(why).Tooltip(why).Style(s.Width(s.Fill), s.FontSize(12), s.TextColor(p.warning), s.MaxLines(3))
+				components.Text("Restore it or delete the library.").Style(s.Width(s.Fill), s.FontSize(12), s.TextColor(p.warning))
+				return
+			}
+			components.Text(lib.Description).Style(s.Width(s.Fill), s.FontSize(12), s.TextColor(p.muted), s.MaxLines(3))
+			ui.Spacer().Style(s.Grow(1))
+			ui.Row().Style(s.Gap(12)).Children(func() {
+				components.Text(fmt.Sprintf("Revision %d", lib.Revision)).Style(s.FontSize(12), s.TextColor(p.tertiary))
+				components.Text(fmt.Sprintf("%d tokens", lib.Contract)).Style(s.FontSize(12), s.TextColor(p.tertiary))
+			})
+		})
+	})
+	card.OnClick(func() { d.openLibrary(lib) })
 }
 
 // starterOffer invites the person to add a bundled starter library. It is

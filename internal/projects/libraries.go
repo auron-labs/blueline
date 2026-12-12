@@ -125,6 +125,9 @@ func AddLibrary(p Project, store libraries.Store, id string) (VendoredLibrary, e
 			return VendoredLibrary{}, fmt.Errorf("%s is already in this project", global.Name)
 		}
 	}
+	if err := Initialize(Project{Path: root}); err != nil {
+		return VendoredLibrary{}, err
+	}
 	libsDir := vendoredDir(root)
 	if err := os.MkdirAll(libsDir, 0o700); err != nil {
 		return VendoredLibrary{}, fmt.Errorf("create libraries folder: %w", err)

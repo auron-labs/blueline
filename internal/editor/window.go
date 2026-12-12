@@ -447,10 +447,21 @@ func (w *editorWindow) drop(s *workspace) {
 }
 
 // switchToIndex shows the project at position i of the sidebar, counting from 0.
+// A project that is not set up is asked about first, as from Home.
 func (w *editorWindow) switchToIndex(i int) {
-	if i >= 0 && i < len(w.spaces) {
-		w.switchTo(w.spaces[i])
+	if i < 0 || i >= len(w.spaces) {
+		return
 	}
+	s := w.spaces[i]
+	if s.last == nil && s.key != "" {
+		if _, bare := projectAvailability(s.key); bare {
+			if p, ok := w.registeredProject(s.key); ok {
+				w.chooseProject(p, false, true)
+			}
+			return
+		}
+	}
+	w.switchTo(s)
 }
 
 // retitle names the window after the project and design it shows, or the

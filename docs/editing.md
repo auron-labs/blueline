@@ -13,7 +13,9 @@ Moving a design to another folder of its project with **File > Move To…** keep
 1. On **Home**, the first screen, choose **Add project**. The **+** beside **Projects** in the sidebar does the same.
 2. Select the project's folder.
 
-Blueline names the project after its folder, creates the `.blueline` folder and finds any designs already stored there. The project opens in the sidebar.
+Blueline names the project after its folder and finds any designs already stored there. The project is listed at the top of **Home** and opens in the sidebar. A folder without a `.blueline` folder shows **Not set up** until its first design: right-click the project in the sidebar and choose **New design**, or choose it on Home and choose **Set up**.
+
+**Home** lists ten projects a page, each with its status, git branch and when you last opened it. Press ⌘F (Ctrl+F on Windows and Linux) to search their names and folders.
 
 Images you import, paste or capture are stored in an `assets` folder beside the design, such as `.blueline/assets/`, named by a hash of their content. The same picture is stored once, however many layers or designs in that folder use it. When you close a design, stored images that no design in the project uses any more are deleted, unless a design's kept undo history can still bring them back.
 
@@ -28,11 +30,11 @@ Pasting an HTML snippet adds it to the canvas as layers, keeping its structure, 
 - Choose a project on Home to open it in the sidebar. A project with no design open opens the design you showed last, else its first design, or a new design when it has none.
 - Choose a design in the sidebar to show it. An open design is shown, not opened again.
 - A project's menu in the sidebar has **New design** and **Open design…** for any file. A pen.dev `.pen` v2.22 file is converted to `.ble` and copied into the project.
-- In the same menu, or a project's menu on Home, **Import design…** copies a `.ble` or `.pen` file into the project, with its local assets and libraries. If a filename already exists, Blueline adds a number to the new one instead of overwriting.
+- In the same menu, **Import design…** copies a `.ble` or `.pen` file into the project, with its local assets and libraries. If a filename already exists, Blueline adds a number to the new one instead of overwriting.
 
 ### Project settings and missing folders
 
-Right-click a project on Home, or open its menu in the sidebar, for **Project settings…** (its name, an additional prompt for the agent, implementation tracking, **Locate…** for its folder, and **Remove** to take it off your projects), its **Libraries…**, **New design system…**, **Locate folder…** (when its folder is missing). The menu on Home also has **Remove from projects**. Removing a project from the list leaves its files on disk.
+A project's menu in the sidebar has **Project settings…** (its name, an additional prompt for the agent, implementation tracking, **Locate…** for its folder, and **Remove** to take it off your projects), its **Libraries…**, **New design system…**, and **Locate folder…** (when its folder is missing). On Home, right-click a project, or choose **…** on its row, for **Open**, showing its folder, **Project settings…** and **Remove from Home**. Removing a project from the list leaves its files on disk.
 
 A project whose folder has moved shows **Folder not found** on Home. Choose it to locate the folder.
 
@@ -170,7 +172,7 @@ Blueline works in one window. The sidebar down its left edge holds **Home**, the
 - Right-click a project, or choose **…** on its row, to create, open or import a design, create a folder or a design system, open its libraries or settings, show its folder, copy its path, or close the project or the others.
 - Right-click a folder to create a design (⌘N) or a folder (⇧⌘N) in it, rename it, show it in the file manager or delete it. Deleting asks first, and names the designs outside the folder that use a design system or images in it. Each design in the folder keeps a final version in its version history.
 - Right-click a design to rename, move or delete its file, show it, copy its path, import into, export or present the design shown, or close it. Double-clicking a design renames its file.
-- **Home** at the top of the sidebar, or **Window > Home** (⇧⌘D), shows Home in the same window. It lists the projects you have opened before, those in the sidebar first, and the component libraries. Choose a project to show it.
+- **Home** at the top of the sidebar, or **Window > Home** (⇧⌘D), shows Home in the same window. It lists your projects, the most recently opened first, and the component libraries. Choose a project to show it.
 - Opening a design from another project adds that project to the sidebar. A project stays there until you close it from its menu.
 - Drag the sidebar's edge to resize it, or hide it with the button at its top. The button at the left of the title bar brings it back.
 - The header above a design shows its project, folders and name. Choose the project or a folder to show it in the sidebar; in a deeper path, **…** stands for the folders above the last two. Choose the name for the same actions the design has in the sidebar. **Read only**, **Conflict**, **Missing** or **Unsaved draft** appears beside the name when it applies. A design system also has its [**Catalogue** and **Canvas**](design-systems.md) switch there; in the catalogue the header offers **Import tokens**, **Export tokens**, undo, redo and the panels, and the inspector's **Export…** and **Present** and the header's **Browse Versions…** are in **Canvas**.
@@ -216,7 +218,7 @@ In an instance, select the slot and choose a suggestion to insert a linked insta
 
 **Add starter kit** in **Assets** (in the empty list, or in the **⋯** menu of the **Design system** row) copies the shadcn-style Starter UI components into the document, with their tokens and Light and Dark modes.
 
-To use them as a linked library instead, choose **Add starter library** under **Libraries** on Home, then add it to a project from the project's **Libraries…**. Two starters are bundled: Starter UI (shadcn-style) and Starter UI (UIArc-style). See [Component libraries](libraries.md).
+To use them as a linked library instead, choose **Add starter library** under **Component libraries** on Home, then add it to a project from the project's **Libraries…**. Two starters are bundled: Starter UI (shadcn-style) and Starter UI (UIArc-style). See [Component libraries](libraries.md).
 
 ## Metadata
 

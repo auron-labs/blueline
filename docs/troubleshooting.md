@@ -22,7 +22,7 @@ Restart the app. If the message stays, install Blueline again.
 
 ### A project shows "Folder not found"
 
-The project's folder was moved, renamed or deleted. Choose the project on Home and locate the folder, or right-click it and choose **Locate folder…**. To drop it from the list, choose **Remove from projects**. This never deletes files.
+The project's folder was moved, renamed or deleted. Choose the project on Home and locate the folder. To drop it from the list, right-click it and choose **Remove from Home**. This never deletes files.
 
 ### "The project … is open in …. Close it there, then try again."
 

@@ -17,7 +17,7 @@ A project is a folder that Blueline tracks. Its designs are files in a `.bluelin
 1. Open Blueline. It shows **Home**.
 2. Choose **Add project** and select your folder.
 
-Blueline creates the `.blueline` folder and opens a new design called **Untitled**. If the folder already holds designs, it opens one of those instead. To start a new one, right-click the project in the sidebar and choose **New design**.
+The project opens in the sidebar. Right-click it there and choose **New design**: Blueline creates the `.blueline` folder and opens a design called **Untitled**. If the folder already holds designs, they are listed under the project.
 
 You now see the editor:
 

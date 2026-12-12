@@ -8,18 +8,22 @@ import (
 	"blueline/internal/appdata"
 	"blueline/internal/ble"
 	"blueline/internal/projects"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 const (
@@ -96,8 +100,8 @@ func (f File) save(root string) error {
 	if err != nil {
 		return fmt.Errorf("encode %s: %w", fileName, err)
 	}
-	if err := os.MkdirAll(projects.DesignDir(root), 0o750); err != nil {
-		return fmt.Errorf("create %s: %w", projects.DesignDir(root), err)
+	if err := projects.Initialize(projects.Project{Path: root}); err != nil {
+		return err
 	}
 	return appdata.WriteFileAtomic(Path(root), append(data, '\n'), 0o644)
 }
@@ -168,12 +172,20 @@ func LoadDesign(root, design string) (*ble.Document, error) {
 }
 
 // FindProjectRoot is the nearest folder at or above dir that holds a
-// .blueline folder, or "". The home folder never counts: its .blueline holds
-// the app's tool socket, not designs.
+// .blueline folder or is a registered project, which has none before its first
+// design, or "". The home folder never counts: its .blueline holds the app's
+// tool socket, not designs.
 func FindProjectRoot(dir string) string {
 	home, _ := os.UserHomeDir()
+	registered, err := projects.Load()
+	if err != nil {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "FindProjectRoot", "implementation", fmt.Errorf("find the project of %s: %w", dir, err))
+	}
 	for dir != home {
 		if fi, err := os.Stat(projects.DesignDir(dir)); err == nil && fi.IsDir() {
+			return dir
+		}
+		if canonical := ble.CanonicalDocumentPath(dir); slices.ContainsFunc(registered, func(p projects.Project) bool { return p.Path == canonical }) {
 			return dir
 		}
 		parent := filepath.Dir(dir)
@@ -187,8 +199,7 @@ func FindProjectRoot(dir string) string {
 
 // DiscoverRoot is the project folder for a client started in dir: the git
 // repository holding it (the main worktree's folder for a linked worktree),
-// else the nearest folder with a .blueline folder. It is "" when neither
-// exists.
+// else what FindProjectRoot finds. It is "" when neither exists.
 func DiscoverRoot(dir string) string {
 	if root := projects.GitRoot(dir); root != "" {
 		return root
