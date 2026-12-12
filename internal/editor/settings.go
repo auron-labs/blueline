@@ -333,7 +333,7 @@ var shortcutGroups = []struct {
 	name string
 	ids  []string
 }{
-	{"Edit", []string{"undo", "redo", "compareBefore", "selectAll", "copy", "cut", "paste", "pasteReplace", "copyAsPNG", "copyAsHTML", "copyAsReact", "copyAsTailwindReact", "duplicate"}},
+	{"Edit", []string{"undo", "redo", "compareBefore", "selectAll", "find", "copy", "cut", "paste", "pasteReplace", "copyAsPNG", "copyAsHTML", "copyAsReact", "copyAsTailwindReact", "duplicate"}},
 	{"Arrange", []string{"group", "ungroup", "wrapFrame", "bringForward", "sendBackward", "autoLayout", "removeAutoLayout", "flipHorizontal", "flipVertical", "alignTop", "alignLeft", "alignBottom", "alignRight", "alignHCenter", "alignVCenter", "union", "subtract", "intersect", "exclude", "outlineStroke"}},
 	{"Component", []string{"createComponent", "detachInstance", "replaceInsideInstance"}},
 	{"View", []string{"leftPanel", "zoomFitAll", "zoomFitSelection", "zoomActual", "zoomIn", "zoomOut", "pixelGrid", "snapToPixel", "present", "browser", "captureWindow"}},

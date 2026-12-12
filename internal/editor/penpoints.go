@@ -587,6 +587,5 @@ func (cv *canvas) liveTextEdit() {
 }
 
 func (cv *canvas) commitTextEdit() {
-	cv.textEdit.path = ""
-	cv.textEdit.buf = ""
+	cv.textEdit = textEditMode{}
 }

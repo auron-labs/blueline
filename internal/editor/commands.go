@@ -35,7 +35,8 @@ func (sc shortcut) matches(ev ui.InputEvent) bool {
 // command is one user action reachable from the menu, the keyboard or both.
 // label names it in the menu and Settings; keys are its default shortcuts,
 // which Settings can replace, and the first is the menu accelerator.
-// Commands with a window action instead of run are menu-only. try is run for
+// Commands with a window action instead of run are menu-only; with both, the
+// menu takes the window action and the key runs run. try is run for
 // a command that applies only to some selections: it reports whether it did
 // anything, and the key goes on to the canvas when it did not. A global
 // command's key works while another app is in front.
@@ -85,6 +86,17 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 		{
 			id: "selectAll", label: "Select All", keys: []shortcut{ignoring(cmdKey(ui.KeyA), ui.Shift)},
 			run: func(cv *canvas) { cv.selectAll() },
+		},
+		{
+			id: "find", label: "Find…", keys: []shortcut{cmdKey(ui.KeyF)},
+			run: (*canvas).openFind,
+			// The menu takes the key over the whole window: it opens find
+			// only where a canvas shows.
+			window: func(w *mygo.Window) {
+				if app := editorFor(w); app != nil {
+					update(w, app.openFind)
+				}
+			},
 		},
 		{
 			id: "copy", label: "Copy", keys: []shortcut{cmdKey(ui.KeyC)},

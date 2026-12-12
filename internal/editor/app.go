@@ -705,6 +705,11 @@ func (a *editorApp) canvas() {
 		a.canvasContextMenu()
 		a.moveDialogView()
 		a.toolStrip()
+		ui.Show(live(func() bool { return a.cv.find.open }), a.findBar)
+		// ⌘F from anywhere beside the canvas, the find field included.
+		ui.DynamicOn(live(func() shortcut { return commandByID("find").shortcuts()[0] }), func(key shortcut) {
+			ui.Shortcut(key.mods, key.key, act(a.openFind))
+		})
 		a.zoomControl()
 		a.statusNotice()
 		ui.DynamicOn(live(a.textEditPath), func(path string) {
@@ -765,7 +770,8 @@ func (a *editorApp) textEditOverlay(canvasEl ui.Element, path string) {
 	}
 	buf := bound(func() string { return s.textEdit.buf }, func(v string) { s.textEdit.buf = v })
 	ui.Overlay(func() {
-		ui.TextArea(buf).
+		s.textEdit.area = ui.TextArea(buf)
+		s.textEdit.area.
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEscape {
 					s.commitTextEdit()
@@ -852,7 +858,10 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 
 		s.paintScene(p, r)
 
-		p.Transform(ui.Translation(r.X, r.Y).Around(0, 0), func() { a.drawChrome(p, ui.Rect{W: r.W, H: r.H}, ink) })
+		p.Transform(ui.Translation(r.X, r.Y).Around(0, 0), func() {
+			s.drawFindMatches(p, ui.Rect{W: r.W, H: r.H})
+			a.drawChrome(p, ui.Rect{W: r.W, H: r.H}, ink)
+		})
 	})
 }
 

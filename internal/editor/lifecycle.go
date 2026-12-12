@@ -209,6 +209,8 @@ func setAppMenu() {
 			{Role: mygo.RoleDelete},
 			roleItem(mygo.RoleSelectAll, "selectAll"),
 			{Type: mygo.MenuItemSeparator},
+			menuItem("find"),
+			{Type: mygo.MenuItemSeparator},
 			menuItem("copyAsPNG"), menuItem("copyAsHTML"), menuItem("copyAsReact"), menuItem("copyAsTailwindReact"),
 			{Type: mygo.MenuItemSeparator},
 			menuItem("union"), menuItem("subtract"), menuItem("intersect"), menuItem("exclude"),

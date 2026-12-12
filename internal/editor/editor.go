@@ -95,6 +95,7 @@ type canvas struct {
 	crop     cropMode
 	present  presentMode
 	compare  compareMode
+	find     findState
 	// savedVersion is the state comparisons reach after the undo history: the
 	// newest kept version that differs from the design as it opened.
 	savedVersion *savedVersion

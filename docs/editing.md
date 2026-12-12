@@ -100,6 +100,17 @@ Use the hand tool, or hold Space and drag, to pan. The zoom level at the canvas'
 
 The inspector's editor settings select system, light or dark appearance and set nudging and snapping.
 
+### Find text on the canvas
+
+Press ⌘F (Ctrl+F on Windows and Linux), or choose **Edit > Find…**, to search the text of the design. The find bar opens at the canvas's top right. Text you have selected inside a text layer becomes the search.
+
+- Find searches what visible text layers say, including those inside component instances. To find a layer by name, search the Layers tab.
+- Matches are tinted as you type, and the current one is solid. Enter and ⇧Enter move to the next and previous match, screen by screen. The canvas pans only to bring a match into view.
+- **Match case** and **Whole word** narrow the search.
+- **List matches** shows every match by screen, with the layer it is in. Choose a row to go to it.
+- **Select all** in the list, or ⌥Enter (Alt+Enter), selects every layer with a match, so you can restyle them together in Properties.
+- Press ⌘F again to select the search. Escape closes find and selects the current match's layer.
+
 ### Preview another theme
 
 With nothing selected, **Theme** in **Properties** changes the mode the whole design shows. Select a top-level frame, or anything inside one, to show just that frame in another mode; **Same as design** or the reset button returns it. Neither choice is saved or added to undo. Exports and agent screenshots of the open design show what the canvas shows.

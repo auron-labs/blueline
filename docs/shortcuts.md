@@ -38,6 +38,10 @@ Window capture is not available on Linux yet.
 | ⌘0 | Zoom to 100% |
 | ⇧1 | Zoom to fit everything |
 | ⇧2 | Zoom to fit the selection |
+| ⌘F | Find text on the canvas |
+| Enter, ⇧Enter in the find field | Next match, previous match |
+| ⌥Enter in the find bar | Select every matched layer |
+| Esc in the find bar | Close find and select the current match's layer |
 | Hold Z and click or drag | Zoom in |
 | Hold Z and ⌥-click | Zoom out |
 | ⌘' | Show or hide the pixel grid |

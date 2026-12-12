@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
+	"slices"
 
 	"github.com/auron-labs/mygo/ui"
 )
@@ -149,9 +150,27 @@ type textEditMode struct {
 	noMode
 	path string // expanded path being edited, "" none
 	buf  string
+	area *ui.TextAreaElement // the field on the canvas, nil until it shows
 }
 
 func (m *textEditMode) active() bool { return m.path != "" }
+
+// selected is the text selected in the field, "" for none or a selection
+// across lines.
+func (m *textEditMode) selected() string {
+	if !m.active() || m.area == nil {
+		return ""
+	}
+	start, end := m.area.TextSelection()
+	text := []rune(m.buf)
+	if start > end {
+		start, end = end, start
+	}
+	if start == end || end > len(text) || slices.Contains(text[start:end], '\n') {
+		return ""
+	}
+	return string(text[start:end])
+}
 
 func (m *textEditMode) key(cv *canvas, _ ui.InputEvent) bool {
 	cv.commitTextEdit()
