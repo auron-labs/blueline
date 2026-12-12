@@ -20,7 +20,7 @@ Comment pins, slot hatching and agent highlights are editor chrome. They never a
 ## Export selected layers
 
 1. Select one or more layers.
-2. In the inspector's **Export** section, choose a **Format** and a **Scale**. SVG has no scale.
+2. In the inspector, choose **+** beside **Export**, then a **Format** and a **Scale**. SVG has no scale.
 3. Choose **Export…** and pick where to save.
 
 One layer is saved as one file, named after the layer. Several layers are saved as a ZIP with a file per layer. With PDF, several layers become one PDF with a page per layer.

@@ -18,8 +18,9 @@ import (
 )
 
 const (
-	cellHeight   = 32
-	colorRowHigh = 36
+	cellHeight      = 32
+	colorRowHigh    = 36
+	cellChoiceWidth = 60
 )
 
 // inspectorCell is the surface of a field the person can edit: filled, with
@@ -36,9 +37,15 @@ func fieldRow(body func()) {
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(body)
 }
 
+// cellChoice is a dropdown inside a cell, without a surface of its own.
+func cellChoice(value *ui.Signal[string], options []string, label string) ui.Element {
+	p := appPalette()
+	return ui.Select(value, options).Style(s.Width(cellChoiceWidth), s.MinWidth(0), s.NoShrink(true), s.Height(cellHeight-4), s.Padding(0, 2), s.Gap(4), s.Justify(s.End), s.FontSize(12), s.TextColor(p.muted), s.Background(s.RGBA(0, 0, 0, 0)), s.BorderWidth(0)).Label(label)
+}
+
 // cellLabel is the muted name at the left of a cell.
-func cellLabel(label string) {
-	components.Text(label).Style(s.FontSize(12), s.TextColor(appPalette().muted), s.SingleLine(true))
+func cellLabel(label string) ui.Element {
+	return components.Text(label).Style(s.FontSize(12), s.TextColor(appPalette().muted), s.SingleLine(true))
 }
 
 // tokenName is a token reference without its library alias, as the design
@@ -57,52 +64,60 @@ func formatNumber(v float64) string {
 
 // numberOptions say what a numeric cell accepts and shows.
 type numberOptions struct {
-	Name         string // accessible name when it differs from the label
-	Suffix       string // follows the value, such as "%"
+	Name         string         // accessible name when it differs from the label
+	Suffix       string         // follows the value, such as "%"
+	Icon         func() *ui.SVG // shown in place of the label
+	Bindable     bool           // the label gives way to a button while hovered
 	Lo, Hi, Step float64
 }
 
-// numberCell is a numeric field with its label inside at the left and its
-// value right-aligned. Valid in-range text calls set as it is typed, and Up and
-// Down step the value. value is read as the editor changes, so the field
-// follows changes made elsewhere; after holds anything that ends the cell, such
-// as the token controls.
+// numberCell is a numeric field with its label inside, ahead of its value.
+// Valid in-range text calls set as it is typed, and Up and Down step the value.
+// value is read as the editor changes, so the field follows changes made
+// elsewhere; after holds anything that ends the cell, such as the token
+// controls.
 func numberCell(key, label string, value func() float64, set func(float64), o numberOptions, after func(cell ui.Element)) {
 	if o.Name == "" {
 		o.Name = label
 	}
-	text := ui.NewSignal(formatNumber(value()))
+	format := func(v float64) string { return formatNumber(v) + o.Suffix }
+	parse := func(text string) (float64, error) {
+		if o.Suffix != "" {
+			text = strings.ReplaceAll(text, o.Suffix, "")
+		}
+		return strconv.ParseFloat(strings.TrimSpace(text), 64)
+	}
+	text := ui.NewSignal(format(value()))
 	// A change from elsewhere replaces the text; what agrees with it, as "12."
 	// does with 12, is left to be typed on.
 	ui.Watch(live(value), func(v, _ float64) {
-		if n, err := strconv.ParseFloat(strings.TrimSpace(text.Get()), 64); err != nil || n != v {
-			text.Set(formatNumber(v))
+		if n, err := parse(text.Get()); err != nil || n != v {
+			text.Set(format(v))
 		}
 	})
-	showValue := func() { text.Set(formatNumber(value())) }
+	showValue := func() { text.Set(format(value())) }
 	nudge := func(delta float64) {
 		v := max(o.Lo, min(o.Hi, math.Round((value()+delta)*100)/100))
 		set(v)
-		text.Set(formatNumber(v))
+		text.Set(format(v))
 	}
 	cell := inspectorCell(key, cellHeight).Style(s.Width(0), s.Grow(1))
 	cell.Children(func() {
-		cellLabel(label)
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center)).Children(func() {
-			input := ui.TextInputBase(text).OnChange(func() {
-				if v, err := strconv.ParseFloat(strings.TrimSpace(text.Get()), 64); err == nil && !math.IsInf(v, 0) && v >= o.Lo && v <= o.Hi {
-					set(v)
-				}
-			}).OnSubmit(showValue).Style(s.Grow(1), s.MinWidth(0), s.TextAlign(s.End)).Label(o.Name)
-			input.OnShortcut(0, ui.KeyUp, func() { nudge(o.Step) })
-			input.OnShortcut(0, ui.KeyDown, func() { nudge(-o.Step) })
-			input.OnFocus(func(in bool) {
-				if !in {
-					showValue()
-				}
-			})
-			if o.Suffix != "" {
-				components.Text(o.Suffix).Style(s.FontSize(14), s.SingleLine(true))
+		if o.Icon != nil {
+			components.Icon(o.Icon()).Style(s.Width(14), s.Height(14), s.TextColor(appPalette().muted))
+		} else if name := cellLabel(label); o.Bindable {
+			name.Style(s.GroupHover(s.Opacity(0)))
+		}
+		input := ui.TextInputBase(text).OnChange(func() {
+			if v, err := parse(text.Get()); err == nil && !math.IsInf(v, 0) && v >= o.Lo && v <= o.Hi {
+				set(v)
+			}
+		}).OnSubmit(showValue).Style(s.Grow(1), s.MinWidth(0)).Label(o.Name)
+		input.OnShortcut(0, ui.KeyUp, func() { nudge(o.Step) })
+		input.OnShortcut(0, ui.KeyDown, func() { nudge(-o.Step) })
+		input.OnFocus(func(in bool) {
+			if !in {
+				showValue()
 			}
 		})
 		if after != nil {
@@ -113,14 +128,10 @@ func numberCell(key, label string, value func() float64, set func(float64), o nu
 
 // tokenControls ends a field that can hold a token: the button that unlinks a
 // bound value and the one that binds it. The bind button shows while the cell
-// is hovered or bound; a narrow cell leaves it out once bound, since the value
-// is unlinked before it is bound again.
-func tokenControls(doc *ble.Document, cell ui.Element, label, kind string, bound, narrow bool, bind func(ref string), unlink func()) {
+// is hovered or bound.
+func tokenControls(doc *ble.Document, cell ui.Element, label, kind string, bound bool, bind func(ref string), unlink func()) {
 	if bound {
 		components.IconButton(lucide.X(), "Unlink "+label, components.IconButtonCompact).OnClick(unlink)
-		if narrow {
-			return
-		}
 	}
 	button := components.IconButton(lucide.Diamond(), "Bind "+label, components.IconButtonCompact).PopoverMenuButton(func(m *ui.Menu) {
 		refs := tokenReferences(doc, kind)
@@ -198,7 +209,7 @@ func (a *editorApp) colorRow(e *ble.Expanded, key, label string, raw func() any,
 				a.cv.WS.Coalesce("color:" + key)
 				set(colorHex(c))
 			})
-			ui.ColorWell(well).Key("well").Label(label+" colour").Style(s.Width(18), s.Height(18))
+			ui.ColorWell(well).Key("well").Label(label+" colour").Style(s.Width(18), s.Height(18), s.Padding(0), s.Overflow(s.Clip), s.AlignSelf(s.Center))
 			text := bound(func() string {
 				value, col, ok := resolve()
 				text, _ := value.(string)
@@ -212,7 +223,7 @@ func (a *editorApp) colorRow(e *ble.Expanded, key, label string, raw func() any,
 			})
 			ui.TextInputBase(text).Placeholder("None").Key("value-"+key).Style(s.Grow(1), s.MinWidth(0)).Label(label)
 			opacity()
-			tokenControls(doc, cell, label, "color", false, false, bind, unlink)
+			tokenControls(doc, cell, label, "color", false, bind, unlink)
 		})
 	})
 }

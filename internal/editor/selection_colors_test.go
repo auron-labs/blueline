@@ -164,9 +164,15 @@ func TestRecolorLeavesTokenBoundColorsUntilDeliberate(t *testing.T) {
 }
 
 func TestSelectionColorsSectionAppearsOnlyForSeveralColours(t *testing.T) {
+	folded := collapsedSections["Selection colours"]
+	t.Cleanup(func() { collapsedSections["Selection colours"] = folded })
+	collapsedSections["Selection colours"] = true
 	s := selectionColorsSession(t, "screen")
 	tt, _ := multiInspectorTester(s)
-	if !tt.HasText("Selection colors") || !tt.HasText("#FF0000") {
+	if err := tt.Click("Selection colours"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("#FF0000") {
 		t.Fatalf("section missing for a container using several colours: %v", tt.Texts())
 	}
 	s = selectionColorsSession(t, "screen/bound", "screen/dark/themed")
@@ -177,7 +183,7 @@ func TestSelectionColorsSectionAppearsOnlyForSeveralColours(t *testing.T) {
 	s = selectionColorsSession(t, "screen/bound")
 	s.Sel = []string{"screen/bound", "screen/bound"}
 	tt, _ = multiInspectorTester(s)
-	if tt.HasText("Selection colors") {
+	if tt.HasText("Selection colours") {
 		t.Fatal("section shown for a single colour")
 	}
 }

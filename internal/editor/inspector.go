@@ -1,12 +1,13 @@
 package editor
 
-// inspector.go: the inspector sections for a layer's place and size, and the
-// shared section and field helpers.
+// inspector.go: the shared inspector sections, sizing and stroke controls and
+// the properties of several layers at once.
 
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
 	"blueline/internal/session"
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -18,19 +19,19 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// collapsedSections holds the titles of the inspector sections the person has
+// collapsedSections holds the titles of the inspector sections that are
 // folded; every window's inspector shares it. UI thread only.
-var collapsedSections = map[string]bool{}
+var collapsedSections = map[string]bool{"Selection colours": true}
 
 // inspectorSection is a titled section the person can fold.
 func inspectorSection(title string, body func()) {
 	sectionWith(title, sectionOptions{}, body)
 }
 
-// inspectorSectionSummary is inspectorSection that shows summary in the header
-// while the card is folded.
-func inspectorSectionSummary(title, summary string, body func()) {
-	sectionWith(title, sectionOptions{summary: summary}, body)
+// propertySection is a section of the selection's properties: foldable, with a
+// chevron only while folded.
+func propertySection(title string, body func()) {
+	sectionWith(title, sectionOptions{quiet: true}, body)
 }
 
 // sectionCard draws a foldable section: its title, a summary at the right and
@@ -44,27 +45,27 @@ func sectionCard(title, summary string, list bool, body func()) {
 type sectionOptions struct {
 	summary string // at the right while folded, or always for a list
 	list    bool
-	count   string // beside the title
-	hint    string // muted text at the right
-	action  func() // buttons at the right, in place of the chevron
+	quiet   bool        // the chevron shows only while folded
+	empty   func() bool // leaves the header alone, with no body
+	action  func()      // buttons at the right, in place of the chevron
 }
 
 func sectionWith(title string, o sectionOptions, body func()) {
 	p := appPalette()
 	open := live(func() bool { return !collapsedSections[title] })
+	shown := live(func() bool { return !collapsedSections[title] && (o.empty == nil || !o.empty()) })
 	ui.Column().Key("section-"+title).Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Height(40), style.Gap(8), style.Align(style.Center)).Children(func() {
 			head := components.Button("", components.ButtonGhost).Label(title).Tooltip(title).Style(style.Grow(1), style.MinWidth(0), style.Height(40), style.Padding(0), style.Radius(6))
 			head.Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
-					components.Text(title).Style(style.FontSize(13), style.FontWeight(500), style.MinWidth(0), style.SingleLine(true))
-					if o.count != "" {
-						components.Text(o.count).Style(style.FontSize(12), style.TextColor(p.tertiary), style.SingleLine(true))
-					}
+					components.Text(title).Style(style.FontSize(13), style.FontWeight(500), style.MinWidth(0), style.SingleLine(true), style.TextColor(func() style.Color {
+						if shown() {
+							return p.text
+						}
+						return p.muted
+					}))
 					ui.Spacer().Style(style.Grow(1))
-					if o.hint != "" {
-						components.Text(o.hint).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
-					}
 					if o.summary != "" {
 						ui.Show(func() bool { return o.list || !open() }, func() {
 							components.Text(o.summary).Style(style.FontSize(12), style.TextColor(p.tertiary), style.SingleLine(true))
@@ -74,6 +75,9 @@ func sectionWith(title string, o sectionOptions, body func()) {
 						ui.DynamicOn(open, func(open bool) {
 							chevron := lucide.ChevronRight()
 							if open {
+								if o.quiet {
+									return
+								}
 								chevron = lucide.ChevronDown()
 							}
 							components.Icon(chevron).Style(style.Width(14), style.Height(14), style.TextColor(p.tertiary))
@@ -86,7 +90,7 @@ func sectionWith(title string, o sectionOptions, body func()) {
 				o.action()
 			}
 		})
-		ui.Show(open, func() {
+		ui.Show(shown, func() {
 			gap := float32(12)
 			if o.list {
 				gap = 8
@@ -156,26 +160,22 @@ func sizingMode(n *ble.Node, property string) string {
 	return sizeFixed
 }
 
-// sizingModes lets the width and height be fixed, hug their content or, for a
-// layer placed by auto layout, fill the space available.
-func (a *editorApp) sizingModes(e *ble.Expanded, flow bool) {
+// sizingOptions are the ways a layer's width or height can be set: fixed,
+// hugging its content or, for a layer placed by auto layout, filling the space
+// available.
+func sizingOptions(n *ble.Node, property string, flow bool) []string {
 	options := []string{sizeFixed}
-	if e.Node.Type == "frame" || e.Node.Type == "group" || e.Node.Type == "text" {
+	if n.Type == "frame" || n.Type == "group" || n.Type == "text" {
 		options = append(options, sizeHug)
 	}
-	if flow {
+	if flow || sizingMode(n, property) == sizeFill {
 		options = append(options, sizeFill)
 	}
-	if len(options) == 1 {
-		return
-	}
-	fieldRow(func() {
-		a.sizingMode(e, "width", "W", options)
-		a.sizingMode(e, "height", "H", options)
-	})
+	return options
 }
 
-func (a *editorApp) sizingMode(e *ble.Expanded, property, label string, options []string) {
+// sizingSelect is the choice of sizing inside a width or height cell.
+func (a *editorApp) sizingSelect(e *ble.Expanded, property, label string, options []string) {
 	s := a.cv
 	cur := a.current(e)
 	mode := bound(func() string {
@@ -201,13 +201,7 @@ func (a *editorApp) sizingMode(e *ble.Expanded, property, label string, options 
 		}
 		a.showError(s.editProps("Set "+label+" sizing", ce, func() { s.setProp(ce, property, value) }))
 	})
-	ui.Select(mode, options).Key("size-mode-"+property).Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Height(cellHeight), style.Background(appPalette().raised), style.BorderWidth(1), style.BorderColor(appPalette().raised)).Label(label + " sizing")
-}
-
-func (a *editorApp) appearanceSection(e *ble.Expanded) {
-	inspectorSectionSummary("Appearance", percentSummary(e.Node), func() {
-		fieldRow(func() { a.inspectorField(e, "opacity", "Opacity", "percent", 0, 100) })
-	})
+	cellChoice(mode, options, label+" sizing").Key("size-mode-" + property)
 }
 
 // strokeAlignments are the stroke positions as the format names them and as
@@ -217,15 +211,9 @@ var (
 	strokePositions  = []string{"Inside", "Center", "Outside"}
 )
 
-// strokeSection is the stroke's colour, width and position, below the fills.
-func (a *editorApp) strokeSection(e *ble.Expanded) {
+// strokeGeometry is the width and position of the stroke, below its colour.
+func (a *editorApp) strokeGeometry(e *ble.Expanded) {
 	s := a.cv
-	n := e.Node
-	components.Text("Stroke").Style(style.FontSize(12), style.TextColor(appPalette().muted))
-	a.colorField(e, "stroke", "Color")
-	if !n.Has("stroke") {
-		return
-	}
 	cur := a.current(e)
 	position := bound(func() string {
 		alignment := "center"
@@ -307,7 +295,7 @@ func (a *editorApp) alignmentSection() {
 // a shape.
 func (a *editorApp) combineSection(sel []*ble.Expanded) {
 	if !slices.ContainsFunc(sel, func(e *ble.Expanded) bool { return !session.PathEditable(e) }) {
-		inspectorSection("Combine shapes", func() {
+		propertySection("Combine shapes", func() {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 				for _, op := range []string{"union", "subtract", "intersect", "exclude"} {
 					components.Button(session.BooleanLabels[op], components.ButtonSecondary).Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 4)).OnClick(func() { a.cv.CombineSelection(op) })
@@ -322,6 +310,15 @@ type multiEditState struct {
 	selection string
 }
 
+// multiHeader counts the selected layers and offers what to do with them.
+func (a *editorApp) multiHeader(count int) {
+	p := appPalette()
+	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Padding(0, 0, 8), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
+		components.Text(fmt.Sprintf("%d layers selected", count)).Style(style.FontSize(14), style.FontWeight(500), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+		components.IconButton(lucide.Ellipsis(), "Layer actions", components.IconButtonCompact).Style(style.TextColor(p.muted)).PopoverMenuButton(a.layerActions)
+	})
+}
+
 // multiInspector edits the properties the selected layers share. A field shows
 // the common value, or stays blank when the layers differ.
 func (a *editorApp) multiInspector(sel []*ble.Expanded) {
@@ -331,16 +328,15 @@ func (a *editorApp) multiInspector(sel []*ble.Expanded) {
 		paths[i] = e.Path()
 	}
 	a.multiEdit = multiEditState{selection: strings.Join(paths, "|")}
-	a.alignmentSection()
-	a.combineSection(sel)
 	free, solid := true, true
 	for _, e := range sel {
 		fills := ble.FillList(e.Node.Value("fill"))
 		free = free && !s.inFlow(e)
 		solid = solid && hasFillList(e) && len(fills) <= 1 && (len(fills) == 0 || ble.PaintType(fills[0]) == ble.PaintColorType)
 	}
-	a.frameThemeSection(sel)
-	inspectorSection("Layout", func() {
+	a.multiHeader(len(sel))
+	propertySection("Layout", func() {
+		a.alignmentSection()
 		if free {
 			fieldRow(func() {
 				a.multiField(sel, "x", "X", "number", -1e6, 1e6)
@@ -351,18 +347,20 @@ func (a *editorApp) multiInspector(sel []*ble.Expanded) {
 			a.multiField(sel, "width", "W", "number", 0, 1e6)
 			a.multiField(sel, "height", "H", "number", 0, 1e6)
 		})
+		fieldRow(func() { a.multiField(sel, "rotation", "Rotate", "number", -360, 360) })
+	})
+	a.combineSection(sel)
+	propertySection("Appearance", func() {
 		fieldRow(func() {
-			a.multiField(sel, "rotation", "Rotate", "number", -360, 360)
+			a.multiField(sel, "opacity", "Opacity", "percent", 0, 100)
 			a.multiField(sel, "cornerRadius", "Radius", "number", 0, 1e6)
 		})
-	})
-	inspectorSection("Appearance", func() {
-		fieldRow(func() { a.multiField(sel, "opacity", "Opacity", "percent", 0, 100) })
+		a.frameThemeSection(sel)
 	})
 	if solid {
-		inspectorSection("Fill", func() { fieldRow(func() { a.multiField(sel, "fill", "Color", "color", 0, 0) }) })
+		propertySection("Fill", func() { fieldRow(func() { a.multiField(sel, "fill", "Color", "color", 0, 0) }) })
 	}
-	inspectorSection("Stroke", func() {
+	propertySection("Stroke", func() {
 		fieldRow(func() { a.multiField(sel, "stroke", "Color", "color", 0, 0) })
 		fieldRow(func() { a.multiField(sel, "strokeWidth", "Width", "number", 0, 200) })
 	})
@@ -464,7 +462,7 @@ func (a *editorApp) multiField(sel []*ble.Expanded, property, label, kind string
 				components.Text("Bound to tokens").Style(style.Grow(1), style.SingleLine(true), style.TextAlign(style.End), style.TextColor(appPalette().muted))
 			case "well":
 				col := bound(func() style.Color { c, _ := render.ParseColor(display()); return c }, func(c style.Color) { commit(colorHex(c)) })
-				ui.ColorWell(col).Key("well").Label(label+" colour").Style(style.Width(18), style.Height(18))
+				ui.ColorWell(col).Key("well").Label(label+" colour").Style(style.Width(18), style.Height(18), style.Padding(0), style.Overflow(style.Clip), style.AlignSelf(style.Center))
 			default:
 				text := ui.NewSignal(display())
 				ui.Watch(live(display), func(v, _ string) {

@@ -91,6 +91,10 @@ func TestBlendedStrokeBlendsWithTheBackdrop(t *testing.T) {
 func TestFillBlendModeIsChosenInTheInspectorAsOneUndoStep(t *testing.T) {
 	s := fillsSession(t)
 	tt := inspect(s, "box")
+	if err := tt.Click("Select fill 1, #FF0000"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
 	if err := tt.Click("Blend mode"); err != nil {
 		t.Fatal(err)
 	}

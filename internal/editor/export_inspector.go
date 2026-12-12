@@ -17,6 +17,7 @@ import (
 
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/icons/lucide"
 )
 
 // Export choices: format labels with their file extensions, and scales.
@@ -26,13 +27,28 @@ var (
 	exportScaleLabels  = []string{"0.5x", "1x", "2x", "3x", "4x"}
 )
 
-func (a *editorApp) exportSection(_ []*ble.Expanded) {
+func (a *editorApp) exportSection() {
 	if a.exportFormat == "" {
 		a.exportFormat, a.exportScale = "PNG", "2x"
 	}
-	format := bound(func() string { return a.exportFormat }, func(v string) { a.exportFormat = v })
-	scale := bound(func() string { return a.exportScale }, func(v string) { a.exportScale = v })
-	inspectorSection("Export", func() {
+	o := sectionOptions{
+		empty: func() bool { return !a.exportOpen },
+		action: func() {
+			ui.DynamicOn(live(func() bool { return a.exportOpen }), func(open bool) {
+				icon, label := lucide.Plus(), "Add export"
+				if open {
+					icon, label = lucide.Minus(), "Remove export"
+				}
+				components.IconButton(icon, label, components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).OnClick(func() {
+					a.exportOpen = !open
+					collapsedSections["Export"] = false
+				})
+			})
+		},
+	}
+	sectionWith("Export", o, func() {
+		format := bound(func() string { return a.exportFormat }, func(v string) { a.exportFormat = v })
+		scale := bound(func() string { return a.exportScale }, func(v string) { a.exportScale = v })
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 			ui.Select(format, exportFormatLabels).Key("export-format").Label("Format").Style(style.Grow(1), style.MinWidth(0))
 			ui.Show(live(func() bool { return a.exportFormat != "SVG" }), func() {

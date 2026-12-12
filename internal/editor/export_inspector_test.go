@@ -137,6 +137,10 @@ func TestExportSectionKeepsChoicesAcrossSelections(t *testing.T) {
 	}
 	s.Sel = []string{"a"}
 	settle(tt)
+	if err := tt.Click("Add export"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
 	if !tt.HasText("2x") {
 		t.Fatalf("raster export should offer a scale: %v", tt.Texts())
 	}

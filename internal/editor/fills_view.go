@@ -1,18 +1,16 @@
 package editor
 
-// fills_view.go: the inspector's Fill section. It lists every fill of a layer,
-// top-most first, and edits the chosen one: its type, opacity, colour or
-// gradient stops, or image and crop. Each change is one undo step.
+// fills_view.go: the inspector's Fill and Stroke sections. Each paint is one
+// row, whose choices open beside the panel; a layer's fills are listed top-most
+// first. Each change is one undo step.
 
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
 	"fmt"
-	"slices"
+	"math"
 	"strings"
 
-	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	"github.com/auron-labs/mygo/style"
@@ -32,9 +30,10 @@ func hasFillList(e *ble.Expanded) bool {
 // meshGridMax is the largest grid the inspector sets; files may hold bigger ones.
 const meshGridMax = 8
 
-// paintChoices are the fill types the inspector can create, in menu order.
-var paintChoices = []struct{ kind, label string }{
-	{ble.PaintColorType, "Solid"}, {ble.PaintGradientType, "Gradient"}, {ble.PaintMeshGradientType, "Mesh gradient"}, {ble.PaintImageType, "Image"},
+// paintChoices are the fill types the inspector can create, as the popover
+// orders them; short is what its segment shows.
+var paintChoices = []struct{ kind, label, short string }{
+	{ble.PaintColorType, "Solid", "Solid"}, {ble.PaintGradientType, "Gradient", "Gradient"}, {ble.PaintImageType, "Image", "Image"}, {ble.PaintMeshGradientType, "Mesh gradient", "Mesh"},
 }
 
 var otherPaintNames = map[string]string{"shader": "Shader"}
@@ -76,30 +75,24 @@ var blendLabels = []string{
 	"Hue", "Saturation", "Color", "Luminosity",
 }
 
-// fillStructure is what the Fill section is built around: the chosen fill, the
-// kind, state and token binding of each fill, and what the chosen one's
-// details are made of. Edits to values leave it alone, so a field keeps the
-// focus while it is typed in; the fields follow the layer through bindings.
+// fillStructure is what the Fill section is built around: the chosen fill and
+// the kind, state and token binding of each fill. Edits to values leave it
+// alone, so a field keeps the focus while it is typed in; the fields follow the
+// layer through bindings.
 type fillStructure struct {
-	focus         int
-	rows, details string
+	focus int
+	rows  string
 }
 
 func (a *editorApp) fillStructure(e *ble.Expanded) fillStructure {
 	s := a.cv
 	e = a.fresh(e)
 	s.fillFocusFor(e)
-	fills := ble.FillList(e.Node.Value("fill"))
 	var rows strings.Builder
-	for _, paint := range fills {
+	for _, paint := range ble.FillList(e.Node.Value("fill")) {
 		fmt.Fprintf(&rows, "%s,%t,%t;", ble.PaintType(paint), ble.PaintEnabled(paint), fillBound(paint))
 	}
-	details := ""
-	if len(fills) > 0 {
-		_, hasOpacity := ble.PaintOpacity(fills[s.fillFocus.index])
-		details = fmt.Sprintf("%s,%t", ble.PaintType(fills[s.fillFocus.index]), hasOpacity)
-	}
-	return fillStructure{focus: s.fillFocus.index, rows: rows.String(), details: details}
+	return fillStructure{focus: s.fillFocus.index, rows: rows.String()}
 }
 
 // fillBound reports whether a fill is a colour bound to a token.
@@ -117,19 +110,50 @@ func (a *editorApp) fillPaint(e *ble.Expanded, i int) any {
 	return fills[i]
 }
 
+// fillSection is the layer's fills; an icon has a single ink colour, and a
+// note's colours are with its text.
 func (a *editorApp) fillSection(e *ble.Expanded) {
-	ui.Column().Key("fills-"+e.Path()).Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
-		ui.DynamicOn(live(func() fillStructure { return a.fillStructure(e) }), func(st fillStructure) {
-			fills := ble.FillList(a.fresh(e).Node.Value("fill"))
-			if len(fills) == 0 {
-				components.Text("No fill").Style(style.TextColor(appPalette().muted))
+	switch {
+	case hasFillList(e):
+		a.fillListSection(e)
+	case e.Node.Type == "icon":
+		a.colorPaintSection(e, "fill", "Fill", nil)
+	}
+}
+
+func (a *editorApp) fillListSection(e *ble.Expanded) {
+	o := sectionOptions{
+		empty:  func() bool { return len(ble.FillList(a.fresh(e).Node.Value("fill"))) == 0 },
+		action: func() { a.addFillButton(e) },
+	}
+	sectionWith("Fill", o, func() {
+		open := a.paintOpen(e, "fill")
+		structure := func() fillStructure { return a.fillStructure(e) }
+		list := ui.Column().Key("fills-"+e.Path()).Style(style.Width(style.Fill), style.Gap(8))
+		// The rows also follow the names of bound tokens, for their tooltips.
+		rows := func() [2]any {
+			var names strings.Builder
+			for _, paint := range ble.FillList(a.fresh(e).Node.Value("fill")) {
+				if fillBound(paint) {
+					names.WriteString(paintName(paint) + ";")
+				}
 			}
-			for i := len(fills) - 1; i >= 0; i-- {
-				a.fillRow(e, len(fills), i, st.focus)
-			}
-			if len(fills) > 0 {
-				a.fillDetail(e, st.focus)
-			}
+			return [2]any{structure(), names.String()}
+		}
+		list.Children(func() {
+			ui.DynamicOn(live(rows), func([2]any) {
+				n := len(ble.FillList(a.fresh(e).Node.Value("fill")))
+				for i := n - 1; i >= 0; i-- {
+					a.fillRow(e, n, i, open)
+				}
+			})
+		})
+		paintPopover(list, open, func() {
+			ui.DynamicOn(live(structure), func(st fillStructure) {
+				if st.focus < len(ble.FillList(a.fresh(e).Node.Value("fill"))) {
+					a.fillChoices(e, st.focus)
+				}
+			})
 		})
 	})
 }
@@ -156,75 +180,199 @@ func paintName(paint any) string {
 	return paintLabel(paint)
 }
 
-func (a *editorApp) fillRow(e *ble.Expanded, n, i, focus int) {
+// fillRow is fill i of n. Choosing it opens its choices, and shows its handles
+// on the canvas.
+func (a *editorApp) fillRow(e *ble.Expanded, n, i int, open *ui.Signal[bool]) {
 	s := a.cv
+	row := paintRow{
+		key:   fmt.Sprintf("fill-%s-%d", e.Path(), i),
+		name:  fmt.Sprintf("fill %d", i+1),
+		paint: func() any { return a.fillPaint(e, i) },
+		// With one fill there is nothing to tell apart until its choices show.
+		chosen: func() bool { return s.fillFocus.index == i && (open.Get() || n > 1) },
+		pick: func() {
+			if s.fillFocus.path == e.Path() && s.fillFocus.index == i {
+				open.Set(!open.Peek())
+				return
+			}
+			s.fillFocus = fillFocus{path: e.Path(), index: i}
+			s.crop.on = false
+			open.Set(true)
+		},
+		toggle: func() {
+			e := a.fresh(e)
+			s.setFill(e, "Toggle fill", ble.SetPaintEnabled(e.Node.Value("fill"), i, !ble.PaintEnabled(a.fillPaint(e, i))))
+		},
+		remove: func() {
+			e := a.fresh(e)
+			open.Set(false)
+			if i < s.fillFocus.index {
+				s.fillFocus.index--
+			}
+			s.fillFocus.index = max(0, min(s.fillFocus.index, n-2))
+			s.setFill(e, "Remove fill", ble.RemoveFill(e.Node.Value("fill"), i))
+		},
+	}
+	if n > 1 {
+		move := func(to int) {
+			e := a.fresh(e)
+			s.fillFocus.index = to
+			s.setFill(e, "Reorder fills", ble.MoveFill(e.Node.Value("fill"), i, to))
+		}
+		row.reorder = func() {
+			components.IconButton(lucide.ChevronUp(), fmt.Sprintf("Raise fill %d", i+1), components.IconButtonCompact).Disabled(i == n-1).OnClick(func() { move(i + 1) })
+			components.IconButton(lucide.ChevronDown(), fmt.Sprintf("Lower fill %d", i+1), components.IconButtonCompact).Disabled(i == 0).OnClick(func() { move(i - 1) })
+		}
+	}
+	a.paintRowView(e, row)
+}
+
+// strokeSection is the stroke's colour, width and position.
+func (a *editorApp) strokeSection(e *ble.Expanded) {
+	a.colorPaintSection(e, "stroke", "Stroke", func() { a.strokeGeometry(e) })
+}
+
+// colorPaintSection is a section for a property painted with one colour, with
+// below under its row.
+func (a *editorApp) colorPaintSection(e *ble.Expanded, property, title string, below func()) {
+	s := a.cv
+	name := strings.ToLower(title)
+	value := func() any { return a.fresh(e).Node.Value(property) }
+	paint := func() any {
+		if list := ble.FillList(value()); len(list) > 0 {
+			return list[0]
+		}
+		return nil
+	}
+	none := func() bool { return paint() == nil }
+	add := func() {
+		e := a.fresh(e)
+		a.showError(s.editProps("Add "+name, e, func() {
+			s.setProp(e, property, "#000000")
+			if property == "stroke" && !e.Node.Has("strokeWidth") {
+				s.setProp(e, "strokeWidth", 1.0)
+			}
+		}))
+	}
+	o := sectionOptions{empty: none, action: func() {
+		ui.Show(live(none), func() {
+			components.IconButton(lucide.Plus(), "Add "+name, components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).OnClick(add)
+		})
+	}}
+	sectionWith(title, o, func() {
+		open := a.paintOpen(e, property)
+		cell := ui.Column().Key(property + "-paint-" + e.Path()).Style(style.Width(style.Fill))
+		cell.Children(func() {
+			type state struct {
+				bound, enabled bool
+				token          string // named by the row's tooltip
+			}
+			current := func() state {
+				st := state{bound: fillBound(paint()), enabled: ble.PaintEnabled(paint())}
+				if st.bound {
+					st.token = paintName(paint())
+				}
+				return st
+			}
+			ui.DynamicOn(live(current), func(state) {
+				row := paintRow{
+					key:    property + "-" + e.Path(),
+					name:   name,
+					paint:  paint,
+					chosen: open.Get,
+					pick:   func() { open.Set(!open.Peek()) },
+					remove: func() {
+						open.Set(false)
+						s.setListProp(a.fresh(e), property, "Remove "+name, ble.RemoveFill(value(), 0))
+					},
+				}
+				// An icon's ink is drawn whether or not its paint is enabled.
+				if e.Node.Type != "icon" || property != "fill" {
+					row.toggle = func() {
+						s.setListProp(a.fresh(e), property, "Toggle "+name, ble.SetPaintEnabled(value(), 0, !ble.PaintEnabled(paint())))
+					}
+				}
+				a.paintRowView(e, row)
+			})
+		})
+		paintPopover(cell, open, func() { a.colorPaintChoices(e, property, title) })
+		if below != nil {
+			below()
+		}
+	})
+}
+
+// paintRow is what one paint's row shows and does. name completes the
+// accessible names of its buttons; toggle is nil when the paint cannot be
+// hidden.
+type paintRow struct {
+	key, name            string
+	paint                func() any
+	chosen               func() bool // outlines the row
+	pick, toggle, remove func()
+	reorder              func() // buttons over the row, nil when the paint cannot move
+}
+
+// paintRowView is a paint's swatch, token or value and opacity, with its
+// visibility and removal.
+func (a *editorApp) paintRowView(e *ble.Expanded, row paintRow) {
 	p := appPalette()
-	paint := func() any { return a.fillPaint(e, i) }
-	current := paint()
+	current := row.paint()
 	enabled := ble.PaintEnabled(current)
 	bound := fillBound(current)
-	key := fmt.Sprintf("fill-%s-%d", e.Path(), i)
-	var cell ui.Element
-	if bound {
-		cell = lockedCell(key, colorRowHigh)
-	} else {
-		cell = inspectorCell(key, colorRowHigh)
-	}
-	cell.Style(style.Width(style.Fill), style.Padding(0, 8), style.Gap(4))
-	if i == focus {
-		cell.Style(style.BorderWidth(1), style.BorderColor(p.accent))
-	}
+	cell := inspectorCell(row.key, colorRowHigh).Style(style.Width(style.Fill), style.Padding(0, 4, 0, 8), style.Gap(4), style.Dynamic(live(func() style.Attr {
+		if row.chosen() {
+			return style.BorderColor(p.accent)
+		}
+		return style.Of()
+	})))
 	cell.Children(func() {
-		pick := components.Button("", components.ButtonGhost).Label(live(func() string { return fmt.Sprintf("Select fill %d, %s", i+1, paintLabel(paint())) })).Style(style.Grow(1), style.MinWidth(0), style.Padding(0), style.Height(colorRowHigh-2))
+		pick := components.Button("", components.ButtonGhost).Label(live(func() string { return "Select " + row.name + ", " + paintLabel(row.paint()) })).Style(style.Grow(1), style.MinWidth(0), style.Padding(0), style.Height(colorRowHigh-2))
 		pick.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
-				a.paintSwatch(e, paint)
-				ui.Text(live(func() string { return paintName(paint()) })).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-				if _, ok := ble.PaintOpacity(current); ok {
-					ui.Text(live(func() string { opacity, _ := ble.PaintOpacity(paint()); return formatNumber(opacity*100) + "%" })).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
-				}
+				a.paintSwatch(e, row.paint)
 				if bound {
-					components.Text("Fill").Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
-					lockIcon()
+					tokenIcon()
 				}
+				text := ui.Text(live(func() string { return paintName(row.paint()) })).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+				if bound {
+					text.Style(style.Font(monoFont), style.FontSize(12)).Tooltip(paintLabel(current))
+				}
+				ui.Text(live(func() string { return a.paintOpacity(e, row.paint()) })).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
 			})
 		})
 		if !enabled {
 			pick.Style(style.Opacity(0.5))
 		}
-		pick.OnClick(func() {
-			s.fillFocus = fillFocus{path: e.Path(), index: i}
-			s.crop.on = false
-		})
-		rowActions(cell, 0, func() {
-			eye, label := lucide.Eye(), fmt.Sprintf("Hide fill %d", i+1)
+		pick.OnClick(row.pick)
+		if row.toggle != nil {
+			eye, label := lucide.Eye(), "Hide "+row.name
 			if !enabled {
-				eye, label = lucide.EyeOff(), fmt.Sprintf("Show fill %d", i+1)
+				eye, label = lucide.EyeOff(), "Show "+row.name
 			}
-			components.IconButton(eye, label, components.IconButtonCompact).OnClick(func() {
-				e := a.fresh(e)
-				s.setFill(e, "Toggle fill", ble.SetPaintEnabled(e.Node.Value("fill"), i, !ble.PaintEnabled(a.fillPaint(e, i))))
-			})
-			components.IconButton(lucide.ChevronUp(), fmt.Sprintf("Raise fill %d", i+1), components.IconButtonCompact).Disabled(i == n-1).OnClick(func() {
-				e := a.fresh(e)
-				s.fillFocus.index = i + 1
-				s.setFill(e, "Reorder fills", ble.MoveFill(e.Node.Value("fill"), i, i+1))
-			})
-			components.IconButton(lucide.ChevronDown(), fmt.Sprintf("Lower fill %d", i+1), components.IconButtonCompact).Disabled(i == 0).OnClick(func() {
-				e := a.fresh(e)
-				s.fillFocus.index = i - 1
-				s.setFill(e, "Reorder fills", ble.MoveFill(e.Node.Value("fill"), i, i-1))
-			})
-			components.IconButton(lucide.X(), fmt.Sprintf("Remove fill %d", i+1), components.IconButtonCompact).OnClick(func() {
-				e := a.fresh(e)
-				if i < s.fillFocus.index {
-					s.fillFocus.index--
-				}
-				s.fillFocus.index = max(0, min(s.fillFocus.index, n-2))
-				s.setFill(e, "Remove fill", ble.RemoveFill(e.Node.Value("fill"), i))
-			})
-		})
+			components.IconButton(eye, label, components.IconButtonCompact).Style(style.TextColor(p.muted)).OnClick(row.toggle)
+		}
+		components.IconButton(lucide.Minus(), "Remove "+row.name, components.IconButtonCompact).Style(style.TextColor(p.muted)).OnClick(row.remove)
+		if row.reorder != nil {
+			// Beside the two buttons that always show.
+			rowActions(cell, 52, row.reorder)
+		}
 	})
+}
+
+// paintOpacity is a paint's opacity as a percentage: a solid colour's alpha,
+// and "" when it has none to show.
+func (a *editorApp) paintOpacity(e *ble.Expanded, paint any) string {
+	opacity, ok := ble.PaintOpacity(paint)
+	if ble.PaintType(paint) == ble.PaintColorType {
+		var color style.Color
+		color, ok = render.EvalColor(a.cv.Doc, ble.PaintColor(paint), a.cv.Doc.ThemeAt(a.fresh(e)))
+		opacity = float64(color.A) / 255
+	}
+	if !ok {
+		return ""
+	}
+	return formatNumber(math.Round(opacity*100)) + "%"
 }
 
 // paintSwatch previews a fill, following it as it is edited.
@@ -279,232 +427,4 @@ func gradientStops(paint map[string]any) []map[string]any {
 		}
 	}
 	return stops
-}
-
-func (a *editorApp) fillDetail(e *ble.Expanded, i int) {
-	s := a.cv
-	value := func() any { return a.fresh(e).Node.Value("fill") }
-	paint := func() any { return a.fillPaint(e, i) }
-	paintMap := func() map[string]any { m, _ := paint().(map[string]any); return m }
-	kind := ble.PaintType(paint())
-	key := fmt.Sprintf("%s-%d", e.Path(), i)
-	edit := func(label string, next any) { s.setFill(a.fresh(e), label, next) }
-	// typed edits to one field merge into a single undo step
-	typed := func(label string, next any) {
-		s.WS.Coalesce("fill:" + label + ":" + key)
-		edit(label, next)
-	}
-
-	ui.Column().Key("fill-detail-"+key).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-		if otherPaintNames[kind] == "" {
-			labels := make([]string, len(paintChoices))
-			for n, choice := range paintChoices {
-				labels[n] = choice.label
-			}
-			current := bound(func() string {
-				for _, choice := range paintChoices {
-					if choice.kind == ble.PaintType(paint()) {
-						return choice.label
-					}
-				}
-				return ""
-			}, func(label string) {
-				for _, choice := range paintChoices {
-					if choice.label == label && choice.kind != ble.PaintType(paint()) {
-						s.crop.on = false
-						edit("Change fill type", ble.ReplaceFill(value(), i, ble.ConvertPaint(paint(), choice.kind)))
-					}
-				}
-			})
-			ui.Select(current, labels).Key("fill-type-"+key).Label("Fill type").Style(style.Width(style.Fill), style.Height(cellHeight), style.Background(appPalette().bg))
-		} else {
-			components.Text(paintLabel(paint()) + " fill").Style(style.TextColor(appPalette().muted))
-		}
-
-		if _, ok := ble.PaintOpacity(paint()); ok {
-			fieldRow(func() {
-				numberCell("fill-opacity-"+key, "Opacity", func() float64 { opacity, _ := ble.PaintOpacity(paint()); return opacity * 100 },
-					func(percent float64) { typed("Set fill opacity", ble.SetPaintOpacity(value(), i, percent/100)) },
-					numberOptions{Name: "Fill opacity", Suffix: "%", Hi: 100, Step: 5}, nil)
-			})
-		}
-
-		blend := bound(func() string {
-			return blendLabels[max(0, slices.Index(ble.BlendModes, ble.PaintBlendMode(paint())))]
-		}, func(label string) {
-			edit("Set blend mode", ble.SetPaintBlendMode(value(), i, ble.BlendModes[slices.Index(blendLabels, label)]))
-		})
-		ui.Select(blend, blendLabels).Key("fill-blend-"+key).Label("Blend mode").Style(style.Width(style.Fill), style.Height(cellHeight), style.Background(appPalette().bg))
-
-		switch kind {
-		case ble.PaintColorType:
-			a.paintColorField(e, "fill-color-"+key, "Color", func() any { return ble.PaintColor(paint()) }, func(v any) {
-				edit("Set fill color", ble.SetPaintColor(value(), i, v))
-			})
-		case ble.PaintGradientType:
-			a.gradientDetail(e, key, value, i, paintMap, edit, typed)
-		case ble.PaintMeshGradientType:
-			a.meshDetail(e, key, value, i, paintMap, edit)
-		case ble.PaintImageType:
-			a.imageDetail(e, key, value, i, paintMap, edit, typed)
-		}
-	})
-}
-
-func (a *editorApp) gradientDetail(e *ble.Expanded, key string, value func() any, i int, paint func() map[string]any, edit, typed func(string, any)) {
-	gradientType := bound(func() string { return ble.ReadGradient(paint()).Type }, func(v string) {
-		edit("Set gradient type", ble.UpdateFill(value(), i, func(p map[string]any) { p["gradientType"] = v }))
-	})
-	ui.Select(gradientType, []string{"linear", "radial", "angular"}).Key("gradient-type-" + key).Label("Gradient type").Style(style.Width(style.Fill))
-	angle := bound(func() float64 { return ble.ReadGradient(paint()).Rotation }, func(v float64) {
-		typed("Set gradient angle", ble.UpdateFill(value(), i, func(p map[string]any) {
-			next := ble.ReadGradient(p)
-			next.Rotation = v
-			ble.WriteGradient(p, next)
-		}))
-	})
-	ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
-		components.Text("Angle").Style(style.Grow(1))
-		components.NumberInput(angle, 0, 360, 15).Key("gradient-angle-" + key).Style(style.Width(88)).Label("Gradient angle")
-	})
-	ui.DynamicOn(live(func() int { return len(gradientStops(paint())) }), func(n int) {
-		for k := range n {
-			a.stopRow(e, key, value, i, k, n, paint, edit, typed)
-		}
-	})
-	components.Button("Add stop", components.ButtonSecondary).Style(style.Width(style.Fill)).OnClick(func() {
-		stops := gradientStops(paint())
-		edit("Add gradient stop", ble.UpdateFill(value(), i, func(p map[string]any) {
-			list, _ := p["colors"].([]any)
-			color := any("#FFFFFF")
-			if n := len(stops); n > 0 {
-				color = stops[n-1]["color"]
-			}
-			p["colors"] = append(list, map[string]any{"color": color, "position": 0.5})
-		}))
-	})
-}
-
-func (a *editorApp) stopRow(e *ble.Expanded, key string, value func() any, i, k, n int, paint func() map[string]any, edit, typed func(string, any)) {
-	stop := func() map[string]any {
-		if stops := gradientStops(paint()); k < len(stops) {
-			return stops[k]
-		}
-		return nil
-	}
-	setStop := func(change func(stop map[string]any)) any {
-		return ble.UpdateFill(value(), i, func(p map[string]any) {
-			list, _ := p["colors"].([]any)
-			change(list[k].(map[string]any))
-		})
-	}
-	position := bound(func() float64 { v, _ := ble.Number(stop()["position"]); return v }, func(v float64) {
-		typed("Move gradient stop", setStop(func(stop map[string]any) { stop["position"] = v }))
-	})
-	ui.Row().Key(fmt.Sprintf("stop-%s-%d", key, k)).Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center)).Children(func() {
-		a.paintColorField(e, fmt.Sprintf("stop-color-%s-%d", key, k), fmt.Sprintf("Stop %d", k+1), func() any { return stop()["color"] }, func(v any) {
-			edit("Set gradient stop color", setStop(func(stop map[string]any) { stop["color"] = v }))
-		})
-		components.NumberInput(position, 0, 1, 0.05).Key(fmt.Sprintf("stop-pos-%s-%d", key, k)).Style(style.Width(72)).Label(fmt.Sprintf("Stop %d position", k+1))
-		components.IconButton(lucide.X(), fmt.Sprintf("Remove stop %d", k+1), components.IconButtonCompact).Disabled(n <= 2).OnClick(func() {
-			edit("Remove gradient stop", ble.UpdateFill(value(), i, func(p map[string]any) {
-				list, _ := p["colors"].([]any)
-				p["colors"] = append(list[:k:k], list[k+1:]...)
-			}))
-		})
-	})
-}
-
-// meshDetail edits a mesh gradient: its grid size and each vertex's colour.
-// Vertices are moved on the canvas.
-func (a *editorApp) meshDetail(e *ble.Expanded, key string, value func() any, i int, paint func() map[string]any, edit func(string, any)) {
-	resize := func(columns, rows int) {
-		edit("Resize mesh gradient", ble.UpdateFill(value(), i, func(p map[string]any) { ble.ResizeMesh(p, columns, rows) }))
-	}
-	columns := bound(func() float64 { return float64(ble.ReadMesh(paint()).Columns) }, func(v float64) { resize(int(v), ble.ReadMesh(paint()).Rows) })
-	rows := bound(func() float64 { return float64(ble.ReadMesh(paint()).Rows) }, func(v float64) { resize(ble.ReadMesh(paint()).Columns, int(v)) })
-	ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
-		components.Text("Columns").Style(style.Grow(1))
-		components.NumberInput(columns, 2, meshGridMax, 1).Key("mesh-columns-" + key).Style(style.Width(72)).Label("Mesh columns")
-	})
-	ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
-		components.Text("Rows").Style(style.Grow(1))
-		components.NumberInput(rows, 2, meshGridMax, 1).Key("mesh-rows-" + key).Style(style.Width(72)).Label("Mesh rows")
-	})
-	vertices := func() []any { m := paint(); return ble.MeshColors(m, ble.ReadMesh(m)) }
-	ui.DynamicOn(live(func() [2]int { spec := ble.ReadMesh(paint()); return [2]int{spec.Columns, spec.Rows} }), func(grid [2]int) {
-		for k := range vertices() {
-			label := fmt.Sprintf("Vertex %d, %d", k%grid[0]+1, k/grid[0]+1)
-			a.paintColorField(e, fmt.Sprintf("mesh-color-%s-%d", key, k), label, func() any { return vertices()[k] }, func(v any) {
-				edit("Set mesh vertex color", ble.UpdateFill(value(), i, func(p map[string]any) { ble.SetMeshColor(p, k, v) }))
-			})
-		}
-	})
-}
-
-func (a *editorApp) imageDetail(e *ble.Expanded, key string, value func() any, i int, paint func() map[string]any, edit, typed func(string, any)) {
-	s := a.cv
-	url := bound(func() string { u, _ := paint()["url"].(string); return u }, func(v string) {
-		typed("Set image", ble.UpdateFill(value(), i, func(p map[string]any) { p["url"] = v }))
-	})
-	ui.TextInput(url).Placeholder("Image path").Key("image-url-" + key).Label("Image path").Style(style.Width(style.Fill))
-	components.Button("Choose image…", components.ButtonSecondary).Style(style.Width(style.Fill)).OnClick(func() {
-		go func() {
-			defer errorreport.RecoverAndRepanicWithTags("editorApp.imageDetail", "editor")
-			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Choose image", Filters: []mygo.FileFilter{{Name: "Images", Extensions: []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}}}})
-			if err != nil || len(paths) == 0 {
-				return
-			}
-			update(a.win, func() {
-				if err := s.setFillImage(a.fresh(e), i, paths[0]); err != nil {
-					reportError(err)
-				}
-			})
-		}()
-	})
-	mode := bound(func() string {
-		if m, _ := paint()["mode"].(string); m != "" {
-			return m
-		}
-		return "cover"
-	}, func(v string) {
-		edit("Set image fit", ble.UpdateFill(value(), i, func(p map[string]any) { p["mode"] = v }))
-	})
-	ui.Select(mode, []string{"cover", "contain", "stretch"}).Key("image-mode-" + key).Label("Image fit").Style(style.Width(style.Fill))
-	type cropState struct{ cropped, active bool }
-	ui.DynamicOn(live(func() cropState { _, cropped := paint()["transform"]; return cropState{cropped, s.crop.active()} }), func(st cropState) {
-		if st.active {
-			components.Text("Drag the image to move it, or a corner to scale it.").Style(style.TextColor(appPalette().muted))
-			components.Button("Done", components.ButtonPrimary).Style(style.Width(style.Fill)).OnClick(func() { s.crop.on = false })
-		} else {
-			components.Button("Crop", components.ButtonSecondary).Style(style.Width(style.Fill)).OnClick(func() { s.crop.on = true })
-		}
-		if st.cropped {
-			components.Button("Reset crop", components.ButtonGhost).Style(style.Width(style.Fill)).OnClick(func() {
-				edit("Reset crop", ble.UpdateFill(value(), i, func(p map[string]any) { delete(p, "transform") }))
-			})
-		}
-	})
-}
-
-// setFillImage points image fill i at a file, stored with the document.
-func (s *canvas) setFillImage(e *ble.Expanded, i int, src string) error {
-	url, _, err := s.StoreImageFile(src)
-	if err != nil {
-		return err
-	}
-	s.setFill(e, "Set image", ble.UpdateFill(e.Node.Value("fill"), i, func(p map[string]any) {
-		p["url"] = url
-		delete(p, "transform")
-	}))
-	return nil
-}
-
-// paintColorField edits a colour value that may be bound to a token, in the
-// same way as the inspector's other colour fields.
-// Typing merges into one undo step; binding and unlinking are steps of their own.
-func (a *editorApp) paintColorField(e *ble.Expanded, key, label string, raw func() any, set func(any)) {
-	ui.Column().Key(key).Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-		a.colorRow(e, key, label, raw, set, nil, nil)
-	})
 }

@@ -1,6 +1,6 @@
 package editor
 
-// selection_colors.go: the inspector's Selection colors section. It lists each
+// selection_colors.go: the inspector's Selection colours section. It lists each
 // distinct colour used inside the selected layers, with how many places use it,
 // and recolours or rebinds every one of those places in a single undo step.
 
@@ -235,7 +235,7 @@ func (a *editorApp) selectionColorsSection(sel []*ble.Expanded) {
 			}
 			return colorGroup{}, false
 		}
-		inspectorSectionSummary("Selection colors", strconv.Itoa(len(groups())), func() {
+		sectionWith("Selection colours", sectionOptions{summary: strconv.Itoa(len(groups())), list: true}, func() {
 			ui.ScrollView().Key("selection-colors").Style(style.Width(style.Fill), style.MaxHeight(240), style.Gap(8)).Children(func() {
 				for _, g := range groups() {
 					id := g.uses[0].id
@@ -260,11 +260,11 @@ func (a *editorApp) selectionColorsSection(sel []*ble.Expanded) {
 								hex := colorHex(c)
 								a.showError(s.recolor("Set colors", uses(), func(colorUse) any { return hex }))
 							})
-							ui.ColorWell(col).Key("well").Label(live(func() string { g, _ := group(id); return "Recolor " + colorHex(g.color) })).Style(style.Width(18), style.Height(18))
+							ui.ColorWell(col).Key("well").Label(live(func() string { g, _ := group(id); return "Recolor " + colorHex(g.color) })).Style(style.Width(18), style.Height(18), style.Padding(0), style.Overflow(style.Clip), style.AlignSelf(style.Center))
 							ui.Text(live(func() string { g, _ := group(id); return colorHex(g.color) })).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 						}
 						components.Text(strconv.Itoa(len(g.uses))).Label(fmt.Sprintf("%d uses", len(g.uses))).Style(style.FontSize(12), style.TextColor(p.muted))
-						tokenControls(s.Doc, cell, label, "color", token != "", false,
+						tokenControls(s.Doc, cell, label, "color", token != "",
 							func(ref string) { a.showError(s.recolor("Bind colors", uses(), func(colorUse) any { return ref })) },
 							func() { a.showError(s.recolor("Unlink colors", uses(), s.literalColor)) })
 					})

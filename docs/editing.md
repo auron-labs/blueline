@@ -113,11 +113,11 @@ Press ⌘F (Ctrl+F on Windows and Linux), or choose **Edit > Find…**, to searc
 
 ### Preview another theme
 
-With nothing selected, **Theme** in **Properties** changes the mode the whole design shows. Select a top-level frame, or anything inside one, to show just that frame in another mode; **Same as design** or the reset button returns it. Neither choice is saved or added to undo. Exports and agent screenshots of the open design show what the canvas shows.
+With nothing selected, **Theme** in **Properties** changes the mode the whole design shows. Select a top-level frame, or anything inside one, and use **Mode** under **Appearance** to show just that frame in another mode; **Same as design** or the reset button returns it. Neither choice is saved or added to undo. Exports and agent screenshots of the open design show what the canvas shows.
 
 ### Selection colours
 
-When a selection uses several colours, **Selection colors** lists each colour once, with the number of places it is used. A selected container counts everything it holds, including instances.
+When a selection uses several colours, **Selection colours** lists each colour once, with the number of places it is used. The section starts folded. A selected container counts everything it holds, including instances.
 
 Change a colour there and every use changes together, as one undo step. A colour bound to a token is listed by token. It stays bound until you detach it or choose another token from its menu.
 
@@ -144,7 +144,7 @@ Select two or more rectangles, ellipses (including arcs and rings), polygons or 
 
 ### Outline stroke
 
-**Outline stroke** turns a shape's stroke into a filled path above it. Find it in the Stroke section, or in Edit > Outline Stroke.
+**Outline stroke** turns a shape's stroke into a filled path above it. Find it in the Stroke section of Properties, or in Edit > Outline Stroke.
 
 The new path uses the stroke's width, cap and join. For rectangles it also uses the stroke's inside, centre or outside alignment. A stroke colour bound to a token becomes a fill bound to the same token.
 
@@ -180,24 +180,33 @@ Blueline works in one window. The sidebar down its left edge holds **Home**, the
 
 Click an inspector section's header to fold or unfold it. Export, import and present are at the bottom of the inspector. See [Export and present](export.md).
 
-In **Properties**, a filled field is one you can edit. A field with a hexagon and an outline is set by a token and locked: click it to choose another token, **Detach** it to keep its current value, or **Go to token** to open the design system that defines it. A muted field with a lock is set by auto layout, such as the position of a layer it places or the size of a layer that fills its space. With nothing selected, Properties shows the design's system, imports and theme.
+## Layer properties
+
+Select a layer to edit it in **Properties**. The top of the panel has its name, the eye that hides or shows it, and **…**, which groups, duplicates, deletes or makes a component of the selection and selects a parent layer. The sections below follow:
+
+- **Layout**: position, rotation, size and auto layout. Choose Fixed, Hug or Fill inside **W** and **H**. A frame or group with auto layout has a grid that places its children, **Gap** (with Packed, Between or Around) and **Padding**, set for all sides or one side at a time. A layer placed by auto layout takes its position from its parent; **Ignore auto layout** lets you place it yourself.
+- **Appearance**: opacity, corner radius, the frame's mode and **Clip content**.
+- **Fill** and **Stroke**: **+** adds one. Each row shows or hides, and removes, its paint. Choose the row to open its choices beside the panel: a fill's type (solid, gradient, image or mesh), its blend mode and opacity, or a searchable list of colour tokens.
+- **Effects**, **Metadata** and **Export**: **+** adds the first entry.
+
+A field with a hexagon is set by a token: click it to choose another token, **Detach** it to keep its current value, or **Go to token** to open the design system that defines it. A bound fill or stroke offers them in the choices beside the panel. With nothing selected, Properties shows the design's system, imports and theme.
 
 ## Components
 
 A component is a reusable layer. Places where you use it are instances, and they stay linked to the source.
 
-1. Draw and select a layer, then choose **Create component** in its inspector.
+1. Draw and select a layer, then choose **Create component** from **…** at the top of the inspector.
 2. Open **Assets** and click a component under **Components** to insert an instance, or drag it onto the canvas. **+** beside the search also makes a component of the selection.
 3. Edit the source to update every linked instance.
 
-Edits made to an instance become overrides on that instance only. **Detach instance** makes an independent copy.
+Edits made to an instance become overrides on that instance only. **Overrides** in the instance's properties lists each one; reset them one at a time, or with **Reset all overrides**. The component's name under the instance's name goes to the source, and **Detach instance** under **…** makes an independent copy.
 
 ### Slots
 
 A slot is a flexible region inside a component where each instance can hold its own content.
 
 1. In the component's source, select an empty frame.
-2. Choose **Make slot** at the top of the inspector. The frame is hatched on the canvas. The hatching does not appear in exports.
+2. Under **Slot** in the inspector, choose **Make slot**. The frame is hatched on the canvas. The hatching does not appear in exports.
 3. Use **+** beside **Slot** to pick suggested components from this file and from attached libraries. Use × to drop one.
 4. Choose **Remove slot** to turn the slot back into a plain frame.
 
@@ -213,7 +222,7 @@ To use them as a linked library instead, choose **Add starter library** under **
 
 A design can carry metadata: text entries, each a name and a value, such as `route` = `/login`. With nothing selected, the **Properties** tab of the right sidebar has a **Metadata** box where you add, edit and remove entries. Agents see a design's metadata in `list_designs` and `get_app_state`.
 
-Layers carry metadata too, with the same entries plus who set each one, a person or an agent. Select a layer and use **Metadata** in Properties; keys are lowercase and unique per layer. Agents read layer metadata in `get_app_state` and the agent export, and set it with `set_metadata` and a `nodeId`.
+Layers carry metadata too, with the same entries plus who set each one, a person or an agent. Select a layer and use **Metadata** in Properties (**+** adds the first entry); keys are lowercase and unique per layer. Agents read layer metadata in `get_app_state` and the agent export, and set it with `set_metadata` and a `nodeId`.
 
 Taking a screenshot of a page in the browser adds the page's address as the `url` entry, replacing any earlier value.
 

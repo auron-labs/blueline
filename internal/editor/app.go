@@ -9,7 +9,6 @@ import (
 	"blueline/internal/markup"
 	"blueline/internal/render"
 	"blueline/internal/session"
-	"fmt"
 	"maps"
 	"math"
 	"os"
@@ -60,7 +59,8 @@ type editorApp struct {
 	metadataKey          string // the entry being added in the Metadata section
 	layerMetaKey         string // the entry being added to the selected layer's metadata
 	layerMetaValue       string
-	layerMetaFocus       int // bumped to focus the new-entry key field
+	layerMetaFocus       int    // bumped to focus the new-entry key field
+	layerMetaAdding      string // the layer whose empty Metadata section shows the new-entry row
 	metadataValue        string
 	systemDialog         systemDocumentDialog
 	systemError          string
@@ -77,6 +77,9 @@ type editorApp struct {
 	multiEdit            multiEditState
 	exportFormat         string // inspector export choices, kept while the selection changes
 	exportScale          string
+	exportOpen           bool                // the Export section shows its choices
+	paint                paintTarget         // whose paint choices show beside the inspector
+	paintQuery           string              // the colour token search of those choices
 	onExportLayer        func(*ble.Expanded) // replaces the save dialog, for tests
 	implementation       implementationState
 	implementationReport implementationReport
@@ -1312,7 +1315,9 @@ func (a *editorApp) propertiesKey() propertiesKey {
 	}
 	var paths, kinds []string
 	for _, e := range s.SelectionNodes() {
-		paths, kinds = append(paths, e.Path()), append(kinds, e.Node.Type)
+		// The header is built from what the layer is, not just its type.
+		kind := e.Node.Type + strconv.FormatBool(e.Node.Reusable()) + strconv.FormatBool(e.Ref != nil)
+		paths, kinds = append(paths, e.Path()), append(kinds, kind)
 	}
 	return propertiesKey{layers: strings.Join(paths, "\x00"), kinds: strings.Join(kinds, "\x00")}
 }
@@ -1322,28 +1327,32 @@ func (a *editorApp) propertiesKey() propertiesKey {
 func (a *editorApp) propertiesPanel() {
 	s := a.cv
 	ui.DynamicOn(live(a.propertiesKey), func(propertiesKey) {
+		// Paint choices belong to the layer they were opened on.
+		if sel := s.SelectionNodes(); len(sel) != 1 || sel[0].Path() != a.paint.path {
+			a.paint = paintTarget{}
+		}
 		if n := s.SelectedSection(); n != nil {
 			a.sectionInspector(n)
 			return
 		}
-		a.implementationSection()
+		a.layerMetaAdding = ""
 		sel := s.SelectionNodes()
-		switch len(sel) {
-		case 0:
+		if len(sel) == 0 {
 			a.designSummary()
 			a.designThemeSection()
 			components.Text("Select a layer to edit its properties.").Style(style.TextColor(appPalette().muted))
 			a.docInspector()
-		case 1:
-			a.nodeInspector(sel[0])
-		default:
-			components.Text(fmt.Sprintf("%d layers selected", len(sel)))
-			a.multiInspector(sel)
-			a.multiActions()
+			return
 		}
-		if len(sel) > 0 {
-			a.exportSection(sel)
-		}
+		// Sections end in a hairline and follow each other without a gap.
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
+			if len(sel) == 1 {
+				a.nodeInspector(sel[0])
+			} else {
+				a.multiInspector(sel)
+			}
+			a.exportSection()
+		})
 	})
 }
 
@@ -1433,14 +1442,6 @@ func (a *editorApp) saveLibrary() {
 	}()
 }
 
-func (a *editorApp) multiActions() {
-	s := a.cv
-	components.Button("Group (⌘G)", components.ButtonSecondary).OnClick(s.groupSelection)
-	components.Button("Create component", components.ButtonSecondary).OnClick(s.createComponent)
-	components.Button("Duplicate (⌘D)", components.ButtonSecondary).OnClick(s.duplicate)
-	components.Button("Delete", components.ButtonSecondary).OnClick(s.deleteSelection)
-}
-
 func propStr(s *session.Session, e *ble.Expanded, key string) string {
 	v, ok := s.Doc.EvalStr(e.Node, key, s.Doc.ThemeAt(e))
 	if !ok {
@@ -1480,130 +1481,6 @@ func (a *editorApp) strField(e *ble.Expanded, key, label string) {
 
 func (a *editorApp) colorField(e *ble.Expanded, key, label string) {
 	a.inspectorField(e, key, label, "color", 0, 0)
-}
-
-func (a *editorApp) nodeInspector(e *ble.Expanded) {
-	s := a.cv
-	n := e.Node
-	cur := a.current(e)
-
-	a.layerHeader(e)
-	a.fieldLegend()
-	a.alignmentSection()
-
-	if ref, path := s.RefOwner(e); ref != nil {
-		components.Text("◇ Instance of " + ref.Str("ref"))
-		if path != "" {
-			components.Text("Descendant " + path + " — edits write overrides")
-		}
-	}
-	a.slotSection(e)
-
-	if n.Type == "icon" {
-		a.iconPicker(e)
-	}
-
-	a.frameThemeSection([]*ble.Expanded{e})
-	a.positionSection(e)
-	a.autoLayoutSection(e)
-	a.fillStrokeSection(e)
-	a.layerMetadataSection(e)
-	a.effectsSection(e)
-	a.appearanceSection(e)
-	if len(e.Children) > 0 {
-		a.selectionColorsSection([]*ble.Expanded{e})
-	}
-
-	if n.Type == "text" || n.Type == "note" {
-		inspectorSection("Typography", func() {
-			a.strField(e, "content", "Content")
-			a.inspectorField(e, "fontFamily", "Font", "font", 0, 0)
-			a.missingFontNote(e)
-			ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-				a.numField(e, "fontSize", "Size", 1, 400)
-				a.numField(e, "fontWeight", "Weight", 1, 1000)
-			})
-			ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-				a.numField(e, "lineHeight", "Line", 0, 10)
-				a.numField(e, "letterSpacing", "Spacing", -20, 100)
-			})
-			if n.Type == "note" {
-				a.colorField(e, "fill", "Color")
-			}
-			a.strField(e, "fontStyle", "Style")
-			a.selectField(e, "textAlign", "Align", "left", []string{"left", "center", "right", "justify"})
-			a.selectField(e, "textGrowth", "Resize", "auto", []string{"auto", "fixed-width", "fixed-width-height"})
-		})
-	}
-	if n.Type == "note" {
-		a.colorField(e, "color", "Note color")
-	}
-	if n.Type == "polygon" {
-		fieldRow(func() { a.numField(e, "polygonCount", "Sides", 3, 24) })
-	}
-	if n.Type == "path" {
-		components.Button("Edit points", components.ButtonSecondary).OnClick(func() { s.enterPathEdit(e) })
-	}
-
-	// browser node: persisted live-page state + live window
-	if n.Type == "browser" {
-		components.Text("Browser").Style(style.FontWeight(500))
-		a.strField(e, "url", "URL")
-		fieldRow(func() { a.numField(e, "zoom", "Zoom", 0.25, 4) })
-		ui.Row().Style(style.Gap(4)).Children(func() {
-			for _, d := range [][3]float64{{1280, 800, 0}, {768, 1024, 0}, {390, 844, 0}} {
-				label := map[float64]string{1280: "Desktop", 768: "Tablet", 390: "Phone"}[d[0]]
-				w, h := d[0], d[1]
-				components.Button(label, components.ButtonSecondary).Key("dev-" + label).OnClick(func() {
-					s.SetBrowserDevice(cur(), w, h)
-				})
-			}
-		})
-		components.Button("Open live view", components.ButtonSecondary).OnClick(func() {
-			s.OpenBrowserWindow(cur())
-		})
-		ui.Show(live(func() bool { return s.BrowserPage(cur()) != nil }), func() {
-			components.Button("Import page as layers", components.ButtonSecondary).OnClick(func() {
-				if e := cur(); e != nil {
-					a.importNodePage(s.BrowserPage(e), e)
-				}
-			})
-			ui.Text(live(func() string {
-				if p := s.BrowserPage(cur()); p != nil {
-					return "Live: " + p.URL()
-				}
-				return ""
-			}))
-		})
-	}
-
-	// script node: typed inputs, errors, convert
-	if n.Type == "script" {
-		components.Text("Script").Style(style.FontWeight(500))
-		a.strField(e, "scriptUri", "File")
-		ui.DynamicOn(live(func() string { return a.scriptSignature(cur()) }), func(string) { a.scriptInputs(cur) })
-		components.Button("Convert to layers", components.ButtonSecondary).OnClick(func() {
-			if err := s.WS.ConvertScript(cur().Node, s.Measurer()); err != nil {
-				s.Status = err.Error()
-			}
-		})
-	}
-
-	inspectorSection("Actions", func() {
-		if n.Type != "frame" && n.Type != "group" {
-			clip := bound(func() bool { return cur().Node.BoolOr("clip", false) }, func(v bool) {
-				e := cur()
-				a.showError(s.editProps("Set clip", e, func() { s.setProp(e, "clip", v) }))
-			})
-			ui.Checkbox(clip, "Clip content")
-		}
-		enabled := bound(func() bool { return cur().Node.BoolOr("enabled", true) }, func(v bool) {
-			e := cur()
-			a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", v) }))
-		})
-		ui.Checkbox(enabled, "Visible")
-		a.multiActions()
-	})
 }
 
 // scriptSignature is what a script node's input fields are built from: the

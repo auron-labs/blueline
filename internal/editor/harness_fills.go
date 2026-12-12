@@ -136,6 +136,7 @@ func HarnessFills(fixtures string) (view func(), cleanup func(), err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	a.paint = paintTarget{path: harnessFillsNode, property: "fill"}
 	return inWindow(a.view), cleanup, nil
 }
 
@@ -153,7 +154,7 @@ func HarnessFillsDragged(fixtures string) (view func(), cleanup func(), err erro
 }
 
 // HarnessImageCrop builds the crop fixture with cropping enabled on the
-// image.
+// image and the image's choices showing.
 func HarnessImageCrop(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessCropDocument, func(cv *canvas) {
 		focusHarnessFill(cv, harnessCropNode, 0)
@@ -162,6 +163,7 @@ func HarnessImageCrop(fixtures string) (view func(), cleanup func(), err error) 
 	if err != nil {
 		return nil, nil, err
 	}
+	a.paint = paintTarget{path: harnessCropNode, property: "fill"}
 	return inWindow(a.view), cleanup, nil
 }
 
@@ -176,5 +178,6 @@ func HarnessImageCropDragged(fixtures string) (view func(), cleanup func(), err 
 	if err != nil {
 		return nil, nil, err
 	}
+	a.paint = paintTarget{path: harnessCropNode, property: "fill"}
 	return inWindow(a.view), cleanup, nil
 }

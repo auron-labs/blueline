@@ -19,6 +19,7 @@ import (
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
@@ -206,58 +207,95 @@ func (a *editorApp) pollImplementation() {
 	ui.OnCleanup(func() { cancel() })
 }
 
-func (a *editorApp) implementationSection() {
-	rebuilt(func() {
-		a.refreshImplementation()
-		project := a.activeProject()
-		if project == nil || a.doc.Path() == "" {
+// implementationStanding is how the selected layer stands against the code.
+// shown is false for a layer that cannot be marked, and in a project that does
+// not track implementation.
+type implementationStanding struct {
+	shown, linked bool
+	node, label   string
+	detail        string // what changed, while the design and code differ
+}
+
+func (a *editorApp) implementationStanding(e *ble.Expanded) implementationStanding {
+	a.refreshImplementation()
+	project := a.activeProject()
+	if project == nil || a.doc.Path() == "" {
+		return implementationStanding{}
+	}
+	st := &a.implementation
+	node := a.cv.DocNode(a.fresh(e))
+	if !st.file.Enabled || st.design == "" || node == nil {
+		return implementationStanding{}
+	}
+	if _, err := implementation.Linkable(a.cv.Doc, node.ID); err != nil {
+		return implementationStanding{}
+	}
+	out := implementationStanding{shown: true, node: node.ID, label: "Not implemented"}
+	if _, out.linked = st.file.Find(st.design, node.ID); !out.linked {
+		return out
+	}
+	check := st.checks[node.ID]
+	switch check.Status {
+	case implementation.InSync:
+		out.label = "Implemented"
+		return out
+	case implementation.DesignAhead:
+		out.label = "Design changed"
+	case implementation.Unverified:
+		out.label = "Code changed"
+	case implementation.DesignMissing:
+		out.label = "Design missing"
+	}
+	out.detail = implementationStatusText(check, st.details[node.ID])
+	return out
+}
+
+// implementationStatus is the layer's standing in its header, with the actions
+// on the link to the code as its menu.
+func (a *editorApp) implementationStatus(e *ble.Expanded) {
+	p := appPalette()
+	ui.DynamicOn(live(func() implementationStanding { return a.implementationStanding(e) }), func(standing implementationStanding) {
+		if !standing.shown {
 			return
 		}
-		st := &a.implementation
-		if !st.file.Enabled || st.design == "" {
-			return
+		icon := lucide.CircleAlert()
+		switch {
+		case !standing.linked:
+			icon = lucide.CircleDashed()
+		case standing.detail == "":
+			icon = lucide.CircleCheck()
 		}
-		selected := a.cv.SelectionNodes()
-		if len(selected) != 1 {
-			return
-		}
-		if node := a.cv.DocNode(selected[0]); node != nil {
-			if _, err := implementation.Linkable(a.cv.Doc, node.ID); err == nil {
-				components.Text("Implementation").Style(s.FontSize(11), s.TextColor(appPalette().muted))
-				a.implementationNode(node)
+		status := components.Button("", components.ButtonGhost).Key("implementation-status").Label(standing.label).Style(s.Height(22), s.Padding(0, 4), s.NoShrink(true))
+		status.Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				components.Icon(icon).Style(s.Width(13), s.Height(13), s.TextColor(p.muted))
+				components.Text(standing.label).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true))
+			})
+		})
+		status.PopoverMenuButton(func(m *ui.Menu) {
+			m.Item("Mark implemented").OnClick(act(func() { a.markImplemented(standing.node, !standing.linked) }))
+			if !standing.linked {
+				return
 			}
-		}
+			m.Item("Change code files…").OnClick(act(func() { a.markImplemented(standing.node, true) }))
+			m.Item("Remove link").OnClick(act(func() { a.unlinkImplementation(standing.node) }))
+		})
 	})
 }
 
-func (a *editorApp) implementationNode(node *ble.Node) {
-	p := appPalette()
-	st := &a.implementation
-	link, linked := st.file.Find(st.design, node.ID)
-	status := "Not implemented"
-	if linked {
-		status = implementationStatusText(st.checks[node.ID], st.details[node.ID])
-	}
-	components.Text(status).Style(s.FontSize(11), s.TextColor(p.muted))
-	ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
-		mark := components.Button("Mark implemented", components.ButtonSecondary).Key("implementation-mark").Style(s.Padding(0, 8), s.Height(24))
-		mark.OnClick(func() {
-			a.markImplemented(node.ID, !linked)
-		})
-		if !linked {
-			return
-		}
-		change := components.Button("Change code files…", components.ButtonSecondary).Key("implementation-change").Style(s.Padding(0, 8), s.Height(24))
-		change.OnClick(func() {
-			a.markImplemented(node.ID, true)
-		})
-		remove := components.Button("Remove link", components.ButtonSecondary).Key("implementation-remove").Style(s.Padding(0, 8), s.Height(24))
-		remove.OnClick(func() {
-			_, err := implementation.Unlink(st.root, st.design, link.Node)
-			st.stale = true
-			a.showError(err)
-		})
+// implementationDetail says what differs between the design and the code.
+func (a *editorApp) implementationDetail(e *ble.Expanded) {
+	detail := func() string { return a.implementationStanding(e).detail }
+	ui.Show(live(func() bool { return detail() != "" }), func() {
+		ui.Text(live(detail)).Style(s.FontSize(12), s.TextColor(appPalette().muted), s.Width(s.Fill))
 	})
+}
+
+func (a *editorApp) unlinkImplementation(nodeID string) {
+	st := &a.implementation
+	_, err := implementation.Unlink(st.root, st.design, nodeID)
+	st.stale = true
+	a.showError(err)
 }
 
 // markImplemented stamps the node with the current design and code. With

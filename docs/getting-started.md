@@ -46,7 +46,7 @@ Blueline saves as you work. A dot beside the design in the sidebar means changes
 A component is a reusable layer. Each place you use it is an instance, and instances stay linked to the source.
 
 1. Click the rectangle, then Shift-click the text, so both are selected.
-2. Press ⌘⌥K, or choose **Create component** in the inspector. Blueline groups the two layers into one component.
+2. Press ⌘⌥K, or choose **Create component** from **…** at the top of the inspector. Blueline groups the two layers into one component.
 3. Open the **Assets** tab. The button is listed under **Components**, in **This design**.
 4. Click it to insert an instance, and drag the instance to another spot on the canvas.
 
@@ -81,7 +81,7 @@ Your request and any attached files go to the model service of the agent you cho
 ## 6. Export and present
 
 1. Select the frame.
-2. In the inspector's **Export** section, keep **PNG** and **2x**, and choose **Export…**.
+2. In the inspector, choose **+** beside **Export**, keep **PNG** and **2x**, and choose **Export…**.
 3. Choose where to save the file.
 
 Open the PNG to see your screen as an image.

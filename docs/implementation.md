@@ -13,10 +13,10 @@ Turning it off hides everything but keeps the links you made, so turning it on l
 
 Only screens (the top-level layers of a design) and components can be marked, and a design system's tokens (see below).
 
-1. Open the design and select a screen or component. The inspector shows an **Implementation** section.
-2. Choose **Mark implemented**, then choose the code files that implement it.
+1. Open the design and select a screen or component. The top of the inspector shows its status, such as **Not implemented**.
+2. Choose the status, then **Mark implemented**, then choose the code files that implement it.
 
-Choose **Mark implemented** again after you update the code or the design, and Blueline notes that they match again. **Change code files…** picks a different set of files, and **Remove link** forgets the link.
+The same menu keeps a link current. Choose **Mark implemented** again after you update the code or the design, and Blueline notes that they match again. **Change code files…** picks a different set of files, and **Remove link** forgets the link.
 
 ## Statuses
 

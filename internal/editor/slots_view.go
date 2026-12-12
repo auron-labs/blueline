@@ -14,7 +14,24 @@ import (
 // empty frame, suggested components on a slot in the origin, and the
 // suggestions to insert on a slot in an instance.
 func (a *editorApp) slotSection(e *ble.Expanded) {
-	rebuilt(func() { a.slotBlock(a.fresh(e)) })
+	rebuilt(func() {
+		e := a.fresh(e)
+		if a.cv.hasSlotControls(e) {
+			propertySection("Slot", func() { a.slotBlock(e) })
+		}
+	})
+}
+
+// hasSlotControls reports whether slotBlock has anything to offer for e.
+func (s *canvas) hasSlotControls(e *ble.Expanded) bool {
+	if s.canMakeSlot(e) {
+		return true
+	}
+	if _, ok := session.SlotSuggestions(e); !ok {
+		return false
+	}
+	_, _, inInstance := s.slotTarget(e)
+	return inInstance || s.isOriginSlot(e)
 }
 
 func (a *editorApp) slotBlock(e *ble.Expanded) {
@@ -36,7 +53,6 @@ func (a *editorApp) slotBlock(e *ble.Expanded) {
 	}
 	if s.isOriginSlot(e) {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-			components.Text("Slot").Style(style.FontWeight(style.Bold))
 			components.Button("+", components.ButtonSecondary).Label("Choose suggested components").OnClick(func() {
 				a.slotPicking = !a.slotPicking
 			})
@@ -63,7 +79,7 @@ func (a *editorApp) slotBlock(e *ble.Expanded) {
 		return
 	}
 	if _, path, ok := s.slotTarget(e); ok {
-		components.Text("Slot · " + path).Style(style.FontWeight(style.Bold))
+		components.Text(path).Style(style.FontSize(12), style.TextColor(appPalette().muted))
 		for _, id := range suggested {
 			components.Button("◇ "+label(id), components.ButtonSecondary).OnClick(func() { s.insertIntoSlot(id) })
 		}

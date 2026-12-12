@@ -1,6 +1,6 @@
 package editor
 
-// theme_section.go: the Properties panel's Theme section, which changes how
+// theme_section.go: the Properties panel's mode rows, which change how
 // the canvas shows the whole design or one top-level frame. Neither choice is
 // part of the design.
 
@@ -46,7 +46,7 @@ func (a *editorApp) designThemes() {
 	}
 	inspectorSection("Theme", func() {
 		for _, axis := range slices.Sorted(maps.Keys(themes)) {
-			themeRow(axis, shown[axis], "", func(m *ui.Menu) {
+			themeRow(axis, shown[axis], "", false, func(m *ui.Menu) {
 				for _, mode := range themes[axis] {
 					m.Item(mode).Checked(mode == shown[axis]).OnClick(act(func() {
 						if s.Doc.ThemeOverride == nil {
@@ -102,6 +102,8 @@ func (a *editorApp) frameThemeSection(sel []*ble.Expanded) {
 	ui.DynamicOn(key, func(string) { a.frameThemes(current()) })
 }
 
+// frameThemes is one row for each axis, and a note with a reset while the frame
+// shows other modes than it would by itself.
 func (a *editorApp) frameThemes(sel []*ble.Expanded) {
 	s := a.cv
 	frame := selectedFrame(sel)
@@ -129,76 +131,85 @@ func (a *editorApp) frameThemes(sel []*ble.Expanded) {
 		}
 		replaced = append(replaced, shown[axis])
 	}
-	o := sectionOptions{}
-	if len(replaced) > 0 {
-		o.action = func() {
-			components.IconButton(lucide.RotateCcw(), "Reset theme", components.IconButtonCompact).
-				Style(style.TextColor(appPalette().muted)).OnClick(func() { show(nil) })
-		}
-	}
-	sectionWith("Theme", o, func() {
-		for _, axis := range slices.Sorted(maps.Keys(themes)) {
-			value, source := override[axis], ""
-			follow := "Same as design (" + shown[axis] + ")"
-			if saved[axis] != "" {
-				follow = "As saved (" + saved[axis] + ")"
-			}
-			switch {
-			case value != "":
-			case saved[axis] != "":
-				value, source = saved[axis], "saved on frame"
-			default:
-				value, source = shown[axis], "from design"
-			}
-			choose := func(mode string) {
-				next := maps.Clone(override)
-				if next == nil {
-					next = ble.Theme{}
-				}
-				if mode == "" {
-					delete(next, axis)
-				} else {
-					next[axis] = mode
-				}
-				show(next)
-			}
-			themeRow(axis, value, source, func(m *ui.Menu) {
-				m.Item(follow).Checked(override[axis] == "").OnClick(act(func() {
-					choose("")
-				}))
-				m.Separator()
-				for _, mode := range themes[axis] {
-					m.Item(mode).Checked(override[axis] == mode).OnClick(act(func() {
-						choose(mode)
-					}))
-				}
-			})
+	for _, axis := range slices.Sorted(maps.Keys(themes)) {
+		value, source := override[axis], ""
+		follow := "Same as design (" + shown[axis] + ")"
+		if saved[axis] != "" {
+			follow = "As saved (" + saved[axis] + ")"
 		}
 		switch {
-		case len(replaced) == 0:
-			themeNote("Only this frame and its contents.")
-		case replacesSaved:
-			themeNote("Overrides the saved " + strings.Join(replaced, ", ") + ". Reset to show it again.")
+		case value != "":
+		case saved[axis] != "":
+			value, source = saved[axis], "saved on frame"
 		default:
-			themeNote("Overrides the design's " + strings.Join(replaced, ", ") + ". Reset to follow the design again.")
+			value, source = shown[axis], "from design"
 		}
+		choose := func(mode string) {
+			next := maps.Clone(override)
+			if next == nil {
+				next = ble.Theme{}
+			}
+			if mode == "" {
+				delete(next, axis)
+			} else {
+				next[axis] = mode
+			}
+			show(next)
+		}
+		themeRow(axis, value, source, true, func(m *ui.Menu) {
+			m.Item(follow).Checked(override[axis] == "").OnClick(act(func() {
+				choose("")
+			}))
+			m.Separator()
+			for _, mode := range themes[axis] {
+				m.Item(mode).Checked(override[axis] == mode).OnClick(act(func() {
+					choose(mode)
+				}))
+			}
+		})
+	}
+	if len(replaced) == 0 {
+		return
+	}
+	note := "Overrides the design's " + strings.Join(replaced, ", ") + ". Reset to follow the design again."
+	if replacesSaved {
+		note = "Overrides the saved " + strings.Join(replaced, ", ") + ". Reset to show it again."
+	}
+	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() { themeNote(note) })
+		components.IconButton(lucide.RotateCcw(), "Reset theme", components.IconButtonCompact).
+			Style(style.TextColor(appPalette().muted)).OnClick(func() { show(nil) })
 	})
 }
 
 // themeRow is one axis: its name and a field showing the mode, with where the
-// mode comes from, that opens the choices.
-func themeRow(axis, mode, source string, choices func(*ui.Menu)) {
+// mode comes from, that opens the choices. The name stands beside the field or,
+// with inside, within it.
+func themeRow(axis, mode, source string, inside bool, choices func(*ui.Menu)) {
 	p := appPalette()
-	name := optionName(axis)
+	name := func() {
+		width := style.Of()
+		if !inside {
+			width = style.Of(style.Width(64), style.FontSize(13))
+		}
+		components.Text(optionName(axis)).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), width)
+	}
 	ui.Row().Key("theme-"+axis).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
-		components.Text(name).Style(style.FontSize(13), style.TextColor(p.muted), style.Width(64), style.SingleLine(true))
+		height := float32(cellHeight)
+		if !inside {
+			height = 28
+			name()
+		}
 		label := strings.TrimSpace("Theme " + axis + ": " + mode + " " + source)
 		open := ui.NewSignal(false)
-		field := components.Button("", components.ButtonGhost).Label(label).Style(style.Grow(1), style.MinWidth(0), style.Height(28), style.Padding(0, 8), style.Radius(6), style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.raised),
+		field := components.Button("", components.ButtonGhost).Label(label).Style(style.Grow(1), style.MinWidth(0), style.Height(height), style.Padding(0, 8), style.Radius(6), style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.raised),
 			style.When(open.Get, style.BorderColor(p.accent)))
 		field.PopoverMenuButton(choices, ui.PopoverMenuButtonOptions{Open: open})
 		field.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+				if inside {
+					name()
+				}
 				components.Text(mode).Style(style.FontSize(13), style.MinWidth(0), style.SingleLine(true))
 				if source != "" {
 					components.Text(source).Style(style.FontSize(12), style.TextColor(p.tertiary), style.SingleLine(true))

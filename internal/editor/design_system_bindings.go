@@ -75,12 +75,47 @@ type fieldMode struct {
 	name, text string
 }
 
+// propertyBinding reads and writes one property of a layer that a token can set.
+type propertyBinding struct {
+	raw    func() any
+	set    func(value any)
+	bind   func(ref string)
+	unlink func()
+}
+
+func (a *editorApp) propertyBinding(e *ble.Expanded, property, label string) propertyBinding {
+	s := a.cv
+	layer := func() *ble.Expanded { return a.fresh(e) }
+	return propertyBinding{
+		raw: func() any { return bindingValue(layer(), property) },
+		set: func(v any) {
+			s.WS.Coalesce("prop:" + property + ":" + e.Path())
+			a.showError(s.editProps("Set "+label, layer(), func() { s.setBindingValue(layer(), property, v) }))
+		},
+		bind:   func(ref string) { a.showError(s.bindProperty(layer(), property, ref)) },
+		unlink: func() { a.showError(s.unlinkProperty(layer(), property)) },
+	}
+}
+
+// cellTrailing is a control of its own that ends a field's cell.
+type cellTrailing struct {
+	build func()
+}
+
 // inspectorField keeps bound values read-only until the user explicitly unlinks.
 func (a *editorApp) inspectorField(e *ble.Expanded, property, label, kind string, lo, hi float64) {
+	a.fieldWith(e, property, label, kind, numberOptions{Lo: lo, Hi: hi}, cellTrailing{})
+}
+
+// fieldWith is inspectorField with the numeric cell's options and a control
+// that ends the cell.
+func (a *editorApp) fieldWith(e *ble.Expanded, property, label, kind string, o numberOptions, trailing cellTrailing) {
 	s := a.cv
 	layer := func() *ble.Expanded { return a.fresh(e) }
 	tokenKind := ble.PropertyTokenType(property)
-	raw := func() any { return bindingValue(layer(), property) }
+	b := a.propertyBinding(e, property, label)
+	raw, bind, unlink := b.raw, b.bind, b.unlink
+	commit := b.set
 	resolved := func() (any, error) { return s.Doc.Eval(raw(), s.Doc.ThemeAt(layer())) }
 	text := func() string {
 		value, err := resolved()
@@ -92,17 +127,12 @@ func (a *editorApp) inspectorField(e *ble.Expanded, property, label, kind string
 		}
 		return fmt.Sprint(value)
 	}
-	commit := func(v any) {
-		s.WS.Coalesce("prop:" + property + ":" + e.Path())
-		a.showError(s.editProps("Set "+label, layer(), func() { s.setBindingValue(layer(), property, v) }))
-	}
-	bind := func(ref string) { a.showError(s.bindProperty(layer(), property, ref)) }
-	unlink := func() { a.showError(s.unlinkProperty(layer(), property)) }
 	key := "field-" + e.Path() + "-" + property
 	if kind == "color" {
 		a.colorRow(e, key, label, raw, commit, bind, unlink)
 		return
 	}
+	numeric := kind == "number" || kind == "percent"
 	mode := func() fieldMode {
 		name, bound := ble.VarName(raw())
 		if !bound || tokenKind == "" {
@@ -112,28 +142,32 @@ func (a *editorApp) inspectorField(e *ble.Expanded, property, label, kind string
 	}
 	ui.DynamicOn(live(mode), func(m fieldMode) {
 		if m.bound {
-			cell := a.tokenCell(key, label, m.name, tokenKind, m.text, cellHeight, func() { cellLabel(label) }, nil, bind, unlink)
-			if kind == "number" || kind == "percent" {
-				cell.Style(mygostyle.Width(0), mygostyle.Grow(1))
-			} else {
-				cell.Style(mygostyle.Width(mygostyle.Fill))
+			cell := func() ui.Element {
+				return a.tokenCell(key, label, m.name, tokenKind, m.text, cellHeight, func() { cellLabel(label) }, nil, bind, unlink)
 			}
+			width := mygostyle.Of(mygostyle.Width(mygostyle.Fill))
+			if numeric {
+				width = mygostyle.Of(mygostyle.Width(0), mygostyle.Grow(1))
+			}
+			if trailing.build == nil {
+				cell().Style(width)
+				return
+			}
+			inspectorCell(key+"-row", cellHeight).Style(width, mygostyle.Padding(0, 6, 0, 0), mygostyle.Gap(4)).Children(func() {
+				cell().Style(mygostyle.Grow(1), mygostyle.Height(cellHeight-2), mygostyle.Padding(0, 0, 0, 7))
+				trailing.build()
+			})
 			return
 		}
-		var after func(cell ui.Element)
-		if tokenKind != "" {
-			after = func(cell ui.Element) {
-				tokenControls(s.Doc, cell, label, tokenKind, false, false, bind, unlink)
-			}
-		}
-		if kind == "number" || kind == "percent" {
-			suffix, scale := "", 1.0
+		if numeric {
+			scale := 1.0
 			switch {
 			case kind == "percent":
-				suffix, scale = "%", 100
+				o.Suffix, scale = "%", 100
 			case property == "rotation":
-				suffix = "°"
+				o.Suffix = "°"
 			}
+			o.Step, o.Bindable = 1, tokenKind != ""
 			number := func() float64 {
 				value, _ := resolved()
 				if v, ok := s.computedNumber(layer(), property, value); ok {
@@ -145,7 +179,19 @@ func (a *editorApp) inspectorField(e *ble.Expanded, property, label, kind string
 				}
 				return val * scale
 			}
-			numberCell(key, label, number, func(v float64) { commit(v / scale) }, numberOptions{Suffix: suffix, Lo: lo, Hi: hi, Step: 1}, after)
+			numberCell(key, label, number, func(v float64) { commit(v / scale) }, o, func(cell ui.Element) {
+				if tokenKind != "" {
+					// Over the label, so that it takes no width from the value
+					// and no press meant for it.
+					ui.Row().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(5), mygostyle.Left(4), mygostyle.Radius(4), mygostyle.Background(appPalette().raised),
+						mygostyle.Opacity(0), mygostyle.GroupHover(mygostyle.Opacity(1)), mygostyle.FocusWithin(mygostyle.Opacity(1))).Children(func() {
+						tokenControls(s.Doc, cell, label, tokenKind, false, bind, unlink)
+					})
+				}
+				if trailing.build != nil {
+					trailing.build()
+				}
+			})
 			return
 		}
 		cell := inspectorCell(key, cellHeight).Style(mygostyle.Width(mygostyle.Fill))
@@ -162,8 +208,8 @@ func (a *editorApp) inspectorField(e *ble.Expanded, property, label, kind string
 				})
 				ui.TextInputBase(value).Key("value").OnChange(func() { commit(value.Peek()) }).Style(mygostyle.Grow(1), mygostyle.MinWidth(0)).Label(label)
 			}
-			if after != nil {
-				after(cell)
+			if tokenKind != "" {
+				tokenControls(s.Doc, cell, label, tokenKind, false, bind, unlink)
 			}
 		})
 	})

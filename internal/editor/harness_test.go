@@ -38,6 +38,7 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		{"assets empty", HarnessAssets("empty"), []string{"No components yet", "Add starter kit"}},
 		{"design check", HarnessChecks, []string{"Errors", "Warnings", "Fill #f4f0fa matches $romlin:color.ink", "Bind to token"}},
 		{"missing font", HarnessMissingFont, []string{"Nonexistent Sans is not installed. Showing the system font."}},
+		{"inspector instance", HarnessInspector("instance"), []string{"List row", "Overrides", "Reset all overrides", "Ignore auto layout"}},
 		{"fills", HarnessFills, []string{"Select fill 1, #2F2A6B", "Select fill 2, Linear gradient", "Select fill 3, Image", "Add stop", "Add fill"}},
 		{"fills dragged", HarnessFillsDragged, []string{"Select fill 2, Linear gradient"}},
 		{"image crop", HarnessImageCrop, []string{"Drag the image to move it, or a corner to scale it.", "Done"}},

@@ -175,6 +175,10 @@ func TestMeshInspectorEditsColoursAndGridInSingleSteps(t *testing.T) {
 	s.Doc.Find("m").Set("fill", ble.ConvertPaint("#D9D9D9", ble.PaintMeshGradientType))
 	s.InvalidateLayout()
 	tt := inspect(s, "m")
+	if err := tt.Click("Select fill 1, Mesh gradient"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
 	texts := strings.Join(tt.Texts(), "|")
 	for _, want := range []string{"Columns", "Rows"} {
 		if !strings.Contains(texts, want) {

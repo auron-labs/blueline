@@ -38,16 +38,19 @@ func fillJSON(t *testing.T, s *canvas, id string) string {
 	return string(b)
 }
 
+// inspect shows the Fill section of a layer at the right of the window, with
+// room beside it for a fill's choices.
 func inspect(s *canvas, id string) *ui.Tester {
 	s.Sel = []string{id}
 	a := &editorApp{cv: s}
 	tt := newTester(func() {
 		s.InvalidateLayout()
-		ui.ScrollView().Style(style.Width(288), style.Height(style.Fill), style.Padding(16), style.Gap(12)).Children(func() {
-			a.addFillButton(s.FindPath(id))
-			a.fillSection(s.FindPath(id))
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.End)).Children(func() {
+			ui.ScrollView().Style(style.Width(288), style.Height(style.Fill), style.Padding(16), style.Gap(12)).Children(func() {
+				a.fillSection(s.FindPath(id))
+			})
 		})
-	}, 288, 900)
+	}, 640, 900)
 	settle(tt)
 	return tt
 }
@@ -112,12 +115,13 @@ func TestTokenBoundFillColourKeepsItsBinding(t *testing.T) {
 	}
 	s := newCanvas(doc)
 	tt := inspect(s, "box")
-	s.fillFocus.index = 0
-	settle(tt)
-	if !tt.HasText("$brand") {
-		t.Errorf("the bound colour is not shown as a token: %v", tt.Texts())
+	if err := tt.Click("Select fill 1, $brand"); err != nil {
+		t.Fatal(err)
 	}
-	chooseMenuItem(t, tt, "Bound Color to $brand", "Detach")
+	settle(tt)
+	if err := tt.Click("Detach as #112233"); err != nil {
+		t.Fatalf("%v: the bound colour is not offered for detaching", err)
+	}
 	if got := fillJSON(t, s, "box"); got != `["#112233","#FF0000"]` {
 		t.Errorf("after unlinking: %s", got)
 	}
@@ -142,6 +146,41 @@ func TestInstanceFillRemovalOverridesWithAnEmptyList(t *testing.T) {
 	}
 	if got := fillJSON(t, s, "comp"); got != `"#FF0000"` {
 		t.Errorf("component changed: %s", got)
+	}
+}
+
+func TestFillTokenChosenFromTheSearchedList(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","variables":{
+	 "color.surface.page":{"type":"color","value":"#112233"},"color.accent.default":{"type":"color","value":"#445566"}},
+	 "children":[{"id":"box","type":"rectangle","x":0,"y":0,"width":50,"height":50,"fill":"#FF0000"}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newCanvas(doc)
+	tt := inspect(s, "box")
+	if err := tt.Click("Select fill 1, #FF0000"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if err := tt.Click("Search colour tokens"); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range "accent" { // the field keeps the focus as the list narrows
+		tt.Type(string(r))
+		settle(tt)
+	}
+	if _, ok := tt.Find("$color.surface.page"); ok {
+		t.Fatalf("the search does not narrow the tokens: %v", tt.Texts())
+	}
+	if err := tt.Click("$color.accent.default"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if got := fillJSON(t, s, "box"); got != `"$color.accent.default"` || s.WS.UndoDepth() != 1 {
+		t.Fatalf("after choosing the token: %s, undo %d", got, s.WS.UndoDepth())
+	}
+	if _, ok := tt.Find("Detach as #445566"); !ok {
+		t.Errorf("the choices closed as the token was chosen: %v", tt.Texts())
 	}
 }
 

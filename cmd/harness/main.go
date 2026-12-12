@@ -44,6 +44,7 @@ func main() {
 		fixture("Editor", editor.HarnessEditor),
 		sized("Editor window", 1600, 900, editor.HarnessEditor),
 		sized("Inspector design", 1600, 900, editor.HarnessInspector("design")),
+		sized("Inspector instance", 1600, 900, editor.HarnessInspector("instance")),
 		sized("Inspector project", 1600, 900, editor.HarnessInspector("project")),
 		sized("Inspector settings", 1600, 900, editor.HarnessInspector("settings")),
 		sized("Sidebar", 1440, 900, editor.HarnessSidebar),
