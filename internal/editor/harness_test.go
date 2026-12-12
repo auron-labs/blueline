@@ -26,6 +26,8 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		{"agent permission", HarnessAgentPermission, []string{"Needs you", "go test ./internal/editor/...", "Allow", "Deny", "Allow for this turn"}},
 		{"agent delete", HarnessAgentDelete, []string{"Delete design", "Settings.ble", "Allow", "Deny"}},
 		{"agent sidebar history", HarnessAgentSidebar("history"), []string{"Conversations", "Today", "Earlier", "Home dashboard"}},
+		{"agent slash menu", HarnessAgentSidebar("skills"), []string{"Skills", "brand-voice", "Review", "Comments only", "Comments on 2 selected layers"}},
+		{"agent slash menu no match", HarnessAgentSidebar("skills-none"), []string{"No skills or passes match"}},
 		{"agent sidebar permission", HarnessAgentSidebar("permission"), []string{"Needs you"}},
 		{"agent sidebar permissions answered", HarnessAgentSidebar("permission-done"), []string{"Allowed for this turn", "gofmt -l ."}},
 		{"agent sidebar sub-agents", HarnessAgentSidebar("subagents"), []string{"3 sub-agents", "2 running", "1 done", "Welcome screen", "Add camera permission card", "4 steps", "Editing Onboarding.ble", "Label each screen"}},

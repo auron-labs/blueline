@@ -41,7 +41,7 @@ The **Codex · CLI** option is also available when `codex` is installed. It uses
 ## Send a request
 
 1. Save the design you want the agent to change.
-2. Type a request in the composer and send it with Enter (or the send button). Shift+Enter starts a new line; on a bullet (`- `) or numbered (`1.`) line it starts the next item, and on an empty item it ends the list.
+2. Type a request in the composer and send it with Enter (or **Send**). Shift+Enter starts a new line; on a bullet (`- `) or numbered (`1.`) line it starts the next item, and on an empty item it ends the list.
 
 For example: "design a sign-in screen and a dashboard as two files using the attached system".
 
@@ -89,33 +89,35 @@ To send the agent the same extra instructions with every request in a project, r
 
 ### Run a design command
 
-A design command asks for one kind of pass over screens that already exist, such as Critique, Polish, Variants or Bolder. Type `/` at the start of the message, or use the **/** button, and choose one from the Design group above the skills; it is written into the message as `/polish`, and you can add what it should cover before sending. With layers selected, the command covers the selection and nothing else.
+A design command asks for one kind of pass over screens that already exist, such as Critique, Polish, Variants or Bolder. Type `/` at the start of the message, or use the **/** button, and choose one; it is written into the message as `/polish`, and you can add what it should cover before sending. With layers selected, the command covers the selection and nothing else.
+
+The menu lists the skills first, then the commands in four groups: **Review**, **Refine**, **Rework** and **Explore**. Typing after the `/` narrows every group and highlights the first match. Move with the arrow keys, choose with Enter and close with Esc. The line under the list says what the highlighted row does.
 
 On the canvas, right-click a layer and choose a command under **Design** to send it for the selection at once. A message you were writing stays in the composer.
 
-Critique, Audit and Smell report what they find as comments on the layers and change nothing. The others change the design, and every change can be undone.
+The Review commands (Critique, Audit and Smell) report what they find as comments on the layers and change nothing. The others change the design, and every change can be undone.
 
 While a design has no system, or its system has no overview, **Explore directions** asks the agent for three small direction tiles to choose from before it builds anything. Reply with your choice, or right-click a tile and choose **Use this direction**.
 
 ### Use a skill
 
-A skill is a set of written instructions for the agent. Type `/` at the start of the message, or use the **/** button, to pick one for a single request. Skills are listed below the design commands.
+A skill is a set of written instructions for the agent. Type `/` at the start of the message, or use the **/** button, to pick one for a single request.
 
 The list offers:
 
-- the bundled Design system from code skill,
-- the project's `.blueline/SKILL.md`, when it has one,
-- skills you add.
+- the bundled Design system from code and Implement design skills, marked **Bundled**,
+- the project's `.blueline/SKILL.md`, when it has one, marked **Project**,
+- skills you add, marked **Added**.
 
-Filter by typing, move with the arrow keys, choose with Enter and close with Esc. The chosen skill appears above the message, and you can remove it before sending. Its instructions go with that request only.
+The chosen skill appears above the message, and you can remove it before sending. Its instructions go with that request only.
 
-To add your own, choose **Add SKILL.md file…** or **Add skill folder…**. A folder must contain a `SKILL.md`, and the folder name becomes the skill's name. Added skills:
+To add your own, choose **+ Add** beside the Skills heading, then **SKILL.md file…** or **Skill folder…**. When nothing matches what you typed, the menu offers both. A folder must contain a `SKILL.md`, and the folder name becomes the skill's name. Added skills:
 
-- are remembered in Blueline's preferences,
+- are remembered in Blueline's preferences and listed in every project,
 - stay where they are and are read again on every send,
 - are reported, not dropped, if the file has gone.
 
-Remove one with × in the menu. A skill is advice to the agent, never a permission.
+Point at an added skill to see the folder it is in, and remove it from the menu with ×. The file is left alone. A skill is advice to the agent, never a permission.
 
 ### Design with a design system
 

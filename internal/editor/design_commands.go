@@ -9,29 +9,33 @@ import (
 	"strings"
 )
 
-type designCommand struct{ verb, label, hint string }
+type designCommand struct{ group, verb, label, hint string }
 
-// designCommands are the verbs of passes.md, in its order.
+// reviewGroup holds the passes that only comment, as passes.md has them report.
+const reviewGroup = "Review"
+
+// designCommands are the verbs of passes.md, grouped in the order the / menu
+// lists them.
 var designCommands = []designCommand{
-	{"critique", "Critique", "Review hierarchy and clarity"},
-	{"audit", "Audit", "Check contrast, sizes and states"},
-	{"smell", "Smell", "Find what looks generated"},
-	{"polish", "Polish", "Fix spacing, alignment and consistency"},
-	{"distill", "Distill", "Strip to what earns its place"},
-	{"bolder", "Bolder", "Give a flat area more conviction"},
-	{"quieter", "Quieter", "Tone it down without going generic"},
-	{"typeset", "Typeset", "Rework type only"},
-	{"recolor", "Recolor", "Rework colour only"},
-	{"relayout", "Relayout", "Rework structure only"},
-	{"deslop", "Deslop", "Remove what looks generated"},
-	{"style", "Style", "Apply a named style"},
-	{"stress", "Stress", "Try hard content and fix what breaks"},
-	{"clarify", "Clarify", "Rewrite the words only"},
-	{"states", "States", "Add empty, loading and error states"},
-	{"adapt", "Adapt", "Rework for another size or platform"},
-	{"variants", "Variants", "Build alternatives beside it"},
-	{"redesign", "Redesign", "Replace the look, keep the content"},
-	{"directions", "Explore directions", "Propose three looks to choose from"},
+	{reviewGroup, "critique", "Critique", "Review hierarchy and clarity"},
+	{reviewGroup, "audit", "Audit", "Check contrast, sizes and states"},
+	{reviewGroup, "smell", "Smell", "Find what looks generated"},
+	{"Refine", "polish", "Polish", "Fix spacing and alignment"},
+	{"Refine", "distill", "Distill", "Strip to what earns its place"},
+	{"Refine", "bolder", "Bolder", "Give a flat area more conviction"},
+	{"Refine", "quieter", "Quieter", "Tone it down without going generic"},
+	{"Refine", "deslop", "Deslop", "Remove what looks generated"},
+	{"Refine", "clarify", "Clarify", "Rewrite the words only"},
+	{"Rework", "typeset", "Typeset", "Rework type only"},
+	{"Rework", "recolor", "Recolor", "Rework colour only"},
+	{"Rework", "relayout", "Relayout", "Rework structure only"},
+	{"Rework", "style", "Style", "Apply a named style"},
+	{"Explore", "redesign", "Redesign", "Replace the look, keep the content"},
+	{"Explore", "variants", "Variants", "Build alternatives beside it"},
+	{"Explore", "adapt", "Adapt", "Fit another size or platform"},
+	{"Explore", "states", "States", "Add empty, loading, error states"},
+	{"Explore", "stress", "Stress", "Try hard content, fix what breaks"},
+	{"Explore", "directions", "Explore directions", "Propose three looks to choose from"},
 }
 
 // canvasCommands are the passes the canvas menu lists for a selection;
@@ -88,7 +92,7 @@ func (a *editorApp) chooseCommand(c designCommand) {
 	if _, slash := p.slashQuery(); slash {
 		edit.end = len([]rune(p.prompt))
 	}
-	p.completion, p.skillMenu, p.skillIndex = edit, false, 0
+	p.completion, p.skillMenu, p.focusPrompt = edit, false, true
 }
 
 // designCommandsBlocked disables the canvas menu's commands while a request

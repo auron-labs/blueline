@@ -5,6 +5,7 @@ import (
 	"blueline/internal/toolhost"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,17 +13,32 @@ import (
 )
 
 func TestDesignCommandsAreThePassesInPassesMd(t *testing.T) {
-	rows := regexp.MustCompile("(?m)^\\| `([a-z]+)` \\|").FindAllStringSubmatch(toolhost.ReadSkill("passes.md"), -1)
-	defined := make([]string, len(rows))
-	for i, m := range rows {
-		defined[i] = m[1]
+	passes := toolhost.ReadSkill("passes.md")
+	_, reporting, _ := strings.Cut(passes, "## Passes that report")
+	reporting, _, _ = strings.Cut(reporting, "## Passes that change")
+	verbs := func(text string) []string {
+		rows := regexp.MustCompile("(?m)^\\| `([a-z]+)` \\|").FindAllStringSubmatch(text, -1)
+		verbs := make([]string, 0, len(rows))
+		for _, m := range rows {
+			verbs = append(verbs, m[1])
+		}
+		slices.Sort(verbs)
+		return verbs
 	}
-	offered := make([]string, len(designCommands))
-	for i, c := range designCommands {
-		offered[i] = c.verb
+	offered, commentOnly := make([]string, 0, len(designCommands)), []string{}
+	for _, c := range designCommands {
+		offered = append(offered, c.verb)
+		if c.group == reviewGroup {
+			commentOnly = append(commentOnly, c.verb)
+		}
 	}
-	if !slices.Equal(offered, defined) {
+	slices.Sort(offered)
+	slices.Sort(commentOnly)
+	if defined := verbs(passes); !slices.Equal(offered, defined) {
 		t.Fatalf("the menus offer %v, passes.md defines %v", offered, defined)
+	}
+	if defined := verbs(reporting); !slices.Equal(commentOnly, defined) {
+		t.Fatalf("the menu marks %v as comments only, passes.md has %v report", commentOnly, defined)
 	}
 	for _, verb := range append(slices.Clone(canvasCommands), "bolder", "quieter") {
 		commandFor(verb)
@@ -75,13 +91,12 @@ func TestSlashMenuKeepsTheHighlightedRowInView(t *testing.T) {
 	if err := tt.Click("Message to agent"); err != nil {
 		t.Fatal(err)
 	}
-	commands := a.commandChoices("")
-	last := len(commands) - 1
-	for range last {
+	skills, commands := a.slashRows()
+	for range len(skills) + len(commands) - 1 {
 		tt.Key(0, ui.KeyDown)
 		settle(tt)
 	}
-	c := commands[last]
+	c := commands[len(commands)-1]
 	// a row scrolled out of the menu cannot be clicked
 	if err := tt.Click(c.label + ": " + c.hint); err != nil {
 		t.Fatalf("highlighted %q is out of view: %v", c.verb, err)

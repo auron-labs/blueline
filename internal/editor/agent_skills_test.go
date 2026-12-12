@@ -122,6 +122,77 @@ func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
 	}
 }
 
+func TestSlashMenuHighlightsTheFirstMatchOfANewQuery(t *testing.T) {
+	appPrefs.Skills = nil
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	tt := newTester(func() { a.agentView() }, 320, 900)
+	settle(tt)
+	a.agent.prompt = "/"
+	settle(tt)
+	if err := tt.Click("Message to agent"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		tt.Key(0, ui.KeyDown)
+		settle(tt)
+	}
+	a.agent.prompt = "/de"
+	settle(tt)
+	tt.Key(0, ui.KeyEnter)
+	if a.agent.skill == nil || *a.agent.skill != designSystemSkill {
+		t.Fatalf("Enter chose %+v, prompt %q", a.agent.skill, a.agent.prompt)
+	}
+}
+
+func TestSlashMenuOpenedByItsControlIgnoresTheDraft(t *testing.T) {
+	appPrefs.Skills = nil
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	tt := newTester(func() { a.agentView() }, 320, 900)
+	a.agent.prompt = "a draft"
+	settle(tt)
+	if err := tt.Click("Commands and skills"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Design system from code") || !tt.HasText("Critique") {
+		t.Fatalf("the draft filtered the menu: %v", tt.Texts())
+	}
+}
+
+func TestSlashMenuLeavesTheKeyboardInTheMessage(t *testing.T) {
+	appPrefs.Skills = nil
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	tt := newTester(func() { a.agentView() }, 320, 900)
+	settle(tt)
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		settle(tt)
+	}
+	click("Commands and skills")
+	tt.Key(0, ui.KeyDown)
+	settle(tt)
+	tt.Key(0, ui.KeyEnter)
+	settle(tt)
+	if a.agent.skill == nil || *a.agent.skill != pickableBundledSkills[1] {
+		t.Fatalf("Enter after opening by the control chose %+v", a.agent.skill)
+	}
+	click("Commands and skills")
+	click("Polish: Fix spacing and alignment")
+	tt.Type("the header")
+	settle(tt)
+	if a.agent.prompt != "/polish the header" {
+		t.Fatalf("after clicking a command the message is %q", a.agent.prompt)
+	}
+	click("Commands and skills")
+	tt.Type(" and footer")
+	settle(tt)
+	if a.agent.skillMenuOpen() || a.agent.prompt != "/polish the header and footer" {
+		t.Fatalf("writing on left the menu open: %v, message %q", a.agent.skillMenuOpen(), a.agent.prompt)
+	}
+}
+
 func TestChosenSkillIsWordedAsTheUsersChoice(t *testing.T) {
 	a := &editorApp{}
 	skill, err := a.skillPrompt(&pickableBundledSkills[0])

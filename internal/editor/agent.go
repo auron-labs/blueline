@@ -105,6 +105,10 @@ type agentPanel struct {
 	skillMenu                          bool        // opened with the control rather than a typed "/"
 	skillDismissed                     string      // prompt for which Esc closed the typed menu
 	skillIndex                         int         // highlighted menu row
+	skillShownQuery                    string      // query the highlight belongs to
+	skillHover                         string      // key of the menu row under the pointer
+	skillReveal                        bool        // the keys or a new query moved the highlight
+	focusPrompt                        bool        // a menu action hands the keyboard back to the message
 	mentions                           []string    // paths chosen from the @ menu for the next request
 	mentionFiles                       []mentionCandidate
 	mentionOpen                        bool
@@ -329,7 +333,7 @@ func (a *editorApp) agentView() {
 			}, func() {
 				a.agentTranscript(colors, p.conversation())
 			})
-			ui.Column().Style(style.Width(style.Fill), style.Gap(8), style.Padding(0, 8, 8)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.MinHeight(0), style.Gap(8), style.Padding(0, 8, 8)).Children(func() {
 				ui.Show(live(func() bool { return !p.running && a.agentBusyElsewhere() }), func() {
 					components.Text("An agent is already working in this project. Send is available when it finishes.").Style(style.FontSize(12), style.TextColor(colors.muted))
 				})

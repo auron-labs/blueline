@@ -55,8 +55,6 @@ type agentPalette struct {
 	secondary s.Color // quieter text and icons
 	muted     s.Color // labels and placeholders
 	faint     s.Color // disabled controls
-	primary   s.Color // the send button
-	onPrimary s.Color
 	warning   s.Color
 	accent    s.Color
 }
@@ -67,7 +65,7 @@ var agentColors = func() agentPalette {
 		bg: pair(s.Hex("#FFFFFF"), g.bg), inset: pair(s.Palette.Background, g.inset), raised: pair(s.Palette.Surface, g.raised),
 		line: pair(s.Palette.Border, g.line), outline: pair(s.Palette.Border, g.outline),
 		text: pair(s.Palette.Text, g.text), secondary: pair(s.Palette.TextMuted, g.secondary), muted: pair(s.Palette.TextMuted, g.muted),
-		faint: pair(s.Palette.TextMuted, g.faint), primary: pair(s.Palette.Accent, g.text), onPrimary: pair(s.Palette.AccentText, g.inset),
+		faint:   pair(s.Palette.TextMuted, g.faint),
 		warning: pair(s.Hex("#B7790F"), s.Hex("#F5B547")), accent: s.Palette.Accent,
 	}
 }()

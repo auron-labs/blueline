@@ -77,7 +77,13 @@ func (a *editorApp) agentComposer(colors agentPalette, dragging *ui.Signal[bool]
 			components.Button("×", components.ButtonSecondary).Label("Remove skill from request").Disabled(running).OnClick(func() { p.skill = nil })
 		})
 	})
-	ui.Show(live(p.skillMenuOpen), func() { a.skillMenuView(colors) })
+	ui.Show(live(func() bool {
+		open := p.skillMenuOpen()
+		if !open {
+			p.skillIndex, p.skillHover = 0, ""
+		}
+		return open
+	}), func() { a.skillMenuView(colors) })
 	ui.Show(live(func() bool {
 		open := a.mentionMenuOpen()
 		if open && !p.mentionOpen {
@@ -94,14 +100,9 @@ func (a *editorApp) agentComposer(colors agentPalette, dragging *ui.Signal[bool]
 			return s.Of(s.BorderWidth(1), s.BorderColor(colors.outline))
 		}))
 	card.Children(func() {
-		prompt := bound(func() string { return p.prompt }, func(v string) { p.prompt = v })
-		placeholder := live(func() string {
-			if p.running {
-				return "Working…"
-			}
-			return "Describe a change, or type / for commands"
-		})
-		field := ui.TextAreaBase(prompt).Lines(composerMinLines, composerMaxLines).Placeholder(placeholder).OnTextKey(a.composerKey).OnPaste(a.pasteIntoPrompt).ReadOnly(running)
+		// Writing on closes a menu opened with the control, so Enter sends.
+		prompt := bound(func() string { return p.prompt }, func(v string) { p.prompt, p.skillMenu = v, false })
+		field := ui.TextAreaBase(prompt).Lines(composerMinLines, composerMaxLines).Placeholder("Describe a change, or type / for commands").OnTextKey(a.composerKey).OnPaste(a.pasteIntoPrompt).ReadOnly(running)
 		field.Style(s.Width(s.Fill), s.Padding(0), s.FontSize(13), s.TextColor(colors.text)).Label("Message to agent").Key("agent-prompt")
 		// The menus and list continuation read the caret as of the last input.
 		field.ObserveInput(func(ui.InputEvent) {
@@ -118,9 +119,15 @@ func (a *editorApp) agentComposer(colors agentPalette, dragging *ui.Signal[bool]
 			field.ReplaceText(edit.start, edit.end, edit.text)
 			_, p.caret = field.TextSelection()
 		})
+		ui.Watch(live(func() bool { return p.focusPrompt }), func(focus, _ bool) {
+			if focus {
+				p.focusPrompt = false
+				field.Focus()
+			}
+		})
 		ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
 			composerIconButton(colors, lucide.Paperclip(), "Attach files").Key("agent-attach").Disabled(live(func() bool { return p.running || a.win == nil })).OnClick(a.attachAgentFiles)
-			composerIconButton(colors, lucide.Slash(), "Commands and skills").Key("agent-skills").Disabled(running).OnClick(func() { p.skillMenu = !p.skillMenu })
+			composerIconButton(colors, lucide.Slash(), "Commands and skills").Key("agent-skills").Disabled(running).OnClick(func() { p.skillMenu, p.focusPrompt = !p.skillMenu, true })
 			ui.Spacer().Style(s.Grow(1))
 			a.modelChip(colors, card)
 			a.usageMeter(colors, card)
@@ -134,7 +141,11 @@ func (a *editorApp) agentComposer(colors agentPalette, dragging *ui.Signal[bool]
 				})
 				stop.OnClick(p.stopTurn)
 			}, func() {
-				components.IconButton(lucide.ArrowUp(), "Send to agent", components.IconButtonPlain).Style(s.Width(28), s.Height(28), s.Radius(14), s.Background(colors.primary), s.TextColor(colors.onPrimary)).Disabled(live(func() bool { return a.win == nil || a.sendBlocked() })).OnClick(a.startAgent)
+				send := components.Button("", components.ButtonGhost).Label("Send to agent").Style(s.Height(28), s.Padding(0, 12), s.NoShrink(true), s.Radius(14), s.Background(colors.line))
+				send.Children(func() {
+					components.Text("Send").Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text))
+				})
+				send.Disabled(live(func() bool { return a.win == nil || a.sendBlocked() })).OnClick(a.startAgent)
 			})
 		})
 	})

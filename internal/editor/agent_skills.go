@@ -15,9 +15,6 @@ import (
 
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
-	"github.com/auron-labs/mygo/onevra/components"
-	"github.com/auron-labs/mygo/style"
-	"github.com/auron-labs/mygo/ui"
 )
 
 type skillKind int
@@ -34,6 +31,19 @@ type agentSkill struct {
 	name string
 	kind skillKind
 	path string
+}
+
+// tag says where a skill of this kind comes from.
+func (k skillKind) tag() string {
+	switch k {
+	case bundledSkill:
+		return "Bundled"
+	case projectSkill:
+		return "Project"
+	case addedSkill:
+		return "Added"
+	}
+	return ""
 }
 
 // pickableBundledSkills are the bundled skills worth choosing for a request;
@@ -147,18 +157,7 @@ func (a *editorApp) removeSkill(s agentSkill) {
 	if p := a.panel(); p.skill != nil && *p.skill == s {
 		p.skill = nil
 	}
-}
-
-// slashQuery is what follows a "/" that starts the message, while it is still
-// a single word.
-func (p *agentPanel) slashQuery() (string, bool) {
-	query, ok := strings.CutPrefix(p.prompt, "/")
-	return query, ok && !strings.ContainsAny(query, " \t\r\n") && p.prompt != p.skillDismissed
-}
-
-func (p *agentPanel) skillMenuOpen() bool {
-	_, slash := p.slashQuery()
-	return !p.running && (p.skillMenu || slash)
+	a.panel().skillHover, a.panel().focusPrompt = "", true
 }
 
 // chooseSkill attaches the skill to the next request. A typed "/query" is
@@ -168,126 +167,7 @@ func (a *editorApp) chooseSkill(s agentSkill) {
 	if _, slash := p.slashQuery(); slash {
 		p.prompt = ""
 	}
-	p.skill, p.skillMenu, p.skillIndex = &s, false, 0
-}
-
-func (a *editorApp) skillMenuKey(k ui.TextKey) bool {
-	p := a.panel()
-	if !p.skillMenuOpen() {
-		return false
-	}
-	query, _ := p.slashQuery()
-	commands, skills := a.commandChoices(query), a.availableSkills(query)
-	rows := len(commands) + len(skills)
-	switch k.Key { //nolint:exhaustive // every other key types into the query
-	case ui.KeyDown:
-		p.skillIndex = min(p.skillIndex+1, rows-1)
-	case ui.KeyUp:
-		p.skillIndex = max(p.skillIndex-1, 0)
-	case ui.KeyEnter:
-		if k.Mods != 0 {
-			return false
-		}
-		switch i := min(p.skillIndex, rows-1); {
-		case rows == 0:
-		case i < len(commands):
-			a.chooseCommand(commands[i])
-		default:
-			a.chooseSkill(skills[i-len(commands)])
-			k.SetText(p.prompt)
-		}
-	case ui.KeyEscape:
-		a.closeSkillMenu(k.Text())
-	default:
-		return false
-	}
-	return true
-}
-
-func (a *editorApp) closeSkillMenu(prompt string) {
-	a.panel().skillMenu, a.panel().skillDismissed, a.panel().skillIndex = false, prompt, 0
-}
-
-func (a *editorApp) skillMenuView(colors agentPalette) {
-	p := a.panel()
-	menu := ui.Column().Key("skill-menu").Style(style.Width(style.Fill), style.Padding(6), style.Gap(2), style.Radius(10), style.BorderWidth(1), style.BorderColor(colors.outline), style.Background(colors.raised))
-	menu.OnShortcut(0, ui.KeyEscape, func() { a.closeSkillMenu(p.prompt) })
-	menu.Children(func() {
-		key := live(func() pickerKey {
-			query, _ := p.slashQuery()
-			commands, skills := a.commandChoices(query), a.availableSkills(query)
-			p.skillIndex = max(0, min(p.skillIndex, len(commands)+len(skills)-1))
-			ids := make([]string, 0, len(commands)+len(skills))
-			for _, c := range commands {
-				ids = append(ids, c.verb)
-			}
-			for _, skill := range skills {
-				ids = append(ids, skill.id())
-			}
-			return pickerKey{query: query, index: p.skillIndex, items: strings.Join(ids, "\n")}
-		})
-		ui.DynamicOn(key, func(k pickerKey) {
-			commands, choices := a.commandChoices(k.query), a.availableSkills(k.query)
-			ui.ScrollView().Key("command-list").Style(style.Width(style.Fill), style.MaxHeight(300), style.Gap(2)).Children(func() {
-				if len(commands) > 0 {
-					menuGroupHeading("Design", colors)
-				}
-				for i, c := range commands {
-					row := components.Button("", components.ButtonGhost).Key("command-" + c.verb).Style(style.Width(style.Fill)).Label(c.label + ": " + c.hint)
-					if i == k.index {
-						row.Style(style.Background(colors.line))
-						revealRow(row)
-					}
-					row.Children(func() {
-						ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
-							components.Text(c.label).Style(style.MinWidth(64), style.FontSize(13), style.TextColor(colors.text), style.SingleLine(true))
-							components.Text(c.hint).Style(style.Grow(1), style.MinWidth(0), style.FontSize(12), style.TextColor(colors.muted), style.SingleLine(true))
-						})
-					})
-					row.OnClick(func() { a.chooseCommand(c) })
-				}
-				if len(commands) > 0 && len(choices) > 0 {
-					menuGroupHeading("Skills", colors)
-				}
-				a.skillRows(colors, choices, k.index-len(commands))
-			})
-			if len(commands)+len(choices) == 0 {
-				components.Text("No commands or skills match.").Style(style.FontSize(12), style.TextColor(colors.muted))
-			}
-		})
-		components.Button("Add SKILL.md file…", components.ButtonGhost).Style(style.Width(style.Fill), style.TextAlign(style.Start)).OnClick(func() { a.addSkillDialog(false) })
-		components.Button("Add skill folder…", components.ButtonGhost).Style(style.Width(style.Fill), style.TextAlign(style.Start)).OnClick(func() { a.addSkillDialog(true) })
-	})
-}
-
-// revealRow scrolls the menu to a row the keys highlighted, once it is laid out.
-func revealRow(row ui.Element) {
-	ui.Current().Post(func() { row.ScrollIntoView(ui.ScrollIntoViewOptions{}) })
-}
-
-func menuGroupHeading(text string, colors agentPalette) {
-	components.Text(text).Style(style.Padding(4, 8, 2), style.FontSize(12), style.TextColor(colors.muted))
-}
-
-// skillRows lists skills in the / menu; index is the highlighted one's
-// position among them.
-func (a *editorApp) skillRows(colors agentPalette, choices []agentSkill, index int) {
-	for i, skill := range choices {
-		line := ui.Row().Key("skill-"+skill.id()).Style(style.Width(style.Fill), style.Gap(4))
-		if i == index {
-			revealRow(line)
-		}
-		line.Children(func() {
-			row := components.Button(skill.name, components.ButtonGhost).Key("pick").Style(style.Grow(1), style.MinWidth(0), style.TextAlign(style.Start)).Label("Use skill " + skill.name)
-			if i == index {
-				row.Style(style.Background(colors.line))
-			}
-			row.OnClick(func() { a.chooseSkill(skill) })
-			if skill.kind == addedSkill {
-				components.Button("×", components.ButtonGhost).Key("remove").Label("Remove skill " + skill.name + " from the menu").OnClick(func() { a.removeSkill(skill) })
-			}
-		})
-	}
+	p.skill, p.skillMenu, p.focusPrompt = &s, false, true
 }
 
 func (a *editorApp) addSkillDialog(folder bool) {

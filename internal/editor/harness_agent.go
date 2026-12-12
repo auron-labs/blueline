@@ -4,6 +4,8 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/toolhost"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -32,7 +34,10 @@ import (
 // and "usage-tokens"
 // (the usage popover open, for an agent that reports cost and context, and for
 // one that reports tokens only), "levels" (model menu open, the agent
-// reports reasoning levels) or "models" (model menu open, models only).
+// reports reasoning levels) or "models" (model menu open, models only). The /
+// menu states are "skills" (every row, two layers selected), "skills-filtered",
+// "skills-none" (nothing matches) and "skills-added" (the pointer on an added
+// skill).
 func HarnessAgentSidebar(state string) func(string) (func(), func(), error) {
 	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessAgentPanel(fixtures)
@@ -99,6 +104,9 @@ func HarnessAgentSidebar(state string) func(string) (func(), func(), error) {
 			harnessFeed(p, current, state, now)
 		case "feed-plan-done", "feed-plan-collapsed", "feed-notices", "feed-folded", "feed-opened", "feed-ended", "usage", "usage-tokens":
 			harnessFeedItems(p, current, state, now)
+		case "skills", "skills-filtered", "skills-none", "skills-added":
+			current.messages = nil
+			cleanup = harnessSkillMenu(a, state, cleanup)
 		case "history":
 			p.conversations = append(p.conversations,
 				conversation("a", "Fix the switch project menu", 12*time.Minute),
@@ -125,6 +133,35 @@ func HarnessAgentSidebar(state string) func(string) (func(), func(), error) {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.sidebar() })
 		})
 		return view, cleanup, nil
+	}
+}
+
+// harnessSkillMenu opens the / menu, with a skill the person added. It returns
+// the cleanup that also puts the preferences back.
+func harnessSkillMenu(a *editorApp, state string, cleanup func()) func() {
+	p := a.panel()
+	added, home := appPrefs.Skills, os.Getenv("HOME")
+	appPrefs.Skills = []string{filepath.Join(home, "skills", "brand-voice", "SKILL.md")}
+	p.prompt = "/"
+	switch state {
+	case "skills":
+		if roots := a.cv.layout().Roots; len(roots) > 0 && len(roots[0].Children) > 1 {
+			a.cv.Sel = []string{roots[0].Children[0].Path(), roots[0].Children[1].Path()}
+		}
+		p.skillIndex = len(a.availableSkills(""))
+	case "skills-filtered":
+		p.prompt = "/de"
+	case "skills-none":
+		p.prompt = "/brandvoice"
+	case "skills-added":
+		skills := a.availableSkills("")
+		p.skillIndex = len(skills) - 1
+		p.skillHover = "skill-" + skills[p.skillIndex].id()
+	}
+	p.skillShownQuery, _ = p.slashQuery()
+	return func() {
+		appPrefs.Skills = added
+		cleanup()
 	}
 }
 
