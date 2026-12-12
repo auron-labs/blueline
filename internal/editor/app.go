@@ -54,7 +54,6 @@ type editorApp struct {
 	canvasWidth          float32 // the canvas's width in the last frame, which limits how wide a panel may be dragged
 	fontsDismissed       bool    // the Project tab's missing-fonts notice was closed
 	inspectorTab         string  // "" or "Properties" is the selection's properties; see inspectorTabs
-	todos                todosState
 	inspectorSettings    bool
 	catalogue            catalogueState
 	metadataKey          string // the entry being added in the Metadata section
@@ -227,7 +226,6 @@ var inspectorTabs = []struct {
 	{"Properties", lucide.SlidersHorizontal},
 	{"Design", lucide.TriangleAlert},
 	{"Project", lucide.Folder},
-	{"To Dos", lucide.ListChecks},
 	{"Implementation", lucide.GitCompare}, // an icon only, and only in a project that tracks implementation
 }
 
@@ -1190,8 +1188,6 @@ func (a *editorApp) inspector() {
 				switch {
 				case page.tab == "Design":
 					a.designPanel()
-				case page.tab == "To Dos":
-					a.todosPanel()
 				case page.tab == "Implementation":
 					a.implementationPanel()
 				case page.settings:

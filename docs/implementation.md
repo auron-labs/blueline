@@ -40,7 +40,7 @@ A theme file that is a stylesheet is compared with the system by value. Blueline
 
 ## See the whole project
 
-When the project tracks implementation, the inspector has an Implementation tab (the two-branch icon, after To Dos). It lists each design with something to act on: links that are not in sync, with what changed, screens and components that have no link, and code in your interface folders that no link names. Links in sync are one count. Select a row to open its design and select the layer. For a changed design, the names of the changed layers under the row select those layers. Top-level text and notes are annotations and are left out.
+When the project tracks implementation, the inspector has an Implementation tab (the two-branch icon, after Project). It lists each design with something to act on: links that are not in sync, with what changed, screens and components that have no link, and code in your interface folders that no link names. Links in sync are one count. Select a row to open its design and select the layer. For a changed design, the names of the changed layers under the row select those layers. Top-level text and notes are annotations and are left out.
 
 Code that no design covers is listed under its own heading, with the files of the **Interface code** folders that no link names. A file in a git repository counts unless git ignores it. **Don't track** on a code file, or on a screen or component with no link, sets it aside so it is no longer listed; it is kept in `ignore` in `implementation.json`, where an entry can also be a file name or a pattern such as `*_test.go` (matched against the path and the file name, with no `**`), and a folder covers everything under it. Code with no design never fails `--check`.
 

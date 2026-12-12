@@ -1551,7 +1551,7 @@
    "readOnlyHint": true,
    "title": "Get Blueline implementation status"
   },
-  "description": "Report how the project's implemented designs stand against their code. Each link has nodeId, nodeName, status, code (path with changed and missing flags) and stampedAt. A link that is not in sync also has detail when the stamped version is found in git history: for \"unverified\", detail.code lists each changed file with base (the commit holding the stamped version) and the lines added and removed since it, so \"git diff <base> -- <path>\" shows the change; for \"design_ahead\", detail.design lists the layers changed since the stamp (layer, name, change \"added\", \"removed\" or \"changed\" with property, before and after), with total counting all of them and changes capped at 50. For a design system's tokens (nodeId \"$/tokens\", nodeName \"Tokens\") design_ahead lists the tokens changed (layer is the token name, property the mode, with before and after values), and a link whose theme file is a stylesheet reports tokenDrift: differs (token, mode, design value, code value) for each token whose code value differs, and missing for the system's tokens the code does not declare; it is \"unverified\" only when values differ, and update the code's values to the system's, or change the system, before stamping again. Detail is absent without git or when the stamped version was never committed. Statuses: \"in_sync\" (the design and the code match what was stamped); \"unverified\" (the design is unchanged but a code file changed or is missing: compare the code with the design, then re-stamp with mark_implemented if they do not visibly differ, or report the difference); \"design_ahead\" (the design changed since it was implemented: the code needs updating to the design, then re-stamp); \"design_missing\" (the design or node no longer exists). The result is {totals, designs}: totals counts links by status (in_sync, design_ahead, unverified, design_missing, errors) and the unlinked screens and components; each of designs has filePath, links and unlinked (screens and components with id and name that have no link; top-level text and notes are annotations and left out). Designs with nothing to report are omitted. undesigned lists the files under the project's uiPaths (set in the project's settings) that no link names and the ignore list does not cover: link each to the screen it renders with mark_implemented, set it aside with ignore_implementation if it is not interface, or add_task to design it; it is project-wide, so it is left out when filePath is given, and totals.undesigned counts it. With filePath only that design is reported. Only available in projects that track implementation. Nothing is changed.",
+  "description": "Report how the project's implemented designs stand against their code. Each link has nodeId, nodeName, status, code (path with changed and missing flags) and stampedAt. A link that is not in sync also has detail when the stamped version is found in git history: for \"unverified\", detail.code lists each changed file with base (the commit holding the stamped version) and the lines added and removed since it, so \"git diff <base> -- <path>\" shows the change; for \"design_ahead\", detail.design lists the layers changed since the stamp (layer, name, change \"added\", \"removed\" or \"changed\" with property, before and after), with total counting all of them and changes capped at 50. For a design system's tokens (nodeId \"$/tokens\", nodeName \"Tokens\") design_ahead lists the tokens changed (layer is the token name, property the mode, with before and after values), and a link whose theme file is a stylesheet reports tokenDrift: differs (token, mode, design value, code value) for each token whose code value differs, and missing for the system's tokens the code does not declare; it is \"unverified\" only when values differ, and update the code's values to the system's, or change the system, before stamping again. Detail is absent without git or when the stamped version was never committed. Statuses: \"in_sync\" (the design and the code match what was stamped); \"unverified\" (the design is unchanged but a code file changed or is missing: compare the code with the design, then re-stamp with mark_implemented if they do not visibly differ, or report the difference); \"design_ahead\" (the design changed since it was implemented: the code needs updating to the design, then re-stamp); \"design_missing\" (the design or node no longer exists). The result is {totals, designs}: totals counts links by status (in_sync, design_ahead, unverified, design_missing, errors) and the unlinked screens and components; each of designs has filePath, links and unlinked (screens and components with id and name that have no link; top-level text and notes are annotations and left out). Designs with nothing to report are omitted. undesigned lists the files under the project's uiPaths (set in the project's settings) that no link names and the ignore list does not cover: link each to the screen it renders with mark_implemented, set it aside with ignore_implementation if it is not interface, or report it as still needing a design; it is project-wide, so it is left out when filePath is given, and totals.undesigned counts it. With filePath only that design is reported. Only available in projects that track implementation. Nothing is changed.",
   "inputSchema": {
    "properties": {
     "filePath": {
@@ -1626,105 +1626,5 @@
    "type": "object"
   },
   "name": "ignore_implementation"
- },
-{
- "name": "list_tasks",
- "description": "List the project's to do list: tasks the person and agents added, each with id, title, done and, when set, location. When the person asks you to work through the to dos, take the open ones, do the work, then mark each task you finished with update_task. Nothing is changed.",
- "annotations": {
-  "destructiveHint": false,
-  "idempotentHint": true,
-  "openWorldHint": false,
-  "readOnlyHint": true,
-  "title": "List Blueline tasks"
- },
- "inputSchema": {
-  "type": "object",
-  "properties": {
-   "status": {
-    "type": "string",
-    "enum": ["open", "done"],
-    "description": "Only the open or only the done tasks. Omit for all."
-   }
-  }
  }
-},
-{
- "name": "add_task",
- "description": "Add a task to the project's to do list, for work to come back to, such as something you noticed but were not asked to change. The task shows in the To Dos tab. Added open, at the end of the list.",
- "annotations": {
-  "destructiveHint": false,
-  "idempotentHint": false,
-  "openWorldHint": false,
-  "readOnlyHint": false,
-  "title": "Add Blueline task"
- },
- "inputSchema": {
-  "type": "object",
-  "properties": {
-   "title": {
-    "type": "string",
-    "description": "What needs doing, in a line."
-   },
-   "location": {
-    "type": "string",
-    "description": "Where it applies, shown under the title, for example \"Home · Hero\"."
-   }
-  },
-  "required": ["title"]
- }
-},
-{
- "name": "update_task",
- "description": "Change a task: mark it done or open again, or change its title or location. Fields you leave out stay as they are.",
- "annotations": {
-  "destructiveHint": false,
-  "idempotentHint": true,
-  "openWorldHint": false,
-  "readOnlyHint": false,
-  "title": "Update Blueline task"
- },
- "inputSchema": {
-  "type": "object",
-  "properties": {
-   "id": {
-    "type": "string",
-    "description": "The id list_tasks gives the task."
-   },
-   "title": {
-    "type": "string",
-    "description": "The new title."
-   },
-   "location": {
-    "type": "string",
-    "description": "The new location. An empty string clears it."
-   },
-   "done": {
-    "type": "boolean",
-    "description": "true marks the task done, false opens it again."
-   }
-  },
-  "required": ["id"]
- }
-},
-{
- "name": "remove_task",
- "description": "Delete a task from the project's to do list, for example one that no longer applies. To record that a task is finished, use update_task with done instead.",
- "annotations": {
-  "destructiveHint": true,
-  "idempotentHint": false,
-  "openWorldHint": false,
-  "readOnlyHint": false,
-  "title": "Remove Blueline task"
- },
- "inputSchema": {
-  "type": "object",
-  "properties": {
-   "id": {
-    "type": "string",
-    "description": "The id list_tasks gives the task."
-   }
-  },
-  "required": ["id"]
- }
-}
 ]

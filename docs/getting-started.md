@@ -99,7 +99,7 @@ Edit `.ble` files with Blueline, not by hand. An open design can be ahead of its
 
 ## Next steps
 
-- [Editing designs](editing.md): the canvas, auto-layout, slots, comments and to dos.
+- [Editing designs](editing.md): the canvas, auto-layout, slots and comments.
 - [Design systems](design-systems.md): keep colours, type and components in one place, with light and dark modes.
 - [The Agent panel](agent.md): attachments, skills, standing instructions and conversations.
 - [Bring in a web page](browser.md): import a page of your running app as layers.

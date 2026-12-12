@@ -89,7 +89,7 @@ For each link that is not in sync, read its detail, then:
 | Finding | Action |
 | --- | --- |
 | `unverified`, and the diff does not change what the layer renders (formatting, renames, logic that draws nothing) | `mark_implemented` again, without `codePaths`. |
-| `unverified`, and the code now renders something different | Follow the project's instructions on which side leads. Without any, `add_task` describing the difference at that design, and leave the link stale. |
+| `unverified`, and the code now renders something different | Follow the project's instructions on which side leads. Without any, leave the link stale and report the difference. |
 | `design_ahead` | Update the code to the listed changes, verify as in step 7, then `mark_implemented`. For the Tokens link, the changes are token values per mode: update the theme files. |
 | `design_missing` | Report it. Do not unlink it unless asked. |
 
@@ -97,9 +97,9 @@ For each `unlinked` screen or component and each `undesigned` file, choose one:
 
 - The code renders that screen or component: `mark_implemented` with the files that render it.
 - It is not interface, or not meant to be built: `ignore_implementation {codePath}` for a file, folder or pattern, or `{filePath, nodeId}` for a screen or component, with `ignored: true`. Do this only when it is clear; an ignored item is no longer listed.
-- It should be designed or built: `add_task` naming it. Do not design or implement it unless asked.
+- It should be designed or built: report it. Do not design or implement it unless asked.
 
-End with what you stamped, changed, ignored and filed, and what you left stale and why.
+End with what you stamped, changed and ignored, what still needs designing or building, and what you left stale and why.
 
 ## When the code cannot match
 

@@ -84,11 +84,11 @@ A **Reconcile…** button on the Implementation tab fills the agent composer wit
 | Finding | Action |
 | --- | --- |
 | `unverified`, and the diff does not change what the layer renders | `mark_implemented` again. |
-| `unverified`, and the code now renders something different | Follow the project's instructions on which side leads. Without any, `add_task` describing the difference at that design, and leave the link stale. |
+| `unverified`, and the code now renders something different | Follow the project's instructions on which side leads. Without any, leave the link stale and report the difference. |
 | `design_ahead` | Update the code to the listed changes, verify, `mark_implemented`. |
 | `design_missing` | Report it. |
 
-It ends with what it stamped, changed and filed. No new tool is needed for this phase.
+It ends with what it stamped, changed and left stale. No new tool is needed for this phase.
 
 ### UI code with no design
 
@@ -107,7 +107,7 @@ It ends with what it stamped, changed and filed. No new tool is needed for this 
 - An `ignore.code` entry is matched with `path.Match` against the file's path and its base name, and a folder covers what is under it. There is no `**`.
 - `ignore.nodes` takes a screen or component out of `unlinked`.
 - One new tool sets both: `ignore_implementation {codePath | filePath + nodeId, ignored}`. The Implementation tab has **Don't track** on undesigned and unlinked rows.
-- Reconcile covers the list: link the file to the screen it renders, ignore it as not interface, or `add_task` to design it.
+- Reconcile covers the list: link the file to the screen it renders, ignore it as not interface, or report it as still needing a design.
 
 New interface added to a file that is already linked shows as `unverified` on that link. New interface in an ignored file is not seen.
 

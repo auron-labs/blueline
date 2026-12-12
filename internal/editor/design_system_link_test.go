@@ -6,7 +6,7 @@ import (
 
 func TestLeftBarOpensOnAgentAndRightPanelOnProperties(t *testing.T) {
 	_, tt := newChromeTester(t, 1440, 900)
-	for _, text := range []string{"Agent", "Layers", "Assets", "Comments", "Design with your agent", "Properties", "Design", "Project", "To Dos"} {
+	for _, text := range []string{"Agent", "Layers", "Assets", "Comments", "Design with your agent", "Properties", "Design", "Project"} {
 		if !tt.HasText(text) {
 			t.Fatalf("missing %q in %v", text, tt.Texts())
 		}

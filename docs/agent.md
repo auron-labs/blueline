@@ -239,10 +239,6 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `blu
 | `list_comments {filePath}` | Lists a design's comments. |
 | `add_comment {filePath, nodeId?, text}` | Adds a comment, optionally on a layer. |
 | `resolve_comment {filePath, commentId}` | Resolves a comment. |
-| `list_tasks {status?}` | Lists the project's [to dos](editing.md#to-dos), all or only `open` or `done`. |
-| `add_task {title, location?}` | Adds a to do. |
-| `update_task {id, title?, location?, done?}` | Changes a to do or ticks it off. |
-| `remove_task {id}` | Deletes a to do. |
 | `set_metadata {filePath, nodeId?, metadata}` | Sets entries in a design's metadata, or in one layer's with `nodeId`; a `null` value removes one. A layer's entries record that an agent set them. |
 | `find_image {filePath, nodeId, query, orientation?}` | Fills a rectangle or frame with a freely licensed photo from Openverse and keeps its credit with the layer. Only the query is sent. Turn it off with **Settings › Agents › Search for pictures**. |
 | `export_for_agents {filePath, outDir?}` | Writes each top-level frame as a PNG plus a `manifest.json`, which lists the credits of found pictures. |

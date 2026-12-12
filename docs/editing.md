@@ -73,19 +73,11 @@ Choose a tool in the strip on the canvas's left edge, then drag on the canvas to
 
 - **Layers** selects and organises the layers in the document.
 - **Assets** holds the design system, components and tokens. **Components** lists what you can place; **Tokens** lists the system's colours, sizes and text styles, and this design's variables. A variable is a named value, such as a colour or a size, that layers can use.
-- The inspector has four tabs. **Properties** edits whatever is selected, **Design** lists the design's [errors and warnings](design-systems.md#design-check), **Project** lists the project's designs and design systems, and **To Dos** keeps the project's [to do list](#to-dos).
+- The inspector has three tabs. **Properties** edits whatever is selected, **Design** lists the design's [errors and warnings](design-systems.md#design-check), and **Project** lists the project's designs and design systems.
 
 Undo and redo apply to document changes, including changes made by the Agent.
 
 Undo history is kept after you close a design or quit, so you can undo your last 500 changes when you open it again. Redo is not kept. The history is cleared when the file changes outside Blueline, for example when you check out another version with git or edit the design with the command line while it is closed.
-
-### To dos
-
-The **To Dos** tab is a checklist for the project. Select **+** to add a task. It is kept with the layer you have selected, if any, and the design that is open. Tick a task to mark it done, or select **×** to delete it.
-
-Agents work from the same list. They can read it, add tasks for things they notice but were not asked to change, tick off the ones they finish, and delete ones that no longer apply. See [Agent tools](agent.md#tools).
-
-The list is stored in `.blueline/todos.json` in the project folder, so it is committed with the designs. Changes to it are not part of a design's undo history.
 
 ### Sections
 
