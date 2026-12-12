@@ -2,12 +2,14 @@ package editor
 
 // design_system_tokens.go is the catalogue's token sections: the colour table,
 // the spacing and shape tiles and tables, and the row where a token is named.
+// The folding groups it lists them in serve the other sections too.
 
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,8 +20,8 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// tokenNaming is the token whose name is being typed in the catalogue: an
-// existing one being renamed, or one to add.
+// tokenNaming is the name being typed in the catalogue: of a token being
+// renamed or added, or of a text style to add.
 type tokenNaming struct {
 	source   string // the token renamed, or copied from; "" copies none
 	kind     string
@@ -30,11 +32,41 @@ type tokenNaming struct {
 
 var newTokenValues = map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}
 
-// tokenGroup is the listed tokens of one group. The name "" stands for the
-// token being added.
-type tokenGroup struct {
+// catalogueGroup is what one group of a section lists. The name "" stands for
+// the token being added.
+type catalogueGroup struct {
 	name  string
 	names []string
+}
+
+// sortByGroup orders names by their group, the ungrouped last, keeping their
+// order within each.
+func sortByGroup(names []string, group func(string) string) {
+	slices.SortStableFunc(names, func(x, y string) int {
+		switch gx, gy := group(x), group(y); {
+		case gx == gy:
+			return 0
+		case gx == "":
+			return 1
+		case gy == "":
+			return -1
+		default:
+			return strings.Compare(gx, gy)
+		}
+	})
+}
+
+// groupRuns splits names, ordered by group, into their groups.
+func groupRuns(names []string, group func(string) string) []catalogueGroup {
+	var groups []catalogueGroup
+	for _, name := range names {
+		if g := group(name); len(groups) == 0 || groups[len(groups)-1].name != g {
+			groups = append(groups, catalogueGroup{name: g})
+		}
+		last := &groups[len(groups)-1]
+		last.names = append(last.names, name)
+	}
+	return groups
 }
 
 // tokenNames are the colour tokens, or the others, that the search finds, in
@@ -43,7 +75,8 @@ func (a *editorApp) tokenNames(colors bool) []string {
 	d := a.cv.Doc
 	system := d.DesignSystem()
 	var names []string
-	for name, variable := range d.Variables {
+	for _, name := range slices.Sorted(maps.Keys(d.Variables)) {
+		variable := d.Variables[name]
 		if variable == nil || (variable.Type == "color") != colors {
 			continue
 		}
@@ -52,34 +85,24 @@ func (a *editorApp) tokenNames(colors bool) []string {
 			names = append(names, name)
 		}
 	}
-	slices.SortFunc(names, func(x, y string) int {
-		gx, gy := system.Tokens[x].Group, system.Tokens[y].Group
-		switch {
-		case gx == gy:
-			return strings.Compare(x, y)
-		case gx == "":
-			return 1
-		case gy == "":
-			return -1
-		}
-		return strings.Compare(gx, gy)
-	})
+	sortByGroup(names, a.tokenGroupName)
 	return names
+}
+
+func (a *editorApp) tokenGroupName(name string) string {
+	return a.cv.Doc.DesignSystem().Tokens[name].Group
 }
 
 // tokenGroups splits names into their groups, with the token being added under
 // the one it copies.
-func (a *editorApp) tokenGroups(names []string, adding *tokenNaming) []tokenGroup {
-	var groups []tokenGroup
-	for _, name := range names {
-		group := a.cv.Doc.DesignSystem().Tokens[name].Group
-		if len(groups) == 0 || groups[len(groups)-1].name != group {
-			groups = append(groups, tokenGroup{name: group})
-		}
-		last := &groups[len(groups)-1]
-		last.names = append(last.names, name)
-		if adding != nil && adding.source == name {
-			last.names = append(last.names, "")
+func (a *editorApp) tokenGroups(names []string, adding *tokenNaming) []catalogueGroup {
+	groups := groupRuns(names, a.tokenGroupName)
+	if adding == nil {
+		return groups
+	}
+	for i, group := range groups {
+		if at := slices.Index(group.names, adding.source); at >= 0 {
+			groups[i].names = slices.Insert(group.names, at+1, "")
 		}
 	}
 	return groups
@@ -236,12 +259,18 @@ func (a *editorApp) tokenNameEntry(n *tokenNaming) {
 	if n.renaming {
 		label = "New name for " + n.source
 	}
+	a.namingField(n, label, a.submitTokenName).Style(s.Font(monoFont), s.FontSize(12))
+}
+
+// namingField is the field for a name being typed, with why it was refused.
+func (a *editorApp) namingField(n *tokenNaming, label string, submit func()) ui.Element {
 	text := bound(func() string { return n.name }, func(v string) { n.name = v })
-	nameField(label, text, a.submitTokenName, func() { a.catalogue.naming = nil }).Style(s.Font(monoFont), s.FontSize(12))
+	field := nameField(label, text, submit, func() { a.catalogue.naming = nil })
 	// The refusal stays by the field: later columns can be scrolled out of view.
 	ui.Show(live(func() bool { return n.err != "" }), func() {
 		ui.Text(live(func() string { return n.err })).Style(s.FontSize(11), s.TextColor(appPalette().danger))
 	})
+	return field
 }
 
 // namingHint says what Enter does with the name being typed.
@@ -294,8 +323,8 @@ func (a *editorApp) groupToggle(group string, count int) bool {
 	return open.Peek()
 }
 
-// count is how many tokens the group holds, without the one being added.
-func (g tokenGroup) count() int {
+// count is how many items the group holds, without the one being added.
+func (g catalogueGroup) count() int {
 	if slices.Contains(g.names, "") {
 		return len(g.names) - 1
 	}
@@ -452,7 +481,7 @@ func (a *editorApp) tokenValueCell(name string, theme ble.Theme) {
 	})
 }
 
-func (a *editorApp) colorTable(groups []tokenGroup, onTop bool) {
+func (a *editorApp) colorTable(groups []catalogueGroup, onTop bool) {
 	modes, themes := a.matrixThemes()
 	columns := []ui.TableColumn{{Title: "Token", MinWidth: 220, Fixed: true}}
 	for i, mode := range modes {
@@ -550,7 +579,7 @@ func (a *editorApp) tokenModeValues(name string) {
 
 // spacingGroups lists each group's radius tokens as tiles and the rest in a
 // table.
-func (a *editorApp) spacingGroups(groups []tokenGroup, onTop bool) {
+func (a *editorApp) spacingGroups(groups []catalogueGroup, onTop bool) {
 	valueWidth := float32(64)
 	if a.wideValues() {
 		valueWidth = 220

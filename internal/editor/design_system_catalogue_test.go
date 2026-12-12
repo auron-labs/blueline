@@ -174,9 +174,13 @@ func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 	if err := tt.Click("Typography"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Add text style"); err != nil {
+	if err := tt.Click("New text style"); err != nil {
 		t.Fatal(err)
 	}
+	settle(tt)
+	tt.Type("body")
+	tt.Key(0, ui.KeyEnter)
+	settle(tt)
 	style := a.cv.Doc.DesignSystem().TextStyles["body"]
 	if len(style.Properties) != 6 {
 		t.Fatal(style)
@@ -436,7 +440,7 @@ func TestCataloguePreviewIsIsolatedAndMatchesCanvas(t *testing.T) {
 	theme := ble.Theme{"mode": "Console"}
 	node := ble.NewNode("", "ref", map[string]any{"ref": "button-primary", "x": 0., "y": 0.})
 	preview := newTester(func() {
-		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { a.drawCataloguePreview(p, r, node, theme) })
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { a.drawCataloguePreview(p, r, node, theme, fitArtwork) })
 	}, 240, 160)
 	canvasDoc := d.Clone()
 	canvasDoc.ThemeOverride = theme
@@ -696,9 +700,9 @@ func TestCatalogueColorEditsRefreshAllNativePreviews(t *testing.T) {
 }
 
 func TestCatalogueInitialChoicesAndNoopHistory(t *testing.T) {
-	a := &editorApp{cv: newCanvas(ble.NewDesignSystem("Original")), catalogue: catalogueState{surface: "Light", newStyle: "caption"}}
+	a := &editorApp{cv: newCanvas(ble.NewDesignSystem("Original")), catalogue: catalogueState{surface: "Light"}}
 	newTester(a.view, 960, 620)
-	if a.catalogue.surface != "Light" || a.catalogue.newStyle != "caption" {
+	if a.catalogue.surface != "Light" {
 		t.Fatal("initialization overwrote explicit choices")
 	}
 	if err := a.catalogueEdit("Edit title", "title", func(d *ble.Document) error { d.DesignSystem().Title = "Draft"; return nil }); err != nil {
@@ -715,7 +719,7 @@ func TestCatalogueInitialChoicesAndNoopHistory(t *testing.T) {
 	}
 }
 
-func TestCatalogueComponentGroupEditMovesTheCard(t *testing.T) {
+func TestCatalogueComponentGroupEditMovesTheTile(t *testing.T) {
 	d := catalogueFixture(t)
 	d.AddChild(nil, ble.NewNode("card", "frame", map[string]any{"name": "Card", "reusable": true, "width": 120., "height": 80.}))
 	_, tt := newCatalogueTester(t, d, 1440, 1400)
@@ -727,8 +731,8 @@ func TestCatalogueComponentGroupEditMovesTheCard(t *testing.T) {
 		button, _ := tt.Find("Component preview button-primary")
 		return card.Y < button.Y
 	}
-	if !above() {
-		t.Fatal("the ungrouped card should come before the Actions group")
+	if above() {
+		t.Fatal("the ungrouped component should come after the Actions group")
 	}
 	if err := tt.Click("Select component card"); err != nil {
 		t.Fatal(err)
@@ -739,13 +743,14 @@ func TestCatalogueComponentGroupEditMovesTheCard(t *testing.T) {
 	if err := tt.Click("New group…"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("Zed")
+	tt.Type("Aardvark")
 	tt.Key(0, ui.KeyEnter)
-	if got := d.DesignSystem().Components["card"].Group; got != "Zed" {
+	if got := d.DesignSystem().Components["card"].Group; got != "Aardvark" {
 		t.Fatalf("group = %q", got)
 	}
-	if above() || !tt.HasText("Zed") {
-		t.Fatal("the card did not move under its new group")
+	settle(tt)
+	if !above() || !tt.HasText("Aardvark") {
+		t.Fatal("the component did not move under its new group")
 	}
 }
 

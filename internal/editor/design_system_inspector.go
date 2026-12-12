@@ -79,20 +79,6 @@ func (a *editorApp) selected(kind catalogueKind, name string) func() bool {
 	return live(func() bool { return a.catalogue.selected == catalogueSelection{kind, name} })
 }
 
-// selectableCard is a catalogue card that selects its item, outlined while it
-// is selected.
-func (a *editorApp) selectableCard(kind catalogueKind, name, label string, body func()) {
-	p := appPalette()
-	selected := a.selected(kind, name)
-	card := components.Button("", components.ButtonGhost).Key(name).Label(label).Selected(selected).
-		Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(16), s.Radius(8), s.Background(p.panel), s.TextAlign(s.Start), s.BorderWidth(1), s.BorderColor(p.border),
-			s.Checked(s.Background(p.panel), s.TextColor(p.text), s.BorderColor(p.accent)))
-	card.OnClick(func() { a.selectItem(kind, name) })
-	card.Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10)).Children(body)
-	})
-}
-
 // catalogueInspector is the panel right of the catalogue.
 func (a *editorApp) catalogueInspector() {
 	p := appPalette()

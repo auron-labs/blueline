@@ -18,25 +18,25 @@ import (
 
 // Catalogue drafts and preview choices belong to the view, never the saved library.
 type catalogueState struct {
-	view              int
-	section, query    string
-	preview           ble.Theme
-	fields            map[string]*catalogueDraft
-	newType, newStyle string
-	contractName      string
-	surface           string
-	prompt            *consumerPrompt
-	matrixAxis        string
-	naming            *tokenNaming    // the token whose name is being typed
-	collapsed         map[string]bool // token groups folded, by section and group
-	initialized       bool
-	picking           string // key of the token value whose colour picker is open
-	agentOpen         bool
-	focusSearch       bool // the search field is to take the focus and select the query
-	selected          catalogueSelection
-	inspector         inspectorState
-	editingGuidance   bool
-	guidance          string // the guidance as typed, until it is saved
+	view            int
+	section, query  string
+	preview         ble.Theme
+	fields          map[string]*catalogueDraft
+	newType         string
+	contractName    string
+	surface         string
+	prompt          *consumerPrompt
+	matrixAxis      string
+	naming          *tokenNaming    // the token or new text style being named
+	collapsed       map[string]bool // groups folded, by section and group
+	initialized     bool
+	picking         string // key of the token value whose colour picker is open
+	agentOpen       bool
+	focusSearch     bool // the search field is to take the focus and select the query
+	selected        catalogueSelection
+	inspector       inspectorState
+	editingGuidance bool
+	guidance        string // the guidance as typed, until it is saved
 }
 
 type catalogueDraft struct{ value, source, err string }
@@ -94,9 +94,8 @@ func (a *editorApp) catalogueContent() {
 }
 
 // catalogueLayout identifies what the catalogue's content shows, apart from the
-// values in its fields and the groups its text styles and components are in,
-// which the content follows without being made again: a field keeps the focus
-// while its value is edited.
+// values in its fields, which follow the system without the content being made
+// again: a field keeps the focus while its value is edited.
 func (a *editorApp) catalogueLayout() string {
 	d := a.cv.Doc
 	system := d.DesignSystem()
@@ -127,10 +126,10 @@ func (a *editorApp) catalogueLayout() string {
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(system.TextStyles)) {
-		fmt.Fprintf(&b, "t:%s:%v\n", name, system.TextStyles[name].Properties)
+		fmt.Fprintf(&b, "t:%s:%s:%v\n", name, system.TextStyles[name].Group, system.TextStyles[name].Properties)
 	}
 	for _, node := range d.Components() {
-		fmt.Fprintf(&b, "c:%s:%s\n", node.ID, node.Label())
+		fmt.Fprintf(&b, "c:%s:%s:%s\n", node.ID, node.Label(), system.Components[node.ID].Group)
 	}
 	if lib := d.ComponentLibrary(); lib != nil {
 		for _, token := range lib.Contract {
@@ -143,7 +142,7 @@ func (a *editorApp) catalogueLayout() string {
 // previewControls choose how the catalogue previews the system: a mode on each
 // of axes, and whatever more adds.
 func (a *editorApp) previewControls(axes []string, more func()) {
-	ui.Row().Key("preview-controls").Style(s.Gap(10), s.Align(s.End), s.Wrap(true)).Children(func() {
+	ui.Row().Key("preview-controls").Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		components.Text("Preview").Style(s.TextColor(appPalette().muted))
 		for _, axis := range axes {
 			a.captionedSelect(axis, "Preview "+axis, func() string { return a.catalogueTheme()[axis] }, a.cv.Doc.Themes[axis], func(value string) { a.catalogue.preview[axis] = value })
@@ -155,9 +154,10 @@ func (a *editorApp) previewControls(axes []string, more func()) {
 }
 
 func (a *editorApp) captionedSelect(caption, label string, value func() string, options []string, set func(string)) {
-	ui.Column().Key(label).Style(s.Gap(3)).Children(func() {
-		components.Text(caption).Style(s.FontSize(10), s.TextColor(appPalette().muted))
-		a.catalogueSelect(label, value, options, set)
+	p := appPalette()
+	ui.Row().Key(label).Style(s.Height(28), s.Padding(0, 0, 0, 8), s.Gap(4), s.Align(s.Center), s.Radius(6), s.Background(p.raised)).Children(func() {
+		components.Text(caption).Style(s.FontSize(12), s.TextColor(p.tertiary))
+		choiceSelect(label, value, options, set, 0).Style(s.Height(28), s.Background(p.raised), s.BorderColor(p.raised), s.FontSize(13))
 	})
 }
 
@@ -483,137 +483,41 @@ func (a *editorApp) tokenSample(name string, value func() any) {
 	})
 }
 
-func (a *editorApp) catalogueTypography() {
-	a.catalogueHeading("Typography", "Specimens use the same fonts and measurement as Canvas.", a.artworkControls)
-	ui.Row().Key("add-style").Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-		components.TextBox(bound(func() string { return a.catalogue.newStyle }, func(v string) { a.catalogue.newStyle = v }), components.TextBoxOptions{}).Label("New text style name").Style(s.Width(180))
-		components.Button("Add text style", components.ButtonSecondary).OnClick(func() {
-			name := strings.TrimSpace(a.catalogue.newStyle)
-			if a.catalogueEdit("Add text style", "", func(d *ble.Document) error { return d.AddCatalogueTextStyle(name) }) == nil {
-				a.selectItem(kindTextStyle, name)
-			}
-		})
-	})
-	theme := a.catalogueTheme()
-	system := a.cv.Doc.DesignSystem()
-	if len(a.textStyleNames()) == 0 {
-		components.Text("No text styles yet. Add a style to create its linked tokens.").Style(s.TextColor(appPalette().muted))
-		return
-	}
-	groupedCards(a.textStyleNames, func(name string) string { return a.cv.Doc.DesignSystem().TextStyles[name].Group }, func(name string) {
-		style := system.TextStyles[name]
-		a.selectableCard(kindTextStyle, name, "Select text style "+name, func() {
-			components.Text(name).Style(s.FontSize(16), s.FontWeight(s.Bold))
-			a.nativeCataloguePreview("Text specimen "+name, textSpecimen(style), 120)
-			ui.Text(live(func() string {
-				var details []string
-				for _, property := range []string{"fontFamily", "fontSize", "fontWeight"} {
-					if value, err := a.cv.Doc.Eval(style.Properties[property], theme); err == nil {
-						details = append(details, tokenString(value))
-					}
-				}
-				return strings.Join(details, " · ")
-			})).Style(s.TextColor(appPalette().muted))
-			a.catalogueDescription(func() string { return a.cv.Doc.DesignSystem().TextStyles[name].Description })
-		})
-	})
+// previewFit places artwork of the given bounds in a preview's frame.
+type previewFit func(frame ui.Rect, bounds ble.Rect) (x, y, scale float64)
+
+// fitArtwork centres artwork, scaled down where the frame is too small for it.
+func fitArtwork(frame ui.Rect, bounds ble.Rect) (x, y, scale float64) {
+	scale = math.Min(1, math.Min(float64(frame.W-32)/bounds.W, float64(frame.H-32)/bounds.H))
+	x = float64(frame.X) + (float64(frame.W)-bounds.W*scale)/2 - bounds.X*scale
+	y = float64(frame.Y) + (float64(frame.H)-bounds.H*scale)/2 - bounds.Y*scale
+	return x, y, scale
 }
 
-// textStyleNames are the text styles the search finds.
-func (a *editorApp) textStyleNames() []string {
-	styles := a.cv.Doc.DesignSystem().TextStyles
-	return slices.DeleteFunc(slices.Sorted(maps.Keys(styles)), func(name string) bool {
-		return !a.matches(name, styles[name].Group, styles[name].Description)
-	})
-}
-
-// componentIDs are the components the search finds.
-func (a *editorApp) componentIDs() []string {
-	var ids []string
-	for _, component := range a.cv.Doc.Components() {
-		metadata := a.cv.Doc.DesignSystem().Components[component.ID]
-		if a.matches(component.Label(), component.ID, metadata.Group, metadata.Description) {
-			ids = append(ids, component.ID)
-		}
-	}
-	return ids
-}
-
-// groupedCards lists the cards of names, in order of their group, each group's
-// first under its heading. The cards are kept by name, so a card whose group is
-// edited moves to its new place without being made again, and its field keeps
-// the focus.
-func groupedCards(names func() []string, group func(name string) string, card func(name string)) {
-	ordered := func() []string {
-		list := names()
-		slices.SortStableFunc(list, func(x, y string) int { return strings.Compare(group(x), group(y)) })
-		return list
-	}
-	ui.For(live(ordered), func(name string) string { return name }, func(name string) {
-		first := live(func() bool {
-			list := ordered()
-			i := slices.Index(list, name)
-			return i == 0 || group(list[i-1]) != group(name)
-		})
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(14)).Children(func() {
-			ui.Show(first, func() {
-				ui.Text(live(func() string {
-					if label := group(name); label != "" {
-						return label
-					}
-					return "Ungrouped"
-				})).Style(s.FontWeight(s.Bold), s.FontSize(14))
-			})
-			card(name)
-		})
-	})
-}
-
-// catalogueDescription shows a usage note while there is one.
-func (a *editorApp) catalogueDescription(note func() string) {
-	ui.Show(live(func() bool { return note() != "" }), func() { ui.Text(live(note)) })
-}
-
-func (a *editorApp) catalogueComponents() {
-	a.catalogueHeading("Components", "Live artwork from Canvas. Select one to edit its notes, or open it in Canvas to change it.", a.artworkControls)
-	components.Button("Create component in Canvas", components.ButtonSecondary).OnClick(func() { a.catalogue.view = 1; a.sidebarTab = "Layers"; a.cv.showInspector = true })
-	d := a.cv.Doc
-	if len(a.componentIDs()) == 0 {
-		components.Text("No components yet. Create artwork in Canvas, select it, then choose Create component.").Style(s.TextColor(appPalette().muted))
-		return
-	}
-	groupedCards(a.componentIDs, func(id string) string { return a.cv.Doc.DesignSystem().Components[id].Group }, func(id string) {
-		component := d.Reusable(id)
-		a.selectableCard(kindComponent, component.ID, "Select component "+component.ID, func() {
-			components.Text(component.Label()).Style(s.FontSize(16), s.FontWeight(s.Bold))
-			components.Text(component.ID).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(appPalette().tertiary))
-			a.nativeCataloguePreview("Component preview "+component.ID, ble.NewNode("", "ref", map[string]any{"ref": component.ID, "x": 0., "y": 0.}), 160)
-			a.catalogueDescription(func() string { return a.cv.Doc.DesignSystem().Components[component.ID].Description })
-		})
-	})
-}
-
-func (a *editorApp) editComponentSource(id string) {
-	a.catalogue.view = 1
-	a.sidebarTab = "Layers"
-	a.cv.showLayers = true
-	a.cv.showInspector = true
-	if origin := a.cv.Doc.FindLocal(id); origin != nil && a.cv.FindPath(origin.Path()) != nil {
-		a.cv.Sel = []string{origin.Path()}
-		a.cv.zoomFitSel()
-	}
+// fitSpecimen sets a line of text at its own size from the left; what does not
+// fit is cut off.
+func fitSpecimen(frame ui.Rect, bounds ble.Rect) (x, y, scale float64) {
+	x = float64(frame.X) + 16 - bounds.X
+	y = float64(frame.Y) + (float64(frame.H)-bounds.H)/2 - bounds.Y
+	return x, y, 1
 }
 
 func (a *editorApp) nativeCataloguePreview(label string, node *ble.Node, height float32) {
+	a.cataloguePreviewBox(label, node, fitArtwork).Style(s.Height(height))
+}
+
+// cataloguePreviewBox is node drawn as Canvas draws it, in the previewed modes.
+func (a *editorApp) cataloguePreviewBox(label string, node *ble.Node, fit previewFit) ui.Element {
 	theme := a.catalogueTheme()
-	box := ui.Box().Key(label).Style(s.Width(s.Fill), s.Height(height), s.MinWidth(0)).Label(label).Draw(func(p *ui.Painter, r ui.Rect) { a.drawCataloguePreview(p, r, node, theme) })
+	box := ui.Box().Key(label).Style(s.Width(s.Fill), s.MinWidth(0)).Label(label).Draw(func(p *ui.Painter, r ui.Rect) { a.drawCataloguePreview(p, r, node, theme, fit) })
 	ui.Effect(func() {
 		revision.Get()
 		box.Repaint()
 	})
+	return box
 }
 
-func (a *editorApp) drawCataloguePreview(p *ui.Painter, r ui.Rect, node *ble.Node, theme ble.Theme) {
+func (a *editorApp) drawCataloguePreview(p *ui.Painter, r ui.Rect, node *ble.Node, theme ble.Theme, fit previewFit) {
 	d := ble.PreviewDocument(a.cv.Doc, node, theme)
 	measurer := render.Measurer{Painter: p}
 	laid := d.Layout(measurer)
@@ -626,12 +530,10 @@ func (a *editorApp) drawCataloguePreview(p *ui.Painter, r ui.Rect, node *ble.Nod
 	if bounds.W <= 0 || bounds.H <= 0 {
 		return
 	}
-	scale := math.Min(1, math.Min(float64(r.W-32)/bounds.W, float64(r.H-32)/bounds.H))
+	x, y, scale := fit(r, bounds)
 	if scale <= 0 {
 		return
 	}
-	x := float64(r.X) + (float64(r.W)-bounds.W*scale)/2 - bounds.X*scale
-	y := float64(r.Y) + (float64(r.H)-bounds.H*scale)/2 - bounds.Y*scale
 	p.Clip(r, 6, func() {
 		p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(x), float32(y))).Around(0, 0), func() { render.Draw(d, p, laid.Boxes, []*ble.Expanded{root}, measurer, a.cv.Images(), scale) })
 	})

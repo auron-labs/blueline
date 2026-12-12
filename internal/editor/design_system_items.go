@@ -465,7 +465,7 @@ func (a *editorApp) componentInspector(id string) {
 		m.Item("Edit in Canvas").OnClick(act(edit))
 	}, func() {
 		ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Radius(6), s.BorderWidth(1), s.BorderColor(p.border), s.Overflow(s.Clip)).Children(func() {
-			a.nativeCataloguePreview("Selected component preview", ble.NewNode("", "ref", map[string]any{"ref": id, "x": 0., "y": 0.}), 146)
+			a.nativeCataloguePreview("Selected component preview", componentArtwork(id), 146)
 		})
 		ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			components.Button("Edit in Canvas", components.ButtonPrimary).Style(s.Height(28)).OnClick(edit)

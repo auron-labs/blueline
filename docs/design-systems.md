@@ -34,6 +34,13 @@ Fold a group from its heading. Values are edited in the [inspector](#edit-with-t
 - **New colour**, or **New token** for a number, text or true/false value, opens a row under the selected token of the same kind, copying its values and group. Type the name and press Enter to add it, or Escape to drop it.
 - Double-click a token to rename it in place.
 
+### Typography and components
+
+**Typography** lists each text style with its family, size and weight, a specimen at that size and its usage note. **Components** shows each component's artwork from Canvas with its name and id. Fold a group from its heading, and select a style or component to edit it in the [inspector](#edit-with-the-inspector).
+
+- **New text style** asks for a name. Press Enter to add it, or Escape to drop it.
+- **Create in Canvas** opens Canvas, where you make components.
+
 ### Overview and guidance
 
 **Overview** counts what the system holds and shows its guidance, which people and agents read. Each count opens its section. **Edit guidance** turns the text into a Markdown editor: **Save** (⌘S, or Ctrl+S) keeps it and **Cancel** (Escape) drops the changes.

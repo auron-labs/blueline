@@ -66,9 +66,6 @@ func (a *editorApp) designSystemView() {
 		if a.catalogue.newType == "" {
 			a.catalogue.newType = "number"
 		}
-		if a.catalogue.newStyle == "" {
-			a.catalogue.newStyle = "body"
-		}
 		if a.catalogue.surface == "" {
 			a.catalogue.surface = "Auto"
 		}
