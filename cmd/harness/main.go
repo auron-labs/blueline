@@ -65,6 +65,7 @@ func main() {
 		sized("Design system component", 1440, 900, editor.HarnessDesignSystem("component")),
 		sized("Browser open", 1440, 900, editor.HarnessBrowser(true)),
 		sized("Browser closed", 1440, 900, editor.HarnessBrowser(false)),
+		sized("Browser picking", 1440, 900, editor.HarnessBrowserPicking),
 		{Name: "Settings page", Width: 1440, Height: 900, Factory: editor.HarnessSettings},
 		{Name: "Project settings", Width: 1440, Height: 900, Factory: editor.HarnessProjectSettings},
 		{Name: "Keyboard shortcuts", Width: 520, Height: 740, Factory: editor.HarnessShortcuts},

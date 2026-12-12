@@ -64,7 +64,8 @@ func (s *cliInstall) run(win *mygo.Window, before func() error) {
 	}()
 }
 
-// statusLine describes the status for the Settings row.
+// statusLine names the status for the Settings row, which words a mismatch
+// itself.
 func (s *cliInstall) statusLine() string {
 	switch {
 	case s.err != nil:
@@ -73,18 +74,8 @@ func (s *cliInstall) statusLine() string {
 		return "Checking…"
 	case s.status.State == NotInstalled:
 		return "Not installed"
-	case s.status.State == Mismatched:
-		return s.mismatchLine()
 	}
-	return "Installed"
-}
-
-func (s *cliInstall) mismatchLine() string {
-	theirs := s.status.Theirs
-	if theirs == "" {
-		theirs = "unreadable"
-	}
-	return "Installed copy is " + theirs + "; this app is " + s.status.Ours
+	return toolhost.CLIName + " is installed"
 }
 
 // needsUpdate is true only for a mismatch, the one state the dashboard flags.

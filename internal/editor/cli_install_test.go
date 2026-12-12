@@ -155,3 +155,16 @@ func TestStatusHangingCLIIsMismatchedAfterTimeout(t *testing.T) {
 		t.Fatalf("took %v", elapsed)
 	}
 }
+
+// The version lines start with the command's name, which the row's title must
+// not repeat.
+func TestSettingsNamesAnOutOfDateCommandOnce(t *testing.T) {
+	w := &editorWindow{dash: &dashboard{}, home: true, settings: true}
+	w.prefs.tab = "Integrations"
+	w.dash.cli.checked = true
+	w.dash.cli.status = InstallStatus{State: Mismatched, Ours: "blueline-cli 0.4.0", Theirs: "blueline-cli 0.1.0"}
+	tt := newTester(w.settingsView, 1440, 900)
+	if !tt.HasText("blueline-cli 0.1.0") || !tt.HasText("Out of date. This app includes 0.4.0.") {
+		t.Errorf("texts %q", tt.Texts())
+	}
+}

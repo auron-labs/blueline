@@ -118,8 +118,13 @@ func TestSettingsRecordsAShortcut(t *testing.T) {
 	if got := appPrefs.Shortcuts["duplicate"]; got != "CmdOrCtrl+Alt+J" {
 		t.Fatalf("duplicate saved as %q", got)
 	}
-	if !tt.HasText(cmdAltKey(ui.KeyJ).String()) {
-		t.Error("the new shortcut is not shown")
+	// With only Duplicate listed, its keys are the ones drawn.
+	w.prefs.search = "Duplicate"
+	settle(tt)
+	for _, key := range cmdAltKey(ui.KeyJ).caps() {
+		if !tt.HasText(key) {
+			t.Errorf("the new shortcut's %s key is not shown; texts %q", key, tt.Texts())
+		}
 	}
 	if err := tt.Click("Reset shortcut for Duplicate"); err != nil {
 		t.Fatal(err)

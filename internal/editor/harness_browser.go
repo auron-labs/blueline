@@ -5,6 +5,8 @@ package editor
 // web content.
 
 import (
+	"time"
+
 	"github.com/auron-labs/mygo/onevra/components"
 	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -14,18 +16,34 @@ import (
 // canvas and inspector, or closed with its globe button ready to open it.
 func HarnessBrowser(open bool) func(fixtures string) (view func(), cleanup func(), err error) {
 	return func(fixtures string) (func(), func(), error) {
-		a, cleanup, err := newHarnessEditor(fixtures)
-		if err != nil {
-			return nil, nil, err
-		}
-		url := "https://example.com/pricing"
-		a.browser = browserPane{
-			open: open, addr: url, title: "Pricing", device: browserDevices[3].Label(),
-			applied: 1, shotMode: shotModes[1],
-			preview: &browserPreview{url: url, drawContent: drawHarnessPage},
-		}
-		return inWindow(a.view), cleanup, nil
+		view, cleanup, _, err := harnessBrowser(fixtures, open)
+		return view, cleanup, err
 	}
+}
+
+func harnessBrowser(fixtures string, open bool) (view func(), cleanup func(), a *editorApp, err error) {
+	a, cleanup, err = newHarnessEditor(fixtures)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	url := "https://example.com/pricing"
+	a.browser = browserPane{
+		open: open, addr: url, device: browserDevices[3].Label(),
+		applied: 1, shotMode: shotModes[1], timing: loadTimer{took: 800 * time.Millisecond},
+		preview: &browserPreview{url: url, drawContent: drawHarnessPage},
+	}
+	return inWindow(a.view), cleanup, a, nil
+}
+
+// HarnessBrowserPicking builds the open browser pane while it waits for an
+// element to be picked in the page.
+func HarnessBrowserPicking(fixtures string) (view func(), cleanup func(), err error) {
+	view, cleanup, a, err := harnessBrowser(fixtures, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	a.browser.picking, a.browser.stopPick = true, func() {}
+	return view, cleanup, nil
 }
 
 func drawHarnessPage() {

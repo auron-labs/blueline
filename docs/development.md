@@ -74,7 +74,7 @@ Expected output for the shared documents is described in [fixtures/EXPECTED.md](
 
 `cmd/harness` serves seeded views as [mygomcp](https://github.com/auron-labs/mygo/tree/main/mygomcp) fixtures. An MCP client can inspect, click, type into and screenshot them without a display. The views are:
 
-- Home, Home on first run, the Editor, the project sidebar, the command palette, find on the canvas and the browser panel with a stand-in page,
+- Home, Home on first run, the Editor, the project sidebar, the command palette, find on the canvas and the browser panel with a stand-in page, also while picking an element,
 - a design system catalogue, plain, searched and with its agent panel, its Overview read and being edited, a new colour being named, Spacing and shape, and its inspector on a token, text style and component,
 - the Layers, Assets and Comments tabs, the inspector (also with nothing selected, with no design system and with a change of system to confirm), Project settings, the Settings window and Keyboard shortcuts,
 - the Agent panel finished, mid-turn and asking for permission, its conversation history, model menu and / menu, and a design opened from a turn's list of changes,

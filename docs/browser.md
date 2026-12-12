@@ -27,14 +27,16 @@ Blueline loads `https` addresses. It loads `http` only for `localhost` and hosts
 
 **Zoom** scales the page in the panel. **Fit** shrinks a device to show it whole.
 
+The bar under the page shows the page's host and how long it took to load, then the page's size.
+
 ## Import the page as layers
 
 Choose **Import page**. Blueline reads the page and adds it to the open design as frames, text, shapes and images that you can edit.
 
 To import one part of the page:
 
-1. Choose **Pick element**.
-2. Click the element in the page. Esc cancels.
+1. Choose **Pick element**. The main button reads **Import element** while you pick.
+2. Click the element in the page. Esc, or **Pick element** again, stops picking.
 
 The outline follows the innermost element under the pointer. To pick a container its children fill, such as a list with a border around its items, press ↑ to outline its parent, ↓ to step back, then click inside the outline or press Enter.
 
@@ -46,7 +48,7 @@ When the page has long repeated lists, such as a table with hundreds of rows, Bl
 
 ## Add a screenshot
 
-1. In **Screenshot of**, choose **Visible area**, **Full page** or **Picked element**.
+1. In the list beside **Screenshot**, choose **Visible area**, **Full page** or **Picked element**.
 2. Choose **Screenshot**. With **Picked element**, then click the element in the page.
 
 The screenshot is added to the design as an image layer. Blueline also records the page's address as the design's `url` [metadata](editing.md#metadata), replacing any earlier value.

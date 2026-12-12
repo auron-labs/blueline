@@ -72,30 +72,33 @@ func parseShortcut(acc string) (shortcut, error) {
 	return sc, fmt.Errorf("unknown key %q in shortcut %q", name, acc)
 }
 
+// caps names the shortcut's keys as menus show them, the modifiers first.
+func (sc shortcut) caps() []string {
+	type named struct {
+		mod  ui.Modifiers
+		name string
+	}
+	mods := []named{{ui.Cmd, "Ctrl"}, {ui.Alt, "Alt"}, {ui.Shift, "Shift"}}
+	if runtime.GOOS == "darwin" {
+		mods = []named{{ui.Alt, "⌥"}, {ui.Shift, "⇧"}, {ui.Cmd, "⌘"}}
+	}
+	var caps []string
+	for _, m := range mods {
+		if sc.mods&m.mod != 0 {
+			caps = append(caps, m.name)
+		}
+	}
+	return append(caps, keyNames[sc.key])
+}
+
 // String is the shortcut as menus show it: "⌥⇧⌘K" on macOS and
 // "Ctrl+Alt+Shift+K" elsewhere.
 func (sc shortcut) String() string {
-	var b strings.Builder
+	separator := "+"
 	if runtime.GOOS == "darwin" {
-		for _, m := range [...]struct {
-			mod  ui.Modifiers
-			name string
-		}{{ui.Alt, "⌥"}, {ui.Shift, "⇧"}, {ui.Cmd, "⌘"}} {
-			if sc.mods&m.mod != 0 {
-				b.WriteString(m.name)
-			}
-		}
-		return b.String() + keyNames[sc.key]
+		separator = ""
 	}
-	for _, m := range [...]struct {
-		mod  ui.Modifiers
-		name string
-	}{{ui.Cmd, "Ctrl+"}, {ui.Alt, "Alt+"}, {ui.Shift, "Shift+"}} {
-		if sc.mods&m.mod != 0 {
-			b.WriteString(m.name)
-		}
-	}
-	return b.String() + keyNames[sc.key]
+	return strings.Join(sc.caps(), separator)
 }
 
 // fixedShortcut is a key Blueline uses outside the command list, which no

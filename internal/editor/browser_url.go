@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"strings"
+	"time"
 )
 
 func browserURLAllowed(rawURL string) bool {
@@ -82,19 +84,54 @@ func (v browserView) size() (w, h float32) {
 }
 
 func (v browserView) String() string {
-	return fmt.Sprintf("%.0f×%.0f at %s", v.width, v.height, browserZoomLabel(v.zoom))
+	return fmt.Sprintf("%.0f × %.0f at %s", v.width, v.height, browserZoomLabel(v.zoom))
 }
 
 func browserZoomLabel(z float64) string { return fmt.Sprintf("%.0f%%", z*100) }
 
-// browserPageCaption names the page shown: its host, then its title.
-func browserPageCaption(address, title string) string {
+// browserPageCaption names the page shown: its host, then how long it took
+// to load when that was timed.
+func browserPageCaption(address string, took time.Duration) string {
 	u, err := url.Parse(address)
 	if err != nil || u.Host == "" {
 		return ""
 	}
-	if title == "" {
+	if took == 0 {
 		return u.Host
 	}
-	return u.Host + " · " + title
+	return fmt.Sprintf("%s · loaded in %.1f s", u.Host, took.Seconds())
+}
+
+// splitAddress divides a full address into its host and what follows it,
+// dropping the scheme. ok is false for an address that has no scheme.
+func splitAddress(address string) (host, rest string, ok bool) {
+	_, after, found := strings.Cut(address, "://")
+	if !found {
+		return "", "", false
+	}
+	if i := strings.IndexAny(after, "/?#"); i >= 0 {
+		return after[:i], after[i:], i > 0
+	}
+	return after, "", after != ""
+}
+
+// loadTimer times the page's load, from the request to the finished page.
+type loadTimer struct {
+	start     time.Time
+	committed bool
+	// took is how long the page shown took, 0 when it was not timed.
+	took time.Duration
+}
+
+func (t *loadTimer) begin(now time.Time) { t.start, t.committed = now, false }
+
+// commit is the new page replacing the one shown.
+func (t *loadTimer) commit() { t.committed, t.took = true, 0 }
+
+// finish ends the timing, ignoring a finish that belongs to the page being
+// replaced.
+func (t *loadTimer) finish(now time.Time) {
+	if t.committed && !t.start.IsZero() {
+		t.took, t.start = now.Sub(t.start), time.Time{}
+	}
 }

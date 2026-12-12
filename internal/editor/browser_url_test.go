@@ -1,6 +1,9 @@
 package editor
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestBrowserURLAllowedMatchesNormalization(t *testing.T) {
 	if !browserURLAllowed("http://localhost:3000/next") || !browserURLAllowed("http://192.168.1.20:5173") || !browserURLAllowed("https://example.com") {
@@ -42,7 +45,7 @@ func TestBrowserFitShowsThePresetWhole(t *testing.T) {
 	if w, h := v.size(); w > 1032 || h > 640 || (w != 1032 && h != 640) {
 		t.Errorf("Fit = %v×%v; want the largest size inside 1032×640", w, h)
 	}
-	if got := v.String(); got != "1440×900 at 71%" {
+	if got := v.String(); got != "1440 × 900 at 71%" {
 		t.Errorf("caption %q", got)
 	}
 	if got := desktop.view(0, 2000, 1200).zoom; got != 1 {
@@ -51,13 +54,57 @@ func TestBrowserFitShowsThePresetWhole(t *testing.T) {
 }
 
 func TestBrowserPageCaption(t *testing.T) {
-	for _, tc := range []struct{ url, title, want string }{
-		{"https://example.com/pricing", "Pricing", "example.com · Pricing"},
-		{"http://localhost:3000/", "", "localhost:3000"},
-		{"about:blank", "", ""},
+	for _, tc := range []struct {
+		url  string
+		took time.Duration
+		want string
+	}{
+		{"https://example.com/pricing", 840 * time.Millisecond, "example.com · loaded in 0.8 s"},
+		{"http://localhost:3000/", 0, "localhost:3000"},
+		{"about:blank", time.Second, ""},
 	} {
-		if got := browserPageCaption(tc.url, tc.title); got != tc.want {
-			t.Errorf("%q, %q: %q; want %q", tc.url, tc.title, got, tc.want)
+		if got := browserPageCaption(tc.url, tc.took); got != tc.want {
+			t.Errorf("%q, %v: %q; want %q", tc.url, tc.took, got, tc.want)
 		}
+	}
+}
+
+func TestSplitAddress(t *testing.T) {
+	for _, tc := range []struct {
+		address, host, rest string
+		ok                  bool
+	}{
+		{"https://chatcn.dev/docs/a?b=1", "chatcn.dev", "/docs/a?b=1", true},
+		{"http://localhost:3000", "localhost:3000", "", true},
+		{"https://example.com?q=1", "example.com", "?q=1", true},
+		{"localhost:3000/next", "", "", false},
+		{"", "", "", false},
+	} {
+		host, rest, ok := splitAddress(tc.address)
+		if host != tc.host || rest != tc.rest || ok != tc.ok {
+			t.Errorf("%q = %q, %q, %v; want %q, %q, %v", tc.address, host, rest, ok, tc.host, tc.rest, tc.ok)
+		}
+	}
+}
+
+func TestLoadTimerTimesTheNewPageOnly(t *testing.T) {
+	start := time.Unix(100, 0)
+	var timer loadTimer
+	timer.begin(start)
+	// The page being replaced finishes before the new one commits.
+	timer.finish(start.Add(time.Second))
+	if timer.took != 0 {
+		t.Fatalf("timed the page being replaced: %v", timer.took)
+	}
+	timer.commit()
+	timer.finish(start.Add(2 * time.Second))
+	if timer.took != 2*time.Second {
+		t.Fatalf("took %v, want 2s", timer.took)
+	}
+	// A page that changes its own address was not timed.
+	timer.commit()
+	timer.finish(start.Add(time.Minute))
+	if timer.took != 0 {
+		t.Errorf("an untimed page shows %v", timer.took)
 	}
 }

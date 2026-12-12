@@ -8,6 +8,7 @@ import (
 	"blueline/internal/buildinfo"
 	"blueline/internal/extapi"
 	"blueline/internal/projects"
+	"blueline/internal/toolhost"
 	"context"
 	"fmt"
 	"log/slog"
@@ -93,16 +94,28 @@ func settingsWorkDir() string {
 	return home
 }
 
+// Settings is one column centred in the window: the pages' names, then the
+// chosen page.
+const (
+	settingsNavWidth  = 176
+	settingsGap       = 48
+	settingsPageWidth = 636
+	settingsMargin    = 16
+)
+
 // settingsView is Settings: the page's tabs, then the one chosen.
 func (w *editorWindow) settingsView() {
 	p, s := appPalette(), &w.prefs
 	s.tab = s.current()
 	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.bg)).Children(func() {
-		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Background(p.panel)).Children(func() {
-			s.nav(p)
+		// The spacer and the page share the room left over equally, which
+		// centres the column and leaves the scrollbar at the window's edge.
+		ui.Box().Style(style.Basis(0), style.Grow(1), style.MinWidth(settingsMargin))
+		s.nav(p)
+		ui.Column().Style(style.Basis(settingsGap+settingsPageWidth), style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
 			ui.DynamicOn(live(func() string { return s.tab }), func(tab string) {
-				ui.ScrollView().Key("settings-"+tab).Label(tab).Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
-					ui.Column().Style(style.Width(style.Fill), style.MaxWidth(768), style.Padding(24), style.Gap(24)).Children(func() {
+				ui.ScrollView().Key("settings-"+tab).Label(tab).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.MaxWidth(settingsGap+settingsPageWidth+settingsMargin), style.Padding(40, settingsMargin, 40, settingsGap), style.Gap(32)).Children(func() {
 						s.page(p, w, tab)
 					})
 				})
@@ -113,10 +126,7 @@ func (w *editorWindow) settingsView() {
 
 // nav lists the pages, the open one raised.
 func (s *settingsPage) nav(p chromePalette) {
-	ui.Column().Style(style.Width(232), style.Height(style.Fill), style.Padding(24, 16), style.Gap(2), style.BorderWidth(1), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border)).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Padding(0, 8, 16)).Children(func() {
-			components.Text("Settings").Style(style.FontSize(18), style.FontWeight(600))
-		})
+	ui.Column().Style(style.Width(settingsNavWidth), style.Height(style.Fill), style.NoShrink(true), style.Padding(40, 0, 0, 0), style.Gap(2)).Children(func() {
 		for _, tab := range settingsTabs {
 			active := live(func() bool { return tab.name == s.tab })
 			components.Button("", components.ButtonGhost).OnClick(func() { s.tab = tab.name }).Label(tab.name).
@@ -135,9 +145,9 @@ func (s *settingsPage) nav(p chromePalette) {
 // page is the heading and sections of the chosen tab.
 func (s *settingsPage) page(p chromePalette, w *editorWindow, tab string) {
 	i := slices.IndexFunc(settingsTabs, func(t settingsTab) bool { return t.name == tab })
-	ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 		components.Text(tab).Style(style.FontSize(18), style.FontWeight(600))
-		components.Text(settingsTabs[i].description).Style(style.FontSize(12), style.TextColor(p.muted))
+		components.Text(settingsTabs[i].description).Style(style.FontSize(13), style.TextColor(p.muted))
 	})
 	switch tab {
 	case "General":
@@ -159,41 +169,68 @@ type settingsList struct {
 	rows int
 }
 
-// settingsSection is a titled box of rows.
+// settingsSection is a title and a rule over its rows.
 func settingsSection(p chromePalette, title string, rows func(l *settingsList)) {
-	ui.Column().Key("section-"+title).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-		components.Text(title).Style(style.FontSize(13), style.FontWeight(500))
-		ui.Column().Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(8), style.Overflow(style.Clip)).Children(func() {
+	ui.Column().Key("section-" + title).Style(style.Width(style.Fill)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(32), style.Align(style.Center), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.strong)).Children(func() {
+			components.Text(title).Style(style.FontSize(13), style.FontWeight(500))
+		})
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
 			rows(&settingsList{p: p})
 		})
 	})
 }
 
-// row is a title and what it does, with its control at the end. desc and
-// control may be empty.
-func (l *settingsList) row(title, desc string, control func()) {
-	l.styledRow(title, desc, l.p.text, style.Color{}, control)
-}
-
-func (l *settingsList) styledRow(title, desc string, ink, fill style.Color, control func()) {
-	p := l.p
-	attrs := []style.Attr{style.Width(style.Fill), style.Padding(12, 16), style.Gap(16), style.Align(style.Center)}
-	if fill != (style.Color{}) {
-		attrs = append(attrs, style.Background(fill))
-	}
+// next adds a row of the section, after a line when it is not the first.
+func (l *settingsList) next(key string, attrs ...style.Attr) ui.Element {
+	attrs = append(attrs, style.Width(style.Fill), style.Gap(16), style.Align(style.Center))
 	if l.rows > 0 {
-		attrs = append(attrs, style.BorderWidth(1, 0, 0, 0), style.BorderColor(p.border))
+		attrs = append(attrs, style.BorderWidth(1, 0, 0, 0), style.BorderColor(l.p.border))
 	}
 	l.rows++
-	ui.Row().Key("row-" + title).Style(attrs...).Children(func() {
+	return ui.Row().Key(key).Style(attrs...)
+}
+
+// settingsRow is a title and what it does, with its control at the end. All
+// but the title may be empty.
+type settingsRow struct {
+	title, desc, warning string
+	// ink colours the title in place of the text colour.
+	ink style.Color
+	// mono sets desc as a code-like value.
+	mono    bool
+	control func()
+}
+
+// row is a settingsRow of a title, what it does and its control.
+func (l *settingsList) row(title, desc string, control func()) {
+	l.add(settingsRow{title: title, desc: desc, control: control})
+}
+
+func (l *settingsList) add(r settingsRow) {
+	p := l.p
+	ink := p.text
+	if r.ink != (style.Color{}) {
+		ink = r.ink
+	}
+	l.next("row-"+r.title, style.Padding(12, 0)).Children(func() {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-			components.Text(title).Style(style.FontSize(13), style.TextColor(ink))
-			if desc != "" {
-				components.Text(desc).Style(style.FontSize(12), style.TextColor(p.muted))
+			components.Text(r.title).Style(style.FontSize(13), style.TextColor(ink))
+			if r.desc != "" {
+				desc := components.Text(r.desc).Style(style.FontSize(12), style.TextColor(p.tertiary))
+				if r.mono {
+					desc.Style(style.Font(monoFont))
+				}
+			}
+			if r.warning != "" {
+				ui.Row().Style(style.Width(style.Fill), style.Margin(10, 0, 0, 0), style.Gap(6), style.Align(style.Center)).Children(func() {
+					components.Icon(lucide.CircleAlert()).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(p.warning))
+					components.Text(r.warning).Style(style.FontSize(12), style.TextColor(p.warning), style.MinWidth(0))
+				})
 			}
 		})
-		if control != nil {
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(control)
+		if r.control != nil {
+			ui.Row().Style(style.Gap(16), style.Align(style.Center)).Children(r.control)
 		}
 	})
 }
@@ -212,56 +249,63 @@ func (l *settingsList) toggle(title, desc string, on *bool, after func()) {
 func (l *settingsList) distance(title, desc string, v *float64, lo, hi, step float64) {
 	p := l.p
 	l.row(title, desc, func() {
-		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-			value := bound(func() float64 { return *v }, func(x float64) {
-				*v = x
-				appPrefs.save()
-			})
-			components.NumberInput(value, lo, hi, step, components.NumberInputOptions{HideStepper: true}).Label(title).Style(style.Width(72), style.Height(30), style.Background(p.raised), style.FontSize(13))
-			components.Text("px").Style(style.FontSize(12), style.TextColor(p.tertiary))
+		value := bound(func() float64 { return *v }, func(x float64) {
+			*v = x
+			appPrefs.save()
+		})
+		field := components.NumberInput(value, lo, hi, step, components.NumberInputOptions{HideStepper: true}).Label(title)
+		field.Style(style.Width(72), style.Height(28), style.FontSize(13))
+		field.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			pt.RichText(r.X+r.W-22, r.Y+6, 0, ui.Span{Text: "px", Style: style.Of(style.FontSize(12), style.TextColor(p.tertiary))})
 		})
 	})
 }
 
 // appearanceNames are the choices of the theme setting by their saved value.
-var appearanceNames = [...]struct{ value, name string }{{"system", "System"}, {"light", "Light"}, {"dark", "Dark"}}
+var appearanceNames = [...]struct{ value, name string }{{"system", "System"}, {"dark", "Dark"}, {"light", "Light"}}
+
+// themeControl chooses the appearance from its segments.
+func themeControl(p chromePalette) {
+	current := bound(func() int {
+		for i, a := range appearanceNames {
+			if a.value == appPrefs.Appearance {
+				return i
+			}
+		}
+		return -1
+	}, func(i int) { setAppearance(appearanceNames[i].value) })
+	segments := ui.SegmentedBase(current)
+	segments.Group.Label("Theme").Key("settings-theme").Style(style.NoShrink(true), style.Height(28), style.Padding(2), style.Gap(2), style.Radius(6), style.BorderWidth(1), style.BorderColor(p.strong))
+	segments.Group.Children(func() {
+		for _, a := range appearanceNames {
+			segments.Segment().Label(a.name).Style(chosenTabLook(22, 4), style.Width(64), style.Padding(0), style.Justify(style.Center)).Children(func() { ui.Text(a.name) })
+		}
+	})
+}
 
 func (s *settingsPage) generalPage(p chromePalette) {
 	save := func() { appPrefs.save() }
 	settingsSection(p, "Appearance", func(l *settingsList) {
-		l.row("Theme", "Follow the system, or always use dark or light.", func() {
-			names := make([]string, len(appearanceNames))
-			for i, a := range appearanceNames {
-				names[i] = a.name
-			}
-			current := bound(func() string {
-				for _, a := range appearanceNames {
-					if a.value == appPrefs.Appearance {
-						return a.name
-					}
-				}
-				return ""
-			}, func(name string) {
-				for _, a := range appearanceNames {
-					if a.name == name {
-						setAppearance(a.value)
-					}
-				}
-			})
-			ui.Select(current, names).Key("settings-theme").Style(style.Width(160), style.Height(30), style.Background(p.raised)).Label("Theme")
-		})
+		l.row("Theme", "Follow the system, or always use dark or light.", func() { themeControl(p) })
 	})
 	settingsSection(p, "Canvas", func(l *settingsList) {
 		l.distance("Nudge distance", "How far the arrow keys move a selection.", &appPrefs.NudgeSmall, 0.1, 100, 0.5)
 		l.distance("Shift-nudge distance", "How far Shift and an arrow key move a selection.", &appPrefs.NudgeBig, 1, 200, 1)
-		l.toggle("Scroll to zoom", "The scroll wheel zooms the canvas instead of panning it.", &appPrefs.WheelZoom, save)
-		l.toggle("Invert zoom direction", "Scroll down to zoom in.", &appPrefs.InvertWheel, save)
 		l.toggle("Snap to pixel", "Keep positions and sizes on whole pixels.", &appPrefs.SnapPixel, save)
 		l.toggle("Pixel grid", "Show the pixel grid when zoomed in closely.", &appPrefs.PixelGrid, save)
+	})
+	settingsSection(p, "Zoom and scroll", func(l *settingsList) {
+		l.toggle("Scroll to zoom", "The scroll wheel zooms the canvas instead of panning it.", &appPrefs.WheelZoom, save)
+		l.toggle("Invert zoom direction", "Scroll down to zoom in.", &appPrefs.InvertWheel, save)
 	})
 	settingsSection(p, "Accessibility", func(l *settingsList) {
 		l.toggle("Reduce motion", "Turn off panel and zoom animations.", &appPrefs.ReduceMotion, save)
 	})
+}
+
+// settingsSelect is the look of a drop-down on a Settings page.
+func settingsSelect(p chromePalette) style.Attr {
+	return style.Of(style.Width(220), style.Height(28), style.Radius(6), style.FontSize(12), style.Background(p.bg))
 }
 
 func (s *settingsPage) agentsPage(p chromePalette, w *editorWindow) {
@@ -283,7 +327,7 @@ func (s *settingsPage) agentsPage(p chromePalette, w *editorWindow) {
 			names[i] = provider.Name
 		}
 		settingsSection(p, "Default agent", func(l *settingsList) {
-			desc := "Agents installed on this computer. Refresh after installing a new one."
+			desc := "Agents installed on this computer."
 			switch {
 			case k.discovering:
 				desc = "Looking for local agents…"
@@ -297,8 +341,8 @@ func (s *settingsPage) agentsPage(p chromePalette, w *editorWindow) {
 					appPrefs.save()
 					a.loadOptions(w.win, settingsWorkDir)
 				})
-				ui.Select(provider, names).Key("settings-agent").Style(style.Width(240), style.Height(30), style.Background(p.raised)).Label("Agent").Disabled(k.discovering || len(names) == 0)
 				outlinedIconButton(p, lucide.RefreshCw(), "Refresh local agents").Disabled(k.discovering).OnClick(func() { a.refreshProviders(w.win, settingsWorkDir) })
+				ui.Select(provider, names).Key("settings-agent").Style(settingsSelect(p)).Label("Agent").Disabled(k.discovering || len(names) == 0)
 			})
 			if len(a.options.Models) == 0 && !k.loading {
 				return
@@ -317,7 +361,7 @@ func (s *settingsPage) agentsPage(p chromePalette, w *editorWindow) {
 				}, func(v string) {
 					a.choose(a.options.Models, v, func(choice *agentChoice, id string) { choice.Model = id })
 				})
-				ui.Select(name, choiceNames(a.options.Models)).Key("settings-model").Style(style.Width(240), style.Height(30), style.Background(p.raised)).Label("Model")
+				ui.Select(name, choiceNames(a.options.Models)).Key("settings-model").Style(settingsSelect(p)).Label("Model")
 			})
 		})
 	})
@@ -365,7 +409,7 @@ func (s *settingsPage) keyboardPage(p chromePalette) {
 	search := bound(func() string { return s.search }, func(v string) { s.search = v })
 	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 		components.TextBox(search, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Placeholder("Search shortcuts").Label("Search shortcuts").
-			Style(style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.raised), style.FocusWithin(style.BorderColor(p.accent)), style.Height(30), style.FontSize(13), style.Grow(1), style.MinWidth(0)).
+			Style(style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.raised), style.FocusWithin(style.BorderColor(p.accent)), style.Height(28), style.Radius(6), style.FontSize(13), style.Grow(1), style.MinWidth(0)).
 			OnKey(func(k ui.KeyEvent) bool {
 				if k.Key != ui.KeyEscape {
 					return false
@@ -374,7 +418,7 @@ func (s *settingsPage) keyboardPage(p chromePalette) {
 				return true
 			}).
 			Key("shortcut-search")
-		secondaryButton("Reset all").Style(style.Height(30)).Disabled(live(func() bool { return len(appPrefs.Shortcuts) == 0 })).OnClick(func() {
+		settingsButton(p, "Reset all").Disabled(live(func() bool { return len(appPrefs.Shortcuts) == 0 })).OnClick(func() {
 			s.recording, s.shortcutErr = "", ""
 			resetShortcuts()
 		})
@@ -418,25 +462,18 @@ func (s *settingsPage) shortcutRow(l *settingsList, cmd *command) {
 	name := commandName(cmd)
 	_, custom := appPrefs.Shortcuts[cmd.id]
 	recording := s.recording == cmd.id
-	desc, ink, fill := "", p.muted, style.Color{}
+	desc, ink := "", p.tertiary
 	switch {
 	case recording && s.errFor == cmd.id && s.shortcutErr != "":
 		desc, ink = s.shortcutErr+". Press other keys, or Esc to cancel.", p.danger
 	case custom:
-		desc = "Changed from " + defaultShortcutText(cmd)
+		from := defaultShortcutText(cmd)
+		if from == "" {
+			from = "Not set"
+		}
+		desc = "Changed from " + from
 	}
-	if recording {
-		fill = p.subtle
-	}
-	attrs := []style.Attr{style.Width(style.Fill), style.Padding(8, 16), style.Gap(16), style.Align(style.Center)}
-	if l.rows > 0 {
-		attrs = append(attrs, style.BorderWidth(1, 0, 0, 0), style.BorderColor(p.border))
-	}
-	if fill != (style.Color{}) {
-		attrs = append(attrs, style.Background(fill))
-	}
-	l.rows++
-	ui.Row().Key("shortcut-" + cmd.id).Style(attrs...).Children(func() {
+	l.next("shortcut-"+cmd.id, style.MinHeight(36), style.Padding(4, 0)).Children(func() {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			components.Text(name).Style(style.FontSize(13))
 			if desc != "" {
@@ -455,12 +492,9 @@ func (s *settingsPage) shortcutRow(l *settingsList, cmd *command) {
 				})
 			return
 		}
-		keys := shortcutText(cmd)
-		if keys == "" {
-			keys = "None"
-		}
-		components.Button(keys, components.ButtonGhost).OnClick(func() { s.recording, s.shortcutErr = cmd.id, "" }).Label("Change shortcut for "+name).
-			Style(style.Height(26), style.Padding(0, 8), style.Radius(6), style.Background(p.raised), style.FontSize(13))
+		components.Button("", components.ButtonGhost).OnClick(func() { s.recording, s.shortcutErr = cmd.id, "" }).Label("Change shortcut for "+name).
+			Style(style.Height(26), style.Padding(0), style.Radius(4)).
+			Children(func() { keycaps(p, cmd.shortcuts()) })
 		if custom {
 			outlinedIconButton(p, lucide.RotateCcw(), "Reset shortcut for "+name).OnClick(func() {
 				s.recording, s.shortcutErr = "", ""
@@ -468,6 +502,28 @@ func (s *settingsPage) shortcutRow(l *settingsList, cmd *command) {
 					s.recording, s.errFor, s.shortcutErr = cmd.id, cmd.id, err.Error()
 				}
 			})
+		}
+	})
+}
+
+// keycaps draws a key for each key of each shortcut, "or" between the
+// shortcuts that do the same.
+func keycaps(p chromePalette, shortcuts []shortcut) {
+	quiet := style.Of(style.FontSize(12), style.TextColor(p.tertiary))
+	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+		if len(shortcuts) == 0 {
+			components.Text("Not set").Style(quiet, style.Padding(0, 4))
+			return
+		}
+		for i, sc := range shortcuts {
+			if i > 0 {
+				components.Text("or").Style(quiet)
+			}
+			for _, key := range sc.caps() {
+				ui.Row().Style(style.MinWidth(22), style.Height(22), style.Padding(0, 6), style.Align(style.Center), style.Justify(style.Center), style.Radius(4), style.BorderWidth(1), style.BorderColor(p.strong)).Children(func() {
+					components.Text(key).Style(style.FontSize(12), style.TextColor(p.muted))
+				})
+			}
 		}
 	})
 }
@@ -503,44 +559,54 @@ func shortcutModifiers() string {
 	return "Ctrl, Alt and Shift"
 }
 
+// settingsButton is the design system's outlined button.
+func settingsButton(p chromePalette, label string) ui.Element {
+	return secondaryButton(label).Style(style.Background(style.Transparent), style.BorderColor(p.strong), style.Hover(style.Background(p.raised)))
+}
+
+// cliRow is what the Command line tool row says.
+type cliRow struct{ title, warning, button string }
+
+func commandLineRow(cli *cliInstall) cliRow {
+	r := cliRow{title: cli.statusLine()}
+	switch {
+	case cli.err != nil:
+		r.button = "Try again"
+	case cli.checked && cli.status.State == NotInstalled:
+		r.button = "Install"
+	case cli.checked && cli.status.State == Mismatched:
+		// The version lines start with the command's name.
+		ours := strings.TrimPrefix(cli.status.Ours, toolhost.CLIName+" ")
+		r.title, r.warning = cli.status.Theirs, "Out of date. This app includes "+ours+"."
+		if r.title == "" {
+			r.title, r.warning = toolhost.CLIName, "The installed copy's version can't be read. This app includes "+ours+"."
+		}
+		r.button = "Update to " + buildinfo.Version
+	}
+	return r
+}
+
 func (s *settingsPage) integrationsPage(p chromePalette, w *editorWindow) {
 	cli := &w.dash.cli
-	type cliLine struct{ title, desc, button string }
-	line := func() cliLine {
-		l := cliLine{title: cli.statusLine(), desc: "Installs blueline-cli to ~/.local/bin. Make sure that folder is on your shell's PATH."}
-		switch {
-		case cli.err != nil:
-			l.button = "Try again"
-		case cli.checked && cli.status.State == NotInstalled:
-			l.button = "Install"
-		case cli.checked && cli.status.State == Mismatched:
-			theirs := cli.status.Theirs
-			if theirs == "" {
-				theirs = "an unreadable version"
-			}
-			l.title = "blueline-cli " + theirs + " is installed"
-			l.desc = "This app includes " + cli.status.Ours + ". " + l.desc
-			l.button = "Update to " + buildinfo.Version
-		case cli.checked:
-			l.title = "blueline-cli is installed"
-		}
-		return l
-	}
-	ui.DynamicOn(live(line), func(cl cliLine) {
+	ui.DynamicOn(live(func() cliRow { return commandLineRow(cli) }), func(r cliRow) {
 		settingsSection(p, "Command line tool", func(l *settingsList) {
-			l.row(cl.title, cl.desc, func() {
-				if cl.button != "" {
-					primaryButton(cl.button).Disabled(live(func() bool { return cli.busy })).OnClick(func() { cli.install(w.win) })
-				}
+			l.add(settingsRow{
+				title: r.title, warning: r.warning,
+				desc: "Installs blueline-cli to ~/.local/bin. Make sure that folder is on your shell's PATH.",
+				control: func() {
+					if r.button != "" {
+						primaryButton(r.button).Disabled(live(func() bool { return cli.busy })).OnClick(func() { cli.install(w.win) })
+					}
+				},
 			})
 		})
 	})
 	settingsSection(p, "Browser extension", func(l *settingsList) {
 		if extensionPortTaken() {
-			l.styledRow("The extension can't connect", "Another program is using port 7421. Close it, then restart Blueline.", p.warning, style.Color{}, nil)
+			l.add(settingsRow{title: "The extension can't connect", desc: "Another program is using port 7421. Close it, then restart Blueline.", ink: p.warning})
 		}
 		l.row("Pairing key", "Paste this key into the extension to connect it to Blueline.", func() {
-			secondaryButton("Copy pairing key").OnClick(func() {
+			settingsButton(p, "Copy pairing key").OnClick(func() {
 				if key, err := extapi.Key(); err != nil {
 					logging.ReportUnexpected(context.Background(), slog.Default(), "settingsPage.integrationsPage", "editor", fmt.Errorf("extension: %w", err))
 				} else {
@@ -549,7 +615,7 @@ func (s *settingsPage) integrationsPage(p chromePalette, w *editorWindow) {
 			})
 		})
 		l.row("Make a new key", "Disconnects any extension that has the current key.", func() {
-			secondaryButton("New key").OnClick(func() {
+			settingsButton(p, "New key").OnClick(func() {
 				if _, err := extapi.NewKey(); err != nil {
 					logging.ReportUnexpected(context.Background(), slog.Default(), "settingsPage.integrationsPage", "editor", fmt.Errorf("extension: %w", err))
 				}
@@ -568,7 +634,7 @@ func (s *settingsPage) troubleshootingPage(p chromePalette) {
 			// Open the folder rather than select the file: Explorer's /select
 			// switch is ignored by replacement file managers.
 			if dir, err := applog.Dir(); err == nil {
-				secondaryButton("Show log").OnClick(func() {
+				settingsButton(p, revealLabel()).OnClick(func() {
 					if err := mygo.Shell.OpenPath(dir); err != nil {
 						slog.Warn("open log folder", "dir", dir, "err", err)
 					}
@@ -581,8 +647,8 @@ func (s *settingsPage) troubleshootingPage(p chromePalette) {
 		if revision := buildinfo.Revision(); revision != "" {
 			build = "Build " + revision
 		}
-		l.row("Blueline "+buildinfo.Version, build, func() {
-			secondaryButton("Copy version").OnClick(func() { mygo.Clipboard.WriteText(buildinfo.String()) })
-		})
+		l.add(settingsRow{title: "Blueline " + buildinfo.Version, desc: build, mono: true, control: func() {
+			settingsButton(p, "Copy version").OnClick(func() { mygo.Clipboard.WriteText(buildinfo.String()) })
+		}})
 	})
 }

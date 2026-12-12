@@ -77,7 +77,7 @@ func HarnessSettings() (view func(), cleanup func(), err error) {
 	w.prefs.agent.provider = "Claude Agent ACP"
 	w.prefs.agent.options = agent.Options{DefaultModel: "sonnet", Models: []agent.Choice{{ID: "sonnet", Name: "Sonnet 5.5"}}}
 	w.dash.cli.checked = true
-	w.dash.cli.status = InstallStatus{State: Mismatched, Ours: "0.9.0", Theirs: "0.8.1"}
+	w.dash.cli.status = InstallStatus{State: Mismatched, Ours: "blueline-cli 0.4.0", Theirs: "blueline-cli 0.1.0"}
 	return w.view, func() {}, nil
 }
 
