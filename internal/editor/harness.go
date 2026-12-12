@@ -259,17 +259,38 @@ func newHarnessAgentPanel(fixtures string) (*editorApp, func(), error) {
 	return a, cleanup, nil
 }
 
-// HarnessChecks builds the editor on a design with a copied colour and a
-// missing token, with the inspector on its Design tab.
+// HarnessChecks builds the editor on a design with a copied colour, a missing
+// token, repeated rows and one that spills past its frame, with the inspector
+// on its Design tab.
 func HarnessChecks(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
 		return nil, nil, err
 	}
 	seedCheckFindings(a.cv.Doc)
+	seedRepeatedRows(a.cv.Doc)
 	a.cv.InvalidateLayout()
 	a.inspectorTab = "Design"
 	return inWindow(a.view), cleanup, nil
+}
+
+// seedRepeatedRows adds a list of like rows with literal colour, spacing and
+// radius, the last with a label too wide for it.
+func seedRepeatedRows(doc *ble.Document) {
+	list := ble.NewNode("runs", "frame", map[string]any{"name": "Runs", "x": -700., "y": 0., "width": 280., "height": 260., "layout": "vertical", "gap": 8.})
+	doc.AddChild(nil, list)
+	for i, title := range []string{"nightly-ingest", "billing-sync", "deploy-preview", "docs-crawler"} {
+		id := fmt.Sprintf("run-%d", i+1)
+		row := ble.NewNode(id, "frame", map[string]any{"name": "Run row", "width": 280., "height": 44., "layout": "horizontal", "gap": 8., "padding": 12., "cornerRadius": 6., "fill": "#242031"})
+		row.AppendChild(ble.NewNode(id+"-mark", "rectangle", map[string]any{"name": "Mark", "width": 12., "height": 12., "fill": "#8b7cf6"}))
+		row.AppendChild(ble.NewNode(id+"-title", "text", map[string]any{"name": "Name", "content": title, "fill": "#f4f0fa"}))
+		status := map[string]any{"name": "Status", "content": "Passed", "fill": "#f4f0fa"}
+		if i == 3 {
+			status["content"] = "Waiting for someone to approve it"
+		}
+		row.AppendChild(ble.NewNode(id+"-status", "text", status))
+		doc.AddChild(list, row)
+	}
 }
 
 // HarnessMissingFont builds the editor with a text layer in a font that is not

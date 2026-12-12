@@ -66,6 +66,7 @@ type editorApp struct {
 	systemDialog         systemDocumentDialog
 	systemError          string
 	systemPicker         systemPickerState
+	issues               designIssues
 	libraryError         string // why a library could not be dropped from the design
 	projectLibs          projectLibraries
 	tokenExchange        tokenExchangeState
@@ -1221,10 +1222,13 @@ func (a *editorApp) inspector() {
 				a.projectPanel()
 				return
 			}
+			if page.tab == "Design" {
+				// Its groups are ruled off from one edge to the other.
+				ui.ScrollView().Key("issues").Style(style.Grow(1), style.Width(style.Fill)).Children(a.designPanel)
+				return
+			}
 			ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.Padding(16), style.Gap(12)).Children(func() {
 				switch {
-				case page.tab == "Design":
-					a.designPanel()
 				case page.tab == "Implementation":
 					a.implementationPanel()
 				case page.settings:

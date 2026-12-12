@@ -1,8 +1,9 @@
 package ble
 
 // check.go reports values that should be bindings to the attached design
-// system: literals that equal a token, bindings to tokens the system does not
-// have, and copies of system components that are no longer instances.
+// system: literals that equal a token and are not kept as they are, bindings to
+// tokens the system does not have, and copies of system components that are no
+// longer instances.
 
 import (
 	"encoding/json"
@@ -43,6 +44,10 @@ type BindingFinding struct {
 	Problem string `json:"problem,omitempty"`
 	// Candidate is the repeated-subtree data of a component-candidate finding.
 	Candidate *ComponentCandidate `json:"candidate,omitempty"`
+	// Spilling addresses the layers that pass the edges of an overflow's frame.
+	Spilling []string `json:"-"`
+	// With is the other layer of an overlap.
+	With string `json:"-"`
 	// Advisory marks a finding that needs judgment in the rendered design.
 	Advisory bool `json:"advisory,omitempty"`
 }
@@ -192,6 +197,11 @@ func (c *bindingChecker) indexSystem() {
 			}
 		}
 	}
+	// The first suggestion is the one bound, so every pass must agree on it.
+	for property, refs := range c.styleRefs {
+		slices.Sort(refs)
+		c.styleRefs[property] = slices.Compact(refs)
+	}
 }
 
 func (c *bindingChecker) resolvedTokens(theme Theme) map[string]any {
@@ -221,6 +231,9 @@ func (c *bindingChecker) literals(n *Node) []BindingFinding {
 			continue
 		}
 		for _, entry := range literalEntries(property, spec, raw) {
+			if c.d.keptValue(n.ID, entry.property, entry.value) {
+				continue
+			}
 			if tokens := c.matchingTokens(n, property, spec, entry.value); len(tokens) > 0 {
 				findings = append(findings, BindingFinding{NodeID: n.ID, Property: entry.property, Kind: FindingLiteral, Value: entry.value, SuggestedTokens: tokens})
 			}
@@ -503,37 +516,59 @@ func (w *Workspace) BindToken(nodeID, property, token string) error {
 	return w.Edit("Bind "+property, func(d *Document) error { return d.bindToken(nodeID, property, token) })
 }
 
-// BindLiterals binds every literal CheckBindings reports on the nodes that
-// in accepts to the token it suggests, and returns how many it bound. It
-// edits the document directly, so callers wrap it in their own edit.
-func (d *Document) BindLiterals(in func(nodeID string) bool) int {
+// BindLiterals binds every literal finding of CheckBindings that in accepts to
+// the token it suggests first, and returns how many it bound. It edits the
+// document directly, so callers wrap it in their own edit.
+func (d *Document) BindLiterals(in func(BindingFinding) bool) int {
 	bound := 0
 	for _, f := range d.CheckBindings() {
-		if f.Kind == FindingLiteral && len(f.SuggestedTokens) > 0 && in(f.NodeID) && d.bindToken(f.NodeID, f.Property, f.SuggestedTokens[0]) == nil {
+		if f.Kind == FindingLiteral && len(f.SuggestedTokens) > 0 && in(f) && d.bindToken(f.NodeID, f.Property, f.SuggestedTokens[0]) == nil {
 			bound++
 		}
 	}
 	return bound
 }
 
-// ConnectTokens binds every literal that has a suggested token (the first
-// suggestion wins) as one undo step and returns how many it bound. Passing
-// node ids limits it to those nodes; none means the whole design.
-func (w *Workspace) ConnectTokens(nodeIDs ...string) (int, error) {
-	in := func(string) bool { return true }
-	if len(nodeIDs) > 0 {
-		scope := map[string]bool{}
-		for _, id := range nodeIDs {
-			scope[id] = true
-		}
-		in = func(id string) bool { return scope[id] }
-	}
+// BindMatching is BindLiterals as one undo step.
+func (w *Workspace) BindMatching(in func(BindingFinding) bool) (int, error) {
 	bound := 0
 	err := w.Edit("Connect tokens", func(d *Document) error {
 		bound = d.BindLiterals(in)
 		return nil
 	})
 	return bound, err
+}
+
+// ConnectTokens binds every literal that has a suggested token (the first
+// suggestion wins) as one undo step and returns how many it bound. Passing
+// node ids limits it to those nodes; none means the whole design.
+func (w *Workspace) ConnectTokens(nodeIDs ...string) (int, error) {
+	return w.BindMatching(func(f BindingFinding) bool {
+		return len(nodeIDs) == 0 || slices.Contains(nodeIDs, f.NodeID)
+	})
+}
+
+// ChooseToken points every use of the token reference from in one property of a
+// node at the token reference to, as one undo step.
+func (w *Workspace) ChooseToken(nodeID, property, from, to string) error {
+	return w.Edit("Choose token", func(d *Document) error {
+		name, isToken := VarName(to)
+		_, variable := d.VariableDefinition(name)
+		if kind := PropertyTokenType(property); !isToken || variable == nil || kind != "" && variable.Type != kind {
+			return fmt.Errorf("choose a %s token for %s", PropertyTokenType(property), property)
+		}
+		n := d.FindLocal(nodeID)
+		if n == nil {
+			return fmt.Errorf("no node %q", nodeID)
+		}
+		n.Set(property, MapVariableRefs(n.props[property], func(used string) string {
+			if "$"+used == from {
+				return name
+			}
+			return used
+		}))
+		return nil
+	})
 }
 
 func (d *Document) bindToken(nodeID, property, token string) error {
@@ -671,6 +706,7 @@ func (l *LaidOut) RootOverflowFindings(root *Expanded) []BindingFinding {
 				edges = append(edges, fmt.Sprintf("%s by %g", name, math.Round(by[i])))
 			}
 		}
+		all := slices.Clone(spilling)
 		if len(spilling) > 3 {
 			spilling = append(spilling[:3], fmt.Sprintf("%d more", len(spilling)-3))
 		}
@@ -682,7 +718,7 @@ func (l *LaidOut) RootOverflowFindings(root *Expanded) []BindingFinding {
 			owner = owner.Parent
 		}
 		past := strings.Join(edges, ", ")
-		findings = append(findings, BindingFinding{NodeID: owner.Node.ID, Kind: FindingOverflow, Value: past, Problem: fmt.Sprintf(
+		findings = append(findings, BindingFinding{NodeID: owner.Node.ID, Kind: FindingOverflow, Value: past, Spilling: all, Problem: fmt.Sprintf(
 			"content of %q (%s) extends past it on the %s (%s); let it fit its content (\"fit_content\"), make it larger, or shrink or wrap the content",
 			e.Name(), id, past, strings.Join(spilling, ", "))})
 	}
@@ -732,7 +768,7 @@ func (l *LaidOut) OverlapFindings() []BindingFinding {
 			if w <= 0 || h <= 0 {
 				continue
 			}
-			findings = append(findings, BindingFinding{NodeID: a.Node.ID, Kind: FindingOverlap, Problem: fmt.Sprintf(
+			findings = append(findings, BindingFinding{NodeID: a.Node.ID, Kind: FindingOverlap, With: b.Node.ID, Problem: fmt.Sprintf(
 				"%q (%s) overlaps %q (%s) at x=%g y=%g width=%g height=%g; move one clear",
 				a.Node.Name(), a.Node.ID, b.Node.Name(), b.Node.ID, x, y, w, h)})
 		}

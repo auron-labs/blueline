@@ -30,6 +30,9 @@ type BluelineMetadata struct {
 	Metadata map[string]string `json:"metadata,omitempty"`
 	// LayerMetadata is the same kind of text on layers, by layer id.
 	LayerMetadata map[string]map[string]MetadataEntry `json:"layerMetadata,omitempty"`
+	// KeptValues are literals that equal a token and are to stay literals, by
+	// layer id and then property.
+	KeptValues map[string]map[string]any `json:"keptValues,omitempty"`
 }
 
 // DesignSystemMetadata is the catalogue a design system document declares:

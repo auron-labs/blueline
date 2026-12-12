@@ -230,7 +230,7 @@ func TestBindLiteralsBindsOnlyAcceptedNodes(t *testing.T) {
 	err := ws.Edit("Add", func(d *Document) error {
 		in = addNode(d, nil, "rectangle", map[string]any{"fill": "#F4F0FA", "cornerRadius": 8.})
 		out = addNode(d, nil, "rectangle", map[string]any{"fill": "#F4F0FA"})
-		if got := d.BindLiterals(func(id string) bool { return id == in.ID }); got != 2 {
+		if got := d.BindLiterals(func(f BindingFinding) bool { return f.NodeID == in.ID }); got != 2 {
 			t.Errorf("bound %d, want 2", got)
 		}
 		return nil
@@ -403,5 +403,40 @@ func TestConnectTokensIsOneUndoStepScopedByIDs(t *testing.T) {
 	ws.Undo()
 	if got, _ := Number(ws.Doc.Find(other.ID).Value("gap")); got != 8 {
 		t.Errorf("undo did not restore the last connect: %v", got)
+	}
+}
+
+func TestChooseTokenReplacesOnlyTheMissingTokenInOneStep(t *testing.T) {
+	d, err := Parse(strings.NewReader(`{"version":"1",
+		"variables":{"kept":{"type":"color","value":"#111111"},"next":{"type":"color","value":"#222222"}},
+		"children":[{"id":"box","type":"rectangle","width":10,"height":10,"fill":["$kept",{"type":"color","color":"$gone"}]}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := NewWorkspace(d)
+	if err := w.ChooseToken("box", "fill", "$gone", "$next"); err != nil {
+		t.Fatal(err)
+	}
+	fill := w.Doc.Find("box").Value("fill").([]any)
+	if fill[0] != "$kept" || fill[1].(map[string]any)["color"] != "$next" || w.UndoDepth() != 1 {
+		t.Errorf("fill = %v after %d steps", fill, w.UndoDepth())
+	}
+}
+
+// Text styles can share a family, and binding takes the first suggestion.
+func TestCheckBindingsSuggestsTextStyleTokensInOneOrder(t *testing.T) {
+	d, err := Parse(strings.NewReader(`{"version":"1",
+		"variables":{"a.family":{"type":"string","value":"Inter"},"b.family":{"type":"string","value":"Inter"}},
+		"blueline":{"schemaVersion":1,"designSystem":{"title":"Kit","textStyles":{
+			"b":{"properties":{"fontFamily":"$b.family"}},"a":{"properties":{"fontFamily":"$a.family"}}}}},
+		"children":[{"id":"text","type":"text","content":"Hi","fontFamily":"Inter"}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 20 {
+		got := d.CheckBindings()
+		if len(got) != 1 || !slices.Equal(got[0].SuggestedTokens, []string{"$a.family", "$b.family"}) {
+			t.Fatalf("findings = %+v", got)
+		}
 	}
 }

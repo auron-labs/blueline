@@ -123,9 +123,9 @@ func TestBindFindingFixesOneFindingInOneUndoStep(t *testing.T) {
 // lists both, as warnings.
 func TestChecksListAFrameOverlappingTwoOthers(t *testing.T) {
 	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
-		{"id":"wide","type":"frame","width":300,"height":100},
-		{"id":"left","type":"frame","x":10,"width":50,"height":50},
-		{"id":"right","type":"frame","x":200,"width":50,"height":50}
+		{"id":"wide","name":"wide","type":"frame","width":300,"height":100},
+		{"id":"left","name":"left","type":"frame","x":10,"width":50,"height":50},
+		{"id":"right","name":"right","type":"frame","x":200,"width":50,"height":50}
 	]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +133,11 @@ func TestChecksListAFrameOverlappingTwoOthers(t *testing.T) {
 	a := &editorApp{doc: &harnessDocument{}, cv: newCanvas(doc), inspectorTab: "Design"}
 	tt := newTester(a.view, 1440, 900)
 	settle(tt)
-	for _, want := range []string{"Warnings", "(wide) overlaps", "(left) at x=10", "(right) at x=200"} {
+	if err := tt.Click("Show Overlapping screens"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	for _, want := range []string{"Overlaps left. Move one clear.", "Overlaps right. Move one clear."} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q in %v", want, tt.Texts())
 		}

@@ -96,15 +96,24 @@ When other designs in the project bind the token, you choose:
 
 ### Design check
 
-The inspector's **Design** tab lists, for the whole design:
+The inspector's **Design** tab lists what is wrong with the design. It shows the number of errors, and groups the findings by what is wrong, errors first:
 
-- fills, strokes, spacing, radii and type values that equal a system token in the current mode;
-- bindings to tokens the system does not have;
-- copies of system components that are no longer linked;
-- placeholder copy such as "Lorem ipsum" or "John Doe";
-- suggestions: patterns that make a design look generated, such as a default typeface on a design with no system, the indigo accent component kits ship, a cream page with a warm accent, a card inside a card, or more than six font sizes on one screen. They are right when you asked for that look, so they are listed last and do not count towards the total.
+| Group | Findings |
+| --- | --- |
+| **Missing tokens** (error) | Bindings to tokens the system does not have, or that have no value in the mode shown. **Choose…** swaps in another token. |
+| **Unlinked copies** (error) | Copies of system components that are no longer linked. |
+| **Missing icons**, **Script errors** (errors) | Icons that cannot be drawn and scripts that fail. |
+| **Not using tokens** | Fills, strokes, spacing, radii and type values that equal a system token in the current mode. |
+| **Spills past its frame**, **Overlapping screens**, **Low contrast**, **Generated ids**, **Placeholder text** | Layout and content problems, such as content past a frame's edge or "Lorem ipsum". |
+| **Suggestions** | Patterns that make a design look generated, such as a default typeface on a design with no system, a card inside a card or more than six font sizes on one screen, and layers that repeat. They do not count as problems. |
 
-Missing tokens, detached copies, icons that cannot be drawn and script errors count as errors; everything else apart from suggestions counts as a warning. The tab shows the number of errors. Select a finding to jump to its layer. **Bind to token** fixes a value in one undo step.
+Click a finding's layer to select it, or the locate button to zoom to it.
+
+**Not using tokens** has one row for each value and the token it matches. **Bind** fixes every layer in the row, and **Bind N values to tokens** fixes the whole design, each in one undo step. Open a row to see its layers. To leave a value as it is, choose **Keep as is** from the layer's menu: the choice is saved with the design, `check_design` respects it, and undo takes it back. A kept value that you change is checked again.
+
+With layers selected, the tab narrows to them: each value with the token it should use, and **Bind all**. Choose **Whole design** to see everything again. Picking a layer from the whole list keeps the whole list.
+
+**Make component**, under **Suggestions**, turns layers that repeat within the design into one component and instances of it. What differs between the copies becomes instance overrides. Blueline does not offer it for repeated screens, or when a copy could not be kept as it is: when the first copy sets a property that another leaves unset, or when a layer inside a copy has comments, metadata or a component of its own.
 
 ## Dependencies
 

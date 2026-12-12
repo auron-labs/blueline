@@ -70,7 +70,7 @@ func (w *Workspace) ChangeDesignSystem(path string) (SystemChange, error) {
 				return fmt.Errorf("library %s: %w", alias, err)
 			}
 			if first {
-				change.Attached = d.BindLiterals(func(string) bool { return true })
+				change.Attached = d.BindLiterals(func(BindingFinding) bool { return true })
 			}
 		}
 		if err := d.Validate(); err != nil {

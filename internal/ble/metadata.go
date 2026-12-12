@@ -54,13 +54,18 @@ func (d *Document) RemoveLayerMetadata(id, key string) {
 	d.editLayerMetadata(id, func(m map[string]MetadataEntry) { delete(m, NormalizeMetadataKey(key)) })
 }
 
-// dropLayerMetadata forgets the metadata of a removed layer and the layers
-// inside it.
+// dropLayerMetadata forgets the metadata and kept values of a removed layer
+// and the layers inside it.
 func (d *Document) dropLayerMetadata(n *Node) {
 	if d.Blueline != nil && d.Blueline.LayerMetadata[n.ID] != nil {
 		all := maps.Clone(d.Blueline.LayerMetadata)
 		delete(all, n.ID)
 		d.Blueline.LayerMetadata = all
+	}
+	if d.Blueline != nil && d.Blueline.KeptValues[n.ID] != nil {
+		all := maps.Clone(d.Blueline.KeptValues)
+		delete(all, n.ID)
+		d.Blueline.KeptValues = all
 	}
 	for _, child := range n.children {
 		d.dropLayerMetadata(child)

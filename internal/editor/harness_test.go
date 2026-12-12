@@ -36,7 +36,7 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		{"assets tokens", HarnessAssets("tokens"), []string{"Colours", "onAccent", "This design's variables", "Showing"}},
 		{"assets search", HarnessAssets("search"), []string{"Sidebar tabs", "Active"}},
 		{"assets empty", HarnessAssets("empty"), []string{"No components yet", "Add starter kit"}},
-		{"design check", HarnessChecks, []string{"Errors", "Warnings", "Fill #f4f0fa matches $romlin:color.ink", "Bind to token"}},
+		{"design check", HarnessChecks, []string{"Missing tokens", "Not using tokens", "Spills past its frame", "Suggestions"}},
 		{"missing font", HarnessMissingFont, []string{"Nonexistent Sans is not installed. Showing the system font."}},
 		{"inspector instance", HarnessInspector("instance"), []string{"List row", "Overrides", "Reset all overrides", "Ignore auto layout"}},
 		{"fills", HarnessFills, []string{"Select fill 1, #2F2A6B", "Select fill 2, Linear gradient", "Select fill 3, Image", "Add stop", "Add fill"}},
@@ -78,7 +78,7 @@ func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
 	tt := newTester(a.view, 1440, 900)
 	undo := a.cv.WS.UndoDepth()
 
-	if err := tt.Click("Bind to token"); err != nil {
+	if err := tt.Click("Bind 1 value to its token"); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.cv.Doc.Find("copied-ink").Value("fill"); got != "$romlin:color.ink" {
@@ -87,7 +87,7 @@ func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
 	if got := a.cv.WS.UndoDepth() - undo; got != 1 {
 		t.Errorf("bind added %d undo steps", got)
 	}
-	if tt.HasText("Fill #f4f0fa") || tt.HasText("Bind to token") {
+	if tt.HasText("Not using tokens") {
 		t.Errorf("list after the fix: %v", tt.Texts())
 	}
 }
