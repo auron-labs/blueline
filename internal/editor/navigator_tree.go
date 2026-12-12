@@ -39,6 +39,8 @@ type navRow struct {
 	count int    // the designs in a folder, at any depth
 	open  bool   // whether a project or folder shows what it holds
 	app   *editorApp
+	// inHeader tells that the header's name stands in for the row.
+	inHeader bool
 }
 
 // navEntry is one design of a project, listed on disk or open in an editor.
@@ -102,6 +104,11 @@ func (s *workspace) designRel(a *editorApp) string {
 	return filepath.ToSlash(rel)
 }
 
+// designTitle is what a design's file name calls it.
+func designTitle(file string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(file, ".ble"), ".lib")
+}
+
 // entries are the project's designs: those listed on disk, and any open one
 // the list lacks, such as one just created or deleted outside the app.
 func (s *workspace) entries() []navEntry {
@@ -119,7 +126,7 @@ func (s *workspace) entries() []navEntry {
 		}
 		base := path.Base(rel)
 		entries = append(entries, navEntry{
-			rel: rel, name: strings.TrimSuffix(strings.TrimSuffix(base, ".ble"), ".lib"), path: app.doc.Path(),
+			rel: rel, name: designTitle(base), path: app.doc.Path(),
 			system: strings.HasSuffix(strings.ToLower(base), ".lib.ble"), app: app,
 		})
 	}

@@ -16,47 +16,51 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// header is one row above the panels: undo and redo, the browser and the
-// version history, then Export, Present and the inspector's toggle. The bar
-// itself moves the window; the buttons keep their clicks.
+// header is one row above the panels: the path to the design, then Export,
+// Present and the buttons for history, the canvas and the panels.
 func (a *editorApp) header() {
 	s := a.cv
 	p := appPalette()
-	divider := func() {
-		ui.Column().Style(style.Width(1), style.Height(16), style.Background(p.border))
-	}
 	iconButton := func(icon *ui.SVG, label string) ui.Element {
 		return components.IconButton(icon, label, components.IconButtonPlain).Style(style.Width(28), style.Height(28), style.Radius(6), style.TextColor(p.muted))
 	}
+	// pressed raises a button while what it shows is on.
+	pressed := func(button ui.Element, on func() bool) ui.Element {
+		return button.Style(style.When(live(on), style.Background(p.raised), style.TextColor(p.text)))
+	}
 	besideSidebar := func() bool { return a.space != nil && navigatorShown() }
-	ui.Row().Style(style.Width(style.Fill), style.Height(titleBarHeight), titleBarPadding(besideSidebar), style.Gap(4), style.Align(style.Center), style.Background(p.bg)).DragWindow().Children(func() {
+	titleRow(besideSidebar).Children(func() {
 		if a.space != nil {
 			ui.Show(live(func() bool { return !navigatorShown() }), showNavigatorButton)
 		}
-		ui.Spacer().Style(style.Grow(1), style.Height(style.Fill)).DragWindow()
-		iconButton(lucide.Undo2(), "Undo").Disabled(live(func() bool { return s.WS.UndoLabel() == "" })).OnClick(func() { s.WS.Undo() })
-		iconButton(lucide.Redo2(), "Redo").Disabled(live(func() bool { return s.WS.RedoLabel() == "" })).OnClick(func() { s.WS.Redo() })
-		iconButton(lucide.LayoutGrid(), "Tidy canvas").Disabled(live(func() bool { return !s.canMosaic() })).OnClick(s.mosaic)
-		divider()
-		iconButton(lucide.Globe(), "Open browser").Label(live(func() string {
-			if a.browser.open {
-				return "Close browser"
-			}
-			return "Open browser"
-		})).Style(style.When(live(func() bool { return a.browser.open }), style.Background(p.accent), style.TextColor(style.Palette.AccentText))).OnClick(a.toggleBrowser)
-		if a.doc != nil {
-			iconButton(lucide.Clock(), "Browse Versions…").Disabled(a.doc.Path() == "").OnClick(a.openVersionBrowser)
-		}
-		components.Button("Export", components.ButtonSecondary).Style(style.Height(28), style.Padding(0, 12)).PopoverMenuButton(a.exportMenu)
-		components.Button("", components.ButtonSecondary).Label("Present").Style(style.Height(28), style.Padding(0, 12), style.Background(p.text)).Tooltip("Present (F5)").
-			OnClick(s.startPresent).Children(func() {
-			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-				components.Icon(lucide.Play()).Style(style.Width(14), style.Height(14), style.TextColor(p.bg))
-				components.Text("Present").Style(style.FontSize(13), style.FontWeight(500), style.TextColor(p.bg))
+		a.breadcrumb()
+		ui.Spacer().Style(style.Grow(1))
+		ui.Row().Style(style.NoShrink(true), style.Gap(8), style.Align(style.Center)).Children(func() {
+			components.Button("Export", components.ButtonSecondary).Style(style.Height(28), style.Padding(0, 12)).PopoverMenuButton(a.exportMenu)
+			components.Button("", components.ButtonSecondary).Label("Present").Style(style.Height(28), style.Padding(0, 12), style.Background(p.text)).Tooltip("Present (F5)").
+				OnClick(s.startPresent).Children(func() {
+				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+					components.Icon(lucide.Play()).Style(style.Width(14), style.Height(14), style.TextColor(p.bg))
+					components.Text("Present").Style(style.FontSize(13), style.FontWeight(500), style.TextColor(p.bg))
+				})
 			})
+			ui.Column().Style(style.Width(1), style.Height(16), style.Background(p.border))
+			iconButton(lucide.Undo2(), "Undo").Disabled(live(func() bool { return s.WS.UndoLabel() == "" })).OnClick(func() { s.WS.Undo() })
+			iconButton(lucide.Redo2(), "Redo").Disabled(live(func() bool { return s.WS.RedoLabel() == "" })).OnClick(func() { s.WS.Redo() })
+			iconButton(lucide.LayoutGrid(), "Tidy canvas").Disabled(live(func() bool { return !s.canMosaic() })).OnClick(s.mosaic)
+			pressed(iconButton(lucide.Globe(), "Open browser"), func() bool { return a.browser.open }).Label(live(func() string {
+				if a.browser.open {
+					return "Close browser"
+				}
+				return "Open browser"
+			})).OnClick(a.toggleBrowser)
+			if a.doc != nil {
+				pressed(iconButton(lucide.Clock(), "Browse Versions…"), func() bool { return a.versions != nil && a.versions.open }).
+					Disabled(a.doc.Path() == "").OnClick(a.openVersionBrowser)
+			}
+			pressed(iconButton(lucide.PanelRight(), "Toggle inspector"), func() bool { return s.showInspector }).
+				OnClick(func() { s.showInspector = !s.showInspector })
 		})
-		divider()
-		a.panelToggle(lucide.PanelRight(), "Toggle inspector", &s.showInspector)
 	})
 }
 

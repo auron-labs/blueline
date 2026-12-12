@@ -23,6 +23,7 @@ import (
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
@@ -243,26 +244,34 @@ func titleBarPadding(besideSidebar func() bool) style.Attr {
 	return style.Dynamic(func() style.Attr {
 		b := bar.Get()
 		if live(besideSidebar)() {
-			return style.Padding(0, b.Right+12, 0, 12)
+			return style.Padding(0, b.Right+8, 0, 16)
 		}
-		return style.Padding(0, b.Right+12, 0, max(b.Left, trafficLightsRight)+16)
+		return style.Padding(0, b.Right+8, 0, max(b.Left, trafficLightsRight)+16)
 	})
+}
+
+// titleRow is the row across the top of what is beside the sidebar. It moves
+// the window; its buttons keep their clicks.
+func titleRow(besideSidebar func() bool) ui.Element {
+	p := appPalette()
+	return ui.Row().Style(style.Width(style.Fill), style.Height(titleBarHeight), style.NoShrink(true), titleBarPadding(besideSidebar), style.Gap(8), style.Align(style.Center), style.Background(p.bg), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).DragWindow()
 }
 
 // titleBar is the window's title bar on Home and Settings. An editor has the
 // header in its place.
 func (w *editorWindow) titleBar() {
 	p := appPalette()
-	ui.Row().Style(style.Width(style.Fill), style.Height(titleBarHeight), titleBarPadding(navigatorShown), style.Gap(6), style.Align(style.Center), style.Background(p.bg)).DragWindow().Children(func() {
+	titleRow(navigatorShown).Children(func() {
 		ui.Show(live(func() bool { return !navigatorShown() }), showNavigatorButton)
-		ui.Box().Style(style.Width(8), style.Height(8), style.Radius(2), style.Background(p.tertiary))
-		components.Text("Blueline").Style(style.FontSize(12), style.FontWeight(500), style.SingleLine(true))
-		components.Text("/").Style(style.FontSize(12), style.FontWeight(500), style.TextColor(p.tertiary))
-		page := "Home"
-		if w.settings {
-			page = "Settings"
+		if !w.settings {
+			navIcon(lucide.House(), 14)
+			components.Text("Home").Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true))
+			return
 		}
-		components.Text(page).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(p.muted), style.SingleLine(true), style.MinWidth(0))
+		navIcon(lucide.Settings(), 14)
+		components.Text("Settings").Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true))
+		crumbSlash()
+		ui.Text(live(w.prefs.current)).Style(style.FontSize(13), style.SingleLine(true), style.MinWidth(0))
 	})
 }
 

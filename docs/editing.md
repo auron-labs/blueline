@@ -151,6 +151,8 @@ Blueline works in one window. The sidebar down its left edge holds **Home**, the
 - **Home** at the top of the sidebar, or **Window > Home** (⇧⌘D), shows Home in the same window. It lists the projects you have opened before, those in the sidebar first, and the component libraries. Choose a project to show it.
 - Opening a design from another project adds that project to the sidebar. A project stays there until you close it from its menu.
 - Drag the sidebar's edge to resize it, or hide it with the button at its top. The button at the left of the title bar brings it back.
+- The header above a design shows its project, folders and name. Choose the project or a folder to show it in the sidebar; in a deeper path, **…** stands for the folders above the last two. Choose the name for the same actions the design has in the sidebar. **Read only**, **Conflict**, **Missing** or **Unsaved draft** appears beside the name when it applies.
+- In a narrow window, the tabs of the side panels that are not chosen show their icons alone.
 - **File > Close Design** (⌘W) closes the design shown; closing a project's last design shows Home. **Close Window** (⇧⌘W) closes the window with every project in it. Both follow the normal save and close flow.
 - **Window > Toggle Left Panel** (⌘\\) hides or shows the Agent, Layers, Assets and Comments panel.
 

@@ -21,7 +21,11 @@ const navRowHeight = 28
 type navigatorState struct {
 	renaming   string // file of the design being renamed
 	renameName string
-	deleting   string // file of the design the delete confirmation is about
+	// renameInHeader tells that the header asked to rename, so the field opens
+	// below it rather than below the design's row.
+	renameInHeader bool
+	deleting       string // file of the design the delete confirmation is about
+	reveal         string // key of the row the tree is to scroll into view
 }
 
 func navigatorShown() bool { return !appPrefs.NavigatorCollapsed }
@@ -49,6 +53,17 @@ func setRowsExpanded(open bool, keys ...string) {
 		appPrefs.NavigatorRows[key] = open
 	}
 	appPrefs.save()
+}
+
+// revealInSidebar shows the sidebar with the rows of keys, outermost first,
+// open and the last of them in view.
+func (w *editorWindow) revealInSidebar(keys ...string) {
+	if !navigatorShown() {
+		setNavigatorShown(true)
+	}
+	setRowsExpanded(true, keys...)
+	w.nav.reveal = keys[len(keys)-1]
+	changed()
 }
 
 // showNavigatorButton brings the collapsed sidebar back, from the title bar.
@@ -142,6 +157,17 @@ func (w *editorWindow) navigatorTree() {
 	rows := ui.NewMemoFunc(live(func() []navRow { return navigatorRows(w.spaces, rowExpanded) }), slices.Equal[[]navRow])
 	list := ui.List(rows, func(r navRow) string { return r.key }, func(r navRow, _ ui.ListRow) { w.navigatorRow(r) }).
 		Label("Projects").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(0, 8, 8), style.Gap(2))
+	ui.Watch(live(func() string { return w.nav.reveal }), func(key, _ string) {
+		if key == "" {
+			return
+		}
+		w.nav.reveal = ""
+		changed()
+		ui.Flush()
+		if i := slices.IndexFunc(rows.Peek(), func(r navRow) bool { return r.key == key }); i >= 0 {
+			list.Reveal(i, 0, navRowHeight)
+		}
+	})
 	// A design that comes into view shows in the tree.
 	ui.Watch(live(w.editor), func(app, _ *editorApp) {
 		if app == nil || app.space == nil {

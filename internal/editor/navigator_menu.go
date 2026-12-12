@@ -192,15 +192,17 @@ func (w *editorWindow) startRename(r navRow) {
 		}
 		return
 	}
-	w.nav.renaming, w.nav.renameName = r.path, filepath.Base(r.path)
+	w.nav.renaming, w.nav.renameName, w.nav.renameInHeader = r.path, filepath.Base(r.path), r.inHeader
 	changed()
 }
 
-// renamePopover is the field, below a design's row, that renames its file.
+// renamePopover is the field, below a design's row or its name in the header,
+// that renames its file.
 func (w *editorWindow) renamePopover(anchor ui.Element, r navRow) {
 	p := appPalette()
-	renaming := bound(func() bool { return r.path != "" && w.nav.renaming == r.path }, func(open bool) {
-		if !open && w.nav.renaming == r.path {
+	asked := func() bool { return r.path != "" && w.nav.renaming == r.path && w.nav.renameInHeader == r.inHeader }
+	renaming := bound(asked, func(open bool) {
+		if !open && asked() {
 			w.nav.renaming = ""
 		}
 	})

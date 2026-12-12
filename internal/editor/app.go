@@ -125,23 +125,28 @@ func (a *editorApp) isSystem() bool { return a.cv.Doc.DesignSystem() != nil }
 // showsCatalogue is whether the design system's catalogue replaces the canvas.
 func (a *editorApp) showsCatalogue() bool { return a.isSystem() && a.catalogue.view == 0 }
 
-// panelToggle shows or hides a panel, and looks pressed while it is shown.
-func (a *editorApp) panelToggle(icon *ui.SVG, label string, shown *bool) {
-	p := appPalette()
-	components.IconButton(icon, label, components.IconButtonPlain).OnClick(func() { *shown = !*shown }).
-		Style(style.When(live(func() bool { return *shown }), style.Background(p.raised), style.TextColor(p.text)))
-}
-
 func (a *editorApp) sidebar() {
 	p := appPalette()
 	ui.Column().Style(style.Width(live(func() float32 { return sidebarSize.width(appPrefs.SidebarWidth) })), style.MinWidth(sidebarSize.min), style.Height(style.Fill), style.Background(p.panel), style.BorderWidth(1), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border)).Children(func() {
 		resizeHandle("sidebar-resize", "Resize left sidebar", sidebarSize, &appPrefs.SidebarWidth, true, &a.canvasWidth)
-		ui.Row().Style(style.Width(style.Fill), style.Padding(8), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
+		bar := ui.Row().Style(style.Width(style.Fill), style.Padding(8), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border))
+		width := bar.Size()
+		fits := func() bool {
+			count := ""
+			if n := a.cv.commentsCount(); n > 0 {
+				count = strconv.Itoa(n)
+			}
+			// The bar's padding and gaps, and each tab's icon and padding.
+			return tabLabelsFit(width.Get().Width, 16+3*2+4*26, "Agent", "Layers", "Assets", "Comments", count)
+		}
+		bar.Children(func() {
 			for _, tab := range []struct {
 				name string
 				icon func() *ui.SVG
 			}{{"Agent", lucide.Sparkles}, {"Layers", lucide.Layers}, {"Assets", lucide.Package}, {"Comments", lucide.MessageSquare}} {
-				a.panelTab("sidebar-tab-"+tab.name, tab.name, tab.icon, func() bool { return a.leftTab() == tab.name }, false, func() {
+				chosen := func() bool { return a.leftTab() == tab.name }
+				iconOnly := func() bool { return !chosen() && !fits() }
+				a.panelTab("sidebar-tab-"+tab.name, tab.name, tab.icon, chosen, iconOnly, func() {
 					if tab.name != "Comments" {
 						return
 					}
@@ -183,32 +188,50 @@ func (a *editorApp) leftTab() string {
 }
 
 // panelTab is one tab of the sidebar or the inspector: its icon and name, with
-// the chosen tab on a raised fill in medium weight. extra adds to the label.
-func (a *editorApp) panelTab(key, name string, icon func() *ui.SVG, chosen func() bool, iconOnly bool, extra func()) ui.Element {
+// the chosen tab on a raised fill in medium weight. While iconOnly holds the
+// name shows as a tooltip. extra adds to the label.
+func (a *editorApp) panelTab(key, name string, icon func() *ui.SVG, chosen, iconOnly func() bool, extra func()) ui.Element {
 	p := appPalette()
-	picked := live(chosen)
+	picked, bare := live(chosen), live(iconOnly)
 	button := components.Button("", components.ButtonGhost).Key(key).Label(name).Style(style.Height(28), style.Padding(0, 6), style.Radius(6),
-		style.When(picked, style.Background(p.raised)))
+		style.When(picked, style.Background(p.raised))).
+		Tooltip(func() string {
+			if bare() {
+				return name
+			}
+			return ""
+		})
 	return button.Children(func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			components.Icon(icon()).Style(style.Width(14), style.Height(14), style.TextColor(p.tertiary))
-			if !iconOnly {
-				components.Text(name).Style(style.FontSize(13), style.NoWrap(true),
-					style.FontWeight(func() style.Weight {
-						if picked() {
-							return 500
-						}
-						return 400
-					}), style.TextColor(func() style.Color {
-						if picked() {
-							return p.text
-						}
-						return p.muted
-					}))
-			}
+			components.Text(name).Hidden(bare).Style(style.FontSize(13), style.NoWrap(true),
+				style.FontWeight(func() style.Weight {
+					if picked() {
+						return 500
+					}
+					return 400
+				}), style.TextColor(func() style.Color {
+					if picked() {
+						return p.text
+					}
+					return p.muted
+				}))
 			extra()
 		})
 	})
+}
+
+// tabLabelsFit reports whether a tab bar width wide shows every one of texts
+// beside the room its padding, gaps and icons take. A bar not laid out yet
+// counts as wide enough.
+func tabLabelsFit(width, room float32, texts ...string) bool {
+	face := style.Of(style.Font("Inter"), style.FontSize(13))
+	for _, text := range texts {
+		if text != "" {
+			room += 6 + ui.ShapeText(text, face, 0).Width
+		}
+	}
+	return width == 0 || room <= width
 }
 
 // inspectorTabs are the views of the right panel, in order.
@@ -1210,10 +1233,26 @@ func (a *editorApp) inspectorTabBar() {
 		errs, warns := a.cv.FindingCounts(findingIsError)
 		return errs + warns
 	}
-	ui.Row().Style(style.Width(style.Fill), style.Padding(8, 4), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
+	bar := ui.Row().Style(style.Width(style.Fill), style.Padding(8, 4), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border))
+	width := bar.Size()
+	fits := func() bool {
+		count := ""
+		if n := findings(); n > 0 {
+			count = strconv.Itoa(n)
+		}
+		// The bar's padding and gaps, and each tab's icon and padding.
+		room := float32(8 + 2*2 + 3*26)
+		if a.implementationTracked() {
+			room += 2 + 26
+		}
+		return tabLabelsFit(width.Get().Width, room, "Properties", "Design", "Project", count)
+	}
+	bar.Children(func() {
 		for _, tab := range inspectorTabs {
-			iconOnly := tab.name == "Implementation"
-			button := a.panelTab("inspector-tab-"+tab.name, tab.name, tab.icon, func() bool { return a.rightTab() == tab.name }, iconOnly, func() {
+			chosen := func() bool { return a.rightTab() == tab.name }
+			implementation := tab.name == "Implementation"
+			iconOnly := func() bool { return implementation || !chosen() && !fits() }
+			button := a.panelTab("inspector-tab-"+tab.name, tab.name, tab.icon, chosen, iconOnly, func() {
 				if tab.name != "Design" {
 					return
 				}
@@ -1224,7 +1263,7 @@ func (a *editorApp) inspectorTabBar() {
 			button.OnClick(func() {
 				a.inspectorTab, a.inspectorSettings = tab.name, false
 			})
-			if iconOnly {
+			if implementation {
 				button.Hidden(live(func() bool { return !a.implementationTracked() }))
 			}
 		}

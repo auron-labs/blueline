@@ -52,6 +52,14 @@ type settingsPage struct {
 	shortcutErr, errFor string
 }
 
+// current is the page shown: the one chosen, else the first.
+func (s *settingsPage) current() string {
+	if s.tab == "" {
+		return settingsTabs[0].name
+	}
+	return s.tab
+}
+
 // openSettings shows Settings in the app window, opening the window when it
 // is closed.
 func openSettings() {
@@ -88,9 +96,7 @@ func settingsWorkDir() string {
 // settingsView is Settings: the page's tabs, then the one chosen.
 func (w *editorWindow) settingsView() {
 	p, s := appPalette(), &w.prefs
-	if s.tab == "" {
-		s.tab = settingsTabs[0].name
-	}
+	s.tab = s.current()
 	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.bg)).Children(func() {
 		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Background(p.panel)).Children(func() {
 			s.nav(p)
