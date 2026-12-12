@@ -48,14 +48,16 @@ func TestRegisterProvidesInterItalics(t *testing.T) {
 
 func TestStack(t *testing.T) {
 	for in, want := range map[string]string{
-		"":                    "",
-		"Inter":               "Inter",
-		"SF Pro":              "SF Pro, Inter",
-		`"SF Pro", system-ui`: `"SF Pro", Inter`,
-		"system-ui":           "Inter",
-		"Menlo, monospace":    "Menlo, monospace",
-		"Georgia, serif":      "Georgia, serif",
-		"Roboto, sans-serif":  "Roboto, Inter",
+		"":                            "",
+		"Inter":                       "Inter",
+		"SF Pro":                      "SF Pro, Inter",
+		`"SF Pro", system-ui`:         `"SF Pro", Inter`,
+		"system-ui":                   "Inter",
+		"Menlo, monospace":            "Menlo, monospace",
+		"Georgia, serif":              "Georgia, serif",
+		"Roboto, sans-serif":          "Roboto, Inter",
+		"Inter Variable":              "Inter Variable, Inter",
+		`"Geist Variable", system-ui`: `"Geist Variable", Geist, Inter`,
 	} {
 		if got := Stack(in); got != want {
 			t.Errorf("Stack(%q) = %q, want %q", in, got, want)

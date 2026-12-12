@@ -6,6 +6,7 @@ package session
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/fonts"
 	"fmt"
 	"strings"
 	"sync"
@@ -55,13 +56,24 @@ func fontStack(value string) []string {
 	return stack
 }
 
+// resolveFamily is the family to look up and fetch for a requested one: the
+// family itself when installed, since Inter's own variable build installs as
+// "Inter Variable", else its plain name, which is how Google Fonts and the
+// bundled Inter know it.
+func resolveFamily(family string) string {
+	if fontAvailable(family) {
+		return family
+	}
+	return fonts.BaseFamily(family)
+}
+
 // MissingFont returns the requested family of a fontFamily value when the
 // machine has none of its families, so text falls back to the system font.
 // A later installed family in the stack renders in its place, so it is not
 // reported.
 func MissingFont(value string) (family string, missing bool) {
 	stack := fontStack(value)
-	if len(stack) == 0 || fontAvailable(stack[0]) {
+	if len(stack) == 0 || fontAvailable(resolveFamily(stack[0])) {
 		return "", false
 	}
 	for _, f := range stack[1:] {

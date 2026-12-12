@@ -129,7 +129,7 @@ func (s *Session) MissingFontLoad() (fetch, arrived func()) {
 		if len(stack) == 0 {
 			continue
 		}
-		family := stack[0]
+		family := resolveFamily(stack[0])
 		_, missing := MissingFont(use.Family)
 		if _, downloaded := downloadedFonts.Load(strings.ToLower(family)); !missing && !downloaded {
 			continue
@@ -187,7 +187,12 @@ func (s *Session) MissingFontLoad() (fetch, arrived func()) {
 		for i, r := range owned {
 			err := downloadFont(r)
 			if err != nil {
-				logging.ReportUnexpected(context.Background(), slog.Default(), "Session.MissingFontLoad", "session", fmt.Errorf("fonts: %s: %w", r.family, err))
+				// A family Google does not serve is an answer, not a fault.
+				if errors.Is(err, errFontNotServed) {
+					slog.Warn("font not fetched", "family", r.family, "error", err)
+				} else {
+					logging.ReportUnexpected(context.Background(), slog.Default(), "Session.MissingFontLoad", "session", fmt.Errorf("fonts: %s: %w", r.family, err))
+				}
 				fetchFailures = append(fetchFailures, fmt.Sprintf("%s: %v", r.family, err))
 			}
 			for _, attempt := range attempts[i] {
@@ -239,7 +244,7 @@ func (s *Session) fontFaces() map[string][]fontFace {
 			value, _ := s.Doc.EvalStr(n, "fontFamily", t)
 			if stack := fontStack(value); len(stack) > 0 {
 				weight, italic := s.Doc.FontFace(n, t)
-				key := strings.ToLower(stack[0])
+				key := strings.ToLower(resolveFamily(stack[0]))
 				if f := (fontFace{weight, italic}); !slices.Contains(faces[key], f) {
 					faces[key] = append(faces[key], f)
 				}

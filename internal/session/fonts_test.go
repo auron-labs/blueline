@@ -50,3 +50,18 @@ func TestMissingFontNamesTheRequestedFamily(t *testing.T) {
 		}
 	}
 }
+
+func TestVariableBuildResolvesToItsPlainFamily(t *testing.T) {
+	installed := installedFamily(t)
+	if value := installed + " Variable"; fontAvailable(value) {
+		t.Skipf("%q is installed", value)
+	} else if family, missing := MissingFont(value); missing {
+		t.Errorf("%q reported missing as %q although %q is installed", value, family, installed)
+	}
+	if got := resolveFamily("Nonexistent Sans Variable"); got != "Nonexistent Sans" {
+		t.Errorf("resolveFamily = %q, want the plain family to fetch", got)
+	}
+	if family, missing := MissingFont("Nonexistent Sans Variable"); !missing || family != "Nonexistent Sans Variable" {
+		t.Errorf("MissingFont = %q, %v; want the requested family reported missing", family, missing)
+	}
+}

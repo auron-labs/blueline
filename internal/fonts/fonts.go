@@ -43,25 +43,43 @@ var systemSans = map[string]bool{
 	"blinkmacsystemfont": true, "sans-serif": true,
 }
 
+// variableSuffix is how font packages such as Fontsource name the variable
+// build of a family; Google Fonts and the bundled Inter know it by the plain name.
+const variableSuffix = " Variable"
+
+// BaseFamily is family without the suffix that marks a variable build.
+func BaseFamily(family string) string {
+	if n := len(family) - len(variableSuffix); n > 0 && strings.EqualFold(family[n:], variableSuffix) {
+		return strings.TrimSpace(family[:n])
+	}
+	return family
+}
+
 // Stack returns a design's font family list with the bundled Inter standing
 // in wherever the list would otherwise reach the system's sans-serif font, so
 // a design looks the same on every platform. Lists that end in a monospace or
 // serif generic keep it. An empty family stays empty and takes the theme font.
+// A variable build such as "Geist Variable" is followed by the plain family,
+// which is the name its downloaded or bundled faces are registered under.
 func Stack(family string) string {
 	if strings.TrimSpace(family) == "" {
 		return family
 	}
-	parts := strings.Split(family, ",")
+	var parts []string
 	hasInter, endsGeneric := false, false
-	for i, p := range parts {
+	for _, p := range strings.Split(family, ",") {
 		p = strings.TrimSpace(p)
 		key := strings.ToLower(strings.Trim(p, `"'`))
 		if systemSans[key] {
 			p, key = "Inter", "inter"
 		}
+		parts = append(parts, p)
+		if base := BaseFamily(strings.Trim(p, `"'`)); !strings.EqualFold(base, strings.Trim(p, `"'`)) {
+			parts = append(parts, base)
+			key = strings.ToLower(base)
+		}
 		hasInter = hasInter || key == "inter"
 		endsGeneric = key == "monospace" || key == "ui-monospace" || key == "serif" || key == "ui-serif"
-		parts[i] = p
 	}
 	if !hasInter && !endsGeneric {
 		parts = append(parts, "Inter")
