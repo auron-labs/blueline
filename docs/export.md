@@ -25,6 +25,8 @@ Comment pins, slot hatching and agent highlights are editor chrome. They never a
 
 One layer is saved as one file, named after the layer. Several layers are saved as a ZIP with a file per layer. With PDF, several layers become one PDF with a page per layer.
 
+With nothing selected, **Export…** under **Export** saves the whole design as one file, named after the design.
+
 Right-click a layer and choose **Export…** to export it with the format and scale you chose last.
 
 The **Export…** menu at the bottom of the inspector has choices for a selection: **Export selection as ZIP** and **Export selection as PDF**.

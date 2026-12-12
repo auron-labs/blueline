@@ -113,7 +113,7 @@ Press ⌘F (Ctrl+F on Windows and Linux), or choose **Edit > Find…**, to searc
 
 ### Preview another theme
 
-With nothing selected, **Theme** in **Properties** changes the mode the whole design shows. Select a top-level frame, or anything inside one, and use **Mode** under **Appearance** to show just that frame in another mode; **Same as design** or the reset button returns it. Neither choice is saved or added to undo. Exports and agent screenshots of the open design show what the canvas shows.
+With nothing selected, **Mode** under [**Design system**](design-systems.md#attach-switch-or-detach-a-system) in **Properties** changes the mode the whole design shows. Select a top-level frame, or anything inside one, and use **Mode** under **Appearance** to show just that frame in another mode; **Same as design** or the reset button returns it. Neither choice is saved or added to undo. Exports and agent screenshots of the open design show what the canvas shows.
 
 ### Selection colours
 
@@ -189,7 +189,7 @@ Select a layer to edit it in **Properties**. The top of the panel has its name, 
 - **Fill** and **Stroke**: **+** adds one. Each row shows or hides, and removes, its paint. Choose the row to open its choices beside the panel: a fill's type (solid, gradient, image or mesh), its blend mode and opacity, or a searchable list of colour tokens.
 - **Effects**, **Metadata** and **Export**: **+** adds the first entry.
 
-A field with a hexagon is set by a token: click it to choose another token, **Detach** it to keep its current value, or **Go to token** to open the design system that defines it. A bound fill or stroke offers them in the choices beside the panel. With nothing selected, Properties shows the design's system, imports and theme.
+A field with a hexagon is set by a token: click it to choose another token, **Detach** it to keep its current value, or **Go to token** to open the design system that defines it. A bound fill or stroke offers them in the choices beside the panel. With nothing selected, Properties shows the design itself: its [design system](design-systems.md#attach-switch-or-detach-a-system), [component libraries](libraries.md#add-a-library-to-a-project), [metadata](#metadata) and [export](export.md).
 
 ## Components
 
@@ -220,7 +220,7 @@ To use them as a linked library instead, choose **Add starter library** under **
 
 ## Metadata
 
-A design can carry metadata: text entries, each a name and a value, such as `route` = `/login`. With nothing selected, the **Properties** tab of the right sidebar has a **Metadata** box where you add, edit and remove entries. Agents see a design's metadata in `list_designs` and `get_app_state`.
+A design can carry metadata: text entries, each a name and a value, such as `route` = `/login`. With nothing selected, use **Metadata** in the **Properties** tab of the right sidebar to add, edit and remove entries (**+** adds one). Agents see a design's metadata in `list_designs` and `get_app_state`.
 
 Layers carry metadata too, with the same entries plus who set each one, a person or an agent. Select a layer and use **Metadata** in Properties (**+** adds the first entry); keys are lowercase and unique per layer. Agents read layer metadata in `get_app_state` and the agent export, and set it with `set_metadata` and a `nodeId`.
 

@@ -35,10 +35,7 @@ func TestCanvasThemeSelectSwitchesToDark(t *testing.T) {
 	a.cv.Doc.Themes = map[string][]string{"mode": {"Light", "Dark"}}
 	a.cv.InvalidateLayout()
 	settle(tt)
-	if err := tt.Click("Theme mode: Light"); err != nil {
-		t.Fatal(err)
-	}
-	if err := chooseItem(tt, "Dark"); err != nil {
+	if err := tt.Click("Theme mode: Dark"); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.cv.Doc.DefaultTheme()["mode"]; got != "Dark" {

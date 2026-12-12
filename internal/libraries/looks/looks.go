@@ -29,7 +29,14 @@ var files embed.FS
 type Look struct {
 	Name    string
 	Summary string // what it is for, as "For operations tools people keep open all day"
+	Kind    string // the same in a word, as "Operations"
 	data    []byte
+}
+
+// kinds names each look's purpose in a word.
+var kinds = map[string]string{
+	"Datum": "Engineering", "Duplex": "Listings", "Glasshouse": "Consumer",
+	"Kanton": "Information", "Pebble": "Everyday", "Switchboard": "Operations",
 }
 
 // All is every bundled look, in file name order.
@@ -51,7 +58,11 @@ func load() []Look {
 		if !ok || purpose == system.Overview {
 			panic(fmt.Sprintf("bundled look %s: the overview does not open with \"Starter look for ...:\"", name))
 		}
-		all = append(all, Look{Name: system.Title, Summary: "For " + purpose, data: data})
+		kind, ok := kinds[system.Title]
+		if !ok {
+			panic(fmt.Sprintf("bundled look %s has no kind", name))
+		}
+		all = append(all, Look{Name: system.Title, Summary: "For " + purpose, Kind: kind, data: data})
 	}
 	return all
 }

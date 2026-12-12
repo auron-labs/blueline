@@ -164,10 +164,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	// With nothing selected, Properties changes the whole design's theme.
 	s.Sel = nil
 	settle(canvas)
-	if err := canvas.Click("Theme mode: Cabinet"); err != nil {
-		t.Fatal(err)
-	}
-	if err := canvas.Click("Console"); err != nil {
+	if err := canvas.Click("Theme mode: Console"); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := d.Eval("$romlin:color.surface.page", d.DefaultTheme()); got != "#E8E5ED" {

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"image/png"
 	"maps"
-	"path/filepath"
 	"slices"
 
 	"github.com/auron-labs/mygo"
@@ -150,17 +149,7 @@ func (a *editorApp) chooseDesignSystem() {
 			return
 		}
 	}
-	a.attachDesignSystem(path)
-}
-
-func (a *editorApp) attachDesignSystem(path string) {
-	if err := a.cv.WS.AttachDesignSystem(path); err != nil {
-		a.systemError = err.Error()
-		return
-	}
-	a.systemError = ""
-	a.cv.LibraryError = ""
-	a.cv.Status = "Attached " + filepath.Base(path)
+	a.useDesignSystem(systemChoice{path: path})
 }
 
 func (a *editorApp) reloadDesignSystem() {

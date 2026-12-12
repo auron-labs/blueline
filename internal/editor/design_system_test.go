@@ -440,7 +440,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	doc := ble.NewDocument()
 	doc.SetDir(filepath.Dir(path))
 	a := &editorApp{cv: newCanvas(doc)}
-	a.attachDesignSystem(path)
+	a.useDesignSystem(systemChoice{path: path})
 	assets := newTester(func() {
 		applyAppearance()
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16), style.Gap(8)).Children(func() { a.assets() })

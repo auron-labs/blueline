@@ -41,6 +41,8 @@ Then, in a design of that project:
 2. Under **Components**, choose **Use <library name>** at the end of the list. The library's components are now listed for this design.
 3. Click or drag a component to insert an instance.
 
+You can also add one of the project's libraries with **+** beside **Component libraries** in **Properties**, with nothing selected.
+
 **Stop using**, the button beside the library's heading, removes the library from the design. Blueline refuses while the design still uses the library's components or tokens.
 
 ## Theme a library with the design system

@@ -1,8 +1,8 @@
 package editor
 
-// theme_section.go: the Properties panel's mode rows, which change how
-// the canvas shows the whole design or one top-level frame. Neither choice is
-// part of the design.
+// theme_section.go: the modes the canvas shows the whole design in, and the
+// Properties panel's mode rows for one top-level frame. Neither choice is part
+// of the design.
 
 import (
 	"blueline/internal/ble"
@@ -31,35 +31,6 @@ func designTheme(d *ble.Document) (themes map[string][]string, shown ble.Theme) 
 		}
 	}
 	return themes, shown
-}
-
-// designThemeSection chooses the modes the whole design shows.
-func (a *editorApp) designThemeSection() {
-	ui.DynamicOn(live(func() string { return fmt.Sprint(designTheme(a.cv.Doc)) }), func(string) { a.designThemes() })
-}
-
-func (a *editorApp) designThemes() {
-	s := a.cv
-	themes, shown := designTheme(s.Doc)
-	if len(themes) == 0 {
-		return
-	}
-	inspectorSection("Theme", func() {
-		for _, axis := range slices.Sorted(maps.Keys(themes)) {
-			themeRow(axis, shown[axis], "", false, func(m *ui.Menu) {
-				for _, mode := range themes[axis] {
-					m.Item(mode).Checked(mode == shown[axis]).OnClick(act(func() {
-						if s.Doc.ThemeOverride == nil {
-							s.Doc.ThemeOverride = ble.Theme{}
-						}
-						s.Doc.ThemeOverride[axis] = mode
-						s.InvalidateLayout()
-					}))
-				}
-			})
-		}
-		themeNote("Every frame uses this unless it sets its own. Select a frame to change it there.")
-	})
 }
 
 // selectedFrame is the top-level frame that is, or holds, every selected

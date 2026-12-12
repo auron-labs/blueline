@@ -143,10 +143,18 @@ func literalProp(property string) bool { return property == "content" || propert
 // MapVariableRefs copies JSON values, mapping whole references, never IDs,
 // themes or literal properties such as text content.
 func MapVariableRefs(value any, rename func(string) string) any {
+	return mapRefs(value, func(name string) (any, bool) { return "$" + rename(name), true })
+}
+
+// mapRefs is MapVariableRefs for a replacement that need not be a reference;
+// replace reports false to keep the reference.
+func mapRefs(value any, replace func(name string) (any, bool)) any {
 	switch value := value.(type) {
 	case string:
 		if name, ok := VarName(value); ok {
-			return "$" + rename(name)
+			if out, ok := replace(name); ok {
+				return out
+			}
 		}
 	case map[string]any:
 		out := make(map[string]any, len(value))
@@ -154,14 +162,14 @@ func MapVariableRefs(value any, rename func(string) string) any {
 			if key == "id" || key == "ref" || key == "theme" || literalProp(key) {
 				out[key] = CloneValue(item)
 			} else {
-				out[key] = MapVariableRefs(item, rename)
+				out[key] = mapRefs(item, replace)
 			}
 		}
 		return out
 	case []any:
 		out := make([]any, len(value))
 		for i, item := range value {
-			out[i] = MapVariableRefs(item, rename)
+			out[i] = mapRefs(item, replace)
 		}
 		return out
 	}

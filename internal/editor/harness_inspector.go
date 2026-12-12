@@ -12,7 +12,9 @@ import (
 // HarnessInspector builds the editor with the right panel on one of its states:
 // "design" is the Properties tab with a frame selected, "instance" the same tab
 // with a component instance that overrides its layers, "issues" the Design tab,
-// "project" the Project tab and "settings" the editor settings.
+// "project" the Project tab and "settings" the editor settings. "nothing" is the
+// Properties tab with nothing selected, "unlinked" the same with no design
+// system and "switch" with a change of system awaiting confirmation.
 func HarnessInspector(state string) func(fixtures string) (view func(), cleanup func(), err error) {
 	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessEditor(fixtures)
@@ -34,6 +36,10 @@ func HarnessInspector(state string) func(fixtures string) (view func(), cleanup 
 			a.inspectorTab = "Project"
 		case "settings":
 			a.inspectorSettings = true
+		case "unlinked":
+			a.detachDesignSystem()
+		case "switch":
+			a.useDesignSystem(systemChoice{look: "Switchboard"})
 		}
 		return inWindow(a.view), cleanup, nil
 	}

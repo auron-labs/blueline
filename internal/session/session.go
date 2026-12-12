@@ -345,28 +345,7 @@ func (s *Session) SelBox() (ble.Rect, bool) {
 // RefOwner finds the document ref node whose subtree contains e, and
 // the descendant path below it; nil when e is plain document content.
 func (s *Session) RefOwner(e *ble.Expanded) (*ble.Node, string) {
-	// the innermost expanded ancestor that is itself an instance root
-	var root *ble.Expanded
-	for cur := e; cur != nil; cur = cur.Parent {
-		if cur.Ref != nil && cur.Node.ID == cur.Ref.ID {
-			root = cur
-		}
-	}
-	if root == nil {
-		return nil, ""
-	}
-	if root == e {
-		return e.Ref, ""
-	}
-	var segs []string
-	var chain []*ble.Expanded
-	for cur := e; cur != nil && cur != root; cur = cur.Parent {
-		chain = append(chain, cur)
-	}
-	for i := len(chain) - 1; i >= 0; i-- {
-		segs = append(segs, chain[i].Source.ID)
-	}
-	return root.Ref, strings.Join(segs, "/")
+	return e.InstanceOwner()
 }
 
 // DocNode returns the document node for e when it is one (no instance

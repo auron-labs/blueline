@@ -23,11 +23,6 @@ import (
 // folded; every window's inspector shares it. UI thread only.
 var collapsedSections = map[string]bool{"Selection colours": true}
 
-// inspectorSection is a titled section the person can fold.
-func inspectorSection(title string, body func()) {
-	sectionWith(title, sectionOptions{}, body)
-}
-
 // propertySection is a section of the selection's properties: foldable, with a
 // chevron only while folded.
 func propertySection(title string, body func()) {

@@ -14,8 +14,8 @@ func TestLeftBarOpensOnAgentAndRightPanelOnProperties(t *testing.T) {
 	if tt.HasText("Project designs") {
 		t.Fatal("project designs belong in the right panel's Project tab")
 	}
-	if !tt.HasText("Select a layer to edit its properties.") {
-		t.Fatal("the right panel should open on the inspector")
+	if !tt.HasText("Component libraries") {
+		t.Fatalf("the right panel should open on the design settings: %v", tt.Texts())
 	}
 }
 

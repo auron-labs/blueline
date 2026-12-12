@@ -352,11 +352,7 @@ func readDesign(path, file string, fi os.FileInfo) Design {
 	for _, use := range doc.FontUses() {
 		d.Fonts = append(d.Fonts, use.Family)
 	}
-	for _, node := range doc.Children {
-		if node.Type == "frame" {
-			d.Screens++
-		}
-	}
+	d.Screens = doc.ScreenCount()
 	return d
 }
 
@@ -406,10 +402,11 @@ func CreateNamedDesign(p Project, name string) (string, error) {
 // CreateProjectDesignSystem writes a new design system in the project: empty,
 // or from, a system document such as a starter look, under title.
 func CreateProjectDesignSystem(p Project, title string, from *ble.Document) (string, error) {
-	title = strings.TrimSpace(title)
-	if title == "" {
-		return "", errors.New("design system name is required")
+	name, err := designSystemFileName(title)
+	if err != nil {
+		return "", err
 	}
+	title = strings.TrimSpace(title)
 	system := ble.NewDesignSystem(title)
 	if from != nil {
 		system = from
@@ -419,7 +416,16 @@ func CreateProjectDesignSystem(p Project, title string, from *ble.Document) (str
 	if err != nil {
 		return "", err
 	}
-	return WriteProjectDesign(p, title+".lib.ble", data)
+	return WriteProjectDesign(p, name, data)
+}
+
+// designSystemFileName is the file a system called title is asked to be saved
+// as.
+func designSystemFileName(title string) (string, error) {
+	if title = strings.TrimSpace(title); title == "" {
+		return "", errors.New("design system name is required")
+	}
+	return title + ".lib.ble", nil
 }
 
 // DefaultModes picks the first value of every theme axis in system.
@@ -494,25 +500,8 @@ func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 // writeNewDesign writes data as a new .ble file in dir, adding a number to
 // name when the name is taken.
 func writeNewDesign(dir, name string, data []byte) (string, error) {
-	ext := ".ble"
-	name = filepath.Base(name)
-	if strings.HasSuffix(name, ".lib.ble") {
-		ext = ".lib.ble"
-	}
-	if ext == ".lib.ble" {
-		name = strings.TrimSuffix(name, ext)
-	} else {
-		name = strings.TrimSuffix(name, filepath.Ext(name))
-	}
-	if name == "" || name == "." {
-		name = "Untitled"
-	}
 	for i := 1; ; i++ {
-		base := name
-		if i > 1 {
-			base = fmt.Sprintf("%s %d", name, i)
-		}
-		path := filepath.Join(dir, base+ext)
+		path := filepath.Join(dir, numberedDesignFile(name, i))
 		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: path is a fresh name inside the project's design folder
 		if errors.Is(err, os.ErrExist) {
 			continue
@@ -529,6 +518,48 @@ func writeNewDesign(dir, name string, data []byte) (string, error) {
 			return "", fmt.Errorf("write %s: %w", path, err)
 		}
 		return path, nil
+	}
+}
+
+// numberedDesignFile is the file name of the i-th design called name.
+func numberedDesignFile(name string, i int) string {
+	ext := ".ble"
+	name = filepath.Base(name)
+	if strings.HasSuffix(name, ".lib.ble") {
+		ext = ".lib.ble"
+	}
+	if ext == ".lib.ble" {
+		name = strings.TrimSuffix(name, ext)
+	} else {
+		name = strings.TrimSuffix(name, filepath.Ext(name))
+	}
+	if name == "" || name == "." {
+		name = "Untitled"
+	}
+	if i > 1 {
+		name = fmt.Sprintf("%s %d", name, i)
+	}
+	return name + ext
+}
+
+// NextDesignSystemPath is where CreateProjectDesignSystem would write a system
+// called title.
+func NextDesignSystemPath(p Project, title string) (string, error) {
+	root, err := projectLocation(p.Path)
+	if err != nil {
+		return "", err
+	}
+	name, err := designSystemFileName(title)
+	if err != nil {
+		return "", err
+	}
+	for i := 1; ; i++ {
+		path := filepath.Join(DesignDir(root), numberedDesignFile(name, i))
+		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+			return path, nil
+		} else if err != nil {
+			return "", fmt.Errorf("check %s: %w", path, err)
+		}
 	}
 }
 

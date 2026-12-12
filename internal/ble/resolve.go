@@ -350,6 +350,28 @@ type Expanded struct {
 	path        string // slash-joined ids from the top, set by Layout
 }
 
+// InstanceOwner returns the component instance that e is, or is inside, and e's
+// path below it, the key of its descendants map: "" for the instance itself.
+// The instance is nil for a layer outside any.
+func (e *Expanded) InstanceOwner() (*Node, string) {
+	// the outermost expanded ancestor that is itself an instance root
+	var root *Expanded
+	for cur := e; cur != nil; cur = cur.Parent {
+		if cur.Ref != nil && cur.Node.ID == cur.Ref.ID {
+			root = cur
+		}
+	}
+	if root == nil {
+		return nil, ""
+	}
+	var segs []string
+	for cur := e; cur != nil && cur != root; cur = cur.Parent {
+		segs = append(segs, cur.Source.ID)
+	}
+	slices.Reverse(segs)
+	return root.Ref, strings.Join(segs, "/")
+}
+
 // expandRef builds the visible tree for a ref node: the origin's clone
 // with the ref's own props and descendants overrides applied. The
 // returned root keeps the ref's id so selection addresses the instance.

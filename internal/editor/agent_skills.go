@@ -39,9 +39,15 @@ type agentSkill struct {
 // pickableBundledSkills are the bundled skills worth choosing for a request;
 // every agent turn reads the skill index and the reference files its task needs.
 var pickableBundledSkills = []agentSkill{
-	{name: "Design system from code", kind: bundledSkill, path: "design-system-from-code.md"},
+	designSystemSkill,
 	implementSkill,
 }
+
+// designSystemSkill is what the design system picker's "New system from code…"
+// chooses, with systemFromCodePrompt as the request.
+var designSystemSkill = agentSkill{name: "Design system from code", kind: bundledSkill, path: "design-system-from-code.md"}
+
+const systemFromCodePrompt = "Build a design system from code"
 
 // implementSkill is what the Implementation tab's Reconcile chooses.
 var implementSkill = agentSkill{name: "Implement design", kind: bundledSkill, path: "implement.md"}

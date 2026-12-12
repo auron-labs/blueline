@@ -538,6 +538,17 @@ func (d *Document) EachNode(fn func(*Node) bool) {
 	}
 }
 
+// ScreenCount returns the number of screens: the top-level frames.
+func (d *Document) ScreenCount() int {
+	n := 0
+	for _, c := range d.Children {
+		if c.Type == "frame" {
+			n++
+		}
+	}
+	return n
+}
+
 // NodeCount returns the number of nodes in the forest.
 func (d *Document) NodeCount() int {
 	n := 0

@@ -1,7 +1,7 @@
 package editor
 
 // export_inspector.go: the inspector's Export section, which exports the
-// selected layers in a chosen format and scale.
+// selected layers, or the whole design with none, in a chosen format and scale.
 
 import (
 	"blueline/internal/ble"
@@ -81,6 +81,9 @@ func (a *editorApp) exportSelection(sel []*ble.Expanded) {
 	s := a.cv
 	format, scale := a.exportFormat, exportScaleValue(a.exportScale)
 	def := exportFileName(sel, format)
+	if len(sel) == 0 {
+		def = session.SafeFileName(a.designName()) + "." + exportExtensions[format]
+	}
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.exportSelection", "editor")
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: "Export " + format, DefaultPath: def})
@@ -88,7 +91,11 @@ func (a *editorApp) exportSelection(sel []*ble.Expanded) {
 			return
 		}
 		update(a.win, func() {
-			if err := s.exportSelected(path, format, scale); err != nil {
+			write := s.exportSelected
+			if len(sel) == 0 {
+				write = s.exportDesign
+			}
+			if err := write(path, format, scale); err != nil {
 				reportError(err)
 			}
 		})
@@ -111,6 +118,14 @@ func exportFileName(sel []*ble.Expanded, format string) string {
 		return "export.pdf"
 	}
 	return "export.zip"
+}
+
+// exportDesign writes the whole design to path, with nothing selected.
+func (s *canvas) exportDesign(path, format string, scale float64) error {
+	if format == "SVG" {
+		return s.ExportSVG(path)
+	}
+	return s.ExportImageAs(path, exportExtensions[format], scale)
 }
 
 // exportSelected writes the selection to path: one file for a single layer,

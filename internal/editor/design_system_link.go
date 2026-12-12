@@ -198,7 +198,7 @@ func (a *editorApp) designSystemMenu(linked string) func(m *ui.Menu) {
 				listed = true
 				path := d.Path
 				m.Item(d.Name).Checked(ble.CanonicalDocumentPath(path) == linked).OnClick(act(func() {
-					a.attachDesignSystem(path)
+					a.useDesignSystem(systemChoice{path: path})
 				}))
 			}
 		}

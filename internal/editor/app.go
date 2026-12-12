@@ -9,7 +9,6 @@ import (
 	"blueline/internal/markup"
 	"blueline/internal/render"
 	"blueline/internal/session"
-	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -62,8 +61,11 @@ type editorApp struct {
 	layerMetaFocus       int    // bumped to focus the new-entry key field
 	layerMetaAdding      string // the layer whose empty Metadata section shows the new-entry row
 	metadataValue        string
+	metadataAdding       bool // the empty Metadata section shows the new-entry row
+	metadataFocus        int  // bumped to focus the new-entry key field
 	systemDialog         systemDocumentDialog
 	systemError          string
+	systemPicker         systemPickerState
 	libraryError         string // why a library could not be dropped from the design
 	projectLibs          projectLibraries
 	tokenExchange        tokenExchangeState
@@ -1338,10 +1340,7 @@ func (a *editorApp) propertiesPanel() {
 		a.layerMetaAdding = ""
 		sel := s.SelectionNodes()
 		if len(sel) == 0 {
-			a.designSummary()
-			a.designThemeSection()
-			components.Text("Select a layer to edit its properties.").Style(style.TextColor(appPalette().muted))
-			a.docInspector()
+			a.designSettings()
 			return
 		}
 		// Sections end in a hairline and follow each other without a gap.
@@ -1353,26 +1352,6 @@ func (a *editorApp) propertiesPanel() {
 			}
 			a.exportSection()
 		})
-	})
-}
-
-func (a *editorApp) docInspector() {
-	s := a.cv
-	rebuilt(func() {
-		libErrs := s.Doc.LibErrors()
-		for _, alias := range slices.Sorted(maps.Keys(libErrs)) {
-			components.Text("Library " + alias + ": " + libErrs[alias].Error())
-		}
-	})
-	a.metadataSection()
-	a.missingFontsSection()
-	rebuilt(func() {
-		if missing := s.missingDependencies(); len(missing) > 0 {
-			components.Text("Missing dependencies").Style(style.FontWeight(500))
-			for _, m := range missing {
-				components.Text(m)
-			}
-		}
 	})
 }
 

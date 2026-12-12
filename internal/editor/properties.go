@@ -1,14 +1,12 @@
 package editor
 
-// properties.go: the Properties panel's sections for one layer, and the
-// summary of the design shown when nothing is selected. A field is filled when
-// the person can edit it, with a hexagon when a token sets it; a value layout
-// sets is plain muted text.
+// properties.go: the Properties panel's sections for one layer. A field is
+// filled when the person can edit it, with a hexagon when a token sets it; a
+// value layout sets is plain muted text.
 
 import (
 	"blueline/internal/ble"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -409,36 +407,5 @@ func (a *editorApp) metadataRow(id, key string) {
 				}
 			})
 		})
-	})
-}
-
-// designSummary is what the Properties panel shows with nothing selected.
-func (a *editorApp) designSummary() { rebuilt(a.designSummaryRows) }
-
-func (a *editorApp) designSummaryRows() {
-	s := a.cv
-	p := appPalette()
-	system, imports := "None", "None"
-	if own := s.Doc.DesignSystem(); own != nil {
-		system = own.Title
-	}
-	files := make([]string, 0, len(s.Doc.Imports))
-	for _, alias := range slices.Sorted(maps.Keys(s.Doc.Imports)) {
-		files = append(files, filepath.Base(s.Doc.Imports[alias]))
-		if lib := s.Doc.Library(alias); lib != nil && lib.DesignSystem() != nil && system == "None" {
-			system = lib.DesignSystem().Title
-		}
-	}
-	if len(files) > 0 {
-		imports = strings.Join(files, ", ")
-	}
-	ui.Column().Style(style.Width(style.Fill), style.Gap(8), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border), style.Padding(0, 0, 16)).Children(func() {
-		components.Text("Design").Style(style.FontSize(13), style.FontWeight(500))
-		for _, row := range [][2]string{{"Design system", system}, {"Imports", imports}} {
-			ui.Row().Key("design-"+row[0]).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-				components.Text(row[0]).Style(style.FontSize(13), style.TextColor(p.muted), style.Grow(1), style.SingleLine(true))
-				components.Text(row[1]).Style(style.FontSize(13), style.MinWidth(0), style.SingleLine(true)).Tooltip(row[1])
-			})
-		}
 	})
 }

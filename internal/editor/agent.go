@@ -352,7 +352,7 @@ var (
 	designStart = agentStart{"Design with your agent", "Describe what to design. Changes can be undone.", []agentSuggestion{
 		{"Design a settings screen", lucide.LayoutDashboard},
 		{"Review this design for issues", lucide.ScanSearch},
-		{"Build a design system from code", lucide.Code},
+		{systemFromCodePrompt, lucide.Code},
 	}}
 	systemStart = agentStart{"Edit this system with your agent", "Ask for tokens, modes or notes. You can undo.", []agentSuggestion{
 		{"Add a Light mode based on Dark", lucide.SunMoon},

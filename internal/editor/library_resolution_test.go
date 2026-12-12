@@ -439,10 +439,7 @@ func TestLibraryComponentClickDragAndModePicker(t *testing.T) {
 	// With nothing selected, Properties changes the whole design's theme.
 	a.cv.Sel = nil
 	settle(tt)
-	if err := tt.Click("Theme mode: Cabinet"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.Click("Console"); err != nil {
+	if err := tt.Click("Theme mode: Console"); err != nil {
 		t.Fatal(err)
 	}
 	if a.cv.Doc.ThemeOverride["mode"] != "Console" || !reflect.DeepEqual(before, a.cv.Doc.Themes) {

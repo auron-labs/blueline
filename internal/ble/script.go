@@ -375,26 +375,34 @@ func (w *Workspace) ConvertScript(n *Node, meas Measurer) error {
 	if len(r.Children) == 0 {
 		return errors.New("convert: script produced no children")
 	}
-	parent, idx := n.Parent(), n.Index()
 	return w.Edit("Convert to layers", func(d *Document) error {
-		newID := d.IDAllocator()
-		g := &Node{Type: "group", ID: newID("group"), props: map[string]any{
-			"name": n.Str("name") + " (converted)",
-		}}
-		for _, k := range []string{"x", "y", "width", "height", "rotation", "opacity", "flipX", "flipY", "clip", "cornerRadius"} {
-			if v, ok := n.get(k); ok {
-				g.Set(k, CloneValue(v))
-			}
-		}
-		for _, k := range r.Children {
-			ck := k.Clone()
-			renumberIDs(ck, newID)
-			g.AppendChild(ck)
-		}
-		n.Remove()
-		d.Insert(parent, idx, g)
+		d.convertScript(n, r.Children)
 		return nil
 	})
+}
+
+// convertScript puts a group holding copies of kids, the output of script layer
+// n, in its place, and returns the group.
+func (d *Document) convertScript(n *Node, kids []*Node) *Node {
+	parent, idx := n.Parent(), n.Index()
+	newID := d.IDAllocator()
+	g := &Node{Type: "group", ID: newID("group"), props: map[string]any{
+		"name": n.Str("name") + " (converted)",
+	}}
+	// The rest of the layer's own properties draw and place the group as before.
+	for k, v := range n.props {
+		if k != "name" && k != "scriptUri" && k != "inputs" {
+			g.Set(k, CloneValue(v))
+		}
+	}
+	for _, k := range kids {
+		ck := k.Clone()
+		renumberIDs(ck, newID)
+		g.AppendChild(ck)
+	}
+	n.Remove()
+	d.Insert(parent, idx, g)
+	return g
 }
 
 // renumberIDs gives a subtree fresh IDs so converted output never

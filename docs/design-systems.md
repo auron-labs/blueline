@@ -13,9 +13,21 @@ When you edit the system, every design bound to it updates.
 
 1. In a project, choose **New design system**. Start it empty, or from one of the [starter looks](#starter-looks), which is copied into the project under the name you give it.
 2. In the catalogue, fill in **Overview**, **Colours**, **Typography**, **Spacing and shape** and **Components**. Create reusable artwork in **Canvas**; **Catalogue** and **Canvas** in the header switch between them. The catalogue previews use the same renderer as the editor. Cabinet and Console are example mode names, not built-in themes.
-3. Choose **New design using this system**. Or save an existing design and choose the system from the **Design system** row in **Assets**. Choosing a different system for a design moves its colours, text styles and components to the new system wherever it has the same names; anything else stays linked to the old system.
+3. Choose **New design using this system**. Or save an existing design and [attach the system to it](#attach-switch-or-detach-a-system).
 4. In **Assets**, apply colours and text styles from **Tokens**, or use the inspector's binding picker. Click or drag a component to insert a linked instance.
 5. Switch the preview mode in the catalogue, or the canvas theme in [**Properties**](editing.md#preview-another-theme), to inspect another theme.
+
+## Attach, switch or detach a system
+
+With nothing selected, **Design system** in **Properties** names the design's system, counts its tokens, text styles and components, sets the **Mode** the design shows and counts the values bound to the system. **N to bind** opens the **Design** tab, which lists values that could be bound. **…** opens the system file or detaches it.
+
+Choose the system's name, or **Attach a design system**, to search the project's systems and the [starter looks](#starter-looks). A starter look is copied into `.blueline`. **Browse…** picks a system file elsewhere, and **New system from code…** prepares a request in the [Agent panel](agent.md).
+
+- **Attach.** A design with no system gets it at once. Values that match its tokens are bound, and the rest stay as they are.
+- **Switch.** Blueline first says what will change, and changes nothing until **Switch**. Values bound to a token of the same name move to the new system, as do text styles and components. Other bound values keep their current look in each mode, as plain values. A component instance with no match stays linked to the old system, and a script layer that would otherwise look different becomes ordinary layers.
+- **Detach.** **Detach system** keeps every value's current look as a plain value. Component instances stay linked to the system, which is then listed under **Component libraries**.
+
+Each is one undo step. Undo leaves a copied starter look in the project.
 
 ## Find your way round the catalogue
 
