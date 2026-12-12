@@ -160,6 +160,18 @@ func (d *Document) libraryLoadError() error {
 	return nil
 }
 
+// LibraryAlias is the name a design imports the library at path under unless
+// another import has taken it: its file name without the extension.
+func LibraryAlias(path string) string {
+	base := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(path), ".ble"), ".lib")
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' {
+			return r
+		}
+		return '-'
+	}, base)
+}
+
 // importAlias is the alias d already imports path under, or a free one
 // derived from the file name (base when the name has no usable characters).
 func (d *Document) importAlias(path, fallback string) string {
@@ -168,13 +180,7 @@ func (d *Document) importAlias(path, fallback string) string {
 			return name
 		}
 	}
-	base := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(path), ".ble"), ".lib")
-	base = strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' {
-			return r
-		}
-		return '-'
-	}, base)
+	base := LibraryAlias(path)
 	if base == "" {
 		base = fallback
 	}

@@ -435,3 +435,36 @@ func TestWriteKeepsANodeEditToOneLine(t *testing.T) {
 		t.Errorf("content read back as %q", got)
 	}
 }
+
+func TestRenameThemeModeAndAxis(t *testing.T) {
+	doc, err := Parse(strings.NewReader(`{"version":"1","themes":{"mode":["Light","Dark"]},
+	 "variables":{"ink":{"type":"color","value":[{"value":"#000000"},{"value":"#FFFFFF","theme":{"mode":"Dark"}}]}},
+	 "children":[{"id":"screen","type":"frame","reusable":true,"theme":{"mode":"Dark"},"width":10,"height":10},
+	  {"id":"use","type":"ref","ref":"screen","descendants":{"x":{"theme":{"mode":"Dark"}}}}]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.ThemeOverride = Theme{"mode": "Dark"}
+	if err := doc.RenameThemeMode("mode", "Dark", "Light"); err == nil {
+		t.Fatal("renamed onto another mode")
+	}
+	if err := doc.RenameThemeMode("mode", "Dark", "Night"); err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.RenameThemeAxis("mode", "scheme"); err != nil {
+		t.Fatal(err)
+	}
+	if !doc.UsesTheme("scheme", "Night") || doc.UsesTheme("mode", "") {
+		t.Fatal("the document still names the old mode or axis")
+	}
+	if value, err := doc.Eval("$ink", Theme{"scheme": "Night"}); err != nil || value != "#FFFFFF" {
+		t.Fatal("the token lost its mode value", value, err)
+	}
+	data, err := doc.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "Dark") || doc.ThemeOverride["scheme"] != "Night" {
+		t.Fatalf("old name left behind: %s", data)
+	}
+}

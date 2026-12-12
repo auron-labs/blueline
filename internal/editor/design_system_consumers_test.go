@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/auron-labs/mygo"
@@ -140,6 +141,9 @@ func catalogueOnProject(t *testing.T, f *consumerFixture) (*editorApp, *ui.Teste
 
 func renameInCatalogue(t *testing.T, tt *ui.Tester, from, to string) {
 	t.Helper()
+	if err := tt.Click("$" + from); err != nil {
+		t.Fatal(err)
+	}
 	replaceCatalogueInput(t, tt, "Rename token "+from, to)
 	tt.Key(0, ui.KeyEnter)
 }
@@ -206,14 +210,20 @@ func TestCatalogueRemovalNamesTheDesignsThatStillUseTheToken(t *testing.T) {
 	home := f.h.Session(f.home)
 	before := docBytes(t, home)
 
-	if err := tt.Click("Remove color.unused"); err != nil {
+	if err := tt.Click("$color.unused"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Delete token"); err != nil {
 		t.Fatal(err)
 	}
 	if f.s.Doc.Variables["color.unused"] != nil || a.catalogue.prompt != nil {
 		t.Fatal("an unused token was not removed at once")
 	}
 
-	if err := tt.Click("Remove color.brand"); err != nil {
+	if err := tt.Click("$color.brand"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Delete token"); err != nil {
 		t.Fatal(err)
 	}
 	if f.s.Doc.Variables["color.brand"] == nil {
@@ -230,5 +240,29 @@ func TestCatalogueRemovalNamesTheDesignsThatStillUseTheToken(t *testing.T) {
 	}
 	if docBytes(t, home) != before || f.h.Session(f.settings) != nil {
 		t.Fatal("removal changed a design")
+	}
+}
+
+func TestCatalogueModeRenameReachesTheDesignsThatNameIt(t *testing.T) {
+	f := newConsumerFixture(t)
+	f.call("execute", map[string]any{"filePath": f.home, "input": "doc.create('frame',{id:'tv',width:8,height:8,theme:{mode:'Console'}})"})
+	_, tt := catalogueOnProject(t, f)
+	home := f.h.Session(f.home)
+
+	for _, label := range []string{"Options for mode Console", "Rename"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	replaceCatalogueInput(t, tt, "Rename mode Console", "Couch")
+	tt.Key(0, ui.KeyEnter)
+	if err := tt.Click("Rename in 1 design too"); err != nil {
+		t.Fatalf("%v; texts %v", err, tt.Texts())
+	}
+	if !slices.Equal(f.s.Doc.Themes["mode"], []string{"Cabinet", "Couch"}) {
+		t.Fatalf("system modes %v", f.s.Doc.Themes)
+	}
+	if home.Doc.Find("tv").NodeTheme()["mode"] != "Couch" || home.Doc.UsesTheme("mode", "Console") {
+		t.Fatalf("design still names the old mode: %s", docBytes(t, home))
 	}
 }

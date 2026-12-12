@@ -18,20 +18,23 @@ import (
 
 // Catalogue drafts and preview choices belong to the view, never the saved library.
 type catalogueState struct {
-	view                                          int
-	section, query, details                       string
-	preview                                       ble.Theme
-	fields                                        map[string]*catalogueDraft
-	newType, newAxis, newMode, copyMode, newStyle string
-	contractName                                  string
-	surface                                       string
-	prompt                                        *tokenPrompt
-	matrixAxis                                    string
-	initialized                                   bool
-	revealNotes                                   bool
-	picking                                       string // key of the token value whose colour picker is open
-	agentOpen                                     bool
-	focusSearch                                   bool // the search field is to take the focus and select the query
+	view              int
+	section, query    string
+	preview           ble.Theme
+	fields            map[string]*catalogueDraft
+	newType, newStyle string
+	contractName      string
+	surface           string
+	prompt            *consumerPrompt
+	matrixAxis        string
+	initialized       bool
+	picking           string // key of the token value whose colour picker is open
+	agentOpen         bool
+	focusSearch       bool // the search field is to take the focus and select the query
+	selected          catalogueSelection
+	inspector         inspectorState
+	editingGuidance   bool
+	guidance          string // the guidance as typed, until it is saved
 }
 
 type catalogueDraft struct{ value, source, err string }
@@ -100,6 +103,11 @@ func (a *editorApp) catalogueLayout() string {
 	}
 	cat := &a.catalogue
 	var b strings.Builder
+	// The guidance editor shows nothing of the system, and made again it would
+	// take the focus from whatever is being typed in beside it.
+	if !a.searching() && cat.section == "Overview" && cat.editingGuidance {
+		return "guidance"
+	}
 	if a.searching() {
 		b.WriteString(cat.query)
 		for _, section := range a.catalogueSectionNames() {
@@ -107,7 +115,7 @@ func (a *editorApp) catalogueLayout() string {
 		}
 		return b.String()
 	}
-	fmt.Fprintf(&b, "%s|%s|%s|%v|%v|%+v\n", cat.section, cat.details, a.catalogueMatrixAxis(), a.catalogueTheme(), d.Themes, cat.prompt)
+	fmt.Fprintf(&b, "%s|%t|%s|%v|%v\n", cat.section, cat.editingGuidance, a.catalogueMatrixAxis(), a.catalogueTheme(), d.Themes)
 	for _, name := range slices.Sorted(maps.Keys(d.Variables)) {
 		if variable := d.Variables[name]; variable != nil {
 			fmt.Fprintf(&b, "v:%s:%s:%s\n", name, variable.Type, system.Tokens[name].RenamedTo)
@@ -297,77 +305,6 @@ func (a *editorApp) catalogueField(key, label string, source func() string, mult
 	return input
 }
 
-func (a *editorApp) catalogueOverview() {
-	title := func() string { return a.cv.Doc.DesignSystem().Title }
-	overview := func() string { return a.cv.Doc.DesignSystem().Overview }
-	a.catalogueHeading("Overview", "Brand guidance for people and the Agent. Changes save with this library.", nil)
-	components.Text("Title").Style(s.FontWeight(s.Bold))
-	a.catalogueField("system-title", "System title", title, false, commitOnChange, func(value string) error {
-		return a.catalogueEdit("Edit system title", "title", func(d *ble.Document) error { d.DesignSystem().Title = value; return nil })
-	})
-	ui.Show(live(func() bool { return overview() != "" }), func() { ui.Text(live(overview)).Style(s.FontSize(15)) })
-	components.Text("Guidance").Style(s.FontWeight(s.Bold))
-	a.catalogueField("system-overview", "Brand guidance", overview, true, commitOnChange, func(value string) error {
-		return a.catalogueEdit("Edit brand guidance", "overview", func(d *ble.Document) error { d.DesignSystem().Overview = value; return nil })
-	})
-	a.catalogueHeading("Modes", "Copy a mode to start with its values. The first mode on each axis is the saved default.", a.modeControls)
-	a.modeAuthoring()
-}
-
-func (a *editorApp) modeAuthoring() {
-	d := a.cv.Doc
-	for _, axis := range slices.Sorted(maps.Keys(d.Themes)) {
-		if len(d.Themes[axis]) == 0 {
-			continue
-		}
-		ui.Row().Key("default-"+axis).Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-			components.Text(axis + " · default: " + d.Themes[axis][0]).Style(s.Grow(1))
-			components.Button("Set preview as default", components.ButtonSecondary).Label("Set default " + axis).Disabled(live(func() bool { return a.catalogueTheme()[axis] == a.cv.Doc.Themes[axis][0] })).OnClick(func() {
-				_ = a.catalogueEdit("Set default mode", "default-"+axis, func(d *ble.Document) error {
-					values := d.Themes[axis]
-					index := slices.Index(values, a.catalogueTheme()[axis])
-					if index < 0 {
-						return errors.New("mode is no longer available")
-					}
-					d.Themes[axis] = append([]string{values[index]}, append(slices.Clone(values[:index]), values[index+1:]...)...)
-					return nil
-				})
-			})
-		})
-	}
-	ui.Row().Key("new-mode-form").Style(s.Width(s.Fill), s.Gap(10), s.Wrap(true), s.Align(s.End)).Children(func() {
-		ui.Column().Style(s.Width(150), s.Gap(4)).Children(func() {
-			components.Text("Axis")
-			components.TextBox(bound(func() string { return a.catalogue.newAxis }, func(v string) { a.catalogue.newAxis = v }), components.TextBoxOptions{}).Label("New mode axis").Style(s.Width(s.Fill))
-		})
-		ui.Column().Style(s.Width(150), s.Gap(4)).Children(func() {
-			components.Text("New mode")
-			components.TextBox(bound(func() string { return a.catalogue.newMode }, func(v string) { a.catalogue.newMode = v }), components.TextBoxOptions{}).Label("New mode name").Placeholder("e.g. Console").Style(s.Width(s.Fill))
-		})
-		// The axis being typed decides which modes can be copied.
-		ui.DynamicOn(live(func() string { return strings.Join(a.cv.Doc.Themes[a.catalogue.newAxis], "\x00") }), func(string) {
-			values := a.cv.Doc.Themes[a.catalogue.newAxis]
-			if len(values) == 0 {
-				return
-			}
-			if !slices.Contains(values, a.catalogue.copyMode) {
-				a.catalogue.copyMode = values[0]
-			}
-			ui.Column().Style(s.Gap(4)).Children(func() {
-				components.Text("Copy values from")
-				a.catalogueSelect("Copy mode", func() string { return a.catalogue.copyMode }, values, func(value string) { a.catalogue.copyMode = value })
-			})
-		})
-		components.Button("Add mode", components.ButtonSecondary).OnClick(func() {
-			axis, target := strings.TrimSpace(a.catalogue.newAxis), strings.TrimSpace(a.catalogue.newMode)
-			if err := a.catalogueEdit("Add mode", "", func(d *ble.Document) error { return d.CopyThemeMode(axis, a.catalogue.copyMode, target) }); err == nil {
-				a.catalogue.preview[axis] = target
-				a.catalogue.newMode = ""
-			}
-		})
-	})
-}
-
 func (a *editorApp) tokenNames(colors bool) []string {
 	d := a.cv.Doc
 	system := d.DesignSystem()
@@ -397,7 +334,6 @@ func (a *editorApp) catalogueTokens(colors bool) {
 	}
 	a.catalogueHeading(title, description, a.tableControls)
 	a.addTokenControls(colors)
-	a.tokenPromptView()
 	names := a.tokenNames(colors)
 	if len(names) == 0 {
 		components.Text("No tokens yet. Add a token.").Style(s.TextColor(appPalette().muted))
@@ -405,16 +341,13 @@ func (a *editorApp) catalogueTokens(colors bool) {
 	}
 	d := a.cv.Doc
 	theme := a.catalogueTheme()
-	if slices.Contains(names, a.catalogue.details) {
-		a.tokenMetadataFields(a.catalogue.details)
-	}
 	axis := a.catalogueMatrixAxis()
 	modes := []string{"Value"}
 	if axis != "" {
 		modes = d.Themes[axis]
 	}
-	// The tables follow the groups the tokens are in: a group edited in the
-	// notes above is not made again with them.
+	// The tables follow the groups the tokens are in, which change while the
+	// content stays.
 	groupsKey := live(func() string {
 		var b strings.Builder
 		for _, name := range a.tokenNames(colors) {
@@ -439,11 +372,11 @@ func (a *editorApp) catalogueTokens(colors bool) {
 				}
 				components.Text(label).Style(s.FontWeight(s.Bold), s.FontSize(14))
 				columns := make([]ui.TableColumn, 0, 1+len(modes)+1)
-				columns = append(columns, ui.TableColumn{Title: "Token · Enter to rename", Width: 220, Fixed: true})
+				columns = append(columns, ui.TableColumn{Title: "Token", Width: 220, Fixed: true})
 				for _, mode := range modes {
-					columns = append(columns, ui.TableColumn{Title: mode, Width: 190, Fixed: true})
+					columns = append(columns, ui.TableColumn{Title: mode, Width: 240, Fixed: true})
 				}
-				columns = append(columns, ui.TableColumn{Title: "Usage", Width: 120, Fixed: true})
+				columns = append(columns, ui.TableColumn{Title: "Usage notes", Width: 260, Fixed: true})
 				ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Width(s.Fill)).Key("token-table-scroll").Children(func() {
 					components.Table(nil, columns, func() {
 						for _, name := range names {
@@ -451,36 +384,59 @@ func (a *editorApp) catalogueTokens(colors bool) {
 								continue
 							}
 
-							components.TableRow(name, "$"+name, false, func(col int) {
+							components.TableRow(name, "$"+name, a.selected(kindToken, name), func(col int) {
 								ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(8, 6), s.Gap(5)).Children(func() {
 									switch {
 									case col == 0:
-										a.tokenNameField(name)
+										components.Text(name).Style(s.Font(monoFont), s.FontSize(12), s.SingleLine(true))
 									case col <= len(modes):
 										selection := maps.Clone(theme)
 										if axis != "" {
 											selection[axis] = modes[col-1]
 										}
-										a.tokenValueField(name, selection, true)
+										a.tokenValueText(name, selection)
 									default:
-										components.Button("Notes", components.ButtonGhost).Style(s.Padding(4, 8)).Label("Notes " + name).OnClick(func() {
-											if a.catalogue.details == name {
-												a.catalogue.details = ""
-											} else {
-												a.catalogue.details = name
-												a.catalogue.revealNotes = true
-											}
-										})
-										components.Button("Remove", components.ButtonGhost).Style(s.Padding(4, 8)).Label("Remove " + name).OnClick(func() { a.requestTokenRemoval(name) })
+										ui.Text(live(func() string { return a.cv.Doc.DesignSystem().Tokens[name].Description })).Style(s.FontSize(12), s.TextColor(appPalette().muted))
 									}
 								})
-							})
+							}).OnClick(func() { a.selectItem(kindToken, name) })
 						}
 					})
 				})
 			})
 		}
 	})
+}
+
+// tokenValueText shows a token's value in theme's modes: a colour's swatch, the
+// token it is linked to and what that resolves to.
+func (a *editorApp) tokenValueText(name string, theme ble.Theme) {
+	p := appPalette()
+	value := func() any { value, _ := a.cv.Doc.VariableValue(name, theme); return value }
+	resolved := func() any { resolved, _ := a.cv.Doc.Eval("$"+name, theme); return resolved }
+	linked := func() string { linked, _ := ble.VarName(value()); return linked }
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
+		swatch := func() (col s.Color, ok bool) {
+			variable := a.cv.Doc.Variables[name]
+			if variable == nil || variable.Type != "color" {
+				return col, false
+			}
+			return render.ParseColor(tokenString(resolved()))
+		}
+		ui.Show(live(func() bool { _, ok := swatch(); return ok }), func() {
+			ui.Box().Style(s.Width(14), s.Height(14), s.NoShrink(true), s.Radius(3), s.BorderWidth(1), s.BorderColor(p.strong), s.Background(live(func() s.Color { col, _ := swatch(); return col })))
+		})
+		ui.Show(live(func() bool { return linked() != "" }), func() {
+			tokenIcon()
+			ui.Text(live(linked)).Style(s.Font(monoFont), s.FontSize(12), s.MinWidth(0), s.SingleLine(true))
+		})
+		ui.Text(live(func() string { return tokenString(resolved()) })).Style(s.FontSize(12), s.MinWidth(0), s.SingleLine(true))
+	})
+	failed := func() error { _, err := a.cv.Doc.Eval("$"+name, theme); return err }
+	ui.Show(live(func() bool { return failed() != nil }), func() {
+		ui.Text(live(func() string { return fmt.Sprint(failed()) })).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
+	})
+	a.tokenSample(name, resolved)
 }
 
 func (a *editorApp) addTokenControls(colors bool) {
@@ -496,10 +452,18 @@ func (a *editorApp) addTokenControls(colors bool) {
 			if colors {
 				kind = "color"
 			}
-			_ = a.catalogueEdit("Add token", "", func(d *ble.Document) error {
-				d.AddVariable(kind, map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}[kind])
+			added := ""
+			if a.catalogueEdit("Add token", "", func(d *ble.Document) error {
+				variable := d.AddVariable(kind, map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}[kind])
+				for name, v := range d.Variables {
+					if v == variable {
+						added = name
+					}
+				}
 				return nil
-			})
+			}) == nil {
+				a.selectItem(kindToken, added)
+			}
 		})
 	})
 }
@@ -677,67 +641,28 @@ func (a *editorApp) tokenSample(name string, value func() any) {
 	})
 }
 
-func (a *editorApp) tokenMetadataFields(name string) {
-	metadata := func() ble.TokenMetadata { return a.cv.Doc.DesignSystem().Tokens[name] }
-	ui.Column().Key("token-notes-"+name).Style(s.Width(s.Fill), s.Gap(6), s.Padding(12), s.Background(appPalette().panel), s.Radius(6)).Children(func() {
-		components.Text("Group · " + name).Style(s.FontWeight(s.Bold))
-		group := a.catalogueField("token-group-"+name, "Group "+name, func() string { return metadata().Group }, false, commitOnChange, func(value string) error {
-			return a.catalogueEdit("Edit token group", "group-"+name, func(d *ble.Document) error {
-				if d.DesignSystem().Tokens == nil {
-					d.DesignSystem().Tokens = map[string]ble.TokenMetadata{}
-				}
-				m := d.DesignSystem().Tokens[name]
-				m.Group = value
-				d.DesignSystem().Tokens[name] = m
-				return nil
-			})
-		})
-		if a.catalogue.revealNotes {
-			a.catalogue.revealNotes = false
-			ui.Current().After(0, func() {
-				group.Focus()
-				group.ScrollIntoView(ui.ScrollIntoViewOptions{})
-			})
-		}
-		components.Text("Usage notes").Style(s.FontWeight(s.Bold))
-		a.catalogueField("token-note-"+name, "Usage notes "+name, func() string { return metadata().Description }, true, commitOnChange, func(value string) error {
-			return a.catalogueEdit("Edit token notes", "notes-"+name, func(d *ble.Document) error {
-				if d.DesignSystem().Tokens == nil {
-					d.DesignSystem().Tokens = map[string]ble.TokenMetadata{}
-				}
-				m := d.DesignSystem().Tokens[name]
-				m.Description = value
-				d.DesignSystem().Tokens[name] = m
-				return nil
-			})
-		})
-	})
-}
-
 func (a *editorApp) catalogueTypography() {
-	a.catalogueHeading("Typography", "Native specimens use the same fonts and measurement as Canvas. Edit linked token values below each specimen.", a.artworkControls)
+	a.catalogueHeading("Typography", "Specimens use the same fonts and measurement as Canvas.", a.artworkControls)
 	ui.Row().Key("add-style").Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 		components.TextBox(bound(func() string { return a.catalogue.newStyle }, func(v string) { a.catalogue.newStyle = v }), components.TextBoxOptions{}).Label("New text style name").Style(s.Width(180))
 		components.Button("Add text style", components.ButtonSecondary).OnClick(func() {
-			_ = a.catalogueEdit("Add text style", "", func(d *ble.Document) error { return d.AddCatalogueTextStyle(a.catalogue.newStyle) })
+			name := strings.TrimSpace(a.catalogue.newStyle)
+			if a.catalogueEdit("Add text style", "", func(d *ble.Document) error { return d.AddCatalogueTextStyle(name) }) == nil {
+				a.selectItem(kindTextStyle, name)
+			}
 		})
 	})
-	d := a.cv.Doc
 	theme := a.catalogueTheme()
-	system := d.DesignSystem()
+	system := a.cv.Doc.DesignSystem()
 	if len(a.textStyleNames()) == 0 {
 		components.Text("No text styles yet. Add a style to create its linked tokens.").Style(s.TextColor(appPalette().muted))
 		return
 	}
 	groupedCards(a.textStyleNames, func(name string) string { return a.cv.Doc.DesignSystem().TextStyles[name].Group }, func(name string) {
 		style := system.TextStyles[name]
-		ui.Column().Key("style-"+name).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10), s.Padding(16), s.Background(appPalette().panel), s.Radius(8), s.BorderWidth(1), s.BorderColor(appPalette().border)).Children(func() {
+		a.selectableCard(kindTextStyle, name, "Select text style "+name, func() {
 			components.Text(name).Style(s.FontSize(16), s.FontWeight(s.Bold))
-			node := ble.NewNode("", "text", map[string]any{"content": "The quick brown fox jumps over the lazy dog.", "width": "fit_content", "height": "fit_content"})
-			for property, ref := range style.Properties {
-				node.Set(property, ref)
-			}
-			a.nativeCataloguePreview("Text specimen "+name, node, 120)
+			a.nativeCataloguePreview("Text specimen "+name, textSpecimen(style), 120)
 			ui.Text(live(func() string {
 				var details []string
 				for _, property := range []string{"fontFamily", "fontSize", "fontWeight"} {
@@ -748,31 +673,6 @@ func (a *editorApp) catalogueTypography() {
 				return strings.Join(details, " · ")
 			})).Style(s.TextColor(appPalette().muted))
 			a.catalogueDescription(func() string { return a.cv.Doc.DesignSystem().TextStyles[name].Description })
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true)).Children(func() {
-				for _, field := range ble.CatalogueTextFields {
-					ui.Column().Key(field.Property).Style(s.Width(180), s.Gap(5)).Children(func() {
-						components.Text(field.Label).Style(s.FontWeight(s.Bold), s.FontSize(11))
-						ref := style.Properties[field.Property]
-						token, alias := ble.VarName(ref)
-						if alias && !strings.Contains(token, ":") && d.Variables[token] != nil {
-							components.Text(ref).Style(s.FontSize(10), s.TextColor(appPalette().muted))
-							a.tokenValueField(token, theme, field.Kind == "color")
-						} else {
-							components.Text("No local token bound").Style(s.FontSize(11), s.TextColor(appPalette().muted))
-							components.Button("Create style token", components.ButtonGhost).Label("Create " + field.Label + " token " + name).OnClick(func() { a.ensureStyleToken(name, field) })
-						}
-					})
-				}
-			})
-			a.catalogueNotes("style-"+name, func(d *ble.Document) (string, string) {
-				m := d.DesignSystem().TextStyles[name]
-				return m.Group, m.Description
-			}, func(d *ble.Document, group, note string) {
-				m := d.DesignSystem().TextStyles[name]
-				m.Group = group
-				m.Description = note
-				d.DesignSystem().TextStyles[name] = m
-			})
 		})
 	})
 }
@@ -827,56 +727,13 @@ func groupedCards(names func() []string, group func(name string) string, card fu
 	})
 }
 
-func (a *editorApp) ensureStyleToken(name string, field ble.CatalogueTextField) {
-	_ = a.catalogueEdit("Create style token", "", func(d *ble.Document) error {
-		style := d.DesignSystem().TextStyles[name]
-		token := "type." + name + "." + field.Suffix
-		if d.Variables[token] != nil {
-			return fmt.Errorf("token %s already exists", token)
-		}
-		value := field.Value
-		if ref := style.Properties[field.Property]; ref != "" {
-			if resolved, err := d.Eval(ref, a.catalogueTheme()); err == nil {
-				value = resolved
-			}
-		}
-		if d.Variables == nil {
-			d.Variables = map[string]*ble.Variable{}
-		}
-		d.Variables[token] = &ble.Variable{Type: field.Kind, Value: value}
-		if d.DesignSystem().Tokens == nil {
-			d.DesignSystem().Tokens = map[string]ble.TokenMetadata{}
-		}
-		d.DesignSystem().Tokens[token] = ble.CatalogueTextTokenMetadata(field.Property)
-		if style.Properties == nil {
-			style.Properties = map[string]string{}
-		}
-		style.Properties[field.Property] = "$" + token
-		d.DesignSystem().TextStyles[name] = style
-		return nil
-	})
-}
-
-// catalogueDescription shows a usage note above its editor while there is one.
+// catalogueDescription shows a usage note while there is one.
 func (a *editorApp) catalogueDescription(note func() string) {
 	ui.Show(live(func() bool { return note() != "" }), func() { ui.Text(live(note)) })
 }
 
-// catalogueNotes edits the group and usage notes that get reads from a document;
-// set writes both back, so an edit of one keeps the other as the document has it.
-func (a *editorApp) catalogueNotes(key string, get func(*ble.Document) (group, note string), set func(d *ble.Document, group, note string)) {
-	components.Text("Group").Style(s.FontSize(11), s.FontWeight(s.Bold))
-	a.catalogueField(key+"-group", "Group "+key, func() string { group, _ := get(a.cv.Doc); return group }, false, commitOnChange, func(value string) error {
-		return a.catalogueEdit("Edit group", key+"-group", func(d *ble.Document) error { _, note := get(d); set(d, value, note); return nil })
-	})
-	components.Text("Usage notes").Style(s.FontSize(11), s.FontWeight(s.Bold))
-	a.catalogueField(key+"-note", "Usage notes "+key, func() string { _, note := get(a.cv.Doc); return note }, true, commitOnChange, func(value string) error {
-		return a.catalogueEdit("Edit usage notes", key+"-note", func(d *ble.Document) error { group, _ := get(d); set(d, group, value); return nil })
-	})
-}
-
 func (a *editorApp) catalogueComponents() {
-	a.catalogueHeading("Components", "Live native artwork. Group reusable variants together; Edit source opens the same definition in Canvas.", a.artworkControls)
+	a.catalogueHeading("Components", "Live artwork from Canvas. Select one to edit its notes, or open it in Canvas to change it.", a.artworkControls)
 	components.Button("Create component in Canvas", components.ButtonSecondary).OnClick(func() { a.catalogue.view = 1; a.sidebarTab = "Layers"; a.cv.showInspector = true })
 	d := a.cv.Doc
 	if len(a.componentIDs()) == 0 {
@@ -885,22 +742,11 @@ func (a *editorApp) catalogueComponents() {
 	}
 	groupedCards(a.componentIDs, func(id string) string { return a.cv.Doc.DesignSystem().Components[id].Group }, func(id string) {
 		component := d.Reusable(id)
-		ui.Column().Key("component-"+component.ID).Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(16), s.Gap(12), s.Background(appPalette().panel), s.BorderWidth(1), s.BorderColor(appPalette().border), s.Radius(8)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
-				components.Text(component.Label()).Style(s.FontSize(16), s.FontWeight(s.Bold), s.Grow(1))
-				components.Button("Edit source", components.ButtonSecondary).Label("Edit source " + component.ID).OnClick(func() { a.editComponentSource(component.ID) })
-			})
+		a.selectableCard(kindComponent, component.ID, "Select component "+component.ID, func() {
+			components.Text(component.Label()).Style(s.FontSize(16), s.FontWeight(s.Bold))
+			components.Text(component.ID).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(appPalette().tertiary))
 			a.nativeCataloguePreview("Component preview "+component.ID, ble.NewNode("", "ref", map[string]any{"ref": component.ID, "x": 0., "y": 0.}), 160)
 			a.catalogueDescription(func() string { return a.cv.Doc.DesignSystem().Components[component.ID].Description })
-			a.catalogueNotes("component-"+component.ID, func(d *ble.Document) (string, string) {
-				m := d.DesignSystem().Components[component.ID]
-				return m.Group, m.Description
-			}, func(d *ble.Document, group, note string) {
-				if d.DesignSystem().Components == nil {
-					d.DesignSystem().Components = map[string]ble.ComponentMetadata{}
-				}
-				d.DesignSystem().Components[component.ID] = ble.ComponentMetadata{Group: group, Description: note}
-			})
 		})
 	})
 }

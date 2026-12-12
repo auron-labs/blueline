@@ -371,7 +371,7 @@ func bindingPreview(hex string) {
 
 // choiceSelect is a drop-down of options that calls set when the person picks
 // another one.
-func choiceSelect(label string, value func() string, options []string, set func(string), minWidth float32) {
+func choiceSelect(label string, value func() string, options []string, set func(string), minWidth float32) ui.Element {
 	sel := components.Select(bound(value, set))
 	sel.Trigger.Style(style.MinWidth(minWidth)).Label(label).Children(func() { ui.Text(live(value)).Style(style.SingleLine(true)) })
 	sel.Popup(func(_ ui.Element) {
@@ -379,4 +379,5 @@ func choiceSelect(label string, value func() string, options []string, set func(
 			sel.Item(option).Label(option).Children(func() { components.Text(option).Style(style.SingleLine(true)) })
 		}
 	})
+	return sel.Trigger
 }

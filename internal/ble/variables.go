@@ -599,6 +599,118 @@ func (d *Document) CopyThemeMode(axis, source, target string) error {
 	return nil
 }
 
+// RenameThemeMode renames a mode of axis everywhere the document names it: the
+// axis itself, token values, layers and the view's selection. A design that
+// takes the axis from its system only names the mode in the last three.
+func (d *Document) RenameThemeMode(axis, mode, target string) error {
+	target = strings.TrimSpace(target)
+	switch {
+	case target == "":
+		return errors.New("a mode name is required")
+	case target == mode:
+		return nil
+	case slices.Contains(d.Themes[axis], target):
+		return fmt.Errorf("mode %s already exists", target)
+	}
+	if !d.moveThemeSelections(themeMove{axis: axis, mode: mode, toAxis: axis, toMode: target}) {
+		return fmt.Errorf("axis %s has no mode %q", axis, mode)
+	}
+	return nil
+}
+
+// RenameThemeAxis renames a mode axis everywhere the document names it.
+func (d *Document) RenameThemeAxis(axis, target string) error {
+	target = strings.TrimSpace(target)
+	switch {
+	case target == "":
+		return errors.New("an axis name is required")
+	case target == axis:
+		return nil
+	case len(d.Themes[target]) > 0:
+		return fmt.Errorf("axis %s already exists", target)
+	}
+	if !d.moveThemeSelections(themeMove{axis: axis, toAxis: target}) {
+		return fmt.Errorf("no mode axis %q", axis)
+	}
+	return nil
+}
+
+// UsesTheme reports whether the document names the mode of axis, or with an
+// empty mode the axis at all.
+func (d *Document) UsesTheme(axis, mode string) bool {
+	return d.Clone().moveThemeSelections(themeMove{axis: axis, mode: mode, toAxis: axis, toMode: mode})
+}
+
+// themeMove renames the mode of an axis, or with an empty mode the whole axis.
+type themeMove struct{ axis, mode, toAxis, toMode string }
+
+// moveSelection applies the move to one axis-to-mode selection and reports
+// whether the selection named what moves.
+func moveSelection[V comparable](selection map[string]V, move themeMove, named func(string) V) bool {
+	value, ok := selection[move.axis]
+	if !ok || move.mode != "" && value != named(move.mode) {
+		return false
+	}
+	if move.mode != "" {
+		value = named(move.toMode)
+	}
+	delete(selection, move.axis)
+	selection[move.toAxis] = value
+	return true
+}
+
+func (d *Document) moveThemeSelections(move themeMove) bool {
+	found := false
+	if modes, ok := d.Themes[move.axis]; ok && (move.mode == "" || slices.Contains(modes, move.mode)) {
+		found = true
+		renamed := slices.Clone(modes)
+		if i := slices.Index(renamed, move.mode); i >= 0 {
+			renamed[i] = move.toMode
+		}
+		delete(d.Themes, move.axis)
+		d.Themes[move.toAxis] = renamed
+	}
+	raw := func(mode string) any { return mode }
+	// constraint walks JSON for "theme" selections, as layers, their
+	// descendant overrides and token values hold them.
+	var constraint func(any) bool
+	constraint = func(value any) bool {
+		moved := false
+		switch value := value.(type) {
+		case map[string]any:
+			for key, item := range value {
+				if selection, ok := item.(map[string]any); ok && key == "theme" {
+					moved = moveSelection(selection, move, raw) || moved
+					continue
+				}
+				moved = constraint(item) || moved
+			}
+		case []any:
+			for _, item := range value {
+				moved = constraint(item) || moved
+			}
+		}
+		return moved
+	}
+	for _, variable := range d.Variables {
+		found = constraint(variable.Value) || found
+	}
+	d.EachNode(func(n *Node) bool {
+		props := CloneValue(n.props).(map[string]any)
+		if constraint(props) {
+			n.SetProps(props)
+			found = true
+		}
+		return true
+	})
+	name := func(mode string) string { return mode }
+	found = moveSelection(d.ThemeOverride, move, name) || found
+	for _, theme := range d.FrameThemes {
+		found = moveSelection(theme, move, name) || found
+	}
+	return found
+}
+
 // NodeTheme returns the node's own theme overrides (not inherited).
 func (n *Node) NodeTheme() map[string]string {
 	m, _ := n.get("theme")

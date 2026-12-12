@@ -1,10 +1,11 @@
 package toolhost
 
-// design_system_consumers.go makes token renames and removals project-wide:
-// the designs of a project that import a design system have their bindings to
-// a renamed token rewritten, and the ones that still bind a removed token are
-// reported. Each rewritten design is opened in the editor and changed in one
-// undoable edit; it is saved like any other edit to an open design.
+// design_system_consumers.go makes token and mode renames and removals
+// project-wide: the designs of a project that import a design system have their
+// bindings to a renamed token or mode rewritten, and the ones that still bind a
+// removed one are reported. Each rewritten design is opened in the editor and
+// changed in one undoable edit; it is saved like any other edit to an open
+// design.
 
 import (
 	"blueline/internal/ble"
@@ -182,28 +183,71 @@ func (c *toolCall) renameInConsumers(consumers []SystemConsumer, renames []Token
 		if total.Total() == 0 {
 			continue
 		}
-		s, err := c.pickOrOpen(c.turn, consumer.path)
-		if err != nil {
-			failed = append(failed, ConsumerFailure{consumer.path, err.Error()})
-			continue
-		}
-		apply := func() (any, error) {
-			return nil, s.WS.Edit(label, func(d *ble.Document) error {
-				for _, r := range renames {
-					for _, alias := range consumer.aliases {
-						d.RenameQualifiedRefs(alias, r.From, r.To)
-					}
+		err := c.editConsumer(consumer, label, func(d *ble.Document) error {
+			for _, r := range renames {
+				for _, alias := range consumer.aliases {
+					d.RenameQualifiedRefs(alias, r.From, r.To)
 				}
-				return nil
-			})
-		}
-		_, err = c.edit(c.sessionKey(consumer.path), s, apply)
+			}
+			return nil
+		})
 		if err != nil {
 			failed = append(failed, ConsumerFailure{consumer.path, err.Error()})
 			continue
 		}
-		consumer.doc = s.Doc
 		changed = append(changed, TokenUse{FilePath: consumer.path, Nodes: total.Nodes, Variables: total.Variables})
+	}
+	return changed, failed
+}
+
+// editConsumer opens the consumer in the editor if it is closed and changes it
+// in one undoable edit.
+func (c *toolCall) editConsumer(consumer *SystemConsumer, label string, mutate func(*ble.Document) error) error {
+	s, err := c.pickOrOpen(c.turn, consumer.path)
+	if err != nil {
+		return err
+	}
+	_, err = c.edit(c.sessionKey(consumer.path), s, func() (any, error) { return nil, s.WS.Edit(label, mutate) })
+	if err != nil {
+		return err
+	}
+	consumer.doc = s.Doc
+	return nil
+}
+
+// ThemeUses lists the designs that name the mode of axis, or with an empty mode
+// the axis at all.
+func ThemeUses(consumers []SystemConsumer, axis, mode string) []string {
+	var out []string
+	for _, c := range consumers {
+		if !c.vendored && c.doc.UsesTheme(axis, mode) {
+			out = append(out, c.path)
+		}
+	}
+	return out
+}
+
+// RenameThemeInConsumers renames the mode of axis to target, or with an empty
+// mode the axis, in every design that names it, each in one undoable edit. It
+// returns the designs changed.
+func (h *Host) RenameThemeInConsumers(consumers []SystemConsumer, axis, mode, target string) ([]string, []ConsumerFailure) {
+	call := &toolCall{Host: h}
+	var changed []string
+	var failed []ConsumerFailure
+	for i := range consumers {
+		consumer := &consumers[i]
+		if consumer.vendored || !consumer.doc.UsesTheme(axis, mode) {
+			continue
+		}
+		label, rename := "Rename mode "+mode+" to "+target, func(d *ble.Document) error { return d.RenameThemeMode(axis, mode, target) }
+		if mode == "" {
+			label, rename = "Rename mode axis "+axis+" to "+target, func(d *ble.Document) error { return d.RenameThemeAxis(axis, target) }
+		}
+		if err := call.editConsumer(consumer, label, rename); err != nil {
+			failed = append(failed, ConsumerFailure{consumer.path, err.Error()})
+			continue
+		}
+		changed = append(changed, consumer.path)
 	}
 	return changed, failed
 }

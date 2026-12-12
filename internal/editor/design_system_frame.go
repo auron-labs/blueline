@@ -2,7 +2,7 @@ package editor
 
 // design_system_frame.go is what surrounds the catalogue's sections: the
 // header's view switch and token actions, the section tabs, the search and its
-// results, and the agent panel.
+// results, and the panels beside them.
 
 import (
 	"fmt"
@@ -66,9 +66,6 @@ func (a *editorApp) designSystemView() {
 		if a.catalogue.newType == "" {
 			a.catalogue.newType = "number"
 		}
-		if a.catalogue.newAxis == "" {
-			a.catalogue.newAxis = "mode"
-		}
 		if a.catalogue.newStyle == "" {
 			a.catalogue.newStyle = "body"
 		}
@@ -90,8 +87,15 @@ func (a *editorApp) designSystemView() {
 				ui.DynamicOn(live(a.catalogueLayout), func(string) { a.catalogueContent() })
 			})
 		})
+		// A question still to answer stays in view while the inspector is hidden.
+		ui.Show(live(func() bool { return !a.cv.showInspector && a.catalogue.prompt != nil }), func() {
+			ui.DynamicOn(live(func() *consumerPrompt { return a.catalogue.prompt }), func(*consumerPrompt) {
+				ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(0, 24, 16)).Children(a.consumerPromptView)
+			})
+		})
 		a.statusNotice()
 	})
+	ui.Show(live(func() bool { return a.cv.showInspector }), a.catalogueInspector)
 }
 
 // catalogueAgent is the agent panel left of the catalogue.
@@ -115,7 +119,10 @@ func (a *editorApp) catalogueBar() {
 
 // showSection shows a section of the catalogue, ending any search.
 func (a *editorApp) showSection(section string) {
-	a.catalogue.section, a.catalogue.query, a.catalogue.details = section, "", ""
+	if section != a.catalogue.section || a.catalogue.query == "" {
+		a.catalogue.selected = catalogueSelection{}
+	}
+	a.catalogue.section, a.catalogue.query = section, ""
 }
 
 // catalogueTabs are the sections, each with how much of it the search finds.
@@ -256,7 +263,17 @@ func (a *editorApp) catalogueResults() {
 
 func (a *editorApp) catalogueResult(section string, match catalogueMatch) {
 	row := components.Button("", components.ButtonGhost).Key(match.name).Label("Show "+match.name).Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Radius(6))
-	row.OnClick(func() { a.showSection(section) })
+	row.OnClick(func() {
+		a.showSection(section)
+		switch section {
+		case "Colours", "Spacing and shape":
+			a.selectItem(kindToken, match.name)
+		case "Typography":
+			a.selectItem(kindTextStyle, match.name)
+		case "Components":
+			a.selectItem(kindComponent, match.name)
+		}
+	})
 	row.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Center)).Children(func() {
 			components.Text(match.name).Style(s.Font(monoFont), s.FontSize(13), s.SingleLine(true), s.NoShrink(true))

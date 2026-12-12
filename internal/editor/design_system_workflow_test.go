@@ -124,6 +124,9 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if err := catalogue.Click("Colours"); err != nil {
 		t.Fatal(err)
 	}
+	if err := catalogue.Click("$palette.accent"); err != nil {
+		t.Fatal(err)
+	}
 	replaceCatalogueInput(t, catalogue, "Value palette.accent mode=Cabinet", "#A8D5BA")
 	if err := catalogue.Click("Undo"); err != nil {
 		t.Fatal(err)

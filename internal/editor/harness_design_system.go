@@ -3,8 +3,10 @@ package editor
 // Seeded design system catalogue states for the mygo-mcp development harness.
 
 // HarnessDesignSystem builds the editor on the fixture design system's Colours:
-// as it is with "", with its agent panel open with "agent", and searched with
-// "search".
+// as it is with "", with its agent panel open with "agent", searched with
+// "search", with a token, text style or component selected with "token",
+// "text-style" or "component", and on its Overview with "overview" or, editing
+// the guidance, "guidance".
 func HarnessDesignSystem(state string) func(fixtures string) (view func(), cleanup func(), err error) {
 	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessEditorOn(fixtures, "romlin.lib.ble")
@@ -18,6 +20,20 @@ func HarnessDesignSystem(state string) func(fixtures string) (view func(), clean
 			harnessAgentOptions(a.panel())
 		case "search":
 			a.catalogue.query = "action"
+		case "token":
+			a.selectItem(kindToken, "color.action.primary")
+		case "text-style":
+			a.catalogue.section = "Typography"
+			a.selectItem(kindTextStyle, "body")
+		case "component":
+			a.catalogue.section = "Components"
+			a.selectItem(kindComponent, "button-primary")
+		case "overview":
+			a.catalogue.section = "Overview"
+		case "guidance":
+			a.catalogue.section = "Overview"
+			a.catalogue.editingGuidance = true
+			a.catalogue.guidance = a.cv.Doc.DesignSystem().Overview
 		}
 		return inWindow(a.view), cleanup, nil
 	}

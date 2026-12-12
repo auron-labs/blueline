@@ -5,7 +5,6 @@ import (
 	"blueline/internal/render"
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"image/png"
 	"math"
 	"os"
@@ -114,9 +113,18 @@ func TestCatalogueModeCellsAndCopiedConstraints(t *testing.T) {
 func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 	a, tt := newCatalogueTester(t, ble.NewDesignSystem("Untitled system"), 1440, 900)
 	replaceCatalogueInput(t, tt, "System title", "Handmade")
+	if err := tt.Click("Edit guidance"); err != nil {
+		t.Fatal(err)
+	}
 	replaceCatalogueInput(t, tt, "Brand guidance", "Make the important action clear.")
+	if err := tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
 	if a.cv.Doc.DesignSystem().Title != "Handmade" || a.cv.Doc.DesignSystem().Overview != "Make the important action clear." {
 		t.Fatalf("overview inputs did not persist: title=%q overview=%q", a.cv.Doc.DesignSystem().Title, a.cv.Doc.DesignSystem().Overview)
+	}
+	if err := tt.Click("Add mode"); err != nil {
+		t.Fatal(err)
 	}
 	replaceCatalogueInput(t, tt, "New mode name", "Light")
 	if err := tt.Click("Add mode"); err != nil {
@@ -150,13 +158,17 @@ func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 		t.Fatalf("picked colour = %v", got)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if err := tt.Click("Notes color.brand"); err != nil {
+	if err := tt.Click("Group color.brand"); err != nil {
 		t.Fatal(err)
 	}
-	replaceCatalogueInput(t, tt, "Group color.brand", "Brand")
+	if err := tt.Click("New group…"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("Brand")
+	tt.Key(0, ui.KeyEnter)
 	replaceCatalogueInput(t, tt, "Usage notes color.brand", "Reserved for the primary action.")
-	if a.cv.Doc.DesignSystem().Tokens["color.brand"].Group != "Brand" {
-		t.Fatal("group edit failed")
+	if m := a.cv.Doc.DesignSystem().Tokens["color.brand"]; m.Group != "Brand" || m.Description != "Reserved for the primary action." {
+		t.Fatal("group or notes edit failed", m)
 	}
 	if err := tt.Click("Typography"); err != nil {
 		t.Fatal(err)
@@ -168,7 +180,7 @@ func TestCatalogueEmptyManualAuthoring(t *testing.T) {
 	if len(style.Properties) != 6 {
 		t.Fatal(style)
 	}
-	replaceCatalogueInput(t, tt, "Value type.body.size mode=Light", "22")
+	replaceCatalogueInput(t, tt, "Font size body", "22")
 	if got, _ := a.cv.Doc.Eval(style.Properties["fontSize"], ble.Theme{"mode": "Light"}); got != 22. {
 		t.Fatalf("style token not edited: %v", got)
 	}
@@ -188,8 +200,11 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 	if err := tt.Click("Colours"); err != nil {
 		t.Fatal(err)
 	}
-	replaceCatalogueInput(t, tt, "Value color.action.primary mode=Console", "#8844CC")
-	if got, _ := a.cv.Doc.Eval("$color.action.primary", ble.Theme{"mode": "Cabinet"}); got != "#B5A8DC" {
+	if err := tt.Click("$color.ink"); err != nil {
+		t.Fatal(err)
+	}
+	replaceCatalogueInput(t, tt, "Value color.ink mode=Console", "#8844CC")
+	if got, _ := a.cv.Doc.Eval("$color.ink", ble.Theme{"mode": "Cabinet"}); got != "#F4F0FA" {
 		t.Fatalf("other mode overwritten: %v", got)
 	}
 	if err := tt.Click("Components"); err != nil {
@@ -210,29 +225,35 @@ func TestCatalogueInlineStateSearchAndUndo(t *testing.T) {
 	if a.catalogue.preview["mode"] != "Console" {
 		t.Fatal("undo switched preview")
 	}
-	if got, _ := a.cv.Doc.Eval("$color.action.primary", ble.Theme{"mode": "Console"}); got != "#B5A8DC" {
+	if got, _ := a.cv.Doc.Eval("$color.ink", ble.Theme{"mode": "Console"}); got != "#24202C" {
 		t.Fatal(got)
 	}
 	if err := tt.Click("Spacing and shape"); err != nil {
 		t.Fatal(err)
 	}
-	replaceCatalogueInput(t, tt, "Value radius.md mode=Console", "-")
+	if err := tt.Click("$radius.md"); err != nil {
+		t.Fatal(err)
+	}
+	replaceCatalogueInput(t, tt, "Value radius.md", "-")
 	settle(tt)
-	key := "token-value-radius.md/mode=Console"
+	key := "token-value-radius.md"
 	if a.catalogue.fields[key].value != "-" {
 		t.Fatal("partial draft was discarded")
 	}
 	if got, _ := a.cv.Doc.Eval("$radius.md", ble.Theme{"mode": "Console"}); tokenString(got) != "8" {
 		t.Fatal("invalid draft changed value")
 	}
-	replaceCatalogueInput(t, tt, "Value radius.md mode=Console", "NaN")
+	replaceCatalogueInput(t, tt, "Value radius.md", "NaN")
 	if got, _ := a.cv.Doc.Eval("$radius.md", ble.Theme{"mode": "Console"}); tokenString(got) != "8" {
 		t.Fatal("nonfinite input changed value")
 	}
 	if err := tt.Click("Components"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Edit source button-primary"); err != nil {
+	if err := tt.Click("Select component button-primary"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Edit in Canvas"); err != nil {
 		t.Fatal(err)
 	}
 	if a.catalogue.view != 1 || !reflect.DeepEqual(a.cv.Sel, []string{"button-primary"}) {
@@ -380,6 +401,15 @@ func TestCatalogueSequentialDraftsAndGroupFocus(t *testing.T) {
 	if err := tt.Click("Spacing and shape"); err != nil {
 		t.Fatal(err)
 	}
+	if err := tt.Click("$space.md"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("More options"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Set a value per mode"); err != nil {
+		t.Fatal(err)
+	}
 	replaceCatalogueInput(t, tt, "Value space.md mode=Light", "1")
 	tt.Type(".")
 	settle(tt)
@@ -397,27 +427,28 @@ func TestCatalogueSequentialDraftsAndGroupFocus(t *testing.T) {
 	if got, _ := d.Eval("$space.md", ble.Theme{"mode": "Light"}); tokenString(got) != "8" {
 		t.Fatalf("typing did not coalesce: %v", got)
 	}
-	if err := tt.Click("Notes space.md"); err != nil {
+	if err := tt.Click("Group space.md"); err != nil {
 		t.Fatal(err)
 	}
-	replaceCatalogueInput(t, tt, "Group space.md", "B")
-	for _, letter := range []string{"r", "a", "n", "d"} {
+	if err := tt.Click("New group…"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("Brand")
+	tt.Key(0, ui.KeyEnter)
+	replaceCatalogueInput(t, tt, "Usage notes space.md", "G")
+	for _, letter := range []string{"a", "p", "s"} {
 		tt.Type(letter)
 	}
-	if d.DesignSystem().Tokens["space.md"].Group != "Brand" || !tt.Focused("Group space.md") {
-		t.Fatal("changing groups lost field identity/focus")
-	}
-	if err := tt.Click("Overview"); err != nil {
-		t.Fatal(err)
-	}
-	replaceCatalogueInput(t, tt, "New mode axis", "")
-	if a.catalogue.newAxis != "" {
-		t.Fatal("cannot clear new axis")
+	if m := d.DesignSystem().Tokens["space.md"]; m.Group != "Brand" || m.Description != "Gaps" || !tt.Focused("Usage notes space.md") {
+		t.Fatalf("group and notes = %+v, focused %v", m, tt.Focused("Usage notes space.md"))
 	}
 }
 
 func TestCatalogueModeAuthoringDefaultsAndLegacyVariables(t *testing.T) {
 	a, tt := newCatalogueTester(t, catalogueFixture(t), 1440, 900)
+	if err := tt.Click("Add mode to mode"); err != nil {
+		t.Fatal(err)
+	}
 	if err := tt.Click("Copy mode"); err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +462,10 @@ func TestCatalogueModeAuthoringDefaultsAndLegacyVariables(t *testing.T) {
 	if a.catalogue.preview["mode"] != "Handheld" {
 		t.Fatal("new preview mode not selected")
 	}
-	if err := tt.Click("Set default mode"); err != nil {
+	if err := tt.Click("Options for mode Handheld"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Make default"); err != nil {
 		t.Fatal(err)
 	}
 	if a.cv.Doc.Themes["mode"][0] != "Handheld" {
@@ -489,37 +523,6 @@ func TestCatalogueEditSourceSelectsSerializedDefinition(t *testing.T) {
 	}
 }
 
-func TestCatalogueNotesRevealedFromScrolledRows(t *testing.T) {
-	d := ble.NewDesignSystem("Notes")
-	d.Variables = map[string]*ble.Variable{}
-	d.DesignSystem().Tokens = map[string]ble.TokenMetadata{}
-	for i := range 20 {
-		name := fmt.Sprintf("color.%02d", i)
-		d.Variables[name] = &ble.Variable{Type: "color", Value: "#8844CC"}
-		d.DesignSystem().Tokens[name] = ble.TokenMetadata{Group: "Brand"}
-	}
-	a, tt := newCatalogueTester(t, d, 1440, 900)
-	a.catalogue.section = "Colours"
-	settle(tt)
-	tt.Scroll(pt(1000, 650), 0, 600)
-	for i := 3; i < 20; i++ {
-		name := fmt.Sprintf("color.%02d", i)
-		row, ok := tt.Find("Notes " + name)
-		if !ok || row.H == 0 || row.Y < 300 || row.Y+row.H > 800 {
-			continue
-		}
-		if err := tt.Click("Notes " + name); err != nil {
-			t.Fatal(err)
-		}
-		field, ok := tt.Find("Group " + name)
-		if !ok || field.H == 0 || field.Y < 88 || field.Y+field.H > 900 || !tt.Focused("Group "+name) {
-			t.Fatalf("notes editor not revealed/focused: %+v", field)
-		}
-		return
-	}
-	t.Fatal("test did not find a scrolled token row")
-}
-
 func TestCatalogueColorEditsRefreshAllNativePreviews(t *testing.T) {
 	d := catalogueFixture(t)
 	d.Variables["type.body.color"].Value = "$color.action.primary"
@@ -549,6 +552,12 @@ func TestCatalogueColorEditsRefreshAllNativePreviews(t *testing.T) {
 		before[target.label] = pixels(target.label)
 	}
 	if err := tt.Click("Colours"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("$color.action.primary"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Unlink Value color.action.primary mode=Cabinet"); err != nil {
 		t.Fatal(err)
 	}
 	replaceCatalogueInput(t, tt, "Value color.action.primary mode=Cabinet", "#8844CC")
@@ -588,7 +597,7 @@ func TestCatalogueInitialChoicesAndNoopHistory(t *testing.T) {
 	}
 }
 
-func TestCatalogueComponentGroupEditKeepsFocusAndMovesTheCard(t *testing.T) {
+func TestCatalogueComponentGroupEditMovesTheCard(t *testing.T) {
 	d := catalogueFixture(t)
 	d.AddChild(nil, ble.NewNode("card", "frame", map[string]any{"name": "Card", "reusable": true, "width": 120., "height": 80.}))
 	_, tt := newCatalogueTester(t, d, 1440, 1400)
@@ -603,14 +612,96 @@ func TestCatalogueComponentGroupEditKeepsFocusAndMovesTheCard(t *testing.T) {
 	if !above() {
 		t.Fatal("the ungrouped card should come before the Actions group")
 	}
-	replaceCatalogueInput(t, tt, "Group component-card", "Z")
-	for _, letter := range []string{"e", "d"} {
-		tt.Type(letter)
+	if err := tt.Click("Select component card"); err != nil {
+		t.Fatal(err)
 	}
-	if got := d.DesignSystem().Components["card"].Group; got != "Zed" || !tt.Focused("Group component-card") {
-		t.Fatalf("group = %q, focused = %v", got, tt.Focused("Group component-card"))
+	if err := tt.Click("Group card"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("New group…"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("Zed")
+	tt.Key(0, ui.KeyEnter)
+	if got := d.DesignSystem().Components["card"].Group; got != "Zed" {
+		t.Fatalf("group = %q", got)
 	}
 	if above() || !tt.HasText("Zed") {
 		t.Fatal("the card did not move under its new group")
+	}
+}
+
+func TestCataloguePendingPromptSurvivesHidingTheInspector(t *testing.T) {
+	a, tt := newCatalogueTester(t, catalogueFixture(t), 1440, 900)
+	a.cv.showInspector = true
+	settle(tt)
+	a.catalogue.prompt = &consumerPrompt{title: "Remove it?", choices: []promptChoice{{"Remove token", func() {}}}}
+	settle(tt)
+	for _, shown := range []bool{true, false, true, false} {
+		a.cv.showInspector = shown
+		settle(tt)
+		if !tt.HasText("Remove it?") {
+			t.Fatalf("prompt not shown with inspector %v", shown)
+		}
+	}
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	if a.catalogue.prompt != nil || tt.HasText("Remove it?") {
+		t.Fatal("prompt not dismissed")
+	}
+}
+
+func TestCatalogueGuidanceDraftSurvivesOtherEditsAndSaves(t *testing.T) {
+	a, tt := newCatalogueTester(t, catalogueFixture(t), 1440, 900)
+	if err := tt.Click("Edit guidance"); err != nil {
+		t.Fatal(err)
+	}
+	replaceCatalogueInput(t, tt, "Brand guidance", "Draft")
+	if err := tt.Click("System title"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.cv.WS.Edit("agent", func(d *ble.Document) error { d.AddVariable("number", 4.); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if !tt.Focused("System title") {
+		t.Fatal("another edit moved the focus into the guidance")
+	}
+	if err := tt.Click("Brand guidance"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type(" kept")
+	a.catalogue.view = 1
+	settle(tt)
+	a.catalogue.view = 0
+	settle(tt)
+	if err := tt.Click("Brand guidance"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyS)
+	settle(tt)
+	if got := a.cv.Doc.DesignSystem().Overview; got != "Draft kept" || a.catalogue.editingGuidance {
+		t.Fatalf("saved %q, editing %v", got, a.catalogue.editingGuidance)
+	}
+}
+
+func TestCatalogueModeAndAxisRenameKeepThePreview(t *testing.T) {
+	d := catalogueFixture(t)
+	d.Themes["density"] = []string{"Comfortable", "Compact"}
+	a, tt := newCatalogueTester(t, d, 1440, 900)
+	a.catalogue.preview["mode"] = "Console"
+	settle(tt)
+	for _, rename := range []struct {
+		m      themeMode
+		target string
+	}{{themeMode{"mode", "Console"}, "Couch"}, {themeMode{axis: "mode"}, "screen"}} {
+		if err := a.renameThemeEverywhere(rename.m, rename.target, false); err != nil {
+			t.Fatal(err)
+		}
+		settle(tt)
+	}
+	if a.catalogue.preview["screen"] != "Couch" || a.catalogueMatrixAxis() != "screen" {
+		t.Fatalf("preview %v, table axis %q", a.catalogue.preview, a.catalogueMatrixAxis())
 	}
 }
