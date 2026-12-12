@@ -15,6 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -161,13 +162,9 @@ func (c *toolCall) performDeletion(plan deletion) (any, error) {
 		return nil, fmt.Errorf("delete file: %w", err)
 	}
 	for _, turn := range c.turns {
-		kept := turn.paths[:0]
-		for _, path := range turn.paths {
-			if ble.CanonicalDocumentPath(path) != ble.CanonicalDocumentPath(plan.path) {
-				kept = append(kept, path)
-			}
-		}
-		turn.paths = kept
+		turn.changes = slices.DeleteFunc(turn.changes, func(change *Change) bool {
+			return ble.CanonicalDocumentPath(change.Path) == ble.CanonicalDocumentPath(plan.path)
+		})
 	}
 	result := map[string]any{"ok": true, "filePath": plan.path, "deleted": true}
 	if plan.kind.system {

@@ -34,14 +34,14 @@ type agentMessage struct {
 	Text  string      `json:"text"`
 	Steps []agentStep `json:"-"` // what the agent said and did before its closing message
 	// Changed holds the designs the turn changed. Only the latest turn keeps it.
-	Changed []string      `json:"-"`
-	took    time.Duration // how long the agent worked on the turn; zero when unknown
-	usage   agent.Usage   // tokens and cost of the turn
-	ended   agentEnd      // how the turn ended when it did not finish
-	endErr  string        // why a failed turn stopped
-	open    bool          // the turn's steps are shown
-	copied  time.Time     // when the message was last copied
-	at      time.Time     // when the message was sent; zero in older saved conversations
+	Changed []toolhost.Change `json:"-"`
+	took    time.Duration     // how long the agent worked on the turn; zero when unknown
+	usage   agent.Usage       // tokens and cost of the turn
+	ended   agentEnd          // how the turn ended when it did not finish
+	endErr  string            // why a failed turn stopped
+	open    bool              // the turn's steps are shown
+	copied  time.Time         // when the message was last copied
+	at      time.Time         // when the message was sent; zero in older saved conversations
 }
 
 // agentEnd is how a turn that did not finish ended.
@@ -524,11 +524,11 @@ func (a *editorApp) agentMessageView(colors agentPalette, message *agentMessage,
 			markdown.View(text, markdownOptions).Style(style.Width(style.Fill))
 		}
 		agentOutcome(message, colors)
-		if len(message.Changed) > 0 {
-			a.agentChanged(message.Changed, colors)
-		}
 		if message.Text != "" {
 			agentMessageFooter(colors, message)
+		}
+		if len(message.Changed) > 0 {
+			a.agentChanged(message.Changed, colors)
 		}
 	})
 }
@@ -738,7 +738,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	steps, took, usage := p.live, now.Sub(p.started), p.usage
 	slog.Debug("agent turn finished", "turn", token, "took", took, "error", err, "summary", summary)
 	p.running, p.cancel, p.turn, p.live, p.pending, p.usage = false, nil, "", nil, nil, agent.Usage{}
-	changed := appTools.EndTurn(token)
+	changed := appTools.EndTurn(token) //nolint:contextcheck // layout runs the design's scripts, which are time bounded rather than request scoped
 	// Other windows in the project were waiting on this turn; nothing else
 	// would redraw them to enable their Send.
 	appTools.InvalidateSessions()

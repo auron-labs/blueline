@@ -79,6 +79,7 @@ func main() {
 		fixture("Agent working", editor.HarnessAgentWorking),
 		fixture("Agent permission", editor.HarnessAgentPermission),
 		fixture("Agent delete", editor.HarnessAgentDelete),
+		sized("Agent changed screens", 1600, 900, editor.HarnessChangedScreens),
 		agentSidebar("Agent sidebar new", "new"),
 		agentSidebar("Agent sidebar running", "running"),
 		agentSidebar("Agent sidebar permission", "permission"),

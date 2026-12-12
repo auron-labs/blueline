@@ -272,6 +272,12 @@ func (e *Expanded) Name() string {
 // ByPath returns the expanded node at path, or nil.
 func (l *LaidOut) ByPath(path string) *Expanded { return l.byPath[path] }
 
+// Screen reports whether e is a screen of the design: a top-level frame, or
+// instance of one, that is not a component's origin.
+func (e *Expanded) Screen() bool {
+	return e.Parent == nil && e.Node.Type == "frame" && !e.Node.Reusable()
+}
+
 // Layers is the top-level document node each of Roots expands, in order.
 func (l *LaidOut) Layers() []*Node { return l.layers }
 

@@ -146,7 +146,7 @@ func (c *toolCall) edit(path string, s *session.Session, run func() (any, error)
 		return run()
 	}
 	var before []byte
-	if !c.turn.changed[s] {
+	if c.turn.changed[s] == nil {
 		var err error
 		if before, err = s.Doc.Bytes(); err != nil {
 			return nil, err
@@ -162,8 +162,9 @@ func (c *toolCall) edit(path string, s *session.Session, run func() (any, error)
 	if afterErr != nil || string(after) == string(before) {
 		return result, afterErr
 	}
-	c.turn.changed[s] = true
-	c.turn.paths = append(c.turn.paths, path)
+	change := &Change{Path: path}
+	c.turn.changed[s] = change
+	c.turn.changes = append(c.turn.changes, change)
 	c.env.RecordVersion(path, before, history.BeforeAgent)
 	return result, nil
 }

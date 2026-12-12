@@ -52,7 +52,7 @@ func TestAgentTurnGroupsEditsPerDesign(t *testing.T) {
 	if len(versions[pc]) != 0 || c.WS.UndoDepth() != 0 {
 		t.Fatalf("read-only call recorded a version or step: %+v", versions[pc])
 	}
-	if touched := h.EndTurn(token); strings.Join(touched, ",") != pa+","+pb {
+	if touched := h.EndTurn(token); len(touched) != 2 || touched[0].Path != pa || touched[1].Path != pb {
 		t.Fatalf("touched designs %v", touched)
 	}
 
@@ -186,5 +186,42 @@ func TestToolNamesAreTheMCPTools(t *testing.T) {
 	}
 	if len(definitions) != len(names) {
 		t.Errorf("%d tools are allowed but the server offers %d", len(names), len(definitions))
+	}
+}
+
+// A turn reports the screens its execute calls touched: the ones holding what
+// was written, not those only read, deleted again, or that are components.
+func TestTurnReportsTouchedScreens(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+		{"type":"frame","id":"home","width":100,"height":100,"children":[{"type":"rectangle","id":"badge","width":10,"height":10}]},
+		{"type":"frame","id":"runs","x":200,"width":100,"height":100,"children":[{"type":"frame","id":"row","width":50,"height":20}]},
+		{"type":"frame","id":"detail","x":400,"width":100,"height":100},
+		{"type":"frame","id":"settings","x":600,"width":100,"height":100},
+		{"type":"frame","id":"button","x":800,"reusable":true,"width":40,"height":20}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := session.New(doc)
+	h := newTestHost(map[string]*session.Session{"/p/a.ble": s})
+	token, err := h.beginTurn(nil, "/p/a.ble")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range []string{
+		`doc.reparent("badge","detail")`,
+		`doc.get("settings"); doc.set("row","width",60); doc.set("button","width",44)`,
+		`const gone = doc.create("frame",{width:10,height:10}); doc.remove(gone); doc.create("rectangle",{width:5,height:5})`,
+	} {
+		payload, _ := json.Marshal(map[string]string{"filePath": "/p/a.ble", "input": input})
+		if _, err := h.Serve(token, "", "execute", payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changes := h.EndTurn(token)
+	if len(changes) != 1 {
+		t.Fatalf("changes %+v", changes)
+	}
+	if got := slices.Sorted(slices.Values(changes[0].Screens)); !slices.Equal(got, []string{"detail", "home", "runs"}) {
+		t.Fatalf("screens %v", got)
 	}
 }

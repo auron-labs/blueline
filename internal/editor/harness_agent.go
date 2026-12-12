@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/toolhost"
 	"fmt"
 	"strings"
 	"time"
@@ -80,7 +81,7 @@ func HarnessAgentSidebar(state string) func(string) (func(), func(), error) {
 				{
 					Role: "Agent", Text: "Added Settings.ble with the sections and form, and Profile.ble with the account details.", took: 72 * time.Second,
 					Steps:   []agentStep{{call: &agent.Call{ID: "1", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings window", Detail: "Settings.ble", Status: agent.ToolDone}}},
-					Changed: []string{"/project/.blueline/Settings.ble", "/project/.blueline/Profile.ble"},
+					Changed: []toolhost.Change{{Path: "/project/.blueline/Settings.ble", Screens: []string{"window"}}, {Path: "/project/.blueline/Profile.ble", Screens: []string{"account", "security"}}},
 				},
 			}
 		case "permission":
@@ -408,7 +409,7 @@ func harnessFeedItems(p *agentPanel, current *agentConversation, state string, n
 	settings[8].call.Error = "Project.ble has unsaved changes in another window."
 	settings[7].call.Error = "Unknown token $Blueline:color.surface.card."
 	finished := agentMessage{
-		Role: "Agent", Text: "Added the Settings page to Project.ble.", Steps: settings, took: 134 * time.Second, at: now, Changed: []string{"/project/.blueline/Project.ble"},
+		Role: "Agent", Text: "Added the Settings page to Project.ble.", Steps: settings, took: 134 * time.Second, at: now, Changed: []toolhost.Change{{Path: "/project/.blueline/Project.ble", Screens: []string{"settings"}}},
 		usage: agent.Usage{InputTokens: 33_000, OutputTokens: 8_200, ContextUsed: 76_400, ContextSize: 200_000, Cost: 0.31, Currency: "USD"},
 	}
 	switch state {
@@ -482,4 +483,32 @@ func harnessFeedItems(p *agentPanel, current *agentConversation, state string, n
 			}},
 		)
 	}
+}
+
+// HarnessChangedScreens builds a design opened from the list of what the
+// agent's last turn changed: two of its three screens outlined.
+func HarnessChangedScreens(fixtures string) (view func(), cleanup func(), err error) {
+	changed := []string{"find-screen-1", "find-screen-2"}
+	a, cleanup, err := newHarnessFillEditor(fixtures, harnessFindDocument, func(cv *canvas) { cv.outlineChanged(changed) })
+	if err != nil {
+		return nil, nil, err
+	}
+	a.sidebarTab = "Agent"
+	// The list opens designs of the window's workspace.
+	w := &editorWindow{dash: &dashboard{}}
+	w.shown = func() documentHandle { return a.doc }
+	a.space = w.openSpace(a.nav.current.Path, a.nav.current.Name)
+	a.space.editors, a.space.last = []*editorApp{a}, a.doc
+	p := a.panel()
+	harnessAgentOptions(p)
+	now := time.Now()
+	p.conversations, p.selected, p.scope = []*agentConversation{{id: "changed", created: now, updated: now, messages: []agentMessage{
+		{Role: "You", Text: "Clean up the other run screens and make them all cohesive.", at: now},
+		{
+			Role: "Agent", Text: "The Runs list and Run detail now share one timeline.", took: 760 * time.Second, at: now,
+			Steps:   []agentStep{{call: &agent.Call{ID: "1", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Align the run screens", Status: agent.ToolDone}}},
+			Changed: []toolhost.Change{{Path: a.doc.Path(), Screens: changed}},
+		},
+	}}}, "changed", a.agentHistoryDir()
+	return w.view, cleanup, nil
 }

@@ -19,11 +19,11 @@ const (
 	labelNever                   // the design titles the screen itself
 )
 
-// labelFor says when to name e. Screens are the top-level frames and frame
-// instances; component origins have their own marker.
+// labelFor says when to name e: screens always, component origins having
+// their own marker.
 func (cv *canvas) labelFor(e *ble.Expanded) layerLabel {
 	switch {
-	case e.Parent != nil || e.Node.Type != "frame" || e.Node.Reusable():
+	case !e.Screen():
 		return labelWhileHovered
 	case cv.titledByText(e):
 		return labelNever

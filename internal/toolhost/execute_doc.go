@@ -605,6 +605,9 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 			}
 		}
 		note(true, id)
+		if from := n.Parent(); from != nil && from != parent {
+			note(true, from.ID)
+		}
 		return true, d.MoveNode(n, parent, pos)
 	}
 	// clone(id, [{parent, at, x, y, children}]) copies a layer with fresh ids

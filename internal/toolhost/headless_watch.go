@@ -177,9 +177,9 @@ func (h *Host) reloadIfChanged(key string) error {
 	d.sums[s] = sum
 	h.RefreshSystemConsumers(key, s)
 	for _, turn := range h.turns {
-		if turn.changed[old] {
+		if change := turn.changed[old]; change != nil {
 			delete(turn.changed, old)
-			turn.changed[s] = true
+			turn.changed[s] = change
 		}
 	}
 	if old.WS.Dirty {

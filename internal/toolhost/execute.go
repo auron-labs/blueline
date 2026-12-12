@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -39,12 +40,42 @@ func (c *toolCall) executeTool() (any, error) {
 	if c.turn == nil {
 		label = executeLabel(c.payload)
 	}
-	result, err := c.edit(c.filePath, s, func() (any, error) { return c.execute(s, label) })
+	var written []string
+	result, err := c.edit(c.filePath, s, func() (out any, err error) {
+		out, written, err = c.execute(s, label)
+		return out, err
+	})
 	if err != nil {
 		return result, err
 	}
+	c.recordTouched(s, written)
 	c.startIconifyLoad(s)
 	return withScriptErrors(result, s), nil
+}
+
+// recordTouched notes, for the turn's list of changes, the top-level layers
+// holding the layers an execute call wrote.
+func (c *toolCall) recordTouched(s *session.Session, written []string) {
+	if c.turn == nil {
+		return
+	}
+	change := c.turn.changed[s]
+	if change == nil {
+		return
+	}
+	for _, id := range written {
+		head, _, _ := strings.Cut(id, "/") // an instance path belongs to its instance
+		n := s.Doc.FindLocal(head)
+		if n == nil {
+			continue
+		}
+		for n.Parent() != nil {
+			n = n.Parent()
+		}
+		if !slices.Contains(change.Screens, n.ID) {
+			change.Screens = append(change.Screens, n.ID)
+		}
+	}
 }
 
 // withScriptErrors adds scriptErrors to the snippet's result when script nodes
@@ -70,8 +101,9 @@ func withScriptErrors(result any, s *session.Session) any {
 // execute resolves an execute call's snippet from `input`, or from `edits`
 // applied to the failed snippet stored under `editId`, and runs it. A failure
 // keeps the snippet under an editId, named in the error, so the agent can
-// patch it instead of resending it.
-func (c *toolCall) execute(s *session.Session, label string) (any, error) {
+// patch it instead of resending it. written is the ids of the layers the
+// snippet wrote.
+func (c *toolCall) execute(s *session.Session, label string) (out any, written []string, err error) {
 	p, err := decode[struct {
 		Input     string `json:"input"`
 		InputFile string `json:"inputFile"`
@@ -83,51 +115,51 @@ func (c *toolCall) execute(s *session.Session, label string) (any, error) {
 		} `json:"edits"`
 	}](c, invalidPayload("execute"))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	snippet, editID := p.Input, p.EditID
 	switch {
 	case p.Input != "" && p.InputFile != "":
-		return nil, errors.New("execute: input and inputFile must not both be sent; send one")
+		return nil, nil, errors.New("execute: input and inputFile must not both be sent; send one")
 	case editID != "" && p.InputFile != "":
-		return nil, errors.New("execute: editId must not be sent with inputFile; send inputFile alone, or edits with editId")
+		return nil, nil, errors.New("execute: editId must not be sent with inputFile; send inputFile alone, or edits with editId")
 	case editID != "" && p.Input != "":
-		return nil, errors.New("execute: editId must not be sent with input; send input alone, or edits with editId")
+		return nil, nil, errors.New("execute: editId must not be sent with input; send input alone, or edits with editId")
 	case len(p.Edits) > 0 && editID == "":
-		return nil, errors.New("execute: edits requires the editId printed by the failed execute call")
+		return nil, nil, errors.New("execute: edits requires the editId printed by the failed execute call")
 	case editID != "":
 		if len(p.Edits) == 0 {
-			return nil, errors.New("execute: editId requires edits")
+			return nil, nil, errors.New("execute: editId requires edits")
 		}
 		failed, ok := c.failedSnippets[editID]
 		if !ok {
-			return nil, fmt.Errorf("execute: unknown editId %q; it must come from a failed execute call", editID)
+			return nil, nil, fmt.Errorf("execute: unknown editId %q; it must come from a failed execute call", editID)
 		}
 		snippet = failed
 		for i, e := range p.Edits {
 			if e.Find == "" {
-				return nil, fmt.Errorf("execute: edits[%d].find is empty", i)
+				return nil, nil, fmt.Errorf("execute: edits[%d].find is empty", i)
 			}
 			n := strings.Count(snippet, e.Find)
 			if n == 0 {
-				return nil, fmt.Errorf("execute: edits[%d].find %q does not match the snippet", i, e.Find)
+				return nil, nil, fmt.Errorf("execute: edits[%d].find %q does not match the snippet", i, e.Find)
 			}
 			if n > 1 && !e.All {
-				return nil, fmt.Errorf("execute: edits[%d].find %q matches %d times; make it unique or set all", i, e.Find, n)
+				return nil, nil, fmt.Errorf("execute: edits[%d].find %q matches %d times; make it unique or set all", i, e.Find, n)
 			}
 			snippet = strings.ReplaceAll(snippet, e.Find, e.Replace)
 		}
 	case p.InputFile != "":
 		if snippet, err = readSnippetFile(p.InputFile); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	case p.Input == "":
-		return nil, errors.New("execute: input or inputFile required")
+		return nil, nil, errors.New("execute: input or inputFile required")
 	}
-	out, err := runSnippet(s, snippet, label, c.helpers[c.clientID]...)
+	out, written, err = runSnippet(s, snippet, label, c.helpers[c.clientID]...)
 	if err == nil {
 		delete(c.failedSnippets, editID)
-		return out, nil
+		return out, written, nil
 	}
 	if editID == "" {
 		c.editSeq++
@@ -137,7 +169,7 @@ func (c *toolCall) execute(s *session.Session, label string) (any, error) {
 		c.failedSnippets = make(map[string]string)
 	}
 	c.failedSnippets[editID] = snippet
-	return nil, &SnippetError{Err: err, EditID: editID}
+	return nil, nil, &SnippetError{Err: err, EditID: editID}
 }
 
 // readSnippetFile reads the snippet of an execute call's inputFile.
@@ -184,11 +216,11 @@ var snippetTimeLimit = 10 * time.Second
 // runSnippet runs a JavaScript or TypeScript snippet against the document
 // inside a Workspace transaction (undoable), with the `doc` binding installed
 // by installDocHelpers. The snippet's result is its top-level `return` value
-// or, without one, its last expression.
-func runSnippet(s *session.Session, input, label string, helpers ...helper) (any, error) {
-	var out any
-	var read, written []string
-	err := s.WS.Edit(label, func(d *ble.Document) error {
+// or, without one, its last expression. written is the ids of the layers the
+// snippet wrote.
+func runSnippet(s *session.Session, input, label string, helpers ...helper) (out any, written []string, err error) {
+	var read []string
+	err = s.WS.Edit(label, func(d *ble.Document) error {
 		find := d.FindLocal
 		doc := map[string]any{
 			"find": func(id string) (any, error) {
@@ -294,9 +326,9 @@ func runSnippet(s *session.Session, input, label string, helpers ...helper) (any
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s.MarkAgent(false, read...)
 	s.MarkAgent(true, written...)
-	return map[string]any{"ok": true, "result": out}, nil
+	return map[string]any{"ok": true, "result": out}, written, nil
 }

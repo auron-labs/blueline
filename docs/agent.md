@@ -182,6 +182,12 @@ Edits appear in the editor as the agent works.
 - An unresponsive ACP process is terminated after a short cleanup deadline.
 - Provider errors appear in the conversation.
 
+## Changed designs
+
+The latest reply lists the designs its turn changed under **Changed**, with the number of screens in each, and highlights the one you are looking at. A screen is a top-level frame or instance of one; the count covers those the agent's `execute` calls wrote to, so other changes, such as to tokens, list the design without a count.
+
+Choose a design to open it, zoomed to fit those screens. Each gets an accent outline just outside its frame and a **Changed** label beside its name, and the canvas says how many are outlined. The outlines are not a selection, and are not part of the document, exports or screenshots. **Clear**, Esc or the next edit to the design removes them.
+
 ## Run several projects
 
 Agents in different projects run at the same time. A project runs one agent at a time, and **Send** is disabled in its other windows until it finishes.

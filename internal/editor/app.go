@@ -716,6 +716,7 @@ func (a *editorApp) canvas() {
 		a.findShortcut()
 		a.zoomControl()
 		a.statusNotice()
+		a.outlinesNotice()
 		ui.DynamicOn(live(a.textEditPath), func(path string) {
 			if path != "" {
 				a.textEditOverlay(el, path)
@@ -827,6 +828,11 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 		s.zoomFitSel()
 		a.refresh()
 	}
+	if s.outlines.fit && s.viewW > 0 && s.viewH > 0 {
+		s.outlines.fit = false
+		s.zoomFitOutlines()
+		a.refresh()
+	}
 
 	p.Clip(r, 0, func() {
 		// pixel grid at high zoom (⌘')
@@ -884,6 +890,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	accent := style.Hex("#087CFA")
 	laid := s.layout() // also gathers the components and slots below
 	hovered := s.hoveredLayer()
+	outlined := s.outlinedScreens()
 	for _, e := range laid.Roots {
 		if s.labelFor(e) != labelAlways {
 			continue
@@ -894,9 +901,14 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 				col = accent
 			}
 			r2 := s.scrRect(b)
-			drawFrameLabel(p, r2.X, r2.Y-20, r2.W, e.Node.Label(), col, &s.labels)
+			width := r2.W
+			if slices.Contains(outlined, e) {
+				width -= changedWordRoom(r2.W)
+			}
+			drawFrameLabel(p, r2.X, r2.Y-20, width, e.Node.Label(), col, &s.labels)
 		}
 	}
+	s.drawOutlines(p, outlined)
 
 	if s.Enter != "" {
 		if e := s.FindPath(s.Enter); e != nil {
@@ -1647,6 +1659,7 @@ func (a *editorApp) importMenu(m *ui.Menu) {
 
 func canvasAfterEdit(cv *canvas, changed func()) func() {
 	return func() {
+		cv.clearOutlines()
 		changed()
 		cv.loadMissingFonts()
 		cv.loadIconifyIcons()

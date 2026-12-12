@@ -60,6 +60,7 @@ type canvas struct {
 	selColors selectionColorsCache
 	labels    labelFits // board labels as shortened to fit
 	titles    titleCache
+	outlines  screenOutlines
 	// deps are the files the design loads, listed for layout generation
 	// depsGen once depsSet.
 	deps    []dependency
@@ -1339,6 +1340,7 @@ func (cv *canvas) key(ev ui.InputEvent) bool {
 	}
 	switch ev.Key { //nolint:exhaustive // only the editing keys are handled here
 	case ui.KeyEscape:
+		cv.clearOutlines()
 		if cv.Enter != "" {
 			cv.exitEnter()
 		} else {

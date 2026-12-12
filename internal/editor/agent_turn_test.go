@@ -99,7 +99,8 @@ func TestAgentPromptListsCanvasSelectionOnlyWhenPresent(t *testing.T) {
 }
 
 // A finished turn lists the designs it changed under its reply, and the list
-// belongs to that turn alone.
+// belongs to that turn alone. Opening one outlines the screens it touched until
+// they are cleared.
 func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 	project := projects.Project{Name: "P", Path: t.TempDir()}
 	path := func(name string) string { return filepath.Join(project.Path, ".blueline", name+".ble") }
@@ -122,7 +123,7 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 		sessions[name] = s
 		h.RegisterSession("", p, s)
 		doc := &harnessDocument{state: mygo.DocumentState{Name: name + ".ble", Path: p}, onSelect: func() { selected = p }}
-		app := &editorApp{space: space, doc: doc, cv: newCanvas(ble.NewDocument()), nav: editorNavigation{current: &project, path: p}}
+		app := &editorApp{space: space, doc: doc, cv: canvasOn(s), nav: editorNavigation{current: &project, path: p}}
 		space.editors = append(space.editors, app)
 		apps = append(apps, app)
 	}
@@ -138,7 +139,7 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 		}
 		space.agent.running, space.agent.turn = true, token
 		for _, name := range designs {
-			input := `{"filePath":` + strconv.Quote(path(name)) + `,"input":"doc.create('rectangle',{width:10,height:10})"}`
+			input := `{"filePath":` + strconv.Quote(path(name)) + `,"input":"doc.create('frame',{width:100,height:200})"}`
 			if _, err := h.Serve(token, "", "execute", json.RawMessage(input)); err != nil {
 				t.Fatal(err)
 			}
@@ -152,7 +153,7 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 	var view *ui.Tester
 	turn("home", "profile")
 	view = render()
-	if !view.HasText("Changed") || !view.HasText("home.ble") || !view.HasText("profile.ble") || view.HasText("untouched.ble") {
+	if !view.HasText("Changed") || !view.HasText("home") || !view.HasText("profile") || !view.HasText("1 screen") || view.HasText("untouched") {
 		t.Fatalf("changed list: %v", view.Texts())
 	}
 	if err := view.Click("Open profile.ble"); err != nil {
@@ -161,10 +162,47 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 	if selected != path("profile") {
 		t.Fatalf("clicking an entry selected %q", selected)
 	}
+	profile := apps[1].cv
+	if len(profile.outlinedScreens()) != 1 || len(apps[0].cv.outlinedScreens()) != 0 {
+		t.Fatalf("outlined %d and %d screens", len(profile.outlinedScreens()), len(apps[0].cv.outlinedScreens()))
+	}
+	canvas := newTester(func() { apps[1].canvas() }, 900, 700)
+	if !canvas.HasText("Outlined 1 screen the agent changed") {
+		t.Fatalf("canvas: %v", canvas.Texts())
+	}
+	if err := canvas.Click("Clear"); err != nil {
+		t.Fatal(err)
+	}
+	if len(profile.outlinedScreens()) != 0 || canvas.HasText("Outlined 1 screen the agent changed") {
+		t.Fatal("Clear left the outlines")
+	}
+
+	reopen := func() {
+		t.Helper()
+		if err := view.Click("Open profile.ble"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reopen()
+	profile.key(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEscape})
+	if len(profile.outlinedScreens()) != 0 {
+		t.Fatal("Esc left the outlines")
+	}
+	reopen()
+	profile.AfterEdit = canvasAfterEdit(profile, func() {})
+	profile.nudge(1, 0) // with nothing selected, no edit
+	if len(profile.outlinedScreens()) != 1 {
+		t.Fatal("opening the design or a no-op cleared the outlines")
+	}
+	profile.Sel = []string{profile.outlinedScreens()[0].Path()}
+	profile.nudge(1, 0)
+	if len(profile.outlinedScreens()) != 0 {
+		t.Fatal("an edit left the outlines")
+	}
 
 	turn("untouched")
 	view = render()
-	if view.HasText("home.ble") || view.HasText("profile.ble") || !view.HasText("untouched.ble") {
+	if view.HasText("home") || view.HasText("profile") || !view.HasText("untouched") {
 		t.Fatalf("the next turn kept the earlier list: %v", view.Texts())
 	}
 

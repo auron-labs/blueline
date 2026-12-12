@@ -363,9 +363,9 @@ func (h *Host) followRename(from, to string) {
 		h.RegisterSession(key, to, s)
 	}
 	for _, turn := range h.turns {
-		for i, path := range turn.paths {
-			if path == key || path == from {
-				turn.paths[i] = to
+		for _, change := range turn.changes {
+			if change.Path == key || change.Path == from {
+				change.Path = to
 			}
 		}
 	}

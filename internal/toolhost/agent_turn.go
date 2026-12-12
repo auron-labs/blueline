@@ -32,12 +32,19 @@ const ProjectRootEnv = "BLUELINE_PROJECT_ROOT"
 // started by a headless run, which serves its own rather than the app's.
 const ToolSocketEnv = "BLUELINE_TOOL_SOCKET"
 
+// Change is a design an agent turn changed, with the screens in it that the
+// turn's execute calls touched.
+type Change struct {
+	Path    string
+	Screens []string // ids of top-level layers, set when the turn ends
+}
+
 type agentTurn struct {
 	token   string
-	project *projects.Project // nil when the design is outside a project
-	design  string            // the design the turn started from; the whole scope when project is nil
-	changed map[*session.Session]bool
-	paths   []string                                       // changed designs in first-change order
+	project *projects.Project                              // nil when the design is outside a project
+	design  string                                         // the design the turn started from; the whole scope when project is nil
+	changed map[*session.Session]*Change                   // changed designs by session
+	changes []*Change                                      // the same, in first-change order
 	granted []string                                       // files outside the project the turn created and may use (see create_library)
 	ask     func(agent.Permission) (agent.Decision, error) // asks the user in the turn's panel
 }
@@ -195,7 +202,7 @@ func (h *Host) beginTurnAs(token string, project *projects.Project, design strin
 	if h.turns == nil {
 		h.turns = map[string]*agentTurn{}
 	}
-	h.turns[token] = &agentTurn{token: token, project: project, design: design, changed: map[*session.Session]bool{}}
+	h.turns[token] = &agentTurn{token: token, project: project, design: design, changed: map[*session.Session]*Change{}}
 	return token, nil
 }
 
@@ -209,7 +216,7 @@ func (h *Host) askInTurn(token string, ask func(agent.Permission) (agent.Decisio
 
 // EndTurn ends the turn with token and returns the designs it changed, in
 // first-change order. Later calls carrying the token are refused.
-func (h *Host) EndTurn(token string) []string {
+func (h *Host) EndTurn(token string) []Change {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	turn := h.turns[token]
@@ -222,5 +229,28 @@ func (h *Host) EndTurn(token string) []string {
 	if turn == nil {
 		return nil
 	}
-	return turn.paths
+	for s, change := range turn.changed {
+		change.Screens = screensAmong(s, change.Screens)
+	}
+	var changes []Change
+	for _, change := range turn.changes {
+		changes = append(changes, *change)
+	}
+	return changes
+}
+
+// screensAmong keeps the ids that are screens the canvas still shows.
+func screensAmong(s *session.Session, ids []string) []string {
+	if len(ids) == 0 {
+		return nil
+	}
+	laid := s.Layout()
+	return slices.DeleteFunc(ids, func(id string) bool {
+		e := laid.Find(id)
+		if e == nil || !e.Screen() {
+			return true
+		}
+		_, shown := laid.Boxes[e]
+		return !shown
+	})
 }
