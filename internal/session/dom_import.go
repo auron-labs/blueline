@@ -494,8 +494,8 @@ func (b *domBuilder) stroke(n *ble.Node, border *domBorder) {
 func (b *domBuilder) flexLayout(n *ble.Node, el *domElement) {
 	f := el.Flex
 	n.Set("layout", map[string]string{"row": "horizontal", "column": "vertical"}[f.Dir])
-	if f.Gap > 0 {
-		n.Set("gap", roundPx(f.Gap))
+	if gap := measuredGap(el); gap > 0 {
+		n.Set("gap", roundPx(gap))
 	}
 	padding := f.Padding
 	if el.Border != nil {
@@ -516,6 +516,45 @@ func (b *domBuilder) flexLayout(n *ble.Node, el *domElement) {
 	if align := flexAlign(f.Align); align != "" {
 		n.Set("alignItems", align)
 	}
+}
+
+// measuredGap is the space between a flex container's children. The page's
+// own spacing is not the gap property alone: margins, which the model has no
+// equivalent of, add to or cancel it. When the children sit evenly apart that
+// distance is used, otherwise the gap property is.
+func measuredGap(el *domElement) float64 {
+	f := el.Flex
+	if strings.HasPrefix(f.Justify, "space-") {
+		return f.Gap
+	}
+	var items []*domElement
+	for _, child := range el.Children {
+		if child.Tag == "#text" || child.sizing != nil {
+			return f.Gap // text boxes are not the line boxes, and pasted HTML has no measurements
+		}
+		if !child.Absolute {
+			items = append(items, child)
+		}
+	}
+	if len(items) < 2 {
+		return f.Gap
+	}
+	start := func(c *domElement) float64 { return c.Y }
+	size := func(c *domElement) float64 { return c.H }
+	if f.Dir == "row" {
+		start, size = func(c *domElement) float64 { return c.X }, func(c *domElement) float64 { return c.W }
+	}
+	slices.SortStableFunc(items, func(a, b *domElement) int { return cmp.Compare(start(a), start(b)) })
+	first := start(items[1]) - start(items[0]) - size(items[0])
+	for i := 2; i < len(items); i++ {
+		if math.Abs(start(items[i])-start(items[i-1])-size(items[i-1])-first) > 0.5 {
+			return f.Gap
+		}
+	}
+	if first < 0 {
+		return f.Gap
+	}
+	return first
 }
 
 func flexJustify(value string, reversed bool) string {

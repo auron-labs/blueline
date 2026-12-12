@@ -401,3 +401,20 @@ func TestImportDOMCaptureKeepsFormControlText(t *testing.T) {
 		t.Fatalf("input = %s with %d children", input.Type, len(input.Children()))
 	}
 }
+
+func TestImportDOMCaptureKeepsTheSpacingMarginsGave(t *testing.T) {
+	// The page's gap is 16, but the second child's negative margin pulls it
+	// back to touch the first: the layout model has no margins.
+	payload := `{"root":{"tag":"html","name":"Page","x":0,"y":0,"w":300,"h":200,"bg":"rgb(255,255,255)",
+		"flex":{"dir":"column","gap":16,"padding":[0,0,0,0],"justify":"normal","align":"normal"},"children":[
+		{"tag":"div","name":"first","x":0,"y":0,"w":300,"h":50,"bg":"rgb(0,0,0)"},
+		{"tag":"div","name":"second","x":0,"y":50,"w":300,"h":50,"bg":"rgb(10,10,10)"}]}}`
+	s := plainSession(t)
+	if err := importPayload(s, []byte(payload), 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	page := s.Doc.Children[len(s.Doc.Children)-1]
+	if gap := page.NumOr("gap", 0); gap != 0 {
+		t.Errorf("gap = %v, want 0", gap)
+	}
+}

@@ -9,13 +9,15 @@ import (
 )
 
 var (
-	cssColorFunc    = regexp.MustCompile(`^(rgba?|hsla?|oklch)\(\s*(.*?)\s*\)$`)
+	cssColorFunc    = regexp.MustCompile(`^(rgba?|hsla?|oklch|oklab|color)\(\s*(.*?)\s*\)$`)
 	cssBareHSL      = regexp.MustCompile(`^[\d.]+(deg)?\s+[\d.]+%\s+[\d.]+%(\s*/\s*[\d.]+%?)?$`)
 	cssNamedColours = map[string]string{"transparent": "#00000000", "white": "#FFFFFF", "black": "#000000"}
 )
 
-// ParseCSSColor converts a CSS colour (hex, rgb(), hsl(), oklch(), a bare
-// "H S% L%" triplet, or white/black/transparent) to #RRGGBB or #RRGGBBAA.
+// ParseCSSColor converts a CSS colour (hex, rgb(), hsl(), oklch(), oklab(),
+// color(srgb ...), a bare "H S% L%" triplet, or white/black/transparent) to
+// #RRGGBB or #RRGGBBAA. oklab() and color(srgb ...) are how browsers report a
+// computed color-mix().
 func ParseCSSColor(text string) (string, bool) {
 	text = strings.ToLower(strings.TrimSpace(text))
 	if named, ok := cssNamedColours[text]; ok {
@@ -35,6 +37,12 @@ func ParseCSSColor(text string) (string, bool) {
 		return "", false
 	}
 	fields := strings.FieldsFunc(args, func(r rune) bool { return r == ',' || r == '/' || r == ' ' || r == '\t' })
+	if fn == "color" {
+		if len(fields) == 0 || fields[0] != "srgb" {
+			return "", false
+		}
+		fields = fields[1:]
+	}
 	if len(fields) != 3 && len(fields) != 4 {
 		return "", false
 	}
@@ -53,6 +61,10 @@ func ParseCSSColor(text string) (string, bool) {
 		r, g, b, ok = cssRGBChannels(fields)
 	case strings.HasPrefix(fn, "hsl"):
 		r, g, b, ok = cssHSLChannels(fields)
+	case fn == "color":
+		r, g, b, ok = cssSRGBChannels(fields)
+	case fn == "oklab":
+		r, g, b, ok = cssOKLabChannels(fields)
 	default:
 		r, g, b, ok = cssOKLCHChannels(fields)
 	}
@@ -94,6 +106,19 @@ func cssRGBChannels(fields []string) (r, g, b float64, ok bool) {
 	return c[0], c[1], c[2], true
 }
 
+// cssSRGBChannels reads color(srgb r g b), whose channels run from 0 to 1.
+func cssSRGBChannels(fields []string) (r, g, b float64, ok bool) {
+	var c [3]float64
+	for i := range c {
+		v, valid := cssFraction(fields[i], 1)
+		if !valid {
+			return 0, 0, 0, false
+		}
+		c[i] = v
+	}
+	return c[0], c[1], c[2], true
+}
+
 func cssAngle(field string) (float64, bool) {
 	if field == "none" {
 		return 0, true
@@ -127,7 +152,28 @@ func cssOKLCHChannels(fields []string) (r, g, b float64, ok bool) {
 	if !validL || !validC || !validH {
 		return 0, 0, 0, false
 	}
-	a, bb := c*math.Cos(h*math.Pi/180), c*math.Sin(h*math.Pi/180)
+	r, g, b = oklabToSRGB(l, c*math.Cos(h*math.Pi/180), c*math.Sin(h*math.Pi/180))
+	return r, g, b, true
+}
+
+func cssOKLabChannels(fields []string) (r, g, b float64, ok bool) {
+	l, validL := cssFraction(fields[0], 1)
+	a, validA := cssFraction(fields[1], 1)
+	bb, validB := cssFraction(fields[2], 1)
+	if strings.HasSuffix(fields[1], "%") {
+		a *= 0.4 // 100% is 0.4
+	}
+	if strings.HasSuffix(fields[2], "%") {
+		bb *= 0.4
+	}
+	if !validL || !validA || !validB {
+		return 0, 0, 0, false
+	}
+	r, g, b = oklabToSRGB(l, a, bb)
+	return r, g, b, true
+}
+
+func oklabToSRGB(l, a, bb float64) (r, g, b float64) {
 	cube := func(v float64) float64 { return v * v * v }
 	lc := cube(l + 0.3963377774*a + 0.2158037573*bb)
 	mc := cube(l - 0.1055613458*a - 0.0638541728*bb)
@@ -140,7 +186,7 @@ func cssOKLCHChannels(fields []string) (r, g, b float64, ok bool) {
 	}
 	return gamma(4.0767416621*lc - 3.3077115913*mc + 0.2309699292*sc),
 		gamma(-1.2684380046*lc + 2.6097574011*mc - 0.3413193965*sc),
-		gamma(-0.0041960863*lc - 0.7034186147*mc + 1.7076147010*sc), true
+		gamma(-0.0041960863*lc - 0.7034186147*mc + 1.7076147010*sc)
 }
 
 // OKLCH converts an 8-bit sRGB colour to OKLCH: lightness 0 to 1, chroma
