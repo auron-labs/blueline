@@ -25,6 +25,7 @@ import (
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
@@ -175,22 +176,38 @@ func (s *canvas) restoreVersion(data []byte) error {
 	return nil
 }
 
+// versionBrowser is the popover under the header's history button. It lists the
+// versions kept when it opened.
 type versionBrowser struct {
 	open     bool
 	path     string
 	versions []history.Version // newest first
 	selected int
-	preview  *ui.Bitmap
+	// preview and screens describe the selected version once it has rendered.
+	preview *ui.Bitmap
+	screens int
 	// loading is set while the selected version's preview renders.
 	loading bool
-	err     string
+	// unreadable is set when the selected version could not be rendered.
+	unreadable bool
+	// err is why the versions could not be listed or one restored.
+	err string
 }
 
-func (a *editorApp) openVersionBrowser() {
-	if a.doc == nil || a.doc.Path() == "" {
-		return
+// versionsOpen is whether the popover shows. It closes once the design is saved
+// under another path, as its versions are no longer the design's.
+func (a *editorApp) versionsOpen() bool {
+	return a.versions != nil && a.versions.open && a.versions.path == a.doc.Path()
+}
+
+// toggleVersionBrowser opens the popover of the design's versions, or closes it.
+func (a *editorApp) toggleVersionBrowser() {
+	switch {
+	case a.versionsOpen():
+		a.versions.open = false
+	case a.doc != nil && a.doc.Path() != "":
+		a.showVersions(a.doc.Path())
 	}
-	a.showVersions(a.doc.Path())
 }
 
 func (a *editorApp) showVersions(path string) {
@@ -211,34 +228,34 @@ func (a *editorApp) showVersions(path string) {
 // laying out a large design takes long enough to freeze the window.
 func (a *editorApp) selectVersion(i int) {
 	b := a.versions
-	b.selected, b.preview, b.loading = i, nil, false
 	if i >= len(b.versions) {
 		return
 	}
-	b.err, b.loading = "", true
+	b.selected, b.preview, b.screens = i, nil, 0
+	b.loading, b.unreadable, b.err = true, false, ""
 	path, v := b.path, b.versions[i]
-	render := func() (*image.RGBA, error) {
+	render := func() (*image.RGBA, int, error) {
 		data, err := readVersion(path, v)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		doc, err := ble.Parse(bytes.NewReader(data), filepath.Dir(path))
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		return renderDocPreview(doc, 2*versionPreviewW, 2*versionPreviewH), nil
+		return renderDocPreview(doc, 2*versionPreviewW, 2*versionPreviewH), doc.ScreenCount(), nil
 	}
-	show := func(img *image.RGBA, err error) {
+	show := func(img *image.RGBA, screens int, err error) {
 		if a.versions != b || b.selected != i {
 			return
 		}
 		b.loading = false
 		if err != nil {
 			logging.ReportUnexpected(context.Background(), slog.Default(), "editorApp.selectVersion", "editor", fmt.Errorf("history: preview %s: %w", path, err))
-			b.err = "This version could not be opened."
+			b.unreadable = true
 			return
 		}
-		b.preview = ui.NewBitmap(img)
+		b.preview, b.screens = ui.NewBitmap(img), screens
 	}
 	// Without a window, as in view tests, there is no UI thread to post back to.
 	if a.win == nil {
@@ -247,8 +264,8 @@ func (a *editorApp) selectVersion(i int) {
 	}
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.selectVersion", "editor")
-		img, err := render()
-		update(a.win, func() { show(img, err) })
+		img, screens, err := render()
+		update(a.win, func() { show(img, screens, err) })
 	}()
 }
 
@@ -282,72 +299,166 @@ func (a *editorApp) restoreSelectedVersion() {
 }
 
 const (
-	versionPreviewW = 440
-	versionPreviewH = 320
+	versionPreviewW = 328
+	versionPreviewH = 220
+	// versionPreviewMargin is kept clear around the design in its preview.
+	versionPreviewMargin = 24
 )
 
-func (a *editorApp) versionBrowserView() {
-	p := appPalette()
-	// The browser is made anew each time it opens.
-	current := func() *versionBrowser {
-		if b := a.versions; b != nil {
-			return b
+// versionPopover shows the versions under anchor, the header's history button.
+func (a *editorApp) versionPopover(anchor ui.Element) {
+	// Leaving the header, as for another design, closes the popover: its list
+	// would be out of date on return.
+	ui.OnCleanup(func() {
+		if a.versions != nil {
+			a.versions.open = false
 		}
-		return &versionBrowser{}
+	})
+	open := bound(a.versionsOpen, func(v bool) {
+		if a.versions != nil {
+			a.versions.open = v
+		}
+	})
+	popover(anchor, open, func(panel ui.Element) {
+		p := appPalette()
+		panel.Label("Versions").Style(style.Width(live(func() float32 {
+			if a.versions != nil && len(a.versions.versions) == 0 {
+				return 360
+			}
+			return 560
+		})), style.Padding(0), style.Gap(0), style.Radius(8), style.Overflow(style.Clip), style.Background(p.panel), style.BorderColor(p.strong),
+			style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: 0, Color: style.RGBA(0, 0, 0, .5)}))
+		ui.DynamicOn(live(func() *versionBrowser { return a.versions }), func(b *versionBrowser) {
+			if b != nil {
+				a.versionContent(b)
+			}
+		})
+	}, ui.Placement{Side: ui.SideBottom, Align: style.End, Offset: 12})
+}
+
+func (a *editorApp) versionContent(b *versionBrowser) {
+	p := appPalette()
+	ui.Row().Style(style.Width(style.Fill), style.Padding(12, 16), style.Gap(8), style.Align(style.Center), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
+		components.Text("Versions").Style(style.FontSize(13), style.FontWeight(500), style.NoShrink(true))
+		ui.Spacer().Style(style.Grow(1))
+		components.Text(filepath.Base(b.path)).Style(style.Font(monoFont), style.FontSize(12), style.TextColor(p.tertiary), style.SingleLine(true), style.MinWidth(0))
+	})
+	switch {
+	case len(b.versions) > 0:
+		ui.Row().Style(style.Width(style.Fill), style.Height(372), style.Shrink(1), style.MinHeight(0)).Children(func() {
+			a.versionList(b)
+			a.versionDetail(b)
+		})
+	case b.err != "":
+		versionNotice(lucide.CircleAlert(), p.danger, b.err, "")
+	default:
+		versionNotice(lucide.RotateCcwClock(), p.tertiary, "No earlier versions yet",
+			"A version is kept each time the design autosaves, and before an agent or a restore changes it.")
 	}
-	open := bound(func() bool { return current().open }, func(v bool) { current().open = v })
-	components.Dialog(open, components.DialogOptions{Label: "Versions"}, func(panel ui.Element) {
-		observeChanges(panel)
-		panel.Style(style.Width(760), style.Padding(24), style.Gap(16), style.Background(p.panel))
-		components.Text("Versions").Style(style.FontSize(20), style.FontWeight(style.Bold))
-		ui.Show(live(func() bool { b := current(); return len(b.versions) == 0 && b.err == "" }), func() {
-			components.Text("No earlier versions yet. Versions are kept as you save changes.").Style(style.TextColor(p.muted))
-		})
-		ui.Show(live(func() bool { return len(current().versions) > 0 }), func() {
-			ui.Row().Style(style.Gap(16)).Children(func() {
-				ui.ScrollView().Style(style.Width(280), style.Height(versionPreviewH)).Children(func() {
-					ui.Column().Style(style.Gap(4), style.Width(style.Fill)).Children(func() {
-						rebuilt(func() {
-							for i, v := range current().versions {
-								a.versionRow(i, v)
-							}
-						})
-					})
-				})
-				ui.Column().Style(style.Width(versionPreviewW), style.Height(versionPreviewH), style.Background(style.RGB(244, 245, 248)), style.Radius(8), style.BorderWidth(1), style.BorderColor(style.RGB(210, 213, 220)), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-					rebuilt(func() {
-						if b := current(); b.preview != nil {
-							ui.Image(b.preview).Style(style.Width(versionPreviewW-2), style.Height(versionPreviewH-2))
-						} else if !b.loading {
-							components.Text("No preview")
-						}
-					})
-				})
-			})
-		})
-		ui.Show(live(func() bool { return current().err != "" }), func() {
-			ui.Text(live(func() string { return current().err })).Style(style.TextColor(style.Palette.Danger))
-		})
-		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			components.Button("Close", components.ButtonSecondary).OnClick(func() { current().open = false })
-			components.Button("Restore this version", components.ButtonPrimary).
-				Disabled(live(func() bool { return current().preview == nil })).OnClick(a.restoreSelectedVersion)
+}
+
+// versionNotice fills the popover when there are no versions to list.
+func versionNotice(icon *ui.SVG, tint style.Color, title, detail string) {
+	ui.Column().Style(style.Width(style.Fill), style.Padding(24, 16), style.Gap(4), style.Align(style.Center)).Children(func() {
+		components.Icon(icon).Style(style.Width(16), style.Height(16), style.TextColor(tint))
+		components.Text(title).Style(style.FontSize(13), style.FontWeight(500), style.TextAlign(style.Center))
+		if detail != "" {
+			components.Text(detail).Style(style.Width(260), style.FontSize(12), style.TextColor(appPalette().muted), style.TextAlign(style.Center))
+		}
+	})
+}
+
+func (a *editorApp) versionList(b *versionBrowser) {
+	p := appPalette()
+	ui.ScrollView().Style(style.Width(208), style.Height(style.Fill), style.NoShrink(true), style.Padding(8), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
+			now := time.Now()
+			day, top := "", float32(4)
+			for i, v := range b.versions {
+				if next := versionDay(v.Time, now); next != day {
+					day = next
+					components.Text(day).Style(style.FontSize(12), style.TextColor(p.tertiary), style.Padding(top, 8, 4, 8))
+					top = 8
+				}
+				a.versionRow(b, i, day, v)
+			}
 		})
 	})
 }
 
-func (a *editorApp) versionRow(i int, v history.Version) {
-	variant := components.ButtonGhost
-	if i == a.versions.selected {
-		variant = components.ButtonSecondary
-	}
-	when := formatVersionTime(v.Time, time.Now())
-	components.Button("", variant).Key(fmt.Sprintf("version-%d-%s", i, v.SHA256)).Style(style.Width(style.Fill), style.Padding(10), style.TextAlign(style.Start)).Label(when + ", " + string(v.Reason)).Children(func() {
-		ui.Column().Style(style.Gap(2)).Children(func() {
-			components.Text(when).Style(style.FontSize(13))
-			components.Text(string(v.Reason)).Style(style.FontSize(11), style.TextColor(appPalette().muted))
+func (a *editorApp) versionRow(b *versionBrowser, i int, day string, v history.Version) {
+	p := appPalette()
+	selected := live(func() bool { return b.selected == i })
+	clock := v.Time.Local().Format("15:04")
+	components.Button("", components.ButtonGhost).Key(fmt.Sprintf("version-%d-%s", i, v.SHA256)).
+		Label(day+" "+clock+", "+string(v.Reason)).
+		Style(style.Width(style.Fill), style.Height(46), style.NoShrink(true), style.Padding(6, 8), style.Radius(6), style.Justify(style.Start), style.When(selected, style.Background(p.raised))).
+		Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Gap(2), style.Align(style.Start)).Children(func() {
+				components.Text(clock).Style(style.FontSize(13), style.FontWeight(400), style.When(selected, style.FontWeight(500)))
+				components.Text(string(v.Reason)).Style(style.FontSize(12), style.FontWeight(400), style.TextColor(p.tertiary), style.SingleLine(true))
+			})
+		}).OnClick(func() { a.selectVersion(i) })
+}
+
+// versionDetail shows the selected version and restores it.
+func (a *editorApp) versionDetail(b *versionBrowser) {
+	p := appPalette()
+	selected := func() history.Version { return b.versions[b.selected] }
+	ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Padding(12), style.Gap(12)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(versionPreviewH), style.Radius(6), style.Overflow(style.Clip), style.Background(p.canvas), style.Align(style.Center), style.Justify(style.Center), style.Gap(4)).Children(func() {
+			ui.Show(live(func() bool { return b.loading }), func() {
+				components.Spinner(components.SpinnerRing).Label("Loading preview").Style(style.Width(16), style.Height(16))
+			})
+			ui.Show(live(func() bool { return b.unreadable }), func() {
+				components.Icon(lucide.CircleAlert()).Style(style.Width(16), style.Height(16), style.TextColor(p.danger))
+				components.Text("This version could not be opened.").Style(style.FontSize(12), style.TextColor(p.muted))
+			})
+			ui.DynamicOn(live(func() *ui.Bitmap { return b.preview }), func(preview *ui.Bitmap) {
+				if preview != nil {
+					ui.Image(preview).Label("Version preview").Style(style.Width(versionPreviewW), style.Height(versionPreviewH), style.NoShrink(true))
+				}
+			})
 		})
-	}).OnClick(func() { a.selectVersion(i) })
+		ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
+			ui.Text(live(func() string {
+				t := selected().Time
+				return versionDay(t, time.Now()) + ", " + t.Local().Format("15:04")
+			})).Style(style.FontSize(13), style.FontWeight(500))
+			ui.Text(live(func() string {
+				detail := string(selected().Reason)
+				switch {
+				case b.loading:
+					detail += " · loading preview"
+				case b.preview != nil:
+					detail += " · " + countNoun(b.screens, "screen")
+				}
+				return detail
+			})).Style(style.FontSize(12), style.TextColor(p.muted))
+			components.Text("Restoring keeps what you have now as a version.").Style(style.FontSize(12), style.TextColor(p.tertiary))
+			ui.Show(live(func() bool { return b.err != "" }), func() {
+				ui.Text(live(func() string { return b.err })).Style(style.FontSize(12), style.TextColor(p.danger))
+			})
+		})
+		ui.Spacer().Style(style.Grow(1))
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
+			components.Button("Restore this version", components.ButtonPrimary).Style(style.Height(28), style.Padding(0, 16), style.FontSize(12), style.Radius(6)).
+				Disabled(live(func() bool { return b.preview == nil })).OnClick(a.restoreSelectedVersion)
+		})
+	})
+}
+
+// versionDay names the day of t as the version list groups it.
+func versionDay(t, now time.Time) string {
+	switch {
+	case sameDay(t, now):
+		return "Today"
+	case sameDay(t, now.AddDate(0, 0, -1)):
+		return "Yesterday"
+	case t.Local().Year() == now.Local().Year():
+		return t.Local().Format("Jan 2")
+	}
+	return t.Local().Format("Jan 2, 2006")
 }
 
 func formatVersionTime(t, now time.Time) string {
@@ -358,16 +469,17 @@ func formatVersionTime(t, now time.Time) string {
 	return t.Format("Jan 2, 15:04")
 }
 
-// renderDocPreview renders d scaled into w×h device pixels, white on
-// transparent, via a headless view so it shares the editor's painter.
+// renderDocPreview renders d scaled into w×h device pixels, two to a unit of
+// the preview, over a transparent backdrop, via a headless view so it shares
+// the editor's painter.
 func renderDocPreview(d *ble.Document, w, h int) *image.RGBA {
-	return session.RenderOffscreen(float64(w), float64(h), style.RGB(255, 255, 255), func(p *ui.Painter, r ui.Rect) {
+	return session.RenderOffscreen(float64(w), float64(h), style.Transparent, func(p *ui.Painter, r ui.Rect) {
 		laid := d.Layout(render.Measurer{Painter: p})
 		b, ok := laid.Bounds()
 		if !ok || b.W <= 0 || b.H <= 0 {
 			return
 		}
-		s := min(float64(r.W-16)/b.W, float64(r.H-16)/b.H, 1)
+		s := min(float64(r.W-4*versionPreviewMargin)/b.W, float64(r.H-4*versionPreviewMargin)/b.H, 1)
 		tx := r.X + (r.W-float32(b.W*s))/2 - float32(b.X*s)
 		ty := r.Y + (r.H-float32(b.H*s))/2 - float32(b.Y*s)
 		p.Transform(ui.Scaling(float32(s), float32(s)).Then(ui.Translation(tx, ty)).Around(0, 0), func() {

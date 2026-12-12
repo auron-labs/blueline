@@ -116,7 +116,6 @@ func (a *editorApp) view() {
 	})
 	a.systemDialog.view(func() { a.systemDialog.create(a.win, a.openNavigationDocument) })
 	a.tokenExchangeView()
-	a.versionBrowserView()
 }
 
 // isSystem is whether the design is a design system.

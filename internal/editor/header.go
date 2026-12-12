@@ -65,8 +65,9 @@ func (a *editorApp) header() {
 				return "Open browser"
 			})).OnClick(a.toggleBrowser)
 			if a.doc != nil {
-				pressed(iconButton(lucide.Clock(), "Browse Versions…"), func() bool { return a.versions != nil && a.versions.open }).
-					Disabled(a.doc.Path() == "").OnClick(a.openVersionBrowser)
+				versions := pressed(iconButton(lucide.Clock(), "Browse Versions…"), a.versionsOpen).
+					Disabled(a.doc.Path() == "").OnClick(a.toggleVersionBrowser)
+				a.versionPopover(versions)
 			}
 			inspectorToggle()
 		}

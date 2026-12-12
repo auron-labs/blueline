@@ -46,9 +46,11 @@ Blueline saves in place as you work, recovers unsaved documents, and detects cha
 
 Blueline keeps earlier versions of each design as you save. To go back to one:
 
-1. Choose the clock button in the header, **Browse Versions…**.
-2. Select a version to preview it. Each is labelled with its time and why it was kept.
+1. Choose the clock button in the header, **Browse Versions…**. The design's versions open under it, grouped by day, newest first. Each shows its time and why it was kept.
+2. Select a version to preview it and see how many screens it has.
 3. Choose **Restore this version**.
+
+To close the list without restoring, click outside it or press **Escape**.
 
 Restoring is one undo step, and Blueline keeps the design as it was as a "Before restoring a version" entry.
 
