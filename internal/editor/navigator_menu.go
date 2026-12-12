@@ -111,7 +111,8 @@ func (w *editorWindow) projectMenu(m *ui.Menu, s *workspace) {
 			}
 		})
 	}
-	m.Item("New design").Disabled(missing).OnClick(act(func() { w.newProjectDesign(s) }))
+	m.Item("New design").Shortcut(ui.Cmd, ui.KeyN).Disabled(missing).OnClick(act(func() { w.newProjectDesign(s, "") }))
+	m.Item("New folder").Shortcut(ui.Cmd|ui.Shift, ui.KeyN).Disabled(missing).OnClick(act(func() { w.startNewFolder(s, "") }))
 	m.Item("Open design…").Disabled(missing).OnClick(with(func(p projects.Project) {
 		if err := openDesignDialog(w.win, &p); err != nil {
 			reportError(err)
@@ -150,12 +151,44 @@ func (w *editorWindow) registeredProject(key string) (projects.Project, bool) {
 	return d.projects[i], true
 }
 
-// newProjectDesign adds an empty design to the project of s and shows it.
-func (w *editorWindow) newProjectDesign(s *workspace) {
+// currentFolder is the project folder new designs and folders go in: that of
+// the sidebar row with the focus, else that of the design shown. It reports
+// false when neither is in a project.
+func (w *editorWindow) currentFolder() (*workspace, string, bool) {
+	if w.nav.focused != "" && w.nav.focusedOn == w.page() && navigatorShown() {
+		rows := navigatorRows(w.spaces, rowExpanded, w.nav.search())
+		i := slices.IndexFunc(rows, func(r navRow) bool { return r.key == w.nav.focused })
+		if i >= 0 && rows[i].space.key != "" {
+			return rows[i].space, rows[i].folder, true
+		}
+	}
+	if app := w.editor(); app != nil && app.space.key != "" {
+		return app.space, parentOf(app.space.designRel(app)), true
+	}
+	return nil, "", false
+}
+
+// newDesign adds a design to the current folder, or outside every project
+// starts an untitled one.
+func (w *editorWindow) newDesign() {
+	if s, folder, ok := w.currentFolder(); ok {
+		w.newProjectDesign(s, folder)
+		return
+	}
+	go func() {
+		defer errorreport.RecoverAndRepanicWithTags("editorWindow.newDesign", "editor")
+		docs.New()
+	}()
+}
+
+// newProjectDesign adds an empty design to a folder of the project of s and
+// shows it.
+func (w *editorWindow) newProjectDesign(s *workspace, folder string) {
+	w.nav.query = "" // the search would hide it
 	project := projects.Project{Name: s.name, Path: s.key}
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorWindow.newProjectDesign", "editor")
-		path, err := projects.CreateDesign(project)
+		path, err := projects.CreateDesignIn(project, folder, "Untitled")
 		update(w.win, func() {
 			if err != nil {
 				reportError(err)
@@ -199,26 +232,34 @@ func (w *editorWindow) startRename(r navRow) {
 // renamePopover is the field, below a design's row or its name in the header,
 // that renames its file.
 func (w *editorWindow) renamePopover(anchor ui.Element, r navRow) {
-	p := appPalette()
 	asked := func() bool { return r.path != "" && w.nav.renaming == r.path && w.nav.renameInHeader == r.inHeader }
 	renaming := bound(asked, func(open bool) {
 		if !open && asked() {
 			w.nav.renaming = ""
 		}
 	})
-	components.Popover(anchor, renaming, func(panel ui.Element) {
+	namePopover(anchor, renaming, func() string { return "Rename file" }, "File name", &w.nav.renameName, func(name string) {
+		if app := rowEditor(r); app != nil {
+			renameDesign(app.doc, name)
+			r.space.rescanNow()
+		}
+	})
+}
+
+// namePopover is a field below anchor, open while open is, that submits the
+// name typed into it and closes.
+func namePopover(anchor ui.Element, open *ui.Signal[bool], title func() string, label string, name *string, submit func(string)) {
+	p := appPalette()
+	components.Popover(anchor, open, func(panel ui.Element) {
 		observeChanges(panel)
 		panel.Style(style.Width(280), style.Padding(8), style.Gap(6), style.Background(p.raised)).Children(func() {
-			components.Text("Rename file").Style(style.FontSize(11), style.TextColor(p.muted))
-			text := bound(func() string { return w.nav.renameName }, func(v string) { w.nav.renameName = v })
+			ui.Text(title).Style(style.FontSize(11), style.TextColor(p.muted))
+			text := bound(func() string { return *name }, func(v string) { *name = v })
 			ui.TextInput(text).OnSubmit(func() {
-				name := w.nav.renameName
-				renaming.Set(false)
-				if app := rowEditor(r); app != nil {
-					renameDesign(app.doc, name)
-					r.space.rescanNow()
-				}
-			}).Key("rename").Style(style.Width(style.Fill)).Label("File name").AutoFocus()
+				typed := *name
+				open.Set(false)
+				submit(typed)
+			}).Key("name").Style(style.Width(style.Fill)).Label(label).AutoFocus()
 		})
 	})
 }
@@ -251,24 +292,37 @@ func (w *editorWindow) deleteDesignDialog() {
 		if path == "" {
 			return
 		}
-		panel.Style(style.Width(440), style.Padding(28), style.Gap(16), style.Background(p.panel), style.Radius(12))
-		panel.Children(func() {
-			components.Text("Delete "+filepath.Base(path)+"?").Style(style.FontWeight(style.Bold), style.FontSize(20))
+		deleteConfirmation(panel, open, "Delete "+filepath.Base(path)+"?", "Delete file", func() {
 			components.Text("This deletes the file from the project. A final version stays in its version history.").Style(style.TextColor(p.muted), style.FontSize(13))
-			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(10)).Children(func() {
-				components.Button("Cancel", components.ButtonSecondary).OnClick(func() { open.Set(false) })
-				components.Button("Delete file", components.ButtonPrimary).OnClick(func() {
-					open.Set(false)
-					if err := deleteDesignFile(path); err != nil {
-						reportError(err)
-					}
-					for _, s := range w.spaces {
-						s.rescanNow()
-					}
-				})
+		}, func() {
+			if err := deleteDesignFile(path); err != nil {
+				reportError(err)
+			}
+			for _, s := range w.spaces {
+				s.rescanNow()
+			}
+		})
+	})
+}
+
+// deleteConfirmation fills a dialog's panel: title, what body says, then
+// Cancel and the button, returned, that does it.
+func deleteConfirmation(panel ui.Element, open *ui.Signal[bool], title, action string, body, confirm func()) ui.Element {
+	var button ui.Element
+	p := appPalette()
+	panel.Style(style.Width(440), style.Padding(28), style.Gap(16), style.Background(p.panel), style.Radius(12))
+	panel.Children(func() {
+		components.Text(title).Style(style.FontWeight(style.Bold), style.FontSize(20))
+		body()
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(10)).Children(func() {
+			components.Button("Cancel", components.ButtonSecondary).OnClick(func() { open.Set(false) })
+			button = components.Button(action, components.ButtonPrimary).OnClick(func() {
+				open.Set(false)
+				confirm()
 			})
 		})
 	})
+	return button
 }
 
 // deleteDesignFile deletes a design's file as the agent's delete_design tool

@@ -55,8 +55,23 @@ const scanInterval = 2 * time.Second
 func (s *workspace) watch(win *mygo.Window) {
 	s.stop, s.rescan = make(chan struct{}), make(chan struct{}, 1)
 	go watchProject(s.key, s.stop, s.rescan, func(scan projectScan) {
-		update(win, func() { s.scan = scan })
+		update(win, func() { s.publish(scan) })
 	})
+}
+
+// publish takes a new reading of the project, unfolding the folders designs
+// have arrived in.
+func (s *workspace) publish(scan projectScan) {
+	var folded []string
+	for _, key := range arrivedRows(s.key, s.scan, scan) {
+		if !rowExpanded(key, false) {
+			folded = append(folded, key)
+		}
+	}
+	if len(folded) > 0 {
+		setRowsExpanded(true, folded...)
+	}
+	s.scan = scan
 }
 
 func (s *workspace) unwatch() {

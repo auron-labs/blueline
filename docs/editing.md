@@ -145,8 +145,10 @@ Blueline works in one window. The sidebar down its left edge holds **Home**, the
 
 - Choose a design to show it, or press ⌘1–⌘9 to show that project's last design. Each project keeps its own Agent conversation, and its agent keeps working while another project is shown.
 - A project's row shows its git branch, a spinner while its agent is working and a dot when the agent has replied since you last looked. A folded project also shows whether a design has unsaved changes.
-- Choose a project or folder to fold or unfold it.
-- Right-click a project, or choose **…** on its row, to create, open or import a design, create a design system, open its libraries or settings, show its folder, copy its path, or close the project or the others.
+- Choose a project or folder to fold or unfold it. A folder also unfolds when a design is moved or created into it.
+- Click **Search** at the top of the sidebar, or press ⌘K, and type part of a name to list the matching designs of every open project, under their folders. Use the arrow keys and Enter to open one. Escape clears the search and folds the tree as it was.
+- Right-click a project, or choose **…** on its row, to create, open or import a design, create a folder or a design system, open its libraries or settings, show its folder, copy its path, or close the project or the others.
+- Right-click a folder to create a design (⌘N) or a folder (⇧⌘N) in it, rename it, show it in the file manager or delete it. Deleting asks first, and names the designs outside the folder that use a design system or images in it. Each design in the folder keeps a final version in its version history.
 - Right-click a design to rename, move or delete its file, show it, copy its path, import into the design shown, or close it. Double-clicking a design renames its file.
 - **Home** at the top of the sidebar, or **Window > Home** (⇧⌘D), shows Home in the same window. It lists the projects you have opened before, those in the sidebar first, and the component libraries. Choose a project to show it.
 - Opening a design from another project adds that project to the sidebar. A project stays there until you close it from its menu.

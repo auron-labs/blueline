@@ -294,3 +294,26 @@ func TestMovingADesignToAnotherFolderKeepsItsReferences(t *testing.T) {
 		t.Fatalf("imports %v", load(t, design).Imports)
 	}
 }
+
+func TestFolderDependentsAreTheDesignsOutsideThatUseIt(t *testing.T) {
+	p := registered(t)
+	system, err := ble.NewDesignSystem("Kit").Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeAt(t, p, "brand/Kit.lib.ble", string(system))
+	writeAt(t, p, "Imports.ble", `{"version":"1","imports":{"system":"brand/Kit.lib.ble"},"children":[]}`)
+	writeAt(t, p, "web/Pictures.ble", imageDesign("../brand/assets/logo.png"))
+	// Neither of these loses anything.
+	writeAt(t, p, "web/Own.ble", imageDesign("assets/brand.png"))
+	writeAt(t, p, "brand/Inside.ble", imageDesign("assets/logo.png"))
+
+	got, err := FolderDependents(p, "brand")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(got)
+	if want := []string{"Imports.ble", "web/Pictures.ble"}; !slices.Equal(got, want) {
+		t.Fatalf("dependents %v, want %v", got, want)
+	}
+}

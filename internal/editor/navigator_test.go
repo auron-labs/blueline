@@ -73,7 +73,7 @@ func TestNavigatorRowsMirrorTheProjectFolder(t *testing.T) {
 	}
 
 	want := []string{"project 0 shop", "system 1 Brand", "folder 1 mobile (3)", "folder 1 web (1)", "design 1 Zebra open", "gap 0 "}
-	if got := rowOutline(navigatorRows(w.spaces, expanded)); !slices.Equal(got, want) {
+	if got := rowOutline(navigatorRows(w.spaces, expanded, "")); !slices.Equal(got, want) {
 		t.Fatalf("folded folders:\n%q\nwant\n%q", got, want)
 	}
 
@@ -81,12 +81,12 @@ func TestNavigatorRowsMirrorTheProjectFolder(t *testing.T) {
 		opened[key] = true
 	}
 	want = []string{"project 0 shop", "system 1 Brand", "folder 1 mobile (3)", "folder 2 flows (1)", "design 2 Home", "design 2 New open", "folder 1 web (1)", "design 1 Zebra open", "gap 0 "}
-	if got := rowOutline(navigatorRows(w.spaces, expanded)); !slices.Equal(got, want) {
+	if got := rowOutline(navigatorRows(w.spaces, expanded, "")); !slices.Equal(got, want) {
 		t.Fatalf("revealing a design:\n%q\nwant\n%q", got, want)
 	}
 
 	opened[s.key] = false
-	if got := rowOutline(navigatorRows(w.spaces, expanded)); !slices.Equal(got, []string{"project 0 shop"}) {
+	if got := rowOutline(navigatorRows(w.spaces, expanded, "")); !slices.Equal(got, []string{"project 0 shop"}) {
 		t.Fatalf("a folded project shows %q", got)
 	}
 }

@@ -232,12 +232,28 @@ func roleItem(role mygo.MenuRole, id string) *mygo.MenuItem {
 	return &mygo.MenuItem{Role: role, Accelerator: appPrefs.Shortcuts[id]}
 }
 
-// fileMenu is mygo's File menu for documents, with Close closing the design
-// shown rather than its project's window.
+// newItem is File > New, in place of mygo's: in the app window it makes the
+// design in the current project folder.
+func newItem() *mygo.MenuItem {
+	return &mygo.MenuItem{Label: "New", Accelerator: "CmdOrCtrl+N", Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+		if appWindow != nil && appWindow.win == win {
+			update(win, appWindow.newDesign)
+			return
+		}
+		go func() {
+			defer errorreport.RecoverAndRepanicWithTags("newItem", "editor")
+			docs.New()
+		}()
+	}}
+}
+
+// fileMenu is mygo's File menu for documents, with New making designs in the
+// current project folder and Close closing the design shown rather than its
+// project's window.
 func fileMenu() []*mygo.MenuItem {
 	if runtime.GOOS == "darwin" {
 		return []*mygo.MenuItem{
-			{Role: mygo.RoleNew},
+			newItem(),
 			{Role: mygo.RoleOpen},
 			{Role: mygo.RoleOpenRecent},
 			{Type: mygo.MenuItemSeparator},
@@ -250,7 +266,7 @@ func fileMenu() []*mygo.MenuItem {
 		}
 	}
 	return []*mygo.MenuItem{
-		{Role: mygo.RoleNew},
+		newItem(),
 		{Role: mygo.RoleOpen},
 		{Role: mygo.RoleOpenRecent},
 		{Type: mygo.MenuItemSeparator},

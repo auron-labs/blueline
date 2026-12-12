@@ -106,9 +106,11 @@ type fixedShortcut struct {
 }
 
 var fixedShortcuts = func() []fixedShortcut {
-	fixed := make([]fixedShortcut, 0, 10+len(projectKeys))
+	fixed := make([]fixedShortcut, 0, 12+len(projectKeys))
 	fixed = append(fixed,
 		fixedShortcut{cmdKey(ui.KeyN), "New design"},
+		fixedShortcut{cmdShiftKey(ui.KeyN), "New folder"},
+		fixedShortcut{cmdKey(ui.KeyK), "Search designs"},
 		fixedShortcut{cmdKey(ui.KeyO), "Open"},
 		fixedShortcut{cmdKey(ui.KeyS), "Save"},
 		fixedShortcut{cmdShiftKey(ui.KeyS), "Save as"},

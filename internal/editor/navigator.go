@@ -6,6 +6,7 @@ package editor
 import (
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -26,7 +27,30 @@ type navigatorState struct {
 	renameInHeader bool
 	deleting       string // file of the design the delete confirmation is about
 	reveal         string // key of the row the tree is to scroll into view
+	query          string // what the search field holds
+	cursor         string // key of the search result the arrows chose
+	focused        string // key of the row last used, until something else is
+	focusedOn      windowPage
+	folderName     string // what the folder name field holds
+	// searchFocus is set to give the search field the keyboard.
+	searchFocus *ui.Signal[bool]
+	// naming is the folder name field that is open, below the row at key: it
+	// renames that row's folder, or makes one inside it.
+	naming struct {
+		key    string
+		create bool
+	}
+	// deletingFolder is the folder the delete confirmation is about, space
+	// nil while none is.
+	deletingFolder struct {
+		space      *workspace
+		folder     string
+		dependents []string // the designs deleting it would break
+	}
 }
+
+// search is the query the tree is filtered by.
+func (n *navigatorState) search() string { return strings.TrimSpace(n.query) }
 
 func navigatorShown() bool { return !appPrefs.NavigatorCollapsed }
 
@@ -62,6 +86,7 @@ func (w *editorWindow) revealInSidebar(keys ...string) {
 		setNavigatorShown(true)
 	}
 	setRowsExpanded(true, keys...)
+	w.nav.query = "" // the search may be hiding the row
 	w.nav.reveal = keys[len(keys)-1]
 	changed()
 }
@@ -116,13 +141,28 @@ func navLink(icon *ui.SVG, label string, selected func() bool, open func()) {
 // navigator is the sidebar.
 func (w *editorWindow) navigator() {
 	p := appPalette()
-	ui.Column().Label("Sidebar").Style(style.Width(live(func() float32 { return navigatorSize.width(appPrefs.NavigatorWidth) })), style.Height(style.Fill), style.MinWidth(navigatorSize.min), style.Background(p.bg), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border)).Children(func() {
+	rows := ui.NewMemoFunc(live(func() []navRow { return navigatorRows(w.spaces, rowExpanded, w.nav.search()) }), slices.Equal[[]navRow])
+	cursor := ui.NewMemo(live(func() string {
+		if w.nav.search() == "" {
+			return ""
+		}
+		return searchCursor(rows.Get(), w.nav.cursor, w.editor())
+	}))
+	column := ui.Column().Label("Sidebar").Style(style.Width(live(func() float32 { return navigatorSize.width(appPrefs.NavigatorWidth) })), style.Height(style.Fill), style.MinWidth(navigatorSize.min), style.Background(p.bg), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border))
+	column.OnKey(func(k ui.KeyEvent) bool {
+		if k.Key != ui.KeyEscape || k.Mods != 0 || w.nav.query == "" {
+			return false
+		}
+		w.clearSearch()
+		return true
+	})
+	column.Children(func() {
 		resizeHandle("navigator-resize", "Resize sidebar", navigatorSize, &appPrefs.NavigatorWidth, true, nil)
 		ui.Row().Style(style.Width(style.Fill), style.Height(titleBarHeight), style.NoShrink(true), style.Padding(0, 8, 0, 12), style.Align(style.Center)).DragWindow().Children(func() {
 			ui.Spacer().Style(style.Grow(1), style.Height(style.Fill)).DragWindow()
 			navButton(lucide.PanelLeft(), "Hide sidebar", 28).OnClick(func() { setNavigatorShown(false) })
 		})
-		navigatorSearch()
+		w.navigatorSearch(rows, cursor)
 		ui.Column().Style(style.Width(style.Fill), style.Padding(8, 8, 0)).Children(func() {
 			navLink(lucide.House(), "Home", func() bool { return w.editor() == nil && !w.settings }, w.showHome)
 			ui.Row().Style(style.Width(style.Fill), style.Height(navRowHeight), style.Margin(16, 0, 2), style.Padding(0, 8), style.Align(style.Center)).Children(func() {
@@ -133,29 +173,81 @@ func (w *editorWindow) navigator() {
 				}
 			})
 		})
-		w.navigatorTree()
+		w.navigatorTree(rows, cursor)
 		ui.Column().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(8), style.BorderWidth(1, 0, 0, 0), style.BorderColor(p.border)).Children(func() {
 			navLink(lucide.Settings(), "Settings", func() bool { return w.editor() == nil && w.settings }, w.showSettings)
 		})
 	})
 }
 
-func navigatorSearch() {
+// clearSearch empties the search field, which shows the tree as it was.
+func (w *editorWindow) clearSearch() {
+	w.nav.query, w.nav.cursor = "", ""
+	changed()
+}
+
+// navigatorSearch is the field that filters the tree. The arrows move among
+// the results, Enter shows the one they are on and Escape clears it.
+func (w *editorWindow) navigatorSearch(rows *ui.Memo[[]navRow], cursor *ui.Memo[string]) {
 	p := appPalette()
+	searching := live(func() bool { return w.nav.search() != "" })
 	ui.Column().Style(style.Width(style.Fill), style.Padding(4, 8)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Padding(0, 8), style.Gap(8), style.Align(style.Center), style.Radius(6), style.Background(p.raised)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Padding(0, 8), style.Gap(8), style.Align(style.Center), style.Radius(6), style.Background(p.raised),
+			style.BorderWidth(1), style.BorderColor(p.raised), style.FocusWithin(style.BorderColor(p.accent))).Children(func() {
 			navIcon(lucide.Search(), 14)
-			components.Text("Search").Style(style.FontSize(13), style.TextColor(p.tertiary), style.Grow(1))
-			navCaption(shortcutHint() + "K")
+			text := bound(func() string { return w.nav.query }, func(v string) { w.nav.query, w.nav.cursor = v, "" })
+			field := ui.TextInputBase(text).Placeholder("Search")
+			field.Style(style.FontSize(13), style.Grow(1), style.MinWidth(0)).Label("Search designs").FocusBind(w.nav.searchFocus, true)
+			field.OnTextKey(func(k ui.TextKey) bool {
+				var by int
+				switch {
+				case k.Mods != 0 || !searching():
+					return false
+				case k.Key == ui.KeyDown:
+					by = 1
+				case k.Key == ui.KeyUp:
+					by = -1
+				default:
+					return false
+				}
+				w.nav.cursor = stepCursor(rows.Peek(), cursor.Peek(), by)
+				w.nav.reveal = w.nav.cursor
+				changed()
+				return true
+			})
+			field.OnSubmit(func() {
+				key := cursor.Peek()
+				if i := slices.IndexFunc(rows.Peek(), func(r navRow) bool { return r.key == key }); i >= 0 {
+					r := rows.Peek()[i]
+					w.showDesign(r.space, r.app, r.path)
+					changed()
+				}
+			})
+			ui.Show(searching, func() {
+				ui.Text(live(func() string { return matchCount(rows.Get()) })).Style(style.FontSize(12), style.TextColor(p.tertiary), style.NoShrink(true))
+			}, func() { navCaption(shortcutHint() + "K") })
 		})
 	})
 }
 
+// matchCount says how many designs and design systems rows list.
+func matchCount(rows []navRow) string {
+	n := 0
+	for _, r := range rows {
+		if r.isDesign() {
+			n++
+		}
+	}
+	if n == 1 {
+		return "1 design"
+	}
+	return strconv.Itoa(n) + " designs"
+}
+
 // navigatorTree is the projects and their designs. Only the rows in view are
 // built.
-func (w *editorWindow) navigatorTree() {
-	rows := ui.NewMemoFunc(live(func() []navRow { return navigatorRows(w.spaces, rowExpanded) }), slices.Equal[[]navRow])
-	list := ui.List(rows, func(r navRow) string { return r.key }, func(r navRow, _ ui.ListRow) { w.navigatorRow(r) }).
+func (w *editorWindow) navigatorTree(rows *ui.Memo[[]navRow], cursor *ui.Memo[string]) {
+	list := ui.List(rows, func(r navRow) string { return r.key }, func(r navRow, _ ui.ListRow) { w.navigatorRow(r, cursor) }).
 		Label("Projects").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(0, 8, 8), style.Gap(2))
 	ui.Watch(live(func() string { return w.nav.reveal }), func(key, _ string) {
 		if key == "" {
@@ -186,18 +278,18 @@ func (w *editorWindow) navigatorTree() {
 	})
 }
 
-func (w *editorWindow) navigatorRow(r navRow) {
+func (w *editorWindow) navigatorRow(r navRow, cursor *ui.Memo[string]) {
 	switch r.kind {
 	case navProject:
 		w.navigatorProjectRow(r)
 	case navFolder:
-		navigatorFolderRow(r)
+		w.navigatorFolderRow(r)
 	case navGap:
 		ui.Box().Style(style.Width(style.Fill), style.Height(8))
 	case navNote:
 		components.Text(r.name).Tooltip(r.name).Style(style.Width(style.Fill), style.Padding(4, 8, 4, 28), style.FontSize(12), style.TextColor(appPalette().tertiary), style.SingleLine(true))
 	case navDesign, navSystem:
-		w.navigatorDesignRow(r)
+		w.navigatorDesignRow(r, cursor)
 	}
 }
 
@@ -217,14 +309,49 @@ func navIndent(depth int) {
 	}
 }
 
-func navigatorFolderRow(r navRow) {
+// toggleRow folds or opens a project or folder. A search shows its results
+// unfolded, and leaves what was folded as it was.
+func (w *editorWindow) toggleRow(r navRow) {
+	if w.nav.search() == "" {
+		setRowsExpanded(!r.open, r.key)
+	}
+}
+
+// noteRow remembers the row last used, whose folder takes what ⌘N and ⇧⌘N
+// make while the same view shows.
+func (w *editorWindow) noteRow(key string) {
+	w.nav.focused, w.nav.focusedOn = key, w.page()
+}
+
+// trackFocus notes the row the keyboard focus reaches. A click notes its row
+// itself: folding makes the row anew, which drops the focus without saying so.
+func (w *editorWindow) trackFocus(button ui.Element, key string) {
+	button.OnFocus(func(on bool) {
+		switch {
+		case on:
+			w.noteRow(key)
+		case w.nav.focused == key:
+			w.nav.focused = ""
+		}
+	})
+}
+
+func (w *editorWindow) navigatorFolderRow(r navRow) {
 	p := appPalette()
 	icon := lucide.Folder()
 	if r.open {
 		icon = lucide.FolderOpen()
 	}
-	ui.Row().Style(style.Width(style.Fill)).Group().Children(func() {
-		navRowButton("Folder " + r.name).Expanded(r.open).OnClick(func() { setRowsExpanded(!r.open, r.key) }).Children(func() {
+	row := ui.Row().Style(style.Width(style.Fill)).Group()
+	// Drawn in the window, which shows the item that deletes as one.
+	row.PopoverMenu(func(m *ui.Menu) { w.folderMenu(m, r) })
+	row.Children(func() {
+		button := navRowButton("Folder " + r.name).Expanded(r.open).OnClick(func() {
+			w.noteRow(r.key)
+			w.toggleRow(r)
+		})
+		w.trackFocus(button, r.key)
+		button.Children(func() {
 			navContent(func() {
 				navIndent(r.depth)
 				navChevron(r.open)
@@ -233,14 +360,21 @@ func navigatorFolderRow(r navRow) {
 				navCaption(strconv.Itoa(r.count))
 			})
 		})
+		w.folderNamePopover(button, r)
 	})
 }
 
 // navigatorDesignRow is a design or design system. Clicking it shows it,
 // opening it when it is not; double-clicking it renames its file.
-func (w *editorWindow) navigatorDesignRow(r navRow) {
+func (w *editorWindow) navigatorDesignRow(r navRow, cursor *ui.Memo[string]) {
 	p := appPalette()
-	selected := live(func() bool { return r.app != nil && w.editor() == r.app })
+	// While searching, the row raised is the one Enter shows.
+	selected := live(func() bool {
+		if w.nav.search() != "" {
+			return cursor.Get() == r.key
+		}
+		return r.app != nil && w.editor() == r.app
+	})
 	ink := func() style.Color {
 		if selected() {
 			return p.text
@@ -255,7 +389,12 @@ func (w *editorWindow) navigatorDesignRow(r navRow) {
 	row.ContextMenu(func(m *ui.Menu) { w.designMenu(m, r) })
 	row.Children(func() {
 		button := navRowButton(r.name).Selected(selected).Tooltip(r.path)
-		button.OnClick(func() { w.showDesign(r.space, r.app, r.path) })
+		button.OnClick(func() {
+			w.nav.cursor = r.key
+			w.noteRow(r.key)
+			w.showDesign(r.space, r.app, r.path)
+		})
+		w.trackFocus(button, r.key)
 		button.OnPointer(func(ev ui.PointerEvent) {
 			if ev.Kind == ui.PointerPress && ev.Clicks == 2 {
 				w.startRename(r)
@@ -306,7 +445,12 @@ func (w *editorWindow) navigatorProjectRow(r navRow) {
 	row := ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Group()
 	row.ContextMenu(func(m *ui.Menu) { w.projectMenu(m, s) })
 	row.Children(func() {
-		navRowButton("Project " + r.name).Tooltip(displayProjectPath(s.key)).Expanded(r.open).OnClick(func() { setRowsExpanded(!r.open, r.key) }).Children(func() {
+		button := navRowButton("Project " + r.name).Tooltip(displayProjectPath(s.key)).Expanded(r.open).OnClick(func() {
+			w.noteRow(r.key)
+			w.toggleRow(r)
+		})
+		w.trackFocus(button, r.key)
+		button.Children(func() {
 			navContent(func() {
 				navChevron(r.open)
 				projectAvatar(r.name, 20, 4, 11)
@@ -322,6 +466,7 @@ func (w *editorWindow) navigatorProjectRow(r navRow) {
 				branchChip(s)
 			})
 		})
+		w.folderNamePopover(button, r)
 		navButton(lucide.Ellipsis(), "Project actions", 20).
 			Style(style.Position(style.Absolute), style.Top((navRowHeight-20)/2), style.Right(8), style.Opacity(0), style.GroupHover(style.Opacity(1)), style.FocusVisible(style.Opacity(1))).
 			PopoverMenuButton(func(m *ui.Menu) { w.projectMenu(m, s) })

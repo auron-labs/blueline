@@ -181,8 +181,26 @@ func (w *editorWindow) view() {
 	for i, key := range projectKeys {
 		ui.Shortcut(ui.Cmd, key, act(func() { w.switchToIndex(i) }))
 	}
+	w.nav.searchFocus = ui.NewSignal(false)
+	ui.Shortcut(ui.Cmd, ui.KeyK, act(func() {
+		if !navigatorShown() {
+			setNavigatorShown(true)
+		}
+		w.nav.searchFocus.Set(true)
+	}))
+	ui.Shortcut(ui.Cmd, ui.KeyN, act(w.newDesign))
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyN, act(func() {
+		if s, folder, ok := w.currentFolder(); ok {
+			w.startNewFolder(s, folder)
+		}
+	}))
 	inWindow(func() {
-		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+		// Pressing anything but a row forgets the row new designs went to.
+		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerDown {
+				w.nav.focused = ""
+			}
+		}).Children(func() {
 			ui.Show(live(navigatorShown), w.navigator)
 			ui.Column().Style(style.Grow(1), style.MinWidth(live(w.pageMinWidth)), style.Height(style.Fill)).Children(func() {
 				ui.DynamicOn(live(w.page), func(page windowPage) {
@@ -215,6 +233,7 @@ func (w *editorWindow) pageMinWidth() float32 {
 // dialogs are those the sidebar opens, whatever the window shows.
 func (w *editorWindow) dialogs() {
 	w.deleteDesignDialog()
+	w.deleteFolderDialog()
 	d := w.dash
 	if d == nil {
 		return // a window without Home, as in tests

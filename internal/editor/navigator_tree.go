@@ -37,8 +37,11 @@ type navRow struct {
 	name  string
 	path  string // the file of a design or design system
 	count int    // the designs in a folder, at any depth
-	open  bool   // whether a project or folder shows what it holds
-	app   *editorApp
+	// folder is where new designs go from this row: the folder it names, or
+	// the one its design is in; "" for .blueline itself.
+	folder string
+	open   bool // whether a project or folder shows what it holds
+	app    *editorApp
 	// inHeader tells that the header's name stands in for the row.
 	inHeader bool
 }
@@ -170,20 +173,33 @@ func folderTree(folders []string, entries []navEntry) map[string]*navTreeFolder 
 	return tree
 }
 
+// matchesQuery reports whether a design called name is what the search for
+// query is after. Every name matches the empty query.
+func matchesQuery(name, query string) bool {
+	return strings.Contains(strings.ToLower(name), strings.ToLower(query))
+}
+
+// designRowKey names the row of the design at rel in the project at root.
+func designRowKey(root, rel string) string { return "design:" + root + "\x00" + rel }
+
 // projectRows are the rows below an open project: in each folder its design
-// systems, then its folders, then its designs.
-func (s *workspace) projectRows(expanded func(key string, byDefault bool) bool) []navRow {
+// systems, then its folders, then its designs. A query leaves the designs it
+// matches and, open, the folders they are in.
+func (s *workspace) projectRows(expanded func(key string, byDefault bool) bool, query string) []navRow {
 	tree := folderTree(s.scan.folders, s.entries())
 	var rows []navRow
 	var list func(folder string, depth int)
 	list = func(folder string, depth int) {
 		f := tree[folder]
 		design := func(e navEntry) {
+			if !matchesQuery(e.name, query) {
+				return
+			}
 			kind := navDesign
 			if e.system {
 				kind = navSystem
 			}
-			rows = append(rows, navRow{kind: kind, key: "design:" + s.key + "\x00" + e.rel, space: s, depth: depth, name: e.name, path: e.path, app: e.app})
+			rows = append(rows, navRow{kind: kind, key: designRowKey(s.key, e.rel), space: s, depth: depth, folder: folder, name: e.name, path: e.path, app: e.app})
 		}
 		for _, e := range f.entries {
 			if e.system {
@@ -192,10 +208,14 @@ func (s *workspace) projectRows(expanded func(key string, byDefault bool) bool) 
 		}
 		for _, child := range f.folders {
 			key := folderRowKey(s.key, child)
-			open := expanded(key, false)
-			rows = append(rows, navRow{kind: navFolder, key: key, space: s, depth: depth, name: path.Base(child), count: tree[child].count, open: open})
+			open := query != "" || expanded(key, false)
+			at := len(rows)
+			rows = append(rows, navRow{kind: navFolder, key: key, space: s, depth: depth, folder: child, name: path.Base(child), count: tree[child].count, open: open})
 			if open {
 				list(child, depth+1)
+			}
+			if query != "" && len(rows) == at+1 {
+				rows = rows[:at] // nothing in it matches
 			}
 		}
 		for _, e := range f.entries {
@@ -205,7 +225,7 @@ func (s *workspace) projectRows(expanded func(key string, byDefault bool) bool) 
 		}
 	}
 	list("", 1)
-	if err := s.scan.err; err != nil {
+	if err := s.scan.err; err != nil && query == "" {
 		rows = append(rows, navRow{kind: navNote, key: "note:" + s.key, space: s, depth: 1, name: err.Error()})
 	}
 	return rows
@@ -213,26 +233,107 @@ func (s *workspace) projectRows(expanded func(key string, byDefault bool) bool) 
 
 // navigatorRows are the rows of the whole tree, in the order the projects
 // opened. A project shows its designs unless folded; a folder is folded until
-// opened.
-func navigatorRows(spaces []*workspace, expanded func(key string, byDefault bool) bool) []navRow {
+// opened. A query shows the designs it matches, whatever is folded, and leaves
+// out the projects with none.
+func navigatorRows(spaces []*workspace, expanded func(key string, byDefault bool) bool, query string) []navRow {
 	var rows []navRow
 	for _, s := range spaces {
 		if s.key == "" {
 			for _, app := range s.editors {
-				rows = append(rows, navRow{kind: navDesign, key: fmt.Sprintf("loose:%p", app), space: s, name: s.title(), path: app.doc.Path(), app: app})
+				if matchesQuery(s.title(), query) {
+					rows = append(rows, navRow{kind: navDesign, key: fmt.Sprintf("loose:%p", app), space: s, name: s.title(), path: app.doc.Path(), app: app})
+				}
 			}
 			continue
 		}
-		open := expanded(s.key, true)
-		rows = append(rows, navRow{kind: navProject, key: s.key, space: s, name: s.name, open: open})
-		if !open {
+		open := query != "" || expanded(s.key, true)
+		var below []navRow
+		if open {
+			below = s.projectRows(expanded, query)
+		}
+		if query != "" && len(below) == 0 {
 			continue
 		}
-		if below := s.projectRows(expanded); len(below) > 0 {
+		rows = append(rows, navRow{kind: navProject, key: s.key, space: s, name: s.name, open: open})
+		if len(below) > 0 {
 			rows = append(append(rows, below...), navRow{kind: navGap, key: "gap:" + s.key, space: s})
 		}
 	}
 	return rows
+}
+
+// isDesign reports whether the row is a design or design system.
+func (r navRow) isDesign() bool { return r.kind == navDesign || r.kind == navSystem }
+
+// searchCursor is the key of the result Enter opens: the one the arrows chose,
+// else the design shown, else the first. It is "" when nothing matches.
+func searchCursor(rows []navRow, chosen string, shown *editorApp) string {
+	var first, current string
+	for _, r := range rows {
+		if !r.isDesign() {
+			continue
+		}
+		if r.key == chosen {
+			return chosen
+		}
+		if first == "" {
+			first = r.key
+		}
+		if shown != nil && r.app == shown {
+			current = r.key
+		}
+	}
+	return cmp.Or(current, first)
+}
+
+// stepCursor is the result by places after key, staying within the results.
+func stepCursor(rows []navRow, key string, by int) string {
+	var keys []string
+	for _, r := range rows {
+		if r.isDesign() {
+			keys = append(keys, r.key)
+		}
+	}
+	if len(keys) == 0 {
+		return ""
+	}
+	return keys[max(0, min(len(keys)-1, slices.Index(keys, key)+by))]
+}
+
+// arrivedRows are the folder rows to open so that the designs next has and old
+// lacked, moved or created there, show.
+func arrivedRows(root string, old, next projectScan) []string {
+	if old.designDir == "" || old.err != nil {
+		return nil // nothing to compare with
+	}
+	known := map[string]bool{}
+	for _, d := range old.designs {
+		known[d.RelPath()] = true
+	}
+	// A renamed folder takes its designs along; they have not arrived.
+	lost := slices.ContainsFunc(old.folders, func(f string) bool { return !slices.Contains(next.folders, f) })
+	var keys []string
+	for _, d := range next.designs {
+		if known[d.RelPath()] || lost && !slices.Contains(old.folders, d.Folder) {
+			continue
+		}
+		for folder := d.Folder; folder != ""; folder = parentOf(folder) {
+			keys = append(keys, folderRowKey(root, folder))
+		}
+	}
+	return keys
+}
+
+// folderChain are the rows of the project at root down to folder, the
+// project's first.
+func folderChain(root, folder string) []string {
+	var keys []string
+	for ; folder != ""; folder = parentOf(folder) {
+		keys = append(keys, folderRowKey(root, folder))
+	}
+	keys = append(keys, root)
+	slices.Reverse(keys)
+	return keys
 }
 
 // revealKeys are the rows that must be open for a's design to show.
@@ -240,9 +341,5 @@ func (s *workspace) revealKeys(a *editorApp) []string {
 	if s.key == "" {
 		return nil
 	}
-	keys := []string{s.key}
-	for folder := parentOf(s.designRel(a)); folder != ""; folder = parentOf(folder) {
-		keys = append(keys, folderRowKey(s.key, folder))
-	}
-	return keys
+	return folderChain(s.key, parentOf(s.designRel(a)))
 }

@@ -237,6 +237,47 @@ func FolderDesigns(p Project, folder string) ([]string, error) {
 	return slices.DeleteFunc(files, func(file string) bool { return !strings.HasPrefix(file, dir+string(filepath.Separator)) }), nil
 }
 
+// FolderDependents lists the designs and libraries outside folder that import
+// a design system, or use an image, font or script, inside it, and so would
+// break were it deleted. They are slash-separated paths inside .blueline. A
+// design that does not load is not listed.
+func FolderDependents(p Project, folder string) ([]string, error) {
+	root, dir, err := folderDir(p, folder)
+	if err != nil {
+		return nil, err
+	}
+	files, err := projectDocuments(root)
+	if err != nil {
+		return nil, err
+	}
+	inside := func(file string) bool { return strings.HasPrefix(file, dir+string(filepath.Separator)) }
+	var dependents []string
+	for _, file := range files {
+		if inside(file) {
+			continue
+		}
+		doc, err := parseFile(file)
+		if err != nil {
+			slog.Warn("references not checked in a design that does not load", "path", file, "error", err)
+			continue
+		}
+		uses := false
+		retarget(doc, filepath.Dir(file), filepath.Dir(file), func(target string) (string, bool) {
+			uses = uses || inside(target)
+			return target, false
+		})
+		if !uses {
+			continue
+		}
+		rel, err := filepath.Rel(DesignDir(root), file)
+		if err != nil {
+			return nil, fmt.Errorf("locate %s: %w", file, err)
+		}
+		dependents = append(dependents, filepath.ToSlash(rel))
+	}
+	return dependents, nil
+}
+
 // DeleteFolder removes folder and everything in it. The caller has the
 // person's confirmation.
 func DeleteFolder(p Project, folder string) error {

@@ -112,7 +112,9 @@ Window capture is not available on Linux yet.
 
 | Shortcut | Action |
 | --- | --- |
-| ⌘N | New design |
+| ⌘N | New design in the folder of the focused sidebar row, else of the design shown. Outside every project, a new untitled design |
+| ⇧⌘N | New folder, in the same place |
+| ⌘K | Search designs |
 | ⌘O | Browse for a design to open |
 | ⌘W | Close the design shown |
 | ⇧⌘W | Close the window |
