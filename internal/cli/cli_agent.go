@@ -429,7 +429,7 @@ func runHeadlessAgent(ctx context.Context, f agentFlags, stream *agentStream) (s
 		return "", nil, fail(exitFailed, "%v", err)
 	}
 	summary, runErr := provider.Run(ctx, req)
-	h.EndTurn(token)
+	h.EndTurn(token) //nolint:contextcheck // layout takes no context, and the turn's may already be cancelled
 	// Edits are validated one by one, so what the agent did before stopping is
 	// a valid design; keep it.
 	saveErr := h.SaveChanged()
