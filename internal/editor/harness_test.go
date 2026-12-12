@@ -17,6 +17,7 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 		{"home first run", HarnessHomeFirstRun, []string{"No projects yet", "Add project"}},
 		{"editor", HarnessEditor, []string{"Romlin library", "Layers"}},
 		{"sidebar", HarnessSidebar, []string{"openfactory", "OpenFactory", "Run detail", "feat/sidebar"}},
+		{"command palette", HarnessCommandPalette, []string{"Open projects", "Current", "blueline", "Recent files", "tab to switch"}},
 		{"agent", HarnessAgent, []string{"Agent conversations", "Worked for 48s", "Save", "GPT-6.1-Sol · Default"}},
 		{"agent working", HarnessAgentWorking, []string{"Bind the card fills to palette tokens", "Edited the design 3 times"}},
 		{"agent permission", HarnessAgentPermission, []string{"Needs your OK", "Run rm -rf build", "Allow once", "Deny", "Allow for this turn"}},

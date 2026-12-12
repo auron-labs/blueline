@@ -139,6 +139,15 @@ The new path uses the stroke's width, cap and join. For rectangles it also uses 
 
 Blueline refuses to combine or outline text, icons, frames and layers inside component instances, and shows a message.
 
+### Search projects and files
+
+Press ⌘K (Ctrl+K on Windows and Linux) from any view to search every project on Home, open or not, and the designs and design systems in them.
+
+- Before you type, it lists the projects in the sidebar, with the current one selected, then the files edited most recently.
+- Type part of a name or folder to narrow the list. Press Tab to switch between **All**, **Projects** and **Files**.
+- Use the arrow keys and Enter to open a project or file. A file that is already open is marked **Open**, and Enter shows it.
+- **Open folder…** adds a project that is not listed. Escape closes the search.
+
 ### Projects and the sidebar
 
 Blueline works in one window. The sidebar down its left edge holds **Home**, the open projects and **Settings**. Any number of projects can be open. Under each project are its design systems, folders and designs, as they are in `.blueline`; the tree follows the files as they change. A design outside every project has a row of its own.
@@ -146,7 +155,7 @@ Blueline works in one window. The sidebar down its left edge holds **Home**, the
 - Choose a design to show it, or press ⌘1–⌘9 to show that project's last design. Each project keeps its own Agent conversation, and its agent keeps working while another project is shown.
 - A project's row shows its git branch, a spinner while its agent is working and a dot when the agent has replied since you last looked. A folded project also shows whether a design has unsaved changes.
 - Choose a project or folder to fold or unfold it. A folder also unfolds when a design is moved or created into it.
-- Click **Search** at the top of the sidebar, or press ⌘K, and type part of a name to list the matching designs of every open project, under their folders. Use the arrow keys and Enter to open one. Escape clears the search and folds the tree as it was.
+- Click **Search** at the top of the sidebar and type part of a name to list the matching designs of every open project, under their folders. Use the arrow keys and Enter to open one. Escape clears the search and folds the tree as it was.
 - Right-click a project, or choose **…** on its row, to create, open or import a design, create a folder or a design system, open its libraries or settings, show its folder, copy its path, or close the project or the others.
 - Right-click a folder to create a design (⌘N) or a folder (⇧⌘N) in it, rename it, show it in the file manager or delete it. Deleting asks first, and names the designs outside the folder that use a design system or images in it. Each design in the folder keeps a final version in its version history.
 - Right-click a design to rename, move or delete its file, show it, copy its path, import into the design shown, or close it. Double-clicking a design renames its file.

@@ -173,18 +173,6 @@ func TestNewDesignsStopFollowingARowOnceSomethingElseIsUsed(t *testing.T) {
 	s := scannedSpace(t, w, "mobile/Pay.ble")
 	tt := sidebarTester(w)
 
-	// ⌘K puts the keyboard in the search field, showing a hidden sidebar.
-	setNavigatorShown(false)
-	t.Cleanup(func() { setNavigatorShown(true) })
-	settle(tt)
-	tt.Key(ui.Cmd, ui.KeyK)
-	tt.Advance(200 * time.Millisecond)
-	tt.Type("pay")
-	if w.nav.query != "pay" {
-		t.Fatalf("⌘K then typing searched %q", w.nav.query)
-	}
-	tt.Key(0, ui.KeyEscape)
-
 	// Folding makes the row anew, which drops its focus without saying so.
 	for name, leave := range map[string]func(){
 		"pressing elsewhere": func() { tt.ClickAt(ui.Point{X: 900, Y: 500}) },

@@ -133,15 +133,20 @@ func (d *dashboard) refreshAvailability() {
 		defer errorreport.RecoverAndRepanicWithTags("dashboard.refreshAvailability", "editor")
 		missing, bare := map[string]bool{}, map[string]bool{}
 		for _, p := range snapshot {
-			if info, err := os.Stat(p.Path); err != nil || !info.IsDir() {
-				missing[p.Path] = true
-				continue
-			}
-			info, err := os.Stat(projects.DesignDir(p.Path))
-			bare[p.Path] = err != nil || !info.IsDir()
+			missing[p.Path], bare[p.Path] = projectAvailability(p.Path)
 		}
 		update(d.win, func() { d.unavailable, d.uninitialized = missing, bare })
 	}()
+}
+
+// projectAvailability reports whether the folder of the project at root is
+// missing, or is there without a .blueline folder.
+func projectAvailability(root string) (missing, bare bool) {
+	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+		return true, false
+	}
+	info, err := os.Stat(projects.DesignDir(root))
+	return false, err != nil || !info.IsDir()
 }
 
 // recentProjects orders the projects for Home, the most recently opened
@@ -180,7 +185,6 @@ func (w *editorWindow) homeView() {
 			})
 		})
 	})
-	w.reinitDialog()
 	d.newLibraryDialog()
 	d.deleteLibraryDialog()
 }
@@ -340,15 +344,21 @@ func (w *editorWindow) homeProjectRow(project projects.Project) {
 		})
 	})
 	row.OnClick(func() {
-		switch {
-		case d.unavailable[project.Path]:
-			d.relocateProject(project.Path)
-		case d.uninitialized[project.Path]:
-			d.reinit, d.reinitOpen = project, true
-		default:
-			w.openProject(project)
-		}
+		w.chooseProject(project, d.unavailable[project.Path], d.uninitialized[project.Path])
 	})
+}
+
+// chooseProject opens the project in the sidebar, first asking where its folder
+// went when it is missing, or whether to set it up again when it is bare.
+func (w *editorWindow) chooseProject(project projects.Project, missing, bare bool) {
+	switch {
+	case missing:
+		w.dash.relocateProject(project.Path)
+	case bare:
+		w.dash.reinit, w.dash.reinitOpen = project, true
+	default:
+		w.openProject(project)
+	}
 }
 
 // reinitDialog offers to recreate the .blueline folder a project lost.

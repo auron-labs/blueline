@@ -78,6 +78,8 @@ type editorWindow struct {
 	prefs settingsPage
 	// nav is the sidebar's state that is not saved.
 	nav navigatorState
+	// palette is the command palette.
+	palette paletteState
 }
 
 // appWindow is the window, nil while it is closed. Main thread only.
@@ -181,13 +183,7 @@ func (w *editorWindow) view() {
 	for i, key := range projectKeys {
 		ui.Shortcut(ui.Cmd, key, act(func() { w.switchToIndex(i) }))
 	}
-	w.nav.searchFocus = ui.NewSignal(false)
-	ui.Shortcut(ui.Cmd, ui.KeyK, act(func() {
-		if !navigatorShown() {
-			setNavigatorShown(true)
-		}
-		w.nav.searchFocus.Set(true)
-	}))
+	ui.Shortcut(ui.Cmd, ui.KeyK, act(w.openPalette))
 	ui.Shortcut(ui.Cmd, ui.KeyN, act(w.newDesign))
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyN, act(func() {
 		if s, folder, ok := w.currentFolder(); ok {
@@ -230,8 +226,9 @@ func (w *editorWindow) pageMinWidth() float32 {
 	return sidebarSize.min + narrowCanvasWidth + inspectorSize.min
 }
 
-// dialogs are those the sidebar opens, whatever the window shows.
+// dialogs are those that open whatever the window shows.
 func (w *editorWindow) dialogs() {
+	w.commandPalette()
 	w.deleteDesignDialog()
 	w.deleteFolderDialog()
 	d := w.dash
@@ -240,7 +237,8 @@ func (w *editorWindow) dialogs() {
 	}
 	d.projectSettingsDialog()
 	d.projectLibrariesDialog()
-	d.systemDialog.view(func() { d.systemDialog.create(d.win, w.showCreatedDesign) })
+	w.reinitDialog()
+	d.systemDialog.view(func() { d.systemDialog.create(d.win, w.showDesignFile) })
 }
 
 // titleBarHeight is the height of the title row on Home, of the editor's

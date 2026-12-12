@@ -10,9 +10,10 @@ import (
 // chromePalette is the app's colours, the Blueline design system's tokens:
 // bg is color.surface.page, muted color.text.secondary, tertiary
 // color.text.tertiary, strong color.border.strong and subtle
-// color.accent.subtle, and success, danger and warning color.status.*.
+// color.accent.subtle, accentText color.accent.text, and success, danger and
+// warning color.status.*.
 type chromePalette struct {
-	bg, panel, raised, border, strong, text, muted, tertiary, accent, subtle, success, danger, warning, canvas, selected s.Color
+	bg, panel, raised, border, strong, text, muted, tertiary, accent, subtle, success, danger, warning, canvas, selected, accentText s.Color
 }
 
 // palette holds the chrome's colours as theme tokens: each pair of light and
@@ -26,6 +27,7 @@ var palette = func() chromePalette {
 		tertiary: pair(s.Hex("#6B7280"), s.Hex("#8A8A92")), accent: s.Palette.Accent, canvas: pair(s.Hex("#E5E7EB"), s.Hex("#1A1A1D")),
 		selected: s.Palette.Selection, subtle: pair(s.Hex("#E4EBFF"), s.Hex("#1B2747")), success: pair(s.Hex("#14944F"), s.Hex("#3DD68C")),
 		danger: pair(s.Hex("#D93636"), s.Hex("#FF6B6B")), warning: pair(s.Hex("#B7790F"), s.Hex("#F5B547")),
+		accentText: pair(s.Hex("#2F5FE8"), s.Hex("#6F8DD8")),
 	}
 }()
 

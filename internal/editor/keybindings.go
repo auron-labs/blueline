@@ -110,7 +110,7 @@ var fixedShortcuts = func() []fixedShortcut {
 	fixed = append(fixed,
 		fixedShortcut{cmdKey(ui.KeyN), "New design"},
 		fixedShortcut{cmdShiftKey(ui.KeyN), "New folder"},
-		fixedShortcut{cmdKey(ui.KeyK), "Search designs"},
+		fixedShortcut{cmdKey(ui.KeyK), "Search projects and files"},
 		fixedShortcut{cmdKey(ui.KeyO), "Open"},
 		fixedShortcut{cmdKey(ui.KeyS), "Save"},
 		fixedShortcut{cmdShiftKey(ui.KeyS), "Save as"},

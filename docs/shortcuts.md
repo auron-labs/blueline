@@ -114,7 +114,7 @@ Window capture is not available on Linux yet.
 | --- | --- |
 | ⌘N | New design in the folder of the focused sidebar row, else of the design shown. Outside every project, a new untitled design |
 | ⇧⌘N | New folder, in the same place |
-| ⌘K | Search designs |
+| ⌘K | Search projects and files |
 | ⌘O | Browse for a design to open |
 | ⌘W | Close the design shown |
 | ⇧⌘W | Close the window |

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/auron-labs/mygo"
 )
@@ -17,9 +18,49 @@ import (
 // shown on mobile/Runs with unsaved changes in mobile/Chats, and bustle has an
 // agent turn running.
 func HarnessSidebar(fixtures string) (view func(), cleanup func(), err error) {
-	root, err := os.MkdirTemp("", "blueline-harness-sidebar-")
+	w, _, cleanup, err := newHarnessSidebar(fixtures)
 	if err != nil {
-		return nil, nil, fmt.Errorf("create harness sidebar dir: %w", err)
+		return nil, nil, err
+	}
+	return w.view, cleanup, nil
+}
+
+// HarnessCommandPalette builds the sidebar window with the command palette open
+// over it, its projects on Home along with one that is not in the sidebar. It
+// writes the list of projects, so the config folder must be a throwaway one.
+func HarnessCommandPalette(fixtures string) (view func(), cleanup func(), err error) {
+	w, root, cleanup, err := newHarnessSidebar(fixtures)
+	if err != nil {
+		return nil, nil, err
+	}
+	fail := func(err error) (func(), func(), error) {
+		cleanup()
+		return nil, nil, err
+	}
+	unopened := filepath.Join(root, "blueprint-docs")
+	if err := os.MkdirAll(filepath.Join(unopened, ".blueline", "guides"), 0o750); err != nil {
+		return fail(fmt.Errorf("create harness project: %w", err))
+	}
+	if err := os.WriteFile(filepath.Join(unopened, ".blueline", "guides", "Onboarding.ble"), []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
+		return fail(fmt.Errorf("create harness project: %w", err))
+	}
+	var registered []projects.Project
+	for _, s := range w.spaces {
+		registered = append(registered, projects.Project{Name: s.name, Path: s.key, Opened: time.Now()})
+	}
+	registered = append(registered, projects.Project{Name: "blueprint-docs", Path: unopened, Opened: time.Now().Add(-21 * 24 * time.Hour)})
+	if err := projects.Save(registered); err != nil {
+		return fail(err)
+	}
+	w.openPalette()
+	return w.view, cleanup, nil
+}
+
+// newHarnessSidebar builds the window of HarnessSidebar, its projects in root.
+func newHarnessSidebar(fixtures string) (w *editorWindow, root string, cleanup func(), err error) {
+	root, err = os.MkdirTemp("", "blueline-harness-sidebar-")
+	if err != nil {
+		return nil, "", nil, fmt.Errorf("create harness sidebar dir: %w", err)
 	}
 	cleanups := []func(){func() { _ = os.RemoveAll(root) }}
 	cleanup = func() {
@@ -27,14 +68,14 @@ func HarnessSidebar(fixtures string) (view func(), cleanup func(), err error) {
 			fn()
 		}
 	}
-	fail := func(err error) (func(), func(), error) {
+	fail := func(err error) (*editorWindow, string, func(), error) {
 		cleanup()
-		return nil, nil, err
+		return nil, "", nil, err
 	}
 	root = ble.CanonicalDocumentPath(root)
 	rows := map[string]bool{}
 	appPrefs.NavigatorRows = rows
-	w := &editorWindow{dash: &dashboard{}}
+	w = &editorWindow{dash: &dashboard{}}
 	var shown documentHandle
 	w.shown = func() documentHandle { return shown }
 	for _, project := range []struct {
@@ -99,5 +140,5 @@ func HarnessSidebar(fixtures string) (view func(), cleanup func(), err error) {
 		}
 	}
 	shown = w.spaces[0].last
-	return w.view, cleanup, nil
+	return w, root, cleanup, nil
 }

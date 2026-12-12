@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 type navKind uint8
@@ -52,7 +53,9 @@ type navEntry struct {
 	name   string
 	path   string
 	system bool
-	app    *editorApp // nil while the design is not open
+	// modified is when the file was written, zero for one not listed yet.
+	modified time.Time
+	app      *editorApp // nil while the design is not open
 }
 
 // navTreeFolder is what one folder of a project holds.
@@ -115,11 +118,10 @@ func designTitle(file string) string {
 // entries are the project's designs: those listed on disk, and any open one
 // the list lacks, such as one just created or deleted outside the app.
 func (s *workspace) entries() []navEntry {
-	entries := make([]navEntry, 0, len(s.scan.designs))
+	entries := scanEntries(s.scan.designs)
 	at := map[string]int{}
-	for _, d := range s.scan.designs {
-		at[d.RelPath()] = len(entries)
-		entries = append(entries, navEntry{rel: d.RelPath(), name: d.Name, path: d.Path, system: d.System})
+	for i, e := range entries {
+		at[e.rel] = i
 	}
 	for _, app := range s.editors {
 		rel := s.designRel(app)
@@ -132,6 +134,15 @@ func (s *workspace) entries() []navEntry {
 			rel: rel, name: designTitle(base), path: app.doc.Path(),
 			system: strings.HasSuffix(strings.ToLower(base), ".lib.ble"), app: app,
 		})
+	}
+	return entries
+}
+
+// scanEntries are the designs listed on disk.
+func scanEntries(designs []projects.Design) []navEntry {
+	entries := make([]navEntry, 0, len(designs))
+	for _, d := range designs {
+		entries = append(entries, navEntry{rel: d.RelPath(), name: d.Name, path: d.Path, system: d.System, modified: d.Modified})
 	}
 	return entries
 }
@@ -294,6 +305,12 @@ func stepCursor(rows []navRow, key string, by int) string {
 			keys = append(keys, r.key)
 		}
 	}
+	return stepKey(keys, key, by)
+}
+
+// stepKey is the key by places after key, staying within keys; "" when there
+// are none.
+func stepKey(keys []string, key string, by int) string {
 	if len(keys) == 0 {
 		return ""
 	}

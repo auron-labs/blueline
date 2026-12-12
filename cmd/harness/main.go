@@ -47,6 +47,7 @@ func main() {
 		sized("Inspector project", 1600, 900, editor.HarnessInspector("project")),
 		sized("Inspector settings", 1600, 900, editor.HarnessInspector("settings")),
 		sized("Sidebar", 1440, 900, editor.HarnessSidebar),
+		sized("Command palette", 1440, 900, editor.HarnessCommandPalette),
 		sized("Browser open", 1440, 900, editor.HarnessBrowser(true)),
 		sized("Browser closed", 1440, 900, editor.HarnessBrowser(false)),
 		{Name: "Settings page", Width: 1440, Height: 900, Factory: editor.HarnessSettings},

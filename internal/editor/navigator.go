@@ -32,8 +32,6 @@ type navigatorState struct {
 	focused        string // key of the row last used, until something else is
 	focusedOn      windowPage
 	folderName     string // what the folder name field holds
-	// searchFocus is set to give the search field the keyboard.
-	searchFocus *ui.Signal[bool]
 	// naming is the folder name field that is open, below the row at key: it
 	// renames that row's folder, or makes one inside it.
 	naming struct {
@@ -197,7 +195,7 @@ func (w *editorWindow) navigatorSearch(rows *ui.Memo[[]navRow], cursor *ui.Memo[
 			navIcon(lucide.Search(), 14)
 			text := bound(func() string { return w.nav.query }, func(v string) { w.nav.query, w.nav.cursor = v, "" })
 			field := ui.TextInputBase(text).Placeholder("Search")
-			field.Style(style.FontSize(13), style.Grow(1), style.MinWidth(0)).Label("Search designs").FocusBind(w.nav.searchFocus, true)
+			field.Style(style.FontSize(13), style.Grow(1), style.MinWidth(0)).Label("Search designs")
 			field.OnTextKey(func(k ui.TextKey) bool {
 				var by int
 				switch {
@@ -476,13 +474,21 @@ func (w *editorWindow) navigatorProjectRow(r navRow) {
 // branchChip names the branch checked out in the project's repository, and
 // keeps the menu's room while the project has none.
 func branchChip(s *workspace) {
-	p := appPalette()
 	ui.Show(live(func() bool { return s.scan.branch != "" }), func() {
-		ui.Row().Style(style.Padding(2, 6), style.Gap(4), style.Align(style.Center), style.Radius(4), style.BorderWidth(1), style.BorderColor(p.strong), style.MaxWidth(128), style.MinWidth(32), style.Shrink(4), style.Overflow(style.Clip), style.GroupHover(style.Opacity(0))).Children(func() {
-			navIcon(lucide.GitBranch(), 12)
-			ui.Text(live(func() string { return s.scan.branch })).Style(style.Font(monoFont), style.FontSize(11), style.TextColor(p.tertiary), style.SingleLine(true), style.MinWidth(0))
-		})
+		branchLabel(live(func() string { return s.scan.branch })).
+			Style(style.MaxWidth(128), style.MinWidth(32), style.Shrink(4), style.Overflow(style.Clip), style.GroupHover(style.Opacity(0)))
 	}, func() {
 		ui.Box().Style(style.Width(20), style.NoShrink(true))
 	})
+}
+
+// branchLabel is a branch in its outlined chip.
+func branchLabel(branch func() string) ui.Element {
+	p := appPalette()
+	chip := ui.Row().Style(style.Padding(2, 6), style.Gap(4), style.Align(style.Center), style.Radius(4), style.BorderWidth(1), style.BorderColor(p.strong))
+	chip.Children(func() {
+		navIcon(lucide.GitBranch(), 12)
+		ui.Text(branch).Style(style.Font(monoFont), style.FontSize(11), style.TextColor(p.tertiary), style.SingleLine(true), style.MinWidth(0))
+	})
+	return chip
 }

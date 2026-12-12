@@ -33,11 +33,15 @@ func (w *editorWindow) showDesign(s *workspace, app *editorApp, path string) {
 	w.leaveHome()
 }
 
-// showCreatedDesign opens a design just made and shows it.
-func (w *editorWindow) showCreatedDesign(path string) {
+// showDesignFile opens the design at path, of any project, and shows it.
+func (w *editorWindow) showDesignFile(path string) {
 	if _, err := openProjectDesign(path); err != nil {
 		reportError(err)
 		return
+	}
+	// Its project's agent reply, if any, is now in view.
+	if s := w.active(); s != nil {
+		s.unseenReply = false
 	}
 	w.leaveHome()
 }
