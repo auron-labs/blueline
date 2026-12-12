@@ -72,23 +72,35 @@ func (p *agentPanel) laneState(call *agent.Call, running bool) laneState {
 	return laneRunning
 }
 
-// waitingFor names what a request asks to do.
-func waitingFor(request agent.Permission) string {
-	target, _, _ := strings.Cut(request.Detail, "\n")
-	verb := ""
+// requestedAction is what a request asks to do and what to, as "edit
+// App.lib.ble", or empty when it does not say both. A request of no known kind
+// of action may run anything, whatever its Kind claims.
+func requestedAction(request agent.Permission) string {
+	if !request.ForTurn || request.Detail == "" {
+		return ""
+	}
+	target, _, more := strings.Cut(request.Detail, "\n")
+	var action string
 	switch request.Kind {
-	case "edit", "delete", "read":
-		verb = request.Kind
-		if target != "" {
-			target = filepath.Base(target)
-		}
+	case "edit", "delete", "read", "move":
+		action = request.Kind + " " + filepath.Base(target)
 	case "execute":
-		verb = "run"
+		action = "run " + target
+	default:
+		return ""
 	}
-	if verb == "" || target == "" {
-		return "Waiting for permission: " + request.Title
+	if more {
+		action += " …"
 	}
-	return "Waiting for permission to " + verb + " " + target
+	return action
+}
+
+// waitingFor names what a sub-agent waits for permission to do.
+func waitingFor(request agent.Permission) string {
+	if action := requestedAction(request); action != "" {
+		return "Waiting for permission to " + action
+	}
+	return "Waiting for permission: " + request.Title
 }
 
 // agentSubagents is the card of a turn's sub-agents: how many stand where,

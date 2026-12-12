@@ -18,17 +18,22 @@ const (
 	Deny Decision = iota
 	// AllowOnce permits this one action.
 	AllowOnce
-	// AllowAlways permits the rest of the turn.
-	AllowAlways
+	// AllowTurn permits this action and the turn's later requests of the same
+	// kind. Providers are only ever told to allow this one: Blueline remembers
+	// the rest itself, so that nothing is remembered beyond the turn.
+	AllowTurn
 )
 
 // Permission describes what an agent wants to do.
 type Permission struct {
-	Title     string // what the agent wants to do, for example "Run a command"
-	Kind      string // the tool kind: execute, edit, delete, ...
-	Detail    string // the command or file path
-	CanAlways bool   // an allow can be remembered for the rest of the turn
-	Parent    string // ID of the sub-agent call that asks, if a sub-agent does
+	Title  string // what the agent wants to do, for example "Run a command"
+	Kind   string // the tool kind: execute, edit, delete, ...
+	Detail string // the command or file path
+	// ForTurn reports that Title names one kind of action, so an allow can
+	// cover the turn's later requests with the same Kind and Title.
+	ForTurn bool
+	CallID  string // ID of the tool call that asks, when it comes from one
+	Parent  string // ID of the sub-agent call that asks, if a sub-agent does
 }
 
 // Permit asks the user to decide on a permission request.
@@ -60,26 +65,29 @@ func (c *agentACPClient) RequestPermission(_ context.Context, req acp.RequestPer
 	if permit == nil {
 		return cancelled, nil
 	}
+	decline := func() (acp.RequestPermissionResponse, error) {
+		// Declining lets the agent carry on and report it; cancelling would end its turn.
+		if response, ok := selected(acp.PermissionOptionKindRejectOnce, acp.PermissionOptionKindRejectAlways); ok {
+			return response, nil
+		}
+		return cancelled, nil
+	}
+	// Only a one-off allow is ever sent: the agent's session outlives the turn,
+	// and so would anything it remembered. Without one there is nothing to ask.
+	allow, ok := selected(acp.PermissionOptionKindAllowOnce)
+	if !ok {
+		slog.Warn("agent permission declined: no one-off allow offered", "permission", applog.JSON{V: req})
+		return decline()
+	}
 	permission := describePermission(req)
 	decision, err := permit(ctx, permission) //nolint:contextcheck // the turn context governs; the ACP request ctx is not used here
 	if err != nil {
 		return cancelled, nil //nolint:nilerr // a failed prompt cancels the request without failing the turn
 	}
-	var response acp.RequestPermissionResponse
-	var ok bool
-	switch decision { //nolint:exhaustive // Deny and anything else decline
-	case AllowAlways:
-		response, ok = selected(acp.PermissionOptionKindAllowAlways, acp.PermissionOptionKindAllowOnce)
-	case AllowOnce:
-		response, ok = selected(acp.PermissionOptionKindAllowOnce, acp.PermissionOptionKindAllowAlways)
-	default:
-		// Declining lets the agent carry on and report it; cancelling would end its turn.
-		response, ok = selected(acp.PermissionOptionKindRejectOnce, acp.PermissionOptionKindRejectAlways)
+	if decision == AllowOnce || decision == AllowTurn {
+		return allow, nil
 	}
-	if !ok {
-		return cancelled, nil
-	}
-	return response, nil
+	return decline()
 }
 
 // bluelineToolName returns the Blueline tool a call names, or "" when it is not
@@ -108,35 +116,69 @@ func bluelineToolName(call acp.ToolCallUpdate, served []string) string {
 	return ""
 }
 
+// actionTitles name the kinds of action an allow can cover for a turn. The
+// protocol's other kinds (think, switch_mode, other) say too little about what
+// a later request of the same kind would do, so each is asked about.
+var actionTitles = map[acp.ToolKind]string{
+	acp.ToolKindExecute: "Run a command",
+	acp.ToolKindEdit:    "Edit a file",
+	acp.ToolKindDelete:  "Delete a file",
+	acp.ToolKindMove:    "Move a file",
+	acp.ToolKindRead:    "Read a file",
+	acp.ToolKindSearch:  "Search files",
+	acp.ToolKindFetch:   "Access the web",
+}
+
 func describePermission(req acp.RequestPermissionRequest) Permission {
 	call := req.ToolCall
-	p := Permission{Title: "Tool call"}
+	p := Permission{Title: "Tool call", CallID: string(call.ToolCallId), Parent: claudeMeta(call.Meta).ParentToolUseID}
 	switch {
 	case call.Title != nil && strings.TrimSpace(*call.Title) != "":
 		p.Title = strings.TrimSpace(*call.Title)
 	case call.Name != nil:
 		p.Title = readableTool(*call.Name)
 	}
-	if call.Kind != nil {
-		p.Kind = string(*call.Kind)
-	}
 	p.Detail = permissionDetail(call)
-	p.Parent = claudeMeta(call.Meta).ParentToolUseID
-	for _, option := range req.Options {
-		if option.Kind == acp.PermissionOptionKindAllowAlways {
-			p.CanAlways = true
-		}
+	if call.Kind == nil {
+		return p
 	}
+	p.Kind = string(*call.Kind)
+	// Some agents report a shell command that looks like a read or a search as
+	// one. It is shown under the agent's own title and asked about every time.
+	title, known := actionTitles[*call.Kind]
+	if !known || *call.Kind != acp.ToolKindExecute && runsCommand(call) {
+		return p
+	}
+	// The kind's title replaces the agent's, which may be all that shows the
+	// command, or where a file moves.
+	switch {
+	case p.Detail == "":
+		p.Detail = p.Title
+	case p.Title == "Tool call" || strings.Contains(p.Detail, p.Title):
+	case *call.Kind == acp.ToolKindExecute && !runsCommand(call):
+		p.Detail = p.Title + "\n" + p.Detail
+	case *call.Kind == acp.ToolKindMove:
+		p.Detail += "\n" + p.Title
+	}
+	p.Title, p.ForTurn = title, true
 	return p
 }
 
+// runsCommand reports whether the call's arguments carry a command.
+func runsCommand(call acp.ToolCallUpdate) bool {
+	input, _ := call.RawInput.(map[string]any)
+	return input["command"] != nil || input["cmd"] != nil
+}
+
+// permissionDetail is the command or the files the call acts on. It is never
+// cut short: the person allows all of it.
 func permissionDetail(call acp.ToolCallUpdate) string {
 	if input, ok := call.RawInput.(map[string]any); ok {
-		for _, key := range []string{"command", "cmd", "file_path", "filePath", "path"} {
+		for _, key := range []string{"command", "cmd", "file_path", "filePath", "path", "url"} {
 			switch value := input[key].(type) {
 			case string:
 				if strings.TrimSpace(value) != "" {
-					return clip(value)
+					return strings.TrimSpace(value)
 				}
 			case []any:
 				parts := make([]string, 0, len(value))
@@ -146,20 +188,24 @@ func permissionDetail(call acp.ToolCallUpdate) string {
 					}
 				}
 				if len(parts) > 0 {
-					return clip(strings.Join(parts, " "))
+					return strings.TrimSpace(strings.Join(parts, " "))
 				}
 			}
 		}
 	}
-	for _, location := range call.Locations {
-		if location.Path != "" {
-			return location.Path
+	var paths []string
+	add := func(path string) {
+		if path != "" && !slices.Contains(paths, path) {
+			paths = append(paths, path)
 		}
+	}
+	for _, location := range call.Locations {
+		add(location.Path)
 	}
 	for _, content := range call.Content {
-		if content.Diff != nil && content.Diff.Path != "" {
-			return content.Diff.Path
+		if content.Diff != nil {
+			add(content.Diff.Path)
 		}
 	}
-	return ""
+	return strings.Join(paths, "\n")
 }

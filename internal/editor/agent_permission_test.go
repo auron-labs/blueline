@@ -5,6 +5,7 @@ import (
 	"blueline/internal/ble"
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,23 +47,28 @@ type permissionAnswer struct {
 }
 
 func (p *permissionPanel) ask(ctx context.Context, request agent.Permission) <-chan permissionAnswer {
+	return p.askThrough(ctx, p.a.turnPermit(p.update, "turn-1"), request)
+}
+
+// askThrough asks as the turn that permit belongs to does.
+func (p *permissionPanel) askThrough(ctx context.Context, permit agent.Permit, request agent.Permission) <-chan permissionAnswer {
 	answered := make(chan permissionAnswer, 1)
 	go func() {
-		decision, err := p.a.askAgentPermission(ctx, p.update, "turn-1", request)
+		decision, err := permit(ctx, request)
 		answered <- permissionAnswer{decision, err}
 	}()
 	return answered
 }
 
 func TestAgentPanelAsksBeforeActing(t *testing.T) {
-	request := agent.Permission{Title: "Run rm -rf build", Kind: "execute", Detail: "rm -rf build", CanAlways: true}
+	request := agent.Permission{Title: "Run rm -rf build", Kind: "execute", Detail: "rm -rf build", ForTurn: true}
 	for _, tc := range []struct {
 		click string
 		want  agent.Decision
 	}{
-		{"Allow once: Run rm -rf build", agent.AllowOnce},
+		{"Allow: Run rm -rf build", agent.AllowOnce},
 		{"Deny: Run rm -rf build", agent.Deny},
-		{"Always allow for this turn: Run rm -rf build", agent.AllowAlways},
+		{"Allow for this turn: Run rm -rf build", agent.AllowTurn},
 	} {
 		t.Run(tc.click, func(t *testing.T) {
 			p := newPermissionPanel(t)
@@ -83,19 +89,157 @@ func TestAgentPanelAsksBeforeActing(t *testing.T) {
 				t.Fatalf("answer=%+v, want %v", got, tc.want)
 			}
 			settle(p.tt)
-			if p.tt.HasText("Needs your OK") || len(p.a.agent.pending) != 0 {
+			if p.tt.HasText("Needs you") || len(p.a.agent.pending) != 0 {
 				t.Fatal("the card stayed after the answer")
 			}
 		})
 	}
 }
 
-func TestAgentPanelOffersAlwaysOnlyWhenTheProviderDoes(t *testing.T) {
-	p := newPermissionPanel(t)
-	p.ask(context.Background(), agent.Permission{Title: "Delete design", Detail: "Old.ble"})
+// answerAsked waits for the question the latest ask posted and clicks label.
+func (p *permissionPanel) answerAsked(t *testing.T, answered <-chan permissionAnswer, label string) agent.Decision {
+	t.Helper()
 	p.pump(t)
-	if err := p.tt.Click("Always allow for this turn: Delete design"); err == nil {
-		t.Fatal("offered Always allow without a provider option")
+	if err := p.tt.Click(label); err != nil {
+		t.Fatalf("%s: %v", label, err)
+	}
+	got := <-answered
+	settle(p.tt)
+	return got.decision
+}
+
+// passed reports what a request the person is not asked about was answered.
+func (p *permissionPanel) passed(t *testing.T, answered <-chan permissionAnswer) agent.Decision {
+	t.Helper()
+	p.pump(t)
+	if len(p.a.agent.pending) != 0 {
+		t.Fatalf("asked about %+v", p.a.agent.pending[0].request)
+	}
+	return (<-answered).decision
+}
+
+func TestAllowForTheTurnCoversOnlyThatKindInThatTurn(t *testing.T) {
+	p := newPermissionPanel(t)
+	ctx := context.Background()
+	turn := p.a.turnPermit(p.update, "turn-1")
+	command := agent.Permission{Title: "Run a command", Kind: "execute", Detail: "go test", ForTurn: true}
+	if got := p.answerAsked(t, p.askThrough(ctx, turn, command), "Allow for this turn: Run a command"); got != agent.AllowTurn {
+		t.Fatalf("answer=%v", got)
+	}
+
+	command.Detail = "go vet"
+	if got := p.passed(t, p.askThrough(ctx, turn, command)); got != agent.AllowOnce {
+		t.Fatalf("a later command got %v", got)
+	}
+
+	for _, other := range []agent.Permission{
+		{Title: "Edit a file", Kind: "edit", Detail: "a.go", ForTurn: true},
+		{Title: "Delete a file", Kind: "delete", Detail: "a.go", ForTurn: true},
+		{Title: "go test", Kind: "execute", Detail: "go test"}, // not a known kind of action
+	} {
+		if got := p.answerAsked(t, p.askThrough(ctx, turn, other), "Deny: "+other.Title); got != agent.Deny {
+			t.Fatalf("%s: answer=%v", other.Title, got)
+		}
+	}
+
+	// The conversation's next turn has the same token and asks again.
+	next := p.a.turnPermit(p.update, "turn-1")
+	if got := p.answerAsked(t, p.askThrough(ctx, next, command), "Deny: Run a command"); got != agent.Deny {
+		t.Fatalf("the allow outlived its turn: %v", got)
+	}
+}
+
+func TestAllowingFileDeletionDoesNotAllowDesignDeletion(t *testing.T) {
+	p := newPermissionPanel(t)
+	turn := p.a.turnPermit(p.update, "turn-1")
+	file := agent.Permission{Title: "Delete a file", Kind: "delete", Detail: "a.go", ForTurn: true}
+	p.answerAsked(t, p.askThrough(context.Background(), turn, file), "Allow for this turn: Delete a file")
+	design := agent.Permission{Title: "Delete design", Kind: "delete", Detail: "Home.ble", ForTurn: true}
+	if got := p.answerAsked(t, p.askThrough(context.Background(), turn, design), "Deny: Delete design"); got != agent.Deny {
+		t.Fatalf("answer=%v", got)
+	}
+}
+
+func TestAllowForTheTurnDoesNotOutliveACancelledTurn(t *testing.T) {
+	p := newPermissionPanel(t)
+	turn := p.a.turnPermit(p.update, "turn-1")
+	command := agent.Permission{Title: "Run a command", Kind: "execute", Detail: "ls", ForTurn: true}
+	ctx, cancel := context.WithCancel(context.Background())
+	p.answerAsked(t, p.askThrough(ctx, turn, command), "Allow for this turn: Run a command")
+	cancel()
+	answered := p.askThrough(ctx, turn, command)
+	got := <-answered
+	if got.decision != agent.Deny || !errors.Is(got.err, context.Canceled) {
+		t.Fatalf("answer=%+v", got)
+	}
+}
+
+func TestAllowForTheTurnAlsoAnswersTheWaitingRequestsOfThatKind(t *testing.T) {
+	p := newPermissionPanel(t)
+	ctx := context.Background()
+	turn := p.a.turnPermit(p.update, "turn-1")
+	command := agent.Permission{Title: "Run a command", Kind: "execute", Detail: "ls", ForTurn: true}
+	edit := agent.Permission{Title: "Edit a file", Kind: "edit", Detail: "a.go", ForTurn: true}
+	first := p.askThrough(ctx, turn, command)
+	p.pump(t)
+	second := p.askThrough(ctx, turn, command)
+	p.pump(t)
+	third := p.askThrough(ctx, turn, edit)
+	p.pump(t)
+	if err := p.tt.Click("Allow for this turn: Run a command"); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := <-first, <-second; a.decision != agent.AllowTurn || b.decision != agent.AllowOnce {
+		t.Fatalf("answers=%+v %+v", a, b)
+	}
+	if len(p.a.agent.pending) != 1 || p.a.agent.pending[0].request != edit {
+		t.Fatalf("pending=%+v", p.a.agent.pending)
+	}
+	select {
+	case got := <-third:
+		t.Fatalf("the edit was answered: %+v", got)
+	default:
+	}
+}
+
+func TestACallWaitingForPermissionShowsAsTheQuestion(t *testing.T) {
+	p := newPermissionPanel(t)
+	p.a.agent.apply(agent.Event{Call: &agent.Call{ID: "c1", Name: "Bash", Kind: agent.KindCommand, Detail: "go test", Status: agent.ToolRunning}}, time.Now())
+	answered := p.ask(context.Background(), agent.Permission{Title: "Run a command", Kind: "execute", Detail: "go test", CallID: "c1"})
+	p.pump(t)
+	if items := agentFeed(p.a.agent.live, true, false); len(items) != 0 {
+		t.Fatalf("the call shows as running before it was allowed: %+v", items)
+	}
+	if err := p.tt.Click("Allow: Run a command"); err != nil {
+		t.Fatal(err)
+	}
+	<-answered
+	live := p.a.agent.live
+	if len(live) != 2 || live[0].permission == nil || live[1].call == nil || live[1].asking {
+		t.Fatalf("steps=%+v, want the answer then the call", live)
+	}
+}
+
+func TestLiveBarShowsTheWaitingRequestWhenScrolledBack(t *testing.T) {
+	p := newPermissionPanel(t)
+	conversation := p.a.agent.conversation()
+	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: strings.Repeat("Earlier work.\n\n", 60)})
+	settle(p.tt)
+	p.ask(context.Background(), agent.Permission{Title: "Run a command", Kind: "execute", Detail: "go test", ForTurn: true})
+	p.pump(t)
+	conversation.scrollState().ScrollTo(0, 0)
+	settle(p.tt) // scrolls
+	settle(p.tt) // shows the bar for where it scrolled to
+	if !p.tt.HasText("Run go test") {
+		t.Fatalf("no live bar over the scrolled transcript: %v", p.tt.Texts())
+	}
+	if err := p.tt.Click("Jump to the latest step"); err != nil {
+		t.Fatal(err)
+	}
+	settle(p.tt)
+	settle(p.tt)
+	if scroll := conversation.scrollState(); scroll.Y() < scroll.MaxY() || p.tt.HasText("Run go test") {
+		t.Fatalf("y=%v of %v, texts=%v", scroll.Y(), scroll.MaxY(), p.tt.Texts())
 	}
 }
 
@@ -208,6 +352,9 @@ func TestAnsweringAPermissionLeavesATraceStep(t *testing.T) {
 	}
 	live := p.a.agent.live
 	want := agentPermissionTrace{Title: "Run ls", Detail: "ls -la", Parent: "task-1", Decision: agent.Deny}
+	if len(live) == 1 && live[0].permission != nil {
+		want.Took = live[0].permission.Took
+	}
 	if len(live) != 1 || live[0].permission == nil || *live[0].permission != want || live[0].said() {
 		t.Fatalf("steps=%+v", live)
 	}

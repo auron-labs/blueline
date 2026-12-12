@@ -555,6 +555,7 @@ func (f *fingerprint) steps(steps []agentStep) {
 		f.num(len(step.text), int(step.took))
 		f.flag(step.thought)
 		f.flag(step.thinking)
+		f.flag(step.asking)
 		if call := step.call; call != nil {
 			f.str(call.ID)
 			f.str(string(call.Status))

@@ -66,16 +66,19 @@ func (c *agentACPClient) setSession(id acp.SessionId) {
 	c.session = id
 }
 
-// turn is what the current turn's permission requests are decided with.
 func (c *agentACPClient) servedTools() []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.tools
 }
 
+// turn is what the current turn's permission requests are decided with.
 func (c *agentACPClient) turn() (context.Context, Permit) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.paused {
+		return nil, nil // between turns there is no one to ask
+	}
 	return c.ctx, c.permit
 }
 

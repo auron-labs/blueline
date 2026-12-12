@@ -136,31 +136,36 @@ func agentError(text, sep string, colors agentPalette) {
 func decisionLabel(d agent.Decision) string {
 	switch d {
 	case agent.AllowOnce:
-		return "Allowed once"
-	case agent.AllowAlways:
-		return "Always allowed"
+		return "Allowed"
+	case agent.AllowTurn:
+		return "Allowed for this turn"
 	case agent.Deny:
 	}
 	return "Denied"
 }
 
-// agentPermissionDone is a permission request the person answered. from names
-// the sub-agent that asked, if one did.
+// agentPermissionDone is a permission request the person answered: what was
+// asked for and how long it waited. from names the sub-agent that asked, if one
+// did, and shows on hover.
 func agentPermissionDone(trace *agentPermissionTrace, from string, colors agentPalette) {
 	icon := lucide.ShieldCheck()
 	if trace.Decision == agent.Deny {
 		icon = lucide.ShieldX()
 	}
-	ui.Row().Style(s.Width(s.Fill), s.Height(24), s.Gap(8), s.Align(s.Center)).Children(func() {
+	detail := firstLine(trace.Detail)
+	if detail == "" {
+		detail = trace.Title
+	}
+	row := ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Gap(8), s.Align(s.Center))
+	if from != "" {
+		row.Tooltip(from)
+	}
+	row.Children(func() {
 		components.Icon(icon).Style(s.Width(14), s.Height(14), s.TextColor(colors.muted))
-		components.Text(decisionLabel(trace.Decision)+" · "+trace.Title).Style(s.FontSize(13), s.TextColor(colors.secondary), s.NoShrink(true), s.SingleLine(true))
-		if trace.Detail != "" {
-			components.Text(trace.Detail).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.muted), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
-		}
-		ui.Row().Style(s.Grow(1))
-		if from != "" {
-			components.Icon(lucide.Bot()).Style(s.Width(12), s.Height(12), s.TextColor(colors.muted))
-			components.Text(from).Style(s.FontSize(12), s.TextColor(colors.muted), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
+		components.Text(decisionLabel(trace.Decision)).Style(s.FontSize(13), s.TextColor(colors.secondary), s.NoShrink(true), s.SingleLine(true))
+		components.Text(detail).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+		if waited := fixedTime(trace.Took); waited != nil {
+			ui.Text(waited).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.muted), s.NoShrink(true), s.SingleLine(true))
 		}
 	})
 }

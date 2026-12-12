@@ -47,6 +47,8 @@ For example: "design a sign-in screen and a dashboard as two files using the att
 
 The panel streams what the agent says and does as it happens, under a header that counts the running time and the steps taken. The header reads "Waiting for you" while the agent waits for your answer, and counts what needs you when a sub-agent is the one asking. Work between two messages collapses to one summary line that names what it did, such as "Edited Home.ble 4 times" or "Read 2 skills and the design system", with the time it took. The line opens to a row for each call. The line the agent is working in starts open, as does one with a failed call. A call with something to show opens to it: a command's output, a file change as a diff, or a tool's input and result. A failed call starts open on its error. A plan appears as a card that lists its steps, and you can fold it to one line. Notices from the agent, such as a retry, a warning or "Context compacted", appear in the feed.
 
+Scroll back from the latest step and a bar above the composer shows what the agent is doing, how many sub-agents are running or need you, and the turn's time. While the agent waits for your answer, the bar reads "Waiting for you" and shows the request. Its arrow jumps back to the latest step.
+
 Sub-agents appear together in the order they were started, under a count of those running, needing you, done and failed. Each has a lane with its state and elapsed time; unless it is done, the lane also shows its latest step, the request it is waiting on or its error, and its step count. Open a lane to see the brief the sub-agent was given and its calls. How much a lane shows depends on the agent: Codex reports a sub-agent's brief but not its calls.
 
 When a turn finishes, its work folds to a "Worked for 1m 12s" header with the time it finished, above the reply. The header opens to everything again. Failed calls, the plan, your permission answers, warnings and errors stay visible, and each sub-agent that did not finish keeps a "did not finish" line that opens to its brief and calls. A turn you stopped, or that failed, stays unfolded and ends with a divider ("You stopped after 40s", or "The agent stopped" under the error).
@@ -158,7 +160,10 @@ Each request runs in the project folder, or in the design's folder outside a pro
 
 Blueline allows its own design tools. Other actions need your approval.
 
-- For ACP agents, file writes, shell commands and other actions appear as a card in the Agent panel. Choose **Allow once** or **Deny**. **Allow for this turn** appears when the agent offers it. **Stop** cancels a pending card.
+- For ACP agents, file writes, shell commands and other actions appear in the Agent panel as the turn's latest item, marked **Needs you**, with the command or file and the sub-agent that asks. Choose **Allow** or **Deny**. The agent carries on after a denial. **Stop** cancels a pending request.
+- **Allow for this turn** lets the turn's later requests of the same kind through without asking. The kinds are running a command, editing, deleting, moving or reading a file, searching files, accessing the web, deleting a design and deleting a design system. Other requests, and ones whose kind is unclear, are asked every time. The allow ends with the turn: Blueline keeps it, and only ever tells the agent to allow the one action.
+- An answered request stays in the feed as one line with what was asked for and how long it waited.
+- A request from an agent that offers no one-off allow is declined.
 - Codex runs with a read-only sandbox, so its shell and file writes are refused.
 - Deleting a design or a design system asks for approval for every agent: in the panel for Agent panel turns, and in a dialog for external clients. A deleted design or system keeps a final version in its history.
 - Blueline advertises no client filesystem or terminal access to the agent, and selects an advertised `read-only` mode when one is available.

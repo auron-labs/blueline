@@ -25,7 +25,10 @@ import (
 // turn with its finished plan), "feed-plan-collapsed" (plans in their one-line
 // form), "feed-notices" (notices, an answered request and a live question),
 // "feed-folded" and "feed-opened" (a finished turn folded and opened),
-// "feed-ended" (a stopped turn and a failed turn), "usage" and "usage-tokens"
+// "feed-ended" (a stopped turn and a failed turn), "permission-done" (answered
+// requests), "permission-back" and "subagents-back" (a request or working
+// sub-agents under a transcript to scroll back through, for the live bar), "usage"
+// and "usage-tokens"
 // (the usage popover open, for an agent that reports cost and context, and for
 // one that reports tokens only), "levels" (model menu open, the agent
 // reports reasoning levels) or "models" (model menu open, models only).
@@ -83,12 +86,14 @@ func HarnessAgentSidebar(state string) func(string) (func(), func(), error) {
 		case "permission":
 			p.running = true
 			p.live = harnessAgentSteps(true)[:2]
-			request := agent.Permission{Title: "Delete design", Kind: "delete", Detail: "~/Code/blueline/.blueline/Untitled.ble", CanAlways: true}
+			request := agent.Permission{Title: "Delete design", Kind: "delete", Detail: "~/Code/blueline/.blueline/Untitled.ble", ForTurn: true}
 			for range 3 {
-				p.pending = append(p.pending, &agentPermission{request: request, reply: make(chan agent.Decision, 1)})
+				p.pending = append(p.pending, newAgentPermission(request, turnAllowance{}))
 			}
 		case "subagents", "subagent-permission", "subagents-done":
 			harnessSubagents(p, current, state, now)
+		case "permission-done", "permission-back", "subagents-back":
+			harnessPermissions(p, current, state, now)
 		case "feed-thinking", "feed-live", "feed-code", "feed-design", "feed-output", "feed-diff", "feed-args", "feed-failed":
 			harnessFeed(p, current, state, now)
 		case "feed-plan-done", "feed-plan-collapsed", "feed-notices", "feed-folded", "feed-opened", "feed-ended", "usage", "usage-tokens":
@@ -204,7 +209,7 @@ func harnessSubagents(p *agentPanel, current *agentConversation, state string, n
 	p.live = steps
 	switch state {
 	case "subagent-permission":
-		p.pending = []*agentPermission{{request: agent.Permission{Title: "Delete design", Kind: "delete", Detail: ".blueline/Onboarding 2 old.ble", Parent: "t2", CanAlways: true}, reply: make(chan agent.Decision, 1)}}
+		p.pending = []*agentPermission{newAgentPermission(agent.Permission{Title: "Edit a file", Kind: "edit", Detail: ".blueline/Blueline.lib.ble", Parent: "t2", ForTurn: true}, turnAllowance{})}
 	case "subagents-done":
 		p.running, p.live = false, nil
 		for _, i := range []int{3, 4} {
@@ -216,6 +221,41 @@ func harnessSubagents(p *agentPanel, current *agentConversation, state string, n
 			Text: "Built the welcome and permissions screens in Onboarding 1 and 2. The first-project screen wasn't saved because Onboarding 3.ble is open in another window.",
 		})
 	}
+}
+
+// harnessPermissions seeds the panel with a turn that asked for permission:
+// its answered requests, or one still running under enough of a transcript to
+// scroll back through.
+func harnessPermissions(p *agentPanel, current *agentConversation, state string, now time.Time) {
+	history := strings.Repeat("History now opens a popover under its button: versions grouped by day on the left, the selected one's preview on the right.\n\n", 5)
+	earlier := []agentMessage{{Role: "You", Text: "Design a versions popover"}, {Role: "Agent", Text: history, at: now}}
+	if state == "subagents-back" {
+		harnessSubagents(p, current, "subagent-permission", now)
+		current.messages = append(earlier, current.messages...)
+		return
+	}
+	if state == "permission-back" {
+		current.messages = append(earlier, current.messages...)
+	}
+	current.messages[len(current.messages)-1].Text = "Hook the History button up to the new versions popover, then run the editor tests."
+	p.running = true
+	p.live = []agentStep{
+		{call: &agent.Call{ID: "1", Name: "Read", Kind: agent.KindRead, Detail: "versions.go", Status: agent.ToolDone}},
+		{text: "The popover now opens under the History button and groups versions by day. I want to run the editor tests before I call it done."},
+	}
+	command := agent.Permission{Title: "Run a command", Kind: "execute", Detail: "go test ./internal/editor/...", ForTurn: true}
+	if state == "permission-back" {
+		p.pending = []*agentPermission{newAgentPermission(command, turnAllowance{})}
+		return
+	}
+	answered := func(decision agent.Decision, detail string, took time.Duration) agentStep {
+		return agentStep{permission: &agentPermissionTrace{Title: command.Title, Detail: detail, Decision: decision, Took: took}}
+	}
+	p.live = append(p.live,
+		answered(agent.Deny, ".blueline/Blueline.lib.ble", 91*time.Second),
+		answered(agent.AllowTurn, "gofmt -l .", 4*time.Second),
+		answered(agent.AllowOnce, command.Detail, 14*time.Second),
+		agentStep{call: &agent.Call{ID: "2", Name: "Bash", Kind: agent.KindCommand, Detail: command.Detail, Status: agent.ToolRunning}})
 }
 
 // harnessFeed seeds the panel with a running turn whose activity feed shows
@@ -409,7 +449,7 @@ func harnessFeedItems(p *agentPanel, current *agentConversation, state string, n
 			{notice: &agent.Notice{Kind: agent.NoticeWarning, Text: "The context is nearly full."}},
 			{notice: &agent.Notice{Kind: agent.NoticeError, Text: "Anthropic's servers are overloaded: 529 overloaded_error: Overloaded"}},
 		}
-		p.pending = []*agentPermission{{request: agent.Permission{Title: "Run command", Kind: "execute", Detail: "npm run build:css", CanAlways: true}, reply: make(chan agent.Decision, 1)}}
+		p.pending = []*agentPermission{newAgentPermission(agent.Permission{Title: "Run a command", Kind: "execute", Detail: "npm run build:css", ForTurn: true}, turnAllowance{})}
 	case "feed-folded":
 		current.messages[0].Text = "Add a settings page to Project.ble"
 		current.messages = append(current.messages, finished)

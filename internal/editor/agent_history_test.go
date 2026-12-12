@@ -178,7 +178,7 @@ func TestSavedConversationKeepsPlanNoticePermissionUsageAndEnding(t *testing.T) 
 		{Role: "Agent", ended: endFailed, endErr: "boom", usage: agent.Usage{InputTokens: 3, Cost: 0.25, Currency: "USD"}, Steps: []agentStep{
 			{plan: []agent.PlanEntry{{Content: "Draw", Status: "in_progress"}}},
 			{notice: &agent.Notice{Kind: agent.NoticeRetry, Text: "Retrying"}},
-			{permission: &agentPermissionTrace{Title: "Run ls", Detail: "ls", Parent: "t1", Decision: agent.AllowAlways}},
+			{permission: &agentPermissionTrace{Title: "Run ls", Detail: "ls", Parent: "t1", Decision: agent.AllowTurn}},
 		}},
 	}}
 	c.save(context.Background())

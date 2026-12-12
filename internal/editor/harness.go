@@ -195,14 +195,14 @@ func HarnessAgentWorking(fixtures string) (view func(), cleanup func(), err erro
 // waiting to run a shell command. The answer is logged.
 func HarnessAgentPermission(fixtures string) (view func(), cleanup func(), err error) {
 	return harnessPermission(fixtures, agent.Permission{
-		Title: "Run rm -rf build", Kind: "execute", Detail: "rm -rf build", CanAlways: true,
+		Title: "Run a command", Kind: "execute", Detail: "go test ./internal/editor/...", ForTurn: true,
 	})
 }
 
 // HarnessAgentDelete builds the Agent panel mid-turn with the agent waiting to
 // delete a design.
 func HarnessAgentDelete(fixtures string) (view func(), cleanup func(), err error) {
-	return harnessPermission(fixtures, agent.Permission{Title: "Delete design", Kind: "delete", Detail: "Settings.ble"})
+	return harnessPermission(fixtures, agent.Permission{Title: "Delete design", Kind: "delete", Detail: "Settings.ble", ForTurn: true})
 }
 
 func harnessPermission(fixtures string, request agent.Permission) (view func(), cleanup func(), err error) {
@@ -214,10 +214,10 @@ func harnessPermission(fixtures string, request agent.Permission) (view func(), 
 	a.panel().conversation().messages = append(a.panel().conversation().messages, agentMessage{Role: "You", Text: "Clean up the build output and remove the old settings design"})
 	a.panel().live = harnessAgentSteps(true)[:2]
 	harnessTime(a.panel().live, a.panel().started)
-	perm := &agentPermission{request: request, reply: make(chan agent.Decision, 1)}
+	perm := newAgentPermission(request, turnAllowance{})
 	a.panel().pending = []*agentPermission{perm}
 	go func() {
-		slog.Info("harness: permission answered (0 deny, 1 allow once, 2 always)", "title", request.Title, "answer", <-perm.reply)
+		slog.Info("harness: permission answered (0 deny, 1 allow once, 2 allow for the turn)", "title", request.Title, "answer", <-perm.reply)
 	}()
 	return inWindow(a.view), cleanup, nil
 }

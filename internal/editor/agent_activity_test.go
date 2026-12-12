@@ -325,13 +325,13 @@ func TestTurnHeaderSaysWhatWaitsOnThePerson(t *testing.T) {
 	if !tt.HasText("Working") || !tt.HasText("Step 1") {
 		t.Fatalf("running header: %v", tt.Texts())
 	}
-	p.pending = []*agentPermission{{request: agent.Permission{Title: "Edit a file", Kind: "edit", Detail: "/p/.blueline/App.lib.ble", Parent: "t"}}}
+	p.pending = []*agentPermission{{request: agent.Permission{Title: "Edit a file", Kind: "edit", Detail: "/p/.blueline/App.lib.ble", Parent: "t", ForTurn: true}}}
 	changed()
 	settle(tt)
 	if !tt.HasText("Working") || !tt.HasText("1 needs you") || !tt.HasText("Waiting for permission to edit App.lib.ble") {
 		t.Fatalf("sub-agent asking: %v", tt.Texts())
 	}
-	p.pending = []*agentPermission{{request: agent.Permission{Title: "Run a command", Kind: "execute", Detail: "go test ./..."}}}
+	p.pending = []*agentPermission{{request: agent.Permission{Title: "Run a command", Kind: "execute", Detail: "go test ./...", ForTurn: true}}}
 	changed()
 	settle(tt)
 	if !tt.HasText("Waiting for you") || tt.HasText("Working") {

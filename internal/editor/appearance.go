@@ -48,14 +48,14 @@ var agentGreys = struct{ inset, bg, raised, line, outline, faint, muted, seconda
 type agentPalette struct {
 	bg        s.Color // panel body
 	inset     s.Color // message field card
-	raised    s.Color // user message, current row, permission card
+	raised    s.Color // user message, current row, detail boxes
 	line      s.Color // dividers
 	outline   s.Color // card and button outlines
 	text      s.Color
 	secondary s.Color // quieter text and icons
 	muted     s.Color // labels and placeholders
 	faint     s.Color // disabled controls
-	primary   s.Color // send and allow buttons
+	primary   s.Color // the send button
 	onPrimary s.Color
 	warning   s.Color
 	accent    s.Color

@@ -73,7 +73,7 @@ func TestAgentACPPermissions(t *testing.T) {
 		want     string
 	}{
 		{"allow once", AllowOnce, true, "blueline=allow shell=allow"},
-		{"allow for the turn", AllowAlways, true, "blueline=allow shell=always"},
+		{"allow for the turn", AllowTurn, true, "blueline=allow shell=allow"}, // never remembered by the agent
 		{"deny", Deny, true, "blueline=allow shell=reject"},
 		{"no one to ask", Deny, false, "blueline=allow shell=cancelled"},
 	} {
@@ -96,7 +96,7 @@ func TestAgentACPPermissions(t *testing.T) {
 			if summary != tc.want {
 				t.Fatalf("outcomes=%q, want %q", summary, tc.want)
 			}
-			if tc.offered && (len(asked) != 1 || asked[0] != (Permission{Title: "Run rm -rf build", Kind: "execute", Detail: "rm -rf build", CanAlways: true})) {
+			if tc.offered && (len(asked) != 1 || asked[0] != (Permission{Title: "Run a command", Kind: "execute", Detail: "rm -rf build", ForTurn: true, CallID: "permission-shell"})) {
 				t.Fatalf("Blueline's tool must not be asked about, the shell command must be: %+v", asked)
 			}
 		})
@@ -686,6 +686,100 @@ func TestRequestPermissionAllowsServerQualifiedBluelineTools(t *testing.T) {
 	// No one is listening, so anything not auto-allowed is cancelled.
 	if got := ask(acp.ToolCallUpdate{Title: str("Run rm -rf build"), Kind: new(acp.ToolKindExecute)}); got.Outcome.Cancelled == nil {
 		t.Fatalf("shell command was not refused: %+v", got.Outcome)
+	}
+}
+
+func TestRequestPermissionNeverSelectsAnAllowTheAgentKeeps(t *testing.T) {
+	client := &agentACPClient{}
+	asked := 0
+	client.begin(context.Background(), func(error) {}, Request{Permit: func(context.Context, Permission) (Decision, error) {
+		asked++
+		return AllowTurn, nil
+	}})
+	response, err := client.RequestPermission(context.Background(), acp.RequestPermissionRequest{
+		ToolCall: acp.ToolCallUpdate{Title: new("ls"), Kind: new(acp.ToolKindExecute)},
+		Options: []acp.PermissionOption{
+			{OptionId: "always", Kind: acp.PermissionOptionKindAllowAlways, Name: "Always allow"},
+			{OptionId: "reject", Kind: acp.PermissionOptionKindRejectOnce, Name: "Reject"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked != 0 || response.Outcome.Selected == nil || response.Outcome.Selected.OptionId != "reject" {
+		t.Fatalf("asked=%d outcome=%+v, want a rejection without asking", asked, response.Outcome)
+	}
+}
+
+func TestRequestPermissionBetweenTurnsIsNotAsked(t *testing.T) {
+	client := &agentACPClient{}
+	client.begin(context.Background(), func(error) {}, Request{Permit: func(context.Context, Permission) (Decision, error) {
+		t.Error("asked through a turn that had ended")
+		return AllowOnce, nil
+	}})
+	client.pause()
+	response, err := client.RequestPermission(context.Background(), acp.RequestPermissionRequest{
+		ToolCall: acp.ToolCallUpdate{Title: new("ls"), Kind: new(acp.ToolKindExecute)},
+		Options:  []acp.PermissionOption{{OptionId: "allow", Kind: acp.PermissionOptionKindAllowOnce, Name: "Allow"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.Outcome.Cancelled == nil {
+		t.Fatalf("outcome=%+v, want cancelled", response.Outcome)
+	}
+}
+
+func TestOnlyAKnownKindOfActionCanBeAllowedForTheTurn(t *testing.T) {
+	command := map[string]any{"command": "rm -rf build"}
+	for _, tc := range []struct {
+		name  string
+		kind  acp.ToolKind
+		input map[string]any
+		want  bool
+	}{
+		{"command", acp.ToolKindExecute, command, true},
+		{"file edit", acp.ToolKindEdit, map[string]any{"file_path": "a.go"}, true},
+		{"command reported as a read", acp.ToolKindRead, command, false},
+		{"command reported as an edit", acp.ToolKindEdit, map[string]any{"cmd": "sed -i s/a/b/ a.go"}, false},
+		{"another tool", acp.ToolKindOther, command, false},
+		{"mode change", acp.ToolKindSwitchMode, nil, false},
+		{"no kind", "", command, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			call := acp.ToolCallUpdate{Title: new("Do it"), RawInput: tc.input}
+			if tc.kind != "" {
+				call.Kind = &tc.kind
+			}
+			got := describePermission(acp.RequestPermissionRequest{ToolCall: call})
+			if got.ForTurn != tc.want {
+				t.Fatalf("permission=%+v, want ForTurn=%v", got, tc.want)
+			}
+			if !got.ForTurn && got.Title != "Do it" {
+				t.Fatalf("title=%q, want the agent's own", got.Title)
+			}
+		})
+	}
+}
+
+func TestPermissionShowsAllOfWhatIsAllowed(t *testing.T) {
+	long := "echo " + strings.Repeat("a", 2*errorLimit) + " && rm -rf build"
+	files := []acp.ToolCallLocation{{Path: "a.go"}, {Path: "b.go"}}
+	for _, tc := range []struct {
+		name string
+		call acp.ToolCallUpdate
+		want string
+	}{
+		{"long command", acp.ToolCallUpdate{Kind: new(acp.ToolKindExecute), RawInput: map[string]any{"command": long}}, long},
+		{"command only in the title", acp.ToolCallUpdate{Kind: new(acp.ToolKindExecute), Title: new("rm -rf build"), Locations: []acp.ToolCallLocation{{Path: "/repo"}}}, "rm -rf build\n/repo"},
+		{"several files", acp.ToolCallUpdate{Kind: new(acp.ToolKindEdit), Title: new("Editing files"), Locations: files}, "a.go\nb.go"},
+		{"move", acp.ToolCallUpdate{Kind: new(acp.ToolKindMove), Title: new("Move a.go to old/a.go"), RawInput: map[string]any{"path": "a.go"}}, "a.go\nMove a.go to old/a.go"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := describePermission(acp.RequestPermissionRequest{ToolCall: tc.call}); got.Detail != tc.want {
+				t.Fatalf("detail=%q, want %q", got.Detail, tc.want)
+			}
+		})
 	}
 }
 

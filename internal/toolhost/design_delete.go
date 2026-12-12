@@ -42,7 +42,7 @@ func (d deletion) question() agent.Permission {
 	if d.kind.system {
 		detail += "\n\n" + attachedConsequence(d.attached)
 	}
-	return agent.Permission{Title: "Delete " + d.kind.noun, Kind: "delete", Detail: detail}
+	return agent.Permission{Title: "Delete " + d.kind.noun, Kind: "delete", Detail: detail, ForTurn: true}
 }
 
 // attachedConsequence says what deleting a system does to the designs that use

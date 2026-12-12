@@ -58,6 +58,7 @@ type agentPermissionTrace struct {
 	Detail   string         `json:"detail,omitempty"`
 	Parent   string         `json:"parent,omitempty"` // ID of the sub-agent call that asked
 	Decision agent.Decision `json:"decision"`
+	Took     time.Duration  `json:"took,omitempty"` // how long the request waited
 }
 
 // agentStep is one thing the agent did during a turn: say something (text),
@@ -75,6 +76,7 @@ type agentStep struct {
 	started  time.Time
 	took     time.Duration
 	thinking bool // the thought is still arriving
+	asking   bool // the call waits for the person to allow it
 	toggled  bool // the person flipped whether the step's details show
 	// groupOpen and groupClosed are set on the first step of a work group the
 	// person opened or closed, overriding how the group starts.
@@ -211,9 +213,11 @@ func (p *agentPanel) endThought(at time.Time) {
 	}
 }
 
-// endCalls times the calls still running when the turn ends at.
+// endCalls times the calls still running when the turn ends at. None is
+// waiting for an answer any more.
 func (p *agentPanel) endCalls(at time.Time) {
 	for i := range p.live {
+		p.live[i].asking = false
 		if step := &p.live[i]; step.call != nil && step.call.Status == agent.ToolRunning {
 			step.took = at.Sub(step.started)
 		}
@@ -422,6 +426,26 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 	content := ui.NewMemo(live(a.liveContentKey))
 	// One selection across the whole transcript, so text can be copied from any message.
 	markdownOptions := a.agentMarkdownOptions()
+	transcript := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0))
+	transcript.Children(func() {
+		a.transcriptScroll(colors, conversation, scroll, activity.Get, markdownOptions)
+		a.agentLiveBar(scroll, colors)
+	})
+	// The transcript follows new activity unless the user scrolled up from its end.
+	type shown struct {
+		messages, pending int
+		content           uint64
+	}
+	ui.Watch(live(func() shown { return shown{len(conversation.messages), len(p.pending), content.Get()} }), func(shown, shown) {
+		if scroll.Y() >= scroll.MaxY() {
+			scroll.ScrollTo(0, math.MaxFloat32)
+		}
+	})
+}
+
+// transcriptScroll is the transcript's scrolling content.
+func (a *editorApp) transcriptScroll(colors agentPalette, conversation *agentConversation, scroll *ui.ScrollState, activity func() uint64, markdownOptions *markdown.Options) {
+	p := a.panel()
 	ui.ScrollView().Key("agent-transcript-"+conversation.id).TrackScroll(scroll).Style(style.Grow(1), style.Width(style.Fill), style.Padding(8, 16)).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Selectable().Children(func() {
 			ui.Show(live(func() bool { return len(conversation.messages) == 0 }), func() { agentEmptyState(colors, p, a.agentStart()) })
@@ -433,7 +457,7 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 				}
 			})
 			ui.Show(live(func() bool { return p.running }), func() {
-				ui.DynamicOn(activity.Get, func(uint64) {
+				ui.DynamicOn(activity, func(uint64) {
 					clock := turnClock(p.started)
 					a.liveTurnHeader(clock, colors)
 					a.agentFeedView(p.live, "live", clock, false, colors, markdownOptions)
@@ -441,16 +465,6 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 				a.agentPermissionCard(colors)
 			})
 		})
-	})
-	// The transcript follows new activity unless the user scrolled up from its end.
-	type shown struct {
-		messages, pending int
-		content           uint64
-	}
-	ui.Watch(live(func() shown { return shown{len(conversation.messages), len(p.pending), content.Get()} }), func(shown, shown) {
-		if scroll.Y() >= scroll.MaxY() {
-			scroll.ScrollTo(0, math.MaxFloat32)
-		}
 	})
 }
 
@@ -656,9 +670,7 @@ func (a *editorApp) startAgent() {
 				conversation.save(ctx)
 			})
 		},
-		Permit: func(ctx context.Context, request agent.Permission) (agent.Decision, error) {
-			return a.askAgentPermission(ctx, post, token, request)
-		},
+		Permit: a.turnPermit(post, conversation.turnToken()),
 		OnEvent: func(event agent.Event) {
 			at := time.Now()
 			post(func() {

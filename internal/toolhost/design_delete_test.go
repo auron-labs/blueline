@@ -70,7 +70,7 @@ func TestDeleteDesignAsksFirst(t *testing.T) {
 	if !exists(f.design) || len(f.versions[f.design]) != 0 || len(f.closed) != 0 {
 		t.Fatalf("a declined deletion changed something: exists=%v versions=%v closed=%v", exists(f.design), f.versions, f.closed)
 	}
-	if len(f.asked) != 1 || f.asked[0] != (agent.Permission{Title: "Delete design", Kind: "delete", Detail: filepath.Base(f.design)}) {
+	if len(f.asked) != 1 || f.asked[0] != (agent.Permission{Title: "Delete design", Kind: "delete", Detail: filepath.Base(f.design), ForTurn: true}) {
 		t.Fatalf("asked %+v", f.asked)
 	}
 

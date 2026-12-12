@@ -58,7 +58,8 @@ type feedClause struct {
 // line. A turn that was stopped or failed stays itemised.
 func (m *agentMessage) folded() bool { return !m.open && m.ended == "" }
 
-// agentFeed turns a turn's steps into feed items in order. The plan comes
+// agentFeed turns a turn's steps into feed items in order, leaving out a call
+// that waits for the person to allow it. The plan comes
 // first. Messages, notices, permission traces and sub-agents break the work
 // between them into groups; the calls sub-agents make meanwhile do not. A
 // running turn's last group is live when nothing follows it. A folded turn
@@ -95,7 +96,7 @@ func agentFeed(steps []agentStep, running, folded bool) []feedItem {
 			subagents = append(subagents, i)
 			continue
 		}
-		if s.call != nil && s.call.Parent != "" {
+		if s.call != nil && (s.call.Parent != "" || s.asking) {
 			continue
 		}
 		flushSubagents()
