@@ -30,6 +30,9 @@ type Workspace struct {
 	gesture  bool
 	open     *step
 	coalesce string
+	// fitAll makes the next edit fit every section, not only those its own
+	// changes reach: the one that ends a gesture fits what the gesture moved.
+	fitAll bool
 
 	// text is the document as last committed, valid only for textDoc. The next
 	// Edit takes its before state from it, serializing again only what changed
@@ -321,18 +324,20 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 		}
 		err = w.validate(touched, before)
 	}
-	// Sections are fitted after validation, which rules out the component
-	// cycles layout would not return from. Not while a gesture is open: a
-	// screen dragged out of a section must not stretch it on the way.
-	if err == nil && !w.gesture {
-		w.fitSections(&c)
-	}
 	var after *docText
 	if err == nil {
 		if c.all {
 			after, err = w.Doc.text(nil)
 		} else {
 			after, err = w.Doc.textFrom(before, c.layers)
+		}
+	}
+	// Sections are fitted after validation, which rules out the component
+	// cycles layout would not return from. Not while a gesture is open: a
+	// screen dragged out of a section must not stretch it on the way.
+	if err == nil && !w.gesture {
+		if fitted := w.fitSections(&c, before, after); len(fitted) > 0 {
+			after, err = w.Doc.textFrom(after, fitted)
 		}
 	}
 	if err == nil && w.valid != nil && !w.valid.seal(after) {
@@ -371,15 +376,26 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 }
 
 // fitSections fits the sections as part of the edit that recorded c.
-func (w *Workspace) fitSections(c *changes) {
+// fitSections fits the sections the edit from before to after can have moved
+// or resized, and returns the layers that fitting changed.
+func (w *Workspace) fitSections(c *changes, before, after *docText) map[*Node]bool {
+	var edited map[*Node]bool
+	if layers, all := editedLayers(before, after); !all && !w.fitAll {
+		edited = make(map[*Node]bool, len(layers))
+		for _, n := range layers {
+			edited[n] = true
+		}
+	}
 	w.Doc.changes.rec = c.rec
-	w.Doc.FitSections(w.Measurer)
-	for layer := range w.Doc.takeChanges().layers {
+	w.Doc.fitSections(w.Measurer, edited)
+	fitted := w.Doc.takeChanges().layers
+	for layer := range fitted {
 		if c.layers == nil {
 			c.layers = map[*Node]bool{}
 		}
 		c.layers[layer] = true
 	}
+	return fitted
 }
 
 // validate validates the document after an edit that touched the layers in
@@ -521,7 +537,9 @@ func (w *Workspace) EndGesture() {
 	}
 	if len(w.Doc.Sections()) > 0 {
 		// Fit what the gesture left, as part of its step.
+		w.fitAll = true
 		fitted, changed, err := w.apply(st.label, func(*Document) error { return nil }, true)
+		w.fitAll = false
 		if err == nil && changed {
 			st.merge(fitted)
 			if w.OnChange != nil {

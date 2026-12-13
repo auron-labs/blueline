@@ -110,7 +110,12 @@ func (d *Document) SetLayerSection(id string, section *Node) {
 // their own run time, so loading takes no context for it.
 //
 //nolint:contextcheck,nolintlint // contextcheck reads this to skip the function, so nolintlint sees it as unused
-func (d *Document) FitSections(meas Measurer) {
+func (d *Document) FitSections(meas Measurer) { d.fitSections(meas, nil) }
+
+// fitSections is FitSections for an edit that changed only the top-level
+// layers in edited, or anything when edited is nil: it measures again only
+// the sections that hold one of them, are one of them or lost a member.
+func (d *Document) fitSections(meas Measurer, edited map[*Node]bool) {
 	sections := d.Sections()
 	if len(sections) == 0 {
 		return
@@ -128,13 +133,21 @@ func (d *Document) FitSections(meas Measurer) {
 	for _, s := range sections {
 		members := s.SectionMembers()
 		var kept []string
-		var bounds Rect
+		var layers []*Node
 		for _, id := range members {
-			n, ok := free[id]
-			if !ok {
-				continue
+			if n, ok := free[id]; ok {
+				delete(free, id)
+				kept = append(kept, id)
+				layers = append(layers, n)
 			}
-			delete(free, id)
+		}
+		if edited != nil && !edited[s] && len(kept) == len(members) && !slices.ContainsFunc(layers, func(n *Node) bool { return edited[n] }) {
+			continue
+		}
+		kept = kept[:0]
+		var bounds Rect
+		for _, n := range layers {
+			id := n.ID
 			box, ok := ctx.layerBox(n)
 			if !ok {
 				continue
