@@ -523,7 +523,7 @@ func (st *drawState) icon(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Th
 	c = WithAlpha(c, opacity)
 	p.StrokeDashed(r, c, max(st.px(2), r.W/12), st.px(1.5))
 	span := ui.Span{Text: "?", Style: mygostyle.Of(mygostyle.FontSize(r.H/2), mygostyle.TextColor(c))}
-	w, _ := MeasureSpan(span, 0)
+	w, _ := shapeSpan(span, 0)
 	RichText(p, r.X+(r.W-w)/2, r.Y+r.H/4, r.W, span)
 }
 
@@ -553,7 +553,7 @@ func (st *drawState) pictureSlot(p *ui.Painter, box ble.Rect, direction string, 
 		return
 	}
 	span := ui.Span{Text: "Picture: " + direction, Style: mygostyle.Of(mygostyle.FontSize(st.px(11)), mygostyle.Font("Inter"), mygostyle.TextColor(mygostyle.RGBA(52, 58, 72, 1).Alpha(opacity)))}
-	w, h := MeasureSpan(span, width-2*st.px(6))
+	w, h := shapeSpan(span, width-2*st.px(6))
 	h = min(h, r.H-2*pad-2*st.px(4))
 	p.Fill(ui.Rect{X: r.X + pad, Y: r.Y + pad, W: w + 2*st.px(6), H: h + 2*st.px(4)}, mygostyle.RGBA(255, 255, 255, 0.85).Alpha(opacity), st.px(4))
 	p.Clip(ui.Rect{X: r.X + pad, Y: r.Y + pad, W: width, H: h + 2*st.px(4)}, 0, func() {

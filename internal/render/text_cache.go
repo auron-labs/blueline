@@ -81,12 +81,19 @@ func MeasureSpan(span ui.Span, wrap float32) (w, h float32) {
 	if ok {
 		return size[0], size[1]
 	}
-	l := ui.ShapeRichText([]ui.Span{span}, span.Style, wrap)
+	w, h = shapeSpan(span, wrap)
 	wrapped.Lock()
 	if len(wrapped.sizes) >= maxWrappedTexts {
 		clear(wrapped.sizes)
 	}
-	wrapped.sizes[key] = [2]float32{l.Width, l.Height}
+	wrapped.sizes[key] = [2]float32{w, h}
 	wrapped.Unlock()
+	return w, h
+}
+
+// shapeSpan is MeasureSpan without the cache, for text sized by the zoom,
+// which would fill it with sizes never measured again.
+func shapeSpan(span ui.Span, wrap float32) (w, h float32) {
+	l := ui.ShapeRichText([]ui.Span{span}, span.Style, wrap)
 	return l.Width, l.Height
 }

@@ -375,9 +375,9 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 	return st, true, nil
 }
 
-// fitSections fits the sections as part of the edit that recorded c.
-// fitSections fits the sections the edit from before to after can have moved
-// or resized, and returns the layers that fitting changed.
+// fitSections fits, as part of the edit that recorded c, the sections the
+// edit from before to after can have moved or resized, and returns the layers
+// that fitting changed.
 func (w *Workspace) fitSections(c *changes, before, after *docText) map[*Node]bool {
 	var edited map[*Node]bool
 	if layers, all := editedLayers(before, after); !all && !w.fitAll {
