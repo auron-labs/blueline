@@ -298,3 +298,25 @@ func TestExecuteCopiesLinkedImagesIntoTheStore(t *testing.T) {
 		t.Fatalf("store holds %d files (%v)", len(entries), err)
 	}
 }
+
+// One execute call allocates ids once, so ids taken meanwhile by other
+// means, a clone's or one the snippet names, are not handed out again.
+func TestExecuteCreatesUniqueIDsAroundClonesAndNamedIDs(t *testing.T) {
+	s := plainSession(t)
+	out, _, err := runSnippet(s, `
+const a = doc.create("rectangle", {width: 20});
+const copy = doc.clone(a);
+doc.create("rectangle", {id: "rectangle-3", width: 20});
+return [a, copy, doc.create("rectangle", {width: 20}), doc.create("rectangle", {width: 20})]`, "ids")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := out.(map[string]any)["result"].([]any)
+	seen := map[any]bool{"rectangle-3": true}
+	for _, id := range ids {
+		if seen[id] {
+			t.Fatalf("id %v given twice: %v", id, ids)
+		}
+		seen[id] = true
+	}
+}

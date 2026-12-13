@@ -113,12 +113,18 @@ type specCompleter struct {
 func newSpecCompleter(d *ble.Document) *specCompleter { return &specCompleter{d: d} }
 
 // id allocates an id unused in the document. The allocator is made on first
-// use, since it reads every node.
+// use, since it reads every node, and one completer serves a whole execute
+// call. A node added since by other means, as a clone, may hold the next id,
+// so it is checked against the document.
 func (c *specCompleter) id(prefix string) string {
 	if c.newID == nil {
 		c.newID = c.d.IDAllocator()
 	}
-	return c.newID(prefix)
+	for {
+		if id := c.newID(prefix); c.d.FindLocal(id) == nil {
+			return id
+		}
+	}
 }
 
 // node completes the props of a typ node, the overrides of its descendants
@@ -233,14 +239,13 @@ func newNodeID(d *ble.Document, typ string, props map[string]any, generate func(
 // for, completed by specCompleter. A frame without a layout gets "none" so that
 // its children keep their own x and y; an absent layout would read as
 // horizontal auto layout.
-func newNode(d *ble.Document, typ string, props map[string]any) (*ble.Node, error) {
+func newNode(complete *specCompleter, typ string, props map[string]any) (*ble.Node, error) {
 	for key, v := range props {
 		if err := propError(key, v); err != nil {
 			return nil, err
 		}
 	}
-	complete := newSpecCompleter(d)
-	id, err := newNodeID(d, typ, props, complete.id)
+	id, err := newNodeID(complete.d, typ, props, complete.id)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +266,7 @@ func newNode(d *ble.Document, typ string, props map[string]any) (*ble.Node, erro
 }
 
 // createFromCall implements doc.create(type, props, [parentId]).
-func createFromCall(d *ble.Document, find func(string) *ble.Node, args []any) (*ble.Node, error) {
+func createFromCall(complete *specCompleter, find func(string) *ble.Node, args []any) (*ble.Node, error) {
 	if len(args) < 2 {
 		return nil, errors.New("doc.create(type, props, [parentId]) needs a type and a props object")
 	}
@@ -285,11 +290,11 @@ func createFromCall(d *ble.Document, find func(string) *ble.Node, args []any) (*
 			return nil, fmt.Errorf("no node %q", pid)
 		}
 	}
-	n, err := newNode(d, typ, props)
+	n, err := newNode(complete, typ, props)
 	if err != nil {
 		return nil, err
 	}
-	d.AddChild(parent, n)
+	complete.d.AddChild(parent, n)
 	return n, nil
 }
 
@@ -298,7 +303,19 @@ func createFromCall(d *ble.Document, find func(string) *ble.Node, args []any) (*
 // meas; find reads that document too; note reports the layers a helper
 // read or changed, for the canvas highlight. Methods that name a missing node or
 // an invalid change throw, which rolls the whole execute back.
-func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, find func(string) *ble.Node, note func(write bool, ids ...string)) {
+func installDocHelpers(doc map[string]any, complete *specCompleter, meas ble.Measurer, find func(string) *ble.Node, note func(write bool, ids ...string)) {
+	d := complete.d
+	// layout is laid out again only after a write: snippets read the bounds
+	// of layer after layer, and each full layout of a large design is costly.
+	var laid *ble.LaidOut
+	var laidRev uint64
+	layout := func() *ble.LaidOut {
+		if laid == nil || d.Revision() != laidRev {
+			laid = d.Layout(meas)
+			laidRev = d.Revision()
+		}
+		return laid
+	}
 	mustFind := func(id string) (*ble.Node, error) {
 		if n := find(id); n != nil {
 			return n, nil
@@ -373,7 +390,7 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 		props := maps.Clone(m)
 		delete(props, "type")
 		delete(props, "children")
-		n, err := newNode(d, typ, props)
+		n, err := newNode(complete, typ, props)
 		if err != nil {
 			return nil, err
 		}
@@ -465,7 +482,7 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 		if err != nil {
 			return nil, err
 		}
-		before := d.Layout(meas)
+		before := layout()
 		anchor, err := scaleAnchor(before, ids, opts)
 		if err != nil {
 			return nil, err
@@ -474,7 +491,7 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 			return nil, err
 		}
 		note(true, ids...)
-		after := d.Layout(meas)
+		after := layout()
 		if single {
 			return layoutBounds(after, ids[0]), nil
 		}
@@ -496,7 +513,7 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 		if !ok || height < 0 {
 			return nil, errors.New("height must be a number of at least 0")
 		}
-		bounds := layoutBounds(d.Layout(meas), id)
+		bounds := layoutBounds(layout(), id)
 		if bounds == nil {
 			return nil, fmt.Errorf("%q has no layout", id)
 		}
@@ -531,20 +548,20 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 	// bounds(id) → {x, y, width, height} in document coordinates after
 	// layout; bounds([ids]) → map by id. Unknown ids give null.
 	doc["bounds"] = func(arg any) any {
-		laid := d.Layout(meas)
+		l := layout()
 		if ids, ok := arg.([]any); ok {
 			out := map[string]any{}
 			for _, v := range ids {
 				if id, ok := v.(string); ok {
 					note(false, id)
-					out[id] = layoutBounds(laid, id)
+					out[id] = layoutBounds(l, id)
 				}
 			}
 			return out
 		}
 		id, _ := arg.(string)
 		note(false, id)
-		return layoutBounds(laid, id)
+		return layoutBounds(l, id)
 	}
 	// get(id) → the node's serialized properties plus id, type and child
 	// ids; get(id, key) → one of those.
@@ -739,7 +756,7 @@ func installDocHelpers(doc map[string]any, d *ble.Document, meas ble.Measurer, f
 			return false, err
 		}
 		spec, _ := plain.(map[string]any)
-		resolved, err := newSpecCompleter(d).overrides(ref, map[string]any{path: spec})
+		resolved, err := complete.overrides(ref, map[string]any{path: spec})
 		if err != nil {
 			return false, err
 		}
