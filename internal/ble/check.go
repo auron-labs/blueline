@@ -80,6 +80,9 @@ var checkedProperties = map[string]checkedProperty{
 	"lineHeight":    {kind: "number", label: "Line height", typography: true, textOnly: true},
 }
 
+// checkedOrder is the order findings of one layer are reported in.
+var checkedOrder = sortedKeys(checkedProperties)
+
 // uncheckedTokenTypes are bindable properties whose literals the check leaves alone.
 var uncheckedTokenTypes = map[string]string{"color": "color", "width": "number", "height": "number", "fontStyle": "string"}
 
@@ -119,9 +122,19 @@ type bindingChecker struct {
 	styleRefs  map[string][]string // text style property -> token references
 	typography map[string]bool     // references used by any text style or grouped as typography
 	resolved   map[string]map[string]any
+	// refs are the tokens' references in order.
+	refs []string
+	// suggestions keeps matchingTokens' answers: a design repeats a few
+	// values on many layers.
+	suggestions map[suggestionKey][]string
 	// components are the system's components that detachedFrom compares
 	// against, each expanded once, in id order; nil until it first needs them.
 	components []detachable
+}
+
+type suggestionKey struct {
+	theme, property, want string
+	surface               bool // a fill of a node that is not text or an icon
 }
 
 type detachable struct {
@@ -149,7 +162,7 @@ type BindingCheck struct{ c *bindingChecker }
 
 // NewBindingCheck reads the document's design system for a BindingCheck.
 func (d *Document) NewBindingCheck() *BindingCheck {
-	c := &bindingChecker{d: d, context: d.DesignSystemContext(), resolved: map[string]map[string]any{}}
+	c := &bindingChecker{d: d, context: d.DesignSystemContext(), resolved: map[string]map[string]any{}, suggestions: map[suggestionKey][]string{}}
 	c.indexSystem()
 	return &BindingCheck{c}
 }
@@ -202,10 +215,10 @@ func (c *bindingChecker) indexSystem() {
 		slices.Sort(refs)
 		c.styleRefs[property] = slices.Compact(refs)
 	}
+	c.refs = slices.Sorted(maps.Keys(c.tokens))
 }
 
-func (c *bindingChecker) resolvedTokens(theme Theme) map[string]any {
-	key := fmt.Sprint(theme)
+func (c *bindingChecker) resolvedTokens(key string, theme Theme) map[string]any {
 	if values, ok := c.resolved[key]; ok {
 		return values
 	}
@@ -224,7 +237,7 @@ func (c *bindingChecker) literals(n *Node) []BindingFinding {
 		return nil
 	}
 	var findings []BindingFinding
-	for _, property := range sortedKeys(checkedProperties) {
+	for _, property := range checkedOrder {
 		spec := checkedProperties[property]
 		raw, ok := n.get(property)
 		if !ok || spec.textOnly && n.Type != "text" {
@@ -276,30 +289,41 @@ func (c *bindingChecker) matchingTokens(n *Node, property string, spec checkedPr
 	if !ok || zeroIsDefault[property] && want == "0" {
 		return nil
 	}
-	values := c.resolvedTokens(c.d.NodeTheme(n))
+	theme := c.d.NodeTheme(n)
+	key := suggestionKey{theme: fmt.Sprint(theme), property: property, want: want, surface: surface(n, property)}
+	if matches, ok := c.suggestions[key]; ok {
+		return slices.Clone(matches)
+	}
+	values := c.resolvedTokens(key.theme, theme)
 	var matches []string
-	for _, ref := range c.candidates(n, spec, property) {
+	for _, ref := range c.candidates(key.surface, spec, property) {
 		if got, ok := comparableValue(spec.kind, values[ref]); ok && got == want {
 			matches = append(matches, ref)
 		}
 	}
-	return matches
+	c.suggestions[key] = matches
+	return slices.Clone(matches)
+}
+
+// surface is whether property fills a surface: an on-colour token never does.
+func surface(n *Node, property string) bool {
+	return property == "fill" && n.Type != "text" && n.Type != "icon"
 }
 
 // candidates are the tokens a property may bind: text-style tokens for type,
 // ordinary tokens of the right type for everything else. Value alone is not
 // enough, so spacing and radius tokens are told apart by the words in their
 // name and group, and on-colour tokens never fill a surface.
-func (c *bindingChecker) candidates(n *Node, spec checkedProperty, property string) []string {
+func (c *bindingChecker) candidates(surface bool, spec checkedProperty, property string) []string {
 	if spec.typography {
 		return c.styleRefs[property]
 	}
 	var refs []string
-	for _, ref := range slices.Sorted(maps.Keys(c.tokens)) {
+	for _, ref := range c.refs {
 		if c.context.Tokens[ref].Type != spec.kind || spec.kind == "number" && c.typography[ref] {
 			continue
 		}
-		if property == "fill" && n.Type != "text" && n.Type != "icon" && isOnColor(ref) {
+		if surface && isOnColor(ref) {
 			continue
 		}
 		refs = append(refs, ref)
@@ -387,14 +411,18 @@ func normalizeColor(s string) string {
 func (c *bindingChecker) missingTokens(n *Node) []BindingFinding {
 	var findings []BindingFinding
 	var theme Theme
+	var seen map[string]bool
 	for _, property := range sortedKeys(n.props) {
 		if property == "theme" || property == "ref" || literalProp(property) {
 			continue
 		}
-		seen := map[string]bool{}
-		MapVariableRefs(n.props[property], func(name string) string {
+		clear(seen)
+		eachVariableRef(n.props[property], func(name string) {
 			if seen[name] {
-				return name
+				return
+			}
+			if seen == nil {
+				seen = map[string]bool{}
 			}
 			seen[name] = true
 			if _, variable := c.d.VariableDefinition(name); variable == nil {
@@ -402,7 +430,7 @@ func (c *bindingChecker) missingTokens(n *Node) []BindingFinding {
 					NodeID: n.ID, Property: property, Kind: FindingMissingToken, Value: "$" + name,
 					SuggestedTokens: c.sameTokenInSystem(property, name),
 				})
-				return name
+				return
 			}
 			// A defined token can still have no value in the mode this node
 			// shows, such as a design listing a mode its system lacks.
@@ -414,7 +442,6 @@ func (c *bindingChecker) missingTokens(n *Node) []BindingFinding {
 					NodeID: n.ID, Property: property, Kind: FindingUnresolvedToken, Value: "$" + name, Problem: err.Error(),
 				})
 			}
-			return name
 		})
 	}
 	return findings
