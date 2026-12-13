@@ -1657,8 +1657,11 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	if p := doc.Path(); p != "" {
 		s.Doc.SetDir(filepath.Dir(p))
 		s.LoadDocumentFonts()
-		s.reportMissingFiles()
 		s.openHistory(doc, p)
+		// Text is measured without the window, so the first layout is the one
+		// the canvas paints and not one with estimated text sizes.
+		s.UseMeasurer(render.Measurer{})
+		s.reportMissingFiles()
 	}
 	if p := doc.Path(); p != "" && s.Doc.DesignSystem() != nil {
 		s.systemSavedPath = ble.CanonicalDocumentPath(p)
