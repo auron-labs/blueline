@@ -14,7 +14,11 @@ func TestRelayoutOfEditedLayersMatchesFullLayout(t *testing.T) {
 		{"id":"comp","type":"frame","reusable":true,"layout":"vertical","children":[{"id":"label","type":"text","content":"Hi"}]},
 		{"id":"a","type":"frame","x":300,"layout":"horizontal","gap":8,"children":[{"id":"inst","type":"ref","ref":"comp"},{"id":"note","type":"text","content":"note"}]},
 		{"id":"b","type":"frame","x":600,"width":200,"height":100,"children":[{"id":"box","type":"rectangle","width":40,"height":40}]},
-		{"id":"c","type":"frame","x":900,"width":50,"height":50}
+		{"id":"c","type":"frame","x":900,"width":50,"height":50},
+		{"id":"outer","type":"frame","reusable":true,"x":1200,"layout":"vertical","children":[{"id":"nested","type":"ref","ref":"comp"}]},
+		{"id":"f","type":"frame","x":1500,"layout":"vertical","children":[{"id":"inst2","type":"ref","ref":"outer"}]},
+		{"id":"plain","type":"frame","reusable":true,"x":2100,"layout":"vertical","children":[{"id":"spot","type":"frame","width":10,"height":10}]},
+		{"id":"g","type":"frame","x":1800,"layout":"vertical","children":[{"id":"inst3","type":"ref","ref":"plain","descendants":{"spot":{"type":"ref","ref":"comp"}}}]}
 	]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +66,18 @@ func TestRelayoutOfEditedLayersMatchesFullLayout(t *testing.T) {
 	step("delete a layer", func(d *Document) { d.Find("c").Remove() }, false)
 	step("add a layer", func(d *Document) { d.AddChild(nil, &Node{ID: "e", Type: "frame", props: map[string]any{"width": 10.}}) }, false)
 	step("edit text beside an instance", func(d *Document) { d.Find("note").Set("content", "a longer note") }, false)
-	step("edit the component", func(d *Document) { d.Find("label").Set("content", "Hello there") }, true)
+	step("edit the component", func(d *Document) { d.Find("label").Set("content", "Hello there") }, false)
+	// Only the component's layer and the layers that show it, directly or
+	// through another component, are laid out again.
+	layers, _ := w.EditedLayers()
+	ids := make([]string, 0, len(layers))
+	for _, n := range layers {
+		ids = append(ids, n.ID)
+	}
+	slices.Sort(ids)
+	if want := []string{"a", "comp", "f", "g", "outer"}; !slices.Equal(ids, want) {
+		t.Fatalf("edit the component: edited %v, want %v", ids, want)
+	}
 	step("move a layer back", func(d *Document) { d.Find("b").Set("x", 10.) }, false)
 	// Removing a layer that others follow shifts them, but edits none of them.
 	if err := w.EditSimple("delete a middle layer", func(d *Document) { d.Find("a").Remove() }); err != nil {

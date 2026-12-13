@@ -82,7 +82,8 @@ func movedLayers(before, after *docText, edited []*Node) map[*Node]bool {
 	var moved map[*Node]bool
 	for _, n := range edited {
 		old, text := before.chunkFor(n), after.chunkFor(n)
-		if old == nil || text == nil || !movedOnly(old, text) {
+		// A layer whose text is unchanged is edited for a component it uses.
+		if old == nil || text == nil || bytes.Equal(old, text) || !movedOnly(old, text) {
 			continue
 		}
 		if moved == nil {

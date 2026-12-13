@@ -192,7 +192,8 @@ func (d *Document) Layout(meas Measurer) *LaidOut {
 // Relayout is Layout that keeps prev's expansion and boxes of every top-level
 // layer not in edited. prev must have been laid out from this document with
 // the same measurer, and nothing but those layers' own content may have
-// changed since: no component, variable, theme or library.
+// changed since: no variable, theme or library, and no component used outside
+// edited.
 func (d *Document) Relayout(meas Measurer, prev *LaidOut, edited map[*Node]bool) *LaidOut {
 	if meas == nil {
 		meas = EstimateMeasurer{}
