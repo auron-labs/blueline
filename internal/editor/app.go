@@ -819,9 +819,19 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	// The first frame fits the content; the panels that show the zoom hear of it
 	// after the frame.
 	if s.fitPending && s.viewW > 0 && s.viewH > 0 {
-		s.fitPending = false
-		s.zoomFitAll()
-		a.refresh()
+		if u, ok := s.CanvasBounds(); !ok {
+			s.shownEmpty = true
+		} else {
+			s.fitPending = false
+			// A design opened empty, as one an agent has just made, fits
+			// the content that arrives later only when it lands out of
+			// sight: what the person draws is where they are looking.
+			view := ui.Rect{W: float32(s.viewW), H: float32(s.viewH)}
+			if !s.shownEmpty || view.Intersect(s.scrRect(u)).Empty() {
+				s.fitRect(u, s.viewW, s.viewH)
+				a.refresh()
+			}
+		}
 	}
 	if s.RevealSelection && s.viewW > 0 && s.viewH > 0 {
 		s.RevealSelection = false
