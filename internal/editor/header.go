@@ -198,12 +198,11 @@ func (a *editorApp) zoomControl() {
 // nothing, in the bottom-left corner. A design whose file changed on disk,
 // was deleted or cannot be written says so there too.
 func (a *editorApp) statusNotice() {
-	c := ui.Current()
 	status := func() string {
 		if a.cv.Status != "" {
 			return a.cv.Status
 		}
-		if err := a.checkedDesign(c).bindingError; err != "" {
+		if err := a.checkedDesign().bindingError; err != "" {
 			return err
 		}
 		if st := a.docState(); st.Conflict || st.Deleted || st.ReadOnly {

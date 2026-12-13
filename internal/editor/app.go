@@ -101,6 +101,7 @@ func (a *editorApp) refresh() {
 }
 
 func (a *editorApp) view() {
+	a.checked.loop = checkAfterShown(a)
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(appPalette().bg)).Children(func() {
 		a.header()
 		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
@@ -1266,8 +1267,7 @@ func (a *editorApp) inspectorFooter() {
 // many errors the design has.
 func (a *editorApp) inspectorTabBar() {
 	p := appPalette()
-	c := ui.Current()
-	errorCount := func() int { return a.checkedDesign(c).errors }
+	errorCount := func() int { return a.checkedDesign().errors }
 	bar := ui.Row().Style(style.Width(style.Fill), style.Padding(8, 4), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border))
 	width := bar.Size()
 	fits := func() bool {

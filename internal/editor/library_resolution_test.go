@@ -178,6 +178,7 @@ func TestLibraryBindingErrorsAndExactReferenceWalker(t *testing.T) {
 		t.Fatal("descendant path keys must stay stable while their values are mapped")
 	}
 	a, tt := newChromeTesterFor(t, newCanvas(d), 1440, 900)
+	settle(tt)
 	if !tt.HasText(d.BindingErrors(a.cv.layout().Roots)[0]) {
 		t.Fatal("missing binding context did not reach the existing status bar")
 	}

@@ -199,9 +199,9 @@ func (a *editorApp) systemContents() {
 // to the values that could be.
 func (a *editorApp) boundValues() {
 	p := appPalette()
-	ui.DynamicOn(live(a.designStateKey), func(designStateKey) {
-		bound := a.cv.Doc.BoundValues(a.cv.Doc.Blueline.DesignSystemAlias)
-		unbound := connectable(a.cv.CheckFindings())
+	type counts struct{ bound, unbound int }
+	ui.DynamicOn(live(func() counts { c := a.checkedDesign(); return counts{c.bound, c.unbound} }), func(c counts) {
+		bound, unbound := c.bound, c.unbound
 		ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
 			components.Icon(lucide.Link()).Style(style.Width(12), style.Height(12), style.TextColor(p.muted))
 			components.Text(countNoun(bound, "value")+" bound").Style(style.FontSize(12), style.TextColor(p.muted), style.Grow(1), style.SingleLine(true))
