@@ -222,6 +222,7 @@ func runSnippet(s *session.Session, input, label string, helpers ...helper) (out
 	var read []string
 	err = s.WS.Edit(label, func(d *ble.Document) error {
 		find := d.FindLocal
+		complete := newSpecCompleter(d)
 		doc := map[string]any{
 			"find": func(id string) (any, error) {
 				n := find(id)
@@ -231,7 +232,7 @@ func runSnippet(s *session.Session, input, label string, helpers ...helper) (out
 				return plainJS(n)
 			},
 			"create": func(args ...any) (string, error) {
-				n, err := createFromCall(d, find, args)
+				n, err := createFromCall(complete, find, args)
 				if err != nil {
 					return "", err
 				}
@@ -250,7 +251,7 @@ func runSnippet(s *session.Session, input, label string, helpers ...helper) (out
 				}
 				if n := find(id); n != nil {
 					if desc, ok := v.(map[string]any); ok && key == "descendants" && n.Type == "ref" {
-						resolved, err := newSpecCompleter(d).overrides(n, desc)
+						resolved, err := complete.overrides(n, desc)
 						if err != nil {
 							return false, err
 						}
@@ -306,7 +307,7 @@ func runSnippet(s *session.Session, input, label string, helpers ...helper) (out
 				return d.Variables
 			},
 		}
-		installDocHelpers(doc, d, s.Measurer(), find, func(write bool, ids ...string) {
+		installDocHelpers(doc, complete, s.Measurer(), find, func(write bool, ids ...string) {
 			if write {
 				written = append(written, ids...)
 			} else {

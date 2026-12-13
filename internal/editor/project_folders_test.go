@@ -113,7 +113,8 @@ func TestEarlierVersionsOfAMovedDesignFindTheirFiles(t *testing.T) {
 	recordVersion(design, earlier, history.Autosaved)
 	doc := &movingDocument{path: design}
 	shown := &harnessDocument{state: mygo.DocumentState{Path: design}}
-	beforeOpening := versionBeforeOpening(shown, ble.NewDocument())
+	empty, _ := ble.NewDocument().Bytes()
+	beforeOpening := versionBeforeOpening(shown, empty)
 	check := func(design string, data []byte, err error, kit string) {
 		t.Helper()
 		if err != nil {

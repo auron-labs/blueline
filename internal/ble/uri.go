@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 )
 
 // ResolveURI maps a fill/script URL to a filesystem path relative to the
@@ -72,6 +74,42 @@ func CanonicalDocumentPath(path string) string {
 	if err != nil {
 		return filepath.Clean(path)
 	}
+	canonical.Lock()
+	hit, ok := canonical.paths[abs]
+	canonical.Unlock()
+	if ok && time.Since(hit.at) < canonicalFor {
+		return hit.path
+	}
+	resolved := resolveSymlinks(abs)
+	canonical.Lock()
+	if canonical.paths == nil || len(canonical.paths) >= canonicalMax {
+		canonical.paths = map[string]canonicalHit{}
+	}
+	canonical.paths[abs] = canonicalHit{resolved, time.Now()}
+	canonical.Unlock()
+	return resolved
+}
+
+// canonical remembers recent CanonicalDocumentPath results. Views compare
+// paths every frame, and resolving one costs a file system call per folder,
+// each a round trip on a network drive. A link changed meanwhile is seen
+// within canonicalFor.
+var canonical struct {
+	sync.Mutex
+	paths map[string]canonicalHit
+}
+
+type canonicalHit struct {
+	path string
+	at   time.Time
+}
+
+const (
+	canonicalFor = 2 * time.Second
+	canonicalMax = 4096
+)
+
+func resolveSymlinks(abs string) string {
 	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
 		return resolved
 	}

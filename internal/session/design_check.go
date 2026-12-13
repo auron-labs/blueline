@@ -24,13 +24,14 @@ func (s *Session) checkFindings() []ble.BindingFinding {
 	var check *ble.BindingCheck
 	for i, n := range laid.Layers() {
 		c := s.layerCheck(n)
-		if !c.findingsSet {
+		if !c.bindingsSet {
 			if check == nil {
 				check = s.Doc.NewBindingCheck()
 			}
-			c.bindings = check.Layer(n)
-			c.quality = append(s.Doc.LayerQuality(n), laid.LayerTaste(laid.Roots[i])...)
-			c.findingsSet = true
+			c.bindings, c.bindingsSet = check.Layer(n), true
+		}
+		if !c.qualitySet {
+			c.quality, c.qualitySet = append(s.Doc.LayerQuality(n), laid.LayerTaste(laid.Roots[i])...), true
 		}
 		layers[i] = c
 	}

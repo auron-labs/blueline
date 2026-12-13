@@ -395,6 +395,10 @@ type Document struct {
 	// took it; see Workspace.edit.
 	changes changes
 
+	// prepared is the text PrepareText serialized, which the first workspace
+	// to commit the document starts from.
+	prepared *docText
+
 	dir      string
 	libs     map[string]*Document
 	rev      uint64

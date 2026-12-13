@@ -426,13 +426,12 @@ func agentCopyButton(colors agentPalette, message *agentMessage) {
 func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConversation) {
 	p := a.panel()
 	scroll := conversation.scrollState()
-	activity := ui.NewMemo(live(a.liveKey))
 	content := ui.NewMemo(live(a.liveContentKey))
 	// One selection across the whole transcript, so text can be copied from any message.
 	markdownOptions := a.agentMarkdownOptions()
 	transcript := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0))
 	transcript.Children(func() {
-		a.transcriptScroll(colors, conversation, scroll, activity.Get, markdownOptions)
+		a.transcriptScroll(colors, conversation, scroll, markdownOptions)
 		a.agentLiveBar(scroll, colors)
 	})
 	// The transcript follows new activity unless the user scrolled up from its end.
@@ -448,7 +447,7 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 }
 
 // transcriptScroll is the transcript's scrolling content.
-func (a *editorApp) transcriptScroll(colors agentPalette, conversation *agentConversation, scroll *ui.ScrollState, activity func() uint64, markdownOptions *markdown.Options) {
+func (a *editorApp) transcriptScroll(colors agentPalette, conversation *agentConversation, scroll *ui.ScrollState, markdownOptions *markdown.Options) {
 	p := a.panel()
 	ui.ScrollView().Key("agent-transcript-"+conversation.id).TrackScroll(scroll).Style(style.Grow(1), style.Width(style.Fill), style.Padding(8, 16)).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Selectable().Children(func() {
@@ -461,11 +460,9 @@ func (a *editorApp) transcriptScroll(colors agentPalette, conversation *agentCon
 				}
 			})
 			ui.Show(live(func() bool { return p.running }), func() {
-				ui.DynamicOn(activity, func(uint64) {
-					clock := turnClock(p.started)
-					a.liveTurnHeader(clock, colors)
-					a.agentFeedView(p.live, "live", clock, false, colors, markdownOptions)
-				})
+				clock := turnClock(p.started)
+				a.liveTurnHeader(clock, colors)
+				a.liveFeedView(clock, colors, markdownOptions)
 				a.agentPermissionCard(colors)
 			})
 		})
@@ -756,12 +753,11 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 		ended, summary = endStopped, ""
 	case err != nil:
 		logging.ReportUnexpected(ctx, slog.Default(), "editorApp.finishAgent", "editor", err)
-		// The provider's process log is for the error report, not the transcript.
-		shown := err
+		shown := err.Error()
 		if diagnostic := (*agent.DiagnosticError)(nil); errors.As(err, &diagnostic) {
-			shown = diagnostic.Err
+			shown = diagnostic.Shown()
 		}
-		ended, endErr, summary = endFailed, shown.Error(), ""
+		ended, endErr, summary = endFailed, shown, ""
 	}
 	// The agent's closing message is its last one; earlier ones stay with the steps.
 	text, steps := closingMessage(steps, summary)

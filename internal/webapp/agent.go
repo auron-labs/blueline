@@ -212,12 +212,11 @@ func (s *Server) agentTurn(w http.ResponseWriter, r *http.Request, sess *session
 	reply, err := provider.Run(ctx, req)
 	done := turnMessage{Done: true, Reply: reply}
 	if err != nil {
-		shown := err
+		done.Error = err.Error()
 		if diagnostic := (*agent.DiagnosticError)(nil); errors.As(err, &diagnostic) {
 			logging.ReportUnexpected(ctx, slog.Default(), "Server.agentTurn", "webapp", fmt.Errorf("serve: agent turn: %w", err))
-			shown = diagnostic.Err
+			done.Error = diagnostic.Shown()
 		}
-		done.Error = shown.Error()
 	}
 	send(done)
 }

@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -420,6 +422,33 @@ type DiagnosticError struct {
 
 func (e *DiagnosticError) Error() string { return e.Err.Error() + "\n" + e.Diagnostics }
 func (e *DiagnosticError) Unwrap() error { return e.Err }
+
+// shownLogLines is how much of the log's end Shown keeps.
+const shownLogLines = 8
+
+var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+
+// Shown is the failure as a person reads it, its title on the first line.
+// When the process exited by itself the end of its log follows, as that is
+// where a CLI that would not run says why, such as an untrusted mise config
+// in the project folder. Otherwise the log is the provider's routine output
+// and only the failure shows.
+func (e *DiagnosticError) Shown() string {
+	var exit *exec.ExitError
+	if !errors.As(e.Err, &exit) {
+		return e.Err.Error()
+	}
+	var lines []string
+	for line := range strings.Lines(ansiEscape.ReplaceAllString(e.Diagnostics, "")) {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) == 0 {
+		return e.Err.Error()
+	}
+	return e.Err.Error() + "\n" + strings.Join(lines[max(0, len(lines)-shownLogLines):], "\n")
+}
 
 // startACP launches the agent process. The process outlives ctx, so a
 // cancelled prompt can be cancelled over the protocol before teardown;

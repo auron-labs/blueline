@@ -66,8 +66,15 @@ func TestBranch(t *testing.T) {
 	detached := filepath.Join(base, "detached")
 	write(filepath.Join(detached, ".git", "HEAD"), "315dacc1f0e2b7c4a9d8e6f5a4b3c2d1e0f9a8b7\n")
 
+	inEmptyGitDir := filepath.Join(base, "scratch", "project")
+	if err := os.MkdirAll(filepath.Join(base, "scratch", ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(inEmptyGitDir, "x.go"), "")
+
 	for name, c := range map[string]struct{ dir, want string }{
 		"checkout subfolder": {filepath.Join(main, "src"), "feat/sidebar"},
+		"empty .git folder":  {inEmptyGitDir, ""},
 		"linked worktree":    {linked, "fix"},
 		"detached HEAD":      {detached, "315dacc"},
 		"outside git":        {base, ""},

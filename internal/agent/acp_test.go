@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -894,5 +895,27 @@ func TestACPNoticesAndCompaction(t *testing.T) {
 	}
 	if n := events[2].Notice; n.Kind != NoticeCompacted {
 		t.Errorf("compaction: %+v", n)
+	}
+}
+
+func TestDiagnosticErrorShown(t *testing.T) {
+	mise := "\x1b[31mmise ERROR\x1b[0m error parsing config file: Z:\\databaker\\mise.toml\n" +
+		"mise ERROR Config files in Z:\\databaker\\mise.toml are not trusted.\n" +
+		"Trust them with `mise trust`.\n\n"
+	exited := &DiagnosticError{
+		Err:         fmt.Errorf("Claude Code: process ended before finishing the turn: %w", &exec.ExitError{}),
+		Diagnostics: mise,
+	}
+	want := "Claude Code: process ended before finishing the turn: <nil>\n" +
+		"mise ERROR error parsing config file: Z:\\databaker\\mise.toml\n" +
+		"mise ERROR Config files in Z:\\databaker\\mise.toml are not trusted.\n" +
+		"Trust them with `mise trust`."
+	if got := exited.Shown(); got != want {
+		t.Errorf("exited CLI shows %q, want %q", got, want)
+	}
+
+	failed := &DiagnosticError{Err: errors.New("Claude Code: overloaded"), Diagnostics: "[session/create] phase=settings durationMs=11"}
+	if got := failed.Shown(); got != "Claude Code: overloaded" {
+		t.Errorf("a failure with the process still running shows %q, want the failure alone", got)
 	}
 }

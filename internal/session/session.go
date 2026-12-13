@@ -141,6 +141,13 @@ func (s *Session) invalidateEdited() {
 			delete(s.layerChecks, n)
 		}
 	}
+	// A design system's own components are what the binding check finds
+	// detached copies of, in any layer.
+	if s.WS.EditedComponents() && s.Doc.DesignSystem() != nil {
+		for _, c := range s.layerChecks {
+			c.bindingsSet = false
+		}
+	}
 	// EditedLayers omits removed layers; drop their checks too.
 	live := make(map[*ble.Node]bool, len(s.Doc.Children))
 	for _, n := range s.Doc.Children {
@@ -254,10 +261,10 @@ type documentChecks struct {
 // layerChecks are one top-level layer's findings, by kind so that they merge
 // in CheckFindings' order, and its binding errors.
 type layerChecks struct {
-	bindings, quality []ble.BindingFinding
-	findingsSet       bool
-	errors            []string
-	errorsSet         bool
+	bindings, quality       []ble.BindingFinding
+	bindingsSet, qualitySet bool
+	errors                  []string
+	errorsSet               bool
 }
 
 func (s *Session) layerCheck(n *ble.Node) *layerChecks {

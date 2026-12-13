@@ -62,6 +62,18 @@ func TestUndoRedoRestoreEveryStateByteForByte(t *testing.T) {
 	}
 }
 
+func TestPreparedTextTakesInChangesMadeBeforeTheFirstEdit(t *testing.T) {
+	ws, bytesNow := historyDoc(t)
+	if err := ws.Doc.PrepareText(); err != nil {
+		t.Fatal(err)
+	}
+	ws.Doc.Find("a").Set("x", 7.0)
+	want := bytesNow()
+	if got := ws.Commit(); !bytes.Equal(got, want) {
+		t.Fatalf("committed text\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestEditAfterUndoStartsFromTheRestoredState(t *testing.T) {
 	ws, bytesNow := historyDoc(t)
 	start := bytesNow()
@@ -192,7 +204,7 @@ func TestEditSerializesTouchedLayersOnly(t *testing.T) {
 		{"nested", func() { d.Find("leaf").Set("width", 8) }, []string{"a"}, false},
 		{"top level", func() { d.Find("b").Set("name", "Box") }, []string{"b"}, false},
 		{"again", func() { d.Find("leaf").Set("name", "Leaf") }, []string{"a"}, false},
-		{"component", func() { d.Find("label").Set("content", "Hello") }, nil, true},
+		{"component", func() { d.Find("label").Set("content", "Hello") }, []string{"comp"}, false},
 		{"detached node", func() { NewNode("other", "rectangle", nil).Set("width", 1); d.Find("b").Set("width", 12) }, []string{"b"}, false},
 	}
 	for _, s := range steps {
@@ -426,8 +438,9 @@ func TestStepsRoundTripComponents(t *testing.T) {
 			if err := ws.EditSimple("component", func(d *Document) { d.Find("label").Set("content", "Hello") }); err != nil {
 				t.Fatal(err)
 			}
-			if _, all := ws.EditedLayers(); !all {
-				t.Error("a component edit did not report everything")
+			layers, all := ws.EditedLayers()
+			if all || !slices.ContainsFunc(layers, func(n *Node) bool { return n.ID == "s1" }) {
+				t.Error("a component edit did not report the layer with its instance")
 			}
 		},
 		// The layer holds a component whose instance is in another layer.

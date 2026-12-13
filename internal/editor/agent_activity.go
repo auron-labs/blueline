@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"hash/maphash"
+	"reflect"
 	"strings"
 	"time"
 
@@ -21,31 +22,98 @@ import (
 // while the turn runs and is nil once it has ended.
 func (a *editorApp) agentFeedView(steps []agentStep, key string, clock *ui.Signal[time.Time], folded bool, colors agentPalette, md *markdown.Options) {
 	for _, item := range agentFeed(steps, clock != nil, folded) {
-		switch item.kind {
-		case feedMessage:
-			text, _ := linkDesigns(steps[item.steps[0]].text, a.nav.designs, false)
-			markdown.View(text, md).Key(fmt.Sprintf("%s-step-%d", key, item.steps[0])).Style(style.Width(style.Fill))
-		case feedWork:
-			agentWork(item, steps, clock, colors)
-		case feedCall:
-			agentLoneCall(&steps[item.steps[0]], clock, colors)
-		case feedSubagents:
-			group := make([]*agentStep, len(item.steps))
-			for i, s := range item.steps {
-				group[i] = &steps[s]
+		a.agentFeedItem(item, steps, key, clock, colors, md)
+	}
+}
+
+// liveFeedRow is one item of the running turn's feed, as a row of the live
+// feed's ui.For: a row is made again only when what it shows changes.
+type liveFeedRow struct {
+	first int    // the item's first step, which keys the row
+	shows uint64 // what the row shows
+}
+
+// liveFeedView is agentFeedView for the running turn. Activity streams in
+// many times a second, and remaking a long turn's whole feed for each piece
+// of it stalls the window, so only the items that changed are made again.
+func (a *editorApp) liveFeedView(clock *ui.Signal[time.Time], colors agentPalette, md *markdown.Options) {
+	p := a.panel()
+	var feed []feedItem
+	rows := live(func() []liveFeedRow {
+		feed = agentFeed(p.live, true, false)
+		// The rows' handlers hold pointers into p.live: when it moves, all of
+		// them are made again.
+		array := reflect.ValueOf(p.live).Pointer()
+		out := make([]liveFeedRow, len(feed))
+		for i, item := range feed {
+			f := newFingerprint()
+			f.num(int(array), int(item.kind))
+			f.flag(item.compact)
+			if g := item.group; g != nil {
+				f.flag(g.live)
+				f.flag(g.failed)
 			}
-			a.agentSubagents(group, steps, clock, colors)
-		case feedUnfinished:
-			step := &steps[item.steps[0]]
-			agentUnfinished(step, subagentCalls(steps, step.call.ID), colors)
-		case feedPlan:
-			agentPlan(&steps[item.steps[0]], item.compact, colors)
-		case feedNotice:
-			agentNotice(steps[item.steps[0]].notice, colors)
-		case feedPermission:
-			trace := steps[item.steps[0]].permission
-			agentPermissionDone(trace, subagentLabel(steps, trace.Parent), colors)
+			if item.kind == feedSubagents || item.kind == feedUnfinished || item.kind == feedPermission {
+				// These show the sub-agents' own calls and requests, which
+				// are elsewhere in the turn.
+				f.steps(p.live)
+				f.opened(p.live)
+				for _, perm := range p.pending {
+					f.str(perm.request.Parent)
+				}
+			} else {
+				for _, i := range item.steps {
+					step := p.live[i : i+1]
+					f.num(i)
+					f.steps(step)
+					f.opened(step)
+					// A permission step inserted before this one moves it
+					// without moving the array, so the text itself tells
+					// apart two that are the same length.
+					f.str(step[0].text)
+				}
+				a.designNames(f)
+			}
+			out[i] = liveFeedRow{first: item.steps[0], shows: f.Sum64()}
 		}
+		return out
+	})
+	ui.For(rows, func(r liveFeedRow) int { return r.first }, func(r liveFeedRow) {
+		for _, item := range feed {
+			if item.steps[0] == r.first {
+				a.agentFeedItem(item, p.live, "live", clock, colors, md)
+				return
+			}
+		}
+	})
+}
+
+// agentFeedItem draws one item of a turn's feed.
+func (a *editorApp) agentFeedItem(item feedItem, steps []agentStep, key string, clock *ui.Signal[time.Time], colors agentPalette, md *markdown.Options) {
+	switch item.kind {
+	case feedMessage:
+		text, _ := linkDesigns(steps[item.steps[0]].text, a.nav.designs, false)
+		markdown.View(text, md).Key(fmt.Sprintf("%s-step-%d", key, item.steps[0])).Style(style.Width(style.Fill))
+	case feedWork:
+		agentWork(item, steps, clock, colors)
+	case feedCall:
+		agentLoneCall(&steps[item.steps[0]], clock, colors)
+	case feedSubagents:
+		group := make([]*agentStep, len(item.steps))
+		for i, s := range item.steps {
+			group[i] = &steps[s]
+		}
+		a.agentSubagents(group, steps, clock, colors)
+	case feedUnfinished:
+		step := &steps[item.steps[0]]
+		agentUnfinished(step, subagentCalls(steps, step.call.ID), colors)
+	case feedPlan:
+		agentPlan(&steps[item.steps[0]], item.compact, colors)
+	case feedNotice:
+		agentNotice(steps[item.steps[0]].notice, colors)
+	case feedPermission:
+		trace := steps[item.steps[0]].permission
+		agentPermissionDone(trace, subagentLabel(steps, trace.Parent), colors)
 	}
 }
 
@@ -605,13 +673,6 @@ func (a *editorApp) messageKey(m *agentMessage) uint64 {
 	f.steps(m.Steps)
 	f.opened(m.Steps)
 	a.designNames(f)
-	return f.Sum64()
-}
-
-// liveKey changes when the running turn's activity shows something else.
-func (a *editorApp) liveKey() uint64 {
-	f := a.liveContent()
-	f.opened(a.panel().live)
 	return f.Sum64()
 }
 

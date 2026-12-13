@@ -141,7 +141,7 @@ func TestCompareReachesTheVersionSavedBeforeOpening(t *testing.T) {
 	saved, _ := s.Doc.Bytes()
 	recordVersion(path, saved, history.Autosaved)
 	s.InvalidateLayout()
-	s.savedVersion = versionBeforeOpening(a.doc, s.Doc)
+	s.savedVersion = versionBeforeOpening(a.doc, s.WS.Commit())
 
 	tt, _, colorAt := compareSwatch(t, a)
 	if label := s.compare.label; !strings.HasSuffix(label, string(history.BeforeAgent)) || !tt.HasText(label) {

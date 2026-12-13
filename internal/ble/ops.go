@@ -11,6 +11,7 @@ package ble
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -30,6 +31,9 @@ type Workspace struct {
 	gesture  bool
 	open     *step
 	coalesce string
+	// fitAll makes the next edit fit every section, not only those its own
+	// changes reach: the one that ends a gesture fits what the gesture moved.
+	fitAll bool
 
 	// text is the document as last committed, valid only for textDoc. The next
 	// Edit takes its before state from it, serializing again only what changed
@@ -38,10 +42,11 @@ type Workspace struct {
 	textDoc *Document
 	// latest is text as last committed, for other goroutines to read.
 	latest atomic.Pointer[docText]
-	// edited and editedAll say what the change OnChange last announced
-	// touched; see EditedLayers.
-	edited    []*Node
-	editedAll bool
+	// edited, editedComponents and editedAll say what the change OnChange
+	// last announced touched; see EditedLayers.
+	edited           []*Node
+	editedComponents bool
+	editedAll        bool
 	// valid is the index of text's validation: the next edit validates again
 	// only the layers it or another change touched. nil when not known.
 	valid *validIndex
@@ -154,6 +159,13 @@ func NewWorkspace(d *Document) *Workspace {
 // document as it is.
 func (w *Workspace) committed() *docText {
 	d := w.Doc
+	if p := d.prepared; p != nil {
+		d.prepared = nil
+		if w.textDoc != d {
+			w.text, w.textDoc = p, d
+			w.latest.Store(p)
+		}
+	}
 	c := d.takeChanges()
 	var t *docText
 	var err error
@@ -175,6 +187,20 @@ func (w *Workspace) committed() *docText {
 	w.text, w.textDoc = t, d
 	w.latest.Store(t)
 	return t
+}
+
+// PrepareText serializes d for the first workspace that commits it, so a
+// document read on another goroutine arrives with the work done there. Changes
+// made after it are folded in as Commit folds any change made outside an edit.
+func (d *Document) PrepareText() error {
+	d.takeChanges()
+	t, err := d.text(nil)
+	if err != nil {
+		return err
+	}
+	t.bytes()
+	d.prepared = t
+	return nil
 }
 
 // Commit folds changes made outside an edit into the committed text and
@@ -225,27 +251,37 @@ func (d *Document) FrozenText() ([]byte, bool) {
 	return d.frozen.text.bytes(), true
 }
 
-// EditedLayers names the top-level layers whose content the change OnChange
-// last announced touched. all is true when it may have changed anything else
-// too: what lies outside the layers, a component, or every node, as undo does
-// when it replaces them. Nodes it left alone keep their identity, so whatever
-// was derived from an untouched layer still holds.
+// EditedLayers names the top-level layers whose layout the change OnChange
+// last announced touched: those whose content changed and, when one holds a
+// component, those with an instance of it. all is true when it may have
+// changed anything else too: what lies outside the layers, or every node, as
+// undo does when it replaces them. Nodes it left alone keep their identity,
+// so whatever was derived from an untouched layer still holds.
 func (w *Workspace) EditedLayers() (layers []*Node, all bool) {
 	return w.edited, w.editedAll
 }
+
+// EditedComponents reports that the change OnChange last announced touched a
+// layer holding a component.
+func (w *Workspace) EditedComponents() bool { return w.editedComponents }
 
 // reusableKey only occurs in a document's text as a property name, since a
 // quote inside a string is escaped.
 var reusableKey = []byte(`"reusable":`)
 
 // editedLayers compares two serializations of the document; see EditedLayers.
-func editedLayers(before, after *docText) (layers []*Node, all bool) {
+// components reports that a changed layer held a component before or after.
+func editedLayers(before, after *docText) (layers []*Node, components, all bool) {
 	if !bytes.Equal(before.head, after.head) || !bytes.Equal(before.tail, after.tail) {
-		return nil, true
+		return nil, false, true
 	}
-	// Instances of a component lay out from it, wherever they are.
-	touchesComponent := func(old, text []byte) bool {
-		return bytes.Contains(text, reusableKey) || bytes.Contains(old, reusableKey)
+	// Instances of a component lay out from it, wherever they are: the text
+	// of a changed layer holding one names the components that changed.
+	var changed [][]byte
+	note := func(text []byte) {
+		if bytes.Contains(text, reusableKey) {
+			changed = append(changed, text)
+		}
 	}
 	if slices.Equal(before.layers, after.layers) {
 		for i, n := range after.layers {
@@ -253,35 +289,123 @@ func editedLayers(before, after *docText) (layers []*Node, all bool) {
 			if sameText(old, text) {
 				continue
 			}
-			if touchesComponent(old, text) {
-				return nil, true
-			}
+			note(old)
+			note(text)
 			layers = append(layers, n)
 		}
-		return layers, false
-	}
-	was := make(map[*Node][]byte, len(before.layers))
-	for i, n := range before.layers {
-		was[n] = before.chunks[i]
-	}
-	for i, n := range after.layers {
-		text := after.chunks[i]
-		old, ok := was[n]
-		delete(was, n)
-		if ok && bytes.Equal(old, text) {
-			continue
+	} else {
+		was := make(map[*Node][]byte, len(before.layers))
+		for i, n := range before.layers {
+			was[n] = before.chunks[i]
 		}
-		if touchesComponent(old, text) {
-			return nil, true
+		for i, n := range after.layers {
+			text := after.chunks[i]
+			old, ok := was[n]
+			delete(was, n)
+			if ok && bytes.Equal(old, text) {
+				continue
+			}
+			note(old)
+			note(text)
+			layers = append(layers, n)
 		}
-		layers = append(layers, n)
-	}
-	for _, old := range was {
-		if bytes.Contains(old, reusableKey) {
-			return nil, true
+		for _, old := range was {
+			note(old)
 		}
 	}
-	return layers, false
+	if len(changed) == 0 {
+		return layers, false, false
+	}
+	return withUsers(after.layers, layers, changed), true, false
+}
+
+// withUsers adds to edited every other layer of layers that lays out from a
+// node of the changed texts: one with an instance of it, or of a component
+// that has one, and one with a script, which can make any instance.
+func withUsers(layers, edited []*Node, changed [][]byte) []*Node {
+	ids := map[string]bool{}
+	for _, text := range changed {
+		nodeIDs(text, ids)
+	}
+	in := make(map[*Node]bool, len(edited))
+	for _, n := range edited {
+		in[n] = true
+	}
+	uses := func(layer *Node) bool {
+		found := false
+		layer.Each(func(n *Node) bool {
+			found = found || n.Type == "script" || ids[n.RefID()]
+			if desc, ok := n.props["descendants"]; ok && !found {
+				found = refersTo(desc, ids)
+			}
+			return !found
+		})
+		return found
+	}
+	for grew := true; grew; {
+		grew = false
+		for _, layer := range layers {
+			if in[layer] || !uses(layer) {
+				continue
+			}
+			in[layer], grew = true, true
+			edited = append(edited, layer)
+			// Its own components now lay out differently too.
+			layer.Each(func(n *Node) bool {
+				if n.Reusable() {
+					ids[n.ID] = true
+				}
+				return true
+			})
+		}
+	}
+	return edited
+}
+
+// refersTo reports whether a descendants override puts in an instance of one
+// of ids.
+func refersTo(value any, ids map[string]bool) bool {
+	switch value := value.(type) {
+	case map[string]any:
+		if ref, ok := value["ref"].(string); ok && ids[ref] {
+			return true
+		}
+		for _, item := range value {
+			if refersTo(item, ids) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range value {
+			if refersTo(item, ids) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// nodeIDs adds to ids the id of every node in a layer's text.
+func nodeIDs(text []byte, ids map[string]bool) {
+	const open = `{"id":`
+	for {
+		i := bytes.Index(text, []byte(open))
+		if i < 0 {
+			return
+		}
+		text = text[i+len(open):]
+		end := 1
+		for end < len(text) && text[end] != '"' {
+			if text[end] == '\\' {
+				end++
+			}
+			end++
+		}
+		var id string
+		if end < len(text) && json.Unmarshal(text[:end+1], &id) == nil {
+			ids[id] = true
+		}
+	}
 }
 
 // restore replaces the document contents from a snapshot, preserving
@@ -321,18 +445,20 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 		}
 		err = w.validate(touched, before)
 	}
-	// Sections are fitted after validation, which rules out the component
-	// cycles layout would not return from. Not while a gesture is open: a
-	// screen dragged out of a section must not stretch it on the way.
-	if err == nil && !w.gesture {
-		w.fitSections(&c)
-	}
 	var after *docText
 	if err == nil {
 		if c.all {
 			after, err = w.Doc.text(nil)
 		} else {
 			after, err = w.Doc.textFrom(before, c.layers)
+		}
+	}
+	// Sections are fitted after validation, which rules out the component
+	// cycles layout would not return from. Not while a gesture is open: a
+	// screen dragged out of a section must not stretch it on the way.
+	if err == nil && !w.gesture {
+		if fitted := w.fitSections(&c, before, after); len(fitted) > 0 {
+			after, err = w.Doc.textFrom(after, fitted)
 		}
 	}
 	if err == nil && w.valid != nil && !w.valid.seal(after) {
@@ -362,7 +488,7 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 		return nil, false, err
 	}
 	w.Dirty = true
-	w.edited, w.editedAll = editedLayers(before, after)
+	w.edited, w.editedComponents, w.editedAll = editedLayers(before, after)
 	if !w.editedAll {
 		w.moved = movedLayers(before, after, w.edited)
 	}
@@ -370,16 +496,27 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 	return st, true, nil
 }
 
-// fitSections fits the sections as part of the edit that recorded c.
-func (w *Workspace) fitSections(c *changes) {
+// fitSections fits, as part of the edit that recorded c, the sections the
+// edit from before to after can have moved or resized, and returns the layers
+// that fitting changed.
+func (w *Workspace) fitSections(c *changes, before, after *docText) map[*Node]bool {
+	var edited map[*Node]bool
+	if layers, _, all := editedLayers(before, after); !all && !w.fitAll {
+		edited = make(map[*Node]bool, len(layers))
+		for _, n := range layers {
+			edited[n] = true
+		}
+	}
 	w.Doc.changes.rec = c.rec
-	w.Doc.FitSections(w.Measurer)
-	for layer := range w.Doc.takeChanges().layers {
+	w.Doc.fitSections(w.Measurer, edited)
+	fitted := w.Doc.takeChanges().layers
+	for layer := range fitted {
 		if c.layers == nil {
 			c.layers = map[*Node]bool{}
 		}
 		c.layers[layer] = true
 	}
+	return fitted
 }
 
 // validate validates the document after an edit that touched the layers in
@@ -521,7 +658,9 @@ func (w *Workspace) EndGesture() {
 	}
 	if len(w.Doc.Sections()) > 0 {
 		// Fit what the gesture left, as part of its step.
+		w.fitAll = true
 		fitted, changed, err := w.apply(st.label, func(*Document) error { return nil }, true)
+		w.fitAll = false
 		if err == nil && changed {
 			st.merge(fitted)
 			if w.OnChange != nil {

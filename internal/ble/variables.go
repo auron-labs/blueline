@@ -146,6 +146,27 @@ func MapVariableRefs(value any, rename func(string) string) any {
 	return mapRefs(value, func(name string) (any, bool) { return "$" + rename(name), true })
 }
 
+// eachVariableRef calls visit with the name of each whole reference in value,
+// where MapVariableRefs would map it, without copying value.
+func eachVariableRef(value any, visit func(name string)) {
+	switch value := value.(type) {
+	case string:
+		if name, ok := VarName(value); ok {
+			visit(name)
+		}
+	case map[string]any:
+		for key, item := range value {
+			if key != "id" && key != "ref" && key != "theme" && !literalProp(key) {
+				eachVariableRef(item, visit)
+			}
+		}
+	case []any:
+		for _, item := range value {
+			eachVariableRef(item, visit)
+		}
+	}
+}
+
 // mapRefs is MapVariableRefs for a replacement that need not be a reference;
 // replace reports false to keep the reference.
 func mapRefs(value any, replace func(name string) (any, bool)) any {

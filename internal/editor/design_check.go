@@ -882,3 +882,75 @@ func (a *editorApp) repeatRow(c ble.ComponentCandidate) {
 		})
 	})
 }
+
+// checkedDesign is what the design check found, for the views always on
+// screen: the Design tab's error count, the status line's binding error and
+// the design settings' count of bound values.
+type checkedDesign struct {
+	cv             *canvas
+	gen            uint64 // cv's layout generation it is for
+	ran            bool   // the check ran for gen
+	errors         int
+	bindingError   string
+	bound, unbound int           // values bound to the system, and literals one could bind
+	loop           *ui.FrameLoop // runs the check; see checkAfterShown
+}
+
+// checkedDesign returns what the check found, and has the check run again
+// once the design changed. Until it runs it returns what it found before, or
+// nothing for a design it has not checked.
+func (a *editorApp) checkedDesign() checkedDesign {
+	stale := !a.checked.ran || a.checked.cv != a.cv || a.cv.LayoutGen() != a.checked.gen
+	switch {
+	case !stale:
+	case a.checked.loop == nil:
+		a.checkDesign()
+	default:
+		a.checked.loop.Start()
+	}
+	if a.checked.cv != a.cv {
+		return checkedDesign{}
+	}
+	return a.checked
+}
+
+// checkAfterShown makes the frame loop that runs the design check once a
+// frame passes without the layout changing. Checking a large design takes as
+// long as laying it out, and opening one, each step of a drag or an agent's
+// edit would otherwise wait for both before it shows.
+func checkAfterShown(a *editorApp) *ui.FrameLoop {
+	var seen *canvas
+	var gen uint64
+	waited := false
+	loop := ui.OnFrame(func(ui.Frame) bool {
+		if !waited || seen != a.cv || gen != a.cv.LayoutGen() {
+			seen, gen, waited = a.cv, a.cv.LayoutGen(), true
+			return true
+		}
+		waited = false
+		before := a.checked
+		if after := a.checkDesign(); after.cv != before.cv || after.errors != before.errors || after.bindingError != before.bindingError ||
+			after.bound != before.bound || after.unbound != before.unbound {
+			changed()
+		}
+		return false
+	})
+	loop.Stop()
+	return loop
+}
+
+// checkDesign runs the check for checkedDesign and returns what it found.
+func (a *editorApp) checkDesign() checkedDesign {
+	loop := a.checked.loop
+	a.checked = checkedDesign{
+		cv: a.cv, gen: a.cv.LayoutGen(), ran: true, errors: a.cv.ErrorCount(findingIsError), loop: loop,
+		unbound: connectable(a.cv.CheckFindings()),
+	}
+	if b := a.cv.Doc.Blueline; b != nil && b.DesignSystemAlias != "" {
+		a.checked.bound = a.cv.Doc.BoundValues(b.DesignSystemAlias)
+	}
+	if errors := a.cv.BindingErrors(); len(errors) > 0 {
+		a.checked.bindingError = errors[0]
+	}
+	return a.checked
+}

@@ -202,8 +202,8 @@ func (a *editorApp) statusNotice() {
 		if a.cv.Status != "" {
 			return a.cv.Status
 		}
-		if errors := a.cv.BindingErrors(); len(errors) > 0 {
-			return errors[0]
+		if err := a.checkedDesign().bindingError; err != "" {
+			return err
 		}
 		if st := a.docState(); st.Conflict || st.Deleted || st.ReadOnly {
 			return a.documentStatus()

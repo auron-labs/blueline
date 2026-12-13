@@ -67,6 +67,7 @@ type editorApp struct {
 	systemError          string
 	systemPicker         systemPickerState
 	issues               designIssues
+	checked              checkedDesign
 	libraryError         string // why a library could not be dropped from the design
 	projectLibs          projectLibraries
 	tokenExchange        tokenExchangeState
@@ -100,6 +101,7 @@ func (a *editorApp) refresh() {
 }
 
 func (a *editorApp) view() {
+	a.checked.loop = checkAfterShown(a)
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(appPalette().bg)).Children(func() {
 		a.header()
 		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
@@ -819,9 +821,19 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	// The first frame fits the content; the panels that show the zoom hear of it
 	// after the frame.
 	if s.fitPending && s.viewW > 0 && s.viewH > 0 {
-		s.fitPending = false
-		s.zoomFitAll()
-		a.refresh()
+		if u, ok := s.CanvasBounds(); !ok {
+			s.shownEmpty = true
+		} else {
+			s.fitPending = false
+			// A design opened empty, as one an agent has just made, fits
+			// the content that arrives later only when it lands out of
+			// sight: what the person draws is where they are looking.
+			view := ui.Rect{W: float32(s.viewW), H: float32(s.viewH)}
+			if !s.shownEmpty || view.Intersect(s.scrRect(u)).Empty() {
+				s.fitRect(u, s.viewW, s.viewH)
+				a.refresh()
+			}
+		}
 	}
 	if s.RevealSelection && s.viewW > 0 && s.viewH > 0 {
 		s.RevealSelection = false
@@ -1255,7 +1267,7 @@ func (a *editorApp) inspectorFooter() {
 // many errors the design has.
 func (a *editorApp) inspectorTabBar() {
 	p := appPalette()
-	errorCount := func() int { return a.cv.ErrorCount(findingIsError) }
+	errorCount := func() int { return a.checkedDesign().errors }
 	bar := ui.Row().Style(style.Width(style.Fill), style.Padding(8, 4), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border))
 	width := bar.Size()
 	fits := func() bool {
@@ -1645,8 +1657,11 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	if p := doc.Path(); p != "" {
 		s.Doc.SetDir(filepath.Dir(p))
 		s.LoadDocumentFonts()
-		s.reportMissingFiles()
 		s.openHistory(doc, p)
+		// Text is measured without the window, so the first layout is the one
+		// the canvas paints and not one with estimated text sizes.
+		s.UseMeasurer(render.Measurer{})
+		s.reportMissingFiles()
 	}
 	if p := doc.Path(); p != "" && s.Doc.DesignSystem() != nil {
 		s.systemSavedPath = ble.CanonicalDocumentPath(p)

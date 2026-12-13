@@ -128,8 +128,10 @@ type viewport struct {
 	viewW float64
 	viewH float64
 	// fitPending asks for the first drawn frame to fit the content, since the
-	// canvas size is unknown until then.
+	// canvas size is unknown until then. A design drawn empty keeps asking
+	// until it has content (shownEmpty).
 	fitPending bool
+	shownEmpty bool
 }
 
 type gestureKind int
