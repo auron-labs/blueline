@@ -62,6 +62,18 @@ func TestUndoRedoRestoreEveryStateByteForByte(t *testing.T) {
 	}
 }
 
+func TestPreparedTextTakesInChangesMadeBeforeTheFirstEdit(t *testing.T) {
+	ws, bytesNow := historyDoc(t)
+	if err := ws.Doc.PrepareText(); err != nil {
+		t.Fatal(err)
+	}
+	ws.Doc.Find("a").Set("x", 7.0)
+	want := bytesNow()
+	if got := ws.Commit(); !bytes.Equal(got, want) {
+		t.Fatalf("committed text\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestEditAfterUndoStartsFromTheRestoredState(t *testing.T) {
 	ws, bytesNow := historyDoc(t)
 	start := bytesNow()

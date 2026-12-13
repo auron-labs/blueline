@@ -51,6 +51,9 @@ func readDesign(r io.Reader) (*ble.Document, error) {
 	// Parsing can rewrite content, so the hash is of the bytes read, which are
 	// what a save wrote.
 	d.SetSourceSum(sha256.Sum256(data))
+	if err := d.PrepareText(); err != nil {
+		return nil, fmt.Errorf("read design: %w", err)
+	}
 	return d, nil
 }
 
