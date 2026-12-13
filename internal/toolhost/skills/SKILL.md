@@ -1,6 +1,10 @@
 # blueline design skill
 
-Read references with `read_skill {path}` as the task calls for them, once per session. For a simple layer edit, use `execute.md`. For new screens or substantial redesign, read `craft.md`, the relevant platform and the reference for the screen’s primary job, and `direction.md` when the request asks for a new look without naming one. For a new design system, read `design-system-editing.md`, `color.md` and `typography.md`, and `layout.md` for the spacing scale. Pull in another screen reference only when a substantial part of the work needs it. Inspect the existing screen before revising it. `craft.md` covers composition, the first-screen render review and final verification.
+Read references with `read_skill {path}` as the task calls for them, once per session. Inspect the existing screen before revising it. For a simple layer edit, use `execute.md`.
+
+For new screens or substantial redesign, read `craft.md`, the relevant platform and the reference for the screen’s primary job. For the working UI of a SaaS product or internal tool, also read `saas.md`. Pull in another screen reference only when a substantial part of the work needs it. Use `direction.md` when the request asks for a new look without naming one. Follow the first-screen render review and final verification in `craft.md`.
+
+For a new design system, read `design-system-editing.md`, `color.md` and `typography.md`, and `layout.md` for the spacing scale.
 
 Use `get_app_state` and `list_designs` when you need to locate the work or its selection. Read the attached system once with `get_style {name:"document", filePath}` for its actual token references, styles and components. Add new screen frames to the design for that feature. Use `create_design` when the feature needs its own file or the request asks for one.
 
@@ -9,6 +13,7 @@ Use `get_app_state` and `list_designs` when you need to locate the work or its s
 | Task | Read |
 | --- | --- |
 | New screen or substantial revision | `craft.md` |
+| Design or critique the working UI of a SaaS product, admin console or internal tool | `saas.md` alongside the screen’s primary job |
 | Native desktop, iOS, Android or browser UI | `platform-desktop.md`, `platform-ios.md`, `platform-android.md` or `platform-web.md` |
 | MyGo controls and theme | `platform-mygo.md` |
 | Dashboard, monitoring or incident console | `screen-dashboard.md` |

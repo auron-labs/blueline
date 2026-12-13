@@ -27,7 +27,7 @@ These change no layers, even when the fix is obvious; the user runs a changing p
 
 | Verb | Does |
 | --- | --- |
-| `critique` | Reviews hierarchy, clarity and fit for the visitor's job. Judge first whether another product could use the screen unchanged. Then use the priorities and render review in `craft.md` (with the screen’s reference from `SKILL.md`) and report each failure. Walk it as a first-time visitor and as a returning one in a hurry. Count what competes: more than one primary action, more than four choices at a decision, more than five top-level destinations. Start with what blocks the task, then what misleads, then how it looks. |
+| `critique` | Use the render review in `craft.md` and the screen’s reference from `SKILL.md`. For SaaS and internal tools, trace a real task with `saas.md`. Walk it as a first-time visitor and as a returning one in a hurry. Where choices compete, name what someone might overlook or mistake and which visual cue causes it. Familiar patterns and the number of choices alone are poor evidence of a problem. Start with what blocks the task, then what misleads, then how it looks. |
 | `audit` | Reports what can be measured: `check_design` findings (`font-fallback`, `placeholder-copy`, `low-contrast` and the binding, overflow and overlap kinds), contrast, target sizes for the platform, text below the platform's smallest size, missing states, values off the system. |
 | `smell` | Review visual patterns from `check_design`, `craft.md` and `copy.md`. Report where a pattern weakens the composition, clarity or identity and how to improve it. |
 
