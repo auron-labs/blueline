@@ -2,7 +2,7 @@
 
 ## Check loop
 
-Run `check_design {filePath}` after the first screen of substantial work and again before saving. Work within the requested scope, including when checking a design that already has findings. Review it in three ways.
+Run `check_design {filePath, nodeIds}` after the first screen of substantial work and again before saving. Pass the screens you changed as `nodeIds` (a section id covers its screens). Read `counts` for the totals by kind; `findings` lists at most 50, defects first, and `omitted` says how many were left out. Work within the requested scope, including when checking a design that already has findings. Review it in three ways.
 
 ### Correctness
 
