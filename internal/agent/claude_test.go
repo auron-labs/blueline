@@ -157,6 +157,17 @@ func TestClaudeCapsTheCompactWindowUnlessThePersonSetsOne(t *testing.T) {
 	}
 }
 
+func TestClaudeDisablesAutoMemoryEvenWhenTheEnvironmentEnablesIt(t *testing.T) {
+	provider, _ := fakeClaude(t, "echo")
+	t.Setenv("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "0")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	got, err := provider.Run(ctx, claudeTestRequest(t, t.Name(), "AUTO_MEMORY"))
+	if err != nil || got != "turn 1: 1 images=0" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
 func TestClaudeKeptSessionAndResume(t *testing.T) {
 	provider, log := fakeClaude(t, "echo")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -569,6 +580,9 @@ func TestClaudeHelperProcess(_ *testing.T) {
 		}
 		if text == "COMPACT_WINDOW" {
 			text = os.Getenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW")
+		}
+		if text == "AUTO_MEMORY" {
+			text = os.Getenv("CLAUDE_CODE_DISABLE_AUTO_MEMORY")
 		}
 		if strings.Contains(text, "TOOL") {
 			stream := func(event map[string]any) { _ = out.Encode(map[string]any{"type": "stream_event", "event": event}) }

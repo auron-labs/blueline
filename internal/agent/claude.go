@@ -171,7 +171,9 @@ func claudeEnv() []string {
 	if _, set := os.LookupEnv("CLAUDE_CODE_AUTO_COMPACT_WINDOW"); !set {
 		env = append(env, "CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000")
 	}
-	return env
+	// The CLI's memory instructions have the agent save notes with Write, which
+	// Blueline's sessions do not have.
+	return append(env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1")
 }
 
 func startClaude(ctx context.Context, provider Provider, req Request, id string, resume bool) (*claudeSession, error) {
