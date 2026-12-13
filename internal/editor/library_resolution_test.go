@@ -179,6 +179,7 @@ func TestLibraryBindingErrorsAndExactReferenceWalker(t *testing.T) {
 	}
 	a, tt := newChromeTesterFor(t, newCanvas(d), 1440, 900)
 	settle(tt)
+	settle(tt)
 	if !tt.HasText(d.BindingErrors(a.cv.layout().Roots)[0]) {
 		t.Fatal("missing binding context did not reach the existing status bar")
 	}

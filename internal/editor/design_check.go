@@ -897,7 +897,8 @@ type checkedDesign struct {
 }
 
 // checkedDesign returns what the check found, and has the check run again
-// once the design changed. Until it runs it returns what it found before.
+// once the design changed. Until it runs it returns what it found before, or
+// nothing for a design it has not checked.
 func (a *editorApp) checkedDesign() checkedDesign {
 	stale := !a.checked.ran || a.checked.cv != a.cv || a.cv.LayoutGen() != a.checked.gen
 	switch {
@@ -907,24 +908,28 @@ func (a *editorApp) checkedDesign() checkedDesign {
 	default:
 		a.checked.loop.Start()
 	}
+	if a.checked.cv != a.cv {
+		return checkedDesign{}
+	}
 	return a.checked
 }
 
-// checkAfterShown makes the frame loop that runs the design check in the
-// frame after the one that shows a change. Checking a large design takes as
-// long as laying it out, and opening one or an agent's edit would otherwise
-// wait for both before it shows.
+// checkAfterShown makes the frame loop that runs the design check once a
+// frame passes without the layout changing. Checking a large design takes as
+// long as laying it out, and opening one, each step of a drag or an agent's
+// edit would otherwise wait for both before it shows.
 func checkAfterShown(a *editorApp) *ui.FrameLoop {
-	shown := false
+	var seen *canvas
+	var gen uint64
+	waited := false
 	loop := ui.OnFrame(func(ui.Frame) bool {
-		if !shown {
-			// This frame lays out and paints the change.
-			shown = true
+		if !waited || seen != a.cv || gen != a.cv.LayoutGen() {
+			seen, gen, waited = a.cv, a.cv.LayoutGen(), true
 			return true
 		}
-		shown = false
+		waited = false
 		before := a.checked
-		if after := a.checkDesign(); after.errors != before.errors || after.bindingError != before.bindingError ||
+		if after := a.checkDesign(); after.cv != before.cv || after.errors != before.errors || after.bindingError != before.bindingError ||
 			after.bound != before.bound || after.unbound != before.unbound {
 			changed()
 		}

@@ -97,6 +97,8 @@ func renderFixture(d *ble.Document) *image.RGBA {
 	sess := newCanvas(d)
 	app := &editorApp{cv: sess}
 	tt := newTester(func() { app.view() }, 1280, 860)
+	// The design check runs once a frame passes without the layout changing.
+	tt.Frame()
 	tt.Frame()
 	return tt.Image()
 }
