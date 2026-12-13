@@ -756,12 +756,11 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 		ended, summary = endStopped, ""
 	case err != nil:
 		logging.ReportUnexpected(ctx, slog.Default(), "editorApp.finishAgent", "editor", err)
-		// The provider's process log is for the error report, not the transcript.
-		shown := err
+		shown := err.Error()
 		if diagnostic := (*agent.DiagnosticError)(nil); errors.As(err, &diagnostic) {
-			shown = diagnostic.Err
+			shown = diagnostic.Shown()
 		}
-		ended, endErr, summary = endFailed, shown.Error(), ""
+		ended, endErr, summary = endFailed, shown, ""
 	}
 	// The agent's closing message is its last one; earlier ones stay with the steps.
 	text, steps := closingMessage(steps, summary)
