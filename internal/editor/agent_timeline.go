@@ -80,36 +80,51 @@ func turnHeader(colors agentPalette, children func()) {
 // how many steps it has taken or what waits on the person.
 func (a *editorApp) liveTurnHeader(clock *ui.Signal[time.Time], colors agentPalette) {
 	p := a.panel()
-	asked, waiting := false, map[string]bool{}
+	ui.DynamicOn(live(p.turnProgress), func(progress turnProgress) {
+		icon, tint, label := lucide.LoaderCircle(), colors.accent, "Working"
+		if progress.asked {
+			icon, tint, label = lucide.Hand(), colors.warning, "Waiting for you"
+		}
+		turnHeader(colors, func() {
+			components.Icon(icon).Style(s.Width(14), s.Height(14), s.TextColor(tint))
+			components.Text(label).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.SingleLine(true))
+			ui.Text(runningTime(clock, p.started)).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.secondary), s.SingleLine(true))
+			ui.Row().Style(s.Grow(1))
+			switch {
+			case !progress.asked && progress.waiting > 0:
+				components.Text(needsYou(progress.waiting)).Style(s.FontSize(12), s.TextColor(colors.warning), s.SingleLine(true))
+			case progress.steps > 0:
+				components.Text(fmt.Sprintf("Step %d", progress.steps)).Style(s.FontSize(12), s.TextColor(colors.muted), s.SingleLine(true))
+			}
+		})
+	})
+}
+
+// turnProgress is what the running turn's header shows: whether the agent
+// asked the person something, how many sub-agents wait on them and how many
+// calls the agent made.
+type turnProgress struct {
+	asked          bool
+	waiting, steps int
+}
+
+func (p *agentPanel) turnProgress() turnProgress {
+	var progress turnProgress
+	waiting := map[string]bool{}
 	for _, perm := range p.pending {
 		if perm.request.Parent == "" {
-			asked = true
+			progress.asked = true
 		} else {
 			waiting[perm.request.Parent] = true
 		}
 	}
-	steps := 0
+	progress.waiting = len(waiting)
 	for _, step := range p.live {
 		if step.call != nil && step.call.Parent == "" {
-			steps++
+			progress.steps++
 		}
 	}
-	icon, tint, label := lucide.LoaderCircle(), colors.accent, "Working"
-	if asked {
-		icon, tint, label = lucide.Hand(), colors.warning, "Waiting for you"
-	}
-	turnHeader(colors, func() {
-		components.Icon(icon).Style(s.Width(14), s.Height(14), s.TextColor(tint))
-		components.Text(label).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.SingleLine(true))
-		ui.Text(runningTime(clock, p.started)).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.secondary), s.SingleLine(true))
-		ui.Row().Style(s.Grow(1))
-		switch {
-		case !asked && len(waiting) > 0:
-			components.Text(needsYou(len(waiting))).Style(s.FontSize(12), s.TextColor(colors.warning), s.SingleLine(true))
-		case steps > 0:
-			components.Text(fmt.Sprintf("Step %d", steps)).Style(s.FontSize(12), s.TextColor(colors.muted), s.SingleLine(true))
-		}
-	})
+	return progress
 }
 
 // needsYou is "1 needs you" or "2 need you".

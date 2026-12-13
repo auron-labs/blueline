@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"blueline/internal/agent"
 	"blueline/internal/benchdoc"
 	"blueline/internal/ble"
 	"blueline/internal/session"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -365,5 +367,28 @@ func BenchmarkZoomFrame(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// BenchmarkLiveTurnStream streams one piece of text per frame into a running
+// turn that has made 500 calls, with the agent tab showing it.
+func BenchmarkLiveTurnStream(b *testing.B) {
+	a := newBenchEditor(b)
+	p := a.panel()
+	p.running, p.started = true, time.Now()
+	for i := range 500 {
+		id := strconv.Itoa(i)
+		p.apply(agent.Event{Call: &agent.Call{ID: id, Name: "execute", Status: agent.ToolRunning}}, time.Now())
+		p.apply(agent.Event{Call: &agent.Call{ID: id, Status: agent.ToolDone}}, time.Now())
+		p.apply(agent.Event{Text: "Laid out the next screen. ", NewMessage: true}, time.Now())
+	}
+	tt := newTester(a.view, 1440, 900)
+	settle(tt)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		tt.Advance(16 * time.Millisecond)
+		update(nil, func() { p.apply(agent.Event{Text: "more "}, time.Now()) })
+		tt.Frame()
 	}
 }

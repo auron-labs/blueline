@@ -5,6 +5,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/toolhost"
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -427,5 +428,35 @@ func TestStoppedTurnTimesUnfinishedCallsAndStopsItsClock(t *testing.T) {
 	}
 	if !tt.HasText("Stopped") || tt.HasText("Working") || tt.Timers() != 0 {
 		t.Fatalf("stopped turn: %d timers, %v", tt.Timers(), tt.Texts())
+	}
+}
+
+// The live feed keeps the rows that did not change while activity streams in,
+// and their toggles must still reach the turn's steps after it grew.
+func TestLiveFeedFollowsActivityAndKeepsTogglesWorking(t *testing.T) {
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	p := a.panel()
+	p.running, p.started = true, time.Now()
+	for _, call := range []agent.Call{
+		{ID: "a", Name: "Read", Kind: agent.KindRead, Detail: "x.css", Status: agent.ToolDone},
+		{ID: "b", Name: "Read", Kind: agent.KindRead, Detail: "y.css", Status: agent.ToolDone},
+	} {
+		p.apply(agent.Event{Call: &call}, time.Now())
+	}
+	tt := newTester(func() { a.agentView() }, 360, 600)
+	settle(tt)
+	for i := range 40 {
+		update(nil, func() { p.apply(agent.Event{Text: fmt.Sprintf("Part %d. ", i), NewMessage: i%8 == 0}, time.Now()) })
+		settle(tt)
+	}
+	if !tt.HasText("Part 39.") {
+		t.Fatalf("streamed text not shown: %v", tt.Texts())
+	}
+	if err := tt.Click("Show steps: Read x.css and y.css"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if !tt.HasText("y.css") || !p.live[0].groupOpen {
+		t.Fatalf("the group did not open: %v", tt.Texts())
 	}
 }
