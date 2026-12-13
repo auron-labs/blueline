@@ -19,7 +19,7 @@ Read the relevant entry when a domain’s requirements are unfamiliar. Use its o
 ## Work tools: project, CRM, support, HR, admin
 
 - **Objects:** the record (task, deal, ticket, person), the queue, the board, the timeline.
-- **Must show:** who owns it, its state, what is due, what changed and when; bulk actions; filters in force; the count.
+- **Decision cues** include who owns it, its state, what is due, what changed and when. Show the scope of active filters, counts and bulk actions where the product uses them. See `saas.md` for choosing what leads.
 - **Traps:** a dashboard of counts in front of the queue the user actually works; every record as a card; status as coloured dots without words; avatars and names from the default cast (`copy.md`).
 - **Sources:** the trade the tool serves for which it is made. Look at job tickets, wall planners, dispatch boards, forms and the workspace.
 

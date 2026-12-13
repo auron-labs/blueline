@@ -6,7 +6,9 @@ Use this for a genuinely open visual brief, a requested redesign, or an explicit
 
 Consider three materially different approaches for an open brief. Describe each briefly in your reasoning. Start with what people come to do, what they work with and where they will use it. A bakery's stock sheet, bread wrapping and shop signs can suggest distinct proportions, density, type and use of colour. Choose influences that fit the task and platform. A kitchen screen and a shop window have different jobs, even for the same bakery.
 
-Vary what leads or how the content is framed, as well as the visual treatment. Choose the strongest fit for legibility, clarity and product identity. A familiar convention can be the strongest choice. Carry one distinctive detail into the design, such as a weight tab aligned with the product name on every bag. Keep navigation and controls recognisable.
+Compare the approaches with the same piece of real content. For each, identify what becomes easier to see and what loses space or emphasis. If changing only the palette and type would turn one into another, vary what leads or how the content is framed. Choose the strongest fit for legibility, clarity and product identity.
+
+Translate a useful property of the source into a repeatable choice. A bakery’s wrapping might pair a large loaf name with a small weight tab. On a shop page that pairing could help people distinguish sizes across products. In a production view the useful detail might be the stock sheet’s alignment of quantities against bake times. Leave the packaging texture behind if it gets in the way. Keep navigation and controls recognisable.
 
 `deal_direction` can offer colour and type prompts if exploration stalls. Use any suggestions that fit. Finish the chosen direction in the requested design. For an explicit exploration pass, follow `passes.md` to present direction tiles and wait for the requested choice.
 
@@ -21,4 +23,4 @@ Vary what leads or how the content is framed, as well as the visual treatment. C
 
 `get_style {}` lists starter looks. Use one if its overview fits the brief. To copy the Switchboard starter, call `create_design_system {title:"Northgate Dispatch", from:"Switchboard"}`, then adapt the copy to the product. Passing only `title` creates an empty system.
 
-For a new product, create its design system with `create_design_system` and record its semantic tokens and text styles with `update_design_system`. Use `setOverview` for the product and audience, its characteristic visual choices, colour roles, the signature and where it belongs, and usage guidance for its defining components. See `design-system-editing.md` for the tool contract.
+For a new product, create its design system with `create_design_system` and record its semantic tokens and text styles with `update_design_system`. Use `setOverview` for the product and audience, characteristic visual choices and colour roles. Give the next screen’s designer a reason and a limit for a defining choice. For example, “Pair loaf name and weight wherever shoppers compare sizes. In the basket, keep weight beside the chosen size and give quantity its own control.” Keep values in tokens. See `design-system-editing.md` for the tool contract.
