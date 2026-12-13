@@ -97,17 +97,13 @@ func (d *Document) BoundValues(alias string) int {
 // eachBinding calls fn with the name of every variable reference in the
 // document's layers and variables.
 func (d *Document) eachBinding(fn func(name string)) {
-	visit := func(name string) string {
-		fn(name)
-		return name
-	}
 	d.EachNode(func(n *Node) bool {
-		MapVariableRefs(n.props, visit)
+		eachVariableRef(n.props, fn)
 		return true
 	})
 	for _, variable := range d.Variables {
 		if variable != nil {
-			MapVariableRefs(variable.Value, visit)
+			eachVariableRef(variable.Value, fn)
 		}
 	}
 }
