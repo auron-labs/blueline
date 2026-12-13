@@ -221,14 +221,14 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `blu
 
 | Tool | What it does |
 | --- | --- |
-| `get_style` | Reads the attached design system, or lists and reads the starter looks. |
+| `get_style` | Reads the attached design system (all of it, or the parts named in `sections`), or lists and reads the starter looks. |
 | `list_designs` | Lists the project's designs, in any folder of `.blueline`, with their metadata. |
 | `create_design` | Creates a design. |
 | `open_design` | Opens a design. |
 | `rename_design` | Renames a design file. |
 | `delete_design` | Deletes a design. Asks for approval. |
 | `create_design_system` | Creates a design system, empty or copied from a starter look. |
-| `update_design_system` | Changes tokens, modes, text styles and notes. Renaming a token rewrites the project's designs that use it. Removing one reports the designs that still do. |
+| `update_design_system` | Changes tokens, modes, text styles and notes. Renaming a token rewrites the project's designs that use it. Removing one reports the designs that still do. Returns only the entries it changed. |
 | `delete_design_system` | Deletes a design system. Asks for approval. |
 | `attach_design_system` | Binds an existing design to a system. |
 | `import_tokens` | Imports token JSON. |
@@ -236,7 +236,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `blu
 | `import_css_variables` | Imports CSS custom properties the agent read from the project, with dark and light selectors as modes. |
 | `execute` | Edits a design with the JavaScript API. |
 | `define_helpers {name, source}` | Defines JavaScript that runs before each later `execute` call in the same agent session. |
-| `check_design` | Finds values that should be bound to the system, repeated subtrees that may deserve components, fonts that fell back, placeholder copy, picture slots still to fill, and visual patterns to review in context (marked `advisory`). Keep style choices that serve the design. Values the person chose to keep as is are left out. `bind: true` connects literals to their suggested tokens first. Component conversion remains manual. |
+| `check_design` | Finds values that should be bound to the system, repeated subtrees that may deserve components, fonts that fell back, placeholder copy, picture slots still to fill, and visual patterns to review in context (marked `advisory`). Keep style choices that serve the design. Values the person chose to keep as is are left out. `nodeIds` limits it to those nodes and their descendants (a section covers its screens). `counts` gives the totals by kind; `findings` lists at most 50, defects first. `bind: true` connects literals to their suggested tokens first. Component conversion remains manual. |
 | `get_screenshot` | Returns an image of the design or a layer. |
 | `browser` | Loads a page in the browser pane and works with it. Actions are listed below. |
 | `write_project_file {path, content}` | Writes a script (`scripts/**/*.ts`) or data file (`data/**/*.json`) in the project's `.blueline` folder, checks it first and reports the script nodes that use it. |
@@ -259,7 +259,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `blu
 | `set_metadata {filePath, nodeId?, metadata}` | Sets entries in a design's metadata, or in one layer's with `nodeId`; a `null` value removes one. A layer's entries record that an agent set them. |
 | `find_image {filePath, nodeId, query, orientation?}` | Fills a rectangle or frame with a freely licensed photo from Openverse and keeps its credit with the layer. Only the query is sent. Turn it off with **Settings › Agents › Search for pictures**. |
 | `export_for_agents {filePath, outDir?}` | Writes each top-level frame as a PNG plus a `manifest.json`, which lists the credits of found pictures. |
-| `mark_implemented {filePath, nodeId, codePaths?}` | Links a screen or component to the code that implements it. Only offered when the project tracks [implementation](implementation.md). |
+| `mark_implemented {filePath, nodeId, codePaths?}` or `{filePath, items: [{nodeId, codePaths?}]}` | Links a screen or component to the code that implements it; `items` links several nodes of one design in one call, all or none. Only offered when the project tracks [implementation](implementation.md). |
 | `get_implementation_status {filePath?}` | Reports each design's links, whether the design or the code changed since, the screens with no link and the code with no design. Only offered when the project tracks implementation. |
 | `unlink_implementation {filePath, nodeId}` | Removes a link. Only offered when the project tracks implementation. |
 | `ignore_implementation {codePath \| filePath + nodeId, ignored}` | Sets aside code or a screen that is not meant to be tracked. Only offered when the project tracks implementation. |

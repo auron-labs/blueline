@@ -51,9 +51,9 @@ func projectWithOpener(t *testing.T, h *Host, root string) {
 	}
 }
 
-func checkDesignResult(t *testing.T, h *Host, path string) map[string]any {
+func checkDesignResult(t *testing.T, h *Host, path string, nodeIDs ...string) map[string]any {
 	t.Helper()
-	payload, _ := json.Marshal(map[string]string{"filePath": path})
+	payload, _ := json.Marshal(map[string]any{"filePath": path, "nodeIds": nodeIDs})
 	got, err := h.Call("check_design", payload)
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +121,7 @@ func TestCheckDesignCapsComponentCandidatePayload(t *testing.T) {
 
 	h := newTestHost(nil)
 	projectWithOpener(t, h, root)
-	found := componentCandidates(checkDesignResult(t, h, a))
+	found := componentCandidates(checkDesignResult(t, h, a, "card-000"))
 	if len(found) != 1 {
 		t.Fatalf("component findings = %+v", found)
 	}
@@ -144,12 +144,12 @@ func TestCheckDesignCapsComponentCandidatePayload(t *testing.T) {
 	}
 }
 
-func repeatedTextGroupJSON(id string, textCount int, content string) string {
+func repeatedTextGroupJSON(id string, textCount int, content string, x int) string {
 	children := make([]string, 0, textCount)
 	for i := range textCount {
 		children = append(children, fmt.Sprintf(`{"id":%q,"type":"text","content":%q,"fontSize":14,"fill":"#111111"}`, fmt.Sprintf("%s-text-%d", id, i), content))
 	}
-	return fmt.Sprintf(`{"id":%q,"type":"frame","fill":"#ffffff","padding":10,"layout":"vertical","children":[%s]}`, id, strings.Join(children, ","))
+	return fmt.Sprintf(`{"id":%q,"type":"frame","x":%d,"y":0,"width":300,"height":4000,"fill":"#ffffff","padding":10,"layout":"vertical","children":[%s]}`, id, x, strings.Join(children, ","))
 }
 
 func TestCheckDesignSharesComponentCandidatePayloadBudget(t *testing.T) {
@@ -161,14 +161,14 @@ func TestCheckDesignSharesComponentCandidatePayloadBudget(t *testing.T) {
 		for replica := range 12 {
 			id := fmt.Sprintf("group-%d-%02d", kind, replica)
 			content := fmt.Sprintf("%s %s", id, strings.Repeat("verbose repeated content ", 30))
-			children = append(children, repeatedTextGroupJSON(id, kind+3, content))
+			children = append(children, repeatedTextGroupJSON(id, kind+3, content, (kind*12+replica)*400))
 		}
 	}
 	writeDesignFile(t, a, candidateDesign(children...))
 
 	h := newTestHost(nil)
 	projectWithOpener(t, h, root)
-	found := componentCandidates(checkDesignResult(t, h, a))
+	found := componentCandidates(checkDesignResult(t, h, a, "group-0-00", "group-1-00", "group-2-00", "group-3-00"))
 	if len(found) != 4 {
 		t.Fatalf("component findings = %+v", found)
 	}

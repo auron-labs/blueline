@@ -10,9 +10,9 @@ Start with the user’s scope, what the project already does and what its audien
 
 Name the person, the task and the object they came to inspect, choose or change. Make that object and its next action easy to find. A list of incidents should let an operator spot the affected service, severity and age, then get to the relevant timeline and mitigation. A storefront should let a shopper see and compare the product. A document should support reading and finding sections.
 
-Use credible example data inside the interface, with realistic names, units, time ranges and states. Include enough variation to exercise the layout. Write headings and actions in the product’s own terms. Omit repeated subtitles, decorative badges and analytics that have no effect on a decision. Use supplied evidence for product claims, testimonials, customer names, certifications and performance figures. If a required real value is unavailable, identify the gap clearly.
+Use credible example data inside the interface, with realistic names, units, time ranges and states. Include enough variation to exercise the layout. Write headings and actions in the product’s own terms. Omit repeated subtitles, decorative badges and analytics that have no effect on a decision. Use supplied evidence for product claims, testimonials, customer names, certifications and performance figures. If a required real value is unavailable, identify the gap clearly. When recreating a screen from a screenshot, a captured or imported page, live app data or code fixtures, replace personal and identifying data (names, emails, phone numbers, addresses, account, host and bucket names, keys) with invented sample content of the same shape and length.
 
-Show states that affect the task. An empty queue, filtered results with no matches and a failed load each need different information and actions. Use separate frames or variants where the request needs those distinctions.
+Show states that affect the task. An empty queue, filtered results with no matches and a failed load each need different information and actions. Use separate frames or variants where the request needs those distinctions. `copy.md` covers the wording of these states and of invented people and companies.
 
 ## 3. Composition
 

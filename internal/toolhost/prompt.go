@@ -38,7 +38,7 @@ func buildAgentPrompt(path string, project *projects.Project, system *ble.Design
 		fmt.Fprintf(&info, "Design system: %q. Pass it as designSystem to create_design.\n", system.Title)
 	}
 	if project != nil && implementation.Enabled(project.Path) {
-		info.WriteString("Implementation tracking: this project records which designs are implemented in code. After implementing a screen or component, stamp it with mark_implemented; get_implementation_status shows which links are in sync, unlink_implementation removes one, and ignore_implementation sets aside code or a screen that is not meant to be tracked.\n")
+		info.WriteString("Implementation tracking: this project records which designs are implemented in code. After implementing a screen or component, stamp it with mark_implemented (items stamps several at once); get_implementation_status shows which links are in sync, unlink_implementation removes one, and ignore_implementation sets aside code or a screen that is not meant to be tracked.\n")
 	}
 	info.WriteString(libraryPrompt(libraries))
 	if project != nil && HasProjectSkill(*project) {

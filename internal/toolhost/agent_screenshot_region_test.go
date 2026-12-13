@@ -43,3 +43,25 @@ func TestScreenshotRegionCropsAndUpscales(t *testing.T) {
 		}
 	}
 }
+
+func TestScreenshotDefaultFitsLongerSideWithoutUpscaling(t *testing.T) {
+	f := newInspectFixture(t)
+	ids := f.mustExecute(`
+	const wide = doc.create("frame", {x: 0, y: 0, width: 1440, height: 900, fill: "#FF0000"});
+	const phone = doc.create("frame", {x: 2000, y: 0, width: 390, height: 844, fill: "#00FF00"});
+	[wide, phone]`).([]any)
+
+	for _, tc := range []struct {
+		name         string
+		args         map[string]any
+		wantW, wantH int
+	}{
+		{"wide frame is fitted", map[string]any{"nodeId": ids[0]}, 1024, 640},
+		{"small frame is not enlarged", map[string]any{"nodeId": ids[1]}, 390, 844},
+		{"explicit scale 1 is full size", map[string]any{"nodeId": ids[0], "scale": 1}, 1440, 900},
+	} {
+		if w, h, _ := decodePNG(t, f.screenshot(tc.args)); w != tc.wantW || h != tc.wantH {
+			t.Errorf("%s: %dx%d, want %dx%d", tc.name, w, h, tc.wantW, tc.wantH)
+		}
+	}
+}

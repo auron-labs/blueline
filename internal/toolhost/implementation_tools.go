@@ -85,13 +85,19 @@ func (c *toolCall) linkTarget(tool string) (linkTarget, error) {
 
 func (c *toolCall) markImplemented() (any, error) {
 	const name = "mark_implemented"
-	target, err := c.linkTarget(name)
+	args, err := decode[struct {
+		FilePath  string                 `json:"filePath"`
+		NodeID    string                 `json:"nodeId"`
+		CodePaths []string               `json:"codePaths"`
+		Items     []implementation.Entry `json:"items"`
+	}](c, invalidPayload(name))
 	if err != nil {
 		return nil, err
 	}
-	args, err := decode[struct {
-		CodePaths []string `json:"codePaths"`
-	}](c, invalidPayload(name))
+	if len(args.Items) > 0 {
+		return c.markImplementedItems(name, args.FilePath, args.NodeID != "" || len(args.CodePaths) > 0, args.Items)
+	}
+	target, err := c.linkTarget(name)
 	if err != nil {
 		return nil, err
 	}
@@ -112,6 +118,28 @@ func (c *toolCall) markImplemented() (any, error) {
 		"filePath": target.filePath, "nodeId": target.nodeID, "nodeName": target.nodeName,
 		"code": code, "stampedAt": link.StampedAt,
 	}, nil
+}
+
+// markImplementedItems stamps several nodes of one design, all or none.
+func (c *toolCall) markImplementedItems(name, filePath string, alsoSingle bool, items []implementation.Entry) (any, error) {
+	if filePath == "" {
+		return nil, fmt.Errorf("%s: filePath required", name)
+	}
+	if alsoSingle {
+		return nil, fmt.Errorf("%s: give either items or nodeId and codePaths, not both", name)
+	}
+	project, err := c.project(c.turn, c.root)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	design, doc, err := c.trackedDesign(project, filePath)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	if err := implementation.MarkAll(project.Path, design, doc, items); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return map[string]any{"ok": true, "filePath": filePath, "marked": len(items)}, nil
 }
 
 func (c *toolCall) unlinkImplementation() (any, error) {

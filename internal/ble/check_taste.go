@@ -41,7 +41,8 @@ const (
 	saturatedChroma     = 0.1
 	stockHueMin         = 270.0 // indigo, violet and purple, the component-kit accents; saturated blues sit at 260 to 266
 	stockHueMax         = 305.0
-	warmPageLightness   = 0.9
+	warmPageLightness   = 0.9   // above this a page is near-white
+	warmPageDarkness    = 0.3   // below this a page is near-black
 	warmPageMinChroma   = 0.004 // below this a page has no hue to be warm
 	warmPageHueMin      = 50.0
 	warmPageHueMax      = 105.0
@@ -125,8 +126,15 @@ func (l *LaidOut) LayerTaste(root *Expanded) []BindingFinding {
 			}
 		}
 		_, _, ah := oklchOf(accent)
-		if pl > warmPageLightness && pc >= warmPageMinChroma && ph >= warmPageHueMin && ph <= warmPageHueMax && uses > 0 && ah >= warmAccentHueMin && ah <= warmAccentHueMax {
-			t.add(BindingFinding{NodeID: id, Property: "fill", Kind: FindingWarmDefault, Value: hexOf(page), Problem: fmt.Sprintf("Warm near-white page (%s) with a warm accent (%s)", hexOf(page), hexOf(accent))})
+		tone := ""
+		switch {
+		case pl > warmPageLightness:
+			tone = "near-white"
+		case pl < warmPageDarkness:
+			tone = "near-black"
+		}
+		if tone != "" && pc >= warmPageMinChroma && ph >= warmPageHueMin && ph <= warmPageHueMax && uses > 0 && ah >= warmAccentHueMin && ah <= warmAccentHueMax {
+			t.add(BindingFinding{NodeID: id, Property: "fill", Kind: FindingWarmDefault, Value: hexOf(page), Problem: fmt.Sprintf("Warm %s page (%s) with a warm accent (%s)", tone, hexOf(page), hexOf(accent))})
 		}
 	}
 	return t.findings

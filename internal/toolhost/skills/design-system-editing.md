@@ -1,6 +1,6 @@
 # Editing a design system
 
-Use `update_design_system {filePath, operations}` on a `.lib.ble` file; never edit a system with `execute`, except its reusable components (frames with `reusable: true`), which are ordinary artwork there (`components.md`).
+Use `update_design_system {filePath, operations}` on a `.lib.ble` file. It returns only the entries the operations changed (`changed`) with their resulting values, and the names they removed (`removed`), not the whole system; re-read a part with `get_style {name:"document", filePath, sections:["tokens"]}`. Never edit a system with `execute`, except its reusable components (frames with `reusable: true`), which are ordinary artwork there (`components.md`).
 
 ## When to change tokens and modes
 
@@ -8,7 +8,7 @@ A token or mode is shared: a change shows at once in every design attached to th
 
 ## Creating and deleting a system
 
-- `create_design_system {title}` adds an empty design system to the project, opens it and returns its `filePath` and the `designSystem` name to pass to `create_design`. A name the project already uses is refused.
+- `create_design_system {title}` adds an empty design system to the project, opens it and returns its `filePath` and the `designSystem` name to pass to `create_design`. A name the project already uses is refused. Read `color.md` before choosing colour tokens for a new system: its neutrals stay true or cool grey. Read `typography.md` before choosing its text styles and `layout.md` before choosing its spacing scale.
 - `delete_design_system {filePath}` deletes a system. The user is asked first, is told which designs use it, and may decline. Designs that use it are left as they are and lose its tokens and components, so delete one only when the user asked you to, and say in your summary that you did.
 
 ## Operations

@@ -6,31 +6,42 @@ import (
 	"errors"
 	"fmt"
 	"image/png"
+	"maps"
 	"math"
+	"slices"
+	"strings"
 )
 
 // screenshot.go: the editor's own renderer (the one behind PNG export) painted
 // for an agent to look at.
 
 const (
-	minScreenshotScale = 0.1
-	maxScreenshotScale = 4.0
-	maxScreenshotSide  = 4096 // pixels; larger regions are scaled down
-	regionTargetSide   = 1024.0
+	minScreenshotScale   = 0.1
+	maxScreenshotScale   = 4.0
+	maxScreenshotSide    = 4096   // pixels; larger regions are scaled down
+	targetScreenshotSide = 1024.0 // pixels; the default size of the longer side
 )
 
 // ScreenshotPNG renders node nodeId, or every top-level node when it is
 // empty, as a PNG. A region crops the render: its x and y are relative to the
 // node's box with nodeId and are document coordinates without. A nil scale is
-// 1, or for a region large enough upscaling to about 1024 pixels so that small
+// the scale that fits the longer side within about 1024 pixels, never above 1,
+// or for a region large enough upscaling to about 1024 pixels so that small
 // text stays legible. Scale is clamped to a range that keeps the image
-// affordable.
-func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Rect) ([]byte, map[string]any, error) {
+// affordable. A theme renders the top-level frames in those modes instead,
+// without changing the document or what the editor shows.
+func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Rect, theme ble.Theme) ([]byte, map[string]any, error) {
 	if scaleArg != nil && (math.IsNaN(*scaleArg) || *scaleArg <= 0) {
 		return nil, nil, errors.New("scale must be a positive number")
 	}
 	if region != nil && (math.IsNaN(region.W) || math.IsNaN(region.H) || region.W <= 0 || region.H <= 0) {
 		return nil, nil, errors.New("region width and height must be greater than 0")
+	}
+	if len(theme) > 0 {
+		if err := s.checkTheme(theme); err != nil {
+			return nil, nil, err
+		}
+		defer s.showFramesIn(nodeID, theme)()
 	}
 	box := s.documentBox()
 	if nodeID != "" {
@@ -50,13 +61,15 @@ func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Re
 		}
 		box = ble.Rect{X: origin.X + region.X, Y: origin.Y + region.Y, W: region.W, H: region.H}
 	}
-	factor := 1.0
+	fit := targetScreenshotSide / math.Max(box.W, box.H)
+	var factor float64
 	switch {
 	case scaleArg != nil:
 		factor = *scaleArg
 	case region != nil:
-		factor = math.Min(maxScreenshotScale, regionTargetSide/math.Max(box.W, box.H))
-		factor = math.Max(factor, 1)
+		factor = math.Max(math.Min(maxScreenshotScale, fit), 1)
+	default:
+		factor = math.Min(fit, 1)
 	}
 	scale := math.Min(math.Max(factor, minScreenshotScale), maxScreenshotScale)
 	if side := math.Max(box.W, box.H) * scale; side > maxScreenshotSide {
@@ -77,7 +90,63 @@ func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Re
 	if region != nil {
 		info["region"] = BoxInfo(box)
 	}
+	if len(theme) > 0 {
+		info["theme"] = theme
+	}
 	return buf.Bytes(), info, nil
+}
+
+// checkTheme rejects an axis or mode the design does not have.
+func (s *Session) checkTheme(theme ble.Theme) error {
+	themes := s.Doc.AvailableThemes()
+	for _, axis := range slices.Sorted(maps.Keys(theme)) {
+		modes, ok := themes[axis]
+		if !ok {
+			return fmt.Errorf("theme axis %q does not exist (has %s)", axis, strings.Join(slices.Sorted(maps.Keys(themes)), ", "))
+		}
+		if !slices.Contains(modes, theme[axis]) {
+			return fmt.Errorf("theme axis %q has no mode %q (has %s)", axis, theme[axis], strings.Join(modes, ", "))
+		}
+	}
+	return nil
+}
+
+// showFramesIn shows the top-level frame holding nodeId, or every top-level
+// node when it is empty, in theme's modes over any it shows otherwise, and
+// returns the function that puts the previous modes and layout back. The
+// layout is stale in between, so call it within the same turn on the main
+// thread that the editor paints on.
+func (s *Session) showFramesIn(nodeID string, theme ble.Theme) (restore func()) {
+	var ids []string
+	if nodeID == "" {
+		for _, r := range s.Layout().Roots {
+			ids = append(ids, r.Node.ID)
+		}
+	} else if e := s.Layout().Find(nodeID); e != nil {
+		for e.Parent != nil {
+			e = e.Parent
+		}
+		ids = []string{e.Node.ID}
+	}
+	saved := s.Doc.FrameThemes
+	shown := maps.Clone(saved)
+	if shown == nil {
+		shown = map[string]ble.Theme{}
+	}
+	for _, id := range ids {
+		frame := maps.Clone(shown[id])
+		if frame == nil {
+			frame = ble.Theme{}
+		}
+		maps.Copy(frame, theme)
+		shown[id] = frame
+	}
+	s.Doc.FrameThemes = shown
+	s.InvalidateLayout()
+	return func() {
+		s.Doc.FrameThemes = saved
+		s.InvalidateLayout()
+	}
 }
 
 // BoxInfo describes r as x, y, width and height for screenshot metadata.

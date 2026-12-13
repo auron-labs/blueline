@@ -2,7 +2,7 @@
 
 ## Check loop
 
-Run `check_design {filePath}` after the first screen of substantial work and again before saving. Work within the requested scope, including when checking a design that already has findings. Review it in three ways.
+Run `check_design {filePath, nodeIds}` after the first screen of substantial work and again before saving. Pass the screens you changed as `nodeIds` (a section id covers its screens). Read `counts` for the totals by kind; `findings` lists at most 50, defects first, and `omitted` says how many were left out. Work within the requested scope, including when checking a design that already has findings. Review it in three ways.
 
 ### Correctness
 
@@ -27,7 +27,7 @@ Treat `default-font`, `stock-accent`, `warm-default`, `border-and-shadow`, `nest
 
 ## Looking at the result
 
-- `get_screenshot {filePath}` shows the design (every top-level node); `nodeId` shows one node's region. `region: {x, y, width, height}` crops to part of the design (document coordinates, or relative to the node's top-left with `nodeId`) and upscales it by default, which makes small text legible. `scale` is 1 by default, at most 4. The details returned with the image give its size and the region in document coordinates.
+- `get_screenshot {filePath}` shows the design (every top-level node); `nodeId` shows one node's region. `region: {x, y, width, height}` crops to part of the design (document coordinates, or relative to the node's top-left with `nodeId`) and upscales it by default, which makes small text legible. `scale` by default fits the longer side to about 1024 pixels without enlarging, so small text in a wide screen needs `scale: 1` or a `region`; at most 4. The details returned with the image give its size and the region in document coordinates. `theme: {"Mode": "Light"}` (axis to mode, as `get_style` lists them) renders in that mode instead of the one the design shows, without changing it.
 - Inspect the first representative screen before applying its composition elsewhere (`craft.md`). Review each changed screen with `nodeId` at whole-screen and readable scales as needed. Crop for details and check neighbouring screens for continuity. Use the render to judge alignment, rhythm, wrapping, clipping and reading order.
 - `doc.bounds` in `execute` gives exact positions; `get_app_state` and `get_style` give structure.
 - To place a new top-level frame clear of the others, read their `doc.bounds` first. `check_design` reports any overlap left afterwards.

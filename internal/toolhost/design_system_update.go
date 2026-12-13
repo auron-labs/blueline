@@ -9,6 +9,8 @@ import (
 	"blueline/internal/session"
 	"encoding/json"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -53,11 +55,18 @@ func (c *toolCall) updateDesignSystem() (any, error) {
 		}
 	}
 	apply := func() (any, error) {
+		before := s.Doc.DesignSystemContext()
 		err := s.WS.Edit("Update design system", func(d *ble.Document) error { return d.ApplySystemOps(ops) })
 		if err != nil {
 			return nil, fmt.Errorf("update_design_system: %w; nothing was changed", err)
 		}
-		return map[string]any{"ok": true, "filePath": p.FilePath, "applied": len(ops), "designSystem": s.Doc.DesignSystemContext()}, nil
+		out := map[string]any{"ok": true, "filePath": p.FilePath, "applied": len(ops)}
+		changed, removed := systemChanges(before, s.Doc.DesignSystemContext())
+		out["changed"] = changed
+		if len(removed) > 0 {
+			out["removed"] = removed
+		}
+		return out, nil
 	}
 	result, err := c.edit(p.FilePath, s, apply)
 	if err != nil {
@@ -96,4 +105,50 @@ func tokenChanges(ops []ble.SystemOp) (renames []TokenRename, removed []string) 
 		}
 	}
 	return renames, removed
+}
+
+// systemChanges returns the catalogue entries that differ after an edit, so a
+// result shows server-computed values without repeating the whole system, and
+// the names that no longer exist, by section.
+func systemChanges(before, after *ble.DesignSystemContext) (changed *ble.DesignSystemContext, removed map[string][]string) {
+	changed = &ble.DesignSystemContext{}
+	removed = map[string][]string{}
+	if before.Overview != after.Overview {
+		changed.Overview = after.Overview
+	}
+	if !reflect.DeepEqual(before.Themes, after.Themes) {
+		changed.Themes = after.Themes
+	}
+	if !reflect.DeepEqual(before.ActiveTheme, after.ActiveTheme) {
+		changed.ActiveTheme = after.ActiveTheme
+	}
+	changed.Tokens, removed["tokens"] = changedEntries(before.Tokens, after.Tokens)
+	changed.TextStyles, removed["textStyles"] = changedEntries(before.TextStyles, after.TextStyles)
+	changed.Components, removed["components"] = changedEntries(before.Components, after.Components)
+	for section, names := range removed {
+		if len(names) == 0 {
+			delete(removed, section)
+		}
+	}
+	return changed, removed
+}
+
+// changedEntries returns the entries of after that are new or differ from
+// before, and the sorted names only before has.
+func changedEntries[V any](before, after map[string]V) (changed map[string]V, removed []string) {
+	for name, entry := range after {
+		if old, ok := before[name]; !ok || !reflect.DeepEqual(old, entry) {
+			if changed == nil {
+				changed = map[string]V{}
+			}
+			changed[name] = entry
+		}
+	}
+	for name := range before {
+		if _, ok := after[name]; !ok {
+			removed = append(removed, name)
+		}
+	}
+	slices.Sort(removed)
+	return changed, removed
 }
