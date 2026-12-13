@@ -1,5 +1,102 @@
 # Changelog
 
+## [0.5.0](https://github.com/auron-labs/blueline/compare/v0.4.0...v0.5.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* replace the project rail and design tabs with a navigator sidebar
+* remove the project to do list
+
+### Features
+
+* add a command palette for opening projects and files ([d420ba3](https://github.com/auron-labs/blueline/commit/d420ba378a085f0f913747c51e39e94330fbc2bc))
+* add a design system inspector and rendered guidance overview ([697fdf2](https://github.com/auron-labs/blueline/commit/697fdf2fb6a2d0ed2c2c8157e970ef7cf95b5906))
+* **agent:** add focused references for individual screen types ([2f8f704](https://github.com/auron-labs/blueline/commit/2f8f704b198d3d297ae7d3d685d228761098ed31))
+* **agent:** cap the Claude conversation window so long designs compact ([43037d4](https://github.com/auron-labs/blueline/commit/43037d435f2266d6705e1979c4eed7e3659bacf1))
+* **agent:** critique representative screens before extending designs ([bf1880d](https://github.com/auron-labs/blueline/commit/bf1880d77375f1d90890240a40a1ca28f998abe3))
+* **agent:** make visual direction deals optional ([40a9bae](https://github.com/auron-labs/blueline/commit/40a9bae189d655c94e3464e9a317ab55b056057a))
+* **agent:** refine design tools and skill guidance ([58b0ec3](https://github.com/auron-labs/blueline/commit/58b0ec3436b126e4f7b49bdc58fef4af336c8bae))
+* **agent:** show the CLI's output when it exits before finishing a turn ([ab2a560](https://github.com/auron-labs/blueline/commit/ab2a560f0be37d69085ab619f95496739aec3c01))
+* **agent:** turn off Claude Code auto-memory for Blueline sessions ([1de2394](https://github.com/auron-labs/blueline/commit/1de23947de54ca2b4cc35180f40a0e2f1505c612))
+* ask for agent permissions inline with turn-scoped allow and a live bar ([1c801ce](https://github.com/auron-labs/blueline/commit/1c801ce1553716eceff7e63ead4e74af83eb305f))
+* **check:** report patterns that make a design look generated ([5bee46b](https://github.com/auron-labs/blueline/commit/5bee46b33faf5a1d4d51b6ad9e0b489cf7c0af60))
+* **cli:** add eval command to measure how alike agent designs look ([ef639a4](https://github.com/auron-labs/blueline/commit/ef639a405169c35e7ccab19bdd821b00a1cd5e7b))
+* **cli:** measure eval runs again and count advisory findings ([63aa621](https://github.com/auron-labs/blueline/commit/63aa6219cf5160b71c0239406569a3cf427c072f))
+* **editor:** label sections and derive their bounds from members ([dc2eb4f](https://github.com/auron-labs/blueline/commit/dc2eb4f7a691cadc83ca3a9b48d46b3b482f843a))
+* **editor:** offer design passes in the / menu and the canvas menu ([4c3a8b4](https://github.com/auron-labs/blueline/commit/4c3a8b4ea19709b60920d46795e6dbc93d1cc561))
+* **editor:** start a new design system from a starter look ([7949cab](https://github.com/auron-labs/blueline/commit/7949cab7fdc8d6d433d22ab17d1deeb71317a2e9))
+* **eval:** add seeded quality briefs and blind PNG review ([7a051d5](https://github.com/auron-labs/blueline/commit/7a051d5e5baf52e138fe933b92a48753a2a6551b))
+* **extension:** add keyboard shortcuts and toolbar icons ([f6a1bea](https://github.com/auron-labs/blueline/commit/f6a1bea37dfcb51c79aab2ae05c1067e4426ba76))
+* find text on the canvas ([bfd5008](https://github.com/auron-labs/blueline/commit/bfd50088a0740b545d0d9f09d8a06339272ae54b))
+* group design issues by cause with bulk fixes ([ddaa6a7](https://github.com/auron-labs/blueline/commit/ddaa6a773aef871a823a6fd3d8967e5b70344dcc))
+* group the skills menu and add a text send button ([1de4702](https://github.com/auron-labs/blueline/commit/1de4702379e9e5cc70903106612070f294f4e807))
+* **import:** capture measured flex gaps and computed colour formats ([d3b9014](https://github.com/auron-labs/blueline/commit/d3b9014d7651a5d72fd94a2836f7ae17af7275b2))
+* improve skill quality ([d1452e9](https://github.com/auron-labs/blueline/commit/d1452e97343f5caef190abcd74dd6bac8bac10e8))
+* lay out design system typography and components compactly ([825f160](https://github.com/auron-labs/blueline/commit/825f160c4466cbc2fb1468c2eb105460efb08b2f))
+* leave labelled picture slots for images an agent cannot supply ([07dc5a4](https://github.com/auron-labs/blueline/commit/07dc5a436a5d754ea27efb319b02465933c60356))
+* let agents fill pictures with freely licensed photos ([66f7123](https://github.com/auron-labs/blueline/commit/66f7123139c137313b6b6d0b37c11df54b84df78))
+* **looks:** ship six starter looks agents can copy into a project ([66d82e7](https://github.com/auron-labs/blueline/commit/66d82e7e52b8c06129a07aa57a0e7edd7d1d2bfa))
+* manage the design system from the design settings panel ([5c9769c](https://github.com/auron-labs/blueline/commit/5c9769cc2727e70e4baa7d5d503e52d015f840c5))
+* move design system sections into tabs with header actions ([d17942d](https://github.com/auron-labs/blueline/commit/d17942da28820e7d5b88ee083ce7cb089bc293d9))
+* move export and present to the inspector footer ([660d9f6](https://github.com/auron-labs/blueline/commit/660d9f61d93ed48d7a05a726ed1fe0585d277d98))
+* outline the screens an agent turn changed ([7001dda](https://github.com/auron-labs/blueline/commit/7001ddaebf5e26310603ac8f20254d4effe82142))
+* place canvas labels by zoom level without overlaps ([3c26734](https://github.com/auron-labs/blueline/commit/3c26734551aa121e9d41ea2adfa1e168d53a2d0b))
+* redesign Home as a project table with status and branch ([88617ab](https://github.com/auron-labs/blueline/commit/88617ab2b4166fa52f3c27f65156671aecb42caf))
+* regroup the properties inspector and edit paint in a popover ([05a6e0a](https://github.com/auron-labs/blueline/commit/05a6e0a306f651b5e718d90d22e3dd5f02e31474))
+* remove the project to do list ([500635e](https://github.com/auron-labs/blueline/commit/500635e1ba3ed41d9ca75fb34378ddc371093aba))
+* replace the project rail and design tabs with a navigator sidebar ([8341f2e](https://github.com/auron-labs/blueline/commit/8341f2e48ad725fe78c417060f8f7247135fe90e))
+* report slow frames and trace operations to Sentry ([c549c5c](https://github.com/auron-labs/blueline/commit/c549c5ce80b872a24c865856722d9a9a740da9a5))
+* restyle Settings and the browser pane ([eb52120](https://github.com/auron-labs/blueline/commit/eb52120a8f2dfe3f55d633a398bbf64c56a2a255))
+* search the sidebar tree and manage design folders from it ([5e281f8](https://github.com/auron-labs/blueline/commit/5e281f814af335f383f005c93ba6e4585382e3ce))
+* show a breadcrumb header and title bars beside the sidebar ([5070830](https://github.com/auron-labs/blueline/commit/5070830ad83bb43086b17859a0594ea6a811a4ad))
+* show agent turns as a timeline with openable sub-agent lanes ([11b9824](https://github.com/auron-labs/blueline/commit/11b9824ec29ed62481139b83a2378d3e0a7b543d))
+* show design system colours and spacing as tables ([285a87c](https://github.com/auron-labs/blueline/commit/285a87ce557f93fe2a2f729e3f8e09be686172bc))
+* show version history in a popover under the History button ([750955d](https://github.com/auron-labs/blueline/commit/750955d04d50a6f7280a60b38196e5fa097d57bb))
+* support designs in .blueline subfolders ([315dacc](https://github.com/auron-labs/blueline/commit/315daccc095902f0c085601d5f7d8059840964ac))
+* **toolhost:** add deal_direction tool ([3259d90](https://github.com/auron-labs/blueline/commit/3259d909eaf31d66fe2d085580b1cd3421dd113e))
+* **toolhost:** fit default screenshots to 1024 pixels ([4836c64](https://github.com/auron-labs/blueline/commit/4836c64292de9508ef6326a4ca8b4221694b2f45))
+* **toolhost:** render get_screenshot in a chosen mode ([3766bdb](https://github.com/auron-labs/blueline/commit/3766bdba4b89893806cfbb069a522abe964336d8))
+* **toolhost:** return changed entries from update_design_system and add get_style sections ([2fd44c3](https://github.com/auron-labs/blueline/commit/2fd44c35368032649184177d7a373183bd29442f))
+* **toolhost:** scope check_design to nodes and cap its findings ([5a8e621](https://github.com/auron-labs/blueline/commit/5a8e62135edaac957cd8bb9773fcb906e7f6dfd4))
+* **toolhost:** stamp several nodes with one mark_implemented call ([157ff3f](https://github.com/auron-labs/blueline/commit/157ff3f3c3ca0349ec302fad85851dcda1e60084))
+
+
+### Bug Fixes
+
+* **agent:** review design advisories in context ([3e6ef7e](https://github.com/auron-labs/blueline/commit/3e6ef7e663a5500a9d50f30cb100852a475e1b80))
+* **ble:** report warm-default on dark warm pages ([1cbc240](https://github.com/auron-labs/blueline/commit/1cbc24078a6d599f0de83155dca3a5145311f79a))
+* decode WebP and BMP images ([7b3e141](https://github.com/auron-labs/blueline/commit/7b3e14182af0f9f82c396bee7f23a4ceb242a71c))
+* **editor:** fit a design opened empty once content arrives out of sight ([82c3476](https://github.com/auron-labs/blueline/commit/82c34768902fa81d4075df4142cd3ae61a99d0d9))
+* **editor:** keep the highlighted / menu row in view ([dd15e14](https://github.com/auron-labs/blueline/commit/dd15e14c2ffa9d69b08616133d8fe3c619735cb0))
+* **find_image:** accept WebP and drop credits for replaced pictures ([b090c86](https://github.com/auron-labs/blueline/commit/b090c866b5b0d08fcc28346e87fb5ed1aa34edc9))
+* **find_image:** fill picture slots inside component instances ([8e08ce8](https://github.com/auron-labs/blueline/commit/8e08ce8adc61e640fe7f6713261aa73080bd64de))
+* **fonts:** resolve variable font families to their plain name ([61d014d](https://github.com/auron-labs/blueline/commit/61d014dbdd1bc85104623718cdc04798bf98d146))
+* keep older versions working after a design or folder moves ([549a2a0](https://github.com/auron-labs/blueline/commit/549a2a0361f4080d8068cdd62c4330bddfc92737))
+* key text sizes by line height and live feed rows by their text ([a28b7c7](https://github.com/auron-labs/blueline/commit/a28b7c702841bfd295f0764612f91cd63bee9eef))
+* **layout:** size fit-height frames for the text they wrap ([78ad52d](https://github.com/auron-labs/blueline/commit/78ad52df29c8a3ab2bbd7310aef958da1d26a15f))
+* **projects:** skip a .git folder without HEAD when reading the branch ([5488d6d](https://github.com/auron-labs/blueline/commit/5488d6dce478f8e428664bf67cf718a0a972cd55))
+
+
+### Performance Improvements
+
+* **ble:** fit only the sections an edit can move ([7416e63](https://github.com/auron-labs/blueline/commit/7416e63e45825d830602ffc240442774e4f3e4b3))
+* **ble:** remember canonical document paths briefly ([0c03cc9](https://github.com/auron-labs/blueline/commit/0c03cc940fa155900f695f5e7c8601d962b0d655))
+* **ble:** reuse token suggestions within a design check ([0602ffe](https://github.com/auron-labs/blueline/commit/0602ffef2ddf18900a6cc04a7cd1b46f73765656))
+* **ble:** walk bound values without copying them ([2505083](https://github.com/auron-labs/blueline/commit/25050830c3a226ab36e5673533c499fde43a870a))
+* cut editor lag and show agent turns that fail ([e121bc8](https://github.com/auron-labs/blueline/commit/e121bc8838c7fa010bf72458c9623cee8742f10b))
+* **editor:** check the design after the frame that shows a change ([717819b](https://github.com/auron-labs/blueline/commit/717819b57fbc4958bd02fddd7d5c78a44c3a3753))
+* **editor:** check the design in the frame after the one that shows it ([5eea712](https://github.com/auron-labs/blueline/commit/5eea71236dd7c6e59744396dab699ef826b8ace9))
+* **editor:** hold the design check until edits pause ([883c1de](https://github.com/auron-labs/blueline/commit/883c1def23396c7fc96d7bc2d9ab6855e2deb9f8))
+* **editor:** measure text before the first layout of an opened design ([141175a](https://github.com/auron-labs/blueline/commit/141175a909e4a899d2c7260bad3bcab0ccbfa482))
+* **editor:** remake only the live feed rows that changed ([993f765](https://github.com/auron-labs/blueline/commit/993f765ef682ce75ab5e1a9ea11ff9391b46cb81))
+* lay out again only the layers that use an edited component ([8355d92](https://github.com/auron-labs/blueline/commit/8355d9225e6c13b1a9b07b12669e6e78824cbe78))
+* **render:** keep zoom-sized labels out of the text size cache ([1a812f0](https://github.com/auron-labs/blueline/commit/1a812f053bfbff46f2d3ef44514a03e9a2c26fcf))
+* **render:** remember text sizes between layouts ([dc8ccf2](https://github.com/auron-labs/blueline/commit/dc8ccf2d38286f71d0926d65db7ea85c27890f2f))
+* reuse the opened design's text for its history and on reload ([1bbcce9](https://github.com/auron-labs/blueline/commit/1bbcce96ba7605dcaae1a800304179caf1fecd7b))
+* serialize an opened design while it is read ([72dd2d4](https://github.com/auron-labs/blueline/commit/72dd2d499025c8f0745224afa312862e9f62c71c))
+* **toolhost:** reuse layouts and the id allocator within an execute call ([0bee5f6](https://github.com/auron-labs/blueline/commit/0bee5f60e40eb0feb6d94688520834265e1c2006))
+
 ## [0.4.0](https://github.com/auron-labs/blueline/compare/v0.3.0...v0.4.0) (2026-12-08)
 
 
