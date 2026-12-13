@@ -306,14 +306,17 @@ func TestUpdateDesignSystemAppliesEveryOperationAsOneUndoStep(t *testing.T) {
 		t.Errorf("space.md metadata %+v", system.Tokens["space.md"])
 	}
 
-	// The summary lists what resulted.
-	summary := out["designSystem"].(map[string]any)
-	modes := summary["themes"].(map[string]any)["mode"].([]any)
-	if len(modes) != 3 || modes[2] != "Compact" || summary["overview"] != "Calm, high-contrast UI." {
-		t.Errorf("summary modes %v overview %v", modes, summary["overview"])
+	// The result lists the entries that resulted, not the whole system.
+	changed := out["changed"].(map[string]any)
+	modes := changed["themes"].(map[string]any)["mode"].([]any)
+	if len(modes) != 3 || modes[2] != "Compact" || changed["overview"] != "Calm, high-contrast UI." {
+		t.Errorf("changed modes %v overview %v", modes, changed["overview"])
 	}
-	if token := summary["tokens"].(map[string]any)["$color.accent"].(map[string]any); token["type"] != "color" || token["group"] != "Colors" {
-		t.Errorf("summary token %v", token)
+	if token := changed["tokens"].(map[string]any)["$color.accent"].(map[string]any); token["type"] != "color" || token["group"] != "Colors" {
+		t.Errorf("changed token %v", token)
+	}
+	if out["designSystem"] != nil {
+		t.Error("the whole system was returned")
 	}
 
 	// Removals are one more step; two undos restore the start.
@@ -496,5 +499,31 @@ func TestCreateDesignSystemCopiesAStarterLook(t *testing.T) {
 	system := s.Doc.DesignSystem()
 	if system.Title != "Depot" || system.Overview == "" || len(system.Components) == 0 {
 		t.Fatalf("the copy is not the look renamed: %+v", system)
+	}
+}
+
+func TestUpdateDesignSystemResultListsOnlyChangedEntries(t *testing.T) {
+	f := newUpdateFixture(t)
+	f.mustUpdate(
+		op("addToken", map[string]any{"name": "space.md", "type": "number", "value": 10}),
+		op("addToken", map[string]any{"name": "color.page", "type": "color", "value": "#FFFFFF"}),
+		op("setTextStyle", map[string]any{"name": "heading", "properties": map[string]any{"fontSize": 28}}),
+	)
+
+	out := f.mustUpdate(
+		op("scaleTokens", map[string]any{"prefix": "space", "factor": 1.55, "round": 1}),
+		op("removeTextStyle", map[string]any{"name": "heading"}),
+	)
+	changed := out["changed"].(map[string]any)
+	tokens := changed["tokens"].(map[string]any)
+	if len(tokens) != 1 || tokens["$space.md"].(map[string]any)["value"] != 16.0 {
+		t.Errorf("changed tokens %v", tokens)
+	}
+	if changed["textStyles"] != nil || changed["components"] != nil || changed["overview"] != nil {
+		t.Errorf("unchanged parts were returned: %v", changed)
+	}
+	removed := out["removed"].(map[string]any)
+	if names := removed["textStyles"].([]any); len(names) != 1 || names[0] != "heading" || removed["tokens"] != nil {
+		t.Errorf("removed %v", removed)
 	}
 }

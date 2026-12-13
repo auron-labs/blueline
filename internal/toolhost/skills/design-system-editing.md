@@ -1,6 +1,6 @@
 # Editing a design system
 
-Use `update_design_system {filePath, operations}` on a `.lib.ble` file; never edit a system with `execute`, except its reusable components (frames with `reusable: true`), which are ordinary artwork there (`components.md`).
+Use `update_design_system {filePath, operations}` on a `.lib.ble` file. It returns only the entries the operations changed (`changed`) with their resulting values, and the names they removed (`removed`), not the whole system; re-read a part with `get_style {name:"document", filePath, sections:["tokens"]}`. Never edit a system with `execute`, except its reusable components (frames with `reusable: true`), which are ordinary artwork there (`components.md`).
 
 ## When to change tokens and modes
 

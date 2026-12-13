@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/getsentry/sentry-go"
@@ -236,8 +237,35 @@ func (c *toolCall) saveDocument() (any, error) {
 }
 
 type styleArgs struct {
-	Name     string `json:"name"`
-	FilePath string `json:"filePath"`
+	Name     string   `json:"name"`
+	FilePath string   `json:"filePath"`
+	Sections []string `json:"sections"`
+}
+
+var systemSections = []string{"overview", "tokens", "textStyles", "components"}
+
+// onlySections keeps the named parts of a design system's catalogue. The
+// alias, title and modes stay, since token values are per mode. Without
+// sections it returns the whole catalogue.
+func onlySections(system *ble.DesignSystemContext, sections []string) *ble.DesignSystemContext {
+	if len(sections) == 0 || system == nil {
+		return system
+	}
+	part := *system
+	part.Overview, part.Tokens, part.TextStyles, part.Components = "", nil, nil, nil
+	for _, name := range sections {
+		switch name {
+		case "overview":
+			part.Overview = system.Overview
+		case "tokens":
+			part.Tokens = system.Tokens
+		case "textStyles":
+			part.TextStyles = system.TextStyles
+		case "components":
+			part.Components = system.Components
+		}
+	}
+	return &part
 }
 
 // getStyle lists bundled style archetypes or returns one style's
@@ -249,6 +277,11 @@ func (c *toolCall) getStyle() (any, error) {
 		p, err = decode[styleArgs](c, func(err error) error { return fmt.Errorf("invalid style payload: %w", err) })
 		if err != nil {
 			return nil, err
+		}
+	}
+	for _, name := range p.Sections {
+		if !slices.Contains(systemSections, name) {
+			return nil, fmt.Errorf("get_style: unknown section %q; use %s", name, strings.Join(systemSections, ", "))
 		}
 	}
 	if p.Name == "" {
@@ -276,7 +309,7 @@ func (c *toolCall) getStyle() (any, error) {
 			result["libraries"] = libs
 		}
 		if system := s.Doc.DesignSystemContext(); system != nil {
-			result["designSystem"] = system
+			result["designSystem"] = onlySections(system, p.Sections)
 		} else if available := c.availableDesignSystems(c.turn, c.root); len(available) > 0 {
 			result["availableDesignSystems"] = available
 			result["note"] = "This design has no design system attached. Attach one with attach_design_system, then call get_style again."
@@ -292,7 +325,7 @@ func (c *toolCall) getStyle() (any, error) {
 	}
 	if look, ok := looks.Lookup(p.Name); ok {
 		return map[string]any{
-			"name": look.Name, "designSystem": look.Document().DesignSystemContext(),
+			"name": look.Name, "designSystem": onlySections(look.Document().DesignSystemContext(), p.Sections),
 			"note": fmt.Sprintf("A starter look. Copy it into the project with create_design_system {title, from: %q}, then change it to fit the product.", look.Name),
 		}, nil
 	}

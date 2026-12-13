@@ -116,7 +116,7 @@
    "readOnlyHint": true,
    "title": "Get Blueline style"
   },
-  "description": "Load visual style archetypes for working with .ble files. Styles provide reference variables and modes; they do not save anything. The starter looks are complete design systems (tokens, text styles, components and an overview saying what each is for): get_style {name} returns one, and create_design_system {title, from} copies it into the project.\n\nUsage:\n1. get_style(): list available styles\n2. get_style({ name }): load a style",
+  "description": "Load visual style archetypes for working with .ble files. Styles provide reference variables and modes; they do not save anything. The starter looks are complete design systems (tokens, text styles, components and an overview saying what each is for): get_style {name} returns one, and create_design_system {title, from} copies it into the project.\n\nUsage:\n1. get_style(): list available styles\n2. get_style({ name }): load a style\n3. get_style({ name, sections }): load only some parts of a design system (overview, tokens, textStyles, components), to re-read one after an edit. The alias, title and modes are always included.",
   "inputSchema": {
    "properties": {
     "filePath": {
@@ -126,6 +126,19 @@
     "name": {
      "description": "Style name from the listing",
      "type": "string"
+    },
+    "sections": {
+     "description": "Parts of the design system to return. Omit for all of them. Applies to the design system in \"document\" and the starter looks.",
+     "items": {
+      "enum": [
+       "overview",
+       "tokens",
+       "textStyles",
+       "components"
+      ],
+      "type": "string"
+     },
+     "type": "array"
     }
    },
    "required": [],
@@ -390,7 +403,7 @@
  },
  {
   "name": "update_design_system",
-  "description": "Edit a design system (.lib.ble) with structured operations: add, change, rename and remove tokens (including per-mode values and aliases), add and remove modes, edit text styles, the overview and component notes, and scale number tokens. The operations apply in order as one validated, undoable edit: if any fails, nothing changes and the error names its index. Each operation must leave every token, text style and binding in the system resolving in every mode. The system is opened in Blueline if it is closed. Returns the resulting tokens, modes, text styles and components, plus renamedIn (designs rewritten for a renamed token), stillReferencedBy (designs that still bind a removed token) and consumerErrors (designs that could not be rewritten). scaleTokens multiplies number tokens by a factor and rounds them. Changing token values or modes affects every design using the system, so do it when the request asks for that change. Open designs that use the system show unsaved edits at once. Save the system and each design in renamedIn to keep the changes on disk. Reusable components are edited with execute on the library file.",
+  "description": "Edit a design system (.lib.ble) with structured operations: add, change, rename and remove tokens (including per-mode values and aliases), add and remove modes, edit text styles, the overview and component notes, and scale number tokens. The operations apply in order as one validated, undoable edit: if any fails, nothing changes and the error names its index. Each operation must leave every token, text style and binding in the system resolving in every mode. The system is opened in Blueline if it is closed. Returns the entries the operations changed (changed: tokens, text styles, components, overview, modes) with their resulting values, so computed results such as scaleTokens are visible, and the names they removed (removed). To re-read the system, call get_style with sections. Also returns renamedIn (designs rewritten for a renamed token), stillReferencedBy (designs that still bind a removed token) and consumerErrors (designs that could not be rewritten). scaleTokens multiplies number tokens by a factor and rounds them. Changing token values or modes affects every design using the system, so do it when the request asks for that change. Open designs that use the system show unsaved edits at once. Save the system and each design in renamedIn to keep the changes on disk. Reusable components are edited with execute on the library file.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,

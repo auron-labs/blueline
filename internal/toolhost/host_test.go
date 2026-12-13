@@ -118,3 +118,27 @@ func TestToolHostDispatchEncodesBeforeReturning(t *testing.T) {
 		t.Fatalf("response retained a mutable document map: %s", got)
 	}
 }
+
+func TestDocumentStyleSectionsReturnOnlyTheNamedParts(t *testing.T) {
+	library := session.New(parseFixture(t, "romlin.lib.ble"))
+	h := newTestHost(map[string]*session.Session{"/system.lib.ble": library})
+	style := func(sections string) (any, error) {
+		return h.Call("get_style", json.RawMessage(`{"name":"document","filePath":"/system.lib.ble","sections":`+sections+`}`))
+	}
+
+	value, err := style(`["tokens"]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	context := value.(map[string]any)["designSystem"].(*ble.DesignSystemContext)
+	if len(context.Tokens) == 0 || context.Title != "Romlin" || len(context.Themes) == 0 {
+		t.Errorf("requested part or identifying fields missing: %+v", context)
+	}
+	if context.Overview != "" || context.TextStyles != nil || context.Components != nil {
+		t.Errorf("unrequested parts returned: %+v", context)
+	}
+
+	if _, err := style(`["tokens","palette"]`); err == nil || !strings.Contains(err.Error(), "palette") {
+		t.Errorf("unknown section: %v", err)
+	}
+}
