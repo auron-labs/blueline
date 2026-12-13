@@ -46,6 +46,11 @@ func searchBranch(dir string) (string, error) {
 	for {
 		marker := filepath.Join(dir, ".git")
 		fi, err := os.Stat(marker)
+		if err == nil && fi.IsDir() && !hasHead(marker) {
+			// Git itself skips a .git folder without a HEAD, such as one
+			// left empty, and keeps looking further up.
+			err = fs.ErrNotExist
+		}
 		if err == nil {
 			gitDir := marker
 			if !fi.IsDir() {
@@ -64,6 +69,11 @@ func searchBranch(dir string) (string, error) {
 		}
 		dir = parent
 	}
+}
+
+func hasHead(gitDir string) bool {
+	_, err := os.Stat(filepath.Join(gitDir, "HEAD"))
+	return err == nil
 }
 
 const shortHashLen = 7
