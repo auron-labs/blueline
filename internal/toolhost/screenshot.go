@@ -23,9 +23,10 @@ type ImageResult struct {
 
 func (c *toolCall) screenshot() (any, error) {
 	p, err := decode[struct {
-		FilePath string   `json:"filePath"`
-		NodeID   string   `json:"nodeId"`
-		Scale    *float64 `json:"scale"`
+		FilePath string    `json:"filePath"`
+		NodeID   string    `json:"nodeId"`
+		Scale    *float64  `json:"scale"`
+		Theme    ble.Theme `json:"theme"`
 		Region   *struct {
 			X      float64 `json:"x"`
 			Y      float64 `json:"y"`
@@ -52,7 +53,7 @@ func (c *toolCall) screenshot() (any, error) {
 	var data []byte
 	var info map[string]any
 	nodeID := strings.TrimSpace(p.NodeID)
-	c.env.OnMain(func() { data, info, err = s.ScreenshotPNG(nodeID, p.Scale, region) })
+	c.env.OnMain(func() { data, info, err = s.ScreenshotPNG(nodeID, p.Scale, region, p.Theme) })
 	if err != nil {
 		return nil, fmt.Errorf("get_screenshot: %w", err)
 	}

@@ -27,7 +27,7 @@ A screen needs these, and a design system usually has a token for each. Choose b
 
 ## Light and dark
 
-When the system has both modes, a design bound to its tokens follows either. Compose each screen once, in one mode, and do not draw a copy per mode unless the request asks for it.
+When the system has both modes, a design bound to its tokens follows either. Compose each screen once, in one mode, and do not draw a copy per mode unless the request asks for it. Check the other mode with `get_screenshot`'s `theme`, for example `{"Mode": "Light"}`.
 
 ## Contrast
 

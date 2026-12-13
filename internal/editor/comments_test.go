@@ -60,7 +60,7 @@ func TestCommentOnRemovedLayerIsListedAsDetached(t *testing.T) {
 
 func TestCommentsNeverAppearInRenders(t *testing.T) {
 	s := commentSession(t)
-	before, _, err := s.ScreenshotPNG("", nil, nil)
+	before, _, err := s.ScreenshotPNG("", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestCommentsNeverAppearInRenders(t *testing.T) {
 		}
 	}
 	s.InvalidateLayout()
-	after, _, err := s.ScreenshotPNG("", nil, nil)
+	after, _, err := s.ScreenshotPNG("", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -901,7 +901,7 @@
  },
  {
   "name": "get_screenshot",
-  "description": "Render a design with Blueline's own renderer and return it as a PNG image, to check what you built. Without nodeId the whole design (every top-level node) is rendered; with nodeId only that node's region. Pass region {x, y, width, height} to crop to part of the design, for example to read small text: x and y are document coordinates as doc.bounds reports them, or relative to the node's top-left corner when nodeId is given; width and height must be greater than 0. By default the longer side is fitted to about 1024 pixels (a smaller image is not enlarged), or for a region enlarged to fill about 1024 pixels (at most 4); pass scale 1 or a region for full detail on small text. Scale is limited to 0.1-4 and to 4096 pixels on the longer side. The reply also lists the image size, scale used, the rendered bounds in document coordinates and, with a region, the region. A design that is not open is opened first.",
+  "description": "Render a design with Blueline's own renderer and return it as a PNG image, to check what you built. Without nodeId the whole design (every top-level node) is rendered; with nodeId only that node's region. Pass region {x, y, width, height} to crop to part of the design, for example to read small text: x and y are document coordinates as doc.bounds reports them, or relative to the node's top-left corner when nodeId is given; width and height must be greater than 0. By default the longer side is fitted to about 1024 pixels (a smaller image is not enlarged), or for a region enlarged to fill about 1024 pixels (at most 4); pass scale 1 or a region for full detail on small text. Pass theme, such as {\"Mode\": \"Light\"}, to see the design in another mode without changing it. Scale is limited to 0.1-4 and to 4096 pixels on the longer side. The reply also lists the image size, scale used, the rendered bounds in document coordinates and, with a region, the region. A design that is not open is opened first.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
@@ -923,6 +923,11 @@
     "scale": {
      "type": "number",
      "description": "Pixels per design unit; default fits the longer side to about 1024 pixels without enlarging (for a region, enlarges to fill about 1024 pixels, up to 4), clamped to 0.1-4."
+    },
+    "theme": {
+     "type": "object",
+     "description": "Render in these modes, by theme axis, such as {\"Mode\": \"Light\"}, instead of the ones shown. Nothing is saved or shown in the editor. Axes not named keep their mode, and a nested node that sets its own theme keeps it.",
+     "additionalProperties": {"type": "string"}
     },
     "region": {
      "type": "object",
