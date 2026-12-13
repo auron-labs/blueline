@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -160,6 +161,19 @@ func acquireClaude(ctx context.Context, provider Provider, req Request) (*claude
 	return s, nil
 }
 
+// claudeEnv is the environment the CLI runs in: the parent's, plus settings
+// Blueline needs for its read-only, tool-driven sessions.
+func claudeEnv() []string {
+	env := os.Environ()
+	// Design conversations accumulate screenshots and tool results. A model with a
+	// 1M-token window would otherwise never compact, and every request would re-read
+	// the whole history. The person's own value wins.
+	if _, set := os.LookupEnv("CLAUDE_CODE_AUTO_COMPACT_WINDOW"); !set {
+		env = append(env, "CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000")
+	}
+	return env
+}
+
 func startClaude(ctx context.Context, provider Provider, req Request, id string, resume bool) (*claudeSession, error) {
 	args, err := claudeArgs(req, id, resume)
 	if err != nil {
@@ -169,6 +183,7 @@ func startClaude(ctx context.Context, provider Provider, req Request, id string,
 	processCtx, stopProcess := context.WithCancel(context.WithoutCancel(ctx))
 	cmd := hideconsole.CommandContext(processCtx, provider.executable, args...)
 	cmd.Dir = req.Dir
+	cmd.Env = claudeEnv()
 	isolateAgentProcess(cmd)
 	s := &claudeSession{
 		provider: provider, id: id, resumed: resume, remembers: resume,

@@ -134,6 +134,29 @@ func TestClaudeAnswersUnsolicitedControlRequests(t *testing.T) {
 	}
 }
 
+func TestClaudeCapsTheCompactWindowUnlessThePersonSetsOne(t *testing.T) {
+	for _, tc := range []struct{ name, set, want string }{
+		{"default", "", "200000"},
+		{"theirs", "300000", "300000"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			provider, _ := fakeClaude(t, "echo")
+			if tc.set != "" {
+				t.Setenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW", tc.set)
+			} else if old, ok := os.LookupEnv("CLAUDE_CODE_AUTO_COMPACT_WINDOW"); ok {
+				_ = os.Unsetenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW")
+				t.Cleanup(func() { _ = os.Setenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW", old) })
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			got, err := provider.Run(ctx, claudeTestRequest(t, t.Name(), "COMPACT_WINDOW"))
+			if want := "turn 1: " + tc.want + " images=0"; err != nil || got != want {
+				t.Fatalf("got %q, %v; want %q", got, err, want)
+			}
+		})
+	}
+}
+
 func TestClaudeKeptSessionAndResume(t *testing.T) {
 	provider, log := fakeClaude(t, "echo")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -543,6 +566,9 @@ func TestClaudeHelperProcess(_ *testing.T) {
 				}
 			}
 			text = answer
+		}
+		if text == "COMPACT_WINDOW" {
+			text = os.Getenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW")
 		}
 		if strings.Contains(text, "TOOL") {
 			stream := func(event map[string]any) { _ = out.Encode(map[string]any{"type": "stream_event", "event": event}) }
