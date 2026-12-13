@@ -120,16 +120,11 @@ type savedVersion struct {
 }
 
 // versionBeforeOpening is the newest version of doc kept in the history that
-// differs from content, the design as it opens, so that comparisons reach past
-// this session's changes; nil when there is none.
-func versionBeforeOpening(doc documentHandle, content *ble.Document) *savedVersion {
+// differs from current, the text of the design as it opens, so that
+// comparisons reach past this session's changes; nil when there is none.
+func versionBeforeOpening(doc documentHandle, current []byte) *savedVersion {
 	path := doc.Path()
 	if path == "" {
-		return nil
-	}
-	current, err := content.Bytes()
-	if err != nil {
-		logging.ReportUnexpected(context.Background(), slog.Default(), "versionBeforeOpening", "editor", fmt.Errorf("history: serialize %s: %w", path, err))
 		return nil
 	}
 	store, err := historyStore()

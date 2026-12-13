@@ -133,7 +133,7 @@ func reportUndoHistory(path string, err error) {
 func (s *canvas) openHistory(doc documentHandle, path string) {
 	loadUndoHistory(s.WS, path)
 	if s.WS.UndoDepth() == 0 {
-		s.savedVersion = versionBeforeOpening(doc, s.Doc)
+		s.savedVersion = versionBeforeOpening(doc, s.WS.Commit())
 	}
 }
 

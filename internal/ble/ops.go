@@ -159,10 +159,12 @@ func NewWorkspace(d *Document) *Workspace {
 // document as it is.
 func (w *Workspace) committed() *docText {
 	d := w.Doc
-	if w.text == nil && d.prepared != nil {
-		w.text, w.textDoc = d.prepared, d
-		w.latest.Store(d.prepared)
+	if p := d.prepared; p != nil {
 		d.prepared = nil
+		if w.textDoc != d {
+			w.text, w.textDoc = p, d
+			w.latest.Store(p)
+		}
 	}
 	c := d.takeChanges()
 	var t *docText
@@ -187,7 +189,7 @@ func (w *Workspace) committed() *docText {
 	return t
 }
 
-// PrepareText serializes d for the first workspace that edits it, so a
+// PrepareText serializes d for the first workspace that commits it, so a
 // document read on another goroutine arrives with the work done there. Changes
 // made after it are folded in as Commit folds any change made outside an edit.
 func (d *Document) PrepareText() error {
