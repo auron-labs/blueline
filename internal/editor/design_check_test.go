@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -141,5 +142,32 @@ func TestChecksListAFrameOverlappingTwoOthers(t *testing.T) {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q in %v", want, tt.Texts())
 		}
+	}
+}
+
+// The Design tab counts the design's errors once a frame has shown it, and
+// again after an edit.
+func TestDesignTabCountsErrorsAfterEachChange(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+		{"id":"card","type":"frame","width":100,"height":100,"fill":"$missing"}
+	]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &editorApp{doc: &harnessDocument{}, cv: newCanvas(doc)}
+	tt := newTester(a.view, 1440, 900)
+	settle(tt)
+	settle(tt)
+	if !slices.Contains(tt.Texts(), "1") {
+		t.Fatalf("no error count: %q", tt.Texts())
+	}
+	card := a.cv.FindPath("card")
+	if err := a.cv.editProps("Fill", card, func() { a.cv.setProp(card, "fill", "#ffffff") }); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	settle(tt)
+	if slices.Contains(tt.Texts(), "1") {
+		t.Fatalf("the error count stayed: %q", tt.Texts())
 	}
 }

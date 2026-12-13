@@ -882,3 +882,33 @@ func (a *editorApp) repeatRow(c ble.ComponentCandidate) {
 		})
 	})
 }
+
+// checkedDesign is what the design check found, for the views always on
+// screen: the Design tab's error count and the status line's binding error.
+type checkedDesign struct {
+	cv           *canvas
+	gen          uint64 // cv's layout generation it is for
+	ran, posted  bool   // the check ran for gen; a check is posted to run
+	errors       int
+	bindingError string
+}
+
+// checkedDesign returns what the check found. A design that changed is
+// checked in the frame after the one that shows the change, posted to c:
+// checking a large design takes as long as laying it out, and opening one or
+// an agent's edit would wait twice as long to show. Until then it returns what
+// the check found before.
+func (a *editorApp) checkedDesign(c *ui.Context) checkedDesign {
+	if a.checked.ran && a.checked.cv == a.cv && a.cv.LayoutGen() == a.checked.gen || a.checked.posted {
+		return a.checked
+	}
+	a.checked.posted = true
+	c.Post(func() {
+		a.checked = checkedDesign{cv: a.cv, gen: a.cv.LayoutGen(), ran: true, errors: a.cv.ErrorCount(findingIsError)}
+		if errors := a.cv.BindingErrors(); len(errors) > 0 {
+			a.checked.bindingError = errors[0]
+		}
+		changed()
+	})
+	return a.checked
+}

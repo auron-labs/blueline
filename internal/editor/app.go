@@ -67,6 +67,7 @@ type editorApp struct {
 	systemError          string
 	systemPicker         systemPickerState
 	issues               designIssues
+	checked              checkedDesign
 	libraryError         string // why a library could not be dropped from the design
 	projectLibs          projectLibraries
 	tokenExchange        tokenExchangeState
@@ -1265,7 +1266,8 @@ func (a *editorApp) inspectorFooter() {
 // many errors the design has.
 func (a *editorApp) inspectorTabBar() {
 	p := appPalette()
-	errorCount := func() int { return a.cv.ErrorCount(findingIsError) }
+	c := ui.Current()
+	errorCount := func() int { return a.checkedDesign(c).errors }
 	bar := ui.Row().Style(style.Width(style.Fill), style.Padding(8, 4), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border))
 	width := bar.Size()
 	fits := func() bool {
