@@ -14,7 +14,7 @@ Prefer values the code actually uses. When a source is a framework default (an u
 
 ## 2. Plan the tokens
 - Colours: semantic names first (`color.surface.page`, `color.text`, `color.text-muted`, `color.border`, `color.brand`, `color.brand-text`, `color.danger`), then a few palette steps only when components use them. Alias semantic tokens to palette tokens (`"$color.blue-600"`).
-- Light and dark: one mode axis. Name the modes `Light` and `Dark` when the code has both; the default mode is the first one. A token that differs in dark mode gets a value per mode; a token that does not keeps one value.
+- Light and dark: one mode axis. Name the modes `Light` and `Dark` when the code has both; the default mode is the first one. Build the components once; they follow either mode, so do not draw a sheet per mode. A token that differs in dark mode gets a value per mode; a token that does not keeps one value.
 - Numbers: spacing (`space.1`..), radius (`radius.sm|md|lg`), sizes. Convert rem to px (16px per rem). Strings: font families (`font.sans`).
 - Text styles: heading / body / caption sizes, weights and line heights from the config or components (`setTextStyle`).
 - Keep it small: the tokens the components and a sign-in plus dashboard screen would use, not every scale step.

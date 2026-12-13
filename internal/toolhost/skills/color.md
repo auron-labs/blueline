@@ -27,7 +27,7 @@ A screen needs these, and a design system usually has a token for each. Choose b
 
 ## Light and dark
 
-When the system has both modes, a design bound to its tokens follows either. Look at each mode the request covers; a screen composed in one is not checked in the other.
+When the system has both modes, a design bound to its tokens follows either. Compose each screen once, in one mode, and do not draw a copy per mode unless the request asks for it.
 
 ## Contrast
 
@@ -44,7 +44,7 @@ With no system attached, or when building one (`design-system-editing.md`):
 - Build the roles above, not a set of swatches, and name the tokens by role (`color.surface.card`, `color.text.muted`).
 - Choose the hue, the colour strategy and light or dark with `direction.md`, from the product and where it is used, not from its category's habit.
 - On a screen people work in, neutrals cover most of the surface (roughly 70 to 90 percent), the accent a small share, and status colours only where there is a status. A landing page may give one colour a third or more of the surface.
-- One neutral ramp with steps that have jobs: page, raised surface, chrome, border, secondary text, primary text. Tint it toward the main hue, or keep it true grey on purpose. Avoid pure black and pure white for the page and the text; near-black and near-white are easier to look at.
+- One neutral ramp with steps that have jobs: page, raised surface, chrome, border, secondary text, primary text. Keep neutrals true or cool grey; any tint is barely perceptible. Beside a warm accent (orange, red, yellow) a tinted ramp reads brown, so tint toward warmth only when the brief asks for it. Avoid pure black and pure white for the page and the text; near-black and near-white are easier to look at.
 - One accent, and a second only with a job the first cannot do; a second differs from the first in both hue and lightness. Give the accent a darker step for text and a full-strength step for fills, since a fill colour is often too light to read as text.
 - Text on a fill: a saturated mid-tone fill takes white text, even where a contrast figure narrowly favours black; only a clearly light fill takes dark text. Body text needs a ground near one of the extremes: on a mid-tone ground no text colour reads comfortably at small sizes, so keep mid-tone grounds for large type and put reading text on a lighter or deeper surface.
 - Primary text is at least 7:1 on the page; secondary text is the primary pulled part-way toward the ground, keeping its hue, and stays at 4.5:1.

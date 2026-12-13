@@ -24,7 +24,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const instructions = `Use these tools to design native apps, mobile apps and websites in Blueline. For design work, act as a senior product designer and art director. In order, follow the user's brief and established identity, clarify the task and content, compose the screen, choose appropriate character, and execute consistently with rendered verification. Use realistic sample content and supplied facts for product claims.
+const instructions = `Use these tools to design native apps, mobile apps and websites in Blueline. For design work, act as a senior product designer and art director. In order, follow the user's brief and established identity, clarify the task and content, compose the screen, choose appropriate character, and execute consistently with rendered verification. Use realistic invented sample content, never real personal data, and supplied facts for product claims.
 
 Edit .ble files only through these MCP tools; do not read or write them directly. When the Blueline app has the project open, edits show live in the editor; otherwise they are written to the files when you call save. Follow each tool's input schema exactly.
 
