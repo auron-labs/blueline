@@ -19,6 +19,7 @@ const maxWrappedTexts = 1 << 14
 type wrapKey struct {
 	text, font, features string
 	size, letterSpacing  float32
+	lineHeight           float32
 	weight               s.Weight
 	italic               bool
 	width                float32
@@ -30,7 +31,7 @@ func shapeKey(span ui.Span, width float32) wrapKey {
 	look := s.Resolve(span.Style)
 	return wrapKey{
 		text: span.Text, font: look.Font(), features: look.FontFeatures(),
-		size: look.FontSize(), letterSpacing: look.LetterSpacing(), weight: look.FontWeight(), italic: look.Italic(),
+		size: look.FontSize(), letterSpacing: look.LetterSpacing(), lineHeight: look.LineHeight(), weight: look.FontWeight(), italic: look.Italic(),
 		width: width,
 	}
 }

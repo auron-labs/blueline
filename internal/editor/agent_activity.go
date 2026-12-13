@@ -67,6 +67,10 @@ func (a *editorApp) liveFeedView(clock *ui.Signal[time.Time], colors agentPalett
 					f.num(i)
 					f.steps(step)
 					f.opened(step)
+					// A permission step inserted before this one moves it
+					// without moving the array, so the text itself tells
+					// apart two that are the same length.
+					f.str(step[0].text)
 				}
 				a.designNames(f)
 			}
