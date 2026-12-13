@@ -13,16 +13,17 @@ import (
 // for an agent to look at.
 
 const (
-	minScreenshotScale = 0.1
-	maxScreenshotScale = 4.0
-	maxScreenshotSide  = 4096 // pixels; larger regions are scaled down
-	regionTargetSide   = 1024.0
+	minScreenshotScale   = 0.1
+	maxScreenshotScale   = 4.0
+	maxScreenshotSide    = 4096   // pixels; larger regions are scaled down
+	targetScreenshotSide = 1024.0 // pixels; the default size of the longer side
 )
 
 // ScreenshotPNG renders node nodeId, or every top-level node when it is
 // empty, as a PNG. A region crops the render: its x and y are relative to the
 // node's box with nodeId and are document coordinates without. A nil scale is
-// 1, or for a region large enough upscaling to about 1024 pixels so that small
+// the scale that fits the longer side within about 1024 pixels, never above 1,
+// or for a region large enough upscaling to about 1024 pixels so that small
 // text stays legible. Scale is clamped to a range that keeps the image
 // affordable.
 func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Rect) ([]byte, map[string]any, error) {
@@ -50,13 +51,15 @@ func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Re
 		}
 		box = ble.Rect{X: origin.X + region.X, Y: origin.Y + region.Y, W: region.W, H: region.H}
 	}
-	factor := 1.0
+	fit := targetScreenshotSide / math.Max(box.W, box.H)
+	var factor float64
 	switch {
 	case scaleArg != nil:
 		factor = *scaleArg
 	case region != nil:
-		factor = math.Min(maxScreenshotScale, regionTargetSide/math.Max(box.W, box.H))
-		factor = math.Max(factor, 1)
+		factor = math.Max(math.Min(maxScreenshotScale, fit), 1)
+	default:
+		factor = math.Min(fit, 1)
 	}
 	scale := math.Min(math.Max(factor, minScreenshotScale), maxScreenshotScale)
 	if side := math.Max(box.W, box.H) * scale; side > maxScreenshotSide {

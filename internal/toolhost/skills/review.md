@@ -27,7 +27,7 @@ Treat `default-font`, `stock-accent`, `warm-default`, `border-and-shadow`, `nest
 
 ## Looking at the result
 
-- `get_screenshot {filePath}` shows the design (every top-level node); `nodeId` shows one node's region. `region: {x, y, width, height}` crops to part of the design (document coordinates, or relative to the node's top-left with `nodeId`) and upscales it by default, which makes small text legible. `scale` is 1 by default, at most 4. The details returned with the image give its size and the region in document coordinates.
+- `get_screenshot {filePath}` shows the design (every top-level node); `nodeId` shows one node's region. `region: {x, y, width, height}` crops to part of the design (document coordinates, or relative to the node's top-left with `nodeId`) and upscales it by default, which makes small text legible. `scale` by default fits the longer side to about 1024 pixels without enlarging, so small text in a wide screen needs `scale: 1` or a `region`; at most 4. The details returned with the image give its size and the region in document coordinates.
 - Inspect the first representative screen before applying its composition elsewhere (`craft.md`). Review each changed screen with `nodeId` at whole-screen and readable scales as needed. Crop for details and check neighbouring screens for continuity. Use the render to judge alignment, rhythm, wrapping, clipping and reading order.
 - `doc.bounds` in `execute` gives exact positions; `get_app_state` and `get_style` give structure.
 - To place a new top-level frame clear of the others, read their `doc.bounds` first. `check_design` reports any overlap left afterwards.
