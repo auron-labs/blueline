@@ -36,6 +36,12 @@ func text(id, extra string) string {
 	return `{"id":"` + id + `","type":"text","x":24,"y":24,"content":"Invoices","fontFamily":"Hanken Grotesk","fill":"#111111"` + extra + `}`
 }
 
+// warmPage is a top-level screen with the given page fill and one accent
+// swatch.
+func warmPage(pageFill, accent string) string {
+	return `{"id":"page","type":"frame","width":400,"height":800,"fill":"` + pageFill + `","children":[{"id":"b","type":"rectangle","width":120,"height":40,"fill":"` + accent + `"}]}`
+}
+
 func TestLayerTasteKinds(t *testing.T) {
 	shadow := func(blur int) string {
 		return fmt.Sprintf(`,"effect":{"type":"shadow","shadowType":"outer","offset":{"x":0,"y":4},"blur":%d,"color":"#00000033"}`, blur)
@@ -58,6 +64,10 @@ func TestLayerTasteKinds(t *testing.T) {
 			`{"id":"page","type":"frame","width":400,"height":800,"fill":"#F7F1E8","children":[{"id":"b","type":"rectangle","width":120,"height":40,"fill":"#C0532D"}]}`,
 			`{"id":"page","type":"frame","width":400,"height":800,"fill":"#FFFFFF","children":[{"id":"b","type":"rectangle","width":120,"height":40,"fill":"#C0532D"}]}`,
 		},
+		{FindingWarmDefault, warmPage("#221E1A", "#F07A3D"), warmPage("#191918", "#F07A3D")},
+		{FindingWarmDefault, warmPage("#2A2420", "#F07A3D"), warmPage("#1D1D1C", "#F07A3D")},
+		{FindingWarmDefault, warmPage("#1A1613", "#F07A3D"), warmPage("#0A0C10", "#F07A3D")},
+		{FindingWarmDefault, warmPage("#F5F0EA", "#F07A3D"), warmPage("#221E1A", "#7AB8FF")},
 		{FindingBorderAndShadow, page(card("c", `,"stroke":"#D0D5DD","strokeWidth":1`+shadow(8))), page(card("c", shadow(8)))},
 		{
 			FindingNestedCards,
