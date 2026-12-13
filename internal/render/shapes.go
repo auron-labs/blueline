@@ -161,13 +161,6 @@ func RichText(p *ui.Painter, x, y, width float32, span ui.Span) {
 	OnSpanMetrics(p, span, func() { p.RichText(x, y, width, span) })
 }
 
-// MeasureSpan is the width and height span takes wrapped at wrap (none for
-// 0), laid out as RichText lays it out.
-func MeasureSpan(span ui.Span, wrap float32) (w, h float32) {
-	l := ui.ShapeRichText([]ui.Span{span}, span.Style, wrap)
-	return l.Width, l.Height
-}
-
 // scaledSpan is span with its font size and letter spacing at the paint's zoom.
 func (st *drawState) scaledSpan(span ui.Span) ui.Span {
 	look := mygostyle.Resolve(span.Style)

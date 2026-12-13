@@ -1,8 +1,9 @@
 package render
 
-// text_cache.go: wrapped lines of text, shaped once. A zoomed paint (every
-// canvas frame, and every export) lays wrapped text out line by line at
-// document size, and shaping a paragraph costs far more than drawing it.
+// text_cache.go: wrapped lines and sizes of text, shaped once. A zoomed paint
+// (every canvas frame, and every export) lays wrapped text out line by line at
+// document size, and laying a design out again after an edit measures every
+// text of the edited layer; shaping a paragraph costs far more than either.
 
 import (
 	"sync"
@@ -23,29 +24,36 @@ type wrapKey struct {
 	width                float32
 }
 
+// shapeKey is what a span's line breaks and size depend on: colours and
+// decorations do not move them.
+func shapeKey(span ui.Span, width float32) wrapKey {
+	look := s.Resolve(span.Style)
+	return wrapKey{
+		text: span.Text, font: look.Font(), features: look.FontFeatures(),
+		size: look.FontSize(), letterSpacing: look.LetterSpacing(), weight: look.FontWeight(), italic: look.Italic(),
+		width: width,
+	}
+}
+
 var wrapped = struct {
 	sync.Mutex
 	lines map[wrapKey][]textLine
-}{lines: map[wrapKey][]textLine{}}
+	sizes map[wrapKey][2]float32
+}{lines: map[wrapKey][]textLine{}, sizes: map[wrapKey][2]float32{}}
 
 // ForgetShapedText drops the wrapped lines kept for text: a font registered
 // since can shape and so wrap the same text differently.
 func ForgetShapedText() {
 	wrapped.Lock()
 	clear(wrapped.lines)
+	clear(wrapped.sizes)
 	wrapped.Unlock()
 }
 
 // cachedWrappedLines is wrappedLines, kept for the next paint. The result is
 // shared and must not be modified.
 func cachedWrappedLines(span ui.Span, width float32) []textLine {
-	// Colours and decorations do not move a line break.
-	look := s.Resolve(span.Style)
-	key := wrapKey{
-		text: span.Text, font: look.Font(), features: look.FontFeatures(),
-		size: look.FontSize(), letterSpacing: look.LetterSpacing(), weight: look.FontWeight(), italic: look.Italic(),
-		width: width,
-	}
+	key := shapeKey(span, width)
 	wrapped.Lock()
 	lines, ok := wrapped.lines[key]
 	wrapped.Unlock()
@@ -60,4 +68,24 @@ func cachedWrappedLines(span ui.Span, width float32) []textLine {
 	wrapped.lines[key] = lines
 	wrapped.Unlock()
 	return lines
+}
+
+// MeasureSpan is the width and height span takes wrapped at wrap (none for
+// 0), laid out as RichText lays it out.
+func MeasureSpan(span ui.Span, wrap float32) (w, h float32) {
+	key := shapeKey(span, wrap)
+	wrapped.Lock()
+	size, ok := wrapped.sizes[key]
+	wrapped.Unlock()
+	if ok {
+		return size[0], size[1]
+	}
+	l := ui.ShapeRichText([]ui.Span{span}, span.Style, wrap)
+	wrapped.Lock()
+	if len(wrapped.sizes) >= maxWrappedTexts {
+		clear(wrapped.sizes)
+	}
+	wrapped.sizes[key] = [2]float32{l.Width, l.Height}
+	wrapped.Unlock()
+	return l.Width, l.Height
 }
