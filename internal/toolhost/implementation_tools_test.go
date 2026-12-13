@@ -200,3 +200,33 @@ func TestMarkImplementedLinksADesignSystemsTokens(t *testing.T) {
 		t.Error("linked the tokens of a design that is not a design system")
 	}
 }
+
+func TestMarkImplementedItemsStampEveryNodeOrNone(t *testing.T) {
+	h, root, home := trackedProject(t, true)
+	item := func(node string) map[string]any {
+		return map[string]any{"nodeId": node, "codePaths": []string{"src/App.tsx"}}
+	}
+	bad := map[string]any{"filePath": home, "items": []map[string]any{item("screen"), item("label")}}
+	payload, _ := json.Marshal(bad)
+	_, err := h.Call("mark_implemented", payload)
+	if err == nil || !strings.Contains(err.Error(), `"label"`) {
+		t.Fatalf("a bad item should fail the call and name it: %v", err)
+	}
+	if f, _ := implementation.Load(root); len(f.Links) != 0 {
+		t.Fatalf("a failed batch stamped %+v", f.Links)
+	}
+
+	both := map[string]any{"filePath": home, "nodeId": "screen", "codePaths": []string{"src/App.tsx"}, "items": []map[string]any{item("card")}}
+	payload, _ = json.Marshal(both)
+	if _, err := h.Call("mark_implemented", payload); err == nil {
+		t.Error("accepted items together with nodeId")
+	}
+
+	got := callJSON(t, h, "mark_implemented", map[string]any{"filePath": home, "items": []map[string]any{item("screen"), item("card")}})
+	if got["marked"] != 2.0 {
+		t.Errorf("result = %v", got)
+	}
+	if f, _ := implementation.Load(root); len(f.Links) != 2 {
+		t.Fatalf("links = %+v", f.Links)
+	}
+}

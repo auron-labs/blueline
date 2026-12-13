@@ -357,6 +357,53 @@ func mark(root, design, node, designHash string, codePaths []string) (Link, erro
 	if !f.Enabled {
 		return Link{}, ErrNotEnabled
 	}
+	link, err := f.stamp(root, design, node, designHash, codePaths)
+	if err != nil {
+		return Link{}, err
+	}
+	return link, f.save(root)
+}
+
+// Entry is a node of a design and the code files that implement it.
+type Entry struct {
+	Node      string   `json:"nodeId"`
+	CodePaths []string `json:"codePaths"`
+}
+
+// MarkAll stamps every entry as Mark and MarkTokens do, in one write: when an
+// entry cannot be stamped, none is, and the error names it.
+func MarkAll(root, design string, d *ble.Document, entries []Entry) error {
+	f, err := Load(root)
+	if err != nil {
+		return err
+	}
+	if !f.Enabled {
+		return ErrNotEnabled
+	}
+	for _, e := range entries {
+		var hash string
+		if e.Node == TokensNode {
+			if _, err = LinkName(d, e.Node); err == nil {
+				hash, err = tokensHash(d)
+			}
+		} else {
+			var n *ble.Node
+			if n, err = Linkable(d, e.Node); err == nil {
+				hash, err = DesignHash(n)
+			}
+		}
+		if err == nil {
+			_, err = f.stamp(root, design, e.Node, hash, e.CodePaths)
+		}
+		if err != nil {
+			return fmt.Errorf("node %q: %w", e.Node, err)
+		}
+	}
+	return f.save(root)
+}
+
+// stamp sets the link of node in f, which the caller saves.
+func (f *File) stamp(root, design, node, designHash string, codePaths []string) (Link, error) {
 	previous, linked := f.Find(design, node)
 	if len(codePaths) == 0 {
 		if !linked {
@@ -392,7 +439,7 @@ func mark(root, design, node, designHash string, codePaths []string) (Link, erro
 	} else {
 		f.Links = append(f.Links, link)
 	}
-	return link, f.save(root)
+	return link, nil
 }
 
 // Rename keeps links and ignored screens on their designs after the design or

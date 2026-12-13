@@ -54,7 +54,7 @@ When tracking is on, agents get four more tools. They appear only in projects th
 
 | Tool | What it does |
 | --- | --- |
-| `mark_implemented {filePath, nodeId, codePaths?}` | Links a screen or component to the code that implements it, or marks an existing link again. `codePaths` is needed the first time. |
+| `mark_implemented {filePath, nodeId, codePaths?}` or `{filePath, items: [{nodeId, codePaths?}]}` | Links a screen or component to the code that implements it, or marks an existing link again. `codePaths` is needed the first time. `items` links several nodes of one design in one call, all or none. |
 | `get_implementation_status {filePath?}` | Reports every design of the project, or one: its links with their status and, for a link that is not in sync, what changed since it was marked (the commit to diff against and the lines changed per file, or the layers and properties that changed), its screens and components that have no link, the interface code no link names (`undesigned`, for the whole project), and totals. |
 | `unlink_implementation {filePath, nodeId}` | Removes a link. |
 | `ignore_implementation {codePath \| filePath + nodeId, ignored}` | Sets aside a code file, folder or pattern, or a screen or component with no link, so it is no longer listed; `ignored: false` lists it again. |
