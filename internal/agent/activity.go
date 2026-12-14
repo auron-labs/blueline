@@ -43,10 +43,11 @@ type Call struct {
 	Description string `json:"description"` // the `description` argument the agent gave the call
 	Detail      string `json:"detail"`      // the file or argument the call acts on
 	Status      Status `json:"status"`
-	Error       string `json:"error"`    // why a failed call failed
-	Subagent    bool   `json:"subagent"` // the call starts a sub-agent
-	Parent      string `json:"parent"`   // ID of the sub-agent call this call was made inside
-	Prompt      string `json:"prompt"`   // the brief a sub-agent was given
+	Error       string `json:"error"`                // why a failed call failed
+	Subagent    bool   `json:"subagent"`             // the call starts a sub-agent
+	Background  bool   `json:"background,omitempty"` // the call's work went on in the background
+	Parent      string `json:"parent"`               // ID of the sub-agent call this call was made inside
+	Prompt      string `json:"prompt"`               // the brief a sub-agent was given
 	Kind        Kind   `json:"kind,omitempty"`
 	Server      string `json:"server,omitempty"`   // MCP server name for KindMCP
 	Input       string `json:"input,omitempty"`    // the call's arguments as indented JSON
@@ -91,6 +92,7 @@ func (c Call) Merge(update Call) *Call {
 		c.Prompt = update.Prompt
 	}
 	c.Subagent = c.Subagent || update.Subagent
+	c.Background = c.Background || update.Background
 	if update.Parent != "" {
 		c.Parent = update.Parent
 	}

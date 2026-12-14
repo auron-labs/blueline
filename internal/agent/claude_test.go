@@ -483,6 +483,36 @@ func hasModel(o Options, id string) bool {
 }
 
 // TestClaudeHelperProcess plays the claude CLI for the tests above.
+// An interrupt leaves background tasks running, so a turn that has any ends
+// the process rather than wait for them.
+func TestClaudeCancelEndsAProcessWithBackgroundTasks(t *testing.T) {
+	provider, log := fakeClaude(t, "slow")
+	key := t.Name()
+	req := claudeTestRequest(t, key, "slow background")
+	var saved []string
+	req.OnSession = func(id string) { saved = append(saved, id) }
+	ctx, cancel := context.WithCancel(context.Background())
+	req.OnEvent = func(Event) { cancel() }
+	if _, err := provider.Run(ctx, req); err == nil {
+		t.Fatal("cancelled turn succeeded")
+	}
+	sessions.Lock()
+	_, kept := sessions.kept[key]
+	sessions.Unlock()
+	if kept || len(saved) != 0 {
+		t.Fatalf("the process outlived a stop with background tasks: kept=%v saved=%v", kept, saved)
+	}
+	req.OnEvent, req.Prompt, req.SessionID = nil, "quick", "33333333-3333-4333-8333-333333333333"
+	next, cancelNext := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelNext()
+	if _, err := provider.Run(next, req); err != nil {
+		t.Fatal(err)
+	}
+	if launches := claudeLaunches(t, log); len(launches) != 2 {
+		t.Fatalf("launches = %d, want a new process for the next turn", len(launches))
+	}
+}
+
 func TestClaudeHelperProcess(_ *testing.T) {
 	mode := os.Getenv("BLUELINE_TEST_CLAUDE")
 	if mode == "" {
@@ -547,6 +577,9 @@ func TestClaudeHelperProcess(_ *testing.T) {
 			continue
 		}
 		if strings.Contains(text, "slow") && (mode == "slow" || mode == "stubborn") {
+			if strings.Contains(text, "background") {
+				_ = out.Encode(map[string]any{"type": "system", "subtype": "background_tasks_changed", "tasks": []any{map[string]any{"task_id": "t1", "task_type": "local_agent", "description": "Review"}}})
+			}
 			_ = out.Encode(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": "thinking"}}}})
 			if mode == "stubborn" {
 				select {}
@@ -691,5 +724,59 @@ func TestClaudeTurnReportsUsageAndCostDelta(t *testing.T) {
 	}
 	if turn.totalCost != 0.75 {
 		t.Fatalf("running total = %v", turn.totalCost)
+	}
+}
+
+// A sub-agent sent to the background keeps running past the CLI's result for
+// the request, and the turn goes on until the CLI's own follow-up turn ends.
+func TestClaudeTurnWaitsForBackgroundTasks(t *testing.T) {
+	turn := &claudeTurn{}
+	var events []Event
+	turn.emit = func(e Event) { events = append(events, e) }
+	feed := func(line string) bool { return turn.handle([]byte(line)) }
+	for _, line := range []string{
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"bg1","name":"Agent","input":{"description":"Review screens","prompt":"Compare them."}}]}}`,
+		`{"type":"system","subtype":"task_started","task_id":"t1","tool_use_id":"bg1","description":"Review screens","task_type":"local_agent","is_backgrounded":true}`,
+		`{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"t1","task_type":"local_agent","description":"Review screens"},{"task_id":"w1","task_type":"monitor","description":"watch","ambient":true}]}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"bg1","content":"Async agent launched successfully."}]}}`,
+	} {
+		feed(line)
+	}
+	if feed(`{"type":"result","subtype":"success","result":"Reviewers are running.","usage":{"output_tokens":5}}`) {
+		t.Fatal("the turn ended while a background sub-agent was running")
+	}
+	for _, e := range events {
+		if e.Call != nil && e.Call.ID == "bg1" && e.Call.Status == ToolDone {
+			t.Fatalf("the launch result finished the background sub-agent: %+v", e.Call)
+		}
+	}
+	feed(`{"type":"assistant","parent_tool_use_id":"bg1","message":{"content":[{"type":"tool_use","id":"c1","name":"mcp__blueline__get_screenshot","input":{}}]}}`)
+	feed(`{"type":"system","subtype":"task_notification","task_id":"t1","tool_use_id":"bg1","status":"completed","summary":"All screens match.","output_file":"/tmp/t1"}`)
+	feed(`{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"w1","task_type":"monitor","description":"watch","ambient":true}]}`)
+	if !feed(`{"type":"result","subtype":"success","result":"Everything matches.","usage":{"output_tokens":7}}`) {
+		t.Fatal("the turn did not end once its background work had")
+	}
+	if turn.reply != "Everything matches." {
+		t.Fatalf("reply = %q", turn.reply)
+	}
+	var background, done, inside bool
+	var output int64
+	for _, e := range events {
+		switch {
+		case e.Call != nil && e.Call.ID == "bg1" && e.Call.Status == ToolRunning && e.Call.Background:
+			background = true
+		case e.Call != nil && e.Call.ID == "bg1" && e.Call.Status == ToolDone:
+			done = e.Call.Output == "All screens match."
+		case e.Call != nil && e.Call.ID == "c1":
+			inside = e.Call.Parent == "bg1"
+		case e.Usage != nil:
+			output = e.Usage.OutputTokens
+		}
+	}
+	if !background || !done || !inside {
+		t.Fatalf("background=%v done=%v inside=%v: %+v", background, done, inside, events)
+	}
+	if output != 12 {
+		t.Fatalf("output tokens = %d, want both results' total", output)
 	}
 }

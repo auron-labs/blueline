@@ -355,7 +355,12 @@ func (s *claudeSession) exitReason() error {
 // interrupt asks the CLI to stop the running turn and reports whether it
 // acknowledged by ending the turn, leaving the process usable. If it does not
 // in time, the caller ends the process; the next turn resumes by session ID.
+// An interrupt leaves background tasks running, so a turn that has any ends
+// the process at once, and its tasks with it.
 func (s *claudeSession) interrupt(t *claudeTurn) bool {
+	if t.running > 0 {
+		return false
+	}
 	go func() {
 		_ = s.send(map[string]any{"type": "control_request", "request_id": newUUID(), "request": map[string]any{"subtype": "interrupt"}})
 	}()

@@ -4,6 +4,7 @@ package editor
 // turn's activity, the rows that activity is laid out on and their clocks.
 
 import (
+	"blueline/internal/agent"
 	"fmt"
 	"time"
 
@@ -93,6 +94,8 @@ func (a *editorApp) liveTurnHeader(clock *ui.Signal[time.Time], colors agentPale
 			switch {
 			case !progress.asked && progress.waiting > 0:
 				components.Text(needsYou(progress.waiting)).Style(s.FontSize(12), s.TextColor(colors.warning), s.SingleLine(true))
+			case progress.background > 0:
+				components.Text(fmt.Sprintf("%d in background", progress.background)).Style(s.FontSize(12), s.TextColor(colors.muted), s.SingleLine(true))
 			case progress.steps > 0:
 				components.Text(fmt.Sprintf("Step %d", progress.steps)).Style(s.FontSize(12), s.TextColor(colors.muted), s.SingleLine(true))
 			}
@@ -101,11 +104,11 @@ func (a *editorApp) liveTurnHeader(clock *ui.Signal[time.Time], colors agentPale
 }
 
 // turnProgress is what the running turn's header shows: whether the agent
-// asked the person something, how many sub-agents wait on them and how many
-// calls the agent made.
+// asked the person something, how many sub-agents wait on them, how many
+// calls run in the background and how many calls the agent made.
 type turnProgress struct {
-	asked          bool
-	waiting, steps int
+	asked                      bool
+	waiting, background, steps int
 }
 
 func (p *agentPanel) turnProgress() turnProgress {
@@ -120,8 +123,14 @@ func (p *agentPanel) turnProgress() turnProgress {
 	}
 	progress.waiting = len(waiting)
 	for _, step := range p.live {
-		if step.call != nil && step.call.Parent == "" {
+		if step.call == nil {
+			continue
+		}
+		if step.call.Parent == "" {
 			progress.steps++
+		}
+		if step.call.Background && step.call.Status == agent.ToolRunning {
+			progress.background++
 		}
 	}
 	return progress

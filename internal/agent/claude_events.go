@@ -2,7 +2,7 @@ package agent
 
 // Claude Code's `--output-format stream-json` prints one JSON event per line.
 // Streamed text, thinking, tool calls and their results are reported; a `result` event
-// ends the turn. Everything else is ignored.
+// ends the turn unless background tasks are still running. Everything else is ignored.
 
 import (
 	"encoding/json"
@@ -79,7 +79,27 @@ type claudeEvent struct {
 	ParentToolUseID string `json:"parent_tool_use_id"`
 }
 
+// claudeTaskEvent is a task_* or background_tasks_changed event: a task the
+// CLI runs, such as a sub-agent, and whether it runs in the background.
+type claudeTaskEvent struct {
+	Subtype        string `json:"subtype"`
+	TaskID         string `json:"task_id"`
+	ToolUseID      string `json:"tool_use_id"`
+	IsBackgrounded bool   `json:"is_backgrounded"`
+	Status         string `json:"status"`
+	Summary        string `json:"summary"`
+	Patch          struct {
+		IsBackgrounded bool `json:"is_backgrounded"`
+	} `json:"patch"`
+	Tasks []struct {
+		Ambient bool `json:"ambient"`
+	} `json:"tasks"`
+}
+
 // claudeTurn folds the events of one turn into activity and a closing message.
+// Work the agent sent to the background belongs to the turn: the CLI answers
+// it with turns of its own, and the turn ends with the first result that
+// leaves no background task running.
 type claudeTurn struct {
 	emit      func(Event)
 	refuse    func(requestID string) // answers a control request of the CLI's, if set
@@ -94,6 +114,10 @@ type claudeTurn struct {
 	tools     map[string]string // tool name by call ID, to read each result
 	priorCost float64           // the CLI's running cost total before this turn
 	totalCost float64           // the running total the result reported
+	tokens    claudeUsage       // the token use of the turn's results so far
+	taskCalls map[string]string // the call that started each task, by task ID
+	moved     map[string]bool   // calls whose work went to the background
+	running   int               // background tasks the CLI reports running, ambient ones aside
 }
 
 // handle applies one line of output and reports whether the turn has ended.
@@ -108,6 +132,7 @@ func (t *claudeTurn) handle(line []byte) bool {
 			t.sessionID = ev.SessionID
 		}
 		t.systemNotice(ev)
+		t.task(ev.Subtype, line)
 	case "stream_event":
 		t.started = true
 		t.stream(ev)
@@ -153,6 +178,79 @@ func (t *claudeTurn) systemNotice(ev claudeEvent) {
 		text := fmt.Sprintf("%s, retry %d of %d in %ds", reason, ev.Attempt, ev.MaxRetries, int(math.Round(ev.RetryDelayMS/1000)))
 		t.report(Event{Notice: &Notice{Kind: NoticeRetry, Text: text}})
 	}
+}
+
+// task follows the CLI's tasks: which of the turn's calls went to the
+// background, how they ended, and how many background tasks still run.
+func (t *claudeTurn) task(subtype string, line []byte) {
+	if !strings.HasPrefix(subtype, "task_") && subtype != "background_tasks_changed" {
+		return
+	}
+	var ev claudeTaskEvent
+	if json.Unmarshal(line, &ev) != nil {
+		return
+	}
+	switch ev.Subtype {
+	case "task_started":
+		if t.taskCalls == nil {
+			t.taskCalls = map[string]string{}
+		}
+		t.taskCalls[ev.TaskID] = ev.ToolUseID
+		if ev.IsBackgrounded {
+			t.toBackground(ev.ToolUseID)
+		}
+	case "task_updated":
+		if ev.Patch.IsBackgrounded {
+			t.toBackground(t.taskCalls[ev.TaskID])
+		}
+	case "task_notification":
+		t.taskEnded(ev)
+	case "background_tasks_changed":
+		t.running = 0
+		for _, task := range ev.Tasks {
+			if !task.Ambient {
+				t.running++
+			}
+		}
+	}
+}
+
+// toBackground marks the turn's call id as running in the background. Its
+// tool result only says so; the task's notification reports how it ended.
+func (t *claudeTurn) toBackground(id string) {
+	if _, ok := t.tools[id]; !ok {
+		return
+	}
+	if t.moved == nil {
+		t.moved = map[string]bool{}
+	}
+	t.moved[id] = true
+	t.report(Event{Call: &Call{ID: id, Status: ToolRunning, Background: true}})
+}
+
+// taskEnded reports how a background call of the turn ended. A stopped task
+// stays running until the turn ends, which shows it as stopped.
+func (t *claudeTurn) taskEnded(ev claudeTaskEvent) {
+	id := ev.ToolUseID
+	if id == "" {
+		id = t.taskCalls[ev.TaskID]
+	}
+	if !t.moved[id] {
+		return
+	}
+	call := Call{ID: id}
+	switch ev.Status {
+	case "completed":
+		call.Status, call.Output = ToolDone, clip(ev.Summary)
+	case "failed":
+		call.Status, call.Error = ToolFailed, clip(ev.Summary)
+		if call.Error == "" {
+			call.Error = "Failed"
+		}
+	default:
+		return
+	}
+	t.report(Event{Call: &call})
 }
 
 // toolUse reports the running call a tool_use block starts, inside the
@@ -289,7 +387,7 @@ func (t *claudeTurn) assistant(blocks []claudeBlock, parent string) {
 
 func (t *claudeTurn) toolResults(blocks []claudeBlock) {
 	for _, block := range blocks {
-		if block.Type != "tool_result" || block.ToolUseID == "" {
+		if block.Type != "tool_result" || block.ToolUseID == "" || t.moved[block.ToolUseID] {
 			continue
 		}
 		tool := t.tools[block.ToolUseID]
@@ -311,15 +409,17 @@ func (t *claudeTurn) toolResults(blocks []claudeBlock) {
 	}
 }
 
-// resultUsage is the turn's token use and, from the CLI's process-wide
-// cost total, its cost.
+// resultUsage is the token use of the turn's results so far and, from the
+// CLI's process-wide cost total, the turn's cost.
 func (t *claudeTurn) resultUsage(ev claudeEvent) *Usage {
 	if ev.Usage == nil && ev.TotalCostUSD == nil {
 		return nil
 	}
 	u := &Usage{}
 	if ev.Usage != nil {
-		u.InputTokens, u.OutputTokens = ev.Usage.input(), ev.Usage.OutputTokens
+		t.tokens.InputTokens += ev.Usage.input()
+		t.tokens.OutputTokens += ev.Usage.OutputTokens
+		u.InputTokens, u.OutputTokens = t.tokens.InputTokens, t.tokens.OutputTokens
 	}
 	for _, m := range ev.ModelUsage {
 		u.ContextSize = max(u.ContextSize, m.ContextWindow)
@@ -334,8 +434,10 @@ func (t *claudeTurn) resultUsage(ev claudeEvent) *Usage {
 	return u
 }
 
+// finish takes a result as the turn's outcome. While background tasks run,
+// a later result replaces it.
 func (t *claudeTurn) finish(ev claudeEvent) {
-	t.done = true
+	t.done, t.failure, t.reply = t.running == 0, nil, ""
 	if u := t.resultUsage(ev); u != nil {
 		t.report(Event{Usage: u})
 	}
