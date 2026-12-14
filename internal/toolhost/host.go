@@ -233,7 +233,12 @@ func (c *toolCall) saveDocument() (any, error) {
 	} else if err != nil {
 		return nil, fmt.Errorf("save %s: %w", filePath, err)
 	}
-	return map[string]any{"ok": true, "filePath": filePath}, nil
+	result := map[string]any{"ok": true, "filePath": filePath}
+	// The MCP App view draws these. A design system's artwork is never shown.
+	if written := s.TakeAgentWrites(); !isLibraryPath(filePath) {
+		result["changedFrames"] = screensAmong(s, topLayers(s, written))
+	}
+	return result, nil
 }
 
 type styleArgs struct {

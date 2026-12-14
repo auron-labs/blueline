@@ -8,64 +8,19 @@
   :root {
     color-scheme: light dark;
     --bg: var(--color-background-primary, Canvas);
-    --surface: var(--color-background-secondary, color-mix(in srgb, CanvasText 4%, Canvas));
-    --muted-bg: var(--color-background-tertiary, color-mix(in srgb, CanvasText 8%, Canvas));
-    --text: var(--color-text-primary, CanvasText);
-    --muted: var(--color-text-secondary, color-mix(in srgb, CanvasText 60%, Canvas));
-    --border: var(--color-border-primary, color-mix(in srgb, CanvasText 14%, Canvas));
     --danger: var(--color-text-danger, #c0392b);
-    --success: var(--color-text-success, #1e8e3e);
-    --warning: var(--color-text-warning, #b26a00);
     --radius: var(--border-radius-md, 8px);
     --sans: var(--font-sans, system-ui, sans-serif);
-    --mono: var(--font-mono, ui-monospace, monospace);
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 var(--sans); }
-  main { padding: 12px; display: grid; gap: 12px; }
-  header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  h1 { font-size: 13px; font-weight: 600; margin: 0; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .meta { color: var(--muted); font-size: 12px; }
-  button {
-    font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 4px 10px; cursor: pointer;
-  }
-  button:hover:not(:disabled) { background: var(--muted-bg); }
-  button:disabled { opacity: .55; cursor: default; }
-  .preview {
-    border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
-    display: grid; place-items: center; min-height: 80px; overflow: hidden;
-    background-image: repeating-conic-gradient(var(--muted-bg) 0 25%, transparent 0 50%);
-    background-size: 16px 16px;
-  }
-  .preview img { display: block; max-width: 100%; max-height: 640px; object-fit: contain; }
-  .preview .meta { padding: 24px; }
-  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-  li {
-    border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px;
-    display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: start;
-  }
-  li.selectable { cursor: pointer; }
-  li.selected { outline: 2px solid var(--color-ring-primary, Highlight); outline-offset: -1px; }
-  li.resolved { opacity: .6; }
-  .row-title { font-weight: 600; overflow-wrap: anywhere; }
-  .row-body { grid-column: 1 / -1; overflow-wrap: anywhere; white-space: pre-wrap; }
-  code { font-family: var(--mono); font-size: 12px; background: var(--muted-bg); padding: 0 4px; border-radius: 4px; }
-  .pin {
-    display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; margin-right: 6px;
-    border-radius: 10px; background: var(--color-background-inverse, CanvasText); color: var(--color-text-inverse, Canvas);
-    font-size: 11px; font-weight: 600;
-  }
-  .kind { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--warning); }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  .empty { color: var(--muted); padding: 4px 0; }
-  .error { color: var(--danger); overflow-wrap: anywhere; }
-  .ok { color: var(--success); }
-  h2 { font-size: 12px; font-weight: 600; margin: 4px 0 0; color: var(--muted); }
+  html, body { margin: 0; background: var(--bg); font: 13px/1.45 var(--sans); }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; align-items: start; }
+  img { display: block; max-width: 100%; max-height: 640px; margin: 0 auto; border-radius: var(--radius); }
+  .error { color: var(--danger); overflow-wrap: anywhere; margin: 0; }
 </style>
 </head>
 <body>
-<main id="app"><p class="meta">Waiting for Blueline…</p></main>
+<main id="app"></main>
 <script>
 (() => {
   "use strict";
@@ -83,13 +38,6 @@
     post({ id, method, params });
   });
 
-  async function callTool(name, toolArgs) {
-    const result = await request("tools/call", { name, arguments: toolArgs });
-    if (result.isError) throw new Error(textOf(result) || `${name} failed.`);
-    return result;
-  }
-  const sendMessage = (text) => request("ui/message", { role: "user", content: [{ type: "text", text }] });
-
   const textOf = (result) => (result.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
   function jsonOf(result) {
     if (result.structuredContent) return result.structuredContent;
@@ -99,187 +47,40 @@
     }
     return undefined;
   }
-  const imageOf = (result) => (result.content || []).find((c) => c.type === "image");
 
   function el(tag, props, ...children) {
     const node = document.createElement(tag);
-    for (const [key, value] of Object.entries(props || {})) {
-      if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
-      else if (key === "class") node.className = value;
-      else node.setAttribute(key, value);
-    }
-    for (const child of children.flat()) {
-      if (child == null || child === false) continue;
-      node.append(child instanceof Node ? child : String(child));
-    }
+    for (const [key, value] of Object.entries(props || {})) node.setAttribute(key, value);
+    node.append(...children);
     return node;
   }
-  const baseName = (path) => String(path || "").split(/[\\/]/).pop() || "Design";
-  const show = (...nodes) => app.replaceChildren(...nodes.filter(Boolean));
-  const errorText = (error) => (error && error.message) || String(error);
+  const errorNode = (text) => el("p", { class: "error" }, text);
 
-  async function busy(button, run) {
-    const label = button.textContent;
-    button.disabled = true;
-    try { await run(); } catch (error) { status.replaceChildren(el("span", { class: "error" }, errorText(error))); }
-    finally { button.disabled = false; button.textContent = label; }
-  }
-  const status = el("div", { class: "meta", "aria-live": "polite" });
-
-  // Preview: the whole design, or one layer when a row is selected.
-  function makePreview(filePath) {
-    const box = el("div", { class: "preview" }, el("span", { class: "meta" }, "Rendering…"));
-    let token = 0;
-    return {
-      node: box,
-      showImage(image, alt) {
-        box.replaceChildren(el("img", { src: `data:${image.mimeType};base64,${image.data}`, alt }));
-      },
-      async load(nodeId) {
-        const mine = ++token;
-        box.replaceChildren(el("span", { class: "meta" }, "Rendering…"));
-        try {
-          const result = await callTool("get_screenshot", nodeId ? { filePath, nodeId } : { filePath });
-          if (mine !== token) return;
-          const image = imageOf(result);
-          if (!image) throw new Error("Blueline returned no image.");
-          this.showImage(image, nodeId ? `Layer ${nodeId}` : baseName(filePath));
-        } catch (error) {
-          if (mine === token) box.replaceChildren(el("span", { class: "error meta" }, errorText(error)));
-        }
-      },
-    };
+  async function screenshot(filePath, nodeId) {
+    const result = await request("tools/call", { name: "get_screenshot", arguments: { filePath, nodeId } });
+    if (result.isError) throw new Error(textOf(result) || "The screenshot failed.");
+    const image = (result.content || []).find((c) => c.type === "image");
+    if (!image) throw new Error("Blueline returned no image.");
+    return el("img", { src: `data:${image.mimeType};base64,${image.data}`, alt: nodeId });
   }
 
-  function selectable(preview) {
-    let selected = null;
-    return (item, nodeId) => {
-      if (!nodeId) return item;
-      item.classList.add("selectable");
-      item.title = "Show this layer";
-      item.addEventListener("click", (event) => {
-        if (event.target.closest("button")) return;
-        if (selected) selected.classList.remove("selected");
-        if (selected === item) { selected = null; preview.load(); return; }
-        selected = item;
-        item.classList.add("selected");
-        preview.load(nodeId);
-      });
-      return item;
-    };
-  }
-
-  function renderScreenshot(result) {
-    const filePath = args.filePath;
-    const preview = makePreview(filePath);
-    const image = imageOf(result);
-    const info = jsonOf(result) || {};
-    const size = info.width && info.height ? `${info.width} × ${info.height}px` : "";
-    const caption = [args.nodeId ? `Layer ${args.nodeId}` : "", size, info.scale ? `@${info.scale}x` : ""].filter(Boolean).join(" · ");
-    if (image) preview.showImage(image, baseName(filePath));
-    else preview.load(args.nodeId);
-    const refresh = el("button", { onclick: () => busy(refresh, async () => {
-      const latest = await callTool("get_screenshot", args);
-      const next = imageOf(latest);
-      if (next) preview.showImage(next, baseName(filePath));
-    }) }, "Refresh");
-    show(
-      el("header", {}, el("h1", { title: filePath }, baseName(filePath)), el("span", { class: "meta" }, caption), refresh),
-      preview.node,
-      status,
-    );
-  }
-
-  function renderFindings(data) {
-    const filePath = data.filePath || args.filePath;
-    const preview = makePreview(filePath);
-    preview.load();
-    const findings = data.findings || [];
-    const bindable = findings.filter((f) => f.kind === "literal" && f.suggestedTokens && f.suggestedTokens.length).length;
-    const pick = selectable(preview);
-    const groups = new Map();
-    for (const f of findings) {
-      if (!groups.has(f.kind)) groups.set(f.kind, []);
-      groups.get(f.kind).push(f);
-    }
-    const sections = [...groups].map(([kind, items]) => [
-      el("h2", {}, `${kind} (${items.length})`),
-      el("ul", {}, items.map((f) => pick(el("li", {},
-        el("span", { class: "row-title" }, el("code", {}, f.nodeId), " ", f.property || ""),
-        el("span", { class: "kind" }, f.kind),
-        f.candidate ? el("span", { class: "meta" }, `${f.candidate.count}× · ${f.candidate.files} file${f.candidate.files === 1 ? "" : "s"}${f.candidate.variant ? " · variant" : ""}`) : null,
-        el("span", { class: "row-body" },
-          f.value !== undefined ? ["value ", el("code", {}, typeof f.value === "string" ? f.value : JSON.stringify(f.value))] : null,
-          f.suggestedTokens && f.suggestedTokens.length ? [" → ", el("code", {}, f.suggestedTokens[0])] : null,
-          f.component ? [" component ", el("code", {}, f.component)] : null,
-          f.problem ? [f.value !== undefined ? " · " : "", f.problem] : null),
-      ), f.nodeId))),
-    ]);
-    const bind = el("button", { onclick: () => busy(bind, async () => {
-      const result = jsonOf(await callTool("check_design", { filePath, bind: true }));
-      renderFindings(result);
-      status.replaceChildren(el("span", { class: "ok" }, `Bound ${result.boundCount || 0} value${result.boundCount === 1 ? "" : "s"} to tokens.`));
-    }) }, `Bind ${bindable} suggested token${bindable === 1 ? "" : "s"}`);
-    if (!bindable) bind.disabled = true;
-    const ask = el("button", { onclick: () => busy(ask, () =>
-      sendMessage(`Review the remaining check_design findings in ${filePath}. Fix defects and correct quality issues after inspecting the affected screens. Keep stylistic choices that serve the design.`)) }, "Ask agent to fix");
-    if (!findings.length) ask.disabled = true;
-    const total = findings.length + (data.omitted || 0);
-    const summary = total ? `${total} finding${total === 1 ? "" : "s"}` : "No findings";
-    show(
-      el("header", {}, el("h1", { title: filePath }, baseName(filePath)), el("span", { class: "meta" }, summary)),
-      preview.node,
-      data.message ? el("p", { class: "meta" }, data.message) : null,
-      ...sections.flat(),
-      el("div", { class: "actions" }, bind, ask),
-      status,
-    );
-  }
-
-  function renderComments(data) {
-    const filePath = data.filePath || args.filePath;
-    const preview = makePreview(filePath);
-    preview.load();
-    const comments = data.comments || [];
-    const open = comments.filter((c) => !c.resolved);
-    const pick = selectable(preview);
-    const refresh = async () => renderComments(jsonOf(await callTool("list_comments", { filePath })));
-    const row = (c) => {
-      const resolve = c.resolved ? null : el("button", { onclick: () => busy(resolve, async () => {
-        await callTool("resolve_comment", { filePath, commentId: c.id });
-        await refresh();
-      }) }, "Resolve");
-      const where = c.layerName ? `on ${c.layerName}` : c.detached ? "on a deleted layer" : c.point ? "on the canvas" : "on the design";
-      return pick(el("li", { class: c.resolved ? "resolved" : "" },
-        el("span", { class: "row-title" }, el("span", { class: "pin" }, c.number), c.author === "agent" ? "Agent" : "Person", " ",
-          el("span", { class: "meta" }, where, c.resolved ? " · resolved" : "")),
-        resolve || el("span"),
-        el("span", { class: "row-body" }, c.text),
-      ), c.detached ? undefined : c.nodeId);
-    };
-    const ask = el("button", { onclick: () => busy(ask, () =>
-      sendMessage(`Address the open comments on ${filePath}, then resolve each one you addressed.`)) }, "Ask agent to address");
-    if (!open.length) ask.disabled = true;
-    show(
-      el("header", {}, el("h1", { title: filePath }, baseName(filePath)),
-        el("span", { class: "meta" }, `${open.length} open · ${comments.length - open.length} resolved`)),
-      preview.node,
-      comments.length ? el("ul", {}, comments.map(row)) : el("p", { class: "empty" }, "No comments on this design."),
-      el("div", { class: "actions" }, ask),
-      status,
-    );
-  }
-
-  function render(result) {
+  async function render(result) {
     if (result.isError) {
-      show(el("p", { class: "error" }, textOf(result) || "The tool call failed."));
+      app.replaceChildren(errorNode(textOf(result) || "The tool call failed."));
       return;
     }
-    const data = jsonOf(result);
-    if (imageOf(result) || (data && data.width && !data.findings && !data.comments)) renderScreenshot(result);
-    else if (data && Array.isArray(data.findings)) renderFindings(data);
-    else if (data && Array.isArray(data.comments)) renderComments(data);
-    else show(el("pre", {}, textOf(result)));
+    const data = jsonOf(result) || {};
+    const filePath = data.filePath || args.filePath;
+    const frames = (data.changedFrames || []).map((nodeId) => ({ nodeId, box: el("div") }));
+    app.replaceChildren(...frames.map((frame) => frame.box));
+    // One at a time: each render holds Blueline's UI thread.
+    for (const { nodeId, box } of frames) {
+      try {
+        box.replaceChildren(await screenshot(filePath, nodeId));
+      } catch (error) {
+        box.replaceChildren(errorNode((error && error.message) || String(error)));
+      }
+    }
   }
 
   function applyContext(context) {
@@ -330,7 +131,7 @@
   }).then((result) => {
     applyContext(result && result.hostContext);
     notify("ui/notifications/initialized", {});
-  }, (error) => show(el("p", { class: "error" }, errorText(error))));
+  }, (error) => app.replaceChildren(errorNode((error && error.message) || String(error))));
 })();
 </script>
 </body>

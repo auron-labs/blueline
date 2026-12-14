@@ -78,6 +78,7 @@ type Session struct {
 	agentMarks       []AgentMark
 	agentResolved    []*ble.Expanded
 	agentResolvedGen uint64
+	agentWrites      []string // layers agents changed since TakeAgentWrites
 	commentIndex     commentIndex
 	// components and slots (empty slot frames) are the nodes the canvas marks, gathered with the
 	// layout so painting does not walk the whole tree.

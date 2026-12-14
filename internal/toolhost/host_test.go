@@ -142,3 +142,40 @@ func TestDocumentStyleSectionsReturnOnlyTheNamedParts(t *testing.T) {
 		t.Errorf("unknown section: %v", err)
 	}
 }
+
+// save names the screens execute changed, which the MCP App view draws.
+func TestSaveListsChangedScreens(t *testing.T) {
+	s := session.New(ble.NewDocument())
+	s.Save = func() error { return nil }
+	h := newTestHost(map[string]*session.Session{"/design.ble": s})
+	call := func(tool, args string) map[string]any {
+		t.Helper()
+		value, err := h.Call(tool, json.RawMessage(args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value.(map[string]any)
+	}
+	execute := func(input string) {
+		t.Helper()
+		payload, _ := json.Marshal(map[string]string{"filePath": "/design.ble", "input": input})
+		call("execute", string(payload))
+	}
+	changed := func() string {
+		t.Helper()
+		return fmt.Sprint(call("save", `{"filePath":"/design.ble"}`)["changedFrames"])
+	}
+
+	execute("doc.create('frame',{id:'a',width:40,height:30}); doc.create('frame',{id:'b',x:100,width:40,height:30})")
+	execute("doc.create('frame',{id:'part',reusable:true,x:200,width:40,height:30})")
+	if got := changed(); got != "[a b]" {
+		t.Fatalf("created screens: %s", got)
+	}
+	execute("doc.createTree('b',{type:'rectangle',id:'r',width:4,height:4}); doc.children('a')")
+	if got := changed(); got != "[b]" {
+		t.Fatalf("a changed layer names its screen, a read none: %s", got)
+	}
+	if got := changed(); got != "[]" {
+		t.Fatalf("nothing changed since the last save: %s", got)
+	}
+}

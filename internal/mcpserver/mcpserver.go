@@ -31,8 +31,7 @@ Edit .ble files only through these MCP tools; do not read or write them directly
 Start with read_skill and follow the task routes in its index. When composing screens, use craft.md, the relevant platform and the screen’s reference. Use the first-screen render loop before extending the design. Before finishing, run check_design with the changed screens as nodeIds, inspect changed screens with get_screenshot, correct scoped defects and save the changed designs. Keep justified stylistic choices. Read implement.md for work in the project's code.`
 
 // mcpAppHTML is the MCP Apps view (ui://) that hosts such as T3 Code render
-// in place of the get_screenshot, check_design and list_comments calls that
-// name it in their _meta.ui.resourceUri.
+// for the save calls, which name it in their _meta.ui.resourceUri.
 //
 //go:embed mcp_app.html
 var mcpAppHTML string
@@ -234,7 +233,7 @@ func newServer(call backend, projectRoot string, headless bool) (*mcp.Server, er
 		URI:         mcpAppURI,
 		Name:        "design",
 		Title:       "Blueline design",
-		Description: "Shows a design's screenshot, binding findings or review comments.",
+		Description: "Shows the screens changed in a saved design.",
 		MIMEType:    mcpAppMIMEType,
 	}, func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{

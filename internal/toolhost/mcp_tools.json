@@ -191,7 +191,7 @@
    "readOnlyHint": false,
    "title": "Save Blueline design"
   },
-  "description": "Save an open document to its file. Call after edits that should be written to disk. Designs that execute or get_style opened, and designs from create_design, open_design and rename_design, are open documents.",
+  "description": "Save an open document to its file. Call after edits that should be written to disk. Designs that execute or get_style opened, and designs from create_design, open_design and rename_design, are open documents. changedFrames lists the screens execute changed since the last save.",
   "inputSchema": {
    "properties": {
     "filePath": {
@@ -204,7 +204,12 @@
    ],
    "type": "object"
   },
-  "name": "save"
+  "name": "save",
+  "_meta": {
+   "ui": {
+    "resourceUri": "ui://blueline/design.html"
+   }
+  }
  },
  {
   "annotations": {
@@ -944,11 +949,6 @@
    "required": [
     "filePath"
    ]
-  },
-  "_meta": {
-   "ui": {
-    "resourceUri": "ui://blueline/design.html"
-   }
   }
  },
  {
@@ -983,11 +983,6 @@
    "required": [
     "filePath"
    ]
-  },
-  "_meta": {
-   "ui": {
-    "resourceUri": "ui://blueline/design.html"
-   }
   }
  },
  {
@@ -1011,11 +1006,6 @@
    "required": [
     "filePath"
    ]
-  },
-  "_meta": {
-   "ui": {
-    "resourceUri": "ui://blueline/design.html"
-   }
   }
  },
  {

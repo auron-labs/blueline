@@ -119,7 +119,7 @@ The command follows the app as it opens and quits, so agents keep working withou
 
 The available tools are listed in the [tool reference](agent.md#tools). The implementation tracking tools are offered only when the project the client starts in has [turned tracking on](implementation.md).
 
-Clients that support [MCP Apps](https://github.com/modelcontextprotocol/ext-apps), such as T3 Code, show `get_screenshot`, `check_design` and `list_comments` results as an interactive view in the conversation. It shows the rendered design, and selecting a finding or comment shows that layer. From the view you can refresh a screenshot, bind suggested tokens, resolve comments, or ask the agent to fix findings or address open comments. Changes still go through the running app, and the client may ask before each one.
+Clients that support [MCP Apps](https://github.com/modelcontextprotocol/ext-apps), such as T3 Code, show the screens the agent changed when it saves a design. Each is drawn as it is now, so reopening an earlier conversation shows later edits. Nothing is shown for a design system.
 
 ## One place per project
 

@@ -63,7 +63,17 @@ func (c *toolCall) recordTouched(s *session.Session, written []string) {
 	if change == nil {
 		return
 	}
-	for _, id := range written {
+	for _, id := range topLayers(s, written) {
+		if !slices.Contains(change.Screens, id) {
+			change.Screens = append(change.Screens, id)
+		}
+	}
+}
+
+// topLayers is the top-level layers holding the layers with these ids.
+func topLayers(s *session.Session, ids []string) []string {
+	top := []string{}
+	for _, id := range ids {
 		head, _, _ := strings.Cut(id, "/") // an instance path belongs to its instance
 		n := s.Doc.FindLocal(head)
 		if n == nil {
@@ -72,10 +82,11 @@ func (c *toolCall) recordTouched(s *session.Session, written []string) {
 		for n.Parent() != nil {
 			n = n.Parent()
 		}
-		if !slices.Contains(change.Screens, n.ID) {
-			change.Screens = append(change.Screens, n.ID)
+		if !slices.Contains(top, n.ID) {
+			top = append(top, n.ID)
 		}
 	}
+	return top
 }
 
 // withScriptErrors adds scriptErrors to the snippet's result when script nodes

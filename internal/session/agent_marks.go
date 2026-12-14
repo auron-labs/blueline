@@ -2,6 +2,7 @@ package session
 
 import (
 	"blueline/internal/ble"
+	"slices"
 	"time"
 )
 
@@ -27,6 +28,9 @@ func (s *Session) MarkAgent(write bool, ids ...string) {
 		if id == "" {
 			continue
 		}
+		if write && !slices.Contains(s.agentWrites, id) {
+			s.agentWrites = append(s.agentWrites, id)
+		}
 		w := write
 		for i, m := range s.agentMarks {
 			if m.ID == id {
@@ -44,6 +48,14 @@ func (s *Session) MarkAgent(write bool, ids ...string) {
 	if len(s.agentMarks) > 0 {
 		s.Redraw()
 	}
+}
+
+// TakeAgentWrites returns the layers agents changed since the previous call,
+// which unlike their marks do not expire.
+func (s *Session) TakeAgentWrites() []string {
+	ids := s.agentWrites
+	s.agentWrites = nil
+	return ids
 }
 
 // LiveAgentMarks drops expired marks and returns their layers, resolved
