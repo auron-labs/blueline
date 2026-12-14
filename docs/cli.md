@@ -30,6 +30,7 @@ agent:
 | `render <file.ble> -o out.png` | Rasterises the document. |
 | `export <file.ble> ...` | Exports to an image, PDF, SVG or HTML. See [Export](#export). |
 | `import <file.pen> [--project dir]` | Imports a pen.dev design. See [Import pen.dev designs](#import-pendev-designs). |
+| `merge --output-name name <design>... [--delete-merged] [--project dir]` | Combines designs into a new one. See [Merge designs](#merge-designs). |
 | `status [--project dir] [--json] [--check]` | Reports which designs are implemented in code and what drifted. See [Check implementation status](#check-implementation-status). |
 | `agent ...` | Runs a local agent on a design. See [Run an agent without the app](#run-an-agent-without-the-app). |
 | `eval --briefs file --out dir ...` | Runs a set of briefs through a local agent and measures how alike the results look. See [Measure agent output](#measure-agent-output). |
@@ -90,6 +91,18 @@ This converts a pen.dev `.pen` v2.22 file to `.ble` in the project's `.blueline`
 - Blueline writes only `.ble`.
 
 The app does the same when you drop a `.pen` file on an editor window, choose it in **Open design…**, or pick it in **Import design** or **Choose design system**.
+
+## Merge designs
+
+```sh
+blueline-cli merge --output-name "Checkout" Cart Payment Receipt [--delete-merged] [--project dir]
+```
+
+This combines two or more designs from the project's `.blueline` folder into `Checkout.ble`, tidies its canvas as **Tidy canvas** does in the app, and prints the new path. Name each design by its path inside `.blueline`, with or without `.ble`. It is an error if the new design already exists. The project is chosen as for `import`.
+
+- The design system is that of the first design that has one. Layers from designs using another system move to its token or component of the same name; the rest keep using their own, and a note says which.
+- Layers, variables and comments whose ids or names are already taken are renamed, and everything that refers to them follows.
+- `--delete-merged` deletes the merged designs, keeping a last version of each in its history, and moves their [implementation](implementation.md) links to the new design. It is refused while the project is [open elsewhere](#one-place-per-project).
 
 ## Check implementation status
 

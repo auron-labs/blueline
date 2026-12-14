@@ -470,6 +470,53 @@ func Rename(root, from, to string) error {
 	return f.save(root)
 }
 
+// Merged moves the links and ignored screens of the design from, which is
+// about to be deleted, to the design to that now holds its layers, under the
+// ids in renamed. before and after are the two designs. A link whose design had
+// not changed since it was stamped is stamped with the layer as it is now.
+func Merged(root, from, to string, before, after *ble.Document, renamed map[string]string) error {
+	f, err := Load(root)
+	if err != nil {
+		return err
+	}
+	name := func(id string) string {
+		if n, ok := renamed[id]; ok {
+			return n
+		}
+		return id
+	}
+	changed := false
+	for i := range f.Links {
+		l := &f.Links[i]
+		if l.Design != from {
+			continue
+		}
+		changed = true
+		node := name(l.Node)
+		if was, is := before.FindLocal(l.Node), after.FindLocal(node); was != nil && is != nil {
+			old, err := DesignHash(was)
+			if err != nil {
+				return err
+			}
+			if old == l.DesignHash {
+				if l.DesignHash, err = DesignHash(is); err != nil {
+					return err
+				}
+			}
+		}
+		l.Design, l.Node = to, node
+	}
+	for i := range f.Ignore.Nodes {
+		if n := &f.Ignore.Nodes[i]; n.Design == from {
+			n.Design, n.Node, changed = to, name(n.Node), true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return f.save(root)
+}
+
 // Unlink removes the link of a node and reports whether there was one.
 func Unlink(root, design, node string) (bool, error) {
 	f, err := Load(root)

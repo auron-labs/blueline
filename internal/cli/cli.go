@@ -1,6 +1,6 @@
 // Package cli implements blueline-cli, the headless command line that drives
 // the same document engine as the editor without opening windows. Commands:
-// validate, info, export, render, import, mcp, daemon, serve, agent, eval, exec,
+// validate, info, export, render, import, merge, mcp, daemon, serve, agent, eval, exec,
 // interactive.
 package cli
 
@@ -58,6 +58,7 @@ func newRootCmd() *cobra.Command {
 		newRenderCmd(),
 		newExportCmd(),
 		newImportCmd(),
+		newMergeCmd(),
 		newStatusCmd(),
 		newAgentCmd(),
 		newEvalCmd(),
