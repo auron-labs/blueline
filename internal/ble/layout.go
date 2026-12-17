@@ -137,6 +137,15 @@ func (d *Document) naturalSize(e *Expanded, t Theme, meas Measurer) (w, h float6
 			}
 		}
 		return meas.MeasureText(n, d, t, content, wrap, growth)
+	case "note":
+		// A note with no height is as tall as its text, wrapped at its width.
+		content, _ := d.EvalStr(n, "content", t)
+		growth := "auto"
+		wrap := -1.0
+		if f, ok := d.EvalNum(n, "width", t); ok {
+			growth, wrap = "fixed-width", f
+		}
+		return meas.MeasureText(n, d, t, content, wrap, growth)
 	case "path":
 		if vb, ok := n.get("viewBox"); ok {
 			if list, ok := vb.([]any); ok && len(list) == 4 {
@@ -501,8 +510,8 @@ func (ctx *layoutCtx) resolveSize(e *Expanded, t Theme, availW, availH float64) 
 	wAuto, hAuto := "fit", "fit"
 	if n.Type != "frame" {
 		wAuto, hAuto = "fixed", "fixed"
-		if n.Type == "text" {
-			// Text without an explicit size takes its measured size.
+		if n.Type == "text" || n.Type == "note" {
+			// Text and notes without an explicit size take their measured size.
 			wAuto, hAuto = "fit", "fit"
 		}
 		// Shapes with no natural size default to 100 like design tools'
@@ -920,6 +929,12 @@ func (EstimateMeasurer) MeasureText(n *Node, d *Document, t Theme, content strin
 	if fs <= 0 {
 		fs = 16
 	}
+	pad := 0.0
+	if n.Type == "note" {
+		// Notes set 13px text inside 8px of padding.
+		fs, pad = 13, 16
+		wrap -= pad
+	}
 	w = float64(len(content)) * fs * 0.55
 	if growth == "fixed-width" || growth == "fixed-width-height" {
 		if wrap > 0 && w > wrap {
@@ -929,7 +944,7 @@ func (EstimateMeasurer) MeasureText(n *Node, d *Document, t Theme, content strin
 		if wrap > 0 {
 			lines = int((float64(len(content))*fs*0.55)/wrap) + 1
 		}
-		return w, float64(lines) * fs * 1.2
+		return w + pad, float64(lines)*fs*1.2 + pad
 	}
-	return w, fs * 1.2
+	return w + pad, fs*1.2 + pad
 }

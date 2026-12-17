@@ -679,6 +679,15 @@ type Measurer struct{ Painter *ui.Painter }
 
 // MeasureText returns the laid-out width and height of content set on n.
 func (m Measurer) MeasureText(n *ble.Node, d *ble.Document, t ble.Theme, content string, wrap float64, growth string) (w, h float64) {
+	if n.Type == "note" {
+		// A note's size includes its padding; wrap is the width of the card.
+		var wrapF float32
+		if growth == "fixed-width" {
+			wrapF = float32(max(wrap-2*notePadding, 1))
+		}
+		mw, mh := MeasureSpan(noteSpan(content, mygostyle.Color{}), wrapF)
+		return float64(mw) + 2*notePadding, float64(mh) + 2*notePadding
+	}
 	st := &drawState{d: d}
 	span := st.textSpan(n, t, content)
 	var wrapF float32

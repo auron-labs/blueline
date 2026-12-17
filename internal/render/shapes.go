@@ -249,6 +249,16 @@ func (st *drawState) greekText(p *ui.Painter, s *nodeStyle, box ble.Rect, opacit
 	return true
 }
 
+// Notes set their text at a fixed size in a card with this padding.
+const (
+	notePadding  = 8
+	noteFontSize = 13
+)
+
+func noteSpan(content string, ink mygostyle.Color) ui.Span {
+	return ui.Span{Text: content, Style: mygostyle.Of(mygostyle.FontSize(noteFontSize), mygostyle.TextColor(ink))}
+}
+
 func (st *drawState) note(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
 	n := e.Node
 	c, ok := EvalColor(st.d, cmp.Or(n.Value("color"), "#FEE484"), t)
@@ -259,7 +269,10 @@ func (st *drawState) note(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Th
 	p.Fill(r, WithAlpha(c, opacity), st.px(4))
 	content, _ := st.d.EvalStr(n, "content", t)
 	ink := mygostyle.RGB(60, 50, 10)
-	RichText(p, r.X+st.px(8), r.Y+st.px(8), r.W-st.px(16), ui.Span{Text: content, Style: mygostyle.Of(mygostyle.FontSize(st.px(13)), mygostyle.TextColor(WithAlpha(ink, opacity)))})
+	span := noteSpan(content, WithAlpha(ink, opacity))
+	span.Style = mygostyle.Of(span.Style, mygostyle.FontSize(st.px(noteFontSize)))
+	pad := st.px(notePadding)
+	RichText(p, r.X+pad, r.Y+pad, r.W-2*pad, span)
 }
 
 // PathBuilder is the part of path construction that the painter's ui.Path and
