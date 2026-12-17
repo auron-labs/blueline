@@ -53,6 +53,21 @@ func TestRightClickOnAFrameOpensItsMenuAndDeleteIsOneUndoStep(t *testing.T) {
 	}
 }
 
+func TestCanvasMenuOpensAtTheClick(t *testing.T) {
+	tt, _, r := canvasMenuTester(t)
+	for _, dx := range []float32{150, 500} {
+		x, y := r.X+dx, r.Y+50
+		tt.RightClickAt(pt(x, y))
+		tt.Advance(200 * time.Millisecond)
+		cut, ok := tt.Find("Cut")
+		if !ok || cut.X < x || cut.X > x+20 || cut.Y < y || cut.Y > y+20 {
+			t.Fatalf("menu at %v, want it at the click (%v, %v)", cut, x, y)
+		}
+		tt.ClickAt(pt(r.X+800, r.Y+700))
+		tt.Advance(200 * time.Millisecond)
+	}
+}
+
 // rightClickB right-clicks the middle of rectangle b, inside frame one.
 func rightClickB(t *testing.T, tt *ui.Tester, a *editorApp, r ui.Rect) {
 	t.Helper()

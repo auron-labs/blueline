@@ -114,10 +114,13 @@ func (a *editorApp) canvasContextMenu() {
 	menu := &a.canvasMenu
 	p := appPalette()
 	open := bound(func() bool { return menu.open }, func(v bool) { menu.open = v })
-	anchor := ui.Box().Key("canvas-menu").Style(style.Position(style.Absolute), style.Width(1), style.Height(1),
+	anchor := ui.Box().Key("canvas-menu").Style(style.Position(style.Absolute), style.Width(0), style.Height(0),
 		style.Dynamic(live(func() style.Attr { return style.Left(float32(menu.at.X)) })),
 		style.Dynamic(live(func() style.Attr { return style.Top(float32(menu.at.Y)) })))
-	parts := ui.ContextMenuBase(anchor, open)
+	// ContextMenuBase places its menu only when anchor itself is right-clicked.
+	// This one is opened from the canvas, so it is placed by anchor instead.
+	parts := anchor.MenuBase(open)
+	anchor.TabStop(false)
 	parts.Popup(func(panel ui.Element) {
 		observeChanges(panel)
 		panel.Style(style.MinWidth(176), style.Padding(4), style.Radius(8), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border))
@@ -140,7 +143,7 @@ func (a *editorApp) canvasContextMenu() {
 			item.Children(func() { components.Text(en.label).Style(style.FontSize(13)) })
 		}
 		a.designMenuGroup(parts, e)
-	})
+	}, ui.Placement{})
 }
 
 // designMenuGroup offers design passes for the selection the menu opened on.
