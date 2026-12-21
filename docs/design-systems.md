@@ -104,7 +104,7 @@ The inspector's **Design** tab lists what is wrong with the design. It shows the
 | **Unlinked copies** (error) | Copies of system components that are no longer linked. |
 | **Missing icons**, **Script errors** (errors) | Icons that cannot be drawn and scripts that fail. |
 | **Not using tokens** | Fills, strokes, spacing, radii and type values that equal a system token in the current mode. |
-| **Spills past its frame**, **Overlapping screens**, **Low contrast**, **Generated ids**, **Placeholder text** | Layout and content problems, such as content past a frame's edge or "Lorem ipsum". |
+| **Spills past its frame**, **Overlapping screens**, **Broken links**, **Low contrast**, **Generated ids**, **Placeholder text** | Layout and content problems, such as content past a frame's edge or "Lorem ipsum". |
 | **Suggestions** | Patterns that make a design look generated, such as a default typeface on a design with no system, a card inside a card or more than six font sizes on one screen, and layers that repeat. They do not count as problems. |
 
 Click a finding's layer to select it, or the locate button to zoom to it.

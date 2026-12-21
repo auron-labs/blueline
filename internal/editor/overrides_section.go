@@ -70,6 +70,16 @@ func overrideSummary(spec map[string]any) string {
 			}
 			continue
 		}
+		if data, ok := spec[key].(map[string]any); ok && key == "blueline" {
+			switch _, linked := data["link"]; {
+			case linked:
+				names = append(names, "Link")
+				continue
+			case len(data) == 0:
+				names = append(names, "No link")
+				continue
+			}
+		}
 		name := ble.PropertyLabel(key)
 		if name == key {
 			name = optionName(key)

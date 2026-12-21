@@ -24,7 +24,7 @@ const (
 func findingImportance(f ble.BindingFinding) int {
 	switch f.Kind {
 	case ble.FindingScriptError, ble.FindingOverlap, ble.FindingOverflow, ble.FindingUnknownIcon, ble.FindingFontFallback,
-		ble.FindingMissingToken, ble.FindingUnresolvedToken, ble.FindingLowContrast:
+		ble.FindingMissingToken, ble.FindingUnresolvedToken, ble.FindingLowContrast, ble.FindingBrokenLink:
 		return findingDefect
 	case ble.FindingComponentCandidate:
 		return findingAdvisory

@@ -712,12 +712,15 @@ func (a *editorApp) canvas() {
 		ui.Show(live(a.cv.compare.active), func() { a.compareOverlay(el) })
 		a.canvasContextMenu()
 		a.moveDialogView()
-		a.toolStrip()
 		ui.Show(live(func() bool { return a.cv.find.open }), a.findBar)
 		a.findShortcut()
-		a.zoomControl()
-		a.statusNotice()
-		a.outlinesNotice()
+		// The editor's controls would cover links in the slide.
+		ui.Show(live(func() bool { return !a.cv.present.active() }), func() {
+			a.toolStrip()
+			a.zoomControl()
+			a.statusNotice()
+			a.outlinesNotice()
+		})
 		ui.DynamicOn(live(a.textEditPath), func(path string) {
 			if path != "" {
 				a.textEditOverlay(el, path)
@@ -864,11 +867,9 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 		if e := s.presentSlide(); e != nil {
 			b, ok := s.layout().Boxes[e]
 			if ok {
-				scale := math.Min(float64(r.W)/b.W, float64(r.H)/b.H) * 0.9
-				ox := float64(r.X) + (float64(r.W)-b.W*scale)/2 - b.X*scale
-				oy := float64(r.Y) + (float64(r.H)-b.H*scale)/2 - b.Y*scale
+				scale, origin := s.presentFit(b)
 				p.Fill(r, style.RGBA(0, 0, 0, 1), 0)
-				p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(ox), float32(oy))).Around(0, 0), func() {
+				p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(r.X+float32(origin.X), r.Y+float32(origin.Y))).Around(0, 0), func() {
 					render.Draw(s.Doc, p, s.layout().Boxes, []*ble.Expanded{e}, render.Measurer{Painter: p}, s.Images(), scale)
 				})
 			}
@@ -1142,6 +1143,9 @@ func (a *editorApp) canvasInput(ev ui.InputEvent) bool {
 	case ui.InputCommand:
 		return s.editCommand(ev.Text)
 	case ui.InputPointerDown:
+		if ev.Button != 0 && s.present.active() {
+			return true
+		}
 		if ev.Button == 2 || ev.Button == 1 {
 			s.drag = &gesture{kind: gestPan, screen: evPt(ev), pressScreen: evPt(ev), secondary: ev.Button == 1}
 			return true
@@ -1166,7 +1170,7 @@ func (a *editorApp) canvasInput(ev ui.InputEvent) bool {
 			a.closeBrowserOnEscape()
 			return true
 		}
-		if ev.Key == ui.KeySpace && !ev.Repeat {
+		if ev.Key == ui.KeySpace && !ev.Repeat && !s.present.active() {
 			s.spaceDown = true
 			s.updateHover()
 			return true

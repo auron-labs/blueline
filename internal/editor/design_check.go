@@ -772,6 +772,8 @@ func (a *editorApp) issueText(f ble.BindingFinding) string {
 		return overflowText(edges, a.layerName(f.NodeID))
 	case ble.FindingOverlap:
 		return "Overlaps " + a.layerName(f.With) + ". Move one clear."
+	case ble.FindingBrokenLink:
+		return "Links to a frame that isn't in this design."
 	}
 	return f.Problem
 }

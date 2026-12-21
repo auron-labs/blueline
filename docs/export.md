@@ -71,9 +71,20 @@ Choose **Present** at the bottom of the inspector, or in the menu on the design'
 | --- | --- |
 | →, ↓, Space, Enter | Next slide |
 | ←, ↑ | Previous slide |
+| Backspace | The slide shown before this one |
 | Esc | Leave |
 
 Going past the last slide also leaves. A design with no top-level frame shows "No top-level frames to present".
+
+### Link screens together
+
+To click through a design as if it were the app, link its layers to frames:
+
+1. Select a layer, such as a button. It can be a layer inside a component instance.
+2. In the inspector, choose **+** beside **Link** and pick a frame, or **Previous screen** for a back or close button.
+3. Choose **Present** and click the layer.
+
+The pointer turns into a hand over a linked layer, and clicking anywhere inside it follows the link. A link on a component applies to its instances, and each instance can have its own. Links lead to top-level frames of the same design. The **Design** tab lists links whose frame is gone. Exported files do not include links.
 
 ## Hand a design to an agent or a developer
 

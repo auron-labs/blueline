@@ -26,6 +26,7 @@ const (
 	FindingOverflow           = "overflow"
 	FindingScriptError        = "script-error"
 	FindingComponentCandidate = "component-candidate"
+	FindingBrokenLink         = "broken-link"
 )
 
 // BindingFinding is one issue CheckBindings or CheckQuality reports.

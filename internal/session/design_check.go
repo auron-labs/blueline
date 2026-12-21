@@ -3,6 +3,7 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/icons"
+	"fmt"
 	"reflect"
 	"strings"
 )
@@ -48,17 +49,18 @@ func (s *Session) checkFindings() []ble.BindingFinding {
 		overflow[i] = m
 	}
 	overlap := laid.OverlapFindings()
+	links := s.linkFindings()
 	runs := s.ScriptRuns()
 	scripts := scriptFindings(runs)
-	size := len(scripts) + len(icons) + len(overlap)
+	size := len(scripts) + len(icons) + len(overlap) + len(links)
 	for _, c := range layers {
 		size += len(c.bindings) + len(c.quality)
 	}
 	for _, m := range overflow {
 		size += len(m.overflow)
 	}
-	// Script errors first, then by kind: bindings, icons, overflow, overlap
-	// and quality.
+	// Script errors first, then by kind: bindings, icons, overflow, overlap,
+	// links and quality.
 	findings := append(make([]ble.BindingFinding, 0, size), scripts...)
 	for _, c := range layers {
 		findings = append(findings, c.bindings...)
@@ -68,11 +70,36 @@ func (s *Session) checkFindings() []ble.BindingFinding {
 		findings = append(findings, m.overflow...)
 	}
 	findings = append(findings, overlap...)
+	findings = append(findings, links...)
 	for _, c := range layers {
 		findings = append(findings, c.quality...)
 	}
 	markGenerated(findings[len(scripts):], runs)
 	s.derived.findings, s.derived.findingsSet = findings, true
+	return findings
+}
+
+// linkFindings reports each layer whose link leads to no frame that Present
+// shows. It depends on the other layers, so it is never kept per layer.
+func (s *Session) linkFindings() []ble.BindingFinding {
+	frames := map[string]bool{}
+	for _, e := range s.Slides() {
+		frames[e.Node.ID] = true
+	}
+	var findings []ble.BindingFinding
+	for _, r := range s.Layout().Roots {
+		for _, e := range s.marks[r].links {
+			link, _ := e.Node.Link()
+			if link.Back || frames[link.To] {
+				continue
+			}
+			f := ble.BindingFinding{NodeID: s.AnchorID(e), Property: "link", Kind: ble.FindingBrokenLink, Value: link.To, Problem: fmt.Sprintf("Links to %q, which is not a top-level frame in this design", link.To)}
+			if link.To == "" {
+				f.Value, f.Problem = nil, `The link names no frame; write it as {to: "<frame id>"} or {back: true}`
+			}
+			findings = append(findings, f)
+		}
+	}
 	return findings
 }
 

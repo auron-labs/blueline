@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
+	"math"
 	"slices"
 
 	"github.com/auron-labs/mygo/ui"
@@ -51,10 +52,10 @@ func (cv *canvas) keyModes(key ui.Key) []mode {
 }
 
 // pressModes lists, in the order they get it, the modes that see a press
-// before it selects or draws. Committing text comes first; the pen takes the
-// press whenever its tool is chosen.
+// before it selects or draws. Presenting comes first, as it covers the canvas,
+// then committing text; the pen takes the press whenever its tool is chosen.
 func (cv *canvas) pressModes() []mode {
-	return []mode{&cv.textEdit, &cv.pen, &cv.pathEdit}
+	return []mode{&cv.present, &cv.textEdit, &cv.pen, &cv.pathEdit}
 }
 
 type penMode struct {
@@ -201,7 +202,8 @@ func (m *cropMode) key(*canvas, ui.InputEvent) bool {
 
 type presentMode struct {
 	noMode
-	idx int // slide being presented, -1 when not presenting
+	idx     int      // slide being presented, -1 when not presenting
+	visited []string // ids of the slides shown before this one, the last latest
 }
 
 func (m *presentMode) active() bool { return m.idx >= 0 }
@@ -215,6 +217,24 @@ func (m *presentMode) key(cv *canvas, ev ui.InputEvent) bool {
 		cv.presentNav(1)
 	case ui.KeyLeft, ui.KeyUp:
 		cv.presentNav(-1)
+	case ui.KeyBackspace:
+		cv.presentBack()
+	}
+	return true
+}
+
+// press follows the link under the pointer. It consumes every press, as the
+// editor's own layout lies behind the slide.
+func (m *presentMode) press(cv *canvas, _ P, ev ui.InputEvent) bool {
+	if !m.active() {
+		return false
+	}
+	link, ok := cv.presentLinkAt(evPt(ev))
+	switch {
+	case ok && link.Back:
+		cv.presentBack()
+	case ok:
+		cv.presentShow(cv.slideIndex(link.To))
 	}
 	return true
 }
@@ -227,7 +247,7 @@ func (cv *canvas) startPresent() {
 		cv.Status = "No top-level frames to present"
 		return
 	}
-	cv.present.idx = 0
+	cv.present = presentMode{}
 	if len(cv.Sel) == 1 {
 		for i, e := range sl {
 			if e.Path() == cv.Sel[0] {
@@ -245,13 +265,72 @@ func (cv *canvas) presentNav(d int) {
 		cv.present.idx = -1
 		return
 	}
-	cv.present.idx += d
-	if cv.present.idx < 0 {
-		cv.present.idx = 0
-	}
-	if cv.present.idx >= len(sl) {
+	idx := max(cv.present.idx+d, 0)
+	if idx >= len(sl) {
 		cv.present.idx = -1 // past the end exits, like the reference
+		return
 	}
+	cv.presentShow(idx)
+}
+
+// slideIndex is the place of the slide with id, or -1.
+func (cv *canvas) slideIndex(id string) int {
+	return slices.IndexFunc(cv.Slides(), func(e *ble.Expanded) bool { return e.Node.ID == id })
+}
+
+// presentShow goes to the slide at idx and remembers the one it leaves. A
+// negative idx, for a frame that is gone, stays where it is.
+func (cv *canvas) presentShow(idx int) {
+	from := cv.presentSlide()
+	if idx < 0 || idx == cv.present.idx {
+		return
+	}
+	if from != nil {
+		cv.present.visited = append(cv.present.visited, from.Node.ID)
+	}
+	cv.present.idx = idx
+}
+
+// presentBack returns to the slide shown before this one, passing over any
+// deleted since.
+func (cv *canvas) presentBack() {
+	m := &cv.present
+	for len(m.visited) > 0 {
+		last := len(m.visited) - 1
+		idx := cv.slideIndex(m.visited[last])
+		m.visited = m.visited[:last]
+		if idx >= 0 {
+			m.idx = idx
+			return
+		}
+	}
+}
+
+// presentFit is how a slide laid out at b is shown: its scale, and where its
+// document's origin falls on the canvas.
+func (cv *canvas) presentFit(b ble.Rect) (scale float64, origin P) {
+	scale = math.Min(cv.viewW/b.W, cv.viewH/b.H) * 0.9
+	return scale, P{(cv.viewW-b.W*scale)/2 - b.X*scale, (cv.viewH-b.H*scale)/2 - b.Y*scale}
+}
+
+// presentLinkAt is the link of the innermost linked layer under a point of the
+// canvas in the slide being presented.
+func (cv *canvas) presentLinkAt(pt P) (ble.Link, bool) {
+	slide := cv.presentSlide()
+	if slide == nil {
+		return ble.Link{}, false
+	}
+	b, ok := cv.layout().Boxes[slide]
+	if !ok {
+		return ble.Link{}, false
+	}
+	scale, origin := cv.presentFit(b)
+	for e := cv.hitIn(slide, P{(pt.X - origin.X) / scale, (pt.Y - origin.Y) / scale}, ""); e != nil; e = e.Parent {
+		if link, ok := e.Node.Link(); ok {
+			return link, true
+		}
+	}
+	return ble.Link{}, false
 }
 
 func (cv *canvas) presentSlide() *ble.Expanded {

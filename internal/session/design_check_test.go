@@ -70,6 +70,36 @@ func TestMovingOffAMissingTokenDropsItsFinding(t *testing.T) {
 	}
 }
 
+// A link breaks when the frame it leads to goes, though its own screen did not
+// change, and is reported on the component and not on each instance.
+func TestLinksToMissingFramesAreFound(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+		{"id":"home","type":"frame","x":0,"y":0,"width":100,"height":100,"children":[
+			{"id":"one","type":"ref","ref":"button"},
+			{"id":"back","type":"rectangle","width":10,"height":10,"blueline":{"link":{"back":true}}}]},
+		{"id":"next","type":"frame","x":200,"y":0,"width":100,"height":100},
+		{"id":"button","type":"frame","reusable":true,"x":400,"y":0,"width":50,"height":20,"blueline":{"link":{"to":"next"}}}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(doc)
+	if hasKind(s.CheckFindings(), ble.FindingBrokenLink) {
+		t.Fatal("a link to a frame was reported")
+	}
+	if err := s.WS.Delete(doc.Find("next")); err != nil {
+		t.Fatal(err)
+	}
+	var on []string
+	for _, f := range s.CheckFindings() {
+		if f.Kind == ble.FindingBrokenLink {
+			on = append(on, f.NodeID)
+		}
+	}
+	if !reflect.DeepEqual(on, []string{"button"}) {
+		t.Fatalf("broken links on %v, want the component alone", on)
+	}
+}
+
 func hasKind(findings []ble.BindingFinding, kind string) bool {
 	for _, f := range findings {
 		if f.Kind == kind {

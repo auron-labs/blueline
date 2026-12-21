@@ -38,7 +38,7 @@ const mergeDesign = `{"version":"1","imports":{"SYSTEM":"PATH"},"children":[
   {"type":"text","id":"title","content":"NAME","fill":"$SYSTEM:ink"}]},
  {"type":"frame","id":"screen","x":0,"y":0,"width":400,"height":800,"children":[
   {"type":"ref","id":"use","ref":"card","descendants":{"title":{"content":"Mine NAME"}}},
-  {"type":"ref","id":"go","ref":"SYSTEM:button"}]}],
+  {"type":"ref","id":"go","ref":"SYSTEM:button","blueline":{"link":{"to":"screen"}}}]}],
 "blueline":{"schemaVersion":1,"designSystemAlias":"SYSTEM",
  "comments":[{"id":"c1","text":"NAME","author":"person","created":"2026-01-01T00:00:00Z","nodeId":"use/title"}]}}`
 
@@ -88,6 +88,9 @@ func TestMergeRenamesClashesAndUsesTheFirstSystem(t *testing.T) {
 	}
 	if got := d.FindLocal("go-2").RefID(); got != "A:button" {
 		t.Errorf("ref %q", got)
+	}
+	if link, _ := d.FindLocal("go-2").Link(); link.To != "screen-2" {
+		t.Errorf("link %+v", link)
 	}
 	if c := d.Comments(); len(c) != 2 || c[1].ID == c[0].ID || c[1].NodeID != "use-2/title-2" {
 		t.Errorf("comments %+v", c)

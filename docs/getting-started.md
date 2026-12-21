@@ -86,7 +86,7 @@ Your request and any attached files go to the model service of the agent you cho
 
 Open the PNG to see your screen as an image.
 
-To present the design, choose **Present** at the bottom of the inspector, or press F5. Each top-level frame is a slide. The arrow keys move between slides and Esc leaves.
+To present the design, choose **Present** at the bottom of the inspector, or press F5. Each top-level frame is a slide. The arrow keys move between slides and Esc leaves. To click from screen to screen, [link layers to frames](export.md#link-screens-together).
 
 See [Export and present](export.md) for PDF, SVG, HTML and React output.
 

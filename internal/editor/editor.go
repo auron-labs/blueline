@@ -396,6 +396,18 @@ func (cv *canvas) hit(p P) *ble.Expanded {
 // node's layout frame through the inverse of its ancestors' transforms and
 // its own, so the empty corners of a rotated node's bounds fall through.
 func (cv *canvas) hitRaw(p P) *ble.Expanded {
+	roots := cv.layout().Roots
+	for i := len(roots) - 1; i >= 0; i-- {
+		if e := cv.hitIn(roots[i], p, cv.Enter); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+// hitIn is hitRaw in one top-level layer. A non-empty enter is the path of
+// the container the hit must be in.
+func (cv *canvas) hitIn(root *ble.Expanded, p P, enter string) *ble.Expanded {
 	var best *ble.Expanded
 	var visit func(e *ble.Expanded, q P)
 	visit = func(e *ble.Expanded, q P) {
@@ -414,10 +426,10 @@ func (cv *canvas) hitRaw(p P) *ble.Expanded {
 		if !(q.X >= b.X && q.X <= b.X+b.W && q.Y >= b.Y && q.Y <= b.Y+b.H) {
 			return
 		}
-		if cv.Enter != "" {
+		if enter != "" {
 			inside := false
 			for cur := e; cur != nil; cur = cur.Parent {
-				if cur.Path() == cv.Enter {
+				if cur.Path() == enter {
 					inside = true
 					break
 				}
@@ -433,9 +445,7 @@ func (cv *canvas) hitRaw(p P) *ble.Expanded {
 			best = e
 		}
 	}
-	for i := len(cv.layout().Roots) - 1; i >= 0; i-- {
-		visit(cv.layout().Roots[i], p)
-	}
+	visit(root, p)
 	return best
 }
 

@@ -155,6 +155,11 @@ func (d *Document) renameTaken(other *Document) map[string]string {
 				}
 				out[k] = moved
 			}
+			if link, ok := out["link"].(map[string]any); ok && key == "blueline" {
+				if to, ok := link["to"].(string); ok {
+					link["to"] = name(to)
+				}
+			}
 			return out
 		case []any:
 			out := make([]any, len(v))

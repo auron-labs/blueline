@@ -94,6 +94,7 @@ func (a *editorApp) nodeInspector(e *ble.Expanded) {
 	if len(e.Children) > 0 {
 		a.selectionColorsSection([]*ble.Expanded{e})
 	}
+	a.linkSection(e)
 	a.layerMetadataSection(e)
 }
 

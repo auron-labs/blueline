@@ -32,6 +32,7 @@ var issueCategories = []issueCategory{
 	{title: notUsingTokens, kinds: []string{ble.FindingLiteral}, open: true},
 	{title: "Spills past its frame", kinds: []string{ble.FindingOverflow}},
 	{title: "Overlapping screens", kinds: []string{ble.FindingOverlap}},
+	{title: "Broken links", kinds: []string{ble.FindingBrokenLink}},
 	{title: "Low contrast", kinds: []string{ble.FindingLowContrast}},
 	{title: "Generated ids", kinds: []string{ble.FindingGeneratedID}},
 	{title: "Placeholder text", kinds: []string{ble.FindingPlaceholderCopy}},

@@ -212,10 +212,11 @@ func (s *Session) Layout() *ble.LaidOut {
 }
 
 // layerMarks is what Layout gathers from one top-level layer: its
-// components, its empty slots, the fonts its text asks for and the Iconify
-// names of the icons its expanded tree uses.
+// components, its empty slots, its linked layers, the fonts its text asks for
+// and the Iconify names of the icons its expanded tree uses.
 type layerMarks struct {
 	components, slots []*ble.Expanded
+	links             []*ble.Expanded // without those an instance takes from its component
 	fonts             []ble.FontUse
 	iconify           []string
 	// overflow is the layer's overflow findings, once overflowSet.
@@ -240,6 +241,16 @@ func (s *Session) gatherMarks(root *ble.Expanded) *layerMarks {
 		}
 		if _, ok := SlotSuggestions(e); ok && len(e.Children) == 0 {
 			m.slots = append(m.slots, e)
+		}
+		if link, ok := e.Node.Link(); ok {
+			inherited := false
+			if e.Ref != nil {
+				from, has := e.Source.Link()
+				inherited = has && from == link
+			}
+			if !inherited {
+				m.links = append(m.links, e)
+			}
 		}
 		for _, k := range e.Children {
 			walk(k)

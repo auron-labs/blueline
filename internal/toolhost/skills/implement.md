@@ -46,6 +46,7 @@ Before writing, locate in the codebase: the theme or token definitions, the exis
 | `fill_container`, `fit_content`, a number | Stretch or flex, intrinsic size, fixed size. |
 | `layout: "none"` with `x` and `y` | Overlays and artwork. Do not turn a laid-out screen into absolute coordinates. |
 | `icon` with `library` and name | The same icon from the same set. If the project uses another set, take the nearest and say so. |
+| `blueline.link` on a layer | Navigation: `to` names the frame of the screen it opens, `back` returns to the previous one. |
 | Image fill (`url`, relative to the design's folder) | An asset the project ships, placed where the project keeps assets. |
 
 Some of what a design shows is not interface to build:

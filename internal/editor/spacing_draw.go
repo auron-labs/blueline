@@ -41,7 +41,13 @@ func (cv *canvas) hoverTarget() (string, style.CursorShape) {
 	if cv.drag != nil {
 		return "", cv.cursor // a gesture keeps the cursor it started with
 	}
-	if cv.textEdit.active() || cv.pathEdit.active() || cv.present.active() || cv.pointerOff {
+	if cv.present.active() && !cv.pointerOff {
+		if _, ok := cv.presentLinkAt(cv.hoverPt); ok {
+			return "", style.CursorPointer
+		}
+		return "", style.CursorDefault
+	}
+	if cv.textEdit.active() || cv.pathEdit.active() || cv.pointerOff {
 		return "", style.CursorDefault
 	}
 	if cv.zoomDown {
