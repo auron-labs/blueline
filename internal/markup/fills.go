@@ -72,7 +72,7 @@ func (b *htmlBuilder) fills(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.The
 			}
 			continue
 		}
-		if g, ok := b.gradient(paint.Object(), r, t); ok {
+		if g, ok := b.gradient(paint, r, t); ok {
 			images = append(images, g)
 		}
 	}
@@ -84,9 +84,9 @@ func (b *htmlBuilder) fills(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.The
 func (b *htmlBuilder) paintLayer(paint ble.Paint, r ble.Rect, t ble.Theme) *htmlElem {
 	switch paint.Kind {
 	case ble.ImagePaint:
-		return b.imageLayer(paint.Object(), r, t)
+		return b.imageLayer(paint, r, t)
 	case ble.MeshPaint:
-		return b.meshLayer(paint.Object(), t)
+		return b.meshLayer(paint, t)
 	case ble.ShaderPaint:
 		// shader paints have no HTML form; the layer below stays empty
 	case ble.SolidPaint, ble.GradientPaint:
@@ -98,7 +98,7 @@ func (b *htmlBuilder) paintLayer(paint ble.Paint, r ble.Rect, t ble.Theme) *html
 		if c, ok := b.paintColor(paint, t); ok {
 			layer.setToken("background-color", c.val())
 		}
-	} else if g, ok := b.gradient(paint.Object(), r, t); ok {
+	} else if g, ok := b.gradient(paint, r, t); ok {
 		layer.set("background-image", g)
 	}
 	return layer
@@ -116,17 +116,18 @@ func cover(el *htmlElem) {
 
 // imageLayer is an image paint as an img that fits the box, or, for a cropped
 // image, one placed where the crop puts it inside a clipping layer.
-func (b *htmlBuilder) imageLayer(paint map[string]any, r ble.Rect, t ble.Theme) *htmlElem {
+func (b *htmlBuilder) imageLayer(paint ble.Paint, r ble.Rect, t ble.Theme) *htmlElem {
+	object := paint.Object()
 	layer := &htmlElem{Tag: "div"}
 	cover(layer)
-	src, w, h, err := b.assets.imageSource(paint["url"], t)
+	src, w, h, err := b.assets.imageSource(object["url"], t)
 	if err != nil {
 		b.assets.warn(fmt.Sprintf("image fill: %v", err))
 		layer.set("background-color", icons.CSSColor(render.MissingImage))
 		return layer
 	}
-	mode, _ := paint["mode"].(string)
-	crop := ble.ReadCrop(paint["transform"])
+	mode, _ := object["mode"].(string)
+	crop := ble.ReadCrop(object["transform"])
 	img := &htmlElem{Tag: "img"}
 	img.attr("src", src)
 	img.attr("alt", "")
@@ -146,8 +147,8 @@ func (b *htmlBuilder) imageLayer(paint map[string]any, r ble.Rect, t ble.Theme) 
 		img.set("max-width", "none")
 		layer.Children = append(layer.Children, img)
 	}
-	if o := paintOpacity(paint); o < 1 {
-		target.set("opacity", fmtNum(o))
+	if paint.Opacity < 1 {
+		target.set("opacity", fmtNum(paint.Opacity))
 	}
 	return layer
 }
@@ -155,10 +156,10 @@ func (b *htmlBuilder) imageLayer(paint map[string]any, r ble.Rect, t ble.Theme) 
 // meshLayer is a mesh gradient as the image of its grid, which the browser
 // stretches over the layer and smooths as the editor does. Colours are
 // resolved for the layer's theme.
-func (b *htmlBuilder) meshLayer(paint map[string]any, t ble.Theme) *htmlElem {
+func (b *htmlBuilder) meshLayer(paint ble.Paint, t ble.Theme) *htmlElem {
 	layer := &htmlElem{Tag: "div"}
 	cover(layer)
-	src, ok := b.assets.meshSource(paint, t)
+	src, ok := b.assets.meshSource(paint.Object(), t)
 	if !ok {
 		return layer
 	}
@@ -167,8 +168,8 @@ func (b *htmlBuilder) meshLayer(paint map[string]any, t ble.Theme) *htmlElem {
 	img.attr("alt", "")
 	cover(img)
 	img.set("object-fit", "fill")
-	if o := paintOpacity(paint); o < 1 {
-		img.set("opacity", fmtNum(o))
+	if paint.Opacity < 1 {
+		img.set("opacity", fmtNum(paint.Opacity))
 	}
 	return img
 }
@@ -190,7 +191,7 @@ func (b *htmlBuilder) textBackground(e *ble.Expanded, r ble.Rect, t ble.Theme) s
 				layers = append(layers, fmt.Sprintf("linear-gradient(%s,%s)", c.Text, c.Text))
 			}
 		case ble.GradientPaint:
-			if g, ok := b.gradient(object, r, t); ok {
+			if g, ok := b.gradient(paint, r, t); ok {
 				layers = append(layers, g)
 			}
 		case ble.ImagePaint:
@@ -213,13 +214,14 @@ func (b *htmlBuilder) textBackground(e *ble.Expanded, r ble.Rect, t ble.Theme) s
 	return strings.Join(layers, ",")
 }
 
-func (b *htmlBuilder) gradient(paint map[string]any, r ble.Rect, t ble.Theme) (string, bool) {
+func (b *htmlBuilder) gradient(paint ble.Paint, r ble.Rect, t ble.Theme) (string, bool) {
+	object := paint.Object()
 	type stop struct {
 		color htmlColor
 		at    float64
 	}
 	var stops []stop
-	items, _ := paint["colors"].([]any)
+	items, _ := object["colors"].([]any)
 	for _, item := range items {
 		m, ok := item.(map[string]any)
 		if !ok {
@@ -230,13 +232,13 @@ func (b *htmlBuilder) gradient(paint map[string]any, r ble.Rect, t ble.Theme) (s
 			continue
 		}
 		at, _ := ble.Number(m["position"])
-		stops = append(stops, stop{c.withOpacity(paintOpacity(paint)), at})
+		stops = append(stops, stop{c.withOpacity(paint.Opacity), at})
 	}
 	if len(stops) == 0 {
 		return "", false
 	}
 	slices.SortStableFunc(stops, func(a, b stop) int { return cmp.Compare(a.at, b.at) })
-	spec := ble.ReadGradient(paint)
+	spec := paint.Gradient
 	format := func(from, to float64) string {
 		parts := make([]string, len(stops))
 		for i, s := range stops {

@@ -315,13 +315,6 @@ func (b *htmlBuilder) paintColor(paint ble.Paint, t ble.Theme) (htmlColor, bool)
 	return c.withOpacity(paint.Opacity), true
 }
 
-func paintOpacity(paint map[string]any) float64 {
-	if o, ok := ble.Number(paint["opacity"]); ok {
-		return o
-	}
-	return 1
-}
-
 // ink is the colour of a text or icon layer, the top-most paint that has one.
 func (b *htmlBuilder) ink(n *ble.Node, t ble.Theme) htmlColor {
 	list := b.paints(n.Value("fill"), t)

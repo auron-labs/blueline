@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"regexp"
 	"slices"
@@ -46,10 +47,9 @@ type IconifyStatus struct {
 }
 
 type iconifyArtwork struct {
-	svg            *ui.SVG
-	drawing        Drawing
-	preserveColors bool
-	variantSVGs    sync.Map // iconifyVariantKey to SVG, for palette rendering
+	svg         *ui.SVG
+	drawing     Drawing
+	variantSVGs sync.Map // iconifyVariantKey to SVG, for palette rendering
 }
 
 type iconifyVariantKey struct {
@@ -196,6 +196,7 @@ func (r Ref) PaletteSVG(current style.Color, opacity float64) *ui.SVG {
 	data := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="%s">%s</svg>`, artwork.drawing.ViewBox, inner)
 	svg, err := ui.ParseSVG([]byte(data))
 	if err != nil {
+		slog.Error("recoloured icon artwork does not parse", "err", err)
 		return artwork.svg
 	}
 	cached, _ := artwork.variantSVGs.LoadOrStore(key, svg)
@@ -215,7 +216,7 @@ func CSSColor(c style.Color) string {
 // artwork. Such icons do not follow the node's fill.
 func (r Ref) PreservesColors() bool {
 	artwork := r.iconifyArtwork()
-	return artwork != nil && artwork.preserveColors
+	return artwork != nil && artwork.drawing.PreserveColors
 }
 
 func iconifyProblem(name string, status IconifyStatus) string {
@@ -257,12 +258,11 @@ func parseIconifyArtwork(data []byte) (*iconifyArtwork, error) {
 		return nil, fmt.Errorf("the SVG cannot be drawn: %w", err)
 	}
 	current, hardcoded := scanIconifyColors(inner)
-	preserve := hardcoded || !current
 	drawing := Drawing{
 		ViewBox: viewBox, Inner: inner,
-		PreserveColors: preserve, UsesCurrentColor: current,
+		PreserveColors: hardcoded || !current, UsesCurrentColor: current,
 	}
-	return &iconifyArtwork{svg: svg, drawing: drawing, preserveColors: preserve}, nil
+	return &iconifyArtwork{svg: svg, drawing: drawing}, nil
 }
 
 // strictSVGViewBox parses the document with namespace and entity checking and
@@ -501,6 +501,7 @@ func recolorXMLCurrentColor(inner, replacement string) string {
 			return out.String()
 		}
 		if err != nil {
+			slog.Error("icon artwork not recoloured", "err", err)
 			return inner
 		}
 		switch t := tok.(type) {
