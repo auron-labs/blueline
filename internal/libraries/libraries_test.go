@@ -4,6 +4,7 @@ import (
 	"blueline/internal/ble"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -45,8 +46,12 @@ func TestCreateListReadDelete(t *testing.T) {
 	if libs, _ := s.List(); len(libs) != 0 {
 		t.Fatalf("not deleted: %+v", libs)
 	}
-	if _, _, err := s.Read("../escape"); err == nil {
-		t.Fatal("path-like id accepted")
+	// Only the form ids are created in names a folder: on a case-insensitive
+	// volume another spelling would reach the same library.
+	for _, id := range []string{"../escape", strings.ToUpper(lib.ID), "{" + lib.ID + "}", "urn:uuid:" + lib.ID} {
+		if _, _, err := s.Read(id); err == nil || !strings.Contains(err.Error(), "invalid library id") {
+			t.Fatalf("id %q: %v, want it refused", id, err)
+		}
 	}
 	if _, err := s.Create("  "); err == nil {
 		t.Fatal("blank name accepted")

@@ -11,7 +11,6 @@ import (
 	"blueline/internal/hideconsole"
 	"bufio"
 	"context"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -24,6 +23,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/auron-labs/mygo/framework/logging"
 )
@@ -49,13 +50,6 @@ type claudeSession struct {
 	exitErr   error         // valid after done
 	cost      float64       // the CLI's running cost total after the latest result
 	stderr    *cappedAgentLog
-}
-
-func newUUID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:])
-	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
 // claudeCLITools adds Claude Code's sub-agent tool to the read-only set. Sub-agents
@@ -150,7 +144,7 @@ func acquireClaude(ctx context.Context, provider Provider, req Request) (*claude
 	resume := req.Conversation != "" && req.SessionID != ""
 	id := req.SessionID
 	if !resume {
-		id = newUUID()
+		id = uuid.NewString()
 	}
 	s, err := startClaude(ctx, provider, req, id, resume)
 	if err != nil {
@@ -362,7 +356,7 @@ func (s *claudeSession) interrupt(t *claudeTurn) bool {
 		return false
 	}
 	go func() {
-		_ = s.send(map[string]any{"type": "control_request", "request_id": newUUID(), "request": map[string]any{"subtype": "interrupt"}})
+		_ = s.send(map[string]any{"type": "control_request", "request_id": uuid.NewString(), "request": map[string]any{"subtype": "interrupt"}})
 	}()
 	timeout := time.NewTimer(claudeInterruptWait)
 	defer timeout.Stop()

@@ -65,12 +65,12 @@ type storedStep struct {
 
 var conversationFile = regexp.MustCompile(`^[0-9a-f]{16}\.json$`)
 
+// newConversationID names a conversation's file. It keeps the hex form
+// conversationFile matches, which saved conversations already use.
 func newConversationID() string {
-	raw := make([]byte, 8)
-	if _, err := rand.Read(raw); err != nil {
-		panic(err)
-	}
-	return hex.EncodeToString(raw)
+	var raw [8]byte
+	_, _ = rand.Read(raw[:]) // never fails since Go 1.24
+	return hex.EncodeToString(raw[:])
 }
 
 // agentHistoryDir is where the current project's (or standalone design's)

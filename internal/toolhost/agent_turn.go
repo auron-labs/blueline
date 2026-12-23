@@ -15,7 +15,6 @@ import (
 	"blueline/internal/session"
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"slices"
 )
@@ -195,9 +194,7 @@ func (h *Host) beginTurnAs(token string, project *projects.Project, design strin
 		}
 	}
 	if token == "" {
-		var raw [8]byte
-		_, _ = rand.Read(raw[:])
-		token = hex.EncodeToString(raw[:])
+		token = rand.Text()
 	}
 	delete(h.endedTurns, token)
 	if h.turns == nil {

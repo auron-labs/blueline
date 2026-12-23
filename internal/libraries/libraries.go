@@ -8,7 +8,6 @@ import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -18,9 +17,16 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
-var validID = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+// validID reports whether id is a library id in the form newly created
+// libraries get, which also keeps it a safe folder name.
+func validID(id string) bool {
+	u, err := uuid.Parse(id)
+	return err == nil && u.String() == id
+}
 
 // Store is a folder of libraries, <Root>/<id>/<slug>.lib.ble.
 type Store struct{ Root string }
@@ -56,10 +62,7 @@ func (s Store) CreateWith(name string, configure func(*ble.Document) error) (Lib
 	if name == "" {
 		return Library{}, errors.New("enter a library name")
 	}
-	id, err := newID()
-	if err != nil {
-		return Library{}, err
-	}
+	id := uuid.NewString()
 	doc := ble.NewComponentLibrary(id, name)
 	if configure != nil {
 		if err := configure(doc); err != nil {
@@ -105,7 +108,7 @@ func (s Store) List() ([]Library, error) {
 	}
 	var libs []Library
 	for _, e := range entries {
-		if !e.IsDir() || !validID.MatchString(e.Name()) {
+		if !e.IsDir() || !validID(e.Name()) {
 			continue
 		}
 		lib, _, err := s.Read(e.Name())
@@ -122,7 +125,7 @@ func (s Store) List() ([]Library, error) {
 
 // Read loads a library document from the store.
 func (s Store) Read(id string) (Library, *ble.Document, error) {
-	if !validID.MatchString(id) {
+	if !validID(id) {
 		return Library{}, nil, fmt.Errorf("invalid library id %q", id)
 	}
 	dir := s.dir(id)
@@ -152,7 +155,7 @@ func (s Store) Read(id string) (Library, *ble.Document, error) {
 
 // Delete removes the library's folder, including its assets.
 func (s Store) Delete(id string) error {
-	if !validID.MatchString(id) {
+	if !validID(id) {
 		return fmt.Errorf("invalid library id %q", id)
 	}
 	if _, err := os.Stat(s.dir(id)); err != nil {
@@ -192,7 +195,7 @@ func (s Store) Import(src string) (Library, error) {
 		return Library{}, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
 	meta := doc.ComponentLibrary()
-	if meta == nil || !validID.MatchString(meta.ID) {
+	if meta == nil || !validID(meta.ID) {
 		return Library{}, fmt.Errorf("%s is not a component library", filepath.Base(path))
 	}
 	if _, err := os.Stat(s.dir(meta.ID)); err == nil {
@@ -228,15 +231,6 @@ func documentPath(dir string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("no %s file in %s", docpath.LibraryExt, dir)
-}
-
-func newID() (string, error) {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", fmt.Errorf("generate library id: %w", err)
-	}
-	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)

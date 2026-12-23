@@ -14,7 +14,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -67,9 +66,7 @@ func openSession(in string) (*toolSession, error) {
 	if _, err := toolhost.LoadDesign(path); err != nil {
 		return nil, err
 	}
-	var id [4]byte
-	_, _ = rand.Read(id[:])
-	clientID := "cli-" + hex.EncodeToString(id[:])
+	clientID := "cli-" + rand.Text()
 	call := func(name string, payload json.RawMessage) (json.RawMessage, error) {
 		return daemon.Call(context.Background(), clientID, root, name, payload, true)
 	}

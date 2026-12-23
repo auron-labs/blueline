@@ -12,7 +12,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -222,9 +221,7 @@ func (a *editorApp) startPick(forShot bool) {
 	if b.importing {
 		return
 	}
-	var id [8]byte
-	_, _ = rand.Read(id[:])
-	token := "__blueline_" + hex.EncodeToString(id[:])
+	token := "__blueline_" + rand.Text()
 	ctx, cancel := context.WithCancel(context.Background())
 	b.picking, b.pickForShot, b.pickToken, b.stopPick, b.notice = true, forShot, token, cancel, ""
 	page := b.view.Page()

@@ -13,7 +13,6 @@ import (
 	"blueline/internal/toolhost"
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -224,9 +223,7 @@ func (s *Server) agentTurn(w http.ResponseWriter, r *http.Request, sess *session
 // askTab sends a permission request down the turn's stream and waits for the
 // tab's decision.
 func (s *Server) askTab(ctx context.Context, send func(turnMessage), p agent.Permission) (agent.Decision, error) {
-	var raw [8]byte
-	_, _ = rand.Read(raw[:])
-	id := hex.EncodeToString(raw[:])
+	id := rand.Text()
 	reply := make(chan agent.Decision, 1)
 	s.mu.Lock()
 	s.permits[id] = reply

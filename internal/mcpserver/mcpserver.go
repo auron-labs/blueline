@@ -12,7 +12,6 @@ import (
 	"context"
 	"crypto/rand"
 	_ "embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -47,11 +46,7 @@ const (
 type backend func(ctx context.Context, name string, args json.RawMessage, responses mcp.InputResponseMap) (json.RawMessage, error)
 
 // processID names this server to the host when no agent turn does.
-var processID = sync.OnceValue(func() string {
-	var b [4]byte
-	_, _ = rand.Read(b[:])
-	return "mcp-" + hex.EncodeToString(b[:])
-})
+var processID = sync.OnceValue(func() string { return "mcp-" + rand.Text() })
 
 // clientID identifies this server to the host. The in-app agent launches it
 // with its turn's token, which lets the app group that turn's edits; any other

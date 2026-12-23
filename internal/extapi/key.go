@@ -51,11 +51,10 @@ func NewKey() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", fmt.Errorf("make pairing key: %w", err)
-	}
-	key := hex.EncodeToString(raw)
+	// 32 random bytes in hex, as docs/plans/browser-extension.md specifies.
+	var raw [32]byte
+	_, _ = rand.Read(raw[:]) // never fails since Go 1.24
+	key := hex.EncodeToString(raw[:])
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", fmt.Errorf("save pairing key: %w", err)
 	}

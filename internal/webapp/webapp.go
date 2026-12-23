@@ -245,10 +245,8 @@ func (s *Server) page(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) openSession(w http.ResponseWriter, _ *http.Request) {
-	var raw [16]byte
-	_, _ = rand.Read(raw[:])
 	sess := &session{
-		id: hex.EncodeToString(raw[:]), seen: time.Now(), locks: map[string]*projectlock.Lock{},
+		id: rand.Text(), seen: time.Now(), locks: map[string]*projectlock.Lock{},
 		calls: make(chan *call, 64), sent: map[int64]*call{}, closed: make(chan struct{}),
 	}
 	s.mu.Lock()
