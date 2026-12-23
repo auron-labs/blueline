@@ -7,15 +7,15 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
 	"blueline/internal/implementation"
-	"blueline/internal/projects"
+	"context"
 	"fmt"
-	"path/filepath"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/auron-labs/mygo/framework/errorreport"
-
+	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	s "github.com/auron-labs/mygo/style"
@@ -36,6 +36,7 @@ type implementationReport struct {
 	enabled bool
 	polled  time.Time
 	files   string // what the files the report depends on looked like at the last poll
+	failure string // why they could not all be read, as last logged
 	shown   string // what the shown report was computed from
 	running bool
 	report  implementation.ProjectReport
@@ -55,23 +56,18 @@ func (st *implementationReport) poll(root string) bool {
 		return st.enabled
 	}
 	st.polled = time.Now()
-	file, err := implementation.Load(root)
-	st.enabled = err == nil && file.Enabled
-	var b strings.Builder
-	paths := []string{implementation.Path(root)}
-	// The files found before a failure still say whether they changed; the
+	// What was read before a failure still says whether the files changed; the
 	// report itself says what is unreadable.
-	designs, _ := projects.DesignFiles(root)
-	paths = append(paths, designs...)
-	for _, l := range file.Links {
-		for _, c := range l.Code {
-			paths = append(paths, filepath.Join(root, filepath.FromSlash(c.Path)))
-		}
+	file, stamps, err := implementation.ReportSources(root)
+	failure := ""
+	if err != nil {
+		failure = err.Error()
 	}
-	for _, p := range paths {
-		fmt.Fprintf(&b, "%v;", statFile(p))
+	if failure != "" && failure != st.failure {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "implementationReport.poll", "editor", fmt.Errorf("implementation files of %s: %w", root, err))
 	}
-	st.files = b.String()
+	st.failure = failure
+	st.enabled, st.files = file.Enabled, fmt.Sprint(stamps)
 	return st.enabled
 }
 

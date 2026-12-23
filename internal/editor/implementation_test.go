@@ -36,7 +36,7 @@ func TestImplementationStatusFollowsDesignAndCodeChanges(t *testing.T) {
 	status := func() implementation.Status {
 		t.Helper()
 		st.refresh(root, design, doc)
-		return st.checks["screen"].Status
+		return st.links.Checks["screen"].Status
 	}
 	if got := status(); got != implementation.InSync {
 		t.Fatalf("after marking: %s", got)
