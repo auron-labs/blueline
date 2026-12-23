@@ -689,3 +689,40 @@ func TestPenGeometryWritesPlainNumbers(t *testing.T) {
 		t.Fatalf("geometry = %q, want %q", got, want)
 	}
 }
+
+func TestPathEditDragsAPointWithItsHandlesAndMirrorsAHandle(t *testing.T) {
+	d, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"type":"path","id":"wave","x":0,"y":0,"width":60,"height":10,"geometry":"M0 0C10 0 20 10 30 10C40 10 50 0 60 0","stroke":"#000000"}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newCanvas(d)
+	s.enterPathEdit(s.layout().Roots[0])
+	drag := func(from, to ble.Point, alt bool) {
+		t.Helper()
+		if !s.pathEditPress(from, mods{}) {
+			t.Fatalf("no grip at %v", from)
+		}
+		ev := ui.InputEvent{}
+		if alt {
+			ev.Mods = ui.Alt
+		}
+		s.pathEdit.drag(s, s.drag, ble.Point{X: (from.X + to.X) / 2, Y: (from.Y + to.Y) / 2}, ev)
+		s.pathEdit.drag(s, s.drag, to, ev)
+		s.pathEdit.release(s, s.drag)
+		s.drag = nil
+	}
+	drag(ble.Point{X: 30, Y: 10}, ble.Point{X: 30, Y: 30}, false)
+	pt := s.pathEdit.pts[1]
+	if pt.P != (ble.Point{X: 30, Y: 30}) || *pt.C1 != (ble.Point{X: 20, Y: 30}) || *pt.C2 != (ble.Point{X: 40, Y: 30}) {
+		t.Fatalf("moved point = %v, handles %v %v, want (30,30) with handles (20,30) (40,30)", pt.P, *pt.C1, *pt.C2)
+	}
+	drag(ble.Point{X: 40, Y: 30}, ble.Point{X: 40, Y: 40}, false)
+	if pt := s.pathEdit.pts[1]; *pt.C2 != (ble.Point{X: 40, Y: 40}) || *pt.C1 != (ble.Point{X: 20, Y: 20}) {
+		t.Fatalf("handles %v %v, want the outgoing at (40,40) and the incoming mirrored to (20,20)", *pt.C1, *pt.C2)
+	}
+	drag(ble.Point{X: 20, Y: 20}, ble.Point{X: 10, Y: 20}, true)
+	if pt := s.pathEdit.pts[1]; *pt.C1 != (ble.Point{X: 10, Y: 20}) || *pt.C2 != (ble.Point{X: 40, Y: 40}) {
+		t.Fatalf("handles %v %v, want only the incoming moved with Alt", *pt.C1, *pt.C2)
+	}
+}

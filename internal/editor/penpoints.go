@@ -7,7 +7,6 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
-	"fmt"
 	"math"
 	"slices"
 )
@@ -212,17 +211,12 @@ func (cv *canvas) enterPathEdit(e *ble.Expanded) {
 			pts[i].C2 = &c
 		}
 	}
-	r := penBounds(pts)
 	o := cv.parentOrigin(e)
 	err = cv.WS.Edit("Edit path", func(d *ble.Document) error {
 		if tgt := d.Find(n.ID); tgt != nil {
 			n = tgt
 		}
-		n.Set("x", r.X-o.X)
-		n.Set("y", r.Y-o.Y)
-		n.Set("width", r.W)
-		n.Set("height", r.H)
-		n.Set("geometry", penGeometry(pts, closed, r.X, r.Y))
+		setPenPath(n, pts, closed, o)
 		n.Set("viewBox", nil)
 		return nil
 	})
@@ -255,19 +249,25 @@ func (cv *canvas) writeBackPoints(label string) {
 		return
 	}
 	pts, closed := cv.pathEdit.pts, cv.pathEdit.closed
-	r := penBounds(pts)
 	o := cv.parentOrigin(e)
 	cv.showError(cv.WS.EditSimple(label, func(d *ble.Document) {
 		n := e.Node
 		if tgt := d.Find(n.ID); tgt != nil {
 			n = tgt
 		}
-		n.Set("x", r.X-o.X)
-		n.Set("y", r.Y-o.Y)
-		n.Set("width", r.W)
-		n.Set("height", r.H)
-		n.Set("geometry", penGeometry(pts, closed, r.X, r.Y))
+		setPenPath(n, pts, closed, o)
 	}))
+}
+
+// setPenPath makes path node n the points, placed relative to origin, the
+// document position its x and y count from.
+func setPenPath(n *ble.Node, pts []penPoint, closed bool, origin ble.Point) {
+	r := penBounds(pts)
+	n.Set("x", r.X-origin.X)
+	n.Set("y", r.Y-origin.Y)
+	n.Set("width", r.W)
+	n.Set("height", r.H)
+	n.Set("geometry", penGeometry(pts, closed, r.X, r.Y))
 }
 
 // pathEditPress hit-tests point/handle grips; returns true if a point
@@ -278,13 +278,13 @@ func (cv *canvas) pathEditPress(dp ble.Point, ev mods) bool {
 	for i, pt := range cv.pathEdit.pts {
 		if pt.C1 != nil && dp.Dist(*pt.C1) < tol {
 			cv.pathEdit.sel = i
-			cv.drag = &gesture{kind: gestHandleMove, mode: &cv.pathEdit, handle: i, rotPos: map[string]ble.Point{"which": {X: 1, Y: 0}}, moved: true}
+			cv.drag = &gesture{kind: gestHandleMove, mode: &cv.pathEdit, handle: i, handleSide: 1, moved: true}
 			cv.WS.BeginGesture()
 			return true
 		}
 		if pt.C2 != nil && dp.Dist(*pt.C2) < tol {
 			cv.pathEdit.sel = i
-			cv.drag = &gesture{kind: gestHandleMove, mode: &cv.pathEdit, handle: i, rotPos: map[string]ble.Point{"which": {X: 2, Y: 0}}, moved: true}
+			cv.drag = &gesture{kind: gestHandleMove, mode: &cv.pathEdit, handle: i, handleSide: 2, moved: true}
 			cv.WS.BeginGesture()
 			return true
 		}
@@ -296,7 +296,7 @@ func (cv *canvas) pathEditPress(dp ble.Point, ev mods) bool {
 				return true
 			}
 			cv.pathEdit.sel = i
-			cv.drag = &gesture{kind: gestPointMove, mode: &cv.pathEdit, handle: i, start: dp, moved: true}
+			cv.drag = &gesture{kind: gestPointMove, mode: &cv.pathEdit, handle: i, start: dp, pointBase: pt.clone(), moved: true}
 			cv.WS.BeginGesture()
 			return true
 		}
@@ -412,7 +412,7 @@ func (cv *canvas) ptMove(i int, dp ble.Point) {
 		return
 	}
 	d := dp.Sub(cv.drag.start)
-	base := cv.dragBase(i)
+	base := cv.drag.pointBase
 	cv.pathEdit.pts[i].P = base.P.Add(d)
 	if cv.pathEdit.pts[i].C1 != nil && base.C1 != nil {
 		c := base.C1.Add(d)
@@ -424,42 +424,28 @@ func (cv *canvas) ptMove(i int, dp ble.Point) {
 	}
 }
 
-func (cv *canvas) dragBase(i int) penPoint {
-	if cv.drag.rotPos == nil {
-		cv.drag.rotPos = map[string]ble.Point{}
+// clone is the point with handles of its own.
+func (pt penPoint) clone() penPoint {
+	if pt.C1 != nil {
+		c := *pt.C1
+		pt.C1 = &c
 	}
-	key := fmt.Sprintf("pt%d", i)
-	if _, ok := cv.drag.rotPos[key]; !ok {
-		pt := cv.pathEdit.pts[i]
-		cv.drag.rotPos[key] = pt.P
-		if pt.C1 != nil {
-			cv.drag.rotPos[key+"c1"] = *pt.C1
-		}
-		if pt.C2 != nil {
-			cv.drag.rotPos[key+"c2"] = *pt.C2
-		}
+	if pt.C2 != nil {
+		c := *pt.C2
+		pt.C2 = &c
 	}
-	out := penPoint{P: cv.drag.rotPos[key]}
-	if p, ok := cv.drag.rotPos[key+"c1"]; ok {
-		c := p
-		out.C1 = &c
-	}
-	if p, ok := cv.drag.rotPos[key+"c2"]; ok {
-		c := p
-		out.C2 = &c
-	}
-	return out
+	return pt
 }
 
-// hMove drags handle which(1|2) of point i to dp; holding Alt breaks
-// the mirror (independent handle).
-func (cv *canvas) hMove(i int, which float64, dp ble.Point, alt bool) {
+// hMove drags handle side (1 incoming, 2 outgoing) of point i to dp; holding
+// Alt breaks the mirror (independent handle).
+func (cv *canvas) hMove(i, side int, dp ble.Point, alt bool) {
 	if i < 0 || i >= len(cv.pathEdit.pts) {
 		return
 	}
 	pt := &cv.pathEdit.pts[i]
 	d := dp
-	if which == 1 {
+	if side == 1 {
 		pt.C1 = &d
 		if !alt && pt.C2 != nil {
 			c := pt.P.Add(pt.P.Sub(dp))
@@ -509,12 +495,7 @@ func (cv *canvas) splitAtPoint() {
 				n = tgt
 			}
 			o := cv.parentOrigin(e)
-			r := penBounds(cv.pathEdit.pts)
-			n.Set("x", r.X-o.X)
-			n.Set("y", r.Y-o.Y)
-			n.Set("width", r.W)
-			n.Set("height", r.H)
-			n.Set("geometry", penGeometry(cv.pathEdit.pts, false, r.X, r.Y))
+			setPenPath(n, cv.pathEdit.pts, false, o)
 			nn := ble.NewNode(d.NewID("path"), "path", map[string]any{
 				"x": r2.X - o.X, "y": r2.Y - o.Y, "width": r2.W, "height": r2.H,
 				"geometry":    penGeometry(tail, false, r2.X, r2.Y),

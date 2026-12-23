@@ -129,7 +129,7 @@ func (m *pathEditMode) press(cv *canvas, dp ble.Point, ev ui.InputEvent) bool {
 
 func (m *pathEditMode) drag(cv *canvas, g *gesture, dp ble.Point, ev ui.InputEvent) {
 	if g.kind == gestHandleMove {
-		cv.hMove(g.handle, g.rotPos["which"].X, dp, ev.Mods&ui.Alt != 0)
+		cv.hMove(g.handle, g.handleSide, dp, ev.Mods&ui.Alt != 0)
 		return
 	}
 	cv.ptMove(g.handle, dp)

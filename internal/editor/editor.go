@@ -195,6 +195,10 @@ type gesture struct {
 	scaleIDs  []string
 	scaleBase []*ble.Node
 	scaleBox  ble.Rect // selection bounds when the drag began
+	// path-edit gesture: the point as it was when the drag began, and which of
+	// its handles a handle drag moves (1 incoming, 2 outgoing)
+	pointBase  penPoint
+	handleSide int
 	// fill gesture: a gradient handle or the cropped image being dragged
 	fill *fillDrag
 	// spacing gesture: a padding or gap handle being dragged
