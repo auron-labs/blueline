@@ -75,7 +75,7 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) error {
 }
 
 // ExportSelectionPDF writes one PDF page per selected layer, in selection
-// order, to path.
+// order, to path. It fails when nothing exportable is selected.
 func (s *Session) ExportSelectionPDF(path string, scale float64) error {
 	layers, err := s.SelectedLayers()
 	if err != nil {

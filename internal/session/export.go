@@ -1,7 +1,7 @@
 package session
 
-// export.go: PNG/JPEG/WEBP/PDF/SVG/HTML export of the selection or the whole
-// document, rendering through the real layout+paint pipeline.
+// export.go: PNG/JPEG/WEBP/PDF/SVG export of the selection or the whole
+// document. Pictures render through the canvas's own layout and paint pipeline.
 
 import (
 	"blueline/internal/atomicfile"
@@ -167,7 +167,6 @@ func (s *Session) Export(path, format string, scale float64) error {
 	return writeExport(path, buf.Bytes())
 }
 
-// exportScale is scale, or 2 when none is given.
 func exportScale(scale float64) float64 {
 	if scale <= 0 {
 		return 2
@@ -175,7 +174,6 @@ func exportScale(scale float64) float64 {
 	return scale
 }
 
-// writeExport replaces path with an export's data.
 func writeExport(path string, data []byte) error {
 	if err := atomicfile.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
