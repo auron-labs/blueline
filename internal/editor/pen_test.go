@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -724,5 +725,20 @@ func TestPathEditDragsAPointWithItsHandlesAndMirrorsAHandle(t *testing.T) {
 	drag(ble.Point{X: 20, Y: 20}, ble.Point{X: 10, Y: 20}, true)
 	if pt := s.pathEdit.pts[1]; *pt.C1 != (ble.Point{X: 10, Y: 20}) || *pt.C2 != (ble.Point{X: 40, Y: 40}) {
 		t.Fatalf("handles %v %v, want only the incoming moved with Alt", *pt.C1, *pt.C2)
+	}
+}
+
+func TestGoToComponentSelectsTheOriginNotAnEarlierInstance(t *testing.T) {
+	d, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"type":"ref","id":"copy","ref":"button","x":0,"y":0},
+ {"type":"frame","id":"button","reusable":true,"x":200,"y":0,"width":80,"height":32}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newCanvas(d)
+	s.Sel = []string{"copy"}
+	s.goToComponent()
+	if !slices.Equal(s.Sel, []string{"button"}) {
+		t.Fatalf("selection = %v, want the component button", s.Sel)
 	}
 }

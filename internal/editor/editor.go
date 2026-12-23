@@ -1647,19 +1647,7 @@ func (cv *canvas) goToComponent() {
 			cv.Status = "Component lives in a library: " + ref.RefID()
 			return
 		}
-		var target *ble.Expanded
-		var visit func(list []*ble.Expanded)
-		visit = func(list []*ble.Expanded) {
-			for _, x := range list {
-				if x.Source == origin {
-					target = x
-					return
-				}
-				visit(x.Children)
-			}
-		}
-		visit(cv.layout().Roots)
-		if target != nil {
+		if target := cv.layout().Find(origin.ID); target != nil {
 			cv.Sel = []string{target.Path()}
 		} else {
 			cv.Status = "Component has no canvas origin to focus"
