@@ -41,32 +41,32 @@ type catalogueState struct {
 
 type catalogueDraft struct{ value, source, err string }
 
-var catalogueSections = []string{"Overview", "Colours", "Typography", "Spacing and shape", "Components"}
+// The catalogue's sections, by the title its tabs show.
+const (
+	sectionOverview   = "Overview"
+	sectionColours    = "Colours"
+	sectionTypography = "Typography"
+	sectionSpacing    = "Spacing and shape"
+	sectionComponents = "Components"
+	sectionContract   = "Contract"
+)
+
+var catalogueSections = []string{sectionOverview, sectionColours, sectionTypography, sectionSpacing, sectionComponents}
 
 // catalogueSectionNames adds the token contract for a component library.
 func (a *editorApp) catalogueSectionNames() []string {
 	if a.cv.Doc.ComponentLibrary() == nil {
 		return catalogueSections
 	}
-	return append(slices.Clone(catalogueSections), "Contract")
+	return append(slices.Clone(catalogueSections), sectionContract)
 }
 
 func (a *editorApp) catalogueTheme() ble.Theme {
-	theme := ble.Theme{}
 	if a.catalogue.preview == nil {
 		a.catalogue.preview = ble.Theme{}
 	}
-	for axis, values := range a.cv.Doc.Themes {
-		if len(values) == 0 {
-			continue
-		}
-		mode := a.catalogue.preview[axis]
-		if !slices.Contains(values, mode) {
-			mode = values[0]
-			a.catalogue.preview[axis] = mode
-		}
-		theme[axis] = mode
-	}
+	theme := a.catalogue.preview.Within(a.cv.Doc.Themes)
+	maps.Copy(a.catalogue.preview, theme)
 	return theme
 }
 
@@ -77,17 +77,17 @@ func (a *editorApp) catalogueContent() {
 	}
 	ui.Column().Key("content-"+a.catalogue.section).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(14)).Children(func() {
 		switch a.catalogue.section {
-		case "Overview":
+		case sectionOverview:
 			a.catalogueOverview()
-		case "Colours":
+		case sectionColours:
 			a.catalogueTokens(true)
-		case "Typography":
+		case sectionTypography:
 			a.catalogueTypography()
-		case "Spacing and shape":
+		case sectionSpacing:
 			a.catalogueTokens(false)
-		case "Components":
+		case sectionComponents:
 			a.catalogueComponents()
-		case "Contract":
+		case sectionContract:
 			a.catalogueContract()
 		}
 	})
@@ -106,7 +106,7 @@ func (a *editorApp) catalogueLayout() string {
 	var b strings.Builder
 	// The guidance editor shows nothing of the system, and made again it would
 	// take the focus from whatever is being typed in beside it.
-	if !a.searching() && cat.section == "Overview" && cat.editingGuidance {
+	if !a.searching() && cat.section == sectionOverview && cat.editingGuidance {
 		return "guidance"
 	}
 	if a.searching() {
@@ -117,7 +117,7 @@ func (a *editorApp) catalogueLayout() string {
 		return b.String()
 	}
 	fmt.Fprintf(&b, "%s|%t|%s|%v|%v|%v|%p\n", cat.section, cat.editingGuidance, a.catalogueMatrixAxis(), a.catalogueTheme(), d.Themes, cat.collapsed, cat.naming)
-	if cat.section == "Spacing and shape" {
+	if cat.section == sectionSpacing {
 		fmt.Fprintf(&b, "%t\n", a.wideValues())
 	}
 	for _, name := range slices.Sorted(maps.Keys(d.Variables)) {
@@ -225,26 +225,18 @@ func (a *editorApp) catalogueHeading(title, description string, controls func())
 	})
 }
 
+// catalogueEdit applies mutate as an undo step, which edits with the same
+// key merge into, and shows why it failed in the status bar.
 func (a *editorApp) catalogueEdit(label, key string, mutate func(*ble.Document) error) error {
-	defer a.cv.WS.Coalesce("")
+	coalesce := ""
 	if key != "" {
-		a.cv.WS.Coalesce("catalogue:" + key)
-	} else {
-		a.cv.WS.Coalesce("")
+		coalesce = "catalogue:" + key
 	}
-	if err := a.cv.WS.Edit(label, mutate); err != nil {
-		a.cv.Status = err.Error()
-		return err
-	}
-	return nil
-}
-
-func (a *editorApp) editCatalogueField(key, label, source string, multiline, submit bool, set func(string) error) {
-	commit := commitOnChange
-	if submit {
-		commit = commitOnSubmit
-	}
-	a.catalogueField(key, label, func() string { return source }, multiline, commit, set)
+	a.cv.WS.Coalesce(coalesce)
+	defer a.cv.WS.Coalesce("")
+	err := a.cv.WS.Edit(label, mutate)
+	a.showError(err)
+	return err
 }
 
 // fieldCommit is when a catalogue field applies what was typed.
@@ -312,7 +304,7 @@ func (a *editorApp) catalogueField(key, label string, source func() string, mult
 
 func (a *editorApp) tokenNameField(name string) {
 	kind := a.cv.Doc.Variables[name].Type
-	a.editCatalogueField("token-name-"+name, "Rename token "+name, name, false, true, func(value string) error {
+	a.catalogueField("token-name-"+name, "Rename token "+name, func() string { return name }, false, commitOnSubmit, func(value string) error {
 		value = strings.TrimSpace(value)
 		if err := validTokenName(value); err != nil {
 			return err
@@ -364,12 +356,18 @@ func parseCatalogueValue(d *ble.Document, kind, text string) (any, error) {
 	return text, nil
 }
 
-func (a *editorApp) tokenValueField(name string, theme ble.Theme, sample bool) {
-	var suffix strings.Builder
+// themeKey tells apart the fields of one value in theme's modes, as
+// "/mode=Dark".
+func themeKey(theme ble.Theme) string {
+	var key strings.Builder
 	for _, axis := range slices.Sorted(maps.Keys(theme)) {
-		suffix.WriteString("/" + axis + "=" + theme[axis])
+		key.WriteString("/" + axis + "=" + theme[axis])
 	}
-	key := "token-value-" + name + suffix.String()
+	return key.String()
+}
+
+func (a *editorApp) tokenValueField(name string, theme ble.Theme, sample bool) {
+	key := "token-value-" + name + themeKey(theme)
 	label := "Value " + name + " " + themeLabel(theme)
 	set := func(value any) error {
 		return a.catalogueEdit("Set token value", key, func(d *ble.Document) error {
@@ -474,7 +472,7 @@ func (a *editorApp) tokenSample(name string, value func() any) {
 	number := func() float64 { n, _ := ble.Number(value()); return n }
 	isNumber := func() bool { _, ok := ble.Number(value()); return ok }
 	ui.Show(live(isNumber), func() {
-		if strings.Contains(strings.ToLower(name), "radius") || strings.Contains(strings.ToLower(name), "corner") {
+		if isRadiusToken(name) {
 			ui.Box().Style(s.Width(44), s.Height(32), s.BorderWidth(2), s.BorderColor(appPalette().accent), s.Radius(live(func() float32 { return float32(max(0, min(number(), 16))) })))
 		} else {
 			ui.Row().Style(s.Height(12), s.Width(s.Fill)).Children(func() {
@@ -489,10 +487,10 @@ type previewFit func(frame ui.Rect, bounds ble.Rect) (x, y, scale float64)
 
 // fitArtwork centres artwork, scaled down where the frame is too small for it.
 func fitArtwork(frame ui.Rect, bounds ble.Rect) (x, y, scale float64) {
-	scale = math.Min(1, math.Min(float64(frame.W-32)/bounds.W, float64(frame.H-32)/bounds.H))
-	x = float64(frame.X) + (float64(frame.W)-bounds.W*scale)/2 - bounds.X*scale
-	y = float64(frame.Y) + (float64(frame.H)-bounds.H*scale)/2 - bounds.Y*scale
-	return x, y, scale
+	r := ble.Rect{X: float64(frame.X), Y: float64(frame.Y), W: float64(frame.W), H: float64(frame.H)}
+	scale = min(1, r.Inflate(-16).ScaleToFit(bounds))
+	origin := r.CentredOrigin(bounds, scale)
+	return origin.X, origin.Y, scale
 }
 
 // fitSpecimen sets a line of text at its own size from the left; what does not
@@ -501,10 +499,6 @@ func fitSpecimen(frame ui.Rect, bounds ble.Rect) (x, y, scale float64) {
 	x = float64(frame.X) + 16 - bounds.X
 	y = float64(frame.Y) + (float64(frame.H)-bounds.H)/2 - bounds.Y
 	return x, y, 1
-}
-
-func (a *editorApp) nativeCataloguePreview(label string, node *ble.Node, height float32) {
-	a.cataloguePreviewBox(label, node, fitArtwork).Style(s.Height(height))
 }
 
 // cataloguePreviewBox is node drawn as Canvas draws it, in the previewed modes.

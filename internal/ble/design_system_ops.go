@@ -101,7 +101,7 @@ func (d *Document) ApplySystemOps(ops []SystemOp) error {
 	baseline := d.systemProblems()
 	for i, op := range ops {
 		if err := d.applySystemOp(op); err != nil {
-			return fmt.Errorf("operations[%d] (%s): %w", i, op.Op, err)
+			return &SystemOpError{Index: i, Op: op.Op, Err: err}
 		}
 		var introduced []string
 		for problem := range d.systemProblems() {
@@ -111,11 +111,25 @@ func (d *Document) ApplySystemOps(ops []SystemOp) error {
 		}
 		if len(introduced) > 0 {
 			slices.Sort(introduced)
-			return fmt.Errorf("operations[%d] (%s): leaves the design system with unresolved values: %s", i, op.Op, strings.Join(textfmt.Elide(introduced, 3, "and %d more"), "; "))
+			return &SystemOpError{Index: i, Op: op.Op, Err: fmt.Errorf("leaves the design system with unresolved values: %s", strings.Join(textfmt.Elide(introduced, 3, "and %d more"), "; "))}
 		}
 	}
 	return nil
 }
+
+// SystemOpError is the operation ApplySystemOps stopped at and why. Err is
+// the reason alone, for a caller that names the operation itself.
+type SystemOpError struct {
+	Index int
+	Op    string
+	Err   error
+}
+
+func (e *SystemOpError) Error() string {
+	return fmt.Sprintf("operations[%d] (%s): %v", e.Index, e.Op, e.Err)
+}
+
+func (e *SystemOpError) Unwrap() error { return e.Err }
 
 func (d *Document) applySystemOp(op SystemOp) error {
 	system := d.DesignSystem()
@@ -175,7 +189,7 @@ func (d *Document) applySystemOp(op SystemOp) error {
 }
 
 func validSystemName(kind, name string) error {
-	if name != strings.TrimSpace(name) || !validTokenName(name) {
+	if name != strings.TrimSpace(name) || !ValidTokenName(name) {
 		return fmt.Errorf("%s name %q must be nonempty and contain no spaces, $ or : characters", kind, name)
 	}
 	return nil

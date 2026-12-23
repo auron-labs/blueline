@@ -14,7 +14,7 @@ import (
 
 func (a *editorApp) catalogueContract() {
 	p := appPalette()
-	a.catalogueHeading("Contract", "Tokens this library needs from a design system. Each is a variable here; its value is the default used when no design system is bound.", a.modeControls)
+	a.catalogueHeading(sectionContract, "Tokens this library needs from a design system. Each is a variable here; its value is the default used when no design system is bound.", a.modeControls)
 	ui.Row().Key("add-contract").Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		components.TextBox(bound(func() string { return a.catalogue.contractName }, func(v string) { a.catalogue.contractName = v }), components.TextBoxOptions{}).Label("New contract token name").Placeholder("token name").Style(s.Width(200))
 		a.catalogueSelect("New contract token type", func() string { return a.catalogue.newType }, ble.VariableTypes, func(value string) { a.catalogue.newType = value })
@@ -55,7 +55,7 @@ func (a *editorApp) catalogueContract() {
 				})
 			})
 			components.Text("Default value").Style(s.FontSize(11), s.TextColor(p.muted))
-			a.tokenValueField(name, a.catalogueTheme(), token.Type == "color")
+			a.tokenValueField(name, a.catalogueTheme(), false)
 		})
 	}
 }

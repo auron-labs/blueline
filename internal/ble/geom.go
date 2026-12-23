@@ -71,6 +71,15 @@ func (r Rect) Inflate(d float64) Rect {
 	return Rect{X: r.X - d, Y: r.Y - d, W: r.W + 2*d, H: r.H + 2*d}
 }
 
+// ScaleToFit is the largest scale at which content fits inside the rect.
+func (r Rect) ScaleToFit(content Rect) float64 { return min(r.W/content.W, r.H/content.H) }
+
+// CentredOrigin is where content's origin falls when content, drawn at scale,
+// sits centred in the rect.
+func (r Rect) CentredOrigin(content Rect, scale float64) Point {
+	return Point{r.X + (r.W-content.W*scale)/2 - content.X*scale, r.Y + (r.H-content.H*scale)/2 - content.Y*scale}
+}
+
 // Inset shrinks the rect by top, right, bottom and left, as padding does,
 // leaving no negative size.
 func (r Rect) Inset(sides [4]float64) Rect {

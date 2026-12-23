@@ -339,7 +339,7 @@ func HarnessMissingFont(fixtures string) (view func(), cleanup func(), err error
 	}
 	addMissingFontText(a.cv.Doc)
 	a.cv.InvalidateLayout()
-	a.cv.selectNodes([]string{missingFontNodeID})
+	_ = a.cv.SelectByID([]string{missingFontNodeID})
 	return inWindow(a.view), cleanup, nil
 }
 

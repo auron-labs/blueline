@@ -60,16 +60,16 @@ func (d *Document) DuplicateVariable(name string) {
 	d.Variables[d.freeVariableName(name+"-copy", "")] = cp
 }
 
-// validTokenName reports whether name can name a token: bindings write it as
+// ValidTokenName reports whether name can name a token: bindings write it as
 // "$name" and qualify it as "alias:name".
-func validTokenName(name string) bool { return name != "" && !strings.ContainsAny(name, "$:") }
+func ValidTokenName(name string) bool { return name != "" && !strings.ContainsAny(name, "$:") }
 
 // RenameVariable updates owned bindings; systems retain their old public name.
 func (d *Document) RenameVariable(old, target string) error {
 	if old == target {
 		return nil
 	}
-	if !validTokenName(strings.TrimSpace(target)) {
+	if !ValidTokenName(strings.TrimSpace(target)) {
 		return fmt.Errorf("invalid variable name %q", target)
 	}
 	v := d.Variables[old]

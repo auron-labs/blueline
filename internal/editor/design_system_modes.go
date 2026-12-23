@@ -5,7 +5,6 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/textfmt"
 	"blueline/internal/toolhost"
 	"errors"
 	"maps"
@@ -250,15 +249,9 @@ func (a *editorApp) requestThemeRename(m themeMode, target string) error {
 	if len(uses) == 0 {
 		return a.renameThemeEverywhere(m, target, false)
 	}
-	a.catalogue.prompt = &consumerPrompt{
-		title:  "Rename " + current + " to " + target + "?",
-		detail: "Used in " + designList(uses) + ".",
-		note:   "Designs left on the old name no longer follow it.",
-		choices: []promptChoice{
-			{"Rename in " + textfmt.Count(len(uses), "design", "designs") + " too", func() { _ = a.renameThemeEverywhere(m, target, true) }},
-			{"Only in this system", func() { _ = a.renameThemeEverywhere(m, target, false) }},
-		},
-	}
+	a.catalogue.prompt = renamePrompt("Rename "+current+" to "+target+"?", "Used in "+designList(uses)+".", "Designs left on the old name no longer follow it.", len(uses), func(inConsumers bool) error {
+		return a.renameThemeEverywhere(m, target, inConsumers)
+	})
 	return nil
 }
 
@@ -337,7 +330,7 @@ func (a *editorApp) requestModeRemoval(m themeMode) {
 func (a *editorApp) removeMode(m themeMode) {
 	err := a.editSystem("Remove mode", "", ble.SystemOp{Op: "removeMode", Axis: m.axis, Name: m.mode})
 	if err != nil {
-		a.catalogue.prompt = &consumerPrompt{message: "Cannot remove " + m.mode + ": " + strings.TrimPrefix(err.Error(), "operations[0] (removeMode): "), failed: true}
+		a.catalogue.prompt = &consumerPrompt{message: "Cannot remove " + m.mode + ": " + opReason(err), failed: true}
 		return
 	}
 	a.catalogue.prompt = nil

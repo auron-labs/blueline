@@ -338,6 +338,6 @@ func (a *editorApp) selectDesignLayer(path, nodeID string) {
 		}
 	}
 	if nodeID != implementation.TokensNode {
-		target.cv.selectNode(nodeID)
+		target.showError(target.cv.SelectByID([]string{nodeID}))
 	}
 }

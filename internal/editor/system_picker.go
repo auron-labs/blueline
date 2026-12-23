@@ -98,14 +98,24 @@ func (a *editorApp) applyDesignSystem(choice systemChoice) {
 	}
 }
 
-// copyLook writes the starter look named name into the project.
-func (a *editorApp) copyLook(name string) (string, error) {
+// lookToCopy is the starter look named name and the project it would be
+// copied into.
+func (a *editorApp) lookToCopy(name string) (looks.Look, projects.Project, error) {
 	look, ok := looks.Lookup(name)
 	project := a.activeProject()
 	if !ok || project == nil {
-		return "", errors.New("choose a project to copy this starter look into")
+		return looks.Look{}, projects.Project{}, errors.New("choose a project to copy this starter look into")
 	}
-	path, err := projects.CreateProjectDesignSystem(*project, look.Name, look.Document())
+	return look, *project, nil
+}
+
+// copyLook writes the starter look named name into the project.
+func (a *editorApp) copyLook(name string) (string, error) {
+	look, project, err := a.lookToCopy(name)
+	if err != nil {
+		return "", err
+	}
+	path, err := projects.CreateProjectDesignSystem(project, look.Name, look.Document())
 	if err != nil {
 		return "", fmt.Errorf("copy the %s starter look: %w", look.Name, err)
 	}
@@ -144,13 +154,11 @@ func (a *editorApp) planDesignSystem(choice systemChoice) (systemPlan, error) {
 	var system *ble.Document
 	path := choice.path
 	if choice.look != "" {
-		look, ok := looks.Lookup(choice.look)
-		project := a.activeProject()
-		if !ok || project == nil {
-			return plan, errors.New("choose a project to copy this starter look into")
+		look, project, err := a.lookToCopy(choice.look)
+		if err != nil {
+			return plan, err
 		}
-		var err error
-		if path, err = projects.NextDesignSystemPath(*project, look.Name); err != nil {
+		if path, err = projects.NextDesignSystemPath(project, look.Name); err != nil {
 			return plan, fmt.Errorf("copy the %s starter look: %w", look.Name, err)
 		}
 		system, plan.copyTo = look.Document(), filepath.Base(path)

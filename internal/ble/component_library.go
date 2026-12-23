@@ -116,7 +116,7 @@ func (d *Document) AddContractToken(name, vtype, description string, value any) 
 		return errors.New("open a component library to edit its contract")
 	}
 	name = strings.TrimSpace(name)
-	if !validTokenName(name) || strings.Contains(name, " ") {
+	if !ValidTokenName(name) || strings.Contains(name, " ") {
 		return fmt.Errorf("invalid token name %q", name)
 	}
 	if lib.ContractIndex(name) >= 0 {

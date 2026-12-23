@@ -71,7 +71,7 @@ func (a *editorApp) artworkHeading(title, description string, action func()) {
 }
 
 func (a *editorApp) catalogueTypography() {
-	a.artworkHeading("Typography", "Specimens use the same fonts and measurement as Canvas.", func() {
+	a.artworkHeading(sectionTypography, "Specimens use the same fonts and measurement as Canvas.", func() {
 		components.Button("New text style", components.ButtonPrimary).Style(s.Height(28)).OnClick(func() {
 			a.catalogue.naming = &tokenNaming{kind: textStyleNaming}
 		})
@@ -166,7 +166,7 @@ func (a *editorApp) textStyleRow(name string) {
 }
 
 func (a *editorApp) catalogueComponents() {
-	a.artworkHeading("Components", "Live artwork from Canvas. Select one to edit its notes, or open it in Canvas to change it.", func() {
+	a.artworkHeading(sectionComponents, "Live artwork from Canvas. Select one to edit its notes, or open it in Canvas to change it.", func() {
 		components.Button("Create in Canvas", components.ButtonSecondary).Style(s.Height(28)).OnClick(func() {
 			a.catalogue.view = 1
 			a.sidebarTab = "Layers"
@@ -207,7 +207,7 @@ func (a *editorApp) componentTile(id string) {
 	tile.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Radius(8), s.Dynamic(outline)).Children(func() {
-				a.nativeCataloguePreview("Component preview "+id, componentArtwork(id), 110)
+				a.cataloguePreviewBox("Component preview "+id, componentArtwork(id), fitArtwork).Style(s.Height(110))
 			})
 			ui.Text(live(func() string {
 				if component := a.cv.Doc.Reusable(id); component != nil {

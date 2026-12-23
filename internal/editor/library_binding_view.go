@@ -56,15 +56,11 @@ func (b *bindingEditor) refreshSystems(p projects.Project) {
 	b.systems = slices.DeleteFunc(found, func(d projects.Design) bool { return !d.System || d.Library || d.Err != nil })
 }
 
-func loadVendoredDoc(lib libraries.Vendored) (*ble.Document, error) {
-	return designfile.Load(lib.Path)
-}
-
 func (b *bindingEditor) doc(lib libraries.Vendored) *ble.Document {
 	if d := b.docs[lib.Slug]; d != nil {
 		return d
 	}
-	d, err := loadVendoredDoc(lib)
+	d, err := designfile.Load(lib.Path)
 	if err != nil {
 		b.err = err.Error()
 		return nil
@@ -100,7 +96,8 @@ func (b *bindingEditor) systemTitle(path string) string {
 	return ""
 }
 
-// edit applies fn to the library's document and refreshes what depends on it.
+// editLibrary applies fn to the library's document and refreshes what depends
+// on it.
 func (l *projectLibraries) editLibrary(lib libraries.Vendored, fn func(*ble.Workspace) error) {
 	l.bind.err = ""
 	if err := appTools.EditLibrary(lib.Path, fn); err != nil {
@@ -175,11 +172,14 @@ func (d *dashboard) bindingSnapshot(p projects.Project, lib libraries.Vendored) 
 	}
 	meta := doc.ComponentLibrary()
 	path := b.systemPath(lib, doc)
+	view := bindingView{path: path, title: b.systemTitle(path), empty: len(meta.Contract) == 0, err: b.err, proposals: b.proposals[lib.Slug]}
 	var system *ble.Document
 	if path != "" {
-		system, _ = ble.OpenBindingSystem(path)
+		var err error
+		if system, err = ble.OpenBindingSystem(path); err != nil && view.err == "" {
+			view.err = err.Error()
+		}
 	}
-	view := bindingView{path: path, title: b.systemTitle(path), empty: len(meta.Contract) == 0, err: b.err, proposals: b.proposals[lib.Slug]}
 	for _, s := range b.systems {
 		view.systems = append(view.systems, s.Name)
 	}
@@ -208,8 +208,10 @@ func (d *dashboard) bindingSnapshot(p projects.Project, lib libraries.Vendored) 
 		row.noTokens = system != nil && len(row.options) == 1 && !bound
 		row.summary = bindingSummary(token, bound, isToken, current, doc)
 		if value, err := doc.Eval("$"+token.Name, nil); err == nil {
-			if hex, _ := value.(string); token.Type == "color" && strings.HasPrefix(hex, "#") && (len(hex) == 7 || len(hex) == 9) {
-				row.swatch = hex
+			if hex, _ := value.(string); token.Type == "color" && strings.HasPrefix(hex, "#") {
+				if _, err := style.ParseHex(hex); err == nil {
+					row.swatch = hex
+				}
 			}
 		}
 		view.rows = append(view.rows, row)
@@ -220,11 +222,14 @@ func (d *dashboard) bindingSnapshot(p projects.Project, lib libraries.Vendored) 
 // bindingEditorView is the expandable binding editor of one vendored library.
 // It is made again when what it shows changes, not as a literal is typed.
 func (d *dashboard) bindingEditorView(p projects.Project, lib libraries.Vendored) {
+	// The body shows the snapshot its key was made from.
+	var view bindingView
+	var readable bool
 	ui.DynamicOn(live(func() string {
-		view, _ := d.bindingSnapshot(p, lib)
+		view, readable = d.bindingSnapshot(p, lib)
 		return fmt.Sprintf("%+v", view)
 	}), func(string) {
-		if view, ok := d.bindingSnapshot(p, lib); ok {
+		if readable {
 			d.bindingEditorBody(lib, view)
 		}
 	})

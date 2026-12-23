@@ -232,7 +232,7 @@ const copiedFor = 1500 * time.Millisecond
 // tokens and cost of a reply, and the button on the side the message is aligned to.
 func agentMessageFooter(colors agentPalette, message *agentchat.Message) {
 	when := func() {
-		if text := replyFooterText(message, formatVersionTime(message.At, time.Now())); text != "" {
+		if text := replyFooterText(message, dateAndClock(message.At, time.Now())); text != "" {
 			components.Text(text).Style(style.FontSize(12), style.TextColor(colors.muted), style.SingleLine(true))
 		}
 	}

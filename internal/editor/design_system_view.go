@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"maps"
 	"slices"
+	"sync"
 
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
@@ -168,9 +169,9 @@ func (d *systemDocumentDialog) lookPicker(busy func() bool) {
 	components.Text("Start from")
 	choices := append([]string{""}, lookNames()...)
 	ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
-		for start := 0; start < len(choices); start += 4 {
+		for row := range slices.Chunk(choices, 4) {
 			ui.Row().Style(s.Gap(8)).Children(func() {
-				for _, name := range choices[start:min(start+4, len(choices))] {
+				for _, name := range row {
 					d.lookTile(name, busy)
 				}
 			})
@@ -206,7 +207,7 @@ func (d *systemDocumentDialog) lookTile(name string, busy func() bool) {
 	tile.Children(func() {
 		ui.Column().Style(s.Gap(6), s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(126), s.Height(80), s.Radius(4), s.Background(p.raised), s.Overflow(s.Clip), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				if thumb := lookThumbnail(name); thumb != nil {
+				if thumb := lookThumbnails()[name]; thumb != nil {
 					ui.Image(thumb).Style(s.Width(126), s.Height(80))
 				} else {
 					components.Icon(lucide.Plus()).Style(s.Width(20), s.Height(20), s.TextColor(p.tertiary))
@@ -225,21 +226,16 @@ func lookNames() []string {
 	return names
 }
 
-var lookThumbnails = map[string]*ui.Bitmap{}
-
-// lookThumbnail decodes a look's thumbnail once; nil for the empty choice.
-func lookThumbnail(name string) *ui.Bitmap {
-	look, ok := looks.Lookup(name)
-	if !ok {
-		return nil
+// lookThumbnails are the starter looks' thumbnails by name, decoded once:
+// the picker shows them all together.
+var lookThumbnails = sync.OnceValue(func() map[string]*ui.Bitmap {
+	thumbnails := map[string]*ui.Bitmap{}
+	for _, look := range looks.All() {
+		img, err := png.Decode(bytes.NewReader(look.Thumbnail()))
+		if err != nil {
+			panic(fmt.Sprintf("starter look %s: thumbnail: %v", look.Name, err))
+		}
+		thumbnails[look.Name] = ui.NewBitmap(img)
 	}
-	if bitmap, ok := lookThumbnails[name]; ok {
-		return bitmap
-	}
-	img, err := png.Decode(bytes.NewReader(look.Thumbnail()))
-	if err != nil {
-		panic(fmt.Sprintf("starter look %s: thumbnail: %v", name, err))
-	}
-	lookThumbnails[name] = ui.NewBitmap(img)
-	return lookThumbnails[name]
-}
+	return thumbnails
+})
