@@ -11,10 +11,6 @@ import (
 	"strings"
 )
 
-func missingDependencies(d *ble.Document, roots []*ble.Expanded, c *render.ImageCache) []string {
-	return missingFiles(d, dependenciesOf(d, roots), c)
-}
-
 // dependency is a file a design loads: a script's, or an image fill's, with
 // the error resolving its URL, if any.
 type dependency struct {
@@ -85,7 +81,7 @@ func missingFiles(d *ble.Document, deps []dependency, c *render.ImageCache) []st
 	return out
 }
 
-// missingDependencies is missingDependencies for the canvas's design. The
+// missingDependencies are the files the canvas's design cannot load. The
 // files it loads are listed again only when the layout changes; whether they
 // are there is checked on every call.
 func (s *canvas) missingDependencies() []string {

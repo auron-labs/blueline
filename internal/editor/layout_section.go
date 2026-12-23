@@ -60,7 +60,7 @@ func (a *editorApp) positionFields(e *ble.Expanded) {
 				a.numField(e, "x", "X", -1e6, 1e6)
 				a.numField(e, "y", "Y", -1e6, 1e6)
 			}
-			a.fieldWith(e, "rotation", "Rotation", "number", numberOptions{Icon: lucide.RotateCw, Lo: -360, Hi: 360}, cellTrailing{})
+			a.fieldWith(e, "rotation", "Rotation", "number", numberOptions{Icon: lucide.RotateCw, Lo: -360, Hi: 360}, nil)
 		})
 		if st.flow {
 			components.Text("Placed by the "+st.parent+" frame's auto layout.").Style(style.FontSize(12), style.TextColor(appPalette().muted), style.Width(style.Fill))
@@ -114,9 +114,9 @@ func layoutCell(key, label string, value func() string) {
 // fills the space layout gives it shows that size, which cannot be typed.
 func (a *editorApp) sizeField(e *ble.Expanded, property, label string, flow bool) {
 	s := a.cv
-	var mode cellTrailing
+	var mode func()
 	if options := sizingOptions(e.Node, property, flow); len(options) > 1 {
-		mode = cellTrailing{build: func() { a.sizingSelect(e, property, label, options) }}
+		mode = func() { a.sizingSelect(e, property, label, options) }
 	}
 	if sizingMode(e.Node, property) != sizeFill {
 		a.fieldWith(e, property, label, "number", numberOptions{Hi: 1e6}, mode)
@@ -126,7 +126,7 @@ func (a *editorApp) sizeField(e *ble.Expanded, property, label string, flow bool
 	cell.Children(func() {
 		cellLabel(label)
 		ui.Text(live(func() string { return formatNumber(s.layoutNumber(a.fresh(e), property)) })).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true)).Label(label + " set by layout")
-		mode.build()
+		mode()
 	})
 }
 
@@ -269,7 +269,7 @@ func (a *editorApp) alignGrid(e *ble.Expanded, vertical bool) {
 // gapField is the space between children, and whether they are packed or spread.
 func (a *editorApp) gapField(e *ble.Expanded) {
 	s := a.cv
-	a.fieldWith(e, "gap", "Gap", "number", numberOptions{Hi: 400}, cellTrailing{build: func() {
+	a.fieldWith(e, "gap", "Gap", "number", numberOptions{Hi: 400}, func() {
 		names := make([]string, len(spreads))
 		for i, spread := range spreads {
 			names[i] = spread.name
@@ -293,14 +293,14 @@ func (a *editorApp) gapField(e *ble.Expanded) {
 			a.showError(s.editProps("Set Justify", e, func() { s.setProp(e, "justifyContent", value) }))
 		})
 		cellChoice(current, names, "Spacing")
-	}})
+	})
 }
 
 // paddingField is the padding: one value for all sides, or the choice to set
 // each side below.
 func (a *editorApp) paddingField(e *ble.Expanded, sides bool) {
 	s := a.cv
-	mode := cellTrailing{build: func() {
+	mode := func() {
 		current := "All"
 		if sides {
 			current = "Sides"
@@ -320,7 +320,7 @@ func (a *editorApp) paddingField(e *ble.Expanded, sides bool) {
 			changed()
 		})
 		cellChoice(choice, []string{"All", "Sides"}, "Padding sides")
-	}}
+	}
 	if !sides {
 		a.fieldWith(e, "padding", "Padding", "number", numberOptions{Hi: 400}, mode)
 		return
@@ -329,7 +329,7 @@ func (a *editorApp) paddingField(e *ble.Expanded, sides bool) {
 	cell.Children(func() {
 		cellLabel("Padding")
 		ui.Spacer().Style(style.Grow(1))
-		mode.build()
+		mode()
 	})
 }
 

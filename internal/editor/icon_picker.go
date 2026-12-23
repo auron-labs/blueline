@@ -19,6 +19,10 @@ import (
 // iconPickerLimit caps the matches drawn, so a broad query stays cheap.
 const iconPickerLimit = 48
 
+// iconSearchTimeout is how long a search waits on Iconify before it shows
+// that it failed.
+const iconSearchTimeout = 10 * time.Second
+
 // iconSearch is the picker's latest search; key is the set and query it is for.
 type iconSearch struct {
 	key     string
@@ -115,7 +119,7 @@ func (a *editorApp) searchIcons(library, query string) {
 	cv := a.cv
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.searchIcons", "editor")
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), iconSearchTimeout)
 		defer cancel()
 		names, err := icons.SearchIconify(ctx, library, query, iconPickerLimit)
 		cv.runOnMain(func() {
@@ -128,14 +132,7 @@ func (a *editorApp) searchIcons(library, query string) {
 				full[i] = library + ":" + n
 			}
 			fetch, arrived := cv.IconifyNamesLoad(full)
-			if fetch == nil {
-				return
-			}
-			go func() {
-				defer errorreport.RecoverAndRepanicWithTags("editorApp.searchIcons", "editor")
-				fetch()
-				cv.runOnMain(arrived)
-			}()
+			cv.fetchInBackground("editorApp.searchIcons", fetch, arrived)
 		})
 	}()
 }

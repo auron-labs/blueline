@@ -1645,7 +1645,7 @@ func (a *editorApp) importMenu(m *ui.Menu) {
 			}()
 		})
 	}
-	pick("Import image…", imagestore.Extensions(), s.ImportImageFile)
+	pick("Import image…", imagestore.Extensions, s.ImportImageFile)
 	pick("Import SVG…", []string{"svg"}, s.ImportSVGFile)
 }
 

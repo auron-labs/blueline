@@ -150,8 +150,9 @@ func (a *editorApp) linkable(kind, self string) []string {
 	return slices.DeleteFunc(tokenReferences(a.cv.Doc, kind), func(ref string) bool { return ref == "$"+self })
 }
 
-// tokenVaries is whether the token's value differs between modes.
-func (a *editorApp) tokenVaries(name string) bool {
+// ownValueVaries is whether the token's own value differs between modes, as a
+// value set per mode does; an alias to a token that varies does not.
+func (a *editorApp) ownValueVaries(name string) bool {
 	d := a.cv.Doc
 	selections := ble.ThemeSelections(ble.Theme{}, d.Themes)
 	first, _ := d.VariableValue(name, selections[0])
@@ -170,11 +171,7 @@ func (a *editorApp) tokenField(name string, theme ble.Theme) valueField {
 	if len(theme) == 0 {
 		shown = a.catalogueTheme()
 	} else {
-		var suffix strings.Builder
-		for _, axis := range slices.Sorted(maps.Keys(theme)) {
-			suffix.WriteString("/" + axis + "=" + theme[axis])
-		}
-		key, label = key+suffix.String(), label+" "+themeLabel(theme)
+		key, label = key+themeKey(theme), label+" "+themeLabel(theme)
 	}
 	set := func(value any) error {
 		if len(theme) > 0 {
@@ -218,7 +215,7 @@ func (a *editorApp) tokenInspector(name string) {
 	sel := catalogueSelection{kindToken, name}
 	kind := a.cv.Doc.Variables[name].Type
 	modes := a.cv.Doc.Themes[a.catalogueMatrixAxis()]
-	byMode := len(modes) > 0 && (kind == "color" || a.catalogue.inspector.byMode || a.tokenVaries(name))
+	byMode := len(modes) > 0 && (kind == "color" || a.catalogue.inspector.byMode || a.ownValueVaries(name))
 	remove := func() { a.requestTokenRemoval(name) }
 	icon := func() {
 		if kind == "color" {
@@ -302,7 +299,7 @@ func (a *editorApp) styleField(name string, field ble.CatalogueTextField) valueF
 		resolve: func(value any) (any, error) { return a.cv.Doc.Eval(value, theme) },
 		set: func(value any) error {
 			// A value that differs between modes changes in the previewed one only.
-			if ownBound() && a.tokenVaries(own) {
+			if ownBound() && a.ownValueVaries(own) {
 				return a.catalogueEdit("Set token value", key, func(d *ble.Document) error {
 					if err := d.SetVariableThemeValue(own, theme, value); err != nil {
 						return err
@@ -377,7 +374,7 @@ func (a *editorApp) textStyleInspector(name string) {
 		// The specimen is made again when a property is bound to another token.
 		ui.DynamicOn(live(func() string { return fmt.Sprint(a.cv.Doc.DesignSystem().TextStyles[name].Properties) }), func(string) {
 			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Radius(6), s.BorderWidth(1), s.BorderColor(p.border), s.Overflow(s.Clip)).Children(func() {
-				a.nativeCataloguePreview("Selected text specimen", textSpecimen(a.cv.Doc.DesignSystem().TextStyles[name]), 72)
+				a.cataloguePreviewBox("Selected text specimen", textSpecimen(a.cv.Doc.DesignSystem().TextStyles[name]), fitArtwork).Style(s.Height(72))
 			})
 		})
 		inspectorBlock("Font", func() {
@@ -445,7 +442,7 @@ func (a *editorApp) componentInspector(id string) {
 		m.Item("Edit in Canvas").OnClick(act(edit))
 	}, func() {
 		ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Radius(6), s.BorderWidth(1), s.BorderColor(p.border), s.Overflow(s.Clip)).Children(func() {
-			a.nativeCataloguePreview("Selected component preview", componentArtwork(id), 146)
+			a.cataloguePreviewBox("Selected component preview", componentArtwork(id), fitArtwork).Style(s.Height(146))
 		})
 		ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			components.Button("Edit in Canvas", components.ButtonPrimary).Style(s.Height(28)).OnClick(edit)

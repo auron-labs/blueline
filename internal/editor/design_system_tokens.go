@@ -116,9 +116,9 @@ func (a *editorApp) addingToken(colors bool) *tokenNaming {
 }
 
 func (a *editorApp) catalogueTokens(colors bool) {
-	title, description := "Spacing and shape", "Numbers shared by every design. Tiles show radius; bars show spacing at 4× scale."
+	title, description := sectionSpacing, "Numbers shared by every design. Tiles show radius; bars show spacing at 4× scale."
 	if colors {
-		title, description = "Colours", "Each mode side by side. Linked values show the colour they resolve to."
+		title, description = sectionColours, "Each mode side by side. Linked values show the colour they resolve to."
 	}
 	a.catalogueHeading(title, description, func() {
 		ui.Row().Style(s.Gap(12), s.Align(s.End), s.Wrap(true)).Children(func() {
@@ -184,7 +184,7 @@ func (a *editorApp) startTokenRename(name string) {
 }
 
 func validTokenName(name string) error {
-	if name == "" || strings.ContainsAny(name, "$:") {
+	if !ble.ValidTokenName(name) {
 		return errors.New("use a nonempty local token name without $ or : characters")
 	}
 	return nil
@@ -537,9 +537,10 @@ func (a *editorApp) isTile(name string) bool {
 	return variable != nil && variable.Type == "number" && isRadiusToken(source)
 }
 
-// modesDiffer is whether the token resolves differently between the listed
-// modes.
-func (a *editorApp) modesDiffer(name string) bool {
+// resolvesPerMode is whether what the token resolves to differs between the
+// modes the tables list: an alias of a token that varies does, though its own
+// value is the same in each (see ownValueVaries).
+func (a *editorApp) resolvesPerMode(name string) bool {
 	_, themes := a.matrixThemes()
 	first, _ := a.cv.Doc.Eval("$"+name, themes[0])
 	return slices.ContainsFunc(themes[1:], func(theme ble.Theme) bool {
@@ -553,7 +554,7 @@ func (a *editorApp) wideValues() bool {
 	return slices.ContainsFunc(a.tokenNames(false), func(name string) bool {
 		variable := a.cv.Doc.Variables[name]
 		_, linked := ble.VarName(variable.Value)
-		return variable.Type != "number" || linked || a.modesDiffer(name)
+		return variable.Type != "number" || linked || a.resolvesPerMode(name)
 	})
 }
 
@@ -561,7 +562,7 @@ func (a *editorApp) wideValues() bool {
 // mode's under its name.
 func (a *editorApp) tokenModeValues(name string) {
 	source := a.shownToken(name)
-	differs := func() bool { return a.cv.Doc.Variables[source] != nil && a.modesDiffer(source) }
+	differs := func() bool { return a.cv.Doc.Variables[source] != nil && a.resolvesPerMode(source) }
 	ui.DynamicOn(live(differs), func(differs bool) {
 		modes, themes := a.matrixThemes()
 		if !differs {
@@ -671,7 +672,7 @@ func (a *editorApp) radiusTile(name string) {
 			ui.Row().Style(s.Width(s.Fill), s.Height(88), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				ui.Box().Style(s.Width(56), s.Height(56), s.Radius(radius), s.BorderWidth(1), s.BorderColor(p.strong), s.Background(p.raised))
 			})
-			differs := func() bool { return name != "" && a.modesDiffer(name) }
+			differs := func() bool { return name != "" && a.resolvesPerMode(name) }
 			ui.DynamicOn(live(differs), func(differs bool) {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {

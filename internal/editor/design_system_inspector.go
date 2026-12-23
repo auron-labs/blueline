@@ -50,7 +50,7 @@ func (a *editorApp) selectItem(kind catalogueKind, name string) {
 		a.catalogue.naming = nil
 	}
 	a.catalogue.selected = catalogueSelection{kind, name}
-	a.catalogue.inspector = inspectorState{byMode: kind == kindToken && a.tokenVaries(name)}
+	a.catalogue.inspector = inspectorState{byMode: kind == kindToken && a.ownValueVaries(name)}
 }
 
 // selection is what the inspector edits: the selected item while the system
@@ -99,7 +99,7 @@ func (a *editorApp) inspectorKey() string {
 	case kindSystem:
 		b.WriteString(a.systemPath())
 	case kindToken:
-		fmt.Fprintf(&b, "%s|%s|%t|%q", d.Variables[sel.name].Type, d.DesignSystem().Tokens[sel.name].Unit, a.tokenVaries(sel.name), a.groupNames(sel))
+		fmt.Fprintf(&b, "%s|%s|%t|%q", d.Variables[sel.name].Type, d.DesignSystem().Tokens[sel.name].Unit, a.ownValueVaries(sel.name), a.groupNames(sel))
 	case kindTextStyle, kindComponent:
 		fmt.Fprintf(&b, "%q", a.groupNames(sel))
 	}

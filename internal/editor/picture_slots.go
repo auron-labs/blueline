@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/imagestore"
+	"errors"
 	"path/filepath"
 	"strings"
 
@@ -52,12 +53,14 @@ func (a *editorApp) dropImage(path string, x, y int) {
 func (a *editorApp) choosePicture(path string) {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.choosePicture", "editor")
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Choose picture", Filters: []mygo.FileFilter{{Name: "Images", Extensions: imagestore.Extensions()}}})
-		if err != nil || len(paths) == 0 {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Choose picture", Filters: []mygo.FileFilter{{Name: "Images", Extensions: imagestore.Extensions}}})
+		if errors.Is(err, mygo.ErrCanceled) || err == nil && len(paths) == 0 {
 			return
 		}
 		update(a.win, func() {
-			if e := a.cv.FindPath(path); e != nil {
+			if err != nil {
+				a.showError(err)
+			} else if e := a.cv.FindPath(path); e != nil {
 				a.showError(a.cv.fillPictureSlot(e, paths[0]))
 			}
 		})

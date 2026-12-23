@@ -378,7 +378,7 @@ func (a *editorApp) imageDetail(e *ble.Expanded, key string, value func() any, i
 	components.Button("Choose image…", components.ButtonSecondary).Style(style.Width(style.Fill)).OnClick(func() {
 		go func() {
 			defer errorreport.RecoverAndRepanicWithTags("editorApp.imageDetail", "editor")
-			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Choose image", Filters: []mygo.FileFilter{{Name: "Images", Extensions: imagestore.Extensions()}}})
+			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Choose image", Filters: []mygo.FileFilter{{Name: "Images", Extensions: imagestore.Extensions}}})
 			if err != nil || len(paths) == 0 {
 				return
 			}

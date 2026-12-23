@@ -71,7 +71,9 @@ func TestSessionListsMissingFontsPerMode(t *testing.T) {
 		t.Errorf("dark: got %+v want %+v", s.MissingFonts(), want)
 	}
 
-	s.selectNodes([]string{"literal", "again"})
+	if err := s.SelectByID([]string{"literal", "again"}); err != nil {
+		t.Fatal(err)
+	}
 	if !slices.Equal(s.Sel, []string{"literal", "again"}) {
 		t.Errorf("selected %v", s.Sel)
 	}

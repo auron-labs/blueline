@@ -32,14 +32,14 @@ const Dir = "assets"
 // ErrNotImage is data that is not a bitmap the store takes.
 var ErrNotImage = errors.New("not a PNG, JPEG, GIF, WebP or BMP image")
 
-// Extensions are the file extensions, without the dot, of the formats the
-// store takes, for choosing and importing image files.
-func Extensions() []string { return []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"} }
+// Extensions are the file extensions of the formats the store takes, for
+// choosing image files.
+var Extensions = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}
 
 // IsImageFile reports whether path names a file in a format the store takes,
 // by its extension.
 func IsImageFile(path string) bool {
-	return slices.Contains(Extensions(), strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."))
+	return slices.Contains(Extensions, strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."))
 }
 
 // NamePattern matches the name of a stored image: the SHA-256 of its bytes

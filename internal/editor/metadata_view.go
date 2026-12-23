@@ -57,7 +57,8 @@ func (a *editorApp) metadataSection() {
 			meta := s.Doc.Metadata()
 			for _, key := range slices.Sorted(maps.Keys(meta)) {
 				ui.Row().Key("metadata-"+key).Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Start)).Children(func() {
-					a.editCatalogueField("metadata-value-"+key, key, meta[key], false, false, func(value string) error {
+					current := meta[key]
+					a.catalogueField("metadata-value-"+key, key, func() string { return current }, false, commitOnChange, func(value string) error {
 						return s.WS.SetMetadata(key, value)
 					})
 					components.IconButton(lucide.X(), "Remove "+key, components.IconButtonCompact).OnClick(func() {

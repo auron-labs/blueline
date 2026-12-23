@@ -72,7 +72,7 @@ func (a *editorApp) designSystemView() {
 		a.catalogue.initialized = true
 	}
 	if a.catalogue.section == "" {
-		a.catalogue.section = "Overview"
+		a.catalogue.section = sectionOverview
 	}
 	ui.Show(live(func() bool { return a.catalogue.agentOpen }), a.catalogueAgent)
 	ui.Column().Key("catalogue-main").Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
@@ -138,7 +138,7 @@ func (a *editorApp) catalogueTabs() {
 				tab.OnClick(func() { a.showSection(name) })
 				tab.Children(func() {
 					ui.Text(name)
-					if name != "Overview" {
+					if name != sectionOverview {
 						ui.Text(live(func() string { return strconv.Itoa(len(a.catalogueMatches(name))) })).Style(s.FontSize(12), s.FontWeight(400), s.TextColor(p.tertiary))
 					}
 				})
@@ -185,23 +185,23 @@ func (a *editorApp) catalogueMatches(section string) []catalogueMatch {
 	system := a.cv.Doc.DesignSystem()
 	var out []catalogueMatch
 	switch section {
-	case "Overview":
+	case sectionOverview:
 		if a.matches(system.Title, system.Overview, section) {
 			out = append(out, catalogueMatch{system.Title, a.matchingLine(system.Overview)})
 		}
-	case "Colours", "Spacing and shape":
-		for _, name := range a.tokenNames(section == "Colours") {
+	case sectionColours, sectionSpacing:
+		for _, name := range a.tokenNames(section == sectionColours) {
 			out = append(out, catalogueMatch{name, system.Tokens[name].Description})
 		}
-	case "Typography":
+	case sectionTypography:
 		for _, name := range a.textStyleNames() {
 			out = append(out, catalogueMatch{name, system.TextStyles[name].Description})
 		}
-	case "Components":
+	case sectionComponents:
 		for _, id := range a.componentIDs() {
 			out = append(out, catalogueMatch{id, system.Components[id].Description})
 		}
-	case "Contract":
+	case sectionContract:
 		for _, token := range a.contractTokens() {
 			out = append(out, catalogueMatch{token.Name, token.Description})
 		}
@@ -260,11 +260,11 @@ func (a *editorApp) catalogueResult(section string, match catalogueMatch) {
 	row.OnClick(func() {
 		a.showSection(section)
 		switch section {
-		case "Colours", "Spacing and shape":
+		case sectionColours, sectionSpacing:
 			a.selectItem(kindToken, match.name)
-		case "Typography":
+		case sectionTypography:
 			a.selectItem(kindTextStyle, match.name)
-		case "Components":
+		case sectionComponents:
 			a.selectItem(kindComponent, match.name)
 		}
 	})

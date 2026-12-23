@@ -10,6 +10,7 @@ import (
 	"blueline/internal/projects"
 	"blueline/internal/textfmt"
 	"blueline/internal/toolhost"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -80,16 +81,28 @@ func (a *editorApp) requestTokenRename(from, to string) error {
 	if len(uses) == 0 {
 		return a.renameToken(from, to, false)
 	}
-	a.catalogue.prompt = &consumerPrompt{
-		title:  "Rename $" + from + " to $" + to + "?",
-		detail: "Used in " + useSummary(uses) + ".",
-		note:   "Other designs keep working through the old name.",
-		choices: []promptChoice{
-			{"Rename in " + textfmt.Count(len(uses), "design", "designs") + " too", func() { _ = a.renameToken(from, to, true) }},
-			{"Only in this system", func() { _ = a.renameToken(from, to, false) }},
-		},
-	}
+	a.catalogue.prompt = renamePrompt("Rename $"+from+" to $"+to+"?", "Used in "+useSummary(uses)+".", "Other designs keep working through the old name.", len(uses), func(inConsumers bool) error {
+		return a.renameToken(from, to, inConsumers)
+	})
 	return nil
+}
+
+// renamePrompt asks whether a rename in the system is to reach the designs
+// that use the name too.
+func renamePrompt(title, detail, note string, designs int, rename func(inConsumers bool) error) *consumerPrompt {
+	return &consumerPrompt{title: title, detail: detail, note: note, choices: []promptChoice{
+		{"Rename in " + textfmt.Count(designs, "design", "designs") + " too", func() { _ = rename(true) }},
+		{"Only in this system", func() { _ = rename(false) }},
+	}}
+}
+
+// opReason is why a design-system operation failed, without the operation's
+// place in the list, which the message about it names itself.
+func opReason(err error) string {
+	if opErr, ok := errors.AsType[*ble.SystemOpError](err); ok {
+		return opErr.Err.Error()
+	}
+	return err.Error()
 }
 
 // renameToken renames the token in this system and, when inConsumers is set,
@@ -139,8 +152,7 @@ func (a *editorApp) requestTokenRemoval(name string) {
 func (a *editorApp) removeToken(name string) {
 	err := a.editSystem("Remove token", "", ble.SystemOp{Op: "removeToken", Name: name})
 	if err != nil {
-		message := strings.TrimPrefix(err.Error(), "operations[0] (removeToken): ")
-		a.catalogue.prompt = &consumerPrompt{message: "Cannot remove $" + name + ": " + message, failed: true}
+		a.catalogue.prompt = &consumerPrompt{message: "Cannot remove $" + name + ": " + opReason(err), failed: true}
 		return
 	}
 	a.catalogue.prompt = nil

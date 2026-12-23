@@ -145,7 +145,8 @@ func (a *editorApp) assetsSystemRow() {
 	}
 	ui.DynamicOn(live(func() rowKey {
 		k := rowKey{linked: "", failures: strings.Join(a.systemFailures(), "\n")}
-		k.linked, k.action, k.status, k.saved = a.designSystemStatus()
+		st := a.designSystemStatus()
+		k.linked, k.action, k.status, k.saved = st.linked, st.action, st.status, st.saved
 		if system := a.cv.Doc.DesignSystem(); system != nil {
 			k.system, k.title = true, system.Title
 		}

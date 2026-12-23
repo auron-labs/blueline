@@ -25,7 +25,7 @@ func HarnessLayers(fixtures string) (view func(), cleanup func(), err error) {
 	doc.AddChild(detail, ble.NewNode("resume-card", "rectangle", map[string]any{"name": "Resume card", "x": 8., "y": 8., "width": 80., "height": 40., "fill": "#f4f0fa"}))
 	doc.AddChild(detail, ble.NewNode("note-spacing", "rectangle", map[string]any{"name": "Note: spacing", "x": 100., "y": 8., "width": 80., "height": 40., "enabled": false}))
 	a.cv.InvalidateLayout()
-	a.cv.selectNodes([]string{"resume-card"})
+	_ = a.cv.SelectByID([]string{"resume-card"})
 	return inWindow(a.view), cleanup, nil
 }
 
@@ -39,7 +39,7 @@ func HarnessComments(composing bool) func(fixtures string) (view func(), cleanup
 			return nil, nil, err
 		}
 		cv := a.cv
-		cv.selectNodes([]string{"body-copy"})
+		_ = cv.SelectByID([]string{"body-copy"})
 		var firstErr error
 		add := func(author string, text, node string) ble.Comment {
 			c, err := cv.WS.AddComment(author, text, node, nil)

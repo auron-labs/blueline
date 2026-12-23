@@ -23,11 +23,11 @@ func HarnessInspector(state string) func(fixtures string) (view func(), cleanup 
 		}
 		switch state {
 		case "design":
-			a.cv.selectNodes([]string{"screen"})
+			_ = a.cv.SelectByID([]string{"screen"})
 		case "instance":
 			seedInstance(a.cv.Doc)
 			a.cv.InvalidateLayout()
-			a.cv.selectNodes([]string{"list-instance"})
+			_ = a.cv.SelectByID([]string{"list-instance"})
 		case "issues":
 			seedCheckFindings(a.cv.Doc)
 			a.cv.InvalidateLayout()

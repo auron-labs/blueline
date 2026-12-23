@@ -43,36 +43,20 @@ func (s *canvas) isOriginSlot(e *ble.Expanded) bool {
 	return ok
 }
 
-func (s *canvas) makeSlot() {
-	var frames []*ble.Expanded
-	for _, e := range s.SelectionNodes() {
-		if s.canMakeSlot(e) {
-			frames = append(frames, e)
-		}
-	}
-	if len(frames) == 0 {
-		return
-	}
-	s.showError(s.WS.EditSimple("Make slot", func(*ble.Document) {
-		for _, e := range frames {
-			e.Node.Set("slot", []any{})
-		}
-	}))
-}
+func (s *canvas) makeSlot() { s.setSlots("Make slot", s.canMakeSlot, []any{}) }
 
-func (s *canvas) removeSlot() {
-	var frames []*ble.Expanded
-	for _, e := range s.SelectionNodes() {
-		if s.isOriginSlot(e) {
-			frames = append(frames, e)
-		}
-	}
+func (s *canvas) removeSlot() { s.setSlots("Remove slot", s.isOriginSlot, nil) }
+
+// setSlots sets the slot of every selected frame that takes the change; nil
+// removes it.
+func (s *canvas) setSlots(label string, takes func(*ble.Expanded) bool, slot any) {
+	frames := slices.DeleteFunc(s.SelectionNodes(), func(e *ble.Expanded) bool { return !takes(e) })
 	if len(frames) == 0 {
 		return
 	}
-	s.showError(s.WS.EditSimple("Remove slot", func(*ble.Document) {
+	s.showError(s.WS.EditSimple(label, func(*ble.Document) {
 		for _, e := range frames {
-			e.Node.Set("slot", nil)
+			e.Node.Set("slot", slot)
 		}
 	}))
 }
