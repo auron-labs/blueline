@@ -1,10 +1,10 @@
 package editor
 
 import (
-	"blueline/internal/testsupport/benchdoc"
 	"blueline/internal/ble"
 	"blueline/internal/render"
 	"blueline/internal/session"
+	"blueline/internal/testsupport/benchdoc"
 	"os"
 	"path/filepath"
 	"strings"

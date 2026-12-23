@@ -1,8 +1,8 @@
 package session
 
 import (
-	"blueline/internal/testsupport/benchdoc"
 	"blueline/internal/ble"
+	"blueline/internal/testsupport/benchdoc"
 	"os"
 	"path/filepath"
 	"reflect"
