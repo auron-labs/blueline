@@ -9,6 +9,7 @@ import (
 	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/webfetch"
 	"context"
 	"errors"
 	"fmt"
@@ -24,9 +25,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/auron-labs/mygo/framework/httpclient"
 	"github.com/auron-labs/mygo/framework/logging"
-	"github.com/go-resty/resty/v2"
 	"golang.org/x/image/font/sfnt"
 )
 
@@ -395,37 +394,12 @@ func parseFontCSS(css string) map[fontFace]string {
 	return sources
 }
 
-// errTooLarge is a response body over its limit.
-var errTooLarge = errors.New("response too large")
-
-// httpGet returns the body of a successful response of at most limit bytes.
-// An unsuccessful status is an *httpclient.ResponseError.
-func httpGet(ctx context.Context, operation, rawURL string, limit int, header map[string]string) ([]byte, error) {
-	resp, err := webClient.Request(ctx, operation).SetHeaders(header).SetResponseBodyLimit(limit).Get(rawURL)
-	if errors.Is(err, resty.ErrResponseBodyTooLarge) {
-		return nil, fmt.Errorf("%s: %w", rawURL, errTooLarge)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", rawURL, err)
-	}
-	return resp.Body(), nil
-}
-
-// fontGet is httpGet for Google Fonts, where 400 and 404 mean it does not
+// fontGet fetches from Google Fonts, where 400 and 404 mean it does not
 // have what was asked for.
 func fontGet(ctx context.Context, operation, rawURL string, limit int) ([]byte, error) {
-	data, err := httpGet(ctx, operation, rawURL, limit, fontHeader)
-	if status := new(httpclient.ResponseError); errors.As(err, &status) && (status.StatusCode == http.StatusBadRequest || status.StatusCode == http.StatusNotFound) {
+	resp, err := webfetch.Get(ctx, operation, rawURL, limit, fontHeader)
+	if status := webfetch.Status(err); status == http.StatusBadRequest || status == http.StatusNotFound {
 		return nil, errFontNotServed
 	}
-	return data, err
+	return resp.Body, err
 }
-
-// webClient fetches fonts and imported images.
-var webClient = func() *httpclient.Client {
-	client, err := httpclient.New(httpclient.Options{})
-	if err != nil {
-		panic(err) // only invalid options fail
-	}
-	return client
-}()

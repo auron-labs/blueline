@@ -1,7 +1,7 @@
 package toolhost
 
 import (
-	"blueline/internal/session"
+	"blueline/internal/icons"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -22,9 +22,9 @@ func TestHeadlessExecutePreloadsIconifyForCheckAndScreenshot(t *testing.T) {
 		fmt.Fprint(w, toolhostIconifySVG)
 	}))
 	defer server.Close()
-	prev := session.IconifyAPI
-	session.IconifyAPI = server.URL
-	defer func() { session.IconifyAPI = prev }()
+	prev := icons.IconifyAPI
+	icons.IconifyAPI = server.URL
+	defer func() { icons.IconifyAPI = prev }()
 
 	call, _, h := headlessFixture(t)
 	created, text := call("create_design", map[string]any{"name": "Icons"})

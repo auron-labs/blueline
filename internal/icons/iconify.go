@@ -1,7 +1,8 @@
 package icons
 
-// iconify.go holds the Iconify artwork the session has loaded. Parsing and
-// lookup here are synchronous and network-free; fetching lives in internal/session.
+// iconify.go holds the Iconify artwork in memory and the state of each icon's
+// load. Parsing and lookup are synchronous and network-free; iconify_fetch.go
+// loads artwork.
 
 import (
 	"blueline/internal/rgba"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -59,6 +61,7 @@ type iconifyEntry struct {
 	state   IconifyState
 	problem string
 	artwork *iconifyArtwork
+	at      time.Time // when a failed load failed
 }
 
 var iconifyCache = struct {
@@ -97,49 +100,37 @@ func ParseIconifyName(name string) (string, bool) {
 	return prefix + ":" + icon, true
 }
 
-// IconifyStatus returns the state of a resolved Iconify icon.
-func (r Ref) IconifyStatus() IconifyStatus { return IconifyStatusOf(r.name) }
-
-// IconifyStatusOf returns the state of an icon name, which must already be valid.
+// IconifyStatusOf returns the state of a valid icon name.
 func IconifyStatusOf(name string) IconifyStatus {
-	if _, ok := ParseIconifyName(name); !ok {
-		return IconifyStatus{State: IconifyFailed, Problem: "invalid Iconify icon name"}
-	}
-	iconifyCache.RLock()
-	defer iconifyCache.RUnlock()
-	entry, ok := iconifyCache.entries[name]
-	if !ok {
-		return IconifyStatus{State: IconifyUnloaded}
-	}
+	entry := iconifyEntryOf(name)
 	return IconifyStatus{State: entry.state, Problem: entry.problem}
 }
 
-// StartIconifyLoad marks a valid icon as loading unless it is already ready.
-func StartIconifyLoad(name string) {
-	if _, ok := ParseIconifyName(name); !ok {
-		return
-	}
+func iconifyEntryOf(name string) iconifyEntry {
+	iconifyCache.RLock()
+	defer iconifyCache.RUnlock()
+	return iconifyCache.entries[name]
+}
+
+// startIconifyLoad marks an icon as loading unless it is already ready.
+func startIconifyLoad(name string) {
 	iconifyCache.Lock()
 	defer iconifyCache.Unlock()
-	entry := iconifyCache.entries[name]
-	if entry.state == IconifyReady {
+	if iconifyCache.entries[name].state == IconifyReady {
 		return
 	}
 	iconifyCache.entries[name] = iconifyEntry{state: IconifyLoading}
 }
 
-// FailIconifyLoad records a load failure; missing means the API has no such
+// failIconifyLoad records a load failure; missing means the API has no such
 // icon, and then problem suggests similar names, if any.
-func FailIconifyLoad(name, problem string, missing bool) {
-	if _, ok := ParseIconifyName(name); !ok {
-		return
-	}
+func failIconifyLoad(name, problem string, missing bool) {
 	state := IconifyFailed
 	if missing {
 		state = IconifyMissing
 	}
 	iconifyCache.Lock()
-	iconifyCache.entries[name] = iconifyEntry{state: state, problem: problem}
+	iconifyCache.entries[name] = iconifyEntry{state: state, problem: problem, at: time.Now()}
 	iconifyCache.Unlock()
 }
 
@@ -154,7 +145,7 @@ func StoreIconifySVG(name string, data []byte) error {
 	iconifyCache.Lock()
 	defer iconifyCache.Unlock()
 	if err != nil {
-		iconifyCache.entries[canonical] = iconifyEntry{state: IconifyFailed, problem: err.Error()}
+		iconifyCache.entries[canonical] = iconifyEntry{state: IconifyFailed, problem: err.Error(), at: time.Now()}
 		return err
 	}
 	iconifyCache.entries[canonical] = iconifyEntry{state: IconifyReady, artwork: artwork}

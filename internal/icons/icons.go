@@ -1,7 +1,7 @@
 // Package icons resolves `icon` nodes to Iconify artwork. A node's `library`
 // is an Iconify icon set prefix and its `icon` a name in that set; together
-// they are the Iconify name "library:icon". Artwork is loaded into memory by
-// the session; this package never fetches it.
+// they are the Iconify name "library:icon". LoadIconify loads artwork into
+// memory; lookup never fetches it.
 package icons
 
 import (
@@ -46,7 +46,7 @@ func Lookup(library, icon string) (*ui.SVG, string) {
 	if svg := ref.SVG(); svg != nil {
 		return svg, ""
 	}
-	return nil, iconifyProblem(ref.name, ref.IconifyStatus())
+	return nil, iconifyProblem(ref.name, IconifyStatusOf(ref.name))
 }
 
 // SVG returns the loaded artwork, or nil while it is not loaded.

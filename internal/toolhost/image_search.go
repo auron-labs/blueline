@@ -7,13 +7,12 @@ import (
 	"blueline/internal/appdata"
 	"blueline/internal/ble"
 	"blueline/internal/session"
+	"blueline/internal/webfetch"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"mime"
-	"net/http"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -29,10 +28,12 @@ import (
 var PrefImageSearch = appsettings.NewKey("imageSearch", true, nil)
 
 var (
-	openverseURL          = "https://api.openverse.org/v1/images/"
-	maxPictureBytes int64 = 10 << 20
-	pictureClient         = &http.Client{Timeout: 20 * time.Second}
+	openverseURL    = "https://api.openverse.org/v1/images/"
+	maxPictureBytes = 10 << 20
 )
+
+// pictureFetchTimeout bounds one search or picture download.
+const pictureFetchTimeout = 20 * time.Second
 
 // pictureTypes are the content types a found picture may have.
 var pictureTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true, "image/gif": true}
@@ -219,32 +220,18 @@ func downloadPicture(raw string) ([]byte, error) {
 	})
 }
 
-func getPicture(raw string, limit int64, checkType func(string) error) ([]byte, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, raw, nil)
-	if err != nil {
-		return nil, fmt.Errorf("request %s: %w", raw, err)
+func getPicture(raw string, limit int, checkType func(string) error) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), pictureFetchTimeout)
+	defer cancel()
+	resp, err := webfetch.Get(ctx, "find_image", raw, limit, map[string]string{"User-Agent": "Blueline", "Accept": "*/*"})
+	if errors.Is(err, webfetch.ErrTooLarge) {
+		return nil, fmt.Errorf("%s is larger than %d MB", raw, limit>>20)
 	}
-	req.Header.Set("User-Agent", "Blueline")
-	resp, err := pictureClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("fetch: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s: %s", raw, resp.Status)
-	}
-	if err := checkType(resp.Header.Get("Content-Type")); err != nil {
+	if err := checkType(resp.ContentType); err != nil {
 		return nil, err
 	}
-	if resp.ContentLength > limit {
-		return nil, fmt.Errorf("%s is larger than %d MB", raw, limit>>20)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", raw, err)
-	}
-	if int64(len(body)) > limit {
-		return nil, fmt.Errorf("%s is larger than %d MB", raw, limit>>20)
-	}
-	return body, nil
+	return resp.Body, nil
 }

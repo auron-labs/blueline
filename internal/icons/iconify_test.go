@@ -132,21 +132,21 @@ func TestStoreIconifySVGRejectsMalformedAndUnusableArtwork(t *testing.T) {
 
 func TestIconifyLoadStates(t *testing.T) {
 	resetIconifyEntries()
-	StartIconifyLoad("mdi:loading")
+	startIconifyLoad("mdi:loading")
 	if got := IconifyStatusOf("mdi:loading"); got.State != IconifyLoading {
 		t.Errorf("loading status = %+v", got)
 	}
 	if _, problem := Lookup("mdi", "loading"); !strings.Contains(problem, "still loading") {
 		t.Errorf("loading problem = %q", problem)
 	}
-	FailIconifyLoad("mdi:loading", "offline", false)
+	failIconifyLoad("mdi:loading", "offline", false)
 	if got := IconifyStatusOf("mdi:loading"); got.State != IconifyFailed || got.Problem != "offline" {
 		t.Errorf("failed status = %+v", got)
 	}
 	if _, problem := Lookup("mdi", "loading"); !strings.Contains(problem, "offline") {
 		t.Errorf("failed problem = %q", problem)
 	}
-	FailIconifyLoad("mdi:missing", "not found", true)
+	failIconifyLoad("mdi:missing", "not found", true)
 	if got := IconifyStatusOf("mdi:missing"); got.State != IconifyMissing {
 		t.Errorf("missing status = %+v", got)
 	}

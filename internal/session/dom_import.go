@@ -9,6 +9,7 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/rgba"
+	"blueline/internal/webfetch"
 	"bytes"
 	"cmp"
 	"context"
@@ -213,11 +214,11 @@ func fetchImage(ctx context.Context, src string) ([]byte, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, fmt.Errorf("cannot fetch %q", src)
 	}
-	data, err := httpGet(ctx, "dom_import.image", src, maxCaptureImageBytes, map[string]string{"Accept": "image/*"})
-	if errors.Is(err, errTooLarge) {
+	resp, err := webfetch.Get(ctx, "dom_import.image", src, maxCaptureImageBytes, map[string]string{"Accept": "image/*"})
+	if errors.Is(err, webfetch.ErrTooLarge) {
 		return nil, fmt.Errorf("image %s is larger than %d MB", src, maxCaptureImageBytes>>20)
 	}
-	return data, err
+	return resp.Body, err
 }
 
 // storeImages stores the captured images the project can decode and returns
