@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/imagestore"
 	"path/filepath"
 	"strings"
 
@@ -25,7 +26,7 @@ func (s *canvas) emptySlotAt(pt P) *ble.Expanded {
 // fillPictureSlot replaces a slot's fills with the image at src, stored with
 // the document. The slot keeps its art direction.
 func (s *canvas) fillPictureSlot(e *ble.Expanded, src string) error {
-	url, _, err := s.StoreImageFile(src)
+	url, _, err := imagestore.StoreFile(s.Doc.Dir(), src)
 	if err != nil {
 		return err
 	}

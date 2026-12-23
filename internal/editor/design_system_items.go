@@ -53,7 +53,8 @@ func (f valueField) color() (s.Color, bool) {
 	if err != nil || f.kind != "color" {
 		return s.Color{}, false
 	}
-	return render.ParseColor(tokenString(resolved))
+	c, err := s.ParseHex(tokenString(resolved))
+	return c, err == nil
 }
 
 // valueFieldView draws the field, with the error of a value that does not

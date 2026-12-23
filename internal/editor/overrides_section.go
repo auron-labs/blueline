@@ -108,7 +108,7 @@ func overrideSummary(spec map[string]any) string {
 func (a *editorApp) overridesSection(e *ble.Expanded) {
 	s := a.cv
 	instance := func() *ble.Node {
-		if ref, path := s.RefOwner(a.fresh(e)); path == "" {
+		if ref, path := a.fresh(e).InstanceOwner(); path == "" {
 			return ref
 		}
 		return nil

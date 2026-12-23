@@ -24,7 +24,7 @@ func exportText(t *testing.T, fill string, scale float64) *image.RGBA {
 	}
 	s := session.New(doc)
 	path := filepath.Join(t.TempDir(), "out.png")
-	if err := s.ExportImage(path, scale); err != nil {
+	if err := s.ExportFile(path, scale); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(path)

@@ -8,6 +8,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/designfile"
 	"blueline/internal/docpath"
+	"blueline/internal/imagestore"
 	"bytes"
 	"errors"
 	"fmt"
@@ -167,7 +168,7 @@ func copyStored(target, fromDir, toDir string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	if store, _, _ := strings.Cut(filepath.ToSlash(rel), "/"); store != imageStoreDirName && store != fontsDirName {
+	if store, _, _ := strings.Cut(filepath.ToSlash(rel), "/"); store != imagestore.Dir && store != fontsDirName {
 		return "", false
 	}
 	data, err := os.ReadFile(target) //nolint:gosec // G304: a file the design names in its own store

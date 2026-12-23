@@ -72,9 +72,9 @@ func TestIconPickerSearchesAndSetsTheIcon(t *testing.T) {
 		fmt.Fprint(w, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M0 0h24v24H0z"/></svg>`)
 	}))
 	t.Cleanup(server.Close)
-	prev := session.IconifyAPI
-	session.IconifyAPI = server.URL
-	t.Cleanup(func() { session.IconifyAPI = prev })
+	prev := icons.IconifyAPI
+	icons.IconifyAPI = server.URL
+	t.Cleanup(func() { icons.IconifyAPI = prev })
 
 	a, cleanup, err := newHarnessFillEditor("../../fixtures", harnessIconsDocument, func(s *canvas) { s.Sel = []string{harnessIconsNode} })
 	if err != nil {

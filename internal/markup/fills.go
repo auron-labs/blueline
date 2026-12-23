@@ -5,21 +5,15 @@ package markup
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/blecss"
+	"blueline/internal/icons"
 	"blueline/internal/render"
-	"bytes"
+	"cmp"
 	"fmt"
-	"image/png"
 	"math"
 	"slices"
-	"sort"
 	"strings"
-
-	"github.com/auron-labs/mygo/style"
 )
-
-// missingImageFill is the placeholder the renderer paints for an image that
-// cannot be read.
-const missingImageFill = "#A0A0AA3C"
 
 // cssBlendModes maps a blend mode to its CSS name. Linear burn has none.
 var cssBlendModes = map[string]string{
@@ -78,7 +72,7 @@ func (b *htmlBuilder) fills(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.The
 			}
 			continue
 		}
-		if g, ok := b.gradient(paint.Object(), r, t); ok {
+		if g, ok := b.gradient(paint, r, t); ok {
 			images = append(images, g)
 		}
 	}
@@ -90,9 +84,9 @@ func (b *htmlBuilder) fills(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.The
 func (b *htmlBuilder) paintLayer(paint ble.Paint, r ble.Rect, t ble.Theme) *htmlElem {
 	switch paint.Kind {
 	case ble.ImagePaint:
-		return b.imageLayer(paint.Object(), r, t)
+		return b.imageLayer(paint, r, t)
 	case ble.MeshPaint:
-		return b.meshLayer(paint.Object(), t)
+		return b.meshLayer(paint, t)
 	case ble.ShaderPaint:
 		// shader paints have no HTML form; the layer below stays empty
 	case ble.SolidPaint, ble.GradientPaint:
@@ -104,7 +98,7 @@ func (b *htmlBuilder) paintLayer(paint ble.Paint, r ble.Rect, t ble.Theme) *html
 		if c, ok := b.paintColor(paint, t); ok {
 			layer.setToken("background-color", c.val())
 		}
-	} else if g, ok := b.gradient(paint.Object(), r, t); ok {
+	} else if g, ok := b.gradient(paint, r, t); ok {
 		layer.set("background-image", g)
 	}
 	return layer
@@ -122,24 +116,25 @@ func cover(el *htmlElem) {
 
 // imageLayer is an image paint as an img that fits the box, or, for a cropped
 // image, one placed where the crop puts it inside a clipping layer.
-func (b *htmlBuilder) imageLayer(paint map[string]any, r ble.Rect, t ble.Theme) *htmlElem {
+func (b *htmlBuilder) imageLayer(paint ble.Paint, r ble.Rect, t ble.Theme) *htmlElem {
+	object := paint.Object()
 	layer := &htmlElem{Tag: "div"}
 	cover(layer)
-	src, w, h, err := b.imageSource(paint["url"], t)
+	src, w, h, err := b.assets.imageSource(object["url"], t)
 	if err != nil {
 		b.assets.warn(fmt.Sprintf("image fill: %v", err))
-		layer.set("background-color", missingImageFill)
+		layer.set("background-color", icons.CSSColor(render.MissingImage))
 		return layer
 	}
-	mode, _ := paint["mode"].(string)
-	crop := ble.ReadCrop(paint["transform"])
+	mode, _ := object["mode"].(string)
+	crop := ble.ReadCrop(object["transform"])
 	img := &htmlElem{Tag: "img"}
 	img.attr("src", src)
 	img.attr("alt", "")
 	target := layer
 	if crop == ble.IdentityAffine || w == 0 || h == 0 {
 		cover(img)
-		img.set("object-fit", orDefault(map[string]string{"contain": "contain", "stretch": "fill"}[mode], "cover"))
+		img.set("object-fit", blecss.ObjectFit(mode))
 		layer, target = img, img
 	} else {
 		rect := ble.ImageRect(mode, float64(w), float64(h), r.W, r.H, crop)
@@ -152,8 +147,8 @@ func (b *htmlBuilder) imageLayer(paint map[string]any, r ble.Rect, t ble.Theme) 
 		img.set("max-width", "none")
 		layer.Children = append(layer.Children, img)
 	}
-	if o := paintOpacity(paint); o < 1 {
-		target.set("opacity", fmtNum(o))
+	if paint.Opacity < 1 {
+		target.set("opacity", fmtNum(paint.Opacity))
 	}
 	return layer
 }
@@ -161,10 +156,10 @@ func (b *htmlBuilder) imageLayer(paint map[string]any, r ble.Rect, t ble.Theme) 
 // meshLayer is a mesh gradient as the image of its grid, which the browser
 // stretches over the layer and smooths as the editor does. Colours are
 // resolved for the layer's theme.
-func (b *htmlBuilder) meshLayer(paint map[string]any, t ble.Theme) *htmlElem {
+func (b *htmlBuilder) meshLayer(paint ble.Paint, t ble.Theme) *htmlElem {
 	layer := &htmlElem{Tag: "div"}
 	cover(layer)
-	src, ok := b.meshSource(paint, t)
+	src, ok := b.assets.meshSource(paint.Object(), t)
 	if !ok {
 		return layer
 	}
@@ -173,28 +168,10 @@ func (b *htmlBuilder) meshLayer(paint map[string]any, t ble.Theme) *htmlElem {
 	img.attr("alt", "")
 	cover(img)
 	img.set("object-fit", "fill")
-	if o := paintOpacity(paint); o < 1 {
-		img.set("opacity", fmtNum(o))
+	if paint.Opacity < 1 {
+		img.set("opacity", fmtNum(paint.Opacity))
 	}
 	return img
-}
-
-func (b *htmlBuilder) meshSource(paint map[string]any, t ble.Theme) (string, bool) {
-	spec := ble.ReadMesh(paint)
-	if !spec.Valid() {
-		return "", false
-	}
-	raw := ble.MeshColors(paint, spec)
-	colors := make([]style.Color, len(raw))
-	for i, c := range raw {
-		colors[i], _ = render.EvalColor(b.doc, c, t)
-	}
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, render.RasterizeMesh(spec, colors)); err != nil {
-		b.assets.warn(fmt.Sprintf("mesh gradient: %v", err))
-		return "", false
-	}
-	return b.assets.addPNG(buf.Bytes()), true
 }
 
 // textBackground is the CSS background that shows through a text layer's
@@ -214,20 +191,20 @@ func (b *htmlBuilder) textBackground(e *ble.Expanded, r ble.Rect, t ble.Theme) s
 				layers = append(layers, fmt.Sprintf("linear-gradient(%s,%s)", c.Text, c.Text))
 			}
 		case ble.GradientPaint:
-			if g, ok := b.gradient(object, r, t); ok {
+			if g, ok := b.gradient(paint, r, t); ok {
 				layers = append(layers, g)
 			}
 		case ble.ImagePaint:
-			src, _, _, err := b.imageSource(object["url"], t)
+			src, _, _, err := b.assets.imageSource(object["url"], t)
 			if err != nil {
 				b.assets.warn(fmt.Sprintf("image fill: %v", err))
 				continue
 			}
 			mode, _ := object["mode"].(string)
 			size := map[string]string{"contain": "contain", "stretch": "100% 100%"}[mode]
-			layers = append(layers, fmt.Sprintf("url(%q) center/%s no-repeat", src, orDefault(size, "cover")))
+			layers = append(layers, fmt.Sprintf("url(%q) center/%s no-repeat", src, cmp.Or(size, "cover")))
 		case ble.MeshPaint:
-			if src, ok := b.meshSource(object, t); ok {
+			if src, ok := b.assets.meshSource(object, t); ok {
 				layers = append(layers, fmt.Sprintf("url(%q) center/100%% 100%% no-repeat", src))
 			}
 		case ble.ShaderPaint:
@@ -237,28 +214,14 @@ func (b *htmlBuilder) textBackground(e *ble.Expanded, r ble.Rect, t ble.Theme) s
 	return strings.Join(layers, ",")
 }
 
-// imageSource returns the src for an image paint's url, adding a local file
-// to the export's assets.
-func (b *htmlBuilder) imageSource(raw any, t ble.Theme) (src string, w, h int, err error) {
-	if v, evalErr := b.doc.Eval(raw, t); evalErr == nil {
-		if s, ok := v.(string); ok && (strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "data:")) {
-			return s, 0, 0, nil
-		}
-	}
-	path, err := b.doc.ImageURI(raw, t)
-	if err != nil {
-		return "", 0, 0, err
-	}
-	return b.assets.add(path)
-}
-
-func (b *htmlBuilder) gradient(paint map[string]any, r ble.Rect, t ble.Theme) (string, bool) {
+func (b *htmlBuilder) gradient(paint ble.Paint, r ble.Rect, t ble.Theme) (string, bool) {
+	object := paint.Object()
 	type stop struct {
 		color htmlColor
 		at    float64
 	}
 	var stops []stop
-	items, _ := paint["colors"].([]any)
+	items, _ := object["colors"].([]any)
 	for _, item := range items {
 		m, ok := item.(map[string]any)
 		if !ok {
@@ -269,13 +232,13 @@ func (b *htmlBuilder) gradient(paint map[string]any, r ble.Rect, t ble.Theme) (s
 			continue
 		}
 		at, _ := ble.Number(m["position"])
-		stops = append(stops, stop{c.withOpacity(paintOpacity(paint)), at})
+		stops = append(stops, stop{c.withOpacity(paint.Opacity), at})
 	}
 	if len(stops) == 0 {
 		return "", false
 	}
-	sort.SliceStable(stops, func(i, j int) bool { return stops[i].at < stops[j].at })
-	spec := ble.ReadGradient(paint)
+	slices.SortStableFunc(stops, func(a, b stop) int { return cmp.Compare(a.at, b.at) })
+	spec := paint.Gradient
 	format := func(from, to float64) string {
 		parts := make([]string, len(stops))
 		for i, s := range stops {

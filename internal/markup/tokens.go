@@ -7,11 +7,11 @@ package markup
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"fmt"
 	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -58,11 +58,7 @@ func newHTMLTokens(root *ble.Document) *htmlTokens {
 }
 
 func (ts *htmlTokens) registerAll(owner *ble.Document) {
-	names := make([]string, 0, len(owner.Variables))
-	for name := range owner.Variables {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(owner.Variables))
 	for _, name := range names {
 		ts.name(owner, name)
 	}
@@ -92,7 +88,7 @@ func (ts *htmlTokens) name(owner *ble.Document, local string) string {
 		name = ts.aliasOf(owner) + "-" + name
 	}
 	for base, i := name, 2; ts.taken[name]; i++ {
-		name = fmt.Sprintf("%s-%d", base, i)
+		name = docpath.Numbered(base, "-", i)
 	}
 	ts.taken[name] = true
 	ts.names[key] = name
@@ -101,11 +97,7 @@ func (ts *htmlTokens) name(owner *ble.Document, local string) string {
 }
 
 func (ts *htmlTokens) aliasOf(owner *ble.Document) string {
-	aliases := make([]string, 0, len(ts.root.Imports))
-	for alias := range ts.root.Imports {
-		aliases = append(aliases, alias)
-	}
-	sort.Strings(aliases)
+	aliases := slices.Sorted(maps.Keys(ts.root.Imports))
 	for _, alias := range aliases {
 		if ts.root.Library(alias) == owner {
 			return cssIdent(alias)
@@ -239,11 +231,7 @@ type modeBlock struct {
 // variable are included, since an alias is substituted where it is declared.
 func (ts *htmlTokens) themeBlocks() []modeBlock {
 	axes := ts.root.AvailableThemes()
-	axisNames := make([]string, 0, len(axes))
-	for axis := range axes {
-		axisNames = append(axisNames, axis)
-	}
-	sort.Strings(axisNames)
+	axisNames := slices.Sorted(maps.Keys(axes))
 	var blocks []modeBlock
 	for _, axis := range axisNames {
 		modes := axes[axis]
@@ -328,6 +316,6 @@ func themeAttrs(n *ble.Node, shown ble.Theme) [][2]string {
 			out = append(out, [2]string{"data-" + cssIdent(axis), shown[axis]})
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i][0] < out[j][0] })
+	slices.SortFunc(out, func(a, b [2]string) int { return strings.Compare(a[0], b[0]) })
 	return out
 }

@@ -54,7 +54,10 @@ func TestSelectionPNGMatchesSelectionAtScale(t *testing.T) {
 func TestSelectionHTMLHoldsOnlyTheSelection(t *testing.T) {
 	s := copyAsSession(t)
 	s.Sel = []string{"card"}
-	out := s.SelectionHTML()
+	out, err := s.SelectionHTML()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(out, "SelectedLabel") || !strings.Contains(out, "#3366FF") {
 		t.Fatalf("selected layer missing:\n%s", out)
 	}
@@ -68,7 +71,9 @@ func TestSelectionHTMLHoldsOnlyTheSelection(t *testing.T) {
 	}
 
 	s.Sel = nil
-	out = s.SelectionHTML()
+	if out, err = s.SelectionHTML(); err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(out, "SelectedLabel") || !strings.Contains(out, "UnselectedLabel") {
 		t.Fatalf("whole document expected when nothing is selected:\n%s", out)
 	}

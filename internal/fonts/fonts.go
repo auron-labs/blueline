@@ -6,8 +6,6 @@ import (
 	"embed"
 	"fmt"
 	"strings"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 // Inter is the interface font, in the weights the interface uses and their
@@ -29,8 +27,8 @@ func Register() error {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", f.Name(), err)
 		}
-		if err := ui.RegisterFont(data, "Inter"); err != nil {
-			return fmt.Errorf("register %s: %w", f.Name(), err)
+		if err := register(data, "Inter"); err != nil {
+			return fmt.Errorf("%s: %w", f.Name(), err)
 		}
 	}
 	return nil
@@ -67,17 +65,16 @@ func Stack(family string) string {
 	}
 	var parts []string
 	hasInter, endsGeneric := false, false
-	for p := range strings.SplitSeq(family, ",") {
-		p = strings.TrimSpace(p)
-		key := strings.ToLower(strings.Trim(p, `"'`))
-		if systemSans[key] {
-			p, key = "Inter", "inter"
+	for _, name := range Families(family) {
+		if systemSans[strings.ToLower(name)] {
+			name = "Inter"
 		}
-		parts = append(parts, p)
-		if base := BaseFamily(strings.Trim(p, `"'`)); !strings.EqualFold(base, strings.Trim(p, `"'`)) {
+		parts = append(parts, name)
+		if base := BaseFamily(name); base != name {
 			parts = append(parts, base)
-			key = strings.ToLower(base)
+			name = base
 		}
+		key := strings.ToLower(name)
 		hasInter = hasInter || key == "inter"
 		endsGeneric = key == "monospace" || key == "ui-monospace" || key == "serif" || key == "ui-serif"
 	}

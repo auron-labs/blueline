@@ -16,9 +16,10 @@ import (
 	"github.com/auron-labs/mygo/ui/shader"
 )
 
-// effectEnabled reports whether the effect applies; an unresolvable flag counts as enabled.
-func (st *drawState) effectEnabled(m map[string]any, t ble.Theme) bool {
-	v, err := st.d.Eval(m["enabled"], t)
+// EffectEnabled reports whether the effect m applies; a flag that does not
+// resolve to a boolean counts as enabled.
+func EffectEnabled(d *ble.Document, m map[string]any, t ble.Theme) bool {
+	v, err := d.Eval(m["enabled"], t)
 	b, ok := v.(bool)
 	return err != nil || !ok || b
 }
@@ -38,7 +39,7 @@ func (st *drawState) effectNum(v any, t ble.Theme) float64 {
 func (st *drawState) effectMaps(n *ble.Node, t ble.Theme) []map[string]any {
 	var out []map[string]any
 	for _, eff := range ble.EffectList(n.Value("effect")) {
-		if m, ok := eff.(map[string]any); ok && st.effectEnabled(m, t) {
+		if m, ok := eff.(map[string]any); ok && EffectEnabled(st.d, m, t) {
 			out = append(out, m)
 		}
 	}
@@ -148,13 +149,8 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *ble.Expanded, sigma float64,
 		return
 	}
 	// Only the visible part of the layer, and what blurs into it, is drawn.
-	vis := p.Visible()
-	if kk := float64(st.px(1)); kk != 1 {
-		vis = ui.Rect{X: float32(float64(vis.X) / kk), Y: float32(float64(vis.Y) / kk), W: float32(float64(vis.W) / kk), H: float32(float64(vis.H) / kk)}
-	}
-	reach := 3 * sigma
-	area := bounds.Intersect(ble.Rect{X: float64(vis.X), Y: float64(vis.Y), W: float64(vis.W), H: float64(vis.H)}.Inflate(reach))
-	if area.W <= 0 || area.H <= 0 {
+	area := bounds.Intersect(st.visibleUnits(p).Inflate(3 * sigma))
+	if area.Empty() {
 		return
 	}
 
@@ -162,8 +158,7 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *ble.Expanded, sigma float64,
 	if px := sigma * k; px > maxPassSigma {
 		k *= maxPassSigma / px
 	}
-	k = min(k, maxLayerSide/area.W, maxLayerSide/area.H)
-	w, h := max(1, int(math.Ceil(area.W*k))), max(1, int(math.Ceil(area.H*k)))
+	w, h, k := layerSize(area, k)
 	sigmaPx := float32(sigma * k)
 
 	source, across, result := st.layerCanvas(e, 0, w, h), st.layerCanvas(e, 1, w, h), st.layerCanvas(e, 2, w, h)
@@ -190,6 +185,21 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *ble.Expanded, sigma float64,
 		tint = s.RGBA(255, 255, 255, opacity)
 	}
 	p.ImageRegion(result.Bitmap(), ui.Rect{}, ui.Rect{X: st.px(area.X), Y: st.px(area.Y), W: st.px(float64(w) / k), H: st.px(float64(h) / k)}, ui.ImageOptions{Tint: tint})
+}
+
+// visibleUnits is the part of p that is shown, in the units the node boxes
+// are in.
+func (st *drawState) visibleUnits(p *ui.Painter) ble.Rect {
+	vis := p.Visible()
+	k := float64(st.px(1))
+	return ble.Rect{X: float64(vis.X) / k, Y: float64(vis.Y) / k, W: float64(vis.W) / k, H: float64(vis.H) / k}
+}
+
+// layerSize is the pixel size of an offscreen layer covering area at k pixels
+// a unit, and the density it gets once neither side passes maxLayerSide.
+func layerSize(area ble.Rect, k float64) (w, h int, density float64) {
+	k = min(k, maxLayerSide/area.W, maxLayerSide/area.H)
+	return max(1, int(math.Ceil(area.W*k))), max(1, int(math.Ceil(area.H*k))), k
 }
 
 // layerCanvas returns the offscreen canvas for one stage of e's blur, kept
@@ -256,10 +266,7 @@ func (st *drawState) textReach(n *ble.Node, t ble.Theme) float64 {
 }
 
 func (st *drawState) overflow(e *ble.Expanded, t ble.Theme) float64 {
-	reach, _ := st.d.EvalNum(e.Node, "strokeWidth", t)
-	if _, perSide := e.Node.Value("strokeWidth").(map[string]any); perSide {
-		reach = st.d.StrokeWidth(e.Node, t)
-	}
+	reach := st.d.StrokeWidth(e.Node, t)
 	if e.Node.Type == "text" {
 		reach = max(reach, st.textReach(e.Node, t))
 	}

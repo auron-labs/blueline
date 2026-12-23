@@ -1,6 +1,7 @@
 package session
 
 import (
+	"blueline/internal/fonts"
 	"os"
 	"path/filepath"
 	"testing"
@@ -30,7 +31,7 @@ func TestAddFontFileUnpacksWebFonts(t *testing.T) {
 	if family != "Go" {
 		t.Errorf("family %q, want Go", family)
 	}
-	if !fontAvailable(family) {
+	if !fonts.Available(family) {
 		t.Error("the imported web font is not available to text")
 	}
 	if _, err := s.AddFontFile(filepath.Join(t.TempDir(), "x.eot")); err == nil {

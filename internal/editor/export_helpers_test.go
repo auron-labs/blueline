@@ -14,7 +14,7 @@ import (
 
 type exporter interface {
 	ExportHTMLAs(path string, opts markup.Options) ([]string, error)
-	ExportImageAs(path, format string, scale float64) error
+	Export(path, format string, scale float64) error
 }
 
 // exportMarkup writes the export for opts to a temporary folder and returns
@@ -53,7 +53,7 @@ func exportMarkup(t *testing.T, s exporter, opts markup.Options) *markup.Result 
 func exportedPixels(t *testing.T, s exporter, scale float64) *image.RGBA {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "out.png")
-	if err := s.ExportImageAs(path, "png", scale); err != nil {
+	if err := s.Export(path, "png", scale); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(path)

@@ -1,6 +1,6 @@
-package session
-
-// encode_parallel.go: PNG and PDF image streams compressed on every core.
+// Package imageenc encodes rendered pictures as PNG, JPEG, WebP and PDF,
+// flattening on white where a format has no alpha.
+//
 // An export of a large design is a picture of hundreds of megapixels, and
 // image/png filters and deflates it on one core, which takes several times
 // longer than painting it. Here the rows are cut into strips that are
@@ -9,6 +9,7 @@ package session
 // deflate data simply follows on, and the Adler-32 checksums of the strips
 // combine into the stream's. The picture decodes to the same pixels; the
 // file is a little larger, as no match reaches back across strips.
+package imageenc
 
 import (
 	"bytes"
@@ -23,8 +24,25 @@ import (
 	"io"
 	"runtime"
 	"sync"
-	"sync/atomic"
+
+	"github.com/HugoSmits86/nativewebp"
+	"golang.org/x/sync/errgroup"
 )
+
+// Encode writes img as format: jpg or jpeg (flattened on white), webp
+// (lossless) or, for anything else, PNG.
+func Encode(w io.Writer, img *image.RGBA, format string) error {
+	switch format {
+	case "jpg", "jpeg":
+		return encodeJPEG(w, img, 92)
+	case "webp":
+		if err := nativewebp.Encode(w, img, nil); err != nil {
+			return fmt.Errorf("encode WebP: %w", err)
+		}
+		return nil
+	}
+	return PNG(w, img)
+}
 
 // stripBytes is about how many bytes of rows a strip deflates: enough that
 // a strip compresses as well as a whole picture does, small enough that
@@ -114,31 +132,15 @@ func adler32Combine(a, b uint32, n int) uint32 {
 
 // parallelFor calls fn for 0 to n-1, on as many cores as there are.
 func parallelFor(n int, fn func(i int)) {
-	workers := min(n, runtime.GOMAXPROCS(0))
-	if workers <= 1 {
-		for i := range n {
+	var g errgroup.Group
+	g.SetLimit(runtime.GOMAXPROCS(0))
+	for i := range n {
+		g.Go(func() error {
 			fn(i)
-		}
-		return
-	}
-	var next sync.Mutex
-	i := 0
-	var wg sync.WaitGroup
-	for range workers {
-		wg.Go(func() {
-			for {
-				next.Lock()
-				j := i
-				i++
-				next.Unlock()
-				if j >= n {
-					return
-				}
-				fn(j)
-			}
+			return nil
 		})
 	}
-	wg.Wait()
+	_ = g.Wait() // fn returns no error
 }
 
 // opaque reports whether every pixel of img is opaque, looking on every core.
@@ -166,9 +168,9 @@ func opaque(img *image.RGBA) bool {
 	return true
 }
 
-// encodePNG writes img as an 8-bit truecolour PNG, with alpha unless every
+// PNG writes img as an 8-bit truecolour PNG, with alpha unless every
 // pixel is opaque, as png.Encode does, decoding to the same pixels.
-func encodePNG(w io.Writer, img *image.RGBA) error {
+func PNG(w io.Writer, img *image.RGBA) error {
 	b := img.Bounds()
 	width, height := b.Dx(), b.Dy()
 	if width <= 0 || height <= 0 {
@@ -368,7 +370,7 @@ func writePNGChunks(w io.Writer, width, height int, colorType byte, parts [][]by
 }
 
 // whiteRGB appends row y of img flattened over opaque white as RGB, as
-// onWhite and dropping alpha do.
+// OnWhite and dropping alpha do.
 func whiteRGB(img *image.RGBA, y int, dst []byte) []byte {
 	b := img.Bounds()
 	src := img.Pix[img.PixOffset(b.Min.X, y):img.PixOffset(b.Max.X, y)]
@@ -391,8 +393,9 @@ func overWhite(c, a byte) byte {
 	return uint8((0xff*k/m + uint32(c)*0x101) >> 8) //nolint:gosec // G115: encoder byte/pixel conversions are bounded by image format limits
 }
 
-// onWhiteParallel is onWhite on every core.
-func onWhiteParallel(img *image.RGBA) *image.RGBA {
+// OnWhite composites img over opaque white, for formats and consumers
+// without alpha, on every core.
+func OnWhite(img *image.RGBA) *image.RGBA {
 	b := img.Bounds()
 	dst := image.NewRGBA(b)
 	const band = 64
@@ -406,7 +409,7 @@ func onWhiteParallel(img *image.RGBA) *image.RGBA {
 }
 
 // encodeJPEG writes img flattened on white as a baseline JPEG, as
-// jpeg.Encode of onWhite(img) does, decoding to the same pixels. Strips of
+// jpeg.Encode of OnWhite(img) does, decoding to the same pixels. Strips of
 // whole 16-row MCU rows are flattened and encoded on every core, then joined
 // as the restart intervals of one scan: the encoder's quantisation and
 // Huffman tables are fixed, so every strip's match, and a restart resets the
@@ -421,7 +424,7 @@ func encodeJPEG(w io.Writer, img *image.RGBA, quality int) error {
 	rows := 16 * mcuRows
 	n := (height + rows - 1) / rows
 	if n < 2 || mcuRows < 1 {
-		if err := jpeg.Encode(w, onWhiteParallel(img), opts); err != nil {
+		if err := jpeg.Encode(w, OnWhite(img), opts); err != nil {
 			return fmt.Errorf("encode JPEG: %w", err)
 		}
 		return nil
@@ -510,43 +513,4 @@ func whiteRGBA(img *image.RGBA, y int, dst []byte) {
 		}
 		d[0], d[1], d[2], d[3] = overWhite(s[0], s[3]), overWhite(s[1], s[3]), overWhite(s[2], s[3]), 0xff
 	}
-}
-
-// pipeline calls render(i) for i from 0 to n-1 in turn, and encode(i, v)
-// for each result in the same order on another goroutine, so that one page
-// encodes while the next renders: rendering runs one at a time
-// (RenderOffscreen) and leaves cores idle for much of it. At most one
-// rendered result waits to be encoded. It stops at the first error.
-func pipeline[T any](n int, render func(i int) (T, error), encode func(i int, v T) error) error {
-	type job struct {
-		i int
-		v T
-	}
-	jobs := make(chan job)
-	done := make(chan error, 1)
-	var failed atomic.Bool
-	go func() {
-		var err error
-		for j := range jobs {
-			if err == nil {
-				if err = encode(j.i, j.v); err != nil {
-					failed.Store(true)
-				}
-			}
-		}
-		done <- err
-	}()
-	var err error
-	for i := 0; i < n && !failed.Load(); i++ {
-		var v T
-		if v, err = render(i); err != nil {
-			break
-		}
-		jobs <- job{i, v}
-	}
-	close(jobs)
-	if encodeErr := <-done; err == nil {
-		err = encodeErr
-	}
-	return err
 }

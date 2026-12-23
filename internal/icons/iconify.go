@@ -1,7 +1,8 @@
 package icons
 
-// iconify.go holds the Iconify artwork the session has loaded. Parsing and
-// lookup here are synchronous and network-free; fetching lives in internal/session.
+// iconify.go holds the Iconify artwork in memory and the state of each icon's
+// load. Parsing and lookup are synchronous and network-free; iconify_fetch.go
+// loads artwork.
 
 import (
 	"blueline/internal/rgba"
@@ -10,12 +11,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -44,10 +47,9 @@ type IconifyStatus struct {
 }
 
 type iconifyArtwork struct {
-	svg            *ui.SVG
-	drawing        Drawing
-	preserveColors bool
-	variantSVGs    sync.Map // iconifyVariantKey to SVG, for palette rendering
+	svg         *ui.SVG
+	drawing     Drawing
+	variantSVGs sync.Map // iconifyVariantKey to SVG, for palette rendering
 }
 
 type iconifyVariantKey struct {
@@ -59,6 +61,7 @@ type iconifyEntry struct {
 	state   IconifyState
 	problem string
 	artwork *iconifyArtwork
+	at      time.Time // when a failed load failed
 }
 
 var iconifyCache = struct {
@@ -97,49 +100,37 @@ func ParseIconifyName(name string) (string, bool) {
 	return prefix + ":" + icon, true
 }
 
-// IconifyStatus returns the state of a resolved Iconify icon.
-func (r Ref) IconifyStatus() IconifyStatus { return IconifyStatusOf(r.name) }
-
-// IconifyStatusOf returns the state of an icon name, which must already be valid.
+// IconifyStatusOf returns the state of a valid icon name.
 func IconifyStatusOf(name string) IconifyStatus {
-	if _, ok := ParseIconifyName(name); !ok {
-		return IconifyStatus{State: IconifyFailed, Problem: "invalid Iconify icon name"}
-	}
-	iconifyCache.RLock()
-	defer iconifyCache.RUnlock()
-	entry, ok := iconifyCache.entries[name]
-	if !ok {
-		return IconifyStatus{State: IconifyUnloaded}
-	}
+	entry := iconifyEntryOf(name)
 	return IconifyStatus{State: entry.state, Problem: entry.problem}
 }
 
-// StartIconifyLoad marks a valid icon as loading unless it is already ready.
-func StartIconifyLoad(name string) {
-	if _, ok := ParseIconifyName(name); !ok {
-		return
-	}
+func iconifyEntryOf(name string) iconifyEntry {
+	iconifyCache.RLock()
+	defer iconifyCache.RUnlock()
+	return iconifyCache.entries[name]
+}
+
+// startIconifyLoad marks an icon as loading unless it is already ready.
+func startIconifyLoad(name string) {
 	iconifyCache.Lock()
 	defer iconifyCache.Unlock()
-	entry := iconifyCache.entries[name]
-	if entry.state == IconifyReady {
+	if iconifyCache.entries[name].state == IconifyReady {
 		return
 	}
 	iconifyCache.entries[name] = iconifyEntry{state: IconifyLoading}
 }
 
-// FailIconifyLoad records a load failure; missing means the API has no such
+// failIconifyLoad records a load failure; missing means the API has no such
 // icon, and then problem suggests similar names, if any.
-func FailIconifyLoad(name, problem string, missing bool) {
-	if _, ok := ParseIconifyName(name); !ok {
-		return
-	}
+func failIconifyLoad(name, problem string, missing bool) {
 	state := IconifyFailed
 	if missing {
 		state = IconifyMissing
 	}
 	iconifyCache.Lock()
-	iconifyCache.entries[name] = iconifyEntry{state: state, problem: problem}
+	iconifyCache.entries[name] = iconifyEntry{state: state, problem: problem, at: time.Now()}
 	iconifyCache.Unlock()
 }
 
@@ -154,7 +145,7 @@ func StoreIconifySVG(name string, data []byte) error {
 	iconifyCache.Lock()
 	defer iconifyCache.Unlock()
 	if err != nil {
-		iconifyCache.entries[canonical] = iconifyEntry{state: IconifyFailed, problem: err.Error()}
+		iconifyCache.entries[canonical] = iconifyEntry{state: IconifyFailed, problem: err.Error(), at: time.Now()}
 		return err
 	}
 	iconifyCache.entries[canonical] = iconifyEntry{state: IconifyReady, artwork: artwork}
@@ -197,7 +188,7 @@ func (r Ref) PaletteSVG(current style.Color, opacity float64) *ui.SVG {
 	}
 	inner := artwork.drawing.Inner
 	if usesCurrent {
-		inner = recolorXMLCurrentColor(inner, iconifySVGColor(current))
+		inner = recolorXMLCurrentColor(inner, CSSColor(current))
 	}
 	if opacity < 1 {
 		inner = fmt.Sprintf(`<g opacity="%g">%s</g>`, float64(key.opacity)/1000, inner)
@@ -205,13 +196,16 @@ func (r Ref) PaletteSVG(current style.Color, opacity float64) *ui.SVG {
 	data := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="%s">%s</svg>`, artwork.drawing.ViewBox, inner)
 	svg, err := ui.ParseSVG([]byte(data))
 	if err != nil {
+		slog.Error("recoloured icon artwork does not parse", "err", err)
 		return artwork.svg
 	}
 	cached, _ := artwork.variantSVGs.LoadOrStore(key, svg)
 	return cached.(*ui.SVG)
 }
 
-func iconifySVGColor(c style.Color) string {
+// CSSColor writes c as #RRGGBB, or rgba() when it is not opaque, which CSS
+// and every SVG viewer read.
+func CSSColor(c style.Color) string {
 	if c.A == 255 {
 		return rgba.Color{R: c.R, G: c.G, B: c.B, A: 255}.Hex()
 	}
@@ -222,7 +216,7 @@ func iconifySVGColor(c style.Color) string {
 // artwork. Such icons do not follow the node's fill.
 func (r Ref) PreservesColors() bool {
 	artwork := r.iconifyArtwork()
-	return artwork != nil && artwork.preserveColors
+	return artwork != nil && artwork.drawing.PreserveColors
 }
 
 func iconifyProblem(name string, status IconifyStatus) string {
@@ -264,12 +258,11 @@ func parseIconifyArtwork(data []byte) (*iconifyArtwork, error) {
 		return nil, fmt.Errorf("the SVG cannot be drawn: %w", err)
 	}
 	current, hardcoded := scanIconifyColors(inner)
-	preserve := hardcoded || !current
 	drawing := Drawing{
 		ViewBox: viewBox, Inner: inner,
-		PreserveColors: preserve, UsesCurrentColor: current,
+		PreserveColors: hardcoded || !current, UsesCurrentColor: current,
 	}
-	return &iconifyArtwork{svg: svg, drawing: drawing, preserveColors: preserve}, nil
+	return &iconifyArtwork{svg: svg, drawing: drawing}, nil
 }
 
 // strictSVGViewBox parses the document with namespace and entity checking and
@@ -383,7 +376,7 @@ func extractInnerSVG(data []byte) (string, error) {
 			writeXMLEnd(&out, t)
 		case xml.CharData:
 			if skip == 0 {
-				out.WriteString(escapeXMLText(string(t)))
+				out.WriteString(EscapeXML(string(t)))
 			}
 		}
 	}
@@ -411,7 +404,8 @@ func omittedSVGElement(name xml.Name) bool {
 	return true
 }
 
-func writeXMLName(out *strings.Builder, name xml.Name) {
+// WriteXMLName writes an element or attribute name with its prefix.
+func WriteXMLName(out *strings.Builder, name xml.Name) {
 	if name.Space != "" {
 		out.WriteString(name.Space)
 		out.WriteByte(':')
@@ -425,7 +419,7 @@ func writeXMLStart(out *strings.Builder, start xml.StartElement) {
 
 func writeXMLStartAttrs(out *strings.Builder, start xml.StartElement, attrs []xml.Attr) {
 	out.WriteByte('<')
-	writeXMLName(out, start.Name)
+	WriteXMLName(out, start.Name)
 	hasHref := slices.ContainsFunc(attrs, func(a xml.Attr) bool { return a.Name.Space == "" && a.Name.Local == "href" })
 	for _, attr := range attrs {
 		if omittedXMLAttribute(attr) {
@@ -439,9 +433,9 @@ func writeXMLStartAttrs(out *strings.Builder, start xml.StartElement, attrs []xm
 			attr.Name.Space = ""
 		}
 		out.WriteByte(' ')
-		writeXMLName(out, attr.Name)
+		WriteXMLName(out, attr.Name)
 		out.WriteString(`="`)
-		out.WriteString(escapeXMLAttr(attr.Value))
+		out.WriteString(EscapeXML(attr.Value))
 		out.WriteByte('"')
 	}
 	out.WriteByte('>')
@@ -489,7 +483,7 @@ func externalXMLURL(value string) bool {
 
 func writeXMLEnd(out *strings.Builder, end xml.EndElement) {
 	out.WriteString("</")
-	writeXMLName(out, end.Name)
+	WriteXMLName(out, end.Name)
 	out.WriteByte('>')
 }
 
@@ -507,6 +501,7 @@ func recolorXMLCurrentColor(inner, replacement string) string {
 			return out.String()
 		}
 		if err != nil {
+			slog.Error("icon artwork not recoloured", "err", err)
 			return inner
 		}
 		switch t := tok.(type) {
@@ -515,7 +510,7 @@ func recolorXMLCurrentColor(inner, replacement string) string {
 		case xml.EndElement:
 			writeXMLEnd(&out, t)
 		case xml.CharData:
-			out.WriteString(escapeXMLText(string(t)))
+			out.WriteString(EscapeXML(string(t)))
 		}
 	}
 }
@@ -543,14 +538,6 @@ func recoloredXMLAttributes(attrs []xml.Attr, replacement string) []xml.Attr {
 	}
 	return attrs
 }
-
-var (
-	xmlTextEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
-	xmlAttrEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
-)
-
-func escapeXMLText(s string) string { return xmlTextEscaper.Replace(s) }
-func escapeXMLAttr(s string) string { return xmlAttrEscaper.Replace(s) }
 
 // scanIconifyColors reports whether the artwork uses currentColor and whether
 // it carries hardcoded paint. Artwork with neither is treated as hardcoded by
@@ -607,3 +594,9 @@ func scanPaintValue(value string) (current, hardcoded bool) {
 	}
 	return false, true
 }
+
+var xmlEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
+
+// EscapeXML escapes text for XML or HTML content or a double-quoted
+// attribute, leaving apostrophes as they are.
+func EscapeXML(s string) string { return xmlEscaper.Replace(s) }

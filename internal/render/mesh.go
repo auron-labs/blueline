@@ -17,6 +17,7 @@ import (
 	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 	"github.com/auron-labs/mygo/ui/shader"
+	"github.com/jellydator/ttlcache/v3"
 )
 
 // meshResolution is the side, in pixels, of the bitmap a mesh is rasterised to.
@@ -65,16 +66,11 @@ func (c *ImageCache) meshBitmap(spec ble.MeshSpec, colors []s.Color) *ui.Bitmap 
 		return ui.NewBitmap(RasterizeMesh(spec, colors))
 	}
 	key := meshKey(spec, colors)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if b := c.meshes[key]; b != nil {
-		return b
-	}
-	if len(c.meshes) >= maxMeshBitmaps || c.meshes == nil {
-		c.meshes = map[string]*ui.Bitmap{}
+	if it := c.meshes.Get(key); it != nil {
+		return it.Value()
 	}
 	b := ui.NewBitmap(RasterizeMesh(spec, colors))
-	c.meshes[key] = b
+	c.meshes.Set(key, b, ttlcache.NoTTL)
 	return b
 }
 

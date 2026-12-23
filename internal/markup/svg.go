@@ -8,9 +8,9 @@ package markup
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/blecss"
 	"blueline/internal/icons"
 	"blueline/internal/render"
-	"blueline/internal/rgba"
 	"fmt"
 	"math"
 	"slices"
@@ -23,7 +23,7 @@ import (
 // gradients and clip paths they reference.
 type svgWriter struct {
 	src    Source
-	html   *htmlBuilder // resolves image and mesh sources as the HTML export does
+	assets *exportAssets
 	body   strings.Builder
 	defs   strings.Builder
 	nextID int
@@ -39,7 +39,7 @@ type svgLayer struct {
 // SVG renders src as a standalone SVG document: every selected layer (all
 // top-level layers when the selection is empty) becomes a positioned group.
 func SVG(src Source) string {
-	w := &svgWriter{src: src, html: &htmlBuilder{doc: src.Doc, layout: src.Layout, assets: newHTMLAssets(true)}}
+	w := &svgWriter{src: src, assets: newExportAssets(src.Doc, true)}
 	var emit func(list []*ble.Expanded)
 	emit = func(list []*ble.Expanded) {
 		for _, e := range list {
@@ -91,7 +91,7 @@ func (w *svgWriter) node(e *ble.Expanded, r ble.Rect) {
 	strokes := ble.ResolvePaints(nil, d, n.Value("stroke"), t)
 	stroke := ""
 	if c, ok := topColor(strokes); ok {
-		stroke = fmt.Sprintf(` stroke="%s" stroke-width="%g"`, svgColor(c), d.StrokeWidth(n, t))
+		stroke = fmt.Sprintf(` stroke="%s" stroke-width="%g"`, icons.CSSColor(c), d.StrokeWidth(n, t))
 	}
 	opacity := 1.0
 	if o, ok := d.EvalNum(n, "opacity", t); ok && o < 1 {
@@ -160,17 +160,9 @@ func (w *svgWriter) shapeOf(e *ble.Expanded, r ble.Rect, t ble.Theme) func(attrs
 		if err != nil {
 			return func(string) string { return "" }
 		}
-		vb := g.Bounds
-		sx, sy := float64(1), float64(1)
-		if vb.W > 0 {
-			sx = r.W / float64(vb.W)
-		}
-		if vb.H > 0 {
-			sy = r.H / float64(vb.H)
-		}
+		dx, dy, sx, sy := render.FitViewBox(render.ViewBox(n, g), r)
 		return func(attrs string) string {
-			return fmt.Sprintf(`<path d="%s"%s transform="translate(%g %g) scale(%g %g)"/>`,
-				geom, attrs, r.X-float64(vb.X)*sx, r.Y-float64(vb.Y)*sy, sx, sy)
+			return fmt.Sprintf(`<path d="%s"%s transform="translate(%g %g) scale(%g %g)"/>`, geom, attrs, dx, dy, sx, sy)
 		}
 	case "polygon":
 		count, _ := d.EvalNum(n, "polygonCount", t)
@@ -183,10 +175,9 @@ func (w *svgWriter) shapeOf(e *ble.Expanded, r ble.Rect, t ble.Theme) func(attrs
 	}
 	_, radii, _ := d.CornerRadii(n, t)
 	if radii != [4]float64{radii[0], radii[0], radii[0], radii[0]} {
-		var path pathData
-		render.RoundedRect(&path, r, radii)
+		path := render.SVGPathData(func(b render.PathBuilder) { render.RoundedRect(b, r, radii) })
 		return func(attrs string) string {
-			return fmt.Sprintf(`<path d="%s"%s/>`, path.String(), attrs)
+			return fmt.Sprintf(`<path d="%s"%s/>`, path, attrs)
 		}
 	}
 	rad := radii[0]
@@ -217,7 +208,7 @@ func (w *svgWriter) layer(p ble.Paint, shape func(string) string, r ble.Rect, t 
 		if !p.HasColor {
 			return svgLayer{}, false
 		}
-		fill := fmt.Sprintf(` fill="%s"`, svgColor(render.UIColor(p.Color)))
+		fill := fmt.Sprintf(` fill="%s"`, icons.CSSColor(render.UIColor(p.Color)))
 		if p.Opacity < 1 {
 			fill += fmt.Sprintf(` fill-opacity="%g"`, p.Opacity)
 		}
@@ -227,14 +218,14 @@ func (w *svgWriter) layer(p ble.Paint, shape func(string) string, r ble.Rect, t 
 			return svgLayer{}, false
 		}
 		if p.Gradient.Type == "angular" {
-			fill := fmt.Sprintf(` fill="%s"`, svgColor(render.UIColor(p.Stops[0].Color)))
+			fill := fmt.Sprintf(` fill="%s"`, icons.CSSColor(render.UIColor(p.Stops[0].Color)))
 			return shapeLayer(shape, fill, blend), true
 		}
 		return shapeLayer(shape, fmt.Sprintf(` fill="url(#%s)"`, w.gradient(p, r)), blend), true
 	case ble.ImagePaint:
 		return w.imageLayer(p, shape, r, t, blend), true
 	case ble.MeshPaint:
-		src, ok := w.html.meshSource(p.Object(), t)
+		src, ok := w.assets.meshSource(p.Object(), t)
 		if !ok {
 			return svgLayer{}, false
 		}
@@ -279,15 +270,14 @@ func (w *svgWriter) gradient(p ble.Paint, r ble.Rect) string {
 // that cannot be read leaves the placeholder the editor paints.
 func (w *svgWriter) imageLayer(p ble.Paint, shape func(string) string, r ble.Rect, t ble.Theme, blend string) svgLayer {
 	paint := p.Object()
-	src, iw, ih, err := w.html.imageSource(paint["url"], t)
+	src, iw, ih, err := w.assets.imageSource(paint["url"], t)
 	if err != nil {
-		return shapeLayer(shape, fmt.Sprintf(` fill="%s"`, svgColor(style.RGBA(160, 160, 170, 0.2353))), blend)
+		return shapeLayer(shape, fmt.Sprintf(` fill="%s"`, icons.CSSColor(render.MissingImage)), blend)
 	}
 	mode, _ := paint["mode"].(string)
 	crop := ble.ReadCrop(paint["transform"])
 	if crop == ble.IdentityAffine || iw == 0 || ih == 0 {
-		fit := map[string]string{"contain": "xMidYMid meet", "stretch": "none"}[mode]
-		return w.embeddedImage(shape, src, r.X, r.Y, r.W, r.H, orDefault(fit, "xMidYMid slice"), p.Opacity, blend)
+		return w.embeddedImage(shape, src, r.X, r.Y, r.W, r.H, blecss.PreserveAspectRatio(mode), p.Opacity, blend)
 	}
 	placed := ble.ImageRect(mode, float64(iw), float64(ih), r.W, r.H, crop)
 	return w.embeddedImage(shape, src, r.X+placed.X, r.Y+placed.Y, placed.W, placed.H, "none", p.Opacity, blend)
@@ -306,46 +296,42 @@ func (w *svgWriter) embeddedImage(shape func(string) string, src string, x, y, w
 			attrs += fmt.Sprintf(` style="mix-blend-mode:%s"`, blend)
 		}
 		return fmt.Sprintf(`<image href="%s" x="%g" y="%g" width="%g" height="%g" preserveAspectRatio="%s" clip-path="url(#%s)"%s/>`,
-			xmlEscape(src), x, y, width, height, fit, clip, attrs)
+			icons.EscapeXML(src), x, y, width, height, fit, clip, attrs)
 	}}
 }
 
 func (w *svgWriter) text(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.Theme, opacity float64) {
 	n, d := e.Node, w.src.Doc
 	// Unfilled text draws in the editor's default ink, as the renderer does.
-	ink := style.RGB(32, 36, 48)
+	ink := render.Ink
 	if n.Type == "note" {
-		ink = style.RGB(60, 50, 10)
+		ink = render.NoteInk
 	}
 	if c, ok := topColor(fills); ok {
 		ink = c
 	}
-	fill := svgColor(ink)
+	fill := icons.CSSColor(ink)
 	content, _ := d.EvalStr(n, "content", t)
-	fs, _ := d.EvalNum(n, "fontSize", t)
-	if fs <= 0 {
-		fs = ble.DefaultFontSize
-	}
+	fs := d.FontSize(n, t)
 	if n.Type == "note" {
-		background := "#FEE484"
-		if c, ok := render.EvalColor(d, n.Value("color"), t); ok {
-			background = svgColor(c)
+		background, ok := render.EvalColor(d, n.Value("color"), t)
+		if !ok {
+			background = render.NotePaper
 		}
-		fmt.Fprintf(&w.body, `<rect x="%g" y="%g" width="%g" height="%g" rx="4" fill="%s"/>`, r.X, r.Y, r.W, r.H, background)
+		fmt.Fprintf(&w.body, `<rect x="%g" y="%g" width="%g" height="%g" rx="%d" fill="%s"/>`, r.X, r.Y, r.W, r.H, render.NoteRadius, icons.CSSColor(background))
 	}
 	fmt.Fprintf(&w.body, `<text x="%g" y="%g" font-size="%g" fill="%s"%s>%s</text>`,
-		r.X, r.Y+fs*0.85, fs, fill, opacityAttr(opacity), xmlEscape(content))
+		r.X, r.Y+fs*0.85, fs, fill, opacityAttr(opacity), icons.EscapeXML(content))
 }
 
 // icon draws an icon's shapes in its ink colour, or a dashed box for an icon
 // that cannot be found.
 func (w *svgWriter) icon(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.Theme, opacity float64) {
 	n, d := e.Node, w.src.Doc
-	name, _ := d.EvalStr(n, "icon", t)
-	library, _ := d.EvalStr(n, "library", t)
+	library, name := render.IconName(d, n, t)
 	ink, ok := topColor(fills)
 	if !ok {
-		ink = style.RGB(32, 36, 48)
+		ink = render.Ink
 	}
 	var drawing icons.Drawing
 	found := false
@@ -354,18 +340,18 @@ func (w *svgWriter) icon(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.T
 	}
 	if !found {
 		fmt.Fprintf(&w.body, `<rect x="%g" y="%g" width="%g" height="%g" fill="none" stroke="%s" stroke-width="1.5" stroke-dasharray="4 3"%s/>`,
-			r.X, r.Y, r.W, r.H, svgColor(ink), opacityAttr(opacity))
+			r.X, r.Y, r.W, r.H, icons.CSSColor(ink), opacityAttr(opacity))
 		return
 	}
 	look := ""
 	if drawing.UsesCurrentColor {
-		look = fmt.Sprintf(`color="%s"`, svgColor(ink))
+		look = fmt.Sprintf(`color="%s"`, icons.CSSColor(ink))
 	}
 	if !drawing.PreserveColors {
-		look = strings.TrimSpace(fmt.Sprintf(`fill="%s"`, svgColor(ink)) + " " + look)
+		look = strings.TrimSpace(fmt.Sprintf(`fill="%s"`, icons.CSSColor(ink)) + " " + look)
 	}
 	fmt.Fprintf(&w.body, `<svg x="%g" y="%g" width="%g" height="%g" viewBox="%s" %s%s>%s</svg>`,
-		r.X, r.Y, r.W, r.H, drawing.ViewBox, look, opacityAttr(opacity), w.html.iconInner(drawing))
+		r.X, r.Y, r.W, r.H, drawing.ViewBox, look, opacityAttr(opacity), w.assets.iconInner(drawing))
 }
 
 func opacityAttr(opacity float64) string {
@@ -374,28 +360,3 @@ func opacityAttr(opacity float64) string {
 	}
 	return fmt.Sprintf(` opacity="%g"`, opacity)
 }
-
-func svgColor(c style.Color) string {
-	if c.A < 255 {
-		return fmt.Sprintf("rgba(%d,%d,%d,%.3f)", c.R, c.G, c.B, float64(c.A)/255)
-	}
-	return rgba.Color{R: c.R, G: c.G, B: c.B, A: 255}.Hex()
-}
-
-func xmlEscape(s string) string {
-	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
-	return r.Replace(s)
-}
-
-type pathData struct{ strings.Builder }
-
-func (p *pathData) MoveTo(x, y float64) { fmt.Fprintf(p, "M%g %g", x, y) }
-func (p *pathData) LineTo(x, y float64) { fmt.Fprintf(p, "L%g %g", x, y) }
-func (p *pathData) QuadTo(cx, cy, x, y float64) {
-	fmt.Fprintf(p, "Q%g %g %g %g", cx, cy, x, y)
-}
-
-func (p *pathData) CubeTo(c1x, c1y, c2x, c2y, x, y float64) {
-	fmt.Fprintf(p, "C%g %g %g %g %g %g", c1x, c1y, c2x, c2y, x, y)
-}
-func (p *pathData) Close() { _, _ = p.WriteString("Z") }

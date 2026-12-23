@@ -148,6 +148,11 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/libraries` | The per-user store of component libraries, the copies a project keeps of them (adding, removing and updating them) and the bundled starter libraries and looks. |
 | `internal/projects` | Project registration and selection, which project a design or folder belongs to, design discovery, the `.blueline` folder's layout and folders, the files designs name and keeping them right when files move and design imports. |
 | `internal/penimport` | Converting pen.dev documents to native ones for import: format version, repeated ids, legacy keys and icon names. |
+| `internal/imagestore` | The hash-addressed store of the bitmaps a design uses, in the `assets` folder beside it: which formats it takes and how stored images are named. |
+| `internal/imageenc` | Encodes rendered pictures as PNG, JPEG, WebP and PDF on every core, flattening on white where the format has no alpha. |
+| `internal/domimport` | Reads a captured page or pasted HTML and builds its layers: frames with auto layout, strokes, radii, shadows, text, image fills and vector paths. Page images are loaded here; the session stores them and adds the layers. |
+| `internal/blecss` | Where design values meet CSS: reading inline style declarations and value lists, and the tables between layout and image-fit values and their CSS forms that the page import and the exporters share. |
+| `internal/textfmt` | Formatting text for people to read, such as shortening it with an ellipsis. |
 | `internal/session` | A design open for editing without a window: document, layout, selection, comments, fonts, import and export. |
 | `internal/toolhost` | The agent tools and what they run on: the tool table, the tool host and its headless form, agent turns and prompts, the execute JavaScript API, and the bundled design skills. |
 | `internal/toolspec` | The names agents and MCP clients see Blueline's tools under (the `blueline` server, `blueline-cli`, `mcp__<server>__<tool>`), the tools' schemas and hints (`mcp_tools.json`), and the instructions agents get with them. It imports nothing from Blueline. |
@@ -170,11 +175,13 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/editor` | Native windows, the canvas, panels and the Agent panel. It supplies the running app's side of the tool host and the install of `blueline-cli`. |
 | `internal/render` | Paints a laid-out document onto a mygo painter (fills, strokes, effects, text, SVG path geometry) and caches decoded images. |
 | `internal/markup` | Exports a laid-out design as HTML (plain CSS or Tailwind, embedded or copied images), React components or SVG. |
-| `internal/icons` | Resolves icon nodes to Iconify names (`library:icon`), parses and sanitises Iconify artwork, and holds the in-memory state of artwork loaded by `internal/session`. Icon fetching, search and the disk cache live in `internal/session`; `internal/icons` never uses the network. |
+| `internal/fonts` | The bundled Inter, font-family lists, which families the text engine can show, font files a design imports, and the Google Fonts fetch and cache for families the machine lacks. |
+| `internal/icons` | Resolves icon nodes to Iconify names (`library:icon`), parses and sanitises Iconify artwork, and loads it: the in-memory state of each icon, the disk cache, fetching and search, with one request for an icon however many designs load it. Lookup and rendering never fetch. |
+| `internal/webfetch` | The bounded GET requests Blueline sends: Google Fonts, Iconify, images in imported pages and picture search. |
 | `fixtures` | Shared documents and rendering goldens. Tests stay with their owning packages. |
 
 `golangci-lint` enforces the layering with `depguard` rules in `.golangci.yml`, tests included:
 
-- The document, project, pen.dev import, library, history, app data, file, git, script sandbox, implementation and project lock packages, and the tool and web names (`ble`, `designfile`, `projects`, `penimport`, `libraries`, `history`, `appdata`, `atomicfile`, `docpath`, `gitrepo`, `jsrun`, `implementation`, `projectlock`, `toolspec`, `webapp/wire`) import nothing from mygo or onevra and not `internal/editor`.
-- The rendering packages (`render`, `markup`, `icons`, `session`) may use mygo's drawing packages, such as `mygo/ui`, but not the root `mygo` package or `internal/editor`.
+- The document, project, pen.dev import, library, history, app data, file, git, script sandbox, implementation and project lock packages, the picture, CSS and text helpers, and the tool and web names (`ble`, `designfile`, `projects`, `penimport`, `libraries`, `history`, `appdata`, `atomicfile`, `docpath`, `gitrepo`, `jsrun`, `implementation`, `projectlock`, `webfetch`, `imagestore`, `imageenc`, `blecss`, `textfmt`, `toolspec`, `webapp/wire`) import nothing from mygo or onevra and not `internal/editor`.
+- The rendering packages (`render`, `markup`, `icons`, `fonts`, `session`, `domimport`) may use mygo's drawing packages, such as `mygo/ui`, but not the root `mygo` package or `internal/editor`.
 - The headless path (`toolhost`, `pagecapture`, `agentchat`, `toolbus`, `daemon`, `mcpserver`, `webapp`, `cli`, `cliexit`, `evalharness`, `cmd/blueline-cli`) imports neither the root `mygo` package, onevra's `components` or `theme`, nor `internal/editor`. That keeps `blueline-cli` free of the app framework. `toolhost` also does not import `toolbus` or `mcpserver`.

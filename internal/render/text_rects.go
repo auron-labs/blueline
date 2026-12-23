@@ -4,7 +4,6 @@ package render
 
 import (
 	"blueline/internal/ble"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/auron-labs/mygo/ui"
@@ -30,16 +29,10 @@ func TextRects(d *ble.Document, e *ble.Expanded, box ble.Rect, ranges [][2]int) 
 	pieces := []piece{{span: s.span, wrap: pl.wrap, count: utf8.RuneCountInString(s.content), y: pl.y}}
 	if pl.lines != nil {
 		pieces = pieces[:0]
-		at := 0
 		for _, line := range pl.lines {
-			i := strings.Index(s.content[at:], line.text)
-			if i < 0 {
-				continue
-			}
 			span := s.span
 			span.Text = line.text
-			pieces = append(pieces, piece{span: span, start: utf8.RuneCountInString(s.content[:at+i]), count: utf8.RuneCountInString(line.text), y: pl.y + float64(line.y)})
-			at += i + len(line.text)
+			pieces = append(pieces, piece{span: span, start: line.start, count: utf8.RuneCountInString(line.text), y: pl.y + float64(line.y)})
 		}
 	}
 

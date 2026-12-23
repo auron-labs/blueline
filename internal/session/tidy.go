@@ -11,7 +11,8 @@ import (
 )
 
 const (
-	// tidyGap is the space between screens, matching FreeSpot.
+	// tidyGap is the space between screens, and between what is on the
+	// canvas and what is added beside it (TopLevelFreeSpot).
 	tidyGap = 80
 	// tidySectionGap is the space between blocks on a canvas with sections.
 	tidySectionGap = 240

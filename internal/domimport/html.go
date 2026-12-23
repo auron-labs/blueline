@@ -1,22 +1,29 @@
-package session
+package domimport
 
-// html_import.go reads a pasted HTML snippet into the DOMCapture that
-// ImportDOMCapture turns into layers. The markup is never laid out or run, so
+// html.go reads a pasted HTML snippet into a Capture. The markup is never laid out or run, so
 // only inline styles and a few element defaults apply, and layers size
 // themselves instead of taking a page's geometry.
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/blecss"
+	"blueline/internal/textfmt"
 	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
 	"image"
+	_ "image/gif"  // register the GIF decoder with image.DecodeConfig
+	_ "image/jpeg" // register the JPEG decoder with image.DecodeConfig
+	_ "image/png"  // register the PNG decoder with image.DecodeConfig
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	_ "golang.org/x/image/bmp"  // register the BMP decoder with image.DecodeConfig
+	_ "golang.org/x/image/webp" // register the WebP decoder with image.DecodeConfig
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -120,9 +127,9 @@ func atomSet(atoms ...atom.Atom) map[atom.Atom]bool {
 	return set
 }
 
-// IsHTMLSnippet reports whether text is markup that starts with an HTML
+// IsHTML reports whether text is markup that starts with an HTML
 // element, after any doctype and comments. SVG is not HTML here.
-func IsHTMLSnippet(text string) bool {
+func IsHTML(text string) bool {
 	text = strings.TrimSpace(text)
 	if !strings.HasPrefix(text, "<") {
 		return false
@@ -152,9 +159,9 @@ func firstTag(markup string) string {
 	}
 }
 
-// ParseHTMLSnippet reads an HTML fragment or document for ImportDOMCapture. It
-// does no I/O; call LoadHTMLImages before importing.
-func ParseHTMLSnippet(markup string) (*DOMCapture, error) {
+// ParseHTML reads an HTML fragment or document. It does no I/O; call
+// LoadHTMLImages before building its layers.
+func ParseHTML(markup string) (*Capture, error) {
 	if len(markup) > maxHTMLBytes {
 		return nil, ErrHTMLTooLarge
 	}
@@ -170,7 +177,7 @@ func ParseHTMLSnippet(markup string) (*DOMCapture, error) {
 	if body == nil {
 		return nil, errors.New("parse HTML: no body")
 	}
-	r := &htmlReader{capture: &DOMCapture{Images: map[string]string{}, label: "Paste"}}
+	r := &htmlReader{capture: &Capture{Images: map[string]string{}, label: "Paste"}}
 	page := htmlParent{font: domFont{Size: 16, Color: "#000000"}, width: htmlPageWidth, definite: true}
 	root := r.element(body, page)
 	if r.elements > maxHTMLElements {
@@ -194,13 +201,13 @@ func ParseHTMLSnippet(markup string) (*DOMCapture, error) {
 	if strings.ContainsAny(root.Name, "#.") {
 		identified = root.Name
 	}
-	root.Name = cmp.Or(Truncate(title, 64), identified, "Pasted HTML")
+	root.Name = cmp.Or(textfmt.Truncate(title, 64), identified, "Pasted HTML")
 	r.capture.Root = root
 	return r.capture, nil
 }
 
 // NeedsFetch reports whether loading the snippet's images uses the network.
-func (c *DOMCapture) NeedsFetch() bool {
+func (c *Capture) NeedsFetch() bool {
 	for _, img := range c.htmlImages {
 		if !strings.HasPrefix(img.el.Src, "data:") {
 			return true
@@ -212,7 +219,7 @@ func (c *DOMCapture) NeedsFetch() bool {
 // LoadHTMLImages gathers a parsed snippet's images, sizing each from its bytes
 // and turning those that cannot be read into placeholders. It blocks on the
 // network when NeedsFetch.
-func (c *DOMCapture) LoadHTMLImages() {
+func (c *Capture) LoadHTMLImages() {
 	c.loadImages()
 	for _, img := range c.htmlImages {
 		cfg, _, err := image.DecodeConfig(bytes.NewReader(c.imageData[img.el.Src]))
@@ -297,7 +304,7 @@ func textContent(n *html.Node) string {
 }
 
 type htmlReader struct {
-	capture  *DOMCapture
+	capture  *Capture
 	elements int
 }
 
@@ -314,7 +321,7 @@ func (r *htmlReader) element(n *html.Node, parent htmlParent) *domElement {
 	if htmlDropped[n.DataAtom] || hasHTMLAttr(n, "hidden") || n.DataAtom == atom.Input && htmlAttr(n, "type") == "hidden" {
 		return nil
 	}
-	style := parseStyle(htmlDefaults[n.DataAtom] + ";" + htmlAttr(n, "style"))
+	style := blecss.Style(htmlDefaults[n.DataAtom] + ";" + htmlAttr(n, "style"))
 	if style["display"] == "none" || style["visibility"] == "hidden" {
 		return nil
 	}
@@ -452,7 +459,7 @@ func (r *htmlReader) image(el *domElement, n *html.Node, style map[string]string
 		file, _, _ := strings.Cut(src, "?")
 		label = path.Base(file)
 	}
-	label = Truncate(cmp.Or(label, "Image"), 64)
+	label = textfmt.Truncate(cmp.Or(label, "Image"), 64)
 	el.Name = label
 
 	img := htmlImage{el: el, label: label, maxWidth: parent.width}
@@ -602,19 +609,6 @@ func htmlSizing(n *html.Node, style map[string]string, parent htmlParent) domSiz
 	return s
 }
 
-// parseStyle reads declarations by property; a later one wins.
-func parseStyle(css string) map[string]string {
-	style := map[string]string{}
-	for _, declaration := range splitTopLevel(css, ';') {
-		property, value, ok := strings.Cut(declaration, ":")
-		value, _, _ = strings.Cut(value, "!")
-		if value = strings.TrimSpace(value); ok && value != "" {
-			style[strings.ToLower(strings.TrimSpace(property))] = value
-		}
-	}
-	return style
-}
-
 // cssLength reads a non-negative length in px, rem or em (of emSize, 16 when
 // 0). A bare number is px.
 func cssLength(value string, emSize float64) (float64, bool) {
@@ -708,7 +702,7 @@ func paintFromStyle(el *domElement, style map[string]string) {
 
 	var border domBorder
 	for i, side := range cssSides {
-		for _, token := range splitTopLevel(cmp.Or(style["border-"+side], style["border"]), ' ') {
+		for _, token := range slices.Concat(blecss.List(cmp.Or(style["border-"+side], style["border"]))...) {
 			if w, ok := cssLength(token, 0); ok {
 				border.Widths[i] = w
 			} else if _, ok := captureColor(token); ok {

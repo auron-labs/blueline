@@ -8,7 +8,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/fonts"
 	"blueline/internal/icons"
-	"cmp"
+	"blueline/internal/textfmt"
 	"errors"
 	"fmt"
 	"math"
@@ -21,16 +21,13 @@ import (
 )
 
 func (st *drawState) textSpan(n *ble.Node, t ble.Theme, content string) ui.Span {
-	fs, _ := st.d.EvalNum(n, "fontSize", t)
-	if fs <= 0 {
-		fs = ble.DefaultFontSize
-	}
+	fs := st.d.FontSize(n, t)
 	family, _ := st.d.EvalStr(n, "fontFamily", t)
 	weight, italic := st.d.FontFace(n, t)
 	ls, _ := st.d.EvalNum(n, "letterSpacing", t)
 	underline, _ := st.d.EvalBool(n, "underline", t)
 	strike, _ := st.d.EvalBool(n, "strikethrough", t)
-	c := mygostyle.RGB(32, 36, 48)
+	c := Ink
 	if list := enabledFills(n); len(list) == 1 {
 		if solid, ok := EvalColor(st.d, list[0], t); ok {
 			c = solid
@@ -139,26 +136,26 @@ func (st *drawState) placeText(n *ble.Node, box ble.Rect, t ble.Theme, span ui.S
 	return textPlacement{x: float64(dx) + box.X, y: float64(dy) + box.Y, w: float64(w), h: float64(h), wrap: wrap, lines: lines}
 }
 
-// OnSpanMetrics runs fn with the painter's theme font set to span's. The
+// onSpanMetrics runs fn with the painter's theme font set to span's. The
 // painter gives every line at least the height and baseline of the theme font,
 // so without this a span smaller than it, as all text is when zoomed out,
 // sits below where its layout put it.
-func OnSpanMetrics(p *ui.Painter, span ui.Span, fn func()) {
+func onSpanMetrics(p *ui.Painter, span ui.Span, fn func()) {
 	t := p.Theme()
 	font, size := t.Font, t.FontSize
+	defer func() { t.Font, t.FontSize = font, size }()
 	look := mygostyle.Resolve(span.Style)
 	if look.Font() != "" {
 		t.Font = look.Font()
 	}
 	t.FontSize = look.FontSize()
 	fn()
-	t.Font, t.FontSize = font, size
 }
 
 // RichText draws span at (x, y) wrapped to width, with the painter's span
 // metrics applied.
 func RichText(p *ui.Painter, x, y, width float32, span ui.Span) {
-	OnSpanMetrics(p, span, func() { p.RichText(x, y, width, span) })
+	onSpanMetrics(p, span, func() { p.RichText(x, y, width, span) })
 }
 
 // scaledSpan is span with its font size and letter spacing at the paint's zoom.
@@ -191,8 +188,9 @@ func (st *drawState) drawSpan(p *ui.Painter, span ui.Span, pl textPlacement) {
 // textLine is one line of wrapped text, its top below the text's top and
 // its height.
 type textLine struct {
-	text string
-	y, h float32
+	text  string
+	start int // runes of the text before the line
+	y, h  float32
 }
 
 // wrappedLines breaks span at width as the painter lays it out at its own
@@ -202,9 +200,14 @@ func wrappedLines(span ui.Span, width float32) []textLine {
 	units := utf16.Encode([]rune(span.Text))
 	lines := layout.Lines
 	out := make([]textLine, 0, len(lines))
+	runes, at := 0, 0
 	for _, l := range lines {
-		start, end := min(l.Start, len(units)), min(l.End, len(units))
-		out = append(out, textLine{text: strings.TrimRight(string(utf16.Decode(units[start:end])), " \t"), y: l.Y, h: l.Height})
+		start, end := min(max(l.Start, at), len(units)), min(l.End, len(units))
+		runes += len(utf16.Decode(units[at:start]))
+		line := utf16.Decode(units[start:max(start, end)])
+		out = append(out, textLine{text: strings.TrimRight(string(line), " \t"), start: runes, y: l.Y, h: l.Height})
+		runes += len(line)
+		at = max(start, end)
 	}
 	return out
 }
@@ -249,29 +252,22 @@ func (st *drawState) greekText(p *ui.Painter, s *nodeStyle, box ble.Rect, opacit
 	return true
 }
 
-// Notes set their text at a fixed size in a card with this padding.
-const (
-	notePadding  = 8
-	noteFontSize = 13
-)
-
 func noteSpan(content string, ink mygostyle.Color) ui.Span {
-	return ui.Span{Text: content, Style: mygostyle.Of(mygostyle.FontSize(noteFontSize), mygostyle.TextColor(ink))}
+	return ui.Span{Text: content, Style: mygostyle.Of(mygostyle.FontSize(NoteFontSize), mygostyle.TextColor(ink))}
 }
 
 func (st *drawState) note(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
 	n := e.Node
-	c, ok := EvalColor(st.d, cmp.Or(n.Value("color"), "#FEE484"), t)
+	c, ok := EvalColor(st.d, n.Value("color"), t)
 	if !ok {
-		c = mygostyle.RGB(254, 228, 132)
+		c = NotePaper
 	}
 	r := boxRect(box)
-	p.Fill(r, WithAlpha(c, opacity), st.px(4))
+	p.Fill(r, WithAlpha(c, opacity), st.px(NoteRadius))
 	content, _ := st.d.EvalStr(n, "content", t)
-	ink := mygostyle.RGB(60, 50, 10)
-	span := noteSpan(content, WithAlpha(ink, opacity))
-	span.Style = mygostyle.Of(span.Style, mygostyle.FontSize(st.px(noteFontSize)))
-	pad := st.px(notePadding)
+	span := noteSpan(content, WithAlpha(NoteInk, opacity))
+	span.Style = mygostyle.Of(span.Style, mygostyle.FontSize(st.px(NoteFontSize)))
+	pad := st.px(NotePadding)
 	RichText(p, r.X+pad, r.Y+pad, r.W-2*pad, span)
 }
 
@@ -351,18 +347,7 @@ func ellipseSectorTo(path PathBuilder, x, y, w, h, inner, start, sweep float64) 
 		return cx + rxx*math.Cos(rad), cy + ryy*math.Sin(rad)
 	}
 	cubic := func(a0, a1, rxx, ryy float64) (c1x, c1y, c2x, c2y, px, py float64) {
-		r0 := -a0 * math.Pi / 180
-		r1 := -a1 * math.Pi / 180
-		da := r1 - r0
-		k := 4.0 / 3.0 * math.Tan(da/4)
-		p0x := cx + rxx*math.Cos(r0)
-		p0y := cy + ryy*math.Sin(r0)
-		px, py = cx+rxx*math.Cos(r1), cy+ryy*math.Sin(r1)
-		c1x = p0x - rxx*k*math.Sin(r0)
-		c1y = p0y + ryy*k*math.Cos(r0)
-		c2x = px + rxx*k*math.Sin(r1)
-		c2y = py - ryy*k*math.Cos(r1)
-		return
+		return arcCubic(cx, cy, rxx, ryy, 0, -a0*math.Pi/180, -a1*math.Pi/180)
 	}
 	for i := 0; i <= steps; i++ {
 		a := start + float64(i)*seg
@@ -437,8 +422,7 @@ func RoundedRect(b PathBuilder, box ble.Rect, radii [4]float64) {
 	b.Close()
 }
 
-// nodeGeometry parses the node's SVG path data with the viewBox that maps
-// it onto the node's box (the geometry's bounds when none is set).
+// nodeGeometry parses the node's SVG path data with its view box.
 func nodeGeometry(d *ble.Document, n *ble.Node, t ble.Theme) (*Geometry, ui.Rect, error) {
 	geom, _ := d.EvalStr(n, "geometry", t)
 	if geom == "" {
@@ -448,28 +432,34 @@ func nodeGeometry(d *ble.Document, n *ble.Node, t ble.Theme) (*Geometry, ui.Rect
 	if err != nil {
 		return nil, ui.Rect{}, err
 	}
-	vb := sp.Bounds
-	if v, ok := n.Get("viewBox"); ok {
-		if list, ok := v.([]any); ok && len(list) == 4 {
-			vx, _ := ble.Number(list[0])
-			vy, _ := ble.Number(list[1])
-			vw, _ := ble.Number(list[2])
-			vh, _ := ble.Number(list[3])
-			vb = ui.Rect{X: float32(vx), Y: float32(vy), W: float32(vw), H: float32(vh)}
-		}
-	}
-	return sp, vb, nil
+	return sp, ViewBox(n, sp), nil
 }
 
-func scaleOf(vw, vh, w, h float32) (sx, sy float32) {
+// ViewBox is the region of a path node's geometry g that fills the node's
+// box: its viewBox, or the geometry's bounds when it has none.
+func ViewBox(n *ble.Node, g *Geometry) ui.Rect {
+	list, ok := n.Value("viewBox").([]any)
+	if !ok || len(list) != 4 {
+		return g.Bounds
+	}
+	var v [4]float64
+	for i, item := range list {
+		v[i], _ = ble.Number(item)
+	}
+	return ui.Rect{X: float32(v[0]), Y: float32(v[1]), W: float32(v[2]), H: float32(v[3])}
+}
+
+// FitViewBox is the offset and scale that lay the view box vb over box. A
+// side of vb with no size, as a straight line has, is not scaled.
+func FitViewBox(vb ui.Rect, box ble.Rect) (dx, dy, sx, sy float64) {
 	sx, sy = 1, 1
-	if vw > 0 {
-		sx = w / vw
+	if vb.W > 0 {
+		sx = box.W / float64(vb.W)
 	}
-	if vh > 0 {
-		sy = h / vh
+	if vb.H > 0 {
+		sy = box.H / float64(vb.H)
 	}
-	return sx, sy
+	return box.X - float64(vb.X)*sx, box.Y - float64(vb.Y)*sy, sx, sy
 }
 
 // Outline writes the silhouette of a rectangle, ellipse, polygon or path node
@@ -493,8 +483,8 @@ func Outline(b PathBuilder, d *ble.Document, n *ble.Node, t ble.Theme, box ble.R
 		if err != nil {
 			return fmt.Errorf("%s has no usable geometry: %w", n.Name(), err)
 		}
-		sx, sy := scaleOf(vb.W, vb.H, float32(box.W), float32(box.H))
-		g.emit(b, box.X-float64(vb.X*sx), box.Y-float64(vb.Y*sy), float64(sx), float64(sy))
+		dx, dy, sx, sy := FitViewBox(vb, box)
+		g.emit(b, dx, dy, sx, sy)
 	}
 	return nil
 }
@@ -504,21 +494,28 @@ func (st *drawState) svgGeometry(n *ble.Node, r ui.Rect, t ble.Theme) *ui.Path {
 	if err != nil {
 		return nil
 	}
-	sx, sy := scaleOf(vb.W, vb.H, r.W, r.H)
+	dx, dy, sx, sy := FitViewBox(vb, ble.Rect{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)})
 	sp.cap, sp.join = st.capJoin(n, t)
-	return sp.Path(r.X-vb.X*sx, r.Y-vb.Y*sy, sx, sy)
+	return sp.Path(float32(dx), float32(dy), float32(sx), float32(sy))
+}
+
+// IconName is the icon set and name an icon layer shows in theme t, for
+// icons.Resolve and icons.Lookup.
+func IconName(d *ble.Document, n *ble.Node, t ble.Theme) (library, icon string) {
+	library, _ = d.EvalStr(n, "library", t)
+	icon, _ = d.EvalStr(n, "icon", t)
+	return library, icon
 }
 
 // icon draws the loaded icon, else a dashed box with a question mark
 // that check_design and the inspector explain.
 func (st *drawState) icon(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
 	n := e.Node
-	name, _ := st.d.EvalStr(n, "icon", t)
-	library, _ := st.d.EvalStr(n, "library", t)
+	library, name := IconName(st.d, n, t)
 	r := boxRect(box)
 	c, ok := EvalColor(st.d, defaultFill(n), t)
 	if !ok {
-		c = mygostyle.RGB(32, 36, 48)
+		c = Ink
 	}
 	if ref, problem := icons.Resolve(library, name); problem == "" {
 		if svg := ref.SVG(); svg != nil {
@@ -539,15 +536,12 @@ func (st *drawState) icon(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Th
 
 // scriptPlaceholder marks a script node's region when it produced no
 // children; run errors are lettered on the node.
-func (st *drawState) scriptPlaceholder(p *ui.Painter, e *ble.Expanded, box ble.Rect, _ ble.Theme, opacity float32) {
+func (st *drawState) scriptPlaceholder(p *ui.Painter, e *ble.Expanded, box ble.Rect, opacity float32) {
 	r := boxRect(box)
 	p.StrokeDashed(r, mygostyle.RGBA(90, 140, 240, 0.5490), st.px(4), st.px(1))
 	msg := "ƒ script"
 	if e.ScriptError != nil {
-		msg = "ƒ " + e.ScriptError.Error()
-		if r := []rune(msg); len(r) > 60 {
-			msg = string(r[:60]) + "…"
-		}
+		msg = textfmt.Truncate("ƒ "+e.ScriptError.Error(), 60)
 	}
 	p.Text(p.ShapeText(msg, mygostyle.FontSize(st.px(11)), 0), r.X+st.px(4), r.Y+st.px(4), mygostyle.RGBA(90, 140, 240, 1).Alpha(opacity))
 }
@@ -571,9 +565,9 @@ func (st *drawState) pictureSlot(p *ui.Painter, box ble.Rect, direction string, 
 	})
 }
 
-func (st *drawState) browserNode(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, _ float32) {
+func (st *drawState) browserNode(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme) {
 	r := boxRect(box)
-	p.Fill(r, mygostyle.RGBA(240, 242, 248, 1.0000), st.px(8))
+	p.Fill(r, BrowserCard, st.px(8))
 	url, _ := st.d.EvalStr(e.Node, "url", t)
 	bar := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: st.px(28)}
 	p.Fill(bar, mygostyle.RGBA(226, 230, 240, 1.0000), st.px(8))

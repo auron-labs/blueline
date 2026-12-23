@@ -6,7 +6,6 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/render"
 	"errors"
 	"fmt"
 	"maps"
@@ -458,7 +457,8 @@ func (a *editorApp) tokenValueCell(name string, theme ble.Theme) {
 		if kind != "color" {
 			return s.Color{}, false
 		}
-		return render.ParseColor(resolved())
+		c, err := s.ParseHex(resolved())
+		return c, err == nil
 	}
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Show(live(func() bool { _, ok := swatch(); return ok }), func() {

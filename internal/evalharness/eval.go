@@ -9,6 +9,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/cliexit"
 	"blueline/internal/docpath"
+	"blueline/internal/fonts"
 	"blueline/internal/projects"
 	"blueline/internal/rgba"
 	"blueline/internal/session"
@@ -456,7 +457,11 @@ func measureProject(dir string) (*runMetrics, error) {
 		stroked += st.StrokedFrames
 		m.NestedStrokedFrames += st.NestedStrokedFrames
 		for _, u := range s.Doc.FontUses() {
-			m.Fonts = append(m.Fonts, strings.Trim(strings.TrimSpace(strings.Split(u.Family, ",")[0]), `"'`))
+			family := ""
+			if stack := fonts.Families(u.Family); len(stack) > 0 {
+				family = stack[0]
+			}
+			m.Fonts = append(m.Fonts, family)
 		}
 		for _, u := range s.MissingFonts() {
 			m.FallbackFonts = append(m.FallbackFonts, u.Family)

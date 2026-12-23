@@ -14,6 +14,7 @@ package history
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/imagestore"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -42,17 +43,11 @@ const (
 	undoStepSuffix  = ".step.gz"
 )
 
-// StoredImagePattern matches the name of an image in a design's image store:
-// the SHA-256 of its bytes and the extension of its format. The undo history
-// keeps the images its steps name alive, so the store and the history must
-// agree on it.
-const StoredImagePattern = `[0-9a-f]{64}\.(?:png|jpg|gif|webp|bmp)`
-
 var (
 	// undoStepID is what a step ID looks like: it becomes a file name.
 	undoStepID = regexp.MustCompile(`^[A-Za-z0-9]{1,64}$`)
 	// storedImage finds the stored images a step's text refers to.
-	storedImage = regexp.MustCompile(StoredImagePattern)
+	storedImage = regexp.MustCompile(imagestore.NamePattern)
 )
 
 type undoIndex struct {

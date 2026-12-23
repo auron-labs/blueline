@@ -7,6 +7,7 @@ package markup
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/icons"
 	"fmt"
 	"maps"
 	"slices"
@@ -234,7 +235,7 @@ func attrString(name, value string) string {
 	if value == "" {
 		return ""
 	}
-	return " " + name + `="` + xmlEscape(value) + `"`
+	return " " + name + `="` + icons.EscapeXML(value) + `"`
 }
 
 func renderElem(root *htmlElem, st styler) string {
@@ -247,7 +248,7 @@ func writeElem(b *strings.Builder, el *htmlElem, st styler, depth int) {
 	indent := strings.Repeat("  ", depth)
 	b.WriteString(indent + "<" + el.Tag)
 	for _, a := range el.Attrs {
-		b.WriteString(" " + a[0] + `="` + xmlEscape(a[1]) + `"`)
+		b.WriteString(" " + a[0] + `="` + icons.EscapeXML(a[1]) + `"`)
 	}
 	b.WriteString(st.attr(el.Decls) + ">")
 	if el.Tag == "img" {

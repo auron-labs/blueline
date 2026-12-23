@@ -7,7 +7,6 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/icons"
-	"blueline/internal/session"
 	"context"
 	"time"
 
@@ -118,7 +117,7 @@ func (a *editorApp) searchIcons(library, query string) {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.searchIcons", "editor")
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		names, err := session.SearchIconify(ctx, library, query, iconPickerLimit)
+		names, err := icons.SearchIconify(ctx, library, query, iconPickerLimit)
 		cv.runOnMain(func() {
 			if a.iconSearch.key != key {
 				return

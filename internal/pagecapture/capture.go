@@ -7,7 +7,7 @@
 package pagecapture
 
 import (
-	"blueline/internal/session"
+	"blueline/internal/domimport"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -115,7 +115,7 @@ func FindRepeats(page Scripts, rootExpr string) ([]Repeat, error) {
 // whole page, and gathers its images. keep is how many items of each long
 // repeated list to capture, 0 for all of them. It blocks, so callers keep it
 // off the UI thread.
-func CaptureDOM(page Scripts, rootExpr string, isPage bool, keep int) (*session.DOMCapture, error) {
+func CaptureDOM(page Scripts, rootExpr string, isPage bool, keep int) (*domimport.Capture, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), domCaptureTimeout)
 	defer cancel()
 	start := time.Now()
@@ -129,7 +129,7 @@ func CaptureDOM(page Scripts, rootExpr string, isPage bool, keep int) (*session.
 		return nil, errors.New("page capture: the page returned nothing")
 	}
 	evaluated := time.Since(start)
-	capture, err := session.PrepareDOMCapture([]byte(text))
+	capture, err := domimport.Prepare([]byte(text))
 	if err != nil {
 		return nil, err
 	}

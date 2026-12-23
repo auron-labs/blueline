@@ -103,7 +103,7 @@ func (a *editorApp) nodeInspector(e *ble.Expanded) {
 func (a *editorApp) layerHeader(e *ble.Expanded) {
 	s := a.cv
 	p := appPalette()
-	ref, path := s.RefOwner(e)
+	ref, path := e.InstanceOwner()
 	kind := strings.ToUpper(e.Node.Type[:1]) + e.Node.Type[1:]
 	ui.Column().Style(style.Width(style.Fill), style.Gap(2), style.Padding(0, 0, 12), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -182,7 +182,7 @@ func (a *editorApp) layerActions(m *ui.Menu) {
 				s.reveal = parent.Path()
 			}))
 		}
-		ref, path := s.RefOwner(sel[0])
+		ref, path := sel[0].InstanceOwner()
 		if ref != nil && path == "" {
 			m.Item("Go to component").OnClick(act(s.goToComponent))
 			m.Item("Detach instance").OnClick(act(s.detachInstance))

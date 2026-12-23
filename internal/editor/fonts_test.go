@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/fonts"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"os"
@@ -26,7 +27,7 @@ func installedFamily(t *testing.T) string {
 }
 
 func fontAvailable(family string) bool {
-	_, missing := session.MissingFont(family)
+	_, missing := fonts.Missing(family)
 	return !missing
 }
 

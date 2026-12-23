@@ -357,7 +357,7 @@ func parseCatalogueValue(d *ble.Document, kind, text string) (any, error) {
 		}
 		return value, nil
 	case "color":
-		if _, ok := render.ParseColor(text); !ok {
+		if _, err := s.ParseHex(text); err != nil {
 			return nil, errors.New("enter a hex color or $token")
 		}
 	}
@@ -395,7 +395,8 @@ func (a *editorApp) tokenValueField(name string, theme ble.Theme, sample bool) {
 		if err != nil || variable == nil || variable.Type != "color" {
 			return col, false
 		}
-		return render.ParseColor(tokenString(resolved))
+		c, err := s.ParseHex(tokenString(resolved))
+		return c, err == nil
 	}
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
 		// A colour shows its swatch in the field; one of its own (not an

@@ -8,6 +8,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/designfile"
 	"blueline/internal/docpath"
+	"blueline/internal/imagestore"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -23,9 +24,9 @@ const (
 	// librariesDirName is the folder in .blueline holding the project's
 	// copies of component libraries, one folder each.
 	librariesDirName = "libraries"
-	// The folders beside a design that store its images and fonts.
-	imageStoreDirName = "assets"
-	fontsDirName      = "fonts"
+	// The folder beside a design that stores its fonts; imagestore.Dir
+	// stores its images.
+	fontsDirName = "fonts"
 	// An export for agents is a folder of frame images and this manifest.
 	exportManifestName = "manifest.json"
 )
@@ -34,7 +35,7 @@ const (
 // Blueline keeps for itself rather than designs.
 func reservedFolder(parent, name string) bool {
 	name = strings.ToLower(name)
-	if strings.HasPrefix(name, ".") || name == imageStoreDirName || name == fontsDirName {
+	if strings.HasPrefix(name, ".") || name == imagestore.Dir || name == fontsDirName {
 		return true
 	}
 	// Vendored libraries, and the files script layers read.

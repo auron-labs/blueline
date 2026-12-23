@@ -230,9 +230,7 @@ func (s *Session) gatherMarks(root *ble.Expanded) *layerMarks {
 	walk = func(e *ble.Expanded) {
 		if e.Node.Type == "icon" {
 			theme := s.Doc.ThemeAt(e)
-			library, _ := s.Doc.EvalStr(e.Node, "library", theme)
-			name, _ := s.Doc.EvalStr(e.Node, "icon", theme)
-			if ref, problem := icons.Resolve(library, name); problem == "" && !slices.Contains(m.iconify, ref.Name()) {
+			if ref, problem := icons.Resolve(render.IconName(s.Doc, e.Node, theme)); problem == "" && !slices.Contains(m.iconify, ref.Name()) {
 				m.iconify = append(m.iconify, ref.Name())
 			}
 		}
@@ -345,32 +343,19 @@ func (s *Session) SelectedSection() *ble.Node {
 // SelBox returns the union of the selection's boxes and whether it is
 // non-empty.
 func (s *Session) SelBox() (ble.Rect, bool) {
-	var u ble.Rect
-	first := true
+	var rects []ble.Rect
 	for _, e := range s.SelectionNodes() {
-		b, ok := s.Layout().Boxes[e]
-		if !ok {
-			continue
-		}
-		if first {
-			u, first = b, false
-		} else {
-			u = u.Union(b)
+		if b, ok := s.Layout().Boxes[e]; ok {
+			rects = append(rects, b)
 		}
 	}
-	return u, !first
-}
-
-// RefOwner finds the document ref node whose subtree contains e, and
-// the descendant path below it; nil when e is plain document content.
-func (s *Session) RefOwner(e *ble.Expanded) (*ble.Node, string) {
-	return e.InstanceOwner()
+	return ble.UnionAll(rects...)
 }
 
 // DocNode returns the document node for e when it is one (no instance
 // in between).
 func (s *Session) DocNode(e *ble.Expanded) *ble.Node {
-	if ref, path := s.RefOwner(e); ref != nil {
+	if ref, path := e.InstanceOwner(); ref != nil {
 		if path == "" {
 			return ref
 		}

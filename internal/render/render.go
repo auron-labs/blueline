@@ -17,16 +17,6 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// ParseColor converts a hex colour to ui.Color. Every colour of every node
-// passes through it on each paint.
-func ParseColor(s string) (mygostyle.Color, bool) {
-	c, ok := rgba.ParseHex(s)
-	if !ok {
-		return mygostyle.Color{}, false
-	}
-	return UIColor(c), true
-}
-
 // UIColor converts a document color to a painter color.
 func UIColor(c rgba.Color) mygostyle.Color {
 	return mygostyle.RGBA(c.R, c.G, c.B, float32(c.A)/255)
@@ -78,22 +68,13 @@ func (st *drawState) themeAt(e *ble.Expanded) ble.Theme {
 // Draw paints the whole document into p at origin (canvas transform
 // is applied by the caller, which passes its scale as zoom).
 func Draw(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, zoom float64) {
-	DrawVisible(d, p, boxes, roots, meas, images, zoom, nil)
+	DrawCached(d, p, boxes, roots, meas, images, zoom, nil, false, nil)
 }
 
-// DrawVisible is Draw for a painter that shows only the visible
-// document region (nil paints everything); elements outside it are skipped.
-func DrawVisible(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, zoom float64, visible *ble.Rect) {
-	DrawScaled(d, p, boxes, roots, meas, images, zoom, visible, false)
-}
-
-// DrawScaled is DrawVisible for a painter whose only transform is a
-// translation: the zoom is baked into the geometry instead of the painter.
-func DrawScaled(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, zoom float64, visible *ble.Rect, baked bool) {
-	DrawCached(d, p, boxes, roots, meas, images, zoom, visible, baked, nil)
-}
-
-// DrawCached is DrawScaled that measures where layers paint through
+// DrawCached is Draw for a painter that shows only the visible document
+// region (nil paints everything), skipping elements outside it. baked is for
+// a painter whose only transform is a translation: the zoom is baked into the
+// geometry instead of the painter. It measures where layers paint through
 // extents, which keeps what it measured for later paints; nil measures
 // afresh.
 func DrawCached(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, zoom float64, visible *ble.Rect, baked bool, extents *Extents) {
@@ -117,7 +98,7 @@ func DrawCached(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect
 // copy of the roots' boxes: a painter transform, even a translation, sends
 // every shape through the rasteriser's per-pixel transformed path, which is
 // many times slower than the axis-aligned one. cull skips the layers outside
-// region, as DrawVisible does.
+// region, as DrawCached does.
 func DrawRegion(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, region ble.Rect, zoom float64, cull bool) {
 	moved := shiftBoxes(boxes, roots, -region.X, -region.Y)
 	var visible *ble.Rect
@@ -397,19 +378,19 @@ func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.T
 	case "icon":
 		st.icon(p, e, box, t, opacity)
 	case "script":
-		st.scriptPlaceholder(p, e, box, t, opacity)
+		st.scriptPlaceholder(p, e, box, opacity)
 	case "browser":
-		st.browserNode(p, e, box, t, opacity)
+		st.browserNode(p, e, box, t)
 	}
 
-	st.stroke(p, e, r, path, float32(maxR), t, opacity)
+	st.stroke(p, e, r, path, float32(maxR), opacity)
 
 	if s.effects {
 		st.effects(p, e, r, t, opacity, true)
 	}
 }
 
-func (st *drawState) fill(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.Path, radius float32, pt *ble.Paint, t ble.Theme, opacity float32) {
+func (st *drawState) fill(p *ui.Painter, r ui.Rect, path *ui.Path, radius float32, pt *ble.Paint, t ble.Theme, opacity float32) {
 	switch pt.Kind {
 	case ble.SolidPaint:
 		if pt.HasColor {
@@ -418,7 +399,7 @@ func (st *drawState) fill(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.Pa
 	case ble.GradientPaint:
 		st.gradientFill(p, r, path, radius, pt, opacity)
 	case ble.ImagePaint:
-		st.imageFill(p, e, r, radius, pt, t, opacity)
+		st.imageFill(p, r, radius, pt, t, opacity)
 	case ble.MeshPaint:
 		st.meshFill(p, r, path, radius, pt, t, opacity)
 	case ble.ShaderPaint:
@@ -472,16 +453,16 @@ func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radiu
 	}
 }
 
-func (st *drawState) imageFill(p *ui.Painter, _ *ble.Expanded, r ui.Rect, radius float32, pt *ble.Paint, t ble.Theme, opacity float32) {
+func (st *drawState) imageFill(p *ui.Painter, r ui.Rect, radius float32, pt *ble.Paint, t ble.Theme, opacity float32) {
 	m := pt.Object()
 	if st.images == nil {
-		p.Fill(r, mygostyle.RGBA(160, 160, 170, 0.2353), radius)
+		p.Fill(r, MissingImage, radius)
 		return
 	}
 	url, _ := st.d.ImageURI(m["url"], t)
 	img := st.images.Get(st.d, url)
 	if img == nil {
-		p.Fill(r, mygostyle.RGBA(160, 160, 170, 0.2353), radius)
+		p.Fill(r, MissingImage, radius)
 		p.StrokeDashed(r, mygostyle.RGBA(160, 160, 170, 0.7843), radius, st.px(1))
 		return
 	}
@@ -506,7 +487,7 @@ func (st *drawState) imageFill(p *ui.Painter, _ *ble.Expanded, r ui.Rect, radius
 	})
 }
 
-func (st *drawState) stroke(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.Path, radius float32, t ble.Theme, opacity float32) {
+func (st *drawState) stroke(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.Path, radius float32, opacity float32) {
 	s := st.style(e)
 	if !s.stroked {
 		return
@@ -515,28 +496,27 @@ func (st *drawState) stroke(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.
 	if s.perSide {
 		sides := s.strokeSides
 		if path == nil && sides != [4]float64{w, w, w, w} {
-			st.strokeSides(p, e, r, radius, sides, align, t, opacity)
+			st.strokeSides(p, e, r, radius, sides, align, opacity)
 			return
 		}
 	}
 	if path != nil {
-		st.strokeFills(p, e, r, path, radius, st.px(w), t, opacity)
+		st.strokeFills(p, e, r, path, radius, st.px(w), opacity)
 		return
 	}
 	sw, ink := st.crispLine(st.px(w))
 	opacity *= ink
 	if align == "outer" {
-		grown := ui.Rect{X: r.X - sw, Y: r.Y - sw, W: r.W + 2*sw, H: r.H + 2*sw}
-		st.strokeFills(p, e, grown, nil, radius+sw, sw, t, opacity)
+		st.strokeFills(p, e, inflateRect(r, sw), nil, radius+sw, sw, opacity)
 		return
 	}
-	st.strokeFills(p, e, r, nil, radius, sw, t, opacity)
+	st.strokeFills(p, e, r, nil, radius, sw, opacity)
 }
 
 // strokeSides paints only the sides of r that have a width, each at its own
 // width (top, right, bottom, left), as strips along the edges. The top and
 // bottom strips own the corners.
-func (st *drawState) strokeSides(p *ui.Painter, e *ble.Expanded, r ui.Rect, radius float32, sides [4]float64, align string, t ble.Theme, opacity float32) {
+func (st *drawState) strokeSides(p *ui.Painter, e *ble.Expanded, r ui.Rect, radius float32, sides [4]float64, align string, opacity float32) {
 	var w, ink, out [4]float32 // each side's width, colour share and how far it reaches outside r
 	var reach float32
 	for i, v := range sides {
@@ -563,7 +543,7 @@ func (st *drawState) strokeSides(p *ui.Painter, e *ble.Expanded, r ui.Rect, radi
 		{ui.Rect{X: x1 - w[right], Y: y0 + w[top], W: w[right], H: y1 - w[bottom] - y0 - w[top]}, ink[right]},
 	}
 	clip, clipRadius := ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}, radius+reach
-	st.eachStrokeFill(p, e, inflateRect(clip, 1), t, opacity, func(cp *ui.Painter, c mygostyle.Color) {
+	st.eachStrokeFill(p, e, inflateRect(clip, 1), opacity, func(cp *ui.Painter, c mygostyle.Color) {
 		paint := func() {
 			for _, s := range strips {
 				if s.rect.W > 0 && s.rect.H > 0 {
@@ -579,7 +559,7 @@ func (st *drawState) strokeSides(p *ui.Painter, e *ble.Expanded, r ui.Rect, radi
 	})
 }
 
-func (st *drawState) strokeFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.Path, radius, width float32, t ble.Theme, opacity float32) {
+func (st *drawState) strokeFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.Path, radius, width float32, opacity float32) {
 	s := st.style(e)
 	lineCap, join := s.strokeCap, s.strokeJoin
 	// Joins can reach past the stroke's width.
@@ -587,7 +567,7 @@ func (st *drawState) strokeFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, path
 	if path != nil {
 		area = inflateRect(path.Bounds(), 2*width+1)
 	}
-	st.eachStrokeFill(p, e, area, t, opacity, func(cp *ui.Painter, c mygostyle.Color) {
+	st.eachStrokeFill(p, e, area, opacity, func(cp *ui.Painter, c mygostyle.Color) {
 		st.paintStroke(cp, r, path, c, radius, width, lineCap, join)
 	})
 }
@@ -596,7 +576,7 @@ func (st *drawState) strokeFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, path
 // inside a blend layer over area when the fill has a blend mode. A gradient
 // strokes with its first stop (the painter has no gradient stroke on rects);
 // images, meshes and shaders do not stroke.
-func (st *drawState) eachStrokeFill(p *ui.Painter, e *ble.Expanded, area ui.Rect, _ ble.Theme, opacity float32, paint func(*ui.Painter, mygostyle.Color)) {
+func (st *drawState) eachStrokeFill(p *ui.Painter, e *ble.Expanded, area ui.Rect, opacity float32, paint func(*ui.Painter, mygostyle.Color)) {
 	for _, pt := range st.style(e).strokePaints {
 		if !pt.HasColor {
 			continue
@@ -628,12 +608,13 @@ func (st *drawState) innerShadow(p *ui.Painter, r ui.Rect, radius, x, y, blur fl
 	})
 }
 
-// WithAlpha scales a color's alpha by k, clamped at fully opaque.
+// WithAlpha scales a color's alpha by k, clamped to between clear and the
+// color's own alpha.
 func WithAlpha(c mygostyle.Color, k float32) mygostyle.Color {
 	if k >= 1 {
 		return c
 	}
-	c.A = uint8(float32(c.A) * k)
+	c.A = uint8(float32(c.A) * max(k, 0))
 	return c
 }
 
@@ -671,10 +652,10 @@ func (m Measurer) MeasureText(n *ble.Node, d *ble.Document, t ble.Theme, content
 		// A note's size includes its padding; wrap is the width of the card.
 		var wrapF float32
 		if growth == "fixed-width" {
-			wrapF = float32(max(wrap-2*notePadding, 1))
+			wrapF = float32(max(wrap-2*NotePadding, 1))
 		}
 		mw, mh := MeasureSpan(noteSpan(content, mygostyle.Color{}), wrapF)
-		return float64(mw) + 2*notePadding, float64(mh) + 2*notePadding
+		return float64(mw) + 2*NotePadding, float64(mh) + 2*NotePadding
 	}
 	st := &drawState{d: d}
 	span := st.textSpan(n, t, content)

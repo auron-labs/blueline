@@ -2,13 +2,13 @@ package session
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/domimport"
 	"blueline/internal/render"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -49,7 +49,7 @@ func romlinSession(t *testing.T) *Session {
 }
 
 func importPayload(s *Session, data []byte, x, y float64) error {
-	capture, err := PrepareDOMCapture(data)
+	capture, err := domimport.Prepare(data)
 	if err != nil {
 		return err
 	}
@@ -339,12 +339,14 @@ func TestImportDOMCaptureFetchesImagesThePageCouldNotRead(t *testing.T) {
 
 func readCapturePNG(t *testing.T) []byte {
 	t.Helper()
-	capture, err := PrepareDOMCapture(readCapture(t))
+	capture, err := domimport.Prepare(readCapture(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, data := range capture.imageData {
-		return data
+	for _, src := range capture.Sources() {
+		if data, ok := capture.Image(src); ok {
+			return data
+		}
 	}
 	t.Fatal("fixture has no image")
 	return nil
@@ -361,29 +363,6 @@ func TestFreeSpotIsRightOfExistingContent(t *testing.T) {
 	s.InvalidateLayout()
 	if x, y := s.FreeSpot(); x != 480 || y != 50 {
 		t.Fatalf("spot = %g,%g", x, y)
-	}
-}
-
-func TestImportedFontFamily(t *testing.T) {
-	installed := func(names ...string) func(string) bool {
-		return func(f string) bool { return slices.Contains(names, f) }
-	}
-	const system = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`
-	for _, tc := range []struct {
-		name, css string
-		have      func(string) bool
-		want      string
-	}{
-		{"system stack uses the installed stand-in for Arial", system, installed("Liberation Sans", "DejaVu Sans"), "Liberation Sans"},
-		{"system stack prefers an installed named family", system, installed("Roboto", "Liberation Sans"), "Roboto"},
-		{"system stack with nothing installed keeps the keyword", system, installed("DejaVu Sans"), "-apple-system"},
-		{"monospace stack", `ui-monospace, SFMono-Regular, "Liberation Mono", monospace`, installed("Liberation Mono"), "Liberation Mono"},
-		{"named first family is kept even when missing", `Inter, Arial, sans-serif`, installed("Liberation Sans"), "Inter"},
-		{"empty", "", installed(), ""},
-	} {
-		if got := importedFontFamily(tc.css, tc.have); got != tc.want {
-			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
-		}
 	}
 }
 

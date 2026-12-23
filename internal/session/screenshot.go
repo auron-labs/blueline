@@ -2,10 +2,10 @@ package session
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/imageenc"
 	"bytes"
 	"errors"
 	"fmt"
-	"image/png"
 	"maps"
 	"math"
 	"slices"
@@ -75,9 +75,9 @@ func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Re
 	if side := math.Max(box.W, box.H) * scale; side > maxScreenshotSide {
 		scale *= maxScreenshotSide / side
 	}
-	img := onWhite(s.renderRegion(box, scale)) // the model sees a page, not a transparent canvas
+	img := imageenc.OnWhite(s.renderRegion(box, scale)) // the model sees a page, not a transparent canvas
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	if err := imageenc.PNG(&buf, img); err != nil {
 		return nil, nil, fmt.Errorf("encode screenshot: %w", err)
 	}
 	info := map[string]any{

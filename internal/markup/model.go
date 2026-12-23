@@ -8,6 +8,8 @@ package markup
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/blecss"
+	"blueline/internal/fonts"
 	"blueline/internal/icons"
 	"blueline/internal/render"
 	"cmp"
@@ -19,7 +21,6 @@ import (
 	"strings"
 
 	mygostyle "github.com/auron-labs/mygo/style"
-	"github.com/auron-labs/mygo/ui"
 )
 
 // cssDecl is one CSS declaration. Token names the custom property when Value
@@ -81,9 +82,10 @@ func (c htmlColor) withOpacity(k float64) htmlColor {
 	if c.Token != "" {
 		return htmlColor{Text: fmt.Sprintf("color-mix(in srgb,%s %s%%,transparent)", c.Text, fmtNum(k*100))}
 	}
-	lit := render.WithAlpha(c.Literal, float32(k))
-	return htmlColor{Text: svgColor(lit), Literal: lit}
+	return literal(render.WithAlpha(c.Literal, float32(k)))
 }
+
+func literal(c mygostyle.Color) htmlColor { return htmlColor{Text: icons.CSSColor(c), Literal: c} }
 
 func fmtNum(f float64) string {
 	f = ble.RoundTo(f, 3)
@@ -95,28 +97,19 @@ func fmtNum(f float64) string {
 
 func fmtPx(f float64) string { return fmtNum(f) + "px" }
 
-var cssGenericFamilies = map[string]bool{
-	"serif": true, "sans-serif": true, "monospace": true, "cursive": true, "fantasy": true,
-	"system-ui": true, "ui-serif": true, "ui-sans-serif": true, "ui-monospace": true, "ui-rounded": true,
-}
-
 // cssFamily writes a font family list, quoting names CSS cannot take bare
 // and ending with a generic family.
 func cssFamily(list string) string {
 	var out []string
 	last := ""
-	for name := range strings.SplitSeq(list, ",") {
-		name = strings.Trim(strings.TrimSpace(name), `"'`)
-		if name == "" {
-			continue
-		}
-		last = strings.ToLower(name)
-		if !cssGenericFamilies[last] && !bareFamily(name) {
-			name = "'" + name + "'"
+	for _, name := range fonts.Families(list) {
+		last = name
+		if !fonts.IsGeneric(name) && !bareFamily(name) {
+			name = "'" + strings.ReplaceAll(name, "'", `\'`) + "'"
 		}
 		out = append(out, name)
 	}
-	if !cssGenericFamilies[last] {
+	if !fonts.IsGeneric(last) {
 		out = append(out, "sans-serif")
 	}
 	return strings.Join(out, ",")
@@ -142,15 +135,14 @@ type parentCtx struct {
 }
 
 type htmlBuilder struct {
-	doc     *ble.Document
-	layout  *ble.LaidOut
-	tokens  *htmlTokens
-	assets  *htmlAssets
-	iconSeq int
+	doc    *ble.Document
+	layout *ble.LaidOut
+	tokens *htmlTokens
+	assets *exportAssets
 }
 
 func newBuilder(src Source, embed bool) *htmlBuilder {
-	return &htmlBuilder{doc: src.Doc, layout: src.Layout, tokens: newHTMLTokens(src.Doc), assets: newHTMLAssets(embed)}
+	return &htmlBuilder{doc: src.Doc, layout: src.Layout, tokens: newHTMLTokens(src.Doc), assets: newExportAssets(src.Doc, embed)}
 }
 
 func (b *htmlBuilder) build(box ble.Rect, roots []*ble.Expanded) *htmlElem {
@@ -291,7 +283,7 @@ func (b *htmlBuilder) color(raw any, t ble.Theme) (htmlColor, bool) {
 	if !ok {
 		return htmlColor{}, false
 	}
-	return htmlColor{Text: svgColor(c), Literal: c}, true
+	return literal(c), true
 }
 
 func (b *htmlBuilder) paints(raw any, t ble.Theme) []ble.Paint {
@@ -315,21 +307,12 @@ func (b *htmlBuilder) paintColor(paint ble.Paint, t ble.Theme) (htmlColor, bool)
 		raw = first["color"]
 	case ble.ImagePaint, ble.MeshPaint, ble.ShaderPaint:
 		return htmlColor{}, false
-	default:
-		return htmlColor{}, false
 	}
 	c, ok := b.color(raw, t)
 	if !ok {
 		return c, false
 	}
 	return c.withOpacity(paint.Opacity), true
-}
-
-func paintOpacity(paint map[string]any) float64 {
-	if o, ok := ble.Number(paint["opacity"]); ok {
-		return o
-	}
-	return 1
 }
 
 // ink is the colour of a text or icon layer, the top-most paint that has one.
@@ -340,8 +323,7 @@ func (b *htmlBuilder) ink(n *ble.Node, t ble.Theme) htmlColor {
 			return c
 		}
 	}
-	def := mygostyle.RGB(32, 36, 48)
-	return htmlColor{Text: svgColor(def), Literal: def}
+	return literal(render.Ink)
 }
 
 func (b *htmlBuilder) place(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme, p parentCtx, layout string) {
@@ -354,7 +336,7 @@ func (b *htmlBuilder) place(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.The
 		return
 	}
 	el.set("position", "relative")
-	flowChildren := layout != "none" && b.hasFlowChildren(e, t)
+	flowChildren := layout != "none" && b.hasFlowChildren(e)
 	sized := n.Type != "text" && !flowChildren
 	axes := [2]struct {
 		prop string
@@ -401,7 +383,7 @@ func (b *htmlBuilder) fixedSize(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble
 	}
 }
 
-func (b *htmlBuilder) hasFlowChildren(e *ble.Expanded, _ ble.Theme) bool {
+func (b *htmlBuilder) hasFlowChildren(e *ble.Expanded) bool {
 	for _, k := range e.Children {
 		if _, ok := b.layout.Boxes[k]; ok && !layoutPositionAbsolute(b.doc, k.Node, b.doc.ThemeAt(k)) {
 			return true
@@ -409,11 +391,6 @@ func (b *htmlBuilder) hasFlowChildren(e *ble.Expanded, _ ble.Theme) bool {
 	}
 	return false
 }
-
-var (
-	cssJustify = map[string]string{"center": "center", "end": "flex-end", "space_between": "space-between", "space_around": "space-around"}
-	cssAlign   = map[string]string{"center": "center", "end": "flex-end"}
-)
 
 func (b *htmlBuilder) container(el *htmlElem, e *ble.Expanded, t ble.Theme, layout string) {
 	n := e.Node
@@ -426,21 +403,14 @@ func (b *htmlBuilder) container(el *htmlElem, e *ble.Expanded, t ble.Theme, layo
 		el.setToken("gap", gap)
 	}
 	justify, _ := b.doc.EvalStr(n, "justifyContent", t)
-	el.set("justify-content", orDefault(cssJustify[justify], "flex-start"))
+	el.set("justify-content", blecss.JustifyCSS(justify))
 	align, _ := b.doc.EvalStr(n, "alignItems", t)
-	el.set("align-items", orDefault(cssAlign[align], "flex-start"))
+	el.set("align-items", blecss.AlignCSS(align))
 }
 
 func layoutPositionAbsolute(d *ble.Document, n *ble.Node, t ble.Theme) bool {
 	v, ok := d.EvalStr(n, "layoutPosition", t)
 	return ok && v == "absolute"
-}
-
-func orDefault(s, def string) string {
-	if s == "" {
-		return def
-	}
-	return s
 }
 
 // padding sets the container's padding, reduced by the stroke that CSS draws
@@ -502,7 +472,7 @@ func (b *htmlBuilder) box(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme
 	case "note":
 		b.note(el, e, t)
 	case "browser":
-		el.set("background-color", "#F0F2F8")
+		el.set("background-color", icons.CSSColor(render.BrowserCard))
 	default:
 		b.fills(el, e, r, t)
 	}
@@ -577,18 +547,18 @@ func (b *htmlBuilder) stroke(el *htmlElem, n *ble.Node, t ble.Theme) [4]float64 
 }
 
 func (b *htmlBuilder) note(el *htmlElem, e *ble.Expanded, t ble.Theme) {
-	c, ok := b.color(cmp.Or(e.Node.Value("color"), "#FEE484"), t)
+	c, ok := b.color(e.Node.Value("color"), t)
 	if !ok {
-		c, _ = b.color("#FEE484", t)
+		c = literal(render.NotePaper)
 	}
 	el.setToken("background-color", c.val())
-	el.set("border-radius", "4px")
-	el.set("padding", "8px")
-	el.set("font-size", "13px")
-	el.set("color", "#3C320A")
+	el.set("border-radius", fmtPx(render.NoteRadius))
+	el.set("padding", fmtPx(render.NotePadding))
+	el.set("font-size", fmtPx(render.NoteFontSize))
+	el.set("color", icons.CSSColor(render.NoteInk))
 	el.set("white-space", "pre-wrap")
 	content, _ := b.doc.EvalStr(e.Node, "content", t)
-	el.Text = xmlEscape(content)
+	el.Text = icons.EscapeXML(content)
 }
 
 // common sets what every layer can carry: clipping, opacity, effects and the
@@ -638,10 +608,8 @@ func (b *htmlBuilder) effects(el *htmlElem, n *ble.Node, t ble.Theme) {
 		if !ok {
 			continue
 		}
-		if v, err := b.doc.Eval(m["enabled"], t); err == nil {
-			if on, isBool := v.(bool); isBool && !on {
-				continue
-			}
+		if !render.EffectEnabled(b.doc, m, t) {
+			continue
 		}
 		switch kind := ble.EffectKind(m); kind {
 		case ble.EffectDropShadow, ble.EffectInnerShadow:
@@ -689,7 +657,7 @@ func (b *htmlBuilder) effects(el *htmlElem, n *ble.Node, t ble.Theme) {
 func (b *htmlBuilder) text(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme) {
 	d, n := b.doc, e.Node
 	content, _ := d.EvalStr(n, "content", t)
-	el.Text = xmlEscape(content)
+	el.Text = icons.EscapeXML(content)
 
 	if name := b.tokens.bound(n.Value("fontFamily"), t, tokenFamily); name != "" {
 		el.Decls = append(el.Decls, cssDecl{Prop: "font-family", Value: "var(--" + name + ")", Token: name})
@@ -769,8 +737,7 @@ func (b *htmlBuilder) fontWeight(n *ble.Node, t ble.Theme) cssVal {
 
 func (b *htmlBuilder) icon(el *htmlElem, e *ble.Expanded, _ ble.Rect, t ble.Theme) {
 	d, n := b.doc, e.Node
-	name, _ := d.EvalStr(n, "icon", t)
-	library, _ := d.EvalStr(n, "library", t)
+	library, name := render.IconName(d, n, t)
 	el.setToken("color", b.ink(n, t).val())
 	ref, problem := icons.Resolve(library, name)
 	var drawing icons.Drawing
@@ -791,14 +758,7 @@ func (b *htmlBuilder) icon(el *htmlElem, e *ble.Expanded, _ ble.Rect, t ble.Them
 	if !drawing.PreserveColors {
 		el.attr("fill", "currentColor")
 	}
-	el.Inner = b.iconInner(drawing)
-}
-
-// iconInner returns artwork for one emitted instance, with fragment ids made
-// unique across the export.
-func (b *htmlBuilder) iconInner(drawing icons.Drawing) string {
-	b.iconSeq++
-	return rewriteXMLIDs(drawing.Inner, "i"+strconv.Itoa(b.iconSeq))
+	el.Inner = b.assets.iconInner(drawing)
 }
 
 func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme) {
@@ -823,16 +783,9 @@ func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Th
 		if err != nil || geom == "" {
 			return
 		}
-		vb := parsed.Bounds
-		if list, ok := n.Value("viewBox").([]any); ok && len(list) == 4 {
-			var v [4]float64
-			for i, item := range list {
-				v[i], _ = ble.Number(item)
-			}
-			vb = ui.Rect{X: float32(v[0]), Y: float32(v[1]), W: float32(v[2]), H: float32(v[3])}
-		}
+		vb := render.ViewBox(n, parsed)
 		el.attr("viewBox", fmt.Sprintf("%s %s %s %s", fmtNum(float64(vb.X)), fmtNum(float64(vb.Y)), fmtNum(float64(vb.W)), fmtNum(float64(vb.H))))
-		shape = fmt.Sprintf(`<path d="%s" vector-effect="non-scaling-stroke"/>`, xmlEscape(geom))
+		shape = fmt.Sprintf(`<path d="%s" vector-effect="non-scaling-stroke"/>`, icons.EscapeXML(geom))
 	}
 	el.Inner = shape
 

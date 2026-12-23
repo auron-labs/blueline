@@ -3,6 +3,7 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/icons"
+	"blueline/internal/render"
 	"fmt"
 	"reflect"
 	"strings"
@@ -175,8 +176,7 @@ func (s *Session) iconFindings(laid *ble.LaidOut) []ble.Finding {
 	walk = func(e *ble.Expanded) {
 		if e.Node.Type == "icon" {
 			theme := s.Doc.ThemeAt(e)
-			name, _ := s.Doc.EvalStr(e.Node, "icon", theme)
-			library, _ := s.Doc.EvalStr(e.Node, "library", theme)
+			library, name := render.IconName(s.Doc, e.Node, theme)
 			if _, problem := icons.Lookup(library, name); problem != "" {
 				id := e.Node.ID
 				if e.Ref != nil && e.Node.ID != e.Ref.ID {

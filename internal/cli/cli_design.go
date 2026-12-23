@@ -73,7 +73,7 @@ func newRenderCmd() *cobra.Command {
 			if out == "" {
 				out = filepath.Join(os.TempDir(), "render.png")
 			}
-			if err := s.ExportImage(out, defaultExportScale); err != nil {
+			if err := s.ExportFile(out, defaultExportScale); err != nil {
 				return cliexit.Fail(cmd.Name(), err)
 			}
 			fmt.Println(out)
@@ -188,7 +188,7 @@ func runExport(s *session.Session, path string, opts exportOptions) (string, err
 	}
 	bundle := strings.EqualFold(filepath.Ext(out), ".zip")
 	if format == "" && out != "" && !bundle {
-		format = strings.TrimPrefix(strings.ToLower(filepath.Ext(out)), ".")
+		format = session.FormatOf(out)
 	}
 	if format == "" {
 		format = "png"
@@ -228,10 +228,8 @@ func runExport(s *session.Session, path string, opts exportOptions) (string, err
 		err = s.ExportSelectionZip(out, format, scale)
 	case format == "pdf" && len(s.Sel) > 0:
 		err = s.ExportSelectionPDF(out, scale)
-	case format == "png", format == "jpg", format == "jpeg", format == "webp", format == "pdf":
-		err = s.ExportImageAs(out, format, scale)
-	case format == "svg":
-		err = s.ExportSVG(out)
+	case format == "png", format == "jpg", format == "jpeg", format == "webp", format == "pdf", format == "svg":
+		err = s.Export(out, format, scale)
 	case format == "html":
 		var warnings []string
 		warnings, err = s.ExportHTMLAs(out, html)

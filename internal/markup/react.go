@@ -5,15 +5,18 @@ package markup
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/blecss"
+	"blueline/internal/docpath"
+	"blueline/internal/icons"
 	"bytes"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"html"
+	"log/slog"
 	"maps"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode"
 )
@@ -124,20 +127,11 @@ func (b *htmlBuilder) component(e *ble.Expanded) *htmlElem {
 	}
 	defaults := []cssDecl{{Prop: "line-height", Value: "normal"}, {Prop: "font-family", Value: "sans-serif"}}
 	for _, d := range defaults {
-		if !hasDecl(el.Decls, d.Prop) {
+		if !slices.ContainsFunc(el.Decls, func(x cssDecl) bool { return x.Prop == d.Prop }) {
 			el.Decls = append(el.Decls, d)
 		}
 	}
 	return el
-}
-
-func hasDecl(decls []cssDecl, prop string) bool {
-	for _, d := range decls {
-		if d.Prop == prop {
-			return true
-		}
-	}
-	return false
 }
 
 // componentName turns a layer name into a PascalCase identifier that no
@@ -158,7 +152,7 @@ func componentName(layer string, used map[string]bool) string {
 	}
 	candidate := base
 	for i := 2; used[candidate]; i++ {
-		candidate = base + strconv.Itoa(i)
+		candidate = docpath.Numbered(base, "", i)
 	}
 	used[candidate] = true
 	return candidate
@@ -249,6 +243,7 @@ func reactAttr(name string) string {
 func jsxifyXMLFragment(inner string) string {
 	parts, err := parseXMLFragment(inner)
 	if err != nil {
+		slog.Error("icon artwork does not parse", "err", err)
 		return ""
 	}
 	var out strings.Builder
@@ -342,16 +337,8 @@ func safeJSXAttrValue(value string) bool {
 func reactStyleObject(style string) string {
 	var props []string
 	index := map[string]int{}
-	for _, declaration := range splitCSSDeclarations(style) {
-		prop, value, found := strings.Cut(declaration, ":")
-		prop = strings.TrimSpace(prop)
-		if !strings.HasPrefix(prop, "--") {
-			prop = strings.ToLower(prop)
-		}
-		value = strings.TrimSpace(value)
-		if !found || prop == "" || value == "" {
-			continue
-		}
+	for _, d := range blecss.Declarations(style) {
+		prop, value := d.Property, d.Value
 		key := camelCase(prop)
 		if strings.HasPrefix(prop, "--") || !validJSIdentifier(key) {
 			key = jsString(prop)
@@ -368,46 +355,6 @@ func reactStyleObject(style string) string {
 		return ""
 	}
 	return "style={{ " + strings.Join(props, ", ") + " }}"
-}
-
-func splitCSSDeclarations(style string) []string {
-	var out []string
-	start := 0
-	depth := 0
-	var quote byte
-	escaped := false
-	for i := range len(style) {
-		c := style[i]
-		if escaped {
-			escaped = false
-			continue
-		}
-		if quote != 0 {
-			switch c {
-			case '\\':
-				escaped = true
-			case quote:
-				quote = 0
-			}
-			continue
-		}
-		switch c {
-		case '\'', '"':
-			quote = c
-		case '(':
-			depth++
-		case ')':
-			if depth > 0 {
-				depth--
-			}
-		case ';':
-			if depth == 0 {
-				out = append(out, style[start:i])
-				start = i + 1
-			}
-		}
-	}
-	return append(out, style[start:])
 }
 
 func validJSIdentifier(s string) bool {
@@ -429,7 +376,7 @@ func writeJSX(b *strings.Builder, el *htmlElem, st styler, depth int) {
 	indent := strings.Repeat("  ", depth)
 	b.WriteString(indent + "<" + el.Tag)
 	for _, a := range el.Attrs {
-		b.WriteString(" " + reactAttr(a[0]) + `="` + xmlEscape(a[1]) + `"`)
+		b.WriteString(" " + reactAttr(a[0]) + `="` + icons.EscapeXML(a[1]) + `"`)
 	}
 	b.WriteString(st.attr(el.Decls))
 	switch {

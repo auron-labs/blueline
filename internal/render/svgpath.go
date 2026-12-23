@@ -1,13 +1,14 @@
 package render
 
-// svgpath.go: an SVG path-data parser producing Geometry command lists,
-// which emit ui.Path values under transforms — used by path nodes
-// (geometry), icon paths, SVG import and SVG export. Supports
-// M L H V C S Q T A Z (absolute + relative).
+// svgpath.go reads and writes SVG path data. The reader keeps every command
+// as written, which the pen tool's points depend on; tdewolff/canvas's
+// parser merges collinear segments and drops empty ones.
 
 import (
+	"blueline/internal/ble"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/auron-labs/mygo/ui"
@@ -74,6 +75,34 @@ func (g *Geometry) grow(x, y float32) {
 	g.Bounds.H = max(g.Bounds.H, y)
 }
 
+// SVGPathData is the SVG path data of what draw describes, its numbers to
+// three decimals.
+func SVGPathData(draw func(b PathBuilder)) string {
+	var p pathData
+	draw(&p)
+	return p.String()
+}
+
+type pathData struct{ strings.Builder }
+
+func (p *pathData) MoveTo(x, y float64)         { p.cmd('M', x, y) }
+func (p *pathData) LineTo(x, y float64)         { p.cmd('L', x, y) }
+func (p *pathData) QuadTo(cx, cy, x, y float64) { p.cmd('Q', cx, cy, x, y) }
+func (p *pathData) CubeTo(c1x, c1y, c2x, c2y, x, y float64) {
+	p.cmd('C', c1x, c1y, c2x, c2y, x, y)
+}
+func (p *pathData) Close() { _ = p.WriteByte('Z') }
+
+func (p *pathData) cmd(op byte, v ...float64) {
+	_ = p.WriteByte(op)
+	for i, f := range v {
+		if i > 0 {
+			_ = p.WriteByte(' ')
+		}
+		_, _ = p.WriteString(strconv.FormatFloat(ble.RoundTo(f, 3), 'f', -1, 64))
+	}
+}
+
 // ParseSVGPath parses SVG path data (M L H V C S Q T A Z, absolute and
 // relative) into a Geometry.
 func ParseSVGPath(d string) (*Geometry, error) {
@@ -133,44 +162,56 @@ func (p *svgParser) skip() {
 	}
 }
 
+// number reads one number. Path data may run numbers together: "0.5.5" is
+// 0.5 then .5, and "1-2" is 1 then -2.
 func (p *svgParser) number() (float32, error) {
 	p.skip()
 	start := p.i
 	if p.i < len(p.s) && (p.s[p.i] == '+' || p.s[p.i] == '-') {
 		p.i++
 	}
-	digits := false
-scan:
-	for p.i < len(p.s) {
-		c := p.s[p.i]
-		switch {
-		case c >= '0' && c <= '9':
-			p.i++
-			digits = true
-		case c == '.':
-			p.i++
-		default:
-			break scan
-		}
-	}
-	if p.i < len(p.s) && (p.s[p.i] == 'e' || p.s[p.i] == 'E') {
+	digits := p.digits()
+	if p.i < len(p.s) && p.s[p.i] == '.' {
 		p.i++
-		if p.i < len(p.s) && (p.s[p.i] == '+' || p.s[p.i] == '-') {
-			p.i++
-		}
-		for p.i < len(p.s) && p.s[p.i] >= '0' && p.s[p.i] <= '9' {
-			p.i++
-		}
+		digits = p.digits() || digits
 	}
 	if !digits {
 		return 0, p.err("expected number at %d", start)
 	}
-	var f float64
-	_, err := fmt.Sscanf(p.s[start:p.i], "%g", &f)
+	if p.i < len(p.s) && (p.s[p.i] == 'e' || p.s[p.i] == 'E') {
+		end := p.i
+		p.i++
+		if p.i < len(p.s) && (p.s[p.i] == '+' || p.s[p.i] == '-') {
+			p.i++
+		}
+		if !p.digits() {
+			p.i = end // an "e" with no exponent is not part of the number
+		}
+	}
+	f, err := strconv.ParseFloat(p.s[start:p.i], 32)
 	if err != nil {
 		return 0, p.err("bad number %q", p.s[start:p.i])
 	}
 	return float32(f), nil
+}
+
+// digits skips a run of digits and reports whether there was one.
+func (p *svgParser) digits() bool {
+	start := p.i
+	for p.i < len(p.s) && p.s[p.i] >= '0' && p.s[p.i] <= '9' {
+		p.i++
+	}
+	return p.i > start
+}
+
+// flag reads an arc flag, a single 0 or 1 that needs no separator after it.
+func (p *svgParser) flag() (bool, error) {
+	p.skip()
+	if p.i < len(p.s) && (p.s[p.i] == '0' || p.s[p.i] == '1') {
+		p.i++
+		return p.s[p.i-1] == '1', nil
+	}
+	return false, p.err("expected arc flag at %d", p.i)
 }
 
 func (p *svgParser) command(cmd byte) error {
@@ -294,12 +335,24 @@ func (p *svgParser) command(cmd byte) error {
 			p.px, p.py = cx, cy
 			p.x, p.y = x, y
 		case 'A', 'a':
-			v, err := p.nums(7)
+			radii, err := p.nums(3)
 			if err != nil {
 				return err
 			}
-			x, y := abs(v[5], v[6])
-			p.arc(v[0], v[1], v[2], v[3] != 0, v[4] != 0, x, y)
+			large, err := p.flag()
+			if err != nil {
+				return err
+			}
+			sweep, err := p.flag()
+			if err != nil {
+				return err
+			}
+			end, err := p.nums(2)
+			if err != nil {
+				return err
+			}
+			x, y := abs(end[0], end[1])
+			p.arc(radii[0], radii[1], radii[2], large, sweep, x, y)
 			p.x, p.y = x, y
 		default:
 			return p.err("unhandled command %q", cmd)
@@ -320,42 +373,40 @@ func (p *svgParser) nums(n int) ([]float32, error) {
 	return out, nil
 }
 
-func (p *svgParser) arc(rx, ry, rot float32, large, sweep bool, x2, y2 float32) {
-	x1, y1 := p.x, p.y
-	if rx == 0 || ry == 0 {
-		p.g.append('L', x2, y2)
+// arc appends an SVG arc from the current point as cubic Béziers of at
+// most a quarter turn each, finding its centre as SVG's implementation notes
+// do (B.2.4).
+func (p *svgParser) arc(rx32, ry32, rot32 float32, large, sweep bool, x2f, y2f float32) {
+	if rx32 == 0 || ry32 == 0 {
+		p.g.append('L', x2f, y2f)
 		return
 	}
-	rx, ry = float32(math.Abs(float64(rx))), float32(math.Abs(float64(ry)))
-	phi := float64(rot) * math.Pi / 180
-	cosP, sinP := float32(math.Cos(phi)), float32(math.Sin(phi))
+	x1, y1, x2, y2 := float64(p.x), float64(p.y), float64(x2f), float64(y2f)
+	rx, ry := math.Abs(float64(rx32)), math.Abs(float64(ry32))
+	phi := float64(rot32) * math.Pi / 180
+	cosP, sinP := math.Cos(phi), math.Sin(phi)
 	dx, dy := (x1-x2)/2, (y1-y2)/2
 	x1p := cosP*dx + sinP*dy
 	y1p := -sinP*dx + cosP*dy
-	lambda := x1p*x1p/(rx*rx) + y1p*y1p/(ry*ry)
-	if lambda > 1 {
-		s := float32(math.Sqrt(float64(lambda)))
+	if lambda := x1p*x1p/(rx*rx) + y1p*y1p/(ry*ry); lambda > 1 {
+		s := math.Sqrt(lambda)
 		rx, ry = rx*s, ry*s
 	}
 	num := rx*rx*ry*ry - rx*rx*y1p*y1p - ry*ry*x1p*x1p
 	den := rx*rx*y1p*y1p + ry*ry*x1p*x1p
-	var c float32
+	var c float64
 	if den > 0 {
-		c = float32(math.Sqrt(math.Max(0, float64(num/den))))
+		c = math.Sqrt(math.Max(0, num/den))
 	}
 	if large == sweep {
 		c = -c
 	}
-	cxp := c * (rx * y1p / ry)
-	cyp := c * (-ry * x1p / rx)
+	cxp, cyp := c*rx*y1p/ry, -c*ry*x1p/rx
 	cx := cosP*cxp - sinP*cyp + (x1+x2)/2
 	cy := sinP*cxp + cosP*cyp + (y1+y2)/2
 
-	ang := func(ux, uy, vx, vy float32) float32 {
-		d := float32(math.Hypot(float64(ux), float64(uy))) * float32(math.Hypot(float64(vx), float64(vy)))
-		co := (ux*vx + uy*vy) / d
-		co = float32(math.Max(-1, math.Min(1, float64(co))))
-		a := float32(math.Acos(float64(co)))
+	angle := func(ux, uy, vx, vy float64) float64 {
+		a := math.Acos(math.Max(-1, math.Min(1, (ux*vx+uy*vy)/(math.Hypot(ux, uy)*math.Hypot(vx, vy)))))
 		if ux*vy-uy*vx < 0 {
 			a = -a
 		}
@@ -363,34 +414,32 @@ func (p *svgParser) arc(rx, ry, rot float32, large, sweep bool, x2, y2 float32) 
 	}
 	sx, sy := (x1p-cxp)/rx, (y1p-cyp)/ry
 	ex, ey := (-x1p-cxp)/rx, (-y1p-cyp)/ry
-	a0 := ang(1, 0, sx, sy)
-	da := ang(sx, sy, ex, ey)
+	a0 := angle(1, 0, sx, sy)
+	da := angle(sx, sy, ex, ey)
 	if !sweep && da > 0 {
 		da -= 2 * math.Pi
 	}
 	if sweep && da < 0 {
 		da += 2 * math.Pi
 	}
-	steps := max(int(math.Ceil(math.Abs(float64(da))/(math.Pi/4))), 1)
+	steps := max(int(math.Ceil(math.Abs(da)/(math.Pi/4))), 1)
 	for i := 1; i <= steps; i++ {
-		a := a0 + da*float32(i)/float32(steps)
-		ap := a0 + da*float32(i-1)/float32(steps)
-		ep := func(a float32) (float32, float32) {
-			ca, sa := float32(math.Cos(float64(a))), float32(math.Sin(float64(a)))
-			return cx + cosP*rx*ca - sinP*ry*sa, cy + sinP*rx*ca + cosP*ry*sa
-		}
-		x0, y0 := ep(ap)
-		x3, y3 := ep(a)
-		dd := a - ap
-		k := 4.0 / 3.0 * float32(math.Tan(float64(dd)/4))
-		dx0 := -rx * float32(math.Sin(float64(ap)))
-		dy0 := ry * float32(math.Cos(float64(ap)))
-		dx1 := -rx * float32(math.Sin(float64(a)))
-		dy1 := ry * float32(math.Cos(float64(a)))
-		c1x := x0 + k*(cosP*dx0-sinP*dy0)
-		c1y := y0 + k*(sinP*dx0+cosP*dy0)
-		c2x := x3 - k*(cosP*dx1-sinP*dy1)
-		c2y := y3 - k*(sinP*dx1+cosP*dy1)
-		p.g.append('C', c1x, c1y, c2x, c2y, x3, y3)
+		c1x, c1y, c2x, c2y, x, y := arcCubic(cx, cy, rx, ry, phi, a0+da*float64(i-1)/float64(steps), a0+da*float64(i)/float64(steps))
+		p.g.append('C', float32(c1x), float32(c1y), float32(c2x), float32(c2y), float32(x), float32(y))
 	}
+}
+
+// arcCubic is the cubic Bézier for the arc from angle a0 to a1 (radians) of
+// the ellipse centred on (cx, cy) with radii rx and ry, rotated by phi.
+func arcCubic(cx, cy, rx, ry, phi, a0, a1 float64) (c1x, c1y, c2x, c2y, x, y float64) {
+	cosP, sinP := math.Cos(phi), math.Sin(phi)
+	at := func(a float64) (px, py, tx, ty float64) {
+		ex, ey := rx*math.Cos(a), ry*math.Sin(a)
+		dx, dy := -rx*math.Sin(a), ry*math.Cos(a)
+		return cx + cosP*ex - sinP*ey, cy + sinP*ex + cosP*ey, cosP*dx - sinP*dy, sinP*dx + cosP*dy
+	}
+	k := 4.0 / 3.0 * math.Tan((a1-a0)/4)
+	x0, y0, t0x, t0y := at(a0)
+	x, y, t1x, t1y := at(a1)
+	return x0 + k*t0x, y0 + k*t0y, x - k*t1x, y - k*t1y, x, y
 }

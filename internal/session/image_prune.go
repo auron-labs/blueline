@@ -5,6 +5,7 @@ package session
 import (
 	"blueline/internal/docpath"
 	"blueline/internal/history"
+	"blueline/internal/imagestore"
 	"bytes"
 	"context"
 	"errors"
@@ -27,7 +28,7 @@ import (
 // serialized designs that are open there, whose unsaved edits may refer to
 // images the files on disk do not.
 func PruneImages(dir string, open ...[]byte) (map[string][]byte, error) {
-	entries, err := os.ReadDir(filepath.Join(dir, imageStoreDir))
+	entries, err := os.ReadDir(filepath.Join(dir, imagestore.Dir))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil //nolint:nilnil // no store means nothing to prune
 	}
@@ -36,7 +37,7 @@ func PruneImages(dir string, open ...[]byte) (map[string][]byte, error) {
 	}
 	unused := map[string]bool{}
 	for _, e := range entries {
-		if storedImageName.MatchString(e.Name()) {
+		if imagestore.IsName(e.Name()) {
 			unused[e.Name()] = true
 		}
 	}
@@ -72,7 +73,7 @@ func PruneImages(dir string, open ...[]byte) (map[string][]byte, error) {
 	var errs []error
 	removed := map[string][]byte{}
 	for name := range unused {
-		file := filepath.Join(dir, imageStoreDir, name)
+		file := filepath.Join(dir, imagestore.Dir, name)
 		data, err := os.ReadFile(file) //nolint:gosec // G304: file is a content hash inside the document's own store
 		if err != nil {
 			errs = append(errs, err)
@@ -165,12 +166,7 @@ func (s *Session) restorePruned() {
 		if !bytes.Contains(doc, []byte(name)) {
 			continue
 		}
-		file := filepath.Join(s.Doc.Dir(), imageStoreDir, name)
-		err := os.MkdirAll(filepath.Dir(file), 0o755) //nolint:gosec // G301: the image store is meant to be readable
-		if err == nil {
-			err = os.WriteFile(file, data, 0o644) //nolint:gosec // G306: stored images are meant to be readable
-		}
-		if err != nil {
+		if err := imagestore.Put(s.Doc.Dir(), name, data); err != nil {
 			errorreport.Capture(err, "Session.restorePruned", "session")
 			continue
 		}

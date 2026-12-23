@@ -14,12 +14,12 @@ func BenchmarkExportImage(b *testing.B) {
 			forEachBenchKind(b, func(b *testing.B, open func() *Session) {
 				s := open()
 				out := filepath.Join(b.TempDir(), "export."+format)
-				if err := s.ExportImageAs(out, format, 2); err != nil { // decode images once
+				if err := s.Export(out, format, 2); err != nil { // decode images once
 					b.Fatal(err)
 				}
 				b.ResetTimer()
 				for b.Loop() {
-					if err := s.ExportImageAs(out, format, 2); err != nil {
+					if err := s.Export(out, format, 2); err != nil {
 						b.Fatal(err)
 					}
 				}

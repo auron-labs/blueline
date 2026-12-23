@@ -7,9 +7,10 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/markup"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 )
 
 func (s *Session) markupSource(box ble.Rect, roots []*ble.Expanded) markup.Source {
@@ -37,11 +38,7 @@ func (s *Session) ExportHTMLAs(path string, opts markup.Options) ([]string, erro
 	if single {
 		dir = filepath.Dir(path)
 	}
-	names := make([]string, 0, len(export.Files))
-	for name := range export.Files {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(export.Files))
 	for _, name := range names {
 		target := filepath.Join(dir, filepath.FromSlash(name))
 		if single && name == export.Main {
@@ -50,8 +47,8 @@ func (s *Session) ExportHTMLAs(path string, opts markup.Options) ([]string, erro
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil { //nolint:gosec // G301: exported projects are meant to be readable
 			return nil, fmt.Errorf("create folder for %s: %w", name, err)
 		}
-		if err := os.WriteFile(target, export.Files[name], 0o644); err != nil { //nolint:gosec // G306: exported files are meant to be readable
-			return nil, fmt.Errorf("write %s: %w", target, err)
+		if err := writeExport(target, export.Files[name]); err != nil {
+			return nil, err
 		}
 	}
 	return export.Warnings, nil
@@ -59,12 +56,12 @@ func (s *Session) ExportHTMLAs(path string, opts markup.Options) ([]string, erro
 
 // SelectionHTML renders the selection as a self-contained HTML document with
 // embedded images, for the clipboard.
-func (s *Session) SelectionHTML() string {
+func (s *Session) SelectionHTML() (string, error) {
 	export, err := s.buildMarkup(markup.Options{})
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return string(export.Files[export.Main])
+	return string(export.Files[export.Main]), nil
 }
 
 // SelectionReact renders the selection as TSX components for the clipboard,

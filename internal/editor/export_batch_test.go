@@ -90,7 +90,7 @@ func TestExportWEBPDecodesToTheRenderedSelection(t *testing.T) {
 	s, dir := batchSession(t)
 	s.Sel = []string{"a"}
 	out := filepath.Join(dir, "card.webp")
-	if err := s.ExportImage(out, 2); err != nil {
+	if err := s.ExportFile(out, 2); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(out)
@@ -199,7 +199,7 @@ func TestExportSlidesPDFUsesFrameSizes(t *testing.T) {
 func TestExportPDFOfTheWholeDocumentIsOnePage(t *testing.T) {
 	s, dir := batchSession(t)
 	out := filepath.Join(dir, "doc.pdf")
-	if err := s.ExportImage(out, 1); err != nil {
+	if err := s.ExportFile(out, 1); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(out)

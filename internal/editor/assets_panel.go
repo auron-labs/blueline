@@ -6,7 +6,6 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/libraries"
-	"blueline/internal/render"
 	"fmt"
 	"maps"
 	"slices"
@@ -986,7 +985,7 @@ func (a *editorApp) colourSubgroup(group string, values func() []string, forceOp
 func tokenSwatch(value func() string, size, radius float32) {
 	ui.Box().Style(mygostyle.Width(size), mygostyle.Height(size), mygostyle.NoShrink(true), mygostyle.Radius(radius), mygostyle.BorderWidth(1), mygostyle.BorderColor(appPalette().strong),
 		mygostyle.Background(func() mygostyle.Color {
-			colour, _ := render.ParseColor(value())
+			colour, _ := mygostyle.ParseHex(value())
 			return colour
 		}))
 }

@@ -10,8 +10,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
 // penPoint is an editable anchor. C1/C2 are absolute doc-space control
@@ -224,13 +222,9 @@ func (cv *canvas) enterPathEdit(e *ble.Expanded) {
 	}
 	// Normalize: map geometry space onto the node's current box, then
 	// rewrite geometry in doc coords so handles live at doc points.
-	vb := g.Bounds
-	if vb.W <= 0 || vb.H <= 0 {
-		vb = ui.Rect{W: 1, H: 1}
-	}
-	sx, sy := b.W/float64(vb.W), b.H/float64(vb.H)
+	dx, dy, sx, sy := render.FitViewBox(render.ViewBox(n, g), b)
 	toDoc := func(p P) P {
-		return P{b.X + (p.X-float64(vb.X))*sx, b.Y + (p.Y-float64(vb.Y))*sy}
+		return P{dx + p.X*sx, dy + p.Y*sy}
 	}
 	for i := range pts {
 		pts[i].P = toDoc(pts[i].P)

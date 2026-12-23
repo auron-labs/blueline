@@ -4,24 +4,19 @@ package session
 // document, rendering through the real layout+paint pipeline.
 
 import (
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/imageenc"
 	"blueline/internal/markup"
 	"blueline/internal/render"
 	"bytes"
 	"errors"
 	"fmt"
 	"image"
-	"image/color"
-	"image/draw"
-	"image/jpeg"
-	"image/png"
-	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
-	"github.com/HugoSmits86/nativewebp"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
@@ -131,86 +126,58 @@ func (s *Session) SelectionPNG(scale float64) ([]byte, error) {
 		return nil, err
 	}
 	var buf bytes.Buffer
-	if err := encodePNG(&buf, img); err != nil {
+	if err := imageenc.PNG(&buf, img); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
 }
 
-// ExportImage renders the selection to a PNG, JPEG, WEBP or PDF file at
-// scale, chosen by the file extension.
-func (s *Session) ExportImage(path string, scale float64) error {
-	return s.ExportImageAs(path, strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."), scale)
+// FormatOf is the export format a file name asks for: its extension in
+// lower case, without the dot.
+func FormatOf(path string) string {
+	return strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
 }
 
-// ExportImageAs renders the selection to path as format (png, jpg, jpeg,
-// webp or pdf; anything else is PNG) at scale.
-func (s *Session) ExportImageAs(path, format string, scale float64) error {
-	if scale <= 0 {
-		scale = 2
+// ExportFile is Export in the format path's extension names.
+func (s *Session) ExportFile(path string, scale float64) error {
+	return s.Export(path, FormatOf(path), scale)
+}
+
+// Export writes the selection, or the whole document, to path as format:
+// svg, or a picture at scale as png, jpg, jpeg, webp or pdf (anything else
+// is PNG).
+func (s *Session) Export(path, format string, scale float64) error {
+	if format == "svg" {
+		return writeExport(path, []byte(markup.SVG(s.markupSource(s.exportBox(), s.selectionRoots()))))
 	}
-	img, err := s.renderSelection(scale)
+	img, err := s.renderSelection(exportScale(scale))
 	if err != nil {
 		return err
 	}
 	var buf bytes.Buffer
 	if format == "pdf" {
 		box := s.exportBox()
-		err = writePDF(&buf, []pdfPage{newPDFPage(img, box.W, box.H)})
+		err = imageenc.PDF(&buf, []imageenc.Page{imageenc.NewPage(img, box.W, box.H)})
 	} else {
-		err = encodeImage(&buf, img, format)
+		err = imageenc.Encode(&buf, img, format)
 	}
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil { //nolint:gosec // G306: exported images are meant to be readable
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	return nil
+	return writeExport(path, buf.Bytes())
 }
 
-// onWhite composites img over opaque white, for formats and consumers
-// without alpha.
-func onWhite(img image.Image) *image.RGBA {
-	b := img.Bounds()
-	dst := image.NewRGBA(b)
-	draw.Draw(dst, b, image.NewUniform(color.White), image.Point{}, draw.Src)
-	draw.Draw(dst, b, img, b.Min, draw.Over)
-	return dst
+// exportScale is scale, or 2 when none is given.
+func exportScale(scale float64) float64 {
+	if scale <= 0 {
+		return 2
+	}
+	return scale
 }
 
-// encodeImage encodes img as jpg/jpeg (flattened on white), webp (lossless)
-// or, by default, PNG; the last two keep alpha.
-func encodeImage(w io.Writer, img image.Image, format string) error {
-	rgba, isRGBA := img.(*image.RGBA)
-	switch format {
-	case "jpg", "jpeg":
-		if isRGBA {
-			return encodeJPEG(w, rgba, 92)
-		}
-		if err := jpeg.Encode(w, onWhite(img), &jpeg.Options{Quality: 92}); err != nil {
-			return fmt.Errorf("encode JPEG: %w", err)
-		}
-		return nil
-	case "webp":
-		if err := nativewebp.Encode(w, img, nil); err != nil {
-			return fmt.Errorf("encode WebP: %w", err)
-		}
-		return nil
-	}
-	if isRGBA {
-		return encodePNG(w, rgba)
-	}
-	if err := png.Encode(w, img); err != nil {
-		return fmt.Errorf("encode PNG: %w", err)
-	}
-	return nil
-}
-
-// ExportSVG writes the selection (or the whole document) as an SVG file.
-func (s *Session) ExportSVG(path string) error {
-	box, roots := s.exportBox(), s.Layout().Roots
-	if err := os.WriteFile(path, []byte(markup.SVG(s.markupSource(box, roots))), 0o644); err != nil { //nolint:gosec // G306: exported files are meant to be readable
+// writeExport replaces path with an export's data.
+func writeExport(path string, data []byte) error {
+	if err := atomicfile.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

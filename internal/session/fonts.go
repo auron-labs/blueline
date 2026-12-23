@@ -1,88 +1,19 @@
 package session
 
-// fonts.go reports font families a design asks for that this machine does
-// not have. Availability comes from the text engine's own family list, the
-// one the renderer resolves families against.
+// fonts.go loads the fonts a design uses: those kept with it and its
+// libraries, and families the machine lacks, from the cache or Google Fonts.
+// Fonts registered here change how text measures, so the layout is dropped.
 
 import (
 	"blueline/internal/ble"
 	"blueline/internal/fonts"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
-	"github.com/auron-labs/mygo/ui"
+	"golang.org/x/sync/errgroup"
 )
-
-var (
-	installedMu  sync.Mutex
-	installedSet map[string]bool
-)
-
-// installedFonts lists the text engine's families by lowercased name. The
-// engine caches its own list until a font is registered, so this snapshot
-// matches what it will render; registering a font drops the snapshot.
-func installedFonts() map[string]bool {
-	installedMu.Lock()
-	defer installedMu.Unlock()
-	if installedSet == nil {
-		installedSet = map[string]bool{}
-		for _, f := range ui.FontFamilies() {
-			installedSet[strings.ToLower(f.Name)] = true
-		}
-	}
-	return installedSet
-}
-
-var genericFonts = map[string]bool{
-	"": true, "system-ui": true, "ui-sans-serif": true, "-apple-system": true, "blinkmacsystemfont": true,
-	"sans-serif": true, "serif": true, "ui-serif": true, "monospace": true, "ui-monospace": true,
-}
-
-// fontAvailable reports whether the renderer can show family, an installed
-// family or one of the engine's generic names.
-func fontAvailable(family string) bool {
-	key := strings.ToLower(strings.TrimSpace(family))
-	return genericFonts[key] || installedFonts()[key]
-}
-
-func fontStack(value string) []string {
-	var stack []string
-	for f := range strings.SplitSeq(value, ",") {
-		if f = strings.Trim(strings.TrimSpace(f), `"'`); f != "" {
-			stack = append(stack, f)
-		}
-	}
-	return stack
-}
-
-// resolveFamily is the family to look up and fetch for a requested one: the
-// family itself when installed, since Inter's own variable build installs as
-// "Inter Variable", else its plain name, which is how Google Fonts and the
-// bundled Inter know it.
-func resolveFamily(family string) string {
-	if fontAvailable(family) {
-		return family
-	}
-	return fonts.BaseFamily(family)
-}
-
-// MissingFont returns the requested family of a fontFamily value when the
-// machine has none of its families, so text falls back to the system font.
-// A later installed family in the stack renders in its place, so it is not
-// reported.
-func MissingFont(value string) (family string, missing bool) {
-	stack := fontStack(value)
-	if len(stack) == 0 || fontAvailable(resolveFamily(stack[0])) {
-		return "", false
-	}
-	for _, f := range stack[1:] {
-		if installedFonts()[strings.ToLower(f)] {
-			return "", false
-		}
-	}
-	return stack[0], true
-}
 
 // MissingFontUse records one font family the document asks for that is not
 // installed, and the ids of the layers using it.
@@ -105,7 +36,7 @@ func missingFontsIn(uses []ble.FontUse) []MissingFontUse {
 	var missing []MissingFontUse
 	index := map[string]int{}
 	for _, u := range uses {
-		family, ok := MissingFont(u.Family)
+		family, ok := fonts.Missing(u.Family)
 		if !ok {
 			continue
 		}
@@ -120,17 +51,135 @@ func missingFontsIn(uses []ble.FontUse) []MissingFontUse {
 	return missing
 }
 
-// MissingFontFamilies returns the families, without repeats, that the
-// fontFamily values request and the machine lacks.
-func MissingFontFamilies(values []string) []string {
-	var families []string
-	seen := map[string]bool{}
-	for _, value := range values {
-		family, ok := MissingFont(value)
-		if key := strings.ToLower(family); ok && !seen[key] {
-			seen[key] = true
+// fontFetchConcurrency bounds the families fetched together.
+const fontFetchConcurrency = 4
+
+// LoadMissingFonts registers the design's missing families from the cache and
+// fetches the rest from Google Fonts, completing before it returns.
+func (s *Session) LoadMissingFonts() {
+	if fetch, arrived := s.MissingFontLoad(); fetch != nil {
+		fetch()
+		arrived()
+	}
+}
+
+// MissingFontLoad registers the fonts kept with the design and its libraries
+// and the cached faces of its missing families, and returns the steps that
+// fetch and then lay out the rest, or nil if none remain. Failures to fetch or
+// register a font are left in Status. fetch may run off the UI thread; arrived
+// must run back on it.
+func (s *Session) MissingFontLoad() (fetch, arrived func()) {
+	s.LoadDocumentFonts()
+	s.Layout()
+	var faces map[string][]fonts.Face
+	var fetches []func() error
+	var families, failures []string
+	var cached bool
+	for _, use := range s.fontUses {
+		list := fonts.Families(use.Family)
+		if len(list) == 0 {
+			continue
+		}
+		family := fonts.ResolveFamily(list[0])
+		_, missing := fonts.Missing(use.Family)
+		if !missing && !fonts.Downloaded(family) {
+			continue
+		}
+		if missing {
+			ok, err := fonts.RegisterCached(family)
+			if err != nil {
+				failures = append(failures, fmt.Sprintf("%s: %v", family, err))
+			}
+			cached = cached || ok
+		}
+		if faces == nil {
+			faces = s.fontFaces()
+		}
+		step, err := fonts.Fetch(family, faces[strings.ToLower(family)])
+		if err != nil {
+			failures = append(failures, fmt.Sprintf("%s: %v", family, err))
+			continue
+		}
+		if step != nil {
+			fetches = append(fetches, step)
 			families = append(families, family)
 		}
 	}
-	return families
+	if cached {
+		s.InvalidateLayout()
+		s.Redraw()
+	}
+	s.reportFontFailures(failures)
+	if len(fetches) == 0 {
+		return nil, nil
+	}
+	var fetchFailures []string
+	fetch = func() {
+		var mu sync.Mutex
+		var g errgroup.Group
+		g.SetLimit(fontFetchConcurrency)
+		for _, step := range fetches {
+			g.Go(func() error {
+				if err := step(); err != nil {
+					mu.Lock()
+					fetchFailures = append(fetchFailures, err.Error())
+					mu.Unlock()
+				}
+				return nil
+			})
+		}
+		_ = g.Wait()
+	}
+	arrived = func() {
+		var added bool
+		for _, family := range families {
+			ok, err := fonts.RegisterCached(family)
+			if err != nil {
+				fetchFailures = append(fetchFailures, fmt.Sprintf("%s: %v", family, err))
+			}
+			added = ok || added
+		}
+		if added {
+			s.InvalidateLayout()
+			s.Redraw()
+		}
+		s.reportFontFailures(fetchFailures)
+	}
+	return fetch, arrived
+}
+
+// reportFontFailures leaves the fonts that could not be loaded in the status
+// line, so the missing-fonts note is not the only hint.
+func (s *Session) reportFontFailures(failures []string) {
+	if len(failures) > 0 {
+		s.Status = "Could not load fonts: " + strings.Join(failures, "; ")
+		s.Redraw()
+	}
+}
+
+// fontFaces are the faces the laid out design asks of each family, by
+// lowercased name.
+func (s *Session) fontFaces() map[string][]fonts.Face {
+	faces := map[string][]fonts.Face{}
+	var walk func(e *ble.Expanded)
+	walk = func(e *ble.Expanded) {
+		if n := e.Node; n.Type == "text" || n.Type == "note" {
+			t := s.Doc.ThemeAt(e)
+			value, _ := s.Doc.EvalStr(n, "fontFamily", t)
+			if list := fonts.Families(value); len(list) > 0 {
+				weight, italic := s.Doc.FontFace(n, t)
+				key := strings.ToLower(fonts.ResolveFamily(list[0]))
+				if f := (fonts.Face{Weight: weight, Italic: italic}); !slices.Contains(faces[key], f) {
+					faces[key] = append(faces[key], f)
+				}
+			}
+		}
+		for _, child := range e.Children {
+			walk(child)
+		}
+	}
+	for _, root := range s.Layout().Roots {
+		walk(root)
+	}
+	return faces
 }

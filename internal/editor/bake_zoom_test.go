@@ -23,12 +23,12 @@ func paintAtZoom(t *testing.T, doc *ble.Document, zoom float64, baked bool) *ima
 		ui.Box().Style(style.Width(600), style.Height(500)).Draw(func(p *ui.Painter, _ ui.Rect) {
 			if baked {
 				p.Transform(ui.Translation(-20, -10).Around(0, 0), func() {
-					render.DrawScaled(doc, p, boxes, roots, render.Measurer{Painter: p}, render.NewImageCache(), zoom, &view, true)
+					render.DrawCached(doc, p, boxes, roots, render.Measurer{Painter: p}, render.NewImageCache(), zoom, &view, true, nil)
 				})
 				return
 			}
 			p.Transform(ui.Scaling(float32(zoom), float32(zoom)).Then(ui.Translation(-20, -10)).Around(0, 0), func() {
-				render.DrawVisible(doc, p, boxes, roots, render.Measurer{Painter: p}, render.NewImageCache(), zoom, &view)
+				render.DrawCached(doc, p, boxes, roots, render.Measurer{Painter: p}, render.NewImageCache(), zoom, &view, false, nil)
 			})
 		})
 	}, 600, 500)
@@ -96,7 +96,7 @@ func TestZoomedOutTextStaysInItsBox(t *testing.T) {
 	view := ble.Rect{W: 600 / zoom, H: 500 / zoom}
 	tt := ui.NewTester(func() {
 		ui.Box().Style(style.Width(600), style.Height(500)).Draw(func(p *ui.Painter, _ ui.Rect) {
-			render.DrawScaled(doc, p, boxes, roots, render.Measurer{Painter: p}, render.NewImageCache(), zoom, &view, true)
+			render.DrawCached(doc, p, boxes, roots, render.Measurer{Painter: p}, render.NewImageCache(), zoom, &view, true, nil)
 		})
 	}, 600, 500)
 	tt.Frame()

@@ -6,6 +6,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/imagestore"
 	"blueline/internal/render"
 	"fmt"
 	"slices"
@@ -409,7 +410,7 @@ func (a *editorApp) imageDetail(e *ble.Expanded, key string, value func() any, i
 
 // setFillImage points image fill i at a file, stored with the document.
 func (s *canvas) setFillImage(e *ble.Expanded, i int, src string) error {
-	url, _, err := s.StoreImageFile(src)
+	url, _, err := imagestore.StoreFile(s.Doc.Dir(), src)
 	if err != nil {
 		return err
 	}

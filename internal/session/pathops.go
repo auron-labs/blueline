@@ -12,8 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 
 	vec "github.com/tdewolff/canvas"
 )
@@ -295,26 +293,24 @@ func (c *pathContext) pathLayer(name string, p *vec.Path, parent *ble.Expanded) 
 	return ble.NewNode(c.d.NewID("path"), "path", props), nil
 }
 
-// pathData writes p as SVG path data with millesimal precision.
+// pathData writes p as SVG path data.
 func pathData(p *vec.Path) string {
-	var sb strings.Builder
-	num := func(v float64) string { return strconv.FormatFloat(ble.RoundTo(v, 3), 'f', -1, 64) }
-	pt := func(q vec.Point) string { return num(q.X) + " " + num(q.Y) }
-	for s := p.ReplaceArcs().Scanner(); s.Scan(); {
-		switch s.Cmd() {
-		case vec.MoveToCmd:
-			sb.WriteString("M" + pt(s.End()))
-		case vec.LineToCmd:
-			sb.WriteString("L" + pt(s.End()))
-		case vec.QuadToCmd:
-			sb.WriteString("Q" + pt(s.CP1()) + " " + pt(s.End()))
-		case vec.CubeToCmd:
-			sb.WriteString("C" + pt(s.CP1()) + " " + pt(s.CP2()) + " " + pt(s.End()))
-		case vec.CloseCmd:
-			sb.WriteString("Z")
+	return render.SVGPathData(func(b render.PathBuilder) {
+		for s := p.ReplaceArcs().Scanner(); s.Scan(); {
+			switch s.Cmd() {
+			case vec.MoveToCmd:
+				b.MoveTo(s.End().X, s.End().Y)
+			case vec.LineToCmd:
+				b.LineTo(s.End().X, s.End().Y)
+			case vec.QuadToCmd:
+				b.QuadTo(s.CP1().X, s.CP1().Y, s.End().X, s.End().Y)
+			case vec.CubeToCmd:
+				b.CubeTo(s.CP1().X, s.CP1().Y, s.CP2().X, s.CP2().Y, s.End().X, s.End().Y)
+			case vec.CloseCmd:
+				b.Close()
+			}
 		}
-	}
-	return sb.String()
+	})
 }
 
 // PathEditable reports whether the expanded node e is a shape that the path

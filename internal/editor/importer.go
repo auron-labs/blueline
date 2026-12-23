@@ -5,8 +5,9 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/domimport"
+	"blueline/internal/imagestore"
 	"blueline/internal/render"
-	"blueline/internal/session"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -55,7 +56,7 @@ type imagePlacement struct {
 }
 
 func (s *canvas) importImage(src string, pl imagePlacement) error {
-	url, cfg, err := s.StoreImageFile(src)
+	url, cfg, err := imagestore.StoreFile(s.Doc.Dir(), src)
 	if err != nil {
 		return err
 	}
@@ -88,9 +89,9 @@ func (s *canvas) importImage(src string, pl imagePlacement) error {
 // pasteHTML inserts an HTML snippet as layers. Images on the network are
 // fetched off the UI thread first.
 func (s *canvas) pasteHTML(markup string) {
-	snippet, err := session.ParseHTMLSnippet(markup)
+	snippet, err := domimport.ParseHTML(markup)
 	switch {
-	case errors.Is(err, session.ErrHTMLTooLarge):
+	case errors.Is(err, domimport.ErrHTMLTooLarge):
 		s.Status = err.Error()
 		return
 	case err != nil:

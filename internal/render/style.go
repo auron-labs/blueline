@@ -94,34 +94,27 @@ func (st *drawState) computeStyle(e *ble.Expanded) *nodeStyle {
 	xf := st.d.NodeTransform(e, ble.Rect{}, t)
 	s.rot, s.flipX, s.flipY = xf.Rot, xf.FlipX, xf.FlipY
 	if s.stroked = n.Has("stroke"); s.stroked {
-		w, ok := st.d.EvalNum(n, "strokeWidth", t)
-		if !ok || w <= 0 {
-			w = 1
-		}
+		s.strokeWidth = st.d.StrokeWidth(n, t)
 		s.strokeAlign, _ = st.d.EvalStr(n, "strokeAlignment", t)
 		if m, isMap := n.Value("strokeWidth").(map[string]any); isMap {
-			s.perSide, w = true, 0
+			s.perSide = true
 			for i, k := range []string{"top", "right", "bottom", "left"} {
 				s.strokeSides[i], _ = ble.Number(m[k])
-				w = max(w, s.strokeSides[i])
 			}
 		}
-		s.strokeWidth = w
 		s.strokePaints = ble.ResolvePaints(nil, st.d, n.Value("stroke"), t)
 		s.strokeCap, s.strokeJoin = st.capJoin(n, t)
 	}
 	switch n.Type {
 	case "text":
 		s.content, _ = st.d.EvalStr(n, "content", t)
-		if s.fontSize, _ = st.d.EvalNum(n, "fontSize", t); s.fontSize <= 0 {
-			s.fontSize = ble.DefaultFontSize
-		}
+		s.fontSize = st.d.FontSize(n, t)
 		s.lineHeight, _ = st.d.EvalNum(n, "lineHeight", t)
 		s.textAlign, _ = st.d.EvalStr(n, "textAlign", t)
 		if c, ok := EvalColor(st.d, defaultFill(n), t); ok {
 			s.greekInk = c
 		} else {
-			s.greekInk = mygostyle.RGB(32, 36, 48)
+			s.greekInk = Ink
 		}
 	case "icon":
 	default:

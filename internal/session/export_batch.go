@@ -7,13 +7,16 @@ package session
 import (
 	"archive/zip"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
+	"blueline/internal/imageenc"
 	"blueline/internal/markup"
 	"bytes"
 	"errors"
 	"fmt"
 	"image"
-	"os"
+	"regexp"
 	"strings"
+	"sync/atomic"
 )
 
 // ExportSelectionZip writes one file per selected layer, in selection order,
@@ -23,9 +26,7 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) error {
 	if err != nil {
 		return err
 	}
-	if scale <= 0 {
-		scale = 2
-	}
+	scale = exportScale(scale)
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	taken := map[string]bool{}
@@ -50,7 +51,7 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) error {
 	}, func(_ int, f layerFile) error {
 		if f.img != nil {
 			var out bytes.Buffer
-			if err := encodeImage(&out, f.img, format); err != nil {
+			if err := imageenc.Encode(&out, f.img, format); err != nil {
 				return err
 			}
 			f.data = out.Bytes()
@@ -70,10 +71,7 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) error {
 	if err := zw.Close(); err != nil {
 		return fmt.Errorf("finish zip: %w", err)
 	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil { //nolint:gosec // G306: exported archives are meant to be readable
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	return nil
+	return writeExport(path, buf.Bytes())
 }
 
 // ExportSelectionPDF writes one PDF page per selected layer, in selection
@@ -97,36 +95,31 @@ func (s *Session) ExportSlidesPDF(path string, scale float64) error {
 }
 
 func (s *Session) exportPDF(path string, layers []*ble.Expanded, scale float64) error {
-	if scale <= 0 {
-		scale = 2
-	}
+	scale = exportScale(scale)
 	// A page encodes while the next one renders, in the same window. Only
 	// the rendering side reads the session.
 	type rendered struct {
 		img  *image.RGBA
 		w, h float64
 	}
-	pages := make([]pdfPage, len(layers))
+	pages := make([]imageenc.Page, len(layers))
 	var o offscreen
 	err := pipeline(len(layers), func(i int) (rendered, error) {
 		b := s.Layout().Boxes[layers[i]]
 		img, err := s.renderLayer(&o, layers[i], scale)
 		return rendered{img, b.W, b.H}, err
 	}, func(i int, r rendered) error {
-		pages[i] = newPDFPage(r.img, r.w, r.h)
+		pages[i] = imageenc.NewPage(r.img, r.w, r.h)
 		return nil
 	})
 	if err != nil {
 		return err
 	}
 	var buf bytes.Buffer
-	if err := writePDF(&buf, pages); err != nil {
+	if err := imageenc.PDF(&buf, pages); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil { //nolint:gosec // G306: exported PDFs are meant to be readable
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	return nil
+	return writeExport(path, buf.Bytes())
 }
 
 // SelectedLayers is the selection in selection order, or an error when
@@ -145,7 +138,7 @@ func (s *Session) renderLayer(o *offscreen, e *ble.Expanded, scale float64) (*im
 	if int(b.W*scale) < 1 || int(b.H*scale) < 1 {
 		return nil, fmt.Errorf("%s has no size to export", e.Name())
 	}
-	return s.renderNode(o, e, b, scale), nil
+	return s.paintRegion(o, b, scale, []*ble.Expanded{e}, false), nil
 }
 
 // LayerBytes renders the expanded layer e to format (png, jpg, webp or svg)
@@ -159,21 +152,35 @@ func (s *Session) LayerBytes(e *ble.Expanded, format string, scale float64) ([]b
 		return nil, err
 	}
 	var buf bytes.Buffer
-	if err := encodeImage(&buf, img, format); err != nil {
+	if err := imageenc.Encode(&buf, img, format); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
 }
 
-// SafeFileName makes name usable as a file name, replacing path separators
-// and whitespace edges and falling back to "layer" when nothing is left.
+// SafeFileName makes name usable as a file name on every system: characters
+// Windows or a ZIP reader would take as a path or refuse become "-", trailing
+// dots and spaces go, a name Windows reserves for a device gets a "_" in
+// front, and "layer" stands in for nothing.
 func SafeFileName(name string) string {
-	name = strings.TrimSpace(strings.NewReplacer("/", "-", "\\", "-", ":", "-").Replace(name))
+	name = strings.Map(func(r rune) rune {
+		if r < ' ' || r == 0x7f || strings.ContainsRune(`/\:*?"<>|`, r) {
+			return '-'
+		}
+		return r
+	}, name)
+	name = strings.TrimRight(strings.TrimSpace(name), ". ")
 	if name == "" {
 		return "layer"
 	}
+	stem, _, _ := strings.Cut(name, ".")
+	if windowsDeviceName.MatchString(stem) {
+		name = "_" + name
+	}
 	return name
 }
+
+var windowsDeviceName = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9])$`)
 
 // UniqueFileName returns base+ext made safe for a ZIP entry and distinct from
 // names already taken (case-insensitively), numbering repeats "name-2.ext".
@@ -181,8 +188,47 @@ func UniqueFileName(base, ext string, taken map[string]bool) string {
 	base = SafeFileName(base)
 	name := base + ext
 	for n := 2; taken[strings.ToLower(name)]; n++ {
-		name = fmt.Sprintf("%s-%d%s", base, n, ext)
+		name = docpath.Numbered(base, "-", n) + ext
 	}
 	taken[strings.ToLower(name)] = true
 	return name
+}
+
+// pipeline calls render(i) for i from 0 to n-1 in turn, and encode(i, v)
+// for each result in the same order on another goroutine, so that one page
+// encodes while the next renders: rendering runs one at a time
+// (RenderOffscreen) and leaves cores idle for much of it. At most one
+// rendered result waits to be encoded. It stops at the first error.
+func pipeline[T any](n int, render func(i int) (T, error), encode func(i int, v T) error) error {
+	type job struct {
+		i int
+		v T
+	}
+	jobs := make(chan job)
+	done := make(chan error, 1)
+	var failed atomic.Bool
+	go func() {
+		var err error
+		for j := range jobs {
+			if err == nil {
+				if err = encode(j.i, j.v); err != nil {
+					failed.Store(true)
+				}
+			}
+		}
+		done <- err
+	}()
+	var err error
+	for i := 0; i < n && !failed.Load(); i++ {
+		var v T
+		if v, err = render(i); err != nil {
+			break
+		}
+		jobs <- job{i, v}
+	}
+	close(jobs)
+	if encodeErr := <-done; err == nil {
+		err = encodeErr
+	}
+	return err
 }
