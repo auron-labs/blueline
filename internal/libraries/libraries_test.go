@@ -22,7 +22,7 @@ func TestCreateListReadDelete(t *testing.T) {
 	if libs, err := s.List(); err != nil || len(libs) != 0 {
 		t.Fatalf("missing store: %v %v", libs, err)
 	}
-	lib, err := s.Create("Shadcn Kit")
+	lib, err := s.CreateWith("Shadcn Kit", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,14 +53,14 @@ func TestCreateListReadDelete(t *testing.T) {
 			t.Fatalf("id %q: %v, want it refused", id, err)
 		}
 	}
-	if _, err := s.Create("  "); err == nil {
+	if _, err := s.CreateWith("  ", nil); err == nil {
 		t.Fatal("blank name accepted")
 	}
 }
 
 func TestSaveBumpsRevisionOnlyOnRealChange(t *testing.T) {
 	s := Store{Root: t.TempDir()}
-	lib, err := s.Create("Kit")
+	lib, err := s.CreateWith("Kit", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestContractEditing(t *testing.T) {
 
 func TestExportImport(t *testing.T) {
 	src := Store{Root: t.TempDir()}
-	lib, err := src.Create("Kit")
+	lib, err := src.CreateWith("Kit", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

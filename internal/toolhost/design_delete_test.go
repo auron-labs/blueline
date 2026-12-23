@@ -38,7 +38,7 @@ func newDeleteFixture(t *testing.T) *deleteFixture {
 	}
 	f := &deleteFixture{project: registered[0], h: newTestHost(nil)}
 	f.system = writeSystemFixture(t, filepath.Join(root, ".blueline"), "Romlin")
-	if f.design, err = projects.CreateNamedDesign(f.project, "Old"); err != nil {
+	if f.design, err = projects.CreateDesignIn(f.project, "", "Old"); err != nil {
 		t.Fatal(err)
 	}
 	f.versions = recordVersions(f.h)

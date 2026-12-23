@@ -9,6 +9,7 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/docpath"
 	"blueline/internal/history"
+	"blueline/internal/libraries"
 	"blueline/internal/projects"
 	"errors"
 	"fmt"
@@ -118,7 +119,7 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 		plan := deletion{kind: kind, path: p.FilePath, project: project, ask: ask}
 		if kind.system {
 			plan.attached = attachedDesigns(found, p.FilePath)
-			bound, err := projects.LibrariesBoundTo(project, p.FilePath)
+			bound, err := libraries.BoundTo(project, p.FilePath)
 			if err != nil {
 				return deletion{}, err
 			}

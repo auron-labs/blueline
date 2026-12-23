@@ -71,14 +71,14 @@ func (c *toolCall) projectAt(projectPath string) (projects.Project, error) {
 
 // findVendored is the project's vendored library that ref names: its folder
 // name, library name, id or document path.
-func findVendored(project projects.Project, ref string) (projects.VendoredLibrary, error) {
+func findVendored(project projects.Project, ref string) (libraries.Vendored, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
-		return projects.VendoredLibrary{}, errors.New("library required")
+		return libraries.Vendored{}, errors.New("library required")
 	}
-	vendored, err := projects.DiscoverLibraries(project)
+	vendored, err := libraries.DiscoverVendored(project)
 	if err != nil {
-		return projects.VendoredLibrary{}, err
+		return libraries.Vendored{}, err
 	}
 	var names []string
 	for _, lib := range vendored {
@@ -89,9 +89,9 @@ func findVendored(project projects.Project, ref string) (projects.VendoredLibrar
 		names = append(names, lib.Slug)
 	}
 	if len(names) == 0 {
-		return projects.VendoredLibrary{}, fmt.Errorf("library %q is not in project %s, which has none; add one with add_library_to_project", ref, project.Name)
+		return libraries.Vendored{}, fmt.Errorf("library %q is not in project %s, which has none; add one with add_library_to_project", ref, project.Name)
 	}
-	return projects.VendoredLibrary{}, fmt.Errorf("library %q is not in project %s; available: %s", ref, project.Name, strings.Join(names, ", "))
+	return libraries.Vendored{}, fmt.Errorf("library %q is not in project %s; available: %s", ref, project.Name, strings.Join(names, ", "))
 }
 
 // findGlobal is the stored library that ref names: its id, or its name when
@@ -149,7 +149,7 @@ func componentEntries(d *ble.Document) []componentEntry {
 	return entries
 }
 
-func statusEntry(status projects.LibraryStatus) map[string]any {
+func statusEntry(status libraries.Status) map[string]any {
 	out := map[string]any{
 		"upToDate": status.UpToDate(), "updateAvailable": status.UpdateAvailable,
 		"locallyModified": status.LocallyModified, "sourceMissing": status.SourceMissing,
@@ -165,14 +165,14 @@ func statusEntry(status projects.LibraryStatus) map[string]any {
 
 // vendoredEntry describes a project's library: where it is, how it compares
 // with its source, its contract with the current bindings, and its components.
-func (c *toolCall) vendoredEntry(lib projects.VendoredLibrary, store libraries.Store) map[string]any {
+func (c *toolCall) vendoredEntry(lib libraries.Vendored, store libraries.Store) map[string]any {
 	entry := map[string]any{"slug": lib.Slug, "name": lib.Name, "filePath": lib.Path}
 	if lib.Err != nil {
 		entry["error"] = lib.Err.Error()
 		return entry
 	}
 	entry["id"], entry["revision"] = lib.ID, lib.Revision
-	if status, err := projects.CheckLibrary(lib, store); err == nil {
+	if status, err := libraries.Check(lib, store); err == nil {
 		entry["status"] = statusEntry(status)
 	}
 	doc, err := c.libraryDocument(lib.Path)
@@ -219,9 +219,9 @@ func (c *toolCall) listLibraries() (any, error) {
 	if p.ProjectPath != "" && projectErr != nil {
 		return nil, fmt.Errorf("list_libraries: %w", projectErr)
 	}
-	vendored := []projects.VendoredLibrary{}
+	vendored := []libraries.Vendored{}
 	if projectErr == nil {
-		if vendored, err = projects.DiscoverLibraries(project); err != nil {
+		if vendored, err = libraries.DiscoverVendored(project); err != nil {
 			return nil, fmt.Errorf("list_libraries: %w", err)
 		}
 	}
@@ -242,7 +242,7 @@ func (c *toolCall) listLibraries() (any, error) {
 			entry["components"] = componentEntries(doc)
 		}
 		if projectErr == nil {
-			entry["inProject"] = slices.ContainsFunc(vendored, func(v projects.VendoredLibrary) bool { return v.ID == lib.ID })
+			entry["inProject"] = slices.ContainsFunc(vendored, func(v libraries.Vendored) bool { return v.ID == lib.ID })
 		}
 		global = append(global, entry)
 	}
@@ -404,7 +404,7 @@ func (c *toolCall) addLibraryToProject() (any, error) {
 	if s := c.Session(global.Path); s != nil && s.WS.Dirty {
 		return nil, fmt.Errorf("add_library_to_project: %s has unsaved changes; save %s first so the project gets them", global.Name, global.Path)
 	}
-	vendored, err := projects.AddLibrary(project, store, global.ID)
+	vendored, err := libraries.AddToProject(project, store, global.ID)
 	if err != nil {
 		return nil, fmt.Errorf("add_library_to_project: %w", err)
 	}
@@ -415,10 +415,10 @@ func (c *toolCall) addLibraryToProject() (any, error) {
 }
 
 // designAndLibrary opens the design and finds the library of its project.
-func (c *toolCall) designAndLibrary(tool, filePath, ref string) (*session.Session, projects.VendoredLibrary, error) {
+func (c *toolCall) designAndLibrary(tool, filePath, ref string) (*session.Session, libraries.Vendored, error) {
 	project, err := c.projectDesignFile(filePath)
 	if err != nil {
-		return nil, projects.VendoredLibrary{}, fmt.Errorf("%s: %w", tool, err)
+		return nil, libraries.Vendored{}, fmt.Errorf("%s: %w", tool, err)
 	}
 	lib, err := findVendored(project, ref)
 	if err != nil {
@@ -465,7 +465,7 @@ func (c *toolCall) useLibrary() (any, error) {
 	return c.useResult(s, p.FilePath, lib, alias, false), nil
 }
 
-func (c *toolCall) useResult(s *session.Session, filePath string, lib projects.VendoredLibrary, alias string, unchanged bool) any {
+func (c *toolCall) useResult(s *session.Session, filePath string, lib libraries.Vendored, alias string, unchanged bool) any {
 	out := map[string]any{"ok": true, "filePath": filePath, "library": lib.Name, "alias": alias}
 	if unchanged {
 		out["unchanged"] = true
@@ -526,7 +526,7 @@ func librarySummaries(d *ble.Document) []map[string]any {
 
 // projectLibraries lists the project's vendored libraries for get_app_state.
 func (c *toolCall) projectLibraries(project projects.Project) []map[string]any {
-	vendored, err := projects.DiscoverLibraries(project)
+	vendored, err := libraries.DiscoverVendored(project)
 	if err != nil {
 		return nil
 	}
@@ -537,7 +537,7 @@ func (c *toolCall) projectLibraries(project projects.Project) []map[string]any {
 		if lib.Err != nil {
 			entry["error"] = lib.Err.Error()
 		} else if storeErr == nil {
-			if status, err := projects.CheckLibrary(lib, store); err == nil {
+			if status, err := libraries.Check(lib, store); err == nil {
 				entry["status"] = statusEntry(status)
 			}
 		}

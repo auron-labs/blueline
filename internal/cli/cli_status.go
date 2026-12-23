@@ -7,6 +7,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/cliexit"
 	"blueline/internal/implementation"
+	"blueline/internal/projects"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,7 +27,7 @@ func projectRoot(flag string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("current directory: %w", err)
 	}
-	if root := implementation.DiscoverRoot(filepath.Clean(cwd)); root != "" {
+	if root := projects.RootOfDir(filepath.Clean(cwd)); root != "" {
 		return root, nil
 	}
 	return cwd, nil
@@ -83,12 +84,6 @@ link and code with no design do not fail it.`,
 	return cmd
 }
 
-var statusWords = map[implementation.Status]string{
-	implementation.DesignAhead:   "design changed",
-	implementation.Unverified:    "code changed",
-	implementation.DesignMissing: "design gone",
-}
-
 func printStatus(r implementation.ProjectReport) {
 	for _, d := range r.Designs {
 		if d.StaleCount() == 0 && len(d.Unlinked) == 0 {
@@ -110,7 +105,7 @@ func printStatus(r implementation.ProjectReport) {
 				if names[label] > 1 && l.Name != "" {
 					label += " [" + l.Node + "]"
 				}
-				line := fmt.Sprintf("  %s: %s", label, statusWords[l.Status])
+				line := fmt.Sprintf("  %s: %s", label, l.Status.Label())
 				if summary := l.Summary(); summary != "" {
 					line += " (" + summary + ")"
 				}

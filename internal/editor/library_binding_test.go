@@ -24,7 +24,7 @@ type bindingProject struct {
 	store            libraries.Store
 	h                *toolhost.Host
 	systemPath       string
-	library          projects.VendoredLibrary
+	library          libraries.Vendored
 	home, settings   *session.Session
 	homePath         string
 	settingsFilePath string
@@ -68,7 +68,7 @@ func newBindingProject(t *testing.T) *bindingProject {
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
 	b.store = store
 	global := libraryWithButton(t, store, "Kit")
-	if b.library, err = projects.AddLibrary(b.project, store, global.ID); err != nil {
+	if b.library, err = libraries.AddToProject(b.project, store, global.ID); err != nil {
 		t.Fatal(err)
 	}
 	b.h = toolhost.NewHeadlessHost(&b.project, toolhost.RefuseToAsk)
@@ -268,7 +268,7 @@ func TestStopUsingLibrary(t *testing.T) {
 		t.Fatal("stop using is not undoable")
 	}
 	// the library can now be removed only once every design lets go
-	if err := projects.RemoveLibrary(b.project, b.library.Slug); err == nil {
+	if err := libraries.RemoveFromProject(b.project, b.library.Slug); err == nil {
 		t.Fatal("removal ignored the remaining importers")
 	}
 }
@@ -283,7 +283,7 @@ func TestRenamingABoundTokenLeavesTheLibraryFileAlone(t *testing.T) {
 	if uses := toolhost.TokenUses(consumers, "brand"); len(uses) != 1 || uses[0].FilePath != b.library.Path {
 		t.Fatalf("the bound library is not reported as a consumer of brand: %+v", uses)
 	}
-	if bound, _ := projects.LibrariesBoundTo(b.project, b.systemPath); len(bound) != 1 {
+	if bound, _ := libraries.BoundTo(b.project, b.systemPath); len(bound) != 1 {
 		t.Fatalf("bound libraries = %v", bound)
 	}
 	libBefore, err := os.ReadFile(b.library.Path)

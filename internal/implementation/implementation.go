@@ -5,12 +5,9 @@
 package implementation
 
 import (
-	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
-	"blueline/internal/docpath"
 	"blueline/internal/projects"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -24,8 +21,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/auron-labs/mygo/framework/logging"
 )
 
 const (
@@ -90,6 +85,9 @@ func Load(root string) (File, error) {
 // that cannot be read leaves tracking off.
 func Enabled(root string) bool {
 	f, err := Load(root)
+	if err != nil {
+		slog.Warn("implementation tracking off: its file cannot be read", "project", root, "error", err)
+	}
 	return err == nil && f.Enabled
 }
 
@@ -169,45 +167,6 @@ func LoadDesign(root, design string) (*ble.Document, error) {
 	return ble.Parse(f, filepath.Dir(path))
 }
 
-// FindProjectRoot is the nearest folder at or above dir that holds a
-// .blueline folder or is a registered project, which has none before its first
-// design, or "". The search stops at the home folder, whose .blueline is
-// appdata.RuntimeDir, not a design folder.
-func FindProjectRoot(dir string) string {
-	runtimeDir, err := appdata.RuntimeDir()
-	if err != nil {
-		logging.ReportUnexpected(context.Background(), slog.Default(), "FindProjectRoot", "implementation", err)
-	}
-	registered, err := projects.Load()
-	if err != nil {
-		logging.ReportUnexpected(context.Background(), slog.Default(), "FindProjectRoot", "implementation", fmt.Errorf("find the project of %s: %w", dir, err))
-	}
-	for projects.DesignDir(dir) != runtimeDir {
-		if fi, err := os.Stat(projects.DesignDir(dir)); err == nil && fi.IsDir() {
-			return dir
-		}
-		if canonical := docpath.Canonical(dir); slices.ContainsFunc(registered, func(p projects.Project) bool { return p.Path == canonical }) {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
-	}
-	return ""
-}
-
-// DiscoverRoot is the project folder for a client started in dir: the git
-// repository holding it (the main worktree's folder for a linked worktree),
-// else what FindProjectRoot finds. It is "" when neither exists.
-func DiscoverRoot(dir string) string {
-	if root := projects.GitRoot(dir); root != "" {
-		return root
-	}
-	return FindProjectRoot(dir)
-}
-
 // Linkable returns the node a link may point at: a top-level node of the
 // document, or a component.
 func Linkable(d *ble.Document, id string) (*ble.Node, error) {
@@ -226,8 +185,8 @@ func isLinkable(n *ble.Node) bool {
 	return n.Type != ble.SectionType && (n.Parent() == nil || n.Reusable())
 }
 
-// LinkableNodes lists the document's screens and components.
-func LinkableNodes(d *ble.Document) []*ble.Node {
+// linkableNodes lists the document's screens and components.
+func linkableNodes(d *ble.Document) []*ble.Node {
 	var nodes []*ble.Node
 	d.EachNode(func(n *ble.Node) bool {
 		if isLinkable(n) {
@@ -543,6 +502,21 @@ const (
 	// DesignMissing means the design or its node no longer exists.
 	DesignMissing Status = "design_missing"
 )
+
+// Label names the status in a few words, as "design changed".
+func (s Status) Label() string {
+	switch s {
+	case InSync:
+		return "implemented"
+	case DesignAhead:
+		return "design changed"
+	case Unverified:
+		return "code changed"
+	case DesignMissing:
+		return "design missing"
+	}
+	return string(s)
+}
 
 // CodeState is a code file of a link compared with its stamp.
 type CodeState struct {

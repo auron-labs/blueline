@@ -235,16 +235,11 @@ func (a *editorApp) implementationStanding(e *ble.Expanded) implementationStandi
 		return out
 	}
 	check := st.checks[node.ID]
-	switch check.Status {
-	case implementation.InSync:
-		out.label = "Implemented"
+	if label := check.Status.Label(); label != "" {
+		out.label = capitalise(label)
+	}
+	if check.Status == implementation.InSync {
 		return out
-	case implementation.DesignAhead:
-		out.label = "Design changed"
-	case implementation.Unverified:
-		out.label = "Code changed"
-	case implementation.DesignMissing:
-		out.label = "Design missing"
 	}
 	out.detail = implementationStatusText(check, st.details[node.ID])
 	return out

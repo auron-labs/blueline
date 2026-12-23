@@ -12,10 +12,10 @@ import (
 // Each look's sample screen, in testdata, is built only from the look's
 // components and text styles.
 func TestLooksAreCompleteAndPassTheDesignCheck(t *testing.T) {
-	if len(All) < 1 {
+	if len(All()) < 1 {
 		t.Fatal("no looks bundled")
 	}
-	for _, look := range All {
+	for _, look := range All() {
 		t.Run(look.Name, func(t *testing.T) {
 			doc := look.Document()
 			system := doc.DesignSystem()

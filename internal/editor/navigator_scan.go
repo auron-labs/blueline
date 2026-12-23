@@ -4,6 +4,7 @@ package editor
 
 import (
 	"blueline/internal/docpath"
+	"blueline/internal/gitrepo"
 	"blueline/internal/projects"
 	"context"
 	"errors"
@@ -42,7 +43,7 @@ func scanProject(root string) projectScan {
 	p := projects.Project{Path: root}
 	designs, designsErr := projects.DiscoverDesigns(p)
 	folders, foldersErr := projects.DiscoverFolders(p)
-	branch, branchErr := projects.Branch(root)
+	branch, branchErr := gitrepo.Branch(root)
 	scan.designs, scan.folders, scan.branch = designs, folders, branch
 	scan.err, scan.branchErr = errors.Join(designsErr, foldersErr), branchErr
 	return scan
