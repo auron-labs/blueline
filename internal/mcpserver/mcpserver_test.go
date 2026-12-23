@@ -529,6 +529,9 @@ func TestProjectIsTheGitRoot(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(repo, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	sub := filepath.Join(repo, "src", "ui")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
@@ -591,6 +594,9 @@ func TestMissingDesignFolderIsCreatedAtTheProjectRoot(t *testing.T) {
 	tempRepo := func(t *testing.T) string {
 		repo := shortDir(t)
 		if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repo, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return repo

@@ -16,8 +16,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -428,23 +426,4 @@ func (k *keptSession) expire() {
 	delete(sessions.kept, k.key)
 	sessions.Unlock()
 	_ = k.stop(context.Background(), nil)
-}
-
-// WorkDir is where agents run for a project folder: the git repository that
-// holds it, so the agent sees the same project files and guidance the
-// repository'k own tools do, or the folder itself when there is none.
-func WorkDir(dir string) string {
-	if dir == "" {
-		return dir
-	}
-	for d := dir; ; {
-		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
-			return d
-		}
-		parent := filepath.Dir(d)
-		if parent == d {
-			return dir
-		}
-		d = parent
-	}
 }

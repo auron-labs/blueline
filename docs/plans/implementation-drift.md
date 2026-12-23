@@ -37,7 +37,7 @@ A link stores a hash of each code file and of the design node, not their content
 
 The design's base is found the same way: each committed version of the design file is parsed and the node's `DesignHash` compared with the stamp. In this repo all 47 design stamps match a committed version, so `mark_implemented` does not need to save the design first.
 
-This is the first place Blueline runs `git`. `projects.GitRoot` only reads `.git`.
+This is the first place Blueline runs `git`. `gitrepo.Find` only reads `.git`.
 
 ### What a stale link reports
 

@@ -76,48 +76,6 @@ func TestProjectRegistryDiscovery(t *testing.T) {
 	}
 }
 
-func TestProjectWatchRefreshesExternalChanges(t *testing.T) {
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, ".blueline"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	selections := make(chan Project, 1)
-	stop := make(chan struct{})
-	defer close(stop)
-	updates := make(chan []Design, 10)
-	go WatchDesigns(selections, stop, 20*time.Millisecond, func(_ Project, designs []Design, err error) {
-		if err == nil {
-			select {
-			case updates <- designs:
-			default:
-			}
-		}
-	})
-	selections <- Project{Path: root}
-	select {
-	case designs := <-updates:
-		if len(designs) != 0 {
-			t.Fatalf("initial designs: %v", designs)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("no initial discovery")
-	}
-	if err := os.WriteFile(filepath.Join(root, ".blueline", "new.ble"), []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	timeout := time.After(time.Second)
-	for {
-		select {
-		case designs := <-updates:
-			if len(designs) == 1 && designs[0].Err == nil {
-				return
-			}
-		case <-timeout:
-			t.Fatal("external change not discovered")
-		}
-	}
-}
-
 func TestProjectDiscoveryMetadataAndLocationErrors(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := t.TempDir()
@@ -164,11 +122,11 @@ func TestProjectNewAndImportPreserveFilesAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := CreateDesign(ps[0])
+	first, err := CreateDesignIn(ps[0], "", "Untitled")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := CreateDesign(ps[0])
+	second, err := CreateDesignIn(ps[0], "", "Untitled")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,7 +311,7 @@ func TestRenamedDesignKeepsLastDesignAndSystemLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := CreateNamedDesign(ps[0], "Second")
+	second, err := CreateDesignIn(ps[0], "", "Second")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,23 +383,6 @@ func TestDiscoverDesignsReflectsEditedAndRemovedFiles(t *testing.T) {
 	}
 	if designs, _ = DiscoverDesigns(p); len(designs) != 0 {
 		t.Fatalf("removed: %+v", designs)
-	}
-}
-
-func TestWatchDesignsPublishesOnlyChanges(t *testing.T) {
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, ".blueline"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	selections := make(chan Project, 1)
-	stop := make(chan struct{})
-	published := make(chan struct{}, 100)
-	go WatchDesigns(selections, stop, 10*time.Millisecond, func(Project, []Design, error) { published <- struct{}{} })
-	selections <- Project{Path: root}
-	time.Sleep(200 * time.Millisecond)
-	close(stop)
-	if n := len(published); n != 1 {
-		t.Fatalf("idle watcher published %d times, want 1", n)
 	}
 }
 

@@ -3,8 +3,8 @@ package cli
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/cliexit"
+	"blueline/internal/gitrepo"
 	"blueline/internal/mcpserver"
-	"blueline/internal/projects"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,9 +50,15 @@ the current directory outside a repository, unless --project is given.`,
 				if err != nil {
 					return cliexit.Fail("mcp install", err)
 				}
+				// .mcp.json configures the MCP client for the repository,
+				// which need not hold a Blueline project.
 				dir = cwd
-				if root := projects.GitRoot(cwd); root != "" {
-					dir = root
+				repo, inGit, err := gitrepo.Find(cwd)
+				if err != nil {
+					return cliexit.Fail("mcp install", err)
+				}
+				if inGit {
+					dir = repo.Main
 				}
 			}
 			path := filepath.Join(dir, ".mcp.json")

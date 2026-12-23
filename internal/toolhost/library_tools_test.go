@@ -47,7 +47,7 @@ func newLibraryFixture(t *testing.T) *libraryFixture {
 
 func (f *libraryFixture) newGlobalKit(name string) libraries.Library {
 	f.t.Helper()
-	lib, err := f.store.Create(name)
+	lib, err := f.store.CreateWith(name, nil)
 	if err != nil {
 		f.t.Fatal(err)
 	}

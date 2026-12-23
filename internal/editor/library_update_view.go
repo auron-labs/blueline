@@ -20,10 +20,10 @@ import (
 // libraryUpdates is the update state of a project's vendored libraries: how
 // each compares with the global store, and the update being previewed.
 type libraryUpdates struct {
-	statuses map[string]projects.LibraryStatus // by slug
+	statuses map[string]libraries.Status // by slug
 	scanned  time.Time
-	plan     *projects.LibraryUpdatePlan // the open preview
-	confirm  bool                        // overwrite of local changes asked for
+	plan     *libraries.UpdatePlan // the open preview
+	confirm  bool                  // overwrite of local changes asked for
 	err      string
 	message  string // outcome of the last applied update
 }
@@ -33,9 +33,9 @@ func (l *projectLibraries) refreshStatus(store libraries.Store, force bool) {
 		return
 	}
 	l.updates.scanned = time.Now()
-	l.updates.statuses = map[string]projects.LibraryStatus{}
+	l.updates.statuses = map[string]libraries.Status{}
 	for _, lib := range l.items {
-		if status, err := projects.CheckLibrary(lib, store); err == nil {
+		if status, err := libraries.Check(lib, store); err == nil {
 			l.updates.statuses[lib.Slug] = status
 		}
 	}
@@ -51,9 +51,9 @@ func (l *projectLibraries) updateCount() int {
 	return n
 }
 
-func (l *projectLibraries) openUpdate(p projects.Project, store libraries.Store, lib projects.VendoredLibrary) {
+func (l *projectLibraries) openUpdate(p projects.Project, store libraries.Store, lib libraries.Vendored) {
 	l.updates.err, l.updates.message, l.updates.confirm = "", "", false
-	plan, err := projects.PlanLibraryUpdate(p, store, lib.Slug)
+	plan, err := libraries.PlanUpdate(p, store, lib.Slug)
 	if err != nil {
 		l.updates.err = err.Error()
 		return
@@ -68,7 +68,7 @@ func (l *projectLibraries) closeUpdate() {
 func (l *projectLibraries) applyUpdate(p projects.Project, store libraries.Store, overwrite bool) {
 	plan := l.updates.plan
 	result, err := appTools.ApplyLibraryUpdate(p, store, plan.Library.Slug, overwrite)
-	if _, ok := errors.AsType[*projects.LocallyModifiedError](err); ok {
+	if _, ok := errors.AsType[*libraries.LocallyModifiedError](err); ok {
 		l.updates.confirm = true
 		return
 	}
@@ -94,7 +94,7 @@ func lossSummary(losses []ble.BindingLoss) string {
 }
 
 // libraryStatusBadges shows what differs between lib and its global source.
-func (d *dashboard) libraryStatusBadges(lib projects.VendoredLibrary) {
+func (d *dashboard) libraryStatusBadges(lib libraries.Vendored) {
 	status, ok := d.projectLibs.updates.statuses[lib.Slug]
 	if !ok {
 		return
@@ -111,7 +111,7 @@ func (d *dashboard) libraryStatusBadges(lib projects.VendoredLibrary) {
 }
 
 // libraryUpdateButton opens the update preview of a library with an update.
-func (d *dashboard) libraryUpdateButton(p projects.Project, lib projects.VendoredLibrary) {
+func (d *dashboard) libraryUpdateButton(p projects.Project, lib libraries.Vendored) {
 	if !d.projectLibs.updates.statuses[lib.Slug].UpdateAvailable {
 		return
 	}
@@ -121,7 +121,7 @@ func (d *dashboard) libraryUpdateButton(p projects.Project, lib projects.Vendore
 
 // libraryUpdateView is the preview of the open update: the diff, the
 // instances it would break and the bindings it would drop.
-func (d *dashboard) libraryUpdateView(p projects.Project, lib projects.VendoredLibrary) {
+func (d *dashboard) libraryUpdateView(p projects.Project, lib libraries.Vendored) {
 	u := &d.projectLibs.updates
 	if u.plan == nil || u.plan.Library.Slug != lib.Slug {
 		return
@@ -202,7 +202,7 @@ func diffLines(muted style.Color, diff ble.LibraryDiff) {
 	section("Token defaults changed", defaults)
 }
 
-func breakingLines(breaking []projects.DesignBreakage) {
+func breakingLines(breaking []libraries.DesignBreakage) {
 	if len(breaking) == 0 {
 		return
 	}

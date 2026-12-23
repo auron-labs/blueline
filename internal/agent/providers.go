@@ -1,9 +1,11 @@
 package agent
 
 import (
+	"blueline/internal/gitrepo"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -114,7 +116,18 @@ type Request struct {
 // returns the agent's closing message. The agent edits designs through the
 // tool server, so there is no document to return.
 func (p Provider) Run(ctx context.Context, req Request) (string, error) {
-	req.Dir = WorkDir(req.Dir)
+	// An agent runs in the checkout holding the project, so it sees the same
+	// files and guidance the repository's own tools do. A linked worktree is
+	// its own checkout: its files are the ones being worked on.
+	if req.Dir != "" {
+		repo, ok, err := gitrepo.Find(req.Dir)
+		if err != nil {
+			slog.Warn("agent runs in the project folder: its git checkout was not found", "dir", req.Dir, "error", err)
+		}
+		if ok {
+			req.Dir = repo.WorkTree
+		}
+	}
 	if p.codex {
 		return runAgent(ctx, p.executable, req)
 	}

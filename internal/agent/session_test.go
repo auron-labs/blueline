@@ -3,38 +3,12 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	acp "github.com/caelis-labs/acp-go-sdk"
 )
-
-func TestWorkDirIsTheGitRootOfTheProject(t *testing.T) {
-	root := t.TempDir()
-	project := filepath.Join(root, "apps", "web")
-	if err := os.MkdirAll(project, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if got := WorkDir(project); got != project {
-		t.Fatalf("without a repository the project is the work dir, got %q", got)
-	}
-	// .git is a file in worktrees and submodules.
-	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("gitdir: elsewhere"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got := WorkDir(project); got != root {
-		t.Fatalf("WorkDir = %q, want the repository root %q", got, root)
-	}
-	if err := os.Mkdir(filepath.Join(project, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if got := WorkDir(project); got != project {
-		t.Fatalf("the nearest repository wins, got %q", got)
-	}
-}
 
 func TestSessionMetaNamesEveryToolExplicitly(t *testing.T) {
 	req := Request{Instructions: "Be a designer.", Tools: ToolServer{Tools: []string{"execute", "save"}}}

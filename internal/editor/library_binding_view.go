@@ -8,6 +8,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
+	"blueline/internal/libraries"
 	"blueline/internal/projects"
 	"blueline/internal/toolhost"
 	"fmt"
@@ -55,11 +56,11 @@ func (b *bindingEditor) refreshSystems(p projects.Project) {
 	b.systems = slices.DeleteFunc(found, func(d projects.Design) bool { return !d.System || d.Library || d.Err != nil })
 }
 
-func loadVendoredDoc(lib projects.VendoredLibrary) (*ble.Document, error) {
+func loadVendoredDoc(lib libraries.Vendored) (*ble.Document, error) {
 	return toolhost.LoadDesign(lib.Path)
 }
 
-func (b *bindingEditor) doc(lib projects.VendoredLibrary) *ble.Document {
+func (b *bindingEditor) doc(lib libraries.Vendored) *ble.Document {
 	if d := b.docs[lib.Slug]; d != nil {
 		return d
 	}
@@ -77,7 +78,7 @@ func (b *bindingEditor) doc(lib projects.VendoredLibrary) *ble.Document {
 
 // systemPath is the design system chosen for lib: the one its bindings use,
 // else the project's only one.
-func (b *bindingEditor) systemPath(lib projects.VendoredLibrary, doc *ble.Document) string {
+func (b *bindingEditor) systemPath(lib libraries.Vendored, doc *ble.Document) string {
 	if path := b.system[lib.Slug]; path != "" {
 		return path
 	}
@@ -100,7 +101,7 @@ func (b *bindingEditor) systemTitle(path string) string {
 }
 
 // edit applies fn to the library's document and refreshes what depends on it.
-func (l *projectLibraries) editLibrary(lib projects.VendoredLibrary, fn func(*ble.Workspace) error) {
+func (l *projectLibraries) editLibrary(lib libraries.Vendored, fn func(*ble.Workspace) error) {
 	l.bind.err = ""
 	if err := appTools.EditLibrary(lib.Path, fn); err != nil {
 		l.bind.err = err.Error()
@@ -108,15 +109,15 @@ func (l *projectLibraries) editLibrary(lib projects.VendoredLibrary, fn func(*bl
 	l.bind.reset()
 }
 
-func (l *projectLibraries) bindTokens(lib projects.VendoredLibrary, systemPath string, targets map[string]ble.BindingTarget) {
+func (l *projectLibraries) bindTokens(lib libraries.Vendored, systemPath string, targets map[string]ble.BindingTarget) {
 	l.editLibrary(lib, func(ws *ble.Workspace) error { return ws.BindContract(systemPath, targets) })
 }
 
-func (l *projectLibraries) unbindToken(lib projects.VendoredLibrary, token string) {
+func (l *projectLibraries) unbindToken(lib libraries.Vendored, token string) {
 	l.editLibrary(lib, func(ws *ble.Workspace) error { return ws.UnbindContract(token) })
 }
 
-func (l *projectLibraries) autoMatch(lib projects.VendoredLibrary, doc *ble.Document, systemPath string) {
+func (l *projectLibraries) autoMatch(lib libraries.Vendored, doc *ble.Document, systemPath string) {
 	l.bind.err = ""
 	system, err := ble.OpenBindingSystem(systemPath)
 	if err != nil {
@@ -132,7 +133,7 @@ func (l *projectLibraries) autoMatch(lib projects.VendoredLibrary, doc *ble.Docu
 	}
 }
 
-func (l *projectLibraries) acceptProposals(lib projects.VendoredLibrary, systemPath string, accepted []ble.BindingProposal) {
+func (l *projectLibraries) acceptProposals(lib libraries.Vendored, systemPath string, accepted []ble.BindingProposal) {
 	targets := map[string]ble.BindingTarget{}
 	for _, p := range accepted {
 		targets[p.Contract] = ble.BindingTarget{Token: p.Token}
@@ -165,7 +166,7 @@ type bindingView struct {
 
 // bindingSnapshot reads what the binding editor of lib shows, or false while
 // the library cannot be read.
-func (d *dashboard) bindingSnapshot(p projects.Project, lib projects.VendoredLibrary) (bindingView, bool) {
+func (d *dashboard) bindingSnapshot(p projects.Project, lib libraries.Vendored) (bindingView, bool) {
 	b := &d.projectLibs.bind
 	b.refreshSystems(p)
 	doc := b.doc(lib)
@@ -218,7 +219,7 @@ func (d *dashboard) bindingSnapshot(p projects.Project, lib projects.VendoredLib
 
 // bindingEditorView is the expandable binding editor of one vendored library.
 // It is made again when what it shows changes, not as a literal is typed.
-func (d *dashboard) bindingEditorView(p projects.Project, lib projects.VendoredLibrary) {
+func (d *dashboard) bindingEditorView(p projects.Project, lib libraries.Vendored) {
 	ui.DynamicOn(live(func() string {
 		view, _ := d.bindingSnapshot(p, lib)
 		return fmt.Sprintf("%+v", view)
@@ -229,7 +230,7 @@ func (d *dashboard) bindingEditorView(p projects.Project, lib projects.VendoredL
 	})
 }
 
-func (d *dashboard) bindingEditorBody(lib projects.VendoredLibrary, view bindingView) {
+func (d *dashboard) bindingEditorBody(lib libraries.Vendored, view bindingView) {
 	colors := appPalette()
 	b := &d.projectLibs.bind
 	ui.Column().Key("bindings-"+lib.Slug).Style(style.Width(style.Fill), style.Gap(10), style.Padding(12), style.Radius(8), style.Background(colors.panel), style.BorderWidth(1), style.BorderColor(colors.border)).Children(func() {
@@ -265,7 +266,7 @@ func (d *dashboard) bindingEditorBody(lib projects.VendoredLibrary, view binding
 	})
 }
 
-func (d *dashboard) proposalsView(lib projects.VendoredLibrary, path string, proposals []ble.BindingProposal) {
+func (d *dashboard) proposalsView(lib libraries.Vendored, path string, proposals []ble.BindingProposal) {
 	b := &d.projectLibs.bind
 	if len(proposals) == 0 {
 		return
@@ -293,7 +294,7 @@ func (d *dashboard) proposalsView(lib projects.VendoredLibrary, path string, pro
 	})
 }
 
-func (d *dashboard) bindingRow(lib projects.VendoredLibrary, path string, row bindingRow) {
+func (d *dashboard) bindingRow(lib libraries.Vendored, path string, row bindingRow) {
 	colors := appPalette()
 	token := row.token
 	key := lib.Slug + "/" + token.Name
@@ -323,7 +324,7 @@ func (d *dashboard) bindingRow(lib projects.VendoredLibrary, path string, row bi
 	})
 }
 
-func (d *dashboard) literalBox(lib projects.VendoredLibrary, path string, token ble.ContractToken, key string, binding ble.TokenBinding, isLiteral bool) {
+func (d *dashboard) literalBox(lib libraries.Vendored, path string, token ble.ContractToken, key string, binding ble.TokenBinding, isLiteral bool) {
 	b := &d.projectLibs.bind
 	if b.literals == nil {
 		b.literals = map[string]*string{}

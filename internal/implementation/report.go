@@ -153,7 +153,7 @@ func unlinked(doc *ble.Document, file File, design string) []NodeRef {
 	if doc == nil {
 		return refs
 	}
-	for _, n := range LinkableNodes(doc) {
+	for _, n := range linkableNodes(doc) {
 		annotation := n.Parent() == nil && (n.Type == "text" || n.Type == "note")
 		if _, linked := file.Find(design, n.ID); !linked && !annotation && !file.ignoresNode(design, n.ID) {
 			refs = append(refs, NodeRef{ID: n.ID, Name: n.Name()})
@@ -167,13 +167,21 @@ func (t *Totals) add(d DesignReport) {
 	if d.Error != "" {
 		t.Errors++
 	}
-	counts := map[Status]*int{InSync: &t.InSync, DesignAhead: &t.DesignAhead, Unverified: &t.Unverified, DesignMissing: &t.DesignMissing}
 	for _, l := range d.Links {
 		if l.Error != "" {
 			t.Errors++
 			continue
 		}
-		*counts[l.Status]++
+		switch l.Status {
+		case InSync:
+			t.InSync++
+		case DesignAhead:
+			t.DesignAhead++
+		case Unverified:
+			t.Unverified++
+		case DesignMissing:
+			t.DesignMissing++
+		}
 	}
 }
 
