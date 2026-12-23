@@ -2,7 +2,7 @@ package session
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/imageenc"
+	"blueline/internal/session/imageenc"
 	"bytes"
 	"errors"
 	"fmt"

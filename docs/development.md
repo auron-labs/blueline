@@ -149,7 +149,7 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/projects` | Project registration and selection, which project a design or folder belongs to, design discovery, the `.blueline` folder's layout and folders, the files designs name and keeping them right when files move and design imports. |
 | `internal/penimport` | Converting pen.dev documents to native ones for import: format version, repeated ids, legacy keys and icon names. |
 | `internal/imagestore` | The hash-addressed store of the bitmaps a design uses, in the `assets` folder beside it: which formats it takes and how stored images are named. |
-| `internal/imageenc` | Encodes rendered pictures as PNG, JPEG, WebP and PDF on every core, flattening on white where the format has no alpha. |
+| `internal/session/imageenc` | Encodes rendered pictures as PNG, JPEG, WebP and PDF on every core, flattening on white where the format has no alpha. |
 | `internal/domimport` | Reads a captured page or pasted HTML and builds its layers: frames with auto layout, strokes, radii, shadows, text, image fills and vector paths. Page images are loaded here; the session stores them and adds the layers. |
 | `internal/blecss` | Where design values meet CSS: reading inline style declarations and value lists, and the tables between layout and image-fit values and their CSS forms that the page import and the exporters share. |
 | `internal/textfmt` | Formatting text for people to read, such as shortening it with an ellipsis. |
@@ -182,6 +182,6 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 
 `golangci-lint` enforces the layering with `depguard` rules in `.golangci.yml`, tests included:
 
-- The document, project, pen.dev import, library, history, app data, file, git, script sandbox, implementation and project lock packages, the picture, CSS and text helpers, and the tool and web names (`ble`, `designfile`, `projects`, `penimport`, `libraries`, `history`, `appdata`, `atomicfile`, `docpath`, `gitrepo`, `jsrun`, `implementation`, `projectlock`, `webfetch`, `imagestore`, `imageenc`, `blecss`, `textfmt`, `toolspec`, `webapp/wire`) import nothing from mygo or onevra and not `internal/editor`.
+- The document, project, pen.dev import, library, history, app data, file, git, script sandbox, implementation and project lock packages, the picture, CSS and text helpers, and the tool and web names (`ble`, `designfile`, `projects`, `penimport`, `libraries`, `history`, `appdata`, `atomicfile`, `docpath`, `gitrepo`, `jsrun`, `implementation`, `projectlock`, `webfetch`, `imagestore`, `session/imageenc`, `blecss`, `textfmt`, `toolspec`, `webapp/wire`) import nothing from mygo or onevra and not `internal/editor`.
 - The rendering packages (`render`, `markup`, `icons`, `fonts`, `session`, `domimport`) may use mygo's drawing packages, such as `mygo/ui`, but not the root `mygo` package or `internal/editor`.
 - The headless path (`toolhost`, `pagecapture`, `agentchat`, `toolbus`, `daemon`, `mcpserver`, `webapp`, `cli`, `cliexit`, `evalharness`, `cmd/blueline-cli`) imports neither the root `mygo` package, onevra's `components` or `theme`, nor `internal/editor`. That keeps `blueline-cli` free of the app framework. `toolhost` also does not import `toolbus` or `mcpserver`.

@@ -6,9 +6,9 @@ package session
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
-	"blueline/internal/imageenc"
 	"blueline/internal/markup"
 	"blueline/internal/render"
+	"blueline/internal/session/imageenc"
 	"bytes"
 	"errors"
 	"fmt"

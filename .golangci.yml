@@ -78,7 +78,7 @@ linters:
             - "**/internal/projectlock/**"
             - "**/internal/webfetch/**"
             - "**/internal/imagestore/**"
-            - "**/internal/imageenc/**"
+            - "**/internal/session/imageenc/**"
             - "**/internal/blecss/**"
             - "**/internal/textfmt/**"
           deny:

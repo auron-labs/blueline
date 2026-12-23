@@ -8,7 +8,7 @@ package session
 import (
 	"archive/zip"
 	"blueline/internal/ble"
-	"blueline/internal/imageenc"
+	"blueline/internal/session/imageenc"
 	"bytes"
 	"errors"
 	"fmt"

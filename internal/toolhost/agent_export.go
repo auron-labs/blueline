@@ -15,9 +15,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/gosimple/slug"
 )
 
 const agentManifestName = "manifest.json"
@@ -163,8 +164,6 @@ func ExportForAgents(s *session.Session, design, dir string, scale float64) (str
 	return filepath.Join(dir, agentManifestName), nil
 }
 
-var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
-
 // ExportProjectForAgents exports every design with screens in the project
 // holding path into <dir>/<folder>/<slugified design name>/, dir being
 // blueline-export in the project when empty, and returns dir.
@@ -194,7 +193,7 @@ func ExportProjectForAgents(path, dir string, scale float64) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		name := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(d.Name), "-"), "-")
+		name := slug.Make(d.Name)
 		if name == "" {
 			name = "design"
 		}
