@@ -166,7 +166,7 @@ func (a *editorApp) agentView() {
 		})
 		ui.DynamicOn(current, func(string) {
 			a.agentDesignSystem(colors)
-			a.conversationMenu(colors)
+			a.panel().conversationMenu(colors)
 			ui.Show(live(func() bool { return p.historyOpen }), func() {
 				a.conversationList(colors)
 			}, func() {
@@ -295,7 +295,7 @@ func (a *editorApp) transcriptScroll(colors agentPalette, conversation *agentCon
 			})
 			ui.Show(live(func() bool { return p.running }), func() {
 				clock := turnClock(p.turn.Started)
-				a.liveTurnHeader(clock, colors)
+				a.panel().liveTurnHeader(clock, colors)
 				a.liveFeedView(clock, colors, markdownOptions)
 				a.agentPermissionCard(colors)
 			})
@@ -449,7 +449,7 @@ func (a *editorApp) composerKey(k ui.TextKey) bool {
 			return a.panel().continueList(k.Text())
 		}
 	}
-	return a.recallKey(k)
+	return a.panel().recallKey(k)
 }
 
 func (a *editorApp) sendFromComposer() {

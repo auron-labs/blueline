@@ -80,8 +80,7 @@ func lookUndecided(d *ble.Document) bool {
 
 // chooseCommand starts the message with "/verb ", replacing a typed /query,
 // and leaves the caret after it for an optional target.
-func (a *editorApp) chooseCommand(c designCommand) {
-	p := a.panel()
+func (p *agentPanel) chooseCommand(c designCommand) {
 	edit := &promptEdit{text: "/" + c.verb + " "}
 	if _, slash := p.slashQuery(); slash {
 		edit.end = len([]rune(p.prompt))

@@ -132,15 +132,15 @@ func (a *editorApp) agentSubagents(group []*agentchat.Step, steps []agentchat.St
 			tally(states[laneStopped], number(laneStopped, "stopped"), colors.muted)
 		})
 		for _, step := range group {
-			a.agentLane(step, subagentCalls(steps, step.Call.ID), clock, colors)
+			a.panel().agentLane(step, subagentCalls(steps, step.Call.ID), clock, colors)
 		}
 	})
 }
 
 // agentLane is one sub-agent: a finished one on one line, another with its
 // latest step under it. A lane with a brief or calls opens to them.
-func (a *editorApp) agentLane(step *agentchat.Step, calls []*agentchat.Step, clock *ui.Signal[time.Time], colors agentPalette) {
-	p, call, chrome := a.panel(), step.Call, palette
+func (p *agentPanel) agentLane(step *agentchat.Step, calls []*agentchat.Step, clock *ui.Signal[time.Time], colors agentPalette) {
+	call, chrome := step.Call, palette
 	state := p.laneState(call, clock != nil)
 	icon, tint, word, wordTint := lucide.LoaderCircle(), colors.accent, "Running", chrome.accentText
 	nameTint, elapsed, latest := colors.text, fixedTime(step.Took), ""

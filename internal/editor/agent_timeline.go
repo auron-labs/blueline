@@ -81,8 +81,7 @@ func turnHeader(colors agentPalette, children func()) {
 
 // liveTurnHeader heads the running turn: what it is doing, for how long, and
 // how many steps it has taken or what waits on the person.
-func (a *editorApp) liveTurnHeader(clock *ui.Signal[time.Time], colors agentPalette) {
-	p := a.panel()
+func (p *agentPanel) liveTurnHeader(clock *ui.Signal[time.Time], colors agentPalette) {
 	ui.DynamicOn(live(p.turnProgress), func(progress turnProgress) {
 		icon, tint, label := lucide.LoaderCircle(), colors.accent, "Working"
 		if progress.asked {

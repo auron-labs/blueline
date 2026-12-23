@@ -350,7 +350,7 @@ func pickerRow(label string, icon func() *ui.SVG, ink style.Color, choose func()
 // code.
 func (a *editorApp) designSystemFromCode() {
 	a.cv.showLayers, a.sidebarTab = true, "Agent"
-	a.chooseSkill(designSystemSkill)
+	a.panel().chooseSkill(designSystemSkill)
 	if p := a.panel(); p.prompt == "" {
 		p.prompt = systemFromCodePrompt
 	}

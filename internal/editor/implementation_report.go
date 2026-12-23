@@ -159,7 +159,7 @@ func (a *editorApp) implementationPanel() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 			components.Text(fmt.Sprintf("%d need attention · %d in sync", attention, t.InSync)).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1))
 			components.Button("Reconcile…", components.ButtonSecondary).Key("implementation-reconcile").Disabled(live(func() bool { return a.panel().running })).OnClick(func() {
-				a.reconcile()
+				a.panel().reconcile()
 			})
 		})
 		for _, d := range st.report.Designs {
@@ -177,8 +177,7 @@ const reconcileRequest = "Reconcile the implementation status: bring the links t
 
 // reconcile fills the Agent panel's message with the reconcile request and
 // chooses the implement skill for it.
-func (a *editorApp) reconcile() {
-	p := a.panel()
+func (p *agentPanel) reconcile() {
 	skill := implementSkill
 	p.prompt, p.skill, p.skillMenu = reconcileRequest, &skill, false
 }

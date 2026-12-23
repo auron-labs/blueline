@@ -80,8 +80,7 @@ func saveConversation(ctx context.Context, c *agentConversation) {
 
 // removeConversation deletes a saved conversation; removing the current one
 // leaves an empty panel.
-func (a *editorApp) removeConversation(id string) {
-	p := a.panel()
+func (p *agentPanel) removeConversation(id string) {
 	conversation := p.find(id)
 	if p.running || conversation == nil {
 		return
@@ -101,8 +100,7 @@ func (a *editorApp) removeConversation(id string) {
 
 // conversationMenu is the row at the top of the panel: the current
 // conversation, opening the earlier ones, and New.
-func (a *editorApp) conversationMenu(colors agentPalette) {
-	p := a.panel()
+func (p *agentPanel) conversationMenu(colors agentPalette) {
 	running := live(func() bool { return p.running })
 	ui.Row().Key("agent-history").Style(s.Width(s.Fill), s.Height(44), s.Padding(0, 8, 0, 16), s.Gap(6), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colors.line)).Children(func() {
 		components.Button("", components.ButtonGhost).Key("toggle").Label("Agent conversations").Disabled(running).Style(s.MinWidth(0), s.Shrink(1), s.Height(28), s.Padding(0, 6, 0, 0), s.Radius(6), s.Justify(s.Start)).
@@ -186,7 +184,7 @@ func (a *editorApp) conversationRow(colors agentPalette, conversation *agentConv
 		titleColor, weight = colors.text, 500
 	}
 	remove := func() ui.Element {
-		return components.IconButton(lucide.X(), "Remove conversation "+conversation.Title(), components.IconButtonPlain).Key("remove").Style(s.Width(28), s.Height(28), s.TextColor(colors.muted)).OnClick(func() { a.removeConversation(conversation.ID) })
+		return components.IconButton(lucide.X(), "Remove conversation "+conversation.Title(), components.IconButtonPlain).Key("remove").Style(s.Width(28), s.Height(28), s.TextColor(colors.muted)).OnClick(func() { a.panel().removeConversation(conversation.ID) })
 	}
 	row.Children(func() {
 		components.Button("", components.ButtonGhost).Key("open").Style(s.Grow(1), s.MinWidth(0), s.Height(32), s.Padding(0, 8), s.TextAlign(s.Start)).Label("Open conversation " + conversation.Title()).OnClick(func() {

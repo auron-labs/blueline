@@ -128,7 +128,7 @@ func (a *editorApp) usageMeter(colors agentPalette, card ui.Element) {
 			})
 		})
 		meter.OnClick(func() { p.usageOpen = !p.usageOpen })
-		a.usageMenu(card, usage)
+		a.panel().usageMenu(card, usage)
 	})
 }
 
@@ -155,8 +155,7 @@ func ringArc(path *ui.Path, cx, cy, radius float32, share float64) {
 
 // usageMenu opens upward from the composer's end. It lists only
 // what the provider reported.
-func (a *editorApp) usageMenu(composer ui.Element, usage agent.Usage) {
-	p := a.panel()
+func (p *agentPanel) usageMenu(composer ui.Element, usage agent.Usage) {
 	colors := palette
 	share, hasContext := contextShare(usage)
 	open := bound(func() bool { return p.usageOpen }, func(v bool) { p.usageOpen = v })

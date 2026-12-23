@@ -155,8 +155,7 @@ func (a *editorApp) removeSkill(s agentSkill) {
 
 // chooseSkill attaches the skill to the next request. A typed "/query" is
 // consumed.
-func (a *editorApp) chooseSkill(s agentSkill) {
-	p := a.panel()
+func (p *agentPanel) chooseSkill(s agentSkill) {
 	if _, slash := p.slashQuery(); slash {
 		p.prompt = ""
 	}
@@ -184,7 +183,7 @@ func (a *editorApp) addSkillDialog(folder bool) {
 			if err == nil {
 				var skill agentSkill
 				if skill, err = a.cv.sh.prefs.addSkill(paths[0]); err == nil {
-					a.chooseSkill(skill)
+					a.panel().chooseSkill(skill)
 					p.notice = ""
 					return
 				}

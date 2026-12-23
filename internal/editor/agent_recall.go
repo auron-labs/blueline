@@ -34,11 +34,10 @@ func (p *agentPanel) sentPrompts() []string {
 // recallKey steps through earlier messages with Up and Down, as a shell does,
 // when the caret is on the first (Up) or last (Down) line so that moving
 // within a multi-line message still works.
-func (a *editorApp) recallKey(k ui.TextKey) bool {
+func (p *agentPanel) recallKey(k ui.TextKey) bool {
 	if k.Mods != 0 || (k.Key != ui.KeyUp && k.Key != ui.KeyDown) {
 		return false
 	}
-	p := a.panel()
 	r := &p.recall
 	text := k.Text()
 	if r.steps > 0 && text != r.shown {
