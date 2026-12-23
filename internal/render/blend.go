@@ -202,7 +202,7 @@ func (st *drawState) paintFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, path 
 	for i := range fills {
 		pt := &fills[i]
 		if pt.Blend == ble.BlendModes[0] {
-			st.fill(p, e, r, path, radius, pt, t, opacity)
+			st.fill(p, r, path, radius, pt, t, opacity)
 			continue
 		}
 		area := r
@@ -210,7 +210,7 @@ func (st *drawState) paintFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, path 
 			area = path.Bounds()
 		}
 		st.blendedPaint(p, e, blendStage+2*pt.Index, inflateRect(area, 1), pt.Blend, func(cp *ui.Painter) {
-			st.fill(cp, e, r, path, radius, pt, t, opacity)
+			st.fill(cp, r, path, radius, pt, t, opacity)
 		})
 	}
 }

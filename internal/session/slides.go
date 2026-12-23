@@ -55,7 +55,7 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 		if name == "" {
 			name = e.Node.ID
 		}
-		return slide{UniqueFileName(fmt.Sprintf("%02d-%s", i+1, name), ".png", taken), s.renderNode(&o, e, b, scale)}, nil
+		return slide{UniqueFileName(fmt.Sprintf("%02d-%s", i+1, name), ".png", taken), s.paintRegion(&o, b, scale, []*ble.Expanded{e}, false)}, nil
 	}, func(_ int, sd slide) error {
 		if sd.img == nil {
 			return nil
@@ -73,10 +73,4 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 		return fmt.Errorf("finish zip: %w", err)
 	}
 	return writeExport(path, buf.Bytes())
-}
-
-// renderNode draws one expanded subtree at scale into an image with a
-// transparent backdrop, with o (nil for a window of its own).
-func (s *Session) renderNode(o *offscreen, e *ble.Expanded, b ble.Rect, scale float64) *image.RGBA {
-	return s.paintRegion(o, b, scale, []*ble.Expanded{e}, false)
 }

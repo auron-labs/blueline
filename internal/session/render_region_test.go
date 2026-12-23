@@ -150,8 +150,8 @@ func TestOffscreenReuseRendersEachPage(t *testing.T) {
 	for round := range 2 {
 		for _, e := range s.Layout().Roots {
 			b := s.Layout().Boxes[e]
-			got := s.renderNode(&o, e, b, 2)
-			want := s.renderNode(nil, e, b, 2)
+			got := s.paintRegion(&o, b, 2, []*ble.Expanded{e}, false)
+			want := s.paintRegion(nil, b, 2, []*ble.Expanded{e}, false)
 			if got.Bounds() != want.Bounds() {
 				t.Fatalf("round %d, %s: bounds %v, want %v", round, e.Node.ID, got.Bounds(), want.Bounds())
 			}

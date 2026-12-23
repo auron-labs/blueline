@@ -354,7 +354,7 @@ func (cv *canvas) setFill(e *ble.Expanded, label string, fill any) {
 // where removing the key would show the component'cv list again.
 func (cv *canvas) setListProp(e *ble.Expanded, key, label string, list any) {
 	if list == nil {
-		if ref, _ := cv.RefOwner(e); ref != nil {
+		if ref, _ := e.InstanceOwner(); ref != nil {
 			list = []any{}
 		}
 	}

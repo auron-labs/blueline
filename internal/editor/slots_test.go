@@ -108,7 +108,7 @@ func TestInsertSuggestionIntoInstanceSlot(t *testing.T) {
 	s.Sel = []string{"inst/body"}
 	s.insertIntoSlot("button")
 
-	inst, _ := s.RefOwner(s.FindPath("inst"))
+	inst, _ := s.FindPath("inst").InstanceOwner()
 	desc, _ := inst.Value("descendants").(map[string]any)
 	spec, _ := desc["body"].(map[string]any)
 	kids, _ := spec["children"].([]any)

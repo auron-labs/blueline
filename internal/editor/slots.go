@@ -19,7 +19,7 @@ func (s *canvas) canMakeSlot(e *ble.Expanded) bool {
 	if e.Node.Type != "frame" || len(e.Children) > 0 {
 		return false
 	}
-	if ref, _ := s.RefOwner(e); ref != nil {
+	if ref, _ := e.InstanceOwner(); ref != nil {
 		return false
 	}
 	if _, ok := e.Node.Slot(); ok {
@@ -36,7 +36,7 @@ func (s *canvas) canMakeSlot(e *ble.Expanded) bool {
 // isOriginSlot reports whether e is a slot frame in a document's own
 // component origin, whose suggestions can be edited.
 func (s *canvas) isOriginSlot(e *ble.Expanded) bool {
-	if ref, _ := s.RefOwner(e); ref != nil {
+	if ref, _ := e.InstanceOwner(); ref != nil {
 		return false
 	}
 	_, ok := e.Node.Slot()

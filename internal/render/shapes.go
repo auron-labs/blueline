@@ -136,26 +136,26 @@ func (st *drawState) placeText(n *ble.Node, box ble.Rect, t ble.Theme, span ui.S
 	return textPlacement{x: float64(dx) + box.X, y: float64(dy) + box.Y, w: float64(w), h: float64(h), wrap: wrap, lines: lines}
 }
 
-// OnSpanMetrics runs fn with the painter's theme font set to span's. The
+// onSpanMetrics runs fn with the painter's theme font set to span's. The
 // painter gives every line at least the height and baseline of the theme font,
 // so without this a span smaller than it, as all text is when zoomed out,
 // sits below where its layout put it.
-func OnSpanMetrics(p *ui.Painter, span ui.Span, fn func()) {
+func onSpanMetrics(p *ui.Painter, span ui.Span, fn func()) {
 	t := p.Theme()
 	font, size := t.Font, t.FontSize
+	defer func() { t.Font, t.FontSize = font, size }()
 	look := mygostyle.Resolve(span.Style)
 	if look.Font() != "" {
 		t.Font = look.Font()
 	}
 	t.FontSize = look.FontSize()
 	fn()
-	t.Font, t.FontSize = font, size
 }
 
 // RichText draws span at (x, y) wrapped to width, with the painter's span
 // metrics applied.
 func RichText(p *ui.Painter, x, y, width float32, span ui.Span) {
-	OnSpanMetrics(p, span, func() { p.RichText(x, y, width, span) })
+	onSpanMetrics(p, span, func() { p.RichText(x, y, width, span) })
 }
 
 // scaledSpan is span with its font size and letter spacing at the paint's zoom.
@@ -530,7 +530,7 @@ func (st *drawState) icon(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Th
 
 // scriptPlaceholder marks a script node's region when it produced no
 // children; run errors are lettered on the node.
-func (st *drawState) scriptPlaceholder(p *ui.Painter, e *ble.Expanded, box ble.Rect, _ ble.Theme, opacity float32) {
+func (st *drawState) scriptPlaceholder(p *ui.Painter, e *ble.Expanded, box ble.Rect, opacity float32) {
 	r := boxRect(box)
 	p.StrokeDashed(r, mygostyle.RGBA(90, 140, 240, 0.5490), st.px(4), st.px(1))
 	msg := "ƒ script"
@@ -559,7 +559,7 @@ func (st *drawState) pictureSlot(p *ui.Painter, box ble.Rect, direction string, 
 	})
 }
 
-func (st *drawState) browserNode(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, _ float32) {
+func (st *drawState) browserNode(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme) {
 	r := boxRect(box)
 	p.Fill(r, BrowserCard, st.px(8))
 	url, _ := st.d.EvalStr(e.Node, "url", t)

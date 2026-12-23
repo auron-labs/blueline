@@ -138,7 +138,7 @@ func (s *Session) renderLayer(o *offscreen, e *ble.Expanded, scale float64) (*im
 	if int(b.W*scale) < 1 || int(b.H*scale) < 1 {
 		return nil, fmt.Errorf("%s has no size to export", e.Name())
 	}
-	return s.renderNode(o, e, b, scale), nil
+	return s.paintRegion(o, b, scale, []*ble.Expanded{e}, false), nil
 }
 
 // LayerBytes renders the expanded layer e to format (png, jpg, webp or svg)

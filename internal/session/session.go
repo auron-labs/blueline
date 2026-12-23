@@ -352,16 +352,10 @@ func (s *Session) SelBox() (ble.Rect, bool) {
 	return ble.UnionAll(rects...)
 }
 
-// RefOwner finds the document ref node whose subtree contains e, and
-// the descendant path below it; nil when e is plain document content.
-func (s *Session) RefOwner(e *ble.Expanded) (*ble.Node, string) {
-	return e.InstanceOwner()
-}
-
 // DocNode returns the document node for e when it is one (no instance
 // in between).
 func (s *Session) DocNode(e *ble.Expanded) *ble.Node {
-	if ref, path := s.RefOwner(e); ref != nil {
+	if ref, path := e.InstanceOwner(); ref != nil {
 		if path == "" {
 			return ref
 		}

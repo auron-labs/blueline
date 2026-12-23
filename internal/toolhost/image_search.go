@@ -163,7 +163,7 @@ func (c *toolCall) findImage() (any, error) {
 				next := e.Node.WithBlueline("credit", map[string]any{"image": src, "title": credit.Title, "author": credit.Author, "source": credit.Source, "licence": credit.Licence, "licenceUrl": credit.LicenceURL})
 				props := map[string]any{"blueline": next, "fill": []any{map[string]any{"type": "image", "url": src, "mode": "cover"}}}
 				// A layer inside an instance takes the picture as an override.
-				ref, path := s.RefOwner(e)
+				ref, path := e.InstanceOwner()
 				if ref != nil && path != "" {
 					return d.SetOverride(ref, path, props)
 				}

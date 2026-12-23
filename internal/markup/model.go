@@ -307,8 +307,6 @@ func (b *htmlBuilder) paintColor(paint ble.Paint, t ble.Theme) (htmlColor, bool)
 		raw = first["color"]
 	case ble.ImagePaint, ble.MeshPaint, ble.ShaderPaint:
 		return htmlColor{}, false
-	default:
-		return htmlColor{}, false
 	}
 	c, ok := b.color(raw, t)
 	if !ok {
@@ -345,7 +343,7 @@ func (b *htmlBuilder) place(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.The
 		return
 	}
 	el.set("position", "relative")
-	flowChildren := layout != "none" && b.hasFlowChildren(e, t)
+	flowChildren := layout != "none" && b.hasFlowChildren(e)
 	sized := n.Type != "text" && !flowChildren
 	axes := [2]struct {
 		prop string
@@ -392,7 +390,7 @@ func (b *htmlBuilder) fixedSize(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble
 	}
 }
 
-func (b *htmlBuilder) hasFlowChildren(e *ble.Expanded, _ ble.Theme) bool {
+func (b *htmlBuilder) hasFlowChildren(e *ble.Expanded) bool {
 	for _, k := range e.Children {
 		if _, ok := b.layout.Boxes[k]; ok && !layoutPositionAbsolute(b.doc, k.Node, b.doc.ThemeAt(k)) {
 			return true

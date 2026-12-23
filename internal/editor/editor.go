@@ -452,7 +452,7 @@ func (cv *canvas) hitIn(root *ble.Expanded, p P, enter string) *ble.Expanded {
 // setProp writes a property on the document node backing e, going
 // through the ref's descendants map when e is inside an instance.
 func (cv *canvas) setProp(e *ble.Expanded, key string, v any) {
-	if ref, path := cv.RefOwner(e); ref != nil {
+	if ref, path := e.InstanceOwner(); ref != nil {
 		if path == "" {
 			ref.Set(key, v)
 		} else {
@@ -1620,7 +1620,7 @@ func (cv *canvas) canCreateComponent(e *ble.Expanded) bool {
 	if n == nil || n.Reusable() {
 		return false
 	}
-	ref, _ := cv.RefOwner(e)
+	ref, _ := e.InstanceOwner()
 	return ref == nil
 }
 
@@ -1689,7 +1689,7 @@ func (cv *canvas) detachInstance() {
 // goToComponent selects the selected instance's origin on the canvas.
 func (cv *canvas) goToComponent() {
 	for _, e := range cv.SelectionNodes() {
-		ref, _ := cv.RefOwner(e)
+		ref, _ := e.InstanceOwner()
 		if ref == nil {
 			continue
 		}
@@ -1729,7 +1729,7 @@ func (cv *canvas) slotTarget(e *ble.Expanded) (*ble.Node, string, bool) {
 	if e.Node.Type != "frame" && e.Node.Type != "group" {
 		return nil, "", false
 	}
-	ref, path := cv.RefOwner(e)
+	ref, path := e.InstanceOwner()
 	if ref == nil || path == "" {
 		return nil, "", false
 	}
@@ -1801,7 +1801,7 @@ func (cv *canvas) replaceInsideInstance(raw string) {
 	var ref *ble.Node
 	var path string
 	if len(sel) == 1 {
-		ref, path = cv.RefOwner(sel[0])
+		ref, path = sel[0].InstanceOwner()
 	}
 	if ref == nil || path == "" {
 		cv.Status = "Select a layer inside an instance to replace"
