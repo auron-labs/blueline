@@ -91,7 +91,7 @@ func TestLinkableNodesAreScreensAndComponents(t *testing.T) {
 			t.Errorf("%s was linkable", id)
 		}
 	}
-	if got := len(LinkableNodes(d)); got != 3 {
+	if got := len(linkableNodes(d)); got != 3 {
 		t.Errorf("%d linkable nodes, want 3", got)
 	}
 }

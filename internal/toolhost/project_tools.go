@@ -136,7 +136,7 @@ func (c *toolCall) createDesign() (any, error) {
 	name := strings.TrimSpace(p.Name)
 	var path string
 	if p.DesignSystem == "" {
-		path, err = projects.CreateNamedDesign(project, name)
+		path, err = projects.CreateDesignIn(project, "", name)
 	} else {
 		path, err = createDesignUsingSystem(project, name, p.DesignSystem)
 	}

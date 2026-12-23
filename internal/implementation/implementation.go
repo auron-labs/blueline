@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -84,6 +85,9 @@ func Load(root string) (File, error) {
 // that cannot be read leaves tracking off.
 func Enabled(root string) bool {
 	f, err := Load(root)
+	if err != nil {
+		slog.Warn("implementation tracking off: its file cannot be read", "project", root, "error", err)
+	}
 	return err == nil && f.Enabled
 }
 
@@ -181,8 +185,8 @@ func isLinkable(n *ble.Node) bool {
 	return n.Type != ble.SectionType && (n.Parent() == nil || n.Reusable())
 }
 
-// LinkableNodes lists the document's screens and components.
-func LinkableNodes(d *ble.Document) []*ble.Node {
+// linkableNodes lists the document's screens and components.
+func linkableNodes(d *ble.Document) []*ble.Node {
 	var nodes []*ble.Node
 	d.EachNode(func(n *ble.Node) bool {
 		if isLinkable(n) {
@@ -498,6 +502,21 @@ const (
 	// DesignMissing means the design or its node no longer exists.
 	DesignMissing Status = "design_missing"
 )
+
+// Label names the status in a few words, as "design changed".
+func (s Status) Label() string {
+	switch s {
+	case InSync:
+		return "implemented"
+	case DesignAhead:
+		return "design changed"
+	case Unverified:
+		return "code changed"
+	case DesignMissing:
+		return "design missing"
+	}
+	return string(s)
+}
 
 // CodeState is a code file of a link compared with its stamp.
 type CodeState struct {

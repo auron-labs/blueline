@@ -83,12 +83,6 @@ link and code with no design do not fail it.`,
 	return cmd
 }
 
-var statusWords = map[implementation.Status]string{
-	implementation.DesignAhead:   "design changed",
-	implementation.Unverified:    "code changed",
-	implementation.DesignMissing: "design gone",
-}
-
 func printStatus(r implementation.ProjectReport) {
 	for _, d := range r.Designs {
 		if d.StaleCount() == 0 && len(d.Unlinked) == 0 {
@@ -110,7 +104,7 @@ func printStatus(r implementation.ProjectReport) {
 				if names[label] > 1 && l.Name != "" {
 					label += " [" + l.Node + "]"
 				}
-				line := fmt.Sprintf("  %s: %s", label, statusWords[l.Status])
+				line := fmt.Sprintf("  %s: %s", label, l.Status.Label())
 				if summary := l.Summary(); summary != "" {
 					line += " (" + summary + ")"
 				}

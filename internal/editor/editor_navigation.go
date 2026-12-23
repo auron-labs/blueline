@@ -141,7 +141,7 @@ func (a *editorApp) newNavigationDocument() {
 	project := *p
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.newNavigationDocument", "editor")
-		path, err := projects.CreateDesign(project)
+		path, err := projects.CreateDesignIn(project, "", "Untitled")
 		update(a.win, func() {
 			if a.nav.closed {
 				return

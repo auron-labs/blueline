@@ -18,7 +18,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -403,49 +402,6 @@ func readDesign(path, file string, fi os.FileInfo) Design {
 	return d
 }
 
-// WatchDesigns keeps disk discovery off the UI thread and refreshes the
-// currently selected project until the dashboard closes.
-func WatchDesigns(selections <-chan Project, stop <-chan struct{}, interval time.Duration, publish func(Project, []Design, error)) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	var selected Project
-	var lastDesigns []Design
-	var lastErr error
-	haveLast := false
-	// A selection always publishes; ticks publish only when the result changed,
-	// so an idle window is not redrawn.
-	refresh := func(force bool) {
-		if selected.Path == "" {
-			return
-		}
-		designs, err := DiscoverDesigns(selected)
-		if !force && haveLast && reflect.DeepEqual(designs, lastDesigns) && reflect.DeepEqual(err, lastErr) {
-			return
-		}
-		lastDesigns, lastErr, haveLast = designs, err, true
-		publish(selected, designs, err)
-	}
-	for {
-		select {
-		case <-stop:
-			return
-		case selected = <-selections:
-			refresh(true)
-		case <-ticker.C:
-			refresh(false)
-		}
-	}
-}
-
-// CreateDesign writes a new empty design in the project.
-func CreateDesign(p Project) (string, error) { return CreateNamedDesign(p, "Untitled") }
-
-// CreateNamedDesign writes an empty design called name, adding a number when
-// that name is taken.
-func CreateNamedDesign(p Project, name string) (string, error) {
-	return CreateDesignIn(p, "", name)
-}
-
 // CreateProjectDesignSystem writes a new design system in the project: empty,
 // or from, a system document such as a starter look, under title.
 func CreateProjectDesignSystem(p Project, title string, from *ble.Document) (string, error) {
@@ -456,7 +412,7 @@ func CreateProjectDesignSystem(p Project, title string, from *ble.Document) (str
 	title = strings.TrimSpace(title)
 	system := ble.NewDesignSystem(title)
 	if from != nil {
-		system = from
+		system = from.Clone()
 		system.DesignSystem().Title = title
 	}
 	data, err := system.Bytes()
@@ -501,13 +457,7 @@ func CreateNamedDesignUsingSystem(p Project, name, path string, modes ble.Theme)
 	doc.SetDir(DesignDir(root))
 	for axis, values := range system.Themes {
 		selected := modes[axis]
-		valid := false
-		for _, value := range values {
-			if value == selected {
-				valid = true
-			}
-		}
-		if !valid {
+		if !slices.Contains(values, selected) {
 			return "", fmt.Errorf("choose a valid initial %s mode", axis)
 		}
 		if doc.Themes == nil {
@@ -817,14 +767,16 @@ func selectedProjectPath() (string, error) {
 // project, or -1 when there are none.
 func LoadSelected(ps []Project) int {
 	path, err := selectedProjectPath()
+	var data []byte
 	if err == nil {
-		data, err := os.ReadFile(path) //nolint:gosec // G304: path is the app's own selected-project file
-		if err == nil {
-			for i, p := range ps {
-				if p.Path == string(data) {
-					return i
-				}
-			}
+		data, err = os.ReadFile(path) //nolint:gosec // G304: path is the app's own selected-project file
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		slog.Warn("last selected project not read", "error", err)
+	}
+	if err == nil {
+		if i := slices.IndexFunc(ps, func(p Project) bool { return p.Path == string(data) }); i >= 0 {
+			return i
 		}
 	}
 	if len(ps) > 0 {
@@ -892,7 +844,7 @@ func DesignToOpen(p Project) (string, error) {
 	if system != "" {
 		return system, nil
 	}
-	return CreateDesign(p)
+	return CreateDesignIn(p, "", "Untitled")
 }
 
 // RememberDesign records path as the last opened design of its project.

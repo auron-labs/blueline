@@ -409,16 +409,7 @@ func writeTokenSystem(p *projects.Project, title, path string) (string, error) {
 	if p != nil {
 		return projects.WriteProjectDesign(*p, title+docpath.LibraryExt, data)
 	}
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: writes a new file at a validated project path
-	if err != nil {
-		return "", fmt.Errorf("create design system file: %w", err)
-	}
-	_, err = file.Write(data)
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		_ = os.Remove(path)
+	if err := projects.CreateFile(path, data, 0o600); err != nil {
 		return "", err
 	}
 	return path, nil
