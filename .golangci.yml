@@ -248,6 +248,9 @@ linters:
       ignore-package-globs:
         - blueline/*
   exclusions:
+    # Installed JavaScript dependencies may ship Go files of their own.
+    paths:
+      - node_modules
     rules:
       # Tests read and write files under t.TempDir by computed paths.
       - path: _test\.go
