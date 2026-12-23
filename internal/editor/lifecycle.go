@@ -161,7 +161,7 @@ func (sh *shell) roleItem(role mygo.MenuRole, id string) *mygo.MenuItem {
 // newItem is File > New, in place of mygo's: in the app window it makes the
 // design in the current project folder.
 func (sh *shell) newItem() *mygo.MenuItem {
-	return &mygo.MenuItem{Label: "New", Accelerator: "CmdOrCtrl+N", Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+	return &mygo.MenuItem{Label: "New", Accelerator: newDesignKey.accelerator(), Click: func(_ *mygo.MenuItem, win *mygo.Window) {
 		if sh.window != nil && sh.window.win == win {
 			update(win, sh.window.newDesign)
 			return
@@ -207,7 +207,7 @@ func (sh *shell) fileMenu() []*mygo.MenuItem {
 }
 
 func closeWindowItem() *mygo.MenuItem {
-	return &mygo.MenuItem{Role: mygo.RoleClose, Label: "Close Window", Accelerator: "Shift+CmdOrCtrl+W"}
+	return &mygo.MenuItem{Role: mygo.RoleClose, Label: "Close Window", Accelerator: closeWindowKey.accelerator()}
 }
 
 func (sh *shell) commandFromMenu(w *mygo.Window, command func(*canvas)) {

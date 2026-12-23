@@ -108,10 +108,3 @@ func chooseFolder(parent *mygo.Window, title string) string {
 	}
 	return paths[0]
 }
-
-func shortcutHint() string {
-	if runtime.GOOS == "darwin" {
-		return "⌘"
-	}
-	return "Ctrl+"
-}

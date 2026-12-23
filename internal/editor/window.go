@@ -186,9 +186,9 @@ func (w *editorWindow) view() {
 	for i, key := range projectKeys {
 		ui.Shortcut(ui.Cmd, key, act(func() { w.switchToIndex(i) }))
 	}
-	ui.Shortcut(ui.Cmd, ui.KeyK, act(w.openPalette))
-	ui.Shortcut(ui.Cmd, ui.KeyN, act(w.newDesign))
-	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyN, act(func() {
+	ui.Shortcut(searchKey.mods, searchKey.key, act(w.openPalette))
+	ui.Shortcut(newDesignKey.mods, newDesignKey.key, act(w.newDesign))
+	ui.Shortcut(newFolderKey.mods, newFolderKey.key, act(func() {
 		if s, folder, ok := w.currentFolder(); ok {
 			w.startNewFolder(s, folder)
 		}

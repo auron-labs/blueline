@@ -104,18 +104,38 @@ func parseShortcut(acc string) (shortcut, error) {
 	return sc, fmt.Errorf("unknown key %q in shortcut %q", name, acc)
 }
 
+type namedModifier struct {
+	mod  ui.Modifiers
+	name string
+}
+
+// menuModifiers name the modifiers as menus show them, in the order they
+// show them.
+var menuModifiers = func() []namedModifier {
+	if runtime.GOOS == "darwin" {
+		return []namedModifier{{ui.Alt, "⌥"}, {ui.Shift, "⇧"}, {ui.Cmd, "⌘"}}
+	}
+	return []namedModifier{{ui.Cmd, "Ctrl"}, {ui.Alt, "Alt"}, {ui.Shift, "Shift"}}
+}()
+
+func modifierName(mod ui.Modifiers) string {
+	for _, m := range menuModifiers {
+		if m.mod == mod {
+			return m.name
+		}
+	}
+	return ""
+}
+
+// shortcutModifiers lists the modifiers a chosen shortcut can use.
+func shortcutModifiers() string {
+	return fmt.Sprintf("%s, %s and %s", modifierName(ui.Cmd), modifierName(ui.Alt), modifierName(ui.Shift))
+}
+
 // caps names the shortcut's keys as menus show them, the modifiers first.
 func (sc shortcut) caps() []string {
-	type named struct {
-		mod  ui.Modifiers
-		name string
-	}
-	mods := []named{{ui.Cmd, "Ctrl"}, {ui.Alt, "Alt"}, {ui.Shift, "Shift"}}
-	if runtime.GOOS == "darwin" {
-		mods = []named{{ui.Alt, "⌥"}, {ui.Shift, "⇧"}, {ui.Cmd, "⌘"}}
-	}
 	var caps []string
-	for _, m := range mods {
+	for _, m := range menuModifiers {
 		if sc.mods&m.mod != 0 {
 			caps = append(caps, m.name)
 		}
@@ -140,16 +160,24 @@ type fixedShortcut struct {
 	name string
 }
 
+// The keys the app window and the File menu bind themselves.
+var (
+	newDesignKey   = cmdKey(ui.KeyN)
+	newFolderKey   = cmdShiftKey(ui.KeyN)
+	searchKey      = cmdKey(ui.KeyK)
+	closeWindowKey = cmdShiftKey(ui.KeyW)
+)
+
 var fixedShortcuts = func() []fixedShortcut {
 	fixed := make([]fixedShortcut, 0, 12+len(projectKeys))
 	fixed = append(fixed,
-		fixedShortcut{cmdKey(ui.KeyN), "New design"},
-		fixedShortcut{cmdShiftKey(ui.KeyN), "New folder"},
-		fixedShortcut{cmdKey(ui.KeyK), "Search projects and files"},
+		fixedShortcut{newDesignKey, "New design"},
+		fixedShortcut{newFolderKey, "New folder"},
+		fixedShortcut{searchKey, "Search projects and files"},
 		fixedShortcut{cmdKey(ui.KeyO), "Open"},
 		fixedShortcut{cmdKey(ui.KeyS), "Save"},
 		fixedShortcut{cmdShiftKey(ui.KeyS), "Save as"},
-		fixedShortcut{cmdShiftKey(ui.KeyW), "Close Window"},
+		fixedShortcut{closeWindowKey, "Close Window"},
 		fixedShortcut{cmdKey(ui.KeyQ), "Quit"},
 		fixedShortcut{cmdKey(ui.KeyM), "Minimize"},
 		fixedShortcut{cmdKey(ui.KeyH), "Hide Blueline"},

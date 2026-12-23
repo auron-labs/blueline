@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -547,13 +546,6 @@ func (s *settingsPage) record(sh *shell, cmd *command, ev ui.KeyEvent) bool {
 	}
 	s.recording, s.shortcutErr = "", ""
 	return true
-}
-
-func shortcutModifiers() string {
-	if runtime.GOOS == "darwin" {
-		return "⌘, ⌥ and ⇧"
-	}
-	return "Ctrl, Alt and Shift"
 }
 
 // settingsButton is the design system's outlined button.
