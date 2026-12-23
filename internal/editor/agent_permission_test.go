@@ -111,7 +111,7 @@ func (p *permissionPanel) answerAsked(t *testing.T, answered <-chan permissionAn
 	return got.decision
 }
 
-// passed reports what a request the person is not asked about was answered.
+// passed returns the answer to a request the person was not asked about.
 func (p *permissionPanel) passed(t *testing.T, answered <-chan permissionAnswer) agent.Decision {
 	t.Helper()
 	p.pump(t)

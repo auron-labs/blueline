@@ -266,7 +266,7 @@ func (cv *canvas) presentNav(d int) {
 	}
 	idx := max(cv.present.idx+d, 0)
 	if idx >= len(sl) {
-		cv.present.idx = -1 // past the end exits, like the reference
+		cv.present.idx = -1 // past the last slide ends the presentation
 		return
 	}
 	cv.presentShow(idx)

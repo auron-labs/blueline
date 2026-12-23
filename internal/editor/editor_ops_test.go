@@ -7,13 +7,12 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// TestEditorOps exercises arrange/clipboard/align/flip/rotate/select
-// operations on a session.
+// TestEditorOps exercises select-all, copy and paste, flip, align and rotate
+// on a canvas.
 func TestEditorOps(t *testing.T) {
 	d := parseFixture(t, "nested-frame.ble")
 	s := newCanvas(d)
 
-	// select the outer frame then everything at top level
 	var top string
 	for _, e := range s.layout().Roots {
 		top = e.Path()
@@ -48,7 +47,7 @@ func TestEditorOps(t *testing.T) {
 	s.WS.Undo()
 	s.InvalidateLayout() // a "frame": undo restores fresh nodes
 
-	// align moves the node to the union's left edge (itself → no-op-ish but no error)
+	// A lone layer aligns to itself: nothing moves, and nothing fails.
 	s.alignSelection("hcenter")
 	s.InvalidateLayout()
 	if s.Status != "" {
@@ -83,7 +82,7 @@ func TestCrossDocClipboard(t *testing.T) {
 	src := parseFixture(t, "components.ble")
 	s := newCanvas(src)
 
-	// copy an instance node if any ref exists, else the origin
+	// copy the first instance or component in tree order
 	var target *ble.Expanded
 	var visit func(list []*ble.Expanded)
 	visit = func(list []*ble.Expanded) {
@@ -119,7 +118,6 @@ func TestCrossDocClipboard(t *testing.T) {
 	if len(dst.Variables) != 2 {
 		t.Fatalf("conflicting var not kept both: %v", dst.Variables)
 	}
-	// if the copied node was a ref, its origin must have been imported
 	if target.Node.Type == "ref" && dst.Reusable(target.Node.RefID()) == nil {
 		t.Fatal("ref origin was not carried into destination doc")
 	}

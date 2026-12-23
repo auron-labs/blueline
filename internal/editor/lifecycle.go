@@ -1,7 +1,7 @@
 package editor
 
 // lifecycle.go wires the .ble document engine to mygo's document system:
-// .ble files open as tabs of their project in the app window, with autosave,
+// .ble files open in their project's workspace in the app window, with autosave,
 // recovery, file watching and the standard File/Edit menus.
 
 import (

@@ -50,7 +50,6 @@ type paletteRead struct {
 	bare bool
 }
 
-// openPalette shows the palette, as new.
 func (w *editorWindow) openPalette() {
 	w.palette.open = true
 	w.palette.query, w.palette.scope, w.palette.chosen = "", paletteAll, ""

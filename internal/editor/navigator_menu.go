@@ -57,7 +57,6 @@ func rowEditor(r navRow) *editorApp {
 	return r.space.openEditor(opened)
 }
 
-// designMenu is a design row's menu.
 func (w *editorWindow) designMenu(m *ui.Menu, r navRow) {
 	m.Item("Rename…").OnClick(act(func() { w.startRename(r) }))
 	if !inBrowser {
@@ -103,7 +102,6 @@ func (w *editorWindow) closeOthersItem(m *ui.Menu, keep *workspace) {
 	}))
 }
 
-// projectMenu is a project row's menu.
 func (w *editorWindow) projectMenu(m *ui.Menu, s *workspace) {
 	missing := s.scan.missing
 	// with runs do with the project as it is registered now.

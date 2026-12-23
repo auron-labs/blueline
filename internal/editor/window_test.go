@@ -27,7 +27,7 @@ func TestMonogramIsTheFirstTwoLetters(t *testing.T) {
 	}
 }
 
-// The projects of Home.ble and their colours there.
+// A project keeps its colour across machines and releases.
 func TestProjectColorComesFromTheName(t *testing.T) {
 	for name, want := range map[string]int{
 		"blueline": 6, "folio": 7, "removix": 8, "seepap": 4,

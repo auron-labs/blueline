@@ -15,7 +15,6 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// keyNames spells the keys a shortcut can use as menu accelerators do.
 // shortcut is a key chord. mods are the Cmd, Shift and Alt modifiers that must
 // be held; any of those three not in mods or ignore must be absent. Modifiers
 // in ignore may be either way. Other modifiers never matter.
@@ -48,6 +47,7 @@ func cmdShiftKey(key ui.Key) shortcut { return shortcut{key: key, mods: ui.Cmd |
 func cmdAltKey(key ui.Key) shortcut                 { return shortcut{key: key, mods: ui.Cmd | ui.Alt} }
 func ignoring(sc shortcut, m ui.Modifiers) shortcut { sc.ignore = m; return sc }
 
+// keyNames spells the keys a shortcut can use as menu accelerators do.
 var keyNames = func() map[ui.Key]string {
 	names := map[ui.Key]string{
 		ui.KeyMinus: "-", ui.KeyEqual: "=", ui.KeyComma: ",", ui.KeyPeriod: ".", ui.KeySlash: "/",

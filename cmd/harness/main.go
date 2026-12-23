@@ -76,6 +76,6 @@ func main() {
 		log.Printf("harness: %v", err)
 		stop()
 		_ = os.RemoveAll(config)
-		os.Exit(1) //nolint:gocritic // stop() already ran; os.Exit only skips the deferred copy
+		os.Exit(1) //nolint:gocritic // stop() and the config removal already ran; os.Exit only skips their deferred repeats
 	}
 }

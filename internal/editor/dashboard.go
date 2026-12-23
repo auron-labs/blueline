@@ -146,7 +146,6 @@ func recentProjects(registered []projects.Project) []projects.Project {
 	return sorted
 }
 
-// homeView is Home.
 func (w *editorWindow) homeView() {
 	p := palette
 	d := w.dash

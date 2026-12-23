@@ -32,8 +32,8 @@ func (s *canvas) quadOf(e *ble.Expanded) ([4]ble.Point, bool) {
 }
 
 // quadOverlapsRect reports whether a convex quad and an axis-aligned rect
-// overlap with positive area, by the separating-axis test. For an axis-aligned
-// quad it agrees with intersects.
+// overlap with positive area, by the separating-axis test. Unlike
+// ble.Rect.Intersects, touching edges do not count.
 func quadOverlapsRect(q [4]ble.Point, r ble.Rect) bool {
 	rc := [4]ble.Point{{X: r.X, Y: r.Y}, {X: r.X + r.W, Y: r.Y}, {X: r.X + r.W, Y: r.Y + r.H}, {X: r.X, Y: r.Y + r.H}}
 	axes := [4]ble.Point{{X: 1, Y: 0}, {X: 0, Y: 1}}

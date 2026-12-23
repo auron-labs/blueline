@@ -6,10 +6,11 @@ package editor
 
 // harnessDesignSystem builds the editor on the fixture design system's Colours:
 // as it is with "", with its agent panel open with "agent", searched with
-// "search", with a token, text style or component selected with "token",
-// "text-style" or "component", naming a new colour with "new-colour", on Spacing
-// and shape with a radius token selected with "spacing", and on its Overview with "overview" or, editing
-// the guidance, "guidance".
+// "search", with a colour selected with "token", naming a new colour with
+// "new-colour"; on Spacing and shape with a radius token selected with
+// "spacing", on Typography or Components with a text style or component
+// selected with "text-style" or "component", and on its Overview with
+// "overview" or, editing the guidance, "guidance".
 func harnessDesignSystem(state string) func(fixtures string) (view func(), cleanup func(), err error) {
 	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessEditorOn(fixtures, "romlin.lib.ble")

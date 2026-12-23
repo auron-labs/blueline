@@ -95,7 +95,6 @@ func (m *assetsModel) empty() bool {
 	return !m.a.assetsTab.tokens && m.componentCount() == 0 && !slices.ContainsFunc(m.groups.Get(), func(g componentGroup) bool { return g.library != nil })
 }
 
-// assets is the Assets tab.
 func (a *editorApp) assets() {
 	m := a.newAssetsModel()
 	ui.Column().Key("assets").Style(mygostyle.Grow(1), mygostyle.Width(mygostyle.Fill), mygostyle.MinHeight(0)).Children(func() {

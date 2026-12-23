@@ -62,7 +62,7 @@ type agentPanel struct {
 	modelOpen                          bool   // the model and reasoning menu
 	usageOpen                          bool   // the usage popover behind the composer's meter
 	modelFocus                         bool   // the menu moves the keyboard focus on its next build
-	modelColumn                        int    // column of the menu that holds it
+	modelColumn                        int    // column of the menu that holds the keyboard focus
 	modelQuery                         string // the menu's search text
 	modelShownQuery                    string // modelQuery the highlight was last reset for
 	modelCursor                        int    // index of the highlighted model among the listed ones, -1 to start at the chosen one
@@ -279,7 +279,6 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 	})
 }
 
-// transcriptScroll is the transcript's scrolling content.
 func (a *editorApp) transcriptScroll(colors agentPalette, conversation *agentConversation, scroll *ui.ScrollState, markdownOptions *markdown.Options) {
 	p := a.panel()
 	ui.ScrollView().Key("agent-transcript-"+conversation.ID).TrackScroll(scroll).Style(style.Grow(1), style.Width(style.Fill), style.Padding(8, 16)).Children(func() {

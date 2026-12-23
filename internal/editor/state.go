@@ -8,11 +8,12 @@ package editor
 // reads it through live and runs again when it changes; elements that do not
 // bind to it never update.
 //
-// changed is bumped for you after each input event the window sees (see
+// changed is called for you after each input event the window sees (see
 // observeChanges). Call it yourself where no input leads to the change: in a
-// timer, in a handler of an overlay that is not built with popover, dialog or
-// renderMenu, and after a goroutine's work, which runs in update (inBackground
-// with onWindow or onContext does both).
+// timer, in a handler of an overlay that is not built with popover or
+// renderMenu and does not pass its panel to observeChanges, and after a
+// goroutine's work, which runs in update (inBackground with onWindow or
+// onContext does both).
 
 import (
 	"blueline/internal/ble"

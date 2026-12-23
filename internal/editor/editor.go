@@ -93,7 +93,7 @@ type canvas struct {
 	showInspector bool
 
 	// The canvas modes. Their state is independent: more than one can hold
-	// state at once (see modes.go).
+	// state at once (see canvas_modes.go).
 	pen      penMode
 	pathEdit pathEditMode
 	textEdit textEditMode

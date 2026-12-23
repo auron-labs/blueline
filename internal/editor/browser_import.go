@@ -85,7 +85,7 @@ func (b *browserPane) importDone(err error) {
 // repeated lists: how many items of each to keep.
 type repeatChoice struct {
 	lists []pagecapture.Repeat
-	keep  string // the chosen repeatKeepOptions entry
+	keep  string // the chosen repeatKeepLabel of repeatKeepCounts
 	// importWith imports keeping keep items of each list, 0 for all of them;
 	// cancel gives the import up.
 	importWith func(keep int)

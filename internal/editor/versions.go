@@ -178,7 +178,6 @@ func (a *editorApp) versionsOpen() bool {
 	return a.versions != nil && a.versions.open && a.versions.path == a.doc.Path()
 }
 
-// toggleVersionBrowser opens the popover of the design's versions, or closes it.
 func (a *editorApp) toggleVersionBrowser() {
 	switch {
 	case a.versionsOpen():

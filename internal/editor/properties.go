@@ -305,7 +305,6 @@ func (a *editorApp) appearanceSection(e *ble.Expanded) {
 	})
 }
 
-// effectsSection is the layer's effects.
 func (a *editorApp) effectsSection(e *ble.Expanded) {
 	a.sectionWith("Effects", sectionOptions{
 		empty:  func() bool { return len(ble.EffectList(a.fresh(e).Node.Value("effect"))) == 0 },
