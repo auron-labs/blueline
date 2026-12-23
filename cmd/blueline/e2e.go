@@ -8,6 +8,7 @@
 package main
 
 import (
+	"blueline/internal/hideconsole"
 	"blueline/internal/toolhost"
 	"context"
 	"fmt"
@@ -15,7 +16,6 @@ import (
 	"net/http"
 	_ "net/http/pprof"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"runtime/pprof"
@@ -33,7 +33,7 @@ func init() {
 	if dir := os.Getenv("BLUELINE_HANG_DIR"); dir != "" {
 		mygo.App.WhenReady(func() { go watchMainThread(dir) })
 	}
-	toolhost.SetPerfSink(func(line string) { logStderr("capture: " + line) })
+	toolhost.SetPerfSink(func(line string) { stderrLog.Print("capture: " + line) })
 }
 
 // macOS shows the spinning cursor once the main thread has left events
@@ -63,14 +63,12 @@ func watchMainThread(dir string) {
 	}
 }
 
-func logHangf(format string, args ...any) { logStderr("hang: " + fmt.Sprintf(format, args...)) }
+func logHangf(format string, args ...any) { stderrLog.Printf("hang: "+format, args...) }
 
-// logStderr writes line to stderr, which `mise run perf` keeps in frames.log,
-// in the standard log's clock format so the line sits among the frame stats.
-// The standard log goes to a file and to error reporting instead.
-func logStderr(line string) {
-	fmt.Fprintf(os.Stderr, "%s %s\n", time.Now().Format("2006/01/02 15:04:05"), line)
-}
+// stderrLog writes to stderr, which `mise run perf` keeps in frames.log, in
+// the standard log's clock format so its lines sit among the frame stats. The
+// standard log goes to a file and to error reporting instead.
+var stderrLog = log.New(os.Stderr, "", log.LstdFlags)
 
 // captureHang writes every goroutine's stack and, on macOS, a `sample` of
 // every native thread: a main thread stuck in AppKit or Metal looks idle in
@@ -86,7 +84,7 @@ func captureHang(dir, stamp string) string {
 	sample := filepath.Join(dir, "hang-"+stamp+"-sample.txt")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "sample", strconv.Itoa(os.Getpid()), "3", "-file", sample) //nolint:gosec // our own pid and output folder
+	cmd := hideconsole.CommandContext(ctx, "sample", strconv.Itoa(os.Getpid()), "3", "-file", sample)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Sprintf("wrote %s; sample: %v: %s", goroutines, err, out)
 	}
