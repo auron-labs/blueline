@@ -5,16 +5,13 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/history"
-	"blueline/internal/projects"
 	"blueline/internal/render"
 	"blueline/internal/session"
 	"blueline/internal/textfmt"
 	"bytes"
-	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"image"
 	"log/slog"
@@ -115,43 +112,30 @@ func versionBeforeOpening(doc documentHandle, current []byte) *savedVersion {
 		return nil
 	}
 	store, err := historyStore()
-	var versions []history.Version
+	var v history.Version
+	found := false
 	if err == nil {
-		versions, err = store.List(path)
+		v, found, err = store.EarlierVersion(path, current)
 	}
 	if err != nil {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "versionBeforeOpening", "editor", fmt.Errorf("history: list %s: %w", path, err))
 		return nil
 	}
-	sum := sha256.Sum256(current)
-	opened := hex.EncodeToString(sum[:])
-	for _, v := range versions {
-		if v.SHA256 == opened {
-			continue
-		}
-		// The design may move before this is read.
-		v.Dir = cmp.Or(v.Dir, filepath.Dir(path))
-		return &savedVersion{
-			label: "Version: " + formatVersionTime(v.Time, time.Now()) + ", " + string(v.Reason),
-			// The history follows the design when it is renamed.
-			read: func() ([]byte, error) { return readVersion(doc.Path(), v) },
-		}
+	if !found {
+		return nil
 	}
-	return nil
+	return &savedVersion{
+		label: "Version: " + formatVersionTime(v.Time, time.Now()) + ", " + string(v.Reason),
+		// The history follows the design when it is renamed.
+		read: func() ([]byte, error) { return readVersion(doc.Path(), v) },
+	}
 }
 
-// moveVersions follows a renamed file. When the old file still exists the
-// document was saved as a copy, and the original keeps its history.
+// moveVersions takes the history along when a design's path changes.
 func moveVersions(from, to string) {
-	if from == "" {
-		return
-	}
-	if _, err := os.Stat(from); err == nil {
-		return
-	}
 	store, err := historyStore()
 	if err == nil {
-		err = store.Move(from, to)
+		err = store.Follow(from, to)
 	}
 	if err != nil {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "moveVersions", "editor", fmt.Errorf("history: move %s to %s: %w", from, to, err))
@@ -236,7 +220,7 @@ func (a *editorApp) selectVersion(i int) {
 		if err != nil {
 			return nil, 0, err
 		}
-		doc, err := ble.Parse(bytes.NewReader(data), filepath.Dir(path))
+		doc, err := designfile.Parse(data, path)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -266,18 +250,13 @@ func (a *editorApp) selectVersion(i int) {
 	}()
 }
 
-// readVersion is the content of a version of the design now at path, naming its
-// files from there.
+// readVersion is history.Store.Rebased on the user's history.
 func readVersion(path string, v history.Version) ([]byte, error) {
 	store, err := historyStore()
 	if err != nil {
 		return nil, err
 	}
-	data, err := store.Read(path, v)
-	if err != nil || v.Dir == "" {
-		return data, err
-	}
-	return projects.RebaseDesign(data, v.Dir, filepath.Dir(path))
+	return store.Rebased(path, v)
 }
 
 func (a *editorApp) restoreSelectedVersion() {

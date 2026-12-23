@@ -11,7 +11,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"log/slog"
@@ -98,24 +97,15 @@ func writeDesign(w io.Writer, d *ble.Document) error {
 	if path == "" || !frozen {
 		return nil
 	}
-	// The bytes Write just wrote, so the hash is of what the file holds.
-	sum := sha256.Sum256(text)
-	store, err := undoStoreFor(path)
+	// text is the bytes Write just wrote, so what the file holds.
+	store, err := historyStore()
 	if err == nil {
-		err = store.Save(hex.EncodeToString(sum[:]), steps)
+		err = store.SaveUndo(path, text, steps)
 	}
 	if err != nil {
 		reportUndoHistory(path, err)
 	}
 	return nil
-}
-
-func undoStoreFor(path string) (*history.UndoStore, error) {
-	h, err := historyStore()
-	if err != nil {
-		return nil, err
-	}
-	return h.Undo(path)
 }
 
 func reportUndoHistory(path string, err error) {
@@ -142,53 +132,38 @@ func loadUndoHistory(ws *ble.Workspace, path string) {
 	if path == "" || !ok {
 		return
 	}
-	store, err := undoStoreFor(path)
+	store, err := historyStore()
 	if err != nil {
 		reportUndoHistory(path, err)
 		return
 	}
-	steps, err := store.Load(hex.EncodeToString(sum[:]))
+	steps, err := store.LoadUndo(path, sum)
 	if err != nil {
 		reportUndoHistory(path, err)
 	}
 	ws.LoadHistory(steps)
-	collectUndoHistory(store, path)
+	collectUndoHistory(path)
 }
 
-// collectUndoHistory deletes what the store's saved states no longer need,
-// off the main thread. The store holds back a save in progress, so no step
-// is deleted between being written and being indexed.
-func collectUndoHistory(store *history.UndoStore, path string) {
+// collectUndoHistory deletes what the saved states of the design at path no
+// longer need, off the main thread. The store holds back a save in progress,
+// so no step is deleted between being written and being indexed.
+func collectUndoHistory(path string) {
+	store, err := historyStore()
+	var undo *history.UndoStore
+	if err == nil {
+		undo, err = store.Undo(path)
+	}
+	if err != nil {
+		reportUndoHistory(path, err)
+		return
+	}
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("collectUndoHistory", "editor")
-		if err := store.Collect(); err != nil {
+		if err := undo.Collect(); err != nil {
 			reportUndoHistory(path, err)
 		}
 	}()
-}
-
-// copyUndoHistory gives the file at to, a copy of the design at from, the
-// history saved for its content.
-func copyUndoHistory(from, to string) error {
-	data, err := os.ReadFile(to) //nolint:gosec // the design file that was just saved
-	if err != nil {
-		return fmt.Errorf("read the copy: %w", err)
-	}
-	sum := sha256.Sum256(data)
-	hash := hex.EncodeToString(sum[:])
-	src, err := undoStoreFor(from)
-	if err != nil {
-		return err
-	}
-	steps, err := src.Load(hash)
-	if err != nil || len(steps) == 0 {
-		return err
-	}
-	dst, err := undoStoreFor(to)
-	if err != nil {
-		return err
-	}
-	return dst.Save(hash, steps)
 }
 
 // trackUndoHistory keeps ws's snapshots saying where the design's history is,
@@ -203,13 +178,17 @@ func trackUndoHistory(ws *ble.Workspace, doc *mygo.Document[*ble.Document]) {
 		from := path
 		path = st.Path
 		workspacePaths.Store(ws, path)
-		// The old file still being there makes the new one a copy: it has no
-		// history of its own, and the save that wrote it indexed the original's.
-		if _, err := os.Stat(from); from != "" && err == nil {
+		// A copy has no history of its own, and the save that wrote it indexed
+		// the original's.
+		if history.SavedAsCopy(from) {
 			// Off the main thread: it reads and writes every step.
 			go func() {
 				defer errorreport.RecoverAndRepanicWithTags("trackUndoHistory", "editor")
-				if err := copyUndoHistory(from, st.Path); err != nil {
+				store, err := historyStore()
+				if err == nil {
+					err = store.CopyUndo(from, st.Path)
+				}
+				if err != nil {
 					reportUndoHistory(st.Path, err)
 				}
 			}()
@@ -217,13 +196,8 @@ func trackUndoHistory(ws *ble.Workspace, doc *mygo.Document[*ble.Document]) {
 	})
 	doc.OnClosed(func() {
 		workspacePaths.Delete(ws)
-		if path == "" {
-			return
-		}
-		if store, err := undoStoreFor(path); err != nil {
-			reportUndoHistory(path, err)
-		} else {
-			collectUndoHistory(store, path)
+		if path != "" {
+			collectUndoHistory(path)
 		}
 	})
 }

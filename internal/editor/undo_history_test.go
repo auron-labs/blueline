@@ -472,7 +472,11 @@ func TestUndoHistoryFollowsSaveAs(t *testing.T) {
 	// original stays where it is.
 	copyPath := filepath.Join(filepath.Dir(d.path), "Copy.ble")
 	d.writeSnapshot(sealedSnapshot(s.Doc), copyPath)
-	if err := copyUndoHistory(d.path, copyPath); err != nil {
+	store, err := historyStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CopyUndo(d.path, copyPath); err != nil {
 		t.Fatal(err)
 	}
 	original := d.path
