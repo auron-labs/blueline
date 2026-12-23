@@ -262,7 +262,7 @@ func (a *editorApp) sectionInspector(n *ble.Node) {
 		components.Icon(layerIcon(n)).Style(style.Width(16), style.Height(16), style.TextColor(p.muted))
 		name := bound(func() string { return n.Str("name") }, func(v string) {
 			s.WS.Coalesce("prop:name:" + n.ID)
-			a.showError(s.WS.EditSimple("Set Name", func(*ble.Document) { n.Set("name", v) }))
+			a.cv.showError(s.WS.EditSimple("Set Name", func(*ble.Document) { n.Set("name", v) }))
 		})
 		ui.TextInputBase(name).Placeholder(n.Name()).Key("section-name-"+n.ID).Style(style.Grow(1), style.MinWidth(0), style.FontSize(14), style.FontWeight(500)).Label("Name")
 		components.Text("Section").Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))

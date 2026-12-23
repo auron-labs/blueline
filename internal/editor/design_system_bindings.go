@@ -91,10 +91,10 @@ func (a *editorApp) propertyBinding(e *ble.Expanded, property, label string) pro
 		raw: func() any { return bindingValue(layer(), property) },
 		set: func(v any) {
 			s.WS.Coalesce("prop:" + property + ":" + e.Path())
-			a.showError(s.editProps("Set "+label, func() { s.setBindingValue(layer(), property, v) }))
+			a.cv.showError(s.editProps("Set "+label, func() { s.setBindingValue(layer(), property, v) }))
 		},
-		bind:   func(ref string) { a.showError(s.bindProperty(layer(), property, ref)) },
-		unlink: func() { a.showError(s.unlinkProperty(layer(), property)) },
+		bind:   func(ref string) { a.cv.showError(s.bindProperty(layer(), property, ref)) },
+		unlink: func() { a.cv.showError(s.unlinkProperty(layer(), property)) },
 	}
 }
 

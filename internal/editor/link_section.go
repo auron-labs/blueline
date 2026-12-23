@@ -77,7 +77,7 @@ func (a *editorApp) linkSection(e *ble.Expanded) {
 		e := a.fresh(e)
 		for _, c := range s.linkChoices(e) {
 			if c.name == name {
-				a.showError(s.setLink(e, c.link))
+				a.cv.showError(s.setLink(e, c.link))
 				return
 			}
 		}
@@ -91,7 +91,7 @@ func (a *editorApp) linkSection(e *ble.Expanded) {
 					}
 					m.Item(c.name).OnClick(act(func() {
 						a.cv.sh.folded["Link"] = false
-						a.showError(s.setLink(a.fresh(e), c.link))
+						a.cv.showError(s.setLink(a.fresh(e), c.link))
 					}))
 				}
 			})

@@ -107,7 +107,7 @@ func (a *editorApp) layerHeader(e *ble.Expanded) {
 			components.Icon(layerIcon(e.Node)).Style(style.Width(16), style.Height(16), style.TextColor(p.muted))
 			name := bound(func() string { return propStr(s.Session, a.fresh(e), "name") }, func(v string) {
 				s.WS.Coalesce("prop:name:" + e.Path())
-				a.showError(s.editProps("Set Name", func() { s.setProp(a.fresh(e), "name", v) }))
+				a.cv.showError(s.editProps("Set Name", func() { s.setProp(a.fresh(e), "name", v) }))
 			})
 			ui.TextInputBase(name).Placeholder(live(func() string { return a.fresh(e).Node.Name() })).Key("layer-name-"+e.Path()).Style(style.Grow(1), style.MinWidth(0), style.FontSize(14), style.FontWeight(500)).Label("Name")
 			a.visibilityButton(e)
@@ -157,7 +157,7 @@ func (a *editorApp) visibilityButton(e *ble.Expanded) {
 		}
 		components.IconButton(icon, label, components.IconButtonCompact).Style(style.TextColor(palette.muted)).OnClick(func() {
 			e := a.fresh(e)
-			a.showError(s.editProps("Set visible", func() { s.setProp(e, "enabled", !on) }))
+			a.cv.showError(s.editProps("Set visible", func() { s.setProp(e, "enabled", !on) }))
 		})
 	})
 }
@@ -299,7 +299,7 @@ func (a *editorApp) appearanceSection(e *ble.Expanded) {
 		a.frameThemeSection([]*ble.Expanded{e})
 		clip := bound(func() bool { return a.fresh(e).Node.BoolOr("clip", false) }, func(v bool) {
 			e := a.fresh(e)
-			a.showError(s.editProps("Set clip", func() { s.setProp(e, "clip", v) }))
+			a.cv.showError(s.editProps("Set clip", func() { s.setProp(e, "clip", v) }))
 		})
 		components.Checkbox(clip, "Clip content")
 	})

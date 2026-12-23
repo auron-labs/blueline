@@ -44,7 +44,7 @@ func (a *editorApp) layerMenuEntries(e *ble.Expanded, pick func()) []menuEntry {
 		menuEntry{label: "Duplicate", run: func() { pick(); s.duplicate() }},
 		menuEntry{label: "Move to Design…", disabled: len(a.moveTargets()) == 0, run: func() { pick(); a.openMoveDialog() }},
 		menuEntry{label: hiddenText(hidden), run: func() {
-			a.showError(s.editProps("Set visible", func() { s.setProp(e, "enabled", hidden) }))
+			a.cv.showError(s.editProps("Set visible", func() { s.setProp(e, "enabled", hidden) }))
 		}},
 		menuEntry{label: "Compare with Before", disabled: s.compareSteps() == 0, run: func() { pick(); s.startCompare() }},
 		menuEntry{label: "Export…", run: func() { pick(); a.exportLayer(e) }},

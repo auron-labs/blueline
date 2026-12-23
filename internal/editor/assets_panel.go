@@ -842,7 +842,7 @@ func (a *editorApp) systemApplyAssets(alias string, library *ble.Document, m *as
 				s.Status = "Select a layer to apply a colour."
 				return
 			}
-			a.showError(s.applyToken(property, reference))
+			a.cv.showError(s.applyToken(property, reference))
 		}
 		row := assetTokenRow("system-token-"+reference, "Apply fill "+name, func() { tokenSwatch(liveValue(name), 14, 4) }, label, liveValue(name))
 		row.ContextMenu(func(m *ui.Menu) {
@@ -928,7 +928,7 @@ func (a *editorApp) systemApplyAssets(alias string, library *ble.Document, m *as
 						s.Status = "Select a text layer to apply a text style."
 						return
 					}
-					a.showError(s.applyTextStyle(alias, name))
+					a.cv.showError(s.applyTextStyle(alias, name))
 				})
 			})
 		})

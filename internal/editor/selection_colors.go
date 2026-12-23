@@ -262,15 +262,15 @@ func (a *editorApp) selectionColorsSection(sel []*ble.Expanded) {
 							col := bound(func() style.Color { g, _ := group(id); return g.color }, func(c style.Color) {
 								s.WS.Coalesce("selection-color:" + id)
 								hex := colorHex(c)
-								a.showError(s.recolor("Set colors", uses(), func(colorUse) any { return hex }))
+								a.cv.showError(s.recolor("Set colors", uses(), func(colorUse) any { return hex }))
 							})
 							ui.ColorWell(col).Key("well").Label(live(func() string { g, _ := group(id); return "Recolor " + colorHex(g.color) })).Style(style.Width(18), style.Height(18), style.Padding(0), style.Overflow(style.Clip), style.AlignSelf(style.Center))
 							ui.Text(live(func() string { g, _ := group(id); return colorHex(g.color) })).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 						}
 						components.Text(strconv.Itoa(len(g.uses))).Label(fmt.Sprintf("%d uses", len(g.uses))).Style(style.FontSize(12), style.TextColor(p.muted))
 						tokenControls(s.Doc, cell, label, "color", token != "",
-							func(ref string) { a.showError(s.recolor("Bind colors", uses(), func(colorUse) any { return ref })) },
-							func() { a.showError(s.recolor("Unlink colors", uses(), s.literalColor)) })
+							func(ref string) { a.cv.showError(s.recolor("Bind colors", uses(), func(colorUse) any { return ref })) },
+							func() { a.cv.showError(s.recolor("Unlink colors", uses(), s.literalColor)) })
 					})
 				}
 			})

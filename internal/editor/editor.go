@@ -223,6 +223,13 @@ func canvasOn(sh *shell, s *session.Session) *canvas {
 	}
 }
 
+// showError puts a failed edit's error in the status bar.
+func (cv *canvas) showError(err error) {
+	if err != nil {
+		cv.Status = err.Error()
+	}
+}
+
 func (v *viewport) toDoc(p ble.Point) ble.Point {
 	return ble.Point{X: (p.X - v.panX) / v.zoom, Y: (p.Y - v.panY) / v.zoom}
 }

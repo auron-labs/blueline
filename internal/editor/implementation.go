@@ -256,7 +256,7 @@ func (a *editorApp) unlinkImplementation(nodeID string) {
 	st := &a.implementation
 	_, err := implementation.Unlink(st.root, st.design, nodeID)
 	st.stale = true
-	a.showError(err)
+	a.cv.showError(err)
 }
 
 // markImplemented stamps the node with the current design and code. With
@@ -269,7 +269,7 @@ func (a *editorApp) markImplemented(nodeID string, chooseFiles bool) {
 		if err == nil {
 			_, err = implementation.Mark(st.root, st.design, node, paths)
 		}
-		a.showError(err)
+		a.cv.showError(err)
 	}
 	if !chooseFiles {
 		stamp(nil)
@@ -286,7 +286,7 @@ func (a *editorApp) markImplemented(nodeID string, chooseFiles bool) {
 			switch {
 			case errors.Is(err, mygo.ErrCanceled), err == nil && len(paths) == 0:
 			case err != nil:
-				a.showError(err)
+				a.cv.showError(err)
 			default:
 				stamp(paths)
 			}

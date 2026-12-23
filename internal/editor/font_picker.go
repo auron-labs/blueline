@@ -81,7 +81,7 @@ func (a *editorApp) fontPickerButton(e *ble.Expanded, current func() string) {
 							fill = style.Background(p.selected)
 						}
 						components.Button(choice.Name, components.ButtonGhost).Style(style.Width(style.Fill), style.TextAlign(style.Start), fill).Label(choice.Name).OnClick(func() {
-							a.showError(s.editProps("Set Font", func() { s.setBindingValue(a.fresh(e), "fontFamily", choice.Name) }))
+							a.cv.showError(s.editProps("Set Font", func() { s.setBindingValue(a.fresh(e), "fontFamily", choice.Name) }))
 							st.open, st.query = false, ""
 						})
 					}).Label("Fonts").Style(style.Width(style.Fill), style.Height(240))

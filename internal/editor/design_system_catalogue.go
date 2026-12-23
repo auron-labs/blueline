@@ -235,7 +235,7 @@ func (a *editorApp) catalogueEdit(label, key string, mutate func(*ble.Document) 
 	a.cv.WS.Coalesce(coalesce)
 	defer a.cv.WS.Coalesce("")
 	err := a.cv.WS.Edit(label, mutate)
-	a.showError(err)
+	a.cv.showError(err)
 	return err
 }
 

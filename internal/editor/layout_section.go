@@ -82,7 +82,7 @@ func (a *editorApp) positionFields(e *ble.Expanded) {
 			absolute := bound(func() bool { return !s.inFlow(a.fresh(e)) }, func(on bool) {
 				e := a.fresh(e)
 				box := s.layout().Boxes[e]
-				a.showError(s.WS.EditSimple("Set absolute position", func(_ *ble.Document) {
+				a.cv.showError(s.WS.EditSimple("Set absolute position", func(_ *ble.Document) {
 					if on {
 						s.setProp(e, "layoutPosition", "absolute")
 						s.setPosition(e, box.X, box.Y)
@@ -155,7 +155,7 @@ func (a *editorApp) autoLayoutFields(e *ble.Expanded) {
 	}
 	setLayout := func(value string) {
 		e := a.fresh(e)
-		a.showError(s.editProps("Set Direction", func() { s.setProp(e, "layout", value) }))
+		a.cv.showError(s.editProps("Set Direction", func() { s.setProp(e, "layout", value) }))
 	}
 	ui.DynamicOn(live(structure), func(st autoLayoutStructure) {
 		e := a.fresh(e)
@@ -253,7 +253,7 @@ func (a *editorApp) alignGrid(e *ble.Expanded, vertical bool) {
 					cell.OnClick(func() {
 						e := a.fresh(e)
 						spread := strings.HasPrefix(a.alignment(e, "justifyContent"), "space")
-						a.showError(s.editProps("Set alignment", func() {
+						a.cv.showError(s.editProps("Set alignment", func() {
 							if !spread {
 								s.setProp(e, "justifyContent", gridSteps[main])
 							}
@@ -290,7 +290,7 @@ func (a *editorApp) gapField(e *ble.Expanded) {
 				}
 			}
 			e := a.fresh(e)
-			a.showError(s.editProps("Set Justify", func() { s.setProp(e, "justifyContent", value) }))
+			a.cv.showError(s.editProps("Set Justify", func() { s.setProp(e, "justifyContent", value) }))
 		})
 		cellChoice(current, names, "Spacing")
 	})
@@ -316,7 +316,7 @@ func (a *editorApp) paddingField(e *ble.Expanded, sides bool) {
 			if v == "Sides" {
 				value = []any{pad[0], pad[1], pad[2], pad[3]}
 			}
-			a.showError(s.editProps("Set padding", func() { s.setProp(e, "padding", value) }))
+			a.cv.showError(s.editProps("Set padding", func() { s.setProp(e, "padding", value) }))
 			changed()
 		})
 		cellChoice(choice, []string{"All", "Sides"}, "Padding sides")
@@ -346,7 +346,7 @@ func (a *editorApp) paddingSides(e *ble.Expanded) {
 			next[i] = v
 			e := a.fresh(e)
 			s.WS.Coalesce("prop:padding:" + e.Path())
-			a.showError(s.editProps("Set padding", func() { s.setProp(e, "padding", []any{next[0], next[1], next[2], next[3]}) }))
+			a.cv.showError(s.editProps("Set padding", func() { s.setProp(e, "padding", []any{next[0], next[1], next[2], next[3]}) }))
 		}, numberOptions{Name: "Padding " + label, Hi: 400, Step: 1}, nil)
 	}
 	fieldRow(func() { side(0, "T"); side(1, "R") })

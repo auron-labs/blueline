@@ -178,7 +178,7 @@ func (a *editorApp) sizingSelect(e *ble.Expanded, property, label string, option
 		case sizeFill:
 			value = "fill_container"
 		}
-		a.showError(s.editProps("Set "+label+" sizing", func() { s.setProp(ce, property, value) }))
+		a.cv.showError(s.editProps("Set "+label+" sizing", func() { s.setProp(ce, property, value) }))
 	})
 	cellChoice(mode, options, label+" sizing").Key("size-mode-" + property)
 }
@@ -205,7 +205,7 @@ func (a *editorApp) strokeGeometry(e *ble.Expanded) {
 	}, func(position string) {
 		if ce := cur(); ce != nil {
 			value := strokeAlignments[slices.Index(strokePositions, position)]
-			a.showError(s.editProps("Set stroke position", func() { s.setProp(ce, "strokeAlignment", value) }))
+			a.cv.showError(s.editProps("Set stroke position", func() { s.setProp(ce, "strokeAlignment", value) }))
 		}
 	})
 	fieldRow(func() {
@@ -231,7 +231,7 @@ func (a *editorApp) selectField(e *ble.Expanded, key, label, def string, options
 		return def
 	}, func(v string) {
 		if ce := now(); ce != nil {
-			a.showError(s.editProps("Set "+label, func() { s.setProp(ce, key, v) }))
+			a.cv.showError(s.editProps("Set "+label, func() { s.setProp(ce, key, v) }))
 		}
 	})
 	ui.Row().Key("select-"+key).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -416,7 +416,7 @@ func (a *editorApp) multiField(sel []*ble.Expanded, property, label, kind string
 	}
 	commit := func(v any) {
 		s.WS.Coalesce("multi:" + property + ":" + a.multiEdit.selection)
-		a.showError(s.WS.EditSimple("Set "+label, func(_ *ble.Document) {
+		a.cv.showError(s.WS.EditSimple("Set "+label, func(_ *ble.Document) {
 			for _, e := range now() {
 				s.setBindingValue(e, property, v)
 			}

@@ -125,7 +125,7 @@ func (a *editorApp) overridesSection(e *ble.Expanded) {
 		if ref == nil {
 			return
 		}
-		a.showError(s.WS.EditSimple("Reset override", func(d *ble.Document) {
+		a.cv.showError(s.WS.EditSimple("Reset override", func(d *ble.Document) {
 			for _, path := range paths {
 				d.ClearOverride(ref, path)
 			}

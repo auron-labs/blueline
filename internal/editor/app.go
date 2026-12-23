@@ -569,7 +569,7 @@ func (a *editorApp) layerRow(e *ble.Expanded, id string, depth int, flat bool) {
 				eye, label = lucide.EyeOff(), "Show layer "+e.Node.Name()
 			}
 			eb := components.IconButton(eye, label, components.IconButtonCompact).OnClick(func() {
-				a.showError(s.editProps("Set visible", func() { s.setProp(e, "enabled", hidden) }))
+				a.cv.showError(s.editProps("Set visible", func() { s.setProp(e, "enabled", hidden) }))
 			})
 			// The toggle of a visible layer shows with the row.
 			if !hidden {

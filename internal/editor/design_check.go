@@ -229,7 +229,7 @@ func (a *editorApp) designSummary(view issueView) {
 		components.Text(text).Style(style.FontSize(12), style.TextColor(p.muted), style.Width(style.Fill))
 		components.Button(button, components.ButtonOutline).Key("check-bind-all").Style(style.Width(style.Fill), style.Height(28)).OnClick(func() {
 			_, err := s.WS.ConnectTokens()
-			a.showError(err)
+			a.cv.showError(err)
 		})
 	})
 }
@@ -343,7 +343,7 @@ func (a *editorApp) layerGlyph(id string) *ui.SVG {
 // selectIssueLayers selects layers from the tab, which keeps listing what it
 // listed.
 func (a *editorApp) selectIssueLayers(narrowed bool, ids ...string) {
-	a.showError(a.cv.SelectByID(ids))
+	a.cv.showError(a.cv.SelectByID(ids))
 	if !narrowed {
 		a.issues.wholeFor = a.selectionKey()
 	}
@@ -568,7 +568,7 @@ func (a *editorApp) valueRow(row literalGroup, done bool) {
 					fixes[f.NodeID+"/"+f.Property] = true
 				}
 				if _, err := s.WS.BindMatching(func(f ble.Finding) bool { return fixes[f.NodeID+"/"+f.Property] }); err != nil {
-					a.showError(err)
+					a.cv.showError(err)
 					return
 				}
 				a.issues.bound = append(slices.DeleteFunc(a.issues.bound, func(g literalGroup) bool { return g.key == row.key }), row)
@@ -592,7 +592,7 @@ func (a *editorApp) valueLayers(row literalGroup) {
 	}
 	for _, id := range row.layers[:min(layersListed, len(row.layers))] {
 		keep := func() {
-			a.showError(s.WS.KeepValues(slices.DeleteFunc(slices.Clone(row.findings), func(f ble.Finding) bool { return f.NodeID != id })...))
+			a.cv.showError(s.WS.KeepValues(slices.DeleteFunc(slices.Clone(row.findings), func(f ble.Finding) bool { return f.NodeID != id })...))
 		}
 		title := a.layerTitle(id)
 		line := ui.Row().Key("layer-"+id).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Padding(0, 4, 0, 28), style.Radius(6))
@@ -679,7 +679,7 @@ func (a *editorApp) bindSelectionButton(findings []ble.Finding) {
 	}
 	components.Button("Bind all "+textfmt.Thousands(connectable(findings)), components.ButtonOutline).Key("check-bind-selection").Style(style.NoShrink(true), style.Height(28), style.Padding(0, 12)).OnClick(func() {
 		_, err := a.cv.WS.ConnectTokens(slices.Collect(maps.Keys(fixes))...)
-		a.showError(err)
+		a.cv.showError(err)
 	})
 }
 
@@ -691,7 +691,7 @@ func (a *editorApp) propertyRow(view issueView, row literalGroup) {
 	name := layer + " " + row.label
 	line := ui.Row().Key("property-"+row.key).Style(style.Width(style.Fill), style.MinHeight(32), style.Gap(8), style.Align(style.Center), style.Padding(0, 0, 0, 8))
 	line.ContextMenu(func(m *ui.Menu) {
-		m.Item("Keep as is").OnClick(act(func() { a.showError(s.WS.KeepValues(row.findings...)) }))
+		m.Item("Keep as is").OnClick(act(func() { a.cv.showError(s.WS.KeepValues(row.findings...)) }))
 	})
 	line.Children(func() {
 		ui.Column().Style(style.Width(84), style.NoShrink(true)).Children(func() {
@@ -710,7 +710,7 @@ func (a *editorApp) propertyRow(view issueView, row literalGroup) {
 			s.WS.BeginGesture()
 			defer s.WS.EndGesture()
 			for _, f := range row.findings {
-				a.showError(s.WS.BindToken(f.NodeID, f.Property, token))
+				a.cv.showError(s.WS.BindToken(f.NodeID, f.Property, token))
 			}
 		}
 		tokens := row.findings[0].SuggestedTokens
@@ -813,7 +813,7 @@ func (a *editorApp) chooseTokenButton(f ble.Finding, title string) {
 			m.Item("No applicable tokens").Disabled(true)
 		}
 		for _, ref := range refs {
-			m.Item(ref).OnClick(act(func() { a.showError(a.cv.WS.ChooseToken(f.NodeID, f.Property, from, ref)) }))
+			m.Item(ref).OnClick(act(func() { a.cv.showError(a.cv.WS.ChooseToken(f.NodeID, f.Property, from, ref)) }))
 		}
 	})
 }
@@ -854,7 +854,7 @@ func (a *editorApp) repeatRow(c ble.ComponentCandidate) {
 			components.Text(title).Style(style.FontSize(13), style.Width(style.Fill))
 			components.Text("Make it a component so a change reaches every copy.").Style(style.FontSize(12), style.TextColor(p.muted), style.Width(style.Fill))
 			components.Button("Make component", components.ButtonOutline).Key("check-make-component").Label("Make component: "+title).Style(style.Height(28), style.Padding(0, 12)).OnClick(func() {
-				a.showError(a.cv.WS.MakeComponent(ids))
+				a.cv.showError(a.cv.WS.MakeComponent(ids))
 			})
 		})
 	})
