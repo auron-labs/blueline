@@ -4,17 +4,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/auron-labs/mygo/ui"
 )
 
+// installedFamily is the bundled Inter, so the tests do not depend on the
+// fonts the machine has.
 func installedFamily(t *testing.T) string {
 	t.Helper()
-	families := ui.FontFamilies()
-	if len(families) == 0 {
-		t.Skip("no fonts installed")
-	}
-	return families[0].Name
+	registerFonts(t)
+	return "Inter"
 }
 
 func TestFontAvailability(t *testing.T) {
