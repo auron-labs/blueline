@@ -186,6 +186,15 @@ func (d *Document) libraryLoadError() error {
 	return nil
 }
 
+// loadImports loads the document's libraries again and fails when one of
+// them, or a library one imports, does not load.
+func (d *Document) loadImports() error {
+	if err := d.loadLibraries(map[string]bool{}); err != nil {
+		return err
+	}
+	return d.libraryLoadError()
+}
+
 // LibraryAlias is the name a design imports the library at path under unless
 // another import has taken it: its file name without the extension.
 func LibraryAlias(path string) string {
@@ -201,20 +210,32 @@ func LibraryAlias(path string) string {
 // importAlias is the alias d already imports path under, or a free one
 // derived from the file name (base when the name has no usable characters).
 func (d *Document) importAlias(path, fallback string) string {
-	for _, name := range sortedKeys(d.Imports) {
-		if docpath.Canonical(d.ImportPath(name)) == path {
-			return name
-		}
+	if alias, ok := d.importedAs(path); ok {
+		return alias
 	}
 	base := LibraryAlias(path)
 	if base == "" {
 		base = fallback
 	}
-	alias := base
-	for i := 2; d.Imports[alias] != ""; i++ {
-		alias = fmt.Sprintf("%s-%d", base, i)
+	return d.freeImportAlias(base)
+}
+
+// importedAs is the first alias, in name order, d imports path under.
+func (d *Document) importedAs(path string) (string, bool) {
+	aliases := d.ImportAliases(path)
+	if len(aliases) == 0 {
+		return "", false
 	}
-	return alias
+	return aliases[0], true
+}
+
+// freeImportAlias is base, or base-2, base-3 ... when that is imported.
+func (d *Document) freeImportAlias(base string) string {
+	used := map[string]bool{}
+	for alias, path := range d.Imports {
+		used[alias] = path != ""
+	}
+	return newUniqueNames(used).takeSuffixed(base, base+"-", 2)
 }
 
 // relativeImport is path relative to the document's folder. Both sides are
@@ -230,13 +251,7 @@ func (d *Document) relativeImport(path string) (string, error) {
 
 // ImportsPath reports whether the document imports the file at path.
 func (d *Document) ImportsPath(path string) bool {
-	path = docpath.Canonical(path)
-	for alias := range d.Imports {
-		if docpath.Canonical(d.ImportPath(alias)) == path {
-			return true
-		}
-	}
-	return false
+	return len(d.ImportAliases(path)) > 0
 }
 
 // UseLibrary imports a component library into the design alongside its
@@ -267,10 +282,7 @@ func (w *Workspace) UseLibrary(path string) (string, error) {
 		if d.Imports[alias] == "" {
 			d.Imports[alias] = filepath.ToSlash(rel)
 		}
-		if err := d.loadLibraries(map[string]bool{}); err != nil {
-			return err
-		}
-		if err := d.libraryLoadError(); err != nil {
+		if err := d.loadImports(); err != nil {
 			return err
 		}
 		if err := d.Validate(); err != nil {
@@ -305,10 +317,7 @@ func (w *Workspace) AttachDesignSystem(path string) error {
 		d.EnsureBlueline()
 		previous := d.Blueline.DesignSystemAlias
 		d.Blueline.DesignSystemAlias = alias
-		if err := d.loadLibraries(map[string]bool{}); err != nil {
-			return err
-		}
-		if err := d.libraryLoadError(); err != nil {
+		if err := d.loadImports(); err != nil {
 			return err
 		}
 		lib := d.Library(alias)
@@ -385,10 +394,7 @@ func (d *Document) SystemBindings(alias string) []string {
 // ReloadLibraries replaces derived dependencies only after the new set validates.
 func (d *Document) ReloadLibraries() error {
 	candidate := d.Clone()
-	if err := candidate.loadLibraries(map[string]bool{}); err != nil {
-		return err
-	}
-	if err := candidate.libraryLoadError(); err != nil {
+	if err := candidate.loadImports(); err != nil {
 		return err
 	}
 	if err := candidate.Validate(); err != nil {
@@ -402,11 +408,10 @@ func (d *Document) ReloadLibraries() error {
 // DependsOnSystem reports whether the document imports the design system file
 // at path, directly or through another library.
 func (d *Document) DependsOnSystem(path string) bool {
-	path = docpath.Canonical(path)
-	for alias := range d.Imports {
-		if docpath.Canonical(d.ImportPath(alias)) == path {
-			return true
-		}
+	if d.ImportsPath(path) {
+		return true
+	}
+	for _, alias := range sortedKeys(d.Imports) {
 		if library := d.Library(alias); library != nil && library.DependsOnSystem(path) {
 			return true
 		}

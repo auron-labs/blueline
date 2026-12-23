@@ -23,16 +23,18 @@ func (d *Document) AddVariable(vtype string, value any) *Variable {
 	if d.Variables == nil {
 		d.Variables = map[string]*Variable{}
 	}
-	name := vtype
-	for i := 1; ; i++ {
-		if _, taken := d.Variables[name]; !taken {
-			break
-		}
-		name = fmt.Sprintf("%s-%d", vtype, i)
-	}
 	v := &Variable{Type: vtype, Value: value}
-	d.Variables[name] = v
+	d.Variables[d.freeVariableName(vtype, vtype+"-", 1)] = v
 	return v
+}
+
+// freeVariableName is uniqueNames.takeSuffixed over the document's variables.
+func (d *Document) freeVariableName(first, prefix string, start int) string {
+	used := make(map[string]bool, len(d.Variables))
+	for name := range d.Variables {
+		used[name] = true
+	}
+	return newUniqueNames(used).takeSuffixed(first, prefix, start)
 }
 
 // DeleteVariable removes a variable; bound properties fall back to
@@ -56,17 +58,7 @@ func (d *Document) DuplicateVariable(name string) {
 		return
 	}
 	cp := &Variable{Type: v.Type, Value: CloneValue(v.Value)}
-	d.Variables[d.freshVarName(name)] = cp
-}
-
-func (d *Document) freshVarName(base string) string {
-	name := base + "-copy"
-	for i := 1; ; i++ {
-		if _, taken := d.Variables[name]; !taken {
-			return name
-		}
-		name = fmt.Sprintf("%s-copy%d", base, i)
-	}
+	d.Variables[d.freeVariableName(name+"-copy", name+"-copy", 1)] = cp
 }
 
 // RenameVariable updates owned bindings; systems retain their old public name.
@@ -430,18 +422,9 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 	}
 	for _, incoming := range sortedKeys(imports) {
 		path := docpath.Canonical(imports[incoming])
-		alias := ""
-		for _, existing := range sortedKeys(d.Imports) {
-			if docpath.Canonical(d.ImportPath(existing)) == path {
-				alias = existing
-				break
-			}
-		}
-		if alias == "" {
-			alias = incoming
-			for i := 2; d.Imports[alias] != ""; i++ {
-				alias = fmt.Sprintf("%s-%d", incoming, i)
-			}
+		alias, imported := d.importedAs(path)
+		if !imported {
+			alias = d.freeImportAlias(incoming)
 			rel, err := filepath.Rel(d.dir, path)
 			if err != nil {
 				return nil, fmt.Errorf("make %s relative to %s: %w", path, d.dir, err)
@@ -500,6 +483,7 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 		}
 		reserved[name] = true
 	}
+	fresh := newUniqueNames(reserved)
 	renameVariable := func(name string) string {
 		if mapped, ok := rewrite[name]; ok {
 			return mapped
@@ -516,12 +500,8 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 			if vars[name].Type == d.Variables[name].Type && sameValue(MapVariableRefs(vars[name].Value, renameVariable), d.Variables[name].Value) {
 				continue
 			}
-			fresh := name + "-copy"
-			for i := 1; reserved[fresh]; i++ {
-				fresh = fmt.Sprintf("%s-copy%d", name, i)
-			}
-			reserved[fresh], rewrite[name], changed = true, fresh, true
-			notes = append(notes, fmt.Sprintf("variable $%s kept both: incoming is $%s", name, fresh))
+			rewrite[name], changed = fresh.takeSuffixed(name+"-copy", name+"-copy", 1), true
+			notes = append(notes, fmt.Sprintf("variable $%s kept both: incoming is $%s", name, rewrite[name]))
 		}
 	}
 	for _, name := range sortedKeys(vars) {

@@ -159,10 +159,7 @@ func (w *Workspace) BindContract(systemPath string, targets map[string]BindingTa
 		if err := d.bindContract(systemPath, system, targets); err != nil {
 			return err
 		}
-		if err := d.loadLibraries(map[string]bool{}); err != nil {
-			return err
-		}
-		if err := d.libraryLoadError(); err != nil {
+		if err := d.loadImports(); err != nil {
 			return err
 		}
 		current.ReplaceWith(d)
