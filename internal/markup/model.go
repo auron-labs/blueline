@@ -86,7 +86,7 @@ func (c htmlColor) withOpacity(k float64) htmlColor {
 }
 
 func fmtNum(f float64) string {
-	f = math.Round(f*1000) / 1000
+	f = ble.RoundTo(f, 3)
 	if f == 0 {
 		return "0"
 	}
@@ -760,14 +760,8 @@ func (b *htmlBuilder) fontWeight(n *ble.Node, t ble.Theme) cssVal {
 	}
 	w := 400.0
 	if s, ok := b.doc.EvalStr(n, "fontWeight", t); ok {
-		switch strings.ToLower(s) {
-		case "bold":
-			w = 700
-		case "normal":
-		default:
-			if f, err := strconv.ParseFloat(s, 64); err == nil {
-				w = f
-			}
+		if f, ok := ble.ParseFontWeight(s); ok {
+			w = f
 		}
 	}
 	return cssVal{Text: fmtNum(w), Num: w}

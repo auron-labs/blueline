@@ -22,9 +22,7 @@ func (d *Document) keptValue(id, property string, value any) bool {
 // step.
 func (w *Workspace) KeepValues(findings ...BindingFinding) error {
 	return w.Edit("Keep as is", func(d *Document) error {
-		if d.Blueline == nil {
-			d.Blueline = &BluelineMetadata{SchemaVersion: 1}
-		}
+		d.EnsureBlueline()
 		all := maps.Clone(d.Blueline.KeptValues)
 		if all == nil {
 			all = map[string]map[string]any{}

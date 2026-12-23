@@ -142,7 +142,7 @@ func setScaledPosition(n *Node, key string, v float64) {
 			return
 		}
 	}
-	n.Set(key, roundScaled(v))
+	n.Set(key, RoundTo(v, 3))
 }
 
 func (d *Document) scaleSubtree(n *Node, factor float64) error {
@@ -228,7 +228,7 @@ func scaledProps(nodeType string, props map[string]any, f float64) map[string]an
 		if v, ok := props["fontSize"]; ok {
 			setIfChanged(out, "fontSize", v, scaleLengths(v, f))
 		} else {
-			out["fontSize"] = roundScaled(DefaultFontSize * f)
+			out["fontSize"] = RoundTo(DefaultFontSize*f, 3)
 		}
 	}
 	return out
@@ -244,7 +244,7 @@ func setIfChanged(out map[string]any, key string, old, scaled any) {
 // (per-side stroke widths). Variable bindings and other values are kept.
 func scaleLengths(v any, f float64) any {
 	if n, ok := Number(v); ok {
-		return roundScaled(n * f)
+		return RoundTo(n*f, 3)
 	}
 	switch t := v.(type) {
 	case []any:
@@ -275,7 +275,7 @@ func scaleSize(v any, f float64) any {
 		return v
 	}
 	name, _, _ := strings.Cut(s, "(")
-	return name + "(" + strconv.FormatFloat(roundScaled(kw.fallback*f), 'f', -1, 64) + ")"
+	return name + "(" + strconv.FormatFloat(RoundTo(kw.fallback*f, 3), 'f', -1, 64) + ")"
 }
 
 func scaleEffects(v any, f float64) any {
@@ -297,5 +297,3 @@ func scaleEffects(v any, f float64) any {
 	}
 	return v
 }
-
-func roundScaled(v float64) float64 { return math.Round(v*1000) / 1000 }

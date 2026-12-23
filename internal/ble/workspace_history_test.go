@@ -480,7 +480,7 @@ func TestStepsRoundTripDocumentLevelState(t *testing.T) {
 			d.Find("r2").Set("width", 12.0)
 		}),
 		func() {
-			if _, err := ws.AddComment(CommentByPerson, "Check this", "r2", nil); err != nil {
+			if _, err := ws.AddComment(ByPerson, "Check this", "r2", nil); err != nil {
 				t.Fatal(err)
 			}
 		},

@@ -128,7 +128,7 @@ func appendPaint(dst []Paint, d *Document, index int, entry any, t Theme) []Pain
 				p.MeshColors[i], _ = EvalColor(d, c, t)
 			}
 		}
-	case "shader":
+	case PaintShaderType:
 		p.Kind = ShaderPaint
 	default:
 		return dst

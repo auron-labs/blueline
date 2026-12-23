@@ -210,7 +210,7 @@ func newMeshGradient(color any) map[string]any {
 	return map[string]any{"type": PaintMeshGradientType, "columns": float64(m.Columns), "rows": float64(m.Rows), "colors": palette, "points": points}
 }
 
-func ptValue(p Point) []any { return []any{round4(p.X), round4(p.Y)} }
+func ptValue(p Point) []any { return []any{RoundTo(p.X, 4), RoundTo(p.Y, 4)} }
 
 // ResizeMesh changes the grid to columns x rows on the regular layout. Each
 // new vertex takes the colour of the old vertex at the same place in the grid,

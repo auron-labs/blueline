@@ -38,10 +38,7 @@ func (d *Document) MergeDesign(src *Document) (renamed map[string]string, notes 
 	if from == nil {
 		return renamed, notes, d.Validate()
 	}
-	if d.Blueline == nil {
-		d.Blueline = &BluelineMetadata{SchemaVersion: 1}
-	}
-	to := d.Blueline
+	to := d.EnsureBlueline()
 	for _, font := range from.Fonts {
 		if !slices.Contains(to.Fonts, font) {
 			to.Fonts = append(to.Fonts, font)

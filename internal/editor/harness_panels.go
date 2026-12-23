@@ -48,10 +48,10 @@ func HarnessComments(composing bool) func(fixtures string) (view func(), cleanup
 			}
 			return c
 		}
-		add(ble.CommentByPerson, "The body copy should say how many games are in the library.", "body-copy")
-		add(ble.CommentByAgent, "I used a literal colour for the card shadow; the system has no shadow token.", "play-card")
-		add(ble.CommentByPerson, "Can we try the light mode for this screen?", "")
-		old := add(ble.CommentByPerson, "Align the title with the cards.", "screen-title")
+		add(ble.ByPerson, "The body copy should say how many games are in the library.", "body-copy")
+		add(ble.ByAgent, "I used a literal colour for the card shadow; the system has no shadow token.", "play-card")
+		add(ble.ByPerson, "Can we try the light mode for this screen?", "")
+		old := add(ble.ByPerson, "Align the title with the cards.", "screen-title")
 		if firstErr == nil {
 			firstErr = cv.WS.SetCommentResolved(old.ID, true)
 		}

@@ -1,6 +1,7 @@
 package ble
 
 import (
+	"math"
 	"strconv"
 	"strings"
 )
@@ -8,18 +9,25 @@ import (
 // FontFace returns the node's evaluated font weight and italic flag.
 func (d *Document) FontFace(n *Node, t Theme) (weight int, italic bool) {
 	weight = 400
-	if w, ok := d.EvalStr(n, "fontWeight", t); ok {
-		switch strings.ToLower(w) {
-		case "bold":
-			weight = 700
-		default:
-			if f, err := strconv.Atoi(w); err == nil {
-				weight = f
-			}
+	if s, ok := d.EvalStr(n, "fontWeight", t); ok {
+		if w, ok := ParseFontWeight(s); ok {
+			weight = int(math.Round(w))
 		}
 	}
 	if s, ok := d.EvalStr(n, "fontStyle", t); ok {
 		italic = s == "italic" || s == "oblique"
 	}
 	return weight, italic
+}
+
+// ParseFontWeight reads a CSS font weight: a number, "normal" or "bold".
+func ParseFontWeight(s string) (float64, bool) {
+	switch strings.ToLower(s) {
+	case "normal":
+		return 400, true
+	case "bold":
+		return 700, true
+	}
+	w, err := strconv.ParseFloat(s, 64)
+	return w, err == nil
 }

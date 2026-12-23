@@ -55,13 +55,13 @@ func TestLayerMetadataRoundTripsUndoesAndKeepsAuthor(t *testing.T) {
 	doc := NewDocument()
 	doc.AddChild(nil, &Node{ID: "frame", Type: "frame", props: map[string]any{"width": 10.0, "height": 10.0}})
 	w := NewWorkspace(doc)
-	if err := w.SetLayerMetadata("frame", " Route ", "/pricing", MetadataByPerson); err != nil {
+	if err := w.SetLayerMetadata("frame", " Route ", "/pricing", ByPerson); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.SetLayerMetadata("frame", "status", "ready", MetadataByAgent); err != nil {
+	if err := w.SetLayerMetadata("frame", "status", "ready", ByAgent); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.SetLayerMetadata("missing", "k", "v", MetadataByPerson); err == nil {
+	if err := w.SetLayerMetadata("missing", "k", "v", ByPerson); err == nil {
 		t.Fatal("metadata on a layer that does not exist should be rejected")
 	}
 	data, err := w.Doc.Bytes()
@@ -73,7 +73,7 @@ func TestLayerMetadataRoundTripsUndoesAndKeepsAuthor(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := reloaded.LayerMetadata("frame")
-	if got["route"] != (MetadataEntry{Value: "/pricing", By: MetadataByPerson}) || got["status"].By != MetadataByAgent || len(got) != 2 {
+	if got["route"] != (MetadataEntry{Value: "/pricing", By: ByPerson}) || got["status"].By != ByAgent || len(got) != 2 {
 		t.Fatalf("layer metadata after reload = %v", got)
 	}
 	if err := w.RemoveLayerMetadata("frame", "route"); err != nil {
@@ -104,7 +104,7 @@ func TestDeletingALayerDropsItsMetadataAndUndoRestoresIt(t *testing.T) {
 	doc.AddChild(parent, &Node{ID: "inner", Type: "frame", props: map[string]any{"width": 5.0, "height": 5.0}})
 	w := NewWorkspace(doc)
 	for _, id := range []string{"outer", "inner"} {
-		if err := w.SetLayerMetadata(id, "k", "v", MetadataByPerson); err != nil {
+		if err := w.SetLayerMetadata(id, "k", "v", ByPerson); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -173,12 +173,7 @@ func (n *Node) Num(key string) (float64, bool) {
 
 // NumOr returns property key as a number, or d when it is absent or not a
 // number.
-func (n *Node) NumOr(key string, d float64) float64 {
-	if v, ok := n.Num(key); ok {
-		return v
-	}
-	return d
-}
+func (n *Node) NumOr(key string, d float64) float64 { return numberOr(n.props[key], d) }
 
 func (n *Node) boolean(key string) (bool, bool) {
 	if v, ok := n.get(key); ok {
@@ -473,12 +468,7 @@ func (d *Document) Find(id string) *Node {
 		}
 		return nil
 	}
-	for _, c := range d.Children {
-		if f := c.Find(id); f != nil {
-			return f
-		}
-	}
-	return nil
+	return d.FindLocal(id)
 }
 
 // FindLocal finds id among this document's own nodes, without following
@@ -884,12 +874,7 @@ func (t *docText) bytes() []byte {
 }
 
 // sameText reports whether two chunks are one slice or have equal bytes.
-func sameText(a, b []byte) bool {
-	if len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0]) {
-		return true
-	}
-	return bytes.Equal(a, b)
-}
+func sameText(a, b []byte) bool { return sameChunk(a, b) || bytes.Equal(a, b) }
 
 // equal reports whether two texts are the same bytes. Replacing a layer with
 // an identical one leaves the text equal.

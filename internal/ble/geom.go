@@ -142,3 +142,9 @@ func Rotation(deg float64, about Point) Affine {
 func Scaling(sx, sy float64, about Point) Affine {
 	return Affine{sx, 0, 0, sy, about.X * (1 - sx), about.Y * (1 - sy)}
 }
+
+// RoundTo rounds v to places decimal places.
+func RoundTo(v float64, places int) float64 {
+	p := math.Pow10(places)
+	return math.Round(v*p) / p
+}

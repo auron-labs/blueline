@@ -116,7 +116,7 @@ func (d *Document) DesignSystem() *DesignSystemMetadata {
 // given title.
 func NewDesignSystem(title string) *Document {
 	d := NewDocument()
-	d.Blueline = &BluelineMetadata{SchemaVersion: 1, DesignSystem: &DesignSystemMetadata{Title: title}}
+	d.Blueline = &BluelineMetadata{SchemaVersion: BluelineSchemaVersion, DesignSystem: &DesignSystemMetadata{Title: title}}
 	return d
 }
 
@@ -275,9 +275,7 @@ func (w *Workspace) AttachDesignSystem(path string) error {
 		}
 		alias := d.importAlias(path, "system")
 		d.Imports[alias] = filepath.ToSlash(rel)
-		if d.Blueline == nil {
-			d.Blueline = &BluelineMetadata{SchemaVersion: 1}
-		}
+		d.EnsureBlueline()
 		previous := d.Blueline.DesignSystemAlias
 		d.Blueline.DesignSystemAlias = alias
 		if err := d.loadLibraries(map[string]bool{}); err != nil {

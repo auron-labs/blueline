@@ -65,7 +65,7 @@ func (s *canvas) saveCommentDraft() {
 	if d == nil || strings.TrimSpace(d.text) == "" {
 		return
 	}
-	c, err := s.WS.AddComment(ble.CommentByPerson, d.text, d.nodeID, d.point)
+	c, err := s.WS.AddComment(ble.ByPerson, d.text, d.nodeID, d.point)
 	if err != nil {
 		s.Status = err.Error()
 		return

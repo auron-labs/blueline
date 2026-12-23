@@ -16,6 +16,7 @@ const (
 	PaintColorType    = "color"
 	PaintGradientType = "gradient"
 	PaintImageType    = "image"
+	PaintShaderType   = "shader"
 )
 
 // BlendModes are the format's blend modes in the order a menu lists them; the
@@ -249,7 +250,7 @@ func PaintOpacity(paint any) (opacity float64, ok bool) {
 		if !isString || !ok {
 			return 1, false
 		}
-		return round4(float64(c.A) / 255), true
+		return RoundTo(float64(c.A)/255, 4), true
 	}
 	raw := paint.(map[string]any)["opacity"]
 	if raw == nil {
@@ -285,7 +286,7 @@ func SetPaintOpacity(value any, i int, opacity float64) any {
 	}
 	return UpdateFill(value, i, func(paint map[string]any) {
 		if PaintType(paint) != PaintColorType {
-			paint["opacity"] = round4(opacity)
+			paint["opacity"] = RoundTo(opacity, 4)
 			return
 		}
 		if color, ok := paint["color"].(string); ok {

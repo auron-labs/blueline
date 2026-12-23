@@ -134,8 +134,8 @@ func (d *Document) validateHead() error {
 	if d.Blueline == nil {
 		return nil
 	}
-	if d.Blueline.SchemaVersion != 1 {
-		return fmt.Errorf("unsupported blueline schema version %d (supported: 1)", d.Blueline.SchemaVersion)
+	if d.Blueline.SchemaVersion != BluelineSchemaVersion {
+		return fmt.Errorf("unsupported blueline schema version %d (supported: %d)", d.Blueline.SchemaVersion, BluelineSchemaVersion)
 	}
 	if err := validateComments(d.Blueline.Comments); err != nil {
 		return err

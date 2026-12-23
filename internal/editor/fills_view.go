@@ -36,7 +36,7 @@ var paintChoices = []struct{ kind, label, short string }{
 	{ble.PaintColorType, "Solid", "Solid"}, {ble.PaintGradientType, "Gradient", "Gradient"}, {ble.PaintImageType, "Image", "Image"}, {ble.PaintMeshGradientType, "Mesh gradient", "Mesh"},
 }
 
-var otherPaintNames = map[string]string{"shader": "Shader"}
+var otherPaintNames = map[string]string{ble.PaintShaderType: "Shader"}
 
 func paintLabel(paint any) string {
 	t := ble.PaintType(paint)

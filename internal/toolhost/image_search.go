@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -158,11 +157,8 @@ func (c *toolCall) findImage() (any, error) {
 				if e == nil {
 					return fmt.Errorf("no layer %q", p.NodeID)
 				}
-				data, _ := e.Node.Value("blueline").(map[string]any)
-				next := make(map[string]any, len(data)+1)
-				maps.Copy(next, data)
 				credit.Image = src
-				next["credit"] = map[string]any{"image": src, "title": credit.Title, "author": credit.Author, "source": credit.Source, "licence": credit.Licence, "licenceUrl": credit.LicenceURL}
+				next := e.Node.WithBlueline("credit", map[string]any{"image": src, "title": credit.Title, "author": credit.Author, "source": credit.Source, "licence": credit.Licence, "licenceUrl": credit.LicenceURL})
 				props := map[string]any{"blueline": next, "fill": []any{map[string]any{"type": "image", "url": src, "mode": "cover"}}}
 				// A layer inside an instance takes the picture as an override.
 				ref, path := s.RefOwner(e)

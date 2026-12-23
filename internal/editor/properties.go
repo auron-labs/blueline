@@ -329,7 +329,7 @@ func (a *editorApp) layerMetadataSection(e *ble.Expanded) {
 		if key == "" {
 			return
 		}
-		if err := s.WS.SetLayerMetadata(id, key, a.layerMetaValue, ble.MetadataByPerson); err != nil {
+		if err := s.WS.SetLayerMetadata(id, key, a.layerMetaValue, ble.ByPerson); err != nil {
 			s.Status = err.Error()
 			return
 		}
@@ -389,7 +389,7 @@ func (a *editorApp) metadataRow(id, key string) {
 		components.Text(key).Style(style.Font(monoFont), style.FontSize(12), style.TextColor(p.muted), style.Width(88), style.SingleLine(true))
 		value := bound(func() string { return entry().Value }, func(v string) {
 			s.WS.Coalesce("layermeta:" + id + ":" + key)
-			if err := s.WS.SetLayerMetadata(id, key, v, ble.MetadataByPerson); err != nil {
+			if err := s.WS.SetLayerMetadata(id, key, v, ble.ByPerson); err != nil {
 				s.Status = err.Error()
 			}
 		})
@@ -397,7 +397,7 @@ func (a *editorApp) metadataRow(id, key string) {
 		ui.Row().Style(style.Width(24), style.Height(24), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			ui.DynamicOn(live(func() string { return entry().By }), func(by string) {
 				icon, label := lucide.User(), "Set by a person"
-				if by == ble.MetadataByAgent {
+				if by == ble.ByAgent {
 					icon, label = lucide.Bot(), "Set by an agent"
 				}
 				components.Icon(icon).Style(style.Width(14), style.Height(14), style.TextColor(p.tertiary), style.GroupHover(style.Opacity(0))).Label(label)

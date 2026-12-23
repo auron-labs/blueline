@@ -4,6 +4,7 @@ package cli
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/ble"
 	"blueline/internal/projects"
 	"blueline/internal/rgba"
 	"blueline/internal/session"
@@ -334,8 +335,7 @@ type colourMetric struct {
 func colourOf(hex string) colourMetric {
 	colour, _ := rgba.ParseHex(hex)
 	l, c, h := colour.OKLCH()
-	round := func(v float64, places float64) float64 { p := math.Pow(10, places); return math.Round(v*p) / p }
-	return colourMetric{Hex: hex, Lightness: round(l*100, 1), Chroma: round(c, 3), Hue: round(h, 0)}
+	return colourMetric{Hex: hex, Lightness: ble.RoundTo(l*100, 1), Chroma: ble.RoundTo(c, 3), Hue: math.Round(h)}
 }
 
 type accentMetric struct {
@@ -429,7 +429,7 @@ func measureProject(dir string) (*runMetrics, error) {
 	slices.Sort(m.CornerRadii)
 	m.FontSizes, m.CornerRadii = slices.Compact(m.FontSizes), slices.Compact(m.CornerRadii)
 	if frames > 0 {
-		m.StrokedFrameShare = math.Round(float64(stroked)/float64(frames)*100) / 100
+		m.StrokedFrameShare = ble.RoundTo(float64(stroked)/float64(frames), 2)
 	}
 
 	// The accent is the saturated colour on the most layers; ties go to the
@@ -448,7 +448,7 @@ func measureProject(dir string) (*runMetrics, error) {
 	if accent != "" {
 		m.Accent = &accentMetric{colourMetric: colourOf(accent)}
 		if totalArea > 0 {
-			m.Accent.AreaShare = math.Round(area[accent]/totalArea*1000) / 1000
+			m.Accent.AreaShare = ble.RoundTo(area[accent]/totalArea, 3)
 		}
 	}
 	return m, nil
@@ -613,13 +613,13 @@ func summarise(label string, f evalFlags, runs []runMetrics) evalSummary {
 		s.Runs = append(s.Runs, r)
 	}
 	if n := float64(len(runs)); n > 0 {
-		share := func(k int) float64 { return math.Round(float64(k)/n*100) / 100 }
+		share := func(k int) float64 { return ble.RoundTo(float64(k)/n, 2) }
 		s.WarmNearWhite, s.Inter = share(warm), share(inter)
 		spread := 0.0
 		for _, distinct := range []int{len(s.PageBands), len(s.AccentHues), len(s.FontFamilies)} {
 			spread += math.Min(1, float64(distinct)/n)
 		}
-		s.Spread = math.Round(spread/3*100) / 100
+		s.Spread = ble.RoundTo(spread/3, 2)
 	}
 	for name, looks := range pairs {
 		// A tag filter can leave one side of a pair out; that says nothing.

@@ -126,8 +126,10 @@ func (cv *canvas) toggleItalic() bool {
 }
 
 func textWeight(s *session.Session, e *ble.Expanded) float64 {
-	if w, ok := s.Doc.EvalStr(e.Node, "fontWeight", s.Doc.ThemeAt(e)); ok && strings.EqualFold(w, "bold") {
-		return 700
+	if w, ok := s.Doc.EvalStr(e.Node, "fontWeight", s.Doc.ThemeAt(e)); ok {
+		if f, ok := ble.ParseFontWeight(w); ok {
+			return f
+		}
 	}
 	if _, set := e.Node.Get("fontWeight"); !set {
 		return 400

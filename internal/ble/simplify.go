@@ -87,7 +87,7 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 		try = func(batch []*Node) {
 			restores := make([]func(), len(batch))
 			for i, c := range batch {
-				restores[i] = d.removeLayer(c)
+				restores[i] = d.dissolve(c)
 			}
 			if d.layoutKept(p, meas, themes, natural, want) {
 				for _, c := range batch {
@@ -107,24 +107,6 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 	}
 	visit(root)
 	return removed, nil
-}
-
-// removeLayer takes n out of the document, putting its children in its place,
-// and returns a func that puts it back as it was. Undo removals in the reverse
-// order of making them.
-func (d *Document) removeLayer(n *Node) (restore func()) {
-	parent, at := n.parent, n.Index()
-	kids := slices.Clone(n.children)
-	n.Remove()
-	for i, k := range kids {
-		d.Move(k, parent, at+i)
-	}
-	return func() {
-		d.Insert(parent, at, n)
-		for i, k := range kids {
-			d.Move(k, n, i)
-		}
-	}
 }
 
 // paintsNothing reports whether n draws nothing itself and does not change how

@@ -36,7 +36,7 @@ func ReadCrop(v any) Affine {
 func (t Affine) Value() []any {
 	out := make([]any, len(t))
 	for i, f := range t {
-		out[i] = math.Round(f*1e6) / 1e6
+		out[i] = RoundTo(f, 6)
 	}
 	return out
 }

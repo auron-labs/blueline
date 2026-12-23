@@ -64,7 +64,7 @@ func TestMakeComponentRefusesWhatItCannotKeep(t *testing.T) {
 		t.Errorf("offered copies that differ by an absent property: %+v", found)
 	}
 	noted := repeatedCards(t, `,"fontStyle":"normal"`)
-	noted.SetLayerMetadata("b-mark", "status", "draft", MetadataByPerson)
+	noted.SetLayerMetadata("b-mark", "status", "draft", ByPerson)
 	if found := noted.RepeatedLayers(); len(found) != 0 {
 		t.Errorf("offered a copy with metadata inside: %+v", found)
 	}

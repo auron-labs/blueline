@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -54,8 +53,6 @@ type agentManifest struct {
 	Credits []ble.PictureCredit `json:"credits,omitempty"`
 }
 
-func hundredths(v float64) float64 { return math.Round(v*100) / 100 }
-
 func frameOf(e *ble.Expanded) *ble.Expanded {
 	for e.Parent != nil {
 		e = e.Parent
@@ -87,7 +84,7 @@ func exportForAgents(s *session.Session, design, dir string, scale float64) (*ag
 		}
 		b := s.Layout().Boxes[e]
 		f := agentExportFrame{
-			ID: e.Node.ID, Name: e.Name(), Image: image, Width: hundredths(b.W), Height: hundredths(b.H),
+			ID: e.Node.ID, Name: e.Name(), Image: image, Width: ble.RoundTo(b.W, 2), Height: ble.RoundTo(b.H, 2),
 			Layers: []agentExportLayer{}, Notes: []agentExportNote{}, Comments: []map[string]any{},
 		}
 		var walk func(l *ble.Expanded)

@@ -11,8 +11,7 @@ func (n *Node) PictureSlot() (string, bool) {
 	if n.Type != "rectangle" && n.Type != "frame" {
 		return "", false
 	}
-	data, _ := n.Value("blueline").(map[string]any)
-	direction, ok := data["picture"].(string)
+	direction, ok := n.bluelineData()["picture"].(string)
 	return direction, ok
 }
 
@@ -47,18 +46,13 @@ type PictureCredit struct {
 // none. A credit whose image the node no longer shows, because the picture
 // was replaced, does not count.
 func (n *Node) PictureCredit() (PictureCredit, bool) {
-	data, _ := n.Value("blueline").(map[string]any)
-	credit, ok := data["credit"].(map[string]any)
+	credit, ok := n.bluelineData()["credit"].(map[string]any)
 	if !ok {
 		return PictureCredit{}, false
 	}
 	str := func(key string) string { s, _ := credit[key].(string); return s }
 	c := PictureCredit{Image: str("image"), Title: str("title"), Author: str("author"), Source: str("source"), Licence: str("licence"), LicenceURL: str("licenceUrl")}
-	fills, _ := n.Value("fill").([]any)
-	if one, ok := n.Value("fill").(map[string]any); ok {
-		fills = []any{one}
-	}
-	for _, f := range fills {
+	for _, f := range FillList(n.Value("fill")) {
 		if paint, _ := f.(map[string]any); paint["type"] == "image" && paint["url"] == c.Image {
 			return c, true
 		}

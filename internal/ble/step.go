@@ -90,6 +90,10 @@ func textID(text []byte) string {
 	return id
 }
 
+func newStep(label string, nodes map[string][]byte, lists map[string][]string) *step {
+	return &step{id: rand.Text(), label: label, nodes: nodes, lists: lists}
+}
+
 // recording is what the tracked operations touched during one edit, with
 // what the step needs of it. It lives until the edit commits.
 type recording struct {
@@ -153,7 +157,7 @@ func (r *recording) recordReplaced(d *Document) {
 
 // step builds the step for an edit that turned before into after.
 func (r *recording) step(d *Document, label string, before, after *docText, trackAdded bool) (*step, error) {
-	s := &step{id: rand.Text(), label: label, nodes: r.beforeLines(before), lists: make(map[string][]string, len(r.lists))}
+	s := newStep(label, r.beforeLines(before), make(map[string][]string, len(r.lists)))
 	for parent, ids := range r.lists {
 		id := ""
 		if parent != nil {

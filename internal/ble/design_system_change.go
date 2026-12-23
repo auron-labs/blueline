@@ -114,7 +114,7 @@ func (d *Document) changeSystem(system *Document, path string, meas Measurer) (S
 		if system == nil {
 			return change, nil
 		}
-		d.Blueline = &BluelineMetadata{SchemaVersion: 1}
+		d.Blueline = &BluelineMetadata{SchemaVersion: BluelineSchemaVersion}
 	}
 	from, to := d.Blueline.DesignSystemAlias, ""
 	if system != nil {

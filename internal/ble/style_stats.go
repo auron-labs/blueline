@@ -5,7 +5,6 @@ package ble
 // across agent runs.
 
 import (
-	"math"
 	"slices"
 )
 
@@ -81,7 +80,7 @@ func (l *LaidOut) StyleStats() StyleStats {
 
 func distinctSorted(values []float64) []float64 {
 	for i, v := range values {
-		values[i] = math.Round(v*100) / 100
+		values[i] = RoundTo(v, 2)
 	}
 	slices.Sort(values)
 	return slices.Compact(values)

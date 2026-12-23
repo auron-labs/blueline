@@ -69,7 +69,7 @@ func TestCommentsNeverAppearInRenders(t *testing.T) {
 		if anchor == "" {
 			point = &ble.CommentPoint{X: 20, Y: 20}
 		}
-		if _, err := s.WS.AddComment(ble.CommentByPerson, "note", anchor, point); err != nil {
+		if _, err := s.WS.AddComment(ble.ByPerson, "note", anchor, point); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -101,7 +101,7 @@ func TestCommentToolPinsLayersAndPoints(t *testing.T) {
 	s.saveCommentDraft()
 
 	list := s.Doc.Comments()
-	if len(list) != 2 || list[0].NodeID != "home" || list[1].Point == nil || list[0].Author != ble.CommentByPerson {
+	if len(list) != 2 || list[0].NodeID != "home" || list[1].Point == nil || list[0].Author != ble.ByPerson {
 		t.Fatalf("comments %+v", list)
 	}
 	pins := s.commentPins()
@@ -121,7 +121,7 @@ func TestCommentsPanelFiltersResolvesAndDeletes(t *testing.T) {
 	appPrefs.Appearance = "dark"
 	s := commentSession(t)
 	for _, text := range []string{"First note", "Second note"} {
-		if _, err := s.WS.AddComment(ble.CommentByPerson, text, "hero", nil); err != nil {
+		if _, err := s.WS.AddComment(ble.ByPerson, text, "hero", nil); err != nil {
 			t.Fatal(err)
 		}
 	}

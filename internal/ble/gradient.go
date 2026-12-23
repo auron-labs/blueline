@@ -16,7 +16,6 @@ package ble
 
 import "math"
 
-func round4(v float64) float64    { return math.Round(v*1e4) / 1e4 }
 func radians(deg float64) float64 { return deg * math.Pi / 180 }
 
 // GradientSpec is a gradient fill's placement: type, centre, size and
@@ -56,9 +55,9 @@ func numberOr(v any, def float64) float64 {
 
 // WriteGradient writes a gradient's placement into the paint.
 func WriteGradient(paint map[string]any, g GradientSpec) {
-	paint["center"] = map[string]any{"x": round4(g.CenterX), "y": round4(g.CenterY)}
-	paint["size"] = map[string]any{"width": round4(g.SizeW), "height": round4(g.SizeH)}
-	paint["rotation"] = round4(normDegrees(g.Rotation))
+	paint["center"] = map[string]any{"x": RoundTo(g.CenterX, 4), "y": RoundTo(g.CenterY, 4)}
+	paint["size"] = map[string]any{"width": RoundTo(g.SizeW, 4), "height": RoundTo(g.SizeH, 4)}
+	paint["rotation"] = RoundTo(normDegrees(g.Rotation), 4)
 }
 
 func normDegrees(deg float64) float64 {
@@ -225,7 +224,7 @@ func GradientStopAt(g GradientSpec, to Point, w, h float64) float64 {
 	if span < 1e-9 {
 		return 0
 	}
-	return round4(max(0, min(1, to.sub(origin).dot(along)/span)))
+	return RoundTo(max(0, min(1, to.sub(origin).dot(along)/span)), 4)
 }
 
 // CSSLinear maps a linear gradient onto the CSS line through the box centre:

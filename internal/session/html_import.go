@@ -6,6 +6,7 @@ package session
 // themselves instead of taking a page's geometry.
 
 import (
+	"blueline/internal/ble"
 	"bytes"
 	"cmp"
 	"errors"
@@ -233,8 +234,8 @@ func (c *DOMCapture) LoadHTMLImages() {
 		}
 		img.el.W, img.el.H = w, h
 		img.el.sizing = &domSizing{
-			width:  cmp.Or(img.fromStyle.width, any(roundPx(w))),
-			height: cmp.Or(img.fromStyle.height, any(roundPx(h))),
+			width:  cmp.Or(img.fromStyle.width, any(ble.RoundTo(w, 2))),
+			height: cmp.Or(img.fromStyle.height, any(ble.RoundTo(h, 2))),
 		}
 	}
 }
