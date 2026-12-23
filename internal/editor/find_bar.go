@@ -259,12 +259,12 @@ func (a *editorApp) findList() {
 		})
 		keys := "Alt+↵"
 		if runtime.GOOS == "darwin" {
-			keys = "⌥↵"
+			keys = "⌥↵" //nolint:gocritic // Enter with a modifier is no command's binding
 		}
 		caption(keys)
 		ui.Spacer().Style(style.Grow(1))
 		caption("↵ next")
-		caption("⇧↵ previous")
+		caption("⇧↵ previous") //nolint:gocritic // Enter with a modifier is no command's binding
 	})
 }
 

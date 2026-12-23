@@ -6,7 +6,6 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
-	"math"
 	"slices"
 
 	"github.com/auron-labs/mygo/ui"
@@ -72,12 +71,12 @@ func (cv *canvas) showMatch(i int) {
 
 // findCover is the part of the view the find bar and its list are over.
 func (cv *canvas) findCover() ble.Rect {
-	width := math.Min(findWidth, cv.viewW-2*findInset) + findInset
+	width := min(findWidth, cv.viewW-2*findInset) + findInset
 	height := float64(findInset + findBarHeight)
 	if cv.find.listed && len(cv.find.matches) > 0 {
 		height += float64(findListHeight(cv.findRows()) + findFooterHeight)
 	}
-	return ble.Rect{X: cv.viewW - width, Y: 0, W: width, H: math.Min(height, cv.viewH)}
+	return ble.Rect{X: cv.viewW - width, Y: 0, W: width, H: min(height, cv.viewH)}
 }
 
 // revealPan is how far to move the content so that target shows in view clear

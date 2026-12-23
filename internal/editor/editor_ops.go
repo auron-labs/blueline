@@ -551,6 +551,8 @@ func (s *canvas) applyRotate(g *gesture, dp ble.Point, snap bool) {
 
 // shortcutTemplate is the in-app shortcut help (⌘? / ? button). {id} stands
 // for that command's keys; an item whose command is missing is left out.
+//
+//nolint:gocritic // the modifiers held with the mouse are no command's binding
 const shortcutTemplate = `Tools       {tool.select} select · {tool.pan} pan · {tool.scale} scale · {tool.frame} frame · {tool.section} section · {tool.rectangle} rect · {tool.ellipse} ellipse · {tool.text} text · {tool.note} note · {tool.comment} comment · {tool.line} line
 Canvas      Space/middle-drag pan · ⌘scroll zoom · ⇧scroll pan-X · {zoomIn} {zoomOut} {zoomActual} zoom · {zoomFitAll} fit · {zoomFitSelection} fit sel · hold Z click/drag zoom in · Z⌥click zoom out
 Select      click a screen, then the elements inside it · ⌘click deepest · ⇧click add · marquee · Enter children · ⇧Enter parent · Esc exit/clear · {selectAll} all · {find} find

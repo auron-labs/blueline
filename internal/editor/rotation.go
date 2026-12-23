@@ -45,7 +45,7 @@ func quadOverlapsRect(q [4]ble.Point, r ble.Rect) bool {
 		lo, hi = math.Inf(1), math.Inf(-1)
 		for _, p := range pts {
 			v := p.X*axis.X + p.Y*axis.Y
-			lo, hi = math.Min(lo, v), math.Max(hi, v)
+			lo, hi = min(lo, v), max(hi, v)
 		}
 		return lo, hi
 	}

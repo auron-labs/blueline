@@ -197,7 +197,7 @@ func (a *editorApp) settingsSection() {
 			components.Checkbox(pref(a.cv.sh.prefs, &a.cv.sh.prefs.WheelZoom), "Scroll to zoom").Style(style.FontSize(14))
 			components.Checkbox(pref(a.cv.sh.prefs, &a.cv.sh.prefs.InvertWheel), "Invert zoom direction").Style(style.FontSize(14))
 			components.Checkbox(pref(a.cv.sh.prefs, &a.cv.sh.prefs.SnapPixel), "Snap to pixel").Style(style.FontSize(14))
-			components.Checkbox(pref(a.cv.sh.prefs, &a.cv.sh.prefs.PixelGrid), "Pixel grid (⌘')").Style(style.FontSize(14))
+			components.Checkbox(pref(a.cv.sh.prefs, &a.cv.sh.prefs.PixelGrid), "Pixel grid (⌘')").Style(style.FontSize(14)) //nolint:gocritic // names the macOS default key on every platform and does not follow rebinding
 			components.Checkbox(pref(a.cv.sh.prefs, &a.cv.sh.prefs.ReduceMotion), "Reduce motion").Style(style.FontSize(14))
 		})
 		labelled("Appearance", func() {
