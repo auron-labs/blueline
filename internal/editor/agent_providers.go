@@ -115,6 +115,14 @@ func choiceName(choices []agent.Choice, id string) string {
 	return ""
 }
 
+func providerNames(providers []agent.Provider) []string {
+	names := make([]string, len(providers))
+	for i, p := range providers {
+		names[i] = p.Name
+	}
+	return names
+}
+
 func choiceNames(choices []agent.Choice) []string {
 	names := make([]string, len(choices))
 	for i, c := range choices {

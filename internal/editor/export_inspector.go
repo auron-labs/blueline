@@ -88,6 +88,7 @@ func (a *editorApp) exportSelection(sel []*ble.Expanded) {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.exportSelection", "editor")
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: "Export " + format, DefaultPath: def})
 		if err != nil || path == "" {
+			reportError(err)
 			return
 		}
 		update(a.win, func() {

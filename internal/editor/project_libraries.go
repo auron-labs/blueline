@@ -11,6 +11,7 @@ import (
 	"blueline/internal/textfmt"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -52,12 +53,7 @@ func (l *projectLibraries) refresh(p projects.Project, force bool) {
 }
 
 func (l *projectLibraries) has(id string) bool {
-	for _, lib := range l.items {
-		if lib.ID == id {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(l.items, func(lib libraries.Vendored) bool { return lib.ID == id })
 }
 
 func (l *projectLibraries) add(p projects.Project, store libraries.Store, id string) {

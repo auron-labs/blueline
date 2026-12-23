@@ -312,16 +312,9 @@ func (s *settingsPage) agentsPage(p chromePalette, w *editorWindow) {
 		discovering, loading      bool
 	}
 	ui.DynamicOn(live(func() agentsKey {
-		names := make([]string, len(a.providers))
-		for i, provider := range a.providers {
-			names[i] = provider.Name
-		}
-		return agentsKey{strings.Join(names, "\x00"), strings.Join(choiceNames(a.options.Models), "\x00"), a.discoveryNotice, a.discovering, a.loadingOptions}
+		return agentsKey{strings.Join(providerNames(a.providers), "\x00"), strings.Join(choiceNames(a.options.Models), "\x00"), a.discoveryNotice, a.discovering, a.loadingOptions}
 	}), func(k agentsKey) {
-		names := make([]string, len(a.providers))
-		for i, provider := range a.providers {
-			names[i] = provider.Name
-		}
+		names := providerNames(a.providers)
 		settingsSection(p, "Default agent", func(l *settingsList) {
 			desc := "Agents installed on this computer."
 			switch {

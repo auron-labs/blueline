@@ -32,7 +32,7 @@ import (
 )
 
 // relayRetry is how long the relay waits after the server could not be
-// reached.
+// reached or refused the request.
 const relayRetry = 2 * time.Second
 
 // inBrowser tells that the editor runs in a browser, where it works on the
@@ -103,7 +103,11 @@ func relayToolCalls(tools *toolhost.Host, origin, session string) {
 		switch {
 		case status == http.StatusGone:
 			return
+		case status == http.StatusNoContent:
+			continue
 		case status != http.StatusOK:
+			slog.Warn("tool calls: unexpected status", "status", status)
+			time.Sleep(relayRetry)
 			continue
 		case err != nil:
 			errorreport.Capture(err, "relayToolCalls", "editor")
@@ -144,6 +148,9 @@ func runRelayedCall(tools *toolhost.Host, origin, session string, c relayedCall)
 		return
 	}
 	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		slog.Warn("tool call reply refused", "tool", c.Name, "status", resp.StatusCode)
+	}
 }
 
 // postServer sends a JSON request for the tab to the server that sent the page.

@@ -11,6 +11,7 @@ import (
 	"blueline/internal/markup"
 	"blueline/internal/render"
 	"blueline/internal/session"
+	"log/slog"
 	"maps"
 	"math"
 	"os"
@@ -1419,6 +1420,7 @@ func (a *editorApp) saveLibrary() {
 			Title: "Save library", DefaultPath: "library.lib.ble",
 		})
 		if err != nil || path == "" {
+			reportError(err)
 			return
 		}
 		if !docpath.IsLibrary(path) {
@@ -1544,18 +1546,19 @@ func (a *editorApp) exportMenu(m *ui.Menu) {
 			go func() {
 				defer errorreport.RecoverAndRepanicWithTags("editorApp.exportMenu", "editor")
 				path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: label, DefaultPath: def})
-				if err == nil && path != "" {
-					if err := fn(path); err != nil {
-						reportError(err)
-					}
+				if err != nil || path == "" {
+					reportError(err)
+					return
 				}
+				reportError(fn(path))
 			}()
 		})
 	}
-	export(m, "Export PNG", "export.png", func(p string) error { return s.ExportFile(p, 2) })
-	export(m, "Export JPEG", "export.jpg", func(p string) error { return s.ExportFile(p, 2) })
-	export(m, "Export WEBP", "export.webp", func(p string) error { return s.ExportFile(p, 2) })
-	export(m, "Export PDF", "export.pdf", func(p string) error { return s.ExportFile(p, 2) })
+	for _, f := range []struct{ label, def string }{
+		{"Export PNG", "export.png"}, {"Export JPEG", "export.jpg"}, {"Export WEBP", "export.webp"}, {"Export PDF", "export.pdf"},
+	} {
+		export(m, f.label, f.def, func(p string) error { return s.ExportFile(p, 2) })
+	}
 	export(m, "Export SVG", "export.svg", func(p string) error { return s.Export(p, "svg", 0) })
 	m.Submenu("Export HTML", func(m *ui.Menu) { a.htmlExportMenu(m) })
 	m.Separator()
@@ -1620,11 +1623,12 @@ func (a *editorApp) exportHTML(opts markup.Options) {
 		}
 		path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Title: title, DefaultPath: name})
 	}
-	if err == nil && path != "" {
-		if _, err = a.cv.ExportHTMLAs(path, opts); err != nil {
-			reportError(err)
-		}
+	if err != nil || path == "" {
+		reportError(err)
+		return
 	}
+	_, err = a.cv.ExportHTMLAs(path, opts)
+	reportError(err)
 }
 
 // importMenu is the Import… menu: what can be brought into the design.
@@ -1636,9 +1640,11 @@ func (a *editorApp) importMenu(m *ui.Menu) {
 			go func() {
 				defer errorreport.RecoverAndRepanicWithTags("editorApp.importMenu", "editor")
 				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: label, Filters: []mygo.FileFilter{{Name: label, Extensions: exts}}})
-				if err == nil && len(paths) > 0 {
-					update(a.win, func() { reportError(fn(paths[0])) })
+				if err != nil || len(paths) == 0 {
+					reportError(err)
+					return
 				}
+				update(a.win, func() { reportError(fn(paths[0])) })
 			}()
 		})
 	}
@@ -1669,7 +1675,11 @@ func (sh *shell) openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	}
 	if p := doc.Path(); p != "" && s.Doc.DesignSystem() != nil {
 		s.systemSavedPath = docpath.Canonical(p)
-		s.systemSavedBytes, _ = os.ReadFile(p) //nolint:gosec // G304: reads a design-system file inside the project
+		var err error
+		s.systemSavedBytes, err = os.ReadFile(p) //nolint:gosec // G304: reads a design-system file inside the project
+		if err != nil {
+			slog.Warn("design system: read saved file", "path", p, "error", err)
+		}
 	}
 	sh.designs.trackCommittedText(s.WS)
 	sh.trackUndoHistory(s.WS, doc)

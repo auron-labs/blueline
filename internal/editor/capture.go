@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"io/fs"
 	"os"
 
 	"github.com/auron-labs/mygo"
@@ -45,7 +46,11 @@ var errOwnWindow = errors.New("own window")
 // selects it. An absent or empty file means the user cancelled.
 func (s *canvas) importCapture(path string, scale float64) {
 	data, err := os.ReadFile(path) //nolint:gosec // G304: reads the image path the caller passed
-	if err != nil || len(data) == 0 {
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && len(data) == 0) {
+		return
+	}
+	if err != nil {
+		s.Status = err.Error()
 		return
 	}
 	pl := imagePlacement{scale: scale, name: "Screenshot", selectNew: true}
@@ -62,7 +67,10 @@ func (s *canvas) captureWindow() {
 		s.Status = err.Error()
 		return
 	}
-	_ = tmp.Close()
+	if err := tmp.Close(); err != nil {
+		s.Status = err.Error()
+		return
+	}
 	go func() {
 		scale, err := runScreenCapture(tmp.Name())
 		s.runOnMain(func() {

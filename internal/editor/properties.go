@@ -252,21 +252,21 @@ func (a *editorApp) browserFields(e *ble.Expanded) {
 			width, height float64
 		}{{"Desktop", 1280, 800}, {"Tablet", 768, 1024}, {"Phone", 390, 844}} {
 			components.Button(d.label, components.ButtonSecondary).Key("dev-" + d.label).OnClick(func() {
-				s.SetBrowserDevice(cur(), d.width, d.height)
+				s.setBrowserDevice(cur(), d.width, d.height)
 			})
 		}
 	})
 	components.Button("Open live view", components.ButtonSecondary).OnClick(func() {
-		s.OpenBrowserWindow(cur())
+		s.openBrowserWindow(cur())
 	})
-	ui.Show(live(func() bool { return s.BrowserPage(cur()) != nil }), func() {
+	ui.Show(live(func() bool { return s.browserPage(cur()) != nil }), func() {
 		components.Button("Import page as layers", components.ButtonSecondary).OnClick(func() {
 			if e := cur(); e != nil {
-				a.importNodePage(s.BrowserPage(e), e)
+				a.importNodePage(s.browserPage(e), e)
 			}
 		})
 		ui.Text(live(func() string {
-			if p := s.BrowserPage(cur()); p != nil {
+			if p := s.browserPage(cur()); p != nil {
 				return "Live: " + p.URL()
 			}
 			return ""

@@ -160,10 +160,10 @@ var shotModes = []string{"Visible area", "Full page", "Picked element"}
 func (a *editorApp) screenshotBrowser() {
 	b := &a.browser
 	switch b.shotMode {
-	case "Picked element":
+	case shotModes[2]:
 		a.startPick(true)
 		return
-	case "Full page":
+	case shotModes[1]:
 		a.screenshotPage(pagecapture.ShotPage, "document.documentElement")
 	default:
 		a.screenshotPage(pagecapture.ShotVisible, "")

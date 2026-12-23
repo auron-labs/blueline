@@ -500,12 +500,7 @@ func (s *workspace) running() bool { return s.agent.running }
 // edited reports whether any of the project's open designs has unsaved
 // changes.
 func (s *workspace) edited() bool {
-	for _, app := range s.editors {
-		if app.doc.State().Edited {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(s.editors, func(app *editorApp) bool { return app.doc.State().Edited })
 }
 
 // openEditor is the editor of the open design at path, or nil.

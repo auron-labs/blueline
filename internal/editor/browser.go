@@ -30,10 +30,10 @@ func guardBrowserPage(p *mygo.Page, onBlock func(url string)) {
 	})
 }
 
-// OpenBrowserWindow opens the browser node's persisted URL in a real
+// openBrowserWindow opens the browser node's persisted URL in a real
 // webview window sized to the node, restores its zoom and scroll, and
 // writes live state back when the window navigates or closes.
-func (cv *canvas) OpenBrowserWindow(e *ble.Expanded) {
+func (cv *canvas) openBrowserWindow(e *ble.Expanded) {
 	n := e.Node
 	url := "about:blank"
 	if saved := n.Str("url"); saved != "" {
@@ -91,16 +91,16 @@ func (cv *canvas) OpenBrowserWindow(e *ble.Expanded) {
 	})
 }
 
-func (cv *canvas) BrowserPage(e *ble.Expanded) *mygo.Page {
+func (cv *canvas) browserPage(e *ble.Expanded) *mygo.Page {
 	if win := cv.browserWins[e.Node.ID]; win != nil && win.Page() != nil {
 		return win.Page()
 	}
 	return nil
 }
 
-// SetBrowserDevice applies a device preset's viewport size to a browser
+// setBrowserDevice applies a device preset's viewport size to a browser
 // node; the live window adopts it on next open.
-func (cv *canvas) SetBrowserDevice(e *ble.Expanded, w, h float64) {
+func (cv *canvas) setBrowserDevice(e *ble.Expanded, w, h float64) {
 	n := e.Node
 	cv.showError(cv.WS.EditSimple("Set device", func(_ *ble.Document) {
 		n.Set("width", w)

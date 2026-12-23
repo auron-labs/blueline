@@ -266,9 +266,7 @@ func canonicalProject(p projects.Project) string { return docpath.Canonical(p.Pa
 func (w *editorWindow) importDesign(project projects.Project) {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: w.win, Title: "Import design", Filters: designFileTypes})
 	if err != nil || len(paths) == 0 {
-		if err != nil && !errors.Is(err, mygo.ErrCanceled) {
-			reportError(err)
-		}
+		reportError(err)
 		return
 	}
 	inBackground(w.win, "editorWindow.importDesign", func() func() {
@@ -316,8 +314,9 @@ func displayProjectPath(path string) string {
 	return path
 }
 
+// reportError shows err in a dialog, unless it is nil or a cancelled dialog.
 func reportError(err error) {
-	if err != nil {
+	if err != nil && !errors.Is(err, mygo.ErrCanceled) {
 		errorreport.Capture(err, "reportError", "editor")
 		mygo.Dialog.Error("Blueline", err.Error())
 	}
