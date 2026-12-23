@@ -64,9 +64,15 @@ func TestRenameDesignKeepsPenExtensionAndSkipsNoChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := &renamingDocument{path: path}
-	renameDesign(doc, "  home  ")
-	renameDesign(doc, "home.ble")
-	renameDesign(doc, "")
+	for _, name := range []string{"  home  ", "home.ble", ""} {
+		if err := renameDesign(doc, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A design system's name.
+	if err := renameDesign(doc, "theme.lib"); err == nil {
+		t.Fatal("renamed a design to a design system's name")
+	}
 	if got := doc.renamed; len(got) != 1 || got[0] != "home.ble" {
 		t.Fatalf("renamed to %q; want only home.ble", got)
 	}
