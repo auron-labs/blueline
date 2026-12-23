@@ -259,7 +259,7 @@ func (cv *canvas) imageRect(e *ble.Expanded, paint map[string]any, box ble.Rect)
 	return ble.ImageRect(mode, float64(iw), float64(ih), box.W, box.H, ble.ReadCrop(paint["transform"])), img, true
 }
 
-// cropCorners are the image frame'cv corners on the screen, clockwise from the
+// cropCorners are the image frame's corners on the screen, clockwise from the
 // top-left.
 func cropCorners(frame fillFrame, r ble.Rect) [4]ble.Point {
 	return [4]ble.Point{
@@ -368,9 +368,9 @@ func (cv *canvas) setFill(e *ble.Expanded, label string, fill any) {
 	cv.setListProp(e, "fill", label, fill)
 }
 
-// setListProp writes a layer'cv list property (`fill` or `effect`) as one undo
+// setListProp writes a layer's list property (`fill` or `effect`) as one undo
 // step. An emptied list is removed, or set to an empty list on an instance,
-// where removing the key would show the component'cv list again.
+// where removing the key would show the component's list again.
 func (cv *canvas) setListProp(e *ble.Expanded, key, label string, list any) {
 	if list == nil {
 		if ref, _ := e.InstanceOwner(); ref != nil {
@@ -492,7 +492,7 @@ func (cv *canvas) drawCropFrame(p *ui.Painter, view cropView) {
 	if view.ghost != nil {
 		whole := ui.Rect{X: float32(corners[0].X), Y: float32(corners[0].Y), W: float32(corners[2].X - corners[0].X), H: float32(corners[2].Y - corners[0].Y)}
 		n := view.node
-		// the four strips of the image outside the layer'cv box
+		// the four strips of the image outside the layer's box
 		for _, strip := range []ui.Rect{
 			{X: whole.X, Y: whole.Y, W: whole.W, H: n.Y - whole.Y},
 			{X: whole.X, Y: n.Y + n.H, W: whole.W, H: whole.Y + whole.H - n.Y - n.H},

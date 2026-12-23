@@ -264,7 +264,7 @@ func (cv *canvas) applySpacingDrag(g *gesture, dp ble.Point, mods ui.Modifiers) 
 		delta = dp.Y - g.start.Y
 	}
 	if !h.gap && (h.side == 1 || h.side == 2) {
-		delta = -delta // the right and bottom bands grow towards the frame'cv centre
+		delta = -delta // the right and bottom bands grow towards the frame's centre
 	}
 	v := max(pixelRound(d.startVal+delta), 0)
 	d.shown = v
