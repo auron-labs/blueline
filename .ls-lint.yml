@@ -8,3 +8,5 @@ ignore:
   - dist
   - perf-out
   - website/node_modules
+  - extension/node_modules
+  - video/node_modules
