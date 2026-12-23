@@ -53,7 +53,7 @@ func TestDesignRowMenuDeletesDesignAfterConfirmation(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("file not deleted: %v", err)
 	}
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err != nil {
 		t.Fatal(err)
 	}

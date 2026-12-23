@@ -41,7 +41,7 @@ func loadUndoHistory(ws *ble.Workspace, path string) {
 	if path == "" || !ok {
 		return
 	}
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err != nil {
 		reportUndoHistory(path, err)
 		return
@@ -58,7 +58,7 @@ func loadUndoHistory(ws *ble.Workspace, path string) {
 // longer need, off the main thread. The store holds back a save in progress,
 // so no step is deleted between being written and being indexed.
 func collectUndoHistory(path string) {
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	var undo *history.UndoStore
 	if err == nil {
 		undo, err = store.Undo(path)
@@ -93,7 +93,7 @@ func (sh *shell) trackUndoHistory(ws *ble.Workspace, doc *mygo.Document[*ble.Doc
 			// Off the main thread: it reads and writes every step.
 			go func() {
 				defer errorreport.RecoverAndRepanicWithTags("trackUndoHistory", "editor")
-				store, err := historyStore()
+				store, err := history.DefaultStore()
 				if err == nil {
 					err = store.CopyUndo(from, st.Path)
 				}

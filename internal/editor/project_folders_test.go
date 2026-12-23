@@ -53,7 +53,7 @@ func folderProject(t *testing.T) (projects.Project, string) {
 
 func keptVersions(t *testing.T, path string) []history.Version {
 	t.Helper()
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err != nil {
 		t.Fatal(err)
 	}

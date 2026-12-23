@@ -284,7 +284,7 @@ func TestUndoHistoryBringsBackAnImage(t *testing.T) {
 func TestUndoHistoryFailureDoesNotFailSaving(t *testing.T) {
 	d := newUndoDesign(t)
 	s := d.open()
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -466,7 +466,7 @@ func TestUndoHistoryFollowsSaveAs(t *testing.T) {
 	// original stays where it is.
 	copyPath := filepath.Join(filepath.Dir(d.path), "Copy.ble")
 	d.writeSnapshot(s.sh.designs.sealedSnapshot(s.Doc), copyPath)
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err != nil {
 		t.Fatal(err)
 	}

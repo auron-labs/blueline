@@ -28,15 +28,13 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-func historyStore() (*history.Store, error) { return history.DefaultStore() }
-
 // recordVersion stores data as a version of the document saved at path.
 // History is best effort: failures are logged and never interrupt editing.
 func recordVersion(path string, data []byte, reason history.Reason) {
 	if path == "" {
 		return
 	}
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err == nil {
 		_, err = store.Record(path, data, reason)
 	}
@@ -111,7 +109,7 @@ func versionBeforeOpening(doc documentHandle, current []byte) *savedVersion {
 	if path == "" {
 		return nil
 	}
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	var v history.Version
 	found := false
 	if err == nil {
@@ -133,7 +131,7 @@ func versionBeforeOpening(doc documentHandle, current []byte) *savedVersion {
 
 // moveVersions takes the history along when a design's path changes.
 func moveVersions(from, to string) {
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err == nil {
 		err = store.Follow(from, to)
 	}
@@ -194,7 +192,7 @@ func (a *editorApp) toggleVersionBrowser() {
 func (a *editorApp) showVersions(path string) {
 	b := &versionBrowser{open: true, path: path}
 	a.versions = b
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err == nil {
 		b.versions, err = store.List(b.path)
 	}
@@ -252,7 +250,7 @@ func (a *editorApp) selectVersion(i int) {
 
 // readVersion is history.Store.Rebased on the user's history.
 func readVersion(path string, v history.Version) ([]byte, error) {
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err != nil {
 		return nil, err
 	}

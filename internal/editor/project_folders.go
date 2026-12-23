@@ -43,7 +43,7 @@ func renameProjectFolder[D movableDocument](p projects.Project, folder, name str
 		return "", err
 	}
 	errs := []error{err, implementation.Rename(p.Path, folder, renamed)}
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	errs = append(errs, err)
 	for _, move := range moves {
 		if store != nil {
