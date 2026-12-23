@@ -28,6 +28,23 @@ import (
 // Theme is a node's effective theme: axis name to mode.
 type Theme map[string]string
 
+// Within is t on the axes given with their modes: each axis that has modes
+// on its mode in t when that is one of them, else on its first. Axes without
+// modes are left out.
+func (t Theme) Within(axes map[string][]string) Theme {
+	out := Theme{}
+	for axis, modes := range axes {
+		if len(modes) == 0 {
+			continue
+		}
+		out[axis] = t[axis]
+		if !slices.Contains(modes, out[axis]) {
+			out[axis] = modes[0]
+		}
+	}
+	return out
+}
+
 // label names the theme's modes for messages, such as "mode Dark".
 func (t Theme) label() string {
 	if len(t) == 0 {

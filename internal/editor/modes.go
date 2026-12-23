@@ -3,7 +3,6 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
-	"math"
 	"slices"
 
 	"github.com/auron-labs/mygo/ui"
@@ -309,8 +308,10 @@ func (cv *canvas) presentBack() {
 // presentFit is how a slide laid out at b is shown: its scale, and where its
 // document's origin falls on the canvas.
 func (cv *canvas) presentFit(b ble.Rect) (scale float64, origin P) {
-	scale = math.Min(cv.viewW/b.W, cv.viewH/b.H) * 0.9
-	return scale, P{(cv.viewW-b.W*scale)/2 - b.X*scale, (cv.viewH-b.H*scale)/2 - b.Y*scale}
+	view := ble.Rect{W: cv.viewW, H: cv.viewH}
+	scale = view.ScaleToFit(b) * 0.9
+	origin = P(view.CentredOrigin(b, scale))
+	return scale, origin
 }
 
 // presentLinkAt is the link of the innermost linked layer under a point of the

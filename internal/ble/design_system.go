@@ -442,7 +442,7 @@ var CatalogueTextFields = []CatalogueTextField{
 // document's design system.
 func (d *Document) AddCatalogueTextStyle(name string) error {
 	name = strings.TrimSpace(name)
-	if !validTokenName(name) {
+	if !ValidTokenName(name) {
 		return errors.New("text style name must not contain $ or : characters")
 	}
 	system := d.DesignSystem()

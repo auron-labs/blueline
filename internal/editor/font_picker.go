@@ -7,6 +7,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/fonts"
+	"errors"
 	"strings"
 
 	"github.com/auron-labs/mygo"
@@ -89,13 +90,14 @@ func (a *editorApp) fontPickerButton(e *ble.Expanded, current func() string) {
 					go func() {
 						defer errorreport.RecoverAndRepanicWithTags("editorApp.fontPickerButton", "editor")
 						paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Add font file", Filters: []mygo.FileFilter{{Name: "Fonts", Extensions: fonts.FileExtensions}}})
-						if err != nil || len(paths) == 0 {
+						if errors.Is(err, mygo.ErrCanceled) || err == nil && len(paths) == 0 {
 							return
 						}
 						update(a.win, func() {
-							if _, err := s.AddFontFile(paths[0]); err != nil {
-								reportError(err)
+							if err == nil {
+								_, err = s.AddFontFile(paths[0])
 							}
+							reportError(err)
 						})
 					}()
 				})

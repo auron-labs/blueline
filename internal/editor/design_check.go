@@ -50,15 +50,6 @@ type issueView struct {
 	repeats  []ble.ComponentCandidate
 }
 
-func (s *canvas) selectNode(nodeID string) {
-	for path, e := range s.layout().Paths() {
-		if e.Node.ID == nodeID && s.DocNode(e) != nil {
-			s.Sel = []string{path}
-			return
-		}
-	}
-}
-
 // connectable counts the literal findings that have a token to bind to.
 func connectable(findings []ble.Finding) int {
 	n := 0

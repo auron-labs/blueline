@@ -394,20 +394,6 @@ func TestTokenInterchangeNewSystemFilesAndExportFailures(t *testing.T) {
 	if err != nil || one == two || !strings.HasSuffix(two, ".lib.ble") {
 		t.Fatalf("collision: %s %s %v", one, two, err)
 	}
-	output := filepath.Join(dir, "out.tokens.json")
-	if err := os.WriteFile(output, []byte("old output"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeTokenExport(output, []byte("new output")); err != nil || must(os.ReadFile(output)) != "new output" {
-		t.Fatal("export replacement failed", err)
-	}
-	if err := writeTokenExport(dir, []byte("must fail")); err == nil {
-		t.Fatal("export over a directory succeeded")
-	}
-	leftovers, err := filepath.Glob(filepath.Join(dir, ".tokens-export-*"))
-	if err != nil || len(leftovers) != 0 {
-		t.Fatal("failed export left staging files", leftovers, err)
-	}
 }
 
 func TestTokenInterchangeRenderedArtifacts(t *testing.T) {

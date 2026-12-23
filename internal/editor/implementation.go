@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/auron-labs/mygo"
@@ -112,18 +111,20 @@ func (st *implementationState) loadDetails(win *mygo.Window, doc *ble.Document) 
 	}()
 }
 
+// implementationStatusText is how a layer's link stands, with the report's
+// summary of what changed.
 func implementationStatusText(check implementation.Check, detail implementation.Detail) string {
+	summary := implementation.LinkReport{Status: check.Status, Code: check.Code, Detail: &detail}.Summary()
 	switch check.Status {
 	case implementation.InSync:
 		return "Implemented"
 	case implementation.DesignAhead:
-		text := "Design changed since it was implemented"
-		if d := detail.Design; d != nil {
-			text += fmt.Sprintf(": %d %s changed", d.Total, textfmt.Plural(d.Total, "layer", "layers"))
+		if summary == "" {
+			return "Design changed since it was implemented"
 		}
-		return text
+		return "Design changed since it was implemented: " + summary
 	case implementation.Unverified:
-		return "Code changed since it was last checked: " + strings.Join(implementation.CodeSummary(check, detail), ", ")
+		return "Code changed since it was last checked: " + summary
 	case implementation.DesignMissing:
 	}
 	return "Design no longer exists"

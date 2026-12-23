@@ -7,6 +7,7 @@ import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
+	"blueline/internal/imagestore"
 	"blueline/internal/markup"
 	"blueline/internal/render"
 	"blueline/internal/session"
@@ -1639,7 +1640,7 @@ func (a *editorApp) importMenu(m *ui.Menu) {
 			}()
 		})
 	}
-	pick("Import image…", []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}, s.ImportImageFile)
+	pick("Import image…", imagestore.Extensions, s.ImportImageFile)
 	pick("Import SVG…", []string{"svg"}, s.ImportSVGFile)
 }
 

@@ -98,19 +98,14 @@ func (a *editorApp) propertyBinding(e *ble.Expanded, property, label string) pro
 	}
 }
 
-// cellTrailing is a control of its own that ends a field's cell.
-type cellTrailing struct {
-	build func()
-}
-
 // inspectorField keeps bound values read-only until the user explicitly unlinks.
 func (a *editorApp) inspectorField(e *ble.Expanded, property, label, kind string, lo, hi float64) {
-	a.fieldWith(e, property, label, kind, numberOptions{Lo: lo, Hi: hi}, cellTrailing{})
+	a.fieldWith(e, property, label, kind, numberOptions{Lo: lo, Hi: hi}, nil)
 }
 
-// fieldWith is inspectorField with the numeric cell's options and a control
-// that ends the cell.
-func (a *editorApp) fieldWith(e *ble.Expanded, property, label, kind string, o numberOptions, trailing cellTrailing) {
+// fieldWith is inspectorField with the numeric cell's options and trailing,
+// a control of its own that ends the cell, if any.
+func (a *editorApp) fieldWith(e *ble.Expanded, property, label, kind string, o numberOptions, trailing func()) {
 	s := a.cv
 	layer := func() *ble.Expanded { return a.fresh(e) }
 	tokenKind := ble.PropertyTokenType(property)
@@ -150,13 +145,13 @@ func (a *editorApp) fieldWith(e *ble.Expanded, property, label, kind string, o n
 			if numeric {
 				width = mygostyle.Of(mygostyle.Width(0), mygostyle.Grow(1))
 			}
-			if trailing.build == nil {
+			if trailing == nil {
 				cell().Style(width)
 				return
 			}
 			inspectorCell(key+"-row", cellHeight).Style(width, mygostyle.Padding(0, 6, 0, 0), mygostyle.Gap(4)).Children(func() {
 				cell().Style(mygostyle.Grow(1), mygostyle.Height(cellHeight-2), mygostyle.Padding(0, 0, 0, 7))
-				trailing.build()
+				trailing()
 			})
 			return
 		}
@@ -189,8 +184,8 @@ func (a *editorApp) fieldWith(e *ble.Expanded, property, label, kind string, o n
 						tokenControls(s.Doc, cell, label, tokenKind, false, bind, unlink)
 					})
 				}
-				if trailing.build != nil {
-					trailing.build()
+				if trailing != nil {
+					trailing()
 				}
 			})
 			return
@@ -290,7 +285,11 @@ var fontWeightNames = map[float64]string{100: "Thin", 200: "Extra light", 300: "
 // textStyleSummary is a style's size and weight, such as "28 · Bold".
 func (a *editorApp) textStyleSummary(alias string, style ble.TextStyleMetadata) string {
 	resolve := func(property string) string {
-		v, err := a.cv.Doc.Eval(strings.Replace(style.Properties[property], "$", "$"+alias+":", 1), a.cv.Doc.DefaultTheme())
+		value := style.Properties[property]
+		if token, bound := ble.VarName(value); bound {
+			value = "$" + alias + ":" + token
+		}
+		v, err := a.cv.Doc.Eval(value, a.cv.Doc.DefaultTheme())
 		if err != nil {
 			return ""
 		}

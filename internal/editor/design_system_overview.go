@@ -20,7 +20,7 @@ func (a *editorApp) catalogueOverview() {
 		a.guidanceEditor()
 		return
 	}
-	a.catalogueHeading("Overview", "Guidance for people and the agent. It is saved with this library.", func() {
+	a.catalogueHeading(sectionOverview, "Guidance for people and the agent. It is saved with this library.", func() {
 		components.Button("Edit guidance", components.ButtonSecondary).Style(s.Height(28)).OnClick(func() {
 			a.catalogue.editingGuidance = true
 			a.catalogue.guidance = a.cv.Doc.DesignSystem().Overview
@@ -45,10 +45,10 @@ func (a *editorApp) overviewCounts() {
 			icon               func() *ui.SVG
 			count              func() int
 		}{
-			{"Colours", "colour", "colours", lucide.Palette, func() int { return len(a.tokenNames(true)) }},
-			{"Typography", "text style", "text styles", lucide.Type, func() int { return len(a.textStyleNames()) }},
-			{"Spacing and shape", "number", "numbers", lucide.Ruler, a.numberCount},
-			{"Components", "component", "components", lucide.Component, func() int { return len(a.componentIDs()) }},
+			{sectionColours, "colour", "colours", lucide.Palette, func() int { return len(a.tokenNames(true)) }},
+			{sectionTypography, "text style", "text styles", lucide.Type, func() int { return len(a.textStyleNames()) }},
+			{sectionSpacing, "number", "numbers", lucide.Ruler, a.numberCount},
+			{sectionComponents, "component", "components", lucide.Component, func() int { return len(a.componentIDs()) }},
 		} {
 			button := components.Button("", components.ButtonGhost).Key(card.section).Label("Open "+card.section).Style(s.Grow(1), s.Basis(160), s.Height(44), s.Padding(0, 12), s.Radius(8), s.BorderWidth(1), s.BorderColor(p.border))
 			button.OnClick(func() { a.showSection(card.section) })

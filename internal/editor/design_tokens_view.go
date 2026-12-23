@@ -161,11 +161,7 @@ func (a *editorApp) refreshTokenPlan() {
 	if x.theme == nil {
 		x.theme = ble.Theme{}
 	}
-	for axis, modes := range d.Themes {
-		if len(modes) > 0 && !slices.Contains(modes, x.theme[axis]) {
-			x.theme[axis] = modes[0]
-		}
-	}
+	maps.Copy(x.theme, x.theme.Within(d.Themes))
 	if !x.exporting {
 		x.plan = ble.PlanTokenImport(d, x.source)
 		return
@@ -352,13 +348,7 @@ func (a *editorApp) acceptTokenImport() {
 		x.err = "The destination changed. Review the refreshed preview before importing."
 		return
 	}
-	theme := ble.Theme{}
-	for axis := range target.Doc.Themes {
-		theme[axis] = x.theme[axis]
-		if theme[axis] == "" && len(target.Doc.Themes[axis]) > 0 {
-			theme[axis] = target.Doc.Themes[axis][0]
-		}
-	}
+	theme := x.theme.Within(target.Doc.Themes)
 	theme[strings.TrimSpace(x.axis)] = strings.TrimSpace(x.mode)
 	result, err := target.WS.ImportDesignTokens(x.source, theme, x.theme)
 	if err != nil {
@@ -384,7 +374,8 @@ func (a *editorApp) saveTokenExport() {
 	x.busy = true
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.saveTokenExport", "editor")
-		err := writeTokenExport(path, data)
+		// Replaced only once written whole, so a failure keeps the previous file.
+		err := atomicfile.WriteFile(path, data, 0o600)
 		update(a.win, func() {
 			x.busy = false
 			if err != nil {
@@ -413,9 +404,4 @@ func writeTokenSystem(p *projects.Project, title, path string) (string, error) {
 		return "", err
 	}
 	return path, nil
-}
-
-// Replace only after a complete write so an export failure keeps the previous file.
-func writeTokenExport(path string, data []byte) error {
-	return atomicfile.WriteFile(path, data, 0o600)
 }

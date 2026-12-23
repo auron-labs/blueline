@@ -125,7 +125,7 @@ func versionBeforeOpening(doc documentHandle, current []byte) *savedVersion {
 		return nil
 	}
 	return &savedVersion{
-		label: "Version: " + formatVersionTime(v.Time, time.Now()) + ", " + string(v.Reason),
+		label: "Version: " + dateAndClock(v.Time, time.Now()) + ", " + string(v.Reason),
 		// The history follows the design when it is renamed.
 		read: func() ([]byte, error) { return readVersion(doc.Path(), v) },
 	}
@@ -441,12 +441,10 @@ func versionDay(t, now time.Time) string {
 	return textfmt.Date(t, now)
 }
 
-func formatVersionTime(t, now time.Time) string {
-	t = t.Local()
-	if t.Year() != now.Year() {
-		return t.Format("Jan 2, 2006, 15:04")
-	}
-	return t.Format("Jan 2, 15:04")
+// dateAndClock is when t was, as "Jan 2, 15:04", with the year when it is not
+// now's.
+func dateAndClock(t, now time.Time) string {
+	return textfmt.Date(t, now) + ", " + t.In(now.Location()).Format("15:04")
 }
 
 // renderDocPreview renders d scaled into w×h device pixels, two to a unit of
@@ -459,10 +457,10 @@ func renderDocPreview(d *ble.Document, w, h int) *image.RGBA {
 		if !ok || b.W <= 0 || b.H <= 0 {
 			return
 		}
-		s := min(float64(r.W-4*versionPreviewMargin)/b.W, float64(r.H-4*versionPreviewMargin)/b.H, 1)
-		tx := r.X + (r.W-float32(b.W*s))/2 - float32(b.X*s)
-		ty := r.Y + (r.H-float32(b.H*s))/2 - float32(b.Y*s)
-		p.Transform(ui.Scaling(float32(s), float32(s)).Then(ui.Translation(tx, ty)).Around(0, 0), func() {
+		frame := ble.Rect{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)}
+		s := min(frame.Inflate(-2*versionPreviewMargin).ScaleToFit(b), 1)
+		origin := frame.CentredOrigin(b, s)
+		p.Transform(ui.Scaling(float32(s), float32(s)).Then(ui.Translation(float32(origin.X), float32(origin.Y))).Around(0, 0), func() {
 			render.Draw(d, p, laid.Boxes, laid.Roots, render.Measurer{Painter: p}, render.NewImageCache(), s)
 		})
 	})

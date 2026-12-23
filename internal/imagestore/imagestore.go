@@ -30,6 +30,10 @@ const Dir = "assets"
 // ErrNotImage is data that is not a bitmap the store takes.
 var ErrNotImage = errors.New("not a PNG, JPEG, GIF, WebP or BMP image")
 
+// Extensions are the file extensions of the formats the store takes, for
+// choosing image files.
+var Extensions = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}
+
 // NamePattern matches the name of a stored image: the SHA-256 of its bytes
 // and the extension of its format. The undo history keeps the images its
 // steps name alive, so it finds them with this pattern.
