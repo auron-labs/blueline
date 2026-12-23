@@ -38,7 +38,7 @@ func exportedMesh(t *testing.T) image.Image {
 	}
 	s := newCanvas(doc)
 	path := filepath.Join(t.TempDir(), "out.png")
-	if err := s.ExportImage(path, 1); err != nil {
+	if err := s.ExportFile(path, 1); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(path)

@@ -122,10 +122,7 @@ func exportFileName(sel []*ble.Expanded, format string) string {
 
 // exportDesign writes the whole design to path, with nothing selected.
 func (s *canvas) exportDesign(path, format string, scale float64) error {
-	if format == "SVG" {
-		return s.ExportSVG(path)
-	}
-	return s.ExportImageAs(path, exportExtensions[format], scale)
+	return s.Export(path, exportExtensions[format], scale)
 }
 
 // exportSelected writes the selection to path: one file for a single layer,

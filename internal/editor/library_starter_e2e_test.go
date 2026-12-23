@@ -53,7 +53,7 @@ func shot(t *testing.T, d *ble.Document, mode, name string) image.Image {
 		defer func() { d.ThemeOverride = nil }()
 	}
 	out := filepath.Join(t.TempDir(), name)
-	if err := session.New(d).ExportImage(out, 2); err != nil {
+	if err := session.New(d).ExportFile(out, 2); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(out)

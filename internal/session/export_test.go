@@ -20,7 +20,7 @@ func TestExportSVGLeavesOutUnselectedLayersInTheBox(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "out.svg")
-	if err := s.ExportSVG(path); err != nil {
+	if err := s.Export(path, "svg", 0); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)

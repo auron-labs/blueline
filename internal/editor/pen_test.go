@@ -432,7 +432,7 @@ func TestImportExport(t *testing.T) {
 	}
 
 	out := filepath.Join(dir, "out.svg")
-	if err := s.ExportSVG(out); err != nil {
+	if err := s.Export(out, "svg", 0); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(out)

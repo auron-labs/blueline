@@ -132,15 +132,24 @@ func (s *Session) SelectionPNG(scale float64) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// ExportImage renders the selection to a PNG, JPEG, WEBP or PDF file at
-// scale, chosen by the file extension.
-func (s *Session) ExportImage(path string, scale float64) error {
-	return s.ExportImageAs(path, strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."), scale)
+// FormatOf is the export format a file name asks for: its extension in
+// lower case, without the dot.
+func FormatOf(path string) string {
+	return strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
 }
 
-// ExportImageAs renders the selection to path as format (png, jpg, jpeg,
-// webp or pdf; anything else is PNG) at scale.
-func (s *Session) ExportImageAs(path, format string, scale float64) error {
+// ExportFile is Export in the format path's extension names.
+func (s *Session) ExportFile(path string, scale float64) error {
+	return s.Export(path, FormatOf(path), scale)
+}
+
+// Export writes the selection, or the whole document, to path as format:
+// svg, or a picture at scale as png, jpg, jpeg, webp or pdf (anything else
+// is PNG).
+func (s *Session) Export(path, format string, scale float64) error {
+	if format == "svg" {
+		return writeExport(path, []byte(markup.SVG(s.markupSource(s.exportBox(), s.selectionRoots()))))
+	}
 	img, err := s.renderSelection(exportScale(scale))
 	if err != nil {
 		return err
@@ -172,11 +181,6 @@ func writeExport(path string, data []byte) error {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
-}
-
-// ExportSVG writes the selection (or the whole document) as an SVG file.
-func (s *Session) ExportSVG(path string) error {
-	return writeExport(path, []byte(markup.SVG(s.markupSource(s.exportBox(), s.selectionRoots()))))
 }
 
 // selectionRoots is the selected layers without those nested inside another

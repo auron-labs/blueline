@@ -1550,11 +1550,11 @@ func (a *editorApp) exportMenu(m *ui.Menu) {
 			}()
 		})
 	}
-	export(m, "Export PNG", "export.png", func(p string) error { return s.ExportImage(p, 2) })
-	export(m, "Export JPEG", "export.jpg", func(p string) error { return s.ExportImage(p, 2) })
-	export(m, "Export WEBP", "export.webp", func(p string) error { return s.ExportImage(p, 2) })
-	export(m, "Export PDF", "export.pdf", func(p string) error { return s.ExportImage(p, 2) })
-	export(m, "Export SVG", "export.svg", s.ExportSVG)
+	export(m, "Export PNG", "export.png", func(p string) error { return s.ExportFile(p, 2) })
+	export(m, "Export JPEG", "export.jpg", func(p string) error { return s.ExportFile(p, 2) })
+	export(m, "Export WEBP", "export.webp", func(p string) error { return s.ExportFile(p, 2) })
+	export(m, "Export PDF", "export.pdf", func(p string) error { return s.ExportFile(p, 2) })
+	export(m, "Export SVG", "export.svg", func(p string) error { return s.Export(p, "svg", 0) })
 	m.Submenu("Export HTML", func(m *ui.Menu) { a.htmlExportMenu(m) })
 	m.Separator()
 	m.Submenu("Export selection as ZIP", func(m *ui.Menu) {
