@@ -14,7 +14,7 @@ Implementation tracking (`internal/implementation`, `docs/implementation.md`) an
 
 - **What is implemented?** Status is shown per design, in the inspector's Design tab with nothing selected (`implementationList`, `internal/editor/implementation.go:142`). There is no project-wide view and no CLI command. `get_implementation_status` without `filePath` lists every link but no unlinked screens.
 - **What changed in the code but not the design?** A link hashes whole code files (`hashFile`, `implementation.go:295`), and one file backs many links. In this repo on 2026-11-30, 27 of 47 links read `unverified`: `agent_activity.go` backs 10 links and `agent.go` backs 8 and changed in 11 commits in 12 days. The status names the file and nothing else, so each flag costs a manual comparison and the list is ignored. UI code that was never linked is not seen at all.
-- **What changed in the design but not the code?** `design_ahead` says a screen changed, not which layers. A token's value changing is deliberately outside the design hash (`DesignHash`, `implementation.go:237`) and tokens cannot be linked, so a changed token is never reported.
+- **What changed in the design but not the code?** `design_ahead` says a screen changed, not which layers. A token's value changing is deliberately outside the design hash (`designHash`, `implementation.go:237`) and tokens cannot be linked, so a changed token is never reported.
 
 ## Outcome
 
@@ -35,7 +35,7 @@ A link stores a hash of each code file and of the design node, not their content
 - No dirty-tree rule is needed: the base is found by content, whenever it was committed. A stamp whose content was never committed (stamped, edited again, then committed) has no base and shows today's status text.
 - A project that is not a git repository, or has no `git` on the path, has no base either.
 
-The design's base is found the same way: each committed version of the design file is parsed and the node's `DesignHash` compared with the stamp. In this repo all 47 design stamps match a committed version, so `mark_implemented` does not need to save the design first.
+The design's base is found the same way: each committed version of the design file is parsed and the node's `designHash` compared with the stamp. In this repo all 47 design stamps match a committed version, so `mark_implemented` does not need to save the design first.
 
 This is the first place Blueline runs `git`. `gitrepo.Find` only reads `.git`.
 

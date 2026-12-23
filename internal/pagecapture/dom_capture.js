@@ -1,5 +1,5 @@
 // Reads layout, computed style, text, images and inline SVG from a page into
-// a JSON payload (see session.PrepareDOMCapture). It takes the element to
+// a JSON payload (see domimport.Prepare). It takes the element to
 // capture; the page root is the document element. keep, when above 0, is how
 // many items of each long repeated list to capture. With findOnly set it
 // captures nothing and lists those lists instead. maxImageBytes is the

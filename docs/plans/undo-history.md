@@ -9,7 +9,7 @@ Status: all four phases implemented, not yet merged. Tick a phase off here when 
 
 ## Problem
 
-- Every undo step is a full copy of the serialized design (`txn`, `internal/ble/ops.go:46`), up to 500 steps. Consecutive steps share a copy, so the history holds about one copy per step: up to about 650 MB for the 1.3 MB, 40-screen benchmark design (`internal/benchdoc`).
+- Every undo step is a full copy of the serialized design (`txn`, `internal/ble/ops.go:46`), up to 500 steps. Consecutive steps share a copy, so the history holds about one copy per step: up to about 650 MB for the 1.3 MB, 40-screen benchmark design (`internal/testsupport/benchdoc`).
 - Undo and redo re-parse the whole copy and replace every node (`Workspace.restore`, `ops.go:120`; `Document.ReplaceWith`, `internal/ble/ble.go:295`), then report that everything changed. Layout, the canvas's paint caches and the design check rebuild for the whole design. On the benchmark design, parsing alone costs 43 ms.
 - An edit finds what it changed by serializing the design again. Only the three `EditLayers` callers (`ops.go:142`) serialize just the layers they name, and anything outside those layers is missing from their undo step and from `EditedLayers`. The other 77 edit call sites serialize the whole design on every edit.
 - Each autosave deep-clones the design once and serializes it in full about five times:

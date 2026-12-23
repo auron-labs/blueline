@@ -45,7 +45,7 @@ Reach for these before writing an equivalent. The lint rules in `.golangci.yml` 
 | Starting child processes without a console window | `internal/hideconsole` (`Command`, `CommandContext`) |
 | `blueline-cli` exit statuses, failure reporting, Ctrl-C | `internal/cliexit` (`Fail`, `InterruptContext`) |
 | Tool names, tool definitions (`mcp_tools.json`) and agent instructions | `internal/toolspec` |
-| Tool call results and headless sessions | `toolhost.DecodeResult`, `toolhost.LoadSession` |
+| Tool call results and headless sessions | `toolhost.DecodeResult`, `session.Load` |
 | Conversation model and storage | `internal/agentchat` |
 | Page capture, picking and screenshots | `internal/pagecapture`; captured DOM into layers: `internal/domimport` |
 | pen.dev import | `internal/penimport` |
