@@ -103,11 +103,7 @@ func fillBound(paint any) bool {
 
 // fillPaint is fill i of e as the design has it now, nil once it is gone.
 func (a *editorApp) fillPaint(e *ble.Expanded, i int) any {
-	fills := ble.FillList(a.fresh(e).Node.Value("fill"))
-	if i >= len(fills) {
-		return nil
-	}
-	return fills[i]
+	return entryAt(ble.FillList(a.fresh(e).Node.Value("fill")), i)
 }
 
 // fillSection is the layer's fills; an icon has a single ink colour, and a
@@ -195,7 +191,7 @@ func (a *editorApp) fillRow(e *ble.Expanded, n, i int, open *ui.Signal[bool]) {
 				open.Set(!open.Peek())
 				return
 			}
-			s.fillFocus = fillFocus{path: e.Path(), index: i}
+			s.fillFocus = listFocus{path: e.Path(), index: i}
 			s.crop.on = false
 			open.Set(true)
 		},
@@ -206,10 +202,7 @@ func (a *editorApp) fillRow(e *ble.Expanded, n, i int, open *ui.Signal[bool]) {
 		remove: func() {
 			e := a.fresh(e)
 			open.Set(false)
-			if i < s.fillFocus.index {
-				s.fillFocus.index--
-			}
-			s.fillFocus.index = max(0, min(s.fillFocus.index, n-2))
+			s.fillFocus.removing(i, n)
 			s.setFill(e, "Remove fill", ble.RemoveFill(e.Node.Value("fill"), i))
 		},
 	}

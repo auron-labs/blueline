@@ -393,7 +393,7 @@ func TestCropModeEndsOnEscapeAndOnClickingAway(t *testing.T) {
 func TestRemovingAFillBelowTheFocusKeepsTheFocusedFill(t *testing.T) {
 	s := fillsSession(t)
 	s.Doc.Find("box").Set("fill", []any{"#FF0000", "#00FF00", "#0000FF", "#FFFFFF"})
-	s.fillFocus = fillFocus{path: "box", index: 2}
+	s.fillFocus = listFocus{path: "box", index: 2}
 	tt := inspect(s, "box")
 	if err := tt.Click("Remove fill 1"); err != nil {
 		t.Fatal(err)

@@ -215,7 +215,7 @@ func TestRemovingAnEffectBeforeTheFocusKeepsTheFocusedEffect(t *testing.T) {
 		map[string]any{"type": "blur", "radius": 3.0},
 		map[string]any{"type": "blur", "radius": 4.0},
 	})
-	s.effectFocus = effectFocus{path: "card", index: 2}
+	s.effectFocus = listFocus{path: "card", index: 2}
 	tt := inspectEffects(s, "card")
 	if err := tt.Click("Remove effect 1"); err != nil {
 		t.Fatal(err)

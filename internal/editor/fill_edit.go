@@ -15,11 +15,41 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// fillFocus is the fill the inspector is editing: an index into the layer's
-// fill list.
-type fillFocus struct {
+// listFocus is the entry of a layer's fill or effect list the inspector is
+// editing.
+type listFocus struct {
 	path  string
 	index int
+}
+
+// follow points the focus at the layer at path, whose list has n entries:
+// at first when it is a different layer, and kept within the list. It
+// reports whether the layer changed.
+func (f *listFocus) follow(path string, n, first int) bool {
+	changed := f.path != path
+	if changed {
+		*f = listFocus{path: path, index: first}
+	}
+	if f.index >= n {
+		f.index = max(0, n-1)
+	}
+	return changed
+}
+
+// removing keeps the focus on the same entry as entry i of n is removed.
+func (f *listFocus) removing(i, n int) {
+	if i < f.index {
+		f.index--
+	}
+	f.index = max(0, min(f.index, n-2))
+}
+
+// entryAt is entry i of a fill or effect list, or nil past its end.
+func entryAt(list []any, i int) any {
+	if i >= len(list) {
+		return nil
+	}
+	return list[i]
 }
 
 // fillGrab is how close, in screen pixels, a pointer must be to a handle.
@@ -42,14 +72,9 @@ type fillDrag struct {
 // fillFocusFor points the focus at e: its top-most fill, unless e is already
 // the focused layer, which keeps the chosen fill.
 func (cv *canvas) fillFocusFor(e *ble.Expanded) {
-	path := e.Path()
 	n := len(ble.FillList(e.Node.Value("fill")))
-	if cv.fillFocus.path != path {
-		cv.fillFocus = fillFocus{path: path, index: max(0, n-1)}
+	if cv.fillFocus.follow(e.Path(), n, max(0, n-1)) {
 		cv.crop.on = false
-	}
-	if cv.fillFocus.index >= n {
-		cv.fillFocus.index = max(0, n-1)
 	}
 }
 
