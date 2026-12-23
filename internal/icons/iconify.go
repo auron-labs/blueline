@@ -88,9 +88,9 @@ func validIconifyPart(s string) bool {
 	return !lastHyphen
 }
 
-// ParseIconifyName validates the public API form "prefix:name" and returns it
+// parseIconifyName validates the public API form "prefix:name" and returns it
 // in its canonical form. Iconify names are case-sensitive and lowercase.
-func ParseIconifyName(name string) (string, bool) {
+func parseIconifyName(name string) (string, bool) {
 	prefix, icon, found := strings.Cut(name, ":")
 	if !found || strings.Contains(icon, ":") || !validIconifyPart(prefix) || !validIconifyPart(icon) {
 		return "", false
@@ -99,7 +99,7 @@ func ParseIconifyName(name string) (string, bool) {
 }
 
 // IconifyStatusOf is the load state of a canonical icon name (see
-// ParseIconifyName); a name nothing has loaded is IconifyUnloaded. Problem says
+// parseIconifyName); a name nothing has loaded is IconifyUnloaded. Problem says
 // why a missing or failed icon has no artwork.
 func IconifyStatusOf(name string) IconifyStatus {
 	entry := iconifyEntryOf(name)
@@ -137,7 +137,7 @@ func failIconifyLoad(name, problem string, missing bool) {
 // StoreIconifySVG parses artwork and puts it in memory. A parse failure is
 // recorded as a failed load and returned.
 func StoreIconifySVG(name string, data []byte) error {
-	canonical, ok := ParseIconifyName(name)
+	canonical, ok := parseIconifyName(name)
 	if !ok {
 		return errors.New("invalid Iconify icon name")
 	}

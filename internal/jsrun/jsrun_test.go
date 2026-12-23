@@ -86,3 +86,29 @@ func TestInvalidJSONNamesTheOffendingCharacter(t *testing.T) {
 		t.Fatal("empty JSON validated")
 	}
 }
+
+func TestMessageIsOneLine(t *testing.T) {
+	r, err := New(time.Second, errors.New("too slow"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	for src, want := range map[string]string{
+		`throw new Error()`:           "Error",
+		`throw new TypeError("a\nb")`: "TypeError: a",
+		`throw "plain"`:               "plain",
+	} {
+		script, err := moejs.CompileScript("test", src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = r.RunScript(script)
+		exc, ok := errors.AsType[*moejs.Exception](err)
+		if !ok {
+			t.Fatalf("%s: err = %v, want an exception", src, err)
+		}
+		if got := Message(exc); got != want {
+			t.Errorf("%s: Message = %q, want %q", src, got, want)
+		}
+	}
+}

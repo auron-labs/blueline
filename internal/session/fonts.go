@@ -75,6 +75,9 @@ func (s *Session) MissingFontLoad() (fetch, arrived func()) {
 	var fetches []func() error
 	var families, failures []string
 	var cached bool
+	// Values such as "Geist" and "Geist, sans-serif" name one family, which
+	// is fetched once.
+	seen := map[string]bool{}
 	for _, use := range s.fontUses {
 		list := fonts.Families(use.Family)
 		if len(list) == 0 {
@@ -92,6 +95,10 @@ func (s *Session) MissingFontLoad() (fetch, arrived func()) {
 			}
 			cached = cached || ok
 		}
+		if seen[strings.ToLower(family)] {
+			continue
+		}
+		seen[strings.ToLower(family)] = true
 		if faces == nil {
 			faces = s.fontFaces()
 		}

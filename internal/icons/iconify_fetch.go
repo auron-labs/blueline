@@ -219,7 +219,7 @@ func SearchIconify(ctx context.Context, prefix, query string, limit int) ([]stri
 	}
 	var names []string
 	for _, full := range result.Icons {
-		name, ok := ParseIconifyName(full)
+		name, ok := parseIconifyName(full)
 		set, icon, _ := strings.Cut(name, ":")
 		if !ok || set != prefix {
 			continue

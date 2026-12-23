@@ -1,6 +1,6 @@
 package session
 
-// export_markup.go: HTML, React and SVG export of the selection, through the
+// export_markup.go: HTML and React export of the selection, through the
 // markup package.
 
 import (

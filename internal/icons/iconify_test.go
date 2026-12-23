@@ -17,8 +17,8 @@ func TestParseIconifyName(t *testing.T) {
 		"mdi:home", "simple-line-icons:arrow-left", "carbon:ibm-cloud", "lucide:a-1",
 		"twemoji:red-heart", "mdi:home2", "a:b",
 	} {
-		if got, ok := ParseIconifyName(name); !ok || got != name {
-			t.Errorf("ParseIconifyName(%q) = %q, %v", name, got, ok)
+		if got, ok := parseIconifyName(name); !ok || got != name {
+			t.Errorf("parseIconifyName(%q) = %q, %v", name, got, ok)
 		}
 	}
 	for _, name := range []string{
@@ -26,8 +26,8 @@ func TestParseIconifyName(t *testing.T) {
 		"mdi--x:home", "mdi:home--x", "mdi:-home", "mdi:home-", "mdi:home_icon",
 		"mdi:home icon", "mdi/home", "mdi::home",
 	} {
-		if got, ok := ParseIconifyName(name); ok {
-			t.Errorf("ParseIconifyName(%q) = %q, true", name, got)
+		if got, ok := parseIconifyName(name); ok {
+			t.Errorf("parseIconifyName(%q) = %q, true", name, got)
 		}
 	}
 }

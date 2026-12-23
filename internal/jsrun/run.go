@@ -17,11 +17,11 @@ import (
 	"github.com/MoeForge/moejs"
 )
 
-// MemoryLimit is the heap a run's JavaScript may hold.
-const MemoryLimit = 64 << 20
+// memoryLimit is the heap a run's JavaScript may hold.
+const memoryLimit = 64 << 20
 
-// ErrMemoryLimit is what a run that outgrew MemoryLimit fails with.
-var ErrMemoryLimit = errors.New("script memory limit exceeded")
+// errMemoryLimit is what a run that outgrew memoryLimit fails with.
+var errMemoryLimit = errors.New("script memory limit exceeded")
 
 const (
 	maxConsoleLines     = 50
@@ -50,7 +50,7 @@ type Run struct {
 // New starts a run that stops with cause once limit has passed. Close it.
 func New(limit time.Duration, cause error, opts Options) (*Run, error) {
 	ctx, cancel := context.WithTimeoutCause(context.Background(), limit, cause)
-	rt := moejs.NewRuntime(moejs.Options{MutableIntrinsics: opts.Seed != "", DisableDynamicCode: true, MemoryLimit: MemoryLimit})
+	rt := moejs.NewRuntime(moejs.Options{MutableIntrinsics: opts.Seed != "", DisableDynamicCode: true, MemoryLimit: memoryLimit})
 	// The runtime is dropped with the run, so a late interrupt harms nothing.
 	r := &Run{Runtime: rt, Ctx: ctx, cancel: cancel, stop: context.AfterFunc(ctx, func() { rt.Interrupt(context.Cause(ctx)) })}
 	if opts.Console != nil {
@@ -75,13 +75,13 @@ func (r *Run) Close() {
 }
 
 // Stopped is the limit that ended err: the cause New was given when the time
-// ran out, ErrMemoryLimit, or nil when no limit did.
+// ran out, errMemoryLimit, or nil when no limit did.
 func (r *Run) Stopped(err error) error {
 	if cause := context.Cause(r.Ctx); cause != nil && (errors.Is(err, cause) || errors.Is(err, context.DeadlineExceeded)) {
 		return cause //nolint:wrapcheck // the cause New was given, returned as it is
 	}
 	if errors.Is(err, moejs.ErrMemoryLimit) {
-		return ErrMemoryLimit
+		return errMemoryLimit
 	}
 	return nil
 }
@@ -158,16 +158,21 @@ func (r *Run) seedRandom(seed string) error {
 	return nil
 }
 
-// Message words a thrown value: the Go error a host function returned, else
-// "Name: message" for an Error, else the thrown value itself.
+// Message words a thrown value in one line: the Go error a host function
+// returned, else "Name: message" for an Error (the name alone when the message
+// is empty), else the thrown value itself.
 func Message(exc *moejs.Exception) string {
 	if cause := exc.Unwrap(); cause != nil {
 		return cause.Error()
 	}
+	msg := exc.Error()
 	if exc.Name() != "" {
-		return exc.Name() + ": " + exc.Message()
+		msg = exc.Name()
+		if exc.Message() != "" {
+			msg += ": " + exc.Message()
+		}
 	}
-	msg, _, _ := strings.Cut(exc.Error(), "\n")
+	msg, _, _ = strings.Cut(msg, "\n")
 	return msg
 }
 

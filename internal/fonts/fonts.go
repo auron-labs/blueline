@@ -45,8 +45,8 @@ var systemSans = map[string]bool{
 // build of a family; Google Fonts and the bundled Inter know it by the plain name.
 const variableSuffix = " Variable"
 
-// BaseFamily is family without the suffix that marks a variable build.
-func BaseFamily(family string) string {
+// baseFamily is family without the suffix that marks a variable build.
+func baseFamily(family string) string {
 	if n := len(family) - len(variableSuffix); n > 0 && strings.EqualFold(family[n:], variableSuffix) {
 		return strings.TrimSpace(family[:n])
 	}
@@ -70,7 +70,7 @@ func Stack(family string) string {
 			name = "Inter"
 		}
 		parts = append(parts, name)
-		if base := BaseFamily(name); base != name {
+		if base := baseFamily(name); base != name {
 			parts = append(parts, base)
 			name = base
 		}

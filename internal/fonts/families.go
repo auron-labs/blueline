@@ -131,7 +131,7 @@ func ResolveFamily(family string) string {
 	if Available(family) {
 		return family
 	}
-	return BaseFamily(family)
+	return baseFamily(family)
 }
 
 // Missing returns the requested family of a font-family value when the machine
