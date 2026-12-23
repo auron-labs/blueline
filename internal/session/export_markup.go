@@ -56,12 +56,12 @@ func (s *Session) ExportHTMLAs(path string, opts markup.Options) ([]string, erro
 
 // SelectionHTML renders the selection as a self-contained HTML document with
 // embedded images, for the clipboard.
-func (s *Session) SelectionHTML() string {
+func (s *Session) SelectionHTML() (string, error) {
 	export, err := s.buildMarkup(markup.Options{})
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return string(export.Files[export.Main])
+	return string(export.Files[export.Main]), nil
 }
 
 // SelectionReact renders the selection as TSX components for the clipboard,

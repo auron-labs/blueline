@@ -188,8 +188,9 @@ func (st *drawState) drawSpan(p *ui.Painter, span ui.Span, pl textPlacement) {
 // textLine is one line of wrapped text, its top below the text's top and
 // its height.
 type textLine struct {
-	text string
-	y, h float32
+	text  string
+	start int // runes of the text before the line
+	y, h  float32
 }
 
 // wrappedLines breaks span at width as the painter lays it out at its own
@@ -199,9 +200,14 @@ func wrappedLines(span ui.Span, width float32) []textLine {
 	units := utf16.Encode([]rune(span.Text))
 	lines := layout.Lines
 	out := make([]textLine, 0, len(lines))
+	runes, at := 0, 0
 	for _, l := range lines {
-		start, end := min(l.Start, len(units)), min(l.End, len(units))
-		out = append(out, textLine{text: strings.TrimRight(string(utf16.Decode(units[start:end])), " \t"), y: l.Y, h: l.Height})
+		start, end := min(max(l.Start, at), len(units)), min(l.End, len(units))
+		runes += len(utf16.Decode(units[at:start]))
+		line := utf16.Decode(units[start:max(start, end)])
+		out = append(out, textLine{text: strings.TrimRight(string(line), " \t"), start: runes, y: l.Y, h: l.Height})
+		runes += len(line)
+		at = max(start, end)
 	}
 	return out
 }
