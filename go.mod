@@ -5,6 +5,7 @@ go 1.27.3
 require (
 	github.com/HugoSmits86/nativewebp v1.3.0
 	github.com/MoeForge/moejs v0.1.1
+	github.com/agnivade/levenshtein v1.2.2
 	github.com/auron-labs/harness-detect/packages/golang v0.6.0
 	github.com/auron-labs/mygo v0.16.0
 	github.com/caelis-labs/acp-go-sdk v1.10.0
@@ -40,7 +41,6 @@ require (
 	github.com/ByteArena/poly2tri-go v0.0.0-20170716161910-d102ad91854f // indirect
 	github.com/MoeForge/moego v0.1.0-alpha.3 // indirect
 	github.com/ProtonMail/go-crypto v1.4.1 // indirect
-	github.com/agnivade/levenshtein v1.2.2 // indirect
 	github.com/anchore/go-lzo v0.1.0 // indirect
 	github.com/andybalholm/brotli v1.3.0 // indirect
 	github.com/benoitkugler/textlayout v0.3.2 // indirect
