@@ -447,7 +447,7 @@ func (d *Document) Library(alias string) *Document {
 	return d.libs[alias]
 }
 
-// DropLibrary removes a loaded library, simulating an unavailable dependency.
+// dropLibrary removes a loaded library, simulating an unavailable dependency.
 func (d *Document) dropLibrary(alias string) { delete(d.libs, alias) }
 
 // ImportPath resolves alias's import path against the document's directory.

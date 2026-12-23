@@ -437,13 +437,18 @@ func (d *Document) detachMoved(parent *Node, kids []*Node) {
 		}
 	}
 	for _, k := range kids {
-		if k.parent != parent && (k.parent != nil || slices.Contains(d.Children, k)) {
+		if k.parent != parent && d.listed(k) {
 			k.Remove()
 		}
 	}
 }
 
 func (d *Document) childList(parent *Node) []*Node { return *d.childSlot(parent) }
+
+// listed reports whether n is in one of the document's child lists.
+func (d *Document) listed(n *Node) bool {
+	return n.parent != nil || slices.Contains(d.Children, n)
+}
 
 // childSlot is the child list of parent (nil is the document's top level).
 func (d *Document) childSlot(parent *Node) *[]*Node {
@@ -460,7 +465,7 @@ func (d *Document) setChildren(parent *Node, kids []*Node) {
 		if cur := d.childList(parent); i < len(cur) && cur[i] == k {
 			continue
 		}
-		if k.parent == parent && (parent != nil || slices.Contains(d.Children, k)) {
+		if k.parent == parent && d.listed(k) {
 			k.Remove() // in the list at another position
 		}
 		d.Insert(parent, i, k)
