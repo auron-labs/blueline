@@ -11,7 +11,6 @@ import (
 	"strings"
 )
 
-// helper is one named helper source.
 type helper struct{ name, source string }
 
 // defineHelpers adds, replaces or removes one helper. Helpers run in the order

@@ -2,7 +2,7 @@ package toolhost
 
 // design_system_tokens.go implements import_tokens and export_tokens: the
 // editor's token JSON exchange as tools. Parsing, planning, validation and
-// export are pen's; these only choose the system and mode.
+// export are ble's; these only choose the system and mode.
 
 import (
 	"blueline/internal/ble"
